@@ -222,7 +222,7 @@ export interface SavePersistence {
   /** Stops an in-flight IndexedDB read from applying over a save the user just cleared. */
   cancelPendingRestore: () => void;
   pauseAutosave: () => void;
-  resumeAutosave: () => void;
+  resumeAutosave: (options?: { flush?: boolean }) => void;
   /** Conflict recovery or Demo Mode exit: load the latest saved revision from storage. */
   loadLatestFromStorage: (options?: LoadLatestFromStorageOptions) => Promise<boolean>;
   /** Conflict recovery: overwrite storage with local edits under a new monotonic revision. */
@@ -272,6 +272,7 @@ export function useSavePersistence({
   onColdStartSettled,
 }: SavePersistenceOptions): SavePersistence {
   const [isColdStartHydrated, setIsColdStartHydrated] = useState(false);
+  const [autosaveFlushNonce, setAutosaveFlushNonce] = useState(0);
   const restoreCancelledRef = useRef(false);
   const restoreRequestIdRef = useRef(0);
   const coldStartSettledRef = useRef(false);
@@ -337,8 +338,11 @@ export function useSavePersistence({
     autosavePausedRef.current = true;
     clearPendingTimer();
   }, [clearPendingTimer]);
-  const resumeAutosave = useCallback(() => {
+  const resumeAutosave = useCallback((options?: { flush?: boolean }) => {
     autosavePausedRef.current = false;
+    if (options?.flush) {
+      setAutosaveFlushNonce((n) => n + 1);
+    }
   }, []);
   const syncKnownRevision = useCallback((revision?: number) => {
     campaignMessageRequestIdRef.current += 1;
@@ -801,7 +805,14 @@ export function useSavePersistence({
       window.removeEventListener('pagehide', handlePageHide);
       document.removeEventListener('visibilitychange', handleVisibilityFlush);
     };
-  }, [snapshot, isDemoMode, advanceKnownRevision, clearPendingTimer, recordPersisted]);
+  }, [
+    snapshot,
+    isDemoMode,
+    autosaveFlushNonce,
+    advanceKnownRevision,
+    clearPendingTimer,
+    recordPersisted,
+  ]);
 
   return {
     isColdStartHydrated,

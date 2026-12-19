@@ -680,11 +680,18 @@ export function CommandHubApp({
     [clearJourneyReport, setSelectedPlayer, setSelectedStaff],
   );
 
+  const clearImportBaselineRef = useRef<() => void>(() => {});
+
+  const clearRecoveryPreview = useCallback(() => {
+    setRecoveryPreview(null);
+    clearImportBaselineRef.current();
+  }, []);
+
   const clearStatusBanners = useCallback(() => {
     setStorageWarningOpen(false);
     setCrossTabConflict(null);
-    setRecoveryPreview(null);
-  }, []);
+    clearRecoveryPreview();
+  }, [clearRecoveryPreview]);
 
   const resetWorkspaceForClear = useCallback(() => {
     clearCampaign();
@@ -730,13 +737,13 @@ export function CommandHubApp({
   });
 
   const handleLoadLatestTabState = useCallback(() => {
-    setRecoveryPreview(null);
+    clearRecoveryPreview();
     void persistence.loadLatestFromStorage().then((loaded) => {
       if (loaded) {
         emitFeedback({ text: 'Loaded latest changes from your other tab.', tone: 'info' });
       }
     });
-  }, [persistence]);
+  }, [clearRecoveryPreview, persistence]);
 
   const handleKeepLocalTabState = useCallback(() => {
     void persistence.forceKeepLocal().then((saved) => {
@@ -837,47 +844,52 @@ export function CommandHubApp({
     });
   }, [clearDemoModeWorkspace, persistence, showGlobalToast]);
 
-  const { applyDecodedSave, rollbackInterimSave, confirmPartialRecovery } = useFmSaveImport({
-    players,
-    staff,
-    matches,
-    saveDate,
-    nextFixture,
-    leagueStandingSub,
-    wageSpend,
-    balance,
-    hydratedFmSave,
-    isDemoMode,
-    onExitDemoForRealImport: handleExitDemoForRealImport,
-    onResetTransientState: resetTransientWorkspaceState,
-    setPlayers,
-    setStaff,
-    setMatches,
-    setSaveDate,
-    setNextFixture,
-    setLeagueStandingSub,
-    setWageSpend,
-    setBalance,
-    setHydratedFmSave,
-    setSnapshotResetNonce,
-    setLatestJourneyReport,
-    setHasUnreadJourneyDiff,
-    onOpenJourneyDiff: handleOpenJourneyDiffFromToast,
-    setBackgroundSyncStatus,
-    onRecoveryPreviewChange: setRecoveryPreview,
-    showGlobalToast,
-    pauseAutosave: persistence.pauseAutosave,
-    resumeAutosave: persistence.resumeAutosave,
-    journeyPromiseRef,
-  });
+  const { applyDecodedSave, rollbackInterimSave, confirmPartialRecovery, clearImportBaseline } =
+    useFmSaveImport({
+      players,
+      staff,
+      matches,
+      saveDate,
+      nextFixture,
+      leagueStandingSub,
+      wageSpend,
+      balance,
+      hydratedFmSave,
+      isDemoMode,
+      onExitDemoForRealImport: handleExitDemoForRealImport,
+      onResetTransientState: resetTransientWorkspaceState,
+      setPlayers,
+      setStaff,
+      setMatches,
+      setSaveDate,
+      setNextFixture,
+      setLeagueStandingSub,
+      setWageSpend,
+      setBalance,
+      setHydratedFmSave,
+      setSnapshotResetNonce,
+      setLatestJourneyReport,
+      setHasUnreadJourneyDiff,
+      onOpenJourneyDiff: handleOpenJourneyDiffFromToast,
+      setBackgroundSyncStatus,
+      onRecoveryPreviewChange: setRecoveryPreview,
+      showGlobalToast,
+      pauseAutosave: persistence.pauseAutosave,
+      resumeAutosave: persistence.resumeAutosave,
+      journeyPromiseRef,
+    });
+  clearImportBaselineRef.current = clearImportBaseline;
 
   const handleRetryPartialRecovery = () => {
     const file = recoveryPreview?.file ?? null;
-    setRecoveryPreview(null);
     setMobileHomeOpen(false);
     selectTab('sync', 'analyst');
-    if (file) setQuickPickedFmFile(file);
-    else quickFmFileInputRef.current?.click();
+    if (file) {
+      setRecoveryPreview(null);
+      setQuickPickedFmFile(file);
+    } else {
+      quickFmFileInputRef.current?.click();
+    }
   };
 
   const { summary, playerBasicWeekly, manualMatchCount, hasManualMatches, clubName, managerName } =
@@ -1027,7 +1039,7 @@ export function CommandHubApp({
 
       setIsRestoredFromMemory(true);
       setStorageWarningOpen(false);
-      setRecoveryPreview(null);
+      clearRecoveryPreview();
       persistence.syncKnownRevision();
       showGlobalToast(`Restored campaign snapshot (${result.state.players.length} players)`);
     },

@@ -89,10 +89,16 @@ export function useFmSaveImport(deps: FmSaveImportDeps): FmSaveImport {
     [],
   );
 
+  const clearImportBaseline = useCallback(() => {
+    importEpochRef.current += 1;
+    preSyncBaselineRef.current = null;
+  }, []);
+
   return {
     applyDecodedSave,
     rollbackInterimSave,
     confirmPartialRecovery,
+    clearImportBaseline,
     preSyncBaselineRef,
     latestJourneyPromiseRef,
   };

@@ -144,6 +144,9 @@ function makeHarness() {
       setBackgroundSyncStatus: (status) => {
         state.backgroundSyncStatus = status;
       },
+      onRecoveryPreviewChange: (preview) => {
+        previewStates.push(preview);
+      },
       showGlobalToast: (msg) => {
         toasts.push(msg);
       },
@@ -157,6 +160,11 @@ function makeHarness() {
   };
   syncDeps();
 
+  const previewStates: Array<{
+    checkpointStage: string;
+    file: File | null;
+    previousClubName: string | null;
+  } | null> = [];
   const preSyncBaselineRef: { current: PreSyncBaseline | null } = { current: null };
   const latestJourneyPromiseRef: { current: Promise<DeepJourneyReport | null> | null } = {
     current: null,
@@ -170,7 +178,17 @@ function makeHarness() {
     importEpochRef,
   );
 
-  return { state, initialHydrated, events, toasts, controller, preSyncBaselineRef };
+  return {
+    state,
+    initialHydrated,
+    events,
+    toasts,
+    previewStates,
+    controller,
+    preSyncBaselineRef,
+    depsRef,
+    importEpochRef,
+  };
 }
 
 test('R214: interim checkpoint captures full baseline, pauses autosave, and rollback restores prior club state intact', async () => {
@@ -965,6 +983,7 @@ test('R577: partial checkpoints stay in non-persisted recovery preview with base
 
   let pauseCalls = 0;
   let resumeCalls = 0;
+  const resumeCallOptions: Array<{ flush?: boolean } | undefined> = [];
   let progressionCalls = 0;
   let putHistoryCalls = 0;
   let listHistoryCalls = 0;
@@ -1065,8 +1084,9 @@ test('R577: partial checkpoints stay in non-persisted recovery preview with base
       pauseAutosave: () => {
         pauseCalls += 1;
       },
-      resumeAutosave: () => {
+      resumeAutosave: (options) => {
         resumeCalls += 1;
+        resumeCallOptions.push(options);
       },
       onRecoveryPreviewChange: (preview) => {
         previewStates.push(preview);
@@ -1158,6 +1178,7 @@ test('R577: partial checkpoints stay in non-persisted recovery preview with base
   assert.equal(state.nextFixture, 'Notts County (H)');
   assert.equal(preSyncBaselineRef.current, null);
   assert.equal(resumeCalls, 1);
+  assert.equal(resumeCallOptions[0]?.flush, undefined);
   assert.equal(previewStates.at(-1), null);
   assert.ok(toasts.some((t) => /Restored Wrexham/i.test(t)));
 
@@ -1176,6 +1197,7 @@ test('R577: partial checkpoints stay in non-persisted recovery preview with base
   assert.equal(preSyncBaselineRef.current, null);
   assert.equal(previewStates.at(-1), null);
   assert.equal(resumeCalls, 2);
+  assert.deepEqual(resumeCallOptions[1], { flush: true });
   assert.ok(state.players.some((p) => p.name === 'Martin Odegaard'));
   assert.equal(progressionCalls, 0);
   assert.equal(putHistoryCalls, 0);
@@ -1198,6 +1220,69 @@ test('R577: partial checkpoints stay in non-persisted recovery preview with base
   assert.equal(state.saveDate, '16/03/2027');
   assert.equal(preSyncBaselineRef.current, null);
   assert.equal(resumeCalls, 3);
+  assert.deepEqual(resumeCallOptions[2], { flush: true });
+});
+
+test('R577 review fixes: live interim checkpoints skip recovery mode, partial recovery bumps epoch, and clearImportBaseline discards stale baseline', async () => {
+  const { state, toasts, previewStates, controller, preSyncBaselineRef, importEpochRef } =
+    makeHarness();
+
+  // 1. Live streaming checkpoint with non-empty checkpointStage + { isInterimCheckpoint: true }
+  //    must NOT enter partial-recovery UI mode.
+  const liveCheckpoint = {
+    ...makeDecodedPayload('Arsenal', 'Bukayo Saka', '14/03/2027'),
+    checkpointStage: 'stage_1_squad',
+  };
+  await controller.applyDecodedSave(liveCheckpoint, { isInterimCheckpoint: true });
+  assert.equal(
+    previewStates.at(-1),
+    null,
+    'live streaming checkpoint must not open recovery banner',
+  );
+  assert.ok(
+    toasts.some((t) => /finishing fixtures & stats in background/i.test(t)),
+    'live streaming checkpoint must show normal interim progress toast',
+  );
+  assert.equal(
+    toasts.some((t) => /Partial .* preview/i.test(t)),
+    false,
+    'live streaming checkpoint must not show partial recovery toast',
+  );
+  assert.equal(importEpochRef.current, 0, 'normal live interim checkpoint must not bump epoch');
+
+  // 2. Partial recovery must bump importEpochRef so older in-flight live checkpoints are superseded.
+  const sourceFile = new File([new Uint8Array([1, 2, 3])], 'arsenal_partial.fm');
+  await controller.applyDecodedSave(
+    {
+      ...makeDecodedPayload('Arsenal', 'Martin Odegaard', '15/03/2027'),
+      checkpointStage: 'stage_4_fixtures_league',
+    },
+    { isInterimCheckpoint: true, isPartialRecovery: true, sourceFile },
+  );
+  assert.equal(importEpochRef.current, 1, 'partial recovery must increment importEpochRef');
+  assert.equal(previewStates.at(-1)?.checkpointStage, 'stage_4_fixtures_league');
+  assert.ok(preSyncBaselineRef.current, 'baseline remains held during partial recovery preview');
+
+  // 3. clearImportBaseline discards preSyncBaselineRef and increments importEpochRef so
+  //    workspace-replacement transitions cannot be rolled back to a stale pre-recovery club
+  //    and in-flight interim checkpoints cannot overwrite the new workspace.
+  const inFlightInterim = controller.applyDecodedSave(liveCheckpoint, {
+    isInterimCheckpoint: true,
+  });
+  controller.clearImportBaseline();
+  assert.equal(preSyncBaselineRef.current, null);
+  assert.equal(importEpochRef.current, 2);
+  await inFlightInterim;
+  assert.equal(
+    state.players.some((p) => p.name === 'Bukayo Saka'),
+    false,
+    'superseded in-flight interim checkpoint must not overwrite state after clearImportBaseline',
+  );
+  assert.equal(
+    controller.rollbackInterimSave('cancel'),
+    false,
+    'rollback after clearImportBaseline must be a no-op',
+  );
 });
 
 test('R577: useFmSaveImport hook wrapper forwards confirmPartialRecovery and rollbackInterimSave before and after controller load', async () => {
@@ -1249,11 +1334,21 @@ test('R577: useFmSaveImport hook wrapper forwards confirmPartialRecovery and rol
   assert.ok(api);
   const hook = api as ReturnType<typeof useFmSaveImport>;
 
-  // Before controller lazy-loads, both rollback and confirm return false cleanly
+  // Before controller lazy-loads, rollback and confirm return false cleanly and clearImportBaseline is safe
   assert.equal(hook.rollbackInterimSave('restore'), false);
   assert.equal(hook.confirmPartialRecovery(), false);
+  hook.clearImportBaseline();
 
   // Loading a partial checkpoint lazy-loads the runtime controller and enters recovery preview
+  await hook.applyDecodedSave({
+    ...makeDecodedPayload('Arsenal', 'Bukayo Saka', '14/03/2027'),
+    checkpointStage: 'stage_1_squad',
+  });
+  assert.ok(hook.preSyncBaselineRef.current);
+  hook.clearImportBaseline();
+  assert.equal(hook.preSyncBaselineRef.current, null);
+  assert.equal(hook.rollbackInterimSave('cancel'), false);
+
   await hook.applyDecodedSave({
     ...makeDecodedPayload('Arsenal', 'Bukayo Saka', '14/03/2027'),
     checkpointStage: 'stage_1_squad',

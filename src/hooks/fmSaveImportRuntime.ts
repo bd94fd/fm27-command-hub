@@ -58,7 +58,7 @@ export interface FmSaveImportDeps {
   onRecoveryPreviewChange?: (preview: PartialRecoveryPreview | null) => void;
   showGlobalToast: (message: string) => void;
   pauseAutosave?: () => void;
-  resumeAutosave?: () => void;
+  resumeAutosave?: (options?: { flush?: boolean }) => void;
   /**
    * Supplied by the shell when another hook also needs to wait for the pending
    * Journey report; otherwise the hook owns the ref itself.
@@ -90,6 +90,8 @@ export interface FmSaveImport {
   rollbackInterimSave: (reason?: InterimRollbackReason) => boolean;
   /** Accepts a recovered partial checkpoint for live edits without writing history or cache. */
   confirmPartialRecovery: () => boolean;
+  /** Discards any held pre-sync baseline and supersedes in-flight interim checkpoints. */
+  clearImportBaseline: () => void;
   /** The save that was on screen when a background sync started, kept until it finishes. */
   preSyncBaselineRef: RefObject<PreSyncBaseline | null>;
   /** The Journey report write for the last import, so a request can wait for it. */
@@ -180,6 +182,11 @@ export function createFmSaveImportController(
     return true;
   };
 
+  const clearImportBaseline = () => {
+    importEpochRef.current += 1;
+    preSyncBaselineRef.current = null;
+  };
+
   const confirmPartialRecovery = (): boolean => {
     importEpochRef.current += 1;
     if (!preSyncBaselineRef.current) {
@@ -195,7 +202,7 @@ export function createFmSaveImportController(
       d.onResetTransientState?.();
     }
     clearSyncUi(d);
-    d.resumeAutosave?.();
+    d.resumeAutosave?.({ flush: true });
     d.showGlobalToast(
       `Kept ${d.hydratedFmSave?.decodedPayload?.meta?.clubName || 'Club'} — autosave resumed.`,
     );
@@ -208,7 +215,8 @@ export function createFmSaveImportController(
   ): Promise<HydratedSaveState> => {
     const d = depsRef.current;
     const isPartialRecovery =
-      Boolean(options?.isPartialRecovery) || isPartialDecodedCheckpoint(decoded);
+      Boolean(options?.isPartialRecovery) ||
+      (!options?.isInterimCheckpoint && isPartialDecodedCheckpoint(decoded));
     const isInterim = Boolean(options?.isInterimCheckpoint) || isPartialRecovery;
     const callEpoch = importEpochRef.current;
 
@@ -245,6 +253,10 @@ export function createFmSaveImportController(
     // abort before mutating state so stale partial data cannot overwrite the baseline.
     if (isInterim && importEpochRef.current !== callEpoch) {
       return hydrated;
+    }
+
+    if (isPartialRecovery) {
+      importEpochRef.current += 1;
     }
 
     if (!isInterim) {
@@ -444,6 +456,7 @@ export function createFmSaveImportController(
     applyDecodedSave,
     rollbackInterimSave,
     confirmPartialRecovery,
+    clearImportBaseline,
     preSyncBaselineRef,
     latestJourneyPromiseRef,
   };

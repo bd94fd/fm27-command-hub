@@ -404,6 +404,25 @@ test('autosave persistence failure clears memory badge, shows dismissible storag
   assert.match(recoveryHtml, /Restore Wrexham/);
   assert.match(recoveryHtml, /Retry Full Decode/);
   assert.match(recoveryHtml, /Keep Partial Club/);
+
+  // R577 review fixes: workspace-replacement transitions clear import baseline alongside recoveryPreview,
+  // and Retry Full Decode only clears recoveryPreview when a cached File is re-queued.
+  assert.match(
+    app,
+    /const clearRecoveryPreview = useCallback\(\(\) => \{\s*setRecoveryPreview\(null\);\s*clearImportBaselineRef\.current\(\);\s*\}, \[\]\);/,
+  );
+  assert.match(
+    app,
+    /const clearStatusBanners = useCallback\(\(\) => \{[\s\S]*?clearRecoveryPreview\(\);/,
+  );
+  assert.match(
+    app,
+    /const handleLoadLatestTabState = useCallback\(\(\) => \{\s*clearRecoveryPreview\(\);/,
+  );
+  assert.match(
+    app,
+    /const handleRetryPartialRecovery = \(\) => \{[\s\S]*?if \(file\) \{\s*setRecoveryPreview\(null\);\s*setQuickPickedFmFile\(file\);\s*\} else \{\s*quickFmFileInputRef\.current\?\.click\(\);\s*\}/,
+  );
 });
 
 test('backup transfer, shortlist undo, and data reset hooks enforce error guardrails', () => {

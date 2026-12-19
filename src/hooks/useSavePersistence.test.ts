@@ -2987,3 +2987,189 @@ test('R574: IndexedDB-only autosave, forceKeepLocal, and cross-tab listener stay
     }
   }
 });
+
+test('R577: resumeAutosave({ flush: true }) persists a held snapshot without requiring another edit', async () => {
+  const internals = (
+    React as unknown as {
+      __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE: { H: unknown };
+    }
+  ).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
+
+  type EffectEntry = {
+    effect: () => void | (() => void);
+    deps: readonly unknown[] | null;
+    cleanup?: void | (() => void);
+  };
+  type HookSlot =
+    | { kind: 'state'; value: unknown }
+    | { kind: 'ref'; ref: { current: unknown } }
+    | { kind: 'callback'; fn: unknown; deps: readonly unknown[] }
+    | { kind: 'effect'; entry: EffectEntry };
+
+  const depsEqual = (a: readonly unknown[] | null, b: readonly unknown[] | null) => {
+    if (!a || !b || a.length !== b.length) return false;
+    return a.every((v, i) => Object.is(v, b[i]));
+  };
+
+  const hooks: HookSlot[] = [];
+  const runner = {
+    render(props: Parameters<typeof useSavePersistence>[0]) {
+      let cursor = 0;
+      const pendingEffects: Array<{ idx: number; entry: EffectEntry }> = [];
+      const dispatcher = {
+        useState<T>(initial: T | (() => T)): [T, (next: T | ((prev: T) => T)) => void] {
+          const idx = cursor++;
+          if (!hooks[idx]) {
+            const value = typeof initial === 'function' ? (initial as () => T)() : initial;
+            hooks[idx] = { kind: 'state', value };
+          }
+          const slot = hooks[idx] as { kind: 'state'; value: T };
+          const setState = (next: T | ((prev: T) => T)) => {
+            slot.value = typeof next === 'function' ? (next as (prev: T) => T)(slot.value) : next;
+          };
+          return [slot.value, setState];
+        },
+        useRef<T>(initialValue: T) {
+          const idx = cursor++;
+          const existing = hooks[idx];
+          if (existing && existing.kind === 'ref') return existing.ref as { current: T };
+          const ref = { current: initialValue };
+          hooks[idx] = { kind: 'ref', ref };
+          return ref;
+        },
+        useCallback<T>(fn: T, deps: readonly unknown[]): T {
+          const idx = cursor++;
+          const existing = hooks[idx];
+          if (existing && existing.kind === 'callback' && depsEqual(existing.deps, deps)) {
+            return existing.fn as T;
+          }
+          hooks[idx] = { kind: 'callback', fn, deps };
+          return fn;
+        },
+        useEffect(effect: () => void | (() => void), deps?: readonly unknown[]): void {
+          const idx = cursor++;
+          const nextDeps = deps ? [...deps] : null;
+          const existing = hooks[idx];
+          if (
+            !existing ||
+            existing.kind !== 'effect' ||
+            !depsEqual(existing.entry.deps, nextDeps)
+          ) {
+            const entry: EffectEntry = { effect, deps: nextDeps };
+            pendingEffects.push({ idx, entry });
+          }
+        },
+      };
+      const prev = internals.H;
+      internals.H = dispatcher;
+      try {
+        return useSavePersistence(props);
+      } finally {
+        internals.H = prev;
+        for (const { idx, entry } of pendingEffects) {
+          const prevHook = hooks[idx];
+          if (prevHook?.kind === 'effect' && typeof prevHook.entry.cleanup === 'function') {
+            prevHook.entry.cleanup();
+          }
+          entry.cleanup = entry.effect();
+          hooks[idx] = { kind: 'effect', entry };
+        }
+      }
+    },
+    unmount() {
+      for (const slot of hooks) {
+        if (slot.kind === 'effect' && typeof slot.entry.cleanup === 'function') {
+          slot.entry.cleanup();
+        }
+      }
+    },
+  };
+
+  const localMap = new Map<string, string>();
+  const scheduledTimers = new Map<number, () => void>();
+  let nextTimerId = 1;
+  let persistedCount = 0;
+
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  const prevDocument = (globalThis as { document?: unknown }).document;
+  (globalThis as { window?: unknown }).window = {
+    setTimeout: (cb: () => void) => {
+      const id = nextTimerId++;
+      scheduledTimers.set(id, cb);
+      return id;
+    },
+    clearTimeout: (id: number) => {
+      scheduledTimers.delete(id);
+    },
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    localStorage: {
+      getItem: (k: string) => localMap.get(k) ?? null,
+      setItem: (k: string, v: string) => localMap.set(k, v),
+      removeItem: (k: string) => localMap.delete(k),
+    },
+  };
+  (globalThis as { document?: unknown }).document = {
+    visibilityState: 'visible',
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+
+  try {
+    const handlers = {
+      onRestore: () => {},
+      onJourneyReport: () => {},
+      onPersisted: () => {
+        persistedCount += 1;
+      },
+    };
+    const initialSnapshot: PersistableSnapshot = {
+      ...empty(),
+      players: [{ id: 'p-1', name: 'Paul Mullin' } as never],
+      nextFixture: 'vs Stockport',
+    };
+    let api = runner.render({ ...handlers, snapshot: initialSnapshot });
+    await new Promise((r) => setTimeout(r, 20));
+
+    // Pause autosave (as partial recovery preview does) and render the recovered partial club.
+    api.pauseAutosave();
+    const partialClubSnapshot: PersistableSnapshot = {
+      ...empty(),
+      players: [{ id: 'p-2', name: 'Bukayo Saka' } as never],
+      nextFixture: 'vs Chelsea',
+    };
+    api = runner.render({ ...handlers, snapshot: partialClubSnapshot });
+    assert.equal(scheduledTimers.size, 0, 'paused autosave must not schedule a write');
+    assert.equal(localMap.has(FM27_STORAGE_KEY), false);
+
+    // Calling resumeAutosave({ flush: true }) without changing snapshot reference must schedule & persist.
+    api.resumeAutosave({ flush: true });
+    runner.render({ ...handlers, snapshot: partialClubSnapshot });
+    assert.equal(
+      scheduledTimers.size,
+      1,
+      'resumeAutosave({ flush: true }) must schedule a debounced save for the held snapshot',
+    );
+    for (const [id, cb] of Array.from(scheduledTimers.entries())) {
+      scheduledTimers.delete(id);
+      cb();
+    }
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(persistedCount, 1);
+    const saved = JSON.parse(localMap.get(FM27_STORAGE_KEY) || '{}') as FmHubPersistedState;
+    assert.equal(saved.nextFixture, 'vs Chelsea');
+    assert.equal(saved.players[0]?.name, 'Bukayo Saka');
+  } finally {
+    runner.unmount();
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+    if (prevDocument === undefined) {
+      delete (globalThis as { document?: unknown }).document;
+    } else {
+      (globalThis as { document?: unknown }).document = prevDocument;
+    }
+  }
+});
