@@ -481,4 +481,34 @@ describe('KnowledgeBasePanel Roles tab memoized rankings (R355)', () => {
     assert.equal(newStriker.getRatingReads(), 1);
     assert.ok(screen.getAllByText('Clara Finisher').length > 0);
   });
+
+  test('R517: Roles Encyclopedia filters by multi-position eligibility and searches canonical positionGroups', () => {
+    renderKnowledgeBase();
+    fireEvent.click(screen.getByRole('tab', { name: 'Roles' }));
+
+    // Attacking Midfielder filter includes Advanced Playmaker and Channel Midfielder
+    fireEvent.click(screen.getByRole('button', { name: 'Attacking Midfielder' }));
+    assert.ok(screen.getByText('Advanced Playmaker'));
+    assert.ok(screen.getByText('Channel Midfielder'));
+    assert.equal(screen.queryByText('Deep-Lying Playmaker'), null);
+
+    // Central Midfielder filter includes Attacking Midfielder (role) and excludes DM-only Deep-Lying Playmaker
+    fireEvent.click(screen.getByRole('button', { name: 'Central Midfielder' }));
+    assert.ok(screen.getAllByText('Attacking Midfielder').length >= 2);
+    assert.equal(screen.queryByText('Deep-Lying Playmaker'), null);
+
+    // Defensive Midfielder filter includes Box-to-Box Midfielder and Box-to-Box Playmaker
+    fireEvent.click(screen.getByRole('button', { name: 'Defensive Midfielder' }));
+    assert.ok(screen.getByText('Box-to-Box Midfielder'));
+    assert.ok(screen.getByText('Box-to-Box Playmaker'));
+    assert.ok(screen.getByText('Deep-Lying Playmaker'));
+
+    // Free-text search matches canonical positionGroups (e.g., "Defensive midfield")
+    fireEvent.click(screen.getByRole('button', { name: 'All' }));
+    const roleSearchInput = screen.getByLabelText('Search FM27 IP/OOP roles or key attributes');
+    fireEvent.change(roleSearchInput, { target: { value: 'Defensive midfield' } });
+    assert.ok(screen.getByText('Box-to-Box Midfielder'));
+    assert.ok(screen.getByText('Box-to-Box Playmaker'));
+    assert.ok(screen.getByText('Deep-Lying Playmaker'));
+  });
 });

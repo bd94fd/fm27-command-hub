@@ -31,7 +31,11 @@ import {
 } from 'lucide-react';
 import { PlayerRecord } from '../types/fm27';
 import { ActiveSuspensionRecord, DeepTacticRecord, RecruitmentTarget } from '../types/fmSave';
-import { IN_POSSESSION_ROLES, OUT_OF_POSSESSION_ROLES } from '../utils/fm27RoleMatcher';
+import {
+  IN_POSSESSION_ROLES,
+  OUT_OF_POSSESSION_ROLES,
+  isRoleEligibleForPositionGroup,
+} from '../utils/fm27RoleMatcher';
 import { captureEvent } from '../utils/telemetry';
 import {
   type BestXiResult,
@@ -1149,16 +1153,16 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
 
   const ipOptionsForSelected = useMemo(() => {
     if (!selectedSlot) return IN_POSSESSION_ROLES;
-    const exact = IN_POSSESSION_ROLES.filter(
-      (r) => r.positionGroup.toLowerCase() === selectedSlot.positionGroup.toLowerCase(),
+    const exact = IN_POSSESSION_ROLES.filter((r) =>
+      isRoleEligibleForPositionGroup(r, selectedSlot.positionGroup),
     );
     return exact.length > 0 ? exact : IN_POSSESSION_ROLES;
   }, [selectedSlot]);
 
   const oopOptionsForSelected = useMemo(() => {
     if (!selectedSlot) return OUT_OF_POSSESSION_ROLES;
-    const exact = OUT_OF_POSSESSION_ROLES.filter(
-      (r) => r.positionGroup.toLowerCase() === selectedSlot.positionGroup.toLowerCase(),
+    const exact = OUT_OF_POSSESSION_ROLES.filter((r) =>
+      isRoleEligibleForPositionGroup(r, selectedSlot.positionGroup),
     );
     return exact.length > 0 ? exact : OUT_OF_POSSESSION_ROLES;
   }, [selectedSlot]);
