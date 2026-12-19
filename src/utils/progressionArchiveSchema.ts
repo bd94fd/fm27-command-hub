@@ -8,6 +8,7 @@
  * without pulling analysis engines or goalkeeper helpers into backup chunks.
  */
 
+import { readValidAttribute } from './attributeValidity';
 import { parseFmDate } from './fmDate';
 import { isRecord } from './storeSchemaGuards';
 
@@ -154,6 +155,18 @@ export function compareProgressionSnapshots(
   return (a.capturedAt || '').localeCompare(b.capturedAt || '');
 }
 
+function sanitizePlayerAttributes(raw: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!isRecord(raw)) return out;
+  for (const [key, val] of Object.entries(raw)) {
+    const valid = readValidAttribute(val);
+    if (valid !== null) {
+      out[key] = valid;
+    }
+  }
+  return out;
+}
+
 function normalizePlayersMap(
   raw: Record<string, unknown>,
 ): Record<number, PlayerProgressionSnapshot> {
@@ -183,6 +196,7 @@ function normalizePlayersMap(
     result[cleanUid] = {
       ...base,
       uid: cleanUid,
+      attributes: sanitizePlayerAttributes(entry.attributes),
       ...(hasTransferValue ? { transferValue } : {}),
       ...(transferValueState ? { transferValueState } : {}),
     };

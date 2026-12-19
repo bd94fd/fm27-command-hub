@@ -17,6 +17,7 @@ import {
   FM27_PROGRESSION_ARCHIVE_KEY,
   loadProgressionArchive,
   MAX_PROGRESSION_SNAPSHOTS,
+  type ProgressionSnapshot,
   saveProgressionArchive,
   selectLatestShortlistWatchlistDiff,
   StorageLike,
@@ -989,4 +990,253 @@ test('R469: saveProgressionArchive serializes working archive only once per writ
   const loaded = loadProgressionArchive(store);
   assert.equal(loaded.length, 1);
   assert.equal(loaded[0].saveDate, '01/09/2026');
+});
+
+test('R557: progression snapshots, diffs, and series ignore unencoded 0 attributes and anchor per-attribute baselines', () => {
+  const zeroAttrsPlayer = makePlayer(7101, 'Fast Sync Mid', 20, {
+    pace: 0,
+    acceleration: 0,
+    jumpingReach: 0,
+    stamina: 0,
+    passing: 0,
+    determination: 0,
+    tackling: 0,
+    finishing: 0,
+    firstTouch: 0,
+    decisions: 0,
+    workRate: 0,
+    offTheBall: 0,
+  });
+  const decodedPlayer = makePlayer(7101, 'Fast Sync Mid', 20, {
+    pace: 14,
+    acceleration: 14,
+    jumpingReach: 11,
+    stamina: 15,
+    passing: 15,
+    determination: 15,
+    tackling: 12,
+    finishing: 11,
+    firstTouch: 14,
+    decisions: 13,
+    workRate: 14,
+    offTheBall: 12,
+  });
+  const developedPlayer = makePlayer(7101, 'Fast Sync Mid', 20, {
+    pace: 14,
+    acceleration: 15,
+    jumpingReach: 11,
+    stamina: 15,
+    passing: 16,
+    determination: 17,
+    tackling: 12,
+    finishing: 11,
+    firstTouch: 14,
+    decisions: 13,
+    workRate: 14,
+    offTheBall: 12,
+  });
+
+  // 1. Snapshot extraction drops 0 attributes
+  const fastSyncSnap = buildProgressionSnapshot(
+    '2026-09-01',
+    'KVV Zelzate',
+    [zeroAttrsPlayer],
+    '2026-09-01T10:00:00Z',
+  );
+  assert.deepEqual(fastSyncSnap.players[7101].attributes, {});
+
+  const fullSnap1 = buildProgressionSnapshot(
+    '2026-10-01',
+    'KVV Zelzate',
+    [decodedPlayer],
+    '2026-10-01T10:00:00Z',
+  );
+  const fullSnap2 = buildProgressionSnapshot(
+    '2026-11-01',
+    'KVV Zelzate',
+    [developedPlayer],
+    '2026-11-01T10:00:00Z',
+  );
+
+  // 2. Diffing Fast Sync -> Full Save produces zero fake shifts or mentoring jumps
+  const fastToFullDiff = computeProgressionDiff(fastSyncSnap, fullSnap1);
+  assert.equal(fastToFullDiff.majorShiftsCount, 0);
+  assert.equal(fastToFullDiff.risers.length, 0);
+  assert.equal(fastToFullDiff.fallers.length, 0);
+  assert.equal(fastToFullDiff.mentoringDeterminationJumps.length, 0);
+
+  // 3. Even un-normalized raw legacy snapshots with 0 attributes produce zero fake deltas
+  const rawLegacyBase: ProgressionSnapshot = {
+    saveDate: '2026-09-01',
+    clubName: 'KVV Zelzate',
+    capturedAt: '2026-09-01T10:00:00Z',
+    players: {
+      7101: {
+        uid: 7101,
+        name: 'Fast Sync Mid',
+        position: 'M (C)',
+        age: 20,
+        personality: 'Balanced',
+        attributes: { passing: 0, determination: 0, pace: 0 },
+      },
+    },
+  };
+  const rawLegacyDiff = computeProgressionDiff(rawLegacyBase, fullSnap1);
+  assert.equal(rawLegacyDiff.majorShiftsCount, 0);
+  assert.equal(rawLegacyDiff.risers.length, 0);
+  assert.equal(rawLegacyDiff.mentoringDeterminationJumps.length, 0);
+  assert.equal(rawLegacyDiff.mentoringProgress.unmentored.avgDeterminationDelta, null);
+
+  // 4. Unencoded newgen does not receive a fabricated 50/100 physical engine score
+  const emptyBase = buildProgressionSnapshot('2026-08-01', 'KVV Zelzate', []);
+  const newgenDiff = computeProgressionDiff(emptyBase, fastSyncSnap);
+  assert.equal(newgenDiff.newgenRadar.length, 1);
+  assert.equal(newgenDiff.newgenRadar[0].physicalEngineScore, 0);
+  assert.equal(newgenDiff.newgenRadar[0].determination, 0);
+  assert.equal(newgenDiff.newgenRadar[0].pace, 0);
+
+  // 5. buildPlayerProgressionSeries ignores 0s and anchors each attribute to its first valid 1-20 snapshot
+  const series = buildPlayerProgressionSeries(7101, [rawLegacyBase, fullSnap1, fullSnap2]);
+  assert.equal(series.length, 3);
+  assert.equal(series[0].avgCoreAttr, 0);
+  assert.equal(series[0].netDeltaFromStart, 0);
+  assert.ok(series[1].avgCoreAttr > 12);
+  assert.equal(series[1].netDeltaFromStart, 0);
+  assert.equal(series[2].netDeltaFromStart, 4); // acceleration +1, passing +1, determination +2
+});
+
+test('R557: computeShortlistWatchlistDiff resolves 0m contractExpiryMonths against expires and saveDate without false Bosman badges', () => {
+  const baseSnap = buildProgressionSnapshot(
+    '2026-10-01',
+    'KVV Zelzate',
+    [makePlayer(1, 'Keeper', 25, { reflexes: 13 })],
+    '2026-10-01T00:00:00Z',
+    [
+      {
+        uid: 9201,
+        name: 'Long-Term Target',
+        age: 22,
+        nationality: 'Belgium',
+        primaryPosition: 'MC',
+        currentClub: 'Rival A',
+        currentWagePw: 5000,
+        transferValue: 500000,
+        transferValueState: 'ok',
+        isFreeAgent: false,
+        contractExpiryMonths: 36,
+        expires: '30/06/2030',
+        demandedWageEur: 0,
+        attributes: {},
+      },
+      {
+        uid: 9202,
+        name: 'Expiring Window Target',
+        age: 24,
+        nationality: 'Belgium',
+        primaryPosition: 'DC',
+        currentClub: 'Rival B',
+        currentWagePw: 4000,
+        transferValue: 300000,
+        transferValueState: 'ok',
+        isFreeAgent: false,
+        contractExpiryMonths: 14,
+        expires: '30/06/2027',
+        demandedWageEur: 0,
+        attributes: {},
+      },
+      {
+        uid: 9203,
+        name: 'Unparseable Date Target',
+        age: 25,
+        nationality: 'Belgium',
+        primaryPosition: 'ST',
+        currentClub: 'Rival C',
+        currentWagePw: 4500,
+        transferValue: 350000,
+        transferValueState: 'ok',
+        isFreeAgent: false,
+        contractExpiryMonths: 14,
+        expires: 'Unknown',
+        demandedWageEur: 0,
+        attributes: {},
+      },
+    ],
+  );
+
+  const latestSnap = buildProgressionSnapshot(
+    '2026-12-01',
+    'KVV Zelzate',
+    [makePlayer(1, 'Keeper', 25, { reflexes: 13 })],
+    '2026-12-01T00:00:00Z',
+    [
+      {
+        uid: 9201,
+        name: 'Long-Term Target',
+        age: 22,
+        nationality: 'Belgium',
+        primaryPosition: 'MC',
+        currentClub: 'Rival A',
+        currentWagePw: 5000,
+        transferValue: 500000,
+        transferValueState: 'ok',
+        isFreeAgent: false,
+        contractExpiryMonths: null as unknown as number,
+        expires: '30/06/2030',
+        demandedWageEur: 0,
+        attributes: {},
+      },
+      {
+        uid: 9202,
+        name: 'Expiring Window Target',
+        age: 24,
+        nationality: 'Belgium',
+        primaryPosition: 'DC',
+        currentClub: 'Rival B',
+        currentWagePw: 4000,
+        transferValue: 300000,
+        transferValueState: 'ok',
+        isFreeAgent: false,
+        contractExpiryMonths: null as unknown as number,
+        expires: '30/06/2027',
+        demandedWageEur: 0,
+        attributes: {},
+      },
+      {
+        uid: 9203,
+        name: 'Unparseable Date Target',
+        age: 25,
+        nationality: 'Belgium',
+        primaryPosition: 'ST',
+        currentClub: 'Rival C',
+        currentWagePw: 4500,
+        transferValue: 350000,
+        transferValueState: 'ok',
+        isFreeAgent: false,
+        contractExpiryMonths: null as unknown as number,
+        expires: 'Unknown',
+        demandedWageEur: 0,
+        attributes: {},
+      },
+    ],
+  );
+
+  const report = computeShortlistWatchlistDiff(baseSnap, latestSnap);
+  // Far-future 30/06/2030 (43m left) must NOT emit Bosman <=6m or Expiring <=12m
+  assert.equal(report.changesByUid[9201], undefined);
+  // 30/06/2027 on 2026-12-01 is 7m left -> Expiring <=12m (not Bosman <=6m)
+  assert.deepEqual(
+    report.changesByUid[9202]?.badges.map((b) => b.label),
+    ['Expiring ≤12m'],
+  );
+  // Unparseable expires -> treated as unknown (no badge)
+  assert.equal(report.changesByUid[9203], undefined);
+
+  // Unparseable saveDate with contractExpiryMonths === 0 also emits no expiry badge
+  const badDateLatest: ProgressionSnapshot = {
+    ...latestSnap,
+    saveDate: 'not-a-date',
+  };
+  const badDateReport = computeShortlistWatchlistDiff(baseSnap, badDateLatest);
+  assert.equal(badDateReport.changesByUid[9201], undefined);
+  assert.equal(badDateReport.changesByUid[9202], undefined);
 });

@@ -226,6 +226,7 @@ export function parseContractDate(raw: string): Date | null {
 
 function isPositivePersonality(p: PlayerRecord): boolean {
   const pers = (p.personality || '').toLowerCase();
+  const det = readValidAttribute(p.attributes?.determination);
   return (
     pers.includes('model') ||
     pers.includes('professional') ||
@@ -233,18 +234,19 @@ function isPositivePersonality(p: PlayerRecord): boolean {
     pers.includes('resolute') ||
     pers.includes('spirited') ||
     pers.includes('determined') ||
-    (p.attributes?.determination ?? 10) >= 15
+    (det !== null && det >= 15)
   );
 }
 
 function isWeakPersonality(p: PlayerRecord): boolean {
   const pers = (p.personality || '').toLowerCase();
+  const det = readValidAttribute(p.attributes?.determination);
   return (
     pers.includes('unambitious') ||
     pers.includes('casual') ||
     pers.includes('slack') ||
     pers.includes('temperamental') ||
-    (p.attributes?.determination ?? 10) <= 7
+    (det !== null && det <= 7)
   );
 }
 
@@ -446,9 +448,11 @@ export function computeDynamicSquadTierBenchmarks(
               : 'passing';
       const divMedian = divGrp.medianAttributes[checkKey];
       if (typeof divMedian === 'number' && divMedian > 0) {
-        const clubAvg =
-          grpPlayers.reduce((sum, p) => sum + Number(p.attributes?.[checkKey] ?? 10), 0) /
-          grpPlayers.length;
+        const validValues = grpPlayers
+          .map((p) => readValidAttribute(p.attributes?.[checkKey]))
+          .filter((v): v is number => v !== null);
+        if (validValues.length === 0) continue;
+        const clubAvg = validValues.reduce((sum, v) => sum + v, 0) / validValues.length;
         if (clubAvg < divMedian - 1.2) {
           divisionDeficits.push(
             `${grp} ${checkKey} avg ${clubAvg.toFixed(1)} trails ${divisionBenchmarks.competitionName} median (${divMedian.toFixed(1)})`,
