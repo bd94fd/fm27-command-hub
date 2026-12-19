@@ -9,7 +9,6 @@ import {
   createComponentTestHarness,
   fireEvent,
   render,
-  waitFor,
   type ComponentTestHarness,
 } from '../../test/domTestHarness';
 import type { PlayerRecord } from '../../types/fm27';
@@ -393,10 +392,8 @@ describe('R521 Sell-High Timing UI components', () => {
       </WorkspaceSessionProvider>,
     );
 
-    const sellHighTab = await waitFor(() =>
-      getByRole('button', { name: /Sell-High Timing \(2\)/ }),
-    );
     await findByText('Journey briefing ready');
+    const sellHighTab = getByRole('button', { name: /Sell-High Timing \(2\)/ });
     fireEvent.click(sellHighTab);
 
     assert.ok(getByText('Marcus Bellamy'));
