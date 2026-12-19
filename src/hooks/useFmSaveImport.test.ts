@@ -928,3 +928,78 @@ test('R566: repeat .fm sync emits View Save Diff CTA toast + telemetry, whereas 
     __resetFeedbackBusForTests();
   }
 });
+
+test('R576: non-interim .fm import calls cancelPendingRestore even outside demo mode, while interim checkpoints do not', async () => {
+  let cancelCalls = 0;
+  let hydratedFmSave: HydratedSaveState | null = null;
+  let players: PlayerRecord[] = [];
+  let staff: StaffRecord[] = [];
+  let matches: MatchLogEntry[] = [];
+  const depsRef = {
+    current: null as unknown as FmSaveImportDeps,
+  };
+  depsRef.current = {
+    players,
+    staff,
+    matches,
+    saveDate: '--',
+    nextFixture: '--',
+    leagueStandingSub: '--',
+    wageSpend: '--',
+    balance: '--',
+    hydratedFmSave,
+    isDemoMode: false,
+    setPlayers: (next) => {
+      players = typeof next === 'function' ? next(players) : next;
+    },
+    setStaff: (next) => {
+      staff = typeof next === 'function' ? next(staff) : next;
+    },
+    setMatches: (next) => {
+      matches = typeof next === 'function' ? next(matches) : next;
+    },
+    setSaveDate: () => {},
+    setNextFixture: () => {},
+    setLeagueStandingSub: () => {},
+    setWageSpend: () => {},
+    setBalance: () => {},
+    setHydratedFmSave: (next) => {
+      hydratedFmSave = typeof next === 'function' ? next(hydratedFmSave) : next;
+    },
+    setSnapshotResetNonce: () => {},
+    setLatestJourneyReport: () => {},
+    setBackgroundSyncStatus: () => {},
+    showGlobalToast: () => {},
+    pauseAutosave: () => {},
+    resumeAutosave: () => {},
+    cancelPendingRestore: () => {
+      cancelCalls += 1;
+    },
+  };
+
+  const preSyncBaselineRef: { current: PreSyncBaseline | null } = { current: null };
+  const latestJourneyPromiseRef: { current: Promise<DeepJourneyReport | null> | null } = {
+    current: null,
+  };
+  const importEpochRef = { current: 0 };
+  const coldStartController = createFmSaveImportController(
+    depsRef,
+    preSyncBaselineRef,
+    latestJourneyPromiseRef,
+    importEpochRef,
+  );
+
+  const payload = makeDecodedPayload('Arsenal', 'Bukayo Saka', '14/03/2027');
+
+  // Interim checkpoint must NOT cancel pending restore
+  await coldStartController.applyDecodedSave(payload, { isInterimCheckpoint: true });
+  assert.equal(cancelCalls, 0, 'interim checkpoint must preserve pending restore');
+
+  // Final non-interim import MUST cancel pending restore even when isDemoMode is false
+  const applied = await coldStartController.applyDecodedSave(payload, {
+    isInterimCheckpoint: false,
+  });
+  assert.equal(cancelCalls, 1, 'non-interim import must cancel pending restore');
+  assert.equal(applied.decodedPayload?.meta?.clubName, 'Arsenal');
+  assert.equal(hydratedFmSave, applied);
+});

@@ -20,9 +20,12 @@ import { hasPersistedContent, isIndexedDbSnapshotNewer } from '../utils/persiste
 import { captureException, reportWorkflowFailure } from '../utils/telemetry';
 import type { DeepJourneyReport, SaveHistoryPoint } from '../services/saveCache';
 import type { CrossTabSyncMessage } from '../services/crossTabSync';
+import type { RestorePersistedCampaignOptions } from '../utils/campaignState';
 
 export type PersistableSnapshot = Omit<FmHubPersistedState, 'version' | 'lastSyncedAt'>;
 export type CrossTabConflict = SaveRevisionConflict;
+type ColdStartPhase = 'hydrating' | 'ready' | 'superseded';
+const REPLACE_NULLABLE_OPTIONS: RestorePersistedCampaignOptions = { replaceNullableFields: true };
 
 export interface ExternalSyncInfo {
   revision: number;
@@ -198,7 +201,7 @@ export function loadColdStartJourneyReport({
 export interface SavePersistenceOptions {
   snapshot: PersistableSnapshot;
   isDemoMode?: boolean;
-  onRestore: (saved: FmHubPersistedState) => void;
+  onRestore: (saved: FmHubPersistedState, options?: RestorePersistedCampaignOptions) => void;
   onJourneyReport: (report: DeepJourneyReport | null) => void;
   onPersisted: () => void;
   onPersistFailed?: (reason: string) => void;
@@ -271,21 +274,19 @@ export function useSavePersistence({
   onExternalClear,
   onColdStartSettled,
 }: SavePersistenceOptions): SavePersistence {
-  const [isColdStartHydrated, setIsColdStartHydrated] = useState(false);
-  const restoreCancelledRef = useRef(false);
+  const [coldStartPhase, setColdStartPhase] = useState<ColdStartPhase>('hydrating');
+  const coldStartPhaseRef = useRef<ColdStartPhase>('hydrating');
   const restoreRequestIdRef = useRef(0);
-  const coldStartSettledRef = useRef(false);
   const coldStartHadSavedRef = useRef(false);
   const isMountedRef = useRef(true);
   const autosavePausedRef = useRef(false);
   const isDemoModeRef = useRef(isDemoMode);
   isDemoModeRef.current = isDemoMode;
-  // Closed until the IndexedDB recency check settles, so an older localStorage
-  // restore can never be written back over a newer IndexedDB snapshot.
-  const autosaveGateRef = useRef(true);
   // Set before calling onRestore(...) so the restored commit is skipped
   // once React applies the snapshot instead of scheduling a redundant writeback.
   const pendingRestoreSkipRef = useRef(false);
+  const pendingHydrationEditRef = useRef(false);
+  const prevSnapshotRef = useRef(snapshot);
   const persistFailureNotifiedRef = useRef(false);
   const knownRevisionRef = useRef(0);
   const hasUnsavedEditsRef = useRef(false);
@@ -319,20 +320,24 @@ export function useSavePersistence({
     }
   }, []);
 
-  const settleColdStart = useCallback((hasExistingSave: boolean) => {
-    if (coldStartSettledRef.current) return;
-    coldStartSettledRef.current = true;
-    if (isMountedRef.current) {
-      setIsColdStartHydrated(true);
-    }
-    callbacksRef.current.onColdStartSettled?.(hasExistingSave);
-  }, []);
+  const transitionColdStart = useCallback(
+    (nextPhase: Exclude<ColdStartPhase, 'hydrating'>, hasExistingSave: boolean) => {
+      if (coldStartPhaseRef.current !== 'hydrating') return;
+      coldStartPhaseRef.current = nextPhase;
+      if (isMountedRef.current) {
+        setColdStartPhase(nextPhase);
+      }
+      callbacksRef.current.onColdStartSettled?.(hasExistingSave);
+    },
+    [],
+  );
 
   const cancelPendingRestore = useCallback(() => {
-    restoreCancelledRef.current = true;
     restoreRequestIdRef.current += 1;
-    settleColdStart(coldStartHadSavedRef.current);
-  }, [settleColdStart]);
+    pendingRestoreSkipRef.current = false;
+    pendingCrossTabMessageRef.current = null;
+    transitionColdStart('superseded', coldStartHadSavedRef.current);
+  }, [transitionColdStart]);
   const pauseAutosave = useCallback(() => {
     autosavePausedRef.current = true;
     clearPendingTimer();
@@ -370,45 +375,47 @@ export function useSavePersistence({
     [clearPendingTimer],
   );
 
+  const reconcileExternalClear = useCallback(
+    (isActive: () => boolean) => {
+      void readLatestPersistedCampaign().then((latest) => {
+        if (!isActive() || isDemoModeRef.current || hasUnsavedEditsRef.current) return;
+        if (!latest) applyExternalClear();
+      });
+    },
+    [applyExternalClear],
+  );
+
   const loadLatestFromStorage = useCallback(
     async (options?: LoadLatestFromStorageOptions): Promise<boolean> => {
       campaignMessageRequestIdRef.current += 1;
       clearPendingTimer();
-      restoreCancelledRef.current = false;
       if (options?.fromDemoExit) {
         isDemoModeRef.current = false;
       }
       const requestId = ++restoreRequestIdRef.current;
       const latest = await readLatestPersistedCampaign();
-      if (
-        restoreCancelledRef.current ||
-        isDemoModeRef.current ||
-        restoreRequestIdRef.current !== requestId
-      ) {
+      if (isDemoModeRef.current || restoreRequestIdRef.current !== requestId) {
         return false;
       }
       if (!latest) {
-        if (options?.fromDemoExit) {
-          knownRevisionRef.current = 0;
-          hasUnsavedEditsRef.current = false;
-          autosavePausedRef.current = false;
-          clearedExternallyRef.current = false;
-          callbacksRef.current.onConflict?.(null);
-        } else {
+        if (!options?.fromDemoExit) {
           applyExternalClear(true);
+          return false;
         }
-        return false;
+        knownRevisionRef.current = 0;
+      } else {
+        knownRevisionRef.current = Math.max(
+          readSyncRevision(latest),
+          readStoredCampaignRevision().revision,
+        );
+        pendingRestoreSkipRef.current = true;
       }
-      knownRevisionRef.current = Math.max(
-        readSyncRevision(latest),
-        readStoredCampaignRevision().revision,
-      );
       hasUnsavedEditsRef.current = false;
       autosavePausedRef.current = false;
       clearedExternallyRef.current = false;
-      pendingRestoreSkipRef.current = true;
       callbacksRef.current.onConflict?.(null);
-      callbacksRef.current.onRestore(latest);
+      if (!latest) return false;
+      callbacksRef.current.onRestore(latest, REPLACE_NULLABLE_OPTIONS);
       return true;
     },
     [applyExternalClear, clearPendingTimer],
@@ -472,75 +479,70 @@ export function useSavePersistence({
   useEffect(() => {
     isMountedRef.current = true;
     let effectActive = true;
-    restoreCancelledRef.current = false;
     const mountRequestId = ++restoreRequestIdRef.current;
+    const isColdStartStale = () =>
+      coldStartPhaseRef.current === 'superseded' || restoreRequestIdRef.current !== mountRequestId;
+    const takePendingMessage = () => {
+      const msg = pendingCrossTabMessageRef.current;
+      pendingCrossTabMessageRef.current = null;
+      return msg;
+    };
     const saved = loadPersistedFmState();
     const hasLocalSaved = hasPersistedContent(saved);
     coldStartHadSavedRef.current = hasLocalSaved;
     if (saved && hasLocalSaved) {
       knownRevisionRef.current = readSyncRevision(saved);
+      pendingRestoreSkipRef.current = true;
       callbacksRef.current.onRestore(saved);
     }
 
     void loadPersistedFmStateFromIndexedDb()
       .then((idbSaved) => {
-        if (restoreCancelledRef.current || restoreRequestIdRef.current !== mountRequestId) {
+        if (isColdStartStale()) return saved;
+        if (!hasPersistedContent(idbSaved) || !isIndexedDbSnapshotNewer(idbSaved, saved)) {
           return saved;
         }
-        if (!hasPersistedContent(idbSaved)) return saved;
-        if (!isIndexedDbSnapshotNewer(idbSaved, saved)) return saved;
+        if (pendingHydrationEditRef.current) return saved;
         knownRevisionRef.current = Math.max(knownRevisionRef.current, readSyncRevision(idbSaved));
         pendingRestoreSkipRef.current = true;
-        callbacksRef.current.onRestore(idbSaved);
+        callbacksRef.current.onRestore(idbSaved, REPLACE_NULLABLE_OPTIONS);
         return idbSaved;
       })
       .then((activeSnapshot) => {
-        autosaveGateRef.current = false;
-        if (!effectActive) return;
-        const pendingMessage = pendingCrossTabMessageRef.current;
-        pendingCrossTabMessageRef.current = null;
+        if (!effectActive || isColdStartStale()) return;
+        const pendingMessage = takePendingMessage();
         if (pendingMessage) {
-          settleColdStart(hasPersistedContent(activeSnapshot));
+          transitionColdStart('ready', hasPersistedContent(activeSnapshot));
           handleCampaignCrossTabMessageRef.current?.(pendingMessage);
           if (pendingMessage.action === 'clear') return;
         } else if (
-          !restoreCancelledRef.current &&
-          restoreRequestIdRef.current === mountRequestId &&
           !isDemoModeRef.current &&
           !hasUnsavedEditsRef.current &&
           !clearedExternallyRef.current &&
           hasLocalSaved &&
           !hasPersistedContent(loadPersistedFmState())
         ) {
-          settleColdStart(false);
-          void readLatestPersistedCampaign().then((latest) => {
-            if (!effectActive || isDemoModeRef.current || hasUnsavedEditsRef.current) return;
-            if (!latest) {
-              applyExternalClear();
-            }
-          });
+          transitionColdStart('ready', false);
+          reconcileExternalClear(() => effectActive);
           return;
         } else {
-          settleColdStart(hasPersistedContent(activeSnapshot));
+          transitionColdStart('ready', hasPersistedContent(activeSnapshot));
         }
-        if (restoreCancelledRef.current || restoreRequestIdRef.current !== mountRequestId) return;
+        if (isColdStartStale()) return;
         void loadColdStartJourneyReport({
-          isCancelled: () =>
-            restoreCancelledRef.current || restoreRequestIdRef.current !== mountRequestId,
+          isCancelled: isColdStartStale,
           matches: activeSnapshot?.matches ?? [],
           onJourneyReport: (report) => callbacksRef.current.onJourneyReport(report),
         });
       })
       .catch((err) => {
+        if (!effectActive || isColdStartStale()) return;
         captureException(err, {
           scope: 'save_persistence.idb_restore',
           stage: 'cold_start',
         });
-        autosaveGateRef.current = false;
-        if (!effectActive) return;
-        const pendingMessage = pendingCrossTabMessageRef.current;
-        pendingCrossTabMessageRef.current = null;
-        settleColdStart(hasLocalSaved);
+        const pendingMessage = takePendingMessage();
+        transitionColdStart('ready', hasLocalSaved);
         if (pendingMessage) {
           handleCampaignCrossTabMessageRef.current?.(pendingMessage);
         }
@@ -549,10 +551,9 @@ export function useSavePersistence({
     return () => {
       effectActive = false;
       isMountedRef.current = false;
-      restoreCancelledRef.current = true;
       restoreRequestIdRef.current += 1;
     };
-  }, [applyExternalClear, settleColdStart]);
+  }, [reconcileExternalClear, transitionColdStart]);
 
   // Cross-tab invalidation listener: rehydrate clean idle tabs without echo
   // writebacks, or pause autosave + raise a conflict banner on dirty tabs.
@@ -565,7 +566,7 @@ export function useSavePersistence({
       if (!active) return;
       const handleCampaignMessage = (message: CrossTabSyncMessage) => {
         if (!active || isDemoModeRef.current) return;
-        if (autosaveGateRef.current) {
+        if (coldStartPhaseRef.current === 'hydrating') {
           pendingCrossTabMessageRef.current = message;
           return;
         }
@@ -632,7 +633,7 @@ export function useSavePersistence({
                 : Math.max(knownRevisionRef.current, effectiveRev);
               clearedExternallyRef.current = false;
               pendingRestoreSkipRef.current = true;
-              callbacksRef.current.onRestore(latest);
+              callbacksRef.current.onRestore(latest, REPLACE_NULLABLE_OPTIONS);
               callbacksRef.current.onExternalSync?.({
                 revision: knownRevisionRef.current,
                 syncedAt: latest.lastSyncedAt,
@@ -684,7 +685,7 @@ export function useSavePersistence({
       // Reconcile if another tab cleared storage after cold start restored from
       // localStorage but before this lazy crossTabSync listener attached.
       if (
-        !autosaveGateRef.current &&
+        coldStartPhaseRef.current !== 'hydrating' &&
         !isDemoModeRef.current &&
         !hasUnsavedEditsRef.current &&
         !clearedExternallyRef.current &&
@@ -692,12 +693,7 @@ export function useSavePersistence({
         hasPersistableContent(latestSnapshotRef.current) &&
         !hasPersistedContent(loadPersistedFmState())
       ) {
-        void readLatestPersistedCampaign().then((latest) => {
-          if (!active || isDemoModeRef.current || hasUnsavedEditsRef.current) return;
-          if (!latest) {
-            applyExternalClear();
-          }
-        });
+        reconcileExternalClear(() => active);
       }
 
       unsubscribeSnapshotHistory = subscribeCrossTabStore('snapshotHistory', () => {
@@ -733,22 +729,37 @@ export function useSavePersistence({
       unsubscribeCampaign?.();
       unsubscribeSnapshotHistory?.();
     };
-  }, [applyExternalClear, clearPendingTimer, pauseForConflict]);
+  }, [applyExternalClear, clearPendingTimer, pauseForConflict, reconcileExternalClear]);
 
   // Debounced so a burst of edits does not stringify the whole save on every
   // keystroke; flushed immediately when the tab is hidden or unloaded.
   useEffect(() => {
-    if (pendingRestoreSkipRef.current) {
-      pendingRestoreSkipRef.current = false;
-      hasUnsavedEditsRef.current = false;
-      return;
+    const snapshotChanged = snapshot !== prevSnapshotRef.current;
+    if (snapshotChanged) {
+      prevSnapshotRef.current = snapshot;
+      if (pendingRestoreSkipRef.current) {
+        pendingRestoreSkipRef.current = false;
+        pendingHydrationEditRef.current = false;
+        hasUnsavedEditsRef.current = false;
+        return;
+      }
     }
     if (isDemoMode) {
       clearPendingTimer();
+      pendingHydrationEditRef.current = false;
       hasUnsavedEditsRef.current = false;
       return;
     }
-    if (autosaveGateRef.current || autosavePausedRef.current) return;
+    if (coldStartPhaseRef.current === 'hydrating') {
+      if (snapshotChanged) {
+        const shouldQueue = !autosavePausedRef.current && hasPersistableContent(snapshot);
+        pendingHydrationEditRef.current = shouldQueue;
+        if (shouldQueue) hasUnsavedEditsRef.current = true;
+      }
+      return;
+    }
+    if (autosavePausedRef.current || (!snapshotChanged && !pendingHydrationEditRef.current)) return;
+    pendingHydrationEditRef.current = false;
     if (!hasPersistableContent(snapshot)) return;
 
     clearedExternallyRef.current = false;
@@ -781,15 +792,12 @@ export function useSavePersistence({
 
     const timer = window.setTimeout(flushSave, 180);
     pendingTimerRef.current = timer;
-    const handleVisibilityFlush = () => {
-      if (document.visibilityState === 'hidden') {
-        clearPendingTimer();
-        flushSave();
-      }
-    };
     const handlePageHide = () => {
       clearPendingTimer();
       flushSave();
+    };
+    const handleVisibilityFlush = () => {
+      if (document.visibilityState === 'hidden') handlePageHide();
     };
 
     window.addEventListener('pagehide', handlePageHide);
@@ -801,10 +809,17 @@ export function useSavePersistence({
       window.removeEventListener('pagehide', handlePageHide);
       document.removeEventListener('visibilitychange', handleVisibilityFlush);
     };
-  }, [snapshot, isDemoMode, advanceKnownRevision, clearPendingTimer, recordPersisted]);
+  }, [
+    snapshot,
+    isDemoMode,
+    coldStartPhase,
+    advanceKnownRevision,
+    clearPendingTimer,
+    recordPersisted,
+  ]);
 
   return {
-    isColdStartHydrated,
+    isColdStartHydrated: coldStartPhase !== 'hydrating',
     cancelPendingRestore,
     pauseAutosave,
     resumeAutosave,

@@ -699,31 +699,35 @@ export function migratePersistedState(raw: unknown): FmHubPersistedState | null 
       ? parsed.syncRevision
       : undefined;
 
+  const str = (v: unknown) => (typeof v === 'string' ? v : '--');
+  const arr = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
+
   return {
     version: typeof parsed.version === 'number' ? parsed.version : 1,
     schemaVersion: CURRENT_SCHEMA_VERSION,
     lastSyncedAt:
       typeof parsed.lastSyncedAt === 'string' ? parsed.lastSyncedAt : new Date().toISOString(),
     ...(parsedSyncRevision !== undefined ? { syncRevision: parsedSyncRevision } : {}),
-    saveDate: typeof parsed.saveDate === 'string' ? parsed.saveDate : '--',
-    nextFixture: typeof parsed.nextFixture === 'string' ? parsed.nextFixture : '--',
-    leagueStandingSub:
-      typeof parsed.leagueStandingSub === 'string' ? parsed.leagueStandingSub : '--',
-    wageSpend: typeof parsed.wageSpend === 'string' ? parsed.wageSpend : '--',
-    balance: typeof parsed.balance === 'string' ? parsed.balance : '--',
+    saveDate: str(parsed.saveDate),
+    nextFixture: str(parsed.nextFixture),
+    leagueStandingSub: str(parsed.leagueStandingSub),
+    wageSpend: str(parsed.wageSpend),
+    balance: str(parsed.balance),
     clubName: typeof parsed.clubName === 'string' ? parsed.clubName : undefined,
-    players: Array.isArray(parsed.players) ? parsed.players.map(normalizePersistedPlayer) : [],
-    matches: Array.isArray(parsed.matches) ? parsed.matches.map(normalizePersistedMatch) : [],
-    staff: Array.isArray(parsed.staff) ? parsed.staff : [],
-    recruitmentCases: Array.isArray(parsed.recruitmentCases) ? parsed.recruitmentCases : [],
-    shortlists: Array.isArray(parsed.shortlists) ? parsed.shortlists : [],
+    players: arr<PlayerRecord>(parsed.players).map(normalizePersistedPlayer),
+    matches: arr<MatchLogEntry>(parsed.matches).map(normalizePersistedMatch),
+    staff: arr(parsed.staff),
+    recruitmentCases: arr(parsed.recruitmentCases),
+    shortlists: arr(parsed.shortlists),
     hydratedFmSave: normalizePersistedHydratedSave(parsed.hydratedFmSave),
     activeShape,
     customSlots,
     ...(Object.keys(customSlotsByShape).length > 0 ? { customSlotsByShape } : {}),
     customTacticPresets,
     activeTacticPresetId,
-    ...(importedTrainingSchedule ? { importedTrainingSchedule } : {}),
+    ...(importedTrainingSchedule || parsed.importedTrainingSchedule === null
+      ? { importedTrainingSchedule }
+      : {}),
     applyToAnalystOnly: Boolean(parsed.applyToAnalystOnly),
     archivedSaveSnapshots,
     ...(parsed.localStorageCompacted ? { localStorageCompacted: true } : {}),
@@ -827,7 +831,6 @@ export async function savePersistedFmState(
   const normalizedTraining = normalizeImportedTrainingSchedule(state.importedTrainingSchedule);
   const restState: Omit<FmHubPersistedState, 'version' | 'lastSyncedAt'> = { ...state };
   delete restState.customSlotsByShape;
-  delete restState.importedTrainingSchedule;
   const basePayload: Omit<FmHubPersistedState, 'hydratedFmSave'> = {
     ...restState,
     version: 1,
@@ -839,7 +842,7 @@ export async function savePersistedFmState(
     ...(Object.keys(normalizedByShape).length > 0 ? { customSlotsByShape: normalizedByShape } : {}),
     customTacticPresets: normalizedPresets,
     activeTacticPresetId: resolvedActivePresetId,
-    ...(normalizedTraining ? { importedTrainingSchedule: normalizedTraining } : {}),
+    importedTrainingSchedule: normalizedTraining ?? null,
     applyToAnalystOnly: Boolean(state.applyToAnalystOnly),
     archivedSaveSnapshots: Array.isArray(state.archivedSaveSnapshots)
       ? state.archivedSaveSnapshots

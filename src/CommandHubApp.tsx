@@ -45,6 +45,7 @@ import { useClearAllData } from './hooks/useClearAllData';
 import { useSavePersistence, type CrossTabConflict } from './hooks/useSavePersistence';
 import { useFmSaveImport } from './hooks/useFmSaveImport';
 import { useCampaignState } from './hooks/useCampaignState';
+import type { RestorePersistedCampaignOptions } from './utils/campaignState';
 import { useRecruitmentState } from './hooks/useRecruitmentState';
 import { getBackupImportErrorMessage, useBackupTransfer } from './hooks/useBackupTransfer';
 import { useSquadDeltaUpdates } from './hooks/useSquadDeltaUpdates';
@@ -677,8 +678,8 @@ export function CommandHubApp({
   }, [activeTab]);
 
   const applyPersistedSnapshot = useCallback(
-    (saved: FmHubPersistedState) => {
-      restoreSnapshot(saved);
+    (saved: FmHubPersistedState, options?: RestorePersistedCampaignOptions) => {
+      restoreSnapshot(saved, options);
       setIsRestoredFromMemory(true);
     },
     [restoreSnapshot],
@@ -880,6 +881,7 @@ export function CommandHubApp({
     showGlobalToast,
     pauseAutosave: persistence.pauseAutosave,
     resumeAutosave: persistence.resumeAutosave,
+    cancelPendingRestore: persistence.cancelPendingRestore,
     journeyPromiseRef,
   });
 

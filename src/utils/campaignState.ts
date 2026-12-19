@@ -305,6 +305,10 @@ export function clearedCampaignState(): CampaignState {
   };
 }
 
+export interface RestorePersistedCampaignOptions {
+  replaceNullableFields?: boolean;
+}
+
 /**
  * Restores a snapshot read back from storage. A field the snapshot does not
  * carry keeps whatever is on screen, so an older snapshot written before a
@@ -314,7 +318,9 @@ export function clearedCampaignState(): CampaignState {
 export function restorePersistedCampaign(
   current: CampaignState,
   saved: FmHubPersistedState,
+  options?: RestorePersistedCampaignOptions,
 ): CampaignState {
+  const replaceNullable = Boolean(options?.replaceNullableFields);
   const nextShape = saved.activeShape || current.activeShape;
   const hasSavedByShape =
     Boolean(saved.customSlotsByShape) &&
@@ -368,14 +374,17 @@ export function restorePersistedCampaign(
     wageSpend: saved.wageSpend || current.wageSpend,
     balance: saved.balance || current.balance,
     clubName: saved.clubName || current.clubName,
-    hydratedFmSave: saved.hydratedFmSave || current.hydratedFmSave,
+    hydratedFmSave:
+      replaceNullable && !(saved.localStorageCompacted && saved.hydratedFmSave === null)
+        ? (saved.hydratedFmSave ?? null)
+        : saved.hydratedFmSave || current.hydratedFmSave,
     activeShape: nextShape,
     customSlots: nextCustomSlots,
     customSlotsByShape: nextCustomSlotsByShape,
     customTacticPresets: nextPresets,
     activeTacticPresetId: nextActivePresetId,
     importedTrainingSchedule:
-      saved.importedTrainingSchedule !== undefined
+      replaceNullable || saved.importedTrainingSchedule !== undefined
         ? (saved.importedTrainingSchedule ?? null)
         : current.importedTrainingSchedule,
     applyToAnalystOnly:

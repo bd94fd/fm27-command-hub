@@ -57,6 +57,7 @@ export interface FmSaveImportDeps {
   showGlobalToast: (message: string) => void;
   pauseAutosave?: () => void;
   resumeAutosave?: () => void;
+  cancelPendingRestore?: () => void;
   /**
    * Supplied by the shell when another hook also needs to wait for the pending
    * Journey report; otherwise the hook owns the ref itself.
@@ -320,6 +321,7 @@ export function createFmSaveImportController(
     }
 
     if (!isInterim) {
+      d.cancelPendingRestore?.();
       if (isReplacingDemo) {
         d.onExitDemoForRealImport?.();
       } else {

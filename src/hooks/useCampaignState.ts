@@ -37,6 +37,7 @@ import {
   updateTacticPresetInstructions as updateTacticPresetInstructionsHelper,
   type CampaignPersistSnapshot,
   type CampaignState,
+  type RestorePersistedCampaignOptions,
 } from '../utils/campaignState';
 import type { HydratedSaveState } from '../utils/fmSaveHydrator';
 import type {
@@ -63,7 +64,7 @@ export interface CampaignStateOwner {
   commitSandboxDraft: () => void;
   discardSandboxDraft: () => void;
   /** A snapshot read back from storage: a field it does not carry keeps what is on screen. */
-  restoreSnapshot: (saved: FmHubPersistedState) => void;
+  restoreSnapshot: (saved: FmHubPersistedState, options?: RestorePersistedCampaignOptions) => void;
   /** A backup file is a whole campaign, so it replaces the squad, tracked targets, and save outright. */
   restoreBackup: (imported: FmHubPersistedState, trackedTargets?: RecruitmentTarget[]) => void;
   enterDemoMode: (next: CampaignState) => void;
@@ -593,8 +594,8 @@ export function useCampaignState(): CampaignStateOwner {
   }, []);
 
   const restoreSnapshot = useCallback(
-    (saved: FmHubPersistedState) => {
-      applyCampaign(restorePersistedCampaign(campaignRef.current, saved));
+    (saved: FmHubPersistedState, options?: RestorePersistedCampaignOptions) => {
+      applyCampaign(restorePersistedCampaign(campaignRef.current, saved, options));
     },
     [applyCampaign],
   );
