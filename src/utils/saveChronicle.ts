@@ -128,6 +128,75 @@ function isWithinDateBounds(dateMs: number, startMs: number, endMs: number): boo
   return true;
 }
 
+interface TimedChronicleEntry<T> {
+  item: T;
+  dateMs: number;
+}
+
+export interface IndexedChronicleData {
+  sameClubSnapshots: ReadonlyArray<TimedChronicleEntry<SaveHistoryPoint>>;
+  competitiveMatches: ReadonlyArray<TimedChronicleEntry<MatchLogEntry>>;
+}
+
+function binarySearchBound<T>(
+  entries: ReadonlyArray<TimedChronicleEntry<T>>,
+  targetMs: number,
+  inclusive: boolean,
+): number {
+  let lo = 0;
+  let hi = entries.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    const ms = entries[mid].dateMs;
+    if (inclusive ? ms <= targetMs : ms < targetMs) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+function sliceTimedEntriesByDateBounds<T>(
+  entries: ReadonlyArray<TimedChronicleEntry<T>>,
+  startMs: number,
+  endMs: number,
+): T[] {
+  if (entries.length === 0) return [];
+  if (startMs <= 0 && endMs <= 0) return entries.map((e) => e.item);
+  if (startMs > 0 && endMs > 0 && startMs > endMs) return [];
+  const startIdx =
+    startMs > 0 ? binarySearchBound(entries, startMs, false) : binarySearchBound(entries, 0, true);
+  const endIdx = endMs > 0 ? binarySearchBound(entries, endMs, true) : entries.length;
+  return startIdx >= endIdx ? [] : entries.slice(startIdx, endIdx).map((e) => e.item);
+}
+
+export function indexChronicleData(
+  clubName: string,
+  snapshots: ReadonlyArray<SaveHistoryPoint>,
+  matches: ReadonlyArray<MatchLogEntry>,
+): IndexedChronicleData {
+  const targetScope = normalizeChronicleClubScope(clubName);
+
+  const sameClubSnapshots: TimedChronicleEntry<SaveHistoryPoint>[] = [];
+  for (const snap of snapshots) {
+    if (normalizeChronicleClubScope(snap.clubName || '') === targetScope) {
+      sameClubSnapshots.push({ item: snap, dateMs: parseSaveDateMs(snap.inGameDate) });
+    }
+  }
+  sameClubSnapshots.sort((a, b) => {
+    if (a.dateMs !== b.dateMs) return a.dateMs - b.dateMs;
+    return a.item.capturedAt.localeCompare(b.item.capturedAt);
+  });
+
+  const competitiveMatches: TimedChronicleEntry<MatchLogEntry>[] = [];
+  for (const match of matches) {
+    if (classifyMatchEntryBucket(match, matches) !== 'friendly') {
+      competitiveMatches.push({ item: match, dateMs: parseSaveDateMs(match.date) });
+    }
+  }
+  competitiveMatches.sort((a, b) => a.dateMs - b.dateMs);
+
+  return { sameClubSnapshots, competitiveMatches };
+}
+
 function toTransferHighlight(
   player: CompactPlayerSnapshot,
   currencySymbol: CurrencySymbol,
@@ -156,23 +225,15 @@ function formatChapterDateRange(startDate: string, endDate: string): string {
   return 'All dates';
 }
 
-export function enrichChronicleChapter(
+function buildEnrichedChronicleChapter(
   chapter: ChronicleChapter,
-  sameClubSnapshotsChronological: ReadonlyArray<SaveHistoryPoint>,
-  competitiveMatchesChronological: ReadonlyArray<MatchLogEntry>,
+  matchedSnapshots: ReadonlyArray<SaveHistoryPoint>,
+  matchedMatches: ReadonlyArray<MatchLogEntry>,
+  startMs: number,
+  endMs: number,
   recapReport: SeasonRecapReport | null | undefined,
   currencySymbol: CurrencySymbol,
 ): EnrichedChronicleChapter {
-  const startMs = parseSaveDateMs(chapter.startDate);
-  const endMs = parseSaveDateMs(chapter.endDate);
-
-  const matchedSnapshots = sameClubSnapshotsChronological.filter((snap) =>
-    isWithinDateBounds(parseSaveDateMs(snap.inGameDate), startMs, endMs),
-  );
-  const matchedMatches = competitiveMatchesChronological.filter((match) =>
-    isWithinDateBounds(parseSaveDateMs(match.date), startMs, endMs),
-  );
-
   const earliestSnap = matchedSnapshots[0] ?? null;
   const latestSnap = matchedSnapshots[matchedSnapshots.length - 1] ?? null;
 
@@ -421,37 +482,76 @@ export function enrichChronicleChapter(
   };
 }
 
-export function enrichChronicleChapters(input: EnrichChronicleInput): EnrichedChronicleChapter[] {
-  const currencySymbol = input.currencySymbol ?? DEFAULT_CURRENCY_SYMBOL;
-  const targetScope = normalizeChronicleClubScope(input.clubName);
+export function enrichChronicleChapter(
+  chapter: ChronicleChapter,
+  sameClubSnapshotsChronological: ReadonlyArray<SaveHistoryPoint>,
+  competitiveMatchesChronological: ReadonlyArray<MatchLogEntry>,
+  recapReport: SeasonRecapReport | null | undefined,
+  currencySymbol: CurrencySymbol,
+): EnrichedChronicleChapter {
+  const startMs = parseSaveDateMs(chapter.startDate);
+  const endMs = parseSaveDateMs(chapter.endDate);
 
-  const sameClubSnapshots = input.snapshots
-    .filter((snap) => normalizeChronicleClubScope(snap.clubName || '') === targetScope)
-    .sort((a, b) => {
-      const da = parseSaveDateMs(a.inGameDate);
-      const db = parseSaveDateMs(b.inGameDate);
-      if (da !== db) return da - db;
-      return a.capturedAt.localeCompare(b.capturedAt);
-    });
+  const matchedSnapshots = sameClubSnapshotsChronological.filter((snap) =>
+    isWithinDateBounds(parseSaveDateMs(snap.inGameDate), startMs, endMs),
+  );
+  const matchedMatches = competitiveMatchesChronological.filter((match) =>
+    isWithinDateBounds(parseSaveDateMs(match.date), startMs, endMs),
+  );
 
-  const competitiveMatches = input.matches
-    .filter((m) => classifyMatchEntryBucket(m, input.matches) !== 'friendly')
-    .sort((a, b) => parseSaveDateMs(a.date) - parseSaveDateMs(b.date));
+  return buildEnrichedChronicleChapter(
+    chapter,
+    matchedSnapshots,
+    matchedMatches,
+    startMs,
+    endMs,
+    recapReport,
+    currencySymbol,
+  );
+}
 
-  const sortedChapters = [...input.chapters].sort((a, b) => {
+export function enrichIndexedChronicleChapter(
+  chapter: ChronicleChapter,
+  indexed: IndexedChronicleData,
+  recapReport: SeasonRecapReport | null | undefined,
+  currencySymbol: CurrencySymbol,
+): EnrichedChronicleChapter {
+  const startMs = parseSaveDateMs(chapter.startDate);
+  const endMs = parseSaveDateMs(chapter.endDate);
+  const matchedSnapshots = sliceTimedEntriesByDateBounds(indexed.sameClubSnapshots, startMs, endMs);
+  const matchedMatches = sliceTimedEntriesByDateBounds(indexed.competitiveMatches, startMs, endMs);
+
+  return buildEnrichedChronicleChapter(
+    chapter,
+    matchedSnapshots,
+    matchedMatches,
+    startMs,
+    endMs,
+    recapReport,
+    currencySymbol,
+  );
+}
+
+export function enrichIndexedChronicleChapters(
+  chapters: ReadonlyArray<ChronicleChapter>,
+  indexed: IndexedChronicleData,
+  recapReport: SeasonRecapReport | null | undefined,
+  currencySymbol: CurrencySymbol,
+): EnrichedChronicleChapter[] {
+  const sortedChapters = [...chapters].sort((a, b) => {
     if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
     return a.createdAt.localeCompare(b.createdAt);
   });
 
   return sortedChapters.map((chapter) =>
-    enrichChronicleChapter(
-      chapter,
-      sameClubSnapshots,
-      competitiveMatches,
-      input.recapReport,
-      currencySymbol,
-    ),
+    enrichIndexedChronicleChapter(chapter, indexed, recapReport, currencySymbol),
   );
+}
+
+export function enrichChronicleChapters(input: EnrichChronicleInput): EnrichedChronicleChapter[] {
+  const currencySymbol = input.currencySymbol ?? DEFAULT_CURRENCY_SYMBOL;
+  const indexed = indexChronicleData(input.clubName, input.snapshots, input.matches);
+  return enrichIndexedChronicleChapters(input.chapters, indexed, input.recapReport, currencySymbol);
 }
 
 export function createDraftChronicleChapter(params: {

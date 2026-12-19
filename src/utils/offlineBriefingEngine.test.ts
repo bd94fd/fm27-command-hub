@@ -2145,4 +2145,182 @@ describe('offlineBriefingEngine', () => {
       `Expected Mezzala warning, got: ${JSON.stringify(flaggedRes.accuracyWarnings)}`,
     );
   });
+
+  it('R541: preserves targeted intent outputs, accented/hyphenated/apostrophe name matching without substring false positives, and single-pass dual-ban classification', () => {
+    const squad: PlayerRecord[] = [
+      makePlayer({
+        id: 'p-accent',
+        uid: 501,
+        name: 'José Ángel',
+        position: 'DL',
+        ability: 4.0,
+        attributes: { jumpingReach: 12, corners: 16, pace: 15, acceleration: 15, tackling: 14 },
+        preferredFoot: 'Left',
+      }),
+      makePlayer({
+        id: 'p-hyphen',
+        uid: 502,
+        name: 'Allan Saint-Maximin',
+        position: 'AML',
+        ability: 4.5,
+      }),
+      makePlayer({
+        id: 'p-apostrophe',
+        uid: 503,
+        name: "Liam O'Neill",
+        position: 'MC',
+        ability: 3.5,
+      }),
+      makePlayer({
+        id: 'p-dual-ban',
+        uid: 504,
+        name: 'Joris Vermeulen',
+        position: 'DC',
+        ability: 4.0,
+        attributes: { jumpingReach: 17, pace: 13, acceleration: 13, tackling: 15 },
+        activeSuspensions: [
+          {
+            playerUid: 504,
+            playerName: 'Joris Vermeulen',
+            competitionName: 'Eerste Nationale VV',
+            scope: 'league',
+            reason: 'Yellow Card Accumulation',
+            matchesRemaining: 1,
+          },
+          {
+            playerUid: 504,
+            playerName: 'Joris Vermeulen',
+            competitionName: 'Croky Cup',
+            scope: 'cup',
+            reason: 'Red Card',
+            matchesRemaining: 1,
+          },
+        ],
+      }),
+      makePlayer({
+        id: 'p-other-ban',
+        uid: 505,
+        name: 'Bram Peeters',
+        position: 'ST',
+        ability: 3.5,
+        activeSuspensions: [
+          {
+            playerUid: 505,
+            playerName: 'Bram Peeters',
+            competitionName: 'Croky Cup',
+            scope: 'cup',
+            reason: 'Red Card',
+            matchesRemaining: 1,
+          },
+        ],
+      }),
+    ];
+
+    const baseInput = {
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: '18/09/2027 vs KVK Ninove (H)',
+      leagueStandingSub: '2nd in Eerste Nationale VV',
+      wageSpend: '€18,400 p/w',
+      balance: '€245,000',
+      players: squad,
+      matches: [],
+      hydratedFmSave: {
+        decodedPayload: {
+          meta: {
+            clubName: 'KVV Zelzate',
+            managerName: 'Bobby Dean',
+            gameDateDmy: '15/09/2027',
+            gameDateIso: '2027-09-15',
+            saveName: 'r541.fm',
+          },
+          players: [],
+          staff: [],
+          playedMatches: [],
+          upcomingFixtures: [
+            {
+              dateDmy: '18/09/2027',
+              competition: 'Eerste Nationale VV',
+              opponent: 'KVK Ninove',
+              venue: 'H',
+            },
+          ],
+        },
+      } as never,
+    };
+
+    // Accented full name, hyphenated surname, apostrophe surname, and unique surname all match
+    assert.equal(
+      classifyOfflineBriefingIntent('Evaluate jose angel', null, squad),
+      'player_evaluation',
+    );
+    assert.equal(
+      classifyOfflineBriefingIntent('Should we start Saint-Maximin?', null, squad),
+      'player_evaluation',
+    );
+    assert.equal(
+      classifyOfflineBriefingIntent("Check O'Neill's form", null, squad),
+      'player_evaluation',
+    );
+    assert.equal(
+      classifyOfflineBriefingIntent('How is Vermeulen doing?', null, squad),
+      'player_evaluation',
+    );
+
+    // Partial substrings must NOT trigger false player_evaluation hits
+    assert.notEqual(
+      classifyOfflineBriefingIntent('Our angelical finances look strong', null, squad),
+      'player_evaluation',
+    );
+    assert.notEqual(
+      classifyOfflineBriefingIntent('Check maximum wage budget', null, squad),
+      'player_evaluation',
+    );
+
+    // Targeted intents return exact sections, citations, and metrics
+    const finRes = buildOfflineTacticalBriefing({
+      ...baseInput,
+      userQuery: 'How are our finances and wage spend looking?',
+    });
+    assert.equal(finRes.screenDetected, 'Local Briefing — Form & Finances');
+    assert.deepEqual(finRes.sourceCitations, [
+      'Hub · Live Club Snapshot',
+      'Hub · Finances',
+      'Matches · Match Log',
+    ]);
+    assert.equal(finRes.chronicleOutcomeMetric, '2nd in Eerste Nationale VV');
+    assert.match(finRes.analysisMarkdown, /€245,000/);
+
+    const staffRes = buildOfflineTacticalBriefing({
+      ...baseInput,
+      userQuery: 'Review our backroom coaching staff',
+    });
+    assert.equal(staffRes.screenDetected, 'Local Briefing — Backroom Staff Review');
+    assert.deepEqual(staffRes.sourceCitations, ['Staff · Directory']);
+    assert.equal(staffRes.chronicleOutcomeMetric, 'No Staff Loaded');
+
+    const spRes = buildOfflineTacticalBriefing({
+      ...baseInput,
+      userQuery: 'Who should take our corners and set pieces?',
+    });
+    assert.equal(spRes.screenDetected, 'Local Briefing — Set Pieces');
+    assert.match(spRes.analysisMarkdown, /Joris Vermeulen \(JR 17\)/);
+    assert.match(spRes.chronicleOutcomeMetric, /Aerial Threats/);
+
+    // Dual-banned player appears ONLY in nextMatchBanned, while cup-only player appears in otherCompBanned
+    const availRes = buildOfflineTacticalBriefing({
+      ...baseInput,
+      userQuery: 'Who is injured or suspended for the next match?',
+    });
+    assert.equal(availRes.screenDetected, 'Local Briefing — Injuries & Availability');
+    assert.match(availRes.analysisMarkdown, /Suspended for Next Match \(1\):\*\* Joris Vermeulen/);
+    assert.match(
+      availRes.analysisMarkdown,
+      /Other-Comp Bans Only \(Eligible Next Match\): Bram Peeters/,
+    );
+    assert.doesNotMatch(
+      availRes.analysisMarkdown,
+      /Other-Comp Bans Only \(Eligible Next Match\):[^*]*Joris Vermeulen/,
+    );
+  });
 });

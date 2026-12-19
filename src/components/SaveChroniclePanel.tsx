@@ -33,7 +33,9 @@ import {
 import { useChronicleStorage } from '../hooks/useChronicleStorage';
 import {
   createDraftChronicleChapter,
-  enrichChronicleChapters,
+  enrichIndexedChronicleChapter,
+  enrichIndexedChronicleChapters,
+  indexChronicleData,
   type ChronicleMilestoneTone,
   type EnrichedChronicleChapter,
 } from '../utils/saveChronicle';
@@ -204,18 +206,35 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
     return chapters.map((c) => (c.id === draft.id ? draft : c));
   }, [chapters, draft]);
 
-  const enrichedChapters = useMemo<EnrichedChronicleChapter[]>(
+  const indexedChronicleData = useMemo(
+    () => indexChronicleData(clubName, snapshots, matches),
+    [clubName, snapshots, matches],
+  );
+
+  const baseEnrichedChapters = useMemo<EnrichedChronicleChapter[]>(
     () =>
-      enrichChronicleChapters({
-        clubName,
-        chapters: effectiveChapters,
-        snapshots,
-        matches,
+      enrichIndexedChronicleChapters(chapters, indexedChronicleData, recapReport, currencySymbol),
+    [chapters, indexedChronicleData, recapReport, currencySymbol],
+  );
+
+  const enrichedChapters = useMemo<EnrichedChronicleChapter[]>(() => {
+    if (!draft) return baseEnrichedChapters;
+    let matched = false;
+    const merged = baseEnrichedChapters.map((item) => {
+      if (item.chapter.id !== draft.id) return item;
+      matched = true;
+      if (item.chapter.startDate === draft.startDate && item.chapter.endDate === draft.endDate) {
+        return { ...item, chapter: draft };
+      }
+      return enrichIndexedChronicleChapter(
+        draft,
+        indexedChronicleData,
         recapReport,
         currencySymbol,
-      }),
-    [clubName, effectiveChapters, snapshots, matches, recapReport, currencySymbol],
-  );
+      );
+    });
+    return matched ? merged : baseEnrichedChapters;
+  }, [baseEnrichedChapters, draft, indexedChronicleData, recapReport, currencySymbol]);
 
   const selectedEnriched = useMemo(
     () =>

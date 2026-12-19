@@ -74,13 +74,88 @@ function safeStringify(value: unknown): string | null {
   }
 }
 
-function cloneToJsonObject(input: Record<string, unknown>): JsonObject {
-  const serialized = safeStringify(input);
+function cloneToJsonObject(serialized: string | null): JsonObject {
   if (serialized === null) {
     return {};
   }
   const parsed: unknown = JSON.parse(serialized);
   return isPlainObject(parsed) ? (parsed as JsonObject) : {};
+}
+
+interface PayloadLengthTracker {
+  keyPrefixLengths: Map<string, number>;
+  valueLengths: Map<string, number>;
+  keyCount: number;
+  totalLen: number;
+}
+
+function createPayloadLengthTracker(working: JsonObject): PayloadLengthTracker {
+  const keyPrefixLengths = new Map<string, number>();
+  const valueLengths = new Map<string, number>();
+  const keys = Object.keys(working);
+  let totalLen = 2; // '{}'
+
+  for (let i = 0; i < keys.length; i += 1) {
+    const key = keys[i];
+    const prefixLen = JSON.stringify(key).length + 1; // '"key":'
+    const valLen = JSON.stringify(working[key]).length;
+    keyPrefixLengths.set(key, prefixLen);
+    valueLengths.set(key, valLen);
+    totalLen += prefixLen + valLen + (i > 0 ? 1 : 0);
+  }
+
+  return {
+    keyPrefixLengths,
+    valueLengths,
+    keyCount: keys.length,
+    totalLen,
+  };
+}
+
+function applyTopLevelLengthDelta(
+  tracker: PayloadLengthTracker,
+  topKey: string,
+  delta: number,
+): void {
+  if (delta === 0) return;
+  const prevValLen = tracker.valueLengths.get(topKey) ?? 0;
+  tracker.valueLengths.set(topKey, prevValLen + delta);
+  tracker.totalLen += delta;
+}
+
+function updateTopLevelValueLength(
+  tracker: PayloadLengthTracker,
+  topKey: string,
+  nextValue: JsonValue,
+): void {
+  const prevValLen = tracker.valueLengths.get(topKey) ?? 0;
+  const nextValLen = JSON.stringify(nextValue).length;
+  const delta = nextValLen - prevValLen;
+  if (delta !== 0) {
+    tracker.valueLengths.set(topKey, nextValLen);
+    tracker.totalLen += delta;
+  }
+}
+
+function deleteTopLevelKeyLength(tracker: PayloadLengthTracker, topKey: string): void {
+  const prefixLen = tracker.keyPrefixLengths.get(topKey);
+  const valLen = tracker.valueLengths.get(topKey);
+  if (prefixLen === undefined || valLen === undefined) return;
+  const commaLen = tracker.keyCount > 1 ? 1 : 0;
+  tracker.totalLen -= prefixLen + valLen + commaLen;
+  tracker.keyCount -= 1;
+  tracker.keyPrefixLengths.delete(topKey);
+  tracker.valueLengths.delete(topKey);
+}
+
+function tryFinalizeWithinBudget(
+  working: JsonObject,
+  tracker: PayloadLengthTracker,
+  maxChars: number,
+): string | null {
+  if (tracker.totalLen > maxChars) return null;
+  const candidate = JSON.stringify(working);
+  return candidate.length <= maxChars ? candidate : null;
 }
 
 function truncateStringValue(value: string, maxLen: number): string {
@@ -92,7 +167,7 @@ function truncateStringValue(value: string, maxLen: number): string {
 function getAtPath(
   root: JsonObject,
   keyPath: string,
-): { parent: JsonObject; key: string; value: JsonValue } | null {
+): { parent: JsonObject; key: string; value: JsonValue; topKey: string } | null {
   const segments = keyPath.split('.');
   let current: JsonObject = root;
   for (let i = 0; i < segments.length - 1; i += 1) {
@@ -102,7 +177,7 @@ function getAtPath(
   }
   const key = segments[segments.length - 1];
   if (!(key in current)) return null;
-  return { parent: current, key, value: current[key] };
+  return { parent: current, key, value: current[key], topKey: segments[0] };
 }
 
 function shrinkStringsInValue(value: JsonValue, maxStringLen: number): JsonValue {
@@ -136,32 +211,46 @@ function shrinkArraysInValue(value: JsonValue, maxItems: number): JsonValue {
   return value;
 }
 
-function trimFieldToBudget(working: JsonObject, keyPath: string, maxChars: number): string | null {
+function trimFieldToBudget(
+  working: JsonObject,
+  keyPath: string,
+  maxChars: number,
+  tracker: PayloadLengthTracker,
+): string | null {
   const ref = getAtPath(working, keyPath);
   if (!ref) return null;
 
-  const { parent, key, value } = ref;
+  const { parent, key, value, topKey } = ref;
+  let currentFieldLen =
+    parent === working
+      ? (tracker.valueLengths.get(topKey) ?? JSON.stringify(value).length)
+      : JSON.stringify(value).length;
+
+  const commitFieldMutation = (nextValue: JsonValue): string | null => {
+    parent[key] = nextValue;
+    const nextFieldLen = JSON.stringify(nextValue).length;
+    applyTopLevelLengthDelta(tracker, topKey, nextFieldLen - currentFieldLen);
+    currentFieldLen = nextFieldLen;
+    return tryFinalizeWithinBudget(working, tracker, maxChars);
+  };
 
   if (Array.isArray(value)) {
     let items = value.slice();
     while (items.length > 0) {
       const nextLen = items.length > 2 ? Math.floor(items.length / 2) : items.length - 1;
       items = items.slice(0, nextLen);
-      parent[key] = items;
-      const candidate = JSON.stringify(working);
-      if (candidate.length <= maxChars) return candidate;
+      const fitted = commitFieldMutation(items);
+      if (fitted !== null) return fitted;
     }
     return null;
   }
 
   if (typeof value === 'string') {
-    const currentLen = JSON.stringify(working).length;
-    const excess = currentLen - maxChars;
+    const excess = tracker.totalLen - maxChars;
     let targetLen = Math.max(0, value.length - excess - 16);
     while (true) {
-      parent[key] = truncateStringValue(value, targetLen);
-      const candidate = JSON.stringify(working);
-      if (candidate.length <= maxChars) return candidate;
+      const fitted = commitFieldMutation(truncateStringValue(value, targetLen));
+      if (fitted !== null) return fitted;
       if (targetLen === 0) break;
       targetLen = targetLen > 32 ? Math.floor(targetLen / 2) : 0;
     }
@@ -171,14 +260,12 @@ function trimFieldToBudget(working: JsonObject, keyPath: string, maxChars: numbe
   if (isPlainObject(value)) {
     const nested = value as JsonObject;
     for (const maxItems of [6, 3, 1, 0]) {
-      parent[key] = shrinkArraysInValue(nested, maxItems);
-      const candidate = JSON.stringify(working);
-      if (candidate.length <= maxChars) return candidate;
+      const fitted = commitFieldMutation(shrinkArraysInValue(nested, maxItems));
+      if (fitted !== null) return fitted;
     }
     for (const maxStr of [240, 120, 48, 16]) {
-      parent[key] = shrinkStringsInValue(parent[key], maxStr);
-      const candidate = JSON.stringify(working);
-      if (candidate.length <= maxChars) return candidate;
+      const fitted = commitFieldMutation(shrinkStringsInValue(parent[key], maxStr));
+      if (fitted !== null) return fitted;
     }
   }
 
@@ -244,12 +331,13 @@ export function compactJsonPayload(payload: unknown, options: CompactJsonOptions
     return buildMinimalFallback(null, preserveKeys, maxChars);
   }
 
-  const working = cloneToJsonObject(payload);
+  const working = cloneToJsonObject(initial);
+  const tracker = createPayloadLengthTracker(working);
   const preserveSet = new Set(preserveKeys);
 
   // Pass 1: Trim explicitly prioritized lower-priority keys in order.
   for (const keyPath of trimPriorityKeys) {
-    const fitted = trimFieldToBudget(working, keyPath, maxChars);
+    const fitted = trimFieldToBudget(working, keyPath, maxChars, tracker);
     if (fitted !== null) return fitted;
   }
 
@@ -261,28 +349,33 @@ export function compactJsonPayload(payload: unknown, options: CompactJsonOptions
   ] as const) {
     for (const key of Object.keys(working)) {
       if (preserveSet.has(key)) continue;
-      working[key] = shrinkStringsInValue(shrinkArraysInValue(working[key], maxItems), maxStr);
-      const candidate = JSON.stringify(working);
-      if (candidate.length <= maxChars) return candidate;
+      const nextValue = shrinkStringsInValue(shrinkArraysInValue(working[key], maxItems), maxStr);
+      working[key] = nextValue;
+      updateTopLevelValueLength(tracker, key, nextValue);
+      const fitted = tryFinalizeWithinBudget(working, tracker, maxChars);
+      if (fitted !== null) return fitted;
     }
   }
 
   // Pass 3: Drop largest non-preserved top-level keys until within budget.
   const droppableKeys = Object.keys(working)
     .filter((key) => !preserveSet.has(key))
-    .sort((a, b) => JSON.stringify(working[b]).length - JSON.stringify(working[a]).length);
+    .sort((a, b) => (tracker.valueLengths.get(b) ?? 0) - (tracker.valueLengths.get(a) ?? 0));
   for (const key of droppableKeys) {
     delete working[key];
-    const candidate = JSON.stringify(working);
-    if (candidate.length <= maxChars) return candidate;
+    deleteTopLevelKeyLength(tracker, key);
+    const fitted = tryFinalizeWithinBudget(working, tracker, maxChars);
+    if (fitted !== null) return fitted;
   }
 
   // Pass 4: Trim preserved keys' arrays/strings if still over budget.
   for (const maxStr of [240, 120, 48]) {
     for (const key of Object.keys(working)) {
-      working[key] = shrinkStringsInValue(shrinkArraysInValue(working[key], 2), maxStr);
-      const candidate = JSON.stringify(working);
-      if (candidate.length <= maxChars) return candidate;
+      const nextValue = shrinkStringsInValue(shrinkArraysInValue(working[key], 2), maxStr);
+      working[key] = nextValue;
+      updateTopLevelValueLength(tracker, key, nextValue);
+      const fitted = tryFinalizeWithinBudget(working, tracker, maxChars);
+      if (fitted !== null) return fitted;
     }
   }
 
