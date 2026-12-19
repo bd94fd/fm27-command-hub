@@ -1,0 +1,215 @@
+import { afterEach, beforeEach, describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { act, createComponentTestHarness, fireEvent, render } from '../../test/domTestHarness';
+import { HireTargetsPanel } from './HireTargetsPanel';
+import { StaffDirectory } from '../StaffDirectory';
+import type { StaffAttributes, StaffRecord } from '../../types/fm27';
+import type { StaffMarketCandidate } from '../../types/fmSave';
+
+function makeAttrs(overrides: Partial<StaffAttributes> = {}): StaffAttributes {
+  return {
+    attacking: 10,
+    defending: 10,
+    fitness: 10,
+    goalkeeping: 5,
+    mental: 12,
+    possession: 10,
+    set_pieces: 10,
+    tactical: 10,
+    technical: 10,
+    working_with_youngsters: 12,
+    adaptability: 12,
+    authority: 15,
+    determination: 16,
+    judging_player_ability: 10,
+    judging_player_potential: 10,
+    judging_staff_ability: 10,
+    man_management: 13,
+    motivating: 15,
+    negotiating: 10,
+    physiotherapy: 5,
+    sports_science: 5,
+    tactical_knowledge: 12,
+    analysing_data: 10,
+    ...overrides,
+  };
+}
+
+const candidates: StaffMarketCandidate[] = [
+  {
+    id: 'mkt-1',
+    uid: 101,
+    name: 'Marco Setpiece',
+    role: 'Set Piece Coach',
+    age: 41,
+    nation: 'ITA',
+    club: 'Free Agent',
+    availability: 'free_agent',
+    contractExpiryMonths: null,
+    marketCohort: 'coaching',
+    wagePw: null,
+    expires: 'Free Agent',
+    jobRatings: {
+      set_piece_coach: 19,
+      coach: 16,
+      fitness_coach: 4,
+      goalkeeping_coach: 1,
+      loan_manager: 5,
+      physio: 1,
+      sports_scientist: 2,
+    },
+    attributes: makeAttrs({ set_pieces: 19, tactical: 16, attacking: 15, defending: 17 }),
+  },
+  {
+    id: 'mkt-2',
+    uid: 102,
+    name: 'Elena Scout',
+    role: 'Scout',
+    age: 35,
+    nation: 'ESP',
+    club: 'Club Brugge',
+    availability: 'expiring',
+    contractExpiryMonths: 3,
+    marketCohort: 'scouting',
+    wagePw: 850,
+    expires: '30/06/2027',
+    jobRatings: {
+      scout: 20,
+      fitness_coach: 1,
+      goalkeeping_coach: 1,
+      set_piece_coach: 2,
+      loan_manager: 6,
+      physio: 1,
+      sports_scientist: 1,
+    },
+    attributes: makeAttrs({
+      judging_player_ability: 18,
+      judging_player_potential: 19,
+      adaptability: 16,
+    }),
+  },
+];
+
+describe('HireTargetsPanel and StaffDirectory deep-links', () => {
+  let harness: ReturnType<typeof createComponentTestHarness>;
+
+  beforeEach(() => {
+    harness = createComponentTestHarness();
+  });
+
+  afterEach(() => {
+    harness.cleanup();
+  });
+
+  test('filters candidates by availability, role, min stars, and triggers onSelectStaff on click', async () => {
+    const selected: StaffRecord[] = [];
+    const view = render(
+      <HireTargetsPanel candidates={candidates} onSelectStaff={(s) => selected.push(s)} />,
+    );
+
+    assert.ok(view.getByText('Marco Setpiece'));
+    assert.ok(view.getByText('Elena Scout'));
+
+    await act(async () => {
+      fireEvent.click(view.getByText('Free Agent (1)'));
+    });
+    assert.ok(view.getByText('Marco Setpiece'));
+    assert.equal(view.queryByText('Elena Scout'), null);
+
+    await act(async () => {
+      fireEvent.click(view.getByText('Marco Setpiece'));
+    });
+    assert.equal(selected.length, 1);
+    assert.equal(selected[0].name, 'Marco Setpiece');
+
+    await act(async () => {
+      fireEvent.change(view.getByLabelText('Search staff hire targets'), {
+        target: { value: 'NobodyMatches' },
+      });
+    });
+    assert.ok(view.getByText('No staff targets match these filters'));
+    await act(async () => {
+      fireEvent.click(view.getByText('Reset Filters'));
+    });
+    assert.ok(view.getByText('Elena Scout'));
+  });
+
+  test('renders mobile cards and Fast Sync / empty states cleanly', async () => {
+    harness.matchMedia.setMatches(() => true);
+    const mobileView = render(
+      <HireTargetsPanel candidates={candidates} onSelectStaff={() => {}} />,
+    );
+    assert.ok(mobileView.getByText('Marco Setpiece'));
+    mobileView.unmount();
+
+    let requested = false;
+    const fastView = render(
+      <HireTargetsPanel
+        candidates={[]}
+        isFastSync
+        onSelectStaff={() => {}}
+        onRequestImport={() => {
+          requested = true;
+        }}
+      />,
+    );
+    assert.ok(fastView.getByText('Full Sync Unlocks Free-Agent & Expiring Staff Targets'));
+    await act(async () => {
+      fireEvent.click(fastView.getByText('Run Full Sync'));
+    });
+    assert.equal(requested, true);
+    fastView.unmount();
+
+    const emptyView = render(
+      <HireTargetsPanel candidates={[]} isFastSync={false} onSelectStaff={() => {}} />,
+    );
+    assert.ok(emptyView.getByText('No Staff Market Candidates Cached'));
+  });
+
+  test('clicking a Missing Role in StaffActionPlanPanel switches StaffDirectory to Hire Targets with filter applied', async () => {
+    const clubStaff: StaffRecord[] = [
+      {
+        id: 'mgr-1',
+        name: 'Alex Manager',
+        role: 'Manager',
+        age: 42,
+        nation: 'BEL',
+        club: 'KVV Zelzate',
+        wagePw: 500,
+        expires: '30/06/2028',
+        attributes: makeAttrs({ defending: 6, attacking: 6, tactical: 6, set_pieces: 5 }),
+      },
+    ];
+
+    const view = render(
+      <StaffDirectory
+        staff={clubStaff}
+        staffMarket={candidates}
+        clubName="KVV Zelzate"
+        saveDate="15/03/2027"
+        onSelectStaff={() => {}}
+      />,
+    );
+
+    // Expand Backroom Action Plan details
+    const expandBtns = view.getAllByLabelText('Show action plan details');
+    await act(async () => {
+      fireEvent.click(expandBtns[0]);
+    });
+
+    // Click a Missing Role button (e.g. Set Piece Coach or Physio or Scout)
+    const findBtns = view.container.querySelectorAll('button[aria-label^="Find hire targets for"]');
+    assert.ok(findBtns.length > 0, 'Expected interactive Missing Role deep-link buttons');
+
+    await act(async () => {
+      fireEvent.click(findBtns[0]);
+    });
+
+    // Wait for lazy HireTargetsPanel to resolve
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30));
+    });
+
+    assert.ok(view.getByText(/Action Plan Target:/));
+  });
+});

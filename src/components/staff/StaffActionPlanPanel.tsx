@@ -20,6 +20,8 @@ export interface StaffActionPlanPanelProps {
   plan: StaffActionPlan;
   onSelectStaff: (member: StaffRecord) => void;
   onOpenMatrix: () => void;
+  onFindMissingRole?: (role: string, department: string) => void;
+  onFindUnitUpgrade?: (unitKey: string, unitLabel: string) => void;
   onAskAnalyst?: (prompt: string) => void;
   /** Optional inline summary metrics rendered on the left of the compact bar (desktop Directory/Matrix). */
   leadingSummary?: React.ReactNode;
@@ -29,6 +31,8 @@ export const StaffActionPlanPanel: React.FC<StaffActionPlanPanelProps> = ({
   plan,
   onSelectStaff,
   onOpenMatrix,
+  onFindMissingRole,
+  onFindUnitUpgrade,
   onAskAnalyst,
   leadingSummary,
 }) => {
@@ -112,15 +116,28 @@ export const StaffActionPlanPanel: React.FC<StaffActionPlanPanelProps> = ({
                   </span>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  {plan.missingRoles.map((item) => (
-                    <span
-                      key={`${item.department}-${item.role}`}
-                      className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-2 py-1 text-xs font-medium text-amber-200"
-                    >
-                      {item.role}{' '}
-                      <span className="type-meta text-slate-400">({item.department})</span>
-                    </span>
-                  ))}
+                  {plan.missingRoles.map((item) =>
+                    onFindMissingRole ? (
+                      <button
+                        key={`${item.department}-${item.role}`}
+                        type="button"
+                        onClick={() => onFindMissingRole(item.role, item.department)}
+                        aria-label={`Find hire targets for ${item.role} (${item.department})`}
+                        className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 rounded-lg border border-amber-500/35 bg-amber-500/10 hover:bg-amber-500/20 px-3 py-1 text-xs font-medium text-amber-200 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                      >
+                        <span>{item.role}</span>
+                        <span className="type-meta text-slate-400">({item.department})</span>
+                      </button>
+                    ) : (
+                      <span
+                        key={`${item.department}-${item.role}`}
+                        className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-2 py-1 text-xs font-medium text-amber-200"
+                      >
+                        {item.role}{' '}
+                        <span className="type-meta text-slate-400">({item.department})</span>
+                      </span>
+                    ),
+                  )}
                 </div>
               </div>
             )}
@@ -154,14 +171,26 @@ export const StaffActionPlanPanel: React.FC<StaffActionPlanPanelProps> = ({
                   ))}
                   {plan.weakestUnits.length > 0 && (
                     <div className="flex flex-wrap gap-1.5 pt-0.5">
-                      {plan.weakestUnits.map((unit) => (
-                        <span
-                          key={unit.key}
-                          className="rounded-lg border border-rose-500/35 bg-rose-500/10 px-2 py-0.5 type-meta font-semibold text-rose-200"
-                        >
-                          {unit.label} · {formatStars(unit.stars)}
-                        </span>
-                      ))}
+                      {plan.weakestUnits.map((unit) =>
+                        onFindUnitUpgrade ? (
+                          <button
+                            key={unit.key}
+                            type="button"
+                            onClick={() => onFindUnitUpgrade(unit.key, unit.label)}
+                            aria-label={`Find hire targets to upgrade ${unit.label}`}
+                            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center rounded-lg border border-rose-500/35 bg-rose-500/10 hover:bg-rose-500/20 px-3 py-1 type-meta font-semibold text-rose-200 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                          >
+                            {unit.label} · {formatStars(unit.stars)}
+                          </button>
+                        ) : (
+                          <span
+                            key={unit.key}
+                            className="rounded-lg border border-rose-500/35 bg-rose-500/10 px-2 py-0.5 type-meta font-semibold text-rose-200"
+                          >
+                            {unit.label} · {formatStars(unit.stars)}
+                          </span>
+                        ),
+                      )}
                     </div>
                   )}
                 </div>

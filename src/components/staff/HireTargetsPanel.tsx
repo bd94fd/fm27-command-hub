@@ -1,0 +1,454 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Bounded Free-Agent & Expiring Staff Market Hire Targets panel (R523 Part B).
+ * Lazy-loaded from StaffDirectory. Reuses `calculateAllStaffRoleRatings` and
+ * `formatStaffJobRatings` from `staffRatings.ts`; never blends preferred job affinity
+ * into 5-star visible-attribute suitability ratings.
+ */
+
+import React, { useEffect, useMemo, useState } from 'react';
+import { Clock, Search, Star, UserPlus, X } from 'lucide-react';
+import type { StaffJobRatings, StaffRecord } from '../../types/fm27';
+import type { StaffMarketCandidate } from '../../types/fmSave';
+import { useCurrency } from '../../context/CurrencyContext';
+import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
+import { formatWeeklyWage } from '../../utils/squadViewHelpers';
+import { formatStars, PREFERRED_JOB_AFFINITY_CAPTION } from '../../utils/staffRatings';
+import {
+  buildFilterPresetForMissingRole,
+  buildFilterPresetForWeakUnit,
+  countStaffMarketAvailability,
+  DEFAULT_HIRE_FILTER_STATE,
+  HIRE_AFFINITY_FILTER_OPTIONS,
+  HIRE_ROLE_FILTER_OPTIONS,
+  HIRE_UNIT_FILTER_OPTIONS,
+  scoreAndFilterStaffCandidates,
+  type HireAvailabilityFilter,
+  type HireTargetFilterState,
+  type ScoredStaffCandidate,
+} from '../../utils/staffHireTargets';
+import { DataTable, type DataTableColumn } from '../DataTable';
+import { SectionHeading } from '../ui/SectionHeading';
+import { StatusBadge } from '../ui/StatusBadge';
+
+export type HireTargetDeepLink =
+  | { kind: 'missing_role'; role: string; department: string; label: string; nonce: number }
+  | { kind: 'weak_unit'; unitKey: string; unitLabel: string; label: string; nonce: number };
+
+export interface HireTargetsPanelProps {
+  candidates: readonly StaffMarketCandidate[];
+  isFastSync?: boolean;
+  deepLink?: HireTargetDeepLink | null;
+  onClearDeepLink?: () => void;
+  onSelectStaff: (member: StaffRecord) => void;
+  onRequestImport?: () => void;
+}
+
+const MIN_STAR_OPTIONS: ReadonlyArray<{ value: number; label: string }> = [
+  { value: 0, label: 'Any Stars' },
+  { value: 2.5, label: '2.5★+' },
+  { value: 3.0, label: '3.0★+' },
+  { value: 3.5, label: '3.5★+' },
+  { value: 4.0, label: '4.0★+' },
+];
+
+export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
+  candidates,
+  isFastSync = false,
+  deepLink = null,
+  onClearDeepLink,
+  onSelectStaff,
+  onRequestImport,
+}) => {
+  const { currencySymbol } = useCurrency();
+  const isMobileViewport = useIsMobileViewport('compact');
+  const [filters, setFilters] = useState<HireTargetFilterState>(DEFAULT_HIRE_FILTER_STATE);
+
+  useEffect(() => {
+    if (!deepLink) return;
+    const preset =
+      deepLink.kind === 'missing_role'
+        ? buildFilterPresetForMissingRole(deepLink.role, deepLink.department)
+        : buildFilterPresetForWeakUnit(deepLink.unitKey);
+    setFilters({
+      ...DEFAULT_HIRE_FILTER_STATE,
+      ...preset,
+    });
+  }, [deepLink]);
+
+  const counts = useMemo(() => countStaffMarketAvailability(candidates), [candidates]);
+
+  const scoredRows = useMemo(
+    () => scoreAndFilterStaffCandidates(candidates, filters),
+    [candidates, filters],
+  );
+
+  const columns: ReadonlyArray<DataTableColumn<ScoredStaffCandidate>> = useMemo(
+    () => [
+      {
+        id: 'name',
+        header: 'Candidate',
+        align: 'left',
+        render: (row) => (
+          <div className="min-w-0">
+            <div className="font-semibold text-white truncate">{row.candidate.name}</div>
+            <div className="type-meta text-slate-400 truncate">
+              {row.candidate.role} · {row.candidate.nation} · Age {row.candidate.age}
+            </div>
+          </div>
+        ),
+      },
+      {
+        id: 'availability',
+        header: 'Availability',
+        align: 'left',
+        render: (row) =>
+          row.candidate.availability === 'free_agent' ? (
+            <StatusBadge tone="positive">Free Agent</StatusBadge>
+          ) : (
+            <StatusBadge tone="warning" icon={<Clock className="h-3 w-3" />}>
+              {typeof row.candidate.contractExpiryMonths === 'number'
+                ? `Exp ≤${row.candidate.contractExpiryMonths}m`
+                : 'Expiring'}
+            </StatusBadge>
+          ),
+      },
+      {
+        id: 'suitability',
+        header: '5★ Suitability',
+        align: 'right',
+        render: (row) => (
+          <div className="flex flex-col items-end gap-1">
+            <span className="type-meta text-slate-300 truncate">{row.displayLabel}</span>
+            <StatusBadge
+              tone="warning"
+              icon={<Star className="h-3 w-3" />}
+              className="font-mono tabular-nums"
+            >
+              {formatStars(row.displayStars)}
+            </StatusBadge>
+          </div>
+        ),
+      },
+      {
+        id: 'affinity',
+        header: 'Preferred Job Affinity (0–20)',
+        align: 'left',
+        cellClassName: 'font-mono type-meta text-slate-300 max-w-[260px] truncate',
+        render: (row) => <span title={PREFERRED_JOB_AFFINITY_CAPTION}>{row.affinitySummary}</span>,
+      },
+      {
+        id: 'clubWage',
+        header: 'Club / Wage',
+        align: 'right',
+        numeric: true,
+        render: (row) => (
+          <div className="text-right font-mono tabular-nums">
+            <div className="text-slate-200">
+              {row.candidate.availability === 'free_agent'
+                ? 'Free Agent'
+                : formatWeeklyWage(row.candidate.wagePw, currencySymbol)}
+            </div>
+            <div className="type-meta font-sans text-slate-400 truncate">
+              {row.candidate.availability === 'free_agent' ? 'Unattached' : row.candidate.club}
+            </div>
+          </div>
+        ),
+      },
+    ],
+    [currencySymbol],
+  );
+
+  if (isFastSync && candidates.length === 0) {
+    return (
+      <section
+        aria-label="Backroom Staff Hire Targets"
+        className="rounded-xl border border-slate-800 bg-slate-900/70 p-6 text-center space-y-3"
+      >
+        <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-300">
+          <UserPlus className="h-5 w-5" aria-hidden="true" />
+        </div>
+        <SectionHeading level={2} scale="card" className="text-white">
+          Full Sync Unlocks Free-Agent &amp; Expiring Staff Targets
+        </SectionHeading>
+        <p className="text-xs text-slate-400 max-w-md mx-auto leading-relaxed">
+          Fast Sync skips the bounded Stage 3 staff market scan. Run Full Sync to search free-agent
+          and expiring coaches, scouts, and medical staff using visible 1–20 attributes and 5-star
+          suitability.
+        </p>
+        {onRequestImport && (
+          <div className="pt-1">
+            <button
+              type="button"
+              onClick={onRequestImport}
+              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 px-4 py-2 text-xs font-semibold text-white transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+            >
+              <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Run Full Sync</span>
+            </button>
+          </div>
+        )}
+      </section>
+    );
+  }
+
+  if (candidates.length === 0) {
+    return (
+      <section
+        aria-label="Backroom Staff Hire Targets"
+        className="rounded-xl border border-slate-800 bg-slate-900/70 p-6 text-center space-y-2"
+      >
+        <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-slate-800 border border-slate-700 text-slate-300">
+          <UserPlus className="h-5 w-5" aria-hidden="true" />
+        </div>
+        <SectionHeading level={2} scale="card" className="text-white">
+          No Staff Market Candidates Cached
+        </SectionHeading>
+        <p className="text-xs text-slate-400 max-w-md mx-auto leading-relaxed">
+          Re-import your `.fm` save with Full Sync to populate free-agent and expiring staff targets
+          with visible 1–20 attributes and preferred job ratings.
+        </p>
+      </section>
+    );
+  }
+
+  const availabilityChips: ReadonlyArray<{ id: HireAvailabilityFilter; label: string }> = [
+    { id: 'all', label: `All (${counts.all})` },
+    { id: 'free_agent', label: `Free Agent (${counts.freeAgent})` },
+    { id: 'expiring', label: `Expiring ≤6m (${counts.expiring})` },
+  ];
+
+  const handleResetFilters = () => {
+    setFilters(DEFAULT_HIRE_FILTER_STATE);
+    onClearDeepLink?.();
+  };
+
+  return (
+    <div className="space-y-3" aria-label="Backroom Staff Hire Targets">
+      {deepLink && (
+        <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="text-emerald-200 font-semibold">
+            Action Plan Target: <span className="text-white">{deepLink.label}</span>
+          </span>
+          <button
+            type="button"
+            onClick={handleResetFilters}
+            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-slate-900/70 px-3 py-1 text-xs font-semibold text-emerald-300 hover:text-white cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Clear filter</span>
+          </button>
+        </div>
+      )}
+
+      {/* Filter Toolbar */}
+      <section className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="relative min-w-[200px] flex-1 sm:flex-none sm:w-64">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400"
+              aria-hidden="true"
+            />
+            <input
+              type="text"
+              value={filters.search}
+              onChange={(e) => setFilters((prev) => ({ ...prev, search: e.target.value }))}
+              placeholder="Search name, role, club, nation…"
+              aria-label="Search staff hire targets"
+              className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-900 pl-8 pr-3 py-1 text-xs text-white placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+            />
+          </div>
+
+          <div
+            role="group"
+            aria-label="Filter staff candidates by availability"
+            className="flex flex-wrap items-center gap-1.5"
+          >
+            {availabilityChips.map((chip) => {
+              const active = filters.availability === chip.id;
+              return (
+                <button
+                  key={chip.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setFilters((prev) => ({ ...prev, availability: chip.id }))}
+                  className={`min-h-[44px] desktop-shell:min-h-[36px] rounded-lg px-3 py-1 text-xs font-semibold border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                    active
+                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/45'
+                      : 'bg-slate-900/70 text-slate-300 border-slate-800 hover:border-slate-700 hover:text-white'
+                  }`}
+                >
+                  {chip.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            aria-label="Filter by department or role"
+            value={filters.roleFilter}
+            onChange={(e) => setFilters((prev) => ({ ...prev, roleFilter: e.target.value }))}
+            className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-900 px-3 py-1 text-xs font-semibold text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+          >
+            {HIRE_ROLE_FILTER_OPTIONS.map((opt) => (
+              <option key={opt.id} value={opt.id}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter by training unit focus"
+            value={filters.unitFilter}
+            onChange={(e) => setFilters((prev) => ({ ...prev, unitFilter: e.target.value }))}
+            className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-900 px-3 py-1 text-xs font-semibold text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+          >
+            {HIRE_UNIT_FILTER_OPTIONS.map((opt) => (
+              <option key={opt.id} value={opt.id}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter by minimum star rating"
+            value={String(filters.minStars)}
+            onChange={(e) => setFilters((prev) => ({ ...prev, minStars: Number(e.target.value) }))}
+            className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-900 px-3 py-1 text-xs font-semibold text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+          >
+            {MIN_STAR_OPTIONS.map((opt) => (
+              <option key={opt.value} value={String(opt.value)}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter by preferred job affinity"
+            value={filters.preferredAffinityKey}
+            onChange={(e) =>
+              setFilters((prev) => ({
+                ...prev,
+                preferredAffinityKey: e.target.value as keyof StaffJobRatings | 'all',
+              }))
+            }
+            className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-900 px-3 py-1 text-xs font-semibold text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+          >
+            {HIRE_AFFINITY_FILTER_OPTIONS.map((opt) => (
+              <option key={opt.id} value={opt.id}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <p className="type-meta text-slate-400">{PREFERRED_JOB_AFFINITY_CAPTION}</p>
+      </section>
+
+      {/* Candidate Table / Mobile Cards */}
+      <section className="rounded-xl border border-slate-800 bg-slate-900/70 overflow-hidden">
+        <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <SectionHeading level={2} scale="card" className="text-white truncate">
+              Bounded Staff Market Pool
+            </SectionHeading>
+            <span className="rounded-md bg-slate-800 px-2 py-1 font-mono type-meta text-slate-300 tabular-nums shrink-0">
+              {scoredRows.length} shown
+            </span>
+          </div>
+          <span className="type-meta text-slate-400 shrink-0">Visible 1–20 Attributes Only</span>
+        </div>
+
+        {scoredRows.length === 0 ? (
+          <div className="p-8 text-center space-y-2">
+            <div className="text-sm font-semibold text-slate-300">
+              No staff targets match these filters
+            </div>
+            <p className="text-xs text-slate-400">
+              Try lowering the minimum star rating or resetting the role/unit filter.
+            </p>
+            <button
+              type="button"
+              onClick={handleResetFilters}
+              className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-800/70 hover:bg-slate-800 px-3 py-1 text-xs font-semibold text-emerald-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+            >
+              Reset Filters
+            </button>
+          </div>
+        ) : isMobileViewport ? (
+          <div className="p-3 space-y-2">
+            {scoredRows.map((row) => (
+              <button
+                key={row.candidate.id}
+                type="button"
+                onClick={() => onSelectStaff(row.candidate)}
+                className="w-full min-h-[44px] text-left rounded-xl border border-slate-800 surface-recessed hover:border-emerald-500/45 px-3 py-2 space-y-1 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-bold text-white truncate">
+                    {row.candidate.name}
+                  </span>
+                  <StatusBadge
+                    tone="warning"
+                    icon={<Star className="h-3 w-3" />}
+                    className="font-mono shrink-0"
+                  >
+                    {formatStars(row.displayStars)}
+                  </StatusBadge>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5 type-meta">
+                  <span className="text-emerald-300 font-semibold">{row.candidate.role}</span>
+                  {row.candidate.availability === 'free_agent' ? (
+                    <StatusBadge tone="positive">Free Agent</StatusBadge>
+                  ) : (
+                    <StatusBadge tone="warning">
+                      {typeof row.candidate.contractExpiryMonths === 'number'
+                        ? `Exp ≤${row.candidate.contractExpiryMonths}m`
+                        : 'Expiring'}
+                    </StatusBadge>
+                  )}
+                  <span className="text-slate-300 truncate">· {row.displayLabel}</span>
+                </div>
+                <div className="type-meta font-mono text-slate-400 truncate">
+                  Affinity: {row.affinitySummary}
+                </div>
+                <div className="flex items-center justify-between gap-2 type-meta font-mono tabular-nums text-slate-300">
+                  <span>
+                    {row.candidate.nation} · Age {row.candidate.age}
+                  </span>
+                  <span>
+                    {row.candidate.availability === 'free_agent'
+                      ? 'Unattached'
+                      : `${row.candidate.club} · ${formatWeeklyWage(row.candidate.wagePw, currencySymbol)}`}
+                  </span>
+                </div>
+              </button>
+            ))}
+          </div>
+        ) : (
+          <DataTable
+            label="Staff hire targets"
+            columns={columns}
+            rows={scoredRows}
+            getRowKey={(row) => row.candidate.id}
+            rowTabIndex={0}
+            onRowClick={(row) => onSelectStaff(row.candidate)}
+            onRowKeyDown={(e, row) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onSelectStaff(row.candidate);
+              }
+            }}
+            rowClassName="cursor-pointer hover:bg-slate-800/70 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+          />
+        )}
+      </section>
+    </div>
+  );
+};
+
+export default HireTargetsPanel;

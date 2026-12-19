@@ -1,4 +1,4 @@
-import { JobVacancyEntry } from '../types/fmSave';
+import { JobRealismTier, JobVacancyEntry } from '../types/fmSave';
 
 /** fmsave StaffJob codes; only codes confirmed by in-game staff screens are named. */
 const JOB_ROLE_LABELS: Record<number, string> = {
@@ -30,7 +30,22 @@ const JOB_ROLE_LABELS: Record<number, string> = {
   88: 'Technical Director',
 };
 
-function readRoleCode(unknown: unknown): number | null {
+const VALID_REALISM_TIERS = new Set<JobRealismTier>([
+  'Step-Up',
+  'Stretch',
+  'Realistic',
+  'Rebuilding',
+]);
+
+function readFiniteNumber(...values: unknown[]): number | null {
+  for (const val of values) {
+    if (typeof val === 'number' && Number.isFinite(val)) return val;
+  }
+  return null;
+}
+
+function readRoleCode(unknown: unknown, rawRoleCode?: unknown): number | null {
+  if (typeof rawRoleCode === 'number' && Number.isFinite(rawRoleCode)) return rawRoleCode;
   if (typeof unknown === 'number' && Number.isFinite(unknown)) return unknown;
   if (unknown && typeof unknown === 'object') {
     const role = (unknown as { role?: unknown }).role;
@@ -43,14 +58,31 @@ function readRoleCode(unknown: unknown): number | null {
   return Number.isFinite(code) ? code : null;
 }
 
+export function classifyJobRealismTier(reputationDelta: number | null): JobRealismTier | null {
+  if (reputationDelta === null || !Number.isFinite(reputationDelta)) return null;
+  if (reputationDelta >= 700) return 'Stretch';
+  if (reputationDelta > 150) return 'Step-Up';
+  if (reputationDelta >= -500) return 'Realistic';
+  return 'Rebuilding';
+}
+
+export function isVerifiedOpenManagerVacancy(vacancy: JobVacancyEntry): boolean {
+  if (vacancy.verifiedOpenManager === true) return true;
+  return vacancy.roleCode === 16 && vacancy.teamSlot === 0;
+}
+
 /**
  * fmsave job vacancies use `club_name`/`competition_name` and put the job code inside the
- * `unknown` map. Normalize that once so the Staff directory and Analyst can show a real
- * role instead of filtering every row as a generic "Staff · Club" placeholder.
+ * `unknown` map. Normalize that once so the Staff directory, Job Market, and Analyst share
+ * verified manager opening fields without exposing raw CA/PA.
  */
-export function normalizeJobVacancy(vacancy: JobVacancyEntry, index = 0): JobVacancyEntry {
+export function normalizeJobVacancy(
+  vacancy: JobVacancyEntry,
+  index = 0,
+  currentClubReputation?: number | null,
+): JobVacancyEntry {
   const raw = vacancy as Record<string, unknown>;
-  const roleCode = readRoleCode(raw.unknown);
+  const roleCode = readRoleCode(raw.unknown, raw.roleCode ?? raw.role_code);
   const rawRole =
     typeof vacancy.role === 'string' && vacancy.role.trim()
       ? vacancy.role.trim()
@@ -67,15 +99,80 @@ export function normalizeJobVacancy(vacancy: JobVacancyEntry, index = 0): JobVac
     (typeof raw.competition_name === 'string' && raw.competition_name.trim()) ||
     undefined;
 
+  const clubUid = readFiniteNumber(raw.clubUid, raw.club_uid);
+  const advertisedDate =
+    typeof raw.advertisedDate === 'string' && raw.advertisedDate.trim()
+      ? raw.advertisedDate.trim()
+      : typeof raw.advertised_date === 'string' && raw.advertised_date.trim()
+        ? raw.advertised_date.trim()
+        : null;
+  const leaguePosition = readFiniteNumber(raw.leaguePosition, raw.league_position);
+  const teamSlot = readFiniteNumber(raw.teamSlot, raw.team_slot);
+  const clubReputation = readFiniteNumber(
+    raw.clubReputation,
+    raw.club_reputation,
+    typeof raw.reputation === 'number' ? raw.reputation : null,
+  );
+  const rawDelta = readFiniteNumber(raw.reputationDelta, raw.reputation_delta);
+  const reputationDelta =
+    rawDelta !== null
+      ? rawDelta
+      : clubReputation !== null &&
+          typeof currentClubReputation === 'number' &&
+          Number.isFinite(currentClubReputation)
+        ? clubReputation - currentClubReputation
+        : null;
+  const rawStepUp = raw.isStepUp ?? raw.is_step_up;
+  const isStepUp =
+    typeof rawStepUp === 'boolean'
+      ? rawStepUp
+      : reputationDelta !== null
+        ? reputationDelta > 0
+        : null;
+  const rawTier = raw.realismTier ?? raw.realism_tier;
+  const realismTier =
+    typeof rawTier === 'string' && VALID_REALISM_TIERS.has(rawTier as JobRealismTier)
+      ? (rawTier as JobRealismTier)
+      : classifyJobRealismTier(reputationDelta);
+
+  const balance = readFiniteNumber(raw.balance);
+  const transferBudget = readFiniteNumber(
+    raw.transferBudget,
+    raw.transfer_budget_remaining,
+    raw.transfer_budget,
+  );
+  const wageBudgetWeekly = readFiniteNumber(
+    raw.wageBudgetWeekly,
+    raw.wage_budget_weekly,
+    raw.wage_budget,
+  );
+  const rawSquadStrength = readFiniteNumber(raw.visibleSquadStrength, raw.visible_squad_strength);
+  const visibleSquadStrength =
+    rawSquadStrength !== null
+      ? Math.round(Math.max(1, Math.min(20, rawSquadStrength)) * 10) / 10
+      : null;
+  const verifiedOpenManager =
+    raw.verifiedOpenManager === true || raw.verified_open_manager === true;
+
   return {
     ...vacancy,
+    clubUid,
     role,
     club,
     league,
-    advertisedDate: typeof raw.advertised_date === 'string' ? raw.advertised_date : null,
-    leaguePosition: typeof raw.league_position === 'number' ? raw.league_position : null,
-    teamSlot: typeof raw.team_slot === 'number' ? raw.team_slot : null,
+    advertisedDate,
+    leaguePosition,
+    teamSlot,
     roleCode,
     vacancyIndex: index,
+    clubReputation,
+    reputationDelta,
+    isStepUp,
+    realismTier,
+    balance,
+    transferBudget,
+    wageBudgetWeekly,
+    visibleSquadStrength,
+    verifiedOpenManager,
   };
 }

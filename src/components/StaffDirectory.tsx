@@ -1,10 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { useInnerTabSwipe } from '../hooks/useMobileSwipeNav';
 import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
 import { getTabPanelProps } from '../hooks/useRovingTablist';
 import { MobileSubTabBar } from './mobile/MobileSubTabBar';
 import { MobileSummaryBar } from './mobile/MobileSummaryBar';
 import { WorkspaceHeaderRow, WorkspaceViewShell } from './shell/WorkspaceViewShell';
+import { TabWorkspaceSkeleton } from './WorkspaceSkeletons';
 import {
   AlertTriangle,
   Briefcase,
@@ -13,6 +14,7 @@ import {
   Network,
   Star,
   UserCheck,
+  UserPlus,
   Wallet,
 } from 'lucide-react';
 import { CompactListToolbar } from './CompactListToolbar';
@@ -27,14 +29,15 @@ import {
   PARTIAL_IMPORT_EMPTY_STATES,
   type ImportCoverage,
 } from '../utils/emptyStateCopy';
-import { StaffRecord } from '../types/fm27';
+import { PlayerRecord, StaffRecord } from '../types/fm27';
 import { formatContractExpiry, formatWeeklyWage } from '../utils/squadViewHelpers';
 import { MISSING_VALUE } from '../utils/formatting';
 import { useCurrency } from '../context/CurrencyContext';
-import { JobVacancyEntry } from '../types/fmSave';
+import { JobVacancyEntry, StaffMarketCandidate } from '../types/fmSave';
 import { normalizeJobVacancy } from '../utils/jobVacancies';
 import { StaffOrgChartView } from './staff/StaffOrgChartView';
 import { StaffActionPlanPanel } from './staff/StaffActionPlanPanel';
+import type { HireTargetDeepLink } from './staff/HireTargetsPanel';
 import { buildStaffActionPlan } from '../utils/staffActionPlan';
 import {
   getDefaultSortDir,
@@ -54,12 +57,27 @@ import {
   StaffKpiSummary,
 } from '../utils/staffRatings';
 
+const JobMarketPanel = lazy(() => import('./staff/JobMarketPanel'));
+const HireTargetsPanel = lazy(() => import('./staff/HireTargetsPanel'));
+
+export interface StaffDirectoryClubContext {
+  reputation?: number | null;
+  balance?: number | null;
+  transferBudget?: number | null;
+  wageBudgetWeekly?: number | null;
+  leaguePosition?: number | null;
+}
+
 interface StaffDirectoryProps {
   staff: StaffRecord[];
   importCoverage?: ImportCoverage;
   clubName?: string;
   saveDate?: string;
   jobVacancies?: JobVacancyEntry[];
+  staffMarket?: StaffMarketCandidate[];
+  players?: readonly PlayerRecord[];
+  clubContext?: StaffDirectoryClubContext;
+  isFastSync?: boolean;
   onSelectStaff: (member: StaffRecord) => void;
   onRequestImport?: () => void;
   onTrySampleClub?: () => void;
@@ -67,7 +85,7 @@ interface StaffDirectoryProps {
   onAskAnalyst?: (prompt: string) => void;
 }
 
-type StaffDirectoryView = 'directory' | 'matrix' | 'chart';
+type StaffDirectoryView = 'directory' | 'matrix' | 'chart' | 'jobs' | 'targets';
 type StaffDirectoryFilter = 'all' | StaffDepartmentGroup | 'expiring';
 
 const FILTER_ORDER: StaffDirectoryFilter[] = [
@@ -162,6 +180,10 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
   clubName,
   saveDate,
   jobVacancies = [],
+  staffMarket = [],
+  players,
+  clubContext,
+  isFastSync = false,
   onSelectStaff,
   onAskAnalyst,
 }) => {
@@ -174,13 +196,40 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
   const [mobileStaffLimit, setMobileStaffLimit] = useState(8);
   const [showMobileSummary, setShowMobileSummary] = useState(false);
   const [activeView, setActiveView] = useState<StaffDirectoryView>('directory');
+  const [hireTargetDeepLink, setHireTargetDeepLink] = useState<HireTargetDeepLink | null>(null);
   useEffect(() => {
     setShowMobileSummary(false);
   }, [activeView]);
   useEffect(() => {
     setMobileStaffLimit(8);
   }, [search, directoryFilter, sortBy, sortDir]);
-  useInnerTabSwipe(['directory', 'matrix', 'chart'] as const, activeView, setActiveView);
+  useInnerTabSwipe(
+    ['directory', 'matrix', 'chart', 'jobs', 'targets'] as const,
+    activeView,
+    setActiveView,
+  );
+
+  const handleFindMissingRole = (role: string, department: string) => {
+    setHireTargetDeepLink({
+      kind: 'missing_role',
+      role,
+      department,
+      label: `${role} (${department})`,
+      nonce: Date.now(),
+    });
+    setActiveView('targets');
+  };
+
+  const handleFindUnitUpgrade = (unitKey: string, unitLabel: string) => {
+    setHireTargetDeepLink({
+      kind: 'weak_unit',
+      unitKey,
+      unitLabel,
+      label: unitLabel,
+      nonce: Date.now(),
+    });
+    setActiveView('targets');
+  };
 
   const counts = useMemo(() => {
     const result = {
@@ -413,6 +462,8 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
         plan={actionPlan}
         onSelectStaff={onSelectStaff}
         onOpenMatrix={() => setActiveView('matrix')}
+        onFindMissingRole={handleFindMissingRole}
+        onFindUnitUpgrade={handleFindUnitUpgrade}
         onAskAnalyst={onAskAnalyst}
         leadingSummary={<StaffMetrics kpi={kpi} inline />}
       />
@@ -433,7 +484,7 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
       trailing={
         <MobileSubTabBar
           idPrefix="staff-views"
-          layout="grid3"
+          layout="scroll"
           className="w-full desktop-shell:w-auto desktop-shell:shrink-0"
           ariaLabel="Staff view"
           activeId={activeView}
@@ -454,6 +505,16 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
               id: 'chart',
               label: 'Org Chart',
               icon: <Network className="h-3.5 w-3.5" />,
+            },
+            {
+              id: 'jobs',
+              label: 'Job Market',
+              icon: <Briefcase className="h-3.5 w-3.5" />,
+            },
+            {
+              id: 'targets',
+              label: 'Hire Targets',
+              icon: <UserPlus className="h-3.5 w-3.5" />,
             },
           ]}
         />
@@ -488,18 +549,49 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
           plan={actionPlan}
           onSelectStaff={onSelectStaff}
           onOpenMatrix={() => setActiveView('matrix')}
+          onFindMissingRole={handleFindMissingRole}
+          onFindUnitUpgrade={handleFindUnitUpgrade}
           onAskAnalyst={onAskAnalyst}
         />
       </div>
 
       <div {...getTabPanelProps('staff-views', activeView)} className="space-y-2 sm:space-y-3">
-        {activeView !== 'chart' && desktopSummaryBar}
+        {activeView !== 'chart' && activeView !== 'jobs' && desktopSummaryBar}
         {activeView === 'chart' ? (
           <StaffOrgChartView
             staff={staff}
             saveDate={saveDate ?? ''}
             onSelectStaff={onSelectStaff}
           />
+        ) : activeView === 'jobs' ? (
+          <Suspense fallback={<TabWorkspaceSkeleton variant="staff" label="Career Job Market" />}>
+            <JobMarketPanel
+              jobVacancies={jobVacancies}
+              players={players}
+              isFastSync={isFastSync}
+              onRequestImport={onRequestImport}
+              onAskAnalyst={onAskAnalyst}
+              currentClub={{
+                clubName: clubName && clubName !== '--' ? clubName : 'Current Club',
+                reputation: clubContext?.reputation ?? null,
+                balance: clubContext?.balance ?? null,
+                transferBudget: clubContext?.transferBudget ?? null,
+                wageBudgetWeekly: clubContext?.wageBudgetWeekly ?? null,
+                leaguePosition: clubContext?.leaguePosition ?? null,
+              }}
+            />
+          </Suspense>
+        ) : activeView === 'targets' ? (
+          <Suspense fallback={<TabWorkspaceSkeleton variant="staff" label="Hire Targets" />}>
+            <HireTargetsPanel
+              candidates={staffMarket}
+              isFastSync={isFastSync}
+              deepLink={hireTargetDeepLink}
+              onClearDeepLink={() => setHireTargetDeepLink(null)}
+              onSelectStaff={onSelectStaff}
+              onRequestImport={onRequestImport}
+            />
+          </Suspense>
         ) : activeView === 'directory' ? (
           <div className="space-y-2 sm:space-y-3">
             <CompactListToolbar

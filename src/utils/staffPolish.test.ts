@@ -208,7 +208,7 @@ test('R252: StaffActionPlanPanel starts collapsed on all viewports while keeping
   assert.match(panelSrc, /text-emerald-300/);
 });
 
-test('R252: StaffDirectory unifies emerald accents, uses grid3 sub-tabs, and wraps filter chips while CompactListToolbar preserves scroll default', () => {
+test('R252/R523: StaffDirectory unifies emerald accents, uses scrollable 5-tab sub-tabs, and wraps filter chips while CompactListToolbar preserves scroll default', () => {
   const html = renderToStaticMarkup(
     React.createElement(StaffDirectory, {
       staff: [
@@ -219,11 +219,8 @@ test('R252: StaffDirectory unifies emerald accents, uses grid3 sub-tabs, and wra
     }),
   );
 
-  assert.match(
-    html,
-    /grid grid-cols-\[repeat\(auto-fit,minmax\(min\(100%,5\.5rem\),1fr\)\)\]/,
-    'Staff MobileSubTabBar must use responsive auto-fit layout="grid3"',
-  );
+  assert.match(html, /Job Market/, 'Staff sub-tabs must include Job Market');
+  assert.match(html, /Hire Targets/, 'Staff sub-tabs must include Hire Targets');
   assert.match(html, /bg-emerald-500\/20/, 'Active All filter pill must use emerald styling');
   assert.doesNotMatch(
     html,
@@ -237,7 +234,7 @@ test('R252: StaffDirectory unifies emerald accents, uses grid3 sub-tabs, and wra
   );
 
   const staffSrc = readSrc('src/components/StaffDirectory.tsx');
-  assert.match(staffSrc, /layout="grid3"/);
+  assert.match(staffSrc, /layout="scroll"/);
   assert.match(staffSrc, /accent="emerald"/);
   assert.match(staffSrc, /chipLayout="wrap"/);
   assert.match(staffSrc, /activeTone: id === 'expiring' \? 'amber' : 'emerald'/);

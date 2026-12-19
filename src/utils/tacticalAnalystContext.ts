@@ -595,17 +595,39 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
           )
           .join(', ')}`
       : '';
-  const jobCentreRoles = (decoded?.jobVacancies ?? [])
-    .slice(0, 2)
-    .map((vacancy, index) => normalizeJobVacancy(vacancy, index))
-    .map((vacancy) => `${vacancy.role} @ ${vacancy.club}`)
-    .join(', ');
+  const normalizedVacancies = (decoded?.jobVacancies ?? []).map((vacancy, index) =>
+    normalizeJobVacancy(vacancy, index, decoded?.meta?.clubReputation ?? null),
+  );
+  const verifiedOpenManagers = normalizedVacancies.filter(
+    (vacancy) =>
+      vacancy.verifiedOpenManager === true || (vacancy.roleCode === 16 && vacancy.teamSlot === 0),
+  );
   const jobCentreSummary =
-    decoded?.jobVacancies && decoded.jobVacancies.length > 0
-      ? ` | Job Centre: ${decoded.jobVacancies.length} roles${
-          jobCentreRoles ? ` (${jobCentreRoles}; may include filled)` : ''
-        }`
-      : '';
+    verifiedOpenManagers.length > 0
+      ? ` | Open Manager Jobs: ${verifiedOpenManagers.length} verified (${verifiedOpenManagers
+          .slice(0, 3)
+          .map((vacancy) => {
+            const rep =
+              typeof vacancy.clubReputation === 'number'
+                ? ` Rep ${vacancy.clubReputation}${
+                    typeof vacancy.reputationDelta === 'number'
+                      ? ` (${vacancy.reputationDelta >= 0 ? '+' : ''}${vacancy.reputationDelta})`
+                      : ''
+                  }`
+                : '';
+            const bud =
+              typeof vacancy.transferBudget === 'number'
+                ? ` Bud ${currencySymbol}${(vacancy.transferBudget / 1_000_000).toFixed(1)}M`
+                : '';
+            return `${vacancy.club}${rep}${bud}`;
+          })
+          .join(', ')})`
+      : normalizedVacancies.length > 0
+        ? ` | Job Centre: ${normalizedVacancies.length} roles (${normalizedVacancies
+            .slice(0, 2)
+            .map((vacancy) => `${vacancy.role} @ ${vacancy.club}`)
+            .join(', ')}; may include filled)`
+        : '';
 
   const nextFixtureObj = decoded?.upcomingFixtures?.[0] || null;
   const nextCompetitionName = nextFixtureObj?.competition || null;
