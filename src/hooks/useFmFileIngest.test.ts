@@ -2913,6 +2913,8 @@ test('R577: useFmFileIngest keeps stage_1_squad and stage_4_fixtures_league chec
       assert.equal(attachedFiles.length, 0, `${stage} must not queue an Analyst attachment`);
     }
   } finally {
+    const { evictCachedSaveCacheDb } = await import('../services/saveCacheDb.ts');
+    evictCachedSaveCacheDb();
     globalThis.fetch = originalFetch;
     if (originalIndexedDbDesc) {
       Object.defineProperty(globalThis, 'indexedDB', originalIndexedDbDesc);
