@@ -6,6 +6,7 @@
 import { PlayerRecord } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
 import { publishCrossTabUpdate } from '../services/crossTabSync';
+import { isValidAttribute, readValidAttribute } from './attributeValidity';
 import {
   isMemoryStorage,
   resolveBrowserStorage,
@@ -13,6 +14,7 @@ import {
   type StorageLike,
 } from './browserStorage';
 import { evaluatePlayerClubDna, loadPersistedClubDnaWeights } from './clubDnaEngine';
+import { monthsBetweenDates } from './contractExpiryHelper';
 import { FM27_ATTRIBUTE_LABELS, isCanonicalAttributeKey } from './fm27AttributeRegistry';
 import { parseFmDate } from './fmDate';
 import { DEFAULT_CURRENCY_SYMBOL, formatClubMoney, type CurrencySymbol } from './formatting';
@@ -298,23 +300,36 @@ function extractNumericCamelCaseAttributes(
     ) {
       continue;
     }
-    if (typeof val === 'number' && Number.isFinite(val)) {
-      out[key] = val;
+    const valid = readValidAttribute(val);
+    if (valid !== null) {
+      out[key] = valid;
     }
   }
   return out;
 }
 
 /**
- * Computes the FM27 Physical Engine Score (0-100) from 1-20 attributes.
+ * Computes the FM27 Physical Engine Score (0-100) from valid 1-20 attributes
+ * without substituting fabricated defaults when attributes are unencoded.
  */
 function computeSnapshotPhysicalEngineScore(attrs: Record<string, number>): number {
-  const pace = Number(attrs.pace) || 10;
-  const acceleration = Number(attrs.acceleration) || pace;
-  const jumpingReach = Number(attrs.jumpingReach) || 10;
-  const stamina = Number(attrs.stamina) || 10;
-  const raw = pace * 1.4 + acceleration * 1.5 + jumpingReach * 1.1 + stamina * 1.0;
-  return Math.min(100, Math.max(0, Math.round(raw)));
+  const entries: Array<[number | null, number]> = [
+    [readValidAttribute(attrs.pace), 1.4],
+    [readValidAttribute(attrs.acceleration), 1.5],
+    [readValidAttribute(attrs.jumpingReach), 1.1],
+    [readValidAttribute(attrs.stamina), 1.0],
+  ];
+  let weightedSum = 0;
+  let totalWeight = 0;
+  for (const [val, weight] of entries) {
+    if (val !== null) {
+      weightedSum += val * weight;
+      totalWeight += weight;
+    }
+  }
+  if (totalWeight === 0) return 0;
+  const normalized = (weightedSum / totalWeight) * 5;
+  return Math.min(100, Math.max(0, Math.round(normalized)));
 }
 
 /**
@@ -808,8 +823,8 @@ export function computeProgressionDiff(
         clubDnaFitPct: dnaEval.overallDnaScore,
         bestArchetypeShortLabel: dnaEval.bestArchetypeShortLabel,
         physicalEngineScore,
-        determination: latestPlayer.attributes.determination ?? 0,
-        pace: latestPlayer.attributes.pace ?? 0,
+        determination: readValidAttribute(latestPlayer.attributes.determination) ?? 0,
+        pace: readValidAttribute(latestPlayer.attributes.pace) ?? 0,
       });
       continue;
     }
@@ -821,12 +836,7 @@ export function computeProgressionDiff(
     const fromDet = basePlayer.attributes?.determination;
     const toDet = latestPlayer.attributes?.determination;
     const determinationDelta =
-      typeof fromDet === 'number' &&
-      Number.isFinite(fromDet) &&
-      typeof toDet === 'number' &&
-      Number.isFinite(toDet)
-        ? toDet - fromDet
-        : null;
+      isValidAttribute(fromDet) && isValidAttribute(toDet) ? toDet - fromDet : null;
 
     const fromPersonality =
       typeof basePlayer.personality === 'string' ? basePlayer.personality.trim() : '';
@@ -882,7 +892,7 @@ export function computeProgressionDiff(
 
     for (const [attrName, toVal] of Object.entries(latestPlayer.attributes)) {
       const fromVal = basePlayer.attributes[attrName];
-      if (typeof fromVal !== 'number' || typeof toVal !== 'number') continue;
+      if (!isValidAttribute(fromVal) || !isValidAttribute(toVal)) continue;
       const delta = toVal - fromVal;
       if (delta === 0) continue;
 
@@ -1090,35 +1100,31 @@ export function buildPlayerProgressionSeries(
   }
 
   const points: PlayerProgressionPoint[] = [];
-  let baselineAttrs: Record<string, number> | null = null;
+  const baselineByAttr: Record<string, number> = {};
 
   for (const snap of archive) {
     const entry = snap.players?.[uid];
     if (!entry) continue;
 
     const attrs = entry.attributes || {};
-    const relevantEntries = Object.entries(attrs).filter(
-      ([k, v]) =>
-        typeof v === 'number' &&
-        Number.isFinite(v) &&
-        isAttributeRelevantForPosition(k, entry.position),
-    );
+    const relevantEntries: Array<[string, number]> = [];
+    for (const [k, v] of Object.entries(attrs)) {
+      if (isValidAttribute(v) && isAttributeRelevantForPosition(k, entry.position)) {
+        relevantEntries.push([k, v]);
+      }
+    }
     const values = relevantEntries.map(([, v]) => v);
     const avgCoreAttr =
       values.length > 0
         ? Number((values.reduce((acc, v) => acc + v, 0) / values.length).toFixed(2))
         : 0;
 
-    if (!baselineAttrs) {
-      baselineAttrs = attrs;
-    }
-
     let netDeltaFromStart = 0;
     for (const [k, v] of relevantEntries) {
-      const base = baselineAttrs[k];
-      if (typeof v === 'number' && typeof base === 'number') {
-        netDeltaFromStart += v - base;
+      if (baselineByAttr[k] === undefined) {
+        baselineByAttr[k] = v;
       }
+      netDeltaFromStart += v - baselineByAttr[k];
     }
 
     points.push({
@@ -1167,6 +1173,23 @@ function normalizeClubKey(club?: string): string {
   return (club ?? '').trim().toLowerCase();
 }
 
+function resolveEffectiveExpiryMonths(
+  target: ShortlistTargetSnapshot,
+  snapshotSaveDate: Date | null,
+): number | null {
+  if (target.contractExpiryMonths > 0) {
+    return target.contractExpiryMonths;
+  }
+  if (target.contractExpiryMonths !== 0 || !snapshotSaveDate) {
+    return null;
+  }
+  const expiresDate = parseFmDate(target.expires);
+  if (!expiresDate) return null;
+  const months = monthsBetweenDates(snapshotSaveDate, expiresDate);
+  if (months < 0) return null;
+  return months === 0 ? 1 : months;
+}
+
 /**
  * Computes save-to-save recruitment market diffs for shortlisted targets using
  * only visible recruitment fields (price drops, status flips, release clause changes,
@@ -1191,6 +1214,9 @@ export function computeShortlistWatchlistDiff(
       changes,
     };
   }
+
+  const baselineSaveDate = parseFmDate(baseline.saveDate);
+  const latestSaveDate = parseFmDate(latest.saveDate);
 
   for (const curr of Object.values(latestTargets)) {
     const base = baseTargets[curr.uid];
@@ -1276,19 +1302,27 @@ export function computeShortlistWatchlistDiff(
 
     // 4. Expiring contract window transitions (Bosman <=6m or Expiring <=12m)
     if (!curr.isFreeAgent) {
-      const currExpiryMonths =
-        curr.contractExpiryMonths > 0
-          ? curr.contractExpiryMonths
-          : curr.contractExpiryMonths === 0 && parseFmDate(curr.expires) !== null
-            ? 1
-            : 0;
-      if (base.contractExpiryMonths > 6 && currExpiryMonths <= 6 && currExpiryMonths > 0) {
+      const baseExpiryMonths = resolveEffectiveExpiryMonths(base, baselineSaveDate);
+      const currExpiryMonths = resolveEffectiveExpiryMonths(curr, latestSaveDate);
+      if (
+        baseExpiryMonths !== null &&
+        currExpiryMonths !== null &&
+        baseExpiryMonths > 6 &&
+        currExpiryMonths <= 6 &&
+        currExpiryMonths > 0
+      ) {
         badges.push({
           kind: 'expiring_contract',
           label: 'Bosman ≤6m',
           tone: 'positive',
         });
-      } else if (base.contractExpiryMonths > 12 && currExpiryMonths <= 12 && currExpiryMonths > 0) {
+      } else if (
+        baseExpiryMonths !== null &&
+        currExpiryMonths !== null &&
+        baseExpiryMonths > 12 &&
+        currExpiryMonths <= 12 &&
+        currExpiryMonths > 0
+      ) {
         badges.push({
           kind: 'expiring_contract',
           label: 'Expiring ≤12m',

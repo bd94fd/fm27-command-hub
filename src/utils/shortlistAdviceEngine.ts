@@ -22,6 +22,7 @@ import type {
   LastMatchTacticBlueprint,
   RecruitmentTarget,
 } from '../types/fmSave';
+import { readValidAttribute } from './attributeValidity';
 import { ClubDnaPillarWeights, evaluatePlayerClubDna } from './clubDnaEngine';
 import { evaluateDualPhaseRoles } from './dualPhaseRoleEngine';
 import { parseFmDate } from './fmDate';
@@ -211,7 +212,7 @@ export function evaluateTargetCharacter(
 ): ShortlistCharacterEvaluation {
   const personalityLabel = (target.personality || synthetic.personality || 'Balanced').trim();
   const persLower = personalityLabel.toLowerCase();
-  const det = Number(synthetic.attributes.determination ?? 10);
+  const det = readValidAttribute(synthetic.attributes?.determination);
   const badges = target.scoutBadges || [];
   const traits = target.traits || [];
 
@@ -248,10 +249,10 @@ export function evaluateTargetCharacter(
     riskSignals.push(`${personalityLabel} personality`);
   }
 
-  if (det >= 15) {
+  if (det !== null && det >= 15) {
     modifier += 1.5;
     positiveSignals.push(`Det ${det}/20`);
-  } else if (det <= 8) {
+  } else if (det !== null && det <= 8) {
     modifier -= 2.5;
     riskSignals.push(`Low Det (${det}/20)`);
   }
@@ -303,7 +304,7 @@ export function evaluateTargetCharacter(
 
 function scorePlayerCharacterSimple(p: PlayerRecord): number {
   const persLower = (p.personality || '').toLowerCase();
-  const det = Number(p.attributes?.determination ?? 10);
+  const det = readValidAttribute(p.attributes?.determination);
   const badges = p.scoutBadges || [];
   let mod = 0;
   if (persLower.includes('model citizen') || persLower.includes('model professional')) mod += 5;
@@ -323,8 +324,8 @@ function scorePlayerCharacterSimple(p: PlayerRecord): number {
   ) {
     mod -= 6;
   }
-  if (det >= 15) mod += 1.5;
-  else if (det <= 8) mod -= 2.5;
+  if (det !== null && det >= 15) mod += 1.5;
+  else if (det !== null && det <= 8) mod -= 2.5;
   if (badges.includes('Consistent Performer')) mod += 2.5;
   if (badges.includes('Big-Game Player')) mod += 1.5;
   if (badges.includes('Injury-Prone')) mod -= 6;
@@ -1132,13 +1133,15 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
           : `Keeps matchday cover intact on leaner wages so funds can go toward priority starters.`;
       whyUpgradeOrHold = `Matches or improves on ${targetIncumbent.name}${attrEdgeText} at lower weekly cost${charBit}. ${budget.budgetSummary}.`;
     } else if (tier === 'future_succession') {
+      const validDet = readValidAttribute(synthetic.attributes?.determination);
+      const detSuffix = validDet !== null ? `, Det ${validDet}/20` : '';
       headline = `U23 ${bucketCode} Successor for Next 12–24 Months (Age ${formatAge(target.age)})`;
       howFitsNow = `Joins as rotational ${bucketCode} cover (${bestIpRole} IP ${ipRoleFitPct}% / ${bestOopRole} OOP ${oopRoleFitPct}%) to learn your ${formationLabel} without blocking your current starter.`;
       howFitsFuture =
         budget.dealRoute === 'loan_option'
           ? `Loan enquiry is strictly a 1-season stopgap (extensions are rare and you do not own the resale asset) unless you negotiate an affordable optional future fee.`
           : isSuccessionGap
-            ? `Directly fixes your 28+ ${bucketCode} Succession Gap — ready to inherit the starting role within 12–18 months (${character.personalityLabel}, Det ${synthetic.attributes.determination}/20).`
+            ? `Directly fixes your 28+ ${bucketCode} Succession Gap — ready to inherit the starting role within 12–18 months (${character.personalityLabel}${detSuffix}).`
             : `Potential future ${bucketCode} option when expiring contracts depart — confirm interest and wage demands in FM27 before committing.`;
       whyUpgradeOrHold = `Strong age-curve & character fit (Age ${formatAge(target.age)}, ${character.personalityLabel}${charBit}). ${budget.budgetSummary}.`;
     } else if (tier === 'monitor_budget_blocked') {

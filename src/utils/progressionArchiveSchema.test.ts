@@ -228,4 +228,48 @@ describe('progressionArchiveSchema', () => {
     // Newest entry (dayOffset = total) is retained at the tail
     assert.equal(normalized[normalized.length - 1].saveDate, raw[0].saveDate);
   });
+
+  test('R557: normalizeProgressionArchive strips 0 and invalid persisted player attributes while keeping valid 1-20 values', () => {
+    const normalized = normalizeProgressionArchive([
+      {
+        saveDate: '01/10/2026',
+        clubName: 'KVV Zelzate',
+        capturedAt: '2026-10-01T10:00:00Z',
+        players: {
+          1001: {
+            uid: 1001,
+            name: 'Fast Sync Player',
+            position: 'MC',
+            age: 21,
+            attributes: {
+              passing: 0,
+              determination: 0,
+              pace: -3,
+              stamina: Number.NaN,
+              vision: Number.POSITIVE_INFINITY,
+              finishing: '14',
+              tackling: 12,
+              composure: 20,
+              agility: 25,
+            },
+          },
+          1002: {
+            uid: 1002,
+            name: 'No Attrs Player',
+            position: 'DC',
+            age: 24,
+            attributes: null,
+          },
+        },
+      },
+    ]);
+
+    assert.equal(normalized.length, 1);
+    assert.deepEqual(normalized[0].players[1001].attributes, {
+      tackling: 12,
+      composure: 20,
+      agility: 20,
+    });
+    assert.deepEqual(normalized[0].players[1002].attributes, {});
+  });
 });

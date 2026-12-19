@@ -4,7 +4,7 @@ import { performance } from 'node:perf_hooks';
 import type { PlayerRecord } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
 import { buildSquadTransferAudit } from './transferAudit';
-import { evaluateInGameShortlist } from './shortlistAdviceEngine';
+import { evaluateInGameShortlist, evaluateTargetCharacter } from './shortlistAdviceEngine';
 import { applyAgentQuotesToTargets, type ShortlistAgentQuoteMap } from './shortlistAgentQuotes';
 
 function makeSquadPlayer(
@@ -1201,4 +1201,49 @@ test('R470: applyAgentQuotesToTargets preserves unchanged target references and 
     secondB,
     'Changing audit reference must invalidate cached advice',
   );
+});
+
+test('R557: evaluateTargetCharacter treats unencoded 0 determination as neutral while keeping real low determination penalized', () => {
+  const baseTarget = makeShortlistTarget({
+    uid: 8801,
+    name: 'Fast Sync Target',
+    primaryPosition: 'MC',
+    personality: 'Balanced',
+    scoutBadges: [],
+    traits: [],
+  });
+
+  const unencodedSynthetic = makeSquadPlayer({
+    id: 'syn-zero',
+    name: 'Fast Sync Target',
+    position: 'M (C)',
+    personality: 'Balanced',
+    attributes: { determination: 0 },
+  });
+  const unencodedEval = evaluateTargetCharacter(baseTarget, unencodedSynthetic);
+  assert.equal(unencodedEval.modifier, 0);
+  assert.deepEqual(unencodedEval.riskSignals, []);
+  assert.deepEqual(unencodedEval.positiveSignals, []);
+
+  const lowDetSynthetic = makeSquadPlayer({
+    id: 'syn-low',
+    name: 'Real Low Det Target',
+    position: 'M (C)',
+    personality: 'Balanced',
+    attributes: { determination: 7 },
+  });
+  const lowDetEval = evaluateTargetCharacter(baseTarget, lowDetSynthetic);
+  assert.equal(lowDetEval.modifier, -2.5);
+  assert.deepEqual(lowDetEval.riskSignals, ['Low Det (7/20)']);
+
+  const highDetSynthetic = makeSquadPlayer({
+    id: 'syn-high',
+    name: 'Real High Det Target',
+    position: 'M (C)',
+    personality: 'Balanced',
+    attributes: { determination: 16 },
+  });
+  const highDetEval = evaluateTargetCharacter(baseTarget, highDetSynthetic);
+  assert.equal(highDetEval.modifier, 1.5);
+  assert.deepEqual(highDetEval.positiveSignals, ['Det 16/20']);
 });

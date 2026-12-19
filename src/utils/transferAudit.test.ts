@@ -1272,3 +1272,106 @@ test('R480: paidWages thresholds exclude high-wage trialists and parent-club loa
   assert.equal(backupAdvice.verdict, 'Sell / Transfer List');
   assert.ok(backupAdvice.tags.some((t) => t.includes('Youth Ready: Youth CM')));
 });
+
+test('R557: transferAudit ignores unencoded 0 determination and excludes unencoded attributes from division benchmarks', () => {
+  const unencodedDef = makePlayer({
+    id: 'def-zero',
+    name: 'Unencoded Defender',
+    position: 'D (C)',
+    personality: 'Balanced',
+    attributes: {
+      pace: 0,
+      acceleration: 0,
+      stamina: 0,
+      jumpingReach: 0,
+      determination: 0,
+      passing: 0,
+      finishing: 0,
+      tackling: 0,
+      firstTouch: 0,
+      decisions: 0,
+      workRate: 0,
+      offTheBall: 0,
+    },
+  });
+  const realLowDetMid = makePlayer({
+    id: 'mid-low-det',
+    name: 'Low Det Midfielder',
+    position: 'M (C)',
+    personality: 'Balanced',
+    attributes: {
+      pace: 12,
+      acceleration: 12,
+      stamina: 12,
+      jumpingReach: 11,
+      determination: 6,
+      passing: 12,
+      finishing: 10,
+      tackling: 11,
+      firstTouch: 12,
+      decisions: 11,
+      workRate: 11,
+      offTheBall: 11,
+    },
+  });
+  const unencodedMid = makePlayer({
+    id: 'mid-zero',
+    name: 'Unencoded Midfielder',
+    position: 'M (C)',
+    personality: 'Balanced',
+    attributes: {
+      pace: 0,
+      acceleration: 0,
+      stamina: 0,
+      jumpingReach: 0,
+      determination: 0,
+      passing: 0,
+      finishing: 0,
+      tackling: 0,
+      firstTouch: 0,
+      decisions: 0,
+      workRate: 0,
+      offTheBall: 0,
+    },
+  });
+
+  const divisionBenchmarks: DivisionBenchmarks = {
+    competitionName: 'Belgian National 1',
+    scope: 'same_division',
+    clubCount: 16,
+    byPositionGroup: {
+      GK: { sampleSize: 32, medianWeeklyWage: 300, medianAttributes: { reflexes: 12 } },
+      DEF: { sampleSize: 100, medianWeeklyWage: 300, medianAttributes: { tackling: 12 } },
+      MID: { sampleSize: 100, medianWeeklyWage: 300, medianAttributes: { passing: 12 } },
+      FWD: { sampleSize: 88, medianWeeklyWage: 300, medianAttributes: { finishing: 12 } },
+    },
+  };
+
+  // DEF has only unencoded 0 tackling -> no 0.0 division deficit emitted
+  // MID has one decoded 12 passing and one unencoded 0 passing -> avg is 12.0 (not 6.0), no deficit
+  const benchmarks = computeDynamicSquadTierBenchmarks(
+    [unencodedDef, realLowDetMid, unencodedMid],
+    divisionBenchmarks,
+  );
+  assert.deepEqual(benchmarks.divisionDeficits, []);
+
+  const audit = buildSquadTransferAudit(
+    [unencodedDef, realLowDetMid, unencodedMid],
+    '15/09/2026',
+    { balanceNum: 500_000, wagePayrollWeekly: 750, wageBudgetWeekly: 2_000 },
+    divisionBenchmarks,
+  );
+
+  const zeroAdvice = audit.playerAdvice.find((a) => a.player.id === 'def-zero')!;
+  const lowDetAdvice = audit.playerAdvice.find((a) => a.player.id === 'mid-low-det')!;
+  assert.equal(
+    zeroAdvice.tags.some((t) => t.includes('Low Det')),
+    false,
+    'Unencoded 0 determination must never receive a Low Det tag',
+  );
+  assert.equal(
+    lowDetAdvice.tags.some((t) => t.includes('Low Det (6)')),
+    true,
+    'Valid low determination (1-7) must still receive a Low Det tag',
+  );
+});

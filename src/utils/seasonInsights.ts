@@ -4,7 +4,11 @@
  */
 
 import { MatchLogEntry } from '../types/fm27';
-import { deriveFootballSeasonLabel, parseScoreGoals } from './matchScopeHelpers';
+import {
+  deriveFootballSeasonLabel,
+  parseScoreGoals,
+  sortMatchesChronologically,
+} from './matchScopeHelpers';
 
 export interface MatchMomentumSummary {
   matchesAnalysed: number;
@@ -152,6 +156,7 @@ export function buildSeasonChronicle(matches: MatchLogEntry[]): SeasonChronicleE
 
   const entries: SeasonChronicleEntry[] = [];
   for (const [seasonLabel, list] of bySeason.entries()) {
+    const chronologicalList = sortMatchesChronologically(list);
     let wins = 0;
     let draws = 0;
     let losses = 0;
@@ -164,7 +169,7 @@ export function buildSeasonChronicle(matches: MatchLogEntry[]): SeasonChronicleE
     let biggestWin: string | null = null;
     let cupMatches = 0;
 
-    for (const m of list) {
+    for (const m of chronologicalList) {
       const [gf, ga] = parseScoreGoals(m.score);
       goalsFor += gf;
       goalsAgainst += ga;

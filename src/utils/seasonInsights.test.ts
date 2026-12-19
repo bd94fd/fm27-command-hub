@@ -263,3 +263,24 @@ test('R396: buildSeasonChronicle groups D Mon YYYY fixtures into real seasons an
     originalIds,
   );
 });
+
+test('R557: buildSeasonChronicle sorts matches chronologically before computing longestUnbeatenRun without mutating input', () => {
+  const unsorted = [
+    match({ id: 'u1', date: '2026-09-20', score: '2 - 0', result: 'W' }),
+    match({ id: 'u2', date: '2026-09-13', score: '1 - 0', result: 'W' }),
+    match({ id: 'u3', date: '2026-09-01', score: '3 - 1', result: 'W' }),
+    match({ id: 'u4', date: '2026-09-07', score: '0 - 2', result: 'L' }),
+  ];
+  const originalOrder = unsorted.map((m) => m.id);
+
+  // Chronological order: 09-01 W, 09-07 L, 09-13 W, 09-20 W -> longestUnbeatenRun = 2 (not 3)
+  const chronicle = buildSeasonChronicle(unsorted);
+  assert.equal(chronicle.length, 1);
+  assert.equal(chronicle[0].seasonLabel, '2026/27');
+  assert.equal(chronicle[0].longestUnbeatenRun, 2);
+  assert.deepEqual(
+    unsorted.map((m) => m.id),
+    originalOrder,
+    'buildSeasonChronicle must not mutate the input matches array',
+  );
+});
