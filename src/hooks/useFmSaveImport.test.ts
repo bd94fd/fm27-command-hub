@@ -747,3 +747,184 @@ test('R565: save history persistence failure reports to Sentry and emits storage
     __resetFeedbackBusForTests();
   }
 });
+
+test('R566: repeat .fm sync emits View Save Diff CTA toast + telemetry, whereas first-time sync does not', async () => {
+  const { initTelemetry, resetTelemetryStateForTests } = await import('../utils/telemetry.ts');
+  const { resetUsageSignalStateForTests } = await import('../utils/usageSignals.ts');
+  const { subscribeFeedback, __resetFeedbackBusForTests } = await import('../utils/feedbackBus.ts');
+
+  const posthogCalls: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+  const emittedToasts: Array<{
+    tone: string;
+    text: string;
+    action?: { label: string; run: () => void | Promise<void> };
+  }> = [];
+
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  const memStore = new Map<string, string>();
+  (globalThis as { window?: unknown }).window = {
+    localStorage: {
+      getItem: (k: string) => memStore.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        memStore.set(k, v);
+      },
+      removeItem: (k: string) => {
+        memStore.delete(k);
+      },
+    },
+    location: { search: '' },
+  };
+
+  resetTelemetryStateForTests();
+  resetUsageSignalStateForTests();
+  __resetFeedbackBusForTests();
+
+  const unsubscribe = subscribeFeedback((ev) => {
+    emittedToasts.push({ tone: ev.tone, text: ev.text, action: ev.action });
+  });
+
+  try {
+    await initTelemetry(
+      { posthogKey: 'phc_r566_import_key' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            posthogCalls.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    let hasUnreadJourneyDiff = false;
+    let openedJourneyCount = 0;
+    const latestJourneyPromiseRef: { current: Promise<DeepJourneyReport | null> | null } = {
+      current: null,
+    };
+
+    const depsRef = {
+      current: {
+        players: [],
+        staff: [],
+        matches: [],
+        saveDate: '10/03/2027',
+        nextFixture: '--',
+        leagueStandingSub: '--',
+        wageSpend: '--',
+        balance: '--',
+        hydratedFmSave: null,
+        setPlayers: () => {},
+        setStaff: () => {},
+        setMatches: () => {},
+        setSaveDate: () => {},
+        setNextFixture: () => {},
+        setLeagueStandingSub: () => {},
+        setWageSpend: () => {},
+        setBalance: () => {},
+        setHydratedFmSave: () => {},
+        setSnapshotResetNonce: () => {},
+        setLatestJourneyReport: () => {},
+        setHasUnreadJourneyDiff: (next) => {
+          hasUnreadJourneyDiff = next;
+        },
+        onOpenJourneyDiff: () => {
+          openedJourneyCount += 1;
+        },
+        setBackgroundSyncStatus: () => {},
+        showGlobalToast: () => {},
+        pauseAutosave: () => {},
+        resumeAutosave: () => {},
+      } as FmSaveImportDeps,
+    };
+
+    const olderPoint = {
+      cacheKey: 'k-0',
+      clubName: 'Arsenal',
+      saveDate: '01/03/2027',
+      inGameDate: '01/03/2027',
+      capturedAt: '2027-03-01T12:00:00.000Z',
+    };
+    const newerPoint = {
+      cacheKey: 'k-1',
+      clubName: 'Arsenal',
+      saveDate: '14/03/2027',
+      inGameDate: '14/03/2027',
+      capturedAt: '2027-03-14T12:00:00.000Z',
+    };
+
+    let historyPoints = [newerPoint];
+
+    const controller = createFmSaveImportController(
+      depsRef,
+      { current: null },
+      latestJourneyPromiseRef,
+      { current: 0 },
+      {
+        saveCache: {
+          createSaveHistoryPoint: () =>
+            newerPoint as unknown as Awaited<
+              ReturnType<typeof import('../services/saveCache.ts').listSaveHistoryPoints>
+            >[number],
+          putSaveHistoryPoint: async () => true,
+          listSaveHistoryPoints: async () =>
+            historyPoints as unknown as Awaited<
+              ReturnType<typeof import('../services/saveCache.ts').listSaveHistoryPoints>
+            >,
+          buildDeepJourneyReport: () =>
+            ({
+              fromDate: '01/03/2027',
+              toDate: '14/03/2027',
+            }) as unknown as DeepJourneyReport,
+        },
+      },
+    );
+
+    // 1. First-time import (only 1 snapshot in history) -> no diff CTA toast, unread stays false
+    await controller.applyDecodedSave(makeDecodedPayload('Arsenal', 'Bukayo Saka', '14/03/2027'));
+    assert.equal(await latestJourneyPromiseRef.current, null);
+    assert.equal(hasUnreadJourneyDiff, false);
+    assert.equal(
+      emittedToasts.some((t) => t.action?.label === 'View Save Diff'),
+      false,
+    );
+    assert.equal(
+      posthogCalls.some((c) => c.event === 'journey_diff_cta_shown'),
+      false,
+    );
+
+    // 2. Repeat import (2 snapshots in history) -> sets unread, emits toast + telemetry
+    historyPoints = [olderPoint, newerPoint];
+    await controller.applyDecodedSave(makeDecodedPayload('Arsenal', 'Bukayo Saka', '14/03/2027'));
+    const report = await latestJourneyPromiseRef.current;
+    assert.ok(report);
+    assert.equal(hasUnreadJourneyDiff, true);
+
+    const diffToast = emittedToasts.find((t) => t.action?.label === 'View Save Diff');
+    assert.ok(diffToast, 'expected actionable View Save Diff toast');
+    assert.match(diffToast.text, /01\/03\/2027 → 14\/03\/2027/);
+    assert.ok(
+      posthogCalls.some(
+        (c) => c.event === 'journey_diff_cta_shown' && c.properties?.source === 'toast',
+      ),
+    );
+
+    // 3. Clicking toast CTA navigates to Journey and emits journey_diff_cta_clicked
+    await diffToast.action!.run();
+    assert.equal(openedJourneyCount, 1);
+    assert.ok(
+      posthogCalls.some(
+        (c) => c.event === 'journey_diff_cta_clicked' && c.properties?.source === 'toast',
+      ),
+    );
+  } finally {
+    unsubscribe();
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    __resetFeedbackBusForTests();
+  }
+});

@@ -24,9 +24,12 @@ import {
 } from 'lucide-react';
 import type { ActiveTab } from '../../hooks/useAppNavigation';
 import { PrimaryButton } from '../ui/PrimaryButton';
+import { StatusBadge } from '../ui/StatusBadge';
 import type { HubPanel } from '../../utils/navigationUrl';
+import type { DeepJourneyReport } from '../../services/saveCache';
 import type { MatchLogEntry, PlayerRecord, StaffRecord } from '../../types/fm27';
 import type { HydratedSaveState } from '../../utils/fmSaveHydrator';
+import { captureEvent, type AnalystPromptSourceValue } from '../../utils/telemetry';
 import {
   buildMobileClubHomeSummary,
   buildTodayAdminTiles,
@@ -52,6 +55,8 @@ export interface MobileClubHomeProps {
   isColdStartHydrated?: boolean;
   isDemoMode?: boolean;
   hydrated: HydratedSaveState | null;
+  latestJourneyReport?: DeepJourneyReport | null;
+  hasUnreadJourneyDiff?: boolean;
   players: PlayerRecord[];
   matches: MatchLogEntry[];
   staff: StaffRecord[];
@@ -63,7 +68,7 @@ export interface MobileClubHomeProps {
   activeShape: string;
   onOpenSection: (tab: ActiveTab, hubPanel?: HubPanel) => void;
   onSelectPlayer: (player: PlayerRecord) => void;
-  onAskAnalystPrompt: (prompt: string) => void;
+  onAskAnalystPrompt: (prompt: string, source?: AnalystPromptSourceValue) => void;
   onQuickSync: () => void;
   onTrySampleClub?: () => void;
   isLoadingSampleClub?: boolean;
@@ -99,6 +104,8 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
   isColdStartHydrated = true,
   isDemoMode = false,
   hydrated,
+  latestJourneyReport = null,
+  hasUnreadJourneyDiff = false,
   players,
   matches,
   staff,
@@ -384,7 +391,9 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
               {summary?.nextMatch && (
                 <button
                   type="button"
-                  onClick={() => onAskAnalystPrompt(summary.nextMatch!.suggestedPrompt)}
+                  onClick={() =>
+                    onAskAnalystPrompt(summary.nextMatch!.suggestedPrompt, 'mobile_home')
+                  }
                   className="inline-flex items-center gap-1 min-h-[44px] px-2.5 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-800 dark:text-emerald-300 text-xs font-semibold shrink-0 cursor-pointer transition-colors"
                 >
                   <Sparkles className="w-3.5 h-3.5 shrink-0" />
@@ -511,6 +520,8 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
             matches,
             balance,
             saveDate,
+            latestJourneyReport,
+            hasUnreadJourneyDiff,
           });
           const tileIcon = (id: TodayAdminTile['id']) => {
             if (id === 'finances')
@@ -519,9 +530,10 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
             if (id === 'journey') return <Trophy className="w-3.5 h-3.5 text-amber-400 shrink-0" />;
             return <MessageSquare className="w-3.5 h-3.5 text-emerald-500 shrink-0" />;
           };
-          const tileToneBorder = (tone: TodayAdminTile['tone']) => {
-            if (tone === 'rose') return 'border-rose-500/35';
-            if (tone === 'amber') return 'border-amber-500/35';
+          const tileToneBorder = (tile: TodayAdminTile) => {
+            if (tile.badge) return 'border-emerald-500/45';
+            if (tile.tone === 'rose') return 'border-rose-500/35';
+            if (tile.tone === 'amber') return 'border-amber-500/35';
             return 'border-slate-200 dark:border-slate-800';
           };
           return (
@@ -531,18 +543,26 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
                   <button
                     key={tile.id}
                     type="button"
-                    onClick={() => onOpenSection(tile.tab, tile.hubPanel)}
-                    className={`min-h-[60px] rounded-xl border ${tileToneBorder(tile.tone)} bg-white dark:bg-slate-900 p-2.5 text-left flex flex-col justify-between gap-1 cursor-pointer transition-colors hover:border-emerald-500/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500`}
+                    onClick={() => {
+                      if (tile.id === 'journey' && (latestJourneyReport || hasUnreadJourneyDiff)) {
+                        captureEvent('journey_diff_cta_clicked', { source: 'mobile_home_tile' });
+                      }
+                      onOpenSection(tile.tab, tile.hubPanel);
+                    }}
+                    className={`min-h-[60px] rounded-xl border ${tileToneBorder(tile)} bg-white dark:bg-slate-900 p-2.5 text-left flex flex-col justify-between gap-1 cursor-pointer transition-colors hover:border-emerald-500/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500`}
                   >
                     <div className="flex items-center justify-between gap-1">
                       <span className="inline-flex items-center gap-1.5 type-label text-slate-600 dark:text-slate-400 truncate">
                         {tileIcon(tile.id)}
                         <span className="truncate">{tile.label}</span>
                       </span>
-                      <ChevronRight
-                        aria-hidden="true"
-                        className="w-3.5 h-3.5 text-slate-400 shrink-0"
-                      />
+                      <span className="inline-flex items-center gap-1 shrink-0">
+                        {tile.badge && <StatusBadge tone="positive">{tile.badge}</StatusBadge>}
+                        <ChevronRight
+                          aria-hidden="true"
+                          className="w-3.5 h-3.5 text-slate-400 shrink-0"
+                        />
+                      </span>
                     </div>
                     <div className="min-w-0">
                       <div className="text-xs font-bold font-mono tabular-nums text-slate-900 dark:text-white truncate">

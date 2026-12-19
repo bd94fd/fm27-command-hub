@@ -82,6 +82,7 @@ import {
 } from 'lucide-react';
 import { MatchLogEntry, PlayerRecord, RecruitmentCase, StaffRecord } from '../types/fm27';
 import type { DeepJourneyReport } from '../services/saveCache';
+import { captureEvent, type AnalystPromptSourceValue } from '../utils/telemetry';
 import type { RecruitmentTarget } from '../types/fmSave';
 import type { ParsedPlayerDelta, SquadMergeResult } from '../utils/fmFileImporter';
 import type { DecodedFmSavePayload, HydratedSaveState } from '../utils/fmSaveHydrator';
@@ -251,6 +252,7 @@ interface AutoSyncWorkspaceProps {
   recruitmentCases?: RecruitmentCase[];
   trackedTargets?: RecruitmentTarget[];
   latestJourneyReport?: DeepJourneyReport | null;
+  hasUnreadJourneyDiff?: boolean;
   onJourneyReportChange?: (report: DeepJourneyReport | null) => void;
   getLatestJourneyReportAsync?: () => Promise<DeepJourneyReport | null>;
   snapshotResetNonce?: number;
@@ -304,6 +306,7 @@ interface AutoSyncWorkspaceProps {
     } | null,
   ) => void;
   pendingPrompt?: string | null;
+  pendingPromptSource?: AnalystPromptSourceValue | null;
   onClearPendingPrompt?: () => void;
   externalFmFile?: File | null;
   externalFmFileEntryPoint?: ImportEntryPoint;
@@ -364,6 +367,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
   recruitmentCases = [],
   trackedTargets = [],
   latestJourneyReport = null,
+  hasUnreadJourneyDiff = false,
   onJourneyReportChange,
   getLatestJourneyReportAsync,
   snapshotResetNonce = 0,
@@ -396,6 +400,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
   onRollbackInterimSave,
   onBackgroundSyncStatusChange,
   pendingPrompt = null,
+  pendingPromptSource = null,
   onClearPendingPrompt,
   externalFmFile = null,
   externalFmFileEntryPoint = 'quick_sync',
@@ -535,6 +540,14 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
   );
 
   const activeHubPanel = VIEW_TO_HUB_PANEL[mobileHubView];
+  const lastTrackedHubPanelRef = useRef<HubPanel>(activeHubPanel);
+  useEffect(() => {
+    if (!isActive || isMobileHomeOpen) return;
+    if (lastTrackedHubPanelRef.current === activeHubPanel) return;
+    lastTrackedHubPanelRef.current = activeHubPanel;
+    captureEvent('hub_panel_viewed', { panel: activeHubPanel });
+  }, [activeHubPanel, isActive, isMobileHomeOpen]);
+  const pendingPromptSourceRef = useRef<AnalystPromptSourceValue | null>(null);
   const clearChatConfirm = useInlineConfirm({
     armedMessage:
       'Confirm clearing chat history. Activate Confirm Clear to remove messages, or press Escape or Cancel.',
@@ -806,9 +819,10 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     if (pendingPrompt) {
       setMobileHubView('chat');
       composerRef.current?.setValue(pendingPrompt);
+      pendingPromptSourceRef.current = pendingPromptSource ?? 'other';
       onClearPendingPrompt?.();
     }
-  }, [pendingPrompt, onClearPendingPrompt]);
+  }, [pendingPrompt, pendingPromptSource, onClearPendingPrompt]);
 
   useEffect(() => {
     if (!isDeviceOnline) {
@@ -1347,6 +1361,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     }
     await runAnalystDispatch({
       ...payloadToRetry,
+      isRetry: true,
       ...(replaceTurnIds ? { replaceTurnIds } : {}),
     });
   };
@@ -1354,12 +1369,20 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
   const handleSendToAnalyst = async (
     e?: React.SubmitEvent<HTMLFormElement>,
     quickPrompt?: string,
+    promptSource?: AnalystPromptSourceValue,
   ) => {
     if (e) e.preventDefault();
     const promptToSend = (quickPrompt ?? getComposerInput()).trim();
     if (!promptToSend && uploadedImages.length === 0 && attachedFmFiles.length === 0) {
       setChatError('Import your .fm save file, attach a screenshot, or type a question first.');
       return;
+    }
+
+    const resolvedSource: AnalystPromptSourceValue =
+      promptSource ??
+      (quickPrompt ? 'follow_up_chip' : (pendingPromptSourceRef.current ?? 'manual'));
+    if (!quickPrompt) {
+      pendingPromptSourceRef.current = null;
     }
 
     setChatError(null);
@@ -1375,6 +1398,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
       promptText: promptToSend,
       imagesToSend: currentImages,
       fmFilesToSend: currentFmFiles,
+      promptSource: resolvedSource,
     });
   };
 
@@ -1389,7 +1413,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
   );
 
   const handleAskFromFeed = useCallback((prompt: string) => {
-    void handleSendToAnalystRef.current(undefined, prompt);
+    void handleSendToAnalystRef.current(undefined, prompt, 'follow_up_chip');
   }, []);
 
   const handleCancelAnalyst = useCallback(() => {
@@ -1398,7 +1422,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
 
   const handleAskAnalystFromBriefing = useCallback((prompt: string) => {
     setMobileHubView('chat');
-    void handleSendToAnalystRef.current(undefined, prompt);
+    void handleSendToAnalystRef.current(undefined, prompt, 'other');
   }, []);
 
   const handleComposerSubmit = useCallback((event?: React.SubmitEvent<HTMLFormElement>) => {
@@ -1678,10 +1702,18 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
           layout="wrap"
           className="desktop-shell:shrink-0"
           activeId={activeHubPanel}
-          onChange={(nextPanel) => setMobileHubView(HUB_PANEL_TO_VIEW[nextPanel])}
+          onChange={(nextPanel) => {
+            if (nextPanel === 'journey' && hasUnreadJourneyDiff) {
+              captureEvent('journey_diff_cta_clicked', { source: 'hub_tab' });
+            }
+            setMobileHubView(HUB_PANEL_TO_VIEW[nextPanel]);
+          }}
           items={visibleHubPanels.map((panelId) => ({
             id: panelId,
             label: HUB_PANEL_LABELS[panelId],
+            ...(panelId === 'journey' && hasUnreadJourneyDiff
+              ? { badge: true, badgeLabel: 'new save diff available' }
+              : {}),
           }))}
         />
       }
@@ -2668,7 +2700,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                 onOpenRelegatedRaids={() => setMobileHubView('journey')}
                 onAskAnalyst={(prompt) => {
                   setMobileHubView('chat');
-                  void handleSendToAnalyst(undefined, prompt);
+                  void handleSendToAnalyst(undefined, prompt, 'league_report');
                 }}
                 onRequestImport={() => handleHubEmptyStateImportClick('league_empty_state')}
                 onTrySampleClub={onTrySampleClub}
@@ -2697,7 +2729,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                   extractionManifest={hydratedFmSave?.decodedPayload?.extractionManifest ?? null}
                   onAskAnalyst={(prompt) => {
                     setMobileHubView('chat');
-                    void handleSendToAnalyst(undefined, prompt);
+                    void handleSendToAnalyst(undefined, prompt, 'other');
                   }}
                   onOpenCalibrationLab={onOpenCalibrationLab}
                 />
@@ -2905,6 +2937,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                     promptText: prompt,
                     imagesToSend: [],
                     fmFilesToSend: [],
+                    promptSource: 'journey_handoff',
                   });
                 }}
               />
@@ -2942,6 +2975,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                     imagesToSend: [],
                     fmFilesToSend: [],
                     isJourneyComparison: true,
+                    promptSource: 'journey_handoff',
                   });
                 }}
                 onRequestImport={() => handleHubEmptyStateImportClick('journey_empty_state')}

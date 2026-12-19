@@ -29,7 +29,7 @@ import type { DecodedMentoringGroup } from '../../utils/mentoringOptimizer';
 import { summarizeSquadTrainingAudit } from '../../utils/individualTrainingAuditSummary';
 import { MobileViewLensPicker } from '../mobile/MobileViewLensPicker';
 import { useRovingTablist } from '../../hooks/useRovingTablist';
-import { reportWorkflowFailure } from '../../utils/telemetry';
+import { captureEvent, reportWorkflowFailure } from '../../utils/telemetry';
 
 const IndividualTrainingAuditPanel = lazy(() =>
   import('./IndividualTrainingAuditPanel').then((m) => ({
@@ -209,6 +209,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
         days: parsed.days,
         sourceLabel: `${parsed.sourceLabel} (${file.name})`,
       });
+      captureEvent('training_schedule_imported', { day_count: parsed.days.length });
     } catch (err) {
       reportWorkflowFailure({
         scope: 'training.schedule_import',

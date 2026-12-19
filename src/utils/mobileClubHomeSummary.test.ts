@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildMobileClubHomeSummary } from './mobileClubHomeSummary';
+import { buildMobileClubHomeSummary, buildTodayAdminTiles } from './mobileClubHomeSummary';
+import type { DeepJourneyReport } from '../services/saveCache';
 import { isStaffContractExpiringSoon } from './staffRatings';
 import type { MatchLogEntry, PlayerRecord, StaffRecord } from '../types/fm27';
 import type { HydratedSaveState } from './fmSaveHydrator';
@@ -241,4 +242,61 @@ test('buildMobileClubHomeSummary agrees with staffRatings on all valid staff exp
   });
   const bareYearAlert = bareYearSummary.alerts.find((a) => a.id === 'staff-plan');
   assert.ok(!bareYearAlert?.detail.includes('expiring ≤ 190d'));
+});
+
+test('R566: buildTodayAdminTiles highlights unread save diffs and read diffs on the Journey tile', () => {
+  const sampleReport = {
+    fromDate: '01/08/2027',
+    toDate: '15/09/2027',
+  } as unknown as DeepJourneyReport;
+
+  // 1. Unread save diff surfaces "New Save Diff", date span, and "New" badge
+  const unreadTiles = buildTodayAdminTiles({
+    hasSave: true,
+    hydrated: null,
+    staff: [],
+    matches: [],
+    balance: '£2.4M',
+    latestJourneyReport: sampleReport,
+    hasUnreadJourneyDiff: true,
+  });
+  const unreadJourney = unreadTiles.find((t) => t.id === 'journey');
+  assert.ok(unreadJourney);
+  assert.equal(unreadJourney.headline, 'New Save Diff');
+  assert.equal(unreadJourney.sublabel, '01/08/2027 → 15/09/2027');
+  assert.equal(unreadJourney.badge, 'New');
+  assert.equal(unreadJourney.tab, 'sync');
+  assert.equal(unreadJourney.hubPanel, 'journey');
+
+  // 2. Read save diff drops the "New" badge and keeps diff date span in sublabel
+  const readTiles = buildTodayAdminTiles({
+    hasSave: true,
+    hydrated: null,
+    staff: [],
+    matches: [makeMatch({ result: 'W' }), makeMatch({ id: 'm2', result: 'D' })],
+    balance: '£2.4M',
+    latestJourneyReport: sampleReport,
+    hasUnreadJourneyDiff: false,
+  });
+  const readJourney = readTiles.find((t) => t.id === 'journey');
+  assert.ok(readJourney);
+  assert.equal(readJourney.headline, '1W-1D-0L');
+  assert.equal(readJourney.sublabel, 'Diff · 01/08/2027 → 15/09/2027');
+  assert.equal(readJourney.badge, undefined);
+
+  // 3. No save diff falls back to standard Season Recap / W-D-L without badge
+  const noDiffTiles = buildTodayAdminTiles({
+    hasSave: true,
+    hydrated: null,
+    staff: [],
+    matches: [],
+    balance: '£2.4M',
+    latestJourneyReport: null,
+    hasUnreadJourneyDiff: true,
+  });
+  const noDiffJourney = noDiffTiles.find((t) => t.id === 'journey');
+  assert.ok(noDiffJourney);
+  assert.equal(noDiffJourney.headline, 'Season Recap');
+  assert.equal(noDiffJourney.sublabel, 'Recap & history');
+  assert.equal(noDiffJourney.badge, undefined);
 });

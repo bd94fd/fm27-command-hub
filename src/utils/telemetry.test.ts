@@ -2264,4 +2264,208 @@ describe('telemetry', () => {
       }
     }
   });
+
+  test('R566: Journey diff CTA, Hub panel, Save Journey, Chronicle, League Report, Staff, Training, Contract, and Analyst retry/source events are allow-listed and sanitized', async () => {
+    const posthogCalls: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r566_key' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            posthogCalls.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    const r566Events: Array<{
+      event: AnalyticsEventName;
+      raw: Record<string, unknown>;
+      expected: Record<string, unknown>;
+    }> = [
+      {
+        event: 'hub_panel_viewed',
+        raw: { panel: 'journey', clubName: 'Arsenal FC' },
+        expected: { panel: 'journey' },
+      },
+      {
+        event: 'journey_diff_cta_shown',
+        raw: { source: 'toast', fromDate: '01/08/2027' },
+        expected: { source: 'toast' },
+      },
+      {
+        event: 'journey_diff_cta_clicked',
+        raw: { source: 'mobile_home_tile', saveName: 'auto_save.fm' },
+        expected: { source: 'mobile_home_tile' },
+      },
+      {
+        event: 'journey_snapshot_pair_changed',
+        raw: { selector: 'from', snapshot_count: 5, playerName: 'Bukayo Saka' },
+        expected: { selector: 'from', snapshot_count: 5 },
+      },
+      {
+        event: 'journey_timeline_metric_changed',
+        raw: { metric: 'xgDiff', freeText: 'secret' },
+        expected: { metric: 'xgDiff' },
+      },
+      {
+        event: 'journey_diff_tab_changed',
+        raw: { tab: 'risers', notes: 'private' },
+        expected: { tab: 'risers' },
+      },
+      {
+        event: 'journey_analyst_handoff',
+        raw: { kind: 'journey_summary', prompt: 'Do not send prompt text' },
+        expected: { kind: 'journey_summary' },
+      },
+      {
+        event: 'journey_snapshot_deleted',
+        raw: { remaining_count: 2, snapshotLabel: 'Jan 2028' },
+        expected: { remaining_count: 2 },
+      },
+      {
+        event: 'journey_snapshots_cleared',
+        raw: { cleared_count: 4, club: 'KVV Zelzate' },
+        expected: { cleared_count: 4 },
+      },
+      {
+        event: 'chronicle_chapter_created',
+        raw: { chapter_count: 3, title: 'Title Race' },
+        expected: { chapter_count: 3 },
+      },
+      {
+        event: 'chronicle_chapter_saved',
+        raw: { has_notes: true, has_date_range: true, body: 'Private chapter text' },
+        expected: { has_notes: true, has_date_range: true },
+      },
+      {
+        event: 'chronicle_chapter_deleted',
+        raw: { remaining_count: 2, title: 'Deleted' },
+        expected: { remaining_count: 2 },
+      },
+      {
+        event: 'chronicle_chapter_restored',
+        raw: { chapter_count: 3 },
+        expected: { chapter_count: 3 },
+      },
+      {
+        event: 'chronicle_chapter_reordered',
+        raw: { direction: 'up', chapter_count: 3 },
+        expected: { direction: 'up', chapter_count: 3 },
+      },
+      {
+        event: 'league_report_scope_changed',
+        raw: { scope: 'firstTeam', division: 'Premier League' },
+        expected: { scope: 'firstTeam' },
+      },
+      {
+        event: 'league_report_table_sorted',
+        raw: { sort_key: 'goalsFor', direction: 'desc', teamName: 'Arsenal' },
+        expected: { sort_key: 'goalsFor', direction: 'desc' },
+      },
+      {
+        event: 'league_report_analyst_handoff',
+        raw: { kind: 'benchmark', promptText: 'Secret prompt' },
+        expected: { kind: 'benchmark' },
+      },
+      {
+        event: 'staff_view_changed',
+        raw: { view: 'matrix', club: 'Ajax' },
+        expected: { view: 'matrix' },
+      },
+      {
+        event: 'staff_filter_changed',
+        raw: { filter: 'coaching', searchQuery: 'John Doe' },
+        expected: { filter: 'coaching' },
+      },
+      {
+        event: 'staff_analyst_handoff',
+        raw: { view: 'directory', staffName: 'Coach Name' },
+        expected: { view: 'directory' },
+      },
+      {
+        event: 'training_schedule_imported',
+        raw: { day_count: 7, fileName: 'my_training.fmf' },
+        expected: { day_count: 7 },
+      },
+      {
+        event: 'contract_decision_saved',
+        raw: { decision: 'renew', target_kind: 'player', playerName: 'Declan Rice' },
+        expected: { decision: 'renew', target_kind: 'player' },
+      },
+      {
+        event: 'contract_plan_cleared',
+        raw: { cleared_count: 2 },
+        expected: { cleared_count: 2 },
+      },
+      {
+        event: 'analyst_prompt_submitted',
+        raw: {
+          reasoning_mode: 'deep_high',
+          image_count: 0,
+          fm_file_count: 1,
+          is_fm_save_import: true,
+          is_journey_comparison: false,
+          is_retry: true,
+          prompt_source: 'journey_handoff',
+          message: 'Never send free text',
+        },
+        expected: {
+          reasoning_mode: 'deep_high',
+          image_count: 0,
+          fm_file_count: 1,
+          is_fm_save_import: true,
+          is_journey_comparison: false,
+          is_retry: true,
+          prompt_source: 'journey_handoff',
+        },
+      },
+    ];
+
+    for (const item of r566Events) {
+      assert.equal(isAllowListedAnalyticsEvent(item.event), true, `${item.event} allow-listed`);
+      assert.ok(item.event in ANALYTICS_EVENT_CATALOG, `${item.event} in catalog`);
+      assert.deepEqual(
+        sanitizeAnalyticsProperties(item.event, item.raw),
+        item.expected,
+        `${item.event} strips unknown/PII keys`,
+      );
+      captureEvent(item.event, item.raw as never);
+    }
+
+    assert.equal(posthogCalls.length, r566Events.length);
+    for (let i = 0; i < r566Events.length; i += 1) {
+      assert.deepEqual(posthogCalls[i], {
+        event: r566Events[i].event,
+        properties: r566Events[i].expected,
+      });
+    }
+
+    // Opt-out drops all new events
+    setUsageSignalsEnabled(false, storage);
+    captureEvent('journey_diff_cta_shown', { source: 'toast' });
+    captureEvent('hub_panel_viewed', { panel: 'journey' });
+    captureEvent('chronicle_chapter_created', { chapter_count: 1 });
+    assert.equal(posthogCalls.length, r566Events.length);
+
+    // ?share= link session drops all new events
+    setUsageSignalsEnabled(true, storage);
+    const prevWindow = (globalThis as { window?: unknown }).window;
+    (globalThis as { window?: unknown }).window = {
+      location: { search: '?share=v1.eyJ2IjoxfQ' },
+    };
+    try {
+      captureEvent('journey_diff_cta_clicked', { source: 'hub_tab' });
+      captureEvent('league_report_scope_changed', { scope: 'firstTeam' });
+      captureEvent('staff_view_changed', { view: 'chart' });
+      assert.equal(posthogCalls.length, r566Events.length);
+    } finally {
+      if (prevWindow === undefined) {
+        delete (globalThis as { window?: unknown }).window;
+      } else {
+        (globalThis as { window?: unknown }).window = prevWindow;
+      }
+    }
+  });
 });

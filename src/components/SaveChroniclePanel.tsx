@@ -276,6 +276,10 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
         setChapters((prev) => prev.map((c) => (c.id === stamped.id ? stamped : c)));
         dirtyRef.current = false;
         setSaveState('saved');
+        captureEvent('chronicle_chapter_saved', {
+          has_notes: stamped.body.trim().length > 0,
+          has_date_range: stamped.startDate.trim().length > 0 && stamped.endDate.trim().length > 0,
+        });
         return stamped;
       }
       setSaveState('dirty');
@@ -323,6 +327,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
       setDraft(created);
       dirtyRef.current = false;
       setSaveState('saved');
+      captureEvent('chronicle_chapter_created', { chapter_count: chapters.length + 1 });
       feedback.success('Chapter added to Save Chronicle.');
     } else {
       reportChronicleStorageFailure('create_chapter', 'put');
@@ -355,6 +360,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
 
     const remaining = chapters.filter((c) => c.id !== id);
     setChapters(remaining);
+    captureEvent('chronicle_chapter_deleted', { remaining_count: remaining.length });
     if (selectedId === id) {
       setSelectedId(nextFocusChapterId ?? remaining[0]?.id ?? '');
     }
@@ -388,6 +394,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
         return [...ordered, ...byId.values()].map((c, sortOrder) => ({ ...c, sortOrder }));
       });
       setSelectedId(previousSelectedId);
+      captureEvent('chronicle_chapter_restored', { chapter_count: previousChapters.length });
     });
   };
 
@@ -413,6 +420,11 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
     if (!ok) {
       reportChronicleStorageFailure('reorder_chapters', 'reorder');
       feedback.error('Could not save chapter order.');
+    } else {
+      captureEvent('chronicle_chapter_reordered', {
+        direction: direction < 0 ? 'up' : 'down',
+        chapter_count: withOrder.length,
+      });
     }
   };
 

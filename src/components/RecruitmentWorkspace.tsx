@@ -67,6 +67,7 @@ import { resolveChatClubKey } from '../services/chatStorage';
 import { subscribeCrossTabStore } from '../services/crossTabSync';
 import type { StorageWriteResult } from '../utils/browserStorage';
 import { emitFeedback } from '../utils/feedbackBus';
+import { captureEvent } from '../utils/telemetry';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
 
 const SquadAdviceView = lazy(() =>
@@ -580,12 +581,18 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
           featureLabel: 'Contract decisions',
           quotaExceeded: result.quotaExceeded,
         });
+      } else {
+        captureEvent('contract_decision_saved', {
+          decision: decision ?? 'cleared',
+          target_kind: rowKey.startsWith('staff:') ? 'staff' : 'player',
+        });
       }
     },
     [planStorage, planClubKey],
   );
 
   const handleClearContractPlan = useCallback(() => {
+    const previousCount = Object.keys(contractDecisions).length;
     const result = clearContractPlan(planStorage, planClubKey);
     setContractDecisions(result.plan);
     if (!result.ok) {
@@ -594,8 +601,10 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
         featureLabel: 'Contract decisions',
         quotaExceeded: result.quotaExceeded,
       });
+    } else if (previousCount > 0) {
+      captureEvent('contract_plan_cleared', { cleared_count: previousCount });
     }
-  }, [planStorage, planClubKey]);
+  }, [contractDecisions, planStorage, planClubKey]);
 
   const handleSelectPlayerById = useCallback(
     (playerId: string) => {

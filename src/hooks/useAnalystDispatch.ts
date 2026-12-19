@@ -55,7 +55,7 @@ import type {
   SquadMergeResult,
 } from '../utils/fmFileImporter';
 import { hubAuthFetch } from '../utils/hubAuth';
-import { captureEvent, classifyAiFailure } from '../utils/telemetry';
+import { captureEvent, classifyAiFailure, type AnalystPromptSourceValue } from '../utils/telemetry';
 import type {
   AnalystReasoningMode,
   ExtendedPlayerAutoUpdate,
@@ -80,6 +80,8 @@ export interface AnalystDispatchParams {
   journeyReportOverride?: DeepJourneyReport | null;
   isJourneyComparison?: boolean;
   reasoningModeOverride?: AnalystReasoningMode;
+  isRetry?: boolean;
+  promptSource?: AnalystPromptSourceValue;
   replaceTurnIds?: {
     userTurnId: string;
     offlineTurnId: string;
@@ -526,6 +528,8 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         fm_file_count: fmFilesToSend.length,
         is_fm_save_import: isFmSaveImportTurn,
         is_journey_comparison: Boolean(isJourneyComparison),
+        is_retry: Boolean(params.isRetry),
+        prompt_source: params.promptSource ?? (isJourneyComparison ? 'journey_handoff' : 'manual'),
       });
 
       const resolvedCurrencySymbol = resolveCurrencySymbol(

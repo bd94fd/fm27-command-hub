@@ -21,6 +21,7 @@ import { ClubBaselineStrip } from './ClubBaselineStrip';
 import { MobileSectionBanner } from '../mobile/MobileSectionBanner';
 import type { ActiveTab } from '../../hooks/useAppNavigation';
 import type { HubPanel, TacticsPanel } from '../../utils/navigationUrl';
+import type { AnalystPromptSourceValue } from '../../utils/telemetry';
 import type { HydratedSaveState } from '../../utils/fmSaveHydrator';
 import type { FormationPresetKey, SolvedSlot } from '../../utils/bestXiSolver';
 import type {
@@ -150,8 +151,10 @@ export interface AppMainContentProps {
   dictionaryVersion: number;
   hubPanel: HubPanel;
   latestJourneyReport: DeepJourneyReport | null;
+  hasUnreadJourneyDiff?: boolean;
   snapshotResetNonce: number;
   pendingAnalystPrompt: string | null;
+  pendingAnalystPromptSource?: AnalystPromptSourceValue | null;
   externalFmFile: File | null;
   externalFmFileEntryPoint?: ImportEntryPoint;
   getLatestJourneyReportAsync: () => Promise<DeepJourneyReport | null>;
@@ -200,7 +203,7 @@ export interface AppMainContentProps {
   onCommitSandboxDraft?: () => void;
   onDiscardSandboxDraft?: () => void;
   onSubTabChange: (tab: TacticsPanel) => void;
-  onAskAnalystPrompt: (prompt: string) => void;
+  onAskAnalystPrompt: (prompt: string, source?: AnalystPromptSourceValue) => void;
   developerDiagnosticsEnabled?: boolean;
   onOpenCalibrationLab: (tab?: 'roles' | 'instructions' | 'diff' | 'governance') => void;
   onToggleTrackTarget: ComponentProps<typeof RecruitmentWorkspace>['onToggleTrackTarget'];
@@ -267,8 +270,10 @@ function AppMainContentInner(props: AppMainContentProps) {
     dictionaryVersion,
     hubPanel,
     latestJourneyReport,
+    hasUnreadJourneyDiff = false,
     snapshotResetNonce,
     pendingAnalystPrompt,
+    pendingAnalystPromptSource = null,
     externalFmFile,
     externalFmFileEntryPoint,
     getLatestJourneyReportAsync,
@@ -710,6 +715,8 @@ function AppMainContentInner(props: AppMainContentProps) {
             isColdStartHydrated={isColdStartHydrated}
             isDemoMode={isDemoMode}
             hydrated={hydratedFmSave}
+            latestJourneyReport={latestJourneyReport}
+            hasUnreadJourneyDiff={hasUnreadJourneyDiff}
             players={players}
             matches={matches}
             staff={staff}
@@ -775,6 +782,7 @@ function AppMainContentInner(props: AppMainContentProps) {
                   recruitmentCases={recruitmentCases}
                   trackedTargets={trackedTargets}
                   latestJourneyReport={latestJourneyReport}
+                  hasUnreadJourneyDiff={hasUnreadJourneyDiff}
                   onJourneyReportChange={onJourneyReportChange}
                   getLatestJourneyReportAsync={getLatestJourneyReportAsync}
                   snapshotResetNonce={snapshotResetNonce}
@@ -804,6 +812,7 @@ function AppMainContentInner(props: AppMainContentProps) {
                   onRollbackInterimSave={onRollbackInterimSave}
                   onBackgroundSyncStatusChange={onBackgroundSyncStatusChange}
                   pendingPrompt={pendingAnalystPrompt}
+                  pendingPromptSource={pendingAnalystPromptSource}
                   onClearPendingPrompt={onClearPendingPrompt}
                   externalFmFile={externalFmFile}
                   externalFmFileEntryPoint={externalFmFileEntryPoint}

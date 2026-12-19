@@ -128,6 +128,53 @@ type DealStageValue =
   | 'Rejected';
 type InterestStatusValue =
   'Extremely Interested' | 'Very Interested' | 'Interested' | 'Unsure' | 'Dubious' | 'No Interest';
+export type HubPanelValue = 'analyst' | 'league' | 'finances' | 'journey' | 'quality';
+export type JourneyDiffCtaSourceValue = 'toast' | 'hub_tab' | 'mobile_home_tile';
+export type AnalystPromptSourceValue =
+  | 'manual'
+  | 'follow_up_chip'
+  | 'journey_handoff'
+  | 'league_report'
+  | 'staff_audit'
+  | 'mobile_home'
+  | 'other';
+type JourneySnapshotSelectorValue = 'from' | 'to';
+type JourneyTimelineMetricValue = 'avgAbility' | 'totalWagePw' | 'xgDiff' | 'leaguePosition';
+type JourneyDiffTabValue =
+  | 'summary'
+  | 'sell_high'
+  | 'relegated_raids'
+  | 'risers'
+  | 'fallers'
+  | 'stats'
+  | 'contracts'
+  | 'arrivals'
+  | 'departed';
+type JourneyAnalystHandoffKindValue = 'journey_summary' | 'relegated_raid';
+type ChronicleReorderDirectionValue = 'up' | 'down';
+type LeagueReportScopeValue = 'firstTeam' | 'startingXI';
+type LeagueReportSortKeyValue =
+  | 'position'
+  | 'clubName'
+  | 'played'
+  | 'won'
+  | 'drawn'
+  | 'lost'
+  | 'goalsFor'
+  | 'goalsAgainst'
+  | 'goalDifference'
+  | 'points'
+  | 'ppg'
+  | 'reputation'
+  | 'squadValue'
+  | 'weeklyWageBill'
+  | 'avgAge';
+type SortDirectionValue = 'asc' | 'desc';
+type LeagueReportAnalystHandoffKindValue = 'benchmark' | 'rival';
+type StaffDirectoryViewValue = 'directory' | 'matrix' | 'chart' | 'jobs' | 'targets';
+type StaffDirectoryFilterValue = 'all' | 'coaching' | 'scouting' | 'medical' | 'board' | 'expiring';
+type ContractDecisionTelemetryValue = 'renew' | 'sell' | 'release' | 'cleared';
+type ContractTargetKindValue = 'player' | 'staff';
 
 export type AiFailureReason =
   | 'missing_api_key'
@@ -149,115 +196,151 @@ export const AI_FAILURE_REASONS = E(
 export type AnalyticsPropertyRule = 'b' | 'i' | 'v' | readonly string[];
 export type AnalyticsEventSchema = Readonly<Record<string, AnalyticsPropertyRule>>;
 
+const RULE_ENUM_SPEC = `D:first_visit|0d|1d|2_3d|4_7d|8_14d|15_30d|31d_plus
+B:0|1|2_3|4_9|10_plus
+Q:csv|html|htm|rtf|txt
+R:deep_high|max_xhigh|fast_lite
+G:manual|auto
+O:hub_onboarding_card|mobile_club_home|mobile_onboarding_banner|mobile_onboarding_guide|non_hub_empty_state
+V:mobile|desktop
+L:local|server
+P:file_ingest|onboarding|quick_sync|finances_empty_state|league_empty_state|journey_empty_state|chat_upload|drag_drop|paste|pwa_launch
+K:fm_save|squad_view
+U:not_fm_save|unsupported_game|corrupt_save|out_of_memory|memfs_limit|worker_init_failed|server_unauthorized|server_timeout|server_unreachable|unknown_error|offline_server_route|cancelled_by_user
+W:missing_columns|no_player_rows|parse_error|storage_quota|unexpected_error
+BF:file_read_error|empty_file|invalid_json|invalid_schema|storage_write_failed|runtime_load_failed
+BE:download_failed|export_error|runtime_load_failed
+RE:prepare|download|render|print
+SL:payload_too_large|copy_failed|share_failed
+ST:save_history|save_chronicle
+SO:put|delete|restore|reorder|clear
+TS:parse_error|file_read_error
+D2:managed_squad|recruitment_shortlist
+PO:accepted|dismissed|unavailable
+M:MANUAL|FM_SAVE|BASELINE|CHAT
+N:squad|staff|matches|finances|contracts|tactics|shortlist|season_recap|save_chronicle
+X:html|markdown|csv|png|print
+H:shared|copied
+C:club|tactics|shortlist
+SA:open_hub|try_sample_club
+J:initial|retry|fast_fallback
+Y:deep_high|max_xhigh
+Z:fast_lite
+E:manual|real_import
+I:Scouted|Shortlisted|Agent Enquiry|Bid Submitted|Contract Talks|Agreed|Rejected
+U2:Extremely Interested|Very Interested|Interested|Unsure|Dubious|No Interest
+HP:analyst|league|finances|journey|quality
+JD:toast|hub_tab|mobile_home_tile
+PS:manual|follow_up_chip|journey_handoff|league_report|staff_audit|mobile_home|other
+JS:from|to
+JM:avgAbility|totalWagePw|xgDiff|leaguePosition
+JT:summary|sell_high|relegated_raids|risers|fallers|stats|contracts|arrivals|departed
+JH:journey_summary|relegated_raid
+CD:up|down
+LS:firstTeam|startingXI
+LK:position|clubName|played|won|drawn|lost|goalsFor|goalsAgainst|goalDifference|points|ppg|reputation|squadValue|weeklyWageBill|avgAge
+SD:asc|desc
+LH:benchmark|rival
+SV:directory|matrix|chart|jobs|targets
+SF:all|coaching|scouting|medical|board|expiring
+CE:renew|sell|release|cleared
+CK:player|staff`;
+
 const RULE_ENUMS: Record<string, readonly string[]> = {
   S: USAGE_SECTIONS,
   F: USAGE_FEATURES,
   T: USAGE_TRANSPORTS,
   A: AI_FAILURE_REASONS,
-  D: E('first_visit|0d|1d|2_3d|4_7d|8_14d|15_30d|31d_plus'),
-  B: E('0|1|2_3|4_9|10_plus'),
-  Q: E('csv|html|htm|rtf|txt'),
-  R: E('deep_high|max_xhigh|fast_lite'),
-  G: E('manual|auto'),
-  O: E(
-    'hub_onboarding_card|mobile_club_home|mobile_onboarding_banner|mobile_onboarding_guide|non_hub_empty_state',
+  ...Object.fromEntries(
+    RULE_ENUM_SPEC.split('\n').map((line) => {
+      const idx = line.indexOf(':');
+      return [line.slice(0, idx), E(line.slice(idx + 1))];
+    }),
   ),
-  V: E('mobile|desktop'),
-  L: E('local|server'),
-  P: E(
-    'file_ingest|onboarding|quick_sync|finances_empty_state|league_empty_state|journey_empty_state|chat_upload|drag_drop|paste|pwa_launch',
-  ),
-  K: E('fm_save|squad_view'),
-  U: E(
-    'not_fm_save|unsupported_game|corrupt_save|out_of_memory|memfs_limit|worker_init_failed|server_unauthorized|server_timeout|server_unreachable|unknown_error|offline_server_route|cancelled_by_user',
-  ),
-  W: E('missing_columns|no_player_rows|parse_error|storage_quota|unexpected_error'),
-  BF: E(
-    'file_read_error|empty_file|invalid_json|invalid_schema|storage_write_failed|runtime_load_failed',
-  ),
-  BE: E('download_failed|export_error|runtime_load_failed'),
-  RE: E('prepare|download|render|print'),
-  SL: E('payload_too_large|copy_failed|share_failed'),
-  ST: E('save_history|save_chronicle'),
-  SO: E('put|delete|restore|reorder|clear'),
-  TS: E('parse_error|file_read_error'),
-  D2: E('managed_squad|recruitment_shortlist'),
-  PO: E('accepted|dismissed|unavailable'),
-  M: E('MANUAL|FM_SAVE|BASELINE|CHAT'),
-  N: E('squad|staff|matches|finances|contracts|tactics|shortlist|season_recap|save_chronicle'),
-  X: E('html|markdown|csv|png|print'),
-  H: E('shared|copied'),
-  C: E('club|tactics|shortlist'),
-  SA: E('open_hub|try_sample_club'),
-  J: E('initial|retry|fast_fallback'),
-  Y: E('deep_high|max_xhigh'),
-  Z: E('fast_lite'),
-  E: E('manual|real_import'),
-  I: E('Scouted|Shortlisted|Agent Enquiry|Bid Submitted|Contract Talks|Agreed|Rejected'),
-  U2: E('Extremely Interested|Very Interested|Interested|Unsure|Dubious|No Interest'),
 };
 
-const CATALOG_SPEC = [
-  'section_viewed:section=S,app_version=v',
-  'feature_opened:feature=F,transport=T,app_version=v',
-  'onboarding_viewed:surface=O,viewport_class=V,decode_target=L',
-  'import_started:entry_point=P,file_kind=K,is_retry=b',
-  'session_started:is_returning_user=b,has_existing_save=b,days_since_last_visit_bucket=D,days_since_first_visit_bucket=D,save_sync_count_bucket=B,is_pwa_standalone=b',
-  'fm_save_imported:transport=T,warning_count=i,is_repeat_sync=b,is_cache_hit=b,from_demo=b',
-  'fm_save_import_failed:transport=T,reason=U',
-  'squad_view_imported:file_format=Q,player_count=i,attribute_coverage_count=i,has_wages=b,is_repeat_sync=b,from_demo=b,destination=D2',
-  'squad_view_import_failed:file_format=Q,failure_reason=W',
-  'all_data_cleared:',
-  'campaign_backup_exported:',
-  'campaign_backup_export_failed:reason=BE',
-  'campaign_backup_restored:player_count=i',
-  'campaign_backup_restore_failed:reason=BF',
-  'match_logged:source=M',
-  'report_exported:report_kind=N,format=X',
-  'report_export_failed:report_kind=N,format=X,stage=RE',
-  'club_summary_link_shared:method=H,mode=C',
-  'share_link_failed:mode=C,reason=SL',
-  'share_link_converted:mode=C,action=SA',
-  'storage_write_failed:store=ST,operation=SO',
-  'training_schedule_import_failed:reason=TS',
-  'analyst_prompt_submitted:reasoning_mode=R,image_count=i,fm_file_count=i,is_fm_save_import=b,is_journey_comparison=b',
-  'analyst_response_received:reasoning_mode=R,player_updates_applied=i,is_match_result=b',
-  'analyst_request_aborted:reasoning_mode=R,stage=J',
-  'analyst_mode_downgraded:from_mode=Y,to_mode=Z,reason=A,http_status=i,succeeded=b',
-  'analyst_offline_fallback:reasoning_mode=R,reason=A,http_status=i,after_fast_retry=b',
-  'analyst_request_failed:reasoning_mode=R,reason=A,http_status=i,after_fast_retry=b',
-  'ai_match_debrief_requested:has_tactic_summary=b',
-  'ai_match_debrief_completed:flaw_count=i,recommendation_count=i,citation_count=i',
-  'ai_match_debrief_incomplete:',
-  'ai_match_debrief_failed:reason=A,http_status=i',
-  'ai_journey_briefing_requested:trigger=G,force_refresh=b',
-  'ai_journey_briefing_completed:trigger=G,citation_count=i,action_count=i',
-  'ai_journey_briefing_failed:trigger=G,reason=A,http_status=i',
-  'sample_club_load_started:',
-  'sample_club_loaded:player_count=i',
-  'sample_club_load_failed:',
-  'sample_club_exited:reason=E',
-  'tactics_slot_updated:has_player_change=b,has_role_change=b',
-  'tactics_slots_swapped:',
-  'tactics_best_xi_previewed:',
-  'tactics_best_xi_applied:filled_slot_count=i',
-  'tactics_slots_reset:cleared_slot_count=i',
-  'recruitment_case_created:stage=I,interest=U2',
-  'recruitment_case_updated:updated_stage=b,updated_interest=b,updated_notes=b',
-  'recruitment_case_deleted:',
-  'recruitment_shortlist_created:initial_player_count=i',
-  'recruitment_shortlist_deleted:player_count=i',
-  'recruitment_target_toggled:tracked=b,total_tracked_count=i',
-  'recruitment_targets_bulk_toggled:tracked=b,changed_count=i,total_tracked_count=i',
-  'compare_tray_player_added:tray_count=i',
-  'compare_tray_player_removed:tray_count=i',
-  'compare_tray_full_rejected:tray_count=i',
-  'compare_tray_cleared:cleared_count=i',
-  'pwa_install_prompt_available:',
-  'pwa_install_prompt_outcome:outcome=PO',
-  'pwa_app_installed:',
-  'pwa_install_banner_dismissed:',
-];
+const CATALOG_SPEC = `section_viewed:section=S,app_version=v
+feature_opened:feature=F,transport=T,app_version=v
+onboarding_viewed:surface=O,viewport_class=V,decode_target=L
+import_started:entry_point=P,file_kind=K,is_retry=b
+session_started:is_returning_user=b,has_existing_save=b,days_since_last_visit_bucket=D,days_since_first_visit_bucket=D,save_sync_count_bucket=B,is_pwa_standalone=b
+fm_save_imported:transport=T,warning_count=i,is_repeat_sync=b,is_cache_hit=b,from_demo=b
+fm_save_import_failed:transport=T,reason=U
+squad_view_imported:file_format=Q,player_count=i,attribute_coverage_count=i,has_wages=b,is_repeat_sync=b,from_demo=b,destination=D2
+squad_view_import_failed:file_format=Q,failure_reason=W
+all_data_cleared:
+campaign_backup_exported:
+campaign_backup_export_failed:reason=BE
+campaign_backup_restored:player_count=i
+campaign_backup_restore_failed:reason=BF
+match_logged:source=M
+report_exported:report_kind=N,format=X
+report_export_failed:report_kind=N,format=X,stage=RE
+club_summary_link_shared:method=H,mode=C
+share_link_failed:mode=C,reason=SL
+share_link_converted:mode=C,action=SA
+storage_write_failed:store=ST,operation=SO
+training_schedule_imported:day_count=i
+training_schedule_import_failed:reason=TS
+hub_panel_viewed:panel=HP
+journey_diff_cta_shown:source=JD
+journey_diff_cta_clicked:source=JD
+journey_snapshot_pair_changed:selector=JS,snapshot_count=i
+journey_timeline_metric_changed:metric=JM
+journey_diff_tab_changed:tab=JT
+journey_analyst_handoff:kind=JH
+journey_snapshot_deleted:remaining_count=i
+journey_snapshots_cleared:cleared_count=i
+chronicle_chapter_created:chapter_count=i
+chronicle_chapter_saved:has_notes=b,has_date_range=b
+chronicle_chapter_deleted:remaining_count=i
+chronicle_chapter_restored:chapter_count=i
+chronicle_chapter_reordered:direction=CD,chapter_count=i
+league_report_scope_changed:scope=LS
+league_report_table_sorted:sort_key=LK,direction=SD
+league_report_analyst_handoff:kind=LH
+staff_view_changed:view=SV
+staff_filter_changed:filter=SF
+staff_analyst_handoff:view=SV
+contract_decision_saved:decision=CE,target_kind=CK
+contract_plan_cleared:cleared_count=i
+analyst_prompt_submitted:reasoning_mode=R,image_count=i,fm_file_count=i,is_fm_save_import=b,is_journey_comparison=b,is_retry=b,prompt_source=PS
+analyst_response_received:reasoning_mode=R,player_updates_applied=i,is_match_result=b
+analyst_request_aborted:reasoning_mode=R,stage=J
+analyst_mode_downgraded:from_mode=Y,to_mode=Z,reason=A,http_status=i,succeeded=b
+analyst_offline_fallback:reasoning_mode=R,reason=A,http_status=i,after_fast_retry=b
+analyst_request_failed:reasoning_mode=R,reason=A,http_status=i,after_fast_retry=b
+ai_match_debrief_requested:has_tactic_summary=b
+ai_match_debrief_completed:flaw_count=i,recommendation_count=i,citation_count=i
+ai_match_debrief_incomplete:
+ai_match_debrief_failed:reason=A,http_status=i
+ai_journey_briefing_requested:trigger=G,force_refresh=b
+ai_journey_briefing_completed:trigger=G,citation_count=i,action_count=i
+ai_journey_briefing_failed:trigger=G,reason=A,http_status=i
+sample_club_load_started:
+sample_club_loaded:player_count=i
+sample_club_load_failed:
+sample_club_exited:reason=E
+tactics_slot_updated:has_player_change=b,has_role_change=b
+tactics_slots_swapped:
+tactics_best_xi_previewed:
+tactics_best_xi_applied:filled_slot_count=i
+tactics_slots_reset:cleared_slot_count=i
+recruitment_case_created:stage=I,interest=U2
+recruitment_case_updated:updated_stage=b,updated_interest=b,updated_notes=b
+recruitment_case_deleted:
+recruitment_shortlist_created:initial_player_count=i
+recruitment_shortlist_deleted:player_count=i
+recruitment_target_toggled:tracked=b,total_tracked_count=i
+recruitment_targets_bulk_toggled:tracked=b,changed_count=i,total_tracked_count=i
+compare_tray_player_added:tray_count=i
+compare_tray_player_removed:tray_count=i
+compare_tray_full_rejected:tray_count=i
+compare_tray_cleared:cleared_count=i
+pwa_install_prompt_available:
+pwa_install_prompt_outcome:outcome=PO
+pwa_app_installed:
+pwa_install_banner_dismissed:`;
 
 export type AnalyticsEventProperties = {
   section_viewed: { section: UsageSection; app_version?: string };
@@ -320,13 +403,50 @@ export type AnalyticsEventProperties = {
   share_link_failed: { mode: ShareLinkModeValue; reason: ShareLinkFailureReasonValue };
   share_link_converted: { mode: ShareLinkModeValue; action: ShareLinkConversionActionValue };
   storage_write_failed: { store: StorageWriteStoreValue; operation: StorageWriteOperationValue };
+  training_schedule_imported: { day_count: number };
   training_schedule_import_failed: { reason: TrainingScheduleFailureReasonValue };
+  hub_panel_viewed: { panel: HubPanelValue };
+  journey_diff_cta_shown: { source: JourneyDiffCtaSourceValue };
+  journey_diff_cta_clicked: { source: JourneyDiffCtaSourceValue };
+  journey_snapshot_pair_changed: {
+    selector: JourneySnapshotSelectorValue;
+    snapshot_count: number;
+  };
+  journey_timeline_metric_changed: { metric: JourneyTimelineMetricValue };
+  journey_diff_tab_changed: { tab: JourneyDiffTabValue };
+  journey_analyst_handoff: { kind: JourneyAnalystHandoffKindValue };
+  journey_snapshot_deleted: { remaining_count: number };
+  journey_snapshots_cleared: { cleared_count: number };
+  chronicle_chapter_created: { chapter_count: number };
+  chronicle_chapter_saved: { has_notes: boolean; has_date_range: boolean };
+  chronicle_chapter_deleted: { remaining_count: number };
+  chronicle_chapter_restored: { chapter_count: number };
+  chronicle_chapter_reordered: {
+    direction: ChronicleReorderDirectionValue;
+    chapter_count: number;
+  };
+  league_report_scope_changed: { scope: LeagueReportScopeValue };
+  league_report_table_sorted: {
+    sort_key: LeagueReportSortKeyValue;
+    direction: SortDirectionValue;
+  };
+  league_report_analyst_handoff: { kind: LeagueReportAnalystHandoffKindValue };
+  staff_view_changed: { view: StaffDirectoryViewValue };
+  staff_filter_changed: { filter: StaffDirectoryFilterValue };
+  staff_analyst_handoff: { view: StaffDirectoryViewValue };
+  contract_decision_saved: {
+    decision: ContractDecisionTelemetryValue;
+    target_kind: ContractTargetKindValue;
+  };
+  contract_plan_cleared: { cleared_count: number };
   analyst_prompt_submitted: {
     reasoning_mode: AnalystReasoningModeValue;
     image_count: number;
     fm_file_count: number;
     is_fm_save_import: boolean;
     is_journey_comparison: boolean;
+    is_retry?: boolean;
+    prompt_source?: AnalystPromptSourceValue;
   };
   analyst_response_received: {
     reasoning_mode: AnalystReasoningModeValue;
@@ -413,7 +533,7 @@ export type AnalyticsEventName = keyof AnalyticsEventProperties;
 
 export const ANALYTICS_EVENT_CATALOG: Readonly<Record<AnalyticsEventName, AnalyticsEventSchema>> =
   Object.fromEntries(
-    CATALOG_SPEC.map((entry) => {
+    CATALOG_SPEC.split('\n').map((entry) => {
       const [name, fields] = entry.split(':');
       const schema: Record<string, AnalyticsPropertyRule> = {};
       if (fields) {
@@ -591,37 +711,37 @@ let pendingSentryInit: (() => void) | null = null;
 let pendingPostHogInit: (() => void) | null = null;
 let unregisterUsageSignalBridge: (() => void) | null = null;
 
-function clearQueuedEvents(): void {
-  queuedEvents = [];
-}
-
-function clearQueuedExceptions(): void {
-  queuedExceptions = [];
+function pushBounded<T>(queue: T[], item: T, limit: number): void {
+  queue.push(item);
+  if (queue.length > limit) queue.splice(0, queue.length - limit);
 }
 
 function isShareLinkSession(): boolean {
   return typeof window !== 'undefined' && Boolean(parseShareToken(window.location?.search ?? ''));
 }
 
+function isTelemetryBlocked(): boolean {
+  return !isUsageSignalsEnabled() || isShareLinkSession();
+}
+
 function filterSentryEventByPrivacy<T>(event: T): T | null {
-  return isUsageSignalsEnabled() && !isShareLinkSession() ? event : null;
+  return isTelemetryBlocked() ? null : event;
 }
 
 function filterPostHogEventForPrivacy<T extends PostHogEventLike>(event: T): T | null {
   try {
-    if (!isUsageSignalsEnabled() || isShareLinkSession()) return null;
-    if (!event || typeof event !== 'object') return event;
-    const props = event.properties;
+    if (isTelemetryBlocked()) return null;
+    const props = event && typeof event === 'object' ? event.properties : undefined;
     if (!props || typeof props !== 'object') return event;
-    const hasCurrentUrl = typeof props.$current_url === 'string';
-    const hasReferrer = typeof props.$referrer === 'string';
-    if (!hasCurrentUrl && !hasReferrer) return event;
+    const url = typeof props.$current_url === 'string' ? props.$current_url : undefined;
+    const ref = typeof props.$referrer === 'string' ? props.$referrer : undefined;
+    if (url === undefined && ref === undefined) return event;
     return {
       ...event,
       properties: {
         ...props,
-        ...(hasCurrentUrl ? { $current_url: sanitizeErrorPath(props.$current_url, 300, '') } : {}),
-        ...(hasReferrer ? { $referrer: sanitizeErrorPath(props.$referrer, 300, '') } : {}),
+        ...(url !== undefined ? { $current_url: sanitizeErrorPath(url, 300, '') } : {}),
+        ...(ref !== undefined ? { $referrer: sanitizeErrorPath(ref, 300, '') } : {}),
       },
     };
   } catch {
@@ -677,7 +797,13 @@ function flushQueuedExceptions(): void {
   if (!sentryInitialized || !send || queuedExceptions.length === 0) return;
   const pending = queuedExceptions;
   queuedExceptions = [];
-  drainQueue(pending, (item) => send(item.error, item.context), clearQueuedExceptions);
+  drainQueue(
+    pending,
+    (item) => send(item.error, item.context),
+    () => {
+      queuedExceptions = [];
+    },
+  );
 }
 
 function flushQueuedEvents(): void {
@@ -685,28 +811,28 @@ function flushQueuedEvents(): void {
   if (!posthogInitialized || !send || queuedEvents.length === 0) return;
   const pending = queuedEvents;
   queuedEvents = [];
-  drainQueue(pending, (item) => send(item.event, item.properties), clearQueuedEvents);
+  drainQueue(
+    pending,
+    (item) => send(item.event, item.properties),
+    () => {
+      queuedEvents = [];
+    },
+  );
 }
 
 function syncPrivacyPreference(): void {
-  const allowed = isUsageSignalsEnabled();
-  if (!allowed) {
-    clearQueuedEvents();
-    clearQueuedExceptions();
-    if (posthogClient) {
-      try {
-        posthogClient.opt_out_capturing?.();
-      } catch {
-        // Opt-out sync must never interrupt the user's preference change.
-      }
+  if (!isUsageSignalsEnabled()) {
+    queuedEvents = [];
+    queuedExceptions = [];
+    try {
+      posthogClient?.opt_out_capturing?.();
+    } catch {
+      // Opt-out sync must never interrupt the user's preference change.
     }
     return;
   }
 
-  if (pendingSentryInit) {
-    pendingSentryInit();
-  }
-
+  pendingSentryInit?.();
   if (posthogInitialized && posthogClient) {
     try {
       posthogClient.opt_in_capturing?.();
@@ -715,10 +841,7 @@ function syncPrivacyPreference(): void {
     }
     return;
   }
-
-  if (pendingPostHogInit) {
-    pendingPostHogInit();
-  }
+  pendingPostHogInit?.();
 }
 
 const preferenceSubscription = createLazySubscription(() =>
@@ -762,15 +885,11 @@ export function installUsageSignalTelemetryBridge(): () => void {
  * items immediately on opt-out or when Sentry is unconfigured.
  */
 export function captureException(error: unknown, context?: CaptureExceptionContext): void {
-  if (!isUsageSignalsEnabled() || isShareLinkSession()) return;
+  if (isTelemetryBlocked()) return;
   if (!sentryInitialized) {
     if (sentryUnavailable) return;
     preferenceSubscription.ensure();
-    const payload = buildSanitizedSentryPayload(error, context);
-    queuedExceptions.push(payload);
-    if (queuedExceptions.length > SENTRY_QUEUE_LIMIT) {
-      queuedExceptions.splice(0, queuedExceptions.length - SENTRY_QUEUE_LIMIT);
-    }
+    pushBounded(queuedExceptions, buildSanitizedSentryPayload(error, context), SENTRY_QUEUE_LIMIT);
     return;
   }
   if (!sentryClient?.captureException) return;
@@ -782,18 +901,11 @@ export function captureException(error: unknown, context?: CaptureExceptionConte
   }
 }
 
-/**
- * Capture an allow-listed product-analytics event. Strips unknown keys and
- * non-allow-listed values at runtime, buffers up to USAGE_QUEUE_LIMIT events in
- * memory while PostHog initialization is deferred, and drops or clears events
- * immediately when usage signals are disabled or PostHog is unconfigured.
- */
 export function captureEvent<E extends AnalyticsEventName>(
   event: E,
   properties?: AnalyticsEventProperties[E],
 ): void {
-  if (!isUsageSignalsEnabled()) return;
-  if (!isAllowListedAnalyticsEvent(event)) return;
+  if (isTelemetryBlocked() || !isAllowListedAnalyticsEvent(event)) return;
   const sanitizedProperties = sanitizeAnalyticsProperties(
     event,
     properties as Record<string, unknown> | undefined,
@@ -801,18 +913,11 @@ export function captureEvent<E extends AnalyticsEventName>(
   if (!posthogInitialized) {
     if (posthogUnavailable) return;
     preferenceSubscription.ensure();
-    queuedEvents.push({
-      event,
-      properties: sanitizedProperties,
-    });
-    if (queuedEvents.length > USAGE_QUEUE_LIMIT) {
-      queuedEvents.splice(0, queuedEvents.length - USAGE_QUEUE_LIMIT);
-    }
+    pushBounded(queuedEvents, { event, properties: sanitizedProperties }, USAGE_QUEUE_LIMIT);
     return;
   }
-  if (!posthogClient?.capture) return;
   try {
-    posthogClient.capture(event, sanitizedProperties);
+    posthogClient?.capture?.(event, sanitizedProperties);
   } catch {
     // Analytics must never interrupt the user's action.
   }
@@ -854,7 +959,7 @@ export function reportWorkflowFailure<E extends AnalyticsEventName = AnalyticsEv
 }: ReportWorkflowFailureOptions<E>): void {
   const usingDefaultExceptionSink = captureExceptionFn === captureException;
   const usingDefaultEventSink = captureEventFn === captureEvent;
-  const privacyBlocked = !isUsageSignalsEnabled() || isShareLinkSession();
+  const privacyBlocked = isTelemetryBlocked();
   if (!usingDefaultExceptionSink || !privacyBlocked) {
     try {
       const exception =
@@ -891,31 +996,24 @@ async function initSentryIfConfigured(
   const dsn = normalizeEnvValue(config.sentryDsn);
   if (!dsn) {
     sentryUnavailable = true;
-    clearQueuedExceptions();
+    queuedExceptions = [];
     return false;
   }
   if (!loadSentry) return false;
   preferenceSubscription.ensure();
-  if (!isUsageSignalsEnabled()) {
-    clearQueuedExceptions();
-    pendingSentryInit = () => {
-      void initSentryIfConfigured(config, loadSentry);
-    };
+  const defer = () => {
+    queuedExceptions = [];
+    pendingSentryInit = () => void initSentryIfConfigured(config, loadSentry);
     return false;
-  }
+  };
+  if (!isUsageSignalsEnabled()) return defer();
   sentryInitializing = true;
   try {
     const [{ scrubSentryEventForPrivacy }, sentry] = await Promise.all([
       import('./sentryScrubber'),
       loadSentry(),
     ]);
-    if (!isUsageSignalsEnabled()) {
-      clearQueuedExceptions();
-      pendingSentryInit = () => {
-        void initSentryIfConfigured(config, loadSentry);
-      };
-      return false;
-    }
+    if (!isUsageSignalsEnabled()) return defer();
     const environment = normalizeEnvValue(config.sentryEnvironment);
     const release = normalizeSentryRelease(config.sentryRelease);
     sentry.init({
@@ -934,7 +1032,7 @@ async function initSentryIfConfigured(
     flushQueuedExceptions();
     return true;
   } catch {
-    clearQueuedExceptions();
+    queuedExceptions = [];
     return false;
   } finally {
     sentryInitializing = false;
@@ -949,28 +1047,21 @@ async function initPostHogIfConfigured(
   const key = normalizeEnvValue(config.posthogKey);
   if (!key) {
     posthogUnavailable = true;
-    clearQueuedEvents();
+    queuedEvents = [];
     return false;
   }
   if (!loadPostHog) return false;
   preferenceSubscription.ensure();
-  if (!isUsageSignalsEnabled()) {
-    clearQueuedEvents();
-    pendingPostHogInit = () => {
-      void initPostHogIfConfigured(config, loadPostHog);
-    };
+  const defer = () => {
+    queuedEvents = [];
+    pendingPostHogInit = () => void initPostHogIfConfigured(config, loadPostHog);
     return false;
-  }
+  };
+  if (!isUsageSignalsEnabled()) return defer();
   posthogInitializing = true;
   try {
     const posthog = await loadPostHog();
-    if (!isUsageSignalsEnabled()) {
-      clearQueuedEvents();
-      pendingPostHogInit = () => {
-        void initPostHogIfConfigured(config, loadPostHog);
-      };
-      return false;
-    }
+    if (!isUsageSignalsEnabled()) return defer();
     const apiHost = normalizeEnvValue(config.posthogHost) ?? DEFAULT_POSTHOG_HOST;
     posthog.init(key, {
       api_host: apiHost,
@@ -981,7 +1072,6 @@ async function initPostHogIfConfigured(
       disable_session_recording: true,
       persistence: 'memory',
       person_profiles: 'never',
-      // Product analytics only; Sentry and /api/fm27/client-error handle scrubbed error reporting.
       capture_exceptions: false,
       before_send: filterPostHogEventForPrivacy,
     });
@@ -991,7 +1081,7 @@ async function initPostHogIfConfigured(
     flushQueuedEvents();
     return true;
   } catch {
-    clearQueuedEvents();
+    queuedEvents = [];
     return false;
   } finally {
     posthogInitializing = false;
@@ -1022,17 +1112,13 @@ export async function initClientTelemetry(): Promise<TelemetryInitResult> {
 
   if (!sentryDsn) {
     sentryUnavailable = true;
-    clearQueuedExceptions();
+    queuedExceptions = [];
   }
-
   if (!posthogKey) {
     posthogUnavailable = true;
-    clearQueuedEvents();
+    queuedEvents = [];
   }
-
-  if (!sentryDsn && !posthogKey) {
-    return { sentry: false, posthog: false };
-  }
+  if (!sentryDsn && !posthogKey) return { sentry: false, posthog: false };
 
   const config: TelemetryConfig = {
     sentryDsn,
@@ -1055,38 +1141,29 @@ export async function initClientTelemetry(): Promise<TelemetryInitResult> {
         captureException: sentryCaptureException,
       } = await import('@sentry/react');
       return {
-        init: (options) =>
-          init({
-            ...options,
-            integrations: [browserTracingIntegration()],
-          }),
+        init: (options) => init({ ...options, integrations: [browserTracingIntegration()] }),
         captureException: (exception, context) => sentryCaptureException(exception, context),
       };
     };
   }
   if (hasEnv && import.meta.env.VITE_POSTHOG_KEY) {
-    loaders.loadPostHog = async () => {
-      const mod = await import('posthog-js/dist/module.no-external');
-      return mod.default;
-    };
+    loaders.loadPostHog = async () => (await import('posthog-js/dist/module.no-external')).default;
   }
 
   return initTelemetry(config, loaders);
 }
 
 export function resetTelemetryStateForTests(): void {
-  sentryInitialized = false;
-  sentryInitializing = false;
-  sentryUnavailable = false;
-  sentryClient = null;
-  posthogInitialized = false;
-  posthogInitializing = false;
-  posthogUnavailable = false;
-  posthogClient = null;
-  clearQueuedEvents();
-  clearQueuedExceptions();
-  pendingSentryInit = null;
-  pendingPostHogInit = null;
+  sentryInitialized =
+    sentryInitializing =
+    sentryUnavailable =
+    posthogInitialized =
+    posthogInitializing =
+    posthogUnavailable =
+      false;
+  sentryClient = posthogClient = pendingSentryInit = pendingPostHogInit = null;
+  queuedEvents = [];
+  queuedExceptions = [];
   preferenceSubscription.reset();
   unregisterUsageSignalBridge?.();
   unregisterUsageSignalBridge = null;
