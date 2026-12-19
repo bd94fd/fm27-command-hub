@@ -3025,3 +3025,107 @@ test('R578: Full Sync mode bypasses a cached Fast Sync payload and runs a full d
   assert.equal(lastDecodeFastSync, false);
   assert.equal(cachePutFastSync, false);
 });
+
+test('R581: classifyImportFileKind and useFmFileIngest route valid .json backups to restore flow, explain invalid .json files, and guide .fmf drops with export guide trigger', async () => {
+  assert.equal(
+    classifyImportFileKind({ name: 'fm27-hub-backup-2027-03-14.json', type: 'application/json' }),
+    'backup_json',
+  );
+  assert.equal(
+    classifyImportFileKind({ name: 'high_press.fmf', type: 'application/octet-stream' }),
+    'fmf_archive',
+  );
+
+  const { buildFmStateBackupJson } = await import('../services/fmBackup.ts');
+  const { findProhibitedPlayerCopyTerms } = await import('../utils/playerCopyCatalog.ts');
+
+  const routedBackups: File[] = [];
+  const captured = { errors: [] as Array<string | null>, offline: [] as Array<File | null> };
+  const nonFmFailures: Array<{
+    kind: string;
+    showExportGuide: boolean;
+    canRetrySameFile: boolean;
+  }> = [];
+
+  const ingest = useFmFileIngest(
+    makeOptions(captured, {
+      onImportBackupFile: (file) => {
+        routedBackups.push(file);
+      },
+      setFailedNonFmImport: (next) => {
+        const resolved = typeof next === 'function' ? next(null) : next;
+        if (resolved) {
+          nonFmFailures.push({
+            kind: resolved.kind,
+            showExportGuide: resolved.showExportGuide,
+            canRetrySameFile: resolved.canRetrySameFile,
+          });
+        }
+      },
+    }),
+  );
+
+  // 1. Valid Command Hub .json backup routes directly into restore flow without error
+  const validBackupJson = buildFmStateBackupJson({
+    version: 1,
+    lastSyncedAt: '2027-03-14T12:00:00.000Z',
+    clubName: 'Arsenal FC',
+    saveDate: '14/03/2027',
+    nextFixture: 'vs Liverpool (H)',
+    leagueStandingSub: '1st · Premier League',
+    balance: '£80M',
+    wageSpend: '£2.4M/wk',
+    players: [],
+    staff: [],
+    matches: [],
+    recruitmentCases: [],
+    shortlists: [],
+    activeShape: '4-3-3 DM Wide',
+    customSlots: [],
+    applyToAnalystOnly: false,
+    hydratedFmSave: null,
+  });
+  const validBackupFile = new File([validBackupJson], 'fm27-hub-backup-2027-03-14.json', {
+    type: 'application/json',
+  });
+  await ingest([validBackupFile]);
+  assert.equal(routedBackups.length, 1);
+  assert.equal(routedBackups[0], validBackupFile);
+  assert.equal(captured.errors.filter(Boolean).length, 0);
+
+  // 2. Malformed .json shows targeted recovery error (not generic unsupported file)
+  const malformedJson = new File(['{not valid json'], 'broken.json', {
+    type: 'application/json',
+  });
+  await ingest([malformedJson]);
+  assert.equal(routedBackups.length, 1);
+  const malformedErr = captured.errors.filter(Boolean).at(-1) ?? '';
+  assert.match(malformedErr, /broken\.json.*valid JSON/i);
+  assert.deepEqual(findProhibitedPlayerCopyTerms(malformedErr), []);
+  assert.equal(nonFmFailures.at(-1)?.kind, 'invalid_backup_json');
+  assert.equal(nonFmFailures.at(-1)?.showExportGuide, false);
+
+  // 3. Valid JSON that is not a Command Hub backup schema shows targeted error
+  const foreignJson = new File([JSON.stringify({ hello: 'world' })], 'settings.json', {
+    type: 'application/json',
+  });
+  await ingest([foreignJson]);
+  assert.equal(routedBackups.length, 1);
+  const foreignErr = captured.errors.filter(Boolean).at(-1) ?? '';
+  assert.match(foreignErr, /settings\.json.*not a Command Hub backup/i);
+  assert.deepEqual(findProhibitedPlayerCopyTerms(foreignErr), []);
+  assert.equal(nonFmFailures.at(-1)?.kind, 'invalid_backup_json');
+
+  // 4. .fmf archive shows targeted guidance and enables export guide trigger
+  const fmfFile = new File(['FMFDATA'], 'gegenpress_433.fmf', {
+    type: 'application/octet-stream',
+  });
+  await ingest([fmfFile]);
+  const fmfErr = captured.errors.filter(Boolean).at(-1) ?? '';
+  assert.match(fmfErr, /gegenpress_433\.fmf.*\.fmf archive/i);
+  assert.match(fmfErr, /export guide/i);
+  assert.deepEqual(findProhibitedPlayerCopyTerms(fmfErr), []);
+  assert.equal(nonFmFailures.at(-1)?.kind, 'fmf_file');
+  assert.equal(nonFmFailures.at(-1)?.showExportGuide, true);
+  assert.equal(nonFmFailures.at(-1)?.canRetrySameFile, false);
+});

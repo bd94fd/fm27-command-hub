@@ -73,7 +73,7 @@ test('R180 + R187: desktop AppHeader keeps Restore inline when empty, collapses 
   assert.match(headerSrc, /gap-3 lg:gap-4/);
   assert.match(headerSrc, /import\('\.\.\/\.\.\/hooks\/usePopoverDialog'\)/);
   assert.match(headerSrc, /attachPopoverFocusManagement\(/);
-  assert.match(headerSrc, /if \(confirmResetPending\) \{\s*setOverflowOpen\(false\);/);
+  assert.match(headerSrc, /setOverflowOpen\(false\);\s*onResetMemory\(\);/);
 });
 
 test('R185 + R252: ClubBaselineStrip renders responsive wrapping club context bar without overflow-x-auto, keeps one h1 on Hub, and shows Data & Save link across all desktop tabs', () => {

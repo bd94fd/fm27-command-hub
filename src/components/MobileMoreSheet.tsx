@@ -158,10 +158,10 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
   onOpenShare,
   onRequestRestore,
   isImportingBackup = false,
-  confirmResetPending,
-  resetStatusMessage = '',
+  confirmResetPending: _confirmResetPending,
+  resetStatusMessage: _resetStatusMessage = '',
   onResetMemory,
-  onCancelResetMemory,
+  onCancelResetMemory: _onCancelResetMemory,
   onResetHubAccessToken,
 }) => {
   const { isDemoMode: sessionDemoMode } = useWorkspaceSession();
@@ -202,35 +202,6 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
 
   const surfaceRef = useRef<HTMLDivElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
-  const resetButtonRef = useRef<HTMLButtonElement | null>(null);
-  const prevConfirmResetRef = useRef(confirmResetPending);
-  const confirmResetPendingRef = useRef(confirmResetPending);
-  confirmResetPendingRef.current = confirmResetPending;
-  const onCancelResetMemoryRef = useRef(onCancelResetMemory);
-  onCancelResetMemoryRef.current = onCancelResetMemory;
-
-  useEffect(() => {
-    const wasConfirming = prevConfirmResetRef.current;
-    prevConfirmResetRef.current = confirmResetPending;
-    if (wasConfirming && !confirmResetPending && isOpen) {
-      resetButtonRef.current?.focus();
-    }
-  }, [confirmResetPending, isOpen]);
-
-  useEffect(() => {
-    if (!isOpen && confirmResetPending) {
-      onCancelResetMemory?.({ restoreFocus: false, silent: true });
-    }
-  }, [isOpen, confirmResetPending, onCancelResetMemory]);
-
-  useEffect(
-    () => () => {
-      if (confirmResetPendingRef.current) {
-        onCancelResetMemoryRef.current?.({ restoreFocus: false, silent: true });
-      }
-    },
-    [],
-  );
 
   // Modal behaviour: move focus into the sheet, keep Tab inside it.
   useEffect(() => {
@@ -295,10 +266,6 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        if (confirmResetPendingRef.current && onCancelResetMemory) {
-          onCancelResetMemory({ restoreFocus: true });
-          return;
-        }
         onClose();
       }
     };
@@ -310,7 +277,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
         opener.focus();
       }
     };
-  }, [isOpen, onClose, onCancelResetMemory]);
+  }, [isOpen, onClose]);
 
   const cacheSummary = useMemo(
     () =>
@@ -353,11 +320,12 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
 
   const handleResetTap = () => {
     if (effectiveIsDemoMode) return;
-    const wasConfirming = confirmResetPending;
+    const moreTrigger = document.querySelector<HTMLElement>(
+      'button[aria-controls="mobile-more-sheet"], button[aria-label="Open navigation menu"]',
+    );
+    moreTrigger?.focus();
+    onClose();
     onResetMemory();
-    if (wasConfirming) {
-      onClose();
-    }
   };
 
   return (
@@ -846,58 +814,26 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
             )}
           </section>
 
-          {/* 4. Clear Saved Data (safe 2-tap confirm; hidden during Demo Mode) */}
+          {/* 4. Clear Saved Data (opens unified confirmation modal; hidden during Demo Mode) */}
           {!effectiveIsDemoMode && (hasBackupableData || cacheSummary.hasLocalData) && (
-            <div className="space-y-2">
+            <div>
               <button
-                ref={resetButtonRef}
                 type="button"
                 onClick={handleResetTap}
-                className={`w-full min-h-[46px] px-3.5 py-2 rounded-xl border flex items-center gap-3 text-left transition-colors cursor-pointer ${
-                  confirmResetPending
-                    ? 'border-rose-500/70 bg-rose-950/80 text-rose-100'
-                    : 'border-slate-700/80 bg-slate-800/70 hover:bg-rose-950/35 hover:border-rose-800/50 text-slate-200'
-                }`}
+                className="w-full min-h-[46px] px-3.5 py-2 rounded-xl border border-slate-700/80 bg-slate-800/70 hover:bg-rose-950/35 hover:border-rose-800/50 text-slate-200 flex items-center gap-3 text-left transition-colors cursor-pointer"
               >
-                <Trash2
-                  aria-hidden="true"
-                  className={`w-4 h-4 shrink-0 ${
-                    confirmResetPending ? 'text-rose-300' : 'text-rose-400'
-                  }`}
-                />
+                <Trash2 aria-hidden="true" className="w-4 h-4 shrink-0 text-rose-400" />
                 <div className="min-w-0">
                   <div className="text-xs font-semibold">
-                    {confirmResetPending
-                      ? PLAYER_COPY.mobileMore.confirmClearSavedData
-                      : PLAYER_COPY.mobileMore.clearSavedData}
+                    {PLAYER_COPY.mobileMore.clearSavedData}
                   </div>
-                  <div
-                    className={`text-2xs truncate ${
-                      confirmResetPending ? 'text-rose-200' : 'text-slate-400'
-                    }`}
-                  >
-                    {confirmResetPending
-                      ? 'Wipes saved squad, cached .fm saves & snapshots'
-                      : 'Clear saved phone data and return to Awaiting .fm Save'}
+                  <div className="text-2xs truncate text-slate-400">
+                    Remove saved campaign data and return to a clean start
                   </div>
                 </div>
               </button>
-              {confirmResetPending && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onCancelResetMemory?.({ restoreFocus: true });
-                  }}
-                  className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-700 bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 transition-colors cursor-pointer"
-                >
-                  Cancel
-                </button>
-              )}
             </div>
           )}
-          <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
-            {resetStatusMessage}
-          </div>
         </div>
       </div>
     </div>

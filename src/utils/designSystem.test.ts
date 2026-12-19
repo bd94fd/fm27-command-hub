@@ -475,7 +475,7 @@ test('R236/R364/R538 surface, spacing & status-pill ratchet: zero half-step padd
     'Flattened R236/R364/R538 hotspot files must stay at 0 half-step paddings, 0 non-scrim dark boxes, and 0 ad-hoc inline status pills',
   );
 
-  const HALF_STEP_CAP = 355;
+  const HALF_STEP_CAP = 353;
   const DARK_BOX_CAP = 204;
   const INLINE_PILL_CAP = 60;
 
