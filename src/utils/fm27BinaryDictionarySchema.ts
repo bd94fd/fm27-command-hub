@@ -15,6 +15,20 @@ export const FM27_DICTIONARY_STORAGE_KEY = 'fm27_binary_dictionary_v1';
 export const DEFAULT_FM27_DICTIONARY_BUILD = '27.2.1';
 export const MAX_FM27_DICTIONARY_META_LENGTH = 40;
 
+const LEGACY_PLAYER_INSTRUCTION_LABEL_MAP: Record<string, string> = {
+  'pass it shorter': 'Shorter Passing',
+  'close down more': 'Trigger Press More Often',
+  'close down less': 'Trigger Press Less Often',
+  'roam from position': 'Free Movement (Legacy)',
+};
+
+export function normalizePlayerInstructionLabel(label: string): string {
+  const trimmed = label.trim();
+  if (!trimmed) return '';
+  const canonical = LEGACY_PLAYER_INSTRUCTION_LABEL_MAP[trimmed.replace(/\s+/g, ' ').toLowerCase()];
+  return canonical ?? trimmed;
+}
+
 export type DictionaryProvenance =
   'verified_seed' | 'diff_calibrated' | 'user_confirmed' | 'imported';
 
@@ -185,7 +199,14 @@ export function normalizeFm27BinaryDictionary(
     if (isRecord(src)) {
       for (const [k, v] of Object.entries(src)) {
         if (k.trim() && isRecord(v) && isValidDictionaryEntry(key, v)) {
-          clean[k] = v;
+          if (key === 'playerInstructionMappings' && typeof v.label === 'string') {
+            clean[k] = {
+              ...v,
+              label: normalizePlayerInstructionLabel(v.label),
+            };
+          } else {
+            clean[k] = v;
+          }
         }
       }
     }

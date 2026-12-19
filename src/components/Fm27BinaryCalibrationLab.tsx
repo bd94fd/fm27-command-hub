@@ -1214,6 +1214,9 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                               selectedPiPhase,
                             );
                             const currentLabel = decodedPi.decodedLabels[0] || '';
+                            const catalogOptions = FM27_PLAYER_INSTRUCTION_CATALOG[selectedPiPhase];
+                            const hasLegacyCurrentLabel =
+                              Boolean(currentLabel) && !catalogOptions.includes(currentLabel);
                             return (
                               <LabeledSelect
                                 label={`Mapped FM27 ${selectedPiPhase.toUpperCase()} player instruction for unit ${u.signature}`}
@@ -1225,7 +1228,12 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                                 className="w-full max-w-xs min-h-[32px] rounded-md border border-slate-700 bg-slate-900 px-2 text-xs text-slate-100"
                               >
                                 <option value="">Unmapped — select FM27 PI…</option>
-                                {FM27_PLAYER_INSTRUCTION_CATALOG[selectedPiPhase].map((pi) => (
+                                {hasLegacyCurrentLabel && (
+                                  <option value={currentLabel} disabled>
+                                    {currentLabel}
+                                  </option>
+                                )}
+                                {catalogOptions.map((pi) => (
                                   <option key={pi} value={pi}>
                                     {pi}
                                   </option>
