@@ -23,6 +23,7 @@ import {
   FM27_DICTIONARY_SCHEMA_VERSION,
   FM27_DICTIONARY_STORAGE_KEY,
   normalizeFm27BinaryDictionary,
+  normalizePlayerInstructionLabel,
   type DictionaryProvenance,
   type Fm27BinaryDictionary,
   type Fm27BinaryDictionaryMapKey,
@@ -41,6 +42,7 @@ export {
   FM27_DICTIONARY_SCHEMA_VERSION,
   FM27_DICTIONARY_STORAGE_KEY,
   normalizeFm27BinaryDictionary,
+  normalizePlayerInstructionLabel,
   type DictionaryProvenance,
   type Fm27BinaryDictionary,
   type Fm27BinaryDictionaryMapKey,
@@ -224,14 +226,12 @@ export const FM27_PLAYER_INSTRUCTION_CATALOG: Record<'ip' | 'oop', string[]> = {
     'Cross Aim Far Post',
     'Cross Aim Centre',
     'Hold Up Ball',
-    'Pass It Shorter',
     'Get Further Forward',
     'Hold Position',
     'Stay Wider',
     'Sit Narrower',
     'Cut Inside With Ball',
     'Move Into Channels',
-    'Roam From Position',
     'Run Wide With Ball',
     'Distribute Quickly',
     'Slow Pace Down',
@@ -244,8 +244,6 @@ export const FM27_PLAYER_INSTRUCTION_CATALOG: Record<'ip' | 'oop', string[]> = {
     'Mark Tighter',
     'Trigger Press More Often',
     'Trigger Press Less Often',
-    'Close Down More',
-    'Close Down Less',
     'Stay Wider OOP',
     'Sit Narrower OOP',
     'Track Back More',
@@ -523,7 +521,8 @@ export function upsertPlayerInstructionMapping(
   },
   storage: StorageLike | null = resolveBrowserStorage(),
 ): Fm27BinaryDictionary {
-  if (!params.unitSignature.trim() || !params.label.trim()) return dict;
+  const normalizedLabel = normalizePlayerInstructionLabel(params.label);
+  if (!params.unitSignature.trim() || !normalizedLabel) return dict;
   const key = `${params.phase}::${params.unitSignature.trim().toLowerCase()}`;
   return saveFm27BinaryDictionary(
     {
@@ -534,7 +533,7 @@ export function upsertPlayerInstructionMapping(
           key,
           phase: params.phase,
           unitSignature: params.unitSignature.trim().toLowerCase(),
-          label: params.label.trim(),
+          label: normalizedLabel,
           provenance: params.provenance ?? 'diff_calibrated',
           updatedAtIso: new Date().toISOString(),
         },
@@ -782,8 +781,9 @@ export function decodePlayerInstructionsFromDictionary(
     const key = `${phase}::${sig}`;
     const hit = dict.playerInstructionMappings[key];
     if (hit) {
-      if (!decodedLabels.includes(hit.label)) {
-        decodedLabels.push(hit.label);
+      const normalizedLabel = normalizePlayerInstructionLabel(hit.label);
+      if (normalizedLabel && !decodedLabels.includes(normalizedLabel)) {
+        decodedLabels.push(normalizedLabel);
       }
     } else {
       unmappedUnits.push(u);
@@ -1297,7 +1297,10 @@ export function previewDictionaryMerge(
     let newPlayerInstructions = 0;
     for (const [k, v] of Object.entries(incoming.playerInstructionMappings)) {
       if (!current.playerInstructionMappings[k]) newPlayerInstructions += 1;
-      else if (current.playerInstructionMappings[k].label !== v.label) conflictKeys.push(`pi:${k}`);
+      else if (
+        normalizePlayerInstructionLabel(current.playerInstructionMappings[k].label) !== v.label
+      )
+        conflictKeys.push(`pi:${k}`);
     }
 
     let newGovernanceRules = 0;

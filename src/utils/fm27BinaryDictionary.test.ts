@@ -12,8 +12,12 @@ import {
   deleteDictionaryRule,
   exportAnonymizedProbeSummary,
   exportDictionaryJson,
+  FM27_DICTIONARY_STORAGE_KEY,
+  FM27_PLAYER_INSTRUCTION_CATALOG,
   getSlotPositionBucket,
   loadFm27BinaryDictionary,
+  normalizeFm27BinaryDictionary,
+  normalizePlayerInstructionLabel,
   previewDictionaryMerge,
   resetFm27BinaryDictionary,
   upsertGovernanceOffsetRule,
@@ -22,6 +26,7 @@ import {
   upsertStyleCodeMapping,
   upsertTeamInstructionMapping,
 } from './fm27BinaryDictionary';
+import { checkFm27ResponseWarnings, isRetiredFm24Role } from './fm27AccuracyCheck';
 import {
   clearTacticRoleOverrides,
   resolveSlotDualPhaseRoles,
@@ -842,4 +847,280 @@ test('R459: normalizeFm27BinaryDictionary, previewDictionaryMerge, and applyDict
   const reloaded = loadFm27BinaryDictionary();
   assert.deepEqual(Object.keys(reloaded.roleMappings), ['MC::ip::r:valid']);
   assert.equal(countDictionaryMappings(reloaded).total, 5);
+});
+
+test('R518: FM27_PLAYER_INSTRUCTION_CATALOG labels are unique, non-retired, and pass FM27 accuracy guardrails', () => {
+  const seenAll = new Set<string>();
+  for (const phase of ['ip', 'oop'] as const) {
+    const labels = FM27_PLAYER_INSTRUCTION_CATALOG[phase];
+    assert.ok(labels.length > 0, `Expected non-empty ${phase} player instruction catalog`);
+    const seenPhase = new Set<string>();
+    for (const label of labels) {
+      const normalizedKey = label.trim().toLowerCase();
+      assert.equal(
+        seenPhase.has(normalizedKey),
+        false,
+        `Duplicate ${phase} player instruction label: ${label}`,
+      );
+      assert.equal(
+        seenAll.has(normalizedKey),
+        false,
+        `Cross-phase duplicate player instruction label: ${label}`,
+      );
+      seenPhase.add(normalizedKey);
+      seenAll.add(normalizedKey);
+      assert.equal(
+        isRetiredFm24Role(label),
+        false,
+        `Catalog label "${label}" must not trigger isRetiredFm24Role`,
+      );
+      const labelCheck = checkFm27ResponseWarnings(label);
+      assert.equal(labelCheck.passed, true);
+      assert.deepEqual(
+        labelCheck.warnings,
+        [],
+        `Catalog label "${label}" must produce zero checkFm27ResponseWarnings`,
+      );
+      const promptCheck = checkFm27ResponseWarnings(`Slot MC PI[${label}]`);
+      assert.equal(promptCheck.passed, true);
+      assert.deepEqual(
+        promptCheck.warnings,
+        [],
+        `Prompt line containing "${label}" must produce zero checkFm27ResponseWarnings`,
+      );
+    }
+  }
+
+  assert.equal(FM27_PLAYER_INSTRUCTION_CATALOG.ip.includes('Roam From Position'), false);
+  assert.equal(FM27_PLAYER_INSTRUCTION_CATALOG.ip.includes('Pass It Shorter'), false);
+  assert.equal(FM27_PLAYER_INSTRUCTION_CATALOG.oop.includes('Close Down More'), false);
+  assert.equal(FM27_PLAYER_INSTRUCTION_CATALOG.oop.includes('Close Down Less'), false);
+  assert.equal(FM27_PLAYER_INSTRUCTION_CATALOG.ip.includes('Shorter Passing'), true);
+  assert.equal(FM27_PLAYER_INSTRUCTION_CATALOG.oop.includes('Trigger Press More Often'), true);
+  assert.equal(FM27_PLAYER_INSTRUCTION_CATALOG.oop.includes('Trigger Press Less Often'), true);
+});
+
+test('R518: legacy player instruction labels normalize consistently across load, merge, upsert, and decode', () => {
+  const storage = installMemoryStorage();
+  resetFm27BinaryDictionary();
+
+  // Direct helper checks (case-insensitive + whitespace)
+  assert.equal(normalizePlayerInstructionLabel('Pass It Shorter'), 'Shorter Passing');
+  assert.equal(normalizePlayerInstructionLabel('  pass it shorter  '), 'Shorter Passing');
+  assert.equal(normalizePlayerInstructionLabel('Close Down More'), 'Trigger Press More Often');
+  assert.equal(normalizePlayerInstructionLabel('CLOSE DOWN LESS'), 'Trigger Press Less Often');
+  assert.equal(normalizePlayerInstructionLabel('Roam From Position'), 'Free Movement (Legacy)');
+  assert.equal(normalizePlayerInstructionLabel('roam from position'), 'Free Movement (Legacy)');
+  assert.equal(normalizePlayerInstructionLabel('Take More Risks'), 'Take More Risks');
+  assert.equal(normalizePlayerInstructionLabel('   '), '');
+
+  const legacyPayload = {
+    schemaVersion: 1,
+    fmBuild: '27.2.1',
+    updatedAtIso: '2027-03-01T10:00:00.000Z',
+    roleMappings: {},
+    teamInstructionMappings: {},
+    styleCodeMappings: {},
+    playerInstructionMappings: {
+      'ip::0b.4.1.0.0': {
+        key: 'ip::0b.4.1.0.0',
+        phase: 'ip',
+        unitSignature: '0b.4.1.0.0',
+        label: 'Pass It Shorter',
+        provenance: 'diff_calibrated',
+        updatedAtIso: '2027-03-01T10:00:00.000Z',
+      },
+      'ip::aa.1.2.3.4': {
+        key: 'ip::aa.1.2.3.4',
+        phase: 'ip',
+        unitSignature: 'aa.1.2.3.4',
+        label: 'roam from position',
+        provenance: 'user_confirmed',
+        updatedAtIso: '2027-03-01T10:00:00.000Z',
+      },
+      'oop::1c.2.0.1.0': {
+        key: 'oop::1c.2.0.1.0',
+        phase: 'oop',
+        unitSignature: '1c.2.0.1.0',
+        label: 'CLOSE DOWN MORE',
+        provenance: 'diff_calibrated',
+        updatedAtIso: '2027-03-01T10:00:00.000Z',
+      },
+      'oop::2d.3.0.1.0': {
+        key: 'oop::2d.3.0.1.0',
+        phase: 'oop',
+        unitSignature: '2d.3.0.1.0',
+        label: 'Close Down Less',
+        provenance: 'diff_calibrated',
+        updatedAtIso: '2027-03-01T10:00:00.000Z',
+      },
+    },
+    governanceOffsetRules: {},
+  };
+
+  // 1. normalizeFm27BinaryDictionary rewrites legacy labels without mutating input or dropping entries
+  const normalized = normalizeFm27BinaryDictionary(legacyPayload);
+  assert.equal(Object.keys(normalized.playerInstructionMappings).length, 4);
+  assert.equal(normalized.playerInstructionMappings['ip::0b.4.1.0.0'].label, 'Shorter Passing');
+  assert.equal(
+    normalized.playerInstructionMappings['ip::aa.1.2.3.4'].label,
+    'Free Movement (Legacy)',
+  );
+  assert.equal(
+    normalized.playerInstructionMappings['oop::1c.2.0.1.0'].label,
+    'Trigger Press More Often',
+  );
+  assert.equal(
+    normalized.playerInstructionMappings['oop::2d.3.0.1.0'].label,
+    'Trigger Press Less Often',
+  );
+  assert.equal(legacyPayload.playerInstructionMappings['ip::0b.4.1.0.0'].label, 'Pass It Shorter');
+
+  // 2. loadFm27BinaryDictionary normalizes persisted legacy storage
+  storage.setItem(FM27_DICTIONARY_STORAGE_KEY, JSON.stringify(legacyPayload));
+  const loaded = loadFm27BinaryDictionary(storage);
+  assert.equal(loaded.playerInstructionMappings['ip::0b.4.1.0.0'].label, 'Shorter Passing');
+  assert.equal(loaded.playerInstructionMappings['ip::aa.1.2.3.4'].label, 'Free Movement (Legacy)');
+  assert.equal(
+    loaded.playerInstructionMappings['oop::1c.2.0.1.0'].label,
+    'Trigger Press More Often',
+  );
+  assert.equal(
+    loaded.playerInstructionMappings['oop::2d.3.0.1.0'].label,
+    'Trigger Press Less Often',
+  );
+  for (const entry of Object.values(loaded.playerInstructionMappings)) {
+    const check = checkFm27ResponseWarnings(entry.label);
+    assert.equal(check.passed, true);
+    assert.deepEqual(check.warnings, []);
+  }
+
+  // 3. previewDictionaryMerge and applyDictionaryMerge upgrade legacy JSON without spurious conflicts
+  const preview = previewDictionaryMerge(loaded, JSON.stringify(legacyPayload));
+  assert.equal(preview.valid, true);
+  assert.equal(preview.stats.conflicts, 0);
+  assert.equal(preview.stats.newPlayerInstructions, 0);
+  assert.equal(
+    preview.incoming!.playerInstructionMappings['ip::aa.1.2.3.4'].label,
+    'Free Movement (Legacy)',
+  );
+
+  const emptyBase = resetFm27BinaryDictionary();
+  const merged = applyDictionaryMerge(
+    emptyBase,
+    legacyPayload as unknown as typeof emptyBase,
+    false,
+    storage,
+  );
+  assert.equal(Object.keys(merged.playerInstructionMappings).length, 4);
+  assert.equal(merged.playerInstructionMappings['ip::0b.4.1.0.0'].label, 'Shorter Passing');
+  assert.equal(merged.playerInstructionMappings['ip::aa.1.2.3.4'].label, 'Free Movement (Legacy)');
+  assert.equal(
+    merged.playerInstructionMappings['oop::1c.2.0.1.0'].label,
+    'Trigger Press More Often',
+  );
+  assert.equal(
+    merged.playerInstructionMappings['oop::2d.3.0.1.0'].label,
+    'Trigger Press Less Often',
+  );
+
+  // 4. upsertPlayerInstructionMapping normalizes legacy inputs on write
+  let upserted = resetFm27BinaryDictionary();
+  upserted = upsertPlayerInstructionMapping(
+    upserted,
+    { phase: 'ip', unitSignature: '0b.4.1.0.0', label: 'Pass It Shorter' },
+    storage,
+  );
+  upserted = upsertPlayerInstructionMapping(
+    upserted,
+    { phase: 'ip', unitSignature: 'aa.1.2.3.4', label: 'Roam From Position' },
+    storage,
+  );
+  upserted = upsertPlayerInstructionMapping(
+    upserted,
+    { phase: 'oop', unitSignature: '1c.2.0.1.0', label: 'Close Down More' },
+    storage,
+  );
+  upserted = upsertPlayerInstructionMapping(
+    upserted,
+    { phase: 'oop', unitSignature: '2d.3.0.1.0', label: 'Close Down Less' },
+    storage,
+  );
+  assert.equal(upserted.playerInstructionMappings['ip::0b.4.1.0.0'].label, 'Shorter Passing');
+  assert.equal(
+    upserted.playerInstructionMappings['ip::aa.1.2.3.4'].label,
+    'Free Movement (Legacy)',
+  );
+  assert.equal(
+    upserted.playerInstructionMappings['oop::1c.2.0.1.0'].label,
+    'Trigger Press More Often',
+  );
+  assert.equal(
+    upserted.playerInstructionMappings['oop::2d.3.0.1.0'].label,
+    'Trigger Press Less Often',
+  );
+
+  // 5. decodePlayerInstructionsFromDictionary normalizes even unnormalized in-memory dictionaries
+  const rawDict = legacyPayload as unknown as typeof emptyBase;
+  const decodedIp = decodePlayerInstructionsFromDictionary(
+    rawDict,
+    [
+      {
+        index: 0,
+        headHex: '0b',
+        firstBits: 4,
+        secondLow: 1,
+        secondMid: 0,
+        secondHigh: 0,
+        signature: '0b.4.1.0.0',
+      },
+      {
+        index: 1,
+        headHex: 'aa',
+        firstBits: 1,
+        secondLow: 2,
+        secondMid: 3,
+        secondHigh: 4,
+        signature: 'aa.1.2.3.4',
+      },
+    ],
+    'ip',
+  );
+  assert.deepEqual(decodedIp.decodedLabels, ['Shorter Passing', 'Free Movement (Legacy)']);
+  assert.deepEqual(decodedIp.unmappedUnits, []);
+  for (const label of decodedIp.decodedLabels) {
+    const check = checkFm27ResponseWarnings(`MC PI[${label}]`);
+    assert.equal(check.passed, true);
+    assert.deepEqual(check.warnings, []);
+  }
+
+  const decodedOop = decodePlayerInstructionsFromDictionary(
+    rawDict,
+    [
+      {
+        index: 0,
+        headHex: '1c',
+        firstBits: 2,
+        secondLow: 0,
+        secondMid: 1,
+        secondHigh: 0,
+        signature: '1c.2.0.1.0',
+      },
+      {
+        index: 1,
+        headHex: '2d',
+        firstBits: 3,
+        secondLow: 0,
+        secondMid: 1,
+        secondHigh: 0,
+        signature: '2d.3.0.1.0',
+      },
+    ],
+    'oop',
+  );
+  assert.deepEqual(decodedOop.decodedLabels, [
+    'Trigger Press More Often',
+    'Trigger Press Less Often',
+  ]);
+  assert.deepEqual(decodedOop.unmappedUnits, []);
 });

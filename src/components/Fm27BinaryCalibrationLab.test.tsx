@@ -18,6 +18,10 @@ import { makeComponentHydratedSave, makeComponentSquad } from '../test/component
 import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
 import type { DeepTacticRecord } from '../types/fmSave';
 import { PLAYER_COPY } from '../utils/playerCopyCatalog';
+import {
+  FM27_DICTIONARY_STORAGE_KEY,
+  FM27_PLAYER_INSTRUCTION_CATALOG,
+} from '../utils/fm27BinaryDictionary';
 import { Fm27BinaryCalibrationLab } from './Fm27BinaryCalibrationLab';
 
 function makeRawTiBytes(overrides: Record<number, number> = {}): number[] {
@@ -474,6 +478,71 @@ describe('Fm27BinaryCalibrationLab interactive handlers', () => {
     await waitFor(() => {
       assert.ok(screen.getByText(/NotAFmSaveError/));
     });
+    await act(async () => {
+      await harness.flushMicrotasks(10);
+    });
+  });
+
+  test('renders disabled option for legacy PI mapping while keeping selectable options canonical', async () => {
+    harness.window.localStorage.setItem(
+      FM27_DICTIONARY_STORAGE_KEY,
+      JSON.stringify({
+        schemaVersion: 1,
+        fmBuild: '27.2.1',
+        updatedAtIso: '2027-03-01T10:00:00.000Z',
+        roleMappings: {},
+        teamInstructionMappings: {},
+        styleCodeMappings: {},
+        playerInstructionMappings: {
+          'ip::u-ip-01': {
+            key: 'ip::u-ip-01',
+            phase: 'ip',
+            unitSignature: 'u-ip-01',
+            label: 'Roam From Position',
+            provenance: 'user_confirmed',
+            updatedAtIso: '2027-03-01T10:00:00.000Z',
+          },
+        },
+        governanceOffsetRules: {},
+      }),
+    );
+
+    render(
+      <Fm27BinaryCalibrationLab
+        isOpen={true}
+        initialTab="instructions"
+        decodedPayload={makeDecodedPayload()}
+        players={makeComponentSquad()}
+        onClose={() => {}}
+        onDictionaryChanged={() => {}}
+      />,
+    );
+
+    const ipUnitSelect = screen.getByLabelText(
+      /Mapped FM27 IP player instruction for unit u-ip-01/,
+    ) as HTMLSelectElement;
+    assert.equal(ipUnitSelect.value, 'Free Movement (Legacy)');
+
+    const options = Array.from(ipUnitSelect.options);
+    const legacyOption = options.find((o) => o.value === 'Free Movement (Legacy)');
+    assert.ok(legacyOption, 'Expected disabled legacy option to be rendered');
+    assert.equal(legacyOption.disabled, true);
+
+    const selectableValues = options
+      .filter((o) => o.value !== '' && !o.disabled)
+      .map((o) => o.value);
+    assert.deepEqual(selectableValues, FM27_PLAYER_INSTRUCTION_CATALOG.ip);
+    assert.equal(selectableValues.includes('Roam From Position'), false);
+    assert.equal(selectableValues.includes('Pass It Shorter'), false);
+
+    // Rebinding to a canonical instruction replaces the legacy option
+    fireEvent.change(ipUnitSelect, { target: { value: 'Shorter Passing' } });
+    assert.equal(ipUnitSelect.value, 'Shorter Passing');
+    assert.equal(
+      Array.from(ipUnitSelect.options).some((o) => o.value === 'Free Movement (Legacy)'),
+      false,
+    );
+
     await act(async () => {
       await harness.flushMicrotasks(10);
     });
