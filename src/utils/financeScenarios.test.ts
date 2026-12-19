@@ -200,3 +200,53 @@ test('a wage rise must worsen the monthly net and a wage saving must improve it'
   assert.ok(cut.monthlyNetAfter! > baseInput.monthlyNet, 'a wage saving frees cash');
   assert.ok(rise.runwayMonthsAfter! < cut.runwayMonthsAfter!, 'signing shortens the runway');
 });
+
+test('R561: projectFinanceScenario sanitizes NaN, Infinity, and -Infinity in every delta field', () => {
+  const nonFiniteValues = [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
+  const fields: Array<keyof typeof EMPTY_FINANCE_SCENARIO> = [
+    'wageDeltaWeekly',
+    'transferFeeOut',
+    'transferFeeIn',
+    'sponsorshipDeltaAnnual',
+  ];
+
+  for (const field of fields) {
+    for (const bad of nonFiniteValues) {
+      const projection = projectFinanceScenario({
+        ...baseInput,
+        deltas: {
+          ...EMPTY_FINANCE_SCENARIO,
+          [field]: bad,
+        },
+      });
+      assert.equal(projection.available, true);
+      assert.equal(projection.changed, false);
+      assert.equal(Number.isFinite(projection.balanceAfter), true);
+      assert.equal(Number.isFinite(projection.monthlyNetAfter), true);
+      assert.equal(Number.isFinite(projection.runwayMonthsAfter), true);
+      assert.equal(Number.isFinite(projection.wageHeadroomAfterWeekly), true);
+      assert.equal(projection.balanceAfter, baseInput.balance);
+      assert.equal(projection.monthlyNetAfter, baseInput.monthlyNet);
+      assert.doesNotMatch(projection.verdict, /NaN|Infinity|∞/);
+      assert.doesNotMatch(projection.runwayAfterLabel, /NaN|Infinity|∞/);
+      assert.doesNotMatch(projection.balanceAfterLabel, /NaN|Infinity|∞/);
+      assert.doesNotMatch(projection.monthlyNetAfterLabel, /NaN|Infinity|∞/);
+    }
+  }
+
+  // Valid deltas still apply when sibling delta fields are non-finite.
+  const mixed = projectFinanceScenario({
+    ...baseInput,
+    deltas: {
+      wageDeltaWeekly: Number.NaN,
+      transferFeeOut: Number.POSITIVE_INFINITY,
+      transferFeeIn: 500_000,
+      sponsorshipDeltaAnnual: Number.NEGATIVE_INFINITY,
+    },
+  });
+  assert.equal(mixed.changed, true);
+  assert.equal(mixed.balanceAfter, 2_500_000);
+  assert.equal(mixed.monthlyNetAfter, -100_000);
+  assert.equal(mixed.runwayMonthsAfter, 25);
+  assert.doesNotMatch(mixed.verdict, /NaN|Infinity|∞/);
+});

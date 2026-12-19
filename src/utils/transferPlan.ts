@@ -95,6 +95,9 @@ const POSITION_ORDER: PlanPositionGroup[] = ['GK', 'DEF', 'MID', 'FWD'];
 const isWage = (value: number | null | undefined): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0;
 
+const resolveTransferFee = (fee: number | null | undefined): number =>
+  typeof fee === 'number' && Number.isFinite(fee) ? Math.abs(fee) : 0;
+
 const resolvePlayerWeeklyWage = (player: PlayerRecord): number => {
   const share = resolveClubWeeklyWageShare(player);
   return isWage(share) ? share : 0;
@@ -152,7 +155,7 @@ export function buildPlanImpact(
     if (move.kind === 'sign') {
       const wage = isWage(move.wagePw) ? move.wagePw : 0;
       wageDelta = wage;
-      moveFeeOut = Math.abs(move.fee || 0);
+      moveFeeOut = resolveTransferFee(move.fee);
       detail =
         wage > 0
           ? `adds ${PLAN_MOVE_LABELS.sign.toLowerCase()} at the offered wage`
@@ -171,7 +174,7 @@ export function buildPlanImpact(
       }
       if (move.kind === 'sell') {
         wageDelta = squadWage > 0 ? -squadWage : 0;
-        moveFeeIn = Math.abs(move.fee || 0);
+        moveFeeIn = resolveTransferFee(move.fee);
         detail =
           squadWage > 0 ? 'removes the wage and brings the fee in' : 'no decoded wage to remove';
         const group = getPositionGroup(player?.position ?? move.position);

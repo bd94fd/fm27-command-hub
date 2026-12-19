@@ -1581,3 +1581,97 @@ test('R560: buildSquadTransferAudit and resolvePrimaryPositionBucket map all 9 s
     ['c7'],
   );
 });
+
+test('R561: buildSquadTransferAudit keeps projectedWeeklySavings, potentialWeeklySavings, and loan fallbacks finite on Infinity and NaN wages', () => {
+  const squad: PlayerRecord[] = [
+    makePlayer({
+      id: 'cm-starter',
+      name: 'Core CM',
+      position: 'M (C)',
+      age: 24,
+      ability: 4.0,
+      potential: 4.0,
+      minutes: 900,
+      expires: '30/06/2029',
+      wagePw: 400,
+      status: 'Starter',
+    }),
+    makePlayer({
+      id: 'cm-surplus-inf',
+      name: 'Infinity Surplus',
+      position: 'M (C)',
+      age: 29,
+      ability: 2.5,
+      potential: 2.5,
+      minutes: 0,
+      expires: '30/06/2029',
+      wagePw: Number.POSITIVE_INFINITY,
+      status: 'Surplus',
+    }),
+    makePlayer({
+      id: 'cm-surplus-nan',
+      name: 'NaN Surplus',
+      position: 'M (C)',
+      age: 30,
+      ability: 2.5,
+      potential: 2.5,
+      minutes: 0,
+      expires: '30/06/2029',
+      wagePw: Number.NaN,
+      status: 'Surplus',
+    }),
+    makePlayer({
+      id: 'cm-surplus-neg-inf',
+      name: 'NegInf Surplus',
+      position: 'M (C)',
+      age: 31,
+      ability: 2.5,
+      potential: 2.5,
+      minutes: 0,
+      expires: '30/06/2029',
+      wagePw: Number.NEGATIVE_INFINITY,
+      status: 'Surplus',
+    }),
+    makePlayer({
+      id: 'cm-surplus-valid',
+      name: 'Valid Surplus',
+      position: 'M (C)',
+      age: 28,
+      ability: 2.5,
+      potential: 2.5,
+      minutes: 0,
+      expires: '30/06/2029',
+      wagePw: 500,
+      status: 'Surplus',
+    }),
+  ];
+
+  const audit = buildSquadTransferAudit(squad, '15/09/2027', {
+    balanceNum: -250_000,
+    wagePayrollWeekly: 900,
+    wageBudgetWeekly: 800,
+  });
+
+  assert.equal(Number.isFinite(audit.totalWeeklyWage), true);
+  assert.equal(Number.isFinite(audit.projectedWeeklySavings), true);
+  assert.equal(Number.isFinite(audit.potentialWeeklySavings), true);
+  assert.equal(audit.projectedWeeklySavings, 500);
+  assert.equal(audit.potentialWeeklySavings, 500);
+
+  // Non-finite surplus players must not enter wageReliefLoanFallbacks or leak Infinity/NaN into notes.
+  assert.deepEqual(
+    audit.loanAdvice.wageReliefLoanFallbacks.map((item) => item.player.id),
+    ['cm-surplus-valid'],
+  );
+  for (const note of audit.loanAdvice.strategyNotes) {
+    assert.doesNotMatch(note, /Infinity|NaN|∞/);
+  }
+  for (const priority of audit.loanAdvice.incomingLoanPriorities) {
+    assert.equal(Number.isFinite(priority.maxWeeklyWageSharePw), true);
+  }
+  // Valid surplus player with £500/wk should sort ahead of non-finite (£0 share) surplus players.
+  const sellIds = audit.playerAdvice
+    .filter((item) => item.verdict === 'Sell / Transfer List')
+    .map((item) => item.player.id);
+  assert.equal(sellIds[0], 'cm-surplus-valid');
+});
