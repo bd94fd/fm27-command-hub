@@ -187,6 +187,7 @@ interface MatchLogArchiveProps {
   onRequestImport?: () => void;
   onTrySampleClub?: () => void;
   isLoadingSampleClub?: boolean;
+  isColdStartHydrated?: boolean;
   onUpdateMatch?: (updatedMatch: MatchLogEntry) => void;
   onDeleteMatch?: (matchId: string) => void;
 }
@@ -213,6 +214,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
   onRequestImport,
   onTrySampleClub,
   isLoadingSampleClub = false,
+  isColdStartHydrated = true,
   onUpdateMatch,
   onDeleteMatch,
 }) => {
@@ -1227,6 +1229,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                 onRequestImport={onRequestImport}
                 onTrySampleClub={onTrySampleClub}
                 isLoadingSampleClub={isLoadingSampleClub}
+                isColdStartHydrated={isColdStartHydrated}
                 icon={<Trophy className="h-5 w-5" />}
                 headingLevel={3}
               />

@@ -90,6 +90,7 @@ interface TacticalWarRoomProps {
   onRequestImport?: () => void;
   onTrySampleClub?: () => void;
   isLoadingSampleClub?: boolean;
+  isColdStartHydrated?: boolean;
   activeSuspensions?: ActiveSuspensionRecord[];
   competitionRules?: CompetitionRegistrationRules | null;
   hydratedFmSave?: HydratedSaveState | null;
@@ -142,6 +143,7 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
   onRequestImport,
   onTrySampleClub,
   isLoadingSampleClub = false,
+  isColdStartHydrated = true,
   activeSuspensions = EMPTY_SUSPENSIONS,
   competitionRules = null,
   hydratedFmSave = null,
@@ -586,6 +588,7 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
               onRequestImport={onRequestImport}
               onTrySampleClub={onTrySampleClub}
               isLoadingSampleClub={isLoadingSampleClub}
+              isColdStartHydrated={isColdStartHydrated}
               icon={<Shield className="h-5 w-5" />}
               headingLevel={2}
             />
@@ -911,6 +914,7 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
                 onRequestImport={onRequestImport}
                 onTrySampleClub={onTrySampleClub}
                 isLoadingSampleClub={isLoadingSampleClub}
+                isColdStartHydrated={isColdStartHydrated}
               />
             </LazyBoundary>
           )}
@@ -940,6 +944,7 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
                 onRequestImport={onRequestImport}
                 onTrySampleClub={onTrySampleClub}
                 isLoadingSampleClub={isLoadingSampleClub}
+                isColdStartHydrated={isColdStartHydrated}
                 onAskAnalyst={onAskAnalyst}
                 onOpenKnowledgeBase={onOpenKnowledgeBase}
               />

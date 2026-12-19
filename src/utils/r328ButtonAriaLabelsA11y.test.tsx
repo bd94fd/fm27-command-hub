@@ -249,12 +249,14 @@ describe('R328: WCAG 2.2 SC 2.5.3 Label in Name button aria-label alignment', ()
     assert.equal(busyItem.getAttribute('aria-busy'), 'true');
   });
 
-  test('R381: AppHeader overflow menu hides Backup menuitem during Demo Mode while preserving Share and Restore', async () => {
+  test('R381/R564: AppHeader overflow menu hides Backup, Reset, Cancel Reset, and separator during Demo Mode while preserving Share and Restore and scoping trigger title', async () => {
     await act(async () => {
       renderAppHeader(false, null, true);
       await import('../components/shell/DemoModeBanner');
     });
-    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    const moreActionsButton = screen.getByRole('button', { name: 'More actions' });
+    assert.equal(moreActionsButton.getAttribute('title'), 'More actions: Share, Restore');
+    fireEvent.click(moreActionsButton);
 
     assert.equal(
       screen.queryByRole('menuitem', {
@@ -262,6 +264,19 @@ describe('R328: WCAG 2.2 SC 2.5.3 Label in Name button aria-label alignment', ()
       }),
       null,
     );
+    assert.equal(
+      screen.queryByRole('menuitem', {
+        name: /^Reset/i,
+      }),
+      null,
+    );
+    assert.equal(
+      screen.queryByRole('menuitem', {
+        name: /^Cancel Reset$/i,
+      }),
+      null,
+    );
+    assert.equal(screen.queryByRole('separator'), null);
     assert.ok(
       screen.getByRole('menuitem', {
         name: /^Share/i,

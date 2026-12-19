@@ -515,4 +515,173 @@ describe('MobileClubHome interactive component tests', () => {
       resetUsageSignalStateForTests();
     }
   });
+
+  test('R564: EmptyStatePanel, HubOnboardingCard, and MobileClubHome gate onboarding_viewed on isColdStartHydrated and isLoadingSampleClub and render loading skeletons while pending', async () => {
+    resetUsageSignalStateForTests();
+    resetTelemetryStateForTests();
+    resetActivationFunnelStateForTests();
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r564_onboarding_gate_key' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    try {
+      // 1. EmptyStatePanel with isColdStartHydrated=false renders skeleton and emits zero events
+      const emptyPanel = render(
+        <EmptyStatePanel
+          copy={EMPTY_STATES.tactics}
+          onRequestImport={() => {}}
+          onTrySampleClub={() => {}}
+          isColdStartHydrated={false}
+          isLoadingSampleClub={false}
+        />,
+      );
+      assert.equal(captured.filter((e) => e.event === 'onboarding_viewed').length, 0);
+      assert.ok(screen.getByRole('status', { name: 'Loading workspace' }));
+      assert.equal(screen.queryByText(EMPTY_STATES.tactics.title), null);
+
+      // With isLoadingSampleClub=true even after hydration, onboarding_viewed remains blocked
+      emptyPanel.rerender(
+        <EmptyStatePanel
+          copy={EMPTY_STATES.tactics}
+          onRequestImport={() => {}}
+          onTrySampleClub={() => {}}
+          isColdStartHydrated={true}
+          isLoadingSampleClub={true}
+        />,
+      );
+      assert.equal(captured.filter((e) => e.event === 'onboarding_viewed').length, 0);
+
+      // Once hydrated and not loading sample club, emits once with surface non_hub_empty_state
+      emptyPanel.rerender(
+        <EmptyStatePanel
+          copy={EMPTY_STATES.tactics}
+          onRequestImport={() => {}}
+          onTrySampleClub={() => {}}
+          isColdStartHydrated={true}
+          isLoadingSampleClub={false}
+        />,
+      );
+      assert.deepEqual(captured, [
+        {
+          event: 'onboarding_viewed',
+          properties: { surface: 'non_hub_empty_state', viewport_class: 'desktop' },
+        },
+      ]);
+      emptyPanel.unmount();
+
+      // 2. MobileClubHome renders skeleton when !hasSave && !isColdStartHydrated and blocks telemetry while isLoadingSampleClub=true
+      resetActivationFunnelStateForTests();
+      captured.length = 0;
+      const mobileHome = render(
+        <MobileClubHome
+          clubName="Awaiting .fm Save"
+          saveDate="--"
+          hasSave={false}
+          isColdStartHydrated={false}
+          isLoadingSampleClub={true}
+          hydrated={null}
+          players={[]}
+          matches={[]}
+          staff={[]}
+          leagueRecordLabel="--"
+          leagueStandingSub="--"
+          nextFixture="--"
+          balance="--"
+          wageSpend="--"
+          activeShape="4-3-3 DM Wide"
+          onOpenSection={() => {}}
+          onSelectPlayer={() => {}}
+          onAskAnalystPrompt={() => {}}
+          onQuickSync={() => {}}
+          onOpenKnowledgeBase={() => {}}
+          onOpenShare={() => {}}
+        />,
+      );
+      assert.ok(screen.getByRole('status', { name: 'Loading Sample Club' }));
+      assert.equal(screen.queryByText('Awaiting .fm Save'), null);
+      assert.equal(captured.length, 0);
+
+      mobileHome.rerender(
+        <MobileClubHome
+          clubName="Awaiting .fm Save"
+          saveDate="--"
+          hasSave={false}
+          isColdStartHydrated={true}
+          isLoadingSampleClub={true}
+          hydrated={null}
+          players={[]}
+          matches={[]}
+          staff={[]}
+          leagueRecordLabel="--"
+          leagueStandingSub="--"
+          nextFixture="--"
+          balance="--"
+          wageSpend="--"
+          activeShape="4-3-3 DM Wide"
+          onOpenSection={() => {}}
+          onSelectPlayer={() => {}}
+          onAskAnalystPrompt={() => {}}
+          onQuickSync={() => {}}
+          onOpenKnowledgeBase={() => {}}
+          onOpenShare={() => {}}
+        />,
+      );
+      assert.equal(captured.length, 0);
+      mobileHome.unmount();
+
+      // 3. HubOnboardingCard renders skeleton when !isColdStartHydrated and blocks telemetry while isLoadingSampleClub=true
+      const card = render(
+        <HubOnboardingCard
+          mobileHubView="chat"
+          welcomeFileInputRef={{ current: null }}
+          onWelcomeImportClick={() => {}}
+          onFilesSelected={() => {}}
+          decodeTarget="local"
+          onChangeDecodeTarget={() => {}}
+          localDecodeLabel="On this device"
+          isDeviceOnline
+          fastSync={false}
+          onToggleFastSync={() => {}}
+          isVisible
+          isColdStartHydrated={false}
+          isLoadingSampleClub={true}
+        />,
+      );
+      assert.ok(screen.getByRole('status', { name: 'Loading Sample Club' }));
+      assert.equal(captured.length, 0);
+
+      card.rerender(
+        <HubOnboardingCard
+          mobileHubView="chat"
+          welcomeFileInputRef={{ current: null }}
+          onWelcomeImportClick={() => {}}
+          onFilesSelected={() => {}}
+          decodeTarget="local"
+          onChangeDecodeTarget={() => {}}
+          localDecodeLabel="On this device"
+          isDeviceOnline
+          fastSync={false}
+          onToggleFastSync={() => {}}
+          isVisible
+          isColdStartHydrated={true}
+          isLoadingSampleClub={true}
+        />,
+      );
+      assert.equal(captured.length, 0);
+      card.unmount();
+    } finally {
+      resetActivationFunnelStateForTests();
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });

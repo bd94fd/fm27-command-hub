@@ -39,6 +39,7 @@ export interface MatchPrepCardProps {
   onRequestImport?: () => void;
   onTrySampleClub?: () => void;
   isLoadingSampleClub?: boolean;
+  isColdStartHydrated?: boolean;
 }
 
 interface SetPieceTakers {
@@ -78,6 +79,7 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
   onRequestImport,
   onTrySampleClub,
   isLoadingSampleClub = false,
+  isColdStartHydrated = true,
 }) => {
   const decoded = hydratedFmSave?.decodedPayload ?? null;
   const hasLiveSave = Boolean(decoded) || players.length > 0;
@@ -376,6 +378,7 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
           onRequestImport={onRequestImport}
           onTrySampleClub={onTrySampleClub}
           isLoadingSampleClub={isLoadingSampleClub}
+          isColdStartHydrated={isColdStartHydrated}
           icon={<Calendar className="h-5 w-5" />}
           className="border-0 dark:bg-transparent"
         />

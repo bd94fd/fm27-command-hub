@@ -94,6 +94,7 @@ export interface SquadTrainingViewProps {
   onRequestImport?: () => void;
   onTrySampleClub?: () => void;
   isLoadingSampleClub?: boolean;
+  isColdStartHydrated?: boolean;
   onAskAnalyst?: (prompt: string) => void;
   onOpenKnowledgeBase?: (topicQuery?: string) => void;
 }
@@ -133,6 +134,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
   onRequestImport,
   onTrySampleClub,
   isLoadingSampleClub = false,
+  isColdStartHydrated = true,
   onAskAnalyst,
   onOpenKnowledgeBase,
 }) => {
@@ -210,6 +212,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
           onRequestImport={onRequestImport}
           onTrySampleClub={onTrySampleClub}
           isLoadingSampleClub={isLoadingSampleClub}
+          isColdStartHydrated={isColdStartHydrated}
           icon={<Calendar className="h-5 w-5" />}
         />
       </div>

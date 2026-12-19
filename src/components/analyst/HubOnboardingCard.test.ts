@@ -76,7 +76,7 @@ test('R297/R438: HubOnboardingCard delegates onboarding_viewed to trackOnboardin
   );
   assert.match(
     cardSrc,
-    /if\s*\(!isColdStartHydrated\s*\|\|\s*!isVisible\s*\|\|\s*mobileHubView !== 'chat'\)\s*return;/,
+    /if\s*\(\s*!isColdStartHydrated\s*\|\|\s*isLoadingSampleClub\s*\|\|\s*!isVisible\s*\|\|\s*mobileHubView !== 'chat'\s*\)/,
   );
   assert.match(cardSrc, /trackOnboardingViewed\(\{/);
   assert.doesNotMatch(cardSrc, /captureEvent\('onboarding_viewed'/);

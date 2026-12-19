@@ -88,7 +88,9 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
   const [isOptionsOpen, setIsOptionsOpen] = useState<boolean>(() => needsOfflineWarning);
 
   useEffect(() => {
-    if (!isColdStartHydrated || !isVisible || mobileHubView !== 'chat') return;
+    if (!isColdStartHydrated || isLoadingSampleClub || !isVisible || mobileHubView !== 'chat') {
+      return;
+    }
     trackOnboardingViewed({
       surface: onboardingSurface,
       viewportClass,
@@ -97,6 +99,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
   }, [
     decodeTarget,
     isColdStartHydrated,
+    isLoadingSampleClub,
     isVisible,
     mobileHubView,
     onboardingSurface,
@@ -113,6 +116,32 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
     decodeTarget === 'local' ? localDecodeLabel : 'Server backup'
   } · ${fastSync ? 'Fast Sync' : 'Standard sync'}`;
   const subHeadingLevel: SectionHeadingLevel = headingLevel === 1 ? 2 : 3;
+
+  if (!isColdStartHydrated) {
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        aria-label={isLoadingSampleClub ? 'Loading Sample Club' : 'Loading workspace'}
+        className={`${
+          mobileHubView === 'chat' ? 'block' : 'hidden'
+        } p-4 sm:p-5 bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950/60`}
+      >
+        <span className="sr-only">
+          {isLoadingSampleClub ? 'Loading Sample Club…' : 'Loading workspace…'}
+        </span>
+        <div className="max-w-2xl mx-auto space-y-3 text-center">
+          <div className="mx-auto h-6 w-48 rounded-full bg-slate-800 animate-pulse motion-reduce:animate-none" />
+          <div className="mx-auto h-7 w-72 max-w-full rounded-md bg-slate-800 animate-pulse motion-reduce:animate-none" />
+          <div className="mx-auto h-4 w-96 max-w-full rounded-md bg-slate-800/70 animate-pulse motion-reduce:animate-none" />
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5 pt-1">
+            <div className="h-[46px] w-full sm:flex-1 rounded-xl bg-slate-800 animate-pulse motion-reduce:animate-none" />
+            <div className="h-[46px] w-full sm:w-44 rounded-xl bg-slate-800/70 animate-pulse motion-reduce:animate-none" />
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div

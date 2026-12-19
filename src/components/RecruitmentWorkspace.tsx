@@ -119,6 +119,7 @@ interface RecruitmentWorkspaceProps {
   onRequestImport?: () => void;
   onTrySampleClub?: () => void;
   isLoadingSampleClub?: boolean;
+  isColdStartHydrated?: boolean;
   cases: RecruitmentCase[];
   shortlists: ShortlistRecord[];
   players: PlayerRecord[];
@@ -175,6 +176,7 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
   onRequestImport,
   onTrySampleClub,
   isLoadingSampleClub = false,
+  isColdStartHydrated = true,
   cases,
   shortlists,
   players,
@@ -904,6 +906,7 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
               onRequestImport={onRequestImport}
               onTrySampleClub={onTrySampleClub}
               isLoadingSampleClub={isLoadingSampleClub}
+              isColdStartHydrated={isColdStartHydrated}
               headingLevel={2}
             />
           ) : (
