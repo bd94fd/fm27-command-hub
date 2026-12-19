@@ -115,12 +115,54 @@ Instead, the product dashboard is version-controlled in
     `https://eu.posthog.com`).
 
 Applying the spec creates or updates the managed **FM27 Activation & Retention**
-dashboard and its tiles in place using stable metadata tags (`fm27-managed`,
+dashboard and its tiles in place (covering activation funnels, import
+reliability and failure reasons, squad view activation breakdowns, demo club
+conversion, cookieless return buckets, repeat syncs, PWA adoption, share-link
+conversions, and core navigation) using stable metadata tags (`fm27-managed`,
 `fm27-dashboard:*`, `fm27-tile:*`), pins it as the default dashboard, unpins
 starter dashboard `1215017`, and preserves dashboard `1215047` untouched. Unit
 tests (`src/utils/posthogDashboards.test.ts`) validate every event and breakdown
 property against `ANALYTICS_EVENT_CATALOG` and never perform mutating API calls
 during `npm test` or CI.
+
+#### Automated GitHub Actions sync and manual dispatch runbook
+
+`.github/workflows/posthog-dashboard-sync.yml` keeps PostHog EU project `401618`
+in sync automatically:
+
+- **Automatic trigger:** Runs on `push` to `main` whenever
+  `config/posthog-dashboards.json`, `scripts/sync-posthog-dashboards.mjs`,
+  `scripts/lib/posthog-dashboard-spec.mjs`, or
+  `.github/workflows/posthog-dashboard-sync.yml` changes.
+- **Always dry-run first:** Every run executes `npm run posthog:sync -- --dry-run`
+  and writes the planned operations to `GITHUB_STEP_SUMMARY`.
+- **Secret-gated apply:** Runs `npm run posthog:sync -- --apply` only when
+  `POSTHOG_PERSONAL_API_KEY` is configured in repository secrets (and
+  `dry_run` is `false` on manual dispatches). On forks or repositories without
+  the secret, `--apply` is skipped cleanly with exit code `0`.
+
+**GitHub Actions secret setup (one-time):**
+
+1. In PostHog EU (`https://eu.posthog.com`), create a personal API key (`phx_...`)
+   scoped for dashboard and insight write access on project `401618`.
+2. In GitHub, open **Settings -> Secrets and variables -> Actions -> Secrets**
+   and add a repository secret named `POSTHOG_PERSONAL_API_KEY` containing that
+   key. Never commit the key to the repository or expose it to Vite/browser
+   bundles.
+3. Optional: add repository variables `POSTHOG_PROJECT_ID` (defaults to `401618`)
+   or `POSTHOG_APP_HOST` (defaults to `https://eu.posthog.com`) under
+   **Settings -> Secrets and variables -> Actions -> Variables** if targeting a
+   different project or host.
+
+**Manual dispatch runbook:**
+
+1. Open **Actions -> PostHog Dashboard Sync -> Run workflow** on `main`.
+2. Keep `dry_run` checked (`true`, default) to preview planned operations without
+   network writes, or uncheck `dry_run` (`false`) to reconcile PostHog EU project
+   `401618` immediately.
+3. Inspect the workflow **Summary** (`GITHUB_STEP_SUMMARY`) to verify created/updated
+   tiles, pinned managed dashboard, unpinned starter dashboard `1215017`, and
+   preserved dashboard `1215047`.
 
 The first-party error report (`POST /api/fm27/client-error`) follows the same
 unified privacy gate. `sendErrorReport()` in `src/utils/errorReport.ts` checks
@@ -218,6 +260,9 @@ on unless the browser also sends a privacy signal.
   specification validated against `ANALYTICS_EVENT_CATALOG`.
 - `scripts/sync-posthog-dashboards.mjs` — idempotent PostHog EU dashboard sync
   CLI (`--dry-run` default with zero network writes; `--apply` to reconcile).
+- `.github/workflows/posthog-dashboard-sync.yml` — automated GitHub Actions
+  workflow running `--dry-run` on every run and secret-gated `--apply` on pushes
+  to `main` or manual `workflow_dispatch`.
 - `src/utils/posthogDashboards.test.ts` — validates every queried event and
   breakdown property against `ANALYTICS_EVENT_CATALOG` and rejects disabled
   cookieless events or person-based `RetentionQuery` definitions.

@@ -106,7 +106,7 @@ function makeMatch(overrides: Partial<MatchLogEntry> = {}): MatchLogEntry {
 function installInMemoryChronicleDb(
   initialChapters: ChronicleChapter[] = [],
   initialSnapshots: SaveHistoryPoint[] = [],
-  options: { failPut?: () => boolean } = {},
+  options: { failPut?: () => boolean; failDelete?: () => boolean } = {},
 ): () => void {
   const stores = new Map<string, Map<string, unknown>>([
     [SAVE_CACHE_STORE, new Map()],
@@ -170,6 +170,14 @@ function installInMemoryChronicleDb(
         }),
       delete: (k: string) =>
         makeReq(() => {
+          if (options.failDelete?.()) {
+            const err = new DOMException('Simulated delete failure', 'UnknownError');
+            if (tx) {
+              tx.error = err;
+              tx.failed = true;
+            }
+            throw err;
+          }
           map.delete(String(k));
           return undefined;
         }),
@@ -1521,6 +1529,186 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
       });
     } finally {
       URL.createObjectURL = origCreateObjectURLForTest;
+    }
+  });
+
+  test('R565: chapter save, create, delete, undo restore, reorder, and export failures report to Sentry and failure telemetry', async () => {
+    const sentryCalls: Array<{ exception: unknown; context?: { tags?: Record<string, string> } }> =
+      [];
+    const posthogCalls: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    const feedbackMessages: Array<{
+      text: string;
+      tone: string;
+      action?: { run: () => void | Promise<void> };
+    }> = [];
+    const { subscribeFeedback } = await import('../utils/feedbackBus');
+    const unsubscribe = subscribeFeedback((m) =>
+      feedbackMessages.push({ text: m.text, tone: m.tone, action: m.action }),
+    );
+
+    const origCreateObjectURL = URL.createObjectURL;
+    let shouldFailPut = false;
+    let shouldFailDelete = false;
+
+    const ch1: ChronicleChapter = {
+      id: 'ch-r565-1',
+      clubScope: 'ajax',
+      kicker: 'Season 1',
+      title: 'Opening Run',
+      pullQuote: '',
+      body: 'Secret chapter narrative',
+      startDate: '01/08/2026',
+      endDate: '31/12/2026',
+      sortOrder: 0,
+      createdAt: '2026-08-01T10:00:00.000Z',
+      updatedAt: '2026-12-31T10:00:00.000Z',
+    };
+    const ch2: ChronicleChapter = {
+      ...ch1,
+      id: 'ch-r565-2',
+      title: 'Title Push',
+      sortOrder: 1,
+    };
+
+    restoreDb = installInMemoryChronicleDb([ch1, ch2], [], {
+      failPut: () => shouldFailPut,
+      failDelete: () => shouldFailDelete,
+    });
+
+    try {
+      await initTelemetry(
+        {
+          sentryDsn: 'https://public@o123.ingest.sentry.io/456',
+          posthogKey: 'phc_r565_chronicle',
+        },
+        {
+          loadSentry: async () => ({
+            init: () => {},
+            captureException: (exception, context) => {
+              sentryCalls.push({ exception, context });
+            },
+          }),
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              posthogCalls.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      render(
+        <WorkspaceSessionProvider isDemoMode={false} clubKey="club:ajax" sessionResetNonce={1}>
+          <SaveChroniclePanel
+            clubName="Ajax"
+            saveDate="18/05/2027"
+            players={[makePlayer()]}
+            matches={[makeMatch()]}
+            refreshToken="r565-failures"
+          />
+        </WorkspaceSessionProvider>,
+      );
+
+      await waitFor(() => {
+        assert.equal((screen.getByLabelText('Title') as HTMLInputElement).value, 'Opening Run');
+      });
+
+      const flushTx = async () => {
+        await new Promise((r) => setTimeout(r, 15));
+        await harness.flushMicrotasks(8);
+      };
+
+      // 1. Save chapter failure (blur dirty title)
+      shouldFailPut = true;
+      fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Edited Title' } });
+      await act(async () => {
+        fireEvent.blur(screen.getByLabelText('Title'));
+        await flushTx();
+      });
+
+      // 2. Create chapter failure
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Add Chapter/i }));
+        await flushTx();
+      });
+
+      // 3. Reorder failure (first allow draft save if needed, then fail reorder put)
+      shouldFailPut = false;
+      await act(async () => {
+        fireEvent.blur(screen.getByLabelText('Title'));
+        await flushTx();
+      });
+      shouldFailPut = true;
+      await act(async () => {
+        fireEvent.click(screen.getAllByRole('button', { name: /Move .* down/i })[0]);
+        await flushTx();
+      });
+
+      // 4. Delete chapter failure
+      shouldFailDelete = true;
+      await act(async () => {
+        fireEvent.click(screen.getAllByRole('button', { name: /Delete /i })[0]);
+        await flushTx();
+      });
+
+      // 5. Delete succeeds, then Undo restore fails
+      shouldFailDelete = false;
+      shouldFailPut = true;
+      await act(async () => {
+        fireEvent.click(screen.getAllByRole('button', { name: /Delete /i })[0]);
+        await flushTx();
+      });
+      const undoMsg = [...feedbackMessages].reverse().find((m) => m.action);
+      assert.ok(undoMsg?.action, 'Expected undo action after chapter delete');
+      await act(async () => {
+        await undoMsg.action!.run();
+        await flushTx();
+      });
+
+      // 6. Export download failure
+      URL.createObjectURL = () => {
+        throw new Error('Blob URL blocked');
+      };
+      fireEvent.click(screen.getByRole('button', { name: /Export Chronicle HTML/i }));
+
+      const stages = sentryCalls.map((c) => `${c.context?.tags?.scope}:${c.context?.tags?.stage}`);
+      assert.ok(stages.includes('save_chronicle.storage:save_chapter'));
+      assert.ok(stages.includes('save_chronicle.storage:create_chapter'));
+      assert.ok(stages.includes('save_chronicle.storage:reorder_chapters'));
+      assert.ok(stages.includes('save_chronicle.storage:delete_chapter'));
+      assert.ok(stages.includes('save_chronicle.storage:undo_restore_chapter'));
+      assert.ok(stages.includes('save_chronicle.export:download'));
+
+      assert.ok(
+        posthogCalls.some(
+          (e) =>
+            e.event === 'report_export_failed' &&
+            e.properties?.report_kind === 'save_chronicle' &&
+            e.properties?.format === 'html',
+        ),
+      );
+      assert.ok(
+        posthogCalls.some(
+          (e) =>
+            e.event === 'storage_write_failed' &&
+            e.properties?.store === 'save_chronicle' &&
+            e.properties?.operation === 'delete',
+        ),
+      );
+
+      const serialized = JSON.stringify({
+        messages: sentryCalls.map((c) => (c.exception as Error).message),
+        events: posthogCalls,
+      });
+      assert.doesNotMatch(serialized, /Ajax|Opening Run|Secret chapter narrative/i);
+    } finally {
+      unsubscribe();
+      URL.createObjectURL = origCreateObjectURL;
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
     }
   });
 });

@@ -280,6 +280,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
         posthogHostOrigin: resolvePostHogHostOrigin(config.posthogHost),
         posthogHostMismatch: Boolean(config.posthogHostMismatchWarning),
         sentryEnabled: Boolean((options.sentryRuntime ?? getServerSentryRuntime())?.enabled),
+        sentryRelease: config.sentryRelease ?? null,
       },
     });
   });

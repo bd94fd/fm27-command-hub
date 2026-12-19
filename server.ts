@@ -311,6 +311,18 @@ export function collectStartupTelemetryWarnings(
   return warnings;
 }
 
+export function assertRequiredServerTelemetry(
+  config: Pick<ServerConfig, 'nodeEnv' | 'sentryDsn' | 'requireSentryDsn'>,
+  sentryRuntime?: Pick<ServerSentryRuntime, 'enabled'>,
+): void {
+  const sentryEnabled = sentryRuntime ? sentryRuntime.enabled : Boolean(config.sentryDsn);
+  if (config.requireSentryDsn && !sentryEnabled) {
+    throw new Error(
+      '[telemetry] REQUIRE_SENTRY_DSN is enabled, but SENTRY_DSN is unset or server Sentry failed to initialize. Configure SENTRY_DSN for fm27-command-hub-server (never reuse VITE_SENTRY_DSN).',
+    );
+  }
+}
+
 export function logStartupTelemetryWarnings(
   config: Pick<ServerConfig, 'nodeEnv' | 'posthogHostMismatchWarning' | 'sentryDsn'>,
   sentryRuntime?: Pick<ServerSentryRuntime, 'enabled'>,
@@ -340,6 +352,7 @@ export async function startServer(options: StartServerOptions = {}): Promise<Sta
   const shutdownPostHog = options.shutdownPostHog ?? shutdownPostHogLogs;
   const exit = options.exit ?? ((code: number) => process.exit(code));
 
+  assertRequiredServerTelemetry(config, sentryRuntime);
   logStartupTelemetryWarnings(config, sentryRuntime);
   const app = await createApp({
     config,

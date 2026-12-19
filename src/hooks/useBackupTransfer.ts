@@ -5,6 +5,7 @@
 
 import { useCallback, useRef, useState, type ChangeEvent } from 'react';
 import { emitFeedback } from '../utils/feedbackBus';
+import { captureEvent, captureException, reportWorkflowFailure } from '../utils/telemetry';
 import type {
   BackupComparisonSummary,
   BackupCommitGuards,
@@ -64,6 +65,8 @@ export interface LazyBackupControllerBridgeDeps {
   loadController: () => Promise<LazyBackupController>;
   onImportFailed: () => (reason: BackupImportErrorCode) => void;
   notifyFeedback?: typeof emitFeedback;
+  captureException?: typeof captureException;
+  captureEvent?: typeof captureEvent;
 }
 
 /**
@@ -74,6 +77,8 @@ export function createLazyBackupControllerBridge({
   loadController,
   onImportFailed,
   notifyFeedback = emitFeedback,
+  captureException: captureExceptionFn = captureException,
+  captureEvent: captureEventFn = captureEvent,
 }: LazyBackupControllerBridgeDeps) {
   let controllerPromise: Promise<LazyBackupController> | null = null;
 
@@ -92,12 +97,27 @@ export function createLazyBackupControllerBridge({
     return controllerPromise;
   };
 
+  const reportLoadFailure = (
+    scope: 'backup.export' | 'backup.restore',
+    eventName: 'campaign_backup_export_failed' | 'campaign_backup_restore_failed',
+    error: unknown,
+  ) =>
+    reportWorkflowFailure({
+      scope,
+      stage: 'runtime_load_failed',
+      error,
+      event: { name: eventName, properties: { reason: 'runtime_load_failed' } },
+      captureExceptionFn,
+      captureEventFn,
+    });
+
   const exportBackup = async (): Promise<void> => {
     let controller: LazyBackupController;
     try {
       controller = await ensureController();
     } catch (err) {
       console.warn('Failed to load FM27 backup runtime for export:', err);
+      reportLoadFailure('backup.export', 'campaign_backup_export_failed', err);
       notifyFeedback({
         text: 'Could not export campaign backup. Please try again.',
         tone: 'error',
@@ -118,6 +138,7 @@ export function createLazyBackupControllerBridge({
       (controller) => controller.importBackup(syntheticEvent),
       (err) => {
         console.warn('Failed to load FM27 backup runtime for import:', err);
+        reportLoadFailure('backup.restore', 'campaign_backup_restore_failed', err);
         onImportFailed()('runtime_load_failed');
       },
     );
@@ -129,6 +150,7 @@ export function createLazyBackupControllerBridge({
       controller = await ensureController();
     } catch (err) {
       console.warn('Failed to load FM27 backup runtime for restore:', err);
+      reportLoadFailure('backup.restore', 'campaign_backup_restore_failed', err);
       onImportFailed()('runtime_load_failed');
       return;
     }

@@ -70,6 +70,7 @@ describe('server routes & JSON 404', () => {
       posthogHostOrigin: 'https://eu.i.posthog.com',
       posthogHostMismatch: false,
       sentryEnabled: false,
+      sentryRelease: null,
     });
 
     const notFoundRes = await fetch(`${srv.baseUrl}/api/non-existent-endpoint`);
@@ -86,6 +87,7 @@ describe('server routes & JSON 404', () => {
       POSTHOG_HOST: 'https://eu.i.posthog.com/path?ignored=1',
       VITE_POSTHOG_HOST: 'https://us.i.posthog.com',
       SENTRY_DSN: 'https://secretkey@o1.ingest.de.sentry.io/4512606756012112',
+      RENDER_GIT_COMMIT: 'AEF093B885F91234567890ABCDEF1234567890AB',
     } as NodeJS.ProcessEnv);
     const app = await createApp({
       config,
@@ -114,6 +116,7 @@ describe('server routes & JSON 404', () => {
       posthogHostOrigin: 'https://eu.i.posthog.com',
       posthogHostMismatch: true,
       sentryEnabled: true,
+      sentryRelease: 'aef093b885f9',
     });
   });
 

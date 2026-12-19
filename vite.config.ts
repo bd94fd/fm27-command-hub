@@ -17,20 +17,18 @@ export default defineConfig(({ command, mode }) => {
     process.env.NODE_ENV = 'production';
   }
 
-  // Derive a SAFE_SENTRY_RELEASE_RE-compliant client release identifier from platform
-  // commit SHAs when VITE_SENTRY_RELEASE / VITE_APP_VERSION are unset.
+  // Derive a 12-char lowercase commit-SHA Sentry release (matching server/config.ts
+  // and CI/release source-map uploads) unless explicitly overridden.
   const resolvedRelease = normalizeSentryRelease(
     process.env.VITE_SENTRY_RELEASE ||
-      process.env.VITE_APP_VERSION ||
       process.env.SENTRY_RELEASE ||
       process.env.RENDER_GIT_COMMIT ||
       process.env.VERCEL_GIT_COMMIT_SHA ||
-      process.env.GITHUB_SHA,
+      process.env.GITHUB_SHA ||
+      process.env.VITE_APP_VERSION,
   );
   if (command === 'build' && resolvedRelease) {
-    if (!process.env.VITE_SENTRY_RELEASE) {
-      process.env.VITE_SENTRY_RELEASE = resolvedRelease;
-    }
+    process.env.VITE_SENTRY_RELEASE = resolvedRelease;
     if (!process.env.VITE_APP_VERSION) {
       process.env.VITE_APP_VERSION = resolvedRelease;
     }

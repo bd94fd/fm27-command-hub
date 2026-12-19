@@ -635,6 +635,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     e.target.value = '';
     if (files.length === 0 || !onImportScoutingTargets || isImportingScouting) return;
     setIsImportingScouting(true);
+    let outerFileFormat: 'csv' | 'html' | 'htm' | 'rtf' | 'txt' = 'txt';
     try {
       const [
         {
@@ -644,7 +645,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
         },
         { trackImportStarted },
         { trackFeatureOpen },
-        { captureEvent },
+        { captureEvent, reportWorkflowFailure },
         { resolveSquadViewFileFormat, trackSquadViewImported },
       ] = await Promise.all([
         import('../../utils/fmFileImporter'),
@@ -653,6 +654,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
         import('../../utils/telemetry'),
         import('../../utils/returnSignals'),
       ]);
+      outerFileFormat = files[0] ? resolveSquadViewFileFormat(files[0].name) : 'txt';
       let mergedTargets: RecruitmentTarget[] = [];
       const failedFiles: Array<{ name: string; reason: string }> = [];
       const parsedFileSummaries: Array<{
@@ -663,6 +665,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
       }> = [];
       for (const file of files) {
         const fileFormat = resolveSquadViewFileFormat(file.name);
+        outerFileFormat = fileFormat;
         trackImportStarted({
           fileKind: 'squad_view',
           entryPoint: 'file_ingest',
@@ -695,10 +698,19 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
             hasWages: parsed.hasWagesSynced,
           });
           mergedTargets = mergeRecruitmentTargetsByName(mergedTargets, mapped);
-        } catch {
-          captureEvent('squad_view_import_failed', {
-            file_format: fileFormat,
-            failure_reason: 'parse_error',
+        } catch (err) {
+          reportWorkflowFailure({
+            scope: 'recruitment.shortlist_import',
+            stage: 'parse_file',
+            error: err,
+            context: { fileType: fileFormat },
+            event: {
+              name: 'squad_view_import_failed',
+              properties: {
+                file_format: fileFormat,
+                failure_reason: 'parse_error',
+              },
+            },
           });
           failedFiles.push({ name: file.name, reason: 'could not be read' });
         }
@@ -750,7 +762,26 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
       const label = mergedTargets.length === 1 ? '1 target' : `${mergedTargets.length} targets`;
       const suffix = failedFiles.length > 0 ? ` Skipped: ${formatFailures()}.` : '';
       feedback.success(`Imported ${label} into Recruitment Shortlist.${suffix}`);
-    } catch {
+    } catch (err) {
+      void import('../../utils/telemetry')
+        .then(({ reportWorkflowFailure }) => {
+          reportWorkflowFailure({
+            scope: 'recruitment.shortlist_import',
+            stage: 'unexpected_error',
+            error: err,
+            context: { fileType: outerFileFormat },
+            event: {
+              name: 'squad_view_import_failed',
+              properties: {
+                file_format: outerFileFormat,
+                failure_reason: 'unexpected_error',
+              },
+            },
+          });
+        })
+        .catch(() => {
+          // Telemetry fallback must never interrupt UI error feedback.
+        });
       feedback.error('Could not import the selected scouting view files. Please try again.');
     } finally {
       setIsImportingScouting(false);

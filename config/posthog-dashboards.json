@@ -16,7 +16,7 @@
     {
       "slug": "fm27-activation-retention",
       "name": "FM27 Activation & Retention",
-      "description": "Cookieless activation funnel, import reliability, demo club conversion, on-device return buckets, repeat syncs, and core navigation backed strictly by ANALYTICS_EVENT_CATALOG.",
+      "description": "Cookieless activation funnels, import reliability and failure reasons, squad view activation breakdowns, demo club conversion, on-device return buckets, repeat syncs, PWA adoption, share-link conversions, and core navigation backed strictly by ANALYTICS_EVENT_CATALOG.",
       "pinned": true,
       "tags": ["fm27-managed", "fm27-dashboard:fm27-activation-retention"],
       "tiles": [
@@ -597,6 +597,396 @@
                 "breakdowns": [
                   {
                     "property": "feature",
+                    "type": "event"
+                  }
+                ]
+              },
+              "trendsFilter": {
+                "display": "ActionsBarValue",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-import-failures-fm-save-by-reason",
+          "name": "Import failures: FM save failure reasons",
+          "description": "Breaks down fm_save_import_failed by reason.",
+          "tags": ["fm27-managed", "fm27-tile:fm27-import-failures-fm-save-by-reason"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "fm_save_import_failed",
+                  "name": "FM save import failed",
+                  "math": "total"
+                }
+              ],
+              "breakdownFilter": {
+                "breakdown_type": "event",
+                "breakdowns": [
+                  {
+                    "property": "reason",
+                    "type": "event"
+                  }
+                ]
+              },
+              "trendsFilter": {
+                "display": "ActionsBarValue",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-import-failures-squad-view-by-reason",
+          "name": "Import failures: Squad view failure reasons",
+          "description": "Breaks down squad_view_import_failed by failure_reason.",
+          "tags": ["fm27-managed", "fm27-tile:fm27-import-failures-squad-view-by-reason"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "squad_view_import_failed",
+                  "name": "Squad view import failed",
+                  "math": "total"
+                }
+              ],
+              "breakdownFilter": {
+                "breakdown_type": "event",
+                "breakdowns": [
+                  {
+                    "property": "failure_reason",
+                    "type": "event"
+                  }
+                ]
+              },
+              "trendsFilter": {
+                "display": "ActionsBarValue",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-squad-view-imports-from-demo",
+          "name": "Squad view activation: Demo-to-real squad view conversions",
+          "description": "Breaks down squad_view_imported by from_demo.",
+          "tags": ["fm27-managed", "fm27-tile:fm27-squad-view-imports-from-demo"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "squad_view_imported",
+                  "name": "Squad view imported",
+                  "math": "total"
+                }
+              ],
+              "breakdownFilter": {
+                "breakdown_type": "event",
+                "breakdowns": [
+                  {
+                    "property": "from_demo",
+                    "type": "event"
+                  }
+                ]
+              },
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-squad-view-imports-by-destination",
+          "name": "Squad view activation: Imports by destination",
+          "description": "Breaks down squad_view_imported by destination.",
+          "tags": ["fm27-managed", "fm27-tile:fm27-squad-view-imports-by-destination"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "squad_view_imported",
+                  "name": "Squad view imported",
+                  "math": "total"
+                }
+              ],
+              "breakdownFilter": {
+                "breakdown_type": "event",
+                "breakdowns": [
+                  {
+                    "property": "destination",
+                    "type": "event"
+                  }
+                ]
+              },
+              "trendsFilter": {
+                "display": "ActionsBarValue",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-pwa-install-lifecycle",
+          "name": "PWA adoption: Prompt available, installed, and banner dismissed",
+          "description": "Tracks pwa_install_prompt_available, pwa_app_installed, and pwa_install_banner_dismissed totals.",
+          "tags": ["fm27-managed", "fm27-tile:fm27-pwa-install-lifecycle"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "pwa_install_prompt_available",
+                  "name": "Install prompt available",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "pwa_app_installed",
+                  "name": "PWA app installed",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "pwa_install_banner_dismissed",
+                  "name": "Install banner dismissed",
+                  "math": "total"
+                }
+              ],
+              "trendsFilter": {
+                "display": "ActionsLineGraph",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-pwa-install-prompt-outcomes",
+          "name": "PWA adoption: Install prompt outcomes",
+          "description": "Breaks down pwa_install_prompt_outcome by outcome.",
+          "tags": ["fm27-managed", "fm27-tile:fm27-pwa-install-prompt-outcomes"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "pwa_install_prompt_outcome",
+                  "name": "Install prompt outcome",
+                  "math": "total"
+                }
+              ],
+              "breakdownFilter": {
+                "breakdown_type": "event",
+                "breakdowns": [
+                  {
+                    "property": "outcome",
+                    "type": "event"
+                  }
+                ]
+              },
+              "trendsFilter": {
+                "display": "ActionsBarValue",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-pwa-standalone-sessions",
+          "name": "PWA adoption: Standalone vs browser sessions",
+          "description": "Breaks down session_started by is_pwa_standalone.",
+          "tags": ["fm27-managed", "fm27-tile:fm27-pwa-standalone-sessions"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "session_started",
+                  "name": "Session started",
+                  "math": "total"
+                }
+              ],
+              "breakdownFilter": {
+                "breakdown_type": "event",
+                "breakdowns": [
+                  {
+                    "property": "is_pwa_standalone",
+                    "type": "event"
+                  }
+                ]
+              },
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-share-links-shared-vs-converted",
+          "name": "Share conversion: Links shared vs share-link conversions",
+          "description": "Daily totals comparing club_summary_link_shared against share_link_converted.",
+          "tags": ["fm27-managed", "fm27-tile:fm27-share-links-shared-vs-converted"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "club_summary_link_shared",
+                  "name": "Club summary link shared",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "share_link_converted",
+                  "name": "Share link converted",
+                  "math": "total"
+                }
+              ],
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-share-link-conversions-by-mode",
+          "name": "Share conversion: Conversions by shared view mode",
+          "description": "Breaks down share_link_converted by mode.",
+          "tags": ["fm27-managed", "fm27-tile:fm27-share-link-conversions-by-mode"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "share_link_converted",
+                  "name": "Share link converted",
+                  "math": "total"
+                }
+              ],
+              "breakdownFilter": {
+                "breakdown_type": "event",
+                "breakdowns": [
+                  {
+                    "property": "mode",
+                    "type": "event"
+                  }
+                ]
+              },
+              "trendsFilter": {
+                "display": "ActionsBarValue",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-share-link-conversions-by-action",
+          "name": "Share conversion: Conversions by entry action",
+          "description": "Breaks down share_link_converted by action.",
+          "tags": ["fm27-managed", "fm27-tile:fm27-share-link-conversions-by-action"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "share_link_converted",
+                  "name": "Share link converted",
+                  "math": "total"
+                }
+              ],
+              "breakdownFilter": {
+                "breakdown_type": "event",
+                "breakdowns": [
+                  {
+                    "property": "action",
                     "type": "event"
                   }
                 ]

@@ -59,7 +59,7 @@ import {
   shareReportLink,
 } from '../utils/reportDelivery';
 import type { FeedbackTone } from '../utils/feedbackBus';
-import { captureEvent } from '../utils/telemetry';
+import { captureEvent, reportWorkflowFailure } from '../utils/telemetry';
 import { useCurrency } from '../context/CurrencyContext';
 import { DEFAULT_CURRENCY_SYMBOL, resolveCurrencySymbol } from '../utils/formatting';
 import { MobileSheetFrame } from './MobileSheetFrame';
@@ -1017,6 +1017,41 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
     });
   };
 
+  const reportExportFailure = (
+    format: 'html' | 'markdown' | 'csv' | 'png' | 'print',
+    stage: 'prepare' | 'download' | 'render' | 'print',
+    error?: unknown,
+  ) =>
+    reportWorkflowFailure({
+      scope: 'report.export',
+      stage,
+      ...(error !== undefined
+        ? { error }
+        : { message: `Report export ${stage} failed (${kind}, ${format})` }),
+      context: { operation: kind, fileType: format },
+      event: {
+        name: 'report_export_failed',
+        properties: { report_kind: kind, format, stage },
+      },
+    });
+
+  const reportShareLinkFailure = (
+    reason: 'payload_too_large' | 'share_failed' | 'copy_failed',
+    error?: unknown,
+  ) =>
+    reportWorkflowFailure({
+      scope: 'report.share_link',
+      stage: reason,
+      ...(error !== undefined
+        ? { error }
+        : { message: `Share link ${reason} (${activeLinkMode})` }),
+      context: { operation: kind, mode: activeLinkMode },
+      event: {
+        name: 'share_link_failed',
+        properties: { mode: activeLinkMode, reason },
+      },
+    });
+
   const handleExportStandaloneHtml = async () => {
     if (!isActiveReportReady) return;
     const isChronicle = kind === 'save_chronicle';
@@ -1046,9 +1081,11 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
         captureEvent('report_exported', { report_kind: kind, format: 'html' });
         notify(`${REPORT_LABELS[kind]} HTML saved.`);
       } else {
+        reportExportFailure('html', 'download');
         notify('Could not save the HTML file in this browser.', 'error');
       }
-    } catch {
+    } catch (err) {
+      reportExportFailure('html', 'prepare', err);
       notify(`Could not prepare the ${REPORT_LABELS[kind]} HTML export.`, 'error');
     } finally {
       setBusy(null);
@@ -1084,9 +1121,11 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
         captureEvent('report_exported', { report_kind: kind, format: 'markdown' });
         notify(`${REPORT_LABELS[kind]} Markdown saved.`);
       } else {
+        reportExportFailure('markdown', 'download');
         notify('Could not save the Markdown file in this browser.', 'error');
       }
-    } catch {
+    } catch (err) {
+      reportExportFailure('markdown', 'prepare', err);
       notify(`Could not prepare the ${REPORT_LABELS[kind]} Markdown export.`, 'error');
     } finally {
       setBusy(null);
@@ -1102,6 +1141,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
       captureEvent('report_exported', { report_kind: kind, format: 'csv' });
       notify(`${REPORT_LABELS[kind]} CSV saved.`);
     } else {
+      reportExportFailure('csv', 'download');
       notify('Could not save the CSV in this browser.', 'error');
     }
   };
@@ -1115,8 +1155,12 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
         captureEvent('report_exported', { report_kind: kind, format: 'png' });
         notify(`${REPORT_LABELS[kind]} card saved as PNG.`);
       } else {
+        reportExportFailure('png', 'render');
         notify('Could not build the PNG in this browser.', 'error');
       }
+    } catch (err) {
+      reportExportFailure('png', 'render', err);
+      notify('Could not build the PNG in this browser.', 'error');
     } finally {
       setBusy(null);
     }
@@ -1130,6 +1174,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
       captureEvent('report_exported', { report_kind: kind, format: 'print' });
       notify('Print sheet ready. Choose Save as PDF to keep a copy.');
     } else {
+      reportExportFailure('print', 'print');
       notify('This browser would not open the print sheet.', 'error');
     }
   };
@@ -1140,6 +1185,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
     try {
       const { token } = shareEncodeResult;
       if (!token) {
+        reportShareLinkFailure('payload_too_large');
         notify('This summary is too large to put in a link.', 'error');
         return;
       }
@@ -1155,8 +1201,13 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
       }
       if (outcome === 'shared') notify(linkMeta.sharedToast);
       else if (outcome === 'copied') notify(linkMeta.copiedToast);
-      else if (outcome === 'failed')
+      else if (outcome === 'failed') {
+        reportShareLinkFailure('share_failed');
         notify('Could not copy the link. Select it below instead.', 'error');
+      }
+    } catch (err) {
+      reportShareLinkFailure('share_failed', err);
+      notify('Could not copy the link. Select it below instead.', 'error');
     } finally {
       setBusy(null);
     }
@@ -1168,6 +1219,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
     if (ok) {
       notify('Link copied.');
     } else {
+      reportShareLinkFailure('copy_failed');
       notify('Could not copy the link. Select it instead.', 'error');
     }
   };

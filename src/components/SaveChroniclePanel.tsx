@@ -47,7 +47,7 @@ import {
 import { buildSeasonRecapReport, type SeasonRecapLeagueSnapshot } from '../utils/seasonRecapAwards';
 import { downloadTextFile } from '../utils/reportDelivery';
 import { feedback } from '../utils/feedbackBus';
-import { captureEvent } from '../utils/telemetry';
+import { captureEvent, reportWorkflowFailure } from '../utils/telemetry';
 import { MISSING_VALUE } from '../utils/formatting';
 import { parseSaveDateMs } from '../utils/saveJourneyTimeline';
 import { SectionHeading } from './ui/SectionHeading';
@@ -71,6 +71,20 @@ const MILESTONE_TONE_TO_SEMANTIC: Readonly<Record<ChronicleMilestoneTone, Semant
   rose: 'critical',
   slate: 'neutral',
 };
+
+const reportChronicleStorageFailure = (
+  stage: string,
+  operation: 'put' | 'delete' | 'restore' | 'reorder',
+) =>
+  reportWorkflowFailure({
+    scope: 'save_chronicle.storage',
+    stage,
+    message: `Save chronicle ${stage} failed in browser storage`,
+    event: {
+      name: 'storage_write_failed',
+      properties: { store: 'save_chronicle', operation },
+    },
+  });
 
 export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
   clubName,
@@ -265,6 +279,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
         return stamped;
       }
       setSaveState('dirty');
+      reportChronicleStorageFailure('save_chapter', 'put');
       feedback.error('Could not save chapter in browser storage.');
       return null;
     },
@@ -310,6 +325,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
       setSaveState('saved');
       feedback.success('Chapter added to Save Chronicle.');
     } else {
+      reportChronicleStorageFailure('create_chapter', 'put');
       feedback.error('Could not create chapter in browser storage.');
     }
   };
@@ -322,6 +338,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
 
     const ok = await chronicleStorage.deleteChapter(id);
     if (!ok) {
+      reportChronicleStorageFailure('delete_chapter', 'delete');
       feedback.error('Could not delete chapter from browser storage.');
       return;
     }
@@ -352,11 +369,13 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
       undone = true;
       const restored = await chronicleStorage.putChapter(deletedChapter);
       if (!restored) {
+        reportChronicleStorageFailure('undo_restore_chapter', 'restore');
         feedback.error('Could not restore chapter in browser storage.');
         return;
       }
       const reordered = await chronicleStorage.saveChaptersOrder(clubName, previousOrderIds);
       if (!reordered) {
+        reportChronicleStorageFailure('undo_reorder_chapters', 'reorder');
         feedback.error('Chapter restored, but original order could not be saved.');
       }
       setChapters((prev) => {
@@ -392,6 +411,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
       withOrder.map((c) => c.id),
     );
     if (!ok) {
+      reportChronicleStorageFailure('reorder_chapters', 'reorder');
       feedback.error('Could not save chapter order.');
     }
   };
@@ -449,6 +469,16 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
       captureEvent('report_exported', { report_kind: 'save_chronicle', format });
       feedback.success(`Save Chronicle ${label} exported.`);
     } else {
+      reportWorkflowFailure({
+        scope: 'save_chronicle.export',
+        stage: 'download',
+        message: `Save Chronicle ${format} export failed`,
+        context: { operation: 'save_chronicle', fileType: format },
+        event: {
+          name: 'report_export_failed',
+          properties: { report_kind: 'save_chronicle', format, stage: 'download' },
+        },
+      });
       feedback.error(`Could not export the Save Chronicle ${label} in this browser.`);
     }
   };

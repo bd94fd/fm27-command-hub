@@ -1,0 +1,95 @@
+name: PostHog Dashboard Sync
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'config/posthog-dashboards.json'
+      - 'scripts/sync-posthog-dashboards.mjs'
+      - 'scripts/lib/posthog-dashboard-spec.mjs'
+      - '.github/workflows/posthog-dashboard-sync.yml'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Preview planned PostHog dashboard operations without applying changes
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  sync-dashboards:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: '.nvmrc'
+
+      - name: Run PostHog dashboard sync dry-run
+        env:
+          POSTHOG_PROJECT_ID: ${{ vars.POSTHOG_PROJECT_ID }}
+          POSTHOG_APP_HOST: ${{ vars.POSTHOG_APP_HOST }}
+        run: |
+          set -euo pipefail
+          REPORT_FILE="${RUNNER_TEMP}/posthog-sync-dry-run.txt"
+          npm run posthog:sync -- --dry-run | tee "$REPORT_FILE"
+          {
+            echo "## PostHog Dashboard Sync — Dry Run"
+            echo ""
+            echo '```text'
+            cat "$REPORT_FILE"
+            echo '```'
+            echo ""
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Apply PostHog dashboard sync (when configured)
+        env:
+          POSTHOG_PERSONAL_API_KEY: ${{ secrets.POSTHOG_PERSONAL_API_KEY }}
+          POSTHOG_PROJECT_ID: ${{ vars.POSTHOG_PROJECT_ID }}
+          POSTHOG_APP_HOST: ${{ vars.POSTHOG_APP_HOST }}
+          EVENT_NAME: ${{ github.event_name }}
+          DRY_RUN_INPUT: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$DRY_RUN_INPUT" = "true" ]; then
+            echo "PostHog dashboard apply skipped (workflow_dispatch dry_run=true)."
+            {
+              echo "## PostHog Dashboard Sync — Apply"
+              echo ""
+              echo "Skipped because manual dispatch requested \`dry_run=true\`."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          if [ -z "$POSTHOG_PERSONAL_API_KEY" ]; then
+            echo "PostHog dashboard apply skipped (POSTHOG_PERSONAL_API_KEY not configured)."
+            {
+              echo "## PostHog Dashboard Sync — Apply"
+              echo ""
+              echo "Skipped because \`POSTHOG_PERSONAL_API_KEY\` is not configured in repository secrets."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          REPORT_FILE="${RUNNER_TEMP}/posthog-sync-apply.txt"
+          npm run posthog:sync -- --apply | tee "$REPORT_FILE"
+          {
+            echo "## PostHog Dashboard Sync — Apply"
+            echo ""
+            echo '```text'
+            cat "$REPORT_FILE"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

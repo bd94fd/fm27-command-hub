@@ -235,6 +235,15 @@ npm run release:notes -- --version=v1.2.3 --output=/tmp/RELEASE_NOTES.md
 Use `--from=<tag>` to choose the starting point, `--to=<ref>` for the end point
 and `--repo-url=<url>` when the remote is not a GitHub HTTPS URL.
 
+## PostHog dashboard sync
+
+PostHog EU project `401618` dashboards are managed declaratively in `config/posthog-dashboards.json` and reconciled by `.github/workflows/posthog-dashboard-sync.yml` (calling `npm run posthog:sync`).
+
+- **Automatic sync on `main`:** Pushes to `main` touching `config/posthog-dashboards.json`, `scripts/sync-posthog-dashboards.mjs`, `scripts/lib/posthog-dashboard-spec.mjs`, or `.github/workflows/posthog-dashboard-sync.yml` always run `npm run posthog:sync -- --dry-run` and publish the plan to `GITHUB_STEP_SUMMARY`, then run `npm run posthog:sync -- --apply` when `POSTHOG_PERSONAL_API_KEY` is configured.
+- **Graceful fork / unconfigured skip:** When `POSTHOG_PERSONAL_API_KEY` is unset (such as on forks or before initial setup), the `--apply` step skips cleanly with exit code `0` and records the skip reason in `GITHUB_STEP_SUMMARY`.
+- **Repository secret setup:** Add `POSTHOG_PERSONAL_API_KEY` (`phx_...` with dashboard and insight write scope) under **Settings -> Secrets and variables -> Actions -> Secrets**. Optional repository variables `POSTHOG_PROJECT_ID` (default `401618`) and `POSTHOG_APP_HOST` (default `https://eu.posthog.com`) may be set under **Actions -> Variables**. Never place personal API keys in browser bundles or committed files.
+- **Manual dispatch runbook:** Trigger **Actions -> PostHog Dashboard Sync -> Run workflow** on `main` with `dry_run: true` (default) to preview changes or `dry_run: false` to apply immediately, then review the step summary. See `docs/privacy-usage-signals.md` for tile catalog and cookieless privacy rules.
+
 ## Bundle budgets
 
 `npm run budget:check` runs after the build in CI and in the release workflow.

@@ -2,8 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type express from 'express';
 import type * as Sentry from '@sentry/node';
-import { logStartupTelemetryWarnings } from '../server.ts';
-import { loadServerConfig } from './config.ts';
+import {
+  assertRequiredServerTelemetry,
+  collectStartupTelemetryWarnings,
+  logStartupTelemetryWarnings,
+} from '../server.ts';
+import { loadServerConfig, parseBooleanEnvFlag } from './config.ts';
 import {
   createServerSentryRuntime,
   scrubServerSentryEventForPrivacy,
@@ -57,6 +61,24 @@ test('loadServerConfig loads optional server Sentry settings with environment-aw
     RENDER_GIT_COMMIT: '8bc6674e34f13f315ccf20000a335b7b41002e1f',
   });
   assert.equal(explicitOverridesGitSha.sentryRelease, 'v2.3.4');
+
+  // Never fall back to VITE_SENTRY_DSN for server reporting
+  const viteOnlyDsn = loadServerConfig({
+    NODE_ENV: 'production',
+    VITE_SENTRY_DSN: 'https://frontend@o1.ingest.de.sentry.io/999',
+  });
+  assert.equal(viteOnlyDsn.sentryDsn, null);
+  assert.equal(viteOnlyDsn.requireSentryDsn, false);
+
+  // REQUIRE_SENTRY_DSN opt-in boolean flag parsing
+  assert.equal(parseBooleanEnvFlag(undefined), false);
+  assert.equal(parseBooleanEnvFlag('false'), false);
+  assert.equal(parseBooleanEnvFlag('0'), false);
+  assert.equal(parseBooleanEnvFlag('true'), true);
+  assert.equal(parseBooleanEnvFlag(' 1 '), true);
+  assert.equal(parseBooleanEnvFlag('YES'), true);
+  assert.equal(loadServerConfig({ REQUIRE_SENTRY_DSN: 'true' }).requireSentryDsn, true);
+  assert.equal(loadServerConfig({ REQUIRE_SENTRY_DSN: 'false' }).requireSentryDsn, false);
 });
 
 test('createServerSentryRuntime is a strict no-op when SENTRY_DSN is unset', async () => {
@@ -369,4 +391,61 @@ test('logStartupTelemetryWarnings warns in production when SENTRY_DSN is unset a
     configuredWarnings.push(msg);
   });
   assert.deepEqual(configuredWarnings, []);
+});
+
+test('collectStartupTelemetryWarnings checks sentryRuntime.enabled or falls back to config.sentryDsn', () => {
+  const prodWithoutDsn = loadServerConfig({
+    NODE_ENV: 'production',
+    VITE_SENTRY_DSN: 'https://frontend-only@o1.ingest.de.sentry.io/1',
+  });
+  const warningsWithoutRuntime = collectStartupTelemetryWarnings(prodWithoutDsn);
+  assert.equal(warningsWithoutRuntime.length, 1);
+  assert.match(warningsWithoutRuntime[0], /SENTRY_DSN is unset in production/i);
+
+  // Explicit runtime overrides config.sentryDsn
+  assert.deepEqual(collectStartupTelemetryWarnings(prodWithoutDsn, { enabled: true }), []);
+
+  const prodWithDsn = loadServerConfig({
+    NODE_ENV: 'production',
+    SENTRY_DSN: 'https://server@o1.ingest.de.sentry.io/2',
+  });
+  assert.deepEqual(collectStartupTelemetryWarnings(prodWithDsn), []);
+  const runtimeDisabledWarnings = collectStartupTelemetryWarnings(prodWithDsn, { enabled: false });
+  assert.equal(runtimeDisabledWarnings.length, 1);
+  assert.match(runtimeDisabledWarnings[0], /SENTRY_DSN is unset in production/i);
+});
+
+test('assertRequiredServerTelemetry enforces REQUIRE_SENTRY_DSN without accepting VITE_SENTRY_DSN', () => {
+  const optionalConfig = loadServerConfig({
+    NODE_ENV: 'production',
+    REQUIRE_SENTRY_DSN: 'false',
+  });
+  assert.doesNotThrow(() => assertRequiredServerTelemetry(optionalConfig, { enabled: false }));
+
+  const requiredMissingDsn = loadServerConfig({
+    NODE_ENV: 'production',
+    REQUIRE_SENTRY_DSN: 'true',
+    VITE_SENTRY_DSN: 'https://frontend-only@o1.ingest.de.sentry.io/1',
+  });
+  assert.throws(
+    () => assertRequiredServerTelemetry(requiredMissingDsn),
+    /REQUIRE_SENTRY_DSN is enabled.*SENTRY_DSN is unset/i,
+  );
+  assert.throws(
+    () => assertRequiredServerTelemetry(requiredMissingDsn, { enabled: false }),
+    /REQUIRE_SENTRY_DSN is enabled.*never reuse VITE_SENTRY_DSN/i,
+  );
+  assert.doesNotThrow(() => assertRequiredServerTelemetry(requiredMissingDsn, { enabled: true }));
+
+  const requiredWithDsn = loadServerConfig({
+    NODE_ENV: 'production',
+    REQUIRE_SENTRY_DSN: '1',
+    SENTRY_DSN: 'https://server@o1.ingest.de.sentry.io/2',
+  });
+  assert.doesNotThrow(() => assertRequiredServerTelemetry(requiredWithDsn));
+  assert.doesNotThrow(() => assertRequiredServerTelemetry(requiredWithDsn, { enabled: true }));
+  assert.throws(
+    () => assertRequiredServerTelemetry(requiredWithDsn, { enabled: false }),
+    /REQUIRE_SENTRY_DSN is enabled/i,
+  );
 });

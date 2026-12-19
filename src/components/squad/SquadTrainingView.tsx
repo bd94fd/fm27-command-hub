@@ -29,6 +29,7 @@ import type { DecodedMentoringGroup } from '../../utils/mentoringOptimizer';
 import { summarizeSquadTrainingAudit } from '../../utils/individualTrainingAuditSummary';
 import { MobileViewLensPicker } from '../mobile/MobileViewLensPicker';
 import { useRovingTablist } from '../../hooks/useRovingTablist';
+import { reportWorkflowFailure } from '../../utils/telemetry';
 
 const IndividualTrainingAuditPanel = lazy(() =>
   import('./IndividualTrainingAuditPanel').then((m) => ({
@@ -189,6 +190,15 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
       const text = await file.text();
       const parsed = parseFm27TrainerSchedule(text);
       if (!parsed) {
+        reportWorkflowFailure({
+          scope: 'training.schedule_import',
+          stage: 'parse_schedule',
+          message: 'Failed to parse training schedule file',
+          event: {
+            name: 'training_schedule_import_failed',
+            properties: { reason: 'parse_error' },
+          },
+        });
         setImportError(
           'Could not read that schedule. Upload an exported FM27 training schedule (.json) or a Mon–Sun 3-slot CSV file.',
         );
@@ -199,7 +209,16 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
         days: parsed.days,
         sourceLabel: `${parsed.sourceLabel} (${file.name})`,
       });
-    } catch {
+    } catch (err) {
+      reportWorkflowFailure({
+        scope: 'training.schedule_import',
+        stage: 'read_file',
+        error: err,
+        event: {
+          name: 'training_schedule_import_failed',
+          properties: { reason: 'file_read_error' },
+        },
+      });
       setImportError('Failed to read the selected training schedule file.');
     }
   };
