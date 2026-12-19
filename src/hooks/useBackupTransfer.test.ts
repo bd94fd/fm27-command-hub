@@ -1796,6 +1796,70 @@ test('R485: createLazyBackupControllerBridge evicts rejected chunk promises, ret
   }
 });
 
+test('R565: createLazyBackupControllerBridge reports chunk load rejections to Sentry and failure telemetry', async () => {
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  const capturedEvents: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+  const capturedExceptions: Array<{ error: unknown; context?: Record<string, unknown> }> = [];
+  const failedReasons: BackupImportErrorCode[] = [];
+
+  try {
+    const chunkError = new Error('Loading chunk backupTransferRuntime failed');
+    const bridge = createLazyBackupControllerBridge({
+      loadController: async () => {
+        throw chunkError;
+      },
+      onImportFailed: () => (reason) => {
+        failedReasons.push(reason);
+      },
+      notifyFeedback: () => ({ id: 1, tone: 'error', text: '', durationMs: 5000 }),
+      captureEvent: ((event: string, properties?: Record<string, unknown>) => {
+        capturedEvents.push({ event, properties });
+      }) as NonNullable<Parameters<typeof createLazyBackupControllerBridge>[0]['captureEvent']>,
+      captureException: (error, context) => {
+        capturedExceptions.push({ error, context: context as Record<string, unknown> | undefined });
+      },
+    });
+
+    // 1. Export chunk load failure
+    await bridge.exportBackup();
+    assert.deepEqual(capturedEvents[0], {
+      event: 'campaign_backup_export_failed',
+      properties: { reason: 'runtime_load_failed' },
+    });
+    assert.equal(capturedExceptions[0]?.error, chunkError);
+    assert.equal(capturedExceptions[0]?.context?.scope, 'backup.export');
+    assert.equal(capturedExceptions[0]?.context?.stage, 'runtime_load_failed');
+
+    // 2. Import chunk load failure
+    const fakeFile = new Blob(['{}']);
+    bridge.importBackup({
+      target: { files: [fakeFile], value: 'backup.json' },
+    } as unknown as Parameters<typeof bridge.importBackup>[0]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.deepEqual(capturedEvents[1], {
+      event: 'campaign_backup_restore_failed',
+      properties: { reason: 'runtime_load_failed' },
+    });
+    assert.equal(capturedExceptions[1]?.error, chunkError);
+    assert.equal(capturedExceptions[1]?.context?.scope, 'backup.restore');
+    assert.equal(capturedExceptions[1]?.context?.stage, 'runtime_load_failed');
+
+    // 3. Restore confirmation chunk load failure
+    await bridge.confirmPendingRestore();
+    assert.deepEqual(capturedEvents[2], {
+      event: 'campaign_backup_restore_failed',
+      properties: { reason: 'runtime_load_failed' },
+    });
+    assert.equal(capturedExceptions[2]?.error, chunkError);
+    assert.equal(capturedExceptions[2]?.context?.scope, 'backup.restore');
+    assert.equal(capturedExceptions[2]?.context?.stage, 'runtime_load_failed');
+    assert.deepEqual(failedReasons, ['runtime_load_failed', 'runtime_load_failed']);
+  } finally {
+    console.warn = originalWarn;
+  }
+});
+
 test('R496: backup export and restore failures route to captureException and emit structured telemetry reasons', async () => {
   const capturedEvents: Array<{ event: string; properties?: Record<string, unknown> }> = [];
   const capturedExceptions: Array<{ error: unknown; context?: Record<string, unknown> }> = [];

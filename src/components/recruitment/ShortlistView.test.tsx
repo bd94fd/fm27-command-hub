@@ -1008,4 +1008,121 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
     const csv = await harness.downloads.entries[0].readText();
     assert.match(csv, /Custom Target 15/);
   });
+
+  test('R565: scouting import inner parse error and outer unexpected error report to Sentry and failure telemetry without leaking file names', async () => {
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../../utils/telemetry');
+    const { resetUsageSignalStateForTests } = await import('../../utils/usageSignals');
+    const { act, waitFor } = await import('../../test/domTestHarness');
+
+    const fx = buildFixtures();
+    const sentryCalls: Array<{ exception: unknown; context?: { tags?: Record<string, string> } }> =
+      [];
+    const posthogCalls: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    try {
+      await initTelemetry(
+        {
+          sentryDsn: 'https://public@o123.ingest.sentry.io/456',
+          posthogKey: 'phc_r565_shortlist',
+        },
+        {
+          loadSentry: async () => ({
+            init: () => {},
+            captureException: (exception, context) => {
+              sentryCalls.push({ exception, context });
+            },
+          }),
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              posthogCalls.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      const { container } = render(
+        <CompareTrayProvider>
+          <ShortlistView
+            shortlistAudit={fx.audit}
+            trackedTargets={[]}
+            clubName="KVV Zelzate"
+            onImportScoutingTargets={() => {
+              throw new Error('Unexpected persistence crash for secret_targets.csv');
+            }}
+            handleAskAnalystCompareShortlist={() => {}}
+            handleOpenTargetCard={() => {}}
+            setCompareTarget={() => {}}
+            handleToggleTrack={() => {}}
+            handleToggleCompareTray={() => {}}
+            compareTrayTargets={[]}
+          />
+        </CompareTrayProvider>,
+      );
+
+      const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+      assert.ok(fileInput, 'Scouting import file input should render');
+
+      // 1. Inner catch: file.text() throws while reading a CSV file
+      const brokenFile = {
+        name: 'secret_scout_targets.csv',
+        text: async () => {
+          throw new Error('FileReader aborted on secret_scout_targets.csv');
+        },
+      } as unknown as File;
+      await act(async () => {
+        fireEvent.change(fileInput, { target: { files: [brokenFile] } });
+        await harness.flushMicrotasks(12);
+      });
+      await waitFor(() => {
+        assert.equal(sentryCalls.length, 1);
+      });
+      assert.equal(sentryCalls[0].context?.tags?.scope, 'recruitment.shortlist_import');
+      assert.equal(sentryCalls[0].context?.tags?.stage, 'parse_file');
+      assert.equal(sentryCalls[0].context?.tags?.fileType, 'csv');
+      assert.doesNotMatch((sentryCalls[0].exception as Error).message, /secret_scout_targets\.csv/);
+      assert.ok(
+        posthogCalls.some(
+          (e) =>
+            e.event === 'squad_view_import_failed' &&
+            e.properties?.file_format === 'csv' &&
+            e.properties?.failure_reason === 'parse_error',
+        ),
+      );
+
+      // 2. Outer catch: valid CSV parsed, then onImportScoutingTargets throws unexpectedly
+      const validCsvFile = {
+        name: 'secret_targets.csv',
+        text: async () =>
+          [
+            'Name,Position,Age,Club,Wage,Value,Pac,Acc',
+            'Liam Carter,ST,22,Test FC,£5,000 p/w,£2M,15,15',
+          ].join('\n'),
+      } as unknown as File;
+      await act(async () => {
+        fireEvent.change(fileInput, { target: { files: [validCsvFile] } });
+        await harness.flushMicrotasks(16);
+      });
+      await waitFor(() => {
+        assert.equal(sentryCalls.length, 2);
+      });
+      assert.equal(sentryCalls[1].context?.tags?.scope, 'recruitment.shortlist_import');
+      assert.equal(sentryCalls[1].context?.tags?.stage, 'unexpected_error');
+      assert.equal(sentryCalls[1].context?.tags?.fileType, 'csv');
+      assert.doesNotMatch((sentryCalls[1].exception as Error).message, /secret_targets\.csv/);
+      assert.ok(
+        posthogCalls.some(
+          (e) =>
+            e.event === 'squad_view_import_failed' &&
+            e.properties?.file_format === 'csv' &&
+            e.properties?.failure_reason === 'unexpected_error',
+        ),
+      );
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });

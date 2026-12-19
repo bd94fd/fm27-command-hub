@@ -682,4 +682,196 @@ describe('R499 ShareReportModal per-report loading guards, shortlist fallback re
     assert.equal(screen.queryByText(/No saved shortlists or recruitment targets yet/), null);
     view2.unmount();
   });
+
+  test('R565: HTML, Markdown, CSV, PNG, print, and share link failure branches report to Sentry and failure analytics without leaking club names', async () => {
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../utils/telemetry');
+    const { resetUsageSignalStateForTests } = await import('../utils/usageSignals');
+
+    const sentryCalls: Array<{ exception: unknown; context?: { tags?: Record<string, string> } }> =
+      [];
+    const posthogCalls: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    const originalWindowOpen = window.open;
+    const originalNavigatorShare = navigator.share;
+    const originalClipboard = navigator.clipboard;
+
+    try {
+      await initTelemetry(
+        {
+          sentryDsn: 'https://public@o123.ingest.sentry.io/456',
+          posthogKey: 'phc_r565_share_modal',
+        },
+        {
+          loadSentry: async () => ({
+            init: () => {},
+            captureException: (exception, context) => {
+              sentryCalls.push({ exception, context });
+            },
+          }),
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              posthogCalls.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      // 1. HTML and Markdown catch blocks (bound error from loadChronicleExport)
+      const failingLoaders: Partial<ShareReportLoaders> = {
+        loadChronicleExport: async () => {
+          throw new Error('Chronicle export chunk failed for club "Arsenal FC"');
+        },
+      };
+      const recapView = render(
+        <ShareReportModal
+          isOpen
+          onClose={() => {}}
+          clubName="Arsenal FC"
+          saveDate="18/05/2027"
+          players={makeComponentSquad()}
+          staff={[]}
+          matches={[makeMatch()]}
+          initialKind="season_recap"
+          loaders={failingLoaders}
+        />,
+      );
+
+      await waitFor(() => {
+        const htmlBtn = screen.getByRole('button', {
+          name: /Export Season Recap HTML/i,
+        }) as HTMLButtonElement;
+        assert.equal(htmlBtn.disabled, false);
+      });
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Export Season Recap HTML/i }));
+        await harness.flushMicrotasks(8);
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Export Season Recap Markdown/i }));
+        await harness.flushMicrotasks(8);
+      });
+      recapView.unmount();
+
+      // 2. CSV, PNG, Print, and Share Link failure branches on Squad report
+      URL.createObjectURL = () => {
+        throw new Error('Blob URL blocked');
+      };
+      window.open = () => null;
+      Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });
+      Object.defineProperty(navigator, 'clipboard', {
+        value: {
+          writeText: async () => {
+            throw new Error('Clipboard denied');
+          },
+        },
+        configurable: true,
+      });
+
+      const squadView = render(
+        <ShareReportModal
+          isOpen
+          onClose={() => {}}
+          clubName="Arsenal FC"
+          saveDate="18/05/2027"
+          players={makeComponentSquad()}
+          staff={[]}
+          matches={[makeMatch()]}
+          initialKind="squad"
+        />,
+      );
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Download Squad CSV/i }));
+        fireEvent.click(screen.getByRole('button', { name: /Save Squad PNG/i }));
+        fireEvent.click(screen.getByRole('button', { name: /Print \/ PDF Squad/i }));
+        fireEvent.click(screen.getByRole('button', { name: /Share .* link/i }));
+        await harness.flushMicrotasks(12);
+      });
+      squadView.unmount();
+
+      assert.ok(
+        posthogCalls.some(
+          (e) =>
+            e.event === 'report_export_failed' &&
+            e.properties?.report_kind === 'season_recap' &&
+            e.properties?.format === 'html' &&
+            e.properties?.stage === 'prepare',
+        ),
+        'Expected HTML prepare failure telemetry',
+      );
+      assert.ok(
+        posthogCalls.some(
+          (e) =>
+            e.event === 'report_export_failed' &&
+            e.properties?.report_kind === 'season_recap' &&
+            e.properties?.format === 'markdown' &&
+            e.properties?.stage === 'prepare',
+        ),
+        'Expected Markdown prepare failure telemetry',
+      );
+      assert.ok(
+        posthogCalls.some(
+          (e) =>
+            e.event === 'report_export_failed' &&
+            e.properties?.report_kind === 'squad' &&
+            e.properties?.format === 'csv' &&
+            e.properties?.stage === 'download',
+        ),
+        'Expected CSV download failure telemetry',
+      );
+      assert.ok(
+        posthogCalls.some(
+          (e) =>
+            e.event === 'report_export_failed' &&
+            e.properties?.report_kind === 'squad' &&
+            e.properties?.format === 'png' &&
+            e.properties?.stage === 'render',
+        ),
+        'Expected PNG render failure telemetry',
+      );
+      assert.ok(
+        posthogCalls.some(
+          (e) =>
+            e.event === 'report_export_failed' &&
+            e.properties?.report_kind === 'squad' &&
+            e.properties?.format === 'print' &&
+            e.properties?.stage === 'print',
+        ),
+        'Expected Print failure telemetry',
+      );
+      assert.ok(
+        posthogCalls.some(
+          (e) =>
+            e.event === 'share_link_failed' &&
+            e.properties?.mode === 'club' &&
+            e.properties?.reason === 'share_failed',
+        ),
+        'Expected Share Link failure telemetry',
+      );
+
+      assert.equal(sentryCalls.length, 6);
+      const serialized = JSON.stringify({
+        messages: sentryCalls.map((c) => (c.exception as Error).message),
+        tags: sentryCalls.map((c) => c.context?.tags),
+        events: posthogCalls,
+      });
+      assert.doesNotMatch(serialized, /Arsenal FC/i);
+    } finally {
+      window.open = originalWindowOpen;
+      Object.defineProperty(navigator, 'share', {
+        value: originalNavigatorShare,
+        configurable: true,
+      });
+      Object.defineProperty(navigator, 'clipboard', {
+        value: originalClipboard,
+        configurable: true,
+      });
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });

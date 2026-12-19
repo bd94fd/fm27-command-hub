@@ -10,6 +10,7 @@ import { selectHydratedHeaderLabels } from '../utils/hydratedLabels';
 import { buildSaveHistoryPointDraft } from '../utils/saveHistoryPoint';
 import { finishSaveLoadBenchmark, markSaveLoadStage } from '../utils/saveLoadBenchmark';
 import { emitFeedback, emitStorageQuotaWarning } from '../utils/feedbackBus';
+import { reportWorkflowFailure } from '../utils/telemetry';
 import type { BackgroundSyncStatus } from '../components/shell/backgroundSync';
 import type { DecodedFmSavePayload, HydratedSaveState } from '../utils/fmSaveHydrator';
 
@@ -279,6 +280,15 @@ export function createFmSaveImportController(
         })
         .catch((err) => {
           console.warn('Failed to persist FM27 save history point:', err);
+          reportWorkflowFailure({
+            scope: 'fm_save.history_persist',
+            stage: 'put',
+            error: err,
+            event: {
+              name: 'storage_write_failed',
+              properties: { store: 'save_history', operation: 'put' },
+            },
+          });
           emitFeedback({
             text: 'Save history could not be stored on this device (storage may be full) — live analytics are unaffected',
             tone: 'error',
