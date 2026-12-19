@@ -315,3 +315,46 @@ test('R432 / R505: ci.yml runs 4-way parallel browser-suite matrix with browser-
   assert.match(verifyGate, /'ui:audit', '--', '--seed=builtin'/);
   assert.match(verifyGate, /'a11y:audit', '--', '--seed=builtin'/);
 });
+
+test('R567: auto-merge dispatches main CI on immediate merge and cache-cleanup sweeps stale PR caches on schedule/dispatch', () => {
+  const repoRoot = resolve(process.cwd());
+  const autoMergeWorkflow = readFileSync(
+    resolve(repoRoot, '.github/workflows/auto-merge.yml'),
+    'utf8',
+  );
+  const cacheCleanupWorkflow = readFileSync(
+    resolve(repoRoot, '.github/workflows/cache-cleanup.yml'),
+    'utf8',
+  );
+
+  // Auto-merge: preserves concurrency, permissions, and --match-head-commit
+  assert.match(autoMergeWorkflow, /group:\s*auto-merge-main/);
+  assert.match(autoMergeWorkflow, /actions:\s*write/);
+  assert.match(autoMergeWorkflow, /contents:\s*write/);
+  assert.match(autoMergeWorkflow, /pull-requests:\s*write/);
+  assert.match(autoMergeWorkflow, /--auto --squash --match-head-commit "\$HEAD_SHA"/);
+  assert.match(autoMergeWorkflow, /gh pr view "\$PR_NUMBER" --repo "\$REPO" --json state/);
+  assert.match(autoMergeWorkflow, /PR_STATE"\s*=\s*"MERGED"/);
+  assert.match(autoMergeWorkflow, /gh workflow run ci\.yml --repo "\$REPO" --ref main/);
+  assert.match(autoMergeWorkflow, /GITHUB_TOKEN/);
+  assert.match(autoMergeWorkflow, /GITHUB_STEP_SUMMARY/);
+
+  // Cache cleanup: keeps PR-close trigger + adds daily schedule and workflow_dispatch sweep
+  assert.match(cacheCleanupWorkflow, /types:\s*\[closed\]/);
+  assert.match(cacheCleanupWorkflow, /^\s*schedule:\s*$/m);
+  assert.match(cacheCleanupWorkflow, /cron:\s*['"][^'"]+['"]/);
+  assert.match(cacheCleanupWorkflow, /^\s*workflow_dispatch:\s*$/m);
+  assert.match(cacheCleanupWorkflow, /actions:\s*write/);
+  assert.match(cacheCleanupWorkflow, /pull-requests:\s*read/);
+  assert.match(cacheCleanupWorkflow, /github\.event_name == 'schedule'/);
+  assert.match(cacheCleanupWorkflow, /github\.event_name == 'workflow_dispatch'/);
+  assert.match(
+    cacheCleanupWorkflow,
+    /github\.event\.pull_request\.head\.repo\.full_name == github\.repository/,
+  );
+  assert.match(cacheCleanupWorkflow, /\^refs\/pull\/\[0-9\]\+\/merge\$/);
+  assert.match(cacheCleanupWorkflow, /pulls\?state=open&per_page=100/);
+  assert.match(cacheCleanupWorkflow, /actions\/caches\?per_page=100/);
+  assert.match(cacheCleanupWorkflow, /GITHUB_STEP_SUMMARY/);
+  assert.doesNotMatch(cacheCleanupWorkflow, /actions\/checkout/);
+});
