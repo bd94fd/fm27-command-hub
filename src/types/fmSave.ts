@@ -1,3 +1,5 @@
+import type { StaffRecord } from './fm27';
+
 export interface PlayerAttributes {
   // Technical (14)
   corners: number;
@@ -722,12 +724,38 @@ export interface TransferWindowInfo {
   [key: string]: unknown;
 }
 
+export type JobRealismTier = 'Step-Up' | 'Stretch' | 'Realistic' | 'Rebuilding';
+
 export interface JobVacancyEntry {
   club?: string;
+  clubUid?: number | null;
   role?: string;
   league?: string;
   reputation?: string | number | null;
+  advertisedDate?: string | null;
+  leaguePosition?: number | null;
+  teamSlot?: number | null;
+  roleCode?: number | null;
+  vacancyIndex?: number;
+  clubReputation?: number | null;
+  reputationDelta?: number | null;
+  isStepUp?: boolean | null;
+  realismTier?: JobRealismTier | null;
+  balance?: number | null;
+  transferBudget?: number | null;
+  wageBudgetWeekly?: number | null;
+  visibleSquadStrength?: number | null;
+  verifiedOpenManager?: boolean;
   [key: string]: unknown;
+}
+
+export type StaffMarketAvailability = 'free_agent' | 'expiring';
+export type StaffMarketCohort = 'coaching' | 'scouting' | 'medical';
+
+export interface StaffMarketCandidate extends StaffRecord {
+  availability: StaffMarketAvailability;
+  contractExpiryMonths?: number | null;
+  marketCohort?: StaffMarketCohort;
 }
 
 export interface FmExtractionManifest {

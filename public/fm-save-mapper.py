@@ -52,8 +52,11 @@ try:
 except (ImportError, AttributeError):
     _fmsave_adapter = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=80"
+MAPPER_CACHE_BUSTER = "?v=81"
 NEXT_OPPONENT_SCOUT_BUDGET_SEC = 2.5
+JOB_MARKET_BUDGET_SEC = 5.0
+STAFF_MARKET_SCAN_BUDGET_SEC = 4.0 if sys.platform != "emscripten" else 3.0
+STAFF_MARKET_SCAN_MAX_TARGETS = 60
 
 _OPPONENT_OUTFIELD_ATTR_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("pace", ("pace", "acceleration")),
@@ -385,6 +388,7 @@ _STATE: dict[str, Any] = {
     "training": {},
     "squad_planner": [],
     "job_vacancies": [],
+    "staff_market": [],
     "player_match_stats": {},
     "team_match_stats": [],
     "player_season_history": {},
@@ -1340,6 +1344,7 @@ def step_close() -> None:
     _STATE["training"] = {}
     _STATE["squad_planner"] = []
     _STATE["job_vacancies"] = []
+    _STATE["staff_market"] = []
     _STATE["player_match_stats"] = {}
     _STATE.pop("player_match_stats_raw", None)
     _STATE["team_match_stats"] = []
@@ -4423,6 +4428,357 @@ def _extract_expiring_market_scan(
     return [deep_scrub_ca_pa(item) for item in raw_results[:max_targets]]
 
 
+def _extract_vacancy_role_code(v_obj: Any) -> int | None:
+    """Resolve StaffJob role code from a job_vacancies row (unknown map, role_code, or role)."""
+    direct = _int(_first_attr(v_obj, ("role_code", "job_code", "roleCode")), None)
+    if direct is not None:
+        return direct
+    raw_role = getattr(v_obj, "role", None) or getattr(v_obj, "job", None)
+    if isinstance(raw_role, int):
+        return raw_role
+    code_attr = _int(_first_attr(raw_role, ("code", "raw", "value")), None)
+    if code_attr is not None:
+        return code_attr
+    if isinstance(raw_role, str) and raw_role.strip().lower() in ("manager", "head coach", "first team manager"):
+        return 16
+    unk = getattr(v_obj, "unknown", None)
+    if isinstance(unk, dict):
+        return _int(unk.get("role") if "role" in unk else unk.get("role_code"), None)
+    if isinstance(unk, str):
+        m = re.search(r"\brole\b['\"]?\s*:\s*(-?\d+)", unk)
+        if m:
+            return _int(m.group(1), None)
+    return None
+
+
+def _classify_job_realism_tier(rep_delta: int | None) -> str | None:
+    if rep_delta is None:
+        return None
+    if rep_delta >= 700:
+        return "Stretch"
+    if rep_delta > 150:
+        return "Step-Up"
+    if rep_delta >= -500:
+        return "Realistic"
+    return "Rebuilding"
+
+
+def _extract_open_manager_vacancies(
+    save: Any,
+    club_uid: int | None,
+    *,
+    time_budget_s: float = JOB_MARKET_BUDGET_SEC,
+    max_results: int = 50,
+) -> list[dict[str, Any]]:
+    """Full Sync extraction of verified open first-team manager jobs (team_slot == 0,
+    role code 16), excluding the managed club and any club with an active first-team
+    manager in save.staff(), enriched with club reputation, finances, visible 1-20 squad
+    strength average, and realism tier. Strictly zero raw CA/PA."""
+    if save is None or max_results <= 0 or time_budget_s <= 0:
+        return []
+    vac_fn = getattr(save, "job_vacancies", None)
+    if not callable(vac_fn):
+        return []
+
+    t0 = time.monotonic()
+    latest_by_club: dict[int, tuple[str, dict[str, Any]]] = {}
+    try:
+        vac_stream = vac_fn()
+        for idx, v in enumerate(vac_stream or ()):
+            if (idx & 255) == 0 and (time.monotonic() - t0) >= time_budget_s * 0.35:
+                break
+            team_slot = _int(_first_attr(v, ("team_slot", "teamSlot")), None)
+            if team_slot != 0:
+                continue
+            role_code = _extract_vacancy_role_code(v)
+            if role_code != 16:
+                continue
+            v_cuid = _int(_first_attr(v, ("club_uid", "clubUid")), None)
+            if v_cuid is None or v_cuid <= 0:
+                continue
+            if club_uid is not None and v_cuid == club_uid:
+                continue
+            adv_raw = _first_attr(v, ("advertised_date", "advertisedDate"))
+            adv_iso = _iso(adv_raw) or (str(adv_raw).strip() if adv_raw else "")
+            existing = latest_by_club.get(v_cuid)
+            if existing is not None and existing[0] >= adv_iso:
+                continue
+            club_label = str(
+                _first_attr(v, ("club_name", "club", "clubName")) or f"Club #{v_cuid}"
+            ).strip()
+            comp_label = _first_attr(v, ("competition_name", "league", "competitionName"))
+            league_pos = _int(_first_attr(v, ("league_position", "leaguePosition")), None)
+            latest_by_club[v_cuid] = (
+                adv_iso,
+                {
+                    "clubUid": v_cuid,
+                    "club": club_label,
+                    "club_name": club_label,
+                    "role": "Manager",
+                    "roleCode": 16,
+                    "teamSlot": 0,
+                    "team_slot": 0,
+                    "league": str(comp_label).strip() if comp_label else None,
+                    "competition_name": str(comp_label).strip() if comp_label else None,
+                    "leaguePosition": league_pos,
+                    "league_position": league_pos,
+                    "advertisedDate": adv_iso or None,
+                    "advertised_date": adv_iso or None,
+                    "verifiedOpenManager": True,
+                },
+            )
+    except Exception as exc:
+        _record_warning(f"job_vacancies_scan: {type(exc).__name__}")
+        return []
+
+    if not latest_by_club:
+        return []
+
+    candidate_club_uids = set(latest_by_club.keys())
+
+    # 2. Exclude clubs that already employ a first-team manager in save.staff()
+    filled_club_uids: set[int] = set()
+    staff_fn = getattr(save, "staff", None) or getattr(save, "non_players", None)
+    if callable(staff_fn) and (time.monotonic() - t0) < time_budget_s * 0.65:
+        try:
+            for idx, st in enumerate(staff_fn() or ()):
+                if (idx & 255) == 0 and (time.monotonic() - t0) >= time_budget_s * 0.65:
+                    break
+                st_cuid = _int(getattr(st, "club_uid", None), None)
+                if st_cuid not in candidate_club_uids:
+                    continue
+                st_slot = _int(getattr(st, "team_slot", None), None)
+                if st_slot is not None and st_slot != 0:
+                    continue
+                st_role_code = _extract_vacancy_role_code(st)
+                st_role_lbl = (_label(getattr(st, "role", None) or getattr(st, "job", None)) or "").strip().lower()
+                if st_role_code == 16 or st_role_lbl in ("manager", "head coach", "first team manager"):
+                    filled_club_uids.add(st_cuid)
+                    if len(filled_club_uids) == len(candidate_club_uids):
+                        break
+        except Exception as exc:
+            _record_warning(f"job_vacancies_staff_check: {type(exc).__name__}")
+
+    open_club_uids = candidate_club_uids - filled_club_uids
+    if not open_club_uids:
+        return []
+
+    # 3. Join club reputation from save.clubs()
+    club_rep_by_uid: dict[int, int] = {}
+    clubs_fn = getattr(save, "clubs", None)
+    if callable(clubs_fn) and (time.monotonic() - t0) < time_budget_s * 0.78:
+        try:
+            for idx, c in enumerate(clubs_fn() or ()):
+                if (idx & 255) == 0 and (time.monotonic() - t0) >= time_budget_s * 0.78:
+                    break
+                c_uid = _int(getattr(c, "uid", None), None)
+                if c_uid not in open_club_uids:
+                    continue
+                rep = _int(_first_attr(c, ("reputation", "club_reputation")), None)
+                if rep is not None and rep > 0:
+                    club_rep_by_uid[c_uid] = rep
+                if len(club_rep_by_uid) == len(open_club_uids):
+                    break
+        except Exception as exc:
+            _record_warning(f"job_vacancies_clubs: {type(exc).__name__}")
+
+    # 4. Join latest finances (balance, transfer_budget_remaining, wage_budget_weekly)
+    finances_by_uid: dict[int, tuple[int | None, int | None, int | None]] = {}
+    fin_fn = getattr(save, "finances", None)
+    if callable(fin_fn) and (time.monotonic() - t0) < time_budget_s * 0.88:
+        try:
+            for idx, f in enumerate(fin_fn() or ()):
+                if (idx & 255) == 0 and (time.monotonic() - t0) >= time_budget_s * 0.88:
+                    break
+                f_cuid = _int(getattr(f, "club_uid", None), None)
+                if f_cuid not in open_club_uids:
+                    continue
+                bal = _int(_first_attr(f, ("balance", "bank_balance")), None)
+                t_bud = _int(
+                    _first_attr(f, ("transfer_budget_remaining", "transfer_budget")),
+                    None,
+                )
+                w_bud = _int(
+                    _first_attr(f, ("wage_budget_weekly", "wage_budget")),
+                    None,
+                )
+                finances_by_uid[f_cuid] = (bal, t_bud, w_bud)
+        except Exception as exc:
+            _record_warning(f"job_vacancies_finances: {type(exc).__name__}")
+
+    # 5. Visible 1-20 squad strength average per open club (strictly zero raw CA/PA)
+    squad_attr_scores: dict[int, list[float]] = {uid: [] for uid in open_club_uids}
+    players_fn = getattr(save, "players", None)
+    if callable(players_fn) and (time.monotonic() - t0) < time_budget_s:
+        try:
+            for idx, p in enumerate(players_fn() or ()):
+                if (idx & 255) == 0 and (time.monotonic() - t0) >= time_budget_s:
+                    break
+                p_cuid = _int(getattr(p, "club_uid", None), None)
+                if p_cuid not in open_club_uids:
+                    continue
+                if len(squad_attr_scores[p_cuid]) >= 25:
+                    continue
+                p_attrs = getattr(p, "attributes", None)
+                vals: list[float] = []
+                for _grp_name, py_keys in _OPPONENT_OUTFIELD_ATTR_GROUPS:
+                    for py_key in py_keys:
+                        raw_v = (
+                            _first_attr(p_attrs, (py_key,))
+                            if p_attrs is not None
+                            else _first_attr(p, (py_key,))
+                        )
+                        if raw_v is not None:
+                            vals.append(float(_clamp_attr(raw_v, 10)))
+                if vals:
+                    squad_attr_scores[p_cuid].append(sum(vals) / len(vals))
+        except Exception as exc:
+            _record_warning(f"job_vacancies_squad_strength: {type(exc).__name__}")
+
+    current_club_rep = _int(_STATE.get("club_reputation"), None)
+    results: list[dict[str, Any]] = []
+    for c_uid in open_club_uids:
+        row = dict(latest_by_club[c_uid][1])
+        c_rep = club_rep_by_uid.get(c_uid)
+        rep_delta = (
+            (c_rep - current_club_rep)
+            if (c_rep is not None and current_club_rep is not None)
+            else None
+        )
+        fin = finances_by_uid.get(c_uid)
+        scores = squad_attr_scores.get(c_uid) or []
+        if scores:
+            top_scores = sorted(scores, reverse=True)[:11]
+            vis_strength: float | None = round(sum(top_scores) / len(top_scores), 1)
+        else:
+            vis_strength = None
+
+        row["clubReputation"] = c_rep
+        row["reputationDelta"] = rep_delta
+        row["isStepUp"] = (rep_delta > 0) if rep_delta is not None else None
+        row["realismTier"] = _classify_job_realism_tier(rep_delta)
+        row["balance"] = fin[0] if fin else None
+        row["transferBudget"] = fin[1] if fin else None
+        row["wageBudgetWeekly"] = fin[2] if fin else None
+        row["visibleSquadStrength"] = vis_strength
+        results.append(deep_scrub_ca_pa(row))
+
+    results.sort(
+        key=lambda r: (
+            0 if r.get("clubReputation") is not None else 1,
+            -(int(r["clubReputation"]) if r.get("clubReputation") is not None else 0),
+            str(r.get("club") or ""),
+        )
+    )
+    return results[:max_results]
+
+
+def _build_staff_market_candidate_dict(
+    s_obj: Any,
+    availability: str,
+    expiry_months: int | None,
+    nation_lookup: dict[int, str],
+) -> dict[str, Any] | None:
+    """Build a visible-only staff market candidate record (zero raw CA/PA)."""
+    s_name = getattr(s_obj, "name", None)
+    if not s_name or not str(s_name).strip():
+        return None
+    s_uid = _int(getattr(s_obj, "uid", None), 0) or 0
+    s_attrs = getattr(s_obj, "attributes", None)
+    if s_attrs is not None and callable(getattr(s_attrs, "to_display_scale", None)):
+        try:
+            scaled = s_attrs.to_display_scale()
+            if scaled is not None:
+                s_attrs = scaled
+        except (AttributeError, TypeError, ValueError):
+            pass
+    s_wage, s_expires = _staff_contract_fields(s_obj)
+    raw_role = getattr(s_obj, "role", None) or getattr(s_obj, "job", None)
+    role_lbl = _label(raw_role)
+    if not role_lbl or role_lbl.lower() in ("unknown", "none"):
+        role_lbl = "Coach"
+    raw_club = _first_attr(s_obj, ("club_name", "club"))
+    club_lbl = "Free Agent" if availability == "free_agent" else (str(raw_club).strip() if raw_club else "External Club")
+
+    s_def = _clamp_attr(_first_attr(s_attrs, ("defending", "coaching_defending")) if s_attrs else 10, 10)
+    s_att = _clamp_attr(_first_attr(s_attrs, ("attacking", "coaching_attacking")) if s_attrs else 10, 10)
+    s_tac = _clamp_attr(_first_attr(s_attrs, ("tactical", "coaching_tactical")) if s_attrs else 10, 10)
+    s_jpa = _clamp_attr(_first_attr(s_attrs, ("judging_player_ability", "judging_ability")) if s_attrs else 10, 10)
+    s_jpp = _clamp_attr(_first_attr(s_attrs, ("judging_player_potential", "judging_potential")) if s_attrs else 10, 10)
+    rec = {
+        "id": f"mkt-staff-{s_uid}" if s_uid else f"mkt-staff-{str(s_name).strip().lower().replace(' ', '-')}",
+        "uid": s_uid,
+        "name": str(s_name).strip(),
+        "role": role_lbl,
+        "age": _int(getattr(s_obj, "age", None), 35),
+        "nation": _resolve_player_nationality(s_obj, nation_lookup),
+        "club": club_lbl,
+        "availability": availability,
+        "contractExpiryMonths": expiry_months,
+        "wagePw": None if availability == "free_agent" else s_wage,
+        "expires": "Free Agent" if availability == "free_agent" else s_expires,
+        "secondaryJob": _resolve_staff_secondary_job(s_obj),
+        "jobRatings": _resolve_staff_job_ratings(s_obj),
+        "scoutingKnowledge": _extract_staff_scouting_knowledge(s_obj, nation_lookup),
+        "attributes": {
+            "attacking": s_att,
+            "defending": s_def,
+            "fitness": _clamp_attr(_first_attr(s_attrs, ("fitness",)) if s_attrs else 10, 10),
+            "goalkeeping": _clamp_attr(_first_attr(s_attrs, ("goalkeeping",)) if s_attrs else 10, 10),
+            "mental": _clamp_attr(_first_attr(s_attrs, ("mental",)) if s_attrs else 10, 10),
+            "possession": _clamp_attr(_first_attr(s_attrs, ("possession",)) if s_attrs else 10, 10),
+            "set_pieces": _clamp_attr(_first_attr(s_attrs, ("set_pieces",)) if s_attrs else 10, 10),
+            "tactical": s_tac,
+            "technical": _clamp_attr(_first_attr(s_attrs, ("technical",)) if s_attrs else 10, 10),
+            "working_with_youngsters": _clamp_attr(_first_attr(s_attrs, ("working_with_youngsters",)) if s_attrs else 10, 10),
+            "adaptability": _clamp_attr(_first_attr(s_attrs, ("adaptability",)) if s_attrs else 10, 10),
+            "authority": _clamp_attr(_first_attr(s_attrs, ("authority",)) if s_attrs else 10, 10),
+            "determination": _clamp_attr(_first_attr(s_attrs, ("determination",)) if s_attrs else 10, 10),
+            "judging_player_ability": s_jpa,
+            "judging_player_potential": s_jpp,
+            "judging_staff_ability": _clamp_attr(_first_attr(s_attrs, ("judging_staff_ability",)) if s_attrs else 10, 10),
+            "man_management": _clamp_attr(_first_attr(s_attrs, ("people_management", "man_management")) if s_attrs else 10, 10),
+            "motivating": _clamp_attr(_first_attr(s_attrs, ("motivating",)) if s_attrs else 10, 10),
+            "negotiating": _clamp_attr(_first_attr(s_attrs, ("negotiating",)) if s_attrs else 10, 10),
+            "physiotherapy": _clamp_attr(_first_attr(s_attrs, ("physiotherapy",)) if s_attrs else 10, 10),
+            "sports_science": _clamp_attr(_first_attr(s_attrs, ("sports_science",)) if s_attrs else 10, 10),
+            "tactical_knowledge": _clamp_attr(_first_attr(s_attrs, ("tactical_knowledge",)) if s_attrs else 10, 10),
+            "analysing_data": _clamp_attr(_first_attr(s_attrs, ("analysing_data",)) if s_attrs else 10, 10),
+        },
+    }
+    return deep_scrub_ca_pa(rec)
+
+
+def _extract_staff_market_scan(
+    save: Any,
+    club_uid: int | None,
+    game_date: Any,
+    *,
+    time_budget_s: float = STAFF_MARKET_SCAN_BUDGET_SEC,
+    max_targets: int = STAFF_MARKET_SCAN_MAX_TARGETS,
+) -> list[dict[str, Any]]:
+    """Bounded Stage 3 Full Sync scan of free-agent and <=6m expiring staff (zero CA/PA)."""
+    if save is None or max_targets <= 0 or time_budget_s <= 0 or _fmsave_adapter is None:
+        return []
+    nation_lookup = _build_nation_lookup(save)
+
+    def _builder(s_obj: Any, availability: str, expiry_months: int | None) -> dict[str, Any] | None:
+        return _build_staff_market_candidate_dict(s_obj, availability, expiry_months, nation_lookup)
+
+    raw_results = _fmsave_adapter.extract_staff_market_scan_fast(
+        save,
+        club_uid,
+        game_date,
+        _STATE,
+        build_staff_candidate=_builder,
+        months_until_fn=_months_until,
+        time_budget_s=time_budget_s,
+        max_targets=max_targets,
+        record_fallback=_record_fast_fallback,
+    )
+    return [deep_scrub_ca_pa(item) for item in raw_results[:max_targets]]
+
+
 def _extract_club_finances_fast(save: Any, club_uid: int | None) -> list[Any] | None:
     """Club-span direct finances + sponsorships reader delegated to fm_fmsave_adapter."""
     if _fmsave_adapter is None:
@@ -6721,7 +7077,7 @@ def step_3_3_secondary_ops(fast_sync: bool | None = None) -> str:
         if not training:
             training = _extract_club_scoped_capped(save, club_uid, "training", {}, filter_by_club=True)
         squad_planner = _extract_squad_planner(save, player_name_lookup)
-        job_vacancies = _extract_club_scoped_capped(save, club_uid, "job_vacancies", [], filter_by_club=False)
+        job_vacancies = _extract_open_manager_vacancies(save, club_uid)
 
         if _STATE.get("import_scope") in ("club_and_division", "full_division", "full_league"):
             div_club_uids: set[int] = set()
@@ -6802,10 +7158,12 @@ def step_3_4_market_scan_and_release_gamedb(fast_sync: bool | None = None) -> st
 
     in_game_targets: list[dict[str, Any]] = []
     market_scan_targets: list[dict[str, Any]] = []
+    staff_market_targets: list[dict[str, Any]] = []
     _STATE["target_pindex_map"] = {}
     _STATE["target_league_by_uid"] = {}
     if use_fast:
         _STATE["squad_match_windows"] = {}
+        _STATE["staff_market"] = []
         _record_fast_sync_skip_note()
     if save is not None:
         in_game_targets = _extract_manager_shortlist(
@@ -6814,6 +7172,7 @@ def step_3_4_market_scan_and_release_gamedb(fast_sync: bool | None = None) -> st
         if use_fast:
             _STATE["target_pindex_map"] = {}
             _STATE["target_league_by_uid"] = {}
+            _STATE["staff_market"] = []
         else:
             shortlist_uids = {
                 int(t.get("uid"))
@@ -6828,9 +7187,17 @@ def step_3_4_market_scan_and_release_gamedb(fast_sync: bool | None = None) -> st
                 time_budget_s=_MARKET_SCAN_BUDGET_SECONDS,
                 max_targets=_MARKET_SCAN_MAX_TARGETS,
             )
+            staff_market_targets = _extract_staff_market_scan(
+                save,
+                club_uid,
+                game_date,
+                time_budget_s=STAFF_MARKET_SCAN_BUDGET_SEC,
+                max_targets=STAFF_MARKET_SCAN_MAX_TARGETS,
+            )
 
     recruitment_targets = [*in_game_targets, *market_scan_targets]
     _STATE["recruitment_targets"] = recruitment_targets
+    _STATE["staff_market"] = staff_market_targets
 
     # Capture stage/stadium/summary indexes while game_db is STILL warm in RAM
     if save is not None:
@@ -9034,6 +9401,7 @@ def _build_current_payload() -> dict[str, Any]:
         "training": _scrub_state_section("training", {}, force=True),
         "squadPlanner": _scrub_state_section("squad_planner", []),
         "jobVacancies": _scrub_state_section("job_vacancies", []),
+        "staffMarket": _scrub_state_section("staff_market", []),
         "recruitmentTargets": _scrub_state_section("recruitment_targets", []),
         "extractionManifest": deep_scrub_ca_pa_in_place(extraction_manifest),
         "fastSync": bool(_STATE.get("fast_sync", False)),

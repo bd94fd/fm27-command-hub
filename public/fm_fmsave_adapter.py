@@ -3825,3 +3825,228 @@ def extract_club_league_table_and_rules_fast(
     except Exception as exc:
         record_fallback("league_table", exc)
         return None, None, None
+
+
+STAFF_MARKET_COHORT_COACHING = "coaching"
+STAFF_MARKET_COHORT_SCOUTING = "scouting"
+STAFF_MARKET_COHORT_MEDICAL = "medical"
+
+_STAFF_MARKET_BOARD_ROLES = frozenset({
+    "chairperson",
+    "chairman",
+    "owner",
+    "president",
+    "director",
+    "managing director",
+    "board",
+    "general manager",
+})
+
+
+def classify_staff_market_cohort(candidate: dict[str, Any]) -> str:
+    """Classify a decoded staff market candidate into coaching, scouting, or medical."""
+    role = str(candidate.get("role") or "").strip().lower()
+    if any(k in role for k in ("physio", "doctor", "sports scien", "medical")):
+        return STAFF_MARKET_COHORT_MEDICAL
+    if any(k in role for k in ("scout", "analyst", "recruitment", "director of football", "technical director")):
+        return STAFF_MARKET_COHORT_SCOUTING
+    attrs = candidate.get("attributes") if isinstance(candidate.get("attributes"), dict) else {}
+    med_peak = max(int(attrs.get("physiotherapy") or 0), int(attrs.get("sports_science") or 0))
+    scout_peak = max(
+        int(attrs.get("judging_player_ability") or 0),
+        int(attrs.get("judging_player_potential") or 0),
+        int(attrs.get("analysing_data") or 0),
+    )
+    coach_peak = max(
+        int(attrs.get("attacking") or 0),
+        int(attrs.get("defending") or 0),
+        int(attrs.get("tactical") or 0),
+        int(attrs.get("technical") or 0),
+        int(attrs.get("goalkeeping") or 0),
+        int(attrs.get("fitness") or 0),
+        int(attrs.get("set_pieces") or 0),
+    )
+    if med_peak >= 13 and med_peak > coach_peak and med_peak >= scout_peak:
+        return STAFF_MARKET_COHORT_MEDICAL
+    if scout_peak >= 13 and scout_peak > coach_peak:
+        return STAFF_MARKET_COHORT_SCOUTING
+    return STAFF_MARKET_COHORT_COACHING
+
+
+def _staff_market_quality_score(candidate: dict[str, Any]) -> float:
+    """Deterministic visible-attribute quality score (1-20 scale, zero CA/PA)."""
+    attrs = candidate.get("attributes") if isinstance(candidate.get("attributes"), dict) else {}
+    if not attrs:
+        return 0.0
+    vals = sorted(
+        (float(v) for v in attrs.values() if isinstance(v, (int, float)) and 1 <= v <= 20),
+        reverse=True,
+    )
+    if not vals:
+        return 0.0
+    top = vals[:5]
+    return round(sum(top) / len(top), 2)
+
+
+def select_bounded_staff_market_cohorts(
+    by_cohort: dict[str, list[dict[str, Any]]],
+    max_targets: int = 60,
+) -> list[dict[str, Any]]:
+    """Select a balanced bounded pool across coaching (50%), scouting (30%), and medical (20%)."""
+    if max_targets <= 0:
+        return []
+    for items in by_cohort.values():
+        items.sort(
+            key=lambda c: (
+                -_staff_market_quality_score(c),
+                0 if c.get("availability") == "free_agent" else 1,
+                int(c.get("wagePw") or 0),
+                str(c.get("name") or ""),
+            )
+        )
+    quotas = {
+        STAFF_MARKET_COHORT_COACHING: max(1, int(round(max_targets * 0.50))),
+        STAFF_MARKET_COHORT_SCOUTING: max(1, int(round(max_targets * 0.30))),
+        STAFF_MARKET_COHORT_MEDICAL: max(
+            1,
+            max_targets - int(round(max_targets * 0.50)) - int(round(max_targets * 0.30)),
+        ),
+    }
+    selected: list[dict[str, Any]] = []
+    seen_uids: set[int] = set()
+    leftovers: list[dict[str, Any]] = []
+    for cohort in (
+        STAFF_MARKET_COHORT_COACHING,
+        STAFF_MARKET_COHORT_SCOUTING,
+        STAFF_MARKET_COHORT_MEDICAL,
+    ):
+        items = by_cohort.get(cohort) or []
+        quota = quotas[cohort]
+        taken = 0
+        for item in items:
+            uid = int(item.get("uid") or 0)
+            if uid and uid in seen_uids:
+                continue
+            if taken < quota and len(selected) < max_targets:
+                if uid:
+                    seen_uids.add(uid)
+                selected.append(item)
+                taken += 1
+            else:
+                leftovers.append(item)
+    if len(selected) < max_targets and leftovers:
+        leftovers.sort(
+            key=lambda c: (
+                -_staff_market_quality_score(c),
+                0 if c.get("availability") == "free_agent" else 1,
+                int(c.get("wagePw") or 0),
+            )
+        )
+        for item in leftovers:
+            if len(selected) >= max_targets:
+                break
+            uid = int(item.get("uid") or 0)
+            if uid and uid in seen_uids:
+                continue
+            if uid:
+                seen_uids.add(uid)
+            selected.append(item)
+    return selected[:max_targets]
+
+
+def extract_staff_market_scan_fast(
+    save: Any,
+    club_uid: int | None,
+    game_date: Any,
+    state: dict[str, Any],
+    *,
+    build_staff_candidate: Callable[[Any, str, int | None], dict[str, Any] | None],
+    months_until_fn: Callable[[Any, Any], int | None],
+    time_budget_s: float = 4.0,
+    max_targets: int = 60,
+    monotonic_fn: Callable[[], float] = time.monotonic,
+    record_fallback: Callable[[str, Exception], None] = _noop_fallback,
+) -> list[dict[str, Any]]:
+    """Bounded Stage 3 Full Sync scan of unattached free-agent staff and external staff
+    expiring within 6 months while game_db is warm in RAM. Never materializes all staff."""
+    if save is None or max_targets <= 0 or time_budget_s <= 0:
+        return []
+    staff_fn = getattr(save, "staff_market_candidates", None)
+    if not callable(staff_fn):
+        staff_fn = getattr(save, "staff", None)
+    if not callable(staff_fn):
+        return []
+
+    t0 = monotonic_fn()
+    by_cohort: dict[str, list[dict[str, Any]]] = {
+        STAFF_MARKET_COHORT_COACHING: [],
+        STAFF_MARKET_COHORT_SCOUTING: [],
+        STAFF_MARKET_COHORT_MEDICAL: [],
+    }
+    collect_cap = max(max_targets, 60)
+    seen_uids: set[int] = set()
+    club_staff_uids = {
+        int(st.get("uid"))
+        for st in (state.get("staff_out") or [])
+        if isinstance(st, dict) and st.get("uid") is not None
+    }
+    seen_uids.update(club_staff_uids)
+
+    try:
+        stream = staff_fn()
+        if stream is None:
+            return []
+        scanned = 0
+        for s_obj in stream:
+            scanned += 1
+            if (scanned & 127) == 0 and (monotonic_fn() - t0) >= time_budget_s:
+                break
+            s_uid = _to_int(getattr(s_obj, "uid", None), 0) or 0
+            if s_uid and s_uid in seen_uids:
+                continue
+            s_cuid = _to_int(getattr(s_obj, "club_uid", None), None)
+            if club_uid is not None and s_cuid == club_uid:
+                continue
+
+            is_free_agent = s_cuid is None or s_cuid <= 0
+            expiry_months: int | None = None
+            if not is_free_agent:
+                raw_contract = getattr(s_obj, "contract", None)
+                raw_exp = (
+                    getattr(raw_contract, "end", None)
+                    or getattr(raw_contract, "expires", None)
+                    or getattr(s_obj, "contract_end", None)
+                    or getattr(s_obj, "contract_expires", None)
+                    or getattr(s_obj, "expires", None)
+                )
+                if raw_exp is None:
+                    continue
+                expiry_months = months_until_fn(raw_exp, game_date)
+                if expiry_months is None or expiry_months < 0 or expiry_months > 6:
+                    continue
+
+            availability = "free_agent" if is_free_agent else "expiring"
+            cand = build_staff_candidate(s_obj, availability, expiry_months)
+            if cand is None:
+                continue
+            role_lower = str(cand.get("role") or "").strip().lower()
+            if role_lower in _STAFF_MARKET_BOARD_ROLES:
+                continue
+            cohort = classify_staff_market_cohort(cand)
+            cand["marketCohort"] = cohort
+            if len(by_cohort[cohort]) < collect_cap:
+                if s_uid:
+                    seen_uids.add(s_uid)
+                by_cohort[cohort].append(cand)
+            if (
+                len(by_cohort[STAFF_MARKET_COHORT_COACHING]) >= max(1, int(round(max_targets * 0.50)))
+                and len(by_cohort[STAFF_MARKET_COHORT_SCOUTING]) >= max(1, int(round(max_targets * 0.30)))
+                and len(by_cohort[STAFF_MARKET_COHORT_MEDICAL]) >= max(1, int(round(max_targets * 0.20)))
+                and scanned >= max_targets * 4
+            ):
+                break
+    except Exception as exc:
+        record_fallback("staff_market_scan", exc)
+        return select_bounded_staff_market_cohorts(by_cohort, max_targets)
+
+    return select_bounded_staff_market_cohorts(by_cohort, max_targets)

@@ -15,6 +15,8 @@ import {
   IndividualTrainingIntensity,
   InternalReliabilityFlags,
   JobVacancyEntry,
+  StaffMarketCandidate,
+  clampAttributeValue,
   DecodedLoanedOutPlayer,
   LastMatchTacticBlueprint,
   LeagueTableRow,
@@ -325,6 +327,7 @@ export interface DecodedFmSavePayload {
     playerNames: string[];
   }>;
   jobVacancies?: JobVacancyEntry[];
+  staffMarket?: StaffMarketCandidate[];
   recruitmentTargets?: RecruitmentTarget[];
   extractionManifest?: FmExtractionManifest;
   checkpointStage?: string;
@@ -523,10 +526,41 @@ export function hydrateAppFromDecodedFmSave(
         normalizeSponsorshipDeal(deal, index),
       ),
       jobVacancies: (decoded.jobVacancies ?? []).map((vacancy, index) =>
-        normalizeJobVacancy(vacancy, index),
+        normalizeJobVacancy(vacancy, index, decoded.meta?.clubReputation ?? null),
       ),
+      staffMarket: sanitizeStaffMarket(decoded.staffMarket),
     },
   };
+}
+
+/** Defensively strip any raw CA/PA fields from decoded Staff Market candidates. */
+export function sanitizeStaffMarket(raw: unknown): StaffMarketCandidate[] {
+  if (!Array.isArray(raw)) return [];
+  const out: StaffMarketCandidate[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = { ...(item as Record<string, unknown>) };
+    delete rec.ca;
+    delete rec.pa;
+    delete rec.current_ability;
+    delete rec.potential_ability;
+    if (typeof rec.name !== 'string' || !rec.name.trim()) continue;
+    const rawAttrs =
+      rec.attributes && typeof rec.attributes === 'object'
+        ? (rec.attributes as Record<string, unknown>)
+        : {};
+    const clampedAttrs: Record<string, number> = {};
+    for (const [k, v] of Object.entries(rawAttrs)) {
+      if (k === 'ca' || k === 'pa' || k === 'current_ability' || k === 'potential_ability') {
+        continue;
+      }
+      clampedAttrs[k] = clampAttributeValue(typeof v === 'number' ? v : 10);
+    }
+    rec.attributes = clampedAttrs;
+    rec.availability = rec.availability === 'expiring' ? 'expiring' : 'free_agent';
+    out.push(rec as unknown as StaffMarketCandidate);
+  }
+  return out;
 }
 
 /** R158: defensively strip hidden ability numbers from decoded Loans Out rows. */

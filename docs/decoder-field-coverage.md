@@ -447,11 +447,11 @@ Re-running `npm run audit:decoder` on `auto_save.fm` decoded with `fmsave 0.17.0
 | Recruitment | Target scout badges | `recruitmentTargets[].scoutBadges` | decoder-optional | 0/219 | empty | Empty in all three audit saves; the target card hides the badge row. |
 | Recruitment | Target traits | `recruitmentTargets[].traits` | decoder-optional | 76/219 | partial |  |
 | Recruitment | Target attributes | `recruitmentTargets[].attributes` | decoder | 219/219 | supplied |  |
-| Recruitment | Vacancy club name | `jobVacancies[].club_name` | stale | 75/75 | stale | Normalized by normalizeJobVacancy. |
-| Recruitment | Vacancy raw role block | `jobVacancies[].unknown` | stale | 75/75 | stale | Role code is read from the raw unknown block. |
-| Recruitment | Vacancy advertised date | `jobVacancies[].advertised_date` | stale | 75/75 | stale |  |
-| Recruitment | Vacancy league position | `jobVacancies[].league_position` | stale | 62/75 | stale |  |
-| Recruitment | Vacancy team slot | `jobVacancies[].team_slot` | stale | 75/75 | stale |  |
+| Recruitment | Vacancy club name | `jobVacancies[].club_name` | decoder-optional | 75/75 | supplied | Normalized by normalizeJobVacancy and surfaced in Job Market. |
+| Recruitment | Vacancy raw role block | `jobVacancies[].unknown` | stale | 75/75 | stale | Role code is read from the raw unknown block on legacy payloads. |
+| Recruitment | Vacancy advertised date | `jobVacancies[].advertised_date` | decoder-optional | 75/75 | supplied | Displayed in the Job Market table and used to keep the latest listing per club. |
+| Recruitment | Vacancy league position | `jobVacancies[].league_position` | decoder-optional | 62/75 | supplied | Displayed in the Job Market table and Club Comparison panel. |
+| Recruitment | Vacancy team slot | `jobVacancies[].team_slot` | decoder-optional | 75/75 | supplied | Filters verified first-team manager openings (team_slot === 0). |
 | Governance | Manager contract | `governance.managerContract` | decoder-optional | 3/3 | supplied |  |
 | Governance | Board confidence | `governance.boardConfidence` | decoder-optional | 3/3 | supplied |  |
 | Governance | Supporter confidence | `governance.supporterConfidence` | decoder-optional | 3/3 | supplied |  |

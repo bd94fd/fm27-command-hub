@@ -200,14 +200,47 @@ export function buildAnalystSaveContext({
     ? `Club Facilities: ${formatClubFacilitiesSummary(decoded.facilities)}`
     : '';
 
+  const normalizedVacancies = (decoded.jobVacancies ?? []).map((v, index) =>
+    normalizeJobVacancy(v, index, decoded.meta?.clubReputation ?? null),
+  );
+  const verifiedManagerVacancies = normalizedVacancies.filter(
+    (v) => v.verifiedOpenManager === true || (v.roleCode === 16 && v.teamSlot === 0),
+  );
+  const formatCompactBudget = (amount: number | null | undefined): string | null => {
+    if (typeof amount !== 'number' || !Number.isFinite(amount)) return null;
+    const abs = Math.abs(amount);
+    const sign = amount < 0 ? '-' : '';
+    if (abs >= 1_000_000) return `${sign}${currencySymbol}${(abs / 1_000_000).toFixed(1)}M`;
+    if (abs >= 1_000) return `${sign}${currencySymbol}${Math.round(abs / 1_000)}K`;
+    return `${sign}${currencySymbol}${Math.round(abs)}`;
+  };
   const vacanciesLine =
-    decoded.jobVacancies && decoded.jobVacancies.length > 0
-      ? `Job Centre Vacancies (${decoded.jobVacancies.length}; feed may include filled roles): ${decoded.jobVacancies
+    verifiedManagerVacancies.length > 0
+      ? `Verified Open First-Team Manager Jobs (${verifiedManagerVacancies.length}): ${verifiedManagerVacancies
           .slice(0, 8)
-          .map((v, index) => normalizeJobVacancy(v, index))
-          .map((v) => `${v.role || 'Staff'} at ${v.club || 'Club'}`)
-          .join(', ')}`
-      : '';
+          .map((v) => {
+            const parts: string[] = [v.club || 'Club'];
+            if (typeof v.clubReputation === 'number') {
+              const deltaStr =
+                typeof v.reputationDelta === 'number'
+                  ? ` (${v.reputationDelta >= 0 ? '+' : ''}${v.reputationDelta})`
+                  : '';
+              parts.push(`Rep ${v.clubReputation.toLocaleString()}${deltaStr}`);
+            }
+            const budgetStr = formatCompactBudget(v.transferBudget);
+            if (budgetStr) parts.push(`Budget ${budgetStr}`);
+            const balStr = formatCompactBudget(v.balance);
+            if (balStr) parts.push(`Bal ${balStr}`);
+            if (v.realismTier) parts.push(v.realismTier);
+            return parts.join(' · ');
+          })
+          .join('; ')}`
+      : normalizedVacancies.length > 0
+        ? `Job Centre Vacancies (${normalizedVacancies.length}; feed may include filled roles): ${normalizedVacancies
+            .slice(0, 8)
+            .map((v) => `${v.role || 'Staff'} at ${v.club || 'Club'}`)
+            .join(', ')}`
+        : '';
 
   const sponsorshipRows = buildSponsorshipPanelRows(
     filterUsableSponsorshipDeals(decoded.sponsorships) ?? [],

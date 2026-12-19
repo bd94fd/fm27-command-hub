@@ -952,6 +952,24 @@ export function AppMainContent(props: AppMainContentProps) {
                 }
                 saveDate={saveDate}
                 jobVacancies={hydratedFmSave?.decodedPayload?.jobVacancies ?? EMPTY_ARRAY}
+                staffMarket={hydratedFmSave?.decodedPayload?.staffMarket ?? EMPTY_ARRAY}
+                players={players}
+                isFastSync={Boolean(hydratedFmSave?.decodedPayload?.fastSync)}
+                clubContext={{
+                  reputation:
+                    hydratedFmSave?.clubReputation ??
+                    hydratedFmSave?.decodedPayload?.meta?.clubReputation ??
+                    null,
+                  balance:
+                    hydratedFmSave?.canonicalBalanceNum ??
+                    hydratedFmSave?.decodedPayload?.finances?.balance ??
+                    null,
+                  transferBudget:
+                    hydratedFmSave?.decodedPayload?.finances?.transferBudgetRemaining ?? null,
+                  wageBudgetWeekly:
+                    hydratedFmSave?.decodedPayload?.finances?.wageBudgetWeekly ?? null,
+                  leaguePosition: hydratedFmSave?.decodedPayload?.leagueStanding?.position ?? null,
+                }}
                 onSelectStaff={onSelectStaff}
                 onAskAnalyst={onAskAnalystPrompt}
               />

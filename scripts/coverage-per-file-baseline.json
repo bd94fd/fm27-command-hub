@@ -13,7 +13,6 @@
     "src/components/squad/SquadStatsNotice.tsx": 46,
     "src/components/squad/SquadSummaryStrip.tsx": 61,
     "src/components/squad/squadBadges.tsx": 44,
-    "src/components/staff/StaffActionPlanPanel.tsx": 53,
     "src/utils/reportDelivery.ts": 71
   }
 }
