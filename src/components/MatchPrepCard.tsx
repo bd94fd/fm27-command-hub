@@ -37,6 +37,7 @@ export interface MatchPrepCardProps {
   activeSuspensions?: ActiveSuspensionRecord[];
   clubName: string;
   onRequestImport?: () => void;
+  onRequestFullSync?: () => void;
   onTrySampleClub?: () => void;
   isLoadingSampleClub?: boolean;
   isColdStartHydrated?: boolean;
@@ -77,6 +78,7 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
   activeSuspensions = [],
   clubName,
   onRequestImport,
+  onRequestFullSync,
   onTrySampleClub,
   isLoadingSampleClub = false,
   isColdStartHydrated = true,
@@ -514,9 +516,9 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
                   ? 'Fast Sync skips opponent squad, recent form, and injury/suspension lookups to stay fast. Run Full Sync to load the next opponent’s last 5 results, unavailable players, and visible 1-20 outfield attribute matchups.'
                   : 'Table context and the 8-match fixture run-in remain available above. Run a Full Sync of a complete .fm save to populate opponent form, absences, and visible 1-20 outfield attribute comparisons.'}
               </p>
-              {onRequestImport && (
+              {(onRequestFullSync || onRequestImport) && (
                 <div className="pt-1.5">
-                  <PrimaryButton size="sm" onClick={onRequestImport}>
+                  <PrimaryButton size="sm" onClick={onRequestFullSync ?? onRequestImport}>
                     Run Full Sync
                   </PrimaryButton>
                 </div>

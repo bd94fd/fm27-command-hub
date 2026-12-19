@@ -323,6 +323,38 @@ interface AutoSyncWorkspaceProps {
   isDemoMode?: boolean;
   onTrySampleClub?: () => void;
   isLoadingSampleClub?: boolean;
+  fullSyncRecoveryNonce?: number;
+}
+
+export function resolveComposerSyncStatus(params: {
+  isFmImportInProgress: boolean;
+  activePreFlightValidation: PreFlightPayloadValidationResult | null;
+  decodeTarget: DecodeTarget;
+  serverDecodeAvailable: boolean | null;
+  fastSync: boolean;
+  fullSyncHighlighted?: boolean;
+}): { label: string; warning: boolean; highlighted: boolean } {
+  const status = (label: string, warning = false, highlighted = false) => ({
+    label,
+    warning,
+    highlighted,
+  });
+  if (params.isFmImportInProgress) return status('Syncing remaining save data…');
+  if (params.activePreFlightValidation && !params.activePreFlightValidation.valid) {
+    return status(
+      `Sync Status: ${params.activePreFlightValidation.missingFields.length} core field(s) missing — re-import advised`,
+      true,
+    );
+  }
+  const baseLabel =
+    params.decodeTarget === 'local'
+      ? 'On-device Sync Selected'
+      : params.serverDecodeAvailable
+        ? 'Server Sync Ready'
+        : 'Local Reader Ready';
+  if (params.fastSync) return status(`Fast Sync Active · ${baseLabel}`, true);
+  if (params.fullSyncHighlighted) return status(`Full Sync Ready · ${baseLabel}`, false, true);
+  return status(baseLabel);
 }
 
 export interface ClubChatHydrationState {
@@ -417,6 +449,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
   isDemoMode = false,
   onTrySampleClub,
   isLoadingSampleClub = false,
+  fullSyncRecoveryNonce = 0,
 }) => {
   const latestMatch = matches[0];
   const nextEventNum = (latestMatch?.eventNumber || matches.length) + 1;
@@ -584,6 +617,8 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
   );
   const fastSyncManuallyToggledRef = useRef<boolean>(false);
   const [fastSync, setFastSync] = useState<boolean>(false);
+  const [fullSyncRecoveryHighlight, setFullSyncRecoveryHighlight] = useState<boolean>(false);
+  const lastHandledFullSyncRecoveryNonceRef = useRef<number>(0);
   const [extractionWarnings, setExtractionWarnings] = useState<string[]>([]);
   const [cacheHitNotice, setCacheHitNotice] = useState<string | null>(null);
   const [cacheHitFile, setCacheHitFile] = useState<File | null>(null);
@@ -1448,9 +1483,22 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     void handleSendToAnalystRef.current(event);
   }, []);
 
+  useEffect(() => {
+    if (fullSyncRecoveryNonce > lastHandledFullSyncRecoveryNonceRef.current) {
+      lastHandledFullSyncRecoveryNonceRef.current = fullSyncRecoveryNonce;
+      fastSyncManuallyToggledRef.current = true;
+      setFastSync(false);
+      setFullSyncRecoveryHighlight(true);
+      setMobileHubView('chat');
+    }
+  }, [fullSyncRecoveryNonce]);
+
   const handleFastSyncToggle = useCallback((checked: boolean) => {
     fastSyncManuallyToggledRef.current = true;
     setFastSync(checked);
+    if (checked) {
+      setFullSyncRecoveryHighlight(false);
+    }
   }, []);
 
   const displayManagerLabel =
@@ -1463,34 +1511,35 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
   const cleanedNotes = sanitizeReaderNotes(extractionWarnings);
   const hasTimingOrNotes = Object.keys(lastStepTimingsMs).length > 0 || cleanedNotes.length > 0;
   const isFmImportInProgress = Boolean(fmDecodeStage);
+  useEffect(() => {
+    if (isFmImportInProgress) {
+      setFullSyncRecoveryHighlight(false);
+    }
+  }, [isFmImportInProgress]);
   const activePreFlightValidation =
     hasLoadedSave && !isFmImportInProgress && hasHydratedFmSave
       ? (preFlightDispatchValidation ?? livePreFlightValidation)
       : null;
 
-  const composerSyncStatus = useMemo(() => {
-    if (isFmImportInProgress) {
-      return {
-        label: 'Syncing remaining save data…',
-        warning: false,
-      };
-    }
-    if (activePreFlightValidation && !activePreFlightValidation.valid) {
-      return {
-        label: `Sync Status: ${activePreFlightValidation.missingFields.length} core field(s) missing — re-import advised`,
-        warning: true,
-      };
-    }
-    return {
-      label:
-        decodeTarget === 'local'
-          ? 'On-device Sync Selected'
-          : serverDecodeAvailable
-            ? 'Server Sync Ready'
-            : 'Local Reader Ready',
-      warning: false,
-    };
-  }, [activePreFlightValidation, decodeTarget, isFmImportInProgress, serverDecodeAvailable]);
+  const composerSyncStatus = useMemo(
+    () =>
+      resolveComposerSyncStatus({
+        isFmImportInProgress,
+        activePreFlightValidation,
+        decodeTarget,
+        serverDecodeAvailable,
+        fastSync,
+        fullSyncHighlighted: fullSyncRecoveryHighlight,
+      }),
+    [
+      activePreFlightValidation,
+      decodeTarget,
+      fastSync,
+      fullSyncRecoveryHighlight,
+      isFmImportInProgress,
+      serverDecodeAvailable,
+    ],
+  );
   const preFlightSignature = activePreFlightValidation
     ? `${activePreFlightValidation.missingFields.join(',')}:${currentSaveDate}:${players.length}`
     : null;
@@ -2682,6 +2731,8 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
               onTextareaPaste={handleTextareaPaste}
               syncStatusLabel={composerSyncStatus.label}
               syncStatusWarning={composerSyncStatus.warning}
+              fullSyncRecoveryNonce={fullSyncRecoveryNonce}
+              fullSyncHighlighted={composerSyncStatus.highlighted}
             />
           </div>
         </div>

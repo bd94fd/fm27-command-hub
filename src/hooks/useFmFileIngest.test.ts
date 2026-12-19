@@ -2923,3 +2923,105 @@ test('R577: useFmFileIngest keeps stage_1_squad and stage_4_fixtures_league chec
     }
   }
 });
+
+test('R578: Full Sync mode bypasses a cached Fast Sync payload and runs a full decode', async () => {
+  const cachedFastSyncPayload = {
+    fastSync: true,
+    meta: {
+      game: 'FM27',
+      build: '27.2.0',
+      knownBuild: true,
+      saveName: 'zelzate_upgrade.fm',
+      gameDateIso: '2027-03-14',
+      gameDateDmy: '14/03/2027',
+      clubUid: 4165,
+      clubName: 'KVV Zelzate',
+      managerName: 'Coach Test',
+      balance: 200_000,
+      fmsaveVersion: '0.20.0',
+    },
+    players: [{ uid: 1, name: 'Keeper', position: 'GK', attributes: { reflexes: 14 } }],
+    staff: [],
+    playedMatches: [],
+    upcomingFixtures: [],
+    tactics: [],
+    activeInjuries: [],
+    mentoring: [],
+    warnings: [],
+    extractionWarnings: [],
+  } as unknown as DecodedFmSavePayload;
+
+  const freshFullSyncPayload = {
+    fastSync: false,
+    meta: {
+      game: 'FM27',
+      build: '27.2.0',
+      knownBuild: true,
+      saveName: 'zelzate_upgrade.fm',
+      gameDateIso: '2027-03-14',
+      gameDateDmy: '14/03/2027',
+      clubUid: 4165,
+      clubName: 'KVV Zelzate',
+      managerName: 'Coach Test',
+      balance: 200_000,
+      fmsaveVersion: '0.20.0',
+      fastSync: false,
+    },
+    players: [{ uid: 1, name: 'Keeper', position: 'GK', attributes: { reflexes: 14 } }],
+    staff: [],
+    playedMatches: [],
+    upcomingFixtures: [],
+    tactics: [],
+    activeInjuries: [],
+    mentoring: [],
+    warnings: [],
+    extractionWarnings: [],
+  } as unknown as DecodedFmSavePayload;
+
+  let decodeCalls = 0;
+  let lastDecodeFastSync: boolean | undefined;
+  let cachePutFastSync: boolean | undefined;
+  const { createUploadController } = await import('../services/fmSaveReader.ts');
+
+  const captured = { errors: [] as Array<string | null>, offline: [] as Array<File | null> };
+  const ingest = useFmFileIngest(
+    makeOptions(captured, {
+      decodeTarget: 'local',
+      fastSync: false,
+      deps: {
+        fmSaveReader: {
+          decodeFmSaveFile: async (_file, _onStage, opts) => {
+            decodeCalls += 1;
+            lastDecodeFastSync =
+              typeof opts === 'object' && opts !== null ? opts.fastSync : undefined;
+            return freshFullSyncPayload;
+          },
+          cancelFmSaveDecode: () => {},
+          createUploadController,
+          warmBrowserDecoder: () => {},
+          prevalidateFmSaveFile: async () => {},
+        },
+        saveFileFingerprint: {
+          computeSaveFileFingerprint: async () => 'fp-r578-fast-to-full',
+        },
+        saveCache: {
+          getCachedDecodedSavePayload: async <T>() => cachedFastSyncPayload as T | null,
+          putCachedDecodedSavePayload: async (_fp, _scope, isFast) => {
+            cachePutFastSync = isFast;
+            return true;
+          },
+        },
+        fm27BuildMemory: {
+          recordFm27BuildRun: () => null,
+        },
+      },
+    }),
+  );
+
+  await ingest([makeFile('zelzate_upgrade.fm')]);
+  await new Promise((r) => setTimeout(r, 15));
+
+  assert.equal(decodeCalls, 1, 'Full Sync must bypass cached Fast Sync payload and decode fresh');
+  assert.equal(lastDecodeFastSync, false);
+  assert.equal(cachePutFastSync, false);
+});

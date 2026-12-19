@@ -118,6 +118,7 @@ import {
 
 interface RecruitmentWorkspaceProps {
   onRequestImport?: () => void;
+  onRequestFullSync?: () => void;
   onTrySampleClub?: () => void;
   isLoadingSampleClub?: boolean;
   isColdStartHydrated?: boolean;
@@ -175,6 +176,7 @@ interface RecruitmentWorkspaceProps {
 
 const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
   onRequestImport,
+  onRequestFullSync,
   onTrySampleClub,
   isLoadingSampleClub = false,
   isColdStartHydrated = true,
@@ -996,6 +998,7 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
                     clubName={clubName}
                     fastSync={fastSync}
                     onRequestImport={onRequestImport}
+                    onRequestFullSync={onRequestFullSync}
                     onUpdateCase={onUpdateCase}
                     onDeleteCase={onDeleteCase}
                     onCreateShortlist={onCreateShortlist}

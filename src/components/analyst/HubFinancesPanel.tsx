@@ -17,6 +17,8 @@ import { DataTable, type DataTableColumn } from '../DataTable';
 import { KpiStrip, KpiTile } from '../KpiTile';
 import { SectionHeading } from '../ui/SectionHeading';
 
+const NEUTRAL_VALUE_CLASS = 'text-slate-500 dark:text-slate-400';
+
 const FinancesStat: React.FC<{
   label: string;
   value: string;
@@ -114,7 +116,6 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
 
   const hasDecodedFinances = Boolean(
     data ||
-    hydratedSave ||
     financesPanel.cash.balanceAmount !== null ||
     financesPanel.cash.monthlyNetAmount !== null ||
     financesPanel.payroll.wagePayrollWeekly !== null ||
@@ -122,6 +123,12 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
     financesPanel.payroll.staffPayrollWeekly !== null ||
     financesPanel.cashflowLedger.monthCount > 0 ||
     financesPanel.sponsorships.length > 0,
+  );
+  const hasScenarioBaselines = Boolean(
+    financesPanel.cash.balanceAmount !== null ||
+    financesPanel.cash.monthlyNetAmount !== null ||
+    financesPanel.payroll.wagePayrollWeekly !== null ||
+    financesPanel.payroll.wageBudgetWeekly !== null,
   );
 
   if (!hasDecodedFinances) {
@@ -207,9 +214,11 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
             label="Bank Balance"
             value={financesPanel.cash.balanceLabel}
             valueClassName={
-              financesPanel.cash.isInDebt
-                ? 'text-rose-600 dark:text-rose-300'
-                : 'text-emerald-600 dark:text-emerald-300'
+              financesPanel.cash.balanceAmount === null || financesPanel.cash.balanceLabel === '--'
+                ? NEUTRAL_VALUE_CLASS
+                : financesPanel.cash.isInDebt
+                  ? 'text-rose-600 dark:text-rose-300'
+                  : 'text-emerald-600 dark:text-emerald-300'
             }
           />
           <FinancesStat
@@ -217,10 +226,12 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
             value={financesPanel.cash.monthlyNetLabel}
             hint={latest ? latest.monthLabel : undefined}
             valueClassName={
-              financesPanel.cash.monthlyNetAmount !== null &&
-              financesPanel.cash.monthlyNetAmount < 0
-                ? 'text-rose-600 dark:text-rose-300'
-                : 'text-emerald-600 dark:text-emerald-300'
+              financesPanel.cash.monthlyNetAmount === null ||
+              financesPanel.cash.monthlyNetLabel === '--'
+                ? NEUTRAL_VALUE_CLASS
+                : financesPanel.cash.monthlyNetAmount < 0
+                  ? 'text-rose-600 dark:text-rose-300'
+                  : 'text-emerald-600 dark:text-emerald-300'
             }
           />
           {hasAvgNetTile && (
@@ -233,10 +244,12 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
                   : `Across ${ledger.monthCount} months`
               }
               valueClassName={
-                financesPanel.cash.averageMonthlyNetAmount !== null &&
-                financesPanel.cash.averageMonthlyNetAmount < 0
-                  ? 'text-amber-600 dark:text-amber-300'
-                  : 'text-emerald-600 dark:text-emerald-300'
+                financesPanel.cash.averageMonthlyNetAmount === null ||
+                financesPanel.cash.averageMonthlyNetLabel === '--'
+                  ? NEUTRAL_VALUE_CLASS
+                  : financesPanel.cash.averageMonthlyNetAmount < 0
+                    ? 'text-amber-600 dark:text-amber-300'
+                    : 'text-emerald-600 dark:text-emerald-300'
               }
             />
           )}
@@ -245,11 +258,13 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
             value={financesPanel.cash.runwayLabel}
             className={runwaySpansMobileRow ? 'col-span-2 sm:col-span-1' : undefined}
             valueClassName={
-              financesPanel.cash.runwayStatus === 'Critical'
-                ? 'text-rose-600 dark:text-rose-300'
-                : financesPanel.cash.runwayStatus === 'Warning'
-                  ? 'text-amber-600 dark:text-amber-300'
-                  : 'text-emerald-600 dark:text-emerald-300'
+              financesPanel.cash.runwayStatus === null || financesPanel.cash.runwayLabel === '--'
+                ? NEUTRAL_VALUE_CLASS
+                : financesPanel.cash.runwayStatus === 'Critical'
+                  ? 'text-rose-600 dark:text-rose-300'
+                  : financesPanel.cash.runwayStatus === 'Warning'
+                    ? 'text-amber-600 dark:text-amber-300'
+                    : 'text-emerald-600 dark:text-emerald-300'
             }
           />
           {hasScoutingBudgetTile && (
@@ -449,32 +464,41 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
       )}
 
       <div className="space-y-2 border-t border-slate-200 dark:border-slate-800 pt-3">
-        <FinanceScenarioPanel
-          balance={financesPanel.cash.balanceAmount}
-          monthlyNet={financesPanel.cash.monthlyNetAmount}
-          monthlyBurnRate={financesPanel.cash.monthlyBurnRate}
-          wagePayrollWeekly={financesPanel.payroll.wagePayrollWeekly}
-          wageBudgetWeekly={financesPanel.payroll.wageBudgetWeekly}
-          currencySymbol={financesPanel.currencySymbol}
-          baselineRunwayMonths={financesPanel.cash.runwayMonths}
-          baselineRunwayLabel={financesPanel.cash.runwayLabel}
-        />
-        <div className="border-t border-slate-200 dark:border-slate-800 pt-3">
-          <TransferPlanSandbox
-            key={snapshotResetNonce}
-            squad={players}
-            finance={{
-              balance: financesPanel.cash.balanceAmount,
-              monthlyNet: financesPanel.cash.monthlyNetAmount,
-              monthlyBurnRate: financesPanel.cash.monthlyBurnRate,
-              wagePayrollWeekly: financesPanel.payroll.wagePayrollWeekly,
-              wageBudgetWeekly: financesPanel.payroll.wageBudgetWeekly,
-              currencySymbol: financesPanel.currencySymbol,
-              baselineRunwayMonths: financesPanel.cash.runwayMonths,
-              baselineRunwayLabel: financesPanel.cash.runwayLabel,
-            }}
-          />
-        </div>
+        {hasScenarioBaselines ? (
+          <>
+            <FinanceScenarioPanel
+              balance={financesPanel.cash.balanceAmount}
+              monthlyNet={financesPanel.cash.monthlyNetAmount}
+              monthlyBurnRate={financesPanel.cash.monthlyBurnRate}
+              wagePayrollWeekly={financesPanel.payroll.wagePayrollWeekly}
+              wageBudgetWeekly={financesPanel.payroll.wageBudgetWeekly}
+              currencySymbol={financesPanel.currencySymbol}
+              baselineRunwayMonths={financesPanel.cash.runwayMonths}
+              baselineRunwayLabel={financesPanel.cash.runwayLabel}
+            />
+            <div className="border-t border-slate-200 dark:border-slate-800 pt-3">
+              <TransferPlanSandbox
+                key={snapshotResetNonce}
+                squad={players}
+                finance={{
+                  balance: financesPanel.cash.balanceAmount,
+                  monthlyNet: financesPanel.cash.monthlyNetAmount,
+                  monthlyBurnRate: financesPanel.cash.monthlyBurnRate,
+                  wagePayrollWeekly: financesPanel.payroll.wagePayrollWeekly,
+                  wageBudgetWeekly: financesPanel.payroll.wageBudgetWeekly,
+                  currencySymbol: financesPanel.currencySymbol,
+                  baselineRunwayMonths: financesPanel.cash.runwayMonths,
+                  baselineRunwayLabel: financesPanel.cash.runwayLabel,
+                }}
+              />
+            </div>
+          </>
+        ) : (
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Import a full .fm save with decoded cash or payroll baselines to unlock financial
+            modeling and transfer planning.
+          </p>
+        )}
       </div>
 
       <div className="space-y-2">
@@ -620,7 +644,13 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
                           Dates reordered
                         </span>
                       )}
-                      <span className="font-mono font-bold text-emerald-600 dark:text-emerald-300 tabular-nums">
+                      <span
+                        className={`font-mono font-bold tabular-nums ${
+                          deal.annualValueLabel === '--'
+                            ? NEUTRAL_VALUE_CLASS
+                            : 'text-emerald-600 dark:text-emerald-300'
+                        }`}
+                      >
                         {deal.annualValueLabel === '--' ? '--' : `${deal.annualValueLabel}/yr`}
                       </span>
                     </div>

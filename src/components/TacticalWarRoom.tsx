@@ -88,6 +88,7 @@ interface TacticalWarRoomProps {
   nextFixture: string;
   clubName: string;
   onRequestImport?: () => void;
+  onRequestFullSync?: () => void;
   onTrySampleClub?: () => void;
   isLoadingSampleClub?: boolean;
   isColdStartHydrated?: boolean;
@@ -141,6 +142,7 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
   nextFixture,
   clubName,
   onRequestImport,
+  onRequestFullSync,
   onTrySampleClub,
   isLoadingSampleClub = false,
   isColdStartHydrated = true,
@@ -912,6 +914,7 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
                 activeSuspensions={combinedSuspensions}
                 clubName={clubName}
                 onRequestImport={onRequestImport}
+                onRequestFullSync={onRequestFullSync}
                 onTrySampleClub={onTrySampleClub}
                 isLoadingSampleClub={isLoadingSampleClub}
                 isColdStartHydrated={isColdStartHydrated}
