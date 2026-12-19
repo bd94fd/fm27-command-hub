@@ -7,7 +7,7 @@
 
 import { defaultPanelForTab } from './navigationUrl';
 
-export const FM_IMPORT_ACCEPT = '.fm,image/*,.csv,.html,.htm,.rtf,.txt';
+export const FM_IMPORT_ACCEPT = '.fm,.json,image/*,.csv,.html,.htm,.rtf,.txt';
 
 export type ImportCoverage = 'none' | 'squad_view' | 'full_save';
 

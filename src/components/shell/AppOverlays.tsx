@@ -43,6 +43,11 @@ const BackupRestoreConfirmModal = lazy(() =>
     default: m.BackupRestoreConfirmModal,
   })),
 );
+const ClearSavedDataModal = lazy(() =>
+  import('../ClearSavedDataModal').then((m) => ({
+    default: m.ClearSavedDataModal,
+  })),
+);
 const HubAccessModal = lazy(() =>
   import('../HubAccessModal').then((m) => ({
     default: m.HubAccessModal,
@@ -123,7 +128,9 @@ export interface AppOverlaysProps {
   onToggleTrackTarget?: (target: RecruitmentTarget) => void;
   feedbackMessage?: FeedbackMessage | null;
   confirmResetPending: boolean;
+  isClearingMemory?: boolean;
   resetStatusMessage?: string;
+  onConfirmClearMemory?: () => void;
   onCancelResetMemory?: (options?: { restoreFocus?: boolean; silent?: boolean }) => void;
   isRestoredFromMemory: boolean;
   backgroundSyncStatus?: BackgroundSyncStatus | null;
@@ -219,7 +226,9 @@ function AppOverlaysInner(props: AppOverlaysProps) {
     onToggleTrackTarget,
     feedbackMessage,
     confirmResetPending,
+    isClearingMemory = false,
     resetStatusMessage = '',
+    onConfirmClearMemory,
     onCancelResetMemory,
     isRestoredFromMemory,
     backgroundSyncStatus,
@@ -545,6 +554,39 @@ function AppOverlaysInner(props: AppOverlaysProps) {
           />
         </OverlayBoundary>
       )}
+
+      {confirmResetPending && !isDemoMode && (
+        <OverlayBoundary
+          scopeLabel="Clear Saved Data Confirmation"
+          size="md"
+          onClose={() => {
+            if (!isClearingMemory) onCancelResetMemory?.();
+          }}
+        >
+          <ClearSavedDataModal
+            clubName={clubName}
+            hasBackupableData={hasBackupableData}
+            isDemoMode={isDemoMode}
+            isClearing={isClearingMemory}
+            isExporting={isExportingBackup}
+            onConfirm={() => {
+              if (onConfirmClearMemory) {
+                onConfirmClearMemory();
+              } else {
+                onClearMemory();
+              }
+            }}
+            onExportFirst={onExportBackup}
+            onCancel={() => {
+              onCancelResetMemory?.();
+            }}
+          />
+        </OverlayBoundary>
+      )}
+
+      <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+        {resetStatusMessage}
+      </div>
 
       {showHubAccessModal && onSubmitHubAccessToken && onCancelHubAccessModal && (
         <OverlayBoundary

@@ -210,6 +210,7 @@ export interface AppMainContentProps {
   onToggleTrackTarget: ComponentProps<typeof RecruitmentWorkspace>['onToggleTrackTarget'];
   onSetTargetsTrackedBulk?: ComponentProps<typeof RecruitmentWorkspace>['onSetTargetsTrackedBulk'];
   onImportScoutingTargets?: ComponentProps<typeof RecruitmentWorkspace>['onImportScoutingTargets'];
+  onImportBackupFile?: (file: File) => void;
   onAddCase: ComponentProps<typeof RecruitmentWorkspace>['onAddCase'];
   onUpdateCase: ComponentProps<typeof RecruitmentWorkspace>['onUpdateCase'];
   onDeleteCase: ComponentProps<typeof RecruitmentWorkspace>['onDeleteCase'];
@@ -324,6 +325,7 @@ function AppMainContentInner(props: AppMainContentProps) {
     onToggleTrackTarget,
     onSetTargetsTrackedBulk,
     onImportScoutingTargets,
+    onImportBackupFile,
     onAddCase,
     onUpdateCase,
     onDeleteCase,
@@ -824,6 +826,7 @@ function AppMainContentInner(props: AppMainContentProps) {
                   onApplyPlayerUpdates={onApplyPlayerUpdates}
                   onBulkMergePlayers={onBulkMergePlayers}
                   onImportScoutingTargets={onImportScoutingTargets}
+                  onImportBackupFile={onImportBackupFile}
                   onApplyDecodedFmSave={onApplyDecodedFmSave}
                   onRollbackInterimSave={onRollbackInterimSave}
                   onBackgroundSyncStatusChange={onBackgroundSyncStatusChange}
