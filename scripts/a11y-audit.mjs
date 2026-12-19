@@ -726,7 +726,7 @@ async function auditKnowledgeBaseDrawer(client, audit, check) {
       findVisible('button[aria-label^="FM27 KB"]') ||
       findVisible('button', /FM27 Knowledge Base/i);
     if (!trigger) {
-      const moreBtn = findVisible('button[aria-controls="mobile-more-sheet"]');
+      const moreBtn = findVisible('button[aria-label="Open navigation menu"]');
       if (moreBtn) {
         moreBtn.click();
         for (let i = 0; i < 20; i += 1) {
@@ -1048,7 +1048,7 @@ async function runLoadedSaveChecks(
   // The mobile menu drawer (aria-controls="mobile-more-sheet"); audit it while open.
   if (profile.name === 'mobile') {
     const morePressed = await client.evaluate(`(() => {
-      const more = document.querySelector('button[aria-controls="mobile-more-sheet"]');
+      const more = document.querySelector('button[aria-label="Open navigation menu"]');
       if (!more) return false;
       more.focus();
       more.click();
@@ -1078,14 +1078,21 @@ async function runLoadedSaveChecks(
           hidden,
           focusText: (active?.textContent || '').trim().slice(0, 30),
           focusTag: active?.tagName || '',
+          focusLabel: active?.getAttribute?.('aria-label') || '',
           focusControls: active?.getAttribute?.('aria-controls') || '',
-          moreButtonExists: Boolean(document.querySelector('button[aria-controls="mobile-more-sheet"]')),
+          moreButtonExists: Boolean(
+            document.querySelector('button[aria-label="Open navigation menu"]'),
+          ),
         };
       })()`);
       check(
         'Escape closes the More sheet and focus returns to More',
-        closed.hidden && closed.focusControls === 'mobile-more-sheet',
+        closed.hidden &&
+          closed.focusLabel === 'Open navigation menu' &&
+          closed.focusControls === '',
         `sheet ${closed.hidden ? 'closed' : 'still open'}, focus ${closed.focusTag}${
+          closed.focusLabel ? `[aria-label="${closed.focusLabel}"]` : ''
+        }${
           closed.focusControls ? `[aria-controls=${closed.focusControls}]` : ''
         }, More button ${closed.moreButtonExists ? 'present' : 'missing'}`,
       );

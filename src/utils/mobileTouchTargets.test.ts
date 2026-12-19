@@ -408,10 +408,10 @@ test('R348: primary views, Squad sub-tabs, and PlayerDetailModal enforce 44px mo
 });
 
 test('R471: Tactics and Matchday Companion enforce 44px mobile touch targets across all 6 button groups', () => {
-  // 1. Opposition Off/Active ToggleButton in InteractivePitchBuilder
+  // 1. Opposition Show Overlay ToggleButton in InteractivePitchBuilder
   assert.match(
     pitchBuilderSource,
-    /aria-label="Opponent shape overlay"[\s\S]*?min-h-\[44px\] min-w-\[44px\] desktop-shell:min-h-\[28px\] desktop-shell:min-w-0/,
+    /pressed=\{showOpponentOverlay\}[\s\S]*?min-h-\[44px\] min-w-\[44px\] desktop-shell:min-h-\[28px\] desktop-shell:min-w-0[\s\S]*?Show Overlay/,
   );
 
   // 2. Five Rest-Defence corridor DisclosureButton controls in InteractivePitchBuilder

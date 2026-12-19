@@ -17,6 +17,12 @@ export interface DisclosureButtonProps extends Omit<
   expanded: boolean;
   /** Unique DOM `id` of the controlled disclosure panel, exposed via `aria-controls`. */
   controlsId?: string;
+  /**
+   * Set to `true` only when the controlled panel remains mounted in the DOM
+   * while collapsed. By default `aria-controls` is omitted when `expanded` is
+   * `false` so collapsed triggers never reference unmounted IDs (WCAG 2.2 SC 4.1.2).
+   */
+  alwaysMounted?: boolean;
   /** Defaults to 'button' so disclosure toggles never submit surrounding forms accidentally. */
   type?: 'button' | 'submit' | 'reset';
   ref?: React.Ref<HTMLButtonElement>;
@@ -25,13 +31,20 @@ export interface DisclosureButtonProps extends Omit<
 export function DisclosureButton({
   expanded,
   controlsId,
+  alwaysMounted = false,
   type = 'button',
   ref,
   children,
   ...rest
 }: DisclosureButtonProps) {
   return (
-    <button ref={ref} type={type} aria-expanded={expanded} aria-controls={controlsId} {...rest}>
+    <button
+      ref={ref}
+      type={type}
+      aria-expanded={expanded}
+      aria-controls={expanded || alwaysMounted ? controlsId : undefined}
+      {...rest}
+    >
       {children}
     </button>
   );

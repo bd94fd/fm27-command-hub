@@ -288,10 +288,9 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
             </div>
             <div className="flex flex-wrap items-center gap-1.5 shrink-0">
               {onUpdateMatch && (
-                <button
-                  type="button"
-                  aria-expanded={isEditing}
-                  aria-controls={editPanelId}
+                <DisclosureButton
+                  expanded={isEditing}
+                  controlsId={editPanelId}
                   onClick={handleOpenEdit}
                   className={`min-h-[44px] inline-flex items-center justify-center gap-1 rounded-lg border px-3 py-1 type-meta font-semibold transition cursor-pointer whitespace-nowrap ${
                     isEditing
@@ -301,7 +300,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
                 >
                   <Pencil className="w-3 h-3 shrink-0" aria-hidden="true" />
                   <span>Edit</span>
-                </button>
+                </DisclosureButton>
               )}
               {onDeleteMatch && (
                 <button
@@ -315,7 +314,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
               )}
               <DisclosureButton
                 expanded={isDebriefOpen}
-                controlsId={debriefPanelId}
+                controlsId={debrief ? debriefPanelId : undefined}
                 onClick={onToggleDebrief}
                 className={`min-h-[44px] inline-flex items-center justify-center gap-1 rounded-lg border px-3 py-1 type-meta font-semibold transition cursor-pointer whitespace-nowrap shrink-0 ${
                   isDebriefOpen
@@ -378,16 +377,15 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
           </span>
           <div className="desktop-shell:hidden flex items-center gap-1.5 shrink-0">
             {onUpdateMatch && (
-              <button
-                type="button"
-                aria-expanded={isEditing}
-                aria-controls={editPanelId}
+              <DisclosureButton
+                expanded={isEditing}
+                controlsId={editPanelId}
                 onClick={handleOpenEdit}
                 className="min-h-[44px] inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900/70 px-3 py-1 type-meta font-semibold text-slate-800 dark:text-slate-200 cursor-pointer"
               >
                 <Pencil className="w-3 h-3 shrink-0" aria-hidden="true" />
                 <span>Edit</span>
-              </button>
+              </DisclosureButton>
             )}
             {onDeleteMatch && (
               <button
@@ -401,7 +399,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
             )}
             <DisclosureButton
               expanded={isDebriefOpen}
-              controlsId={debriefPanelId}
+              controlsId={debrief ? debriefPanelId : undefined}
               onClick={onToggleDebrief}
               className="min-h-[44px] inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900/70 px-3 py-1 type-meta font-semibold text-slate-800 dark:text-slate-200 shrink-0 cursor-pointer"
             >
@@ -414,10 +412,9 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
       {/* Desktop Action Row: Edit, Delete, and Post-Match Debrief */}
       <div className="hidden desktop-shell:flex items-center justify-end gap-2 pt-0.5">
         {onUpdateMatch && (
-          <button
-            type="button"
-            aria-expanded={isEditing}
-            aria-controls={editPanelId}
+          <DisclosureButton
+            expanded={isEditing}
+            controlsId={editPanelId}
             onClick={handleOpenEdit}
             className={`min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
               isEditing
@@ -427,7 +424,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
           >
             <Pencil className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span>{isEditing ? 'Close Edit' : 'Edit'}</span>
-          </button>
+          </DisclosureButton>
         )}
         {onDeleteMatch && (
           <button
@@ -441,7 +438,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
         )}
         <DisclosureButton
           expanded={isDebriefOpen}
-          controlsId={debriefPanelId}
+          controlsId={debrief ? debriefPanelId : undefined}
           onClick={onToggleDebrief}
           className={`min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
             isDebriefOpen

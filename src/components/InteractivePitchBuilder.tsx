@@ -1484,7 +1484,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
               ref={opponentTriggerRef}
               onClick={() => setShowOpponentPopover((v) => !v)}
               expanded={showOpponentPopover}
-              controlsId={showOpponentPopover ? opponentPopoverId : undefined}
+              controlsId={opponentPopoverId}
               className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 rounded-md border px-2 text-xs font-semibold transition cursor-pointer whitespace-nowrap shrink-0 ${
                 showOpponentOverlay
                   ? 'border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
@@ -1520,7 +1520,6 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                   </span>
                   <ToggleButton
                     pressed={showOpponentOverlay}
-                    aria-label="Opponent shape overlay"
                     onClick={() => setShowOpponentOverlay((prev) => !prev)}
                     className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[28px] desktop-shell:min-w-0 px-2 rounded-md border text-xs font-semibold transition cursor-pointer ${
                       showOpponentOverlay
@@ -1528,7 +1527,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                         : 'bg-slate-800 text-slate-300 border-slate-700 hover:text-white'
                     }`}
                   >
-                    {showOpponentOverlay ? 'Active' : 'Off'}
+                    Show Overlay
                   </ToggleButton>
                 </div>
 
@@ -1600,11 +1599,10 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
           />
 
           {/* Formation Fit & Retraining Drawer Toggle (collapsed by default) */}
-          <button
-            type="button"
+          <DisclosureButton
             onClick={() => setShowFitRetrainingDrawer((v) => !v)}
-            aria-expanded={showFitRetrainingDrawer}
-            aria-controls={fitRetrainingDrawerId}
+            expanded={showFitRetrainingDrawer}
+            controlsId={fitRetrainingDrawerId}
             className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 rounded-md border px-3 text-xs font-semibold transition cursor-pointer whitespace-nowrap shrink-0 ${
               showFitRetrainingDrawer
                 ? 'bg-emerald-700 text-white border-emerald-700 dark:bg-emerald-500 dark:text-slate-950 dark:border-emerald-500'
@@ -1623,7 +1621,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             ) : (
               <ChevronDown aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
             )}
-          </button>
+          </DisclosureButton>
 
           {/* Setup Drawer Toggle (collapsed by default on all viewports) */}
           <button
@@ -2641,7 +2639,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                   </div>
                   <div className="sm:hidden flex justify-center">
                     <span
-                      aria-label={lensBadge.ariaLabel}
+                      aria-hidden="true"
                       className={`inline-block rounded-md px-1 py-px type-pitch-chip font-bold leading-tight truncate max-w-full ${lensBadgeToneClass(
                         lensBadge.tone,
                         isSelected,
@@ -2655,6 +2653,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                       ? formatCompactPitchRole(rawNodeRole)
                       : `${lensBadge.text} · ${formatCompactPitchRole(rawNodeRole)}`}
                   </div>
+                  <span className="sr-only sm:hidden">{lensBadge.ariaLabel}</span>
                   {isSwapActionTarget && swapSourceLabel && (
                     <span className="sr-only">
                       {` — ${swapFullNamePrefix}Swap with ${swapSourceLabel}`}

@@ -275,8 +275,9 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
       !rootRef.current?.contains(active) &&
       document.contains(active)
         ? active
-        : (document.querySelector<HTMLElement>('button[aria-controls="mobile-more-sheet"]') ??
-          null);
+        : (document.querySelector<HTMLElement>(
+            'button[aria-controls="mobile-more-sheet"], button[aria-label="Open navigation menu"]',
+          ) ?? null);
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {

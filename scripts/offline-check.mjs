@@ -295,7 +295,7 @@ async function main() {
         direct.click();
         return 'direct';
       }
-      const menuBtn = document.querySelector('button[aria-controls="mobile-more-sheet"]');
+      const menuBtn = document.querySelector('button[aria-label="Open navigation menu"]');
       if (menuBtn && menuBtn.getClientRects().length > 0) {
         menuBtn.click();
         return 'opened-sheet';

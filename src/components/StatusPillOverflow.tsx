@@ -88,15 +88,24 @@ export const StatusPillOverflow: React.FC<StatusPillOverflowProps> = ({
             className="flex items-center justify-between gap-2 border-b border-slate-200/70 dark:border-slate-800/80 pb-2 last:border-b-0 last:pb-0"
           >
             <span
-              aria-label={pill.ariaLabel}
               className={`inline-flex items-center rounded-md border px-2 py-0.5 type-meta font-bold whitespace-nowrap ${getStatusBadgeClass(
                 pill.tone,
               )}`}
             >
-              {pill.label}
+              {pill.ariaLabel && pill.ariaLabel !== pill.label ? (
+                <>
+                  <span aria-hidden="true">{pill.label}</span>
+                  <span className="sr-only">{pill.ariaLabel}</span>
+                </>
+              ) : (
+                pill.label
+              )}
             </span>
             {pill.ariaLabel && pill.ariaLabel !== pill.label && (
-              <span className="type-meta text-slate-500 dark:text-slate-400 truncate">
+              <span
+                aria-hidden="true"
+                className="type-meta text-slate-500 dark:text-slate-400 truncate"
+              >
                 {pill.ariaLabel}
               </span>
             )}
@@ -106,25 +115,37 @@ export const StatusPillOverflow: React.FC<StatusPillOverflowProps> = ({
     </div>
   );
 
-  const visiblePills = visible.map((pill) => (
-    <span
-      key={pill.id}
-      aria-label={pill.ariaLabel}
-      title={pill.title ?? pill.ariaLabel}
-      className={`inline-flex items-center rounded-md border whitespace-nowrap ${pillSizeCls} ${getStatusBadgeClass(
-        pill.tone,
-      )}`}
-    >
-      {pill.compactLabel ? (
-        <>
-          <span className="sm:hidden">{pill.compactLabel}</span>
-          <span className="hidden sm:inline">{pill.label}</span>
-        </>
-      ) : (
-        pill.label
-      )}
-    </span>
-  ));
+  const visiblePills = visible.map((pill) => {
+    const hasDistinctDescription = Boolean(pill.ariaLabel && pill.ariaLabel !== pill.label);
+    return (
+      <span
+        key={pill.id}
+        title={pill.title ?? pill.ariaLabel}
+        className={`inline-flex items-center rounded-md border whitespace-nowrap ${pillSizeCls} ${getStatusBadgeClass(
+          pill.tone,
+        )}`}
+      >
+        {pill.compactLabel ? (
+          <>
+            <span aria-hidden={hasDistinctDescription || undefined} className="sm:hidden">
+              {pill.compactLabel}
+            </span>
+            <span aria-hidden={hasDistinctDescription || undefined} className="hidden sm:inline">
+              {pill.label}
+            </span>
+            {hasDistinctDescription && <span className="sr-only">{pill.ariaLabel}</span>}
+          </>
+        ) : hasDistinctDescription ? (
+          <>
+            <span aria-hidden="true">{pill.label}</span>
+            <span className="sr-only">{pill.ariaLabel}</span>
+          </>
+        ) : (
+          pill.label
+        )}
+      </span>
+    );
+  });
 
   const overflowTrigger =
     overflow.length > 0 ? (

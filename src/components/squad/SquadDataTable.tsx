@@ -154,56 +154,56 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
               </span>
               {row.isBanned && (
                 <span
-                  aria-label={`Suspended for ${row.activeBanMatches} matches`}
                   title={row.activeBanTooltip || 'Suspended'}
                   className={`rounded-md border px-1 py-0.2 type-meta font-bold uppercase ${getStatusBadgeClass(
                     getAvailabilityTone('banned'),
                   )}`}
                 >
-                  BAN {row.activeBanMatches}m
+                  <span aria-hidden="true">BAN {row.activeBanMatches}m</span>
+                  <span className="sr-only">Suspended for {row.activeBanMatches} matches</span>
                 </span>
               )}
               {!row.isBanned && row.hasOtherCompBan && (
                 <span
-                  aria-label={
-                    row.activeBanTooltip || 'Other-competition ban only — eligible next match'
-                  }
                   title={row.activeBanTooltip || 'Other-competition ban only — eligible next match'}
                   className={`rounded-md border px-1 py-0.2 type-meta font-bold uppercase ${getStatusBadgeClass(
                     getAvailabilityTone('cup-ban'),
                   )}`}
                 >
-                  CUP BAN {row.activeBanMatches}m
+                  <span aria-hidden="true">CUP BAN {row.activeBanMatches}m</span>
+                  <span className="sr-only">
+                    {row.activeBanTooltip || 'Other-competition ban only — eligible next match'}
+                  </span>
                 </span>
               )}
               {row.isInjured && (
                 <span
-                  aria-label="Currently injured"
                   className={`rounded-md border px-1 py-0.2 type-meta font-bold uppercase ${getStatusBadgeClass(
                     getAvailabilityTone('injured'),
                   )}`}
                 >
-                  INJ
+                  <span aria-hidden="true">INJ</span>
+                  <span className="sr-only">Currently injured</span>
                 </span>
               )}
               {p.onLoan && (
                 <span
-                  aria-label="On loan"
                   className={`rounded-md border px-1 py-0.2 type-meta font-bold uppercase ${getStatusBadgeClass(
                     getAvailabilityTone('loan'),
                   )}`}
                 >
-                  LOAN
+                  <span aria-hidden="true">LOAN</span>
+                  <span className="sr-only">On loan</span>
                 </span>
               )}
               {p.onTrial && (
                 <span
-                  aria-label="On trial"
                   className={`rounded-md border px-1 py-0.2 type-meta font-bold uppercase ${getStatusBadgeClass(
                     getAvailabilityTone('trial'),
                   )}`}
                 >
-                  TRIAL
+                  <span aria-hidden="true">TRIAL</span>
+                  <span className="sr-only">On trial</span>
                 </span>
               )}
               <CompareTrayToggle player={p} iconOnly className="ml-auto" />
