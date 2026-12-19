@@ -1006,3 +1006,216 @@ test('R498: formatFmfImportError maps raw parser, Zstandard, and metadata errors
     );
   }
 });
+
+test('R558: round-tripping 11-routine pack on a healthy 25-man squad (2 GKs + 23 outfielders) produces zero Squad depth shortage rows', () => {
+  const fullSquad: PlayerRecord[] = [
+    makeTestPlayer('gk1', 'Keeper Alpha', 'GK', { jumpingReach: 16, heading: 14 }),
+    makeTestPlayer('gk2', 'Keeper Beta', 'GK', { jumpingReach: 15, heading: 13 }),
+  ];
+
+  const positions = ['D (C)', 'D (L)', 'D (R)', 'DM', 'M (C)', 'AM (L)', 'AM (R)', 'ST (C)'];
+  for (let i = 1; i <= 23; i += 1) {
+    const pos = positions[(i - 1) % positions.length];
+    const base = 11 + (i % 7);
+    const p = makeTestPlayer(`out-${i}`, `Outfield Player ${String(i).padStart(2, '0')}`, pos, {
+      pace: base,
+      acceleration: base,
+      jumpingReach: base,
+      heading: base,
+      bravery: base,
+      corners: base,
+      crossing: base,
+      technique: base,
+      passing: base,
+      tackling: base,
+      decisions: base,
+      positioning: base,
+      marking: base,
+      freeKicks: base,
+      longShots: base,
+      composure: base,
+      longThrows: base,
+      strength: base,
+      balance: base,
+      finishing: base,
+      firstTouch: base,
+      offTheBall: base,
+      penalties: base,
+    });
+    p.preferredFoot = i % 3 === 0 ? 'Left' : 'Right';
+    fullSquad.push(p);
+  }
+
+  const summary = buildDynamicSetPieceRoutines(fullSquad);
+  assert.equal(summary.routines.length, 11);
+
+  const pack = serializeSetPiecePackFmf(summary.routines, 'Full Squad FC');
+  const parsed = parseFmfV8Archive(pack.bytes);
+  const audited = auditImportedFmfRoutine(parsed, fullSquad, pack.filename);
+
+  assert.equal(audited.routines.length, 11);
+  for (const routineAudit of audited.routines) {
+    assert.ok(routineAudit.totalSlots > 0, `Expected > 0 slots in ${routineAudit.title}`);
+    const shortages = routineAudit.rows.filter(
+      (r) => r.visibleMetrics === 'Squad depth shortage' || r.specialistName === 'Unassigned',
+    );
+    assert.equal(
+      shortages.length,
+      0,
+      `Expected zero depth shortages in ${routineAudit.title}, got ${shortages.length}`,
+    );
+    const names = routineAudit.rows.map((r) => r.specialistName);
+    assert.equal(
+      new Set(names).size,
+      routineAudit.totalSlots,
+      `Expected ${routineAudit.totalSlots} unique players in ${routineAudit.title}`,
+    );
+    assert.ok(
+      names.every((n) => n !== 'Keeper Alpha' && n !== 'Keeper Beta'),
+      'Goalkeepers must never be assigned to outfield set-piece slots',
+    );
+  }
+});
+
+test('R558: auditImportedFmfRoutine excludes GK and injured striker on a thin 5-outfielder squad', () => {
+  const gk = makeTestPlayer('gk1', 'Giant Keeper', 'GK', {
+    jumpingReach: 20,
+    heading: 20,
+    pace: 20,
+    acceleration: 20,
+    marking: 20,
+    positioning: 20,
+    corners: 20,
+    crossing: 20,
+    freeKicks: 20,
+    longThrows: 20,
+  });
+  const injured = makeTestPlayer('inj1', 'Injured Striker', 'ST (C)', {
+    jumpingReach: 20,
+    heading: 20,
+    pace: 20,
+    acceleration: 20,
+    marking: 20,
+    positioning: 20,
+    corners: 20,
+    crossing: 20,
+    freeKicks: 20,
+    longThrows: 20,
+  });
+  injured.status = 'Injured';
+
+  const healthyOutfield = [
+    makeTestPlayer('h1', 'Healthy One', 'D (C)', {
+      jumpingReach: 16,
+      heading: 15,
+      marking: 15,
+      positioning: 15,
+    }),
+    makeTestPlayer('h2', 'Healthy Two', 'D (L)', {
+      pace: 16,
+      acceleration: 16,
+      crossing: 15,
+      corners: 15,
+    }),
+    makeTestPlayer('h3', 'Healthy Three', 'M (C)', {
+      passing: 16,
+      technique: 16,
+      longShots: 15,
+      freeKicks: 15,
+    }),
+    makeTestPlayer('h4', 'Healthy Four', 'D (R)', {
+      pace: 15,
+      acceleration: 15,
+      longThrows: 15,
+      strength: 15,
+    }),
+    makeTestPlayer('h5', 'Healthy Five', 'ST (C)', {
+      jumpingReach: 15,
+      heading: 15,
+      finishing: 16,
+    }),
+  ];
+
+  const squad = [gk, injured, ...healthyOutfield];
+  const summary = buildDynamicSetPieceRoutines(squad);
+  const pack = serializeSetPiecePackFmf(summary.routines, 'Thin Squad FC');
+  const parsed = parseFmfV8Archive(pack.bytes);
+  const audited = auditImportedFmfRoutine(parsed, squad, pack.filename);
+
+  for (const routineAudit of audited.routines) {
+    const assigned = routineAudit.rows
+      .map((r) => r.specialistName)
+      .filter((name) => name !== 'Unassigned');
+    assert.equal(
+      assigned.length,
+      5,
+      `Expected all 5 healthy outfielders assigned in ${routineAudit.title}`,
+    );
+    assert.equal(new Set(assigned).size, 5, 'No duplicate assignments allowed');
+    assert.ok(
+      assigned.every((name) => name !== 'Giant Keeper' && name !== 'Injured Striker'),
+      'GK and injured striker must never appear in audited routine slots',
+    );
+    const unassigned = routineAudit.rows.filter((r) => r.specialistName === 'Unassigned');
+    assert.equal(
+      unassigned.length,
+      routineAudit.totalSlots - 5,
+      'Remaining slots beyond 5 outfielders must report a real shortage',
+    );
+    assert.ok(
+      unassigned.every((r) => r.status === 'gap' && r.visibleMetrics === 'Squad depth shortage'),
+    );
+  }
+});
+
+test('R558: auditImportedFmfRoutine marks unencoded players as missing-attribute gaps instead of evaluating fabricated 10 averages', () => {
+  const makeZeroPlayer = (id: string, name: string, position: string): PlayerRecord =>
+    makeTestPlayer(id, name, position, {
+      pace: 0,
+      acceleration: 0,
+      stamina: 0,
+      jumpingReach: 0,
+      determination: 0,
+      passing: 0,
+      finishing: 0,
+      tackling: 0,
+      firstTouch: 0,
+      decisions: 0,
+      workRate: 0,
+      offTheBall: 0,
+      heading: 0,
+      bravery: 0,
+      corners: 0,
+      crossing: 0,
+      technique: 0,
+      positioning: 0,
+      marking: 0,
+      freeKicks: 0,
+      longShots: 0,
+      composure: 0,
+      longThrows: 0,
+      strength: 0,
+      balance: 0,
+      penalties: 0,
+    });
+
+  // 10 unencoded healthy outfielders so every slot group (0, 1, 2, 3, 4, 5, 6, 7) is exercised
+  const unencodedSquad = Array.from({ length: 10 }, (_, idx) =>
+    makeZeroPlayer(`u${idx + 1}`, `Unencoded Outfield ${idx + 1}`, 'M (C)'),
+  );
+
+  const summary = buildDynamicSetPieceRoutines(unencodedSquad);
+  const pack = serializeSetPiecePackFmf(summary.routines, 'Unencoded FC');
+  const parsed = parseFmfV8Archive(pack.bytes);
+  const audited = auditImportedFmfRoutine(parsed, unencodedSquad, pack.filename);
+
+  assert.equal(audited.totalMatchedCount, 0, 'Unencoded players must never evaluate as matches');
+  for (const routineAudit of audited.routines) {
+    for (const row of routineAudit.rows) {
+      assert.equal(row.status, 'gap');
+      assert.match(row.fitReason, /^Missing decoded /);
+      assert.match(row.visibleMetrics, /--/);
+      assert.doesNotMatch(row.visibleMetrics, /\b10\b/);
+    }
+  }
+});

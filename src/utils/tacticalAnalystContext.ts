@@ -1515,15 +1515,15 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
   if (setPiecePlan.aerialThreats.length > 0) {
     const aerialStr = setPiecePlan.aerialThreats
       .slice(0, 2)
-      .map((a) => `${a.name}(JR${a.jumpingReach})`)
+      .map((a) => `${a.name}(JR${a.jumpingReach ?? MISSING_VALUE})`)
       .join(', ');
     const ltStr = setPiecePlan.leftFootTakers
       .slice(0, 2)
-      .map((t) => `${t.name}(Cor${t.corners})`)
+      .map((t) => `${t.name}(Cor${t.corners ?? MISSING_VALUE})`)
       .join(', ');
     const rtStr = setPiecePlan.rightFootTakers
       .slice(0, 2)
-      .map((t) => `${t.name}(Cor${t.corners})`)
+      .map((t) => `${t.name}(Cor${t.corners ?? MISSING_VALUE})`)
       .join(', ');
     const decodedSetPiecesLine = formatDecodedSetPiecesSummary(
       hydratedFmSave?.decodedPayload?.setPieces,

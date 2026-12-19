@@ -12,6 +12,7 @@ import { EMPTY_STATES } from '../utils/emptyStateCopy';
 import { PlayerRecord, SetPieceHubGroup, SetPiecePhase, SetPieceRoutine } from '../types/fm27';
 import { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
 import { buildDynamicSetPieceRoutines } from '../utils/fmSyncEngine';
+import { MISSING_VALUE } from '../utils/formatting';
 import {
   decodeSetPiecesByCategory,
   formatDecodedSetPiecesForCategory,
@@ -141,29 +142,30 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
 
   const specialistCards: SpecialistCardSpec[] = (() => {
     const s = setPieceSummary;
+    const fmt = (value: number | null) => (value !== null ? String(value) : MISSING_VALUE);
     const rankNum = (i: { rank: number }) => String(i.rank);
     const penMetrics = (i: (typeof s.penaltyTakers)[number]) =>
-      `Pen ${i.penalties} · Cmp ${i.composure} · Fin ${i.finishing}`;
+      `Pen ${fmt(i.penalties)} · Cmp ${fmt(i.composure)} · Fin ${fmt(i.finishing)}`;
     const aerialRows = (n: number) =>
       toRows(
         s.aerialThreats,
         n,
         rankNum,
-        (i) => `JR ${i.jumpingReach} · Hdr ${i.heading} · Brv ${i.bravery}`,
+        (i) => `JR ${fmt(i.jumpingReach)} · Hdr ${fmt(i.heading)} · Brv ${fmt(i.bravery)}`,
       );
     const markerRows = () =>
       toRows(
         s.defensiveMarkers,
         3,
         rankNum,
-        (i) => `Mrk ${i.marking} · Pos ${i.positioning} · JR ${i.jumpingReach}`,
+        (i) => `Mrk ${fmt(i.marking)} · Pos ${fmt(i.positioning)} · JR ${fmt(i.jumpingReach)}`,
       );
     const recoveryRows = (n: number) =>
       toRows(
         s.recoveryDefenders,
         n,
         (_, idx) => `D${idx + 1}`,
-        (i) => `Pac ${i.pace} · Acc ${i.acceleration} · Tck ${i.tackling}`,
+        (i) => `Pac ${fmt(i.pace)} · Acc ${fmt(i.acceleration)} · Tck ${fmt(i.tackling)}`,
       );
 
     if (activeCategory === 'corners') {
@@ -176,7 +178,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
             s.aerialThreats,
             4,
             (i) => `A${i.rank}`,
-            (i) => `JR ${i.jumpingReach} · Hdr ${i.heading}`,
+            (i) => `JR ${fmt(i.jumpingReach)} · Hdr ${fmt(i.heading)}`,
           ),
         },
         {
@@ -188,13 +190,13 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
               s.leftFootTakers,
               2,
               () => 'L',
-              (i) => `Cor ${i.corners} · Cro ${i.crossing} · Tec ${i.technique}`,
+              (i) => `Cor ${fmt(i.corners)} · Cro ${fmt(i.crossing)} · Tec ${fmt(i.technique)}`,
             ),
             ...toRows(
               s.rightFootTakers,
               2,
               () => 'R',
-              (i) => `Cor ${i.corners} · Cro ${i.crossing} · Tec ${i.technique}`,
+              (i) => `Cor ${fmt(i.corners)} · Cro ${fmt(i.crossing)} · Tec ${fmt(i.technique)}`,
             ),
           ],
         },
@@ -217,7 +219,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
             s.directFreeKickTakers,
             3,
             rankNum,
-            (i) => `FK ${i.freeKicks} · Tec ${i.technique} · LSh ${i.longShots}`,
+            (i) => `FK ${fmt(i.freeKicks)} · Tec ${fmt(i.technique)} · LSh ${fmt(i.longShots)}`,
           ),
         },
         {
@@ -228,7 +230,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
             s.wideFreeKickTakers,
             3,
             rankNum,
-            (i) => `FK ${i.freeKicks} · Cro ${i.crossing} · Pas ${i.passing}`,
+            (i) => `FK ${fmt(i.freeKicks)} · Cro ${fmt(i.crossing)} · Pas ${fmt(i.passing)}`,
           ),
         },
         {
@@ -250,7 +252,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
             s.longThrowTakers,
             3,
             rankNum,
-            (i) => `LTh ${i.longThrows} · Str ${i.strength} · Bal ${i.balance}`,
+            (i) => `LTh ${fmt(i.longThrows)} · Str ${fmt(i.strength)} · Bal ${fmt(i.balance)}`,
           ),
         },
         {
@@ -271,7 +273,8 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
     const topPen = s.penaltyTakers.slice(0, 3);
     const backupPen = s.penaltyTakers.slice(3, 6);
     const composureSorted = [...s.penaltyTakers].sort(
-      (a, b) => b.composure - a.composure || b.penalties - a.penalties,
+      (a, b) =>
+        (b.composure ?? -1) - (a.composure ?? -1) || (b.penalties ?? -1) - (a.penalties ?? -1),
     );
 
     return [
@@ -295,7 +298,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
           composureSorted,
           3,
           (_, idx) => String(idx + 1),
-          (i) => `Cmp ${i.composure} · Pen ${i.penalties} · Fin ${i.finishing}`,
+          (i) => `Cmp ${fmt(i.composure)} · Pen ${fmt(i.penalties)} · Fin ${fmt(i.finishing)}`,
         ),
       },
     ];

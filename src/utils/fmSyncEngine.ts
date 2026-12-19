@@ -6,9 +6,13 @@ import { readValidAttribute } from './attributeValidity';
 import { MISSING_VALUE } from './formatting';
 export { computeCompetitiveSummary } from './competitiveSummary';
 
-function formatAttrDisplay(value: number | undefined): string {
+function formatAttrDisplay(value: number | null | undefined): string {
   const valid = readValidAttribute(value);
   return valid !== null ? String(valid) : MISSING_VALUE;
+}
+
+function readAttr(p: PlayerRecord, key: keyof PlayerRecord['attributes']): number | null {
+  return readValidAttribute(p.attributes?.[key]);
 }
 
 function clampIndex0To100(value: number): number {
@@ -60,37 +64,37 @@ export interface DirectFreeKickTakerRanking {
   rank: number;
   name: string;
   foot: string;
-  freeKicks: number;
-  technique: number;
-  longShots: number;
+  freeKicks: number | null;
+  technique: number | null;
+  longShots: number | null;
 }
 
 export interface WideFreeKickTakerRanking {
   rank: number;
   name: string;
   foot: string;
-  freeKicks: number;
-  crossing: number;
-  passing: number;
+  freeKicks: number | null;
+  crossing: number | null;
+  passing: number | null;
 }
 
 export interface LongThrowTakerRanking {
   rank: number;
   name: string;
   position: string;
-  longThrows: number;
-  strength: number;
-  balance: number;
+  longThrows: number | null;
+  strength: number | null;
+  balance: number | null;
 }
 
 export interface DefensiveMarkerRanking {
   rank: number;
   name: string;
   position: string;
-  marking: number;
-  positioning: number;
-  jumpingReach: number;
-  heading: number;
+  marking: number | null;
+  positioning: number | null;
+  jumpingReach: number | null;
+  heading: number | null;
 }
 
 export interface PenaltyTakerRanking {
@@ -98,44 +102,56 @@ export interface PenaltyTakerRanking {
   playerId: string;
   name: string;
   position: string;
-  penalties: number;
-  composure: number;
-  finishing: number;
-  score: number;
+  penalties: number | null;
+  composure: number | null;
+  finishing: number | null;
+  score: number | null;
+}
+
+export interface AerialThreatRanking {
+  rank: number;
+  name: string;
+  position: string;
+  jumpingReach: number | null;
+  heading: number | null;
+  bravery: number | null;
+  aerialScore: number | null;
+}
+
+export interface CornerTakerRanking {
+  name: string;
+  foot: string;
+  corners: number | null;
+  crossing: number | null;
+  technique: number | null;
+}
+
+export interface RecoveryDefenderRanking {
+  name: string;
+  pace: number | null;
+  acceleration: number | null;
+  tackling: number | null;
+  positioning: number | null;
 }
 
 export interface DynamicSetPieceSummary {
   routines: SetPieceRoutine[];
-  aerialThreats: Array<{
-    rank: number;
-    name: string;
-    position: string;
-    jumpingReach: number;
-    heading: number;
-    bravery: number;
-    aerialScore: number;
-  }>;
-  leftFootTakers: Array<{
-    name: string;
-    foot: string;
-    corners: number;
-    crossing: number;
-    technique: number;
-  }>;
-  rightFootTakers: Array<{
-    name: string;
-    foot: string;
-    corners: number;
-    crossing: number;
-    technique: number;
-  }>;
-  recoveryDefenders: Array<{
-    name: string;
-    pace: number;
-    acceleration: number;
-    tackling: number;
-    positioning: number;
-  }>;
+  aerialThreats: AerialThreatRanking[];
+  leftFootTakers: CornerTakerRanking[];
+  rightFootTakers: CornerTakerRanking[];
+  recoveryDefenders: RecoveryDefenderRanking[];
+  directFreeKickTakers: DirectFreeKickTakerRanking[];
+  wideFreeKickTakers: WideFreeKickTakerRanking[];
+  longThrowTakers: LongThrowTakerRanking[];
+  defensiveMarkers: DefensiveMarkerRanking[];
+  penaltyTakers: PenaltyTakerRanking[];
+}
+
+export interface UncappedSetPieceSpecialists {
+  aerialThreats: AerialThreatRanking[];
+  leftFootTakers: CornerTakerRanking[];
+  rightFootTakers: CornerTakerRanking[];
+  recoveryDefenders: RecoveryDefenderRanking[];
   directFreeKickTakers: DirectFreeKickTakerRanking[];
   wideFreeKickTakers: WideFreeKickTakerRanking[];
   longThrowTakers: LongThrowTakerRanking[];
@@ -154,27 +170,38 @@ export function rankPenaltyTakers(players: PlayerRecord[]): PenaltyTakerRanking[
   const pool = outfield.length > 0 ? outfield : players;
 
   const scored = pool.map((p) => {
-    const penalties = readAttr1To20(p.attributes?.penalties ?? p.attributes?.finishing, 10);
-    const composure = readAttr1To20(p.attributes?.composure ?? p.attributes?.decisions, 10);
-    const finishing = readAttr1To20(p.attributes?.finishing, 10);
-    const technique = readAttr1To20(p.attributes?.technique, 10);
-    const score = Number(
-      (penalties * 1.8 + composure * 1.2 + finishing * 0.8 + technique * 0.4).toFixed(2),
-    );
+    const penalties = readAttr(p, 'penalties') ?? readAttr(p, 'finishing');
+    const composure = readAttr(p, 'composure') ?? readAttr(p, 'decisions');
+    const finishing = readAttr(p, 'finishing');
+    const technique = readAttr(p, 'technique');
+    const hasDecoded =
+      penalties !== null || composure !== null || finishing !== null || technique !== null;
+    const score = hasDecoded
+      ? Number(
+          (
+            (penalties ?? 0) * 1.8 +
+            (composure ?? 0) * 1.2 +
+            (finishing ?? 0) * 0.8 +
+            (technique ?? 0) * 0.4
+          ).toFixed(2),
+        )
+      : null;
     return {
       player: p,
       penalties,
       composure,
       finishing,
+      hasDecoded,
       score,
     };
   });
 
   scored.sort(
     (a, b) =>
-      b.score - a.score ||
-      b.penalties - a.penalties ||
-      b.composure - a.composure ||
+      Number(b.hasDecoded) - Number(a.hasDecoded) ||
+      (b.score ?? -1) - (a.score ?? -1) ||
+      (b.penalties ?? -1) - (a.penalties ?? -1) ||
+      (b.composure ?? -1) - (a.composure ?? -1) ||
       a.player.name.localeCompare(b.player.name),
   );
 
@@ -200,74 +227,7 @@ export function pickBestPenaltyTaker(players: PlayerRecord[]): PlayerRecord | nu
   return players.find((p) => p.id === ranked[0].playerId) ?? null;
 }
 
-/**
- * Dynamically ranks Set-Piece specialists and builds calibrated routines across
- * all 10 FM27 set-piece categories (attacking/defending corners, direct/wide/indirect
- * free kicks, attacking/defending throw-ins) plus the penalty taker ladder strictly
- * from visible 1-20 squad attributes (zero raw CA/PA).
- */
-export function buildDynamicSetPieceRoutines(players: PlayerRecord[]): DynamicSetPieceSummary {
-  if (!players || players.length === 0) {
-    return {
-      routines: [],
-      aerialThreats: [],
-      leftFootTakers: [],
-      rightFootTakers: [],
-      recoveryDefenders: [],
-      directFreeKickTakers: [],
-      wideFreeKickTakers: [],
-      longThrowTakers: [],
-      defensiveMarkers: [],
-      penaltyTakers: [],
-    };
-  }
-
-  const nonSurplusOutfield = players.filter(
-    (p) => !isGoalkeeperPlayer(p) && p.status !== 'Injured' && !isSurplusPlayer(p),
-  );
-  const firstTeamActiveOutfield = nonSurplusOutfield.filter(
-    (p) => p.teamSlot === undefined || p.teamSlot === 0,
-  );
-  const allOutfield = players.filter((p) => !isGoalkeeperPlayer(p) && p.status !== 'Injured');
-  const pool =
-    firstTeamActiveOutfield.length >= 6
-      ? firstTeamActiveOutfield
-      : nonSurplusOutfield.length >= 6
-        ? nonSurplusOutfield
-        : allOutfield.length >= 6
-          ? allOutfield
-          : players;
-
-  // 1. Aerial Threats ranked by Jumping Reach + Heading
-  const sortedAerial = [...pool].sort((a, b) => {
-    const scoreB =
-      (b.attributes.jumpingReach || 10) * 1.6 +
-      (b.attributes.heading || 10) * 1.2 +
-      (b.minutes > 0 ? 2 : 0);
-    const scoreA =
-      (a.attributes.jumpingReach || 10) * 1.6 +
-      (a.attributes.heading || 10) * 1.2 +
-      (a.minutes > 0 ? 2 : 0);
-    return scoreB - scoreA;
-  });
-
-  const aerialThreats = sortedAerial.slice(0, 6).map((p, idx) => ({
-    rank: idx + 1,
-    name: p.name,
-    position: p.position,
-    jumpingReach: p.attributes.jumpingReach || 10,
-    heading: p.attributes.heading || 10,
-    bravery: readAttr1To20(p.attributes.bravery, 10),
-    aerialScore: (p.attributes.jumpingReach || 10) + (p.attributes.heading || 10),
-  }));
-
-  // 2. Corner Takers split by Left vs Right foot
-  const takerScore = (p: PlayerRecord) =>
-    (p.attributes.corners || 10) * 1.5 +
-    (p.attributes.crossing || 10) * 1.3 +
-    (p.attributes.technique || 10) * 1.1 +
-    (p.attributes.passing || 10) * 0.9;
-
+function buildUncappedSetPieceRankingBundle(players: PlayerRecord[]) {
   const isLeftFoot = (p: PlayerRecord) => {
     const pf = (p.preferredFoot || '').toLowerCase();
     return (
@@ -278,152 +238,258 @@ export function buildDynamicSetPieceRoutines(players: PlayerRecord[]): DynamicSe
     );
   };
 
-  const leftCandidates = [...pool]
-    .filter((p) => isLeftFoot(p))
-    .sort((a, b) => takerScore(b) - takerScore(a));
+  const allOutfield = (players || []).filter(
+    (p) => !isGoalkeeperPlayer(p) && p.status !== 'Injured',
+  );
+  if (allOutfield.length === 0) {
+    const e: PlayerRecord[] = [];
+    const empty: UncappedSetPieceSpecialists = {
+      aerialThreats: [],
+      leftFootTakers: [],
+      rightFootTakers: [],
+      recoveryDefenders: [],
+      directFreeKickTakers: [],
+      wideFreeKickTakers: [],
+      longThrowTakers: [],
+      defensiveMarkers: [],
+      penaltyTakers: [],
+    };
+    return [empty, [] as RecoveryDefenderRanking[], e, e, e, e, e, e, e, e, isLeftFoot] as const;
+  }
 
-  const rightCandidates = [...pool]
-    .filter(
+  const nonSurplusOutfield = allOutfield.filter((p) => !isSurplusPlayer(p));
+  const firstTeamActiveOutfield = nonSurplusOutfield.filter(
+    (p) => p.teamSlot === undefined || p.teamSlot === 0,
+  );
+  const pool =
+    firstTeamActiveOutfield.length >= 6
+      ? firstTeamActiveOutfield
+      : nonSurplusOutfield.length >= 6
+        ? nonSurplusOutfield
+        : allOutfield;
+
+  const rankBy = (
+    list: PlayerRecord[],
+    weights: ReadonlyArray<readonly [keyof PlayerRecord['attributes'], number]>,
+    bonus?: (p: PlayerRecord) => number,
+  ): PlayerRecord[] =>
+    list
+      .map((p) => {
+        let s = 0;
+        let d = false;
+        for (const [k, w] of weights) {
+          const v = readAttr(p, k);
+          if (v !== null) {
+            s += v * w;
+            d = true;
+          }
+        }
+        return { p, d, s: d ? s + (bonus ? bonus(p) : 0) : -1 };
+      })
+      .sort((a, b) => Number(b.d) - Number(a.d) || b.s - a.s || a.p.name.localeCompare(b.p.name))
+      .map((e) => e.p);
+
+  const sortedAerial = rankBy(
+    pool,
+    [
+      ['jumpingReach', 1.6],
+      ['heading', 1.2],
+    ],
+    (p) => (p.minutes > 0 ? 2 : 0),
+  );
+  const aerialThreats: AerialThreatRanking[] = sortedAerial.map((p, idx) => {
+    const jumpingReach = readAttr(p, 'jumpingReach');
+    const heading = readAttr(p, 'heading');
+    return {
+      rank: idx + 1,
+      name: p.name,
+      position: p.position,
+      jumpingReach,
+      heading,
+      bravery: readAttr(p, 'bravery'),
+      aerialScore: jumpingReach !== null && heading !== null ? jumpingReach + heading : null,
+    };
+  });
+
+  const takerW = [
+    ['corners', 1.5],
+    ['crossing', 1.3],
+    ['technique', 1.1],
+    ['passing', 0.9],
+  ] as const;
+  const leftCandidates = rankBy(pool.filter(isLeftFoot), takerW);
+  const rightCandidates = rankBy(
+    pool.filter(
       (p) =>
         !(p.preferredFoot || '').toLowerCase().startsWith('left') ||
         (typeof p.rightFoot === 'number' && p.rightFoot >= 15),
-    )
-    .sort((a, b) => takerScore(b) - takerScore(a));
-
-  const allTakersSorted = [...pool].sort((a, b) => takerScore(b) - takerScore(a));
-
-  const leftFootTakers = (leftCandidates.length > 0 ? leftCandidates : allTakersSorted)
-    .slice(0, 3)
-    .map((p) => ({
+    ),
+    takerW,
+  );
+  const allTakersSorted = rankBy(pool, takerW);
+  const toTakers = (list: PlayerRecord[], fallbackFoot: string): CornerTakerRanking[] =>
+    (list.length > 0 ? list : allTakersSorted).map((p) => ({
       name: p.name,
-      foot: p.preferredFoot || 'Left/Either',
-      corners: p.attributes.corners || 10,
-      crossing: p.attributes.crossing || 10,
-      technique: p.attributes.technique || 10,
+      foot: p.preferredFoot || fallbackFoot,
+      corners: readAttr(p, 'corners'),
+      crossing: readAttr(p, 'crossing'),
+      technique: readAttr(p, 'technique'),
     }));
+  const leftFootTakers = toTakers(leftCandidates, 'Left/Either');
+  const rightFootTakers = toTakers(rightCandidates, 'Right');
 
-  const rightFootTakers = (rightCandidates.length > 0 ? rightCandidates : allTakersSorted)
-    .slice(0, 3)
-    .map((p) => ({
-      name: p.name,
-      foot: p.preferredFoot || 'Right',
-      corners: p.attributes.corners || 10,
-      crossing: p.attributes.crossing || 10,
-      technique: p.attributes.technique || 10,
-    }));
-
-  // 3. Recovery Defenders (exclude top 3 aerial threats so A1-A3 stay in the box)
   const top3AerialIds = new Set(sortedAerial.slice(0, 3).map((p) => p.id));
-  const sortedRecovery = [...pool]
-    .filter((p) => !top3AerialIds.has(p.id))
-    .sort((a, b) => {
-      const scoreB =
-        (b.attributes.pace || 10) * 1.5 +
-        (b.attributes.acceleration || 10) * 1.5 +
-        (b.attributes.tackling || 10) * 1.2 +
-        (b.attributes.decisions || 10) * 1.0;
-      const scoreA =
-        (a.attributes.pace || 10) * 1.5 +
-        (a.attributes.acceleration || 10) * 1.5 +
-        (a.attributes.tackling || 10) * 1.2 +
-        (a.attributes.decisions || 10) * 1.0;
-      return scoreB - scoreA;
-    });
-
-  const recoveryDefenders = sortedRecovery.slice(0, 4).map((p) => ({
+  const allRecovery = rankBy(pool, [
+    ['pace', 1.5],
+    ['acceleration', 1.5],
+    ['tackling', 1.2],
+    ['decisions', 1.0],
+  ]);
+  const sortedRecoveryDisplay = allRecovery.filter((p) => !top3AerialIds.has(p.id));
+  const toRec = (p: PlayerRecord): RecoveryDefenderRanking => ({
     name: p.name,
-    pace: p.attributes.pace || 10,
-    acceleration: p.attributes.acceleration || 10,
-    tackling: p.attributes.tackling || 10,
-    positioning: readAttr1To20(p.attributes.positioning, 10),
-  }));
+    pace: readAttr(p, 'pace'),
+    acceleration: readAttr(p, 'acceleration'),
+    tackling: readAttr(p, 'tackling'),
+    positioning: readAttr(p, 'positioning'),
+  });
+  const displayRecoveryDefenders = sortedRecoveryDisplay.map(toRec);
+  const recoveryDefenders = [
+    ...displayRecoveryDefenders,
+    ...allRecovery.filter((p) => top3AerialIds.has(p.id)).map(toRec),
+  ];
 
-  // 4. Creators / Box Threats from remaining players
-  const recIds = new Set(sortedRecovery.slice(0, 2).map((p) => p.id));
-  const creators = [...pool]
-    .filter((p) => !top3AerialIds.has(p.id) && !recIds.has(p.id))
-    .sort((a, b) => {
-      const scoreB =
-        (b.attributes.firstTouch || 10) +
-        (b.attributes.passing || 10) +
-        (b.attributes.finishing || 10) +
-        (b.attributes.offTheBall || 10);
-      const scoreA =
-        (a.attributes.firstTouch || 10) +
-        (a.attributes.passing || 10) +
-        (a.attributes.finishing || 10) +
-        (a.attributes.offTheBall || 10);
-      return scoreB - scoreA;
-    });
+  const recIds = new Set(sortedRecoveryDisplay.slice(0, 2).map((p) => p.id));
+  const creators = rankBy(
+    pool.filter((p) => !top3AerialIds.has(p.id) && !recIds.has(p.id)),
+    [
+      ['firstTouch', 1],
+      ['passing', 1],
+      ['finishing', 1],
+      ['offTheBall', 1],
+    ],
+  );
 
-  // 5. Direct Free Kick Takers (Free Kicks + Technique + Long Shots)
-  const directFkScore = (p: PlayerRecord) =>
-    readAttr1To20(p.attributes.freeKicks, 10) * 1.8 +
-    readAttr1To20(p.attributes.technique, 10) * 1.2 +
-    readAttr1To20(p.attributes.longShots, 10) * 1.1 +
-    readAttr1To20(p.attributes.composure, 10) * 0.5;
-  const sortedDirectFk = [...pool].sort((a, b) => directFkScore(b) - directFkScore(a));
-  const directFreeKickTakers: DirectFreeKickTakerRanking[] = sortedDirectFk
-    .slice(0, 4)
-    .map((p, idx) => ({
-      rank: idx + 1,
-      name: p.name,
-      foot: p.preferredFoot || (isLeftFoot(p) ? 'Left' : 'Right'),
-      freeKicks: readAttr1To20(p.attributes.freeKicks, 10),
-      technique: readAttr1To20(p.attributes.technique, 10),
-      longShots: readAttr1To20(p.attributes.longShots, 10),
-    }));
-
-  // 6. Wide / Indirect Free Kick Delivery Takers (Free Kicks + Crossing + Passing)
-  const wideFkScore = (p: PlayerRecord) =>
-    readAttr1To20(p.attributes.freeKicks, 10) * 1.5 +
-    readAttr1To20(p.attributes.crossing, 10) * 1.4 +
-    readAttr1To20(p.attributes.passing, 10) * 1.1 +
-    readAttr1To20(p.attributes.technique, 10) * 0.8;
-  const sortedWideFk = [...pool].sort((a, b) => wideFkScore(b) - wideFkScore(a));
-  const wideFreeKickTakers: WideFreeKickTakerRanking[] = sortedWideFk.slice(0, 4).map((p, idx) => ({
+  const footOf = (p: PlayerRecord) => p.preferredFoot || (isLeftFoot(p) ? 'Left' : 'Right');
+  const sortedDirectFk = rankBy(pool, [
+    ['freeKicks', 1.8],
+    ['technique', 1.2],
+    ['longShots', 1.1],
+    ['composure', 0.5],
+  ]);
+  const directFreeKickTakers: DirectFreeKickTakerRanking[] = sortedDirectFk.map((p, idx) => ({
     rank: idx + 1,
     name: p.name,
-    foot: p.preferredFoot || (isLeftFoot(p) ? 'Left' : 'Right'),
-    freeKicks: readAttr1To20(p.attributes.freeKicks, 10),
-    crossing: readAttr1To20(p.attributes.crossing, 10),
-    passing: readAttr1To20(p.attributes.passing, 10),
+    foot: footOf(p),
+    freeKicks: readAttr(p, 'freeKicks'),
+    technique: readAttr(p, 'technique'),
+    longShots: readAttr(p, 'longShots'),
   }));
 
-  // 7. Long Throw-in Specialists (Long Throws + Strength + Balance)
-  const longThrowScore = (p: PlayerRecord) =>
-    readAttr1To20(p.attributes.longThrows, 10) * 2.0 +
-    readAttr1To20(p.attributes.strength, 10) * 0.9 +
-    readAttr1To20(p.attributes.balance, 10) * 0.6;
-  const sortedLongThrows = [...pool].sort((a, b) => longThrowScore(b) - longThrowScore(a));
-  const longThrowTakers: LongThrowTakerRanking[] = sortedLongThrows.slice(0, 4).map((p, idx) => ({
+  const sortedWideFk = rankBy(pool, [
+    ['freeKicks', 1.5],
+    ['crossing', 1.4],
+    ['passing', 1.1],
+    ['technique', 0.8],
+  ]);
+  const wideFreeKickTakers: WideFreeKickTakerRanking[] = sortedWideFk.map((p, idx) => ({
+    rank: idx + 1,
+    name: p.name,
+    foot: footOf(p),
+    freeKicks: readAttr(p, 'freeKicks'),
+    crossing: readAttr(p, 'crossing'),
+    passing: readAttr(p, 'passing'),
+  }));
+
+  const sortedLongThrows = rankBy(pool, [
+    ['longThrows', 2.0],
+    ['strength', 0.9],
+    ['balance', 0.6],
+  ]);
+  const longThrowTakers: LongThrowTakerRanking[] = sortedLongThrows.map((p, idx) => ({
     rank: idx + 1,
     name: p.name,
     position: p.position,
-    longThrows: readAttr1To20(p.attributes.longThrows, 10),
-    strength: readAttr1To20(p.attributes.strength, 10),
-    balance: readAttr1To20(p.attributes.balance, 10),
+    longThrows: readAttr(p, 'longThrows'),
+    strength: readAttr(p, 'strength'),
+    balance: readAttr(p, 'balance'),
   }));
 
-  // 8. Defensive Set-Piece Markers (Marking + Positioning + Jumping Reach + Heading)
-  const markerScore = (p: PlayerRecord) =>
-    readAttr1To20(p.attributes.marking, 10) * 1.5 +
-    readAttr1To20(p.attributes.positioning, 10) * 1.4 +
-    readAttr1To20(p.attributes.jumpingReach, 10) * 1.1 +
-    readAttr1To20(p.attributes.heading, 10) * 0.9;
-  const sortedMarkers = [...pool].sort((a, b) => markerScore(b) - markerScore(a));
-  const defensiveMarkers: DefensiveMarkerRanking[] = sortedMarkers.slice(0, 5).map((p, idx) => ({
+  const sortedMarkers = rankBy(pool, [
+    ['marking', 1.5],
+    ['positioning', 1.4],
+    ['jumpingReach', 1.1],
+    ['heading', 0.9],
+  ]);
+  const defensiveMarkers: DefensiveMarkerRanking[] = sortedMarkers.map((p, idx) => ({
     rank: idx + 1,
     name: p.name,
     position: p.position,
-    marking: readAttr1To20(p.attributes.marking, 10),
-    positioning: readAttr1To20(p.attributes.positioning, 10),
-    jumpingReach: readAttr1To20(p.attributes.jumpingReach, 10),
-    heading: readAttr1To20(p.attributes.heading, 10),
+    marking: readAttr(p, 'marking'),
+    positioning: readAttr(p, 'positioning'),
+    jumpingReach: readAttr(p, 'jumpingReach'),
+    heading: readAttr(p, 'heading'),
   }));
 
-  // 9. Penalty Taker Ladder (shared with MatchdayCompanionView)
-  const penaltyTakers = rankPenaltyTakers(pool).slice(0, 6);
+  const specialists: UncappedSetPieceSpecialists = {
+    aerialThreats,
+    leftFootTakers,
+    rightFootTakers,
+    recoveryDefenders,
+    directFreeKickTakers,
+    wideFreeKickTakers,
+    longThrowTakers,
+    defensiveMarkers,
+    penaltyTakers: rankPenaltyTakers(pool),
+  };
+
+  return [
+    specialists,
+    displayRecoveryDefenders,
+    pool,
+    sortedAerial,
+    sortedRecoveryDisplay,
+    creators,
+    sortedDirectFk,
+    sortedWideFk,
+    sortedLongThrows,
+    sortedMarkers,
+    isLeftFoot,
+  ] as const;
+}
+
+/**
+ * Ranks all eligible healthy outfield players for every set-piece specialist role
+ * without display slicing caps, strictly from valid 1-20 attributes (zero raw CA/PA).
+ * Consumed by the FMF routine auditor so full squads never hit artificial depth shortages.
+ */
+export function rankSetPieceSpecialists(players: PlayerRecord[]): UncappedSetPieceSpecialists {
+  return buildUncappedSetPieceRankingBundle(players)[0];
+}
+
+/**
+ * Dynamically ranks Set-Piece specialists and builds calibrated routines across
+ * all 10 FM27 set-piece categories (attacking/defending corners, direct/wide/indirect
+ * free kicks, attacking/defending throw-ins) plus the penalty taker ladder strictly
+ * from visible 1-20 squad attributes (zero raw CA/PA).
+ */
+export function buildDynamicSetPieceRoutines(players: PlayerRecord[]): DynamicSetPieceSummary {
+  const [
+    specialists,
+    displayRecoveryDefenders,
+    pool,
+    sortedAerial,
+    sortedRecovery,
+    creators,
+    sortedDirectFk,
+    sortedWideFk,
+    sortedLongThrows,
+    sortedMarkers,
+    isLeftFoot,
+  ] = buildUncappedSetPieceRankingBundle(players);
+  if (pool.length === 0) {
+    return { routines: [], ...specialists };
+  }
 
   const a1 = sortedAerial[0] || pool[0];
   const a2 = sortedAerial[1] || a1;
@@ -444,15 +510,20 @@ export function buildDynamicSetPieceRoutines(players: PlayerRecord[]): DynamicSe
   const lt1 = sortedLongThrows[0] || pool[0];
   const lt2 = sortedLongThrows[1] || lt1;
 
-  const rTaker = rightFootTakers[0];
-  const lTaker = leftFootTakers[0];
-
-  const leftSideTakerStr = rTaker
-    ? `${rTaker.name} (R-Foot: Cor ${rTaker.corners}, Cro ${rTaker.crossing}, Tec ${rTaker.technique})`
-    : 'Best Right-Footed Taker';
-  const rightSideTakerStr = lTaker
-    ? `${lTaker.name} (L-Foot: Cor ${lTaker.corners}, Cro ${lTaker.crossing}, Tec ${lTaker.technique})`
-    : 'Best Left-Footed Taker';
+  const fmtTaker = (t: CornerTakerRanking | undefined, label: string, fb: string) =>
+    t
+      ? `${t.name} (${label}: Cor ${formatAttrDisplay(t.corners)}, Cro ${formatAttrDisplay(t.crossing)}, Tec ${formatAttrDisplay(t.technique)})`
+      : fb;
+  const leftSideTakerStr = fmtTaker(
+    specialists.rightFootTakers[0],
+    'R-Foot',
+    'Best Right-Footed Taker',
+  );
+  const rightSideTakerStr = fmtTaker(
+    specialists.leftFootTakers[0],
+    'L-Foot',
+    'Best Left-Footed Taker',
+  );
 
   const ATTR_KEYS: Record<string, keyof PlayerRecord['attributes']> = {
     JR: 'jumpingReach',
@@ -512,7 +583,7 @@ export function buildDynamicSetPieceRoutines(players: PlayerRecord[]): DynamicSe
     auditNote,
   });
 
-  const isLongThrow = readAttr1To20(lt1.attributes.longThrows, 10) >= 14;
+  const isLongThrow = (readValidAttribute(lt1.attributes?.longThrows) ?? 0) >= 14;
   const routines: SetPieceRoutine[] = [
     rt(
       'routine-2-centre',
@@ -760,15 +831,15 @@ export function buildDynamicSetPieceRoutines(players: PlayerRecord[]): DynamicSe
 
   return {
     routines,
-    aerialThreats,
-    leftFootTakers,
-    rightFootTakers,
-    recoveryDefenders,
-    directFreeKickTakers,
-    wideFreeKickTakers,
-    longThrowTakers,
-    defensiveMarkers,
-    penaltyTakers,
+    aerialThreats: specialists.aerialThreats.slice(0, 6),
+    leftFootTakers: specialists.leftFootTakers.slice(0, 3),
+    rightFootTakers: specialists.rightFootTakers.slice(0, 3),
+    recoveryDefenders: displayRecoveryDefenders.slice(0, 4),
+    directFreeKickTakers: specialists.directFreeKickTakers.slice(0, 4),
+    wideFreeKickTakers: specialists.wideFreeKickTakers.slice(0, 4),
+    longThrowTakers: specialists.longThrowTakers.slice(0, 4),
+    defensiveMarkers: specialists.defensiveMarkers.slice(0, 5),
+    penaltyTakers: specialists.penaltyTakers.slice(0, 6),
   };
 }
 
