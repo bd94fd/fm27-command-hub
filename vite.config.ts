@@ -80,8 +80,52 @@ export default defineConfig(({ command, mode }) => {
     walk(distDir);
   };
 
+  const DANGLING_COMBINATOR_RE = /Invalid dangling combinator in selector/i;
+  let originalConsoleWarn: typeof console.warn | null = null;
+  const danglingCombinatorWarnings: string[] = [];
+
+  const restoreConsoleWarn = () => {
+    if (originalConsoleWarn) {
+      console.warn = originalConsoleWarn;
+      originalConsoleWarn = null;
+    }
+  };
+
   return {
     plugins: [
+      // R536: Fail production builds if Tailwind CSS / LightningCSS emits
+      // `Invalid dangling combinator in selector` warnings (for example,
+      // comma-separated media queries inside single-line `@custom-variant`).
+      {
+        name: 'fail-on-css-dangling-combinator',
+        apply: 'build',
+        buildStart(): void {
+          danglingCombinatorWarnings.length = 0;
+          if (!originalConsoleWarn) {
+            originalConsoleWarn = console.warn;
+            console.warn = (...args: unknown[]) => {
+              const message = args.map((arg) => String(arg)).join(' ');
+              if (DANGLING_COMBINATOR_RE.test(message)) {
+                danglingCombinatorWarnings.push(message);
+              }
+              originalConsoleWarn?.(...args);
+            };
+          }
+        },
+        buildEnd(error?: Error): void {
+          if (error) {
+            restoreConsoleWarn();
+          }
+        },
+        closeBundle(error?: Error): void {
+          restoreConsoleWarn();
+          if (!error && danglingCombinatorWarnings.length > 0) {
+            throw new Error(
+              `Build failed: detected ${danglingCombinatorWarnings.length} LightningCSS "Invalid dangling combinator in selector" warning batch(es). Check @custom-variant declarations in src/index.css.`,
+            );
+          }
+        },
+      },
       react(),
       tailwindcss(),
       // Strip Python bytecode (public/__pycache__/*.pyc created by `py_compile`)
