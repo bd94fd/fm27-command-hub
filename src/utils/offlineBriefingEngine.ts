@@ -61,7 +61,11 @@ import {
 import { buildStaffActionPlan } from './staffActionPlan';
 import { formatStars } from './staffRatings';
 import type { ChatTurnPayload } from '../services/chatStorage';
-import { getActivePlaybook, type PersonalPlaybook } from './personalPlaybook';
+import {
+  getActivePlaybook,
+  readPersonalPlaybookStore,
+  type PersonalPlaybook,
+} from './personalPlaybook';
 import {
   applyAgentQuotesToTargets,
   formatAgentQuoteBadge,
@@ -491,7 +495,10 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
   const hydrated = input.hydratedFmSave ?? null;
   const decoded = hydrated?.decodedPayload ?? null;
   const activeBuild = decoded?.meta ? resolveSaveCompatibility(decoded.meta).build : null;
-  const activePlaybook = tryRead<PersonalPlaybook | null>(getActivePlaybook, null);
+  const activePlaybook = tryRead<PersonalPlaybook | null>(
+    () => getActivePlaybook(readPersonalPlaybookStore(input.storage)),
+    null,
+  );
   const playbookSummaryLines: string[] = activePlaybook
     ? [
         `- **Active Playbook (${activePlaybook.name}):** Preferred Shape ${activePlaybook.preferredShape}`,
@@ -1125,7 +1132,10 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
         ? (POSITION_BUCKET_PATTERNS.find(([re]) => re.test(qLower))?.[1] ?? null)
         : null;
       const primaryRequestedAttr = queryCtx.requestedAttributes[0] ?? null;
-      const agentQuotes = tryRead<ShortlistAgentQuoteMap>(readShortlistAgentQuotes, {});
+      const agentQuotes = tryRead<ShortlistAgentQuoteMap>(
+        () => readShortlistAgentQuotes(input.storage),
+        {},
+      );
       const { items, actionableCount, budgetBlocked } = evaluateInGameShortlist({
         shortlistTargets: applyAgentQuotesToTargets(resolvedShortlistTargets, agentQuotes),
         squadPlayers: input.players,

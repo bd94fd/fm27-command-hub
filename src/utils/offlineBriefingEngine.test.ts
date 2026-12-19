@@ -2596,4 +2596,185 @@ describe('offlineBriefingEngine', () => {
       'All-null outfieldAttributes must exclude Squad · Best XI from sourceCitations',
     );
   });
+
+  it('R553: isolates active playbook and shortlist agent quotes via input.storage, handles storage: null/undefined, and survives throwing storage', async () => {
+    const { createMemoryStorage } = await import('./browserStorage.ts');
+    const realLocalStorage = createMemoryStorage();
+    const demoStorage = createMemoryStorage();
+
+    realLocalStorage.setItem(
+      PERSONAL_PLAYBOOK_STORAGE_KEY,
+      JSON.stringify({
+        activePlaybookId: 'real-pb',
+        customPlaybooks: [
+          {
+            id: 'real-pb',
+            name: 'Real User Private Playbook',
+            summary: 'Real private playbook',
+            preferredShape: '3-4-2-1',
+            nonNegotiables: ['Real private rule'],
+            transferRules: [],
+            squadRules: [],
+            isBuiltIn: false,
+          },
+        ],
+      }),
+    );
+    demoStorage.setItem(
+      PERSONAL_PLAYBOOK_STORAGE_KEY,
+      JSON.stringify({
+        activePlaybookId: 'demo-pb',
+        customPlaybooks: [
+          {
+            id: 'demo-pb',
+            name: 'Demo Mode Brief Playbook',
+            summary: 'Demo playbook',
+            preferredShape: '4-2-3-1 DM AM Wide',
+            nonNegotiables: ['Demo press rule'],
+            transferRules: [],
+            squadRules: [],
+            isBuiltIn: false,
+          },
+        ],
+      }),
+    );
+
+    realLocalStorage.setItem(
+      SHORTLIST_AGENT_QUOTES_KEY,
+      JSON.stringify({
+        '777': {
+          targetUid: 777,
+          interest: 'not_interested',
+          dealType: 'permanent',
+          quotedFee: 9_000_000,
+          quotedWagePw: 50_000,
+          updatedAt: '2027-02-10T00:00:00.000Z',
+        },
+      }),
+    );
+    demoStorage.setItem(
+      SHORTLIST_AGENT_QUOTES_KEY,
+      JSON.stringify({
+        '777': {
+          targetUid: 777,
+          interest: 'interested',
+          dealType: 'loan_1yr',
+          quotedFee: 0,
+          quotedWagePw: 1_500,
+          updatedAt: '2027-02-12T00:00:00.000Z',
+        },
+      }),
+    );
+
+    const originalWindow = (globalThis as Record<string, unknown>).window;
+    const originalLocalStorage = (globalThis as Record<string, unknown>).localStorage;
+    try {
+      (globalThis as Record<string, unknown>).window = { localStorage: realLocalStorage };
+      (globalThis as Record<string, unknown>).localStorage = realLocalStorage;
+
+      const baseInput = {
+        clubName: 'FC Northbridge',
+        saveDate: '15 Feb 2027',
+        nextFixture: 'vs Rival FC (H)',
+        leagueStandingSub: '#2 · 45 pts',
+        wageSpend: '£20,000/wk',
+        balance: '£2,500,000',
+        players: [makePlayer({ id: 'p-1', name: 'Alex Striker', position: 'ST' })],
+        matches: [],
+        trackedTargets: [
+          {
+            uid: 777,
+            name: 'Luca Demo Target',
+            primaryPosition: 'ST',
+            age: 21,
+            nationality: 'BEL',
+            currentClub: 'Gent',
+            isFreeAgent: false,
+            currentWagePw: 1200,
+            transferValue: 500_000,
+          },
+        ] as never,
+        userQuery: 'Review my shortlist targets for striker signings',
+      };
+
+      // 1. Demo Mode storage -> includes demo playbook & demo quote, excludes real localStorage
+      const demoPlaybookRes = buildOfflineTacticalBriefing({
+        ...baseInput,
+        userQuery: 'Give me a full tactical briefing',
+        storage: demoStorage,
+      });
+      assert.ok(
+        demoPlaybookRes.analysisMarkdown.includes('Demo Mode Brief Playbook'),
+        `Expected Demo Mode playbook in offline briefing:\n${demoPlaybookRes.analysisMarkdown}`,
+      );
+      assert.equal(
+        demoPlaybookRes.analysisMarkdown.includes('Real User Private Playbook'),
+        false,
+        'Real user playbook must not leak into Demo Mode offline briefing',
+      );
+
+      const demoShortlistRes = buildOfflineTacticalBriefing({ ...baseInput, storage: demoStorage });
+      assert.ok(
+        demoShortlistRes.analysisMarkdown.includes('Interested') &&
+          demoShortlistRes.analysisMarkdown.includes('£1.50K/wk'),
+        `Expected Demo Mode agent quote in offline shortlist briefing:\n${demoShortlistRes.analysisMarkdown}`,
+      );
+      assert.equal(
+        demoShortlistRes.analysisMarkdown.includes('£50K/wk') ||
+          demoShortlistRes.analysisMarkdown.includes('£9.0M') ||
+          demoShortlistRes.analysisMarkdown.includes('Not Interested'),
+        false,
+        `Real user agent quote must not leak into Demo Mode offline briefing:\n${demoShortlistRes.analysisMarkdown}`,
+      );
+
+      // 2. storage: null -> never reads global localStorage
+      const nullPlaybookRes = buildOfflineTacticalBriefing({
+        ...baseInput,
+        userQuery: 'Give me a full tactical briefing',
+        storage: null,
+      });
+      assert.equal(nullPlaybookRes.analysisMarkdown.includes('Real User Private Playbook'), false);
+      assert.equal(nullPlaybookRes.analysisMarkdown.includes('Demo Mode Brief Playbook'), false);
+      const nullShortlistRes = buildOfflineTacticalBriefing({ ...baseInput, storage: null });
+      assert.equal(nullShortlistRes.analysisMarkdown.includes('£50K/wk'), false);
+      assert.equal(nullShortlistRes.analysisMarkdown.includes('£9.0M'), false);
+
+      // 3. storage: undefined -> reads global localStorage
+      const defaultPlaybookRes = buildOfflineTacticalBriefing({
+        ...baseInput,
+        userQuery: 'Give me a full tactical briefing',
+      });
+      assert.ok(defaultPlaybookRes.analysisMarkdown.includes('Real User Private Playbook'));
+      const defaultShortlistRes = buildOfflineTacticalBriefing(baseInput);
+      assert.ok(
+        defaultShortlistRes.analysisMarkdown.includes('£50K/wk') ||
+          defaultShortlistRes.analysisMarkdown.includes('£9.0M') ||
+          defaultShortlistRes.analysisMarkdown.includes('Not Interested'),
+        `Expected real localStorage agent quote when storage is undefined:\n${defaultShortlistRes.analysisMarkdown}`,
+      );
+
+      // 4. Throwing storage -> safely falls back without throwing
+      const throwingStorage = {
+        getItem() {
+          throw new Error('storage blocked');
+        },
+        setItem() {},
+        removeItem() {},
+      };
+      const safeRes = buildOfflineTacticalBriefing({ ...baseInput, storage: throwingStorage });
+      assert.equal(safeRes.analysisMarkdown.includes('Real User Private Playbook'), false);
+      assert.ok(safeRes.analysisMarkdown.includes('Luca Demo Target'));
+    } finally {
+      if (originalWindow === undefined) {
+        delete (globalThis as Record<string, unknown>).window;
+      } else {
+        (globalThis as Record<string, unknown>).window = originalWindow;
+      }
+      if (originalLocalStorage === undefined) {
+        delete (globalThis as Record<string, unknown>).localStorage;
+      } else {
+        (globalThis as Record<string, unknown>).localStorage = originalLocalStorage;
+      }
+    }
+  });
 });

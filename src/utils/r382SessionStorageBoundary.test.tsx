@@ -2457,4 +2457,203 @@ describe('R382: session-scoped storage boundary and unified transition reset', (
 
     assert.equal(realStorage.getItem(DECODE_TARGET_STORAGE_KEY), 'server');
   });
+
+  test('R553: Demo Mode isolates active playbooks and shortlist agent quotes in both live analyst context and offline briefings', () => {
+    const realStorage = resolveBrowserStorage();
+    assert.ok(realStorage);
+    const demoStorage = createMemoryStorage();
+
+    writePersonalPlaybookStore(
+      {
+        activePlaybookId: 'r553-real-pb',
+        customPlaybooks: [
+          {
+            id: 'r553-real-pb',
+            name: 'R553 Real Secret Playbook',
+            subtitle: 'Real user private playbook',
+            source: 'custom',
+            preferredShape: '3-5-2',
+            playingStyle: 'Direct',
+            clubAims: 'Title challenge',
+            recruitmentPhilosophy: 'Youth first',
+            nonNegotiables: ['Real secret principle'],
+            rules: [],
+            updatedAt: '2027-02-10T00:00:00.000Z',
+          },
+        ],
+      },
+      realStorage,
+    );
+    writePersonalPlaybookStore(
+      {
+        activePlaybookId: 'r553-demo-pb',
+        customPlaybooks: [
+          {
+            id: 'r553-demo-pb',
+            name: 'R553 Demo Safe Playbook',
+            subtitle: 'Demo mode playbook',
+            source: 'custom',
+            preferredShape: '4-2-3-1 DM AM Wide',
+            playingStyle: 'Balanced',
+            clubAims: 'Top half',
+            recruitmentPhilosophy: 'Smart value',
+            nonNegotiables: ['Demo safe principle'],
+            rules: [],
+            updatedAt: '2027-02-12T00:00:00.000Z',
+          },
+        ],
+      },
+      demoStorage,
+    );
+
+    writeShortlistAgentQuotes(
+      {
+        '55301': {
+          targetUid: 55301,
+          interest: 'not_interested',
+          dealType: 'permanent',
+          quotedFee: 9_000_000,
+          quotedWagePw: 50_000,
+          updatedAt: '2027-02-10T00:00:00.000Z',
+        },
+      },
+      realStorage,
+    );
+    writeShortlistAgentQuotes(
+      {
+        '55301': {
+          targetUid: 55301,
+          interest: 'interested',
+          dealType: 'loan_1yr',
+          quotedFee: 0,
+          quotedWagePw: 1_400,
+          updatedAt: '2027-02-12T00:00:00.000Z',
+        },
+      },
+      demoStorage,
+    );
+
+    const emptyDemoLive = buildLiveTacticalAnalystContext({
+      clubName: '--',
+      managerName: '--',
+      saveDate: '--',
+      nextFixture: '--',
+      leagueStandingSub: '--',
+      wageSpend: '--',
+      balance: '--',
+      players: [],
+      matches: [],
+      hydratedFmSave: null,
+      storage: demoStorage,
+    });
+    assert.ok(emptyDemoLive.includes('R553 Demo Safe Playbook'));
+    assert.equal(emptyDemoLive.includes('R553 Real Secret Playbook'), false);
+
+    const demoSquadPlayer: PlayerRecord = {
+      id: 'p-553',
+      number: 9,
+      name: 'R553 Demo Striker',
+      position: 'ST',
+      apps: '10',
+      minutes: 900,
+      rating: 7.2,
+      goals: 6,
+      xG: 5.1,
+      xGPer90: 0.51,
+      assists: 2,
+      xA: 1.5,
+      xAPer90: 0.15,
+      drbPer90: 1.4,
+      prPassesPer90: 2.2,
+      hdrPct: 55,
+      intPer90: 0.5,
+      tckPct: 60,
+      personality: 'Professional',
+      age: 23,
+      ability: 3.5,
+      potential: 4.0,
+      expires: '2028-06-30',
+      nation: 'BEL',
+      wagePw: 1500,
+      status: 'Starter',
+      attributes: {
+        pace: 14,
+        acceleration: 14,
+        stamina: 14,
+        jumpingReach: 13,
+        determination: 14,
+        passing: 12,
+        finishing: 14,
+        tackling: 8,
+        firstTouch: 13,
+        decisions: 13,
+        workRate: 14,
+        offTheBall: 14,
+      },
+      ipRole: 'Channel Forward',
+      oopRole: 'Centre Forward',
+      notes: '',
+    };
+
+    const demoOfflineBrief = buildOfflineTacticalBriefing({
+      clubName: 'FC Northbridge',
+      saveDate: '15 Feb 2027',
+      nextFixture: 'vs Rival FC (H)',
+      leagueStandingSub: '#2 · 45 pts',
+      wageSpend: '£20,000/wk',
+      balance: '£2,000,000',
+      players: [demoSquadPlayer],
+      matches: [],
+      userQuery: 'Give me a full tactical briefing',
+      storage: demoStorage,
+    });
+    assert.ok(demoOfflineBrief.analysisMarkdown.includes('R553 Demo Safe Playbook'));
+    assert.equal(demoOfflineBrief.analysisMarkdown.includes('R553 Real Secret Playbook'), false);
+
+    const demoOfflineShortlist = buildOfflineTacticalBriefing({
+      clubName: 'FC Northbridge',
+      saveDate: '15 Feb 2027',
+      nextFixture: 'vs Rival FC (H)',
+      leagueStandingSub: '#2 · 45 pts',
+      wageSpend: '£20,000/wk',
+      balance: '£2,000,000',
+      players: [demoSquadPlayer],
+      matches: [],
+      trackedTargets: [
+        {
+          uid: 55301,
+          name: 'R553 Target Striker',
+          primaryPosition: 'ST',
+          age: 22,
+          nationality: 'BEL',
+          currentClub: 'Gent',
+          isFreeAgent: false,
+          currentWagePw: 1200,
+          transferValue: 400_000,
+        },
+      ] as never,
+      userQuery: 'Review my shortlist targets',
+      storage: demoStorage,
+    });
+    assert.ok(demoOfflineShortlist.analysisMarkdown.includes('Interested'));
+    assert.equal(demoOfflineShortlist.analysisMarkdown.includes('£50K/wk'), false);
+    assert.equal(demoOfflineShortlist.analysisMarkdown.includes('£9.0M'), false);
+
+    // storage: null must never fall back to realStorage
+    const nullLive = buildLiveTacticalAnalystContext({
+      clubName: '--',
+      managerName: '--',
+      saveDate: '--',
+      nextFixture: '--',
+      leagueStandingSub: '--',
+      wageSpend: '--',
+      balance: '--',
+      players: [],
+      matches: [],
+      hydratedFmSave: null,
+      storage: null,
+    });
+    assert.equal(nullLive.includes('R553 Real Secret Playbook'), false);
+    assert.equal(nullLive.includes('R553 Demo Safe Playbook'), false);
+  });
 });

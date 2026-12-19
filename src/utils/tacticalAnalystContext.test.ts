@@ -4211,3 +4211,242 @@ test('R550: buildLiveTacticalAnalystContext formats governance renewals and agen
     );
   }
 });
+
+test('R553: shared caPaPrivacy detector/scrubber and diagnoseTacticalAnalystPayload audit both liveAppContext and importedFileContext', async () => {
+  const { detectRawCaPaTokens, scrubRawCaPaTokens } = await import('./caPaPrivacy.ts');
+  const { diagnoseTacticalAnalystPayload } = await import('./analystPayload.ts');
+
+  const sample =
+    'Scout: CA: 155, PA=178, CA 145, PA 175, Current Ability: 138, Potential Ability 180, lowercase ca 145 pa 175 kept';
+  const detected = detectRawCaPaTokens(sample);
+  assert.deepEqual(detected, [
+    'Current Ability: 138',
+    'Potential Ability 180',
+    'CA: 155',
+    'PA=178',
+    'CA 145',
+    'PA 175',
+  ]);
+  assert.deepEqual(detectRawCaPaTokens(''), []);
+
+  const scrubbed = scrubRawCaPaTokens(sample);
+  for (const token of detected) {
+    assert.equal(scrubbed.includes(token), false, `Expected "${token}" to be redacted`);
+  }
+  assert.ok(scrubbed.includes('lowercase ca 145 pa 175 kept'));
+
+  const report = diagnoseTacticalAnalystPayload(
+    {
+      clubName: 'KVV Zelzate',
+      managerName: 'Boss',
+      saveDate: '15 Feb 2027',
+      nextFixture: 'vs Anderlecht',
+      leagueStandingSub: '#4 · 51 pts',
+      wageSpend: '£20,000/wk',
+      balance: '£1,200,000',
+      players: [],
+      matches: [],
+      hydratedFmSave: null,
+    },
+    {
+      liveAppContextOverride: 'Live line with Current Ability: 172 and CA 172 PA 180',
+      importedFileContext: 'Imported line with Potential Ability 180 and PA=178',
+    },
+  );
+
+  assert.equal(report.privacyAudit.zeroRawCaPa, false);
+  assert.deepEqual(report.privacyAudit.flaggedTokens, [
+    'Current Ability: 172',
+    'CA 172',
+    'PA 180',
+    'Potential Ability 180',
+    'PA=178',
+  ]);
+  assert.ok(
+    report.warnings.some(
+      (w) =>
+        w.includes('liveAppContext') && w.includes('Current Ability: 172') && w.includes('CA 172'),
+    ),
+    `Expected liveAppContext privacy warning, got: ${report.warnings.join(' | ')}`,
+  );
+  assert.ok(
+    report.warnings.some(
+      (w) =>
+        w.includes('importedFileContext') &&
+        w.includes('Potential Ability 180') &&
+        w.includes('PA=178'),
+    ),
+    `Expected importedFileContext privacy warning, got: ${report.warnings.join(' | ')}`,
+  );
+});
+
+test('R553: buildLiveTacticalAnalystContext isolates Demo Mode playbooks in empty-save and loaded-save states and honours storage: null / undefined', async () => {
+  const { createMemoryStorage } = await import('./browserStorage.ts');
+  const {
+    getActivePlaybook,
+    PERSONAL_PLAYBOOK_STORAGE_KEY,
+    readPersonalPlaybookStore,
+    writePersonalPlaybookStore,
+  } = await import('./personalPlaybook.ts');
+  const defaultPlaybookName = getActivePlaybook(readPersonalPlaybookStore(null)).name;
+
+  const realLocalStorage = createMemoryStorage();
+  const demoStorage = createMemoryStorage();
+
+  const realPlaybook = {
+    id: 'real-secret-pb',
+    name: 'Real User Secret Playbook',
+    subtitle: 'Private real-user tactical plan',
+    source: 'custom' as const,
+    preferredShape: '4-3-3 DM Wide',
+    playingStyle: 'High press',
+    clubAims: 'Promotion',
+    recruitmentPhilosophy: 'Sign under-23 full-backs',
+    nonNegotiables: ['Never reveal real playbook in Demo Mode'],
+    rules: [],
+    updatedAt: '2027-02-10T00:00:00.000Z',
+  };
+  const demoPlaybook = {
+    id: 'demo-isolated-pb',
+    name: 'Demo Mode Isolated Playbook',
+    subtitle: 'Safe demo tactical plan',
+    source: 'custom' as const,
+    preferredShape: '4-2-3-1 DM AM Wide',
+    playingStyle: 'Balanced press',
+    clubAims: 'Top half',
+    recruitmentPhilosophy: 'Demo youth pipeline',
+    nonNegotiables: ['Demo Mode press trap'],
+    rules: [],
+    updatedAt: '2027-02-12T00:00:00.000Z',
+  };
+
+  writePersonalPlaybookStore(
+    { activePlaybookId: realPlaybook.id, customPlaybooks: [realPlaybook] },
+    realLocalStorage,
+  );
+  writePersonalPlaybookStore(
+    { activePlaybookId: demoPlaybook.id, customPlaybooks: [demoPlaybook] },
+    demoStorage,
+  );
+
+  const originalWindow = (globalThis as Record<string, unknown>).window;
+  const originalLocalStorage = (globalThis as Record<string, unknown>).localStorage;
+  try {
+    (globalThis as Record<string, unknown>).window = { localStorage: realLocalStorage };
+    (globalThis as Record<string, unknown>).localStorage = realLocalStorage;
+    assert.ok(realLocalStorage.getItem(PERSONAL_PLAYBOOK_STORAGE_KEY));
+
+    const emptyBase = {
+      clubName: '--',
+      managerName: '--',
+      saveDate: '--',
+      nextFixture: '--',
+      leagueStandingSub: '--',
+      wageSpend: '--',
+      balance: '--',
+      players: [],
+      matches: [],
+      hydratedFmSave: null,
+    };
+
+    // 1. Empty-save Demo Mode -> reads demoStorage, excludes realLocalStorage
+    const emptyDemoCtx = buildLiveTacticalAnalystContext({ ...emptyBase, storage: demoStorage });
+    assert.ok(emptyDemoCtx.includes('Demo Mode Isolated Playbook'));
+    assert.equal(emptyDemoCtx.includes('Real User Secret Playbook'), false);
+
+    // 2. Empty-save storage: null -> falls back to built-in default, never reads global localStorage
+    const emptyNullCtx = buildLiveTacticalAnalystContext({ ...emptyBase, storage: null });
+    assert.equal(emptyNullCtx.includes('Real User Secret Playbook'), false);
+    assert.equal(emptyNullCtx.includes('Demo Mode Isolated Playbook'), false);
+    assert.ok(emptyNullCtx.includes(defaultPlaybookName));
+
+    // 3. Empty-save storage: undefined -> continues reading global localStorage
+    const emptyDefaultCtx = buildLiveTacticalAnalystContext(emptyBase);
+    assert.ok(emptyDefaultCtx.includes('Real User Secret Playbook'));
+
+    // 4. Loaded-save Demo Mode -> reads demoStorage, excludes realLocalStorage
+    const loadedBase = {
+      clubName: 'FC Northbridge',
+      managerName: 'Demo Boss',
+      saveDate: '15 Feb 2027',
+      nextFixture: 'vs Rival FC',
+      leagueStandingSub: '#2 · 45 pts',
+      wageSpend: '£25,000/wk',
+      balance: '£2,000,000',
+      hydratedFmSave: null,
+      players: [
+        {
+          id: 'p-1',
+          number: 9,
+          name: 'Alex Striker',
+          position: 'ST',
+          apps: '20',
+          minutes: 1800,
+          rating: 7.4,
+          goals: 14,
+          xG: 11.2,
+          xGPer90: 0.56,
+          assists: 4,
+          xA: 3.1,
+          xAPer90: 0.16,
+          drbPer90: 1.8,
+          prPassesPer90: 2.1,
+          hdrPct: 58,
+          intPer90: 0.6,
+          tckPct: 65,
+          personality: 'Professional',
+          age: 23,
+          ability: 4.0,
+          potential: 4.5,
+          expires: '2029-06-30',
+          nation: 'ENG',
+          wagePw: 2500,
+          status: 'Starter' as const,
+          attributes: {
+            pace: 15,
+            acceleration: 15,
+            stamina: 14,
+            jumpingReach: 13,
+            determination: 15,
+            passing: 12,
+            finishing: 15,
+            tackling: 8,
+            firstTouch: 14,
+            decisions: 14,
+            workRate: 14,
+            offTheBall: 15,
+          },
+          ipRole: 'Channel Forward',
+          oopRole: 'Centre Forward',
+          notes: '',
+        },
+      ],
+      matches: [],
+    };
+
+    const loadedDemoCtx = buildLiveTacticalAnalystContext({ ...loadedBase, storage: demoStorage });
+    assert.ok(loadedDemoCtx.includes('Demo Mode Isolated Playbook'));
+    assert.equal(loadedDemoCtx.includes('Real User Secret Playbook'), false);
+
+    // 5. Loaded-save storage: null -> built-in default, never global localStorage
+    const loadedNullCtx = buildLiveTacticalAnalystContext({ ...loadedBase, storage: null });
+    assert.equal(loadedNullCtx.includes('Real User Secret Playbook'), false);
+    assert.equal(loadedNullCtx.includes('Demo Mode Isolated Playbook'), false);
+    assert.ok(loadedNullCtx.includes(defaultPlaybookName));
+
+    // 6. Loaded-save storage: undefined -> reads global localStorage
+    const loadedDefaultCtx = buildLiveTacticalAnalystContext(loadedBase);
+    assert.ok(loadedDefaultCtx.includes('Real User Secret Playbook'));
+  } finally {
+    if (originalWindow === undefined) {
+      delete (globalThis as Record<string, unknown>).window;
+    } else {
+      (globalThis as Record<string, unknown>).window = originalWindow;
+    }
+    if (originalLocalStorage === undefined) {
+      delete (globalThis as Record<string, unknown>).localStorage;
+    } else {
+      (globalThis as Record<string, unknown>).localStorage = originalLocalStorage;
+    }
+  }
+});

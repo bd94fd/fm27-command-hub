@@ -14,6 +14,7 @@ import {
 import { isPlaceholderValue } from './squadViewHelpers';
 import { loadFm27BinaryDictionary } from './fm27BinaryDictionary';
 import { buildClubGovernanceState } from './clubGovernanceAndTactics';
+import { detectRawCaPaTokens } from './caPaPrivacy';
 
 /**
  * Mirrors server/config.ts MAX_CONTEXT_CHARS so client-side diagnostics catch
@@ -438,14 +439,19 @@ export function diagnoseTacticalAnalystPayload(
     );
   }
 
-  // 6. Zero Raw CA/PA Leak Check
-  const rawCaPaMatches = Array.from(liveAppContext.matchAll(/\b(?:CA|PA)\s*[:=]\s*\d+\b/gi)).map(
-    (hit) => hit[0],
-  );
+  // 6. Zero Raw CA/PA Leak Check (scans both liveAppContext and importedFileContext)
+  const liveRawCaPaMatches = detectRawCaPaTokens(liveAppContext);
+  const importedRawCaPaMatches = detectRawCaPaTokens(importedFileContext);
+  const rawCaPaMatches = [...liveRawCaPaMatches, ...importedRawCaPaMatches];
   const zeroRawCaPa = rawCaPaMatches.length === 0;
-  if (!zeroRawCaPa) {
+  if (liveRawCaPaMatches.length > 0) {
     warnings.push(
-      `Privacy policy breach: raw numeric CA/PA token(s) detected in liveAppContext: ${rawCaPaMatches.join(', ')}`,
+      `Privacy policy breach: raw numeric CA/PA token(s) detected in liveAppContext: ${liveRawCaPaMatches.join(', ')}`,
+    );
+  }
+  if (importedRawCaPaMatches.length > 0) {
+    warnings.push(
+      `Privacy policy breach: raw numeric CA/PA token(s) detected in importedFileContext: ${importedRawCaPaMatches.join(', ')}`,
     );
   }
 

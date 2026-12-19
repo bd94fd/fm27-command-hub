@@ -43,6 +43,7 @@ import { MISSING_VALUE } from '../utils/displayValue';
 import { resolveCurrencySymbol } from '../utils/formatting';
 import { getActivePlaybookMeta as getActivePlaybook } from '../utils/personalPlaybookMeta';
 import type { CustomTacticPreset, PersistedCustomSlot } from '../services/fmStorage';
+import { scrubRawCaPaTokens } from '../utils/caPaPrivacy';
 import {
   buildCompactFmImportDeltaContext,
   formatAnalystModeLabel,
@@ -284,7 +285,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         `[AUTO-MERGED SQUAD DATABASE DIFFS FROM UPLOADED EXPORT]\n${bulkMergedDiffSummaries.join('\n')}`,
       );
     }
-    const rawFileContext = combinedFileContextParts.join('\n\n---\n\n');
+    const rawFileContext = scrubRawCaPaTokens(combinedFileContextParts.join('\n\n---\n\n'));
     const importedFileContext =
       rawFileContext.length > 17500
         ? `${rawFileContext.slice(0, 17500)}\n...[trimmed to server context cap]`

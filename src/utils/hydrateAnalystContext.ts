@@ -20,6 +20,7 @@ import { formatAnalystMatchOutcomeSuffix } from './matchScopeHelpers';
 import { formatContractClauseSummary } from './recruitmentHelpers';
 import { formatClubFacilitiesSummary } from './clubGovernanceAndTactics';
 import { formatMatchPrepContextForAnalyst } from './fixtureRunIn';
+import { scrubRawCaPaTokens } from './caPaPrivacy';
 import type {
   ActiveSuspensionRecord,
   CompetitionRegistrationRules,
@@ -364,7 +365,7 @@ export function buildAnalystSaveContext({
 
   const dataQualityBlock = formatSaveDataQualityForAnalyst(buildSaveDataQualityReport(decoded));
 
-  return `[LIVE FULL .FM SAVE DECODED VIA FMSAVE ${decoded.meta.fmsaveVersion} — PASS 0 & PASS 1 TIER-1 REAL IN-GAME DATA${usedFastSync ? ' · FAST SYNC MODE' : ''}]
+  return scrubRawCaPaTokens(`[LIVE FULL .FM SAVE DECODED VIA FMSAVE ${decoded.meta.fmsaveVersion} — PASS 0 & PASS 1 TIER-1 REAL IN-GAME DATA${usedFastSync ? ' · FAST SYNC MODE' : ''}]
 Game: ${decoded.meta.game} (Build ${decoded.meta.build}) | Save: ${decoded.meta.saveName}
 EXACT CURRENT IN-GAME DATE: ${saveDateLabel}
 Managed Club: ${decoded.meta.clubName} (Manager: ${decoded.meta.managerName})
@@ -410,5 +411,5 @@ ANALYST MISSION FOR THIS .FM SAVE DROP:
    - Exact Starting XI + Bench + substitution plan for the very next fixture (${nextFixtureLabel || 'next scheduled match'}), obeying the manager's active playbook and club rules (grounded in the decoded Dual-Phase IP/OOP tactic and rest-defence balance; ${FM27_GUIDANCE_REGISTRY.doubleGameweekRotation.shortDirective}).
    - Multi-match rotation & training schedule plan across the upcoming fixtures listed above.
    - Wage/contract/recruitment/mentoring actions to click before hitting Continue.
-4. Populate the active structured JSON fields (inGameDate="${saveDateLabel}", analysisMarkdown, immediateClicks, and followUpQuestions) so ${decoded.meta.managerName || 'the manager'} gets an immediately actionable save checkpoint in the Command Hub.`;
+4. Populate the active structured JSON fields (inGameDate="${saveDateLabel}", analysisMarkdown, immediateClicks, and followUpQuestions) so ${decoded.meta.managerName || 'the manager'} gets an immediately actionable save checkpoint in the Command Hub.`);
 }
