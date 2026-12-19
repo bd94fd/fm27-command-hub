@@ -10,6 +10,7 @@
 import type { PlayerRecord } from '../types/fm27';
 import type { ContractDetails, RecruitmentTarget } from '../types/fmSave';
 import { isScoutTargetTracked } from '../services/fmStorage';
+import { readStrictTargetAttribute } from './attributeValidity';
 import { computeTouchlineAttributeFit } from './dualPhaseRoleEngine';
 import { parseFmDate } from './fmDate';
 import {
@@ -160,15 +161,6 @@ export type ShortlistRoleFitFilters = Pick<
   ShortlistAdvancedFilters,
   'roleMatchMode' | 'ipRole' | 'oopRole'
 >;
-
-const LEGACY_ATTR_FALLBACK_KEY: Partial<
-  Record<PlayerAttributeFilterKey, 'keyPace' | 'keyVision' | 'keyDecision' | 'keyStamina'>
-> = {
-  attr_pace: 'keyPace',
-  attr_vision: 'keyVision',
-  attr_decisions: 'keyDecision',
-  attr_stamina: 'keyStamina',
-};
 
 export function getShortlistItemFitKey(item: ShortlistTargetAdvice): string {
   return item.target.uid !== 0 ? String(item.target.uid) : item.target.name;
@@ -341,20 +333,13 @@ export function readShortlistTargetAttribute(
   item: ShortlistTargetAdvice,
   key: PlayerAttributeFilterKey,
 ): number | null {
-  const targetAttrs = item.target.attributes;
-  if (targetAttrs) {
-    const direct = readPlayerAttributeValue(targetAttrs, key);
-    if (direct !== null) return direct;
-    const legacyKey = LEGACY_ATTR_FALLBACK_KEY[key];
-    if (legacyKey) {
-      const legacyVal = targetAttrs[legacyKey];
-      if (isFiniteFilterNumber(legacyVal) && legacyVal > 0) return legacyVal;
-    }
-  }
+  const attrKey = key.startsWith('attr_') ? key.slice(5) : key;
+  const direct = readStrictTargetAttribute(item.target.attributes, attrKey);
+  if (direct !== null) return direct;
   if (item.target.shortlistOrigin === 'scouting_view_import') {
     return null;
   }
-  return readPlayerAttributeValue(item.syntheticPlayer?.attributes, key);
+  return readStrictTargetAttribute(item.syntheticPlayer?.attributes, attrKey);
 }
 
 export function countActiveShortlistAdvancedFilters(filters?: ShortlistAdvancedFilters): number {

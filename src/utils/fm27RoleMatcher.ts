@@ -785,7 +785,7 @@ export interface BatchRoleRankingEntry {
   readonly role: Fm27RoleItem;
 }
 
-function isSurplusPlayer(player: PlayerRecord): boolean {
+export function isSurplusPlayer(player: PlayerRecord): boolean {
   return (
     player.status === 'Surplus' ||
     /surplus/i.test(player.contractDetails?.promisedPlayingTime || '')

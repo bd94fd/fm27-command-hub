@@ -7,6 +7,7 @@ import {
   readAttributeWithScoutFallback,
   readPlayerAttribute,
   readStaffAttribute,
+  readStrictTargetAttribute,
   readValidAttribute,
 } from './attributeValidity.ts';
 
@@ -74,4 +75,29 @@ test('R403: parseAppearanceCount and hasRecordedAppearances treat 0 (0) and plac
   assert.equal(parseAppearanceCount(5), 5);
   assert.equal(hasRecordedAppearances('0 (2)'), true);
   assert.equal(hasRecordedAppearances('12 (3)'), true);
+});
+
+test('R548: readStrictTargetAttribute enforces 1..20 bounds without clamping, rounds fractions, and falls back to legacy scout keys', () => {
+  assert.equal(readStrictTargetAttribute(null, 'pace'), null);
+  assert.equal(readStrictTargetAttribute(undefined, 'pace'), null);
+  assert.equal(readStrictTargetAttribute({ pace: 15, keyPace: 19 }, 'pace'), 15);
+  // Fractional values in 1..20 are rounded
+  assert.equal(readStrictTargetAttribute({ pace: 14.6 }, 'pace'), 15);
+  assert.equal(readStrictTargetAttribute({ keyStamina: 13.4 }, 'stamina'), 13);
+  // Out-of-range values (< 1 or > 20) are rejected as null (never clamped)
+  assert.equal(readStrictTargetAttribute({ pace: 0 }, 'pace'), null);
+  assert.equal(readStrictTargetAttribute({ pace: 0.9 }, 'pace'), null);
+  assert.equal(readStrictTargetAttribute({ pace: 21 }, 'pace'), null);
+  assert.equal(readStrictTargetAttribute({ pace: Number.NaN }, 'pace'), null);
+  assert.equal(readStrictTargetAttribute({ pace: Number.POSITIVE_INFINITY }, 'pace'), null);
+  // Zero/invalid direct value falls back to valid legacy key
+  assert.equal(readStrictTargetAttribute({ pace: 0, keyPace: 17 }, 'pace'), 17);
+  assert.equal(readStrictTargetAttribute({ stamina: 25, keyStamina: 16 }, 'stamina'), 16);
+  assert.equal(readStrictTargetAttribute({ decisions: 0, keyDecision: 14 }, 'decisions'), 14);
+  assert.equal(readStrictTargetAttribute({ vision: Number.NaN, keyVision: 15.5 }, 'vision'), 16);
+  // Out-of-range legacy keys are also rejected
+  assert.equal(readStrictTargetAttribute({ keyPace: 25 }, 'pace'), null);
+  assert.equal(readStrictTargetAttribute({ keyVision: 0 }, 'vision'), null);
+  // Non-mapped keys do not fall back
+  assert.equal(readStrictTargetAttribute({ keyPace: 18 }, 'finishing'), null);
 });

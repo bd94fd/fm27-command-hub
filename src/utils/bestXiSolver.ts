@@ -12,6 +12,7 @@ import {
   getRolePositionFamiliarity,
   IN_POSSESSION_ROLES,
   indexPositionRatingsUpper,
+  isSurplusPlayer,
   OUT_OF_POSSESSION_ROLES,
   scorePlayerForFm27Role,
 } from './fm27RoleMatcher';
@@ -1224,13 +1225,6 @@ interface SlotScore {
   combinedFitPct: number;
   selectionScore: number;
   isNaturalPosition: boolean;
-}
-
-function isSurplusPlayer(player: PlayerRecord): boolean {
-  return (
-    player.status === 'Surplus' ||
-    /surplus/i.test(player.contractDetails?.promisedPlayingTime || '')
-  );
 }
 
 interface IndexedPlayerMeta {

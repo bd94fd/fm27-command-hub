@@ -11,6 +11,7 @@ import {
   inferFm27Roles,
   IP_ROLE_NAMES,
   isRoleEligibleForPositionGroup,
+  isSurplusPlayer,
   OOP_ROLE_NAMES,
   IN_POSSESSION_ROLES,
   OUT_OF_POSSESSION_ROLES,
@@ -1746,4 +1747,122 @@ test('R517: getRoleUiPositionBuckets and isRoleEligibleForPositionGroup map cano
   assert.deepEqual(getRoleUiPositionBuckets(adHocRole), ['Central Midfielder']);
   assert.equal(isRoleEligibleForPositionGroup(adHocRole, '  central midfielder  '), true);
   assert.equal(isRoleEligibleForPositionGroup(adHocRole, ''), false);
+});
+
+test('R548: isSurplusPlayer detects Surplus status and case-insensitive promisedPlayingTime safely', () => {
+  const makeTestPlayer = (overrides: Partial<PlayerRecord> = {}): PlayerRecord => ({
+    id: 'surplus-test-1',
+    number: 10,
+    name: 'Test Player',
+    position: 'M (C)',
+    age: 26,
+    ability: 3.5,
+    potential: 3.5,
+    wagePw: 1000,
+    expires: '2028-06-30',
+    nation: 'ENG',
+    personality: 'Balanced',
+    status: 'Starter',
+    ipRole: 'Central Midfielder',
+    oopRole: 'Pressing Central Midfielder',
+    apps: '10',
+    minutes: 900,
+    rating: 7.0,
+    goals: 1,
+    xG: 1,
+    xGPer90: 0.1,
+    assists: 1,
+    xA: 1,
+    xAPer90: 0.1,
+    drbPer90: 1,
+    prPassesPer90: 3,
+    hdrPct: 50,
+    intPer90: 1,
+    tckPct: 70,
+    notes: '',
+    attributes: {
+      pace: 12,
+      acceleration: 12,
+      stamina: 12,
+      jumpingReach: 12,
+      determination: 12,
+      passing: 12,
+      finishing: 12,
+      tackling: 12,
+      firstTouch: 12,
+      decisions: 12,
+      workRate: 12,
+      offTheBall: 12,
+    },
+    ...overrides,
+  });
+
+  // Explicit status === 'Surplus'
+  assert.equal(isSurplusPlayer(makeTestPlayer({ status: 'Surplus' })), true);
+
+  // Case-insensitive promisedPlayingTime matches
+  assert.equal(
+    isSurplusPlayer(
+      makeTestPlayer({
+        status: 'Rotation',
+        contractDetails: {
+          promisedPlayingTime: 'Surplus to Requirements',
+          releaseClauses: [],
+          optionalExtensionYears: 0,
+          bonuses: {},
+          loanWageContributionPct: null,
+        },
+      }),
+    ),
+    true,
+  );
+  assert.equal(
+    isSurplusPlayer(
+      makeTestPlayer({
+        status: 'Starter',
+        contractDetails: {
+          promisedPlayingTime: 'SURPLUS TO REQUIREMENTS',
+          releaseClauses: [],
+          optionalExtensionYears: 0,
+          bonuses: {},
+          loanWageContributionPct: null,
+        },
+      }),
+    ),
+    true,
+  );
+
+  // Missing contractDetails or empty promisedPlayingTime returns false without throwing
+  assert.equal(isSurplusPlayer(makeTestPlayer({ contractDetails: undefined })), false);
+  assert.equal(
+    isSurplusPlayer(
+      makeTestPlayer({
+        contractDetails: {
+          promisedPlayingTime: '',
+          releaseClauses: [],
+          optionalExtensionYears: 0,
+          bonuses: {},
+          loanWageContributionPct: null,
+        },
+      }),
+    ),
+    false,
+  );
+
+  // Regular non-surplus player
+  assert.equal(
+    isSurplusPlayer(
+      makeTestPlayer({
+        status: 'Starter',
+        contractDetails: {
+          promisedPlayingTime: 'Important Player',
+          releaseClauses: [],
+          optionalExtensionYears: 0,
+          bonuses: {},
+          loanWageContributionPct: null,
+        },
+      }),
+    ),
+    false,
+  );
 });

@@ -377,6 +377,33 @@ test('R305: shortlistFilterEngine filters ranges, IP/OOP roles, attributes, cust
   assert.equal(readShortlistTargetAttribute(sparseItem, 'attr_passing'), 16);
   assert.equal(readShortlistTargetAttribute(sparseItem, 'attr_pace'), null);
 
+  // R548: strict 1..20 bounds, rounding, zero-direct legacy fallback, and scouting_view_import isolation
+  const strictImportedTarget = makeTarget({
+    uid: -123457,
+    name: 'Strict Edge Scout',
+    primaryPosition: 'M (C)',
+    shortlistOrigin: 'scouting_view_import',
+    attributes: {
+      pace: 0,
+      keyPace: 15.6,
+      vision: 25,
+      keyVision: 22,
+      decisions: 0,
+      keyDecision: 14.4,
+      stamina: 0.4,
+      passing: 16.5,
+    },
+  });
+  const strictSummary = buildAdviceItems([strictImportedTarget]);
+  const strictItem = strictSummary.items[0]!;
+  assert.equal(readShortlistTargetAttribute(strictItem, 'attr_pace'), 16);
+  assert.equal(readShortlistTargetAttribute(strictItem, 'attr_vision'), null);
+  assert.equal(readShortlistTargetAttribute(strictItem, 'attr_decisions'), 14);
+  assert.equal(readShortlistTargetAttribute(strictItem, 'attr_stamina'), null);
+  assert.equal(readShortlistTargetAttribute(strictItem, 'attr_passing'), 17);
+  // scouting_view_import must never fall back to syntheticPlayer attributes
+  assert.equal(readShortlistTargetAttribute(strictItem, 'attr_finishing'), null);
+
   const filters: ShortlistAdvancedFilters = {
     ranges: {
       age: { min: 18, max: 23 },

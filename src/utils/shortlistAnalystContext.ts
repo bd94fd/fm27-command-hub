@@ -18,6 +18,7 @@ import {
 } from './shortlistAgentQuotes';
 import { DEFAULT_CURRENCY_SYMBOL, type CurrencySymbol } from './formatting';
 import { formatAge } from './displayValue';
+import { readStrictTargetAttribute } from './attributeValidity';
 
 export type ShortlistAttributeKey = keyof PlayerRecord['attributes'];
 
@@ -217,19 +218,7 @@ export function readShortlistTargetAttribute(
   target: RecruitmentTarget,
   key: ShortlistAttributeKey,
 ): number | null {
-  const attrs = target.attributes;
-  if (!attrs) return null;
-  let raw: unknown = attrs[key];
-  if (typeof raw !== 'number' || !Number.isFinite(raw)) {
-    if (key === 'pace') raw = attrs.keyPace;
-    else if (key === 'stamina') raw = attrs.keyStamina;
-    else if (key === 'vision') raw = attrs.keyVision;
-    else if (key === 'decisions') raw = attrs.keyDecision;
-  }
-  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < 1 || raw > 20) {
-    return null;
-  }
-  return Math.round(raw);
+  return readStrictTargetAttribute(target.attributes, key);
 }
 
 /**

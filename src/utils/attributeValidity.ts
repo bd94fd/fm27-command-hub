@@ -75,6 +75,31 @@ export function readAttributeWithScoutFallback(
 }
 
 /**
+ * Strictly reads a finite 1..20 target attribute from an attribute map without clamping.
+ * Checks the direct key first with `isValidAttribute`, then checks the mapped legacy key
+ * in `SCOUT_KEY_FALLBACK_MAP`, returning `Math.round(raw)` or `null`.
+ */
+export function readStrictTargetAttribute(
+  attrs: object | null | undefined,
+  key: string,
+): number | null {
+  if (!attrs) return null;
+  const record = attrs as Record<string, unknown>;
+  const direct = record[key];
+  if (isValidAttribute(direct)) {
+    return Math.round(direct);
+  }
+  const fallbackKey = SCOUT_KEY_FALLBACK_MAP[key];
+  if (fallbackKey) {
+    const fallback = record[fallbackKey];
+    if (isValidAttribute(fallback)) {
+      return Math.round(fallback);
+    }
+  }
+  return null;
+}
+
+/**
  * Parses an FM appearance string (e.g. `"12 (3)"`, `"0 (2)"`, `"0 (0)"`, `"0"`, `"--"`)
  * or numeric count into total recorded appearances (starts + sub appearances).
  */
