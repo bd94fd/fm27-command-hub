@@ -925,14 +925,34 @@ def apply_fmsave_runtime_patches() -> bool:
 
     # ── 5. Bidirectional FM27 ClubTableLayout fallback (27.0.x <-> 27.1.x) ──────
     # Dynamic build registration marks unseen 27.x builds as known_build=True, which
-    # disables fmsave's built-in fallback_table. Always supply the alternate FM27
+    # disables fmsave's built-in club table fallback. Always supply the alternate FM27
     # ClubTableLayout so both 27.0.x (0-byte tail) and 27.1.x (+5-byte finance tail)
     # saves frame cleanly regardless of build string.
     orig_find_club_layouts = clubs_reader.find_club_layouts
 
     def _patched_find_club_layouts(game_db_schema: int | None, build: str) -> Any:
         layouts = orig_find_club_layouts(game_db_schema, build)
-        if build.startswith("27.") and getattr(layouts, "fallback_table", None) is None:
+        if not build.startswith("27."):
+            return layouts
+        if hasattr(layouts, "fallback"):
+            if getattr(layouts, "fallback", None) is None:
+                if layouts.table is fm27_27_1_0.CLUB_TABLE:
+                    alt_table = fm27_27_0_0.CLUB_TABLE
+                    alt_build = getattr(fm27_27_0_0, "BUILD", "27.0.0+2486695")
+                else:
+                    alt_table = fm27_27_1_0.CLUB_TABLE
+                    alt_build = getattr(fm27_27_1_0, "BUILD", "27.1.0+2505117")
+                layout_match_cls = getattr(layouts_mod, "LayoutMatch", None)
+                fallback_value = (
+                    layout_match_cls(alt_table, False, alt_build, 4000)
+                    if callable(layout_match_cls)
+                    else alt_table
+                )
+                # Attaching a preventive fallback is normal runtime overlay behavior ("patched"),
+                # not an active fallback recovery — never trigger a false calibration advisory on clean saves.
+                return replace(layouts, fallback=fallback_value)
+            return layouts
+        if hasattr(layouts, "fallback_table") and getattr(layouts, "fallback_table", None) is None:
             alt_table = (
                 fm27_27_0_0.CLUB_TABLE
                 if layouts.table is fm27_27_1_0.CLUB_TABLE

@@ -133,16 +133,26 @@ test('probe:config-baselines passes on repository and detects drift while exitin
       "python-version: '3.14'\nrun: pip install fmsave==0.18.7\n",
     );
     writeFileSync(
+      path.join(tempRoot, '.github', 'workflows', 'release.yml'),
+      "python-version: '3.14'\nrun: pip install fmsave==0.18.6\n",
+    );
+    writeFileSync(
       path.join(tempRoot, 'TOOLING-WATCHLIST.md'),
       '## FM27 ecosystem GitHub watchlist\n| Repository | Role |\n| --- | --- |\n| `rhiever/fmsave` | Decoder |\n',
     );
 
     const drifted = runConfigBaselinesProbe(tempRoot);
     assert.ok(
-      drifted.totalMismatches >= 4,
-      `Expected >=4 mismatches, got ${drifted.totalMismatches}`,
+      drifted.totalMismatches >= 5,
+      `Expected >=5 mismatches, got ${drifted.totalMismatches}`,
     );
     assert.equal(drifted.passed, false);
+    const fmsaveCheck = drifted.checks.find((c) => c.id === 'fmsave_pins');
+    assert.ok(fmsaveCheck, 'Expected fmsave_pins check in probe report');
+    assert.ok(
+      fmsaveCheck.details.some((detail) => detail.includes('.github/workflows/release.yml')),
+      `Expected fmsave_pins details to report .github/workflows/release.yml, got: ${JSON.stringify(fmsaveCheck.details)}`,
+    );
     assert.deepEqual(
       extractEcosystemWatchlistTableSlugs(
         readFileSync(path.join(tempRoot, 'TOOLING-WATCHLIST.md'), 'utf8'),

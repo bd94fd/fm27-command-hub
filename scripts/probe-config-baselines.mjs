@@ -6,8 +6,9 @@
  * Deterministic offline metric probe for `config-baseline-mismatches`.
  *
  * Runs 4 deterministic baseline checks with zero network requests:
- *   1. `fmsave` pins across Dockerfile, public/fm-save-worker.js (`FMSAVE_VERSION`
- *      and `FMSAVE_WHEEL_URL`), .github/workflows/ci.yml, and .github/workflows/smoke-e2e.yml
+ *   1. `fmsave` pins across Dockerfile, requirements-fmsave.txt, public/fm-save-worker.js
+ *      (`FMSAVE_VERSION` and `FMSAVE_WHEEL_URL`), .github/workflows/ci.yml,
+ *      .github/workflows/smoke-e2e.yml, and .github/workflows/release.yml
  *   2. `.github/workflows/*.yml` `node-version` major (or `.nvmrc`) vs Dockerfile
  *   3. `.github/workflows/*.yml` `python-version` minor vs Dockerfile
  *   4. GitHub repo slugs in the FM27 ecosystem watchlist table of TOOLING-WATCHLIST.md
@@ -108,7 +109,7 @@ export function runConfigBaselinesProbe(rootDir = defaultRepoRoot) {
         .sort()
     : [];
 
-  // Check 1: fmsave pins across Dockerfile, public/fm-save-worker.js, ci.yml, smoke-e2e.yml
+  // Check 1: fmsave pins across Dockerfile, requirements-fmsave.txt, public/fm-save-worker.js, ci.yml, smoke-e2e.yml, release.yml
   const fmsaveDetails = [];
   const dockerFmsavePins = [...dockerfile.matchAll(/fmsave==(\d+\.\d+\.\d+)/g)].map((m) => m[1]);
   const expectedFmsave = manifestVersion ?? dockerFmsavePins[0] ?? null;
@@ -162,7 +163,7 @@ export function runConfigBaselinesProbe(rootDir = defaultRepoRoot) {
       }
     }
 
-    for (const wfName of ['ci.yml', 'smoke-e2e.yml']) {
+    for (const wfName of ['ci.yml', 'smoke-e2e.yml', 'release.yml']) {
       const content = safeReadText(path.join(workflowDir, wfName));
       if (content === null) {
         fmsaveDetails.push(`.github/workflows/${wfName}: file missing`);
@@ -286,7 +287,7 @@ export function runConfigBaselinesProbe(rootDir = defaultRepoRoot) {
   const checks = [
     {
       id: 'fmsave_pins',
-      name: 'fmsave pins across Dockerfile, worker, ci.yml, and smoke-e2e.yml',
+      name: 'fmsave pins across Dockerfile, requirements-fmsave.txt, worker, ci.yml, smoke-e2e.yml, and release.yml',
       expected: expectedFmsave,
       mismatches: fmsaveDetails.length,
       passed: fmsaveDetails.length === 0,

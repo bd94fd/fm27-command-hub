@@ -605,11 +605,23 @@ class TestFmLayoutPatcherIsolated(unittest.TestCase):
             footer_marker: bytes = b"\xfe\xff"
 
         @dataclasses.dataclass(frozen=True)
+        class _LayoutMatch:
+            layout: Any
+            exact: bool
+            source_build: str
+            source_schema: int | None
+
+        @dataclasses.dataclass(frozen=True)
         class _ClubTableLayout:
             tail_bytes: int
 
         @dataclasses.dataclass(frozen=True)
         class _ClubLayouts:
+            table: _ClubTableLayout
+            fallback: _LayoutMatch | None = None
+
+        @dataclasses.dataclass(frozen=True)
+        class _LegacyClubLayouts:
             table: _ClubTableLayout
             fallback_table: _ClubTableLayout | None = None
 
@@ -630,6 +642,8 @@ class TestFmLayoutPatcherIsolated(unittest.TestCase):
 
         layouts_mod = types.ModuleType("fmsave._layouts")
         layouts_mod.LayoutEntry = _LayoutEntry  # type: ignore[attr-defined]
+        layouts_mod.LayoutMatch = _LayoutMatch  # type: ignore[attr-defined]
+        layouts_mod._LegacyClubLayouts = _LegacyClubLayouts  # type: ignore[attr-defined]
 
         def _make_build_mod(name: str, build: str, known: tuple[str, ...], layouts: tuple[Any, ...]) -> types.ModuleType:
             m = types.ModuleType(f"fmsave._layouts.{name}")
@@ -743,7 +757,11 @@ class TestFmLayoutPatcherIsolated(unittest.TestCase):
         readers_pkg = types.ModuleType("fmsave.readers")
 
         clubs_reader = types.ModuleType("fmsave.readers.clubs")
-        clubs_reader.find_club_layouts = lambda _schema, _build: _ClubLayouts(table=club_table_271)  # type: ignore[attr-defined]
+        clubs_reader.find_club_layouts = (  # type: ignore[attr-defined]
+            lambda schema, _build: _LegacyClubLayouts(table=club_table_271)
+            if schema == 3999
+            else _ClubLayouts(table=club_table_271)
+        )
         context_mod.find_club_layouts = clubs_reader.find_club_layouts  # type: ignore[attr-defined]
 
         tactics_reader = types.ModuleType("fmsave.readers.tactics")
@@ -916,9 +934,17 @@ class TestFmLayoutPatcherIsolated(unittest.TestCase):
                 )
                 self.assertEqual(sb_res, (250000, 120000))
 
-                # 5. _patched_find_club_layouts preventive fallback_table
+                # 5. _patched_find_club_layouts preventive fallback (0.19.0+/0.20.0 LayoutMatch + legacy fallback_table)
                 club_layouts = clubs_reader.find_club_layouts(4000, "27.2.0+2531741")
-                self.assertIs(club_layouts.fallback_table, layouts_mod.fm27_27_0_0.CLUB_TABLE)
+                self.assertIsInstance(club_layouts.fallback, layouts_mod.LayoutMatch)
+                self.assertIs(club_layouts.fallback.layout, layouts_mod.fm27_27_0_0.CLUB_TABLE)
+                self.assertFalse(club_layouts.fallback.exact)
+                self.assertEqual(club_layouts.fallback.source_build, "27.0.0+2486695")
+                self.assertEqual(club_layouts.fallback.source_schema, 4000)
+
+                # Legacy 0.18.7 fallback_table schema still supported
+                legacy_club_layouts = clubs_reader.find_club_layouts(3999, "27.1.1+2511875")
+                self.assertIs(legacy_club_layouts.fallback_table, layouts_mod.fm27_27_0_0.CLUB_TABLE)
 
                 # 6. register_dynamic_fm27_build (new build + upstream override + restore)
                 save_mod = fake_tree["fmsave._save"]
