@@ -830,7 +830,8 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                         id: 'bucket',
                         header: 'Role Group',
                         align: 'left',
-                        cellClassName: 'text-slate-600 dark:text-slate-400 whitespace-nowrap',
+                        cellClassName:
+                          'text-slate-600 dark:text-slate-400 whitespace-nowrap tabular-nums',
                         render: (a) => a.role,
                       },
                       {
@@ -838,7 +839,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                         header: 'Assigned Specialist',
                         align: 'left',
                         cellClassName:
-                          'font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap',
+                          'font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap tabular-nums',
                         render: (a) => a.player,
                       },
                       {

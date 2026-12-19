@@ -9,6 +9,8 @@
 
 import React from 'react';
 import { FilterX, RotateCcw, X } from 'lucide-react';
+import { StatusBadge } from '../ui/StatusBadge';
+import type { SemanticTone } from '../../design/statusTokens';
 
 export interface FilteredEmptyStateBadge {
   label: string;
@@ -27,6 +29,13 @@ export interface FilteredEmptyStateProps {
     onClick: () => void;
   };
 }
+
+const BADGE_STATUS_TONES: Record<NonNullable<FilteredEmptyStateBadge['tone']>, SemanticTone> = {
+  sky: 'info',
+  emerald: 'positive',
+  amber: 'warning',
+  slate: 'neutral',
+};
 
 const BADGE_TONE_CLASSES: Record<NonNullable<FilteredEmptyStateBadge['tone']>, string> = {
   sky: 'border-sky-500/40 bg-sky-500/15 text-sky-800 dark:text-sky-200',
@@ -49,7 +58,7 @@ export const FilteredEmptyState: React.FC<FilteredEmptyStateProps> = ({
     data-testid="filtered-empty-state"
     className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 py-10 px-5 flex flex-col items-center justify-center text-center"
   >
-    <div className="w-11 h-11 rounded-xl bg-slate-100 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 flex items-center justify-center mb-3">
+    <div className="w-11 h-11 rounded-xl surface-recessed border border-slate-200 dark:border-slate-800 flex items-center justify-center mb-3">
       <FilterX aria-hidden="true" className="h-5 w-5 text-slate-500 dark:text-slate-400" />
     </div>
     <h3 className="text-sm font-bold text-slate-900 dark:text-white">{title}</h3>
@@ -79,14 +88,14 @@ export const FilteredEmptyState: React.FC<FilteredEmptyStateProps> = ({
               <X aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
             </button>
           ) : (
-            <span
+            <StatusBadge
               key={`${badge.label}-${index}`}
-              className={`inline-flex items-center rounded-md border px-2.5 py-0.5 text-xs font-mono font-semibold ${
-                BADGE_TONE_CLASSES[badge.tone ?? 'slate']
-              }`}
+              tone={BADGE_STATUS_TONES[badge.tone ?? 'slate']}
+              size="sm"
+              className="font-mono"
             >
               {badge.label}
-            </span>
+            </StatusBadge>
           ),
         )}
       </div>

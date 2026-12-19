@@ -156,4 +156,21 @@ describe('StaffDirectory hook stability and state transition tests', () => {
     assert.ok(screen.getByText('Graham Bell'));
     assert.ok(screen.getByText('Elena Costa'));
   });
+
+  test('R538: applies tabular-nums to Dept Role Rating table cells', () => {
+    render(
+      <StaffDirectory
+        staff={SAMPLE_STAFF}
+        clubName="FC Northbridge"
+        saveDate="14/03/2027"
+        onSelectStaff={() => {}}
+      />,
+    );
+
+    const table = harness.window.document.querySelector('table');
+    assert.ok(table, 'Expected staff directory desktop table');
+    const firstRowCells = table.querySelectorAll('tbody tr:first-child td');
+    assert.ok(firstRowCells.length >= 4);
+    assert.match(firstRowCells[3].className, /\btabular-nums\b/);
+  });
 });

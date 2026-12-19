@@ -6,6 +6,7 @@
 import type { PlayerRecord } from '../types/fm27';
 import type { LeagueTableRow, NextOpponentScout, UpcomingFixtureRecord } from '../types/fmSave';
 import { DOUBLE_GW_CONGESTION_DAYS } from '../data/fm27GuidanceRegistry';
+import { doesDateRangeSpanYears, formatShortChartDate } from './dateFormat';
 import { parseFmDate } from './fmDate';
 import { MISSING_VALUE } from './formatting';
 
@@ -59,21 +60,6 @@ export interface FixtureRunInSummary {
   cupOrNonLeagueCount: number;
 }
 
-const MONTH_SHORT = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-] as const;
-
 const MS_PER_DAY = 1000 * 60 * 60 * 24;
 
 function parseFixtureTimestampMs(fixture: {
@@ -85,19 +71,6 @@ function parseFixtureTimestampMs(fixture: {
   const fromDmy = parseFmDate(fixture?.dateDmy, { allowBareYear: false });
   if (fromDmy) return fromDmy.getTime();
   return null;
-}
-
-function formatCompactFixtureDate(dateIso: string | null, dateDmy: string | null): string {
-  const ts = parseFixtureTimestampMs({ dateIso, dateDmy });
-  if (ts !== null) {
-    const d = new Date(ts);
-    const day = String(d.getUTCDate()).padStart(2, '0');
-    const month = MONTH_SHORT[d.getUTCMonth()] ?? '';
-    if (month) return `${day} ${month}`;
-  }
-  if (dateDmy && dateDmy.trim()) return dateDmy.trim();
-  if (dateIso && dateIso.trim()) return dateIso.trim();
-  return MISSING_VALUE;
 }
 
 export function abbreviateCompetitionName(competition: string): string {
@@ -213,6 +186,9 @@ export function buildFixtureRunInSummary(
   }
 
   const bounded = upcomingFixtures.slice(0, maxItems);
+  const includeYear = doesDateRangeSpanYears(
+    bounded.map((raw) => raw?.dateIso?.trim() || raw?.dateDmy?.trim() || ''),
+  );
   const rows = leagueStanding?.rows ?? null;
   const totalTeams =
     (leagueStanding?.totalTeams && leagueStanding.totalTeams > 0
@@ -294,11 +270,16 @@ export function buildFixtureRunInSummary(
       ppgCount += 1;
     }
 
+    const rawDateForLabel = dateIso || dateDmy || '';
+    const dateLabel = rawDateForLabel
+      ? formatShortChartDate(rawDateForLabel, includeYear) || MISSING_VALUE
+      : MISSING_VALUE;
+
     items.push({
       index: i,
       dateIso,
       dateDmy,
-      dateLabel: formatCompactFixtureDate(dateIso, dateDmy),
+      dateLabel,
       competitionId,
       competition,
       competitionShort: abbreviateCompetitionName(competition),

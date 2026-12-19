@@ -933,7 +933,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                           {formatCompetitionFilterLabel(chronicleScope)}
                         </span>
                       </div>
-                      <div className="inline-flex flex-wrap items-center rounded-lg bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 p-0.5 type-meta font-semibold">
+                      <div className="inline-flex flex-wrap items-center rounded-lg surface-recessed border border-slate-300 dark:border-slate-800 p-0.5 type-meta font-semibold">
                         {(
                           [
                             { id: 'competitive', label: 'Comp' },

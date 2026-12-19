@@ -53,17 +53,15 @@ const RoleFitExplainability = ({ fit }: { fit: RankedRoleFit }) => (
     </div>
     <div className="flex flex-wrap gap-1">
       {fit.keyThresholds.map((threshold) => (
-        <span
+        <StatusBadge
           key={threshold.key}
-          className={`rounded-md border px-1.5 py-0.5 type-meta font-mono ${
-            threshold.met
-              ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
-              : 'border-amber-500/40 bg-amber-500/10 text-amber-300'
-          }`}
+          tone={threshold.met ? 'positive' : 'warning'}
+          size="xs"
+          className="font-mono tabular-nums"
         >
           {threshold.label} {threshold.value}/20{' '}
           {threshold.met ? '✓' : `✗ < ${threshold.threshold}`}
-        </span>
+        </StatusBadge>
       ))}
     </div>
     {fit.nearestAlternative && (
@@ -395,22 +393,24 @@ export function OverviewTab({
           {analysis.development.audit.hasTraitActions && (
             <div className="flex flex-wrap gap-1.5">
               {analysis.development.audit.traitsToLearn.map((rec) => (
-                <span
+                <StatusBadge
                   key={`overview-learn-${rec.trait}`}
+                  tone="positive"
+                  size="sm"
                   title={`Learn (${rec.reason})`}
-                  className="inline-flex items-center rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 type-meta font-semibold text-emerald-300"
                 >
                   + {rec.trait}
-                </span>
+                </StatusBadge>
               ))}
               {analysis.development.audit.traitsToUnlearn.map((rec) => (
-                <span
+                <StatusBadge
                   key={`overview-unlearn-${rec.trait}`}
+                  tone="critical"
+                  size="sm"
                   title={`Unlearn (${rec.reason})`}
-                  className="inline-flex items-center rounded-full border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 type-meta font-semibold text-rose-300"
                 >
                   - {rec.trait}
-                </span>
+                </StatusBadge>
               ))}
             </div>
           )}

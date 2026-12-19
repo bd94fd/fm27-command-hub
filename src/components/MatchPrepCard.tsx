@@ -19,6 +19,7 @@ import { ActiveSuspensionRecord, LeagueTableRow, NextOpponentScout } from '../ty
 import { HydratedSaveState } from '../utils/fmSaveHydrator';
 import { FixtureRunInStrip } from './FixtureRunInStrip';
 import { buildFixtureRunInSummary, computeManagedXiOutfieldProfile } from '../utils/fixtureRunIn';
+import { formatDisplayDate } from '../utils/dateFormat';
 import { MISSING_VALUE } from '../utils/formatting';
 import {
   buildSuspensionLookup,
@@ -410,16 +411,16 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
             )}
           </SectionHeading>
           {nextFixtureObj && (
-            <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-              {nextFixtureObj.dateDmy || nextFixtureObj.dateIso || '--'} ·{' '}
+            <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5 tabular-nums">
+              {formatDisplayDate(nextFixtureObj.dateIso || nextFixtureObj.dateDmy)} ·{' '}
               {nextFixtureObj.competition}
             </p>
           )}
         </div>
 
-        <div className="flex flex-wrap gap-2 text-xs font-mono">
+        <div className="flex flex-wrap gap-2 text-xs font-mono tabular-nums">
           {opponentStanding && (
-            <div className="px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+            <div className="px-3 py-1.5 rounded-lg surface-recessed border border-slate-200 dark:border-slate-800">
               <div className="type-meta text-slate-500">Opponent Standing</div>
               <div className="font-bold text-slate-900 dark:text-slate-100">
                 #{opponentStanding.position} · {opponentStanding.points} pts (
@@ -429,7 +430,7 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
             </div>
           )}
           {leagueStanding && (
-            <div className="px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+            <div className="px-3 py-1.5 rounded-lg surface-recessed border border-slate-200 dark:border-slate-800">
               <div className="type-meta text-slate-500">Our Standing</div>
               <div className="font-bold text-emerald-700 dark:text-emerald-400">
                 #{leagueStanding.position}/{leagueStanding.totalTeams} · {leagueStanding.points} pts
@@ -448,7 +449,7 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
       {oppositionIntel && (
         <section
           data-testid="opponent-scouting-report"
-          className="p-4 rounded-xl bg-slate-50 dark:bg-slate-950/85 border border-slate-200 dark:border-slate-800 space-y-3"
+          className="p-4 rounded-xl surface-recessed border border-slate-200 dark:border-slate-800 space-y-3"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-200 dark:border-slate-800">
             <div className="flex items-center gap-2 min-w-0">
@@ -483,13 +484,13 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
                 </StatusBadge>
               )}
               {oppositionIntel.ppg && (
-                <span className="rounded-md bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-2 py-0.5 text-slate-700 dark:text-slate-300">
+                <StatusBadge tone="neutral" size="sm" className="font-mono tabular-nums">
                   {oppositionIntel.rank !== null ? `#${oppositionIntel.rank} · ` : ''}
                   {oppositionIntel.ppg} PPG
                   {oppositionIntel.gfPerGame
                     ? ` · ${oppositionIntel.gfPerGame} GF/g · ${oppositionIntel.gaPerGame} GA/g`
                     : ''}
-                </span>
+                </StatusBadge>
               )}
             </div>
           </div>
@@ -497,7 +498,7 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
           {!oppositionIntel.hasFullScout ? (
             <div
               data-testid="opponent-scout-fallback"
-              className="rounded-xl border border-amber-500/35 bg-amber-50/70 dark:bg-amber-950/25 p-3.5 text-xs text-amber-950 dark:text-amber-200 space-y-1"
+              className="rounded-xl border border-amber-500/35 bg-amber-50/70 dark:bg-amber-950/25 p-4 text-xs text-amber-950 dark:text-amber-200 space-y-1"
             >
               <div className="font-semibold text-amber-900 dark:text-amber-300">
                 {isFastSync
@@ -764,7 +765,7 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
       {/* 3-Column Matchday Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {/* 1. Active XI Availability & Fitness Warnings */}
-        <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2.5">
+        <div className="p-4 rounded-xl surface-recessed border border-slate-200 dark:border-slate-800 space-y-2.5">
           <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-slate-100">
             <AlertTriangle className="w-4 h-4 text-amber-500" />
             Active XI Warnings ({xiWarnings.length})
@@ -794,7 +795,7 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
         </div>
 
         {/* 2. 62' & 75' Stamina Substitution Scripts */}
-        <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2.5">
+        <div className="p-4 rounded-xl surface-recessed border border-slate-200 dark:border-slate-800 space-y-2.5">
           <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-slate-100">
             <Timer className="w-4 h-4 text-emerald-500" />
             62&apos; &amp; 75&apos; Stamina Sub Script
@@ -832,7 +833,7 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
         </div>
 
         {/* 3. Set-Piece Takers & Match Cues */}
-        <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3">
+        <div className="p-4 rounded-xl surface-recessed border border-slate-200 dark:border-slate-800 space-y-3">
           <div className="space-y-1.5">
             <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-slate-100">
               <Flag className="w-4 h-4 text-sky-500" />

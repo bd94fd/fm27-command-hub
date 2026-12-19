@@ -352,7 +352,7 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
         header: 'Dept Role Rating',
         align: 'right',
         numeric: false,
-        cellClassName: 'whitespace-nowrap',
+        cellClassName: 'whitespace-nowrap tabular-nums',
         render: (s) => {
           const headline = getStaffHeadlineDisplay(s);
           return (

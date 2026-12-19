@@ -28,6 +28,7 @@ import { formatAgentQuoteBadge, type ShortlistAgentQuote } from '../utils/shortl
 import { AttributeRadarChart, PercentilePizzaChart } from './charts/PlayerRadarAndPizzaCharts';
 import { MobileSheetFrame } from './MobileSheetFrame';
 import { InlineMetricStrip } from './shell/InlineMetricStrip';
+import { StatusBadge } from './ui/StatusBadge';
 import { formatAge, formatContractExpiry, formatNation } from '../utils/squadViewHelpers';
 
 interface ScoutTargetDetailModalProps {
@@ -231,22 +232,22 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
             <h2 className="text-base sm:text-lg font-bold text-white leading-tight break-words">
               {target.name}
             </h2>
-            <span className="rounded-md bg-emerald-500/15 border border-emerald-500/35 px-1.5 py-0.5 font-mono text-xs text-emerald-300 font-semibold">
+            <StatusBadge tone="positive" size="xs" className="font-mono">
               {target.primaryPosition}
-            </span>
+            </StatusBadge>
             {target.shortlistOrigin === 'in_game_shortlist' && (
-              <span className="rounded-md bg-sky-500/15 border border-sky-500/35 px-2 py-0.5 type-label font-bold uppercase tracking-wide text-sky-300">
+              <StatusBadge tone="info" size="sm" className="uppercase tracking-wide font-bold">
                 In-Game Shortlist
-              </span>
+              </StatusBadge>
             )}
             {target.shortlistOrigin === 'save_market_scan' && (
-              <span className="rounded-md bg-emerald-500/15 border border-emerald-500/35 px-2 py-0.5 type-label font-bold uppercase tracking-wide text-emerald-300">
+              <StatusBadge tone="positive" size="sm" className="uppercase tracking-wide font-bold">
                 {target.marketCohort === 'release_clause'
                   ? 'Release Clauses'
                   : target.marketCohort === 'surplus_pool'
                     ? 'Surplus / League Pool'
                     : 'Expiring Market'}
-              </span>
+              </StatusBadge>
             )}
             <span className="text-xs text-slate-400">
               Age {formatAge(target.age)} · {formatNation(target.nationality)} · {clubLabel}
@@ -479,19 +480,21 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
                     <span className="type-label font-bold uppercase tracking-wider text-slate-300">
                       Rep vs You · Signing Realism
                     </span>
-                    <span
-                      className={`rounded-md border px-2 py-0.5 type-meta font-bold ${
+                    <StatusBadge
+                      tone={
                         shortlistAdvice.willingness.verdict === 'Likely'
-                          ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                          ? 'positive'
                           : shortlistAdvice.willingness.verdict === 'Possible'
-                            ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                            ? 'warning'
                             : shortlistAdvice.willingness.verdict === 'Unlikely'
-                              ? 'border-rose-500/40 bg-rose-500/15 text-rose-300'
-                              : 'border-slate-700 bg-slate-800/70 text-slate-300'
-                      }`}
+                              ? 'critical'
+                              : 'neutral'
+                      }
+                      size="sm"
+                      className="font-bold"
                     >
                       {shortlistAdvice.willingness.verdict}
-                    </span>
+                    </StatusBadge>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 type-meta font-mono tabular-nums text-slate-300">
                     {shortlistAdvice.willingness.repDelta !== null && (
@@ -694,28 +697,18 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
             </div>
             <div className="flex flex-wrap gap-1.5">
               {(target.scoutBadges || []).map((badge) => (
-                <span
+                <StatusBadge
                   key={badge}
-                  className={`rounded-md border px-2 py-0.5 type-meta font-semibold ${
-                    badge === 'Injury-Prone'
-                      ? 'bg-rose-500/15 border-rose-500/40 text-rose-300'
-                      : 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
-                  }`}
+                  tone={badge === 'Injury-Prone' ? 'critical' : 'positive'}
+                  size="sm"
                 >
                   {badge}
-                </span>
+                </StatusBadge>
               ))}
               {(shortlistAdvice?.character.traitNotes || []).map((note, idx) => (
-                <span
-                  key={idx}
-                  className={`rounded-md border px-2 py-0.5 type-meta font-medium ${
-                    note.startsWith('!')
-                      ? 'bg-amber-500/15 border-amber-500/40 text-amber-200'
-                      : 'bg-sky-500/15 border-sky-500/35 text-sky-200'
-                  }`}
-                >
+                <StatusBadge key={idx} tone={note.startsWith('!') ? 'warning' : 'info'} size="sm">
                   {note}
-                </span>
+                </StatusBadge>
               ))}
               {(!target.traits || target.traits.length === 0) &&
                 (!target.scoutBadges || target.scoutBadges.length === 0) && (
@@ -764,18 +757,14 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {posEntries.map(([code, rating]) => (
-                  <span
+                  <StatusBadge
                     key={code}
-                    className={`rounded-md border px-2 py-0.5 font-mono text-xs ${
-                      rating >= 18
-                        ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-200 font-bold'
-                        : rating >= 15
-                          ? 'border-sky-400/50 bg-sky-500/15 text-sky-200 font-semibold'
-                          : 'border-amber-400/40 bg-amber-500/10 text-amber-200'
-                    }`}
+                    tone={rating >= 18 ? 'positive' : rating >= 15 ? 'info' : 'warning'}
+                    size="sm"
+                    className="font-mono tabular-nums"
                   >
                     {code}: {rating}/20
-                  </span>
+                  </StatusBadge>
                 ))}
               </div>
             </div>

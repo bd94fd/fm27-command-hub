@@ -905,7 +905,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
                       Save Milestones
                     </SectionHeading>
                   </div>
-                  <span className="font-mono type-meta text-slate-500 dark:text-slate-400">
+                  <span className="font-mono type-meta tabular-nums text-slate-500 dark:text-slate-400">
                     {selectedEnriched.latestSnapshotDate
                       ? `Saved Snapshot · ${selectedEnriched.latestSnapshotDate}`
                       : 'No snapshot matched in range'}

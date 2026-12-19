@@ -565,4 +565,54 @@ describe('R448 buildFixtureRunInSummary selector', () => {
     assert.doesNotMatch(res.fullText, /vs 0\.0/);
     assert.doesNotMatch(res.compactText, /\/0\.0\b/);
   });
+
+  test('R538: appends YY suffix to run-in dateLabel when fixtures cross calendar years and handles fallbacks', () => {
+    const crossYear = buildFixtureRunInSummary([
+      {
+        dateIso: '2026-12-28',
+        dateDmy: '28/12/2026',
+        competition: 'Premier League',
+        opponent: 'West Ham',
+        venue: 'H',
+      },
+      {
+        dateIso: '2027-01-02',
+        dateDmy: '02/01/2027',
+        competition: 'Premier League',
+        opponent: 'Everton',
+        venue: 'A',
+      },
+      {
+        dateIso: null,
+        dateDmy: null,
+        competition: 'FA Cup',
+        opponent: 'TBC',
+        venue: 'H',
+      },
+    ]);
+
+    assert.equal(crossYear.items[0].dateLabel, "28 Dec '26");
+    assert.equal(crossYear.items[1].dateLabel, "02 Jan '27");
+    assert.equal(crossYear.items[2].dateLabel, '--');
+
+    const sameYear = buildFixtureRunInSummary([
+      {
+        dateIso: '2026-11-22',
+        dateDmy: '22/11/2026',
+        competition: 'Premier League',
+        opponent: 'Nottingham Forest',
+        venue: 'H',
+      },
+      {
+        dateIso: '2026-11-25',
+        dateDmy: '25/11/2026',
+        competition: 'Premier League',
+        opponent: 'Liverpool',
+        venue: 'A',
+      },
+    ]);
+
+    assert.equal(sameYear.items[0].dateLabel, '22 Nov');
+    assert.equal(sameYear.items[1].dateLabel, '25 Nov');
+  });
 });

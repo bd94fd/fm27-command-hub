@@ -50,8 +50,8 @@ export const FixtureRunInStrip: React.FC<FixtureRunInStripProps> = ({
       data-testid={compact ? 'match-log-upcoming-run-in' : 'match-prep-fixture-run-in'}
       className={
         compact
-          ? 'rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3 space-y-2.5'
-          : 'rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-4 space-y-3'
+          ? 'rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3 space-y-2.5'
+          : 'rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-4 space-y-3'
       }
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -68,19 +68,21 @@ export const FixtureRunInStrip: React.FC<FixtureRunInStripProps> = ({
 
         <div className="flex flex-wrap items-center gap-2">
           {summary.averageOpponentPpg !== null && (
-            <span className="rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-0.5 font-mono text-xs tabular-nums text-slate-700 dark:text-slate-300">
+            <StatusBadge tone="neutral" size="sm" className="font-mono tabular-nums">
               Avg {summary.averageOpponentPpg.toFixed(2)} PPG
-            </span>
+            </StatusBadge>
           )}
           {summary.congestedCount > 0 && (
-            <span
+            <StatusBadge
+              tone="warning"
+              size="sm"
               data-testid="fixture-congestion-summary"
-              className="inline-flex items-center gap-1.5 rounded-md border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 font-mono text-xs font-semibold text-amber-800 dark:text-amber-300"
+              icon={<AlertTriangle className="w-3.5 h-3.5" />}
+              className="font-mono"
             >
-              <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               {summary.congestedCount} Congested{' '}
               {summary.congestedCount === 1 ? 'Turnaround' : 'Turnarounds'}
-            </span>
+            </StatusBadge>
           )}
         </div>
       </div>
@@ -116,18 +118,24 @@ export const FixtureRunInStrip: React.FC<FixtureRunInStripProps> = ({
                     />
                     {item.restDaysFromPrev !== null && (
                       <>
-                        <span
-                          aria-hidden="true"
-                          className={`mt-1 font-mono text-xs tabular-nums whitespace-nowrap ${
-                            item.isCongested
-                              ? 'rounded-md border border-amber-500/45 bg-amber-500/15 px-1.5 py-0.5 font-semibold text-amber-800 dark:text-amber-300'
-                              : 'text-slate-500 dark:text-slate-400'
-                          }`}
-                        >
-                          {item.isCongested
-                            ? `${item.restDaysFromPrev}d rest`
-                            : `${item.restDaysFromPrev}d`}
-                        </span>
+                        {item.isCongested ? (
+                          <span aria-hidden="true" className="mt-1 inline-flex">
+                            <StatusBadge
+                              tone="warning"
+                              size="xs"
+                              className="font-mono tabular-nums"
+                            >
+                              {item.restDaysFromPrev}d rest
+                            </StatusBadge>
+                          </span>
+                        ) : (
+                          <span
+                            aria-hidden="true"
+                            className="mt-1 font-mono text-xs tabular-nums whitespace-nowrap text-slate-500 dark:text-slate-400"
+                          >
+                            {item.restDaysFromPrev}d
+                          </span>
+                        )}
                         <span className="sr-only">
                           {item.restDaysFromPrev} days rest before {item.opponent}
                         </span>
@@ -152,15 +160,13 @@ export const FixtureRunInStrip: React.FC<FixtureRunInStripProps> = ({
                     >
                       {item.dateLabel}
                     </span>
-                    <span
-                      className={`rounded-md px-1.5 py-0.5 font-mono text-xs font-semibold ${
-                        item.venue === 'H'
-                          ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30'
-                          : 'bg-sky-500/15 text-sky-800 dark:text-sky-300 border border-sky-500/30'
-                      }`}
+                    <StatusBadge
+                      tone={item.venue === 'H' ? 'positive' : 'info'}
+                      size="xs"
+                      className="font-mono"
                     >
                       {item.venue === 'H' ? 'HOME' : 'AWAY'}
-                    </span>
+                    </StatusBadge>
                   </div>
 
                   <div

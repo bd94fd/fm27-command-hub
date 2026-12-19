@@ -627,4 +627,21 @@ describe('R371: SetPiecesAndTraining 10-category hub and FMF v8 export', () => {
     assert.equal(screen.queryByRole('dialog', { name: /Imported Routine Audit/i }) === null, true);
     assert.equal(harness.document.activeElement === opener, true);
   });
+
+  test('R538: applies tabular-nums to Role Group and Assigned Specialist table cells', () => {
+    render(
+      <SetPiecesAndTraining
+        players={SAMPLE_SQUAD}
+        saveDate="17/12/2026"
+        upcomingFixtures={[]}
+        clubName="AFC Ajax"
+      />,
+    );
+
+    const table = screen.getByRole('table', { name: /Set-piece assignments/i });
+    const firstRowCells = table.querySelectorAll('tbody tr:first-child td');
+    assert.equal(firstRowCells.length, 4);
+    assert.match(firstRowCells[1].className, /\btabular-nums\b/);
+    assert.match(firstRowCells[2].className, /\btabular-nums\b/);
+  });
 });

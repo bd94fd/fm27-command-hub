@@ -1,5 +1,6 @@
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useCurrency } from '../../context/CurrencyContext';
+import { formatDisplayDate } from '../../utils/dateFormat';
 import { MISSING_VALUE, formatExactMoney, formatExactWeeklyWage } from '../../utils/formatting';
 import {
   Bookmark,
@@ -215,12 +216,14 @@ function adviceSelectionKey(item: ShortlistTargetAdvice): string {
 
 function adviceToCsvRow(item: ShortlistTargetAdvice): ShortlistCsvRowInput {
   const { target } = item;
+  const formattedExpires = formatDisplayDate(target.expires);
   const contractLabel = target.isFreeAgent
     ? 'Free Agent'
-    : target.expires ||
-      (typeof target.contractExpiryMonths === 'number'
+    : formattedExpires !== MISSING_VALUE
+      ? formattedExpires
+      : typeof target.contractExpiryMonths === 'number'
         ? `${target.contractExpiryMonths}m`
-        : MISSING_VALUE);
+        : MISSING_VALUE;
   return {
     name: target.name,
     position: target.primaryPosition,
@@ -251,7 +254,7 @@ function squadPlayerToCsvRow(player: PlayerRecord, clubName?: string): Shortlist
     personality: player.personality || MISSING_VALUE,
     feeLabel: 'In-Squad',
     expectedWagePw: player.wagePw > 0 ? player.wagePw : null,
-    contractLabel: player.expires || MISSING_VALUE,
+    contractLabel: formatDisplayDate(player.expires),
     headline: player.notes || `${player.position} · ${player.ipRole || 'First-Team Option'}`,
   };
 }
@@ -1358,7 +1361,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
       <select
         value={posFilter}
         onChange={(e) => setPosFilter(e.target.value)}
-        className="min-w-[112px] flex-1 sm:flex-none min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-950 px-3 py-1 text-base desktop-shell:text-xs font-semibold text-slate-900 dark:text-slate-100 sm:w-28 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+        className="min-w-[112px] flex-1 sm:flex-none min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-300 dark:border-slate-700 surface-recessed px-3 py-1 text-base desktop-shell:text-xs font-semibold text-slate-900 dark:text-slate-100 sm:w-28 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
         aria-label={positionAriaLabel}
       >
         <option value="ALL">All Pos</option>
@@ -1375,7 +1378,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
         className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border px-3 py-1 text-xs font-semibold transition cursor-pointer shrink-0 ${
           filtersOpen || activeAdvancedFilterCount > 0
             ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-200'
-            : 'bg-slate-100 dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-500'
+            : 'surface-recessed border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-500'
         }`}
       >
         <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1392,7 +1395,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
           className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border px-3 py-1 text-xs font-semibold transition cursor-pointer shrink-0 ${
             showUnavailableTargets
               ? 'bg-amber-500/20 border-amber-500/50 text-amber-200'
-              : 'bg-slate-100 dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-500'
+              : 'surface-recessed border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-500'
           }`}
         >
           {showUnavailableTargets ? (
@@ -1937,11 +1940,11 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                             <div className="type-label text-slate-400 truncate">
                               Wage / Contract
                             </div>
-                            <div className="mt-0.5 font-mono text-xs font-semibold text-amber-300 truncate">
+                            <div className="mt-0.5 font-mono text-xs font-semibold tabular-nums text-amber-300 truncate">
                               {player.wagePw > 0
                                 ? formatExactWeeklyWage(player.wagePw, currencySymbol)
                                 : MISSING_VALUE}{' '}
-                              · {player.expires || MISSING_VALUE}
+                              · {formatDisplayDate(player.expires)}
                             </div>
                           </div>
                         </div>
