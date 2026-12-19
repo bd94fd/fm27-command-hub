@@ -463,6 +463,19 @@ export function buildProgressionSnapshot(
       typeof p.personality === 'string' && p.personality.trim()
         ? p.personality.trim().slice(0, 64)
         : undefined;
+    const transferValue =
+      typeof p.marketValue === 'number' && Number.isFinite(p.marketValue)
+        ? Math.round(p.marketValue)
+        : undefined;
+    const transferValueState: ShortlistTargetValueState | undefined =
+      p.marketValueState === 'ok' ||
+      p.marketValueState === 'capped' ||
+      p.marketValueState === 'unset' ||
+      p.marketValueState === 'zero'
+        ? p.marketValueState
+        : p.marketValueCapped === true
+          ? 'capped'
+          : undefined;
     playersByUid[p.uid] = {
       uid: p.uid,
       name: p.name,
@@ -471,6 +484,8 @@ export function buildProgressionSnapshot(
       ...(personality ? { personality } : {}),
       abilityStars,
       potentialStars,
+      ...(transferValue !== undefined ? { transferValue } : {}),
+      ...(transferValueState ? { transferValueState } : {}),
       attributes: extractNumericCamelCaseAttributes(p.attributes),
     };
   }

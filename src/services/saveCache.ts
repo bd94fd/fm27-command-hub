@@ -60,6 +60,7 @@ export interface CompactPlayerSnapshot {
   ability: number;
   potential: number;
   marketValue: number | null;
+  marketValueState?: 'ok' | 'capped' | 'unset' | 'zero';
   wagePw: number;
   expires?: string;
   squadStatus?: string;
@@ -132,6 +133,7 @@ export type {
   JourneyFindingItem,
   JourneyTimelinePoint,
   PlayerGrowthDelta,
+  PlayerValueDelta,
   SnapshotDiffSummary,
   SnapshotKpiDeltas,
 } from '../utils/saveJourneyReport';
@@ -262,6 +264,11 @@ export function createSaveHistoryPoint(params: {
       ability: p.ability,
       potential: p.potential,
       marketValue: p.marketValue ?? null,
+      ...(p.marketValueState
+        ? { marketValueState: p.marketValueState }
+        : p.marketValueCapped === true
+          ? { marketValueState: 'capped' as const }
+          : {}),
       wagePw: p.wagePw,
       expires: p.expires || '--',
       squadStatus: p.status,

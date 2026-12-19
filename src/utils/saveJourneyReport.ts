@@ -112,6 +112,20 @@ export interface PlayerGrowthDelta {
   isNewgen: boolean;
 }
 
+export interface PlayerValueDelta {
+  uid: number;
+  name: string;
+  position: string;
+  age: number;
+  ability: number;
+  abilityDelta: number;
+  previousValue: number;
+  currentValue: number;
+  valueDelta: number;
+  valueDeltaPct: number;
+  isFlatAbility: boolean;
+}
+
 export interface ContractChangeDelta {
   uid: number;
   name: string;
@@ -152,6 +166,7 @@ export interface SnapshotDiffSummary {
   totalTracked: number;
   risers: PlayerGrowthDelta[];
   fallers: PlayerGrowthDelta[];
+  valueChanges: PlayerValueDelta[];
   newgens: PlayerGrowthDelta[];
   departed: CompactPlayerSnapshot[];
   contractChanges: ContractChangeDelta[];
@@ -179,6 +194,7 @@ export function diffSaveHistoryPoints(
 
   const risers: PlayerGrowthDelta[] = [];
   const fallers: PlayerGrowthDelta[] = [];
+  const valueChanges: PlayerValueDelta[] = [];
   const newgens: PlayerGrowthDelta[] = [];
   const departed: CompactPlayerSnapshot[] = [];
   const contractChanges: ContractChangeDelta[] = [];
@@ -207,10 +223,48 @@ export function diffSaveHistoryPoints(
 
     const abilityDelta = Number((curr.ability - prev.ability).toFixed(2));
     const potentialDelta = Number((curr.potential - prev.potential).toFixed(2));
+    const prevValueUsable =
+      prev.marketValue != null &&
+      Number.isFinite(prev.marketValue) &&
+      prev.marketValue > 0 &&
+      prev.marketValueState !== 'capped' &&
+      prev.marketValueState !== 'unset' &&
+      prev.marketValueState !== 'zero';
+    const currValueUsable =
+      curr.marketValue != null &&
+      Number.isFinite(curr.marketValue) &&
+      curr.marketValue > 0 &&
+      curr.marketValueState !== 'capped' &&
+      curr.marketValueState !== 'unset' &&
+      curr.marketValueState !== 'zero';
     const valueDelta =
       curr.marketValue != null && prev.marketValue != null
         ? curr.marketValue - prev.marketValue
         : null;
+
+    if (
+      prevValueUsable &&
+      currValueUsable &&
+      prev.marketValue != null &&
+      curr.marketValue != null
+    ) {
+      const usableDelta = Math.round(curr.marketValue - prev.marketValue);
+      if (usableDelta !== 0) {
+        valueChanges.push({
+          uid: curr.uid,
+          name: curr.name,
+          position: curr.position,
+          age: curr.age,
+          ability: curr.ability,
+          abilityDelta,
+          previousValue: Math.round(prev.marketValue),
+          currentValue: Math.round(curr.marketValue),
+          valueDelta: usableDelta,
+          valueDeltaPct: Math.round((usableDelta / prev.marketValue) * 100),
+          isFlatAbility: abilityDelta === 0,
+        });
+      }
+    }
 
     if (abilityDelta > 0) {
       risers.push({
@@ -256,6 +310,7 @@ export function diffSaveHistoryPoints(
 
   risers.sort((a, b) => b.abilityDelta - a.abilityDelta);
   fallers.sort((a, b) => a.abilityDelta - b.abilityDelta);
+  valueChanges.sort((a, b) => Math.abs(b.valueDelta) - Math.abs(a.valueDelta));
   newgens.sort((a, b) => a.age - b.age || b.uid - a.uid);
   departed.sort((a, b) => b.ability - a.ability);
   contractChanges.sort((a, b) => Math.abs(b.wageDeltaPw) - Math.abs(a.wageDeltaPw));
@@ -295,6 +350,7 @@ export function diffSaveHistoryPoints(
     totalTracked: currPermanent.length,
     risers,
     fallers,
+    valueChanges,
     newgens,
     departed,
     contractChanges,

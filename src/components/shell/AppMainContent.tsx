@@ -922,6 +922,7 @@ export function AppMainContent(props: AppMainContentProps) {
                 onRemovePlayersFromShortlist={onRemovePlayersFromShortlist}
                 onSelectPlayer={onSelectPlayer}
                 onFindSimilar={onFindSimilar}
+                onViewSaveDiff={() => onSelectTab('sync', 'journey')}
                 externalShortlistDrilldown={pendingShortlistDrilldown}
                 snapshotResetNonce={snapshotResetNonce}
               />

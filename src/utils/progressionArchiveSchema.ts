@@ -23,6 +23,8 @@ export interface PlayerProgressionSnapshot {
   abilityStars?: number;
   potentialStars?: number;
   onTrial?: boolean;
+  transferValue?: number | null;
+  transferValueState?: ShortlistTargetValueState;
   attributes: Record<string, number>;
 }
 
@@ -152,6 +154,43 @@ export function compareProgressionSnapshots(
   return (a.capturedAt || '').localeCompare(b.capturedAt || '');
 }
 
+function normalizePlayersMap(
+  raw: Record<string, unknown>,
+): Record<number, PlayerProgressionSnapshot> {
+  const result: Record<number, PlayerProgressionSnapshot> = {};
+
+  for (const [key, entry] of Object.entries(raw)) {
+    if (!isRecord(entry)) continue;
+    const rawUid =
+      typeof entry.uid === 'number' && Number.isFinite(entry.uid) ? entry.uid : Number(key);
+    if (!Number.isFinite(rawUid) || rawUid <= 0) continue;
+
+    const cleanUid = Math.round(rawUid);
+    const hasTransferValue = 'transferValue' in entry && entry.transferValue !== undefined;
+    const transferValue = hasTransferValue
+      ? parseNullableFiniteNumber(entry.transferValue)
+      : undefined;
+    const rawState = entry.transferValueState;
+    const transferValueState =
+      typeof rawState === 'string' && VALID_VALUE_STATES.has(rawState as ShortlistTargetValueState)
+        ? (rawState as ShortlistTargetValueState)
+        : undefined;
+
+    const base = { ...(entry as unknown as PlayerProgressionSnapshot) };
+    delete base.transferValue;
+    delete base.transferValueState;
+
+    result[cleanUid] = {
+      ...base,
+      uid: cleanUid,
+      ...(hasTransferValue ? { transferValue } : {}),
+      ...(transferValueState ? { transferValueState } : {}),
+    };
+  }
+
+  return result;
+}
+
 export function normalizeProgressionArchive(raw: unknown): ProgressionSnapshot[] {
   if (!Array.isArray(raw)) return [];
   const normalized: ProgressionSnapshot[] = [];
@@ -165,7 +204,7 @@ export function normalizeProgressionArchive(raw: unknown): ProgressionSnapshot[]
       saveDate: item.saveDate,
       clubName: typeof item.clubName === 'string' ? item.clubName : 'Managed Club',
       capturedAt: typeof item.capturedAt === 'string' ? item.capturedAt : '',
-      players: item.players as Record<number, PlayerProgressionSnapshot>,
+      players: normalizePlayersMap(item.players),
       ...(shortlistTargets ? { shortlistTargets } : {}),
       ...(mentoringGroups ? { mentoringGroups } : {}),
     });
