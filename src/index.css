@@ -57,8 +57,22 @@
 }
 
 @custom-variant dark (&:where(.dark, .dark *));
-@custom-variant compact-shell (@media (max-width: 1023px), (pointer: coarse) and (max-height: 500px));
-@custom-variant desktop-shell (@media (min-width: 1024px) and (min-height: 501px), (min-width: 1024px) and (pointer: fine));
+@custom-variant compact-shell {
+  @media (max-width: 1023px) {
+    @slot;
+  }
+  @media (pointer: coarse) and (max-height: 500px) {
+    @slot;
+  }
+}
+@custom-variant desktop-shell {
+  @media (min-width: 1024px) and (min-height: 501px) {
+    @slot;
+  }
+  @media (min-width: 1024px) and (pointer: fine) {
+    @slot;
+  }
+}
 @custom-variant short-viewport (@media (max-height: 500px));
 
 /*

@@ -940,3 +940,94 @@ test('R360: AutoSyncWorkspace cold-start closure excludes save runtime, core-uti
     `AutoSyncWorkspace closure (${closure.length} chunks) must stay at or under 16 chunks`,
   );
 });
+
+test('R536: compact-shell and desktop-shell custom variants use block @slot syntax and emit both media branches in dist/assets/*.css', () => {
+  const indexCss = readFileSync(new URL('../index.css', import.meta.url), 'utf8');
+  const viteConfigSource = readFileSync(new URL('../../vite.config.ts', import.meta.url), 'utf8');
+
+  assert.match(
+    indexCss,
+    /@custom-variant\s+compact-shell\s*\{\s*@media\s*\(max-width:\s*1023px\)\s*\{\s*@slot;\s*\}\s*@media\s*\(pointer:\s*coarse\)\s+and\s+\(max-height:\s*500px\)\s*\{\s*@slot;\s*\}\s*\}/,
+    'compact-shell must use Tailwind CSS v4 block syntax with separate @media blocks and @slot directives',
+  );
+  assert.match(
+    indexCss,
+    /@custom-variant\s+desktop-shell\s*\{\s*@media\s*\(min-width:\s*1024px\)\s+and\s+\(min-height:\s*501px\)\s*\{\s*@slot;\s*\}\s*@media\s*\(min-width:\s*1024px\)\s+and\s+\(pointer:\s*fine\)\s*\{\s*@slot;\s*\}\s*\}/,
+    'desktop-shell must use Tailwind CSS v4 block syntax with separate @media blocks and @slot directives',
+  );
+  assert.match(
+    indexCss,
+    /@custom-variant\s+short-viewport\s+\(@media\s*\(max-height:\s*500px\)\);/,
+    'short-viewport must remain unchanged',
+  );
+  assert.match(
+    viteConfigSource,
+    /Invalid dangling combinator in selector/,
+    'vite.config.ts must guard production builds against LightningCSS dangling combinator warnings',
+  );
+
+  const distAssetsDir = path.resolve(process.cwd(), 'dist', 'assets');
+  if (requireDistBundleChecks) {
+    assert.ok(
+      existsSync(distAssetsDir),
+      'dist/assets is missing. Run `npm run build` before `npm run verify:bundle`.',
+    );
+  }
+  if (!existsSync(distAssetsDir)) return;
+
+  const cssAssets = readdirSync(distAssetsDir).filter((name) => name.endsWith('.css'));
+  assert.ok(cssAssets.length > 0, 'Expected at least one compiled .css stylesheet in dist/assets');
+
+  const compiledCss = cssAssets
+    .map((name) => readFileSync(path.join(distAssetsDir, name), 'utf8'))
+    .join('\n');
+
+  const desktopHeightMatches = [
+    ...compiledCss.matchAll(
+      /@media[^{]*(?:min-width:\s*1024px|width\s*>=\s*1024px)[^{]*(?:min-height:\s*501px|height\s*>=\s*501px)[^{]*\{[^}]*\.desktop-shell\\:/g,
+    ),
+  ];
+  const desktopFineMatches = [
+    ...compiledCss.matchAll(
+      /@media[^{]*(?:min-width:\s*1024px|width\s*>=\s*1024px)[^{]*pointer:\s*fine[^{]*\{[^}]*\.desktop-shell\\:/g,
+    ),
+  ];
+  const compactWidthMatches = [
+    ...compiledCss.matchAll(
+      /@media[^{]*(?:max-width:\s*1023px|width\s*<=\s*1023px)[^{]*\{[^}]*\.compact-shell\\:/g,
+    ),
+  ];
+  const compactCoarseMatches = [
+    ...compiledCss.matchAll(
+      /@media[^{]*pointer:\s*coarse[^{]*(?:max-height:\s*500px|height\s*<=\s*500px)[^{]*\{[^}]*\.compact-shell\\:/g,
+    ),
+  ];
+
+  assert.ok(
+    desktopHeightMatches.length > 0,
+    'Compiled CSS must emit min-width:1024px + min-height:501px rules for desktop-shell utilities',
+  );
+  assert.ok(
+    desktopFineMatches.length > 0,
+    'Compiled CSS must emit min-width:1024px + pointer:fine rules for desktop-shell utilities',
+  );
+  assert.equal(
+    desktopFineMatches.length,
+    desktopHeightMatches.length,
+    `Expected equal desktop-shell branch counts (height=${desktopHeightMatches.length}, fine=${desktopFineMatches.length})`,
+  );
+
+  assert.ok(
+    compactWidthMatches.length > 0,
+    'Compiled CSS must emit max-width:1023px rules for compact-shell utilities',
+  );
+  assert.ok(
+    compactCoarseMatches.length > 0,
+    'Compiled CSS must emit pointer:coarse + max-height:500px rules for compact-shell utilities',
+  );
+  assert.equal(
+    compactCoarseMatches.length,
+    compactWidthMatches.length,
+    `Expected equal compact-shell branch counts (width=${compactWidthMatches.length}, coarse=${compactCoarseMatches.length})`,
+  );
+});
