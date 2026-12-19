@@ -38,7 +38,7 @@ test('Node.js 26 baseline matches across Dockerfile, .nvmrc, package.json, devco
   const workflowFiles = readdirSync(workflowDir)
     .filter((file) => file.endsWith('.yml') || file.endsWith('.yaml'))
     .sort();
-  assert.equal(workflowFiles.length, 7, 'Expected all 7 GitHub Actions workflows');
+  assert.equal(workflowFiles.length, 8, 'Expected all 8 GitHub Actions workflows');
 
   for (const file of workflowFiles) {
     const content = read(path.join('.github', 'workflows', file));

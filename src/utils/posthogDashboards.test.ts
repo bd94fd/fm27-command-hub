@@ -158,6 +158,91 @@ describe('PostHog dashboard specification (R494)', () => {
       tileRefs.some((t) => t.events.includes('feature_opened') && t.breakdowns.includes('feature')),
       'Missing feature_opened by feature tile',
     );
+
+    // Import failure reasons (R495 / R562)
+    assert.ok(
+      tileRefs.some(
+        (t) =>
+          t.sourceKind === 'TrendsQuery' &&
+          t.events.includes('fm_save_import_failed') &&
+          t.breakdowns.includes('reason'),
+      ),
+      'Missing fm_save_import_failed by reason tile',
+    );
+    assert.ok(
+      tileRefs.some(
+        (t) =>
+          t.sourceKind === 'TrendsQuery' &&
+          t.events.includes('squad_view_import_failed') &&
+          t.breakdowns.includes('failure_reason'),
+      ),
+      'Missing squad_view_import_failed by failure_reason tile',
+    );
+
+    // Squad view activation breakdowns (R495 / R562)
+    for (const prop of ['from_demo', 'destination']) {
+      assert.ok(
+        tileRefs.some(
+          (t) =>
+            t.sourceKind === 'TrendsQuery' &&
+            t.events.includes('squad_view_imported') &&
+            t.breakdowns.includes(prop),
+        ),
+        `Missing squad_view_imported breakdown tile for "${prop}"`,
+      );
+    }
+
+    // PWA adoption (R495 / R562)
+    assert.ok(
+      tileRefs.some(
+        (t) =>
+          t.sourceKind === 'TrendsQuery' &&
+          t.events.includes('pwa_install_prompt_available') &&
+          t.events.includes('pwa_app_installed') &&
+          t.events.includes('pwa_install_banner_dismissed'),
+      ),
+      'Missing PWA install lifecycle tile',
+    );
+    assert.ok(
+      tileRefs.some(
+        (t) =>
+          t.sourceKind === 'TrendsQuery' &&
+          t.events.includes('pwa_install_prompt_outcome') &&
+          t.breakdowns.includes('outcome'),
+      ),
+      'Missing pwa_install_prompt_outcome by outcome tile',
+    );
+    assert.ok(
+      tileRefs.some(
+        (t) =>
+          t.sourceKind === 'TrendsQuery' &&
+          t.events.includes('session_started') &&
+          t.breakdowns.includes('is_pwa_standalone'),
+      ),
+      'Missing session_started by is_pwa_standalone tile',
+    );
+
+    // Share conversions (R497 / R562)
+    assert.ok(
+      tileRefs.some(
+        (t) =>
+          t.sourceKind === 'TrendsQuery' &&
+          t.events.includes('club_summary_link_shared') &&
+          t.events.includes('share_link_converted'),
+      ),
+      'Missing club_summary_link_shared vs share_link_converted tile',
+    );
+    for (const prop of ['mode', 'action']) {
+      assert.ok(
+        tileRefs.some(
+          (t) =>
+            t.sourceKind === 'TrendsQuery' &&
+            t.events.includes('share_link_converted') &&
+            t.breakdowns.includes(prop),
+        ),
+        `Missing share_link_converted breakdown tile for "${prop}"`,
+      );
+    }
   });
 
   test('rejects unknown events and unknown breakdown properties', () => {
@@ -295,6 +380,44 @@ describe('PostHog dashboard sync CLI & idempotency (R494)', () => {
     assert.match(result.stdout, /\[upsert-insight\]/);
     assert.match(result.stdout, /\[unpin-dashboard\].*1215017/);
     assert.match(result.stdout, /\[preserve-dashboard\].*1215047/);
+    for (const slug of [
+      'fm27-import-failures-fm-save-by-reason',
+      'fm27-import-failures-squad-view-by-reason',
+      'fm27-squad-view-imports-from-demo',
+      'fm27-squad-view-imports-by-destination',
+      'fm27-pwa-install-lifecycle',
+      'fm27-pwa-install-prompt-outcomes',
+      'fm27-pwa-standalone-sessions',
+      'fm27-share-links-shared-vs-converted',
+      'fm27-share-link-conversions-by-mode',
+      'fm27-share-link-conversions-by-action',
+    ]) {
+      assert.ok(
+        result.stdout.includes(slug),
+        `Expected --dry-run output to list new tile slug "${slug}"`,
+      );
+    }
+  });
+
+  test('posthog-dashboard-sync.yml workflow automates dry-run and secret-gated apply on main and workflow_dispatch (R562)', () => {
+    const workflow = readFileSync(
+      resolve(REPO_ROOT, '.github/workflows/posthog-dashboard-sync.yml'),
+      'utf8',
+    );
+    assert.match(workflow, /branches:\s*\[main\]/);
+    assert.match(workflow, /config\/posthog-dashboards\.json/);
+    assert.match(workflow, /scripts\/sync-posthog-dashboards\.mjs/);
+    assert.match(workflow, /scripts\/lib\/posthog-dashboard-spec\.mjs/);
+    assert.match(workflow, /workflow_dispatch:/);
+    assert.match(workflow, /dry_run:/);
+    assert.match(workflow, /type:\s*boolean/);
+    assert.match(workflow, /contents:\s*read/);
+    assert.doesNotMatch(workflow, /contents:\s*write/);
+    assert.match(workflow, /node-version-file:\s*['"]\.nvmrc['"]/);
+    assert.match(workflow, /npm run posthog:sync -- --dry-run/);
+    assert.match(workflow, /npm run posthog:sync -- --apply/);
+    assert.match(workflow, /secrets\.POSTHOG_PERSONAL_API_KEY/);
+    assert.match(workflow, /GITHUB_STEP_SUMMARY/);
   });
 
   test('--apply fails clearly when POSTHOG_PERSONAL_API_KEY is missing without calling fetch', async () => {
