@@ -373,6 +373,37 @@ test('autosave persistence failure clears memory badge, shows dismissible storag
   assert.match(bannerHtml, /Autosave paused — browser storage is full/);
   assert.match(bannerHtml, /Export Backup/);
   assert.match(bannerHtml, /aria-label="Dismiss warning banner"/);
+
+  const recoveryHtml = renderToStaticMarkup(
+    React.createElement(PwaStatusBanners, {
+      isOnline: true,
+      clubName: 'Arsenal',
+      hasLoadedSave: true,
+      recoveryPreview: {
+        checkpointStage: 'stage_1_squad',
+        file: null,
+        previousClubName: 'Wrexham',
+      },
+      onRestorePartialRecovery: () => {},
+      onRetryPartialRecovery: () => {},
+      onConfirmPartialRecovery: () => {},
+      showUpdateBanner: false,
+      onApplyUpdate: () => {},
+      onDismissUpdate: () => {},
+      showInstallBanner: false,
+      canPromptInstall: false,
+      isIosSafari: false,
+      onPromptInstall: () => {},
+      onDismissInstall: () => {},
+    }),
+  );
+  assert.match(recoveryHtml, /data-testid="partial-recovery-banner"/);
+  assert.match(recoveryHtml, /role="alert"/);
+  assert.match(recoveryHtml, /Partial recovery preview — autosave paused \(Arsenal\)/);
+  assert.match(recoveryHtml, /stage_1_squad/);
+  assert.match(recoveryHtml, /Restore Wrexham/);
+  assert.match(recoveryHtml, /Retry Full Decode/);
+  assert.match(recoveryHtml, /Keep Partial Club/);
 });
 
 test('backup transfer, shortlist undo, and data reset hooks enforce error guardrails', () => {

@@ -294,7 +294,12 @@ interface AutoSyncWorkspaceProps {
   ) => StorageWriteResult | boolean | void;
   onApplyDecodedFmSave?: (
     decoded: DecodedFmSavePayload,
-    options?: { isInterimCheckpoint?: boolean; benchmarkId?: string },
+    options?: {
+      isInterimCheckpoint?: boolean;
+      isPartialRecovery?: boolean;
+      sourceFile?: File;
+      benchmarkId?: string;
+    },
   ) => Promise<HydratedSaveState> | HydratedSaveState;
   onRollbackInterimSave?: (reason?: InterimRollbackReason) => boolean | void;
   onBackgroundSyncStatusChange?: (

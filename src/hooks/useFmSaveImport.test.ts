@@ -1003,3 +1003,337 @@ test('R576: non-interim .fm import calls cancelPendingRestore even outside demo 
   assert.equal(applied.decodedPayload?.meta?.clubName, 'Arsenal');
   assert.equal(hydratedFmSave, applied);
 });
+
+test('R577: partial checkpoints stay in non-persisted recovery preview with baseline, restore, and keep actions', async () => {
+  const previousMatches = [
+    {
+      id: 'm-prev-1',
+      date: '08/03/2027',
+      opponent: 'Stockport',
+      score: '2-1',
+      result: 'W',
+      competition: 'League One',
+      venue: 'Home',
+    } as unknown as MatchLogEntry,
+  ];
+  const previousHydrated = {
+    decodedPayload: makeDecodedPayload('Wrexham', 'Paul Mullin', '10/03/2027'),
+    updatedSquad: [{ id: 'p-prev', name: 'Paul Mullin' }],
+    updatedStaff: [],
+    updatedMatches: previousMatches,
+    saveDateLabel: '10/03/2027',
+  } as unknown as HydratedSaveState;
+
+  const state = {
+    players: [{ id: 'p-prev', name: 'Paul Mullin' } as unknown as PlayerRecord],
+    staff: [] as StaffRecord[],
+    matches: previousMatches,
+    saveDate: '10/03/2027',
+    nextFixture: 'Notts County (H)',
+    leagueStandingSub: '2nd · League One',
+    wageSpend: '£42k/wk',
+    balance: '£2.4m',
+    hydratedFmSave: previousHydrated as HydratedSaveState | null,
+    latestJourneyReport: null as DeepJourneyReport | null,
+    isDemoMode: false,
+  };
+
+  let pauseCalls = 0;
+  let resumeCalls = 0;
+  let progressionCalls = 0;
+  let putHistoryCalls = 0;
+  let listHistoryCalls = 0;
+  let demoExits = 0;
+  const toasts: string[] = [];
+  const previewStates: Array<{
+    checkpointStage: string;
+    file: File | null;
+    previousClubName: string | null;
+  } | null> = [];
+
+  const preSyncBaselineRef: { current: PreSyncBaseline | null } = { current: null };
+  const latestJourneyPromiseRef: { current: Promise<DeepJourneyReport | null> | null } = {
+    current: null,
+  };
+
+  const depsRef: { current: FmSaveImportDeps } = {
+    current: {
+      get players() {
+        return state.players;
+      },
+      get staff() {
+        return state.staff;
+      },
+      get matches() {
+        return state.matches;
+      },
+      get saveDate() {
+        return state.saveDate;
+      },
+      get nextFixture() {
+        return state.nextFixture;
+      },
+      get leagueStandingSub() {
+        return state.leagueStandingSub;
+      },
+      get wageSpend() {
+        return state.wageSpend;
+      },
+      get balance() {
+        return state.balance;
+      },
+      get hydratedFmSave() {
+        return state.hydratedFmSave;
+      },
+      get isDemoMode() {
+        return state.isDemoMode;
+      },
+      onExitDemoForRealImport: () => {
+        demoExits += 1;
+        // Mirror useCampaignState.exitDemoMode === clearCampaign
+        state.isDemoMode = false;
+        state.players = [];
+        state.staff = [];
+        state.matches = [];
+        state.saveDate = '--';
+        state.nextFixture = '--';
+        state.leagueStandingSub = '--';
+        state.wageSpend = '--';
+        state.balance = '--';
+        state.hydratedFmSave = null;
+      },
+      setPlayers: (next) => {
+        state.players = typeof next === 'function' ? next(state.players) : next;
+      },
+      setStaff: (next) => {
+        state.staff = typeof next === 'function' ? next(state.staff) : next;
+      },
+      setMatches: (next) => {
+        state.matches = typeof next === 'function' ? next(state.matches) : next;
+      },
+      setSaveDate: (next) => {
+        state.saveDate = typeof next === 'function' ? next(state.saveDate) : next;
+      },
+      setNextFixture: (next) => {
+        state.nextFixture = typeof next === 'function' ? next(state.nextFixture) : next;
+      },
+      setLeagueStandingSub: (next) => {
+        state.leagueStandingSub = typeof next === 'function' ? next(state.leagueStandingSub) : next;
+      },
+      setWageSpend: (next) => {
+        state.wageSpend = typeof next === 'function' ? next(state.wageSpend) : next;
+      },
+      setBalance: (next) => {
+        state.balance = typeof next === 'function' ? next(state.balance) : next;
+      },
+      setHydratedFmSave: (next) => {
+        state.hydratedFmSave = typeof next === 'function' ? next(state.hydratedFmSave) : next;
+      },
+      setSnapshotResetNonce: () => {},
+      setLatestJourneyReport: (report) => {
+        state.latestJourneyReport = report;
+      },
+      setBackgroundSyncStatus: () => {},
+      showGlobalToast: (msg) => {
+        toasts.push(msg);
+      },
+      pauseAutosave: () => {
+        pauseCalls += 1;
+      },
+      resumeAutosave: () => {
+        resumeCalls += 1;
+      },
+      onRecoveryPreviewChange: (preview) => {
+        previewStates.push(preview);
+      },
+    },
+  };
+
+  const controller = createFmSaveImportController(
+    depsRef,
+    preSyncBaselineRef,
+    latestJourneyPromiseRef,
+    { current: 0 },
+    {
+      saveCache: {
+        createSaveHistoryPoint: () =>
+          ({
+            cacheKey: 'k-partial',
+            clubName: 'Arsenal',
+            saveDate: '14/03/2027',
+          }) as unknown as Awaited<
+            ReturnType<typeof import('../services/saveCache.ts').listSaveHistoryPoints>
+          >[number],
+        putSaveHistoryPoint: async () => {
+          putHistoryCalls += 1;
+          return true;
+        },
+        listSaveHistoryPoints: async () => {
+          listHistoryCalls += 1;
+          return [];
+        },
+        buildDeepJourneyReport: () => ({}) as unknown as DeepJourneyReport,
+      },
+      captureProgressionSnapshot: () => {
+        progressionCalls += 1;
+        return {
+          archive: [],
+          saved: true,
+          ok: true,
+          writeAttempted: true,
+          quotaExceeded: false,
+          prunedCount: 0,
+        };
+      },
+    },
+  );
+
+  const sourceFile = new File([new Uint8Array([1, 2, 3])], 'arsenal_partial.fm');
+
+  // 1. stage_1_squad partial checkpoint passed with isInterimCheckpoint: false must STILL enter recovery preview
+  const stage1Payload = {
+    ...makeDecodedPayload('Arsenal', 'Bukayo Saka', '14/03/2027'),
+    checkpointStage: 'stage_1_squad',
+  };
+  stage1Payload.meta.balance = undefined as unknown as number;
+
+  await controller.applyDecodedSave(stage1Payload, {
+    isInterimCheckpoint: false,
+    sourceFile,
+  });
+
+  assert.equal(state.hydratedFmSave?.decodedPayload?.meta?.clubName, 'Arsenal');
+  assert.ok(state.players.some((p) => p.name === 'Bukayo Saka'));
+  assert.equal(state.matches.length, 1, 'existing matches must not be wiped when partial has none');
+  assert.equal(state.matches[0]?.id, 'm-prev-1');
+  assert.equal(state.nextFixture, 'Notts County (H)', 'placeholder -- must not overwrite header');
+  assert.equal(state.balance, '£2.4m', 'placeholder -- must not overwrite balance');
+  assert.ok(preSyncBaselineRef.current, 'baseline must remain preserved during recovery preview');
+  assert.equal(pauseCalls, 1);
+  assert.equal(resumeCalls, 0, 'autosave must remain paused during recovery preview');
+  assert.equal(
+    progressionCalls,
+    0,
+    'snapshot_history capture must be skipped for partial recovery',
+  );
+  assert.equal(putHistoryCalls, 0, 'save_history write must be skipped for partial recovery');
+  assert.equal(listHistoryCalls, 0, 'save_history list must be skipped for partial recovery');
+  assert.equal(state.latestJourneyReport, null);
+  assert.deepEqual(previewStates.at(-1), {
+    checkpointStage: 'stage_1_squad',
+    file: sourceFile,
+    previousClubName: 'Wrexham',
+  });
+
+  // 2. Restore previous club rolls back cleanly, resumes autosave, and clears recovery preview
+  const restored = controller.rollbackInterimSave('restore');
+  assert.equal(restored, true);
+  assert.equal(state.players[0]?.name, 'Paul Mullin');
+  assert.equal(state.matches[0]?.id, 'm-prev-1');
+  assert.equal(state.nextFixture, 'Notts County (H)');
+  assert.equal(preSyncBaselineRef.current, null);
+  assert.equal(resumeCalls, 1);
+  assert.equal(previewStates.at(-1), null);
+  assert.ok(toasts.some((t) => /Restored Wrexham/i.test(t)));
+
+  // 3. stage_4_fixtures_league partial checkpoint + Keep Partial Club clears baseline & resumes autosave without history writes
+  const stage4Payload = {
+    ...makeDecodedPayload('Arsenal', 'Martin Odegaard', '15/03/2027'),
+    checkpointStage: 'stage_4_fixtures_league',
+  };
+  await controller.applyDecodedSave(stage4Payload, { sourceFile });
+  assert.ok(preSyncBaselineRef.current);
+  assert.equal(previewStates.at(-1)?.checkpointStage, 'stage_4_fixtures_league');
+  assert.equal(resumeCalls, 1);
+
+  const kept = controller.confirmPartialRecovery();
+  assert.equal(kept, true);
+  assert.equal(preSyncBaselineRef.current, null);
+  assert.equal(previewStates.at(-1), null);
+  assert.equal(resumeCalls, 2);
+  assert.ok(state.players.some((p) => p.name === 'Martin Odegaard'));
+  assert.equal(progressionCalls, 0);
+  assert.equal(putHistoryCalls, 0);
+  assert.ok(toasts.some((t) => /Kept Arsenal/i.test(t)));
+
+  // 4. Confirming partial recovery from Demo Mode exits Demo Mode without wiping the kept partial club
+  state.isDemoMode = true;
+  await controller.applyDecodedSave(
+    {
+      ...makeDecodedPayload('KVV Zelzate', 'Liam Janssens', '16/03/2027'),
+      checkpointStage: 'stage_1_squad',
+    },
+    { sourceFile },
+  );
+  assert.equal(demoExits, 0, 'Demo Mode must not exit during unconfirmed partial preview');
+  assert.equal(controller.confirmPartialRecovery(), true);
+  assert.equal(demoExits, 1, 'Confirming partial recovery must exit Demo Mode');
+  assert.equal(state.isDemoMode, false);
+  assert.ok(state.players.some((p) => p.name === 'Liam Janssens'));
+  assert.equal(state.saveDate, '16/03/2027');
+  assert.equal(preSyncBaselineRef.current, null);
+  assert.equal(resumeCalls, 3);
+});
+
+test('R577: useFmSaveImport hook wrapper forwards confirmPartialRecovery and rollbackInterimSave before and after controller load', async () => {
+  const React = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { useFmSaveImport } = await import('./useFmSaveImport.ts');
+
+  let api: ReturnType<typeof useFmSaveImport> | null = null;
+  const toasts: string[] = [];
+  let resumeCalls = 0;
+
+  const deps: FmSaveImportDeps = {
+    players: [],
+    staff: [],
+    matches: [],
+    saveDate: '10/03/2027',
+    nextFixture: '--',
+    leagueStandingSub: '--',
+    wageSpend: '--',
+    balance: '--',
+    hydratedFmSave: null,
+    setPlayers: () => {},
+    setStaff: () => {},
+    setMatches: () => {},
+    setSaveDate: () => {},
+    setNextFixture: () => {},
+    setLeagueStandingSub: () => {},
+    setWageSpend: () => {},
+    setBalance: () => {},
+    setHydratedFmSave: () => {},
+    setSnapshotResetNonce: () => {},
+    setLatestJourneyReport: () => {},
+    setBackgroundSyncStatus: () => {},
+    showGlobalToast: (msg) => {
+      toasts.push(msg);
+    },
+    pauseAutosave: () => {},
+    resumeAutosave: () => {
+      resumeCalls += 1;
+    },
+  };
+
+  function Harness() {
+    api = useFmSaveImport(deps);
+    return null;
+  }
+
+  renderToStaticMarkup(React.createElement(Harness));
+  assert.ok(api);
+  const hook = api as ReturnType<typeof useFmSaveImport>;
+
+  // Before controller lazy-loads, both rollback and confirm return false cleanly
+  assert.equal(hook.rollbackInterimSave('restore'), false);
+  assert.equal(hook.confirmPartialRecovery(), false);
+
+  // Loading a partial checkpoint lazy-loads the runtime controller and enters recovery preview
+  await hook.applyDecodedSave({
+    ...makeDecodedPayload('Arsenal', 'Bukayo Saka', '14/03/2027'),
+    checkpointStage: 'stage_1_squad',
+  });
+  assert.equal(hook.confirmPartialRecovery(), true);
+  assert.equal(resumeCalls, 1);
+  assert.ok(toasts.some((t) => /Kept /i.test(t)));
+});

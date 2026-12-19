@@ -7,6 +7,7 @@ import type { Dispatch, RefObject, SetStateAction } from 'react';
 import type { DeepJourneyReport } from '../services/saveCache';
 import type { MatchLogEntry, PlayerRecord, StaffRecord } from '../types/fm27';
 import { selectHydratedHeaderLabels } from '../utils/hydratedLabels';
+import { isPartialDecodedCheckpoint } from '../utils/saveCachePredicates';
 import { buildSaveHistoryPointDraft } from '../utils/saveHistoryPoint';
 import { finishSaveLoadBenchmark, markSaveLoadStage } from '../utils/saveLoadBenchmark';
 import { emitFeedback, emitStorageQuotaWarning } from '../utils/feedbackBus';
@@ -54,6 +55,7 @@ export interface FmSaveImportDeps {
   setHasUnreadJourneyDiff?: (unread: boolean) => void;
   onOpenJourneyDiff?: () => void;
   setBackgroundSyncStatus: (status: BackgroundSyncStatus | null) => void;
+  onRecoveryPreviewChange?: (preview: PartialRecoveryPreview | null) => void;
   showGlobalToast: (message: string) => void;
   pauseAutosave?: () => void;
   resumeAutosave?: () => void;
@@ -65,15 +67,30 @@ export interface FmSaveImportDeps {
   journeyPromiseRef?: RefObject<Promise<DeepJourneyReport | null> | null>;
 }
 
-export type InterimRollbackReason = 'cancel' | 'error';
+export type InterimRollbackReason = 'cancel' | 'error' | 'restore';
+
+export interface PartialRecoveryPreview {
+  checkpointStage: string;
+  file: File | null;
+  previousClubName: string | null;
+}
+
+export interface ApplyDecodedSaveOptions {
+  isInterimCheckpoint?: boolean;
+  isPartialRecovery?: boolean;
+  sourceFile?: File;
+  benchmarkId?: string;
+}
 
 export interface FmSaveImport {
   applyDecodedSave: (
     decoded: DecodedFmSavePayload,
-    options?: { isInterimCheckpoint?: boolean; benchmarkId?: string },
+    options?: ApplyDecodedSaveOptions,
   ) => Promise<HydratedSaveState>;
   /** Restores the pre-sync baseline if an interim checkpoint was applied, then resumes autosave. */
   rollbackInterimSave: (reason?: InterimRollbackReason) => boolean;
+  /** Accepts a recovered partial checkpoint for live edits without writing history or cache. */
+  confirmPartialRecovery: () => boolean;
   /** The save that was on screen when a background sync started, kept until it finishes. */
   preSyncBaselineRef: RefObject<PreSyncBaseline | null>;
   /** The Journey report write for the last import, so a request can wait for it. */
@@ -121,6 +138,23 @@ export function createFmSaveImportController(
   importEpochRef: RefObject<number>,
   overrides: FmSaveImportControllerOverrides = {},
 ): FmSaveImport {
+  const restoreSnapshotFields = (d: FmSaveImportDeps, snap: PreSyncBaseline) => {
+    d.setHydratedFmSave(snap.hydratedFmSave);
+    d.setPlayers(snap.players);
+    d.setStaff(snap.staff);
+    d.setMatches(snap.matches);
+    d.setSaveDate(snap.saveDate);
+    d.setNextFixture(snap.nextFixture);
+    d.setLeagueStandingSub(snap.leagueStandingSub);
+    d.setWageSpend(snap.wageSpend);
+    d.setBalance(snap.balance);
+  };
+
+  const clearSyncUi = (d: FmSaveImportDeps) => {
+    d.onRecoveryPreviewChange?.(null);
+    d.setBackgroundSyncStatus(null);
+  };
+
   const rollbackInterimSave = (reason: InterimRollbackReason = 'cancel'): boolean => {
     importEpochRef.current += 1;
     const baseline = preSyncBaselineRef.current;
@@ -129,34 +163,55 @@ export function createFmSaveImportController(
     }
     preSyncBaselineRef.current = null;
     const d = depsRef.current;
-    d.setHydratedFmSave(baseline.hydratedFmSave);
-    d.setPlayers(baseline.players);
-    d.setStaff(baseline.staff);
-    d.setMatches(baseline.matches);
-    d.setSaveDate(baseline.saveDate);
-    d.setNextFixture(baseline.nextFixture);
-    d.setLeagueStandingSub(baseline.leagueStandingSub);
-    d.setWageSpend(baseline.wageSpend);
-    d.setBalance(baseline.balance);
-    d.setBackgroundSyncStatus(null);
+    restoreSnapshotFields(d, baseline);
+    clearSyncUi(d);
     d.resumeAutosave?.();
 
     const hadPreviousClub = baseline.players.length > 0 || baseline.hydratedFmSave !== null;
     const prefix = reason === 'error' ? 'Import failed' : 'Import cancelled';
     d.showGlobalToast(
-      hadPreviousClub
-        ? `${prefix} — ${baseline.clubName} restored ${reason === 'error' ? 'to its previous state' : 'intact'}.`
-        : `${prefix} — partial save data cleared.`,
+      reason === 'restore'
+        ? hadPreviousClub
+          ? `Restored ${baseline.clubName}.`
+          : 'Partial save data cleared.'
+        : hadPreviousClub
+          ? `${prefix} — ${baseline.clubName} restored${reason === 'error' ? ' to its previous state' : ' intact'}.`
+          : `${prefix} — partial save data cleared.`,
+    );
+    return true;
+  };
+
+  const confirmPartialRecovery = (): boolean => {
+    importEpochRef.current += 1;
+    if (!preSyncBaselineRef.current) {
+      return false;
+    }
+    preSyncBaselineRef.current = null;
+    const d = depsRef.current;
+    d.cancelPendingRestore?.();
+    const kept = d.isDemoMode ? capturePreSyncBaseline(d) : null;
+    if (kept) {
+      d.onExitDemoForRealImport?.();
+      restoreSnapshotFields(d, kept);
+    } else {
+      d.onResetTransientState?.();
+    }
+    clearSyncUi(d);
+    d.resumeAutosave?.();
+    d.showGlobalToast(
+      `Kept ${d.hydratedFmSave?.decodedPayload?.meta?.clubName || 'Club'} — autosave resumed.`,
     );
     return true;
   };
 
   const applyDecodedSave = async (
     decoded: DecodedFmSavePayload,
-    options?: { isInterimCheckpoint?: boolean; benchmarkId?: string },
+    options?: ApplyDecodedSaveOptions,
   ): Promise<HydratedSaveState> => {
     const d = depsRef.current;
-    const isInterim = Boolean(options?.isInterimCheckpoint);
+    const isPartialRecovery =
+      Boolean(options?.isPartialRecovery) || isPartialDecodedCheckpoint(decoded);
+    const isInterim = Boolean(options?.isInterimCheckpoint) || isPartialRecovery;
     const callEpoch = importEpochRef.current;
 
     if (isInterim) {
@@ -203,7 +258,7 @@ export function createFmSaveImportController(
         baseline.saveDate &&
         baseline.saveDate !== '--'
       ) {
-        const baselineResult = captureProgression(
+        const preSyncProgression = captureProgression(
           baseline.saveDate,
           baseline.clubName,
           baseline.players,
@@ -212,11 +267,11 @@ export function createFmSaveImportController(
           baseline.hydratedFmSave?.recruitmentTargets,
           baseline.hydratedFmSave?.decodedPayload?.mentoring,
         );
-        if (baselineResult.writeAttempted && !baselineResult.saved) {
+        if (preSyncProgression.writeAttempted && !preSyncProgression.saved) {
           emitStorageQuotaWarning({
             storeKey: FM27_PROGRESSION_ARCHIVE_KEY,
             featureLabel: 'Progression archive',
-            quotaExceeded: baselineResult.quotaExceeded,
+            quotaExceeded: preSyncProgression.quotaExceeded,
           });
         }
       }
@@ -234,7 +289,7 @@ export function createFmSaveImportController(
         putSaveHistoryPointAndList,
         buildDeepJourneyReport,
       } = saveCacheMod;
-      const hydratedResult = captureProgression(
+      const postSyncProgression = captureProgression(
         hydrated.saveDateLabel,
         decoded.meta.clubName || 'Managed Club',
         hydrated.updatedSquad,
@@ -243,11 +298,11 @@ export function createFmSaveImportController(
         hydrated.recruitmentTargets,
         decoded.mentoring,
       );
-      if (hydratedResult.writeAttempted && !hydratedResult.saved) {
+      if (postSyncProgression.writeAttempted && !postSyncProgression.saved) {
         emitStorageQuotaWarning({
           storeKey: FM27_PROGRESSION_ARCHIVE_KEY,
           featureLabel: 'Progression archive',
-          quotaExceeded: hydratedResult.quotaExceeded,
+          quotaExceeded: postSyncProgression.quotaExceeded,
         });
       }
       const snapshotPoint = createSaveHistoryPoint(buildSaveHistoryPointDraft(hydrated, decoded));
@@ -343,8 +398,8 @@ export function createFmSaveImportController(
       const benchmarkId = options.benchmarkId;
       const scheduleFrame =
         overrides.requestAnimationFrame ??
-        (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function'
-          ? (cb: FrameRequestCallback) => window.requestAnimationFrame(cb)
+        (typeof globalThis.requestAnimationFrame === 'function'
+          ? (cb: FrameRequestCallback) => globalThis.requestAnimationFrame(cb)
           : undefined);
       if (scheduleFrame) {
         scheduleFrame(() => {
@@ -362,18 +417,37 @@ export function createFmSaveImportController(
       }
     }
 
-    if (isInterim) {
+    const clubName = decoded.meta.clubName || 'Club';
+    if (isPartialRecovery) {
+      d.setBackgroundSyncStatus(null);
+      d.onRecoveryPreviewChange?.({
+        checkpointStage: decoded.checkpointStage || 'partial',
+        file: options?.sourceFile ?? null,
+        previousClubName:
+          baseline.players.length > 0 || baseline.hydratedFmSave !== null
+            ? baseline.clubName
+            : null,
+      });
+      d.showGlobalToast(`Partial ${clubName} preview — autosave paused.`);
+    } else if (isInterim) {
+      d.onRecoveryPreviewChange?.(null);
       d.showGlobalToast(
-        `${decoded.meta.clubName || 'Club'} squad, staff & tactics ready — finishing fixtures & stats in background…`,
+        `${clubName} squad, staff & tactics ready — finishing fixtures & stats in background…`,
       );
     } else {
-      d.setBackgroundSyncStatus(null);
+      clearSyncUi(d);
       d.showGlobalToast(
-        `Synced ${decoded.meta.clubName || 'Club'} (${hydrated.updatedSquad.length} players · ${hydrated.saveDateLabel})`,
+        `Synced ${clubName} (${hydrated.updatedSquad.length} players · ${hydrated.saveDateLabel})`,
       );
     }
     return hydrated;
   };
 
-  return { applyDecodedSave, rollbackInterimSave, preSyncBaselineRef, latestJourneyPromiseRef };
+  return {
+    applyDecodedSave,
+    rollbackInterimSave,
+    confirmPartialRecovery,
+    preSyncBaselineRef,
+    latestJourneyPromiseRef,
+  };
 }

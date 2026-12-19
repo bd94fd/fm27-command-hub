@@ -42,7 +42,7 @@ import type {
   UploadController,
 } from '../services/fmSaveReader';
 import type { AnalystDispatch, AttachedFmFile } from './useAnalystDispatch';
-import type { InterimRollbackReason } from './useFmSaveImport';
+import type { ApplyDecodedSaveOptions, InterimRollbackReason } from './useFmSaveImport';
 
 export type FmImportFallbackMode = 'local' | 'fast_sync';
 export type StructuredExportDestination = 'managed_squad' | 'recruitment_shortlist';
@@ -61,29 +61,21 @@ export interface FailedNonFmImportState {
   canRetrySameFile: boolean;
 }
 
+const SQUAD_VIEW_EXT_RE = /\.(csv|html|htm|rtf|txt)$/;
+
 export function classifyImportFileKind(file: Pick<File, 'name' | 'type'>): ImportFileKind {
   const lower = file.name.toLowerCase();
   if (lower.endsWith('.fm')) return 'fm_save';
-  if (
-    lower.endsWith('.csv') ||
-    lower.endsWith('.html') ||
-    lower.endsWith('.htm') ||
-    lower.endsWith('.rtf') ||
-    lower.endsWith('.txt')
-  ) {
-    return 'squad_view';
-  }
-  if (file.type.startsWith('image/')) return 'image';
-  return 'unsupported';
+  if (SQUAD_VIEW_EXT_RE.test(lower)) return 'squad_view';
+  return file.type.startsWith('image/') ? 'image' : 'unsupported';
 }
 
 function resolveSquadViewFileFormat(lowerFileName: string): SquadViewFileFormat {
-  if (lowerFileName.endsWith('.csv')) return 'csv';
-  if (lowerFileName.endsWith('.html')) return 'html';
-  if (lowerFileName.endsWith('.htm')) return 'htm';
-  if (lowerFileName.endsWith('.rtf')) return 'rtf';
-  return 'txt';
+  return (SQUAD_VIEW_EXT_RE.exec(lowerFileName)?.[1] as SquadViewFileFormat | undefined) ?? 'txt';
 }
+
+const makeAttachmentId = (prefix: string) =>
+  `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
 export const NON_FALLBACK_FM_ERROR_CODES: ReadonlySet<FmSaveErrorCode> = new Set([
   'not_fm_save',
@@ -177,7 +169,7 @@ export interface FmFileIngestOptions {
   ) => void;
   onApplyDecodedFmSave?: (
     decoded: DecodedFmSavePayload,
-    options?: { isInterimCheckpoint?: boolean; benchmarkId?: string },
+    options?: ApplyDecodedSaveOptions,
   ) => Promise<HydratedSaveState> | HydratedSaveState;
   onRollbackInterimSave?: (reason?: InterimRollbackReason) => boolean | void;
   onBulkMergePlayers?: (
@@ -279,6 +271,12 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
     const effectiveFastSync =
       typeof options.fastSyncOverride === 'boolean' ? options.fastSyncOverride : fastSync;
     const forceRefresh = Boolean(options.forceRefresh);
+
+    const failNonFm = (state: FailedNonFmImportState, chatMsg: string, toastMsg = chatMsg) => {
+      setFailedNonFmImport?.(state);
+      setChatError(chatMsg);
+      emitFeedback({ tone: 'error', text: toastMsg });
+    };
 
     for (const file of files) {
       const lower = file.name.toLowerCase();
@@ -551,9 +549,12 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
 
           ingestStage = 'hydrate';
           markSaveLoadStage(benchmarkId, 'hydrate_start');
+          const isPartialRecovery = isPartialDecodedCheckpoint(decoded);
           const hydrated = onApplyDecodedFmSave
             ? await onApplyDecodedFmSave(decoded, {
-                isInterimCheckpoint: false,
+                isInterimCheckpoint: isPartialRecovery,
+                isPartialRecovery,
+                sourceFile: file,
                 benchmarkId,
               })
             : undefined;
@@ -576,33 +577,35 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
           });
           onBackgroundSyncStatusChange?.(null);
 
-          // Wait for snapshot persistence & Save-to-Save Journey diff BEFORE dispatching to Analyst
-          const freshJourney = getLatestJourneyReportAsync
-            ? await getLatestJourneyReportAsync()
-            : latestJourneyReport;
+          if (!isPartialRecovery) {
+            // Wait for snapshot persistence & Save-to-Save Journey diff BEFORE dispatching to Analyst
+            const freshJourney = getLatestJourneyReportAsync
+              ? await getLatestJourneyReportAsync()
+              : latestJourneyReport;
 
-          const decodedEntry: AttachedFmFile = {
-            id: `fm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-            name: file.name,
-            kind: 'FM_SAVE_DECODED',
-            badgeLabel: `${file.name} (${decoded.meta.clubName} · ${decoded.meta.gameDateDmy || 'Decoded'})`,
-            promptContext: hydrated?.analystPromptContext || JSON.stringify(decoded.meta),
-            hydratedSave: hydrated,
-          };
-
-          const currentMessageInput = getMessageInput ? getMessageInput() : (messageInput ?? '');
-          if (!currentMessageInput.trim()) {
-            const syncPrompt = freshJourney
-              ? `I just imported my live .fm save file ${file.name} (${decoded.meta.clubName} · ${decoded.meta.gameDateDmy || 'Live'}). Compare this save against my previous checkpoint (${freshJourney.fromDate} [${freshJourney.fromSeason}] -> ${freshJourney.toDate} [${freshJourney.toSeason}]) — summarize my Save-to-Save Career Journey (what improved, what worsened, League vs Cup vs Friendlies progression separately, squad/finances, governance/promises) and give me our next-match plan.`
-              : `I just imported my live .fm save file ${file.name} (${decoded.meta.clubName} · ${decoded.meta.gameDateDmy || 'Live'}). Give me a concise tactical audit of our squad, League vs Cup vs Friendlies results separately, finances, governance/promises, and next-match plan.`;
-            pendingDispatch = {
-              syncPrompt,
-              decodedEntry,
-              freshJourney,
-              transport: effectiveTransport,
+            const decodedEntry: AttachedFmFile = {
+              id: makeAttachmentId('fm'),
+              name: file.name,
+              kind: 'FM_SAVE_DECODED',
+              badgeLabel: `${file.name} (${decoded.meta.clubName} · ${decoded.meta.gameDateDmy || 'Decoded'})`,
+              promptContext: hydrated?.analystPromptContext || JSON.stringify(decoded.meta),
+              hydratedSave: hydrated,
             };
-          } else {
-            setAttachedFmFiles((prev) => [...prev, decodedEntry]);
+
+            const currentMessageInput = getMessageInput ? getMessageInput() : (messageInput ?? '');
+            if (!currentMessageInput.trim()) {
+              const syncPrompt = freshJourney
+                ? `I just imported my live .fm save file ${file.name} (${decoded.meta.clubName} · ${decoded.meta.gameDateDmy || 'Live'}). Compare this save against my previous checkpoint (${freshJourney.fromDate} [${freshJourney.fromSeason}] -> ${freshJourney.toDate} [${freshJourney.toSeason}]) — summarize my Save-to-Save Career Journey (what improved, what worsened, League vs Cup vs Friendlies progression separately, squad/finances, governance/promises) and give me our next-match plan.`
+                : `I just imported my live .fm save file ${file.name} (${decoded.meta.clubName} · ${decoded.meta.gameDateDmy || 'Live'}). Give me a concise tactical audit of our squad, League vs Cup vs Friendlies results separately, finances, governance/promises, and next-match plan.`;
+              pendingDispatch = {
+                syncPrompt,
+                decodedEntry,
+                freshJourney,
+                transport: effectiveTransport,
+              };
+            } else {
+              setAttachedFmFiles((prev) => [...prev, decodedEntry]);
+            }
           }
         } catch (err: unknown) {
           markSaveLoadStage(benchmarkId, 'failed');
@@ -708,13 +711,6 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
               file_format: fileFormat,
               failure_reason: failureReason,
             });
-            setFailedNonFmImport?.({
-              kind: 'squad_view_format',
-              file,
-              exportDestination: effectiveDestination,
-              showExportGuide: true,
-              canRetrySameFile: false,
-            });
             const headersHint =
               parsed.validation.detectedHeaders.length > 0
                 ? ` Detected headers: ${parsed.validation.detectedHeaders.slice(0, 8).join(', ')}.`
@@ -722,11 +718,17 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             const baseMessage =
               parsed.validation.message ??
               `Could not read players from ${file.name}. Missing required columns: Player Name, and at least 3 attributes, season stats, or wages.`;
-            setChatError(`${baseMessage}${headersHint}`);
-            emitFeedback({
-              tone: 'error',
-              text: baseMessage,
-            });
+            failNonFm(
+              {
+                kind: 'squad_view_format',
+                file,
+                exportDestination: effectiveDestination,
+                showExportGuide: true,
+                canRetrySameFile: false,
+              },
+              `${baseMessage}${headersHint}`,
+              baseMessage,
+            );
           };
 
           if (effectiveDestination === 'recruitment_shortlist') {
@@ -823,7 +825,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             setAttachedFmFiles((prev) => [
               ...prev,
               {
-                id: `exp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                id: makeAttachmentId('exp'),
                 name: file.name,
                 kind: 'FM_EXPORT',
                 badgeLabel: `${file.name} · 0 players imported`,
@@ -837,7 +839,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             const playerLabel = plural(parsed.parsedPlayers.length, 'player');
             const detail = `${parsed.attributeCoverageCount}/47 attrs · ${parsed.hasWagesSynced ? 'wages synced' : 'no wages'}`;
             const countDesc = `${playerLabel} · ${detail}`;
-            const attachedId = `exp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+            const attachedId = makeAttachmentId('exp');
 
             if (initialMergeResult?.mode === 'replace') {
               const importedCount = initialMergeResult.addedCount || parsed.parsedPlayers.length;
@@ -889,16 +891,16 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             stage: 'export_import',
             fileType: fileFormat,
           });
-          setFailedNonFmImport?.({
-            kind: 'squad_view_parse',
-            file,
-            exportDestination: effectiveDestination,
-            showExportGuide: true,
-            canRetrySameFile: false,
-          });
-          const parseErrorMsg = `Could not parse ${file.name}.`;
-          setChatError(parseErrorMsg);
-          emitFeedback({ tone: 'error', text: parseErrorMsg });
+          failNonFm(
+            {
+              kind: 'squad_view_parse',
+              file,
+              exportDestination: effectiveDestination,
+              showExportGuide: true,
+              canRetrySameFile: false,
+            },
+            `Could not parse ${file.name}.`,
+          );
         }
       } else if (fileKind === 'image') {
         try {
@@ -914,26 +916,26 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             stage: 'image_import',
             fileType: 'image',
           });
-          setFailedNonFmImport?.({
+          failNonFm(
+            {
+              kind: 'unsupported_file',
+              file,
+              showExportGuide: false,
+              canRetrySameFile: false,
+            },
+            `Could not read image ${file.name}.`,
+          );
+        }
+      } else {
+        failNonFm(
+          {
             kind: 'unsupported_file',
             file,
             showExportGuide: false,
             canRetrySameFile: false,
-          });
-          const imageErrorMsg = `Could not read image ${file.name}.`;
-          setChatError(imageErrorMsg);
-          emitFeedback({ tone: 'error', text: imageErrorMsg });
-        }
-      } else {
-        setFailedNonFmImport?.({
-          kind: 'unsupported_file',
-          file,
-          showExportGuide: false,
-          canRetrySameFile: false,
-        });
-        const unsupportedErrorMsg = `Unsupported file "${file.name}". Drop a .fm save, exported squad view (.html, .rtf, .csv), or screenshot image.`;
-        setChatError(unsupportedErrorMsg);
-        emitFeedback({ tone: 'error', text: unsupportedErrorMsg });
+          },
+          `Unsupported file "${file.name}". Drop a .fm save, exported squad view (.html, .rtf, .csv), or screenshot image.`,
+        );
       }
     }
   };

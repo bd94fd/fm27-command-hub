@@ -7,18 +7,22 @@ import { useCallback, useRef } from 'react';
 import type { DeepJourneyReport } from '../services/saveCache';
 import type { DecodedFmSavePayload, HydratedSaveState } from '../utils/fmSaveHydrator';
 import type {
+  ApplyDecodedSaveOptions,
   FmSaveImport,
   FmSaveImportControllerOverrides,
   FmSaveImportDeps,
   InterimRollbackReason,
+  PartialRecoveryPreview,
   PreSyncBaseline,
 } from './fmSaveImportRuntime';
 
 export type {
+  ApplyDecodedSaveOptions,
   FmSaveImport,
   FmSaveImportControllerOverrides,
   FmSaveImportDeps,
   InterimRollbackReason,
+  PartialRecoveryPreview,
   PreSyncBaseline,
 };
 
@@ -61,7 +65,7 @@ export function useFmSaveImport(deps: FmSaveImportDeps): FmSaveImport {
   const applyDecodedSave = useCallback(
     async (
       decoded: DecodedFmSavePayload,
-      options?: { isInterimCheckpoint?: boolean; benchmarkId?: string },
+      options?: ApplyDecodedSaveOptions,
     ): Promise<HydratedSaveState> => {
       const controller = await ensureController();
       return controller.applyDecodedSave(decoded, options);
@@ -69,17 +73,26 @@ export function useFmSaveImport(deps: FmSaveImportDeps): FmSaveImport {
     [ensureController],
   );
 
-  const rollbackInterimSave = useCallback((reason: InterimRollbackReason = 'cancel'): boolean => {
-    if (controllerRef.current) {
-      return controllerRef.current.rollbackInterimSave(reason);
-    }
-    importEpochRef.current += 1;
-    return false;
-  }, []);
+  const rollbackInterimSave = useCallback(
+    (reason: InterimRollbackReason = 'cancel'): boolean =>
+      controllerRef.current
+        ? controllerRef.current.rollbackInterimSave(reason)
+        : ((importEpochRef.current += 1), false),
+    [],
+  );
+
+  const confirmPartialRecovery = useCallback(
+    (): boolean =>
+      controllerRef.current
+        ? controllerRef.current.confirmPartialRecovery()
+        : ((importEpochRef.current += 1), false),
+    [],
+  );
 
   return {
     applyDecodedSave,
     rollbackInterimSave,
+    confirmPartialRecovery,
     preSyncBaselineRef,
     latestJourneyPromiseRef,
   };
