@@ -302,16 +302,18 @@ function formatNumberCompact(value: number): string {
 export function evaluateGroupHealth(group: {
   mentors: readonly MentoringMemberSlot[];
   mentees: readonly MentoringMemberSlot[];
+  otherMembers?: readonly MentoringMemberSlot[];
 }): MentoringGroupHealth {
   const mentors = group.mentors;
   const mentees = group.mentees;
-  const totalPlayers = mentors.length + mentees.length;
+  const otherMembers = group.otherMembers ?? [];
+  const totalPlayers = mentors.length + mentees.length + otherMembers.length;
   const isUndersized = totalPlayers < 3;
   const hasMentor = mentors.length > 0;
   const hasMentee = mentees.length > 0;
 
   const badInfluenceMembers: BadInfluenceMemberRisk[] = [];
-  for (const member of [...mentors, ...mentees]) {
+  for (const member of [...mentors, ...mentees, ...otherMembers]) {
     const isSeniorOrMentor = member.role === 'mentor' || member.age >= 24;
     if (!isSeniorOrMentor) continue;
     const assessment = scoreVisiblePersonality(member.personality, member.determination);
@@ -818,19 +820,25 @@ export function buildMentoringOptimizationPlan(
 
     const auditMentors: MentoringMemberSlot[] = [];
     const auditMentees: MentoringMemberSlot[] = [];
+    const auditOtherMembers: MentoringMemberSlot[] = [];
     for (const p of resolved) {
       const assessment = scoreVisiblePersonality(p.personality, p.attributes.determination);
+      const headroom = p.potential - p.ability;
+      const isYouthTarget = p.age <= 21 || (p.age <= 22 && headroom >= 0.5);
       if (isEligibleMentor(p, assessment)) {
         auditMentors.push(toMemberSlot(p, 'mentor'));
-      } else if (isEligibleMentee(p, assessment)) {
+      } else if (isEligibleMentee(p, assessment) || isYouthTarget) {
         auditMentees.push(toMemberSlot(p, 'mentee'));
-      } else if (p.age >= 24 && assessment.tier === 'risk') {
-        // Include bad-influence seniors so evaluateGroupHealth flags them without counting as mentors.
-        auditMentees.push(toMemberSlot(p, 'mentee'));
+      } else {
+        auditOtherMembers.push(toMemberSlot(p, 'mentee'));
       }
     }
 
-    const health = evaluateGroupHealth({ mentors: auditMentors, mentees: auditMentees });
+    const health = evaluateGroupHealth({
+      mentors: auditMentors,
+      mentees: auditMentees,
+      otherMembers: auditOtherMembers,
+    });
     const label = g.label || `Group ${g.groupNumber}`;
 
     if (health.badInfluenceMembers.length > 0) {
