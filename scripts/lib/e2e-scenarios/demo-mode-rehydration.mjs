@@ -23,10 +23,17 @@ export async function runDemoModeRehydrationScenario({ client, profile, args, ch
     await client
       .waitFor(
         `(() => {
+          if (new URLSearchParams(location.search).get('panel') !== 'journey') return false;
+          if (!Boolean(${SEEDED_HYDRATED_EXPR})) return false;
           const btn = [...document.querySelectorAll('main button')].find(
-            (b) => b.getClientRects().length > 0 && /Try Sample Club/i.test(b.textContent || ''),
+            (b) =>
+              !b.disabled &&
+              b.getClientRects().length > 0 &&
+              /Try Sample Club/i.test(b.textContent || ''),
           );
-          return Boolean(btn);
+          if (!btn) return false;
+          btn.click();
+          return true;
         })()`,
         { timeout: 15000, interval: 200, label: 'Try Sample Club CTA on Journey panel' },
       )
@@ -42,13 +49,6 @@ export async function runDemoModeRehydrationScenario({ client, profile, args, ch
   const demoChapterTitle = `DEMO-ISOLATED-${profile.name.toUpperCase()}`;
 
   if (sampleBtnReady) {
-    await client.evaluate(`(() => {
-      const btn = [...document.querySelectorAll('main button')].find(
-        (b) => b.getClientRects().length > 0 && /Try Sample Club/i.test(b.textContent || ''),
-      );
-      if (btn) btn.click();
-    })()`);
-
     enteredDemo = Boolean(
       await client
         .waitFor(
