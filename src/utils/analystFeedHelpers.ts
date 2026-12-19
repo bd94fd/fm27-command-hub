@@ -1,4 +1,5 @@
 import type { ChatTurnPayload } from '../services/chatStorage';
+import { stripInlineCitations } from './analystCitations';
 
 /**
  * Returns the ID of the most recent assistant turn in the conversation,
@@ -55,7 +56,7 @@ export function shouldShowTurnFollowUps(
  * stripping markdown syntax and truncating cleanly at a word boundary.
  */
 export function buildCollapsedTurnPreview(turn: ChatTurnPayload, maxChars = 140): string {
-  const raw = (turn.analysisMarkdown ?? '').trim();
+  const raw = stripInlineCitations(turn.analysisMarkdown).trim();
   if (!raw) {
     return turn.screenDetected
       ? `Previous Analyst reply · ${turn.screenDetected}`
@@ -66,6 +67,7 @@ export function buildCollapsedTurnPreview(turn: ChatTurnPayload, maxChars = 140)
     .replace(/^\s*[-*_]{3,}\s*$/gm, ' ')
     .replace(/^\s*#{1,6}\s+/gm, '')
     .replace(/^\s*(?:[-*•]|\d+[.)])\s+/gm, '')
+    .replace(/\*\*\*(.+?)\*\*\*/g, '$1')
     .replace(/\*\*(.+?)\*\*/g, '$1')
     .replace(/\*(.+?)\*/g, '$1')
     .replace(/`([^`]+)`/g, '$1')

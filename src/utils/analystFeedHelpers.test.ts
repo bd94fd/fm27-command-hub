@@ -119,6 +119,20 @@ test('buildCollapsedTurnPreview strips markdown cleanly and truncates on word bo
   );
 });
 
+test('R551: buildCollapsedTurnPreview strips inline citations and bold-italic markers cleanly', () => {
+  const turn = makeTurn({
+    analysisMarkdown: [
+      '# Matchday Summary [Hub · Live Club Snapshot]',
+      '- Prioritise ***pressing traps*** on the right flank ([Matches · Last Match Blueprint], [Knowledge Base]).',
+      '- Watch wage headroom [Hub · Finances].',
+    ].join('\n'),
+  });
+  assert.equal(
+    buildCollapsedTurnPreview(turn, 220),
+    'Matchday Summary Prioritise pressing traps on the right flank. Watch wage headroom.',
+  );
+});
+
 test('R90 regression guard: mobile Analyst declutter and compact multi-turn wiring stays intact', () => {
   const root = process.cwd();
   const feed = fs.readFileSync(

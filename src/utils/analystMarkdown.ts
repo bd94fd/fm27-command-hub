@@ -14,13 +14,15 @@ export type AnalystMarkdownBlock =
 
 export type AnalystInlineToken =
   | { type: 'text'; text: string }
+  | { type: 'bold-italic'; text: string }
   | { type: 'bold'; text: string }
   | { type: 'italic'; text: string }
   | { type: 'code'; text: string };
 
 const DIVIDER_PATTERN = /^(?:---+|\*\*\*+|___+)$/;
 const NUMBERED_LIST_PATTERN = /^(\d+)[.)]\s+(.+)$/;
-const INLINE_TOKEN_PATTERN = /(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`\n]+`)/g;
+const INLINE_CODE_PATTERN = /(`[^`\n]+`)/g;
+const INLINE_EMPHASIS_PATTERN = /(\*\*\*[^*\n]+\*\*\*|\*\*[^*\n]+\*\*|\*[^*\n]+\*)/g;
 const TABLE_SEPARATOR_CELL_PATTERN = /^:?-{3,}:?$/;
 const MAX_BULLET_DEPTH = 2;
 
@@ -157,6 +159,11 @@ export function parseAnalystMarkdownBlocks(markdown?: string | null): AnalystMar
       i += 1;
       continue;
     }
+    if (line.startsWith('# ')) {
+      blocks.push({ type: 'h2', text: line.replace(/^#\s+/, '') });
+      i += 1;
+      continue;
+    }
     if (line.startsWith('* ') || line.startsWith('- ')) {
       blocks.push({
         type: 'bullet',
@@ -275,27 +282,36 @@ export function groupAnalystMarkdownBlocks(
 }
 
 /**
- * Splits a single line of Analyst prose into bold, italic, code, and plain
- * text runs so raw `*asterisks*` and `` `backticks` `` never leak onto screen.
+ * Splits a single line of Analyst prose into bold-italic, bold, italic, code,
+ * and plain text runs so raw `*asterisks*` and `` `backticks` `` never leak
+ * onto screen. Inline code spans are isolated first so asterisks inside code
+ * or unmatched asterisks before a code span never corrupt tokenization.
  */
 export function parseAnalystInlineTokens(text: string): AnalystInlineToken[] {
   if (!text) return [];
   const tokens: AnalystInlineToken[] = [];
-  for (const part of text.split(INLINE_TOKEN_PATTERN)) {
-    if (!part) continue;
-    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
-      tokens.push({ type: 'bold', text: part.slice(2, -2) });
-    } else if (
-      part.startsWith('*') &&
-      part.endsWith('*') &&
-      !part.startsWith('**') &&
-      part.length > 2
-    ) {
-      tokens.push({ type: 'italic', text: part.slice(1, -1) });
-    } else if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
-      tokens.push({ type: 'code', text: part.slice(1, -1) });
-    } else {
-      tokens.push({ type: 'text', text: part });
+  for (const segment of text.split(INLINE_CODE_PATTERN)) {
+    if (!segment) continue;
+    if (segment.startsWith('`') && segment.endsWith('`') && segment.length > 2) {
+      tokens.push({ type: 'code', text: segment.slice(1, -1) });
+      continue;
+    }
+    for (const part of segment.split(INLINE_EMPHASIS_PATTERN)) {
+      if (!part) continue;
+      if (part.startsWith('***') && part.endsWith('***') && part.length > 6) {
+        tokens.push({ type: 'bold-italic', text: part.slice(3, -3) });
+      } else if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+        tokens.push({ type: 'bold', text: part.slice(2, -2) });
+      } else if (
+        part.startsWith('*') &&
+        part.endsWith('*') &&
+        !part.startsWith('**') &&
+        part.length > 2
+      ) {
+        tokens.push({ type: 'italic', text: part.slice(1, -1) });
+      } else {
+        tokens.push({ type: 'text', text: part });
+      }
     }
   }
   return tokens;
