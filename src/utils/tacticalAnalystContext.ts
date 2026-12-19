@@ -72,7 +72,12 @@ import {
   resolveSaveCompatibility,
   type SaveCompatibilityLevel,
 } from './fm27SaveCompatibility';
-import { formatActivePlaybookForAnalyst, getActivePlaybook } from './personalPlaybook';
+import {
+  formatActivePlaybookForAnalyst,
+  getActivePlaybook,
+  readPersonalPlaybookStore,
+} from './personalPlaybook';
+import { scrubRawCaPaTokens } from './caPaPrivacy';
 import { FM27_GUIDANCE_REGISTRY } from '../data/fm27GuidanceRegistry';
 import {
   applyAgentQuotesToTargets,
@@ -259,16 +264,7 @@ export interface PriorityContextBlock {
   renderToFit?: (availableChars: number) => string;
 }
 
-/**
- * Defensive final safety scrubber ensuring zero raw numeric CA/PA tokens ever
- * leak into the AI prompt payload (even from user notes or decoded strings).
- */
-export function scrubRawCaPaTokens(text: string): string {
-  return text
-    .replace(/\b(?:Current\s+Ability|Potential\s+Ability)\s*[:=]\s*\d{1,3}\b/gi, '[redacted]')
-    .replace(/\b(?:CA|PA)\s*[:=]\s*\d{1,3}\b/gi, '[redacted]')
-    .replace(/\b(?:CA|PA)\s+\d{2,3}\b/g, '[redacted]');
-}
+export { scrubRawCaPaTokens };
 
 function appendOptionalCompactSuffix(
   compactText: string | undefined,
@@ -551,7 +547,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
       fullText:
         '=== CURRENT APP STATE: AWAITING .FM SAVE OR EXPORT IMPORT ===\nNo .fm save or squad export loaded yet (0 players, 0 matches). Answer tactically using verified FM27 Dual-Phase IP/OOP mechanics without inventing fake players.',
     });
-    const activePlaybook = getActivePlaybook();
+    const activePlaybook = getActivePlaybook(readPersonalPlaybookStore(state.storage));
     blocks.push({
       id: 'personal_playbook',
       tier: 'P1',
@@ -2237,7 +2233,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
 
   // Active Manager Playbook (R140 / R286): promoted to P1 so the user's selected template
   // or custom tactical philosophy & club aims are never dropped under the 10k soft cap.
-  const activePlaybook = getActivePlaybook();
+  const activePlaybook = getActivePlaybook(readPersonalPlaybookStore(state.storage));
   blocks.push({
     id: 'personal_playbook',
     tier: 'P1',

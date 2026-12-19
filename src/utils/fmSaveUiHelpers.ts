@@ -4,6 +4,8 @@
  * the initial entry bundle.
  */
 
+import { scrubRawCaPaTokens } from './caPaPrivacy';
+
 export function shouldDefaultFastSync(_viewportWidth: number): boolean {
   // Always default to Full Sync on mobile and desktop so 100% of save data
   // (season stats, Last-5 form, match xG, market scan, career history) is captured.
@@ -124,5 +126,5 @@ export function buildCompactFmImportDeltaContext(input: CompactFmImportDeltaInpu
     'Full squad, War Room XI, Best XI, Depth Chart, Transfers, Set-Pieces, Recent Matches, Governance & Journey are already hydrated in LIVE IN-APP COMMAND HUB CONTEXT.',
   );
 
-  return lines.join('\n').slice(0, 1800);
+  return scrubRawCaPaTokens(lines.join('\n')).slice(0, 1800);
 }

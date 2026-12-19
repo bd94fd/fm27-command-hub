@@ -138,6 +138,38 @@ test('fmSaveUiHelpers formats analyst modes cleanly, trims double periods, and k
   assert.match(delta, /18 player\(s\) updated, 1 removed, 2 new match\(es\) logged/);
   assert.match(delta, /\(\+10 more updated players in live context\)/);
   assert.doesNotMatch(delta, /docEventBulletBlock|sheetRowValues/);
+
+  const scrubbedDelta = buildCompactFmImportDeltaContext({
+    fileName: 'leaky.fm',
+    clubName: 'KVV Zelzate',
+    saveDateLabel: '11/08/2027',
+    changedPlayers: [
+      {
+        name: 'Bram De Smet',
+        changes: ['CA: 155', 'PA=178', 'CA 145'],
+      },
+      {
+        name: 'Joris Peeters',
+        changes: ['ca 140 normal prose'],
+      },
+    ],
+    extractionWarnings: ['Reader saw Current Ability: 138 and Potential Ability 180'],
+  });
+  for (const forbidden of [
+    'CA: 155',
+    'PA=178',
+    'CA 145',
+    'Current Ability: 138',
+    'Potential Ability 180',
+  ]) {
+    assert.equal(
+      scrubbedDelta.includes(forbidden),
+      false,
+      `Expected buildCompactFmImportDeltaContext to redact "${forbidden}"`,
+    );
+  }
+  assert.ok(scrubbedDelta.includes('[redacted]'));
+  assert.ok(scrubbedDelta.includes('ca 140 normal prose'));
 });
 
 test('resolveChatTurnReasoningMode defaults to Deep Analyst and honours opt-in Fast Co-Pilot while upgrading .fm imports and save comparisons', async () => {

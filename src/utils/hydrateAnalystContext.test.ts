@@ -556,3 +556,64 @@ test('R550: buildAnalystSaveContext formats negative monthly burn rate with lead
   assert.match(namedPrompt, /Live League Standing \(Jupiler Pro League\): 4th \(51 Pts\)/);
   assert.match(namedPrompt, /=== FULL DOMESTIC LEAGUE TABLE \(Jupiler Pro League\) ===/);
 });
+
+test('R553: buildAnalystSaveContext redacts colon, equals, spaced, and spelled-out CA/PA tokens while preserving normal prose', () => {
+  const leakyDecoded = {
+    ...decoded,
+    mentoring: [
+      {
+        label: 'Attacking Group (CA 145 / PA 175)',
+        members: ['Alpha', 'Beta'],
+      },
+    ],
+    warnings: ['Scout note leaked Current Ability: 138 and Potential Ability 180'],
+    extractionWarnings: ['Parser warning: CA: 155 / PA: 178'],
+  } as unknown as DecodedFmSavePayload;
+
+  const prompt = buildAnalystSaveContext({
+    ...baseInput(),
+    decoded: leakyDecoded,
+    changedPlayers: [
+      {
+        name: 'Joris Peeters',
+        changes: ['Pace +1', 'CA=142 -> CA=146', 'ca 140 lower prose kept'],
+      },
+    ],
+    recruitmentTargets: [
+      {
+        name: 'Target One',
+        primaryPosition: 'ST',
+        age: 21,
+        nationality: 'Belgium',
+        currentClub: 'Gent',
+        isFreeAgent: false,
+        expires: '30/06/2028',
+        currentWagePw: 900,
+        personality: 'Model Professional (PA=178, Potential Ability 180)',
+      },
+    ] as unknown as RecruitmentTarget[],
+  });
+
+  for (const forbidden of [
+    'CA: 155',
+    'PA: 178',
+    'CA=142',
+    'CA=146',
+    'PA=178',
+    'Current Ability: 138',
+    'Potential Ability 180',
+    'CA 145',
+    'PA 175',
+  ]) {
+    assert.equal(
+      prompt.includes(forbidden),
+      false,
+      `Expected buildAnalystSaveContext to redact "${forbidden}"`,
+    );
+  }
+  assert.ok(prompt.includes('[redacted]'));
+  assert.ok(
+    prompt.includes('ca 140 lower prose kept'),
+    'Lowercase space-delimited prose must not be over-redacted',
+  );
+});

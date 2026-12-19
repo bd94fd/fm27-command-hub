@@ -4402,4 +4402,100 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
     assert.equal(postCompactionOverCapRes.status, 413);
     assert.equal(generateCalls, 1);
   });
+
+  it('R553: POST /api/fm27/tactical-chat scrubs raw CA/PA tokens from liveAppContext and importedFileContext while leaving user message unredacted', async () => {
+    let capturedSystemInstruction = '';
+    let capturedUserPartsText: string[] = [];
+
+    const config = loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv);
+    const geminiService = new GeminiService({
+      config,
+      clientFactory: () => ({
+        models: {
+          list: async () => ({
+            models: [{ name: 'models/gemini-3.5-flash-lite' }],
+          }),
+          generateContent: (async (req: {
+            contents: Array<{ role: string; parts: Array<{ text?: string }> }>;
+            config?: { systemInstruction?: string };
+          }) => {
+            capturedSystemInstruction = req.config?.systemInstruction ?? '';
+            capturedUserPartsText = req.contents
+              .flatMap((turn) => turn.parts)
+              .map((part) => part.text ?? '');
+            return {
+              get text() {
+                return JSON.stringify({
+                  screenDetected: 'Tactical Review',
+                  inGameDate: '2027-02-15',
+                  analysisMarkdown: 'Scrubbed context processed.',
+                  immediateClicks: ['Keep shape'],
+                  chronicleTitle: 'Privacy Scrub Check',
+                  chronicleOutcomeMetric: 'OK',
+                  isMatchResult: false,
+                  playerUpdates: [],
+                });
+              },
+            };
+          }) as never,
+        },
+      }),
+    });
+
+    const chatApp = express();
+    chatApp.use(express.json({ limit: '5mb' }));
+    chatApp.use('/api', createFm27Router({ geminiService }));
+    const chatSrv = await startTestServer(chatApp);
+    try {
+      const res = await fetch(`${chatSrv.baseUrl}/api/fm27/tactical-chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: 'My question mentions CA 160 in user prose',
+          liveAppContext:
+            'Live squad note: CA: 155, PA=178, Current Ability: 138, CA 145, ca 145 prose',
+          importedFileContext:
+            'Imported note: PA: 179, CA=142, Potential Ability 180, PA 175, pa 175 prose',
+          clubName: 'KVV Zelzate',
+          currentSaveDate: '15 Feb 2027',
+        }),
+      });
+      assert.equal(res.status, 200);
+
+      for (const forbidden of ['CA: 155', 'PA=178', 'Current Ability: 138', 'CA 145']) {
+        assert.equal(
+          capturedSystemInstruction.includes(forbidden),
+          false,
+          `Expected server to scrub "${forbidden}" from liveAppContext`,
+        );
+      }
+      assert.ok(capturedSystemInstruction.includes('[redacted]'));
+      assert.ok(capturedSystemInstruction.includes('ca 145 prose'));
+
+      const importedPart = capturedUserPartsText.find((t) =>
+        t.includes('NEWLY ATTACHED / IMPORTED FM27 SAVE OR EXPORT PAYLOAD'),
+      );
+      assert.ok(importedPart, 'Expected importedFileContext part in Gemini turn');
+      for (const forbidden of ['PA: 179', 'CA=142', 'Potential Ability 180', 'PA 175']) {
+        assert.equal(
+          importedPart.includes(forbidden),
+          false,
+          `Expected server to scrub "${forbidden}" from importedFileContext`,
+        );
+      }
+      assert.ok(importedPart.includes('[redacted]'));
+      assert.ok(importedPart.includes('pa 175 prose'));
+
+      const userMessagePart = capturedUserPartsText.find((t) =>
+        t.includes("Manager's Current Message"),
+      );
+      assert.ok(userMessagePart, 'Expected manager message part in Gemini turn');
+      assert.ok(
+        userMessagePart.includes('My question mentions CA 160 in user prose'),
+        'User-typed chat message must remain unredacted',
+      );
+    } finally {
+      await chatSrv.close();
+    }
+  });
 });

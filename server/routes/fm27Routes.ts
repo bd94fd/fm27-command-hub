@@ -1,5 +1,6 @@
 import express from 'express';
 import { resolveFm27PatchLabel } from '../../src/utils/fm27SaveCompatibility.ts';
+import { scrubRawCaPaTokens } from '../../src/utils/caPaPrivacy.ts';
 import {
   AnalystOverloadError,
   AnalystTimeoutError,
@@ -543,11 +544,18 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
         const resolvedBuild = sanitizeOptionalBuildField(activeBuild);
         const resolvedCurrencySymbol = sanitizeCurrencySymbol(currencySymbol);
 
+        const sanitizedLiveAppContext =
+          typeof liveAppContext === 'string' ? scrubRawCaPaTokens(liveAppContext) : liveAppContext;
+        const sanitizedImportedFileContext =
+          typeof importedFileContext === 'string'
+            ? scrubRawCaPaTokens(importedFileContext)
+            : importedFileContext;
+
         const systemPrompt = buildTacticalChatSystemPrompt({
           targetClub,
           persona: normalizePersona(persona),
           reasoningMode: resolvedReasoningMode,
-          liveAppContext,
+          liveAppContext: sanitizedLiveAppContext,
           activeBuild: resolvedBuild,
           fmsaveVersion: sanitizeOptionalBuildField(fmsaveVersion),
           currencySymbol: resolvedCurrencySymbol,
@@ -570,9 +578,9 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           { text: string } | { inlineData: { mimeType: string; data: string } }
         > = [];
 
-        if (importedFileContext && importedFileContext.trim().length > 0) {
+        if (sanitizedImportedFileContext && sanitizedImportedFileContext.trim().length > 0) {
           currentTurnParts.push({
-            text: `NEWLY ATTACHED / IMPORTED FM27 SAVE OR EXPORT PAYLOAD ON THIS TURN:\n${importedFileContext}`,
+            text: `NEWLY ATTACHED / IMPORTED FM27 SAVE OR EXPORT PAYLOAD ON THIS TURN:\n${sanitizedImportedFileContext}`,
           });
         }
 
@@ -601,7 +609,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           parts: currentTurnParts,
         });
 
-        if (rejectIfPromptOverBudget(res, contents, liveAppContext)) {
+        if (rejectIfPromptOverBudget(res, contents, sanitizedLiveAppContext)) {
           return;
         }
 
