@@ -373,7 +373,10 @@ describe('R368: Expiring Market filter engine, switcher strip, and ShortlistView
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Expiring (0)' }));
+    const marketInfoTrigger = screen.getByRole('button', { name: 'About Expiring' });
+    fireEvent.click(marketInfoTrigger);
     assert.ok(screen.getByText(/Scanned from your \.fm save/i));
+    fireEvent.click(marketInfoTrigger);
     assert.equal(screen.queryByText(/Bounded whole-save scan/i), null);
     assert.equal(screen.queryByText(/run a bounded scan/i), null);
 

@@ -191,4 +191,34 @@ describe('MetaRatingBadge hoverable popover (WCAG 2.2 SC 1.4.13)', () => {
     fireEvent.click(trigger);
     assert.ok(screen.getByRole('dialog', { name: 'About the Meta rating' }));
   });
+
+  test('R529: desktop popover renders sequential h2 -> h3 headings with no skipped levels', () => {
+    const player = makeComponentPlayer();
+    render(<MetaRatingBadge player={player} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Meta/i }));
+    const dialog = screen.getByRole('dialog', { name: 'About the Meta rating' });
+    const headingLevels = Array.from<Element>(
+      dialog.querySelectorAll('h1, h2, h3, h4, h5, h6'),
+    ).map((el) => Number(el.tagName.slice(1)));
+    assert.deepEqual(headingLevels, [2, 3, 3, 3]);
+  });
+
+  test('R529: mobile sheet renders sequential h2 -> h3 -> h4 headings with no skipped levels', () => {
+    harness.cleanup();
+    harness = createComponentTestHarness({
+      width: 390,
+      height: 844,
+      matchMedia: (query) => query === '(max-width: 639px)',
+    });
+    const player = makeComponentPlayer();
+    render(<MetaRatingBadge player={player} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Meta/i }));
+    const dialog = screen.getByRole('dialog', { name: 'About the Meta rating' });
+    const headingLevels = Array.from<Element>(
+      dialog.querySelectorAll('h1, h2, h3, h4, h5, h6'),
+    ).map((el) => Number(el.tagName.slice(1)));
+    assert.deepEqual(headingLevels, [2, 3, 4, 4, 4]);
+  });
 });

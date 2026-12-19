@@ -9,9 +9,10 @@
 
 import React, { useId } from 'react';
 import { createPortal } from 'react-dom';
-import { HelpCircle, X } from 'lucide-react';
+import { HelpCircle, Info, X } from 'lucide-react';
 import { MobileSheetFrame } from './MobileSheetFrame';
 import { IconButton } from './IconButton';
+import { SectionHeading } from './ui/SectionHeading';
 import { useAnchoredPopover } from '../hooks/useAnchoredPopover';
 import {
   getMetricExplainer,
@@ -19,19 +20,40 @@ import {
   type MetricExplainerId,
 } from '../utils/metricExplainers';
 
-export interface MetricInfoPopoverProps {
-  metricId: MetricExplainerId;
+export interface MetricInfoPopoverBaseProps {
   className?: string;
+  icon?: 'help' | 'info';
+  ariaLabel?: string;
 }
+
+export type MetricInfoPopoverProps =
+  | (MetricInfoPopoverBaseProps & {
+      metricId: MetricExplainerId;
+      title?: never;
+      description?: never;
+      howToRead?: never;
+    })
+  | (MetricInfoPopoverBaseProps & {
+      metricId?: never;
+      title: string;
+      description: string;
+      howToRead?: string;
+    });
 
 const POPOVER_MAX_WIDTH = 300;
 
-export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = ({
-  metricId,
-  className = '',
-}) => {
-  const entry = getMetricExplainer(metricId);
-  const tierMeta = entry.verificationTier ? VERIFICATION_TIER_META[entry.verificationTier] : null;
+export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = (props) => {
+  const { className = '', icon = 'help', ariaLabel } = props;
+  const entry = props.metricId !== undefined ? getMetricExplainer(props.metricId) : null;
+  const title = entry ? entry.title : (props.title ?? '');
+  const description = entry ? entry.short : (props.description ?? '');
+  const howToRead = entry ? entry.howToRead : props.howToRead;
+  const tierMeta =
+    entry && entry.verificationTier ? VERIFICATION_TIER_META[entry.verificationTier] : null;
+  const patchNote = entry ? entry.patchNote : undefined;
+  const triggerAriaLabel = ariaLabel ?? `Explain ${title}`;
+  const triggerTitle = ariaLabel ?? `What is ${title}?`;
+  const TriggerIcon = icon === 'info' ? Info : HelpCircle;
   const baseId = useId();
   const dialogId = `${baseId}-dialog`;
   const headingId = `${baseId}-heading`;
@@ -54,14 +76,14 @@ export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = ({
         ref={triggerRef}
         type="button"
         onClick={handleToggle}
-        aria-label={`Explain ${entry.title}`}
+        aria-label={triggerAriaLabel}
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-controls={open ? dialogId : undefined}
-        title={`What is ${entry.title}?`}
+        title={triggerTitle}
         className={`inline-flex items-center justify-center rounded-full min-h-[44px] min-w-[44px] lg:min-h-[28px] lg:min-w-[28px] -my-3 -mr-2 -ml-1 lg:my-0 lg:mx-0 p-1 text-slate-400 hover:text-emerald-300 hover:bg-slate-800/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors cursor-pointer shrink-0 touch-manipulation ${className}`}
       >
-        <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />
+        <TriggerIcon className="w-3.5 h-3.5" aria-hidden="true" />
       </button>
 
       {open && typeof document !== 'undefined'
@@ -71,19 +93,24 @@ export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = ({
                 isOpen
                 id={dialogId}
                 onClose={() => closePopover()}
-                ariaLabel={`About ${entry.title}`}
+                ariaLabel={`About ${title}`}
                 ariaLabelledBy={headingId}
-                closeAriaLabel={`Close ${entry.title} explanation`}
+                closeAriaLabel={`Close ${title} explanation`}
                 zIndexClass="z-[80]"
                 maxWidthClass="sm:max-w-md"
                 bodyClassName="p-4 space-y-2 text-left"
                 header={
-                  <h4 id={headingId} className="text-sm font-bold text-white leading-snug">
-                    {entry.title}
-                  </h4>
+                  <SectionHeading
+                    level={2}
+                    scale="card"
+                    id={headingId}
+                    className="text-white leading-snug"
+                  >
+                    {title}
+                  </SectionHeading>
                 }
               >
-                {(tierMeta || entry.patchNote) && (
+                {(tierMeta || patchNote) && (
                   <div className="flex flex-wrap items-center gap-1.5">
                     {tierMeta && (
                       <span
@@ -92,17 +119,17 @@ export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = ({
                         {tierMeta.label}
                       </span>
                     )}
-                    {entry.patchNote && (
-                      <span className="type-meta text-slate-400 leading-snug">
-                        {entry.patchNote}
-                      </span>
+                    {patchNote && (
+                      <span className="type-meta text-slate-400 leading-snug">{patchNote}</span>
                     )}
                   </div>
                 )}
-                <p className="text-xs text-slate-200 leading-relaxed">{entry.short}</p>
-                <p className="type-body text-emerald-300 leading-relaxed pt-2 border-t border-slate-800">
-                  {entry.howToRead}
-                </p>
+                <p className="text-xs text-slate-200 leading-relaxed">{description}</p>
+                {howToRead && (
+                  <p className="type-body text-emerald-300 leading-relaxed pt-2 border-t border-slate-800">
+                    {howToRead}
+                  </p>
+                )}
               </MobileSheetFrame>
             ) : coords ? (
               <div
@@ -121,18 +148,23 @@ export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = ({
                 className="z-[80] rounded-xl border border-slate-700 bg-slate-900/95 p-3.5 text-left shadow-2xl space-y-1.5 focus:outline-none"
               >
                 <div className="flex items-start justify-between gap-2">
-                  <h4 id={headingId} className="text-xs font-bold text-white leading-snug">
-                    {entry.title}
-                  </h4>
+                  <SectionHeading
+                    level={2}
+                    scale="card"
+                    id={headingId}
+                    className="text-white leading-snug"
+                  >
+                    {title}
+                  </SectionHeading>
                   <IconButton
                     onClick={() => closePopover({ restoreFocus: true })}
-                    aria-label={`Close ${entry.title} explanation`}
+                    aria-label={`Close ${title} explanation`}
                     className="rounded-md text-slate-400 hover:text-white hover:bg-slate-800"
                   >
                     <X className="w-3.5 h-3.5" aria-hidden="true" />
                   </IconButton>
                 </div>
-                {(tierMeta || entry.patchNote) && (
+                {(tierMeta || patchNote) && (
                   <div className="flex flex-wrap items-center gap-1.5">
                     {tierMeta && (
                       <span
@@ -141,17 +173,17 @@ export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = ({
                         {tierMeta.label}
                       </span>
                     )}
-                    {entry.patchNote && (
-                      <span className="type-meta text-slate-400 leading-snug">
-                        {entry.patchNote}
-                      </span>
+                    {patchNote && (
+                      <span className="type-meta text-slate-400 leading-snug">{patchNote}</span>
                     )}
                   </div>
                 )}
-                <p className="type-body text-slate-200 leading-relaxed">{entry.short}</p>
-                <p className="type-body text-emerald-300 leading-relaxed pt-1 border-t border-slate-800">
-                  {entry.howToRead}
-                </p>
+                <p className="type-body text-slate-200 leading-relaxed">{description}</p>
+                {howToRead && (
+                  <p className="type-body text-emerald-300 leading-relaxed pt-1 border-t border-slate-800">
+                    {howToRead}
+                  </p>
+                )}
               </div>
             ) : null,
             document.body,

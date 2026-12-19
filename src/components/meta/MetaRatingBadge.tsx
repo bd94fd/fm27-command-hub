@@ -19,6 +19,7 @@ import {
 } from '../../utils/metaScoreEngine';
 import { VERIFICATION_TIER_META } from '../../utils/metricExplainers';
 import { MobileSheetFrame } from '../MobileSheetFrame';
+import { SectionHeading } from '../ui/SectionHeading';
 import { usePopoverDialog } from '../../hooks/usePopoverDialog';
 import { getMetaTierTone, getStatusInteractiveBadgeClass } from '../../design/statusTokens';
 
@@ -69,7 +70,16 @@ const MetaExplainer: React.FC<{
   showCloseButton: boolean;
   /** The mobile sheet header already shows the player name. */
   showPlayerName?: boolean;
-}> = ({ player, meta, onClose, showCloseButton, showPlayerName = true }) => {
+  summaryHeadingLevel?: 2 | 3;
+}> = ({
+  player,
+  meta,
+  onClose,
+  showCloseButton,
+  showPlayerName = true,
+  summaryHeadingLevel = 2,
+}) => {
+  const sectionHeadingLevel: 3 | 4 = summaryHeadingLevel === 2 ? 3 : 4;
   const current = meta.metaScore ?? 0;
   const potential = meta.paMetaScore ?? current;
   const topWeights = useMemo(
@@ -93,11 +103,15 @@ const MetaExplainer: React.FC<{
           <div className="text-micro font-bold uppercase tracking-wider text-emerald-400">
             Meta rating explained
           </div>
-          <h3 className="text-sm font-bold text-white mt-0.5 break-words">
+          <SectionHeading
+            level={summaryHeadingLevel}
+            scale="card"
+            className="text-white mt-0.5 break-words"
+          >
             {showPlayerName ? `${player.name}: ` : ''}
             {current.toFixed(1)} now
             {potential > current ? `, up to ${potential.toFixed(1)} at full potential` : ''}
-          </h3>
+          </SectionHeading>
           <p className="type-body text-slate-400 mt-0.5">
             Tier {meta.tier}
             {meta.isGoalkeeper ? ' · goalkeeper weights' : ' · outfield weights'}
@@ -117,9 +131,9 @@ const MetaExplainer: React.FC<{
 
       <section className="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5">
         <div className="flex flex-wrap items-center justify-between gap-1.5">
-          <h4 className="type-label font-bold uppercase tracking-wider text-slate-300">
+          <SectionHeading level={sectionHeadingLevel} scale="eyebrow" className="text-slate-300">
             What the score measures
-          </h4>
+          </SectionHeading>
           <span
             className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold ${metaTierStyle.badgeClass}`}
           >
@@ -168,9 +182,9 @@ const MetaExplainer: React.FC<{
       </section>
 
       <section className="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5">
-        <h4 className="type-label font-bold uppercase tracking-wider text-slate-300">
+        <SectionHeading level={sectionHeadingLevel} scale="eyebrow" className="text-slate-300">
           How it differs from other scores
-        </h4>
+        </SectionHeading>
         <dl className="mt-1 space-y-1.5 text-micro leading-snug">
           <div>
             <dt className="font-semibold text-sky-300">Best Fit %</dt>
@@ -191,9 +205,9 @@ const MetaExplainer: React.FC<{
       </section>
 
       <section className="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5">
-        <h4 className="type-label font-bold uppercase tracking-wider text-slate-300">
+        <SectionHeading level={sectionHeadingLevel} scale="eyebrow" className="text-slate-300">
           Tier legend
-        </h4>
+        </SectionHeading>
         <ul className="mt-1 space-y-1 text-micro">
           {META_TIER_LEGEND.map((entry) => {
             const isCurrent = entry.tier === meta.tier;
@@ -386,9 +400,13 @@ export const MetaRatingBadge: React.FC<MetaRatingBadgeProps> = ({ player, classN
                     <div className="text-micro font-semibold uppercase tracking-wider text-emerald-400">
                       Meta rating
                     </div>
-                    <h3 className="text-base font-bold text-white mt-0.5 break-words">
+                    <SectionHeading
+                      level={2}
+                      scale="card"
+                      className="text-white mt-0.5 break-words"
+                    >
                       {player.name}
-                    </h3>
+                    </SectionHeading>
                   </div>
                 }
               >
@@ -398,6 +416,7 @@ export const MetaRatingBadge: React.FC<MetaRatingBadgeProps> = ({ player, classN
                   onClose={close}
                   showCloseButton={false}
                   showPlayerName={false}
+                  summaryHeadingLevel={3}
                 />
               </MobileSheetFrame>
             </div>,

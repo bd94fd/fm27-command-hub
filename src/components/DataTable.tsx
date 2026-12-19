@@ -115,9 +115,11 @@ export function DataTable<T>({
   const scrollPaddingStyle: React.CSSProperties | undefined =
     measuredTheadHeight > 0 ? { scrollPaddingTop: `${measuredTheadHeight + 4}px` } : undefined;
 
+  const resolvedCaption = (caption ?? label).trim();
+
   const tableEl = (
     <table className={tableClassName}>
-      {caption && <caption className="sr-only">{caption}</caption>}
+      {resolvedCaption && <caption className="sr-only">{resolvedCaption}</caption>}
       <thead ref={theadRef} className={theadClassName}>
         <tr>
           {columns.map((col) => {

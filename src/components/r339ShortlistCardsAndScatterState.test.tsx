@@ -119,10 +119,15 @@ describe('R339: 2-column stacked shortlist cards and unified scatter state', () 
       </CurrencyProvider>,
     );
 
-    // 1. Subtitle has no literal backticks around .fm
-    const subtitleText = container.textContent ?? '';
+    // 1. Subtitle explanation inside MetricInfoPopover has no literal backticks around .fm
+    const infoTrigger = screen.getByRole('button', { name: 'About Your In-Game FM27 Shortlist' });
+    fireEvent.click(infoTrigger);
+    const subtitleText =
+      (document.querySelector('[role="dialog"]')?.textContent ?? '') +
+      (container.textContent ?? '');
     assert.ok(subtitleText.includes('Pulled strictly from your .fm save shortlist'));
     assert.ok(!subtitleText.includes('`.fm`'));
+    fireEvent.click(infoTrigger);
 
     // 2. Main shortlist card grid uses 2 columns on md/lg/xl and 3 columns only at 2xl
     const mainCard = screen.getByRole('button', { name: 'Nico Williams' }).closest('article');

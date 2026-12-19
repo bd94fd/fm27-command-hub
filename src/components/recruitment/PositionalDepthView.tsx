@@ -8,6 +8,7 @@ import { formatAge, formatWeeklyWage } from '../../utils/squadViewHelpers';
 import type { PositionalNeed, SquadAudit } from './recruitmentTypes';
 import { useCurrency } from '../../context/CurrencyContext';
 import { getPositionalDepthTone } from '../../design/statusTokens';
+import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
 
 interface PositionalDepthViewProps {
@@ -92,7 +93,9 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                  <h4 className="text-sm font-bold text-white">{b.label}</h4>
+                  <SectionHeading level={3} scale="card" className="text-white">
+                    {b.label}
+                  </SectionHeading>
                   {isPromoteInternal && (
                     <StatusBadge
                       tone={getPositionalDepthTone('Promote Internal')}

@@ -3,7 +3,6 @@
   "files": {
     "src/components/DataQualityPanel.tsx": 69,
     "src/components/LastMatchTacticBlueprintCard.tsx": 68,
-    "src/components/MetricInfoPopover.tsx": 64,
     "src/components/PlayVsInstructionsCard.tsx": 67,
     "src/components/charts/PressingLeadersCard.tsx": 65,
     "src/components/shell/BackgroundSyncPill.tsx": 42,

@@ -11,11 +11,13 @@ import { useEffect } from 'react';
 import {
   act,
   createComponentTestHarness,
+  fireEvent,
   render,
   type ComponentTestHarness,
 } from '../test/domTestHarness';
 import { BulkSelectionBar } from '../components/BulkSelectionBar';
 import { DataTable, type DataTableColumn } from '../components/DataTable';
+import { MetricInfoPopover } from '../components/MetricInfoPopover';
 import { PwaStatusBanners } from '../components/PwaStatusBanners';
 import { SelectionCompareDock } from '../components/recruitment/SelectionCompareDock';
 import { SquadCompareView } from '../components/squad/SquadCompareView';
@@ -485,6 +487,84 @@ describe('R380: DOM integration for bottom docks, sticky VS header, and DataTabl
     assert.ok(customContainer);
     assert.match(customContainer.className, /\bscroll-pt-16\b/);
     assert.doesNotMatch(customContainer.className, /\bscroll-pt-12\b/);
+  });
+
+  test('R529: DataTable defaults sr-only caption to label, honors explicit caption overrides, and skips blank captions', () => {
+    interface Row {
+      id: string;
+      name: string;
+    }
+    const columns: DataTableColumn<Row>[] = [
+      { id: 'name', header: 'Player', render: (row) => row.name },
+    ];
+    const rows: Row[] = [{ id: '1', name: 'Declan Rice' }];
+
+    const fallbackView = render(
+      <DataTable label="Staff directory" columns={columns} rows={rows} getRowKey={(r) => r.id} />,
+    );
+    const fallbackCaption = fallbackView.container.querySelector('table > caption');
+    assert.ok(fallbackCaption);
+    assert.equal(fallbackCaption.className, 'sr-only');
+    assert.equal(fallbackCaption.textContent, 'Staff directory');
+
+    const overrideView = render(
+      <DataTable
+        label="Squad table"
+        caption="Squad roster sorted by ability"
+        columns={columns}
+        rows={rows}
+        getRowKey={(r) => r.id}
+      />,
+    );
+    const overrideCaption = overrideView.container.querySelector('table > caption');
+    assert.ok(overrideCaption);
+    assert.equal(overrideCaption.textContent, 'Squad roster sorted by ability');
+
+    const blankView = render(
+      <DataTable label="   " columns={columns} rows={rows} getRowKey={(r) => r.id} />,
+    );
+    assert.equal(blankView.container.querySelector('table > caption'), null);
+  });
+
+  test('R529: MetricInfoPopover supports inline props with info icon and renders h2 headings on desktop and mobile', () => {
+    const view = render(
+      <MetricInfoPopover
+        icon="info"
+        title="Custom Shortlist"
+        description="Saved players tracked across sessions."
+        ariaLabel="About Custom Shortlist"
+      />,
+    );
+    const trigger = view.getByLabelText('About Custom Shortlist');
+    assert.equal(trigger.getAttribute('title'), 'About Custom Shortlist');
+    fireEvent.click(trigger);
+
+    const dialog = document.querySelector('[role="dialog"]');
+    assert.ok(dialog);
+    const heading = dialog.querySelector('h2');
+    assert.ok(heading);
+    assert.equal(heading.textContent, 'Custom Shortlist');
+    assert.equal(dialog.getAttribute('aria-labelledby'), heading.id);
+    assert.equal(dialog.querySelectorAll('h4').length, 0);
+    assert.match(dialog.textContent ?? '', /Saved players tracked across sessions\./);
+    view.unmount();
+
+    // Mobile sheet branch also renders h2 heading
+    const prevInnerWidth = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { value: 390, configurable: true });
+    try {
+      const mobileView = render(<MetricInfoPopover metricId="cash_runway" />);
+      fireEvent.click(mobileView.getByLabelText('Explain Cash Runway'));
+      const sheet = document.querySelector('[role="dialog"]');
+      assert.ok(sheet);
+      const sheetHeading = sheet.querySelector('h2');
+      assert.ok(sheetHeading);
+      assert.equal(sheetHeading.textContent, 'Cash Runway');
+      assert.equal(sheet.querySelectorAll('h4').length, 0);
+      mobileView.unmount();
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { value: prevInnerWidth, configurable: true });
+    }
   });
 
   test('R436: DataTable and useViewportScrollOffset defer ResizeObserver updates via requestAnimationFrame and cancel on unmount', () => {
