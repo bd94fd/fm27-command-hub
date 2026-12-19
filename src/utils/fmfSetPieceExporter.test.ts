@@ -1219,3 +1219,58 @@ test('R558: auditImportedFmfRoutine marks unencoded players as missing-attribute
     }
   }
 });
+
+test('R560: auditImportedFmfRoutine excludes trialists from all audited set-piece slots', () => {
+  const clubSquad: PlayerRecord[] = [
+    makeTestPlayer('c1', 'Club One', 'D (C)', {
+      jumpingReach: 14,
+      heading: 14,
+      marking: 14,
+      positioning: 14,
+    }),
+    makeTestPlayer('c2', 'Club Two', 'D (L)', {
+      corners: 13,
+      crossing: 13,
+      technique: 13,
+      freeKicks: 13,
+    }),
+    makeTestPlayer('c3', 'Club Three', 'M (C)', {
+      pace: 14,
+      acceleration: 14,
+      tackling: 13,
+      decisions: 13,
+    }),
+    makeTestPlayer('c4', 'Club Four', 'ST (C)', {
+      finishing: 14,
+      offTheBall: 14,
+      firstTouch: 13,
+      passing: 13,
+    }),
+  ];
+  const trialist: PlayerRecord = {
+    ...makeTestPlayer('t1', 'Trialist Ace', 'ST (C)', {
+      pace: 20,
+      acceleration: 20,
+      jumpingReach: 20,
+      heading: 20,
+      bravery: 20,
+      corners: 20,
+      crossing: 20,
+      technique: 20,
+      freeKicks: 20,
+      longShots: 20,
+      longThrows: 20,
+      marking: 20,
+      positioning: 20,
+      penalties: 20,
+    }),
+    onTrial: true,
+  };
+
+  const summary = buildDynamicSetPieceRoutines(clubSquad);
+  const pack = serializeSetPiecePackFmf(summary.routines, 'Audit FC');
+  const parsed = parseFmfV8Archive(pack.bytes);
+  const audited = auditImportedFmfRoutine(parsed, [...clubSquad, trialist], pack.filename);
+
+  assert.doesNotMatch(JSON.stringify(audited), /Trialist Ace/);
+});

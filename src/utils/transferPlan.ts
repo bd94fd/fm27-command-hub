@@ -1,7 +1,7 @@
 import { PlayerRecord } from '../types/fm27';
 import { getPositionGroup, PositionGroupFilter } from './squadViewHelpers';
 import { FinanceScenarioProjection, projectFinanceScenario } from './financeScenarios';
-import { resolveClubWeeklyWageShare } from './loanSemantics';
+import { isActiveClubPlayer, resolveClubWeeklyWageShare } from './loanSemantics';
 
 export type PlanMoveKind = 'sign' | 'sell' | 'release' | 'wage';
 
@@ -132,16 +132,17 @@ export function buildPlanImpact(
   let feeIn = 0;
   let feeOut = 0;
 
+  const activeSquad = squad.filter((p) => isActiveClubPlayer(p));
   const depthBefore = new Map<PlanPositionGroup, number>();
   const depthAfter = new Map<PlanPositionGroup, number>();
-  for (const player of squad) {
+  for (const player of activeSquad) {
     const group = getPositionGroup(player.position);
     depthBefore.set(group, (depthBefore.get(group) ?? 0) + 1);
     depthAfter.set(group, (depthAfter.get(group) ?? 0) + 1);
   }
 
   for (const move of moves) {
-    const player = findPlayer(squad, move.playerId);
+    const player = findPlayer(activeSquad, move.playerId);
     const stale = move.kind !== 'sign' && move.playerId !== null && player === null;
     let wageDelta = 0;
     let moveFeeIn = 0;
@@ -205,8 +206,11 @@ export function buildPlanImpact(
     });
   }
 
-  const squadWageBefore = squad.reduce((sum, player) => sum + resolvePlayerWeeklyWage(player), 0);
-  const squadSizeBefore = squad.length;
+  const squadWageBefore = activeSquad.reduce(
+    (sum, player) => sum + resolvePlayerWeeklyWage(player),
+    0,
+  );
+  const squadSizeBefore = activeSquad.length;
   const squadSizeAfter = Math.max(
     0,
     squadSizeBefore +

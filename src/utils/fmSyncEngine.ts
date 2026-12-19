@@ -4,6 +4,7 @@ import { isGoalkeeperPlayer } from './goalkeeperHelpers';
 import { isSurplusPlayer } from './fm27RoleMatcher';
 import { readValidAttribute } from './attributeValidity';
 import { MISSING_VALUE } from './formatting';
+import { isActiveClubPlayer } from './loanSemantics';
 export { computeCompetitiveSummary } from './competitiveSummary';
 
 function formatAttrDisplay(value: number | null | undefined): string {
@@ -166,8 +167,10 @@ export interface UncappedSetPieceSpecialists {
  */
 export function rankPenaltyTakers(players: PlayerRecord[]): PenaltyTakerRanking[] {
   if (!players || players.length === 0) return [];
-  const outfield = players.filter((p) => !isGoalkeeperPlayer(p));
-  const pool = outfield.length > 0 ? outfield : players;
+  const activePlayers = players.filter((p) => isActiveClubPlayer(p));
+  if (activePlayers.length === 0) return [];
+  const outfield = activePlayers.filter((p) => !isGoalkeeperPlayer(p));
+  const pool = outfield.length > 0 ? outfield : activePlayers;
 
   const scored = pool.map((p) => {
     const penalties = readAttr(p, 'penalties') ?? readAttr(p, 'finishing');
@@ -239,7 +242,7 @@ function buildUncappedSetPieceRankingBundle(players: PlayerRecord[]) {
   };
 
   const allOutfield = (players || []).filter(
-    (p) => !isGoalkeeperPlayer(p) && p.status !== 'Injured',
+    (p) => isActiveClubPlayer(p) && !isGoalkeeperPlayer(p) && p.status !== 'Injured',
   );
   if (allOutfield.length === 0) {
     const e: PlayerRecord[] = [];

@@ -25,6 +25,11 @@ import {
 } from './contractExpiryHelper';
 import { classifyPositionGroup } from './positionGroup';
 import {
+  parseFmPositions,
+  parseFmPositionSet,
+  type CanonicalFmPositionCode,
+} from './fmPositionParser';
+import {
   canRenewPlayerContract,
   isActiveClubPlayer,
   isIncomingLoanPlayer,
@@ -304,29 +309,41 @@ function getBucketFamiliarity(p: PlayerRecord, code: PositionBucketCode): number
   }
 }
 
+const BUCKET_CANONICAL_CODES: Readonly<
+  Record<PositionBucketCode, readonly CanonicalFmPositionCode[]>
+> = {
+  GK: ['GK'],
+  CB: ['DC'],
+  RB: ['DR', 'WBR'],
+  LB: ['DL', 'WBL'],
+  DM: ['DM'],
+  CM: ['MC'],
+  AM: ['AMC'],
+  W: ['AMR', 'AML', 'MR', 'ML'],
+  ST: ['ST'],
+};
+
+const CANONICAL_CODE_TO_BUCKET: Readonly<Record<CanonicalFmPositionCode, PositionBucketCode>> = {
+  GK: 'GK',
+  DC: 'CB',
+  DR: 'RB',
+  WBR: 'RB',
+  DL: 'LB',
+  WBL: 'LB',
+  DM: 'DM',
+  MC: 'CM',
+  AMC: 'AM',
+  AMR: 'W',
+  AML: 'W',
+  MR: 'W',
+  ML: 'W',
+  ST: 'ST',
+};
+
 function matchesPositionText(posUpper: string, code: PositionBucketCode): boolean {
-  switch (code) {
-    case 'GK':
-      return posUpper.includes('GK');
-    case 'CB':
-      return /\bD\s*\([RLC]*C[RLC]*\)|\bDC\b|\bCB\b/.test(posUpper);
-    case 'RB':
-      return /\b(D|WB)\s*\([RLC]*R[RLC]*\)|\bDR\b|\bWBR\b|\bRB\b/.test(posUpper);
-    case 'LB':
-      return /\b(D|WB)\s*\([RLC]*L[RLC]*\)|\bDL\b|\bWBL\b|\bLB\b/.test(posUpper);
-    case 'DM':
-      return /\bDM\b/.test(posUpper);
-    case 'CM':
-      return /\bMC\b|\bCM\b|(?<!A)\bM\s*\([RLC]*C/.test(posUpper);
-    case 'AM':
-      return /\bAMC\b|\bAM\s*\([RLC]*C/.test(posUpper);
-    case 'W':
-      return /\b(M|AM)\s*\([RLC]*[RL][RLC]*\)|\bAMR\b|\bAML\b|\bMR\b|\bML\b|\bRW\b|\bLW\b/.test(
-        posUpper,
-      );
-    case 'ST':
-      return /\bST\b|\bSTC\b|\bCF\b/.test(posUpper);
-  }
+  const parsed = parseFmPositionSet(posUpper);
+  if (parsed.size === 0) return false;
+  return BUCKET_CANONICAL_CODES[code].some((canonical) => parsed.has(canonical));
 }
 
 function matchesPositionBucket(p: PlayerRecord, code: PositionBucketCode): boolean {
@@ -334,7 +351,7 @@ function matchesPositionBucket(p: PlayerRecord, code: PositionBucketCode): boole
   if (fam !== null) {
     return fam >= 15;
   }
-  return matchesPositionText((p.position || '').toUpperCase(), code);
+  return matchesPositionText(p.position || '', code);
 }
 
 /**
@@ -342,8 +359,9 @@ function matchesPositionBucket(p: PlayerRecord, code: PositionBucketCode): boole
  * players are never double-counted as separate bodies across multiple positional lists.
  */
 export function resolvePrimaryPositionBucket(p: PlayerRecord): PositionBucketCode {
-  const posUpper = (p.position || '').toUpperCase();
-  const primaryToken = (posUpper.split(/[,/]/)[0] || posUpper).trim();
+  const parsedCodes = parseFmPositions(p.position);
+  const primaryBucketFromText =
+    parsedCodes.length > 0 ? CANONICAL_CODE_TO_BUCKET[parsedCodes[0]] : null;
 
   // 1. Check natural/highest familiarity ratings when available
   let bestCode: PositionBucketCode | null = null;
@@ -352,7 +370,7 @@ export function resolvePrimaryPositionBucket(p: PlayerRecord): PositionBucketCod
   for (const code of BUCKET_ORDER) {
     const fam = getBucketFamiliarity(p, code);
     if (fam === null || fam <= 0) continue;
-    const matchesPrimaryToken = matchesPositionText(primaryToken, code) ? 1 : 0;
+    const matchesPrimaryToken = primaryBucketFromText === code ? 1 : 0;
     // Small tie-break bonus (0.5) if this bucket is listed first in p.position
     const weighted = fam + matchesPrimaryToken * 0.5;
     if (weighted > bestScore) {
@@ -365,18 +383,9 @@ export function resolvePrimaryPositionBucket(p: PlayerRecord): PositionBucketCod
     return bestCode;
   }
 
-  // 2. Fall back to the FIRST position token in p.position
-  for (const code of BUCKET_ORDER) {
-    if (matchesPositionText(primaryToken, code)) {
-      return code;
-    }
-  }
-
-  // 3. Fall back to full p.position string
-  for (const code of BUCKET_ORDER) {
-    if (matchesPositionText(posUpper, code)) {
-      return code;
-    }
+  // 2. Fall back to the FIRST canonical position code in p.position
+  if (primaryBucketFromText !== null) {
+    return primaryBucketFromText;
   }
 
   return bestCode ?? 'CM';
@@ -402,21 +411,19 @@ export function computeDynamicSquadTierBenchmarks(
   players: PlayerRecord[],
   divisionBenchmarks?: DivisionBenchmarks | null,
 ): DynamicSquadTierBenchmarks {
-  const paidWages = players
+  const activePlayers = players.filter((p) => isActiveClubPlayer(p));
+  const paidWages = activePlayers
     .map((p) => resolveClubWeeklyWageShare(p) ?? 0)
     .filter((w) => w > 0)
     .sort((a, b) => a - b);
-  const abilities = players.map((p) => p.ability || 2.5).sort((a, b) => a - b);
+  const abilities = activePlayers.map((p) => p.ability || 2.5).sort((a, b) => a - b);
 
   const medianPaidWeeklyWage = percentileValue(paidWages, 0.5, 200);
   const p75PaidWeeklyWage = percentileValue(paidWages, 0.75, 350);
   const p75AbilityStars = percentileValue(abilities, 0.75, 3.5);
 
   // Squad-relative First-Team ability benchmarks from active squad players (including incoming loans)
-  const activeAbilitiesDesc = players
-    .filter((p) => isActiveClubPlayer(p))
-    .map((p) => p.ability || 2.5)
-    .sort((a, b) => b - a);
+  const activeAbilitiesDesc = [...abilities].reverse();
   const top11 = activeAbilitiesDesc.slice(0, Math.min(11, activeAbilitiesDesc.length));
   const squadBestAbility = top11[0] ?? 4.0;
   const top11AvgAbility =
@@ -430,12 +437,12 @@ export function computeDynamicSquadTierBenchmarks(
   const firstTeamRotationFloor = Number(Math.max(2.5, firstTeamStarterFloor - 0.5).toFixed(1));
 
   const divisionDeficits: string[] = [];
-  if (divisionBenchmarks?.byPositionGroup && players.length > 0) {
+  if (divisionBenchmarks?.byPositionGroup && activePlayers.length > 0) {
     const groups: Array<'GK' | 'DEF' | 'MID' | 'FWD'> = ['GK', 'DEF', 'MID', 'FWD'];
     for (const grp of groups) {
       const divGrp = divisionBenchmarks.byPositionGroup[grp];
       if (!divGrp || divGrp.sampleSize === 0) continue;
-      const grpPlayers = players.filter((p) => classifyPositionGroup(p.position) === grp);
+      const grpPlayers = activePlayers.filter((p) => classifyPositionGroup(p.position) === grp);
       if (grpPlayers.length === 0) continue;
 
       const checkKey: keyof PlayerRecord['attributes'] =

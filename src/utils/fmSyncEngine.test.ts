@@ -519,3 +519,106 @@ test('R558: thin squad with 5 healthy outfielders, 1 GK, and 1 injured striker s
   assert.equal(noOutfield.routines.length, 0);
   assert.equal(noOutfield.aerialThreats.length, 0);
 });
+
+test('R560: buildDynamicSetPieceRoutines, rankSetPieceSpecialists, and rankPenaltyTakers exclude trialists even on thin squads', () => {
+  const makePlayer = (
+    id: string,
+    name: string,
+    position: string,
+    attrVal: number,
+    overrides: Partial<PlayerRecord> = {},
+  ): PlayerRecord => ({
+    id,
+    number: 1,
+    name,
+    position,
+    apps: '10',
+    minutes: 900,
+    rating: 7.0,
+    goals: 2,
+    xG: 1.5,
+    xGPer90: 0.15,
+    assists: 1,
+    xA: 1.0,
+    xAPer90: 0.1,
+    drbPer90: 1.0,
+    prPassesPer90: 3.0,
+    hdrPct: 60,
+    intPer90: 1.5,
+    tckPct: 75,
+    personality: 'Balanced',
+    age: 24,
+    ability: 3.5,
+    potential: 4.0,
+    condition: 95,
+    expires: '2028-06-30',
+    nation: 'Belgium',
+    wagePw: 1000,
+    status: 'Starter',
+    ipRole: 'Central Midfielder',
+    oopRole: 'Screening Central Midfielder',
+    attributes: {
+      pace: attrVal,
+      acceleration: attrVal,
+      stamina: attrVal,
+      jumpingReach: attrVal,
+      determination: attrVal,
+      passing: attrVal,
+      finishing: attrVal,
+      tackling: attrVal,
+      firstTouch: attrVal,
+      decisions: attrVal,
+      workRate: attrVal,
+      offTheBall: attrVal,
+      heading: attrVal,
+      bravery: attrVal,
+      corners: attrVal,
+      crossing: attrVal,
+      technique: attrVal,
+      positioning: attrVal,
+      marking: attrVal,
+      freeKicks: attrVal,
+      longShots: attrVal,
+      composure: attrVal,
+      longThrows: attrVal,
+      strength: attrVal,
+      balance: attrVal,
+      penalties: attrVal,
+    },
+    notes: '',
+    ...overrides,
+  });
+
+  // Fewer than 6 outfielders to ensure the thin-squad fallback pool also excludes trialists
+  const thinSquadWithTrialist: PlayerRecord[] = [
+    makePlayer('t1', 'Super Trialist', 'ST (C)', 20, { onTrial: true }),
+    makePlayer('o1', 'Club One', 'D (C)', 13),
+    makePlayer('o2', 'Club Two', 'D (L)', 12, { preferredFoot: 'Left' }),
+    makePlayer('o3', 'Loanee Three', 'M (C)', 14, { onLoan: true }),
+  ];
+
+  const summary = buildDynamicSetPieceRoutines(thinSquadWithTrialist);
+  const uncapped = rankSetPieceSpecialists(thinSquadWithTrialist);
+  const penalties = rankPenaltyTakers(thinSquadWithTrialist);
+  const bestPen = pickBestPenaltyTaker(thinSquadWithTrialist);
+
+  assert.doesNotMatch(JSON.stringify(summary), /Super Trialist/);
+  assert.doesNotMatch(JSON.stringify(uncapped), /Super Trialist/);
+  assert.equal(
+    penalties.some((p) => p.name === 'Super Trialist'),
+    false,
+  );
+  assert.equal(bestPen?.name, 'Loanee Three', 'Incoming loan player must remain eligible');
+
+  // Trialist-only squad returns empty summary cleanly
+  const trialistOnly = buildDynamicSetPieceRoutines([
+    makePlayer('t1', 'Super Trialist', 'ST (C)', 20, { onTrial: true }),
+  ]);
+  assert.equal(trialistOnly.routines.length, 0);
+  assert.equal(trialistOnly.aerialThreats.length, 0);
+  assert.equal(trialistOnly.penaltyTakers.length, 0);
+  assert.equal(
+    rankPenaltyTakers([makePlayer('t1', 'Super Trialist', 'ST (C)', 20, { onTrial: true })]).length,
+    0,
+  );
+});

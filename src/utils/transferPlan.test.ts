@@ -410,3 +410,36 @@ test('R480: Transfer Plan resolves incoming loan wage shares, zero-cost loans, a
   assert.equal(impact.moves[1].wageDeltaWeekly, 0);
   assert.equal(impact.moves[2].wageDeltaWeekly, 0);
 });
+
+test('R560: buildPlanImpact produces identical squadSizeBefore, depthBefore, and depthAfter with or without trialists', () => {
+  const activeSquad: PlayerRecord[] = [
+    makePlayer({ id: 'gk-1', name: 'Club GK', position: 'GK', wagePw: 1_000 }),
+    makePlayer({ id: 'def-1', name: 'Club CB', position: 'DC', wagePw: 1_200 }),
+    makePlayer({ id: 'mid-1', name: 'Loan CM', position: 'MC', wagePw: 1_500, onLoan: true }),
+    makePlayer({ id: 'fwd-1', name: 'Club ST', position: 'ST', wagePw: 1_800 }),
+  ];
+  const trialists: PlayerRecord[] = [
+    makePlayer({ id: 'tr-1', name: 'Trialist GK', position: 'GK', wagePw: 2_000, onTrial: true }),
+    makePlayer({ id: 'tr-2', name: 'Trialist CB', position: 'DC', wagePw: 2_000, onTrial: true }),
+    makePlayer({ id: 'tr-3', name: 'Trialist ST', position: 'ST', wagePw: 2_000, onTrial: true }),
+  ];
+
+  const moves: PlanMove[] = [
+    move({ kind: 'sign', playerName: 'New Mid', position: 'MID', wagePw: 900, fee: 50_000 }),
+    move({
+      kind: 'sell',
+      playerName: 'Club ST',
+      playerId: 'fwd-1',
+      position: 'FWD',
+      fee: 100_000,
+    }),
+  ];
+
+  const baseline = buildPlanImpact(activeSquad, moves, finance);
+  const withTrialists = buildPlanImpact([...activeSquad, ...trialists], moves, finance);
+
+  assert.equal(withTrialists.squadSizeBefore, 4);
+  assert.equal(withTrialists.squadSizeBefore, baseline.squadSizeBefore);
+  assert.equal(withTrialists.squadSizeAfter, baseline.squadSizeAfter);
+  assert.deepEqual(withTrialists.depth, baseline.depth);
+});

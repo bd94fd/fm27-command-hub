@@ -228,3 +228,66 @@ test('R548: buildSeasonRecapReport breaks equal-margin biggestWin ties by prefer
   assert.ok(goalsAward);
   assert.equal(goalsAward.winnerName, '4-1 vs GoalFest FC (H)');
 });
+
+test('R560: buildSeasonRecapReport excludes trialists from all five player awards while keeping incoming loans eligible', () => {
+  const trialist = mkPlayer({
+    id: 'trial-star',
+    name: 'Trialist Wonderkid',
+    position: 'ST (C)',
+    age: 19,
+    minutes: 900,
+    rating: 8.5,
+    goals: 25,
+    xG: 8.0,
+    assists: 10,
+    wagePw: 100,
+    onTrial: true,
+  });
+  const loanee = mkPlayer({
+    id: 'loan-star',
+    name: 'Incoming Loanee',
+    position: 'AM (C)',
+    age: 20,
+    minutes: 600,
+    rating: 7.45,
+    goals: 9,
+    xG: 5.5,
+    assists: 6,
+    wagePw: 400,
+    onLoan: true,
+  });
+  const permanent = mkPlayer({
+    id: 'perm-1',
+    name: 'Club Midfielder',
+    position: 'M (C)',
+    age: 26,
+    minutes: 800,
+    rating: 7.2,
+    goals: 4,
+    xG: 3.8,
+    assists: 5,
+    wagePw: 500,
+  });
+
+  const report = buildSeasonRecapReport({
+    clubName: 'KVV Zelzate',
+    saveDate: '2027-05-15',
+    players: [trialist, loanee, permanent],
+    matches: [
+      mkMatch({ id: 'm1', result: 'W', score: '2-0' }),
+      mkMatch({ id: 'm2', result: 'W', score: '3-1' }),
+    ],
+  });
+
+  const playerAwardIds = ['pots', 'ypots', 'top_scorer', 'clinical', 'best_value'] as const;
+  for (const awardId of playerAwardIds) {
+    const award = report.awards.find((a) => a.id === awardId);
+    assert.ok(award, `Expected ${awardId} award to be present for active club players`);
+    assert.notEqual(award.playerId, 'trial-star', `Trialist must never win ${awardId}`);
+    assert.equal(
+      award.playerId,
+      'loan-star',
+      `Incoming loanee should remain eligible for ${awardId}`,
+    );
+  }
+});
