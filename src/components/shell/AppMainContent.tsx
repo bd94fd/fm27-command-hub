@@ -906,6 +906,11 @@ export function AppMainContent(props: AppMainContentProps) {
                 activeTransferOffers={
                   hydratedFmSave?.decodedPayload?.activeTransferOffers ?? EMPTY_ARRAY
                 }
+                agreedDeals={
+                  hydratedFmSave?.agreedDeals ??
+                  hydratedFmSave?.decodedPayload?.agreedDeals ??
+                  EMPTY_ARRAY
+                }
                 competitionRules={competitionRules}
                 divisionBenchmarks={hydratedFmSave?.divisionBenchmarks ?? null}
                 governance={liveGovernance ?? hydratedFmSave?.governance ?? null}

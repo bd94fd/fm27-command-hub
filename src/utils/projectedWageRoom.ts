@@ -14,6 +14,7 @@
  */
 
 import type { PlayerRecord } from '../types/fm27';
+import type { AgreedIncomingDeal } from '../types/fmSave';
 import { formatWeeklyAmount } from './clubFinances';
 import {
   EXPIRING_CONTRACT_WINDOW_MONTHS,
@@ -40,6 +41,7 @@ export interface ProjectedWageRoomInput {
       | 'loanDetails'
     >
   >;
+  agreedDeals?: ReadonlyArray<AgreedIncomingDeal> | null;
   saveDate?: string | null;
   wagePayrollWeekly: number | null;
   wageBudgetWeekly: number | null;
@@ -69,6 +71,10 @@ export interface ProjectedWageRoomSummary {
   expiringMissingWageCount: number;
   expiringReliefWeekly: number;
   expiringReliefLabel: string;
+  agreedIncomingCount: number;
+  agreedIncomingWeekly: number;
+  agreedIncomingLabel: string;
+  agreedIncomingDeals: AgreedIncomingDeal[];
   projectedWageRoomWeekly: number | null;
   projectedWageRoomLabel: string;
   projectedMonthlyNetAfterLabel: string | null;
@@ -126,6 +132,23 @@ export function buildProjectedWageRoomSummary(
 
   earners.sort((a, b) => b.wagePw - a.wagePw || a.monthsLeft - b.monthsLeft);
 
+  const agreedIncomingDeals = Array.isArray(input.agreedDeals)
+    ? input.agreedDeals.filter((d): d is AgreedIncomingDeal => Boolean(d && d.playerName))
+    : [];
+  const agreedIncomingCount = agreedIncomingDeals.length;
+  const agreedIncomingWeekly = agreedIncomingDeals.reduce(
+    (sum, d) =>
+      sum +
+      (typeof d.weeklyWage === 'number' && Number.isFinite(d.weeklyWage) && d.weeklyWage > 0
+        ? Math.round(d.weeklyWage)
+        : 0),
+    0,
+  );
+  const agreedIncomingLabel =
+    agreedIncomingWeekly > 0
+      ? `-${formatWeeklyAmount(agreedIncomingWeekly, currencySymbol)}`
+      : formatWeeklyAmount(0, currencySymbol);
+
   const hasBudgetAndPayroll =
     typeof input.wageBudgetWeekly === 'number' &&
     Number.isFinite(input.wageBudgetWeekly) &&
@@ -133,6 +156,9 @@ export function buildProjectedWageRoomSummary(
     typeof input.wagePayrollWeekly === 'number' &&
     Number.isFinite(input.wagePayrollWeekly) &&
     input.wagePayrollWeekly >= 0;
+
+  // Net weekly wage change: agreed incoming commitments add payroll, expiring leavers relieve payroll.
+  const netWageDeltaWeekly = agreedIncomingWeekly - expiringReliefWeekly;
 
   // Delegate cashflow + wage headroom projection to the single finance scenario engine.
   const scenario = projectFinanceScenario({
@@ -144,7 +170,8 @@ export function buildProjectedWageRoomSummary(
     currencySymbol,
     deltas: {
       // Negative wage delta = wage saving -> moves monthly net UP and headroom UP.
-      wageDeltaWeekly: -expiringReliefWeekly,
+      // Positive wage delta = incoming commitment -> moves monthly net DOWN and headroom DOWN.
+      wageDeltaWeekly: netWageDeltaWeekly,
       transferFeeOut: 0,
       transferFeeIn: 0,
       sponsorshipDeltaAnnual: 0,
@@ -159,13 +186,18 @@ export function buildProjectedWageRoomSummary(
     scenario.wageHeadroomAfterWeekly !== null
       ? scenario.wageHeadroomAfterWeekly
       : currentWageRoomWeekly !== null
-        ? Math.round(currentWageRoomWeekly + expiringReliefWeekly)
+        ? Math.round(currentWageRoomWeekly + expiringReliefWeekly - agreedIncomingWeekly)
         : null;
 
   const expiringReliefLabel =
     expiringReliefWeekly > 0
       ? `+${formatWeeklyAmount(expiringReliefWeekly, currencySymbol)}`
       : formatWeeklyAmount(0, currencySymbol);
+
+  const unbankedNote =
+    agreedIncomingCount > 0
+      ? `Includes ${agreedIncomingCount} decoded agreed incoming ${agreedIncomingCount === 1 ? 'deal' : 'deals'} (${agreedIncomingLabel} committed). Expiring relief remains unbanked until departures complete.`
+      : 'Unbanked until contracts expire or players leave — FM27 saves do not decode agreed future incoming deals, so do not spend projected relief early.';
 
   return {
     available: hasBudgetAndPayroll,
@@ -178,20 +210,27 @@ export function buildProjectedWageRoomSummary(
     expiringMissingWageCount,
     expiringReliefWeekly: Math.round(expiringReliefWeekly),
     expiringReliefLabel,
+    agreedIncomingCount,
+    agreedIncomingWeekly: Math.round(agreedIncomingWeekly),
+    agreedIncomingLabel,
+    agreedIncomingDeals,
     projectedWageRoomWeekly,
     projectedWageRoomLabel: formatHeadroomRoomLabel(projectedWageRoomWeekly, currencySymbol),
     projectedMonthlyNetAfterLabel:
-      scenario.available && expiringReliefWeekly > 0 ? scenario.monthlyNetAfterLabel : null,
+      scenario.available && (expiringReliefWeekly > 0 || agreedIncomingWeekly > 0)
+        ? scenario.monthlyNetAfterLabel
+        : null,
     topExpiringEarners: earners.slice(0, 3),
-    unbankedNote:
-      'Unbanked until contracts expire or players leave — FM27 saves do not decode agreed future incoming deals, so do not spend projected relief early.',
+    unbankedNote,
   };
 }
 
 export function formatProjectedWageRoomForAnalyst(
   summary: ProjectedWageRoomSummary,
 ): string | null {
-  if (!summary.available || summary.expiringCount === 0) return null;
+  if (!summary.available || (summary.expiringCount === 0 && summary.agreedIncomingCount === 0)) {
+    return null;
+  }
   const missingNote =
     summary.expiringMissingWageCount > 0
       ? `, ${summary.expiringMissingWageCount} without listed wage excluded`
@@ -200,5 +239,19 @@ export function formatProjectedWageRoomForAnalyst(
     summary.topExpiringEarners.length > 0
       ? ` (top: ${summary.topExpiringEarners.map((e) => `${e.name} ${e.wageLabel}`).join(', ')})`
       : '';
+  if (summary.agreedIncomingCount > 0) {
+    const dealList = summary.agreedIncomingDeals
+      .slice(0, 4)
+      .map((d) => {
+        const wageTxt =
+          typeof d.weeklyWage === 'number' && d.weeklyWage > 0
+            ? formatWeeklyAmount(d.weeklyWage, summary.currencySymbol)
+            : 'wage tbd';
+        const dateTxt = d.transferDate ? ` on ${d.transferDate}` : '';
+        return `${d.playerName} (${d.dealType}, ${wageTxt}${dateTxt})`;
+      })
+      .join(', ');
+    return `Wage Room Outlook (≤${summary.maxMonths}m Expiring + Agreed Incoming): Current ${summary.currentWageRoomLabel} | Expiring ${summary.expiringCount} (${summary.expiringReliefLabel} unbanked relief${missingNote}) | Agreed Incoming ${summary.agreedIncomingCount} (${summary.agreedIncomingLabel} committed: ${dealList}) | Projected: ${summary.projectedWageRoomLabel}${topNames}. Do not spend unbanked wage relief early.`;
+  }
   return `Wage Room Outlook (≤${summary.maxMonths}m Expiring): Current ${summary.currentWageRoomLabel} | Projected after ${summary.expiringCount} expiring contracts (${summary.expiringReliefLabel} unbanked relief${missingNote}): ${summary.projectedWageRoomLabel}${topNames}. Do not spend unbanked wage relief; future incoming deals are not decoded in FM27 saves.`;
 }

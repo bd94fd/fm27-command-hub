@@ -172,11 +172,64 @@ export interface DivisionPositionBenchmark {
   medianAttributes: Record<string, number>;
 }
 
+export interface RivalPlayerKeyAttribute {
+  key: string;
+  label: string;
+  value: number;
+}
+
+export interface RivalPlayerSummary {
+  uid: number;
+  name: string;
+  position: string;
+  positionGroup: 'GK' | 'DEF' | 'MID' | 'FWD';
+  age: number | null;
+  abilityStars?: number | null;
+  wagePw: number | null;
+  marketValue?: number | null;
+  contractEnd: string | null;
+  keyAttributes: RivalPlayerKeyAttribute[];
+}
+
+export interface DivisionClubSummary {
+  clubUid: number | null;
+  clubName: string;
+  reputation: number | null;
+  squadValue: number | null;
+  weeklyWageBill: number | null;
+  avgAge: number | null;
+  playerCount: number;
+  roster: RivalPlayerSummary[];
+}
+
+export interface AgreedIncomingDeal {
+  playerUid: number | null;
+  playerName: string;
+  position?: string | null;
+  age?: number | null;
+  fromClub?: string | null;
+  dealType: 'transfer' | 'loan';
+  weeklyWage: number | null;
+  transferDate: string | null;
+  contractEnd?: string | null;
+  transferFee?: number | null;
+}
+
+export interface CompactDivisionClubSnapshot {
+  clubUid: number | null;
+  clubName: string;
+  position?: number | null;
+  reputation?: number | null;
+  weeklyWageBill?: number | null;
+  roster?: RivalPlayerSummary[];
+}
+
 export interface DivisionBenchmarks {
   competitionName: string;
   scope: string;
   clubCount: number;
   byPositionGroup: Record<'GK' | 'DEF' | 'MID' | 'FWD', DivisionPositionBenchmark>;
+  clubSummaries?: DivisionClubSummary[];
 }
 
 export interface TacticInstructionSetting {

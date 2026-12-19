@@ -1,0 +1,181 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * R524: Lazy-loaded Relegated Club Raids tab panel for SaveSnapshotDiffPanel.
+ * Displays clubs relegated between two selected save snapshots alongside their
+ * visible bargain targets (strictly zero raw CA/PA).
+ */
+
+import React from 'react';
+import { BarChart3, TrendingDown } from 'lucide-react';
+import type { RelegatedClubRaidEntry, RelegatedClubRaidsReport } from '../utils/relegatedClubRaids';
+import {
+  formatStarRating,
+  formatWeeklyWage,
+  MISSING_VALUE,
+  type CurrencySymbol,
+} from '../utils/formatting';
+
+export interface RelegatedClubRaidsTabProps {
+  report: RelegatedClubRaidsReport;
+  fromDate: string;
+  toDate: string;
+  currencySymbol: CurrencySymbol;
+  onAskAnalystClub?: (club: RelegatedClubRaidEntry) => void;
+}
+
+export const RelegatedClubRaidsTab: React.FC<RelegatedClubRaidsTabProps> = ({
+  report,
+  fromDate,
+  toDate,
+  currencySymbol,
+  onAskAnalystClub,
+}) => {
+  if (!report.available) {
+    return (
+      <div className="p-4 text-xs text-slate-400 space-y-1">
+        <p className="font-semibold text-slate-200">
+          Relegated Club Raids unavailable for this pair
+        </p>
+        <p>{report.unavailableReason}</p>
+      </div>
+    );
+  }
+
+  if (report.relegatedClubs.length === 0) {
+    return (
+      <div className="p-4 text-xs text-slate-400">
+        No relegated clubs detected between {fromDate} and {toDate}
+        {report.fromDivisionName ? ` in ${report.fromDivisionName}` : ''}. Compare snapshots across
+        two seasons to surface relegated fire-sale targets.
+      </div>
+    );
+  }
+
+  return (
+    <div className="divide-y divide-slate-800/70">
+      <div className="px-4 py-2 flex flex-wrap items-center gap-3 text-xs text-slate-400">
+        <span className="inline-flex items-center gap-1.5 text-rose-400 font-semibold">
+          <TrendingDown aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+          <span>
+            {report.relegatedClubs.length} relegated{' '}
+            {report.relegatedClubs.length === 1 ? 'club' : 'clubs'}
+          </span>
+        </span>
+        <span className="font-mono tabular-nums text-emerald-400">
+          {report.totalTargets} visible bargain {report.totalTargets === 1 ? 'target' : 'targets'}
+        </span>
+        {report.fromDivisionName && <span>Division: {report.fromDivisionName}</span>}
+      </div>
+
+      {report.relegatedClubs.map((club) => (
+        <div key={`${club.clubUid ?? club.clubName}`} className="px-4 py-3 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-semibold text-white">{club.clubName}</span>
+              {club.previousPosition !== null && (
+                <span className="px-2 py-0.5 rounded-md text-xs font-mono bg-rose-500/15 text-rose-300 border border-rose-500/30">
+                  Finished #{club.previousPosition}
+                </span>
+              )}
+              {club.reputation !== null && (
+                <span className="text-xs font-mono tabular-nums text-slate-400">
+                  Rep {club.reputation.toLocaleString()}
+                </span>
+              )}
+              {club.weeklyWageBill !== null && club.weeklyWageBill > 0 && (
+                <span className="text-xs font-mono tabular-nums text-slate-400">
+                  Wages {formatWeeklyWage(club.weeklyWageBill, currencySymbol)}
+                </span>
+              )}
+            </div>
+
+            {onAskAnalystClub && (
+              <button
+                type="button"
+                onClick={() => onAskAnalystClub(club)}
+                className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              >
+                <BarChart3 aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+                <span>Scout Raid Targets</span>
+              </button>
+            )}
+          </div>
+
+          {club.targets.length === 0 ? (
+            <p className="text-xs text-slate-400">
+              No cached rival roster stored for {club.clubName} in the earlier snapshot.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <caption className="sr-only">
+                  {club.clubName} visible bargain transfer targets
+                </caption>
+                <thead className="text-slate-400 font-mono uppercase border-b border-slate-800">
+                  <tr>
+                    <th scope="col" className="py-1 px-2">
+                      Pos
+                    </th>
+                    <th scope="col" className="py-1 px-2">
+                      Player
+                    </th>
+                    <th scope="col" className="py-1 px-2 text-right">
+                      Age
+                    </th>
+                    <th scope="col" className="py-1 px-2 text-center">
+                      Stars
+                    </th>
+                    <th scope="col" className="py-1 px-2 text-right">
+                      Wage
+                    </th>
+                    <th scope="col" className="py-1 px-2 text-right">
+                      Contract
+                    </th>
+                    <th scope="col" className="py-1 px-2">
+                      Key 1-20
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/70">
+                  {club.targets.slice(0, 8).map((player) => (
+                    <tr key={`${club.clubName}-${player.uid}-${player.name}`}>
+                      <td className="py-1 px-2 font-mono font-semibold text-sky-400 whitespace-nowrap">
+                        {player.position}
+                      </td>
+                      <td className="py-1 px-2 font-medium text-slate-100 whitespace-nowrap">
+                        {player.name}
+                      </td>
+                      <td className="py-1 px-2 text-right font-mono tabular-nums text-slate-400">
+                        {player.age !== null ? player.age : MISSING_VALUE}
+                      </td>
+                      <td className="py-1 px-2 text-center font-mono tabular-nums text-amber-300 whitespace-nowrap">
+                        {typeof player.abilityStars === 'number'
+                          ? formatStarRating(player.abilityStars)
+                          : MISSING_VALUE}
+                      </td>
+                      <td className="py-1 px-2 text-right font-mono tabular-nums text-slate-300 whitespace-nowrap">
+                        {player.wagePw && player.wagePw > 0
+                          ? formatWeeklyWage(player.wagePw, currencySymbol)
+                          : MISSING_VALUE}
+                      </td>
+                      <td className="py-1 px-2 text-right font-mono tabular-nums text-slate-400 whitespace-nowrap">
+                        {player.contractEnd ?? MISSING_VALUE}
+                      </td>
+                      <td className="py-1 px-2 font-mono tabular-nums text-slate-300 whitespace-nowrap">
+                        {player.keyAttributes.length > 0
+                          ? player.keyAttributes.map((a) => `${a.label} ${a.value}`).join(' · ')
+                          : MISSING_VALUE}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+};

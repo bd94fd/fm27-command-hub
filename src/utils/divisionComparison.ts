@@ -11,12 +11,18 @@ import type { PlayerRecord } from '../types/fm27';
 import type {
   CompetitionRegistrationRules,
   DivisionBenchmarks,
+  DivisionClubSummary,
   LeagueTableRow,
 } from '../types/fmSave';
 import type { DecodedFmSavePayload } from './fmSaveHydrator';
 import { readPlayerAttribute } from './attributeValidity';
 import { FM27_ATTRIBUTE_LABELS, type PlayerAttributeKey } from './fm27AttributeRegistry';
-import { DEFAULT_CURRENCY_SYMBOL, formatWeeklyWage, type CurrencySymbol } from './formatting';
+import {
+  DEFAULT_CURRENCY_SYMBOL,
+  formatClubMoney,
+  formatWeeklyWage,
+  type CurrencySymbol,
+} from './formatting';
 import { classifyPositionGroup, type PositionGroup } from './positionGroup';
 
 export type LeagueComparisonScope = 'firstTeam' | 'startingXI';
@@ -91,6 +97,12 @@ export interface NormalizedStandingRow {
   isManagedClub: boolean;
   isNextOpponent: boolean;
   zone: StandingsZone;
+  reputation: number | null;
+  squadValue: number | null;
+  weeklyWageBill: number | null;
+  avgAge: number | null;
+  rosterCount: number;
+  hasRivalDrilldown: boolean;
 }
 
 export interface NormalizedStandingsResult {
@@ -334,18 +346,43 @@ function clubNamesMatch(a: string, b: string): boolean {
 }
 
 /**
+ * Finds the matching `DivisionClubSummary` for a standing row by UID first, then club name.
+ */
+export function findDivisionClubSummary(
+  row: Pick<NormalizedStandingRow, 'clubUid' | 'clubName'>,
+  divisionBenchmarks?: DivisionBenchmarks | null,
+): DivisionClubSummary | null {
+  const summaries = divisionBenchmarks?.clubSummaries;
+  if (!Array.isArray(summaries) || summaries.length === 0) return null;
+  if (typeof row.clubUid === 'number' && Number.isFinite(row.clubUid)) {
+    const byUid = summaries.find((s) => s.clubUid === row.clubUid);
+    if (byUid) return byUid;
+  }
+  const byName = summaries.find((s) => clubNamesMatch(s.clubName, row.clubName));
+  return byName ?? null;
+}
+
+/**
  * Normalizes `leagueStanding.rows` (or falls back to `leagueStanding.top5`) with
- * PPG, managed-club flag, next-opponent flag, and competition zone classification.
+ * PPG, managed-club flag, next-opponent flag, competition zone classification,
+ * and optional per-club reputation, squad value, weekly wages, and average age.
  */
 export function normalizeStandingRows(options: {
   leagueStanding: DecodedFmSavePayload['leagueStanding'] | null | undefined;
+  divisionBenchmarks?: DivisionBenchmarks | null;
   managedClubName?: string | null;
   managedClubUid?: number | null;
   nextOpponentName?: string | null;
   competitionRules?: CompetitionRegistrationRules | null;
 }): NormalizedStandingsResult {
-  const { leagueStanding, managedClubName, managedClubUid, nextOpponentName, competitionRules } =
-    options;
+  const {
+    leagueStanding,
+    divisionBenchmarks,
+    managedClubName,
+    managedClubUid,
+    nextOpponentName,
+    competitionRules,
+  } = options;
   if (!leagueStanding) {
     return { rows: [], isFallbackTop5: false, totalTeams: 0 };
   }
@@ -368,6 +405,33 @@ export function normalizeStandingRows(options: {
   const isOpponent = (rowClub: string, managed: boolean): boolean => {
     if (managed || !resolvedNextOpponent) return false;
     return clubNamesMatch(rowClub, resolvedNextOpponent);
+  };
+
+  const attachClubMeta = (clubUid: number | null, clubName: string) => {
+    const summary = findDivisionClubSummary({ clubUid, clubName }, divisionBenchmarks);
+    const rosterCount = summary?.roster?.length ?? 0;
+    return {
+      reputation:
+        summary && typeof summary.reputation === 'number' && Number.isFinite(summary.reputation)
+          ? summary.reputation
+          : null,
+      squadValue:
+        summary && typeof summary.squadValue === 'number' && Number.isFinite(summary.squadValue)
+          ? summary.squadValue
+          : null,
+      weeklyWageBill:
+        summary &&
+        typeof summary.weeklyWageBill === 'number' &&
+        Number.isFinite(summary.weeklyWageBill)
+          ? summary.weeklyWageBill
+          : null,
+      avgAge:
+        summary && typeof summary.avgAge === 'number' && Number.isFinite(summary.avgAge)
+          ? summary.avgAge
+          : null,
+      rosterCount,
+      hasRivalDrilldown: rosterCount > 0,
+    };
   };
 
   const rawRows: LeagueTableRow[] = Array.isArray(leagueStanding.rows) ? leagueStanding.rows : [];
@@ -394,6 +458,7 @@ export function normalizeStandingRows(options: {
         isManagedClub: managed,
         isNextOpponent: isOpponent(row.clubName, managed),
         zone: resolveStandingsZone(row.position, totalTeams, competitionRules),
+        ...attachClubMeta(row.clubUid, row.clubName),
       };
     });
     return { rows, isFallbackTop5: false, totalTeams };
@@ -423,12 +488,70 @@ export function normalizeStandingRows(options: {
         isManagedClub: managed,
         isNextOpponent: isOpponent(row.club, managed),
         zone: resolveStandingsZone(row.pos, totalTeams, competitionRules),
+        ...attachClubMeta(null, row.club),
       };
     });
     return { rows, isFallbackTop5: true, totalTeams };
   }
 
   return { rows: [], isFallbackTop5: false, totalTeams: leagueStanding.totalTeams || 0 };
+}
+
+/**
+ * Builds a Tactical Analyst handoff prompt for scouting a specific division rival
+ * using strictly visible club metrics, contract expiry dates, wages, and 1–20 attributes.
+ */
+export function buildRivalClubAnalystPrompt(options: {
+  managedClubName: string;
+  rival: DivisionClubSummary;
+  standing?: NormalizedStandingRow | null;
+  currencySymbol?: CurrencySymbol;
+}): string {
+  const {
+    managedClubName,
+    rival,
+    standing = null,
+    currencySymbol = DEFAULT_CURRENCY_SYMBOL,
+  } = options;
+  const parts: string[] = [`Scout division rival ${rival.clubName} for ${managedClubName}`];
+  const metaBits: string[] = [];
+  if (standing) {
+    metaBits.push(`#${standing.position} (${standing.points} pts, ${standing.played} GP)`);
+  }
+  if (typeof rival.reputation === 'number') {
+    metaBits.push(`Rep ${rival.reputation.toLocaleString()}`);
+  }
+  if (typeof rival.squadValue === 'number' && rival.squadValue > 0) {
+    metaBits.push(`Squad Value ${formatClubMoney(rival.squadValue, currencySymbol)}`);
+  }
+  if (typeof rival.weeklyWageBill === 'number' && rival.weeklyWageBill > 0) {
+    metaBits.push(`Wages ${formatWeeklyWage(rival.weeklyWageBill, currencySymbol)}`);
+  }
+  if (typeof rival.avgAge === 'number') {
+    metaBits.push(`Avg Age ${rival.avgAge.toFixed(1)}`);
+  }
+  if (metaBits.length > 0) {
+    parts.push(`(${metaBits.join(' · ')})`);
+  }
+  const keyPlayers = rival.roster
+    .slice(0, 6)
+    .map((p) => {
+      const attrTxt = p.keyAttributes.map((a) => `${a.label} ${a.value}`).join('/');
+      const wageTxt =
+        typeof p.wagePw === 'number' && p.wagePw > 0
+          ? formatWeeklyWage(p.wagePw, currencySymbol)
+          : '';
+      const expTxt = p.contractEnd ? `exp ${p.contractEnd}` : '';
+      return `${p.name} (${p.position}${p.age ? `, ${p.age}y` : ''}${wageTxt ? `, ${wageTxt}` : ''}${expTxt ? `, ${expTxt}` : ''}${attrTxt ? `, ${attrTxt}` : ''})`;
+    })
+    .join('; ');
+  if (keyPlayers) {
+    parts.push(`Key visible squad players: ${keyPlayers}.`);
+  }
+  parts.push(
+    'Highlight their tactical threats, weaknesses to exploit, and any realistic transfer or expiring-contract targets worth monitoring.',
+  );
+  return parts.join(' ');
 }
 
 /**

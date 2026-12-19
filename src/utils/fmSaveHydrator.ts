@@ -3,6 +3,7 @@ import { normalizeSponsorshipDeal } from './clubFinances';
 import {
   ActiveSuspensionRecord,
   ActiveTransferOffer,
+  AgreedIncomingDeal,
   BinaryForensicsSnapshot,
   ClubFacilitiesSummary,
   ClubGovernanceState,
@@ -313,6 +314,7 @@ export interface DecodedFmSavePayload {
   sponsorships?: SponsorshipDeal[];
   transferWindows?: TransferWindowInfo;
   activeTransferOffers?: ActiveTransferOffer[];
+  agreedDeals?: AgreedIncomingDeal[];
   competitionRules?: CompetitionRegistrationRules | Record<string, unknown>;
   selections?: Record<string, unknown>;
   setPieces?: Record<string, unknown>;
@@ -366,6 +368,8 @@ export interface HydratedSaveState {
   squadPlanner?: SquadPlannerSlot[];
   /** R158: sanitised Loans Out list (no raw CA/PA). */
   loansOut?: DecodedLoanedOutPlayer[];
+  /** R524: decoded agreed future incoming transfers/loans from contract.chain. */
+  agreedDeals?: AgreedIncomingDeal[];
   extractionWarnings: string[];
   fastSync: boolean;
   stepTimingsMs: Record<string, number>;
@@ -479,6 +483,7 @@ export function hydrateAppFromDecodedFmSave(
     ? decoded.squadPlanner
     : [];
   const loansOut = sanitizeLoansOut(decoded.loansOut);
+  const agreedDeals = sanitizeAgreedDeals(decoded.agreedDeals);
 
   return {
     updatedSquad: finalSquad,
@@ -513,6 +518,7 @@ export function hydrateAppFromDecodedFmSave(
     lastMatchTactic,
     squadPlanner,
     loansOut,
+    agreedDeals,
     extractionWarnings: mergedWarnings,
     fastSync: usedFastSync,
     stepTimingsMs:
@@ -529,8 +535,55 @@ export function hydrateAppFromDecodedFmSave(
         normalizeJobVacancy(vacancy, index, decoded.meta?.clubReputation ?? null),
       ),
       staffMarket: sanitizeStaffMarket(decoded.staffMarket),
+      agreedDeals,
     },
   };
+}
+
+/** Defensively strip any raw CA/PA fields from decoded agreed incoming deals. */
+export function sanitizeAgreedDeals(raw: unknown): AgreedIncomingDeal[] {
+  if (!Array.isArray(raw)) return [];
+  const out: AgreedIncomingDeal[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Record<string, unknown>;
+    const playerName = typeof rec.playerName === 'string' ? rec.playerName.trim() : '';
+    if (!playerName) continue;
+    const rawWage =
+      typeof rec.weeklyWage === 'number' && Number.isFinite(rec.weeklyWage) && rec.weeklyWage > 0
+        ? Math.round(rec.weeklyWage)
+        : null;
+    const rawFee =
+      typeof rec.transferFee === 'number' && Number.isFinite(rec.transferFee) && rec.transferFee > 0
+        ? Math.round(rec.transferFee)
+        : null;
+    const rawAge =
+      typeof rec.age === 'number' && Number.isFinite(rec.age) && rec.age >= 14 && rec.age <= 55
+        ? Math.round(rec.age)
+        : null;
+    out.push({
+      playerUid:
+        typeof rec.playerUid === 'number' && Number.isFinite(rec.playerUid) ? rec.playerUid : null,
+      playerName,
+      position:
+        typeof rec.position === 'string' && rec.position.trim() ? rec.position.trim() : null,
+      age: rawAge,
+      fromClub:
+        typeof rec.fromClub === 'string' && rec.fromClub.trim() ? rec.fromClub.trim() : null,
+      dealType: rec.dealType === 'loan' ? 'loan' : 'transfer',
+      weeklyWage: rawWage,
+      transferDate:
+        typeof rec.transferDate === 'string' && rec.transferDate.trim()
+          ? rec.transferDate.trim()
+          : null,
+      contractEnd:
+        typeof rec.contractEnd === 'string' && rec.contractEnd.trim()
+          ? rec.contractEnd.trim()
+          : null,
+      transferFee: rawFee,
+    });
+  }
+  return out;
 }
 
 /** Defensively strip any raw CA/PA fields from decoded Staff Market candidates. */

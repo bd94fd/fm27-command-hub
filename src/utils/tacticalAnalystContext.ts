@@ -659,9 +659,11 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
     decoded?.monthlyFinances ?? null,
     currencySymbol,
   );
+  const agreedDeals = decoded?.agreedDeals ?? hydratedFmSave?.agreedDeals ?? null;
   const projectedWageRoomLine = formatProjectedWageRoomForAnalyst(
     buildProjectedWageRoomSummary({
       players,
+      agreedDeals,
       saveDate,
       wagePayrollWeekly: decoded?.finances?.wagePayrollWeekly ?? null,
       wageBudgetWeekly: decoded?.finances?.wageBudgetWeekly ?? null,
@@ -1229,15 +1231,54 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
     (hydratedFmSave.governance.captaincy.captainUid != null ||
       hydratedFmSave.governance.captaincy.viceCaptainUid != null),
   );
-  const scopeLine = hasDecodedCaptaincy
-    ? `Scope (fmsave ${activeFmsaveVersion}): agreed future transfers/loans are not decoded — trust manager notes; captaincy armbands decoded from save.`
-    : `Scope (fmsave ${activeFmsaveVersion}): agreed future transfers/loans & captaincy armbands are not decoded in this save — trust manager notes.`;
+  const hasDecodedAgreedDeals = Array.isArray(agreedDeals) && agreedDeals.length > 0;
+  const scopeLine = hasDecodedAgreedDeals
+    ? hasDecodedCaptaincy
+      ? `Scope (fmsave ${activeFmsaveVersion}): agreed future transfers/loans (${agreedDeals.length}) and captaincy armbands decoded from save.`
+      : `Scope (fmsave ${activeFmsaveVersion}): agreed future transfers/loans (${agreedDeals.length}) decoded from save; captaincy armbands not decoded — trust manager notes.`
+    : hasDecodedCaptaincy
+      ? `Scope (fmsave ${activeFmsaveVersion}): no agreed future transfers/loans found in contract.chain — trust manager notes if any exist; captaincy armbands decoded from save.`
+      : `Scope (fmsave ${activeFmsaveVersion}): no agreed future transfers/loans found in contract.chain & captaincy armbands are not decoded in this save — trust manager notes.`;
   const calibrationLines: string[] = [
     `=== CLUB & LEAGUE LEVEL CALIBRATION + LOAN STRATEGY ===`,
     `Level: ${cal.clubTierLabel} | ${cal.standingContextLabel} | Starter Floor: ${transferAudit.tierBenchmarks.firstTeamStarterFloor.toFixed(1)}★ (Attrs >=${cal.starterAttrBaseline}/20, Standout >=${cal.standoutAttrBaseline}/20${cal.divisionMedianWeeklyWage ? `, DivMed ${currencySymbol}${cal.divisionMedianWeeklyWage}/wk` : ''})`,
     `Loans: In[${inLoanCodes}] · OutDev[${outDevNames} — Regular Starter + Recall] · WageRelief50-100%[${reliefNames}]`,
     scopeLine,
   ];
+  if (hasDecodedAgreedDeals) {
+    const dealSummary = agreedDeals
+      .slice(0, 5)
+      .map((d) => {
+        const wagePart =
+          typeof d.weeklyWage === 'number' && d.weeklyWage > 0
+            ? formatWeeklyWage(d.weeklyWage, currencySymbol)
+            : 'wage tbd';
+        const fromPart = d.fromClub ? ` from ${d.fromClub}` : '';
+        const datePart = d.transferDate ? ` (${d.transferDate})` : '';
+        return `${d.playerName} [${d.dealType}${fromPart}, ${wagePart}${datePart}]`;
+      })
+      .join(' | ');
+    calibrationLines.push(`Agreed Incoming Deals: ${dealSummary}`);
+  }
+  const rivalClubs = hydratedFmSave?.divisionBenchmarks?.clubSummaries ?? [];
+  if (rivalClubs.length > 0) {
+    const topRivals = [...rivalClubs]
+      .sort((a, b) => (b.weeklyWageBill ?? 0) - (a.weeklyWageBill ?? 0))
+      .slice(0, 4)
+      .map((c) => {
+        const repPart = c.reputation ? `Rep ${c.reputation}` : '';
+        const wagePart =
+          typeof c.weeklyWageBill === 'number' && c.weeklyWageBill > 0
+            ? formatWeeklyWage(c.weeklyWageBill, currencySymbol)
+            : '';
+        const agePart = typeof c.avgAge === 'number' ? `Age ${c.avgAge.toFixed(1)}` : '';
+        return `${c.clubName}(${[repPart, wagePart, agePart].filter(Boolean).join(', ')})`;
+      })
+      .join(' | ');
+    if (topRivals) {
+      calibrationLines.push(`Division Rival Financial Leaders: ${topRivals}`);
+    }
+  }
   if (transferAudit.tierBenchmarks.divisionDeficits.length > 0) {
     calibrationLines.push(
       `Div Gaps: ${transferAudit.tierBenchmarks.divisionDeficits.slice(0, 3).join(' | ')}`,

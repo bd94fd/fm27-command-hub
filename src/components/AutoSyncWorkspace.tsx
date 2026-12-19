@@ -2549,6 +2549,17 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                 startingXiIds={customSlots
                   .map((slot) => slot.playerId)
                   .filter((id): id is string => Boolean(id))}
+                agreedDeals={
+                  hydratedFmSave?.agreedDeals ?? hydratedFmSave?.decodedPayload?.agreedDeals ?? null
+                }
+                wagePayrollWeekly={
+                  hydratedFmSave?.decodedPayload?.finances?.wagePayrollWeekly ?? null
+                }
+                wageBudgetWeekly={
+                  hydratedFmSave?.decodedPayload?.finances?.wageBudgetWeekly ?? null
+                }
+                saveDate={hydratedFmSave?.saveDateLabel ?? null}
+                onOpenRelegatedRaids={() => setMobileHubView('journey')}
                 onAskAnalyst={(prompt) => {
                   setMobileHubView('chat');
                   void handleSendToAnalyst(undefined, prompt);

@@ -13,6 +13,8 @@ import type { DecodedFmSavePayload } from './fmSaveHydrator';
 import {
   buildDivisionComparison,
   buildLeagueReportAnalystPrompt,
+  buildRivalClubAnalystPrompt,
+  findDivisionClubSummary,
   normalizeStandingRows,
   resolveStandingsZone,
   selectCohortPlayers,
@@ -562,4 +564,117 @@ test('R406: selectCohortPlayers and buildDivisionComparison exclude onTrial play
     xiCohort.map((p) => p.id),
     ['fwd-perm'],
   );
+});
+
+test('R524: normalizeStandingRows joins clubSummaries financial metrics and buildRivalClubAnalystPrompt avoids CA/PA', () => {
+  const benchmarksWithClubs: DivisionBenchmarks = {
+    ...SAMPLE_BENCHMARKS,
+    clubSummaries: [
+      {
+        clubUid: 101,
+        clubName: 'Albion Rovers',
+        reputation: 7450,
+        squadValue: 18_500_000,
+        weeklyWageBill: 145_000,
+        avgAge: 24.8,
+        playerCount: 25,
+        roster: [
+          {
+            uid: 901,
+            name: 'Callum Ward',
+            position: 'ST',
+            positionGroup: 'FWD',
+            age: 23,
+            wagePw: 18_000,
+            contractEnd: '2029-06-30',
+            marketValue: 3_200_000,
+            abilityStars: 4.0,
+            keyAttributes: [
+              { key: 'finishing', label: 'Finishing', value: 16 },
+              { key: 'pace', label: 'Pace', value: 15 },
+              { key: 'composure', label: 'Composure', value: 14 },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+
+  const { rows } = normalizeStandingRows({
+    leagueStanding: {
+      competitionName: 'Premier Division',
+      position: 2,
+      totalTeams: 2,
+      played: 10,
+      won: 6,
+      drawn: 2,
+      lost: 2,
+      goalsFor: 18,
+      goalsAgainst: 10,
+      goalDiff: 8,
+      points: 20,
+      nextOpponentStanding: null,
+      top5: [],
+      rows: [
+        {
+          position: 1,
+          clubUid: 101,
+          clubName: 'Albion Rovers',
+          played: 10,
+          won: 8,
+          drawn: 1,
+          lost: 1,
+          goalsFor: 22,
+          goalsAgainst: 7,
+          goalDifference: 15,
+          points: 25,
+          form: ['W', 'W', 'D', 'W', 'W'],
+        },
+        {
+          position: 2,
+          clubUid: 102,
+          clubName: 'FC Northbridge',
+          played: 10,
+          won: 6,
+          drawn: 2,
+          lost: 2,
+          goalsFor: 18,
+          goalsAgainst: 10,
+          goalDifference: 8,
+          points: 20,
+          form: ['W', 'D', 'L', 'W', 'W'],
+        },
+      ],
+    },
+    divisionBenchmarks: benchmarksWithClubs,
+    managedClubName: 'FC Northbridge',
+    managedClubUid: 102,
+  });
+
+  assert.equal(rows[0].reputation, 7450);
+  assert.equal(rows[0].squadValue, 18_500_000);
+  assert.equal(rows[0].weeklyWageBill, 145_000);
+  assert.equal(rows[0].avgAge, 24.8);
+  assert.equal(rows[0].hasRivalDrilldown, true);
+  assert.equal(rows[1].hasRivalDrilldown, false);
+
+  const summary = findDivisionClubSummary(rows[0], benchmarksWithClubs);
+  assert.ok(summary);
+  assert.equal(summary.clubName, 'Albion Rovers');
+
+  const prompt = buildRivalClubAnalystPrompt({
+    managedClubName: 'FC Northbridge',
+    rival: summary,
+    standing: rows[0],
+    currencySymbol: '£',
+  });
+  assert.match(prompt, /Albion Rovers/);
+  assert.match(prompt, /Callum Ward/);
+  assert.doesNotMatch(prompt, /\b(CA|PA)\b/);
+
+  const drawerSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src/components/RivalSquadDrawer.tsx'),
+    'utf8',
+  );
+  assert.doesNotMatch(drawerSrc, /\bcurrent_ability\b|\bpotential_ability\b/);
 });

@@ -4,7 +4,7 @@ import { formatAiErrorMessage, parseJsonApiResponse } from '../utils/apiResponse
 import { captureEvent, classifyAiFailure } from '../utils/telemetry';
 import { InlineAiErrorBanner } from './InlineAiErrorBanner';
 import { SectionHeading } from './ui/SectionHeading';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -60,6 +60,14 @@ import {
 } from '../utils/analystCitations';
 import { ResponsiveChartFrame } from './charts/ResponsiveChartFrame';
 import { doesDateRangeSpanYears, formatShortChartDate } from './charts/chartScaleHelpers';
+import {
+  buildRelegatedClubRaidAnalystPrompt,
+  detectRelegatedClubRaids,
+} from '../utils/relegatedClubRaids';
+
+const RelegatedClubRaidsTab = lazy(() =>
+  import('./RelegatedClubRaidsTab').then((m) => ({ default: m.RelegatedClubRaidsTab })),
+);
 
 interface SaveSnapshotDiffPanelProps {
   /** Bumped whenever a new .fm save sync completes so the panel refreshes automatically */
@@ -80,10 +88,20 @@ interface SaveSnapshotDiffPanelProps {
   isLoadingSampleClub?: boolean;
   /** Optional preloaded snapshots used for deterministic SSR/unit rendering */
   initialSnapshots?: SaveHistoryPoint[];
+  /** Optional initial active diff tab (e.g. 'relegated_raids' from League Report handoff) */
+  initialTab?: DiffTab;
 }
 
-type DiffTab =
-  'summary' | 'sell_high' | 'risers' | 'fallers' | 'stats' | 'contracts' | 'arrivals' | 'departed';
+export type DiffTab =
+  | 'summary'
+  | 'sell_high'
+  | 'relegated_raids'
+  | 'risers'
+  | 'fallers'
+  | 'stats'
+  | 'contracts'
+  | 'arrivals'
+  | 'departed';
 type TimelineMetric = 'avgAbility' | 'totalWagePw' | 'xgDiff' | 'leaguePosition';
 
 export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
@@ -96,6 +114,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
   onTrySampleClub,
   isLoadingSampleClub = false,
   initialSnapshots,
+  initialTab = 'summary',
 }) => {
   const { currencySymbol } = useCurrency();
   const { isDemoMode, sessionResetNonce, storage: sessionStorage } = useWorkspaceSession();
@@ -123,7 +142,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
   const [toKey, setToKey] = useState<string>(
     () => initialPair?.latest.cacheKey ?? initialSnapshots?.[0]?.cacheKey ?? '',
   );
-  const [activeTab, setActiveTab] = useState<DiffTab>('summary');
+  const [activeTab, setActiveTab] = useState<DiffTab>(initialTab);
   const [timelineMetric, setTimelineMetric] = useState<TimelineMetric>('avgAbility');
 
   // AI Journey Briefing state (cached locally + auto-triggered once per uncached save pair)
@@ -228,6 +247,11 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
       progressionArchive: loadProgressionArchive(sessionStorage),
     });
   }, [fromSnapshot, toSnapshot, snapshots, sessionStorage]);
+
+  const relegatedRaids = useMemo(
+    () => detectRelegatedClubRaids(fromSnapshot, toSnapshot),
+    [fromSnapshot, toSnapshot],
+  );
 
   useEffect(() => {
     onJourneyReportChange?.(journey);
@@ -1258,6 +1282,11 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                         icon: ArrowDownRight,
                       },
                       {
+                        id: 'relegated_raids',
+                        label: `Relegated Club Raids (${relegatedRaids.relegatedClubs.length})`,
+                        icon: ArrowDownRight,
+                      },
+                      {
                         id: 'stats',
                         label: `Match Stat Deltas (${journey.playerStatDeltas.length})`,
                         icon: Sparkles,
@@ -1394,6 +1423,35 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                   </div>
                 ) : (
                   <div className="surface-recessed rounded-xl divide-y divide-slate-800/70 max-h-64 overflow-y-auto text-xs">
+                    {activeTab === 'relegated_raids' && (
+                      <Suspense
+                        fallback={
+                          <div className="p-4 text-xs text-slate-400">
+                            Loading relegated club raid targets…
+                          </div>
+                        }
+                      >
+                        <RelegatedClubRaidsTab
+                          report={relegatedRaids}
+                          fromDate={diff.fromDate}
+                          toDate={diff.toDate}
+                          currencySymbol={currencySymbol}
+                          onAskAnalystClub={
+                            onAskAnalyst
+                              ? (club) =>
+                                  onAskAnalyst(
+                                    buildRelegatedClubRaidAnalystPrompt({
+                                      managedClubName: toSnapshot?.clubName || 'Your Club',
+                                      club,
+                                      divisionName: relegatedRaids.fromDivisionName,
+                                      currencySymbol,
+                                    }),
+                                  )
+                              : undefined
+                          }
+                        />
+                      </Suspense>
+                    )}
                     {activeTab === 'sell_high' &&
                       (!sellHighDiff || sellHighDiff.entries.length === 0 ? (
                         <div className="p-4 text-slate-400">

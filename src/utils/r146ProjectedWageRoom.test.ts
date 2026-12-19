@@ -220,3 +220,63 @@ test('R146: HubFinancesPanel, RecruitmentHeader, and tacticalAnalystContext shar
     );
   }
 });
+
+test('R524: agreed incoming transfers and loans deduct from projected wage room and surface in analyst summary', () => {
+  const summary = buildProjectedWageRoomSummary({
+    saveDate: '15/09/2027',
+    wagePayrollWeekly: 10_000,
+    wageBudgetWeekly: 12_000, // currently +£2,000/wk under cap
+    balance: 200_000,
+    monthlyNet: -5_000,
+    players: [
+      {
+        id: '1',
+        name: 'Expiring Senior',
+        wagePw: 1_500,
+        expires: '30/06/2028',
+        onTrial: false,
+        onLoan: false,
+      },
+    ],
+    agreedDeals: [
+      {
+        playerUid: 501,
+        playerName: 'Jonas Lindholm',
+        position: 'ST',
+        age: 22,
+        fromClub: 'Aarhus GF',
+        dealType: 'transfer',
+        transferDate: '2028-07-01',
+        weeklyWage: 2_500,
+        transferFee: 750_000,
+      },
+      {
+        playerUid: 502,
+        playerName: 'Marco Bellini',
+        position: 'DC',
+        age: 20,
+        fromClub: 'Bologna',
+        dealType: 'loan',
+        transferDate: '2028-01-01',
+        weeklyWage: 1_200,
+      },
+    ],
+  });
+
+  assert.equal(summary.available, true);
+  assert.equal(summary.currentWageRoomWeekly, 2_000);
+  assert.equal(summary.expiringReliefWeekly, 1_500);
+  assert.equal(summary.agreedIncomingCount, 2);
+  assert.equal(summary.agreedIncomingWeekly, 3_700);
+  assert.equal(summary.agreedIncomingLabel, '-£3,700/wk');
+  // +2,000 + 1,500 expiring - 3,700 agreed incoming = -200 over cap
+  assert.equal(summary.projectedWageRoomWeekly, -200);
+  assert.equal(summary.projectedWageRoomLabel, '-£200/wk over cap');
+  assert.match(summary.unbankedNote, /2 decoded agreed incoming deal/);
+
+  const analystLine = formatProjectedWageRoomForAnalyst(summary);
+  assert.ok(analystLine);
+  assert.match(analystLine, /Agreed Incoming 2 \(-£3,700\/wk committed/);
+  assert.match(analystLine, /-£200\/wk over cap/);
+  assert.doesNotMatch(analystLine, /\b(CA|PA)\b/);
+});
