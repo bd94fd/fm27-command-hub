@@ -333,3 +333,43 @@ test('R387: multi-position player labels round-trip intact in v1 and v2 club sha
   assert.equal(v2Decoded.top[0].p, 'M/AM (C)');
   assert.equal(v2Decoded.top[1].p, 'D/WB (RL)');
 });
+
+test('R579: describeShareSummary only lists financial metrics when at least one financial field is present', () => {
+  const withoutFinances = buildClubSharePayloadV2({
+    clubName: 'KVV Zelzate',
+    saveDate: '11/08/2027',
+    players,
+    staff: [{ name: 'a' }],
+    finances: null,
+  });
+  const withoutLines = describeShareSummary(withoutFinances).join(' | ');
+  assert.doesNotMatch(withoutLines, /Wage bill, wage budget, balance and runway/);
+
+  const withRunwayOnly = buildShareSummary({
+    clubName: 'KVV Zelzate',
+    saveDate: '11/08/2027',
+    players,
+    finances: {
+      payroll: { wagePayrollWeekly: null, wageBudgetWeekly: null },
+      cash: { balanceAmount: null, runwayLabel: 'Stable · 18 months' },
+    },
+  });
+  assert.match(
+    describeShareSummary(withRunwayOnly).join(' | '),
+    /Wage bill, wage budget, balance and runway/,
+  );
+
+  const withBalanceOnly = buildShareSummary({
+    clubName: 'KVV Zelzate',
+    saveDate: '11/08/2027',
+    players,
+    finances: {
+      payroll: { wagePayrollWeekly: null, wageBudgetWeekly: null },
+      cash: { balanceAmount: 0, runwayLabel: '' },
+    },
+  });
+  assert.match(
+    describeShareSummary(withBalanceOnly).join(' | '),
+    /Wage bill, wage budget, balance and runway/,
+  );
+});

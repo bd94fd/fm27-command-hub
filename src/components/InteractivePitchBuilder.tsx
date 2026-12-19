@@ -12,6 +12,7 @@ import { VERIFIED_FM27_PATCH_LABEL } from '../data/fm27GuidanceRegistry';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
 import { PrimaryButton } from './ui/PrimaryButton';
+import { ArmedConfirmButton } from './ui/ArmedConfirmButton';
 import {
   AlertTriangle,
   ArrowLeftRight,
@@ -780,11 +781,19 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
 
   const handleCopySaveToPreset = useCallback(() => {
     if (!savedTacticInstructions) return;
-    handleUpdateActivePresetInstructions({
+    const targetPresetId = activeTacticPresetId;
+    const presetLabel = activePreset?.name || 'Active preset';
+    const priorInstructions = getPriorActivePresetInstructions();
+    const didCopySlots =
+      customSlots.length === 0 && Boolean(savedTacticLineup && savedTacticLineup.slots.length > 0);
+    const priorSlots = customSlots.map((slot) => ({ ...slot }));
+    const priorLineupMode = lineupMode;
+
+    updatePresetInstructionsForId(targetPresetId, {
       mentality: savedTacticInstructions.mentality,
       teamInstructions: savedTacticInstructions.teamInstructions,
     });
-    if (customSlots.length === 0 && savedTacticLineup && savedTacticLineup.slots.length > 0) {
+    if (didCopySlots && savedTacticLineup) {
       const copiedSlots: PersistedCustomSlot[] = savedTacticLineup.slots.map((slot) => ({
         slotId: slot.slotId,
         ipRole: slot.ipRole,
@@ -794,12 +803,27 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
       onChangeCustomSlots(copiedSlots);
     }
     setLineupMode('custom');
+
+    let undone = false;
+    feedback.undo(`Copied save tactic into "${presetLabel}"`, () => {
+      if (undone) return;
+      undone = true;
+      updatePresetInstructionsForId(targetPresetId, priorInstructions);
+      if (didCopySlots) {
+        onChangeCustomSlots(priorSlots);
+      }
+      setLineupMode(priorLineupMode);
+    });
   }, [
-    savedTacticInstructions,
-    handleUpdateActivePresetInstructions,
-    customSlots.length,
-    savedTacticLineup,
+    activePreset?.name,
+    activeTacticPresetId,
+    customSlots,
+    getPriorActivePresetInstructions,
+    lineupMode,
     onChangeCustomSlots,
+    savedTacticInstructions,
+    savedTacticLineup,
+    updatePresetInstructionsForId,
   ]);
 
   const handleResetPresetInstructions = useCallback(() => {
@@ -1130,6 +1154,10 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
   };
 
   const handleApplyBestXiToCustom = () => {
+    const priorSlots = customSlots.map((slot) => ({ ...slot }));
+    const priorLineupMode = lineupMode;
+    const priorUndoResetDraft = undoResetDraft;
+    const priorUndoSwapDraft = undoSwapDraft;
     const applied: PersistedCustomSlot[] = solved.startingXI.map((slot) => ({
       slotId: slot.slotId,
       ipRole: slot.ipRole,
@@ -1143,6 +1171,15 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
       filled_slot_count: applied.filter((s) => Boolean(s.playerId)).length,
     });
     setLineupMode(savedTacticLineup ? 'save' : 'custom');
+    let undone = false;
+    feedback.undo('Applied Best XI to custom lineup', () => {
+      if (undone) return;
+      undone = true;
+      onChangeCustomSlots(priorSlots);
+      setUndoResetDraft(priorUndoResetDraft);
+      setUndoSwapDraft(priorUndoSwapDraft);
+      setLineupMode(priorLineupMode);
+    });
   };
 
   const handleReturnToCustomXi = () => {
@@ -2048,14 +2085,18 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             >
               Commit to Preset
             </PrimaryButton>
-            <button
-              type="button"
+            <ArmedConfirmButton
+              triggerLabel="Discard Draft"
+              confirmLabel="Confirm Discard"
+              cancelLabel="Cancel"
               disabled={sandboxDraftChangeCount === 0 || !onDiscardSandboxDraft}
-              onClick={onDiscardSandboxDraft}
-              className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/70 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-medium transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-            >
-              Discard Draft
-            </button>
+              onConfirm={() => onDiscardSandboxDraft?.()}
+              heightClassName="min-h-[44px] desktop-shell:min-h-[32px]"
+              armedMessage="Confirm discarding unsaved sandbox draft edits. Press Escape or Cancel to keep them."
+              cancelledMessage="Discard draft cancelled."
+              confirmedMessage="Sandbox draft discarded."
+              data-testid="discard-sandbox-draft-guardrail"
+            />
           </div>
         </div>
       )}

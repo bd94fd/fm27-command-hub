@@ -418,8 +418,15 @@ export function describeShareSummary(summary: ShareSummary | ShareV2ClubPayload)
   const lines = [
     `Club name and save date (${summary.club}${summary.saveDate ? `, ${summary.saveDate}` : ''})`,
     `Squad and staff counts (${summary.squad} players, ${summary.staff} staff)`,
-    'Wage bill, wage budget, balance and runway',
   ];
+  const hasFinancialMetrics =
+    summary.wageBillPw !== null ||
+    summary.wageBudgetPw !== null ||
+    summary.balance !== null ||
+    summary.runway.trim().length > 0;
+  if (hasFinancialMetrics) {
+    lines.push('Wage bill, wage budget, balance and runway');
+  }
   if (summary.tactic) {
     const parts = [
       summary.tactic.f,

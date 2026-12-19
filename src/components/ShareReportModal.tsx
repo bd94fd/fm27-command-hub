@@ -696,6 +696,20 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
 
   const isActiveReportLoading = !isActiveReportReady && activeReportError === null;
 
+  const activeLinkMode =
+    kind === 'tactics' ? 'tactics' : kind === 'shortlist' ? 'shortlist' : 'club';
+
+  const isClubLinkFinancesReady = activeLinkMode !== 'club' || isDependencyReady('finances');
+  const isClubLinkFinancesError =
+    activeLinkMode === 'club' &&
+    !isClubLinkFinancesReady &&
+    dependencies.finances.phase === 'error';
+  const isClubLinkFinancesLoading =
+    activeLinkMode === 'club' && !isClubLinkFinancesReady && !isClubLinkFinancesError;
+  const clubLinkFinancesError = isClubLinkFinancesError
+    ? (dependencies.finances.error ?? DEPENDENCY_ERROR_MESSAGES.finances)
+    : null;
+
   const shortlistOptions: ResolvedShortlistOption[] = useMemo(() => {
     if (!shortlistBuilder) return [];
     return shortlistBuilder({
@@ -805,9 +819,6 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
     [cardSvg],
   );
 
-  const activeLinkMode =
-    kind === 'tactics' ? 'tactics' : kind === 'shortlist' ? 'shortlist' : 'club';
-
   const shareEncodeResult = useMemo(() => {
     let payload: SharePayload;
     let totalTargets: number | undefined;
@@ -865,6 +876,15 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
         targets,
       });
     } else {
+      if (!isClubLinkFinancesReady) {
+        return {
+          token: null,
+          length: 0,
+          trimmed: false,
+          trimReasons: [] as string[],
+          payload: null as SharePayload | null,
+        };
+      }
       payload = buildClubSharePayloadV2({
         ...context,
         currency: shareCurrency,
@@ -881,6 +901,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
     return encodeSharePayloadWithBudget(payload, totalTargets);
   }, [
     activeLinkMode,
+    isClubLinkFinancesReady,
     context,
     tacticsReport,
     shortlistBuilder,
@@ -938,7 +959,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
   );
   const lengthBarTone =
     shareEncodeResult.token === null
-      ? isActiveReportLoading
+      ? isActiveReportLoading || isClubLinkFinancesLoading
         ? 'bg-slate-600'
         : 'bg-rose-500'
       : lengthPct >= 85
@@ -952,9 +973,9 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
     setShareUrl(null);
   };
 
-  const handleRetryActiveReport = () => {
-    if (failedRequiredDependencies.length === 0) return;
-    for (const dep of failedRequiredDependencies) {
+  const retryDependencies = (depsToRetry: ReportDependencyKey[]) => {
+    if (depsToRetry.length === 0) return;
+    for (const dep of depsToRetry) {
       failedDepsRef.current.delete(dep);
       if (dep === 'save_chronicle') {
         failedChronicleKeyRef.current = null;
@@ -962,18 +983,26 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
     }
     setDependencies((prev) => {
       const next = { ...prev };
-      for (const dep of failedRequiredDependencies) {
+      for (const dep of depsToRetry) {
         next[dep] = { phase: 'idle', error: null };
       }
       return next;
     });
     setRetryNonces((prev) => {
       const next = { ...prev };
-      for (const dep of failedRequiredDependencies) {
+      for (const dep of depsToRetry) {
         next[dep] = prev[dep] + 1;
       }
       return next;
     });
+  };
+
+  const handleRetryActiveReport = () => {
+    retryDependencies(failedRequiredDependencies);
+  };
+
+  const handleRetryClubLinkFinances = () => {
+    retryDependencies(['finances']);
   };
 
   const resolveSeasonRecapReport = async (): Promise<SeasonRecapReport> => {
@@ -1433,18 +1462,64 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
             <button
               type="button"
               onClick={() => void handleShareLink()}
-              disabled={busy === 'link' || !shareEncodeResult.token || isExportBlocked}
+              disabled={
+                busy === 'link' ||
+                !shareEncodeResult.token ||
+                isExportBlocked ||
+                !isClubLinkFinancesReady
+              }
               className={actionClass}
             >
-              <Share2 className="w-4 h-4 text-sky-400 shrink-0" />
+              {isClubLinkFinancesLoading ? (
+                <Loader2
+                  className="w-4 h-4 text-sky-400 shrink-0 animate-spin"
+                  aria-hidden="true"
+                />
+              ) : (
+                <Share2 className="w-4 h-4 text-sky-400 shrink-0" />
+              )}
               <span className="min-w-0">
-                {busy === 'link' ? 'Preparing link…' : linkMeta.buttonLabel}
+                {busy === 'link'
+                  ? 'Preparing link…'
+                  : isClubLinkFinancesLoading
+                    ? 'Loading finances for link…'
+                    : linkMeta.buttonLabel}
                 <span className="block type-meta font-normal text-slate-400">
-                  {linkMeta.buttonHint}
+                  {isClubLinkFinancesLoading
+                    ? 'Waiting for financial summary before building the club link'
+                    : clubLinkFinancesError
+                      ? 'Financial summary could not be loaded'
+                      : linkMeta.buttonHint}
                 </span>
               </span>
             </button>
           </div>
+          {clubLinkFinancesError && kind !== 'finances' && (
+            <div
+              data-testid="club-link-finances-error"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200"
+            >
+              <div
+                role="status"
+                aria-live="polite"
+                aria-atomic="true"
+                className="flex items-center gap-2 min-w-0 flex-1"
+              >
+                <AlertTriangle className="w-4 h-4 shrink-0 text-rose-300" aria-hidden="true" />
+                <span>{clubLinkFinancesError}</span>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleRetryClubLinkFinances}
+                  className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-rose-400/50 bg-rose-500/20 hover:bg-rose-500/30 px-3 text-xs font-semibold text-rose-100 transition-colors cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                  Retry finances
+                </button>
+              </div>
+            </div>
+          )}
         </section>
 
         <section className="space-y-2" aria-label="Report card preview">

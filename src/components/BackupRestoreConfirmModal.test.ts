@@ -163,7 +163,9 @@ test('BackupRestoreConfirmModal displays current and incoming companion counts f
     }),
   );
 
-  assert.match(v3Html, /Backup v3/);
+  assert.match(v3Html, /Full Backup/);
+  assert.doesNotMatch(v3Html, /Backup v3|v3 backup|ten companion campaign stores/i);
+  assert.match(v3Html, /saved plans, playbooks, notes, and history/);
   assert.match(v3Html, /Companion Data/);
   assert.match(v3Html, /7 transfer &amp; contract moves/);
   assert.match(v3Html, /2 custom playbooks · Custom DNA/);
@@ -192,10 +194,11 @@ test('BackupRestoreConfirmModal displays current and incoming companion counts f
     }),
   );
 
-  assert.match(legacyHtml, /Backup v2/);
+  assert.match(legacyHtml, /Older Backup/);
+  assert.doesNotMatch(legacyHtml, /Backup v2|legacy v2|companion stores/i);
   assert.match(legacyHtml, /data-testid="legacy-backup-notice"/);
-  assert.match(legacyHtml, /Legacy v2 backup file/);
-  assert.match(legacyHtml, /Not included in this legacy v2 backup/);
+  assert.match(legacyHtml, /Older backup file:/);
+  assert.match(legacyHtml, /Not included in this older backup/);
 });
 
 test('BackupRestoreConfirmModal enforces mobile safe-area padding, unified vertical scroll, flex-wrap footer, and 44px min-h-11 touch targets', () => {
@@ -251,4 +254,53 @@ test('R424: BackupRestoreConfirmModal renders both current and incoming Save Chr
   assert.match(html, /Save Chronicle/);
   assert.match(html, /1 chapter/);
   assert.match(html, /5 chapters/);
+});
+
+test('R579: BackupRestoreConfirmModal renders cross-club switch warning only when club names differ after normalization', () => {
+  const differentClubPending = makePendingRestore();
+  const differentClubHtml = renderToStaticMarkup(
+    React.createElement(BackupRestoreConfirmModal, {
+      pending: differentClubPending,
+      isRestoring: false,
+      isExporting: false,
+      onConfirm: () => {},
+      onExportFirst: () => {},
+      onCancel: () => {},
+    }),
+  );
+  assert.match(differentClubHtml, /data-testid="cross-club-warning"/);
+  assert.match(
+    differentClubHtml,
+    /Switching clubs: you are replacing Arsenal with a backup from Borussia Dortmund\./,
+  );
+
+  const sameClubDifferentCase = makePendingRestore();
+  sameClubDifferentCase.currentSummary.clubName = '  Arsenal  ';
+  sameClubDifferentCase.incomingSummary.clubName = 'arsenal';
+  const sameClubHtml = renderToStaticMarkup(
+    React.createElement(BackupRestoreConfirmModal, {
+      pending: sameClubDifferentCase,
+      isRestoring: false,
+      isExporting: false,
+      onConfirm: () => {},
+      onExportFirst: () => {},
+      onCancel: () => {},
+    }),
+  );
+  assert.doesNotMatch(sameClubHtml, /data-testid="cross-club-warning"/);
+
+  const blankClubPending = makePendingRestore();
+  blankClubPending.currentSummary.clubName = '   ';
+  blankClubPending.incomingSummary.clubName = 'Borussia Dortmund';
+  const blankClubHtml = renderToStaticMarkup(
+    React.createElement(BackupRestoreConfirmModal, {
+      pending: blankClubPending,
+      isRestoring: false,
+      isExporting: false,
+      onConfirm: () => {},
+      onExportFirst: () => {},
+      onCancel: () => {},
+    }),
+  );
+  assert.doesNotMatch(blankClubHtml, /data-testid="cross-club-warning"/);
 });
