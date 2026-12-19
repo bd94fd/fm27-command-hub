@@ -860,11 +860,43 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         onAddMatch(newMatch);
       }
 
-      const roleRepairWarnings = data.issues.filter((issue) =>
-        /^dropped (?:retired FM24|OOP-only|IP-only) (?:ipRole|oopRole)\b/i.test(issue),
-      );
+      const normalizeRoleWarningPart = (value: string): string =>
+        value.trim().replace(/[-–—]/g, ' ').replace(/\s+/g, ' ').toLowerCase();
+      const buildRoleWarningKey = (player: string, field: string, role: string): string =>
+        `${normalizeRoleWarningPart(player)}|${field.toLowerCase()}|${normalizeRoleWarningPart(role)}`;
+
+      const serverAccuracyWarnings = data.accuracyWarnings ?? [];
+      const serverRoleWarningKeys = new Set<string>();
+      for (const warning of serverAccuracyWarnings) {
+        const retiredMatch = warning.match(
+          /^Structured playerUpdates (ipRole|oopRole) for (.+?) used retired FM24 role "([^"]+)"/i,
+        );
+        if (retiredMatch) {
+          serverRoleWarningKeys.add(
+            buildRoleWarningKey(retiredMatch[2], retiredMatch[1], retiredMatch[3]),
+          );
+          continue;
+        }
+        const phaseMatch = warning.match(
+          /^Conflated FM27 phase in playerUpdates for (.+?):\s*(ipRole|oopRole)\s+"([^"]+)"/i,
+        );
+        if (phaseMatch) {
+          serverRoleWarningKeys.add(
+            buildRoleWarningKey(phaseMatch[1], phaseMatch[2], phaseMatch[3]),
+          );
+        }
+      }
+
+      const roleRepairWarnings = data.issues.filter((issue) => {
+        const repairMatch = issue.match(
+          /^dropped (?:retired FM24|OOP-only|IP-only) (ipRole|oopRole) "([^"]+)" for (.+)$/i,
+        );
+        if (!repairMatch) return false;
+        const key = buildRoleWarningKey(repairMatch[3], repairMatch[1], repairMatch[2]);
+        return !serverRoleWarningKeys.has(key);
+      });
       const mergedAccuracyWarnings = Array.from(
-        new Set([...(data.accuracyWarnings ?? []), ...roleRepairWarnings]),
+        new Set([...serverAccuracyWarnings, ...roleRepairWarnings]),
       );
 
       const assistantTurn: ChatTurnPayload = {

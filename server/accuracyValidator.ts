@@ -22,6 +22,8 @@ const SKIPPED_KEYS = new Set([
   'venue',
   'result',
   'score',
+  'ipRole',
+  'oopRole',
 ]);
 
 function collectUserFacingStrings(value: unknown, out: string[]): void {

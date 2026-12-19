@@ -15,8 +15,9 @@ import { checkFm27ResponseWarnings } from '../../src/utils/fm27AccuracyCheck.ts'
  */
 export default function assertFm27AccuracyGuardrails(output, context) {
   const text = typeof output === 'string' ? output : String(output ?? '');
-  const expectedCurrencySymbol =
-    typeof context?.vars?.currencySymbol === 'string' ? context.vars.currencySymbol : undefined;
+  const rawCurrencySymbol =
+    typeof context?.vars?.currencySymbol === 'string' ? context.vars.currencySymbol.trim() : '';
+  const expectedCurrencySymbol = rawCurrencySymbol.length > 0 ? rawCurrencySymbol : undefined;
   const result = checkFm27ResponseWarnings(text, { expectedCurrencySymbol });
   if (result.passed) {
     return {

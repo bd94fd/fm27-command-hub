@@ -164,6 +164,7 @@ interface AssistantChatTurnProps {
   showCollapseButton: boolean;
   citationsExpanded: boolean;
   followUpsDisabled: boolean;
+  expectedCurrencySymbol?: string | null;
   onExpand: (turnId: string) => void;
   onCollapse: (turnId: string) => void;
   onToggleCitations: (turnId: string) => void;
@@ -179,6 +180,7 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
   showCollapseButton,
   citationsExpanded,
   followUpsDisabled,
+  expectedCurrencySymbol,
   onExpand,
   onCollapse,
   onToggleCitations,
@@ -245,9 +247,12 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
     ]
       .filter((part): part is string => typeof part === 'string' && part.trim().length > 0)
       .join('\n');
-    return fallbackText ? checkFm27ResponseWarnings(fallbackText).warnings : EMPTY_STRING_LIST;
+    return fallbackText
+      ? checkFm27ResponseWarnings(fallbackText, { expectedCurrencySymbol }).warnings
+      : EMPTY_STRING_LIST;
   }, [
     collapsed,
+    expectedCurrencySymbol,
     turn.accuracyWarnings,
     turn.analysisMarkdown,
     turn.immediateClicks,
@@ -561,6 +566,7 @@ export interface AnalystChatFeedProps {
   isSending: boolean;
   copiedId: string | null;
   displayManagerLabel: string;
+  expectedCurrencySymbol?: string | null;
   feedEndRef: React.RefObject<HTMLDivElement | null>;
   onCopyTurn: (turn: ChatTurnPayload) => void;
   onAsk: (prompt: string) => void;
@@ -573,6 +579,7 @@ const AnalystChatFeedInner: React.FC<AnalystChatFeedProps> = ({
   isSending,
   copiedId,
   displayManagerLabel,
+  expectedCurrencySymbol,
   feedEndRef,
   onCopyTurn,
   onAsk,
@@ -675,6 +682,7 @@ const AnalystChatFeedInner: React.FC<AnalystChatFeedProps> = ({
               showCollapseButton={assistantTurnCount > 1}
               citationsExpanded={Boolean(expandedCitations[turn.id])}
               followUpsDisabled={showFollowUps ? isSending : false}
+              expectedCurrencySymbol={expectedCurrencySymbol}
               onExpand={handleExpandTurn}
               onCollapse={handleCollapseTurn}
               onToggleCitations={handleToggleCitations}

@@ -40,15 +40,15 @@ export const RETIRED_FM24_DUTY_PATTERNS: RegExp[] = [
   /\b[Oo]n\s+(Defend|Support|Attack)\b/,
   /\((Defend|Support|Attack)\)/i,
   /\b(CB|FB|WB|DM|CM|AM|IW|IF|AF|PF|W|ST|CF|DLP|AP|BBM|BWM|GK|LB|RB|LW|RW|MC|AMC|AMR|AML|STC|DC|DR|DL|WBR|WBL)\s*[-–—]\s*(De|Su|At|Defend|Support|Attack)\b/,
-  /\b[A-Z][a-z]+(?:[- ][A-Z]?[a-z]+){0,3}\s*[-–—]\s*(Defend|Support|Attack)\b/,
+  /\b[A-Z][a-z]+(?:[- ][A-Z]?[a-z]+){0,3}(?:\s+-\s+|\s*[–—]\s*)(Defend|Support|Attack)\b/,
 ];
 
 export const RAW_CA_PA_LEAK_PATTERNS: RegExp[] = [
-  /\b(?:CA|PA)\s*(?:[:=]|\b(?:is|IS|of|OF|at|AT)\b)?\s*(?:-\d(?:\.\d)?|\d{2,3})\b/,
-  /\b(?:current\s+ability|potential\s+ability)\s*(?:[:=]|\bis\b|\bof\b|\bat\b)?\s*(?:-\d(?:\.\d)?|\d{2,3})\b/i,
-  /\bCA\s*\d{2,3}\s*\/\s*PA\s*(?:-\d(?:\.\d)?|\d{2,3})\b/,
-  /(?:^|[\s(,])(?:-\d(?:\.\d)?|\b\d{2,3})\s*(?:CA|PA)\b/,
-  /(?:^|[\s(,])(?:-\d(?:\.\d)?|\b\d{2,3})\s*(?:current\s+ability|potential\s+ability)\b/i,
+  /\b(?:CA|PA)\s*(?:[:=]|\b(?:is|IS|of|OF|at|AT)\b)?\s*(?:-(?:10|\d(?:\.\d)?)|\d{2,3})\b/,
+  /\b(?:current\s+ability|potential\s+ability)\s*(?:[:=]|\bis\b|\bof\b|\bat\b)?\s*(?:-(?:10|\d(?:\.\d)?)|\d{2,3})\b/i,
+  /\bCA\s*\d{2,3}\s*\/\s*PA\s*(?:-(?:10|\d(?:\.\d)?)|\d{2,3})\b/,
+  /(?:^|[\s(,])(?:-(?:10|\d(?:\.\d)?)|\b\d{2,3})\s*(?:CA|PA)\b/,
+  /(?:^|[\s(,])(?:-(?:10|\d(?:\.\d)?)|\b\d{2,3})\s*(?:current\s+ability|potential\s+ability)\b/i,
 ];
 
 export const HIDDEN_ATTRIBUTE_LEAK_PATTERNS: RegExp[] = [

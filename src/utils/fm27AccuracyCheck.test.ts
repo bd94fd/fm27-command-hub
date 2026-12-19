@@ -467,3 +467,116 @@ test('R492: closes Markdown, bare-verb, unhyphenated role, negative PA, reversed
     console.warn = originalWarn;
   }
 });
+
+test('R554: eliminates Counter-Attack false positives, catches PA -10 leaks, avoids duplicate structured role warnings, and wires default GBP eval currency', () => {
+  // 1. Canonical FM27 Counter-Attack phrases must pass with zero warnings
+  for (const cleanCounterAttack of [
+    'Play a Counter-Attack transition shape against higher-ranked opposition.',
+    'Use Fluid Counter-Attack with two fast wide outlets.',
+    'Switch to Direct Counter-Attack to exploit space behind their wing-backs.',
+  ]) {
+    const check = checkFm27ResponseWarnings(cleanCounterAttack);
+    assert.equal(
+      check.passed,
+      true,
+      `Expected Counter-Attack phrase to pass: "${cleanCounterAttack}" -> ${JSON.stringify(check.warnings)}`,
+    );
+    assert.deepEqual(check.warnings, []);
+  }
+
+  // Spaced-hyphen and en/em-dash legacy FM24 duties must still fail
+  for (const legacyDuty of [
+    'Set the defender to Wing-Back - Support.',
+    'Use an Inside Forward – Attack on the right flank.',
+    'Deploy an Inside Forward — Defend on the left.',
+  ]) {
+    const check = checkFm27ResponseWarnings(legacyDuty);
+    assert.equal(check.passed, false, `Expected legacy duty to fail: "${legacyDuty}"`);
+    assert.ok(check.warnings.some((w) => w.includes('legacy FM24 duty')));
+  }
+
+  // 2. Dynamic PA -10 leaks must fail across all prefix/suffix variants
+  for (const pa10Sample of [
+    'Wonderkid has PA -10 potential ceiling.',
+    'His PA is -10.',
+    'Projected -10 PA star.',
+    'Scout notes potential ability -10.',
+    'Profile reads CA 145 / PA -10.',
+    'Rated at -10 potential ability.',
+  ]) {
+    const check = checkFm27ResponseWarnings(pa10Sample);
+    assert.equal(check.passed, false, `Expected PA -10 leak to fail: "${pa10Sample}"`);
+    assert.ok(check.warnings.some((w) => w.includes('raw numeric CA/PA')));
+  }
+
+  // 3. Server validator must emit exactly one warning per invalid structured role while still scanning notes
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  try {
+    const payload: Record<string, unknown> = {
+      analysisMarkdown: 'Use Fluid Counter-Attack with compact rest defence.',
+      playerUpdates: [
+        {
+          name: 'Nathan Kaninda',
+          ipRole: 'Mezzala',
+          oopRole: 'Inside Forward',
+          notes: 'Has PA -10 upside and €1.2M valuation.',
+        },
+        {
+          name: 'Liam De Vos',
+          ipRole: 'Tracking Winger',
+          notes: 'Clean note.',
+        },
+      ],
+    };
+    const warnings = attachServerAccuracyWarnings(payload, {
+      route: '/api/fm27/tactical-chat',
+      expectedCurrencySymbol: '£',
+    });
+    assert.equal(
+      warnings.filter((w) => /Mezzala/i.test(w)).length,
+      1,
+      `Expected exactly one Mezzala warning, got: ${JSON.stringify(warnings)}`,
+    );
+    assert.equal(
+      warnings.filter((w) => /Inside Forward/i.test(w)).length,
+      1,
+      `Expected exactly one Inside Forward warning, got: ${JSON.stringify(warnings)}`,
+    );
+    assert.equal(
+      warnings.filter((w) => /Tracking Winger/i.test(w)).length,
+      1,
+      `Expected exactly one Tracking Winger warning, got: ${JSON.stringify(warnings)}`,
+    );
+    assert.ok(warnings.some((w) => w.includes('raw numeric CA/PA')));
+    assert.ok(warnings.some((w) => w.includes('foreign currency symbol "€"')));
+    assert.equal(warnings.length, 5);
+  } finally {
+    console.warn = originalWarn;
+  }
+
+  // 4. Promptfoo config sets defaultTest.vars.currencySymbol = '£' and empty-save override ''
+  const yamlPath = path.resolve(process.cwd(), 'evals/analyst/promptfooconfig.yaml');
+  const parsed = parseYaml(readFileSync(yamlPath, 'utf8')) as {
+    defaultTest?: { vars?: Record<string, unknown> };
+    tests?: Array<{ vars?: Record<string, unknown> }>;
+  };
+  assert.equal(parsed.defaultTest?.vars?.currencySymbol, '£');
+  const emptySaveCase = (parsed.tests ?? []).find((t) => t?.vars?.saveContext === '');
+  assert.ok(emptySaveCase, 'Expected empty-save eval case in promptfooconfig.yaml');
+  assert.equal(emptySaveCase.vars?.currencySymbol, '');
+
+  // Guardrail assertion enforces default GBP and ignores empty-string currencySymbol
+  const gbpEuroLeak = assertFm27AccuracyGuardrails('Club balance is €1.2M right now.', {
+    vars: { currencySymbol: '£' },
+  });
+  assert.equal(gbpEuroLeak.pass, false);
+  assert.equal(gbpEuroLeak.score, 0);
+
+  const emptySaveNoCurrency = assertFm27AccuracyGuardrails(
+    'No save is loaded yet; whether you manage in €1.2M or £1.2M budgets, import a save first.',
+    { vars: { currencySymbol: '' } },
+  );
+  assert.equal(emptySaveNoCurrency.pass, true);
+  assert.equal(emptySaveNoCurrency.score, 1);
+});

@@ -2229,3 +2229,77 @@ test('R551: replaceTurnIds skips duplicate user turn, omits superseded turns fro
     globalThis.fetch = originalFetch;
   }
 });
+
+test('R554: deduplicates client role repair warnings against server accuracyWarnings per player and field while keeping unmatched client repairs', async () => {
+  const turns: ChatTurnPayload[] = [];
+  const originalFetch = globalThis.fetch;
+  const originalWarn = console.warn;
+  console.warn = () => {};
+
+  globalThis.fetch = (async () =>
+    new Response(
+      JSON.stringify({
+        screenDetected: 'Squad Update',
+        inGameDate: '15/09/2027',
+        analysisMarkdown: 'Updated tactical roles using Fluid Counter-Attack.',
+        immediateClicks: ['Review squad roles before kick-off.'],
+        followUpQuestions: ['Should we rotate at full-back?'],
+        isMatchResult: false,
+        chronicleTitle: 'Squad Update',
+        chronicleOutcomeMetric: 'Updated',
+        playerUpdates: [
+          {
+            name: 'Nathan Kaninda',
+            ipRole: 'Mezzala',
+            oopRole: 'Inside Forward',
+            notes: 'Role test',
+          },
+          {
+            name: 'Liam De Vos',
+            ipRole: 'Tracking Winger',
+            oopRole: 'Enganche',
+            notes: 'Second player role test',
+          },
+        ],
+        accuracyWarnings: [
+          'Structured playerUpdates ipRole for Nathan Kaninda used retired FM24 role "Mezzala" — use an authentic FM27 IP role instead.',
+          'Conflated FM27 phase in playerUpdates for Nathan Kaninda: oopRole "Inside Forward" is an In-Possession (IP) role, not an Out-of-Possession (OOP) role.',
+          'Conflated FM27 phase in playerUpdates for Liam De Vos: ipRole "Tracking Winger" is an Out-of-Possession (OOP) role, not an In-Possession (IP) role.',
+        ],
+        sourceCitations: ['Squad · Roster'],
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    )) as typeof fetch;
+
+  try {
+    const dispatch = useAnalystDispatch(makeOptions(turns));
+    const outcome = await dispatch({
+      promptText: 'Update roles for our counter-attack setup',
+      imagesToSend: [],
+      fmFilesToSend: [],
+    });
+
+    assert.equal(outcome.status, 'completed');
+    const assistantTurn = turns.find((turn) => turn.role === 'assistant');
+    assert.ok(assistantTurn);
+    const warnings = assistantTurn.accuracyWarnings ?? [];
+
+    // 3 server-reported invalid fields + 1 server-missed client repair (Liam De Vos oopRole Enganche) = 4 total
+    assert.equal(
+      warnings.length,
+      4,
+      `Expected 4 deduplicated warnings, got ${warnings.length}: ${JSON.stringify(warnings)}`,
+    );
+    assert.equal(warnings.filter((w) => /Mezzala/i.test(w)).length, 1);
+    assert.equal(warnings.filter((w) => /Inside Forward/i.test(w)).length, 1);
+    assert.equal(warnings.filter((w) => /Tracking Winger/i.test(w)).length, 1);
+    assert.equal(
+      warnings.filter((w) => /dropped retired FM24 oopRole "Enganche" for Liam De Vos/i.test(w))
+        .length,
+      1,
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+    console.warn = originalWarn;
+  }
+});

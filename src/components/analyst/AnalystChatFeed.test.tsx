@@ -260,4 +260,49 @@ describe('AnalystChatFeed accessibility and semantic list rendering (R320)', () 
     assert.ok(screen.getByText('Squad · Roster'));
     assert.ok(screen.getByText('Knowledge Base'));
   });
+
+  test('R554: client fallback validation flags foreign currency when expectedCurrencySymbol is provided', () => {
+    const cachedEuroTurn: ChatTurnPayload[] = [
+      {
+        id: 'turn-r554',
+        role: 'assistant',
+        analysisMarkdown: 'The club has €1.2M available for winter signings.',
+      },
+    ];
+
+    const { rerender } = render(
+      <AnalystChatFeed
+        turns={cachedEuroTurn}
+        isSending={false}
+        copiedId={null}
+        displayManagerLabel="Manager"
+        expectedCurrencySymbol="£"
+        feedEndRef={createRef<HTMLDivElement>()}
+        onCopyTurn={() => {}}
+        onAsk={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+
+    const notice = screen.getByText(/Notice:/);
+    assert.match(notice.textContent ?? '', /foreign currency symbol "€"/);
+    assert.match(notice.textContent ?? '', /active save currency is "£"/);
+
+    // Matching currency symbol produces no foreign-currency warning
+    rerender(
+      <AnalystChatFeed
+        turns={cachedEuroTurn}
+        isSending={false}
+        copiedId={null}
+        displayManagerLabel="Manager"
+        expectedCurrencySymbol="€"
+        feedEndRef={createRef<HTMLDivElement>()}
+        onCopyTurn={() => {}}
+        onAsk={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+
+    assert.equal(screen.queryByText(/Notice:/), null);
+  });
 });

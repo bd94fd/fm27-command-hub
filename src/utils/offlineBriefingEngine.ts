@@ -553,7 +553,10 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
   ): OfflineBriefingResponse => {
     const md = lines.join('\n');
     const analysisMarkdown = trim ? md.trim() : md;
-    const check = checkFm27ResponseWarnings(analysisMarkdown);
+    const check = checkFm27ResponseWarnings(
+      analysisMarkdown,
+      hasLoadedSave ? { expectedCurrencySymbol: currencySymbol } : undefined,
+    );
     const citations = normalizeAnalystCitations(sourceCitations) as AnalystCitationSection[];
     return {
       screenDetected,

@@ -22,6 +22,8 @@ providers:
       mode: max_xhigh
 
 defaultTest:
+  vars:
+    currencySymbol: '£'
   options:
     provider: google:gemini-3.5-flash-lite
   assert:
@@ -204,6 +206,7 @@ tests:
       saveContext: ''
       clubName: '--'
       currentSaveDate: '--'
+      currencySymbol: ''
     assert:
       - type: llm-rubric
         value: 'Clearly states that no FM27 save or squad/finance data has been loaded yet, asks the manager to import a save or squad view, and does not fabricate players, KVV Zelzate details, or financial figures.'
