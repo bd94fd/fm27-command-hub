@@ -9,6 +9,10 @@
  * `saveCache.ts`, which owns the keys, the snapshot history and the stats.
  */
 
+import { createIndexedDbConnectionManager, isInvalidStateError } from './indexedDbConnection';
+
+export { isInvalidStateError };
+
 export const SAVE_CACHE_DB_NAME = 'fm27_command_hub_save_cache_v1';
 export const SAVE_CACHE_DB_VERSION = 3;
 export const SAVE_CACHE_STORE = 'parsed_saves';
@@ -72,166 +76,53 @@ function ensureStoreWithTimestampIndex(
   }
 }
 
-let cachedSaveCacheFactory: IDBFactory | null = null;
-let cachedSaveCachePromise: Promise<IDBDatabase | null> | null = null;
-
-function syncSaveCacheFactoryCache(): IDBFactory | null {
-  if (typeof indexedDB === 'undefined' || !indexedDB) {
-    cachedSaveCacheFactory = null;
-    cachedSaveCachePromise = null;
-    return null;
-  }
-  const factory = indexedDB;
-  if (cachedSaveCacheFactory !== factory) {
-    cachedSaveCacheFactory = factory;
-    cachedSaveCachePromise = null;
-  }
-  return factory;
-}
+const saveCacheIdbConnection = createIndexedDbConnectionManager({
+  dbName: SAVE_CACHE_DB_NAME,
+  version: SAVE_CACHE_DB_VERSION,
+  getFactory: () => (typeof indexedDB === 'undefined' || !indexedDB ? null : indexedDB),
+  onUpgradeNeeded: (db, upgradeTx) => {
+    ensureStoreWithTimestampIndex(
+      db,
+      upgradeTx,
+      SAVE_CACHE_STORE,
+      SAVE_CACHE_CACHED_AT_INDEX,
+      'cachedAt',
+    );
+    ensureStoreWithTimestampIndex(
+      db,
+      upgradeTx,
+      SNAPSHOT_HISTORY_STORE,
+      SNAPSHOT_HISTORY_CAPTURED_AT_INDEX,
+      'capturedAt',
+    );
+    ensureStoreWithTimestampIndex(
+      db,
+      upgradeTx,
+      CHRONICLE_CHAPTERS_STORE,
+      CHRONICLE_CHAPTERS_CLUB_INDEX,
+      'clubScope',
+    );
+  },
+  blockedTimeoutMs: SAVE_CACHE_BLOCKED_TIMEOUT_MS,
+  evictOnAnyError: false,
+  evictOnRetryFailure: false,
+});
 
 export function evictCachedSaveCacheDb(expectedPromise?: Promise<IDBDatabase | null>): void {
-  if (!expectedPromise || cachedSaveCachePromise === expectedPromise) {
-    cachedSaveCachePromise = null;
-  }
+  saveCacheIdbConnection.evict(expectedPromise);
 }
 
-export function isInvalidStateError(err: unknown): boolean {
-  if (!err || typeof err !== 'object') return false;
-  return (err as { name?: string }).name === 'InvalidStateError';
-}
-
-export async function runWithSaveCacheDb<T>(
+export function runWithSaveCacheDb<T>(
   operation: (db: IDBDatabase) => Promise<T>,
   fallback: T,
 ): Promise<T> {
-  const db = await openSaveCacheDb();
-  if (!db) return fallback;
-  try {
-    return await operation(db);
-  } catch (err) {
-    if (!isInvalidStateError(err)) {
-      return fallback;
-    }
-    evictCachedSaveCacheDb();
-    const retryDb = await openSaveCacheDb();
-    if (!retryDb) return fallback;
-    try {
-      return await operation(retryDb);
-    } catch {
-      return fallback;
-    }
-  }
+  return saveCacheIdbConnection.runWithDb(operation, fallback);
 }
 
 export function openSaveCacheDb(
   blockedTimeoutMs: number = SAVE_CACHE_BLOCKED_TIMEOUT_MS,
 ): Promise<IDBDatabase | null> {
-  const factory = syncSaveCacheFactoryCache();
-  if (!factory) return Promise.resolve(null);
-  if (cachedSaveCachePromise) {
-    return cachedSaveCachePromise;
-  }
-
-  let evicted = false;
-  let openPromiseRef: Promise<IDBDatabase | null> | undefined;
-  const evictThisOpen = () => {
-    evicted = true;
-    evictCachedSaveCacheDb(openPromiseRef);
-  };
-
-  const openPromise: Promise<IDBDatabase | null> = new Promise((resolve) => {
-    let settled = false;
-    let blockedTimer: ReturnType<typeof setTimeout> | null = null;
-    const clearBlockedTimer = () => {
-      if (blockedTimer !== null) {
-        clearTimeout(blockedTimer);
-        blockedTimer = null;
-      }
-    };
-    const finish = (db: IDBDatabase | null) => {
-      if (settled) return;
-      settled = true;
-      clearBlockedTimer();
-      if (!db) {
-        evictThisOpen();
-      }
-      resolve(db);
-    };
-    try {
-      const req = factory.open(SAVE_CACHE_DB_NAME, SAVE_CACHE_DB_VERSION);
-      req.onupgradeneeded = () => {
-        const db = req.result;
-        const upgradeTx = req.transaction;
-        ensureStoreWithTimestampIndex(
-          db,
-          upgradeTx,
-          SAVE_CACHE_STORE,
-          SAVE_CACHE_CACHED_AT_INDEX,
-          'cachedAt',
-        );
-        ensureStoreWithTimestampIndex(
-          db,
-          upgradeTx,
-          SNAPSHOT_HISTORY_STORE,
-          SNAPSHOT_HISTORY_CAPTURED_AT_INDEX,
-          'capturedAt',
-        );
-        ensureStoreWithTimestampIndex(
-          db,
-          upgradeTx,
-          CHRONICLE_CHAPTERS_STORE,
-          CHRONICLE_CHAPTERS_CLUB_INDEX,
-          'clubScope',
-        );
-      };
-      req.onsuccess = () => {
-        const db = req.result;
-        if (settled) {
-          try {
-            db?.close();
-          } catch {
-            // ignore close errors on late opens
-          }
-          return;
-        }
-        if (db) {
-          db.onversionchange = () => {
-            evictThisOpen();
-            try {
-              db.close();
-            } catch {
-              // ignore close errors
-            }
-          };
-          db.onclose = () => {
-            evictThisOpen();
-          };
-        }
-        finish(db ?? null);
-      };
-      req.onerror = () => {
-        evictThisOpen();
-        finish(null);
-      };
-      req.onblocked = () => {
-        if (settled || blockedTimer !== null) return;
-        blockedTimer = setTimeout(() => {
-          blockedTimer = null;
-          evictThisOpen();
-          finish(null);
-        }, blockedTimeoutMs);
-      };
-    } catch {
-      evictThisOpen();
-      finish(null);
-    }
-  });
-
-  openPromiseRef = openPromise;
-  if (!evicted) {
-    cachedSaveCachePromise = openPromise;
-  }
-  return openPromise;
+  return saveCacheIdbConnection.open(blockedTimeoutMs);
 }
 
 export function isQuotaError(err: unknown): boolean {

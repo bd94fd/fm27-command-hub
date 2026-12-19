@@ -35,6 +35,7 @@ import {
   startBrowser,
 } from './lib/browser.mjs';
 import { buildBuiltinCampaignSeed } from './lib/campaign-seed.mjs';
+import { HEADING_HIERARCHY_AUDIT_EXPR } from './lib/heading-hierarchy.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const AXE_PATH = path.join(REPO_ROOT, 'node_modules/axe-core/axe.min.js');
@@ -116,74 +117,7 @@ export const SUB12_DOM_PROBE_EXPR = `(() => {
   });
 })()`;
 
-export const HEADING_INVERSIONS_EXPR = `(() => {
-  const isExposedToAT = (el) => {
-    if (el.closest('[aria-hidden="true"], [inert]')) return false;
-    const ownStyle = getComputedStyle(el);
-    if (ownStyle.visibility === 'hidden' || ownStyle.visibility === 'collapse') return false;
-    for (let node = el; node; node = node.parentElement) {
-      if (getComputedStyle(node).display === 'none') return false;
-    }
-    return true;
-  };
-
-  const isVisuallyHidden = (el) => {
-    if (el.classList.contains('sr-only')) return true;
-    const rect = el.getBoundingClientRect();
-    const style = getComputedStyle(el);
-    if (rect.width <= 1 && rect.height <= 1 && style.overflow === 'hidden') return true;
-    if (style.clip === 'rect(0px, 0px, 0px, 0px)' || style.clip === 'rect(0, 0, 0, 0)') return true;
-    return false;
-  };
-
-  const headings = [...document.querySelectorAll('h1, h2, h3, h4, h5, h6')]
-    .filter(isExposedToAT)
-    .map((el) => ({
-      level: Number(el.tagName.slice(1)),
-      tag: el.tagName.toLowerCase(),
-      text: (el.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 50),
-      fontSize: parseFloat(getComputedStyle(el).fontSize),
-      visuallyHidden: isVisuallyHidden(el),
-    }));
-
-  const visualInversions = [];
-  const visibleByLevel = new Map();
-  for (const h of headings) {
-    if (h.visuallyHidden || !Number.isFinite(h.fontSize) || h.fontSize <= 0) continue;
-    if (!visibleByLevel.has(h.level)) visibleByLevel.set(h.level, []);
-    visibleByLevel.get(h.level).push(h);
-  }
-
-  const levels = [...visibleByLevel.keys()].sort((a, b) => a - b);
-  for (let i = 0; i < levels.length; i += 1) {
-    for (let j = i + 1; j < levels.length; j += 1) {
-      const higherLevel = levels[i];
-      const lowerLevel = levels[j];
-      const minHigher = visibleByLevel
-        .get(higherLevel)
-        .reduce((best, item) => (item.fontSize < best.fontSize ? item : best));
-      const maxLower = visibleByLevel
-        .get(lowerLevel)
-        .reduce((best, item) => (item.fontSize > best.fontSize ? item : best));
-      if (maxLower.fontSize > minHigher.fontSize + 0.5) {
-        visualInversions.push({
-          higherTag: minHigher.tag,
-          higherText: minHigher.text,
-          higherSize: Number(minHigher.fontSize.toFixed(1)),
-          lowerTag: maxLower.tag,
-          lowerText: maxLower.text,
-          lowerSize: Number(maxLower.fontSize.toFixed(1)),
-        });
-      }
-    }
-  }
-
-  return JSON.stringify({
-    headingCount: headings.length,
-    visualHeadingInversions: visualInversions.length,
-    visualInversions,
-  });
-})()`;
+export const HEADING_INVERSIONS_EXPR = HEADING_HIERARCHY_AUDIT_EXPR;
 
 /**
  * Pure aggregator for per-tab visual hierarchy measurements.
@@ -421,7 +355,7 @@ export async function measureVisualHierarchy(options = {}) {
         sub12Samples: sub12.sub12Samples,
         axeHeadingViolations: axe.axeHeadingViolations,
         axeViolations: axe.axeViolations,
-        visualHeadingInversions: headingInv.visualHeadingInversions,
+        visualHeadingInversions: headingInv.visualInversions.length,
         visualInversions: headingInv.visualInversions,
       });
     }

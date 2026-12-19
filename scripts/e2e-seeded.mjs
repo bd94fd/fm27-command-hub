@@ -45,6 +45,7 @@ import {
   withFetchStub,
 } from './lib/browser.mjs';
 import { buildBuiltinCampaignSeed } from './lib/campaign-seed.mjs';
+import { HEADING_HIERARCHY_AUDIT_EXPR } from './lib/heading-hierarchy.mjs';
 import {
   applyProfileEmulation,
   CHAT_STORAGE_KEY,
@@ -224,84 +225,29 @@ async function checkHeadingHierarchy(client, axeSource, screenLabel, check) {
   if (!hasAxe) {
     await client.evaluate(axeSource);
   }
-  const raw = await client.evaluate(`(async () => {
+  const axeRaw = await client.evaluate(`(async () => {
     const axeRes = await axe.run(document, {
       runOnly: { type: 'rule', values: ['heading-order'] },
     });
     const axeViolations = axeRes.violations.flatMap((v) =>
       v.nodes.slice(0, 3).map((n) => (n.target || []).join(' ') + ': ' + (n.html || '').slice(0, 80)),
     );
-
-    const isExposedToAT = (el) => {
-      if (el.closest('[aria-hidden="true"], [inert]')) return false;
-      const ownStyle = getComputedStyle(el);
-      if (ownStyle.visibility === 'hidden' || ownStyle.visibility === 'collapse') return false;
-      for (let node = el; node; node = node.parentElement) {
-        if (getComputedStyle(node).display === 'none') return false;
-      }
-      return true;
-    };
-
-    const isVisuallyHidden = (el) => {
-      if (el.classList.contains('sr-only')) return true;
-      const rect = el.getBoundingClientRect();
-      const style = getComputedStyle(el);
-      if (rect.width <= 1 && rect.height <= 1 && style.overflow === 'hidden') return true;
-      if (style.clip === 'rect(0px, 0px, 0px, 0px)' || style.clip === 'rect(0, 0, 0, 0)') return true;
-      return false;
-    };
-
-    const headings = [...document.querySelectorAll('h1, h2, h3, h4, h5, h6')]
-      .filter(isExposedToAT)
-      .map((el) => ({
-        level: Number(el.tagName.slice(1)),
-        tag: el.tagName.toLowerCase(),
-        text: (el.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 50),
-        fontSize: parseFloat(getComputedStyle(el).fontSize),
-        visuallyHidden: isVisuallyHidden(el),
-      }));
-
-    const sizeInversions = [];
-    const visibleByLevel = new Map();
-    for (const h of headings) {
-      if (h.visuallyHidden || !Number.isFinite(h.fontSize) || h.fontSize <= 0) continue;
-      if (!visibleByLevel.has(h.level)) visibleByLevel.set(h.level, []);
-      visibleByLevel.get(h.level).push(h);
-    }
-    const levels = [...visibleByLevel.keys()].sort((a, b) => a - b);
-    for (let i = 0; i < levels.length; i += 1) {
-      for (let j = i + 1; j < levels.length; j += 1) {
-        const minHigher = visibleByLevel
-          .get(levels[i])
-          .reduce((best, item) => (item.fontSize < best.fontSize ? item : best));
-        const maxLower = visibleByLevel
-          .get(levels[j])
-          .reduce((best, item) => (item.fontSize > best.fontSize ? item : best));
-        if (maxLower.fontSize > minHigher.fontSize + 0.5) {
-          sizeInversions.push(
-            minHigher.tag + '(' + minHigher.fontSize.toFixed(1) + 'px "' + minHigher.text + '") < ' +
-            maxLower.tag + '(' + maxLower.fontSize.toFixed(1) + 'px "' + maxLower.text + '")',
-          );
-        }
-      }
-    }
-    for (const h of visibleByLevel.get(2) || []) {
-      if (h.fontSize < 13.5) {
-        sizeInversions.push('h2(' + h.fontSize.toFixed(1) + 'px "' + h.text + '") < 14px');
-      }
-    }
-
-    return JSON.stringify({
-      count: headings.length,
-      axeViolations,
-      sizeInversions,
-    });
+    return JSON.stringify({ axeViolations });
   })()`);
-  const parsed = JSON.parse(raw);
-  const ok = parsed.axeViolations.length === 0 && parsed.sizeInversions.length === 0;
+  const headingRaw = await client.evaluate(HEADING_HIERARCHY_AUDIT_EXPR);
+  const { axeViolations } = JSON.parse(axeRaw);
+  const { headingCount, visualInversions, undersizedH2 } = JSON.parse(headingRaw);
+  const sizeInversions = [
+    ...visualInversions.map(
+      (v) =>
+        `${v.higherTag}(${v.higherSize.toFixed(1)}px "${v.higherText}") < ${v.lowerTag}(${v.lowerSize.toFixed(1)}px "${v.lowerText}")`,
+    ),
+    ...undersizedH2.map((h) => `${h.tag}(${h.fontSize.toFixed(1)}px "${h.text}") < 14px`),
+  ];
+  const ok = axeViolations.length === 0 && sizeInversions.length === 0;
   const detail = ok
-    ? `${parsed.count} headings`
-    : [...parsed.axeViolations, ...parsed.sizeInversions].slice(0, 3).join(' | ');
+    ? `${headingCount} headings`
+    : [...axeViolations, ...sizeInversions].slice(0, 3).join(' | ');
   check(`heading-order & monotonic scale on ${screenLabel}`, ok, detail);
 }
 
