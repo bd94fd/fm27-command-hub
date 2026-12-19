@@ -29,6 +29,7 @@ import type { DecodedMentoringGroup } from '../../utils/mentoringOptimizer';
 import { summarizeSquadTrainingAudit } from '../../utils/individualTrainingAuditSummary';
 import { MobileViewLensPicker } from '../mobile/MobileViewLensPicker';
 import { useRovingTablist } from '../../hooks/useRovingTablist';
+import { feedback } from '../../utils/feedbackBus';
 import { captureEvent, reportWorkflowFailure } from '../../utils/telemetry';
 
 const IndividualTrainingAuditPanel = lazy(() =>
@@ -391,8 +392,15 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
                     <button
                       type="button"
                       onClick={() => {
+                        const priorSchedule = structuredClone(importedSchedule);
                         updateImportedSchedule(null);
                         setImportError(null);
+                        let undone = false;
+                        feedback.undo('Reset training schedule to auto', () => {
+                          if (undone) return;
+                          undone = true;
+                          updateImportedSchedule(priorSchedule);
+                        });
                       }}
                       className="min-h-[44px] desktop-shell:min-h-[38px] inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer"
                     >

@@ -13,7 +13,7 @@ import {
   type SetStateAction,
 } from 'react';
 import { loadTrackedScoutTargets, type FmHubPersistedState } from '../services/fmStorage';
-import { emitFeedback } from '../utils/feedbackBus';
+import { feedback } from '../utils/feedbackBus';
 import type {
   MatchLogEntry,
   PlayerRecord,
@@ -131,7 +131,7 @@ export function useCampaignState(): CampaignStateOwner {
       unsubscribe = subscribeCrossTabStore('trackedTargets', () => {
         if (campaignRef.current.isDemoMode) return;
         setTrackedTargets(loadTrackedScoutTargets());
-        emitFeedback({ text: 'Shortlist updated from another tab.', tone: 'info' });
+        feedback.info('Shortlist updated from another tab.');
       });
     });
     return () => {
@@ -328,7 +328,18 @@ export function useCampaignState(): CampaignStateOwner {
   }, [applyTactics]);
 
   const discardSandboxDraft = useCallback(() => {
-    setSandboxDraft(campaignRef.current.applyToAnalystOnly ? buildSandboxBaseline() : null);
+    const active = campaignRef.current.applyToAnalystOnly;
+    const prior = sandboxDraftRef.current;
+    setSandboxDraft(active ? buildSandboxBaseline() : null);
+    if (!active || !prior || prior.editCount === 0) return;
+    const saved = structuredClone(prior);
+    feedback.undo(
+      `Discarded ${saved.editCount} draft ${saved.editCount === 1 ? 'edit' : 'edits'}`,
+      () => {
+        setApplyToAnalystOnlyRaw(true);
+        setSandboxDraft(saved);
+      },
+    );
   }, [buildSandboxBaseline]);
 
   const setClubName = useCallback<Dispatch<SetStateAction<string | undefined>>>((nextOrUpdater) => {

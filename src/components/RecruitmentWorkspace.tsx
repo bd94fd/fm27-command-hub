@@ -646,6 +646,8 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
   const [agentQuotes, setAgentQuotes] = useState<ShortlistAgentQuoteMap>(() =>
     readShortlistAgentQuotes(sessionStorage),
   );
+  const agentQuotesRef = useRef<ShortlistAgentQuoteMap>(agentQuotes);
+  agentQuotesRef.current = agentQuotes;
   useEffect(() => {
     setClubDnaWeights(loadPersistedClubDnaWeights(sessionStorage));
     setAgentQuotes(readShortlistAgentQuotes(sessionStorage));
@@ -688,9 +690,12 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
 
   const handleClearAgentQuote = useCallback(
     (targetUid: number) => {
+      const existing = agentQuotesRef.current[String(targetUid)];
+      const priorQuote: ShortlistAgentQuote | null = existing ? { ...existing } : null;
+      const targetStorage = sessionStorage;
       setAgentQuotes((prev) => {
         const next = removeShortlistAgentQuote(prev, targetUid);
-        const result = writeShortlistAgentQuotes(next, sessionStorage);
+        const result = writeShortlistAgentQuotes(next, targetStorage);
         if (!result.ok) {
           emitStorageQuotaWarning({
             storeKey: SHORTLIST_AGENT_QUOTES_KEY,
@@ -700,8 +705,19 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
         }
         return next;
       });
+      if (!priorQuote) return;
+      const targetName = scoutedTargets.find((t) => t.uid === targetUid)?.name;
+      const toastLabel = targetName
+        ? `Cleared agent quote for ${targetName}`
+        : 'Cleared agent quote';
+      let undone = false;
+      feedback.undo(toastLabel, () => {
+        if (undone) return;
+        undone = true;
+        handleSaveAgentQuote(priorQuote);
+      });
     },
-    [sessionStorage],
+    [handleSaveAgentQuote, scoutedTargets, sessionStorage],
   );
 
   const prevScoutedTargetsRef = useRef<readonly RecruitmentTarget[] | null>(null);
