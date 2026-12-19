@@ -29,11 +29,11 @@ export {
 } from './saveCacheDb';
 import {
   openSaveCacheDb,
-  evictOldestCachedSavesForQuota,
   isInvalidStateError,
   isQuotaError,
   putCachedSavePayloadByKey,
   getCachedSavePayloadByKey,
+  runIndexedDbWriteWithQuotaRetry,
   runWithSaveCacheDb,
   tryOpenIndexKeyCursor,
   SAVE_CACHE_STORE,
@@ -41,7 +41,6 @@ import {
   CHRONICLE_CHAPTERS_STORE,
   SNAPSHOT_HISTORY_CAPTURED_AT_INDEX,
   CHRONICLE_CHAPTERS_CLUB_INDEX,
-  MAX_CACHED_SAVES,
 } from './saveCacheDb';
 
 import { normalizeDecoderVersionTag, WORKER_CACHE_BUSTER } from '../utils/decoderVersion';
@@ -402,18 +401,12 @@ export async function getCachedDecodedSavePayload<T>(
   return cached;
 }
 
-function writeSaveHistoryPointsOnce(
+async function writeSaveHistoryPointsWithQuotaRetry(
   db: IDBDatabase,
   points: ReadonlyArray<SaveHistoryPoint>,
-): Promise<{ ok: boolean; quotaExceeded: boolean }> {
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    const finish = (ok: boolean, quotaExceeded = false) => {
-      if (settled) return;
-      settled = true;
-      resolve({ ok, quotaExceeded });
-    };
-    try {
+): Promise<boolean> {
+  return runIndexedDbWriteWithQuotaRetry(
+    () => {
       const tx = db.transaction(SNAPSHOT_HISTORY_STORE, 'readwrite');
       const store = tx.objectStore(SNAPSHOT_HISTORY_STORE);
       for (const point of points) {
@@ -486,34 +479,10 @@ function writeSaveHistoryPointsOnce(
         };
       }
 
-      tx.oncomplete = () => finish(true, false);
-      tx.onerror = () => finish(false, isQuotaError(tx.error));
-      tx.onabort = () => finish(false, isQuotaError(tx.error));
-    } catch (err) {
-      if (isInvalidStateError(err)) {
-        settled = true;
-        reject(err);
-        return;
-      }
-      finish(false, isQuotaError(err));
-    }
-  });
-}
-
-async function writeSaveHistoryPointsWithQuotaRetry(
-  db: IDBDatabase,
-  points: ReadonlyArray<SaveHistoryPoint>,
-): Promise<boolean> {
-  const first = await writeSaveHistoryPointsOnce(db, points);
-  if (first.ok) return true;
-  if (first.quotaExceeded) {
-    const evicted = await evictOldestCachedSavesForQuota(db, undefined, MAX_CACHED_SAVES);
-    if (evicted > 0) {
-      const retry = await writeSaveHistoryPointsOnce(db, points);
-      return retry.ok;
-    }
-  }
-  return false;
+      return tx;
+    },
+    { saveCacheDb: db, preserveHistory: true },
+  );
 }
 
 /**
@@ -963,30 +932,16 @@ export async function putChronicleChapter(chapter: ChronicleChapter): Promise<bo
     clubScope: normalizeChronicleClubScope(chapter.clubScope),
     updatedAt: chapter.updatedAt || new Date().toISOString(),
   };
-  const ok = await runWithSaveCacheDb((db) => {
-    if (!hasChronicleStore(db)) return Promise.resolve(false);
-    return new Promise<boolean>((resolve, reject) => {
-      let settled = false;
-      const finish = (saved: boolean) => {
-        if (settled) return;
-        settled = true;
-        resolve(saved);
-      };
-      try {
+  const ok = await runWithSaveCacheDb(async (db) => {
+    if (!hasChronicleStore(db)) return false;
+    return runIndexedDbWriteWithQuotaRetry(
+      () => {
         const tx = db.transaction(CHRONICLE_CHAPTERS_STORE, 'readwrite');
         tx.objectStore(CHRONICLE_CHAPTERS_STORE).put(normalized, normalized.id);
-        tx.oncomplete = () => finish(true);
-        tx.onerror = () => finish(false);
-        tx.onabort = () => finish(false);
-      } catch (err) {
-        if (isInvalidStateError(err)) {
-          settled = true;
-          reject(err);
-          return;
-        }
-        finish(false);
-      }
-    });
+        return tx;
+      },
+      { saveCacheDb: db, preserveHistory: true },
+    );
   }, false);
   if (ok) {
     publishCrossTabUpdate('chronicleChapters');
@@ -1003,16 +958,10 @@ export async function saveChronicleChaptersOrder(
   orderedIds.forEach((id, index) => orderMap.set(id, index));
 
   let committed = false;
-  const ok = await runWithSaveCacheDb((db) => {
-    if (!hasChronicleStore(db)) return Promise.resolve(true);
-    return new Promise<boolean>((resolve, reject) => {
-      let settled = false;
-      const finish = (saved: boolean) => {
-        if (settled) return;
-        settled = true;
-        resolve(saved);
-      };
-      try {
+  const ok = await runWithSaveCacheDb(async (db) => {
+    if (!hasChronicleStore(db)) return true;
+    const saved = await runIndexedDbWriteWithQuotaRetry(
+      (finish) => {
         const tx = db.transaction(CHRONICLE_CHAPTERS_STORE, 'readwrite');
         const store = tx.objectStore(CHRONICLE_CHAPTERS_STORE);
 
@@ -1048,22 +997,15 @@ export async function saveChronicleChaptersOrder(
           const rows = Array.isArray(readReq.result) ? (readReq.result as ChronicleChapter[]) : [];
           applyOrder(rows);
         };
-        readReq.onerror = () => finish(false);
-        tx.oncomplete = () => {
-          committed = true;
-          finish(true);
-        };
-        tx.onerror = () => finish(false);
-        tx.onabort = () => finish(false);
-      } catch (err) {
-        if (isInvalidStateError(err)) {
-          settled = true;
-          reject(err);
-          return;
-        }
-        finish(false);
-      }
-    });
+        readReq.onerror = () => finish(false, isQuotaError(readReq.error ?? tx.error));
+        return tx;
+      },
+      { saveCacheDb: db, preserveHistory: true },
+    );
+    if (saved) {
+      committed = true;
+    }
+    return saved;
   }, true);
   if (ok && committed) {
     publishCrossTabUpdate('chronicleChapters');
@@ -1141,62 +1083,6 @@ async function listAllChronicleChaptersFromDb(db: IDBDatabase): Promise<Chronicl
   });
 }
 
-async function replaceSaveHistoryAndChronicleOnce(
-  db: IDBDatabase,
-  points: ReadonlyArray<SaveHistoryPoint>,
-  chapters: ReadonlyArray<ChronicleChapter>,
-  includeChronicle: boolean,
-): Promise<{ ok: boolean; quotaExceeded: boolean }> {
-  const capped =
-    points.length > MAX_SNAPSHOT_POINTS
-      ? [...points]
-          .sort((a, b) => (b.capturedAt || '').localeCompare(a.capturedAt || ''))
-          .slice(0, MAX_SNAPSHOT_POINTS)
-      : points;
-
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    const finish = (ok: boolean, quotaExceeded: boolean) => {
-      if (settled) return;
-      settled = true;
-      resolve({ ok, quotaExceeded });
-    };
-    try {
-      const storeNames = includeChronicle
-        ? [SNAPSHOT_HISTORY_STORE, CHRONICLE_CHAPTERS_STORE]
-        : [SNAPSHOT_HISTORY_STORE];
-      const tx = db.transaction(storeNames, 'readwrite');
-      const historyStore = tx.objectStore(SNAPSHOT_HISTORY_STORE);
-      historyStore.clear();
-      for (const point of capped) {
-        historyStore.put(point, point.cacheKey);
-      }
-      if (includeChronicle) {
-        const chronicleStore = tx.objectStore(CHRONICLE_CHAPTERS_STORE);
-        chronicleStore.clear();
-        for (const chapter of chapters) {
-          const normalized: ChronicleChapter = {
-            ...chapter,
-            clubScope: normalizeChronicleClubScope(chapter.clubScope),
-            updatedAt: chapter.updatedAt || new Date().toISOString(),
-          };
-          chronicleStore.put(normalized, normalized.id);
-        }
-      }
-      tx.oncomplete = () => finish(true, false);
-      tx.onerror = () => finish(false, isQuotaError(tx.error));
-      tx.onabort = () => finish(false, isQuotaError(tx.error));
-    } catch (err) {
-      if (isInvalidStateError(err)) {
-        settled = true;
-        reject(err);
-        return;
-      }
-      finish(false, isQuotaError(err));
-    }
-  });
-}
-
 /**
  * Lists all stored Save Chronicle chapters across all club scopes, sorted
  * deterministically by clubScope, sortOrder, and createdAt.
@@ -1226,36 +1112,43 @@ export async function replaceSaveHistoryAndChronicleChapters(
     if (chapters.length > 0 && !chronicleStoreAvailable) {
       return false;
     }
-    const first = await replaceSaveHistoryAndChronicleOnce(
-      db,
-      points,
-      chapters,
-      chronicleStoreAvailable,
-    );
-    if (first.ok) {
-      chronicleStoreReplaced = chronicleStoreAvailable;
-      return true;
-    }
-    if (first.quotaExceeded) {
-      // Evict only rebuildable parsed_saves entries so a failed retry never
-      // wipes prior snapshot_history rows.
-      const evicted = await evictOldestCachedSavesForQuota(db, undefined, MAX_CACHED_SAVES, {
-        preserveHistory: true,
-      });
-      if (evicted > 0) {
-        const retry = await replaceSaveHistoryAndChronicleOnce(
-          db,
-          points,
-          chapters,
-          chronicleStoreAvailable,
-        );
-        if (retry.ok) {
-          chronicleStoreReplaced = chronicleStoreAvailable;
-          return true;
+    const capped =
+      points.length > MAX_SNAPSHOT_POINTS
+        ? [...points]
+            .sort((a, b) => (b.capturedAt || '').localeCompare(a.capturedAt || ''))
+            .slice(0, MAX_SNAPSHOT_POINTS)
+        : points;
+    const saved = await runIndexedDbWriteWithQuotaRetry(
+      () => {
+        const storeNames = chronicleStoreAvailable
+          ? [SNAPSHOT_HISTORY_STORE, CHRONICLE_CHAPTERS_STORE]
+          : [SNAPSHOT_HISTORY_STORE];
+        const tx = db.transaction(storeNames, 'readwrite');
+        const historyStore = tx.objectStore(SNAPSHOT_HISTORY_STORE);
+        historyStore.clear();
+        for (const point of capped) {
+          historyStore.put(point, point.cacheKey);
         }
-      }
+        if (chronicleStoreAvailable) {
+          const chronicleStore = tx.objectStore(CHRONICLE_CHAPTERS_STORE);
+          chronicleStore.clear();
+          for (const chapter of chapters) {
+            const normalized: ChronicleChapter = {
+              ...chapter,
+              clubScope: normalizeChronicleClubScope(chapter.clubScope),
+              updatedAt: chapter.updatedAt || new Date().toISOString(),
+            };
+            chronicleStore.put(normalized, normalized.id);
+          }
+        }
+        return tx;
+      },
+      { saveCacheDb: db, preserveHistory: true },
+    );
+    if (saved) {
+      chronicleStoreReplaced = chronicleStoreAvailable;
     }
-    return false;
+    return saved;
   }, false);
   if (ok && !options?.silentCrossTab) {
     publishCrossTabUpdate(

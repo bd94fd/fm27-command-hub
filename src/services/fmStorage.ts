@@ -163,6 +163,17 @@ export interface SavePersistedFmStateOptions {
   /** Invoked when a stale write is blocked because another tab holds a newer revision. */
   onConflict?: (conflict: SaveRevisionConflict) => void;
   /**
+   * Invoked synchronously immediately after `localStorage` commits `nextRevision`
+   * so single-tab overlapping flushes advance their tracked revision before
+   * IndexedDB settles.
+   */
+  onLocalRevisionCommitted?: (revision: number) => void;
+  /**
+   * Invoked with the committed `nextRevision` once the write succeeds (including
+   * IndexedDB-only commits when `localStorage` is unavailable or over quota).
+   */
+  onRevisionCommitted?: (revision: number) => void;
+  /**
    * Suppresses per-write cross-tab BroadcastChannel notifications when a
    * multi-store coordinator (such as `commitFmStateBackup`) publishes a single
    * coordinated batch after all writes succeed.
@@ -848,9 +859,20 @@ export async function savePersistedFmState(
     storage = null;
   }
 
-  // Check stored revision BEFORE writing to localStorage or queuing IndexedDB
-  // so a stale tab can never silently overwrite newer edits or resurrect cleared data.
-  const storedMeta = readStoredCampaignRevision(storage);
+  // Capture generation and sequence synchronously before any async revision read
+  // so a concurrent clear supersedes this call immediately.
+  const writeGeneration = idbWriteGeneration;
+  const writeSeq = ++localWriteSequence;
+  const isStillCurrent = () =>
+    writeGeneration === idbWriteGeneration && writeSeq === localWriteSequence;
+
+  // Check stored revision across BOTH localStorage and IndexedDB BEFORE writing
+  // so a stale tab can never overwrite newer IndexedDB-only edits or misreport
+  // storage_cleared when localStorage is full/empty.
+  const storedMeta = await readLatestStoredCampaignRevision(storage);
+  if (writeGeneration !== idbWriteGeneration) {
+    return false;
+  }
   if (options?.expectedRevision !== undefined && !options?.force) {
     if (storedMeta.revision > options.expectedRevision) {
       options.onConflict?.({
@@ -976,11 +998,7 @@ export async function savePersistedFmState(
     hasIndexedDb = false;
   }
 
-  const writeGeneration = idbWriteGeneration;
-  const writeSeq = ++localWriteSequence;
   const useCompactShellOnly = hasIndexedDb && Boolean(state.hydratedFmSave);
-  const isStillCurrent = () =>
-    writeGeneration === idbWriteGeneration && writeSeq === localWriteSequence;
 
   // Enqueue full-fidelity IndexedDB persistence. When IndexedDB is available,
   // store the lightweight campaign record without duplicating hydratedFmSave
@@ -995,6 +1013,12 @@ export async function savePersistedFmState(
         Boolean(options?.force),
       )
     : Promise.resolve(false);
+
+  const commitLocal = (serialized: string) => {
+    storage!.setItem(FM27_STORAGE_KEY, serialized);
+    writeStoredCampaignRevisionMeta(storage, nextRevision, syncedAt, serialized.length);
+    options?.onLocalRevisionCommitted?.(nextRevision);
+  };
 
   if (useCompactShellOnly) {
     // Commit full-fidelity IndexedDB before updating the compacted localStorage
@@ -1013,16 +1037,17 @@ export async function savePersistedFmState(
       }
       if (storage) {
         try {
-          const serialized = JSON.stringify({
-            ...idbStateRecord,
-            localStorageCompacted: true,
-          });
-          storage.setItem(FM27_STORAGE_KEY, serialized);
-          writeStoredCampaignRevisionMeta(storage, nextRevision, syncedAt, serialized.length);
+          commitLocal(
+            JSON.stringify({
+              ...idbStateRecord,
+              localStorageCompacted: true,
+            }),
+          );
         } catch (err) {
           console.warn('Failed to save FM27 state to localStorage:', err);
         }
       }
+      options?.onRevisionCommitted?.(nextRevision);
       if (!options?.silentCrossTab) {
         await notifyCrossTab('campaign', { revision: nextRevision, syncedAt });
       }
@@ -1047,9 +1072,8 @@ export async function savePersistedFmState(
       let lastFallbackErr: unknown = null;
       for (const makeFallbackPayload of hydratedFallbackTiers) {
         try {
-          const serialized = JSON.stringify(makeFallbackPayload());
-          storage.setItem(FM27_STORAGE_KEY, serialized);
-          writeStoredCampaignRevisionMeta(storage, nextRevision, syncedAt, serialized.length);
+          commitLocal(JSON.stringify(makeFallbackPayload()));
+          options?.onRevisionCommitted?.(nextRevision);
           if (!options?.silentCrossTab) {
             await notifyCrossTab('campaign', { revision: nextRevision, syncedAt });
           }
@@ -1090,9 +1114,7 @@ export async function savePersistedFmState(
     let lastLocalErr: unknown = null;
     for (const makeTierPayload of localTiers) {
       try {
-        const serialized = JSON.stringify(makeTierPayload());
-        storage.setItem(FM27_STORAGE_KEY, serialized);
-        writeStoredCampaignRevisionMeta(storage, nextRevision, syncedAt, serialized.length);
+        commitLocal(JSON.stringify(makeTierPayload()));
         localSaved = true;
         break;
       } catch (err) {
@@ -1112,7 +1134,10 @@ export async function savePersistedFmState(
   }
 
   const savedAny = localSaved || idbSaved;
-  if (savedAny && !options?.silentCrossTab) {
+  if (savedAny && writeGeneration === idbWriteGeneration) {
+    options?.onRevisionCommitted?.(nextRevision);
+  }
+  if (savedAny && isStillCurrent() && !options?.silentCrossTab) {
     await notifyCrossTab('campaign', { revision: nextRevision, syncedAt });
   }
   return savedAny;
@@ -1185,37 +1210,40 @@ function enqueueIndexedDbStateWrite(
     if (activeIdbWritePromise) return;
 
     const drain = async () => {
-      while (queuedIdbWrite !== null) {
-        const nextWrite = queuedIdbWrite;
-        const nextGeneration = queuedIdbPayloadGeneration;
-        const waiters = queuedIdbWaiters;
-        queuedIdbWrite = null;
-        queuedIdbWaiters = [];
+      try {
+        while (queuedIdbWrite !== null) {
+          const nextWrite = queuedIdbWrite;
+          const nextGeneration = queuedIdbPayloadGeneration;
+          const waiters = queuedIdbWaiters;
+          queuedIdbWrite = null;
+          queuedIdbWaiters = [];
 
-        // Compare the payload's own generation: a save enqueued after a clear
-        // bumped the generation is fresh state and must still be written.
-        if (nextGeneration !== idbWriteGeneration) {
-          for (const w of waiters) w(false);
-          continue;
+          // Compare the payload's own generation: a save enqueued after a clear
+          // bumped the generation is fresh state and must still be written.
+          if (nextGeneration !== idbWriteGeneration) {
+            for (const w of waiters) w(false);
+            continue;
+          }
+          let ok = false;
+          try {
+            ok = await saveSplitFmStateToIndexedDb(
+              nextWrite.stateRecord,
+              nextWrite.hydratedRef,
+              nextWrite.buildHydratedForIdb,
+              Boolean(nextWrite.forceHydratedWrite),
+              nextGeneration,
+            );
+          } catch {
+            ok = false;
+          }
+          for (const w of waiters) w(ok);
         }
-        let ok = false;
-        try {
-          ok = await saveSplitFmStateToIndexedDb(
-            nextWrite.stateRecord,
-            nextWrite.hydratedRef,
-            nextWrite.buildHydratedForIdb,
-            Boolean(nextWrite.forceHydratedWrite),
-          );
-        } catch {
-          ok = false;
-        }
-        for (const w of waiters) w(ok);
+      } finally {
+        activeIdbWritePromise = null;
       }
     };
 
-    activeIdbWritePromise = drain().finally(() => {
-      activeIdbWritePromise = null;
-    });
+    activeIdbWritePromise = drain();
   });
 }
 
@@ -1234,7 +1262,13 @@ async function saveSplitFmStateToIndexedDb(
   hydratedRef: HydratedSaveState | null,
   buildHydratedForIdb?: () => HydratedSaveState | null,
   forceHydratedWrite = false,
+  expectedGeneration?: number,
 ): Promise<boolean> {
+  const isCancelled = () =>
+    expectedGeneration !== undefined && expectedGeneration !== idbWriteGeneration;
+  if (isCancelled()) {
+    return false;
+  }
   const hydratedChanged =
     forceHydratedWrite ||
     lastPersistedHydratedRef === undefined ||
@@ -1249,32 +1283,76 @@ async function saveSplitFmStateToIndexedDb(
   const recordWithoutInlineHydrated: FmHubPersistedState =
     stateRecord.hydratedFmSave !== null ? { ...stateRecord, hydratedFmSave: null } : stateRecord;
 
-  const ok = await fm27IdbConnection.runWithDb(
+  const { runIndexedDbWriteWithQuotaRetry } = await import('./saveCacheDb');
+  if (isCancelled()) {
+    return false;
+  }
+
+  const ok = await fm27IdbConnection.runWithDb((db) => {
+    if (isCancelled()) {
+      return Promise.resolve(false);
+    }
+    return runIndexedDbWriteWithQuotaRetry(
+      () => {
+        const tx = db.transaction(IDB_STORE_NAME, 'readwrite');
+        const store = tx.objectStore(IDB_STORE_NAME);
+        store.put(recordWithoutInlineHydrated, FM27_STORAGE_KEY);
+        if (hydratedChanged) {
+          if (hydratedToWrite) {
+            store.put(hydratedToWrite, FM27_HYDRATED_SAVE_KEY);
+          } else {
+            store.delete(FM27_HYDRATED_SAVE_KEY);
+          }
+        }
+        return tx;
+      },
+      {
+        preserveHistory: true,
+        onNonQuotaCatch: () => fm27IdbConnection.evict(),
+      },
+    );
+  }, false);
+  if (ok) {
+    if (hydratedChanged) lastPersistedHydratedRef = hydratedRef;
+  } else if (forceHydratedWrite) {
+    lastPersistedHydratedRef = undefined;
+  }
+  return ok;
+}
+
+/**
+ * Lightweight IndexedDB revision read that inspects only the `FM27_STORAGE_KEY`
+ * record (never deserializing `FM27_HYDRATED_SAVE_KEY`).
+ */
+async function readStoredCampaignRevisionFromIndexedDb(): Promise<{
+  revision: number;
+  syncedAt: string | null;
+}> {
+  const empty = { revision: 0, syncedAt: null as string | null };
+  return fm27IdbConnection.runWithDb(
     (db) =>
-      new Promise<boolean>((resolve, reject) => {
+      new Promise<{ revision: number; syncedAt: string | null }>((resolve, reject) => {
         let settled = false;
-        const finish = (didCommit: boolean) => {
+        const finish = (val: { revision: number; syncedAt: string | null }) => {
           if (settled) return;
           settled = true;
-          if (didCommit && hydratedChanged) {
-            lastPersistedHydratedRef = hydratedRef;
-          }
-          resolve(didCommit);
+          resolve(val);
         };
         try {
-          const tx = db.transaction(IDB_STORE_NAME, 'readwrite');
-          const store = tx.objectStore(IDB_STORE_NAME);
-          store.put(recordWithoutInlineHydrated, FM27_STORAGE_KEY);
-          if (hydratedChanged) {
-            if (hydratedToWrite) {
-              store.put(hydratedToWrite, FM27_HYDRATED_SAVE_KEY);
-            } else {
-              store.delete(FM27_HYDRATED_SAVE_KEY);
-            }
-          }
-          tx.oncomplete = () => finish(true);
-          tx.onerror = () => finish(false);
-          tx.onabort = () => finish(false);
+          const tx = db.transaction(IDB_STORE_NAME, 'readonly');
+          const req = tx.objectStore(IDB_STORE_NAME).get(FM27_STORAGE_KEY);
+          req.onsuccess = () => {
+            const raw = req.result as { lastSyncedAt?: unknown } | null | undefined;
+            finish(
+              raw && typeof raw === 'object' && !Array.isArray(raw)
+                ? {
+                    revision: readSyncRevision(raw),
+                    syncedAt: typeof raw.lastSyncedAt === 'string' ? raw.lastSyncedAt : null,
+                  }
+                : empty,
+            );
+          };
+          req.onerror = tx.onabort = () => finish(empty);
         } catch (err) {
           if (isInvalidStateError(err)) {
             settled = true;
@@ -1282,15 +1360,35 @@ async function saveSplitFmStateToIndexedDb(
             return;
           }
           fm27IdbConnection.evict();
-          finish(false);
+          finish(empty);
         }
       }),
-    false,
+    empty,
   );
-  if (!ok && forceHydratedWrite) {
-    lastPersistedHydratedRef = undefined;
+}
+
+/**
+ * Reads the highest persisted campaign revision and timestamp across both
+ * `localStorage` and the lightweight `FM27_STORAGE_KEY` record in IndexedDB.
+ */
+export async function readLatestStoredCampaignRevision(
+  storage?: Pick<Storage, 'getItem'> | null,
+): Promise<{ revision: number; syncedAt: string | null }> {
+  const localMeta = readStoredCampaignRevision(storage);
+  const idbMeta = await readStoredCampaignRevisionFromIndexedDb();
+  if (idbMeta.revision > localMeta.revision) {
+    return idbMeta;
   }
-  return ok;
+  if (localMeta.revision > idbMeta.revision) {
+    return localMeta;
+  }
+  const syncedAt =
+    localMeta.syncedAt && idbMeta.syncedAt
+      ? idbMeta.syncedAt > localMeta.syncedAt
+        ? idbMeta.syncedAt
+        : localMeta.syncedAt
+      : (localMeta.syncedAt ?? idbMeta.syncedAt);
+  return { revision: localMeta.revision, syncedAt };
 }
 
 export async function savePersistedFmStateToIndexedDb(

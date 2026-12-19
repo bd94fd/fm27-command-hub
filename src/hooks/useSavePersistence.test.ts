@@ -2413,3 +2413,577 @@ test('R565: loadColdStartJourneyReport reports dynamic import and listSaveHistor
     process.off('unhandledRejection', onUnhandled);
   }
 });
+
+test('R574: overlapping single-tab flushes with hydratedFmSave=null and deferred IndexedDB put succeed without false newer_revision conflicts', async () => {
+  type EffectEntry = {
+    effect: () => void | (() => void);
+    deps: readonly unknown[] | null;
+    cleanup?: (() => void) | void;
+  };
+  type HookSlot =
+    | { kind: 'state'; value: unknown }
+    | { kind: 'ref'; ref: { current: unknown } }
+    | { kind: 'callback'; fn: unknown; deps: readonly unknown[] }
+    | { kind: 'effect'; entry: EffectEntry };
+
+  const internals = (
+    React as unknown as {
+      __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE: { H: unknown };
+    }
+  ).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
+
+  const depsEqual = (a: readonly unknown[] | null, b: readonly unknown[] | null): boolean => {
+    if (!a || !b || a.length !== b.length) return false;
+    return a.every((v, i) => Object.is(v, b[i]));
+  };
+
+  const createRunner = () => {
+    const hooks: HookSlot[] = [];
+    return {
+      render(props: Parameters<typeof useSavePersistence>[0]) {
+        let cursor = 0;
+        const pendingEffects: Array<{ idx: number; entry: EffectEntry }> = [];
+        const dispatcher = {
+          useState<T>(initial: T | (() => T)): [T, (next: T | ((prev: T) => T)) => void] {
+            const idx = cursor++;
+            if (!hooks[idx]) {
+              const value = typeof initial === 'function' ? (initial as () => T)() : initial;
+              hooks[idx] = { kind: 'state', value };
+            }
+            const slot = hooks[idx] as { kind: 'state'; value: T };
+            const setState = (next: T | ((prev: T) => T)) => {
+              slot.value = typeof next === 'function' ? (next as (prev: T) => T)(slot.value) : next;
+            };
+            return [slot.value, setState];
+          },
+          useRef<T>(initialValue: T) {
+            const idx = cursor++;
+            const existing = hooks[idx];
+            if (existing && existing.kind === 'ref') return existing.ref as { current: T };
+            const ref = { current: initialValue };
+            hooks[idx] = { kind: 'ref', ref };
+            return ref;
+          },
+          useCallback<T>(fn: T, deps: readonly unknown[]): T {
+            const idx = cursor++;
+            const existing = hooks[idx];
+            if (existing && existing.kind === 'callback' && depsEqual(existing.deps, deps)) {
+              return existing.fn as T;
+            }
+            hooks[idx] = { kind: 'callback', fn, deps };
+            return fn;
+          },
+          useEffect(effect: () => void | (() => void), deps?: readonly unknown[]): void {
+            const idx = cursor++;
+            const nextDeps = deps ? [...deps] : null;
+            const existing = hooks[idx];
+            if (
+              !existing ||
+              existing.kind !== 'effect' ||
+              !depsEqual(existing.entry.deps, nextDeps)
+            ) {
+              const entry: EffectEntry = { effect, deps: nextDeps };
+              pendingEffects.push({ idx, entry });
+            }
+          },
+        };
+        const prev = internals.H;
+        internals.H = dispatcher;
+        try {
+          return useSavePersistence(props);
+        } finally {
+          internals.H = prev;
+          for (const { idx, entry } of pendingEffects) {
+            const prevHook = hooks[idx];
+            if (prevHook?.kind === 'effect' && typeof prevHook.entry.cleanup === 'function') {
+              prevHook.entry.cleanup();
+            }
+            entry.cleanup = entry.effect();
+            hooks[idx] = { kind: 'effect', entry };
+          }
+        }
+      },
+      unmount() {
+        for (const slot of hooks) {
+          if (slot.kind === 'effect' && typeof slot.entry.cleanup === 'function') {
+            slot.entry.cleanup();
+          }
+        }
+      },
+    };
+  };
+
+  const rev1Record: FmHubPersistedState = {
+    version: 1,
+    schemaVersion: 3,
+    lastSyncedAt: '2026-12-18T09:00:00.000Z',
+    syncRevision: 1,
+    saveDate: '18/12/2026',
+    nextFixture: 'vs Lommel',
+    leagueStandingSub: '#4',
+    wageSpend: '£10K',
+    balance: '£500K',
+    players: [{ id: 'p1', name: 'Keeper' }] as never,
+    matches: [],
+    staff: [],
+    recruitmentCases: [],
+    shortlists: [],
+    hydratedFmSave: null,
+  };
+
+  const localMap = new Map<string, string>([[FM27_STORAGE_KEY, JSON.stringify(rev1Record)]]);
+  const idbStore = new Map<string, unknown>([[FM27_STORAGE_KEY, rev1Record]]);
+  const scheduledTimers = new Map<number, () => void>();
+  const visibilityListeners = new Set<() => void>();
+  let nextTimerId = 1;
+  let deferNextIdbPut = false;
+  let releaseDeferredPut: (() => void) | null = null;
+  let docVisibility: 'visible' | 'hidden' = 'visible';
+
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  const prevDocument = (globalThis as { document?: unknown }).document;
+  (globalThis as { document?: unknown }).document = {
+    get visibilityState() {
+      return docVisibility;
+    },
+    addEventListener: (event: string, cb: () => void) => {
+      if (event === 'visibilitychange') visibilityListeners.add(cb);
+    },
+    removeEventListener: (event: string, cb: () => void) => {
+      if (event === 'visibilitychange') visibilityListeners.delete(cb);
+    },
+  };
+  (globalThis as { window?: unknown }).window = {
+    setTimeout: (cb: () => void) => {
+      const id = nextTimerId++;
+      scheduledTimers.set(id, cb);
+      return id;
+    },
+    clearTimeout: (id: number) => {
+      scheduledTimers.delete(id);
+    },
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    localStorage: {
+      getItem: (k: string) => localMap.get(k) ?? null,
+      setItem: (k: string, v: string) => localMap.set(k, v),
+      removeItem: (k: string) => localMap.delete(k),
+    },
+    indexedDB: {
+      open: () => {
+        const req: Record<string, unknown> = {
+          result: {
+            objectStoreNames: { contains: () => true },
+            close: () => {},
+            transaction: () => {
+              const staged: Array<[string, unknown]> = [];
+              const tx: Record<string, unknown> = {
+                objectStore: () => ({
+                  get: (key: string) => {
+                    const getReq: Record<string, unknown> = {};
+                    queueMicrotask(() => {
+                      getReq.result = idbStore.get(key);
+                      if (typeof getReq.onsuccess === 'function')
+                        (getReq.onsuccess as () => void)();
+                    });
+                    return getReq;
+                  },
+                  put: (val: unknown, key: string) => {
+                    staged.push([key, val]);
+                    if (staged.length === 1) {
+                      const commit = () => {
+                        for (const [k, v] of staged) idbStore.set(k, v);
+                        if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+                      };
+                      if (deferNextIdbPut) {
+                        deferNextIdbPut = false;
+                        releaseDeferredPut = commit;
+                      } else {
+                        queueMicrotask(commit);
+                      }
+                    }
+                  },
+                  delete: (key: string) => {
+                    idbStore.delete(key);
+                  },
+                }),
+              };
+              return tx;
+            },
+          },
+        };
+        queueMicrotask(() => {
+          if (typeof req.onsuccess === 'function') (req.onsuccess as () => void)();
+        });
+        return req;
+      },
+    },
+  };
+
+  const flushTimers = () => {
+    for (const [id, cb] of Array.from(scheduledTimers.entries())) {
+      scheduledTimers.delete(id);
+      cb();
+    }
+  };
+
+  const runner = createRunner();
+  try {
+    const conflicts: Array<CrossTabConflict | null> = [];
+    let currentSnapshot: PersistableSnapshot = empty();
+    const handlers = {
+      onRestore: (saved: FmHubPersistedState) => {
+        const { version: _v, lastSyncedAt: _l, syncRevision: _r, ...rest } = saved;
+        currentSnapshot = rest;
+      },
+      onJourneyReport: () => {},
+      onPersisted: () => {},
+      onConflict: (c: CrossTabConflict | null) => conflicts.push(c),
+    };
+
+    // Cold start from rev 1 (hydratedFmSave === null)
+    runner.render({ ...handlers, snapshot: currentSnapshot });
+    await new Promise((r) => setTimeout(r, 20));
+    runner.render({ ...handlers, snapshot: currentSnapshot });
+
+    // Edit 1 starts flushing; non-hydrated branch commits rev 2 to localStorage synchronously before deferred IDB put finishes
+    deferNextIdbPut = true;
+    const edit1: PersistableSnapshot = { ...currentSnapshot, nextFixture: 'vs Edit 1' };
+    runner.render({ ...handlers, snapshot: edit1 });
+    flushTimers();
+    await new Promise((r) => setTimeout(r, 15));
+    assert.ok(releaseDeferredPut, 'Edit 1 IDB put should still be pending');
+    assert.equal(readStoredCampaignRevision().revision, 2);
+
+    // Edit 2 arrives and immediately flushes via visibilitychange while Edit 1's IDB put is STILL in flight
+    const edit2: PersistableSnapshot = { ...currentSnapshot, nextFixture: 'vs Edit 2' };
+    runner.render({ ...handlers, snapshot: edit2 });
+    docVisibility = 'hidden';
+    for (const listener of visibilityListeners) listener();
+    await new Promise((r) => setTimeout(r, 15));
+
+    // Release Edit 1's deferred IDB put and let Edit 2 drain
+    (releaseDeferredPut as () => void)();
+    releaseDeferredPut = null;
+    await new Promise((r) => setTimeout(r, 30));
+
+    assert.equal(
+      conflicts.filter(Boolean).length,
+      0,
+      'overlapping non-hydrated single-tab flushes must produce zero newer_revision conflicts',
+    );
+    assert.equal(readStoredCampaignRevision().revision, 3);
+    const localSaved = JSON.parse(localMap.get(FM27_STORAGE_KEY) || '{}') as FmHubPersistedState;
+    const idbSaved = idbStore.get(FM27_STORAGE_KEY) as FmHubPersistedState;
+    assert.equal(localSaved.nextFixture, 'vs Edit 2');
+    assert.equal(localSaved.syncRevision, 3);
+    assert.equal(idbSaved.nextFixture, 'vs Edit 2');
+    assert.equal(idbSaved.syncRevision, 3);
+  } finally {
+    runner.unmount();
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+    if (prevDocument === undefined) {
+      delete (globalThis as { document?: unknown }).document;
+    } else {
+      (globalThis as { document?: unknown }).document = prevDocument;
+    }
+  }
+});
+
+test('R574: IndexedDB-only autosave, forceKeepLocal, and cross-tab listener stay healthy under localStorage QuotaExceededError', async () => {
+  const { resetCrossTabSyncForTests } = await import('../services/crossTabSync');
+  type EffectEntry = {
+    effect: () => void | (() => void);
+    deps: readonly unknown[] | null;
+    cleanup?: (() => void) | void;
+  };
+  type HookSlot =
+    | { kind: 'state'; value: unknown }
+    | { kind: 'ref'; ref: { current: unknown } }
+    | { kind: 'callback'; fn: unknown; deps: readonly unknown[] }
+    | { kind: 'effect'; entry: EffectEntry };
+
+  const internals = (
+    React as unknown as {
+      __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE: { H: unknown };
+    }
+  ).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
+
+  const depsEqual = (a: readonly unknown[] | null, b: readonly unknown[] | null): boolean => {
+    if (!a || !b || a.length !== b.length) return false;
+    return a.every((v, i) => Object.is(v, b[i]));
+  };
+
+  const createRunner = () => {
+    const hooks: HookSlot[] = [];
+    return {
+      render(props: Parameters<typeof useSavePersistence>[0]) {
+        let cursor = 0;
+        const pendingEffects: Array<{ idx: number; entry: EffectEntry }> = [];
+        const dispatcher = {
+          useState<T>(initial: T | (() => T)): [T, (next: T | ((prev: T) => T)) => void] {
+            const idx = cursor++;
+            if (!hooks[idx]) {
+              const value = typeof initial === 'function' ? (initial as () => T)() : initial;
+              hooks[idx] = { kind: 'state', value };
+            }
+            const slot = hooks[idx] as { kind: 'state'; value: T };
+            const setState = (next: T | ((prev: T) => T)) => {
+              slot.value = typeof next === 'function' ? (next as (prev: T) => T)(slot.value) : next;
+            };
+            return [slot.value, setState];
+          },
+          useRef<T>(initialValue: T) {
+            const idx = cursor++;
+            const existing = hooks[idx];
+            if (existing && existing.kind === 'ref') return existing.ref as { current: T };
+            const ref = { current: initialValue };
+            hooks[idx] = { kind: 'ref', ref };
+            return ref;
+          },
+          useCallback<T>(fn: T, deps: readonly unknown[]): T {
+            const idx = cursor++;
+            const existing = hooks[idx];
+            if (existing && existing.kind === 'callback' && depsEqual(existing.deps, deps)) {
+              return existing.fn as T;
+            }
+            hooks[idx] = { kind: 'callback', fn, deps };
+            return fn;
+          },
+          useEffect(effect: () => void | (() => void), deps?: readonly unknown[]): void {
+            const idx = cursor++;
+            const nextDeps = deps ? [...deps] : null;
+            const existing = hooks[idx];
+            if (
+              !existing ||
+              existing.kind !== 'effect' ||
+              !depsEqual(existing.entry.deps, nextDeps)
+            ) {
+              const entry: EffectEntry = { effect, deps: nextDeps };
+              pendingEffects.push({ idx, entry });
+            }
+          },
+        };
+        const prev = internals.H;
+        internals.H = dispatcher;
+        try {
+          return useSavePersistence(props);
+        } finally {
+          internals.H = prev;
+          for (const { idx, entry } of pendingEffects) {
+            const prevHook = hooks[idx];
+            if (prevHook?.kind === 'effect' && typeof prevHook.entry.cleanup === 'function') {
+              prevHook.entry.cleanup();
+            }
+            entry.cleanup = entry.effect();
+            hooks[idx] = { kind: 'effect', entry };
+          }
+        }
+      },
+      unmount() {
+        for (const slot of hooks) {
+          if (slot.kind === 'effect' && typeof slot.entry.cleanup === 'function') {
+            slot.entry.cleanup();
+          }
+        }
+      },
+    };
+  };
+
+  const rev1Record: FmHubPersistedState = {
+    version: 1,
+    schemaVersion: 3,
+    lastSyncedAt: '2026-12-18T09:00:00.000Z',
+    syncRevision: 1,
+    saveDate: '18/12/2026',
+    nextFixture: 'vs Lommel',
+    leagueStandingSub: '#4',
+    wageSpend: '£10K',
+    balance: '£500K',
+    players: [{ id: 'p1', name: 'Keeper' }] as never,
+    matches: [],
+    staff: [],
+    recruitmentCases: [],
+    shortlists: [],
+    hydratedFmSave: null,
+  };
+
+  const idbStore = new Map<string, unknown>([[FM27_STORAGE_KEY, rev1Record]]);
+  const scheduledTimers = new Map<number, () => void>();
+  let nextTimerId = 1;
+  const channels: Array<{ onmessage: ((ev: { data: unknown }) => void) | null }> = [];
+
+  class FakeBroadcastChannel {
+    onmessage: ((ev: { data: unknown }) => void) | null = null;
+    constructor() {
+      channels.push(this);
+    }
+    postMessage() {}
+    close() {}
+  }
+
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  const prevDocument = (globalThis as { document?: unknown }).document;
+  (globalThis as { document?: unknown }).document = {
+    visibilityState: 'visible',
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+  (globalThis as { window?: unknown }).window = {
+    BroadcastChannel: FakeBroadcastChannel,
+    setTimeout: (cb: () => void) => {
+      const id = nextTimerId++;
+      scheduledTimers.set(id, cb);
+      return id;
+    },
+    clearTimeout: (id: number) => {
+      scheduledTimers.delete(id);
+    },
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    localStorage: {
+      getItem: () => null,
+      setItem: () => {
+        const err = new Error('QuotaExceededError');
+        err.name = 'QuotaExceededError';
+        throw err;
+      },
+      removeItem: () => {},
+    },
+    indexedDB: {
+      open: () => {
+        const req: Record<string, unknown> = {
+          result: {
+            objectStoreNames: { contains: () => true },
+            close: () => {},
+            transaction: () => {
+              const staged: Array<[string, unknown]> = [];
+              const tx: Record<string, unknown> = {
+                objectStore: () => ({
+                  get: (key: string) => {
+                    const getReq: Record<string, unknown> = {};
+                    queueMicrotask(() => {
+                      getReq.result = idbStore.get(key);
+                      if (typeof getReq.onsuccess === 'function')
+                        (getReq.onsuccess as () => void)();
+                    });
+                    return getReq;
+                  },
+                  put: (val: unknown, key: string) => {
+                    staged.push([key, val]);
+                    if (staged.length === 1) {
+                      queueMicrotask(() => {
+                        for (const [k, v] of staged) idbStore.set(k, v);
+                        if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+                      });
+                    }
+                  },
+                  delete: (key: string) => {
+                    idbStore.delete(key);
+                  },
+                }),
+              };
+              return tx;
+            },
+          },
+        };
+        queueMicrotask(() => {
+          if (typeof req.onsuccess === 'function') (req.onsuccess as () => void)();
+        });
+        return req;
+      },
+    },
+  };
+  resetCrossTabSyncForTests('tab-idb-only-r574');
+
+  const flushTimers = () => {
+    for (const [id, cb] of Array.from(scheduledTimers.entries())) {
+      scheduledTimers.delete(id);
+      cb();
+    }
+  };
+
+  const runner = createRunner();
+  try {
+    const conflicts: Array<CrossTabConflict | null> = [];
+    let externalClearCount = 0;
+    let currentSnapshot: PersistableSnapshot = empty();
+    const handlers = {
+      onRestore: (saved: FmHubPersistedState) => {
+        const { version: _v, lastSyncedAt: _l, syncRevision: _r, ...rest } = saved;
+        currentSnapshot = rest;
+      },
+      onJourneyReport: () => {},
+      onPersisted: () => {},
+      onConflict: (c: CrossTabConflict | null) => conflicts.push(c),
+      onExternalClear: () => {
+        externalClearCount += 1;
+      },
+    };
+
+    // Cold start hydrates rev 1 from IndexedDB while localStorage is empty/quota-full
+    let api = runner.render({ ...handlers, snapshot: currentSnapshot });
+    await new Promise((r) => setTimeout(r, 25));
+    api = runner.render({ ...handlers, snapshot: currentSnapshot });
+
+    // Edit 1 saves cleanly to IndexedDB (rev 2) without storage_cleared
+    const edit1: PersistableSnapshot = { ...currentSnapshot, nextFixture: 'vs IDB Edit 1' };
+    api = runner.render({ ...handlers, snapshot: edit1 });
+    flushTimers();
+    await new Promise((r) => setTimeout(r, 25));
+    assert.equal((idbStore.get(FM27_STORAGE_KEY) as FmHubPersistedState).syncRevision, 2);
+    assert.equal(conflicts.filter(Boolean).length, 0);
+
+    // Edit 2 also saves cleanly to IndexedDB (rev 3) because knownRevisionRef advanced to 2
+    const edit2: PersistableSnapshot = { ...currentSnapshot, nextFixture: 'vs IDB Edit 2' };
+    api = runner.render({ ...handlers, snapshot: edit2 });
+    flushTimers();
+    await new Promise((r) => setTimeout(r, 25));
+    assert.equal((idbStore.get(FM27_STORAGE_KEY) as FmHubPersistedState).syncRevision, 3);
+    assert.equal(conflicts.filter(Boolean).length, 0);
+
+    // Cross-tab message with revision: 0 when IndexedDB still has rev 3 must NOT fire onExternalClear
+    for (const ch of channels) {
+      ch.onmessage?.({
+        data: {
+          senderId: 'other-tab',
+          storeId: 'campaign',
+          revision: 0,
+          syncedAt: '2026-12-18T10:00:00.000Z',
+          action: 'update',
+        },
+      });
+    }
+    await new Promise((r) => setTimeout(r, 25));
+    assert.equal(externalClearCount, 0);
+
+    // forceKeepLocal advances IndexedDB to rev 4 and updates knownRevisionRef so Edit 3 saves at rev 5
+    const forcedOk = await api.forceKeepLocal();
+    assert.equal(forcedOk, true);
+    assert.equal((idbStore.get(FM27_STORAGE_KEY) as FmHubPersistedState).syncRevision, 4);
+
+    const edit3: PersistableSnapshot = { ...currentSnapshot, nextFixture: 'vs IDB Edit 3' };
+    runner.render({ ...handlers, snapshot: edit3 });
+    flushTimers();
+    await new Promise((r) => setTimeout(r, 25));
+    assert.equal((idbStore.get(FM27_STORAGE_KEY) as FmHubPersistedState).syncRevision, 5);
+    assert.equal(conflicts.filter(Boolean).length, 0);
+  } finally {
+    runner.unmount();
+    resetCrossTabSyncForTests();
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+    if (prevDocument === undefined) {
+      delete (globalThis as { document?: unknown }).document;
+    } else {
+      (globalThis as { document?: unknown }).document = prevDocument;
+    }
+  }
+});

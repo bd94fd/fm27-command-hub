@@ -28,6 +28,7 @@ import {
   loadPersistedFmStateFromIndexedDb,
   loadTrackedScoutTargets,
   migratePersistedState,
+  readLatestStoredCampaignRevision,
   readStoredCampaignRevision,
   savePersistedFmState,
   savePersistedFmStateToIndexedDb,
@@ -499,7 +500,7 @@ export async function commitFmStateBackup(
     return makeFailedCommitResult(backup);
   }
 
-  const committedMeta = readStoredCampaignRevision(storage);
+  const committedMeta = await readLatestStoredCampaignRevision(storage);
   if (committedMeta.revision > 0) {
     publishCrossTabUpdate('campaign', {
       revision: committedMeta.revision,
