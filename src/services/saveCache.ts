@@ -140,19 +140,19 @@ export type {
   SnapshotKpiDeltas,
 } from '../utils/saveJourneyReport';
 
+const CLEAR_SYNC_PAYLOAD = { revision: 0, action: 'clear' } as const;
+
+const cleanKeyPart = (value: string, fallback: string, allowColon = false): string =>
+  value
+    .trim()
+    .toLowerCase()
+    .replace(allowColon ? /[^a-z0-9._:-]+/g : /[^a-z0-9._-]+/g, '_') || fallback;
+
 /**
  * Deterministic cache key for a parsed .fm save + in-game date.
  */
 export function buildSaveCacheKey(saveName: string, inGameDate: string): string {
-  const cleanName = saveName
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9._-]+/g, '_');
-  const cleanDate = inGameDate
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9._-]+/g, '_');
-  return `${cleanName || 'save'}::${cleanDate || 'unknown'}`;
+  return `${cleanKeyPart(saveName, 'save')}::${cleanKeyPart(inGameDate, 'unknown')}`;
 }
 
 /**
@@ -165,22 +165,10 @@ export function buildFingerprintSaveCacheKey(
   fastSync: boolean,
   decoderVersion: string = DECODED_CACHE_SCHEMA_VERSION,
 ): string {
-  const cleanFingerprint = fingerprint
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9._:-]+/g, '_');
-  const cleanScope = scope
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9._-]+/g, '_');
-  const cleanVersion =
-    decoderVersion
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9._-]+/g, '_') || DECODED_CACHE_SCHEMA_VERSION;
-  return `fp::${cleanVersion}::${cleanScope || 'scope'}::${
-    fastSync ? 'fast' : 'full'
-  }::${cleanFingerprint || 'unknown'}`;
+  return `fp::${cleanKeyPart(decoderVersion, DECODED_CACHE_SCHEMA_VERSION)}::${cleanKeyPart(
+    scope,
+    'scope',
+  )}::${fastSync ? 'fast' : 'full'}::${cleanKeyPart(fingerprint, 'unknown', true)}`;
 }
 
 import {
@@ -349,16 +337,18 @@ export async function getCachedJourneyBriefing(
   );
 }
 
+async function putCachedPayloadWithPersistence<T>(key: string, payload: T): Promise<boolean> {
+  const saved = await putCachedSavePayloadByKey(key, payload);
+  if (saved) void requestPersistentStorageOnce();
+  return saved;
+}
+
 export async function putCachedSavePayload<T>(
   saveName: string,
   inGameDate: string,
   payload: T,
 ): Promise<boolean> {
-  const saved = await putCachedSavePayloadByKey(buildSaveCacheKey(saveName, inGameDate), payload);
-  if (saved) {
-    void requestPersistentStorageOnce();
-  }
-  return saved;
+  return putCachedPayloadWithPersistence(buildSaveCacheKey(saveName, inGameDate), payload);
 }
 
 export async function getCachedSavePayload<T>(
@@ -374,17 +364,11 @@ export async function putCachedDecodedSavePayload<T>(
   fastSync: boolean,
   payload: T,
 ): Promise<boolean> {
-  if (isPartialDecodedCheckpoint(payload)) {
-    return false;
-  }
-  const saved = await putCachedSavePayloadByKey(
+  if (isPartialDecodedCheckpoint(payload)) return false;
+  return putCachedPayloadWithPersistence(
     buildFingerprintSaveCacheKey(fingerprint, scope, fastSync),
     payload,
   );
-  if (saved) {
-    void requestPersistentStorageOnce();
-  }
-  return saved;
 }
 
 export async function getCachedDecodedSavePayload<T>(
@@ -395,10 +379,7 @@ export async function getCachedDecodedSavePayload<T>(
   const cached = await getCachedSavePayloadByKey<T>(
     buildFingerprintSaveCacheKey(fingerprint, scope, fastSync),
   );
-  if (isPartialDecodedCheckpoint(cached)) {
-    return null;
-  }
-  return cached;
+  return isPartialDecodedCheckpoint(cached) ? null : cached;
 }
 
 async function writeSaveHistoryPointsWithQuotaRetry(
@@ -570,23 +551,33 @@ export async function listSaveHistoryPoints(): Promise<SaveHistoryPoint[]> {
   return runWithSaveCacheDb((db) => listSaveHistoryPointsFromDb(db), []);
 }
 
+function runBoolWriteTx(
+  db: IDBDatabase,
+  storeNames: string | string[],
+  write: (tx: IDBTransaction, resolve: (value: boolean) => void) => void,
+): Promise<boolean> {
+  return runSaveCacheTx(false, (resolve) => {
+    const tx = db.transaction(storeNames, 'readwrite');
+    write(tx, resolve);
+    tx.oncomplete = () => resolve(true);
+    tx.onerror = tx.onabort = () => resolve(false);
+  });
+}
+
+const asCount = (value: unknown): number => (typeof value === 'number' ? value : 0);
+
 /**
  * Deletes a single cached SaveHistoryPoint snapshot by cacheKey.
  */
 export async function deleteSaveHistoryPoint(cacheKey: string): Promise<boolean> {
   const ok = await runWithSaveCacheDb(
     (db) =>
-      runSaveCacheTx(false, (resolve) => {
-        const tx = db.transaction(SNAPSHOT_HISTORY_STORE, 'readwrite');
+      runBoolWriteTx(db, SNAPSHOT_HISTORY_STORE, (tx) => {
         tx.objectStore(SNAPSHOT_HISTORY_STORE).delete(cacheKey);
-        tx.oncomplete = () => resolve(true);
-        tx.onerror = tx.onabort = () => resolve(false);
       }),
     false,
   );
-  if (ok) {
-    publishCrossTabUpdate('snapshotHistory');
-  }
+  if (ok) publishCrossTabUpdate('snapshotHistory');
   return ok;
 }
 
@@ -596,17 +587,12 @@ export async function deleteSaveHistoryPoint(cacheKey: string): Promise<boolean>
 export async function clearSaveHistoryPoints(): Promise<boolean> {
   const ok = await runWithSaveCacheDb(
     (db) =>
-      runSaveCacheTx(false, (resolve) => {
-        const tx = db.transaction(SNAPSHOT_HISTORY_STORE, 'readwrite');
+      runBoolWriteTx(db, SNAPSHOT_HISTORY_STORE, (tx) => {
         tx.objectStore(SNAPSHOT_HISTORY_STORE).clear();
-        tx.oncomplete = () => resolve(true);
-        tx.onerror = tx.onabort = () => resolve(false);
       }),
     false,
   );
-  if (ok) {
-    publishCrossTabUpdate('snapshotHistory', { revision: 0, action: 'clear' });
-  }
+  if (ok) publishCrossTabUpdate('snapshotHistory', CLEAR_SYNC_PAYLOAD);
   return ok;
 }
 
@@ -617,32 +603,19 @@ export async function clearSaveHistoryPoints(): Promise<boolean> {
  */
 export async function clearAllSaveCache(): Promise<boolean> {
   let clearedChronicle = false;
-  const ok = await runWithSaveCacheDb(
-    (db) =>
-      runSaveCacheTx(false, (resolve) => {
-        const includeChronicle = hasChronicleStore(db);
-        const storeNames = includeChronicle
-          ? [SAVE_CACHE_STORE, SNAPSHOT_HISTORY_STORE, CHRONICLE_CHAPTERS_STORE]
-          : [SAVE_CACHE_STORE, SNAPSHOT_HISTORY_STORE];
-        const tx = db.transaction(storeNames, 'readwrite');
-        tx.objectStore(SAVE_CACHE_STORE).clear();
-        tx.objectStore(SNAPSHOT_HISTORY_STORE).clear();
-        if (includeChronicle) {
-          tx.objectStore(CHRONICLE_CHAPTERS_STORE).clear();
-        }
-        tx.oncomplete = () => {
-          clearedChronicle = includeChronicle;
-          resolve(true);
-        };
-        tx.onerror = tx.onabort = () => resolve(false);
-      }),
-    false,
-  );
+  const ok = await runWithSaveCacheDb((db) => {
+    const includeChronicle = hasChronicleStore(db);
+    const storeNames = includeChronicle
+      ? [SAVE_CACHE_STORE, SNAPSHOT_HISTORY_STORE, CHRONICLE_CHAPTERS_STORE]
+      : [SAVE_CACHE_STORE, SNAPSHOT_HISTORY_STORE];
+    clearedChronicle = includeChronicle;
+    return runBoolWriteTx(db, storeNames, (tx) => {
+      for (const name of storeNames) tx.objectStore(name).clear();
+    });
+  }, false);
   if (ok) {
-    publishCrossTabUpdate('snapshotHistory', { revision: 0, action: 'clear' });
-    if (clearedChronicle) {
-      publishCrossTabUpdate('chronicleChapters', { revision: 0, action: 'clear' });
-    }
+    publishCrossTabUpdate('snapshotHistory', CLEAR_SYNC_PAYLOAD);
+    if (clearedChronicle) publishCrossTabUpdate('chronicleChapters', CLEAR_SYNC_PAYLOAD);
   }
   return ok;
 }
@@ -684,13 +657,11 @@ export async function getSaveCacheRecordCounts(): Promise<SaveCacheRecordCounts>
         let chronicleChaptersCount = 0;
 
         historyCountReq.onsuccess = () => {
-          saveHistoryCount =
-            typeof historyCountReq.result === 'number' ? historyCountReq.result : 0;
+          saveHistoryCount = asCount(historyCountReq.result);
         };
         if (chronicleCountReq) {
           chronicleCountReq.onsuccess = () => {
-            chronicleChaptersCount =
-              typeof chronicleCountReq.result === 'number' ? chronicleCountReq.result : 0;
+            chronicleChaptersCount = asCount(chronicleCountReq.result);
           };
         }
 
@@ -738,7 +709,7 @@ export async function getSaveCacheStats(): Promise<SaveCacheStats> {
         };
 
         snapCountReq.onsuccess = () => {
-          snapshotPointsCount = typeof snapCountReq.result === 'number' ? snapCountReq.result : 0;
+          snapshotPointsCount = asCount(snapCountReq.result);
         };
 
         tx.oncomplete = () =>
@@ -778,10 +749,17 @@ export function normalizeChronicleClubScope(clubName: string): string {
 }
 
 function sortChronicleChapters(chapters: ChronicleChapter[]): ChronicleChapter[] {
-  return [...chapters].sort((a, b) => {
-    if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
-    return a.createdAt.localeCompare(b.createdAt);
-  });
+  return [...chapters].sort(
+    (a, b) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt),
+  );
+}
+
+function normalizeChronicleChapter(chapter: ChronicleChapter): ChronicleChapter {
+  return {
+    ...chapter,
+    clubScope: normalizeChronicleClubScope(chapter.clubScope),
+    updatedAt: chapter.updatedAt || new Date().toISOString(),
+  };
 }
 
 function hasChronicleStore(db: IDBDatabase): boolean {
@@ -792,13 +770,18 @@ function hasChronicleStore(db: IDBDatabase): boolean {
   }
 }
 
-function canUseChronicleClubIndex(store: IDBObjectStore): boolean {
-  return Boolean(
-    store.indexNames &&
+function getChronicleClubIndex(store: IDBObjectStore): IDBIndex | null {
+  return store.indexNames &&
     typeof store.indexNames.contains === 'function' &&
     store.indexNames.contains(CHRONICLE_CHAPTERS_CLUB_INDEX) &&
-    typeof store.index === 'function',
-  );
+    typeof store.index === 'function'
+    ? store.index(CHRONICLE_CHAPTERS_CLUB_INDEX)
+    : null;
+}
+
+function openChronicleReadReq(store: IDBObjectStore, scope: string): IDBRequest {
+  const idx = getChronicleClubIndex(store);
+  return idx && typeof idx.getAll === 'function' ? idx.getAll(scope) : store.getAll();
 }
 
 export async function listChronicleChapters(clubName: string): Promise<ChronicleChapter[]> {
@@ -807,11 +790,7 @@ export async function listChronicleChapters(clubName: string): Promise<Chronicle
     if (!hasChronicleStore(db)) return Promise.resolve([]);
     return runSaveCacheTx<ChronicleChapter[]>([], (resolve) => {
       const tx = db.transaction(CHRONICLE_CHAPTERS_STORE, 'readonly');
-      const store = tx.objectStore(CHRONICLE_CHAPTERS_STORE);
-      const idx = canUseChronicleClubIndex(store)
-        ? store.index(CHRONICLE_CHAPTERS_CLUB_INDEX)
-        : null;
-      const req = idx && typeof idx.getAll === 'function' ? idx.getAll(scope) : store.getAll();
+      const req = openChronicleReadReq(tx.objectStore(CHRONICLE_CHAPTERS_STORE), scope);
       req.onsuccess = () => {
         const rows = Array.isArray(req.result) ? (req.result as ChronicleChapter[]) : [];
         resolve(sortChronicleChapters(rows.filter((row) => row && row.clubScope === scope)));
@@ -822,11 +801,7 @@ export async function listChronicleChapters(clubName: string): Promise<Chronicle
 }
 
 export async function putChronicleChapter(chapter: ChronicleChapter): Promise<boolean> {
-  const normalized: ChronicleChapter = {
-    ...chapter,
-    clubScope: normalizeChronicleClubScope(chapter.clubScope),
-    updatedAt: chapter.updatedAt || new Date().toISOString(),
-  };
+  const normalized = normalizeChronicleChapter(chapter);
   const ok = await runWithSaveCacheDb(async (db) => {
     if (!hasChronicleStore(db)) return false;
     return runIndexedDbWriteWithQuotaRetry(
@@ -838,9 +813,7 @@ export async function putChronicleChapter(chapter: ChronicleChapter): Promise<bo
       { saveCacheDb: db },
     );
   }, false);
-  if (ok) {
-    publishCrossTabUpdate('chronicleChapters');
-  }
+  if (ok) publishCrossTabUpdate('chronicleChapters');
   return ok;
 }
 
@@ -849,8 +822,7 @@ export async function saveChronicleChaptersOrder(
   orderedIds: ReadonlyArray<string>,
 ): Promise<boolean> {
   const scope = normalizeChronicleClubScope(clubName);
-  const orderMap = new Map<string, number>();
-  orderedIds.forEach((id, index) => orderMap.set(id, index));
+  const orderMap = new Map(orderedIds.map((id, index) => [id, index] as const));
 
   let committed = false;
   const ok = await runWithSaveCacheDb(async (db) => {
@@ -859,68 +831,46 @@ export async function saveChronicleChaptersOrder(
       (finish) => {
         const tx = db.transaction(CHRONICLE_CHAPTERS_STORE, 'readwrite');
         const store = tx.objectStore(CHRONICLE_CHAPTERS_STORE);
+        const readReq = openChronicleReadReq(store, scope);
 
-        const applyOrder = (rows: ChronicleChapter[]) => {
+        readReq.onsuccess = () => {
+          const rows = Array.isArray(readReq.result) ? (readReq.result as ChronicleChapter[]) : [];
           const existing = sortChronicleChapters(
             rows.filter((row) => row && row.clubScope === scope),
           );
           if (existing.length === 0) return;
           const nowIso = new Date().toISOString();
           existing.forEach((chapter, index) => {
-            const updatedChapter: ChronicleChapter = {
-              ...chapter,
-              sortOrder: orderMap.has(chapter.id)
-                ? (orderMap.get(chapter.id) as number)
-                : existing.length + index,
-              updatedAt: nowIso,
-            };
-            store.put(updatedChapter, updatedChapter.id);
+            store.put(
+              {
+                ...chapter,
+                sortOrder: orderMap.get(chapter.id) ?? existing.length + index,
+                updatedAt: nowIso,
+              },
+              chapter.id,
+            );
           });
-        };
-
-        const readReq = (() => {
-          if (canUseChronicleClubIndex(store)) {
-            const idx = store.index(CHRONICLE_CHAPTERS_CLUB_INDEX);
-            if (typeof idx.getAll === 'function') {
-              return idx.getAll(scope);
-            }
-          }
-          return store.getAll();
-        })();
-
-        readReq.onsuccess = () => {
-          const rows = Array.isArray(readReq.result) ? (readReq.result as ChronicleChapter[]) : [];
-          applyOrder(rows);
         };
         readReq.onerror = () => finish(false, isQuotaError(readReq.error ?? tx.error));
         return tx;
       },
       { saveCacheDb: db },
     );
-    if (saved) {
-      committed = true;
-    }
+    if (saved) committed = true;
     return saved;
   }, true);
-  if (ok && committed) {
-    publishCrossTabUpdate('chronicleChapters');
-  }
+  if (ok && committed) publishCrossTabUpdate('chronicleChapters');
   return ok;
 }
 
 export async function deleteChronicleChapter(id: string): Promise<boolean> {
   const ok = await runWithSaveCacheDb((db) => {
     if (!hasChronicleStore(db)) return Promise.resolve(false);
-    return runSaveCacheTx(false, (resolve) => {
-      const tx = db.transaction(CHRONICLE_CHAPTERS_STORE, 'readwrite');
+    return runBoolWriteTx(db, CHRONICLE_CHAPTERS_STORE, (tx) => {
       tx.objectStore(CHRONICLE_CHAPTERS_STORE).delete(id);
-      tx.oncomplete = () => resolve(true);
-      tx.onerror = tx.onabort = () => resolve(false);
     });
   }, false);
-  if (ok) {
-    publishCrossTabUpdate('chronicleChapters');
-  }
+  if (ok) publishCrossTabUpdate('chronicleChapters');
   return ok;
 }
 
@@ -1000,11 +950,7 @@ export async function replaceSaveHistoryAndChronicleChapters(
           const chronicleStore = tx.objectStore(CHRONICLE_CHAPTERS_STORE);
           chronicleStore.clear();
           for (const chapter of chapters) {
-            const normalized: ChronicleChapter = {
-              ...chapter,
-              clubScope: normalizeChronicleClubScope(chapter.clubScope),
-              updatedAt: chapter.updatedAt || new Date().toISOString(),
-            };
+            const normalized = normalizeChronicleChapter(chapter);
             chronicleStore.put(normalized, normalized.id);
           }
         }
@@ -1018,14 +964,11 @@ export async function replaceSaveHistoryAndChronicleChapters(
     return saved;
   }, false);
   if (ok && !options?.silentCrossTab) {
-    publishCrossTabUpdate(
-      'snapshotHistory',
-      points.length === 0 ? { revision: 0, action: 'clear' } : undefined,
-    );
+    publishCrossTabUpdate('snapshotHistory', points.length === 0 ? CLEAR_SYNC_PAYLOAD : undefined);
     if (chronicleStoreReplaced) {
       publishCrossTabUpdate(
         'chronicleChapters',
-        chapters.length === 0 ? { revision: 0, action: 'clear' } : undefined,
+        chapters.length === 0 ? CLEAR_SYNC_PAYLOAD : undefined,
       );
     }
   }
@@ -1036,52 +979,40 @@ export async function clearChronicleChapters(clubName?: string): Promise<boolean
   const scope = clubName ? normalizeChronicleClubScope(clubName) : null;
   const ok = await runWithSaveCacheDb((db) => {
     if (!hasChronicleStore(db)) return Promise.resolve(false);
-    return runSaveCacheTx(false, (resolve) => {
-      const tx = db.transaction(CHRONICLE_CHAPTERS_STORE, 'readwrite');
+    return runBoolWriteTx(db, CHRONICLE_CHAPTERS_STORE, (tx, resolve) => {
       const store = tx.objectStore(CHRONICLE_CHAPTERS_STORE);
       if (!scope) {
         store.clear();
-      } else {
-        const idx = canUseChronicleClubIndex(store)
-          ? store.index(CHRONICLE_CHAPTERS_CLUB_INDEX)
-          : null;
-        if (idx && typeof idx.openKeyCursor === 'function') {
-          const query =
-            typeof IDBKeyRange !== 'undefined' && typeof IDBKeyRange.only === 'function'
-              ? IDBKeyRange.only(scope)
-              : (scope as unknown as IDBValidKey);
-          const cursorReq = idx.openKeyCursor(query);
-          cursorReq.onsuccess = () => {
-            const cursor = cursorReq.result;
-            if (cursor) {
-              if (typeof cursor.primaryKey === 'string' && cursor.primaryKey) {
-                store.delete(cursor.primaryKey);
-              }
-              cursor.continue();
-            }
-          };
-          cursorReq.onerror = () => resolve(false);
-        } else {
-          const allReq = store.getAll();
-          allReq.onsuccess = () => {
-            const rows = Array.isArray(allReq.result) ? (allReq.result as ChronicleChapter[]) : [];
-            for (const row of rows) {
-              if (row?.id && row.clubScope === scope) {
-                store.delete(row.id);
-              }
-            }
-          };
-        }
+        return;
       }
-      tx.oncomplete = () => resolve(true);
-      tx.onerror = tx.onabort = () => resolve(false);
+      const idx = getChronicleClubIndex(store);
+      if (idx && typeof idx.openKeyCursor === 'function') {
+        const query =
+          typeof IDBKeyRange !== 'undefined' && typeof IDBKeyRange.only === 'function'
+            ? IDBKeyRange.only(scope)
+            : (scope as unknown as IDBValidKey);
+        const cursorReq = idx.openKeyCursor(query);
+        cursorReq.onsuccess = () => {
+          const cursor = cursorReq.result;
+          if (cursor) {
+            if (typeof cursor.primaryKey === 'string' && cursor.primaryKey) {
+              store.delete(cursor.primaryKey);
+            }
+            cursor.continue();
+          }
+        };
+        cursorReq.onerror = () => resolve(false);
+      } else {
+        const allReq = store.getAll();
+        allReq.onsuccess = () => {
+          const rows = Array.isArray(allReq.result) ? (allReq.result as ChronicleChapter[]) : [];
+          for (const row of rows) {
+            if (row?.id && row.clubScope === scope) store.delete(row.id);
+          }
+        };
+      }
     });
   }, false);
-  if (ok) {
-    publishCrossTabUpdate(
-      'chronicleChapters',
-      scope ? undefined : { revision: 0, action: 'clear' },
-    );
-  }
+  if (ok) publishCrossTabUpdate('chronicleChapters', scope ? undefined : CLEAR_SYNC_PAYLOAD);
   return ok;
 }
