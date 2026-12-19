@@ -60,6 +60,41 @@ const AI_KEY_MISSING_RESPONSE = {
   error: 'Live AI briefings are unavailable on this server right now.',
 } as const;
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return (
+    value !== null && typeof value === 'object' && !Array.isArray(value) && !Buffer.isBuffer(value)
+  );
+}
+
+function isOptionalString(value: unknown): value is string | undefined {
+  return value === undefined || typeof value === 'string';
+}
+
+function isOptionalFiniteNumber(value: unknown): value is number | undefined {
+  return value === undefined || (typeof value === 'number' && Number.isFinite(value));
+}
+
+function findInvalidOptionalStringField(
+  body: Record<string, unknown>,
+  fields: readonly string[],
+): string | null {
+  for (const field of fields) {
+    if (!isOptionalString(body[field])) {
+      return field;
+    }
+  }
+  return null;
+}
+
+const requireJsonObjectBody: express.RequestHandler = (req, res, next) => {
+  if (!isPlainObject(req.body)) {
+    return res.status(400).json({
+      error: 'Request body must be a JSON object with Content-Type: application/json.',
+    });
+  }
+  return next();
+};
+
 function sanitizeOptionalBuildField(raw: unknown): string | undefined {
   if (typeof raw !== 'string') return undefined;
   const trimmed = raw.trim();
@@ -151,6 +186,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
     hubAccessToken: config.hubAccessToken,
     maxImageBytes: config.maxImageBytes,
     maxContextChars: config.maxContextChars,
+    maxHistoryTotalChars: config.maxHistoryTotalChars,
     maxAggregatePromptChars,
     rateLimitWindowMs: config.rateLimitWindowMs,
     rateLimitMaxRequests: config.rateLimitMaxRequests,
@@ -313,18 +349,34 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
     '/fm27/analyze-screenshot',
     preBodyGuard,
     imageJsonParser,
+    requireJsonObjectBody,
     payloadGuard,
     async (req, res) => {
       try {
-        const { imageBase64, mimeType, notes, nextEventNumber, clubName, activeBuild } =
-          req.body as {
-            imageBase64?: string;
-            mimeType?: string;
-            notes?: string;
-            nextEventNumber?: number;
-            clubName?: string;
-            activeBuild?: unknown;
-          };
+        const body = req.body as Record<string, unknown>;
+        const invalidStringField = findInvalidOptionalStringField(body, [
+          'imageBase64',
+          'mimeType',
+          'notes',
+          'clubName',
+        ]);
+        if (invalidStringField) {
+          return res.status(400).json({ error: `Field "${invalidStringField}" must be a string.` });
+        }
+        if (!isOptionalFiniteNumber(body.nextEventNumber)) {
+          return res
+            .status(400)
+            .json({ error: 'Field "nextEventNumber" must be a finite number.' });
+        }
+
+        const { imageBase64, mimeType, notes, nextEventNumber, clubName, activeBuild } = body as {
+          imageBase64?: string;
+          mimeType?: string;
+          notes?: string;
+          nextEventNumber?: number;
+          clubName?: string;
+          activeBuild?: unknown;
+        };
 
         if (!gemini.hasApiKey()) {
           logFailure(req, res, 'GEMINI_API_KEY is missing.', 500);
@@ -410,9 +462,41 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
     '/fm27/tactical-chat',
     preBodyGuard,
     imageJsonParser,
+    requireJsonObjectBody,
     payloadGuard,
     async (req, res) => {
       try {
+        const body = req.body as Record<string, unknown>;
+        const invalidStringField = findInvalidOptionalStringField(body, [
+          'importedFileContext',
+          'liveAppContext',
+          'message',
+          'clubName',
+          'currentSaveDate',
+        ]);
+        if (invalidStringField) {
+          return res.status(400).json({ error: `Field "${invalidStringField}" must be a string.` });
+        }
+        if (body.images !== undefined) {
+          if (!Array.isArray(body.images)) {
+            return res
+              .status(400)
+              .json({ error: 'Field "images" must be an array of image objects.' });
+          }
+          for (const img of body.images) {
+            if (
+              !isPlainObject(img) ||
+              !isOptionalString(img.base64) ||
+              !isOptionalString(img.mimeType) ||
+              !isOptionalString(img.name)
+            ) {
+              return res.status(400).json({
+                error: 'Each entry in "images" must be a plain object with string fields.',
+              });
+            }
+          }
+        }
+
         const {
           message,
           history,
@@ -427,10 +511,10 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           activeBuild,
           fmsaveVersion,
           currencySymbol,
-        } = req.body as {
+        } = body as {
           message?: string;
           history?: Array<{ role: 'user' | 'assistant'; text: string }>;
-          images?: Array<{ base64: string; mimeType: string; name?: string }>;
+          images?: Array<{ base64?: string; mimeType?: string; name?: string }>;
           importedFileContext?: string;
           liveAppContext?: string;
           reasoningMode?: unknown;
@@ -572,9 +656,18 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
     '/fm27/match-debrief',
     preBodyGuard,
     standardAiJsonParser,
+    requireJsonObjectBody,
     payloadGuard,
     async (req, res) => {
       try {
+        const body = req.body as Record<string, unknown>;
+        if (!isOptionalString(body.clubName)) {
+          return res.status(400).json({ error: 'Field "clubName" must be a string.' });
+        }
+        if (body.matchSummary !== undefined && !isPlainObject(body.matchSummary)) {
+          return res.status(400).json({ error: 'Field "matchSummary" must be a plain object.' });
+        }
+
         const {
           clubName,
           matchSummary,
@@ -584,7 +677,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           divisionLevel,
           squadProfileSummary,
           activePlaybookRules,
-        } = req.body as {
+        } = body as {
           clubName?: string;
           matchSummary?: Record<string, unknown>;
           activeShape?: unknown;
@@ -716,32 +809,30 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
     '/fm27/journey-report',
     preBodyGuard,
     standardAiJsonParser,
+    requireJsonObjectBody,
     payloadGuard,
     async (req, res) => {
       try {
-        const body = req.body as {
-          clubName?: string;
-          journeySummary?: Record<string, unknown>;
-          journeyData?: Record<string, unknown>;
-          activeBuild?: unknown;
-          currencySymbol?: unknown;
-        };
-        const journeySummary = body.journeySummary ?? body.journeyData;
+        const body = req.body as Record<string, unknown>;
+        if (!isOptionalString(body.clubName)) {
+          return res.status(400).json({ error: 'Field "clubName" must be a string.' });
+        }
+        const rawJourneySummary = body.journeySummary ?? body.journeyData;
+        if (!isPlainObject(rawJourneySummary)) {
+          return res.status(400).json({
+            error: 'journeySummary object is required to generate an AI Journey Briefing.',
+          });
+        }
+        const journeySummary = rawJourneySummary;
         const rawClubName =
-          body.clubName ??
-          (typeof journeySummary?.clubName === 'string' ? journeySummary.clubName : undefined);
+          (body.clubName as string | undefined) ??
+          (typeof journeySummary.clubName === 'string' ? journeySummary.clubName : undefined);
         const clubName =
           typeof rawClubName === 'string' ? rawClubName.slice(0, MAX_CLUB_NAME_CHARS) : undefined;
 
         if (!gemini.hasApiKey()) {
           logFailure(req, res, 'GEMINI_API_KEY is missing.', 500);
           return res.status(500).json(AI_KEY_MISSING_RESPONSE);
-        }
-
-        if (!journeySummary || typeof journeySummary !== 'object') {
-          return res.status(400).json({
-            error: 'journeySummary object is required to generate an AI Journey Briefing.',
-          });
         }
 
         const targetClub = clubName && clubName !== '--' ? clubName : 'the managed club';

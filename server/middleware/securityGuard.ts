@@ -8,6 +8,7 @@ import {
   MAX_CLUB_NAME_CHARS,
   MAX_CONTEXT_CHARS,
   MAX_HISTORY_INPUT_CHARS,
+  MAX_HISTORY_TOTAL_CHARS,
   MAX_IMAGE_BYTES,
   MAX_JOURNEY_SUMMARY_CHARS,
   MAX_MATCH_SUMMARY_CHARS,
@@ -28,6 +29,7 @@ export interface SecurityGuardOptions {
   maxMatchSummaryChars?: number;
   maxJourneySummaryChars?: number;
   maxHistoryInputChars?: number;
+  maxHistoryTotalChars?: number;
   maxAggregatePromptChars?: number;
   rateLimitWindowMs?: number;
   rateLimitMaxRequests?: number;
@@ -164,6 +166,7 @@ export function createPayloadSecurityGuard(options: SecurityGuardOptions = {}) {
   const maxMatchSummaryChars = options.maxMatchSummaryChars ?? MAX_MATCH_SUMMARY_CHARS;
   const maxJourneySummaryChars = options.maxJourneySummaryChars ?? MAX_JOURNEY_SUMMARY_CHARS;
   const maxHistoryInputChars = options.maxHistoryInputChars ?? MAX_HISTORY_INPUT_CHARS;
+  const maxHistoryTotalChars = options.maxHistoryTotalChars ?? MAX_HISTORY_TOTAL_CHARS;
   const maxAggregatePromptChars = options.maxAggregatePromptChars ?? MAX_AGGREGATE_PROMPT_CHARS;
 
   const stringFieldLimits: ReadonlyArray<readonly [string, number]> = [
@@ -259,7 +262,10 @@ export function createPayloadSecurityGuard(options: SecurityGuardOptions = {}) {
             error: `Field "history" exceeds the ${maxHistoryInputChars.toLocaleString('en-US')}-character limit.`,
           });
         }
-        aggregatePromptChars += measureHistoryTextChars(body.history);
+        aggregatePromptChars += Math.min(
+          measureHistoryTextChars(body.history),
+          maxHistoryTotalChars,
+        );
       }
 
       // Context cap (trim gracefully if over cap so large live contexts still succeed safely)
