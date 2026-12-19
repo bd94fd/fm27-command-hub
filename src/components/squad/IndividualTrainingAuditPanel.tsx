@@ -140,7 +140,7 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
                   type="button"
                   aria-pressed={active}
                   onClick={() => setUnitFilter(opt.id)}
-                  className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                  className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                     active
                       ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'

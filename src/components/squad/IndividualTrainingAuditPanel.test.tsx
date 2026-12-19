@@ -208,4 +208,43 @@ describe('SquadTrainingView Individual Focus & Traits tab and OverviewTab sync (
     assert.ok(screen.getByText('+ Places Shots'));
     assert.ok(screen.getByText('- Shoots From Distance'));
   });
+
+  test('R535: Squad Unit Filter buttons enforce 44px minimum width and height on mobile', async () => {
+    const players = makeAuditSquad();
+
+    const { container } = render(
+      <SquadTrainingView
+        players={players}
+        saveDate="15/02/2027"
+        upcomingFixtures={[]}
+        activeInjuries={[]}
+      />,
+    );
+
+    const individualTab = screen.getByRole('tab', { name: 'Individual Focus & Traits' });
+    fireEvent.click(individualTab);
+
+    const filterGroup = await waitFor(() => {
+      const el = container.querySelector('[role="group"][aria-label="Squad Unit Filter"]');
+      assert.ok(el !== null, 'Squad Unit Filter group should render');
+      return el;
+    });
+
+    const unitButtons = Array.from(filterGroup.querySelectorAll('button'));
+    assert.equal(unitButtons.length, 3);
+    for (const button of unitButtons) {
+      assert.ok(
+        button.className.includes('min-h-[44px]'),
+        `Expected min-h-[44px] on unit button "${button.textContent?.trim()}"`,
+      );
+      assert.ok(
+        button.className.includes('min-w-[44px]'),
+        `Expected min-w-[44px] on unit button "${button.textContent?.trim()}"`,
+      );
+      assert.ok(
+        button.className.includes('desktop-shell:min-h-[36px]'),
+        `Expected desktop-shell:min-h-[36px] on unit button "${button.textContent?.trim()}"`,
+      );
+    }
+  });
 });

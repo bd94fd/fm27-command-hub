@@ -182,13 +182,13 @@ export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
             <div
               role="group"
               aria-label="Sell-high signal filter"
-              className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-700/80 surface-recessed p-1"
+              className="inline-flex flex-wrap max-w-full items-center rounded-lg border border-slate-200 dark:border-slate-700/80 surface-recessed p-1"
             >
               <button
                 type="button"
                 aria-pressed={sellHighFilter === 'all'}
                 onClick={() => setSellHighFilter('all')}
-                className={`min-h-[36px] desktop-shell:min-h-[28px] rounded-md px-3 text-xs font-medium transition cursor-pointer ${
+                className={`min-h-[44px] desktop-shell:min-h-[36px] rounded-md px-3 text-xs font-medium transition cursor-pointer ${
                   sellHighFilter === 'all'
                     ? 'bg-sky-500/20 text-sky-800 dark:text-sky-300 border border-sky-500/40'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 border border-transparent'
@@ -200,7 +200,7 @@ export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
                 type="button"
                 aria-pressed={sellHighFilter === 'multi'}
                 onClick={() => setSellHighFilter('multi')}
-                className={`min-h-[36px] desktop-shell:min-h-[28px] rounded-md px-3 text-xs font-medium transition cursor-pointer ${
+                className={`min-h-[44px] desktop-shell:min-h-[36px] rounded-md px-3 text-xs font-medium transition cursor-pointer ${
                   sellHighFilter === 'multi'
                     ? 'bg-sky-500/20 text-sky-800 dark:text-sky-300 border border-sky-500/40'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 border border-transparent'
@@ -214,7 +214,7 @@ export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
               <button
                 type="button"
                 onClick={onViewSaveDiff}
-                className="min-h-[36px] desktop-shell:min-h-[28px] inline-flex items-center gap-1 rounded-lg px-3 text-xs font-medium text-sky-700 dark:text-sky-300 hover:bg-sky-500/10 transition cursor-pointer"
+                className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 rounded-lg px-3 text-xs font-medium text-sky-700 dark:text-sky-300 hover:bg-sky-500/10 transition cursor-pointer"
               >
                 <span>View in Save Diff</span>
                 <ArrowRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
@@ -252,7 +252,7 @@ export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onSelectPlayer(candidate.player)}
-                          className="min-h-[36px] desktop-shell:min-h-[24px] inline-flex items-center text-left text-sm font-semibold text-slate-900 dark:text-white hover:text-sky-700 dark:hover:text-sky-300 truncate max-w-full cursor-pointer"
+                          className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center text-left text-sm font-semibold text-slate-900 dark:text-white hover:text-sky-700 dark:hover:text-sky-300 truncate max-w-full cursor-pointer"
                         >
                           {candidate.player.name}
                         </button>
@@ -313,7 +313,7 @@ export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
                       )}
                     </div>
 
-                    <div className="lg:col-span-2 flex items-center justify-between lg:justify-end gap-2">
+                    <div className="lg:col-span-2 flex flex-wrap items-center justify-between lg:justify-end gap-2">
                       <span
                         className="font-mono text-xs font-semibold text-slate-900 dark:text-white tabular-nums px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
                         title={`${candidate.signalCount} of ${sellHighTotalSignals} sell-high timing signals triggered`}
@@ -324,7 +324,7 @@ export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onFindSimilar(candidate.player)}
-                          className="min-h-[36px] desktop-shell:min-h-[28px] px-3 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-900 dark:text-slate-100 transition whitespace-nowrap cursor-pointer"
+                          className="min-h-[44px] desktop-shell:min-h-[36px] px-3 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-900 dark:text-slate-100 transition whitespace-nowrap cursor-pointer"
                         >
                           Find Similar
                         </button>
