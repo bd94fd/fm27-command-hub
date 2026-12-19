@@ -18,6 +18,10 @@ const a11yAuditSource = readFileSync(
   new URL('../../scripts/a11y-audit.mjs', import.meta.url),
   'utf8',
 );
+const headingHierarchySource = readFileSync(
+  new URL('../../scripts/lib/heading-hierarchy.mjs', import.meta.url),
+  'utf8',
+);
 
 test('TacticalWarRoom renders a visible desktop SectionHeading h1 driven by subTab while preserving mobile drawers', () => {
   assert.match(tacticalWarRoomSource, /const tacticsSectionTitle =/);
@@ -59,12 +63,17 @@ test('SquadAnalyticsTable exposes a mobile sr-only h1 via SectionHeading above t
 });
 
 test('scripts/a11y-audit.mjs checks heading outline order across first-run and loaded-save audits', () => {
+  assert.match(
+    a11yAuditSource,
+    /import \{ HEADING_HIERARCHY_AUDIT_EXPR \} from '\.\/lib\/heading-hierarchy\.mjs';/,
+  );
   assert.match(a11yAuditSource, /async function runHeadingOutlineChecks\(/);
-  assert.match(a11yAuditSource, /h1, h2, h3, h4, h5, h6/);
-  assert.match(a11yAuditSource, /aria-hidden="true"/);
-  assert.match(a11yAuditSource, /display === 'none'/);
-  assert.match(a11yAuditSource, /visibility === 'hidden'/);
-  assert.match(a11yAuditSource, /current\.level > prev\.level \+ 1/);
+  assert.match(a11yAuditSource, /client\.evaluate\(HEADING_HIERARCHY_AUDIT_EXPR\)/);
+  assert.match(headingHierarchySource, /h1, h2, h3, h4, h5, h6/);
+  assert.match(headingHierarchySource, /aria-hidden="true"/);
+  assert.match(headingHierarchySource, /display === 'none'/);
+  assert.match(headingHierarchySource, /visibility === 'hidden'/);
+  assert.match(headingHierarchySource, /current\.level > prev\.level \+ 1/);
   assert.match(
     a11yAuditSource,
     /await runHeadingOutlineChecks\(\s*client,\s*\{\s*profile: profileName,\s*screen: 'first run'\s*\},\s*results,?\s*\)/,

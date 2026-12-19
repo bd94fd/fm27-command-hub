@@ -23,6 +23,7 @@ import {
   type StorageLike,
   type StorageWriteResult,
 } from '../utils/browserStorage';
+import { createIndexedDbConnectionManager, isInvalidStateError } from './indexedDbConnection';
 
 function notifyCrossTab(
   storeId: 'campaign' | 'trackedTargets' | 'importedScoutingTargets' | 'shortlistFilterPresets',
@@ -1120,62 +1121,29 @@ export async function savePersistedFmState(
 const IDB_DB_NAME = 'fm27_command_hub_idb';
 const IDB_STORE_NAME = 'hub_state';
 
-// Cached IndexedDB connection and last-persisted hydratedFmSave reference,
-// both scoped to the active window.indexedDB instance so test mocks stay isolated.
-let cachedIdbFactory: IDBFactory | null = null;
-let cachedIdbPromise: Promise<IDBDatabase | null> | null = null;
+// Last-persisted hydratedFmSave reference, scoped to the active window.indexedDB
+// instance via the shared connection manager's factory-reset hook so test mocks
+// stay isolated.
 let lastPersistedHydratedRef: HydratedSaveState | null | undefined = undefined;
 
-function syncIdbFactoryCache(): IDBFactory | null {
-  if (typeof window === 'undefined' || !('indexedDB' in window) || !window.indexedDB) {
-    cachedIdbFactory = null;
-    cachedIdbPromise = null;
+const fm27IdbConnection = createIndexedDbConnectionManager({
+  dbName: IDB_DB_NAME,
+  version: 1,
+  getFactory: () =>
+    typeof window === 'undefined' || !('indexedDB' in window) || !window.indexedDB
+      ? null
+      : window.indexedDB,
+  onFactoryReset: () => {
     lastPersistedHydratedRef = undefined;
-    return null;
-  }
-  const factory = window.indexedDB;
-  if (cachedIdbFactory !== factory) {
-    cachedIdbFactory = factory;
-    cachedIdbPromise = null;
-    lastPersistedHydratedRef = undefined;
-  }
-  return factory;
-}
-
-function evictCachedIdbConnection(expectedPromise?: Promise<IDBDatabase | null>): void {
-  if (!expectedPromise || cachedIdbPromise === expectedPromise) {
-    cachedIdbPromise = null;
-  }
-}
-
-function isInvalidStateError(err: unknown): boolean {
-  if (!err || typeof err !== 'object') return false;
-  return (err as { name?: string }).name === 'InvalidStateError';
-}
-
-async function runWithFm27IndexedDb<T>(
-  operation: (db: IDBDatabase) => Promise<T>,
-  fallback: T,
-): Promise<T> {
-  const db = await openFm27IndexedDb();
-  if (!db) return fallback;
-  try {
-    return await operation(db);
-  } catch (err) {
-    evictCachedIdbConnection();
-    if (!isInvalidStateError(err)) {
-      return fallback;
+  },
+  onUpgradeNeeded: (db) => {
+    if (!db.objectStoreNames.contains(IDB_STORE_NAME)) {
+      db.createObjectStore(IDB_STORE_NAME);
     }
-    const retryDb = await openFm27IndexedDb();
-    if (!retryDb) return fallback;
-    try {
-      return await operation(retryDb);
-    } catch {
-      evictCachedIdbConnection();
-      return fallback;
-    }
-  }
-}
+  },
+  evictOnAnyError: true,
+  evictOnRetryFailure: true,
+});
 
 interface QueuedIdbWrite {
   stateRecord: FmHubPersistedState;
@@ -1261,86 +1229,6 @@ async function cancelAndDrainQueuedIdbWrites(): Promise<void> {
   }
 }
 
-function openFm27IndexedDb(): Promise<IDBDatabase | null> {
-  const factory = syncIdbFactoryCache();
-  if (!factory) {
-    return Promise.resolve(null);
-  }
-  if (cachedIdbPromise) {
-    return cachedIdbPromise;
-  }
-
-  let evicted = false;
-  let settled = false;
-  let openPromiseRef: Promise<IDBDatabase | null> | undefined;
-  const evictThisOpen = () => {
-    evicted = true;
-    evictCachedIdbConnection(openPromiseRef);
-  };
-
-  const openPromise: Promise<IDBDatabase | null> = new Promise((resolve) => {
-    const finish = (db: IDBDatabase | null) => {
-      if (settled) return;
-      settled = true;
-      if (!db) {
-        evictThisOpen();
-      }
-      resolve(db);
-    };
-    try {
-      const req = factory.open(IDB_DB_NAME, 1);
-      req.onupgradeneeded = () => {
-        const db = req.result;
-        if (!db.objectStoreNames.contains(IDB_STORE_NAME)) {
-          db.createObjectStore(IDB_STORE_NAME);
-        }
-      };
-      req.onsuccess = () => {
-        const db = req.result;
-        if (settled) {
-          try {
-            db?.close();
-          } catch {
-            // ignore close errors on late opens
-          }
-          return;
-        }
-        if (db) {
-          db.onversionchange = () => {
-            evictThisOpen();
-            try {
-              db.close();
-            } catch {
-              // ignore close errors
-            }
-          };
-          db.onclose = () => {
-            evictThisOpen();
-          };
-        }
-        finish(db ?? null);
-      };
-      req.onerror = () => {
-        evictThisOpen();
-        finish(null);
-      };
-      req.onblocked = () => {
-        evictThisOpen();
-        finish(null);
-      };
-    } catch {
-      evictThisOpen();
-      finish(null);
-    }
-  });
-
-  openPromiseRef = openPromise;
-  if (!evicted) {
-    cachedIdbPromise = openPromise;
-  }
-  return openPromise;
-}
-
 async function saveSplitFmStateToIndexedDb(
   stateRecord: FmHubPersistedState,
   hydratedRef: HydratedSaveState | null,
@@ -1361,7 +1249,7 @@ async function saveSplitFmStateToIndexedDb(
   const recordWithoutInlineHydrated: FmHubPersistedState =
     stateRecord.hydratedFmSave !== null ? { ...stateRecord, hydratedFmSave: null } : stateRecord;
 
-  const ok = await runWithFm27IndexedDb(
+  const ok = await fm27IdbConnection.runWithDb(
     (db) =>
       new Promise<boolean>((resolve, reject) => {
         let settled = false;
@@ -1393,7 +1281,7 @@ async function saveSplitFmStateToIndexedDb(
             reject(err);
             return;
           }
-          evictCachedIdbConnection();
+          fm27IdbConnection.evict();
           finish(false);
         }
       }),
@@ -1412,7 +1300,7 @@ export async function savePersistedFmStateToIndexedDb(
 }
 
 export async function loadPersistedFmStateFromIndexedDb(): Promise<FmHubPersistedState | null> {
-  return runWithFm27IndexedDb(
+  return fm27IdbConnection.runWithDb(
     (db) =>
       new Promise<FmHubPersistedState | null>((resolve, reject) => {
         let settled = false;
@@ -1472,7 +1360,7 @@ export async function loadPersistedFmStateFromIndexedDb(): Promise<FmHubPersiste
             reject(err);
             return;
           }
-          evictCachedIdbConnection();
+          fm27IdbConnection.evict();
           finish(null);
         }
       }),
@@ -1483,7 +1371,7 @@ export async function loadPersistedFmStateFromIndexedDb(): Promise<FmHubPersiste
 export async function clearPersistedFmStateFromIndexedDb(): Promise<void> {
   await cancelAndDrainQueuedIdbWrites();
   lastPersistedHydratedRef = undefined;
-  await runWithFm27IndexedDb(
+  await fm27IdbConnection.runWithDb(
     (db) =>
       new Promise<void>((resolve, reject) => {
         let settled = false;
@@ -1506,7 +1394,7 @@ export async function clearPersistedFmStateFromIndexedDb(): Promise<void> {
             reject(err);
             return;
           }
-          evictCachedIdbConnection();
+          fm27IdbConnection.evict();
           finish();
         }
       }),

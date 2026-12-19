@@ -4,6 +4,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { runInNewContext } from 'node:vm';
+import { Window } from 'happy-dom';
 import { COMPANION_STORE_REGISTRY } from '../src/services/companionStores';
 import { VERIFIED_FM27_PATCH_BASELINE } from '../src/utils/fm27SaveCompatibility';
 import {
@@ -16,6 +18,7 @@ import {
   runConfigBaselinesProbe,
 } from '../scripts/probe-config-baselines.mjs';
 import { runKbBuildSyncProbe } from '../scripts/probe-kb-build-sync.mjs';
+import { HEADING_HIERARCHY_AUDIT_EXPR } from '../scripts/lib/heading-hierarchy.mjs';
 import {
   DEFAULT_VIEWPORT,
   DESKTOP_TABS,
@@ -201,7 +204,11 @@ test('probe:visual-hierarchy exports seeded desktop contract, aggregator, and CL
   assert.deepEqual(DEFAULT_VIEWPORT, { width: 1280, height: 800, deviceScaleFactor: 1 });
   assert.equal(typeof measureVisualHierarchy, 'function');
   assert.match(SUB12_DOM_PROBE_EXPR, /sub12pxTextSharePct/);
-  assert.match(HEADING_INVERSIONS_EXPR, /visualHeadingInversions/);
+  assert.equal(HEADING_INVERSIONS_EXPR, HEADING_HIERARCHY_AUDIT_EXPR);
+  assert.match(HEADING_HIERARCHY_AUDIT_EXPR, /headingCount/);
+  assert.match(HEADING_HIERARCHY_AUDIT_EXPR, /levelJumpViolations/);
+  assert.match(HEADING_HIERARCHY_AUDIT_EXPR, /visualInversions/);
+  assert.match(HEADING_HIERARCHY_AUDIT_EXPR, /undersizedH2/);
 
   const parsedArgs = parseArgs([
     'node',
@@ -373,4 +380,96 @@ test('R513: probe:config-baselines handles missing files, malformed manifest/tab
     '| `after/section` | ignored |',
   ].join('\n');
   assert.deepEqual(extractEcosystemWatchlistTableSlugs(tableMd), ['owner/Alpha', 'org/Beta']);
+});
+
+interface HeadingHierarchyAuditResult {
+  headingCount: number;
+  levelJumpViolations: Array<{ from: string; fromText: string; to: string; toText: string }>;
+  visualInversions: Array<{
+    higherTag: string;
+    higherText: string;
+    higherSize: number;
+    lowerTag: string;
+    lowerText: string;
+    lowerSize: number;
+  }>;
+  undersizedH2: Array<{ tag: string; text: string; fontSize: number }>;
+}
+
+function evaluateHeadingHierarchyOnHtml(html: string): HeadingHierarchyAuditResult {
+  const win = new Window();
+  try {
+    win.document.body.innerHTML = html;
+    const raw = runInNewContext(HEADING_HIERARCHY_AUDIT_EXPR, {
+      document: win.document,
+      getComputedStyle: win.getComputedStyle.bind(win),
+    }) as string;
+    return JSON.parse(raw) as HeadingHierarchyAuditResult;
+  } finally {
+    win.close();
+  }
+}
+
+test('R547: HEADING_HIERARCHY_AUDIT_EXPR evaluates jumps, visual inversions, hidden headings, undersized h2, and empty DOMs', () => {
+  // 1) Empty DOM and heading-less DOM must not throw
+  const empty = evaluateHeadingHierarchyOnHtml('<main><p>No headings here</p></main>');
+  assert.equal(empty.headingCount, 0);
+  assert.equal(empty.levelJumpViolations.length, 0);
+  assert.equal(empty.visualInversions.length, 0);
+  assert.equal(empty.undersizedH2.length, 0);
+
+  // 2) Clean monotonic outline with no h2 elements
+  const cleanNoH2 = evaluateHeadingHierarchyOnHtml('<h1 style="font-size: 24px">Page Title</h1>');
+  assert.equal(cleanNoH2.headingCount, 1);
+  assert.equal(cleanNoH2.levelJumpViolations.length, 0);
+  assert.equal(cleanNoH2.visualInversions.length, 0);
+  assert.equal(cleanNoH2.undersizedH2.length, 0);
+
+  // 3) Level jump (h1 -> h3), visual inversion (h2 16px < h3 20px), and undersized h2 (12px)
+  const violations = evaluateHeadingHierarchyOnHtml(`
+    <h1 style="font-size: 24px">Main</h1>
+    <h3 style="font-size: 20px">Skipped Sub</h3>
+    <h2 style="font-size: 16px">Normal Section</h2>
+    <h2 style="font-size: 12px">Tiny Section</h2>
+  `);
+  assert.equal(violations.headingCount, 4);
+  assert.equal(violations.levelJumpViolations.length, 1);
+  assert.deepEqual(violations.levelJumpViolations[0], {
+    from: 'h1',
+    fromText: 'Main',
+    to: 'h3',
+    toText: 'Skipped Sub',
+  });
+  assert.equal(violations.visualInversions.length, 1);
+  assert.deepEqual(violations.visualInversions[0], {
+    higherTag: 'h2',
+    higherText: 'Tiny Section',
+    higherSize: 12,
+    lowerTag: 'h3',
+    lowerText: 'Skipped Sub',
+    lowerSize: 20,
+  });
+  assert.equal(violations.undersizedH2.length, 1);
+  assert.deepEqual(violations.undersizedH2[0], {
+    tag: 'h2',
+    text: 'Tiny Section',
+    fontSize: 12,
+  });
+
+  // 4) Hidden headings: display:none, visibility:hidden, aria-hidden, and inert are excluded from AT;
+  //    sr-only headings remain exposed to AT (counted & checked for level jumps) but excluded from visual checks.
+  const hidden = evaluateHeadingHierarchyOnHtml(`
+    <h1 class="sr-only" style="font-size: 10px">Screen Reader Title</h1>
+    <h2 style="font-size: 18px">Visible Section</h2>
+    <h3 style="font-size: 14px">Visible Sub</h3>
+    <div style="display: none"><h5 style="font-size: 40px">Display None Child</h5></div>
+    <h5 style="visibility: hidden; font-size: 40px">Visibility Hidden</h5>
+    <div aria-hidden="true"><h5 style="font-size: 40px">Aria Hidden</h5></div>
+    <div inert><h5 style="font-size: 40px">Inert Heading</h5></div>
+    <h2 class="sr-only" style="font-size: 10px">SR Only Small H2</h2>
+  `);
+  assert.equal(hidden.headingCount, 4);
+  assert.equal(hidden.levelJumpViolations.length, 0);
+  assert.equal(hidden.visualInversions.length, 0);
+  assert.equal(hidden.undersizedH2.length, 0);
 });
