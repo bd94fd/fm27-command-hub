@@ -143,6 +143,7 @@ interface ShortlistViewProps {
   clubName?: string;
   fastSync?: boolean;
   onRequestImport?: () => void;
+  onRequestFullSync?: () => void;
   onUpdateCase?: (id: string, patch: Partial<RecruitmentCase>) => void;
   onDeleteCase?: (id: string) => void;
   onCreateShortlist?: (
@@ -288,6 +289,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
   clubName,
   fastSync = false,
   onRequestImport,
+  onRequestFullSync,
   onUpdateCase,
   onDeleteCase,
   onCreateShortlist,
@@ -2173,8 +2175,8 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                     available.
                   </p>
                   <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                    {onRequestImport && (
-                      <PrimaryButton onClick={onRequestImport}>
+                    {(onRequestFullSync || onRequestImport) && (
+                      <PrimaryButton onClick={onRequestFullSync ?? onRequestImport}>
                         <Upload className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                         <span>Import Save with Full Sync</span>
                       </PrimaryButton>

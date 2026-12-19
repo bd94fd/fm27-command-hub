@@ -396,10 +396,12 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
                   importScope,
                   effectiveFastSync,
                 );
+                const cachedFastSync = cached?.fastSync ?? cached?.meta?.fastSync;
                 if (
                   cached &&
                   !isPartialDecodedCheckpoint(cached) &&
-                  isDecodedCacheSyncModeCompatible(cached.meta?.fastSync, effectiveFastSync)
+                  isDecodedCacheSyncModeCompatible(cachedFastSync, effectiveFastSync) &&
+                  (effectiveFastSync || cachedFastSync !== true)
                 ) {
                   decoded = assertValidDecodedFmSavePayload(cached, {
                     allowPartialCheckpoint: false,
@@ -522,7 +524,10 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
                   putCachedDecodedSavePayload(
                     resolvedFingerprint,
                     importScope,
-                    resolveDecodedPayloadFastSync(decodedPayload.meta?.fastSync, effectiveFastSync),
+                    resolveDecodedPayloadFastSync(
+                      decodedPayload.fastSync ?? decodedPayload.meta?.fastSync,
+                      effectiveFastSync,
+                    ),
                     decodedPayload,
                   ),
                 )

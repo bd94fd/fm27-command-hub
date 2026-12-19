@@ -644,6 +644,11 @@ function AppMainContentInner(props: AppMainContentProps) {
   const matchDebriefPlaybookRules = loadedPlaybookRules ?? syncPlaybookSummary;
 
   const handleRequestImport = useCallback(() => onSelectTab('sync', 'analyst'), [onSelectTab]);
+  const [fullSyncRecoveryNonce, setFullSyncRecoveryNonce] = useState(0);
+  const handleRequestFullSync = useCallback(() => {
+    setFullSyncRecoveryNonce((prev) => prev + 1);
+    onSelectTab('sync', 'analyst');
+  }, [onSelectTab]);
   const handleOpenSyncAnalyst = useCallback(
     () => onOpenMobileSection('sync', 'analyst'),
     [onOpenMobileSection],
@@ -753,6 +758,7 @@ function AppMainContentInner(props: AppMainContentProps) {
         clubName={clubName}
         hydrated={hydratedFmSave}
         hasSave={hasSave}
+        importCoverage={importCoverage}
         saveDate={saveDate}
         nextFixture={nextFixture}
         wageSpend={wageSpend}
@@ -762,6 +768,7 @@ function AppMainContentInner(props: AppMainContentProps) {
         isDemoMode={isDemoMode}
         onImportOwnSave={onQuickSync}
         onExitDemoMode={onExitDemoMode}
+        onRequestFullSync={handleRequestFullSync}
         onOpenLeagueReport={handleOpenLeagueReport}
         onOpenDataAndSave={developerDiagnosticsEnabled ? handleOpenDataAndSave : undefined}
       />
@@ -833,6 +840,7 @@ function AppMainContentInner(props: AppMainContentProps) {
                   isDemoMode={isDemoMode}
                   onTrySampleClub={sampleClubAction}
                   isLoadingSampleClub={isLoadingSampleClub}
+                  fullSyncRecoveryNonce={fullSyncRecoveryNonce}
                 />
               </Suspense>
             </AppErrorBoundary>
@@ -846,6 +854,7 @@ function AppMainContentInner(props: AppMainContentProps) {
             >
               <TacticalWarRoom
                 onRequestImport={handleRequestImport}
+                onRequestFullSync={handleRequestFullSync}
                 onTrySampleClub={sampleClubAction}
                 isLoadingSampleClub={isLoadingSampleClub}
                 isColdStartHydrated={isColdStartHydrated}
@@ -941,6 +950,7 @@ function AppMainContentInner(props: AppMainContentProps) {
             >
               <RecruitmentWorkspace
                 onRequestImport={handleRequestImport}
+                onRequestFullSync={handleRequestFullSync}
                 onTrySampleClub={sampleClubAction}
                 isLoadingSampleClub={isLoadingSampleClub}
                 isColdStartHydrated={isColdStartHydrated}

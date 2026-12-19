@@ -1,0 +1,184 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, test } from 'node:test';
+import {
+  createComponentTestHarness,
+  render,
+  screen,
+  type ComponentTestHarness,
+} from '../../test/domTestHarness';
+import { makeComponentSquad } from '../../test/componentFixtures';
+import { buildFinancesPanelFromSave, type ClubFinancesPanelData } from '../../utils/clubFinances';
+import type { HydratedSaveState } from '../../utils/fmSaveHydrator';
+import { HubFinancesPanel } from './HubFinancesPanel';
+
+function makeEmptyHydratedSave(overrides: Partial<HydratedSaveState> = {}): HydratedSaveState {
+  return {
+    fastSync: true,
+    decodedPayload: {
+      fastSync: true,
+      meta: {
+        clubName: 'KVV Zelzate',
+        gameDateDmy: '14/03/2027',
+        fastSync: true,
+      },
+      finances: {
+        balance: null,
+        wagePayrollWeekly: null,
+        wageBudgetWeekly: null,
+        transferBudgetRemaining: null,
+        scoutingBudget: null,
+      },
+      monthlyFinances: [],
+      sponsorships: [],
+    },
+    balanceLabel: '--',
+    wageComplianceLabel: '--',
+    ...overrides,
+  } as unknown as HydratedSaveState;
+}
+
+function makeBaseFinancesData(): ClubFinancesPanelData {
+  return buildFinancesPanelFromSave({
+    hydratedSave: null,
+    players: [],
+    staff: [],
+    balanceLabel: null,
+    wageSpendLabel: null,
+    currencySymbol: '£',
+  });
+}
+
+describe('R578 HubFinancesPanel gating, neutral nulls, and sandbox baselines', () => {
+  let harness: ComponentTestHarness;
+
+  beforeEach(() => {
+    harness = createComponentTestHarness({ width: 1280, height: 900 });
+  });
+
+  afterEach(() => {
+    harness.cleanup();
+  });
+
+  test('renders the empty state when hydratedSave is a Fast Sync / partial save with no decoded finances', () => {
+    const squad = makeComponentSquad().map((player) => ({ ...player, wage: '--' }));
+    render(<HubFinancesPanel hydratedSave={makeEmptyHydratedSave()} players={squad} />);
+
+    assert.ok(screen.getByText(/No decoded club finances yet/i));
+    assert.equal(screen.queryByText('Cash & Runway'), null);
+    assert.equal(screen.queryByText('Bank Balance'), null);
+  });
+
+  test('styles null cash KPI tiles in neutral slate when weekly payroll is decoded without cash figures', () => {
+    const base = makeBaseFinancesData();
+    const partialData: ClubFinancesPanelData = {
+      ...base,
+      payroll: {
+        ...base.payroll,
+        wagePayrollWeekly: 12500,
+        wageBudgetWeekly: 15000,
+        wageHeadroomWeekly: 2500,
+        wageSeverity: 'under',
+        wageComplianceLabel: '£12,500 / £15,000/wk',
+        clubPayrollLabel: '£12,500/wk',
+        wageBudgetLabel: '£15,000/wk',
+        wageHeadroomLabel: '£2,500/wk under budget',
+      },
+    };
+
+    render(<HubFinancesPanel data={partialData} players={makeComponentSquad()} />);
+
+    const bankTile = screen.getByText('Bank Balance').closest('[class*="rounded-"]');
+    const netTile = screen.getByText('Latest Monthly Net').closest('[class*="rounded-"]');
+    const runwayTile = screen.getByText('Financial Runway').closest('[class*="rounded-"]');
+
+    for (const [name, tile] of [
+      ['Bank Balance', bankTile],
+      ['Latest Monthly Net', netTile],
+      ['Financial Runway', runwayTile],
+    ] as const) {
+      assert.ok(tile, `${name} tile should render`);
+      const valueEl = tile.querySelector('.font-mono');
+      assert.ok(valueEl, `${name} value element should render`);
+      assert.equal(valueEl.textContent, '--');
+      assert.match(
+        valueEl.className,
+        /text-slate-500/,
+        `${name} missing value must use neutral slate`,
+      );
+      assert.doesNotMatch(
+        valueEl.className,
+        /text-emerald-600/,
+        `${name} missing value must not use healthy emerald green`,
+      );
+    }
+  });
+
+  test('gates FinanceScenarioPanel and TransferPlanSandbox when no cash or player payroll baselines exist', () => {
+    const base = makeBaseFinancesData();
+    const sponsorshipOnlyData: ClubFinancesPanelData = {
+      ...base,
+      sponsorships: [
+        {
+          name: 'Main Kit Sponsor',
+          type: 'Kit',
+          annualValueLabel: '£250K',
+          start: '2026',
+          expires: '2028',
+          datesReordered: false,
+        },
+      ],
+    };
+
+    render(<HubFinancesPanel data={sponsorshipOnlyData} players={makeComponentSquad()} />);
+
+    assert.ok(screen.getByText('Main Kit Sponsor'));
+    assert.ok(screen.getByText(/Import a full \.fm save with decoded cash or payroll baselines/i));
+    assert.equal(screen.queryByText(/What-If Finance Simulator/i), null);
+    assert.equal(screen.queryByText(/Transfer Plan Sandbox/i), null);
+  });
+
+  test('mounts financial modeling sandboxes and uses semantic colors when real baselines are decoded', () => {
+    const base = makeBaseFinancesData();
+    const fullData: ClubFinancesPanelData = {
+      ...base,
+      cash: {
+        ...base.cash,
+        balanceAmount: 1_500_000,
+        balanceLabel: '£1.50M',
+        isInDebt: false,
+        monthlyNetAmount: -45_000,
+        monthlyNetLabel: '-£45K',
+        monthlyBurnRate: 45_000,
+        runwayMonths: 33,
+        runwayLabel: '33 months',
+        runwayStatus: 'Healthy',
+      },
+      payroll: {
+        ...base.payroll,
+        wagePayrollWeekly: 14_000,
+        wageBudgetWeekly: 16_000,
+        wageHeadroomWeekly: 2_000,
+        wageSeverity: 'under',
+        wageComplianceLabel: '£14,000 / £16,000/wk',
+        clubPayrollLabel: '£14,000/wk',
+        wageBudgetLabel: '£16,000/wk',
+        wageHeadroomLabel: '£2,000/wk under budget',
+      },
+    };
+
+    render(<HubFinancesPanel data={fullData} players={makeComponentSquad()} />);
+
+    assert.equal(
+      screen.queryByText(/Import a full \.fm save with decoded cash or payroll baselines/i),
+      null,
+    );
+    assert.match(screen.getAllByText('£1.50M')[0].className, /text-emerald-600/);
+    assert.match(screen.getAllByText('-£45K')[0].className, /text-rose-600/);
+    assert.match(screen.getAllByText('33 months')[0].className, /text-emerald-600/);
+  });
+});

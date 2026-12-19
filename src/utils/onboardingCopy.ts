@@ -83,7 +83,7 @@ export const DECODE_HELP = {
 } as const;
 
 export const FAST_SYNC_HELP =
-  'Shows the main numbers straight away and fills the long lists in the background.';
+  'Loads your squad and core numbers faster by skipping opponent scouting, market scans, and season match stats until you run Full Sync.';
 
 export interface FirstTask {
   id: string;

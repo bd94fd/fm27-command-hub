@@ -67,6 +67,8 @@ export interface AnalystComposerProps {
   onTextareaPaste: (event: React.ClipboardEvent<HTMLTextAreaElement>) => void;
   syncStatusLabel: string;
   syncStatusWarning: boolean;
+  fullSyncRecoveryNonce?: number;
+  fullSyncHighlighted?: boolean;
 }
 
 /** Message box plus the attach, paste and decode-target controls under it. */
@@ -88,6 +90,8 @@ const AnalystComposerInner: React.FC<AnalystComposerProps> = ({
   onTextareaPaste,
   syncStatusLabel,
   syncStatusWarning,
+  fullSyncRecoveryNonce = 0,
+  fullSyncHighlighted = false,
 }) => {
   const isMobileViewport = useIsMobileViewport('md');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -101,6 +105,14 @@ const AnalystComposerInner: React.FC<AnalystComposerProps> = ({
   valueRef.current = messageInput;
   const [showSyncOptions, setShowSyncOptions] = useState(false);
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
+  const lastRecoveryNonceRef = useRef(0);
+
+  useEffect(() => {
+    if (fullSyncRecoveryNonce > lastRecoveryNonceRef.current) {
+      lastRecoveryNonceRef.current = fullSyncRecoveryNonce;
+      setShowSyncOptions(true);
+    }
+  }, [fullSyncRecoveryNonce]);
 
   const updateMessageInput = useCallback(
     (next: string | ((prev: string) => string)) => {
@@ -329,7 +341,13 @@ const AnalystComposerInner: React.FC<AnalystComposerProps> = ({
               <span>{showSyncOptions ? 'Hide sync options' : 'Sync options'}</span>
             </button>
             <span
-              className={`truncate ${syncStatusWarning ? `${getStatusTextClass('warning')} font-medium` : 'text-slate-500 dark:text-slate-400'}`}
+              className={`truncate ${
+                syncStatusWarning
+                  ? `${getStatusTextClass('warning')} font-medium`
+                  : fullSyncHighlighted
+                    ? 'text-emerald-700 dark:text-emerald-400 font-semibold'
+                    : 'text-slate-500 dark:text-slate-400'
+              }`}
             >
               {syncStatusLabel}
             </span>

@@ -58,6 +58,11 @@ test('the first-run copy explains the file, the privacy choice and the next tap'
   assert.match(copy, /device|browser/);
   assert.match(copy, /nothing is uploaded|never uploaded/);
   assert.match(copy, /deleted afterwards/);
+  assert.match(FAST_SYNC_HELP, /opponent scouting/i);
+  assert.match(FAST_SYNC_HELP, /market scans/i);
+  assert.match(FAST_SYNC_HELP, /season match stats/i);
+  assert.match(FAST_SYNC_HELP, /Full Sync/);
+  assert.doesNotMatch(FAST_SYNC_HELP, /fills the long lists in the background/i);
 });
 
 test('the first-run copy drops the shorthand that only existing users understood', () => {

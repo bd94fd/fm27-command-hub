@@ -11,10 +11,20 @@ import type { HubPanel } from '../../utils/navigationUrl';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { useCurrency } from '../../context/CurrencyContext';
 import { MISSING_VALUE, formatDisplayDate } from '../../utils/formatting';
+import type { ImportCoverage } from '../../utils/sectionLabels';
 import { VERIFIED_FM27_PATCH_LABEL } from '../../data/fm27PatchVersion';
 import { SectionHeading } from '../ui/SectionHeading';
 
 const DemoModeBanner = lazy(() => import('./DemoModeBanner'));
+
+const StripDivider = () => (
+  <span
+    aria-hidden="true"
+    className="text-slate-300 dark:text-slate-700 shrink-0 hidden 2xl:inline"
+  >
+    |
+  </span>
+);
 
 export interface ClubBaselineStripProps {
   activeTab?: ActiveTab;
@@ -23,6 +33,7 @@ export interface ClubBaselineStripProps {
   clubName?: string;
   hydrated: HydratedSaveState | null;
   hasSave: boolean;
+  importCoverage?: ImportCoverage;
   saveDate: string;
   nextFixture: string;
   wageSpend: string;
@@ -32,6 +43,7 @@ export interface ClubBaselineStripProps {
   isDemoMode?: boolean;
   onImportOwnSave?: () => void;
   onExitDemoMode?: () => void;
+  onRequestFullSync?: () => void;
   onOpenLeagueReport?: () => void;
   onOpenDataAndSave?: () => void;
 }
@@ -48,6 +60,7 @@ export function ClubBaselineStrip({
   clubName,
   hydrated,
   hasSave,
+  importCoverage,
   saveDate,
   nextFixture,
   wageSpend,
@@ -57,6 +70,7 @@ export function ClubBaselineStrip({
   isDemoMode = false,
   onImportOwnSave,
   onExitDemoMode,
+  onRequestFullSync,
   onOpenLeagueReport,
   onOpenDataAndSave,
 }: ClubBaselineStripProps) {
@@ -65,6 +79,15 @@ export function ClubBaselineStrip({
   if (!hasSave) return null;
 
   const ownsPrimaryHeading = isPrimaryHeading ?? (!isCompactShell && activeTab === 'sync');
+  const partialKind = isDemoMode
+    ? null
+    : hydrated?.fastSync ||
+        hydrated?.decodedPayload?.fastSync ||
+        hydrated?.decodedPayload?.meta?.fastSync
+      ? 'Fast Sync'
+      : importCoverage === 'squad_view'
+        ? 'Squad View'
+        : null;
 
   const clubTitle = hydrated?.decodedPayload?.meta?.clubName || clubName || 'FM27 Command Hub';
   const displaySaveDate =
@@ -94,7 +117,9 @@ export function ClubBaselineStrip({
         title={
           isDemoMode
             ? `Demo Mode · Sample Club · FM27 ${VERIFIED_FM27_PATCH_LABEL}`
-            : `Live save data · FM27 ${VERIFIED_FM27_PATCH_LABEL}`
+            : partialKind
+              ? `${partialKind} · FM27 ${VERIFIED_FM27_PATCH_LABEL}`
+              : `Live save data · FM27 ${VERIFIED_FM27_PATCH_LABEL}`
         }
         className="min-h-[44px] desktop-shell:min-h-8 px-4 py-1.5 surface-recessed border rounded-xl flex items-start xl:items-center justify-between gap-4 text-xs"
       >
@@ -102,7 +127,11 @@ export function ClubBaselineStrip({
           <div className="flex items-center gap-2 min-w-0 max-w-full">
             <span
               aria-hidden="true"
-              className="w-2 h-2 rounded-full bg-emerald-500 dark:bg-emerald-400 inline-block shrink-0"
+              className={`w-2 h-2 rounded-full inline-block shrink-0 ${
+                partialKind
+                  ? 'bg-amber-500 dark:bg-amber-400'
+                  : 'bg-emerald-500 dark:bg-emerald-400'
+              }`}
             />
             {ownsPrimaryHeading && (
               <SectionHeading level={1} scale="page" className="sr-only">
@@ -115,14 +144,14 @@ export function ClubBaselineStrip({
             >
               {clubTitle}
             </span>
+            {partialKind && (
+              <span className="inline-flex items-center shrink-0 rounded-lg border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 type-meta font-semibold text-amber-800 dark:text-amber-300 whitespace-nowrap">
+                {partialKind} · Partial
+              </span>
+            )}
           </div>
 
-          <span
-            aria-hidden="true"
-            className="text-slate-300 dark:text-slate-700 shrink-0 hidden 2xl:inline"
-          >
-            |
-          </span>
+          <StripDivider />
 
           <div className="shrink-0">
             <span>Save Date: </span>
@@ -131,12 +160,7 @@ export function ClubBaselineStrip({
             </strong>
           </div>
 
-          <span
-            aria-hidden="true"
-            className="text-slate-300 dark:text-slate-700 shrink-0 hidden 2xl:inline"
-          >
-            |
-          </span>
+          <StripDivider />
 
           <div className="shrink-0">
             <span>Next Fixture: </span>
@@ -145,12 +169,7 @@ export function ClubBaselineStrip({
             </strong>
           </div>
 
-          <span
-            aria-hidden="true"
-            className="text-slate-300 dark:text-slate-700 shrink-0 hidden 2xl:inline"
-          >
-            |
-          </span>
+          <StripDivider />
 
           {onOpenLeagueReport ? (
             <button
@@ -177,12 +196,7 @@ export function ClubBaselineStrip({
             </div>
           )}
 
-          <span
-            aria-hidden="true"
-            className="text-slate-300 dark:text-slate-700 shrink-0 hidden 2xl:inline"
-          >
-            |
-          </span>
+          <StripDivider />
 
           <div className="shrink-0 tabular-nums flex items-center gap-2">
             <span>
@@ -200,20 +214,33 @@ export function ClubBaselineStrip({
           </div>
         </div>
 
-        {onOpenDataAndSave && (
-          <button
-            type="button"
-            onClick={onOpenDataAndSave}
-            aria-current={isDataAndSaveActive ? 'page' : undefined}
-            className={`shrink-0 inline-flex items-center min-h-[32px] px-2.5 py-1 rounded-lg font-medium transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
-              isDataAndSaveActive
-                ? 'text-emerald-700 dark:text-emerald-400 bg-emerald-500/10'
-                : 'text-slate-600 dark:text-slate-400 hover:text-emerald-700 dark:hover:text-emerald-400'
-            }`}
-          >
-            Data &amp; Save
-          </button>
-        )}
+        {(partialKind && onRequestFullSync) || onOpenDataAndSave ? (
+          <div className="shrink-0 flex items-center gap-2">
+            {partialKind && onRequestFullSync && (
+              <button
+                type="button"
+                onClick={onRequestFullSync}
+                className="shrink-0 inline-flex items-center min-h-[32px] px-3 py-1 rounded-lg border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-200 font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              >
+                Upgrade to Full Sync
+              </button>
+            )}
+            {onOpenDataAndSave && (
+              <button
+                type="button"
+                onClick={onOpenDataAndSave}
+                aria-current={isDataAndSaveActive ? 'page' : undefined}
+                className={`shrink-0 inline-flex items-center min-h-[32px] px-2.5 py-1 rounded-lg font-medium transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                  isDataAndSaveActive
+                    ? 'text-emerald-700 dark:text-emerald-400 bg-emerald-500/10'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-emerald-700 dark:hover:text-emerald-400'
+                }`}
+              >
+                Data &amp; Save
+              </button>
+            )}
+          </div>
+        ) : null}
       </section>
     </div>
   );
