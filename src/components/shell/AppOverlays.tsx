@@ -400,6 +400,7 @@ export function AppOverlays(props: AppOverlaysProps) {
               hydratedFmSave?.decodedPayload?.upcomingFixtures?.[0]?.competition ?? null
             }
             saveDate={saveDate}
+            activeInjuries={hydratedFmSave?.decodedPayload?.activeInjuries}
             isFastSync={Boolean(hydratedFmSave?.fastSync)}
             playedMatchesCount={
               hydratedFmSave?.decodedPayload?.playedMatches?.length ?? matches.length

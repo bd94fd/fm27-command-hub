@@ -1,0 +1,211 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, test } from 'node:test';
+import {
+  createComponentTestHarness,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+  type ComponentTestHarness,
+} from '../../test/domTestHarness';
+import { makeComponentPlayer } from '../../test/componentFixtures';
+import type { PlayerRecord } from '../../types/fm27';
+import { SquadTrainingView } from './SquadTrainingView';
+import { OverviewTab } from '../player-detail/OverviewTab';
+import { analyzePlayerCard } from '../../utils/playerCardAnalysis';
+
+function makeAuditSquad(): PlayerRecord[] {
+  return [
+    makeComponentPlayer({
+      id: 'p-rashford',
+      uid: 101,
+      name: 'Marcus Rashford',
+      position: 'STC',
+      ipRole: 'Inside Forward',
+      age: 27,
+      status: 'Injured',
+      squadUnit: 'First Team',
+      individualTrainingIntensity: 'double',
+      weakerFootTraining: true,
+      traits: ['Shoots From Distance'],
+      attributes: {
+        finishing: 16,
+        composure: 15,
+        firstTouch: 11,
+        decisions: 12,
+        longShots: 10,
+        technique: 14,
+        naturalFitness: 9,
+        pace: 17,
+        acceleration: 17,
+        stamina: 13,
+        offTheBall: 15,
+        dribbling: 15,
+      },
+    }),
+    makeComponentPlayer({
+      id: 'p-modric',
+      uid: 102,
+      name: 'Luka Modric',
+      position: 'MC',
+      ipRole: 'Deep-Lying Playmaker',
+      age: 33,
+      status: 'Starter',
+      squadUnit: 'First Team',
+      individualTrainingIntensity: 'double',
+      traits: [],
+      attributes: {
+        passing: 17,
+        decisions: 16,
+        composure: 16,
+        vision: 16,
+        technique: 16,
+        firstTouch: 16,
+        stamina: 10,
+        pace: 9,
+        naturalFitness: 10,
+      },
+    }),
+    makeComponentPlayer({
+      id: 'p-youth',
+      uid: 103,
+      name: 'Kobbie Mainoo',
+      position: 'MC',
+      ipRole: 'Central Midfielder',
+      age: 19,
+      status: 'Youth',
+      squadUnit: 'U21',
+      individualTrainingIntensity: 'normal',
+      traits: [],
+      attributes: {
+        passing: 14,
+        decisions: 13,
+        composure: 14,
+        firstTouch: 14,
+        stamina: 14,
+        naturalFitness: 16,
+      },
+    }),
+  ];
+}
+
+describe('SquadTrainingView Individual Focus & Traits tab and OverviewTab sync (R519)', () => {
+  let harness: ComponentTestHarness;
+
+  beforeEach(() => {
+    harness = createComponentTestHarness({ width: 1280, height: 800 });
+  });
+
+  afterEach(() => {
+    harness.cleanup();
+  });
+
+  test('defaults to Team Schedule & Mentoring and switches to Individual Focus & Traits with filters and row activation', async () => {
+    const players = makeAuditSquad();
+    const selected: PlayerRecord[] = [];
+
+    render(
+      <SquadTrainingView
+        players={players}
+        saveDate="15/02/2027"
+        upcomingFixtures={[]}
+        activeInjuries={[
+          {
+            playerUid: 101,
+            playerName: 'Marcus Rashford',
+            typeName: 'Ankle sprain',
+            date: null,
+            severity: 'Moderate',
+            cause: null,
+            kind: 'injury',
+          },
+        ]}
+        onSelectPlayer={(p) => selected.push(p)}
+      />,
+    );
+
+    // Default tab is Team Schedule & Mentoring
+    const teamTab = screen.getByRole('tab', { name: 'Team Schedule & Mentoring' });
+    const individualTab = screen.getByRole('tab', { name: 'Individual Focus & Traits' });
+    assert.equal(teamTab.getAttribute('aria-selected'), 'true');
+    assert.equal(individualTab.getAttribute('aria-selected'), 'false');
+    assert.ok(screen.getByText(/7-Day Training Planner/i));
+
+    // Summary strip displays live counts
+    assert.ok(screen.getByText(/2 Intensity Alerts/i));
+    assert.ok(screen.getByText(/3 Players Audited/i));
+
+    // Switch to Individual Focus & Traits tab
+    fireEvent.click(individualTab);
+    assert.equal(individualTab.getAttribute('aria-selected'), 'true');
+
+    const table = await waitFor(() => screen.getByRole('table'));
+    assert.ok(within(table).getByText('Marcus Rashford'));
+    assert.ok(within(table).getByText('Luka Modric'));
+    assert.ok(within(table).getByText('Kobbie Mainoo'));
+    assert.ok(within(table).getByText('Double intensity · Weaker foot'));
+    assert.ok(within(table).getByText('Lower to Half · Injured'));
+    assert.ok(within(table).getByText('Lower to Normal · Age 33'));
+    assert.ok(within(table).getByText('+ Places Shots'));
+    assert.ok(within(table).getByText('- Shoots From Distance'));
+
+    // Toggle Flagged Only
+    const flaggedBtn = screen.getByRole('button', { name: /Flagged Only/i });
+    fireEvent.click(flaggedBtn);
+    assert.equal(flaggedBtn.getAttribute('aria-pressed'), 'true');
+    assert.ok(within(table).getByText('Marcus Rashford'));
+    assert.ok(within(table).getByText('Luka Modric'));
+    assert.equal(within(table).queryByText('Kobbie Mainoo'), null);
+
+    // Filter to U21 / Youth while Flagged Only is active -> empty filter state + Reset filters
+    fireEvent.click(screen.getByRole('button', { name: 'U21 / Youth' }));
+    assert.ok(screen.getByText(/No players match the current audit filters/i));
+    fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+    assert.ok(within(screen.getByRole('table')).getByText('Kobbie Mainoo'));
+
+    // Search by trait
+    const searchInput = screen.getByLabelText('Search player, focus, or trait');
+    fireEvent.change(searchInput, { target: { value: 'Places Shots' } });
+    assert.ok(within(screen.getByRole('table')).getByText('Marcus Rashford'));
+    assert.equal(within(screen.getByRole('table')).queryByText('Kobbie Mainoo'), null);
+
+    // Clicking and keyboard-activating a row invokes onSelectPlayer
+    const rashfordRow = screen.getByRole('button', {
+      name: /Inspect Marcus Rashford individual training details/i,
+    });
+    fireEvent.click(rashfordRow);
+    fireEvent.keyDown(rashfordRow, { key: 'Enter' });
+    assert.equal(selected.length, 2);
+    assert.equal(selected[0].id, 'p-rashford');
+  });
+
+  test('OverviewTab renders synced intensity alert and trait recommendations inside Development & Training card', () => {
+    const players = makeAuditSquad();
+    const rashford = players[0];
+    const analysis = analyzePlayerCard(rashford, players, null, undefined, '15/02/2027', [
+      { playerUid: 101, playerName: 'Marcus Rashford', typeName: 'Ankle sprain' },
+    ]);
+
+    render(
+      <OverviewTab
+        player={rashford}
+        analysis={analysis}
+        cardIntel={null}
+        shortlistUpgrades={[]}
+        onClose={() => undefined}
+      />,
+    );
+
+    assert.ok(screen.getByText(/Development & Training/i));
+    assert.ok(screen.getByText(/Live Plan: Double intensity · Weaker foot/i));
+    assert.ok(screen.getByText('Lower to Half · Injured'));
+    assert.ok(screen.getByText('+ Places Shots'));
+    assert.ok(screen.getByText('- Shoots From Distance'));
+  });
+});
