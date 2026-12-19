@@ -12,6 +12,8 @@ import {
   screen,
   type ComponentTestHarness,
 } from '../../test/domTestHarness';
+import { makeComponentPlayer } from '../../test/componentFixtures';
+import { parseFm27TrainerSchedule } from '../../utils/trainingPlanner';
 import { SquadTrainingView } from './SquadTrainingView';
 
 describe('SquadTrainingView empty state Sample Club parity (R497)', () => {
@@ -72,5 +74,63 @@ describe('SquadTrainingView empty state Sample Club parity (R497)', () => {
     assert.equal(loadingBtn.disabled, true);
     fireEvent.click(loadingBtn);
     assert.equal(sampleClubCalls, 0);
+  });
+});
+
+describe('SquadTrainingView mobile touch targets and slot header wrapping (R535)', () => {
+  let harness: ComponentTestHarness;
+
+  beforeEach(() => {
+    harness = createComponentTestHarness({ width: 390, height: 844 });
+  });
+
+  afterEach(() => {
+    harness.cleanup();
+  });
+
+  test('enforces 44px mobile touch targets on schedule controls and wraps mobile day-slot headers', () => {
+    const csv = [
+      'Day,Session 1,Session 2,Session 3',
+      'Mon,Tactical Shadow Play,Attacking Movement,Recovery',
+      'Tue,High Pressing,Finishing,Rest',
+      'Wed,Match Preview,Attacking Corners,Rest',
+      'Thu,Matchday vs Test FC,Rest,Rest',
+      'Fri,Recovery,Match Review,Rest',
+      'Sat,Ball Retention,Defensive Shape,Rest',
+      'Sun,Rest,Rest,Rest',
+    ].join('\n');
+    const parsed = parseFm27TrainerSchedule(csv);
+    assert.ok(parsed !== null, 'Sample training schedule CSV should parse cleanly');
+
+    const { container } = render(
+      <SquadTrainingView
+        players={[makeComponentPlayer({ id: 'p-1', name: 'Test Player', position: 'MC' })]}
+        saveDate="15/02/2027"
+        upcomingFixtures={[]}
+        importedSchedule={{
+          days: parsed.days,
+          sourceLabel: `${parsed.sourceLabel} (weekly.csv)`,
+        }}
+        onChangeImportedSchedule={() => {}}
+      />,
+    );
+
+    const importLabel = container.querySelector('label[for="fm27-trainer-import"]');
+    assert.ok(importLabel !== null, 'Import Schedule JSON/CSV label should render');
+    assert.ok(importLabel.className.includes('min-h-[44px]'));
+    assert.ok(importLabel.className.includes('desktop-shell:min-h-[38px]'));
+
+    const resetAutoBtn = screen.getByRole('button', { name: /Reset Auto/i });
+    assert.ok(resetAutoBtn.className.includes('min-h-[44px]'));
+    assert.ok(resetAutoBtn.className.includes('desktop-shell:min-h-[38px]'));
+
+    for (const slotLabel of ['Slot 1 (Morning)', 'Slot 2 (Afternoon)', 'Slot 3 (Extra / Rest)']) {
+      const slotSpan = screen.getByText(slotLabel);
+      const slotHeader = slotSpan.parentElement;
+      assert.ok(slotHeader !== null, `${slotLabel} header container should exist`);
+      assert.ok(slotHeader.className.includes('flex-wrap'));
+      assert.ok(slotHeader.className.includes('gap-x-2'));
+      assert.ok(slotHeader.className.includes('gap-y-0.5'));
+    }
   });
 });

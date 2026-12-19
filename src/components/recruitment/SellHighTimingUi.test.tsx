@@ -216,6 +216,111 @@ describe('R521 Sell-High Timing UI components', () => {
     assert.equal(diffClicked, true);
   });
 
+  test('R535: Sell-High Timing queue buttons enforce 44px mobile touch targets and narrow wrapping', () => {
+    const p1 = makePlayer({
+      id: 'st-1',
+      uid: 7001,
+      name: 'Marcus Bellamy-Montgomery',
+      position: 'ST',
+      age: 30,
+      ability: 4.0,
+      potential: 4.0,
+      marketValue: 28_500_000,
+    });
+
+    const sellHighReport = evaluateSellHighTiming({
+      players: [p1],
+      saveDate: '2027-03-01',
+      progressionArchive: [],
+    });
+
+    const decisions = buildTransferDecisionsSummary({
+      scopedPlayerAdvice: [],
+      audit: emptyAudit,
+      sellHighCount: sellHighReport.candidates.length,
+      expiringPlayerCount: 0,
+      expiringStaffCount: 0,
+      thinPositions: [],
+      successionGapPositions: [],
+    });
+
+    const contractCentre = buildContractExpiryCentre({
+      players: [],
+      staff: [],
+      saveDate: '2027-03-01',
+      decisions: {},
+    });
+
+    const { container, getByText } = render(
+      <CurrencyProvider currencySymbol="£">
+        <TransferDecisionsView
+          decisions={decisions}
+          audit={emptyAudit}
+          contractCentre={contractCentre}
+          contractHorizonSummary={{
+            critical6m: [],
+            warning12m: [],
+            watch18m: [],
+            secure18mPlus: [],
+            wageAtRisk12m: 0,
+            keyAssetsAtRisk: [],
+            projectedWageFreed: 0,
+            activeList: [],
+          }}
+          contractHorizonTier="ALL"
+          setContractHorizonTier={() => {}}
+          thinPositions={[]}
+          promoteInternalPositions={[]}
+          successionGapPositions={[]}
+          overstockedPositions={[]}
+          shortlistByBucketCode={{}}
+          scoutedTargets={[]}
+          onSetContractDecision={() => {}}
+          onClearContractPlan={() => {}}
+          onSelectPlayerById={() => {}}
+          onSelectPlayer={() => {}}
+          onFindSimilar={() => {}}
+          onOpenShortlistTarget={() => {}}
+          onJumpToLoanTargets={() => {}}
+          sellHighReport={sellHighReport}
+          onViewSaveDiff={() => {}}
+        />
+      </CurrencyProvider>,
+    );
+
+    const queue = container.querySelector('[data-testid="sell-high-timing-queue"]');
+    assert.ok(queue !== null, 'sell-high-timing-queue should be rendered');
+
+    const filterGroup = queue.querySelector('[role="group"][aria-label="Sell-high signal filter"]');
+    assert.ok(filterGroup !== null, 'Sell-high signal filter group should exist');
+    assert.ok(filterGroup.className.includes('flex-wrap'));
+    assert.ok(filterGroup.className.includes('max-w-full'));
+
+    const buttons = Array.from(queue.querySelectorAll('button'));
+    assert.equal(buttons.length, 5, 'Expected all 5 button templates in sell-high-timing-queue');
+    for (const button of buttons) {
+      assert.ok(
+        button.className.includes('min-h-[44px]'),
+        `Expected min-h-[44px] on button "${button.textContent?.trim()}"`,
+      );
+      assert.ok(
+        button.className.includes('desktop-shell:min-h-[36px]'),
+        `Expected desktop-shell:min-h-[36px] on button "${button.textContent?.trim()}"`,
+      );
+    }
+
+    const playerNameBtn = getByText('Marcus Bellamy-Montgomery').closest('button');
+    assert.ok(playerNameBtn !== null);
+    assert.ok(playerNameBtn.className.includes('truncate'));
+    assert.ok(playerNameBtn.className.includes('max-w-full'));
+
+    const findSimilarBtn = getByText('Find Similar').closest('button');
+    assert.ok(findSimilarBtn !== null);
+    const actionRow = findSimilarBtn.parentElement;
+    assert.ok(actionRow !== null);
+    assert.ok(actionRow.className.includes('flex-wrap'));
+  });
+
   test('SaveSnapshotDiffPanel renders Sell-High Timing tab with drawdowns and stalled-growth spikes', async () => {
     const snap1 = createSaveHistoryPoint({
       saveName: 'aug.fm',
