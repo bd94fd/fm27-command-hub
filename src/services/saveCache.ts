@@ -6,6 +6,7 @@
  * Inspired by aitester2025tgl-collab/fm27-explorer (MIT) and mavarobli/FMSuperScout (MIT).
  */
 import { MatchLogEntry, PlayerRecord } from '../types/fm27';
+import type { CompactDivisionClubSnapshot } from '../types/fmSave';
 import type { CompactBinaryDiffSnapshot } from '../utils/fm27BinaryDictionary';
 import {
   CompetitionScopeBreakdown,
@@ -109,6 +110,8 @@ export interface SaveHistoryPoint {
   boardGrade?: string | null;
   supporterGrade?: string | null;
   binaryDiffSnapshot?: CompactBinaryDiffSnapshot | null;
+  divisionName?: string | null;
+  divisionClubs?: CompactDivisionClubSnapshot[];
   players: CompactPlayerSnapshot[];
 }
 
@@ -229,6 +232,8 @@ export function createSaveHistoryPoint(params: {
   boardGrade?: string | null;
   supporterGrade?: string | null;
   binaryDiffSnapshot?: CompactBinaryDiffSnapshot | null;
+  divisionName?: string | null;
+  divisionClubs?: CompactDivisionClubSnapshot[];
   capturedAt?: string;
 }): SaveHistoryPoint {
   const resolvedSeason = params.seasonLabel || deriveFootballSeasonLabel(params.inGameDate);
@@ -317,6 +322,10 @@ export function createSaveHistoryPoint(params: {
     boardGrade: params.boardGrade ?? null,
     supporterGrade: params.supporterGrade ?? null,
     binaryDiffSnapshot: params.binaryDiffSnapshot ?? null,
+    ...(params.divisionName ? { divisionName: params.divisionName } : {}),
+    ...(Array.isArray(params.divisionClubs) && params.divisionClubs.length > 0
+      ? { divisionClubs: params.divisionClubs }
+      : {}),
     players,
   };
 }

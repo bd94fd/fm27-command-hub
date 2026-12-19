@@ -14,6 +14,7 @@ import { formatActiveTransferOffersSummary } from '../../utils/clubGovernanceAnd
 import { buildProjectedWageRoomSummary } from '../../utils/projectedWageRoom';
 import type {
   ActiveTransferOffer,
+  AgreedIncomingDeal,
   CompetitionRegistrationRules,
   FinancialRunway,
   RecruitmentTarget,
@@ -37,6 +38,7 @@ interface RecruitmentHeaderProps {
   players: PlayerRecord[];
   transferWindows: TransferWindowInfo | null;
   activeTransferOffers?: ActiveTransferOffer[];
+  agreedDeals?: AgreedIncomingDeal[];
   financialRunway: FinancialRunway | null;
   audit: SquadAudit;
   registrationCheck: RegistrationCheck | null;
@@ -73,6 +75,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
   players,
   transferWindows,
   activeTransferOffers = [],
+  agreedDeals = [],
   financialRunway,
   audit,
   registrationCheck,
@@ -102,10 +105,12 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
   );
   const projectedWageRoom = buildProjectedWageRoomSummary({
     players,
+    agreedDeals,
     saveDate,
     wagePayrollWeekly: clubProfile.wagePayrollWeekly,
     wageBudgetWeekly: clubProfile.wageBudgetWeekly,
     monthlyBurnRate: clubProfile.monthlyBurnRate,
+    currencySymbol,
   });
   const isMobileMd = useIsMobileViewport('compact');
   const [showMobileStrategy, setShowMobileStrategy] = useState(false);

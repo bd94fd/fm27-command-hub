@@ -17,6 +17,7 @@ import { getTabPanelProps } from '../hooks/useRovingTablist';
 import { PlayerRecord, RecruitmentCase, ShortlistRecord, StaffRecord } from '../types/fm27';
 import {
   ActiveTransferOffer,
+  AgreedIncomingDeal,
   ClubGovernanceState,
   CompetitionRegistrationRules,
   DecodedLoanedOutPlayer,
@@ -135,6 +136,7 @@ interface RecruitmentWorkspaceProps {
   financialRunway?: FinancialRunway | null;
   transferWindows?: TransferWindowInfo | null;
   activeTransferOffers?: ActiveTransferOffer[];
+  agreedDeals?: AgreedIncomingDeal[];
   competitionRules?: CompetitionRegistrationRules | null;
   divisionBenchmarks?: DivisionBenchmarks | null;
   governance?: ClubGovernanceState | null;
@@ -189,6 +191,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
   financialRunway = null,
   transferWindows = null,
   activeTransferOffers = [],
+  agreedDeals = [],
   competitionRules = null,
   divisionBenchmarks = null,
   governance = null,
@@ -848,6 +851,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
     players,
     transferWindows,
     activeTransferOffers,
+    agreedDeals,
     financialRunway,
     audit,
     registrationCheck,

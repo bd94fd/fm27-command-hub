@@ -693,7 +693,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:FmUploadProgressCard|LeagueReportPanel|SeasonRecapAwardsCard|SaveChroniclePanel|ClubGovernanceBanner|LiveFmSaveProofCard|SaveCompatibilityPanel|SaveSnapshotDiffPanel|HubFinancesPanel|DataQualityPanel|HubAccessModal|PwaStatusBanners|shell[\\/]DemoModeBanner)\.tsx|utils[\\/]divisionComparison\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:FmUploadProgressCard|LeagueReportPanel|SeasonRecapAwardsCard|SaveChroniclePanel|ClubGovernanceBanner|LiveFmSaveProofCard|SaveCompatibilityPanel|SaveSnapshotDiffPanel|HubFinancesPanel|DataQualityPanel|HubAccessModal|PwaStatusBanners|shell[\\/]DemoModeBanner)\.tsx|utils[\\/](?:divisionComparison|relegatedClubRaids)\.ts)$/.test(
                       moduleId,
                     )
                   ) {

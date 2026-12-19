@@ -241,6 +241,365 @@ def iter_division_players_fast(
         return None
 
 
+_RIVAL_KEY_ATTRS_BY_GROUP: dict[str, tuple[tuple[str, str, str], ...]] = {
+    "GK": (
+        ("reflexes", "reflexes", "Ref"),
+        ("one_on_ones", "oneOnOnes", "One"),
+        ("aerial_reach", "aerialReach", "Aer"),
+        ("handling", "handling", "Han"),
+        ("positioning", "positioning", "Pos"),
+    ),
+    "DEF": (
+        ("tackling", "tackling", "Tac"),
+        ("marking", "marking", "Mar"),
+        ("pace", "pace", "Pac"),
+        ("jumping_reach", "jumpingReach", "Jum"),
+        ("passing", "passing", "Pas"),
+        ("composure", "composure", "Com"),
+    ),
+    "MID": (
+        ("passing", "passing", "Pas"),
+        ("vision", "vision", "Vis"),
+        ("tackling", "tackling", "Tac"),
+        ("work_rate", "workRate", "Wor"),
+        ("stamina", "stamina", "Sta"),
+        ("decisions", "decisions", "Dec"),
+    ),
+    "FWD": (
+        ("finishing", "finishing", "Fin"),
+        ("pace", "pace", "Pac"),
+        ("acceleration", "acceleration", "Acc"),
+        ("dribbling", "dribbling", "Dri"),
+        ("off_the_ball", "offTheBall", "Off"),
+        ("composure", "composure", "Com"),
+    ),
+}
+
+
+def _clamp_visible_attr(val: Any) -> int | None:
+    if isinstance(val, bool) or val is None:
+        return None
+    try:
+        n = int(round(float(val)))
+    except (TypeError, ValueError):
+        return None
+    if 1 <= n <= 20:
+        return n
+    return None
+
+
+def _coerce_date_value(raw: Any) -> date | None:
+    if raw is None:
+        return None
+    if isinstance(raw, date):
+        return date(raw.year, raw.month, raw.day)
+    if isinstance(raw, str):
+        text = raw.strip()
+        if not text:
+            return None
+        for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y"):
+            try:
+                parts = text.split("T", 1)[0]
+                if fmt == "%Y-%m-%d" and len(parts) >= 10:
+                    y, m, d = parts[:10].split("-")
+                    return date(int(y), int(m), int(d))
+                if fmt == "%d/%m/%Y" and "/" in parts:
+                    d, m, y = parts.split("/")
+                    return date(int(y), int(m), int(d))
+                if fmt == "%d-%m-%Y" and parts.count("-") == 2:
+                    d, m, y = parts.split("-")
+                    if len(y) == 4:
+                        return date(int(y), int(m), int(d))
+            except (TypeError, ValueError):
+                continue
+    return None
+
+
+def _format_dmy_date(raw: Any) -> str | None:
+    coerced = _coerce_date_value(raw)
+    if coerced is not None:
+        return f"{coerced.day:02d}/{coerced.month:02d}/{coerced.year:04d}"
+    if isinstance(raw, str) and raw.strip():
+        return raw.strip()
+    return None
+
+
+def _extract_visible_rival_key_attrs(player_obj: Any, pos_group: str) -> list[dict[str, Any]]:
+    """Extract up to 3 visible 1-20 attributes for a rival player (strictly zero CA/PA)."""
+    attrs = getattr(player_obj, "attributes", None)
+    candidates = _RIVAL_KEY_ATTRS_BY_GROUP.get(pos_group, _RIVAL_KEY_ATTRS_BY_GROUP["MID"])
+    scored: list[tuple[int, str, str]] = []
+    for py_key, js_key, short_label in candidates:
+        raw_val = getattr(attrs, py_key, None) if attrs is not None else None
+        if raw_val is None:
+            raw_val = getattr(player_obj, py_key, None)
+        clamped = _clamp_visible_attr(raw_val)
+        if clamped is not None:
+            scored.append((clamped, js_key, short_label))
+    scored.sort(key=lambda item: (-item[0], item[2]))
+    return [
+        {"key": js_key, "label": short_label, "value": val}
+        for val, js_key, short_label in scored[:3]
+    ]
+
+
+def _extract_player_age(player_obj: Any, game_date: date | None) -> int | None:
+    raw_age = _to_int(getattr(player_obj, "age", None), None)
+    if raw_age is not None and 14 <= raw_age <= 55:
+        return raw_age
+    dob = _coerce_date_value(
+        getattr(player_obj, "date_of_birth", None) or getattr(player_obj, "dob", None)
+    )
+    if dob is not None and game_date is not None:
+        years = game_date.year - dob.year - (
+            (game_date.month, game_date.day) < (dob.month, dob.day)
+        )
+        if 14 <= years <= 55:
+            return years
+    return None
+
+
+def _extract_player_market_value(player_obj: Any) -> int | None:
+    for attr in ("market_value", "value", "asking_price", "estimated_value"):
+        val = _to_int(getattr(player_obj, attr, None), None)
+        if val is not None and val > 0:
+            return val
+    return None
+
+
+def _extract_player_name(player_obj: Any) -> str:
+    for attr in ("full_name", "name", "common_name"):
+        val = getattr(player_obj, attr, None)
+        if isinstance(val, str) and val.strip():
+            return val.strip()
+    first = getattr(player_obj, "first_name", None) or ""
+    last = getattr(player_obj, "last_name", None) or ""
+    combined = f"{first} {last}".strip()
+    if combined:
+        return combined
+    uid = _to_int(getattr(player_obj, "uid", None), None)
+    return f"Player #{uid}" if uid is not None else "Unknown Player"
+
+
+def build_division_club_summaries(
+    players: list[Any],
+    clubs_meta: dict[int, dict[str, Any]],
+    *,
+    target_clubs: set[int],
+    game_date: date | None = None,
+    pos_group_fn: Callable[[str], str] | None = None,
+    max_roster_per_club: int = 35,
+) -> list[dict[str, Any]]:
+    """Aggregate per-club reputation, squad value, weekly wages, avg age, and visible rival rosters.
+
+    Strictly read-only with zero raw CA/PA or hidden attributes.
+    """
+    per_club_players: dict[int, list[dict[str, Any]]] = {cid: [] for cid in target_clubs}
+    per_club_ages: dict[int, list[int]] = {cid: [] for cid in target_clubs}
+    per_club_value: dict[int, int] = {cid: 0 for cid in target_clubs}
+    per_club_wages: dict[int, int] = {cid: 0 for cid in target_clubs}
+    per_club_counts: dict[int, int] = {cid: 0 for cid in target_clubs}
+
+    for p in players:
+        c_uid = _to_int(getattr(p, "club_uid", None), None)
+        if c_uid is None or c_uid not in target_clubs:
+            continue
+        per_club_counts[c_uid] = per_club_counts.get(c_uid, 0) + 1
+        nat_pos = list(getattr(p, "natural_positions", None) or [])
+        pos_str = str(nat_pos[0]) if nat_pos else str(getattr(p, "position", None) or "MC")
+        grp = pos_group_fn(pos_str) if pos_group_fn is not None else "MID"
+        contract = getattr(p, "contract", None)
+        wage = _to_int(getattr(contract, "wage", None), None) if contract is not None else None
+        if wage is not None and wage > 0:
+            per_club_wages[c_uid] = per_club_wages.get(c_uid, 0) + wage
+        else:
+            wage = None
+        mval = _extract_player_market_value(p)
+        if mval is not None and mval > 0:
+            per_club_value[c_uid] = per_club_value.get(c_uid, 0) + mval
+        age = _extract_player_age(p, game_date)
+        if age is not None:
+            per_club_ages.setdefault(c_uid, []).append(age)
+        contract_end = (
+            _format_dmy_date(getattr(contract, "expires", None) or getattr(contract, "end", None))
+            if contract is not None
+            else None
+        )
+        raw_stars = getattr(p, "ability_stars", None)
+        if raw_stars is None:
+            raw_stars = getattr(p, "star_rating", None)
+        ability_stars: float | None = None
+        if raw_stars is not None and not isinstance(raw_stars, bool):
+            try:
+                s_val = float(raw_stars)
+                if 0.5 <= s_val <= 5.0:
+                    ability_stars = round(s_val * 2.0) / 2.0
+            except (TypeError, ValueError):
+                ability_stars = None
+
+        p_uid = _to_int(getattr(p, "uid", None), 0) or 0
+        per_club_players.setdefault(c_uid, []).append(
+            {
+                "uid": p_uid,
+                "name": _extract_player_name(p),
+                "position": pos_str,
+                "positionGroup": grp,
+                "age": age,
+                "abilityStars": ability_stars,
+                "wagePw": wage,
+                "marketValue": mval,
+                "contractEnd": contract_end,
+                "keyAttributes": _extract_visible_rival_key_attrs(p, grp),
+            }
+        )
+
+    summaries: list[dict[str, Any]] = []
+    for c_uid in sorted(target_clubs):
+        meta = clubs_meta.get(c_uid) or {}
+        club_name = str(meta.get("name") or f"Club #{c_uid}").strip()
+        rep = _to_int(meta.get("reputation"), None)
+        ages = per_club_ages.get(c_uid) or []
+        avg_age = round(sum(ages) / len(ages), 1) if ages else None
+        roster = per_club_players.get(c_uid) or []
+        roster.sort(
+            key=lambda item: (
+                -(item["wagePw"] or 0),
+                -(item["marketValue"] or 0),
+                item["name"].lower(),
+            )
+        )
+        count = per_club_counts.get(c_uid, 0)
+        summaries.append(
+            {
+                "clubUid": c_uid,
+                "clubName": club_name,
+                "reputation": rep if (rep is not None and rep > 0) else None,
+                "squadValue": per_club_value.get(c_uid, 0) if count > 0 else None,
+                "weeklyWageBill": per_club_wages.get(c_uid, 0) if count > 0 else None,
+                "avgAge": avg_age,
+                "playerCount": count,
+                "roster": roster[:max_roster_per_club],
+            }
+        )
+    return summaries
+
+
+def extract_agreed_incoming_deals(
+    players: Any,
+    club_uid: int | None,
+    game_date: date | None,
+    *,
+    club_names: dict[int, str] | None = None,
+    budget_sec: float = 2.0,
+    record_fallback: Callable[[str, Exception], None] = _noop_fallback,
+) -> list[dict[str, Any]]:
+    """Decode agreed future incoming transfers and loans for `club_uid` from `contract.chain`.
+
+    Gracefully skips players with missing or malformed `contract.chain` entries and
+    emits strictly read-only visible fields (zero raw CA/PA).
+    """
+    if club_uid is None or players is None:
+        return []
+    t0 = time.monotonic()
+    resolved_game_date = _coerce_date_value(game_date)
+    deals: list[dict[str, Any]] = []
+    seen_keys: set[tuple[int, str, str]] = set()
+    try:
+        for idx, p in enumerate(players):
+            if (idx & 255) == 0 and (time.monotonic() - t0) >= budget_sec:
+                break
+            contract = getattr(p, "contract", None)
+            if contract is None:
+                continue
+            raw_chain = getattr(contract, "chain", None)
+            if raw_chain is None or isinstance(raw_chain, (str, bytes, bytearray)):
+                continue
+            try:
+                chain_entries = list(raw_chain)
+            except TypeError:
+                continue
+            if not chain_entries:
+                continue
+
+            current_club_uid = _to_int(getattr(p, "club_uid", None), None)
+            for entry in chain_entries:
+                if entry is None:
+                    continue
+                entry_club_uid = _to_int(getattr(entry, "club_uid", None), None)
+                if entry_club_uid != club_uid:
+                    continue
+                entry_start = _coerce_date_value(
+                    getattr(entry, "start", None) or getattr(entry, "transfer_date", None)
+                )
+                is_future_date = (
+                    entry_start is not None
+                    and resolved_game_date is not None
+                    and entry_start > resolved_game_date
+                )
+                # Accept if start date is strictly in the future, OR if player is currently at
+                # another club and chain has a future-dated/pending incoming contract entry.
+                if not is_future_date:
+                    continue
+                if current_club_uid == club_uid and getattr(entry, "is_future", None) is not True:
+                    # Skip renewals for players already at the managed club unless explicitly marked future transfer
+                    continue
+
+                raw_kind = str(
+                    getattr(entry, "kind", None)
+                    or getattr(entry, "contract_type", None)
+                    or ""
+                ).lower()
+                is_loan = bool(getattr(entry, "is_loan", False)) or (
+                    "loan" in raw_kind
+                ) or (getattr(entry, "has_terms", None) is False)
+                deal_type = "loan" if is_loan else "transfer"
+
+                wage_raw = _to_int(getattr(entry, "wage", None), None)
+                weekly_wage = wage_raw if (wage_raw is not None and wage_raw > 0) else None
+                fee_raw = _to_int(
+                    getattr(entry, "transfer_fee", None) or getattr(entry, "fee", None),
+                    None,
+                )
+                transfer_fee = fee_raw if (fee_raw is not None and fee_raw > 0) else None
+
+                p_uid = _to_int(getattr(p, "uid", None), None)
+                p_name = _extract_player_name(p)
+                t_date_str = _format_dmy_date(entry_start)
+                dedup_key = (p_uid or 0, p_name.lower(), t_date_str or "")
+                if dedup_key in seen_keys:
+                    continue
+                seen_keys.add(dedup_key)
+
+                nat_pos = list(getattr(p, "natural_positions", None) or [])
+                pos_str = str(nat_pos[0]) if nat_pos else str(getattr(p, "position", None) or "")
+                from_club = None
+                if current_club_uid is not None and club_names:
+                    from_club = club_names.get(current_club_uid)
+                if not from_club:
+                    raw_from = getattr(p, "club_name", None)
+                    if isinstance(raw_from, str) and raw_from.strip():
+                        from_club = raw_from.strip()
+
+                deals.append(
+                    {
+                        "playerUid": p_uid,
+                        "playerName": p_name,
+                        "position": pos_str or None,
+                        "age": _extract_player_age(p, resolved_game_date),
+                        "fromClub": from_club,
+                        "dealType": deal_type,
+                        "weeklyWage": weekly_wage,
+                        "transferDate": t_date_str,
+                        "contractEnd": _format_dmy_date(getattr(entry, "end", None)),
+                        "transferFee": transfer_fee,
+                    }
+                )
+    except Exception as exc:
+        record_fallback("agreed_incoming_deals", exc)
+    deals.sort(key=lambda d: (d.get("transferDate") or "", -(d.get("weeklyWage") or 0), d["playerName"]))
+    return deals
+
+
 BENCHMARK_POS_GROUPS: tuple[str, ...] = ("GK", "DEF", "MID", "FWD")
 BENCHMARK_ATTR_FIELDS: tuple[str, ...] = (
     "pace",

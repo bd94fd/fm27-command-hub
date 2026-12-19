@@ -4,7 +4,7 @@
  */
 
 import type { CompactBinaryDiffSnapshot } from './fm27BinaryDictionary';
-import type { ClubGovernanceState } from '../types/fmSave';
+import type { ClubGovernanceState, CompactDivisionClubSnapshot } from '../types/fmSave';
 import type { DecodedFmSavePayload, HydratedSaveState } from './fmSaveHydrator';
 
 /** The part of a save history point that comes from the save itself. */
@@ -37,6 +37,8 @@ export interface SaveHistoryPointDraft {
   boardGrade: string | null;
   supporterGrade: string | null;
   binaryDiffSnapshot: CompactBinaryDiffSnapshot | null;
+  divisionName?: string | null;
+  divisionClubs?: CompactDivisionClubSnapshot[];
 }
 
 /** `#3 · 12 GP` and `3` both read as 3; anything else is no position at all. */
@@ -69,6 +71,51 @@ export function buildBinaryDiffSnapshot(
   };
 }
 
+export function buildCompactDivisionClubs(
+  decoded: DecodedFmSavePayload,
+): CompactDivisionClubSnapshot[] {
+  const summaries = decoded.divisionBenchmarks?.clubSummaries ?? [];
+  const summaryByUid = new Map<number, (typeof summaries)[number]>();
+  const summaryByName = new Map<string, (typeof summaries)[number]>();
+  for (const s of summaries) {
+    if (typeof s.clubUid === 'number' && Number.isFinite(s.clubUid)) {
+      summaryByUid.set(s.clubUid, s);
+    }
+    const norm = s.clubName.trim().toLowerCase();
+    if (norm) summaryByName.set(norm, s);
+  }
+
+  const rows = decoded.leagueStanding?.rows ?? [];
+  if (rows.length > 0) {
+    return rows.map((row) => {
+      const matched =
+        (typeof row.clubUid === 'number' ? summaryByUid.get(row.clubUid) : undefined) ??
+        summaryByName.get(row.clubName.trim().toLowerCase());
+      return {
+        clubUid: row.clubUid,
+        clubName: row.clubName,
+        position: row.position,
+        reputation: matched?.reputation ?? null,
+        weeklyWageBill: matched?.weeklyWageBill ?? null,
+        ...(matched?.roster?.length ? { roster: matched.roster.slice(0, 15) } : {}),
+      };
+    });
+  }
+
+  if (summaries.length > 0) {
+    return summaries.map((s) => ({
+      clubUid: s.clubUid,
+      clubName: s.clubName,
+      position: null,
+      reputation: s.reputation ?? null,
+      weeklyWageBill: s.weeklyWageBill ?? null,
+      ...(s.roster.length ? { roster: s.roster.slice(0, 15) } : {}),
+    }));
+  }
+
+  return [];
+}
+
 /**
  * Everything a Journey report keeps from one save, in one place, so the cold
  * start path and the import path cannot record different fields.
@@ -78,6 +125,12 @@ export function buildSaveHistoryPointDraft(
   decoded: DecodedFmSavePayload,
 ): SaveHistoryPointDraft {
   const standing = decoded.leagueStanding;
+  const divisionClubs = buildCompactDivisionClubs(decoded);
+  const divisionName =
+    standing?.competitionName ||
+    decoded.divisionBenchmarks?.competitionName ||
+    hydrated.competitionRules?.competitionName ||
+    null;
   return {
     saveName: decoded.meta.fileName || decoded.meta.saveName || 'fm27-save',
     inGameDate: hydrated.saveDateLabel,
@@ -107,5 +160,7 @@ export function buildSaveHistoryPointDraft(
     boardGrade: hydrated.governance?.boardConfidence.grade ?? null,
     supporterGrade: hydrated.governance?.supporterConfidence.grade ?? null,
     binaryDiffSnapshot: buildBinaryDiffSnapshot(hydrated, decoded),
+    divisionName,
+    ...(divisionClubs.length > 0 ? { divisionClubs } : {}),
   };
 }

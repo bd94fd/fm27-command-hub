@@ -52,7 +52,7 @@ try:
 except (ImportError, AttributeError):
     _fmsave_adapter = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=81"
+MAPPER_CACHE_BUSTER = "?v=82"
 NEXT_OPPONENT_SCOUT_BUDGET_SEC = 2.5
 JOB_MARKET_BUDGET_SEC = 5.0
 STAFF_MARKET_SCAN_BUDGET_SEC = 4.0 if sys.platform != "emscripten" else 3.0
@@ -381,6 +381,7 @@ _STATE: dict[str, Any] = {
     "sponsorships": [],
     "transfer_windows": {"isOpen": False},
     "active_transfer_offers": [],
+    "agreed_deals": [],
     "competition_rules": {},
     "division_benchmarks": None,
     "selections": {},
@@ -1337,6 +1338,7 @@ def step_close() -> None:
     _STATE["sponsorships"] = []
     _STATE["transfer_windows"] = {"isOpen": False}
     _STATE["active_transfer_offers"] = []
+    _STATE["agreed_deals"] = []
     _STATE["competition_rules"] = {}
     _STATE["division_benchmarks"] = None
     _STATE["selections"] = {}
@@ -2905,6 +2907,29 @@ def _compute_division_benchmarks(
         ("reflexes", "reflexes"),
         ("handling", "handling"),
     )
+    clubs_meta: dict[int, dict[str, Any]] = {}
+    club_names_map: dict[int, str] = {}
+    if save is not None:
+        try:
+            for c in save.clubs():
+                c_id = _int(getattr(c, "uid", None), None)
+                if c_id is None:
+                    continue
+                c_name = str(getattr(c, "name", None) or "").strip()
+                if c_name:
+                    club_names_map[c_id] = c_name
+                if c_id in target_clubs:
+                    rep_val = _int(
+                        _first_attr(c, ("reputation", "world_reputation")), None
+                    )
+                    clubs_meta[c_id] = {
+                        "name": c_name or f"Club #{c_id}",
+                        "reputation": rep_val,
+                    }
+        except Exception as exc:
+            _record_warning(f"division_club_meta: {type(exc).__name__}")
+
+    matched_division_players: list[Any] = []
     if isinstance(compact_index, dict):
         pos_groups = ("GK", "DEF", "MID", "FWD")
         rec_struct = (
@@ -2927,6 +2952,20 @@ def _compute_division_benchmarks(
                     b["wages"].append(float(rec[1]))
                 for k, v in zip(js_keys, rec[2:]):
                     b[k].append(float(v))
+        if (
+            _fmsave_adapter is not None
+            and save is not None
+            and (time.monotonic() - t0) < DIVISION_BENCHMARK_BUDGET_SEC
+        ):
+            fast_div_players = _fmsave_adapter.iter_division_players_fast(
+                save,
+                target_clubs,
+                budget_sec=DIVISION_BENCHMARK_BUDGET_SEC,
+                started_at=t0,
+                record_fallback=_record_fast_fallback,
+            )
+            if fast_div_players is not None:
+                matched_division_players = fast_div_players
     else:
         def _iter_division_players() -> Any:
             if _fmsave_adapter is not None:
@@ -2951,6 +2990,7 @@ def _compute_division_benchmarks(
                 c_uid = getattr(p, "club_uid", None)
                 if c_uid not in target_clubs:
                     continue
+                matched_division_players.append(p)
                 clubs_seen.add(int(c_uid))
                 nat_pos = list(getattr(p, "natural_positions", None) or [])
                 pos_str = nat_pos[0] if nat_pos else str(getattr(p, "position", None) or "MC")
@@ -2968,6 +3008,28 @@ def _compute_division_benchmarks(
         except Exception as exc:
             _STATE["warnings"].append(f"division_benchmarks: {type(exc).__name__}")
             return None
+
+    club_summaries: list[dict[str, Any]] = []
+    if _fmsave_adapter is not None and matched_division_players:
+        club_summaries = _fmsave_adapter.build_division_club_summaries(
+            matched_division_players,
+            clubs_meta,
+            target_clubs=target_clubs,
+            game_date=_STATE.get("game_date"),
+            pos_group_fn=_pos_group_for_benchmark,
+        )
+        if club_uid is not None and (time.monotonic() - t0) < DIVISION_BENCHMARK_BUDGET_SEC:
+            remaining_budget = max(0.25, DIVISION_BENCHMARK_BUDGET_SEC - (time.monotonic() - t0))
+            decoded_deals = _fmsave_adapter.extract_agreed_incoming_deals(
+                matched_division_players,
+                club_uid,
+                _STATE.get("game_date"),
+                club_names=club_names_map,
+                budget_sec=remaining_budget,
+                record_fallback=_record_fast_fallback,
+            )
+            if decoded_deals:
+                _STATE["agreed_deals"] = decoded_deals
 
     by_group: dict[str, Any] = {}
     for grp in ("GK", "DEF", "MID", "FWD"):
@@ -2987,6 +3049,7 @@ def _compute_division_benchmarks(
         "scope": scope,
         "clubCount": len(clubs_seen) or len(target_clubs),
         "byPositionGroup": by_group,
+        "clubSummaries": club_summaries,
     }
 
 
@@ -9395,6 +9458,7 @@ def _build_current_payload() -> dict[str, Any]:
         "sponsorships": _scrub_state_section("sponsorships", []),
         "transferWindows": _scrub_state_section("transfer_windows", {"isOpen": False}),
         "activeTransferOffers": _scrub_state_section("active_transfer_offers", []),
+        "agreedDeals": _scrub_state_section("agreed_deals", []),
         "competitionRules": _scrub_state_section("competition_rules", {}),
         "selections": _scrub_state_section("selections", {}),
         "setPieces": _scrub_state_section("set_pieces", {}),

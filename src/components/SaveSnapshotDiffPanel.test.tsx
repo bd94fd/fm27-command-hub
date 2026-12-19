@@ -507,4 +507,73 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
       resetCrossTabSyncForTests();
     }
   });
+
+  test('R524: renders Relegated Club Raids tab alongside Sell-High Timing and flags relegated clubs', async () => {
+    const [olderBase, newerBase] = makeComponentSaveHistoryPoints();
+    const older: SaveHistoryPoint = {
+      ...olderBase,
+      divisionName: 'Premier Division',
+      divisionClubs: [
+        { clubUid: 101, clubName: 'Zelzate FC', position: 4, reputation: 6200 },
+        {
+          clubUid: 102,
+          clubName: 'Thornton United',
+          position: 15,
+          reputation: 5800,
+          weeklyWageBill: 75_000,
+          roster: [
+            {
+              uid: 901,
+              name: 'Liam Carter',
+              position: 'ST',
+              positionGroup: 'FWD',
+              age: 22,
+              wagePw: 4200,
+              contractEnd: '2029-06-30',
+              marketValue: 450_000,
+              abilityStars: 3.5,
+              keyAttributes: [{ key: 'finishing', label: 'Finishing', value: 15 }],
+            },
+          ],
+        },
+        { clubUid: 103, clubName: 'Millbrook FC', position: 16, reputation: 5300 },
+      ],
+    };
+    const newer: SaveHistoryPoint = {
+      ...newerBase,
+      divisionName: 'Premier Division',
+      divisionClubs: [
+        { clubUid: 101, clubName: 'Zelzate FC', position: 2, reputation: 6400 },
+        { clubUid: 201, clubName: 'Newcomer Athletic', position: 9, reputation: 5100 },
+      ],
+    };
+    restoreIdb = installInMemoryIndexedDb([newer, older]);
+    const analystPrompts: string[] = [];
+
+    render(
+      <CurrencyProvider currencySymbol="£">
+        <SaveSnapshotDiffPanel
+          refreshToken="r524-raids"
+          onAskAnalyst={(prompt) => analystPrompts.push(prompt)}
+        />
+      </CurrencyProvider>,
+    );
+
+    await screen.findByLabelText('Baseline snapshot');
+
+    // Both Sell-High Timing (R521) and Relegated Club Raids (R524) tabs exist
+    assert.ok(screen.getByRole('button', { name: /Sell-High Timing/ }));
+    const raidsTab = screen.getByRole('button', { name: /Relegated Club Raids/ });
+    fireEvent.click(raidsTab);
+
+    assert.ok(await screen.findByText('Thornton United'));
+    assert.ok(screen.getByText('Millbrook FC'));
+    assert.ok(screen.getByText('Liam Carter'));
+
+    const raidButtons = screen.getAllByRole('button', { name: /Scout Raid Targets/ });
+    assert.ok(raidButtons.length >= 1);
+    fireEvent.click(raidButtons[0]);
+    assert.equal(analystPrompts.length, 1);
+    assert.match(analystPrompts[0], /Millbrook FC|Thornton United/);
+  });
 });

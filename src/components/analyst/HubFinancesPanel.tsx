@@ -100,6 +100,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
     () =>
       buildProjectedWageRoomSummary({
         players,
+        agreedDeals: hydratedSave?.agreedDeals ?? hydratedSave?.decodedPayload?.agreedDeals ?? null,
         saveDate,
         wagePayrollWeekly: financesPanel.payroll.wagePayrollWeekly,
         wageBudgetWeekly: financesPanel.payroll.wageBudgetWeekly,
@@ -108,7 +109,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
         monthlyBurnRate: financesPanel.cash.monthlyBurnRate,
         currencySymbol: financesPanel.currencySymbol,
       }),
-    [players, saveDate, financesPanel],
+    [players, saveDate, financesPanel, hydratedSave],
   );
 
   const hasDecodedFinances = Boolean(

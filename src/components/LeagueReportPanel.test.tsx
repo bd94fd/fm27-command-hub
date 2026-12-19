@@ -646,4 +646,164 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
     const ptsAscRows = screen.getAllByRole('row').slice(1);
     assert.match(ptsAscRows[0].textContent ?? '', /Southport Albion/);
   });
+
+  test('R524: renders rival financial columns, Agreed Incoming Deals strip, and opens RivalSquadDrawer on club click', async () => {
+    const rows = make16ClubRows().slice(0, 4);
+    const leagueStanding: DecodedFmSavePayload['leagueStanding'] = {
+      competitionName: 'Premier Division',
+      position: 3,
+      totalTeams: 4,
+      played: 12,
+      won: 8,
+      drawn: 1,
+      lost: 3,
+      goalsFor: 23,
+      goalsAgainst: 12,
+      goalDiff: 11,
+      points: 25,
+      nextOpponentStanding: null,
+      top5: [],
+      rows,
+    };
+
+    const benchmarksWithClubs: DivisionBenchmarks = {
+      ...SAMPLE_BENCHMARKS,
+      clubSummaries: [
+        {
+          clubUid: 101,
+          clubName: 'Albion Rovers',
+          reputation: 7400,
+          squadValue: 22_000_000,
+          weeklyWageBill: 180_000,
+          avgAge: 25.4,
+          playerCount: 24,
+          roster: [
+            {
+              uid: 1001,
+              name: 'Callum Ward',
+              position: 'ST',
+              positionGroup: 'FWD',
+              age: 24,
+              wagePw: 18_000,
+              contractEnd: '2029-06-30',
+              marketValue: 3_500_000,
+              abilityStars: 4.0,
+              keyAttributes: [
+                { key: 'finishing', label: 'Finishing', value: 16 },
+                { key: 'pace', label: 'Pace', value: 15 },
+              ],
+            },
+            {
+              uid: 1002,
+              name: 'Samir Haddad',
+              position: 'DC',
+              positionGroup: 'DEF',
+              age: 27,
+              wagePw: 14_000,
+              contractEnd: '2028-06-30',
+              marketValue: 2_100_000,
+              abilityStars: 3.5,
+              keyAttributes: [{ key: 'tackling', label: 'Tackling', value: 15 }],
+            },
+          ],
+        },
+        {
+          clubUid: 102,
+          clubName: 'Kingsport United',
+          reputation: 6800,
+          squadValue: 14_000_000,
+          weeklyWageBill: 110_000,
+          avgAge: 23.1,
+          playerCount: 22,
+          roster: [],
+        },
+      ],
+    };
+
+    const analystPrompts: string[] = [];
+    let raidOpens = 0;
+
+    render(
+      <CurrencyProvider currencySymbol="£">
+        <LeagueReportPanel
+          clubName="FC Northbridge"
+          clubUid={103}
+          players={[makePlayer({ id: 'p1', name: 'Lead CM', position: 'MC', wagePw: 12_000 })]}
+          leagueStanding={leagueStanding}
+          divisionBenchmarks={benchmarksWithClubs}
+          competitionRules={SAMPLE_RULES}
+          agreedDeals={[
+            {
+              playerUid: 501,
+              playerName: 'Jonas Lindholm',
+              position: 'ST',
+              age: 22,
+              fromClub: 'Aarhus GF',
+              dealType: 'transfer',
+              transferDate: '2028-07-01',
+              weeklyWage: 4_500,
+              transferFee: 850_000,
+            },
+          ]}
+          wagePayrollWeekly={90_000}
+          wageBudgetWeekly={100_000}
+          saveDate="2028-04-15"
+          relegatedClubsCount={2}
+          onAskAnalyst={(prompt) => analystPrompts.push(prompt)}
+          onOpenRelegatedRaids={() => {
+            raidOpens += 1;
+          }}
+        />
+      </CurrencyProvider>,
+    );
+
+    // Agreed Incoming Deals strip renders
+    assert.ok(screen.getByText(/Agreed Incoming Deals:/));
+    assert.ok(screen.getByText(/1 player/));
+    assert.ok(screen.getByText(/Projected Wage Room/));
+
+    // Sortable financial columns render and sort
+    assert.ok(screen.getByRole('button', { name: 'Rep' }));
+    assert.ok(screen.getByRole('button', { name: 'Value' }));
+    assert.ok(screen.getByRole('button', { name: 'Wages' }));
+    assert.ok(screen.getByRole('button', { name: 'Avg Age' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rep' }));
+    assert.match(screen.getAllByRole('row')[1].textContent ?? '', /Albion Rovers/);
+
+    // Click Albion Rovers to open lazy-loaded RivalSquadDrawer
+    fireEvent.click(screen.getByRole('button', { name: /Inspect Albion Rovers rival squad/ }));
+
+    assert.ok(await screen.findByText(/Albion Rovers · Rival Squad/));
+    assert.ok(screen.getByText('Callum Ward'));
+    assert.ok(screen.getByText('Samir Haddad'));
+    assert.ok(screen.getByText(/Finishing 16/));
+
+    // Filter by DEF hides Callum Ward and keeps Samir Haddad
+    fireEvent.click(screen.getByRole('button', { name: 'DEF' }));
+    assert.equal(screen.queryByText('Callum Ward'), null);
+    assert.ok(screen.getByText('Samir Haddad'));
+
+    // Search filter works
+    fireEvent.click(screen.getByRole('button', { name: 'ALL' }));
+    const searchInput = screen.getByRole('textbox');
+    fireEvent.change(searchInput, { target: { value: 'Callum' } });
+    assert.ok(screen.getByText('Callum Ward'));
+    assert.equal(screen.queryByText('Samir Haddad'), null);
+
+    // Ask Analyst button inside drawer emits rival prompt
+    const analystButtons = screen.getAllByRole('button', { name: /Ask Analyst/ });
+    fireEvent.click(analystButtons[0]);
+    assert.equal(analystPrompts.length, 1);
+    assert.match(analystPrompts[0], /Albion Rovers/);
+
+    // Relegated Club Raids link fires callback
+    const raidLinks = screen.getAllByRole('button', { name: /Relegated Club Raids/ });
+    fireEvent.click(raidLinks[0]);
+    assert.equal(raidOpens, 1);
+
+    // Close button dismisses drawer
+    fireEvent.click(screen.getByRole('button', { name: /Close Albion Rovers squad drawer/ }));
+    assert.equal(screen.queryByText(/Albion Rovers · Rival Squad/), null);
+  });
 });
