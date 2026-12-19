@@ -10,7 +10,7 @@ import { selectHydratedHeaderLabels } from '../utils/hydratedLabels';
 import { buildSaveHistoryPointDraft } from '../utils/saveHistoryPoint';
 import { finishSaveLoadBenchmark, markSaveLoadStage } from '../utils/saveLoadBenchmark';
 import { emitFeedback, emitStorageQuotaWarning } from '../utils/feedbackBus';
-import { reportWorkflowFailure } from '../utils/telemetry';
+import { captureEvent, reportWorkflowFailure } from '../utils/telemetry';
 import type { BackgroundSyncStatus } from '../components/shell/backgroundSync';
 import type { DecodedFmSavePayload, HydratedSaveState } from '../utils/fmSaveHydrator';
 
@@ -51,6 +51,8 @@ export interface FmSaveImportDeps {
   setHydratedFmSave: Dispatch<SetStateAction<HydratedSaveState | null>>;
   setSnapshotResetNonce: Dispatch<SetStateAction<number>>;
   setLatestJourneyReport: (report: DeepJourneyReport | null) => void;
+  setHasUnreadJourneyDiff?: (unread: boolean) => void;
+  onOpenJourneyDiff?: () => void;
   setBackgroundSyncStatus: (status: BackgroundSyncStatus | null) => void;
   showGlobalToast: (message: string) => void;
   pauseAutosave?: () => void;
@@ -255,6 +257,10 @@ export function createFmSaveImportController(
         });
       }
       const snapshotPoint = createSaveHistoryPoint(buildSaveHistoryPointDraft(hydrated, decoded));
+      const completedEpoch = importEpochRef.current;
+      const clubLabel = decoded.meta.clubName || 'Club';
+      const syncedPlayerCount = hydrated.updatedSquad.length;
+      const syncedDateLabel = hydrated.saveDateLabel;
       const persistAndList = putSaveHistoryPointAndList
         ? () => putSaveHistoryPointAndList(snapshotPoint)
         : () => putSaveHistoryPoint(snapshotPoint).then(() => listSaveHistoryPoints());
@@ -273,9 +279,25 @@ export function createFmSaveImportController(
               hydrated.updatedMatches,
             );
             d.setLatestJourneyReport(report);
+            if (importEpochRef.current === completedEpoch) {
+              d.setHasUnreadJourneyDiff?.(true);
+              captureEvent('journey_diff_cta_shown', { source: 'toast' });
+              emitFeedback({
+                text: `Synced ${clubLabel} (${syncedPlayerCount} players · ${syncedDateLabel}) — Save diff ready (${report.fromDate} → ${report.toDate})`,
+                tone: 'success',
+                action: {
+                  label: 'View Save Diff',
+                  run: () => {
+                    captureEvent('journey_diff_cta_clicked', { source: 'toast' });
+                    d.onOpenJourneyDiff?.();
+                  },
+                },
+              });
+            }
             return report;
           }
           d.setLatestJourneyReport(null);
+          d.setHasUnreadJourneyDiff?.(false);
           return null;
         })
         .catch((err) => {

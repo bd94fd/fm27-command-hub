@@ -177,8 +177,8 @@ if (fs.existsSync(assetsDir)) {
     commandHubChunk ? [...entryClosure, ...getClosure(commandHubChunk)] : [...entryClosure],
   );
   if (commandHubChunk) {
-    // R359/R459/R491/R494/R495: Hub boot closure includes shared-lazy-store-schemas (via personalPlaybookMeta), R491 currency/DNA wiring, and R495 telemetry/hydration gating, with headroom for Wave 43 telemetry additions.
-    const HUB_BOOT_MAX_BYTES = 164 * 1024;
+    // R359/R459/R491/R494/R495/R566: Hub boot closure includes shared-lazy-store-schemas (via personalPlaybookMeta), R491 currency/DNA wiring, R495 telemetry/hydration gating, and R566 allow-listed telemetry catalog + unread diff state.
+    const HUB_BOOT_MAX_BYTES = 165 * 1024;
     const HUB_BOOT_FORBIDDEN = [
       /^MobileClubHome-/,
       /^SharedReportView-/,

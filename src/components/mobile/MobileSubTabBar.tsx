@@ -19,6 +19,10 @@ export interface MobileSubTabItem<T extends string = string> {
   /** Optional full label exposed via `title` and accessible name (defaults to `label`). */
   readonly fullLabel?: string;
   readonly icon?: React.ReactNode;
+  /** Optional subtle unread indicator dot shown when the tab is not currently active. */
+  readonly badge?: boolean;
+  /** Screen-reader text describing the unread indicator (defaults to 'new update available'). */
+  readonly badgeLabel?: string;
 }
 
 export interface MobileSubTabBarProps<T extends string = string> {
@@ -104,6 +108,16 @@ export function MobileSubTabBar<T extends string = string>({
               </>
             ) : (
               <span className={labelWrapCls}>{item.label}</span>
+            )}
+            {item.badge && !isActive && (
+              <>
+                <span
+                  aria-hidden="true"
+                  data-unread-badge="true"
+                  className="w-2 h-2 rounded-full bg-emerald-500 shrink-0"
+                />
+                <span className="sr-only"> ({item.badgeLabel ?? 'new update available'})</span>
+              </>
             )}
           </button>
         );

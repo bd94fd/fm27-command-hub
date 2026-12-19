@@ -40,6 +40,7 @@ import { StaffOrgChartView } from './staff/StaffOrgChartView';
 import { StaffActionPlanPanel } from './staff/StaffActionPlanPanel';
 import type { HireTargetDeepLink } from './staff/HireTargetsPanel';
 import { buildStaffActionPlan } from '../utils/staffActionPlan';
+import { captureEvent, type AnalystPromptSourceValue } from '../utils/telemetry';
 import {
   getDefaultSortDir,
   SortDirection,
@@ -84,7 +85,7 @@ interface StaffDirectoryProps {
   onTrySampleClub?: () => void;
   isLoadingSampleClub?: boolean;
   isColdStartHydrated?: boolean;
-  onAskAnalyst?: (prompt: string) => void;
+  onAskAnalyst?: (prompt: string, source?: AnalystPromptSourceValue) => void;
 }
 
 type StaffDirectoryView = 'directory' | 'matrix' | 'chart' | 'jobs' | 'targets';
@@ -203,6 +204,24 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
   const [showMobileSummary, setShowMobileSummary] = useState(false);
   const [activeView, setActiveView] = useState<StaffDirectoryView>('directory');
   const [hireTargetDeepLink, setHireTargetDeepLink] = useState<HireTargetDeepLink | null>(null);
+  const handleSelectView = (nextView: StaffDirectoryView) => {
+    if (nextView !== activeView) {
+      setActiveView(nextView);
+      captureEvent('staff_view_changed', { view: nextView });
+    }
+  };
+  const handleSelectDirectoryFilter = (nextFilter: StaffDirectoryFilter) => {
+    if (nextFilter !== directoryFilter) {
+      setDirectoryFilter(nextFilter);
+      captureEvent('staff_filter_changed', { filter: nextFilter });
+    }
+  };
+  const handleAskAnalystWithTelemetry = onAskAnalyst
+    ? (prompt: string) => {
+        captureEvent('staff_analyst_handoff', { view: activeView });
+        onAskAnalyst(prompt, 'staff_audit');
+      }
+    : undefined;
   useEffect(() => {
     setShowMobileSummary(false);
   }, [activeView]);
@@ -213,7 +232,7 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
   useInnerTabSwipe(
     ['directory', 'matrix', 'chart', 'jobs', 'targets'] as const,
     activeView,
-    setActiveView,
+    handleSelectView,
   );
 
   const handleFindMissingRole = (role: string, department: string) => {
@@ -224,7 +243,7 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
       label: `${role} (${department})`,
       nonce: Date.now(),
     });
-    setActiveView('targets');
+    handleSelectView('targets');
   };
 
   const handleFindUnitUpgrade = (unitKey: string, unitLabel: string) => {
@@ -235,7 +254,7 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
       label: unitLabel,
       nonce: Date.now(),
     });
-    setActiveView('targets');
+    handleSelectView('targets');
   };
 
   const counts = useMemo(() => {
@@ -474,10 +493,10 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
       <StaffActionPlanPanel
         plan={actionPlan}
         onSelectStaff={onSelectStaff}
-        onOpenMatrix={() => setActiveView('matrix')}
+        onOpenMatrix={() => handleSelectView('matrix')}
         onFindMissingRole={handleFindMissingRole}
         onFindUnitUpgrade={handleFindUnitUpgrade}
-        onAskAnalyst={onAskAnalyst}
+        onAskAnalyst={handleAskAnalystWithTelemetry}
         leadingSummary={<StaffMetrics kpi={kpi} inline />}
       />
     </div>
@@ -501,7 +520,7 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
           className="w-full desktop-shell:w-auto desktop-shell:shrink-0"
           ariaLabel="Staff view"
           activeId={activeView}
-          onChange={setActiveView}
+          onChange={handleSelectView}
           items={[
             {
               id: 'directory',
@@ -561,10 +580,10 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
         <StaffActionPlanPanel
           plan={actionPlan}
           onSelectStaff={onSelectStaff}
-          onOpenMatrix={() => setActiveView('matrix')}
+          onOpenMatrix={() => handleSelectView('matrix')}
           onFindMissingRole={handleFindMissingRole}
           onFindUnitUpgrade={handleFindUnitUpgrade}
-          onAskAnalyst={onAskAnalyst}
+          onAskAnalyst={handleAskAnalystWithTelemetry}
         />
       </div>
 
@@ -583,7 +602,7 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
               players={players}
               isFastSync={isFastSync}
               onRequestImport={onRequestImport}
-              onAskAnalyst={onAskAnalyst}
+              onAskAnalyst={handleAskAnalystWithTelemetry}
               currentClub={{
                 clubName: clubName && clubName !== '--' ? clubName : 'Current Club',
                 reputation: clubContext?.reputation ?? null,
@@ -629,7 +648,7 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
                 activeTone: id === 'expiring' ? 'amber' : 'emerald',
               }))}
               activeChip={directoryFilter}
-              onChipChange={setDirectoryFilter}
+              onChipChange={handleSelectDirectoryFilter}
               chipsAriaLabel="Filter staff by department or expiring status"
             />
 

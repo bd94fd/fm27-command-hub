@@ -448,6 +448,9 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
       feedback.error('Could not delete that snapshot — storage is unavailable.');
       return;
     }
+    captureEvent('journey_snapshot_deleted', {
+      remaining_count: Math.max(0, snapshots.length - 1),
+    });
     if (removed) {
       feedback.undo(`Snapshot from ${removed.capturedAt.slice(0, 10)} deleted`, async () => {
         const restored = await putSaveHistoryPoint(removed);
@@ -484,6 +487,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
         ? 'Snapshot history cleared (1 snapshot)'
         : `Snapshot history cleared (${removedCount} snapshots)`;
     clearAllConfirm.complete(`${clearedSummary}.`);
+    captureEvent('journey_snapshots_cleared', { cleared_count: removedCount });
     setAiBriefing(null);
     setAiError(null);
     onJourneyReportChange?.(null);
@@ -641,7 +645,12 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
               <ToggleButton
                 key={m.id}
                 pressed={timelineMetric === m.id}
-                onClick={() => setTimelineMetric(m.id)}
+                onClick={() => {
+                  if (timelineMetric !== m.id) {
+                    setTimelineMetric(m.id);
+                    captureEvent('journey_timeline_metric_changed', { metric: m.id });
+                  }
+                }}
                 className={`min-h-[44px] desktop-shell:min-h-[28px] px-3 sm:px-2 rounded-md font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   timelineMetric === m.id
                     ? 'bg-emerald-500/20 text-emerald-300'
@@ -827,7 +836,14 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                   <select
                     aria-label="Baseline snapshot"
                     value={fromKey}
-                    onChange={(e) => setFromKey(e.target.value)}
+                    onChange={(e) => {
+                      const nextKey = e.target.value;
+                      setFromKey(nextKey);
+                      captureEvent('journey_snapshot_pair_changed', {
+                        selector: 'from',
+                        snapshot_count: snapshots.length,
+                      });
+                    }}
                     className="w-full min-h-[44px] desktop-shell:min-h-[40px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-base sm:text-xs text-slate-100"
                   >
                     {snapshots.map((s) => {
@@ -859,7 +875,14 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                   <select
                     aria-label="Comparison snapshot"
                     value={toKey}
-                    onChange={(e) => setToKey(e.target.value)}
+                    onChange={(e) => {
+                      const nextKey = e.target.value;
+                      setToKey(nextKey);
+                      captureEvent('journey_snapshot_pair_changed', {
+                        selector: 'to',
+                        snapshot_count: snapshots.length,
+                      });
+                    }}
                     className="w-full min-h-[44px] desktop-shell:min-h-[40px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-base sm:text-xs text-slate-100"
                   >
                     {snapshots.map((s) => {
@@ -1178,11 +1201,12 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                       {onAskAnalyst && (
                         <button
                           type="button"
-                          onClick={() =>
+                          onClick={() => {
+                            captureEvent('journey_analyst_handoff', { kind: 'journey_summary' });
                             onAskAnalyst(
                               `Review my Save-to-Save Career Journey (${journey.fromDate} -> ${journey.toDate}, ${journey.toSeason}). Separate League, Cup, and Friendlies clearly — what improved, what worsened, which players stepped up or dropped off, and what should we adjust next?`,
-                            )
-                          }
+                            );
+                          }}
                           className="min-h-[44px] desktop-shell:min-h-[38px] inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 px-3 text-xs font-semibold text-sky-200 transition-colors whitespace-nowrap"
                         >
                           <MessageSquare className="h-3.5 w-3.5" /> Discuss in Analyst
@@ -1360,7 +1384,12 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                       <ToggleButton
                         key={tab.id}
                         pressed={active}
-                        onClick={() => setActiveTab(tab.id)}
+                        onClick={() => {
+                          if (activeTab !== tab.id) {
+                            setActiveTab(tab.id);
+                            captureEvent('journey_diff_tab_changed', { tab: tab.id });
+                          }
+                        }}
                         className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition cursor-pointer whitespace-nowrap ${
                           active
                             ? 'bg-sky-500/20 text-sky-300 border border-sky-500/40'
@@ -1474,7 +1503,10 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                           currencySymbol={currencySymbol}
                           onAskAnalystClub={
                             onAskAnalyst
-                              ? (club) =>
+                              ? (club) => {
+                                  captureEvent('journey_analyst_handoff', {
+                                    kind: 'relegated_raid',
+                                  });
                                   onAskAnalyst(
                                     buildRelegatedClubRaidAnalystPrompt({
                                       managedClubName: toSnapshot?.clubName || 'Your Club',
@@ -1482,7 +1514,8 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                                       divisionName: relegatedRaids.fromDivisionName,
                                       currencySymbol,
                                     }),
-                                  )
+                                  );
+                                }
                               : undefined
                           }
                         />

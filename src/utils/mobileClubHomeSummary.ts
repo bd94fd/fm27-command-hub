@@ -7,6 +7,7 @@
  * pulled strictly from the decoded .fm save (zero fake data).
  */
 
+import type { DeepJourneyReport } from '../services/saveCache';
 import type { MatchLogEntry, PlayerRecord, StaffRecord } from '../types/fm27';
 import type { ActiveTab } from '../hooks/useAppNavigation';
 import type { HubPanel } from './navigationUrl';
@@ -258,6 +259,7 @@ export interface TodayAdminTile {
   tone: 'emerald' | 'sky' | 'amber' | 'rose' | 'neutral';
   tab: ActiveTab;
   hubPanel?: HubPanel;
+  badge?: string;
 }
 
 export interface TodayAdminTilesInput {
@@ -267,6 +269,8 @@ export interface TodayAdminTilesInput {
   matches: MatchLogEntry[];
   balance: string;
   saveDate?: string;
+  latestJourneyReport?: DeepJourneyReport | null;
+  hasUnreadJourneyDiff?: boolean;
 }
 
 /**
@@ -280,6 +284,8 @@ export function buildTodayAdminTiles({
   staff,
   matches,
   balance,
+  latestJourneyReport = null,
+  hasUnreadJourneyDiff = false,
 }: TodayAdminTilesInput): TodayAdminTile[] {
   if (!hasSave) {
     return [
@@ -343,15 +349,34 @@ export function buildTodayAdminTiles({
       : 'Full core team';
   const staffTone: TodayAdminTile['tone'] = missingRoles > 0 ? 'amber' : 'sky';
 
-  // 3. Season Journey tile (competitive W-D-L / PPG)
+  // 3. Season Journey tile (highlights save-to-save diff when available; otherwise competitive W-D-L / PPG)
   const compMatches = matches.filter((m) => classifyMatchEntryBucket(m) !== 'friendly');
   const compW = compMatches.filter((m) => m.result === 'W').length;
   const compD = compMatches.filter((m) => m.result === 'D').length;
   const compL = compMatches.filter((m) => m.result === 'L').length;
   const compPpg =
     compMatches.length > 0 ? ((compW * 3 + compD) / compMatches.length).toFixed(2) : null;
-  const journeyHeadline = compMatches.length > 0 ? `${compW}W-${compD}D-${compL}L` : 'Season Recap';
-  const journeySub = compPpg ? `${compPpg} PPG · Awards` : 'Recap & history';
+  const hasJourneyDiff = Boolean(latestJourneyReport);
+  const diffDateSpan = latestJourneyReport
+    ? `${latestJourneyReport.fromDate} → ${latestJourneyReport.toDate}`
+    : null;
+  const journeyHeadline =
+    hasJourneyDiff && hasUnreadJourneyDiff
+      ? 'New Save Diff'
+      : compMatches.length > 0
+        ? `${compW}W-${compD}D-${compL}L`
+        : hasJourneyDiff
+          ? 'Save Diff Ready'
+          : 'Season Recap';
+  const journeySub =
+    hasJourneyDiff && diffDateSpan
+      ? hasUnreadJourneyDiff
+        ? diffDateSpan
+        : `Diff · ${diffDateSpan}`
+      : compPpg
+        ? `${compPpg} PPG · Awards`
+        : 'Recap & history';
+  const journeyBadge = hasJourneyDiff && hasUnreadJourneyDiff ? 'New' : undefined;
 
   // 4. AI Analyst tile (secondary screen; Tactics lives in primary 5-tab bar)
   const analystHeadline = 'AI Analyst';
@@ -385,6 +410,7 @@ export function buildTodayAdminTiles({
       tone: 'emerald',
       tab: 'sync',
       hubPanel: 'journey',
+      ...(journeyBadge ? { badge: journeyBadge } : {}),
     },
     {
       id: 'analyst',

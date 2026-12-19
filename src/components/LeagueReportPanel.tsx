@@ -25,6 +25,7 @@ import type {
   DivisionBenchmarks,
 } from '../types/fmSave';
 import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
+import { captureEvent } from '../utils/telemetry';
 import {
   buildDivisionComparison,
   buildLeagueReportAnalystPrompt,
@@ -278,12 +279,13 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
   );
 
   const handleSort = (key: SortKey) => {
-    if (sortKey === key) {
-      setSortAsc((prev) => !prev);
-    } else {
-      setSortKey(key);
-      setSortAsc(key === 'position' || key === 'clubName');
-    }
+    const nextAsc = sortKey === key ? !sortAsc : key === 'position' || key === 'clubName';
+    setSortKey(key);
+    setSortAsc(nextAsc);
+    captureEvent('league_report_table_sorted', {
+      sort_key: key,
+      direction: nextAsc ? 'asc' : 'desc',
+    });
   };
 
   const renderSortHeader = (key: SortKey, label: string, alignRight = false) => {
@@ -579,6 +581,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
 
   const handleAskAnalyst = () => {
     if (!onAskAnalyst || !hasAnalystContext) return;
+    captureEvent('league_report_analyst_handoff', { kind: 'benchmark' });
     const prompt = buildLeagueReportAnalystPrompt({
       clubName,
       report: comparison,
@@ -809,7 +812,8 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
               onClose={() => setSelectedRivalKey(null)}
               onAskAnalyst={
                 onAskAnalyst
-                  ? () =>
+                  ? () => {
+                      captureEvent('league_report_analyst_handoff', { kind: 'rival' });
                       onAskAnalyst(
                         buildRivalClubAnalystPrompt({
                           managedClubName: clubName,
@@ -817,7 +821,8 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
                           standing: selectedRival.standing,
                           currencySymbol,
                         }),
-                      )
+                      );
+                    }
                   : undefined
               }
               onOpenRelegatedRaids={onOpenRelegatedRaids}
@@ -850,7 +855,12 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
                       ? 'Import a .fm save with division benchmarks to switch squad scope'
                       : undefined
                   }
-                  onClick={() => setScope('firstTeam')}
+                  onClick={() => {
+                    if (scope !== 'firstTeam') {
+                      setScope('firstTeam');
+                      captureEvent('league_report_scope_changed', { scope: 'firstTeam' });
+                    }
+                  }}
                   className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-medium transition-colors desktop-shell:whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed ${
                     !comparison ? 'cursor-not-allowed' : 'cursor-pointer'
                   } ${
@@ -870,7 +880,12 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
                       ? 'Import a .fm save with division benchmarks to switch squad scope'
                       : undefined
                   }
-                  onClick={() => setScope('startingXI')}
+                  onClick={() => {
+                    if (scope !== 'startingXI') {
+                      setScope('startingXI');
+                      captureEvent('league_report_scope_changed', { scope: 'startingXI' });
+                    }
+                  }}
                   className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-medium transition-colors desktop-shell:whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed ${
                     !comparison ? 'cursor-not-allowed' : 'cursor-pointer'
                   } ${

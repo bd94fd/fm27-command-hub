@@ -54,4 +54,27 @@ test('useAnalystHandoff manages pendingPrompt, async Journey report promise hand
   assert.equal(promiseRef.current, null);
   assert.equal(result.current.latestJourneyReport, null);
   assert.equal(await result.current.getLatestJourneyReportAsync(), null);
+
+  // R566: hasUnreadJourneyDiff and pendingPromptSource lifecycle
+  assert.equal(result.current.hasUnreadJourneyDiff, false);
+  assert.equal(result.current.pendingPromptSource, null);
+
+  act(() => {
+    result.current.setHasUnreadJourneyDiff(true);
+    result.current.setPendingPrompt('Check backroom staff');
+    result.current.setPendingPromptSource('staff_audit');
+  });
+  assert.equal(result.current.hasUnreadJourneyDiff, true);
+  assert.equal(result.current.pendingPromptSource, 'staff_audit');
+
+  act(() => {
+    result.current.clearPrompt();
+  });
+  assert.equal(result.current.pendingPrompt, null);
+  assert.equal(result.current.pendingPromptSource, null);
+
+  act(() => {
+    result.current.clearJourneyReport();
+  });
+  assert.equal(result.current.hasUnreadJourneyDiff, false);
 });

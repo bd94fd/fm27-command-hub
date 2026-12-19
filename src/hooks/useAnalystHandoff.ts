@@ -5,6 +5,7 @@
 
 import { useCallback, useState } from 'react';
 import type { DeepJourneyReport } from '../services/saveCache';
+import type { AnalystPromptSourceValue } from '../utils/telemetry';
 
 interface AnalystHandoffOptions {
   /** The promise for a Journey report that is still being written. */
@@ -18,9 +19,23 @@ interface AnalystHandoffOptions {
  */
 export function useAnalystHandoff({ latestJourneyPromiseRef }: AnalystHandoffOptions) {
   const [pendingPrompt, setPendingPrompt] = useState<string | null>(null);
-  const [latestJourneyReport, setLatestJourneyReport] = useState<DeepJourneyReport | null>(null);
+  const [pendingPromptSource, setPendingPromptSource] = useState<AnalystPromptSourceValue | null>(
+    null,
+  );
+  const [latestJourneyReport, setLatestJourneyReportState] = useState<DeepJourneyReport | null>(
+    null,
+  );
+  const [hasUnreadJourneyDiff, setHasUnreadJourneyDiff] = useState<boolean>(false);
 
-  const clearPrompt = useCallback(() => setPendingPrompt(null), []);
+  const setLatestJourneyReport = useCallback((report: DeepJourneyReport | null) => {
+    setLatestJourneyReportState(report);
+    if (!report) setHasUnreadJourneyDiff(false);
+  }, []);
+
+  const clearPrompt = useCallback(() => {
+    setPendingPrompt(null);
+    setPendingPromptSource(null);
+  }, []);
 
   const getLatestJourneyReportAsync = useCallback(
     async () => latestJourneyPromiseRef.current ?? latestJourneyReport,
@@ -30,14 +45,19 @@ export function useAnalystHandoff({ latestJourneyPromiseRef }: AnalystHandoffOpt
   const clearJourneyReport = useCallback(() => {
     latestJourneyPromiseRef.current = null;
     setLatestJourneyReport(null);
+    setHasUnreadJourneyDiff(false);
   }, [latestJourneyPromiseRef]);
 
   return {
     pendingPrompt,
     setPendingPrompt,
+    pendingPromptSource,
+    setPendingPromptSource,
     clearPrompt,
     latestJourneyReport,
     setLatestJourneyReport,
+    hasUnreadJourneyDiff,
+    setHasUnreadJourneyDiff,
     getLatestJourneyReportAsync,
     clearJourneyReport,
   };

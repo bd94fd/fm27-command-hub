@@ -56,7 +56,7 @@ import {
   trackFeatureOpen,
   trackSectionView,
 } from './utils/usageSignals';
-import { captureEvent } from './utils/telemetry';
+import { captureEvent, type AnalystPromptSourceValue } from './utils/telemetry';
 import { trackShareLinkConverted } from './utils/activationFunnel';
 import type { ShareEntryIntent } from './hooks/useShareSummary';
 import {
@@ -411,12 +411,22 @@ export function CommandHubApp({
   const {
     pendingPrompt: pendingAnalystPrompt,
     setPendingPrompt: setPendingAnalystPrompt,
+    pendingPromptSource: pendingAnalystPromptSource,
+    setPendingPromptSource: setPendingAnalystPromptSource,
     clearPrompt: handleClearPendingPrompt,
     latestJourneyReport,
     setLatestJourneyReport,
+    hasUnreadJourneyDiff,
+    setHasUnreadJourneyDiff,
     getLatestJourneyReportAsync,
     clearJourneyReport,
   } = useAnalystHandoff({ latestJourneyPromiseRef: journeyPromiseRef });
+
+  useEffect(() => {
+    if (activeTab === 'sync' && hubPanel === 'journey' && !mobileHomeOpen && hasUnreadJourneyDiff) {
+      setHasUnreadJourneyDiff(false);
+    }
+  }, [activeTab, hubPanel, mobileHomeOpen, hasUnreadJourneyDiff, setHasUnreadJourneyDiff]);
 
   // Global toast notifications are hosted in FeedbackToastHost (inside AppOverlays)
   // so emitting or dismissing a toast never re-renders CommandHubApp or workspaces.
@@ -575,12 +585,18 @@ export function CommandHubApp({
   });
 
   const handleAskAnalystPrompt = useCallback(
-    (prompt: string) => {
+    (prompt: string, source: AnalystPromptSourceValue = 'other') => {
       trackFeatureOpen('analyst_prompt');
       setPendingAnalystPrompt(prompt);
+      setPendingAnalystPromptSource(source);
       handleOpenMobileSection('sync', 'analyst');
     },
-    [handleOpenMobileSection, setPendingAnalystPrompt],
+    [handleOpenMobileSection, setPendingAnalystPrompt, setPendingAnalystPromptSource],
+  );
+
+  const handleOpenJourneyDiffFromToast = useCallback(
+    () => handleSelectTab('sync', 'journey'),
+    [handleSelectTab],
   );
 
   const handleSetShareOpen = useCallback(
@@ -857,6 +873,8 @@ export function CommandHubApp({
     setHydratedFmSave,
     setSnapshotResetNonce,
     setLatestJourneyReport,
+    setHasUnreadJourneyDiff,
+    onOpenJourneyDiff: handleOpenJourneyDiffFromToast,
     setBackgroundSyncStatus,
     showGlobalToast,
     pauseAutosave: persistence.pauseAutosave,
@@ -1468,8 +1486,10 @@ export function CommandHubApp({
               dictionaryVersion={dictionaryVersion}
               hubPanel={hubPanel}
               latestJourneyReport={latestJourneyReport}
+              hasUnreadJourneyDiff={hasUnreadJourneyDiff}
               snapshotResetNonce={snapshotResetNonce}
               pendingAnalystPrompt={pendingAnalystPrompt}
+              pendingAnalystPromptSource={pendingAnalystPromptSource}
               externalFmFile={quickPickedFmFile ?? pwa.launchedFmFile}
               externalFmFileEntryPoint={
                 quickPickedFmFile ? 'quick_sync' : pwa.launchedFmFile ? 'pwa_launch' : undefined

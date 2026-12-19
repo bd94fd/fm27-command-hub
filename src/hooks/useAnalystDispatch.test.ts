@@ -2303,3 +2303,66 @@ test('R554: deduplicates client role repair warnings against server accuracyWarn
     console.warn = originalWarn;
   }
 });
+
+test('R566: useAnalystDispatch emits is_retry and prompt_source on analyst_prompt_submitted without free text', async () => {
+  const captured: ChatTurnPayload[] = [];
+  const posthogCalls: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+  const originalFetch = globalThis.fetch;
+
+  resetTelemetryStateForTests();
+  resetUsageSignalStateForTests();
+
+  await initTelemetry(
+    { posthogKey: 'phc_r566_dispatch_key' },
+    {
+      loadPostHog: async () => ({
+        init: () => {},
+        capture: (event, properties) => {
+          posthogCalls.push({ event, properties });
+        },
+      }),
+    },
+  );
+
+  globalThis.fetch = (async () =>
+    new Response(
+      JSON.stringify({
+        screenDetected: 'Briefing',
+        inGameDate: '15/09/2027',
+        analysisMarkdown: 'Compact tactical summary.',
+        immediateClicks: [],
+        followUpQuestions: [],
+        isMatchResult: false,
+        chronicleTitle: 'Briefing',
+        chronicleOutcomeMetric: 'Done',
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    )) as typeof fetch;
+
+  try {
+    const dispatch = useAnalystDispatch(makeOptions(captured));
+    await dispatch({
+      promptText: 'Check my wing-back depth before Gent',
+      imagesToSend: [],
+      fmFilesToSend: [],
+      isRetry: true,
+      promptSource: 'journey_handoff',
+    });
+
+    const submitted = posthogCalls.find((c) => c.event === 'analyst_prompt_submitted');
+    assert.ok(submitted, 'expected analyst_prompt_submitted event');
+    assert.deepEqual(submitted.properties, {
+      reasoning_mode: 'fast_lite',
+      image_count: 0,
+      fm_file_count: 0,
+      is_fm_save_import: false,
+      is_journey_comparison: false,
+      is_retry: true,
+      prompt_source: 'journey_handoff',
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+  }
+});
