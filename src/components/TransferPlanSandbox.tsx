@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SectionHeading } from './ui/SectionHeading';
+import { ArmedConfirmButton } from './ui/ArmedConfirmButton';
 import { StatusBanner } from './StatusBanner';
 import { AlertTriangle, Calculator, Plus, RotateCcw, Trash2, X } from 'lucide-react';
 import { PlayerRecord } from '../types/fm27';
@@ -16,7 +17,7 @@ import {
   PlanPositionGroup,
   buildPlanImpact,
 } from '../utils/transferPlan';
-import { emitFeedback, formatStorageWriteWarning } from '../utils/feedbackBus';
+import { emitFeedback, feedback, formatStorageWriteWarning } from '../utils/feedbackBus';
 import { subscribeCrossTabStore } from '../services/crossTabSync';
 import {
   clearPlanMoves,
@@ -99,8 +100,11 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
   const [playerId, setPlayerId] = useState('');
   const [wage, setWage] = useState('');
   const [fee, setFee] = useState('');
-  const [confirmClear, setConfirmClear] = useState(false);
   const [savedNote, setSavedNote] = useState<string | null>(null);
+  const movesRef = useRef<PlanMove[]>(moves);
+  movesRef.current = moves;
+  const clubKeyRef = useRef(clubKey);
+  clubKeyRef.current = clubKey;
   const lastReloadKeyRef = useRef<string>(`${clubKey}::${sessionResetNonce}`);
   const lastStorageRef = useRef(sessionStorage);
 
@@ -110,7 +114,6 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
       lastReloadKeyRef.current = nextReloadKey;
       lastStorageRef.current = sessionStorage;
       setMoves(loadPlanMoves(clubKey, sessionStorage));
-      setConfirmClear(false);
       setSavedNote(null);
     }
   }, [clubKey, sessionResetNonce, sessionStorage]);
@@ -207,12 +210,64 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
       ? name.trim().length > 0 && parseAmount(wage) !== null
       : selectedPlayer !== null && (kind !== 'wage' || parseAmount(wage) !== null);
 
-  const removeMove = (id: string) =>
-    setMoves((current) => {
-      const next = current.filter((move) => move.id !== id);
-      persistMoves(next);
-      return next;
+  const removeMove = (id: string) => {
+    const current = movesRef.current;
+    const idx = current.findIndex((m) => m.id === id);
+    if (idx === -1) return;
+    const removed: PlanMove = { ...current[idx] };
+    const next = current.filter((m) => m.id !== id);
+    const targetClub = clubKey;
+    const targetStorage = sessionStorage;
+    setMoves(next);
+    persistMoves(next);
+    let undone = false;
+    feedback.undo(`Removed ${removed.playerName} from transfer plan`, () => {
+      if (undone) return;
+      undone = true;
+      const restoreInto = (list: PlanMove[]) => {
+        if (list.some((m) => m.id === removed.id)) return list;
+        const copy = [...list];
+        copy.splice(Math.min(idx, copy.length), 0, removed);
+        return copy;
+      };
+      if (clubKeyRef.current !== targetClub) {
+        savePlanMoves(
+          restoreInto(loadPlanMoves(targetClub, targetStorage)),
+          targetClub,
+          targetStorage,
+        );
+        return;
+      }
+      setMoves((latest) => {
+        const restored = restoreInto(latest);
+        persistMoves(restored);
+        return restored;
+      });
     });
+  };
+
+  const handleClearPlan = useCallback(() => {
+    const prior = movesRef.current.map((m) => ({ ...m }));
+    if (prior.length === 0) return;
+    const targetClub = clubKey;
+    const targetStorage = sessionStorage;
+    setMoves([]);
+    persistMoves([]);
+    let undone = false;
+    feedback.undo(
+      `Cleared ${prior.length} planned ${prior.length === 1 ? 'move' : 'moves'}`,
+      () => {
+        if (undone) return;
+        undone = true;
+        if (clubKeyRef.current !== targetClub) {
+          savePlanMoves(prior, targetClub, targetStorage);
+          return;
+        }
+        setMoves(prior);
+        persistMoves(prior);
+      },
+    );
+  }, [clubKey, persistMoves, sessionStorage]);
 
   const money = (amount: number | null) => formatClubMoney(amount, finance.currencySymbol);
 
@@ -234,22 +289,18 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
           </p>
         </div>
         {moves.length > 0 && (
-          <button
-            type="button"
-            onClick={() => {
-              if (confirmClear) {
-                setMoves([]);
-                persistMoves([]);
-                setConfirmClear(false);
-              } else {
-                setConfirmClear(true);
-              }
-            }}
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 min-h-11 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
-          >
-            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-            {confirmClear ? 'Tap again to clear' : 'Clear plan'}
-          </button>
+          <ArmedConfirmButton
+            triggerLabel="Clear plan"
+            confirmLabel="Confirm clear"
+            cancelLabel="Cancel"
+            triggerIcon={<RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
+            resetKey={`${clubKey}::${sessionResetNonce}`}
+            onConfirm={handleClearPlan}
+            armedMessage="Confirm clearing all planned transfer moves. Press Escape or Cancel to keep them."
+            cancelledMessage="Clear transfer plan cancelled."
+            confirmedMessage="Transfer plan cleared."
+            data-testid="clear-transfer-plan-guardrail"
+          />
         )}
       </div>
 

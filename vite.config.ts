@@ -546,7 +546,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:MobileSheetFrame|ScrollableTableRegion|DetailEntitySwitcherBar)\.tsx|components[\\/]ui[\\/]StatusBadge\.tsx|design[\\/]statusTokens\.ts|hooks[\\/](?:usePopoverDialog|useRovingTablist)\.ts|utils[\\/](?:detailEntitySwitcher|listboxKeyboard)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:MobileSheetFrame|ScrollableTableRegion|DetailEntitySwitcherBar)\.tsx|components[\\/]ui[\\/](?:StatusBadge|ArmedConfirmButton)\.tsx|design[\\/]statusTokens\.ts|hooks[\\/](?:useArmedConfirm|usePopoverDialog|useRovingTablist)\.ts|utils[\\/](?:detailEntitySwitcher|listboxKeyboard)\.ts)$/.test(
                       moduleId,
                     )
                   ) {

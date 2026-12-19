@@ -230,6 +230,8 @@ describe('R333: Unified active tactic context, sandbox draft bar, and compact de
     assert.equal(commitCalls, 1);
 
     fireEvent.click(within(bar).getByRole('button', { name: 'Discard Draft' }));
+    assert.equal(discardCalls, 0);
+    fireEvent.click(within(bar).getByRole('button', { name: 'Confirm Discard' }));
     assert.equal(discardCalls, 1);
   });
 
