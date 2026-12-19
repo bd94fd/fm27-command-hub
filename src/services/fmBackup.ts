@@ -9,6 +9,7 @@
  */
 
 import type { RecruitmentTarget } from '../types/fmSave';
+import { resolvePersistentBrowserStorage, type StorageLike } from '../utils/browserStorage';
 import { isIndexedDbSnapshotNewer } from '../utils/persistedStateRecency';
 import type { ChronicleChapter, SaveHistoryPoint } from './saveCache';
 import {
@@ -167,16 +168,12 @@ function makeFailedCommitResult(backup: ParsedFmStateBackup): CommitFmStateBacku
   };
 }
 
-function resolveLocalStorage(): Storage | null {
-  try {
-    return typeof window !== 'undefined' ? (window.localStorage ?? null) : null;
-  } catch {
-    return null;
-  }
+function resolveLocalStorage(): StorageLike | null {
+  return resolvePersistentBrowserStorage();
 }
 
 function rollbackLocalStorageKeys(
-  storage: Storage | null,
+  storage: StorageLike | null,
   entries: ReadonlyArray<{ key: string; previousValue: string | null }>,
 ): void {
   if (!storage) return;

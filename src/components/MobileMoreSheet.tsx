@@ -55,6 +55,7 @@ import { SaveCacheStats } from '../services/saveCache';
 import { CANONICAL_LABELS } from '../utils/sectionLabels';
 import { PRIVACY_COPY } from '../utils/privacyCopy';
 import { hasPrivacyOptOutSignal } from '../utils/usageSignals';
+import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
 
 interface MobileMoreSheetProps {
   isOpen: boolean;
@@ -72,6 +73,7 @@ interface MobileMoreSheetProps {
   playersCount: number;
   hasLoadedSave: boolean;
   hasBackupableData: boolean;
+  isDemoMode?: boolean;
   usageSignalsEnabled: boolean;
   onToggleUsageSignals: () => void;
   developerDiagnosticsEnabled?: boolean;
@@ -135,6 +137,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
   playersCount,
   hasLoadedSave,
   hasBackupableData,
+  isDemoMode = false,
   usageSignalsEnabled,
   onToggleUsageSignals,
   developerDiagnosticsEnabled = false,
@@ -161,6 +164,8 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
   onCancelResetMemory,
   onResetHubAccessToken,
 }) => {
+  const { isDemoMode: sessionDemoMode } = useWorkspaceSession();
+  const effectiveIsDemoMode = Boolean(isDemoMode || sessionDemoMode);
   const [cacheStats, setCacheStats] = useState<SaveCacheStats>(DEFAULT_CACHE_STATS);
   const [storageUsageBytes, setStorageUsageBytes] = useState<number | null>(null);
   const [storageQuotaBytes, setStorageQuotaBytes] = useState<number | null>(null);
@@ -172,9 +177,17 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
   // Refresh lightweight IndexedDB / StorageManager diagnostics whenever sheet opens
   useEffect(() => {
     if (!isOpen) return;
+    if (effectiveIsDemoMode) {
+      setCacheStats(DEFAULT_CACHE_STATS);
+      setStorageUsageBytes(null);
+      setStorageQuotaBytes(null);
+      setStoragePersistence('unsupported');
+      setLoadingCache(false);
+      return;
+    }
     let cancelled = false;
     setLoadingCache(true);
-    void readLocalCacheDiagnostics().then((diag) => {
+    void readLocalCacheDiagnostics({ isDemoMode: effectiveIsDemoMode }).then((diag) => {
       if (cancelled) return;
       setCacheStats(diag.cacheStats);
       setStorageUsageBytes(diag.storageUsageBytes);
@@ -185,7 +198,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [isOpen, hasLoadedSave, playersCount, matchesCount]);
+  }, [isOpen, effectiveIsDemoMode, hasLoadedSave, playersCount, matchesCount]);
 
   const surfaceRef = useRef<HTMLDivElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -310,6 +323,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
         staffCount,
         isOnline,
         isRestoredFromMemory,
+        isDemoMode: effectiveIsDemoMode,
         cacheStats,
         storageUsageBytes,
         storageQuotaBytes,
@@ -324,6 +338,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
       staffCount,
       isOnline,
       isRestoredFromMemory,
+      effectiveIsDemoMode,
       cacheStats,
       storageUsageBytes,
       storageQuotaBytes,
@@ -337,6 +352,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
   if (!isOpen) return null;
 
   const handleResetTap = () => {
+    if (effectiveIsDemoMode) return;
     const wasConfirming = confirmResetPending;
     onResetMemory();
     if (wasConfirming) {
@@ -830,8 +846,8 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
             )}
           </section>
 
-          {/* 4. Clear Saved Data (safe 2-tap confirm) */}
-          {(hasBackupableData || cacheSummary.hasLocalData) && (
+          {/* 4. Clear Saved Data (safe 2-tap confirm; hidden during Demo Mode) */}
+          {!effectiveIsDemoMode && (hasBackupableData || cacheSummary.hasLocalData) && (
             <div className="space-y-2">
               <button
                 ref={resetButtonRef}

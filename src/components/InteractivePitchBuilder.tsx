@@ -96,6 +96,7 @@ import {
 } from '../utils/pitchLensHelpers';
 import { readShortlistAgentQuotes } from '../utils/shortlistAgentQuotesSchema';
 import { useCurrency } from '../context/CurrencyContext';
+import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
 import { PitchInspectStrip } from './PitchInspectStrip';
 import { PitchBenchRail } from './PitchBenchRail';
 import { PitchPositionCoverSheet } from './pitch/PitchPositionCoverSheet';
@@ -373,6 +374,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
   onOpenFullShortlistForSlot,
 }) => {
   const { currencySymbol } = useCurrency();
+  const { storage: sessionStorage } = useWorkspaceSession();
   const [sharpnessFilter, setSharpnessFilter] = useState(false);
   const [internalSavedTacticIndex, setInternalSavedTacticIndex] = useState<number>(0);
   const selectedSavedTacticIndex = resolveActiveSavedTacticIndex(
@@ -1040,12 +1042,12 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
         ? findShortlistCoverTargets(
             recruitmentTargets,
             selectedSlot,
-            readShortlistAgentQuotes(),
+            readShortlistAgentQuotes(sessionStorage),
             3,
             currencySymbol,
           )
         : [],
-    [recruitmentTargets, selectedSlot, showCoverSheet, currencySymbol],
+    [recruitmentTargets, selectedSlot, showCoverSheet, currencySymbol, sessionStorage],
   );
 
   const handleUpdateSlot = (slotId: string, patch: Partial<PersistedCustomSlot>) => {

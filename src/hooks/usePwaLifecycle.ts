@@ -4,6 +4,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { resolveBrowserStorage } from '../utils/browserStorage';
 import { useIsMobileViewport } from './useIsMobileViewport';
 import { requestPersistentStorageOnce } from '../utils/persistentStorage';
 import { captureEvent } from '../utils/telemetry';
@@ -141,9 +142,10 @@ function detectStandaloneMode(): boolean {
 }
 
 function readDismissedFlag(): boolean {
-  if (typeof window === 'undefined') return false;
+  const storage = resolveBrowserStorage();
+  if (!storage) return false;
   try {
-    return window.localStorage.getItem(PWA_INSTALL_DISMISSED_KEY) === '1';
+    return storage.getItem(PWA_INSTALL_DISMISSED_KEY) === '1';
   } catch {
     return false;
   }
@@ -395,7 +397,7 @@ export function usePwaLifecycle(options?: { isBusy?: boolean }): PwaLifecycleSta
     setInstallDismissed(true);
     captureEvent('pwa_install_banner_dismissed');
     try {
-      window.localStorage.setItem(PWA_INSTALL_DISMISSED_KEY, '1');
+      resolveBrowserStorage()?.setItem(PWA_INSTALL_DISMISSED_KEY, '1');
     } catch {
       // ignore storage quota errors
     }

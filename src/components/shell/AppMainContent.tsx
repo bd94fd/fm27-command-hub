@@ -54,6 +54,7 @@ import {
   readPersonalPlaybookStore,
   subscribePersonalPlaybookUpdates,
 } from '../../utils/personalPlaybookMeta';
+import { useWorkspaceSession } from '../../context/WorkspaceSessionContext';
 
 export function mergeRecruitmentTargets(
   ...lists: ReadonlyArray<readonly RecruitmentTarget[] | null | undefined>
@@ -591,8 +592,14 @@ function AppMainContentInner(props: AppMainContentProps) {
     return parts.join(', ').slice(0, 400);
   }, [players]);
 
+  const {
+    isDemoMode: sessionDemoMode,
+    sessionResetNonce,
+    storage: sessionStorage,
+  } = useWorkspaceSession();
+
   const syncPlaybookSummary = useMemo<string | null>(() => {
-    const store = readPersonalPlaybookStore();
+    const store = readPersonalPlaybookStore(sessionStorage);
     const custom = store.customPlaybooks.find((p) => p.id === store.activePlaybookId);
     if (custom) {
       const lines = [
@@ -607,18 +614,20 @@ function AppMainContentInner(props: AppMainContentProps) {
     }
     const meta = getActivePlaybookMeta(store);
     return meta ? `[ACTIVE MANAGER PLAYBOOK: ${meta.name} (Template)]` : null;
-  }, []);
+  }, [sessionStorage, sessionDemoMode, sessionResetNonce]);
 
   const [loadedPlaybookRules, setLoadedPlaybookRules] = useState<string | null>(null);
 
   useEffect(() => {
+    setLoadedPlaybookRules(null);
     if (activeTab !== 'matches') return;
     let active = true;
     const refreshPlaybook = () => {
       void import('../../utils/personalPlaybook')
         .then(({ formatActivePlaybookForAnalyst, getActivePlaybook }) => {
           if (!active) return;
-          setLoadedPlaybookRules(formatActivePlaybookForAnalyst(getActivePlaybook(), 600));
+          const store = readPersonalPlaybookStore(sessionStorage);
+          setLoadedPlaybookRules(formatActivePlaybookForAnalyst(getActivePlaybook(store), 600));
         })
         .catch(() => {
           // Keep synchronous summary fallback if lazy chunk fails to load
@@ -630,7 +639,7 @@ function AppMainContentInner(props: AppMainContentProps) {
       active = false;
       unsub();
     };
-  }, [activeTab]);
+  }, [activeTab, sessionStorage, sessionDemoMode, sessionResetNonce]);
 
   const matchDebriefPlaybookRules = loadedPlaybookRules ?? syncPlaybookSummary;
 
