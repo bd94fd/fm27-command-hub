@@ -32,18 +32,18 @@ import { InlineMetricStrip } from './shell/InlineMetricStrip';
 import { StatusBadge } from './ui/StatusBadge';
 import { formatAge, formatContractExpiry, formatNation } from '../utils/squadViewHelpers';
 
-interface ScoutTargetDetailModalProps {
+export interface ScoutTargetDetailModalProps {
   target: RecruitmentTarget | null;
   shortlistAdvice?: ShortlistTargetAdvice | null;
-  agentQuote?: ShortlistAgentQuote | null;
+  agentQuote: ShortlistAgentQuote | null;
   squadPlayers: PlayerRecord[];
   divisionBenchmarks?: DivisionBenchmarks | null;
   lastMatchTactic?: LastMatchTacticBlueprint | null;
   governance?: ClubGovernanceState | null;
-  clubDnaWeights?: ClubDnaPillarWeights;
+  clubDnaWeights: ClubDnaPillarWeights;
   isTracked: boolean;
   onToggleTrack: (target: RecruitmentTarget) => void;
-  onAskAnalyst?: (prompt: string) => void;
+  onAskAnalyst: (prompt: string) => void;
   onClose: () => void;
   zIndexClass?: string;
 }
@@ -151,7 +151,7 @@ function attrToneClass(val: number): string {
 export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
   target,
   shortlistAdvice = null,
-  agentQuote = null,
+  agentQuote,
   squadPlayers,
   divisionBenchmarks = null,
   lastMatchTactic = null,
@@ -210,7 +210,6 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
     .sort((a, b) => b[1] - a[1]);
 
   const handleAsk = () => {
-    if (!onAskAnalyst) return;
     const prompt = verifiedQuoteBadge
       ? `Give me a realistic FM27 ${VERIFIED_FM27_PATCH_LABEL} shortlist verdict on ${target.name} (${target.primaryPosition}, Age ${formatAge(target.age)}, ${clubLabel}, Personality: ${personality}, VERIFIED ${verifiedQuoteBadge.label}${agentQuote?.notes ? ` · Note: "${agentQuote.notes}"` : ''}, expires ${formatContractExpiry(target.expires)}). Evaluate his tactical fit NOW vs long-term (keeping any loan strictly as 1-season cover), compare him directly against ${incumbentName || 'our current starter'} for ${displayIpRole} IP / ${displayOopRole} OOP, and give a clear go/no-go verdict using our real club finances and verified agent quote.`
       : `Give me a realistic FM27 ${VERIFIED_FM27_PATCH_LABEL} shortlist verdict on ${target.name} (${target.primaryPosition}, Age ${formatAge(target.age)}, ${clubLabel}, Personality: ${personality}, ${wageStatusLabel}, ${shortlistAdvice?.budget.feeLabel || intel.valueTag}, expires ${formatContractExpiry(target.expires)}). Evaluate his tactical fit NOW vs long-term (keeping any loan strictly as 1-season cover), compare him directly against ${incumbentName || 'our current starter'} for ${displayIpRole} IP / ${displayOopRole} OOP, be honest about what is unverified (interest, real wage demand, listing/loan terms, sell-on clauses, and unbanked exits), and tell me what to ask his agent in FM27 so I can reply with the real numbers.`;
@@ -287,12 +286,10 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
             )}
           </button>
 
-          {onAskAnalyst && (
-            <PrimaryButton onClick={handleAsk} className="gap-2">
-              <MessageSquare className="h-4 w-4" /> Ask Analyst About{' '}
-              {target.name.split(' ').slice(-1)[0]}
-            </PrimaryButton>
-          )}
+          <PrimaryButton onClick={handleAsk} className="gap-2">
+            <MessageSquare className="h-4 w-4" /> Ask Analyst About{' '}
+            {target.name.split(' ').slice(-1)[0]}
+          </PrimaryButton>
         </div>
       }
     >

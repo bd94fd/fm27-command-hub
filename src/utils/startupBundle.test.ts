@@ -381,9 +381,15 @@ test('R165: TacticalWarRoom and RecruitmentWorkspace lazy-load secondary sub-tab
   assert.match(tacticsSource, /const MatchdayCompanionView = lazy\(/);
   assert.match(tacticsSource, /const PlayVsInstructionsCard = lazy\(/);
 
+  const overlaysSource = readFileSync(
+    new URL('../components/shell/AppOverlays.tsx', import.meta.url),
+    'utf8',
+  );
+
   assert.match(transfersSource, /const ShortlistView = lazy\(/);
   assert.match(transfersSource, /const SquadAdviceView = lazy\(/);
-  assert.match(transfersSource, /const ScoutTargetDetailModal = lazy\(/);
+  assert.doesNotMatch(transfersSource, /const ScoutTargetDetailModal = lazy\(/);
+  assert.match(overlaysSource, /const ScoutTargetDetailModal = lazy\(/);
   assert.match(transfersSource, /const AgentQuoteEditorModal = lazy\(/);
 });
 

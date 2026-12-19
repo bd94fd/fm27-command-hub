@@ -204,7 +204,8 @@ test('R247: handleSwipeMainSection routes Hub swipes through openMobileHome and 
   );
   assert.doesNotMatch(swipeBlock, /setMobileHomeOpen\(true\)/);
   assert.doesNotMatch(swipeBlock, /handleScrollToTop\(\)/);
-  assert.match(swipeBlock, /selectTab\(dest\.tab,\s*dest\.hubPanel\)/);
+  assert.match(swipeBlock, /selectTab\('sync',\s*dest\.hubPanel\)/);
+  assert.match(swipeBlock, /selectTab\(dest\.tab\)/);
   assert.doesNotMatch(swipeBlock, /handleHubPanelChange\(/);
 
   // Confirm openMobileHome pushes a history entry with mobileHome: true

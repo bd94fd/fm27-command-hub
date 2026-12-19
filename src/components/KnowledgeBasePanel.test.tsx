@@ -78,7 +78,7 @@ describe('KnowledgeBasePanel collapsible filter disclosure & active summary (R32
   });
 
   test('updates active filter count badge, shows Reset filters header on desktop+mobile when expanded, and resets cleanly', () => {
-    renderKnowledgeBase();
+    renderKnowledgeBase({ developerDiagnosticsEnabled: true });
 
     const filtersButton = screen.getByRole('button', { name: 'Filters' });
     const panelId = filtersButton.getAttribute('aria-controls')!;
@@ -129,7 +129,7 @@ describe('KnowledgeBasePanel collapsible filter disclosure & active summary (R32
   });
 
   test('renders collapsed active filter summary strip with removable pills and Reset button', () => {
-    renderKnowledgeBase();
+    renderKnowledgeBase({ developerDiagnosticsEnabled: true });
 
     const searchInput = screen.getByLabelText('Search FM27 mechanics') as HTMLInputElement;
     const filtersButton = screen.getByRole('button', { name: 'Filters' });
@@ -220,7 +220,7 @@ describe('KnowledgeBasePanel collapsible filter disclosure & active summary (R32
   });
 
   test('enforces >=44px mobile touch target classes on search, Filters button, and Mechanics filter chips', () => {
-    renderKnowledgeBase();
+    renderKnowledgeBase({ developerDiagnosticsEnabled: true });
 
     const searchInput = screen.getByLabelText('Search FM27 mechanics');
     assert.match(searchInput.className, /\bmin-h-\[44px\]/);
@@ -264,6 +264,89 @@ describe('KnowledgeBasePanel collapsible filter disclosure & active summary (R32
       assert.match(activeChip.className, /\bborder-emerald-500\/40\b/);
       assert.match(activeChip.className, /\btext-emerald-300\b/);
     }
+  });
+
+  test('R582: hides Tier/Status QA filters, FM27 Accuracy Checker, and legacy-duty subtitle by default and resets hidden state when diagnostics turn off', () => {
+    const { rerender } = renderKnowledgeBase();
+
+    // Default (developerDiagnosticsEnabled = false): plain player subtitle, no Accuracy Checker
+    assert.ok(screen.getByText(/tactical roles, match engine guides, and playbook/i));
+    assert.equal(screen.queryByText(/zero legacy duties/i), null);
+    assert.equal(screen.queryByText(/FM27 Accuracy Checker/i), null);
+    assert.equal(screen.queryByPlaceholderText(/Paste any tactical advice or AI answer/i), null);
+
+    const filtersButton = screen.getByRole('button', { name: 'Filters' });
+    const panel = harness.document.getElementById(filtersButton.getAttribute('aria-controls')!)!;
+    fireEvent.click(filtersButton);
+
+    // Category filters are visible; Tier and Status QA groups are hidden
+    assert.ok(within(panel).getByRole('group', { name: 'Filter by category' }));
+    assert.equal(within(panel).queryByRole('group', { name: 'Filter by verification tier' }), null);
+    assert.equal(within(panel).queryByRole('group', { name: 'Filter by lifecycle status' }), null);
+
+    // Enable developerDiagnosticsEnabled -> QA controls appear
+    rerender(
+      <CurrencyProvider currencySymbol="£">
+        <KnowledgeBasePanel isOpen onClose={() => {}} developerDiagnosticsEnabled />
+      </CurrencyProvider>,
+    );
+
+    assert.ok(screen.getByText(/zero legacy duties/i));
+    assert.ok(screen.getByText(/FM27 Accuracy Checker/i));
+    const tierGroup = within(panel).getByRole('group', { name: 'Filter by verification tier' });
+    const statusGroup = within(panel).getByRole('group', { name: 'Filter by lifecycle status' });
+    fireEvent.click(within(tierGroup).getByRole('button', { name: 'Developer Primary' }));
+    fireEvent.click(within(statusGroup).getByRole('button', { name: 'All' }));
+    assert.equal(filtersButton.getAttribute('aria-label'), 'Filters (2 active)');
+
+    const verifyInput = screen.getByPlaceholderText(
+      /Paste any tactical advice or AI answer/i,
+    ) as HTMLTextAreaElement;
+    fireEvent.change(verifyInput, { target: { value: 'Mezzala' } });
+    assert.equal(verifyInput.value, 'Mezzala');
+
+    // Disable developerDiagnosticsEnabled -> hidden QA filters & checker reset cleanly
+    rerender(
+      <CurrencyProvider currencySymbol="£">
+        <KnowledgeBasePanel isOpen onClose={() => {}} developerDiagnosticsEnabled={false} />
+      </CurrencyProvider>,
+    );
+
+    assert.equal(screen.queryByText(/FM27 Accuracy Checker/i), null);
+    assert.equal(within(panel).queryByRole('group', { name: 'Filter by verification tier' }), null);
+    assert.equal(within(panel).queryByRole('group', { name: 'Filter by lifecycle status' }), null);
+    assert.equal(filtersButton.getAttribute('aria-label'), 'Filters');
+
+    // Re-enabling shows reset defaults (All tiers, Active status, empty verify input)
+    rerender(
+      <CurrencyProvider currencySymbol="£">
+        <KnowledgeBasePanel isOpen onClose={() => {}} developerDiagnosticsEnabled />
+      </CurrencyProvider>,
+    );
+    const resetTierGroup = within(panel).getByRole('group', {
+      name: 'Filter by verification tier',
+    });
+    const resetStatusGroup = within(panel).getByRole('group', {
+      name: 'Filter by lifecycle status',
+    });
+    assert.equal(
+      within(resetTierGroup)
+        .getByRole('button', { name: 'All tiers' })
+        .getAttribute('aria-pressed'),
+      'true',
+    );
+    assert.equal(
+      within(resetStatusGroup).getByRole('button', { name: 'Active' }).getAttribute('aria-pressed'),
+      'true',
+    );
+    assert.equal(
+      (
+        screen.getByPlaceholderText(
+          /Paste any tactical advice or AI answer/i,
+        ) as HTMLTextAreaElement
+      ).value,
+      '',
+    );
   });
 });
 

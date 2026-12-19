@@ -19,6 +19,7 @@ import {
 } from '../test/domTestHarness';
 import { makeComponentSquad } from '../test/componentFixtures';
 import type { RecruitmentTarget } from '../types/fmSave';
+import { DEFAULT_CLUB_DNA_WEIGHTS } from '../utils/clubDnaWeightsSchema';
 import { evaluateShortlistWithBidRealism } from '../utils/shortlistBidRealism';
 import { buildSquadTransferAudit } from '../utils/transferAudit';
 import { ScoutTargetDetailModal } from './ScoutTargetDetailModal';
@@ -192,9 +193,12 @@ describe('Roadmap R522: ShortlistView & ScoutTargetDetailModal UI', () => {
       <ScoutTargetDetailModal
         target={target}
         shortlistAdvice={advice}
+        agentQuote={null}
+        clubDnaWeights={DEFAULT_CLUB_DNA_WEIGHTS}
         squadPlayers={squad}
         isTracked={false}
         onToggleTrack={() => {}}
+        onAskAnalyst={() => {}}
         onClose={() => {}}
       />,
     );
@@ -215,9 +219,12 @@ describe('Roadmap R522: ShortlistView & ScoutTargetDetailModal UI', () => {
       <ScoutTargetDetailModal
         target={targetWithoutStats}
         shortlistAdvice={advice}
+        agentQuote={null}
+        clubDnaWeights={DEFAULT_CLUB_DNA_WEIGHTS}
         squadPlayers={squad}
         isTracked={false}
         onToggleTrack={() => {}}
+        onAskAnalyst={() => {}}
         onClose={() => {}}
       />,
     );
