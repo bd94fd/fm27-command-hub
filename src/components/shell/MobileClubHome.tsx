@@ -121,12 +121,12 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
   const resolvedHeadingLevel: SectionHeadingLevel = headingLevel ?? (isCompactShell ? 1 : 2);
 
   useEffect(() => {
-    if (!isColdStartHydrated || hasSave) return;
+    if (!isColdStartHydrated || isLoadingSampleClub || hasSave) return;
     trackOnboardingViewed({
       surface: 'mobile_club_home',
       viewportClass: 'mobile',
     });
-  }, [hasSave, isColdStartHydrated]);
+  }, [hasSave, isColdStartHydrated, isLoadingSampleClub]);
   const summary = useMemo(
     () =>
       hasSave
@@ -240,6 +240,20 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
               })()}
             </button>
           </div>
+        </div>
+      ) : !isColdStartHydrated ? (
+        <div
+          role="status"
+          aria-live="polite"
+          aria-label={isLoadingSampleClub ? 'Loading Sample Club' : 'Loading Club Home'}
+          className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2.5 animate-pulse motion-reduce:animate-none"
+        >
+          <span className="sr-only">
+            {isLoadingSampleClub ? 'Loading Sample Club…' : 'Loading Club Home…'}
+          </span>
+          <div className="h-5 w-56 max-w-full rounded-md bg-slate-200 dark:bg-slate-800" />
+          <div className="h-3.5 w-full rounded-md bg-slate-100 dark:bg-slate-800/70" />
+          <div className="h-11 w-full rounded-xl bg-slate-200 dark:bg-slate-800" />
         </div>
       ) : (
         <div className="rounded-xl border border-emerald-500/30 bg-white dark:bg-slate-900 p-3.5 space-y-2.5">

@@ -83,6 +83,7 @@ interface StaffDirectoryProps {
   onRequestImport?: () => void;
   onTrySampleClub?: () => void;
   isLoadingSampleClub?: boolean;
+  isColdStartHydrated?: boolean;
   onAskAnalyst?: (prompt: string) => void;
 }
 
@@ -178,6 +179,7 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
   onRequestImport,
   onTrySampleClub,
   isLoadingSampleClub = false,
+  isColdStartHydrated = true,
   importCoverage = 'none',
   staff,
   clubName,
@@ -450,6 +452,7 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
           onRequestImport={onRequestImport}
           onTrySampleClub={onTrySampleClub}
           isLoadingSampleClub={isLoadingSampleClub}
+          isColdStartHydrated={isColdStartHydrated}
           icon={<UserCheck className="h-5 w-5" />}
           headingLevel={2}
         />

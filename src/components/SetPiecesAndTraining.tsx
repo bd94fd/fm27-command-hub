@@ -39,6 +39,7 @@ interface SetPiecesAndTrainingProps {
   onRequestImport?: () => void;
   onTrySampleClub?: () => void;
   isLoadingSampleClub?: boolean;
+  isColdStartHydrated?: boolean;
   onAskAnalyst?: (prompt: string) => void;
   onOpenKnowledgeBase?: (topicQuery?: string) => void;
 }
@@ -94,6 +95,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
   onRequestImport,
   onTrySampleClub,
   isLoadingSampleClub = false,
+  isColdStartHydrated = true,
 }) => {
   const decodedSetPiecesLine = useMemo(() => formatDecodedSetPiecesSummary(setPieces), [setPieces]);
   const decodedByCategory = useMemo(() => decodeSetPiecesByCategory(setPieces), [setPieces]);
@@ -114,6 +116,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
         onRequestImport={onRequestImport}
         onTrySampleClub={onTrySampleClub}
         isLoadingSampleClub={isLoadingSampleClub}
+        isColdStartHydrated={isColdStartHydrated}
         icon={<Crosshair className="h-5 w-5" />}
       />
     );

@@ -120,6 +120,7 @@ interface SquadAnalyticsTableProps {
   onRequestImport?: () => void;
   onTrySampleClub?: () => void;
   isLoadingSampleClub?: boolean;
+  isColdStartHydrated?: boolean;
   players: PlayerRecord[];
   matches?: MatchLogEntry[];
   clubName?: string;
@@ -155,6 +156,7 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
   onRequestImport,
   onTrySampleClub,
   isLoadingSampleClub = false,
+  isColdStartHydrated = true,
   onAskAnalyst,
   onOpenKnowledgeBase,
   shortlists = [],
@@ -772,6 +774,7 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
                 onRequestImport={onRequestImport}
                 onTrySampleClub={onTrySampleClub}
                 isLoadingSampleClub={isLoadingSampleClub}
+                isColdStartHydrated={isColdStartHydrated}
                 icon={<Users className="h-5 w-5" />}
                 headingLevel={2}
               />
@@ -823,6 +826,7 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
                 onRequestImport={onRequestImport}
                 onTrySampleClub={onTrySampleClub}
                 isLoadingSampleClub={isLoadingSampleClub}
+                isColdStartHydrated={isColdStartHydrated}
                 onAskAnalyst={onAskAnalyst}
                 onOpenKnowledgeBase={onOpenKnowledgeBase}
               />

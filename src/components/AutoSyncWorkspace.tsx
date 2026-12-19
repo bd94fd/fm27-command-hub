@@ -498,7 +498,6 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
   );
   const lastSnapshotResetNonceRef = useRef<number>(snapshotResetNonce);
   const isCompactShell = useIsMobileViewport('compact');
-  const isMobileMd = isCompactShell;
   const ownsPrimaryHeading = isActive && (!isMobileHomeOpen || !isCompactShell);
 
   const [mobileOnboardingExpanded, setMobileOnboardingExpanded] = useState(false);
@@ -1047,12 +1046,13 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
 
   useEffect(() => {
     if (!externalFmFile) return;
+    setMobileHubView('chat');
     onClearExternalFmFile?.();
     lastImportEntryPointRef.current = externalFmFileEntryPoint;
     void processIncomingFilesRef.current([externalFmFile], {
       entryPoint: externalFmFileEntryPoint,
     });
-  }, [externalFmFile, externalFmFileEntryPoint, onClearExternalFmFile]);
+  }, [externalFmFile, externalFmFileEntryPoint, onClearExternalFmFile, setMobileHubView]);
 
   const handleDropFiles = async (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -1481,7 +1481,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     (mobileHubView === 'finances' || mobileHubView === 'league' || mobileHubView === 'journey');
 
   useEffect(() => {
-    if (!isColdStartHydrated) return;
+    if (!isColdStartHydrated || isLoadingSampleClub) return;
     if (isMobileOnboardingBannerVisible) {
       trackOnboardingViewed({
         surface: 'mobile_onboarding_banner',
@@ -1499,6 +1499,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     isColdStartHydrated,
     isCompactShell,
     isHubSubTabEmptyStateVisible,
+    isLoadingSampleClub,
     isMobileOnboardingBannerVisible,
   ]);
 
@@ -1663,7 +1664,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     <WorkspaceHeaderRow
       leading={
         <SectionHeading
-          level={ownsPrimaryHeading && !isMobileMd ? 1 : 2}
+          level={ownsPrimaryHeading && !isCompactShell ? 1 : 2}
           scale="page"
           className="text-slate-900 dark:text-white truncate"
         >
@@ -1710,14 +1711,28 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
         {/* FIRST-ENTRY HERO (compact collapsible banner on < md so composer stays above the fold; full card on md+) */}
         {isOnboardingActive ? (
           <>
-            {mobileHubView === 'chat' && (
+            {mobileHubView === 'chat' && !isColdStartHydrated && (
+              <div
+                role="status"
+                aria-live="polite"
+                aria-label={isLoadingSampleClub ? 'Loading Sample Club' : 'Loading workspace'}
+                className="desktop-shell:hidden shrink-0 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-3 space-y-2 animate-pulse motion-reduce:animate-none"
+              >
+                <span className="sr-only">
+                  {isLoadingSampleClub ? 'Loading Sample Club…' : 'Loading workspace…'}
+                </span>
+                <div className="h-5 w-44 rounded-md bg-slate-200 dark:bg-slate-800" />
+                <div className="h-11 w-full rounded-xl bg-slate-200 dark:bg-slate-800" />
+              </div>
+            )}
+            {mobileHubView === 'chat' && isColdStartHydrated && (
               <div
                 data-mobile-onboarding-banner="true"
                 className="desktop-shell:hidden shrink-0 border-b border-slate-200 dark:border-slate-800 bg-gradient-to-r from-slate-950 via-slate-900 to-emerald-950/70 px-3 py-3 flex flex-col gap-2"
               >
                 <div className="min-w-0 space-y-1">
                   <SectionHeading
-                    level={ownsPrimaryHeading && isMobileMd ? 1 : 2}
+                    level={ownsPrimaryHeading && isCompactShell ? 1 : 2}
                     scale="page"
                     className="text-white"
                   >
@@ -1769,7 +1784,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                     )}
                   </button>
                 </div>
-                {isMobileMd && !mobileOnboardingExpanded && activeImportErrorProps && (
+                {isCompactShell && !mobileOnboardingExpanded && activeImportErrorProps && (
                   <InlineAiErrorBanner {...activeImportErrorProps} />
                 )}
               </div>
@@ -1803,7 +1818,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                 }
                 viewportClass={isCompactShell ? 'mobile' : 'desktop'}
                 importError={
-                  !isMobileMd || mobileOnboardingExpanded ? activeImportErrorProps : null
+                  !isCompactShell || mobileOnboardingExpanded ? activeImportErrorProps : null
                 }
                 onToggleFastSync={(checked) => {
                   fastSyncManuallyToggledRef.current = true;
@@ -1818,7 +1833,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
             <div className="desktop-shell:hidden shrink-0 border-b surface-recessed p-2 space-y-1.5">
               <MobileSectionBanner
                 title="AI Analyst"
-                headingLevel={ownsPrimaryHeading && isMobileMd ? 1 : 2}
+                headingLevel={ownsPrimaryHeading && isCompactShell ? 1 : 2}
                 onBack={() => (onOpenHome ? onOpenHome() : setMobileHubView('chat'))}
                 flush
                 rightSlot={
@@ -2332,7 +2347,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
               <div className="rounded-xl border surface-recessed p-3 space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <SectionHeading
-                    level={isMobileMd ? 2 : 3}
+                    level={isCompactShell ? 2 : 3}
                     scale="card"
                     className="text-slate-700 dark:text-slate-200"
                   >
@@ -2380,7 +2395,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                     aria-hidden="true"
                   />
                   <SectionHeading
-                    level={isMobileMd ? 2 : 3}
+                    level={isCompactShell ? 2 : 3}
                     scale="card"
                     className="text-slate-900 dark:text-slate-100"
                   >

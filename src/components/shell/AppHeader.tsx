@@ -491,7 +491,11 @@ export function AppHeader({
                     setOverflowOpen((prev) => !prev);
                   }}
                   aria-label="More actions"
-                  title="More actions: Share, Backup, Restore, Reset"
+                  title={
+                    isDemoMode
+                      ? 'More actions: Share, Restore'
+                      : 'More actions: Share, Backup, Restore, Reset'
+                  }
                   aria-haspopup="menu"
                   aria-expanded={overflowOpen}
                   aria-controls={overflowOpen ? 'desktop-header-overflow-menu' : undefined}
@@ -651,68 +655,75 @@ export function AppHeader({
                       </button>
                     )}
 
-                    <div
-                      role="separator"
-                      className="my-1 border-t border-slate-200 dark:border-slate-700/70"
-                    />
+                    {!isDemoMode && (
+                      <>
+                        <div
+                          role="separator"
+                          className="my-1 border-t border-slate-200 dark:border-slate-700/70"
+                        />
 
-                    <button
-                      ref={resetButtonRef}
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        if (confirmResetPending) {
-                          setOverflowOpen(false);
-                        }
-                        onResetMemory();
-                      }}
-                      disabled={isClearingMemory}
-                      aria-busy={isClearingMemory || undefined}
-                      aria-label={
-                        isClearingMemory
-                          ? 'Clearing saved memory…'
-                          : confirmResetPending
-                            ? 'Confirm Reset?'
-                            : 'Reset: clear saved memory'
-                      }
-                      title={
-                        isClearingMemory
-                          ? 'Clearing saved memory…'
-                          : confirmResetPending
-                            ? 'Click again to wipe saved memory and return to Awaiting .fm Save'
-                            : 'Clear saved memory and return to clean Awaiting Save state'
-                      }
-                      className={`w-full flex items-center gap-2.5 px-3.5 py-2 min-h-[36px] text-xs font-medium transition-colors text-left cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
-                        confirmResetPending && !isClearingMemory
-                          ? 'text-rose-700 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/80 hover:bg-rose-100 dark:hover:bg-rose-900/80 font-semibold'
-                          : 'text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10'
-                      }`}
-                    >
-                      {isClearingMemory ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" aria-hidden="true" />
-                      ) : (
-                        <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                      )}
-                      <span>
-                        {isClearingMemory
-                          ? 'Clearing…'
-                          : confirmResetPending
-                            ? 'Confirm Reset?'
-                            : 'Reset'}
-                      </span>
-                    </button>
+                        <button
+                          ref={resetButtonRef}
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            if (confirmResetPending) {
+                              setOverflowOpen(false);
+                            }
+                            onResetMemory();
+                          }}
+                          disabled={isClearingMemory}
+                          aria-busy={isClearingMemory || undefined}
+                          aria-label={
+                            isClearingMemory
+                              ? 'Clearing saved memory…'
+                              : confirmResetPending
+                                ? 'Confirm Reset?'
+                                : 'Reset: clear saved memory'
+                          }
+                          title={
+                            isClearingMemory
+                              ? 'Clearing saved memory…'
+                              : confirmResetPending
+                                ? 'Click again to wipe saved memory and return to Awaiting .fm Save'
+                                : 'Clear saved memory and return to clean Awaiting Save state'
+                          }
+                          className={`w-full flex items-center gap-2.5 px-3.5 py-2 min-h-[36px] text-xs font-medium transition-colors text-left cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+                            confirmResetPending && !isClearingMemory
+                              ? 'text-rose-700 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/80 hover:bg-rose-100 dark:hover:bg-rose-900/80 font-semibold'
+                              : 'text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10'
+                          }`}
+                        >
+                          {isClearingMemory ? (
+                            <Loader2
+                              className="w-3.5 h-3.5 animate-spin shrink-0"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                          )}
+                          <span>
+                            {isClearingMemory
+                              ? 'Clearing…'
+                              : confirmResetPending
+                                ? 'Confirm Reset?'
+                                : 'Reset'}
+                          </span>
+                        </button>
 
-                    {confirmResetPending && !isClearingMemory && (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          onCancelResetMemory?.({ restoreFocus: true });
-                        }}
-                        className="w-full flex items-center gap-2.5 px-3.5 py-2 min-h-[36px] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors text-left cursor-pointer"
-                      >
-                        <span>Cancel Reset</span>
-                      </button>
+                        {confirmResetPending && !isClearingMemory && (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              onCancelResetMemory?.({ restoreFocus: true });
+                            }}
+                            className="w-full flex items-center gap-2.5 px-3.5 py-2 min-h-[36px] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors text-left cursor-pointer"
+                          >
+                            <span>Cancel Reset</span>
+                          </button>
+                        )}
+                      </>
                     )}
                   </div>
                 )}

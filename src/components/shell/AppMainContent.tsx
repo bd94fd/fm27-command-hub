@@ -830,6 +830,7 @@ function AppMainContentInner(props: AppMainContentProps) {
                 onRequestImport={handleRequestImport}
                 onTrySampleClub={sampleClubAction}
                 isLoadingSampleClub={isLoadingSampleClub}
+                isColdStartHydrated={isColdStartHydrated}
                 players={players}
                 matches={matches}
                 saveDate={saveDate}
@@ -880,6 +881,7 @@ function AppMainContentInner(props: AppMainContentProps) {
                 onRequestImport={handleRequestImport}
                 onTrySampleClub={sampleClubAction}
                 isLoadingSampleClub={isLoadingSampleClub}
+                isColdStartHydrated={isColdStartHydrated}
                 onAskAnalyst={onAskAnalystPrompt}
                 players={players}
                 matches={matches}
@@ -923,6 +925,7 @@ function AppMainContentInner(props: AppMainContentProps) {
                 onRequestImport={handleRequestImport}
                 onTrySampleClub={sampleClubAction}
                 isLoadingSampleClub={isLoadingSampleClub}
+                isColdStartHydrated={isColdStartHydrated}
                 cases={recruitmentCases}
                 shortlists={shortlists}
                 players={players}
@@ -988,6 +991,7 @@ function AppMainContentInner(props: AppMainContentProps) {
                 onRequestImport={handleRequestImport}
                 onTrySampleClub={sampleClubAction}
                 isLoadingSampleClub={isLoadingSampleClub}
+                isColdStartHydrated={isColdStartHydrated}
                 importCoverage={importCoverage}
                 staff={staff}
                 clubName={
@@ -1016,6 +1020,7 @@ function AppMainContentInner(props: AppMainContentProps) {
                 onRequestImport={handleRequestImport}
                 onTrySampleClub={sampleClubAction}
                 isLoadingSampleClub={isLoadingSampleClub}
+                isColdStartHydrated={isColdStartHydrated}
                 importCoverage={importCoverage}
                 matches={matches}
                 upcomingFixtures={hydratedFmSave?.decodedPayload?.upcomingFixtures}

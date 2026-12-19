@@ -1797,4 +1797,223 @@ describe('AutoSyncWorkspace interactive component tests', () => {
       globalThis.fetch = originalFetch;
     }
   });
+
+  test('R564: tablet widths (768px, 820px, 1023px) show onboarding import errors when collapsed, move them into HubOnboardingCard on Guide expand without duplication, and keep non-Analyst MobileSectionBanner visible', async () => {
+    harness.fetchStub.respondJson('/api/fm27/decode-status', { serverDecodeAvailable: true });
+
+    for (const width of [768, 820, 1023]) {
+      harness.matchMedia.setMatches((query) => {
+        const maxWidthMatch = query.match(/max-width:\s*(\d+)px/);
+        if (maxWidthMatch) return width <= Number(maxWidthMatch[1]);
+        const minWidthMatch = query.match(/min-width:\s*(\d+)px/);
+        if (minWidthMatch) return width >= Number(minWidthMatch[1]);
+        return false;
+      });
+
+      const { unmount } = render(
+        <AutoSyncWorkspace
+          matches={[]}
+          players={[]}
+          currentSaveDate="--"
+          panel="analyst"
+          onAddMatch={() => {}}
+        />,
+      );
+
+      // Trigger a squad-view parse error during onboarding
+      const fileInput = screen.getByLabelText('Import .fm save file or squad view export');
+      const badCsv = new harness.window.File(['col1,col2\nfoo,bar'], 'empty-export.csv', {
+        type: 'text/csv',
+      });
+      fireEvent.change(fileInput, { target: { files: [badCsv] } });
+
+      // Collapsed compact banner shows exactly one alert banner with recovery controls
+      await waitFor(() => {
+        const alerts = screen.getAllByRole('alert');
+        assert.equal(alerts.length, 1, `Expected 1 error banner at ${width}px when collapsed`);
+      });
+      const compactBanner = harness.document.querySelector(
+        '[data-mobile-onboarding-banner="true"]',
+      );
+      assert.ok(compactBanner, `Expected compact onboarding banner at ${width}px`);
+      assert.ok(
+        compactBanner.querySelector('[role="alert"]'),
+        `Expected InlineAiErrorBanner inside compact banner at ${width}px when collapsed`,
+      );
+      assert.ok(screen.getByRole('button', { name: 'View export guide' }));
+
+      // Expanding Guide moves the single error banner into #mobile-onboarding-details without duplicating
+      fireEvent.click(screen.getByRole('button', { name: 'Show save import guide' }));
+      await waitFor(() => {
+        const alerts = screen.getAllByRole('alert');
+        assert.equal(alerts.length, 1, `Expected 1 error banner at ${width}px when expanded`);
+        const details = harness.document.getElementById('mobile-onboarding-details');
+        assert.ok(details?.querySelector('[role="alert"]'));
+        assert.equal(compactBanner.querySelector('[role="alert"]'), null);
+      });
+
+      unmount();
+    }
+
+    // Non-Analyst sub-tab keeps MobileSectionBanner with desktop-shell:hidden (not md:hidden) and working back button
+    harness.matchMedia.setMatches((query) => query.includes('max-width: 1023px'));
+    let homeClicks = 0;
+    const { unmount } = render(
+      <AutoSyncWorkspace
+        matches={[]}
+        players={[]}
+        currentSaveDate="--"
+        panel="finances"
+        onOpenHome={() => {
+          homeClicks += 1;
+        }}
+        onAddMatch={() => {}}
+      />,
+    );
+
+    const backBtn = screen.getByRole('button', { name: /Back to Hub/i });
+    const bannerWrapper = backBtn.closest('div.desktop-shell\\:hidden');
+    assert.ok(
+      bannerWrapper,
+      'Non-Analyst MobileSectionBanner wrapper must use desktop-shell:hidden',
+    );
+    fireEvent.click(backBtn);
+    assert.equal(homeClicks, 1);
+    unmount();
+  });
+
+  test('R564: passing externalFmFile from a non-Analyst Hub panel switches mobileHubView to chat (analyst) before processing', async () => {
+    harness.fetchStub.respondJson('/api/fm27/decode-status', { serverDecodeAvailable: true });
+    const panelChanges: string[] = [];
+    let clearedCount = 0;
+
+    const { rerender, unmount } = render(
+      <AutoSyncWorkspace
+        matches={[]}
+        players={[]}
+        currentSaveDate="--"
+        panel="finances"
+        onPanelChange={(nextPanel) => {
+          panelChanges.push(nextPanel);
+        }}
+        onClearExternalFmFile={() => {
+          clearedCount += 1;
+        }}
+        onAddMatch={() => {}}
+      />,
+    );
+
+    const csvFile = new harness.window.File(['Name,Age\nSam Peeters,22'], 'squad-quick.csv', {
+      type: 'text/csv',
+    });
+
+    rerender(
+      <AutoSyncWorkspace
+        matches={[]}
+        players={[]}
+        currentSaveDate="--"
+        panel="finances"
+        externalFmFile={csvFile}
+        externalFmFileEntryPoint="quick_sync"
+        onPanelChange={(nextPanel) => {
+          panelChanges.push(nextPanel);
+        }}
+        onClearExternalFmFile={() => {
+          clearedCount += 1;
+        }}
+        onAddMatch={() => {}}
+      />,
+    );
+
+    await waitFor(() => {
+      assert.equal(clearedCount, 1);
+      assert.ok(
+        panelChanges.includes('analyst'),
+        `Expected panel switch to analyst, got: ${JSON.stringify(panelChanges)}`,
+      );
+    });
+    unmount();
+  });
+
+  test('R564: AutoSyncWorkspace blocks onboarding_viewed while isLoadingSampleClub is true and renders skeleton while !isColdStartHydrated', async () => {
+    resetUsageSignalStateForTests();
+    resetTelemetryStateForTests();
+    resetActivationFunnelStateForTests();
+    harness.fetchStub.respondJson('/api/fm27/decode-status', { serverDecodeAvailable: true });
+    harness.matchMedia.setMatches((query) => query.includes('max-width: 1023px'));
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r564_autosync_sample_gate' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    try {
+      const { rerender, unmount } = render(
+        <AutoSyncWorkspace
+          matches={[]}
+          players={[]}
+          currentSaveDate="--"
+          panel="analyst"
+          isColdStartHydrated={false}
+          isLoadingSampleClub={true}
+          onAddMatch={() => {}}
+        />,
+      );
+      await act(async () => {
+        await harness.flushMicrotasks(5);
+      });
+      assert.equal(captured.filter((e) => e.event === 'onboarding_viewed').length, 0);
+      assert.equal(
+        harness.document.querySelector('[data-mobile-onboarding-banner="true"]'),
+        null,
+        'Compact onboarding banner copy must not flash while hydration/sample load is pending',
+      );
+      assert.ok(screen.getAllByRole('status', { name: 'Loading Sample Club' }).length >= 1);
+
+      // Even if isColdStartHydrated is true, isLoadingSampleClub=true still suppresses onboarding_viewed
+      rerender(
+        <AutoSyncWorkspace
+          matches={[]}
+          players={[]}
+          currentSaveDate="--"
+          panel="analyst"
+          isColdStartHydrated={true}
+          isLoadingSampleClub={true}
+          onAddMatch={() => {}}
+        />,
+      );
+      await act(async () => {
+        await harness.flushMicrotasks(5);
+      });
+      assert.equal(captured.filter((e) => e.event === 'onboarding_viewed').length, 0);
+
+      // Once sample load clears (e.g. failure recovery), onboarding_viewed fires once
+      rerender(
+        <AutoSyncWorkspace
+          matches={[]}
+          players={[]}
+          currentSaveDate="--"
+          panel="analyst"
+          isColdStartHydrated={true}
+          isLoadingSampleClub={false}
+          onAddMatch={() => {}}
+        />,
+      );
+      await waitFor(() => {
+        assert.equal(captured.filter((e) => e.event === 'onboarding_viewed').length, 1);
+      });
+      unmount();
+    } finally {
+      resetActivationFunnelStateForTests();
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });

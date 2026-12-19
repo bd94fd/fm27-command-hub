@@ -233,7 +233,6 @@ export function CommandHubApp({
     setMobileHomeOpen,
     openMobileHome,
     recentViews,
-    setActiveTab,
     selectTab,
     changeHubPanel,
     changeTacticsSubTab,
@@ -333,6 +332,9 @@ export function CommandHubApp({
     isDemoMode,
   } = campaign;
   const [isLoadingSampleClub, setIsLoadingSampleClub] = useState<boolean>(false);
+  const [settledShareEntryIntent, setSettledShareEntryIntent] = useState<ShareEntryIntent | null>(
+    null,
+  );
   const loadingSampleClubRef = useRef<boolean>(false);
   const handledShareEntryRef = useRef<ShareEntryIntent | null>(null);
   const demoExitRequestIdRef = useRef<number>(0);
@@ -499,13 +501,13 @@ export function CommandHubApp({
     }
   }, [showGlobalToast]);
 
-  // Switch straight to Hub when a .fm save is opened via PWA file_handlers
+  // Switch straight to Hub Analyst when a .fm save is opened via PWA file_handlers
   useEffect(() => {
     if (pwa.launchedFmFile) {
       setMobileHomeOpen(false);
-      setActiveTab('sync');
+      selectTab('sync', 'analyst');
     }
-  }, [pwa.launchedFmFile, setActiveTab, setMobileHomeOpen]);
+  }, [pwa.launchedFmFile, selectTab, setMobileHomeOpen]);
 
   const handleScrollToTop = scrollToTop;
   const handleOpenRecentView = openRecentView;
@@ -782,10 +784,19 @@ export function CommandHubApp({
       action: shareEntryIntent.action,
     });
     if (shareEntryIntent.action === 'try_sample_club') {
-      void handleTrySampleClub();
+      void handleTrySampleClub().finally(() => {
+        setSettledShareEntryIntent(shareEntryIntent);
+      });
     }
     onConsumeShareEntryIntent?.();
   }, [handleTrySampleClub, onConsumeShareEntryIntent, shareEntryIntent]);
+
+  const isPendingSampleClubLoad =
+    !isDemoMode &&
+    (isLoadingSampleClub ||
+      (shareEntryIntent?.action === 'try_sample_club' &&
+        settledShareEntryIntent !== shareEntryIntent));
+  const isOnboardingHydrated = persistence.isColdStartHydrated && !isPendingSampleClubLoad;
 
   const clearDemoModeWorkspace = useCallback(() => {
     exitDemoMode();
@@ -884,9 +895,9 @@ export function CommandHubApp({
       if (meta.clubName) {
         nextClubName = meta.clubName;
         setClubName(meta.clubName);
-      } else if (!hydratedFmSave) {
-        nextClubName = previous.clubName || 'Imported Squad';
-        setClubName((prev) => prev || 'Imported Squad');
+      } else if (!hydratedFmSave || isDemoMode) {
+        nextClubName = (isDemoMode ? undefined : previous.clubName) || 'Imported Squad';
+        setClubName((prev) => (isDemoMode ? 'Imported Squad' : prev || 'Imported Squad'));
       }
       const trimmedDetectedDate =
         typeof meta.detectedDate === 'string' && meta.detectedDate.trim().length > 0
@@ -920,7 +931,7 @@ export function CommandHubApp({
         setWageSpend(previous.wageSpend);
       };
     },
-    [hydratedFmSave, setClubName, setSaveDate, setWageSpend],
+    [hydratedFmSave, isDemoMode, setClubName, setSaveDate, setWageSpend],
   );
 
   const { confirmResetPending, isClearing, requestClear, cancelClear, resetStatusMessage } =
@@ -1071,7 +1082,7 @@ export function CommandHubApp({
       e.target.value = '';
       if (!picked) return;
       setMobileHomeOpen(false);
-      selectTab('sync');
+      selectTab('sync', 'analyst');
       setQuickPickedFmFile(picked);
     },
     [selectTab, setMobileHomeOpen],
@@ -1080,7 +1091,7 @@ export function CommandHubApp({
   const handleMobileQuickSyncClick = useCallback(() => {
     if (getBackgroundSyncStatus()) {
       setMobileHomeOpen(false);
-      selectTab('sync');
+      selectTab('sync', 'analyst');
       return;
     }
     quickFmFileInputRef.current?.click();
@@ -1345,7 +1356,7 @@ export function CommandHubApp({
               squadCount={players.length}
               matchCount={matches.length}
               staffCount={staff.length}
-              hasData={!isDemoMode && (players.length > 0 || recruitmentCases.length > 0)}
+              hasData={players.length > 0 || recruitmentCases.length > 0}
               isDemoMode={isDemoMode}
               isMenuOpen={showMoreSheet}
               confirmResetPending={confirmResetPending}
@@ -1433,9 +1444,9 @@ export function CommandHubApp({
               hasManualMatches={hasManualMatches}
               manualMatchCount={manualMatchCount}
               isRestoredFromMemory={isRestoredFromMemory}
-              isColdStartHydrated={persistence.isColdStartHydrated}
+              isColdStartHydrated={isOnboardingHydrated}
               isDemoMode={isDemoMode}
-              isLoadingSampleClub={isLoadingSampleClub}
+              isLoadingSampleClub={isPendingSampleClubLoad}
               showMobileDetails={showMobileDetails}
               players={players}
               staff={staff}
