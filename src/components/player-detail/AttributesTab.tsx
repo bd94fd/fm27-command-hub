@@ -11,6 +11,7 @@ import type { FormTrend } from '../../types/fmSave';
 import { LabeledSelect } from '../form/FormField';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
+import { ToggleButton } from '../ToggleButton';
 import { MISSING_VALUE } from '../../utils/formatting';
 
 export type MobileAttrGroup = 'all' | 'primary' | 'mental' | 'physical';
@@ -256,9 +257,9 @@ export function AttributesTab({
             { id: 'physical', label: 'Phys' },
           ] as const
         ).map((grp) => (
-          <button
+          <ToggleButton
             key={grp.id}
-            type="button"
+            pressed={mobileAttrGroup === grp.id}
             onClick={() => onMobileAttrGroupChange(grp.id)}
             className={`min-h-[44px] desktop-shell:min-h-[36px] rounded-lg text-xs font-semibold transition cursor-pointer ${
               mobileAttrGroup === grp.id
@@ -267,7 +268,7 @@ export function AttributesTab({
             }`}
           >
             {grp.label}
-          </button>
+          </ToggleButton>
         ))}
       </div>
 

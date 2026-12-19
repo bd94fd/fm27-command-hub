@@ -19,6 +19,7 @@ import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
 import { subscribeCrossTabStore } from '../services/crossTabSync';
 import { describeFm27RoleBrief, filterMeaningfulInstructions } from '../utils/squadPlannerHelper';
+import { ToggleButton } from './ToggleButton';
 import {
   buildTacticOverrideKey,
   clearTacticRoleOverrides,
@@ -286,9 +287,9 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
           {savedTactics.length > 1 && (
             <div className="inline-flex rounded-lg border border-slate-800 bg-slate-950 p-0.5 type-meta">
               {savedTactics.slice(0, 3).map((tac, idx) => (
-                <button
+                <ToggleButton
                   key={`${tac.name}-${idx}`}
-                  type="button"
+                  pressed={selectedTacticIdx === idx}
                   onClick={() => {
                     setSelectedTacticIdx(idx);
                     setSelectedSlotIdx(null);
@@ -300,7 +301,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
                   }`}
                 >
                   Slot {idx + 1}
-                </button>
+                </ToggleButton>
               ))}
             </div>
           )}
@@ -337,8 +338,8 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
             {totalTeamInstr > 0 ? `${totalTeamInstr} active` : 'Standard defaults'})
           </span>
           <div className="inline-flex rounded-lg border border-slate-800 bg-slate-950 p-0.5">
-            <button
-              type="button"
+            <ToggleButton
+              pressed={phaseView === 'ip'}
               onClick={() => setPhaseView('ip')}
               className={`min-h-[44px] desktop-shell:min-h-[30px] px-3 rounded-md type-meta font-semibold transition-colors ${
                 phaseView === 'ip'
@@ -347,9 +348,9 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
               }`}
             >
               IP Roles ({blueprint.inPossessionFormation})
-            </button>
-            <button
-              type="button"
+            </ToggleButton>
+            <ToggleButton
+              pressed={phaseView === 'oop'}
               onClick={() => setPhaseView('oop')}
               className={`min-h-[44px] desktop-shell:min-h-[30px] px-3 rounded-md type-meta font-semibold transition-colors ${
                 phaseView === 'oop'
@@ -358,7 +359,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
               }`}
             >
               OOP Roles ({blueprint.outOfPossessionFormation})
-            </button>
+            </ToggleButton>
           </div>
         </div>
 
@@ -533,9 +534,9 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
                 slot.oopRoleSource === 'fingerprint_matched';
 
               return (
-                <button
+                <ToggleButton
                   key={`${slot.position}-${slot.playerUid ?? idx}`}
-                  type="button"
+                  pressed={isSelected}
                   onClick={() => setSelectedSlotIdx((curr) => (curr === idx ? null : idx))}
                   className={`text-left rounded-lg border p-3 transition-colors space-y-1 ${
                     isSelected
@@ -603,7 +604,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
                     </span>
                     {slot.lastMatchMinutes != null && <span>{slot.lastMatchMinutes}m played</span>}
                   </div>
-                </button>
+                </ToggleButton>
               );
             })}
           </div>
@@ -706,9 +707,9 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
                               {activeStarter.ipRoleCandidates.map((cand) => {
                                 const active = cand.name === ipRole;
                                 return (
-                                  <button
+                                  <ToggleButton
                                     key={cand.name}
-                                    type="button"
+                                    pressed={active}
                                     onClick={() =>
                                       handleConfirmRole(activeStarter, 'ip', cand.name)
                                     }
@@ -720,7 +721,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
                                   >
                                     {cand.name}{' '}
                                     <span className="font-mono opacity-75">{cand.fitPct}%</span>
-                                  </button>
+                                  </ToggleButton>
                                 );
                               })}
                             </div>
@@ -806,9 +807,9 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
                               {activeStarter.oopRoleCandidates.map((cand) => {
                                 const active = cand.name === oopRole;
                                 return (
-                                  <button
+                                  <ToggleButton
                                     key={cand.name}
-                                    type="button"
+                                    pressed={active}
                                     onClick={() =>
                                       handleConfirmRole(activeStarter, 'oop', cand.name)
                                     }
@@ -820,7 +821,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
                                   >
                                     {cand.name}{' '}
                                     <span className="font-mono opacity-75">{cand.fitPct}%</span>
-                                  </button>
+                                  </ToggleButton>
                                 );
                               })}
                             </div>

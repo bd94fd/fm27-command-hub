@@ -6,6 +6,7 @@ import {
   SquadColumnId,
   SquadViewPreset,
 } from '../../utils/squadViewHelpers';
+import { ToggleButton } from '../ToggleButton';
 
 interface SquadColumnsPickerProps {
   columnsOpen: boolean;
@@ -53,9 +54,9 @@ export const SquadColumnsPicker: React.FC<SquadColumnsPickerProps> = ({
               const meta = SQUAD_COLUMNS[colId];
               const checked = activeColumns.includes(colId);
               return (
-                <button
+                <ToggleButton
                   key={colId}
-                  type="button"
+                  pressed={checked}
                   onClick={() => handleToggleColumn(colId)}
                   className={`target-min inline-flex items-center justify-center px-2 py-1 rounded-md type-meta font-medium border transition cursor-pointer ${
                     checked
@@ -63,9 +64,9 @@ export const SquadColumnsPicker: React.FC<SquadColumnsPickerProps> = ({
                       : 'bg-slate-100 dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  {checked ? '✓ ' : '+ '}
+                  <span aria-hidden="true">{checked ? '✓ ' : '+ '}</span>
                   {meta.shortLabel}
-                </button>
+                </ToggleButton>
               );
             })}
           </div>

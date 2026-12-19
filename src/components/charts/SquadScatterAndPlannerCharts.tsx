@@ -2,6 +2,7 @@ import React, { useId, useMemo, useState } from 'react';
 import { ArrowLeftRight } from 'lucide-react';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
+import { ToggleButton } from '../ToggleButton';
 import type { SemanticTone } from '../../design/statusTokens';
 import type { PlayerRecord } from '../../types/fm27';
 import { getTabPanelProps } from '../../hooks/useRovingTablist';
@@ -434,9 +435,9 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
         <div className="flex flex-wrap gap-1.5">
           {SCATTER_PRESETS.map((p) => (
-            <button
+            <ToggleButton
               key={p.key}
-              type="button"
+              pressed={activePreset === p.key}
               onClick={() => applyPreset(p.key)}
               className={`min-h-[44px] desktop-shell:min-h-[34px] px-3 rounded-lg text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
                 activePreset === p.key
@@ -445,15 +446,15 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
               }`}
             >
               {p.label}
-            </button>
+            </ToggleButton>
           ))}
         </div>
 
         <div className="flex flex-wrap gap-1">
           {(['ALL', 'GK', 'DEF', 'MID', 'FWD'] as const).map((g) => (
-            <button
+            <ToggleButton
               key={g}
-              type="button"
+              pressed={posGroup === g}
               onClick={() => setPosGroup(g)}
               className={`min-h-[44px] desktop-shell:min-h-[32px] px-3 rounded-lg text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
                 posGroup === g
@@ -462,7 +463,7 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
               }`}
             >
               {g}
-            </button>
+            </ToggleButton>
           ))}
         </div>
       </div>
@@ -1269,8 +1270,8 @@ export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps>
 
             {canFilterXi && (
               <div className="inline-flex rounded-lg border surface-recessed p-0.5 self-start shrink-0">
-                <button
-                  type="button"
+                <ToggleButton
+                  pressed={effectiveScope === 'xi'}
                   onClick={() => setPlannerScope('xi')}
                   className={`px-3 py-1 rounded-md type-meta font-semibold transition-colors ${
                     effectiveScope === 'xi'
@@ -1279,9 +1280,9 @@ export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps>
                   }`}
                 >
                   Active XI ({xiFilteredSlots.length})
-                </button>
-                <button
-                  type="button"
+                </ToggleButton>
+                <ToggleButton
+                  pressed={effectiveScope === 'all'}
                   onClick={() => setPlannerScope('all')}
                   className={`px-3 py-1 rounded-md type-meta font-semibold transition-colors ${
                     effectiveScope === 'all'
@@ -1290,7 +1291,7 @@ export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps>
                   }`}
                 >
                   All Positions ({seasonSlots.length})
-                </button>
+                </ToggleButton>
               </div>
             )}
           </div>
@@ -1302,9 +1303,9 @@ export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps>
                 const isSelected = activeSeason === offset;
                 const count = seasonCountMap.get(offset) || 0;
                 return (
-                  <button
+                  <ToggleButton
                     key={offset}
-                    type="button"
+                    pressed={isSelected}
                     onClick={() => setSelectedSeason(offset)}
                     className={`rounded-md border px-3 py-1 type-meta font-medium transition-colors ${
                       isSelected
@@ -1314,7 +1315,7 @@ export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps>
                   >
                     {formatSquadPlannerSeasonLabel(offset)}{' '}
                     <span className="font-mono type-meta">({count})</span>
-                  </button>
+                  </ToggleButton>
                 );
               })}
             </div>

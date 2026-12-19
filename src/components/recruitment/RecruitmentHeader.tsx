@@ -5,6 +5,7 @@ import { MobileSummaryBar } from '../mobile/MobileSummaryBar';
 import { InlineMetricStrip, type InlineMetricItem } from '../shell/InlineMetricStrip';
 import { WorkspaceHeaderRow } from '../shell/WorkspaceViewShell';
 import { SectionHeading } from '../ui/SectionHeading';
+import { ToggleButton } from '../ToggleButton';
 import { useCurrency } from '../../context/CurrencyContext';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { MISSING_VALUE, formatExactWeeklyWage } from '../../utils/formatting';
@@ -549,8 +550,8 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
             )}
             {youthReservesCount > 0 && (
               <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-950 border border-slate-800">
-                <button
-                  type="button"
+                <ToggleButton
+                  pressed={!includeYouthInAudit}
                   onClick={() => setIncludeYouthInAudit(false)}
                   className={`min-h-[38px] desktop-shell:min-h-[36px] px-2 py-1 rounded-md type-meta font-semibold transition cursor-pointer whitespace-nowrap ${
                     !includeYouthInAudit
@@ -559,9 +560,9 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
                   }`}
                 >
                   First Team ({firstTeamPlayers.length})
-                </button>
-                <button
-                  type="button"
+                </ToggleButton>
+                <ToggleButton
+                  pressed={includeYouthInAudit}
                   onClick={() => setIncludeYouthInAudit(true)}
                   className={`min-h-[38px] desktop-shell:min-h-[36px] px-2 py-1 rounded-md type-meta font-semibold transition cursor-pointer whitespace-nowrap ${
                     includeYouthInAudit
@@ -570,7 +571,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
                   }`}
                 >
                   All Squad ({players.length})
-                </button>
+                </ToggleButton>
               </div>
             )}
           </div>

@@ -21,6 +21,7 @@ import {
 import { SQUAD_SORT_CATEGORIES, getSortOptionsForCategory } from '../../utils/squadSortCatalog';
 import type { ListDisplayMode } from './squadTableConfig';
 import { useAutoCenterActiveChip } from '../../hooks/useMobileSwipeNav';
+import { ToggleButton } from '../ToggleButton';
 
 interface SquadListToolbarProps {
   youthReservesCount: number;
@@ -113,8 +114,8 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
           </div>
 
           <div className="inline-flex items-center p-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg shrink-0 sm:order-last lg:ml-auto">
-            <button
-              type="button"
+            <ToggleButton
+              pressed={displayMode === 'cards'}
               aria-label="Compact card view"
               title="Compact card view"
               onClick={() => {
@@ -127,10 +128,10 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              <LayoutList className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
+              <LayoutList className="w-3.5 h-3.5" aria-hidden="true" />
+            </ToggleButton>
+            <ToggleButton
+              pressed={displayMode === 'table'}
               aria-label="Table view"
               title="Table view (frozen player column)"
               onClick={() => {
@@ -143,8 +144,8 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              <Table2 className="w-3.5 h-3.5" />
-            </button>
+              <Table2 className="w-3.5 h-3.5" aria-hidden="true" />
+            </ToggleButton>
           </div>
         </div>
 
@@ -173,9 +174,9 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
                     { id: 'ALL', label: `All (${players.length})` },
                   ] as const
                 ).map((opt) => (
-                  <button
+                  <ToggleButton
                     key={opt.id}
-                    type="button"
+                    pressed={squadUnitFilter === opt.id}
                     onClick={() => setSquadUnitFilter(opt.id)}
                     className={`min-h-[36px] desktop-shell:min-h-[30px] px-2 py-1 type-meta font-semibold rounded-md transition whitespace-nowrap cursor-pointer ${
                       squadUnitFilter === opt.id
@@ -184,7 +185,7 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
                     }`}
                   >
                     {opt.label}
-                  </button>
+                  </ToggleButton>
                 ))}
               </div>
             </>
@@ -301,10 +302,9 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
           {SQUAD_VIEW_PRESETS.map((preset) => {
             const isActive = preset.id === activePresetId;
             return (
-              <button
+              <ToggleButton
                 key={preset.id}
-                type="button"
-                aria-pressed={isActive}
+                pressed={isActive}
                 data-active-chip={isActive ? 'true' : undefined}
                 title={preset.description}
                 onClick={() => setActivePresetId(preset.id)}
@@ -320,7 +320,7 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
                     ({activeColumnCount})
                   </span>
                 )}
-              </button>
+              </ToggleButton>
             );
           })}
         </div>
