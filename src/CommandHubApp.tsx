@@ -683,18 +683,20 @@ export function CommandHubApp({
     [clearJourneyReport, setSelectedPlayer, setSelectedStaff],
   );
 
-  const clearPersistenceFlags = useCallback(() => {
+  const resetImportBaselineRef = useRef<(() => void) | null>(null);
+
+  const clearStatusBanners = useCallback(() => {
     setIsRestoredFromMemory(false);
     setStorageWarningOpen(false);
     setCrossTabConflict(null);
-    setRecoveryPreview(null);
+    resetImportBaselineRef.current?.();
   }, []);
 
   const resetWorkspaceForClear = useCallback(() => {
     clearCampaign();
     updateImportedScoutingTargets([]);
-    clearPersistenceFlags();
-  }, [clearCampaign, clearPersistenceFlags, updateImportedScoutingTargets]);
+    clearStatusBanners();
+  }, [clearCampaign, clearStatusBanners, updateImportedScoutingTargets]);
 
   const persistence = useSavePersistence({
     snapshot: snapshotToPersist,
@@ -727,13 +729,6 @@ export function CommandHubApp({
     },
   });
 
-  const handleLoadLatestTabState = useCallback(() => {
-    setRecoveryPreview(null);
-    void persistence.loadLatestFromStorage().then((loaded) => {
-      if (loaded) showGlobalToast('Loaded latest changes from your other tab.', 'info');
-    });
-  }, [persistence, showGlobalToast]);
-
   const handleKeepLocalTabState = useCallback(() => {
     void persistence.forceKeepLocal().then((saved) => {
       if (saved) showGlobalToast('Kept local edits as the latest saved version.');
@@ -755,7 +750,7 @@ export function CommandHubApp({
       captureEvent('sample_club_loaded', { player_count: fixture.players.length });
       updateImportedScoutingTargets([]);
       resetTransientWorkspaceState();
-      clearPersistenceFlags();
+      clearStatusBanners();
       showGlobalToast(
         `Loaded sample club ${fixture.clubName} (${fixture.players.length} players) — Demo Mode active.`,
       );
@@ -768,7 +763,7 @@ export function CommandHubApp({
       setIsLoadingSampleClub(false);
     }
   }, [
-    clearPersistenceFlags,
+    clearStatusBanners,
     enterDemoMode,
     persistence,
     resetTransientWorkspaceState,
@@ -824,7 +819,7 @@ export function CommandHubApp({
     const exitId = ++demoExitRequestIdRef.current;
     persistence.pauseAutosave();
     clearDemoModeWorkspace();
-    clearPersistenceFlags();
+    clearStatusBanners();
     void persistence.loadLatestFromStorage({ fromDemoExit: true }).then((restored) => {
       if (demoExitRequestIdRef.current !== exitId) return;
       showGlobalToast(
@@ -833,50 +828,62 @@ export function CommandHubApp({
           : 'Exited Demo Mode — workspace reset to clean state.',
       );
     });
-  }, [clearDemoModeWorkspace, clearPersistenceFlags, persistence, showGlobalToast]);
+  }, [clearDemoModeWorkspace, clearStatusBanners, persistence, showGlobalToast]);
 
-  const { applyDecodedSave, rollbackInterimSave, confirmPartialRecovery } = useFmSaveImport({
-    players,
-    staff,
-    matches,
-    saveDate,
-    nextFixture,
-    leagueStandingSub,
-    wageSpend,
-    balance,
-    hydratedFmSave,
-    isDemoMode,
-    onExitDemoForRealImport: handleExitDemoForRealImport,
-    onResetTransientState: resetTransientWorkspaceState,
-    setPlayers,
-    setStaff,
-    setMatches,
-    setSaveDate,
-    setNextFixture,
-    setLeagueStandingSub,
-    setWageSpend,
-    setBalance,
-    setHydratedFmSave,
-    setSnapshotResetNonce,
-    setLatestJourneyReport,
-    setHasUnreadJourneyDiff,
-    onOpenJourneyDiff: handleOpenJourneyDiffFromToast,
-    setBackgroundSyncStatus,
-    onRecoveryPreviewChange: setRecoveryPreview,
-    showGlobalToast,
-    pauseAutosave: persistence.pauseAutosave,
-    resumeAutosave: persistence.resumeAutosave,
-    cancelPendingRestore: persistence.cancelPendingRestore,
-    journeyPromiseRef,
-  });
+  const { applyDecodedSave, rollbackInterimSave, confirmPartialRecovery, resetImportBaseline } =
+    useFmSaveImport({
+      players,
+      staff,
+      matches,
+      saveDate,
+      nextFixture,
+      leagueStandingSub,
+      wageSpend,
+      balance,
+      hydratedFmSave,
+      isDemoMode,
+      onExitDemoForRealImport: handleExitDemoForRealImport,
+      onResetTransientState: resetTransientWorkspaceState,
+      setPlayers,
+      setStaff,
+      setMatches,
+      setSaveDate,
+      setNextFixture,
+      setLeagueStandingSub,
+      setWageSpend,
+      setBalance,
+      setHydratedFmSave,
+      setSnapshotResetNonce,
+      setLatestJourneyReport,
+      setHasUnreadJourneyDiff,
+      onOpenJourneyDiff: handleOpenJourneyDiffFromToast,
+      setBackgroundSyncStatus,
+      onRecoveryPreviewChange: setRecoveryPreview,
+      showGlobalToast,
+      pauseAutosave: persistence.pauseAutosave,
+      resumeAutosave: persistence.resumeAutosave,
+      cancelPendingRestore: persistence.cancelPendingRestore,
+      journeyPromiseRef,
+    });
+  resetImportBaselineRef.current = resetImportBaseline;
+
+  const handleLoadLatestTabState = useCallback(() => {
+    resetImportBaseline();
+    void persistence.loadLatestFromStorage().then((loaded) => {
+      if (loaded) showGlobalToast('Loaded latest changes from your other tab.', 'info');
+    });
+  }, [persistence, resetImportBaseline, showGlobalToast]);
 
   const handleRetryPartialRecovery = () => {
     const file = recoveryPreview?.file ?? null;
-    setRecoveryPreview(null);
     setMobileHomeOpen(false);
     selectTab('sync', 'analyst');
-    if (file) setQuickPickedFmFile(file);
-    else quickFmFileInputRef.current?.click();
+    if (file) {
+      setRecoveryPreview(null);
+      setQuickPickedFmFile(file);
+    } else {
+      quickFmFileInputRef.current?.click();
+    }
   };
 
   const { summary, playerBasicWeekly, manualMatchCount, hasManualMatches, clubName, managerName } =
@@ -1011,7 +1018,7 @@ export function CommandHubApp({
 
       setIsRestoredFromMemory(true);
       setStorageWarningOpen(false);
-      setRecoveryPreview(null);
+      resetImportBaseline();
       persistence.syncKnownRevision();
       showGlobalToast(`Restored campaign snapshot (${result.state.players.length} players)`);
     },
@@ -1080,6 +1087,7 @@ export function CommandHubApp({
       const picked = e.target.files?.[0] ?? null;
       e.target.value = '';
       if (!picked) return;
+      setRecoveryPreview(null);
       setMobileHomeOpen(false);
       selectTab('sync', 'analyst');
       setQuickPickedFmFile(picked);

@@ -1336,4 +1336,175 @@ test('R577: useFmSaveImport hook wrapper forwards confirmPartialRecovery and rol
   assert.equal(hook.confirmPartialRecovery(), true);
   assert.equal(resumeCalls, 1);
   assert.ok(toasts.some((t) => /Kept /i.test(t)));
+
+  // resetImportBaseline clears baseline and recovery preview cleanly
+  await hook.applyDecodedSave({
+    ...makeDecodedPayload('Liverpool', 'Mohamed Salah', '15/03/2027'),
+    checkpointStage: 'stage_1_squad',
+  });
+  assert.ok(hook.preSyncBaselineRef.current);
+  hook.resetImportBaseline();
+  assert.equal(hook.preSyncBaselineRef.current, null);
+  assert.equal(hook.rollbackInterimSave('cancel'), false);
+});
+
+test('R577 follow-up: streaming interim checkpoint with checkpointStage stays normal interim, stale checkpoint cannot overwrite partial recovery, confirmPartialRecovery flushes autosave, and resetImportBaseline invalidates epochs', async () => {
+  const { state, toasts, controller, preSyncBaselineRef } = makeHarness();
+  const previewStates: Array<{
+    checkpointStage: string;
+    file: File | null;
+    previousClubName: string | null;
+  } | null> = [];
+  const resumeCalls: Array<{ flush?: boolean } | undefined> = [];
+  const importEpochRef = { current: 0 };
+
+  const depsRef: { current: FmSaveImportDeps } = {
+    current: {
+      get players() {
+        return state.players;
+      },
+      get staff() {
+        return state.staff;
+      },
+      get matches() {
+        return state.matches;
+      },
+      get saveDate() {
+        return state.saveDate;
+      },
+      get nextFixture() {
+        return state.nextFixture;
+      },
+      get leagueStandingSub() {
+        return state.leagueStandingSub;
+      },
+      get wageSpend() {
+        return state.wageSpend;
+      },
+      get balance() {
+        return state.balance;
+      },
+      get hydratedFmSave() {
+        return state.hydratedFmSave;
+      },
+      isDemoMode: false,
+      setPlayers: (next) => {
+        state.players = typeof next === 'function' ? next(state.players) : next;
+      },
+      setStaff: (next) => {
+        state.staff = typeof next === 'function' ? next(state.staff) : next;
+      },
+      setMatches: (next) => {
+        state.matches = typeof next === 'function' ? next(state.matches) : next;
+      },
+      setSaveDate: (next) => {
+        state.saveDate = typeof next === 'function' ? next(state.saveDate) : next;
+      },
+      setNextFixture: (next) => {
+        state.nextFixture = typeof next === 'function' ? next(state.nextFixture) : next;
+      },
+      setLeagueStandingSub: (next) => {
+        state.leagueStandingSub = typeof next === 'function' ? next(state.leagueStandingSub) : next;
+      },
+      setWageSpend: (next) => {
+        state.wageSpend = typeof next === 'function' ? next(state.wageSpend) : next;
+      },
+      setBalance: (next) => {
+        state.balance = typeof next === 'function' ? next(state.balance) : next;
+      },
+      setHydratedFmSave: (next) => {
+        state.hydratedFmSave = typeof next === 'function' ? next(state.hydratedFmSave) : next;
+      },
+      setSnapshotResetNonce: () => {},
+      setLatestJourneyReport: () => {},
+      setBackgroundSyncStatus: (status) => {
+        state.backgroundSyncStatus = status;
+      },
+      onRecoveryPreviewChange: (preview) => {
+        previewStates.push(preview);
+      },
+      showGlobalToast: (msg) => {
+        toasts.push(msg);
+      },
+      pauseAutosave: () => {},
+      resumeAutosave: (opts) => {
+        resumeCalls.push(opts);
+      },
+    },
+  };
+
+  assert.ok(controller);
+  const ctrl = createFmSaveImportController(
+    depsRef,
+    preSyncBaselineRef,
+    { current: null },
+    importEpochRef,
+  );
+
+  // 1. Live streaming interim checkpoint carrying checkpointStage must NOT enter partial recovery preview
+  await ctrl.applyDecodedSave(
+    {
+      ...makeDecodedPayload('Arsenal', 'Bukayo Saka', '14/03/2027'),
+      checkpointStage: 'stage_1_squad',
+    },
+    { isInterimCheckpoint: true },
+  );
+  assert.equal(
+    previewStates.at(-1),
+    null,
+    'streaming interim checkpoint must not show recovery banner',
+  );
+  assert.match(toasts.at(-1) ?? '', /finishing fixtures & stats in background/);
+  assert.doesNotMatch(toasts.at(-1) ?? '', /Partial .* preview/);
+
+  // 2. Stale unawaited onCheckpoint superseded by isPartialRecovery must NOT overwrite recovered state or banner.
+  // Starting both in the same tick gives both the same callEpoch; recovery resolves first and bumps importEpochRef,
+  // so the stale checkpoint resolving second must be dropped instead of overwriting Liverpool or clearing the banner.
+  const sourceFile = new File([new Uint8Array([1, 2])], 'recovered.fm');
+  const recoveryPromise = ctrl.applyDecodedSave(
+    {
+      ...makeDecodedPayload('Liverpool', 'Mohamed Salah', '16/03/2027'),
+      checkpointStage: 'stage_2_staff_tactics',
+    },
+    { isPartialRecovery: true, sourceFile },
+  );
+  const staleCheckpointPromise = ctrl.applyDecodedSave(
+    {
+      ...makeDecodedPayload('Chelsea', 'Cole Palmer', '15/03/2027'),
+      checkpointStage: 'stage_1_squad',
+    },
+    { isInterimCheckpoint: true },
+  );
+  await Promise.all([recoveryPromise, staleCheckpointPromise]);
+  assert.equal(state.hydratedFmSave?.decodedPayload?.meta?.clubName, 'Liverpool');
+  assert.equal(previewStates.at(-1)?.checkpointStage, 'stage_2_staff_tactics');
+  assert.equal(previewStates.at(-1)?.file, sourceFile);
+
+  // 3. confirmPartialRecovery outside Demo Mode requests a persistence flush via resumeAutosave({ flush: true })
+  assert.equal(ctrl.confirmPartialRecovery(), true);
+  assert.deepEqual(resumeCalls.at(-1), { flush: true });
+
+  // 4. resetImportBaseline clears preSyncBaselineRef, invalidates in-flight epochs, and clears recoveryPreview
+  const inflightInterim = ctrl.applyDecodedSave(
+    {
+      ...makeDecodedPayload('Everton', 'Jordan Pickford', '17/03/2027'),
+      checkpointStage: 'stage_1_squad',
+    },
+    { isInterimCheckpoint: true },
+  );
+  assert.ok(preSyncBaselineRef.current);
+  ctrl.resetImportBaseline();
+  assert.equal(preSyncBaselineRef.current, null);
+  assert.equal(previewStates.at(-1), null);
+  await inflightInterim;
+  assert.equal(
+    state.hydratedFmSave?.decodedPayload?.meta?.clubName,
+    'Liverpool',
+    'in-flight interim checkpoint must be dropped after resetImportBaseline',
+  );
+  assert.equal(
+    ctrl.rollbackInterimSave('cancel'),
+    false,
+    'subsequent cancel rollback must be a no-op once baseline was reset',
+  );
 });

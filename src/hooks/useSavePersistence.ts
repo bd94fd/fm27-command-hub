@@ -231,7 +231,7 @@ export interface SavePersistence {
   /** Stops an in-flight IndexedDB read from applying over a save the user just cleared. */
   cancelPendingRestore: () => void;
   pauseAutosave: () => void;
-  resumeAutosave: () => void;
+  resumeAutosave: (options?: { flush?: boolean }) => void;
   /** Conflict recovery or Demo Mode exit: load the latest saved revision from storage. */
   loadLatestFromStorage: (options?: LoadLatestFromStorageOptions) => Promise<boolean>;
   /** Conflict recovery: overwrite storage with local edits under a new monotonic revision. */
@@ -271,6 +271,7 @@ async function readLatestPersistedCampaign(): Promise<FmHubPersistedState | null
 export function useSavePersistence(options: SavePersistenceOptions): SavePersistence {
   const { snapshot, isDemoMode = false } = options;
   const [coldStartPhase, setColdStartPhase] = useState<ColdStartPhase>('hydrating');
+  const [autosaveFlushNonce, setAutosaveFlushNonce] = useState(0);
   const coldStartPhaseRef = useRef<ColdStartPhase>('hydrating');
   const restoreRequestIdRef = useRef(0);
   const coldStartHadSavedRef = useRef(false);
@@ -328,8 +329,12 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
     autosavePausedRef.current = true;
     clearPendingTimer();
   }, [clearPendingTimer]);
-  const resumeAutosave = useCallback(() => {
+  const resumeAutosave = useCallback((options?: { flush?: boolean }) => {
     autosavePausedRef.current = false;
+    if (options?.flush) {
+      pendingHydrationEditRef.current = true;
+      setAutosaveFlushNonce((n) => n + 1);
+    }
   }, []);
   const syncKnownRevision = useCallback((revision?: number) => {
     campaignMessageRequestIdRef.current += 1;
@@ -488,9 +493,11 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
     const mountRequestId = ++restoreRequestIdRef.current;
     const isColdStartStale = () =>
       coldStartPhaseRef.current === 'superseded' || restoreRequestIdRef.current !== mountRequestId;
-    const takePendingMessage = () => {
+    const settlePending = (hasSave: boolean) => {
       const msg = pendingCrossTabMessageRef.current;
       pendingCrossTabMessageRef.current = null;
+      transitionColdStart('ready', hasSave);
+      if (msg) handleCampaignCrossTabMessageRef.current?.(msg);
       return msg;
     };
     const saved = loadPersistedFmState();
@@ -516,18 +523,12 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
       })
       .then((activeSnapshot) => {
         if (!effectActive || isColdStartStale()) return;
-        const pendingMessage = takePendingMessage();
-        if (pendingMessage) {
-          transitionColdStart('ready', hasPersistedContent(activeSnapshot));
-          handleCampaignCrossTabMessageRef.current?.(pendingMessage);
-          if (pendingMessage.action === 'clear') return;
-        } else if (hasLocalSaved && isIdleWithEmptyLocalStorage()) {
+        if (!pendingCrossTabMessageRef.current && hasLocalSaved && isIdleWithEmptyLocalStorage()) {
           transitionColdStart('ready', false);
           reconcileExternalClear(() => effectActive);
           return;
-        } else {
-          transitionColdStart('ready', hasPersistedContent(activeSnapshot));
         }
+        if (settlePending(hasPersistedContent(activeSnapshot))?.action === 'clear') return;
         if (isColdStartStale()) return;
         void loadColdStartJourneyReport({
           isCancelled: isColdStartStale,
@@ -541,11 +542,7 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
           scope: 'save_persistence.idb_restore',
           stage: 'cold_start',
         });
-        const pendingMessage = takePendingMessage();
-        transitionColdStart('ready', hasLocalSaved);
-        if (pendingMessage) {
-          handleCampaignCrossTabMessageRef.current?.(pendingMessage);
-        }
+        settlePending(hasLocalSaved);
       });
 
     return () => {
@@ -801,6 +798,7 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
     snapshot,
     isDemoMode,
     coldStartPhase,
+    autosaveFlushNonce,
     advanceKnownRevision,
     clearPendingTimer,
     persistSnapshot,
