@@ -195,7 +195,7 @@ export function getFootballSeasonLabel(dateStr: string): string {
   return deriveFootballSeasonLabel(dateStr);
 }
 
-export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
+const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
   matches,
   upcomingFixtures = null,
   leagueStanding = null,
@@ -1310,3 +1310,5 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
     </div>
   );
 };
+
+export const MatchLogArchive = React.memo(MatchLogArchiveInner);

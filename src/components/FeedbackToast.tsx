@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
-import type { FeedbackMessage } from '../utils/feedbackBus';
+import { subscribeFeedback, type FeedbackMessage } from '../utils/feedbackBus';
 
 interface FeedbackToastProps {
   message: FeedbackMessage | null;
@@ -162,3 +162,19 @@ export const FeedbackToast: React.FC<FeedbackToastProps> = ({ message, onDismiss
     </div>
   );
 };
+
+/**
+ * Isolated toast host that subscribes directly to the feedback bus so toast
+ * notifications never trigger re-renders in CommandHubApp or active workspaces.
+ */
+export const FeedbackToastHost: React.FC = React.memo(function FeedbackToastHost() {
+  const [feedbackMessage, setFeedbackMessage] = useState<FeedbackMessage | null>(null);
+
+  useEffect(() => subscribeFeedback(setFeedbackMessage), []);
+
+  const handleDismiss = useCallback((id: number) => {
+    setFeedbackMessage((prev) => (prev && prev.id === id ? null : prev));
+  }, []);
+
+  return <FeedbackToast message={feedbackMessage} onDismiss={handleDismiss} />;
+});

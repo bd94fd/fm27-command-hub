@@ -174,7 +174,7 @@ const StaffMetrics: React.FC<{ kpi: StaffKpiSummary; inline?: boolean }> = ({ kp
   );
 };
 
-export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
+const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
   onRequestImport,
   onTrySampleClub,
   isLoadingSampleClub = false,
@@ -912,3 +912,5 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
     </WorkspaceViewShell>
   );
 };
+
+export const StaffDirectory = React.memo(StaffDirectoryInner);

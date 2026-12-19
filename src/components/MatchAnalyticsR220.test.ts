@@ -169,9 +169,12 @@ test('R220: App.tsx wires handleUpdateMatch with feedback.success and handleDele
   const app = read('src/CommandHubApp.tsx');
   const mainContent = read('src/components/shell/AppMainContent.tsx');
 
-  assert.match(app, /const handleUpdateMatch = \(updatedMatch: MatchLogEntry\)/);
+  assert.match(
+    app,
+    /const handleUpdateMatch = (?:useCallback\(\s*)?\(updatedMatch: MatchLogEntry\)/,
+  );
   assert.match(app, /feedback\.success\(`Updated match vs \$\{updatedMatch\.opponent\}`\)/);
-  assert.match(app, /const handleDeleteMatch = \(matchId: string\)/);
+  assert.match(app, /const handleDeleteMatch = (?:useCallback\(\s*)?\(matchId: string\)/);
   assert.match(app, /feedback\.undo\(`Deleted match vs \$\{removed\.opponent\}`/);
   assert.match(app, /restoreMatchAtIndex\(prev, removed, index\)/);
   assert.match(app, /onUpdateMatch=\{handleUpdateMatch\}/);

@@ -8,9 +8,9 @@
  * here reaches back into it.
  */
 
-import { lazy } from 'react';
+import React, { lazy, useCallback } from 'react';
 import type { ComponentProps } from 'react';
-import { FeedbackToast } from '../FeedbackToast';
+import { FeedbackToast, FeedbackToastHost } from '../FeedbackToast';
 import { OverlayBoundary } from '../LazyBoundary';
 import type { ActiveTab } from '../../hooks/useAppNavigation';
 import type { HubPanel, TacticsPanel } from '../../utils/navigationUrl';
@@ -88,6 +88,11 @@ const ReplacementCompareOverlay = lazy(() =>
   })),
 );
 
+const EMPTY_SHORTLIST_UPGRADES: ShortlistTargetAdvice[] = [];
+const EMPTY_RECRUITMENT_TARGETS: RecruitmentTarget[] = [];
+const EMPTY_CUSTOM_SLOTS: PersistedCustomSlot[] = [];
+const NOOP_DISMISS_TOAST = (_id: number) => {};
+
 export interface AppOverlaysProps {
   activeTab: ActiveTab;
   mobileHomeOpen: boolean;
@@ -116,12 +121,12 @@ export interface AppOverlaysProps {
   onCompareReplacement?: (target: RecruitmentTarget, departingPlayer: PlayerRecord) => void;
   onCloseCompareReplacement?: () => void;
   onToggleTrackTarget?: (target: RecruitmentTarget) => void;
-  feedbackMessage: FeedbackMessage | null;
+  feedbackMessage?: FeedbackMessage | null;
   confirmResetPending: boolean;
   resetStatusMessage?: string;
   onCancelResetMemory?: (options?: { restoreFocus?: boolean; silent?: boolean }) => void;
   isRestoredFromMemory: boolean;
-  backgroundSyncStatus: BackgroundSyncStatus | null;
+  backgroundSyncStatus?: BackgroundSyncStatus | null;
   pwa: ReturnType<typeof usePwaLifecycle>;
   hydratedFmSave: HydratedSaveState | null;
   liveGovernance: ClubGovernanceState | null;
@@ -172,7 +177,7 @@ export interface AppOverlaysProps {
   onCancelHubAccessModal?: () => void;
   onResetHubAccessToken?: () => void;
   onClearMemory: () => void;
-  onDismissToast: (id: number) => void;
+  onDismissToast?: (id: number) => void;
   onToast: (message: string, tone?: FeedbackTone) => void;
   onTrackPlayer: (player: PlayerRecord) => void;
   onToggleTrack: ComponentProps<typeof PlayerDetailModal>['onToggleTrack'];
@@ -182,7 +187,7 @@ export interface AppOverlaysProps {
   onDictionaryChanged: () => void;
 }
 
-export function AppOverlays(props: AppOverlaysProps) {
+function AppOverlaysInner(props: AppOverlaysProps) {
   const {
     activeTab,
     mobileHomeOpen,
@@ -198,12 +203,12 @@ export function AppOverlays(props: AppOverlaysProps) {
     calibrationLabTab,
     selectedPlayer,
     selectedStaff,
-    shortlistUpgrades = [],
+    shortlistUpgrades = EMPTY_SHORTLIST_UPGRADES,
     onOpenShortlistTarget,
     onFindSimilar,
     findSimilarPlayer = null,
     onCloseFindSimilar,
-    similarCandidates = [],
+    similarCandidates = EMPTY_RECRUITMENT_TARGETS,
     shortlistAdviceByUid,
     selectedShortlistTarget = null,
     onCloseShortlistTarget,
@@ -231,7 +236,7 @@ export function AppOverlays(props: AppOverlaysProps) {
     balanceLabel,
     wageSpendLabel,
     activeShape,
-    customSlots = [],
+    customSlots = EMPTY_CUSTOM_SLOTS,
     activePresetName,
     activePresetMentality,
     activePresetTeamInstructions,
@@ -281,26 +286,63 @@ export function AppOverlays(props: AppOverlaysProps) {
   void backgroundSyncStatus;
   void onScrollToTop;
 
+  const handleCloseMore = useCallback(() => onSetMoreOpen(false), [onSetMoreOpen]);
+  const handleCloseShare = useCallback(() => onSetShareOpen(false), [onSetShareOpen]);
+  const handleOpenShare = useCallback(() => onSetShareOpen(true), [onSetShareOpen]);
+  const handleCloseSelectedPlayer = useCallback(
+    () => onSetSelectedPlayer(null),
+    [onSetSelectedPlayer],
+  );
+  const handleCloseSelectedStaff = useCallback(
+    () => onSetSelectedStaff(null),
+    [onSetSelectedStaff],
+  );
+  const handleOpenKnowledgeBase = useCallback(
+    () => onSetKnowledgeBaseOpen(true),
+    [onSetKnowledgeBaseOpen],
+  );
+  const handleCloseKnowledgeBase = useCallback(
+    () => onSetKnowledgeBaseOpen(false),
+    [onSetKnowledgeBaseOpen],
+  );
+  const handleCloseCommandPalette = useCallback(
+    () => onSetCommandPaletteOpen(false),
+    [onSetCommandPaletteOpen],
+  );
+  const handleCloseCalibrationLab = useCallback(
+    () => onSetCalibrationLabOpen(false),
+    [onSetCalibrationLabOpen],
+  );
+  const handleCommandPaletteChangeShape = useCallback(
+    (shape: FormationPresetKey) => {
+      onChangeShape(shape);
+      onToast(`Switched active formation to ${shape}`);
+    },
+    [onChangeShape, onToast],
+  );
+
+  const commandPaletteScoutTargets =
+    hydratedFmSave?.recruitmentTargets ??
+    hydratedFmSave?.decodedPayload?.recruitmentTargets ??
+    EMPTY_RECRUITMENT_TARGETS;
+  const hasControlledToast = feedbackMessage !== undefined || onDismissToast !== undefined;
+
   return (
     <>
       {/* Slide-Up Mobile Quick-Switcher Drawer (opened from top-left Menu button; zero bottom tab bar) */}
       {showMoreSheet && (
-        <OverlayBoundary
-          scopeLabel="Quick Switcher"
-          size="compact"
-          onClose={() => onSetMoreOpen(false)}
-        >
+        <OverlayBoundary scopeLabel="Quick Switcher" size="compact" onClose={handleCloseMore}>
           <MobileMoreSheet
             isOpen={showMoreSheet}
-            onClose={() => onSetMoreOpen(false)}
+            onClose={handleCloseMore}
             activeTab={activeTab}
             mobileHomeOpen={mobileHomeOpen}
             hubPanel={hubPanel}
-            onSelectSecondaryTab={(tab) => onSelectTab(tab)}
-            onSelectAnyTab={(tab) => onSelectTab(tab)}
+            onSelectSecondaryTab={onSelectTab}
+            onSelectAnyTab={onSelectTab}
             onOpenHome={onOpenMobileHome}
             onOpenMobileSection={onOpenMobileSection}
-            onOpenKnowledgeBase={() => onSetKnowledgeBaseOpen(true)}
+            onOpenKnowledgeBase={handleOpenKnowledgeBase}
             matchesCount={matches.length}
             staffCount={staff.length}
             playersCount={players.length}
@@ -333,7 +375,7 @@ export function AppOverlays(props: AppOverlaysProps) {
               });
             }}
             onExportBackup={onExportBackup}
-            onOpenShare={() => onSetShareOpen(true)}
+            onOpenShare={handleOpenShare}
             onRequestRestore={onRequestRestore}
             isImportingBackup={isImportingBackup}
             confirmResetPending={confirmResetPending}
@@ -349,14 +391,10 @@ export function AppOverlays(props: AppOverlaysProps) {
 
       {/* Share & export sheet (lazy-loaded when opened) */}
       {showShareModal && (
-        <OverlayBoundary
-          scopeLabel="Share & Export"
-          size="md"
-          onClose={() => onSetShareOpen(false)}
-        >
+        <OverlayBoundary scopeLabel="Share & Export" size="md" onClose={handleCloseShare}>
           <ShareReportModal
             isOpen={showShareModal}
-            onClose={() => onSetShareOpen(false)}
+            onClose={handleCloseShare}
             clubName={clubName}
             saveDate={saveDate}
             players={players}
@@ -380,15 +418,18 @@ export function AppOverlays(props: AppOverlaysProps) {
       )}
 
       {/* Global Floating Toast Notification */}
-      <FeedbackToast message={feedbackMessage} onDismiss={onDismissToast} />
+      {hasControlledToast ? (
+        <FeedbackToast
+          message={feedbackMessage ?? null}
+          onDismiss={onDismissToast ?? NOOP_DISMISS_TOAST}
+        />
+      ) : (
+        <FeedbackToastHost />
+      )}
 
       {/* Global Modals & Drawers */}
       {selectedPlayer && (
-        <OverlayBoundary
-          scopeLabel="Player Profile"
-          size="lg"
-          onClose={() => onSetSelectedPlayer(null)}
-        >
+        <OverlayBoundary scopeLabel="Player Profile" size="lg" onClose={handleCloseSelectedPlayer}>
           <PlayerDetailModal
             player={selectedPlayer}
             squadPlayers={players}
@@ -419,7 +460,7 @@ export function AppOverlays(props: AppOverlaysProps) {
                 name: selectedPlayer.name,
               }),
             )}
-            onClose={() => onSetSelectedPlayer(null)}
+            onClose={handleCloseSelectedPlayer}
             onAddRecruitment={onTrackPlayer}
             onToggleTrack={onToggleTrack}
             onAddToShortlist={onAddToShortlist}
@@ -428,16 +469,12 @@ export function AppOverlays(props: AppOverlaysProps) {
       )}
 
       {selectedStaff && (
-        <OverlayBoundary
-          scopeLabel="Staff Profile"
-          size="md"
-          onClose={() => onSetSelectedStaff(null)}
-        >
+        <OverlayBoundary scopeLabel="Staff Profile" size="md" onClose={handleCloseSelectedStaff}>
           <StaffDetailModal
             staff={selectedStaff}
             staffList={staff}
             onSelectStaff={onSetSelectedStaff}
-            onClose={() => onSetSelectedStaff(null)}
+            onClose={handleCloseSelectedStaff}
           />
         </OverlayBoundary>
       )}
@@ -446,11 +483,11 @@ export function AppOverlays(props: AppOverlaysProps) {
         <OverlayBoundary
           scopeLabel="FM27 Knowledge Base"
           size="drawer"
-          onClose={() => onSetKnowledgeBaseOpen(false)}
+          onClose={handleCloseKnowledgeBase}
         >
           <KnowledgeBasePanel
             isOpen={showKnowledgeBase}
-            onClose={() => onSetKnowledgeBaseOpen(false)}
+            onClose={handleCloseKnowledgeBase}
             players={players}
             initialQuery={knowledgeBaseQuery}
             saveMeta={hydratedFmSave?.decodedPayload?.meta ?? null}
@@ -462,30 +499,23 @@ export function AppOverlays(props: AppOverlaysProps) {
         <OverlayBoundary
           scopeLabel="Command Palette"
           size="palette"
-          onClose={() => onSetCommandPaletteOpen(false)}
+          onClose={handleCloseCommandPalette}
         >
           <CommandPaletteModal
             isOpen={showCommandPalette}
-            onClose={() => onSetCommandPaletteOpen(false)}
+            onClose={handleCloseCommandPalette}
             players={players}
             staff={staff}
             saveDate={saveDate}
-            scoutTargets={
-              hydratedFmSave?.recruitmentTargets ??
-              hydratedFmSave?.decodedPayload?.recruitmentTargets ??
-              []
-            }
+            scoutTargets={commandPaletteScoutTargets}
             activeShape={activeShape}
             onSelectTab={onSelectTab}
             onSelectPlayer={onSetSelectedPlayer}
             onSelectStaff={onSetSelectedStaff}
             recentViews={recentViews}
             onOpenRecentView={onOpenRecentView}
-            onChangeShape={(shape) => {
-              onChangeShape(shape);
-              onToast(`Switched active formation to ${shape}`);
-            }}
-            onOpenKnowledgeBase={() => onSetKnowledgeBaseOpen(true)}
+            onChangeShape={handleCommandPaletteChangeShape}
+            onOpenKnowledgeBase={handleOpenKnowledgeBase}
             usageSignalsEnabled={usageSignalsEnabled}
             onToggleUsageSignals={onToggleUsageSignals}
             developerDiagnosticsEnabled={developerDiagnosticsEnabled}
@@ -532,14 +562,14 @@ export function AppOverlays(props: AppOverlaysProps) {
         <OverlayBoundary
           scopeLabel="Binary Calibration Lab"
           size="lg"
-          onClose={() => onSetCalibrationLabOpen(false)}
+          onClose={handleCloseCalibrationLab}
         >
           <Fm27BinaryCalibrationLab
             isOpen={calibrationLabOpen}
             initialTab={calibrationLabTab}
             decodedPayload={hydratedFmSave?.decodedPayload ?? null}
             players={players}
-            onClose={() => onSetCalibrationLabOpen(false)}
+            onClose={handleCloseCalibrationLab}
             onDictionaryChanged={onDictionaryChanged}
           />
         </OverlayBoundary>
@@ -613,3 +643,5 @@ export function AppOverlays(props: AppOverlaysProps) {
     </>
   );
 }
+
+export const AppOverlays = React.memo(AppOverlaysInner);

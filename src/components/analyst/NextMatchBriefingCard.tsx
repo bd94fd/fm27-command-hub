@@ -10,7 +10,7 @@ interface NextMatchBriefingCardProps {
   onAskAnalyst: (prompt: string) => void;
 }
 
-export const NextMatchBriefingCard: React.FC<NextMatchBriefingCardProps> = ({
+const NextMatchBriefingCardInner: React.FC<NextMatchBriefingCardProps> = ({
   briefing: briefingProp,
   decodedPayload,
   onAskAnalyst,
@@ -60,3 +60,5 @@ export const NextMatchBriefingCard: React.FC<NextMatchBriefingCardProps> = ({
     </section>
   );
 };
+
+export const NextMatchBriefingCard = React.memo(NextMatchBriefingCardInner);

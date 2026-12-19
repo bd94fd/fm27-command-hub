@@ -8,8 +8,6 @@ import {
   emitFeedback,
   emitStorageQuotaWarning,
   feedback,
-  subscribeFeedback,
-  type FeedbackMessage,
   type FeedbackTone,
 } from './utils/feedbackBus';
 import {
@@ -82,7 +80,12 @@ import {
 } from './utils/browserStorage';
 import type { RecruitmentTarget } from './types/fmSave';
 import type { DeepJourneyReport } from './services/saveCache';
-import type { BackgroundSyncStatus } from './components/shell/backgroundSync';
+import {
+  getBackgroundSyncStatus,
+  setBackgroundSyncStatus,
+  useBackgroundSyncStatus,
+  type BackgroundSyncStatus,
+} from './components/shell/backgroundSync';
 import { AppHeader } from './components/shell/AppHeader';
 import { AppMainContent } from './components/shell/AppMainContent';
 import { AppOverlays } from './components/shell/AppOverlays';
@@ -92,6 +95,108 @@ import { registerHubTokenRequester, storeHubToken } from './utils/hubAuth';
 const PwaStatusBanners = lazy(() =>
   import('./components/PwaStatusBanners').then((m) => ({ default: m.PwaStatusBanners })),
 );
+
+type AppHeaderChromeProps = Omit<
+  React.ComponentProps<typeof AppHeader>,
+  'headerHidden' | 'headerRef' | 'backgroundSync' | 'onRevealHeader'
+> & {
+  anyOverlayOpen: boolean;
+  isKeyboardOpen: boolean;
+  resetKey: string;
+  revealHeaderRef: React.MutableRefObject<(() => void) | null>;
+};
+
+const AppHeaderChrome = React.memo(function AppHeaderChrome({
+  anyOverlayOpen,
+  isKeyboardOpen,
+  resetKey,
+  revealHeaderRef,
+  ...headerProps
+}: AppHeaderChromeProps) {
+  const backgroundSync = useBackgroundSyncStatus();
+  const { headerHidden, revealHeader } = useAutoHideMobileHeader({
+    isOverlayOpen: anyOverlayOpen,
+    isKeyboardOpen,
+    resetKey,
+  });
+
+  revealHeaderRef.current = revealHeader;
+
+  const headerRef = useRef<HTMLElement | null>(null);
+  const [measuredHeaderHeight, setMeasuredHeaderHeight] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (headerHidden) return;
+    const headerEl = headerRef.current;
+    if (!headerEl) return;
+    const measureHeight = () => {
+      const nextHeight = Math.ceil(headerEl.getBoundingClientRect().height);
+      if (nextHeight > 0) {
+        setMeasuredHeaderHeight((prev) => (prev === nextHeight ? prev : nextHeight));
+      }
+    };
+    measureHeight();
+    if (typeof ResizeObserver === 'undefined') return;
+    let frameId: number | null = null;
+    const measure = () => {
+      if (frameId !== null) return;
+      if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+        frameId = window.requestAnimationFrame(() => {
+          frameId = null;
+          measureHeight();
+        });
+        return;
+      }
+      measureHeight();
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(headerEl);
+    return () => {
+      if (
+        frameId !== null &&
+        typeof window !== 'undefined' &&
+        typeof window.cancelAnimationFrame === 'function'
+      ) {
+        window.cancelAnimationFrame(frameId);
+        frameId = null;
+      }
+      observer.disconnect();
+    };
+  }, [headerHidden]);
+
+  const offsetValue = headerHidden
+    ? '0px'
+    : measuredHeaderHeight !== null
+      ? `${measuredHeaderHeight}px`
+      : 'calc(7.25rem + env(safe-area-inset-top, 0px))';
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.style.setProperty('--app-header-offset', offsetValue);
+    return () => {
+      root.style.removeProperty('--app-header-offset');
+    };
+  }, [offsetValue]);
+
+  return (
+    <div
+      className="contents"
+      style={
+        {
+          '--app-header-offset': headerHidden ? '0px' : offsetValue,
+        } as React.CSSProperties & { '--app-header-offset': string }
+      }
+    >
+      <AppHeader
+        {...headerProps}
+        headerHidden={headerHidden}
+        headerRef={headerRef}
+        backgroundSync={backgroundSync}
+        onRevealHeader={revealHeader}
+      />
+    </div>
+  );
+});
 
 const EMPTY_RECRUITMENT_TARGETS: RecruitmentTarget[] = [];
 const EMPTY_SHORTLIST_UPGRADES: ShortlistTargetAdvice[] = [];
@@ -270,7 +375,6 @@ export function CommandHubApp({
     isUsageSignalsEnabled(),
   );
   const [dictionaryVersion, setDictionaryVersion] = useState<number>(0);
-  const [feedbackMessage, setFeedbackMessage] = useState<FeedbackMessage | null>(null);
   const { isKeyboardOpen } = useMobileKeyboard();
 
   const { liveGovernance, liveLastMatchTactic } = useLiveGovernance({
@@ -281,19 +385,21 @@ export function CommandHubApp({
     storage: sessionStorage,
   });
 
-  const [backgroundSyncStatus, setBackgroundSyncStatus] = useState<BackgroundSyncStatus | null>(
-    null,
+  const [isBackgroundSyncActive, setIsBackgroundSyncActive] = useState<boolean>(() =>
+    Boolean(getBackgroundSyncStatus()),
   );
   const [workspaceBusy, setWorkspaceBusy] = useState<boolean>(false);
   const [quickPickedFmFile, setQuickPickedFmFile] = useState<File | null>(null);
   const pwa = usePwaLifecycle({
-    isBusy: workspaceBusy || Boolean(backgroundSyncStatus),
+    isBusy: workspaceBusy || isBackgroundSyncActive,
   });
   const pwaIsInstalledRef = useRef<boolean>(pwa.isInstalled);
   pwaIsInstalledRef.current = pwa.isInstalled;
   const [showMobileDetails, setShowMobileDetails] = useState<boolean>(false);
   const backupFileInputRef = useRef<HTMLInputElement | null>(null);
   const quickFmFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => () => setBackgroundSyncStatus(null), []);
 
   const showGlobalToast = useCallback((msg: string, tone: FeedbackTone = 'success') => {
     emitFeedback({ text: msg, tone });
@@ -310,9 +416,8 @@ export function CommandHubApp({
     clearJourneyReport,
   } = useAnalystHandoff({ latestJourneyPromiseRef: journeyPromiseRef });
 
-  // Everything that reports progress posts to the feedback bus, so a toast can be
-  // raised from a deep component without threading a callback through every layer.
-  useEffect(() => subscribeFeedback(setFeedbackMessage), []);
+  // Global toast notifications are hosted in FeedbackToastHost (inside AppOverlays)
+  // so emitting or dismissing a toast never re-renders CommandHubApp or workspaces.
 
   useEffect(() => {
     const unregister = registerHubTokenRequester(
@@ -409,89 +514,36 @@ export function CommandHubApp({
   const handleTacticsSubTabChange = changeTacticsSubTab;
 
   // Choosing a section closes the quick-switcher drawer and exits mobile Club Home.
-  const handleSelectTab = (tab: ActiveTab, panel?: HubPanel | TacticsPanel) => {
-    setShowMoreSheet(false);
-    selectTab(tab, panel);
-  };
+  const handleSelectTab = useCallback(
+    (tab: ActiveTab, panel?: HubPanel | TacticsPanel) => {
+      setShowMoreSheet(false);
+      selectTab(tab, panel);
+    },
+    [selectTab, setShowMoreSheet],
+  );
 
-  const handleOpenMobileHome = () => {
+  const handleOpenMobileHome = useCallback(() => {
     setShowMoreSheet(false);
     openMobileHome();
-  };
+  }, [openMobileHome, setShowMoreSheet]);
 
-  const handleOpenMobileSection = (tab: ActiveTab, panel?: HubPanel | TacticsPanel) => {
-    setShowMoreSheet(false);
-    selectTab(tab, panel);
-  };
+  const handleOpenMobileSection = useCallback(
+    (tab: ActiveTab, panel?: HubPanel | TacticsPanel) => {
+      setShowMoreSheet(false);
+      selectTab(tab, panel);
+    },
+    [selectTab, setShowMoreSheet],
+  );
 
   const mainContentRef = useRef<HTMLElement | null>(null);
+  const revealHeaderRef = useRef<(() => void) | null>(null);
   const [swipeTransition, setSwipeTransition] = useState<{
     direction: SwipeDirection;
     nonce: number;
   } | null>(null);
 
   const activeMobileSectionId = resolveActiveMobileSectionId(mobileHomeOpen, activeTab, hubPanel);
-
-  const { headerHidden, revealHeader } = useAutoHideMobileHeader({
-    isOverlayOpen: anyOverlayOpen,
-    isKeyboardOpen,
-    resetKey: `${activeMobileSectionId}:${tacticsSubTab}`,
-  });
-
-  const headerRef = useRef<HTMLElement | null>(null);
-  const [measuredHeaderHeight, setMeasuredHeaderHeight] = useState<number | null>(null);
-
-  useEffect(() => {
-    if (headerHidden) return;
-    const headerEl = headerRef.current;
-    if (!headerEl) return;
-    const measureHeight = () => {
-      const nextHeight = Math.ceil(headerEl.getBoundingClientRect().height);
-      if (nextHeight > 0) {
-        setMeasuredHeaderHeight((prev) => (prev === nextHeight ? prev : nextHeight));
-      }
-    };
-    measureHeight();
-    if (typeof ResizeObserver === 'undefined') return;
-    let frameId: number | null = null;
-    const measure = () => {
-      if (frameId !== null) return;
-      if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
-        frameId = window.requestAnimationFrame(() => {
-          frameId = null;
-          measureHeight();
-        });
-        return;
-      }
-      measureHeight();
-    };
-    const observer = new ResizeObserver(measure);
-    observer.observe(headerEl);
-    return () => {
-      if (
-        frameId !== null &&
-        typeof window !== 'undefined' &&
-        typeof window.cancelAnimationFrame === 'function'
-      ) {
-        window.cancelAnimationFrame(frameId);
-        frameId = null;
-      }
-      observer.disconnect();
-    };
-  }, [headerHidden]);
-
-  useEffect(() => {
-    const root = document.documentElement;
-    const offsetValue = headerHidden
-      ? '0px'
-      : measuredHeaderHeight !== null
-        ? `${measuredHeaderHeight}px`
-        : 'calc(7.25rem + env(safe-area-inset-top, 0px))';
-    root.style.setProperty('--app-header-offset', offsetValue);
-    return () => {
-      root.style.removeProperty('--app-header-offset');
-    };
-  }, [headerHidden, measuredHeaderHeight]);
+  const headerResetKey = `${activeMobileSectionId}:${tacticsSubTab}`;
 
   const handleSwipeMainSection = useCallback(
     (direction: SwipeDirection) => {
@@ -502,7 +554,7 @@ export function CommandHubApp({
         direction,
         nonce: (prev?.nonce ?? 0) + 1,
       }));
-      revealHeader();
+      revealHeaderRef.current?.();
       if (dest.isHome) {
         setShowMoreSheet(false);
         openMobileHome();
@@ -511,7 +563,7 @@ export function CommandHubApp({
         selectTab(dest.tab, dest.hubPanel);
       }
     },
-    [activeMobileSectionId, openMobileHome, revealHeader, selectTab, setShowMoreSheet],
+    [activeMobileSectionId, openMobileHome, selectTab, setShowMoreSheet],
   );
 
   useMobilePageSwipe({
@@ -520,11 +572,14 @@ export function CommandHubApp({
     onSwipeMainSection: handleSwipeMainSection,
   });
 
-  const handleAskAnalystPrompt = (prompt: string) => {
-    trackFeatureOpen('analyst_prompt');
-    setPendingAnalystPrompt(prompt);
-    handleOpenMobileSection('sync', 'analyst');
-  };
+  const handleAskAnalystPrompt = useCallback(
+    (prompt: string) => {
+      trackFeatureOpen('analyst_prompt');
+      setPendingAnalystPrompt(prompt);
+      handleOpenMobileSection('sync', 'analyst');
+    },
+    [handleOpenMobileSection, setPendingAnalystPrompt],
+  );
 
   const handleSetShareOpen = useCallback(
     (open: boolean) => {
@@ -971,41 +1026,44 @@ export function CommandHubApp({
     [importBackup],
   );
 
-  const handleAddMatch = (newMatch: MatchLogEntry) => {
-    captureEvent('match_logged', { source: newMatch.source ?? 'MANUAL' });
-    setMatches((prev) => [newMatch, ...prev]);
-    if (newMatch.date) {
-      setSaveDate(newMatch.date);
-    }
-  };
+  const matchesRef = useRef<MatchLogEntry[]>(matches);
+  matchesRef.current = matches;
 
-  const handleUpdateMatch = (updatedMatch: MatchLogEntry) => {
-    setMatches((prev) => updateMatchInList(prev, updatedMatch));
-    feedback.success(`Updated match vs ${updatedMatch.opponent}`);
-  };
-
-  const handleDeleteMatch = (matchId: string) => {
-    const { next, removed, index } = removeMatchFromList(matches, matchId);
-    if (!removed) return;
-    setMatches(next);
-    feedback.undo(`Deleted match vs ${removed.opponent}`, () => {
-      setMatches((prev) => restoreMatchAtIndex(prev, removed, index));
-    });
-  };
-
-  const handleBackgroundSyncStatusChange = useCallback(
-    (
-      status: {
-        label: string;
-        clubCoreReady: boolean;
-        progressPct?: number;
-        paused?: boolean;
-      } | null,
-    ) => {
-      setBackgroundSyncStatus(status);
+  const handleAddMatch = useCallback(
+    (newMatch: MatchLogEntry) => {
+      captureEvent('match_logged', { source: newMatch.source ?? 'MANUAL' });
+      setMatches((prev) => [newMatch, ...prev]);
+      if (newMatch.date) {
+        setSaveDate(newMatch.date);
+      }
     },
-    [],
+    [setMatches, setSaveDate],
   );
+
+  const handleUpdateMatch = useCallback(
+    (updatedMatch: MatchLogEntry) => {
+      setMatches((prev) => updateMatchInList(prev, updatedMatch));
+      feedback.success(`Updated match vs ${updatedMatch.opponent}`);
+    },
+    [setMatches],
+  );
+
+  const handleDeleteMatch = useCallback(
+    (matchId: string) => {
+      const { next, removed, index } = removeMatchFromList(matchesRef.current, matchId);
+      if (!removed) return;
+      setMatches(next);
+      feedback.undo(`Deleted match vs ${removed.opponent}`, () => {
+        setMatches((prev) => restoreMatchAtIndex(prev, removed, index));
+      });
+    },
+    [setMatches],
+  );
+
+  const handleBackgroundSyncStatusChange = useCallback((status: BackgroundSyncStatus | null) => {
+    setBackgroundSyncStatus(status);
+    setIsBackgroundSyncActive(Boolean(status));
+  }, []);
 
   const handleQuickFmFilePicked = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1020,13 +1078,13 @@ export function CommandHubApp({
   );
 
   const handleMobileQuickSyncClick = useCallback(() => {
-    if (backgroundSyncStatus) {
+    if (getBackgroundSyncStatus()) {
       setMobileHomeOpen(false);
       selectTab('sync');
       return;
     }
     quickFmFileInputRef.current?.click();
-  }, [backgroundSyncStatus, selectTab, setMobileHomeOpen]);
+  }, [selectTab, setMobileHomeOpen]);
 
   const handleApplyDecodedFmSave = applyDecodedSave;
 
@@ -1225,6 +1283,46 @@ export function CommandHubApp({
     [clubName, hydratedFmSave?.decodedPayload?.meta?.clubUid],
   );
 
+  const handleToggleMenu = useCallback(() => setShowMoreSheet((prev) => !prev), [setShowMoreSheet]);
+  const handleOpenSearch = useCallback(
+    () => handleSetCommandPaletteOpen(true),
+    [handleSetCommandPaletteOpen],
+  );
+  const handleOpenKnowledgeBaseHeader = useCallback(
+    () => handleSetKnowledgeBaseOpen(true),
+    [handleSetKnowledgeBaseOpen],
+  );
+  const handleOpenShare = useCallback(() => handleSetShareOpen(true), [handleSetShareOpen]);
+  const handleDismissStorageWarning = useCallback(() => setStorageWarningOpen(false), []);
+  const handleTrySampleClubAction = useCallback(() => {
+    void handleTrySampleClub();
+  }, [handleTrySampleClub]);
+  const handleClearExternalFmFile = useCallback(() => {
+    if (quickPickedFmFile) {
+      setQuickPickedFmFile(null);
+    } else {
+      pwa.clearLaunchedFmFile();
+    }
+  }, [pwa, quickPickedFmFile]);
+  const handleToggleMobileDetails = useCallback(() => setShowMobileDetails((v) => !v), []);
+  const handleCloseFindSimilar = useCallback(
+    () => setFindSimilarPlayer(null),
+    [setFindSimilarPlayer],
+  );
+  const handleCloseShortlistTarget = useCallback(
+    () => setSelectedShortlistTarget(null),
+    [setSelectedShortlistTarget],
+  );
+  const handleCloseCompareReplacement = useCallback(
+    () => setCompareReplacement(null),
+    [setCompareReplacement],
+  );
+  const handleRequestRestore = useCallback(() => backupFileInputRef.current?.click(), []);
+  const handleConfirmBackupRestore = useCallback(() => {
+    void confirmPendingRestore();
+  }, [confirmPendingRestore]);
+  const handleDictionaryChanged = useCallback(() => setDictionaryVersion((v) => v + 1), []);
+
   return (
     <CurrencyProvider currencySymbol={currencySymbol}>
       <WorkspaceSessionProvider
@@ -1234,32 +1332,22 @@ export function CommandHubApp({
         storage={sessionStorage}
       >
         <CompareTrayProvider>
-          <div
-            className="min-h-[100dvh] bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col"
-            style={
-              {
-                '--app-header-offset': headerHidden
-                  ? '0px'
-                  : measuredHeaderHeight !== null
-                    ? `${measuredHeaderHeight}px`
-                    : 'calc(7.25rem + env(safe-area-inset-top, 0px))',
-              } as React.CSSProperties & { '--app-header-offset': string }
-            }
-          >
-            <AppHeader
+          <div className="min-h-[100dvh] bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col">
+            <AppHeaderChrome
+              anyOverlayOpen={anyOverlayOpen}
+              isKeyboardOpen={isKeyboardOpen}
+              resetKey={headerResetKey}
+              revealHeaderRef={revealHeaderRef}
               clubName={clubName}
               activeTab={activeTab}
               mobileHomeOpen={mobileHomeOpen}
               hubPanel={hubPanel}
-              headerHidden={headerHidden}
-              headerRef={headerRef}
               squadCount={players.length}
               matchCount={matches.length}
               staffCount={staff.length}
               hasData={!isDemoMode && (players.length > 0 || recruitmentCases.length > 0)}
               isDemoMode={isDemoMode}
               isMenuOpen={showMoreSheet}
-              backgroundSync={backgroundSyncStatus}
               confirmResetPending={confirmResetPending}
               resetStatusMessage={resetStatusMessage}
               isExportingBackup={isExporting}
@@ -1273,15 +1361,14 @@ export function CommandHubApp({
               onSelectTab={handleSelectTab}
               onOpenHome={handleOpenMobileHome}
               onOpenMobileSection={handleOpenMobileSection}
-              onRevealHeader={revealHeader}
-              onToggleMenu={() => setShowMoreSheet((prev) => !prev)}
+              onToggleMenu={handleToggleMenu}
               onToggleUsageSignals={handleToggleUsageSignals}
               onQuickSync={handleMobileQuickSyncClick}
               onQuickFmPicked={handleQuickFmFilePicked}
               onImportBackup={handleImportBackup}
-              onOpenSearch={() => handleSetCommandPaletteOpen(true)}
-              onOpenKnowledgeBase={() => handleSetKnowledgeBaseOpen(true)}
-              onOpenShare={() => handleSetShareOpen(true)}
+              onOpenSearch={handleOpenSearch}
+              onOpenKnowledgeBase={handleOpenKnowledgeBaseHeader}
+              onOpenShare={handleOpenShare}
               onExportBackup={handleExportBackup}
               onPromptInstall={handlePromptInstall}
               onResetMemory={requestClear}
@@ -1307,7 +1394,7 @@ export function CommandHubApp({
                   hasLoadedSave={Boolean(hydratedFmSave || players.length > 0)}
                   showStorageWarning={storageWarningOpen}
                   onExportBackup={handleExportBackup}
-                  onDismissStorageWarning={() => setStorageWarningOpen(false)}
+                  onDismissStorageWarning={handleDismissStorageWarning}
                   showCrossTabConflict={Boolean(crossTabConflict)}
                   crossTabConflictReason={crossTabConflict?.reason}
                   onLoadLatestTabState={handleLoadLatestTabState}
@@ -1331,7 +1418,6 @@ export function CommandHubApp({
               activeTab={activeTab}
               mobileHomeOpen={mobileHomeOpen}
               isKeyboardOpen={isKeyboardOpen}
-              backgroundSyncStatus={backgroundSyncStatus}
               hydratedFmSave={hydratedFmSave}
               liveGovernance={liveGovernance}
               liveLastMatchTactic={liveLastMatchTactic}
@@ -1382,25 +1468,17 @@ export function CommandHubApp({
               onOpenHome={handleOpenMobileHome}
               onOpenMobileSection={handleOpenMobileSection}
               onQuickSync={handleMobileQuickSyncClick}
-              onTrySampleClub={() => {
-                void handleTrySampleClub();
-              }}
+              onTrySampleClub={handleTrySampleClubAction}
               onExitDemoMode={handleExitDemoMode}
               onOpenKnowledgeBase={handleOpenKnowledgeBase}
-              onOpenShare={() => handleSetShareOpen(true)}
+              onOpenShare={handleOpenShare}
               onPanelChange={handleHubPanelChange}
               onJourneyReportChange={setLatestJourneyReport}
               onUpdateSaveDate={setSaveDate}
               onApplyExportMetadata={handleApplyExportMetadata}
               onClearPendingPrompt={handleClearPendingPrompt}
-              onClearExternalFmFile={() => {
-                if (quickPickedFmFile) {
-                  setQuickPickedFmFile(null);
-                } else {
-                  pwa.clearLaunchedFmFile();
-                }
-              }}
-              onToggleMobileDetails={() => setShowMobileDetails((v) => !v)}
+              onClearExternalFmFile={handleClearExternalFmFile}
+              onToggleMobileDetails={handleToggleMobileDetails}
               onSelectPlayer={setSelectedPlayer}
               onFindSimilar={setFindSimilarPlayer}
               onSelectStaff={setSelectedStaff}
@@ -1470,21 +1548,19 @@ export function CommandHubApp({
               onOpenShortlistTarget={handleOpenShortlistTarget}
               onFindSimilar={setFindSimilarPlayer}
               findSimilarPlayer={findSimilarPlayer}
-              onCloseFindSimilar={() => setFindSimilarPlayer(null)}
+              onCloseFindSimilar={handleCloseFindSimilar}
               similarCandidates={overlayCandidateTargets}
               shortlistAdviceByUid={overlayShortlistAdviceByUid}
               selectedShortlistTarget={selectedShortlistTarget}
-              onCloseShortlistTarget={() => setSelectedShortlistTarget(null)}
+              onCloseShortlistTarget={handleCloseShortlistTarget}
               compareReplacement={compareReplacement}
               onCompareReplacement={handleCompareReplacement}
-              onCloseCompareReplacement={() => setCompareReplacement(null)}
+              onCloseCompareReplacement={handleCloseCompareReplacement}
               onToggleTrackTarget={handleToggleTrackTarget}
-              feedbackMessage={feedbackMessage}
               confirmResetPending={confirmResetPending}
               resetStatusMessage={resetStatusMessage}
               onCancelResetMemory={cancelClear}
               isRestoredFromMemory={isRestoredFromMemory}
-              backgroundSyncStatus={backgroundSyncStatus}
               pwa={pwa}
               hydratedFmSave={hydratedFmSave}
               liveGovernance={liveGovernance}
@@ -1523,13 +1599,11 @@ export function CommandHubApp({
               onOpenMobileSection={handleOpenMobileSection}
               onScrollToTop={handleScrollToTop}
               onExportBackup={handleExportBackup}
-              onRequestRestore={() => backupFileInputRef.current?.click()}
+              onRequestRestore={handleRequestRestore}
               isExportingBackup={isExporting}
               isImportingBackup={isImporting}
               pendingBackupRestore={pendingRestore}
-              onConfirmBackupRestore={() => {
-                void confirmPendingRestore();
-              }}
+              onConfirmBackupRestore={handleConfirmBackupRestore}
               onCancelBackupRestore={cancelPendingRestore}
               showHubAccessModal={showHubAccessModal}
               hubAccessModalRejected={hubAccessModalRejected}
@@ -1537,16 +1611,13 @@ export function CommandHubApp({
               onCancelHubAccessModal={handleCancelHubAccessModal}
               onResetHubAccessToken={handleResetHubAccessToken}
               onClearMemory={requestClear}
-              onDismissToast={(id) =>
-                setFeedbackMessage((prev) => (prev && prev.id === id ? null : prev))
-              }
               onToast={showGlobalToast}
               onTrackPlayer={handleTrackPlayerInRecruitment}
               onToggleTrack={handleToggleTrackPlayerFromModal}
               onAddToShortlist={handleAddPlayerToShortlist}
               onOpenRecentView={handleOpenRecentView}
               onChangeShape={setActiveShape}
-              onDictionaryChanged={() => setDictionaryVersion((v) => v + 1)}
+              onDictionaryChanged={handleDictionaryChanged}
             />
           </div>
         </CompareTrayProvider>

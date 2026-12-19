@@ -235,7 +235,7 @@ export function buildCommandPaletteNavItems({
   ];
 }
 
-export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
+const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
   isOpen,
   onClose,
   players,
@@ -614,3 +614,5 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     </MobileSheetFrame>
   );
 };
+
+export const CommandPaletteModal = React.memo(CommandPaletteModalInner);

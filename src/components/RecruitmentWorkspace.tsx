@@ -171,7 +171,7 @@ interface RecruitmentWorkspaceProps {
   snapshotResetNonce?: number;
 }
 
-export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
+const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
   onRequestImport,
   onTrySampleClub,
   isLoadingSampleClub = false,
@@ -1084,3 +1084,5 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
     </div>
   );
 };
+
+export const RecruitmentWorkspace = React.memo(RecruitmentWorkspaceInner);

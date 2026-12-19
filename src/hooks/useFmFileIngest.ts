@@ -165,7 +165,8 @@ export interface FmFileIngestOptions {
   isDemoMode?: boolean;
   isDeviceOnline: boolean;
   latestJourneyReport?: DeepJourneyReport | null;
-  messageInput: string;
+  messageInput?: string;
+  getMessageInput?: () => string;
   onBackgroundSyncStatusChange?: (
     status: {
       label: string;
@@ -231,6 +232,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
     isDeviceOnline,
     latestJourneyReport,
     messageInput,
+    getMessageInput,
     onApplyDecodedFmSave,
     onRollbackInterimSave,
     onBackgroundSyncStatusChange,
@@ -588,7 +590,8 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             hydratedSave: hydrated,
           };
 
-          if (!messageInput.trim()) {
+          const currentMessageInput = getMessageInput ? getMessageInput() : (messageInput ?? '');
+          if (!currentMessageInput.trim()) {
             const syncPrompt = freshJourney
               ? `I just imported my live .fm save file ${file.name} (${decoded.meta.clubName} · ${decoded.meta.gameDateDmy || 'Live'}). Compare this save against my previous checkpoint (${freshJourney.fromDate} [${freshJourney.fromSeason}] -> ${freshJourney.toDate} [${freshJourney.toSeason}]) — summarize my Save-to-Save Career Journey (what improved, what worsened, League vs Cup vs Friendlies progression separately, squad/finances, governance/promises) and give me our next-match plan.`
               : `I just imported my live .fm save file ${file.name} (${decoded.meta.clubName} · ${decoded.meta.gameDateDmy || 'Live'}). Give me a concise tactical audit of our squad, League vs Cup vs Friendlies results separately, finances, governance/promises, and next-match plan.`;
