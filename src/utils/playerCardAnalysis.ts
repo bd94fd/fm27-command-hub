@@ -30,6 +30,11 @@ import {
 import { parseContractDate, resolvePlayerContractMonthsLeft } from './contractExpiryHelper';
 import { hasRecordedAppearances, readPlayerAttribute } from './attributeValidity';
 import { formatStarRating } from './formatting';
+import {
+  auditPlayerIndividualTraining,
+  type ActiveInjuryLike,
+  type PlayerTrainingAuditResult,
+} from './individualTrainingAudit';
 
 export interface PlayerTraitInsight {
   attrKey: string;
@@ -115,6 +120,7 @@ export interface DevelopmentAdvice {
   headline: string;
   trainingFocus: string[];
   note: string;
+  audit: PlayerTrainingAuditResult;
 }
 
 export interface SeasonProductionState {
@@ -942,15 +948,15 @@ export function evaluateContractStanding(
 export function evaluateDevelopmentAdvice(
   player: PlayerRecord,
   bestIpRole: RankedRoleFit | null,
+  activeInjuries?: readonly ActiveInjuryLike[] | null,
 ): DevelopmentAdvice {
   const headroom = Math.max(0, Number((player.potential - player.ability).toFixed(1)));
-  const weakRoleAttrs = bestIpRole?.topLimiting.map((x) => x.label) || [];
-  const stamina = readRawAttr(player, 'stamina') ?? 10;
+  const audit = auditPlayerIndividualTraining(player, {
+    activeInjuries,
+    primaryRole: bestIpRole?.role ?? null,
+  });
 
-  const trainingFocus: string[] = [...weakRoleAttrs];
-  if (stamina <= 9 && !trainingFocus.includes('Stamina')) {
-    trainingFocus.push('Stamina');
-  }
+  const trainingFocus: string[] = audit.recommendedFocus.map((item) => item.label);
   if (trainingFocus.length === 0) {
     trainingFocus.push('Role-specific tactical sharpness');
   }
@@ -961,6 +967,7 @@ export function evaluateDevelopmentAdvice(
       headline: `Big growth window (+${headroom.toFixed(1)}★ upside)`,
       trainingFocus: trainingFocus.slice(0, 3),
       note: 'Prioritise regular competitive minutes (or a loan where he starts every week) to unlock his potential.',
+      audit,
     };
   }
   if (player.age <= 24 && headroom >= 0.5) {
@@ -969,21 +976,24 @@ export function evaluateDevelopmentAdvice(
       headline: `Room to grow (+${headroom.toFixed(1)}★ upside)`,
       trainingFocus: trainingFocus.slice(0, 3),
       note: 'Still improving — focus individual training on his weakest key role attributes.',
+      audit,
     };
   }
   if (player.age >= 29) {
     return {
       stage: 'Experienced',
       headline: 'Experienced — focus on maintenance & mentoring',
-      trainingFocus: ['Physical maintenance', 'Mentoring younger teammates'],
+      trainingFocus: trainingFocus.slice(0, 3),
       note: 'Attributes are largely set; manage training intensity to protect pace and stamina.',
+      audit,
     };
   }
   return {
     stage: 'Peak Years',
     headline: 'In his prime — maximise matchday output',
-    trainingFocus: trainingFocus.slice(0, 2),
+    trainingFocus: trainingFocus.slice(0, 3),
     note: 'At or near peak ability; tailor tactical role to highlight his strongest traits.',
+    audit,
   };
 }
 
@@ -993,6 +1003,7 @@ export function analyzePlayerCard(
   divisionBenchmarks?: DivisionBenchmarks | null,
   seasonStatsContext?: SeasonStatsContextOptions,
   saveDate?: string | null,
+  activeInjuries?: readonly ActiveInjuryLike[] | null,
 ): PlayerCardAnalysis {
   const indexedPositionRatings = indexPositionRatingsUpper(player.positionRatings);
   const primaryPositionCodes = parseFmPositionSet(player.position);
@@ -1106,7 +1117,7 @@ export function analyzePlayerCard(
     divisionBenchmarks,
   );
   const squadDepth = evaluateSquadDepth(player, squadPlayers);
-  const development = evaluateDevelopmentAdvice(player, bestIpRole);
+  const development = evaluateDevelopmentAdvice(player, bestIpRole, activeInjuries);
   const seasonProduction = evaluateSeasonProduction(player, squadPlayers, seasonStatsContext);
   const contractStanding = evaluateContractStanding(player, saveDate);
 

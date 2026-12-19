@@ -47,6 +47,7 @@ import {
   getPrimaryPositionCode,
   getRealShirtNumber,
 } from '../utils/playerCardAnalysis';
+import type { ActiveInjuryLike } from '../utils/individualTrainingAudit';
 import { isSuspensionActiveForCompetition } from '../utils/bestXiSolver';
 import { evaluatePlayerMetaScore } from '../utils/metaScoreEngine';
 import { MetaRatingBadge } from './meta/MetaRatingBadge';
@@ -91,6 +92,7 @@ interface PlayerDetailModalProps {
   lastMatchTactic?: LastMatchTacticBlueprint | null;
   nextCompetitionName?: string | null;
   saveDate?: string;
+  activeInjuries?: readonly ActiveInjuryLike[];
   isFastSync?: boolean;
   playedMatchesCount?: number;
   shortlists: ShortlistRecord[];
@@ -132,6 +134,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
   lastMatchTactic = null,
   nextCompetitionName = null,
   saveDate,
+  activeInjuries,
   isFastSync = false,
   playedMatchesCount,
   shortlists,
@@ -226,9 +229,18 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
               playedMatchesCount,
             },
             saveDate,
+            activeInjuries,
           )
         : null,
-    [player, squadPlayers, divisionBenchmarks, isFastSync, playedMatchesCount, saveDate],
+    [
+      player,
+      squadPlayers,
+      divisionBenchmarks,
+      isFastSync,
+      playedMatchesCount,
+      saveDate,
+      activeInjuries,
+    ],
   );
 
   const cardIntel = useMemo(

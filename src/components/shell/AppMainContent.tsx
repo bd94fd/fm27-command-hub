@@ -852,6 +852,7 @@ export function AppMainContent(props: AppMainContentProps) {
                 lastMatchTactic={liveLastMatchTactic ?? hydratedFmSave?.lastMatchTactic ?? null}
                 squadPlanner={hydratedFmSave?.squadPlanner ?? null}
                 mentoringGroups={hydratedFmSave?.decodedPayload?.mentoring ?? EMPTY_ARRAY}
+                activeInjuries={hydratedFmSave?.decodedPayload?.activeInjuries ?? EMPTY_ARRAY}
                 upcomingFixtures={hydratedFmSave?.decodedPayload?.upcomingFixtures ?? EMPTY_ARRAY}
                 importedTrainingSchedule={importedTrainingSchedule}
                 onChangeImportedTrainingSchedule={onChangeImportedTrainingSchedule}
