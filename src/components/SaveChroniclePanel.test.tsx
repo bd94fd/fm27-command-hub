@@ -1478,6 +1478,7 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
       );
 
       await waitFor(() => {
+        assert.equal((screen.getByLabelText('Title') as HTMLInputElement).value, 'Autumn Surge');
         assert.ok(screen.getByText(/Biggest Win 5-0 vs NEC/i));
       });
 
