@@ -244,6 +244,7 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
 
     await waitFor(() => {
       assert.ok(harness.fetchStub.calls.some((c) => c.url.includes('/api/fm27/match-debrief')));
+      assert.ok(screen.getByText(/Solid away point\./));
     });
     const call = harness.fetchStub.calls.find((c) => c.url.includes('/api/fm27/match-debrief'));
     assert.ok(call);
@@ -316,6 +317,8 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
     // Mobile sub-tabs remain intact
     assert.ok(harness.document.getElementById('matches-views-tab-matches'));
     assert.ok(harness.document.getElementById('matches-views-tab-trends'));
-    await harness.flushMicrotasks(10);
+    await act(async () => {
+      await harness.flushMicrotasks(10);
+    });
   });
 });

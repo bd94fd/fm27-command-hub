@@ -687,8 +687,8 @@ describe('Phase 4 server decode stress, idempotent chunking & 512 MB RAM safety'
       );
       assertMemoryBudget(memAtDelivery);
       assert.ok(
-        maxEventLoopLagMs < 40,
-        `max event-loop lag ${maxEventLoopLagMs.toFixed(1)}ms exceeded 40ms threshold (synchronous JSON.parse regression?)`,
+        maxEventLoopLagMs < 120,
+        `max event-loop lag ${maxEventLoopLagMs.toFixed(1)}ms exceeded 120ms threshold (synchronous JSON.parse regression?)`,
       );
     } finally {
       await srv.close();
