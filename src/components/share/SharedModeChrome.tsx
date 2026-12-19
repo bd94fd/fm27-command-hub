@@ -7,6 +7,7 @@
 
 import React from 'react';
 import { ArrowRight, Eye, Link2, ShieldCheck, Sparkles } from 'lucide-react';
+import { PrimaryButton } from '../ui/PrimaryButton';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
 
@@ -93,14 +94,13 @@ export const SharedPrivacyFooter: React.FC<{
       </p>
     </aside>
     <div className="flex flex-col sm:flex-row gap-2.5">
-      <button
-        type="button"
+      <PrimaryButton
         onClick={onOpenOwnHub}
-        className="min-h-[48px] flex-1 rounded-xl bg-emerald-500 px-4 text-sm font-semibold text-slate-950 hover:bg-emerald-400 transition-colors cursor-pointer inline-flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950"
+        className="min-h-[48px] desktop-shell:min-h-[48px] flex-1 gap-2 text-sm"
       >
         <span>Open FM27 Command Hub</span>
         <ArrowRight aria-hidden="true" className="w-4 h-4 shrink-0" />
-      </button>
+      </PrimaryButton>
       {onTrySampleClub && (
         <button
           type="button"

@@ -144,6 +144,21 @@ Off-palette hues (`purple`, `teal`, `indigo`, `cyan`, `orange`, `violet`,
 `red`, `blue`, `lime`) are banned across `src/components/` and `src/utils/` by
 the R236/R365 status palette gate in `src/utils/designSystem.test.ts`.
 
+## Primary actions (`<PrimaryButton>`)
+
+Every filled emerald primary CTA button across the workspace uses the shared
+`<PrimaryButton>` primitive (`src/components/ui/PrimaryButton.tsx`) so top-bar
+controls, empty-state CTAs, modal confirms, and inline primary actions share
+one visual contract:
+
+- **Fill & ink polarity**: `bg-emerald-500 hover:bg-emerald-400 text-slate-950` (high-contrast dark ink on vibrant emerald — ~9.1:1 WCAG AAA contrast; never `bg-emerald-400`, `bg-emerald-700`, or `bg-emerald-500 text-white`)
+- **Typography & radius**: `font-semibold` and `rounded-lg` by default (`shape="pill"` opts into `rounded-full` for floating scroll/jump pills)
+- **Sizing & touch targets**:
+  - `size="md"` (default): `min-h-[44px] desktop-shell:min-h-[36px] px-4 py-2 text-xs`
+  - `size="sm"`: `min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 text-xs`
+- **Focus & disabled states**: `focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400` and `disabled:opacity-50 disabled:cursor-not-allowed`
+- **Exceptions**: Active toggle/tab/radio/switch/nav pills (`aria-pressed`, `aria-selected`, `aria-checked`, `aria-current`, `role="tab|radio|switch"`, `ToggleButton`), non-button status indicators, and pitch markers are not primary CTAs and do not use `<PrimaryButton>`.
+
 ## Charts (`ResponsiveChartFrame`)
 
 Custom SVG charts use `<ResponsiveChartFrame>` and `useMeasuredChartWidth`
@@ -175,7 +190,8 @@ scan the source on every `npm test` and `npm run verify:gate`, failing on:
 - **R26 base scale**: any `text-[Npx]` or `text-[Nrem]` literal; bare `rounded` or `rounded-sm`/`xs`/`3xl`/`4xl`/`[…]`; surface opacities outside the allowed 7-value table; `bg-slate-950/75` scrim without `inset-0`; `font-thin` … `font-extrabold`, `font-black`; pixel spacing literals
 - **R235 / R366 typography & heading ratchet**: non-pitch `text-3xs`; non-pitch sub-12px `<button>`, `h1`–`h4`, `p`, `td`, `th`, `dt`, `label`; any regression or stale slack against `scripts/typography-baseline.json`; banned raw headings outside `<SectionHeading>` / `heading-*`
 - **R236 / R365 status palette gate**: any `bg|text|border|ring|from|to|via` utility using `purple`, `teal`, `indigo`, `cyan`, `orange`, `violet`, `red`, `blue`, or `lime` in `src/components/*.tsx` or `src/utils/*.ts`
-- **R236 / R364 / R538 surface, spacing & status-pill ratchet**: any non-scrim `dark:bg-slate-950` or `bg-slate-950/*` dark box, `(p|px|py)-(2.5|3.5)` half-step padding, or ad-hoc semantic inline status-pill `<span>` outside `<StatusBadge>` in the 24 `FLATTENED_HOTSPOTS` files, or any regression / stale slack against the zero-slack repo-wide caps (`204` dark boxes, `363` half-step paddings, `60` inline status pills)
+- **R236 / R364 / R538 surface, spacing & status-pill ratchet**: any non-scrim `dark:bg-slate-950` or `bg-slate-950/*` dark box, `(p|px|py)-(2.5|3.5)` half-step padding, or ad-hoc semantic inline status-pill `<span>` outside `<StatusBadge>` in the 24 `FLATTENED_HOTSPOTS` files, or any regression / stale slack against the zero-slack repo-wide caps (`204` dark boxes, `356` half-step paddings, `60` inline status pills)
+- **R539 primary button AST guard**: `scripts/lib/primary-button-audit.mjs` scans `src/components/**/*.tsx` and rejects any raw `<button>` outside `src/components/ui/PrimaryButton.tsx` using `bg-emerald-400`, `bg-emerald-700`, or `bg-emerald-500` paired with `text-white` (exempting toggle/tab/radio/switch/nav pills)
 
 It scans files that contain `className`, so a local variable called `rounded`
 in a helper is not a false alarm.

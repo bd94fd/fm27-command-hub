@@ -18,6 +18,7 @@ import {
   Upload,
 } from 'lucide-react';
 import type { PlayerRecord } from '../types/fm27';
+import { PrimaryButton } from './ui/PrimaryButton';
 import type {
   AgreedIncomingDeal,
   CompetitionRegistrationRules,
@@ -226,14 +227,10 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
     onRequestImport || onTrySampleClub ? (
       <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
         {onRequestImport && (
-          <button
-            type="button"
-            onClick={onRequestImport}
-            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-bold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-xl transition cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-          >
+          <PrimaryButton onClick={onRequestImport} className="whitespace-nowrap">
             <Upload aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
             <span>Import .fm Save</span>
-          </button>
+          </PrimaryButton>
         )}
         {onTrySampleClub && (
           <button
@@ -887,8 +884,8 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
               </div>
 
               {onAskAnalyst && (
-                <button
-                  type="button"
+                <PrimaryButton
+                  size="sm"
                   disabled={!hasAnalystContext}
                   title={
                     !hasAnalystContext
@@ -896,13 +893,11 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
                       : undefined
                   }
                   onClick={handleAskAnalyst}
-                  className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-semibold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed ${
-                    hasAnalystContext ? 'hover:bg-emerald-800 cursor-pointer' : 'cursor-not-allowed'
-                  }`}
+                  className="whitespace-nowrap"
                 >
                   <BarChart3 aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
                   <span>Ask Analyst</span>
-                </button>
+                </PrimaryButton>
               )}
             </div>
           </div>

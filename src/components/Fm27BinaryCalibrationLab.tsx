@@ -17,6 +17,7 @@ import { PlayerRecord } from '../types/fm27';
 import { DataTable, type DataTableColumn } from './DataTable';
 import { StatusBanner } from './StatusBanner';
 import { ToggleButton } from './ToggleButton';
+import { PrimaryButton } from './ui/PrimaryButton';
 import { SectionHeading } from './ui/SectionHeading';
 import { DeepTacticRecord, RawTacticSettingUnit, TacticSlotAssignment } from '../types/fmSave';
 import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
@@ -1082,8 +1083,8 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                             <option value="exact_value">Exact value</option>
                             <option value="bitmask">Bitmask</option>
                           </LabeledSelect>
-                          <button
-                            type="button"
+                          <PrimaryButton
+                            size="sm"
                             onClick={() =>
                               handleBindTiByte(
                                 selectedTiByteIdx,
@@ -1094,10 +1095,10 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                                 tiBindLabel,
                               )
                             }
-                            className="min-h-[36px] rounded-md bg-emerald-700 hover:bg-emerald-600 dark:bg-emerald-500 dark:hover:bg-emerald-400 px-3 font-semibold text-white dark:text-slate-950 whitespace-nowrap"
+                            className="whitespace-nowrap"
                           >
                             Save Rule
-                          </button>
+                          </PrimaryButton>
                         </div>
                       </div>
                     </div>
@@ -1283,14 +1284,14 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                       e.target.value = '';
                     }}
                   />
-                  <button
-                    type="button"
+                  <PrimaryButton
+                    size="sm"
                     onClick={() => diffFileInputRef.current?.click()}
                     disabled={Boolean(diffLoadingMsg)}
-                    className="min-h-[38px] inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 dark:bg-emerald-500 dark:hover:bg-emerald-400 disabled:opacity-50 px-3.5 text-xs font-semibold text-white dark:text-slate-950 transition-colors whitespace-nowrap"
+                    className="whitespace-nowrap"
                   >
                     <Upload className="h-3.5 w-3.5" /> Load Comparison .fm Save
-                  </button>
+                  </PrimaryButton>
                 </div>
               </div>
 

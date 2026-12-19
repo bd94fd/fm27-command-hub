@@ -29,6 +29,7 @@ import {
   type JobMarketSortKey,
 } from '../../utils/jobMarketAdvisor';
 import { DataTable, type DataTableColumn } from '../DataTable';
+import { PrimaryButton } from '../ui/PrimaryButton';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
 
@@ -214,14 +215,10 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
         </p>
         {onRequestImport && (
           <div className="pt-1">
-            <button
-              type="button"
-              onClick={onRequestImport}
-              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 px-4 py-2 text-xs font-semibold text-white transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
-            >
+            <PrimaryButton onClick={onRequestImport} className="gap-2">
               <TrendingUp className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Run Full Sync</span>
-            </button>
+            </PrimaryButton>
           </div>
         )}
       </section>

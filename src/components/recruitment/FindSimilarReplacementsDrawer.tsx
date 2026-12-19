@@ -23,6 +23,7 @@ import { MISSING_VALUE, formatWeeklyWage } from '../../utils/formatting';
 import { formatAge } from '../../utils/squadViewHelpers';
 import { useModalDialog } from '../../hooks/useModalDialog';
 import { trapTabKey } from '../../utils/focusTrap';
+import { PrimaryButton } from '../ui/PrimaryButton';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
 import { IconButton } from '../IconButton';
@@ -290,13 +291,13 @@ export const FindSimilarReplacementsDrawer: React.FC<FindSimilarReplacementsDraw
 
                   {/* Action Row */}
                   <div className="flex items-center gap-2 pt-1">
-                    <button
-                      type="button"
+                    <PrimaryButton
+                      size="sm"
                       onClick={() => onOpenShortlistTarget(target)}
-                      className="min-h-11 desktop-shell:min-h-8 flex-1 inline-flex items-center justify-center rounded-lg bg-emerald-700 hover:bg-emerald-600 px-3 py-1 type-meta font-semibold text-white transition-colors cursor-pointer"
+                      className="flex-1"
                     >
                       Open Profile
-                    </button>
+                    </PrimaryButton>
                     {onCompareCandidate && (
                       <button
                         type="button"

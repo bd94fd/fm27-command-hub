@@ -11,6 +11,7 @@ import { ToggleButton } from './ToggleButton';
 import { VERIFIED_FM27_PATCH_LABEL } from '../data/fm27GuidanceRegistry';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
+import { PrimaryButton } from './ui/PrimaryButton';
 import {
   AlertTriangle,
   ArrowLeftRight,
@@ -2037,14 +2038,14 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
+            <PrimaryButton
+              size="sm"
               disabled={sandboxDraftChangeCount === 0 || !onCommitSandboxDraft}
               onClick={onCommitSandboxDraft}
-              className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-md bg-emerald-700 hover:bg-emerald-800 text-white dark:bg-emerald-500 dark:hover:bg-emerald-400 dark:text-slate-950 text-xs font-semibold transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+              className="min-h-[44px] desktop-shell:min-h-[32px]"
             >
               Commit to Preset
-            </button>
+            </PrimaryButton>
             <button
               type="button"
               disabled={sandboxDraftChangeCount === 0 || !onDiscardSandboxDraft}

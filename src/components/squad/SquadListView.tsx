@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { RotateCcw } from 'lucide-react';
 import type { PlayerRecord, ShortlistRecord } from '../../types/fm27';
+import { PrimaryButton } from '../ui/PrimaryButton';
 import type {
   ClubGovernanceState,
   DivisionBenchmarks,
@@ -350,14 +351,10 @@ export const SquadListView: React.FC<SquadListViewProps> = ({
             <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
               No players match your current filters.
             </p>
-            <button
-              type="button"
-              onClick={handleResetFilters}
-              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950 hover:bg-emerald-600 cursor-pointer"
-            >
+            <PrimaryButton size="sm" onClick={handleResetFilters}>
               <RotateCcw className="w-3.5 h-3.5" />
               Clear Filters
-            </button>
+            </PrimaryButton>
           </div>
         ) : displayMode === 'cards' ? (
           <SquadCardsList

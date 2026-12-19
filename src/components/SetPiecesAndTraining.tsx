@@ -9,6 +9,7 @@ import {
 } from './SetPieceImportAuditDrawer';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
+import { PrimaryButton } from './ui/PrimaryButton';
 import { EMPTY_STATES } from '../utils/emptyStateCopy';
 import { PlayerRecord, SetPieceHubGroup, SetPiecePhase, SetPieceRoutine } from '../types/fm27';
 import { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
@@ -720,19 +721,18 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                   )}
                 </div>
 
-                <button
-                  type="button"
+                <PrimaryButton
                   onClick={() => handleExportRoutine(activeRoutine)}
-                  className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-2 px-4 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                  className="gap-2 whitespace-nowrap"
                 >
                   <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>Export Routine</span>
                   {activeRoutine.fmfExtension && (
-                    <span className="font-mono type-meta bg-slate-900/50 px-1.5 py-0.5 rounded-md">
+                    <span className="font-mono type-meta bg-slate-900/95 text-emerald-300 px-1.5 py-0.5 rounded-md">
                       {activeRoutine.fmfExtension}
                     </span>
                   )}
-                </button>
+                </PrimaryButton>
               </div>
 
               {/* 5. 2-Column Split Inside Routine Card */}

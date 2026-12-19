@@ -14,6 +14,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { DisclosureButton } from './DisclosureButton';
+import { PrimaryButton } from './ui/PrimaryButton';
 import type { MatchLogEntry } from '../types/fm27';
 import type { PostMatchDebriefData } from './MatchLogArchive';
 import { InlineAiErrorBanner } from './InlineAiErrorBanner';
@@ -646,12 +647,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
             >
               Cancel
             </button>
-            <button
-              type="submit"
-              className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 px-4 py-1.5 text-xs font-semibold text-white dark:text-slate-950 transition cursor-pointer"
-            >
-              Save Changes
-            </button>
+            <PrimaryButton type="submit">Save Changes</PrimaryButton>
           </div>
         </form>
       )}
@@ -676,14 +672,14 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
                 {debrief.source}
               </span>
               {!hasAiDebrief && (
-                <button
-                  type="button"
+                <PrimaryButton
+                  size="sm"
                   disabled={isLoadingAi}
                   onClick={onRequestAiDebrief}
-                  className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg bg-emerald-700 hover:bg-emerald-600 dark:bg-emerald-500 dark:hover:bg-emerald-400 disabled:opacity-50 px-3 py-1.5 text-xs font-semibold text-white dark:text-slate-950 transition cursor-pointer whitespace-nowrap"
+                  className="whitespace-nowrap"
                 >
                   {isLoadingAi ? 'Analysing…' : 'Deep AI Debrief'}
-                </button>
+                </PrimaryButton>
               )}
             </div>
           </div>

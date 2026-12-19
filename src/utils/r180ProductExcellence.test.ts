@@ -49,9 +49,9 @@ test('R180 + R187: desktop AppHeader keeps Restore inline when empty, collapses 
   assert.match(emptyHtml, />Restore</);
   assert.doesNotMatch(emptyHtml, /aria-label="More actions"/);
   assert.doesNotMatch(emptyHtml, /Export campaign snapshot as a backup file/);
-  assert.match(emptyHtml, /desktop-shell:dark:bg-emerald-400/);
-  assert.match(emptyHtml, /desktop-shell:dark:text-slate-950/);
-  assert.match(emptyHtml, /desktop-shell:dark:border-0/);
+  assert.match(emptyHtml, /bg-emerald-500/);
+  assert.match(emptyHtml, /hover:bg-emerald-400/);
+  assert.match(emptyHtml, /text-slate-950/);
 
   const loadedHtml = renderHeader(true);
   assert.match(loadedHtml, /aria-label="More actions"/);

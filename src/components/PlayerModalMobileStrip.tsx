@@ -3,6 +3,7 @@ import { BookmarkPlus, ClipboardPlus, Download, Search } from 'lucide-react';
 import { CompareTrayToggle } from './CompareTrayToggle';
 import { MetricInfoPopover } from './MetricInfoPopover';
 import { KpiStrip, KpiTile } from './KpiTile';
+import { PrimaryButton } from './ui/PrimaryButton';
 import { formatPlayerPressingSummary } from '../utils/clubGovernanceAndTactics';
 import { MISSING_VALUE } from '../utils/formatting';
 import type { PlayerRecord, ShortlistRecord } from '../types/fm27';
@@ -47,15 +48,15 @@ export const PlayerQuickActionBar: React.FC<PlayerQuickActionBarProps> = ({
   return (
     <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
       {onFindSimilar && (
-        <button
-          type="button"
+        <PrimaryButton
+          size="sm"
           onClick={() => onFindSimilar(player)}
-          className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 px-3 sm:px-2.5 py-1.5 text-xs font-semibold text-white transition cursor-pointer shrink-0"
+          className="shrink-0"
           title={`Find similar replacements for ${player.name}`}
         >
           <Search aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
           <span>Find Similar</span>
-        </button>
+        </PrimaryButton>
       )}
 
       <button

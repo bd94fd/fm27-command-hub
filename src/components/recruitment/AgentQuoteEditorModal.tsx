@@ -22,6 +22,7 @@ import {
   type ShortlistAgentQuote,
 } from '../../utils/shortlistAgentQuotes';
 import { MobileSheetFrame } from '../MobileSheetFrame';
+import { PrimaryButton } from '../ui/PrimaryButton';
 
 const DISMISS_REASON_OPTIONS: ReadonlyArray<{ id: AgentQuoteDismissReason; label: string }> = [
   { id: 'unwilling', label: AGENT_QUOTE_DISMISS_REASON_LABELS.unwilling },
@@ -407,13 +408,13 @@ export const AgentQuoteEditorModal: React.FC<AgentQuoteEditorModalProps> = ({
             >
               Cancel
             </button>
-            <button
+            <PrimaryButton
               type="submit"
               disabled={!validation.isValid}
-              className="min-h-[44px] rounded-xl border border-emerald-500/40 bg-emerald-700 hover:bg-emerald-800 text-white dark:bg-emerald-500 dark:hover:bg-emerald-400 dark:text-slate-950 disabled:border-slate-700 disabled:bg-slate-800 disabled:text-slate-400 disabled:hover:bg-slate-800 disabled:cursor-not-allowed px-4 text-xs font-bold cursor-pointer transition"
+              className="disabled:bg-slate-800 disabled:text-slate-400 disabled:hover:bg-slate-800"
             >
               Save Quote
-            </button>
+            </PrimaryButton>
           </div>
         </div>
       </form>

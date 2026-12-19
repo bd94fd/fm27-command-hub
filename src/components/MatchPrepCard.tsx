@@ -7,6 +7,7 @@ import React, { useMemo } from 'react';
 import { EmptyStatePanel } from './EmptyStatePanel';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
+import { PrimaryButton } from './ui/PrimaryButton';
 import {
   EMPTY_STATES,
   PARTIAL_IMPORT_EMPTY_STATES,
@@ -512,13 +513,9 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
               </p>
               {onRequestImport && (
                 <div className="pt-1.5">
-                  <button
-                    type="button"
-                    onClick={onRequestImport}
-                    className="inline-flex items-center justify-center min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500"
-                  >
+                  <PrimaryButton size="sm" onClick={onRequestImport}>
                     Run Full Sync
-                  </button>
+                  </PrimaryButton>
                 </div>
               )}
             </div>

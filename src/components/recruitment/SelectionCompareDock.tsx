@@ -15,6 +15,7 @@ import { useCompareTray } from '../../context/CompareTrayContext';
 import { MultiPlayerComparisonChart } from '../charts/MultiPlayerComparisonChart';
 import { HeadToHeadPanel } from '../HeadToHeadPanel';
 import { MobileSheetFrame } from '../MobileSheetFrame';
+import { PrimaryButton } from '../ui/PrimaryButton';
 import { useRovingTablist } from '../../hooks/useRovingTablist';
 import { useBottomOverlayOffset } from '../../hooks/useViewportScrollOffset';
 
@@ -176,14 +177,14 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
                 >
                   Clear
                 </button>
-                <button
-                  type="button"
+                <PrimaryButton
+                  size="sm"
                   onClick={() => setIsMultiCompareOpen(true)}
-                  className="min-h-[44px] px-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold inline-flex items-center gap-1.5 shadow-sm cursor-pointer whitespace-nowrap"
+                  className="shadow-sm whitespace-nowrap"
                 >
                   <GitCompare aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
                   <span>Compare ({compareTrayTargets.length})</span>
-                </button>
+                </PrimaryButton>
               </div>
             </div>
           </aside>
@@ -219,14 +220,10 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
                 >
                   Clear
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setIsMultiCompareOpen(true)}
-                  className="min-h-[44px] px-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-                >
+                <PrimaryButton size="sm" onClick={() => setIsMultiCompareOpen(true)}>
                   <GitCompare className="h-3.5 w-3.5" />
                   Compare ({compareTrayTargets.length})
-                </button>
+                </PrimaryButton>
               </div>
             </div>
           </div>
