@@ -2987,3 +2987,172 @@ test('R574: IndexedDB-only autosave, forceKeepLocal, and cross-tab listener stay
     }
   }
 });
+
+test('R577: resumeAutosave({ flush: true }) schedules and persists the current snapshot without further edits', async () => {
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  const prevDocument = (globalThis as { document?: unknown }).document;
+  const memStore = new Map<string, string>();
+  const scheduledTimers = new Map<number, () => void>();
+  let nextTimerId = 1;
+
+  (globalThis as { window?: unknown }).window = {
+    localStorage: {
+      getItem: (k: string) => memStore.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        memStore.set(k, v);
+      },
+      removeItem: (k: string) => {
+        memStore.delete(k);
+      },
+    },
+    setTimeout: (cb: () => void) => {
+      const id = nextTimerId++;
+      scheduledTimers.set(id, cb);
+      return id;
+    },
+    clearTimeout: (id: number) => {
+      scheduledTimers.delete(id);
+    },
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+  (globalThis as { document?: unknown }).document = {
+    visibilityState: 'visible',
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+
+  type EffectEntry = {
+    effect: () => void | (() => void);
+    deps: readonly unknown[] | null;
+    cleanup?: (() => void) | void;
+  };
+  const hooks: Array<
+    | { kind: 'state'; value: unknown }
+    | { kind: 'ref'; current: unknown }
+    | { kind: 'callback'; fn: unknown; deps: readonly unknown[] | null }
+    | { kind: 'effect'; entry: EffectEntry }
+  > = [];
+  const internals = (
+    React as unknown as {
+      __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE: { H: unknown };
+    }
+  ).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
+  const depsEqual = (a: readonly unknown[] | null, b: readonly unknown[] | null): boolean => {
+    if (!a || !b || a.length !== b.length) return false;
+    return a.every((v, i) => Object.is(v, b[i]));
+  };
+  const renderHook = (props: Parameters<typeof useSavePersistence>[0]) => {
+    let cursor = 0;
+    const pendingEffects: Array<{ idx: number; entry: EffectEntry }> = [];
+    const dispatcher = {
+      useState<T>(initial: T | (() => T)): [T, (next: T | ((prev: T) => T)) => void] {
+        const idx = cursor++;
+        if (!hooks[idx]) {
+          const value = typeof initial === 'function' ? (initial as () => T)() : initial;
+          hooks[idx] = { kind: 'state', value };
+        }
+        const slot = hooks[idx] as { kind: 'state'; value: T };
+        const setState = (next: T | ((prev: T) => T)) => {
+          slot.value = typeof next === 'function' ? (next as (prev: T) => T)(slot.value) : next;
+        };
+        return [slot.value, setState];
+      },
+      useRef<T>(initial: T): { current: T } {
+        const idx = cursor++;
+        if (!hooks[idx]) hooks[idx] = { kind: 'ref', current: initial };
+        return hooks[idx] as { current: T };
+      },
+      useCallback<T>(fn: T, deps?: readonly unknown[]): T {
+        const idx = cursor++;
+        const nextDeps = deps ? [...deps] : null;
+        const existing = hooks[idx];
+        if (existing?.kind === 'callback' && depsEqual(existing.deps, nextDeps)) {
+          return existing.fn as T;
+        }
+        hooks[idx] = { kind: 'callback', fn, deps: nextDeps };
+        return fn;
+      },
+      useEffect(effect: () => void | (() => void), deps?: readonly unknown[]): void {
+        const idx = cursor++;
+        const nextDeps = deps ? [...deps] : null;
+        const existing = hooks[idx];
+        if (!existing || existing.kind !== 'effect' || !depsEqual(existing.entry.deps, nextDeps)) {
+          pendingEffects.push({ idx, entry: { effect, deps: nextDeps } });
+        }
+      },
+    };
+    const prev = internals.H;
+    internals.H = dispatcher;
+    try {
+      return useSavePersistence(props);
+    } finally {
+      internals.H = prev;
+      for (const { idx, entry } of pendingEffects) {
+        const prevHook = hooks[idx];
+        if (prevHook?.kind === 'effect' && typeof prevHook.entry.cleanup === 'function') {
+          prevHook.entry.cleanup();
+        }
+        entry.cleanup = entry.effect();
+        hooks[idx] = { kind: 'effect', entry };
+      }
+    }
+  };
+
+  try {
+    let persistedCount = 0;
+    const handlers = {
+      onRestore: () => {},
+      onJourneyReport: () => {},
+      onPersisted: () => {
+        persistedCount += 1;
+      },
+    };
+
+    // Cold start settles with empty storage
+    let api = renderHook({ ...handlers, snapshot: empty() });
+    await new Promise((r) => setTimeout(r, 20));
+
+    // Pause autosave and apply a partial recovery snapshot — nothing should be scheduled
+    api.pauseAutosave();
+    const keptSnapshot = {
+      ...empty(),
+      players: [{ id: 'p-kept', name: 'Bukayo Saka' }],
+    } as unknown as PersistableSnapshot;
+    api = renderHook({ ...handlers, snapshot: keptSnapshot });
+    assert.equal(scheduledTimers.size, 0, 'paused autosave must not schedule a write');
+
+    // Confirming partial recovery calls resumeAutosave({ flush: true }) without changing snapshot
+    api.resumeAutosave({ flush: true });
+    renderHook({ ...handlers, snapshot: keptSnapshot });
+    assert.equal(scheduledTimers.size, 1, 'flush option must schedule debounced save');
+
+    for (const [id, cb] of Array.from(scheduledTimers.entries())) {
+      scheduledTimers.delete(id);
+      cb();
+    }
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(persistedCount, 1);
+    const savedRaw = memStore.get(FM27_STORAGE_KEY);
+    assert.ok(
+      savedRaw && savedRaw.includes('Bukayo Saka'),
+      'kept club must be persisted to storage',
+    );
+  } finally {
+    for (const hook of hooks) {
+      if (hook?.kind === 'effect' && typeof hook.entry.cleanup === 'function') {
+        hook.entry.cleanup();
+      }
+    }
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+    if (prevDocument === undefined) {
+      delete (globalThis as { document?: unknown }).document;
+    } else {
+      (globalThis as { document?: unknown }).document = prevDocument;
+    }
+  }
+});

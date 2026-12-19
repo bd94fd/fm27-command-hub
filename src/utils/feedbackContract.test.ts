@@ -404,6 +404,26 @@ test('autosave persistence failure clears memory badge, shows dismissible storag
   assert.match(recoveryHtml, /Restore Wrexham/);
   assert.match(recoveryHtml, /Retry Full Decode/);
   assert.match(recoveryHtml, /Keep Partial Club/);
+
+  // R577 follow-up: workspace-replacement transitions invoke resetImportBaseline (not only setRecoveryPreview(null))
+  assert.match(
+    app,
+    /const clearStatusBanners = useCallback\(\(\) => \{[\s\S]*?resetImportBaselineRef\.current\?\.\(\);[\s\S]*?\}, \[\]\);/,
+  );
+  assert.match(
+    app,
+    /const handleLoadLatestTabState = useCallback\(\(\) => \{[\s\S]*?resetImportBaseline\(\);/,
+  );
+  assert.match(
+    app,
+    /onImport:\s*\(result\) => \{[\s\S]*?resetImportBaseline\(\);[\s\S]*?persistence\.syncKnownRevision\(\);/,
+  );
+
+  // R577 follow-up: handleRetryPartialRecovery only clears recoveryPreview when file is non-null
+  assert.match(
+    app,
+    /const handleRetryPartialRecovery = \(\) => \{\s*const file = recoveryPreview\?\.file \?\? null;\s*setMobileHomeOpen\(false\);\s*selectTab\('sync', 'analyst'\);\s*if \(file\) \{\s*setRecoveryPreview\(null\);\s*setQuickPickedFmFile\(file\);\s*\} else \{\s*quickFmFileInputRef\.current\?\.click\(\);\s*\}\s*\};/,
+  );
 });
 
 test('backup transfer, shortlist undo, and data reset hooks enforce error guardrails', () => {
