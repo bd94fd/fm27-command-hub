@@ -467,8 +467,11 @@ export function buildShortlistAnalystBlock(input: {
         .join(' | ')}`,
     );
   }
-  if (shortlistAudit.budgetBlocked.length > 0) {
-    const slice = shortlistAudit.budgetBlocked.slice(0, 3);
+  const eligibleBudgetBlocked = shortlistAudit.budgetBlocked.filter(
+    (b) => !isTargetExcludedByAgentQuote(b, agentQuotes),
+  );
+  if (eligibleBudgetBlocked.length > 0) {
+    const slice = eligibleBudgetBlocked.slice(0, 3);
     listedCount += slice.length;
     recLines.push(
       `Shortlist Watch (Fee/Wage Blocked Today): ${slice
@@ -480,10 +483,15 @@ export function buildShortlistAnalystBlock(input: {
     );
   }
 
-  const remaining = shortlistAudit.items.length - listedCount;
+  const remaining = activeItems.length - listedCount;
   if (remaining > 0) {
     recLines.push(
-      `(+${remaining} additional shortlist players available — ask about the shortlist to inspect all ${shortlistAudit.items.length})`,
+      `(+${remaining} additional shortlist players available — ask about the shortlist to inspect all ${activeItems.length})`,
+    );
+  }
+  if (excludedCount > 0) {
+    recLines.push(
+      `(${excludedCount} shortlisted target${excludedCount === 1 ? '' : 's'} excluded as Not Interested/Dismissed; see logged agent quotes)`,
     );
   }
 

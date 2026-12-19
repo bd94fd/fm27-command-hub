@@ -809,3 +809,95 @@ test('R491: buildShortlistAnalystBlock excludes not_interested and dismissed tar
   assert.ok(focused.fullText.includes('Willing ReadyWing'));
   assert.match(focused.fullText, /2 shortlisted targets excluded as Not Interested\/Dismissed/);
 });
+
+test('R550: standard-mode shortlist filters excluded budget-blocked targets, counts remaining against activeItems, and emits exclusion notice', () => {
+  const squad = Array.from({ length: 14 }, (_, i) => makeSquadPlayer(i));
+  const audit = buildSquadTransferAudit(squad, '4-3-3 DM Wide');
+  const targets: RecruitmentTarget[] = [
+    makeShortlistTarget(9901, 'NotInterested BlockedOne', {
+      primaryPosition: 'ST',
+      isFreeAgent: false,
+      transferValue: 500_000,
+      demandedWageEur: 4_000,
+    }),
+    makeShortlistTarget(9902, 'Dismissed BlockedTwo', {
+      primaryPosition: 'DC',
+      isFreeAgent: false,
+      transferValue: 600_000,
+      demandedWageEur: 4_500,
+    }),
+    makeShortlistTarget(9903, 'Eligible BlockedThree', {
+      primaryPosition: 'DR',
+      isFreeAgent: false,
+      transferValue: 450_000,
+      demandedWageEur: 3_500,
+    }),
+    makeShortlistTarget(9904, 'Eligible BlockedFour', {
+      primaryPosition: 'DL',
+      isFreeAgent: false,
+      transferValue: 460_000,
+      demandedWageEur: 3_600,
+    }),
+    makeShortlistTarget(9905, 'Eligible BlockedFive', {
+      primaryPosition: 'MC',
+      isFreeAgent: false,
+      transferValue: 470_000,
+      demandedWageEur: 3_700,
+    }),
+    makeShortlistTarget(9906, 'Eligible BlockedSix', {
+      primaryPosition: 'AMR',
+      isFreeAgent: false,
+      transferValue: 480_000,
+      demandedWageEur: 3_800,
+    }),
+  ];
+
+  const shortlistAudit = evaluateInGameShortlist({
+    shortlistTargets: targets,
+    squadPlayers: squad,
+    audit,
+    transferBudgetRemaining: 0,
+  });
+
+  const agentQuotes = {
+    '9901': {
+      targetUid: 9901,
+      interest: 'not_interested' as const,
+      dealType: 'permanent' as const,
+      quotedWagePw: 4_000,
+      quotedFee: 500_000,
+      updatedAt: '2027-09-15',
+    },
+    '9902': {
+      targetUid: 9902,
+      interest: 'interested' as const,
+      dealType: 'permanent' as const,
+      quotedWagePw: 4_500,
+      quotedFee: 600_000,
+      dismissReason: 'too_expensive' as const,
+      dismissedAt: '2027-09-15',
+      updatedAt: '2027-09-15',
+    },
+  };
+
+  const standard = buildShortlistAnalystBlock({
+    shortlistAudit,
+    recruitmentCases: [],
+    userQuery: 'How is our squad balance ahead of the weekend?',
+    agentQuotes,
+  });
+
+  assert.equal(standard.tier, 'P1');
+  assert.equal(standard.fullText.includes('NotInterested BlockedOne'), false);
+  assert.equal(standard.fullText.includes('Dismissed BlockedTwo'), false);
+  assert.match(standard.fullText, /Shortlist Watch \(Fee\/Wage Blocked Today\):/);
+  // 4 active budget-blocked targets, 3 listed in Shortlist Watch => +1 remaining out of 4 active
+  assert.match(
+    standard.fullText,
+    /\(\+1 additional shortlist players available — ask about the shortlist to inspect all 4\)/,
+  );
+  assert.match(
+    standard.fullText,
+    /\(2 shortlisted targets excluded as Not Interested\/Dismissed; see logged agent quotes\)/,
+  );
+});
