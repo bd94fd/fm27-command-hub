@@ -18,6 +18,7 @@ import {
 import { hasPersistedContent, isIndexedDbSnapshotNewer } from '../utils/persistedStateRecency';
 import { captureException } from '../utils/telemetry';
 import type { DeepJourneyReport, SaveHistoryPoint } from '../services/saveCache';
+import type { CrossTabSyncMessage } from '../services/crossTabSync';
 
 export type PersistableSnapshot = Omit<FmHubPersistedState, 'version' | 'lastSyncedAt'>;
 export type CrossTabConflict = SaveRevisionConflict;
@@ -214,6 +215,10 @@ export function useSavePersistence({
   const knownRevisionRef = useRef(0);
   const hasUnsavedEditsRef = useRef(false);
   const clearedExternallyRef = useRef(false);
+  const pendingCrossTabMessageRef = useRef<CrossTabSyncMessage | null>(null);
+  const handleCampaignCrossTabMessageRef = useRef<((message: CrossTabSyncMessage) => void) | null>(
+    null,
+  );
   const pendingTimerRef = useRef<number | null>(null);
   const latestSnapshotRef = useRef(snapshot);
   latestSnapshotRef.current = snapshot;
@@ -401,7 +406,32 @@ export function useSavePersistence({
       .then((activeSnapshot) => {
         autosaveGateRef.current = false;
         if (!effectActive) return;
-        settleColdStart(hasPersistedContent(activeSnapshot));
+        const pendingMessage = pendingCrossTabMessageRef.current;
+        pendingCrossTabMessageRef.current = null;
+        if (pendingMessage) {
+          settleColdStart(hasPersistedContent(activeSnapshot));
+          handleCampaignCrossTabMessageRef.current?.(pendingMessage);
+          if (pendingMessage.action === 'clear') return;
+        } else if (
+          !restoreCancelledRef.current &&
+          restoreRequestIdRef.current === mountRequestId &&
+          !isDemoModeRef.current &&
+          !hasUnsavedEditsRef.current &&
+          !clearedExternallyRef.current &&
+          hasLocalSaved &&
+          !hasPersistedContent(loadPersistedFmState())
+        ) {
+          settleColdStart(false);
+          void readLatestPersistedCampaign().then((latest) => {
+            if (!effectActive || isDemoModeRef.current || hasUnsavedEditsRef.current) return;
+            if (!latest) {
+              applyExternalClear();
+            }
+          });
+          return;
+        } else {
+          settleColdStart(hasPersistedContent(activeSnapshot));
+        }
         if (restoreCancelledRef.current || restoreRequestIdRef.current !== mountRequestId) return;
         void Promise.all([
           import('../services/saveCache'),
@@ -430,7 +460,12 @@ export function useSavePersistence({
         });
         autosaveGateRef.current = false;
         if (!effectActive) return;
+        const pendingMessage = pendingCrossTabMessageRef.current;
+        pendingCrossTabMessageRef.current = null;
         settleColdStart(hasLocalSaved);
+        if (pendingMessage) {
+          handleCampaignCrossTabMessageRef.current?.(pendingMessage);
+        }
       });
 
     return () => {
@@ -439,7 +474,7 @@ export function useSavePersistence({
       restoreCancelledRef.current = true;
       restoreRequestIdRef.current += 1;
     };
-  }, [settleColdStart]);
+  }, [applyExternalClear, settleColdStart]);
 
   // Cross-tab invalidation listener: rehydrate clean idle tabs without echo
   // writebacks, or pause autosave + raise a conflict banner on dirty tabs.
@@ -450,8 +485,12 @@ export function useSavePersistence({
     let unsubscribeSnapshotHistory: (() => void) | null = null;
     void import('../services/crossTabSync').then(({ subscribeCrossTabStore }) => {
       if (!active) return;
-      unsubscribeCampaign = subscribeCrossTabStore('campaign', (message) => {
-        if (!active || autosaveGateRef.current || isDemoModeRef.current) return;
+      const handleCampaignMessage = (message: CrossTabSyncMessage) => {
+        if (!active || isDemoModeRef.current) return;
+        if (autosaveGateRef.current) {
+          pendingCrossTabMessageRef.current = message;
+          return;
+        }
         const storedMeta = readStoredCampaignRevision();
         const isExplicitClear = message.action === 'clear';
         const isRollback = message.action === 'rollback';
@@ -537,7 +576,28 @@ export function useSavePersistence({
         }
 
         rehydrateFromStorage(message.revision);
-      });
+      };
+      handleCampaignCrossTabMessageRef.current = handleCampaignMessage;
+      unsubscribeCampaign = subscribeCrossTabStore('campaign', handleCampaignMessage);
+
+      // Reconcile if another tab cleared storage after cold start restored from
+      // localStorage but before this lazy crossTabSync listener attached.
+      if (
+        !autosaveGateRef.current &&
+        !isDemoModeRef.current &&
+        !hasUnsavedEditsRef.current &&
+        !clearedExternallyRef.current &&
+        (coldStartHadSavedRef.current || knownRevisionRef.current > 0) &&
+        hasPersistableContent(latestSnapshotRef.current) &&
+        !hasPersistedContent(loadPersistedFmState())
+      ) {
+        void readLatestPersistedCampaign().then((latest) => {
+          if (!active || isDemoModeRef.current || hasUnsavedEditsRef.current) return;
+          if (!latest) {
+            applyExternalClear();
+          }
+        });
+      }
 
       unsubscribeSnapshotHistory = subscribeCrossTabStore('snapshotHistory', () => {
         if (!active || isDemoModeRef.current) return;
@@ -569,6 +629,7 @@ export function useSavePersistence({
     });
     return () => {
       active = false;
+      handleCampaignCrossTabMessageRef.current = null;
       unsubscribeCampaign?.();
       unsubscribeSnapshotHistory?.();
     };

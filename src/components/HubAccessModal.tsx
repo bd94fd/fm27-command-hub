@@ -8,6 +8,7 @@ import { Eye, EyeOff, Lock, X } from 'lucide-react';
 import { useModalDialog } from '../hooks/useModalDialog';
 import { trapTabKey } from '../utils/focusTrap';
 import { SectionHeading } from './ui/SectionHeading';
+import { PrimaryButton } from './ui/PrimaryButton';
 
 export interface HubAccessModalProps {
   isOpen: boolean;
@@ -171,13 +172,9 @@ export const HubAccessModal: React.FC<HubAccessModalProps> = ({
             >
               Cancel
             </button>
-            <button
-              type="submit"
-              disabled={!trimmedToken}
-              className="min-h-11 desktop-shell:min-h-9 rounded-lg bg-emerald-500 px-4 py-2 text-xs font-bold text-slate-950 shadow-sm hover:bg-emerald-400 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
-            >
+            <PrimaryButton type="submit" disabled={!trimmedToken} className="shadow-sm">
               Unlock &amp; Retry
-            </button>
+            </PrimaryButton>
           </div>
         </form>
       </div>

@@ -21,6 +21,7 @@ import type { ActiveTab } from '../../hooks/useAppNavigation';
 import type { HubPanel, TacticsPanel } from '../../utils/navigationUrl';
 import type { BackgroundSyncStatus } from './backgroundSync';
 import { VERIFIED_FM27_PATCH_LABEL } from '../../data/fm27PatchVersion';
+import { PrimaryButton } from '../ui/PrimaryButton';
 import {
   isPrimaryMobileSectionId,
   MOBILE_PRIMARY_SECTION_ORDER,
@@ -364,53 +365,63 @@ export function AppHeader({
                     'view active .fm save upload progress',
                   )
                 : buildVisiblePrefixAriaLabel(syncVisibleLabel, 'Import .fm save or squad view');
+              const syncIcon = backgroundSync ? (
+                <RefreshCw
+                  aria-hidden="true"
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    backgroundSync.paused ? '' : 'animate-spin motion-reduce:animate-none'
+                  }`}
+                />
+              ) : (
+                <Upload
+                  aria-hidden="true"
+                  className="w-4 h-4 desktop-shell:w-3.5 desktop-shell:h-3.5 shrink-0"
+                />
+              );
+              const syncTitle = backgroundSync
+                ? 'View active .fm save upload progress'
+                : 'Pick a .fm save or exported squad view (.html, .rtf, .csv)';
+
+              if (backgroundSync?.paused) {
+                return (
+                  <button
+                    type="button"
+                    onClick={onQuickSync}
+                    aria-label={syncAriaLabel}
+                    title={syncTitle}
+                    className="inline-flex items-center justify-center gap-1.5 min-h-[44px] min-w-[44px] desktop-shell:min-h-[38px] desktop-shell:min-w-0 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 text-slate-950 bg-amber-400 hover:bg-amber-300"
+                  >
+                    {syncIcon}
+                    <span className="inline">{syncVisibleLabel}</span>
+                  </button>
+                );
+              }
+
               return (
-                <button
-                  type="button"
+                <PrimaryButton
+                  size="sm"
                   onClick={onQuickSync}
                   aria-label={syncAriaLabel}
-                  title={
-                    backgroundSync
-                      ? 'View active .fm save upload progress'
-                      : 'Pick a .fm save or exported squad view (.html, .rtf, .csv)'
-                  }
-                  className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] min-w-[44px] desktop-shell:min-h-[38px] desktop-shell:min-w-0 px-2.5 py-1.5 text-xs font-bold rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                    backgroundSync
-                      ? backgroundSync.paused
-                        ? 'text-slate-950 bg-amber-400 hover:bg-amber-300'
-                        : 'text-slate-950 bg-emerald-400 hover:bg-emerald-300'
-                      : 'text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 desktop-shell:border-0 desktop-shell:dark:border-0 desktop-shell:text-slate-950 desktop-shell:dark:text-slate-950 desktop-shell:bg-emerald-400 desktop-shell:dark:bg-emerald-400 desktop-shell:hover:bg-emerald-300 desktop-shell:dark:hover:bg-emerald-300 desktop-shell:shadow-sm desktop-shell:shadow-emerald-500/20'
-                  }`}
+                  title={syncTitle}
+                  className="min-w-[44px] desktop-shell:min-h-[38px] desktop-shell:min-w-0 whitespace-nowrap shrink-0 shadow-sm shadow-emerald-500/20"
                 >
-                  {backgroundSync ? (
-                    <RefreshCw
-                      aria-hidden="true"
-                      className={`w-3.5 h-3.5 shrink-0 ${
-                        backgroundSync.paused ? '' : 'animate-spin motion-reduce:animate-none'
-                      }`}
-                    />
-                  ) : (
-                    <Upload
-                      aria-hidden="true"
-                      className="w-4 h-4 desktop-shell:w-3.5 desktop-shell:h-3.5 shrink-0"
-                    />
-                  )}
+                  {syncIcon}
                   <span className={backgroundSync ? 'inline' : 'hidden desktop-shell:inline'}>
                     {syncVisibleLabel}
                   </span>
-                </button>
+                </PrimaryButton>
               );
             })()}
 
-            <button
-              type="button"
+            <PrimaryButton
+              size="sm"
               onClick={() => onOpenMobileSection('sync', 'analyst')}
               aria-label="Ask AI Analyst"
               aria-current={activeMobileSectionId === 'analyst' ? 'page' : undefined}
-              className={`desktop-shell:hidden inline-flex items-center justify-center gap-1 min-h-[44px] min-w-[44px] px-2 min-[360px]:px-2.5 py-1.5 text-xs font-bold rounded-xl transition-colors cursor-pointer shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+              className={`desktop-shell:hidden gap-1 min-w-[44px] px-2 min-[360px]:px-2.5 shrink-0 whitespace-nowrap ${
                 activeMobileSectionId === 'analyst'
-                  ? 'bg-emerald-700 text-white dark:bg-emerald-400 dark:text-slate-950 ring-2 ring-emerald-400/50'
-                  : 'bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-slate-950 shadow-xs shadow-emerald-500/20'
+                  ? 'ring-2 ring-emerald-400/50'
+                  : 'shadow-xs shadow-emerald-500/20'
               }`}
             >
               <MessageSquare
@@ -418,7 +429,7 @@ export function AppHeader({
                 className="hidden min-[360px]:block w-3.5 h-3.5 shrink-0"
               />
               <span>Ask</span>
-            </button>
+            </PrimaryButton>
 
             <button
               type="button"

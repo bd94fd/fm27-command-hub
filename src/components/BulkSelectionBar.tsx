@@ -12,6 +12,7 @@ import type { ShortlistRecord } from '../types/fm27';
 import { useCompareTray } from '../context/CompareTrayContext';
 import { useBottomOverlayOffset } from '../hooks/useViewportScrollOffset';
 import { MobileSheetFrame } from './MobileSheetFrame';
+import { PrimaryButton } from './ui/PrimaryButton';
 
 export interface BulkSelectionBarOffset {
   containerPositionClass: string;
@@ -139,17 +140,17 @@ export const BulkSelectionBar: React.FC<BulkSelectionBarProps> = ({
 
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             {canAssignShortlist && (
-              <button
-                type="button"
+              <PrimaryButton
+                size="sm"
                 onClick={() => setPickerOpen((open) => !open)}
                 aria-haspopup="dialog"
                 aria-expanded={pickerOpen}
                 aria-controls={pickerOpen ? dialogId : undefined}
-                className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-semibold transition cursor-pointer whitespace-nowrap"
+                className="whitespace-nowrap"
               >
                 <ListPlus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>Add to Shortlist</span>
-              </button>
+              </PrimaryButton>
             )}
 
             {onBulkPin && onBulkUnpin && (
@@ -242,14 +243,10 @@ export const BulkSelectionBar: React.FC<BulkSelectionBarProps> = ({
                   aria-label="New shortlist name"
                   className="flex-1 min-w-[160px] min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-950/85 px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
-                <button
-                  type="submit"
-                  disabled={!newListName.trim()}
-                  className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 px-3 py-1.5 text-xs font-semibold text-slate-950 transition cursor-pointer"
-                >
+                <PrimaryButton size="sm" type="submit" disabled={!newListName.trim()}>
                   <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                   Create &amp; Add
-                </button>
+                </PrimaryButton>
               </form>
             ) : undefined
           }

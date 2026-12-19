@@ -9,6 +9,7 @@ import { useModalDialog } from '../hooks/useModalDialog';
 import { trapTabKey } from '../utils/focusTrap';
 import type { BackupComparisonSummary, PendingBackupRestore } from '../hooks/useBackupTransfer';
 import { SectionHeading } from './ui/SectionHeading';
+import { PrimaryButton } from './ui/PrimaryButton';
 
 export interface BackupRestoreConfirmModalProps {
   pending: PendingBackupRestore;
@@ -331,12 +332,11 @@ export const BackupRestoreConfirmModal: React.FC<BackupRestoreConfirmModalProps>
               Cancel
             </button>
 
-            <button
-              type="button"
+            <PrimaryButton
               onClick={onConfirm}
               disabled={isRestoring}
               aria-busy={isRestoring || undefined}
-              className="inline-flex min-h-11 max-w-full flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-lg bg-emerald-500 px-4 py-2 text-center text-xs font-semibold text-slate-950 hover:bg-emerald-400 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+              className="min-h-11 max-w-full flex-1 sm:flex-initial text-center"
             >
               {isRestoring ? (
                 <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
@@ -344,7 +344,7 @@ export const BackupRestoreConfirmModal: React.FC<BackupRestoreConfirmModalProps>
                 <Upload className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               )}
               <span>{isRestoring ? 'Restoring…' : 'Replace Active Save'}</span>
-            </button>
+            </PrimaryButton>
           </div>
         </div>
       </div>

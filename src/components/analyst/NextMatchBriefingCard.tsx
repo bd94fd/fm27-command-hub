@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { Calendar, Sparkles } from 'lucide-react';
 import type { DecodedFmSavePayload } from '../../utils/fmSaveHydrator';
 import { buildNextMatchBriefing, type NextMatchBriefing } from '../../utils/nextMatchBriefing';
+import { PrimaryButton } from '../ui/PrimaryButton';
 
 interface NextMatchBriefingCardProps {
   briefing?: NextMatchBriefing | null;
@@ -47,14 +48,14 @@ export const NextMatchBriefingCard: React.FC<NextMatchBriefingCardProps> = ({
             </p>
           )}
         </div>
-        <button
-          type="button"
+        <PrimaryButton
+          size="sm"
           onClick={() => onAskAnalyst(briefing.suggestedPrompt)}
-          className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-slate-950 text-xs font-semibold px-3 py-2.5 min-h-[44px] desktop-shell:min-h-[38px] shrink-0 transition-colors cursor-pointer"
+          className="desktop-shell:min-h-[38px] shrink-0"
         >
           <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
           Build Match Plan
-        </button>
+        </PrimaryButton>
       </div>
     </section>
   );

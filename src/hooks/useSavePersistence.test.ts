@@ -2107,3 +2107,255 @@ test('R496: persistSnapshotWithFeedback routes auto-save write failures and thro
     console.warn = originalWarn;
   }
 });
+
+test('cold-start cross-tab clear race: queued clear event and missed-event storage wipe both invoke onExternalClear after IDB settles', async () => {
+  const { resetCrossTabSyncForTests } = await import('../services/crossTabSync.ts');
+  const prevWindow = (globalThis as { window?: unknown }).window;
+
+  const makeSeededState = (): FmHubPersistedState => ({
+    version: 1,
+    lastSyncedAt: '2026-12-18T10:00:00.000Z',
+    syncRevision: 1,
+    saveDate: '18 Dec 2026',
+    nextFixture: 'vs Chelsea',
+    leagueStandingSub: '1st',
+    wageSpend: '£200k',
+    balance: '£40m',
+    players: [{ name: 'Bukayo Saka' }] as unknown as FmHubPersistedState['players'],
+    matches: [],
+    staff: [],
+    recruitmentCases: [],
+    shortlists: [],
+    hydratedFmSave: null,
+  });
+
+  type EffectEntry = {
+    effect: () => void | (() => void);
+    deps: readonly unknown[] | null;
+    cleanup?: (() => void) | void;
+  };
+  const internals = (
+    React as unknown as {
+      __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE: { H: unknown };
+    }
+  ).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
+  const depsEqual = (a: readonly unknown[] | null, b: readonly unknown[] | null) =>
+    Boolean(a && b && a.length === b.length && a.every((v, i) => Object.is(v, b[i])));
+
+  const createRunner = () => {
+    const hooks: Array<
+      | { kind: 'state'; value: unknown }
+      | { kind: 'ref'; current: unknown }
+      | { kind: 'callback'; fn: unknown; deps: readonly unknown[] | null }
+      | { kind: 'effect'; entry: EffectEntry }
+    > = [];
+    return {
+      render(props: Parameters<typeof useSavePersistence>[0]) {
+        let cursor = 0;
+        const pendingEffects: Array<{ idx: number; entry: EffectEntry }> = [];
+        const prev = internals.H;
+        internals.H = {
+          useState<T>(initial: T | (() => T)): [T, (next: T | ((prev: T) => T)) => void] {
+            const idx = cursor++;
+            if (!hooks[idx]) {
+              const value = typeof initial === 'function' ? (initial as () => T)() : initial;
+              hooks[idx] = { kind: 'state', value };
+            }
+            const slot = hooks[idx] as { kind: 'state'; value: T };
+            const setState = (next: T | ((prev: T) => T)) => {
+              slot.value = typeof next === 'function' ? (next as (prev: T) => T)(slot.value) : next;
+            };
+            return [slot.value, setState];
+          },
+          useRef<T>(initial: T): { current: T } {
+            const idx = cursor++;
+            if (!hooks[idx]) hooks[idx] = { kind: 'ref', current: initial };
+            return hooks[idx] as { current: T };
+          },
+          useCallback<T>(fn: T, deps?: readonly unknown[]): T {
+            const idx = cursor++;
+            const nextDeps = deps ? [...deps] : null;
+            const existing = hooks[idx];
+            if (existing?.kind === 'callback' && depsEqual(existing.deps, nextDeps)) {
+              return existing.fn as T;
+            }
+            hooks[idx] = { kind: 'callback', fn, deps: nextDeps };
+            return fn;
+          },
+          useEffect(effect: () => void | (() => void), deps?: readonly unknown[]): void {
+            const idx = cursor++;
+            const nextDeps = deps ? [...deps] : null;
+            const existing = hooks[idx];
+            if (
+              !existing ||
+              existing.kind !== 'effect' ||
+              !depsEqual(existing.entry.deps, nextDeps)
+            ) {
+              pendingEffects.push({ idx, entry: { effect, deps: nextDeps } });
+            }
+          },
+        };
+        try {
+          return useSavePersistence(props);
+        } finally {
+          internals.H = prev;
+          for (const { idx, entry } of pendingEffects) {
+            const prevHook = hooks[idx];
+            if (prevHook?.kind === 'effect' && typeof prevHook.entry.cleanup === 'function') {
+              prevHook.entry.cleanup();
+            }
+            entry.cleanup = entry.effect();
+            hooks[idx] = { kind: 'effect', entry };
+          }
+        }
+      },
+      unmount() {
+        for (const slot of hooks) {
+          if (slot?.kind === 'effect' && typeof slot.entry.cleanup === 'function') {
+            slot.entry.cleanup();
+          }
+        }
+      },
+    };
+  };
+
+  const runScenario = async (emitStorageClearEvent: boolean) => {
+    resetCrossTabSyncForTests();
+    const localMap = new Map<string, string>([
+      [FM27_STORAGE_KEY, JSON.stringify(makeSeededState())],
+    ]);
+    const storageListeners = new Set<(event: StorageEvent) => void>();
+    const pendingIdbGets: Array<(record: unknown) => void> = [];
+
+    const mockLocalStorage = {
+      getItem: (k: string) => localMap.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        localMap.set(k, v);
+      },
+      removeItem: (k: string) => {
+        localMap.delete(k);
+      },
+      clear: () => {
+        localMap.clear();
+      },
+      key: (i: number) => [...localMap.keys()][i] ?? null,
+      get length() {
+        return localMap.size;
+      },
+    };
+
+    const mockIndexedDb = {
+      open: () => {
+        const req: Record<string, unknown> = {};
+        queueMicrotask(() => {
+          req.result = {
+            objectStoreNames: { contains: () => true },
+            transaction: () => ({
+              objectStore: () => ({
+                get: () => {
+                  const getReq: Record<string, unknown> = {};
+                  pendingIdbGets.push((record: unknown) => {
+                    getReq.result = record;
+                    (getReq.onsuccess as (() => void) | undefined)?.();
+                  });
+                  return getReq;
+                },
+              }),
+            }),
+            close: () => {},
+          };
+          (req.onsuccess as (() => void) | undefined)?.();
+        });
+        return req;
+      },
+    };
+
+    (globalThis as { window?: unknown }).window = {
+      localStorage: mockLocalStorage,
+      indexedDB: mockIndexedDb,
+      setTimeout: () => 1,
+      clearTimeout: () => {},
+      addEventListener: (type: string, fn: (event: StorageEvent) => void) => {
+        if (type === 'storage') storageListeners.add(fn);
+      },
+      removeEventListener: (type: string, fn: (event: StorageEvent) => void) => {
+        if (type === 'storage') storageListeners.delete(fn);
+      },
+    };
+
+    const runner = createRunner();
+    let currentSnapshot = empty();
+    let externalClearCalls = 0;
+    try {
+      const renderProps = (): Parameters<typeof useSavePersistence>[0] => ({
+        snapshot: currentSnapshot,
+        onRestore: (saved) => {
+          currentSnapshot = {
+            saveDate: saved.saveDate,
+            nextFixture: saved.nextFixture,
+            leagueStandingSub: saved.leagueStandingSub,
+            wageSpend: saved.wageSpend,
+            balance: saved.balance,
+            players: saved.players,
+            matches: saved.matches,
+            staff: saved.staff ?? [],
+            recruitmentCases: saved.recruitmentCases ?? [],
+            shortlists: saved.shortlists ?? [],
+            hydratedFmSave: saved.hydratedFmSave ?? null,
+          };
+        },
+        onJourneyReport: () => {},
+        onPersisted: () => {},
+        onExternalClear: () => {
+          externalClearCalls += 1;
+          currentSnapshot = empty();
+        },
+      });
+
+      // 1. Mount restores localStorage synchronously while IDB cold-start is still pending.
+      runner.render(renderProps());
+      runner.render(renderProps());
+      assert.equal(currentSnapshot.players.length, 1);
+
+      // Let dynamic import('../services/crossTabSync') resolve while IDB get is still pending.
+      await new Promise((r) => setTimeout(r, 15));
+      assert.ok(pendingIdbGets.length >= 1, 'cold-start IDB read should still be in flight');
+
+      // 2. Peer tab wipes localStorage (and optionally delivers a storage clear event while gated).
+      localMap.clear();
+      if (emitStorageClearEvent) {
+        for (const listener of storageListeners) {
+          listener({ key: FM27_STORAGE_KEY, newValue: null } as StorageEvent);
+        }
+      }
+      assert.equal(externalClearCalls, 0, 'clear should wait until cold-start gate opens');
+
+      // 3. Release cold-start IDB reads (empty) and any follow-up reconciliation IDB reads.
+      while (pendingIdbGets.length > 0) {
+        pendingIdbGets.shift()?.(undefined);
+        await new Promise((r) => setTimeout(r, 15));
+      }
+
+      assert.equal(
+        externalClearCalls,
+        1,
+        `expected onExternalClear once (emitStorageClearEvent=${emitStorageClearEvent})`,
+      );
+      assert.equal(currentSnapshot.players.length, 0);
+    } finally {
+      runner.unmount();
+      resetCrossTabSyncForTests();
+    }
+  };
+
+  try {
+    await runScenario(true);
+    await runScenario(false);
+  } finally {
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+  }
+});

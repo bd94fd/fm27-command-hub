@@ -11,6 +11,7 @@ import {
 } from '../hooks/useViewportScrollOffset';
 import type { SaveRevisionConflictReason } from '../services/fmStorage';
 import { StatusBanner } from './StatusBanner';
+import { PrimaryButton } from './ui/PrimaryButton';
 
 interface PwaStatusBannersProps {
   isOnline: boolean;
@@ -218,13 +219,9 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
                 </span>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={onApplyUpdate}
-                  className="px-3 py-1.5 min-h-[44px] desktop-shell:min-h-[36px] rounded-lg bg-emerald-700 dark:bg-emerald-500 hover:bg-emerald-800 dark:hover:bg-emerald-400 text-white dark:text-slate-950 font-bold text-xs transition cursor-pointer whitespace-nowrap"
-                >
+                <PrimaryButton size="sm" onClick={onApplyUpdate} className="whitespace-nowrap">
                   Refresh
-                </button>
+                </PrimaryButton>
                 <button
                   type="button"
                   aria-label="Dismiss update notice"

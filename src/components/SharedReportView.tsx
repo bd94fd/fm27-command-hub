@@ -19,6 +19,7 @@ import {
 } from '../utils/formatting';
 import { SharedTacticsPitchView } from './share/SharedTacticsPitchView';
 import { SharedShortlistView } from './share/SharedShortlistView';
+import { PrimaryButton } from './ui/PrimaryButton';
 import { StatusBadge } from './ui/StatusBadge';
 import { SectionHeading } from './ui/SectionHeading';
 
@@ -70,13 +71,12 @@ export const SharedReportView: React.FC<SharedReportViewProps> = ({
             through. Ask the sender for a fresh link.
           </p>
           <p className="type-meta text-slate-400 break-all">Link data: {rawToken.slice(0, 24)}…</p>
-          <button
-            type="button"
+          <PrimaryButton
             onClick={() => onOpenOwnHub()}
-            className="min-h-[48px] w-full rounded-xl bg-emerald-500 px-4 text-sm font-semibold text-slate-950 hover:bg-emerald-400 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950"
+            className="min-h-[48px] desktop-shell:min-h-[48px] w-full text-sm"
           >
             Open FM27 Command Hub
-          </button>
+          </PrimaryButton>
         </div>
       </main>
     );
@@ -238,13 +238,12 @@ export const SharedReportView: React.FC<SharedReportViewProps> = ({
         </aside>
 
         <div className="flex flex-col sm:flex-row gap-2.5">
-          <button
-            type="button"
+          <PrimaryButton
             onClick={() => onOpenOwnHub('club')}
-            className="min-h-[48px] flex-1 rounded-xl bg-emerald-500 px-4 text-sm font-semibold text-slate-950 hover:bg-emerald-400 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950"
+            className="min-h-[48px] desktop-shell:min-h-[48px] flex-1 text-sm"
           >
             Open FM27 Command Hub
-          </button>
+          </PrimaryButton>
           {onTrySampleClub && (
             <button
               type="button"

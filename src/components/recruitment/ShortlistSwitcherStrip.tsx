@@ -11,6 +11,7 @@ import React, { useState } from 'react';
 import { Plus, Trash2, X } from 'lucide-react';
 import type { ShortlistRecord } from '../../types/fm27';
 import { useCurrency } from '../../context/CurrencyContext';
+import { PrimaryButton } from '../ui/PrimaryButton';
 
 export const IN_GAME_SHORTLIST_ID = '__in_game__';
 export const EXPIRING_MARKET_LIST_ID = '__expiring_market__';
@@ -194,13 +195,9 @@ export const ShortlistSwitcherStrip: React.FC<ShortlistSwitcherStripProps> = ({
             className="flex-1 min-w-[180px] min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 surface-recessed px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
           />
           <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="submit"
-              disabled={!draftName.trim()}
-              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 px-4 py-1.5 text-xs font-semibold text-slate-950 transition cursor-pointer"
-            >
+            <PrimaryButton type="submit" disabled={!draftName.trim()}>
               Create List
-            </button>
+            </PrimaryButton>
             <button
               type="button"
               onClick={() => {

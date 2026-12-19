@@ -21,6 +21,7 @@ import {
 } from '../utils/formatting';
 import { classifyPositionGroup } from '../utils/positionGroup';
 import { SectionHeading } from './ui/SectionHeading';
+import { PrimaryButton } from './ui/PrimaryButton';
 
 export interface RivalSquadDrawerProps {
   rival: DivisionClubSummary;
@@ -116,14 +117,10 @@ export const RivalSquadDrawer: React.FC<RivalSquadDrawerProps> = ({
 
           <div className="flex items-center gap-1.5 shrink-0">
             {onAskAnalyst && (
-              <button
-                type="button"
-                onClick={onAskAnalyst}
-                className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-              >
+              <PrimaryButton size="sm" onClick={onAskAnalyst} className="whitespace-nowrap">
                 <BarChart3 aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
                 <span>Ask Analyst</span>
-              </button>
+              </PrimaryButton>
             )}
             <button
               type="button"

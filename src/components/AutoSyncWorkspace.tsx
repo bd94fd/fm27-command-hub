@@ -17,6 +17,7 @@ import { WorkspaceHeaderRow, WorkspaceViewShell } from './shell/WorkspaceViewShe
 import type { AnalystDispatchParams, AttachedFmFile } from '../hooks/useAnalystDispatch';
 import { InlineAiErrorBanner } from './InlineAiErrorBanner';
 import { StatusBanner } from './StatusBanner';
+import { PrimaryButton } from './ui/PrimaryButton';
 import { STATUS_TONE_CLASSES } from '../design/statusTokens';
 import { hubAuthFetch } from '../utils/hubAuth';
 import React, {
@@ -1645,14 +1646,14 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
+                  <PrimaryButton
+                    size="sm"
                     onClick={handleWelcomeImportClick}
-                    className="min-h-[44px] flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-xl transition cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                    className="flex-1 whitespace-nowrap"
                   >
                     <Upload aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
                     <span>Import .fm / View</span>
-                  </button>
+                  </PrimaryButton>
                   {onTrySampleClub && (
                     <button
                       type="button"
@@ -2655,14 +2656,10 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                   className="hidden"
                 />
                 <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleFinancesImportClick}
-                    className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-bold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-xl transition cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                  >
+                  <PrimaryButton onClick={handleFinancesImportClick} className="whitespace-nowrap">
                     <Upload aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
                     <span>Import .fm Save</span>
-                  </button>
+                  </PrimaryButton>
                   {onTrySampleClub && (
                     <button
                       type="button"
@@ -2733,14 +2730,13 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
+                  <PrimaryButton
                     onClick={() => handleHubEmptyStateImportClick('file_ingest')}
-                    className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-bold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-xl transition cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                    className="whitespace-nowrap"
                   >
                     <Upload aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
                     <span>Import .fm Save</span>
-                  </button>
+                  </PrimaryButton>
                   {onTrySampleClub && (
                     <button
                       type="button"

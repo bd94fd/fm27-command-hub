@@ -25,6 +25,7 @@ import {
 import { VERIFIED_FM27_PATCH_LABEL } from '../../data/fm27PatchVersion';
 import { SectionHeading, type SectionHeadingLevel } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
+import { PrimaryButton } from '../ui/PrimaryButton';
 import { InlineAiErrorBanner } from '../InlineAiErrorBanner';
 
 export interface HubOnboardingImportError {
@@ -135,14 +136,13 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
 
         <div className="space-y-1.5">
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5">
-            <button
-              type="button"
+            <PrimaryButton
               onClick={onWelcomeImportClick}
-              className="w-full sm:w-auto sm:flex-1 inline-flex min-h-[46px] items-center justify-center gap-2 px-5 py-2 text-sm font-bold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-xl shadow-lg shadow-emerald-500/20 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950"
+              className="w-full sm:w-auto sm:flex-1 min-h-[46px] gap-2 px-5 text-sm shadow-lg shadow-emerald-500/20 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950"
             >
               <Upload className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>Import .fm Save or Squad View</span>
-            </button>
+            </PrimaryButton>
             {onTrySampleClub && (
               <button
                 type="button"
@@ -305,13 +305,9 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
                     ? "You're offline, so Server backup can't be reached right now. Switch to on-device decoding to import your save immediately."
                     : "Server backup isn't available right now. Switch to on-device decoding so your save can be read directly in your browser."}
                 </p>
-                <button
-                  type="button"
-                  onClick={() => onChangeDecodeTarget('local')}
-                  className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-emerald-400 hover:bg-emerald-300 px-3 py-1.5 text-xs font-bold text-slate-950 transition cursor-pointer"
-                >
+                <PrimaryButton size="sm" onClick={() => onChangeDecodeTarget('local')}>
                   Switch to {localDecodeLabel}
-                </button>
+                </PrimaryButton>
               </div>
             )}
 

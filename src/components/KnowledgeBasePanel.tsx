@@ -23,6 +23,7 @@ import {
   verifyFm27Accuracy,
   type Fm27KnowledgeEntry,
 } from '../data/fm27KnowledgeBase';
+import { PrimaryButton } from './ui/PrimaryButton';
 import { ToggleButton } from './ToggleButton';
 import { VERIFIED_FM27_PATCH } from '../data/fm27PatchVersion';
 import { SectionHeading } from './ui/SectionHeading';
@@ -735,14 +736,15 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                                 .
                               </span>
                               {replacement ? (
-                                <button
-                                  type="button"
+                                <PrimaryButton
+                                  size="sm"
+                                  shape="pill"
                                   onClick={() => handleJumpToReplacement(replacement)}
-                                  className="target-min inline-flex items-center gap-1 rounded-full bg-emerald-700 px-3 py-0.5 type-meta font-semibold text-white hover:opacity-90 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                                  className="target-min gap-1 py-0.5 type-meta"
                                 >
                                   <span>Jump to replacement: {replacement.title}</span>
                                   <span aria-hidden="true">→</span>
-                                </button>
+                                </PrimaryButton>
                               ) : (
                                 <span>
                                   Not used in verified AI Analyst answers for newer game patches.

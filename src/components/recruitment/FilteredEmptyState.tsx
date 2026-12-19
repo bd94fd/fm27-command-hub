@@ -10,6 +10,7 @@
 import React from 'react';
 import { FilterX, RotateCcw, X } from 'lucide-react';
 import { StatusBadge } from '../ui/StatusBadge';
+import { PrimaryButton } from '../ui/PrimaryButton';
 import type { SemanticTone } from '../../design/statusTokens';
 
 export interface FilteredEmptyStateBadge {
@@ -101,14 +102,10 @@ export const FilteredEmptyState: React.FC<FilteredEmptyStateProps> = ({
       </div>
     )}
     <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-      <button
-        type="button"
-        onClick={onReset}
-        className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white dark:bg-emerald-500 dark:hover:bg-emerald-400 dark:text-slate-950 px-4 py-2 text-xs font-bold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-      >
+      <PrimaryButton onClick={onReset}>
         <RotateCcw aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
         <span>{resetLabel}</span>
-      </button>
+      </PrimaryButton>
       {secondaryAction && (
         <button
           type="button"

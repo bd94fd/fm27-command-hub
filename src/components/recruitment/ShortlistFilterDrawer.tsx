@@ -12,6 +12,7 @@ import React, { useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useCurrency } from '../../context/CurrencyContext';
+import { PrimaryButton } from '../ui/PrimaryButton';
 import type { AttributeFilterRule, RoleMatchMode } from '../../utils/playerFilterPredicates';
 import type {
   ShortlistNumericRangeFilters,
@@ -331,13 +332,14 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
               className="min-h-[44px] desktop-shell:min-h-[36px] min-w-0 flex-1 basis-full sm:basis-[10rem] desktop-shell:basis-48 max-w-full px-3 py-1 rounded-lg border border-emerald-500/60 bg-white dark:bg-slate-900 text-base desktop-shell:text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
               autoFocus
             />
-            <button
+            <PrimaryButton
+              size="sm"
               type="submit"
               disabled={!draftPresetName.trim()}
-              className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 shrink-0 inline-flex items-center justify-center gap-1 px-3 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 text-xs font-semibold cursor-pointer"
+              className="min-w-[44px] desktop-shell:min-w-0 shrink-0"
             >
               Save
-            </button>
+            </PrimaryButton>
             <button
               type="button"
               aria-label="Cancel saving preset"

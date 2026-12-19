@@ -13,6 +13,7 @@ import {
 import { trackOnboardingViewed } from '../utils/activationFunnel';
 import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
 import { SectionHeading, type SectionHeadingLevel } from './ui/SectionHeading';
+import { PrimaryButton } from './ui/PrimaryButton';
 
 interface EmptyStatePanelProps {
   copy: EmptyStateCopy;
@@ -66,14 +67,13 @@ export const EmptyStatePanel: React.FC<EmptyStatePanelProps> = ({
         <>
           <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2">
             {onRequestImport && (
-              <button
-                type="button"
+              <PrimaryButton
                 onClick={onRequestImport}
-                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-4 text-xs font-bold text-slate-950 transition cursor-pointer hover:bg-emerald-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-slate-900"
+                className="focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-slate-900"
               >
                 {EMPTY_STATE_ACTION}
                 <ChevronRight className="h-3.5 w-3.5 shrink-0" />
-              </button>
+              </PrimaryButton>
             )}
             {onTrySampleClub && (
               <button

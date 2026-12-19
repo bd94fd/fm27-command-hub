@@ -16,6 +16,7 @@ import {
 } from '../../utils/tacticalSynergyEngine';
 import { DisclosureButton } from '../DisclosureButton';
 import { SectionHeading } from '../ui/SectionHeading';
+import { PrimaryButton } from '../ui/PrimaryButton';
 
 export interface PresetTeamInstructionsEditorProps {
   presetName: string;
@@ -153,13 +154,13 @@ export const PresetTeamInstructionsEditor: React.FC<PresetTeamInstructionsEditor
 
         <div className="flex flex-wrap items-center gap-2">
           {readOnly ? (
-            <button
-              type="button"
+            <PrimaryButton
+              size="sm"
               onClick={onCopyToPreset ?? onLoadFromSave}
-              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white dark:bg-emerald-500 dark:hover:bg-emerald-400 dark:text-slate-950 text-xs font-bold transition-colors cursor-pointer"
+              className="min-h-[44px] desktop-shell:min-h-[36px]"
             >
               Copy to Preset to Edit
-            </button>
+            </PrimaryButton>
           ) : (
             <>
               <button

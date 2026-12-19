@@ -16,6 +16,7 @@ import { VERIFIED_FM27_PATCH } from '../../data/fm27GuidanceRegistry';
 import { formatDisplayDate } from '../../utils/formatting';
 import { DataTable } from '../DataTable';
 import { useWorkspaceSession } from '../../context/WorkspaceSessionContext';
+import { PrimaryButton } from '../ui/PrimaryButton';
 import { SectionHeading } from '../ui/SectionHeading';
 
 const PATCH_SECTION_CHIP_STYLES: Record<PatchCompatibilitySectionStatus, string> = {
@@ -273,13 +274,9 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                       />
                       Overwrite existing conflicting rules
                     </label>
-                    <button
-                      type="button"
-                      onClick={onApplyImportMerge}
-                      className="min-h-[34px] rounded-md bg-emerald-700 hover:bg-emerald-600 dark:bg-emerald-500 dark:hover:bg-emerald-400 px-3 font-semibold text-white dark:text-slate-950"
-                    >
+                    <PrimaryButton size="sm" onClick={onApplyImportMerge}>
                       Apply Merge
-                    </button>
+                    </PrimaryButton>
                   </div>
                 </>
               )}

@@ -14,6 +14,7 @@ import { Check, Copy, Edit3, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { useWorkspaceSession } from '../../context/WorkspaceSessionContext';
 import { useInlineConfirm } from '../../hooks/useInlineConfirm';
 import { SectionHeading } from '../ui/SectionHeading';
+import { PrimaryButton } from '../ui/PrimaryButton';
 import { subscribeCrossTabStore } from '../../services/crossTabSync';
 import { emitFeedback, emitStorageQuotaWarning } from '../../utils/feedbackBus';
 import {
@@ -369,12 +370,7 @@ export const PersonalPlaybookManager: React.FC = () => {
             >
               Cancel
             </button>
-            <button
-              type="submit"
-              className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-emerald-500/40 bg-emerald-700 hover:bg-emerald-800 text-white dark:bg-emerald-500 dark:text-slate-950 px-4 text-xs font-bold cursor-pointer"
-            >
-              Save &amp; Activate Playbook
-            </button>
+            <PrimaryButton type="submit">Save &amp; Activate Playbook</PrimaryButton>
           </div>
         </form>
       )}

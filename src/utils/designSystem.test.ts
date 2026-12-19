@@ -2,6 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import {
+  runPrimaryButtonAudit,
+  scanPrimaryButtons,
+} from '../../scripts/lib/primary-button-audit.mjs';
 
 const read = (rel: string) => fs.readFileSync(path.join(process.cwd(), rel), 'utf8');
 
@@ -471,7 +475,7 @@ test('R236/R364/R538 surface, spacing & status-pill ratchet: zero half-step padd
     'Flattened R236/R364/R538 hotspot files must stay at 0 half-step paddings, 0 non-scrim dark boxes, and 0 ad-hoc inline status pills',
   );
 
-  const HALF_STEP_CAP = 363;
+  const HALF_STEP_CAP = 356;
   const DARK_BOX_CAP = 204;
   const INLINE_PILL_CAP = 60;
 
@@ -502,4 +506,50 @@ test('R236/R364/R538 surface, spacing & status-pill ratchet: zero half-step padd
     INLINE_PILL_CAP,
     `Inline status pill cap has stale slack (${INLINE_PILL_CAP} > ${totalInlineStatusPills}); lower INLINE_PILL_CAP and docs/design-system.md`,
   );
+});
+
+test('R539 primary button guard: all emerald primary CTAs route through <PrimaryButton> with zero raw bg-emerald-400/bg-emerald-700/bg-emerald-500+text-white buttons', () => {
+  const audit = runPrimaryButtonAudit({ repoRoot: process.cwd() });
+  assert.ok(audit.scannedFiles > 0, 'Expected primary button audit to scan src/components');
+  assert.deepEqual(
+    audit.violations,
+    [],
+    `Found raw emerald primary <button> element(s) outside src/components/ui/PrimaryButton.tsx:\n${audit.violations.join('\n')}`,
+  );
+
+  // Verify the AST scanner rejects each of the three conflicting legacy desktop styles.
+  const badEmerald400 = scanPrimaryButtons(
+    'src/components/Sample.tsx',
+    `export const A = () => <button type="button" className="rounded-lg bg-emerald-400 text-slate-950 font-semibold">Import</button>;`,
+  );
+  assert.equal(badEmerald400.violations.length, 1);
+  assert.match(badEmerald400.violations[0], /bg-emerald-400/);
+
+  const badEmerald700 = scanPrimaryButtons(
+    'src/components/Sample.tsx',
+    `export const B = () => <button type="button" className="rounded-lg bg-emerald-700 text-white font-semibold">Run Full Sync</button>;`,
+  );
+  assert.equal(badEmerald700.violations.length, 1);
+  assert.match(badEmerald700.violations[0], /bg-emerald-700/);
+
+  const badEmerald500White = scanPrimaryButtons(
+    'src/components/Sample.tsx',
+    `export const C = () => <button type="button" className="rounded-lg bg-emerald-500 text-white font-bold">Import .fm Save</button>;`,
+  );
+  assert.equal(badEmerald500White.violations.length, 1);
+  assert.match(badEmerald500White.violations[0], /bg-emerald-500/);
+
+  // Verify toggle/tab/nav pills and <PrimaryButton> itself remain allowed.
+  const allowedCases = scanPrimaryButtons(
+    'src/components/Sample.tsx',
+    `export const D = () => (
+      <div>
+        <PrimaryButton>Canonical</PrimaryButton>
+        <button type="button" aria-pressed={true} className="bg-emerald-500 text-slate-950">Active toggle</button>
+        <button type="button" role="tab" aria-selected={true} className="bg-emerald-500 text-slate-950">Active tab</button>
+        <button type="button" aria-current="page" className="bg-emerald-500 text-slate-950">Current nav</button>
+      </div>
+    );`,
+  );
+  assert.deepEqual(allowedCases.violations, []);
 });

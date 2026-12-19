@@ -9,6 +9,7 @@
 
 import React from 'react';
 import { BarChart3, TrendingDown } from 'lucide-react';
+import { PrimaryButton } from './ui/PrimaryButton';
 import type { RelegatedClubRaidEntry, RelegatedClubRaidsReport } from '../utils/relegatedClubRaids';
 import {
   formatStarRating,
@@ -92,14 +93,14 @@ export const RelegatedClubRaidsTab: React.FC<RelegatedClubRaidsTabProps> = ({
             </div>
 
             {onAskAnalystClub && (
-              <button
-                type="button"
+              <PrimaryButton
+                size="sm"
                 onClick={() => onAskAnalystClub(club)}
-                className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                className="whitespace-nowrap"
               >
                 <BarChart3 aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
                 <span>Scout Raid Targets</span>
-              </button>
+              </PrimaryButton>
             )}
           </div>
 

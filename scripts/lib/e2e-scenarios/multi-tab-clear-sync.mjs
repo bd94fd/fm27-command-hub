@@ -220,6 +220,10 @@ export async function runMultiTabClearSyncScenario({ client, profile, args, seed
         )
       : false;
 
+    if (tabAReset) {
+      await tabB.send('Page.bringToFront').catch(() => undefined);
+    }
+
     const tabBReset = tabAReset
       ? Boolean(
           await tabB

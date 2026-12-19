@@ -23,6 +23,7 @@ import {
   Upload,
 } from 'lucide-react';
 import type { ActiveTab } from '../../hooks/useAppNavigation';
+import { PrimaryButton } from '../ui/PrimaryButton';
 import type { HubPanel } from '../../utils/navigationUrl';
 import type { MatchLogEntry, PlayerRecord, StaffRecord } from '../../types/fm27';
 import type { HydratedSaveState } from '../../utils/fmSaveHydrator';
@@ -158,14 +159,14 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
                 {clubName}
               </SectionHeading>
             </div>
-            <button
-              type="button"
+            <PrimaryButton
+              size="sm"
               onClick={() => onOpenSection('sync', 'analyst')}
-              className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-slate-950 text-xs font-semibold shrink-0 cursor-pointer transition-colors"
+              className="min-h-[44px] shrink-0"
             >
               <MessageSquare className="w-3.5 h-3.5 shrink-0" />
               Ask Analyst
-            </button>
+            </PrimaryButton>
           </div>
 
           <div className="grid grid-cols-2 gap-2">
@@ -260,14 +261,10 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
             </p>
           </div>
           <div className="flex flex-col gap-2">
-            <button
-              type="button"
-              onClick={onQuickSync}
-              className="w-full inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-            >
+            <PrimaryButton onClick={onQuickSync} className="w-full gap-2">
               <Upload className="w-4 h-4 shrink-0" />
               Import .fm Save or Squad View
-            </button>
+            </PrimaryButton>
             {onTrySampleClub && (
               <button
                 type="button"

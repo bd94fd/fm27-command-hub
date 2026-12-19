@@ -6,6 +6,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
+import { PrimaryButton } from './ui/PrimaryButton';
 import type { SemanticTone } from '../design/statusTokens';
 import {
   AlertTriangle,
@@ -730,14 +731,10 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
           {((resolvedGroups.length > 0 && isEditing) ||
             hasUnsavedChanges ||
             (hasSavedCustomPlan && resolvedGroups.length === 0)) && (
-            <button
-              type="button"
-              onClick={handleSavePlan}
-              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-            >
+            <PrimaryButton size="sm" onClick={handleSavePlan}>
               <Save className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Save my plan</span>
-            </button>
+            </PrimaryButton>
           )}
           {(hasSavedCustomPlan || hasUnsavedChanges) && (
             <>
@@ -825,14 +822,10 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
             mode.
           </span>
           <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={handleSaveAndExit}
-              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-            >
+            <PrimaryButton size="sm" onClick={handleSaveAndExit}>
               <Save className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Save &amp; exit</span>
-            </button>
+            </PrimaryButton>
             <button
               type="button"
               onClick={handleDiscardAndExit}
@@ -964,14 +957,10 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                   Create a custom mentoring group to pair senior role models and prospects manually.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={handleCreateFirstCustomGroup}
-                className="min-h-[44px] desktop-shell:min-h-[36px] shrink-0 inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400 px-3 py-1.5 text-xs font-semibold cursor-pointer"
-              >
+              <PrimaryButton size="sm" onClick={handleCreateFirstCustomGroup} className="shrink-0">
                 <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Create custom group</span>
-              </button>
+              </PrimaryButton>
             </div>
           )}
 

@@ -11,6 +11,7 @@ import { useModalDialog } from '../hooks/useModalDialog';
 import { trapTabKey } from '../utils/focusTrap';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
+import { PrimaryButton } from './ui/PrimaryButton';
 import type {
   ImportedRoutineAuditResult,
   ImportedRoutineEntryAudit,
@@ -180,14 +181,10 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
                 Select a valid FM27 set-piece archive (.acspr, .dcspr, .afkspr, .dfkspr, .tispr, or
                 .fmf). Your current squad and saved routines were not modified.
               </p>
-              <button
-                type="button"
-                onClick={onImportAnother}
-                className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-              >
+              <PrimaryButton size="sm" onClick={onImportAnother} className="gap-2">
                 <Upload className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>Choose Another File</span>
-              </button>
+              </PrimaryButton>
             </div>
           ) : audit && activeRoutine ? (
             <>
@@ -391,13 +388,9 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
             <Upload className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Import Another File</span>
           </button>
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex-1 min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-          >
+          <PrimaryButton size="sm" onClick={onClose} className="flex-1">
             Close Audit
-          </button>
+          </PrimaryButton>
         </div>
       </aside>
     </div>
