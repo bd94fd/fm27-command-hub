@@ -256,14 +256,24 @@ function isScreenshotFocusedQuery(q: string): boolean {
   );
 }
 
+const OPPONENT_ABSENCE_PATTERN =
+  /\b(?:(?:opponents?|opposition)(?:'s)?\s+(?:[\w-]+\s+){0,3}(?:injur(?:y|ies|ed)|suspend(?:ed|s)?|suspensions?|ban(?:s|ned)?|absen(?:ce|ces|t)|unavailab(?:le|ility))|(?:injur(?:y|ies|ed)|suspend(?:ed|s)?|suspensions?|ban(?:s|ned)?|absen(?:ce|ces|t)|unavailab(?:le|ility))\s+(?:[\w-]+\s+){0,4}(?:opponents?|opposition))\b/;
+
 const OPPONENT_SCOUTING_PATTERN =
-  /\b(opponent\s+scout(?:ing|s|\s+report)?|next\s+(?:opponent|match|fixture|game)|who\s+(?:do|are)\s+we\s+play(?:ing)?|upcoming\s+(?:fixtures?|matches?|schedule)|fixture\s+(?:schedule|congestion|difficulty|list)|run[- ]?in|schedule\s+congestion)\b/;
+  /\b((?:opponent|opposition)\s+(?:scout(?:ing|s|\s+report)?|absen(?:ce|ces)|injur(?:y|ies)|suspensions?|bans?)|next\s+(?:opponent|match|fixture|game)|who\s+(?:do|are)\s+we\s+play(?:ing)?|upcoming\s+(?:fixtures?|matches?|schedule)|fixture\s+(?:schedule|congestion|difficulty|list)|run[- ]?in|schedule\s+congestion)\b/;
+
+const CLUB_SPECIFIC_SAVE_QUERY_PATTERN =
+  /\b(my|our|we|us|i|me|right\s+now|this\s+week|current\s+(?:squad|team|club|balance|wages?|form|injur(?:y|ies))|next\s+(?:match|fixture|opponent|game)|\.fm\s+save|loaded\s+save|who\s+is\s+(?:injured|suspended|banned)|who\s+should\s+(?:start|play|take)|audit\s+(?:my|our|the)?\s*(?:squad|contracts?|staff|club))\b/i;
+
+const EMPTY_SAVE_PLAYBOOK_MECHANICS_PATTERN =
+  /\b(?:how\s+(?:does|do)|explain|what\s+(?:is|are)|guide|rules?|mechanics?|fm27|show\s+corner\s+routine\s+roles|routine\s+roles?|playbook|mentoring|scr|squad\s+cost\s+ratio|tactical\s+effectiveness|dual[- ]?phase|ip\/oop)\b/i;
 
 const POST_PLAYER_INTENT_RULES: ReadonlyArray<readonly [RegExp, OfflineBriefingIntent]> = [
   [
     /\b(best\s*xi|starting\s*xi|strongest\s+(?:ip\/oop\s+)?xi|who\s+should\s+start|line-?up)\b/,
     'tactics_and_xi',
   ],
+  [OPPONENT_ABSENCE_PATTERN, 'fixture_run_in_and_opponent'],
   [
     /\b(injur(?:y|ies|ed)|suspend(?:ed|s)?|suspensions?|ban(?:s|ned)?|availab(?:le|ility)|fitness|medical|fatigue|concussion|recovery|double[- ]?gw|rotat(?:e|ing|ion))\b/,
     'injuries_and_availability',
@@ -330,7 +340,8 @@ function classifyOfflineBriefingIntentWithMatches(
     (/\b(?:scout(?:ing)?|find|recruit)\s+(?:(?:an?|new|some)\s+)?(?:[\w-]+\s+){0,3}(?:strikers?|forwards?|wingers?|midfielders?|defenders?|keepers?|goalkeepers?|(?:right|left|cent(?:re|er)|wing|full)[- ]?backs?|targets?|players?)\b/.test(
       q,
     ) &&
-      !OPPONENT_SCOUTING_PATTERN.test(q))
+      !OPPONENT_SCOUTING_PATTERN.test(q) &&
+      !OPPONENT_ABSENCE_PATTERN.test(q))
   ) {
     return ['shortlist_and_recruitment'];
   }
@@ -594,11 +605,18 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
     );
   }
 
-  // Zero fake/mock data guarantee: answer Playbook questions only when intent === 'playbook_guide', else return awaiting-save notice.
+  // Zero fake/mock data guarantee: answer non-club-specific Playbook & FM27 mechanics questions, else return awaiting-save notice.
   if (!hasLoadedSave) {
     const playbookQuery = (effectiveQuery || rawQuery).trim();
-    if (intent === 'playbook_guide' && playbookQuery) {
-      let entries = searchGroundedKnowledgeEntries(playbookQuery, 3, activeBuild);
+    const canAnswerFromPlaybook =
+      Boolean(playbookQuery) &&
+      (intent === 'playbook_guide' ||
+        (EMPTY_SAVE_PLAYBOOK_MECHANICS_PATTERN.test(playbookQuery) &&
+          !CLUB_SPECIFIC_SAVE_QUERY_PATTERN.test(playbookQuery)));
+    if (canAnswerFromPlaybook) {
+      const searchTerm =
+        intent === 'set_pieces' ? `${playbookQuery} set pieces corners` : playbookQuery;
+      let entries = searchGroundedKnowledgeEntries(searchTerm, 3, activeBuild);
       if (
         entries.length === 0 &&
         classifyOfflineBriefingIntent(playbookQuery, activeBuild) === 'playbook_guide'
@@ -1463,28 +1481,46 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
         }
 
         if (outfieldAttributes) {
-          managedXiProfile = computeManagedXiOutfieldProfile(getEffectiveXiPlayers());
           const toPos = (v: unknown): number | null => (isFiniteNum(v) && v > 0 ? v : null);
-          const compParts = (
-            ['Pace', 'Passing', 'Defending', 'Aerial', 'Physical', 'Mental'] as const
-          ).map((label) => {
-            const key = label.toLowerCase() as keyof ManagedXiOutfieldAttributeGroups;
-            const validOpp = toPos(outfieldAttributes[key]);
-            const validXi = toPos(managedXiProfile?.[key]);
-            let val = MISSING_VALUE;
-            if (validXi !== null && validOpp !== null) {
-              const delta = Math.round((validXi - validOpp) * 10) / 10;
-              val = `${validXi.toFixed(1)} vs ${validOpp.toFixed(1)} (${delta >= 0 ? '+' : ''}${delta.toFixed(1)})`;
-            } else if (validOpp !== null) {
-              val = validOpp.toFixed(1);
-            } else if (validXi !== null) {
-              val = `${validXi.toFixed(1)} vs ${MISSING_VALUE}`;
-            }
-            return `${label}: ${val}`;
-          });
-          lines.push(
-            `- **Outfield Attribute Comparison (${club} XI vs ${scoutClub}, 1–20 visible avg):** ${compParts.join(' | ')}`,
+          const groupLabels = [
+            'Pace',
+            'Passing',
+            'Defending',
+            'Aerial',
+            'Physical',
+            'Mental',
+          ] as const;
+          const hasAnyOppAttribute = groupLabels.some(
+            (label) =>
+              toPos(
+                outfieldAttributes[label.toLowerCase() as keyof ManagedXiOutfieldAttributeGroups],
+              ) !== null,
           );
+          if (hasAnyOppAttribute) {
+            managedXiProfile = computeManagedXiOutfieldProfile(getEffectiveXiPlayers());
+            const compParts = groupLabels.map((label) => {
+              const key = label.toLowerCase() as keyof ManagedXiOutfieldAttributeGroups;
+              const validOpp = toPos(outfieldAttributes[key]);
+              const validXi = toPos(managedXiProfile?.[key]);
+              let val = MISSING_VALUE;
+              if (validXi !== null && validOpp !== null) {
+                const delta = Math.round((validXi - validOpp) * 10) / 10;
+                val = `${validXi.toFixed(1)} vs ${validOpp.toFixed(1)} (${delta >= 0 ? '+' : ''}${delta.toFixed(1)})`;
+              } else if (validOpp !== null) {
+                val = validOpp.toFixed(1);
+              } else if (validXi !== null) {
+                val = `${validXi.toFixed(1)} vs ${MISSING_VALUE}`;
+              }
+              return `${label}: ${val}`;
+            });
+            lines.push(
+              `- **Outfield Attribute Comparison (${club} XI vs ${scoutClub}, 1–20 visible avg):** ${compParts.join(' | ')}`,
+            );
+          } else {
+            lines.push(
+              `- **Outfield Attribute Comparison:** Visible outfield attribute averages for ${scoutClub} are unavailable in this scout payload.`,
+            );
+          }
         }
 
         if (nextOpponentScout.truncated) {
@@ -1492,9 +1528,13 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
             '- **Scout Scope Note:** Opponent scouting report was partially truncated in the decoded payload.',
           );
         }
-      } else {
+      } else if (hydrated?.fastSync) {
         lines.push(
           '- **Fast Sync Note:** Full opponent scouting (last-5 form, absences, and outfield attribute comparison) is omitted in Fast Sync. Run a Full Sync decode of your `.fm` save to unlock complete opponent scout reports.',
+        );
+      } else {
+        lines.push(
+          `- **Opponent Scout Note:** Detailed opponent scouting (last-5 form, absences, and outfield attribute comparison) for ${oppName} is not decoded in this save payload.`,
         );
       }
 

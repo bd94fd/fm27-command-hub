@@ -1954,6 +1954,7 @@ describe('offlineBriefingEngine', () => {
       matches: [],
       userQuery: 'Scout our next opponent',
       hydratedFmSave: {
+        fastSync: true,
         decodedPayload: {
           meta: { clubName: 'KVV Zelzate', managerName: 'Bobby Dean', gameDateDmy: '14/02/2027' },
           upcomingFixtures,
@@ -2321,6 +2322,278 @@ describe('offlineBriefingEngine', () => {
     assert.doesNotMatch(
       availRes.analysisMarkdown,
       /Other-Comp Bans Only \(Eligible Next Match\):[^*]*Joris Vermeulen/,
+    );
+  });
+
+  it('R552: routes opponent/opposition injury, suspension, ban, and absence queries to fixture_run_in_and_opponent while preserving own-squad rotation/availability routing', () => {
+    const players: PlayerRecord[] = [
+      makePlayer({ id: 'gk-1', name: 'Jan Keeper', position: 'GK' }),
+      makePlayer({ id: 'st-1', name: 'Lars Striker', position: 'ST' }),
+    ];
+
+    for (const oppAbsenceQuery of [
+      'Who is injured for our next opponent?',
+      'Who is injured or suspended for our next opponent?',
+      'opponent suspensions',
+      'opponent injuries',
+      'opposition absences',
+      'Are any opposition players banned?',
+      "Check our next opponent's injuries and bans",
+    ]) {
+      assert.equal(
+        classifyOfflineBriefingIntent(oppAbsenceQuery, null, players),
+        'fixture_run_in_and_opponent',
+        `Expected "${oppAbsenceQuery}" to route to fixture_run_in_and_opponent`,
+      );
+    }
+
+    for (const ownSquadQuery of [
+      'Should we rotate for the next match?',
+      'Who is injured or suspended for the next match?',
+      'Who is injured right now?',
+      'How do we manage double-gw fatigue and recovery?',
+    ]) {
+      assert.equal(
+        classifyOfflineBriefingIntent(ownSquadQuery, null, players),
+        'injuries_and_availability',
+        `Expected "${ownSquadQuery}" to stay on injuries_and_availability`,
+      );
+    }
+
+    const oppAbsenceBriefing = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '14/02/2027',
+      nextFixture: 'Jong Cercle (A)',
+      leagueStandingSub: '3rd',
+      wageSpend: '€18,400 p/w',
+      balance: '€245,000',
+      players,
+      matches: [],
+      userQuery: 'Who is injured for our next opponent?',
+      hydratedFmSave: {
+        fastSync: false,
+        decodedPayload: {
+          meta: { clubName: 'KVV Zelzate', managerName: 'Bobby Dean', gameDateDmy: '14/02/2027' },
+          nextOpponentScout: {
+            clubName: 'Jong Cercle',
+            last5Results: [],
+            absences: [
+              {
+                playerUid: 501,
+                playerName: 'Daan Winger',
+                position: 'AMR',
+                kind: 'injured',
+                detail: 'Hamstring Strain',
+                expectedReturn: '2 weeks',
+              },
+            ],
+            outfieldAttributes: null,
+            source: 'full_sync',
+          },
+        },
+      } as never,
+    });
+    assert.equal(
+      oppAbsenceBriefing.screenDetected,
+      'Local Briefing — Fixture Run-In & Opponent Scouting',
+    );
+    assert.match(oppAbsenceBriefing.analysisMarkdown, /Opponent Absences \(1\):\*\* Daan Winger/);
+  });
+
+  it('R552: resolves non-club-specific FM27 mechanics queries and empty-save playbook follow-up chips while blocking club-specific save queries without a save', () => {
+    const emptyBase = {
+      clubName: '--',
+      saveDate: '--',
+      nextFixture: '--',
+      leagueStandingSub: '--',
+      wageSpend: '--',
+      balance: '--',
+      players: [] as PlayerRecord[],
+      matches: [],
+    };
+
+    // Every follow-up chip returned by the empty-save playbook response must resolve to a playbook briefing
+    const initialPlaybookRes = buildOfflineTacticalBriefing({
+      ...emptyBase,
+      userQuery: 'Explain how Dual-Phase IP/OOP tactics work in FM27',
+    });
+    assert.match(initialPlaybookRes.screenDetected, /^Local Briefing — Playbook \(/);
+    assert.ok(initialPlaybookRes.followUpQuestions.includes('Show corner routine roles'));
+
+    for (const chip of initialPlaybookRes.followUpQuestions) {
+      const chipRes = buildOfflineTacticalBriefing({
+        ...emptyBase,
+        userQuery: chip,
+      });
+      assert.match(
+        chipRes.screenDetected,
+        /^Local Briefing — Playbook \(/,
+        `Follow-up chip "${chip}" must return a Playbook briefing without a loaded save`,
+      );
+      assert.deepEqual(chipRes.sourceCitations, ['Knowledge Base']);
+    }
+
+    const cornerChipRes = buildOfflineTacticalBriefing({
+      ...emptyBase,
+      userQuery: 'Show corner routine roles',
+    });
+    assert.equal(cornerChipRes.screenDetected, 'Local Briefing — Playbook (Set Pieces)');
+
+    for (const mechanicsQuery of [
+      'How do attacking corners work in FM27?',
+      'How does weekly training intensity work in FM27?',
+      'How do playing-time promises work in FM27?',
+      'How does SCR work in FM27?',
+    ]) {
+      const res = buildOfflineTacticalBriefing({
+        ...emptyBase,
+        userQuery: mechanicsQuery,
+      });
+      assert.match(
+        res.screenDetected,
+        /^Local Briefing — Playbook \(/,
+        `Mechanics query "${mechanicsQuery}" must return a Playbook briefing without a save`,
+      );
+      assert.deepEqual(res.sourceCitations, ['Knowledge Base']);
+    }
+
+    for (const clubSpecificQuery of [
+      'Audit my squad contracts',
+      'Who should take our corners and set pieces?',
+      'What is my SCR compliance right now?',
+      'Run a local squad & contract audit after loading my save',
+    ]) {
+      const res = buildOfflineTacticalBriefing({
+        ...emptyBase,
+        userQuery: clubSpecificQuery,
+      });
+      assert.equal(
+        res.screenDetected,
+        'Offline Briefing — Awaiting .fm Save',
+        `Club-specific query "${clubSpecificQuery}" must still return Awaiting .fm Save`,
+      );
+      assert.deepEqual(res.sourceCitations, ['Hub · Auto-Sync']);
+    }
+  });
+
+  it('R552: gates Fast Sync Note on hydrated.fastSync and omits comparison rows and Best XI citation for all-null R501 outfieldAttributes', () => {
+    const players: PlayerRecord[] = [
+      makePlayer({
+        id: 'gk-1',
+        name: 'Jan Keeper',
+        position: 'GK',
+        attributes: { reflexes: 14, handling: 13 },
+      }),
+      makePlayer({
+        id: 'cb-1',
+        name: 'Bram Defender',
+        position: 'D (C)',
+        attributes: {
+          pace: 14,
+          acceleration: 14,
+          passing: 12,
+          vision: 11,
+          tackling: 15,
+          marking: 14,
+          positioning: 14,
+          jumpingReach: 16,
+          heading: 15,
+          strength: 15,
+          stamina: 14,
+          naturalFitness: 14,
+          decisions: 13,
+          composure: 13,
+          anticipation: 14,
+        },
+      }),
+    ];
+
+    const baseInput = {
+      clubName: 'KVV Zelzate',
+      saveDate: '14/02/2027',
+      nextFixture: 'Jong Cercle (A)',
+      leagueStandingSub: '3rd',
+      wageSpend: '€18,400 p/w',
+      balance: '€245,000',
+      players,
+      matches: [],
+      userQuery: 'Scout our next opponent',
+    };
+
+    // Full Sync (fastSync: false) with nextOpponentScout: null -> neutral Opponent Scout Note, no Fast Sync Note
+    const fullSyncNullRes = buildOfflineTacticalBriefing({
+      ...baseInput,
+      hydratedFmSave: {
+        fastSync: false,
+        decodedPayload: {
+          meta: { clubName: 'KVV Zelzate', managerName: 'Bobby Dean', gameDateDmy: '14/02/2027' },
+          nextOpponentScout: null,
+        },
+      } as never,
+    });
+    assert.match(fullSyncNullRes.analysisMarkdown, /Opponent Scout Note:/);
+    assert.doesNotMatch(fullSyncNullRes.analysisMarkdown, /Fast Sync Note/i);
+
+    // Absent fastSync flag with nextOpponentScout: null -> neutral Opponent Scout Note, no Fast Sync Note
+    const absentFastSyncRes = buildOfflineTacticalBriefing({
+      ...baseInput,
+      hydratedFmSave: {
+        decodedPayload: {
+          meta: { clubName: 'KVV Zelzate', managerName: 'Bobby Dean', gameDateDmy: '14/02/2027' },
+          nextOpponentScout: null,
+        },
+      } as never,
+    });
+    assert.match(absentFastSyncRes.analysisMarkdown, /Opponent Scout Note:/);
+    assert.doesNotMatch(absentFastSyncRes.analysisMarkdown, /Fast Sync Note/i);
+
+    // Explicit fastSync: true with nextOpponentScout: null -> Fast Sync Note
+    const fastSyncRes = buildOfflineTacticalBriefing({
+      ...baseInput,
+      hydratedFmSave: {
+        fastSync: true,
+        decodedPayload: {
+          meta: { clubName: 'KVV Zelzate', managerName: 'Bobby Dean', gameDateDmy: '14/02/2027' },
+          nextOpponentScout: null,
+        },
+      } as never,
+    });
+    assert.match(fastSyncRes.analysisMarkdown, /Fast Sync Note:/);
+    assert.doesNotMatch(fastSyncRes.analysisMarkdown, /Opponent Scout Note:/);
+
+    // All-null R501 outfieldAttributes -> omits comparison row, emits concise unavailable note, excludes Squad · Best XI
+    const allNullAttrsRes = buildOfflineTacticalBriefing({
+      ...baseInput,
+      hydratedFmSave: {
+        fastSync: false,
+        decodedPayload: {
+          meta: { clubName: 'KVV Zelzate', managerName: 'Bobby Dean', gameDateDmy: '14/02/2027' },
+          nextOpponentScout: {
+            clubName: 'Jong Cercle',
+            last5Results: [],
+            absences: [],
+            outfieldAttributes: {
+              pace: null,
+              passing: null,
+              defending: null,
+              aerial: null,
+              physical: null,
+              mental: null,
+              sampleSize: 0,
+            },
+            source: 'full_sync',
+          },
+        },
+      } as never,
+    });
+    assert.match(
+      allNullAttrsRes.analysisMarkdown,
+      /Outfield Attribute Comparison:\*\* Visible outfield attribute averages for Jong Cercle are unavailable/,
+    );
+    assert.doesNotMatch(allNullAttrsRes.analysisMarkdown, /Pace:.*--/);
+    assert.ok(
+      !allNullAttrsRes.sourceCitations.includes('Squad · Best XI'),
+      'All-null outfieldAttributes must exclude Squad · Best XI from sourceCitations',
     );
   });
 });
