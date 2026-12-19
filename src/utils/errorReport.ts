@@ -68,16 +68,6 @@ export function resetErrorReportStateForTests(): void {
   clientErrorEndpointUnavailable = false;
 }
 
-function currentRoute(): string {
-  if (typeof window === 'undefined') return '';
-  return window.location?.pathname || '';
-}
-
-function currentUserAgent(): string {
-  if (typeof navigator === 'undefined') return '';
-  return navigator.userAgent || '';
-}
-
 export function buildErrorReport(input: BuildErrorReportInput): ErrorReport {
   const context = sanitizeErrorContext(input.context);
   const tab = getCurrentUsageSection();
@@ -90,8 +80,15 @@ export function buildErrorReport(input: BuildErrorReportInput): ErrorReport {
       version: APP_VERSION,
     },
     scope: sanitizeErrorText(input.scope, 80) || 'unknown',
-    route: sanitizeErrorPath(input.route ?? currentRoute(), 200, ''),
-    userAgent: sanitizeErrorText(input.userAgent ?? currentUserAgent(), 300),
+    route: sanitizeErrorPath(
+      input.route ?? (typeof window !== 'undefined' ? window.location?.pathname || '' : ''),
+      200,
+      '',
+    ),
+    userAgent: sanitizeErrorText(
+      input.userAgent ?? (typeof navigator !== 'undefined' ? navigator.userAgent || '' : ''),
+      300,
+    ),
     error: normalizeErrorDetails(input.error),
     context,
   };
@@ -154,28 +151,18 @@ export function clearLastErrorReport(): void {
 export type OutboundErrorReport = Omit<ErrorReport, 'createdAtIso' | 'userAgent'>;
 
 export function buildOutboundErrorReport(report: ErrorReport): OutboundErrorReport {
-  return {
-    reportVersion: report.reportVersion,
-    app: report.app,
-    scope: report.scope,
-    route: report.route,
-    error: report.error,
-    context: report.context,
-  };
+  const { createdAtIso: _createdAtIso, userAgent: _userAgent, ...outbound } = report;
+  return outbound;
 }
 
 export async function sendErrorReport(report: ErrorReport): Promise<boolean> {
   if (
     clientErrorEndpointUnavailable ||
     typeof window === 'undefined' ||
-    typeof window.fetch !== 'function'
+    typeof window.fetch !== 'function' ||
+    parseShareToken(window.location?.search ?? '') ||
+    !isUsageSignalsEnabled()
   ) {
-    return false;
-  }
-  if (parseShareToken(window.location?.search ?? '')) {
-    return false;
-  }
-  if (!isUsageSignalsEnabled()) {
     return false;
   }
   const outboundReport = buildOutboundErrorReport(report);

@@ -44,8 +44,7 @@ export function readStoredHubToken(): string | null {
   const storage = resolveBrowserStorage();
   if (!storage) return null;
   try {
-    const stored = storage.getItem(HUB_TOKEN_STORAGE_KEY);
-    return stored && stored.trim() ? stored.trim() : null;
+    return normalizeToken(storage.getItem(HUB_TOKEN_STORAGE_KEY));
   } catch {
     return null;
   }
@@ -55,9 +54,10 @@ export function storeHubToken(token: string | null): void {
   lastSubmissionRejected = false;
   const storage = resolveBrowserStorage();
   if (!storage) return;
+  const normalized = normalizeToken(token);
   try {
-    if (token && token.trim()) {
-      storage.setItem(HUB_TOKEN_STORAGE_KEY, token.trim());
+    if (normalized) {
+      storage.setItem(HUB_TOKEN_STORAGE_KEY, normalized);
     } else {
       storage.removeItem(HUB_TOKEN_STORAGE_KEY);
     }

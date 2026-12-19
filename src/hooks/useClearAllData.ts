@@ -3,10 +3,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useCallback, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { clearCoreLocalStorageFallback } from '../services/fmStorage';
 import { isDemoSessionStorageActive } from '../utils/browserStorage';
-import { useInlineConfirm, type InlineConfirmCancelOptions } from './useInlineConfirm';
+import { useInlineConfirm } from './useInlineConfirm';
 import type {
   ClearAllDataDeps,
   ClearAllDataOptions,
@@ -38,17 +38,9 @@ export function useClearAllData({
     confirmedMessage: 'All saved data cleared.',
     focusConfirmOnArm: false,
     restoreFocusOnCancel: false,
-    escapeEnabled: true,
   });
   const [isClearing, setIsClearing] = useState(false);
   const clearingRef = useRef(false);
-
-  const cancelClear = useCallback(
-    (options?: InlineConfirmCancelOptions) => {
-      inlineConfirm.cancel(options);
-    },
-    [inlineConfirm],
-  );
 
   const requestClear = async () => {
     if (clearingRef.current) return;
@@ -66,7 +58,7 @@ export function useClearAllData({
 
     clearingRef.current = true;
     setIsClearing(true);
-    inlineConfirm.complete('All saved data cleared.');
+    inlineConfirm.complete();
     try {
       const { runClearAllData } = await (loadClearRuntime
         ? loadClearRuntime()
@@ -96,7 +88,7 @@ export function useClearAllData({
     confirmResetPending: inlineConfirm.armed,
     isClearing,
     requestClear,
-    cancelClear,
+    cancelClear: inlineConfirm.cancel,
     resetStatusMessage: inlineConfirm.statusMessage,
   };
 }

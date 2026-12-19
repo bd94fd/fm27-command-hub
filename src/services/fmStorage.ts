@@ -214,6 +214,8 @@ const isPlainObject = (v: unknown): v is Record<string, unknown> =>
   Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 const isNonNegativeInt = (v: unknown): v is number =>
   typeof v === 'number' && Number.isInteger(v) && v >= 0;
+const isStr = (v: unknown): v is string => typeof v === 'string';
+const isNonEmptyStr = (v: unknown): v is string => isStr(v) && v.trim().length > 0;
 const warnStorage = (msg: string, err?: unknown) =>
   err !== undefined
     ? console.warn(`FM27 storage: ${msg}:`, err)
@@ -250,6 +252,12 @@ function writeStoredCampaignRevisionMeta(
   }
 }
 
+const emptyRev = () => ({ revision: 0, syncedAt: null as string | null });
+const revFrom = (raw: unknown) => ({
+  revision: readSyncRevision(raw),
+  syncedAt: isPlainObject(raw) && isStr(raw.lastSyncedAt) ? raw.lastSyncedAt : null,
+});
+
 /**
  * Synchronously reads the currently persisted campaign `syncRevision` and
  * `lastSyncedAt` from localStorage without full state migration.
@@ -258,14 +266,12 @@ export function readStoredCampaignRevision(storage?: Pick<Storage, 'getItem'> | 
   revision: number;
   syncedAt: string | null;
 } {
-  let target: Pick<StorageLike, 'getItem'> | null = storage ?? null;
-  if (storage === undefined) {
-    target = resolvePersistentBrowserStorage();
-  }
-  if (!target) return { revision: 0, syncedAt: null };
+  const target: Pick<StorageLike, 'getItem'> | null =
+    storage === undefined ? resolvePersistentBrowserStorage() : (storage ?? null);
+  if (!target) return emptyRev();
   try {
     const raw = target.getItem(FM27_STORAGE_KEY);
-    if (!raw) return { revision: 0, syncedAt: null };
+    if (!raw) return emptyRev();
     try {
       const metaRaw = target.getItem(FM27_STORAGE_META_KEY);
       if (metaRaw) {
@@ -280,22 +286,15 @@ export function readStoredCampaignRevision(storage?: Pick<Storage, 'getItem'> | 
           meta.payloadLength === raw.length &&
           isNonNegativeInt(meta.syncRevision)
         ) {
-          return {
-            revision: meta.syncRevision,
-            syncedAt: typeof meta.lastSyncedAt === 'string' ? meta.lastSyncedAt : null,
-          };
+          return revFrom(meta);
         }
       }
     } catch {
       // Fall back to full payload parse if companion metadata is unreadable or malformed.
     }
-    const parsed = JSON.parse(raw) as { syncRevision?: unknown; lastSyncedAt?: unknown };
-    return {
-      revision: readSyncRevision(parsed),
-      syncedAt: typeof parsed?.lastSyncedAt === 'string' ? parsed.lastSyncedAt : null,
-    };
+    return revFrom(JSON.parse(raw));
   } catch {
-    return { revision: 0, syncedAt: null };
+    return emptyRev();
   }
 }
 
@@ -315,29 +314,19 @@ const VALID_SHAPES = new Set<string>([
 ] satisfies readonly FormationPresetKey[]);
 
 function isValidPersistedCustomSlot(slot: unknown): slot is PersistedCustomSlot {
-  return (
-    isPlainObject(slot) &&
-    typeof slot.slotId === 'string' &&
-    typeof slot.ipRole === 'string' &&
-    typeof slot.oopRole === 'string'
-  );
+  return isPlainObject(slot) && isStr(slot.slotId) && isStr(slot.ipRole) && isStr(slot.oopRole);
 }
 
 function isValidTrainingSlot(slot: unknown): slot is WeeklyTrainingSlot {
-  return (
-    isPlainObject(slot) &&
-    typeof slot.label === 'string' &&
-    typeof slot.category === 'string' &&
-    typeof slot.intensity === 'string'
-  );
+  return isPlainObject(slot) && isStr(slot.label) && isStr(slot.category) && isStr(slot.intensity);
 }
 
 function isValidTrainingDay(day: unknown): day is WeeklyTrainingDay {
-  if (!isPlainObject(day)) return false;
   return (
+    isPlainObject(day) &&
     typeof day.dayIndex === 'number' &&
-    typeof day.dayShort === 'string' &&
-    typeof day.dayFull === 'string' &&
+    isStr(day.dayShort) &&
+    isStr(day.dayFull) &&
     Array.isArray(day.slots) &&
     day.slots.length === 3 &&
     day.slots.every(isValidTrainingSlot)
@@ -345,10 +334,7 @@ function isValidTrainingDay(day: unknown): day is WeeklyTrainingDay {
 }
 
 function isValidInstructionList(value: unknown): value is string[] {
-  return (
-    Array.isArray(value) &&
-    value.every((item) => typeof item === 'string' && item.trim().length > 0)
-  );
+  return Array.isArray(value) && value.every(isNonEmptyStr);
 }
 
 function isValidPresetTeamInstructions(value: unknown): value is PresetTeamInstructions {
@@ -384,23 +370,17 @@ export function normalizePresetTeamInstructions(raw: unknown): PresetTeamInstruc
 }
 
 function isValidCustomTacticPreset(preset: unknown): preset is CustomTacticPreset {
-  if (!isPlainObject(preset)) return false;
-  const mentalityOk =
-    preset.mentality === undefined ||
-    (typeof preset.mentality === 'string' && preset.mentality.trim().length > 0);
-  const instructionsOk =
-    preset.teamInstructions === undefined || isValidPresetTeamInstructions(preset.teamInstructions);
   return (
-    typeof preset.id === 'string' &&
-    preset.id.trim().length > 0 &&
-    typeof preset.name === 'string' &&
-    preset.name.trim().length > 0 &&
-    typeof preset.shape === 'string' &&
+    isPlainObject(preset) &&
+    isNonEmptyStr(preset.id) &&
+    isNonEmptyStr(preset.name) &&
+    isStr(preset.shape) &&
     VALID_SHAPES.has(preset.shape) &&
     Array.isArray(preset.slots) &&
     preset.slots.every(isValidPersistedCustomSlot) &&
-    mentalityOk &&
-    instructionsOk
+    (preset.mentality === undefined || isNonEmptyStr(preset.mentality)) &&
+    (preset.teamInstructions === undefined ||
+      isValidPresetTeamInstructions(preset.teamInstructions))
   );
 }
 
@@ -426,10 +406,9 @@ export function normalizeCustomTacticPresets(
     const id = entry.id.trim().slice(0, 48);
     if (!id || seenIds.has(id)) continue;
     seenIds.add(id);
-    const mentality =
-      typeof entry.mentality === 'string' && entry.mentality.trim().length > 0
-        ? entry.mentality.trim().slice(0, 32)
-        : undefined;
+    const mentality = isNonEmptyStr(entry.mentality)
+      ? entry.mentality.trim().slice(0, 32)
+      : undefined;
     const teamInstructions = normalizePresetTeamInstructions(entry.teamInstructions);
     cleaned.push({
       id,
@@ -448,26 +427,19 @@ export function resolveActiveTacticPresetId(
   presets: ReadonlyArray<CustomTacticPreset>,
   rawActiveId: unknown,
 ): string {
-  if (typeof rawActiveId === 'string') {
-    const trimmed = rawActiveId.trim();
-    if (trimmed && presets.some((preset) => preset.id === trimmed)) {
-      return trimmed;
-    }
-  }
-  return presets[0]?.id ?? 'home';
+  const trimmed = isStr(rawActiveId) ? rawActiveId.trim() : '';
+  return trimmed && presets.some((preset) => preset.id === trimmed)
+    ? trimmed
+    : (presets[0]?.id ?? 'home');
 }
 
 export function normalizeCustomSlotsByShape(raw: unknown): PersistedCustomSlotsByShape {
-  if (!isPlainObject(raw)) {
-    return {};
-  }
+  if (!isPlainObject(raw)) return {};
   const result: PersistedCustomSlotsByShape = {};
   for (const [key, value] of Object.entries(raw)) {
     if (!VALID_SHAPES.has(key) || !Array.isArray(value)) continue;
     const cleaned = value.filter(isValidPersistedCustomSlot).map(cloneCustomSlot);
-    if (cleaned.length > 0) {
-      result[key as FormationPresetKey] = cleaned;
-    }
+    if (cleaned.length > 0) result[key as FormationPresetKey] = cleaned;
   }
   return result;
 }
@@ -475,9 +447,7 @@ export function normalizeCustomSlotsByShape(raw: unknown): PersistedCustomSlotsB
 export function normalizeImportedTrainingSchedule(
   raw: unknown,
 ): PersistedImportedTrainingSchedule | null {
-  if (!isPlainObject(raw) || typeof raw.sourceLabel !== 'string' || !Array.isArray(raw.days)) {
-    return null;
-  }
+  if (!isPlainObject(raw) || !isStr(raw.sourceLabel) || !Array.isArray(raw.days)) return null;
   const validDays = raw.days.filter(isValidTrainingDay).map((day) => ({
     dayIndex: day.dayIndex,
     dayShort: day.dayShort,
@@ -485,17 +455,13 @@ export function normalizeImportedTrainingSchedule(
     ...(day.dateLabel ? { dateLabel: day.dateLabel } : {}),
     ...(day.fixtureContext ? { fixtureContext: day.fixtureContext } : {}),
     ...(day.directive ? { directive: day.directive } : {}),
-    slots: day.slots.map((s) => ({
-      label: s.label,
-      category: s.category,
-      intensity: s.intensity,
+    slots: day.slots.map(({ label, category, intensity }) => ({
+      label,
+      category,
+      intensity,
     })) as [WeeklyTrainingSlot, WeeklyTrainingSlot, WeeklyTrainingSlot],
   }));
-  if (validDays.length === 0) return null;
-  return {
-    sourceLabel: raw.sourceLabel,
-    days: validDays,
-  };
+  return validDays.length > 0 ? { sourceLabel: raw.sourceLabel, days: validDays } : null;
 }
 
 /**
@@ -506,15 +472,10 @@ export function validateCoreStateSchema(raw: unknown): StateSchemaValidationResu
   if (!isPlainObject(raw)) {
     return { valid: false, errors: ['Root payload must be a JSON object'] };
   }
-
   const errors: string[] = [];
-  if (!Array.isArray(raw.players)) {
-    errors.push('Missing or invalid "players" array');
+  for (const key of ['players', 'matches'] as const) {
+    if (!Array.isArray(raw[key])) errors.push(`Missing or invalid "${key}" array`);
   }
-  if (!Array.isArray(raw.matches)) {
-    errors.push('Missing or invalid "matches" array');
-  }
-
   return { valid: errors.length === 0, errors };
 }
 
@@ -523,37 +484,32 @@ export function validateCoreStateSchema(raw: unknown): StateSchemaValidationResu
  */
 export function validateStateSchema(raw: unknown): StateSchemaValidationResult {
   const coreValidation = validateCoreStateSchema(raw);
-  if (!isPlainObject(raw)) {
-    return coreValidation;
-  }
+  if (!isPlainObject(raw)) return coreValidation;
 
   const errors: string[] = [...coreValidation.errors];
   const obj = raw;
-  const fail = (field: string) => errors.push(`Invalid "${field}"`);
-  if (
+  const check = (cond: boolean, field: string) => {
+    if (cond) errors.push(`Invalid "${field}"`);
+  };
+  check(
     obj.schemaVersion !== undefined &&
-    (!isNonNegativeInt(obj.schemaVersion) || obj.schemaVersion < 1)
-  ) {
-    fail('schemaVersion');
-  }
-  if (obj.syncRevision !== undefined && !isNonNegativeInt(obj.syncRevision)) {
-    fail('syncRevision');
-  }
-  if (
+      (!isNonNegativeInt(obj.schemaVersion) || obj.schemaVersion < 1),
+    'schemaVersion',
+  );
+  check(obj.syncRevision !== undefined && !isNonNegativeInt(obj.syncRevision), 'syncRevision');
+  check(
     obj.activeShape !== undefined &&
-    (typeof obj.activeShape !== 'string' || !VALID_SHAPES.has(obj.activeShape))
-  ) {
-    fail('activeShape');
-  }
-  if (
+      (!isStr(obj.activeShape) || !VALID_SHAPES.has(obj.activeShape)),
+    'activeShape',
+  );
+  check(
     obj.customSlots !== undefined &&
-    (!Array.isArray(obj.customSlots) || !obj.customSlots.every(isValidPersistedCustomSlot))
-  ) {
-    fail('customSlots');
-  }
+      (!Array.isArray(obj.customSlots) || !obj.customSlots.every(isValidPersistedCustomSlot)),
+    'customSlots',
+  );
   if (obj.customSlotsByShape !== undefined) {
     if (!isPlainObject(obj.customSlotsByShape)) {
-      fail('customSlotsByShape');
+      check(true, 'customSlotsByShape');
     } else {
       for (const [shapeKey, slots] of Object.entries(obj.customSlotsByShape)) {
         if (
@@ -561,60 +517,54 @@ export function validateStateSchema(raw: unknown): StateSchemaValidationResult {
           !Array.isArray(slots) ||
           !slots.every(isValidPersistedCustomSlot)
         ) {
-          fail(`customSlotsByShape.${shapeKey}`);
+          check(true, `customSlotsByShape.${shapeKey}`);
           break;
         }
       }
     }
   }
-  if (
+  check(
     obj.customTacticPresets !== undefined &&
-    (!Array.isArray(obj.customTacticPresets) ||
-      !obj.customTacticPresets.every(isValidCustomTacticPreset))
-  ) {
-    fail('customTacticPresets');
-  }
-  if (
-    obj.activeTacticPresetId !== undefined &&
-    (typeof obj.activeTacticPresetId !== 'string' || obj.activeTacticPresetId.trim().length === 0)
-  ) {
-    fail('activeTacticPresetId');
-  }
+      (!Array.isArray(obj.customTacticPresets) ||
+        !obj.customTacticPresets.every(isValidCustomTacticPreset)),
+    'customTacticPresets',
+  );
+  check(
+    obj.activeTacticPresetId !== undefined && !isNonEmptyStr(obj.activeTacticPresetId),
+    'activeTacticPresetId',
+  );
   if (obj.importedTrainingSchedule !== undefined && obj.importedTrainingSchedule !== null) {
     if (!isPlainObject(obj.importedTrainingSchedule)) {
-      fail('importedTrainingSchedule');
+      check(true, 'importedTrainingSchedule');
     } else {
       const sched = obj.importedTrainingSchedule;
-      if (typeof sched.sourceLabel !== 'string') {
-        fail('importedTrainingSchedule.sourceLabel');
-      }
-      if (
+      check(!isStr(sched.sourceLabel), 'importedTrainingSchedule.sourceLabel');
+      check(
         !Array.isArray(sched.days) ||
-        sched.days.length === 0 ||
-        !sched.days.every(isValidTrainingDay)
-      ) {
-        fail('importedTrainingSchedule.days');
-      }
+          sched.days.length === 0 ||
+          !sched.days.every(isValidTrainingDay),
+        'importedTrainingSchedule.days',
+      );
     }
   }
-  if (obj.applyToAnalystOnly !== undefined && typeof obj.applyToAnalystOnly !== 'boolean') {
-    fail('applyToAnalystOnly');
-  }
-  if (obj.archivedSaveSnapshots !== undefined && !Array.isArray(obj.archivedSaveSnapshots)) {
-    fail('archivedSaveSnapshots');
-  }
+  check(
+    obj.applyToAnalystOnly !== undefined && typeof obj.applyToAnalystOnly !== 'boolean',
+    'applyToAnalystOnly',
+  );
+  check(
+    obj.archivedSaveSnapshots !== undefined && !Array.isArray(obj.archivedSaveSnapshots),
+    'archivedSaveSnapshots',
+  );
 
   return { valid: errors.length === 0, errors };
 }
 
 function normalizePersistedPlayer(player: PlayerRecord): PlayerRecord {
-  if (!player || typeof player !== 'object') return player;
-  const hasValidXg = typeof player.xG === 'number' && Number.isFinite(player.xG);
-  if (hasValidXg) return player;
-  return {
-    ...player,
-    xG: 0,
-  };
+  return !player ||
+    typeof player !== 'object' ||
+    (typeof player.xG === 'number' && Number.isFinite(player.xG))
+    ? player
+    : { ...player, xG: 0 };
 }
 
 function normalizePersistedMatch(match: MatchLogEntry): MatchLogEntry {
@@ -623,45 +573,31 @@ function normalizePersistedMatch(match: MatchLogEntry): MatchLogEntry {
   const finOrNull = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
   const normShots = (v: unknown, fallback: string) =>
     typeof v === 'number' ? (Number.isFinite(v) ? String(v) : '') : fallback;
-  const nextXgFor = finOrNull(raw.xGFor);
-  const nextXgAgainst = finOrNull(raw.xGAgainst);
-  const nextShotsFor = normShots(raw.shotsFor, match.shotsFor);
-  const nextShotsAgainst = normShots(raw.shotsAgainst, match.shotsAgainst);
-  if (
-    raw.xGFor === nextXgFor &&
-    raw.xGAgainst === nextXgAgainst &&
-    raw.shotsFor === nextShotsFor &&
-    raw.shotsAgainst === nextShotsAgainst
-  ) {
-    return match;
-  }
-  return {
-    ...match,
-    xGFor: nextXgFor,
-    xGAgainst: nextXgAgainst,
-    shotsFor: nextShotsFor,
-    shotsAgainst: nextShotsAgainst,
-  };
+  const xGFor = finOrNull(raw.xGFor);
+  const xGAgainst = finOrNull(raw.xGAgainst);
+  const shotsFor = normShots(raw.shotsFor, match.shotsFor);
+  const shotsAgainst = normShots(raw.shotsAgainst, match.shotsAgainst);
+  return raw.xGFor === xGFor &&
+    raw.xGAgainst === xGAgainst &&
+    raw.shotsFor === shotsFor &&
+    raw.shotsAgainst === shotsAgainst
+    ? match
+    : { ...match, xGFor, xGAgainst, shotsFor, shotsAgainst };
 }
 
 function normalizePersistedHydratedSave(
   hydrated: HydratedSaveState | null | undefined,
 ): HydratedSaveState | null {
   if (!hydrated || typeof hydrated !== 'object') return null;
-  const nextSquad = Array.isArray(hydrated.updatedSquad)
+  const updatedSquad = Array.isArray(hydrated.updatedSquad)
     ? hydrated.updatedSquad.map(normalizePersistedPlayer)
     : hydrated.updatedSquad;
-  const nextMatches = Array.isArray(hydrated.updatedMatches)
+  const updatedMatches = Array.isArray(hydrated.updatedMatches)
     ? hydrated.updatedMatches.map(normalizePersistedMatch)
     : hydrated.updatedMatches;
-  if (nextSquad === hydrated.updatedSquad && nextMatches === hydrated.updatedMatches) {
-    return hydrated;
-  }
-  return {
-    ...hydrated,
-    updatedSquad: nextSquad,
-    updatedMatches: nextMatches,
-  };
+  return updatedSquad === hydrated.updatedSquad && updatedMatches === hydrated.updatedMatches
+    ? hydrated
+    : { ...hydrated, updatedSquad, updatedMatches };
 }
 
 /**
@@ -712,39 +648,32 @@ export function migratePersistedState(raw: unknown): FmHubPersistedState | null 
   const archivedSaveSnapshots: ArchivedSaveSnapshot[] = Array.isArray(parsed.archivedSaveSnapshots)
     ? parsed.archivedSaveSnapshots.filter(
         (snap): snap is ArchivedSaveSnapshot =>
-          Boolean(snap) &&
-          typeof snap === 'object' &&
-          !Array.isArray(snap) &&
-          typeof snap.id === 'string' &&
-          typeof snap.saveDate === 'string',
+          isPlainObject(snap) && isStr(snap.id) && isStr(snap.saveDate),
       )
     : [];
 
-  const parsedSyncRevision =
-    typeof parsed.syncRevision === 'number' &&
-    Number.isInteger(parsed.syncRevision) &&
-    parsed.syncRevision >= 0
-      ? parsed.syncRevision
-      : undefined;
+  const parsedSyncRevision = isNonNegativeInt(parsed.syncRevision)
+    ? parsed.syncRevision
+    : undefined;
+  const str = (v: unknown, fb = '--') => (isStr(v) ? v : fb);
+  const arr = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
 
   return {
     version: typeof parsed.version === 'number' ? parsed.version : 1,
     schemaVersion: CURRENT_SCHEMA_VERSION,
-    lastSyncedAt:
-      typeof parsed.lastSyncedAt === 'string' ? parsed.lastSyncedAt : new Date().toISOString(),
+    lastSyncedAt: isStr(parsed.lastSyncedAt) ? parsed.lastSyncedAt : new Date().toISOString(),
     ...(parsedSyncRevision !== undefined ? { syncRevision: parsedSyncRevision } : {}),
-    saveDate: typeof parsed.saveDate === 'string' ? parsed.saveDate : '--',
-    nextFixture: typeof parsed.nextFixture === 'string' ? parsed.nextFixture : '--',
-    leagueStandingSub:
-      typeof parsed.leagueStandingSub === 'string' ? parsed.leagueStandingSub : '--',
-    wageSpend: typeof parsed.wageSpend === 'string' ? parsed.wageSpend : '--',
-    balance: typeof parsed.balance === 'string' ? parsed.balance : '--',
-    clubName: typeof parsed.clubName === 'string' ? parsed.clubName : undefined,
-    players: Array.isArray(parsed.players) ? parsed.players.map(normalizePersistedPlayer) : [],
-    matches: Array.isArray(parsed.matches) ? parsed.matches.map(normalizePersistedMatch) : [],
-    staff: Array.isArray(parsed.staff) ? parsed.staff : [],
-    recruitmentCases: Array.isArray(parsed.recruitmentCases) ? parsed.recruitmentCases : [],
-    shortlists: Array.isArray(parsed.shortlists) ? parsed.shortlists : [],
+    saveDate: str(parsed.saveDate),
+    nextFixture: str(parsed.nextFixture),
+    leagueStandingSub: str(parsed.leagueStandingSub),
+    wageSpend: str(parsed.wageSpend),
+    balance: str(parsed.balance),
+    clubName: isStr(parsed.clubName) ? parsed.clubName : undefined,
+    players: arr<PlayerRecord>(parsed.players).map(normalizePersistedPlayer),
+    matches: arr<MatchLogEntry>(parsed.matches).map(normalizePersistedMatch),
+    staff: arr<StaffRecord>(parsed.staff),
+    recruitmentCases: arr<RecruitmentCase>(parsed.recruitmentCases),
+    shortlists: arr<ShortlistRecord>(parsed.shortlists),
     hydratedFmSave: normalizePersistedHydratedSave(parsed.hydratedFmSave),
     activeShape,
     customSlots,
@@ -853,9 +782,11 @@ export async function savePersistedFmState(
     state.activeTacticPresetId,
   );
   const normalizedTraining = normalizeImportedTrainingSchedule(state.importedTrainingSchedule);
-  const restState: Omit<FmHubPersistedState, 'version' | 'lastSyncedAt'> = { ...state };
-  delete restState.customSlotsByShape;
-  delete restState.importedTrainingSchedule;
+  const {
+    customSlotsByShape: _ignoredByShape,
+    importedTrainingSchedule: _ignoredTraining,
+    ...restState
+  } = state;
   const basePayload: Omit<FmHubPersistedState, 'hydratedFmSave'> = {
     ...restState,
     version: 1,
@@ -957,32 +888,25 @@ export async function savePersistedFmState(
     () => buildPayload({ maxTargets: 40, slimDecoded: true, localStorageCompacted: true }),
   ];
 
+  const awaitIdbSave = () =>
+    idbWritePromise.catch((err) => {
+      warnStorage('save IndexedDB', err);
+      return false;
+    });
+
   if (useCompactShellOnly) {
     // Commit full-fidelity IndexedDB before updating the compacted localStorage
     // shell so an aborted tab-close write can never leave a higher-revision
     // stripped shell shadowing the full IndexedDB save on reload.
-    let idbSaved = false;
-    try {
-      idbSaved = await idbWritePromise;
-    } catch (err) {
-      warnStorage('save IndexedDB', err);
-    }
-
-    if (idbSaved) {
+    if (await awaitIdbSave()) {
       if (!isStillCurrent()) {
         return writeGeneration === idbWriteGeneration;
       }
       if (storage) {
-        try {
-          commitLocal(
-            JSON.stringify({
-              ...idbStateRecord,
-              localStorageCompacted: true,
-            }),
-          );
-        } catch (err) {
-          warnStorage('save localStorage', err);
-        }
+        tryCommitLocalTiers(
+          [() => ({ ...idbStateRecord, localStorageCompacted: true })],
+          'save localStorage',
+        );
       }
       await finalizeCommit();
       return true;
@@ -1014,13 +938,7 @@ export async function savePersistedFmState(
       )
     : false;
 
-  let idbSaved = false;
-  try {
-    idbSaved = await idbWritePromise;
-  } catch (err) {
-    warnStorage('save IndexedDB', err);
-  }
-
+  const idbSaved = await awaitIdbSave();
   const savedAny = localSaved || idbSaved;
   if (savedAny && writeGeneration === idbWriteGeneration) {
     await finalizeCommit(isStillCurrent());
@@ -1102,21 +1020,19 @@ function enqueueIndexedDbStateWrite(
 
           // Compare the payload's own generation: a save enqueued after a clear
           // bumped the generation is fresh state and must still be written.
-          if (nextGeneration !== idbWriteGeneration) {
-            for (const w of waiters) w(false);
-            continue;
-          }
           let ok = false;
-          try {
-            ok = await saveSplitFmStateToIndexedDb(
-              nextWrite.stateRecord,
-              nextWrite.hydratedRef,
-              nextWrite.buildHydratedForIdb,
-              Boolean(nextWrite.forceHydratedWrite),
-              nextGeneration,
-            );
-          } catch {
-            ok = false;
+          if (nextGeneration === idbWriteGeneration) {
+            try {
+              ok = await saveSplitFmStateToIndexedDb(
+                nextWrite.stateRecord,
+                nextWrite.hydratedRef,
+                nextWrite.buildHydratedForIdb,
+                Boolean(nextWrite.forceHydratedWrite),
+                nextGeneration,
+              );
+            } catch {
+              ok = false;
+            }
           }
           for (const w of waiters) w(ok);
         }
@@ -1231,21 +1147,11 @@ async function readStoredCampaignRevisionFromIndexedDb(): Promise<{
   revision: number;
   syncedAt: string | null;
 }> {
-  const empty = { revision: 0, syncedAt: null as string | null };
+  const empty = emptyRev();
   return runFm27IdbTx(empty, (db, resolve) => {
     const tx = db.transaction(IDB_STORE_NAME, 'readonly');
     const req = tx.objectStore(IDB_STORE_NAME).get(FM27_STORAGE_KEY);
-    req.onsuccess = () => {
-      const raw = req.result;
-      resolve(
-        isPlainObject(raw)
-          ? {
-              revision: readSyncRevision(raw),
-              syncedAt: typeof raw.lastSyncedAt === 'string' ? raw.lastSyncedAt : null,
-            }
-          : empty,
-      );
-    };
+    req.onsuccess = () => resolve(isPlainObject(req.result) ? revFrom(req.result) : empty);
     req.onerror = tx.onabort = () => resolve(empty);
   });
 }
@@ -1286,44 +1192,35 @@ export async function loadPersistedFmStateFromIndexedDb(): Promise<FmHubPersiste
     const stateReq = store.get(FM27_STORAGE_KEY);
     const hydratedReq = store.get(FM27_HYDRATED_SAVE_KEY);
 
-    let stateDone = false;
-    let hydratedDone = false;
+    let pending = 2;
     let rawState: unknown;
     let rawHydrated: unknown;
 
     const tryComplete = () => {
-      if (!stateDone || !hydratedDone) return;
+      if (--pending > 0) return;
       if (!rawState || typeof rawState !== 'object') {
         resolve(null);
         return;
       }
-      const mergedRecord =
-        rawHydrated !== undefined && rawHydrated !== null
+      const migrated = migratePersistedState(
+        rawHydrated != null
           ? { ...(rawState as Record<string, unknown>), hydratedFmSave: rawHydrated }
-          : rawState;
-      const migrated = migratePersistedState(mergedRecord);
-      if (migrated) {
-        lastPersistedHydratedRef = migrated.hydratedFmSave ?? null;
-      }
+          : rawState,
+      );
+      if (migrated) lastPersistedHydratedRef = migrated.hydratedFmSave ?? null;
       resolve(migrated);
     };
 
     stateReq.onsuccess = () => {
-      stateDone = true;
       rawState = stateReq.result;
       tryComplete();
     };
     hydratedReq.onsuccess = () => {
-      hydratedDone = true;
       rawHydrated = hydratedReq.result;
       tryComplete();
     };
     stateReq.onerror = tx.onabort = () => resolve(null);
-    hydratedReq.onerror = () => {
-      hydratedDone = true;
-      rawHydrated = undefined;
-      tryComplete();
-    };
+    hydratedReq.onerror = tryComplete;
   });
 }
 
@@ -1344,16 +1241,7 @@ export async function clearPersistedFmStateFromIndexedDb(): Promise<void> {
  */
 export async function clearPersistedFmState(): Promise<void> {
   localWriteSequence += 1;
-  const storage = resolvePersistentBrowserStorage();
-  if (storage) {
-    try {
-      for (const key of CORE_RESET_STORAGE_KEYS) {
-        storage.removeItem(key);
-      }
-    } catch (err) {
-      warnStorage('clear localStorage', err);
-    }
-  }
+  clearCoreLocalStorageFallback();
   try {
     await clearPersistedFmStateFromIndexedDb();
   } catch (err) {

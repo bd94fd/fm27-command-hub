@@ -256,34 +256,22 @@ export function sanitizeErrorPath(value: unknown, maxLength = 200, fallback = ''
 }
 
 export function normalizeErrorDetails(error: unknown): SanitizedErrorDetails {
-  if (error instanceof Error) {
-    return {
-      name: sanitizeErrorText(error.name, 80) || 'Error',
-      message: sanitizeErrorText(error.message, 1200) || 'No error message.',
-      ...(error.stack ? { stack: redactSensitiveText(error.stack, 6000) } : {}),
-    };
-  }
+  const fallbackMessage = 'A non-Error value was thrown. Payload omitted.';
   if (typeof error === 'string') {
-    return {
-      name: 'Error',
-      message: sanitizeErrorText(error, 1200) || 'No error message.',
-    };
+    return { name: 'Error', message: sanitizeErrorText(error, 1200) || 'No error message.' };
   }
-  if (error && typeof error === 'object') {
+  if (error instanceof Error || (error && typeof error === 'object')) {
     const record = error as Record<string, unknown>;
+    const isErr = error instanceof Error;
+    const includeStack = isErr ? Boolean(record.stack) : typeof record.stack === 'string';
     return {
       name: sanitizeErrorText(record.name, 80) || 'Error',
       message:
-        sanitizeErrorText(record.message, 1200) || 'A non-Error value was thrown. Payload omitted.',
-      ...(typeof record.stack === 'string'
-        ? { stack: redactSensitiveText(record.stack, 6000) }
-        : {}),
+        sanitizeErrorText(record.message, 1200) || (isErr ? 'No error message.' : fallbackMessage),
+      ...(includeStack ? { stack: redactSensitiveText(record.stack as string, 6000) } : {}),
     };
   }
-  return {
-    name: 'Error',
-    message: 'A non-Error value was thrown. Payload omitted.',
-  };
+  return { name: 'Error', message: fallbackMessage };
 }
 
 export function sanitizeErrorContext(value: unknown): Record<string, SafeErrorContextValue> {

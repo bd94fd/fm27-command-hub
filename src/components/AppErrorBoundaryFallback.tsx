@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { type ErrorInfo, useCallback, useEffect, useId, useRef, useState } from 'react';
+import { type ErrorInfo, useEffect, useId, useRef, useState } from 'react';
 import { AlertTriangle, Check, ClipboardCopy, RefreshCw, RotateCcw, X } from 'lucide-react';
 import { clearAllBrowserStorage } from '../hooks/clearAllDataRuntime';
 import { clearCoreLocalStorageFallback } from '../services/fmStorage';
@@ -24,16 +24,10 @@ const OVERLAY_FOCUSABLE_SELECTOR =
 
 function getOverlayFocusableElements(container: HTMLElement): HTMLElement[] {
   return Array.from(container.querySelectorAll<HTMLElement>(OVERLAY_FOCUSABLE_SELECTOR)).filter(
-    (el) => {
-      if (el.tabIndex < 0) return false;
-      if (typeof el.getClientRects === 'function' && el.getClientRects().length === 0) {
-        return false;
-      }
-      if (typeof el.closest === 'function' && el.closest('[aria-hidden="true"]')) {
-        return false;
-      }
-      return true;
-    },
+    (el) =>
+      el.tabIndex >= 0 &&
+      el.getClientRects?.().length !== 0 &&
+      !el.closest?.('[aria-hidden="true"]'),
   );
 }
 
@@ -44,11 +38,8 @@ export function reportBoundaryCrash(
 ): ErrorReport {
   const scope = options.scopeLabel || 'Command Hub Workspace';
   const mode = options.mode || 'inline';
-  const report = buildErrorReport({
-    error,
-    scope,
-    context: { component: 'AppErrorBoundary', mode },
-  });
+  const context = { component: 'AppErrorBoundary', mode };
+  const report = buildErrorReport({ error, scope, context });
   rememberLastErrorReport(report);
   void sendErrorReport(report);
   const isShareLink =
@@ -56,9 +47,8 @@ export function reportBoundaryCrash(
   if (!isShareLink) {
     try {
       captureException(error, {
+        ...context,
         scope,
-        mode,
-        component: 'AppErrorBoundary',
         componentStack: errorInfo?.componentStack
           ? redactSensitiveText(errorInfo.componentStack, 4000)
           : undefined,
@@ -128,30 +118,25 @@ function OverlayErrorDialog({
   onCloseRef.current = onClose;
 
   useEffect(() => {
-    const previouslyFocused =
-      typeof document !== 'undefined' ? (document.activeElement as HTMLElement | null) : null;
-    const savedOverflow =
-      typeof document !== 'undefined' && document.body ? document.body.style.overflow : null;
-    if (typeof document !== 'undefined' && document.body) {
-      document.body.style.overflow = 'hidden';
-    }
+    const doc = typeof document !== 'undefined' ? document : null;
+    const previouslyFocused = (doc?.activeElement as HTMLElement | null) ?? null;
+    const savedOverflow = doc?.body ? doc.body.style.overflow : null;
+    if (doc?.body) doc.body.style.overflow = 'hidden';
 
     const focusInitial = () => {
       const surface = surfaceRef.current;
       if (!surface) return;
-      const focusable = getOverlayFocusableElements(surface);
-      (focusable[0] ?? surface).focus();
+      (getOverlayFocusableElements(surface)[0] ?? surface).focus();
+    };
+    const ensureSurfaceFocus = () => {
+      const surface = surfaceRef.current;
+      if (surface && !surface.contains(document.activeElement)) focusInitial();
     };
 
     focusInitial();
     const raf =
       typeof requestAnimationFrame === 'function'
-        ? requestAnimationFrame(() => {
-            const surface = surfaceRef.current;
-            if (surface && !surface.contains(document.activeElement)) {
-              focusInitial();
-            }
-          })
+        ? requestAnimationFrame(ensureSurfaceFocus)
         : null;
 
     const handleWindowKeyDown = (e: KeyboardEvent) => {
@@ -164,23 +149,14 @@ function OverlayErrorDialog({
     const handleFocusIn = (event: FocusEvent) => {
       const root = rootRef.current;
       const target = event.target as Node | null;
-      if (!root || !target || target === document.body) return;
-      if (!root.contains(target)) {
-        focusInitial();
-      }
+      if (root && target && target !== document.body && !root.contains(target)) focusInitial();
     };
 
     const handleFocusOut = (event: FocusEvent) => {
       const root = rootRef.current;
-      if (!root) return;
       const next = event.relatedTarget as Node | null;
-      if (next && root.contains(next)) return;
-      setTimeout(() => {
-        const surface = surfaceRef.current;
-        if (surface && !surface.contains(document.activeElement)) {
-          focusInitial();
-        }
-      }, 0);
+      if (!root || (next && root.contains(next))) return;
+      setTimeout(ensureSurfaceFocus, 0);
     };
 
     window.addEventListener('keydown', handleWindowKeyDown);
@@ -188,20 +164,15 @@ function OverlayErrorDialog({
     document.addEventListener('focusout', handleFocusOut, true);
 
     return () => {
-      if (raf !== null && typeof cancelAnimationFrame === 'function') {
-        cancelAnimationFrame(raf);
-      }
-      if (typeof document !== 'undefined' && document.body && savedOverflow !== null) {
-        document.body.style.overflow = savedOverflow;
-      }
+      if (raf !== null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf);
+      if (doc?.body && savedOverflow !== null) doc.body.style.overflow = savedOverflow;
       window.removeEventListener('keydown', handleWindowKeyDown);
       document.removeEventListener('focusin', handleFocusIn, true);
       document.removeEventListener('focusout', handleFocusOut, true);
 
       if (
         previouslyFocused &&
-        typeof document !== 'undefined' &&
-        document.contains(previouslyFocused) &&
+        doc?.contains(previouslyFocused) &&
         previouslyFocused.getClientRects().length > 0
       ) {
         previouslyFocused.focus?.();
@@ -210,26 +181,20 @@ function OverlayErrorDialog({
   }, []);
 
   const handleSurfaceKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (e.key !== 'Tab') return;
+    if (e.key !== 'Tab' || !surfaceRef.current) return;
     const surface = surfaceRef.current;
-    if (!surface) return;
-
     const focusable = getOverlayFocusableElements(surface);
     if (focusable.length === 0) {
       e.preventDefault();
       surface.focus();
       return;
     }
-
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
     const active = document.activeElement;
-    if (e.shiftKey && (active === first || active === surface)) {
+    if (e.shiftKey ? active === first || active === surface : active === last) {
       e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && active === last) {
-      e.preventDefault();
-      first.focus();
+      (e.shiftKey ? last : first).focus();
     }
   };
 
@@ -354,25 +319,19 @@ export function AppErrorBoundaryFallback({
   const [isResetting, setIsResetting] = useState(false);
   const [showTechnicalDetails, setShowTechnicalDetails] = useState(false);
 
-  const handleCancelReset = useCallback(() => {
-    setConfirmResetPending(false);
-  }, []);
-
   useEffect(() => {
     if (!confirmResetPending || typeof window === 'undefined') return;
     const handleConfirmEscape = (event: KeyboardEvent): void => {
       if (event.key !== 'Escape') return;
       event.preventDefault();
       event.stopPropagation();
-      handleCancelReset();
+      setConfirmResetPending(false);
     };
     window.addEventListener('keydown', handleConfirmEscape, true);
-    return () => {
-      window.removeEventListener('keydown', handleConfirmEscape, true);
-    };
-  }, [confirmResetPending, handleCancelReset]);
+    return () => window.removeEventListener('keydown', handleConfirmEscape, true);
+  }, [confirmResetPending]);
 
-  const handleCopyReport = useCallback(async () => {
+  const handleCopyReport = () => {
     const report =
       lastReport ??
       buildErrorReport({
@@ -380,34 +339,30 @@ export function AppErrorBoundaryFallback({
         scope: label,
         context: { component: 'AppErrorBoundary' },
       });
-    const copied = await copyErrorReport(report);
-    setCopyState(copied ? 'copied' : 'failed');
-  }, [errorMessage, label, lastReport]);
+    void copyErrorReport(report).then((copied) => setCopyState(copied ? 'copied' : 'failed'));
+  };
 
-  const handleResetCacheAndReload = useCallback(async () => {
+  const handleResetCacheAndReload = () => {
     if (isResetting) return;
-
     if (!confirmResetPending) {
       setConfirmResetPending(true);
       return;
     }
-
     setConfirmResetPending(false);
     setIsResetting(true);
-    try {
-      await clearAllBrowserStorage({
-        pauseAutosave: onPauseAutosave,
-        cancelPendingRestore: onCancelPendingRestore,
+    void clearAllBrowserStorage({
+      pauseAutosave: onPauseAutosave,
+      cancelPendingRestore: onCancelPendingRestore,
+    })
+      .catch(() => {
+        clearCoreLocalStorageFallback();
+      })
+      .finally(() => {
+        setIsResetting(false);
+        onResetComplete();
+        if (typeof window !== 'undefined') window.location.reload();
       });
-    } catch {
-      clearCoreLocalStorageFallback();
-    }
-    setIsResetting(false);
-    onResetComplete();
-    if (typeof window !== 'undefined') {
-      window.location.reload();
-    }
-  }, [confirmResetPending, isResetting, onCancelPendingRestore, onPauseAutosave, onResetComplete]);
+  };
 
   if (mode === 'overlay') {
     return (
@@ -416,9 +371,7 @@ export function AppErrorBoundaryFallback({
         errorMessage={errorMessage}
         copyState={copyState}
         onRetry={onRetry}
-        onCopyReport={() => {
-          void handleCopyReport();
-        }}
+        onCopyReport={handleCopyReport}
         onClose={onClose}
       />
     );
@@ -464,9 +417,7 @@ export function AppErrorBoundaryFallback({
 
         <button
           type="button"
-          onClick={() => {
-            void handleCopyReport();
-          }}
+          onClick={handleCopyReport}
           className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 px-4 py-2 text-xs font-semibold text-slate-200 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
         >
           {copyState === 'copied' ? (
@@ -480,9 +431,7 @@ export function AppErrorBoundaryFallback({
         <button
           type="button"
           disabled={isResetting}
-          onClick={() => {
-            void handleResetCacheAndReload();
-          }}
+          onClick={handleResetCacheAndReload}
           className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl border px-4 py-2 text-xs font-semibold transition cursor-pointer disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 ${
             confirmResetPending
               ? 'bg-rose-600 hover:bg-rose-500 border-rose-400 text-white'
@@ -500,7 +449,7 @@ export function AppErrorBoundaryFallback({
         {confirmResetPending && (
           <button
             type="button"
-            onClick={handleCancelReset}
+            onClick={() => setConfirmResetPending(false)}
             className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 px-4 py-2 text-xs font-semibold text-slate-200 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
           >
             Cancel

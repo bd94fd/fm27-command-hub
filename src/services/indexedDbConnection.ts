@@ -67,13 +67,7 @@ export function createIndexedDbConnectionManager(
 
   const syncFactoryCache = (): IDBFactory | null => {
     const factory = getFactory();
-    if (!factory) {
-      cachedFactory = null;
-      cachedPromise = null;
-      onFactoryReset?.();
-      return null;
-    }
-    if (cachedFactory !== factory) {
+    if (!factory || cachedFactory !== factory) {
       cachedFactory = factory;
       cachedPromise = null;
       onFactoryReset?.();
@@ -89,12 +83,8 @@ export function createIndexedDbConnectionManager(
 
   const open = (blockedTimeoutMsOverride?: number): Promise<IDBDatabase | null> => {
     const factory = syncFactoryCache();
-    if (!factory) {
-      return Promise.resolve(null);
-    }
-    if (cachedPromise) {
-      return cachedPromise;
-    }
+    if (!factory) return Promise.resolve(null);
+    if (cachedPromise) return cachedPromise;
 
     const effectiveBlockedTimeoutMs = blockedTimeoutMsOverride ?? defaultBlockedTimeoutMs;
     let evicted = false;
@@ -103,23 +93,25 @@ export function createIndexedDbConnectionManager(
       evicted = true;
       evict(openPromiseRef);
     };
+    const safeClose = (db?: IDBDatabase | null) => {
+      try {
+        db?.close();
+      } catch {
+        // ignore close errors
+      }
+    };
 
     const openPromise: Promise<IDBDatabase | null> = new Promise((resolve) => {
       let settled = false;
       let blockedTimer: ReturnType<typeof setTimeout> | null = null;
-      const clearBlockedTimer = () => {
+      const finish = (db: IDBDatabase | null) => {
+        if (settled) return;
+        settled = true;
         if (blockedTimer !== null) {
           clearTimeout(blockedTimer);
           blockedTimer = null;
         }
-      };
-      const finish = (db: IDBDatabase | null) => {
-        if (settled) return;
-        settled = true;
-        clearBlockedTimer();
-        if (!db) {
-          evictThisOpen();
-        }
+        if (!db) evictThisOpen();
         resolve(db);
       };
       try {
@@ -130,55 +122,37 @@ export function createIndexedDbConnectionManager(
         req.onsuccess = () => {
           const db = req.result;
           if (settled) {
-            try {
-              db?.close();
-            } catch {
-              // ignore close errors on late opens
-            }
+            safeClose(db);
             return;
           }
           if (db) {
             db.onversionchange = () => {
               evictThisOpen();
-              try {
-                db.close();
-              } catch {
-                // ignore close errors
-              }
+              safeClose(db);
             };
-            db.onclose = () => {
-              evictThisOpen();
-            };
+            db.onclose = evictThisOpen;
           }
           finish(db ?? null);
         };
-        req.onerror = () => {
-          evictThisOpen();
-          finish(null);
-        };
+        req.onerror = () => finish(null);
         req.onblocked = () => {
           if (!(effectiveBlockedTimeoutMs > 0)) {
-            evictThisOpen();
             finish(null);
             return;
           }
           if (settled || blockedTimer !== null) return;
           blockedTimer = setTimeout(() => {
             blockedTimer = null;
-            evictThisOpen();
             finish(null);
           }, effectiveBlockedTimeoutMs);
         };
       } catch {
-        evictThisOpen();
         finish(null);
       }
     });
 
     openPromiseRef = openPromise;
-    if (!evicted) {
-      cachedPromise = openPromise;
-    }
+    if (!evicted) cachedPromise = openPromise;
     return openPromise;
   };
 
@@ -191,23 +165,15 @@ export function createIndexedDbConnectionManager(
     try {
       return await operation(db);
     } catch (err) {
-      if (evictOnAnyError) {
-        evict();
-      }
-      if (!isInvalidStateError(err)) {
-        return fallback;
-      }
-      if (!evictOnAnyError) {
-        evict();
-      }
+      const invalid = isInvalidStateError(err);
+      if (evictOnAnyError || invalid) evict();
+      if (!invalid) return fallback;
       const retryDb = await open();
       if (!retryDb) return fallback;
       try {
         return await operation(retryDb);
       } catch {
-        if (evictOnRetryFailure) {
-          evict();
-        }
+        if (evictOnRetryFailure) evict();
         return fallback;
       }
     }

@@ -185,24 +185,19 @@ function dispatchExternalMessage(message: CrossTabSyncMessage): void {
   if (message.action === 'clear') {
     localRevisionByStore.set(message.storeId, 0);
     lastDeliveredKeyByStore.delete(message.storeId);
-  } else if (message.action === 'rollback') {
-    localRevisionByStore.set(message.storeId, message.revision);
-  } else if (message.revision > prevRev) {
+  } else if (message.action === 'rollback' || message.revision > prevRev) {
     localRevisionByStore.set(message.storeId, message.revision);
   }
 
   // Deduplicate when both BroadcastChannel and window `storage` fire for the same write.
-  if (message.action === 'rollback') {
-    const dedupeKey = `rollback:${message.revision}:${message.syncedAt}`;
-    if (lastDeliveredKeyByStore.get(message.storeId) === dedupeKey) {
-      return;
-    }
-    lastDeliveredKeyByStore.set(message.storeId, dedupeKey);
-  } else if (message.revision > 0) {
-    const dedupeKey = `${message.revision}:${message.syncedAt}`;
-    if (lastDeliveredKeyByStore.get(message.storeId) === dedupeKey) {
-      return;
-    }
+  const dedupeKey =
+    message.action === 'rollback'
+      ? `rollback:${message.revision}:${message.syncedAt}`
+      : message.revision > 0
+        ? `${message.revision}:${message.syncedAt}`
+        : null;
+  if (dedupeKey) {
+    if (lastDeliveredKeyByStore.get(message.storeId) === dedupeKey) return;
     lastDeliveredKeyByStore.set(message.storeId, dedupeKey);
   }
 
@@ -288,6 +283,19 @@ function parseCampaignMetadataFromStorageValue(rawValue: string | null): {
 function handleWindowStorageEvent(event: StorageEvent): void {
   const now = Date.now();
   const nowIso = new Date(now).toISOString();
+  const wasRecent = (map: Map<CrossTabStoreId, number>, id: CrossTabStoreId) => {
+    const lastAt = map.get(id);
+    return lastAt !== undefined && now - lastAt < 100;
+  };
+  const dispatchClear = (storeId: CrossTabStoreId) =>
+    dispatchExternalMessage({
+      storeId,
+      revision: 0,
+      sourceTabId: 'storage-event',
+      syncedAt: nowIso,
+      action: 'clear',
+    });
+
   if (event.key === null) {
     const targets =
       allStoreListeners.size > 0
@@ -295,24 +303,14 @@ function handleWindowStorageEvent(event: StorageEvent): void {
         : [...storeListeners.keys()].filter((id) => LOCAL_STORAGE_STORE_IDS.has(id));
     for (const rawStoreId of targets) {
       const storeId = rawStoreId as CrossTabStoreId;
-      const lastClearAt = lastChannelClearAtByStore.get(storeId);
-      if (lastClearAt !== undefined && now - lastClearAt < 100) continue;
-      dispatchExternalMessage({
-        storeId,
-        revision: 0,
-        sourceTabId: 'storage-event',
-        syncedAt: nowIso,
-        action: 'clear',
-      });
+      if (!wasRecent(lastChannelClearAtByStore, storeId)) dispatchClear(storeId);
     }
     return;
   }
 
   const beaconStoreId = CROSS_TAB_BEACON_KEY_TO_STORE_ID[event.key];
   if (beaconStoreId) {
-    if (!event.newValue) return;
-    const lastChannelAt = lastChannelDeliveryAtByStore.get(beaconStoreId);
-    if (lastChannelAt !== undefined && now - lastChannelAt < 100) return;
+    if (!event.newValue || wasRecent(lastChannelDeliveryAtByStore, beaconStoreId)) return;
     try {
       const parsed = parseSyncMessage(JSON.parse(event.newValue));
       if (parsed && parsed.storeId === beaconStoreId) {
@@ -329,15 +327,7 @@ function handleWindowStorageEvent(event: StorageEvent): void {
 
   if (storeId === 'campaign') {
     if (event.newValue === null) {
-      const lastClearAt = lastChannelClearAtByStore.get(storeId);
-      if (lastClearAt !== undefined && now - lastClearAt < 100) return;
-      dispatchExternalMessage({
-        storeId,
-        revision: 0,
-        sourceTabId: 'storage-event',
-        syncedAt: nowIso,
-        action: 'clear',
-      });
+      if (!wasRecent(lastChannelClearAtByStore, storeId)) dispatchClear(storeId);
       return;
     }
     const meta = parseCampaignMetadataFromStorageValue(event.newValue);
@@ -345,17 +335,9 @@ function handleWindowStorageEvent(event: StorageEvent): void {
     return;
   }
 
-  const lastChannelAt = lastChannelDeliveryAtByStore.get(storeId);
-  if (lastChannelAt !== undefined && now - lastChannelAt < 100) return;
-
+  if (wasRecent(lastChannelDeliveryAtByStore, storeId)) return;
   if (event.newValue === null) {
-    dispatchExternalMessage({
-      storeId,
-      revision: 0,
-      sourceTabId: 'storage-event',
-      syncedAt: nowIso,
-      action: 'clear',
-    });
+    dispatchClear(storeId);
     return;
   }
 
@@ -453,9 +435,7 @@ export function publishCrossTabUpdate(
 
   if (isClear) {
     localRevisionByStore.set(storeId, 0);
-  } else if (isRollback) {
-    localRevisionByStore.set(storeId, revision);
-  } else if (revision > prevRev) {
+  } else if (isRollback || revision > prevRev) {
     localRevisionByStore.set(storeId, revision);
   }
 
@@ -541,12 +521,16 @@ export function subscribeAllCrossTabStores(listener: CrossTabSyncListener): () =
 
 /** Resets coordinator state and detaches listeners/channels for deterministic unit tests. */
 export function resetCrossTabSyncForTests(nextTabId?: string): void {
-  storeListeners.clear();
-  allStoreListeners.clear();
-  localRevisionByStore.clear();
-  lastDeliveredKeyByStore.clear();
-  lastChannelDeliveryAtByStore.clear();
-  lastChannelClearAtByStore.clear();
+  for (const collection of [
+    storeListeners,
+    allStoreListeners,
+    localRevisionByStore,
+    lastDeliveredKeyByStore,
+    lastChannelDeliveryAtByStore,
+    lastChannelClearAtByStore,
+  ]) {
+    collection.clear();
+  }
   detachStorageListener();
   closeActiveChannel();
   tabId = nextTabId ?? null;

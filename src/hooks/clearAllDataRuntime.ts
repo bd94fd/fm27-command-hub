@@ -119,6 +119,8 @@ export async function clearAllBrowserStorage(deps: ClearBrowserStorageDeps = {})
       return undefined;
     }
   };
+  const load = <M>(index: number, imp: () => Promise<M>) =>
+    run(() => (loadModule ? loadModule(index, imp) : imp()));
   const step = async <M>(
     override: (() => unknown) | undefined,
     index: number,
@@ -129,7 +131,7 @@ export async function clearAllBrowserStorage(deps: ClearBrowserStorageDeps = {})
       await run(override);
       return;
     }
-    const m = await run(() => (loadModule ? loadModule(index, imp) : imp()));
+    const m = await load(index, imp);
     if (m) await run(() => fn(m));
   };
 
@@ -140,9 +142,9 @@ export async function clearAllBrowserStorage(deps: ClearBrowserStorageDeps = {})
   if (loadClearModules && !(clearProgression && clearSaveCache && clearChatHistory)) {
     const m = await run(loadClearModules);
     if (m) {
-      await run(() => (clearProgression ?? m[0].clearProgressionArchive)());
-      await run(() => (clearChatHistory ?? m[2].clearAllChatHistory)());
-      await run(() => (clearSaveCache ?? m[1].clearAllSaveCache)());
+      await run(clearProgression ?? m[0].clearProgressionArchive);
+      await run(clearChatHistory ?? m[2].clearAllChatHistory);
+      await run(clearSaveCache ?? m[1].clearAllSaveCache);
     }
   } else {
     await step(
@@ -169,8 +171,8 @@ export async function clearAllBrowserStorage(deps: ClearBrowserStorageDeps = {})
   if (loadCompanionAndOverrideModules && !(clearCompanionStores && clearTacticOverrides)) {
     const m = await run(loadCompanionAndOverrideModules);
     if (m) {
-      await run(() => (clearCompanionStores ?? m[0].clearAllCompanionStores)());
-      await run(() => (clearTacticOverrides ?? m[1].clearTacticRoleOverrides)());
+      await run(clearCompanionStores ?? m[0].clearAllCompanionStores);
+      await run(clearTacticOverrides ?? m[1].clearTacticRoleOverrides);
     }
   } else {
     await step(
@@ -190,23 +192,17 @@ export async function clearAllBrowserStorage(deps: ClearBrowserStorageDeps = {})
   if (loadLocalPrefModules && !(clearViewPrefs && clearRecentViews && clearBuildMemory)) {
     const m = await run(loadLocalPrefModules);
     if (m) {
-      await run(() => (clearViewPrefs ?? m[0].clearViewPreferences)());
-      await run(() => (clearRecentViews ?? m[0].clearRecentViews)());
-      await run(() => (clearBuildMemory ?? m[1].clearFm27BuildMemory)());
+      await run(clearViewPrefs ?? m[0].clearViewPreferences);
+      await run(clearRecentViews ?? m[0].clearRecentViews);
+      await run(clearBuildMemory ?? m[1].clearFm27BuildMemory);
     }
   } else {
-    if (clearViewPrefs && clearRecentViews) {
-      await run(clearViewPrefs);
-      await run(clearRecentViews);
-    } else {
-      const m = await run(() =>
-        loadModule
-          ? loadModule(5, () => import('../utils/viewPreferences'))
-          : import('../utils/viewPreferences'),
-      );
-      if (clearViewPrefs || m) await run(() => (clearViewPrefs ?? m!.clearViewPreferences)());
-      if (clearRecentViews || m) await run(() => (clearRecentViews ?? m!.clearRecentViews)());
-    }
+    const m =
+      clearViewPrefs && clearRecentViews
+        ? undefined
+        : await load(5, () => import('../utils/viewPreferences'));
+    if (clearViewPrefs || m) await run(clearViewPrefs ?? m!.clearViewPreferences);
+    if (clearRecentViews || m) await run(clearRecentViews ?? m!.clearRecentViews);
     await step(
       clearBuildMemory,
       6,
@@ -215,11 +211,16 @@ export async function clearAllBrowserStorage(deps: ClearBrowserStorageDeps = {})
     );
   }
 
-  await run(clearReturnSignals);
-  await run(clearFirstTasksDismissed);
-  await run(clearDecodeTarget);
   // A late auto-save IndexedDB write may land after the wipe; clear once more.
-  await run(clearPersisted);
+  const trailingSteps: Array<() => unknown> = [
+    clearReturnSignals,
+    clearFirstTasksDismissed,
+    clearDecodeTarget,
+    clearPersisted,
+  ];
+  for (const fn of trailingSteps) {
+    await run(fn);
+  }
 
   if (failures.length > 0) {
     throw failures[0];
@@ -242,18 +243,9 @@ export async function runClearAllData(
   if (callbacks.isDemoMode || deps.isDemoMode || isDemoSessionStorageActive()) {
     return false;
   }
+  const { resumeAutosave } = callbacks;
   const {
-    pauseAutosave,
-    cancelPendingRestore,
-    resumeAutosave,
-    onCleared,
-    onResetNonce,
-    showToast,
-  } = callbacks;
-  const {
-    scheduleResume = (fn) => {
-      globalThis.setTimeout(fn, 0);
-    },
+    scheduleResume = (fn) => globalThis.setTimeout(fn, 0),
     notifyError = (text) => feedback.error(text),
   } = deps;
 
@@ -262,12 +254,12 @@ export async function runClearAllData(
   try {
     await clearAllBrowserStorage({
       ...deps,
-      pauseAutosave,
-      cancelPendingRestore,
+      pauseAutosave: callbacks.pauseAutosave,
+      cancelPendingRestore: callbacks.cancelPendingRestore,
     });
-    onCleared();
-    onResetNonce();
-    showToast('All saved data and cached snapshots cleared.');
+    callbacks.onCleared();
+    callbacks.onResetNonce();
+    callbacks.showToast('All saved data and cached snapshots cleared.');
     return true;
   } catch (err) {
     console.warn('Failed to clear FM27 data:', err);
