@@ -30,7 +30,6 @@ interface ComparisonCardProps {
   summary: BackupComparisonSummary;
   variant: 'current' | 'incoming';
   isLegacyIncoming?: boolean;
-  legacyVersion?: number;
 }
 
 function ComparisonCard({
@@ -39,7 +38,6 @@ function ComparisonCard({
   summary,
   variant,
   isLegacyIncoming = false,
-  legacyVersion = 2,
 }: ComparisonCardProps) {
   const isIncoming = variant === 'incoming';
   const companion = summary.companionSummary;
@@ -166,8 +164,8 @@ function ComparisonCard({
             </ul>
           ) : (
             <p className="text-xs leading-relaxed text-slate-400">
-              Not included in this legacy v{legacyVersion} backup — current companion data will be
-              cleared.
+              Not included in this older backup — your current saved plans, playbooks, notes, and
+              history will be cleared.
             </p>
           )}
         </div>
@@ -206,9 +204,11 @@ export const BackupRestoreConfirmModal: React.FC<BackupRestoreConfirmModalProps>
   };
 
   const isLegacyBackup = pending.backup.companionStores === undefined;
-  const backupVersion =
-    pending.incomingSummary.backupFormatVersion ?? pending.backup.backupFormatVersion ?? 1;
-  const incomingBadge = isLegacyBackup ? `Backup v${backupVersion}` : `Backup v${backupVersion}`;
+  const incomingBadge = isLegacyBackup ? 'Older Backup' : 'Full Backup';
+  const currentClubKey = pending.currentSummary.clubName.trim().toLowerCase();
+  const incomingClubKey = pending.incomingSummary.clubName.trim().toLowerCase();
+  const isDifferentClub =
+    currentClubKey.length > 0 && incomingClubKey.length > 0 && currentClubKey !== incomingClubKey;
 
   return (
     <div
@@ -247,8 +247,8 @@ export const BackupRestoreConfirmModal: React.FC<BackupRestoreConfirmModalProps>
           </SectionHeading>
           <p id="backup-restore-dialog-description" className="mt-1 text-sm text-slate-400">
             {isLegacyBackup
-              ? 'Restoring this legacy backup will replace your current squad, tracked targets, and journey history, and clear existing companion stores.'
-              : 'Restoring this v3 backup replaces your squad, tracked targets, journey timeline, and all ten companion campaign stores.'}
+              ? 'Restoring this older backup will replace your current squad, tracked targets, and journey history, and clear your saved plans, playbooks, notes, and history.'
+              : 'Restoring this backup will replace your current squad, tracked targets, journey timeline, and saved plans, playbooks, notes, and history.'}
           </p>
         </div>
 
@@ -273,9 +273,24 @@ export const BackupRestoreConfirmModal: React.FC<BackupRestoreConfirmModalProps>
               summary={pending.incomingSummary}
               variant="incoming"
               isLegacyIncoming={isLegacyBackup}
-              legacyVersion={backupVersion}
             />
           </div>
+
+          {isDifferentClub && (
+            <div
+              data-testid="cross-club-warning"
+              className="flex items-start gap-2.5 rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-2 text-xs text-amber-200"
+            >
+              <AlertTriangle
+                className="mt-0.5 h-4 w-4 shrink-0 text-amber-300"
+                aria-hidden="true"
+              />
+              <span className="leading-relaxed">
+                Switching clubs: you are replacing {pending.currentSummary.clubName} with a backup
+                from {pending.incomingSummary.clubName}.
+              </span>
+            </div>
+          )}
 
           {isLegacyBackup && (
             <div
@@ -284,9 +299,8 @@ export const BackupRestoreConfirmModal: React.FC<BackupRestoreConfirmModalProps>
             >
               <Info className="mt-0.5 h-4 w-4 shrink-0 text-sky-400" aria-hidden="true" />
               <span className="leading-relaxed">
-                Legacy v{backupVersion} backup file: companion stores (plans, playbooks, agent
-                quotes, analyst chats, Club DNA, progression &amp; matchday archives) are not
-                bundled and will be cleared on restore.
+                Older backup file: saved plans, playbooks, agent quotes, analyst chats, Club DNA,
+                progression, and matchday archives are not included and will be cleared on restore.
               </span>
             </div>
           )}

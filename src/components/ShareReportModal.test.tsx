@@ -784,6 +784,13 @@ describe('R499 ShareReportModal per-report loading guards, shortlist fallback re
         />,
       );
 
+      await waitFor(() => {
+        const shareBtn = screen.getByRole('button', {
+          name: /Share club summary link/i,
+        }) as HTMLButtonElement;
+        assert.equal(shareBtn.disabled, false);
+      });
+
       await act(async () => {
         fireEvent.click(screen.getByRole('button', { name: /Download Squad CSV/i }));
         fireEvent.click(screen.getByRole('button', { name: /Save Squad PNG/i }));
@@ -873,5 +880,165 @@ describe('R499 ShareReportModal per-report loading guards, shortlist fallback re
       resetTelemetryStateForTests();
       resetUsageSignalStateForTests();
     }
+  });
+
+  test('R579: squad tab disables club-link sharing while loadFinances is pending, keeps CSV/PNG/Print unblocked, and encodes full finances once loaded', async () => {
+    const financesDeferred = createDeferred<typeof import('../utils/clubFinances')>();
+    const squad = makeComponentSquad();
+
+    render(
+      <ShareReportModal
+        isOpen
+        onClose={() => {}}
+        clubName="Ajax"
+        saveDate="18/05/2027"
+        players={squad}
+        staff={[]}
+        matches={[makeMatch()]}
+        balanceLabel="£25.0M"
+        wageSpendLabel="£450K / £600K pw"
+        initialKind="squad"
+        loaders={{
+          loadFinances: () => financesDeferred.promise,
+        }}
+      />,
+    );
+
+    const csvBtn = screen.getByRole('button', {
+      name: /Download Squad CSV/i,
+    }) as HTMLButtonElement;
+    const pngBtn = screen.getByRole('button', {
+      name: /Save Squad PNG/i,
+    }) as HTMLButtonElement;
+    const printBtn = screen.getByRole('button', {
+      name: /Print \/ PDF Squad/i,
+    }) as HTMLButtonElement;
+    const loadingShareBtn = screen.getByRole('button', {
+      name: /Loading finances for link/i,
+    }) as HTMLButtonElement;
+
+    assert.equal(csvBtn.disabled, false);
+    assert.equal(pngBtn.disabled, false);
+    assert.equal(printBtn.disabled, false);
+    assert.equal(loadingShareBtn.disabled, true);
+    assert.equal(
+      screen.getByTestId('share-link-length-guardrail').textContent?.startsWith('0 /'),
+      true,
+    );
+
+    await act(async () => {
+      const realMod = await import('../utils/clubFinances');
+      financesDeferred.resolve(realMod);
+      await harness.flushMicrotasks(6);
+    });
+
+    await waitFor(() => {
+      const shareBtn = screen.getByRole('button', {
+        name: /Share club summary link/i,
+      }) as HTMLButtonElement;
+      assert.equal(shareBtn.disabled, false);
+    });
+
+    const shareBtn = screen.getByRole('button', {
+      name: /Share club summary link/i,
+    }) as HTMLButtonElement;
+    fireEvent.click(shareBtn);
+    await waitFor(() => {
+      assert.ok(screen.getByLabelText(/Your link/i));
+    });
+    const urlInput = screen.getByLabelText(/Your link/i) as HTMLInputElement;
+    const token = new URL(urlInput.value).searchParams.get('share');
+    assert.ok(token, 'Expected encoded club share token');
+    const decoded = decodeSharePayload(token);
+    assert.ok(decoded && decoded.v === 2 && decoded.mode === 'club');
+    assert.notEqual(decoded.balance, null);
+    assert.notEqual(decoded.wageBillPw, null);
+    assert.ok(screen.getByText(/Wage bill, wage budget, balance and runway/i));
+  });
+
+  test('R579: squad tab shows inline finance retry notice when loadFinances fails and recovers on Retry finances', async () => {
+    let attempts = 0;
+    const loaders: Partial<ShareReportLoaders> = {
+      loadFinances: async () => {
+        attempts += 1;
+        if (attempts === 1) {
+          throw new Error('Finances chunk unavailable');
+        }
+        return import('../utils/clubFinances');
+      },
+    };
+
+    render(
+      <ShareReportModal
+        isOpen
+        onClose={() => {}}
+        clubName="Ajax"
+        saveDate="18/05/2027"
+        players={makeComponentSquad()}
+        staff={[]}
+        matches={[makeMatch()]}
+        balanceLabel="£18.0M"
+        initialKind="squad"
+        loaders={loaders}
+      />,
+    );
+
+    await waitFor(() => {
+      assert.ok(screen.getByTestId('club-link-finances-error'));
+    });
+
+    assert.equal(
+      (screen.getByRole('button', { name: /Download Squad CSV/i }) as HTMLButtonElement).disabled,
+      false,
+    );
+    assert.equal(
+      (screen.getByRole('button', { name: /Share club summary link/i }) as HTMLButtonElement)
+        .disabled,
+      true,
+    );
+    assert.equal(attempts, 1);
+
+    fireEvent.click(screen.getByRole('button', { name: /Retry finances/i }));
+
+    await waitFor(() => {
+      assert.equal(screen.queryByTestId('club-link-finances-error'), null);
+      assert.equal(
+        (screen.getByRole('button', { name: /Share club summary link/i }) as HTMLButtonElement)
+          .disabled,
+        false,
+      );
+    });
+    assert.equal(attempts, 2);
+  });
+
+  test('R579: explicit finances={null} enables club-link sharing immediately without async load and omits financial disclosure', () => {
+    let financeLoads = 0;
+
+    render(
+      <ShareReportModal
+        isOpen
+        onClose={() => {}}
+        clubName="Ajax"
+        saveDate="18/05/2027"
+        players={makeComponentSquad()}
+        staff={[]}
+        matches={[makeMatch()]}
+        finances={null}
+        initialKind="squad"
+        loaders={{
+          loadFinances: async () => {
+            financeLoads += 1;
+            return import('../utils/clubFinances');
+          },
+        }}
+      />,
+    );
+
+    const shareBtn = screen.getByRole('button', {
+      name: /Share club summary link/i,
+    }) as HTMLButtonElement;
+    assert.equal(shareBtn.disabled, false);
+    assert.equal(financeLoads, 0);
+    assert.equal(screen.queryByText(/Wage bill, wage budget, balance and runway/i), null);
   });
 });

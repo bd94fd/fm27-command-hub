@@ -634,7 +634,7 @@ export function createBackupTransferController(
       await runBackupImportFile(
         file,
         {
-          hasActiveCampaign: hasPersistableContent(d.snapshot),
+          hasActiveCampaign: !d.isDemoMode && hasPersistableContent(d.snapshot),
           pauseAutosave: d.pauseAutosave,
           cancelPendingRestore: d.cancelPendingRestore,
           resumeAutosave: d.resumeAutosave,
