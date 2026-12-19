@@ -24,7 +24,9 @@ import {
   sanitizeErrorContext,
   sanitizeErrorPath,
 } from './errorRedaction';
+import { createLazySubscription } from './preferenceChannel';
 import { RESIZE_OBSERVER_LOOP_ERROR_PATTERNS } from './resizeObserverNoise';
+import { normalizeSentryRelease, SAFE_SENTRY_RELEASE_RE } from './sentryRelease';
 import {
   isUsageSignalsEnabled,
   registerUsageSignalTelemetrySink,
@@ -32,11 +34,11 @@ import {
   USAGE_QUEUE_LIMIT,
 } from './usageSignals';
 
+export { normalizeSentryRelease };
+
 export const DEFAULT_POSTHOG_HOST = 'https://eu.i.posthog.com';
 export const SENTRY_QUEUE_LIMIT = 10;
 
-const SAFE_VERSION_RE = /^[0-9A-Za-z._-]{1,32}$/;
-const GIT_SHA_RE = /^[0-9a-f]{40}$/i;
 const MAX_SAFE_ANALYTICS_INT = 1_000_000;
 
 const E = (list: string): readonly string[] => list.split('|');
@@ -428,7 +430,7 @@ export function sanitizeAnalyticsProperties(
             raw >= 0 &&
             raw <= MAX_SAFE_ANALYTICS_INT
           : rule === 'v'
-            ? typeof raw === 'string' && SAFE_VERSION_RE.test(raw)
+            ? typeof raw === 'string' && SAFE_SENTRY_RELEASE_RE.test(raw)
             : typeof raw === 'string' && rule.includes(raw);
     if (valid) {
       sanitized[key] = raw as boolean | number | string;
@@ -565,7 +567,6 @@ let queuedEvents: QueuedTelemetryEvent[] = [];
 let queuedExceptions: QueuedSentryException[] = [];
 let pendingSentryInit: (() => void) | null = null;
 let pendingPostHogInit: (() => void) | null = null;
-let unsubscribePreferenceListener: (() => void) | null = null;
 let unregisterUsageSignalBridge: (() => void) | null = null;
 
 function clearQueuedEvents(): void {
@@ -698,12 +699,11 @@ function syncPrivacyPreference(): void {
   }
 }
 
-function ensurePreferenceSubscription(): void {
-  if (unsubscribePreferenceListener) return;
-  unsubscribePreferenceListener = subscribeUsageSignalsPreference(() => {
+const preferenceSubscription = createLazySubscription(() =>
+  subscribeUsageSignalsPreference(() => {
     syncPrivacyPreference();
-  });
-}
+  }),
+);
 
 /**
  * Bridge first-party usage signals (`section_view` / `feature_open`) into the
@@ -743,7 +743,7 @@ export function captureException(error: unknown, context?: CaptureExceptionConte
   if (!isUsageSignalsEnabled() || isShareLinkSession()) return;
   if (!sentryInitialized) {
     if (sentryUnavailable) return;
-    ensurePreferenceSubscription();
+    preferenceSubscription.ensure();
     const payload = buildSanitizedSentryPayload(error, context);
     queuedExceptions.push(payload);
     if (queuedExceptions.length > SENTRY_QUEUE_LIMIT) {
@@ -778,7 +778,7 @@ export function captureEvent<E extends AnalyticsEventName>(
   );
   if (!posthogInitialized) {
     if (posthogUnavailable) return;
-    ensurePreferenceSubscription();
+    preferenceSubscription.ensure();
     queuedEvents.push({
       event,
       properties: sanitizedProperties,
@@ -802,23 +802,6 @@ export function normalizeEnvValue(value: unknown): string | undefined {
   return trimmed.length > 0 ? trimmed : undefined;
 }
 
-export function normalizeSentryRelease(value: unknown): string | undefined {
-  const trimmed = normalizeEnvValue(value);
-  if (!trimmed) return undefined;
-  if (GIT_SHA_RE.test(trimmed)) {
-    return trimmed.slice(0, 12).toLowerCase();
-  }
-  if (SAFE_VERSION_RE.test(trimmed)) {
-    return trimmed;
-  }
-  const sanitized = trimmed
-    .replace(/[^0-9A-Za-z._-]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 32)
-    .replace(/-+$/g, '');
-  return sanitized.length > 0 && SAFE_VERSION_RE.test(sanitized) ? sanitized : undefined;
-}
-
 export function resolveSentryTracesSampleRate(environment?: string): number {
   return environment === 'production' ? 0.1 : 1.0;
 }
@@ -835,7 +818,7 @@ async function initSentryIfConfigured(
     return false;
   }
   if (!loadSentry) return false;
-  ensurePreferenceSubscription();
+  preferenceSubscription.ensure();
   if (!isUsageSignalsEnabled()) {
     clearQueuedExceptions();
     pendingSentryInit = () => {
@@ -893,7 +876,7 @@ async function initPostHogIfConfigured(
     return false;
   }
   if (!loadPostHog) return false;
-  ensurePreferenceSubscription();
+  preferenceSubscription.ensure();
   if (!isUsageSignalsEnabled()) {
     clearQueuedEvents();
     pendingPostHogInit = () => {
@@ -1027,8 +1010,7 @@ export function resetTelemetryStateForTests(): void {
   clearQueuedExceptions();
   pendingSentryInit = null;
   pendingPostHogInit = null;
-  unsubscribePreferenceListener?.();
-  unsubscribePreferenceListener = null;
+  preferenceSubscription.reset();
   unregisterUsageSignalBridge?.();
   unregisterUsageSignalBridge = null;
 }

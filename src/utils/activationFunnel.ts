@@ -9,6 +9,7 @@
  * immediately when usage signals are toggled off.
  */
 
+import { createLazySubscription } from './preferenceChannel';
 import { captureEvent } from './telemetry';
 import { isUsageSignalsEnabled, subscribeUsageSignalsPreference } from './usageSignals';
 
@@ -73,16 +74,13 @@ const ALLOWED_ONBOARDING_SURFACES: ReadonlySet<OnboardingSurface> = new Set([
 ]);
 
 let onboardingViewedInSession = false;
-let unsubscribePreferenceListener: (() => void) | null = null;
-
-function ensurePreferenceSubscription(): void {
-  if (unsubscribePreferenceListener) return;
-  unsubscribePreferenceListener = subscribeUsageSignalsPreference(() => {
+const preferenceSubscription = createLazySubscription(() =>
+  subscribeUsageSignalsPreference(() => {
     if (!isUsageSignalsEnabled()) {
       onboardingViewedInSession = false;
     }
-  });
-}
+  }),
+);
 
 export function resolveImportEntryPoint(value?: unknown): ImportEntryPoint {
   return typeof value === 'string' && ALLOWED_IMPORT_ENTRY_POINTS.has(value as ImportEntryPoint)
@@ -128,7 +126,7 @@ export function trackOnboardingViewed(options: TrackOnboardingViewedOptions): bo
     onboardingViewedInSession = false;
     return false;
   }
-  ensurePreferenceSubscription();
+  preferenceSubscription.ensure();
   if (onboardingViewedInSession) return false;
   if (!ALLOWED_ONBOARDING_SURFACES.has(options.surface)) return false;
   if (options.viewportClass !== 'mobile' && options.viewportClass !== 'desktop') return false;
@@ -181,6 +179,5 @@ export function hasTrackedOnboardingViewedInSession(): boolean {
 
 export function resetActivationFunnelStateForTests(): void {
   onboardingViewedInSession = false;
-  unsubscribePreferenceListener?.();
-  unsubscribePreferenceListener = null;
+  preferenceSubscription.reset();
 }

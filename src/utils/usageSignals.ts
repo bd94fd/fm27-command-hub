@@ -10,6 +10,7 @@
 
 import { resolveBrowserStorage, type StorageLike } from './browserStorage';
 import { hubAuthFetch } from './hubAuth';
+import { createBooleanPreferenceChannel } from './preferenceChannel';
 import {
   USAGE_SIGNAL_VERSION,
   isUsageFeature,
@@ -62,7 +63,7 @@ let pendingTelemetrySignals: UsageSignal[] = [];
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 let telemetrySink: UsageSignalTelemetrySink | null = null;
 let usageEndpointUnavailable = false;
-const preferenceListeners = new Set<() => void>();
+const preferenceChannel = createBooleanPreferenceChannel('fm27-usage-preference');
 
 export function isUsageEndpointUnavailable(): boolean {
   return usageEndpointUnavailable;
@@ -103,10 +104,6 @@ export function isUsageSignalsEnabled(
   }
 }
 
-function notifyPreferenceListeners(): void {
-  for (const listener of preferenceListeners) listener();
-}
-
 export function setUsageSignalsEnabled(
   enabled: boolean,
   storage: UsageStorage | null = resolveBrowserStorage(),
@@ -121,19 +118,11 @@ export function setUsageSignalsEnabled(
     clearUsageSignalQueue();
     clearReturnSignals(storage);
   }
-  notifyPreferenceListeners();
-  if (
-    typeof window !== 'undefined' &&
-    typeof window.dispatchEvent === 'function' &&
-    typeof CustomEvent !== 'undefined'
-  ) {
-    window.dispatchEvent(new CustomEvent('fm27-usage-preference', { detail: { enabled } }));
-  }
+  preferenceChannel.emit(enabled);
 }
 
 export function subscribeUsageSignalsPreference(listener: () => void): () => void {
-  preferenceListeners.add(listener);
-  return () => preferenceListeners.delete(listener);
+  return preferenceChannel.subscribe(listener);
 }
 
 export function getCurrentUsageSection(): UsageSection | null {
@@ -339,7 +328,7 @@ export function installUsageSignalLifecycle(): () => void {
         clearUsageSignalQueue();
         clearReturnSignals();
       }
-      notifyPreferenceListeners();
+      preferenceChannel.notify();
     }
   };
 
@@ -359,5 +348,5 @@ export function resetUsageSignalStateForTests(): void {
   clearUsageSignalQueue();
   telemetrySink = null;
   usageEndpointUnavailable = false;
-  preferenceListeners.clear();
+  preferenceChannel.clear();
 }

@@ -1110,6 +1110,12 @@ describe('telemetry', () => {
                   filename: '/Users/bob/project/src/App.tsx',
                   abs_path: '/home/alice/project/src/App.tsx',
                   function: 'parse squad.csv',
+                  context_line: 'const key = "AIzaSySecretContextLineKey1234567890";',
+                  vars: {
+                    prompt: 'private tactical prompt',
+                    apiKey: 'secret-frame-var',
+                    stage: 'decode',
+                  },
                 },
               ],
             },
@@ -1134,6 +1140,7 @@ describe('telemetry', () => {
         url: 'https://hub.example.com/squad?player=John%20Smith#top',
         headers: { Authorization: 'Bearer supersecrettoken12345' },
         cookies: 'session=abc',
+        data: { message: 'private request body', players: [{ name: 'John Smith' }] },
       },
     };
 
@@ -1155,10 +1162,47 @@ describe('telemetry', () => {
     assert.doesNotMatch(serialized, /manager@example\.com/);
     assert.doesNotMatch(serialized, /\/Users\/bob/);
     assert.doesNotMatch(serialized, /\/home\/alice/);
+    assert.doesNotMatch(serialized, /private tactical prompt/);
+    assert.doesNotMatch(serialized, /secret-frame-var/);
+    assert.doesNotMatch(serialized, /private request body/);
     assert.equal('user' in (scrubbed as Record<string, unknown>), false);
     assert.equal(scrubbed.request.url, 'https://hub.example.com/squad');
     assert.equal('headers' in scrubbed.request, false);
     assert.equal('cookies' in scrubbed.request, false);
+    assert.equal('data' in scrubbed.request, false);
+    const frameVars = scrubbed.exception.values[0].stacktrace.frames[0].vars as Record<
+      string,
+      unknown
+    >;
+    assert.equal(frameVars.prompt, '[omitted]');
+    assert.equal(frameVars.apiKey, '[redacted]');
+    assert.equal(frameVars.stage, 'decode');
+
+    // Object-shaped breadcrumbs ({ values: [...] }) are scrubbed identically to array breadcrumbs
+    const objectBreadcrumbsEvent = capturedOptions.beforeSend({
+      breadcrumbs: {
+        values: [
+          {
+            message: 'Loaded auto_save.fm for manager@example.com',
+            data: { saveFile: 'auto_save.fm', stage: 'hydrate' },
+          },
+        ],
+      },
+    });
+    assert.ok(objectBreadcrumbsEvent);
+    const serializedObjectBreadcrumbs = JSON.stringify(objectBreadcrumbsEvent);
+    assert.doesNotMatch(serializedObjectBreadcrumbs, /auto_save\.fm/);
+    assert.doesNotMatch(serializedObjectBreadcrumbs, /manager@example\.com/);
+
+    // Fail-closed: if reading or scrubbing throws, beforeSend drops the event by returning null
+    const throwingEvent: Record<string, unknown> = {};
+    Object.defineProperty(throwingEvent, 'message', {
+      enumerable: true,
+      get() {
+        throw new Error('getter explosion');
+      },
+    });
+    assert.equal(capturedOptions.beforeSend(throwingEvent), null);
   });
 
   test('R297: installUsageSignalTelemetryBridge buffers pre-init section_viewed and feature_opened events and flushes them in order on PostHog init', async () => {

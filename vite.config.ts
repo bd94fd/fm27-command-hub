@@ -7,27 +7,7 @@ import path from 'path';
 import { defineConfig } from 'vite';
 import { analyzer } from 'vite-bundle-analyzer';
 import { VitePWA } from 'vite-plugin-pwa';
-
-const SAFE_RELEASE_RE = /^[0-9A-Za-z._-]{1,32}$/;
-const GIT_SHA_RE = /^[0-9a-f]{40}$/i;
-
-function normalizeBuildRelease(rawValue: string | undefined): string | undefined {
-  if (typeof rawValue !== 'string') return undefined;
-  const trimmed = rawValue.trim();
-  if (!trimmed) return undefined;
-  if (GIT_SHA_RE.test(trimmed)) {
-    return trimmed.slice(0, 12).toLowerCase();
-  }
-  if (SAFE_RELEASE_RE.test(trimmed)) {
-    return trimmed;
-  }
-  const sanitized = trimmed
-    .replace(/[^0-9A-Za-z._-]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 32)
-    .replace(/-+$/g, '');
-  return sanitized.length > 0 && SAFE_RELEASE_RE.test(sanitized) ? sanitized : undefined;
-}
+import { normalizeSentryRelease } from './src/utils/sentryRelease.ts';
 
 export default defineConfig(({ command, mode }) => {
   // Prevent a shell-level NODE_ENV=development from leaking React dev-runtime
@@ -37,9 +17,9 @@ export default defineConfig(({ command, mode }) => {
     process.env.NODE_ENV = 'production';
   }
 
-  // Derive a SAFE_VERSION_RE-compliant client release identifier from platform
+  // Derive a SAFE_SENTRY_RELEASE_RE-compliant client release identifier from platform
   // commit SHAs when VITE_SENTRY_RELEASE / VITE_APP_VERSION are unset.
-  const resolvedRelease = normalizeBuildRelease(
+  const resolvedRelease = normalizeSentryRelease(
     process.env.VITE_SENTRY_RELEASE ||
       process.env.VITE_APP_VERSION ||
       process.env.SENTRY_RELEASE ||
@@ -398,7 +378,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:services[\\/]fmStorage\.ts|types[\\/]usageSignals\.ts|utils[\\/](?:mobileNavHelpers|persistentStorage|persistedStateRecency|hubAuth|usageSignals|telemetry|activationFunnel|errorRedaction|developerDiagnostics|campaignState|competitiveSummary)\.ts)$/.test(
+                    /[\\/]src[\\/](?:services[\\/]fmStorage\.ts|types[\\/]usageSignals\.ts|utils[\\/](?:mobileNavHelpers|persistentStorage|persistedStateRecency|hubAuth|usageSignals|telemetry|activationFunnel|errorRedaction|developerDiagnostics|campaignState|competitiveSummary|sentryRelease|preferenceChannel)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -412,7 +392,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/]AppErrorBoundaryFallback\.tsx|hooks[\\/]clearAllDataRuntime\.ts|utils[\\/](?:errorReport|returnSignals|sentryScrubber)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/]AppErrorBoundaryFallback\.tsx|hooks[\\/]clearAllDataRuntime\.ts|utils[\\/](?:errorReport|returnSignals|sentryScrubber|sentryEventScrubber)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
