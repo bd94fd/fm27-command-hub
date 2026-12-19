@@ -25,7 +25,7 @@ import { fileURLToPath } from 'node:url';
 
 const REPO_ROOT = process.cwd();
 const SCRIPT_REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const PYCACHE_DIR = '/tmp/fm27-pycache';
+const PYCACHE_DIR = (process.env.PYTHONPYCACHEPREFIX || '').trim() || '/tmp/fm27-pycache';
 const OXLINT_EXACT_FILES = new Set([
   'server.ts',
   'vite.config.ts',

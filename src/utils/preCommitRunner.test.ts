@@ -7,6 +7,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -29,18 +30,30 @@ import {
 } from '../../scripts/run-pre-commit.mjs';
 
 const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const INTEGRATION_TEST_TIMEOUT_MS = 30_000;
+
+function buildIsolatedGitEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  delete env.GIT_DIR;
+  delete env.GIT_WORK_TREE;
+  delete env.GIT_INDEX_FILE;
+  delete env.GIT_COMMON_DIR;
+  delete env.GIT_OBJECT_DIRECTORY;
+  delete env.GIT_ALTERNATE_OBJECT_DIRECTORIES;
+  env.GIT_CONFIG_NOSYSTEM = '1';
+  env.GIT_CONFIG_GLOBAL = os.devNull;
+  env.GIT_AUTHOR_NAME = 'FM27 Test';
+  env.GIT_AUTHOR_EMAIL = 'test@example.com';
+  env.GIT_COMMITTER_NAME = 'FM27 Test';
+  env.GIT_COMMITTER_EMAIL = 'test@example.com';
+  return env;
+}
 
 function runGit(repoRoot: string, args: string[]): string {
   const result = spawnSync('git', args, {
     cwd: repoRoot,
     encoding: 'utf8',
-    env: {
-      ...process.env,
-      GIT_AUTHOR_NAME: 'FM27 Test',
-      GIT_AUTHOR_EMAIL: 'test@example.com',
-      GIT_COMMITTER_NAME: 'FM27 Test',
-      GIT_COMMITTER_EMAIL: 'test@example.com',
-    },
+    env: buildIsolatedGitEnv(),
   });
   assert.equal(result.status, 0, `git ${args.join(' ')} failed: ${result.stderr || result.stdout}`);
   return result.stdout || '';
@@ -57,7 +70,8 @@ function createTempGitWorkspace(): {
   tempDirParent: string;
   cleanup: () => void;
 } {
-  const baseDir = mkdtempSync(path.join(os.tmpdir(), 'fm27-pre-commit-test-'));
+  const canonicalTmpDir = realpathSync(os.tmpdir());
+  const baseDir = mkdtempSync(path.join(canonicalTmpDir, 'fm27-pre-commit-test-'));
   const repoRoot = path.join(baseDir, 'repo');
   const tempDirParent = path.join(baseDir, 'tmp-parent');
   mkdirSync(repoRoot, { recursive: true });
@@ -66,6 +80,8 @@ function createTempGitWorkspace(): {
   runGit(repoRoot, ['init']);
   runGit(repoRoot, ['config', 'user.name', 'FM27 Test']);
   runGit(repoRoot, ['config', 'user.email', 'test@example.com']);
+  runGit(repoRoot, ['config', 'commit.gpgsign', 'false']);
+  runGit(repoRoot, ['config', 'core.autocrlf', 'false']);
 
   copyFileSync(path.join(PROJECT_ROOT, '.oxlintrc.json'), path.join(repoRoot, '.oxlintrc.json'));
   copyFileSync(
@@ -324,268 +340,295 @@ test('R568: getOverlappingStagedFiles computes the intersection of staged and un
   );
 });
 
-test('R568: clean staging runs directly on the working tree with zero temp-dir overhead', () => {
-  const workspace = createTempGitWorkspace();
-  try {
-    writeRepoFile(workspace.repoRoot, 'src/services/clean.ts', "export const answer = 'ready';\n");
-    runGit(workspace.repoRoot, ['add', 'src/services/clean.ts']);
+test(
+  'R568: clean staging runs directly on the working tree with zero temp-dir overhead',
+  { timeout: INTEGRATION_TEST_TIMEOUT_MS },
+  () => {
+    const workspace = createTempGitWorkspace();
+    try {
+      writeRepoFile(
+        workspace.repoRoot,
+        'src/services/clean.ts',
+        "export const answer = 'ready';\n",
+      );
+      runGit(workspace.repoRoot, ['add', 'src/services/clean.ts']);
 
-    // Unstaged modification on a different, non-staged file should not trigger temp-dir isolation.
-    writeRepoFile(workspace.repoRoot, 'README.md', '# Test Repo (unstaged note)\n');
+      // Unstaged modification on a different, non-staged file should not trigger temp-dir isolation.
+      writeRepoFile(workspace.repoRoot, 'README.md', '# Test Repo (unstaged note)\n');
 
-    assert.deepEqual(getStagedFiles(workspace.repoRoot), ['src/services/clean.ts']);
-    assert.deepEqual(getUnstagedFiles(workspace.repoRoot), ['README.md']);
+      assert.deepEqual(getStagedFiles(workspace.repoRoot), ['src/services/clean.ts']);
+      assert.deepEqual(getUnstagedFiles(workspace.repoRoot), ['README.md']);
 
-    const result = runPreCommit({
-      repoRoot: workspace.repoRoot,
-      toolsRoot: PROJECT_ROOT,
-      tempDirParent: workspace.tempDirParent,
-      stdio: 'pipe',
-      quiet: true,
-    });
+      const result = runPreCommit({
+        repoRoot: workspace.repoRoot,
+        toolsRoot: PROJECT_ROOT,
+        tempDirParent: workspace.tempDirParent,
+        stdio: 'pipe',
+        quiet: true,
+      });
 
-    assert.equal(result.ok, true);
-    assert.equal(result.usedTempDir, false);
-    assert.equal(result.tempDir, null);
-    assert.deepEqual(result.overlappingFiles, []);
-    assert.deepEqual(result.checksRun, ['oxlint', 'prettier --check']);
-    assert.deepEqual(readdirSync(workspace.tempDirParent), []);
-  } finally {
-    workspace.cleanup();
-  }
-});
+      assert.equal(result.ok, true);
+      assert.equal(result.usedTempDir, false);
+      assert.equal(result.tempDir, null);
+      assert.deepEqual(result.overlappingFiles, []);
+      assert.deepEqual(result.checksRun, ['oxlint', 'prettier --check']);
+      assert.deepEqual(readdirSync(workspace.tempDirParent), []);
+    } finally {
+      workspace.cleanup();
+    }
+  },
+);
 
-test('R568: broken staged content fails even when the working tree is clean, without mutating files', () => {
-  const workspace = createTempGitWorkspace();
-  try {
-    // Stage broken TS (oxlint + prettier), broken Python, and contract-violating files.
-    mkdirSync(path.join(workspace.repoRoot, 'scripts'), { recursive: true });
-    copyFileSync(
-      path.join(PROJECT_ROOT, 'scripts/check-formatting-contract.mjs'),
-      path.join(workspace.repoRoot, 'scripts/check-formatting-contract.mjs'),
-    );
-    copyFileSync(
-      path.join(PROJECT_ROOT, 'scripts/check-licenses.mjs'),
-      path.join(workspace.repoRoot, 'scripts/check-licenses.mjs'),
-    );
-    writeRepoFile(workspace.repoRoot, 'src/utils/keep.ts', "export const keep = 'ok';\n");
-    runGit(workspace.repoRoot, ['add', '.']);
-    runGit(workspace.repoRoot, ['commit', '-m', 'Add contract scripts']);
+test(
+  'R568: broken staged content fails even when the working tree is clean, without mutating files',
+  { timeout: INTEGRATION_TEST_TIMEOUT_MS },
+  () => {
+    const workspace = createTempGitWorkspace();
+    try {
+      // Stage broken TS (oxlint + prettier), broken Python, and contract-violating files.
+      mkdirSync(path.join(workspace.repoRoot, 'scripts'), { recursive: true });
+      copyFileSync(
+        path.join(PROJECT_ROOT, 'scripts/check-formatting-contract.mjs'),
+        path.join(workspace.repoRoot, 'scripts/check-formatting-contract.mjs'),
+      );
+      copyFileSync(
+        path.join(PROJECT_ROOT, 'scripts/check-licenses.mjs'),
+        path.join(workspace.repoRoot, 'scripts/check-licenses.mjs'),
+      );
+      writeRepoFile(workspace.repoRoot, 'src/utils/keep.ts', "export const keep = 'ok';\n");
+      runGit(workspace.repoRoot, ['add', '.']);
+      runGit(workspace.repoRoot, ['commit', '-m', 'Add contract scripts']);
 
-    // 1. Stage broken TS file (oxlint debugger + Prettier double quotes) & fix only working tree
-    const brokenTs = 'export function broken() { debugger; return "bad" }\n';
-    const cleanTs = "export function broken() {\n  return 'good';\n}\n";
-    writeRepoFile(workspace.repoRoot, 'src/services/sample.ts', brokenTs);
-    runGit(workspace.repoRoot, ['add', 'src/services/sample.ts']);
-    writeRepoFile(workspace.repoRoot, 'src/services/sample.ts', cleanTs);
+      // 1. Stage broken TS file (oxlint debugger + Prettier double quotes) & fix only working tree
+      const brokenTs = 'export function broken() { debugger; return "bad" }\n';
+      const cleanTs = "export function broken() {\n  return 'good';\n}\n";
+      writeRepoFile(workspace.repoRoot, 'src/services/sample.ts', brokenTs);
+      runGit(workspace.repoRoot, ['add', 'src/services/sample.ts']);
+      writeRepoFile(workspace.repoRoot, 'src/services/sample.ts', cleanTs);
 
-    // 2. Stage broken Python file & fix only working tree
-    const brokenPy = 'def invalid_syntax(:\n    return 1\n';
-    const cleanPy = 'def valid_syntax():\n    return 1\n';
-    writeRepoFile(workspace.repoRoot, 'scripts/sample.py', brokenPy);
-    runGit(workspace.repoRoot, ['add', 'scripts/sample.py']);
-    writeRepoFile(workspace.repoRoot, 'scripts/sample.py', cleanPy);
+      // 2. Stage broken Python file & fix only working tree
+      const brokenPy = 'def invalid_syntax(:\n    return 1\n';
+      const cleanPy = 'def valid_syntax():\n    return 1\n';
+      writeRepoFile(workspace.repoRoot, 'scripts/sample.py', brokenPy);
+      runGit(workspace.repoRoot, ['add', 'scripts/sample.py']);
+      writeRepoFile(workspace.repoRoot, 'scripts/sample.py', cleanPy);
 
-    // 3. Stage formatting-contract violation (process.cwd() check) & fix only working tree
-    const brokenComponent = "export const label = '£50';\n";
-    const cleanComponent = "export const label = 'ok';\n";
-    writeRepoFile(workspace.repoRoot, 'src/components/Badge.tsx', brokenComponent);
-    runGit(workspace.repoRoot, ['add', 'src/components/Badge.tsx']);
-    writeRepoFile(workspace.repoRoot, 'src/components/Badge.tsx', cleanComponent);
+      // 3. Stage formatting-contract violation (process.cwd() check) & fix only working tree
+      const brokenComponent = "export const label = '£50';\n";
+      const cleanComponent = "export const label = 'ok';\n";
+      writeRepoFile(workspace.repoRoot, 'src/components/Badge.tsx', brokenComponent);
+      runGit(workspace.repoRoot, ['add', 'src/components/Badge.tsx']);
+      writeRepoFile(workspace.repoRoot, 'src/components/Badge.tsx', cleanComponent);
 
-    // 4. Stage unapproved license in package-lock.json (import.meta.url check) & fix only working tree
-    const brokenLock = JSON.stringify(
-      {
-        packages: {
-          'node_modules/bad-pkg': { license: 'GPL-3.0-only' },
-        },
-      },
-      null,
-      2,
-    );
-    const cleanLock = JSON.stringify(
-      {
-        packages: {
-          'node_modules/good-pkg': { license: 'MIT' },
-        },
-      },
-      null,
-      2,
-    );
-    writeRepoFile(workspace.repoRoot, 'package-lock.json', `${brokenLock}\n`);
-    runGit(workspace.repoRoot, ['add', 'package-lock.json']);
-    writeRepoFile(workspace.repoRoot, 'package-lock.json', `${cleanLock}\n`);
-
-    const statusBefore = runGit(workspace.repoRoot, ['status', '--porcelain']);
-
-    const result = runPreCommit({
-      repoRoot: workspace.repoRoot,
-      toolsRoot: PROJECT_ROOT,
-      tempDirParent: workspace.tempDirParent,
-      stdio: 'pipe',
-      quiet: true,
-    });
-
-    assert.equal(result.ok, false);
-    assert.equal(result.usedTempDir, true);
-    assert.ok(result.tempDir !== null);
-    assert.equal(existsSync(result.tempDir), false, 'Temp directory must be cleaned up on failure');
-    assert.deepEqual(readdirSync(workspace.tempDirParent), []);
-
-    assert.ok(result.failedChecks.includes('oxlint'));
-    assert.ok(result.failedChecks.includes('prettier --check'));
-    assert.ok(result.failedChecks.includes('python3 -m py_compile'));
-    assert.ok(result.failedChecks.includes('check-formatting-contract'));
-    assert.ok(result.failedChecks.includes('check-licenses'));
-
-    // Working tree and Git index must remain completely unmutated.
-    assert.equal(
-      readFileSync(path.join(workspace.repoRoot, 'src/services/sample.ts'), 'utf8'),
-      cleanTs,
-    );
-    assert.equal(readFileSync(path.join(workspace.repoRoot, 'scripts/sample.py'), 'utf8'), cleanPy);
-    assert.equal(
-      readFileSync(path.join(workspace.repoRoot, 'src/components/Badge.tsx'), 'utf8'),
-      cleanComponent,
-    );
-    assert.equal(runGit(workspace.repoRoot, ['status', '--porcelain']), statusBefore);
-  } finally {
-    workspace.cleanup();
-  }
-});
-
-test('R568: clean staged content passes even when the working tree has broken edits', () => {
-  const workspace = createTempGitWorkspace();
-  try {
-    mkdirSync(path.join(workspace.repoRoot, 'scripts'), { recursive: true });
-    copyFileSync(
-      path.join(PROJECT_ROOT, 'scripts/check-formatting-contract.mjs'),
-      path.join(workspace.repoRoot, 'scripts/check-formatting-contract.mjs'),
-    );
-    copyFileSync(
-      path.join(PROJECT_ROOT, 'scripts/check-licenses.mjs'),
-      path.join(workspace.repoRoot, 'scripts/check-licenses.mjs'),
-    );
-    writeRepoFile(workspace.repoRoot, 'src/utils/keep.ts', "export const keep = 'ok';\n");
-    runGit(workspace.repoRoot, ['add', '.']);
-    runGit(workspace.repoRoot, ['commit', '-m', 'Add contract scripts']);
-
-    // Stage clean TS, Python, component, and package-lock.json, then break all four in working tree.
-    const cleanTs = "export function healthy() {\n  return 'ok';\n}\n";
-    const brokenTs = 'export function healthy() { debugger; return "broken" }\n';
-    writeRepoFile(workspace.repoRoot, 'src/services/sample.ts', cleanTs);
-    runGit(workspace.repoRoot, ['add', 'src/services/sample.ts']);
-    writeRepoFile(workspace.repoRoot, 'src/services/sample.ts', brokenTs);
-
-    const cleanPy = 'def healthy():\n    return True\n';
-    const brokenPy = 'def healthy(:\n    return False\n';
-    writeRepoFile(workspace.repoRoot, 'scripts/sample.py', cleanPy);
-    runGit(workspace.repoRoot, ['add', 'scripts/sample.py']);
-    writeRepoFile(workspace.repoRoot, 'scripts/sample.py', brokenPy);
-
-    const cleanComponent = "export const label = 'ok';\n";
-    const brokenComponent = "export const label = '£99';\n";
-    writeRepoFile(workspace.repoRoot, 'src/components/Badge.tsx', cleanComponent);
-    runGit(workspace.repoRoot, ['add', 'src/components/Badge.tsx']);
-    writeRepoFile(workspace.repoRoot, 'src/components/Badge.tsx', brokenComponent);
-
-    const cleanLock = JSON.stringify(
-      {
-        packages: {
-          'node_modules/good-pkg': { license: 'MIT' },
-        },
-      },
-      null,
-      2,
-    );
-    const brokenLock = JSON.stringify(
-      {
-        packages: {
-          'node_modules/bad-pkg': { license: 'GPL-3.0-only' },
-        },
-      },
-      null,
-      2,
-    );
-    writeRepoFile(workspace.repoRoot, 'package-lock.json', `${cleanLock}\n`);
-    runGit(workspace.repoRoot, ['add', 'package-lock.json']);
-    writeRepoFile(workspace.repoRoot, 'package-lock.json', `${brokenLock}\n`);
-
-    const statusBefore = runGit(workspace.repoRoot, ['status', '--porcelain']);
-
-    const result = runPreCommit({
-      repoRoot: workspace.repoRoot,
-      toolsRoot: PROJECT_ROOT,
-      tempDirParent: workspace.tempDirParent,
-      stdio: 'pipe',
-      quiet: true,
-    });
-
-    assert.equal(result.ok, true);
-    assert.equal(result.usedTempDir, true);
-    assert.ok(result.tempDir !== null);
-    assert.equal(existsSync(result.tempDir), false, 'Temp directory must be cleaned up on pass');
-    assert.deepEqual(readdirSync(workspace.tempDirParent), []);
-    assert.deepEqual(result.failedChecks, []);
-    assert.ok(result.checksRun.includes('oxlint'));
-    assert.ok(result.checksRun.includes('prettier --check'));
-    assert.ok(result.checksRun.includes('python3 -m py_compile'));
-    assert.ok(result.checksRun.includes('check-formatting-contract'));
-    assert.ok(result.checksRun.includes('check-licenses'));
-
-    // Working tree and Git index must remain unmutated.
-    assert.equal(
-      readFileSync(path.join(workspace.repoRoot, 'src/services/sample.ts'), 'utf8'),
-      brokenTs,
-    );
-    assert.equal(
-      readFileSync(path.join(workspace.repoRoot, 'scripts/sample.py'), 'utf8'),
-      brokenPy,
-    );
-    assert.equal(
-      readFileSync(path.join(workspace.repoRoot, 'src/components/Badge.tsx'), 'utf8'),
-      brokenComponent,
-    );
-    assert.equal(runGit(workspace.repoRoot, ['status', '--porcelain']), statusBefore);
-  } finally {
-    workspace.cleanup();
-  }
-});
-
-test('R568: temporary directory is always removed in finally even if a check throws', () => {
-  const workspace = createTempGitWorkspace();
-  try {
-    writeRepoFile(workspace.repoRoot, 'src/services/throws.ts', "export const x = 'staged';\n");
-    runGit(workspace.repoRoot, ['add', 'src/services/throws.ts']);
-    writeRepoFile(workspace.repoRoot, 'src/services/throws.ts', "export const x = 'unstaged';\n");
-
-    let observedTempDir: string | null = null;
-    assert.throws(
-      () =>
-        runPreCommit({
-          repoRoot: workspace.repoRoot,
-          toolsRoot: PROJECT_ROOT,
-          tempDirParent: workspace.tempDirParent,
-          stdio: 'pipe',
-          quiet: true,
-          runCheckImpl: (
-            _label: string,
-            _command: string,
-            _args: string[],
-            options?: { cwd?: string },
-          ) => {
-            observedTempDir = options?.cwd ?? null;
-            assert.ok(observedTempDir && existsSync(observedTempDir));
-            throw new Error('simulated check crash');
+      // 4. Stage unapproved license in package-lock.json (import.meta.url check) & fix only working tree
+      const brokenLock = JSON.stringify(
+        {
+          packages: {
+            'node_modules/bad-pkg': { license: 'GPL-3.0-only' },
           },
-        }),
-      /simulated check crash/,
-    );
+        },
+        null,
+        2,
+      );
+      const cleanLock = JSON.stringify(
+        {
+          packages: {
+            'node_modules/good-pkg': { license: 'MIT' },
+          },
+        },
+        null,
+        2,
+      );
+      writeRepoFile(workspace.repoRoot, 'package-lock.json', `${brokenLock}\n`);
+      runGit(workspace.repoRoot, ['add', 'package-lock.json']);
+      writeRepoFile(workspace.repoRoot, 'package-lock.json', `${cleanLock}\n`);
 
-    assert.ok(observedTempDir !== null);
-    assert.equal(existsSync(observedTempDir), false);
-    assert.deepEqual(readdirSync(workspace.tempDirParent), []);
-  } finally {
-    workspace.cleanup();
-  }
-});
+      const statusBefore = runGit(workspace.repoRoot, ['status', '--porcelain']);
+
+      const result = runPreCommit({
+        repoRoot: workspace.repoRoot,
+        toolsRoot: PROJECT_ROOT,
+        tempDirParent: workspace.tempDirParent,
+        stdio: 'pipe',
+        quiet: true,
+      });
+
+      assert.equal(result.ok, false);
+      assert.equal(result.usedTempDir, true);
+      assert.ok(result.tempDir !== null);
+      assert.equal(
+        existsSync(result.tempDir),
+        false,
+        'Temp directory must be cleaned up on failure',
+      );
+      assert.deepEqual(readdirSync(workspace.tempDirParent), []);
+
+      assert.ok(result.failedChecks.includes('oxlint'));
+      assert.ok(result.failedChecks.includes('prettier --check'));
+      assert.ok(result.failedChecks.includes('python3 -m py_compile'));
+      assert.ok(result.failedChecks.includes('check-formatting-contract'));
+      assert.ok(result.failedChecks.includes('check-licenses'));
+
+      // Working tree and Git index must remain completely unmutated.
+      assert.equal(
+        readFileSync(path.join(workspace.repoRoot, 'src/services/sample.ts'), 'utf8'),
+        cleanTs,
+      );
+      assert.equal(
+        readFileSync(path.join(workspace.repoRoot, 'scripts/sample.py'), 'utf8'),
+        cleanPy,
+      );
+      assert.equal(
+        readFileSync(path.join(workspace.repoRoot, 'src/components/Badge.tsx'), 'utf8'),
+        cleanComponent,
+      );
+      assert.equal(runGit(workspace.repoRoot, ['status', '--porcelain']), statusBefore);
+    } finally {
+      workspace.cleanup();
+    }
+  },
+);
+
+test(
+  'R568: clean staged content passes even when the working tree has broken edits',
+  { timeout: INTEGRATION_TEST_TIMEOUT_MS },
+  () => {
+    const workspace = createTempGitWorkspace();
+    try {
+      mkdirSync(path.join(workspace.repoRoot, 'scripts'), { recursive: true });
+      copyFileSync(
+        path.join(PROJECT_ROOT, 'scripts/check-formatting-contract.mjs'),
+        path.join(workspace.repoRoot, 'scripts/check-formatting-contract.mjs'),
+      );
+      copyFileSync(
+        path.join(PROJECT_ROOT, 'scripts/check-licenses.mjs'),
+        path.join(workspace.repoRoot, 'scripts/check-licenses.mjs'),
+      );
+      writeRepoFile(workspace.repoRoot, 'src/utils/keep.ts', "export const keep = 'ok';\n");
+      runGit(workspace.repoRoot, ['add', '.']);
+      runGit(workspace.repoRoot, ['commit', '-m', 'Add contract scripts']);
+
+      // Stage clean TS, Python, component, and package-lock.json, then break all four in working tree.
+      const cleanTs = "export function healthy() {\n  return 'ok';\n}\n";
+      const brokenTs = 'export function healthy() { debugger; return "broken" }\n';
+      writeRepoFile(workspace.repoRoot, 'src/services/sample.ts', cleanTs);
+      runGit(workspace.repoRoot, ['add', 'src/services/sample.ts']);
+      writeRepoFile(workspace.repoRoot, 'src/services/sample.ts', brokenTs);
+
+      const cleanPy = 'def healthy():\n    return True\n';
+      const brokenPy = 'def healthy(:\n    return False\n';
+      writeRepoFile(workspace.repoRoot, 'scripts/sample.py', cleanPy);
+      runGit(workspace.repoRoot, ['add', 'scripts/sample.py']);
+      writeRepoFile(workspace.repoRoot, 'scripts/sample.py', brokenPy);
+
+      const cleanComponent = "export const label = 'ok';\n";
+      const brokenComponent = "export const label = '£99';\n";
+      writeRepoFile(workspace.repoRoot, 'src/components/Badge.tsx', cleanComponent);
+      runGit(workspace.repoRoot, ['add', 'src/components/Badge.tsx']);
+      writeRepoFile(workspace.repoRoot, 'src/components/Badge.tsx', brokenComponent);
+
+      const cleanLock = JSON.stringify(
+        {
+          packages: {
+            'node_modules/good-pkg': { license: 'MIT' },
+          },
+        },
+        null,
+        2,
+      );
+      const brokenLock = JSON.stringify(
+        {
+          packages: {
+            'node_modules/bad-pkg': { license: 'GPL-3.0-only' },
+          },
+        },
+        null,
+        2,
+      );
+      writeRepoFile(workspace.repoRoot, 'package-lock.json', `${cleanLock}\n`);
+      runGit(workspace.repoRoot, ['add', 'package-lock.json']);
+      writeRepoFile(workspace.repoRoot, 'package-lock.json', `${brokenLock}\n`);
+
+      const statusBefore = runGit(workspace.repoRoot, ['status', '--porcelain']);
+
+      const result = runPreCommit({
+        repoRoot: workspace.repoRoot,
+        toolsRoot: PROJECT_ROOT,
+        tempDirParent: workspace.tempDirParent,
+        stdio: 'pipe',
+        quiet: true,
+      });
+
+      assert.equal(result.ok, true);
+      assert.equal(result.usedTempDir, true);
+      assert.ok(result.tempDir !== null);
+      assert.equal(existsSync(result.tempDir), false, 'Temp directory must be cleaned up on pass');
+      assert.deepEqual(readdirSync(workspace.tempDirParent), []);
+      assert.deepEqual(result.failedChecks, []);
+      assert.ok(result.checksRun.includes('oxlint'));
+      assert.ok(result.checksRun.includes('prettier --check'));
+      assert.ok(result.checksRun.includes('python3 -m py_compile'));
+      assert.ok(result.checksRun.includes('check-formatting-contract'));
+      assert.ok(result.checksRun.includes('check-licenses'));
+
+      // Working tree and Git index must remain unmutated.
+      assert.equal(
+        readFileSync(path.join(workspace.repoRoot, 'src/services/sample.ts'), 'utf8'),
+        brokenTs,
+      );
+      assert.equal(
+        readFileSync(path.join(workspace.repoRoot, 'scripts/sample.py'), 'utf8'),
+        brokenPy,
+      );
+      assert.equal(
+        readFileSync(path.join(workspace.repoRoot, 'src/components/Badge.tsx'), 'utf8'),
+        brokenComponent,
+      );
+      assert.equal(runGit(workspace.repoRoot, ['status', '--porcelain']), statusBefore);
+    } finally {
+      workspace.cleanup();
+    }
+  },
+);
+
+test(
+  'R568: temporary directory is always removed in finally even if a check throws',
+  { timeout: INTEGRATION_TEST_TIMEOUT_MS },
+  () => {
+    const workspace = createTempGitWorkspace();
+    try {
+      writeRepoFile(workspace.repoRoot, 'src/services/throws.ts', "export const x = 'staged';\n");
+      runGit(workspace.repoRoot, ['add', 'src/services/throws.ts']);
+      writeRepoFile(workspace.repoRoot, 'src/services/throws.ts', "export const x = 'unstaged';\n");
+
+      let observedTempDir: string | null = null;
+      assert.throws(
+        () =>
+          runPreCommit({
+            repoRoot: workspace.repoRoot,
+            toolsRoot: PROJECT_ROOT,
+            tempDirParent: workspace.tempDirParent,
+            stdio: 'pipe',
+            quiet: true,
+            runCheckImpl: (
+              _label: string,
+              _command: string,
+              _args: string[],
+              options?: { cwd?: string },
+            ) => {
+              observedTempDir = options?.cwd ?? null;
+              assert.ok(observedTempDir && existsSync(observedTempDir));
+              throw new Error('simulated check crash');
+            },
+          }),
+        /simulated check crash/,
+      );
+
+      assert.ok(observedTempDir !== null);
+      assert.equal(existsSync(observedTempDir), false);
+      assert.deepEqual(readdirSync(workspace.tempDirParent), []);
+    } finally {
+      workspace.cleanup();
+    }
+  },
+);
