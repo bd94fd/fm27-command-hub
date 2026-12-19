@@ -8,6 +8,13 @@
  * backups (`companionStores.ts`) without pulling analysis engines into backup chunks.
  */
 
+import { resolveBrowserStorage } from './browserStorage';
+import {
+  DEFAULT_CURRENCY_SYMBOL,
+  formatClubMoney,
+  formatWeeklyWage,
+  type CurrencySymbol,
+} from './formatting';
 import { isRecord } from './storeSchemaGuards';
 
 export const SHORTLIST_AGENT_QUOTES_KEY = 'fm27_shortlist_agent_quotes_v1';
@@ -117,4 +124,55 @@ export function normalizeShortlistAgentQuotes(raw: unknown): ShortlistAgentQuote
     }
   }
   return result;
+}
+
+export function readShortlistAgentQuotes(
+  storage: Pick<Storage, 'getItem'> | null = resolveBrowserStorage(),
+): ShortlistAgentQuoteMap {
+  if (!storage) return {};
+  try {
+    const raw = storage.getItem(SHORTLIST_AGENT_QUOTES_KEY);
+    if (!raw) return {};
+    return normalizeShortlistAgentQuotes(JSON.parse(raw));
+  } catch {
+    return {};
+  }
+}
+
+export function formatAgentQuoteBadge(
+  quote: ShortlistAgentQuote,
+  currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL,
+): {
+  label: string;
+  tone: 'emerald' | 'amber' | 'rose';
+} {
+  const dismissLabel = quote.dismissReason
+    ? AGENT_QUOTE_DISMISS_REASON_LABELS[quote.dismissReason]
+    : null;
+  if (quote.interest === 'not_interested') {
+    return {
+      label: dismissLabel ? `Agent: Not Interested · ${dismissLabel}` : 'Agent: Not Interested',
+      tone: 'rose',
+    };
+  }
+  if (dismissLabel) {
+    return { label: `Dismissed · ${dismissLabel}`, tone: 'rose' };
+  }
+  const interestText = quote.interest === 'interested' ? 'Interested' : 'Unsure';
+  const dealText =
+    quote.dealType === 'free'
+      ? 'Free'
+      : quote.dealType === 'loan_1yr'
+        ? '1-Yr Loan'
+        : quote.quotedFee !== null && quote.quotedFee > 0
+          ? formatClubMoney(quote.quotedFee, currencySymbol)
+          : 'Perm';
+  const wageText =
+    quote.quotedWagePw !== null && quote.quotedWagePw > 0
+      ? ` · ${formatWeeklyWage(quote.quotedWagePw, currencySymbol)}`
+      : '';
+  return {
+    label: `Agent: ${interestText} · ${dealText}${wageText}`,
+    tone: quote.interest === 'interested' ? 'emerald' : 'amber',
+  };
 }

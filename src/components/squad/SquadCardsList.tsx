@@ -13,7 +13,7 @@ import {
   computeMedianSeniorSquadWage,
   evaluateSquadPlayerCard,
 } from '../../utils/cardIntelligenceEngine';
-import { resolveCompleteCardColumns } from '../../utils/mobilePitchLayout';
+import { resolveCompleteCardColumns } from '../../utils/squadCardColumns';
 import {
   EnrichedSquadRow,
   formatAge,

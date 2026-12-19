@@ -23,7 +23,7 @@ import {
 } from './formatting';
 import { buildScoutTargetPlayerRecord } from './recruitmentHelpers';
 import type { RestDefenseSlotNode } from './restDefenseEngine';
-import { formatAgentQuoteBadge, type ShortlistAgentQuoteMap } from './shortlistAgentQuotes';
+import { formatAgentQuoteBadge, type ShortlistAgentQuoteMap } from './shortlistAgentQuotesSchema';
 
 export type PitchLensMode = 'roles' | 'status' | 'rest-defense' | 'form';
 export type PitchPhaseToggle = 'ip' | 'oop' | 'combined';

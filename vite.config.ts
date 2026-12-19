@@ -581,7 +581,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:utils[\\/](?:staffScoutingKnowledge|staffContractHelpers|contractExpiryHelper|formationPresetKeys|playerShirtNumber|analystFeedHelpers|metricExplainers|metaScoreMetadata|fm27AttributeRegistry|loanSemantics|positionGroup)\.ts|components[\\/]squad[\\/]squadTableConfig\.ts)$/.test(
+                    /[\\/]src[\\/](?:utils[\\/](?:staffScoutingKnowledge|staffContractHelpers|contractExpiryHelper|formationPresetKeys|playerShirtNumber|analystFeedHelpers|metricExplainers|metaScoreMetadata|fm27AttributeRegistry|loanSemantics|positionGroup|squadCardColumns|activeTransferOffersSummary)\.ts|components[\\/]squad[\\/]squadTableConfig\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -666,12 +666,36 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:SetPiecesAndTraining|SetPieceImportAuditDrawer|MatchPrepCard|MatchdayCompanionView|PlayVsInstructionsCard|LastMatchTacticBlueprintCard)\.tsx|utils[\\/]fmfSetPieceExporter\.ts)$/.test(
+                    /[\\/]src[\\/]components[\\/](?:MatchPrepCard|MatchdayCompanionView|PlayVsInstructionsCard|LastMatchTacticBlueprintCard)\.tsx$/.test(
                       moduleId,
-                    ) ||
-                    /[\\/]node_modules[\\/]fzstd[\\/]/.test(moduleId)
+                    )
                   ) {
                     return 'lazy-tactics-subtabs';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'lazy-tactics-set-pieces',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (/[\\/]src[\\/]components[\\/]SetPiecesAndTraining\.tsx$/.test(moduleId)) {
+                    return 'lazy-tactics-set-pieces';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'lazy-fmf-set-piece-codec',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/]utils[\\/]fmfSetPieceExporter\.ts$/.test(moduleId) ||
+                    /[\\/]node_modules[\\/]fzstd[\\/]/.test(moduleId)
+                  ) {
+                    return 'lazy-fmf-set-piece-codec';
                   }
                   return null;
                 },
@@ -737,7 +761,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:FmUploadProgressCard|LeagueReportPanel|SeasonRecapAwardsCard|SaveChroniclePanel|ClubGovernanceBanner|LiveFmSaveProofCard|SaveCompatibilityPanel|SaveSnapshotDiffPanel|HubFinancesPanel|DataQualityPanel|HubAccessModal|PwaStatusBanners|shell[\\/]DemoModeBanner)\.tsx|utils[\\/](?:divisionComparison|relegatedClubRaids)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:FmUploadProgressCard|LeagueReportPanel|SeasonRecapAwardsCard|SaveChroniclePanel|ClubGovernanceBanner|LiveFmSaveProofCard|SaveCompatibilityPanel|SaveSnapshotDiffPanel|HubFinancesPanel|DataQualityPanel)\.tsx|utils[\\/](?:divisionComparison|relegatedClubRaids)\.ts)$/.test(
                       moduleId,
                     )
                   ) {

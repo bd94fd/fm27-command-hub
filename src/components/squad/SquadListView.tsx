@@ -37,8 +37,6 @@ import { useRowSelection } from '../../hooks/useRowSelection';
 import { BulkSelectionBar } from '../BulkSelectionBar';
 import { useCompareTray } from '../../context/CompareTrayContext';
 import { buildCompareTargetFromSquadPlayer } from '../../utils/recruitmentHelpers';
-import { buildFilteredSquadCsv, buildSluggedCsvFileName } from '../../utils/reportExport';
-import { downloadTextFile } from '../../utils/reportDelivery';
 import { feedback } from '../../utils/feedbackBus';
 
 interface SquadListViewProps {
@@ -194,29 +192,47 @@ export const SquadListView: React.FC<SquadListViewProps> = ({
     [filteredRows, selection.selectedIds],
   );
 
-  const handleExportFilteredCsv = () => {
+  const handleExportFilteredCsv = async () => {
     if (filteredRows.length === 0) return;
-    const csv = buildFilteredSquadCsv(filteredRows.map((row) => row.player));
-    const filename = buildSluggedCsvFileName('fm27-squad-filtered', clubName);
-    if (downloadTextFile(filename, csv)) {
-      feedback.success(
-        `Exported ${filteredRows.length} ${filteredRows.length === 1 ? 'player' : 'players'} to CSV`,
-      );
-    } else {
-      feedback.error('Could not download CSV in this browser.');
+    try {
+      const [{ buildFilteredSquadCsv, buildSluggedCsvFileName }, { downloadTextFile }] =
+        await Promise.all([
+          import('../../utils/reportExport'),
+          import('../../utils/reportDelivery'),
+        ]);
+      const csv = buildFilteredSquadCsv(filteredRows.map((row) => row.player));
+      const filename = buildSluggedCsvFileName('fm27-squad-filtered', clubName);
+      if (downloadTextFile(filename, csv)) {
+        feedback.success(
+          `Exported ${filteredRows.length} ${filteredRows.length === 1 ? 'player' : 'players'} to CSV`,
+        );
+      } else {
+        feedback.error('Could not download CSV in this browser.');
+      }
+    } catch {
+      feedback.error('Could not load CSV export tools. Check your connection and try again.');
     }
   };
 
-  const handleExportSelectedCsv = () => {
+  const handleExportSelectedCsv = async () => {
     if (selectedPlayers.length === 0) return;
-    const csv = buildFilteredSquadCsv(selectedPlayers);
-    const filename = buildSluggedCsvFileName('fm27-squad-selected', clubName);
-    if (downloadTextFile(filename, csv)) {
-      feedback.success(
-        `Exported ${selectedPlayers.length} selected ${selectedPlayers.length === 1 ? 'player' : 'players'} to CSV`,
-      );
-    } else {
-      feedback.error('Could not download CSV in this browser.');
+    try {
+      const [{ buildFilteredSquadCsv, buildSluggedCsvFileName }, { downloadTextFile }] =
+        await Promise.all([
+          import('../../utils/reportExport'),
+          import('../../utils/reportDelivery'),
+        ]);
+      const csv = buildFilteredSquadCsv(selectedPlayers);
+      const filename = buildSluggedCsvFileName('fm27-squad-selected', clubName);
+      if (downloadTextFile(filename, csv)) {
+        feedback.success(
+          `Exported ${selectedPlayers.length} selected ${selectedPlayers.length === 1 ? 'player' : 'players'} to CSV`,
+        );
+      } else {
+        feedback.error('Could not download CSV in this browser.');
+      }
+    } catch {
+      feedback.error('Could not load CSV export tools. Check your connection and try again.');
     }
   };
 

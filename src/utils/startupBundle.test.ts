@@ -1031,3 +1031,124 @@ test('R536: compact-shell and desktop-shell custom variants use block @slot synt
     `Expected equal compact-shell branch counts (width=${compactWidthMatches.length}, coarse=${compactCoarseMatches.length})`,
   );
 });
+
+test('R543: SetPiecesAndTraining lazy-loads FMF codec and audit drawer, and tactics/shell/workspace chunks stay decoupled', () => {
+  const setPiecesSource = readFileSync(
+    new URL('../components/SetPiecesAndTraining.tsx', import.meta.url),
+    'utf8',
+  );
+  const squadListSource = readFileSync(
+    new URL('../components/squad/SquadListView.tsx', import.meta.url),
+    'utf8',
+  );
+  const coverSheetSource = readFileSync(
+    new URL('../components/pitch/PitchPositionCoverSheet.tsx', import.meta.url),
+    'utf8',
+  );
+  const saveReaderSource = readFileSync(
+    new URL('../services/fmSaveReader.ts', import.meta.url),
+    'utf8',
+  );
+
+  // Part 1: SetPiecesAndTraining keeps FMF codec and audit drawer off initial module load
+  assert.doesNotMatch(
+    setPiecesSource,
+    /^import\s+(?!type\b)[^;]*from\s+['"]\.\.\/utils\/fmfSetPieceExporter['"]/m,
+    'SetPiecesAndTraining.tsx must not statically import runtime exports from fmfSetPieceExporter',
+  );
+  assert.doesNotMatch(
+    setPiecesSource,
+    /^import\s+(?!type\b)[^;]*from\s+['"]\.\/SetPieceImportAuditDrawer['"]/m,
+    'SetPiecesAndTraining.tsx must not statically import SetPieceImportAuditDrawer',
+  );
+  assert.match(setPiecesSource, /const SetPieceImportAuditDrawer = lazy\(/);
+  assert.match(setPiecesSource, /import\('\.\.\/utils\/fmfSetPieceExporter'\)/);
+
+  // Part 3: Click-only actions and leaf error copy stay decoupled
+  assert.doesNotMatch(
+    squadListSource,
+    /^import\s+[^;]*from\s+['"]\.\.\/\.\.\/utils\/report(?:Export|Delivery)['"]/m,
+    'SquadListView.tsx must dynamically import CSV export helpers on click',
+  );
+  assert.match(squadListSource, /import\('\.\.\/\.\.\/utils\/reportExport'\)/);
+  assert.match(squadListSource, /import\('\.\.\/\.\.\/utils\/reportDelivery'\)/);
+  assert.doesNotMatch(
+    coverSheetSource,
+    /^import\s+[^;]*from\s+['"]\.\.\/mobile\/QuickCompareSheet['"]/m,
+    'PitchPositionCoverSheet.tsx must lazy-load QuickCompareSheet',
+  );
+  assert.match(coverSheetSource, /const QuickCompareSheet = lazy\(/);
+  assert.doesNotMatch(
+    saveReaderSource,
+    /from\s+['"]\.\.\/utils\/playerCopyCatalog['"]/,
+    'fmSaveReader.ts must import save error copy from saveImportErrorCopy instead of playerCopyCatalog',
+  );
+
+  const distAssetsDir = path.resolve(process.cwd(), 'dist', 'assets');
+  if (requireDistBundleChecks) {
+    assert.ok(
+      existsSync(distAssetsDir),
+      'dist/assets is missing. Run `npm run build` before `npm run verify:bundle`.',
+    );
+  }
+  if (!existsSync(distAssetsDir)) return;
+
+  const assetJsNames = readdirSync(distAssetsDir).filter((name) => name.endsWith('.js'));
+  const readStaticDeps = (chunkName: string): string[] => {
+    const code = readFileSync(path.join(distAssetsDir, chunkName), 'utf8');
+    return [
+      ...new Set([
+        ...[...code.matchAll(/from\s*["']\.\/([^"']+)["']/g)].map((m) => m[1]),
+        ...[...code.matchAll(/import\s*["']\.\/([^"']+)["']/g)].map((m) => m[1]),
+      ]),
+    ];
+  };
+
+  const tacticsSubtabs = assetJsNames.find((name) => name.startsWith('lazy-tactics-subtabs-'));
+  const setPiecesChunk = assetJsNames.find((name) => name.startsWith('lazy-tactics-set-pieces-'));
+  const fmfCodecChunk = assetJsNames.find((name) => name.startsWith('lazy-fmf-set-piece-codec-'));
+  const auditDrawerChunk = assetJsNames.find((name) =>
+    name.startsWith('SetPieceImportAuditDrawer-'),
+  );
+  assert.ok(tacticsSubtabs, 'Expected lazy-tactics-subtabs-*.js in dist/assets');
+  assert.ok(setPiecesChunk, 'Expected lazy-tactics-set-pieces-*.js in dist/assets');
+  assert.ok(fmfCodecChunk, 'Expected lazy-fmf-set-piece-codec-*.js in dist/assets');
+  assert.ok(auditDrawerChunk, 'Expected SetPieceImportAuditDrawer-*.js in dist/assets');
+
+  const tacticsSubtabsCode = readFileSync(path.join(distAssetsDir, tacticsSubtabs), 'utf8');
+  assert.doesNotMatch(
+    tacticsSubtabsCode,
+    /fzstd|serializeSetPieceRoutineFmf|parseFmfV8Archive/,
+    'lazy-tactics-subtabs must not bundle fzstd or FMF codec',
+  );
+  const tacticsSubtabsDeps = readStaticDeps(tacticsSubtabs);
+  assert.equal(
+    tacticsSubtabsDeps.some((dep) =>
+      /^(?:lazy-tactics-set-pieces-|lazy-fmf-set-piece-codec-|SetPieceImportAuditDrawer-)/.test(
+        dep,
+      ),
+    ),
+    false,
+    `lazy-tactics-subtabs must not statically import set-piece UI, codec, or audit drawer: ${tacticsSubtabsDeps.join(', ')}`,
+  );
+
+  const setPiecesDeps = readStaticDeps(setPiecesChunk);
+  assert.equal(
+    setPiecesDeps.some((dep) =>
+      /^(?:lazy-fmf-set-piece-codec-|SetPieceImportAuditDrawer-)/.test(dep),
+    ),
+    false,
+    `lazy-tactics-set-pieces must not statically import FMF codec or audit drawer: ${setPiecesDeps.join(', ')}`,
+  );
+
+  for (const overlayPrefix of ['DemoModeBanner-', 'PwaStatusBanners-', 'HubAccessModal-']) {
+    const overlayChunk = assetJsNames.find((name) => name.startsWith(overlayPrefix));
+    assert.ok(overlayChunk, `Expected standalone lazy chunk ${overlayPrefix}*.js in dist/assets`);
+    const deps = readStaticDeps(overlayChunk);
+    assert.equal(
+      deps.some((dep) => dep.startsWith('lazy-hub-cards-')),
+      false,
+      `${overlayChunk} must not statically import lazy-hub-cards: ${deps.join(', ')}`,
+    );
+  }
+});
