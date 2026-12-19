@@ -1220,7 +1220,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
       notify('Link copied.');
     } else {
       reportShareLinkFailure('copy_failed');
-      notify('Could not copy the link. Select it below instead.', 'error');
+      notify('Could not copy the link. Select it instead.', 'error');
     }
   };
 
