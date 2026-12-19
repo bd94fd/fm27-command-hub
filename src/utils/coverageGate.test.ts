@@ -12,12 +12,14 @@ import {
   classifyCoverageTier,
   COVERAGE_TIERS,
   DEFAULT_BASELINE_MANIFEST_PATH,
+  DEFAULT_PER_FILE_MANIFEST_PATH,
   discoverRuntimeSourceFiles,
   discoverTestFiles,
   evaluateTieredCoverage,
   formatCoverageStepSummaryMarkdown,
   formatTieredCoverageOutput,
   isTypeOnlySourceFile,
+  loadPerFileBaseline,
   loadUnloadedBaseline,
 } from '../../scripts/lib/coverage-gate.mjs';
 
@@ -57,11 +59,12 @@ function withTempRepo(fn: (root: string) => void): void {
   }
 }
 
-test('classifyCoverageTier partitions src/**/*.ts, server/**/*.ts + server.ts, and src/**/*.tsx', () => {
+test('classifyCoverageTier partitions src/**/*.ts, server/**/*.ts + server.ts, src/**/*.tsx, and public/fm-save-worker.js', () => {
   assert.equal(classifyCoverageTier('src/utils/foo.ts'), 'core');
   assert.equal(classifyCoverageTier('src/components/App.tsx'), 'react');
   assert.equal(classifyCoverageTier('server.ts'), 'server');
   assert.equal(classifyCoverageTier('server/routes/fm27Routes.ts'), 'server');
+  assert.equal(classifyCoverageTier('public/fm-save-worker.js'), 'worker');
   assert.equal(classifyCoverageTier('src/utils/foo.test.ts'), null);
   assert.equal(classifyCoverageTier('src/components/App.test.tsx'), null);
   assert.equal(classifyCoverageTier('src/types/global.d.ts'), null);
@@ -95,11 +98,12 @@ test('discoverTestFiles collects .test.ts and .test.tsx across src/, server/, an
   });
 });
 
-test('isTypeOnlySourceFile and discoverRuntimeSourceFiles exclude type-only files and test harnesses', () => {
+test('isTypeOnlySourceFile and discoverRuntimeSourceFiles exclude type-only files and test harnesses while including public/fm-save-worker.js', () => {
   withTempRepo((root) => {
     mkdirSync(join(root, 'src', 'types'), { recursive: true });
     mkdirSync(join(root, 'src', 'test'), { recursive: true });
     mkdirSync(join(root, 'server'), { recursive: true });
+    mkdirSync(join(root, 'public'), { recursive: true });
 
     writeFileSync(
       join(root, 'src', 'types', 'onlyTypes.ts'),
@@ -117,12 +121,15 @@ test('isTypeOnlySourceFile and discoverRuntimeSourceFiles exclude type-only file
     writeFileSync(join(root, 'src', 'test', 'helper.ts'), 'export const helper = 1;\n');
     writeFileSync(join(root, 'server', 'api.ts'), 'export const version = 1;\n');
     writeFileSync(join(root, 'server.ts'), 'export const boot = () => true;\n');
+    writeFileSync(join(root, 'public', 'fm-save-worker.js'), 'self.onmessage = () => {};\n');
 
     assert.equal(isTypeOnlySourceFile(join(root, 'src', 'types', 'onlyTypes.ts')), true);
     assert.equal(isTypeOnlySourceFile(join(root, 'src', 'runtime.ts')), false);
+    assert.equal(isTypeOnlySourceFile(join(root, 'public', 'fm-save-worker.js')), false);
 
     const runtimeFiles = discoverRuntimeSourceFiles(root);
     assert.deepEqual(runtimeFiles, [
+      'public/fm-save-worker.js',
       'server.ts',
       'server/api.ts',
       'src/Widget.tsx',
@@ -133,81 +140,113 @@ test('isTypeOnlySourceFile and discoverRuntimeSourceFiles exclude type-only file
 
 test('evaluateTieredCoverage enforces each tier independently and fails if any single tier drops below floor', () => {
   const baseFiles = [
-    makeFile('src/utils/a.ts', 96, 85, 94),
-    makeFile('server.ts', 97, 87, 90),
-    makeFile('src/components/Card.tsx', 86, 72, 70),
+    makeFile('src/utils/a.ts', 97, 86, 95),
+    makeFile('server.ts', 98, 90, 92),
+    makeFile('src/components/Card.tsx', 89, 75, 74),
+    makeFile('public/fm-save-worker.js', 98, 94, 100),
   ];
-  const runtimeFiles = ['server.ts', 'src/components/Card.tsx', 'src/utils/a.ts'];
+  const runtimeFiles = [
+    'public/fm-save-worker.js',
+    'server.ts',
+    'src/components/Card.tsx',
+    'src/utils/a.ts',
+  ];
 
   const passing = evaluateTieredCoverage({
     mergedSummary: { files: baseFiles },
     repoRoot: '/repo',
     baseline: { ts: [], tsx: [] },
+    perFileBaseline: {},
     runtimeFiles,
   });
   assert.equal(passing.passed, true);
   assert.equal(passing.failures.length, 0);
 
-  // Drop Core TS lines below 94% while Server and React pass
+  // Drop Core TS lines below 96% while Server, React, and Worker pass
   const coreFail = evaluateTieredCoverage({
     mergedSummary: {
       files: [
-        makeFile('src/utils/a.ts', 93, 85, 94),
-        makeFile('server.ts', 97, 87, 90),
-        makeFile('src/components/Card.tsx', 86, 72, 70),
+        makeFile('src/utils/a.ts', 95, 86, 95),
+        makeFile('server.ts', 98, 90, 92),
+        makeFile('src/components/Card.tsx', 89, 75, 74),
+        makeFile('public/fm-save-worker.js', 98, 94, 100),
       ],
     },
     repoRoot: '/repo',
     baseline: { ts: [], tsx: [] },
+    perFileBaseline: {},
     runtimeFiles,
   });
   assert.equal(coreFail.passed, false);
-  assert.match(coreFail.failures[0], /\[Core TS\] Line coverage 93\.00% is below threshold 94%/);
+  assert.match(coreFail.failures[0], /\[Core TS\] Line coverage 95\.00% is below threshold 96%/);
 
-  // Drop Server branches below 85% while Core and React pass
+  // Drop Server branches below 88% while others pass
   const serverFail = evaluateTieredCoverage({
     mergedSummary: {
       files: [
-        makeFile('src/utils/a.ts', 96, 85, 94),
-        makeFile('server.ts', 97, 84, 90),
-        makeFile('src/components/Card.tsx', 86, 72, 70),
+        makeFile('src/utils/a.ts', 97, 86, 95),
+        makeFile('server.ts', 98, 87, 92),
+        makeFile('src/components/Card.tsx', 89, 75, 74),
+        makeFile('public/fm-save-worker.js', 98, 94, 100),
       ],
     },
     repoRoot: '/repo',
     baseline: { ts: [], tsx: [] },
+    perFileBaseline: {},
     runtimeFiles,
   });
   assert.equal(serverFail.passed, false);
-  assert.match(serverFail.failures[0], /\[Server\] Branch coverage 84\.00% is below threshold 85%/);
+  assert.match(serverFail.failures[0], /\[Server\] Branch coverage 87\.00% is below threshold 88%/);
 
-  // Drop React UI functions below 67% while Core and Server pass
+  // Drop React UI functions below 71% while others pass
   const reactFail = evaluateTieredCoverage({
     mergedSummary: {
       files: [
-        makeFile('src/utils/a.ts', 96, 85, 94),
-        makeFile('server.ts', 97, 87, 90),
-        makeFile('src/components/Card.tsx', 86, 72, 66),
+        makeFile('src/utils/a.ts', 97, 86, 95),
+        makeFile('server.ts', 98, 90, 92),
+        makeFile('src/components/Card.tsx', 89, 75, 70),
+        makeFile('public/fm-save-worker.js', 98, 94, 100),
       ],
     },
     repoRoot: '/repo',
     baseline: { ts: [], tsx: [] },
+    perFileBaseline: {},
     runtimeFiles,
   });
   assert.equal(reactFail.passed, false);
   assert.match(
     reactFail.failures[0],
-    /\[React UI\] Function coverage 66\.00% is below threshold 67%/,
+    /\[React UI\] Function coverage 70\.00% is below threshold 71%/,
   );
+
+  // Drop Worker branches below 90% while others pass
+  const workerFail = evaluateTieredCoverage({
+    mergedSummary: {
+      files: [
+        makeFile('src/utils/a.ts', 97, 86, 95),
+        makeFile('server.ts', 98, 90, 92),
+        makeFile('src/components/Card.tsx', 89, 75, 74),
+        makeFile('public/fm-save-worker.js', 98, 89, 100),
+      ],
+    },
+    repoRoot: '/repo',
+    baseline: { ts: [], tsx: [] },
+    perFileBaseline: {},
+    runtimeFiles,
+  });
+  assert.equal(workerFail.passed, false);
+  assert.match(workerFail.failures[0], /\[Worker\] Branch coverage 89\.00% is below threshold 90%/);
 });
 
 test('evaluateTieredCoverage fails on unlisted unloaded/0%-coverage files and fails strictly on stale baseline entries', () => {
   const evaluation = evaluateTieredCoverage({
     mergedSummary: {
       files: [
-        makeFile('src/utils/covered.ts', 96, 85, 92),
+        makeFile('src/utils/covered.ts', 97, 86, 94),
         makeFile('src/utils/zeroLoaded.ts', 0, 0, 0),
-        makeFile('server.ts', 92, 80, 85),
-        makeFile('src/components/NewlyCovered.tsx', 75, 65, 55),
+        makeFile('server.ts', 98, 90, 92),
+        makeFile('src/components/NewlyCovered.tsx', 88, 75, 74),
+        makeFile('public/fm-save-worker.js', 98, 94, 100),
       ],
     },
     repoRoot: '/repo',
@@ -215,7 +254,9 @@ test('evaluateTieredCoverage fails on unlisted unloaded/0%-coverage files and fa
       ts: [],
       tsx: ['src/components/LegacyUnloaded.tsx', 'src/components/NewlyCovered.tsx'],
     },
+    perFileBaseline: {},
     runtimeFiles: [
+      'public/fm-save-worker.js',
       'server.ts',
       'src/components/LegacyUnloaded.tsx',
       'src/components/NewlyCovered.tsx',
@@ -245,10 +286,12 @@ test('evaluateTieredCoverage fails on unlisted unloaded/0%-coverage files and fa
   assert.match(quietText, /Coverage \(Core TS\):/);
   assert.match(quietText, /Coverage \(Server\):/);
   assert.match(quietText, /Coverage \(React UI\):/);
+  assert.match(quietText, /Coverage \(Worker\):/);
   assert.match(
     quietText,
     /Coverage \(Unloaded\): 3 files \(1 \.ts, 2 \.tsx; 1 tracked, 2 unexpected, 1 stale\) \[FAIL\]/,
   );
+  assert.match(quietText, /Coverage \(Per-file\):/);
   assert.doesNotMatch(quietText, /WARN:/);
   assert.match(quietText, /FAIL: Stale baseline file now has coverage/);
   assert.match(quietText, /FAIL: Unlisted runtime file has 0% test coverage/);
@@ -258,7 +301,9 @@ test('evaluateTieredCoverage fails on unlisted unloaded/0%-coverage files and fa
   assert.match(markdown, /\| Core TS \|/);
   assert.match(markdown, /\| Server \|/);
   assert.match(markdown, /\| React UI \|/);
+  assert.match(markdown, /\| Worker \|/);
   assert.match(markdown, /\*\*Unloaded runtime files:\*\*/);
+  assert.match(markdown, /\*\*Per-file line floors:\*\*/);
   assert.match(
     markdown,
     /\*\*Stale baseline files \(failing gate — remove from ratchet manifest\):\*\*/,
@@ -272,6 +317,7 @@ test('evaluateTieredCoverage fails when only staleBaseline entries are present e
         makeFile('src/utils/covered.ts', 98, 90, 96),
         makeFile('server.ts', 98, 90, 94),
         makeFile('src/components/Covered.tsx', 90, 80, 75),
+        makeFile('public/fm-save-worker.js', 98, 94, 100),
       ],
     },
     repoRoot: '/repo',
@@ -279,7 +325,13 @@ test('evaluateTieredCoverage fails when only staleBaseline entries are present e
       ts: [],
       tsx: ['src/components/Covered.tsx'],
     },
-    runtimeFiles: ['server.ts', 'src/components/Covered.tsx', 'src/utils/covered.ts'],
+    perFileBaseline: {},
+    runtimeFiles: [
+      'public/fm-save-worker.js',
+      'server.ts',
+      'src/components/Covered.tsx',
+      'src/utils/covered.ts',
+    ],
   });
 
   assert.equal(evaluation.passed, false);
@@ -290,10 +342,87 @@ test('evaluateTieredCoverage fails when only staleBaseline entries are present e
   assert.match(evaluation.failures[0], /Stale baseline file now has coverage/);
 });
 
-test('R316/R415 baseline manifest is valid, empty, sorted, deduplicated, and tier floors match R415 targets', () => {
+test('R513: evaluateTieredCoverage enforces per-file line floors, detects ratchet regressions, and fails on stale or removed per-file manifest entries', () => {
+  const evaluation = evaluateTieredCoverage({
+    mergedSummary: {
+      files: [
+        makeFile('src/utils/strong.ts', 99, 95, 99),
+        makeFile('src/utils/unlistedLow.ts', 55, 85, 95),
+        makeFile('server.ts', 98, 90, 94),
+        makeFile('src/components/LegacyOk.tsx', 58, 75, 75),
+        makeFile('src/components/LegacyRegressed.tsx', 48, 75, 75),
+        makeFile('src/components/Improved.tsx', 82, 80, 80),
+        makeFile('src/components/StrongA.tsx', 99, 95, 95),
+        makeFile('src/components/StrongB.tsx', 99, 95, 95),
+        makeFile('src/components/StrongC.tsx', 99, 95, 95),
+        makeFile('public/fm-save-worker.js', 98, 94, 100),
+      ],
+    },
+    repoRoot: '/repo',
+    baseline: { ts: [], tsx: [] },
+    perFileBaseline: {
+      'src/components/LegacyOk.tsx': 55,
+      'src/components/LegacyRegressed.tsx': 52,
+      'src/components/Improved.tsx': 60,
+      'src/components/DeletedLegacy.tsx': 45,
+    },
+    runtimeFiles: [
+      'public/fm-save-worker.js',
+      'server.ts',
+      'src/components/Improved.tsx',
+      'src/components/LegacyOk.tsx',
+      'src/components/LegacyRegressed.tsx',
+      'src/components/StrongA.tsx',
+      'src/components/StrongB.tsx',
+      'src/components/StrongC.tsx',
+      'src/utils/strong.ts',
+      'src/utils/unlistedLow.ts',
+    ],
+  });
+
+  assert.equal(evaluation.passed, false);
+  assert.equal(evaluation.perFile.trackedCount, 1);
+  assert.equal(evaluation.perFile.tracked[0]?.path, 'src/components/LegacyOk.tsx');
+  assert.equal(evaluation.perFile.unlistedBelowFloor.length, 1);
+  assert.equal(evaluation.perFile.unlistedBelowFloor[0]?.path, 'src/utils/unlistedLow.ts');
+  assert.equal(evaluation.perFile.regressed.length, 1);
+  assert.equal(evaluation.perFile.regressed[0]?.path, 'src/components/LegacyRegressed.tsx');
+  assert.equal(evaluation.perFile.stale.length, 2);
+  assert.deepEqual(
+    evaluation.perFile.stale.map((s: { path: string; reason: string }) => [s.path, s.reason]),
+    [
+      ['src/components/DeletedLegacy.tsx', 'removed'],
+      ['src/components/Improved.tsx', 'meets_floor'],
+    ],
+  );
+
+  const output = formatTieredCoverageOutput(evaluation, { quiet: true });
+  assert.match(
+    output,
+    /Coverage \(Per-file\): 1 tracked, 1 unlisted below floor, 1 regressed, 2 stale \[FAIL\]/,
+  );
+  assert.match(output, /Unlisted file below Core TS per-file line floor/);
+  assert.match(output, /Per-file coverage regression in src\/components\/LegacyRegressed\.tsx/);
+  assert.match(output, /Stale per-file baseline entry now meets React UI floor/);
+  assert.match(output, /Stale per-file baseline entry \(file removed or non-runtime\)/);
+
+  const markdown = formatCoverageStepSummaryMarkdown(evaluation);
+  assert.match(markdown, /\*\*Unlisted files below per-file line floor \(failing gate\):\*\*/);
+  assert.match(markdown, /\*\*Per-file ratchet regressions \(failing gate\):\*\*/);
+  assert.match(
+    markdown,
+    /\*\*Stale per-file baseline entries \(failing gate — remove from ratchet manifest\):\*\*/,
+  );
+  assert.match(markdown, /`src\/utils\/unlistedLow\.ts`/);
+  assert.match(markdown, /`src\/components\/LegacyRegressed\.tsx`/);
+  assert.match(markdown, /`src\/components\/Improved\.tsx`/);
+  assert.match(markdown, /`src\/components\/DeletedLegacy\.tsx`/);
+});
+
+test('R316/R415/R513 unloaded and per-file ratchet manifests are valid, sorted, and tier floors match R513 targets', () => {
   const repoRoot = resolve(process.cwd());
   const manifestPath = join(repoRoot, DEFAULT_BASELINE_MANIFEST_PATH);
-  assert.equal(existsSync(manifestPath), true, 'baseline manifest must exist');
+  assert.equal(existsSync(manifestPath), true, 'unloaded baseline manifest must exist');
 
   const raw = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
     ts: string[];
@@ -311,9 +440,44 @@ test('R316/R415 baseline manifest is valid, empty, sorted, deduplicated, and tie
     assert.notEqual(classifyCoverageTier(rel), null, `manifest file must belong to a tier: ${rel}`);
   }
 
-  // Verify default tier thresholds meet R415 floors
+  // Validate per-file ratchet manifest schema, sorting, and runtime file existence
+  const perFileManifestPath = join(repoRoot, DEFAULT_PER_FILE_MANIFEST_PATH);
+  assert.equal(existsSync(perFileManifestPath), true, 'per-file ratchet manifest must exist');
+  const rawPerFile = JSON.parse(readFileSync(perFileManifestPath, 'utf8')) as {
+    description?: string;
+    files?: Record<string, number>;
+  };
+  assert.equal(typeof rawPerFile.description, 'string');
+  assert.equal(typeof rawPerFile.files, 'object');
+  const rawKeys = Object.keys(rawPerFile.files ?? {});
+  const loadedPerFile = loadPerFileBaseline(perFileManifestPath);
+  assert.deepEqual(rawKeys, loadedPerFile.paths, 'per-file manifest keys must be sorted');
+
+  const tierFloorById = new Map(COVERAGE_TIERS.map((t) => [t.id, t.perFileMinLines]));
+  for (const [rel, baselinePct] of Object.entries(loadedPerFile.files)) {
+    assert.equal(
+      existsSync(join(repoRoot, rel)),
+      true,
+      `per-file manifest file must exist: ${rel}`,
+    );
+    const tierId = classifyCoverageTier(rel);
+    assert.notEqual(tierId, null, `per-file manifest file must belong to a tier: ${rel}`);
+    assert.notEqual(
+      rel,
+      'public/fm-save-worker.js',
+      'public/fm-save-worker.js must not be grandfathered in per-file baseline',
+    );
+    const floor = tierFloorById.get(tierId!) ?? 0;
+    assert.ok(
+      typeof baselinePct === 'number' && baselinePct > 0 && baselinePct < floor,
+      `per-file baseline for ${rel} (${baselinePct}) must be between 0 and tier floor ${floor}`,
+    );
+  }
+
+  // Verify default tier thresholds meet R513 floors
   const byId = new Map(COVERAGE_TIERS.map((t) => [t.id, t.thresholds]));
-  assert.deepEqual(byId.get('core'), { lines: 94, branches: 82, functions: 92 });
-  assert.deepEqual(byId.get('server'), { lines: 95, branches: 85, functions: 88 });
-  assert.deepEqual(byId.get('react'), { lines: 84, branches: 69, functions: 67 });
+  assert.deepEqual(byId.get('core'), { lines: 96, branches: 84, functions: 93 });
+  assert.deepEqual(byId.get('server'), { lines: 97, branches: 88, functions: 90 });
+  assert.deepEqual(byId.get('react'), { lines: 87, branches: 72, functions: 71 });
+  assert.deepEqual(byId.get('worker'), { lines: 95, branches: 90, functions: 95 });
 });

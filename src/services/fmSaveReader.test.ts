@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
+import { pathToFileURL } from 'node:url';
 import vm from 'node:vm';
 import {
   decodeFmSaveInBrowserWorker,
@@ -715,6 +716,7 @@ function createWorkerHarness(options: {
     step_3_4_market_scan_and_release_gamedb: () => undefined,
     step_fixtures: () => JSON.stringify({ playedCount: 0, upcomingCount: 0 }),
     step_league_table: () => undefined,
+    step_4_5_binary_forensics: () => undefined,
     step_finalize: () => JSON.stringify(makeDecodedPayload('Test Club')),
     step_close: () => undefined,
   };
@@ -842,7 +844,8 @@ function createWorkerHarness(options: {
     },
   });
 
-  vm.runInContext(workerSource, context, { filename: 'public/fm-save-worker.js' });
+  const workerFileUrl = pathToFileURL(path.resolve(process.cwd(), 'public/fm-save-worker.js')).href;
+  vm.runInContext(workerSource, context, { filename: workerFileUrl });
   assert.equal(typeof mockSelf.onmessage, 'function');
 
   return {
