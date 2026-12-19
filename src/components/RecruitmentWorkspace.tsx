@@ -34,6 +34,7 @@ import {
   TransferActionVerdict,
 } from '../utils/transferAudit';
 import { evaluateInGameShortlist } from '../utils/shortlistAdviceEngine';
+import { attachBidRealismToShortlistAudit } from '../utils/shortlistBidRealism';
 import { formatWeeklyWage } from '../utils/squadViewHelpers';
 import {
   buildTargetVsStarterComparison,
@@ -734,16 +735,22 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
 
   const shortlistAudit = useMemo(
     () =>
-      evaluateInGameShortlist({
-        shortlistTargets: targetsWithQuotes,
-        squadPlayers: players,
-        audit,
-        divisionBenchmarks,
-        lastMatchTactic,
-        clubDnaWeights,
-        transferBudgetRemaining: normalizedFinances.transferBudgetRemaining ?? null,
-        managedClubReputation: clubReputation,
-      }),
+      attachBidRealismToShortlistAudit(
+        evaluateInGameShortlist({
+          shortlistTargets: targetsWithQuotes,
+          squadPlayers: players,
+          audit,
+          divisionBenchmarks,
+          lastMatchTactic,
+          clubDnaWeights,
+          transferBudgetRemaining: normalizedFinances.transferBudgetRemaining ?? null,
+        }),
+        {
+          audit,
+          transferBudgetRemaining: normalizedFinances.transferBudgetRemaining ?? null,
+          managedClubReputation: clubReputation,
+        },
+      ),
     [
       targetsWithQuotes,
       players,

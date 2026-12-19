@@ -13,12 +13,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { RecruitmentTarget } from '../types/fmSave';
 import { makeComponentPlayer, makeComponentSquad } from '../test/componentFixtures';
+import type { ShortlistTargetAdvice } from './shortlistAdviceEngine';
 import {
   estimateTargetBid,
-  evaluateInGameShortlist,
+  evaluateShortlistWithBidRealism,
   evaluateSigningWillingness,
-  type ShortlistTargetAdvice,
-} from './shortlistAdviceEngine';
+} from './shortlistBidRealism';
 import {
   buildShortlistActiveFilterBadges,
   countShortlistProvenPerformers,
@@ -89,7 +89,7 @@ function evaluateTargets(
     wageBudgetWeekly: 1_500_000,
     wagePayrollWeekly: 1_100_000,
   });
-  return evaluateInGameShortlist({
+  return evaluateShortlistWithBidRealism({
     shortlistTargets: targets,
     squadPlayers: squad,
     audit,

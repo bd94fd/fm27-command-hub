@@ -19,7 +19,7 @@ import {
 } from '../test/domTestHarness';
 import { makeComponentSquad } from '../test/componentFixtures';
 import type { RecruitmentTarget } from '../types/fmSave';
-import { evaluateInGameShortlist } from '../utils/shortlistAdviceEngine';
+import { evaluateShortlistWithBidRealism } from '../utils/shortlistBidRealism';
 import { buildSquadTransferAudit } from '../utils/transferAudit';
 import { ScoutTargetDetailModal } from './ScoutTargetDetailModal';
 import { ShortlistView } from './recruitment/ShortlistView';
@@ -115,7 +115,7 @@ describe('Roadmap R522: ShortlistView & ScoutTargetDetailModal UI', () => {
       squadStatus: 'Star Player',
     });
 
-    const shortlistAudit = evaluateInGameShortlist({
+    const shortlistAudit = evaluateShortlistWithBidRealism({
       shortlistTargets: [provenTarget, noStatsTarget],
       squadPlayers: squad,
       audit,
@@ -180,7 +180,7 @@ describe('Roadmap R522: ShortlistView & ScoutTargetDetailModal UI', () => {
       clubCountry: 'England',
     });
 
-    const [advice] = evaluateInGameShortlist({
+    const [advice] = evaluateShortlistWithBidRealism({
       shortlistTargets: [target],
       squadPlayers: squad,
       audit,
