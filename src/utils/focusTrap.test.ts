@@ -126,6 +126,64 @@ test('a missing surface is not a trap', () => {
   assert.equal(trapTabKey(keyEvent('Tab'), null, null), false);
 });
 
+function withStubDocument(activeElement: unknown, fn: () => void): void {
+  const prevDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  Object.defineProperty(globalThis, 'document', {
+    value: { activeElement },
+    configurable: true,
+    writable: true,
+  });
+  try {
+    fn();
+  } finally {
+    if (prevDescriptor) {
+      Object.defineProperty(globalThis, 'document', prevDescriptor);
+    } else {
+      delete (globalThis as Record<string, unknown>).document;
+    }
+  }
+}
+
+test('R525: omitting active falls back to document.activeElement for Tab and Shift+Tab wrapping', () => {
+  const first = control('first');
+  const last = control('last');
+  const surface = surfaceWith([first, last]);
+
+  withStubDocument(last, () => {
+    const forward = keyEvent('Tab');
+    assert.equal(trapTabKey(forward, surface as never), true);
+    assert.equal(forward.prevented, 1);
+    assert.equal(first.focused, 1);
+  });
+
+  withStubDocument(first, () => {
+    const backward = keyEvent('Tab', true);
+    assert.equal(trapTabKey(backward, surface as never), true);
+    assert.equal(backward.prevented, 1);
+    assert.equal(last.focused, 1);
+  });
+
+  withStubDocument(surface, () => {
+    const surfaceBack = keyEvent('Tab', true);
+    assert.equal(trapTabKey(surfaceBack, surface as never), true);
+    assert.equal(surfaceBack.prevented, 1);
+    assert.equal(last.focused, 2);
+  });
+});
+
+test('R525: explicit null skips wrapping on non-empty surfaces even when document.activeElement is set', () => {
+  const first = control('first');
+  const last = control('last');
+  const surface = surfaceWith([first, last]);
+
+  withStubDocument(last, () => {
+    const event = keyEvent('Tab');
+    assert.equal(trapTabKey(event, surface as never, null), false);
+    assert.equal(event.prevented, 0);
+    assert.equal(first.focused, 0);
+  });
+});
+
 function fakeDoc(answers: Record<string, unknown>) {
   const calls: string[] = [];
   return {

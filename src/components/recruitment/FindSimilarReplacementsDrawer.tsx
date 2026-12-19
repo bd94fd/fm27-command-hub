@@ -120,7 +120,7 @@ export const FindSimilarReplacementsDrawer: React.FC<FindSimilarReplacementsDraw
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        onKeyDown={(event) => trapTabKey(event, drawerRef.current)}
+        onKeyDown={(event) => trapTabKey(event, drawerRef.current, document.activeElement)}
         className="relative flex h-full w-full max-w-[440px] flex-col border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl outline-none pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
         data-testid="find-similar-drawer"
       >

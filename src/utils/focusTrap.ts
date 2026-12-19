@@ -97,7 +97,7 @@ type TrapSurface = FocusableContainer & { focus?: () => void };
 export function trapTabKey(
   event: TabKeyEvent,
   surface: TrapSurface | null,
-  active: EventTarget | null = null,
+  active: EventTarget | null = typeof document !== 'undefined' ? document.activeElement : null,
 ): boolean {
   if (event.key !== 'Tab' || !surface) return false;
 
