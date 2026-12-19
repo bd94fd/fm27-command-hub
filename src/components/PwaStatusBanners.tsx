@@ -10,8 +10,42 @@ import {
   useHasActiveTaskBottomDock,
 } from '../hooks/useViewportScrollOffset';
 import type { SaveRevisionConflictReason } from '../services/fmStorage';
+import type { PartialRecoveryPreview } from '../hooks/useFmSaveImport';
 import { StatusBanner } from './StatusBanner';
 import { PrimaryButton } from './ui/PrimaryButton';
+
+const AMBER_PRIMARY_BTN_CLS =
+  'px-3 py-1.5 min-h-[44px] desktop-shell:min-h-[36px] rounded-lg bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-slate-950 text-xs font-semibold transition-colors shadow-sm cursor-pointer whitespace-nowrap';
+const AMBER_SECONDARY_BTN_CLS =
+  'px-3 py-1.5 min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-amber-600/40 dark:border-amber-400/40 bg-white/80 dark:bg-slate-900/70 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-amber-950 dark:text-amber-100 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap';
+const ICON_DISMISS_BTN_CLS =
+  'p-1.5 min-w-[44px] min-h-[44px] desktop-shell:min-w-[36px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg transition-colors cursor-pointer';
+
+const AmberWarningBanner: React.FC<{
+  testId: string;
+  title: string;
+  body: string;
+  actions: React.ReactNode;
+}> = ({ testId, title, body, actions }) => (
+  <div data-testid={testId}>
+    <StatusBanner
+      severity="warning"
+      className="w-full rounded-xl border border-amber-500/40 bg-amber-50 dark:bg-amber-950/60 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm dark:shadow-lg dark:shadow-amber-950/20"
+      bodyClassName="flex items-start sm:items-center gap-3 min-w-0 flex-1"
+      actionsClassName="flex flex-wrap items-center gap-2 self-end sm:self-center shrink-0"
+      icon={
+        <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5 sm:mt-0" />
+      }
+      message={
+        <div className="text-xs leading-snug min-w-0">
+          <p className="font-semibold text-amber-950 dark:text-amber-100">{title}</p>
+          <p className="text-amber-800 dark:text-amber-200 mt-0.5">{body}</p>
+        </div>
+      }
+      actions={actions}
+    />
+  </div>
+);
 
 interface PwaStatusBannersProps {
   isOnline: boolean;
@@ -26,6 +60,10 @@ interface PwaStatusBannersProps {
   crossTabConflictReason?: SaveRevisionConflictReason;
   onLoadLatestTabState?: () => void;
   onKeepLocalTabState?: () => void;
+  recoveryPreview?: PartialRecoveryPreview | null;
+  onRestorePartialRecovery?: () => void;
+  onRetryPartialRecovery?: () => void;
+  onConfirmPartialRecovery?: () => void;
   showUpdateBanner: boolean;
   onApplyUpdate: () => void;
   onDismissUpdate: () => void;
@@ -48,6 +86,10 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
   crossTabConflictReason = 'newer_revision',
   onLoadLatestTabState,
   onKeepLocalTabState,
+  recoveryPreview = null,
+  onRestorePartialRecovery,
+  onRetryPartialRecovery,
+  onConfirmPartialRecovery,
   showUpdateBanner,
   onApplyUpdate,
   onDismissUpdate,
@@ -68,71 +110,109 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
     { layer: 'install-banner' },
   );
 
+  const showRecoveryPreview = Boolean(recoveryPreview);
+
   if (
     isOnline &&
     !showStorageWarning &&
     !showCrossTabConflict &&
+    !showRecoveryPreview &&
     !showUpdateBanner &&
     !showEffectiveInstallBanner
   ) {
     return null;
   }
 
-  const hasTopBanner = !isOnline || showStorageWarning || showCrossTabConflict || showUpdateBanner;
+  const hasTopBanner =
+    !isOnline ||
+    showStorageWarning ||
+    showCrossTabConflict ||
+    showRecoveryPreview ||
+    showUpdateBanner;
 
   return (
     <>
       {hasTopBanner && (
         <div className="max-w-[1400px] w-full mx-auto px-3 sm:px-6 pt-2.5 space-y-2">
+          {/* Partial Checkpoint Recovery Preview Bar */}
+          {recoveryPreview && (
+            <AmberWarningBanner
+              testId="partial-recovery-banner"
+              title={`Partial recovery preview — autosave paused (${clubName})`}
+              body={`Decode stopped at ${recoveryPreview.checkpointStage}. Saved club and history are unchanged until you act.`}
+              actions={
+                <>
+                  {onRestorePartialRecovery && (
+                    <button
+                      type="button"
+                      onClick={onRestorePartialRecovery}
+                      className={AMBER_PRIMARY_BTN_CLS}
+                    >
+                      {recoveryPreview.previousClubName
+                        ? `Restore ${recoveryPreview.previousClubName}`
+                        : 'Discard Partial'}
+                    </button>
+                  )}
+                  {onRetryPartialRecovery && (
+                    <button
+                      type="button"
+                      onClick={onRetryPartialRecovery}
+                      className={AMBER_SECONDARY_BTN_CLS}
+                    >
+                      Retry Full Decode
+                    </button>
+                  )}
+                  {onConfirmPartialRecovery && (
+                    <button
+                      type="button"
+                      onClick={onConfirmPartialRecovery}
+                      className={AMBER_SECONDARY_BTN_CLS}
+                    >
+                      Keep Partial Club
+                    </button>
+                  )}
+                </>
+              }
+            />
+          )}
+
           {/* Cross-Tab Sync Conflict Banner */}
           {showCrossTabConflict && (
-            <div data-testid="cross-tab-conflict-banner">
-              <StatusBanner
-                severity="warning"
-                className="w-full rounded-xl border border-amber-500/40 bg-amber-50 dark:bg-amber-950/60 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm dark:shadow-lg dark:shadow-amber-950/20"
-                bodyClassName="flex items-start sm:items-center gap-3 min-w-0 flex-1"
-                actionsClassName="flex items-center gap-2 self-end sm:self-center shrink-0"
-                icon={
-                  <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5 sm:mt-0" />
-                }
-                message={
-                  <div className="text-xs leading-snug min-w-0">
-                    <p className="font-semibold text-amber-950 dark:text-amber-100">
-                      {crossTabConflictReason === 'storage_cleared'
-                        ? 'Autosave paused: saved data was cleared in another tab'
-                        : 'Autosave paused: another tab saved newer changes'}
-                    </p>
-                    <p className="text-amber-800 dark:text-amber-200 mt-0.5">
-                      {crossTabConflictReason === 'storage_cleared'
-                        ? 'Choose Load Latest to clear this tab to match empty storage, or Keep Local to save your local edits back to this browser.'
-                        : 'Load the latest saved state from your other tab, or keep your local edits as the new active version.'}
-                    </p>
-                  </div>
-                }
-                actions={
-                  <>
-                    {onLoadLatestTabState && (
-                      <button
-                        type="button"
-                        onClick={onLoadLatestTabState}
-                        className="px-3 py-1.5 min-h-[44px] desktop-shell:min-h-[36px] rounded-lg bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-slate-950 text-xs font-semibold transition-colors shadow-sm cursor-pointer whitespace-nowrap"
-                      >
-                        Load Latest
-                      </button>
-                    )}
-                    {onKeepLocalTabState && (
-                      <button
-                        type="button"
-                        onClick={onKeepLocalTabState}
-                        className="px-3 py-1.5 min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-amber-600/40 dark:border-amber-400/40 bg-white/80 dark:bg-slate-900/70 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-amber-950 dark:text-amber-100 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
-                      >
-                        Keep Local
-                      </button>
-                    )}
-                  </>
-                }
-              />
-            </div>
+            <AmberWarningBanner
+              testId="cross-tab-conflict-banner"
+              title={
+                crossTabConflictReason === 'storage_cleared'
+                  ? 'Autosave paused: saved data was cleared in another tab'
+                  : 'Autosave paused: another tab saved newer changes'
+              }
+              body={
+                crossTabConflictReason === 'storage_cleared'
+                  ? 'Choose Load Latest to clear this tab to match empty storage, or Keep Local to save your local edits back to this browser.'
+                  : 'Load the latest saved state from your other tab, or keep your local edits as the new active version.'
+              }
+              actions={
+                <>
+                  {onLoadLatestTabState && (
+                    <button
+                      type="button"
+                      onClick={onLoadLatestTabState}
+                      className={AMBER_PRIMARY_BTN_CLS}
+                    >
+                      Load Latest
+                    </button>
+                  )}
+                  {onKeepLocalTabState && (
+                    <button
+                      type="button"
+                      onClick={onKeepLocalTabState}
+                      className={AMBER_SECONDARY_BTN_CLS}
+                    >
+                      Keep Local
+                    </button>
+                  )}
+                </>
+              }
+            />
           )}
 
           {/* Storage Persistence Failure Banner */}
@@ -172,7 +252,7 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
                     type="button"
                     aria-label="Dismiss warning banner"
                     onClick={onDismissStorageWarning}
-                    className="p-1.5 min-w-[44px] min-h-[44px] desktop-shell:min-w-[36px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg text-rose-700 dark:text-rose-300 hover:text-rose-950 dark:hover:text-rose-100 hover:bg-rose-200/70 dark:hover:bg-rose-900/50 transition-colors cursor-pointer"
+                    className={`${ICON_DISMISS_BTN_CLS} text-rose-700 dark:text-rose-300 hover:text-rose-950 dark:hover:text-rose-100 hover:bg-rose-200/70 dark:hover:bg-rose-900/50`}
                   >
                     <X className="w-4 h-4" aria-hidden="true" />
                   </button>
@@ -226,7 +306,7 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
                   type="button"
                   aria-label="Dismiss update notice"
                   onClick={onDismissUpdate}
-                  className="p-1.5 min-w-[44px] min-h-[44px] desktop-shell:min-w-[36px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg text-emerald-800 dark:text-emerald-300 hover:text-emerald-950 dark:hover:text-white hover:bg-emerald-200/70 dark:hover:bg-emerald-900/60 transition cursor-pointer"
+                  className={`${ICON_DISMISS_BTN_CLS} text-emerald-800 dark:text-emerald-300 hover:text-emerald-950 dark:hover:text-white hover:bg-emerald-200/70 dark:hover:bg-emerald-900/60`}
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -281,7 +361,7 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
                 type="button"
                 aria-label="Dismiss install prompt"
                 onClick={onDismissInstall}
-                className="p-1.5 min-w-[44px] min-h-[44px] desktop-shell:min-w-[36px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                className={`${ICON_DISMISS_BTN_CLS} text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800`}
               >
                 <X className="w-4 h-4" />
               </button>

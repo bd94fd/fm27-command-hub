@@ -2724,3 +2724,202 @@ test('R503: squad-view parse failure, image read error, and unsupported file dro
     __resetFeedbackBusForTests();
   }
 });
+
+test('R577: useFmFileIngest keeps stage_1_squad and stage_4_fixtures_league checkpoints in recovery preview and skips auto Analyst diff dispatch', async () => {
+  const { SAVE_CACHE_STORE } = await import('../services/saveCache.ts');
+  const originalFetch = globalThis.fetch;
+  const originalIndexedDbDesc = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB');
+
+  const idbStore = new Map<string, unknown>();
+  const makeRequest = <T>(result: T) => {
+    const req: { result: T; onsuccess?: () => void; onerror?: () => void } = { result };
+    queueMicrotask(() => req.onsuccess?.());
+    return req;
+  };
+  const mockIdb = {
+    open: () => {
+      const db = {
+        objectStoreNames: { contains: (name: string) => name === SAVE_CACHE_STORE },
+        createObjectStore: () => ({}),
+        close: () => {},
+        transaction: () => {
+          const tx: {
+            oncomplete?: () => void;
+            onerror?: () => void;
+            onabort?: () => void;
+            objectStore: () => unknown;
+          } = {
+            objectStore: () => ({
+              get: (key: string) => makeRequest(idbStore.get(key)),
+              put: (value: { key: string }, key?: string) => {
+                idbStore.set(key ?? value.key, value);
+                queueMicrotask(() => tx.oncomplete?.());
+                return makeRequest(undefined);
+              },
+              getAllKeys: () => makeRequest(Array.from(idbStore.keys())),
+              delete: (key: string) => {
+                idbStore.delete(key);
+                return makeRequest(undefined);
+              },
+            }),
+          };
+          return tx;
+        },
+      };
+      const req: { result: unknown; onsuccess?: () => void; onupgradeneeded?: () => void } = {
+        result: db,
+      };
+      queueMicrotask(() => req.onsuccess?.());
+      return req;
+    },
+  };
+
+  Object.defineProperty(globalThis, 'indexedDB', {
+    configurable: true,
+    writable: true,
+    value: mockIdb,
+  });
+
+  const installPartialFetch = (checkpointStage: string) => {
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/decode-save/init')) {
+        return new Response(
+          JSON.stringify({
+            uploadId: '99999999-4444-4333-8444-555555555555',
+            supportsParallelChunks: false,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url.endsWith('/decode-save/chunk')) {
+        return new Response(JSON.stringify({ ok: true, bytesReceived: 9 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.endsWith('/decode-save/finish')) {
+        return new Response(JSON.stringify({ jobId: '88888888-4444-4333-8444-555555555555' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/decode-save/job/')) {
+        return new Response(
+          JSON.stringify({
+            status: 'done',
+            progress: 'Complete',
+            payload: {
+              meta: {
+                game: 'FM27',
+                build: '27.2.0',
+                knownBuild: true,
+                saveName: `${checkpointStage}.fm`,
+                gameDateIso: '2027-11-22',
+                gameDateDmy: '22/11/2027',
+                clubUid: 1,
+                clubName: 'KVV Zelzate',
+                managerName: 'Bobby Dean',
+                balance: 150000,
+                fmsaveVersion: '0.18.6',
+                fastSync: false,
+              },
+              players: [
+                { uid: 1, name: 'Player One', position: 'ST', attributes: { finishing: 13 } },
+              ],
+              playedMatches: [],
+              upcomingFixtures: [],
+              tactics: [],
+              activeInjuries: [],
+              mentoring: [],
+              checkpointStage,
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      return new Response('{}', { status: 404 });
+    }) as typeof fetch;
+  };
+
+  try {
+    for (const stage of ['stage_1_squad', 'stage_4_fixtures_league']) {
+      idbStore.clear();
+      installPartialFetch(stage);
+
+      const captured = { errors: [] as Array<string | null>, offline: [] as Array<File | null> };
+      const applyCalls: Array<{
+        stage?: string;
+        isInterimCheckpoint?: boolean;
+        isPartialRecovery?: boolean;
+        sourceFile?: File;
+      }> = [];
+      let journeyLookups = 0;
+      let analystDispatches = 0;
+      const attachedFiles: unknown[] = [];
+
+      const file = makeFile(`${stage}.fm`);
+      const ingest = useFmFileIngest(
+        makeOptions(captured, {
+          decodeTarget: 'server',
+          fastSync: false,
+          messageInput: '',
+          getLatestJourneyReportAsync: async () => {
+            journeyLookups += 1;
+            return null;
+          },
+          dispatchToAnalyst: async () => {
+            analystDispatches += 1;
+            return { ok: true } as unknown as Awaited<
+              ReturnType<FmFileIngestOptions['dispatchToAnalyst']>
+            >;
+          },
+          setAttachedFmFiles: (updater) => {
+            const next = typeof updater === 'function' ? updater([]) : updater;
+            attachedFiles.push(...next);
+          },
+          onApplyDecodedFmSave: async (decoded, opts) => {
+            applyCalls.push({
+              stage: decoded.checkpointStage,
+              isInterimCheckpoint: opts?.isInterimCheckpoint,
+              isPartialRecovery: opts?.isPartialRecovery,
+              sourceFile: opts?.sourceFile,
+            });
+            return {
+              analystPromptContext: 'ctx',
+              saveDateLabel: '22 Nov 2027',
+              updatedMatches: [],
+              updatedSquad: [],
+              updatedStaff: [],
+            } as unknown as import('../utils/fmSaveHydrator.ts').HydratedSaveState;
+          },
+        }),
+      );
+
+      await ingest([file]);
+      await new Promise((r) => setTimeout(r, 25));
+
+      assert.equal(captured.errors.filter(Boolean).length, 0);
+      assert.equal(applyCalls.length, 1);
+      assert.deepEqual(applyCalls[0], {
+        stage,
+        isInterimCheckpoint: true,
+        isPartialRecovery: true,
+        sourceFile: file,
+      });
+      assert.equal(idbStore.size, 0, `${stage} must not be cached in parsed_saves`);
+      assert.equal(journeyLookups, 0, `${stage} must not fetch latestJourneyReport for Analyst`);
+      assert.equal(analystDispatches, 0, `${stage} must not auto-dispatch Analyst diff prompt`);
+      assert.equal(attachedFiles.length, 0, `${stage} must not queue an Analyst attachment`);
+    }
+  } finally {
+    const { evictCachedSaveCacheDb } = await import('../services/saveCacheDb.ts');
+    evictCachedSaveCacheDb();
+    globalThis.fetch = originalFetch;
+    if (originalIndexedDbDesc) {
+      Object.defineProperty(globalThis, 'indexedDB', originalIndexedDbDesc);
+    } else {
+      delete (globalThis as Record<string, unknown>).indexedDB;
+    }
+  }
+});
