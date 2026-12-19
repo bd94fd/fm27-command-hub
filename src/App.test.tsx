@@ -214,7 +214,9 @@ describe('R359 root entry App router', () => {
       },
       { timeout: 5000 },
     );
-    await harness.flushMicrotasks(6);
+    await act(async () => {
+      await harness.flushMicrotasks(6);
+    });
     assert.equal(captured.filter((e) => e.event === 'share_link_converted').length, 0);
   });
 });

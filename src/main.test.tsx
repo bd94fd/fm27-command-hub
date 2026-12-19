@@ -55,7 +55,10 @@ describe('src/main.tsx bootstrap, share-link isolation, error reporting, and tel
     rootDiv.id = 'root';
     harness.document.body.appendChild(rootDiv);
 
-    const mainMod = await import('./main.tsx');
+    let mainMod!: typeof import('./main.tsx');
+    await act(async () => {
+      mainMod = await import('./main.tsx');
+    });
 
     // Initial share-link boot renders SharedReportView inside #root
     const clubHeading = await screen.findByText('KVV Zelzate', {}, { timeout: 5000 });

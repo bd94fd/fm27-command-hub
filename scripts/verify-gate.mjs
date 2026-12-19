@@ -12,7 +12,7 @@
  */
 
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, statSync, writeSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runTypographyAudit } from './lib/typography-audit.mjs';
@@ -20,6 +20,48 @@ import { runTypographyAudit } from './lib/typography-audit.mjs';
 const REPO_ROOT = process.cwd();
 const PYCACHE_DIR = '/tmp/fm27-pycache';
 const CHILD_ENV = { ...process.env, PYTHONPYCACHEPREFIX: PYCACHE_DIR };
+const MAX_FAILURE_OUTPUT_CHARS = 32_768;
+
+/**
+ * Keeps the tail of verbose failure output so the failing test summary and
+ * stack trace are never buried or dropped behind >64 KB diagnostic headers.
+ *
+ * @param {string} text
+ * @param {'stdout' | 'stderr'} streamLabel
+ * @param {number} [maxChars]
+ */
+export function tailFailureOutput(text, streamLabel, maxChars = MAX_FAILURE_OUTPUT_CHARS) {
+  const trimmed = String(text || '').trimEnd();
+  if (!trimmed || trimmed.length <= maxChars) return trimmed;
+  const omitted = trimmed.length - maxChars;
+  return `... [truncated ${omitted} earlier chars of ${streamLabel}] ...\n${trimmed.slice(-maxChars)}`;
+}
+
+/**
+ * Writes synchronously to stderr (fd 2) so a subsequent `process.exit(...)`
+ * cannot discard buffered pipe output in CI logs.
+ *
+ * @param {string} text
+ */
+function writeStderrSync(text) {
+  const buf = Buffer.from(`${text}\n`, 'utf8');
+  let offset = 0;
+  let retries = 0;
+  while (offset < buf.length) {
+    try {
+      offset += writeSync(2, buf, offset, buf.length - offset);
+      retries = 0;
+    } catch (err) {
+      const code = /** @type {NodeJS.ErrnoException | null} */ (err)?.code;
+      if ((code === 'EAGAIN' || code === 'EWOULDBLOCK') && retries < 200) {
+        retries += 1;
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
+        continue;
+      }
+      throw err;
+    }
+  }
+}
 
 export function parseArgs(argv) {
   const args = { browser: 'none', save: null, help: false };
@@ -172,7 +214,7 @@ export function runSyncStep(
     spawnSyncImpl = spawnSync,
     exitImpl = (code) => process.exit(code),
     logImpl = (...parts) => console.log(...parts),
-    errorImpl = (...parts) => console.error(...parts),
+    errorImpl = (...parts) => writeStderrSync(parts.map((part) => String(part)).join(' ')),
   } = {},
 ) {
   const started = Date.now();
@@ -191,8 +233,8 @@ export function runSyncStep(
     if (result.signal) {
       errorImpl(`Process terminated by signal ${result.signal}`);
     }
-    if (result.stdout) errorImpl(result.stdout.trimEnd());
-    if (result.stderr) errorImpl(result.stderr.trimEnd());
+    if (result.stdout) errorImpl(tailFailureOutput(result.stdout, 'stdout'));
+    if (result.stderr) errorImpl(tailFailureOutput(result.stderr, 'stderr'));
     return exitImpl(result.status || 1);
   }
   const summary = summarize ? summarize(result.stdout || '', result.stderr || '') : '';
@@ -226,9 +268,9 @@ async function runAsyncStep(index, total, label, command, args, summarize) {
   const result = await runAsyncCommand(command, args);
   const elapsed = ((Date.now() - started) / 1000).toFixed(1);
   if (result.status !== 0) {
-    console.error(`\n[${index}/${total}] FAIL ${label} (${elapsed}s)`);
-    if (result.stdout) console.error(result.stdout.trimEnd());
-    if (result.stderr) console.error(result.stderr.trimEnd());
+    writeStderrSync(`\n[${index}/${total}] FAIL ${label} (${elapsed}s)`);
+    if (result.stdout) writeStderrSync(tailFailureOutput(result.stdout, 'stdout'));
+    if (result.stderr) writeStderrSync(tailFailureOutput(result.stderr, 'stderr'));
     throw new Error(`${label} failed with exit code ${result.status}`);
   }
   const summary = summarize ? summarize(result.stdout, result.stderr) : '';

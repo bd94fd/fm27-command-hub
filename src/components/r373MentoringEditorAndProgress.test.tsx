@@ -478,8 +478,10 @@ describe('R373: MentoringOptimizerCard inline editor & SquadProgressionView ment
     assert.match(bodyText, /3 players · Trio valid/i);
     assert.match(bodyText, /No Det slip risk/i);
 
-    fireEvent.click(screen.getByRole('button', { name: /Copy plan/i }));
-    await Promise.resolve();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Copy plan/i }));
+      await harness.flushMicrotasks(4);
+    });
     assert.match(copiedText, /FM27 Mentoring Plan — Lifecycle FC/);
     assert.match(copiedText, /3 players, Trio valid/);
   });

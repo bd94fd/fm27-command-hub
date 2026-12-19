@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import {
+  act,
   createComponentTestHarness,
   fireEvent,
   render,
@@ -393,12 +394,14 @@ describe('R336: shortlist companion stores, quota warnings, filter reset, and sc
       attributeRules: [],
     }).next;
     window.localStorage.setItem(SHORTLIST_FILTER_PRESETS_STORAGE_KEY, JSON.stringify(presetB));
-    window.dispatchEvent(
-      new window.StorageEvent('storage', {
-        key: SHORTLIST_FILTER_PRESETS_STORAGE_KEY,
-        newValue: JSON.stringify(presetB),
-      }),
-    );
+    act(() => {
+      window.dispatchEvent(
+        new window.StorageEvent('storage', {
+          key: SHORTLIST_FILTER_PRESETS_STORAGE_KEY,
+          newValue: JSON.stringify(presetB),
+        }),
+      );
+    });
 
     await waitFor(() => {
       assert.ok(screen.getByRole('button', { name: 'Other Tab Preset' }));

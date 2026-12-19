@@ -9,6 +9,7 @@ import {
   formatMentoringPlanForAnalyst,
   isEligibleMentee,
   isEligibleMentor,
+  MAX_LOCAL_SEARCH_ITERATIONS,
   scoreVisiblePersonality,
   toMemberSlot,
 } from './mentoringOptimizer.ts';
@@ -402,13 +403,17 @@ test('R449: emits >4 exact 3-player trios (1M+2Y and 2M+1Y) with zero Determinat
     );
   }
 
-  const start = performance.now();
   const run1 = buildMentoringOptimizationPlan(bigSquad, []);
-  const elapsedMs = performance.now() - start;
   const run2 = buildMentoringOptimizationPlan(bigSquad, []);
 
   assert.ok(run1.recommendedGroups.length > 4, 'Expected >4 groups on 40-player squad');
-  assert.ok(elapsedMs < 25, `Expected fast bounded solver, took ${elapsedMs.toFixed(2)}ms`);
+  assert.equal(typeof run1.localSearchIterations, 'number');
+  assert.ok(
+    (run1.localSearchIterations ?? 0) >= 1 &&
+      (run1.localSearchIterations ?? 0) <= MAX_LOCAL_SEARCH_ITERATIONS,
+    `Expected bounded local search within ${MAX_LOCAL_SEARCH_ITERATIONS} iterations, ran ${run1.localSearchIterations}`,
+  );
+  assert.equal(run1.localSearchIterations, run2.localSearchIterations);
   assert.deepEqual(
     run1.recommendedGroups.map((g) => ({
       mentors: g.mentors.map((m) => m.playerId),

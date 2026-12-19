@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import {
+  act,
   createComponentTestHarness,
   fireEvent,
   render,
@@ -239,7 +240,9 @@ describe('Fm27BinaryCalibrationLab interactive handlers', () => {
     // Close modal button
     fireEvent.click(screen.getByRole('button', { name: PLAYER_COPY.calibration.closeAriaLabel }));
     assert.equal(closeCalls, 1);
-    await harness.flushMicrotasks(10);
+    await act(async () => {
+      await harness.flushMicrotasks(10);
+    });
   });
 
   test('executes handleBindRole, handleBindTiByte, handleBindPiUnit, and handleCopyPatchDiagnosticReport', async () => {
@@ -331,7 +334,9 @@ describe('Fm27BinaryCalibrationLab interactive handlers', () => {
     assert.equal(dictChangedCount, 6);
     assert.ok(screen.getByText(/Bound OOP unit u-oop-01/));
 
-    await harness.flushMicrotasks(10);
+    await act(async () => {
+      await harness.flushMicrotasks(10);
+    });
   });
 
   test('executes handleLoadComparisonFmSave (success + handleBindGovOffset) and error path', async () => {
@@ -469,6 +474,8 @@ describe('Fm27BinaryCalibrationLab interactive handlers', () => {
     await waitFor(() => {
       assert.ok(screen.getByText(/NotAFmSaveError/));
     });
-    await harness.flushMicrotasks(10);
+    await act(async () => {
+      await harness.flushMicrotasks(10);
+    });
   });
 });

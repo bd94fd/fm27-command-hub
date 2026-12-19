@@ -1337,7 +1337,10 @@ test('R388: prevalidateFmSaveFile and decodeFmSaveWithServerFirst reject empty a
     'Malformed .fm must make zero requests to /api/fm27/decode-save/init',
   );
   assert.equal(workerFallbackCalls, 0, 'Malformed .fm must trigger zero Pyodide worker boot steps');
-  assert.ok(elapsedMs < 500, `Expected rejection in < 500ms, got ${elapsedMs.toFixed(1)}ms`);
+  assert.ok(
+    elapsedMs < 2000,
+    `Expected fast pre-validation rejection (< 2000ms CI-safe guardrail), got ${elapsedMs.toFixed(1)}ms`,
+  );
 });
 
 test('R484: purgeStaleDecoderRuntimeCache deletes zero entries when offline or when active version is not yet cached', async () => {

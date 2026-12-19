@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import {
+  act,
   createComponentTestHarness,
   fireEvent,
   render,
@@ -474,7 +475,10 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
 
       // Sibling tab deletes the older snapshot and emits snapshotHistory invalidation
       await deleteSaveHistoryPoint(older.cacheKey);
-      emitExternalSnapshotUpdate(1);
+      await act(async () => {
+        emitExternalSnapshotUpdate(1);
+        await harness.flushMicrotasks(8);
+      });
 
       await waitFor(() => {
         assert.ok(screen.getByText(/1 snapshot stored:/));
@@ -491,8 +495,10 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
       await waitFor(() => {
         assert.ok(screen.getByText(/Save-to-Save Journey Report & Progression Archive/));
       });
-      emitExternalSnapshotUpdate(2);
-      await new Promise((r) => setTimeout(r, 30));
+      await act(async () => {
+        emitExternalSnapshotUpdate(2);
+        await new Promise((r) => setTimeout(r, 30));
+      });
       assert.ok(
         screen.getByText(/Save-to-Save Journey Report & Progression Archive/),
         'Demo Mode SaveSnapshotDiffPanel must ignore external IndexedDB invalidations',

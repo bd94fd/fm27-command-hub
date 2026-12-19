@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import {
+  act,
   createComponentTestHarness,
   fireEvent,
   render,
@@ -193,7 +194,9 @@ describe('AppOverlays lazy overlays and callbacks', () => {
     assert.ok(screen.getByText('Squad updated from save'));
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss message' }));
     assert.deepEqual(dismissedIds, [77]);
-    await harness.flushMicrotasks(10);
+    await act(async () => {
+      await harness.flushMicrotasks(10);
+    });
   });
 
   test('mounts MobileMoreSheet and triggers PWA install, update check, apply update, share, and KB callbacks', async () => {
@@ -271,7 +274,9 @@ describe('AppOverlays lazy overlays and callbacks', () => {
     fireEvent.click(screen.getByRole('button', { name: /Apply App Update/i }));
     assert.equal(applyUpdateCalls, 1);
     assert.ok(moreOpenCalls.includes(false));
-    await harness.flushMicrotasks(10);
+    await act(async () => {
+      await harness.flushMicrotasks(10);
+    });
   });
 
   test('mounts BackupRestoreConfirmModal and triggers confirm, export-first, and cancel callbacks', async () => {
@@ -308,7 +313,9 @@ describe('AppOverlays lazy overlays and callbacks', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     assert.equal(cancelCalls, 1);
-    await harness.flushMicrotasks(10);
+    await act(async () => {
+      await harness.flushMicrotasks(10);
+    });
   });
 
   test('mounts HubAccessModal and triggers token submit and cancel callbacks', async () => {
@@ -341,7 +348,9 @@ describe('AppOverlays lazy overlays and callbacks', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     assert.equal(cancelCalls, 1);
-    await harness.flushMicrotasks(10);
+    await act(async () => {
+      await harness.flushMicrotasks(10);
+    });
   });
 
   test('mounts lazy ShareReportModal, PlayerDetailModal, StaffDetailModal, KnowledgeBasePanel, CommandPaletteModal, and Fm27BinaryCalibrationLab and fires close callbacks', async () => {
@@ -459,7 +468,9 @@ describe('AppOverlays lazy overlays and callbacks', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: PLAYER_COPY.calibration.closeAriaLabel }));
     assert.deepEqual(calClose, [false]);
-    await harness.flushMicrotasks(10);
+    await act(async () => {
+      await harness.flushMicrotasks(10);
+    });
   });
 
   test('R500: elevates ScoutTargetDetailModal and ReplacementCompareOverlay above FindSimilarReplacementsDrawer (z-[60] < z-[65] < z-[70] toast) with stacked Escape dismissal and replacement copy', async () => {
@@ -665,6 +676,8 @@ describe('AppOverlays lazy overlays and callbacks', () => {
     assert.ok(standaloneProfileDialog.className.includes('z-50'));
     assert.equal(standaloneProfileDialog.className.includes('z-[65]'), false);
 
-    await harness.flushMicrotasks(10);
+    await act(async () => {
+      await harness.flushMicrotasks(10);
+    });
   });
 });

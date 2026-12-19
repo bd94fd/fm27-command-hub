@@ -67,7 +67,7 @@ describe('useOverlayShortlistAudit', () => {
 
     assert.equal(result.current, null);
 
-    // Enable and await dynamic imports
+    // Enable and await dynamic imports deterministically (cold tsx runners may need >1 microtask turn)
     await act(async () => {
       rerender({
         enabled: true,
@@ -78,6 +78,11 @@ describe('useOverlayShortlistAudit', () => {
         liveLastMatchTactic: null,
         saveDate: '14/03/2027',
       });
+      await Promise.all([
+        import('../utils/transferAudit'),
+        import('../utils/shortlistAdviceEngine'),
+        import('../utils/clubDnaEngine'),
+      ]);
       await env.flushMicrotasks(12);
     });
 

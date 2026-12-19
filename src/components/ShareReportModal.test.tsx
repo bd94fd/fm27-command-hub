@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import {
+  act,
   createComponentTestHarness,
   fireEvent,
   render,
@@ -155,8 +156,11 @@ describe('R499 ShareReportModal per-report loading guards, shortlist fallback re
     assert.equal(printBtn.disabled, true);
     assert.equal(shareBtn.disabled, true);
 
-    const realMod = await import('../utils/shortlistShareBuilder');
-    shortlistDeferred.resolve(realMod);
+    await act(async () => {
+      const realMod = await import('../utils/shortlistShareBuilder');
+      shortlistDeferred.resolve(realMod);
+      await harness.flushMicrotasks(6);
+    });
 
     await waitFor(() => {
       assert.equal(csvBtn.disabled, false);
@@ -208,8 +212,11 @@ describe('R499 ShareReportModal per-report loading guards, shortlist fallback re
       true,
     );
 
-    const realMod = await import('../utils/pitchTacticHelpers');
-    tacticsDeferred.resolve(realMod);
+    await act(async () => {
+      const realMod = await import('../utils/pitchTacticHelpers');
+      tacticsDeferred.resolve(realMod);
+      await harness.flushMicrotasks(6);
+    });
 
     await waitFor(() => {
       assert.equal(shareBtn.disabled, false);
@@ -266,19 +273,22 @@ describe('R499 ShareReportModal per-report loading guards, shortlist fallback re
     assert.equal(mdBtn.disabled, true);
     assert.equal(csvBtn.disabled, true);
 
-    const realEnricher = await import('../utils/saveChronicle');
-    enricherDeferred.resolve(realEnricher);
+    await act(async () => {
+      const realEnricher = await import('../utils/saveChronicle');
+      enricherDeferred.resolve(realEnricher);
 
-    storageDeferred.resolve({
-      DEMO_CHRONICLE_STORAGE_KEY: 'fm27_demo_chronicle_chapters_v1',
-      createChronicleStorageAdapter: () => ({
-        listChapters: async () => [makeChapter('Eredivisie Title Triumph')],
-        putChapter: async () => true,
-        deleteChapter: async () => true,
-        saveChaptersOrder: async () => true,
-        clearChapters: async () => true,
-        listHistoryPoints: async () => [],
-      }),
+      storageDeferred.resolve({
+        DEMO_CHRONICLE_STORAGE_KEY: 'fm27_demo_chronicle_chapters_v1',
+        createChronicleStorageAdapter: () => ({
+          listChapters: async () => [makeChapter('Eredivisie Title Triumph')],
+          putChapter: async () => true,
+          deleteChapter: async () => true,
+          saveChaptersOrder: async () => true,
+          clearChapters: async () => true,
+          listHistoryPoints: async () => [],
+        }),
+      });
+      await harness.flushMicrotasks(8);
     });
 
     await waitFor(() => {
@@ -520,9 +530,12 @@ describe('R499 ShareReportModal per-report loading guards, shortlist fallback re
     assert.equal(screen.queryByText(/Loading Tactics report/i), null);
 
     // Resolve stale first load while on Squad — must be ignored by cancellation guard
-    const realTactics = await import('../utils/pitchTacticHelpers');
-    firstTactics.resolve(realTactics);
-    await Promise.resolve();
+    let realTactics!: typeof import('../utils/pitchTacticHelpers');
+    await act(async () => {
+      realTactics = await import('../utils/pitchTacticHelpers');
+      firstTactics.resolve(realTactics);
+      await harness.flushMicrotasks(6);
+    });
 
     // Switch back to Tactics — should start a fresh load instead of getting stuck
     fireEvent.click(screen.getByRole('button', { name: 'Tactics' }));
@@ -535,7 +548,10 @@ describe('R499 ShareReportModal per-report loading guards, shortlist fallback re
       true,
     );
 
-    secondTactics.resolve(realTactics);
+    await act(async () => {
+      secondTactics.resolve(realTactics);
+      await harness.flushMicrotasks(6);
+    });
     await waitFor(() => {
       assert.equal(
         (screen.getByRole('button', { name: /Share tactic pitch link/i }) as HTMLButtonElement)
