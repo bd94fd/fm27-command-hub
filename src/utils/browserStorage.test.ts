@@ -1,8 +1,13 @@
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  activateDemoSessionStorage,
+  createMemoryStorage,
+  deactivateDemoSessionStorage,
+  isDemoSessionStorageActive,
   isQuotaExceededError,
   resolveBrowserStorage,
+  resolvePersistentBrowserStorage,
   writeJsonStorage,
   writeStringStorage,
   type StorageLike,
@@ -130,6 +135,43 @@ describe('resolveBrowserStorage', () => {
     });
 
     assert.equal(resolveBrowserStorage(), null);
+  });
+
+  it('routes resolveBrowserStorage to active Demo Mode scope while resolvePersistentBrowserStorage returns real storage', () => {
+    const windowStorage = createFakeStorage();
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: { localStorage: windowStorage },
+    });
+
+    const tokenA = Symbol('demo-a');
+    const tokenB = Symbol('demo-b');
+    const memA = createMemoryStorage();
+    const memB = createMemoryStorage();
+
+    assert.equal(isDemoSessionStorageActive(), false);
+    assert.equal(resolveBrowserStorage(), windowStorage);
+
+    activateDemoSessionStorage(tokenA, memA);
+    assert.equal(isDemoSessionStorageActive(), true);
+    assert.equal(resolveBrowserStorage(), memA);
+    assert.equal(resolvePersistentBrowserStorage(), windowStorage);
+
+    // Updating the same token replaces in place without duplicating entries
+    activateDemoSessionStorage(tokenA, memB);
+    assert.equal(resolveBrowserStorage(), memB);
+
+    // Nested scopes pop cleanly by token
+    activateDemoSessionStorage(tokenB, null);
+    assert.equal(resolveBrowserStorage(), null);
+    assert.equal(resolvePersistentBrowserStorage(), windowStorage);
+
+    deactivateDemoSessionStorage(tokenB);
+    assert.equal(resolveBrowserStorage(), memB);
+
+    deactivateDemoSessionStorage(tokenA);
+    assert.equal(isDemoSessionStorageActive(), false);
+    assert.equal(resolveBrowserStorage(), windowStorage);
   });
 });
 

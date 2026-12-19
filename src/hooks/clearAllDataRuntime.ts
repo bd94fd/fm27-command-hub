@@ -4,12 +4,15 @@
  */
 
 import { clearPersistedFmState } from '../services/fmStorage';
+import { isDemoSessionStorageActive } from '../utils/browserStorage';
 import { clearDecodeTarget } from '../utils/decodeTarget';
 import { feedback, type FeedbackTone } from '../utils/feedbackBus';
 import { clearFirstTasksDismissed } from '../utils/onboardingCopy';
 import { clearReturnSignals } from '../utils/returnSignals';
 
 export interface ClearAllDataOptions {
+  /** When true, destructive clear actions are blocked to protect real saved campaigns. */
+  isDemoMode?: boolean;
   /** Autosave has to be paused while the wipe runs, or it writes the old state back. */
   pauseAutosave: () => void;
   cancelPendingRestore: () => void;
@@ -64,6 +67,7 @@ export type ClearBrowserStorageDeps = Pick<
   | 'loadCompanionAndOverrideModules'
   | 'loadLocalPrefModules'
 > & {
+  isDemoMode?: boolean;
   pauseAutosave?: () => void;
   cancelPendingRestore?: () => void;
 };
@@ -76,6 +80,9 @@ export type ClearBrowserStorageDeps = Pick<
  * persisted state once more to catch any late IndexedDB write.
  */
 export async function clearAllBrowserStorage(deps: ClearBrowserStorageDeps = {}): Promise<void> {
+  if (deps.isDemoMode || isDemoSessionStorageActive()) {
+    return;
+  }
   const {
     pauseAutosave,
     cancelPendingRestore,
@@ -149,6 +156,7 @@ export async function clearAllBrowserStorage(deps: ClearBrowserStorageDeps = {})
 export async function runClearAllData(
   callbacks: Pick<
     ClearAllDataOptions,
+    | 'isDemoMode'
     | 'pauseAutosave'
     | 'cancelPendingRestore'
     | 'resumeAutosave'
@@ -156,8 +164,11 @@ export async function runClearAllData(
     | 'onResetNonce'
     | 'showToast'
   >,
-  deps: ClearAllDataDeps = {},
+  deps: ClearAllDataDeps & { isDemoMode?: boolean } = {},
 ): Promise<boolean> {
+  if (callbacks.isDemoMode || deps.isDemoMode || isDemoSessionStorageActive()) {
+    return false;
+  }
   const {
     pauseAutosave,
     cancelPendingRestore,

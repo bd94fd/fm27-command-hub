@@ -4,6 +4,7 @@
  */
 
 import { useCallback, useRef, useState } from 'react';
+import { isDemoSessionStorageActive } from '../utils/browserStorage';
 import { useInlineConfirm, type InlineConfirmCancelOptions } from './useInlineConfirm';
 import type {
   ClearAllDataDeps,
@@ -20,6 +21,7 @@ export type { ClearAllDataDeps, ClearAllDataOptions, ClearBrowserStorageDeps };
  * save caches, and chat history.
  */
 export function useClearAllData({
+  isDemoMode = false,
   pauseAutosave,
   cancelPendingRestore,
   resumeAutosave,
@@ -48,6 +50,12 @@ export function useClearAllData({
 
   const requestClear = async () => {
     if (clearingRef.current) return;
+    if (isDemoMode || isDemoSessionStorageActive()) {
+      if (inlineConfirm.armed) {
+        inlineConfirm.cancel({ restoreFocus: false, silent: true });
+      }
+      return;
+    }
 
     if (!inlineConfirm.armed) {
       inlineConfirm.arm();
@@ -60,6 +68,7 @@ export function useClearAllData({
     try {
       const { runClearAllData } = await import('./clearAllDataRuntime');
       await runClearAllData({
+        isDemoMode,
         pauseAutosave,
         cancelPendingRestore,
         resumeAutosave,

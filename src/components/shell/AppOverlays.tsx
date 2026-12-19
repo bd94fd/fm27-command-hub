@@ -149,6 +149,7 @@ export interface AppOverlaysProps {
   recentViews: RecentView[];
   hasLoadedSave: boolean;
   hasBackupableData: boolean;
+  isDemoMode?: boolean;
   usageSignalsEnabled: boolean;
   onToggleUsageSignals: () => void;
   developerDiagnosticsEnabled: boolean;
@@ -244,6 +245,7 @@ function AppOverlaysInner(props: AppOverlaysProps) {
     recentViews,
     hasLoadedSave,
     hasBackupableData,
+    isDemoMode = false,
     usageSignalsEnabled,
     onToggleUsageSignals,
     developerDiagnosticsEnabled,
@@ -348,6 +350,7 @@ function AppOverlaysInner(props: AppOverlaysProps) {
             playersCount={players.length}
             hasLoadedSave={hasLoadedSave}
             hasBackupableData={hasBackupableData}
+            isDemoMode={isDemoMode}
             usageSignalsEnabled={usageSignalsEnabled}
             onToggleUsageSignals={onToggleUsageSignals}
             developerDiagnosticsEnabled={developerDiagnosticsEnabled}

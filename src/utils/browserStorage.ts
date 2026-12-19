@@ -77,13 +77,51 @@ export function isQuotaExceededError(err: unknown): boolean {
   return false;
 }
 
+interface DemoSessionStorageEntry {
+  token: symbol;
+  storage: StorageLike | null;
+}
+
+const activeDemoSessionStack: DemoSessionStorageEntry[] = [];
+
 /**
- * Resolves browser `localStorage` inside a single `try/catch` guard.
- * Checks `window.localStorage` first and falls back to `globalThis.localStorage`
- * so both browser contexts and Node test harnesses work cleanly.
- * Returns `null` when storage is unavailable or blocked (e.g. `SecurityError`).
+ * Registers or updates an active Demo Mode storage scope for `token`.
+ * While any Demo Mode scope is active, `resolveBrowserStorage()` returns the
+ * top-most scope's ephemeral storage adapter instead of real `localStorage`.
  */
-export function resolveBrowserStorage(): StorageLike | null {
+export function activateDemoSessionStorage(token: symbol, storage: StorageLike | null): void {
+  const existingIndex = activeDemoSessionStack.findIndex((entry) => entry.token === token);
+  if (existingIndex >= 0) {
+    activeDemoSessionStack[existingIndex] = { token, storage };
+    return;
+  }
+  activeDemoSessionStack.push({ token, storage });
+}
+
+/**
+ * Removes the Demo Mode storage scope registered under `token`.
+ */
+export function deactivateDemoSessionStorage(token: symbol): void {
+  const existingIndex = activeDemoSessionStack.findIndex((entry) => entry.token === token);
+  if (existingIndex >= 0) {
+    activeDemoSessionStack.splice(existingIndex, 1);
+  }
+}
+
+/**
+ * Returns `true` while an active Demo Mode storage scope is registered.
+ */
+export function isDemoSessionStorageActive(): boolean {
+  return activeDemoSessionStack.length > 0;
+}
+
+/**
+ * Resolves real persistent browser `localStorage` inside a single `try/catch` guard,
+ * bypassing any active Demo Mode storage scope.
+ * Reserve this helper for explicit real-campaign lifecycle transitions (such as
+ * restoring real state on Demo Mode exit) and real persistence/backup services.
+ */
+export function resolvePersistentBrowserStorage(): StorageLike | null {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
       return window.localStorage;
@@ -99,6 +137,19 @@ export function resolveBrowserStorage(): StorageLike | null {
     // Private browsing, blocked storage, or SecurityError from a storage getter.
   }
   return null;
+}
+
+/**
+ * Resolves the active browser Web Storage adapter.
+ * When Demo Mode is active, returns the active ephemeral memory adapter so callers
+ * never read or mutate real `window.localStorage`. Otherwise resolves persistent
+ * browser `localStorage` inside a single `try/catch` guard.
+ */
+export function resolveBrowserStorage(): StorageLike | null {
+  if (activeDemoSessionStack.length > 0) {
+    return activeDemoSessionStack[activeDemoSessionStack.length - 1].storage;
+  }
+  return resolvePersistentBrowserStorage();
 }
 
 /**

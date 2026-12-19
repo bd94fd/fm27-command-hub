@@ -18,6 +18,7 @@ import type { WeeklyTrainingDay, WeeklyTrainingSlot } from '../utils/trainingPla
 import {
   isMemoryStorage,
   resolveBrowserStorage,
+  resolvePersistentBrowserStorage,
   writeJsonStorage,
   type ReadonlyStorage,
   type StorageLike,
@@ -210,13 +211,9 @@ export function readStoredCampaignRevision(storage?: Pick<Storage, 'getItem'> | 
   revision: number;
   syncedAt: string | null;
 } {
-  let target: Pick<Storage, 'getItem'> | null = storage ?? null;
+  let target: Pick<StorageLike, 'getItem'> | null = storage ?? null;
   if (storage === undefined) {
-    try {
-      target = typeof window !== 'undefined' && window.localStorage ? window.localStorage : null;
-    } catch {
-      target = null;
-    }
+    target = resolvePersistentBrowserStorage();
   }
   if (!target) return { revision: 0, syncedAt: null };
   try {
@@ -806,12 +803,13 @@ export function migratePersistedState(raw: unknown): FmHubPersistedState | null 
  * Returns null if no state exists or if parsing fails.
  */
 export function loadPersistedFmState(): FmHubPersistedState | null {
-  if (typeof window === 'undefined' || !window.localStorage) {
+  const storage = resolvePersistentBrowserStorage();
+  if (!storage) {
     return null;
   }
 
   try {
-    const raw = window.localStorage.getItem(FM27_STORAGE_KEY);
+    const raw = storage.getItem(FM27_STORAGE_KEY);
     if (!raw) return null;
 
     const parsed = JSON.parse(raw);
@@ -841,12 +839,7 @@ export async function savePersistedFmState(
     return false;
   }
 
-  let storage: Storage | null = null;
-  try {
-    storage = window.localStorage ?? null;
-  } catch {
-    storage = null;
-  }
+  const storage = resolvePersistentBrowserStorage();
 
   // Check stored revision BEFORE writing to localStorage or queuing IndexedDB
   // so a stale tab can never silently overwrite newer edits or resurrect cleared data.
@@ -1407,14 +1400,15 @@ export async function clearPersistedFmStateFromIndexedDb(): Promise<void> {
  */
 export async function clearPersistedFmState(): Promise<void> {
   localWriteSequence += 1;
-  if (typeof window !== 'undefined' && window.localStorage) {
+  const storage = resolvePersistentBrowserStorage();
+  if (storage) {
     try {
-      window.localStorage.removeItem(FM27_STORAGE_KEY);
-      window.localStorage.removeItem(FM27_STORAGE_META_KEY);
-      window.localStorage.removeItem(FM27_PREVIOUS_KEY);
-      window.localStorage.removeItem(FM27_TRACKED_TARGETS_KEY);
-      window.localStorage.removeItem(FM27_IMPORTED_SCOUTING_TARGETS_KEY);
-      window.localStorage.removeItem(FM27_SHORTLIST_FILTER_PRESETS_KEY);
+      storage.removeItem(FM27_STORAGE_KEY);
+      storage.removeItem(FM27_STORAGE_META_KEY);
+      storage.removeItem(FM27_PREVIOUS_KEY);
+      storage.removeItem(FM27_TRACKED_TARGETS_KEY);
+      storage.removeItem(FM27_IMPORTED_SCOUTING_TARGETS_KEY);
+      storage.removeItem(FM27_SHORTLIST_FILTER_PRESETS_KEY);
     } catch (err) {
       console.warn('Failed to clear FM27 state from localStorage:', err);
     }

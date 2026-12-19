@@ -4,6 +4,7 @@
  */
 
 import type { SaveCacheStats } from '../services/saveCache';
+import { isDemoSessionStorageActive } from './browserStorage';
 import { getStoragePersistenceStatus, type StoragePersistenceStatus } from './persistentStorage';
 
 export type { StoragePersistenceStatus };
@@ -38,6 +39,7 @@ export interface LocalCacheStatusInput {
   staffCount: number;
   isOnline: boolean;
   isRestoredFromMemory: boolean;
+  isDemoMode?: boolean;
   cacheStats: SaveCacheStats;
   storageUsageBytes: number | null;
   storageQuotaBytes: number | null;
@@ -85,11 +87,32 @@ export function buildLocalCacheStatusSummary(
     matchesCount,
     staffCount,
     isOnline,
+    isDemoMode = false,
     cacheStats,
     storageUsageBytes,
     storageQuotaBytes,
     storagePersistence = 'unsupported',
   } = input;
+
+  if (isDemoMode) {
+    const cleanDate = saveDate && saveDate !== '--' ? saveDate : null;
+    const headline = hasLoadedSave
+      ? `${clubName || 'Demo Club'}${cleanDate ? ` · ${cleanDate}` : ''}`
+      : 'Demo Mode';
+    return {
+      headline,
+      subline: 'Demo Mode runs in temporary memory — your real saved campaign is untouched.',
+      storageLabel: 'Temporary Demo Mode session (not saved to device)',
+      savesLabel: 'Demo Mode — real saves untouched',
+      compactSummary: 'Demo Mode · Temporary session',
+      snapshotsLabel: '0 demo snapshots',
+      storagePersistence: 'unsupported',
+      storageProtectionLabel: 'Temporary session',
+      offlineNote:
+        'Demo Mode runs in temporary memory — exit Demo Mode to return to your saved campaign.',
+      hasLocalData: false,
+    };
+  }
 
   const hasLocalData =
     hasLoadedSave ||
@@ -162,12 +185,25 @@ export function buildLocalCacheStatusSummary(
  * Reads lightweight local IndexedDB counts plus StorageManager byte estimates
  * and persistent-storage status.
  */
-export async function readLocalCacheDiagnostics(): Promise<{
+export async function readLocalCacheDiagnostics(options?: { isDemoMode?: boolean }): Promise<{
   cacheStats: SaveCacheStats;
   storageUsageBytes: number | null;
   storageQuotaBytes: number | null;
   storagePersistence: StoragePersistenceStatus;
 }> {
+  if (options?.isDemoMode || isDemoSessionStorageActive()) {
+    return {
+      cacheStats: {
+        cachedSavesCount: 0,
+        cachedBriefingsCount: 0,
+        snapshotPointsCount: 0,
+        indexedDbAvailable: false,
+      },
+      storageUsageBytes: null,
+      storageQuotaBytes: null,
+      storagePersistence: 'unsupported',
+    };
+  }
   const [cacheStats, estimate, storagePersistence] = await Promise.all([
     import('../services/saveCache')
       .then(({ getSaveCacheStats }) => getSaveCacheStats())

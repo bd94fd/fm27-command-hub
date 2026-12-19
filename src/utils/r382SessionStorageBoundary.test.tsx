@@ -21,7 +21,15 @@ import {
   render,
   type ComponentTestHarness,
 } from '../test/domTestHarness';
-import { createMemoryStorage, isMemoryStorage, resolveBrowserStorage } from './browserStorage';
+import {
+  activateDemoSessionStorage,
+  createMemoryStorage,
+  deactivateDemoSessionStorage,
+  isDemoSessionStorageActive,
+  isMemoryStorage,
+  resolveBrowserStorage,
+  resolvePersistentBrowserStorage,
+} from './browserStorage';
 import { resolveClubKey } from './clubKey';
 import { WorkspaceSessionProvider, useWorkspaceSession } from '../context/WorkspaceSessionContext';
 import { CompareTrayProvider, useCompareTray } from '../context/CompareTrayContext';
@@ -37,6 +45,24 @@ import { EngineTab } from '../components/player-detail/EngineTab';
 import { SaveSnapshotDiffPanel } from '../components/SaveSnapshotDiffPanel';
 import { Fm27BinaryCalibrationLab } from '../components/Fm27BinaryCalibrationLab';
 import { CalibrationGovernanceTab } from '../components/calibration/CalibrationGovernanceTab';
+import { MobileMoreSheet } from '../components/MobileMoreSheet';
+import { clearAllBrowserStorage, runClearAllData } from '../hooks/clearAllDataRuntime';
+import { useClearAllData } from '../hooks/useClearAllData';
+import { buildLocalCacheStatusSummary, readLocalCacheDiagnostics } from './mobileNavHelpers';
+import {
+  FM27_FIRST_TASKS_DISMISSED_KEY,
+  persistFirstTasksDismissed,
+  readFirstTasksDismissed,
+} from './onboardingCopy';
+import {
+  RECENT_VIEWS_KEY,
+  VIEW_PREFS_KEY,
+  browserViewStorage,
+  readRecentViews,
+  readViewPreference,
+  writeRecentViews,
+  writeViewPreference,
+} from './viewPreferences';
 import { createSnapshotHistoryStorageAdapter } from '../services/snapshotHistoryStorage';
 import {
   SNAPSHOT_HISTORY_STORE,
@@ -1399,10 +1425,10 @@ describe('R382: session-scoped storage boundary and unified transition reset', (
   test('R425: CommandHubApp handleExitDemoMode rehydrates saved campaign with pause/toast guards and handleExitDemoForRealImport cancels pending restore', () => {
     const appSource = readRepoFile('src/CommandHubApp.tsx');
 
-    // Shared Demo Mode cleanup clears Demo Mode state, restores scouting targets, and resets transient state
+    // Shared Demo Mode cleanup clears Demo Mode state, restores scouting targets from persistent storage, and resets transient state
     assert.match(
       appSource,
-      /const clearDemoModeWorkspace = useCallback\(\(\) => \{[\s\S]*?exitDemoMode\(\);[\s\S]*?setTrackedTargets\(loadTrackedScoutTargets\(\)\);[\s\S]*?resetTransientWorkspaceState\(\);/,
+      /const clearDemoModeWorkspace = useCallback\(\(\) => \{[\s\S]*?const persistentStorage = resolvePersistentBrowserStorage\(\);[\s\S]*?exitDemoMode\(\);[\s\S]*?setTrackedTargets\(loadTrackedScoutTargets\(persistentStorage\)\);[\s\S]*?resetTransientWorkspaceState\(\);/,
     );
 
     // handleExitDemoForRealImport stays dedicated to real imports and cancels any earlier exit read
@@ -2655,5 +2681,502 @@ describe('R382: session-scoped storage boundary and unified transition reset', (
     });
     assert.equal(nullLive.includes('R553 Real Secret Playbook'), false);
     assert.equal(nullLive.includes('R553 Demo Safe Playbook'), false);
+  });
+
+  test('R571: active-session storage facade isolates resolveBrowserStorage and browserViewStorage under StrictMode and cleans up deterministically', () => {
+    const realStorage = resolvePersistentBrowserStorage();
+    assert.ok(realStorage);
+    assert.equal(isDemoSessionStorageActive(), false);
+
+    // Seed real pre-demo preferences, recent views, Club DNA, agent quotes, and custom playbook
+    writeViewPreference(realStorage, 'squadView', 'analytics');
+    writeRecentViews(realStorage, [{ href: '?tab=squad', label: 'Squad', visitedAt: 100 }]);
+    realStorage.setItem(
+      DNA_STORAGE_KEY,
+      JSON.stringify({
+        physicalIntensity: 60,
+        technicalSecurity: 20,
+        tacticalDiscipline: 10,
+        aerialDominance: 10,
+      }),
+    );
+    writeShortlistAgentQuotes(
+      {
+        '57101': {
+          targetUid: 57101,
+          interest: 'interested',
+          dealType: 'permanent',
+          quotedWagePw: 42000,
+          quotedFee: 8_500_000,
+          updatedAt: '2027-03-01',
+        },
+      },
+      realStorage,
+    );
+    writePersonalPlaybookStore(
+      {
+        activePlaybookId: 'r571-real-pb',
+        customPlaybooks: [
+          {
+            id: 'r571-real-pb',
+            name: 'R571 Real Secret Playbook',
+            subtitle: 'Real',
+            source: 'custom',
+            preferredShape: '4-3-3 DM Wide',
+            playingStyle: 'Control',
+            clubAims: 'Win league',
+            recruitmentPhilosophy: 'U23',
+            nonNegotiables: ['Press high'],
+            rules: [],
+            updatedAt: '2027-03-01',
+          },
+        ],
+      },
+      realStorage,
+    );
+
+    const snapshotBefore = {
+      viewPrefs: realStorage.getItem(VIEW_PREFS_KEY),
+      recentViews: realStorage.getItem(RECENT_VIEWS_KEY),
+      dna: realStorage.getItem(DNA_STORAGE_KEY),
+      quotes: realStorage.getItem(SHORTLIST_AGENT_QUOTES_KEY),
+      playbook: realStorage.getItem(PERSONAL_PLAYBOOK_STORAGE_KEY),
+    };
+
+    const Probe: React.FC = () => {
+      const session = useWorkspaceSession();
+      const resolved = resolveBrowserStorage();
+      const activeView = readViewPreference(browserViewStorage(), 'squadView') ?? 'overview';
+      const activePlaybook = readPersonalPlaybookStore().activePlaybookId;
+      const activeQuotesCount = Object.keys(readShortlistAgentQuotes()).length;
+      const activeDna = loadPersistedClubDnaWeights();
+      return (
+        <div>
+          <span data-testid="same-adapter">{String(resolved === session.storage)}</span>
+          <span data-testid="is-demo-active">{String(isDemoSessionStorageActive())}</span>
+          <span data-testid="squad-view">{activeView}</span>
+          <span data-testid="playbook-id">{activePlaybook}</span>
+          <span data-testid="quotes-count">{String(activeQuotesCount)}</span>
+          <span data-testid="dna-physical">{String(activeDna.physicalIntensity)}</span>
+        </div>
+      );
+    };
+
+    const view = render(
+      <React.StrictMode>
+        <WorkspaceSessionProvider
+          isDemoMode={true}
+          clubKey="club:fc-northbridge"
+          sessionResetNonce={1}
+        >
+          <Probe />
+        </WorkspaceSessionProvider>
+      </React.StrictMode>,
+    );
+
+    assert.equal(view.getByTestId('same-adapter').textContent, 'true');
+    assert.equal(view.getByTestId('is-demo-active').textContent, 'true');
+    assert.equal(view.getByTestId('squad-view').textContent, 'overview');
+    assert.notEqual(view.getByTestId('playbook-id').textContent, 'r571-real-pb');
+    assert.equal(view.getByTestId('quotes-count').textContent, '0');
+    assert.equal(
+      view.getByTestId('dna-physical').textContent,
+      String(DEFAULT_CLUB_DNA_WEIGHTS.physicalIntensity),
+    );
+
+    // Mutations through browserViewStorage() stay isolated in Demo Mode memory
+    writeViewPreference(browserViewStorage(), 'squadView', 'training');
+    writeRecentViews(browserViewStorage(), [
+      { href: '?tab=matches', label: 'Matches', visitedAt: 200 },
+    ]);
+    assert.equal(readViewPreference(browserViewStorage(), 'squadView'), 'training');
+    assert.equal(readRecentViews(browserViewStorage())[0]?.href, '?tab=matches');
+
+    // Real localStorage is completely untouched
+    assert.equal(realStorage.getItem(VIEW_PREFS_KEY), snapshotBefore.viewPrefs);
+    assert.equal(realStorage.getItem(RECENT_VIEWS_KEY), snapshotBefore.recentViews);
+    assert.equal(realStorage.getItem(DNA_STORAGE_KEY), snapshotBefore.dna);
+    assert.equal(realStorage.getItem(SHORTLIST_AGENT_QUOTES_KEY), snapshotBefore.quotes);
+    assert.equal(realStorage.getItem(PERSONAL_PLAYBOOK_STORAGE_KEY), snapshotBefore.playbook);
+
+    // Exiting Demo Mode restores persistent storage immediately
+    view.rerender(
+      <React.StrictMode>
+        <WorkspaceSessionProvider isDemoMode={false} clubKey="club:real-fc" sessionResetNonce={2}>
+          <Probe />
+        </WorkspaceSessionProvider>
+      </React.StrictMode>,
+    );
+
+    assert.equal(isDemoSessionStorageActive(), false);
+    assert.equal(resolveBrowserStorage(), realStorage);
+    assert.equal(view.getByTestId('squad-view').textContent, 'analytics');
+    assert.equal(view.getByTestId('playbook-id').textContent, 'r571-real-pb');
+    assert.equal(view.getByTestId('quotes-count').textContent, '1');
+    assert.equal(view.getByTestId('dna-physical').textContent, '60');
+
+    // Re-enter Demo Mode and unmount directly: scope must clean up deterministically
+    view.rerender(
+      <React.StrictMode>
+        <WorkspaceSessionProvider
+          isDemoMode={true}
+          clubKey="club:fc-northbridge"
+          sessionResetNonce={3}
+        >
+          <Probe />
+        </WorkspaceSessionProvider>
+      </React.StrictMode>,
+    );
+    assert.equal(isDemoSessionStorageActive(), true);
+    view.unmount();
+    assert.equal(isDemoSessionStorageActive(), false);
+    assert.equal(resolveBrowserStorage(), realStorage);
+  });
+
+  test('R571: clearAllBrowserStorage, runClearAllData, and useClearAllData return early during Demo Mode without touching real storage', async () => {
+    const realStorage = resolvePersistentBrowserStorage();
+    assert.ok(realStorage);
+    realStorage.setItem(VIEW_PREFS_KEY, JSON.stringify({ squadView: 'analytics' }));
+    persistFirstTasksDismissed(realStorage);
+
+    let clearCalls = 0;
+    const ClearProbe: React.FC = () => {
+      const clearHook = useClearAllData({
+        isDemoMode: true,
+        pauseAutosave: () => {
+          clearCalls += 1;
+        },
+        cancelPendingRestore: () => {
+          clearCalls += 1;
+        },
+        resumeAutosave: () => {
+          clearCalls += 1;
+        },
+        onCleared: () => {
+          clearCalls += 1;
+        },
+        onResetNonce: () => {
+          clearCalls += 1;
+        },
+        showToast: () => {
+          clearCalls += 1;
+        },
+      });
+      return (
+        <div>
+          <span data-testid="clear-armed">{String(clearHook.confirmResetPending)}</span>
+          <button
+            type="button"
+            onClick={() => {
+              void clearHook.requestClear();
+            }}
+          >
+            Trigger Clear
+          </button>
+        </div>
+      );
+    };
+
+    const view = render(
+      <WorkspaceSessionProvider
+        isDemoMode={true}
+        clubKey="club:fc-northbridge"
+        sessionResetNonce={1}
+      >
+        <ClearProbe />
+      </WorkspaceSessionProvider>,
+    );
+
+    // Double-press requestClear during Demo Mode must not arm or clear
+    fireEvent.click(view.getByRole('button', { name: 'Trigger Clear' }));
+    fireEvent.click(view.getByRole('button', { name: 'Trigger Clear' }));
+    assert.equal(view.getByTestId('clear-armed').textContent, 'false');
+    assert.equal(clearCalls, 0);
+
+    // Direct calls to clearAllBrowserStorage and runClearAllData also return early
+    let runtimeWipeCalls = 0;
+    await clearAllBrowserStorage({
+      pauseAutosave: () => {
+        runtimeWipeCalls += 1;
+      },
+      clearPersisted: async () => {
+        runtimeWipeCalls += 1;
+      },
+      clearSaveCache: async () => {
+        runtimeWipeCalls += 1;
+      },
+    });
+    const ran = await runClearAllData(
+      {
+        pauseAutosave: () => {
+          runtimeWipeCalls += 1;
+        },
+        cancelPendingRestore: () => {
+          runtimeWipeCalls += 1;
+        },
+        resumeAutosave: () => {
+          runtimeWipeCalls += 1;
+        },
+        onCleared: () => {
+          runtimeWipeCalls += 1;
+        },
+        onResetNonce: () => {
+          runtimeWipeCalls += 1;
+        },
+        showToast: () => {
+          runtimeWipeCalls += 1;
+        },
+      },
+      {
+        clearPersisted: async () => {
+          runtimeWipeCalls += 1;
+        },
+      },
+    );
+    assert.equal(ran, false);
+    assert.equal(runtimeWipeCalls, 0);
+    assert.equal(realStorage.getItem(VIEW_PREFS_KEY), JSON.stringify({ squadView: 'analytics' }));
+    assert.equal(realStorage.getItem(FM27_FIRST_TASKS_DISMISSED_KEY), '1');
+
+    view.unmount();
+    assert.equal(isDemoSessionStorageActive(), false);
+  });
+
+  test('R571: MobileMoreSheet and readLocalCacheDiagnostics skip IndexedDB queries and hide Clear Saved Data during Demo Mode', async () => {
+    let idbOpenCalls = 0;
+    let estimateCalls = 0;
+    const originalIndexedDb = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB');
+    const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      value: {
+        open: () => {
+          idbOpenCalls += 1;
+          throw new Error('IndexedDB must not be opened during Demo Mode');
+        },
+      },
+    });
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      value: {
+        userAgent: 'TestBrowser',
+        storage: {
+          estimate: async () => {
+            estimateCalls += 1;
+            return { usage: 5_000_000, quota: 50_000_000 };
+          },
+          persisted: async () => true,
+        },
+      },
+    });
+
+    try {
+      const token = Symbol('r571-mobile-diag-test');
+      activateDemoSessionStorage(token, createMemoryStorage());
+      try {
+        const diag = await readLocalCacheDiagnostics();
+        assert.equal(diag.cacheStats.cachedSavesCount, 0);
+        assert.equal(diag.cacheStats.indexedDbAvailable, false);
+        assert.equal(diag.storageUsageBytes, null);
+        assert.equal(idbOpenCalls, 0);
+        assert.equal(estimateCalls, 0);
+      } finally {
+        deactivateDemoSessionStorage(token);
+      }
+
+      const demoSummary = buildLocalCacheStatusSummary({
+        hasLoadedSave: true,
+        clubName: 'FC Northbridge',
+        saveDate: '15 Feb 2027',
+        playersCount: 25,
+        matchesCount: 10,
+        staffCount: 8,
+        isOnline: true,
+        isRestoredFromMemory: false,
+        isDemoMode: true,
+        cacheStats: {
+          cachedSavesCount: 3,
+          cachedBriefingsCount: 2,
+          snapshotPointsCount: 4,
+          indexedDbAvailable: true,
+        },
+        storageUsageBytes: 1024,
+        storageQuotaBytes: 4096,
+      });
+      assert.equal(demoSummary.hasLocalData, false);
+      assert.match(demoSummary.compactSummary, /Demo Mode/i);
+
+      let resetMemoryCalls = 0;
+      const view = render(
+        <WorkspaceSessionProvider
+          isDemoMode={true}
+          clubKey="club:fc-northbridge"
+          sessionResetNonce={1}
+        >
+          <MobileMoreSheet
+            isOpen={true}
+            onClose={() => {}}
+            activeTab="sync"
+            onSelectSecondaryTab={() => {}}
+            onOpenKnowledgeBase={() => {}}
+            matchesCount={12}
+            staffCount={8}
+            playersCount={25}
+            hasLoadedSave={true}
+            hasBackupableData={true}
+            isDemoMode={true}
+            usageSignalsEnabled={false}
+            onToggleUsageSignals={() => {}}
+            clubName="FC Northbridge"
+            saveDate="15 Feb 2027"
+            isOnline={true}
+            isRestoredFromMemory={false}
+            isInstalled={false}
+            canPromptInstall={false}
+            isIosSafari={false}
+            updateAvailable={false}
+            onPromptInstall={() => {}}
+            onApplyUpdate={() => {}}
+            onExportBackup={() => {}}
+            onOpenShare={() => {}}
+            onRequestRestore={() => {}}
+            confirmResetPending={false}
+            onResetMemory={() => {
+              resetMemoryCalls += 1;
+            }}
+          />
+        </WorkspaceSessionProvider>,
+      );
+
+      assert.equal(view.queryByText(/Clear Saved Data/i), null);
+      assert.ok(view.getByText(/Demo Mode · Temporary session/i));
+      assert.equal(idbOpenCalls, 0);
+      assert.equal(estimateCalls, 0);
+      assert.equal(resetMemoryCalls, 0);
+      view.unmount();
+    } finally {
+      if (originalIndexedDb) {
+        Object.defineProperty(globalThis, 'indexedDB', originalIndexedDb);
+      } else {
+        Reflect.deleteProperty(globalThis, 'indexedDB');
+      }
+      if (originalNavigator) {
+        Object.defineProperty(globalThis, 'navigator', originalNavigator);
+      } else {
+        Reflect.deleteProperty(globalThis, 'navigator');
+      }
+    }
+  });
+
+  test('R571: AutoSyncWorkspace preserves real fm27_first_tasks_dismissed_v1 across Demo Mode entry and exit', () => {
+    const realStorage = resolvePersistentBrowserStorage();
+    assert.ok(realStorage);
+    persistFirstTasksDismissed(realStorage);
+    assert.equal(readFirstTasksDismissed(realStorage), true);
+
+    const demoPlayer = makePlayerRecord({ id: 'p-demo-571', name: 'Demo Striker', age: 21 });
+    const baseProps = {
+      players: [demoPlayer],
+      staff: [],
+      matches: [],
+      currentSaveDate: '15 Feb 2027',
+      clubName: 'Real FC',
+      hydratedFmSave: null,
+      onAddMatch: () => {},
+      onNavigate: () => {},
+    };
+
+    const view = render(
+      <WorkspaceSessionProvider isDemoMode={false} clubKey="club:real-fc" sessionResetNonce={0}>
+        <AutoSyncWorkspace {...baseProps} isDemoMode={false} snapshotResetNonce={0} />
+      </WorkspaceSessionProvider>,
+    );
+
+    assert.equal(view.queryByText('Start with your squad'), null);
+    assert.equal(realStorage.getItem(FM27_FIRST_TASKS_DISMISSED_KEY), '1');
+
+    // Enter Demo Mode (increments snapshotResetNonce)
+    view.rerender(
+      <WorkspaceSessionProvider
+        isDemoMode={true}
+        clubKey="club:fc-northbridge"
+        sessionResetNonce={1}
+      >
+        <AutoSyncWorkspace
+          {...baseProps}
+          clubName="FC Northbridge"
+          isDemoMode={true}
+          snapshotResetNonce={1}
+        />
+      </WorkspaceSessionProvider>,
+    );
+
+    // Real onboarding dismissal must remain intact in window.localStorage
+    assert.equal(realStorage.getItem(FM27_FIRST_TASKS_DISMISSED_KEY), '1');
+
+    // Dismissing quick-start tasks inside Demo Mode only writes to Demo Mode memory storage
+    const dismissBtn = view.queryByLabelText('Dismiss quick-start tasks');
+    if (dismissBtn) {
+      fireEvent.click(dismissBtn);
+    }
+    assert.equal(realStorage.getItem(FM27_FIRST_TASKS_DISMISSED_KEY), '1');
+
+    // Exit Demo Mode (increments snapshotResetNonce again)
+    view.rerender(
+      <WorkspaceSessionProvider isDemoMode={false} clubKey="club:real-fc" sessionResetNonce={2}>
+        <AutoSyncWorkspace {...baseProps} isDemoMode={false} snapshotResetNonce={2} />
+      </WorkspaceSessionProvider>,
+    );
+
+    assert.equal(realStorage.getItem(FM27_FIRST_TASKS_DISMISSED_KEY), '1');
+    assert.equal(view.queryByText('Start with your squad'), null);
+  });
+
+  test('R571: AppMainContent wires session-scoped dependencies for syncPlaybookSummary and loadedPlaybookRules', () => {
+    const mainSource = readRepoFile('src/components/shell/AppMainContent.tsx');
+    assert.match(mainSource, /useWorkspaceSession\(\)/);
+    assert.match(
+      mainSource,
+      /const syncPlaybookSummary = useMemo<string \| null>\(\(\) => \{[\s\S]*?readPersonalPlaybookStore\(sessionStorage\)[\s\S]*?\}, \[sessionStorage, sessionDemoMode, sessionResetNonce\]\);/,
+    );
+    assert.match(
+      mainSource,
+      /setLoadedPlaybookRules\(null\);[\s\S]*?readPersonalPlaybookStore\(sessionStorage\)[\s\S]*?getActivePlaybook\(store\)[\s\S]*?\}, \[activeTab, sessionStorage, sessionDemoMode, sessionResetNonce\]\);/,
+    );
+  });
+
+  test('R571: rejects direct window.localStorage or globalThis.localStorage access outside src/utils/browserStorage.ts', () => {
+    const srcDir = path.join(ROOT, 'src');
+    const violations: string[] = [];
+
+    function walk(dir: string): void {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const fullPath = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          if (entry.name === 'test') continue;
+          walk(fullPath);
+          continue;
+        }
+        if (!/\.(?:ts|tsx)$/.test(entry.name)) continue;
+        if (/\.test\.(?:ts|tsx)$/.test(entry.name)) continue;
+        const relPath = path.relative(ROOT, fullPath).replaceAll(path.sep, '/');
+        if (relPath === 'src/utils/browserStorage.ts') continue;
+        const content = fs.readFileSync(fullPath, 'utf8');
+        const stripped = content
+          .replace(/\/\*[\s\S]*?\*\//g, '')
+          .replace(/(^|[^:])\/\/.*$/gm, '$1');
+        if (/\b(?:window|globalThis)\.localStorage\b/.test(stripped)) {
+          violations.push(relPath);
+        }
+      }
+    }
+
+    walk(srcDir);
+    assert.deepEqual(
+      violations,
+      [],
+      `Direct window.localStorage / globalThis.localStorage access is forbidden outside src/utils/browserStorage.ts: ${violations.join(', ')}`,
+    );
   });
 });
