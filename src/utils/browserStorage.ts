@@ -115,6 +115,17 @@ export function isDemoSessionStorageActive(): boolean {
   return activeDemoSessionStack.length > 0;
 }
 
+function resolveBrowserGlobal<T>(key: 'localStorage' | 'indexedDB'): T | null {
+  try {
+    return ((typeof window !== 'undefined' && window[key]) ||
+      (typeof globalThis !== 'undefined' && globalThis[key]) ||
+      null) as unknown as T | null;
+  } catch {
+    // Private browsing, blocked storage, or SecurityError from a storage getter.
+    return null;
+  }
+}
+
 /**
  * Resolves real persistent browser `localStorage` inside a single `try/catch` guard,
  * bypassing any active Demo Mode storage scope.
@@ -122,21 +133,15 @@ export function isDemoSessionStorageActive(): boolean {
  * restoring real state on Demo Mode exit) and real persistence/backup services.
  */
 export function resolvePersistentBrowserStorage(): StorageLike | null {
-  try {
-    if (typeof window !== 'undefined' && window.localStorage) {
-      return window.localStorage;
-    }
-    if (
-      typeof globalThis !== 'undefined' &&
-      'localStorage' in globalThis &&
-      globalThis.localStorage
-    ) {
-      return globalThis.localStorage;
-    }
-  } catch {
-    // Private browsing, blocked storage, or SecurityError from a storage getter.
-  }
-  return null;
+  return resolveBrowserGlobal<StorageLike>('localStorage');
+}
+
+/**
+ * Resolves the browser `indexedDB` factory inside a single `try/catch` guard,
+ * returning `null` when unavailable or blocked by a throwing `SecurityError` getter.
+ */
+export function resolveIndexedDbFactory(): IDBFactory | null {
+  return resolveBrowserGlobal<IDBFactory>('indexedDB');
 }
 
 /**

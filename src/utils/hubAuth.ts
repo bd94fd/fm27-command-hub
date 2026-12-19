@@ -7,6 +7,8 @@
  * coalesced requests.
  */
 
+import { resolveBrowserStorage } from './browserStorage';
+
 export const HUB_TOKEN_STORAGE_KEY = 'fm27_hub_access_token_v1';
 
 export interface HubTokenPromptContext {
@@ -39,9 +41,10 @@ export function registerHubTokenRequester(requester: HubTokenRequester | null): 
 }
 
 export function readStoredHubToken(): string | null {
-  if (typeof localStorage === 'undefined') return null;
+  const storage = resolveBrowserStorage();
+  if (!storage) return null;
   try {
-    const stored = localStorage.getItem(HUB_TOKEN_STORAGE_KEY);
+    const stored = storage.getItem(HUB_TOKEN_STORAGE_KEY);
     return stored && stored.trim() ? stored.trim() : null;
   } catch {
     return null;
@@ -50,12 +53,13 @@ export function readStoredHubToken(): string | null {
 
 export function storeHubToken(token: string | null): void {
   lastSubmissionRejected = false;
-  if (typeof localStorage === 'undefined') return;
+  const storage = resolveBrowserStorage();
+  if (!storage) return;
   try {
     if (token && token.trim()) {
-      localStorage.setItem(HUB_TOKEN_STORAGE_KEY, token.trim());
+      storage.setItem(HUB_TOKEN_STORAGE_KEY, token.trim());
     } else {
-      localStorage.removeItem(HUB_TOKEN_STORAGE_KEY);
+      storage.removeItem(HUB_TOKEN_STORAGE_KEY);
     }
   } catch {
     // A blocked localStorage only costs the user a prompt on the next request.

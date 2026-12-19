@@ -6,6 +6,7 @@
 import { type ErrorInfo, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { AlertTriangle, Check, ClipboardCopy, RefreshCw, RotateCcw, X } from 'lucide-react';
 import { clearAllBrowserStorage } from '../hooks/clearAllDataRuntime';
+import { clearCoreLocalStorageFallback } from '../services/fmStorage';
 import { parseShareToken } from '../hooks/useShareSummary';
 import {
   buildErrorReport,
@@ -399,12 +400,7 @@ export function AppErrorBoundaryFallback({
         cancelPendingRestore: onCancelPendingRestore,
       });
     } catch {
-      try {
-        const { clearAllCompanionStores } = await import('../services/companionStores');
-        clearAllCompanionStores();
-      } catch {
-        // ignore storage errors
-      }
+      clearCoreLocalStorageFallback();
     }
     setIsResetting(false);
     onResetComplete();

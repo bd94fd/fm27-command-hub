@@ -4,6 +4,7 @@
  */
 
 import { useCallback, useRef, useState } from 'react';
+import { clearCoreLocalStorageFallback } from '../services/fmStorage';
 import { isDemoSessionStorageActive } from '../utils/browserStorage';
 import { useInlineConfirm, type InlineConfirmCancelOptions } from './useInlineConfirm';
 import type {
@@ -28,6 +29,7 @@ export function useClearAllData({
   onCleared,
   onResetNonce,
   showToast,
+  loadClearRuntime,
 }: ClearAllDataOptions) {
   const inlineConfirm = useInlineConfirm({
     armedMessage:
@@ -66,7 +68,9 @@ export function useClearAllData({
     setIsClearing(true);
     inlineConfirm.complete('All saved data cleared.');
     try {
-      const { runClearAllData } = await import('./clearAllDataRuntime');
+      const { runClearAllData } = await (loadClearRuntime
+        ? loadClearRuntime()
+        : import('./clearAllDataRuntime'));
       await runClearAllData({
         isDemoMode,
         pauseAutosave,
@@ -76,6 +80,12 @@ export function useClearAllData({
         onResetNonce,
         showToast,
       });
+    } catch {
+      pauseAutosave();
+      cancelPendingRestore();
+      clearCoreLocalStorageFallback();
+      resumeAutosave();
+      showToast('Could not clear saved data. Please try again.', 'error');
     } finally {
       clearingRef.current = false;
       setIsClearing(false);

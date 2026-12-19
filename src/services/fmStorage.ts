@@ -18,6 +18,7 @@ import type { WeeklyTrainingDay, WeeklyTrainingSlot } from '../utils/trainingPla
 import {
   isMemoryStorage,
   resolveBrowserStorage,
+  resolveIndexedDbFactory,
   resolvePersistentBrowserStorage,
   writeJsonStorage,
   type ReadonlyStorage,
@@ -42,10 +43,37 @@ function notifyCrossTab(
 export const FM27_STORAGE_KEY = 'fm27_command_hub_state_v1';
 export const FM27_STORAGE_META_KEY = 'fm27_command_hub_state_meta_v1';
 export const FM27_HYDRATED_SAVE_KEY = 'fm27_command_hub_hydrated_save_v1';
-const FM27_PREVIOUS_KEY = 'fm27_command_hub_prev_snapshot_v1';
 export const FM27_TRACKED_TARGETS_KEY = 'fm27_command_hub_tracked_targets_v1';
 export const FM27_IMPORTED_SCOUTING_TARGETS_KEY = 'fm27_imported_scouting_targets_v1';
-const FM27_SHORTLIST_FILTER_PRESETS_KEY = 'fm27_shortlist_filter_presets_v1';
+export const CROSS_TAB_IDB_BEACON_STORAGE_KEYS = [
+  'fm27_cross_tab_beacon_snapshot_history_v1',
+  'fm27_cross_tab_beacon_chronicle_chapters_v1',
+] as const;
+const CORE_RESET_STORAGE_KEYS = [
+  FM27_STORAGE_KEY,
+  FM27_STORAGE_META_KEY,
+  'fm27_command_hub_prev_snapshot_v1',
+  FM27_TRACKED_TARGETS_KEY,
+  FM27_IMPORTED_SCOUTING_TARGETS_KEY,
+  'fm27_shortlist_filter_presets_v1',
+  ...CROSS_TAB_IDB_BEACON_STORAGE_KEYS,
+] as const;
+
+/** Zero-import synchronous fallback sweep for offline reset / error-boundary recovery. */
+export function clearCoreLocalStorageFallback(
+  keys: readonly string[] = CORE_RESET_STORAGE_KEYS,
+): void {
+  const storage = resolvePersistentBrowserStorage();
+  if (!storage) return;
+  for (const key of keys) {
+    try {
+      storage.removeItem(key);
+    } catch {
+      // Ignore blocked or read-only storage errors during best-effort cleanup.
+    }
+  }
+}
+
 export const CURRENT_SCHEMA_VERSION = 3;
 
 export interface PersistedCustomSlot {
@@ -878,12 +906,7 @@ export async function savePersistedFmState(
     };
   };
 
-  let hasIndexedDb = false;
-  try {
-    hasIndexedDb = Boolean('indexedDB' in window && window.indexedDB);
-  } catch {
-    hasIndexedDb = false;
-  }
+  const hasIndexedDb = Boolean(resolveIndexedDbFactory());
 
   const useCompactShellOnly = hasIndexedDb && Boolean(state.hydratedFmSave);
 
@@ -1016,10 +1039,7 @@ let lastPersistedHydratedRef: HydratedSaveState | null | undefined = undefined;
 const fm27IdbConnection = createIndexedDbConnectionManager({
   dbName: IDB_DB_NAME,
   version: 1,
-  getFactory: () =>
-    typeof window === 'undefined' || !('indexedDB' in window) || !window.indexedDB
-      ? null
-      : window.indexedDB,
+  getFactory: resolveIndexedDbFactory,
   onFactoryReset: () => {
     lastPersistedHydratedRef = undefined;
   },
@@ -1327,14 +1347,7 @@ export async function clearPersistedFmState(): Promise<void> {
   const storage = resolvePersistentBrowserStorage();
   if (storage) {
     try {
-      for (const key of [
-        FM27_STORAGE_KEY,
-        FM27_STORAGE_META_KEY,
-        FM27_PREVIOUS_KEY,
-        FM27_TRACKED_TARGETS_KEY,
-        FM27_IMPORTED_SCOUTING_TARGETS_KEY,
-        FM27_SHORTLIST_FILTER_PRESETS_KEY,
-      ]) {
+      for (const key of CORE_RESET_STORAGE_KEYS) {
         storage.removeItem(key);
       }
     } catch (err) {

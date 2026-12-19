@@ -9,6 +9,7 @@
  * `saveCache.ts`, which owns the keys, the snapshot history and the stats.
  */
 
+import { resolveIndexedDbFactory } from '../utils/browserStorage';
 import { createIndexedDbConnectionManager, isInvalidStateError } from './indexedDbConnection';
 
 export { isInvalidStateError };
@@ -70,7 +71,7 @@ function ensureStoreWithTimestampIndex(
 const saveCacheIdbConnection = createIndexedDbConnectionManager({
   dbName: SAVE_CACHE_DB_NAME,
   version: SAVE_CACHE_DB_VERSION,
-  getFactory: () => (typeof indexedDB !== 'undefined' ? indexedDB : null),
+  getFactory: resolveIndexedDbFactory,
   onUpgradeNeeded: (db, upgradeTx) => {
     ensureStoreWithTimestampIndex(
       db,

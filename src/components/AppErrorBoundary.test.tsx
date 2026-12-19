@@ -353,4 +353,23 @@ describe('AppErrorBoundary interactive component tests', () => {
     assert.equal(harness.document.body.style.overflow, '');
     assert.equal(harness.document.activeElement, opener);
   });
+
+  test('R575: AppErrorBoundaryFallback uses zero-import core fallback instead of dynamic companionStores import', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const source = fs.readFileSync(
+      path.resolve(import.meta.dirname, 'AppErrorBoundaryFallback.tsx'),
+      'utf8',
+    );
+    assert.equal(
+      source.includes("import('../services/companionStores')"),
+      false,
+      'AppErrorBoundaryFallback must not perform a secondary dynamic import of companionStores on reset fallback',
+    );
+    assert.equal(
+      source.includes('clearCoreLocalStorageFallback()'),
+      true,
+      'AppErrorBoundaryFallback must invoke zero-import clearCoreLocalStorageFallback() in its catch block',
+    );
+  });
 });
