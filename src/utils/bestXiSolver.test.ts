@@ -1047,7 +1047,7 @@ test('R229: role-only customSlots helpers ignore playerId edits and react to ipR
   assert.deepEqual(parseRoleOnlyCustomSlotsKey(''), []);
 });
 
-test('R517: all 44 built-in FORMATION_PRESETS slots assign catalog-backed, position-eligible IP and OOP roles', () => {
+test('R517: all 77 built-in FORMATION_PRESETS slots assign catalog-backed, position-eligible IP and OOP roles', () => {
   const ipByName = new Map(IN_POSSESSION_ROLES.map((r) => [r.name, r]));
   const oopByName = new Map(OUT_OF_POSSESSION_ROLES.map((r) => [r.name, r]));
 
@@ -1084,7 +1084,7 @@ test('R517: all 44 built-in FORMATION_PRESETS slots assign catalog-backed, posit
     }
   }
 
-  assert.equal(totalSlots, 44, 'Expected 44 total slots across all 4 built-in formation presets');
+  assert.equal(totalSlots, 77, 'Expected 77 total slots across all 7 built-in formation presets');
 
   // Verify specific R517 preset alignments
   const mcr442 = FORMATION_PRESETS['4-4-2'].find((s) => s.slotId === 'MCR');

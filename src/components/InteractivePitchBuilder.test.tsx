@@ -31,13 +31,15 @@ interface HarnessStateSnapshot {
 function StatefulPitchBuilder({
   initialShape = '4-3-3 DM Wide',
   initialCustomSlots = [],
+  initialPlayers,
   onSnapshot,
 }: {
   initialShape?: FormationPresetKey;
   initialCustomSlots?: PersistedCustomSlot[];
+  initialPlayers?: ReturnType<typeof makeComponentSquad>;
   onSnapshot: (snapshot: HarnessStateSnapshot) => void;
 }) {
-  const [players] = useState(() => makeComponentSquad());
+  const [players] = useState(() => initialPlayers ?? makeComponentSquad());
   const [activeShape, setActiveShape] = useState<FormationPresetKey>(initialShape);
   const [customSlots, setCustomSlots] = useState<PersistedCustomSlot[]>(initialCustomSlots);
   const [applyToAnalystOnly, setApplyToAnalystOnly] = useState(false);
@@ -728,5 +730,112 @@ describe('InteractivePitchBuilder interactive DOM tests (R410)', () => {
       'Box-to-Box Midfielder',
       'Box-to-Box Playmaker',
     ]);
+  });
+
+  test('R520: keeps Formation Fit & Retraining drawer collapsed by default, ranks all 7 shapes, applies selected shape, and switches to Retraining Audit', () => {
+    const squad = makeComponentSquad();
+    const retrainSquad = squad.map((player, index) =>
+      index === 1
+        ? {
+            ...player,
+            position: 'AM (R)',
+            positionRatings: { AMR: 20, DC: 5 },
+            attributes: {
+              ...player.attributes,
+              crossing: 7,
+              dribbling: 7,
+              pace: 8,
+              acceleration: 8,
+              offTheBall: 8,
+              technique: 8,
+              agility: 8,
+              flair: 7,
+              tackling: 18,
+              marking: 18,
+              heading: 17,
+              positioning: 18,
+              jumpingReach: 17,
+              strength: 17,
+              concentration: 17,
+              bravery: 17,
+              decisions: 17,
+              composure: 16,
+              anticipation: 17,
+            },
+          }
+        : player,
+    );
+
+    const snapshots: HarnessStateSnapshot[] = [];
+    render(
+      <StatefulPitchBuilder
+        initialPlayers={retrainSquad}
+        initialShape="4-3-3 DM Wide"
+        onSnapshot={(next) => {
+          snapshots.push(next);
+        }}
+      />,
+    );
+
+    // Collapsed by default
+    const toggleBtn = screen.getByRole('button', { name: /Fit & Retraining/i });
+    assert.equal(toggleBtn.getAttribute('aria-expanded'), 'false');
+    assert.equal(screen.queryByRole('region', { name: /Formation Fit and Retraining/i }), null);
+
+    // Expand drawer
+    fireEvent.click(toggleBtn);
+    assert.equal(toggleBtn.getAttribute('aria-expanded'), 'true');
+    const drawer = screen.getByRole('region', { name: /Formation Fit and Retraining/i });
+    assert.ok(drawer);
+
+    // All 7 formations are listed in Formation Ranker
+    assert.ok(screen.getByRole('button', { name: /Formation Ranker \(7\)/i }));
+    assert.ok(screen.getByRole('button', { name: 'Apply 3-5-2' }));
+    assert.ok(screen.getByRole('button', { name: 'Apply 3-4-3' }));
+    assert.ok(screen.getByRole('button', { name: 'Apply 4-4-2 Diamond Narrow' }));
+
+    // Clicking Apply updates activeShape immediately
+    fireEvent.click(screen.getByRole('button', { name: 'Apply 3-5-2' }));
+    const shapeSelect = screen.getByLabelText('Formation preset shape') as HTMLSelectElement;
+    assert.equal(shapeSelect.value, '3-5-2');
+    assert.equal(snapshots[snapshots.length - 1]?.shape, '3-5-2');
+
+    // Switch to Retraining Audit view and confirm table renders or clean empty state
+    const retrainingTab = screen.getByRole('button', { name: /Retraining Audit/i });
+    fireEvent.click(retrainingTab);
+    assert.equal(retrainingTab.getAttribute('aria-pressed'), 'true');
+    assert.ok(
+      screen.getByText(/Top 3 Supporting Attributes|No retraining upside candidates flagged/i),
+    );
+
+    // Switch back to Formation Ranker
+    const rankerTab = screen.getByRole('button', { name: /Formation Ranker \(7\)/i });
+    fireEvent.click(rankerTab);
+    assert.equal(rankerTab.getAttribute('aria-pressed'), 'true');
+
+    // Collapse drawer again
+    fireEvent.click(toggleBtn);
+    assert.equal(toggleBtn.getAttribute('aria-expanded'), 'false');
+  });
+
+  test('R520: shows clean empty state in Retraining Audit when no starters qualify', () => {
+    const uniformSquad = makeComponentSquad().map((player) => ({
+      ...player,
+      attributes: Object.fromEntries(
+        Object.keys(player.attributes).map((key) => [key, 12]),
+      ) as typeof player.attributes,
+    }));
+
+    render(
+      <StatefulPitchBuilder
+        initialPlayers={uniformSquad}
+        initialShape="4-3-3 DM Wide"
+        onSnapshot={() => {}}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Fit & Retraining/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Retraining Audit \(0\)/i }));
+    assert.ok(screen.getByText(/No retraining upside candidates flagged/i));
   });
 });

@@ -13,7 +13,7 @@ import {
 import { RecruitmentTarget } from '../types/fmSave';
 import { HydratedSaveState } from '../utils/fmSaveHydrator';
 
-import { FormationPresetKey } from '../utils/bestXiSolver';
+import type { FormationPresetKey } from '../utils/formationPresetKeys';
 import type { WeeklyTrainingDay, WeeklyTrainingSlot } from '../utils/trainingPlanner';
 import {
   isMemoryStorage,
@@ -263,7 +263,15 @@ export interface StateSchemaValidationResult {
   errors: string[];
 }
 
-const VALID_SHAPES = new Set<string>(['4-3-3 DM Wide', '4-2-3-1 DM AM Wide', '4-4-2', '3-4-2-1']);
+const VALID_SHAPES = new Set<string>([
+  '4-3-3 DM Wide',
+  '4-2-3-1 DM AM Wide',
+  '4-4-2',
+  '3-4-2-1',
+  '3-5-2',
+  '3-4-3',
+  '4-4-2 Diamond Narrow',
+] satisfies readonly FormationPresetKey[]);
 
 function isValidPersistedCustomSlot(slot: unknown): slot is PersistedCustomSlot {
   return (
