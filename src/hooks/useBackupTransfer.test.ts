@@ -2258,3 +2258,127 @@ test('R573: createBackupTransferController().importBackup catches staging and un
     console.warn = originalWarn;
   }
 });
+
+test('R579: Demo Mode bypasses BackupRestoreConfirmModal and restores a real backup directly', async () => {
+  const sampleSnapshot: PersistableSnapshot = {
+    ...emptySnapshot(),
+    players: [
+      {
+        id: 'demo-1',
+        name: 'Sample Player',
+        number: 9,
+        position: 'STC',
+        age: 23,
+        ability: 3.5,
+        potential: 4.0,
+        wagePw: 10000,
+        expires: '2029-06-30',
+        nation: 'England',
+        personality: 'Balanced',
+        status: 'Starter',
+        rating: 7.2,
+        apps: '10',
+        minutes: 900,
+        goals: 5,
+        assists: 2,
+        xG: 4.5,
+        xGPer90: 0.45,
+        xA: 1.5,
+        xAPer90: 0.15,
+        drbPer90: 1.2,
+        prPassesPer90: 3.1,
+        hdrPct: 50,
+        intPer90: 0.4,
+        tckPct: 70,
+        attributes: {
+          pace: 14,
+          acceleration: 14,
+          stamina: 14,
+          jumpingReach: 13,
+          determination: 14,
+          passing: 12,
+          finishing: 15,
+          tackling: 8,
+          firstTouch: 13,
+          decisions: 13,
+          workRate: 13,
+          offTheBall: 14,
+          leadership: 11,
+        },
+        ipRole: 'Advanced Forward',
+        oopRole: 'Pressing Forward',
+        notes: '',
+      },
+    ],
+  };
+  const validState = {
+    version: 1,
+    lastSyncedAt: '2027-08-11T00:00:00Z',
+    clubName: 'KVV Zelzate',
+    ...emptySnapshot(),
+  } as FmHubPersistedState;
+  const parsedBackup: ParsedFmStateBackup = {
+    state: validState,
+    trackedScoutTargets: [],
+    saveHistory: [],
+  };
+
+  let stagedPending: PendingBackupRestore | null = null;
+  const imported: CommitFmStateBackupResult[] = [];
+  const failed: BackupImportErrorCode[] = [];
+
+  const controller = createBackupTransferController(
+    {
+      current: {
+        snapshot: sampleSnapshot,
+        isDemoMode: true,
+        clubName: 'Sample Club FC',
+        trackedTargetsCount: 0,
+        pauseAutosave: () => {},
+        cancelPendingRestore: () => {},
+        resumeAutosave: () => {},
+        onImport: (result) => imported.push(result),
+        onExported: () => {},
+        onImportFailed: (reason) => failed.push(reason),
+        pendingRestore: null,
+      },
+    },
+    {
+      setIsExporting: () => {},
+      setIsImporting: () => {},
+      setPendingRestore: (next) => {
+        stagedPending = next;
+      },
+    },
+    {
+      importDeps: {
+        createReader: () => ({
+          onload: null,
+          onerror: null,
+          readAsText() {
+            this.onload?.({ target: { result: '{"version":1}' } });
+          },
+        }),
+        parseJson: () => ({ ok: true, backup: parsedBackup }),
+        commitBackup: async (backup) => ({
+          ok: true,
+          state: backup.state,
+          trackedScoutTargets: backup.trackedScoutTargets,
+          saveHistory: backup.saveHistory,
+          persisted: true,
+        }),
+        scheduleResume: (fn) => fn(),
+      },
+    },
+  );
+
+  controller.importBackup({
+    target: { files: [new Blob(['{"version":1}'])], value: 'backup.json' },
+  } as unknown as Parameters<typeof controller.importBackup>[0]);
+  await new Promise((resolve) => setTimeout(resolve, 10));
+
+  assert.equal(stagedPending, null, 'Demo Mode must not stage the overwrite confirmation modal');
+  assert.deepEqual(failed, []);
+  assert.equal(imported.length, 1);
+  assert.equal(imported[0]?.state.clubName, 'KVV Zelzate');
+});
