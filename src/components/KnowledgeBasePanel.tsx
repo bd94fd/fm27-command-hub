@@ -34,6 +34,9 @@ import {
 } from '../utils/fm27SaveCompatibility';
 import {
   FM27_ROLES,
+  getRolePositionGroups,
+  getRoleUiPositionBuckets,
+  isRoleEligibleForPositionGroup,
   rankSquadForFm27Roles,
   type BatchRoleRankingEntry,
   type RankedRoleCandidate,
@@ -285,13 +288,15 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
     const q = roleSearch.trim().toLowerCase();
     return FM27_ROLE_CATALOG.filter((role) => {
       if (phaseFilter !== 'ALL' && role.phase !== phaseFilter) return false;
-      if (posGroupFilter !== 'All' && role.positionGroup !== posGroupFilter) {
+      if (posGroupFilter !== 'All' && !isRoleEligibleForPositionGroup(role, posGroupFilter)) {
         return false;
       }
       if (!q) return true;
       return (
         role.name.toLowerCase().includes(q) ||
         role.positionGroup.toLowerCase().includes(q) ||
+        getRolePositionGroups(role).some((group) => group.toLowerCase().includes(q)) ||
+        getRoleUiPositionBuckets(role).some((bucket) => bucket.toLowerCase().includes(q)) ||
         role.primaryAttributes.some((a) => a.toLowerCase().includes(q)) ||
         role.secondaryAttributes.some((a) => a.toLowerCase().includes(q))
       );

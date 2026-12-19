@@ -119,6 +119,62 @@ export function getRolePositionGroups(
     : [role.positionGroup];
 }
 
+export const CANONICAL_POSITION_GROUP_TO_UI_BUCKET: Readonly<Record<string, string>> = {
+  Goalkeeper: 'Goalkeeper',
+  'Centre-back': 'Centre-Back',
+  'Wide centre-back': 'Centre-Back',
+  'Full-back': 'Full-Back / Wing-Back',
+  'Wing-back': 'Full-Back / Wing-Back',
+  'Defensive midfield': 'Defensive Midfielder',
+  'Central midfield': 'Central Midfielder',
+  'Attacking midfield': 'Attacking Midfielder',
+  'Wide midfield': 'Wide Midfielder / Winger',
+  'Wide attack': 'Wide Midfielder / Winger',
+  Striker: 'Striker',
+};
+
+/**
+ * Resolves the deduplicated UI position buckets a role is eligible for,
+ * derived from its canonical `positionGroups` (falling back to `role.positionGroup`).
+ */
+export function getRoleUiPositionBuckets(
+  role: Pick<Fm27RoleItem, 'positionGroup' | 'positionGroups'>,
+): string[] {
+  const canonicalGroups = getRolePositionGroups(role);
+  const seen = new Set<string>();
+  const buckets: string[] = [];
+  for (let i = 0; i < canonicalGroups.length; i++) {
+    const group = canonicalGroups[i];
+    const bucket = CANONICAL_POSITION_GROUP_TO_UI_BUCKET[group] ?? group;
+    const key = bucket.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      buckets.push(bucket);
+    }
+  }
+  return buckets;
+}
+
+/**
+ * Returns true when an FM27 role is eligible for the target UI position bucket
+ * (e.g., `'Attacking Midfielder'`, `'Central Midfielder'`, `'Defensive Midfielder'`),
+ * matching case-insensitively across all canonical `positionGroups`.
+ */
+export function isRoleEligibleForPositionGroup(
+  role: Pick<Fm27RoleItem, 'positionGroup' | 'positionGroups'>,
+  targetPositionGroup: string,
+): boolean {
+  const normalizedTarget = (targetPositionGroup || '').trim().toLowerCase();
+  if (!normalizedTarget) return false;
+  const buckets = getRoleUiPositionBuckets(role);
+  for (let i = 0; i < buckets.length; i++) {
+    if (buckets[i].toLowerCase() === normalizedTarget) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Infer authentic FM27 Dual-Phase roles (separate In-Possession and Out-of-Possession)
  * from a player's natural position and attributes.

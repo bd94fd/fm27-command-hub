@@ -13,6 +13,11 @@ import {
   parseRoleOnlyCustomSlotsKey,
 } from './bestXiSolver.ts';
 import { PlayerRecord } from '../types/fm27.ts';
+import {
+  IN_POSSESSION_ROLES,
+  OUT_OF_POSSESSION_ROLES,
+  isRoleEligibleForPositionGroup,
+} from './fm27RoleMatcher.ts';
 
 function makePlayer(
   id: string,
@@ -1040,4 +1045,54 @@ test('R229: role-only customSlots helpers ignore playerId edits and react to ipR
   assert.equal(buildRoleOnlyCustomSlotsKey([]), '');
   assert.equal(buildRoleOnlyCustomSlotsKey([{ slotId: 'ST', playerId: 'p12' }]), '');
   assert.deepEqual(parseRoleOnlyCustomSlotsKey(''), []);
+});
+
+test('R517: all 44 built-in FORMATION_PRESETS slots assign catalog-backed, position-eligible IP and OOP roles', () => {
+  const ipByName = new Map(IN_POSSESSION_ROLES.map((r) => [r.name, r]));
+  const oopByName = new Map(OUT_OF_POSSESSION_ROLES.map((r) => [r.name, r]));
+
+  const presetKeys = Object.keys(FORMATION_PRESETS) as FormationPresetKey[];
+  let totalSlots = 0;
+
+  for (const key of presetKeys) {
+    const slots = FORMATION_PRESETS[key];
+    assert.equal(slots.length, 11, `Preset ${key} must define 11 slots`);
+    totalSlots += slots.length;
+
+    for (const slot of slots) {
+      const ipRole = ipByName.get(slot.defaultIpRole);
+      assert.ok(
+        ipRole,
+        `${key} ${slot.slotId}: defaultIpRole "${slot.defaultIpRole}" must exist in IN_POSSESSION_ROLES`,
+      );
+      assert.equal(
+        isRoleEligibleForPositionGroup(ipRole, slot.positionGroup),
+        true,
+        `${key} ${slot.slotId}: defaultIpRole "${slot.defaultIpRole}" must be eligible for "${slot.positionGroup}"`,
+      );
+
+      const oopRole = oopByName.get(slot.defaultOopRole);
+      assert.ok(
+        oopRole,
+        `${key} ${slot.slotId}: defaultOopRole "${slot.defaultOopRole}" must exist in OUT_OF_POSSESSION_ROLES`,
+      );
+      assert.equal(
+        isRoleEligibleForPositionGroup(oopRole, slot.positionGroup),
+        true,
+        `${key} ${slot.slotId}: defaultOopRole "${slot.defaultOopRole}" must be eligible for "${slot.positionGroup}"`,
+      );
+    }
+  }
+
+  assert.equal(totalSlots, 44, 'Expected 44 total slots across all 4 built-in formation presets');
+
+  // Verify specific R517 preset alignments
+  const mcr442 = FORMATION_PRESETS['4-4-2'].find((s) => s.slotId === 'MCR');
+  const mcr3421 = FORMATION_PRESETS['3-4-2-1'].find((s) => s.slotId === 'MCR');
+  const amc4231 = FORMATION_PRESETS['4-2-3-1 DM AM Wide'].find((s) => s.slotId === 'AMC');
+  const dml4231 = FORMATION_PRESETS['4-2-3-1 DM AM Wide'].find((s) => s.slotId === 'DML');
+  assert.equal(mcr442?.defaultIpRole, 'Midfield Playmaker');
+  assert.equal(mcr3421?.defaultIpRole, 'Midfield Playmaker');
+  assert.equal(amc4231?.defaultIpRole, 'Advanced Playmaker');
+  assert.equal(dml4231?.defaultIpRole, 'Deep-Lying Playmaker');
 });

@@ -2,12 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { PlayerRecord } from '../types/fm27';
 import {
+  CANONICAL_POSITION_GROUP_TO_UI_BUCKET,
   doesPlayerMatchRolePositionGroup,
   doesPlayerMatchRolePositionGroups,
   getNaturalRolesForPlayer,
+  getRoleUiPositionBuckets,
   indexPositionRatingsUpper,
   inferFm27Roles,
   IP_ROLE_NAMES,
+  isRoleEligibleForPositionGroup,
   OOP_ROLE_NAMES,
   IN_POSSESSION_ROLES,
   OUT_OF_POSSESSION_ROLES,
@@ -1644,4 +1647,103 @@ test('R470: hoisted precomputed position sets and indexed ratings produce identi
       }
     }
   }
+});
+
+test('R517: getRoleUiPositionBuckets and isRoleEligibleForPositionGroup map canonical positionGroups for all five multi-position IP roles', () => {
+  // Every canonical positionGroups value in the catalog maps to one of the 8 UI buckets
+  const uiBuckets = new Set([
+    'Goalkeeper',
+    'Centre-Back',
+    'Full-Back / Wing-Back',
+    'Defensive Midfielder',
+    'Central Midfielder',
+    'Wide Midfielder / Winger',
+    'Attacking Midfielder',
+    'Striker',
+  ]);
+  for (const role of [...IN_POSSESSION_ROLES, ...OUT_OF_POSSESSION_ROLES]) {
+    const resolvedBuckets = getRoleUiPositionBuckets(role);
+    assert.ok(resolvedBuckets.length > 0, `Expected at least one UI bucket for ${role.name}`);
+    for (const bucket of resolvedBuckets) {
+      assert.ok(uiBuckets.has(bucket), `Unexpected UI bucket "${bucket}" for ${role.name}`);
+    }
+    for (const group of role.positionGroups ?? []) {
+      assert.ok(
+        group in CANONICAL_POSITION_GROUP_TO_UI_BUCKET,
+        `Missing canonical mapping for "${group}" on ${role.name}`,
+      );
+    }
+  }
+
+  const findIp = (name: string) => {
+    const found = IN_POSSESSION_ROLES.find((r) => r.name === name);
+    assert.ok(found, `Expected IP role "${name}" in catalog`);
+    return found;
+  };
+
+  // All five multi-position IP roles spanning two UI position buckets
+  const spanningCases: Array<{
+    roleName: string;
+    eligible: [string, string];
+    ineligible: string;
+  }> = [
+    {
+      roleName: 'Advanced Playmaker',
+      eligible: ['Attacking Midfielder', 'Central Midfielder'],
+      ineligible: 'Defensive Midfielder',
+    },
+    {
+      roleName: 'Channel Midfielder',
+      eligible: ['Central Midfielder', 'Attacking Midfielder'],
+      ineligible: 'Defensive Midfielder',
+    },
+    {
+      roleName: 'Attacking Midfielder',
+      eligible: ['Attacking Midfielder', 'Central Midfielder'],
+      ineligible: 'Defensive Midfielder',
+    },
+    {
+      roleName: 'Box-to-Box Midfielder',
+      eligible: ['Central Midfielder', 'Defensive Midfielder'],
+      ineligible: 'Attacking Midfielder',
+    },
+    {
+      roleName: 'Box-to-Box Playmaker',
+      eligible: ['Central Midfielder', 'Defensive Midfielder'],
+      ineligible: 'Attacking Midfielder',
+    },
+  ];
+
+  for (const { roleName, eligible, ineligible } of spanningCases) {
+    const role = findIp(roleName);
+    assert.deepEqual(
+      new Set(getRoleUiPositionBuckets(role)),
+      new Set(eligible),
+      `${roleName} must resolve to exactly [${eligible.join(', ')}]`,
+    );
+    for (const bucket of eligible) {
+      assert.equal(
+        isRoleEligibleForPositionGroup(role, bucket),
+        true,
+        `${roleName} must be eligible for ${bucket}`,
+      );
+    }
+    assert.equal(
+      isRoleEligibleForPositionGroup(role, ineligible),
+      false,
+      `${roleName} must not be eligible for ${ineligible}`,
+    );
+  }
+
+  // Deep-Lying Playmaker stays strictly Defensive Midfielder only
+  const dlp = findIp('Deep-Lying Playmaker');
+  assert.deepEqual(getRoleUiPositionBuckets(dlp), ['Defensive Midfielder']);
+  assert.equal(isRoleEligibleForPositionGroup(dlp, 'Defensive Midfielder'), true);
+  assert.equal(isRoleEligibleForPositionGroup(dlp, 'Central Midfielder'), false);
+
+  // Case-insensitive / whitespace-trimmed matching & fallback when positionGroups is omitted
+  const adHocRole = { positionGroup: 'Central Midfielder' };
+  assert.deepEqual(getRoleUiPositionBuckets(adHocRole), ['Central Midfielder']);
+  assert.equal(isRoleEligibleForPositionGroup(adHocRole, '  central midfielder  '), true);
+  assert.equal(isRoleEligibleForPositionGroup(adHocRole, ''), false);
 });

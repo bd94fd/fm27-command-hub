@@ -660,4 +660,73 @@ describe('InteractivePitchBuilder interactive DOM tests (R410)', () => {
       );
     }
   });
+
+  test('R517: preset midfield slots have valid selected IP options and list all eligible multi-position roles', () => {
+    const assertSlotOptions = (
+      shape: FormationPresetKey,
+      tilePrefix: string,
+      expectedSelectedIp: string,
+      expectedIncludedOptions: string[],
+      expectedExcludedOptions: string[] = [],
+    ) => {
+      const { unmount } = render(
+        <StatefulPitchBuilder initialShape={shape} onSnapshot={() => {}} />,
+      );
+      const tile = getPitchTileBySlotPrefix(harness.document, tilePrefix);
+      fireEvent.click(tile);
+
+      const ipRoleSelect = harness.document.getElementById('ip-slot-ip-role') as HTMLSelectElement;
+      assert.ok(ipRoleSelect, `Expected IP role select for ${shape} ${tilePrefix}`);
+      const optionValues = Array.from(ipRoleSelect.options).map((opt) => opt.value);
+
+      assert.equal(
+        ipRoleSelect.value,
+        expectedSelectedIp,
+        `${shape} ${tilePrefix} should have active IP role "${expectedSelectedIp}"`,
+      );
+      assert.ok(
+        optionValues.includes(expectedSelectedIp),
+        `${shape} ${tilePrefix} active IP role "${expectedSelectedIp}" must not be orphaned`,
+      );
+      for (const roleName of expectedIncludedOptions) {
+        assert.ok(
+          optionValues.includes(roleName),
+          `${shape} ${tilePrefix} IP options must include "${roleName}"`,
+        );
+      }
+      for (const roleName of expectedExcludedOptions) {
+        assert.equal(
+          optionValues.includes(roleName),
+          false,
+          `${shape} ${tilePrefix} IP options must exclude "${roleName}"`,
+        );
+      }
+      unmount();
+    };
+
+    assertSlotOptions(
+      '4-4-2',
+      'RCM',
+      'Midfield Playmaker',
+      ['Midfield Playmaker', 'Attacking Midfielder', 'Advanced Playmaker', 'Channel Midfielder'],
+      ['Deep-Lying Playmaker'],
+    );
+    assertSlotOptions(
+      '3-4-2-1',
+      'RCM',
+      'Midfield Playmaker',
+      ['Midfield Playmaker', 'Attacking Midfielder'],
+      ['Deep-Lying Playmaker'],
+    );
+    assertSlotOptions('4-2-3-1 DM AM Wide', 'AM', 'Advanced Playmaker', [
+      'Advanced Playmaker',
+      'Channel Midfielder',
+      'Attacking Midfielder',
+    ]);
+    assertSlotOptions('4-2-3-1 DM AM Wide', 'LDM', 'Deep-Lying Playmaker', [
+      'Deep-Lying Playmaker',
+      'Box-to-Box Midfielder',
+      'Box-to-Box Playmaker',
+    ]);
+  });
 });
