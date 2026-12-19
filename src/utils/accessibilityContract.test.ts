@@ -84,7 +84,8 @@ test('filled emerald and amber CTAs keep readable WCAG AA contrast in both theme
 
 test('dark-mode muted slate text and placeholders stay at slate-400 or brighter', () => {
   const offenders: string[] = [];
-  const forbidden = /\b(?:dark:text-slate-[56]00|placeholder:text-slate-[56]00)\b/;
+  const forbidden =
+    /\b(?:dark:text-slate-[56]00|(?:dark:)?placeholder:text-slate-[56]00|(?:dark:)?placeholder-slate-[56]00)\b/;
   const walk = (dir: string) => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, entry.name);
@@ -106,7 +107,13 @@ test('dark-mode muted slate text and placeholders stay at slate-400 or brighter'
   assert.deepEqual(
     offenders,
     [],
-    'dark:text-slate-500/600 and placeholder:text-slate-500/600 fail WCAG AA on dark slate surfaces; use slate-400',
+    'dark:text-slate-500/600 and dark/legacy placeholder slate-500/600 classes fail WCAG AA on dark slate surfaces; use slate-400',
+  );
+
+  const indexCss = read('src/index.css');
+  assert.match(
+    indexCss,
+    /\.dark \.placeholder\\:text-slate-500::placeholder,[\s\S]*\.dark \.placeholder-slate-500::placeholder,[\s\S]*\.dark \.placeholder-slate-600::placeholder,[\s\S]*\.dark \.dark\\:placeholder-slate-500::placeholder,[\s\S]*\.dark \.dark\\:placeholder-slate-600::placeholder\s*\{\s*color:\s*#94a3b8;\s*\}/,
   );
 });
 
@@ -1104,4 +1111,73 @@ test('R379: WCAG 2.2 SC 2.5.3 Label in Name contract across ChartPointInspector,
   const a11yAudit = read('scripts/a11y-audit.mjs');
   assert.match(a11yAudit, /async function runLabelInNameChecks\(/);
   assert.match(a11yAudit, /await runLabelInNameChecks\(client, label, results\)/);
+});
+
+test('R525: FindSimilarReplacementsDrawer and SetPieceImportAuditDrawer wire useModalDialog, tabIndex={-1}, and 3-arg trapTabKey, and all production trapTabKey calls pass activeElement', () => {
+  const findSimilar = read('src/components/recruitment/FindSimilarReplacementsDrawer.tsx');
+  assert.match(findSimilar, /useModalDialog\(\{/);
+  assert.match(findSimilar, /role="dialog"/);
+  assert.match(findSimilar, /aria-modal="true"/);
+  assert.match(findSimilar, /tabIndex=\{-1\}/);
+  assert.match(findSimilar, /trapTabKey\(event,\s*drawerRef\.current,\s*document\.activeElement\)/);
+
+  const auditDrawer = read('src/components/SetPieceImportAuditDrawer.tsx');
+  assert.match(auditDrawer, /import \{ useModalDialog \} from '\.\.\/hooks\/useModalDialog';/);
+  assert.match(auditDrawer, /import \{ trapTabKey \} from '\.\.\/utils\/focusTrap';/);
+  assert.match(
+    auditDrawer,
+    /useModalDialog\(\{[\s\S]{0,120}isOpen:\s*open[\s\S]{0,120}onClose[\s\S]{0,120}surfaceRef[\s\S]{0,120}rootRef[\s\S]{0,40}\}\)/,
+  );
+  assert.match(auditDrawer, /ref=\{rootRef\}/);
+  assert.match(auditDrawer, /ref=\{surfaceRef\}/);
+  assert.match(auditDrawer, /role="dialog"/);
+  assert.match(auditDrawer, /aria-modal="true"/);
+  assert.match(auditDrawer, /tabIndex=\{-1\}/);
+  assert.match(auditDrawer, /outline-none/);
+  assert.match(
+    auditDrawer,
+    /trapTabKey\(event,\s*surfaceRef\.current,\s*document\.activeElement\)/,
+  );
+  assert.doesNotMatch(auditDrawer, /window\.addEventListener\('keydown'/);
+
+  // Reject any production trapTabKey( call in src/ that omits the third activeElement argument
+  const twoArgCallers: string[] = [];
+  const scanDir = (dir: string) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        scanDir(full);
+        continue;
+      }
+      if (!/\.(?:ts|tsx)$/.test(entry.name)) continue;
+      if (/\.test\.(?:ts|tsx)$/.test(entry.name)) continue;
+      if (full.endsWith(path.join('src', 'utils', 'focusTrap.ts'))) continue;
+
+      const src = read(full);
+      const callRe = /\btrapTabKey\(/g;
+      let match: RegExpExecArray | null;
+      while ((match = callRe.exec(src)) !== null) {
+        let depth = 1;
+        let topLevelCommas = 0;
+        let idx = match.index + match[0].length;
+        while (idx < src.length && depth > 0) {
+          const ch = src[idx];
+          if (ch === '(' || ch === '[' || ch === '{') depth += 1;
+          else if (ch === ')' || ch === ']' || ch === '}') depth -= 1;
+          else if (ch === ',' && depth === 1) topLevelCommas += 1;
+          idx += 1;
+        }
+        if (topLevelCommas < 2) {
+          const line = src.slice(0, match.index).split('\n').length;
+          twoArgCallers.push(`${full}:${line}`);
+        }
+      }
+    }
+  };
+  scanDir('src');
+  assert.deepEqual(
+    twoArgCallers,
+    [],
+    'Every production trapTabKey(...) call must pass the 3rd activeElement argument explicitly',
+  );
 });

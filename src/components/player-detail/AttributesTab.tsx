@@ -10,6 +10,7 @@ import type { PlayerRecord } from '../../types/fm27';
 import type { FormTrend } from '../../types/fmSave';
 import { LabeledSelect } from '../form/FormField';
 import { SectionHeading } from '../ui/SectionHeading';
+import { StatusBadge } from '../ui/StatusBadge';
 import { MISSING_VALUE } from '../../utils/formatting';
 
 export type MobileAttrGroup = 'all' | 'primary' | 'mental' | 'physical';
@@ -48,7 +49,7 @@ function AttributeRow({
   const isPref = !isKey && highlightedKeys.prefSet.has(norm);
   return (
     <div
-      className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs border ${
+      className={`flex items-center justify-between gap-1.5 min-w-0 px-2.5 py-1.5 rounded-lg text-xs border ${
         isKey
           ? 'bg-emerald-500/15 border-emerald-500/40'
           : isPref
@@ -56,16 +57,22 @@ function AttributeRow({
             : 'bg-slate-900/70 border-slate-800'
       }`}
     >
-      <span className="text-slate-300 flex items-center gap-1.5">
+      <span className="text-slate-300 flex items-center gap-1.5 min-w-0">
         {isKey && (
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" title="Key role attribute" />
+          <StatusBadge tone="positive" size="xs" title="Key role attribute" className="shrink-0">
+            Key
+            <span className="sr-only"> role attribute</span>
+          </StatusBadge>
         )}
         {isPref && (
-          <span className="w-1.5 h-1.5 rounded-full bg-sky-400" title="Preferable role attribute" />
+          <StatusBadge tone="info" size="xs" title="Preferable role attribute" className="shrink-0">
+            <span aria-hidden="true">Pref</span>
+            <span className="sr-only">Preferable role attribute</span>
+          </StatusBadge>
         )}
-        {item.label}
+        <span className="truncate">{item.label}</span>
       </span>
-      <span className={`font-mono ${attrColorClass(item.value)}`}>
+      <span className={`font-mono shrink-0 tabular-nums ${attrColorClass(item.value)}`}>
         {item.value !== null ? item.value : MISSING_VALUE}
       </span>
     </div>
@@ -294,13 +301,17 @@ export function AttributesTab({
             Physical (8)
           </SectionHeading>
           {physicalAttrs.map(renderAttrRow)}
-          <div className="mt-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-xs text-slate-400 space-y-1">
+          <div className="mt-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-xs text-slate-400 space-y-1.5">
             <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-emerald-400" />
+              <StatusBadge tone="positive" size="xs" className="shrink-0">
+                Key
+              </StatusBadge>
               <span>Key role attribute</span>
             </div>
             <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-sky-400" />
+              <StatusBadge tone="info" size="xs" className="shrink-0">
+                Pref
+              </StatusBadge>
               <span>Preferable role attribute</span>
             </div>
             <div className="type-meta text-slate-500 pt-1">

@@ -5,8 +5,10 @@
  * Read-only slide-over Squad Audit drawer for imported FM27 FMF v8 set-piece routines (R447).
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, FileWarning, Shield, Upload, X } from 'lucide-react';
+import { useModalDialog } from '../hooks/useModalDialog';
+import { trapTabKey } from '../utils/focusTrap';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
 import type {
@@ -37,21 +39,19 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
   onImportAnother,
 }) => {
   const [selectedRoutineIndex, setSelectedRoutineIndex] = useState(0);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const surfaceRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     setSelectedRoutineIndex(0);
   }, [audit]);
 
-  useEffect(() => {
-    if (!open) return undefined;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [open, onClose]);
+  useModalDialog({
+    isOpen: open,
+    onClose,
+    surfaceRef,
+    rootRef,
+  });
 
   if (!open) return null;
 
@@ -92,7 +92,7 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
     : '';
 
   return (
-    <div className="fixed inset-0 z-40 flex justify-end" role="presentation">
+    <div ref={rootRef} className="fixed inset-0 z-40 flex justify-end" role="presentation">
       {/* Subtle Backdrop keeping main Set Pieces workspace visible */}
       <div
         className="fixed inset-0 bg-slate-950/60 transition-opacity"
@@ -102,10 +102,13 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
 
       {/* Right-Hand Slide-Over Drawer */}
       <aside
+        ref={surfaceRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="fmf-import-audit-title"
-        className="relative z-10 flex h-full w-full sm:w-[460px] flex-col bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 shadow-2xl"
+        tabIndex={-1}
+        onKeyDown={(event) => trapTabKey(event, surfaceRef.current, document.activeElement)}
+        className="relative z-10 flex h-full w-full sm:w-[460px] flex-col bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 shadow-2xl outline-none"
       >
         {/* Drawer Header */}
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 flex items-start justify-between gap-3 shrink-0">

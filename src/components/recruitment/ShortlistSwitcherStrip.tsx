@@ -181,7 +181,7 @@ export const ShortlistSwitcherStrip: React.FC<ShortlistSwitcherStripProps> = ({
             placeholder="List name (e.g. Summer Window Targets)"
             aria-label="Custom shortlist name"
             required
-            className="flex-1 min-w-[180px] min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-950/85 px-3 py-1.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            className="flex-1 min-w-[180px] min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-950/85 px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
           />
           <input
             type="text"
@@ -189,7 +189,7 @@ export const ShortlistSwitcherStrip: React.FC<ShortlistSwitcherStripProps> = ({
             onChange={(e) => setDraftNote(e.target.value)}
             placeholder={`Optional note (e.g. Left-footed wingbacks <= ${currencySymbol}5M)`}
             aria-label="Custom shortlist note"
-            className="flex-1 min-w-[180px] min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-950/85 px-3 py-1.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            className="flex-1 min-w-[180px] min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-950/85 px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
           />
           <div className="flex items-center gap-1.5 shrink-0">
             <button

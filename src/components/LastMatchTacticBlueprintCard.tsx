@@ -35,6 +35,7 @@ import {
   evaluateTacticalSynergy,
   normalizeBlueprintStartersToSynergySlots,
 } from '../utils/tacticalSynergyEngine';
+import { StatusBadge } from './ui/StatusBadge';
 
 interface LastMatchTacticBlueprintCardProps {
   decodedPayload?: DecodedFmSavePayload | null;
@@ -559,10 +560,16 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       {isConfirmed && (
-                        <span
-                          className="h-1.5 w-1.5 rounded-full bg-emerald-400"
+                        <StatusBadge
+                          tone="positive"
+                          size="xs"
+                          icon={<CheckCircle2 className="h-3 w-3" />}
                           title="Confirmed IP/OOP role"
-                        />
+                          className="shrink-0"
+                        >
+                          Confirmed
+                          <span className="sr-only"> IP/OOP tactical role</span>
+                        </StatusBadge>
                       )}
                       {slot.lastMatchRating != null && (
                         <span className="font-mono type-meta font-semibold text-amber-300 tabular-nums">
