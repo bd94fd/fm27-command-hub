@@ -705,7 +705,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:recruitment[\\/](?:ShortlistView|ShortlistFilterDrawer|ShortlistSwitcherStrip|SquadAdviceView|AgentQuoteEditorModal|FindSimilarReplacementsDrawer|ReplacementCompareOverlay)\.tsx|recruitment[\\/]recruitmentBadges\.ts|ScoutTargetDetailModal\.tsx)|utils[\\/](?:shortlistFilterEngine|shortlistFilterPresets)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:recruitment[\\/](?:ShortlistView|ShortlistFilterDrawer|ShortlistSwitcherStrip|SquadAdviceView|AgentQuoteEditorModal|FindSimilarReplacementsDrawer|ReplacementCompareOverlay)\.tsx|ScoutTargetDetailModal\.tsx)|utils[\\/](?:shortlistFilterEngine|shortlistFilterPresets)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
