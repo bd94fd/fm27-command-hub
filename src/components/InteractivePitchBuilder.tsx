@@ -2036,12 +2036,12 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
               {sandboxDraftChangeCount === 1 ? 'edit' : 'edits'} (Analyst-only)
             </span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               disabled={sandboxDraftChangeCount === 0 || !onCommitSandboxDraft}
               onClick={onCommitSandboxDraft}
-              className="min-h-[36px] desktop-shell:min-h-[32px] px-3 py-1 rounded-md bg-emerald-700 hover:bg-emerald-800 text-white dark:bg-emerald-500 dark:hover:bg-emerald-400 dark:text-slate-950 text-xs font-semibold transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+              className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-md bg-emerald-700 hover:bg-emerald-800 text-white dark:bg-emerald-500 dark:hover:bg-emerald-400 dark:text-slate-950 text-xs font-semibold transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
             >
               Commit to Preset
             </button>
@@ -2049,7 +2049,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
               type="button"
               disabled={sandboxDraftChangeCount === 0 || !onDiscardSandboxDraft}
               onClick={onDiscardSandboxDraft}
-              className="min-h-[36px] desktop-shell:min-h-[32px] px-3 py-1 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/70 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-medium transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+              className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/70 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-medium transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
             >
               Discard Draft
             </button>

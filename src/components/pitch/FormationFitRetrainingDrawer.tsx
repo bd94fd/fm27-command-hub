@@ -55,13 +55,13 @@ export const FormationFitRetrainingDrawer: React.FC<FormationFitRetrainingDrawer
           <div
             role="group"
             aria-label="Formation Fit and Retraining views"
-            className="inline-flex items-center rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 p-1"
+            className="flex flex-wrap items-center gap-1 w-full max-w-full min-w-0 desktop-shell:inline-flex desktop-shell:w-auto rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 p-1"
           >
             <button
               type="button"
               aria-pressed={activeView === 'ranker'}
               onClick={() => setActiveView('ranker')}
-              className={`min-h-[36px] desktop-shell:min-h-[28px] px-3 rounded-md text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+              className={`min-h-[44px] desktop-shell:min-h-[36px] flex-1 basis-[7rem] sm:flex-initial sm:basis-auto min-w-0 px-3 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer whitespace-normal text-center desktop-shell:whitespace-nowrap ${
                 activeView === 'ranker'
                   ? 'bg-emerald-700 text-white dark:bg-emerald-500/20 dark:text-emerald-300'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
@@ -73,7 +73,7 @@ export const FormationFitRetrainingDrawer: React.FC<FormationFitRetrainingDrawer
               type="button"
               aria-pressed={activeView === 'retraining'}
               onClick={() => setActiveView('retraining')}
-              className={`min-h-[36px] desktop-shell:min-h-[28px] px-3 rounded-md text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+              className={`min-h-[44px] desktop-shell:min-h-[36px] flex-1 basis-[7rem] sm:flex-initial sm:basis-auto min-w-0 px-3 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer whitespace-normal text-center desktop-shell:whitespace-nowrap ${
                 activeView === 'retraining'
                   ? 'bg-emerald-700 text-white dark:bg-emerald-500/20 dark:text-emerald-300'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
@@ -183,7 +183,7 @@ export const FormationFitRetrainingDrawer: React.FC<FormationFitRetrainingDrawer
                             type="button"
                             aria-label={`Apply ${entry.shape}`}
                             onClick={() => onApplyShape(entry.shape)}
-                            className={`min-h-[36px] desktop-shell:min-h-[26px] px-3 rounded-md type-meta font-semibold transition cursor-pointer ${
+                            className={`min-h-[44px] desktop-shell:min-h-[36px] min-w-[44px] desktop-shell:min-w-0 px-3 rounded-md type-meta font-semibold transition cursor-pointer ${
                               isTop
                                 ? 'bg-emerald-700 text-white hover:bg-emerald-600 dark:bg-emerald-500 dark:text-slate-950 dark:hover:bg-emerald-400'
                                 : 'bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700'
@@ -263,7 +263,7 @@ export const FormationFitRetrainingDrawer: React.FC<FormationFitRetrainingDrawer
                   <button
                     type="button"
                     onClick={() => setActiveView('retraining')}
-                    className="min-h-[36px] desktop-shell:min-h-[28px] w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                    className="min-h-[44px] desktop-shell:min-h-[36px] w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
                   >
                     View all {retrainingCandidates.length} retraining candidates
                   </button>

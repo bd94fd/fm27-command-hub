@@ -839,4 +839,79 @@ describe('InteractivePitchBuilder interactive DOM tests (R410)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Retraining Audit \(0\)/i }));
     assert.ok(screen.getByText(/No retraining upside candidates flagged/i));
   });
+
+  test('R533: Sandbox Draft banner wraps buttons and applies 44px mobile / 32px desktop-shell touch targets', () => {
+    render(
+      <InteractivePitchBuilder
+        players={makeComponentSquad()}
+        activeShape="4-3-3 DM Wide"
+        customSlots={[]}
+        applyToAnalystOnly={true}
+        sandboxDraftChangeCount={2}
+        onCommitSandboxDraft={() => {}}
+        onDiscardSandboxDraft={() => {}}
+        onChangeShape={() => {}}
+        onChangeCustomSlots={() => {}}
+        onChangeApplyToAnalystOnly={() => {}}
+      />,
+    );
+
+    const draftBar = screen.getByTestId('sandbox-draft-bar');
+    const commitBtn = screen.getByRole('button', { name: /Commit to Preset/i });
+    const discardBtn = screen.getByRole('button', { name: /Discard Draft/i });
+
+    assert.ok(draftBar.contains(commitBtn));
+    assert.ok(draftBar.contains(discardBtn));
+    assert.ok(
+      commitBtn.parentElement?.className.includes('flex-wrap'),
+      'Expected Sandbox Draft button container to include flex-wrap',
+    );
+    for (const btn of [commitBtn, discardBtn]) {
+      assert.ok(
+        btn.className.includes('min-h-[44px]'),
+        `Expected min-h-[44px] on ${btn.textContent}`,
+      );
+      assert.ok(
+        btn.className.includes('desktop-shell:min-h-[32px]'),
+        `Expected desktop-shell:min-h-[32px] on ${btn.textContent}`,
+      );
+      assert.ok(
+        !btn.className.includes('min-h-[36px]'),
+        `Unexpected min-h-[36px] on ${btn.textContent}`,
+      );
+    }
+  });
+
+  test('R533: FormationFitRetrainingDrawer wraps view switcher and enforces 44px mobile touch targets on drawer buttons', () => {
+    render(
+      <StatefulPitchBuilder
+        initialPlayers={makeComponentSquad()}
+        initialShape="4-3-3 DM Wide"
+        onSnapshot={() => {}}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Fit & Retraining/i }));
+    const viewGroup = screen.getByRole('group', { name: /Formation Fit and Retraining views/i });
+    assert.ok(viewGroup.className.includes('flex-wrap'));
+    assert.ok(viewGroup.className.includes('w-full'));
+    assert.ok(viewGroup.className.includes('max-w-full'));
+    assert.ok(viewGroup.className.includes('min-w-0'));
+    assert.ok(viewGroup.className.includes('desktop-shell:inline-flex'));
+
+    const rankerTab = screen.getByRole('button', { name: /Formation Ranker \(7\)/i });
+    const retrainingTab = screen.getByRole('button', { name: /Retraining Audit/i });
+    for (const tab of [rankerTab, retrainingTab]) {
+      assert.ok(tab.className.includes('min-h-[44px]'));
+      assert.ok(tab.className.includes('desktop-shell:min-h-[36px]'));
+      assert.ok(tab.className.includes('whitespace-normal'));
+      assert.ok(tab.className.includes('desktop-shell:whitespace-nowrap'));
+    }
+
+    const applyBtn = screen.getByRole('button', { name: 'Apply 3-5-2' });
+    assert.ok(applyBtn.className.includes('min-h-[44px]'));
+    assert.ok(applyBtn.className.includes('desktop-shell:min-h-[36px]'));
+    assert.ok(applyBtn.className.includes('min-w-[44px]'));
+    assert.ok(applyBtn.className.includes('desktop-shell:min-w-0'));
+  });
 });
