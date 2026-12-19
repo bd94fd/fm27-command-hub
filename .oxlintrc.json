@@ -19,6 +19,7 @@
   ],
   "ignorePatterns": [
     "dist/**",
+    "dist-server/**",
     "node_modules/**",
     ".agents/**",
     "!.agents/skills/*/scripts/*.mjs",
