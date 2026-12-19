@@ -1174,15 +1174,17 @@ export function isSuspensionActiveForCompetition(
   return true;
 }
 
+export interface SuspensionLookup {
+  byUid: Map<number, ActiveSuspensionRecord>;
+  byNameLower: Map<string, ActiveSuspensionRecord>;
+  nextCompetitionName?: string | null;
+}
+
 export function buildSuspensionLookup(
   players: PlayerRecord[],
   activeSuspensions: ActiveSuspensionRecord[] = [],
   nextCompetitionName?: string | null,
-): {
-  byUid: Map<number, ActiveSuspensionRecord>;
-  byNameLower: Map<string, ActiveSuspensionRecord>;
-  nextCompetitionName?: string | null;
-} {
+): SuspensionLookup {
   const byUid = new Map<number, ActiveSuspensionRecord>();
   const byNameLower = new Map<string, ActiveSuspensionRecord>();
 
@@ -1203,11 +1205,7 @@ export function buildSuspensionLookup(
 
 export function getPlayerSuspension(
   player: PlayerRecord,
-  lookup: {
-    byUid: Map<number, ActiveSuspensionRecord>;
-    byNameLower: Map<string, ActiveSuspensionRecord>;
-    nextCompetitionName?: string | null;
-  },
+  lookup: SuspensionLookup,
 ): ActiveSuspensionRecord | undefined {
   if (player.uid && lookup.byUid.has(player.uid)) {
     return lookup.byUid.get(player.uid);
@@ -1217,6 +1215,48 @@ export function getPlayerSuspension(
   return player.activeSuspensions?.find((b) =>
     isSuspensionActiveForCompetition(b, lookup.nextCompetitionName),
   );
+}
+
+export interface BuildSlotWarningsOptions {
+  suspensionLookup?: SuspensionLookup;
+  isSurplus?: boolean;
+}
+
+/**
+ * Computes canonical lineup slot warnings (natural position, injury, surplus,
+ * suspension, low match sharpness, and injury-proneness) for a resolved player.
+ */
+export function buildSlotWarnings(
+  player: PlayerRecord,
+  slotLabel: string,
+  isNaturalPosition: boolean,
+  options: BuildSlotWarningsOptions = {},
+): string[] {
+  const warnings: string[] = [];
+  if (!isNaturalPosition) {
+    warnings.push(`Out of natural position (${player.position} in ${slotLabel})`);
+  }
+  if (player.status === 'Injured') {
+    warnings.push('Player is currently injured');
+  }
+  const surplus = options.isSurplus ?? isSurplusPlayer(player);
+  if (surplus) {
+    warnings.push('Marked Surplus To Requirements (Transfer Listed)');
+  }
+  const ban = options.suspensionLookup
+    ? getPlayerSuspension(player, options.suspensionLookup)
+    : undefined;
+  if (ban) {
+    warnings.push(`Suspended (${ban.matchesRemaining}m · ${ban.competitionName})`);
+  }
+  const durability = computeDurabilityProfile(player);
+  if (durability.sharpness !== null && durability.sharpness < 65) {
+    warnings.push(`Low match sharpness (${durability.sharpness}%)`);
+  }
+  if (durability.isInjuryProne) {
+    warnings.push('Injury-Prone — manage double-gameweek load');
+  }
+  return warnings;
 }
 
 interface SlotScore {
@@ -1641,27 +1681,10 @@ function solveSingleLineup(
     }
 
     const score = getSlotScore(player, slot);
-    const warnings: string[] = [];
-    if (!score.isNaturalPosition) {
-      warnings.push(`Out of natural position (${player.position} in ${slot.label})`);
-    }
-    if (player.status === 'Injured') {
-      warnings.push('Player is currently injured');
-    }
-    if (getMeta(player).isSurplus) {
-      warnings.push('Marked Surplus To Requirements (Transfer Listed)');
-    }
-    const ban = getPlayerSuspension(player, suspensionLookup);
-    if (ban) {
-      warnings.push(`Suspended (${ban.matchesRemaining}m · ${ban.competitionName})`);
-    }
-    const durability = computeDurabilityProfile(player);
-    if (durability.sharpness !== null && durability.sharpness < 65) {
-      warnings.push(`Low match sharpness (${durability.sharpness}%)`);
-    }
-    if (durability.isInjuryProne) {
-      warnings.push('Injury-Prone — manage double-gameweek load');
-    }
+    const warnings = buildSlotWarnings(player, slot.label, score.isNaturalPosition, {
+      suspensionLookup,
+      isSurplus: getMeta(player).isSurplus,
+    });
 
     return {
       slotId: slot.slotId,
@@ -1960,27 +1983,9 @@ export function buildLineupFromSavedTactic(
     }
 
     const score = evaluatePlayerForSlot(player, tpl.positionGroup, ipRole, oopRole, tpl.flank);
-    const warnings: string[] = [];
-    if (!score.isNaturalPosition) {
-      warnings.push(`Out of natural position (${player.position} in ${tpl.label})`);
-    }
-    if (player.status === 'Injured') {
-      warnings.push('Player is currently injured');
-    }
-    if (isSurplusPlayer(player)) {
-      warnings.push('Surplus To Requirements (transfer-listed — prefer active cover)');
-    }
-    if (player.scoutBadges?.includes('Injury-Prone')) {
-      warnings.push('Injury-Prone (manage workload & sub early)');
-    }
-    const ban = getPlayerSuspension(player, suspensionLookup);
-    if (ban) {
-      warnings.push(`Suspended (${ban.matchesRemaining}m · ${ban.competitionName})`);
-    }
-    const durability = computeDurabilityProfile(player);
-    if (durability.sharpness !== null && durability.sharpness < 65) {
-      warnings.push(`Low match sharpness (${durability.sharpness}%)`);
-    }
+    const warnings = buildSlotWarnings(player, tpl.label, score.isNaturalPosition, {
+      suspensionLookup,
+    });
 
     return {
       slotId: tpl.slotId,

@@ -421,3 +421,70 @@ test('R470: roundToOneDecimal matches Number(x.toFixed(1)) across all FM27 attri
     }
   }
 });
+
+test('R559: inferPositionRatings falls back to parseFmPositions on all-1 positionRatings while keeping ratings > 1 gating eligibility', () => {
+  const allOneRatings: Record<string, number> = {
+    GK: 1,
+    DC: 1,
+    DL: 1,
+    DR: 1,
+    DM: 1,
+    MC: 1,
+    ML: 1,
+    MR: 1,
+    AMC: 1,
+    AML: 1,
+    AMR: 1,
+    ST: 1,
+  };
+
+  const strikerAllOnes = makeStriker({
+    id: 'st-all-ones',
+    position: 'ST (C)',
+    secondaryPositions: ['AM (L)'],
+    positionRatings: allOneRatings,
+  });
+  const strikerWithoutRatings = makeStriker({
+    id: 'st-all-ones',
+    position: 'ST (C)',
+    secondaryPositions: ['AM (L)'],
+    positionRatings: undefined,
+  });
+
+  const allOnesProfile = evaluateDualPhaseRoles(strikerAllOnes, 3);
+  const fallbackProfile = evaluateDualPhaseRoles(strikerWithoutRatings, 3);
+
+  assert.deepEqual(allOnesProfile, fallbackProfile);
+  assert.ok(allOnesProfile.bestInPossession !== null);
+  assert.ok(allOnesProfile.bestOutOfPossession !== null);
+  assert.equal(allOnesProfile.topInPossession.length, 3);
+  assert.equal(allOnesProfile.topOutOfPossession.length, 3);
+  assert.equal(allOnesProfile.bestInPossession.eligible, true);
+  assert.ok(
+    allOnesProfile.bestInPossession.position === 'ST' ||
+      allOnesProfile.bestInPossession.position === 'STC',
+  );
+
+  const stRole = FM27_TOUCHLINE_ROLES.find((r) => r.position_groups.includes('Striker'));
+  assert.ok(stRole);
+  const stScore = scoreTouchlineRole(stRole, strikerAllOnes);
+  assert.equal(stScore?.eligible, true);
+  assert.equal(stScore?.positionRating, 20);
+
+  // Populated rating > 1 (e.g. 10) must NOT fall back to player.position and must keep gating eligibility (< 15).
+  const populatedBelowFifteen = makeStriker({
+    id: 'st-populated-low',
+    position: 'ST (C)',
+    positionRatings: { ST: 10, MC: 1, DC: 1 },
+  });
+  const lowProfile = evaluateDualPhaseRoles(populatedBelowFifteen, 3);
+  assert.equal(lowProfile.bestInPossession, null);
+  assert.equal(lowProfile.bestOutOfPossession, null);
+  assert.deepEqual(lowProfile.topInPossession, []);
+  assert.deepEqual(lowProfile.topOutOfPossession, []);
+
+  const lowStScore = scoreTouchlineRole(stRole, populatedBelowFifteen);
+  assert.ok(lowStScore !== null);
+  assert.equal(lowStScore.eligible, false);
+  assert.equal(lowStScore.overall, null);
+});

@@ -8,6 +8,8 @@ import type { PlayerRecord } from '../types/fm27';
 import type { ActiveSuspensionRecord, DeepTacticRecord } from '../types/fmSave';
 import {
   buildLineupFromSavedTactic,
+  buildSlotWarnings,
+  buildSuspensionLookup,
   evaluatePlayerForSlot,
   FORMATION_PRESETS,
   solveBestXi,
@@ -90,18 +92,35 @@ export function buildSwappedCustomSlots({
   return [...untouched, nextSource, nextTarget];
 }
 
+export interface ApplyCustomSlotOverridesOptions {
+  activeSuspensions?: ReadonlyArray<ActiveSuspensionRecord>;
+  nextCompetitionName?: string | null;
+}
+
 /**
- * Applies `customSlots` player overrides onto a base lineup and recalculates
- * dual-phase IP/OOP role fit percentages via `evaluatePlayerForSlot`.
+ * Applies `customSlots` player overrides onto a base lineup, recalculates
+ * dual-phase IP/OOP role fit percentages via `evaluatePlayerForSlot`, and
+ * recomputes canonical slot warnings via `buildSlotWarnings`.
  */
 export function applyCustomSlotOverrides(
   baseSlots: ReadonlyArray<SolvedSlot>,
   players: ReadonlyArray<PlayerRecord>,
   customSlots: ReadonlyArray<PersistedCustomSlot>,
+  options: ApplyCustomSlotOverridesOptions = {},
 ): SolvedSlot[] {
   if (customSlots.length === 0) return [...baseSlots];
   const playerById = new Map(players.map((p) => [p.id, p]));
   const customMap = new Map(customSlots.map((c) => [c.slotId, c]));
+  const suspensionLookup =
+    (options.activeSuspensions && options.activeSuspensions.length > 0) ||
+    options.nextCompetitionName ||
+    players.some((p) => p.activeSuspensions && p.activeSuspensions.length > 0)
+      ? buildSuspensionLookup(
+          [...players],
+          options.activeSuspensions ? [...options.activeSuspensions] : [],
+          options.nextCompetitionName,
+        )
+      : undefined;
 
   return baseSlots.map((slot) => {
     const custom = customMap.get(slot.slotId);
@@ -120,6 +139,9 @@ export function applyCustomSlotOverrides(
       oopRole,
       slot.flank,
     );
+    const warnings = buildSlotWarnings(resolvedPlayer, slot.label, score.isNaturalPosition, {
+      suspensionLookup,
+    });
     return {
       ...slot,
       player: resolvedPlayer,
@@ -129,6 +151,7 @@ export function applyCustomSlotOverrides(
       oopFitPct: score.oopFitPct,
       combinedFitPct: score.combinedFitPct,
       isNaturalPosition: score.isNaturalPosition,
+      warnings,
     };
   });
 }
@@ -183,7 +206,10 @@ export function buildTacticsReportData({
         nextCompetitionName,
       }).startingXI;
 
-  const finalSlots = applyCustomSlotOverrides(solvedBase, players, customSlots);
+  const finalSlots = applyCustomSlotOverrides(solvedBase, players, customSlots, {
+    activeSuspensions,
+    nextCompetitionName,
+  });
   const restDefense = analyzeRestDefenseMatrix(finalSlots, activeShape);
 
   const filled = finalSlots.filter((slot) => slot.player !== null);
