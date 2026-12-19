@@ -28,6 +28,7 @@ export interface ServerConfig {
   sentryEnvironment?: string;
   sentryRelease?: string | null;
   sentryTracesSampleRate?: number;
+  requireSentryDsn?: boolean;
 }
 
 export const FALLBACK_GEMINI_MODEL = 'gemini-3.5-flash-lite';
@@ -134,6 +135,11 @@ export function normalizeSentryRelease(rawValue: string | null | undefined): str
   return normalizeSharedSentryRelease(rawValue) ?? null;
 }
 
+export function parseBooleanEnvFlag(rawValue: string | undefined): boolean {
+  const normalized = (rawValue || '').trim().toLowerCase();
+  return normalized === '1' || normalized === 'true' || normalized === 'yes';
+}
+
 /**
  * Loads strictly server-side configuration.
  * Never falls back to VITE_GEMINI_API_KEY or any client-exposed secret env var.
@@ -156,7 +162,9 @@ export function loadServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
   const posthog = resolveServerPostHogConfig(env);
   // Privacy hardening: always redact prompt/completion content for Gemini AI Observability.
   const posthogAiPrivacyMode = true;
+  // Never fall back to VITE_SENTRY_DSN: backend and frontend report to separate Sentry projects.
   const rawSentryDsn = (env.SENTRY_DSN || '').trim();
+  const requireSentryDsn = parseBooleanEnvFlag(env.REQUIRE_SENTRY_DSN);
   const rawSentryEnvironment = (env.SENTRY_ENVIRONMENT || '').trim() || nodeEnv;
   const sentryRelease = normalizeSentryRelease(
     env.SENTRY_RELEASE ||
@@ -199,5 +207,6 @@ export function loadServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
     sentryEnvironment: rawSentryEnvironment,
     sentryRelease,
     sentryTracesSampleRate,
+    requireSentryDsn,
   };
 }

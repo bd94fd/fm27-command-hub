@@ -228,3 +228,68 @@ jobs:
           FM27_REAL_SAVE_DIR: ${{ vars.FM27_REAL_SAVE_DIR }}
           FM27_REAL_SAVE_REQUIRED: '1'
         run: python -m unittest tests.python.test_real_save_regression -v
+
+  sentry-sourcemaps:
+    needs: [verify]
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check Sentry upload configuration
+        id: sentry-config
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
+        run: |
+          if [ -z "$SENTRY_AUTH_TOKEN" ] || [ -z "$SENTRY_ORG" ] || [ -z "$SENTRY_PROJECT" ]; then
+            echo "Sentry source-map upload skipped (SENTRY_AUTH_TOKEN, SENTRY_ORG, or SENTRY_PROJECT not configured)."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout repository with history
+        if: ${{ steps.sentry-config.outputs.enabled == 'true' }}
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node.js
+        if: ${{ steps.sentry-config.outputs.enabled == 'true' }}
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+
+      - name: Install dependencies
+        if: ${{ steps.sentry-config.outputs.enabled == 'true' }}
+        run: npm ci
+
+      - name: Build production bundle with commit SHA release
+        if: ${{ steps.sentry-config.outputs.enabled == 'true' }}
+        env:
+          GITHUB_SHA: ${{ github.sha }}
+        run: npm run build
+
+      - name: Inject debug IDs and upload hidden source maps to Sentry
+        if: ${{ steps.sentry-config.outputs.enabled == 'true' }}
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          RELEASE_ID="$(printf '%s' "$COMMIT_SHA" | tr '[:upper:]' '[:lower:]' | cut -c1-12)"
+          npx --yes @sentry/cli releases new "$RELEASE_ID" || true
+          npx --yes @sentry/cli sourcemaps inject dist/assets
+          npx --yes @sentry/cli sourcemaps upload --release "$RELEASE_ID" dist/assets
+          npx --yes @sentry/cli releases set-commits "$RELEASE_ID" --auto --ignore-missing || true
+          npx --yes @sentry/cli releases finalize "$RELEASE_ID"
+          npx --yes @sentry/cli releases deploys "$RELEASE_ID" new -e production
+
+      - name: Strip hidden source maps after Sentry upload
+        if: ${{ always() && steps.sentry-config.outputs.enabled == 'true' }}
+        run: find dist -type f -name '*.map' -delete
