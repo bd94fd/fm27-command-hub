@@ -1363,3 +1363,63 @@ test('R508: verify-gate runs 15 offline steps, workflows deduplicate licenses:ch
   assert.match(releaseDoc, /evals\/analyst\/fm27-provider\.mjs/);
   assert.match(releaseDoc, /py_compile public\/\*\.py scripts\/\*\.py/);
 });
+
+test('R563: Sentry release IDs standardize on 12-char lowercase commit SHAs and CI/release workflows upload and strip hidden source maps', () => {
+  const ci = read('.github/workflows/ci.yml');
+  const [, afterSentryJob = ''] = ci.split(/^  sentry-sourcemaps:\s*$/m);
+  assert.ok(afterSentryJob.length > 0, 'ci.yml must define the sentry-sourcemaps job');
+  const sentryJob = afterSentryJob.split(/^  [a-z0-9-]+:\s*$/m)[0];
+
+  assert.match(
+    sentryJob,
+    /if:\s*\$\{\{\s*github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'\s*\}\}/,
+    'ci.yml sentry-sourcemaps job must run only on pushes to main (never fork PRs)',
+  );
+  assert.match(
+    sentryJob,
+    /SENTRY_AUTH_TOKEN.*SENTRY_ORG.*SENTRY_PROJECT/s,
+    'ci.yml sentry-sourcemaps job must check SENTRY_AUTH_TOKEN, SENTRY_ORG, and SENTRY_PROJECT secrets',
+  );
+  assert.match(
+    sentryJob,
+    /fetch-depth:\s*0/,
+    'ci.yml sentry-sourcemaps needs full git history for set-commits',
+  );
+  assert.match(sentryJob, /GITHUB_SHA:\s*\$\{\{\s*github\.sha\s*\}\}/);
+  assert.match(sentryJob, /npm run build/);
+  assert.match(
+    sentryJob,
+    /RELEASE_ID="\$\(printf '%s' "\$COMMIT_SHA" \| tr '\[:upper:\]' '\[:lower:\]' \| cut -c1-12\)"/,
+  );
+  assert.match(sentryJob, /@sentry\/cli sourcemaps inject dist\/assets/);
+  assert.match(sentryJob, /@sentry\/cli sourcemaps upload --release "\$RELEASE_ID" dist\/assets/);
+  assert.match(sentryJob, /@sentry\/cli releases set-commits "\$RELEASE_ID" --auto/);
+  assert.match(sentryJob, /@sentry\/cli releases finalize "\$RELEASE_ID"/);
+  assert.match(sentryJob, /@sentry\/cli releases deploys "\$RELEASE_ID" new -e production/);
+  assert.match(sentryJob, /find dist -type f -name '\*\.map' -delete/);
+
+  const release = read('.github/workflows/release.yml');
+  assert.doesNotMatch(
+    release,
+    /RELEASE_ID="\$\{RELEASE_TAG:/,
+    'release.yml must upload source maps under 12-char lowercase commit SHA, not RELEASE_TAG',
+  );
+  assert.match(
+    release,
+    /RELEASE_ID="\$\(printf '%s' "\$COMMIT_SHA" \| tr '\[:upper:\]' '\[:lower:\]' \| cut -c1-12\)"/,
+  );
+  assert.match(release, /@sentry\/cli sourcemaps inject dist\/assets/);
+  assert.match(release, /@sentry\/cli sourcemaps upload --release "\$RELEASE_ID" dist\/assets/);
+  assert.match(release, /find dist -type f -name '\*\.map' -delete/);
+
+  const viteConfig = read('vite.config.ts');
+  const commitIdx = viteConfig.indexOf('process.env.RENDER_GIT_COMMIT');
+  const appVersionIdx = viteConfig.indexOf(
+    'process.env.VITE_APP_VERSION',
+    viteConfig.indexOf('const resolvedRelease'),
+  );
+  assert.ok(
+    commitIdx > -1 && appVersionIdx > commitIdx,
+    'vite.config.ts must prefer platform commit SHAs over VITE_APP_VERSION',
+  );
+});

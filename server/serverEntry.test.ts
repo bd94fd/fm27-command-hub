@@ -607,4 +607,52 @@ describe('server.ts entry seams and lifecycle integration', () => {
     assert.equal(process.listenerCount('SIGTERM'), initialSigTermCount);
     assert.equal(process.listenerCount('SIGINT'), initialSigIntCount);
   });
+
+  it('rejects startServer immediately when REQUIRE_SENTRY_DSN is enabled and server Sentry is disabled', async () => {
+    const config = {
+      ...loadServerConfig({
+        NODE_ENV: 'production',
+        GEMINI_API_KEY: 'test-key',
+        REQUIRE_SENTRY_DSN: 'true',
+        VITE_SENTRY_DSN: 'https://frontend@o1.ingest.de.sentry.io/1',
+      } as NodeJS.ProcessEnv),
+      port: 0,
+    };
+    const disabledSentry = createMockSentryRuntime(false);
+    let warmCalls = 0;
+
+    await assert.rejects(
+      () =>
+        startServer({
+          config,
+          host: '127.0.0.1',
+          serveFrontend: false,
+          sentryRuntime: disabledSentry.runtime,
+          warmPythonRuntime: () => {
+            warmCalls += 1;
+          },
+          exit: () => {},
+        }),
+      /REQUIRE_SENTRY_DSN is enabled/i,
+    );
+    assert.equal(warmCalls, 0);
+
+    const enabledSentry = createMockSentryRuntime(true);
+    const started = await startServer({
+      config,
+      host: '127.0.0.1',
+      serveFrontend: false,
+      sentryRuntime: enabledSentry.runtime,
+      warmPythonRuntime: () => {
+        warmCalls += 1;
+      },
+      exit: () => {},
+    });
+    try {
+      assert.equal(warmCalls, 1);
+    } finally {
+      started.dispose();
+      await new Promise<void>((resolve) => started.server.close(() => resolve()));
+    }
+  });
 });
