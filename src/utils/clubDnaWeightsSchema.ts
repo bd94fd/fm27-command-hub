@@ -8,6 +8,14 @@
  * without pulling recruitment helpers or archetype tables into backup chunks.
  */
 
+import {
+  isMemoryStorage,
+  resolveBrowserStorage,
+  writeJsonStorage,
+  type StorageLike,
+  type StorageWriteResult,
+} from './browserStorage';
+import { publishCrossTabUpdate } from '../services/crossTabSync';
 import { isRecord } from './storeSchemaGuards';
 
 export const DNA_STORAGE_KEY = 'fm27_club_dna_weights_v3';
@@ -62,4 +70,29 @@ export function normalizeClubDnaWeights(raw: unknown): ClubDnaPillarWeights | nu
     ),
     aerialDominance: clampWeight(raw.aerialDominance, DEFAULT_CLUB_DNA_WEIGHTS.aerialDominance),
   };
+}
+
+export function readPersistedClubDnaWeights(storage?: StorageLike | null): ClubDnaPillarWeights {
+  const resolved = storage === undefined ? resolveBrowserStorage() : storage;
+  if (!resolved) return { ...DEFAULT_CLUB_DNA_WEIGHTS };
+  try {
+    const raw = resolved.getItem(DNA_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_CLUB_DNA_WEIGHTS };
+    return normalizeClubDnaWeights(JSON.parse(raw)) ?? { ...DEFAULT_CLUB_DNA_WEIGHTS };
+  } catch {
+    return { ...DEFAULT_CLUB_DNA_WEIGHTS };
+  }
+}
+
+export function writePersistedClubDnaWeights(
+  weights: ClubDnaPillarWeights,
+  storage?: StorageLike | null,
+): StorageWriteResult {
+  const resolved = storage === undefined ? resolveBrowserStorage() : storage;
+  const normalized = normalizeClubDnaWeights(weights) ?? { ...DEFAULT_CLUB_DNA_WEIGHTS };
+  const result = writeJsonStorage(DNA_STORAGE_KEY, normalized, resolved);
+  if (result.ok && !isMemoryStorage(resolved)) {
+    publishCrossTabUpdate('clubDnaWeights');
+  }
+  return result;
 }

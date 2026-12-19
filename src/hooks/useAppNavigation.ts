@@ -8,9 +8,14 @@ import {
   defaultPanelForTab,
   hasExplicitNavigationTarget,
   isValidPanel,
+  normalizeNavigationTarget,
   parseNavigationParams,
   resolveHubPanelForDiagnostics,
   type HubPanel,
+  type RecruitmentPanel,
+  type SelectTabArgs,
+  type SelectTabHandler,
+  type SquadPanel,
   type TacticsPanel,
 } from '../utils/navigationUrl';
 import { parsePwaLaunchParams } from './usePwaLifecycle';
@@ -73,13 +78,15 @@ export interface AppNavigation {
   activeTab: ActiveTab;
   hubPanel: HubPanel;
   tacticsSubTab: TacticsPanel;
+  recruitmentPanelRequest: { view: RecruitmentPanel; requestId: number } | null;
+  squadPanelRequest: { view: SquadPanel; requestId: number } | null;
   mobileHomeOpen: boolean;
   setMobileHomeOpen: React.Dispatch<React.SetStateAction<boolean>>;
   openMobileHome: () => void;
   navSection: NavSection;
   recentViews: RecentView[];
   setActiveTab: React.Dispatch<React.SetStateAction<ActiveTab>>;
-  selectTab: (tab: ActiveTab, overridePanel?: HubPanel | TacticsPanel) => void;
+  selectTab: SelectTabHandler;
   changeHubPanel: (panel: HubPanel) => void;
   changeTacticsSubTab: (panel: TacticsPanel) => void;
   openRecentView: (href: string) => void;
@@ -104,6 +111,19 @@ export function useAppNavigation(
   const [activeTab, setActiveTab] = useState<ActiveTab>(initial.tab);
   const [hubPanel, setHubPanelState] = useState<HubPanel>(initial.hubPanel);
   const [tacticsSubTab, setTacticsSubTabState] = useState<TacticsPanel>(initial.tacticsSubTab);
+  const [subPanelRequest, setSubPanelRequest] = useState<
+    | { tab: 'recruitment'; view: RecruitmentPanel; requestId: number }
+    | { tab: 'squad'; view: SquadPanel; requestId: number }
+    | null
+  >(null);
+  const recruitmentPanelRequest =
+    subPanelRequest?.tab === 'recruitment'
+      ? { view: subPanelRequest.view, requestId: subPanelRequest.requestId }
+      : null;
+  const squadPanelRequest =
+    subPanelRequest?.tab === 'squad'
+      ? { view: subPanelRequest.view, requestId: subPanelRequest.requestId }
+      : null;
   const [mobileHomeOpen, setMobileHomeOpen] = useState<boolean>(() =>
     typeof window === 'undefined' ? true : !hasExplicitNavigationTarget(window.location.search),
   );
@@ -174,11 +194,15 @@ export function useAppNavigation(
     }
   }, [activeTab, developerDiagnosticsEnabled, hubPanel, mobileHomeOpen, replaceSection]);
 
-  const selectTab = useCallback(
-    (tab: ActiveTab, overridePanel?: HubPanel | TacticsPanel) => {
+  const selectTab = useCallback<SelectTabHandler>(
+    (...args: SelectTabArgs) => {
+      const descriptor = normalizeNavigationTarget(...args);
+      const tab: ActiveTab = descriptor.tab;
+      const overrideHubPanel = descriptor.tab === 'sync' ? descriptor.panel : undefined;
+      const overrideTacticsPanel = descriptor.tab === 'tactics' ? descriptor.panel : undefined;
       const requestedHubPanel: HubPanel =
-        tab === 'sync' && overridePanel && isValidPanel('sync', overridePanel)
-          ? (overridePanel as HubPanel)
+        tab === 'sync' && overrideHubPanel && isValidPanel('sync', overrideHubPanel)
+          ? overrideHubPanel
           : hubPanel;
       const nextHubPanel = resolveHubPanelForDiagnostics(
         requestedHubPanel,
@@ -188,9 +212,26 @@ export function useAppNavigation(
         setHubPanelState(nextHubPanel);
       }
       const nextTacticsPanel: TacticsPanel =
-        tab === 'tactics' && overridePanel && isValidPanel('tactics', overridePanel)
-          ? (overridePanel as TacticsPanel)
+        tab === 'tactics' && overrideTacticsPanel && isValidPanel('tactics', overrideTacticsPanel)
+          ? overrideTacticsPanel
           : 'pitch';
+      if ((descriptor.tab === 'recruitment' || descriptor.tab === 'squad') && descriptor.panel) {
+        const nextTab = descriptor.tab;
+        const nextView = descriptor.panel;
+        setSubPanelRequest((prev) =>
+          nextTab === 'recruitment'
+            ? {
+                tab: 'recruitment',
+                view: nextView as RecruitmentPanel,
+                requestId: (prev?.requestId ?? 0) + 1,
+              }
+            : {
+                tab: 'squad',
+                view: nextView as SquadPanel,
+                requestId: (prev?.requestId ?? 0) + 1,
+              },
+        );
+      }
       const target: NavSection = {
         ...resolveTabTarget(tab, nextHubPanel, nextTacticsPanel),
         mobileHome: false,
@@ -272,6 +313,8 @@ export function useAppNavigation(
     activeTab,
     hubPanel,
     tacticsSubTab,
+    recruitmentPanelRequest,
+    squadPanelRequest,
     mobileHomeOpen,
     setMobileHomeOpen,
     openMobileHome,

@@ -17,6 +17,8 @@ import type {
 import type { HydratedSaveState } from '../utils/fmSaveHydrator';
 import type { ShortlistAuditSummary } from '../utils/shortlistAdviceEngine';
 import type { StorageLike } from '../utils/browserStorage';
+import type { ClubDnaPillarWeights } from '../utils/clubDnaWeightsSchema';
+import type { ShortlistAgentQuoteMap } from '../utils/shortlistAgentQuotesSchema';
 
 export interface UseOverlayShortlistAuditOptions {
   enabled: boolean;
@@ -27,6 +29,8 @@ export interface UseOverlayShortlistAuditOptions {
   liveLastMatchTactic: LastMatchTacticBlueprint | null;
   saveDate: string;
   storage?: StorageLike | null;
+  clubDnaWeights?: ClubDnaPillarWeights;
+  agentQuotes?: ShortlistAgentQuoteMap;
 }
 
 export function useOverlayShortlistAudit({
@@ -38,6 +42,8 @@ export function useOverlayShortlistAudit({
   liveLastMatchTactic,
   saveDate,
   storage,
+  clubDnaWeights,
+  agentQuotes,
 }: UseOverlayShortlistAuditOptions): ShortlistAuditSummary | null {
   const [auditSummary, setAuditSummary] = useState<ShortlistAuditSummary | null>(null);
 
@@ -53,7 +59,8 @@ export function useOverlayShortlistAudit({
       import('../utils/transferAudit'),
       import('../utils/shortlistAdviceEngine'),
       import('../utils/clubDnaEngine'),
-    ]).then(([transferAuditMod, shortlistMod, dnaMod]) => {
+      import('../utils/shortlistAgentQuotes'),
+    ]).then(([transferAuditMod, shortlistMod, dnaMod, quotesMod]) => {
       if (cancelled) return;
       const decodedFinances = hydratedFmSave?.decodedPayload?.finances;
       const finances =
@@ -67,6 +74,10 @@ export function useOverlayShortlistAudit({
             }
           : undefined;
 
+      const effectiveTargets = agentQuotes
+        ? quotesMod.applyAgentQuotesToTargets(candidateTargets, agentQuotes)
+        : candidateTargets;
+
       const audit = transferAuditMod.buildSquadTransferAudit(
         players,
         saveDate,
@@ -74,12 +85,12 @@ export function useOverlayShortlistAudit({
         hydratedFmSave?.divisionBenchmarks ?? null,
       );
       const summary = shortlistMod.evaluateInGameShortlist({
-        shortlistTargets: candidateTargets,
+        shortlistTargets: effectiveTargets,
         squadPlayers: players,
         audit,
         divisionBenchmarks: hydratedFmSave?.divisionBenchmarks ?? null,
         lastMatchTactic: liveLastMatchTactic ?? hydratedFmSave?.lastMatchTactic ?? null,
-        clubDnaWeights: dnaMod.loadPersistedClubDnaWeights(storage),
+        clubDnaWeights: clubDnaWeights ?? dnaMod.loadPersistedClubDnaWeights(storage),
         transferBudgetRemaining: finances?.transferBudgetRemaining ?? null,
       });
       setAuditSummary(summary);
@@ -97,6 +108,8 @@ export function useOverlayShortlistAudit({
     liveLastMatchTactic,
     saveDate,
     storage,
+    clubDnaWeights,
+    agentQuotes,
   ]);
 
   return auditSummary;

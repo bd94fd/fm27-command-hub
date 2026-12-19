@@ -9,13 +9,17 @@ import { readAttributeWithScoutFallback } from './attributeValidity';
 import {
   DEFAULT_CLUB_DNA_WEIGHTS,
   DNA_STORAGE_KEY,
-  normalizeClubDnaWeights,
+  readPersistedClubDnaWeights,
   type ClubDnaPillarWeights,
 } from './clubDnaWeightsSchema';
 import { getPositionGroup } from './recruitmentHelpers';
-import { resolveBrowserStorage, type StorageLike } from './browserStorage';
 
-export { DEFAULT_CLUB_DNA_WEIGHTS, DNA_STORAGE_KEY, type ClubDnaPillarWeights };
+export {
+  DEFAULT_CLUB_DNA_WEIGHTS,
+  DNA_STORAGE_KEY,
+  readPersistedClubDnaWeights as loadPersistedClubDnaWeights,
+  type ClubDnaPillarWeights,
+};
 
 export type StrategicDnaArchetypeId =
   | 'HIGH_PRESS_WINGER'
@@ -146,20 +150,6 @@ export interface ClubDnaEvaluationResult {
     aerialDominance: number | null;
   };
   keyAttrChips: string[];
-}
-
-export function loadPersistedClubDnaWeights(storage?: StorageLike | null): ClubDnaPillarWeights {
-  try {
-    const resolved = storage === undefined ? resolveBrowserStorage() : storage;
-    if (!resolved) {
-      return { ...DEFAULT_CLUB_DNA_WEIGHTS };
-    }
-    const raw = resolved.getItem(DNA_STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_CLUB_DNA_WEIGHTS };
-    return normalizeClubDnaWeights(JSON.parse(raw)) ?? { ...DEFAULT_CLUB_DNA_WEIGHTS };
-  } catch {
-    return { ...DEFAULT_CLUB_DNA_WEIGHTS };
-  }
 }
 
 export type ClubDnaAttributeInput =

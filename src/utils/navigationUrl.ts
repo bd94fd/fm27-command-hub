@@ -16,6 +16,42 @@ export type HubPanel = (typeof HUB_PANELS)[number];
 export const TACTICS_PANELS = ['pitch', 'prep', 'setpieces'] as const;
 export type TacticsPanel = (typeof TACTICS_PANELS)[number];
 
+export const RECRUITMENT_PANELS = ['decisions', 'shortlist', 'audit'] as const;
+export type RecruitmentPanel = (typeof RECRUITMENT_PANELS)[number];
+
+export const SQUAD_PANELS = ['table', 'analytics', 'compare', 'training', 'progression'] as const;
+export type SquadPanel = (typeof SQUAD_PANELS)[number];
+
+export type NavigationDescriptor =
+  | { tab: 'sync'; panel?: HubPanel }
+  | { tab: 'tactics'; panel?: TacticsPanel }
+  | { tab: 'recruitment'; panel?: RecruitmentPanel }
+  | { tab: 'squad'; panel?: SquadPanel }
+  | { tab: 'staff' }
+  | { tab: 'matches' }
+  | { tab: 'setpieces' };
+
+export type SelectTabArgs =
+  | [target: NavigationDescriptor]
+  | [tab: 'sync', panel?: HubPanel]
+  | [tab: 'tactics', panel?: TacticsPanel]
+  | [tab: 'recruitment', panel?: RecruitmentPanel]
+  | [tab: 'squad', panel?: SquadPanel]
+  | [tab: 'staff']
+  | [tab: 'matches']
+  | [tab: 'setpieces']
+  | [tab: NavTab | 'setpieces'];
+
+export type SelectTabHandler = (...args: SelectTabArgs) => void;
+
+export function normalizeNavigationTarget(...args: SelectTabArgs): NavigationDescriptor {
+  const [first, second] = args;
+  if (typeof first === 'object' && first !== null) return first;
+  return (
+    second !== undefined ? { tab: first, panel: second } : { tab: first }
+  ) as NavigationDescriptor;
+}
+
 /** URL panel id to the id AutoSyncWorkspace uses internally. */
 export const HUB_PANEL_TO_VIEW: Record<
   HubPanel,

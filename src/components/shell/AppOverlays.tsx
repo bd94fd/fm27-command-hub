@@ -13,7 +13,8 @@ import type { ComponentProps } from 'react';
 import { FeedbackToast, FeedbackToastHost } from '../FeedbackToast';
 import { OverlayBoundary } from '../LazyBoundary';
 import type { ActiveTab } from '../../hooks/useAppNavigation';
-import type { HubPanel, TacticsPanel } from '../../utils/navigationUrl';
+import type { HubPanel, SelectTabHandler } from '../../utils/navigationUrl';
+import { useWorkspaceRecruitmentDossier } from '../../context/RecruitmentDossierContext';
 import type { usePwaLifecycle } from '../../hooks/usePwaLifecycle';
 import { formatManualUpdateCheckToast } from '../../utils/pwaUpdateCheck';
 import type { HydratedSaveState } from '../../utils/fmSaveHydrator';
@@ -168,7 +169,8 @@ export interface AppOverlaysProps {
   onSetCalibrationLabOpen: (open: boolean) => void;
   onSetSelectedPlayer: (player: PlayerRecord | null) => void;
   onSetSelectedStaff: (staff: StaffRecord | null) => void;
-  onSelectTab: (tab: ActiveTab, panel?: HubPanel | TacticsPanel) => void;
+  onSelectTab: SelectTabHandler;
+  onAskAnalyst?: (prompt: string) => void;
   onOpenMobileHome: () => void;
   onOpenMobileSection: (tab: ActiveTab, hubPanel?: HubPanel) => void;
   onScrollToTop: () => void;
@@ -267,6 +269,7 @@ function AppOverlaysInner(props: AppOverlaysProps) {
     onSetSelectedPlayer,
     onSetSelectedStaff,
     onSelectTab,
+    onAskAnalyst,
     onOpenMobileHome,
     onOpenMobileSection,
     onScrollToTop,
@@ -332,10 +335,21 @@ function AppOverlaysInner(props: AppOverlaysProps) {
     [onChangeShape, onToast],
   );
 
+  const { agentQuotes, clubDnaWeights } = useWorkspaceRecruitmentDossier();
+  const handleAskAnalystFromShortlistTarget = useCallback(
+    (prompt: string) => {
+      onCloseShortlistTarget?.();
+      onAskAnalyst?.(prompt);
+    },
+    [onAskAnalyst, onCloseShortlistTarget],
+  );
+
   const commandPaletteScoutTargets =
-    hydratedFmSave?.recruitmentTargets ??
-    hydratedFmSave?.decodedPayload?.recruitmentTargets ??
-    EMPTY_RECRUITMENT_TARGETS;
+    similarCandidates.length > 0
+      ? similarCandidates
+      : (hydratedFmSave?.recruitmentTargets ??
+        hydratedFmSave?.decodedPayload?.recruitmentTargets ??
+        EMPTY_RECRUITMENT_TARGETS);
   const hasControlledToast = feedbackMessage !== undefined || onDismissToast !== undefined;
 
   return (
@@ -503,6 +517,7 @@ function AppOverlaysInner(props: AppOverlaysProps) {
             players={players}
             initialQuery={knowledgeBaseQuery}
             saveMeta={hydratedFmSave?.decodedPayload?.meta ?? null}
+            developerDiagnosticsEnabled={developerDiagnosticsEnabled}
           />
         </OverlayBoundary>
       )}
@@ -524,6 +539,7 @@ function AppOverlaysInner(props: AppOverlaysProps) {
             onSelectTab={onSelectTab}
             onSelectPlayer={onSetSelectedPlayer}
             onSelectStaff={onSetSelectedStaff}
+            onOpenShortlistTarget={onOpenShortlistTarget}
             recentViews={recentViews}
             onOpenRecentView={onOpenRecentView}
             onChangeShape={handleCommandPaletteChangeShape}
@@ -648,15 +664,18 @@ function AppOverlaysInner(props: AppOverlaysProps) {
           <ScoutTargetDetailModal
             target={selectedShortlistTarget}
             shortlistAdvice={shortlistAdviceByUid?.get(selectedShortlistTarget.uid) ?? null}
+            agentQuote={agentQuotes[String(selectedShortlistTarget.uid)] ?? null}
             squadPlayers={players}
             divisionBenchmarks={hydratedFmSave?.divisionBenchmarks ?? null}
             lastMatchTactic={liveLastMatchTactic ?? hydratedFmSave?.lastMatchTactic ?? null}
             governance={liveGovernance ?? hydratedFmSave?.governance ?? null}
+            clubDnaWeights={clubDnaWeights}
             isTracked={isScoutTargetTracked(trackedTargets, {
               uid: selectedShortlistTarget.uid,
               name: selectedShortlistTarget.name,
             })}
             onToggleTrack={(target) => onToggleTrackTarget?.(target)}
+            onAskAnalyst={handleAskAnalystFromShortlistTarget}
             onClose={onCloseShortlistTarget}
             zIndexClass={findSimilarPlayer ? 'z-[65]' : undefined}
           />

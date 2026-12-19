@@ -149,6 +149,7 @@ interface SquadAnalyticsTableProps {
   ) => void;
   onAddPlayersToShortlist?: (shortlistId: string, playerIds: readonly string[]) => void;
   recruitmentTargets?: RecruitmentTarget[];
+  externalViewRequest?: { view: SquadViewMode; requestId: number } | null;
   snapshotResetNonce?: number;
 }
 
@@ -163,6 +164,7 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
   onCreateShortlist,
   onAddPlayersToShortlist,
   recruitmentTargets = EMPTY_RECRUITMENT_TARGETS,
+  externalViewRequest = null,
   snapshotResetNonce = 0,
   players,
   matches = [],
@@ -184,8 +186,17 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
   onSelectPlayer,
 }) => {
   const [viewMode, setViewMode] = useState<SquadViewMode>(() =>
-    coerceSquadViewMode(readViewPreference(browserViewStorage(), 'squadView')),
+    externalViewRequest && externalViewRequest.requestId > 0
+      ? externalViewRequest.view
+      : coerceSquadViewMode(readViewPreference(browserViewStorage(), 'squadView')),
   );
+  const lastHandledViewRequestIdRef = useRef<number>(externalViewRequest?.requestId ?? 0);
+  useEffect(() => {
+    if (!externalViewRequest || externalViewRequest.requestId === 0) return;
+    if (externalViewRequest.requestId === lastHandledViewRequestIdRef.current) return;
+    lastHandledViewRequestIdRef.current = externalViewRequest.requestId;
+    setViewMode(externalViewRequest.view);
+  }, [externalViewRequest]);
   useInnerTabSwipe(
     ['table', 'analytics', 'compare', 'training', 'progression'] as const,
     viewMode,

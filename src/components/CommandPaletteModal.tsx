@@ -31,7 +31,7 @@ import { hasPrivacyOptOutSignal, trackFeatureOpen } from '../utils/usageSignals'
 import { getNextListboxIndex } from '../utils/listboxKeyboard';
 import { PRIVACY_COPY } from '../utils/privacyCopy';
 import type { RecentView } from '../utils/viewPreferences';
-import type { HubPanel, TacticsPanel } from '../utils/navigationUrl';
+import type { SelectTabHandler } from '../utils/navigationUrl';
 
 export type CommandTabId =
   'sync' | 'tactics' | 'squad' | 'recruitment' | 'staff' | 'setpieces' | 'matches';
@@ -61,9 +61,10 @@ export interface CommandPaletteModalProps {
   saveDate?: string;
   scoutTargets: RecruitmentTarget[];
   activeShape: FormationPresetKey;
-  onSelectTab: (tab: CommandTabId, panel?: HubPanel | TacticsPanel) => void;
+  onSelectTab: SelectTabHandler;
   onSelectPlayer: (player: PlayerRecord) => void;
   onSelectStaff: (staffMember: StaffRecord) => void;
+  onOpenShortlistTarget?: (target: RecruitmentTarget) => void;
   onChangeShape: (shape: FormationPresetKey) => void;
   onOpenKnowledgeBase: () => void;
   usageSignalsEnabled: boolean;
@@ -79,7 +80,7 @@ export interface BuildCommandPaletteNavItemsParams {
   playersCount: number;
   staffCount: number;
   scoutTargetsCount: number;
-  onSelectTab: (tab: CommandTabId, panel?: HubPanel | TacticsPanel) => void;
+  onSelectTab: SelectTabHandler;
   onOpenKnowledgeBase: () => void;
   onClose: () => void;
 }
@@ -158,11 +159,24 @@ export function buildCommandPaletteNavItems({
     {
       id: 'nav-setpieces',
       category: 'Navigation',
-      title: 'Set Pieces & Training',
-      subtitle: 'Aerial corner routines, penalty takers, and training schedules',
-      badge: 'Tab',
+      title: 'Set Pieces',
+      subtitle: 'Tactics · Aerial corner routines, free kicks, and penalty takers',
+      badge: 'Tactics',
+      keywords: ['corners', 'free kicks', 'penalties', 'set pieces', 'routines'],
       onSelect: () => {
-        onSelectTab('setpieces');
+        onSelectTab({ tab: 'tactics', panel: 'setpieces' });
+        onClose();
+      },
+    },
+    {
+      id: 'nav-training',
+      category: 'Navigation',
+      title: 'Squad Training & Mentoring',
+      subtitle: 'Squad · 7-day training planner, individual focus, and mentoring groups',
+      badge: 'Squad',
+      keywords: ['training', 'mentoring', 'schedule', 'intensity', 'development'],
+      onSelect: () => {
+        onSelectTab({ tab: 'squad', panel: 'training' });
         onClose();
       },
     },
@@ -206,7 +220,7 @@ export function buildCommandPaletteNavItems({
       subtitle: 'Transfers · Expiring deals, renewal priorities, and wage savings',
       badge: 'Transfers',
       onSelect: () => {
-        onSelectTab('recruitment');
+        onSelectTab({ tab: 'recruitment', panel: 'decisions' });
         onClose();
       },
     },
@@ -217,7 +231,7 @@ export function buildCommandPaletteNavItems({
       subtitle: 'Transfers · Incoming loans, U21 development loans, and squad depth gaps',
       badge: 'Transfers',
       onSelect: () => {
-        onSelectTab('recruitment');
+        onSelectTab({ tab: 'recruitment', panel: 'decisions' });
         onClose();
       },
     },
@@ -246,6 +260,7 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
   onSelectTab,
   onSelectPlayer,
   onSelectStaff,
+  onOpenShortlistTarget,
   onChangeShape,
   onOpenKnowledgeBase,
   usageSignalsEnabled,
@@ -340,7 +355,7 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
         badge: shape === activeShape ? 'Active' : 'Preset',
         onSelect: () => {
           onChangeShape(shape);
-          onSelectTab('tactics');
+          onSelectTab({ tab: 'tactics', panel: 'pitch' });
           onClose();
         },
       });
@@ -391,7 +406,11 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
         badge: t.isFreeAgent ? 'Free' : 'Scouted',
         keywords,
         onSelect: () => {
-          onSelectTab('recruitment');
+          if (onOpenShortlistTarget) {
+            onOpenShortlistTarget(t);
+          } else {
+            onSelectTab({ tab: 'recruitment', panel: 'shortlist' });
+          }
           onClose();
         },
       });
@@ -407,6 +426,7 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
     onSelectTab,
     onSelectPlayer,
     onSelectStaff,
+    onOpenShortlistTarget,
     onChangeShape,
     onOpenKnowledgeBase,
     usageSignalsEnabled,

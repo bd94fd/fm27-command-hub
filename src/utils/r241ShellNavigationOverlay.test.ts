@@ -6,13 +6,10 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ClubBaselineStrip } from '../components/shell/ClubBaselineStrip.tsx';
 import type { AppOverlaysProps } from '../components/shell/AppOverlays.tsx';
-import {
-  buildCommandPaletteNavItems,
-  type CommandTabId,
-} from '../components/CommandPaletteModal.tsx';
+import { buildCommandPaletteNavItems } from '../components/CommandPaletteModal.tsx';
 import { isAnyOverlayOpen, useOverlayState } from '../hooks/useOverlayState.ts';
 import { computeCompetitiveSummary } from './competitiveSummary.ts';
-import type { HubPanel, TacticsPanel } from './navigationUrl.ts';
+import { normalizeNavigationTarget, type NavigationDescriptor } from './navigationUrl.ts';
 
 const ROOT = process.cwd();
 const readSrc = (relPath: string) => fs.readFileSync(path.join(ROOT, relPath), 'utf8');
@@ -77,12 +74,12 @@ test('R241: ClubBaselineStrip omits Data & Save button when onOpenDataAndSave is
 });
 
 test('R241: CommandPaletteModal forwards Hub sub-panel targets for nav-finances, nav-journey, and nav-sync and AppOverlays preserves panel parameter', () => {
-  const calls: Array<{ tab: CommandTabId; panel?: HubPanel | TacticsPanel }> = [];
+  const calls: NavigationDescriptor[] = [];
   let closedCount = 0;
 
-  // Compile-time guard that AppOverlaysProps.onSelectTab accepts optional panel.
-  const verifyOverlaysCallback: AppOverlaysProps['onSelectTab'] = (tab, panel) => {
-    calls.push({ tab, panel });
+  // Compile-time guard that AppOverlaysProps.onSelectTab accepts typed tab/panel targets.
+  const verifyOverlaysCallback: AppOverlaysProps['onSelectTab'] = (...args) => {
+    calls.push(normalizeNavigationTarget(...args));
   };
 
   const navItems = buildCommandPaletteNavItems({
@@ -116,10 +113,7 @@ test('R241: CommandPaletteModal forwards Hub sub-panel targets for nav-finances,
   assert.equal(closedCount, 3);
 
   const overlaysSrc = readSrc('src/components/shell/AppOverlays.tsx');
-  assert.match(
-    overlaysSrc,
-    /onSelectTab:\s*\(tab:\s*ActiveTab,\s*panel\?:\s*HubPanel\s*\|\s*TacticsPanel\)\s*=>\s*void/,
-  );
+  assert.match(overlaysSrc, /onSelectTab:\s*SelectTabHandler/);
   assert.match(overlaysSrc, /onSelectTab=\{onSelectTab\}/);
 });
 

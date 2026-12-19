@@ -799,6 +799,7 @@ test('R285: KnowledgeBasePanel renders lifecycle Status filter defaulting to Act
       isOpen: true,
       onClose: () => {},
       players: [],
+      developerDiagnosticsEnabled: true,
     }),
   );
 
