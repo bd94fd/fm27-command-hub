@@ -169,4 +169,37 @@ describe('R581: ClearSavedDataModal', () => {
       'Escape must not close modal while clearing is in progress',
     );
   });
+
+  test('disables Clear Saved Data and Export Backup First while backup export is in progress', () => {
+    let confirmed = 0;
+    render(
+      <ClearSavedDataModal
+        clubName="Arsenal FC"
+        hasBackupableData={true}
+        isDemoMode={false}
+        isClearing={false}
+        isExporting={true}
+        onExportFirst={() => {}}
+        onConfirm={() => {
+          confirmed += 1;
+        }}
+        onCancel={() => {}}
+      />,
+    );
+
+    const exportBtn = screen.getByRole('button', {
+      name: 'Exporting Backup…',
+    }) as HTMLButtonElement;
+    const clearBtn = screen.getByRole('button', {
+      name: 'Clear Saved Data',
+    }) as HTMLButtonElement;
+    const cancelBtn = screen.getByRole('button', { name: 'Cancel' }) as HTMLButtonElement;
+
+    assert.equal(exportBtn.disabled, true);
+    assert.equal(clearBtn.disabled, true);
+    assert.equal(cancelBtn.disabled, false);
+
+    fireEvent.click(clearBtn);
+    assert.equal(confirmed, 0);
+  });
 });

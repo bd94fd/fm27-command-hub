@@ -970,7 +970,6 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
           if (onImportBackupFile) {
             setChatError(null);
             setFailedNonFmImport?.(null);
-            trackFeatureOpen('backup_restore');
             onImportBackupFile(file);
           } else {
             failNonFm(
