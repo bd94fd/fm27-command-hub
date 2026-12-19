@@ -2777,4 +2777,40 @@ describe('offlineBriefingEngine', () => {
       }
     }
   });
+
+  it('R554: flags leaked foreign currency figures in a loaded GBP save and skips currency enforcement when no save is loaded', () => {
+    const gbpRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: 'KAA Gent (H)',
+      leagueStandingSub: '3rd',
+      wageSpend: '£8.66K/wk',
+      balance: '-£631K',
+      players: [makePlayer({ id: 'p-gbp', name: 'Nathan Kaninda', position: 'AMR', ability: 4.0 })],
+      matches: [],
+      fallbackReason: 'Cached scouting budget €1.2M',
+    });
+
+    assert.ok(
+      Array.isArray(gbpRes.accuracyWarnings) &&
+        gbpRes.accuracyWarnings.some((w) => w.includes('foreign currency symbol "€"')),
+      `Expected foreign currency warning for leaked €1.2M in GBP save, got: ${JSON.stringify(gbpRes.accuracyWarnings)}`,
+    );
+
+    const emptySaveRes = buildOfflineTacticalBriefing({
+      clubName: '--',
+      saveDate: '--',
+      nextFixture: '--',
+      leagueStandingSub: '--',
+      wageSpend: '--',
+      balance: '--',
+      players: [],
+      matches: [],
+      fallbackReason: 'Cached scouting budget €1.2M',
+    });
+    assert.equal(
+      emptySaveRes.accuracyWarnings?.some((w) => w.includes('foreign currency symbol')),
+      undefined,
+    );
+  });
 });

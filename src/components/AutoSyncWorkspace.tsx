@@ -38,6 +38,7 @@ import {
   type HubPanel,
 } from '../utils/navigationUrl';
 import { CANONICAL_LABELS, FM_IMPORT_ACCEPT } from '../utils/sectionLabels';
+import { resolveCurrencySymbol } from '../utils/formatting';
 import { resolveImportCoverage } from '../utils/emptyStateCopy';
 import { HubOnboardingCard, type HubOnboardingImportError } from './analyst/HubOnboardingCard';
 import {
@@ -2457,6 +2458,16 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                   isSending={isSending}
                   copiedId={copiedId}
                   displayManagerLabel={displayManagerLabel}
+                  expectedCurrencySymbol={
+                    hasLoadedSave
+                      ? resolveCurrencySymbol(
+                          balance,
+                          wageSpend,
+                          hydratedFmSave?.balanceLabel,
+                          hydratedFmSave?.wageComplianceLabel,
+                        )
+                      : undefined
+                  }
                   feedEndRef={feedEndRef}
                   onCopyTurn={handleCopyTurn}
                   onAsk={handleAskFromFeed}
