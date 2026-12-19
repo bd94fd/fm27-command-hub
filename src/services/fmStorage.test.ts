@@ -9,8 +9,10 @@ import {
   saveTrackedScoutTargets,
   toggleTrackedScoutTarget,
   isScoutTargetTracked,
+  readLatestStoredCampaignRevision,
   readStoredCampaignRevision,
   CURRENT_SCHEMA_VERSION,
+  FM27_HYDRATED_SAVE_KEY,
   FM27_STORAGE_KEY,
   FM27_STORAGE_META_KEY,
   FM27_TRACKED_TARGETS_KEY,
@@ -1668,5 +1670,586 @@ test('R469: commitFmStateBackup rollback restores FM27_STORAGE_META_KEY alongsid
     assert.equal(storageMap.get(FM27_STORAGE_META_KEY), beforeMetaRaw);
   } finally {
     mockLocalStorage.setItem = originalSetItem;
+  }
+});
+
+test('R574: savePersistedFmState recovers from IndexedDB QuotaExceededError by evicting parsed_saves with preserveHistory: true and avoids stripped localStorage fallback', async () => {
+  const { SAVE_CACHE_DB_NAME, SAVE_CACHE_STORE, SNAPSHOT_HISTORY_STORE } =
+    await import('./saveCacheDb');
+  storageMap.clear();
+
+  const hubStore = new Map<string, unknown>();
+  const parsedSavesStore = new Map<string, unknown>([
+    [
+      'rebuildable_save.fm::01_09_2027',
+      {
+        key: 'rebuildable_save.fm::01_09_2027',
+        cachedAt: '2027-09-01T00:00:00.000Z',
+        payload: { big: true },
+      },
+    ],
+  ]);
+  const snapshotHistoryStore = new Map<string, unknown>([
+    [
+      'rebuildable_save.fm::01_09_2027',
+      { cacheKey: 'rebuildable_save.fm::01_09_2027', capturedAt: '2027-09-01T00:00:00.000Z' },
+    ],
+  ]);
+
+  let hubWriteAttempts = 0;
+  let failHubWriteErrorName: string | null = 'QuotaExceededError';
+  let failHubWriteOnce = true;
+
+  const makeMockDb = (name: string) => {
+    if (name === SAVE_CACHE_DB_NAME) {
+      return {
+        objectStoreNames: {
+          contains: (s: string) => s === SAVE_CACHE_STORE || s === SNAPSHOT_HISTORY_STORE,
+        },
+        close: () => {},
+        transaction: (storeNames: string | string[]) => {
+          const tx: Record<string, unknown> = {
+            objectStore: (storeName: string) => {
+              const target =
+                storeName === SNAPSHOT_HISTORY_STORE ? snapshotHistoryStore : parsedSavesStore;
+              return {
+                indexNames: { contains: () => false },
+                getAll: () => {
+                  const req: Record<string, unknown> = {};
+                  queueMicrotask(() => {
+                    req.result = Array.from(target.values());
+                    if (typeof req.onsuccess === 'function') (req.onsuccess as () => void)();
+                    queueMicrotask(() => {
+                      if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+                    });
+                  });
+                  return req;
+                },
+                delete: (key: string) => {
+                  target.delete(key);
+                },
+              };
+            },
+          };
+          void storeNames;
+          return tx;
+        },
+      };
+    }
+
+    return {
+      objectStoreNames: { contains: () => true },
+      close: () => {},
+      transaction: (_storeName: string, mode: string) => {
+        const staged: Array<[string, unknown]> = [];
+        const tx: Record<string, unknown> = {
+          objectStore: () => ({
+            get: (key: string) => {
+              const req: Record<string, unknown> = {};
+              queueMicrotask(() => {
+                req.result = hubStore.get(key);
+                if (typeof req.onsuccess === 'function') (req.onsuccess as () => void)();
+              });
+              return req;
+            },
+            put: (val: unknown, key: string) => {
+              staged.push([key, val]);
+              if (staged.length === 1) {
+                hubWriteAttempts += 1;
+                const shouldFail = failHubWriteErrorName !== null;
+                const errName = failHubWriteErrorName;
+                if (failHubWriteOnce) {
+                  failHubWriteErrorName = null;
+                }
+                queueMicrotask(() => {
+                  if (shouldFail && errName) {
+                    const err = new Error(errName);
+                    err.name = errName;
+                    tx.error = err;
+                    if (typeof tx.onerror === 'function') (tx.onerror as () => void)();
+                  } else {
+                    for (const [k, v] of staged) hubStore.set(k, v);
+                    if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+                  }
+                });
+              }
+            },
+            delete: (key: string) => {
+              hubStore.delete(key);
+            },
+          }),
+        };
+        void mode;
+        return tx;
+      },
+    };
+  };
+
+  const mockIndexedDb = {
+    open: (name: string) => {
+      const req: Record<string, unknown> = { result: makeMockDb(name) };
+      queueMicrotask(() => {
+        if (typeof req.onsuccess === 'function') (req.onsuccess as () => void)();
+      });
+      return req;
+    },
+  };
+
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  const prevIndexedDb = (globalThis as { indexedDB?: unknown }).indexedDB;
+  (globalThis as { window: unknown }).window = {
+    localStorage: mockLocalStorage,
+    indexedDB: mockIndexedDb,
+  };
+  (globalThis as { indexedDB: unknown }).indexedDB = mockIndexedDb;
+
+  const hydratedPayload = {
+    saveDateLabel: '18/09/2027',
+    updatedSquad: [samplePlayer],
+    updatedMatches: [sampleMatch],
+    updatedStaff: [],
+    recruitmentTargets: [{ uid: 1, name: 'Scouted Striker' }],
+    analystPromptContext: 'Full analyst context',
+    decodedPayload: { clubName: 'KVV Zelzate', players: [samplePlayer] },
+  } as never;
+
+  try {
+    // 1. QuotaExceededError with rebuildable parsed_saves -> evicts cache, preserves snapshot_history, retries once, commits full IndexedDB save
+    const ok = await savePersistedFmState({
+      saveDate: '18/09/2027',
+      nextFixture: 'vs Lommel',
+      leagueStandingSub: '#2',
+      wageSpend: '£10K',
+      balance: '£500K',
+      players: [samplePlayer],
+      matches: [sampleMatch],
+      hydratedFmSave: hydratedPayload,
+    });
+    assert.equal(ok, true);
+    assert.equal(
+      hubWriteAttempts,
+      2,
+      'should retry primary campaign IDB write once after eviction',
+    );
+    assert.equal(parsedSavesStore.size, 0, 'rebuildable parsed_saves entry must be evicted');
+    assert.equal(
+      snapshotHistoryStore.size,
+      1,
+      'snapshot_history must be preserved during campaign quota eviction',
+    );
+    assert.ok(hubStore.has(FM27_HYDRATED_SAVE_KEY), 'full hydrated save must commit to IndexedDB');
+    const localShell = JSON.parse(storageMap.get(FM27_STORAGE_KEY) || '{}') as {
+      hydratedFmSave?: unknown;
+      localStorageCompacted?: boolean;
+    };
+    assert.equal(
+      localShell.hydratedFmSave,
+      null,
+      'must keep compact localStorage shell instead of stripped hydrated fallback',
+    );
+    assert.equal(localShell.localStorageCompacted, true);
+
+    // 2. QuotaExceededError when parsed_saves is empty -> no second retry attempt
+    hubWriteAttempts = 0;
+    failHubWriteErrorName = 'QuotaExceededError';
+    failHubWriteOnce = false;
+    const prevSetItem = mockLocalStorage.setItem;
+    mockLocalStorage.setItem = () => {
+      throw new Error('localStorage unavailable');
+    };
+    try {
+      const okEmpty = await savePersistedFmState(
+        {
+          saveDate: '19/09/2027',
+          nextFixture: 'vs Deinze',
+          leagueStandingSub: '#2',
+          wageSpend: '£10K',
+          balance: '£500K',
+          players: [samplePlayer],
+          matches: [sampleMatch],
+          hydratedFmSave: hydratedPayload,
+        },
+        { force: true },
+      );
+      assert.equal(okEmpty, false);
+      assert.equal(
+        hubWriteAttempts,
+        1,
+        'must not retry when parsed_saves is empty and evicted === 0',
+      );
+    } finally {
+      mockLocalStorage.setItem = prevSetItem;
+    }
+
+    // 3. Non-quota error -> does not evict parsed_saves and does not retry
+    parsedSavesStore.set('keep_me.fm::02_09_2027', {
+      key: 'keep_me.fm::02_09_2027',
+      cachedAt: '2027-09-02T00:00:00.000Z',
+      payload: { keep: true },
+    });
+    hubWriteAttempts = 0;
+    failHubWriteErrorName = 'DataError';
+    failHubWriteOnce = false;
+    const prevSetItem2 = mockLocalStorage.setItem;
+    mockLocalStorage.setItem = () => {
+      throw new Error('localStorage unavailable');
+    };
+    try {
+      const okNonQuota = await savePersistedFmState(
+        {
+          saveDate: '20/09/2027',
+          nextFixture: 'vs Beveren',
+          leagueStandingSub: '#2',
+          wageSpend: '£10K',
+          balance: '£500K',
+          players: [samplePlayer],
+          matches: [sampleMatch],
+          hydratedFmSave: hydratedPayload,
+        },
+        { force: true },
+      );
+      assert.equal(okNonQuota, false);
+      assert.equal(hubWriteAttempts, 1, 'non-quota error must not trigger retry');
+      assert.equal(parsedSavesStore.size, 1, 'non-quota error must not evict parsed_saves');
+    } finally {
+      mockLocalStorage.setItem = prevSetItem2;
+    }
+  } finally {
+    (globalThis as { window: unknown }).window = prevWindow;
+    (globalThis as { indexedDB?: unknown }).indexedDB = prevIndexedDb;
+  }
+});
+
+test('R574: savePersistedFmState invokes onLocalRevisionCommitted synchronously and suppresses stale non-hydrated cross-tab broadcasts', async () => {
+  const { resetCrossTabSyncForTests } = await import('./crossTabSync');
+  storageMap.clear();
+  const hubStore = new Map<string, unknown>();
+  const deferredCommits: Array<() => void> = [];
+  const posted: Array<{ storeId?: string; revision?: number }> = [];
+
+  class FakeBroadcastChannel {
+    name: string;
+    onmessage: ((event: { data: unknown }) => void) | null = null;
+    constructor(name: string) {
+      this.name = name;
+    }
+    postMessage(data: { storeId?: string; revision?: number }) {
+      posted.push(data);
+    }
+    close() {}
+  }
+
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  (globalThis as { window: unknown }).window = {
+    localStorage: mockLocalStorage,
+    BroadcastChannel: FakeBroadcastChannel,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    indexedDB: {
+      open: () => {
+        const req: Record<string, unknown> = {
+          result: {
+            objectStoreNames: { contains: () => true },
+            close: () => {},
+            transaction: () => {
+              const staged: Array<[string, unknown]> = [];
+              const tx: Record<string, unknown> = {
+                objectStore: () => ({
+                  get: (key: string) => {
+                    const getReq: Record<string, unknown> = {};
+                    queueMicrotask(() => {
+                      getReq.result = hubStore.get(key);
+                      if (typeof getReq.onsuccess === 'function')
+                        (getReq.onsuccess as () => void)();
+                    });
+                    return getReq;
+                  },
+                  put: (val: unknown, key: string) => {
+                    staged.push([key, val]);
+                    if (staged.length === 1) {
+                      deferredCommits.push(() => {
+                        for (const [k, v] of staged) hubStore.set(k, v);
+                        if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+                      });
+                    }
+                  },
+                  delete: (key: string) => {
+                    hubStore.delete(key);
+                  },
+                }),
+              };
+              return tx;
+            },
+          },
+        };
+        queueMicrotask(() => {
+          if (typeof req.onsuccess === 'function') (req.onsuccess as () => void)();
+        });
+        return req;
+      },
+    },
+  };
+  resetCrossTabSyncForTests('tab-fmstorage-r574');
+
+  try {
+    const localRevs: number[] = [];
+    const committedRevs: number[] = [];
+
+    const p1 = savePersistedFmState(
+      {
+        saveDate: '18/09/2027',
+        nextFixture: 'Edit 1',
+        leagueStandingSub: '#2',
+        wageSpend: '£10K',
+        balance: '£500K',
+        players: [samplePlayer],
+        matches: [sampleMatch],
+        hydratedFmSave: null,
+      },
+      {
+        expectedRevision: 0,
+        onLocalRevisionCommitted: (rev) => localRevs.push(rev),
+        onRevisionCommitted: (rev) => committedRevs.push(rev),
+      },
+    );
+
+    // Wait for Edit 1 to finish pre-check, write localStorage, and pause on deferred IDB put
+    await new Promise((r) => setTimeout(r, 15));
+    assert.deepEqual(
+      localRevs,
+      [1],
+      'onLocalRevisionCommitted must fire before IDB transaction settles',
+    );
+    assert.equal(committedRevs.length, 0, 'onRevisionCommitted waits until save settles');
+
+    // Start Edit 2 while Edit 1's IDB put is still deferred
+    const p2 = savePersistedFmState(
+      {
+        saveDate: '18/09/2027',
+        nextFixture: 'Edit 2',
+        leagueStandingSub: '#2',
+        wageSpend: '£10K',
+        balance: '£500K',
+        players: [samplePlayer],
+        matches: [sampleMatch],
+        hydratedFmSave: null,
+      },
+      {
+        expectedRevision: localRevs[0],
+        onLocalRevisionCommitted: (rev) => localRevs.push(rev),
+        onRevisionCommitted: (rev) => committedRevs.push(rev),
+      },
+    );
+
+    await new Promise((r) => setTimeout(r, 15));
+    assert.deepEqual(localRevs, [1, 2]);
+
+    // Drain all deferred IDB commits
+    while (deferredCommits.length > 0) {
+      const next = deferredCommits.shift();
+      next?.();
+      await new Promise((r) => setTimeout(r, 10));
+    }
+
+    assert.equal(await p1, true);
+    assert.equal(await p2, true);
+    const campaignBroadcasts = posted.filter((m) => m.storeId === 'campaign');
+    assert.deepEqual(
+      campaignBroadcasts.map((m) => m.revision),
+      [2],
+      'superseded Edit 1 must not broadcast stale revision 1 after Edit 2 started',
+    );
+  } finally {
+    resetCrossTabSyncForTests();
+    (globalThis as { window: unknown }).window = prevWindow;
+  }
+});
+
+test('R574: readLatestStoredCampaignRevision reads only FM27_STORAGE_KEY, prevents false storage_cleared under localStorage quota, and blocks stale tabs against higher IndexedDB revision', async () => {
+  storageMap.clear();
+  const hubStore = new Map<string, unknown>();
+  const readKeys: string[] = [];
+
+  let failLocalStorageWrites = true;
+  const quotaLocalStorage = {
+    getItem: (key: string) => storageMap.get(key) ?? null,
+    setItem: (key: string, val: string) => {
+      if (failLocalStorageWrites) {
+        const err = new Error('QuotaExceededError');
+        err.name = 'QuotaExceededError';
+        throw err;
+      }
+      storageMap.set(key, val);
+    },
+    removeItem: (key: string) => storageMap.delete(key),
+    clear: () => storageMap.clear(),
+  };
+
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  (globalThis as { window: unknown }).window = {
+    localStorage: quotaLocalStorage,
+    indexedDB: {
+      open: () => {
+        const req: Record<string, unknown> = {
+          result: {
+            objectStoreNames: { contains: () => true },
+            close: () => {},
+            transaction: () => {
+              const staged: Array<[string, unknown]> = [];
+              const tx: Record<string, unknown> = {
+                objectStore: () => ({
+                  get: (key: string) => {
+                    readKeys.push(key);
+                    const getReq: Record<string, unknown> = {};
+                    queueMicrotask(() => {
+                      getReq.result = hubStore.get(key);
+                      if (typeof getReq.onsuccess === 'function')
+                        (getReq.onsuccess as () => void)();
+                    });
+                    return getReq;
+                  },
+                  put: (val: unknown, key: string) => {
+                    staged.push([key, val]);
+                    if (staged.length === 1) {
+                      queueMicrotask(() => {
+                        for (const [k, v] of staged) hubStore.set(k, v);
+                        if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+                      });
+                    }
+                  },
+                  delete: (key: string) => {
+                    hubStore.delete(key);
+                    queueMicrotask(() => {
+                      if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+                    });
+                  },
+                }),
+              };
+              return tx;
+            },
+          },
+        };
+        queueMicrotask(() => {
+          if (typeof req.onsuccess === 'function') (req.onsuccess as () => void)();
+        });
+        return req;
+      },
+    },
+  };
+
+  try {
+    // Seed IndexedDB with rev 1 while localStorage is empty & throwing QuotaExceededError
+    const committed: number[] = [];
+    const conflicts: Array<{ reason: string; storedRevision: number; expectedRevision: number }> =
+      [];
+
+    const firstOk = await savePersistedFmState(
+      {
+        saveDate: '18/09/2027',
+        nextFixture: 'IDB Only 1',
+        leagueStandingSub: '#2',
+        wageSpend: '£10K',
+        balance: '£500K',
+        players: [samplePlayer],
+        matches: [sampleMatch],
+        hydratedFmSave: null,
+      },
+      {
+        expectedRevision: 0,
+        onRevisionCommitted: (rev) => committed.push(rev),
+        onConflict: (c) => conflicts.push(c),
+      },
+    );
+    assert.equal(firstOk, true);
+    assert.deepEqual(committed, [1]);
+    assert.equal(readStoredCampaignRevision().revision, 0);
+
+    // Second edit with expectedRevision: 1 succeeds without false storage_cleared
+    readKeys.length = 0;
+    const secondOk = await savePersistedFmState(
+      {
+        saveDate: '19/09/2027',
+        nextFixture: 'IDB Only 2',
+        leagueStandingSub: '#2',
+        wageSpend: '£10K',
+        balance: '£500K',
+        players: [samplePlayer],
+        matches: [sampleMatch],
+        hydratedFmSave: null,
+      },
+      {
+        expectedRevision: 1,
+        onRevisionCommitted: (rev) => committed.push(rev),
+        onConflict: (c) => conflicts.push(c),
+      },
+    );
+    assert.equal(secondOk, true);
+    assert.deepEqual(committed, [1, 2]);
+    assert.equal(conflicts.length, 0);
+    assert.ok(
+      readKeys.includes(FM27_STORAGE_KEY) && !readKeys.includes(FM27_HYDRATED_SAVE_KEY),
+      'pre-write revision read must inspect only FM27_STORAGE_KEY and never FM27_HYDRATED_SAVE_KEY',
+    );
+
+    // localStorage lags at rev 3 while IndexedDB holds rev 5 -> stale tab at expectedRevision 4 is blocked
+    failLocalStorageWrites = false;
+    storageMap.set(
+      FM27_STORAGE_KEY,
+      JSON.stringify({ syncRevision: 3, lastSyncedAt: '2027-09-18T10:00:00.000Z' }),
+    );
+    hubStore.set(FM27_STORAGE_KEY, {
+      syncRevision: 5,
+      lastSyncedAt: '2027-09-19T10:00:00.000Z',
+    });
+
+    const unified = await readLatestStoredCampaignRevision();
+    assert.equal(unified.revision, 5);
+    assert.equal(unified.syncedAt, '2027-09-19T10:00:00.000Z');
+
+    const staleOk = await savePersistedFmState(
+      {
+        saveDate: '19/09/2027',
+        nextFixture: 'Stale Tab Edit',
+        leagueStandingSub: '#2',
+        wageSpend: '£10K',
+        balance: '£500K',
+        players: [samplePlayer],
+        matches: [sampleMatch],
+        hydratedFmSave: null,
+      },
+      {
+        expectedRevision: 4,
+        onConflict: (c) => conflicts.push(c),
+      },
+    );
+    assert.equal(staleOk, false);
+    assert.equal(conflicts.length, 1);
+    assert.equal(conflicts[0].reason, 'newer_revision');
+    assert.equal(conflicts[0].storedRevision, 5);
+
+    // Clearing both stores triggers storage_cleared for expectedRevision > 0
+    storageMap.clear();
+    hubStore.clear();
+    const clearedOk = await savePersistedFmState(
+      {
+        saveDate: '19/09/2027',
+        nextFixture: 'After Clear',
+        leagueStandingSub: '#2',
+        wageSpend: '£10K',
+        balance: '£500K',
+        players: [samplePlayer],
+        matches: [sampleMatch],
+        hydratedFmSave: null,
+      },
+      {
+        expectedRevision: 2,
+        onConflict: (c) => conflicts.push(c),
+      },
+    );
+    assert.equal(clearedOk, false);
+    assert.equal(conflicts.length, 2);
+    assert.equal(conflicts[1].reason, 'storage_cleared');
+  } finally {
+    (globalThis as { window: unknown }).window = prevWindow;
   }
 });

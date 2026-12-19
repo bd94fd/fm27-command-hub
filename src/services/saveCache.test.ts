@@ -2323,3 +2323,237 @@ test('R487: saveCache IndexedDB mutations broadcast snapshotHistory and chronicl
     }
   }
 });
+
+test('R574: putChronicleChapter and saveChronicleChaptersOrder recover from QuotaExceededError by evicting parsed_saves while preserving snapshot_history and publishing chronicleChapters', async () => {
+  const { resetCrossTabSyncForTests } = await import('./crossTabSync.ts');
+  const originalIndexedDb = (globalThis as { indexedDB?: unknown }).indexedDB;
+  const originalWindow = (globalThis as { window?: unknown }).window;
+  const posted: Array<{ storeId?: string; action?: string }> = [];
+
+  class FakeBroadcastChannel {
+    name: string;
+    onmessage: ((event: { data: unknown }) => void) | null = null;
+    constructor(name: string) {
+      this.name = name;
+    }
+    postMessage(data: { storeId?: string; action?: string }) {
+      posted.push(data);
+    }
+    close() {}
+  }
+
+  const stores = new Map<string, Map<string, unknown>>([
+    [
+      SAVE_CACHE_STORE,
+      new Map<string, unknown>([
+        [
+          'old_save_1.fm::01_08_2027',
+          {
+            key: 'old_save_1.fm::01_08_2027',
+            cachedAt: '2027-08-01T00:00:00.000Z',
+            payload: { heavy: 1 },
+          },
+        ],
+      ]),
+    ],
+    [
+      SNAPSHOT_HISTORY_STORE,
+      new Map<string, unknown>([
+        ['old_save_1.fm::01_08_2027', makeBatchPoint(1)],
+        ['old_save_2.fm::02_08_2027', makeBatchPoint(2)],
+      ]),
+    ],
+    [CHRONICLE_CHAPTERS_STORE, new Map<string, unknown>()],
+  ]);
+
+  let chronicleWriteAttempts = 0;
+  let chronicleFailMode: 'none' | 'quota_once' | 'quota_always' | 'non_quota' = 'quota_once';
+
+  const makeQuotaError = () => {
+    const err = new Error('QuotaExceededError');
+    err.name = 'QuotaExceededError';
+    return err;
+  };
+
+  const mockDb = {
+    objectStoreNames: { contains: (name: string) => stores.has(name) },
+    close: () => {},
+    transaction: (storeNames: string | string[], mode: string) => {
+      const names = Array.isArray(storeNames) ? storeNames : [storeNames];
+      const tx: Record<string, unknown> = {};
+      const staged = new Map<string, Array<{ op: 'put' | 'delete'; key: string; val?: unknown }>>();
+      let scheduledCommit = false;
+
+      const scheduleFinish = () => {
+        if (scheduledCommit) return;
+        scheduledCommit = true;
+        queueMicrotask(() => {
+          const isChronicleWrite = mode === 'readwrite' && names.includes(CHRONICLE_CHAPTERS_STORE);
+          if (isChronicleWrite) {
+            chronicleWriteAttempts += 1;
+            if (chronicleFailMode === 'quota_once' || chronicleFailMode === 'quota_always') {
+              if (chronicleFailMode === 'quota_once') chronicleFailMode = 'none';
+              tx.error = makeQuotaError();
+              if (typeof tx.onerror === 'function') (tx.onerror as () => void)();
+              return;
+            }
+            if (chronicleFailMode === 'non_quota') {
+              const err = new Error('DataError');
+              err.name = 'DataError';
+              tx.error = err;
+              if (typeof tx.onabort === 'function') (tx.onabort as () => void)();
+              return;
+            }
+          }
+          for (const [sName, ops] of staged.entries()) {
+            const target = stores.get(sName);
+            if (!target) continue;
+            for (const op of ops) {
+              if (op.op === 'put') target.set(op.key, op.val);
+              else target.delete(op.key);
+            }
+          }
+          if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+        });
+      };
+
+      tx.objectStore = (storeName: string) => {
+        const target = stores.get(storeName) ?? new Map<string, unknown>();
+        const queueOp = (op: { op: 'put' | 'delete'; key: string; val?: unknown }) => {
+          const list = staged.get(storeName) ?? [];
+          list.push(op);
+          staged.set(storeName, list);
+          scheduleFinish();
+        };
+        return {
+          indexNames: { contains: () => false },
+          put: (val: unknown, key: string) => queueOp({ op: 'put', key, val }),
+          delete: (key: string) => queueOp({ op: 'delete', key }),
+          getAll: () => {
+            const req: Record<string, unknown> = {};
+            queueMicrotask(() => {
+              req.result = Array.from(target.values());
+              if (typeof req.onsuccess === 'function') (req.onsuccess as () => void)();
+              scheduleFinish();
+            });
+            return req;
+          },
+        };
+      };
+      return tx;
+    },
+  };
+
+  (globalThis as { indexedDB: unknown }).indexedDB = {
+    open: () => {
+      const req: Record<string, unknown> = { result: mockDb };
+      queueMicrotask(() => {
+        if (typeof req.onsuccess === 'function') (req.onsuccess as () => void)();
+      });
+      return req;
+    },
+  };
+  (globalThis as { window: unknown }).window = {
+    BroadcastChannel: FakeBroadcastChannel,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+  resetCrossTabSyncForTests('tab-savecache-r574');
+
+  const chapterA: ChronicleChapter = {
+    id: 'ch-r574-a',
+    clubScope: 'KVV Zelzate',
+    kicker: 'Chapter 1',
+    title: 'First Push',
+    startDate: '01/08/2027',
+    endDate: '01/09/2027',
+    pullQuote: '',
+    body: 'Great start',
+    sortOrder: 0,
+    createdAt: '2027-08-01T10:00:00.000Z',
+    updatedAt: '2027-08-01T10:00:00.000Z',
+  };
+  const chapterB: ChronicleChapter = {
+    ...chapterA,
+    id: 'ch-r574-b',
+    title: 'Second Push',
+    sortOrder: 1,
+    createdAt: '2027-08-02T10:00:00.000Z',
+  };
+
+  try {
+    // 1. putChronicleChapter hits QuotaExceededError -> evicts parsed_saves, preserves snapshot_history, retries once, publishes update
+    const putOk = await putChronicleChapter(chapterA);
+    assert.equal(putOk, true);
+    assert.equal(chronicleWriteAttempts, 2);
+    assert.equal(stores.get(SAVE_CACHE_STORE)?.size, 0, 'parsed_saves should be evicted');
+    assert.equal(
+      stores.get(SNAPSHOT_HISTORY_STORE)?.size,
+      2,
+      'snapshot_history must remain intact',
+    );
+    assert.equal(posted.at(-1)?.storeId, 'chronicleChapters');
+
+    // Seed chapter B cleanly and another rebuildable parsed_saves entry for reorder test
+    chronicleFailMode = 'none';
+    assert.equal(await putChronicleChapter(chapterB), true);
+    stores.get(SAVE_CACHE_STORE)?.set('old_save_2.fm::02_08_2027', {
+      key: 'old_save_2.fm::02_08_2027',
+      cachedAt: '2027-08-02T00:00:00.000Z',
+      payload: { heavy: 2 },
+    });
+
+    // 2. saveChronicleChaptersOrder hits QuotaExceededError -> evicts parsed_saves, preserves snapshot_history, retries once, publishes update
+    chronicleWriteAttempts = 0;
+    chronicleFailMode = 'quota_once';
+    const broadcastsBeforeOrder = posted.length;
+    const orderOk = await saveChronicleChaptersOrder('KVV Zelzate', [chapterB.id, chapterA.id]);
+    assert.equal(orderOk, true);
+    assert.equal(chronicleWriteAttempts, 2);
+    assert.equal(stores.get(SAVE_CACHE_STORE)?.size, 0);
+    assert.equal(stores.get(SNAPSHOT_HISTORY_STORE)?.size, 2);
+    assert.equal(posted.length, broadcastsBeforeOrder + 1);
+    assert.equal(posted.at(-1)?.storeId, 'chronicleChapters');
+    const reordered = await listChronicleChapters('KVV Zelzate');
+    assert.deepEqual(
+      reordered.map((c) => c.id),
+      [chapterB.id, chapterA.id],
+    );
+
+    // 3. QuotaExceededError when parsed_saves is empty -> no retry, returns false, no broadcast
+    chronicleWriteAttempts = 0;
+    chronicleFailMode = 'quota_always';
+    const broadcastsBeforeFail = posted.length;
+    assert.equal(await putChronicleChapter(chapterA), false);
+    assert.equal(chronicleWriteAttempts, 1, 'must not retry when parsed_saves is empty');
+    assert.equal(posted.length, broadcastsBeforeFail, 'failed write must not publish cross-tab');
+
+    // 4. Non-quota error -> no eviction, no retry, returns false
+    stores.get(SAVE_CACHE_STORE)?.set('keep_save.fm::03_08_2027', {
+      key: 'keep_save.fm::03_08_2027',
+      cachedAt: '2027-08-03T00:00:00.000Z',
+      payload: { keep: true },
+    });
+    chronicleWriteAttempts = 0;
+    chronicleFailMode = 'non_quota';
+    assert.equal(
+      await saveChronicleChaptersOrder('KVV Zelzate', [chapterA.id, chapterB.id]),
+      false,
+    );
+    assert.equal(chronicleWriteAttempts, 1, 'non-quota error must not retry');
+    assert.equal(stores.get(SAVE_CACHE_STORE)?.size, 1, 'non-quota error must not evict cache');
+    assert.equal(posted.length, broadcastsBeforeFail);
+  } finally {
+    resetCrossTabSyncForTests();
+    if (originalIndexedDb === undefined) {
+      delete (globalThis as { indexedDB?: unknown }).indexedDB;
+    } else {
+      (globalThis as { indexedDB?: unknown }).indexedDB = originalIndexedDb;
+    }
+    if (originalWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = originalWindow;
+    }
+  }
+});
