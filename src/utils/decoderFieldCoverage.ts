@@ -237,7 +237,7 @@ export const DECODER_FIELD_EXPECTATIONS: DecoderFieldExpectation[] = [
     'Individual training intensity',
     false,
     'decoder-optional',
-    'Decoded from fmsave 0.18.0 Player.individual_training_intensity (27.1.1+) and formatted via formatPlayerTrainingPlanBadge (R150).',
+    'Decoded from fmsave 0.18.0+ Player.individual_training_intensity on verified 27.1.1 and 27.2.0 builds only (disabled on 27.2.1 in fmsave 0.20.0) and formatted via formatPlayerTrainingPlanBadge (R150).',
   ),
   row(
     'Squad profile',
@@ -1164,7 +1164,7 @@ export const DECODER_FIELD_EXPECTATIONS: DecoderFieldExpectation[] = [
     'Board objectives',
     false,
     'decoder-optional',
-    'Decoded from fmsave 0.17.0 competition_objectives() on supported 27.1.1 layouts.',
+    'Decoded from fmsave 0.17.0+ competition_objectives() on supported 27.1.1, 27.2.0, and 27.2.1 layouts.',
   ),
   row(
     'Governance',
@@ -1243,7 +1243,7 @@ export const DECODER_FIELD_EXPECTATIONS: DecoderFieldExpectation[] = [
     'Training facilities',
     false,
     'decoder-optional',
-    'Decoded from fmsave 0.18.0 1..20 plain integers on 27.1.1+ (null -> Unknown when absent or 0).',
+    'Decoded from fmsave 0.18.0+ 1..20 plain integers on verified 27.1.1 and 27.2.0 builds only (disabled on 27.2.1 in fmsave 0.20.0; null -> Unknown when absent or 0).',
   ),
   row(
     'Governance',
@@ -1251,7 +1251,7 @@ export const DECODER_FIELD_EXPECTATIONS: DecoderFieldExpectation[] = [
     'Youth facilities',
     false,
     'decoder-optional',
-    'Decoded from fmsave 0.18.0 1..20 plain integers on 27.1.1+ (null -> Unknown when absent or 0).',
+    'Decoded from fmsave 0.18.0+ 1..20 plain integers on verified 27.1.1 and 27.2.0 builds only (disabled on 27.2.1 in fmsave 0.20.0; null -> Unknown when absent or 0).',
   ),
   row(
     'Governance',

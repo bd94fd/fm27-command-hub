@@ -572,3 +572,81 @@ test('R458: decoder advisories on known builds raise attention, surface in UI wi
     /Advisory: Some save sections could not be extracted due to reader compatibility errors/,
   );
 });
+
+test('R516: matrix and save-compatibility-matrix.md attribute scoutingKnowledge to Staff and match adapter verified-build gates', () => {
+  const adapterSource = readFileSync(
+    new URL('../../public/fm_fmsave_adapter.py', import.meta.url),
+    'utf8',
+  );
+  const buildsMatch = adapterSource.match(
+    /_FALLBACK_FM27_VERIFIED_BUILDS(?:\s*:\s*[^=]+)?\s*=\s*\(([\s\S]*?)\)/,
+  );
+  assert.ok(buildsMatch, 'Expected _FALLBACK_FM27_VERIFIED_BUILDS in public/fm_fmsave_adapter.py');
+  const verifiedBuildCores = [
+    ...buildsMatch[1].matchAll(/['"](\d+\.\d+\.\d+)(?:\+[^'"]*)?['"]/g),
+  ].map((match) => match[1]);
+  assert.ok(verifiedBuildCores.length > 0, 'Expected at least one adapter verified build');
+
+  const docText = readFileSync(
+    new URL('../../docs/save-compatibility-matrix.md', import.meta.url),
+    'utf8',
+  );
+
+  // 1. scoutingKnowledge must be attributed to Staff, never Player.
+  for (const row of FM27_SAVE_COMPATIBILITY_MATRIX) {
+    const rowText = [...row.fieldsChanged, row.note].join('\n');
+    assert.doesNotMatch(
+      rowText,
+      /player[^\n]*scoutingKnowledge/i,
+      `Matrix row ${row.id} must not attribute scoutingKnowledge to Player`,
+    );
+  }
+  const row2711 = FM27_SAVE_COMPATIBILITY_MATRIX.find((row) => row.id === '27.1.1');
+  assert.ok(row2711, 'Expected 27.1.1 row in FM27_SAVE_COMPATIBILITY_MATRIX');
+  assert.ok(
+    row2711.fieldsChanged.some((field) => /staff\s+scoutingKnowledge/i.test(field)),
+    'Expected 27.1.1 row to attribute scoutingKnowledge to Staff',
+  );
+  assert.doesNotMatch(
+    docText,
+    /player\s+`?scoutingKnowledge`?/i,
+    'docs/save-compatibility-matrix.md must not attribute scoutingKnowledge to Player',
+  );
+  assert.match(
+    docText,
+    /Staff\s+`?scoutingKnowledge`?/i,
+    'docs/save-compatibility-matrix.md must attribute scoutingKnowledge to Staff',
+  );
+
+  // 2. individualTrainingIntensity and plain-integer facility grades must match adapter verified builds.
+  const intensityField = row2711.fieldsChanged.find((f) =>
+    f.includes('individualTrainingIntensity'),
+  );
+  const facilityField = row2711.fieldsChanged.find((f) => /facility grades/i.test(f));
+  assert.ok(intensityField, 'Expected individualTrainingIntensity entry on 27.1.1 row');
+  assert.ok(facilityField, 'Expected facility grades entry on 27.1.1 row');
+
+  const row272 = FM27_SAVE_COMPATIBILITY_MATRIX.find((row) => row.id === '27.2');
+  assert.ok(row272, 'Expected 27.2 row in FM27_SAVE_COMPATIBILITY_MATRIX');
+
+  for (const text of [intensityField, facilityField, row2711.note, docText]) {
+    assert.doesNotMatch(
+      text,
+      /27\.1\.1\+(?!\d)/,
+      'Compatibility surfaces must not claim blanket 27.1.1+ support for gated fields',
+    );
+    for (const core of verifiedBuildCores) {
+      assert.ok(text.includes(core), `Expected gated-field note to mention verified build ${core}`);
+    }
+  }
+
+  if (!verifiedBuildCores.includes('27.2.1')) {
+    for (const text of [intensityField, facilityField, row2711.note, row272.note, docText]) {
+      assert.match(
+        text,
+        /disabled on `?27\.2\.1`?/i,
+        'Expected compatibility surface to state that 27.2.1 disables gated fields',
+      );
+    }
+  }
+});

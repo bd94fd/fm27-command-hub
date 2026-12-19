@@ -906,3 +906,59 @@ test('R458: verifyFm27Accuracy deduplicates dual-phase roles, masks compound rol
   ]);
   assert.equal(tenRoles.citedVerifiedRoles.length, 8);
 });
+
+test('R516: knowledge base attributes scoutingKnowledge to Staff and matches adapter verified-build gates', async () => {
+  const { readFileSync } = await import('node:fs');
+  const adapterSource = readFileSync(
+    new URL('../../public/fm_fmsave_adapter.py', import.meta.url),
+    'utf8',
+  );
+  const buildsMatch = adapterSource.match(
+    /_FALLBACK_FM27_VERIFIED_BUILDS(?:\s*:\s*[^=]+)?\s*=\s*\(([\s\S]*?)\)/,
+  );
+  assert.ok(buildsMatch, 'Expected _FALLBACK_FM27_VERIFIED_BUILDS in public/fm_fmsave_adapter.py');
+  const verifiedBuildCores = [
+    ...buildsMatch[1].matchAll(/['"](\d+\.\d+\.\d+)(?:\+[^'"]*)?['"]/g),
+  ].map((match) => match[1]);
+  assert.ok(verifiedBuildCores.length > 0, 'Expected at least one adapter verified build');
+
+  for (const entry of FM27_KNOWLEDGE_BASE) {
+    const entryText = [entry.title, entry.summary, ...entry.keyFacts].join('\n');
+    assert.doesNotMatch(
+      entryText,
+      /player\s+scouting\s+knowledge|player[^\n]*scoutingKnowledge/i,
+      `KB entry ${entry.id} must not attribute scoutingKnowledge to players`,
+    );
+  }
+
+  const patch2711 = FM27_KNOWLEDGE_BASE.find(
+    (entry) => entry.id === 'patch-27-1-1-save-and-training',
+  );
+  assert.ok(patch2711, 'Expected patch-27-1-1-save-and-training in FM27_KNOWLEDGE_BASE');
+
+  const combinedText = [patch2711.summary, ...patch2711.keyFacts].join('\n');
+  assert.match(
+    combinedText,
+    /staff\[\]\.scoutingKnowledge/i,
+    'patch-27-1-1-save-and-training must attribute scoutingKnowledge to staff[]',
+  );
+  assert.doesNotMatch(
+    combinedText,
+    /27\.1\.1\+(?!\d)/,
+    'patch-27-1-1-save-and-training must not claim blanket 27.1.1+ support for gated fields',
+  );
+
+  for (const core of verifiedBuildCores) {
+    assert.ok(
+      combinedText.includes(core),
+      `patch-27-1-1-save-and-training must mention adapter verified build ${core}`,
+    );
+  }
+  if (!verifiedBuildCores.includes('27.2.1')) {
+    assert.match(
+      combinedText,
+      /disabled on 27\.2\.1/i,
+      'patch-27-1-1-save-and-training must state that gated fields are disabled on 27.2.1',
+    );
+  }
+});

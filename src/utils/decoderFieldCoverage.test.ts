@@ -190,3 +190,72 @@ test('decoder field coverage document lists every manifest path and the roadmap 
     assert.ok(doc.includes(`\`${expectation.path}\``), `document is missing ${expectation.path}`);
   }
 });
+
+test('R516: DECODER_FIELD_EXPECTATIONS matches adapter verified builds, staff scoutingKnowledge ownership, and 27.1.1/27.2.0/27.2.1 boardObjectives support', () => {
+  const adapterSource = readFileSync(
+    new URL('../../public/fm_fmsave_adapter.py', import.meta.url),
+    'utf8',
+  );
+  const buildsMatch = adapterSource.match(
+    /_FALLBACK_FM27_VERIFIED_BUILDS(?:\s*:\s*[^=]+)?\s*=\s*\(([\s\S]*?)\)/,
+  );
+  assert.ok(buildsMatch, 'Expected _FALLBACK_FM27_VERIFIED_BUILDS in public/fm_fmsave_adapter.py');
+  const verifiedBuildCores = [
+    ...buildsMatch[1].matchAll(/['"](\d+\.\d+\.\d+)(?:\+[^'"]*)?['"]/g),
+  ].map((match) => match[1]);
+  assert.ok(verifiedBuildCores.length > 0, 'Expected at least one adapter verified build');
+
+  // 1. scoutingKnowledge belongs exclusively to Staff.
+  const staffScouting = DECODER_FIELD_EXPECTATIONS.find(
+    (item) => item.path === 'staff[].scoutingKnowledge',
+  );
+  assert.ok(staffScouting, 'Expected staff[].scoutingKnowledge in DECODER_FIELD_EXPECTATIONS');
+  assert.equal(staffScouting.group, 'Staff');
+  assert.equal(
+    DECODER_FIELD_EXPECTATIONS.some(
+      (item) => item.path.startsWith('players[]') && /scoutingKnowledge/i.test(item.path),
+    ),
+    false,
+    'scoutingKnowledge must not be declared on players[]',
+  );
+
+  // 2. Gated training intensity and facility grades reflect adapter verified builds.
+  for (const path of [
+    'players[].individualTrainingIntensity',
+    'facilities.training',
+    'facilities.youth',
+  ]) {
+    const expectation = DECODER_FIELD_EXPECTATIONS.find((item) => item.path === path);
+    assert.ok(expectation?.note, `Expected note on ${path}`);
+    assert.doesNotMatch(
+      expectation.note,
+      /27\.1\.1\+(?!\d)/,
+      `${path} must not claim blanket 27.1.1+ support`,
+    );
+    for (const core of verifiedBuildCores) {
+      assert.ok(
+        expectation.note.includes(core),
+        `${path} note must mention adapter verified build ${core}`,
+      );
+    }
+    if (!verifiedBuildCores.includes('27.2.1')) {
+      assert.match(
+        expectation.note,
+        /disabled on 27\.2\.1/i,
+        `${path} note must state that 27.2.1 disables it`,
+      );
+    }
+  }
+
+  // 3. governance.boardObjectives covers 27.1.1, 27.2.0, and 27.2.1 layouts.
+  const boardObjectives = DECODER_FIELD_EXPECTATIONS.find(
+    (item) => item.path === 'governance.boardObjectives',
+  );
+  assert.ok(boardObjectives?.note, 'Expected note on governance.boardObjectives');
+  for (const build of ['27.1.1', '27.2.0', '27.2.1']) {
+    assert.ok(
+      boardObjectives.note.includes(build),
+      `governance.boardObjectives note must mention supported build ${build}`,
+    );
+  }
+});
