@@ -128,9 +128,13 @@ function inferPositionRatings(player: PlayerRecord): Record<string, number> {
     const entries = Object.entries(rawRatings);
     if (entries.length > 0) {
       const normalized: Record<string, number> = {};
+      let hasPopulatedRating = false;
       for (const [k, v] of entries) {
         const up = k.trim().toUpperCase();
         if (!up || typeof v !== 'number' || !Number.isFinite(v)) continue;
+        if (v > 1) {
+          hasPopulatedRating = true;
+        }
         normalized[up] = Math.max(normalized[up] ?? 0, v);
         if (up === 'ST') {
           normalized['STC'] = Math.max(normalized['STC'] ?? 0, v);
@@ -138,7 +142,7 @@ function inferPositionRatings(player: PlayerRecord): Record<string, number> {
           normalized['ST'] = Math.max(normalized['ST'] ?? 0, v);
         }
       }
-      if (Object.keys(normalized).length > 0) {
+      if (hasPopulatedRating) {
         return normalized;
       }
     }

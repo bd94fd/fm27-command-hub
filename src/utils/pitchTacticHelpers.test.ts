@@ -243,3 +243,94 @@ test('InteractivePitchBuilder guards undo drafts by presetId, exits preview mode
     'expected preset rename submit button to use light-mode emerald contrast',
   );
 });
+
+test('R559: applyCustomSlotOverrides recomputes warnings on manual swaps, clears stale warnings, preserves unassigned warnings, and honors suspension context', () => {
+  const solved = solveBestXi(sampleSquad, { shape: '4-3-3 DM Wide' }).startingXI;
+  const stBefore = solved.find((s) => s.slotId === 'ST')!;
+  assert.equal(stBefore.player?.id, 'p-st');
+  assert.deepEqual(stBefore.warnings, []);
+
+  const riskyGk: PlayerRecord = {
+    ...makeSquadPlayer('p-risky-gk', 'Injured Surplus Keeper', 'GK', {
+      reflexes: 15,
+      handling: 14,
+    }),
+    status: 'Injured',
+    contractDetails: {
+      promisedPlayingTime: 'Surplus To Requirements',
+      releaseClauses: [],
+      optionalExtensionYears: 0,
+      bonuses: {},
+      loanWageContributionPct: 0,
+    },
+    scoutBadges: ['Injury-Prone'],
+    sharpness: 52,
+  };
+  const squadWithRisky = [...sampleSquad, riskyGk];
+
+  // 1. 3-argument call adds out-of-position, injury, surplus, low sharpness, and injury-prone warnings
+  const swappedInRisky = applyCustomSlotOverrides(solved, squadWithRisky, [
+    { slotId: 'ST', ipRole: stBefore.ipRole, oopRole: stBefore.oopRole, playerId: riskyGk.id },
+  ]);
+  const stWithRisky = swappedInRisky.find((s) => s.slotId === 'ST')!;
+  assert.equal(stWithRisky.player?.id, riskyGk.id);
+  assert.equal(stWithRisky.isNaturalPosition, false);
+  assert.ok(
+    stWithRisky.warnings.some((w) => w.includes('Out of natural position (GK in ST)')),
+    `Expected out-of-position warning, got: ${JSON.stringify(stWithRisky.warnings)}`,
+  );
+  assert.ok(stWithRisky.warnings.includes('Player is currently injured'));
+  assert.ok(stWithRisky.warnings.includes('Marked Surplus To Requirements (Transfer Listed)'));
+  assert.ok(stWithRisky.warnings.includes('Low match sharpness (52%)'));
+  assert.ok(stWithRisky.warnings.includes('Injury-Prone — manage double-gameweek load'));
+
+  // 2. Swapping a healthy natural striker back into the slot clears all stale warnings
+  const swappedBackHealthy = applyCustomSlotOverrides(swappedInRisky, squadWithRisky, [
+    { slotId: 'ST', ipRole: stBefore.ipRole, oopRole: stBefore.oopRole, playerId: 'p-st' },
+  ]);
+  const stHealthy = swappedBackHealthy.find((s) => s.slotId === 'ST')!;
+  assert.equal(stHealthy.player?.id, 'p-st');
+  assert.equal(stHealthy.isNaturalPosition, true);
+  assert.deepEqual(stHealthy.warnings, []);
+
+  // 3. Role-only override on an unassigned slot preserves its unassigned warning
+  const withUnassignedSt = solved.map((slot) =>
+    slot.slotId === 'ST' ? { ...slot, player: null, warnings: ['Unassigned slot'] } : slot,
+  );
+  const roleOnlyOverride = applyCustomSlotOverrides(withUnassignedSt, sampleSquad, [
+    { slotId: 'ST', ipRole: 'Channel Forward', oopRole: stBefore.oopRole },
+  ]);
+  const stUnassigned = roleOnlyOverride.find((s) => s.slotId === 'ST')!;
+  assert.equal(stUnassigned.player, null);
+  assert.equal(stUnassigned.ipRole, 'Channel Forward');
+  assert.deepEqual(stUnassigned.warnings, ['Unassigned slot']);
+
+  // 4. Optional 4th parameter computes competition-scoped suspension warnings
+  const activeSuspensions = [
+    {
+      playerUid: 9001,
+      playerName: 'Striker Nine',
+      matchesRemaining: 2,
+      competitionName: 'Eerste Nationale VV',
+      reason: 'Yellow card accumulation',
+      scope: 'league' as const,
+    },
+  ];
+  const leagueSuspended = applyCustomSlotOverrides(
+    swappedInRisky,
+    squadWithRisky,
+    [{ slotId: 'ST', ipRole: stBefore.ipRole, oopRole: stBefore.oopRole, playerId: 'p-st' }],
+    { activeSuspensions, nextCompetitionName: 'Eerste Nationale VV' },
+  );
+  const stLeague = leagueSuspended.find((s) => s.slotId === 'ST')!;
+  assert.deepEqual(stLeague.warnings, ['Suspended (2m · Eerste Nationale VV)']);
+
+  const cupNotSuspended = applyCustomSlotOverrides(
+    swappedInRisky,
+    squadWithRisky,
+    [{ slotId: 'ST', ipRole: stBefore.ipRole, oopRole: stBefore.oopRole, playerId: 'p-st' }],
+    { activeSuspensions, nextCompetitionName: 'Belgian Cup' },
+  );
+  const stCup = cupNotSuspended.find((s) => s.slotId === 'ST')!;
+  assert.deepEqual(stCup.warnings, []);
+});
