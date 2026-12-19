@@ -94,7 +94,7 @@ import {
   type PitchLensMode,
   type PitchPhaseToggle,
 } from '../utils/pitchLensHelpers';
-import { readShortlistAgentQuotes } from '../utils/shortlistAgentQuotes';
+import { readShortlistAgentQuotes } from '../utils/shortlistAgentQuotesSchema';
 import { useCurrency } from '../context/CurrencyContext';
 import { PitchInspectStrip } from './PitchInspectStrip';
 import { PitchBenchRail } from './PitchBenchRail';

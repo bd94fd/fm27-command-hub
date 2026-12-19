@@ -11,7 +11,7 @@ import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { MISSING_VALUE, formatExactWeeklyWage } from '../../utils/formatting';
 import type { PlayerRecord } from '../../types/fm27';
 import { formatTransferWindowCountdown } from '../../utils/transferWindowHelpers';
-import { formatActiveTransferOffersSummary } from '../../utils/clubGovernanceAndTactics';
+import { formatActiveTransferOffersSummary } from '../../utils/activeTransferOffersSummary';
 import { buildProjectedWageRoomSummary } from '../../utils/projectedWageRoom';
 import type {
   ActiveTransferOffer,

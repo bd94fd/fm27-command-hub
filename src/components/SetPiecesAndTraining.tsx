@@ -1,12 +1,10 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { lazy, useMemo, useRef, useState } from 'react';
 import { Crosshair, Download, Shield, Upload } from 'lucide-react';
 import { EmptyStatePanel } from './EmptyStatePanel';
 import { DataTable } from './DataTable';
+import { OverlayBoundary } from './LazyBoundary';
 import { MobileViewLensPicker, type MobileViewLensOption } from './mobile/MobileViewLensPicker';
-import {
-  SetPieceImportAuditDrawer,
-  type ImportedRoutineErrorState,
-} from './SetPieceImportAuditDrawer';
+import type { ImportedRoutineErrorState } from './SetPieceImportAuditDrawer';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
 import { PrimaryButton } from './ui/PrimaryButton';
@@ -19,18 +17,15 @@ import {
   formatDecodedSetPiecesForCategory,
   formatDecodedSetPiecesSummary,
 } from '../utils/trainingPlanner';
-import {
-  MAX_FMF_ARCHIVE_BYTES,
-  auditImportedFmfRoutine,
-  formatFmfImportError,
-  parseFmfV8Archive,
-  serializeSetPiecePackFmf,
-  serializeSetPieceRoutineFmf,
-  triggerFmfDownload,
-  type ImportedRoutineAuditResult,
-} from '../utils/fmfSetPieceExporter';
+import type { ImportedRoutineAuditResult } from '../utils/fmfSetPieceExporter';
 import { feedback } from '../utils/feedbackBus';
 import type { DecodedMentoringGroup } from '../utils/mentoringOptimizer';
+
+const MAX_FMF_ARCHIVE_BYTES = 2 * 1024 * 1024;
+
+const SetPieceImportAuditDrawer = lazy(() =>
+  import('./SetPieceImportAuditDrawer').then((m) => ({ default: m.SetPieceImportAuditDrawer })),
+);
 
 interface SetPiecesAndTrainingProps {
   players: PlayerRecord[];
@@ -306,20 +301,36 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
     ];
   })();
 
-  const handleExportRoutine = (routine: SetPieceRoutine) => {
-    const file = serializeSetPieceRoutineFmf(routine, displayClub);
-    triggerFmfDownload(file.filename, file.bytes);
-    feedback.success(
-      `Exported ${file.filename} (${file.extension}) — copy it into your Football Manager set pieces folder to load in-game.`,
-    );
+  const handleExportRoutine = async (routine: SetPieceRoutine) => {
+    try {
+      const { serializeSetPieceRoutineFmf, triggerFmfDownload } =
+        await import('../utils/fmfSetPieceExporter');
+      const file = serializeSetPieceRoutineFmf(routine, displayClub);
+      triggerFmfDownload(file.filename, file.bytes);
+      feedback.success(
+        `Exported ${file.filename} (${file.extension}) — copy it into your Football Manager set pieces folder to load in-game.`,
+      );
+    } catch {
+      feedback.error(
+        'Could not load the set-piece export module. Check your connection and try again.',
+      );
+    }
   };
 
-  const handleExportAllPack = () => {
-    const pack = serializeSetPiecePackFmf(setPieceSummary.routines, displayClub);
-    triggerFmfDownload(pack.filename, pack.bytes);
-    feedback.success(
-      `Exported ${pack.filename} (${pack.entries.length} calibrated routines across all 10 categories) — copy it into your Football Manager set pieces folder to load in-game.`,
-    );
+  const handleExportAllPack = async () => {
+    try {
+      const { serializeSetPiecePackFmf, triggerFmfDownload } =
+        await import('../utils/fmfSetPieceExporter');
+      const pack = serializeSetPiecePackFmf(setPieceSummary.routines, displayClub);
+      triggerFmfDownload(pack.filename, pack.bytes);
+      feedback.success(
+        `Exported ${pack.filename} (${pack.entries.length} calibrated routines across all 10 categories) — copy it into your Football Manager set pieces folder to load in-game.`,
+      );
+    } catch {
+      feedback.error(
+        'Could not load the set-piece export module. Check your connection and try again.',
+      );
+    }
   };
 
   const handleRequestRoutineImport = () => {
@@ -341,10 +352,20 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
       return;
     }
 
+    let codec: typeof import('../utils/fmfSetPieceExporter');
+    try {
+      codec = await import('../utils/fmfSetPieceExporter');
+    } catch {
+      feedback.error(
+        'Could not load the set-piece import module. Check your connection and try again.',
+      );
+      return;
+    }
+
     try {
       const buffer = await file.arrayBuffer();
-      const decoded = parseFmfV8Archive(new Uint8Array(buffer));
-      const auditResult = auditImportedFmfRoutine(decoded, players, file.name);
+      const decoded = codec.parseFmfV8Archive(new Uint8Array(buffer));
+      const auditResult = codec.auditImportedFmfRoutine(decoded, players, file.name);
       setImportError(null);
       setImportedAudit(auditResult);
       setAuditDrawerOpen(true);
@@ -365,7 +386,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
         );
       }
     } catch (error) {
-      const message = formatFmfImportError(error);
+      const message = codec.formatFmfImportError(error);
       setImportedAudit(null);
       setImportError({
         filename: file.name,
@@ -858,14 +879,22 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
           )
         )}
       </div>
-      <SetPieceImportAuditDrawer
-        open={auditDrawerOpen}
-        audit={importedAudit}
-        error={importError}
-        clubName={displayClub}
-        onClose={() => setAuditDrawerOpen(false)}
-        onImportAnother={handleRequestRoutineImport}
-      />
+      {auditDrawerOpen && (
+        <OverlayBoundary
+          scopeLabel="Imported Routine Audit"
+          size="drawer"
+          onClose={() => setAuditDrawerOpen(false)}
+        >
+          <SetPieceImportAuditDrawer
+            open={auditDrawerOpen}
+            audit={importedAudit}
+            error={importError}
+            clubName={displayClub}
+            onClose={() => setAuditDrawerOpen(false)}
+            onImportAnother={handleRequestRoutineImport}
+          />
+        </OverlayBoundary>
+      )}
     </div>
   );
 };

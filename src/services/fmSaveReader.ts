@@ -8,7 +8,7 @@ import {
 } from '../utils/fmSaveHydrator';
 import { markSaveLoadStage, recordSaveLoadDetails } from '../utils/saveLoadBenchmark';
 import { resolveFallbackFastSync } from '../utils/saveMemoryBudget';
-import { SAVE_IMPORT_ERROR_COPY, type FmSaveErrorCode } from '../utils/playerCopyCatalog';
+import { SAVE_IMPORT_ERROR_COPY, type FmSaveErrorCode } from '../utils/saveImportErrorCopy';
 
 import {
   UploadController,

@@ -8,18 +8,22 @@
  * Swap into XI.
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { lazy, useMemo, useState } from 'react';
 import { ArrowLeftRight, ExternalLink, GitCompare, Shield, UserPlus } from 'lucide-react';
 import type { PlayerRecord } from '../../types/fm27';
 import type { RecruitmentTarget } from '../../types/fmSave';
 import type { SolvedSlot } from '../../utils/bestXiSolver';
 import type { PositionCoverCandidate, ShortlistCoverCandidate } from '../../utils/pitchLensHelpers';
 import { buildTargetVsStarterComparison } from '../../utils/recruitmentHelpers';
+import { OverlayBoundary } from '../LazyBoundary';
 import { MobileSheetFrame } from '../MobileSheetFrame';
 import { MobilePlayerCard } from '../mobile/MobilePlayerCard';
-import { QuickCompareSheet } from '../mobile/QuickCompareSheet';
 import { StatusBadge } from '../ui/StatusBadge';
 import type { SemanticTone } from '../../design/statusTokens';
+
+const QuickCompareSheet = lazy(() =>
+  import('../mobile/QuickCompareSheet').then((m) => ({ default: m.QuickCompareSheet })),
+);
 
 const EMPTY_SHORTLIST_CANDIDATES: ShortlistCoverCandidate[] = [];
 
@@ -234,24 +238,36 @@ export const PitchPositionCoverSheet: React.FC<PitchPositionCoverSheetProps> = (
       </MobileSheetFrame>
 
       {slot.player && compareCandidate && (
-        <QuickCompareSheet
-          mode="squad"
-          isOpen={Boolean(compareCandidate)}
+        <OverlayBoundary
+          scopeLabel="Quick Compare"
+          size="lg"
           onClose={() => setCompareCandidate(null)}
-          leftPlayer={slot.player}
-          rightPlayer={compareCandidate}
-          onAskAnalyst={onAskAnalyst}
-        />
+        >
+          <QuickCompareSheet
+            mode="squad"
+            isOpen={Boolean(compareCandidate)}
+            onClose={() => setCompareCandidate(null)}
+            leftPlayer={slot.player}
+            rightPlayer={compareCandidate}
+            onAskAnalyst={onAskAnalyst}
+          />
+        </OverlayBoundary>
       )}
 
       {slot.player && shortlistComparison && (
-        <QuickCompareSheet
-          mode="shortlist"
-          isOpen={Boolean(compareShortlistTarget)}
+        <OverlayBoundary
+          scopeLabel="Quick Compare"
+          size="lg"
           onClose={() => setCompareShortlistTarget(null)}
-          activeComparison={shortlistComparison}
-          onAskAnalyst={onAskAnalyst}
-        />
+        >
+          <QuickCompareSheet
+            mode="shortlist"
+            isOpen={Boolean(compareShortlistTarget)}
+            onClose={() => setCompareShortlistTarget(null)}
+            activeComparison={shortlistComparison}
+            onAskAnalyst={onAskAnalyst}
+          />
+        </OverlayBoundary>
       )}
     </>
   );

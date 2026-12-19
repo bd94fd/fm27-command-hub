@@ -517,7 +517,7 @@ describe('R371: SetPiecesAndTraining 10-category hub and FMF v8 export', () => {
     assert.ok(dialog.textContent?.includes('Attacking Corners'));
   });
 
-  test('R457: export toasts include Football Manager set pieces folder guidance and mobile category picker omits raw extensions', () => {
+  test('R457: export toasts include Football Manager set pieces folder guidance and mobile category picker omits raw extensions', async () => {
     const messages: string[] = [];
     const unsubscribe = subscribeFeedback((msg) => {
       messages.push(msg.text);
@@ -544,9 +544,14 @@ describe('R371: SetPiecesAndTraining 10-category hub and FMF v8 export', () => {
       assert.equal(screen.queryByRole('button', { name: /Export \.fmf/i }), null);
 
       fireEvent.click(singleExportBtn);
+      await waitFor(() => {
+        assert.equal(messages.length, 1);
+      });
       fireEvent.click(screen.getByRole('button', { name: /Export All Pack \(\.fmf\)/i }));
+      await waitFor(() => {
+        assert.equal(messages.length, 2);
+      });
 
-      assert.equal(messages.length, 2);
       assert.match(messages[0], /set pieces folder/i);
       assert.match(messages[0], /\.acspr/);
       assert.match(messages[1], /set pieces folder/i);

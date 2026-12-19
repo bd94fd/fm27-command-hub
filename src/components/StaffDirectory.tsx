@@ -32,6 +32,7 @@ import {
 import { PlayerRecord, StaffRecord } from '../types/fm27';
 import { formatContractExpiry, formatWeeklyWage } from '../utils/squadViewHelpers';
 import { MISSING_VALUE } from '../utils/formatting';
+import { nextWindowLimit, takeLeadingWindow } from '../utils/listWindow';
 import { useCurrency } from '../context/CurrencyContext';
 import { JobVacancyEntry, StaffMarketCandidate } from '../types/fmSave';
 import { normalizeJobVacancy } from '../utils/jobVacancies';
@@ -87,6 +88,8 @@ interface StaffDirectoryProps {
 
 type StaffDirectoryView = 'directory' | 'matrix' | 'chart' | 'jobs' | 'targets';
 type StaffDirectoryFilter = 'all' | StaffDepartmentGroup | 'expiring';
+
+const DESKTOP_STAFF_PAGE_SIZE = 25;
 
 const FILTER_ORDER: StaffDirectoryFilter[] = [
   'all',
@@ -194,6 +197,7 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
   const [sortBy, setSortBy] = useState<StaffSortKey>('rating');
   const [sortDir, setSortDir] = useState<SortDirection>('desc');
   const [mobileStaffLimit, setMobileStaffLimit] = useState(8);
+  const [desktopStaffLimit, setDesktopStaffLimit] = useState(DESKTOP_STAFF_PAGE_SIZE);
   const [showMobileSummary, setShowMobileSummary] = useState(false);
   const [activeView, setActiveView] = useState<StaffDirectoryView>('directory');
   const [hireTargetDeepLink, setHireTargetDeepLink] = useState<HireTargetDeepLink | null>(null);
@@ -202,6 +206,7 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
   }, [activeView]);
   useEffect(() => {
     setMobileStaffLimit(8);
+    setDesktopStaffLimit(DESKTOP_STAFF_PAGE_SIZE);
   }, [search, directoryFilter, sortBy, sortDir]);
   useInnerTabSwipe(
     ['directory', 'matrix', 'chart', 'jobs', 'targets'] as const,
@@ -271,6 +276,11 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
     });
     return sortStaffDirectory(matching, sortBy, sortDir, saveDate);
   }, [staff, search, directoryFilter, sortBy, sortDir, saveDate]);
+
+  const visibleDesktopStaff = useMemo(
+    () => takeLeadingWindow(filtered, desktopStaffLimit),
+    [filtered, desktopStaffLimit],
+  );
 
   const unifiedMatrix = useMemo(() => buildUnifiedStaffMatrix(staff), [staff]);
 
@@ -735,21 +745,57 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
                 </div>
               ) : (
                 /* Desktop table (md:+) */
-                <DataTable
-                  label="Staff directory"
-                  columns={staffTableColumns}
-                  rows={filtered}
-                  getRowKey={(s) => s.id}
-                  rowTabIndex={0}
-                  onRowClick={(s) => onSelectStaff(s)}
-                  onRowKeyDown={(e, s) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      onSelectStaff(s);
-                    }
-                  }}
-                  rowClassName="cursor-pointer hover:bg-slate-800/70 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                />
+                <>
+                  <DataTable
+                    label="Staff directory"
+                    columns={staffTableColumns}
+                    rows={visibleDesktopStaff}
+                    getRowKey={(s) => s.id}
+                    rowTabIndex={0}
+                    onRowClick={(s) => onSelectStaff(s)}
+                    onRowKeyDown={(e, s) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onSelectStaff(s);
+                      }
+                    }}
+                    rowClassName="cursor-pointer hover:bg-slate-800/70 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                  />
+                  {filtered.length > visibleDesktopStaff.length &&
+                    (() => {
+                      const remaining = filtered.length - visibleDesktopStaff.length;
+                      const nextStep = Math.min(DESKTOP_STAFF_PAGE_SIZE, remaining);
+                      return (
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 px-3 py-2 surface-recessed">
+                          <span className="type-meta text-slate-400">
+                            Showing {visibleDesktopStaff.length} of {filtered.length} staff
+                          </span>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDesktopStaffLimit((prev) =>
+                                  nextWindowLimit(prev, DESKTOP_STAFF_PAGE_SIZE, filtered.length),
+                                )
+                              }
+                              className="min-h-[44px] desktop-shell:min-h-[32px] rounded-lg border border-slate-700 bg-slate-800/70 px-3 py-1 text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer transition"
+                            >
+                              Show {nextStep} More
+                            </button>
+                            {remaining > DESKTOP_STAFF_PAGE_SIZE && (
+                              <button
+                                type="button"
+                                onClick={() => setDesktopStaffLimit(filtered.length)}
+                                className="min-h-[44px] desktop-shell:min-h-[32px] rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 cursor-pointer transition"
+                              >
+                                Show All ({filtered.length})
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })()}
+                </>
               )}
             </div>
 
