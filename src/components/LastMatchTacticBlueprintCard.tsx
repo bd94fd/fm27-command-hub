@@ -310,7 +310,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
             <button
               type="button"
               onClick={handleResetOverrides}
-              className="min-h-[36px] inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950 px-3 type-meta font-medium text-slate-300 hover:text-white transition-colors"
+              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950 px-3 type-meta font-medium text-slate-300 hover:text-white transition-colors"
               title="Reset confirmed IP & OOP role locks for this tactic"
             >
               <RotateCcw className="h-3 w-3" /> Reset ({confirmedSlotsCount})
@@ -321,7 +321,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
             <button
               type="button"
               onClick={handleAuditTactic}
-              className="min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 type-meta font-semibold text-emerald-300 hover:bg-emerald-500/20 transition-colors"
+              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 type-meta font-semibold text-emerald-300 hover:bg-emerald-500/20 transition-colors"
             >
               <MessageSquare className="h-3.5 w-3.5" /> Audit Tactic in Analyst
             </button>
@@ -713,7 +713,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
                                     onClick={() =>
                                       handleConfirmRole(activeStarter, 'ip', cand.name)
                                     }
-                                    className={`rounded-md border px-2 py-1 type-meta font-medium transition-colors ${
+                                    className={`inline-flex items-center min-h-[44px] desktop-shell:min-h-0 rounded-md border px-2 py-1 type-meta font-medium transition-colors ${
                                       active
                                         ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
                                         : 'border-slate-700 bg-slate-900/70 text-slate-300 hover:border-emerald-500/50 hover:text-white'
@@ -731,7 +731,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
                             aria-label={`Select In-Possession role for ${activeStarter.playerName || ipPos}`}
                             value={validIpRoles.includes(ipRole) ? ipRole : ''}
                             onChange={(e) => handleConfirmRole(activeStarter, 'ip', e.target.value)}
-                            className="w-full rounded-md border border-slate-700 bg-slate-900 px-2 py-1.5 type-meta text-slate-200 focus-visible:border-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
+                            className="w-full min-h-[44px] desktop-shell:min-h-0 rounded-md border border-slate-700 bg-slate-900 px-2 py-1.5 type-meta text-slate-200 focus-visible:border-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
                           >
                             {!validIpRoles.includes(ipRole) && (
                               <option value="">{ipRole} (select FM27 role...)</option>
@@ -813,7 +813,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
                                     onClick={() =>
                                       handleConfirmRole(activeStarter, 'oop', cand.name)
                                     }
-                                    className={`rounded-md border px-2 py-1 type-meta font-medium transition-colors ${
+                                    className={`inline-flex items-center min-h-[44px] desktop-shell:min-h-0 rounded-md border px-2 py-1 type-meta font-medium transition-colors ${
                                       active
                                         ? 'border-sky-400 bg-sky-500/20 text-sky-200'
                                         : 'border-slate-700 bg-slate-900/70 text-slate-300 hover:border-sky-500/50 hover:text-white'
@@ -833,7 +833,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
                             onChange={(e) =>
                               handleConfirmRole(activeStarter, 'oop', e.target.value)
                             }
-                            className="w-full rounded-md border border-slate-700 bg-slate-900 px-2 py-1.5 type-meta text-slate-200 focus-visible:border-sky-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/60"
+                            className="w-full min-h-[44px] desktop-shell:min-h-0 rounded-md border border-slate-700 bg-slate-900 px-2 py-1.5 type-meta text-slate-200 focus-visible:border-sky-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/60"
                           >
                             {!validOopRoles.includes(oopRole) && (
                               <option value="">{oopRole} (select FM27 role...)</option>
