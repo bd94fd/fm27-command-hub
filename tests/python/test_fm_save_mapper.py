@@ -1696,6 +1696,301 @@ class AutoTryLayoutCleanupTests(unittest.TestCase):
             mapper.step_close()
 
 
+class DomesticLeagueTableAndClubScopedStatsTests(unittest.TestCase):
+    def _make_table_rows(
+        self,
+        club_uids: list[int],
+        *,
+        managed_uid: int = 100,
+        played: int = 10,
+        extra_names: dict[int, str] | None = None,
+    ) -> list[Any]:
+        from types import SimpleNamespace
+
+        names = extra_names or {}
+        rows = []
+        for idx, cid in enumerate(club_uids, start=1):
+            rows.append(
+                SimpleNamespace(
+                    position=idx,
+                    team_id=cid * 10 + 1,
+                    club_uid=cid,
+                    team_slot=0,
+                    club_name=names.get(cid, "Managed FC" if cid == managed_uid else f"Club {cid}"),
+                    played=played,
+                    won=played // 2,
+                    drawn=1,
+                    lost=max(0, played - (played // 2) - 1),
+                    goals_for=played * 2,
+                    goals_against=played,
+                    points=(played // 2) * 3 + 1,
+                )
+            )
+        return rows
+
+    def test_is_continental_competition_and_selector_ranking(self) -> None:
+        from types import SimpleNamespace
+        import fm_fmsave_adapter as adapter
+
+        self.assertTrue(adapter.is_continental_competition(1301394, None))
+        self.assertTrue(adapter.is_continental_competition(1301395, None))
+        self.assertTrue(adapter.is_continental_competition(85060711, None))
+        self.assertTrue(adapter.is_continental_competition(99, "UEFA Champions League"))
+        self.assertTrue(adapter.is_continental_competition(99, "Europa League"))
+        self.assertTrue(adapter.is_continental_competition(99, "Conference League"))
+        self.assertFalse(adapter.is_continental_competition(12, "Sky Bet Championship"))
+        self.assertFalse(adapter.is_continental_competition(11, "Premier League"))
+        self.assertFalse(adapter.is_continental_competition(None, None))
+
+        playoff_lt = SimpleNamespace(
+            competition_id=11,
+            competition_name="Premier League Playoff",
+            club_count=6,
+            rows=self._make_table_rows([100] + list(range(501, 506)), played=4),
+        )
+        full_domestic_lt = SimpleNamespace(
+            competition_id=11,
+            competition_name="Premier League",
+            club_count=20,
+            rows=self._make_table_rows([100] + list(range(201, 220)), played=12),
+        )
+        uefa_lt = SimpleNamespace(
+            competition_id=99,
+            competition_name="UEFA Champions League",
+            club_count=36,
+            rows=self._make_table_rows([100] + list(range(301, 336)), played=6),
+        )
+
+        # Matching club_division_id picks full domestic league over both playoff and 36-team UEFA
+        best_lt, best_row = adapter.select_best_club_league_table(
+            [uefa_lt, playoff_lt, full_domestic_lt], 100, club_division_id=11
+        )
+        self.assertIs(best_lt, full_domestic_lt)
+        self.assertIsNotNone(best_row)
+
+        # Without club_division_id, domestic still beats 36-team UEFA, and 20-team beats 6-team playoff
+        best_lt_no_div, _ = adapter.select_best_club_league_table(
+            [uefa_lt, playoff_lt, full_domestic_lt], 100, club_division_id=None
+        )
+        self.assertIs(best_lt_no_div, full_domestic_lt)
+
+    def test_step_league_table_fallback_picks_domestic_over_uefa_and_preserves_consumers(self) -> None:
+        from types import SimpleNamespace
+
+        domestic_club_uids = [100] + list(range(201, 220))
+        uefa_club_uids = [100] + list(range(301, 336))
+
+        uefa_lt = SimpleNamespace(
+            competition_id=99,
+            competition_name="UEFA Champions League",
+            club_count=36,
+            rows=self._make_table_rows(uefa_club_uids, played=6),
+        )
+        domestic_lt = SimpleNamespace(
+            competition_id=11,
+            competition_name="Premier League",
+            club_count=20,
+            rows=self._make_table_rows(
+                domestic_club_uids,
+                played=10,
+                extra_names={201: "Domestic Rival FC"},
+            ),
+        )
+        import struct
+
+        rec_bytes = struct.Struct("<BI10B").pack(2, 5000, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14)
+        compact_benchmarks = {
+            cid: rec_bytes
+            for cid in set(domestic_club_uids) | set(uefa_club_uids)
+        }
+        fake_save = SimpleNamespace(
+            league_tables=lambda: [uefa_lt, domestic_lt],
+        )
+
+        for club_div_id in (11, None):
+            mapper.step_close()
+            mapper._STATE["save"] = fake_save
+            mapper._STATE["club_uid"] = 100
+            mapper._STATE["club_division_id"] = club_div_id
+            mapper._STATE["import_scope"] = "club_and_division"
+            mapper._STATE["defer_division_benchmarks"] = True
+            mapper._STATE["compact_club_benchmarks"] = compact_benchmarks
+            mapper._STATE["comp_name_by_id"] = {11: "Premier League", 99: "UEFA Champions League"}
+            mapper._STATE["upcoming_fixtures"] = [
+                {
+                    "opponent": "Domestic Rival FC",
+                    "opponentClubUid": 201,
+                    "competition": "League / Cup",
+                    "competitionId": 11,
+                    "dateIso": "2026-11-01",
+                }
+            ]
+            mapper._STATE["played_matches"] = [
+                {
+                    "opponent": "Club 202",
+                    "competition": "League / Cup",
+                    "competitionId": 11,
+                    "result": "L",
+                    "dateIso": "2026-09-10",
+                },
+                {
+                    "opponent": "Club 203",
+                    "competition": "League / Cup",
+                    "competitionId": 11,
+                    "result": "L",
+                    "dateIso": "2026-09-20",
+                },
+            ]
+            try:
+                mapper.step_league_table()
+                ls = mapper._STATE["league_standing"]
+                self.assertIsNotNone(ls)
+                assert ls is not None
+                self.assertEqual(ls["competitionId"], 11)
+                self.assertEqual(ls["competitionName"], "Premier League")
+                self.assertEqual(ls["totalTeams"], 20)
+                self.assertIsNotNone(ls["nextOpponentStanding"])
+                self.assertEqual(ls["nextOpponentStanding"]["clubName"], "Domestic Rival FC")
+                self.assertEqual(mapper._STATE["upcoming_fixtures"][0]["competition"], "Premier League")
+                self.assertEqual(mapper._STATE["played_matches"][0]["competition"], "Premier League")
+                self.assertEqual(mapper._STATE["played_matches"][1]["competition"], "Premier League")
+                bench = mapper._STATE["division_benchmarks"]
+                self.assertIsNotNone(bench)
+                assert bench is not None
+                self.assertEqual(bench["competitionName"], "Premier League")
+                self.assertEqual(bench["clubCount"], 20)
+            finally:
+                mapper.step_close()
+
+    def test_secondary_ops_division_league_tables_fallback_picks_domestic_over_uefa(self) -> None:
+        from types import SimpleNamespace
+
+        domestic_club_uids = [100] + list(range(201, 220))
+        uefa_club_uids = [100] + list(range(301, 336))
+        uefa_lt = SimpleNamespace(
+            competition_id=1301394,
+            competition_name="UEFA Champions League",
+            club_count=36,
+            rows=self._make_table_rows(uefa_club_uids, played=6),
+        )
+        domestic_lt = SimpleNamespace(
+            competition_id=11,
+            competition_name="Premier League",
+            club_count=20,
+            rows=self._make_table_rows(domestic_club_uids, played=10),
+        )
+        fake_save = SimpleNamespace(
+            league_tables=lambda: [uefa_lt, domestic_lt],
+            clubs=lambda: [],
+        )
+        captured_div_uids: list[set[int]] = []
+        orig_compute = mapper._compute_division_benchmarks
+
+        def _capture_benchmarks(_save, _club_uid, div_uids, comp_name, _scope, **_kw):
+            captured_div_uids.append(set(div_uids))
+            return {"competitionName": comp_name, "clubsAnalysed": len(div_uids)}
+
+        mapper.step_close()
+        mapper._STATE["save"] = fake_save
+        mapper._STATE["club_uid"] = 100
+        mapper._STATE["club_division_id"] = None
+        mapper._STATE["import_scope"] = "club_and_division"
+        mapper._STATE["game_db_cm"] = None
+        mapper._compute_division_benchmarks = _capture_benchmarks
+        try:
+            mapper.step_3_3_secondary_ops()
+            self.assertEqual(len(captured_div_uids), 1)
+            self.assertEqual(captured_div_uids[0], set(domestic_club_uids))
+        finally:
+            mapper._compute_division_benchmarks = orig_compute
+            mapper.step_close()
+
+    def test_season_stats_prefers_managed_club_over_previous_club_and_guards_first_team_id(self) -> None:
+        from types import SimpleNamespace
+
+        prev_club_row = SimpleNamespace(
+            player_uid=303,
+            club_uid=200,
+            team_id=2001,
+            team_slot=0,
+            kind="overall",
+            season_year=2027,
+            starts=18,
+            substitute_appearances=0,
+            minutes=1620,
+            average_rating=7.4,
+            goals=11,
+            assists=4,
+        )
+        managed_club_row = SimpleNamespace(
+            player_uid=303,
+            club_uid=100,
+            team_id=1001,
+            team_slot=0,
+            kind="overall",
+            season_year=2027,
+            starts=4,
+            substitute_appearances=0,
+            minutes=360,
+            average_rating=6.8,
+            goals=1,
+            assists=0,
+        )
+
+        for ordered_rows in (
+            [prev_club_row, managed_club_row],
+            [managed_club_row, prev_club_row],
+        ):
+            mapper.step_close()
+            mapper._STATE["save"] = SimpleNamespace(player_season_stats=lambda rows=ordered_rows: rows)
+            mapper._STATE["club_uid"] = 100
+            mapper._STATE["squad_uids"] = {303}
+            mapper._STATE["first_team_id"] = None
+            mapper._STATE["game_date"] = date(2028, 2, 15)
+            mapper._STATE["players_out"] = [{"uid": 303, "name": "January Signing", "teamSlot": 0, "minutes": 0}]
+            mapper._STATE["loans_out"] = []
+            try:
+                mapper.step_4_1_season_stats()
+                p = mapper._STATE["players_out"][0]
+                self.assertEqual(p["minutes"], 360)
+                self.assertEqual(p["goals"], 1)
+                self.assertEqual(p["rating"], 6.8)
+                self.assertEqual(mapper._STATE["first_team_id"], 1001)
+            finally:
+                mapper.step_close()
+
+        # Previous-club row alone must NOT populate first_team_id when club_uid is known
+        mapper.step_close()
+        mapper._STATE["save"] = SimpleNamespace(player_season_stats=lambda: [prev_club_row])
+        mapper._STATE["club_uid"] = 100
+        mapper._STATE["squad_uids"] = {303}
+        mapper._STATE["first_team_id"] = None
+        mapper._STATE["game_date"] = date(2028, 2, 15)
+        mapper._STATE["players_out"] = [{"uid": 303, "name": "January Signing", "teamSlot": 0, "minutes": 0}]
+        mapper._STATE["loans_out"] = []
+        try:
+            mapper.step_4_1_season_stats()
+            self.assertIsNone(mapper._STATE["first_team_id"])
+        finally:
+            mapper.step_close()
+
+        # When club_uid is None, fallback behavior still works safely
+        mapper.step_close()
+        mapper._STATE["save"] = SimpleNamespace(player_season_stats=lambda: [prev_club_row])
+        mapper._STATE["club_uid"] = None
+        mapper._STATE["squad_uids"] = {303}
+        mapper._STATE["first_team_id"] = None
+        mapper._STATE["game_date"] = date(2028, 2, 15)
+        mapper._STATE["players_out"] = [{"uid": 303, "name": "January Signing", "teamSlot": 0, "minutes": 0}]
+        mapper._STATE["loans_out"] = []
+        try:
+            mapper.step_4_1_season_stats()
+            self.assertEqual(mapper._STATE["first_team_id"], 2001)
+            self.assertEqual(mapper._STATE["players_out"][0]["minutes"], 1620)
+        finally:
+            mapper.step_close()
+
+
 if __name__ == "__main__":
     unittest.main()
 

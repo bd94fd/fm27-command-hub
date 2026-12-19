@@ -52,7 +52,7 @@ try:
 except (ImportError, AttributeError):
     _fmsave_adapter = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=83"
+MAPPER_CACHE_BUSTER = "?v=84"
 NEXT_OPPONENT_SCOUT_BUDGET_SEC = 2.5
 JOB_MARKET_BUDGET_SEC = 5.0
 STAFF_MARKET_SCAN_BUDGET_SEC = 4.0 if sys.platform != "emscripten" else 3.0
@@ -7156,14 +7156,17 @@ def step_3_3_secondary_ops(fast_sync: bool | None = None) -> str:
                     _record_warning(f"division_clubs: {type(exc).__name__}")
             if not div_club_uids and club_uid is not None and _STATE.get("game_db_cm") is None:
                 try:
-                    for lt in _safe_call(save.league_tables, "league_tables", default=[]) or []:
-                        rows = getattr(lt, "rows", None) or []
-                        if any(getattr(r, "club_uid", None) == club_uid for r in rows):
-                            for r in rows:
-                                r_cid = _int(getattr(r, "club_uid", None), None)
-                                if r_cid is not None:
-                                    div_club_uids.add(r_cid)
-                            break
+                    best_div_lt, _best_div_row = _select_best_club_league_table(
+                        _safe_call(save.league_tables, "league_tables", default=[]) or [],
+                        club_uid,
+                        club_division_id=club_div_id,
+                        comp_name_by_id=comp_map,
+                    )
+                    if best_div_lt is not None:
+                        for r in getattr(best_div_lt, "rows", None) or []:
+                            r_cid = _int(getattr(r, "club_uid", None), None)
+                            if r_cid is not None:
+                                div_club_uids.add(r_cid)
                 except Exception as exc:
                     _record_warning(f"division_league_tables: {type(exc).__name__}")
             if not div_club_uids and _STATE.get("game_db_cm") is not None:
@@ -7525,7 +7528,7 @@ def step_4_1_season_stats(fast_sync: bool | None = None) -> str:
     if game_date:
         current_season_year = game_date.year if game_date.month >= 7 else game_date.year - 1
 
-    best_by_uid: dict[int, tuple[int, int, Any]] = {}
+    best_by_uid: dict[int, tuple[int, int, int, Any]] = {}
     best_loan_by_uid: dict[int, tuple[tuple[int, int, int, int, int], Any]] = {}
     league_matched_uids: set[int] = set()
     timed_out = False
@@ -7547,7 +7550,13 @@ def step_4_1_season_stats(fast_sync: bool | None = None) -> str:
         row_team_slot = getattr(row, "team_slot", None)
         if row_team_slot not in (None, 0):
             return
-        if _STATE.get("first_team_id") is None and row_team_slot in (None, 0) and p_uid in squad_uids:
+        row_club_uid = getattr(row, "club_uid", None)
+        if (
+            _STATE.get("first_team_id") is None
+            and row_team_slot in (None, 0)
+            and p_uid in squad_uids
+            and (club_uid is None or row_club_uid == club_uid)
+        ):
             tid = _int(getattr(row, "team_id", None), None)
             if tid:
                 _STATE["first_team_id"] = tid
@@ -7598,38 +7607,54 @@ def step_4_1_season_stats(fast_sync: bool | None = None) -> str:
             if p_uid not in squad_uids:
                 return
 
-        if kind_priority == 2 and new_mins > 0 and (current_season_year is None or row_year == current_season_year):
+        if (
+            kind_priority == 2
+            and new_mins > 0
+            and p_uid in squad_uids
+            and (club_uid is None or row_club_uid == club_uid)
+            and (current_season_year is None or row_year == current_season_year)
+        ):
             league_matched_uids.add(int(p_uid))
 
+        club_match = (
+            1
+            if p_uid in squad_uids and club_uid is not None and row_club_uid == club_uid
+            else 0
+        )
         existing = best_by_uid.get(p_uid)
         if existing is None:
-            best_by_uid[p_uid] = (row_year, kind_priority, row)
+            best_by_uid[p_uid] = (club_match, row_year, kind_priority, row)
             return
 
-        ex_year, ex_priority, ex_row = existing
+        ex_club_match, ex_year, ex_priority, ex_row = existing
         old_mins = int(getattr(ex_row, "minutes", 0) or 0)
+        if club_match > ex_club_match:
+            best_by_uid[p_uid] = (club_match, row_year, kind_priority, row)
+            return
+        if club_match < ex_club_match:
+            return
         # A zero-minute row (e.g. a fallback stream entry) must never clobber
         # active stats; require at least one minute played to replace them.
         if new_mins < 1 and old_mins >= 1:
             return
         if row_year > ex_year:
-            best_by_uid[p_uid] = (row_year, kind_priority, row)
+            best_by_uid[p_uid] = (club_match, row_year, kind_priority, row)
         elif row_year == ex_year:
             if new_mins > 0 and old_mins == 0:
-                best_by_uid[p_uid] = (row_year, kind_priority, row)
+                best_by_uid[p_uid] = (club_match, row_year, kind_priority, row)
             elif new_mins == 0 and old_mins > 0:
                 return
             elif kind_priority > ex_priority:
-                best_by_uid[p_uid] = (row_year, kind_priority, row)
+                best_by_uid[p_uid] = (club_match, row_year, kind_priority, row)
             elif kind_priority == ex_priority:
                 if row_year > 0:
                     if new_mins > old_mins:
-                        best_by_uid[p_uid] = (row_year, kind_priority, row)
+                        best_by_uid[p_uid] = (club_match, row_year, kind_priority, row)
                 else:
                     if game_date and game_date.month in (7, 8, 9, 10) and old_mins > 900 and 0 < new_mins <= 900:
-                        best_by_uid[p_uid] = (row_year, kind_priority, row)
+                        best_by_uid[p_uid] = (club_match, row_year, kind_priority, row)
                     elif new_mins > old_mins:
-                        best_by_uid[p_uid] = (row_year, kind_priority, row)
+                        best_by_uid[p_uid] = (club_match, row_year, kind_priority, row)
 
     def _scan_stream(stream: Any) -> None:
         nonlocal timed_out
@@ -7700,7 +7725,7 @@ def step_4_1_season_stats(fast_sync: bool | None = None) -> str:
         warning_msg = f"player_season_stats: {type(exc).__name__}"
         _STATE["warnings"].append(warning_msg)
 
-    stats_by_uid = {uid: triple[2] for uid, triple in best_by_uid.items()}
+    stats_by_uid = {uid: entry[3] for uid, entry in best_by_uid.items()}
     matched = 0
     for p in players_out:
         st = stats_by_uid.get(p["uid"])
@@ -9490,6 +9515,42 @@ def step_snapshot_payload(stage: str = "") -> str:
     return json.dumps(_build_checkpoint_payload_dict(stage))
 
 
+def _select_best_club_league_table(
+    tables: Any,
+    club_uid: int | None,
+    *,
+    club_division_id: int | None = None,
+    comp_name_by_id: dict[int, str] | None = None,
+) -> tuple[Any | None, Any | None]:
+    """Select the managed club's domestic league table via the shared adapter helper."""
+    if _fmsave_adapter is not None:
+        return _fmsave_adapter.select_best_club_league_table(
+            tables,
+            club_uid,
+            club_division_id=club_division_id,
+            comp_name_by_id=comp_name_by_id,
+        )
+    if club_uid is None or tables is None:
+        return None, None
+    best_lt = None
+    best_row = None
+    for lt in tables:
+        rows = getattr(lt, "rows", None) or ()
+        my_row = next(
+            (r for r in rows if getattr(r, "club_uid", None) == club_uid and getattr(r, "team_slot", None) in (None, 0)),
+            None,
+        )
+        if my_row is not None:
+            lt_size = _int(getattr(lt, "club_count", None), None) or len(rows)
+            best_size = (_int(getattr(best_lt, "club_count", None), None) or len(best_lt.rows)) if best_lt else -1
+            if lt_size > best_size or (
+                lt_size == best_size and int(getattr(my_row, "played", 0) or 0) > int(getattr(best_row, "played", 0) or 0)
+            ):
+                best_lt = lt
+                best_row = my_row
+    return best_lt, best_row
+
+
 def _extract_club_league_table_and_rules_fast(
     save: Any, club_uid: int | None
 ) -> tuple[Any | None, Any | None, dict[str, Any] | None]:
@@ -9526,14 +9587,12 @@ def step_league_table() -> str:
             best_row = fast_row
         elif not fast_miss:
             try:
-                for lt in save.league_tables():
-                    my_row = next((r for r in lt.rows if r.club_uid == club_uid and r.team_slot in (None, 0)), None)
-                    if my_row:
-                        lt_size = int(getattr(lt, "club_count", None) or len(lt.rows))
-                        best_size = int(getattr(best_lt, "club_count", None) or len(best_lt.rows)) if best_lt else -1
-                        if lt_size > best_size or (lt_size == best_size and int(getattr(my_row, "played", 0)) > int(getattr(best_row, "played", 0))):
-                            best_lt = lt
-                            best_row = my_row
+                best_lt, best_row = _select_best_club_league_table(
+                    save.league_tables(),
+                    club_uid,
+                    club_division_id=_STATE.get("club_division_id"),
+                    comp_name_by_id=comp_map,
+                )
             except Exception as exc:
                 _STATE["warnings"].append(f"league_tables: {type(exc).__name__}")
 
