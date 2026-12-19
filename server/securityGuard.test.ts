@@ -401,4 +401,100 @@ describe('server/middleware/securityGuard', () => {
     );
     assert.equal(ok.nextCalled, true);
   });
+
+  it('R549: caps history contribution to maxHistoryTotalChars (22,000) while enforcing 48,000 raw history and 60,000 aggregate caps', () => {
+    const defaultGuard = createPayloadSecurityGuard();
+
+    // 1. 6-turn 30,000-char raw history + 15,500 liveAppContext + 17,500 importedFileContext + 1,000 message
+    //    = 64,000 raw chars, but capped history (22,000) brings aggregate to 56,000 <= 60,000 -> passes
+    const sixTurnHistory = [
+      { role: 'user', text: 'U'.repeat(4_500) },
+      { role: 'assistant', text: 'A'.repeat(5_500) },
+      { role: 'user', text: 'U'.repeat(4_500) },
+      { role: 'assistant', text: 'A'.repeat(5_500) },
+      { role: 'user', text: 'U'.repeat(4_500) },
+      { role: 'assistant', text: 'A'.repeat(5_500) },
+    ];
+    const validSixTurnRes = runMiddleware(
+      defaultGuard,
+      createMockReq({
+        body: {
+          message: 'M'.repeat(1_000),
+          liveAppContext: 'L'.repeat(15_500),
+          importedFileContext: 'I'.repeat(17_500),
+          history: sixTurnHistory,
+        },
+      }),
+    );
+    assert.equal(validSixTurnRes.nextCalled, true);
+    assert.equal(validSixTurnRes.statusCode, null);
+
+    // 2. Raw serialized history > MAX_HISTORY_INPUT_CHARS (48,000) still fails early with HTTP 413
+    const oversizedRawHistoryRes = runMiddleware(
+      defaultGuard,
+      createMockReq({
+        body: {
+          message: 'Short question',
+          history: [
+            { role: 'user', text: 'H'.repeat(25_000) },
+            { role: 'assistant', text: 'R'.repeat(25_000) },
+          ],
+        },
+      }),
+    );
+    assert.equal(oversizedRawHistoryRes.nextCalled, false);
+    assert.equal(oversizedRawHistoryRes.statusCode, 413);
+    assert.match(
+      String(oversizedRawHistoryRes.jsonBody?.error),
+      /Field "history" exceeds the 48,000-character limit/i,
+    );
+
+    // 3. Non-history fields + Math.min(rawHistoryChars, 22,000) > 60,000 still fails with HTTP 413
+    const overAggregateRes = runMiddleware(
+      defaultGuard,
+      createMockReq({
+        body: {
+          message: 'M'.repeat(2_500),
+          liveAppContext: 'L'.repeat(18_000),
+          importedFileContext: 'I'.repeat(18_000),
+          history: sixTurnHistory,
+        },
+      }),
+    );
+    assert.equal(overAggregateRes.nextCalled, false);
+    assert.equal(overAggregateRes.statusCode, 413);
+    assert.match(
+      String(overAggregateRes.jsonBody?.error),
+      /Combined prompt text exceeds the 60,000-character limit/i,
+    );
+
+    // 4. Custom maxHistoryTotalChars option is respected
+    const customCapGuard = createPayloadSecurityGuard({
+      maxHistoryInputChars: 100,
+      maxHistoryTotalChars: 10,
+      maxAggregatePromptChars: 25,
+    });
+    const customPass = runMiddleware(
+      customCapGuard,
+      createMockReq({
+        body: {
+          message: 'M'.repeat(15),
+          history: [{ role: 'user', text: 'H'.repeat(40) }],
+        },
+      }),
+    );
+    assert.equal(customPass.nextCalled, true);
+
+    const customFail = runMiddleware(
+      customCapGuard,
+      createMockReq({
+        body: {
+          message: 'M'.repeat(16),
+          history: [{ role: 'user', text: 'H'.repeat(40) }],
+        },
+      }),
+    );
+    assert.equal(customFail.nextCalled, false);
+    assert.equal(customFail.statusCode, 413);
+  });
 });

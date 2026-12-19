@@ -15,6 +15,7 @@ export interface ServerConfig {
   hubAccessToken: string | null;
   maxImageBytes: number;
   maxContextChars: number;
+  maxHistoryTotalChars: number;
   maxAggregatePromptChars: number;
   rateLimitWindowMs: number;
   rateLimitMaxRequests: number;
@@ -185,6 +186,7 @@ export function loadServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
     hubAccessToken: rawHubToken || null,
     maxImageBytes: MAX_IMAGE_BYTES,
     maxContextChars: MAX_CONTEXT_CHARS,
+    maxHistoryTotalChars: MAX_HISTORY_TOTAL_CHARS,
     maxAggregatePromptChars: MAX_AGGREGATE_PROMPT_CHARS,
     rateLimitWindowMs: Number(env.RATE_LIMIT_WINDOW_MS) || DEFAULT_RATE_LIMIT_WINDOW_MS,
     rateLimitMaxRequests: Number(env.RATE_LIMIT_MAX_REQUESTS) || DEFAULT_RATE_LIMIT_MAX_REQUESTS,

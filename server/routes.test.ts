@@ -4088,4 +4088,318 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
       console.warn = originalWarn;
     }
   });
+
+  it('R549: rejects non-object bodies, missing/text-plain Content-Type, and invalid field types with HTTP 400 across all four AI routes before API key check or Gemini call', async () => {
+    const aiRoutes = [
+      '/api/fm27/analyze-screenshot',
+      '/api/fm27/tactical-chat',
+      '/api/fm27/match-debrief',
+      '/api/fm27/journey-report',
+    ] as const;
+
+    let generateCalls = 0;
+    const configWithKey = loadServerConfig({
+      GEMINI_API_KEY: 'test-key',
+      RATE_LIMIT_MAX_REQUESTS: '200',
+    } as NodeJS.ProcessEnv);
+    const geminiService = new GeminiService({ config: configWithKey });
+    geminiService.generateContent = (async () => {
+      generateCalls += 1;
+      return { text: '{}' };
+    }) as unknown as typeof geminiService.generateContent;
+
+    const app = await createApp({ config: configWithKey, geminiService, serveFrontend: false });
+    const srv = await startTestServer(app);
+    activeClose = srv.close;
+
+    const errorLogs: string[] = [];
+    const originalError = console.error;
+    console.error = (...args: unknown[]) => {
+      errorLogs.push(args.map((a) => String(a)).join(' '));
+    };
+
+    try {
+      // 1. Missing Content-Type, text/plain body, and JSON array body on all four AI routes -> 400
+      for (const route of aiRoutes) {
+        const noHeaderRes = await fetch(`${srv.baseUrl}${route}`, {
+          method: 'POST',
+          body: '{"message":"hi"}',
+        });
+        assert.equal(noHeaderRes.status, 400, `${route} missing Content-Type must return 400`);
+        assert.match(noHeaderRes.headers.get('content-type') || '', /application\/json/i);
+        const noHeaderJson = (await noHeaderRes.json()) as { error?: string };
+        assert.ok(typeof noHeaderJson.error === 'string' && noHeaderJson.error.length > 0);
+
+        const textPlainRes = await fetch(`${srv.baseUrl}${route}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain' },
+          body: 'plain text body',
+        });
+        assert.equal(textPlainRes.status, 400, `${route} text/plain must return 400`);
+        const textPlainJson = (await textPlainRes.json()) as { error?: string };
+        assert.ok(typeof textPlainJson.error === 'string' && textPlainJson.error.length > 0);
+
+        const arrayBodyRes = await fetch(`${srv.baseUrl}${route}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: '[]',
+        });
+        assert.equal(arrayBodyRes.status, 400, `${route} array body must return 400`);
+        const arrayBodyJson = (await arrayBodyRes.json()) as { error?: string };
+        assert.ok(typeof arrayBodyJson.error === 'string' && arrayBodyJson.error.length > 0);
+      }
+
+      // 2. Route-specific invalid field types -> 400
+      const invalidCases: Array<{
+        label: string;
+        route: string;
+        body: Record<string, unknown>;
+        expectedError?: RegExp;
+      }> = [
+        {
+          label: 'tactical-chat numeric importedFileContext',
+          route: '/api/fm27/tactical-chat',
+          body: { message: 'hi', importedFileContext: 123 },
+        },
+        {
+          label: 'tactical-chat numeric liveAppContext',
+          route: '/api/fm27/tactical-chat',
+          body: { message: 'hi', liveAppContext: 456 },
+        },
+        {
+          label: 'tactical-chat non-string message',
+          route: '/api/fm27/tactical-chat',
+          body: { message: ['bad'] },
+        },
+        {
+          label: 'tactical-chat non-string clubName',
+          route: '/api/fm27/tactical-chat',
+          body: { message: 'hi', clubName: 42 },
+        },
+        {
+          label: 'tactical-chat non-string currentSaveDate',
+          route: '/api/fm27/tactical-chat',
+          body: { message: 'hi', currentSaveDate: true },
+        },
+        {
+          label: 'tactical-chat non-array images',
+          route: '/api/fm27/tactical-chat',
+          body: { message: 'hi', images: 'not-an-array' },
+        },
+        {
+          label: 'tactical-chat images with null entry',
+          route: '/api/fm27/tactical-chat',
+          body: { message: 'hi', images: [null] },
+        },
+        {
+          label: 'tactical-chat images with non-string base64',
+          route: '/api/fm27/tactical-chat',
+          body: { message: 'hi', images: [{ base64: 123, mimeType: 'image/png' }] },
+        },
+        {
+          label: 'analyze-screenshot non-string imageBase64',
+          route: '/api/fm27/analyze-screenshot',
+          body: { imageBase64: 123 },
+        },
+        {
+          label: 'analyze-screenshot non-string mimeType',
+          route: '/api/fm27/analyze-screenshot',
+          body: { mimeType: ['image/png'] },
+        },
+        {
+          label: 'analyze-screenshot non-string notes',
+          route: '/api/fm27/analyze-screenshot',
+          body: { notes: { bad: true } },
+        },
+        {
+          label: 'analyze-screenshot non-string clubName',
+          route: '/api/fm27/analyze-screenshot',
+          body: { clubName: 7 },
+        },
+        {
+          label: 'analyze-screenshot non-number nextEventNumber',
+          route: '/api/fm27/analyze-screenshot',
+          body: { nextEventNumber: '5' },
+        },
+        {
+          label: 'match-debrief non-string clubName',
+          route: '/api/fm27/match-debrief',
+          body: { clubName: 99, matchSummary: {} },
+        },
+        {
+          label: 'match-debrief array matchSummary',
+          route: '/api/fm27/match-debrief',
+          body: { matchSummary: [] },
+        },
+        {
+          label: 'match-debrief primitive matchSummary',
+          route: '/api/fm27/match-debrief',
+          body: { matchSummary: 'not-an-object' },
+        },
+        {
+          label: 'journey-report non-string clubName',
+          route: '/api/fm27/journey-report',
+          body: { clubName: 123, journeySummary: {} },
+        },
+        {
+          label: 'journey-report array journeySummary',
+          route: '/api/fm27/journey-report',
+          body: { journeySummary: [] },
+          expectedError: /journeySummary object is required/i,
+        },
+        {
+          label: 'journey-report array journeyData',
+          route: '/api/fm27/journey-report',
+          body: { journeyData: [] },
+          expectedError: /journeySummary object is required/i,
+        },
+      ];
+
+      for (const tc of invalidCases) {
+        const res = await fetch(`${srv.baseUrl}${tc.route}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(tc.body),
+        });
+        assert.equal(res.status, 400, `Expected 400 for ${tc.label}`);
+        const json = (await res.json()) as { error?: string };
+        assert.ok(typeof json.error === 'string' && json.error.length > 0, tc.label);
+        if (tc.expectedError) {
+          assert.match(json.error, tc.expectedError, tc.label);
+        }
+      }
+
+      assert.equal(generateCalls, 0, 'Malformed requests must never invoke Gemini');
+      assert.equal(
+        errorLogs.filter((line) => line.includes('[FM27 server error]')).length,
+        0,
+        'Malformed requests must not log [FM27 server error]',
+      );
+
+      // 3. Validation runs before gemini.hasApiKey() so malformed payloads still return 400 when API key is missing
+      const noKeyConfig = loadServerConfig({
+        GEMINI_API_KEY: '',
+        RATE_LIMIT_MAX_REQUESTS: '50',
+      } as NodeJS.ProcessEnv);
+      const noKeyApp = await createApp({ config: noKeyConfig, serveFrontend: false });
+      const noKeySrv = await startTestServer(noKeyApp);
+      try {
+        const noKeyCases: Array<{ route: string; body: Record<string, unknown> }> = [
+          { route: '/api/fm27/analyze-screenshot', body: { nextEventNumber: 'bad' } },
+          { route: '/api/fm27/tactical-chat', body: { message: 'hi', importedFileContext: 123 } },
+          { route: '/api/fm27/match-debrief', body: { matchSummary: [] } },
+          { route: '/api/fm27/journey-report', body: { journeySummary: [] } },
+        ];
+        for (const tc of noKeyCases) {
+          const res = await fetch(`${noKeySrv.baseUrl}${tc.route}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(tc.body),
+          });
+          assert.equal(
+            res.status,
+            400,
+            `${tc.route} must fail fast with 400 even when GEMINI_API_KEY is unset`,
+          );
+        }
+      } finally {
+        await noKeySrv.close();
+      }
+    } finally {
+      console.error = originalError;
+    }
+  });
+
+  it('R549: accepts 6-turn 64,000-char tactical-chat payloads by capping guard history to 22,000 chars while enforcing 48,000 raw history and 60,000 aggregate caps', async () => {
+    let generateCalls = 0;
+    let capturedHistoryChars = 0;
+    const config = loadServerConfig({
+      GEMINI_API_KEY: 'test-key',
+      RATE_LIMIT_MAX_REQUESTS: '50',
+    } as NodeJS.ProcessEnv);
+    const geminiService = new GeminiService({ config });
+    geminiService.generateContent = (async (req: {
+      contents?: Array<{ role: string; parts: Array<{ text?: string }> }>;
+    }) => {
+      generateCalls += 1;
+      const turns = Array.isArray(req.contents) ? req.contents : [];
+      // All turns before the final user turn are compacted history turns
+      const historyTurns = turns.slice(0, Math.max(0, turns.length - 1));
+      capturedHistoryChars = historyTurns.reduce(
+        (sum, turn) => sum + turn.parts.reduce((pSum, part) => pSum + (part.text?.length ?? 0), 0),
+        0,
+      );
+      return {
+        text: JSON.stringify({
+          screenDetected: 'Tactical Analyst',
+          inGameDate: '12/10/2027',
+          analysisMarkdown: 'Compact history accepted.',
+          immediateClicks: ['Review pressing trigger.'],
+          sourceCitations: ['Hub · Tactics'],
+          followUpQuestions: ['Adjust line of engagement?'],
+          isMatchResult: false,
+        }),
+      };
+    }) as unknown as typeof geminiService.generateContent;
+
+    const app = await createApp({ config, geminiService, serveFrontend: false });
+    const srv = await startTestServer(app);
+    activeClose = srv.close;
+
+    const sixTurnHistory = [
+      { role: 'user', text: 'U'.repeat(4_500) },
+      { role: 'assistant', text: 'A'.repeat(5_500) },
+      { role: 'user', text: 'U'.repeat(4_500) },
+      { role: 'assistant', text: 'A'.repeat(5_500) },
+      { role: 'user', text: 'U'.repeat(4_500) },
+      { role: 'assistant', text: 'A'.repeat(5_500) },
+    ];
+
+    // 1. 64,000-char raw payload (1k message + 15.5k live + 17.5k imported + 30k 6-turn history) -> 200
+    const okRes = await fetch(`${srv.baseUrl}/api/fm27/tactical-chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        message: 'M'.repeat(1_000),
+        liveAppContext: 'L'.repeat(15_500),
+        importedFileContext: 'I'.repeat(17_500),
+        history: sixTurnHistory,
+      }),
+    });
+    assert.equal(okRes.status, 200);
+    assert.equal(generateCalls, 1);
+    assert.ok(
+      capturedHistoryChars > 0 && capturedHistoryChars <= 22_000,
+      `Expected compacted history <= 22,000 chars, got ${capturedHistoryChars}`,
+    );
+
+    // 2. Raw serialized history > 48,000 chars -> 413 before Gemini
+    const rawHistoryTooLargeRes = await fetch(`${srv.baseUrl}/api/fm27/tactical-chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        message: 'Short question',
+        history: [
+          { role: 'user', text: 'H'.repeat(25_000) },
+          { role: 'assistant', text: 'R'.repeat(25_000) },
+        ],
+      }),
+    });
+    assert.equal(rawHistoryTooLargeRes.status, 413);
+    assert.equal(generateCalls, 1);
+
+    // 3. Combined prompt > 60,000 even after 22,000 history cap -> 413 before Gemini
+    const postCompactionOverCapRes = await fetch(`${srv.baseUrl}/api/fm27/tactical-chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        message: 'M'.repeat(2_500),
+        liveAppContext: 'L'.repeat(18_000),
+        importedFileContext: 'I'.repeat(18_000),
+        history: sixTurnHistory,
+      }),
+    });
+    assert.equal(postCompactionOverCapRes.status, 413);
+    assert.equal(generateCalls, 1);
+  });
 });
