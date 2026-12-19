@@ -5,6 +5,8 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import type { ChildProcess } from 'node:child_process';
@@ -385,4 +387,29 @@ test('withFetchStub fulfills JSON, fails network requests, and always disables F
   await manual.restore();
   await manual.restore();
   assert.equal(sent.filter((entry) => entry.method === 'Fetch.disable').length, 1);
+});
+
+test('all browser audit scripts delegate headless Chrome startup to scripts/lib/browser.mjs', () => {
+  const scriptsDir = join(process.cwd(), 'scripts');
+  const topLevelScripts = readdirSync(scriptsDir).filter((file) => file.endsWith('.mjs'));
+
+  for (const file of topLevelScripts) {
+    const source = readFileSync(join(scriptsDir, file), 'utf8');
+    assert.equal(
+      source.includes('--headless=new'),
+      false,
+      `${file} should delegate Chrome startup to startBrowser() from scripts/lib/browser.mjs`,
+    );
+    assert.equal(
+      source.includes('--remote-debugging-port='),
+      false,
+      `${file} should not hand-roll Chrome CDP launch flags outside scripts/lib/browser.mjs`,
+    );
+  }
+
+  const uiAuditSource = readFileSync(join(scriptsDir, 'ui-audit.mjs'), 'utf8');
+  assert.match(
+    uiAuditSource,
+    /import\s+\{[^}]*\bstartBrowser\b[^}]*\}\s+from\s+['"]\.\/lib\/browser\.mjs['"]/,
+  );
 });

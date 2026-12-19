@@ -8,7 +8,6 @@ import {
   Eye,
   EyeOff,
   GitCompare,
-  Info,
   MessageSquare,
   RotateCcw,
   SlidersHorizontal,
@@ -38,6 +37,7 @@ import {
 } from '../../utils/listSortHelpers';
 import { CompactListToolbar } from '../CompactListToolbar';
 import { DisclosureButton } from '../DisclosureButton';
+import { MetricInfoPopover } from '../MetricInfoPopover';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
 import { getShortlistTierTone } from '../../design/statusTokens';
@@ -1491,18 +1491,16 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                     </span>
                   </SectionHeading>
                   {!isMobileViewport && (
-                    <span
-                      className="hidden desktop-shell:inline-flex items-center text-slate-400 hover:text-slate-200 transition cursor-help shrink-0"
-                      title={
-                        activeCustomShortlist.description ||
-                        'Custom shortlist saved in your command hub · Add players from the In-Game Shortlist, Market Scan cohorts, Squad table, or Player Detail modal.'
-                      }
-                    >
-                      <Info className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span className="sr-only">
-                        {activeCustomShortlist.description ||
-                          'Custom shortlist saved in your command hub · Add players from the In-Game Shortlist, Market Scan cohorts, Squad table, or Player Detail modal.'}
-                      </span>
+                    <span className="hidden desktop-shell:inline-flex shrink-0">
+                      <MetricInfoPopover
+                        icon="info"
+                        title={activeCustomShortlist.name}
+                        description={
+                          activeCustomShortlist.description ||
+                          'Custom shortlist saved in your command hub · Add players from the In-Game Shortlist, Market Scan cohorts, Squad table, or Player Detail modal.'
+                        }
+                        ariaLabel={`About ${activeCustomShortlist.name}`}
+                      />
                     </span>
                   )}
                 </div>
@@ -1532,14 +1530,13 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                     )}
                   </SectionHeading>
                   {!isMobileViewport && (
-                    <span
-                      className="hidden desktop-shell:inline-flex items-center text-slate-400 hover:text-slate-200 transition cursor-help shrink-0"
-                      title="Scanned from your .fm save · Relative stars & visible attributes only"
-                    >
-                      <Info className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span className="sr-only">
-                        Scanned from your .fm save · Relative stars &amp; visible attributes only
-                      </span>
+                    <span className="hidden desktop-shell:inline-flex shrink-0">
+                      <MetricInfoPopover
+                        icon="info"
+                        title={activeMarketCohortLabel}
+                        description="Scanned from your .fm save · Relative stars & visible attributes only"
+                        ariaLabel={`About ${activeMarketCohortLabel}`}
+                      />
                     </span>
                   )}
                 </div>
@@ -1566,16 +1563,13 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                     )}
                   </SectionHeading>
                   {!isMobileViewport && (
-                    <span
-                      className="hidden desktop-shell:inline-flex items-center text-slate-400 hover:text-slate-200 transition cursor-help shrink-0"
-                      title="Pulled strictly from your .fm save shortlist · Ranked by Direct First-Team Upgrades, Immediate Gaps, Cheaper Backups & Future U23 Succession under your Strict Club Budget Gate."
-                    >
-                      <Info className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span className="sr-only">
-                        Pulled strictly from your .fm save shortlist · Ranked by Direct First-Team
-                        Upgrades, Immediate Gaps, Cheaper Backups &amp; Future U23 Succession under
-                        your Strict Club Budget Gate.
-                      </span>
+                    <span className="hidden desktop-shell:inline-flex shrink-0">
+                      <MetricInfoPopover
+                        icon="info"
+                        title="Your In-Game FM27 Shortlist"
+                        description="Pulled strictly from your .fm save shortlist · Ranked by Direct First-Team Upgrades, Immediate Gaps, Cheaper Backups & Future U23 Succession under your Strict Club Budget Gate."
+                        ariaLabel="About Your In-Game FM27 Shortlist"
+                      />
                     </span>
                   )}
                 </div>

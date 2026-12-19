@@ -406,7 +406,7 @@ describe('PositionalDepthView', () => {
       positionalNeeds: [promoteSingle, thinNoCover],
     };
 
-    render(
+    const view = render(
       <PositionalDepthView
         audit={audit}
         thinPositions={[thinNoCover]}
@@ -419,5 +419,10 @@ describe('PositionalDepthView', () => {
 
     assert.ok(screen.getByText(/Promote 1 First-Team Ready U21 Option$/));
     assert.ok(screen.getByText('First-Team Primary Gap (0/2 ready)'));
+    const h3Headings = Array.from(view.container.querySelectorAll('h3')).map((el) =>
+      el.textContent?.trim(),
+    );
+    assert.deepEqual(h3Headings, ['Left-Back', 'Defensive Midfield']);
+    assert.equal(view.container.querySelectorAll('h4').length, 0);
   });
 });

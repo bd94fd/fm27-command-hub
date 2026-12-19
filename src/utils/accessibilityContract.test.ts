@@ -739,14 +739,12 @@ test('R235 unified heading scale: type-section-title and type-card-title are rem
 
 test('R235 raw-heading ratchet: no new raw h1-h4 elements outside SectionHeading.tsx and legacy allowlist', () => {
   const LEGACY_RAW_HEADING_CAPS: Record<string, number> = {
-    'src/components/AutoSyncWorkspace.tsx': 3,
     'src/components/ClubGovernanceBanner.tsx': 1,
     'src/components/DataQualityPanel.tsx': 4,
     'src/components/Fm27BinaryCalibrationLab.tsx': 9,
     'src/components/KnowledgeBasePanel.tsx': 2,
     'src/components/LastMatchTacticBlueprintCard.tsx': 1,
     'src/components/MatchdayCompanionView.tsx': 1,
-    'src/components/MetricInfoPopover.tsx': 2,
     'src/components/MobileMoreSheet.tsx': 3,
     'src/components/PlayVsInstructionsCard.tsx': 1,
     'src/components/PlayerDetailModal.tsx': 1,
@@ -758,13 +756,11 @@ test('R235 raw-heading ratchet: no new raw h1-h4 elements outside SectionHeading
     'src/components/analyst/AnalystChatFeed.tsx': 3,
     'src/components/analyst/NextMatchBriefingCard.tsx': 1,
     'src/components/calibration/CalibrationGovernanceTab.tsx': 4,
-    'src/components/meta/MetaRatingBadge.tsx': 5,
     'src/components/mobile/QuickCompareSheet.tsx': 2,
     'src/components/pitch/PitchPositionCoverSheet.tsx': 1,
     'src/components/player-detail/OverviewTab.tsx': 1,
     'src/components/recruitment/AgentQuoteEditorModal.tsx': 1,
     'src/components/recruitment/FilteredEmptyState.tsx': 1,
-    'src/components/recruitment/PositionalDepthView.tsx': 1,
     'src/components/recruitment/SelectionCompareDock.tsx': 1,
     'src/components/shell/AppHeader.tsx': 1,
     'src/components/shell/MobileClubHome.tsx': 2,
@@ -1180,4 +1176,29 @@ test('R525: FindSimilarReplacementsDrawer and SetPieceImportAuditDrawer wire use
     [],
     'Every production trapTabKey(...) call must pass the 3rd activeElement argument explicitly',
   );
+});
+
+test('R529 WCAG 2.2 SC 2.1.1 & SC 1.3.1: ShortlistView uses keyboard-accessible MetricInfoPopover triggers and DataTable defaults captions to label', () => {
+  const shortlist = read('src/components/recruitment/ShortlistView.tsx');
+  assert.doesNotMatch(
+    shortlist,
+    /\bcursor-help\b/,
+    'ShortlistView must not use non-focusable cursor-help tooltip spans',
+  );
+  const popoverMatches = shortlist.match(/<MetricInfoPopover\b/g) ?? [];
+  assert.equal(
+    popoverMatches.length,
+    3,
+    'ShortlistView must wire MetricInfoPopover in all three desktop header branches (custom, market scan, in-game)',
+  );
+
+  const dataTable = read('src/components/DataTable.tsx');
+  assert.match(dataTable, /const resolvedCaption = \(caption \?\? label\)\.trim\(\)/);
+  assert.match(
+    dataTable,
+    /resolvedCaption && <caption className="sr-only">\{resolvedCaption\}<\/caption>/,
+  );
+
+  const metricPopover = read('src/components/MetricInfoPopover.tsx');
+  assert.match(metricPopover, /<SectionHeading[\s\S]*level=\{2\}/);
 });

@@ -2172,9 +2172,13 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                 className="text-left rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/70 p-4 space-y-2.5"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                  <SectionHeading
+                    level={2}
+                    scale="card"
+                    className="text-slate-900 dark:text-slate-100"
+                  >
                     How to export a squad view
-                  </h3>
+                  </SectionHeading>
                   <button
                     type="button"
                     onClick={() => setShowInlineExportGuide(false)}
@@ -2713,9 +2717,9 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
             ) : (
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 p-4 space-y-3">
                 <div className="space-y-1.5">
-                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                  <SectionHeading level={2} scale="card" className="text-slate-900 dark:text-white">
                     {CANONICAL_LABELS.diagnostics} &amp; Compatibility
-                  </h3>
+                  </SectionHeading>
                   <p className="text-xs text-slate-600 dark:text-slate-400">
                     {importCoverage === 'squad_view'
                       ? 'Your squad view is loaded, but decoded save coverage, patch compatibility, and save structure checks require a full .fm save.'
@@ -2753,9 +2757,9 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
             {onOpenCalibrationLab && (
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 p-4 flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <h3 className="text-xs font-bold text-slate-900 dark:text-white">
+                  <SectionHeading level={2} scale="card" className="text-slate-900 dark:text-white">
                     FM27 Binary Calibration Lab
-                  </h3>
+                  </SectionHeading>
                   <p className="type-body text-slate-600 dark:text-slate-400 mt-0.5">
                     Optional advanced inspector for raw tactic role bytes, team instructions, and
                     save diffs.

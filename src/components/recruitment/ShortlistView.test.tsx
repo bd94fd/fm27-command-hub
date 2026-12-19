@@ -858,4 +858,63 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
       __resetFeedbackBusForTests();
     }
   });
+
+  test('R529: desktop shortlist header info triggers use keyboard-accessible MetricInfoPopover dialogs and restore focus on Escape', async () => {
+    const fx = buildFixtures();
+
+    render(
+      <CompareTrayProvider>
+        <ShortlistView
+          shortlistAudit={fx.audit}
+          trackedTargets={[]}
+          clubName="KVV Zelzate"
+          handleAskAnalystCompareShortlist={() => {}}
+          handleOpenTargetCard={() => {}}
+          setCompareTarget={() => {}}
+          handleToggleTrack={() => {}}
+          handleToggleCompareTray={() => {}}
+          compareTrayTargets={[]}
+          shortlists={[fx.customShortlist]}
+          squadPlayers={[fx.squadPlayer]}
+        />
+      </CompareTrayProvider>,
+    );
+
+    const inGameTrigger = screen.getByLabelText('About Your In-Game FM27 Shortlist');
+    assert.equal(inGameTrigger.tagName, 'BUTTON');
+    assert.equal(inGameTrigger.getAttribute('aria-haspopup'), 'dialog');
+    assert.equal(inGameTrigger.getAttribute('aria-expanded'), 'false');
+
+    inGameTrigger.focus();
+    fireEvent.click(inGameTrigger);
+
+    const dialog = await waitFor(() => {
+      const el = harness.document.querySelector('[role="dialog"]');
+      assert.ok(el, 'Expected MetricInfoPopover dialog to open');
+      return el as HTMLElement;
+    });
+    assert.equal(inGameTrigger.getAttribute('aria-expanded'), 'true');
+    const heading = dialog.querySelector('h2');
+    assert.ok(heading, 'Expected MetricInfoPopover dialog to render an h2 heading');
+    assert.equal(heading.textContent?.trim(), 'Your In-Game FM27 Shortlist');
+    assert.match(dialog.textContent ?? '', /Pulled strictly from your \.fm save shortlist/);
+
+    fireEvent.keyDown(harness.document, { key: 'Escape' });
+    await waitFor(() => {
+      assert.equal(harness.document.querySelector('[role="dialog"]'), null);
+    });
+    assert.equal(harness.document.activeElement, inGameTrigger);
+
+    // Switch to custom shortlist and verify its header info popover renders custom copy
+    const customTab = screen.getByRole('button', { name: /Summer Priority/i });
+    fireEvent.click(customTab);
+    const customTrigger = await waitFor(() => screen.getByLabelText('About Summer Priority'));
+    fireEvent.click(customTrigger);
+    const customDialog = await waitFor(() => {
+      const el = harness.document.querySelector('[role="dialog"]');
+      assert.ok(el, 'Expected custom shortlist MetricInfoPopover dialog to open');
+      return el as HTMLElement;
+    });
+    assert.match(customDialog.textContent ?? '', /Mixed targets and managed squad benchmark/);
+  });
 });

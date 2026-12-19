@@ -14,11 +14,8 @@
  * endpoint answers on --cdp, the script launches its own headless browser.
  */
 
-import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { findChromeBinary } from './lib/browser.mjs';
+import { readFileSync } from 'node:fs';
+import { fetchJson, sleep, startBrowser } from './lib/browser.mjs';
 import { buildBuiltinCampaignSeed } from './lib/campaign-seed.mjs';
 
 const MIN_TAP_PX = 36;
@@ -78,57 +75,13 @@ function parseArgs(argv) {
   return args;
 }
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-async function fetchJson(url) {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`${url} -> ${res.status}`);
-  return res.json();
-}
-
 async function ensureBrowser(cdp) {
   try {
     await fetchJson(`${cdp}/json/version`);
     return null;
   } catch {
-    // No endpoint yet: start our own.
+    return startBrowser(cdp);
   }
-
-  const port = new URL(cdp).port || '9222';
-  const binary = findChromeBinary();
-  const profile = mkdtempSync(join(tmpdir(), 'fm27-ui-audit-'));
-  const child = spawn(
-    binary,
-    [
-      '--headless=new',
-      '--no-sandbox',
-      '--disable-gpu',
-      '--hide-scrollbars',
-      `--remote-debugging-port=${port}`,
-      `--user-data-dir=${profile}`,
-      'about:blank',
-    ],
-    { stdio: 'ignore' },
-  );
-
-  for (let attempt = 0; attempt < 40; attempt += 1) {
-    await sleep(250);
-    try {
-      await fetchJson(`${cdp}/json/version`);
-      return () => {
-        child.kill();
-        try {
-          rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-        } catch {
-          // Chromium may still be flushing the profile; a stray temp dir is harmless.
-        }
-      };
-    } catch {
-      // still booting
-    }
-  }
-  child.kill();
-  throw new Error(`Could not start ${binary} on ${cdp}. Set CHROME_BIN or pass --cdp.`);
 }
 
 async function connect(cdp) {
@@ -400,11 +353,13 @@ async function main() {
     throw new Error(`Unknown viewport: ${args.viewport}`);
   }
   const stopBrowser = await ensureBrowser(args.cdp);
-  const { send, evaluate, close } = await connect(args.cdp);
+  let client = null;
 
   const report = { url: args.url, viewports: {}, dock: null, violations: [] };
 
   try {
+    client = await connect(args.cdp);
+    const { send, evaluate } = client;
     await send('Page.enable');
     await send('Runtime.enable');
     await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
@@ -531,7 +486,7 @@ async function main() {
       );
     }
   } finally {
-    close();
+    client?.close();
     stopBrowser?.();
   }
 
