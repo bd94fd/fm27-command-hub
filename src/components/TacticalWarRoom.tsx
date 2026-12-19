@@ -133,7 +133,7 @@ const EMPTY_SUSPENSIONS: ActiveSuspensionRecord[] = [];
 const EMPTY_MATCHES: MatchLogEntry[] = [];
 const TACTICS_SUB_TABS: readonly TacticsSubTab[] = ['pitch', 'prep', 'setpieces'];
 
-export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
+const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
   players,
   matches = EMPTY_MATCHES,
   saveDate,
@@ -950,3 +950,5 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
     </div>
   );
 };
+
+export const TacticalWarRoom = React.memo(TacticalWarRoomInner);

@@ -92,10 +92,19 @@ const DEFAULT_COMPARE_CONTEXT = {
  * Minimal stateful React 19 hook dispatcher for testing `useMemo` referential
  * stability across re-renders in Node without a DOM.
  */
+type HarnessRenderable<P, R> =
+  ((props: P) => R) | { readonly $$typeof: symbol; readonly type: (props: P) => R };
+
+function unwrapRenderFn<P, R>(component: HarnessRenderable<P, R>): (props: P) => R {
+  if (typeof component === 'function') return component;
+  return component.type;
+}
+
 function createComponentHarness<P, R>(
-  renderFn: (props: P) => R,
+  renderFn: HarnessRenderable<P, R>,
   options?: { contextFallback?: unknown },
 ) {
+  const invoke = unwrapRenderFn(renderFn);
   const hooks: HookRecord[] = [];
   const internals = (React as unknown as ReactWithInternals)
     .__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
@@ -187,7 +196,7 @@ function createComponentHarness<P, R>(
       const prevDispatcher = internals.H;
       internals.H = dispatcher;
       try {
-        return renderFn(props);
+        return invoke(props);
       } finally {
         internals.H = prevDispatcher;
       }
@@ -774,12 +783,8 @@ test('R228: AppMainContent defers AutoSyncWorkspace mount on non-sync tabs and k
 
 test('RecruitmentWorkspace and SquadAnalyticsTable do not recompute audits across unchanged re-renders', () => {
   const shellHarness = createComponentHarness(AppMainContent);
-  const recruitmentHarness = createComponentHarness(
-    (props: ComponentProps<typeof RecruitmentWorkspace>) => RecruitmentWorkspace(props),
-  );
-  const squadHarness = createComponentHarness((props: ComponentProps<typeof SquadAnalyticsTable>) =>
-    SquadAnalyticsTable(props),
-  );
+  const recruitmentHarness = createComponentHarness(RecruitmentWorkspace);
+  const squadHarness = createComponentHarness(SquadAnalyticsTable);
 
   const hydratedFmSave = makeHydratedSave();
   const baseProps = makeAppMainProps({ hydratedFmSave });
@@ -899,9 +904,7 @@ test('AppMainContent memoizes SquadAnalyticsTable props and gates hidden-view me
     hydratedFmSave: hydrated,
   });
   const shellHarness = createComponentHarness(AppMainContent);
-  const squadHarness = createComponentHarness((props: ComponentProps<typeof SquadAnalyticsTable>) =>
-    SquadAnalyticsTable(props),
-  );
+  const squadHarness = createComponentHarness(SquadAnalyticsTable);
 
   const extractSquadProps = (tree: ReactNode) =>
     findElementProps(
@@ -1073,9 +1076,7 @@ test('SquadAnalyticsTable gates progression archive, transfer audit, and sort sc
   storageMap.set(FM27_PROGRESSION_ARCHIVE_KEY, JSON.stringify([snap1, snap2]));
 
   withMockLocalStorage(mockStorage, () => {
-    const squadHarness = createComponentHarness(
-      (props: ComponentProps<typeof SquadAnalyticsTable>) => SquadAnalyticsTable(props),
-    );
+    const squadHarness = createComponentHarness(SquadAnalyticsTable);
     const props: ComponentProps<typeof SquadAnalyticsTable> = {
       players: [p1, p2],
       clubName: 'RFC Liege',
@@ -1282,9 +1283,7 @@ test('AppMainContent memoizes RecruitmentWorkspace props so buildSquadTransferAu
     hydratedFmSave: hydrated,
   });
   const shellHarness = createComponentHarness(AppMainContent);
-  const recruitmentHarness = createComponentHarness(
-    (props: ComponentProps<typeof RecruitmentWorkspace>) => RecruitmentWorkspace(props),
-  );
+  const recruitmentHarness = createComponentHarness(RecruitmentWorkspace);
 
   const extractRecruitmentProps = (tree: ReactNode) =>
     findElementProps(
@@ -1377,9 +1376,7 @@ test('R357: AppMainContent memoizes merged scoutedTargets with importedScoutingT
   });
 
   const shellHarness = createComponentHarness(AppMainContent);
-  const recruitmentHarness = createComponentHarness(
-    (props: ComponentProps<typeof RecruitmentWorkspace>) => RecruitmentWorkspace(props),
-  );
+  const recruitmentHarness = createComponentHarness(RecruitmentWorkspace);
 
   const extractRecruitmentProps = (tree: ReactNode) =>
     findElementProps(

@@ -2,6 +2,7 @@ import { feedback } from '../utils/feedbackBus';
 import React, {
   Suspense,
   lazy,
+  useCallback,
   useState,
   useMemo,
   useDeferredValue,
@@ -150,7 +151,7 @@ interface SquadAnalyticsTableProps {
   snapshotResetNonce?: number;
 }
 
-export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
+const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
   onRequestImport,
   onTrySampleClub,
   isLoadingSampleClub = false,
@@ -476,19 +477,22 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
     attributeRules,
   });
 
-  const handleSortSelect = (nextKey: SquadSortKey) => {
+  const sortByRef = useRef(sortBy);
+  sortByRef.current = sortBy;
+
+  const handleSortSelect = useCallback((nextKey: SquadSortKey) => {
     setSortBy(nextKey);
     setSortDir(getDefaultSortDirForKey(nextKey));
-  };
+  }, []);
 
-  const handleHeaderSortClick = (nextKey: SquadSortKey) => {
-    if (sortBy === nextKey) {
+  const handleHeaderSortClick = useCallback((nextKey: SquadSortKey) => {
+    if (sortByRef.current === nextKey) {
       setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
     } else {
       setSortBy(nextKey);
       setSortDir(getDefaultSortDirForKey(nextKey));
     }
-  };
+  }, []);
 
   const handleToggleColumn = (colId: SquadColumnId) => {
     const current = activeColumns;
@@ -939,5 +943,7 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
     </div>
   );
 };
+
+export const SquadAnalyticsTable = React.memo(SquadAnalyticsTableInner);
 
 export default SquadAnalyticsTable;

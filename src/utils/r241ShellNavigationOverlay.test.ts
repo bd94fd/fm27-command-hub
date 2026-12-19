@@ -68,7 +68,11 @@ test('R241: ClubBaselineStrip omits Data & Save button when onOpenDataAndSave is
   const mainContentSrc = readSrc('src/components/shell/AppMainContent.tsx');
   assert.match(
     mainContentSrc,
-    /onOpenDataAndSave=\{\s*developerDiagnosticsEnabled\s*\?\s*\(\)\s*=>\s*onOpenMobileSection\('sync',\s*'quality'\)\s*:\s*undefined/,
+    /const handleOpenDataAndSave = useCallback\(\s*\(\) => onOpenMobileSection\('sync', 'quality'\),\s*\[onOpenMobileSection\],\s*\)/,
+  );
+  assert.match(
+    mainContentSrc,
+    /onOpenDataAndSave=\{\s*developerDiagnosticsEnabled\s*\?\s*handleOpenDataAndSave\s*:\s*undefined/,
   );
 });
 

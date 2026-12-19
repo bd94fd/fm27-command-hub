@@ -134,7 +134,7 @@ import {
   shouldRunPreFlightAnalystValidation,
   shouldShowPreFlightWarningBanner,
 } from '../utils/analystFeedHelpers';
-import { AnalystComposer } from './analyst/AnalystComposer';
+import { AnalystComposer, type AnalystComposerHandle } from './analyst/AnalystComposer';
 import { MobileSectionBanner } from './mobile/MobileSectionBanner';
 import { SectionHeading } from './ui/SectionHeading';
 
@@ -353,7 +353,7 @@ export function resolveClubChatHydration(params: {
   return { nextState: null, didResetSnapshot: false };
 }
 
-export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
+const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
   isActive = true,
   isMobileHomeOpen = false,
   isColdStartHydrated = true,
@@ -581,14 +581,14 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   const [reasoningMode, setReasoningMode] = useState<AnalystReasoningMode>(
     DEFAULT_CHAT_REASONING_MODE,
   );
-  const [messageInput, setMessageInput] = useState('');
+  const composerRef = useRef<AnalystComposerHandle | null>(null);
+  const getComposerInput = useCallback(() => composerRef.current?.getValue() ?? '', []);
   const [uploadedImages, setUploadedImages] = useState<
     Array<{ base64: string; mimeType: string; name: string }>
   >([]);
   const [attachedFmFiles, setAttachedFmFiles] = useState<AttachedFmFile[]>([]);
   const [fmDecodeStage, setFmDecodeStage] = useState<FmSaveProgressStage | null>(null);
   const [clubCoreReadyDuringDecode, setClubCoreReadyDuringDecode] = useState(false);
-  const [decodeElapsedSec, setDecodeElapsedSec] = useState(0);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
@@ -790,7 +790,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   useEffect(() => {
     if (pendingPrompt) {
       setMobileHubView('chat');
-      setMessageInput(pendingPrompt);
+      composerRef.current?.setValue(pendingPrompt);
       onClearPendingPrompt?.();
     }
   }, [pendingPrompt, onClearPendingPrompt]);
@@ -890,20 +890,6 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     }
   }, [turns.length, isSending]);
 
-  useEffect(() => {
-    if (!fmDecodeStage) {
-      setDecodeElapsedSec(0);
-      return;
-    }
-    if (fmDecodeStage.paused) {
-      return;
-    }
-    const timer = window.setInterval(() => {
-      setDecodeElapsedSec((prev) => prev + 1);
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [Boolean(fmDecodeStage), Boolean(fmDecodeStage?.paused)]);
-
   const dispatchToAnalyst = useAnalystDispatch({
     activeShape,
     activeTacticPresetId,
@@ -955,7 +941,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     isDemoMode: effectiveIsDemoMode,
     isDeviceOnline,
     latestJourneyReport,
-    messageInput,
+    getMessageInput: getComposerInput,
     onApplyDecodedFmSave,
     onRollbackInterimSave,
     onBackgroundSyncStatusChange,
@@ -1087,7 +1073,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     }
   };
 
-  const handleCopyText = async (id: string, text: string) => {
+  const handleCopyText = useCallback(async (id: string, text: string) => {
     if (!text.trim()) return;
     const { copyTextToClipboard } = await import('../utils/reportDelivery');
     const copied = await copyTextToClipboard(text);
@@ -1102,7 +1088,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     } else {
       setChatError('Could not copy to clipboard in this browser.');
     }
-  };
+  }, []);
 
   const formatTurnForCopy = (turn: ChatTurnPayload): string => {
     if (turn.role === 'user') {
@@ -1206,7 +1192,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
           await processIncomingFiles(pastedFiles, { entryPoint: 'paste' });
         }
         if (pastedText.trim()) {
-          setMessageInput((prev) =>
+          composerRef.current?.setValue((prev) =>
             prev.trim() ? `${prev.trimEnd()}\n${pastedText}` : pastedText,
           );
         }
@@ -1215,7 +1201,9 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
       if (navigator.clipboard?.readText) {
         const text = await navigator.clipboard.readText();
         if (text.trim()) {
-          setMessageInput((prev) => (prev.trim() ? `${prev.trimEnd()}\n${text}` : text));
+          composerRef.current?.setValue((prev) =>
+            prev.trim() ? `${prev.trimEnd()}\n${text}` : text,
+          );
         }
       }
     } catch {
@@ -1231,7 +1219,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   ) => {
     const filesToRestore = restoredFmFiles ?? draft.fmFilesToSend;
     if (draft.promptText) {
-      setMessageInput((prev) => (prev.trim().length > 0 ? prev : draft.promptText));
+      composerRef.current?.setValue((prev) => (prev.trim().length > 0 ? prev : draft.promptText));
     }
     if (draft.imagesToSend.length > 0) {
       setUploadedImages((prev) => (prev.length > 0 ? prev : draft.imagesToSend));
@@ -1293,8 +1281,11 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     setChatError(null);
     setChatFallbackNotice(null);
     setLastFailedDispatch(null);
-    if (payloadToRetry.promptText && messageInput.trim() === payloadToRetry.promptText.trim()) {
-      setMessageInput('');
+    if (
+      payloadToRetry.promptText &&
+      getComposerInput().trim() === payloadToRetry.promptText.trim()
+    ) {
+      composerRef.current?.clear();
     }
     if (
       payloadToRetry.imagesToSend.length > 0 &&
@@ -1316,7 +1307,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     quickPrompt?: string,
   ) => {
     if (e) e.preventDefault();
-    const promptToSend = (quickPrompt ?? messageInput).trim();
+    const promptToSend = (quickPrompt ?? getComposerInput()).trim();
     if (!promptToSend && uploadedImages.length === 0 && attachedFmFiles.length === 0) {
       setChatError('Import your .fm save file, attach a screenshot, or type a question first.');
       return;
@@ -1327,7 +1318,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     setLastFailedDispatch(null);
     const currentImages = [...uploadedImages];
     const currentFmFiles = [...attachedFmFiles];
-    if (!quickPrompt) setMessageInput('');
+    if (!quickPrompt) composerRef.current?.clear();
     setUploadedImages([]);
     setAttachedFmFiles([]);
 
@@ -1337,6 +1328,38 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
       fmFilesToSend: currentFmFiles,
     });
   };
+
+  const handleSendToAnalystRef = useRef(handleSendToAnalyst);
+  handleSendToAnalystRef.current = handleSendToAnalyst;
+
+  const handleCopyTurn = useCallback(
+    (turn: ChatTurnPayload) => {
+      void handleCopyText(turn.id, formatTurnForCopy(turn));
+    },
+    [handleCopyText],
+  );
+
+  const handleAskFromFeed = useCallback((prompt: string) => {
+    void handleSendToAnalystRef.current(undefined, prompt);
+  }, []);
+
+  const handleCancelAnalyst = useCallback(() => {
+    analystAbortRef.current?.abort();
+  }, []);
+
+  const handleAskAnalystFromBriefing = useCallback((prompt: string) => {
+    setMobileHubView('chat');
+    void handleSendToAnalystRef.current(undefined, prompt);
+  }, []);
+
+  const handleComposerSubmit = useCallback((event?: React.SubmitEvent<HTMLFormElement>) => {
+    void handleSendToAnalystRef.current(event);
+  }, []);
+
+  const handleFastSyncToggle = useCallback((checked: boolean) => {
+    fastSyncManuallyToggledRef.current = true;
+    setFastSync(checked);
+  }, []);
 
   const displayManagerLabel =
     managerName && managerName !== '--'
@@ -2089,7 +2112,6 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
             <Suspense fallback={<UploadProgressSkeleton label={fmDecodeStage.label} />}>
               <FmUploadProgressCard
                 stage={fmDecodeStage}
-                elapsedSec={decodeElapsedSec}
                 clubCoreReady={clubCoreReadyDuringDecode}
                 wakeLockActive={wakeLockActive}
                 onPause={() => uploadControlRef.current?.pause('manual')}
@@ -2378,9 +2400,9 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                   copiedId={copiedId}
                   displayManagerLabel={displayManagerLabel}
                   feedEndRef={feedEndRef}
-                  onCopyTurn={(turn) => handleCopyText(turn.id, formatTurnForCopy(turn))}
-                  onAsk={(prompt) => void handleSendToAnalyst(undefined, prompt)}
-                  onCancel={() => analystAbortRef.current?.abort()}
+                  onCopyTurn={handleCopyTurn}
+                  onAsk={handleAskFromFeed}
+                  onCancel={handleCancelAnalyst}
                 />
               </LazyBoundary>
             )}
@@ -2501,10 +2523,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                 >
                   <NextMatchBriefingCard
                     decodedPayload={hydratedFmSave?.decodedPayload ?? null}
-                    onAskAnalyst={(prompt) => {
-                      setMobileHubView('chat');
-                      void handleSendToAnalyst(undefined, prompt);
-                    }}
+                    onAskAnalyst={handleAskAnalystFromBriefing}
                   />
                 </LazyBoundary>
               </div>
@@ -2514,19 +2533,15 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
           {/* Docked Composer Bar (stays above the fold on mobile 100dvh flex shell) */}
           <div className="shrink-0 px-2 pb-2 pt-1.5 sm:px-5 sm:pb-5 sm:pt-0 border-t border-slate-200/80 dark:border-slate-800/80 md:border-t-0">
             <AnalystComposer
-              messageInput={messageInput}
-              onMessageInputChange={setMessageInput}
-              onSubmit={handleSendToAnalyst}
+              composerRef={composerRef}
+              onSubmit={handleComposerSubmit}
               isSending={isSending}
               isDecoding={Boolean(fmDecodeStage)}
               hasLoadedSave={hasLoadedSave}
               decodeTarget={decodeTarget}
               onDecodeTargetChange={handleChangeDecodeTarget}
               fastSync={fastSync}
-              onFastSyncToggle={(checked) => {
-                fastSyncManuallyToggledRef.current = true;
-                setFastSync(checked);
-              }}
+              onFastSyncToggle={handleFastSyncToggle}
               onFilesSelected={handleFilesSelected}
               onPasteButtonClick={handlePasteButtonClick}
               onTextareaPaste={handleTextareaPaste}
@@ -2856,3 +2871,27 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     </WorkspaceViewShell>
   );
 };
+
+export function areAutoSyncWorkspacePropsEqual(
+  prev: AutoSyncWorkspaceProps,
+  next: AutoSyncWorkspaceProps,
+): boolean {
+  // When AutoSyncWorkspace stays mounted in a hidden tab, skip reconciliation
+  // for unrelated shell/other-tab updates unless a handoff or session-reset prop changed.
+  if (prev.isActive === false && next.isActive === false) {
+    if (prev.pendingPrompt !== next.pendingPrompt) return false;
+    if (prev.externalFmFile !== next.externalFmFile) return false;
+    if (prev.snapshotResetNonce !== next.snapshotResetNonce) return false;
+    if (prev.isDemoMode !== next.isDemoMode) return false;
+    return true;
+  }
+  const prevKeys = Object.keys(prev) as Array<keyof AutoSyncWorkspaceProps>;
+  const nextKeys = Object.keys(next) as Array<keyof AutoSyncWorkspaceProps>;
+  if (prevKeys.length !== nextKeys.length) return false;
+  for (const key of prevKeys) {
+    if (!Object.is(prev[key], next[key])) return false;
+  }
+  return true;
+}
+
+export const AutoSyncWorkspace = React.memo(AutoSyncWorkspaceInner, areAutoSyncWorkspacePropsEqual);

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertCircle,
   ChevronDown,
@@ -24,7 +24,7 @@ import { StatusBadge } from './ui/StatusBadge';
 
 interface FmUploadProgressCardProps {
   stage: FmSaveProgressStage;
-  elapsedSec: number;
+  elapsedSec?: number;
   clubCoreReady: boolean;
   wakeLockActive: boolean;
   isMobileDevice?: boolean;
@@ -34,7 +34,29 @@ interface FmUploadProgressCardProps {
   onCancel: () => void;
 }
 
-export const FmUploadProgressCard: React.FC<FmUploadProgressCardProps> = ({
+const DecodeElapsedTimer: React.FC<{ paused: boolean; controlledElapsedSec?: number }> = React.memo(
+  function DecodeElapsedTimer({ paused, controlledElapsedSec }) {
+    const [elapsedSec, setElapsedSec] = useState(0);
+
+    useEffect(() => {
+      if (controlledElapsedSec !== undefined) return;
+      if (paused) return;
+      const timer = window.setInterval(() => {
+        setElapsedSec((prev) => prev + 1);
+      }, 1000);
+      return () => window.clearInterval(timer);
+    }, [paused, controlledElapsedSec]);
+
+    const displayedSec = controlledElapsedSec ?? elapsedSec;
+    return (
+      <span className="font-mono type-meta text-slate-300 tabular-nums shrink-0 pt-0.5">
+        {displayedSec}s
+      </span>
+    );
+  },
+);
+
+const FmUploadProgressCardInner: React.FC<FmUploadProgressCardProps> = ({
   stage,
   elapsedSec,
   clubCoreReady,
@@ -120,9 +142,7 @@ export const FmUploadProgressCard: React.FC<FmUploadProgressCardProps> = ({
           </div>
         </div>
 
-        <span className="font-mono type-meta text-slate-300 tabular-nums shrink-0 pt-0.5">
-          {elapsedSec}s
-        </span>
+        <DecodeElapsedTimer paused={isPaused} controlledElapsedSec={elapsedSec} />
       </div>
 
       {/* Visual Progress Bar */}
@@ -253,3 +273,5 @@ export const FmUploadProgressCard: React.FC<FmUploadProgressCardProps> = ({
     </div>
   );
 };
+
+export const FmUploadProgressCard = React.memo(FmUploadProgressCardInner);

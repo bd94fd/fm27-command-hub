@@ -3,16 +3,22 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import React from 'react';
 import { RefreshCw } from 'lucide-react';
-import type { BackgroundSyncStatus } from './backgroundSync';
+import { useBackgroundSyncStatus, type BackgroundSyncStatus } from './backgroundSync';
 
 interface BackgroundSyncPillProps {
-  status: BackgroundSyncStatus | null;
+  status?: BackgroundSyncStatus | null;
   onOpenSync: () => void;
 }
 
 /** Shown on other tabs while a save is still being read, so progress is not hidden. */
-export function BackgroundSyncPill({ status, onOpenSync }: BackgroundSyncPillProps) {
+export const BackgroundSyncPill = React.memo(function BackgroundSyncPill({
+  status: controlledStatus,
+  onOpenSync,
+}: BackgroundSyncPillProps) {
+  const storeStatus = useBackgroundSyncStatus();
+  const status = controlledStatus !== undefined ? controlledStatus : storeStatus;
   if (!status) return null;
   return (
     <div
@@ -49,4 +55,4 @@ export function BackgroundSyncPill({ status, onOpenSync }: BackgroundSyncPillPro
       </button>
     </div>
   );
-}
+});

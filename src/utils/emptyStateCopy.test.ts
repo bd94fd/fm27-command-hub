@@ -148,8 +148,11 @@ test('every tab renders the shared panel instead of its own wording', () => {
 
 test('the tabs reach the Hub Analyst panel through the shared navigation, not a hardcoded link', () => {
   const app = readSrc('src/components/shell/AppMainContent.tsx');
-  const hubPasses =
-    app.match(/onRequestImport=\{\(\) => onSelectTab\('sync', 'analyst'\)\}/g) ?? [];
+  assert.match(
+    app,
+    /const handleRequestImport = useCallback\(\(\) => onSelectTab\('sync', 'analyst'\), \[onSelectTab\]\)/,
+  );
+  const hubPasses = app.match(/onRequestImport=\{handleRequestImport\}/g) ?? [];
   assert.equal(hubPasses.length, 5, 'squad, tactics, recruitment, staff, matches');
   const tactics = readSrc('src/components/TacticalWarRoom.tsx');
   assert.match(tactics, /onRequestImport=\{onRequestImport\}/);

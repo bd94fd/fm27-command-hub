@@ -117,6 +117,11 @@ describe('R503 empty-state chrome gating & Analyst import routing', () => {
       path.resolve(process.cwd(), 'src/components/shell/AppMainContent.tsx'),
       'utf8',
     );
+    assert.match(
+      source,
+      /const handleRequestImport = useCallback\(\(\) => onSelectTab\('sync', 'analyst'\), \[onSelectTab\]\)/,
+      'AppMainContent must define memoized handleRequestImport routing to sync/analyst',
+    );
     const tabs = [
       'TacticalWarRoom',
       'SquadAnalyticsTable',
@@ -126,12 +131,12 @@ describe('R503 empty-state chrome gating & Analyst import routing', () => {
     ];
     for (const componentName of tabs) {
       const pattern = new RegExp(
-        `<${componentName}[\\s\\S]{0,160}onRequestImport=\\{\\(\\) => onSelectTab\\('sync', 'analyst'\\)\\}`,
+        `<${componentName}[\\s\\S]{0,160}onRequestImport=\\{handleRequestImport\\}`,
       );
       assert.match(
         source,
         pattern,
-        `${componentName} must wire onRequestImport to onSelectTab('sync', 'analyst')`,
+        `${componentName} must wire onRequestImport to handleRequestImport`,
       );
     }
   });

@@ -7,7 +7,7 @@
  * everything down; nothing here reaches back into it.
  */
 
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ComponentProps } from 'react';
 import {
   mapSolvedSlotToBucketCode,
@@ -110,7 +110,7 @@ export interface AppMainContentProps {
   activeTab: ActiveTab;
   mobileHomeOpen: boolean;
   isKeyboardOpen: boolean;
-  backgroundSyncStatus: BackgroundSyncStatus | null;
+  backgroundSyncStatus?: BackgroundSyncStatus | null;
   hydratedFmSave: HydratedSaveState | null;
   liveGovernance: ClubGovernanceState | null;
   liveLastMatchTactic: LastMatchTacticBlueprint | null;
@@ -219,7 +219,7 @@ export interface AppMainContentProps {
   >['onRemovePlayersFromShortlist'];
 }
 
-export function AppMainContent(props: AppMainContentProps) {
+function AppMainContentInner(props: AppMainContentProps) {
   const isMobileViewport = useIsMobileViewport();
   const {
     mainRef,
@@ -629,6 +629,50 @@ export function AppMainContent(props: AppMainContentProps) {
 
   const matchDebriefPlaybookRules = loadedPlaybookRules ?? syncPlaybookSummary;
 
+  const handleRequestImport = useCallback(() => onSelectTab('sync', 'analyst'), [onSelectTab]);
+  const handleOpenSyncAnalyst = useCallback(
+    () => onOpenMobileSection('sync', 'analyst'),
+    [onOpenMobileSection],
+  );
+  const handleOpenLeagueReport = useCallback(
+    () => onOpenMobileSection('sync', 'league'),
+    [onOpenMobileSection],
+  );
+  const handleOpenDataAndSave = useCallback(
+    () => onOpenMobileSection('sync', 'quality'),
+    [onOpenMobileSection],
+  );
+  const handleViewSaveDiff = useCallback(() => onSelectTab('sync', 'journey'), [onSelectTab]);
+
+  const staffClubReputation =
+    hydratedFmSave?.clubReputation ?? hydratedFmSave?.decodedPayload?.meta?.clubReputation ?? null;
+  const staffClubBalance =
+    hydratedFmSave?.canonicalBalanceNum ??
+    hydratedFmSave?.decodedPayload?.finances?.balance ??
+    null;
+  const staffClubTransferBudget =
+    hydratedFmSave?.decodedPayload?.finances?.transferBudgetRemaining ?? null;
+  const staffClubWageBudgetWeekly =
+    hydratedFmSave?.decodedPayload?.finances?.wageBudgetWeekly ?? null;
+  const staffClubLeaguePosition = hydratedFmSave?.decodedPayload?.leagueStanding?.position ?? null;
+
+  const staffClubContext = useMemo(
+    () => ({
+      reputation: staffClubReputation,
+      balance: staffClubBalance,
+      transferBudget: staffClubTransferBudget,
+      wageBudgetWeekly: staffClubWageBudgetWeekly,
+      leaguePosition: staffClubLeaguePosition,
+    }),
+    [
+      staffClubReputation,
+      staffClubBalance,
+      staffClubTransferBudget,
+      staffClubWageBudgetWeekly,
+      staffClubLeaguePosition,
+    ],
+  );
+
   return (
     <main
       ref={mainRef}
@@ -641,10 +685,7 @@ export function AppMainContent(props: AppMainContentProps) {
       } desktop-shell:pb-8 space-y-2.5 sm:space-y-5 desktop-shell:space-y-2.5 ${swipeAnimClass}`}
     >
       {activeTab !== 'sync' && (
-        <BackgroundSyncPill
-          status={backgroundSyncStatus}
-          onOpenSync={() => onOpenMobileSection('sync', 'analyst')}
-        />
+        <BackgroundSyncPill status={backgroundSyncStatus} onOpenSync={handleOpenSyncAnalyst} />
       )}
 
       {mobileHomeOpen && isMobileViewport && (
@@ -679,7 +720,7 @@ export function AppMainContent(props: AppMainContentProps) {
             wageSpend={wageSpend}
             activeShape={activeShape}
             onOpenSection={onOpenMobileSection}
-            onSelectPlayer={(player) => onSelectPlayer(player)}
+            onSelectPlayer={onSelectPlayer}
             onAskAnalystPrompt={onAskAnalystPrompt}
             onQuickSync={onQuickSync}
             onTrySampleClub={sampleClubAction}
@@ -705,10 +746,8 @@ export function AppMainContent(props: AppMainContentProps) {
         isDemoMode={isDemoMode}
         onImportOwnSave={onQuickSync}
         onExitDemoMode={onExitDemoMode}
-        onOpenLeagueReport={() => onOpenMobileSection('sync', 'league')}
-        onOpenDataAndSave={
-          developerDiagnosticsEnabled ? () => onOpenMobileSection('sync', 'quality') : undefined
-        }
+        onOpenLeagueReport={handleOpenLeagueReport}
+        onOpenDataAndSave={developerDiagnosticsEnabled ? handleOpenDataAndSave : undefined}
       />
 
       {/* Active View Area (AutoSyncWorkspace mounts on first Hub/prompt/file use and stays mounted so chat history persists across views) */}
@@ -788,7 +827,7 @@ export function AppMainContent(props: AppMainContentProps) {
               fallback={<TabWorkspaceSkeleton variant="tactics" label="Tactical War Room" />}
             >
               <TacticalWarRoom
-                onRequestImport={() => onSelectTab('sync', 'analyst')}
+                onRequestImport={handleRequestImport}
                 onTrySampleClub={sampleClubAction}
                 isLoadingSampleClub={isLoadingSampleClub}
                 players={players}
@@ -838,7 +877,7 @@ export function AppMainContent(props: AppMainContentProps) {
           <AppErrorBoundary scopeLabel="Squad Analytics" headingLevel={1}>
             <Suspense fallback={<TabWorkspaceSkeleton variant="squad" label="Squad Analytics" />}>
               <SquadAnalyticsTable
-                onRequestImport={() => onSelectTab('sync', 'analyst')}
+                onRequestImport={handleRequestImport}
                 onTrySampleClub={sampleClubAction}
                 isLoadingSampleClub={isLoadingSampleClub}
                 onAskAnalyst={onAskAnalystPrompt}
@@ -881,7 +920,7 @@ export function AppMainContent(props: AppMainContentProps) {
               fallback={<TabWorkspaceSkeleton variant="recruitment" label="Transfers & Audit" />}
             >
               <RecruitmentWorkspace
-                onRequestImport={() => onSelectTab('sync', 'analyst')}
+                onRequestImport={handleRequestImport}
                 onTrySampleClub={sampleClubAction}
                 isLoadingSampleClub={isLoadingSampleClub}
                 cases={recruitmentCases}
@@ -933,7 +972,7 @@ export function AppMainContent(props: AppMainContentProps) {
                 onRemovePlayersFromShortlist={onRemovePlayersFromShortlist}
                 onSelectPlayer={onSelectPlayer}
                 onFindSimilar={onFindSimilar}
-                onViewSaveDiff={() => onSelectTab('sync', 'journey')}
+                onViewSaveDiff={handleViewSaveDiff}
                 externalShortlistDrilldown={pendingShortlistDrilldown}
                 snapshotResetNonce={snapshotResetNonce}
               />
@@ -946,7 +985,7 @@ export function AppMainContent(props: AppMainContentProps) {
             <MobileSectionBanner title="Backroom Staff" headingLevel={2} onBack={onOpenHome} />
             <Suspense fallback={<TabWorkspaceSkeleton variant="staff" label="Staff Directory" />}>
               <StaffDirectory
-                onRequestImport={() => onSelectTab('sync', 'analyst')}
+                onRequestImport={handleRequestImport}
                 onTrySampleClub={sampleClubAction}
                 isLoadingSampleClub={isLoadingSampleClub}
                 importCoverage={importCoverage}
@@ -960,21 +999,7 @@ export function AppMainContent(props: AppMainContentProps) {
                 staffMarket={hydratedFmSave?.decodedPayload?.staffMarket ?? EMPTY_ARRAY}
                 players={players}
                 isFastSync={Boolean(hydratedFmSave?.decodedPayload?.fastSync)}
-                clubContext={{
-                  reputation:
-                    hydratedFmSave?.clubReputation ??
-                    hydratedFmSave?.decodedPayload?.meta?.clubReputation ??
-                    null,
-                  balance:
-                    hydratedFmSave?.canonicalBalanceNum ??
-                    hydratedFmSave?.decodedPayload?.finances?.balance ??
-                    null,
-                  transferBudget:
-                    hydratedFmSave?.decodedPayload?.finances?.transferBudgetRemaining ?? null,
-                  wageBudgetWeekly:
-                    hydratedFmSave?.decodedPayload?.finances?.wageBudgetWeekly ?? null,
-                  leaguePosition: hydratedFmSave?.decodedPayload?.leagueStanding?.position ?? null,
-                }}
+                clubContext={staffClubContext}
                 onSelectStaff={onSelectStaff}
                 onAskAnalyst={onAskAnalystPrompt}
               />
@@ -988,7 +1013,7 @@ export function AppMainContent(props: AppMainContentProps) {
               fallback={<TabWorkspaceSkeleton variant="matches" label="Match Log Archive" />}
             >
               <MatchLogArchive
-                onRequestImport={() => onSelectTab('sync', 'analyst')}
+                onRequestImport={handleRequestImport}
                 onTrySampleClub={sampleClubAction}
                 isLoadingSampleClub={isLoadingSampleClub}
                 importCoverage={importCoverage}
@@ -1023,3 +1048,5 @@ export function AppMainContent(props: AppMainContentProps) {
     </main>
   );
 }
+
+export const AppMainContent = React.memo(AppMainContentInner);

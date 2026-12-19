@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { ClipboardPaste, Plus, Send, SlidersHorizontal, Upload, Zap } from 'lucide-react';
 import { getStatusTextClass } from '../../design/statusTokens';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
@@ -43,9 +43,17 @@ export function shouldSubmitComposerOnKeyDown(input: ComposerKeyDownGuardInput):
   return true;
 }
 
+export interface AnalystComposerHandle {
+  getValue: () => string;
+  setValue: (next: string | ((prev: string) => string)) => void;
+  clear: () => void;
+}
+
 export interface AnalystComposerProps {
-  messageInput: string;
-  onMessageInputChange: (value: string) => void;
+  composerRef?: React.Ref<AnalystComposerHandle>;
+  initialMessageInput?: string;
+  messageInput?: string;
+  onMessageInputChange?: (value: string) => void;
   onSubmit: (event?: React.SubmitEvent<HTMLFormElement>) => void;
   isSending: boolean;
   isDecoding: boolean;
@@ -62,8 +70,10 @@ export interface AnalystComposerProps {
 }
 
 /** Message box plus the attach, paste and decode-target controls under it. */
-export const AnalystComposer: React.FC<AnalystComposerProps> = ({
-  messageInput,
+const AnalystComposerInner: React.FC<AnalystComposerProps> = ({
+  composerRef,
+  initialMessageInput = '',
+  messageInput: controlledMessageInput,
   onMessageInputChange,
   onSubmit,
   isSending,
@@ -84,8 +94,39 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const attachMenuRef = useRef<HTMLDivElement | null>(null);
   const attachTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const [internalMessageInput, setInternalMessageInput] = useState(initialMessageInput);
+  const isControlled = controlledMessageInput !== undefined;
+  const messageInput = isControlled ? controlledMessageInput : internalMessageInput;
+  const valueRef = useRef<string>(messageInput);
+  valueRef.current = messageInput;
   const [showSyncOptions, setShowSyncOptions] = useState(false);
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
+
+  const updateMessageInput = useCallback(
+    (next: string | ((prev: string) => string)) => {
+      const resolved = typeof next === 'function' ? next(valueRef.current) : next;
+      valueRef.current = resolved;
+      if (!isControlled) {
+        setInternalMessageInput(resolved);
+      }
+      onMessageInputChange?.(resolved);
+    },
+    [isControlled, onMessageInputChange],
+  );
+
+  useImperativeHandle(
+    composerRef,
+    () => ({
+      getValue: () => valueRef.current,
+      setValue: (next) => {
+        updateMessageInput(next);
+      },
+      clear: () => {
+        updateMessageInput('');
+      },
+    }),
+    [updateMessageInput],
+  );
 
   useEffect(() => {
     const el = textareaRef.current;
@@ -256,7 +297,7 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
           aria-label="Message your FM27 Tactical Analyst"
           placeholder={getAnalystComposerPlaceholder(isMobileViewport)}
           value={messageInput}
-          onChange={(e) => onMessageInputChange(e.target.value)}
+          onChange={(e) => updateMessageInput(e.target.value)}
           onKeyDown={handleTextareaKeyDown}
           onPaste={onTextareaPaste}
           className="flex-1 min-w-0 min-h-[62px] md:min-h-[48px] max-h-32 overflow-y-auto px-3 py-2 text-base md:text-xs leading-snug bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
@@ -335,3 +376,5 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
     </form>
   );
 };
+
+export const AnalystComposer = React.memo(AnalystComposerInner);
