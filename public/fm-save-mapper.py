@@ -52,7 +52,7 @@ try:
 except (ImportError, AttributeError):
     _fmsave_adapter = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=79"
+MAPPER_CACHE_BUSTER = "?v=80"
 NEXT_OPPONENT_SCOUT_BUDGET_SEC = 2.5
 
 _OPPONENT_OUTFIELD_ATTR_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
@@ -348,6 +348,8 @@ _STATE: dict[str, Any] = {
     "wage_budget_weekly": None,
     "squad_uids": set(),
     "squad_pindex_map": {},
+    "target_pindex_map": {},
+    "target_league_by_uid": {},
     "squad_season_players_by_uid": {},
     "squad_history_selectors": {},
     "squad_omitted_history_selectors": frozenset(),
@@ -1297,6 +1299,8 @@ def step_close() -> None:
     _STATE["squad_uids"] = set()
     _STATE["loans_out_uids"] = set()
     _STATE["squad_pindex_map"] = {}
+    _STATE["target_pindex_map"] = {}
+    _STATE["target_league_by_uid"] = {}
     _STATE["squad_season_players_by_uid"] = {}
     _STATE["squad_history_selectors"] = {}
     _STATE["squad_omitted_history_selectors"] = frozenset()
@@ -1787,6 +1791,7 @@ def step_open(
         "gameDateDmy": _dmy(game_date),
         "clubUid": club_uid,
         "clubName": club_name or "Managed Club",
+        "clubReputation": club_rep,
         "managerName": manager_name or "Manager",
         "balance": club_balance,
         "scoutingBudget": scouting_budget,
@@ -4078,6 +4083,51 @@ def _build_shortlist_target_dict(
     attr_dict["keyDecision"] = attr_dict["decisions"]
     attr_dict["keyStamina"] = attr_dict["stamina"]
 
+    raw_rep = getattr(p, "reputation", None)
+    if isinstance(raw_rep, (int, float)) and not isinstance(raw_rep, bool):
+        player_rep = int(raw_rep) if raw_rep > 0 else None
+    elif raw_rep is not None:
+        player_rep = _int(
+            getattr(raw_rep, "current", None)
+            or getattr(raw_rep, "home", None)
+            or getattr(raw_rep, "world", None),
+            None,
+        )
+        if player_rep is not None and player_rep <= 0:
+            player_rep = None
+    else:
+        player_rep = _int(getattr(p, "player_reputation", None), None)
+        if player_rep is not None and player_rep <= 0:
+            player_rep = None
+
+    club_rep: int | None = None
+    if not is_free_agent:
+        raw_club_rep = _int(getattr(p, "club_reputation", None), None)
+        if raw_club_rep is not None and raw_club_rep > 0:
+            club_rep = raw_club_rep
+
+    squad_status_label: str | None = None
+    if not is_free_agent:
+        raw_status = _first_attr(
+            contract, ("squad_status", "playing_time", "agreed_playing_time")
+        ) or _first_attr(p, ("squad_status", "agreed_playing_time"))
+        status_txt = _label(raw_status)
+        if status_txt and status_txt.lower() != "unknown":
+            squad_status_label = status_txt.replace("_", " ").title()
+
+    club_country: str | None = None
+    if not is_free_agent:
+        raw_club_country = getattr(p, "club_country", None)
+        if isinstance(raw_club_country, str) and raw_club_country.strip():
+            club_country = raw_club_country.strip()
+        else:
+            club_nid = _int(
+                getattr(p, "club_fa_nation_id", None) or getattr(p, "club_nation_id", None),
+                None,
+            )
+            if club_nid is not None and club_nid in nation_lookup:
+                club_country = nation_lookup[club_nid]
+
     return {
         "uid": uid,
         "name": str(p_name),
@@ -4106,6 +4156,10 @@ def _build_shortlist_target_dict(
             else (_dmy(contract_end) or (f"<= {contract_months}m" if contract_months > 0 else None))
         ),
         "demandedWageEur": est_demanded_wage,
+        "playerReputation": player_rep,
+        "clubReputation": club_rep,
+        "squadStatus": squad_status_label,
+        "clubCountry": club_country,
         "scoutBadges": _extract_reliability_badges(p, pers),
         "traits": _extract_traits(p),
         "attributes": attr_dict,
@@ -4143,6 +4197,11 @@ def _extract_manager_shortlist(
                 built = _build_shortlist_target_dict(raw_p, game_date, nation_lookup)
                 if built and built["uid"] not in squad_uids and built["uid"] not in seen_mock_uids:
                     seen_mock_uids.add(built["uid"])
+                    raw_league = _first_attr(
+                        raw_p, ("club_division_id", "division_id", "competition_id", "league_id")
+                    )
+                    if raw_league is not None:
+                        _STATE.setdefault("target_league_by_uid", {})[built["uid"]] = f"div:{raw_league}"
                     out_mock.append(built)
             return out_mock
         return []
@@ -4303,6 +4362,11 @@ def _extract_expiring_market_scan(
                 continue
             built["marketCohort"] = cohort
             seen_uids.add(uid_val)
+            raw_league = _first_attr(
+                raw_p, ("club_division_id", "division_id", "competition_id", "league_id")
+            )
+            if raw_league is not None:
+                _STATE.setdefault("target_league_by_uid", {})[uid_val] = f"div:{raw_league}"
             by_cohort[cohort].append(deep_scrub_ca_pa(built))
 
         for cohort_name, cohort_items in by_cohort.items():
@@ -6738,6 +6802,8 @@ def step_3_4_market_scan_and_release_gamedb(fast_sync: bool | None = None) -> st
 
     in_game_targets: list[dict[str, Any]] = []
     market_scan_targets: list[dict[str, Any]] = []
+    _STATE["target_pindex_map"] = {}
+    _STATE["target_league_by_uid"] = {}
     if use_fast:
         _STATE["squad_match_windows"] = {}
         _record_fast_sync_skip_note()
@@ -6745,7 +6811,10 @@ def step_3_4_market_scan_and_release_gamedb(fast_sync: bool | None = None) -> st
         in_game_targets = _extract_manager_shortlist(
             save, club_uid, game_date
         )
-        if not use_fast:
+        if use_fast:
+            _STATE["target_pindex_map"] = {}
+            _STATE["target_league_by_uid"] = {}
+        else:
             shortlist_uids = {
                 int(t.get("uid"))
                 for t in in_game_targets
@@ -6817,7 +6886,7 @@ def _read_season_stats_records_for_keys(
 
 
 def _extract_club_season_stats_fast(save: Any) -> list[Any] | None:
-    """Club-scoped direct season_stats reader delegated to fm_fmsave_adapter."""
+    """Club- and shortlist-scoped direct season_stats reader delegated to fm_fmsave_adapter."""
     if _fmsave_adapter is None:
         return None
     return _fmsave_adapter.extract_club_season_stats_fast(
@@ -6825,6 +6894,7 @@ def _extract_club_season_stats_fast(save: Any) -> list[Any] | None:
         _STATE,
         read_records_fn=_read_season_stats_records_for_keys,
         record_fallback=_record_fast_fallback,
+        time_budget_s=SEASON_STATS_BUDGET_SEC,
     )
 
 
@@ -6979,6 +7049,8 @@ def step_4_1_season_stats(fast_sync: bool | None = None) -> str:
     use_fast = _STATE.get("fast_sync", False) if fast_sync is None else bool(fast_sync)
     if use_fast:
         _STATE["squad_pindex_map"] = {}
+        _STATE["target_pindex_map"] = {}
+        _STATE["target_league_by_uid"] = {}
         _record_fast_sync_skip_note()
         _STATE["step_timings_ms"]["step_4_1_season_stats"] = 0
         gc.collect()
@@ -6995,10 +7067,16 @@ def step_4_1_season_stats(fast_sync: bool | None = None) -> str:
     squad_uids = _STATE["squad_uids"]
     players_out = _STATE["players_out"]
     loans_out = _STATE.get("loans_out") or []
+    recruitment_targets = _STATE.get("recruitment_targets") or []
     _mark_section_dirty("players_out")
     _mark_section_dirty("loans_out")
     loans_out_uids = _STATE.get("loans_out_uids") or set()
-    all_stat_uids = set(squad_uids or ()) | set(loans_out_uids)
+    target_uids = {
+        int(t["uid"])
+        for t in recruitment_targets
+        if isinstance(t, dict) and t.get("uid") is not None
+    }
+    all_stat_uids = set(squad_uids or ()) | set(loans_out_uids) | target_uids
     loan_club_uid_by_uid = {
         int(lo["uid"]): lo.get("loanClubUid")
         for lo in loans_out
@@ -7008,6 +7086,8 @@ def step_4_1_season_stats(fast_sync: bool | None = None) -> str:
     t0 = time.monotonic()
     if not all_stat_uids or save is None:
         _STATE["squad_pindex_map"] = {}
+        _STATE["target_pindex_map"] = {}
+        _STATE["target_league_by_uid"] = {}
         return json.dumps({"skipped": False, "matchedStats": 0, "elapsedSec": 0.0, "elapsedMs": 0, "timedOut": False})
 
     current_season_year = None
@@ -7132,7 +7212,7 @@ def step_4_1_season_stats(fast_sync: bool | None = None) -> str:
             if getattr(row, "player_uid", None) not in all_stat_uids:
                 continue
             _consume_stat_row(row)
-            if not loans_out_uids and len(league_matched_uids) >= len(squad_uids):
+            if not loans_out_uids and not target_uids and len(league_matched_uids) >= len(squad_uids):
                 break
 
     try:
@@ -7167,14 +7247,16 @@ def step_4_1_season_stats(fast_sync: bool | None = None) -> str:
                         _scan_stream(fallback_table)
                     elif (
                         used_scoped
-                        and loans_out_uids
-                        and any(u not in best_loan_by_uid for u in loans_out_uids)
+                        and (
+                            (loans_out_uids and any(u not in best_loan_by_uid for u in loans_out_uids))
+                            or (target_uids and any(u not in best_by_uid for u in target_uids))
+                        )
                         and fallback_table is not None
                         and not timed_out
                         and (time.monotonic() - t0) < SEASON_STATS_BUDGET_SEC
                     ):
-                        # R158: club-scoped streams miss rows logged at the
-                        # loan club, so rescan unscoped for loaned-out players.
+                        # R158/R522: club-scoped streams miss rows logged at loan
+                        # or external target clubs, so rescan unscoped within budget.
                         _scan_stream(fallback_table)
 
         if timed_out:
@@ -7274,11 +7356,127 @@ def step_4_1_season_stats(fast_sync: bool | None = None) -> str:
         lo["assists"] = int(getattr(st_lo, "assists", 0) or 0)
         lo["statsSource"] = "Season Stats"
 
+    # R522: Attach decoded current-season stats & league-peer median rating to recruitment targets
+    target_league_by_uid: dict[int, str] = _STATE.get("target_league_by_uid") or {}
+    ratings_by_league: dict[str, list[float]] = {}
+    our_div_id = _STATE.get("club_division_id")
+    if our_div_id is not None:
+        our_league_key = f"div:{our_div_id}"
+        for p in players_out:
+            p_mins = p.get("minutes")
+            p_rat = p.get("rating")
+            if isinstance(p_mins, (int, float)) and p_mins >= 450 and isinstance(p_rat, (int, float)) and p_rat > 0:
+                ratings_by_league.setdefault(our_league_key, []).append(float(p_rat))
+    for tgt in recruitment_targets:
+        if not isinstance(tgt, dict) or tgt.get("uid") is None:
+            continue
+        t_uid = int(tgt["uid"])
+        st_t = stats_by_uid.get(t_uid)
+        if not st_t:
+            continue
+        t_league = target_league_by_uid.get(t_uid)
+        if not t_league:
+            continue
+        t_mins = int(st_t.minutes) if getattr(st_t, "minutes", None) is not None else 0
+        raw_t_rat = getattr(st_t, "average_rating", None)
+        if t_mins >= 450 and isinstance(raw_t_rat, (int, float)) and raw_t_rat > 0:
+            ratings_by_league.setdefault(t_league, []).append(float(raw_t_rat))
+
+    peer_median_by_league: dict[str, float] = {}
+    for l_key, r_list in ratings_by_league.items():
+        if len(r_list) >= 5:
+            sorted_r = sorted(r_list)
+            mid = len(sorted_r) // 2
+            med = (
+                (sorted_r[mid - 1] + sorted_r[mid]) / 2.0
+                if len(sorted_r) % 2 == 0
+                else sorted_r[mid]
+            )
+            peer_median_by_league[l_key] = round(med, 2)
+
+    targets_matched = 0
+    for tgt in recruitment_targets:
+        if not isinstance(tgt, dict) or tgt.get("uid") is None:
+            continue
+        t_uid = int(tgt["uid"])
+        st_t = stats_by_uid.get(t_uid)
+        if not st_t:
+            continue
+        targets_matched += 1
+        matched += 1
+        mins = int(st_t.minutes) if getattr(st_t, "minutes", None) is not None else 0
+        starts = int(st_t.starts) if getattr(st_t, "starts", None) is not None else 0
+        subs = int(st_t.substitute_appearances) if getattr(st_t, "substitute_appearances", None) is not None else 0
+        raw_rat = getattr(st_t, "average_rating", None)
+        avg_rating = round(float(raw_rat), 2) if isinstance(raw_rat, (int, float)) and raw_rat > 0 else None
+        goals = int(getattr(st_t, "goals", 0) or 0)
+        raw_xg = getattr(st_t, "expected_goals", None)
+        expected_goals = round(float(raw_xg), 2) if isinstance(raw_xg, (int, float)) else None
+        assists = int(getattr(st_t, "assists", 0) or 0)
+        raw_xa = getattr(st_t, "expected_assists", None)
+        expected_assists = round(float(raw_xa), 2) if isinstance(raw_xa, (int, float)) else None
+        raw_kp = getattr(st_t, "key_passes", None)
+        key_passes = int(raw_kp) if isinstance(raw_kp, (int, float)) else None
+        raw_tck = getattr(st_t, "tackles_completed", None)
+        tackles_completed = int(raw_tck) if isinstance(raw_tck, (int, float)) else None
+        raw_int = getattr(st_t, "interceptions", None)
+        interceptions = int(raw_int) if isinstance(raw_int, (int, float)) else None
+
+        per90 = (90.0 / mins) if mins > 0 else None
+        goals_per90 = round(goals * per90, 2) if per90 is not None else None
+        assists_per90 = round(assists * per90, 2) if per90 is not None else None
+        xg_per90 = round(expected_goals * per90, 2) if (per90 is not None and expected_goals is not None) else None
+        xa_per90 = round(expected_assists * per90, 2) if (per90 is not None and expected_assists is not None) else None
+        kp_per90 = round(key_passes * per90, 2) if (per90 is not None and key_passes is not None) else None
+        tck_int_per90 = (
+            round(((tackles_completed or 0) + (interceptions or 0)) * per90, 2)
+            if (per90 is not None and (tackles_completed is not None or interceptions is not None))
+            else None
+        )
+        goals_minus_xg = round(goals - expected_goals, 2) if expected_goals is not None else None
+        assists_minus_xa = round(assists - expected_assists, 2) if expected_assists is not None else None
+
+        t_league = target_league_by_uid.get(t_uid)
+        peer_median = peer_median_by_league.get(t_league) if t_league else None
+        rating_vs_peer = (
+            round(avg_rating - peer_median, 2)
+            if (mins >= 450 and avg_rating is not None and peer_median is not None)
+            else None
+        )
+
+        tgt["seasonStats"] = {
+            "minutes": mins,
+            "starts": starts,
+            "subApps": subs,
+            "averageRating": avg_rating,
+            "goals": goals,
+            "expectedGoals": expected_goals,
+            "assists": assists,
+            "expectedAssists": expected_assists,
+            "keyPasses": key_passes,
+            "tacklesCompleted": tackles_completed,
+            "interceptions": interceptions,
+            "goalsPer90": goals_per90,
+            "assistsPer90": assists_per90,
+            "xGPer90": xg_per90,
+            "xAPer90": xa_per90,
+            "keyPassesPer90": kp_per90,
+            "tacklesIntPer90": tck_int_per90,
+            "goalsMinusXg": goals_minus_xg,
+            "assistsMinusXa": assists_minus_xa,
+            "leaguePeerMedianRating": peer_median,
+            "ratingVsLeaguePeer": rating_vs_peer,
+        }
+    if targets_matched > 0:
+        _mark_section_dirty("recruitment_targets")
+
     players_out.sort(
         key=lambda x: (x["teamSlot"] or 0, -(x["minutes"] or 0), -(x.get("abilityStars") or 0))
     )
     _reconcile_player_match_stats_with_season_stats()
     _STATE["squad_pindex_map"] = {}
+    _STATE["target_pindex_map"] = {}
+    _STATE["target_league_by_uid"] = {}
     del best_by_uid, best_loan_by_uid, stats_by_uid, league_matched_uids
     gc.collect()
     elapsed_ms = _record_step_timing("step_4_1_season_stats", t0)
@@ -8796,6 +8994,8 @@ def _build_current_payload() -> dict[str, Any]:
                     ca["staffName"] = resolved_st
 
     meta_out = dict(_STATE.get("meta") or {})
+    if meta_out.get("clubReputation") is None and _STATE.get("club_reputation") is not None:
+        meta_out["clubReputation"] = _STATE.get("club_reputation")
     meta_out["patchCompatibility"] = _build_patch_compatibility(
         str(meta_out.get("build") or "unknown"), _collect_patch_section_status()
     )

@@ -18,6 +18,7 @@ import gc
 import re
 import struct
 import time
+from types import SimpleNamespace
 from typing import Any, Callable
 
 
@@ -1255,6 +1256,12 @@ def extract_manager_shortlist_fast(
 
             results: list[dict[str, Any]] = []
             seen_uids: set[int] = set()
+            club_by_uid = getattr(ci, "club_by_uid", None) or {}
+            if state.get("club_index_refs") is None and hasattr(ci, "team_to_club"):
+                state["club_index_refs"] = (ci.team_to_club, club_by_uid)
+            pindexes = getattr(pr, "pindexes", None)
+            target_pindex_map = state.setdefault("target_pindex_map", {})
+            target_league_by_uid = state.setdefault("target_league_by_uid", {})
 
             for sel, entry_dt in shortlist_entries:
                 pos = pr.position_by_pindex.get(sel - 1)
@@ -1286,6 +1293,16 @@ def extract_manager_shortlist_fast(
 
                 cand = build_shortlist_target(p_obj, clock, nation_lookup, entry_dt)
                 if cand is not None:
+                    _enrich_target_from_club_index(cand, p_obj, club_by_uid, nation_lookup)
+                    pidx = (
+                        int(pindexes[pos])
+                        if pindexes is not None and pos < len(pindexes)
+                        else int(sel - 1)
+                    )
+                    target_pindex_map[pidx] = _build_target_season_player(p_obj, p_uid)
+                    league_key = _resolve_target_league_key(p_obj, club_by_uid)
+                    if league_key is not None:
+                        target_league_by_uid[p_uid] = league_key
                     seen_uids.add(p_uid)
                     results.append(cand)
 
@@ -1601,7 +1618,7 @@ _DOMESTIC_PEER_REPUTATION_BAND = 1500
 def _club_division_ref(club_obj: Any) -> Any:
     if club_obj is None:
         return None
-    for attr in ("division_uid", "division_id", "league_uid"):
+    for attr in ("division_uid", "division_id", "league_uid", "competition_id", "league_id"):
         val = getattr(club_obj, attr, None)
         if val is not None:
             return val
@@ -1615,6 +1632,70 @@ def _club_reputation_int(club_obj: Any) -> int | None:
     if rep is None:
         rep = _to_int(getattr(club_obj, "world_reputation", None), None)
     return rep
+
+
+def _build_target_season_player(p_obj: Any, p_uid: int) -> Any:
+    """Build a lightweight SeasonPlayer-compatible record for Stage 4 target season-stats decoding."""
+    nat_positions = getattr(p_obj, "natural_positions", None) or ()
+    is_gk = any(
+        str(getattr(pos_c, "name", None) or getattr(pos_c, "value", None) or pos_c).upper() == "GK"
+        for pos_c in nat_positions
+    )
+    name = getattr(p_obj, "name", None)
+    team_id = getattr(p_obj, "team_id", None)
+    try:
+        from fmsave.readers.season_stats import SeasonPlayer
+
+        return SeasonPlayer(uid=p_uid, name=name, team_id=team_id, goalkeeper=is_gk)
+    except ImportError:
+        return SimpleNamespace(uid=p_uid, name=name, team_id=team_id, goalkeeper=is_gk)
+
+
+def _resolve_target_league_key(p_obj: Any, club_by_uid: dict[int, Any]) -> str | None:
+    """Resolve a stable competition/league grouping key from warm club_index metadata."""
+    p_club_uid = getattr(p_obj, "club_uid", None)
+    club_obj = club_by_uid.get(p_club_uid) if p_club_uid is not None else None
+    div_ref = _club_division_ref(club_obj)
+    if div_ref is not None:
+        return f"div:{div_ref}"
+    for attr in ("club_division_id", "division_id", "competition_id", "league_id"):
+        p_div = getattr(p_obj, attr, None)
+        if p_div is not None:
+            return f"div:{p_div}"
+    nation_id = _to_int(
+        getattr(p_obj, "club_fa_nation_id", None)
+        or getattr(p_obj, "club_nation_id", None)
+        or (getattr(club_obj, "fa_nation_id", None) if club_obj is not None else None)
+        or (getattr(club_obj, "nation_id", None) if club_obj is not None else None),
+        None,
+    )
+    if nation_id is not None:
+        return f"nation:{nation_id}"
+    return None
+
+
+def _enrich_target_from_club_index(
+    cand: dict[str, Any],
+    p_obj: Any,
+    club_by_uid: dict[int, Any],
+    nation_lookup: dict[int, str],
+) -> None:
+    """Attach clubReputation and clubCountry from warm club_index when not already present."""
+    if cand.get("isFreeAgent"):
+        return
+    p_club_uid = getattr(p_obj, "club_uid", None)
+    club_obj = club_by_uid.get(p_club_uid) if p_club_uid is not None else None
+    if cand.get("clubReputation") is None and club_obj is not None:
+        c_rep = _club_reputation_int(club_obj)
+        if c_rep is not None and c_rep > 0:
+            cand["clubReputation"] = c_rep
+    if not cand.get("clubCountry") and club_obj is not None:
+        c_nid = _to_int(
+            getattr(club_obj, "fa_nation_id", None) or getattr(club_obj, "nation_id", None),
+            None,
+        )
+        if c_nid is not None and c_nid in nation_lookup:
+            cand["clubCountry"] = nation_lookup[c_nid]
 
 
 def _build_market_club_pools(
@@ -1879,6 +1960,11 @@ def extract_expiring_market_scan_fast(
             }
             seen_uids: set[int] = set(excluded_uids)
             per_cohort_collect_cap = max_targets
+            club_by_uid = getattr(ci, "club_by_uid", None) or {}
+            if state.get("club_index_refs") is None and hasattr(ci, "team_to_club"):
+                state["club_index_refs"] = (ci.team_to_club, club_by_uid)
+            pindexes = getattr(pr, "pindexes", None)
+            cand_meta_by_uid: dict[int, tuple[int, Any, str | None]] = {}
 
             seen_c = 0
             for pos_cand in decode_order:
@@ -1922,6 +2008,7 @@ def extract_expiring_market_scan_fast(
                 cand = build_shortlist_target(p_obj, clock_date, nation_lookup, None)
                 if cand is None:
                     continue
+                _enrich_target_from_club_index(cand, p_obj, club_by_uid, nation_lookup)
                 cohort = classify_market_scan_cohort(
                     p_obj,
                     cand,
@@ -1937,13 +2024,30 @@ def extract_expiring_market_scan_fast(
                 cand["shortlistOrigin"] = "save_market_scan"
                 cand["marketCohort"] = cohort
                 seen_uids.add(p_uid)
+                if pindexes is not None and pos_cand < len(pindexes):
+                    pidx = int(pindexes[pos_cand])
+                    cand_meta_by_uid[p_uid] = (
+                        pidx,
+                        _build_target_season_player(p_obj, p_uid),
+                        _resolve_target_league_key(p_obj, club_by_uid),
+                    )
                 by_cohort[cohort].append(cand)
 
             for cohort in MARKET_COHORT_ORDER:
                 by_cohort[cohort].sort(
                     key=lambda target, c=cohort: market_cohort_sort_key(c, target, club_wage_cap_pw)
                 )
-            return select_bounded_market_cohorts(by_cohort, max_targets)
+            selected = select_bounded_market_cohorts(by_cohort, max_targets)
+            target_pindex_map = state.setdefault("target_pindex_map", {})
+            target_league_by_uid = state.setdefault("target_league_by_uid", {})
+            for item in selected:
+                uid_val = _to_int(item.get("uid"), None)
+                if uid_val is not None and uid_val in cand_meta_by_uid:
+                    pidx, sp, league_key = cand_meta_by_uid[uid_val]
+                    target_pindex_map.setdefault(pidx, sp)
+                    if league_key is not None:
+                        target_league_by_uid.setdefault(uid_val, league_key)
+            return selected
     except Exception as exc:
         record_warning(f"market_scan_extract: {type(exc).__name__}")
         return []
@@ -2690,15 +2794,21 @@ def extract_club_season_stats_fast(
     *,
     read_records_fn: Callable[[Any, Any, set[int]], tuple[bytes, list[Any]]] | None = None,
     record_fallback: Callable[[str, Exception], None] = _noop_fallback,
+    time_budget_s: float | None = None,
+    monotonic_fn: Callable[[], float] = time.monotonic,
 ) -> list[Any] | None:
-    """Club-scoped direct season_stats reader: decodes ONLY our ~47 managed squad players."""
-    pindex_map = state.get("squad_pindex_map")
+    """Club- and shortlist-scoped direct season_stats reader: decodes managed squad,
+    loans out, and recruitment targets in one bounded pass."""
+    squad_pindex_map = state.get("squad_pindex_map") or {}
+    target_pindex_map = state.get("target_pindex_map") or {}
+    pindex_map: dict[int, Any] = {**target_pindex_map, **squad_pindex_map}
     club_refs = state.get("club_index_refs")
     container_index = getattr(save, "_container_index", None)
     ctx = getattr(save, "_context", None)
     if not pindex_map or not club_refs or container_index is None or ctx is None:
         return None
     reader_fn = read_records_fn or read_season_stats_records_for_keys
+    t0 = monotonic_fn()
     try:
         from fmsave.models import PlayerSeasonStats, SeasonStatsKind
         from fmsave.readers.season_stats import (
@@ -2720,7 +2830,13 @@ def extract_club_season_stats_fast(
 
         rows: list[Any] = []
         keys_seen: set[int] = set()
-        for record in records:
+        for rec_idx, record in enumerate(records):
+            if (
+                time_budget_s is not None
+                and (rec_idx & 63) == 0
+                and (monotonic_fn() - t0) >= time_budget_s
+            ):
+                break
             pidx = record.key - 1
             player = pindex_map.get(pidx)
             if player is None or record.key in keys_seen:

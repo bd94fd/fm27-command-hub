@@ -220,11 +220,30 @@ export function filterAndSortContractExpiryRows(
 // 4. Transfers -> Shortlist
 // ---------------------------------------------------------------------------
 
-export type ShortlistSortKey = 'upgrade' | 'role_fit' | 'wage' | 'age' | 'name';
+export type ShortlistSortKey =
+  | 'upgrade'
+  | 'role_fit'
+  | 'avg_rating'
+  | 'rating_vs_peers'
+  | 'goals_per_90'
+  | 'assists_per_90'
+  | 'xg_delta'
+  | 'key_passes_per_90'
+  | 'tackles_int_per_90'
+  | 'wage'
+  | 'age'
+  | 'name';
 
 export const SHORTLIST_SORT_OPTIONS: readonly SortOption<ShortlistSortKey>[] = [
   { id: 'upgrade', label: 'Upgrade Score', defaultDir: 'desc' },
   { id: 'role_fit', label: 'Role Fit', defaultDir: 'desc' },
+  { id: 'avg_rating', label: 'Avg Rating', defaultDir: 'desc' },
+  { id: 'rating_vs_peers', label: 'Rating vs Peers', defaultDir: 'desc' },
+  { id: 'goals_per_90', label: 'Goals/90', defaultDir: 'desc' },
+  { id: 'assists_per_90', label: 'Assists/90', defaultDir: 'desc' },
+  { id: 'xg_delta', label: 'Goals vs xG', defaultDir: 'desc' },
+  { id: 'key_passes_per_90', label: 'Key Passes/90', defaultDir: 'desc' },
+  { id: 'tackles_int_per_90', label: 'Tck+Int/90', defaultDir: 'desc' },
   { id: 'wage', label: 'Wage', defaultDir: 'asc' },
   { id: 'age', label: 'Age', defaultDir: 'asc' },
   { id: 'name', label: 'Name', defaultDir: 'asc' },
@@ -237,6 +256,8 @@ export function sortShortlistItems(
 ): ShortlistTargetAdvice[] {
   return [...items].sort((a, b) => {
     let diff = 0;
+    const statsA = a.target.seasonStats;
+    const statsB = b.target.seasonStats;
     switch (sortBy) {
       case 'upgrade':
         diff = compareNullableNumber(a.priorityScore, b.priorityScore, sortDir);
@@ -253,6 +274,31 @@ export function sortShortlistItems(
         if (diff === 0) {
           diff = compareNullableNumber(a.dnaFitPct, b.dnaFitPct, sortDir);
         }
+        break;
+      case 'avg_rating':
+        diff = compareNullableNumber(statsA?.averageRating, statsB?.averageRating, sortDir);
+        break;
+      case 'rating_vs_peers':
+        diff = compareNullableNumber(
+          statsA?.ratingVsLeaguePeer,
+          statsB?.ratingVsLeaguePeer,
+          sortDir,
+        );
+        break;
+      case 'goals_per_90':
+        diff = compareNullableNumber(statsA?.goalsPer90, statsB?.goalsPer90, sortDir);
+        break;
+      case 'assists_per_90':
+        diff = compareNullableNumber(statsA?.assistsPer90, statsB?.assistsPer90, sortDir);
+        break;
+      case 'xg_delta':
+        diff = compareNullableNumber(statsA?.goalsMinusXg, statsB?.goalsMinusXg, sortDir);
+        break;
+      case 'key_passes_per_90':
+        diff = compareNullableNumber(statsA?.keyPassesPer90, statsB?.keyPassesPer90, sortDir);
+        break;
+      case 'tackles_int_per_90':
+        diff = compareNullableNumber(statsA?.tacklesIntPer90, statsB?.tacklesIntPer90, sortDir);
         break;
       case 'wage':
         diff = comparePositiveNumber(a.budget.expectedWagePw, b.budget.expectedWagePw, sortDir);

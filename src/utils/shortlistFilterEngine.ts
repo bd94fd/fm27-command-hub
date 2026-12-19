@@ -54,6 +54,7 @@ export {
 export type ShortlistFilterKey =
   | 'ALL'
   | 'ACTIONABLE'
+  | 'PROVEN_PERFORMERS'
   | 'FREE_AGENT'
   | 'BOSMAN_6M'
   | 'EXPIRING_12M'
@@ -63,6 +64,8 @@ export type ShortlistFilterKey =
 
 export type ShortlistPreferredFootFilter = 'ALL' | 'Left' | 'Right' | 'Either';
 
+export type ShortlistSigningRealismFilter = 'ALL' | 'LIKELY' | 'LIKELY_OR_POSSIBLE' | 'UNLIKELY';
+
 export interface ShortlistNumericRangeFilters {
   age?: NumericRangeFilter;
   wage?: NumericRangeFilter;
@@ -70,6 +73,8 @@ export interface ShortlistNumericRangeFilters {
   expiryMonths?: NumericRangeFilter;
   heightCm?: NumericRangeFilter;
   releaseClause?: NumericRangeFilter;
+  minutes?: NumericRangeFilter;
+  averageRating?: NumericRangeFilter;
 }
 
 export interface ShortlistAdvancedFilters {
@@ -82,6 +87,7 @@ export interface ShortlistAdvancedFilters {
   preferredFoot?: ShortlistPreferredFootFilter;
   nationality?: string;
   hasReleaseClause?: boolean;
+  signingRealism?: ShortlistSigningRealismFilter;
 }
 
 export const EMPTY_SHORTLIST_NUMERIC_RANGES: ShortlistNumericRangeFilters = {
@@ -91,6 +97,8 @@ export const EMPTY_SHORTLIST_NUMERIC_RANGES: ShortlistNumericRangeFilters = {
   expiryMonths: { min: null, max: null },
   heightCm: { min: null, max: null },
   releaseClause: { min: null, max: null },
+  minutes: { min: null, max: null },
+  averageRating: { min: null, max: null },
 };
 
 export const EMPTY_SHORTLIST_ADVANCED_FILTERS: ShortlistAdvancedFilters = {
@@ -103,6 +111,7 @@ export const EMPTY_SHORTLIST_ADVANCED_FILTERS: ShortlistAdvancedFilters = {
   preferredFoot: 'ALL',
   nationality: '',
   hasReleaseClause: false,
+  signingRealism: 'ALL',
 };
 
 export type ShortlistRelaxAction =
@@ -115,6 +124,7 @@ export type ShortlistRelaxAction =
   | { kind: 'clear_preferred_foot'; label: string }
   | { kind: 'clear_nationality'; label: string }
   | { kind: 'clear_has_release_clause'; label: string }
+  | { kind: 'clear_signing_realism'; label: string }
   | { kind: 'clear_attribute_rule'; ruleId: string; label: string };
 
 export interface ShortlistNearMiss {
@@ -251,6 +261,50 @@ export function readShortlistReleaseClause(item: ShortlistTargetAdvice): number 
   return readMinReleaseClause(item.target.contractDetails);
 }
 
+export function readShortlistMinutes(item: ShortlistTargetAdvice): number | null {
+  const mins = item.target.seasonStats?.minutes;
+  return isFiniteFilterNumber(mins) && mins >= 0 ? mins : null;
+}
+
+export function readShortlistAverageRating(item: ShortlistTargetAdvice): number | null {
+  const rating = item.target.seasonStats?.averageRating;
+  return isFiniteFilterNumber(rating) && rating > 0 ? rating : null;
+}
+
+export function isShortlistProvenPerformer(item: ShortlistTargetAdvice): boolean {
+  const mins = readShortlistMinutes(item);
+  const rating = readShortlistAverageRating(item);
+  return mins !== null && mins >= 900 && rating !== null && rating >= 7.0;
+}
+
+function normalizeSigningRealismFilter(
+  realism?: ShortlistSigningRealismFilter,
+): ShortlistSigningRealismFilter {
+  if (realism === 'LIKELY' || realism === 'LIKELY_OR_POSSIBLE' || realism === 'UNLIKELY') {
+    return realism;
+  }
+  return 'ALL';
+}
+
+function matchesSigningRealismFilter(
+  item: ShortlistTargetAdvice,
+  filter?: ShortlistSigningRealismFilter,
+): boolean {
+  const normalized = normalizeSigningRealismFilter(filter);
+  if (normalized === 'ALL') return true;
+  const verdict = item.willingness?.verdict ?? 'Unknown';
+  if (normalized === 'LIKELY') return verdict === 'Likely';
+  if (normalized === 'LIKELY_OR_POSSIBLE') return verdict === 'Likely' || verdict === 'Possible';
+  return verdict === 'Unlikely';
+}
+
+function formatSigningRealismFilterLabel(filter: ShortlistSigningRealismFilter): string {
+  if (filter === 'LIKELY') return 'Likely';
+  if (filter === 'LIKELY_OR_POSSIBLE') return 'Likely + Possible';
+  if (filter === 'UNLIKELY') return 'Unlikely';
+  return 'All';
+}
+
 function normalizePreferredFootFilter(
   foot?: ShortlistPreferredFootFilter,
 ): ShortlistPreferredFootFilter {
@@ -312,9 +366,12 @@ export function countActiveShortlistAdvancedFilters(filters?: ShortlistAdvancedF
   if (hasActiveNumericRange(filters.ranges.expiryMonths)) count += 1;
   if (hasActiveNumericRange(filters.ranges.heightCm)) count += 1;
   if (hasActiveNumericRange(filters.ranges.releaseClause)) count += 1;
+  if (hasActiveNumericRange(filters.ranges.minutes)) count += 1;
+  if (hasActiveNumericRange(filters.ranges.averageRating)) count += 1;
   if (normalizePreferredFootFilter(filters.preferredFoot) !== 'ALL') count += 1;
   if (normalizeNationalityFilter(filters.nationality).length > 0) count += 1;
   if (filters.hasReleaseClause === true) count += 1;
+  if (normalizeSigningRealismFilter(filters.signingRealism) !== 'ALL') count += 1;
   if (filters.ipRole && filters.ipRole !== 'ALL') count += 1;
   if (filters.oopRole && filters.oopRole !== 'ALL') count += 1;
   for (const rule of filters.attributeRules) {
@@ -424,6 +481,18 @@ export function matchesShortlistAdvancedFilters(
   ) {
     return false;
   }
+  if (
+    hasActiveNumericRange(ranges.minutes) &&
+    !matchesNumericRange(readShortlistMinutes(item), ranges.minutes)
+  ) {
+    return false;
+  }
+  if (
+    hasActiveNumericRange(ranges.averageRating) &&
+    !matchesNumericRange(readShortlistAverageRating(item), ranges.averageRating)
+  ) {
+    return false;
+  }
   const activeReleaseClauseRange = hasActiveNumericRange(ranges.releaseClause);
   if (filters.hasReleaseClause === true || activeReleaseClauseRange) {
     const clause = readShortlistReleaseClause(item);
@@ -442,6 +511,9 @@ export function matchesShortlistAdvancedFilters(
     activeNationality &&
     !matchesNationalityFilter(readShortlistNationality(item), activeNationality)
   ) {
+    return false;
+  }
+  if (!matchesSigningRealismFilter(item, filters.signingRealism)) {
     return false;
   }
 
@@ -549,6 +621,22 @@ export function matchesCustomPlayerFilters(
   const heightCm =
     isFiniteFilterNumber(player.heightCm) && player.heightCm > 0 ? player.heightCm : null;
   if (hasActiveNumericRange(ranges.heightCm) && !matchesNumericRange(heightCm, ranges.heightCm)) {
+    return false;
+  }
+  const playerMinutes =
+    isFiniteFilterNumber(player.minutes) && player.minutes >= 0 ? player.minutes : null;
+  if (
+    hasActiveNumericRange(ranges.minutes) &&
+    !matchesNumericRange(playerMinutes, ranges.minutes)
+  ) {
+    return false;
+  }
+  const playerRating =
+    isFiniteFilterNumber(player.rating) && player.rating > 0 ? player.rating : null;
+  if (
+    hasActiveNumericRange(ranges.averageRating) &&
+    !matchesNumericRange(playerRating, ranges.averageRating)
+  ) {
     return false;
   }
 
@@ -712,6 +800,7 @@ export function matchesShortlistTierFilter(
 ): boolean {
   if (tierFilter === 'ALL') return true;
   if (tierFilter === 'ACTIONABLE') return item.isActionable;
+  if (tierFilter === 'PROVEN_PERFORMERS') return isShortlistProvenPerformer(item);
   if (tierFilter === 'FREE_AGENT') return isShortlistFreeAgent(item);
   if (tierFilter === 'BOSMAN_6M') return isShortlistBosman6m(item);
   if (tierFilter === 'EXPIRING_12M') return isShortlistExpiring12m(item);
@@ -751,6 +840,17 @@ export function countShortlistQuickFilters(items: ShortlistTargetAdvice[]): {
   return { freeAgents, expiring12m };
 }
 
+export function countShortlistProvenPerformers(items: ShortlistTargetAdvice[]): number {
+  let count = 0;
+  for (const item of items) {
+    const ss = item.target.seasonStats;
+    if (ss && ss.minutes >= 900 && ss.averageRating !== null && ss.averageRating >= 7.0) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
 export function countShortlistBosman6m(items: ShortlistTargetAdvice[]): number {
   let bosman6m = 0;
   for (const item of items) {
@@ -788,6 +888,14 @@ function describeMissedTierFilter(
       return item.budget.dealRoute === 'not_for_sale'
         ? 'Availability: Not For Sale'
         : `Budget Gate: ${item.tierLabel}`;
+    case 'PROVEN_PERFORMERS': {
+      const mins = readShortlistMinutes(item);
+      const rating = readShortlistAverageRating(item);
+      if (mins === null || rating === null) {
+        return 'Season Stats: unavailable (needs ≥900m & ≥7.00 rating)';
+      }
+      return `Season Output: ${mins.toLocaleString()}m, ${rating.toFixed(2)} avg (needs ≥900m & ≥7.00)`;
+    }
     case 'FREE_AGENT': {
       const club = item.target.currentClub || 'another club';
       const months = resolveContractExpiryMonths(item.target);
@@ -933,6 +1041,7 @@ export function findShortlistNearMisses(
     typeof advancedFilters?.nationality === 'string' ? advancedFilters.nationality.trim() : '';
   const activeNationality = trimmedNationality.toLowerCase();
   const requireReleaseClause = advancedFilters?.hasReleaseClause === true;
+  const activeSigningRealism = normalizeSigningRealismFilter(advancedFilters?.signingRealism);
   const activeAttributeRules = (advancedFilters?.attributeRules ?? []).filter((rule) =>
     hasActiveNumericRange(rule),
   );
@@ -1087,6 +1196,43 @@ export function findShortlistNearMisses(
             ? Math.max(250_000, Math.round(ranges.releaseClause!.max! * 0.25))
             : 1_000_000;
           proximityBonus += computeRangeProximityBonus(clause, ranges.releaseClause!, clauseNear);
+        }
+      }
+      if (hasActiveNumericRange(ranges.minutes)) {
+        const mins = readShortlistMinutes(item);
+        if (!matchesNumericRange(mins, ranges.minutes)) {
+          missedReasons.push(
+            describeRangeMiss('Minutes', mins, ranges.minutes!, (v) => `${v.toLocaleString()}m`),
+          );
+          relaxAction = { kind: 'clear_range', field: 'minutes', label: 'Clear Minutes' };
+          proximityBonus += computeRangeProximityBonus(mins, ranges.minutes!, 250);
+        }
+      }
+      if (hasActiveNumericRange(ranges.averageRating)) {
+        const rating = readShortlistAverageRating(item);
+        if (!matchesNumericRange(rating, ranges.averageRating)) {
+          missedReasons.push(
+            describeRangeMiss('Avg Rating', rating, ranges.averageRating!, (v) => v.toFixed(2)),
+          );
+          relaxAction = {
+            kind: 'clear_range',
+            field: 'averageRating',
+            label: 'Clear Avg Rating',
+          };
+          proximityBonus += computeRangeProximityBonus(rating, ranges.averageRating!, 0.25);
+        }
+      }
+    }
+
+    if (activeSigningRealism !== 'ALL') {
+      if (!matchesSigningRealismFilter(item, activeSigningRealism)) {
+        const actualVerdict = item.willingness?.verdict ?? 'Unknown';
+        missedReasons.push(
+          `Signing Realism: ${actualVerdict} (filter: ${formatSigningRealismFilterLabel(activeSigningRealism)})`,
+        );
+        relaxAction = { kind: 'clear_signing_realism', label: 'Clear Signing Realism' };
+        if (activeSigningRealism === 'LIKELY' && actualVerdict === 'Possible') {
+          proximityBonus += 18;
         }
       }
     }
@@ -1290,6 +1436,33 @@ export function buildShortlistActiveFilterBadges(
         field: 'releaseClause',
         label: 'Clear Release Clause',
       },
+    });
+  }
+  if (hasActiveNumericRange(ranges.minutes)) {
+    badges.push({
+      label: 'Minutes Range',
+      tone: 'sky',
+      relaxAction: { kind: 'clear_range', field: 'minutes', label: 'Clear Minutes Range' },
+    });
+  }
+  if (hasActiveNumericRange(ranges.averageRating)) {
+    badges.push({
+      label: 'Avg Rating Range',
+      tone: 'sky',
+      relaxAction: {
+        kind: 'clear_range',
+        field: 'averageRating',
+        label: 'Clear Avg Rating Range',
+      },
+    });
+  }
+
+  const signingRealism = normalizeSigningRealismFilter(advancedFilters.signingRealism);
+  if (signingRealism !== 'ALL') {
+    badges.push({
+      label: `Realism: ${formatSigningRealismFilterLabel(signingRealism)}`,
+      tone: 'emerald',
+      relaxAction: { kind: 'clear_signing_realism', label: 'Clear Signing Realism' },
     });
   }
 

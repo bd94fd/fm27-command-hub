@@ -19,6 +19,7 @@ import type {
   ShortlistFilterKey,
   ShortlistNumericRangeFilters,
   ShortlistPreferredFootFilter,
+  ShortlistSigningRealismFilter,
 } from './shortlistFilterEngine';
 
 export const SHORTLIST_FILTER_PRESETS_STORAGE_KEY = 'fm27_shortlist_filter_presets_v1';
@@ -41,6 +42,7 @@ export interface ShortlistFilterPreset {
   preferredFoot?: ShortlistPreferredFootFilter;
   nationality?: string;
   hasReleaseClause?: boolean;
+  signingRealism?: ShortlistSigningRealismFilter;
   ipRole: string;
   oopRole: string;
   roleMatchMode: RoleMatchMode;
@@ -70,7 +72,14 @@ export function normalizeShortlistRanges(raw: unknown): ShortlistNumericRangeFil
     expiryMonths: normalizeShortlistRange(rec.expiryMonths),
     heightCm: normalizeShortlistRange(rec.heightCm),
     releaseClause: normalizeShortlistRange(rec.releaseClause),
+    minutes: normalizeShortlistRange(rec.minutes),
+    averageRating: normalizeShortlistRange(rec.averageRating),
   };
+}
+
+export function normalizeShortlistSigningRealism(raw: unknown): ShortlistSigningRealismFilter {
+  if (raw === 'LIKELY' || raw === 'LIKELY_OR_POSSIBLE' || raw === 'UNLIKELY') return raw;
+  return 'ALL';
 }
 
 export function normalizeShortlistPreferredFoot(raw: unknown): ShortlistPreferredFootFilter {
@@ -136,6 +145,7 @@ export function normalizeShortlistFilterPresets(
       preferredFoot: normalizeShortlistPreferredFoot(entry.preferredFoot),
       nationality: normalizeShortlistNationality(entry.nationality),
       hasReleaseClause: entry.hasReleaseClause === true,
+      signingRealism: normalizeShortlistSigningRealism(entry.signingRealism),
       ipRole: readCleanString(entry.ipRole, 'ALL', MAX_SHORTLIST_PRESET_ROLE_LENGTH),
       oopRole: readCleanString(entry.oopRole, 'ALL', MAX_SHORTLIST_PRESET_ROLE_LENGTH),
       roleMatchMode,

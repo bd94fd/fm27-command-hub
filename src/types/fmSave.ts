@@ -603,6 +603,30 @@ export interface FinancialRunway {
 
 export type MarketScanCohort = 'expiring' | 'release_clause' | 'surplus_pool';
 
+export interface RecruitmentTargetSeasonStats {
+  minutes: number;
+  starts: number;
+  subApps: number;
+  averageRating: number | null;
+  goals: number;
+  expectedGoals: number | null;
+  assists: number;
+  expectedAssists: number | null;
+  keyPasses: number | null;
+  tacklesCompleted: number | null;
+  interceptions: number | null;
+  goalsPer90: number | null;
+  assistsPer90: number | null;
+  xGPer90: number | null;
+  xAPer90: number | null;
+  keyPassesPer90: number | null;
+  tacklesIntPer90: number | null;
+  goalsMinusXg: number | null;
+  assistsMinusXa: number | null;
+  leaguePeerMedianRating: number | null;
+  ratingVsLeaguePeer: number | null;
+}
+
 export interface RecruitmentTarget {
   uid: number;
   name: string;
@@ -629,6 +653,11 @@ export interface RecruitmentTarget {
   contractExpiryMonths: number;
   expires?: string | null;
   demandedWageEur: number;
+  playerReputation?: number | null;
+  clubReputation?: number | null;
+  squadStatus?: string | null;
+  clubCountry?: string | null;
+  seasonStats?: RecruitmentTargetSeasonStats | null;
   scoutBadges?: ScoutBadge[];
   traits?: string[];
   attributes: Partial<PlayerAttributes> & {

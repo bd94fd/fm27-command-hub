@@ -126,6 +126,7 @@ interface RecruitmentWorkspaceProps {
   wageSpend?: string;
   balance?: string;
   clubName?: string;
+  clubReputation?: number | null;
   finances?: ClubFinancialInput | null;
   leagueContext?: ClubLeagueContextInput | null;
   financialRunway?: FinancialRunway | null;
@@ -178,6 +179,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
   wageSpend = MISSING_VALUE,
   balance = MISSING_VALUE,
   clubName,
+  clubReputation = null,
   finances,
   leagueContext = null,
   financialRunway = null,
@@ -736,6 +738,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
         lastMatchTactic,
         clubDnaWeights,
         transferBudgetRemaining: normalizedFinances.transferBudgetRemaining ?? null,
+        managedClubReputation: clubReputation,
       }),
     [
       targetsWithQuotes,
@@ -745,6 +748,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
       lastMatchTactic,
       clubDnaWeights,
       normalizedFinances.transferBudgetRemaining,
+      clubReputation,
     ],
   );
 

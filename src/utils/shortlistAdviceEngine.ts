@@ -16,6 +16,7 @@ import {
   formatExactWeeklyWage,
   formatSignedWeeklyWageDelta,
   resolveCurrencySymbol,
+  type CurrencySymbol,
 } from './formatting';
 import type {
   DivisionBenchmarks,
@@ -70,6 +71,28 @@ export interface ShortlistCharacterEvaluation {
   hasSeriousRedFlag: boolean;
 }
 
+export type SigningWillingnessVerdict = 'Likely' | 'Possible' | 'Unlikely' | 'Unknown';
+
+export interface ShortlistBidEstimate {
+  estimatedAskingLow: number | null;
+  estimatedAskingHigh: number | null;
+  openingBid: number | null;
+  walkAwayCap: number | null;
+  askingRangeLabel: string | null;
+  openingBidLabel: string | null;
+  walkAwayLabel: string | null;
+  basisNote: string;
+  instalmentTip: string | null;
+  sellOnTip: string | null;
+  u24TribunalWarning: string | null;
+}
+
+export interface ShortlistWillingnessEvaluation {
+  verdict: SigningWillingnessVerdict;
+  repDelta: number | null;
+  reasons: string[];
+}
+
 export interface ShortlistTargetAdvice {
   target: RecruitmentTarget;
   syntheticPlayer: PlayerRecord;
@@ -93,6 +116,8 @@ export interface ShortlistTargetAdvice {
   comparison: TargetVsStarterComparison | null;
   footballDelta: number | null; // positive = target outperforms incumbent on holistic role+DNA+character
   budget: ShortlistBudgetEvaluation;
+  bidEstimate?: ShortlistBidEstimate;
+  willingness?: ShortlistWillingnessEvaluation;
   character: ShortlistCharacterEvaluation;
   /** Which positional need or succession gap this player addresses, if any. */
   matchedNeed: PositionalSigningNeed | null;
@@ -129,6 +154,362 @@ export interface EvaluateShortlistOptions {
   lastMatchTactic?: LastMatchTacticBlueprint | null;
   clubDnaWeights?: ClubDnaPillarWeights;
   transferBudgetRemaining?: number | null;
+  managedClubReputation?: number | null;
+}
+
+function roundBidAmount(amount: number): number {
+  if (amount <= 0) return 0;
+  if (amount >= 10_000_000) return Math.round(amount / 500_000) * 500_000;
+  if (amount >= 1_000_000) return Math.round(amount / 100_000) * 100_000;
+  if (amount >= 100_000) return Math.round(amount / 10_000) * 10_000;
+  if (amount >= 10_000) return Math.round(amount / 1_000) * 1_000;
+  return Math.round(amount / 500) * 500;
+}
+
+function isEnglandCountry(country: string | null | undefined): boolean {
+  if (!country) return false;
+  const norm = country.trim().toLowerCase();
+  return norm === 'england' || norm === 'eng';
+}
+
+function getSquadStatusBidMultiplier(squadStatus: string | null | undefined): {
+  multiplier: number;
+  label: string | null;
+} {
+  if (!squadStatus) return { multiplier: 1.0, label: null };
+  const s = squadStatus.trim().toLowerCase();
+  if (s.includes('star') || s.includes('important')) {
+    return { multiplier: 1.15, label: squadStatus };
+  }
+  if (s.includes('regular') || s.includes('first choice') || s.includes('first-choice')) {
+    return { multiplier: 1.05, label: squadStatus };
+  }
+  if (s.includes('surplus')) {
+    return { multiplier: 0.65, label: squadStatus };
+  }
+  if (s.includes('fringe') || s.includes('emergency') || s.includes('backup')) {
+    return { multiplier: 0.85, label: squadStatus };
+  }
+  if (s.includes('squad') || s.includes('impact')) {
+    return { multiplier: 0.95, label: squadStatus };
+  }
+  return { multiplier: 1.0, label: squadStatus };
+}
+
+export function estimateTargetBid(
+  target: RecruitmentTarget,
+  options: {
+    currencySymbol?: CurrencySymbol;
+    availableTransferCash?: number | null;
+    isInDebt?: boolean;
+  } = {},
+): ShortlistBidEstimate {
+  const currencySymbol = options.currencySymbol ?? DEFAULT_CURRENCY_SYMBOL;
+  const effectiveExpiryMonths =
+    target.contractExpiryMonths > 0
+      ? target.contractExpiryMonths
+      : target.contractExpiryMonths === 0 && parseFmDate(target.expires) !== null
+        ? 1
+        : 0;
+
+  const u24TribunalWarning =
+    !target.isFreeAgent &&
+    typeof target.age === 'number' &&
+    target.age > 0 &&
+    target.age < 24 &&
+    effectiveExpiryMonths > 0 &&
+    effectiveExpiryMonths <= 6 &&
+    isEnglandCountry(target.clubCountry)
+      ? `England U24 Tribunal Warning: ${target.name} is ${target.age} with ${effectiveExpiryMonths}m left at an English club — domestic pre-contract signings require a tribunal development compensation fee.`
+      : null;
+
+  if (target.isFreeAgent) {
+    return {
+      estimatedAskingLow: 0,
+      estimatedAskingHigh: 0,
+      openingBid: 0,
+      walkAwayCap: 0,
+      askingRangeLabel: `${formatExactMoney(0, currencySymbol)} Free`,
+      openingBidLabel: null,
+      walkAwayLabel: null,
+      basisNote:
+        'Unattached free agent — no transfer fee required (confirm signing-on fee & agent fee in-game).',
+      instalmentTip: null,
+      sellOnTip: null,
+      u24TribunalWarning: null,
+    };
+  }
+
+  if (effectiveExpiryMonths > 0 && effectiveExpiryMonths <= 6) {
+    return {
+      estimatedAskingLow: 0,
+      estimatedAskingHigh: 0,
+      openingBid: 0,
+      walkAwayCap: 0,
+      askingRangeLabel: `${formatExactMoney(0, currencySymbol)} Pre-Contract (${effectiveExpiryMonths}m left)`,
+      openingBidLabel: null,
+      walkAwayLabel: null,
+      basisNote: u24TribunalWarning
+        ? 'Contract expiring within 6 months — domestic England U24 compensation may apply.'
+        : 'Contract expiring within 6 months — eligible for pre-contract approach without a transfer fee.',
+      instalmentTip: null,
+      sellOnTip: null,
+      u24TribunalWarning,
+    };
+  }
+
+  if (target.transferValueState === 'capped') {
+    return {
+      estimatedAskingLow: null,
+      estimatedAskingHigh: null,
+      openingBid: null,
+      walkAwayCap: null,
+      askingRangeLabel: 'Not For Sale',
+      openingBidLabel: null,
+      walkAwayLabel: null,
+      basisNote: `${target.currentClub || 'Selling club'} valuation is capped (Not For Sale) — wait for contract wind-down or transfer listing.`,
+      instalmentTip: null,
+      sellOnTip: null,
+      u24TribunalWarning: null,
+    };
+  }
+
+  const minReleaseClause = (target.contractDetails?.releaseClauses || [])
+    .filter((rc) => rc.amount > 0 && /minimum|release|relegation/i.test(rc.type || ''))
+    .map((rc) => rc.amount)
+    .sort((a, b) => a - b)[0];
+
+  const rawTransferVal =
+    typeof target.transferValue === 'number' && target.transferValue > 0
+      ? target.transferValue
+      : null;
+
+  const baseVal = rawTransferVal ?? minReleaseClause ?? null;
+  if (baseVal === null || baseVal <= 0) {
+    return {
+      estimatedAskingLow: null,
+      estimatedAskingHigh: null,
+      openingBid: null,
+      walkAwayCap: null,
+      askingRangeLabel: null,
+      openingBidLabel: null,
+      walkAwayLabel: null,
+      basisNote:
+        'Deterministic estimate unavailable (no transfer valuation or release clause decoded).',
+      instalmentTip: null,
+      sellOnTip: null,
+      u24TribunalWarning: null,
+    };
+  }
+
+  let contractLow = 0.95;
+  let contractHigh = 1.1;
+  let contractNote = `${effectiveExpiryMonths || 18}m left`;
+  if (effectiveExpiryMonths > 0 && effectiveExpiryMonths <= 12) {
+    contractLow = 0.78;
+    contractHigh = 0.92;
+    contractNote = `expiring in ${effectiveExpiryMonths}m (buyer leverage)`;
+  } else if (effectiveExpiryMonths > 12 && effectiveExpiryMonths <= 24) {
+    contractLow = 0.95;
+    contractHigh = 1.1;
+    contractNote = `${effectiveExpiryMonths}m contract`;
+  } else if (effectiveExpiryMonths > 24 && effectiveExpiryMonths <= 36) {
+    contractLow = 1.05;
+    contractHigh = 1.22;
+    contractNote = `${effectiveExpiryMonths}m contract`;
+  } else if (effectiveExpiryMonths > 36) {
+    contractLow = 1.15;
+    contractHigh = 1.35;
+    contractNote = `long ${effectiveExpiryMonths}m contract`;
+  }
+
+  const { multiplier: statusMult, label: statusLabel } = getSquadStatusBidMultiplier(
+    target.squadStatus,
+  );
+
+  let estLow = roundBidAmount(baseVal * contractLow * statusMult);
+  let estHigh = roundBidAmount(baseVal * contractHigh * statusMult);
+  if (estLow <= 0) estLow = baseVal;
+  if (estHigh < estLow) estHigh = estLow;
+
+  let clauseCapped = false;
+  if (minReleaseClause && minReleaseClause > 0) {
+    if (estHigh >= minReleaseClause) {
+      estHigh = minReleaseClause;
+      clauseCapped = true;
+    }
+    if (estLow > minReleaseClause) {
+      estLow = minReleaseClause;
+      clauseCapped = true;
+    }
+  }
+
+  let openingBid = roundBidAmount(estLow * 0.88);
+  if (openingBid <= 0) openingBid = estLow;
+  if (minReleaseClause && openingBid > minReleaseClause) {
+    openingBid = minReleaseClause;
+  }
+
+  let walkAwayCap = roundBidAmount(estHigh * 1.08);
+  if (walkAwayCap < estHigh) walkAwayCap = estHigh;
+  if (minReleaseClause && walkAwayCap > minReleaseClause) {
+    walkAwayCap = minReleaseClause;
+  }
+
+  const askingRangeLabel =
+    estLow === estHigh
+      ? `Est. ${formatClubMoney(estLow, currencySymbol)}`
+      : `Est. ${formatClubMoney(estLow, currencySymbol)}–${formatClubMoney(estHigh, currencySymbol)}`;
+  const openingBidLabel = formatClubMoney(openingBid, currencySymbol);
+  const walkAwayLabel = formatClubMoney(walkAwayCap, currencySymbol);
+
+  const upfront = roundBidAmount(openingBid * 0.5);
+  const perYear = roundBidAmount((openingBid - upfront) / 3);
+  const instalmentTip =
+    openingBid >= 50_000
+      ? `3-year instalment split: ${formatClubMoney(upfront, currencySymbol)} upfront + 3×${formatClubMoney(perYear, currencySymbol)}/yr to protect immediate transfer cash.`
+      : null;
+
+  const cashTight =
+    options.isInDebt === true ||
+    (typeof options.availableTransferCash === 'number' &&
+      Number.isFinite(options.availableTransferCash) &&
+      estHigh > options.availableTransferCash * 0.75);
+  const sellOnTip =
+    cashTight && openingBid >= 25_000
+      ? 'Cash is tight: offer 10–15% profit from next sale to trim upfront fee by ~10–15% (avoid >20% on U23 high-resale targets).'
+      : null;
+
+  const basisParts = [
+    clauseCapped && minReleaseClause
+      ? `capped by ${formatClubMoney(minReleaseClause, currencySymbol)} release clause`
+      : contractNote,
+    statusLabel ? `${statusLabel} status` : null,
+  ].filter(Boolean);
+
+  return {
+    estimatedAskingLow: estLow,
+    estimatedAskingHigh: estHigh,
+    openingBid,
+    walkAwayCap,
+    askingRangeLabel,
+    openingBidLabel,
+    walkAwayLabel,
+    basisNote: `Deterministic estimate (${basisParts.join(', ')}) — not a guaranteed AI acceptance price.`,
+    instalmentTip,
+    sellOnTip,
+    u24TribunalWarning,
+  };
+}
+
+export function evaluateSigningWillingness(
+  target: RecruitmentTarget,
+  managedClubReputation?: number | null,
+): ShortlistWillingnessEvaluation {
+  const ourRep =
+    typeof managedClubReputation === 'number' &&
+    Number.isFinite(managedClubReputation) &&
+    managedClubReputation > 0
+      ? managedClubReputation
+      : null;
+
+  const playerRep =
+    typeof target.playerReputation === 'number' &&
+    Number.isFinite(target.playerReputation) &&
+    target.playerReputation > 0
+      ? target.playerReputation
+      : null;
+
+  const clubRep =
+    !target.isFreeAgent &&
+    typeof target.clubReputation === 'number' &&
+    Number.isFinite(target.clubReputation) &&
+    target.clubReputation > 0
+      ? target.clubReputation
+      : null;
+
+  if (ourRep === null || (playerRep === null && clubRep === null)) {
+    return {
+      verdict: 'Unknown',
+      repDelta: null,
+      reasons: ['Reputation data unavailable — re-sync save for Rep vs You check.'],
+    };
+  }
+
+  const clubGap = clubRep !== null ? clubRep - ourRep : null;
+  const playerGap = playerRep !== null ? playerRep - ourRep : null;
+  const repDelta =
+    clubGap !== null && playerGap !== null
+      ? Math.max(clubGap, playerGap)
+      : (clubGap ?? playerGap ?? 0);
+
+  const statusLower = (target.squadStatus || '').toLowerCase();
+  const isSurplusOrFringe =
+    statusLower.includes('surplus') ||
+    statusLower.includes('fringe') ||
+    statusLower.includes('emergency') ||
+    statusLower.includes('backup');
+  const isKeyStarter =
+    statusLower.includes('star') ||
+    statusLower.includes('important') ||
+    statusLower.includes('first choice') ||
+    statusLower.includes('first-choice');
+  const expiringSoon =
+    !target.isFreeAgent && target.contractExpiryMonths > 0 && target.contractExpiryMonths <= 6;
+
+  const reasons: string[] = [];
+  if (clubGap !== null) {
+    reasons.push(
+      clubGap > 0
+        ? `Selling club rep is +${clubGap.toLocaleString()} above yours (${clubRep?.toLocaleString()} vs ${ourRep.toLocaleString()}).`
+        : `Your club matches or exceeds selling club stature (${ourRep.toLocaleString()} vs ${clubRep?.toLocaleString()}).`,
+    );
+  }
+  if (playerGap !== null && (clubGap === null || Math.abs(playerGap - clubGap) >= 300)) {
+    reasons.push(
+      playerGap > 0
+        ? `Player rep is +${playerGap.toLocaleString()} above your club (${playerRep?.toLocaleString()} vs ${ourRep.toLocaleString()}).`
+        : `Player rep (${playerRep?.toLocaleString()}) fits within your club's pull (${ourRep.toLocaleString()}).`,
+    );
+  }
+  if (target.squadStatus) {
+    reasons.push(`Current role: ${target.squadStatus}.`);
+  }
+  if (target.isFreeAgent) {
+    reasons.push('Unattached free agent — higher openness to offers.');
+  } else if (expiringSoon) {
+    reasons.push(
+      `Contract expiring in ${target.contractExpiryMonths}m increases willingness to listen.`,
+    );
+  }
+
+  let verdict: SigningWillingnessVerdict;
+  if (repDelta >= 1500) {
+    if ((target.isFreeAgent || isSurplusOrFringe) && (playerGap === null || playerGap < 1500)) {
+      verdict = 'Possible';
+    } else {
+      verdict = 'Unlikely';
+      reasons.unshift('Decisive step-down (≥1,500 rep gap) — likely to reject talks.');
+    }
+  } else if (repDelta >= 500) {
+    if (isKeyStarter && clubGap !== null && clubGap >= 1000 && !expiringSoon) {
+      verdict = 'Unlikely';
+      reasons.unshift('Key starter at a notably bigger club (≥1,000 rep gap).');
+    } else if (target.isFreeAgent && (playerGap ?? 0) < 900) {
+      verdict = 'Likely';
+    } else {
+      verdict = 'Possible';
+      reasons.unshift('Minor reputation step-down (500–1,499 gap) — achievable with strong terms.');
+    }
+  } else {
+    verdict = 'Likely';
+  }
+
+  return {
+    verdict,
+    repDelta,
+    reasons,
+  };
 }
 
 export function mapExactSlotToBucketCode(slot: ExactPositionSlot): PositionBucketCode {
@@ -434,6 +815,19 @@ function evaluateBudgetGate(
   let feeLabel = 'Fee Required';
 
   const zeroFeeLabel = formatExactMoney(0, currencySymbol);
+  const availableTransferCash =
+    typeof transferBudgetRemaining === 'number' && Number.isFinite(transferBudgetRemaining)
+      ? Math.max(0, transferBudgetRemaining)
+      : isInDebt
+        ? 0
+        : Math.max(0, Math.round((clubProfile.balanceNum ?? 0) * 0.25));
+
+  const bidEstimate = estimateTargetBid(target, {
+    currencySymbol,
+    availableTransferCash,
+    isInDebt,
+  });
+
   if (target.isFreeAgent) {
     dealRoute = 'free_agent';
     expectedWagePw = Math.max(
@@ -469,13 +863,15 @@ function evaluateBudgetGate(
       loanAdvice.incomingLoanPriorities[0]?.maxWeeklyWageSharePw ?? Math.round(currentWage * 0.35),
       Math.round(currentWage * 0.35),
     );
-    feeLabel = `Loan Enquiry · 1-Yr Cover (Val ${estimatedFee ? formatClubMoney(estimatedFee, currencySymbol) : 'Club'} · terms unverified)`;
+    feeLabel = `Loan Enquiry · 1-Yr Cover (${bidEstimate.askingRangeLabel || (estimatedFee ? `Val ${formatClubMoney(estimatedFee, currencySymbol)}` : 'Club')} · terms unverified)`;
   } else {
     dealRoute = 'cash_fee';
     if (minReleaseClause && estimatedFee === minReleaseClause) {
       feeLabel = `Clause ${formatClubMoney(minReleaseClause, currencySymbol)}`;
+    } else if (bidEstimate.askingRangeLabel) {
+      feeLabel = bidEstimate.askingRangeLabel;
     } else if (estimatedFee !== null && estimatedFee > 0) {
-      feeLabel = `Val ${formatClubMoney(estimatedFee, currencySymbol)} (asking price unverified)`;
+      feeLabel = `Est. ${formatClubMoney(estimatedFee, currencySymbol)}`;
     } else {
       feeLabel = 'Transfer Fee Required';
     }
@@ -484,12 +880,6 @@ function evaluateBudgetGate(
   const netWeeklyWageDelta = incumbent ? expectedWagePw - incumbentWage : null;
 
   // Strict Club Budget Gate — 1) Fee Check
-  const availableTransferCash =
-    typeof transferBudgetRemaining === 'number' && Number.isFinite(transferBudgetRemaining)
-      ? Math.max(0, transferBudgetRemaining)
-      : isInDebt
-        ? 0
-        : Math.max(0, Math.round((clubProfile.balanceNum ?? 0) * 0.25));
 
   let feePasses = true;
   let feeBlockReason: string | null = null;
@@ -646,6 +1036,7 @@ interface ShortlistContextCacheEntry {
   readonly lastMatchTactic: LastMatchTacticBlueprint | null;
   readonly clubDnaWeightsKey: string;
   readonly transferBudgetRemaining: number | null;
+  readonly managedClubReputation: number | null;
   readonly squadPlayers: readonly PlayerRecord[];
   readonly bucketPlayersIndex: ReturnType<typeof buildBucketPlayersIndex>;
   readonly currencySymbol: ReturnType<typeof resolveCurrencySymbol>;
@@ -674,6 +1065,7 @@ function getOrCreateShortlistContextCache(
   lastMatchTactic: LastMatchTacticBlueprint | null,
   clubDnaWeights: ClubDnaPillarWeights | undefined,
   transferBudgetRemaining: number | null,
+  managedClubReputation: number | null,
   squadPlayers: readonly PlayerRecord[],
 ): ShortlistContextCacheEntry {
   const clubDnaWeightsKey = serializeClubDnaWeightsKey(clubDnaWeights);
@@ -686,6 +1078,7 @@ function getOrCreateShortlistContextCache(
         entry.lastMatchTactic === lastMatchTactic &&
         entry.clubDnaWeightsKey === clubDnaWeightsKey &&
         Object.is(entry.transferBudgetRemaining, transferBudgetRemaining) &&
+        Object.is(entry.managedClubReputation, managedClubReputation) &&
         entry.squadPlayers === squadPlayers
       ) {
         return entry;
@@ -701,6 +1094,7 @@ function getOrCreateShortlistContextCache(
     lastMatchTactic,
     clubDnaWeightsKey,
     transferBudgetRemaining,
+    managedClubReputation,
     squadPlayers,
     bucketPlayersIndex: buildBucketPlayersIndex(audit),
     currencySymbol: resolveCurrencySymbol(
@@ -732,6 +1126,7 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
     lastMatchTactic = null,
     clubDnaWeights,
     transferBudgetRemaining = null,
+    managedClubReputation = null,
   } = options;
 
   const emptyByBucket: Record<PositionBucketCode, ShortlistTargetAdvice[]> = {
@@ -768,6 +1163,7 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
     lastMatchTactic,
     clubDnaWeights,
     transferBudgetRemaining,
+    managedClubReputation,
     squadPlayers,
   );
   const { bucketPlayersIndex, currencySymbol, squadBaseCache, squadScoreCache, targetAdviceCache } =
@@ -1154,7 +1550,20 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
       whyUpgradeOrHold = `${character.riskSignals.length > 0 ? `Flagged: ${character.riskSignals.join(', ')}. ` : ''}${budget.budgetSummary}.`;
     }
 
-    // Deal Structure Advice (R141: honest FM27 in-game verification steps)
+    const availableCashForBid =
+      typeof transferBudgetRemaining === 'number' && Number.isFinite(transferBudgetRemaining)
+        ? Math.max(0, transferBudgetRemaining)
+        : audit.clubProfile.isInDebt
+          ? 0
+          : Math.max(0, Math.round((audit.clubProfile.balanceNum ?? 0) * 0.25));
+    const bidEstimate = estimateTargetBid(target, {
+      currencySymbol: currencySymbol ?? DEFAULT_CURRENCY_SYMBOL,
+      availableTransferCash: availableCashForBid,
+      isInDebt: audit.clubProfile.isInDebt,
+    });
+    const willingness = evaluateSigningWillingness(target, managedClubReputation);
+
+    // Deal Structure Advice (R522: deterministic bid range, instalments, sell-on & U24 tribunal notes)
     if (!budget.passesBudgetGate) {
       dealStructureAdvice =
         budget.whenViableNote ||
@@ -1169,11 +1578,16 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
           : target.contractExpiryMonths === 0 && parseFmDate(target.expires) !== null
             ? 1
             : 0;
-      dealStructureAdvice = `Check domestic Bosman eligibility (${adviceMonths}m left) and Ask Agent in FM27 for interest & wage demands before offering a pre-contract.`;
+      dealStructureAdvice = bidEstimate.u24TribunalWarning
+        ? bidEstimate.u24TribunalWarning
+        : `Check domestic Bosman eligibility (${adviceMonths}m left) and Ask Agent in FM27 for interest & wage demands before offering a pre-contract.`;
     } else if (budget.dealRoute === 'loan_option') {
       dealStructureAdvice = `1-season stopgap enquiry only — check Scout Report for interest & Ask Agent / ${target.currentClub || 'parent club'} in FM27 for loan listing, wage %, monthly fees, and playing-time promises.`;
+    } else if (bidEstimate.openingBidLabel && bidEstimate.walkAwayLabel) {
+      const leverageBits = [bidEstimate.instalmentTip, bidEstimate.sellOnTip].filter(Boolean);
+      dealStructureAdvice = `Est. opening bid ${bidEstimate.openingBidLabel}, walk-away cap ${bidEstimate.walkAwayLabel}.${leverageBits.length > 0 ? ` ${leverageBits[0]}` : ''}`;
     } else {
-      dealStructureAdvice = `Check Scout Report for interest & sell-on clauses, then Ask Agent About Availability in FM27 to verify real asking price and wage demands.`;
+      dealStructureAdvice = `Check Scout Report for interest & sell-on clauses, then Ask Agent About Availability in FM27 to verify wage demands.`;
     }
 
     const tierBaseScore: Record<ShortlistRecommendationTier, number> = {
@@ -1213,6 +1627,8 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
       comparison,
       footballDelta,
       budget,
+      bidEstimate,
+      willingness,
       character,
       matchedNeed: need,
       headline,
