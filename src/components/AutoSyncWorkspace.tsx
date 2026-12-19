@@ -1716,17 +1716,13 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                 role="status"
                 aria-live="polite"
                 aria-label={isLoadingSampleClub ? 'Loading Sample Club' : 'Loading workspace'}
-                className="desktop-shell:hidden shrink-0 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-3 flex flex-col gap-2"
+                className="desktop-shell:hidden shrink-0 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-3 space-y-2 animate-pulse motion-reduce:animate-none"
               >
                 <span className="sr-only">
                   {isLoadingSampleClub ? 'Loading Sample Club…' : 'Loading workspace…'}
                 </span>
-                <div className="h-5 w-44 rounded-md bg-slate-200 dark:bg-slate-800 animate-pulse motion-reduce:animate-none" />
-                <div className="h-3.5 w-60 max-w-full rounded-md bg-slate-100 dark:bg-slate-800/70 animate-pulse motion-reduce:animate-none" />
-                <div className="flex items-center gap-2">
-                  <div className="h-11 flex-1 rounded-xl bg-slate-200 dark:bg-slate-800 animate-pulse motion-reduce:animate-none" />
-                  <div className="h-11 w-28 rounded-xl bg-slate-100 dark:bg-slate-800/70 animate-pulse motion-reduce:animate-none" />
-                </div>
+                <div className="h-5 w-44 rounded-md bg-slate-200 dark:bg-slate-800" />
+                <div className="h-11 w-full rounded-xl bg-slate-200 dark:bg-slate-800" />
               </div>
             )}
             {mobileHubView === 'chat' && isColdStartHydrated && (

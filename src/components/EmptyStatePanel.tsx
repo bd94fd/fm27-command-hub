@@ -51,23 +51,18 @@ export const EmptyStatePanel: React.FC<EmptyStatePanelProps> = ({
   }, [isColdStartHydrated, isCompactShell, isLoadingSampleClub, onRequestImport, onTrySampleClub]);
 
   if (!isColdStartHydrated) {
+    const label = isLoadingSampleClub ? 'Loading Sample Club' : 'Loading workspace';
     return (
       <div
         role="status"
         aria-live="polite"
-        aria-label={isLoadingSampleClub ? 'Loading Sample Club' : 'Loading workspace'}
-        className={`rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-6 sm:p-8 text-center ${className}`}
+        aria-label={label}
+        className={`rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-6 sm:p-8 space-y-3 animate-pulse motion-reduce:animate-none ${className}`}
       >
-        <span className="sr-only">
-          {isLoadingSampleClub ? 'Loading Sample Club…' : 'Loading workspace…'}
-        </span>
-        <div className="mx-auto mb-3 h-10 w-10 rounded-full bg-slate-200 dark:bg-slate-800 animate-pulse motion-reduce:animate-none" />
-        <div className="mx-auto h-5 w-48 max-w-full rounded-md bg-slate-200 dark:bg-slate-800 animate-pulse motion-reduce:animate-none" />
-        <div className="mx-auto mt-2.5 h-3.5 w-72 max-w-full rounded-md bg-slate-100 dark:bg-slate-800/70 animate-pulse motion-reduce:animate-none" />
-        <div className="mt-4 flex items-center justify-center gap-2">
-          <div className="h-11 w-40 rounded-xl bg-slate-200 dark:bg-slate-800 animate-pulse motion-reduce:animate-none" />
-          <div className="h-11 w-32 rounded-xl bg-slate-100 dark:bg-slate-800/70 animate-pulse motion-reduce:animate-none" />
-        </div>
+        <span className="sr-only">{label}…</span>
+        <div className="mx-auto h-5 w-48 max-w-full rounded-md bg-slate-200 dark:bg-slate-800" />
+        <div className="mx-auto h-3.5 w-72 max-w-full rounded-md bg-slate-100 dark:bg-slate-800/70" />
+        <div className="mx-auto h-11 w-40 rounded-xl bg-slate-200 dark:bg-slate-800" />
       </div>
     );
   }
