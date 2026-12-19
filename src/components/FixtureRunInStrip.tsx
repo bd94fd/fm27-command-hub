@@ -86,118 +86,123 @@ export const FixtureRunInStrip: React.FC<FixtureRunInStripProps> = ({
       </div>
 
       <div
-        className="flex items-stretch gap-1.5 overflow-x-auto pb-1.5"
-        data-swipe-ignore="true"
-        role="list"
+        role="region"
         aria-label="Upcoming fixtures run-in"
+        tabIndex={0}
+        data-swipe-ignore="true"
+        className="overflow-x-auto pb-1.5 focus-visible:outline-offset-[-2px]"
       >
-        {summary.items.map((item, idx) => {
-          const isNextMatch = idx === 0;
-          const cardBorderClass = isNextMatch
-            ? 'border-emerald-500/70 bg-white dark:bg-slate-900'
-            : item.isCongested
-              ? 'border-amber-500/60 bg-amber-50/60 dark:bg-amber-950/25'
-              : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900';
+        <ul className="flex items-stretch gap-1.5 list-none m-0 p-0">
+          {summary.items.map((item, idx) => {
+            const isNextMatch = idx === 0;
+            const cardBorderClass = isNextMatch
+              ? 'border-emerald-500/70 bg-white dark:bg-slate-900'
+              : item.isCongested
+                ? 'border-amber-500/60 bg-amber-50/60 dark:bg-amber-950/25'
+                : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900';
 
-          return (
-            <React.Fragment key={`${item.dateIso ?? item.dateDmy ?? idx}-${item.opponent}-${idx}`}>
-              {idx > 0 && (
-                <div
-                  className="shrink-0 flex flex-col items-center justify-center px-0.5"
-                  aria-label={
-                    item.restDaysFromPrev !== null
-                      ? `${item.restDaysFromPrev} days rest before ${item.opponent}`
-                      : undefined
-                  }
-                >
-                  <div
-                    className={`h-px ${
-                      item.isCongested ? 'w-7 bg-amber-500' : 'w-5 bg-slate-300 dark:bg-slate-700'
-                    }`}
-                  />
-                  {item.restDaysFromPrev !== null && (
-                    <span
-                      className={`mt-1 font-mono text-xs tabular-nums whitespace-nowrap ${
-                        item.isCongested
-                          ? 'rounded-md border border-amber-500/45 bg-amber-500/15 px-1.5 py-0.5 font-semibold text-amber-800 dark:text-amber-300'
-                          : 'text-slate-500 dark:text-slate-400'
-                      }`}
-                    >
-                      {item.isCongested
-                        ? `${item.restDaysFromPrev}d rest`
-                        : `${item.restDaysFromPrev}d`}
-                    </span>
-                  )}
-                </div>
-              )}
-
-              <div
-                role="listitem"
-                data-testid={`fixture-run-in-card-${idx}`}
-                className={`min-w-[162px] max-w-[186px] shrink-0 rounded-xl border p-3 flex flex-col justify-between gap-2 transition-colors ${cardBorderClass}`}
+            return (
+              <li
+                key={`${item.dateIso ?? item.dateDmy ?? idx}-${item.opponent}-${idx}`}
+                className="flex items-stretch gap-1.5 shrink-0"
               >
-                <div className="flex items-center justify-between gap-1.5">
-                  <span
-                    className={`font-mono text-xs font-semibold tabular-nums ${
-                      isNextMatch
-                        ? 'text-emerald-700 dark:text-emerald-400'
-                        : item.isCongested
-                          ? 'text-amber-800 dark:text-amber-300'
-                          : 'text-slate-600 dark:text-slate-400'
-                    }`}
-                  >
-                    {item.dateLabel}
-                  </span>
-                  <span
-                    className={`rounded-md px-1.5 py-0.5 font-mono text-xs font-semibold ${
-                      item.venue === 'H'
-                        ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30'
-                        : 'bg-sky-500/15 text-sky-800 dark:text-sky-300 border border-sky-500/30'
-                    }`}
-                  >
-                    {item.venue === 'H' ? 'HOME' : 'AWAY'}
-                  </span>
-                </div>
+                {idx > 0 && (
+                  <div className="shrink-0 flex flex-col items-center justify-center px-0.5">
+                    <div
+                      aria-hidden="true"
+                      className={`h-px ${
+                        item.isCongested ? 'w-7 bg-amber-500' : 'w-5 bg-slate-300 dark:bg-slate-700'
+                      }`}
+                    />
+                    {item.restDaysFromPrev !== null && (
+                      <>
+                        <span
+                          aria-hidden="true"
+                          className={`mt-1 font-mono text-xs tabular-nums whitespace-nowrap ${
+                            item.isCongested
+                              ? 'rounded-md border border-amber-500/45 bg-amber-500/15 px-1.5 py-0.5 font-semibold text-amber-800 dark:text-amber-300'
+                              : 'text-slate-500 dark:text-slate-400'
+                          }`}
+                        >
+                          {item.isCongested
+                            ? `${item.restDaysFromPrev}d rest`
+                            : `${item.restDaysFromPrev}d`}
+                        </span>
+                        <span className="sr-only">
+                          {item.restDaysFromPrev} days rest before {item.opponent}
+                        </span>
+                      </>
+                    )}
+                  </div>
+                )}
 
                 <div
-                  className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate"
-                  title={item.opponent}
+                  data-testid={`fixture-run-in-card-${idx}`}
+                  className={`min-w-[162px] max-w-[186px] shrink-0 rounded-xl border p-3 flex flex-col justify-between gap-2 transition-colors ${cardBorderClass}`}
                 >
-                  {item.opponent}
-                </div>
-
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between gap-1.5 font-mono text-xs tabular-nums text-slate-600 dark:text-slate-400">
-                    <span className="truncate">
-                      {item.opponentRank !== null
-                        ? `#${item.opponentRank}${item.opponentPpg !== null ? ` · ${item.opponentPpg.toFixed(2)} PPG` : ''}`
-                        : compact
-                          ? item.difficultyTier
-                          : 'No table rank'}
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span
+                      className={`font-mono text-xs font-semibold tabular-nums ${
+                        isNextMatch
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : item.isCongested
+                            ? 'text-amber-800 dark:text-amber-300'
+                            : 'text-slate-600 dark:text-slate-400'
+                      }`}
+                    >
+                      {item.dateLabel}
                     </span>
                     <span
-                      className={`shrink-0 font-semibold ${
-                        item.difficultyTier === 'Cup/Non-League'
-                          ? 'text-amber-800 dark:text-amber-300'
-                          : 'text-slate-500 dark:text-slate-400'
+                      className={`rounded-md px-1.5 py-0.5 font-mono text-xs font-semibold ${
+                        item.venue === 'H'
+                          ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30'
+                          : 'bg-sky-500/15 text-sky-800 dark:text-sky-300 border border-sky-500/30'
                       }`}
-                      title={item.competition}
                     >
-                      {item.competitionShort}
+                      {item.venue === 'H' ? 'HOME' : 'AWAY'}
                     </span>
                   </div>
-                  {!compact && (
-                    <div className="pt-0.5">
-                      <StatusBadge tone={getTierBadgeTone(item.difficultyTier)}>
-                        {item.difficultyTier}
-                      </StatusBadge>
+
+                  <div
+                    className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate"
+                    title={item.opponent}
+                  >
+                    {item.opponent}
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-1.5 font-mono text-xs tabular-nums text-slate-600 dark:text-slate-400">
+                      <span className="truncate">
+                        {item.opponentRank !== null
+                          ? `#${item.opponentRank}${item.opponentPpg !== null ? ` · ${item.opponentPpg.toFixed(2)} PPG` : ''}`
+                          : compact
+                            ? item.difficultyTier
+                            : 'No table rank'}
+                      </span>
+                      <span
+                        className={`shrink-0 font-semibold ${
+                          item.difficultyTier === 'Cup/Non-League'
+                            ? 'text-amber-800 dark:text-amber-300'
+                            : 'text-slate-500 dark:text-slate-400'
+                        }`}
+                        title={item.competition}
+                      >
+                        {item.competitionShort}
+                      </span>
                     </div>
-                  )}
+                    {!compact && (
+                      <div className="pt-0.5">
+                        <StatusBadge tone={getTierBadgeTone(item.difficultyTier)}>
+                          {item.difficultyTier}
+                        </StatusBadge>
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
-            </React.Fragment>
-          );
-        })}
+              </li>
+            );
+          })}
+        </ul>
       </div>
     </section>
   );

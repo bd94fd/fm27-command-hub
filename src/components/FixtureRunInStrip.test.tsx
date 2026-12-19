@@ -1,0 +1,215 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, test } from 'node:test';
+import {
+  createComponentTestHarness,
+  render,
+  screen,
+  type ComponentTestHarness,
+} from '../test/domTestHarness';
+import { FixtureRunInStrip } from './FixtureRunInStrip';
+import { buildFixtureRunInSummary, type FixtureRunInSummary } from '../utils/fixtureRunIn';
+
+describe('R526 FixtureRunInStrip accessibility and list semantics', () => {
+  let harness: ComponentTestHarness;
+
+  beforeEach(() => {
+    harness = createComponentTestHarness({ width: 1280, height: 800 });
+  });
+
+  afterEach(() => {
+    harness.cleanup();
+  });
+
+  test('renders a keyboard-focusable scroll region wrapping a semantic ul/li list with sr-only rest-day text', () => {
+    const summary = buildFixtureRunInSummary(
+      [
+        {
+          dateIso: '2027-03-14',
+          dateDmy: '14/03/2027',
+          competitionId: 11,
+          competition: 'Premier League',
+          opponent: 'Arsenal',
+          venue: 'A',
+        },
+        {
+          dateIso: '2027-03-17',
+          dateDmy: '17/03/2027',
+          competitionId: 99,
+          competition: 'FA Cup',
+          opponent: 'Newcastle',
+          venue: 'H',
+        },
+        {
+          dateIso: '2027-03-22',
+          dateDmy: '22/03/2027',
+          competitionId: 11,
+          competition: 'Premier League',
+          opponent: 'Chelsea',
+          venue: 'H',
+        },
+      ],
+      {
+        competitionId: 11,
+        competitionName: 'Premier League',
+        totalTeams: 20,
+        rows: [
+          {
+            position: 1,
+            clubName: 'Arsenal',
+            clubUid: 102,
+            played: 28,
+            won: 20,
+            drawn: 5,
+            lost: 3,
+            goalsFor: 60,
+            goalsAgainst: 22,
+            goalDifference: 38,
+            points: 65,
+            form: ['W', 'W', 'D', 'W', 'W'],
+          },
+          {
+            position: 6,
+            clubName: 'Chelsea',
+            clubUid: 103,
+            played: 28,
+            won: 14,
+            drawn: 7,
+            lost: 7,
+            goalsFor: 44,
+            goalsAgainst: 31,
+            goalDifference: 13,
+            points: 49,
+            form: ['W', 'L', 'W', 'D', 'W'],
+          },
+        ],
+      },
+    );
+
+    const { container } = render(<FixtureRunInStrip summary={summary} />);
+
+    // Focusable horizontal scroll region with swipe exclusion and inset focus outline
+    const region = screen.getByRole('region', { name: 'Upcoming fixtures run-in' });
+    assert.equal(region.getAttribute('tabindex'), '0');
+    assert.equal(region.getAttribute('data-swipe-ignore'), 'true');
+    assert.match(region.className, /\boverflow-x-auto\b/);
+    assert.match(region.className, /\bpb-1\.5\b/);
+    assert.match(region.className, /\bfocus-visible:outline-offset-\[-2px\]/);
+
+    // Semantic ul/li structure with zero non-li direct children
+    const list = region.querySelector('ul');
+    assert.ok(list, 'Expected a semantic <ul> inside the scroll region');
+    assert.match(list.className, /\blist-none\b/);
+    const directChildren = Array.from<Element>(list.children);
+    assert.equal(directChildren.length, 3);
+    for (const child of directChildren) {
+      assert.equal(child.tagName, 'LI');
+    }
+
+    // Inner cards retain data-testid and omit redundant role="listitem"
+    for (let idx = 0; idx < 3; idx += 1) {
+      const card = screen.getByTestId(`fixture-run-in-card-${idx}`);
+      assert.equal(card.getAttribute('role'), null);
+      assert.equal(card.closest('li'), directChildren[idx]);
+    }
+    assert.equal(container.querySelectorAll('[role="list"]').length, 0);
+    assert.equal(container.querySelectorAll('[role="listitem"]').length, 0);
+
+    // No generic roleless element carries aria-label
+    const labelledElements = Array.from<Element>(container.querySelectorAll('[aria-label]'));
+    assert.equal(labelledElements.length, 1);
+    assert.equal(labelledElements[0], region);
+    for (const el of labelledElements) {
+      assert.ok(
+        el.getAttribute('role'),
+        `Element <${el.tagName.toLowerCase()}> with aria-label must have an explicit semantic role`,
+      );
+    }
+
+    // First item has no connector or sr-only rest text
+    assert.equal(directChildren[0].querySelector('.sr-only'), null);
+
+    // Subsequent items hide decorative connector/badge and provide sr-only rest-day text
+    const srOnlyTexts = Array.from<Element>(list.querySelectorAll('.sr-only')).map((el) =>
+      (el.textContent ?? '').trim(),
+    );
+    assert.deepEqual(srOnlyTexts, ['3 days rest before Newcastle', '5 days rest before Chelsea']);
+
+    const hiddenRestBadges = Array.from<Element>(
+      list.querySelectorAll('span[aria-hidden="true"]'),
+    ).map((el) => (el.textContent ?? '').trim());
+    assert.deepEqual(hiddenRestBadges, ['3d rest', '5d']);
+
+    const hiddenConnectorLines = list.querySelectorAll('div[aria-hidden="true"]');
+    assert.equal(hiddenConnectorLines.length, 2);
+  });
+
+  test('omits rest-day badge and sr-only text when restDaysFromPrev is null', () => {
+    const summary: FixtureRunInSummary = {
+      items: [
+        {
+          index: 0,
+          dateIso: null,
+          dateDmy: null,
+          dateLabel: '--',
+          competitionId: 11,
+          competition: 'Premier League',
+          competitionShort: 'PL',
+          opponent: 'Arsenal',
+          opponentClubUid: null,
+          venue: 'H',
+          restDaysFromPrev: null,
+          isCongested: false,
+          opponentRank: 2,
+          opponentPoints: 60,
+          opponentPlayed: 28,
+          opponentGoalDiff: 30,
+          opponentPpg: 2.14,
+          difficultyTier: 'Top 4',
+        },
+        {
+          index: 1,
+          dateIso: null,
+          dateDmy: null,
+          dateLabel: '--',
+          competitionId: 11,
+          competition: 'Premier League',
+          competitionShort: 'PL',
+          opponent: 'Liverpool',
+          opponentClubUid: null,
+          venue: 'A',
+          restDaysFromPrev: null,
+          isCongested: false,
+          opponentRank: 1,
+          opponentPoints: 64,
+          opponentPlayed: 28,
+          opponentGoalDiff: 35,
+          opponentPpg: 2.29,
+          difficultyTier: 'Top 4',
+        },
+      ],
+      congestedCount: 0,
+      hasCongestion: false,
+      averageOpponentPpg: 2.22,
+      top4Count: 2,
+      cupOrNonLeagueCount: 0,
+    };
+
+    const { container } = render(<FixtureRunInStrip summary={summary} compact />);
+
+    assert.ok(screen.getByTestId('match-log-upcoming-run-in'));
+    assert.equal(container.querySelectorAll('.sr-only').length, 0);
+    assert.equal(container.querySelectorAll('span[aria-hidden="true"]').length, 0);
+    assert.equal(container.querySelectorAll('div[aria-hidden="true"]').length, 1);
+  });
+
+  test('returns null when summary has no fixtures', () => {
+    const emptySummary = buildFixtureRunInSummary([]);
+    const { container } = render(<FixtureRunInStrip summary={emptySummary} />);
+    assert.equal(container.innerHTML, '');
+  });
+});
