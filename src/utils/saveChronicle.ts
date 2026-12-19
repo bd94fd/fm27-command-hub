@@ -94,12 +94,13 @@ export interface EnrichedChronicleChapter {
 }
 
 export interface EnrichChronicleInput {
-  clubName: string;
+  clubName?: string;
   chapters: ReadonlyArray<ChronicleChapter>;
-  snapshots: ReadonlyArray<SaveHistoryPoint>;
-  matches: ReadonlyArray<MatchLogEntry>;
+  snapshots?: ReadonlyArray<SaveHistoryPoint>;
+  matches?: ReadonlyArray<MatchLogEntry>;
   recapReport?: SeasonRecapReport | null;
   currencySymbol?: CurrencySymbol;
+  indexed?: IndexedChronicleData;
 }
 
 function parseScorePair(score: string): [number, number] | null {
@@ -111,21 +112,59 @@ function parseScorePair(score: string): [number, number] | null {
   return [a, b];
 }
 
-function formatOrdinal(n: number): string {
+export function formatOrdinal(n: number): string {
   const mod100 = n % 100;
-  if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
-  const mod10 = n % 10;
-  if (mod10 === 1) return `${n}st`;
-  if (mod10 === 2) return `${n}nd`;
-  if (mod10 === 3) return `${n}rd`;
-  return `${n}th`;
+  const suffix = mod100 >= 11 && mod100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
+  return `${n}${suffix}`;
 }
 
-function isWithinDateBounds(dateMs: number, startMs: number, endMs: number): boolean {
-  if (dateMs <= 0) return startMs <= 0 && endMs <= 0;
-  if (startMs > 0 && dateMs < startMs) return false;
-  if (endMs > 0 && dateMs > endMs) return false;
-  return true;
+interface TimedChronicleEntry<T> {
+  item: T;
+  dateMs: number;
+}
+
+export interface IndexedChronicleData {
+  sameClubSnapshots: ReadonlyArray<TimedChronicleEntry<SaveHistoryPoint>>;
+  competitiveMatches: ReadonlyArray<TimedChronicleEntry<MatchLogEntry>>;
+}
+
+function sliceTimedEntriesByDateBounds<T>(
+  entries: ReadonlyArray<TimedChronicleEntry<T>>,
+  startMs: number,
+  endMs: number,
+): T[] {
+  if (!entries.length || (startMs > 0 && endMs > 0 && startMs > endMs)) return [];
+  if (startMs <= 0 && endMs <= 0) return entries.map((e) => e.item);
+  const seek = (target: number, inclusive: boolean) => {
+    let lo = 0;
+    let hi = entries.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (inclusive ? entries[mid].dateMs <= target : entries[mid].dateMs < target) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  };
+  const startIdx = seek(startMs > 0 ? startMs : 0, startMs <= 0);
+  const endIdx = endMs > 0 ? seek(endMs, true) : entries.length;
+  return startIdx >= endIdx ? [] : entries.slice(startIdx, endIdx).map((e) => e.item);
+}
+
+export function indexChronicleData(
+  clubName: string,
+  snapshots: ReadonlyArray<SaveHistoryPoint>,
+  matches: ReadonlyArray<MatchLogEntry>,
+): IndexedChronicleData {
+  const targetScope = normalizeChronicleClubScope(clubName);
+  const sameClubSnapshots = snapshots
+    .filter((snap) => normalizeChronicleClubScope(snap.clubName || '') === targetScope)
+    .map((item) => ({ item, dateMs: parseSaveDateMs(item.inGameDate) }))
+    .sort((a, b) => a.dateMs - b.dateMs || a.item.capturedAt.localeCompare(b.item.capturedAt));
+  const competitiveMatches = matches
+    .filter((match) => classifyMatchEntryBucket(match, matches) !== 'friendly')
+    .map((item) => ({ item, dateMs: parseSaveDateMs(item.date) }))
+    .sort((a, b) => a.dateMs - b.dateMs);
+  return { sameClubSnapshots, competitiveMatches };
 }
 
 function toTransferHighlight(
@@ -156,23 +195,15 @@ function formatChapterDateRange(startDate: string, endDate: string): string {
   return 'All dates';
 }
 
-export function enrichChronicleChapter(
+function buildEnrichedChronicleChapter(
   chapter: ChronicleChapter,
-  sameClubSnapshotsChronological: ReadonlyArray<SaveHistoryPoint>,
-  competitiveMatchesChronological: ReadonlyArray<MatchLogEntry>,
+  matchedSnapshots: ReadonlyArray<SaveHistoryPoint>,
+  matchedMatches: ReadonlyArray<MatchLogEntry>,
+  startMs: number,
+  endMs: number,
   recapReport: SeasonRecapReport | null | undefined,
   currencySymbol: CurrencySymbol,
 ): EnrichedChronicleChapter {
-  const startMs = parseSaveDateMs(chapter.startDate);
-  const endMs = parseSaveDateMs(chapter.endDate);
-
-  const matchedSnapshots = sameClubSnapshotsChronological.filter((snap) =>
-    isWithinDateBounds(parseSaveDateMs(snap.inGameDate), startMs, endMs),
-  );
-  const matchedMatches = competitiveMatchesChronological.filter((match) =>
-    isWithinDateBounds(parseSaveDateMs(match.date), startMs, endMs),
-  );
-
   const earliestSnap = matchedSnapshots[0] ?? null;
   const latestSnap = matchedSnapshots[matchedSnapshots.length - 1] ?? null;
 
@@ -186,6 +217,7 @@ export function enrichChronicleChapter(
   let currentUnbeaten = 0;
   let longestUnbeatenRun = 0;
   let biggestWin: ChronicleBiggestWin | null = null;
+  let biggestWinGf = 0;
 
   for (const m of matchedMatches) {
     if (m.result === 'W') {
@@ -213,16 +245,11 @@ export function enrichChronicleChapter(
         if (
           !biggestWin ||
           margin > biggestWin.margin ||
-          (margin === biggestWin.margin && gf > (parseScorePair(biggestWin.score)?.[0] ?? 0))
+          (margin === biggestWin.margin && gf > biggestWinGf)
         ) {
-          biggestWin = {
-            opponent: m.opponent,
-            score: m.score,
-            venue: m.venue,
-            competition: m.competition,
-            date: m.date,
-            margin,
-          };
+          biggestWinGf = gf;
+          const { opponent, score, venue, competition, date } = m;
+          biggestWin = { opponent, score, venue, competition, date, margin };
         }
       }
     }
@@ -250,13 +277,7 @@ export function enrichChronicleChapter(
     recapReport &&
     recapReport.record.played > 0
   ) {
-    played = recapReport.record.played;
-    wins = recapReport.record.wins;
-    draws = recapReport.record.draws;
-    losses = recapReport.record.losses;
-    goalsFor = recapReport.record.goalsFor;
-    goalsAgainst = recapReport.record.goalsAgainst;
-    cleanSheets = recapReport.record.cleanSheets;
+    ({ played, wins, draws, losses, goalsFor, goalsAgainst, cleanSheets } = recapReport.record);
   }
 
   const ppg = played > 0 ? Math.round(((wins * 3 + draws) / played) * 100) / 100 : null;
@@ -270,68 +291,49 @@ export function enrichChronicleChapter(
         }
       : null;
 
-  // League position swing across earliest -> latest matched snapshot
   let leaguePositionSwing: ChronicleLeagueSwing | null = null;
-  if (
-    earliestSnap &&
-    latestSnap &&
-    earliestSnap.cacheKey !== latestSnap.cacheKey &&
-    typeof earliestSnap.leaguePosition === 'number' &&
-    earliestSnap.leaguePosition > 0 &&
-    typeof latestSnap.leaguePosition === 'number' &&
-    latestSnap.leaguePosition > 0
-  ) {
-    const delta = earliestSnap.leaguePosition - latestSnap.leaguePosition;
-    if (delta !== 0) {
-      leaguePositionSwing = {
-        from: earliestSnap.leaguePosition,
-        to: latestSnap.leaguePosition,
-        delta,
-      };
-    }
-  }
-
-  // Squad arrivals & departures across earliest -> latest matched snapshot (star ratings only)
   const arrivals: ChronicleTransferHighlight[] = [];
   const departures: ChronicleTransferHighlight[] = [];
+  let balanceChange: ChronicleBalanceChange | null = null;
+
   if (earliestSnap && latestSnap && earliestSnap.cacheKey !== latestSnap.cacheKey) {
+    const ePos = earliestSnap.leaguePosition;
+    const lPos = latestSnap.leaguePosition;
+    if (typeof ePos === 'number' && ePos > 0 && typeof lPos === 'number' && lPos > 0) {
+      const delta = ePos - lPos;
+      if (delta !== 0) leaguePositionSwing = { from: ePos, to: lPos, delta };
+    }
+
     const earlyUids = new Set(earliestSnap.players.map((p) => p.uid));
     const lateUids = new Set(latestSnap.players.map((p) => p.uid));
+    const byStars = (a: ChronicleTransferHighlight, b: ChronicleTransferHighlight) =>
+      Number.parseFloat(b.abilityStars) - Number.parseFloat(a.abilityStars);
     for (const p of latestSnap.players) {
-      if (!earlyUids.has(p.uid)) {
-        arrivals.push(toTransferHighlight(p, currencySymbol));
-      }
+      if (!earlyUids.has(p.uid)) arrivals.push(toTransferHighlight(p, currencySymbol));
     }
     for (const p of earliestSnap.players) {
-      if (!lateUids.has(p.uid)) {
-        departures.push(toTransferHighlight(p, currencySymbol));
-      }
+      if (!lateUids.has(p.uid)) departures.push(toTransferHighlight(p, currencySymbol));
     }
-    arrivals.sort((a, b) => Number.parseFloat(b.abilityStars) - Number.parseFloat(a.abilityStars));
-    departures.sort(
-      (a, b) => Number.parseFloat(b.abilityStars) - Number.parseFloat(a.abilityStars),
-    );
-  }
+    arrivals.sort(byStars);
+    departures.sort(byStars);
 
-  // Balance change across earliest -> latest matched snapshot
-  let balanceChange: ChronicleBalanceChange | null = null;
-  if (
-    earliestSnap &&
-    latestSnap &&
-    earliestSnap.cacheKey !== latestSnap.cacheKey &&
-    typeof earliestSnap.balanceNum === 'number' &&
-    Number.isFinite(earliestSnap.balanceNum) &&
-    typeof latestSnap.balanceNum === 'number' &&
-    Number.isFinite(latestSnap.balanceNum)
-  ) {
-    const delta = latestSnap.balanceNum - earliestSnap.balanceNum;
-    if (delta !== 0) {
-      balanceChange = {
-        from: earliestSnap.balanceNum,
-        to: latestSnap.balanceNum,
-        delta,
-        formattedDelta: formatSignedClubMoney(delta, currencySymbol),
-      };
+    const eBal = earliestSnap.balanceNum;
+    const lBal = latestSnap.balanceNum;
+    if (
+      typeof eBal === 'number' &&
+      Number.isFinite(eBal) &&
+      typeof lBal === 'number' &&
+      Number.isFinite(lBal)
+    ) {
+      const delta = lBal - eBal;
+      if (delta !== 0) {
+        balanceChange = {
+          from: eBal,
+          to: lBal,
+          delta,
+          formattedDelta: formatSignedClubMoney(delta, currencySymbol),
+        };
+      }
     }
   }
 
@@ -339,10 +341,9 @@ export function enrichChronicleChapter(
   const milestones: ChronicleMilestone[] = [];
   if (leaguePositionSwing) {
     const moved = Math.abs(leaguePositionSwing.delta);
-    const dir = leaguePositionSwing.delta > 0 ? 'Climbed' : 'Dropped';
     milestones.push({
       id: 'league_swing',
-      label: `${dir} ${moved} ${moved === 1 ? 'place' : 'places'} (${formatOrdinal(leaguePositionSwing.from)} to ${formatOrdinal(leaguePositionSwing.to)})`,
+      label: `${leaguePositionSwing.delta > 0 ? 'Climbed' : 'Dropped'} ${moved} ${moved === 1 ? 'place' : 'places'} (${formatOrdinal(leaguePositionSwing.from)} to ${formatOrdinal(leaguePositionSwing.to)})`,
       tone: leaguePositionSwing.delta > 0 ? 'emerald' : 'rose',
     });
   }
@@ -368,13 +369,14 @@ export function enrichChronicleChapter(
     });
   }
   if (arrivals.length > 0 || departures.length > 0) {
-    const parts: string[] = [];
-    if (arrivals.length > 0) {
-      parts.push(`${arrivals.length} ${arrivals.length === 1 ? 'Arrival' : 'Arrivals'}`);
-    }
-    if (departures.length > 0) {
-      parts.push(`${departures.length} ${departures.length === 1 ? 'Departure' : 'Departures'}`);
-    }
+    const parts = [
+      arrivals.length > 0
+        ? `${arrivals.length} ${arrivals.length === 1 ? 'Arrival' : 'Arrivals'}`
+        : '',
+      departures.length > 0
+        ? `${departures.length} ${departures.length === 1 ? 'Departure' : 'Departures'}`
+        : '',
+    ].filter(Boolean);
     milestones.push({
       id: 'squad_turnover',
       label: parts.join(' · '),
@@ -423,35 +425,24 @@ export function enrichChronicleChapter(
 
 export function enrichChronicleChapters(input: EnrichChronicleInput): EnrichedChronicleChapter[] {
   const currencySymbol = input.currencySymbol ?? DEFAULT_CURRENCY_SYMBOL;
-  const targetScope = normalizeChronicleClubScope(input.clubName);
-
-  const sameClubSnapshots = input.snapshots
-    .filter((snap) => normalizeChronicleClubScope(snap.clubName || '') === targetScope)
-    .sort((a, b) => {
-      const da = parseSaveDateMs(a.inGameDate);
-      const db = parseSaveDateMs(b.inGameDate);
-      if (da !== db) return da - db;
-      return a.capturedAt.localeCompare(b.capturedAt);
+  const indexed =
+    input.indexed ??
+    indexChronicleData(input.clubName ?? '', input.snapshots ?? [], input.matches ?? []);
+  return [...input.chapters]
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt))
+    .map((chapter) => {
+      const startMs = parseSaveDateMs(chapter.startDate);
+      const endMs = parseSaveDateMs(chapter.endDate);
+      return buildEnrichedChronicleChapter(
+        chapter,
+        sliceTimedEntriesByDateBounds(indexed.sameClubSnapshots, startMs, endMs),
+        sliceTimedEntriesByDateBounds(indexed.competitiveMatches, startMs, endMs),
+        startMs,
+        endMs,
+        input.recapReport,
+        currencySymbol,
+      );
     });
-
-  const competitiveMatches = input.matches
-    .filter((m) => classifyMatchEntryBucket(m, input.matches) !== 'friendly')
-    .sort((a, b) => parseSaveDateMs(a.date) - parseSaveDateMs(b.date));
-
-  const sortedChapters = [...input.chapters].sort((a, b) => {
-    if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
-    return a.createdAt.localeCompare(b.createdAt);
-  });
-
-  return sortedChapters.map((chapter) =>
-    enrichChronicleChapter(
-      chapter,
-      sameClubSnapshots,
-      competitiveMatches,
-      input.recapReport,
-      currencySymbol,
-    ),
-  );
 }
 
 export function createDraftChronicleChapter(params: {

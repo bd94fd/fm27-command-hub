@@ -242,4 +242,99 @@ describe('payloadCompactor', () => {
     assert.equal(tiny, '{}');
     assert.deepEqual(JSON.parse(tiny), {});
   });
+
+  it('R541: updates nested dot-path lengths accurately so Pass 3 drops largest remaining keys first', () => {
+    // Initially `match` is larger than `bigNotes`, but trimming `match.timeline` shrinks `match`
+    // below `bigNotes`. Pass 3 must therefore drop `bigNotes` before `match`.
+    const payload = {
+      clubName: 'KVV Zelzate',
+      match: {
+        id: 'm1',
+        timeline: Array.from({ length: 12 }, (_, i) => `Event ${i}: ${'T'.repeat(80)}`),
+      },
+      bigNotes: {
+        a: '1234567890123456789012345678901234567890',
+        b: '1234567890123456789012345678901234567890',
+        c: '1234567890123456789012345678901234567890',
+      },
+      smallTag: 'keep',
+    };
+
+    const compact = compactJsonPayload(payload, {
+      maxChars: 110,
+      preserveKeys: ['clubName'],
+      trimPriorityKeys: ['match.timeline'],
+    });
+    assert.ok(compact.length <= 110);
+    const parsed = JSON.parse(compact) as Record<string, unknown>;
+    assert.equal(parsed.clubName, 'KVV Zelzate');
+    assert.equal('bigNotes' in parsed, false, 'Pass 3 should drop largest remaining key first');
+    assert.equal('match' in parsed, true, 'Smaller trimmed parent key should be retained');
+    assert.equal(parsed.smallTag, 'keep');
+
+    // Deleting every droppable key (including down to the last key) handles comma removal accurately
+    const allDropped = compactJsonPayload(
+      {
+        a: 'A'.repeat(60),
+        b: 'B'.repeat(60),
+      },
+      { maxChars: 2 },
+    );
+    assert.equal(allDropped, '{}');
+  });
+
+  it('R541: preserves scalar keys in minimal fallback for circular inputs', () => {
+    const circular: Record<string, unknown> = {
+      clubName: 'KVV Zelzate',
+      totalSavesTracked: 5,
+    };
+    circular.self = circular;
+
+    const out = compactJsonPayload(circular, {
+      maxChars: 120,
+      preserveKeys: ['clubName', 'totalSavesTracked'],
+      trimPriorityKeys: ['self'],
+    });
+    assert.ok(out.length <= 120);
+    const parsed = JSON.parse(out) as Record<string, unknown>;
+    assert.equal(parsed.payloadTruncated, true);
+    assert.equal(parsed.clubName, 'KVV Zelzate');
+    assert.equal(parsed.totalSavesTracked, 5);
+  });
+
+  it('R541: avoids repeated full-object JSON.stringify calls during multi-pass compaction', () => {
+    const journey = buildRichJourneyPayload(30, 800);
+    const origStringify = JSON.stringify;
+    let fullObjectCalls = 0;
+
+    JSON.stringify = ((
+      value: unknown,
+      replacer?: Parameters<typeof JSON.stringify>[1],
+      space?: Parameters<typeof JSON.stringify>[2],
+    ) => {
+      if (
+        value !== null &&
+        typeof value === 'object' &&
+        !Array.isArray(value) &&
+        'clubName' in (value as Record<string, unknown>) &&
+        'leagueTableSnapshot' in (value as Record<string, unknown>)
+      ) {
+        fullObjectCalls += 1;
+      }
+      return origStringify(value, replacer as never, space);
+    }) as typeof JSON.stringify;
+
+    try {
+      const compact = compactJourneySummaryPayload(journey, 4_000);
+      assert.ok(compact.length <= 4_000);
+      assert.doesNotThrow(() => JSON.parse(compact));
+      // One call for initial length check + one call for final serialization once within budget
+      assert.ok(
+        fullObjectCalls <= 2,
+        `Expected at most 2 full-object JSON.stringify calls, got ${fullObjectCalls}`,
+      );
+    } finally {
+      JSON.stringify = origStringify;
+    }
+  });
 });

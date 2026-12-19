@@ -1436,4 +1436,91 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
       resetCrossTabSyncForTests();
     }
   });
+
+  test('R541: draft title/body edits update display and live export while date edits refresh milestones', async () => {
+    const ch1: ChronicleChapter = {
+      id: 'ch-r541',
+      clubScope: 'ajax',
+      title: 'Autumn Surge',
+      kicker: '2026/27',
+      pullQuote: '',
+      body: 'Initial notes',
+      startDate: '01/08/2026',
+      endDate: '30/09/2026',
+      sortOrder: 0,
+      createdAt: '2026-08-01T10:00:00.000Z',
+      updatedAt: '2026-08-01T10:00:00.000Z',
+    };
+    const matches: MatchLogEntry[] = [
+      makeMatch({ id: 'm1', date: '15/09/2026', opponent: 'NEC', score: '5-0', result: 'W' }),
+      makeMatch({ id: 'm2', date: '20/11/2026', opponent: 'PSV', score: '6-0', result: 'W' }),
+    ];
+
+    const exportedMarkdown: string[] = [];
+    const origCreateObjectURLForTest = URL.createObjectURL;
+    URL.createObjectURL = ((blob: Blob) => {
+      void blob.text().then((txt) => exportedMarkdown.push(txt));
+      return 'blob:r541-draft-export';
+    }) as typeof URL.createObjectURL;
+
+    restoreDb = installInMemoryChronicleDb([ch1], []);
+    try {
+      render(
+        <WorkspaceSessionProvider isDemoMode={false} clubKey="club:ajax" sessionResetNonce={1}>
+          <SaveChroniclePanel
+            clubName="Ajax"
+            saveDate="30/11/2026"
+            players={[makePlayer()]}
+            matches={matches}
+            refreshToken="r541-draft"
+          />
+        </WorkspaceSessionProvider>,
+      );
+
+      await waitFor(() => {
+        assert.equal((screen.getByLabelText('Title') as HTMLInputElement).value, 'Autumn Surge');
+        assert.ok(screen.getByText(/Biggest Win 5-0 vs NEC/i));
+      });
+
+      // Edit title and body without saving: display and live export must reflect unsaved draft
+      fireEvent.change(screen.getByLabelText('Title'), {
+        target: { value: 'Autumn Surge — Draft Title' },
+      });
+      fireEvent.change(screen.getByLabelText('Narrative'), {
+        target: { value: 'Unsaved tactical reflection body' },
+      });
+
+      await waitFor(() => {
+        const heading = screen.getByRole('heading', { level: 3, name: /Chapter Editor/i });
+        assert.match(heading.textContent ?? '', /Autumn Surge — Draft Title/);
+        assert.ok(screen.getByText(/Biggest Win 5-0 vs NEC/i));
+      });
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Export Markdown/i }));
+        await harness.flushMicrotasks(8);
+      });
+      await waitFor(() => {
+        assert.ok(
+          exportedMarkdown.some(
+            (md) =>
+              md.includes('Autumn Surge — Draft Title') &&
+              md.includes('Unsaved tactical reflection body'),
+          ),
+          'Live Markdown export must include unsaved draft title and body',
+        );
+      });
+
+      // Now extend End Date to include the 6-0 PSV win: milestones must refresh live
+      fireEvent.change(screen.getByLabelText('End Date'), {
+        target: { value: '30/11/2026' },
+      });
+
+      await waitFor(() => {
+        assert.ok(screen.getByText(/Biggest Win 6-0 vs PSV/i));
+      });
+    } finally {
+      URL.createObjectURL = origCreateObjectURLForTest;
+    }
+  });
 });

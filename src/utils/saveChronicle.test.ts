@@ -601,3 +601,120 @@ test('R370: HTML exports escape malicious strings, stay offline self-contained, 
   });
   assert.match(csv, /Chapter,Kicker,Date Range/);
 });
+
+test('R541: binary-search date slicing handles exact boundaries, open bounds, inverted ranges, unparseable dates, and snapshot tie-breaking', () => {
+  const snapInvalid = {
+    ...createSaveHistoryPoint({
+      saveName: 'ajax_invalid.fm',
+      inGameDate: 'not-a-date',
+      clubName: 'Ajax',
+      leaguePosition: 10,
+      players: [makePlayer({ uid: 1001 })],
+    }),
+    capturedAt: '2026-07-01T00:00:00Z',
+  };
+  const snapSameDayLate = {
+    ...createSaveHistoryPoint({
+      saveName: 'ajax_aug_late.fm',
+      inGameDate: '01/08/2026',
+      clubName: 'Ajax',
+      leaguePosition: 4,
+      balanceNum: 15_000_000,
+      players: [makePlayer({ uid: 1001 }), makePlayer({ uid: 1002, name: 'Late Arrival' })],
+    }),
+    capturedAt: '2026-08-01T20:00:00Z',
+  };
+  const snapSameDayEarly = {
+    ...createSaveHistoryPoint({
+      saveName: 'ajax_aug_early.fm',
+      inGameDate: '01/08/2026',
+      clubName: 'Ajax',
+      leaguePosition: 8,
+      balanceNum: 10_000_000,
+      players: [makePlayer({ uid: 1001 })],
+    }),
+    capturedAt: '2026-08-01T08:00:00Z',
+  };
+  const snapSep = {
+    ...createSaveHistoryPoint({
+      saveName: 'ajax_sep.fm',
+      inGameDate: '15/09/2026',
+      clubName: 'Ajax',
+      leaguePosition: 2,
+      balanceNum: 20_000_000,
+      players: [makePlayer({ uid: 1001 }), makePlayer({ uid: 1002, name: 'Late Arrival' })],
+    }),
+    capturedAt: '2026-09-15T12:00:00Z',
+  };
+
+  const matches: MatchLogEntry[] = [
+    makeMatch({ id: 'm-invalid', date: 'unknown', opponent: 'Unknown FC', score: '1-0' }),
+    makeMatch({ id: 'm-aug', date: '01/08/2026', opponent: 'Aug FC', score: '2-0' }),
+    makeMatch({ id: 'm-sep', date: '15/09/2026', opponent: 'Sep FC', score: '3-0' }),
+    makeMatch({ id: 'm-oct', date: '20/10/2026', opponent: 'Oct FC', score: '4-0' }),
+  ];
+
+  const makeChapter = (
+    id: string,
+    startDate: string,
+    endDate: string,
+    sortOrder: number,
+  ): ChronicleChapter => ({
+    id,
+    clubScope: 'ajax',
+    title: id,
+    kicker: id,
+    pullQuote: '',
+    body: '',
+    startDate,
+    endDate,
+    sortOrder,
+    createdAt: `2026-08-0${sortOrder + 1}T00:00:00Z`,
+    updatedAt: `2026-08-0${sortOrder + 1}T00:00:00Z`,
+  });
+
+  const chapters: ChronicleChapter[] = [
+    makeChapter('exact-single-day', '01/08/2026', '01/08/2026', 0),
+    makeChapter('open-both', '', '', 1),
+    makeChapter('open-end', '15/09/2026', '', 2),
+    makeChapter('open-start', '', '15/09/2026', 3),
+    makeChapter('inverted', '20/10/2026', '01/08/2026', 4),
+  ];
+
+  const enriched = enrichChronicleChapters({
+    clubName: 'Ajax',
+    chapters,
+    snapshots: [snapSep, snapSameDayLate, snapInvalid, snapSameDayEarly],
+    matches,
+    currencySymbol: '€',
+  });
+
+  const byId = new Map(enriched.map((e) => [e.chapter.id, e]));
+
+  // Exact single-day range includes both same-day snapshots ordered by capturedAt (8th -> 4th = +4)
+  const exact = byId.get('exact-single-day')!;
+  assert.equal(exact.snapshotCount, 2);
+  assert.deepEqual(exact.leaguePositionSwing, { from: 8, to: 4, delta: 4 });
+  assert.equal(exact.record.played, 1);
+  assert.equal(exact.biggestWin?.opponent, 'Aug FC');
+
+  // Open-both includes unparseable date entries too (all 4 snapshots, all 4 matches)
+  const openBoth = byId.get('open-both')!;
+  assert.equal(openBoth.snapshotCount, 4);
+  assert.equal(openBoth.record.played, 4);
+
+  // Open-end (startDate set, endDate empty) excludes unparseable dates
+  const openEnd = byId.get('open-end')!;
+  assert.equal(openEnd.snapshotCount, 1);
+  assert.equal(openEnd.record.played, 2);
+
+  // Open-start (startDate empty, endDate set) excludes unparseable dates
+  const openStart = byId.get('open-start')!;
+  assert.equal(openStart.snapshotCount, 3);
+  assert.equal(openStart.record.played, 2);
+
+  // Inverted range returns empty slices
+  const inverted = byId.get('inverted')!;
+  assert.equal(inverted.snapshotCount, 0);
+  assert.equal(inverted.record.played, 0);
+});
