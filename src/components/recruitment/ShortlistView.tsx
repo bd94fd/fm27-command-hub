@@ -1091,6 +1091,23 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     [filteredItems, visibleLimit],
   );
 
+  const [customVisibleLimit, setCustomVisibleLimit] = useState(SHORTLIST_PAGE_SIZE);
+  useEffect(() => {
+    setCustomVisibleLimit(SHORTLIST_PAGE_SIZE);
+  }, [
+    activeCustomShortlist?.id,
+    posFilter,
+    deferredSearch,
+    sortBy,
+    sortDir,
+    advancedFilters,
+    showUnavailableTargets,
+  ]);
+  const visibleCustomListEntries = useMemo(
+    () => takeLeadingWindow(customListEntries, customVisibleLimit),
+    [customListEntries, customVisibleLimit],
+  );
+
   const quickCounts = useMemo(
     () => ({
       ...countShortlistQuickFilters(visibleSourceItems),
@@ -1719,291 +1736,338 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                 />
               )
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-2.5 sm:gap-3">
-                {customListEntries.map(({ entryId, advice, player }) => {
-                  const isCardSelected = selection.isSelected(entryId);
-                  if (advice) {
-                    const { target } = advice;
-                    const inCompareTray = compareTrayUidSet.has(String(target.uid));
-                    const customQuote = agentQuotes[String(target.uid)] ?? null;
-                    const customUnavailableReason = getShortlistUnavailableReason(
-                      target,
-                      customQuote,
-                    );
-                    const customDiffBadges = watchlistDiff?.changesByUid[target.uid]?.badges ?? [];
-                    const linkedCase =
-                      casesByPlayerKey.get(String(target.uid)) ??
-                      casesByPlayerKey.get(target.name.trim().toLowerCase()) ??
-                      null;
-                    return (
-                      <article
-                        key={entryId}
-                        className={`relative rounded-xl border p-3 sm:p-4 space-y-2.5 text-left transition ${
-                          customUnavailableReason ? 'opacity-75 ' : ''
-                        }${
-                          isCardSelected
-                            ? 'border-emerald-500/70 bg-slate-900/70'
-                            : 'border-slate-800 bg-slate-900/70 hover:border-emerald-400/60'
-                        }`}
-                      >
-                        <div className="space-y-1.5">
-                          <div className="flex flex-wrap items-start gap-2 min-w-0">
-                            <label className="relative z-10 inline-flex items-center justify-center min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] -ml-1.5 -mt-1.5 shrink-0 cursor-pointer">
-                              <input
-                                type="checkbox"
-                                checked={isCardSelected}
-                                onChange={() => selection.toggle(entryId)}
-                                aria-label={`Select ${target.name}`}
-                                className="h-4 w-4 rounded-md border-slate-600 bg-slate-950 text-emerald-500 focus:ring-2 focus:ring-emerald-500 cursor-pointer"
-                              />
-                            </label>
-                            <div className="min-w-[8rem] flex-1">
-                              <SectionHeading level={3} scale="card" className="text-white">
-                                <button
-                                  type="button"
-                                  onClick={() => handleOpenTargetCard(target)}
-                                  className="block max-w-full leading-snug break-words text-left rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 after:content-[''] after:absolute after:inset-0"
-                                >
-                                  {target.name}
-                                </button>
-                              </SectionHeading>
-                              <p className="type-body text-slate-400 truncate">
-                                {formatAge(target.age)}y · {formatNation(target.nationality)} ·{' '}
-                                <span className="font-mono font-semibold text-emerald-300">
-                                  {target.primaryPosition}
-                                </span>{' '}
-                                · {target.currentClub || 'Free Agent'}
-                              </p>
-                            </div>
-                          </div>
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <StatusBadge
-                              tone={getShortlistTierTone(advice.badgeTone)}
-                              className="font-bold"
-                            >
-                              {advice.tierLabel}
-                            </StatusBadge>
-                            {target.transferValueState === 'capped' && (
-                              <StatusBadge tone="warning">Not For Sale</StatusBadge>
-                            )}
-                            {customDiffBadges.map((badge, idx) => (
-                              <StatusBadge key={`${badge.kind}-${idx}`} tone={badge.tone}>
-                                {badge.label}
-                              </StatusBadge>
-                            ))}
-                          </div>
-                        </div>
-
-                        <div className="surface-strip grid grid-cols-2 divide-x divide-slate-800/80 text-xs">
-                          <div className="px-3 py-2 min-w-0">
-                            <div className="type-label text-slate-400 truncate">FM27 Role Fit</div>
-                            <div className="mt-0.5 font-semibold text-emerald-300 truncate">
-                              {advice.ipRoleFitPct}% · {advice.bestIpRole}
-                            </div>
-                          </div>
-                          <div className="px-3 py-2 min-w-0">
-                            <div className="type-label text-slate-400 truncate">Deal / Fee</div>
-                            <div className="mt-0.5 font-mono text-xs font-semibold text-slate-200 truncate">
-                              {advice.budget.feeLabel}
-                            </div>
-                          </div>
-                        </div>
-
-                        {linkedCase && (onUpdateCase || onDeleteCase) && (
-                          <div className="relative z-10 flex items-center justify-between gap-2 surface-strip px-3 py-1.5">
-                            <span className="text-xs text-slate-300 truncate">
-                              Case: <strong className="text-emerald-300">{linkedCase.stage}</strong>
-                            </span>
-                            <div className="flex items-center gap-1 shrink-0">
-                              {onUpdateCase &&
-                                linkedCase.stage !== 'Bid Submitted' &&
-                                linkedCase.stage !== 'Contract Talks' &&
-                                linkedCase.stage !== 'Agreed' && (
+              <>
+                <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-2.5 sm:gap-3">
+                  {visibleCustomListEntries.map(({ entryId, advice, player }) => {
+                    const isCardSelected = selection.isSelected(entryId);
+                    if (advice) {
+                      const { target } = advice;
+                      const inCompareTray = compareTrayUidSet.has(String(target.uid));
+                      const customQuote = agentQuotes[String(target.uid)] ?? null;
+                      const customUnavailableReason = getShortlistUnavailableReason(
+                        target,
+                        customQuote,
+                      );
+                      const customDiffBadges =
+                        watchlistDiff?.changesByUid[target.uid]?.badges ?? [];
+                      const linkedCase =
+                        casesByPlayerKey.get(String(target.uid)) ??
+                        casesByPlayerKey.get(target.name.trim().toLowerCase()) ??
+                        null;
+                      return (
+                        <article
+                          key={entryId}
+                          className={`relative rounded-xl border p-3 sm:p-4 space-y-2.5 text-left transition ${
+                            customUnavailableReason ? 'opacity-75 ' : ''
+                          }${
+                            isCardSelected
+                              ? 'border-emerald-500/70 bg-slate-900/70'
+                              : 'border-slate-800 bg-slate-900/70 hover:border-emerald-400/60'
+                          }`}
+                        >
+                          <div className="space-y-1.5">
+                            <div className="flex flex-wrap items-start gap-2 min-w-0">
+                              <label className="relative z-10 inline-flex items-center justify-center min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] -ml-1.5 -mt-1.5 shrink-0 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={isCardSelected}
+                                  onChange={() => selection.toggle(entryId)}
+                                  aria-label={`Select ${target.name}`}
+                                  className="h-4 w-4 rounded-md border-slate-600 bg-slate-950 text-emerald-500 focus:ring-2 focus:ring-emerald-500 cursor-pointer"
+                                />
+                              </label>
+                              <div className="min-w-[8rem] flex-1">
+                                <SectionHeading level={3} scale="card" className="text-white">
                                   <button
                                     type="button"
-                                    onClick={() =>
-                                      onUpdateCase(linkedCase.id, { stage: 'Bid Submitted' })
-                                    }
-                                    className="min-h-[44px] desktop-shell:min-h-[36px] px-2 rounded-md border border-slate-700 bg-slate-800/70 text-xs font-medium text-slate-200 hover:text-white cursor-pointer"
+                                    onClick={() => handleOpenTargetCard(target)}
+                                    className="block max-w-full leading-snug break-words text-left rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 after:content-[''] after:absolute after:inset-0"
                                   >
-                                    Advance
+                                    {target.name}
                                   </button>
-                                )}
-                              {onDeleteCase && (
-                                <button
-                                  type="button"
-                                  aria-label={`Delete recruitment case for ${target.name}`}
-                                  onClick={() => onDeleteCase(linkedCase.id)}
-                                  className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] inline-flex items-center justify-center rounded-md text-slate-400 hover:text-rose-300 hover:bg-slate-800 cursor-pointer"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                                </button>
+                                </SectionHeading>
+                                <p className="type-body text-slate-400 truncate">
+                                  {formatAge(target.age)}y · {formatNation(target.nationality)} ·{' '}
+                                  <span className="font-mono font-semibold text-emerald-300">
+                                    {target.primaryPosition}
+                                  </span>{' '}
+                                  · {target.currentClub || 'Free Agent'}
+                                </p>
+                              </div>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <StatusBadge
+                                tone={getShortlistTierTone(advice.badgeTone)}
+                                className="font-bold"
+                              >
+                                {advice.tierLabel}
+                              </StatusBadge>
+                              {target.transferValueState === 'capped' && (
+                                <StatusBadge tone="warning">Not For Sale</StatusBadge>
                               )}
+                              {customDiffBadges.map((badge, idx) => (
+                                <StatusBadge key={`${badge.kind}-${idx}`} tone={badge.tone}>
+                                  {badge.label}
+                                </StatusBadge>
+                              ))}
                             </div>
                           </div>
-                        )}
 
-                        <div className="relative z-10 grid grid-cols-3 gap-1.5 pt-1 border-t border-slate-800/80">
-                          <ToggleButton
-                            pressed={inCompareTray}
-                            aria-label={`Tray for ${target.name}`}
-                            onClick={() => handleToggleCompareTray(target)}
-                            className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg border px-2 py-1 text-xs font-semibold transition cursor-pointer ${
-                              inCompareTray
-                                ? 'bg-amber-500/25 border-amber-400/60 text-amber-200'
-                                : 'bg-slate-800/70 hover:bg-slate-800 border-slate-700 text-slate-300'
-                            }`}
-                          >
-                            {inCompareTray ? 'In Tray' : '+ Tray'}
-                          </ToggleButton>
-                          <button
-                            type="button"
-                            onClick={() => setCompareTarget(target)}
-                            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 px-2 py-1 text-xs font-semibold text-sky-300 transition cursor-pointer"
-                          >
-                            <GitCompare className="h-3 w-3 shrink-0" aria-hidden="true" />
-                            <span>Compare</span>
-                          </button>
-                          {onRemoveFromShortlist && (
+                          <div className="surface-strip grid grid-cols-2 divide-x divide-slate-800/80 text-xs">
+                            <div className="px-3 py-2 min-w-0">
+                              <div className="type-label text-slate-400 truncate">
+                                FM27 Role Fit
+                              </div>
+                              <div className="mt-0.5 font-semibold text-emerald-300 truncate">
+                                {advice.ipRoleFitPct}% · {advice.bestIpRole}
+                              </div>
+                            </div>
+                            <div className="px-3 py-2 min-w-0">
+                              <div className="type-label text-slate-400 truncate">Deal / Fee</div>
+                              <div className="mt-0.5 font-mono text-xs font-semibold text-slate-200 truncate">
+                                {advice.budget.feeLabel}
+                              </div>
+                            </div>
+                          </div>
+
+                          {linkedCase && (onUpdateCase || onDeleteCase) && (
+                            <div className="relative z-10 flex items-center justify-between gap-2 surface-strip px-3 py-1.5">
+                              <span className="text-xs text-slate-300 truncate">
+                                Case:{' '}
+                                <strong className="text-emerald-300">{linkedCase.stage}</strong>
+                              </span>
+                              <div className="flex items-center gap-1 shrink-0">
+                                {onUpdateCase &&
+                                  linkedCase.stage !== 'Bid Submitted' &&
+                                  linkedCase.stage !== 'Contract Talks' &&
+                                  linkedCase.stage !== 'Agreed' && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        onUpdateCase(linkedCase.id, { stage: 'Bid Submitted' })
+                                      }
+                                      className="min-h-[44px] desktop-shell:min-h-[36px] px-2 rounded-md border border-slate-700 bg-slate-800/70 text-xs font-medium text-slate-200 hover:text-white cursor-pointer"
+                                    >
+                                      Advance
+                                    </button>
+                                  )}
+                                {onDeleteCase && (
+                                  <button
+                                    type="button"
+                                    aria-label={`Delete recruitment case for ${target.name}`}
+                                    onClick={() => onDeleteCase(linkedCase.id)}
+                                    className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] inline-flex items-center justify-center rounded-md text-slate-400 hover:text-rose-300 hover:bg-slate-800 cursor-pointer"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          )}
+
+                          <div className="relative z-10 grid grid-cols-3 gap-1.5 pt-1 border-t border-slate-800/80">
+                            <ToggleButton
+                              pressed={inCompareTray}
+                              aria-label={`Tray for ${target.name}`}
+                              onClick={() => handleToggleCompareTray(target)}
+                              className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg border px-2 py-1 text-xs font-semibold transition cursor-pointer ${
+                                inCompareTray
+                                  ? 'bg-amber-500/25 border-amber-400/60 text-amber-200'
+                                  : 'bg-slate-800/70 hover:bg-slate-800 border-slate-700 text-slate-300'
+                              }`}
+                            >
+                              {inCompareTray ? 'In Tray' : '+ Tray'}
+                            </ToggleButton>
                             <button
                               type="button"
-                              onClick={() =>
-                                onRemoveFromShortlist(activeCustomShortlist.id, entryId)
-                              }
-                              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 px-2 py-1 text-xs font-semibold text-rose-200 transition cursor-pointer"
+                              onClick={() => setCompareTarget(target)}
+                              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 px-2 py-1 text-xs font-semibold text-sky-300 transition cursor-pointer"
                             >
-                              <Trash2 className="h-3 w-3 shrink-0" aria-hidden="true" />
-                              <span>Remove</span>
+                              <GitCompare className="h-3 w-3 shrink-0" aria-hidden="true" />
+                              <span>Compare</span>
                             </button>
-                          )}
-                        </div>
-                      </article>
-                    );
-                  }
+                            {onRemoveFromShortlist && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onRemoveFromShortlist(activeCustomShortlist.id, entryId)
+                                }
+                                className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 px-2 py-1 text-xs font-semibold text-rose-200 transition cursor-pointer"
+                              >
+                                <Trash2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                <span>Remove</span>
+                              </button>
+                            )}
+                          </div>
+                        </article>
+                      );
+                    }
 
-                  if (player) {
-                    const compareTarget = buildCompareTargetFromSquadPlayer(player, clubName);
-                    const inCompareTray = compareTrayUidSet.has(String(compareTarget.uid));
+                    if (player) {
+                      const compareTarget = buildCompareTargetFromSquadPlayer(player, clubName);
+                      const inCompareTray = compareTrayUidSet.has(String(compareTarget.uid));
+                      return (
+                        <article
+                          key={entryId}
+                          className={`relative rounded-xl border p-3 sm:p-4 space-y-2.5 text-left transition ${
+                            isCardSelected
+                              ? 'border-emerald-500/70 bg-slate-900/70'
+                              : 'border-slate-800 bg-slate-900/70 hover:border-emerald-400/60'
+                          }`}
+                        >
+                          <div className="space-y-1.5">
+                            <div className="flex flex-wrap items-start gap-2 min-w-0">
+                              <label className="relative z-10 inline-flex items-center justify-center min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] -ml-1.5 -mt-1.5 shrink-0 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={isCardSelected}
+                                  onChange={() => selection.toggle(entryId)}
+                                  aria-label={`Select ${player.name}`}
+                                  className="h-4 w-4 rounded-md border-slate-600 bg-slate-950 text-emerald-500 focus:ring-2 focus:ring-emerald-500 cursor-pointer"
+                                />
+                              </label>
+                              <div className="min-w-[8rem] flex-1">
+                                <SectionHeading level={3} scale="card" className="text-white">
+                                  <button
+                                    type="button"
+                                    onClick={() => onSelectPlayer?.(player)}
+                                    className="block max-w-full leading-snug break-words text-left rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 after:content-[''] after:absolute after:inset-0"
+                                  >
+                                    {player.name}
+                                  </button>
+                                </SectionHeading>
+                                <p className="type-body text-slate-400 truncate">
+                                  {formatAge(player.age)}y · {formatNation(player.nation)} ·{' '}
+                                  <span className="font-mono font-semibold text-emerald-300">
+                                    {player.position}
+                                  </span>{' '}
+                                  · {clubName || 'Managed Squad'}
+                                </p>
+                              </div>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <StatusBadge tone="neutral" className="font-bold">
+                                {player.status || 'Squad'}
+                              </StatusBadge>
+                            </div>
+                          </div>
+
+                          <div className="surface-strip grid grid-cols-2 divide-x divide-slate-800/80 text-xs">
+                            <div className="px-3 py-2 min-w-0">
+                              <div className="type-label text-slate-400 truncate">FM27 Role</div>
+                              <div className="mt-0.5 font-semibold text-emerald-300 truncate">
+                                {player.ipRole || MISSING_VALUE}
+                              </div>
+                            </div>
+                            <div className="px-3 py-2 min-w-0">
+                              <div className="type-label text-slate-400 truncate">
+                                Wage / Contract
+                              </div>
+                              <div className="mt-0.5 font-mono text-xs font-semibold tabular-nums text-amber-300 truncate">
+                                {player.wagePw > 0
+                                  ? formatExactWeeklyWage(player.wagePw, currencySymbol)
+                                  : MISSING_VALUE}{' '}
+                                · {formatDisplayDate(player.expires)}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="relative z-10 grid grid-cols-2 gap-1.5 pt-1 border-t border-slate-800/80">
+                            <ToggleButton
+                              pressed={inCompareTray}
+                              aria-label={`Tray for ${player.name}`}
+                              onClick={() => handleToggleCompareTray(compareTarget)}
+                              className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg border px-2 py-1 text-xs font-semibold transition cursor-pointer ${
+                                inCompareTray
+                                  ? 'bg-amber-500/25 border-amber-400/60 text-amber-200'
+                                  : 'bg-slate-800/70 hover:bg-slate-800 border-slate-700 text-slate-300'
+                              }`}
+                            >
+                              {inCompareTray ? 'In Tray' : '+ Tray'}
+                            </ToggleButton>
+                            {onRemoveFromShortlist && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onRemoveFromShortlist(activeCustomShortlist.id, entryId)
+                                }
+                                className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 px-2 py-1 text-xs font-semibold text-rose-200 transition cursor-pointer"
+                              >
+                                <Trash2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                <span>Remove</span>
+                              </button>
+                            )}
+                          </div>
+                        </article>
+                      );
+                    }
+
                     return (
                       <article
                         key={entryId}
-                        className={`relative rounded-xl border p-3 sm:p-4 space-y-2.5 text-left transition ${
-                          isCardSelected
-                            ? 'border-emerald-500/70 bg-slate-900/70'
-                            : 'border-slate-800 bg-slate-900/70 hover:border-emerald-400/60'
-                        }`}
+                        className="relative surface-elevated rounded-xl p-4 flex items-center justify-between gap-2"
                       >
-                        <div className="space-y-1.5">
-                          <div className="flex flex-wrap items-start gap-2 min-w-0">
-                            <label className="relative z-10 inline-flex items-center justify-center min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] -ml-1.5 -mt-1.5 shrink-0 cursor-pointer">
-                              <input
-                                type="checkbox"
-                                checked={isCardSelected}
-                                onChange={() => selection.toggle(entryId)}
-                                aria-label={`Select ${player.name}`}
-                                className="h-4 w-4 rounded-md border-slate-600 bg-slate-950 text-emerald-500 focus:ring-2 focus:ring-emerald-500 cursor-pointer"
-                              />
-                            </label>
-                            <div className="min-w-[8rem] flex-1">
-                              <SectionHeading level={3} scale="card" className="text-white">
-                                <button
-                                  type="button"
-                                  onClick={() => onSelectPlayer?.(player)}
-                                  className="block max-w-full leading-snug break-words text-left rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 after:content-[''] after:absolute after:inset-0"
-                                >
-                                  {player.name}
-                                </button>
-                              </SectionHeading>
-                              <p className="type-body text-slate-400 truncate">
-                                {formatAge(player.age)}y · {formatNation(player.nation)} ·{' '}
-                                <span className="font-mono font-semibold text-emerald-300">
-                                  {player.position}
-                                </span>{' '}
-                                · {clubName || 'Managed Squad'}
-                              </p>
-                            </div>
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold text-slate-200 truncate">
+                            Saved Player ({entryId})
                           </div>
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <StatusBadge tone="neutral" className="font-bold">
-                              {player.status || 'Squad'}
-                            </StatusBadge>
-                          </div>
+                          <p className="type-body text-slate-400">
+                            Not present in the current save.
+                          </p>
                         </div>
-
-                        <div className="surface-strip grid grid-cols-2 divide-x divide-slate-800/80 text-xs">
-                          <div className="px-3 py-2 min-w-0">
-                            <div className="type-label text-slate-400 truncate">FM27 Role</div>
-                            <div className="mt-0.5 font-semibold text-emerald-300 truncate">
-                              {player.ipRole || MISSING_VALUE}
-                            </div>
-                          </div>
-                          <div className="px-3 py-2 min-w-0">
-                            <div className="type-label text-slate-400 truncate">
-                              Wage / Contract
-                            </div>
-                            <div className="mt-0.5 font-mono text-xs font-semibold tabular-nums text-amber-300 truncate">
-                              {player.wagePw > 0
-                                ? formatExactWeeklyWage(player.wagePw, currencySymbol)
-                                : MISSING_VALUE}{' '}
-                              · {formatDisplayDate(player.expires)}
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="relative z-10 grid grid-cols-2 gap-1.5 pt-1 border-t border-slate-800/80">
-                          <ToggleButton
-                            pressed={inCompareTray}
-                            aria-label={`Tray for ${player.name}`}
-                            onClick={() => handleToggleCompareTray(compareTarget)}
-                            className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg border px-2 py-1 text-xs font-semibold transition cursor-pointer ${
-                              inCompareTray
-                                ? 'bg-amber-500/25 border-amber-400/60 text-amber-200'
-                                : 'bg-slate-800/70 hover:bg-slate-800 border-slate-700 text-slate-300'
-                            }`}
+                        {onRemoveFromShortlist && (
+                          <button
+                            type="button"
+                            onClick={() => onRemoveFromShortlist(activeCustomShortlist.id, entryId)}
+                            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 rounded-lg border border-rose-500/35 bg-rose-500/15 px-3 py-1 text-xs font-semibold text-rose-200 cursor-pointer shrink-0"
                           >
-                            {inCompareTray ? 'In Tray' : '+ Tray'}
-                          </ToggleButton>
-                          {onRemoveFromShortlist && (
+                            Remove
+                          </button>
+                        )}
+                      </article>
+                    );
+                  })}
+                </div>
+                {customListEntries.length > visibleCustomListEntries.length &&
+                  (() => {
+                    const remaining = customListEntries.length - visibleCustomListEntries.length;
+                    const nextStep = Math.min(SHORTLIST_PAGE_SIZE, remaining);
+                    return (
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <span className="type-meta text-slate-400">
+                          Showing {visibleCustomListEntries.length} of {customListEntries.length}{' '}
+                          shortlisted players
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setCustomVisibleLimit((prev) =>
+                                nextWindowLimit(
+                                  prev,
+                                  SHORTLIST_PAGE_SIZE,
+                                  customListEntries.length,
+                                ),
+                              )
+                            }
+                            className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg text-xs font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer transition"
+                          >
+                            Show {nextStep} More
+                          </button>
+                          {remaining > SHORTLIST_PAGE_SIZE && (
                             <button
                               type="button"
-                              onClick={() =>
-                                onRemoveFromShortlist(activeCustomShortlist.id, entryId)
-                              }
-                              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 px-2 py-1 text-xs font-semibold text-rose-200 transition cursor-pointer"
+                              onClick={() => setCustomVisibleLimit(customListEntries.length)}
+                              className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg text-xs font-semibold bg-emerald-600/15 text-emerald-200 border border-emerald-500/30 hover:bg-emerald-600/25 cursor-pointer transition"
                             >
-                              <Trash2 className="h-3 w-3 shrink-0" aria-hidden="true" />
-                              <span>Remove</span>
+                              Show All ({customListEntries.length})
                             </button>
                           )}
                         </div>
-                      </article>
-                    );
-                  }
-
-                  return (
-                    <article
-                      key={entryId}
-                      className="relative surface-elevated rounded-xl p-4 flex items-center justify-between gap-2"
-                    >
-                      <div className="min-w-0">
-                        <div className="text-xs font-semibold text-slate-200 truncate">
-                          Saved Player ({entryId})
-                        </div>
-                        <p className="type-body text-slate-400">Not present in the current save.</p>
                       </div>
-                      {onRemoveFromShortlist && (
-                        <button
-                          type="button"
-                          onClick={() => onRemoveFromShortlist(activeCustomShortlist.id, entryId)}
-                          className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 rounded-lg border border-rose-500/35 bg-rose-500/15 px-3 py-1 text-xs font-semibold text-rose-200 cursor-pointer shrink-0"
-                        >
-                          Remove
-                        </button>
-                      )}
-                    </article>
-                  );
-                })}
-              </div>
+                    );
+                  })()}
+              </>
             )}
           </>
         )

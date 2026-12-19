@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import {
   createComponentTestHarness,
+  fireEvent,
   render,
   screen,
   type ComponentTestHarness,
@@ -172,5 +173,72 @@ describe('StaffDirectory hook stability and state transition tests', () => {
     const firstRowCells = table.querySelectorAll('tbody tr:first-child td');
     assert.ok(firstRowCells.length >= 4);
     assert.match(firstRowCells[3].className, /\btabular-nums\b/);
+  });
+
+  test('R542: windows desktop StaffDirectory rows in DataTable with Show More / Show All, resets on search/filter/sort, and preserves table semantics', () => {
+    const largeStaff: StaffRecord[] = Array.from({ length: 60 }, (_, idx) =>
+      makeStaff({
+        id: `staff-large-${idx + 1}`,
+        name: `Backroom Staff ${String(idx + 1).padStart(2, '0')}`,
+        role: idx % 2 === 0 ? 'Coach' : 'Scout',
+        wagePw: 1000 + idx * 50,
+      }),
+    );
+
+    render(
+      <StaffDirectory
+        staff={largeStaff}
+        clubName="FC Northbridge"
+        saveDate="14/03/2027"
+        onSelectStaff={() => {}}
+      />,
+    );
+
+    const region = harness.window.document.querySelector('[data-scrollable-table-region="true"]');
+    assert.ok(region, 'Expected ScrollableTableRegion wrapper around desktop StaffDirectory table');
+    const table = region.querySelector('table');
+    assert.ok(table, 'Expected semantic <table> inside ScrollableTableRegion');
+    const caption = table.querySelector('caption.sr-only');
+    assert.ok(caption, 'Expected sr-only caption inside StaffDirectory table');
+    const headers = Array.from(table.querySelectorAll('thead th'));
+    assert.ok(headers.length >= 6);
+    for (const th of headers) {
+      assert.equal(th.getAttribute('scope'), 'col');
+    }
+
+    // Initially renders bounded first page (25 rows)
+    assert.equal(table.querySelectorAll('tbody tr').length, 25);
+    assert.ok(screen.getByText('Showing 25 of 60 staff'));
+
+    // Click Show 25 More -> 50 rows
+    fireEvent.click(screen.getByRole('button', { name: 'Show 25 More' }));
+    assert.equal(table.querySelectorAll('tbody tr').length, 50);
+    assert.ok(screen.getByText('Showing 50 of 60 staff'));
+
+    // Click Show 10 More -> all 60 rows
+    fireEvent.click(screen.getByRole('button', { name: 'Show 10 More' }));
+    assert.equal(table.querySelectorAll('tbody tr').length, 60);
+    assert.equal(screen.queryByText(/Showing \d+ of 60 staff/) === null, true);
+
+    // Changing sort resets desktop window back to 25
+    fireEvent.change(screen.getByLabelText('Sort staff directory'), {
+      target: { value: 'wage' },
+    });
+    assert.equal(table.querySelectorAll('tbody tr').length, 25);
+
+    // Clicking Show All (60) reveals all 60 rows
+    fireEvent.click(screen.getByRole('button', { name: 'Show All (60)' }));
+    assert.equal(table.querySelectorAll('tbody tr').length, 60);
+
+    // Changing department filter resets window back to 25 (30 coaches -> shows 25 of 30)
+    fireEvent.click(screen.getByRole('button', { name: /Coaching \(30\)/i }));
+    assert.equal(table.querySelectorAll('tbody tr').length, 25);
+    assert.ok(screen.getByText('Showing 25 of 30 staff'));
+
+    // Changing search resets window cleanly
+    fireEvent.change(screen.getByLabelText('Filter staff name or role'), {
+      target: { value: 'Backroom Staff 01' },
+    });
+    assert.equal(table.querySelectorAll('tbody tr').length, 1);
   });
 });
