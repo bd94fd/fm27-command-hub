@@ -251,8 +251,6 @@ export function buildTacticalChatSchema(activeBuild?: string | null): Schema {
   };
 }
 
-export const TACTICAL_CHAT_SCHEMA: Schema = buildTacticalChatSchema();
-
 export function buildMatchDebriefSchema(options?: {
   hasTacticContext?: boolean;
   activeBuild?: string | null;
@@ -299,8 +297,6 @@ export function buildMatchDebriefSchema(options?: {
     ],
   };
 }
-
-export const MATCH_DEBRIEF_SCHEMA: Schema = buildMatchDebriefSchema();
 
 export function buildJourneyReportSchema(activeBuild?: string | null): Schema {
   const patchLabel = resolveFm27PatchLabel(activeBuild);
@@ -363,5 +359,3 @@ export function buildJourneyReportSchema(activeBuild?: string | null): Schema {
     ],
   };
 }
-
-export const JOURNEY_REPORT_SCHEMA: Schema = buildJourneyReportSchema();

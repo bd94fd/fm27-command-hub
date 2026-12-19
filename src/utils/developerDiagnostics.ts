@@ -7,21 +7,15 @@
  * Defaults to false; can be enabled for the current session via `?dev=1`.
  */
 
+import { resolveBrowserStorage, type StorageLike } from './browserStorage';
+import { createBooleanPreferenceChannel } from './preferenceChannel';
+
 export const DEVELOPER_DIAGNOSTICS_STORAGE_KEY = 'fm27_developer_diagnostics_v1';
 
-export interface DeveloperDiagnosticsStorage {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-  removeItem(key: string): void;
-}
+export type DeveloperDiagnosticsStorage = StorageLike;
 
-const preferenceListeners = new Set<() => void>();
+const preferenceChannel = createBooleanPreferenceChannel('fm27-developer-diagnostics-preference');
 let sessionOverride: boolean | null = null;
-
-function browserStorage(): DeveloperDiagnosticsStorage | null {
-  if (typeof localStorage === 'undefined') return null;
-  return localStorage;
-}
 
 function browserSearch(): string {
   if (typeof window === 'undefined' || !window.location) return '';
@@ -35,7 +29,7 @@ export function hasDeveloperDiagnosticsQueryParam(search: string = browserSearch
 }
 
 export function isDeveloperDiagnosticsEnabled(
-  storage: DeveloperDiagnosticsStorage | null = browserStorage(),
+  storage: DeveloperDiagnosticsStorage | null = resolveBrowserStorage(),
   search: string = browserSearch(),
 ): boolean {
   if (sessionOverride !== null) return sessionOverride;
@@ -48,13 +42,9 @@ export function isDeveloperDiagnosticsEnabled(
   }
 }
 
-function notifyPreferenceListeners(): void {
-  for (const listener of preferenceListeners) listener();
-}
-
 export function setDeveloperDiagnosticsEnabled(
   enabled: boolean,
-  storage: DeveloperDiagnosticsStorage | null = browserStorage(),
+  storage: DeveloperDiagnosticsStorage | null = resolveBrowserStorage(),
 ): void {
   sessionOverride = enabled;
   try {
@@ -62,23 +52,11 @@ export function setDeveloperDiagnosticsEnabled(
   } catch {
     // Blocked localStorage still respects the in-memory session override.
   }
-  notifyPreferenceListeners();
-  if (
-    typeof window !== 'undefined' &&
-    typeof window.dispatchEvent === 'function' &&
-    typeof CustomEvent !== 'undefined'
-  ) {
-    window.dispatchEvent(
-      new CustomEvent('fm27-developer-diagnostics-preference', {
-        detail: { enabled },
-      }),
-    );
-  }
+  preferenceChannel.emit(enabled);
 }
 
 export function subscribeDeveloperDiagnosticsPreference(listener: () => void): () => void {
-  preferenceListeners.add(listener);
-  return () => preferenceListeners.delete(listener);
+  return preferenceChannel.subscribe(listener);
 }
 
 /** Resets in-memory session override between unit tests. */

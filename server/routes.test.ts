@@ -3923,7 +3923,7 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
       buildMatchDebriefSystemPrompt,
       buildTacticalChatSystemPrompt,
     } = await import('./prompts.ts');
-    const { buildMatchDebriefSchema, MATCH_DEBRIEF_SCHEMA } = await import('./schemas.ts');
+    const { buildMatchDebriefSchema } = await import('./schemas.ts');
 
     // 1. All 4 prompt builders include the shared hidden 1-20 attribute prohibition
     const prompts = [
@@ -3958,7 +3958,7 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
     assert.match(withoutDesc, /without inventing/i);
     assert.match(withDesc, /Dual-Phase IP\/OOP role pairing/i);
     assert.equal(
-      MATCH_DEBRIEF_SCHEMA.properties?.subOptimalRoleCombinations?.description,
+      buildMatchDebriefSchema().properties?.subOptimalRoleCombinations?.description,
       withDesc,
     );
 

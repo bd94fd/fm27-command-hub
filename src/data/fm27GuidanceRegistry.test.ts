@@ -238,7 +238,8 @@ test('R283: prompt builders, routes, schemas, and tactical context derive dynami
     VERIFIED_FM27_PATCH_BASELINE_LABEL,
     VERIFIED_FMSAVE_BASELINE,
   } = await import('../utils/fm27SaveCompatibility');
-  const { JOURNEY_REPORT_SCHEMA, TACTICAL_CHAT_SCHEMA } = await import('../../server/schemas');
+  const { buildJourneyReportSchema, buildTacticalChatSchema } =
+    await import('../../server/schemas');
 
   assert.equal(VERIFIED_FM27_PATCH_BASELINE, VERIFIED_FM27_PATCH);
   assert.equal(VERIFIED_FM27_PATCH_BASELINE_LABEL, VERIFIED_FM27_PATCH_LABEL);
@@ -287,8 +288,8 @@ test('R283: prompt builders, routes, schemas, and tactical context derive dynami
   );
 
   // Schemas derive verified patch baseline and exclude retired Google Docs/Sheets export fields.
-  const chatSchemaStr = JSON.stringify(TACTICAL_CHAT_SCHEMA);
-  const journeySchemaStr = JSON.stringify(JOURNEY_REPORT_SCHEMA);
+  const chatSchemaStr = JSON.stringify(buildTacticalChatSchema());
+  const journeySchemaStr = JSON.stringify(buildJourneyReportSchema());
   assert.ok(chatSchemaStr.includes(VERIFIED_FM27_PATCH_BASELINE_LABEL));
   assert.ok(journeySchemaStr.includes(VERIFIED_FM27_PATCH_BASELINE_LABEL));
   assert.doesNotMatch(chatSchemaStr, /docEventBulletBlock|sheetRowValues/);

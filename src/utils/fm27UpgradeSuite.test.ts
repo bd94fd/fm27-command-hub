@@ -22,7 +22,7 @@ import {
   putCachedSavePayload,
 } from '../services/saveCache';
 import { buildLiveTacticalAnalystContext } from './tacticalAnalystContext';
-import { JOURNEY_REPORT_SCHEMA } from '../../server/schemas';
+import { buildJourneyReportSchema } from '../../server/schemas';
 import { buildJourneyReportSystemPrompt } from '../../server/prompts';
 import { VERIFIED_FM27_PATCH_LABEL } from '../data/fm27GuidanceRegistry';
 import {
@@ -378,7 +378,7 @@ test('buildDeepJourneyReport builds timeline, Improved/Worsened/Things to Note, 
   assert.equal(report.playerStatDeltas.length, 1);
   assert.equal(report.playerStatDeltas[0].goalsDelta, 6);
   assert.doesNotMatch(JSON.stringify(report.aiPayload), /\bCA\s*\d+|\bPA\s*\d+/i);
-  assert.ok(JOURNEY_REPORT_SCHEMA.required?.includes('headline'));
+  assert.ok(buildJourneyReportSchema().required?.includes('headline'));
   assert.ok(buildJourneyReportSystemPrompt('KVV Zelzate').includes(VERIFIED_FM27_PATCH_LABEL));
 });
 

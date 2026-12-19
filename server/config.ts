@@ -1,3 +1,5 @@
+import { normalizeSentryRelease as normalizeSharedSentryRelease } from '../src/utils/sentryRelease.ts';
+
 export type TrustProxySetting = boolean | number | string;
 
 export interface ServerConfig {
@@ -44,7 +46,6 @@ export const MAX_JOURNEY_SUMMARY_CHARS = 24_000;
 export const MAX_MATCH_DEBRIEF_PAYLOAD_CHARS =
   MAX_MATCH_SUMMARY_CHARS + MAX_TACTIC_SUMMARY_CHARS + 1_000; // 21,000: fits 16k match + 4k tactic + wrapper metadata
 export const MAX_JOURNEY_REPORT_PAYLOAD_CHARS = MAX_JOURNEY_SUMMARY_CHARS; // 24,000
-export const MAX_COMPACT_PAYLOAD_CHARS = MAX_JOURNEY_REPORT_PAYLOAD_CHARS;
 export const MAX_HISTORY_TURN_CHARS = 5_500;
 export const MAX_HISTORY_TOTAL_CHARS = 22_000;
 export const MAX_HISTORY_INPUT_CHARS = 48_000;
@@ -128,25 +129,8 @@ export function resolveServerPostHogConfig(
   };
 }
 
-const SAFE_SENTRY_RELEASE_RE = /^[0-9A-Za-z._-]{1,32}$/;
-const GIT_SHA_RE = /^[0-9a-f]{40}$/i;
-
 export function normalizeSentryRelease(rawValue: string | null | undefined): string | null {
-  if (typeof rawValue !== 'string') return null;
-  const trimmed = rawValue.trim();
-  if (!trimmed) return null;
-  if (GIT_SHA_RE.test(trimmed)) {
-    return trimmed.slice(0, 12).toLowerCase();
-  }
-  if (SAFE_SENTRY_RELEASE_RE.test(trimmed)) {
-    return trimmed;
-  }
-  const sanitized = trimmed
-    .replace(/[^0-9A-Za-z._-]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 32)
-    .replace(/-+$/g, '');
-  return sanitized.length > 0 && SAFE_SENTRY_RELEASE_RE.test(sanitized) ? sanitized : null;
+  return normalizeSharedSentryRelease(rawValue) ?? null;
 }
 
 /**

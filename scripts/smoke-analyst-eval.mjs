@@ -191,7 +191,7 @@ async function main() {
 
     const expectedProviderCount = VALID_REASONING_MODES.length;
 
-    // 1. Valid TACTICAL_CHAT_SCHEMA payload with clean percentages/time-unit prose & lowercase "anchor":
+    // 1. Valid buildTacticalChatSchema() payload with clean percentages/time-unit prose & lowercase "anchor":
     //    Fast, Deep, and Max send canonical modes and all pass.
     const validOutput = path.join(tmpDir, 'valid-results.json');
     const validRun = await runPromptfooEval(baseUrl, validOutput);

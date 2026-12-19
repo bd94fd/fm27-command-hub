@@ -19,9 +19,9 @@ import {
 } from '../../server/prompts.ts';
 import {
   ANALYZE_SCREENSHOT_SCHEMA,
-  JOURNEY_REPORT_SCHEMA,
-  MATCH_DEBRIEF_SCHEMA,
-  TACTICAL_CHAT_SCHEMA,
+  buildJourneyReportSchema,
+  buildMatchDebriefSchema,
+  buildTacticalChatSchema,
 } from '../../server/schemas.ts';
 
 test('citation prompt rules list the exact UI sections, forbid inline bracket clutter, and require sourceCitations', () => {
@@ -53,9 +53,9 @@ test('citation prompt rules list the exact UI sections, forbid inline bracket cl
 test('all four AI response schemas expose and require sourceCitations', () => {
   for (const [name, schema] of [
     ['ANALYZE_SCREENSHOT_SCHEMA', ANALYZE_SCREENSHOT_SCHEMA],
-    ['TACTICAL_CHAT_SCHEMA', TACTICAL_CHAT_SCHEMA],
-    ['MATCH_DEBRIEF_SCHEMA', MATCH_DEBRIEF_SCHEMA],
-    ['JOURNEY_REPORT_SCHEMA', JOURNEY_REPORT_SCHEMA],
+    ['buildTacticalChatSchema()', buildTacticalChatSchema()],
+    ['buildMatchDebriefSchema()', buildMatchDebriefSchema()],
+    ['buildJourneyReportSchema()', buildJourneyReportSchema()],
   ] as const) {
     assert.ok(schema.properties?.sourceCitations, `${name} must define sourceCitations property`);
     assert.ok(
