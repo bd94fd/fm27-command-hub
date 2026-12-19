@@ -20,6 +20,7 @@ import struct
 import time
 from types import SimpleNamespace
 from typing import Any, Callable
+import zlib
 
 
 _FALLBACK_FM27_VERIFIED_BUILDS: tuple[str, ...] = (
@@ -632,6 +633,7 @@ def extract_compact_club_benchmarks_fast(
     save: Any,
     *,
     pos_group_fn: Callable[[str], str],
+    shared_contract_index: dict[str, Any] | None = None,
     budget_sec: float = 8.0,
     started_at: float | None = None,
     record_fallback: Callable[[str, Exception], None] = _noop_fallback,
@@ -653,6 +655,12 @@ def extract_compact_club_benchmarks_fast(
         if save_info.game_date is None:
             return None
         game_db_schema = save_info.section_schemas.get(GAME_DB_SECTION)
+
+        shared_wages: dict[int, int] | None = None
+        if isinstance(shared_contract_index, dict) and not shared_contract_index.get("fast_sync"):
+            raw_shared_wages = shared_contract_index.get("player_weekly_wages")
+            if isinstance(raw_shared_wages, dict):
+                shared_wages = raw_shared_wages
 
         with ctx.section(GAME_DB_SECTION) as game_db:
             ci = ctx.club_index()
@@ -694,7 +702,7 @@ def extract_compact_club_benchmarks_fast(
                 for i, name in enumerate(attr_order)
                 if i < len(non_foot_indices)
             }
-            raw_attr_offsets = tuple(
+            a0, a1, a2, a3, a4, a5, a6, a7, a8, a9 = (
                 attr_off + field_to_raw_idx[fname] for fname in BENCHMARK_ATTR_FIELDS
             )
 
@@ -707,29 +715,40 @@ def extract_compact_club_benchmarks_fast(
             )
             default_grp = group_to_idx.get(pos_group_fn("MC"), 2)
 
-            contract_layout = find_layout(
-                ContractLayout, GAME_DB_SECTION, game_db_schema, save_info.build
-            ).layout
-            c_tag = getattr(contract_layout, "tag", b"")
-            c_sel_off = getattr(contract_layout, "selector_offset", None)
-            c_tid_off = getattr(contract_layout, "team_id_offset", None)
-            c_wage_off = getattr(contract_layout, "wage_offset", None)
-            c_win_start = int(getattr(contract_layout, "chain_window_start_offset", -30))
-            c_win_end = int(getattr(contract_layout, "chain_window_end_offset", 0))
-            has_wage_scan = (
-                isinstance(c_tag, (bytes, bytearray))
-                and len(c_tag) > 0
-                and isinstance(c_sel_off, int)
-                and isinstance(c_wage_off, int)
-            )
-            c_tag_bytes = bytes(c_tag) if has_wage_scan else b""
-            c_tag_len = len(c_tag_bytes)
             use_bytes_find = isinstance(game_db, (bytes, bytearray))
-            c_tag_pat = re.compile(re.escape(c_tag_bytes)) if (has_wage_scan and not use_bytes_find) else None
+            has_wage_scan = False
+            c_sel_off: int | None = None
+            c_tid_off: int | None = None
+            c_wage_off: int | None = None
+            c_win_start = -30
+            c_win_end = 0
+            c_tag_bytes = b""
+            c_tag_len = 0
+            c_tag_pat = None
+            if shared_wages is None:
+                contract_layout = find_layout(
+                    ContractLayout, GAME_DB_SECTION, game_db_schema, save_info.build
+                ).layout
+                c_tag = getattr(contract_layout, "tag", b"")
+                c_sel_off = getattr(contract_layout, "selector_offset", None)
+                c_tid_off = getattr(contract_layout, "team_id_offset", None)
+                c_wage_off = getattr(contract_layout, "wage_offset", None)
+                c_win_start = int(getattr(contract_layout, "chain_window_start_offset", -30))
+                c_win_end = int(getattr(contract_layout, "chain_window_end_offset", 0))
+                has_wage_scan = (
+                    isinstance(c_tag, (bytes, bytearray))
+                    and len(c_tag) > 0
+                    and isinstance(c_sel_off, int)
+                    and isinstance(c_wage_off, int)
+                )
+                c_tag_bytes = bytes(c_tag) if has_wage_scan else b""
+                c_tag_len = len(c_tag_bytes)
+                c_tag_pat = re.compile(re.escape(c_tag_bytes)) if (has_wage_scan and not use_bytes_find) else None
 
             db_len = len(game_db)
             u32_unpack = struct.Struct("<I").unpack_from
             pack_rec = COMPACT_BENCHMARK_RECORD_STRUCT.pack
+            shared_wages_get = shared_wages.get if shared_wages is not None else None
             per_club: dict[int, bytearray] = {}
 
             for pos, off in enumerate(offsets):
@@ -750,65 +769,85 @@ def extract_compact_club_benchmarks_fast(
                 r_end = r_start + ratings_cnt
                 if r_end > db_len or off + attr_off + attr_count > db_len:
                     continue
-                best_rating = 17
-                best_pos_idx = -1
-                for ri in range(ratings_cnt):
-                    rv = game_db[r_start + ri]
-                    if rv > best_rating:
-                        best_rating = rv
-                        best_pos_idx = ri
-                grp_idx = pos_code_group[best_pos_idx] if best_pos_idx >= 0 else default_grp
+                if ratings_cnt > 0:
+                    ratings_slice = game_db[r_start:r_end] if use_bytes_find else bytes(game_db[r_start:r_end])
+                    best_rating = max(ratings_slice)
+                    grp_idx = (
+                        pos_code_group[ratings_slice.index(best_rating)]
+                        if best_rating > 17
+                        else default_grp
+                    )
+                else:
+                    grp_idx = default_grp
 
-                # Weekly wage from player's contract chain record in their record window
-                wage = 0
-                if has_wage_scan:
-                    target_sel = pindexes[pos] + 1
-                    w_lo = off + c_win_start
-                    if w_lo < 0:
-                        w_lo = 0
-                    w_hi = window_end(pr, pos, db_len) + c_win_end
-                    if w_hi > db_len:
-                        w_hi = db_len
-                    fallback_wage = 0
-                    matched_club_wage = 0
-                    cur = game_db.find(c_tag_bytes, w_lo, w_hi) if use_bytes_find else -1
-                    it = None if use_bytes_find else (c_tag_pat.finditer(game_db, w_lo, w_hi) if c_tag_pat is not None else iter(()))
-                    while True:
-                        if use_bytes_find:
-                            if cur < 0:
-                                break
-                            hit = cur
-                            cur = game_db.find(c_tag_bytes, cur + c_tag_len, w_hi)
-                        else:
-                            mo = next(it, None)  # type: ignore[arg-type]
-                            if mo is None:
-                                break
-                            hit = mo.start()
-                        sel_at = hit + c_sel_off
-                        w_at = hit + c_wage_off
-                        if (
-                            sel_at >= 0
-                            and w_at >= 0
-                            and sel_at + 4 <= db_len
-                            and w_at + 4 <= db_len
-                            and u32_unpack(game_db, sel_at)[0] == target_sel
-                        ):
-                            w_raw = u32_unpack(game_db, w_at)[0]
-                            if w_raw != 0xFFFFFFFF and w_raw > 0:
-                                if fallback_wage == 0:
-                                    fallback_wage = w_raw
-                                if isinstance(c_tid_off, int) and hit + c_tid_off + 4 <= db_len:
-                                    if team_to_club_uid.get(u32_unpack(game_db, hit + c_tid_off)[0]) == c_uid:
-                                        matched_club_wage = w_raw
-                                        break
-                    wage = matched_club_wage or fallback_wage
+                # Weekly wage: O(1) lookup from shared_contract_index when available,
+                # falling back to bounded per-player contract scan otherwise.
+                if shared_wages_get is not None:
+                    wage = shared_wages_get(pindexes[pos], 0)
+                else:
+                    wage = 0
+                    if has_wage_scan:
+                        assert c_sel_off is not None and c_wage_off is not None
+                        target_sel = pindexes[pos] + 1
+                        w_lo = off + c_win_start
+                        if w_lo < 0:
+                            w_lo = 0
+                        w_hi = window_end(pr, pos, db_len) + c_win_end
+                        if w_hi > db_len:
+                            w_hi = db_len
+                        fallback_wage = 0
+                        matched_club_wage = 0
+                        cur = game_db.find(c_tag_bytes, w_lo, w_hi) if use_bytes_find else -1
+                        it = None if use_bytes_find else (c_tag_pat.finditer(game_db, w_lo, w_hi) if c_tag_pat is not None else iter(()))
+                        while True:
+                            if use_bytes_find:
+                                if cur < 0:
+                                    break
+                                hit = cur
+                                cur = game_db.find(c_tag_bytes, cur + c_tag_len, w_hi)
+                            else:
+                                mo = next(it, None)  # type: ignore[arg-type]
+                                if mo is None:
+                                    break
+                                hit = mo.start()
+                            sel_at = hit + c_sel_off
+                            w_at = hit + c_wage_off
+                            if (
+                                sel_at >= 0
+                                and w_at >= 0
+                                and sel_at + 4 <= db_len
+                                and w_at + 4 <= db_len
+                                and u32_unpack(game_db, sel_at)[0] == target_sel
+                            ):
+                                w_raw = u32_unpack(game_db, w_at)[0]
+                                if w_raw != 0xFFFFFFFF and w_raw > 0:
+                                    if fallback_wage == 0:
+                                        fallback_wage = w_raw
+                                    if isinstance(c_tid_off, int) and hit + c_tid_off + 4 <= db_len:
+                                        if team_to_club_uid.get(u32_unpack(game_db, hit + c_tid_off)[0]) == c_uid:
+                                            matched_club_wage = w_raw
+                                            break
+                        wage = matched_club_wage or fallback_wage
 
                 buf = per_club.get(c_uid)
                 if buf is None:
                     buf = bytearray()
                     per_club[c_uid] = buf
                 buf.extend(
-                    pack_rec(grp_idx, wage, *(scale_table[game_db[off + ao]] for ao in raw_attr_offsets))
+                    pack_rec(
+                        grp_idx,
+                        wage,
+                        scale_table[game_db[off + a0]],
+                        scale_table[game_db[off + a1]],
+                        scale_table[game_db[off + a2]],
+                        scale_table[game_db[off + a3]],
+                        scale_table[game_db[off + a4]],
+                        scale_table[game_db[off + a5]],
+                        scale_table[game_db[off + a6]],
+                        scale_table[game_db[off + a7]],
+                        scale_table[game_db[off + a8]],
+                        scale_table[game_db[off + a9]],
+                    )
                 )
 
             return per_club
@@ -897,6 +936,7 @@ def build_shared_contract_index(
     staff_nc_offsets: list[int] = []
     market_expiring: dict[int, tuple[bool, int, int]] = {}
     market_non_expiring: dict[int, tuple[int, int]] = {}
+    player_weekly_wages: dict[int, int] | None = None
 
     if fast_sync:
         # Fast Sync: targeted regex matching ONLY our club's team_ids — skips non-club tails.
@@ -951,8 +991,11 @@ def build_shared_contract_index(
 
         can_scan_market = False
     else:
-        # Full Sync: ONE scan of game_db for contract_layout.tag feeding players, staff, and market.
+        # Full Sync: ONE scan of game_db for contract_layout.tag feeding players, staff, benchmarks, and market.
         c_wage_off = getattr(contract_layout, "wage_offset", None)
+        c_win_end = int(getattr(contract_layout, "chain_window_end_offset", 0))
+        wage_scan_end = min(db_len, player_scan_end + max(0, c_win_end))
+        can_scan_wages = isinstance(c_wage_off, int) and len(record_offsets) > 0
         tail_vals = tuple(
             getattr(contract_layout, k, None)
             for k in (
@@ -973,7 +1016,11 @@ def build_shared_contract_index(
             and all(isinstance(v, int) for v in tail_vals)
         )
         cutoff_12m = (clock_date + timedelta(days=366)) if isinstance(clock_date, date) else None
-        pindex_to_pos = _resolve_pindex_to_pos(player_records, ambiguous) if can_scan_market else {}
+        pindex_to_pos = (
+            _resolve_pindex_to_pos(player_records, ambiguous)
+            if (can_scan_market or can_scan_wages)
+            else {}
+        )
         team_off = getattr(getattr(player_records, "layout", None), "team_id_offset", None)
         our_club_rep = _to_int(state.get("club_reputation"), None)
         if can_scan_market:
@@ -983,7 +1030,21 @@ def build_shared_contract_index(
             team_to_club = getattr(club_index, "team_to_club", None) or {}
         else:
             reserve_team_ids = bigger_club_uids = league_pool_club_uids = set()
-            team_to_club = {}
+            team_to_club = getattr(club_index, "team_to_club", None) or {}
+
+        team_to_club_uid: dict[int, int] = {}
+        if can_scan_wages:
+            affiliate_map = getattr(club_index, "affiliate_team_to_club", None) or {}
+            for tid, entry in team_to_club.items():
+                fielding_uid = _resolve_team_club_uid(affiliate_map.get(tid))
+                if fielding_uid is not None:
+                    team_to_club_uid[tid] = fielding_uid
+                else:
+                    entry_uid = _resolve_team_club_uid(entry)
+                    if entry_uid is not None:
+                        team_to_club_uid[tid] = entry_uid
+            player_weekly_wages = {}
+        player_wage_matched: set[int] = set()
 
         pat = re.compile(re.escape(tag))
         seen = 0
@@ -1005,6 +1066,42 @@ def build_shared_contract_index(
             if tid_pos < 0 or tid_pos + 4 > db_len:
                 continue
             contract_team_id = u32_unpack(game_db, tid_pos)[0]
+
+            # Record compact weekly wage per player before managed-club and market-cap guards
+            # so Stage 3 benchmark extraction can read wages in O(1) without rescanning game_db.
+            if (
+                player_weekly_wages is not None
+                and player_scan_start <= tag_offset < wage_scan_end
+            ):
+                assert isinstance(c_wage_off, int)
+                w_sel_pos = tag_offset + c_sel_off
+                w_val_pos = tag_offset + c_wage_off
+                if (
+                    w_sel_pos >= 0
+                    and w_val_pos >= 0
+                    and w_sel_pos + 4 <= db_len
+                    and w_val_pos + 4 <= db_len
+                ):
+                    w_pindex = u32_unpack(game_db, w_sel_pos)[0] - 1
+                    if w_pindex not in player_wage_matched:
+                        w_pos = pindex_to_pos.get(w_pindex)
+                        if w_pos is not None and w_pos not in ambiguous:
+                            w_raw = u32_unpack(game_db, w_val_pos)[0]
+                            if w_raw != 0xFFFFFFFF and w_raw > 0:
+                                if w_pindex not in player_weekly_wages:
+                                    player_weekly_wages[w_pindex] = int(w_raw)
+                                if isinstance(team_off, int):
+                                    rec_t_pos = record_offsets[w_pos] + team_off
+                                    if rec_t_pos + 4 <= db_len:
+                                        player_c_uid = team_to_club_uid.get(
+                                            u32_unpack(game_db, rec_t_pos)[0]
+                                        )
+                                        if (
+                                            player_c_uid is not None
+                                            and team_to_club_uid.get(contract_team_id) == player_c_uid
+                                        ):
+                                            player_weekly_wages[w_pindex] = int(w_raw)
+                                            player_wage_matched.add(w_pindex)
 
             if contract_team_id in club_team_ids:
                 staff_contract_offsets.append(tag_offset)
@@ -1097,6 +1194,7 @@ def build_shared_contract_index(
         "staff_nc_offsets": staff_nc_offsets,
         "market_expiring": market_expiring,
         "market_non_expiring": market_non_expiring,
+        "player_weekly_wages": player_weekly_wages,
     }
     state["shared_contract_index"] = result
     return result
@@ -3866,6 +3964,61 @@ def extract_club_fixtures_fast(
         return None
 
 
+_ZSTD_FRAME_MAGIC = b"\x28\xb5\x2f\xfd"
+
+
+def _resolve_zstd_module() -> Any | None:
+    """Resolve Zstd module from Python 3.14 stdlib `compression.zstd` or `fmsave._container`."""
+    try:
+        from compression import zstd as stdlib_zstd
+
+        return stdlib_zstd
+    except ImportError:
+        pass
+    try:
+        from fmsave._container import zstd as container_zstd
+
+        return container_zstd
+    except ImportError:
+        return None
+
+
+def _decompress_match_report_prefix(
+    frame: bytes | memoryview,
+    max_bytes: int,
+    *,
+    zstd_mod: Any | None = None,
+) -> bytes | None:
+    """Decompress only the front `max_bytes` of a Zstd or zlib/deflate match report payload.
+
+    Returns `None` on unfamiliar codecs, mock payloads, or decompression errors so the caller
+    can fall back transparently to full `_decompress`.
+    """
+    if max_bytes <= 0 or len(frame) < 2:
+        return None
+    if len(frame) >= 4 and bytes(frame[:4]) == _ZSTD_FRAME_MAGIC:
+        mod = zstd_mod if zstd_mod is not None else _resolve_zstd_module()
+        if mod is None:
+            return None
+        zstd_err = getattr(mod, "ZstdError", ValueError)
+        try:
+            decompressor = mod.ZstdDecompressor()
+            prefix = decompressor.decompress(frame, max_length=max_bytes)
+        except (zstd_err, ValueError, TypeError):
+            return None
+        return prefix if isinstance(prefix, bytes) and prefix else None
+    b0 = frame[0]
+    b1 = frame[1]
+    if (b0 & 0x0F) == 8 and (b0 >> 4) <= 7 and (((b0 << 8) | b1) % 31) == 0:
+        try:
+            decompressor = zlib.decompressobj()
+            prefix = decompressor.decompress(frame, max_bytes)
+        except (zlib.error, ValueError, TypeError):
+            return None
+        return prefix if isinstance(prefix, bytes) and prefix else None
+    return None
+
+
 def extract_club_team_match_stats_fast(
     save: Any,
     first_team_id: int | None,
@@ -3906,6 +4059,18 @@ def extract_club_team_match_stats_fast(
         key_counts: Counter[Any] = Counter()
         trailing_walks = 0
         budget_reached = False
+        zstd_mod = _resolve_zstd_module()
+        team_search_start = getattr(layout, "team_search_start", None)
+        team_entry_bytes = getattr(layout, "team_entry_bytes", None)
+        prefix_bytes = (
+            max(
+                512,
+                int(team_search_start) * 4
+                + (int(team_entry_bytes) * 2 if isinstance(team_entry_bytes, int) else 64),
+            )
+            if isinstance(team_search_start, int) and team_search_start > 0
+            else 512
+        )
 
         with ctx.section(MATCH_REPORTS_SECTION) as section:
             entries = index_entries(section, layout, info.file_name, check_borrowed=check_borrowed)
@@ -3913,6 +4078,8 @@ def extract_club_team_match_stats_fast(
                 entries = list(entries)
             max_expansion = getattr(layout, "maximum_expansion", None)
             max_report_bytes = getattr(layout, "maximum_report_bytes", None)
+            if isinstance(max_report_bytes, int) and max_report_bytes > 0:
+                prefix_bytes = min(prefix_bytes, max_report_bytes)
             expansion_budget = (
                 int(max_expansion) * len(section) + int(max_report_bytes)
                 if isinstance(max_expansion, int) and isinstance(max_report_bytes, int)
@@ -3925,7 +4092,26 @@ def extract_club_team_match_stats_fast(
                     if (idx & 255) == 0 and idx > 0 and (time.monotonic() - scan_t0) >= budget_sec:
                         budget_reached = True
                         break
-                    report = _decompress(view[start : start + size], layout)
+                    chunk = view[start : start + size]
+                    prefix = _decompress_match_report_prefix(
+                        chunk, prefix_bytes, zstd_mod=zstd_mod
+                    )
+                    if prefix is not None:
+                        prefix_header = _header(prefix, layout)
+                        if (
+                            prefix_header is not None
+                            and prefix_header.home_team_id != first_team_id
+                            and prefix_header.away_team_id != first_team_id
+                        ):
+                            if expansion_budget is not None:
+                                expanded_bytes += len(prefix)
+                                if expanded_bytes > expansion_budget:
+                                    record_warning(
+                                        "team_match_stats: decompression expansion budget reached"
+                                    )
+                                    break
+                            continue
+                    report = _decompress(chunk, layout)
                     if report is None:
                         continue
                     if expansion_budget is not None:

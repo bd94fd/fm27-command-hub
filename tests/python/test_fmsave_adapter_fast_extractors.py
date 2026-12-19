@@ -1807,5 +1807,455 @@ class TestExtractClubLeagueTableAndRulesFast(unittest.TestCase):
         self.assertEqual(fb, ["league_table"])
 
 
+class TestR540MatchReportPrefixDecompression(unittest.TestCase):
+    """R540 Part 1: Bounded prefix decompression before full match report expansion."""
+
+    @staticmethod
+    def _make_report_bytes(
+        home_tid: int,
+        away_tid: int,
+        day: int,
+        *,
+        total_size: int = 16384,
+        marker_offset: int = 120,
+    ) -> bytes:
+        buf = bytearray(total_size)
+        buf[37] = 0xAA  # competition_marker
+        struct.pack_into("<I", buf, 11, day)
+        struct.pack_into("<I", buf, 38, 1)
+        buf[marker_offset : marker_offset + 2] = b"\x03\x02"
+        struct.pack_into("<I", buf, marker_offset + 2, home_tid)
+        buf[marker_offset + 23 : marker_offset + 25] = b"\x03\x02"
+        struct.pack_into("<I", buf, marker_offset + 25, away_tid)
+        return bytes(buf)
+
+    @staticmethod
+    def _parse_header(report: bytes, layout: Any) -> Any:
+        if len(report) < layout.team_search_start * 2 or report[37] != 0xAA:
+            return None
+        home_at = report.find(b"\x03\x02", layout.team_search_start)
+        while home_at >= 0 and not report.startswith(b"\x03\x02", home_at + 23):
+            home_at = report.find(b"\x03\x02", home_at + 1)
+        if home_at < 0 or home_at + 23 + 6 > len(report):
+            return None
+        day = struct.unpack_from("<I", report, 11)[0]
+        home_tid = struct.unpack_from("<I", report, home_at + 2)[0]
+        away_tid = struct.unpack_from("<I", report, home_at + 25)[0]
+        return types.SimpleNamespace(
+            competition_id=1,
+            home_team_id=home_tid,
+            away_team_id=away_tid,
+            kick_off=datetime.datetime(2027, 1, 1 + day, 15, 0),
+        )
+
+    def _run_extract(
+        self,
+        compressed_frames: list[bytes],
+        *,
+        first_team_id: int = 42,
+        decompress_fn: Any,
+        max_expansion: int | None = 32,
+        max_report_bytes: int | None = 65536,
+    ) -> tuple[list[Any] | None, list[str], int]:
+        section_buf = bytearray()
+        entries: list[tuple[int, int]] = []
+        for frame in compressed_frames:
+            start = len(section_buf)
+            section_buf.extend(frame)
+            entries.append((start, len(frame)))
+        section_bytes = bytes(section_buf)
+
+        full_decompress_calls = 0
+
+        def _counting_decompress(chunk: Any, layout: Any) -> bytes | None:
+            nonlocal full_decompress_calls
+            full_decompress_calls += 1
+            return decompress_fn(chunk, layout)
+
+        class _HashableHeader:
+            def __init__(self, inner: Any) -> None:
+                self.competition_id = inner.competition_id
+                self.home_team_id = inner.home_team_id
+                self.away_team_id = inner.away_team_id
+                self.kick_off = inner.kick_off
+
+            def __hash__(self) -> int:
+                return hash((self.competition_id, self.home_team_id, self.away_team_id, self.kick_off))
+
+            def __eq__(self, other: object) -> bool:
+                return (
+                    isinstance(other, _HashableHeader)
+                    and self.competition_id == other.competition_id
+                    and self.home_team_id == other.home_team_id
+                    and self.away_team_id == other.away_team_id
+                    and self.kick_off == other.kick_off
+                )
+
+        def _header_wrapper(report: bytes, layout: Any) -> Any:
+            parsed = self._parse_header(report, layout)
+            return _HashableHeader(parsed) if parsed is not None else None
+
+        fake_layout = types.SimpleNamespace(
+            anchor_run=b"ANCH",
+            record_variants=(),
+            maximum_expansion=max_expansion,
+            maximum_report_bytes=max_report_bytes,
+            team_search_start=100,
+            team_entry_bytes=23,
+        )
+
+        class _Ctx:
+            info = types.SimpleNamespace(
+                section_schemas={"match_reports": 1},
+                build="27.2.0",
+                known_build=True,
+                file_name="r540.fm",
+            )
+
+            @contextlib.contextmanager
+            def section(self, _name: str) -> Any:
+                yield section_bytes
+
+        stubs = _make_stub_packages()
+        layouts_mod = types.ModuleType("fmsave._layouts")
+        layouts_mod.MatchReportLayout = object  # type: ignore[attr-defined]
+        layouts_mod.find_layout = lambda *_a: types.SimpleNamespace(layout=fake_layout, exact=True)  # type: ignore[attr-defined]
+        stubs["fmsave._layouts"] = layouts_mod
+
+        save_mod = types.ModuleType("fmsave._save")
+        save_mod.MATCH_REPORTS_SECTION = "match_reports"  # type: ignore[attr-defined]
+        stubs["fmsave._save"] = save_mod
+
+        tms_model_mod = types.ModuleType("fmsave.models.team_match_stats")
+        tms_model_mod.TeamMatchStats = lambda **kw: types.SimpleNamespace(**kw)  # type: ignore[attr-defined]
+        stubs["fmsave.models.team_match_stats"] = tms_model_mod
+
+        tms_reader_mod = types.ModuleType("fmsave.readers.team_match_stats")
+        tms_reader_mod.index_entries = lambda *_a, **_kw: entries  # type: ignore[attr-defined]
+        tms_reader_mod._decompress = _counting_decompress  # type: ignore[attr-defined]
+        tms_reader_mod._header = _header_wrapper  # type: ignore[attr-defined]
+        tms_reader_mod._squads = lambda *_a: types.SimpleNamespace(  # type: ignore[attr-defined]
+            home="H", away="A", detailed=True, trailing_walk=False
+        )
+        tms_reader_mod._team_values = lambda *_a: {  # type: ignore[attr-defined]
+            "passes_completed": 100,
+            "ball_distribution_units": 50,
+            "xg": 1.5,
+        }
+        tms_reader_mod._possession = lambda _h, _a: (50, 50)  # type: ignore[attr-defined]
+        tms_reader_mod._shares_half_up = lambda _h, _a: (50, 50)  # type: ignore[attr-defined]
+        stubs["fmsave.readers.team_match_stats"] = tms_reader_mod
+        warnings: list[str] = []
+        with _patch_fmsave_modules(stubs):
+            rows = adapter.extract_club_team_match_stats_fast(
+                types.SimpleNamespace(_context=_Ctx()),
+                first_team_id,
+                record_warning=warnings.append,
+            )
+        return rows, warnings, full_decompress_calls
+
+    def test_zlib_and_zstd_prefix_filtering_skips_non_matching_full_decompress(self) -> None:
+        import zlib
+
+        raw_reports = [
+            self._make_report_bytes(10, 20, 1),  # non-matching
+            self._make_report_bytes(42, 99, 2),  # matching (home)
+            self._make_report_bytes(30, 40, 3),  # non-matching
+            self._make_report_bytes(77, 42, 4),  # matching (away)
+            self._make_report_bytes(50, 60, 5),  # non-matching
+        ]
+        # 1. zlib codec
+        zlib_frames = [zlib.compress(r) for r in raw_reports]
+        rows, warnings, full_calls = self._run_extract(
+            zlib_frames,
+            decompress_fn=lambda chunk, _l: zlib.decompress(chunk),
+        )
+        assert rows is not None
+        self.assertEqual(warnings, [])
+        # Only the 2 matching club reports should invoke full _decompress
+        self.assertEqual(full_calls, 2)
+        home_days = [r.date.day for r in rows if r.is_home]
+        # Newest-first ordering: day 5 (Jan 5) then day 3 (Jan 3)
+        self.assertEqual(home_days, [5, 3])
+
+        # 2. Zstd codec (when available in runtime, e.g., Python 3.14 / Pyodide 3.14)
+        zstd_mod = adapter._resolve_zstd_module()
+        if zstd_mod is not None and hasattr(zstd_mod, "compress"):
+            zstd_frames = [zstd_mod.compress(r) for r in raw_reports]
+            rows_z, warnings_z, full_calls_z = self._run_extract(
+                zstd_frames,
+                decompress_fn=lambda chunk, _l: zstd_mod.decompress(chunk),
+            )
+            assert rows_z is not None
+            self.assertEqual(warnings_z, [])
+            self.assertEqual(full_calls_z, 2)
+            self.assertEqual([r.date.day for r in rows_z if r.is_home], [5, 3])
+
+    def test_codec_fallback_for_unknown_corrupt_and_late_marker_payloads(self) -> None:
+        import zlib
+
+        # Unknown/mock payload (neither Zstd nor zlib header)
+        mock_report = self._make_report_bytes(42, 88, 1)
+        unknown_frame = b"MOCK" + mock_report
+
+        # Corrupt zlib-looking header (0x78 0x9c passes RFC 1950 check, body is invalid)
+        corrupt_zlib_frame = b"\x78\x9c\xff\xff\xff\xff"
+        corrupt_fallback_report = self._make_report_bytes(42, 89, 2)
+
+        # Valid zlib payload whose team markers sit past the 512-byte prefix window
+        late_marker_report = self._make_report_bytes(42, 90, 3, marker_offset=700)
+        late_marker_frame = zlib.compress(late_marker_report)
+
+        def _fallback_decompress(chunk: Any, _layout: Any) -> bytes | None:
+            raw = bytes(chunk)
+            if raw.startswith(b"MOCK"):
+                return raw[4:]
+            if raw == corrupt_zlib_frame:
+                return corrupt_fallback_report
+            return zlib.decompress(raw)
+
+        rows, warnings, full_calls = self._run_extract(
+            [unknown_frame, corrupt_zlib_frame, late_marker_frame],
+            decompress_fn=_fallback_decompress,
+        )
+        assert rows is not None
+        self.assertEqual(warnings, [])
+        self.assertEqual(full_calls, 3)
+        self.assertEqual([r.date.day for r in rows if r.is_home], [4, 3, 2])
+
+    def test_expansion_budget_tracks_prefix_bytes_for_skipped_and_full_for_matched(self) -> None:
+        import zlib
+
+        # 20 non-matching 16 KiB reports + 1 matching 16 KiB report.
+        # Full decompression would expand 21 * 16384 = 344,064 bytes.
+        # Prefix filtering expands 20 * 512 + 16384 = 26,624 bytes.
+        frames = [zlib.compress(self._make_report_bytes(10 + i, 20 + i, i % 20)) for i in range(20)]
+        frames.append(zlib.compress(self._make_report_bytes(42, 99, 25)))
+
+        # Budget = 0 * len(section) + 30000 -> enough for prefix filtering (26,624), far below full (344,064)
+        rows_ok, warnings_ok, full_calls_ok = self._run_extract(
+            frames,
+            decompress_fn=lambda chunk, _l: zlib.decompress(chunk),
+            max_expansion=0,
+            max_report_bytes=30000,
+        )
+        assert rows_ok is not None
+        self.assertEqual(warnings_ok, [])
+        self.assertEqual(full_calls_ok, 1)
+        self.assertEqual(len(rows_ok), 2)
+
+        # Tight budget = 0 * len(section) + 18000 -> 1 matched (16,384) + 4 skipped prefixes (2,048) exceeds 18,000
+        rows_cap, warnings_cap, full_calls_cap = self._run_extract(
+            frames,
+            decompress_fn=lambda chunk, _l: zlib.decompress(chunk),
+            max_expansion=0,
+            max_report_bytes=18000,
+        )
+        assert rows_cap is not None
+        self.assertEqual(full_calls_cap, 1)
+        self.assertTrue(any("expansion budget reached" in w for w in warnings_cap))
+
+
+class TestR540SharedWageBenchmarksOptimization(unittest.TestCase):
+    """R540 Part 2: Reuse shared contract wages and optimize Stage 3 benchmark inner loop."""
+
+    @staticmethod
+    def _pos_group(code: str) -> str:
+        return {"GK": "GK", "DC": "DEF", "MC": "MID", "ST": "FWD"}.get(code, "MID")
+
+    @staticmethod
+    def _build_fixture() -> tuple[bytes, Any, Any, Any, dict[str, types.ModuleType]]:
+        layout = types.SimpleNamespace(
+            team_id_offset=0,
+            ratings_offset=8,
+            ratings_count=4,
+            position_codes=("GK", "DC", "MC", "ST"),
+            attributes_offset=16,
+            attribute_count=12,
+            attribute_field_order=adapter.BENCHMARK_ATTR_FIELDS,
+            left_foot_index=10,
+            right_foot_index=11,
+        )
+        contract_layout = types.SimpleNamespace(
+            tag=b"CTAG",
+            selector_offset=4,
+            team_id_offset=8,
+            wage_offset=12,
+            chain_window_start_offset=-10,
+            chain_window_end_offset=0,
+        )
+
+        def _window_end(pr: Any, pos: int, db_len: int) -> int:
+            return pr.record_offsets[pos + 1] if pos + 1 < len(pr.record_offsets) else db_len
+
+        stubs = _make_stub_packages()
+        layouts_mod = types.ModuleType("fmsave._layouts")
+        layouts_mod.ContractLayout = object  # type: ignore[attr-defined]
+        layouts_mod.find_layout = lambda *_a: types.SimpleNamespace(layout=contract_layout)  # type: ignore[attr-defined]
+        stubs["fmsave._layouts"] = layouts_mod
+
+        save_mod = types.ModuleType("fmsave._save")
+        save_mod.GAME_DB_SECTION = "game_db"  # type: ignore[attr-defined]
+        stubs["fmsave._save"] = save_mod
+
+        common_mod = types.ModuleType("fmsave.models.common")
+        common_mod.round_attribute_for_display = lambda v: v // 5  # type: ignore[attr-defined]
+        stubs["fmsave.models.common"] = common_mod
+
+        ps_mod = types.ModuleType("fmsave.readers.player_scan")
+        ps_mod.window_end = _window_end  # type: ignore[attr-defined]
+        stubs["fmsave.readers.player_scan"] = ps_mod
+
+        buf = bytearray(900)
+
+        def _write_player(off: int, team_id: int, ratings: tuple[int, ...], attrs_raw: tuple[int, ...]) -> None:
+            struct.pack_into("<I", buf, off, team_id)
+            buf[off + 8 : off + 8 + len(ratings)] = bytes(ratings)
+            buf[off + 16 : off + 16 + len(attrs_raw)] = bytes(attrs_raw)
+
+        # Player 0 (managed club 10, team 100): tie ratings (19, 19, 10, 10) -> GK (index 0);
+        # contracts: sentinel 0xFFFFFFFF (ignored), non-club 1000 (fallback), club-matched 3200 (wins!), later club-matched 9999 (ignored)
+        _write_player(40, 100, (19, 19, 10, 10), (50, 55, 60, 65, 70, 75, 80, 85, 90, 95))
+        buf[90:94] = b"CTAG"
+        struct.pack_into("<III", buf, 94, 1, 100, 0xFFFFFFFF)
+        buf[110:114] = b"CTAG"
+        struct.pack_into("<III", buf, 114, 1, 999, 1000)
+        buf[130:134] = b"CTAG"
+        struct.pack_into("<III", buf, 134, 1, 100, 3200)
+        buf[150:154] = b"CTAG"
+        struct.pack_into("<III", buf, 154, 1, 100, 9999)
+
+        # Player 1 (affiliate club 20, team 200): all ratings <= 17 -> default MID (2);
+        # only non-club contract wage 2100 -> fallback wins
+        _write_player(220, 200, (17, 17, 15, 10), (70,) * 10)
+        buf[280:284] = b"CTAG"
+        struct.pack_into("<III", buf, 284, 2, 999, 2100)
+
+        # Player 2 (rival club 30, team 300): tie ratings (18, 20, 20, 18) -> DC/DEF (index 1);
+        # only 0xFFFFFFFF sentinel wage -> maps to 0
+        _write_player(360, 300, (18, 20, 20, 18), (60,) * 10)
+        buf[420:424] = b"CTAG"
+        struct.pack_into("<III", buf, 424, 3, 300, 0xFFFFFFFF)
+
+        # Player 3 (rival club 30, team 300): ratings (5, 5, 5, 19) -> ST/FWD (index 3);
+        # club-matched wage 4500 (must be captured even when market caps are 0)
+        _write_player(500, 300, (5, 5, 5, 19), (80,) * 10)
+        buf[560:564] = b"CTAG"
+        struct.pack_into("<III", buf, 564, 4, 300, 4500)
+
+        ci = types.SimpleNamespace(
+            team_to_club={100: (10, 0), 200: (999, 0), 300: (30, 0), 999: (99, 0)},
+            affiliate_team_to_club={200: (20, 0)},
+        )
+        pr = types.SimpleNamespace(
+            layout=layout,
+            record_offsets=(40, 220, 360, 500),
+            ambiguous_positions=frozenset(),
+            pindexes=(0, 1, 2, 3),
+        )
+        return bytes(buf), ci, pr, contract_layout, stubs
+
+    def test_shared_wage_reuse_zero_find_calls_and_exact_byte_parity(self) -> None:
+        raw_db, ci, pr, contract_layout, stubs = self._build_fixture()
+
+        class _CountingBytes(bytes):
+            find_calls = 0
+
+            def find(self, sub: Any, start: Any = None, end: Any = None) -> int:  # type: ignore[override]
+                type(self).find_calls += 1
+                return super().find(sub, start, end)
+
+        state: dict[str, Any] = {}
+        with _patch_fmsave_modules(stubs):
+            shared_idx = adapter.build_shared_contract_index(
+                raw_db,
+                club_uid=10,
+                club_team_ids={100},
+                club_index=ci,
+                player_records=pr,
+                contract_layout=contract_layout,
+                staff_layout=None,
+                clock_date=datetime.date(2026, 8, 1),
+                state=state,
+                fast_sync=False,
+                max_expiring_pre=0,
+                max_non_expiring_pre=0,
+            )
+
+        assert shared_idx is not None
+        wages = shared_idx.get("player_weekly_wages")
+        self.assertIsInstance(wages, dict)
+        # Managed club player 0 (club-matched 3200 > fallback 1000), affiliate player 1 (2100),
+        # sentinel player 2 omitted (-> 0), post-market-cap rival player 3 (4500)
+        self.assertEqual(wages, {0: 3200, 1: 2100, 3: 4500})
+        # Verify zero game_db bytes references stored inside shared_contract_index
+        for val in shared_idx.values():
+            self.assertNotIsInstance(val, (bytes, bytearray, memoryview))
+
+        counting_db = _CountingBytes(raw_db)
+
+        class _Ctx:
+            info = types.SimpleNamespace(
+                game_date=datetime.date(2026, 8, 1),
+                section_schemas={"game_db": 4000},
+                build="27.2.0",
+            )
+
+            @contextlib.contextmanager
+            def section(self, _name: str) -> Any:
+                yield counting_db
+
+            def club_index(self) -> Any:
+                return ci
+
+            def player_records(self) -> Any:
+                return pr
+
+        save = types.SimpleNamespace(_context=_Ctx())
+        _CountingBytes.find_calls = 0
+        with _patch_fmsave_modules(stubs):
+            out_shared = adapter.extract_compact_club_benchmarks_fast(
+                save, pos_group_fn=self._pos_group, shared_contract_index=shared_idx
+            )
+        # Zero game_db.find calls when shared_contract_index provides player_weekly_wages
+        self.assertEqual(_CountingBytes.find_calls, 0)
+
+        # Fallback path when shared_contract_index is None must produce byte-for-byte identical output
+        _CountingBytes.find_calls = 0
+        with _patch_fmsave_modules(stubs):
+            out_fallback = adapter.extract_compact_club_benchmarks_fast(
+                save, pos_group_fn=self._pos_group, shared_contract_index=None
+            )
+        self.assertGreater(_CountingBytes.find_calls, 0)
+        self.assertEqual(out_shared, out_fallback)
+
+        assert out_shared is not None
+        rec0 = adapter.COMPACT_BENCHMARK_RECORD_STRUCT.unpack_from(out_shared[10], 0)
+        rec1 = adapter.COMPACT_BENCHMARK_RECORD_STRUCT.unpack_from(out_shared[20], 0)
+        rec2 = adapter.COMPACT_BENCHMARK_RECORD_STRUCT.unpack_from(out_shared[30], 0)
+        rec3 = adapter.COMPACT_BENCHMARK_RECORD_STRUCT.unpack_from(out_shared[30], 15)
+        self.assertEqual((rec0[0], rec0[1]), (0, 3200))  # GK tie -> index 0, club-matched wage
+        self.assertEqual((rec1[0], rec1[1]), (2, 2100))  # <=17 -> MID default, fallback wage
+        self.assertEqual((rec2[0], rec2[1]), (1, 0))     # DEF tie -> index 1, 0xFFFFFFFF -> 0
+        self.assertEqual((rec3[0], rec3[1]), (3, 4500))  # FWD, post-market-cap wage
+
+        # Fast Sync build_shared_contract_index leaves player_weekly_wages as None
+        with _patch_fmsave_modules(stubs):
+            fast_idx = adapter.build_shared_contract_index(
+                raw_db,
+                club_uid=10,
+                club_team_ids={100},
+                club_index=ci,
+                player_records=pr,
+                contract_layout=contract_layout,
+                staff_layout=None,
+                clock_date=datetime.date(2026, 8, 1),
+                state={},
+                fast_sync=True,
+            )
+        assert fast_idx is not None
+        self.assertIsNone(fast_idx.get("player_weekly_wages"))
+
+
 if __name__ == "__main__":
     unittest.main()
