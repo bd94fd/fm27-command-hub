@@ -6,16 +6,25 @@
  * Fast, read-only staged-file pre-commit runner invoked by `.githooks/pre-commit`.
  * Runs oxlint, Prettier (`--check`), Python `py_compile` (with
  * `PYTHONPYCACHEPREFIX=/tmp/fm27-pycache`), the formatting contract check
- * (`src/components/` and `src/utils/`), and the offline fmsave / FM27 release
- * sync check on matching staged files without mutating the working tree.
+ * (`src/components/` and `src/utils/`), the offline fmsave / FM27 release
+ * sync check, the peer-deps contract check, and the production license check
+ * on matching staged files without mutating the working tree or Git index.
+ *
+ * When any staged file also has unstaged working-tree modifications, the staged
+ * index snapshot is materialized into a temporary directory via
+ * `git checkout-index --prefix=<tmpdir>/` so checks validate the exact staged
+ * contents rather than working-tree edits, and `<tmpdir>` is always removed in
+ * a `finally` block.
  */
 
 import { spawnSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const REPO_ROOT = process.cwd();
+const SCRIPT_REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PYCACHE_DIR = '/tmp/fm27-pycache';
 const OXLINT_EXACT_FILES = new Set([
   'server.ts',
@@ -70,24 +79,66 @@ const PEER_DEPS_CONTRACT_FILES = new Set([
 ]);
 const LICENSE_CHECK_FILES = new Set(['package-lock.json', 'scripts/check-licenses.mjs']);
 
-function getStagedFiles() {
-  const result = spawnSync('git', ['diff', '--cached', '--name-only', '--diff-filter=ACMR', '-z'], {
-    cwd: REPO_ROOT,
-    encoding: 'utf8',
-    maxBuffer: 10 * 1024 * 1024,
-  });
-  if (result.error) {
-    console.error(`pre-commit: failed to run git: ${result.error.message}`);
-    process.exit(1);
-  }
-  if (result.status !== 0) {
-    if (result.stderr) console.error(result.stderr.trimEnd());
-    process.exit(result.status ?? 1);
-  }
-  return (result.stdout || '')
+function parseNullDelimitedPaths(output) {
+  return (output || '')
     .split('\0')
     .filter(Boolean)
     .map((file) => file.replace(/\\/g, '/'));
+}
+
+function runGit(args, repoRoot, input) {
+  const result = spawnSync('git', args, {
+    cwd: repoRoot,
+    encoding: 'utf8',
+    input,
+    maxBuffer: 10 * 1024 * 1024,
+  });
+  if (result.error) {
+    throw new Error(`pre-commit: failed to run git: ${result.error.message}`);
+  }
+  if (result.status !== 0) {
+    const stderr = (result.stderr || '').trimEnd();
+    throw new Error(
+      stderr || `pre-commit: git ${args[0] ?? ''} failed (exit code ${result.status ?? 1}).`,
+    );
+  }
+  return result.stdout || '';
+}
+
+export function getStagedFiles(repoRoot = REPO_ROOT) {
+  const stdout = runGit(['diff', '--cached', '--name-only', '--diff-filter=ACMR', '-z'], repoRoot);
+  return parseNullDelimitedPaths(stdout);
+}
+
+export function getUnstagedFiles(repoRoot = REPO_ROOT) {
+  const stdout = runGit(['diff', '--name-only', '-z'], repoRoot);
+  return parseNullDelimitedPaths(stdout);
+}
+
+export function getOverlappingStagedFiles(stagedFiles, unstagedFiles) {
+  if (stagedFiles.length === 0 || unstagedFiles.length === 0) {
+    return [];
+  }
+  const unstagedSet = new Set(unstagedFiles);
+  return stagedFiles.filter((file) => unstagedSet.has(file));
+}
+
+export function materializeStagedIndex(repoRoot, targetDir, options = {}) {
+  const { checkoutAll = false, files = [] } = options;
+  const normalizedPrefix = `${targetDir.replace(/\\/g, '/').replace(/\/?$/, '/')}`;
+  if (checkoutAll) {
+    runGit(['checkout-index', '-a', '-f', `--prefix=${normalizedPrefix}`], repoRoot);
+    return;
+  }
+  const uniqueFiles = [...new Set(files)];
+  if (uniqueFiles.length === 0) {
+    return;
+  }
+  runGit(
+    ['checkout-index', '-f', `--prefix=${normalizedPrefix}`, '--stdin', '-z'],
+    repoRoot,
+    `${uniqueFiles.join('\0')}\0`,
+  );
 }
 
 export function isOxlintFile(file) {
@@ -130,27 +181,82 @@ export function isLicenseCheckFile(file) {
   return LICENSE_CHECK_FILES.has(file);
 }
 
-function runCheck(label, command, args, env = process.env) {
+function resolveToolCommand(toolName, repoRoot, toolsRoot) {
+  const binName = process.platform === 'win32' ? `${toolName}.cmd` : toolName;
+  const candidates = [path.join(repoRoot, 'node_modules', '.bin', binName)];
+  if (toolsRoot && toolsRoot !== repoRoot) {
+    candidates.push(path.join(toolsRoot, 'node_modules', '.bin', binName));
+  }
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) {
+      return { command: candidate, prefixArgs: [] };
+    }
+  }
+  return { command: 'npx', prefixArgs: ['--no-install', toolName] };
+}
+
+function resolveConfigPath(fileName, repoRoot, toolsRoot) {
+  const repoCandidate = path.join(repoRoot, fileName);
+  if (existsSync(repoCandidate)) {
+    return repoCandidate;
+  }
+  if (toolsRoot && toolsRoot !== repoRoot) {
+    const toolsCandidate = path.join(toolsRoot, fileName);
+    if (existsSync(toolsCandidate)) {
+      return toolsCandidate;
+    }
+  }
+  return null;
+}
+
+function runCheck(label, command, args, options = {}) {
+  const { cwd = REPO_ROOT, env = process.env, stdio = 'inherit', quiet = false } = options;
   const result = spawnSync(command, args, {
-    cwd: REPO_ROOT,
+    cwd,
     env,
-    stdio: 'inherit',
+    stdio,
   });
   if (result.error) {
-    console.error(`pre-commit: failed to launch ${label} (${command}): ${result.error.message}`);
+    if (!quiet) {
+      console.error(`pre-commit: failed to launch ${label} (${command}): ${result.error.message}`);
+    }
     return false;
   }
   if (result.status !== 0) {
-    console.error(`pre-commit: ${label} failed (exit code ${result.status ?? 1}).`);
+    if (!quiet) {
+      console.error(`pre-commit: ${label} failed (exit code ${result.status ?? 1}).`);
+    }
     return false;
   }
   return true;
 }
 
-function main() {
-  const stagedFiles = getStagedFiles();
+export function runPreCommit(options = {}) {
+  const repoRoot = options.repoRoot ?? REPO_ROOT;
+  const toolsRoot =
+    options.toolsRoot ??
+    (existsSync(path.join(repoRoot, 'node_modules', '.bin')) ? repoRoot : SCRIPT_REPO_ROOT);
+  const stdio = options.stdio ?? 'inherit';
+  const quiet = options.quiet ?? false;
+  const tempDirParent = options.tempDirParent ?? os.tmpdir();
+  const checkRunner = options.runCheckImpl ?? runCheck;
+  const log = (message) => {
+    if (!quiet) {
+      console.log(message);
+    }
+  };
+
+  const stagedFiles = getStagedFiles(repoRoot);
   if (stagedFiles.length === 0) {
-    process.exit(0);
+    return {
+      ok: true,
+      usedTempDir: false,
+      tempDir: null,
+      stagedFiles,
+      overlappingFiles: [],
+      checksRun: [],
+      failedChecks: [],
+    };
   }
 
   const oxlintFiles = stagedFiles.filter(isOxlintFile);
@@ -170,72 +276,139 @@ function main() {
     !needsPeerDepsContract &&
     !needsLicenseCheck
   ) {
-    process.exit(0);
+    return {
+      ok: true,
+      usedTempDir: false,
+      tempDir: null,
+      stagedFiles,
+      overlappingFiles: [],
+      checksRun: [],
+      failedChecks: [],
+    };
   }
 
+  const unstagedFiles = getUnstagedFiles(repoRoot);
+  const overlappingFiles = getOverlappingStagedFiles(stagedFiles, unstagedFiles);
+  const useTempDir = overlappingFiles.length > 0;
+  const needsContractCheck =
+    needsFormattingContract || needsFmsaveSync || needsPeerDepsContract || needsLicenseCheck;
+
+  let tempDir = null;
   let ok = true;
+  const checksRun = [];
+  const failedChecks = [];
 
-  if (oxlintFiles.length > 0) {
-    console.log(`pre-commit: oxlint (${oxlintFiles.length} file(s))`);
-    if (!runCheck('oxlint', 'npx', ['--no-install', 'oxlint', ...oxlintFiles])) {
-      ok = false;
+  try {
+    let checkRoot = repoRoot;
+    if (useTempDir) {
+      tempDir = mkdtempSync(path.join(tempDirParent, 'fm27-pre-commit-'));
+      materializeStagedIndex(repoRoot, tempDir, {
+        checkoutAll: needsContractCheck,
+        files: [...oxlintFiles, ...prettierFiles, ...pythonFiles],
+      });
+      checkRoot = tempDir;
+    }
+
+    const executeCheck = (label, command, args, env = process.env) => {
+      checksRun.push(label);
+      const passed = checkRunner(label, command, args, {
+        cwd: checkRoot,
+        env,
+        stdio,
+        quiet,
+      });
+      if (!passed) {
+        ok = false;
+        failedChecks.push(label);
+      }
+      return passed;
+    };
+
+    if (oxlintFiles.length > 0) {
+      log(`pre-commit: oxlint (${oxlintFiles.length} file(s))`);
+      const oxlintTool = resolveToolCommand('oxlint', repoRoot, toolsRoot);
+      const oxlintConfig = resolveConfigPath('.oxlintrc.json', repoRoot, toolsRoot);
+      const oxlintArgs = [...oxlintTool.prefixArgs];
+      if (oxlintConfig) {
+        oxlintArgs.push('-c', oxlintConfig);
+      }
+      oxlintArgs.push(...oxlintFiles);
+      executeCheck('oxlint', oxlintTool.command, oxlintArgs);
+    }
+
+    if (prettierFiles.length > 0) {
+      log(`pre-commit: prettier --check (${prettierFiles.length} file(s))`);
+      const prettierTool = resolveToolCommand('prettier', repoRoot, toolsRoot);
+      const prettierConfig = resolveConfigPath('.prettierrc.json', repoRoot, toolsRoot);
+      const prettierIgnore = resolveConfigPath('.prettierignore', repoRoot, toolsRoot);
+      const prettierArgs = [...prettierTool.prefixArgs];
+      if (prettierConfig) {
+        prettierArgs.push('--config', prettierConfig);
+      }
+      if (prettierIgnore) {
+        prettierArgs.push('--ignore-path', prettierIgnore);
+      }
+      prettierArgs.push('--check', ...prettierFiles);
+      executeCheck('prettier --check', prettierTool.command, prettierArgs);
+    }
+
+    if (pythonFiles.length > 0) {
+      mkdirSync(PYCACHE_DIR, { recursive: true });
+      log(`pre-commit: python3 -m py_compile (${pythonFiles.length} file(s))`);
+      const pyEnv = { ...process.env, PYTHONPYCACHEPREFIX: PYCACHE_DIR };
+      executeCheck('python3 -m py_compile', 'python3', ['-m', 'py_compile', ...pythonFiles], pyEnv);
+    }
+
+    if (needsFormattingContract) {
+      log('pre-commit: check-formatting-contract');
+      executeCheck('check-formatting-contract', process.execPath, [
+        'scripts/check-formatting-contract.mjs',
+      ]);
+    }
+
+    if (needsFmsaveSync) {
+      log('pre-commit: check-fmsave-sync');
+      executeCheck('check-fmsave-sync', process.execPath, ['scripts/check-fmsave-sync.mjs']);
+    }
+
+    if (needsPeerDepsContract) {
+      log('pre-commit: check-peer-deps-contract');
+      executeCheck('check-peer-deps-contract', process.execPath, [
+        'scripts/check-peer-deps-contract.mjs',
+      ]);
+    }
+
+    if (needsLicenseCheck) {
+      log('pre-commit: check-licenses');
+      executeCheck('check-licenses', process.execPath, ['scripts/check-licenses.mjs']);
+    }
+  } finally {
+    if (tempDir) {
+      rmSync(tempDir, { recursive: true, force: true });
     }
   }
 
-  if (prettierFiles.length > 0) {
-    console.log(`pre-commit: prettier --check (${prettierFiles.length} file(s))`);
-    if (
-      !runCheck('prettier --check', 'npx', [
-        '--no-install',
-        'prettier',
-        '--check',
-        ...prettierFiles,
-      ])
-    ) {
-      ok = false;
-    }
+  return {
+    ok,
+    usedTempDir: useTempDir,
+    tempDir,
+    stagedFiles,
+    overlappingFiles,
+    checksRun,
+    failedChecks,
+  };
+}
+
+function main() {
+  let result;
+  try {
+    result = runPreCommit();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
   }
 
-  if (pythonFiles.length > 0) {
-    mkdirSync(PYCACHE_DIR, { recursive: true });
-    console.log(`pre-commit: python3 -m py_compile (${pythonFiles.length} file(s))`);
-    const pyEnv = { ...process.env, PYTHONPYCACHEPREFIX: PYCACHE_DIR };
-    if (
-      !runCheck('python3 -m py_compile', 'python3', ['-m', 'py_compile', ...pythonFiles], pyEnv)
-    ) {
-      ok = false;
-    }
-  }
-
-  if (needsFormattingContract) {
-    console.log('pre-commit: check-formatting-contract');
-    if (!runCheck('check-formatting-contract', 'node', ['scripts/check-formatting-contract.mjs'])) {
-      ok = false;
-    }
-  }
-
-  if (needsFmsaveSync) {
-    console.log('pre-commit: check-fmsave-sync');
-    if (!runCheck('check-fmsave-sync', 'node', ['scripts/check-fmsave-sync.mjs'])) {
-      ok = false;
-    }
-  }
-
-  if (needsPeerDepsContract) {
-    console.log('pre-commit: check-peer-deps-contract');
-    if (!runCheck('check-peer-deps-contract', 'node', ['scripts/check-peer-deps-contract.mjs'])) {
-      ok = false;
-    }
-  }
-
-  if (needsLicenseCheck) {
-    console.log('pre-commit: check-licenses');
-    if (!runCheck('check-licenses', 'node', ['scripts/check-licenses.mjs'])) {
-      ok = false;
-    }
-  }
-
-  if (!ok) {
+  if (!result.ok) {
     console.error(
       'pre-commit: one or more staged checks failed. Fix the issues above and re-stage before committing.',
     );
