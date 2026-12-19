@@ -12,22 +12,22 @@ Keep `src/data/fm27KnowledgeBase.ts`, `config/fmsave-release.json`, and Analyst 
 Trigger this skill when:
 
 - The weekly `[Upstream Watch] FM27 patch drift detected` issue reports a newer Steam News FM27 build than `verifiedFm27Patch` in `config/fmsave-release.json`.
-- The weekly `[Upstream Watch] Knowledge base provenance link failures` issue flags a broken or dead source URL in `src/data/fm27KnowledgeBase.ts`.
+- The weekly `[Upstream Watch] Knowledge Base citation link failures detected` issue flags a broken or dead citation URL in `src/data/fm27KnowledgeBase.ts`, `src/data/fm27GuidanceRegistry.ts`, or `src/data/fm27Roles.json`.
 - A maintainer asks to ingest an official FM27 patch changelist, verify current match-engine facts, or retire/supersede stale tactical guidance.
 
-## Step 1: Gather Official Patch Signals
+## Step 1: Gather Official Patch & Citation Signals
 
-Run the unified upstream check to inspect current patch drift and link health:
+Run the upstream patch check and the Knowledge Base citation link audit separately:
 
 ```bash
 npm run check:upstream -- --json
+npm run check:kb-sources -- --json
 ```
 
 Inspect:
 
-1. `fm27Patch.verifiedPatch` vs `fm27Patch.latestPatch`.
-2. `fm27Patch.announcements` (Steam News `appid 4530370` changelist URLs) and `fm27Patch.forumUrls` (official Sports Interactive forum topics).
-3. `knowledgeLinks.broken` (any entry IDs with persistent non-2xx provenance URLs).
+1. From `check:upstream`: `fm27Patch.verifiedPatch` vs `fm27Patch.latestPatch`, `fm27Patch.announcements` (Steam News `appid 4530370` changelist URLs), and `fm27Patch.forumUrls` (official Sports Interactive forum topics).
+2. From `check:kb-sources`: `failedCount` and `failures` across all three `KB_SOURCE_FILES` (`src/data/fm27KnowledgeBase.ts`, `src/data/fm27GuidanceRegistry.ts`, `src/data/fm27Roles.json`). Note that `community.sports-interactive.com` topic IDs are verified against the Steam News API (`appid 4530370`) to avoid Cloudflare HTTP `403` false failures. Confirm `failedCount === 0` after remediation.
 
 Follow the full procedure in `docs/fm27-patch-ingestion-runbook.md`.
 
@@ -57,17 +57,21 @@ Edit `src/data/fm27KnowledgeBase.ts` following `Fm27KnowledgeEntry` schema rules
 
 ## Step 4: Synchronize Release Manifest & Docs (When Advancing `verifiedFm27Patch`)
 
-Only advance `verifiedFm27Patch` in `config/fmsave-release.json` once the new build's patch notes and save compatibility are verified. Keep all offline sync sites aligned:
+Only advance `verifiedFm27Patch` in `config/fmsave-release.json` once the new build's patch notes and save compatibility are verified. Keep all offline sync sites checked by `scripts/check-fmsave-sync.mjs` and `scripts/probe-kb-build-sync.mjs` aligned:
 
 1. `config/fmsave-release.json` (`verifiedFm27Patch`, `verifiedBuilds`).
-2. `src/utils/fm27SaveCompatibility.ts` (`FM27_SAVE_COMPATIBILITY_MATRIX` row).
-3. `src/data/fm27KnowledgeBase.ts` (at least one entry with `lastVerifiedBuild` matching `verifiedFm27Patch`).
-4. `docs/save-compatibility-matrix.md` and `docs/upstream-fmsave-watch.md`.
+2. `public/fm_layout_patcher.py` (`_VERIFIED_FM27_BUILD_CORES` covering every build core in `verifiedBuilds`).
+3. `src/utils/fm27SaveCompatibility.ts` (a `level: 'verified'` row in `FM27_SAVE_COMPATIBILITY_MATRIX` whose `buildPrefixes` array covers the new build core, e.g. `buildPrefixes: ['27.2.0', '27.2.1']` on `id: '27.2'`).
+4. `src/data/fm27PatchVersion.ts` (`VERIFIED_FM27_PATCH`) and `src/data/fm27GuidanceRegistry.ts` (`VERIFIED_FM27_PATCH` re-export).
+5. `src/data/fm27KnowledgeBase.ts` (at least one active entry with `lastVerifiedBuild` matching `verifiedFm27Patch`, a dedicated patch entry matching the build slug, and a reference to the pinned `fmsaveVersion`).
+6. `src/data/fm27Roles.json` (every role's `lastVerifiedBuild` and `patchVerified`).
+7. `docs/save-compatibility-matrix.md` (`Verified` table row) and `docs/upstream-fmsave-watch.md` (plus `Dockerfile`, `requirements-fmsave.txt`, `public/fm-save-worker.js`, `.github/workflows/{ci,smoke-e2e,release}.yml`, `docs/release-process.md`, and `AGENTS.md` when bumping `fmsaveVersion`).
 
 Verify alignment offline:
 
 ```bash
 npm run check:fmsave:sync
+npm run probe:kb-build-sync
 ```
 
 ## Step 5: Verify Offline Gate & Analyst Evals

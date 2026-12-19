@@ -35,14 +35,14 @@ export const FM27_SAVE_COMPATIBILITY_MATRIX: SaveCompatibilityMatrixRow[] = [
     layoutBase: '27.1',
     level: 'verified',
     fieldsChanged: [
-      'Player individualTrainingIntensity (27.1.1+ / fmsave 0.18.0+)',
+      'Player individualTrainingIntensity (verified 27.1.1 and 27.2.0 builds only; disabled on 27.2.1 in fmsave 0.20.0)',
       'Player weakerFootTraining (fmsave 0.18.0+)',
-      'Player scoutingKnowledge (fmsave 0.18.0+)',
+      'Staff scoutingKnowledge (fmsave 0.18.0+)',
       'Club captaincy (captain / vice-captain)',
       'Club boardObjectives (competition_objectives)',
-      'Plain-integer 1..20 facility grades',
+      'Plain-integer 1..20 facility grades (verified 27.1.1 and 27.2.0 builds only; disabled on 27.2.1 in fmsave 0.20.0)',
     ],
-    note: 'Verified on fmsave 0.20.0. All 27.1.1+ and fmsave 0.18.0+ fields decode cleanly.',
+    note: 'Verified on fmsave 0.20.0. Individual training intensity and plain-integer 1..20 facility grades decode on verified 27.1.1 and 27.2.0 builds only (disabled on 27.2.1).',
   },
   {
     id: '27.1',
@@ -87,7 +87,7 @@ export const FM27_SAVE_COMPATIBILITY_MATRIX: SaveCompatibilityMatrixRow[] = [
       'Governance build-gate unlocks (27.2)',
       'Counted contract terms for agent_contract_discussions and pending_contract_renewals (27.2)',
     ],
-    note: 'Verified on fmsave 0.20.0 using the native 27.2 layout. Later 27.2.2+ builds inherit 27.2 and are treated as untested.',
+    note: 'Verified on fmsave 0.20.0 using the native 27.2 layout. Individual training intensity and plain-integer 1..20 facility grades decode on 27.2.0 but are disabled on 27.2.1. Later 27.2.2+ builds inherit 27.2 and are treated as untested.',
   },
 ];
 

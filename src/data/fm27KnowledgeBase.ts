@@ -425,11 +425,11 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
     lastVerifiedBuild: '27.2.1',
     status: 'active',
     summary:
-      'FM27 27.1.1 (verified with fmsave 0.20.0 on build 27.1.1+2511875) preserves the 27.1 tactical layout while exposing individual training intensity, weaker-foot training, scouting knowledge, captaincy, board competition objectives, and plain-integer 1–20 facility grades.',
+      'FM27 27.1.1 (verified with fmsave 0.20.0 on build 27.1.1+2511875) preserves the 27.1 tactical layout while exposing weaker-foot training, staff scouting knowledge, captaincy, and board competition objectives, plus individual training intensity and plain-integer 1–20 facility grades on verified 27.1.1 and 27.2.0 builds (disabled on 27.2.1 in fmsave 0.20.0).',
     keyFacts: [
-      'Individual training intensity (`individualTrainingIntensity`) and weaker-foot training (`weakerFootTraining`) decode directly on 27.1.1+ saves with fmsave 0.18.0+.',
-      'Player scouting knowledge (`scoutingKnowledge`), club captaincy (`isCaptain` / `isViceCaptain`), and board competition objectives (`boardObjectives`) decode cleanly on 27.1.1.',
-      'Club facility grades (training, youth, recruitment, academy) decode as plain integers on the canonical 1–20 FM scale.',
+      'Weaker-foot training (`weakerFootTraining`) decodes on FM27 saves with fmsave 0.18.0+, while individual training intensity (`individualTrainingIntensity`) decodes on verified 27.1.1 and 27.2.0 builds only and is disabled on 27.2.1 in fmsave 0.20.0.',
+      'Staff scouting knowledge (`staff[].scoutingKnowledge`), club captaincy (`isCaptain` / `isViceCaptain`), and board competition objectives (`boardObjectives`) decode cleanly on 27.1.1 (with `boardObjectives` also supported on 27.2.0 and 27.2.1).',
+      'Plain-integer 1–20 club facility grades (`facilities.training` and `facilities.youth`) decode on verified 27.1.1 and 27.2.0 builds only and are disabled on 27.2.1 in fmsave 0.20.0 (academy coaching and youth recruitment remain decoded across 27.1.1, 27.2.0, and 27.2.1).',
       'Match engine dual-phase IP/OOP roles and set-piece markers remain compatible with the 27.1 layout baseline.',
     ],
     tags: [
