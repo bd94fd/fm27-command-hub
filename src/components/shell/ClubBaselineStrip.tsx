@@ -3,7 +3,6 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { Suspense, lazy } from 'react';
 import type { ActiveTab } from '../../hooks/useAppNavigation';
 import type { HydratedSaveState } from '../../utils/fmSaveHydrator';
 import type { computeCompetitiveSummary } from '../../utils/competitiveSummary';
@@ -14,8 +13,6 @@ import { MISSING_VALUE, formatDisplayDate } from '../../utils/formatting';
 import type { ImportCoverage } from '../../utils/sectionLabels';
 import { VERIFIED_FM27_PATCH_LABEL } from '../../data/fm27PatchVersion';
 import { SectionHeading } from '../ui/SectionHeading';
-
-const DemoModeBanner = lazy(() => import('./DemoModeBanner'));
 
 const StripDivider = () => (
   <span
@@ -68,7 +65,6 @@ export function ClubBaselineStrip({
   leagueStandingSub,
   hasManualMatches,
   isDemoMode = false,
-  onImportOwnSave,
   onExitDemoMode,
   onRequestFullSync,
   onOpenLeagueReport,
@@ -101,19 +97,11 @@ export function ClubBaselineStrip({
   const isDataAndSaveActive = activeTab === 'sync' && hubPanel === 'quality';
 
   return (
-    <div className="hidden desktop-shell:block space-y-2">
-      {isDemoMode && (
-        <Suspense fallback={<div className="min-h-[44px]" aria-hidden="true" />}>
-          <DemoModeBanner
-            variant="desktop"
-            onImportOwnSave={onImportOwnSave}
-            onExitDemoMode={onExitDemoMode}
-          />
-        </Suspense>
-      )}
+    <div className="hidden desktop-shell:block">
       <section
         aria-label="Club context"
         data-surface="recessed"
+        data-demo-mode-banner={isDemoMode ? 'desktop' : undefined}
         title={
           isDemoMode
             ? `Demo Mode · Sample Club · FM27 ${VERIFIED_FM27_PATCH_LABEL}`
@@ -121,7 +109,9 @@ export function ClubBaselineStrip({
               ? `${partialKind} · FM27 ${VERIFIED_FM27_PATCH_LABEL}`
               : `Live save data · FM27 ${VERIFIED_FM27_PATCH_LABEL}`
         }
-        className="min-h-[44px] desktop-shell:min-h-8 px-4 py-1.5 surface-recessed border rounded-xl flex items-start xl:items-center justify-between gap-4 text-xs"
+        className={`min-h-[44px] desktop-shell:min-h-8 px-4 py-1.5 surface-recessed border rounded-xl flex items-start xl:items-center justify-between gap-4 text-xs ${
+          isDemoMode ? 'border-emerald-500/35' : ''
+        }`}
       >
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-slate-600 dark:text-slate-400 min-w-0">
           <div className="flex items-center gap-2 min-w-0 max-w-full">
@@ -144,6 +134,11 @@ export function ClubBaselineStrip({
             >
               {clubTitle}
             </span>
+            {isDemoMode && (
+              <span className="inline-flex items-center shrink-0 rounded-lg border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 type-meta font-semibold text-emerald-800 dark:text-emerald-300 whitespace-nowrap">
+                Demo Mode
+              </span>
+            )}
             {partialKind && (
               <span className="inline-flex items-center shrink-0 rounded-lg border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 type-meta font-semibold text-amber-800 dark:text-amber-300 whitespace-nowrap">
                 {partialKind} · Partial
@@ -214,7 +209,9 @@ export function ClubBaselineStrip({
           </div>
         </div>
 
-        {(partialKind && onRequestFullSync) || onOpenDataAndSave ? (
+        {(partialKind && onRequestFullSync) ||
+        (isDemoMode && onExitDemoMode) ||
+        onOpenDataAndSave ? (
           <div className="shrink-0 flex items-center gap-2">
             {partialKind && onRequestFullSync && (
               <button
@@ -223,6 +220,15 @@ export function ClubBaselineStrip({
                 className="shrink-0 inline-flex items-center min-h-[32px] px-3 py-1 rounded-lg border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-200 font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               >
                 Upgrade to Full Sync
+              </button>
+            )}
+            {isDemoMode && onExitDemoMode && (
+              <button
+                type="button"
+                onClick={onExitDemoMode}
+                className="shrink-0 inline-flex items-center min-h-[32px] px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-medium transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              >
+                Exit Demo
               </button>
             )}
             {onOpenDataAndSave && (

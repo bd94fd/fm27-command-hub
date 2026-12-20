@@ -57,3 +57,12 @@ test('R417: SetPiecesAndTraining flattens nested tablist into aria-pressed group
   assert.match(src, /aria-pressed=\{isActive\}/);
   assert.match(src, /<MobileViewLensPicker/);
 });
+
+test('R593: SquadTrainingView flattens nested desktop tablist into aria-pressed group while keeping MobileViewLensPicker', () => {
+  const src = readSrc('src/components/squad/SquadTrainingView.tsx');
+  assert.doesNotMatch(src, /useRovingTablist/);
+  assert.doesNotMatch(src, /role="tablist"/);
+  assert.match(src, /role="group"\s+aria-label="Squad Training Views"/);
+  assert.match(src, /aria-pressed=\{isActive\}/);
+  assert.match(src, /<MobileViewLensPicker/);
+});

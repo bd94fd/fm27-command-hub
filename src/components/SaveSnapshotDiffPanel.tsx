@@ -208,9 +208,10 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
     } else {
       setToKey('');
       setFromKey('');
+      cancelClearAllSnapshots({ restoreFocus: false, silent: true });
     }
     setLoading(false);
-  }, [listSaveHistoryPoints]);
+  }, [listSaveHistoryPoints, cancelClearAllSnapshots]);
 
   useEffect(() => {
     void loadSnapshots();

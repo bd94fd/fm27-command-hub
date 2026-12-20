@@ -28,7 +28,6 @@ import { MentoringOptimizerCard } from '../MentoringOptimizerCard';
 import type { DecodedMentoringGroup } from '../../utils/mentoringOptimizer';
 import { summarizeSquadTrainingAudit } from '../../utils/individualTrainingAuditSummary';
 import { MobileViewLensPicker } from '../mobile/MobileViewLensPicker';
-import { useRovingTablist } from '../../hooks/useRovingTablist';
 import { feedback } from '../../utils/feedbackBus';
 import { captureEvent, reportWorkflowFailure } from '../../utils/telemetry';
 
@@ -103,8 +102,6 @@ export interface SquadTrainingViewProps {
 
 type SquadTrainingSubTab = 'team' | 'individual';
 
-const TRAINING_SUB_TAB_IDS: readonly SquadTrainingSubTab[] = ['team', 'individual'] as const;
-
 const TRAINING_SUB_TABS: ReadonlyArray<{
   id: SquadTrainingSubTab;
   label: string;
@@ -141,13 +138,6 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
   onOpenKnowledgeBase,
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<SquadTrainingSubTab>('team');
-  const trainingTablist = useRovingTablist<SquadTrainingSubTab>({
-    items: TRAINING_SUB_TAB_IDS,
-    activeId: activeSubTab,
-    onChange: setActiveSubTab,
-    ariaLabel: 'Squad Training Views',
-    idPrefix: 'squad-training',
-  });
   const trainingSchedule = useMemo(
     () => buildDynamicTrainingSchedule(saveDate, upcomingFixtures),
     [saveDate, upcomingFixtures],
@@ -241,20 +231,26 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
   }
 
   return (
-    <div className="mt-3 sm:mt-4 space-y-4">
-      {/* Desktop Two-Tab Header + Inline Audit Summary */}
-      <div className="hidden md:flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800">
-        <div {...trainingTablist.getTablistProps()} className="flex items-center gap-2">
-          {TRAINING_SUB_TABS.map((tab, index) => {
-            const selected = activeSubTab === tab.id;
+    <div className="mt-3 sm:mt-4 desktop-shell:mt-2 space-y-4 desktop-shell:space-y-3">
+      {/* Desktop Segmented Sub-View Switcher + Inline Audit Summary */}
+      <div className="hidden md:flex flex-wrap items-center justify-between gap-3">
+        <div
+          role="group"
+          aria-label="Squad Training Views"
+          className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800"
+        >
+          {TRAINING_SUB_TABS.map((tab) => {
+            const isActive = activeSubTab === tab.id;
             return (
               <button
                 key={tab.id}
-                {...trainingTablist.getTabProps(tab.id, index)}
-                className={`min-h-[44px] desktop-shell:min-h-[40px] px-3 py-2 text-xs font-semibold border-b-2 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
-                  selected
-                    ? 'border-emerald-500 text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 rounded-t-lg'
-                    : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                type="button"
+                aria-pressed={isActive}
+                onClick={() => setActiveSubTab(tab.id)}
+                className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center px-3 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                  isActive
+                    ? 'bg-emerald-700 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-800/70'
                 }`}
               >
                 {tab.label}
@@ -262,7 +258,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
             );
           })}
         </div>
-        <div className="flex items-center gap-2 type-meta font-mono text-slate-600 dark:text-slate-400 pb-2">
+        <div className="flex items-center gap-2 type-meta font-mono text-slate-600 dark:text-slate-400">
           <span
             aria-hidden="true"
             className={`inline-block h-1.5 w-1.5 rounded-full ${
@@ -287,7 +283,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
         </div>
       </div>
 
-      {/* Mobile Sub-View Picker (avoids stacked [role="tablist"] rows on < md) */}
+      {/* Mobile Sub-View Picker (avoids stacked tablist rows on < md) */}
       <div className="md:hidden space-y-2">
         <MobileViewLensPicker
           options={TRAINING_SUB_TABS}
@@ -317,7 +313,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
         </div>
       </div>
 
-      <div {...trainingTablist.getPanelProps(activeSubTab)} className="space-y-4">
+      <div className="space-y-4 desktop-shell:space-y-3">
         {activeSubTab === 'individual' ? (
           <Suspense
             fallback={

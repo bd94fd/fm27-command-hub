@@ -123,9 +123,9 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 desktop-shell:space-y-3">
       {/* Filter Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2 desktop-shell:px-3 desktop-shell:py-1.5">
         <div className="flex flex-wrap items-center gap-2">
           <div
             role="group"
@@ -213,22 +213,25 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-slate-500 dark:text-slate-400 type-label uppercase tracking-wider">
-                    <th scope="col" className="py-2 px-4 font-semibold">
+                    <th scope="col" className="py-2 desktop-shell:py-1.5 px-4 font-semibold">
                       Player
                     </th>
-                    <th scope="col" className="py-2 px-3 font-semibold text-center">
+                    <th
+                      scope="col"
+                      className="py-2 desktop-shell:py-1.5 px-3 font-semibold text-center"
+                    >
                       Age / Nat. Fit
                     </th>
-                    <th scope="col" className="py-2 px-3 font-semibold">
+                    <th scope="col" className="py-2 desktop-shell:py-1.5 px-3 font-semibold">
                       Live Plan
                     </th>
-                    <th scope="col" className="py-2 px-3 font-semibold">
+                    <th scope="col" className="py-2 desktop-shell:py-1.5 px-3 font-semibold">
                       Intensity Audit
                     </th>
-                    <th scope="col" className="py-2 px-3 font-semibold">
+                    <th scope="col" className="py-2 desktop-shell:py-1.5 px-3 font-semibold">
                       Recommended Focus
                     </th>
-                    <th scope="col" className="py-2 px-4 font-semibold">
+                    <th scope="col" className="py-2 desktop-shell:py-1.5 px-4 font-semibold">
                       Traits to Learn / Unlearn
                     </th>
                   </tr>
@@ -240,6 +243,12 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
                       row.intensity.isVeteran || row.intensity.isLowNaturalFitness;
                     const pillStyle = intensityPillClasses(row.intensity.severity);
                     const interactive = Boolean(onSelectPlayer);
+                    const allTraitActions = [
+                      ...row.traitsToLearn.map((rec) => ({ kind: 'learn' as const, ...rec })),
+                      ...row.traitsToUnlearn.map((rec) => ({ kind: 'unlearn' as const, ...rec })),
+                    ];
+                    const visibleTraitActions = allTraitActions.slice(0, 2);
+                    const hiddenTraitActions = allTraitActions.slice(2);
                     return (
                       <tr
                         key={row.player.id}
@@ -259,7 +268,7 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
                         }`}
                       >
                         {/* Player */}
-                        <td className="py-3 px-4">
+                        <td className="py-2 px-4">
                           <div className="flex items-center gap-2">
                             <span className="inline-flex items-center justify-center min-w-[32px] h-5 px-1 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 type-meta font-semibold text-slate-700 dark:text-slate-200">
                               {posCode}
@@ -276,7 +285,7 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
                         </td>
 
                         {/* Age / Nat. Fit */}
-                        <td className="py-3 px-3 text-center whitespace-nowrap">
+                        <td className="py-2 px-3 text-center whitespace-nowrap">
                           <span
                             className={`inline-flex items-center font-mono tabular-nums px-2 py-0.5 rounded-md border text-xs font-medium ${
                               ageNatFitWarning
@@ -290,14 +299,14 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
                         </td>
 
                         {/* Live Plan */}
-                        <td className="py-3 px-3 whitespace-nowrap">
+                        <td className="py-2 px-3 whitespace-nowrap">
                           <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 type-meta font-medium text-slate-700 dark:text-slate-200">
                             {row.intensity.livePlanLabel ?? 'Not set'}
                           </span>
                         </td>
 
                         {/* Intensity Audit */}
-                        <td className="py-3 px-3 whitespace-nowrap">
+                        <td className="py-2 px-3 whitespace-nowrap">
                           <span
                             className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border type-meta font-semibold ${pillStyle.pill}`}
                             title={
@@ -315,7 +324,7 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
                         </td>
 
                         {/* Recommended Focus */}
-                        <td className="py-3 px-3">
+                        <td className="py-2 px-3">
                           {row.recommendedFocus.length > 0 ? (
                             <div className="flex flex-wrap gap-1.5">
                               {row.recommendedFocus.map((focus) => (
@@ -336,27 +345,41 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
                         </td>
 
                         {/* Traits to Learn / Unlearn */}
-                        <td className="py-3 px-4">
+                        <td className="py-2 px-4">
                           {row.hasTraitActions ? (
-                            <div className="flex flex-wrap gap-1.5">
-                              {row.traitsToLearn.map((rec) => (
+                            <div className="flex flex-wrap items-center gap-1">
+                              {visibleTraitActions.map((rec) =>
+                                rec.kind === 'learn' ? (
+                                  <span
+                                    key={`learn-${rec.trait}`}
+                                    title={`Learn (${rec.reason})`}
+                                    className="inline-flex items-center px-2 py-0.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 type-meta font-semibold text-emerald-800 dark:text-emerald-300"
+                                  >
+                                    + {rec.trait}
+                                  </span>
+                                ) : (
+                                  <span
+                                    key={`unlearn-${rec.trait}`}
+                                    title={`Unlearn (${rec.reason})`}
+                                    className="inline-flex items-center px-2 py-0.5 rounded-full border border-rose-500/40 bg-rose-500/15 type-meta font-semibold text-rose-800 dark:text-rose-300"
+                                  >
+                                    - {rec.trait}
+                                  </span>
+                                ),
+                              )}
+                              {hiddenTraitActions.length > 0 && (
                                 <span
-                                  key={`learn-${rec.trait}`}
-                                  title={`Learn (${rec.reason})`}
-                                  className="inline-flex items-center px-2 py-0.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 type-meta font-semibold text-emerald-800 dark:text-emerald-300"
+                                  title={hiddenTraitActions
+                                    .map(
+                                      (rec) =>
+                                        `${rec.kind === 'learn' ? '+ ' : '- '}${rec.trait} (${rec.reason})`,
+                                    )
+                                    .join(' · ')}
+                                  className="inline-flex items-center px-2 py-0.5 rounded-full border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 type-meta font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap"
                                 >
-                                  + {rec.trait}
+                                  +{hiddenTraitActions.length} more
                                 </span>
-                              ))}
-                              {row.traitsToUnlearn.map((rec) => (
-                                <span
-                                  key={`unlearn-${rec.trait}`}
-                                  title={`Unlearn (${rec.reason})`}
-                                  className="inline-flex items-center px-2 py-0.5 rounded-full border border-rose-500/40 bg-rose-500/15 type-meta font-semibold text-rose-800 dark:text-rose-300"
-                                >
-                                  - {rec.trait}
-                                </span>
-                              ))}
+                              )}
                             </div>
                           ) : (
                             <span className="type-meta text-slate-400">No trait actions</span>

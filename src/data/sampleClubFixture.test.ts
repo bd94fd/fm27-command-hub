@@ -15,6 +15,8 @@ import { parseFmStructuredExport } from '../utils/fmFileImporter.ts';
 import { EmptyStatePanel } from '../components/EmptyStatePanel.tsx';
 import { EMPTY_STATES } from '../utils/emptyStateCopy.ts';
 import { DemoModeBanner } from '../components/shell/DemoModeBanner.tsx';
+import { ClubBaselineStrip } from '../components/shell/ClubBaselineStrip.tsx';
+import { computeCompetitiveSummary } from '../utils/competitiveSummary.ts';
 import {
   classifyStaffDepartment,
   STAFF_ATTRIBUTE_LABELS,
@@ -188,16 +190,32 @@ test('R306: EmptyStatePanel and ClubBaselineStrip render Try Sample Club and Dem
   assert.match(emptyHtml, /Try Sample Club/);
   assert.match(emptyHtml, /min-h-\[44px\]/);
 
-  const desktopBannerHtml = renderToStaticMarkup(
-    React.createElement(DemoModeBanner, {
-      variant: 'desktop',
+  const desktopStripHtml = renderToStaticMarkup(
+    React.createElement(ClubBaselineStrip, {
+      clubName: 'FC Northbridge',
+      hydrated: null,
+      hasSave: true,
+      saveDate: '2026-11-14',
+      nextFixture: 'vs Westvale Athletic (H)',
+      wageSpend: '£218K/wk',
+      summary: computeCompetitiveSummary([]),
+      leagueStandingSub: '3rd · 12 GP · 25 Pts',
+      hasManualMatches: false,
+      isDemoMode: true,
       onImportOwnSave: () => {},
       onExitDemoMode: () => {},
+      onOpenDataAndSave: () => {},
     }),
   );
-  assert.match(desktopBannerHtml, /Demo Mode · Sample Club/);
-  assert.match(desktopBannerHtml, /Import Your Save/);
-  assert.match(desktopBannerHtml, /Exit Demo/);
+  assert.match(desktopStripHtml, /data-demo-mode-banner="desktop"/);
+  assert.match(desktopStripHtml, /border-emerald-500\/35/);
+  assert.match(desktopStripHtml, />Demo Mode</);
+  assert.match(desktopStripHtml, />Exit Demo</);
+  assert.doesNotMatch(desktopStripHtml, /Import Your Save/);
+  assert.doesNotMatch(desktopStripHtml, /Demo Mode · Sample Club</);
+
+  const clubStripSrc = readText('src/components/shell/ClubBaselineStrip.tsx');
+  assert.doesNotMatch(clubStripSrc, /DemoModeBanner/);
 
   const mobileBannerHtml = renderToStaticMarkup(
     React.createElement(DemoModeBanner, {
@@ -208,6 +226,17 @@ test('R306: EmptyStatePanel and ClubBaselineStrip render Try Sample Club and Dem
   );
   assert.match(mobileBannerHtml, /data-demo-mode-banner="mobile"/);
   assert.match(mobileBannerHtml, /Demo Mode · Sample Club/);
+  assert.match(mobileBannerHtml, /Import Your Save/);
+  assert.match(mobileBannerHtml, /Exit Demo/);
+
+  const standaloneDesktopBannerHtml = renderToStaticMarkup(
+    React.createElement(DemoModeBanner, {
+      variant: 'desktop',
+    }),
+  );
+  assert.match(standaloneDesktopBannerHtml, /data-demo-mode-banner="desktop"/);
+  assert.doesNotMatch(standaloneDesktopBannerHtml, /Import Your Save/);
+  assert.doesNotMatch(standaloneDesktopBannerHtml, /Exit Demo/);
 });
 
 test('R306: sampleClubFixture is dynamically imported only and stays out of initial entry bundle', () => {

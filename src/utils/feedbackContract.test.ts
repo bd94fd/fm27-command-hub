@@ -109,7 +109,7 @@ test('the toast anchors below --app-header-offset on mobile with a 44px dismiss 
   assert.match(toast, /bottom-auto/);
   assert.match(
     toast,
-    /desktop-shell:top-auto\s+desktop-shell:bottom-\[calc\(var\(--bottom-dock-offset,0px\)\+1\.5rem\)\]\s+desktop-shell:justify-end\s+desktop-shell:px-6/,
+    /desktop-shell:top-auto\s+desktop-shell:bottom-\[calc\(var\(--bottom-dock-offset,0px\)\+3\.75rem\)\]\s+desktop-shell:justify-end\s+desktop-shell:px-6/,
   );
   assert.match(
     toast,
