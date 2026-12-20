@@ -277,8 +277,27 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
     assert.ok(screen.getByText('FC Northbridge'));
     assert.ok(screen.getByText('Next Opponent'));
 
-    // Sorting by Club descending puts Westvale Athletic before Albion Rovers
-    const allSortLabels = [
+    // R596: 8/4 desktop grid split and segmented standings view-mode control
+    const standingsSection = screen.getByRole('region', { name: 'League standings' });
+    assert.ok(standingsSection.className.includes('lg:col-span-8'));
+    const benchmarksSection = screen.getByRole('region', {
+      name: 'Squad versus division benchmarks',
+    });
+    assert.ok(benchmarksSection.parentElement?.className.includes('lg:col-span-4'));
+
+    const viewModeGroup = screen.getByRole('group', { name: 'Standings table view mode' });
+    assert.ok(viewModeGroup);
+    assert.equal(
+      screen.getByRole('button', { name: 'Standings' }).getAttribute('aria-pressed'),
+      'true',
+    );
+    assert.equal(screen.queryByRole('button', { name: 'Rep' }), null);
+    assert.equal(screen.queryByRole('button', { name: 'Value' }), null);
+    assert.equal(screen.queryByRole('button', { name: 'Wages' }), null);
+    assert.equal(screen.queryByRole('button', { name: 'Avg Age' }), null);
+
+    // Default Standings mode shows 11 sortable headers + Form
+    const standingsSortLabels = [
       'Pos',
       'Club',
       'GP',
@@ -290,12 +309,8 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
       'GD',
       'Pts',
       'PPG',
-      'Rep',
-      'Value',
-      'Wages',
-      'Avg Age',
     ];
-    for (const label of allSortLabels) {
+    for (const label of standingsSortLabels) {
       const sortBtn = screen.getByRole('button', { name: label });
       const tokens = sortBtn.className.split(/\s+/);
       assert.ok(tokens.includes('min-h-[44px]'), `Sort button "${label}" missing min-h-[44px]`);
@@ -314,6 +329,35 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
       }
     }
 
+    // Switching to Finances shows Pos, Club, Pts, Rep, Value, Wages, Avg Age, Form
+    fireEvent.click(screen.getByRole('button', { name: 'Finances' }));
+    assert.equal(
+      screen.getByRole('button', { name: 'Finances' }).getAttribute('aria-pressed'),
+      'true',
+    );
+    assert.equal(screen.queryByRole('button', { name: 'GP' }), null);
+    assert.ok(screen.getByRole('button', { name: 'Pts' }));
+    for (const label of ['Rep', 'Value', 'Wages', 'Avg Age']) {
+      const sortBtn = screen.getByRole('button', { name: label });
+      const tokens = sortBtn.className.split(/\s+/);
+      assert.ok(tokens.includes('min-h-[44px]'), `Sort button "${label}" missing min-h-[44px]`);
+      assert.ok(tokens.includes('justify-end'), `Sort button "${label}" missing justify-end`);
+      assert.ok(tokens.includes('ml-auto'), `Sort button "${label}" missing ml-auto`);
+    }
+
+    // Switching to All shows all 16 columns and pins Pos + Club on the left
+    fireEvent.click(screen.getByRole('button', { name: 'All' }));
+    assert.equal(screen.getByRole('button', { name: 'All' }).getAttribute('aria-pressed'), 'true');
+    assert.equal(screen.getAllByRole('columnheader').length, 16);
+    const posHeader = screen.getByRole('columnheader', { name: 'Pos' });
+    const clubHeader = screen.getByRole('columnheader', { name: 'Club' });
+    assert.ok(posHeader.className.includes('sticky'));
+    assert.ok(posHeader.className.includes('left-0'));
+    assert.ok(clubHeader.className.includes('sticky'));
+    assert.ok(clubHeader.className.includes('left-16'));
+
+    // Return to Standings view and sort by Club descending
+    fireEvent.click(screen.getByRole('button', { name: 'Standings' }));
     const clubSortBtn = screen.getByRole('button', { name: 'Club' });
     fireEvent.click(clubSortBtn); // asc
     fireEvent.click(clubSortBtn); // desc
@@ -811,7 +855,8 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
     assert.ok(screen.getByText(/1 player/));
     assert.ok(screen.getByText(/Projected Wage Room/));
 
-    // Sortable financial columns render and sort
+    // Switch to Finances mode to verify financial columns render and sort
+    fireEvent.click(screen.getByRole('button', { name: 'Finances' }));
     assert.ok(screen.getByRole('button', { name: 'Rep' }));
     assert.ok(screen.getByRole('button', { name: 'Value' }));
     assert.ok(screen.getByRole('button', { name: 'Wages' }));
@@ -820,7 +865,7 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Rep' }));
     assert.match(screen.getAllByRole('row')[1].textContent ?? '', /Albion Rovers/);
 
-    // Click Albion Rovers to open lazy-loaded RivalSquadDrawer
+    // Click Albion Rovers to open lazy-loaded slide-over RivalSquadDrawer dialog
     const rivalDrilldownBtn = screen.getByRole('button', {
       name: /Inspect Albion Rovers rival squad/,
     });
@@ -833,12 +878,39 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
     assert.ok(stripRaidTokens.includes('min-h-[44px]'));
     assert.ok(stripRaidTokens.includes('desktop-shell:min-h-[36px]'));
 
+    rivalDrilldownBtn.focus();
     fireEvent.click(rivalDrilldownBtn);
 
-    assert.ok(await screen.findByText(/Albion Rovers · Rival Squad/));
+    const dialog = await screen.findByRole('dialog', { name: /Albion Rovers · Rival Squad/ });
+    assert.equal(dialog.getAttribute('aria-modal'), 'true');
+    assert.ok(dialog.className.includes('sm:w-[760px]'));
+    assert.ok(dialog.className.includes('lg:w-[820px]'));
+    assert.ok(dialog.className.includes('max-w-[92vw]'));
     assert.ok(screen.getByText('Callum Ward'));
     assert.ok(screen.getByText('Samir Haddad'));
     assert.ok(screen.getByText(/Finishing 16/));
+
+    // R596: Escape closes RivalSquadDrawer and restores focus to the triggering club button
+    fireEvent.keyDown(window, { key: 'Escape' });
+    assert.equal(screen.queryByRole('dialog', { name: /Albion Rovers · Rival Squad/ }), null);
+    assert.equal(document.activeElement, rivalDrilldownBtn);
+
+    // Re-open and verify backdrop click dismisses drawer
+    fireEvent.click(rivalDrilldownBtn);
+    const reopenedDialog = await screen.findByRole('dialog', {
+      name: /Albion Rovers · Rival Squad/,
+    });
+    const backdrop = reopenedDialog.parentElement?.querySelector('[aria-hidden="true"]') as
+      HTMLElement | null | undefined;
+    assert.ok(backdrop, 'Expected backdrop element behind slide-over dialog');
+    fireEvent.click(backdrop);
+    assert.equal(screen.queryByRole('dialog', { name: /Albion Rovers · Rival Squad/ }), null);
+
+    // Re-open for filter, search, secondary CTA, and close button checks
+    fireEvent.click(rivalDrilldownBtn);
+    const activeDialog = await screen.findByRole('dialog', {
+      name: /Albion Rovers · Rival Squad/,
+    });
 
     // R532: RivalSquadDrawer position filter group wraps and uses 44x44px mobile touch targets
     const posFilterGroup = screen.getByRole('group', {
@@ -882,11 +954,21 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
     assert.ok(screen.getByText('Callum Ward'));
     assert.equal(screen.queryByText('Samir Haddad'), null);
 
-    // Ask Analyst button inside drawer emits rival prompt
-    const analystButtons = screen.getAllByRole('button', { name: /Ask Analyst/ });
-    fireEvent.click(analystButtons[0]);
+    // R596: Ask Analyst button inside drawer uses secondary styling (not solid emerald PrimaryButton)
+    const drawerAskBtn = (
+      Array.from(activeDialog.querySelectorAll('button')) as HTMLElement[]
+    ).find((btn) => /Ask Analyst/.test(btn.textContent ?? ''));
+    assert.ok(drawerAskBtn, 'Expected Ask Analyst button inside rival drawer');
+    assert.ok(
+      !drawerAskBtn.className.includes('bg-emerald-'),
+      'Drawer Ask Analyst button should use secondary styling, not solid emerald',
+    );
+    fireEvent.click(drawerAskBtn);
     assert.equal(analystPrompts.length, 1);
     assert.match(analystPrompts[0], /Albion Rovers/);
+
+    // Tab key inside dialog is handled by trapTabKey without throwing
+    fireEvent.keyDown(activeDialog, { key: 'Tab' });
 
     // Relegated Club Raids link fires callback and uses 44px mobile touch target
     const raidLinks = screen.getAllByRole('button', { name: /Relegated Club Raids/ });
@@ -901,6 +983,6 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
 
     // Close button dismisses drawer
     fireEvent.click(screen.getByRole('button', { name: /Close Albion Rovers squad drawer/ }));
-    assert.equal(screen.queryByText(/Albion Rovers · Rival Squad/), null);
+    assert.equal(screen.queryByRole('dialog', { name: /Albion Rovers · Rival Squad/ }), null);
   });
 });

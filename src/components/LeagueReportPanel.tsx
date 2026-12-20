@@ -72,6 +72,43 @@ export interface LeagueReportPanelProps {
   isLoadingSampleClub?: boolean;
 }
 
+type StandingsViewMode = 'standings' | 'finances' | 'all';
+
+const STANDINGS_VIEW_MODES: ReadonlyArray<{
+  readonly id: StandingsViewMode;
+  readonly label: string;
+}> = [
+  { id: 'standings', label: 'Standings' },
+  { id: 'finances', label: 'Finances' },
+  { id: 'all', label: 'All' },
+];
+
+const STANDINGS_MODE_COLUMN_IDS = new Set([
+  'position',
+  'clubName',
+  'played',
+  'won',
+  'drawn',
+  'lost',
+  'goalsFor',
+  'goalsAgainst',
+  'goalDifference',
+  'points',
+  'ppg',
+  'form',
+]);
+
+const FINANCES_MODE_COLUMN_IDS = new Set([
+  'position',
+  'clubName',
+  'points',
+  'reputation',
+  'squadValue',
+  'weeklyWageBill',
+  'avgAge',
+  'form',
+]);
+
 type SortKey =
   | 'position'
   | 'clubName'
@@ -175,6 +212,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
 }) => {
   const { currencySymbol } = useCurrency();
   const [scope, setScope] = useState<LeagueComparisonScope>('firstTeam');
+  const [viewMode, setViewMode] = useState<StandingsViewMode>('standings');
   const [sortKey, setSortKey] = useState<SortKey>('position');
   const [sortAsc, setSortAsc] = useState<boolean>(true);
   const [selectedRivalKey, setSelectedRivalKey] = useState<string | null>(null);
@@ -318,13 +356,27 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
   const compactNumHeaderCls = '!px-1 !py-1';
   const compactNumCls = '!px-1.5';
 
-  const columns: ReadonlyArray<DataTableColumn<NormalizedStandingRow>> = [
+  const isAllView = viewMode === 'all';
+
+  const getStickyCellBg = (row: NormalizedStandingRow): string => {
+    if (row.isManagedClub) return 'bg-emerald-50 dark:bg-slate-900';
+    if (row.isNextOpponent) return 'bg-amber-50 dark:bg-slate-900';
+    return 'bg-white dark:bg-slate-900';
+  };
+
+  const allColumns: ReadonlyArray<DataTableColumn<NormalizedStandingRow>> = [
     {
       id: 'position',
       header: renderSortHeader('position', 'Pos'),
       numeric: true,
-      headerClassName: '!pl-2 !pr-1 !py-1',
-      cellClassName: '!pl-2.5 !pr-1.5',
+      stickyLeft: isAllView,
+      stickyLeftClassName: 'left-0',
+      headerClassName: isAllView
+        ? '!pl-2 !pr-1 !py-1 w-16 min-w-[64px] max-w-[64px]'
+        : '!pl-2 !pr-1 !py-1',
+      cellClassName: isAllView
+        ? (row) => `!pl-2 !pr-1 w-16 min-w-[64px] max-w-[64px] ${getStickyCellBg(row)}`
+        : '!pl-2 !pr-1',
       ariaSort: sortKey === 'position' ? (sortAsc ? 'ascending' : 'descending') : 'none',
       render: (row) => {
         const zoneBadge = getZoneBadge(row.zone);
@@ -349,9 +401,16 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
     {
       id: 'clubName',
       header: renderSortHeader('clubName', 'Club'),
-      headerClassName: '!px-1.5 !py-1',
+      stickyLeft: isAllView,
+      stickyLeftClassName: 'left-16',
+      headerClassName: isAllView
+        ? '!px-1.5 !py-1 border-r border-slate-200 dark:border-slate-800'
+        : '!px-1.5 !py-1',
       ariaSort: sortKey === 'clubName' ? (sortAsc ? 'ascending' : 'descending') : 'none',
-      cellClassName: 'whitespace-nowrap !px-2',
+      cellClassName: isAllView
+        ? (row) =>
+            `whitespace-nowrap !px-2 border-r border-slate-200 dark:border-slate-800 ${getStickyCellBg(row)}`
+        : 'whitespace-nowrap !px-2',
       render: (row) => {
         const rowKey = `${row.clubUid ?? row.clubName}`;
         const isSelected = selectedRivalKey === rowKey;
@@ -556,6 +615,13 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
     },
   ];
 
+  const columns =
+    viewMode === 'standings'
+      ? allColumns.filter((col) => STANDINGS_MODE_COLUMN_IDS.has(col.id))
+      : viewMode === 'finances'
+        ? allColumns.filter((col) => FINANCES_MODE_COLUMN_IDS.has(col.id))
+        : allColumns;
+
   const competitionName =
     leagueStanding?.competitionName ||
     divisionBenchmarks?.competitionName ||
@@ -592,19 +658,43 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-      {/* Left Column: Full Domestic Standings */}
-      <section
-        aria-label="League standings"
-        data-surface="recessed"
-        className="lg:col-span-7 surface-recessed border rounded-xl p-4 space-y-3"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <SectionHeading level={2} scale="section" className="text-slate-900 dark:text-white">
-            {normalizedStandings.totalTeams > 0
-              ? `${competitionName} Table (${normalizedStandings.totalTeams} Teams)`
-              : `${competitionName} Table`}
-          </SectionHeading>
+    <>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        {/* Left Column: Full Domestic Standings */}
+        <section
+          aria-label="League standings"
+          data-surface="recessed"
+          className="lg:col-span-8 surface-recessed border rounded-xl p-4 space-y-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <SectionHeading level={2} scale="section" className="text-slate-900 dark:text-white">
+              {normalizedStandings.totalTeams > 0
+                ? `${competitionName} Table (${normalizedStandings.totalTeams} Teams)`
+                : `${competitionName} Table`}
+            </SectionHeading>
+
+            <div
+              role="group"
+              aria-label="Standings table view mode"
+              className="inline-flex flex-wrap max-w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900/70 p-0.5"
+            >
+              {STANDINGS_VIEW_MODES.map((mode) => (
+                <button
+                  key={mode.id}
+                  type="button"
+                  aria-pressed={viewMode === mode.id}
+                  onClick={() => setViewMode(mode.id)}
+                  className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-medium transition-colors desktop-shell:whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                    viewMode === mode.id
+                      ? 'bg-white dark:bg-slate-800/70 text-slate-900 dark:text-white shadow-xs font-semibold'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  {mode.label}
+                </button>
+              ))}
+            </div>
+          </div>
 
           {hasZoneLegend && (
             <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600 dark:text-slate-400 tabular-nums">
@@ -648,406 +738,409 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
               )}
             </div>
           )}
-        </div>
 
-        {/* Home & Away Split Summary Pills */}
-        {(leagueStanding?.homeSplit || leagueStanding?.awaySplit) && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            {leagueStanding.homeSplit && (
-              <div
-                data-surface="elevated"
-                className="surface-elevated border rounded-lg px-3 py-2 flex items-center justify-between gap-2"
-              >
-                <span className="type-label uppercase tracking-wider text-slate-600 dark:text-slate-400">
-                  Home Split
-                </span>
-                <span className="font-mono text-xs text-slate-800 dark:text-slate-200 tabular-nums">
-                  {leagueStanding.homeSplit.played}GP {leagueStanding.homeSplit.won}W-
-                  {leagueStanding.homeSplit.drawn}D-{leagueStanding.homeSplit.lost}L ·{' '}
-                  <strong className="text-emerald-700 dark:text-emerald-400 font-semibold">
-                    {leagueStanding.homeSplit.points} Pts
-                  </strong>
-                </span>
-              </div>
-            )}
-            {leagueStanding.awaySplit && (
-              <div
-                data-surface="elevated"
-                className="surface-elevated border rounded-lg px-3 py-2 flex items-center justify-between gap-2"
-              >
-                <span className="type-label uppercase tracking-wider text-slate-600 dark:text-slate-400">
-                  Away Split
-                </span>
-                <span className="font-mono text-xs text-slate-800 dark:text-slate-200 tabular-nums">
-                  {leagueStanding.awaySplit.played}GP {leagueStanding.awaySplit.won}W-
-                  {leagueStanding.awaySplit.drawn}D-{leagueStanding.awaySplit.lost}L ·{' '}
-                  <strong className="text-amber-700 dark:text-amber-400 font-semibold">
-                    {leagueStanding.awaySplit.points} Pts
-                  </strong>
-                </span>
-              </div>
-            )}
-          </div>
-        )}
+          {/* Home & Away Split Summary Pills */}
+          {(leagueStanding?.homeSplit || leagueStanding?.awaySplit) && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {leagueStanding.homeSplit && (
+                <div
+                  data-surface="elevated"
+                  className="surface-elevated border rounded-lg px-3 py-2 flex items-center justify-between gap-2"
+                >
+                  <span className="type-label uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                    Home Split
+                  </span>
+                  <span className="font-mono text-xs text-slate-800 dark:text-slate-200 tabular-nums">
+                    {leagueStanding.homeSplit.played}GP {leagueStanding.homeSplit.won}W-
+                    {leagueStanding.homeSplit.drawn}D-{leagueStanding.homeSplit.lost}L ·{' '}
+                    <strong className="text-emerald-700 dark:text-emerald-400 font-semibold">
+                      {leagueStanding.homeSplit.points} Pts
+                    </strong>
+                  </span>
+                </div>
+              )}
+              {leagueStanding.awaySplit && (
+                <div
+                  data-surface="elevated"
+                  className="surface-elevated border rounded-lg px-3 py-2 flex items-center justify-between gap-2"
+                >
+                  <span className="type-label uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                    Away Split
+                  </span>
+                  <span className="font-mono text-xs text-slate-800 dark:text-slate-200 tabular-nums">
+                    {leagueStanding.awaySplit.played}GP {leagueStanding.awaySplit.won}W-
+                    {leagueStanding.awaySplit.drawn}D-{leagueStanding.awaySplit.lost}L ·{' '}
+                    <strong className="text-amber-700 dark:text-amber-400 font-semibold">
+                      {leagueStanding.awaySplit.points} Pts
+                    </strong>
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
 
-        {normalizedStandings.isFallbackTop5 && (
-          <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
-            Showing top-5 standings snapshot. Re-sync a full .fm save to load every division club,
-            rival squad drilldowns, and recent form badges.
-          </div>
-        )}
+          {normalizedStandings.isFallbackTop5 && (
+            <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
+              Showing top-5 standings snapshot. Re-sync a full .fm save to load every division club,
+              rival squad drilldowns, and recent form badges.
+            </div>
+          )}
 
-        {(resolvedAgreedDeals.length > 0 || projectedWageRoom.available) && (
-          <div
-            data-surface="elevated"
-            className="surface-elevated border rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700 dark:text-slate-300"
-          >
-            <div className="inline-flex flex-wrap items-center gap-1.5">
-              <FileSignature
-                aria-hidden="true"
-                className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0"
-              />
-              <span>
-                Agreed Incoming Deals:{' '}
-                <strong className="text-slate-900 dark:text-white">
-                  {resolvedAgreedDeals.length}{' '}
-                  {resolvedAgreedDeals.length === 1 ? 'player' : 'players'}
-                </strong>
-                {projectedWageRoom.agreedIncomingWeekly > 0 && (
-                  <>
-                    {' '}
-                    (
-                    <span className="font-mono tabular-nums text-amber-700 dark:text-amber-300">
-                      {formatWeeklyWage(projectedWageRoom.agreedIncomingWeekly, currencySymbol)}
-                    </span>{' '}
-                    committed)
-                  </>
-                )}
-              </span>
-              {projectedWageRoom.available && (
+          {(resolvedAgreedDeals.length > 0 || projectedWageRoom.available) && (
+            <div
+              data-surface="elevated"
+              className="surface-elevated border rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700 dark:text-slate-300"
+            >
+              <div className="inline-flex flex-wrap items-center gap-1.5">
+                <FileSignature
+                  aria-hidden="true"
+                  className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0"
+                />
                 <span>
-                  · Projected Wage Room:{' '}
-                  <strong className="font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
-                    {projectedWageRoom.projectedWageRoomLabel}
+                  Agreed Incoming Deals:{' '}
+                  <strong className="text-slate-900 dark:text-white">
+                    {resolvedAgreedDeals.length}{' '}
+                    {resolvedAgreedDeals.length === 1 ? 'player' : 'players'}
                   </strong>
+                  {projectedWageRoom.agreedIncomingWeekly > 0 && (
+                    <>
+                      {' '}
+                      (
+                      <span className="font-mono tabular-nums text-amber-700 dark:text-amber-300">
+                        {formatWeeklyWage(projectedWageRoom.agreedIncomingWeekly, currencySymbol)}
+                      </span>{' '}
+                      committed)
+                    </>
+                  )}
                 </span>
-              )}
-            </div>
-            {onOpenRelegatedRaids && relegatedClubsCount > 0 && (
-              <button
-                type="button"
-                onClick={onOpenRelegatedRaids}
-                className="min-h-[44px] desktop-shell:min-h-[36px] text-xs font-medium text-sky-700 dark:text-sky-400 hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md"
-              >
-                Relegated Club Raids ({relegatedClubsCount})
-              </button>
-            )}
-          </div>
-        )}
-
-        {sortedRows.length > 0 ? (
-          <div
-            data-surface="elevated"
-            className="surface-elevated border rounded-xl overflow-hidden"
-          >
-            <DataTable
-              label={`${competitionName} standings table`}
-              caption={`${competitionName} league table`}
-              columns={columns}
-              rows={sortedRows}
-              dense
-              getRowKey={(row) => `${row.position}-${row.clubUid ?? row.clubName}`}
-              containerClassName="overflow-x-auto"
-              rowClassName={(row) => {
-                const zoneCls = getZoneBorderClass(row.zone);
-                if (row.isManagedClub) {
-                  return `${zoneCls} bg-emerald-500/15 dark:bg-emerald-500/15 transition-colors`;
-                }
-                if (row.isNextOpponent) {
-                  return `${zoneCls} bg-amber-500/10 dark:bg-amber-500/10 transition-colors`;
-                }
-                return `${zoneCls} hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors`;
-              }}
-            />
-          </div>
-        ) : (
-          <div
-            data-surface="elevated"
-            className="surface-elevated border rounded-xl p-6 text-center space-y-2"
-          >
-            <Trophy
-              aria-hidden="true"
-              className="w-6 h-6 mx-auto text-slate-400 dark:text-slate-400"
-            />
-            <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-white">
-              No domestic standings loaded
-            </SectionHeading>
-            <p className="text-xs text-slate-600 dark:text-slate-400 max-w-md mx-auto">
-              Full division standings and recent form require an imported .fm save with at least one
-              active domestic league table.
-            </p>
-            {emptyStateActions}
-          </div>
-        )}
-      </section>
-
-      {/* Right Column: Rival Squad Drawer (when a club is selected) or Squad vs. Division Benchmarks */}
-      <div className="lg:col-span-5 space-y-4">
-        {selectedRival && (
-          <Suspense
-            fallback={
-              <div
-                data-surface="elevated"
-                className="surface-elevated border rounded-xl p-4 text-xs text-slate-600 dark:text-slate-400"
-              >
-                Loading {selectedRival.summary.clubName} rival squad…
+                {projectedWageRoom.available && (
+                  <span>
+                    · Projected Wage Room:{' '}
+                    <strong className="font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
+                      {projectedWageRoom.projectedWageRoomLabel}
+                    </strong>
+                  </span>
+                )}
               </div>
-            }
-          >
-            <RivalSquadDrawer
-              rival={selectedRival.summary}
-              standing={selectedRival.standing}
-              agreedDeals={resolvedAgreedDeals}
-              currencySymbol={currencySymbol}
-              onClose={() => setSelectedRivalKey(null)}
-              onAskAnalyst={
-                onAskAnalyst
-                  ? () => {
-                      captureEvent('league_report_analyst_handoff', { kind: 'rival' });
-                      onAskAnalyst(
-                        buildRivalClubAnalystPrompt({
-                          managedClubName: clubName,
-                          rival: selectedRival.summary,
-                          standing: selectedRival.standing,
-                          currencySymbol,
-                        }),
-                      );
-                    }
-                  : undefined
-              }
-              onOpenRelegatedRaids={onOpenRelegatedRaids}
-              relegatedClubsCount={relegatedClubsCount}
-            />
-          </Suspense>
-        )}
-
-        <section
-          aria-label="Squad versus division benchmarks"
-          data-surface="recessed"
-          className="surface-recessed border rounded-xl p-4 space-y-3.5"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <SectionHeading level={2} scale="section" className="text-slate-900 dark:text-white">
-              Squad vs. {competitionName} Benchmarks
-            </SectionHeading>
-            <div className="flex flex-wrap items-center gap-2">
-              <div
-                role="group"
-                aria-label="Squad comparison scope"
-                className="inline-flex flex-wrap max-w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900/70 p-0.5"
-              >
+              {onOpenRelegatedRaids && relegatedClubsCount > 0 && (
                 <button
                   type="button"
-                  aria-pressed={scope === 'firstTeam'}
-                  disabled={!comparison}
-                  title={
-                    !comparison
-                      ? 'Import a .fm save with division benchmarks to switch squad scope'
-                      : undefined
-                  }
-                  onClick={() => {
-                    if (scope !== 'firstTeam') {
-                      setScope('firstTeam');
-                      captureEvent('league_report_scope_changed', { scope: 'firstTeam' });
-                    }
-                  }}
-                  className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-medium transition-colors desktop-shell:whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed ${
-                    !comparison ? 'cursor-not-allowed' : 'cursor-pointer'
-                  } ${
-                    scope === 'firstTeam'
-                      ? 'bg-white dark:bg-slate-800/70 text-slate-900 dark:text-white shadow-xs font-semibold'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
+                  onClick={onOpenRelegatedRaids}
+                  className="min-h-[44px] desktop-shell:min-h-[36px] text-xs font-medium text-sky-700 dark:text-sky-400 hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md"
                 >
-                  First Team
+                  Relegated Club Raids ({relegatedClubsCount})
                 </button>
-                <button
-                  type="button"
-                  aria-pressed={scope === 'startingXI'}
-                  disabled={!comparison}
-                  title={
-                    !comparison
-                      ? 'Import a .fm save with division benchmarks to switch squad scope'
-                      : undefined
-                  }
-                  onClick={() => {
-                    if (scope !== 'startingXI') {
-                      setScope('startingXI');
-                      captureEvent('league_report_scope_changed', { scope: 'startingXI' });
-                    }
-                  }}
-                  className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-medium transition-colors desktop-shell:whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed ${
-                    !comparison ? 'cursor-not-allowed' : 'cursor-pointer'
-                  } ${
-                    scope === 'startingXI'
-                      ? 'bg-white dark:bg-slate-800/70 text-slate-900 dark:text-white shadow-xs font-semibold'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  Starting XI
-                </button>
-              </div>
-
-              {onAskAnalyst && (
-                <PrimaryButton
-                  size="sm"
-                  disabled={!hasAnalystContext}
-                  title={
-                    !hasAnalystContext
-                      ? 'Import a .fm save with standings or division benchmarks to ask the Analyst'
-                      : undefined
-                  }
-                  onClick={handleAskAnalyst}
-                  className="whitespace-nowrap"
-                >
-                  <BarChart3 aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-                  <span>Ask Analyst</span>
-                </PrimaryButton>
               )}
             </div>
-          </div>
+          )}
 
-          {comparison ? (
-            <div className="space-y-3">
-              {comparison.groups.map((grp) => {
-                const clubWageStr = formatWeeklyWage(grp.clubMedianWeeklyWage, currencySymbol);
-                const divWageStr = formatWeeklyWage(grp.divisionMedianWeeklyWage, currencySymbol);
-                const wageDeltaStr =
-                  grp.wageDelta !== null
-                    ? formatSignedWeeklyWageDelta(grp.wageDelta, currencySymbol, 'compact')
-                    : null;
-
-                return (
-                  <div
-                    key={grp.group}
-                    data-surface="elevated"
-                    className="surface-elevated border rounded-xl p-3 space-y-2.5"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
-                      <div className="flex items-center gap-2">
-                        <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800/70 text-slate-900 dark:text-white font-mono text-xs font-semibold">
-                          {grp.group}
-                        </span>
-                        <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                          {grp.title}
-                        </span>
-                        <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                          ({grp.clubSampleSize} vs {grp.divisionSampleSize} players)
-                        </span>
-                      </div>
-
-                      <div className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-400">
-                        Wage:{' '}
-                        <strong className="text-slate-900 dark:text-white font-semibold">
-                          {clubWageStr}
-                        </strong>{' '}
-                        vs {divWageStr}
-                        {wageDeltaStr && (
-                          <span
-                            className={`ml-1.5 ${
-                              (grp.wageDelta ?? 0) <= 0
-                                ? 'text-emerald-700 dark:text-emerald-400'
-                                : 'text-amber-700 dark:text-amber-400'
-                            }`}
-                          >
-                            ({wageDeltaStr})
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    {grp.attributes.length > 0 ? (
-                      <div className="space-y-2.5">
-                        {grp.attributes.map((attr) => {
-                          const isPositive = (attr.delta ?? 0) >= 0;
-                          const barWidthPct =
-                            attr.clubAvg !== null
-                              ? Math.min(100, Math.max(0, (attr.clubAvg / 20) * 100))
-                              : 0;
-                          return (
-                            <div key={attr.key} className="space-y-1">
-                              <div className="flex items-center justify-between gap-2 text-xs">
-                                <span className="text-slate-800 dark:text-slate-200">
-                                  {attr.label}
-                                </span>
-                                <div className="flex items-center gap-2 font-mono tabular-nums">
-                                  <span className="font-semibold text-slate-900 dark:text-white">
-                                    {attr.clubAvg !== null
-                                      ? attr.clubAvg.toFixed(1)
-                                      : MISSING_VALUE}
-                                  </span>
-                                  <span className="text-slate-500 dark:text-slate-400">
-                                    vs {attr.divisionMedian.toFixed(1)}
-                                  </span>
-                                  <span
-                                    className={`w-11 text-right font-semibold ${
-                                      attr.delta === null
-                                        ? 'text-slate-500 dark:text-slate-400'
-                                        : isPositive
-                                          ? 'text-emerald-700 dark:text-emerald-400'
-                                          : 'text-amber-700 dark:text-amber-400'
-                                    }`}
-                                  >
-                                    {formatSignedDelta(attr.delta)}
-                                  </span>
-                                </div>
-                              </div>
-                              <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-800/70 overflow-hidden">
-                                <div
-                                  className={`h-full rounded-full ${
-                                    attr.delta === null
-                                      ? 'bg-slate-400 dark:bg-slate-600'
-                                      : isPositive
-                                        ? 'bg-emerald-500'
-                                        : 'bg-amber-500'
-                                  }`}
-                                  style={{ width: `${barWidthPct}%` }}
-                                />
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    ) : (
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
-                        No visible attribute benchmarks available for this position group.
-                      </p>
-                    )}
-                  </div>
-                );
-              })}
+          {sortedRows.length > 0 ? (
+            <div
+              data-surface="elevated"
+              className="surface-elevated border rounded-xl overflow-hidden"
+            >
+              <DataTable
+                label={`${competitionName} standings table`}
+                caption={`${competitionName} league table`}
+                columns={columns}
+                rows={sortedRows}
+                dense
+                getRowKey={(row) => `${row.position}-${row.clubUid ?? row.clubName}`}
+                containerClassName="overflow-x-auto"
+                rowClassName={(row) => {
+                  const zoneCls = getZoneBorderClass(row.zone);
+                  if (row.isManagedClub) {
+                    return `${zoneCls} bg-emerald-500/15 dark:bg-emerald-500/15 transition-colors`;
+                  }
+                  if (row.isNextOpponent) {
+                    return `${zoneCls} bg-amber-500/10 dark:bg-amber-500/10 transition-colors`;
+                  }
+                  return `${zoneCls} hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors`;
+                }}
+              />
             </div>
           ) : (
             <div
               data-surface="elevated"
               className="surface-elevated border rounded-xl p-6 text-center space-y-2"
             >
-              <BarChart3
+              <Trophy
                 aria-hidden="true"
                 className="w-6 h-6 mx-auto text-slate-400 dark:text-slate-400"
               />
               <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-white">
-                Division benchmarks unavailable
+                No domestic standings loaded
               </SectionHeading>
               <p className="text-xs text-slate-600 dark:text-slate-400 max-w-md mx-auto">
-                Import a full .fm save to compare your First Team and Starting XI visible attributes
-                and weekly wages against division medians across GK, DEF, MID, and FWD.
+                Full division standings and recent form require an imported .fm save with at least
+                one active domestic league table.
               </p>
               {emptyStateActions}
             </div>
           )}
         </section>
+
+        {/* Right Column: Squad vs. Division Benchmarks */}
+        <div className="lg:col-span-4 space-y-4">
+          <section
+            aria-label="Squad versus division benchmarks"
+            data-surface="recessed"
+            className="surface-recessed border rounded-xl p-4 space-y-3.5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <SectionHeading level={2} scale="section" className="text-slate-900 dark:text-white">
+                Squad vs. {competitionName} Benchmarks
+              </SectionHeading>
+              <div className="flex flex-wrap items-center gap-2">
+                <div
+                  role="group"
+                  aria-label="Squad comparison scope"
+                  className="inline-flex flex-wrap max-w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900/70 p-0.5"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={scope === 'firstTeam'}
+                    disabled={!comparison}
+                    title={
+                      !comparison
+                        ? 'Import a .fm save with division benchmarks to switch squad scope'
+                        : undefined
+                    }
+                    onClick={() => {
+                      if (scope !== 'firstTeam') {
+                        setScope('firstTeam');
+                        captureEvent('league_report_scope_changed', { scope: 'firstTeam' });
+                      }
+                    }}
+                    className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-medium transition-colors desktop-shell:whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed ${
+                      !comparison ? 'cursor-not-allowed' : 'cursor-pointer'
+                    } ${
+                      scope === 'firstTeam'
+                        ? 'bg-white dark:bg-slate-800/70 text-slate-900 dark:text-white shadow-xs font-semibold'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    First Team
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={scope === 'startingXI'}
+                    disabled={!comparison}
+                    title={
+                      !comparison
+                        ? 'Import a .fm save with division benchmarks to switch squad scope'
+                        : undefined
+                    }
+                    onClick={() => {
+                      if (scope !== 'startingXI') {
+                        setScope('startingXI');
+                        captureEvent('league_report_scope_changed', { scope: 'startingXI' });
+                      }
+                    }}
+                    className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-medium transition-colors desktop-shell:whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed ${
+                      !comparison ? 'cursor-not-allowed' : 'cursor-pointer'
+                    } ${
+                      scope === 'startingXI'
+                        ? 'bg-white dark:bg-slate-800/70 text-slate-900 dark:text-white shadow-xs font-semibold'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    Starting XI
+                  </button>
+                </div>
+
+                {onAskAnalyst && (
+                  <PrimaryButton
+                    size="sm"
+                    disabled={!hasAnalystContext}
+                    title={
+                      !hasAnalystContext
+                        ? 'Import a .fm save with standings or division benchmarks to ask the Analyst'
+                        : undefined
+                    }
+                    onClick={handleAskAnalyst}
+                    className="whitespace-nowrap"
+                  >
+                    <BarChart3 aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+                    <span>Ask Analyst</span>
+                  </PrimaryButton>
+                )}
+              </div>
+            </div>
+
+            {comparison ? (
+              <div className="space-y-3">
+                {comparison.groups.map((grp) => {
+                  const clubWageStr = formatWeeklyWage(grp.clubMedianWeeklyWage, currencySymbol);
+                  const divWageStr = formatWeeklyWage(grp.divisionMedianWeeklyWage, currencySymbol);
+                  const wageDeltaStr =
+                    grp.wageDelta !== null
+                      ? formatSignedWeeklyWageDelta(grp.wageDelta, currencySymbol, 'compact')
+                      : null;
+
+                  return (
+                    <div
+                      key={grp.group}
+                      data-surface="elevated"
+                      className="surface-elevated border rounded-xl p-3 space-y-2.5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
+                        <div className="flex items-center gap-2">
+                          <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800/70 text-slate-900 dark:text-white font-mono text-xs font-semibold">
+                            {grp.group}
+                          </span>
+                          <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                            {grp.title}
+                          </span>
+                          <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                            ({grp.clubSampleSize} vs {grp.divisionSampleSize} players)
+                          </span>
+                        </div>
+
+                        <div className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-400">
+                          Wage:{' '}
+                          <strong className="text-slate-900 dark:text-white font-semibold">
+                            {clubWageStr}
+                          </strong>{' '}
+                          vs {divWageStr}
+                          {wageDeltaStr && (
+                            <span
+                              className={`ml-1.5 ${
+                                (grp.wageDelta ?? 0) <= 0
+                                  ? 'text-emerald-700 dark:text-emerald-400'
+                                  : 'text-amber-700 dark:text-amber-400'
+                              }`}
+                            >
+                              ({wageDeltaStr})
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {grp.attributes.length > 0 ? (
+                        <div className="space-y-2.5">
+                          {grp.attributes.map((attr) => {
+                            const isPositive = (attr.delta ?? 0) >= 0;
+                            const barWidthPct =
+                              attr.clubAvg !== null
+                                ? Math.min(100, Math.max(0, (attr.clubAvg / 20) * 100))
+                                : 0;
+                            return (
+                              <div key={attr.key} className="space-y-1">
+                                <div className="flex items-center justify-between gap-2 text-xs">
+                                  <span className="text-slate-800 dark:text-slate-200">
+                                    {attr.label}
+                                  </span>
+                                  <div className="flex items-center gap-2 font-mono tabular-nums">
+                                    <span className="font-semibold text-slate-900 dark:text-white">
+                                      {attr.clubAvg !== null
+                                        ? attr.clubAvg.toFixed(1)
+                                        : MISSING_VALUE}
+                                    </span>
+                                    <span className="text-slate-500 dark:text-slate-400">
+                                      vs {attr.divisionMedian.toFixed(1)}
+                                    </span>
+                                    <span
+                                      className={`w-11 text-right font-semibold ${
+                                        attr.delta === null
+                                          ? 'text-slate-500 dark:text-slate-400'
+                                          : isPositive
+                                            ? 'text-emerald-700 dark:text-emerald-400'
+                                            : 'text-amber-700 dark:text-amber-400'
+                                      }`}
+                                    >
+                                      {formatSignedDelta(attr.delta)}
+                                    </span>
+                                  </div>
+                                </div>
+                                <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-800/70 overflow-hidden">
+                                  <div
+                                    className={`h-full rounded-full ${
+                                      attr.delta === null
+                                        ? 'bg-slate-400 dark:bg-slate-600'
+                                        : isPositive
+                                          ? 'bg-emerald-500'
+                                          : 'bg-amber-500'
+                                    }`}
+                                    style={{ width: `${barWidthPct}%` }}
+                                  />
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                          No visible attribute benchmarks available for this position group.
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div
+                data-surface="elevated"
+                className="surface-elevated border rounded-xl p-6 text-center space-y-2"
+              >
+                <BarChart3
+                  aria-hidden="true"
+                  className="w-6 h-6 mx-auto text-slate-400 dark:text-slate-400"
+                />
+                <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-white">
+                  Division benchmarks unavailable
+                </SectionHeading>
+                <p className="text-xs text-slate-600 dark:text-slate-400 max-w-md mx-auto">
+                  Import a full .fm save to compare your First Team and Starting XI visible
+                  attributes and weekly wages against division medians across GK, DEF, MID, and FWD.
+                </p>
+                {emptyStateActions}
+              </div>
+            )}
+          </section>
+        </div>
       </div>
-    </div>
+
+      {selectedRival && (
+        <Suspense
+          fallback={
+            <div
+              role="status"
+              aria-live="polite"
+              className="fixed inset-0 z-[60] flex justify-end pointer-events-none"
+            >
+              <div className="h-full w-full sm:w-[760px] lg:w-[820px] max-w-[92vw] bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 p-5 text-xs text-slate-600 dark:text-slate-400 shadow-2xl">
+                Loading {selectedRival.summary.clubName} rival squad…
+              </div>
+            </div>
+          }
+        >
+          <RivalSquadDrawer
+            rival={selectedRival.summary}
+            standing={selectedRival.standing}
+            agreedDeals={resolvedAgreedDeals}
+            currencySymbol={currencySymbol}
+            onClose={() => setSelectedRivalKey(null)}
+            onAskAnalyst={
+              onAskAnalyst
+                ? () => {
+                    captureEvent('league_report_analyst_handoff', { kind: 'rival' });
+                    onAskAnalyst(
+                      buildRivalClubAnalystPrompt({
+                        managedClubName: clubName,
+                        rival: selectedRival.summary,
+                        standing: selectedRival.standing,
+                        currencySymbol,
+                      }),
+                    );
+                  }
+                : undefined
+            }
+            onOpenRelegatedRaids={onOpenRelegatedRaids}
+            relegatedClubsCount={relegatedClubsCount}
+          />
+        </Suspense>
+      )}
+    </>
   );
 };
