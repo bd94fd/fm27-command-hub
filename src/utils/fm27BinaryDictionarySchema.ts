@@ -29,6 +29,49 @@ export function normalizePlayerInstructionLabel(label: string): string {
   return canonical ?? trimmed;
 }
 
+const LEGACY_TEAM_INSTRUCTION_LABEL_MAP: Record<string, string> = {
+  'play out of defence': 'Play Through Press',
+  'play out of defense': 'Play Through Press',
+  'fairly narrow': 'Width: Narrower',
+  'fairly wide': 'Width: Wider',
+  wide: 'Width: Much Wider',
+  'focus play through the middle': 'Focus Play Through Middle',
+  'focus play down the left': 'Focus Play Down Left',
+  'focus play down the right': 'Focus Play Down Right',
+  'take short kicks': 'Short Goal Kicks',
+  'take long kicks': 'Long Goal Kicks',
+  'roll it out': 'Short Goal Kicks',
+  'time wasting': 'Waste Time More Often',
+};
+
+const BARE_TRIGGER_PRESS_LABEL_MAP: Record<string, string> = {
+  'much less often': 'Trigger Press Much Less Often',
+  'less often': 'Trigger Press Less Often',
+  'more often': 'Trigger Press More Often',
+  'much more often': 'Trigger Press Much More Often',
+};
+
+export function normalizeTeamInstructionLabel(label: string, category?: string): string {
+  const trimmed = label.trim();
+  if (!trimmed) return '';
+  const normalizedKey = trimmed.replace(/\s+/g, ' ').toLowerCase();
+  const direct = LEGACY_TEAM_INSTRUCTION_LABEL_MAP[normalizedKey];
+  if (direct) return direct;
+
+  if (normalizedKey.startsWith('trigger press:')) {
+    const barePress = BARE_TRIGGER_PRESS_LABEL_MAP[normalizedKey.slice(14).trim()];
+    if (barePress) return barePress;
+  }
+
+  const normalizedCategory = (category ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+  if (normalizedCategory === 'trigger press' || normalizedCategory === 'pressing intensity') {
+    const barePress = BARE_TRIGGER_PRESS_LABEL_MAP[normalizedKey];
+    if (barePress) return barePress;
+  }
+
+  return trimmed;
+}
+
 export type DictionaryProvenance =
   'verified_seed' | 'diff_calibrated' | 'user_confirmed' | 'imported';
 
@@ -203,6 +246,14 @@ export function normalizeFm27BinaryDictionary(
             clean[k] = {
               ...v,
               label: normalizePlayerInstructionLabel(v.label),
+            };
+          } else if (key === 'teamInstructionMappings' && typeof v.label === 'string') {
+            clean[k] = {
+              ...v,
+              label: normalizeTeamInstructionLabel(
+                v.label,
+                typeof v.category === 'string' ? v.category : undefined,
+              ),
             };
           } else {
             clean[k] = v;

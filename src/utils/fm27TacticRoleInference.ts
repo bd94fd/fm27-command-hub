@@ -1,6 +1,11 @@
 import { PlayerRecord } from '../types/fm27';
 import { TacticSlotAssignment } from '../types/fmSave';
-import { FM27_ROLES, Fm27RoleItem, scorePlayerForFm27Role } from './fm27RoleMatcher';
+import {
+  FM27_ROLES,
+  Fm27RoleItem,
+  isRoleEligibleForPositionGroup,
+  scorePlayerForFm27Role,
+} from './fm27RoleMatcher';
 import { normalizeTacticPositionToPlannerCode } from './squadPlannerHelper';
 import {
   decodeRoleFromDictionary,
@@ -296,7 +301,9 @@ export function getValidFm27RolesForSlot(
   const bucket = getSlotPositionBucket(positionCode);
   const group = BUCKET_TO_FM27_GROUP[bucket];
   const targetPhase = phase === 'ip' ? 'In Possession' : 'Out of Possession';
-  const allInGroup = FM27_ROLES.filter((r) => r.positionGroup === group && r.phase === targetPhase);
+  const allInGroup = FM27_ROLES.filter(
+    (r) => r.phase === targetPhase && isRoleEligibleForPositionGroup(r, group),
+  );
   const filterSet = BUCKET_ROLE_FILTER[bucket]?.[phase];
   if (!filterSet) return allInGroup;
   const narrowed = allInGroup.filter((r) => filterSet.has(r.name));
@@ -307,7 +314,7 @@ export function getValidFm27RolesForSlot(
  * Typical FM27 built-in instruction complexity (expected TacticSettingUnit count range)
  * per role, used as a soft signal when binary role_bits aren't yet confirmed.
  */
-const ROLE_EXPECTED_SETTING_RANGE: Record<string, [number, number]> = {
+export const ROLE_EXPECTED_SETTING_RANGE: Readonly<Record<string, readonly [number, number]>> = {
   // GK
   Goalkeeper: [0, 3],
   'No-Nonsense Goalkeeper': [1, 4],
@@ -322,7 +329,9 @@ const ROLE_EXPECTED_SETTING_RANGE: Record<string, [number, number]> = {
   'Overlapping Centre-Back': [4, 8],
   'Advanced Centre-Back': [4, 8],
   'Covering Centre-Back': [1, 4],
+  'Covering Wide Centre-Back': [1, 4],
   'Stopping Centre-Back': [1, 4],
+  'Stopping Wide Centre-Back': [1, 4],
   // FB / WB
   'Full-Back': [1, 5],
   'Inside Full-Back': [2, 6],
@@ -363,6 +372,7 @@ const ROLE_EXPECTED_SETTING_RANGE: Record<string, [number, number]> = {
   'Tracking Winger': [1, 4],
   'Tracking Wide Midfielder': [1, 4],
   'Wide Outlet Winger': [1, 3],
+  'Wide Outlet Wide Midfielder': [1, 3],
   'Inside Outlet Winger': [1, 3],
   // AMC
   'Attacking Midfielder': [2, 6],
@@ -621,16 +631,16 @@ const FM27_ROLE_TENDENCIES: Array<[RegExp, string[]]> = [
     ['Steps into midfield in IP', 'Adds central build-up body', 'High recovery pace needed'],
   ],
   [
-    /wide centre-back/i,
-    ['Splits wide in back 3', 'Supports flank progression', 'Covers wide channels'],
-  ],
-  [
-    /stopping centre-back/i,
+    /stopping (?:wide )?centre-back/i,
     ['Steps out aggressively', 'Engages striker early', 'Tight front-foot marking'],
   ],
   [
-    /covering centre-back/i,
+    /covering (?:wide )?centre-back/i,
     ['Drops slightly deeper', 'Sweeps balls in behind', 'Balances stopper partner'],
+  ],
+  [
+    /^wide centre-back$/i,
+    ['Splits wide in back 3', 'Supports flank progression', 'Covers wide channels'],
   ],
   [
     /^centre-back$/i,
@@ -757,16 +767,16 @@ const FM27_ROLE_TENDENCIES: Array<[RegExp, string[]]> = [
     ['Stays high & wide in IP', 'Attacks far-post crosses', 'Direct runs in behind'],
   ],
   [
-    /wide midfielder/i,
-    ['Measured flank progression', 'Balances crossing & retention', 'Disciplined wide shape'],
-  ],
-  [
     /tracking winger|tracking wide midfielder/i,
     ['Tracks overlapping full-backs', 'Prevents 2v1 flank overloads', 'Protects wide channels'],
   ],
   [
     /wide outlet winger|wide outlet wide midfielder/i,
     ['Holds high touchline position', 'Minimal defensive tracking', 'Immediate counter outlet'],
+  ],
+  [
+    /^wide midfielder$/i,
+    ['Measured flank progression', 'Balances crossing & retention', 'Disciplined wide shape'],
   ],
   [
     /inside outlet winger/i,

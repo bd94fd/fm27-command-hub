@@ -2,7 +2,8 @@ import { PlayerRecord } from '../types/fm27';
 import { RecruitmentTarget, clampAttributeValue } from '../types/fmSave';
 import {
   IN_POSSESSION_ROLES,
-  doesPlayerMatchRolePositionGroup,
+  doesPlayerMatchRolePositionGroups,
+  getRolePositionGroups,
   scorePlayerForFm27Role,
 } from './fm27RoleMatcher';
 import { formatNation } from './squadViewHelpers';
@@ -397,10 +398,10 @@ export function buildScoutTargetPlayerRecord(target: RecruitmentTarget): PlayerR
 export function computeTargetBestRoleFit(target: RecruitmentTarget): TargetRoleFit {
   const adapter = buildScoutTargetPlayerRecord(target);
   const matchingRoles = IN_POSSESSION_ROLES.filter((role) =>
-    doesPlayerMatchRolePositionGroup(
+    doesPlayerMatchRolePositionGroups(
       adapter.position,
       adapter.secondaryPositions,
-      role.positionGroup,
+      getRolePositionGroups(role),
     ),
   );
   const pool = matchingRoles.length > 0 ? matchingRoles : IN_POSSESSION_ROLES;

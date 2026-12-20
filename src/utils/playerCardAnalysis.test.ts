@@ -489,3 +489,63 @@ test('R470: getBestIpRoleFitForPlayer matches analyzePlayerCard().bestIpRole acr
     assert.equal(fast?.fitPct ?? null, full?.fitPct ?? null, `fitPct mismatch for ${player.id}`);
   }
 });
+
+test('R600: rankRolesForPlayer reports position_familiarity as met across multi-position roles for natural AMC and DM players', () => {
+  const naturalAmc = makePlayer({
+    id: 'r600-natural-amc',
+    position: 'AM (C)',
+    positionRatings: { AMC: 20, MC: 1 },
+    attributes: {
+      passing: 17,
+      vision: 18,
+      technique: 17,
+      firstTouch: 16,
+      decisions: 16,
+      flair: 16,
+      composure: 15,
+      dribbling: 15,
+      offTheBall: 15,
+      agility: 14,
+      anticipation: 15,
+      balance: 14,
+      teamwork: 14,
+    },
+  });
+
+  const amcRanked = rankRolesForPlayer(naturalAmc, 'In Possession');
+  const advPlaymaker = amcRanked.find((entry) => entry.role.name === 'Advanced Playmaker');
+  assert.ok(advPlaymaker, 'Expected Advanced Playmaker in ranked IP roles for natural AMC');
+  const amcFamThreshold = advPlaymaker.keyThresholds.find((t) => t.key === 'position_familiarity');
+  assert.ok(amcFamThreshold, 'Expected position_familiarity threshold for Advanced Playmaker');
+  assert.equal(amcFamThreshold.value, 20);
+  assert.equal(amcFamThreshold.met, true);
+
+  const naturalDm = makePlayer({
+    id: 'r600-natural-dm',
+    position: 'DM',
+    positionRatings: { DM: 20, MC: 1 },
+    attributes: {
+      stamina: 17,
+      workRate: 17,
+      tackling: 15,
+      passing: 15,
+      offTheBall: 15,
+      decisions: 15,
+      positioning: 15,
+      teamwork: 16,
+      firstTouch: 14,
+      composure: 14,
+      anticipation: 15,
+      acceleration: 14,
+      pace: 14,
+    },
+  });
+
+  const dmRanked = rankRolesForPlayer(naturalDm, 'In Possession');
+  const b2b = dmRanked.find((entry) => entry.role.name === 'Box-to-Box Midfielder');
+  assert.ok(b2b, 'Expected Box-to-Box Midfielder in ranked IP roles for natural DM');
+  const dmFamThreshold = b2b.keyThresholds.find((t) => t.key === 'position_familiarity');
+  assert.ok(dmFamThreshold, 'Expected position_familiarity threshold for Box-to-Box Midfielder');
+  assert.equal(dmFamThreshold.value, 20);
+  assert.equal(dmFamThreshold.met, true);
+});

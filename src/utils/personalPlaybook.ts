@@ -191,7 +191,7 @@ export const BUILT_IN_PLAYBOOK_TEMPLATES: readonly PersonalPlaybook[] = [
         summary:
           'Tuck one full-back inside beside the holding DM to create central numerical superiority and clean progression.',
         inGameSetting:
-          'In Possession -> Play Out of Defence + Shorter Passing + Work Ball Into Box.',
+          'In Possession -> Play Through Press + Shorter Passing + Work Ball Into Box.',
       },
     ],
     updatedAt: '2026-12-01',

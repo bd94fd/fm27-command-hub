@@ -462,7 +462,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/]utils[\\/](?:fm27NativeBinaryDecoder|fm27BinaryDictionary|fm27TacticRoleInference|clubGovernanceAndTactics|pitchTacticHelpers|mobilePitchLayout|restDefenseEngine)\.ts$/.test(
+                    /[\\/]src[\\/]utils[\\/](?:fm27TeamInstructionCatalog|fm27NativeBinaryDecoder|fm27BinaryDictionary|fm27TacticRoleInference|clubGovernanceAndTactics|pitchTacticHelpers|mobilePitchLayout|restDefenseEngine)\.ts$/.test(
                       moduleId,
                     )
                   ) {
