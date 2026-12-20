@@ -2382,3 +2382,469 @@ test('R579: Demo Mode bypasses BackupRestoreConfirmModal and restores a real bac
   assert.equal(imported.length, 1);
   assert.equal(imported[0]?.state.clubName, 'KVV Zelzate');
 });
+
+test('R622: Demo Mode backup restore stages confirmation from real persisted localStorage/IndexedDB campaign and cancels cleanly without mutating storage', async () => {
+  const samplePlayer = {
+    id: 'sample-1',
+    name: 'Sample Striker',
+    number: 9,
+    position: 'STC',
+    age: 22,
+    ability: 3.5,
+    potential: 4.0,
+    wagePw: 10000,
+    expires: '2029-06-30',
+    nation: 'England',
+    personality: 'Balanced',
+    status: 'Starter' as const,
+    rating: 7.2,
+    apps: '10',
+    minutes: 900,
+    goals: 5,
+    assists: 2,
+    xG: 4.5,
+    xGPer90: 0.45,
+    xA: 1.5,
+    xAPer90: 0.15,
+    drbPer90: 1.2,
+    prPassesPer90: 3.1,
+    hdrPct: 50,
+    intPer90: 0.4,
+    tckPct: 70,
+    attributes: {
+      pace: 14,
+      acceleration: 14,
+      stamina: 14,
+      jumpingReach: 13,
+      determination: 14,
+      passing: 12,
+      finishing: 15,
+      tackling: 8,
+      firstTouch: 13,
+      decisions: 13,
+      workRate: 13,
+      offTheBall: 14,
+      leadership: 11,
+    },
+    ipRole: 'Advanced Forward',
+    oopRole: 'Pressing Forward',
+    notes: '',
+  };
+  const sampleSnapshot: PersistableSnapshot = {
+    ...emptySnapshot(),
+    saveDate: '01/08/2027',
+    players: [samplePlayer],
+  };
+
+  const olderLocalState: FmHubPersistedState = {
+    ...emptySnapshot(),
+    version: 1,
+    lastSyncedAt: '2027-09-01T10:00:00.000Z',
+    saveDate: '01/09/2027',
+    clubName: 'Older Local Club',
+    players: [samplePlayer],
+    matches: [],
+  };
+  const newerIndexedDbState: FmHubPersistedState = {
+    ...emptySnapshot(),
+    version: 1,
+    lastSyncedAt: '2027-10-12T18:30:00.000Z',
+    saveDate: '12/10/2027',
+    clubName: 'Real Persisted Club',
+    players: [samplePlayer, { ...samplePlayer, id: 'real-2' }],
+    matches: [
+      {
+        id: 'm1',
+        eventNumber: 1,
+        date: '10/10/2027',
+        competition: 'League',
+        opponent: 'Club Brugge',
+        venue: 'H',
+        result: 'W',
+        score: '2-1',
+        xGFor: 1.8,
+        xGAgainst: 0.9,
+        possession: 54,
+        shotsFor: '14 (6)',
+        shotsAgainst: '9 (3)',
+        cccFor: 2,
+        cccAgainst: 1,
+        passCompletion: 84,
+        goalTimeline: '',
+        potm: 'Sample Striker',
+        defensiveWatchpoints: '',
+        tacticalAudit: '',
+      },
+    ],
+  };
+  const incomingState: FmHubPersistedState = {
+    ...emptySnapshot(),
+    version: 1,
+    lastSyncedAt: '2027-11-01T00:00:00.000Z',
+    clubName: 'Incoming Club FC',
+    saveDate: '01/11/2027',
+  };
+  const parsedBackup: ParsedFmStateBackup = {
+    state: incomingState,
+    trackedScoutTargets: [],
+    saveHistory: [],
+    chronicleChapters: [],
+    companionStores: {},
+    backupFormatVersion: 3,
+  };
+
+  const staged: Array<PendingBackupRestore | null> = [];
+  let commitCalls = 0;
+  const imported: CommitFmStateBackupResult[] = [];
+  const failed: BackupImportErrorCode[] = [];
+
+  const controller = createBackupTransferController(
+    {
+      current: {
+        snapshot: sampleSnapshot,
+        isDemoMode: true,
+        clubName: 'Sample Club FC',
+        trackedTargetsCount: 0,
+        pauseAutosave: () => {},
+        cancelPendingRestore: () => {},
+        resumeAutosave: () => {},
+        onImport: (result) => imported.push(result),
+        onExported: () => {},
+        onImportFailed: (reason) => failed.push(reason),
+        pendingRestore: null,
+      },
+    },
+    {
+      setIsExporting: () => {},
+      setIsImporting: () => {},
+      setPendingRestore: (next) => {
+        staged.push(next);
+      },
+    },
+    {
+      probeDeps: {
+        resolvePersistentStorage: () => null,
+        loadPersistedState: () => olderLocalState,
+        loadPersistedStateFromIndexedDb: async () => newerIndexedDbState,
+        loadTrackedTargets: () => [
+          {
+            uid: 101,
+            name: 'Scouted Midfielder',
+            club: 'Anderlecht',
+            nationality: 'BEL',
+            primaryPosition: 'MC',
+            position: 'MC',
+            age: 20,
+            isFreeAgent: false,
+            contractExpiryMonths: 18,
+            wagePw: 3500,
+            demandedWageEur: 4000,
+            transferValue: 500000,
+            attributes: {},
+          },
+        ],
+        readCompanionStores: () => ({
+          shortlistAgentQuotes: {
+            '101': {
+              targetUid: 101,
+              interest: 'interested',
+              dealType: 'permanent',
+              quotedWagePw: 4000,
+              quotedFee: 500000,
+              updatedAt: '2027-10-12T12:00:00.000Z',
+            },
+          },
+        }),
+        getSaveCacheRecordCounts: async () => ({
+          saveHistoryCount: 3,
+          chronicleChaptersCount: 2,
+        }),
+      },
+      importDeps: {
+        createReader: () => ({
+          onload: null,
+          onerror: null,
+          readAsText() {
+            this.onload?.({ target: { result: '{"version":1}' } });
+          },
+        }),
+        parseJson: () => ({ ok: true, backup: parsedBackup }),
+        commitBackup: async (backup) => {
+          commitCalls += 1;
+          return {
+            ok: true,
+            state: backup.state,
+            trackedScoutTargets: backup.trackedScoutTargets,
+            saveHistory: backup.saveHistory,
+            persisted: true,
+          };
+        },
+        scheduleResume: (fn) => fn(),
+      },
+    },
+  );
+
+  controller.importBackup({
+    target: { files: [new Blob(['{"version":1}'])], value: 'backup.json' },
+  } as unknown as Parameters<typeof controller.importBackup>[0]);
+  await new Promise((resolve) => setTimeout(resolve, 10));
+
+  assert.equal(commitCalls, 0, 'must not commit until user confirms');
+  assert.deepEqual(failed, []);
+  assert.equal(imported.length, 0);
+  const stagedPending = staged[staged.length - 1] ?? null;
+  assert.ok(stagedPending, 'must stage PendingBackupRestore when real persisted campaign exists');
+  assert.equal(stagedPending.replacesSavedDeviceCampaign, true);
+  assert.equal(stagedPending.currentSummary.clubName, 'Real Persisted Club');
+  assert.equal(stagedPending.currentSummary.saveDate, '12/10/2027');
+  assert.equal(stagedPending.currentSummary.playerCount, 2);
+  assert.equal(stagedPending.currentSummary.matchCount, 1);
+  assert.equal(stagedPending.currentSummary.trackedTargetsCount, 1);
+  assert.equal(stagedPending.currentSummary.saveHistoryCount, 3);
+  assert.equal(stagedPending.currentSummary.chronicleChaptersCount, 2);
+  assert.equal(stagedPending.currentSummary.companionSummary?.agentQuotes, 1);
+
+  controller.cancelPendingRestore();
+  assert.equal(
+    staged[staged.length - 1],
+    null,
+    'canceling modal clears pending restore without committing',
+  );
+  assert.equal(commitCalls, 0);
+});
+
+test('R622: Demo Mode backup restore requires confirmation when persistent storage has companion-only data and fails closed on storage read errors', async () => {
+  const incomingState: FmHubPersistedState = {
+    ...emptySnapshot(),
+    version: 1,
+    lastSyncedAt: '2027-11-01T00:00:00.000Z',
+    clubName: 'Incoming Club FC',
+  };
+  const parsedBackup: ParsedFmStateBackup = {
+    state: incomingState,
+    trackedScoutTargets: [],
+    saveHistory: [],
+  };
+
+  const staged: Array<PendingBackupRestore | null> = [];
+  let commitCalls = 0;
+  const failed: BackupImportErrorCode[] = [];
+
+  const companionOnlyController = createBackupTransferController(
+    {
+      current: {
+        snapshot: emptySnapshot(),
+        isDemoMode: true,
+        clubName: 'Sample Club FC',
+        trackedTargetsCount: 0,
+        pauseAutosave: () => {},
+        cancelPendingRestore: () => {},
+        resumeAutosave: () => {},
+        onImport: () => {},
+        onExported: () => {},
+        onImportFailed: (reason) => failed.push(reason),
+        pendingRestore: null,
+      },
+    },
+    {
+      setIsExporting: () => {},
+      setIsImporting: () => {},
+      setPendingRestore: (next) => {
+        staged.push(next);
+      },
+    },
+    {
+      probeDeps: {
+        resolvePersistentStorage: () => null,
+        loadPersistedState: () => null,
+        loadPersistedStateFromIndexedDb: async () => null,
+        loadTrackedTargets: () => [],
+        readCompanionStores: () => ({
+          shortlistAgentQuotes: {
+            '77': {
+              targetUid: 77,
+              interest: 'interested',
+              dealType: 'free',
+              quotedWagePw: 2500,
+              quotedFee: 0,
+              updatedAt: '2027-10-01T00:00:00.000Z',
+            },
+          },
+        }),
+        getSaveCacheRecordCounts: async () => ({
+          saveHistoryCount: 0,
+          chronicleChaptersCount: 0,
+        }),
+      },
+      importDeps: {
+        createReader: () => ({
+          onload: null,
+          onerror: null,
+          readAsText() {
+            this.onload?.({ target: { result: '{"version":1}' } });
+          },
+        }),
+        parseJson: () => ({ ok: true, backup: parsedBackup }),
+        commitBackup: async (backup) => {
+          commitCalls += 1;
+          return {
+            ok: true,
+            state: backup.state,
+            trackedScoutTargets: backup.trackedScoutTargets,
+            saveHistory: backup.saveHistory,
+            persisted: true,
+          };
+        },
+      },
+    },
+  );
+
+  companionOnlyController.importBackup({
+    target: { files: [new Blob(['{"version":1}'])], value: 'backup.json' },
+  } as unknown as Parameters<typeof companionOnlyController.importBackup>[0]);
+  await new Promise((resolve) => setTimeout(resolve, 10));
+
+  assert.equal(commitCalls, 0);
+  assert.deepEqual(failed, []);
+  const stagedPending = staged[staged.length - 1] ?? null;
+  assert.ok(stagedPending, 'companion-only persisted data must trigger confirmation');
+  assert.equal(stagedPending.currentSummary.clubName, 'Saved Campaign on This Device');
+  assert.equal(stagedPending.currentSummary.companionSummary?.agentQuotes, 1);
+
+  // Fail closed when persistent storage throws on read
+  let errorStaged: PendingBackupRestore | null = null;
+  let errorCommits = 0;
+  const errorReasons: BackupImportErrorCode[] = [];
+  const failingController = createBackupTransferController(
+    {
+      current: {
+        snapshot: emptySnapshot(),
+        isDemoMode: true,
+        clubName: 'Sample Club FC',
+        trackedTargetsCount: 0,
+        pauseAutosave: () => {},
+        cancelPendingRestore: () => {},
+        resumeAutosave: () => {},
+        onImport: () => {},
+        onExported: () => {},
+        onImportFailed: (reason) => errorReasons.push(reason),
+        pendingRestore: null,
+      },
+    },
+    {
+      setIsExporting: () => {},
+      setIsImporting: () => {},
+      setPendingRestore: (next) => {
+        errorStaged = next;
+      },
+    },
+    {
+      probeDeps: {
+        resolvePersistentStorage: () => ({
+          getItem() {
+            throw new Error('SecurityError: storage blocked');
+          },
+          setItem() {},
+          removeItem() {},
+        }),
+      },
+      importDeps: {
+        createReader: () => ({
+          onload: null,
+          onerror: null,
+          readAsText() {
+            this.onload?.({ target: { result: '{"version":1}' } });
+          },
+        }),
+        parseJson: () => ({ ok: true, backup: parsedBackup }),
+        commitBackup: async (backup) => {
+          errorCommits += 1;
+          return {
+            ok: true,
+            state: backup.state,
+            trackedScoutTargets: backup.trackedScoutTargets,
+            saveHistory: backup.saveHistory,
+            persisted: true,
+          };
+        },
+      },
+    },
+  );
+
+  failingController.importBackup({
+    target: { files: [new Blob(['{"version":1}'])], value: 'backup.json' },
+  } as unknown as Parameters<typeof failingController.importBackup>[0]);
+  await new Promise((resolve) => setTimeout(resolve, 10));
+
+  assert.equal(errorCommits, 0, 'must fail closed and never commit when storage read throws');
+  assert.equal(errorStaged, null);
+  assert.deepEqual(errorReasons, ['storage_write_failed']);
+});
+
+test('R622: Demo Mode allows pre-overwrite persisted backup export while keeping standard Demo Mode export blocked', async () => {
+  const downloaded: Array<{ json: string; fileName: string }> = [];
+  const feedback: Array<{ text: string; tone?: string }> = [];
+  let exportedCount = 0;
+
+  const controller = createBackupTransferController(
+    {
+      current: {
+        snapshot: { ...emptySnapshot(), saveDate: '01/08/2027' },
+        isDemoMode: true,
+        clubName: 'Sample Club FC',
+        trackedTargetsCount: 0,
+        pauseAutosave: () => {},
+        cancelPendingRestore: () => {},
+        resumeAutosave: () => {},
+        onImport: () => {},
+        onExported: () => {
+          exportedCount += 1;
+        },
+        onImportFailed: () => {},
+        pendingRestore: null,
+      },
+    },
+    {
+      setIsExporting: () => {},
+      setIsImporting: () => {},
+      setPendingRestore: () => {},
+    },
+    {
+      exportDeps: {
+        exportStoredJson: async () =>
+          JSON.stringify({
+            backupFormatVersion: 3,
+            clubName: 'Real Persisted Club',
+            saveDate: '12/10/2027',
+          }),
+        downloadFile: (json, fileName) => {
+          downloaded.push({ json, fileName });
+          return true;
+        },
+        notifyFeedback: (msg) => {
+          feedback.push(msg);
+          return {
+            id: feedback.length,
+            text: msg.text,
+            tone: msg.tone ?? 'info',
+            durationMs: 4000,
+          };
+        },
+      },
+    },
+  );
+
+  // Standard Demo Mode export remains blocked
+  await controller.exportBackup();
+  assert.equal(downloaded.length, 0);
+  assert.equal(exportedCount, 0);
+  assert.equal(feedback.length, 1);
+  assert.match(feedback[0]!.text, /Demo Mode uses sample club data/);
+
+  // Pre-overwrite confirmation modal export exports the real persisted campaign
+  await controller.exportBackup({ allowPersistedInDemo: true });
+  assert.equal(downloaded.length, 1);
+  assert.equal(downloaded[0]?.fileName, 'fm27-hub-backup-12-10-2027.json');
+  assert.match(downloaded[0]!.json, /Real Persisted Club/);
+  assert.equal(exportedCount, 1);
+});

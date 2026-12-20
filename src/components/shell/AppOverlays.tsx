@@ -191,6 +191,7 @@ export interface AppOverlaysProps {
   onOpenMobileSection: (tab: ActiveTab, hubPanel?: HubPanel) => void;
   onScrollToTop: () => void;
   onExportBackup: () => void;
+  onExportPersistedBackup?: () => void;
   onRequestRestore: () => void;
   isExportingBackup?: boolean;
   isImportingBackup?: boolean;
@@ -300,6 +301,7 @@ function AppOverlaysInner(props: AppOverlaysProps) {
     onOpenMobileSection,
     onScrollToTop,
     onExportBackup,
+    onExportPersistedBackup,
     onRequestRestore,
     isExportingBackup = false,
     isImportingBackup = false,
@@ -616,10 +618,11 @@ function AppOverlaysInner(props: AppOverlaysProps) {
         >
           <BackupRestoreConfirmModal
             pending={pendingBackupRestore}
+            isDemoMode={isDemoMode}
             isRestoring={isImportingBackup}
             isExporting={isExportingBackup}
             onConfirm={onConfirmBackupRestore}
-            onExportFirst={onExportBackup}
+            onExportFirst={onExportPersistedBackup ?? onExportBackup}
             onCancel={onCancelBackupRestore}
           />
         </OverlayBoundary>

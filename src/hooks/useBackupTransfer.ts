@@ -10,6 +10,7 @@ import type {
   BackupComparisonSummary,
   BackupCommitGuards,
   BackupExportDeps,
+  BackupExportOptions,
   BackupFileReaderLike,
   BackupImportDeps,
   BackupImportErrorCode,
@@ -21,6 +22,8 @@ import type {
   ConfirmPendingBackupRestoreDeps,
   ParsedFmStateBackup,
   PendingBackupRestore,
+  PersistentCampaignProbeDeps,
+  PersistentCampaignProbeResult,
   StagePendingBackupRestoreDeps,
 } from './backupTransferRuntime';
 
@@ -28,6 +31,7 @@ export type {
   BackupComparisonSummary,
   BackupCommitGuards,
   BackupExportDeps,
+  BackupExportOptions,
   BackupFileReaderLike,
   BackupImportDeps,
   BackupImportErrorCode,
@@ -39,6 +43,8 @@ export type {
   ConfirmPendingBackupRestoreDeps,
   ParsedFmStateBackup,
   PendingBackupRestore,
+  PersistentCampaignProbeDeps,
+  PersistentCampaignProbeResult,
   StagePendingBackupRestoreDeps,
 };
 
@@ -113,7 +119,7 @@ export function createLazyBackupControllerBridge({
       captureEventFn,
     });
 
-  const exportBackup = async (): Promise<void> => {
+  const exportBackup = async (options?: BackupExportOptions): Promise<void> => {
     let controller: LazyBackupController;
     try {
       controller = await ensureController();
@@ -126,7 +132,7 @@ export function createLazyBackupControllerBridge({
       });
       return;
     }
-    await controller.exportBackup();
+    await controller.exportBackup(options);
   };
 
   const importBackupFile = (file: File): void => {
@@ -239,9 +245,12 @@ export function useBackupTransfer({
     }),
   );
 
-  const exportBackup = useCallback(async () => {
-    await bridge.exportBackup();
-  }, [bridge]);
+  const exportBackup = useCallback(
+    async (options?: BackupExportOptions) => {
+      await bridge.exportBackup(options);
+    },
+    [bridge],
+  );
 
   const importBackup = useCallback(
     (event: ChangeEvent<HTMLInputElement>) => {

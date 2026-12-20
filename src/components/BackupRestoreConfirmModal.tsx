@@ -13,6 +13,7 @@ import { PrimaryButton } from './ui/PrimaryButton';
 
 export interface BackupRestoreConfirmModalProps {
   pending: PendingBackupRestore;
+  isDemoMode?: boolean;
   isRestoring: boolean;
   isExporting: boolean;
   onConfirm: () => void;
@@ -180,6 +181,7 @@ function ComparisonCard({
  */
 export const BackupRestoreConfirmModal: React.FC<BackupRestoreConfirmModalProps> = ({
   pending,
+  isDemoMode = false,
   isRestoring,
   isExporting,
   onConfirm,
@@ -203,6 +205,7 @@ export const BackupRestoreConfirmModal: React.FC<BackupRestoreConfirmModalProps>
     trapTabKey(event, surfaceRef.current, document.activeElement);
   };
 
+  const isSavedDeviceCampaign = Boolean(isDemoMode || pending.replacesSavedDeviceCampaign);
   const isLegacyBackup = pending.backup.companionStores === undefined;
   const incomingBadge = isLegacyBackup ? 'Older Backup' : 'Full Backup';
   const currentClubKey = pending.currentSummary.clubName.trim().toLowerCase();
@@ -243,20 +246,26 @@ export const BackupRestoreConfirmModal: React.FC<BackupRestoreConfirmModalProps>
             id="backup-restore-dialog-title"
             className="text-white"
           >
-            Replace active campaign?
+            {isSavedDeviceCampaign
+              ? 'Replace saved campaign on this device?'
+              : 'Replace active campaign?'}
           </SectionHeading>
           <p id="backup-restore-dialog-description" className="mt-1 text-sm text-slate-400">
-            {isLegacyBackup
-              ? 'Restoring this older backup will replace your current squad, tracked targets, and journey history, and clear your saved plans, playbooks, notes, and history.'
-              : 'Restoring this backup will replace your current squad, tracked targets, journey timeline, and saved plans, playbooks, notes, and history.'}
+            {isSavedDeviceCampaign
+              ? isLegacyBackup
+                ? 'You are viewing Demo Mode (Sample Club FC), but this device has a saved campaign. Restoring this older backup will replace your saved squad, tracked targets, and journey history on this device, and clear your saved plans, playbooks, notes, and history.'
+                : 'You are viewing Demo Mode (Sample Club FC), but this device has a saved campaign. Restoring this backup will replace your saved campaign on this device rather than Sample Club FC.'
+              : isLegacyBackup
+                ? 'Restoring this older backup will replace your current squad, tracked targets, and journey history, and clear your saved plans, playbooks, notes, and history.'
+                : 'Restoring this backup will replace your current squad, tracked targets, journey timeline, and saved plans, playbooks, notes, and history.'}
           </p>
         </div>
 
         <div className="px-4 py-4 sm:px-6 sm:py-5 space-y-4">
           <div className="grid grid-cols-1 items-stretch gap-3 md:grid-cols-[1fr_auto_1fr]">
             <ComparisonCard
-              label="Current Campaign"
-              badge="Active"
+              label={isSavedDeviceCampaign ? 'Saved Campaign on This Device' : 'Current Campaign'}
+              badge={isSavedDeviceCampaign ? 'Saved on Device' : 'Active'}
               summary={pending.currentSummary}
               variant="current"
             />
@@ -311,8 +320,9 @@ export const BackupRestoreConfirmModal: React.FC<BackupRestoreConfirmModalProps>
           >
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
             <span className="leading-relaxed">
-              Unsaved changes in {pending.currentSummary.clubName} will be overwritten. You can
-              export a backup first.
+              {isSavedDeviceCampaign
+                ? `Your saved campaign (${pending.currentSummary.clubName}) on this device will be overwritten, not Demo Mode (Sample Club FC). You can export a backup of your saved campaign first.`
+                : `Unsaved changes in ${pending.currentSummary.clubName} will be overwritten. You can export a backup first.`}
             </span>
           </div>
         </div>
@@ -357,7 +367,13 @@ export const BackupRestoreConfirmModal: React.FC<BackupRestoreConfirmModalProps>
               ) : (
                 <Upload className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               )}
-              <span>{isRestoring ? 'Restoring…' : 'Replace Active Save'}</span>
+              <span>
+                {isRestoring
+                  ? 'Restoring…'
+                  : isSavedDeviceCampaign
+                    ? 'Replace Saved Campaign'
+                    : 'Replace Active Save'}
+              </span>
             </PrimaryButton>
           </div>
         </div>

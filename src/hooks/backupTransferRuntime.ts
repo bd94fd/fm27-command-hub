@@ -5,7 +5,13 @@
 
 import type { ChangeEvent } from 'react';
 import type { RecruitmentTarget } from '../types/fmSave';
-import { loadTrackedScoutTargets } from '../services/fmStorage';
+import {
+  FM27_STORAGE_KEY,
+  loadPersistedFmState,
+  loadPersistedFmStateFromIndexedDb,
+  loadTrackedScoutTargets,
+  type FmHubPersistedState,
+} from '../services/fmStorage';
 import {
   buildFmStateBackupJson,
   commitFmStateBackup,
@@ -22,7 +28,9 @@ import {
   type CompanionStoresBackup,
   type CompanionStoresSummary,
 } from '../services/companionStores';
+import { resolvePersistentBrowserStorage } from '../utils/browserStorage';
 import { emitFeedback } from '../utils/feedbackBus';
+import { isIndexedDbSnapshotNewer } from '../utils/persistedStateRecency';
 import { captureEvent, captureException } from '../utils/telemetry';
 import { hasPersistableContent, type PersistableSnapshot } from './useSavePersistence';
 
@@ -66,6 +74,7 @@ export interface PendingBackupRestore {
   backup: ParsedFmStateBackup;
   currentSummary: BackupComparisonSummary;
   incomingSummary: BackupComparisonSummary;
+  replacesSavedDeviceCampaign?: boolean;
 }
 
 export function buildBackupComparisonSummary(input: {
@@ -119,11 +128,15 @@ export interface BackupTransferOptions {
   onImportFailed: (reason: BackupImportErrorCode) => void;
 }
 
+export interface BackupExportOptions {
+  allowPersistedInDemo?: boolean;
+}
+
 export interface BackupTransfer {
   isExporting: boolean;
   isImporting: boolean;
   pendingRestore: PendingBackupRestore | null;
-  exportBackup: () => Promise<void>;
+  exportBackup: (options?: BackupExportOptions) => Promise<void>;
   importBackup: (event: ChangeEvent<HTMLInputElement>) => void;
   importBackupFile: (file: File) => void;
   confirmPendingRestore: () => Promise<void>;
@@ -132,6 +145,7 @@ export interface BackupTransfer {
 
 export interface BackupExportDeps {
   isDemoMode?: boolean;
+  allowPersistedExportInDemoMode?: boolean;
   trackedTargets?: RecruitmentTarget[];
   exportStoredJson?: () => Promise<string | null>;
   loadSaveHistory?: () => Promise<
@@ -156,6 +170,7 @@ export async function runBackupExport(
 ): Promise<boolean> {
   const {
     isDemoMode = false,
+    allowPersistedExportInDemoMode = false,
     trackedTargets,
     exportStoredJson = exportFmStateBackupJson,
     loadSaveHistory = () =>
@@ -178,7 +193,7 @@ export async function runBackupExport(
     captureException: reportException = captureException,
   } = deps;
 
-  if (isDemoMode) {
+  if (isDemoMode && !allowPersistedExportInDemoMode) {
     notifyFeedback({
       text: 'Demo Mode uses sample club data and cannot be backed up. Import your own save to export a backup.',
       tone: 'info',
@@ -188,7 +203,8 @@ export async function runBackupExport(
 
   try {
     let json: string | null = null;
-    if (hasPersistableContent(current)) {
+    const useInMemoryCurrent = !isDemoMode && hasPersistableContent(current);
+    if (useInMemoryCurrent) {
       const [saveHistory, chronicleChapters] = await Promise.all([
         Promise.resolve()
           .then(() => loadSaveHistory())
@@ -227,7 +243,7 @@ export async function runBackupExport(
     } else {
       json = await exportStoredJson();
     }
-    const usedInMemoryDefaultBuild = hasPersistableContent(current) && !buildJson;
+    const usedInMemoryDefaultBuild = useInMemoryCurrent && !buildJson;
     if (!json) {
       notifyFeedback({ text: 'No loaded save data to back up yet', tone: 'info' });
       return false;
@@ -344,10 +360,99 @@ export function readBackupFileText(
   });
 }
 
+export interface PersistentCampaignProbeDeps {
+  resolvePersistentStorage?: typeof resolvePersistentBrowserStorage;
+  loadPersistedState?: typeof loadPersistedFmState;
+  loadPersistedStateFromIndexedDb?: typeof loadPersistedFmStateFromIndexedDb;
+  loadTrackedTargets?: typeof loadTrackedScoutTargets;
+  readCompanionStores?: typeof readCompanionStoresForBackup;
+  getSaveCacheRecordCounts?: () => Promise<
+    Awaited<ReturnType<typeof import('../services/saveCache').getSaveCacheRecordCounts>>
+  >;
+}
+
+export interface PersistentCampaignProbeResult {
+  hasPersistedCampaign: boolean;
+  snapshot: FmHubPersistedState | null;
+  trackedTargetsCount: number;
+  companionSummary: CompanionStoresSummary;
+  saveHistoryCount: number;
+  chronicleChaptersCount: number;
+}
+
+const EMPTY_PERSISTABLE_SNAPSHOT: PersistableSnapshot = {
+  saveDate: '',
+  nextFixture: '',
+  leagueStandingSub: '',
+  wageSpend: '',
+  balance: '',
+  players: [],
+  matches: [],
+  hydratedFmSave: null,
+};
+
+/**
+ * Inspects real persistent browser storage (localStorage + IndexedDB) while
+ * Demo Mode is active so returning users are prompted before overwriting their
+ * saved campaign on this device. Propagates read errors so callers fail closed.
+ */
+export async function probePersistentCampaign(
+  deps: PersistentCampaignProbeDeps = {},
+): Promise<PersistentCampaignProbeResult> {
+  const resolveStorage = deps.resolvePersistentStorage ?? resolvePersistentBrowserStorage;
+  const loadLocalState = deps.loadPersistedState ?? loadPersistedFmState;
+  const loadIdbState = deps.loadPersistedStateFromIndexedDb ?? loadPersistedFmStateFromIndexedDb;
+  const loadTracked = deps.loadTrackedTargets ?? loadTrackedScoutTargets;
+  const readCompanion = deps.readCompanionStores ?? readCompanionStoresForBackup;
+  const loadRecordCounts =
+    deps.getSaveCacheRecordCounts ??
+    (() => import('../services/saveCache').then((m) => m.getSaveCacheRecordCounts()));
+
+  const storage = resolveStorage();
+  if (storage) {
+    // Fail closed if persistent localStorage throws on read (e.g. blocked storage).
+    storage.getItem(FM27_STORAGE_KEY);
+  }
+
+  const [indexedDbState, recordCounts] = await Promise.all([loadIdbState(), loadRecordCounts()]);
+  const localState = loadLocalState();
+  const snapshot = !localState
+    ? indexedDbState
+    : !indexedDbState
+      ? localState
+      : isIndexedDbSnapshotNewer(indexedDbState, localState)
+        ? indexedDbState
+        : localState;
+
+  const trackedTargets = loadTracked(storage);
+  const companionStores = readCompanion(storage);
+  const companionSummary = summarizeCompanionStores(companionStores)!;
+  const hasCompanionEntries = Object.keys(companionStores).length > 0;
+  const saveHistoryCount = recordCounts.saveHistoryCount;
+  const chronicleChaptersCount = recordCounts.chronicleChaptersCount;
+
+  const hasPersistedCampaign =
+    snapshot !== null ||
+    trackedTargets.length > 0 ||
+    hasCompanionEntries ||
+    saveHistoryCount > 0 ||
+    chronicleChaptersCount > 0;
+
+  return {
+    hasPersistedCampaign,
+    snapshot,
+    trackedTargetsCount: trackedTargets.length,
+    companionSummary,
+    saveHistoryCount,
+    chronicleChaptersCount,
+  };
+}
+
 export async function runBackupImportFile(
   file: Blob,
   callbacks: {
     hasActiveCampaign?: boolean;
+    resolveHasActiveCampaign?: () => boolean | Promise<boolean>;
     pauseAutosave?: () => void;
     cancelPendingRestore?: () => void;
     resumeAutosave?: () => void;
@@ -385,7 +490,18 @@ export async function runBackupImportFile(
     return;
   }
 
-  if (callbacks.hasActiveCampaign && callbacks.onNeedsConfirmation) {
+  let needsConfirmation = Boolean(callbacks.hasActiveCampaign);
+  if (callbacks.resolveHasActiveCampaign) {
+    try {
+      needsConfirmation = await callbacks.resolveHasActiveCampaign();
+    } catch (err) {
+      console.warn('Failed to inspect persistent storage before FM27 backup restore:', err);
+      callbacks.onImportFailed('storage_write_failed');
+      return;
+    }
+  }
+
+  if (needsConfirmation && callbacks.onNeedsConfirmation) {
     try {
       await callbacks.onNeedsConfirmation(parsed.backup);
     } catch (err) {
@@ -448,7 +564,12 @@ export interface StagePendingBackupRestoreDeps {
 export async function stagePendingBackupRestore(
   backup: ParsedFmStateBackup,
   current: PersistableSnapshot,
-  options: { clubName?: string; trackedTargetsCount?: number } = {},
+  options: {
+    clubName?: string;
+    trackedTargetsCount?: number;
+    fallbackClubName?: string;
+    replacesSavedDeviceCampaign?: boolean;
+  } = {},
   deps: StagePendingBackupRestoreDeps = {},
 ): Promise<PendingBackupRestore> {
   const needsDefaultCounts =
@@ -496,7 +617,7 @@ export async function stagePendingBackupRestore(
     saveHistoryCount: currentHistoryCount,
     chronicleChaptersCount: currentChronicleCount,
     companionSummary: readCurrentSummary(),
-    fallbackClubName: 'Current Campaign',
+    fallbackClubName: options.fallbackClubName ?? 'Current Campaign',
   });
 
   const incomingSummary = buildBackupComparisonSummary({
@@ -516,6 +637,7 @@ export async function stagePendingBackupRestore(
     backup,
     currentSummary,
     incomingSummary,
+    ...(options.replacesSavedDeviceCampaign ? { replacesSavedDeviceCampaign: true } : {}),
   };
 }
 
@@ -591,6 +713,7 @@ export interface BackupTransferControllerState {
 export interface BackupTransferControllerDeps {
   exportDeps?: BackupExportDeps;
   importDeps?: BackupImportDeps;
+  probeDeps?: PersistentCampaignProbeDeps;
   stageDeps?: StagePendingBackupRestoreDeps;
   confirmDeps?: ConfirmPendingBackupRestoreDeps;
   captureEvent?: typeof captureEvent;
@@ -618,12 +741,14 @@ export function createBackupTransferController(
   const emitEvent = deps.captureEvent ?? captureEvent;
   const reportException = deps.captureException ?? captureException;
 
-  const exportBackup = async () => {
+  const exportBackup = async (options?: BackupExportOptions) => {
     await runGuardedExport(async () => {
       const d = depsRef.current;
       await runBackupExport(d.snapshot, d.onExported, {
         ...deps.exportDeps,
         isDemoMode: deps.exportDeps?.isDemoMode ?? d.isDemoMode,
+        allowPersistedExportInDemoMode:
+          options?.allowPersistedInDemo ?? deps.exportDeps?.allowPersistedExportInDemoMode,
         trackedTargets: deps.exportDeps?.trackedTargets ?? d.trackedTargets,
       });
     });
@@ -632,14 +757,50 @@ export function createBackupTransferController(
   const importBackupFile = (file: File) => {
     void runGuardedImport(async () => {
       const d = depsRef.current;
+      let demoProbeResult: PersistentCampaignProbeResult | null = null;
       await runBackupImportFile(
         file,
         {
           hasActiveCampaign: !d.isDemoMode && hasPersistableContent(d.snapshot),
+          resolveHasActiveCampaign: d.isDemoMode
+            ? async () => {
+                demoProbeResult = await probePersistentCampaign(deps.probeDeps);
+                return demoProbeResult.hasPersistedCampaign;
+              }
+            : undefined,
           pauseAutosave: d.pauseAutosave,
           cancelPendingRestore: d.cancelPendingRestore,
           resumeAutosave: d.resumeAutosave,
           onNeedsConfirmation: async (backup) => {
+            if (d.isDemoMode && demoProbeResult) {
+              const probe = demoProbeResult;
+              const probedSnapshot = probe.snapshot ?? EMPTY_PERSISTABLE_SNAPSHOT;
+              callbacks.setPendingRestore(
+                await stagePendingBackupRestore(
+                  backup,
+                  probedSnapshot,
+                  {
+                    clubName:
+                      probe.snapshot?.hydratedFmSave?.decodedPayload?.meta?.clubName ||
+                      probe.snapshot?.clubName,
+                    trackedTargetsCount: probe.trackedTargetsCount,
+                    fallbackClubName: 'Saved Campaign on This Device',
+                    replacesSavedDeviceCampaign: true,
+                  },
+                  {
+                    ...deps.stageDeps,
+                    getSaveCacheRecordCounts: async () => ({
+                      saveHistoryCount: probe.saveHistoryCount,
+                      chronicleChaptersCount: probe.chronicleChaptersCount,
+                    }),
+                    listSaveHistoryPoints: undefined,
+                    listAllChronicleChapters: undefined,
+                    readCurrentCompanionStoresSummary: () => probe.companionSummary,
+                  },
+                ),
+              );
+              return;
+            }
             callbacks.setPendingRestore(
               await stagePendingBackupRestore(
                 backup,

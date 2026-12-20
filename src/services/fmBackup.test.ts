@@ -1,8 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { BACKUP_FORMAT_VERSION, commitFmStateBackup } from './fmBackup';
+import { BACKUP_FORMAT_VERSION, commitFmStateBackup, exportFmStateBackupJson } from './fmBackup';
 import { resetCrossTabSyncForTests } from './crossTabSync';
-import { CURRENT_SCHEMA_VERSION, FM27_STORAGE_KEY } from './fmStorage';
+import {
+  CURRENT_SCHEMA_VERSION,
+  FM27_STORAGE_KEY,
+  FM27_TRACKED_TARGETS_KEY,
+  savePersistedFmState,
+} from './fmStorage';
+import {
+  activateDemoSessionStorage,
+  createMemoryStorage,
+  deactivateDemoSessionStorage,
+} from '../utils/browserStorage';
 import {
   CHRONICLE_CHAPTERS_STORE,
   SAVE_CACHE_DB_NAME,
@@ -135,6 +145,11 @@ test('R574: commitFmStateBackup broadcasts the committed IndexedDB revision even
     });
 
     assert.equal(result.ok, true);
+    assert.equal(
+      result.committedRevision,
+      5,
+      'must expose committed IndexedDB revision 5 on CommitFmStateBackupResult',
+    );
     const campaignBroadcast = posted.find((m) => m.storeId === 'campaign');
     assert.ok(campaignBroadcast, 'must publish post-commit campaign cross-tab update');
     assert.equal(
@@ -143,8 +158,110 @@ test('R574: commitFmStateBackup broadcasts the committed IndexedDB revision even
       'must broadcast committed IndexedDB revision 5 even when localStorage is unavailable',
     );
     assert.ok(campaignBroadcast.syncedAt, 'must include committed IndexedDB syncedAt');
+
+    const conflicts: unknown[] = [];
+    const followUpSaved = await savePersistedFmState(
+      {
+        ...result.state,
+        nextFixture: 'Post-Restore Edit Fixture',
+      },
+      {
+        expectedRevision: result.committedRevision,
+        onConflict: (conflict) => conflicts.push(conflict),
+      },
+    );
+    assert.equal(
+      followUpSaved,
+      true,
+      'subsequent savePersistedFmState using result.committedRevision must succeed without conflict',
+    );
+    assert.deepEqual(conflicts, []);
   } finally {
     resetCrossTabSyncForTests();
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+    if (prevIndexedDb === undefined) {
+      delete (globalThis as { indexedDB?: unknown }).indexedDB;
+    } else {
+      (globalThis as { indexedDB?: unknown }).indexedDB = prevIndexedDb;
+    }
+  }
+});
+
+test('R622: exportFmStateBackupJson reads real persistent tracked targets and companion stores during Demo Mode', async () => {
+  const persistentStorage = createMemoryStorage();
+  persistentStorage.setItem(
+    FM27_STORAGE_KEY,
+    JSON.stringify({
+      version: 1,
+      schemaVersion: CURRENT_SCHEMA_VERSION,
+      lastSyncedAt: '2027-10-05T12:00:00.000Z',
+      saveDate: '05/10/2027',
+      clubName: 'Real Saved FC',
+      nextFixture: 'Derby Day',
+      leagueStandingSub: '#2',
+      wageSpend: '£50K',
+      balance: '£2.4M',
+      players: [],
+      matches: [],
+      hydratedFmSave: null,
+    }),
+  );
+  persistentStorage.setItem(
+    FM27_TRACKED_TARGETS_KEY,
+    JSON.stringify([
+      {
+        uid: 42,
+        name: 'Persistent Target',
+        club: 'Gent',
+        position: 'ST',
+        age: 21,
+      },
+    ]),
+  );
+  persistentStorage.setItem(
+    'fm27_shortlist_agent_quotes_v1',
+    JSON.stringify({
+      '42': {
+        targetUid: 42,
+        interest: 'interested',
+        dealType: 'permanent',
+        quotedWagePw: 5000,
+        quotedFee: 500000,
+        updatedAt: '2027-10-05T12:00:00.000Z',
+      },
+    }),
+  );
+
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  const prevIndexedDb = (globalThis as { indexedDB?: unknown }).indexedDB;
+  (globalThis as { window: unknown }).window = {
+    localStorage: persistentStorage,
+    indexedDB: undefined,
+  };
+  delete (globalThis as { indexedDB?: unknown }).indexedDB;
+
+  const demoToken = Symbol('r622-demo-session');
+  activateDemoSessionStorage(demoToken, createMemoryStorage());
+  try {
+    const json = await exportFmStateBackupJson();
+    assert.ok(json, 'must export real persisted backup JSON while Demo Mode is active');
+    const parsed = JSON.parse(json) as {
+      backupFormatVersion: number;
+      clubName: string;
+      trackedScoutTargets: Array<{ name: string }>;
+      companionStores: { shortlistAgentQuotes?: Record<string, { targetUid: number }> };
+    };
+    assert.equal(parsed.backupFormatVersion, BACKUP_FORMAT_VERSION);
+    assert.equal(parsed.clubName, 'Real Saved FC');
+    assert.equal(parsed.trackedScoutTargets.length, 1);
+    assert.equal(parsed.trackedScoutTargets[0]?.name, 'Persistent Target');
+    assert.equal(parsed.companionStores.shortlistAgentQuotes?.['42']?.targetUid, 42);
+  } finally {
+    deactivateDemoSessionStorage(demoToken);
     if (prevWindow === undefined) {
       delete (globalThis as { window?: unknown }).window;
     } else {
