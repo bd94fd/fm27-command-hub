@@ -1,5 +1,10 @@
 import type { PlayerRecord } from '../types/fm27';
-import { isIpOnlyFm27Role, isOopOnlyFm27Role, isRetiredFm24Role } from './fm27AccuracyCheck';
+import {
+  hasRetiredFm24Duty,
+  isIpOnlyFm27Role,
+  isOopOnlyFm27Role,
+  isRetiredFm24Role,
+} from './fm27AccuracyCheck';
 
 export const ANALYST_SQUAD_STATUSES = [
   'Starter',
@@ -93,6 +98,8 @@ function parsePlayerUpdate(value: unknown, issues: string[]): AnalystPlayerUpdat
       issues.push(`dropped retired FM24 ipRole "${ipRole}" for ${name}`);
     } else if (isOopOnlyFm27Role(ipRole)) {
       issues.push(`dropped OOP-only ipRole "${ipRole}" for ${name}`);
+    } else if (hasRetiredFm24Duty(ipRole)) {
+      issues.push(`dropped legacy FM24 duty ipRole "${ipRole}" for ${name}`);
     } else {
       update.ipRole = ipRole;
     }
@@ -102,6 +109,8 @@ function parsePlayerUpdate(value: unknown, issues: string[]): AnalystPlayerUpdat
       issues.push(`dropped retired FM24 oopRole "${oopRole}" for ${name}`);
     } else if (isIpOnlyFm27Role(oopRole)) {
       issues.push(`dropped IP-only oopRole "${oopRole}" for ${name}`);
+    } else if (hasRetiredFm24Duty(oopRole)) {
+      issues.push(`dropped legacy FM24 duty oopRole "${oopRole}" for ${name}`);
     } else {
       update.oopRole = oopRole;
     }
@@ -121,21 +130,75 @@ function parsePlayerUpdate(value: unknown, issues: string[]): AnalystPlayerUpdat
   return update;
 }
 
-function parseMatchFields(value: unknown): AnalystMatchFields | null {
+const MATCH_VENUE_SYNONYMS: Record<string, 'H' | 'A'> = {
+  home: 'H',
+  away: 'A',
+};
+
+const MATCH_RESULT_SYNONYMS: Record<string, 'W' | 'D' | 'L'> = {
+  win: 'W',
+  won: 'W',
+  draw: 'D',
+  drew: 'D',
+  loss: 'L',
+  lost: 'L',
+};
+
+function parseMatchVenue(value: unknown, issues: string[]): 'H' | 'A' | null {
+  const raw = text(value);
+  if (!raw) {
+    issues.push('matchFields had unrecognized venue ""');
+    return null;
+  }
+  const upper = raw.toUpperCase();
+  if (upper === 'H' || upper === 'A') {
+    return upper;
+  }
+  const normalized = MATCH_VENUE_SYNONYMS[raw.toLowerCase()];
+  if (normalized) {
+    issues.push(`normalized matchFields venue "${raw}" to "${normalized}"`);
+    return normalized;
+  }
+  issues.push(`matchFields had unrecognized venue "${raw}"`);
+  return null;
+}
+
+function parseMatchResult(value: unknown, issues: string[]): 'W' | 'D' | 'L' | null {
+  const raw = text(value);
+  if (!raw) {
+    issues.push('matchFields had unrecognized result ""');
+    return null;
+  }
+  const upper = raw.toUpperCase();
+  if (upper === 'W' || upper === 'D' || upper === 'L') {
+    return upper;
+  }
+  const normalized = MATCH_RESULT_SYNONYMS[raw.toLowerCase()];
+  if (normalized) {
+    issues.push(`normalized matchFields result "${raw}" to "${normalized}"`);
+    return normalized;
+  }
+  issues.push(`matchFields had unrecognized result "${raw}"`);
+  return null;
+}
+
+function parseMatchFields(value: unknown, issues: string[]): AnalystMatchFields | null {
   if (!isRecord(value)) return null;
   const opponent = text(value.opponent);
   const score = text(value.score);
   if (!opponent || !score) return null;
 
-  const venue = text(value.venue).toUpperCase();
-  const result = text(value.result).toUpperCase();
+  const venue = parseMatchVenue(value.venue, issues);
+  const result = parseMatchResult(value.result, issues);
+  if (!venue || !result) return null;
+
   const optionalText = (input: unknown): string | null => text(input) || null;
   return {
     opponent,
     score,
     competition: optionalText(value.competition),
-    venue: venue === 'H' ? 'H' : 'A',
-    result: result === 'W' || result === 'L' ? result : 'D',
+    venue,
+    result,
     formation: optionalText(value.formation),
     xGFor: finite(value.xGFor),
     xGAgainst: finite(value.xGAgainst),
@@ -192,8 +255,14 @@ export function parseAnalystChatResponse(raw: unknown): AnalystChatResponse {
     issues.push(`dropped ${droppedUpdates} player update${droppedUpdates === 1 ? '' : 's'}`);
   }
 
-  const matchFields = parseMatchFields(raw.matchFields);
-  if (raw.matchFields !== undefined && raw.matchFields !== null && !matchFields) {
+  const issuesBeforeMatchFields = issues.length;
+  const matchFields = parseMatchFields(raw.matchFields, issues);
+  if (
+    raw.matchFields !== undefined &&
+    raw.matchFields !== null &&
+    !matchFields &&
+    issues.length === issuesBeforeMatchFields
+  ) {
     issues.push('matchFields lacked an opponent or a score');
   }
   const isMatchResult = raw.isMatchResult === true && matchFields !== null;

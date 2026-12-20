@@ -10,6 +10,7 @@
 
 import {
   checkFm27ResponseWarnings,
+  hasRetiredFm24Duty,
   isIpOnlyFm27Role,
   isOopOnlyFm27Role,
   isRetiredFm24Role,
@@ -72,6 +73,10 @@ function collectPlayerUpdateRoleWarnings(payload: Record<string, unknown>): stri
         warnings.push(
           `Conflated FM27 phase in playerUpdates for ${playerName}: ipRole "${ipRole}" is an Out-of-Possession (OOP) role, not an In-Possession (IP) role.`,
         );
+      } else if (hasRetiredFm24Duty(ipRole)) {
+        warnings.push(
+          `Structured playerUpdates ipRole for ${playerName} used legacy FM24 duty syntax "${ipRole}" — FM27 uses separate IP and OOP roles without duties.`,
+        );
       }
     }
 
@@ -84,6 +89,10 @@ function collectPlayerUpdateRoleWarnings(payload: Record<string, unknown>): stri
       } else if (isIpOnlyFm27Role(oopRole)) {
         warnings.push(
           `Conflated FM27 phase in playerUpdates for ${playerName}: oopRole "${oopRole}" is an In-Possession (IP) role, not an Out-of-Possession (OOP) role.`,
+        );
+      } else if (hasRetiredFm24Duty(oopRole)) {
+        warnings.push(
+          `Structured playerUpdates oopRole for ${playerName} used legacy FM24 duty syntax "${oopRole}" — FM27 uses separate IP and OOP roles without duties.`,
         );
       }
     }

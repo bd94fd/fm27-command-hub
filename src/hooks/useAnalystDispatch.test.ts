@@ -382,6 +382,7 @@ test('R220: screenshot match logging populates formation only when parsed from a
   try {
     const dispatch = useAnalystDispatch(
       makeOptions(captured, {
+        clubName: 'KVV Zelzate',
         onAddMatch: (match) => {
           addedMatches.push(match);
         },
@@ -546,6 +547,7 @@ test('R279: chat match logging uses MISSING_VALUE instead of literal U+2014 when
   try {
     const dispatch = useAnalystDispatch(
       makeOptions(captured, {
+        clubName: 'KVV Zelzate',
         onAddMatch: (match) => {
           addedMatches.push(match);
         },
@@ -1724,6 +1726,7 @@ test('R444: useAnalystDispatch awaits onApplyPlayerUpdates and reports only matc
     const captured: ChatTurnPayload[] = [];
     const dispatch = useAnalystDispatch(
       makeOptions(captured, {
+        clubName: 'KVV Zelzate',
         onApplyPlayerUpdates: async (updates) =>
           updates.filter((u) => u.name === 'Nathan Kaninda').map((u) => u.name),
       }),
@@ -2308,6 +2311,27 @@ test('R566: useAnalystDispatch emits is_retry and prompt_source on analyst_promp
   const captured: ChatTurnPayload[] = [];
   const posthogCalls: Array<{ event: string; properties?: Record<string, unknown> }> = [];
   const originalFetch = globalThis.fetch;
+  const originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const storageMap = new Map<string, string>();
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => storageMap.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        storageMap.set(key, String(value));
+      },
+      removeItem: (key: string) => {
+        storageMap.delete(key);
+      },
+      clear: () => {
+        storageMap.clear();
+      },
+      key: (index: number) => Array.from(storageMap.keys())[index] ?? null,
+      get length() {
+        return storageMap.size;
+      },
+    } satisfies Storage,
+  });
 
   resetTelemetryStateForTests();
   resetUsageSignalStateForTests();
@@ -2362,7 +2386,422 @@ test('R566: useAnalystDispatch emits is_retry and prompt_source on analyst_promp
     });
   } finally {
     globalThis.fetch = originalFetch;
+    if (originalLocalStorage) {
+      Object.defineProperty(globalThis, 'localStorage', originalLocalStorage);
+    } else {
+      delete (globalThis as Record<string, unknown>).localStorage;
+    }
     resetTelemetryStateForTests();
     resetUsageSignalStateForTests();
+  }
+});
+
+test('R608: overlapping dispatches keep isSending true, mark superseded abort, preserve active notice, and assign unique turn IDs', async () => {
+  const originalFetch = globalThis.fetch;
+  const captured: ChatTurnPayload[] = [];
+  const sendingStates: boolean[] = [];
+  const fallbackNotices: Array<string | null> = [];
+  const analystAbortRef: { current: AbortController | null } = { current: null };
+  let fetchCount = 0;
+  let markFirstFetchStarted: (() => void) | null = null;
+  const firstFetchStarted = new Promise<void>((resolve) => {
+    markFirstFetchStarted = resolve;
+  });
+  let markSecondFetchStarted: ((resolveFetch: (res: Response) => void) => void) | null = null;
+  const secondFetchReady = new Promise<(res: Response) => void>((resolve) => {
+    markSecondFetchStarted = resolve;
+  });
+
+  globalThis.fetch = ((_url: unknown, init?: RequestInit) => {
+    fetchCount += 1;
+    const callNum = fetchCount;
+    const signal = init?.signal;
+    return new Promise<Response>((resolve, reject) => {
+      if (callNum === 1) {
+        markFirstFetchStarted?.();
+        const onAbort = () => {
+          const err = new Error('Aborted');
+          err.name = 'AbortError';
+          reject(err);
+        };
+        if (signal?.aborted) {
+          onAbort();
+          return;
+        }
+        signal?.addEventListener('abort', onAbort, { once: true });
+        return;
+      }
+      markSecondFetchStarted?.(resolve);
+    });
+  }) as typeof fetch;
+
+  try {
+    const dispatch = useAnalystDispatch(
+      makeOptions(captured, {
+        clubName: 'KVV Zelzate',
+        analystAbortRef,
+        setIsSending: (value) => {
+          const next = typeof value === 'function' ? value(sendingStates.at(-1) ?? false) : value;
+          sendingStates.push(next);
+        },
+        setChatFallbackNotice: (value) => {
+          const next = typeof value === 'function' ? value(fallbackNotices.at(-1) ?? null) : value;
+          fallbackNotices.push(next);
+        },
+      }),
+    );
+
+    const firstPromise = dispatch({
+      promptText: 'First prompt',
+      imagesToSend: [],
+      fmFilesToSend: [],
+    });
+
+    await firstFetchStarted;
+
+    const secondPromise = dispatch({
+      promptText: 'Second prompt',
+      imagesToSend: [],
+      fmFilesToSend: [],
+    });
+
+    // Simulate active notice set by request 2 before request 1's abort settles
+    fallbackNotices.push('Active notice from request 2');
+
+    const firstOutcome = await firstPromise;
+    assert.equal(firstOutcome.status, 'aborted');
+    if (firstOutcome.status === 'aborted') {
+      assert.equal(firstOutcome.superseded, true);
+    }
+
+    // Request 1 must NOT have flipped isSending to false or cleared request 2's notice
+    assert.equal(sendingStates.at(-1), true);
+    assert.equal(fallbackNotices.at(-1), 'Active notice from request 2');
+    // Request 1's user turn was rolled back, leaving request 2's user turn intact
+    assert.deepEqual(
+      captured.map((t) => t.userText),
+      ['Second prompt'],
+    );
+
+    // Complete request 2
+    const resolveSecondFetch = await secondFetchReady;
+    resolveSecondFetch(
+      new Response(
+        JSON.stringify({
+          screenDetected: 'Tactical Follow-Up',
+          inGameDate: '16/09/2027',
+          analysisMarkdown: 'Second answer.',
+          immediateClicks: [],
+          followUpQuestions: [],
+          isMatchResult: false,
+          chronicleTitle: 'Second',
+          chronicleOutcomeMetric: 'Done',
+          sourceCitations: [],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+    );
+
+    const secondOutcome = await secondPromise;
+    assert.equal(secondOutcome.status, 'completed');
+    assert.equal(sendingStates.at(-1), false);
+    assert.equal(analystAbortRef.current, null);
+    assert.equal(captured.length, 2);
+    assert.notEqual(captured[0].id, captured[1].id);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('R608: user-initiated abort marks superseded false, clears fallback notice, and resets isSending', async () => {
+  const originalFetch = globalThis.fetch;
+  const captured: ChatTurnPayload[] = [];
+  const sendingStates: boolean[] = [];
+  const fallbackNotices: Array<string | null> = [];
+  const analystAbortRef: { current: AbortController | null } = { current: null };
+
+  globalThis.fetch = ((_url: unknown, init?: RequestInit) => {
+    const signal = init?.signal;
+    return new Promise<Response>((_resolve, reject) => {
+      const onAbort = () => {
+        const err = new Error('Aborted');
+        err.name = 'AbortError';
+        reject(err);
+      };
+      if (signal?.aborted) {
+        onAbort();
+        return;
+      }
+      signal?.addEventListener('abort', onAbort, { once: true });
+    });
+  }) as typeof fetch;
+
+  try {
+    const dispatch = useAnalystDispatch(
+      makeOptions(captured, {
+        clubName: 'KVV Zelzate',
+        analystAbortRef,
+        setIsSending: (value) => {
+          const next = typeof value === 'function' ? value(sendingStates.at(-1) ?? false) : value;
+          sendingStates.push(next);
+        },
+        setChatFallbackNotice: (value) => {
+          const next = typeof value === 'function' ? value(fallbackNotices.at(-1) ?? null) : value;
+          fallbackNotices.push(next);
+        },
+      }),
+    );
+
+    const pending = dispatch({
+      promptText: 'Cancel me',
+      imagesToSend: [],
+      fmFilesToSend: [],
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    // User-initiated cancel aborts without replacing analystAbortRef.current
+    analystAbortRef.current?.abort();
+
+    const outcome = await pending;
+    assert.equal(outcome.status, 'aborted');
+    if (outcome.status === 'aborted') {
+      assert.equal(outcome.superseded, false);
+    }
+    assert.equal(sendingStates.at(-1), false);
+    assert.equal(fallbackNotices.at(-1), null);
+    assert.equal(analystAbortRef.current, null);
+    assert.deepEqual(captured, []);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('R608: mid-flight club switch skips club mutations while preserving reply in originating club history', async () => {
+  const originalFetch = globalThis.fetch;
+  const turnsByClub = new Map<string, ChatTurnPayload[]>();
+  const chatClubKeyRef = { current: 'club:club-a' };
+  const updatedDates: string[] = [];
+  let appliedPlayersCalls = 0;
+  let addedMatchesCalls = 0;
+
+  globalThis.fetch = (async () => {
+    // Switch active club mid-flight before the response resolves
+    chatClubKeyRef.current = 'club:club-b';
+    return new Response(
+      JSON.stringify({
+        screenDetected: 'Match Summary',
+        inGameDate: '20/09/2027',
+        analysisMarkdown: 'Club A reply.',
+        immediateClicks: [],
+        followUpQuestions: [],
+        isMatchResult: true,
+        chronicleTitle: 'Club A Win',
+        chronicleOutcomeMetric: '2-0 W',
+        sourceCitations: [],
+        playerUpdates: [{ name: 'Player A', notes: 'Great match', rating: 8.1 }],
+        matchFields: {
+          opponent: 'Rival FC',
+          score: '2-0',
+          venue: 'H',
+          result: 'W',
+        },
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    );
+  }) as typeof fetch;
+
+  try {
+    const dispatch = useAnalystDispatch(
+      makeOptions([], {
+        clubName: 'Club A',
+        chatClubKeyRef,
+        onUpdateSaveDate: (d) => updatedDates.push(d),
+        onApplyPlayerUpdates: async () => {
+          appliedPlayersCalls += 1;
+          return ['Player A'];
+        },
+        onAddMatch: () => {
+          addedMatchesCalls += 1;
+        },
+        updateTurnsForClub: (targetKey, action) => {
+          const prev = turnsByClub.get(targetKey) ?? [];
+          const next = typeof action === 'function' ? action(prev) : action;
+          turnsByClub.set(targetKey, next);
+        },
+      }),
+    );
+
+    const outcome = await dispatch({
+      promptText: 'Log Club A match',
+      imagesToSend: [],
+      fmFilesToSend: [],
+    });
+
+    assert.equal(outcome.status, 'completed');
+    assert.deepEqual(updatedDates, []);
+    assert.equal(appliedPlayersCalls, 0);
+    assert.equal(addedMatchesCalls, 0);
+    // Reply is still saved to Club A's history, not Club B's
+    const clubATurns = turnsByClub.get('club:club-a') ?? [];
+    assert.equal(clubATurns.length, 2);
+    assert.equal(clubATurns[1].analysisMarkdown, 'Club A reply.');
+    assert.equal(turnsByClub.has('club:club-b'), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('R608: club switch or abort during await onApplyPlayerUpdates skips onAddMatch and respects abort rollback', async () => {
+  const originalFetch = globalThis.fetch;
+
+  const makeMatchResponse = () =>
+    new Response(
+      JSON.stringify({
+        screenDetected: 'Match Summary',
+        inGameDate: '21/09/2027',
+        analysisMarkdown: 'Post-match summary.',
+        immediateClicks: [],
+        followUpQuestions: [],
+        isMatchResult: true,
+        chronicleTitle: 'Match',
+        chronicleOutcomeMetric: '1-0 W',
+        sourceCitations: [],
+        playerUpdates: [{ name: 'Nathan Kaninda', notes: 'Winner', goalsAdded: 1 }],
+        matchFields: {
+          opponent: 'Gent',
+          score: '1-0',
+          venue: 'H',
+          result: 'W',
+        },
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    );
+
+  try {
+    // 1. Club switch while awaiting onApplyPlayerUpdates: skip onAddMatch, keep assistant turn under originating club
+    globalThis.fetch = (async () => makeMatchResponse()) as typeof fetch;
+    const switchedClubTurns: ChatTurnPayload[] = [];
+    const switchClubKeyRef = { current: 'club:kvv-zelzate' };
+    let switchAddedMatches = 0;
+
+    const dispatchSwitch = useAnalystDispatch(
+      makeOptions(switchedClubTurns, {
+        clubName: 'KVV Zelzate',
+        chatClubKeyRef: switchClubKeyRef,
+        onApplyPlayerUpdates: async () => {
+          switchClubKeyRef.current = 'club:feyenoord';
+          return ['Nathan Kaninda'];
+        },
+        onAddMatch: () => {
+          switchAddedMatches += 1;
+        },
+      }),
+    );
+
+    const switchOutcome = await dispatchSwitch({
+      promptText: 'Apply updates and match',
+      imagesToSend: [],
+      fmFilesToSend: [],
+    });
+    assert.equal(switchOutcome.status, 'completed');
+    assert.equal(switchAddedMatches, 0);
+    assert.equal(switchedClubTurns.filter((t) => t.role === 'assistant').length, 1);
+
+    // 2. Abort while awaiting onApplyPlayerUpdates: skip onAddMatch AND skip committing assistant turn
+    globalThis.fetch = (async () => makeMatchResponse()) as typeof fetch;
+    const abortedTurns: ChatTurnPayload[] = [];
+    const abortRef: { current: AbortController | null } = { current: null };
+    let abortAddedMatches = 0;
+
+    const dispatchAbort = useAnalystDispatch(
+      makeOptions(abortedTurns, {
+        clubName: 'KVV Zelzate',
+        analystAbortRef: abortRef,
+        onApplyPlayerUpdates: async () => {
+          abortRef.current?.abort();
+          return ['Nathan Kaninda'];
+        },
+        onAddMatch: () => {
+          abortAddedMatches += 1;
+        },
+      }),
+    );
+
+    const abortOutcome = await dispatchAbort({
+      promptText: 'Abort mid-apply',
+      imagesToSend: [],
+      fmFilesToSend: [],
+    });
+    assert.equal(abortOutcome.status, 'aborted');
+    if (abortOutcome.status === 'aborted') {
+      assert.equal(abortOutcome.superseded, false);
+    }
+    assert.equal(abortAddedMatches, 0);
+    assert.deepEqual(abortedTurns, []);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('R608: deduplicates server legacy FM24 duty warnings against client legacy-duty drop issues', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalWarn = console.warn;
+  console.warn = () => {};
+
+  globalThis.fetch = (async () =>
+    new Response(
+      JSON.stringify({
+        screenDetected: 'Tactical Audit',
+        inGameDate: '22/09/2027',
+        analysisMarkdown: 'Updated wing-back instructions.',
+        immediateClicks: [],
+        followUpQuestions: [],
+        isMatchResult: false,
+        chronicleTitle: 'Audit',
+        chronicleOutcomeMetric: 'Updated',
+        sourceCitations: [],
+        accuracyWarnings: [
+          'Structured playerUpdates ipRole for Nathan Kaninda used legacy FM24 duty syntax "Inside Wing-Back (Support)" — FM27 uses separate IP and OOP roles without duties.',
+        ],
+        playerUpdates: [
+          {
+            name: 'Nathan Kaninda',
+            notes: 'Server already warned on ipRole; client catches unwarned oopRole',
+            ipRole: 'Inside Wing-Back (Support)',
+            oopRole: 'Holding Wing-Back - Defend',
+          },
+        ],
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    )) as typeof fetch;
+
+  try {
+    const turns: ChatTurnPayload[] = [];
+    const dispatch = useAnalystDispatch(makeOptions(turns, { clubName: 'KVV Zelzate' }));
+    const outcome = await dispatch({
+      promptText: 'Audit wing-back roles',
+      imagesToSend: [],
+      fmFilesToSend: [],
+    });
+
+    assert.equal(outcome.status, 'completed');
+    const assistantTurn = turns.find((t) => t.role === 'assistant');
+    assert.ok(assistantTurn);
+    const warnings = assistantTurn.accuracyWarnings ?? [];
+    assert.equal(
+      warnings.length,
+      2,
+      `Expected 2 deduplicated warnings (1 server ipRole + 1 client oopRole), got: ${JSON.stringify(warnings)}`,
+    );
+    assert.equal(warnings.filter((w) => /Inside Wing-Back \(Support\)/i.test(w)).length, 1);
+    assert.equal(
+      warnings.filter((w) =>
+        /dropped legacy FM24 duty oopRole "Holding Wing-Back - Defend" for Nathan Kaninda/i.test(w),
+      ).length,
+      1,
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+    console.warn = originalWarn;
   }
 });

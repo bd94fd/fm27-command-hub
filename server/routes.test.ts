@@ -5062,4 +5062,15 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
       console.warn = originalWarn;
     }
   });
+
+  it('R608: buildTacticalChatSchema enforces H/A venue enum and W/D/L result enum with format guidance', async () => {
+    const { buildTacticalChatSchema } = await import('./schemas.ts');
+    const schema = buildTacticalChatSchema('27.2.1');
+    const matchFieldsProps = schema.properties?.matchFields?.properties;
+    assert.ok(matchFieldsProps, 'Expected matchFields.properties in tactical chat schema');
+    assert.deepEqual(matchFieldsProps.venue?.enum, ['H', 'A']);
+    assert.match(matchFieldsProps.venue?.description ?? '', /Home.*Away/i);
+    assert.deepEqual(matchFieldsProps.result?.enum, ['W', 'D', 'L']);
+    assert.match(matchFieldsProps.result?.description ?? '', /W,\s*D,\s*or\s*L/i);
+  });
 });

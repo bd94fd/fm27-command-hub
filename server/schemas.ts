@@ -168,8 +168,16 @@ export function buildTacticalChatSchema(activeBuild?: string | null): Schema {
         properties: {
           competition: { type: Type.STRING },
           opponent: { type: Type.STRING },
-          venue: { type: Type.STRING },
-          result: { type: Type.STRING },
+          venue: {
+            type: Type.STRING,
+            enum: ['H', 'A'],
+            description: 'H for Home or A for Away',
+          },
+          result: {
+            type: Type.STRING,
+            enum: ['W', 'D', 'L'],
+            description: 'W, D, or L from managed club perspective',
+          },
           score: { type: Type.STRING },
           xGFor: { type: Type.NUMBER },
           xGAgainst: { type: Type.NUMBER },
