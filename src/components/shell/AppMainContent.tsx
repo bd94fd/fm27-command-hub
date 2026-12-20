@@ -736,6 +736,7 @@ function AppMainContentInner(props: AppMainContentProps) {
             isColdStartHydrated={isColdStartHydrated}
             isDemoMode={isDemoMode}
             hydrated={hydratedFmSave}
+            importCoverage={importCoverage}
             latestJourneyReport={latestJourneyReport}
             hasUnreadJourneyDiff={hasUnreadJourneyDiff}
             players={players}
@@ -751,6 +752,7 @@ function AppMainContentInner(props: AppMainContentProps) {
             onSelectPlayer={onSelectPlayer}
             onAskAnalystPrompt={onAskAnalystPrompt}
             onQuickSync={onQuickSync}
+            onRequestFullSync={handleRequestFullSync}
             onTrySampleClub={sampleClubAction}
             isLoadingSampleClub={isLoadingSampleClub}
             onOpenKnowledgeBase={onOpenKnowledgeBase}
@@ -850,6 +852,7 @@ function AppMainContentInner(props: AppMainContentProps) {
                   onTrySampleClub={sampleClubAction}
                   isLoadingSampleClub={isLoadingSampleClub}
                   fullSyncRecoveryNonce={fullSyncRecoveryNonce}
+                  onRequestFullSync={handleRequestFullSync}
                 />
               </Suspense>
             </AppErrorBoundary>

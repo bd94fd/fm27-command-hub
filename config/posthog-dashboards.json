@@ -43,7 +43,15 @@
                 {
                   "kind": "EventsNode",
                   "event": "import_started",
-                  "name": "Import started"
+                  "name": "Import started (FM save)",
+                  "properties": [
+                    {
+                      "key": "file_kind",
+                      "value": "fm_save",
+                      "operator": "exact",
+                      "type": "event"
+                    }
+                  ]
                 },
                 {
                   "kind": "EventsNode",
@@ -85,7 +93,15 @@
                 {
                   "kind": "EventsNode",
                   "event": "import_started",
-                  "name": "Import started"
+                  "name": "Import started (Squad view)",
+                  "properties": [
+                    {
+                      "key": "file_kind",
+                      "value": "squad_view",
+                      "operator": "exact",
+                      "type": "event"
+                    }
+                  ]
                 },
                 {
                   "kind": "EventsNode",
@@ -987,6 +1003,546 @@
                 "breakdowns": [
                   {
                     "property": "action",
+                    "type": "event"
+                  }
+                ]
+              },
+              "trendsFilter": {
+                "display": "ActionsBarValue",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-hub-panels-viewed",
+          "name": "Hub navigation: Panels viewed",
+          "description": "Breaks down hub_panel_viewed by panel (analyst, league, finances, journey, quality).",
+          "tags": ["fm27-managed", "fm27-tile:fm27-hub-panels-viewed"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "hub_panel_viewed",
+                  "name": "Hub panel viewed",
+                  "math": "total"
+                }
+              ],
+              "breakdownFilter": {
+                "breakdown_type": "event",
+                "breakdowns": [
+                  {
+                    "property": "panel",
+                    "type": "event"
+                  }
+                ]
+              },
+              "trendsFilter": {
+                "display": "ActionsBarValue",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-journey-diff-cta-funnel",
+          "name": "Save Journey CTA: Impressions vs clicks by surface",
+          "description": "Compares journey_diff_cta_shown against journey_diff_cta_clicked broken down by source (toast, hub_tab, mobile_home_tile).",
+          "tags": ["fm27-managed", "fm27-tile:fm27-journey-diff-cta-funnel"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "journey_diff_cta_shown",
+                  "name": "Journey diff CTA shown",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "journey_diff_cta_clicked",
+                  "name": "Journey diff CTA clicked",
+                  "math": "total"
+                }
+              ],
+              "breakdownFilter": {
+                "breakdown_type": "event",
+                "breakdowns": [
+                  {
+                    "property": "source",
+                    "type": "event"
+                  }
+                ]
+              },
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-journey-engagement",
+          "name": "Save Journey engagement: Handoffs & diff exploration",
+          "description": "Tracks journey_analyst_handoff, journey_diff_tab_changed, journey_snapshot_pair_changed, and journey_timeline_metric_changed totals.",
+          "tags": ["fm27-managed", "fm27-tile:fm27-journey-engagement"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "journey_analyst_handoff",
+                  "name": "Journey Analyst handoff",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "journey_diff_tab_changed",
+                  "name": "Journey diff tab changed",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "journey_snapshot_pair_changed",
+                  "name": "Journey snapshot pair changed",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "journey_timeline_metric_changed",
+                  "name": "Journey timeline metric changed",
+                  "math": "total"
+                }
+              ],
+              "trendsFilter": {
+                "display": "ActionsLineGraph",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-ai-analyst-reliability",
+          "name": "AI Analyst reliability: Prompts, responses, downgrades & failures",
+          "description": "Compares analyst_prompt_submitted, analyst_response_received, analyst_mode_downgraded, analyst_offline_fallback, and analyst_request_failed.",
+          "tags": ["fm27-managed", "fm27-tile:fm27-ai-analyst-reliability"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "analyst_prompt_submitted",
+                  "name": "Prompt submitted",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "analyst_response_received",
+                  "name": "Response received",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "analyst_mode_downgraded",
+                  "name": "Mode downgraded",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "analyst_offline_fallback",
+                  "name": "Offline fallback",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "analyst_request_failed",
+                  "name": "Request failed",
+                  "math": "total"
+                }
+              ],
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-ai-analyst-failures-by-reason",
+          "name": "AI Analyst failures by reason",
+          "description": "Breaks down analyst_request_failed by reason.",
+          "tags": ["fm27-managed", "fm27-tile:fm27-ai-analyst-failures-by-reason"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "analyst_request_failed",
+                  "name": "Analyst request failed",
+                  "math": "total"
+                }
+              ],
+              "breakdownFilter": {
+                "breakdown_type": "event",
+                "breakdowns": [
+                  {
+                    "property": "reason",
+                    "type": "event"
+                  }
+                ]
+              },
+              "trendsFilter": {
+                "display": "ActionsBarValue",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-ai-match-debrief-reliability",
+          "name": "AI Match Debrief reliability: Requested, completed & failed",
+          "description": "Tracks ai_match_debrief_requested, ai_match_debrief_completed, and ai_match_debrief_failed totals.",
+          "tags": ["fm27-managed", "fm27-tile:fm27-ai-match-debrief-reliability"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "ai_match_debrief_requested",
+                  "name": "Match debrief requested",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "ai_match_debrief_completed",
+                  "name": "Match debrief completed",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "ai_match_debrief_failed",
+                  "name": "Match debrief failed",
+                  "math": "total"
+                }
+              ],
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-ai-journey-briefing-reliability",
+          "name": "AI Journey Briefing reliability: Requested, completed & failed",
+          "description": "Tracks ai_journey_briefing_requested, ai_journey_briefing_completed, and ai_journey_briefing_failed totals.",
+          "tags": ["fm27-managed", "fm27-tile:fm27-ai-journey-briefing-reliability"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "ai_journey_briefing_requested",
+                  "name": "Journey briefing requested",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "ai_journey_briefing_completed",
+                  "name": "Journey briefing completed",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "ai_journey_briefing_failed",
+                  "name": "Journey briefing failed",
+                  "math": "total"
+                }
+              ],
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-workflow-tactics",
+          "name": "Core workflow: Tactics edits & Best XI applies",
+          "description": "Tracks tactics_slot_updated and tactics_best_xi_applied totals.",
+          "tags": ["fm27-managed", "fm27-tile:fm27-workflow-tactics"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "tactics_slot_updated",
+                  "name": "Tactics slot updated",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "tactics_best_xi_applied",
+                  "name": "Best XI applied",
+                  "math": "total"
+                }
+              ],
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-workflow-recruitment",
+          "name": "Core workflow: Recruitment cases, shortlists & targets",
+          "description": "Tracks recruitment_case_created, recruitment_shortlist_created, and recruitment_target_toggled totals.",
+          "tags": ["fm27-managed", "fm27-tile:fm27-workflow-recruitment"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "recruitment_case_created",
+                  "name": "Recruitment case created",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "recruitment_shortlist_created",
+                  "name": "Shortlist created",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "recruitment_target_toggled",
+                  "name": "Target toggled",
+                  "math": "total"
+                }
+              ],
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-workflow-chronicle",
+          "name": "Core workflow: Save Chronicle chapters",
+          "description": "Tracks chronicle_chapter_created and chronicle_chapter_saved totals.",
+          "tags": ["fm27-managed", "fm27-tile:fm27-workflow-chronicle"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "chronicle_chapter_created",
+                  "name": "Chronicle chapter created",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "chronicle_chapter_saved",
+                  "name": "Chronicle chapter saved",
+                  "math": "total"
+                }
+              ],
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-workflow-league-report",
+          "name": "Core workflow: League Report scope & Analyst handoffs",
+          "description": "Tracks league_report_scope_changed and league_report_analyst_handoff totals.",
+          "tags": ["fm27-managed", "fm27-tile:fm27-workflow-league-report"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "league_report_scope_changed",
+                  "name": "League report scope changed",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "league_report_analyst_handoff",
+                  "name": "League report Analyst handoff",
+                  "math": "total"
+                }
+              ],
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-workflow-staff-contracts",
+          "name": "Core workflow: Staff & contract decisions",
+          "description": "Tracks staff_view_changed, staff_analyst_handoff, and contract_decision_saved totals.",
+          "tags": ["fm27-managed", "fm27-tile:fm27-workflow-staff-contracts"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "staff_view_changed",
+                  "name": "Staff view changed",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "staff_analyst_handoff",
+                  "name": "Staff Analyst handoff",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "contract_decision_saved",
+                  "name": "Contract decision saved",
+                  "math": "total"
+                }
+              ],
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-full-sync-cta-by-source",
+          "name": "Full Sync recovery: Upgrade CTA clicks by surface",
+          "description": "Breaks down full_sync_cta_clicked by source (finances_panel, mobile_club_home, baseline_strip).",
+          "tags": ["fm27-managed", "fm27-tile:fm27-full-sync-cta-by-source"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "full_sync_cta_clicked",
+                  "name": "Full Sync CTA clicked",
+                  "math": "total"
+                }
+              ],
+              "breakdownFilter": {
+                "breakdown_type": "event",
+                "breakdowns": [
+                  {
+                    "property": "source",
                     "type": "event"
                   }
                 ]

@@ -12,6 +12,7 @@ import { useCurrency } from '../../context/CurrencyContext';
 import { MISSING_VALUE, formatDisplayDate } from '../../utils/formatting';
 import type { ImportCoverage } from '../../utils/sectionLabels';
 import { VERIFIED_FM27_PATCH_LABEL } from '../../data/fm27PatchVersion';
+import { captureEvent } from '../../utils/telemetry';
 import { SectionHeading } from '../ui/SectionHeading';
 
 const StripDivider = () => (
@@ -216,7 +217,10 @@ export function ClubBaselineStrip({
             {partialKind && onRequestFullSync && (
               <button
                 type="button"
-                onClick={onRequestFullSync}
+                onClick={() => {
+                  captureEvent('full_sync_cta_clicked', { source: 'baseline_strip' });
+                  onRequestFullSync();
+                }}
                 className="shrink-0 inline-flex items-center min-h-[32px] px-3 py-1 rounded-lg border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-200 font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               >
                 Upgrade to Full Sync

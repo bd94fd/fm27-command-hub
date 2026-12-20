@@ -323,6 +323,7 @@ interface AutoSyncWorkspaceProps {
   onTrySampleClub?: () => void;
   isLoadingSampleClub?: boolean;
   fullSyncRecoveryNonce?: number;
+  onRequestFullSync?: () => void;
 }
 
 export function resolveComposerSyncStatus(params: {
@@ -451,6 +452,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
   onTrySampleClub,
   isLoadingSampleClub = false,
   fullSyncRecoveryNonce = 0,
+  onRequestFullSync,
 }) => {
   const latestMatch = matches[0];
   const nextEventNum = (latestMatch?.eventNumber || matches.length) + 1;
@@ -586,6 +588,25 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     lastTrackedHubPanelRef.current = activeHubPanel;
     captureEvent('hub_panel_viewed', { panel: activeHubPanel });
   }, [activeHubPanel, isActive, isMobileHomeOpen]);
+
+  const hubTabJourneyCtaShownRef = useRef(false);
+  const isHubTabJourneyCtaVisible =
+    isActive &&
+    !isMobileHomeOpen &&
+    hasUnreadJourneyDiff &&
+    activeHubPanel !== 'journey' &&
+    visibleHubPanels.includes('journey');
+  useEffect(() => {
+    if (!isHubTabJourneyCtaVisible) {
+      if (!hasUnreadJourneyDiff) {
+        hubTabJourneyCtaShownRef.current = false;
+      }
+      return;
+    }
+    if (hubTabJourneyCtaShownRef.current) return;
+    hubTabJourneyCtaShownRef.current = true;
+    captureEvent('journey_diff_cta_shown', { source: 'hub_tab' });
+  }, [hasUnreadJourneyDiff, isHubTabJourneyCtaVisible]);
   const pendingPromptSourceRef = useRef<AnalystPromptSourceValue | null>(null);
   const clearChatConfirm = useInlineConfirm({
     armedMessage:
@@ -2838,6 +2859,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                   wageSpendLabel={wageSpend}
                   saveDate={currentSaveDate}
                   snapshotResetNonce={snapshotResetNonce}
+                  onRequestFullSync={onRequestFullSync}
                 />
               </LazyBoundary>
             ) : (

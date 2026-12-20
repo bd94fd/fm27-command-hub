@@ -14,6 +14,7 @@ import {
 } from '../test/domTestHarness';
 import { MobileSubTabBar } from '../components/mobile/MobileSubTabBar';
 import { MobileClubHome } from '../components/shell/MobileClubHome';
+import { AutoSyncWorkspace } from '../components/AutoSyncWorkspace';
 import type { DeepJourneyReport } from '../services/saveCache';
 import { initTelemetry, resetTelemetryStateForTests } from './telemetry';
 import { resetUsageSignalStateForTests } from './usageSignals';
@@ -85,37 +86,40 @@ describe('R566: Save Journey diff CTA indicators & telemetry', () => {
       toDate: '15/09/2027',
     } as unknown as DeepJourneyReport;
 
-    render(
-      <MobileClubHome
-        clubName="KVV Zelzate"
-        saveDate="15/09/2027"
-        hasSave={true}
-        hydrated={null}
-        latestJourneyReport={report}
-        hasUnreadJourneyDiff={true}
-        players={[]}
-        matches={[]}
-        staff={[]}
-        leagueRecordLabel="1st"
-        leagueStandingSub="12 pts"
-        nextFixture="vs Knokke (H)"
-        balance="£1.4M"
-        wageSpend="£9.8K/wk"
-        activeShape="4-3-3 DM Wide"
-        onOpenSection={(tab, hubPanel) => {
-          opened.push({ tab, panel: hubPanel });
-        }}
-        onSelectPlayer={() => {}}
-        onAskAnalystPrompt={() => {}}
-        onQuickSync={() => {}}
-        onOpenKnowledgeBase={() => {}}
-        onOpenShare={() => {}}
-      />,
-    );
+    const baseProps = {
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      hasSave: true,
+      hydrated: null,
+      latestJourneyReport: report,
+      hasUnreadJourneyDiff: true,
+      players: [],
+      matches: [],
+      staff: [],
+      leagueRecordLabel: '1st',
+      leagueStandingSub: '12 pts',
+      nextFixture: 'vs Knokke (H)',
+      balance: '£1.4M',
+      wageSpend: '£9.8K/wk',
+      activeShape: '4-3-3 DM Wide',
+      onOpenSection: (tab: string, hubPanel?: string) => {
+        opened.push({ tab, panel: hubPanel });
+      },
+      onSelectPlayer: () => {},
+      onAskAnalystPrompt: () => {},
+      onQuickSync: () => {},
+      onOpenKnowledgeBase: () => {},
+      onOpenShare: () => {},
+    };
+
+    const { rerender } = render(<MobileClubHome {...baseProps} />);
 
     assert.ok(screen.getByText('New Save Diff'));
     assert.ok(screen.getByText('01/08/2027 → 15/09/2027'));
     assert.ok(screen.getByText('New'));
+
+    // Re-rendering in the same diff state must not duplicate journey_diff_cta_shown
+    rerender(<MobileClubHome {...baseProps} nextFixture="vs Lommel (A)" />);
 
     const journeyButton = screen.getByRole('button', { name: /New Save Diff/i });
     fireEvent.click(journeyButton);
@@ -123,9 +127,117 @@ describe('R566: Save Journey diff CTA indicators & telemetry', () => {
     assert.deepEqual(opened, [{ tab: 'sync', panel: 'journey' }]);
     assert.deepEqual(posthogCalls, [
       {
+        event: 'journey_diff_cta_shown',
+        properties: { source: 'mobile_home_tile' },
+      },
+      {
         event: 'journey_diff_cta_clicked',
         properties: { source: 'mobile_home_tile' },
       },
     ]);
+
+    // Transitioning out of clickable diff state and back re-emits once
+    rerender(
+      <MobileClubHome {...baseProps} latestJourneyReport={null} hasUnreadJourneyDiff={false} />,
+    );
+    rerender(<MobileClubHome {...baseProps} latestJourneyReport={report} hasUnreadJourneyDiff />);
+    assert.equal(
+      posthogCalls.filter(
+        (c) => c.event === 'journey_diff_cta_shown' && c.properties?.source === 'mobile_home_tile',
+      ).length,
+      2,
+    );
+  });
+
+  test('AutoSyncWorkspace emits deduplicated journey_diff_cta_shown for hub_tab only when unread badge is visible', async () => {
+    harness.fetchStub.respondJson('/api/fm27/decode-status', { serverDecodeAvailable: false });
+    const posthogCalls: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r633_hub_tab_key' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            posthogCalls.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    const { rerender } = render(
+      <AutoSyncWorkspace
+        isActive={false}
+        isMobileHomeOpen={false}
+        panel="analyst"
+        hasUnreadJourneyDiff={true}
+        matches={[]}
+        players={[]}
+        currentSaveDate="15/09/2027"
+        onAddMatch={() => {}}
+      />,
+    );
+
+    // Hidden workspace must not emit hub_tab impression
+    assert.equal(posthogCalls.filter((c) => c.event === 'journey_diff_cta_shown').length, 0);
+
+    // Becoming active emits once
+    rerender(
+      <AutoSyncWorkspace
+        isActive={true}
+        isMobileHomeOpen={false}
+        panel="analyst"
+        hasUnreadJourneyDiff={true}
+        matches={[]}
+        players={[]}
+        currentSaveDate="15/09/2027"
+        onAddMatch={() => {}}
+      />,
+    );
+    assert.deepEqual(
+      posthogCalls.filter((c) => c.event === 'journey_diff_cta_shown'),
+      [{ event: 'journey_diff_cta_shown', properties: { source: 'hub_tab' } }],
+    );
+
+    // Re-rendering while still unread does not duplicate
+    rerender(
+      <AutoSyncWorkspace
+        isActive={true}
+        isMobileHomeOpen={false}
+        panel="analyst"
+        hasUnreadJourneyDiff={true}
+        matches={[]}
+        players={[]}
+        currentSaveDate="16/09/2027"
+        onAddMatch={() => {}}
+      />,
+    );
+    assert.equal(posthogCalls.filter((c) => c.event === 'journey_diff_cta_shown').length, 1);
+
+    // Clearing unread and receiving a new unread diff emits a second time
+    rerender(
+      <AutoSyncWorkspace
+        isActive={true}
+        isMobileHomeOpen={false}
+        panel="analyst"
+        hasUnreadJourneyDiff={false}
+        matches={[]}
+        players={[]}
+        currentSaveDate="16/09/2027"
+        onAddMatch={() => {}}
+      />,
+    );
+    rerender(
+      <AutoSyncWorkspace
+        isActive={true}
+        isMobileHomeOpen={false}
+        panel="analyst"
+        hasUnreadJourneyDiff={true}
+        matches={[]}
+        players={[]}
+        currentSaveDate="17/09/2027"
+        onAddMatch={() => {}}
+      />,
+    );
+    assert.equal(posthogCalls.filter((c) => c.event === 'journey_diff_cta_shown').length, 2);
   });
 });

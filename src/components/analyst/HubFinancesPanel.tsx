@@ -15,7 +15,9 @@ import { TransferPlanSandbox } from '../TransferPlanSandbox';
 import { MetricInfoPopover } from '../MetricInfoPopover';
 import { DataTable, type DataTableColumn } from '../DataTable';
 import { KpiStrip, KpiTile } from '../KpiTile';
+import { PrimaryButton } from '../ui/PrimaryButton';
 import { SectionHeading } from '../ui/SectionHeading';
+import { captureEvent } from '../../utils/telemetry';
 
 const NEUTRAL_VALUE_CLASS = 'text-slate-500 dark:text-slate-400';
 
@@ -46,6 +48,7 @@ export interface HubFinancesPanelProps {
   currencySymbol?: CurrencySymbol;
   saveDate?: string | null;
   snapshotResetNonce?: number;
+  onRequestFullSync?: () => void;
 }
 
 /** Cash, payroll, 12-month cashflow ledger, and sponsorship decoded from the save. */
@@ -59,6 +62,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
   currencySymbol,
   saveDate,
   snapshotResetNonce = 0,
+  onRequestFullSync,
 }) => {
   const { currencySymbol: contextCurrencySymbol } = useCurrency();
   const [showFullLedger, setShowFullLedger] = useState(false);
@@ -153,6 +157,19 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
           No decoded club finances yet. Import a full .fm save to inspect bank balance, cash runway,
           weekly payroll, and sponsorship deals.
         </p>
+        {onRequestFullSync && (
+          <div className="pt-1.5">
+            <PrimaryButton
+              size="sm"
+              onClick={() => {
+                captureEvent('full_sync_cta_clicked', { source: 'finances_panel' });
+                onRequestFullSync();
+              }}
+            >
+              Run Full Sync
+            </PrimaryButton>
+          </div>
+        )}
       </section>
     );
   }
