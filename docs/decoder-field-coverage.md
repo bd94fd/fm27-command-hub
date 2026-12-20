@@ -61,7 +61,7 @@ Re-running `npm run audit:decoder` on `auto_save.fm` decoded with `fmsave 0.17.0
 | --- | ---: | ---: | ---: | --- |
 | Supplied fields | 254 | 293 | **311+** | Added verified morale, subApps, pressing, HGC/HGN, GK xGP/saves, academy/youth facilities, promises, board requests, renewals, agent talks, setPieces |
 | Unused football fields | 4 | 2 | **0** | `training` wired in R103/R110; `setPieces` wired in R122 via `formatDecodedSetPiecesSummary` (only diagnostics `binaryForensics` remains deliberately UI-only) |
-| Missing fields | 13 | 13 | **9** | All 9 are confirmed upstream schema limits (shirt numbers, training/youth facility tiers, competition squad limits, staff secondary job, internal hidden reliability/personality, permanent-contract loan contribution) |
+| Missing fields | 13 | 13 | **8** | Remaining upstream schema limits (shirt numbers, competition squad limits, internal hidden reliability/personality, permanent-contract loan contribution; `staff[].secondaryJob` is actively emitted via `_resolve_staff_secondary_job` on verified FM27 27.1.x+ saves, and `facilities.training`/`facilities.youth` decode on verified `27.1.1` and `27.2.0` builds only) |
 
 ### Full `fmsave 0.17.0` `Save` Method Inventory
 - **Consumed end-to-end (UI + AI Analyst):** `players`, `contracts`, `player_season_stats`, `player_match_stats`, `player_season_history`, `staff`, `finances`, `sponsorships`, `facilities`, `fixtures`, `league_tables`, `team_match_stats`, `tactics`, `selections`, `squad_planner`, `training`, `mentoring`, `set_pieces` (R122), `injuries`, `injury_types`, `suspensions`, `transfer_windows`, `transfer_offers`, `loan_offers`, `job_vacancies`, `competition_rules`, `player_promises`, `board_requests`, `competition_objectives` (R121), `pending_contract_renewals` (R121), `agent_contract_discussions` (R121).
@@ -74,7 +74,7 @@ Re-running `npm run audit:decoder` on `auto_save.fm` decoded with `fmsave 0.17.0
 
 | Finding | Evidence | Effect | Next owner |
 | --- | --- | --- | --- |
-| Staff secondary job is absent | `staff[].secondaryJob` is 0/118 | The Staff card cannot show the secondary-job pill; it hides cleanly when null. | R09 |
+| Staff secondary job (resolved on 27.1.x+) | `staff[].secondaryJob` was 0/118 in the `0.14.5` audit; now actively emitted via `_resolve_staff_secondary_job` on verified FM27 27.1.x+ saves | The Staff card displays the secondary-job pill when present and hides cleanly when null. | Verified (27.1.x+) |
 | Shirt number is absent | `players[].shirtNumber` is 0/143 | The hydrator falls back to `0`, so the squad shows no real shirt number. | R09 |
 | Hidden reliability and personality are absent | `players[].internalReliability` 0/143, `players[].hiddenPersonality` 0/143 | Scout badges and personality labels come from visible-attribute heuristics, not the game's hidden values. | R09 |
 | Division benchmarks are null | `divisionBenchmarks` is null in all three saves | Transfers uses squad-relative fallbacks instead of division medians. | R09 |
@@ -269,7 +269,7 @@ Re-running `npm run audit:decoder` on `auto_save.fm` decoded with `fmsave 0.17.0
 | Staff | Club | `staff[].club` | decoder-optional | 118/118 | supplied |  |
 | Staff | Weekly wage | `staff[].wagePw` | decoder-optional | 115/118 | partial |  |
 | Staff | Contract expiry | `staff[].expires` | decoder-optional | 100/118 | partial |  |
-| Staff | Secondary job | `staff[].secondaryJob` | decoder-optional | 0/118 | missing | Not emitted by the current decoder; the Staff card hides the secondary-job pill when null. |
+| Staff | Secondary job | `staff[].secondaryJob` | decoder-optional | 0/118 (`0.14.5` baseline) | partial | Actively emitted via `_resolve_staff_secondary_job` on verified FM27 27.1.x+ saves when available; the Staff card hides the secondary-job pill when null. |
 | Staff | Preferred Job Affinity block | `staff[].jobRatings` | decoder-optional | 115/118 | partial | Missing for 3 of 118 staff; the detail modal hides the affinity table for those rows. |
 | Staff | Fitness coach affinity | `staff[].jobRatings.fitness_coach` | decoder-optional | 115/118 | partial |  |
 | Staff | Goalkeeping coach affinity | `staff[].jobRatings.goalkeeping_coach` | decoder-optional | 115/118 | partial |  |
@@ -463,8 +463,8 @@ Re-running `npm run audit:decoder` on `auto_save.fm` decoded with `fmsave 0.17.0
 | Governance | Benchmark club count | `divisionBenchmarks.clubCount` | decoder-optional | 0/3 | missing | The whole block is null in all three audit saves. |
 | Governance | Benchmarks by position | `divisionBenchmarks.byPositionGroup` | decoder-optional | 0/3 | missing | The whole block is null in all three audit saves. |
 | Governance | Facilities block | `facilities` | decoder-optional | 3/3 | supplied |  |
-| Governance | Training facilities | `facilities.training` | decoder-optional | 0/3 | missing | Only corporate facilities are emitted; training and youth read as Unknown. |
-| Governance | Youth facilities | `facilities.youth` | decoder-optional | 0/3 | missing | Only corporate facilities are emitted; training and youth read as Unknown. |
+| Governance | Training facilities | `facilities.training` | decoder-optional | 0/3 (`0.14.5` baseline) | partial | Decoded from fmsave 0.18.0+ 1..20 plain integers on verified 27.1.1 and 27.2.0 builds only (disabled on 27.2.1 in fmsave 0.21.0; null -> Unknown when absent or 0). |
+| Governance | Youth facilities | `facilities.youth` | decoder-optional | 0/3 (`0.14.5` baseline) | partial | Decoded from fmsave 0.18.0+ 1..20 plain integers on verified 27.1.1 and 27.2.0 builds only (disabled on 27.2.1 in fmsave 0.21.0; null -> Unknown when absent or 0). |
 | Governance | Corporate facilities | `facilities.corporate` | decoder-optional | 3/3 | supplied |  |
 | Diagnostics | Senior squad count | `extractionManifest.seniorSquad` | decoder | 3/3 | supplied |  |
 | Diagnostics | Youth/reserve count | `extractionManifest.youthReserves` | decoder | 3/3 | supplied |  |
@@ -515,10 +515,40 @@ Re-running `npm run audit:decoder` on `auto_save.fm` decoded with `fmsave 0.17.0
 | Governance | Academy coaching | `facilities.academyCoaching` | decoder-optional | 1/1 | supplied | Decoded by fmsave 0.15.0+ and formatted via formatClubFacilitiesSummary. |
 | Governance | Youth recruitment | `facilities.youthRecruitment` | decoder-optional | 1/1 | supplied | Decoded by fmsave 0.15.0+ and formatted via formatClubFacilitiesSummary. |
 | Squad profile | Weaker-foot training flag | `players[].weakerFootTraining` | decoder-optional | 47/47 | supplied | Decoded from fmsave 0.18.0 Player.weaker_foot_training (FM27) and formatted via formatPlayerTrainingPlanBadge (R150). |
-| Squad profile | Individual training intensity | `players[].individualTrainingIntensity` | decoder-optional | 0/47 | missing | Decoded from fmsave 0.18.0 Player.individual_training_intensity (27.1.1+); null on 27.1.0 builds (R150). |
+| Squad profile | Individual training intensity | `players[].individualTrainingIntensity` | decoder-optional | 0/47 | partial | Decoded from fmsave 0.18.0+ Player.individual_training_intensity on verified 27.1.1 and 27.2.0 builds only (disabled on 27.2.1 in fmsave 0.21.0) and formatted via formatPlayerTrainingPlanBadge (R150). |
 | Squad profile | Loan-in terms & wage split | `players[].loanDetails` | decoder-optional | 0/47 | partial | Decoded from active `has_terms=False` contract chain entry for loaned-in players (R158). |
 | Loans Out | Club-owned players away on loan | `loansOut[]` | decoder-optional | 0/40 | partial | Decoded via contract-chain scan without polluting `players[]`, with season stats & wage split (R158). |
 | Staff | Staff nation scouting knowledge | `staff[].scoutingKnowledge` | decoder-optional | 38/118 | partial | Decoded from fmsave 0.18.0 Staff.scouting_knowledge (top-5 resolved nations) (R150). |
 | Governance | Club captaincy (captain & vice-captain) | `governance.captaincy` | decoder-optional | 1/1 | supplied | Decoded from fmsave 0.18.0 Save.captaincy() and formatted via formatCaptaincySummary (R150). |
 | Diagnostics | Captaincy availability | `extractionManifest.hasCaptaincy` | decoder-optional | 1/1 | supplied | True when fmsave 0.18.0 Save.captaincy() resolves a captain or vice-captain (R150). |
 | Diagnostics | Staff scouting-knowledge count | `extractionManifest.scoutingKnowledgeStaffCount` | decoder-optional | 1/1 | supplied | Count of club staff with resolved scoutingKnowledge nations in fmsave 0.18.0 (R150). |
+| Save meta | Top-level club UID | `clubUid` | decoder | 1/1 | supplied | Top-level club UID emitted alongside `meta.clubUid` (R599). |
+| Save meta | Club reputation | `meta.clubReputation` | decoder-optional | 1/1 | supplied | Decoded club reputation in save metadata (R599). |
+| Squad contract | Other contract clauses | `players[].contractDetails.otherClauses` | decoder-optional | 0/47 | partial | Additional decoded player contract clauses when present (R599). |
+| Staff | Staff market candidates | `staffMarket` | decoder-optional | 1/1 | supplied | Decoded staff market candidates outside the club; omitted in Fast Sync (R599). |
+| Matches | Next opponent scout dossier | `nextOpponentScout` | decoder-optional | 1/1 | supplied | Decoded next-opponent squad and tactical scout dossier; omitted in Fast Sync (R599). |
+| Finances | Monthly total income | `monthlyFinances[].totalIncome` | decoder-optional | 1/1 | supplied | Monthly finance ledger total income (R599). |
+| Finances | Monthly total expenditure | `monthlyFinances[].totalExpenditure` | decoder-optional | 1/1 | supplied | Monthly finance ledger total expenditure (R599). |
+| Finances | Monthly income ex-transfers | `monthlyFinances[].incomeExTransfers` | decoder-optional | 1/1 | supplied | Monthly finance ledger income excluding transfers (R599). |
+| Finances | Monthly expenditure ex-transfers | `monthlyFinances[].expenditureExTransfers` | decoder-optional | 1/1 | supplied | Monthly finance ledger expenditure excluding transfers (R599). |
+| Finances | Monthly net transfers | `monthlyFinances[].netTransfers` | decoder-optional | 1/1 | supplied | Monthly finance ledger net transfer spend/income (R599). |
+| Finances | Monthly wage bill | `monthlyFinances[].monthlyWageBill` | decoder-optional | 1/1 | supplied | Monthly finance ledger wage bill (R599). |
+| Recruitment | Target player reputation | `recruitmentTargets[].playerReputation` | decoder-optional | 1/1 | partial | Decoded shortlist target player reputation (R599). |
+| Recruitment | Target club reputation | `recruitmentTargets[].clubReputation` | decoder-optional | 1/1 | partial | Decoded shortlist target parent club reputation (R599). |
+| Recruitment | Target squad status | `recruitmentTargets[].squadStatus` | decoder-optional | 1/1 | partial | Decoded shortlist target squad status (R599). |
+| Recruitment | Target club country | `recruitmentTargets[].clubCountry` | decoder-optional | 1/1 | partial | Decoded shortlist target club country (R599). |
+| Recruitment | Target season stats | `recruitmentTargets[].seasonStats` | decoder-optional | 1/1 | partial | Decoded shortlist target season stats summary (R599). |
+| Recruitment | Agreed future transfers & loans | `agreedDeals` | decoder-optional | 0/1 | empty | Decoded agreed future incoming and outgoing deals when present (R599). |
+| Recruitment | Vacancy verified open manager flag | `jobVacancies[].verifiedOpenManager` | decoder-optional | 1/1 | partial | True when vacancy is verified as an open first-team manager role (R599). |
+| Recruitment | Vacancy club reputation | `jobVacancies[].clubReputation` | decoder-optional | 1/1 | partial | Decoded vacancy club reputation (R599). |
+| Recruitment | Vacancy reputation delta | `jobVacancies[].reputationDelta` | decoder-optional | 1/1 | partial | Reputation difference between vacancy club and current club (R599). |
+| Recruitment | Vacancy step-up flag | `jobVacancies[].isStepUp` | decoder-optional | 1/1 | partial | True when vacancy represents a step up in club reputation (R599). |
+| Recruitment | Vacancy realism tier | `jobVacancies[].realismTier` | decoder-optional | 1/1 | partial | Computed vacancy realism tier (R599). |
+| Recruitment | Vacancy club balance | `jobVacancies[].balance` | decoder-optional | 1/1 | partial | Decoded vacancy club bank balance (R599). |
+| Recruitment | Vacancy transfer budget | `jobVacancies[].transferBudget` | decoder-optional | 1/1 | partial | Decoded vacancy club transfer budget (R599). |
+| Recruitment | Vacancy weekly wage budget | `jobVacancies[].wageBudgetWeekly` | decoder-optional | 1/1 | partial | Decoded vacancy club weekly wage budget (R599). |
+| Recruitment | Vacancy visible squad strength | `jobVacancies[].visibleSquadStrength` | decoder-optional | 1/1 | partial | Visible squad strength summary for the vacancy club (R599). |
+| Governance | Benchmark club summaries | `divisionBenchmarks.clubSummaries` | decoder-optional | 1/1 | supplied | Per-club division benchmark summaries (R599). |
+| Diagnostics | Board request count | `extractionManifest.boardRequestsCount` | decoder-optional | 1/1 | supplied | Count of decoded board requests (R599). |
+| Diagnostics | Pending contract renewal count | `extractionManifest.pendingContractRenewalsCount` | decoder-optional | 1/1 | supplied | Count of decoded pending contract renewals (R599). |
+| Diagnostics | Agent contract discussion count | `extractionManifest.agentContractDiscussionsCount` | decoder-optional | 1/1 | supplied | Count of decoded agent contract discussions (R599). |

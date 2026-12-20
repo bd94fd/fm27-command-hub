@@ -18,7 +18,7 @@ export type FmSaveErrorCode =
 export const SAVE_IMPORT_ERROR_COPY: Record<FmSaveErrorCode, string> = {
   not_fm_save: 'This file is not a valid Football Manager (.fm) save file.',
   unsupported_game:
-    'This .fm save comes from an unsupported Football Manager version. Only FM26 and FM27 saves are supported.',
+    'This .fm save comes from an unsupported Football Manager version. Only FM27 saves are supported.',
   corrupt_save:
     'This .fm save appears incomplete or is still being written by Football Manager. Save again or copy the file first.',
   out_of_memory:

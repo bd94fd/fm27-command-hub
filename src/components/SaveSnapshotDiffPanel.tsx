@@ -76,7 +76,7 @@ interface SaveSnapshotDiffPanelProps {
   refreshToken: string;
   /** Optional live matches from the current save (used to compute League/Cup/Friendly split even for legacy cached snapshots) */
   liveMatches?: MatchLogEntry[];
-  /** Optional FM27 save build string (e.g. "27.2.1+2511875") forwarded to AI Journey Briefing */
+  /** Optional FM27 save build string (e.g. "27.2.1+2536568") forwarded to AI Journey Briefing */
   activeBuild?: string | null;
   /** Optional callback notifying parent of the active DeepJourneyReport (for Analyst Chat context) */
   onJourneyReportChange?: (report: DeepJourneyReport | null) => void;

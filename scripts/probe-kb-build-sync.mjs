@@ -5,10 +5,10 @@
  *
  * Deterministic offline metric probe for `kb-build-sync-coverage-pct`.
  *
- * Dynamically derives the active verified FM27 build from
- * `FM27_SAVE_COMPATIBILITY_MATRIX` in `src/utils/fm27SaveCompatibility.ts`
- * (avoiding stale hardcoded build strings) and evaluates the 3 binary sync
- * checks across:
+ * Anchors the active verified FM27 build on `verifiedFm27Patch` from
+ * `config/fmsave-release.json` (falling back to `FM27_SAVE_COMPATIBILITY_MATRIX`
+ * only if the release manifest is missing or invalid) and evaluates the 3 binary
+ * sync checks across:
  *   1. `src/utils/fm27SaveCompatibility.ts`
  *   2. `src/data/fm27KnowledgeBase.ts`
  *   3. `docs/save-compatibility-matrix.md`
@@ -47,9 +47,22 @@ function parseMarkdownTableRows(doc) {
   return rows;
 }
 
+function readManifestVerifiedPatch(rootDir) {
+  const manifestPath = path.join(rootDir, 'config/fmsave-release.json');
+  try {
+    const parsed = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    const patch =
+      typeof parsed?.verifiedFm27Patch === 'string' ? parsed.verifiedFm27Patch.trim() : '';
+    return patch || null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Evaluates the 3 binary KB/build sync checks for `activeBuild` (defaulting to
- * the latest verified build derived from `FM27_SAVE_COMPATIBILITY_MATRIX`).
+ * `verifiedFm27Patch` from `config/fmsave-release.json`, with fallback to the
+ * latest verified build derived from `matrix`).
  *
  * @param {{
  *   rootDir?: string;
@@ -66,16 +79,17 @@ export function runKbBuildSyncProbe(options = {}) {
   } = options;
 
   const derived = deriveVerifiedBaselinesFromMatrix(matrix);
+  const manifestPatch = readManifestVerifiedPatch(rootDir);
   const activeBuild =
     typeof options.activeBuild === 'string' && options.activeBuild.trim()
       ? options.activeBuild.trim()
-      : derived.patch;
+      : (manifestPatch ?? derived.patch);
 
   // Check 1: src/utils/fm27SaveCompatibility.ts
   const compatRow = matrix.find(
     (row) => row.level === 'verified' && row.buildPrefixes.includes(activeBuild),
   );
-  const resolved = resolveSaveCompatibility({ build: activeBuild, game: 'FM27' });
+  const resolved = resolveSaveCompatibility({ build: activeBuild, game: 'FM27' }, { matrix });
   const compatPassed = Boolean(compatRow) && resolved.level === 'verified';
 
   // Check 2: src/data/fm27KnowledgeBase.ts

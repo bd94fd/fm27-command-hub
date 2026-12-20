@@ -36,7 +36,7 @@ These were already in decent shape and I did not rebuild them.
 
 Loading: a save in progress shows a dedicated progress card with the current step, bytes uploaded, elapsed time, pause, resume, cancel, and a "decode on this phone instead" fallback. It also holds a wake lock and warns before you close the tab. All of that stays.
 
-Error: the message for a file the app cannot read was "Make sure it is a valid FM26/FM27 .fm save file", which tells you the diagnosis but not what to do. It now says to check the file is a Football Manager 27 (or 26) save, try again, and wait if the game is still saving.
+Error: the message for a file the app cannot read was "Make sure it is a valid FM26/FM27 .fm save file", which tells you the diagnosis but not what to do. It now says to check the file is a Football Manager 27 save, try again, and wait if the game is still saving.
 
 ## Verification
 

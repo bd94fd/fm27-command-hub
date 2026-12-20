@@ -81,9 +81,9 @@ async function ensureBooted(reply, origin) {
       });
 
       const resolvedOrigin = origin || self.location.origin;
-      const patcherUrl = new URL('/fm_layout_patcher.py?v=86', resolvedOrigin).href;
-      const adapterUrl = new URL('/fm_fmsave_adapter.py?v=86', resolvedOrigin).href;
-      const mapperUrl = new URL('/fm-save-mapper.py?v=86', resolvedOrigin).href;
+      const patcherUrl = new URL('/fm_layout_patcher.py?v=87', resolvedOrigin).href;
+      const adapterUrl = new URL('/fm_fmsave_adapter.py?v=87', resolvedOrigin).href;
+      const mapperUrl = new URL('/fm-save-mapper.py?v=87', resolvedOrigin).href;
 
       // Kick off independent asset fetches (wheel + SHA-256 verification and the
       // three versioned Python scripts) immediately so they run in parallel with
@@ -672,7 +672,7 @@ self.onmessage = async (event) => {
       } else if (/UnsupportedGameError/i.test(rawMsg)) {
         errorCode = 'unsupported_game';
         friendly =
-          'This .fm save comes from an unsupported Football Manager version. Only FM26 and FM27 saves are supported.';
+          'This .fm save comes from an unsupported Football Manager version. Only FM27 saves are supported.';
       } else if (/CorruptSaveError/i.test(rawMsg)) {
         errorCode = 'corrupt_save';
         friendly =

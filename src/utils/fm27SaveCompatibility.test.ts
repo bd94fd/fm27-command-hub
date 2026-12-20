@@ -650,3 +650,42 @@ test('R516: matrix and save-compatibility-matrix.md attribute scoutingKnowledge 
     }
   }
 });
+
+test('R599: resolveSaveCompatibility supports injected matrix override without altering global lookups', () => {
+  const customMatrix = [
+    {
+      id: '27.3',
+      label: 'FM27 27.3.0',
+      buildPrefixes: ['27.3.0'],
+      level: 'verified' as const,
+      layoutBase: '27.3',
+      fieldsChanged: ['Synthetic 27.3.0 fixture'],
+      note: 'Test-only custom matrix row.',
+    },
+  ];
+
+  // Global lookup treats 27.3.0 as untested
+  const defaultLookup = resolveSaveCompatibility({ build: '27.3.0+2600001', game: 'FM27' });
+  assert.equal(defaultLookup.level, 'untested');
+
+  // Injected matrix resolves 27.3.0 as verified
+  const injectedLookup = resolveSaveCompatibility(
+    { build: '27.3.0+2600001', game: 'FM27' },
+    { matrix: customMatrix },
+  );
+  assert.equal(injectedLookup.level, 'verified');
+  assert.equal(injectedLookup.rowId, '27.3');
+  assert.equal(injectedLookup.label, 'FM27 27.3.0');
+  assert.equal(injectedLookup.layoutBase, '27.3');
+
+  // Explicit empty matrix must resolve known global builds as untested rather than falling back
+  const emptyMatrixLookup = resolveSaveCompatibility(
+    { build: '27.2.1+2536568', game: 'FM27' },
+    { matrix: [] },
+  );
+  assert.equal(emptyMatrixLookup.level, 'untested');
+
+  // Global lookup remains intact afterwards
+  const globalAfter = resolveSaveCompatibility({ build: '27.2.1+2536568', game: 'FM27' });
+  assert.equal(globalAfter.level, 'verified');
+});

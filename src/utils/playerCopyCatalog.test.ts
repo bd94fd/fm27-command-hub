@@ -174,6 +174,8 @@ test('R185: resolveSaveImportErrorCopy maps structured codes and raw runtime err
     resolveSaveImportErrorCopy('UnsupportedGameError: FM24').message,
     SAVE_IMPORT_ERROR_COPY.unsupported_game,
   );
+  assert.match(SAVE_IMPORT_ERROR_COPY.unsupported_game, /Only FM27 saves are supported/i);
+  assert.doesNotMatch(SAVE_IMPORT_ERROR_COPY.unsupported_game, /\bFM26\b/i);
   assert.equal(
     resolveSaveImportErrorCopy('CorruptSaveError: truncated').message,
     SAVE_IMPORT_ERROR_COPY.corrupt_save,
