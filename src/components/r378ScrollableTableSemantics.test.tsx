@@ -9,6 +9,7 @@ import { createRef } from 'react';
 import {
   act,
   createComponentTestHarness,
+  fireEvent,
   render,
   type ComponentTestHarness,
 } from '../test/domTestHarness';
@@ -259,6 +260,37 @@ describe('R378 ScrollableTableRegion and table semantics across remaining tables
     for (const th of headers) {
       assert.equal(th.getAttribute('scope'), 'col');
     }
+  });
+
+  test('R596: ScrollableTableRegion renders dynamic left and right horizontal scroll fade indicators on resize and scroll', () => {
+    const { container } = render(
+      <SharedShortlistView payload={SAMPLE_SHORTLIST_PAYLOAD} onOpenOwnHub={() => {}} />,
+    );
+
+    const region = container.querySelector<HTMLElement>('[data-scrollable-table-region="true"]');
+    assert.ok(region);
+
+    // Initially no overflow -> no edge fades
+    assert.equal(container.querySelector('[data-scroll-fade="left"]'), null);
+    assert.equal(container.querySelector('[data-scroll-fade="right"]'), null);
+
+    // Overflow at scrollLeft = 0 -> right fade only
+    Object.defineProperty(region, 'scrollLeft', { value: 0, configurable: true, writable: true });
+    simulateHorizontalOverflow(region, harness, 920, 480);
+    assert.equal(container.querySelector('[data-scroll-fade="left"]'), null);
+    assert.ok(container.querySelector('[data-scroll-fade="right"]'));
+
+    // Scrolled into middle -> both left and right fades
+    Object.defineProperty(region, 'scrollLeft', { value: 180, configurable: true, writable: true });
+    fireEvent.scroll(region);
+    assert.ok(container.querySelector('[data-scroll-fade="left"]'));
+    assert.ok(container.querySelector('[data-scroll-fade="right"]'));
+
+    // Scrolled to far right -> left fade only
+    Object.defineProperty(region, 'scrollLeft', { value: 440, configurable: true, writable: true });
+    fireEvent.scroll(region);
+    assert.ok(container.querySelector('[data-scroll-fade="left"]'));
+    assert.equal(container.querySelector('[data-scroll-fade="right"]'), null);
   });
 
   test('buildMarkdownTableLabel strips inline markdown, summarizes wide tables, and falls back to Analyst response table', () => {

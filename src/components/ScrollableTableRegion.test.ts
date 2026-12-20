@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  getHorizontalScrollEdges,
   getScrollableRegionAttributes,
   getScrollableRegionClassName,
   isElementOverflowing,
@@ -181,4 +182,35 @@ test('observeContainerOverflow falls back to focusable when ResizeObserver is un
 
   assert.deepEqual(updates, [true]);
   cleanup();
+});
+
+test('getHorizontalScrollEdges computes left and right fade states accurately', () => {
+  assert.deepEqual(getHorizontalScrollEdges(null), {
+    canScrollLeft: false,
+    canScrollRight: false,
+  });
+  assert.deepEqual(
+    getHorizontalScrollEdges({ scrollWidth: 600, clientWidth: 600, scrollLeft: 0 }),
+    { canScrollLeft: false, canScrollRight: false },
+  );
+  // Within 1px subpixel tolerance does not trigger false overflow
+  assert.deepEqual(
+    getHorizontalScrollEdges({ scrollWidth: 601, clientWidth: 600, scrollLeft: 0 }),
+    { canScrollLeft: false, canScrollRight: false },
+  );
+  // Overflowing at start: right edge visible only
+  assert.deepEqual(
+    getHorizontalScrollEdges({ scrollWidth: 960, clientWidth: 640, scrollLeft: 0 }),
+    { canScrollLeft: false, canScrollRight: true },
+  );
+  // Scrolled into the middle: both edges visible
+  assert.deepEqual(
+    getHorizontalScrollEdges({ scrollWidth: 960, clientWidth: 640, scrollLeft: 120 }),
+    { canScrollLeft: true, canScrollRight: true },
+  );
+  // Scrolled to right end: left edge visible only
+  assert.deepEqual(
+    getHorizontalScrollEdges({ scrollWidth: 960, clientWidth: 640, scrollLeft: 320 }),
+    { canScrollLeft: true, canScrollRight: false },
+  );
 });
