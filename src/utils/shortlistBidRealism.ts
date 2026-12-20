@@ -67,7 +67,7 @@ function getSquadStatusBidMultiplier(squadStatus: string | null | undefined): {
 } {
   if (!squadStatus) return { multiplier: 1.0, label: null };
   const s = squadStatus.trim().toLowerCase();
-  if (s.includes('star') || s.includes('important')) {
+  if (/\bstar\b/.test(s) || s.includes('important')) {
     return { multiplier: 1.15, label: squadStatus };
   }
   if (s.includes('regular') || s.includes('first choice') || s.includes('first-choice')) {

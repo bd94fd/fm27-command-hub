@@ -484,3 +484,430 @@ test('R521: buildTransferDecisionsSummary supports sell_high queue without break
   assert.equal(summary.defaultOpenQueue, 'sell_high');
   assert.equal(summary.totalActionableCount, 3);
 });
+
+test('R587: resolveContractMonthsLeft date fallbacks, computeSharedAttributeSumDelta CA/PA filtering, and collectPriorSnapshots club filtering & sorting', () => {
+  // Player without contractExpiryMonths relies on expires date parsing (full date + bare year + invalid)
+  const fullDateExpiring = makePlayer({
+    id: 'exp-full',
+    uid: 6001,
+    name: 'Full Date Expirer',
+    age: 25,
+    ability: 3.0,
+    potential: 4.5,
+    contractExpiryMonths: undefined,
+    expires: '2027-06-30', // ~4 months from 2027-03-01
+    marketValue: 10_000_000,
+    attributes: { passing: 15, decisions: 14 },
+  });
+  const bareYearExpiring = makePlayer({
+    id: 'exp-year',
+    uid: 6002,
+    name: 'Bare Year Expirer',
+    age: 25,
+    ability: 3.0,
+    potential: 4.5,
+    contractExpiryMonths: undefined,
+    expires: '2027', // resolves to 2027-06-30 via allowBareYear: true
+    marketValue: 10_000_000,
+  });
+  const invalidExpires = makePlayer({
+    id: 'exp-bad',
+    uid: 6003,
+    name: 'Invalid Expiry Player',
+    age: 25,
+    ability: 3.0,
+    potential: 4.5,
+    contractExpiryMonths: undefined,
+    expires: 'not-a-date',
+    marketValue: 10_000_000,
+  });
+  // Player whose only increased attribute keys are disallowed (ca, pa, hidden_key) still triggers stalled growth
+  const caPaFilteredPlayer = makePlayer({
+    id: 'capa-1',
+    uid: 6004,
+    name: 'CA PA Filtered',
+    age: 25,
+    ability: 3.5,
+    potential: 4.5,
+    contractExpiryMonths: 24,
+    marketValue: 12_000_000, // +20% from 10M
+    attributes: {
+      passing: 14,
+      decisions: 14,
+      ca: 150,
+      pa: 170,
+      currentAbility: 150,
+      potentialAbility: 170,
+      hidden_consistency: 18,
+    } as unknown as PlayerRecord['attributes'],
+  });
+  // Player whose visible shared attributes increased -> blocks stalled growth
+  const growingAttrsPlayer = makePlayer({
+    id: 'grow-1',
+    uid: 6005,
+    name: 'Growing Attrs',
+    age: 25,
+    ability: 3.5,
+    potential: 4.5,
+    contractExpiryMonths: 24,
+    marketValue: 12_000_000, // +20% from 10M
+    attributes: { passing: 16, decisions: 15 },
+  });
+  // Player with zero usable value to exercise tie-breaking with null currentValue
+  const nullValueTieB = makePlayer({
+    id: 'null-b',
+    uid: 0, // invalid uid -> skipped for history lookup
+    name: 'Zed Null Value',
+    age: 30,
+    ability: 3.0,
+    potential: 4.5,
+    contractExpiryMonths: 24,
+    marketValue: 0,
+    marketValueState: 'zero',
+  });
+  const nullValueTieA = makePlayer({
+    id: 'null-a',
+    uid: 6006,
+    name: 'Adam Null Value',
+    age: 30,
+    ability: 3.0,
+    potential: 4.5,
+    contractExpiryMonths: 24,
+    marketValue: 0,
+    marketValueState: 'zero',
+  });
+
+  // Unsorted archive with: different club (excluded), future snapshot (excluded), blank club (included), unparseable date (retained), trialist & invalid uid (skipped)
+  const archive: ProgressionSnapshot[] = [
+    {
+      saveDate: '2027-01-15', // only 45 days before 2027-03-01 (< 180d)
+      clubName: 'My Club',
+      capturedAt: '2027-01-15T00:00:00Z',
+      players: {
+        6004: {
+          uid: 6004,
+          name: 'CA PA Filtered',
+          position: 'CM',
+          age: 25,
+          abilityStars: 3.5,
+          transferValue: 10_000_000,
+          transferValueState: 'ok',
+          attributes: { passing: 14, decisions: 14 },
+        },
+        0: {
+          uid: 0,
+          name: 'Invalid UID',
+          position: 'CM',
+          age: 25,
+          transferValue: 5_000_000,
+          transferValueState: 'ok',
+          attributes: {},
+        },
+        6099: {
+          uid: 6099,
+          name: 'Trialist Archive',
+          position: 'CM',
+          age: 22,
+          onTrial: true,
+          transferValue: 5_000_000,
+          transferValueState: 'ok',
+          attributes: {},
+        },
+      },
+    },
+    {
+      saveDate: '2026-07-01', // 243 days before 2027-03-01 (earlier than above -> tests sort)
+      clubName: '', // empty clubName -> included
+      capturedAt: '2026-07-01T00:00:00Z',
+      players: {
+        6004: {
+          uid: 6004,
+          name: 'CA PA Filtered',
+          position: 'CM',
+          age: 24,
+          abilityStars: 3.5,
+          transferValue: 10_000_000,
+          transferValueState: 'ok',
+          attributes: {
+            passing: 14,
+            decisions: 14,
+            ca: 120,
+            pa: 130,
+            currentAbility: 120,
+            potentialAbility: 130,
+            hidden_consistency: 10,
+            badVal: Number.NaN,
+          },
+        },
+        6005: {
+          uid: 6005,
+          name: 'Growing Attrs',
+          position: 'CM',
+          age: 24,
+          abilityStars: 3.5,
+          transferValue: 10_000_000,
+          transferValueState: 'ok',
+          attributes: { passing: 14, decisions: 14 },
+        },
+      },
+    },
+    {
+      saveDate: '2026-06-01',
+      clubName: 'Other Club FC', // excluded by clubName filter
+      capturedAt: '2026-06-01T00:00:00Z',
+      players: {
+        6001: {
+          uid: 6001,
+          name: 'Full Date Expirer',
+          position: 'ST',
+          age: 24,
+          transferValue: 50_000_000, // would cause drawdown if not filtered out
+          transferValueState: 'ok',
+          attributes: {},
+        },
+      },
+    },
+    {
+      saveDate: '2027-03-01', // equal to currentSaveDate -> excluded
+      clubName: 'My Club',
+      capturedAt: '2027-03-01T00:00:00Z',
+      players: {},
+    },
+    {
+      saveDate: 'unparseable-date', // ms === null -> retained in collectPriorSnapshots, skipped in stalled loop
+      clubName: 'My Club',
+      capturedAt: '2026-05-01T00:00:00Z',
+      players: {
+        6004: {
+          uid: 6004,
+          name: 'CA PA Filtered',
+          position: 'CM',
+          age: 24,
+          transferValue: 9_000_000,
+          transferValueState: 'ok',
+          attributes: {},
+        },
+      },
+    },
+  ];
+
+  const report = evaluateSellHighTiming({
+    players: [
+      fullDateExpiring,
+      bareYearExpiring,
+      invalidExpires,
+      caPaFilteredPlayer,
+      growingAttrsPlayer,
+      nullValueTieB,
+      nullValueTieA,
+    ],
+    saveDate: '2027-03-01',
+    progressionArchive: archive,
+    clubName: 'My Club',
+  });
+
+  const fullCand = report.candidates.find((c) => c.player.id === 'exp-full');
+  assert.ok(fullCand);
+  assert.equal(fullCand.contractMonthsLeft, 4);
+  assert.deepEqual(
+    fullCand.signals.map((s) => s.id),
+    ['expiring_contract'],
+  );
+
+  const bareCand = report.candidates.find((c) => c.player.id === 'exp-year');
+  assert.ok(bareCand);
+  assert.equal(bareCand.contractMonthsLeft, 4);
+
+  assert.equal(
+    report.candidates.some((c) => c.player.id === 'exp-bad'),
+    false,
+  );
+  assert.equal(
+    report.candidates.some((c) => c.player.id === 'grow-1'),
+    false,
+  );
+
+  const capaCand = report.candidates.find((c) => c.player.id === 'capa-1');
+  assert.ok(capaCand);
+  assert.deepEqual(
+    capaCand.signals.map((s) => s.id),
+    ['stalled_growth_rising_value'],
+  );
+  assert.equal(capaCand.stalledAttributeSumDelta, 0);
+
+  // Null-value tie-break sorts alphabetically: Adam Null Value before Zed Null Value
+  const nullNames = report.candidates
+    .filter((c) => c.currentValue === null)
+    .map((c) => c.player.name);
+  assert.deepEqual(nullNames, ['Adam Null Value', 'Zed Null Value']);
+
+  // Without saveDate, resolveContractMonthsLeft returns null when contractExpiryMonths is missing
+  const noDateReport = evaluateSellHighTiming({
+    players: [fullDateExpiring],
+    saveDate: null,
+  });
+  assert.equal(noDateReport.candidates.length, 0);
+});
+
+test('R587: buildSnapshotPairSellHighDiff covers findProgressionSnapshotByDate, intermediate peak-prior, flat-ability labels, and tie-break sorting', () => {
+  const fromSnap = createSaveHistoryPoint({
+    saveName: 'aug.fm',
+    inGameDate: '2026-08-01',
+    clubName: 'Test FC',
+    players: [
+      makePlayer({ uid: 7001, name: 'Peak Prior Dropper', ability: 4.0, marketValue: 20_000_000 }),
+      makePlayer({ uid: 7002, name: 'Stalled Spike A', ability: 3.5, marketValue: 10_000_000 }),
+      makePlayer({ uid: 7003, name: 'Blocked By Attrs', ability: 3.5, marketValue: 10_000_000 }),
+      makePlayer({ uid: 7004, name: 'Flat Dropper', ability: 3.5, marketValue: 20_000_000 }),
+      makePlayer({ uid: 7005, name: 'Flat Riser B', ability: 3.5, marketValue: 10_000_000 }),
+      makePlayer({ uid: 7006, name: 'Flat Riser A', ability: 3.5, marketValue: 10_000_000 }),
+      makePlayer({ uid: 7007, name: 'No Signal Grew', ability: 3.0, marketValue: 10_000_000 }),
+    ],
+  });
+
+  // Intermediate snapshot with a higher peak for uid 7001
+  const midSnap = createSaveHistoryPoint({
+    saveName: 'nov.fm',
+    inGameDate: '2026-11-15',
+    clubName: 'Test FC',
+    players: [
+      makePlayer({ uid: 7001, name: 'Peak Prior Dropper', ability: 4.0, marketValue: 26_000_000 }),
+      makePlayer({ uid: 7099, name: 'Trial Mid', onTrial: true, marketValue: 50_000_000 }),
+    ],
+  });
+
+  // Future snapshot >= toSnapshot date -> must be ignored for peakPriorByUid
+  const futureSnap = createSaveHistoryPoint({
+    saveName: 'jun.fm',
+    inGameDate: '2027-06-01',
+    clubName: 'Test FC',
+    players: [
+      makePlayer({ uid: 7005, name: 'Flat Riser B', ability: 3.5, marketValue: 99_000_000 }),
+    ],
+  });
+
+  const toSnap = createSaveHistoryPoint({
+    saveName: 'mar.fm',
+    inGameDate: '2027-03-01',
+    clubName: 'Test FC',
+    players: [
+      // Value dropped from 26M mid peak to 21M (-19% drawdown vs peak, even though > 20M fromSnap!)
+      makePlayer({ uid: 7001, name: 'Peak Prior Dropper', ability: 4.0, marketValue: 21_000_000 }),
+      // Value rose +20% with flat attrs -> Stalled Growth Spike (score 3: stalled 2 + flat 1)
+      makePlayer({ uid: 7002, name: 'Stalled Spike A', ability: 3.5, marketValue: 12_000_000 }),
+      // Value rose +20% but attrs grew in progressionArchive -> only Flat-Star Value Rise (score 1)
+      makePlayer({ uid: 7003, name: 'Blocked By Attrs', ability: 3.5, marketValue: 12_000_000 }),
+      // Value dropped -5% (< 10% drawdown threshold) with flat ability -> Flat-Star Value Drop (score 1, |delta|=1M)
+      makePlayer({ uid: 7004, name: 'Flat Dropper', ability: 3.5, marketValue: 19_000_000 }),
+      // Value rose +5% (< 10% stalled threshold) -> Flat-Star Value Rise (score 1, |delta|=500k)
+      makePlayer({ uid: 7005, name: 'Flat Riser B', ability: 3.5, marketValue: 10_500_000 }),
+      // Equal score (1) and equal |delta| (500k) as Flat Riser B -> alphabetical tie-break
+      makePlayer({ uid: 7006, name: 'Flat Riser A', ability: 3.5, marketValue: 10_500_000 }),
+      // Ability grew (+0.5) and no drawdown -> skipped
+      makePlayer({ uid: 7007, name: 'No Signal Grew', ability: 3.5, marketValue: 12_000_000 }),
+      // Not in fromSnap -> skipped
+      makePlayer({ uid: 7008, name: 'New Signing', ability: 3.5, marketValue: 15_000_000 }),
+      // Trialist -> skipped
+      makePlayer({
+        uid: 7009,
+        name: 'Trialist To',
+        onTrial: true,
+        ability: 3.5,
+        marketValue: 5_000_000,
+      }),
+    ],
+  });
+
+  // progressionArchive uses alternate DD/MM/YYYY format for fromSnap to test timestamp fallback in findProgressionSnapshotByDate
+  const progressionArchive: ProgressionSnapshot[] = [
+    {
+      saveDate: '01/08/2026',
+      clubName: 'Test FC',
+      capturedAt: '2026-08-01T00:00:00Z',
+      players: {
+        7002: {
+          uid: 7002,
+          name: 'Stalled Spike A',
+          position: 'CM',
+          age: 25,
+          attributes: { passing: 14, decisions: 14 },
+        },
+        7003: {
+          uid: 7003,
+          name: 'Blocked By Attrs',
+          position: 'CM',
+          age: 25,
+          attributes: { passing: 14, decisions: 14 },
+        },
+      },
+    },
+    {
+      saveDate: '2027-03-01',
+      clubName: 'Test FC',
+      capturedAt: '2027-03-01T00:00:00Z',
+      players: {
+        7002: {
+          uid: 7002,
+          name: 'Stalled Spike A',
+          position: 'CM',
+          age: 26,
+          attributes: { passing: 14, decisions: 14 },
+        },
+        7003: {
+          uid: 7003,
+          name: 'Blocked By Attrs',
+          position: 'CM',
+          age: 26,
+          attributes: { passing: 16, decisions: 15 },
+        },
+      },
+    },
+  ];
+
+  const diff = buildSnapshotPairSellHighDiff({
+    fromSnapshot: fromSnap as SaveHistoryPoint,
+    toSnapshot: toSnap as SaveHistoryPoint,
+    allSnapshots: [fromSnap, midSnap, toSnap, futureSnap],
+    progressionArchive,
+  });
+
+  assert.equal(diff.daysElapsed, 212);
+  assert.equal(diff.drawdownCount, 1);
+  assert.equal(diff.stalledGrowthCount, 1);
+  assert.equal(diff.flatAbilityShiftCount, 6);
+
+  // Expected order:
+  // score 3: Stalled Spike A (|delta|=2M), Peak Prior Dropper (|delta|=1M)
+  // score 1: Blocked By Attrs (|delta|=2M), Flat Dropper (|delta|=1M), Flat Riser A (|delta|=500k), Flat Riser B (|delta|=500k)
+  assert.deepEqual(
+    diff.entries.map((e) => e.name),
+    [
+      'Stalled Spike A',
+      'Peak Prior Dropper',
+      'Blocked By Attrs',
+      'Flat Dropper',
+      'Flat Riser A',
+      'Flat Riser B',
+    ],
+  );
+
+  const peakEntry = diff.entries.find((e) => e.uid === 7001)!;
+  assert.equal(peakEntry.peakPriorValue, 26_000_000);
+  assert.equal(peakEntry.peakPriorDate, '2026-11-15');
+  assert.equal(peakEntry.drawdownPct, 19);
+
+  const blockedEntry = diff.entries.find((e) => e.uid === 7003)!;
+  assert.equal(blockedEntry.hasStalledGrowthSpike, false);
+  assert.equal(blockedEntry.attributeSumDelta, 3);
+  assert.deepEqual(blockedEntry.signalLabels, ['Flat-Star Value Rise']);
+
+  const flatDropEntry = diff.entries.find((e) => e.uid === 7004)!;
+  assert.deepEqual(flatDropEntry.signalLabels, ['Flat-Star Value Drop']);
+
+  // Unparseable dates yield daysElapsed: null
+  const badDateDiff = buildSnapshotPairSellHighDiff({
+    fromSnapshot: { ...(fromSnap as SaveHistoryPoint), inGameDate: 'bad-from' },
+    toSnapshot: { ...(toSnap as SaveHistoryPoint), inGameDate: 'bad-to' },
+  });
+  assert.equal(badDateDiff.daysElapsed, null);
+});
