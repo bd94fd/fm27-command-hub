@@ -15,6 +15,7 @@ import {
   Compass,
   Database,
   Download,
+  FolderOpen,
   Home,
   Loader2,
   MessageSquare,
@@ -67,6 +68,7 @@ interface MobileMoreSheetProps {
   onSelectAnyTab?: (tab: AppActiveTabId) => void;
   onOpenHome?: () => void;
   onOpenMobileSection?: (tab: ActiveTab, hubPanel?: HubPanel) => void;
+  onOpenSaveLibrary?: () => void;
   onOpenKnowledgeBase: () => void;
   matchesCount: number;
   staffCount: number;
@@ -131,6 +133,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
   onSelectAnyTab,
   onOpenHome,
   onOpenMobileSection,
+  onOpenSaveLibrary,
   onOpenKnowledgeBase,
   matchesCount,
   staffCount,
@@ -454,6 +457,22 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
               Tools &amp; Data
             </h3>
             <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] gap-1.5">
+              {onOpenSaveLibrary && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenSaveLibrary();
+                  }}
+                  className="min-w-0 min-h-[48px] px-3 py-2 rounded-xl border bg-slate-800/70 hover:bg-slate-800 border-slate-700/80 text-slate-100 flex items-center gap-2 text-left transition-colors cursor-pointer"
+                >
+                  <FolderOpen className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+                  <span className="text-xs font-semibold leading-tight whitespace-normal break-words">
+                    Save Library
+                  </span>
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => {

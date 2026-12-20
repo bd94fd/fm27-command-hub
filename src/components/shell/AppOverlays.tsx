@@ -38,6 +38,7 @@ import type { PendingBackupRestore } from '../../hooks/useBackupTransfer';
 import type { ShortlistTargetAdvice } from '../../utils/shortlistAdviceEngine';
 import type { ReplacementComparePair } from '../../hooks/useOverlayState';
 import type { BackgroundSyncStatus } from './backgroundSync';
+import type { SaveLibraryEntry } from '../../services/saveCache';
 
 const BackupRestoreConfirmModal = lazy(() =>
   import('../BackupRestoreConfirmModal').then((m) => ({
@@ -93,6 +94,11 @@ const ReplacementCompareOverlay = lazy(() =>
     default: m.ReplacementCompareOverlay,
   })),
 );
+const SaveLibraryDrawer = lazy(() =>
+  import('./SaveLibraryDrawer').then((m) => ({
+    default: m.SaveLibraryDrawer,
+  })),
+);
 
 const EMPTY_SHORTLIST_UPGRADES: ShortlistTargetAdvice[] = [];
 const EMPTY_RECRUITMENT_TARGETS: RecruitmentTarget[] = [];
@@ -110,6 +116,16 @@ export interface AppOverlaysProps {
   showKnowledgeBase: boolean;
   knowledgeBaseQuery?: string;
   showCommandPalette: boolean;
+  showSaveLibrary?: boolean;
+  saveLibraryEntries?: readonly SaveLibraryEntry[];
+  saveLibraryLoading?: boolean;
+  saveLibraryBusyKey?: string | null;
+  activeSaveLibraryKey?: string | null;
+  onSetSaveLibraryOpen?: (open: boolean) => void;
+  onOpenSaveLibraryEntry?: (entry: SaveLibraryEntry) => void;
+  onDeleteSaveLibraryEntry?: (entry: SaveLibraryEntry) => void;
+  onImportNewSave?: () => void;
+  onExitDemoMode?: () => void;
   calibrationLabOpen: boolean;
   calibrationLabTab: CalibrationLabTab;
   selectedPlayer: PlayerRecord | null;
@@ -209,6 +225,16 @@ function AppOverlaysInner(props: AppOverlaysProps) {
     showKnowledgeBase,
     knowledgeBaseQuery = '',
     showCommandPalette,
+    showSaveLibrary = false,
+    saveLibraryEntries = [],
+    saveLibraryLoading = false,
+    saveLibraryBusyKey = null,
+    activeSaveLibraryKey = null,
+    onSetSaveLibraryOpen,
+    onOpenSaveLibraryEntry,
+    onDeleteSaveLibraryEntry,
+    onImportNewSave,
+    onExitDemoMode,
     calibrationLabOpen,
     calibrationLabTab,
     selectedPlayer,
@@ -323,6 +349,14 @@ function AppOverlaysInner(props: AppOverlaysProps) {
     () => onSetCommandPaletteOpen(false),
     [onSetCommandPaletteOpen],
   );
+  const handleOpenSaveLibrary = useCallback(
+    () => onSetSaveLibraryOpen?.(true),
+    [onSetSaveLibraryOpen],
+  );
+  const handleCloseSaveLibrary = useCallback(
+    () => onSetSaveLibraryOpen?.(false),
+    [onSetSaveLibraryOpen],
+  );
   const handleCloseCalibrationLab = useCallback(
     () => onSetCalibrationLabOpen(false),
     [onSetCalibrationLabOpen],
@@ -367,6 +401,7 @@ function AppOverlaysInner(props: AppOverlaysProps) {
             onSelectAnyTab={onSelectTab}
             onOpenHome={onOpenMobileHome}
             onOpenMobileSection={onOpenMobileSection}
+            onOpenSaveLibrary={onSetSaveLibraryOpen ? handleOpenSaveLibrary : undefined}
             onOpenKnowledgeBase={handleOpenKnowledgeBase}
             matchesCount={matches.length}
             staffCount={staff.length}
@@ -504,6 +539,28 @@ function AppOverlaysInner(props: AppOverlaysProps) {
           />
         </OverlayBoundary>
       )}
+
+      {showSaveLibrary &&
+        onSetSaveLibraryOpen &&
+        onOpenSaveLibraryEntry &&
+        onDeleteSaveLibraryEntry &&
+        onImportNewSave && (
+          <OverlayBoundary scopeLabel="Save Library" size="drawer" onClose={handleCloseSaveLibrary}>
+            <SaveLibraryDrawer
+              isOpen={showSaveLibrary}
+              entries={saveLibraryEntries}
+              activeSaveKey={activeSaveLibraryKey}
+              loading={saveLibraryLoading}
+              busyKey={saveLibraryBusyKey}
+              isDemoMode={isDemoMode}
+              onClose={handleCloseSaveLibrary}
+              onOpenSave={onOpenSaveLibraryEntry}
+              onDeleteSave={onDeleteSaveLibraryEntry}
+              onImportNewSave={onImportNewSave}
+              onExitDemoMode={onExitDemoMode}
+            />
+          </OverlayBoundary>
+        )}
 
       {showKnowledgeBase && (
         <OverlayBoundary

@@ -158,7 +158,10 @@ export interface FmFileIngestDeps {
   saveCache?: Partial<
     Pick<
       typeof import('../services/saveCache'),
-      'getCachedDecodedSavePayload' | 'putCachedDecodedSavePayload'
+      | 'getCachedDecodedSavePayload'
+      | 'putCachedDecodedSavePayload'
+      | 'putSaveLibraryEntry'
+      | 'buildFingerprintSaveCacheKey'
     >
   >;
   saveFileFingerprint?: Pick<
@@ -400,6 +403,55 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
           let fingerprint: string | null = null;
           let fingerprintPromise: Promise<string | null> | null = null;
           let decoded: DecodedFmSavePayload | null = null;
+          let resolvedSaveLibraryKey: string | undefined;
+          const recordSaveLibraryIndexEntry = async (
+            resolvedFingerprint: string,
+            decodedPayload: DecodedFmSavePayload,
+            resolvedFastSync: boolean,
+          ): Promise<string | undefined> => {
+            try {
+              const saveCacheMod =
+                deps?.saveCache?.putSaveLibraryEntry &&
+                deps?.saveCache?.buildFingerprintSaveCacheKey
+                  ? null
+                  : await import('../services/saveCache');
+              const buildKey =
+                deps?.saveCache?.buildFingerprintSaveCacheKey ??
+                saveCacheMod!.buildFingerprintSaveCacheKey;
+              const putEntry =
+                deps?.saveCache?.putSaveLibraryEntry ?? saveCacheMod!.putSaveLibraryEntry;
+              const cacheKey = buildKey(resolvedFingerprint, importScope, resolvedFastSync);
+              const nowIso = new Date().toISOString();
+              const resolvedSizeBytes =
+                typeof file.size === 'number' && Number.isFinite(file.size) && file.size > 0
+                  ? file.size
+                  : typeof decodedPayload.meta.fileSizeMb === 'number' &&
+                      Number.isFinite(decodedPayload.meta.fileSizeMb) &&
+                      decodedPayload.meta.fileSizeMb > 0
+                    ? Math.round(decodedPayload.meta.fileSizeMb * 1024 * 1024)
+                    : 0;
+              await putEntry({
+                id: cacheKey,
+                cacheKey,
+                clubName: decodedPayload.meta.clubName || 'Managed Club',
+                divisionName: decodedPayload.leagueStanding?.competitionName || null,
+                inGameDate:
+                  decodedPayload.meta.gameDateDmy || decodedPayload.meta.gameDateIso || '',
+                saveFileName:
+                  file.name ||
+                  decodedPayload.meta.fileName ||
+                  decodedPayload.meta.saveName ||
+                  'save.fm',
+                fileSizeBytes: resolvedSizeBytes,
+                syncMode: resolvedFastSync ? 'fast' : 'full',
+                lastOpenedAt: nowIso,
+                cachedAt: nowIso,
+              });
+              return cacheKey;
+            } catch {
+              return undefined;
+            }
+          };
           if (!forceRefresh) {
             const fingerprintStartedAt = performance.now();
             try {
@@ -454,6 +506,15 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
                   setCacheHitFile?.(file);
                   setCacheHitNotice(
                     `${file.name} was already decoded with the current decoder on this device. Reused the saved decode — your Save Journey history is unchanged.`,
+                  );
+                  const resolvedHitFastSync = resolveDecodedPayloadFastSync(
+                    cachedFastSync,
+                    effectiveFastSync,
+                  );
+                  resolvedSaveLibraryKey = await recordSaveLibraryIndexEntry(
+                    fingerprint,
+                    decoded,
+                    resolvedHitFastSync,
                   );
                 }
               }
@@ -540,6 +601,10 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             }
             if (fingerprint && !isPartialDecodedCheckpoint(decodedPayload)) {
               const resolvedFingerprint = fingerprint;
+              const resolvedFastSync = resolveDecodedPayloadFastSync(
+                decodedPayload.fastSync ?? decodedPayload.meta?.fastSync,
+                effectiveFastSync,
+              );
               const putCached = deps?.saveCache?.putCachedDecodedSavePayload;
               void Promise.resolve(
                 putCached
@@ -550,14 +615,28 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
                   putCachedDecodedSavePayload(
                     resolvedFingerprint,
                     importScope,
-                    resolveDecodedPayloadFastSync(
-                      decodedPayload.fastSync ?? decodedPayload.meta?.fastSync,
-                      effectiveFastSync,
-                    ),
+                    resolvedFastSync,
                     decodedPayload,
                   ),
                 )
+                .then((cachedOk) => {
+                  if (cachedOk) {
+                    return recordSaveLibraryIndexEntry(
+                      resolvedFingerprint,
+                      decodedPayload,
+                      resolvedFastSync,
+                    );
+                  }
+                  return undefined;
+                })
                 .catch(() => false);
+              if (deps?.saveCache?.buildFingerprintSaveCacheKey) {
+                resolvedSaveLibraryKey = deps.saveCache.buildFingerprintSaveCacheKey(
+                  resolvedFingerprint,
+                  importScope,
+                  resolvedFastSync,
+                );
+              }
             }
           }
 
@@ -585,6 +664,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             ? await onApplyDecodedFmSave(decoded, {
                 isInterimCheckpoint: isPartialRecovery,
                 isPartialRecovery,
+                saveLibraryKey: resolvedSaveLibraryKey,
                 sourceFile: file,
                 benchmarkId,
               })

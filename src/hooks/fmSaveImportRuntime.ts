@@ -56,6 +56,7 @@ export interface FmSaveImportDeps {
   onOpenJourneyDiff?: () => void;
   setBackgroundSyncStatus: (status: BackgroundSyncStatus | null) => void;
   onRecoveryPreviewChange?: (preview: PartialRecoveryPreview | null) => void;
+  onActiveSaveLibraryKeyChange?: (cacheKey: string | null) => void;
   showGlobalToast: (message: string) => void;
   pauseAutosave?: () => void;
   resumeAutosave?: (options?: { flush?: boolean }) => void;
@@ -78,6 +79,8 @@ export interface PartialRecoveryPreview {
 export interface ApplyDecodedSaveOptions {
   isInterimCheckpoint?: boolean;
   isPartialRecovery?: boolean;
+  isLibrarySwitch?: boolean;
+  saveLibraryKey?: string;
   sourceFile?: File;
   benchmarkId?: string;
 }
@@ -302,7 +305,7 @@ export function createFmSaveImportController(
       markSaveLoadStage(options.benchmarkId, 'hydrate_complete');
     }
 
-    if (!isInterim && saveCacheMod) {
+    if (!isInterim && saveCacheMod && !options?.isLibrarySwitch) {
       const {
         createSaveHistoryPoint,
         putSaveHistoryPoint,
@@ -418,6 +421,9 @@ export function createFmSaveImportController(
       } else {
         d.onResetTransientState?.();
       }
+      if (options?.saveLibraryKey !== undefined) {
+        d.onActiveSaveLibraryKeyChange?.(options.saveLibraryKey);
+      }
     }
 
     d.setHydratedFmSave(hydrated);
@@ -434,7 +440,7 @@ export function createFmSaveImportController(
     if (labels.balance !== undefined) d.setBalance(labels.balance);
 
     if (!isInterim) {
-      d.resumeAutosave?.();
+      d.resumeAutosave?.(options?.isLibrarySwitch ? { flush: true } : undefined);
     }
 
     if (options?.benchmarkId) {
@@ -476,6 +482,11 @@ export function createFmSaveImportController(
       d.onRecoveryPreviewChange?.(null);
       d.showGlobalToast(
         `${clubName} squad, staff & tactics ready — finishing fixtures & stats in background…`,
+      );
+    } else if (options?.isLibrarySwitch) {
+      clearSyncUi(d);
+      d.showGlobalToast(
+        `Switched to ${clubName} (${hydrated.updatedSquad.length} players · ${hydrated.saveDateLabel})`,
       );
     } else {
       clearSyncUi(d);

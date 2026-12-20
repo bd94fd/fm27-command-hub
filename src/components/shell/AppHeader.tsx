@@ -6,7 +6,9 @@
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
+  ChevronDown,
   Download,
+  FolderOpen,
   Loader2,
   Menu,
   MessageSquare,
@@ -50,6 +52,7 @@ interface AppHeaderProps {
   hasData: boolean;
   isDemoMode?: boolean;
   isMenuOpen: boolean;
+  isSaveLibraryOpen?: boolean;
   backgroundSync: BackgroundSyncStatus | null;
   confirmResetPending: boolean;
   resetStatusMessage?: string;
@@ -63,6 +66,7 @@ interface AppHeaderProps {
   backupInputRef: React.RefObject<HTMLInputElement | null>;
   onSelectTab: (tab: AppActiveTabId) => void;
   onOpenHome: () => void;
+  onOpenSaveLibrary?: () => void;
   onOpenMobileSection: (tab: ActiveTab, hubPanel?: HubPanel | TacticsPanel) => void;
   onRevealHeader?: () => void;
   onToggleMenu: () => void;
@@ -98,6 +102,7 @@ export function AppHeader({
   hasData,
   isDemoMode = false,
   isMenuOpen,
+  isSaveLibraryOpen = false,
   backgroundSync,
   confirmResetPending: _confirmResetPending,
   resetStatusMessage = '',
@@ -111,6 +116,7 @@ export function AppHeader({
   backupInputRef,
   onSelectTab,
   onOpenHome,
+  onOpenSaveLibrary,
   onOpenMobileSection,
   onRevealHeader,
   onToggleMenu,
@@ -265,18 +271,40 @@ export function AppHeader({
             >
               <Menu className="w-5 h-5" />
             </DisclosureButton>
-            <a
-              href="#top"
-              onClick={(e) => {
-                e.preventDefault();
-                onOpenHome();
+            <button
+              type="button"
+              onClick={() => {
+                setOverflowOpen(false);
+                setPrivacyOpen(false);
+                if (onOpenSaveLibrary) {
+                  onOpenSaveLibrary();
+                } else {
+                  onOpenHome();
+                }
               }}
-              className="min-h-[44px] desktop-shell:min-h-[36px] flex items-center text-sm sm:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 min-w-0 flex-1 desktop-shell:flex-initial"
+              aria-label={buildVisiblePrefixAriaLabel(clubName, 'open Save Library')}
+              title="Open Save Library to switch or manage cached careers"
+              aria-haspopup="dialog"
+              aria-expanded={isSaveLibraryOpen}
+              aria-controls={isSaveLibraryOpen ? 'save-library-drawer' : undefined}
+              className={`min-h-[44px] desktop-shell:min-h-[36px] flex items-center gap-1.5 sm:gap-2 px-3 py-1.5 rounded-xl desktop-shell:rounded-lg border transition-colors cursor-pointer min-w-0 max-w-full flex-1 desktop-shell:flex-initial focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                isSaveLibraryOpen
+                  ? 'bg-slate-200 dark:bg-slate-800 border-emerald-500/50 text-slate-900 dark:text-white'
+                  : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100'
+              }`}
             >
+              <FolderOpen
+                aria-hidden="true"
+                className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0"
+              />
               <span className="truncate font-display text-xs min-[360px]:text-sm sm:text-lg font-bold tracking-tight">
                 {clubName}
               </span>
-            </a>
+              <ChevronDown
+                aria-hidden="true"
+                className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0"
+              />
+            </button>
           </div>
 
           {/* Desktop Navigation Tabs (compact shell uses 5-tab bar + More sheet below) */}

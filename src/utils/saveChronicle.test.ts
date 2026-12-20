@@ -259,7 +259,7 @@ function installMockIndexedDb(initialVersion = 2) {
 }
 
 test('R370: IndexedDB v2 -> v3 upgrade creates chronicle_chapters without deleting parsed_saves or snapshot_history', async () => {
-  assert.equal(SAVE_CACHE_DB_VERSION, 3);
+  assert.equal(SAVE_CACHE_DB_VERSION, 4);
   const mock = installMockIndexedDb(2);
   try {
     const db = await openSaveCacheDb();

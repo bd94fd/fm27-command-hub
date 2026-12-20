@@ -1,0 +1,281 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import React from 'react';
+import { createComponentTestHarness, fireEvent, render, screen } from '../../test/domTestHarness';
+import {
+  SaveLibraryDrawer,
+  formatSaveFileSize,
+  formatSaveLibraryOpenedAt,
+  resolveActiveSaveLibraryKey,
+} from './SaveLibraryDrawer';
+import { AppHeader } from './AppHeader';
+import type { SaveLibraryEntry } from '../../services/saveCache';
+
+const SAMPLE_ENTRIES: SaveLibraryEntry[] = [
+  {
+    id: 'key-arsenal',
+    cacheKey: 'key-arsenal',
+    clubName: 'Arsenal FC',
+    divisionName: 'Premier League',
+    inGameDate: '14 Mar 2027',
+    saveFileName: 'arsenal_s2_march.fm',
+    fileSizeBytes: 88_400_000,
+    syncMode: 'full',
+    lastOpenedAt: '2027-03-14T11:45:00.000Z',
+    cachedAt: '2027-03-14T11:00:00.000Z',
+  },
+  {
+    id: 'key-wrexham',
+    cacheKey: 'key-wrexham',
+    clubName: 'Wrexham AFC',
+    divisionName: 'Championship',
+    inGameDate: '02 Nov 2026',
+    saveFileName: 'wrexham_rtg.fm',
+    fileSizeBytes: 64_200_000,
+    syncMode: 'fast',
+    lastOpenedAt: '2027-03-12T10:00:00.000Z',
+    cachedAt: '2027-03-12T09:00:00.000Z',
+  },
+  {
+    id: 'key-como',
+    cacheKey: 'key-como',
+    clubName: 'Como 1907',
+    divisionName: 'Serie A',
+    inGameDate: '18 Oct 2026',
+    saveFileName: 'como_serie_a.fm',
+    fileSizeBytes: 71_000_000,
+    syncMode: 'full',
+    lastOpenedAt: '2027-03-01T10:00:00.000Z',
+    cachedAt: '2027-03-01T09:00:00.000Z',
+  },
+];
+
+test('R604: SaveLibraryDrawer formatting and active-key resolution helpers', () => {
+  assert.equal(formatSaveFileSize(0), 'Size unavailable');
+  assert.equal(formatSaveFileSize(512), '512 B');
+  assert.equal(formatSaveFileSize(2048), '2 KB');
+  assert.equal(formatSaveFileSize(88_400_000), '84.3 MB');
+
+  const now = Date.parse('2027-03-14T12:00:00.000Z');
+  assert.equal(formatSaveLibraryOpenedAt('invalid', now), 'Opened recently');
+  assert.equal(formatSaveLibraryOpenedAt('2027-03-14T11:59:40.000Z', now), 'Opened just now');
+  assert.equal(formatSaveLibraryOpenedAt('2027-03-14T11:45:00.000Z', now), 'Opened 15m ago');
+  assert.equal(formatSaveLibraryOpenedAt('2027-03-14T09:00:00.000Z', now), 'Opened 3h ago');
+  assert.equal(formatSaveLibraryOpenedAt('2027-03-10T12:00:00.000Z', now), 'Opened 4d ago');
+
+  assert.equal(
+    resolveActiveSaveLibraryKey(SAMPLE_ENTRIES, 'key-wrexham', 'Arsenal FC', '14 Mar 2027'),
+    'key-wrexham',
+  );
+  assert.equal(
+    resolveActiveSaveLibraryKey(SAMPLE_ENTRIES, null, 'Arsenal FC', '14 Mar 2027'),
+    'key-arsenal',
+  );
+  assert.equal(
+    resolveActiveSaveLibraryKey(SAMPLE_ENTRIES, null, 'Como 1907', '99 Unknown'),
+    'key-como',
+  );
+  assert.equal(resolveActiveSaveLibraryKey(SAMPLE_ENTRIES, null, 'FM27 Command Hub', '--'), null);
+});
+
+test('R604: SaveLibraryDrawer renders careers, switches saves, enforces two-step inline Remove, and triggers import', () => {
+  const harness = createComponentTestHarness();
+  try {
+    const opened: SaveLibraryEntry[] = [];
+    const deleted: SaveLibraryEntry[] = [];
+    let importClicks = 0;
+    let closeClicks = 0;
+
+    render(
+      React.createElement(SaveLibraryDrawer, {
+        isOpen: true,
+        entries: SAMPLE_ENTRIES,
+        activeSaveKey: 'key-arsenal',
+        onClose: () => {
+          closeClicks += 1;
+        },
+        onOpenSave: (entry) => {
+          opened.push(entry);
+        },
+        onDeleteSave: (entry) => {
+          deleted.push(entry);
+        },
+        onImportNewSave: () => {
+          importClicks += 1;
+        },
+      }),
+    );
+
+    const dialog = screen.getByRole('dialog', { name: /Save Library/i });
+    assert.ok(dialog);
+    assert.ok(screen.getByText(/3 of 5 cached careers/i));
+    assert.ok(screen.getByText('Arsenal FC'));
+    assert.ok(screen.getByText('Wrexham AFC'));
+    assert.ok(screen.getByText('Como 1907'));
+    assert.ok(screen.getByText('Active'));
+    assert.ok(screen.getByText('Fast Sync'));
+    // Zero raw CA/PA labels anywhere in drawer
+    assert.equal(
+      /\b(CA|PA|Current Ability|Potential Ability)\b/.test(dialog.textContent ?? ''),
+      false,
+    );
+
+    // Clicking Open on Wrexham triggers onOpenSave
+    const openWrexham = screen.getByRole('button', { name: /Open.*Wrexham AFC/i });
+    fireEvent.click(openWrexham);
+    assert.equal(opened.length, 1);
+    assert.equal(opened[0].cacheKey, 'key-wrexham');
+
+    // Two-step inline Remove: first click arms Cancel + Confirm Remove? without deleting
+    const removeComo = screen.getByRole('button', { name: /Remove.*Como 1907/i });
+    fireEvent.click(removeComo);
+    assert.equal(deleted.length, 0);
+    const cancelBtn = screen.getByRole('button', { name: 'Cancel' });
+    const confirmBtn = screen.getByRole('button', { name: /Confirm Remove\?/i });
+    assert.ok(cancelBtn);
+    assert.ok(confirmBtn);
+
+    // Cancel disarms without deleting
+    fireEvent.click(cancelBtn);
+    assert.equal(deleted.length, 0);
+    assert.equal(screen.queryByRole('button', { name: /Confirm Remove\?/i }), null);
+
+    // Re-arm and confirm deletes Como 1907
+    fireEvent.click(screen.getByRole('button', { name: /Remove.*Como 1907/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Confirm Remove\?/i }));
+    assert.equal(deleted.length, 1);
+    assert.equal(deleted[0].cacheKey, 'key-como');
+
+    // Import New .fm Save closes the drawer and triggers callback
+    fireEvent.click(screen.getByRole('button', { name: /Import New \.fm Save/i }));
+    assert.equal(importClicks, 1);
+    assert.equal(closeClicks, 1);
+
+    // Close button triggers onClose
+    fireEvent.click(screen.getByRole('button', { name: /Close Save Library/i }));
+    assert.equal(closeClicks, 2);
+  } finally {
+    harness.cleanup();
+  }
+});
+
+test('R604: SaveLibraryDrawer enforces Demo Mode read-only isolation and empty state', () => {
+  const harness = createComponentTestHarness();
+  try {
+    const opened: SaveLibraryEntry[] = [];
+    const deleted: SaveLibraryEntry[] = [];
+    let exitDemoClicks = 0;
+
+    const { rerender } = render(
+      React.createElement(SaveLibraryDrawer, {
+        isOpen: true,
+        entries: SAMPLE_ENTRIES.slice(0, 1),
+        activeSaveKey: null,
+        isDemoMode: true,
+        onClose: () => {},
+        onOpenSave: (entry) => opened.push(entry),
+        onDeleteSave: (entry) => deleted.push(entry),
+        onImportNewSave: () => {},
+        onExitDemoMode: () => {
+          exitDemoClicks += 1;
+        },
+      }),
+    );
+
+    assert.ok(screen.getByText(/Demo Mode is active/i));
+    const openBtn = screen.getByRole('button', { name: /Open.*Arsenal FC/i }) as HTMLButtonElement;
+    const removeBtn = screen.getByRole('button', {
+      name: /Remove.*Arsenal FC/i,
+    }) as HTMLButtonElement;
+    assert.equal(openBtn.disabled, true);
+    assert.equal(removeBtn.disabled, true);
+
+    fireEvent.click(screen.getByRole('button', { name: /Exit Demo Mode/i }));
+    assert.equal(exitDemoClicks, 1);
+    assert.equal(opened.length, 0);
+    assert.equal(deleted.length, 0);
+
+    // Empty state
+    rerender(
+      React.createElement(SaveLibraryDrawer, {
+        isOpen: true,
+        entries: [],
+        activeSaveKey: null,
+        isDemoMode: false,
+        onClose: () => {},
+        onOpenSave: () => {},
+        onDeleteSave: () => {},
+        onImportNewSave: () => {},
+      }),
+    );
+    assert.ok(screen.getByText(/No cached careers yet/i));
+  } finally {
+    harness.cleanup();
+  }
+});
+
+test('R604: AppHeader renders accessible career switcher button that opens Save Library', () => {
+  const harness = createComponentTestHarness();
+  try {
+    let openedLibrary = 0;
+    const quickFmInputRef = React.createRef<HTMLInputElement>();
+    const backupInputRef = React.createRef<HTMLInputElement>();
+    const headerRef = React.createRef<HTMLElement>();
+
+    render(
+      React.createElement(AppHeader, {
+        clubName: 'Arsenal FC',
+        activeTab: 'sync',
+        mobileHomeOpen: false,
+        hubPanel: 'analyst',
+        squadCount: 25,
+        matchCount: 12,
+        staffCount: 14,
+        hasData: true,
+        isDemoMode: false,
+        isMenuOpen: false,
+        isSaveLibraryOpen: false,
+        confirmResetPending: false,
+        usageSignalsEnabled: false,
+        canPromptInstall: false,
+        isInstalled: false,
+        headerHidden: false,
+        headerRef,
+        backgroundSync: null,
+        quickFmInputRef,
+        backupInputRef,
+        onSelectTab: () => {},
+        onOpenHome: () => {},
+        onOpenMobileSection: () => {},
+        onOpenSaveLibrary: () => {
+          openedLibrary += 1;
+        },
+        onToggleMenu: () => {},
+        onToggleUsageSignals: () => {},
+        onQuickSync: () => {},
+        onQuickFmPicked: () => {},
+        onImportBackup: () => {},
+        onOpenSearch: () => {},
+        onOpenKnowledgeBase: () => {},
+        onOpenShare: () => {},
+        onExportBackup: () => {},
+        onPromptInstall: () => {},
+        onResetMemory: () => {},
+        onRevealHeader: () => {},
+      }),
+    );
+
+    const switcherBtn = screen.getByRole('button', { name: /Arsenal FC.*open Save Library/i });
+    assert.equal(switcherBtn.getAttribute('aria-haspopup'), 'dialog');
+    assert.equal(switcherBtn.getAttribute('aria-expanded'), 'false');
+    fireEvent.click(switcherBtn);
+    assert.equal(openedLibrary, 1);
+  } finally {
+    harness.cleanup();
+  }
+});
