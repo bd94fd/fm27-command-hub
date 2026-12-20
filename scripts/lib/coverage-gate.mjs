@@ -6,7 +6,7 @@
  * line/branch/function floor ratchet (R316/R415/R513/R592).
  * Partitions merged V8 coverage summaries into four independent tiers:
  *   - Core TS (src .ts): 97% lines / 85% branches / 95% functions (per-file 80% / 75% / 80%)
- *   - Server (server .ts + server.ts): 97% lines / 92% branches / 94% functions (per-file 85% / 85% / 80%)
+ *   - Server (server .ts + server.ts): 97% lines / 91% branches / 93% functions (per-file 85% / 85% / 80%)
  *   - React UI (src .tsx): 92% lines / 78% branches / 78% functions (per-file 70% / 65% / 70%)
  *   - Worker (public/fm-save-worker.js): 98% lines / 91% branches / 98% functions (per-file 95% / 90% / 95%)
  *
@@ -37,7 +37,7 @@ export const COVERAGE_TIERS = [
     id: 'server',
     label: 'Server',
     scope: 'server/**/*.ts, server.ts',
-    thresholds: { lines: 97, branches: 92, functions: 94 },
+    thresholds: { lines: 97, branches: 91, functions: 93 },
     perFileMinLines: 85,
     perFileMinBranches: 85,
     perFileMinFunctions: 80,

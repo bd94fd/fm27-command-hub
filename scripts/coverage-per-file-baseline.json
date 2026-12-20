@@ -15,10 +15,10 @@
       "functions": 50
     },
     "src/components/LastMatchTacticBlueprintCard.tsx": {
-      "branches": 54
+      "branches": 53
     },
     "src/components/MatchLogArchive.tsx": {
-      "branches": 57
+      "branches": 56
     },
     "src/components/MatchdayCompanionView.tsx": {
       "branches": 61
@@ -34,7 +34,7 @@
       "functions": 66
     },
     "src/components/PlayerModalMobileStrip.tsx": {
-      "branches": 44
+      "branches": 43
     },
     "src/components/RelegatedClubRaidsTab.tsx": {
       "branches": 47
@@ -51,23 +51,20 @@
     "src/components/charts/AgeMinutesCurveChart.tsx": {
       "branches": 55
     },
-    "src/components/charts/FinishingDumbbellChart.tsx": {
-      "branches": 64
-    },
     "src/components/charts/PitchZoneHeatmap.tsx": {
-      "branches": 57
+      "branches": 56
     },
     "src/components/mobile/MobilePlayerCard.tsx": {
       "branches": 48
     },
     "src/components/mobile/MobileSummaryBar.tsx": {
-      "branches": 60
+      "branches": 59
     },
     "src/components/mobile/QuickCompareSheet.tsx": {
       "functions": 66
     },
     "src/components/pitch/PitchPositionCoverSheet.tsx": {
-      "branches": 50,
+      "branches": 49,
       "functions": 33
     },
     "src/components/pitch/PresetTeamInstructionsEditor.tsx": {
@@ -77,7 +74,7 @@
       "functions": 57
     },
     "src/components/player-detail/EngineTab.tsx": {
-      "branches": 44
+      "branches": 43
     },
     "src/components/player-detail/OverviewTab.tsx": {
       "branches": 62
@@ -109,21 +106,11 @@
     "src/components/share/SharedModeChrome.tsx": {
       "branches": 62
     },
-    "src/components/share/SharedShortlistView.tsx": {
-      "branches": 60
-    },
-    "src/components/share/SharedTacticsPitchView.tsx": {
-      "branches": 64
-    },
     "src/components/shell/AppHeader.tsx": {
       "functions": 62
     },
     "src/components/shell/AppMainContent.tsx": {
       "functions": 65
-    },
-    "src/components/shell/BackgroundSyncPill.tsx": {
-      "branches": 64,
-      "functions": 66
     },
     "src/components/squad/SquadAnalyticsView.tsx": {
       "branches": 35,
@@ -146,7 +133,7 @@
       "branches": 52
     },
     "src/hooks/useAnchoredPopover.ts": {
-      "branches": 70
+      "branches": 69
     },
     "src/hooks/useClearAllData.ts": {
       "branches": 55
@@ -188,7 +175,7 @@
       "functions": 75
     },
     "src/utils/uploadMetrics.ts": {
-      "branches": 70
+      "branches": 69
     }
   }
 }

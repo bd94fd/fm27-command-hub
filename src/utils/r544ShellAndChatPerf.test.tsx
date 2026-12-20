@@ -149,10 +149,15 @@ describe('R544: Shell transient state isolation and workspace memoization', () =
       return <div data-testid="sibling-workspace">{label}</div>;
     });
 
+    let openedSync = 0;
     const view = render(
       <div>
         <SiblingWorkspace label="Recruitment" />
-        <BackgroundSyncPill onOpenSync={() => {}} />
+        <BackgroundSyncPill
+          onOpenSync={() => {
+            openedSync += 1;
+          }}
+        />
       </div>,
     );
 
@@ -183,6 +188,22 @@ describe('R544: Shell transient state isolation and workspace memoization', () =
       view.container.textContent ?? '',
       /Club core live — finishing in background: Finalising club history \(88%\)/,
     );
+
+    act(() => {
+      setBackgroundSyncStatus({
+        label: 'Paused while tab hidden (88%)',
+        clubCoreReady: false,
+        paused: true,
+      });
+    });
+
+    const resumeButton = view.container.querySelector('button');
+    assert.ok(resumeButton, 'expected Resume button on paused BackgroundSyncPill');
+    assert.equal(resumeButton.textContent?.trim(), 'Resume');
+    act(() => {
+      fireEvent.click(resumeButton);
+    });
+    assert.equal(openedSync, 1);
 
     act(() => {
       setBackgroundSyncStatus(null);
