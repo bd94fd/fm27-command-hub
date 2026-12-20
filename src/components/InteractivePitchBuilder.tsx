@@ -1379,8 +1379,8 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
   return (
     <div className="p-3 sm:p-3.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-1.5 sm:space-y-2">
       {/* Unified Single-Row Command / Pulse Bar (two compact rows on < sm phones) */}
-      <div className="flex flex-wrap lg:flex-nowrap items-center justify-start sm:justify-between gap-1.5 sm:gap-2 pb-1.5 sm:pb-2 border-b border-slate-200 dark:border-slate-800">
-        <div className="contents sm:flex sm:flex-wrap lg:flex-nowrap sm:items-center sm:gap-1.5 sm:min-w-0">
+      <div className="flex flex-wrap items-center justify-start sm:justify-between gap-1.5 sm:gap-2 pb-1.5 sm:pb-2 border-b border-slate-200 dark:border-slate-800">
+        <div className="contents sm:flex sm:flex-wrap sm:items-center sm:gap-1.5 sm:min-w-0">
           {/* Interactive Formation Selector */}
           <select
             aria-label="Formation preset shape"
@@ -1461,7 +1461,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
           )}
         </div>
 
-        <div className="contents sm:flex sm:flex-wrap lg:flex-nowrap sm:items-center sm:gap-1.5 sm:min-w-0 sm:ml-auto">
+        <div className="contents sm:flex sm:flex-wrap sm:items-center sm:gap-1.5 sm:min-w-0 sm:ml-auto">
           <ToggleButton
             pressed={swapMode}
             disabled={effectiveLineupMode === 'bteam'}

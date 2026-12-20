@@ -169,7 +169,7 @@ test('R249: useMobileSwipeNav excludes [draggable="true"] elements and Interacti
   assert.doesNotMatch(pitchSrc, /useRovingTablist/);
 });
 
-test('R322: InteractivePitchBuilder command bar wraps into two mobile rows without a non-wrapping shrink-0 barrier', () => {
+test('R322/R594: InteractivePitchBuilder command bar wraps on mobile and desktop without lg:flex-nowrap clipping', () => {
   const pitchSrc = readFileSync(
     new URL('../components/InteractivePitchBuilder.tsx', import.meta.url),
     'utf8',
@@ -177,15 +177,23 @@ test('R322: InteractivePitchBuilder command bar wraps into two mobile rows witho
 
   assert.match(
     pitchSrc,
-    /className="flex flex-wrap lg:flex-nowrap items-center justify-start sm:justify-between gap-1\.5 sm:gap-2/,
+    /className="flex flex-wrap items-center justify-start sm:justify-between gap-1\.5 sm:gap-2/,
   );
   assert.match(
     pitchSrc,
-    /className="contents sm:flex sm:flex-wrap lg:flex-nowrap sm:items-center sm:gap-1\.5 sm:min-w-0"/,
+    /className="contents sm:flex sm:flex-wrap sm:items-center sm:gap-1\.5 sm:min-w-0"/,
   );
   assert.match(
     pitchSrc,
-    /className="contents sm:flex sm:flex-wrap lg:flex-nowrap sm:items-center sm:gap-1\.5 sm:min-w-0 sm:ml-auto"/,
+    /className="contents sm:flex sm:flex-wrap sm:items-center sm:gap-1\.5 sm:min-w-0 sm:ml-auto"/,
+  );
+  assert.doesNotMatch(
+    pitchSrc,
+    /className="flex flex-wrap lg:flex-nowrap items-center justify-start sm:justify-between/,
+  );
+  assert.doesNotMatch(
+    pitchSrc,
+    /className="contents sm:flex sm:flex-wrap lg:flex-nowrap sm:items-center/,
   );
   assert.match(pitchSrc, /aria-label="Formation preset shape"[\s\S]{0,450}?min-w-0 max-w-full/);
   assert.doesNotMatch(pitchSrc, /className="flex items-center gap-1\.5 shrink-0 ml-auto"/);
