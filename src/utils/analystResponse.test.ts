@@ -157,7 +157,13 @@ test('parseAnalystChatResponse normalises venue and result to the app vocabulary
     matchFields: { opponent: 'X', score: '1-0', venue: 'away', result: 'won' },
   });
   assert.equal(parsed.matchFields?.venue, 'A');
-  assert.equal(parsed.matchFields?.result, 'D');
+  assert.equal(parsed.matchFields?.result, 'W');
+  assert.ok(
+    parsed.issues.some((issue) => issue.includes('normalized matchFields venue "away" to "A"')),
+  );
+  assert.ok(
+    parsed.issues.some((issue) => issue.includes('normalized matchFields result "won" to "W"')),
+  );
 
   const home = parseAnalystChatResponse({
     isMatchResult: true,
@@ -170,7 +176,14 @@ test('parseAnalystChatResponse normalises venue and result to the app vocabulary
 test('parseAnalystChatResponse leaves missing optional numbers empty, never zero', () => {
   const parsed = parseAnalystChatResponse({
     isMatchResult: true,
-    matchFields: { opponent: 'X', score: '1-0', xGFor: 'lots', possession: null },
+    matchFields: {
+      opponent: 'X',
+      score: '1-0',
+      venue: 'H',
+      result: 'W',
+      xGFor: 'lots',
+      possession: null,
+    },
   });
   assert.equal(parsed.matchFields?.xGFor, null);
   assert.equal(parsed.matchFields?.possession, null);
@@ -282,4 +295,144 @@ test('R492: parseAnalystChatResponse drops Ball-Playing Defender and unhyphenate
       issue.includes('dropped retired FM24 oopRole "Inverted Wing Back"'),
     ),
   );
+});
+
+test('R608: drops legacy FM24 duty roles and dash-suffixed phase swaps while preserving valid sibling fields', () => {
+  const parsed = parseAnalystChatResponse({
+    analysisMarkdown: 'Updated wing-back and wide roles.',
+    playerUpdates: [
+      {
+        name: 'Nathan Kaninda',
+        notes: 'Keep width in build-up',
+        ipRole: 'Inside Wing-Back (Support)',
+        oopRole: 'Holding Wing-Back',
+        status: 'Starter',
+        condition: 94,
+        rating: 7.4,
+      },
+      {
+        name: 'Bram Peeters',
+        notes: 'Drop legacy duty on OOP only',
+        ipRole: 'Inside Forward',
+        oopRole: 'Holding Wing-Back - Defend',
+        goalsAdded: 1,
+      },
+      {
+        name: 'Liam De Vos',
+        notes: 'Dash-suffixed phase swaps should be dropped',
+        ipRole: 'Tracking Winger - IP',
+        oopRole: 'Inside Forward - OOP',
+        condition: 89,
+      },
+    ],
+  });
+
+  assert.equal(parsed.playerUpdates.length, 3);
+  const [kaninda, peeters, deVos] = parsed.playerUpdates;
+
+  assert.equal(kaninda.ipRole, undefined);
+  assert.equal(kaninda.oopRole, 'Holding Wing-Back');
+  assert.equal(kaninda.status, 'Starter');
+  assert.equal(kaninda.condition, 94);
+  assert.equal(kaninda.rating, 7.4);
+
+  assert.equal(peeters.ipRole, 'Inside Forward');
+  assert.equal(peeters.oopRole, undefined);
+  assert.equal(peeters.goalsAdded, 1);
+
+  assert.equal(deVos.ipRole, undefined);
+  assert.equal(deVos.oopRole, undefined);
+  assert.equal(deVos.condition, 89);
+
+  assert.ok(
+    parsed.issues.some((issue) =>
+      issue.includes(
+        'dropped legacy FM24 duty ipRole "Inside Wing-Back (Support)" for Nathan Kaninda',
+      ),
+    ),
+  );
+  assert.ok(
+    parsed.issues.some((issue) =>
+      issue.includes(
+        'dropped legacy FM24 duty oopRole "Holding Wing-Back - Defend" for Bram Peeters',
+      ),
+    ),
+  );
+  assert.ok(
+    parsed.issues.some((issue) =>
+      issue.includes('dropped OOP-only ipRole "Tracking Winger - IP" for Liam De Vos'),
+    ),
+  );
+  assert.ok(
+    parsed.issues.some((issue) =>
+      issue.includes('dropped IP-only oopRole "Inside Forward - OOP" for Liam De Vos'),
+    ),
+  );
+});
+
+test('R608: normalizes full-word venue/result synonyms with repair notes and rejects unrecognized values', () => {
+  const synonyms: Array<{
+    venue: string;
+    result: string;
+    expectedVenue: 'H' | 'A';
+    expectedResult: 'W' | 'D' | 'L';
+  }> = [
+    { venue: 'Home', result: 'Win', expectedVenue: 'H', expectedResult: 'W' },
+    { venue: 'home', result: 'Won', expectedVenue: 'H', expectedResult: 'W' },
+    { venue: 'Away', result: 'Draw', expectedVenue: 'A', expectedResult: 'D' },
+    { venue: 'away', result: 'Drew', expectedVenue: 'A', expectedResult: 'D' },
+    { venue: 'Away', result: 'Loss', expectedVenue: 'A', expectedResult: 'L' },
+    { venue: 'Home', result: 'Lost', expectedVenue: 'H', expectedResult: 'L' },
+  ];
+
+  for (const sample of synonyms) {
+    const parsed = parseAnalystChatResponse({
+      analysisMarkdown: 'Match logged.',
+      isMatchResult: true,
+      matchFields: {
+        opponent: 'KAA Gent',
+        score: '2-1',
+        venue: sample.venue,
+        result: sample.result,
+      },
+    });
+    assert.equal(parsed.isMatchResult, true);
+    assert.equal(parsed.matchFields?.venue, sample.expectedVenue);
+    assert.equal(parsed.matchFields?.result, sample.expectedResult);
+    assert.ok(
+      parsed.issues.some((issue) =>
+        issue.includes(
+          `normalized matchFields venue "${sample.venue}" to "${sample.expectedVenue}"`,
+        ),
+      ),
+    );
+    assert.ok(
+      parsed.issues.some((issue) =>
+        issue.includes(
+          `normalized matchFields result "${sample.result}" to "${sample.expectedResult}"`,
+        ),
+      ),
+    );
+  }
+
+  // Unrecognized venue or result must reject matchFields instead of silently coercing to A/D
+  const badVenue = parseAnalystChatResponse({
+    analysisMarkdown: 'Neutral cup final.',
+    isMatchResult: true,
+    matchFields: { opponent: 'Club Brugge', score: '1-0', venue: 'Neutral', result: 'W' },
+  });
+  assert.equal(badVenue.matchFields, null);
+  assert.equal(badVenue.isMatchResult, false);
+  assert.ok(badVenue.issues.some((issue) => issue.includes('unrecognized venue "Neutral"')));
+  assert.ok(badVenue.issues.some((issue) => issue.includes('no usable matchFields')));
+
+  const badResult = parseAnalystChatResponse({
+    analysisMarkdown: 'Postponed fixture.',
+    isMatchResult: true,
+    matchFields: { opponent: 'Club Brugge', score: '0-0', venue: 'H', result: 'Postponed' },
+  });
+  assert.equal(badResult.matchFields, null);
+  assert.equal(badResult.isMatchResult, false);
+  assert.ok(badResult.issues.some((issue) => issue.includes('unrecognized result "Postponed"')));
+  assert.ok(badResult.issues.some((issue) => issue.includes('no usable matchFields')));
 });

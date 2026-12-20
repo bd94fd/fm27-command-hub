@@ -1344,7 +1344,9 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     setFailedNonFmImport(null);
     const outcome = await dispatchToAnalyst(payload);
     if (outcome.status === 'aborted') {
-      restoreComposerDraft(payload, outcome.fmFiles);
+      if (!outcome.superseded) {
+        restoreComposerDraft(payload, outcome.fmFiles);
+      }
       return;
     }
     if (outcome.status === 'failed') {

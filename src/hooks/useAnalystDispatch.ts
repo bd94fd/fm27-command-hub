@@ -148,10 +148,18 @@ export type AnalystDispatchOutcome =
       offlineTurnId: string;
       targetClubKey: string;
     }
-  | { status: 'aborted'; fmFiles: AttachedFmFile[] }
+  | { status: 'aborted'; fmFiles: AttachedFmFile[]; superseded?: boolean }
   | { status: 'failed'; errorMessage: string; fmFiles: AttachedFmFile[] };
 
 export type AnalystDispatch = (params: AnalystDispatchParams) => Promise<AnalystDispatchOutcome>;
+
+let lastGeneratedTurnTs = 0;
+
+function nextUniqueTurnTimestamp(): number {
+  const now = Date.now();
+  lastGeneratedTurnTs = now > lastGeneratedTurnTs ? now : lastGeneratedTurnTs + 1;
+  return lastGeneratedTurnTs;
+}
 
 export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDispatch {
   const {
@@ -381,7 +389,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
       : rawPriorTurns;
 
     const userTurn: ChatTurnPayload = {
-      id: `user-${Date.now()}`,
+      id: `user-${nextUniqueTurnTimestamp()}`,
       role: 'user',
       userText: finalPrompt,
       imageNames: attachedNames,
@@ -392,6 +400,18 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
     const requestAbort = typeof AbortController !== 'undefined' ? new AbortController() : null;
     analystAbortRef.current?.abort();
     analystAbortRef.current = requestAbort;
+
+    const isCurrentRequest = () => analystAbortRef.current === requestAbort;
+    const setActiveChatFallbackNotice = (notice: string | null) => {
+      if (isCurrentRequest()) {
+        setChatFallbackNotice(notice);
+      }
+    };
+    const setActiveChatError = (error: string | null) => {
+      if (isCurrentRequest()) {
+        setChatError(error);
+      }
+    };
 
     if (!isReplacingExistingUserTurn) {
       updateTurnsForClub(targetClubKey, (prev) => [...prev, userTurn]);
@@ -447,7 +467,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         priorTurnsForHistory,
         storage: sessionStorage,
       });
-      const candidateOfflineId = `assistant-offline-${Date.now()}`;
+      const candidateOfflineId = `assistant-offline-${nextUniqueTurnTimestamp()}`;
       const offlineTurnId =
         candidateOfflineId === replaceTurnIds?.offlineTurnId
           ? `${candidateOfflineId}-retry`
@@ -621,13 +641,16 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
           after_fast_retry: afterFastRetry,
         });
       const handleAbortedTurn = (stage: 'initial' | 'retry' | 'fast_fallback') => {
+        const superseded = !isCurrentRequest();
         captureEvent('analyst_request_aborted', {
           reasoning_mode: effectiveReasoningMode,
           stage,
         });
         rollbackAppendedUserTurn();
-        setChatFallbackNotice(null);
-        return { status: 'aborted' as const, fmFiles: resolvedFmFiles };
+        if (!superseded) {
+          setChatFallbackNotice(null);
+        }
+        return { status: 'aborted' as const, fmFiles: resolvedFmFiles, superseded };
       };
 
       let data: AnalystChatResponse | null = null;
@@ -679,7 +702,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
             keyMissing ? 'missing_api_key' : classified.reason,
             classified.httpStatus,
           );
-          setChatFallbackNotice(
+          setActiveChatFallbackNotice(
             formatAnalystFallbackNotice(failure, {
               hasLoadedSave,
               stage: 'offline_fallback',
@@ -719,7 +742,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
               http_status: triggerFailure.httpStatus,
               succeeded,
             });
-          setChatFallbackNotice(
+          setActiveChatFallbackNotice(
             formatAnalystFallbackNotice(failure, {
               hasLoadedSave,
               stage: 'retrying_fast',
@@ -753,7 +776,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
               classified.httpStatus,
               attemptedFastRetry,
             );
-            setChatFallbackNotice(
+            setActiveChatFallbackNotice(
               formatAnalystFallbackNotice(failure, {
                 hasLoadedSave,
                 stage: 'offline_fallback',
@@ -779,13 +802,13 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
           );
           const errorMessage = formatAiErrorMessage(failure, { surface: 'analyst' });
           rollbackAppendedUserTurn();
-          setChatFallbackNotice(null);
-          setChatError(errorMessage);
+          setActiveChatFallbackNotice(null);
+          setActiveChatError(errorMessage);
           return { status: 'failed', errorMessage, fmFiles: resolvedFmFiles };
         }
 
         if (fastSucceeded) {
-          setChatFallbackNotice(
+          setActiveChatFallbackNotice(
             formatAnalystFallbackNotice(null, {
               hasLoadedSave,
               stage: 'fast_answered',
@@ -806,8 +829,8 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         );
         const errorMessage = 'Live AI Analyst returned no usable answer. Try again.';
         rollbackAppendedUserTurn();
-        setChatFallbackNotice(null);
-        setChatError(errorMessage);
+        setActiveChatFallbackNotice(null);
+        setActiveChatError(errorMessage);
         return { status: 'failed', errorMessage, fmFiles: resolvedFmFiles };
       }
 
@@ -815,13 +838,28 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         console.warn('Analyst response repaired before use:', data.issues.join('; '));
       }
 
-      if (data.inGameDate && data.inGameDate !== '--' && onUpdateSaveDate) {
+      if (requestAbort?.signal.aborted) {
+        return handleAbortedTurn(currentStage);
+      }
+
+      const canMutateActiveClub = () =>
+        targetClubKey === chatClubKeyRef.current && !requestAbort?.signal.aborted;
+
+      if (
+        canMutateActiveClub() &&
+        data.inGameDate &&
+        data.inGameDate !== '--' &&
+        onUpdateSaveDate
+      ) {
         onUpdateSaveDate(data.inGameDate);
       }
 
       const appliedPlayerNames: string[] = [...bulkUpdatedPlayerNames];
-      if (data.playerUpdates.length > 0 && onApplyPlayerUpdates) {
+      if (canMutateActiveClub() && data.playerUpdates.length > 0 && onApplyPlayerUpdates) {
         const matchedNames = await onApplyPlayerUpdates(data.playerUpdates);
+        if (requestAbort?.signal.aborted) {
+          return handleAbortedTurn(currentStage);
+        }
         if (Array.isArray(matchedNames)) {
           for (const name of matchedNames) {
             if (name && !appliedPlayerNames.includes(name)) {
@@ -832,10 +870,15 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
       }
 
       const alreadyHydratedMatch = fmFilesToSend.some((f) => f.kind === 'FM_SAVE_DECODED');
-      if (!alreadyHydratedMatch && data.isMatchResult && data.matchFields) {
+      if (
+        canMutateActiveClub() &&
+        !alreadyHydratedMatch &&
+        data.isMatchResult &&
+        data.matchFields
+      ) {
         const mf = data.matchFields;
         const newMatch: MatchLogEntry = {
-          id: `chat-match-${Date.now()}`,
+          id: `chat-match-${nextUniqueTurnTimestamp()}`,
           eventNumber: assignedEventNum,
           date: data.inGameDate || effectiveSaveDate,
           competition: mf.competition || 'Competitive Match',
@@ -873,7 +916,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
       const serverRoleWarningKeys = new Set<string>();
       for (const warning of serverAccuracyWarnings) {
         const retiredMatch = warning.match(
-          /^Structured playerUpdates (ipRole|oopRole) for (.+?) used retired FM24 role "([^"]+)"/i,
+          /^Structured playerUpdates (ipRole|oopRole) for (.+?) used (?:retired FM24 role|legacy FM24 duty syntax) "([^"]+)"/i,
         );
         if (retiredMatch) {
           serverRoleWarningKeys.add(
@@ -893,7 +936,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
 
       const roleRepairWarnings = data.issues.filter((issue) => {
         const repairMatch = issue.match(
-          /^dropped (?:retired FM24|OOP-only|IP-only) (ipRole|oopRole) "([^"]+)" for (.+)$/i,
+          /^dropped (?:retired FM24|OOP-only|IP-only|legacy FM24 duty) (ipRole|oopRole) "([^"]+)" for (.+)$/i,
         );
         if (!repairMatch) return false;
         const key = buildRoleWarningKey(repairMatch[3], repairMatch[1], repairMatch[2]);
@@ -904,7 +947,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
       );
 
       const assistantTurn: ChatTurnPayload = {
-        id: `assistant-${Date.now()}`,
+        id: `assistant-${nextUniqueTurnTimestamp()}`,
         role: 'assistant',
         screenDetected: data.screenDetected,
         inGameDate: data.inGameDate || effectiveSaveDate,
@@ -933,13 +976,16 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
       return { status: 'completed' };
     } catch (err: unknown) {
       if (requestAbort?.signal.aborted) {
+        const superseded = !isCurrentRequest();
         captureEvent('analyst_request_aborted', {
           reasoning_mode: reasoningModeOverride ?? reasoningMode,
           stage: 'initial',
         });
         rollbackAppendedUserTurn();
-        setChatFallbackNotice(null);
-        return { status: 'aborted', fmFiles: resolvedFmFiles };
+        if (!superseded) {
+          setChatFallbackNotice(null);
+        }
+        return { status: 'aborted', fmFiles: resolvedFmFiles, superseded };
       }
       const classified = classifyAiFailure(err);
       if (err instanceof ApiResponseError && !isRecoverableAnalystFailure(err)) {
@@ -951,8 +997,8 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         });
         const errorMessage = formatAiErrorMessage(err, { surface: 'analyst' });
         rollbackAppendedUserTurn();
-        setChatFallbackNotice(null);
-        setChatError(errorMessage);
+        setActiveChatFallbackNotice(null);
+        setActiveChatError(errorMessage);
         return { status: 'failed', errorMessage, fmFiles: resolvedFmFiles };
       }
       try {
@@ -962,7 +1008,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
           http_status: classified.httpStatus,
           after_fast_retry: false,
         });
-        setChatFallbackNotice(
+        setActiveChatFallbackNotice(
           formatAnalystFallbackNotice(err, {
             hasLoadedSave: effectivePlayers.length > 0,
             stage: 'offline_fallback',
@@ -987,15 +1033,15 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         });
         const errorMessage = formatAiErrorMessage(fallbackErr ?? err, { surface: 'analyst' });
         rollbackAppendedUserTurn();
-        setChatFallbackNotice(null);
-        setChatError(errorMessage);
+        setActiveChatFallbackNotice(null);
+        setActiveChatError(errorMessage);
         return { status: 'failed', errorMessage, fmFiles: resolvedFmFiles };
       }
     } finally {
       if (analystAbortRef.current === requestAbort) {
         analystAbortRef.current = null;
+        setIsSending(false);
       }
-      setIsSending(false);
     }
   };
 }

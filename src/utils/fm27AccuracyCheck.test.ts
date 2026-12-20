@@ -6,6 +6,7 @@ import { load as parseYaml } from 'js-yaml';
 import {
   checkFm27ResponseWarnings,
   findRetiredFm24RolesInProse,
+  hasRetiredFm24Duty,
   HIDDEN_ATTRIBUTE_LEAK_PATTERNS,
   isIpOnlyFm27Role,
   isOopOnlyFm27Role,
@@ -632,5 +633,119 @@ test('R606: unifies canonical CA/PA patterns, catches parenthesized/table/revers
       `Expected clean FM27 prose to pass: "${cleanSample}" -> ${JSON.stringify(check.warnings)}`,
     );
     assert.deepEqual(check.warnings, []);
+  }
+});
+
+test('R608: strips dash-suffixed duties/phase tags in phase lookup, exports hasRetiredFm24Duty, and flags legacy duties in attachServerAccuracyWarnings', () => {
+  // Dash-suffixed duties and phase tags resolve cleanly for phase-specific sets
+  assert.equal(isOopOnlyFm27Role('Tracking Winger - Support'), true);
+  assert.equal(isOopOnlyFm27Role('Tracking Winger - IP'), true);
+  assert.equal(isOopOnlyFm27Role('Tracking Winger – In-Possession'), true);
+  assert.equal(isOopOnlyFm27Role('Holding Wing-Back - De'), true);
+  assert.equal(isIpOnlyFm27Role('Inside Forward - Attack'), true);
+  assert.equal(isIpOnlyFm27Role('Inside Forward - OOP'), true);
+  assert.equal(isIpOnlyFm27Role('Inside Forward — Out-of-Possession'), true);
+  assert.equal(isIpOnlyFm27Role('Deep-Lying Playmaker - Su'), true);
+
+  // Shared roles and shorthands remain false for phase-only helpers
+  assert.equal(isOopOnlyFm27Role('Winger - Support'), false);
+  assert.equal(isIpOnlyFm27Role('Winger - Attack'), false);
+  assert.equal(isOopOnlyFm27Role('Press'), false);
+  assert.equal(isIpOnlyFm27Role('Press'), false);
+
+  // hasRetiredFm24Duty flags legacy FM24 duty syntax and passes all 79 valid FM27 roles
+  for (const legacy of [
+    'Inside Wing-Back (Support)',
+    'Holding Wing-Back - Defend',
+    'Tracking Winger - Support',
+    'Inside Forward – Attack',
+    'DLP-Su',
+    'IF - At',
+  ]) {
+    assert.equal(
+      hasRetiredFm24Duty(legacy),
+      true,
+      `Expected legacy duty to be flagged: "${legacy}"`,
+    );
+  }
+  assert.equal(hasRetiredFm24Duty(''), false);
+  assert.equal(hasRetiredFm24Duty(null), false);
+  assert.equal(hasRetiredFm24Duty(undefined), false);
+  assert.equal(hasRetiredFm24Duty('Winger'), false);
+  assert.equal(hasRetiredFm24Duty('Press'), false);
+
+  const rolesPath = path.resolve(process.cwd(), 'src/data/fm27Roles.json');
+  const catalog = JSON.parse(readFileSync(rolesPath, 'utf8')) as Array<{ name: string }>;
+  for (const entry of catalog) {
+    assert.equal(
+      hasRetiredFm24Duty(entry.name),
+      false,
+      `Valid FM27 role "${entry.name}" must not match hasRetiredFm24Duty`,
+    );
+  }
+
+  // attachServerAccuracyWarnings flags legacy duty suffixes and dash-suffixed phase swaps non-mutatively
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  try {
+    const payload: Record<string, unknown> = {
+      analysisMarkdown: 'Adjust full-back and wide roles for the next fixture.',
+      playerUpdates: [
+        {
+          name: 'Nathan Kaninda',
+          ipRole: 'Inside Wing-Back (Support)',
+          oopRole: 'Holding Wing-Back - Defend',
+          notes: 'Keep compact',
+        },
+        {
+          name: 'Liam De Vos',
+          ipRole: 'Tracking Winger - Support',
+          oopRole: 'Inside Forward - OOP',
+          notes: 'Phase swap test',
+        },
+      ],
+    };
+    const warnings = attachServerAccuracyWarnings(payload, {
+      route: '/api/fm27/tactical-chat',
+    });
+    assert.equal(
+      warnings.length,
+      4,
+      `Expected 4 structured role warnings, got: ${JSON.stringify(warnings)}`,
+    );
+    assert.ok(
+      warnings.some((w) =>
+        w.includes(
+          'ipRole for Nathan Kaninda used legacy FM24 duty syntax "Inside Wing-Back (Support)"',
+        ),
+      ),
+    );
+    assert.ok(
+      warnings.some((w) =>
+        w.includes(
+          'oopRole for Nathan Kaninda used legacy FM24 duty syntax "Holding Wing-Back - Defend"',
+        ),
+      ),
+    );
+    assert.ok(
+      warnings.some((w) =>
+        w.includes(
+          'Conflated FM27 phase in playerUpdates for Liam De Vos: ipRole "Tracking Winger - Support"',
+        ),
+      ),
+    );
+    assert.ok(
+      warnings.some((w) =>
+        w.includes(
+          'Conflated FM27 phase in playerUpdates for Liam De Vos: oopRole "Inside Forward - OOP"',
+        ),
+      ),
+    );
+    // Non-mutating contract: original playerUpdates are untouched
+    const updates = payload.playerUpdates as Array<Record<string, unknown>>;
+    assert.equal(updates[0].ipRole, 'Inside Wing-Back (Support)');
+    assert.equal(updates[0].oopRole, 'Holding Wing-Back - Defend');
+  } finally {
+    console.warn = originalWarn;
   }
 });

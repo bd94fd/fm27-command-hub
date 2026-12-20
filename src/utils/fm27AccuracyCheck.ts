@@ -122,6 +122,11 @@ function normalizeRoleForPhaseLookup(role: string | null | undefined): string {
   return role
     .trim()
     .replace(/\s*\([^)]*\)\s*$/, '')
+    .replace(
+      /(?:\s*[-–—]\s*(?:support|attack|defend|su|at|de|in[- ]possession|out[- ]of[- ]possession|ip|oop))+\s*$/i,
+      '',
+    )
+    .replace(/\s*\([^)]*\)\s*$/, '')
     .replace(/[-–—]/g, ' ')
     .replace(/\s+/g, ' ')
     .toLowerCase();
@@ -255,6 +260,16 @@ export function isRetiredFm24Role(role: string | null | undefined): boolean {
   const trimmed = typeof role === 'string' ? normalizeInlineMarkdown(role).trim() : '';
   if (!trimmed) return false;
   return RETIRED_FM24_ROLE_MATCHERS.some(({ roleRegex }) => roleRegex.test(trimmed));
+}
+
+/**
+ * Lightweight check for legacy FM24 duty suffixes (e.g. "(Support)", "- Attack", "DLP-Su")
+ * without importing fm27Roles.json or fm27KnowledgeBase.ts.
+ */
+export function hasRetiredFm24Duty(role: string | null | undefined): boolean {
+  const trimmed = typeof role === 'string' ? normalizeInlineMarkdown(role).trim() : '';
+  if (!trimmed) return false;
+  return RETIRED_FM24_DUTY_PATTERNS.some((pattern) => pattern.test(trimmed));
 }
 
 /**
