@@ -44,6 +44,21 @@ function readFiniteNumber(...values: unknown[]): number | null {
   return null;
 }
 
+function readPositiveFiniteNumber(...values: unknown[]): number | null {
+  for (const val of values) {
+    if (typeof val === 'number' && Number.isFinite(val) && val > 0) return val;
+  }
+  return null;
+}
+
+/**
+ * Normalizes a club reputation value, returning null for missing, non-finite, or <= 0 sentinels
+ * (e.g. unemployed manager or undecoded club reputation).
+ */
+export function normalizePositiveClubReputation(value: unknown): number | null {
+  return readPositiveFiniteNumber(value);
+}
+
 function readRoleCode(unknown: unknown, rawRoleCode?: unknown): number | null {
   if (typeof rawRoleCode === 'number' && Number.isFinite(rawRoleCode)) return rawRoleCode;
   if (typeof unknown === 'number' && Number.isFinite(unknown)) return unknown;
@@ -108,32 +123,39 @@ export function normalizeJobVacancy(
         : null;
   const leaguePosition = readFiniteNumber(raw.leaguePosition, raw.league_position);
   const teamSlot = readFiniteNumber(raw.teamSlot, raw.team_slot);
-  const clubReputation = readFiniteNumber(
+  const clubReputation = readPositiveFiniteNumber(
     raw.clubReputation,
     raw.club_reputation,
     typeof raw.reputation === 'number' ? raw.reputation : null,
   );
+  const normalizedCurrentClubRep = normalizePositiveClubReputation(currentClubReputation);
+  const hasExplicitInvalidCurrentRep =
+    currentClubReputation !== undefined && normalizedCurrentClubRep === null;
   const rawDelta = readFiniteNumber(raw.reputationDelta, raw.reputation_delta);
   const reputationDelta =
-    rawDelta !== null
-      ? rawDelta
-      : clubReputation !== null &&
-          typeof currentClubReputation === 'number' &&
-          Number.isFinite(currentClubReputation)
-        ? clubReputation - currentClubReputation
-        : null;
+    clubReputation === null || hasExplicitInvalidCurrentRep
+      ? null
+      : rawDelta !== null
+        ? rawDelta
+        : normalizedCurrentClubRep !== null
+          ? clubReputation - normalizedCurrentClubRep
+          : null;
   const rawStepUp = raw.isStepUp ?? raw.is_step_up;
   const isStepUp =
-    typeof rawStepUp === 'boolean'
-      ? rawStepUp
-      : reputationDelta !== null
-        ? reputationDelta > 0
-        : null;
+    clubReputation === null || hasExplicitInvalidCurrentRep
+      ? null
+      : typeof rawStepUp === 'boolean'
+        ? rawStepUp
+        : reputationDelta !== null
+          ? reputationDelta > 0
+          : null;
   const rawTier = raw.realismTier ?? raw.realism_tier;
   const realismTier =
-    typeof rawTier === 'string' && VALID_REALISM_TIERS.has(rawTier as JobRealismTier)
-      ? (rawTier as JobRealismTier)
-      : classifyJobRealismTier(reputationDelta);
+    clubReputation === null || hasExplicitInvalidCurrentRep
+      ? null
+      : typeof rawTier === 'string' && VALID_REALISM_TIERS.has(rawTier as JobRealismTier)
+        ? (rawTier as JobRealismTier)
+        : classifyJobRealismTier(reputationDelta);
 
   const balance = readFiniteNumber(raw.balance);
   const transferBudget = readFiniteNumber(
@@ -146,7 +168,10 @@ export function normalizeJobVacancy(
     raw.wage_budget_weekly,
     raw.wage_budget,
   );
-  const rawSquadStrength = readFiniteNumber(raw.visibleSquadStrength, raw.visible_squad_strength);
+  const rawSquadStrength = readPositiveFiniteNumber(
+    raw.visibleSquadStrength,
+    raw.visible_squad_strength,
+  );
   const visibleSquadStrength =
     rawSquadStrength !== null
       ? Math.round(Math.max(1, Math.min(20, rawSquadStrength)) * 10) / 10

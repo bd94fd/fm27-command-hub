@@ -6,7 +6,7 @@
 import { FM27_GUIDANCE_REGISTRY } from '../data/fm27GuidanceRegistry';
 import { isSuspensionActiveForCompetition } from './bestXiSolver';
 import { buildSaveDataQualityReport, formatSaveDataQualityForAnalyst } from './saveDataQuality';
-import { normalizeJobVacancy } from './jobVacancies';
+import { normalizeJobVacancy, normalizePositiveClubReputation } from './jobVacancies';
 import { buildSponsorshipPanelRows, filterUsableSponsorshipDeals } from './clubFinances';
 import {
   DEFAULT_CURRENCY_SYMBOL,
@@ -210,8 +210,9 @@ export function buildAnalystSaveContext({
     ? `Club Facilities: ${formatClubFacilitiesSummary(decoded.facilities)}`
     : '';
 
+  const normalizedClubReputation = normalizePositiveClubReputation(decoded.meta?.clubReputation);
   const normalizedVacancies = (decoded.jobVacancies ?? []).map((v, index) =>
-    normalizeJobVacancy(v, index, decoded.meta?.clubReputation ?? null),
+    normalizeJobVacancy(v, index, normalizedClubReputation),
   );
   const verifiedManagerVacancies = normalizedVacancies.filter(
     (v) => v.verifiedOpenManager === true || (v.roleCode === 16 && v.teamSlot === 0),

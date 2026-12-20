@@ -1,7 +1,35 @@
-import type { StaffRecord } from '../types/fm27';
-import { clampAttributeValue, type StaffScoutingKnowledgeEntry } from '../types/fmSave';
+import type { StaffAttributes, StaffRecord } from '../types/fm27';
+import type { StaffScoutingKnowledgeEntry } from '../types/fmSave';
+import { readValidAttribute } from './attributeValidity';
 import type { DecodedFmSavePayload } from './fmSaveHydrator';
 import { MISSING_VALUE } from './squadViewHelpers';
+
+const STAFF_CA_PA_FORBIDDEN_KEYS = new Set(['ca', 'pa', 'current_ability', 'potential_ability']);
+
+function sanitizeDecodedStaffAttributes(
+  rawAttributes: unknown,
+  legacyFallbacks: Partial<Record<keyof StaffAttributes, unknown>>,
+): StaffAttributes {
+  const cleaned: StaffAttributes = {};
+  if (rawAttributes && typeof rawAttributes === 'object') {
+    for (const [key, rawValue] of Object.entries(rawAttributes as Record<string, unknown>)) {
+      if (STAFF_CA_PA_FORBIDDEN_KEYS.has(key)) continue;
+      const valid = readValidAttribute(rawValue);
+      if (valid !== null) {
+        (cleaned as Record<string, number>)[key] = valid;
+      }
+    }
+    return cleaned;
+  }
+
+  for (const [key, rawValue] of Object.entries(legacyFallbacks)) {
+    const valid = readValidAttribute(rawValue);
+    if (valid !== null) {
+      (cleaned as Record<string, number>)[key] = valid;
+    }
+  }
+  return cleaned;
+}
 
 function sanitizeStaffScoutingKnowledge(
   rawEntries: ReadonlyArray<StaffScoutingKnowledgeEntry> | null | undefined,
@@ -28,8 +56,8 @@ function sanitizeStaffScoutingKnowledge(
 }
 
 /**
- * Turns the save's staff rows into directory records, filling unknown attribute
- * groups with a neutral 10 rather than inventing a rating.
+ * Turns the save's staff rows into directory records, validating decoded 1..20 attributes
+ * and preserving unencoded or missing attributes as omitted rather than inventing 10 defaults.
  */
 export function hydrateStaff(decoded: DecodedFmSavePayload): StaffRecord[] {
   const rawStaff = decoded.staff || [];
@@ -67,31 +95,13 @@ export function hydrateStaff(decoded: DecodedFmSavePayload): StaffRecord[] {
       secondaryJob: s.secondaryJob ?? null,
       jobRatings: s.jobRatings ?? null,
       ...(scoutingKnowledge ? { scoutingKnowledge } : {}),
-      attributes: s.attributes || {
-        attacking: clampAttributeValue(s.coachingAttacking ?? 10),
-        defending: clampAttributeValue(s.coachingDefending ?? 10),
-        fitness: 10,
-        goalkeeping: 10,
-        mental: 10,
-        possession: 10,
-        set_pieces: 10,
-        tactical: clampAttributeValue(s.coachingTactical ?? 10),
-        technical: 10,
-        working_with_youngsters: 10,
-        adaptability: 10,
-        authority: 10,
-        determination: 10,
-        judging_player_ability: clampAttributeValue(s.judgingAbility ?? 10),
-        judging_player_potential: clampAttributeValue(s.judgingPotential ?? 10),
-        judging_staff_ability: 10,
-        man_management: 10,
-        motivating: 10,
-        negotiating: 10,
-        physiotherapy: 10,
-        sports_science: 10,
-        tactical_knowledge: 10,
-        analysing_data: 10,
-      },
+      attributes: sanitizeDecodedStaffAttributes(s.attributes, {
+        attacking: s.coachingAttacking,
+        defending: s.coachingDefending,
+        tactical: s.coachingTactical,
+        judging_player_ability: s.judgingAbility,
+        judging_player_potential: s.judgingPotential,
+      }),
     };
   });
 }

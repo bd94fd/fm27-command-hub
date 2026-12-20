@@ -135,7 +135,7 @@ test('R391: SAMPLE_CLUB_FIXTURE populates valid backroom staff across all depart
     for (const key of attrKeys) {
       const val = member.attributes[key];
       assert.ok(
-        Number.isInteger(val) && val >= 1 && val <= 20,
+        typeof val === 'number' && Number.isInteger(val) && val >= 1 && val <= 20,
         `attribute ${key} out of 1-20 integer range for ${member.name}: ${String(val)}`,
       );
     }

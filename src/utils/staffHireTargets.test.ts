@@ -149,16 +149,17 @@ test('buildFilterPresetForMissingRole maps Action Plan missing roles cleanly', (
   );
   assert.equal(
     buildFilterPresetForMissingRole('Goalkeeping Coach', 'Coaching').unitFilter,
-    'gk_shot',
+    'goalkeeping',
   );
   assert.equal(
     buildFilterPresetForMissingRole('Fitness Coach', 'Coaching').roleFilter,
     'fitness_coach',
   );
-  assert.equal(buildFilterPresetForMissingRole('Physio', 'Medical').unitFilter, 'physio');
+  assert.equal(buildFilterPresetForMissingRole('Fitness Coach', 'Coaching').unitFilter, 'fitness');
+  assert.equal(buildFilterPresetForMissingRole('Physio', 'Medical').unitFilter, 'medical');
   assert.equal(
     buildFilterPresetForMissingRole('Sports Scientist', 'Medical').unitFilter,
-    'sport_sci',
+    'medical',
   );
   assert.equal(
     buildFilterPresetForMissingRole('Performance Analyst', 'Scouting').unitFilter,
@@ -177,12 +178,26 @@ test('buildFilterPresetForWeakUnit maps Training Bottleneck unit keys to role an
     unitFilter: 'def_tac',
     preferredAffinityKey: 'all',
   });
-  assert.equal(buildFilterPresetForWeakUnit('gk_shot').roleFilter, 'goalkeeping_coach');
-  assert.equal(buildFilterPresetForWeakUnit('fit_quick').roleFilter, 'fitness_coach');
+  assert.deepEqual(buildFilterPresetForWeakUnit('goalkeeping'), {
+    roleFilter: 'goalkeeping_coach',
+    unitFilter: 'goalkeeping',
+    preferredAffinityKey: 'all',
+  });
+  assert.deepEqual(buildFilterPresetForWeakUnit('fitness'), {
+    roleFilter: 'fitness_coach',
+    unitFilter: 'fitness',
+    preferredAffinityKey: 'all',
+  });
+  assert.deepEqual(buildFilterPresetForWeakUnit('medical'), {
+    roleFilter: 'medical',
+    unitFilter: 'medical',
+    preferredAffinityKey: 'all',
+  });
   assert.equal(buildFilterPresetForWeakUnit('set_pieces').roleFilter, 'set_piece_coach');
   assert.equal(buildFilterPresetForWeakUnit('scouting').roleFilter, 'scouting');
-  assert.equal(buildFilterPresetForWeakUnit('physio').roleFilter, 'medical');
+  assert.equal(buildFilterPresetForWeakUnit('analysis').roleFilter, 'scouting');
   assert.equal(buildFilterPresetForWeakUnit('unknown_unit').unitFilter, 'all');
+  assert.equal(buildFilterPresetForWeakUnit('gk_shot').unitFilter, 'all');
 });
 
 test('scoreAndFilterStaffCandidates ranks by 5-star visible suitability and separates preferred affinity', () => {
@@ -221,17 +236,229 @@ test('scoreAndFilterStaffCandidates ranks by 5-star visible suitability and sepa
   const med = scoreAndFilterStaffCandidates(sampleCandidates, {
     ...DEFAULT_HIRE_FILTER_STATE,
     roleFilter: 'medical',
-    unitFilter: 'physio',
+    unitFilter: 'medical',
   });
   assert.equal(med.length, 1);
   assert.equal(med[0].candidate.name, 'Dr. Hans Med');
+  assert.equal(med[0].focusedRating?.key, 'medical');
 
   // Filter by Goalkeeping Coach
   const gk = scoreAndFilterStaffCandidates(sampleCandidates, {
     ...DEFAULT_HIRE_FILTER_STATE,
     roleFilter: 'goalkeeping_coach',
-    unitFilter: 'gk_shot',
+    unitFilter: 'goalkeeping',
   });
   assert.equal(gk.length, 1);
   assert.equal(gk[0].candidate.name, 'Tom Keeper');
+  assert.equal(gk[0].focusedRating?.key, 'goalkeeping');
+});
+
+test('generic-titled specialists match goalkeeping_coach and fitness_coach role filters via canonical ratings', () => {
+  const genericSpecialists: StaffMarketCandidate[] = [
+    {
+      id: 'gen-gk',
+      uid: 201,
+      name: 'Generic GK Specialist',
+      role: 'Coach',
+      age: 39,
+      nation: 'NED',
+      club: 'Free Agent',
+      availability: 'free_agent',
+      contractExpiryMonths: null,
+      marketCohort: 'coaching',
+      wagePw: null,
+      expires: 'Free Agent',
+      attributes: makeAttrs({
+        goalkeeping: 17,
+        fitness: 4,
+        determination: 16,
+        authority: 15,
+        motivating: 15,
+      }),
+    },
+    {
+      id: 'gen-fit',
+      uid: 202,
+      name: 'Generic Fitness Specialist',
+      role: 'Coach',
+      age: 37,
+      nation: 'BEL',
+      club: 'Free Agent',
+      availability: 'free_agent',
+      contractExpiryMonths: null,
+      marketCohort: 'coaching',
+      wagePw: null,
+      expires: 'Free Agent',
+      attributes: makeAttrs({
+        fitness: 18,
+        goalkeeping: 4,
+        determination: 16,
+        authority: 15,
+        motivating: 15,
+      }),
+    },
+  ];
+
+  const gkHits = scoreAndFilterStaffCandidates(genericSpecialists, {
+    ...DEFAULT_HIRE_FILTER_STATE,
+    roleFilter: 'goalkeeping_coach',
+    unitFilter: 'goalkeeping',
+  });
+  assert.deepEqual(
+    gkHits.map((r) => r.candidate.name),
+    ['Generic GK Specialist'],
+  );
+  assert.equal(gkHits[0].focusedRating?.key, 'goalkeeping');
+  assert.ok(gkHits[0].displayStars >= 4.0);
+
+  const fitHits = scoreAndFilterStaffCandidates(genericSpecialists, {
+    ...DEFAULT_HIRE_FILTER_STATE,
+    roleFilter: 'fitness_coach',
+    unitFilter: 'fitness',
+  });
+  assert.deepEqual(
+    fitHits.map((r) => r.candidate.name),
+    ['Generic Fitness Specialist'],
+  );
+  assert.equal(fitHits[0].focusedRating?.key, 'fitness');
+  assert.ok(fitHits[0].displayStars >= 4.0);
+});
+
+test('focused unit filters never fall back to bestRole for unrelated coaches or unrated candidates', () => {
+  const pool: StaffMarketCandidate[] = [
+    {
+      id: 'att-only',
+      uid: 301,
+      name: 'Attack Coach (Poor GK)',
+      role: 'Coach',
+      age: 40,
+      nation: 'ENG',
+      club: 'Free Agent',
+      availability: 'free_agent',
+      contractExpiryMonths: null,
+      marketCohort: 'coaching',
+      wagePw: null,
+      expires: 'Free Agent',
+      attributes: makeAttrs({
+        attacking: 20,
+        technical: 19,
+        goalkeeping: 2,
+        determination: 18,
+        authority: 18,
+        motivating: 18,
+      }),
+    },
+    {
+      id: 'unrated-gk',
+      uid: 302,
+      name: 'Unrated Coach',
+      role: 'Coach',
+      age: 36,
+      nation: 'ENG',
+      club: 'Free Agent',
+      availability: 'free_agent',
+      contractExpiryMonths: null,
+      marketCohort: 'coaching',
+      wagePw: null,
+      expires: 'Free Agent',
+      attributes: {},
+    },
+    sampleCandidates[3], // Tom Keeper
+  ];
+
+  const gkRanked = scoreAndFilterStaffCandidates(pool, {
+    ...DEFAULT_HIRE_FILTER_STATE,
+    roleFilter: 'all',
+    unitFilter: 'goalkeeping',
+  });
+
+  assert.equal(gkRanked[0].candidate.name, 'Tom Keeper');
+  assert.equal(gkRanked[0].focusedRating?.key, 'goalkeeping');
+
+  const attackCoach = gkRanked.find((r) => r.candidate.name === 'Attack Coach (Poor GK)');
+  assert.ok(attackCoach);
+  assert.equal(attackCoach.focusedRating?.key, 'goalkeeping');
+  assert.ok(attackCoach.displayStars < gkRanked[0].displayStars);
+
+  const unrated = gkRanked.find((r) => r.candidate.name === 'Unrated Coach');
+  assert.ok(unrated);
+  assert.equal(unrated.focusedRating?.stars, null);
+  assert.equal(unrated.displayStars, 0);
+  assert.equal(unrated.displayLabel, 'Goalkeeping Coaching');
+});
+
+test('wage tie-break sorting places verified positive wages ahead of null or non-positive wages', () => {
+  const sameAttrs = makeAttrs({ attacking: 16, technical: 16 });
+  const candidatesWithWages: StaffMarketCandidate[] = [
+    {
+      id: 'w-null',
+      uid: 401,
+      name: 'Aaron NullWage',
+      role: 'Coach',
+      age: 40,
+      nation: 'ENG',
+      club: 'Club A',
+      availability: 'expiring',
+      contractExpiryMonths: 4,
+      marketCohort: 'coaching',
+      wagePw: null,
+      expires: '30/06/2027',
+      attributes: sameAttrs,
+    },
+    {
+      id: 'w-zero',
+      uid: 402,
+      name: 'Ben ZeroWage',
+      role: 'Coach',
+      age: 40,
+      nation: 'ENG',
+      club: 'Club B',
+      availability: 'expiring',
+      contractExpiryMonths: 4,
+      marketCohort: 'coaching',
+      wagePw: 0,
+      expires: '30/06/2027',
+      attributes: sameAttrs,
+    },
+    {
+      id: 'w-high',
+      uid: 403,
+      name: 'Carl HigherWage',
+      role: 'Coach',
+      age: 40,
+      nation: 'ENG',
+      club: 'Club C',
+      availability: 'expiring',
+      contractExpiryMonths: 4,
+      marketCohort: 'coaching',
+      wagePw: 2500,
+      expires: '30/06/2027',
+      attributes: sameAttrs,
+    },
+    {
+      id: 'w-low',
+      uid: 404,
+      name: 'Dan LowerWage',
+      role: 'Coach',
+      age: 40,
+      nation: 'ENG',
+      club: 'Club D',
+      availability: 'expiring',
+      contractExpiryMonths: 4,
+      marketCohort: 'coaching',
+      wagePw: 900,
+      expires: '30/06/2027',
+      attributes: sameAttrs,
+    },
+  ];
+
+  const ranked = scoreAndFilterStaffCandidates(candidatesWithWages, {
+    ...DEFAULT_HIRE_FILTER_STATE,
+    unitFilter: 'att_tech',
+  });
+
+  assert.deepEqual(
+    ranked.map((r) => r.candidate.name),
+    ['Dan LowerWage', 'Carl HigherWage', 'Aaron NullWage', 'Ben ZeroWage'],
+  );
 });

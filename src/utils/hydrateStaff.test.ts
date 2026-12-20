@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { hydrateStaff } from './hydrateStaff.ts';
 import type { DecodedFmSavePayload } from './fmSaveHydrator';
+import { calculateAllStaffRoleRatings, getStaffHeadlineDisplay } from './staffRatings';
 
 const decodedWith = (staff: unknown[], clubName = 'KVV Zelzate') =>
   ({ meta: { clubName }, staff }) as unknown as DecodedFmSavePayload;
@@ -83,7 +84,7 @@ test('the club falls back to the save club name when the staff row has none', ()
   assert.equal(record.club, 'KVV Zelzate');
 });
 
-test('missing attributes are filled with a neutral 10 and the coaching numbers are kept', () => {
+test('missing attributes stay omitted instead of synthesizing 10 defaults while valid coaching numbers are kept', () => {
   const [record] = hydrateStaff(
     decodedWith([
       {
@@ -103,11 +104,51 @@ test('missing attributes are filled with a neutral 10 and the coaching numbers a
   assert.equal(record.attributes.tactical, 16);
   assert.equal(record.attributes.judging_player_ability, 13);
   assert.equal(record.attributes.judging_player_potential, 11);
-  assert.equal(record.attributes.fitness, 10);
-  assert.equal(record.attributes.analysing_data, 10);
+  assert.equal(record.attributes.fitness, undefined);
+  assert.equal(record.attributes.analysing_data, undefined);
+  assert.equal(record.attributes.determination, undefined);
+  assert.ok(calculateAllStaffRoleRatings(record.attributes).every((r) => r.stars === null));
+  assert.deepEqual(getStaffHeadlineDisplay(record), { label: 'Unrated', stars: null });
 });
 
-test('attributes the save already provides are used as given', () => {
+test('unencoded zero, negative, or missing staff attributes produce no synthetic defaults and remain Unrated', () => {
+  const [zeroAttrs, missingAttrs] = hydrateStaff(
+    decodedWith([
+      {
+        uid: 10,
+        name: 'Zero Attrs',
+        role: 'Coach',
+        attributes: {
+          attacking: 0,
+          goalkeeping: 0,
+          defending: -3,
+          determination: Number.NaN,
+          ca: 150,
+          pa: 170,
+        },
+      },
+      {
+        uid: 11,
+        name: 'Missing Attrs',
+        role: 'Scout',
+        coachingAttacking: 0,
+        judgingAbility: null,
+      },
+    ]),
+  );
+
+  assert.deepEqual(zeroAttrs.attributes, {});
+  assert.equal('ca' in zeroAttrs.attributes, false);
+  assert.equal('pa' in zeroAttrs.attributes, false);
+  assert.ok(calculateAllStaffRoleRatings(zeroAttrs.attributes).every((r) => r.stars === null));
+  assert.deepEqual(getStaffHeadlineDisplay(zeroAttrs), { label: 'Unrated', stars: null });
+
+  assert.deepEqual(missingAttrs.attributes, {});
+  assert.ok(calculateAllStaffRoleRatings(missingAttrs.attributes).every((r) => r.stars === null));
+  assert.deepEqual(getStaffHeadlineDisplay(missingAttrs), { label: 'Unrated', stars: null });
+});
+
+test('valid attributes the save already provides are preserved and clamped to 1..20', () => {
   const provided = { attacking: 9, defending: 8, fitness: 7, goalkeeping: 6, mental: 5 };
   const [record] = hydrateStaff(
     decodedWith([

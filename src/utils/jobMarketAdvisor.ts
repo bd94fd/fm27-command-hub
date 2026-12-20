@@ -9,7 +9,11 @@
 
 import type { PlayerRecord } from '../types/fm27';
 import type { JobRealismTier, JobVacancyEntry } from '../types/fmSave';
-import { isVerifiedOpenManagerVacancy, normalizeJobVacancy } from './jobVacancies';
+import {
+  isVerifiedOpenManagerVacancy,
+  normalizeJobVacancy,
+  normalizePositiveClubReputation,
+} from './jobVacancies';
 import { formatCompactCurrency, MISSING_VALUE, type CurrencySymbol } from './formatting';
 
 export type JobMarketFilter = 'all' | 'step_up' | JobRealismTier;
@@ -101,8 +105,12 @@ export function extractVerifiedManagerJobs(
   currentClubReputation?: number | null,
 ): JobVacancyEntry[] {
   if (!vacancies || vacancies.length === 0) return [];
+  const normalizedClubReputation =
+    currentClubReputation === undefined
+      ? undefined
+      : normalizePositiveClubReputation(currentClubReputation);
   return vacancies
-    .map((v, index) => normalizeJobVacancy(v, index, currentClubReputation))
+    .map((v, index) => normalizeJobVacancy(v, index, normalizedClubReputation))
     .filter((v) => isVerifiedOpenManagerVacancy(v));
 }
 

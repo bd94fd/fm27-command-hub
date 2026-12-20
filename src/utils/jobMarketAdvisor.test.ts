@@ -16,6 +16,7 @@ import {
   type DecodedFmSavePayload,
 } from './fmSaveHydrator';
 import { buildLiveTacticalAnalystContext } from './tacticalAnalystContext';
+import { calculateAllStaffRoleRatings } from './staffRatings';
 import type { PlayerRecord } from '../types/fm27';
 import type { JobVacancyEntry } from '../types/fmSave';
 
@@ -270,7 +271,7 @@ test('formatOrdinalPosition, formatJobMoney, and buildJobMarketAnalystPrompt for
   assert.match(shortlistPrompt, /KVV Zelzate/);
 });
 
-test('sanitizeStaffMarket strips ca/pa keys and clamps attributes', () => {
+test('sanitizeStaffMarket strips ca/pa keys, preserves valid 1..20 attributes, and omits <= 0 or missing values', () => {
   assert.equal(sanitizeStaffMarket(null).length, 0);
   const cleaned = sanitizeStaffMarket([
     {
@@ -285,15 +286,118 @@ test('sanitizeStaffMarket strips ca/pa keys and clamps attributes', () => {
       expires: 'Free Agent',
       ca: 170,
       pa: 185,
-      attributes: { set_pieces: 25, ca: 150, defending: 0 },
+      current_ability: 170,
+      potential_ability: 185,
+      attributes: {
+        set_pieces: 25,
+        ca: 150,
+        pa: 175,
+        current_ability: 150,
+        potential_ability: 175,
+        defending: 0,
+        attacking: -2,
+        fitness: null,
+        goalkeeping: 'invalid',
+      },
+    },
+    {
+      id: 'mkt-2',
+      name: 'Undecoded Staff',
+      role: 'Coach',
+      age: 38,
+      nation: 'ENG',
+      club: 'Free Agent',
+      availability: 'free_agent',
+      wagePw: null,
+      expires: 'Free Agent',
+      attributes: { attacking: 0, goalkeeping: 0 },
     },
   ]);
-  assert.equal(cleaned.length, 1);
+  assert.equal(cleaned.length, 2);
   assert.equal('ca' in cleaned[0], false);
   assert.equal('pa' in cleaned[0], false);
+  assert.equal('current_ability' in cleaned[0], false);
+  assert.equal('potential_ability' in cleaned[0], false);
   assert.equal('ca' in cleaned[0].attributes, false);
+  assert.equal('pa' in cleaned[0].attributes, false);
+  assert.equal('current_ability' in cleaned[0].attributes, false);
+  assert.equal('potential_ability' in cleaned[0].attributes, false);
   assert.equal(cleaned[0].attributes.set_pieces, 20);
-  assert.equal(cleaned[0].attributes.defending, 1);
+  assert.equal(cleaned[0].attributes.defending, undefined);
+  assert.equal(cleaned[0].attributes.attacking, undefined);
+  assert.equal(cleaned[0].attributes.fitness, undefined);
+  assert.equal(cleaned[0].attributes.goalkeeping, undefined);
+
+  assert.deepEqual(cleaned[1].attributes, {});
+  assert.ok(calculateAllStaffRoleRatings(cleaned[1].attributes).every((r) => r.stars === null));
+});
+
+test('extractVerifiedManagerJobs and Analyst contexts omit reputation deltas when clubReputation is 0', () => {
+  const rawOpenings: JobVacancyEntry[] = [
+    {
+      clubUid: 501,
+      club: 'Standard Liege',
+      league: 'Pro League',
+      role: 'Manager',
+      roleCode: 16,
+      teamSlot: 0,
+      clubReputation: 4500,
+      visibleSquadStrength: 0,
+      verifiedOpenManager: true,
+    },
+  ];
+
+  const withZeroRep = extractVerifiedManagerJobs(rawOpenings, 0);
+  assert.equal(withZeroRep.length, 1);
+  assert.equal(withZeroRep[0].reputationDelta, null);
+  assert.equal(withZeroRep[0].isStepUp, null);
+  assert.equal(withZeroRep[0].realismTier, null);
+  assert.equal(withZeroRep[0].visibleSquadStrength, null);
+
+  const payload = {
+    meta: {
+      game: 'FM27',
+      build: '27.2.1',
+      knownBuild: true,
+      saveName: 'unemployed.fm',
+      gameDateIso: '2027-03-15',
+      gameDateDmy: '15/03/2027',
+      clubUid: 0,
+      clubName: 'Unemployed',
+      clubReputation: 0,
+      managerName: 'Alex Boss',
+      balance: 0,
+      fmsaveVersion: '0.21.0',
+    },
+    players: [],
+    playedMatches: [],
+    upcomingFixtures: [],
+    leagueStanding: null,
+    finances: null,
+    activeInjuries: [],
+    tactics: [],
+    mentoring: [],
+    jobVacancies: rawOpenings,
+  } as unknown as DecodedFmSavePayload;
+
+  const hydrated = hydrateAppFromDecodedFmSave(payload, [], []);
+  assert.doesNotMatch(hydrated.analystPromptContext, /\+4500/);
+  assert.doesNotMatch(hydrated.analystPromptContext, /Stretch/);
+
+  const tactical = buildLiveTacticalAnalystContext({
+    players: [],
+    staff: [],
+    matches: [],
+    hydratedFmSave: hydrated,
+    clubName: 'Unemployed',
+    managerName: 'Alex Boss',
+    saveDate: '15/03/2027',
+    nextFixture: '--',
+    leagueStandingSub: '--',
+    wageSpend: '--',
+    balance: '--',
+  });
+  assert.doesNotMatch(tactical, /\+4500/);
 });
 
 test('Analyst contexts omit filled-role warning for verified open manager jobs and include rep & budget', () => {

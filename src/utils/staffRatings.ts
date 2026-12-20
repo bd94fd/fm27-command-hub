@@ -19,8 +19,22 @@ export {
   type StaffJobEligibility,
 };
 
+export type StaffRoleRatingKey =
+  | 'att_tech'
+  | 'att_tac'
+  | 'def_tech'
+  | 'def_tac'
+  | 'pos_tech'
+  | 'pos_tac'
+  | 'set_pieces'
+  | 'fitness'
+  | 'goalkeeping'
+  | 'scouting'
+  | 'analysis'
+  | 'medical';
+
 export interface StaffRoleRating {
-  key: string;
+  key: StaffRoleRatingKey;
   label: string;
   category: 'Coaching' | 'Goalkeeping' | 'Fitness' | 'Scouting & Analysis' | 'Medical';
   stars: number | null; // 0.5 - 5.0 in 0.5 increments, or null when unrated
@@ -126,7 +140,7 @@ export function calculateAllStaffRoleRatings(attrs: StaffAttributes): StaffRoleR
       : null;
 
   const defs: Array<{
-    key: string;
+    key: StaffRoleRatingKey;
     label: string;
     category: StaffRoleRating['category'];
     value: number | null;
@@ -235,7 +249,7 @@ export function resolveStaffJobEligibility(member: StaffRecord): StaffJobEligibi
   return 'coaching';
 }
 
-const COACHING_RATING_KEYS = [
+const COACHING_RATING_KEYS: StaffRoleRatingKey[] = [
   'att_tech',
   'att_tac',
   'def_tech',
@@ -246,10 +260,10 @@ const COACHING_RATING_KEYS = [
   'fitness',
   'goalkeeping',
 ];
-const RECRUITMENT_RATING_KEYS = ['scouting', 'analysis'];
-const MEDICAL_RATING_KEYS = ['medical'];
+const RECRUITMENT_RATING_KEYS: StaffRoleRatingKey[] = ['scouting', 'analysis'];
+const MEDICAL_RATING_KEYS: StaffRoleRatingKey[] = ['medical'];
 
-const DEPARTMENT_RATING_KEYS: Record<StaffJobEligibility, string[]> = {
+const DEPARTMENT_RATING_KEYS: Record<StaffJobEligibility, StaffRoleRatingKey[]> = {
   coaching: COACHING_RATING_KEYS,
   recruitment: RECRUITMENT_RATING_KEYS,
   medical: MEDICAL_RATING_KEYS,
@@ -313,7 +327,7 @@ export interface BackroomDepartmentSummary {
 const DEPARTMENT_SPECS: Array<{
   id: string;
   label: string;
-  ratingKeys: string[];
+  ratingKeys: StaffRoleRatingKey[];
   eligibility: StaffJobEligibility;
 }> = [
   {
@@ -437,7 +451,7 @@ export interface CoachingCategoryMatrixRow {
   leadUnitCount: number;
 }
 
-const COACHING_MATRIX_KEYS: Array<{ key: string; label: string }> = [
+const COACHING_MATRIX_KEYS: Array<{ key: StaffRoleRatingKey; label: string }> = [
   { key: 'att_tech', label: 'Attacking — Technical' },
   { key: 'att_tac', label: 'Attacking — Tactical' },
   { key: 'def_tech', label: 'Defending — Technical' },
@@ -531,11 +545,11 @@ export interface UnifiedStaffMatrixRow {
 }
 
 const NON_COACHING_MATRIX_SPECS: Array<{
-  key: string;
+  key: StaffRoleRatingKey;
   label: string;
   group: UnifiedStaffMatrixRow['group'];
   eligibility: StaffJobEligibility;
-  ratingKeys: string[];
+  ratingKeys: StaffRoleRatingKey[];
 }> = [
   {
     key: 'scouting',

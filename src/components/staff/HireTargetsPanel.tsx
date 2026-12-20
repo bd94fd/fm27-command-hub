@@ -15,7 +15,11 @@ import type { StaffMarketCandidate } from '../../types/fmSave';
 import { useCurrency } from '../../context/CurrencyContext';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { formatWeeklyWage } from '../../utils/squadViewHelpers';
-import { formatStars, PREFERRED_JOB_AFFINITY_CAPTION } from '../../utils/staffRatings';
+import {
+  formatStars,
+  PREFERRED_JOB_AFFINITY_CAPTION,
+  type StaffRoleRatingKey,
+} from '../../utils/staffRatings';
 import {
   buildFilterPresetForMissingRole,
   buildFilterPresetForWeakUnit,
@@ -124,11 +128,11 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
           <div className="flex flex-col items-end gap-1">
             <span className="type-meta text-slate-300 truncate">{row.displayLabel}</span>
             <StatusBadge
-              tone="warning"
-              icon={<Star className="h-3 w-3" />}
+              tone={row.focusedRating?.stars != null ? 'warning' : 'neutral'}
+              icon={row.focusedRating?.stars != null ? <Star className="h-3 w-3" /> : undefined}
               className="font-mono tabular-nums"
             >
-              {formatStars(row.displayStars)}
+              {row.focusedRating?.stars != null ? formatStars(row.displayStars) : 'Unrated'}
             </StatusBadge>
           </div>
         ),
@@ -301,7 +305,12 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
           <select
             aria-label="Filter by training unit focus"
             value={filters.unitFilter}
-            onChange={(e) => setFilters((prev) => ({ ...prev, unitFilter: e.target.value }))}
+            onChange={(e) =>
+              setFilters((prev) => ({
+                ...prev,
+                unitFilter: e.target.value as StaffRoleRatingKey | 'all',
+              }))
+            }
             className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-900 px-3 py-1 text-xs font-semibold text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
           >
             {HIRE_UNIT_FILTER_OPTIONS.map((opt) => (
@@ -390,11 +399,13 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
                     {row.candidate.name}
                   </span>
                   <StatusBadge
-                    tone="warning"
-                    icon={<Star className="h-3 w-3" />}
+                    tone={row.focusedRating?.stars != null ? 'warning' : 'neutral'}
+                    icon={
+                      row.focusedRating?.stars != null ? <Star className="h-3 w-3" /> : undefined
+                    }
                     className="font-mono shrink-0"
                   >
-                    {formatStars(row.displayStars)}
+                    {row.focusedRating?.stars != null ? formatStars(row.displayStars) : 'Unrated'}
                   </StatusBadge>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5 type-meta">
