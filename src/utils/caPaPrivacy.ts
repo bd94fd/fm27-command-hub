@@ -1,17 +1,33 @@
 /**
  * Canonical FM27 zero-raw-CA/PA privacy utility shared across client context
- * builders, pre-flight payload diagnostics, and server AI routes.
+ * builders, pre-flight payload diagnostics, server AI routes, and FM27
+ * response accuracy checks.
  *
  * Matches:
- * - Spelled-out labels: `Current Ability: 138`, `Potential Ability 180`
- * - Colon/equals abbreviations: `CA: 155`, `PA=178`
- * - Uppercase space-delimited tokens only: `CA 145`, `PA 175`
- *   (uppercase-only so normal lowercase prose is not over-redacted)
+ * - Spelled-out labels (case-insensitive): `Current Ability: 138`, `Potential Ability 180`,
+ *   `Potential Ability: -10`, `Current Ability (145)`, `| Current Ability | 145 |`,
+ *   `145 Current Ability`
+ * - Compact slash forms (uppercase `CA`/`PA`): `CA145/PA175`, `CA 145 / PA -10`
+ * - Uppercase `CA`/`PA` with colons, equals, spaces, or prepositions (`of`, `is`, `at`),
+ *   including negative PA ranges (`-1` to `-10` and half-steps like `-8.5`):
+ *   `CA: 155`, `PA=178`, `CA 145`, `PA -8.5`, `CA of 138`, `PA is 165`, `CA at 130`
+ * - Uppercase `CA`/`PA` parenthesized, Markdown table cells, and reversed forms:
+ *   `CA (145)`, `PA (-9)`, `| CA | 145 |`, `145 CA`, `-8.5 PA`
+ *
+ * Enforces uppercase matching on short `CA`/`PA` abbreviations so mixed-case or
+ * lowercase tokens like `Pa=14`, `ca=12`, and `ca 145` are NOT over-redacted.
  */
 export const RAW_CA_PA_PATTERNS: readonly RegExp[] = [
-  /\b(?:Current\s+Ability|Potential\s+Ability)(?:\s*[:=]\s*|\s+)\d{1,3}\b/gi,
-  /\b(?:CA|PA)\s*[:=]\s*\d{1,3}\b/gi,
-  /\b(?:CA|PA)\s+\d{2,3}\b/g,
+  /\b(?:Current\s+Ability|Potential\s+Ability)(?:\s*[:=]\s*|\s+(?:is|of|at)\s+|\s+)(?:-(?:10|[1-9](?:\.\d)?)|\d{1,3})\b/gi,
+  /\b(?:Current\s+Ability|Potential\s+Ability)\s*\(\s*(?:-(?:10|[1-9](?:\.\d)?)|\d{1,3})\s*\)/gi,
+  /\|\s*(?:Current\s+Ability|Potential\s+Ability)\s*\|\s*(?:-(?:10|[1-9](?:\.\d)?)|\d{1,3})\s*\|/gi,
+  /(?<=^|[\s(,|])(?:-(?:10|[1-9](?:\.\d)?)|\b\d{2,3})\s+(?:Current\s+Ability|Potential\s+Ability)\b/gi,
+  /\bCA\s*\d{2,3}\s*\/\s*PA\s*(?:-(?:10|[1-9](?:\.\d)?)|\d{2,3})\b/g,
+  /\b(?:CA|PA)\s*[:=]\s*(?:-(?:10|[1-9](?:\.\d)?)|\d{1,3})\b/g,
+  /\b(?:CA|PA)\s+(?:(?:[Ii][Ss]|[Oo][Ff]|[Aa][Tt])\s+)?(?:-(?:10|[1-9](?:\.\d)?)|\d{2,3})\b/g,
+  /\b(?:CA|PA)\s*\(\s*(?:-(?:10|[1-9](?:\.\d)?)|\d{2,3})\s*\)/g,
+  /\|\s*(?:CA|PA)\s*\|\s*(?:-(?:10|[1-9](?:\.\d)?)|\d{1,3})\s*\|/g,
+  /(?<=^|[\s(,|])(?:-(?:10|[1-9](?:\.\d)?)|\b\d{2,3})\s+(?:CA|PA)\b(?!\s*(?:[:=]|\d|-\d))/g,
 ];
 
 /**
@@ -31,11 +47,13 @@ export function scrubRawCaPaTokens(text: string): string {
 export function detectRawCaPaTokens(text: string): string[] {
   if (!text) return [];
   const matches: string[] = [];
+  let remaining = text;
   for (const pattern of RAW_CA_PA_PATTERNS) {
     pattern.lastIndex = 0;
-    for (const hit of text.matchAll(pattern)) {
-      matches.push(hit[0]);
-    }
+    remaining = remaining.replace(pattern, (hit) => {
+      matches.push(hit);
+      return ' '.repeat(hit.length);
+    });
   }
   return matches;
 }

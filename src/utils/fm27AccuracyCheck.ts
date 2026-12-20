@@ -4,6 +4,8 @@
  * fm27KnowledgeBase.ts and fm27Roles.json into the cold-start bundle.
  */
 
+import { RAW_CA_PA_PATTERNS } from './caPaPrivacy.ts';
+
 export const RETIRED_FM24_ROLES = [
   'Mezzala',
   'Enganche',
@@ -37,22 +39,19 @@ export const RETIRED_FM24_ROLES = [
 export const RETIRED_FM24_DUTY_PATTERNS: RegExp[] = [
   /\b(Defend|Support|Attack)\s+duty\b/i,
   /\bDefend\/Support\/Attack\s+dut(?:y|ies)\b/i,
-  /\b[Oo]n\s+(Defend|Support|Attack)\b/,
-  /\((Defend|Support|Attack)\)/i,
+  /(?<!\b(?:[Ff]ocus(?:ed|ing)?|[Rr]el(?:y|ies|ying|ied)|[Dd]epend(?:s|ing)?|[Cc]oncentrat(?:e|es|ing)|[Cc]ount(?:s|ing)?|[Ee]mphasis(?:e|ze)?|[Ww]ork(?:s|ing)?|[Bb]uild(?:s|ing)?)\s)\b[Oo]n\s+(Defend|Support|Attack)\b(?!\s+(?:and\s+[Dd]efen[cs]e|transitions?|from\s+the)\b)/,
+  /(?<!\b(?:Set\s+Pieces?|Corners?|Free\s+Kicks?|Throw[- ]Ins?|Transitions?|Penalties)\s)\((Defend|Support|Attack)\)/i,
   /\b(CB|FB|WB|DM|CM|AM|IW|IF|AF|PF|W|ST|CF|DLP|AP|BBM|BWM|GK|LB|RB|LW|RW|MC|AMC|AMR|AML|STC|DC|DR|DL|WBR|WBL)\s*[-–—]\s*(De|Su|At|Defend|Support|Attack)\b/,
-  /\b[A-Z][a-z]+(?:[- ][A-Z]?[a-z]+){0,3}(?:\s+-\s+|\s*[–—]\s*)(Defend|Support|Attack)\b/,
+  /\b(?!(?:Corners?|Set\s+Pieces?|Pieces?|Free\s+Kicks?|Kicks?|Throw[- ]Ins?|Transitions?|Penalties)(?:\s+-\s+|\s*[–—]\s*))[A-Z][a-z]+(?:[- ][A-Z]?[a-z]+){0,3}(?:\s+-\s+|\s*[–—]\s*)(Defend|Support|Attack)\b/,
 ];
 
-export const RAW_CA_PA_LEAK_PATTERNS: RegExp[] = [
-  /\b(?:CA|PA)\s*(?:[:=]|\b(?:is|IS|of|OF|at|AT)\b)?\s*(?:-(?:10|\d(?:\.\d)?)|\d{2,3})\b/,
-  /\b(?:current\s+ability|potential\s+ability)\s*(?:[:=]|\bis\b|\bof\b|\bat\b)?\s*(?:-(?:10|\d(?:\.\d)?)|\d{2,3})\b/i,
-  /\bCA\s*\d{2,3}\s*\/\s*PA\s*(?:-(?:10|\d(?:\.\d)?)|\d{2,3})\b/,
-  /(?:^|[\s(,])(?:-(?:10|\d(?:\.\d)?)|\b\d{2,3})\s*(?:CA|PA)\b/,
-  /(?:^|[\s(,])(?:-(?:10|\d(?:\.\d)?)|\b\d{2,3})\s*(?:current\s+ability|potential\s+ability)\b/i,
-];
+export const RAW_CA_PA_LEAK_PATTERNS: readonly RegExp[] = RAW_CA_PA_PATTERNS;
 
 export const HIDDEN_ATTRIBUTE_LEAK_PATTERNS: RegExp[] = [
   /\b(?:consistency|important matches|big matches|injury proneness|ambition|professionalism|dirtiness|adaptability|controversy|loyalty|pressure|sportsmanship|temperament|versatility)(?:\s*[:=]\s*|\s+(?:is|of|at)\s+|\s+)(?:20|1\d|[1-9])(?:\s*\/\s*20)?\b(?!\s*%|\.\d|\s*[-–]\s*\d|\s+on\s+\d|\s*[-–]\s*(?:year|month|week|day|match|game|season|fixture|man|men|player|step|part|goal|point|nil)\b|\s*(?:times?|mins?|minutes?|secs?|seconds?|yards?|met(?:er|re)s?|goals?|shots?|passes?|matches?|games?|fixtures?|seasons?|weeks?|days?|months?|years?|hours?|points?|pts|players?|men|defenders?|midfielders?|forwards?|strikers?|wingers?|zones?|thirds?|lines?|phases?|turns?|rounds?|st|nd|rd|th)\b)/i,
+  /\b(?:consistency|important matches|big matches|injury proneness|ambition|professionalism|dirtiness|adaptability|controversy|loyalty|pressure|sportsmanship|temperament|versatility)\s*\(\s*(?:20|1\d|[1-9])(?:\s*\/\s*20)?\s*\)/i,
+  /\|\s*(?:consistency|important matches|big matches|injury proneness|ambition|professionalism|dirtiness|adaptability|controversy|loyalty|pressure|sportsmanship|temperament|versatility)\s*\|\s*(?:20|1\d|[1-9])(?:\s*\/\s*20)?\s*\|/i,
+  /(?<!\d[.,-])\b(?:(?:20|1\d|[1-9])\s*\/\s*20\s+(?:consistency|important matches|big matches|injury proneness|ambition|professionalism|dirtiness|adaptability|controversy|loyalty|pressure|sportsmanship|temperament|versatility)|(?:20|1\d|[1-9])\s+(?:consistency|injury proneness|ambition|professionalism|dirtiness|adaptability|controversy|loyalty|sportsmanship|temperament|versatility)|(?:20|1\d)\s+(?:important matches|big matches|pressure))\b/i,
 ];
 
 const OOP_ONLY_FM27_ROLES = [
@@ -203,7 +202,9 @@ const NEGATIVE_CONTEXT_PATTERNS: RegExp[] = [
   /\b(?:fm24|fm\s*24|fm27|fm\s*27|legacy|retired|old)\b[^.?!;\n]{0,60}\b(?:removed|dropped|replaced|eliminated)\b/i,
   /\b(?:removed|dropped|replaced|eliminated)\b[^.?!;\n]{0,60}\b(?:fm24|fm\s*24|fm27|fm\s*27|dut(?:y|ies)|roles?\s+(?:in|from)\s+fm27)\b/i,
   /\bavoid\s+(?:using\s+|mentioning\s+|recommending\s+)?(?:retired|legacy|fm24|fm\s*24|old)\b/i,
-  /\b(?:do|does|did)\s+not\s+exist\b/i,
+  /\b(?:do|does|did)\s+not\s+(?:exist|use)\b/i,
+  /\b(?:don't|doesn't)\s+use\b/i,
+  /\bthere\s+(?:is|are)\s+no\b/i,
   /\bno\s+longer\s+(?:exist|exists|available|in\s+fm27|used)\b/i,
   /\b(?:doesn't|don't|isn't|aren't|is\s+not|are\s+not)\s+(?:exist|in\s+fm27|available|valid|an?\s+(?:ip|oop|in[- ]possession|out[- ]of[- ]possession))\b/i,
   /\b(?:never\s+use|stop\s+using|not\s+in\s+fm27|absent\s+from\s+fm27)\b/i,
@@ -332,7 +333,10 @@ export function checkFm27ResponseWarnings(
   }
 
   for (const caPaPattern of RAW_CA_PA_LEAK_PATTERNS) {
-    if (caPaPattern.test(safeText)) {
+    caPaPattern.lastIndex = 0;
+    const matched = caPaPattern.test(safeText);
+    caPaPattern.lastIndex = 0;
+    if (matched) {
       warnings.push(
         'Detected raw numeric CA/PA reference — display relative Star Ratings and FM27 Engine Metrics only.',
       );

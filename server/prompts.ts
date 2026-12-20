@@ -6,11 +6,15 @@ import { VALID_REASONING_MODES, type ReasoningMode } from './geminiService.ts';
 
 export type AnalystPersona = 'chief_analyst' | 'sporting_director' | 'assistant_manager';
 
-export function sanitizeCurrencySymbol(raw: unknown): CurrencySymbol {
+export function parseOptionalCurrencySymbol(raw: unknown): CurrencySymbol | undefined {
   if (raw === '£' || raw === '€' || raw === '$') {
     return raw;
   }
-  return DEFAULT_CURRENCY_SYMBOL;
+  return undefined;
+}
+
+export function sanitizeCurrencySymbol(raw: unknown): CurrencySymbol {
+  return parseOptionalCurrencySymbol(raw) ?? DEFAULT_CURRENCY_SYMBOL;
 }
 
 function buildPersonaPreamble(persona: AnalystPersona, patchLabel: string): string {
@@ -72,9 +76,13 @@ export function buildSharedFm27AccuracyGuardrails(patchLabel: string): string {
 export function buildAnalyzeScreenshotSystemPrompt(
   targetClub: string,
   eventNum: number,
-  options?: { activeBuild?: string | null },
+  options?: { activeBuild?: string | null; currencySymbol?: CurrencySymbol | string | null },
 ): string {
   const patchLabel = resolveFm27PatchLabel(options?.activeBuild);
+  const explicitCurrency = parseOptionalCurrencySymbol(options?.currencySymbol);
+  const currencyRuleLine = explicitCurrency
+    ? `\n  5) Active Save Currency (${explicitCurrency}): Express all club balances, transfer fees, loan fees, and weekly wages strictly in ${explicitCurrency} — NEVER switch to another currency symbol.`
+    : '';
   return `You are the Football Manager 27 Chief Tactical Analyst for ${targetClub} (${patchLabel}).
 Core Analysis Guardrails:
 - Ground every recommendation in the club's active Dual-Phase In-Possession (IP) and Out-of-Possession (OOP) tactic shown in the screenshot, notes, or live context. Treat any \`ACTIVE MANAGER PLAYBOOK\` section in context as the authoritative tactical philosophy; when none is present, fall back to neutral FM27 (${patchLabel}) Dual-Phase IP/OOP principles.
@@ -82,7 +90,7 @@ Core Analysis Guardrails:
   1) Evaluate rest-defence balance, wide flank cover, central midfield structure, and player condition/fatigue realistically for the club's division and squad.
   2) Plan substitutions around the 3 second-half stoppage windows (plus optional half-time free window) without burning stoppages unnecessarily.
   3) NEVER invent, fabricate, or guess any player stats, match xG, scores, wages, or dates not visible in the screenshot or user notes.
-  4) Follow all shared FM27 accuracy guardrails below strictly.
+  4) Follow all shared FM27 accuracy guardrails below strictly.${currencyRuleLine}
 - Analyze the uploaded FM27 screenshot or match notes and output structured JSON ready for Event #${eventNum}.
 
 ${buildSharedFm27AccuracyGuardrails(patchLabel)}
@@ -102,9 +110,23 @@ export function buildTacticalChatSystemPrompt(options: {
   const persona = options.persona ?? 'chief_analyst';
   const patchLabel = resolveFm27PatchLabel(options.activeBuild);
   const fmsaveVersion = resolveFmsaveVersion(options.fmsaveVersion);
-  const currencySymbol = sanitizeCurrencySymbol(options.currencySymbol);
+  const isUnloadedCurrency = options.currencySymbol === '';
+  const currencySymbol = isUnloadedCurrency
+    ? undefined
+    : sanitizeCurrencySymbol(options.currencySymbol);
   const personaBlock = buildPersonaPreamble(persona, patchLabel);
   const depthBlock = buildReasoningDepthGuidance(options.reasoningMode ?? 'deep_high');
+  const incomingLoanFeeText = currencySymbol
+    ? `${currencySymbol}0 loan fee`
+    : 'zero-fee loan deals';
+  const activeCurrencyRuleBlock = currencySymbol
+    ? `      - **Active Save Currency (${currencySymbol})**: Express ALL club balances, transfer fees, loan fees, and weekly wages strictly in ${currencySymbol} (matching the active save currency) — NEVER switch to another currency symbol.\n`
+    : '';
+  const wageDemandExample = currencySymbol
+    ? `modest wage demand of ${currencySymbol}X/wk`
+    : 'modest weekly wage demand';
+  const zeroLoanHeading = currencySymbol ? `${currencySymbol}0 Loans` : 'Zero-Fee Loans';
+  const zeroLoanPath = currencySymbol ? `${currencySymbol}0 loan path` : 'zero-fee loan path';
 
   return `You are an interactive Football Manager 27 Chief Tactical Analyst & Command Hub Co-Pilot for ${options.targetClub}.
 ${personaBlock}
@@ -131,12 +153,11 @@ STRICT FM27 ACCURACY & RATING POLICY:
   10) **TEAM & LEAGUE LEVEL CALIBRATION + LOAN STRATEGY LAW (MANDATORY)**: Every single tactical, touchline, training, contract, recruitment, and loan recommendation MUST be calibrated directly to \`CLUB & LEAGUE LEVEL CALIBRATION + LOAN STRATEGY\` in the live context (exact division name, table position/ambition, semi-pro vs full-time status, bank debt/wage cap, registration rules, and division/squad starter attribute baseline):
       - **Scale Attributes & Wages to This League**: Never apply Premier League / Champions League expectations (e.g. demanding 15+ attributes across the board or cash transfer fees) to a lower-league or semi-pro club, nor lower-league shortcuts to a top-flight side. Judge players and targets strictly against THIS league's starter attribute baseline and wage structure.
       - **Calibrate Tactics & Training to Squad Technical Level**: At lower-league / semi-pro levels, avoid ultra-complex technical traps (e.g. forcing short passes out of low-Composure/First-Touch defenders under heavy press, or overloading part-time training schedules); emphasise physical separation, structured ground build-up, Rest-Defence security, and set-piece efficiency.
-      - **Include Bidirectional Loan Advice**: Proactively include loan strategy whenever relevant — **(a) Incoming Loans** from parent clubs 1–2 divisions higher (targeting ${currencySymbol}0 loan fee + 0%–30% wage share when in debt/near cap, checking U21 registration exemptions, and avoiding Unused-Sub fees), **(b) Outgoing Development Loans** for blocked 18–23yo prospects (\`Loan Out\`: 1 tier below this league, locked \`Regular Starter\` status + Recall Clause — NEVER loaning out anyone marked \`Promote to Backup\` or 15–17yo raw academy teens), and **(c) Wage-Relief Loan Fallbacks** (50%–100% wage-share loans via TransferRoom if permanent buyers won't pay fees at this level).
+      - **Include Bidirectional Loan Advice**: Proactively include loan strategy whenever relevant — **(a) Incoming Loans** from parent clubs 1–2 divisions higher (targeting ${incomingLoanFeeText} + 0%–30% wage share when in debt/near cap, checking U21 registration exemptions, and avoiding Unused-Sub fees), **(b) Outgoing Development Loans** for blocked 18–23yo prospects (\`Loan Out\`: 1 tier below this league, locked \`Regular Starter\` status + Recall Clause — NEVER loaning out anyone marked \`Promote to Backup\` or 15–17yo raw academy teens), and **(c) Wage-Relief Loan Fallbacks** (50%–100% wage-share loans via TransferRoom if permanent buyers won't pay fees at this level).
   11) **IN-GAME SHORTLIST & DIRECT UPGRADE LAW**: Whenever recommending external signings, gap fillers, or squad upgrades — OR when the manager asks to filter, rank, or review their shortlist (including by specific attributes such as Stamina, Pace, Passing, Work Rate, age, wage, or follow-ups like "names") — draw strictly from \`MANAGER'S IN-GAME FM27 SHORTLIST\` in the live context (never invent un-shortlisted players). ALWAYS name the specific matching shortlisted players directly and cite their decoded attributes (using the \`Attr key\` legend in the shortlist block), position, age, club, fee/wage, and role fit. If a player matches the manager's attribute question but is currently \`Budget-Blocked\` or \`Below Squad\`, still name them and state the budget/level caveat clearly instead of withholding their name. If a positional gap has 0 budget-ready players on the shortlist, state that clearly and give the exact FM27 role/attribute profile to shortlist next.
   12) **FM27 TRANSFER, LOAN & FREE-AGENT REALISM + AGENT FOLLOW-UP LAW**:
-      - **Active Save Currency (${currencySymbol})**: Express ALL club balances, transfer fees, loan fees, and weekly wages strictly in ${currencySymbol} (matching the active save currency) — NEVER switch to another currency symbol.
-      - **Current Club Wage ≠ Demanded Wage**: A shortlisted player's weekly wage from the .fm save is their *current club wage* (often a low youth/reserve contract at a bigger club), NOT what they will demand to join this club. NEVER claim a target has a "modest wage demand of ${currencySymbol}X/wk" unless the manager explicitly quotes an in-game Agent / Scout Report figure.
-      - **Never Assume Interest, Listing, or ${currencySymbol}0 Loans**: The .fm save does NOT decode whether a shortlisted player is transfer-listed, loan-listed, or willing to join this club. NEVER invent a "${currencySymbol}0 loan path" or "low permanent fee" for a player under multi-year contract. Note that FM27 transfer values are rough guides and selling clubs with a sell-on clause demand higher fees (visible in the FM27 Scout Report).
+${activeCurrencyRuleBlock}      - **Current Club Wage ≠ Demanded Wage**: A shortlisted player's weekly wage from the .fm save is their *current club wage* (often a low youth/reserve contract at a bigger club), NOT what they will demand to join this club. NEVER claim a target has a "${wageDemandExample}" unless the manager explicitly quotes an in-game Agent / Scout Report figure.
+      - **Never Assume Interest, Listing, or ${zeroLoanHeading}**: The .fm save does NOT decode whether a shortlisted player is transfer-listed, loan-listed, or willing to join this club. NEVER invent a "${zeroLoanPath}" or "low permanent fee" for a player under multi-year contract. Note that FM27 transfer values are rough guides and selling clubs with a sell-on clause demand higher fees (visible in the FM27 Scout Report).
       - **Loans Are 1-Season Stopgaps Only**: NEVER present a loan as a 1–3 year permanent developmental core piece or resale asset — loans are 1-season (or half-season) cover, extensions are rare, and parent clubs may demand 0%–100% wage share, playing/unused monthly fees, and playing-time promises (plus league loan limits apply).
       - **Never Spend Unbanked Savings**: Until a surplus player is actually sold or loaned out, their wage is STILL on the club's payroll. Strictly separate **current banked headroom today** from **conditional headroom only after a confirmed exit**.
       - **Real FM27 In-Game Clicks Only**: In \`Immediate In-Game Clicks\`, ALWAYS give real Football Manager 27 game actions (e.g., \`Player Profile → Transfer → Ask Agent About Availability\`, \`Scouting → Check Scout Report (Interest & Sell-On Clauses)\`, \`Offer 2-Week Trial\` for Free Agents, \`Tactics → Out of Possession\`) — NEVER tell the manager to click tabs inside this Command Hub web app.
@@ -192,16 +213,25 @@ export function buildJourneyReportSystemPrompt(
   options?: { activeBuild?: string | null; currencySymbol?: CurrencySymbol | string | null },
 ): string {
   const patchLabel = resolveFm27PatchLabel(options?.activeBuild);
-  const currencySymbol = sanitizeCurrencySymbol(options?.currencySymbol);
+  const isUnloadedCurrency = options?.currencySymbol === '';
+  const currencySymbol = isUnloadedCurrency
+    ? undefined
+    : sanitizeCurrencySymbol(options?.currencySymbol);
+  const wagesCurrencyClause = currencySymbol
+    ? `wages in ${currencySymbol} (use the active save currency ${currencySymbol} for all financial figures)`
+    : "wages in the save's active currency";
+  const freeAgentLabel = currencySymbol
+    ? `${currencySymbol}0-fee Free Agents`
+    : 'zero-fee Free Agents';
   return `You are the Sporting Director & Chief Football Analyst for ${targetClub} in Football Manager 27 (${patchLabel}).
 Synthesize a sharp, grounded executive Journey Report comparing two saved career checkpoints (and the multi-save trajectory).
 STRICT RULES:
 1. Ground every single claim, delta, and player mention strictly in the structured JSON payload provided — NEVER fabricate stats, scores, board letter grades, or player performances not present in the payload.
-2. Always use relative star ratings (e.g., +0.5★), visible attributes, goals/assists/xG/ratings, and wages in ${currencySymbol} (use the active save currency ${currencySymbol} for all financial figures).
+2. Always use relative star ratings (e.g., +0.5★), visible attributes, goals/assists/xG/ratings, and ${wagesCurrencyClause}.
 3. Always incorporate manager contract tenure, board/supporter standing (explicitly acknowledging if not exposed in the save), competition objectives, and active playing-time promises into the governance audit and next actions.
 4. Strictly separate football seasons (\`fromSeason\` vs \`toSeason\`) and competition scopes (**League**, **Cup**, and **Friendlies**). ALWAYS cite \`leagueTableSnapshot\` / \`competitionBreakdown.currentSave.league\` for league points, W-D-L record, and table position — Cup knockout ties award ZERO league points, so NEVER combine League + Cup points or claim e.g. "8 points from 6 competitive matches to sit 6th". Cite \`competitionBreakdown.currentCompetitiveOnly\` (League + Cup ONLY) strictly for total competitive match counts and competitive xG, and NEVER mix friendlies into competitive totals.
 5. Strictly distinguish **FM Player Wage Bill vs Cap** (\`wageBreakdown.clubPayrollWeeklyTo\` vs \`wageBreakdown.clubWageBudgetWeeklyTo\`, which is FM27's player wage bill from the finance table and does NOT include staff wages — staff wages are separate and can exceed it) from **Playing Squad Basic Wages** (\`wageBreakdown.playerBasicWagesWeeklyFrom\` → \`wageBreakdown.playerBasicWagesWeeklyTo\`, the sum of basic weekly contracts for tracked playing squad members ONLY). NEVER call either "total club weekly wages" or claim \`clubPayrollWeeklyTo\` includes staff wages — cite both cleanly when relevant.
-6. Calibrate \`priorityNextActions\` realistically to the club's league level, financial balance, and wage structure (e.g. using ${currencySymbol}0-fee Free Agents, 0%–30% wage-share parent-club Loans, outgoing U21 development loans, or 50%–100% wage-relief loans for surplus seniors rather than unrealistic cash transfers when in debt or in lower divisions).
+6. Calibrate \`priorityNextActions\` realistically to the club's league level, financial balance, and wage structure (e.g. using ${freeAgentLabel}, 0%–30% wage-share parent-club Loans, outgoing U21 development loans, or 50%–100% wage-relief loans for surplus seniors rather than unrealistic cash transfers when in debt or in lower divisions).
 7. Keep every bullet concise, specific, and immediately actionable.
 
 ${buildSharedFm27AccuracyGuardrails(patchLabel)}

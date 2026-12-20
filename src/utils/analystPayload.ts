@@ -439,10 +439,17 @@ export function diagnoseTacticalAnalystPayload(
     );
   }
 
-  // 6. Zero Raw CA/PA Leak Check (scans both liveAppContext and importedFileContext)
+  // 6. Zero Raw CA/PA Leak Check (scans liveAppContext, importedFileContext, and history turns)
   const liveRawCaPaMatches = detectRawCaPaTokens(liveAppContext);
   const importedRawCaPaMatches = detectRawCaPaTokens(importedFileContext);
-  const rawCaPaMatches = [...liveRawCaPaMatches, ...importedRawCaPaMatches];
+  const historyRawCaPaMatches = history.flatMap((turn) =>
+    typeof turn?.text === 'string' ? detectRawCaPaTokens(turn.text) : [],
+  );
+  const rawCaPaMatches = [
+    ...liveRawCaPaMatches,
+    ...importedRawCaPaMatches,
+    ...historyRawCaPaMatches,
+  ];
   const zeroRawCaPa = rawCaPaMatches.length === 0;
   if (liveRawCaPaMatches.length > 0) {
     warnings.push(
@@ -452,6 +459,11 @@ export function diagnoseTacticalAnalystPayload(
   if (importedRawCaPaMatches.length > 0) {
     warnings.push(
       `Privacy policy breach: raw numeric CA/PA token(s) detected in importedFileContext: ${importedRawCaPaMatches.join(', ')}`,
+    );
+  }
+  if (historyRawCaPaMatches.length > 0) {
+    warnings.push(
+      `Privacy policy breach: raw numeric CA/PA token(s) detected in history: ${historyRawCaPaMatches.join(', ')}`,
     );
   }
 

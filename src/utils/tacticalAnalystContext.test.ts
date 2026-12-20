@@ -5132,3 +5132,75 @@ test('R588: covers buildConversationTranscript, incrementPlayerApps, and applyAn
   assert.equal(karinda.assists, 3);
   assert.equal(karinda.apps, '6');
 });
+
+test('R606: scrubRawCaPaTokens covers all canonical formats without over-redacting Pa=14/ca=12 and diagnoseTacticalAnalystPayload audits history turns', async () => {
+  const { scrubRawCaPaTokens } = await import('./caPaPrivacy.ts');
+  const { diagnoseTacticalAnalystPayload } = await import('./analystPayload.ts');
+
+  for (const rawToken of [
+    'PA -8.5',
+    'PA: -9',
+    'Potential Ability: -10',
+    '-8.5 PA',
+    '145 CA',
+    '175 PA',
+    '145 Current Ability',
+    'CA of 138',
+    'PA is 165',
+    'CA at 130',
+    'CA145/PA175',
+    'CA (145)',
+    '| CA | 145 |',
+  ]) {
+    const scrubbed = scrubRawCaPaTokens(`Scout note: ${rawToken} noted.`);
+    assert.equal(
+      scrubbed.includes(rawToken),
+      false,
+      `Expected scrubRawCaPaTokens to redact "${rawToken}", got: "${scrubbed}"`,
+    );
+    assert.ok(scrubbed.includes('[redacted]'));
+  }
+
+  for (const cleanShorthand of [
+    'Shortlist target (MC, Pa=14, Sta=15)',
+    'Metric key ca=12 in CSV header',
+    'Normal lowercase ca 145 prose stays intact',
+  ]) {
+    assert.equal(
+      scrubRawCaPaTokens(cleanShorthand),
+      cleanShorthand,
+      `Expected scrubRawCaPaTokens not to over-redact "${cleanShorthand}"`,
+    );
+  }
+
+  const report = diagnoseTacticalAnalystPayload(
+    {
+      clubName: 'KVV Zelzate',
+      managerName: 'Boss',
+      saveDate: '15 Feb 2027',
+      nextFixture: 'vs Anderlecht',
+      leagueStandingSub: '#4 · 51 pts',
+      wageSpend: '£20,000/wk',
+      balance: '£1,200,000',
+      players: [],
+      matches: [],
+      hydratedFmSave: null,
+    },
+    {
+      liveAppContextOverride: 'Clean live context without raw ability values.',
+      history: [
+        { role: 'user', text: 'Earlier scout note had PA -8.5 and CA145/PA175.' },
+        { role: 'assistant', text: 'Tracked | CA | 145 | earlier.' },
+      ],
+    },
+  );
+
+  assert.equal(report.privacyAudit.zeroRawCaPa, false);
+  assert.ok(report.privacyAudit.flaggedTokens.includes('PA -8.5'));
+  assert.ok(report.privacyAudit.flaggedTokens.includes('CA145/PA175'));
+  assert.ok(report.privacyAudit.flaggedTokens.includes('| CA | 145 |'));
+  assert.ok(
+    report.warnings.some((w) => w.includes('detected in history') && w.includes('PA -8.5')),
+    `Expected history privacy warning, got: ${report.warnings.join(' | ')}`,
+  );
+});

@@ -238,7 +238,7 @@ describe('server routes & JSON 404', () => {
           }),
           generateContent: (async () => ({
             get text() {
-              return JSON.stringify({ headlineVerdict: 'OK' });
+              return JSON.stringify({ headlineVerdict: 'OK', xgAndExecutionAudit: 'OK' });
             },
           })) as never,
         },
@@ -1532,7 +1532,11 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
                 return JSON.stringify({
                   analysisMarkdown: 'OK',
                   headlineVerdict: 'OK',
+                  xgAndExecutionAudit: 'OK',
                   headline: 'OK',
+                  journeyArc: 'OK',
+                  headlineTitle: 'Data Hub Audit',
+                  tacticalAuditSummary: 'OK',
                   screenDetected: 'Data Hub',
                 });
               },
@@ -4790,5 +4794,272 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
       },
     );
     assert.equal(forwardedUnknown, unknownErr);
+  });
+
+  it('R606: enforces shared AI response contract (HTTP 502 + logFailure), optional explicit currency policy across all 4 routes, and history CA/PA scrubbing', async () => {
+    const {
+      parseOptionalCurrencySymbol,
+      buildAnalyzeScreenshotSystemPrompt,
+      buildTacticalChatSystemPrompt,
+      buildJourneyReportSystemPrompt,
+    } = await import('./prompts.ts');
+    const { validateAiRouteResponseContract } = await import('./responseContract.ts');
+
+    // 1. Optional currency parser & prompt rules
+    assert.equal(parseOptionalCurrencySymbol('£'), '£');
+    assert.equal(parseOptionalCurrencySymbol('€'), '€');
+    assert.equal(parseOptionalCurrencySymbol('$'), '$');
+    assert.equal(parseOptionalCurrencySymbol(''), undefined);
+    assert.equal(parseOptionalCurrencySymbol(null), undefined);
+    assert.equal(parseOptionalCurrencySymbol(undefined), undefined);
+    assert.equal(parseOptionalCurrencySymbol('JPY'), undefined);
+    assert.equal(parseOptionalCurrencySymbol(123), undefined);
+
+    const eurScreenshotPrompt = buildAnalyzeScreenshotSystemPrompt('SC Freiburg', 3, {
+      currencySymbol: '€',
+    });
+    assert.ok(eurScreenshotPrompt.includes('Active Save Currency (€)'));
+    const noCurrencyScreenshotPrompt = buildAnalyzeScreenshotSystemPrompt('SC Freiburg', 3, {
+      currencySymbol: '',
+    });
+    assert.equal(noCurrencyScreenshotPrompt.includes('Active Save Currency'), false);
+
+    const unloadedChatPrompt = buildTacticalChatSystemPrompt({
+      targetClub: 'Unknown Club',
+      currencySymbol: '',
+    });
+    assert.equal(unloadedChatPrompt.includes('£'), false);
+    assert.equal(unloadedChatPrompt.includes('Active Save Currency'), false);
+
+    const unloadedJourneyPrompt = buildJourneyReportSystemPrompt('Unknown Club', {
+      currencySymbol: '',
+    });
+    assert.equal(unloadedJourneyPrompt.includes('£'), false);
+
+    // Direct contract validator checks (missing strings & non-array string-array fields)
+    assert.equal(
+      validateAiRouteResponseContract('tactical-chat', {
+        analysisMarkdown: 'Solid press.',
+        immediateClicks: 'not-an-array',
+      }).ok,
+      false,
+    );
+    assert.equal(
+      validateAiRouteResponseContract('analyze-screenshot', {
+        headlineTitle: 'Match Audit',
+        tacticalAuditSummary: 'Compact block.',
+        executiveBullets: [123],
+      }).ok,
+      false,
+    );
+
+    // 2. Live HTTP tests across all 4 AI routes
+    let nextReply = JSON.stringify({ screenDetected: 'Audit', sourceCitations: [] });
+    let lastSystemInstruction = '';
+    let lastContents: Array<{ role?: string; parts?: Array<{ text?: string }> }> = [];
+    const loggedErrors: string[] = [];
+
+    const config = loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv);
+    const geminiService = new GeminiService({
+      config,
+      clientFactory: () => ({
+        models: {
+          list: async () => ({
+            models: [{ name: 'models/gemini-3.5-flash-lite' }],
+          }),
+          generateContent: (async (req: {
+            contents:
+              | Array<{ role?: string; parts?: Array<{ text?: string }> }>
+              | { parts?: Array<{ text?: string }> };
+            config?: { systemInstruction?: string };
+          }) => {
+            lastSystemInstruction = req.config?.systemInstruction ?? '';
+            lastContents = Array.isArray(req.contents) ? req.contents : [req.contents];
+            return {
+              get text() {
+                return nextReply;
+              },
+            };
+          }) as never,
+        },
+      }),
+    });
+
+    const originalError = console.error;
+    const originalWarn = console.warn;
+    console.error = (...args: unknown[]) => {
+      loggedErrors.push(args.map((a) => String(a)).join(' '));
+    };
+    console.warn = () => {};
+
+    const app = express();
+    app.use('/api', createFm27Router({ geminiService }));
+    const srv = await startTestServer(app);
+    activeClose = srv.close;
+
+    try {
+      // 2a. Incomplete JSON triggers HTTP 502 + logFailure across all 4 routes
+      const incompleteRoutes: Array<[string, Record<string, unknown>]> = [
+        ['/api/fm27/tactical-chat', { message: 'Audit tactic' }],
+        ['/api/fm27/analyze-screenshot', { notes: 'Audit screenshot' }],
+        ['/api/fm27/match-debrief', { matchSummary: { score: '1 - 0' } }],
+        ['/api/fm27/journey-report', { journeySummary: { from: 'Sep', to: 'Nov' } }],
+      ];
+      for (const [route, body] of incompleteRoutes) {
+        const prevLogCount = loggedErrors.length;
+        const res = await fetch(`${srv.baseUrl}${route}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        assert.equal(res.status, 502, `Expected 502 for incomplete payload on ${route}`);
+        const errJson = (await res.json()) as { error?: string };
+        assert.match(errJson.error ?? '', /incomplete response/i);
+        assert.ok(
+          loggedErrors.length > prevLogCount,
+          `Expected logFailure to record 502 error for ${route}`,
+        );
+      }
+
+      // 2b. Empty-save tactical-chat with currencySymbol: "" skips false GBP warning on EUR/USD prose
+      nextReply = JSON.stringify({
+        screenDetected: 'Tactical Chat',
+        inGameDate: '--',
+        analysisMarkdown:
+          'Without a save loaded, clubs operating with €2.5M or $3.0M budgets should prioritise free agents.',
+        immediateClicks: ['Import a save file to calibrate wages'],
+        sourceCitations: ['Knowledge Base'],
+      });
+      const emptySaveChatRes = await fetch(`${srv.baseUrl}/api/fm27/tactical-chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: 'General FM27 budget advice',
+          currencySymbol: '',
+        }),
+      });
+      assert.equal(emptySaveChatRes.status, 200);
+      const emptySaveChatBody = (await emptySaveChatRes.json()) as {
+        sourceCitations?: string[];
+        accuracyWarnings?: string[];
+      };
+      assert.ok(Array.isArray(emptySaveChatBody.sourceCitations));
+      assert.equal(emptySaveChatBody.accuracyWarnings, undefined);
+      assert.equal(lastSystemInstruction.includes('£'), false);
+
+      // 2c. /api/fm27/analyze-screenshot with currencySymbol: "€" injects EUR prompt rule and warns on £
+      nextReply = JSON.stringify({
+        screenDetected: 'Finances',
+        inGameDate: '12/10/2027',
+        headlineTitle: 'Transfer Budget Review',
+        tacticalAuditSummary: 'Club holds £4.2M in available budget.',
+        executiveBullets: ['Wage headroom is £12K/wk.'],
+        recommendedClicks: ['Scout free agents'],
+        sourceCitations: ['Hub · Finances'],
+      });
+      const eurScreenRes = await fetch(`${srv.baseUrl}/api/fm27/analyze-screenshot`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          notes: 'Audit finances screenshot',
+          clubName: 'SC Freiburg',
+          currencySymbol: '€',
+        }),
+      });
+      assert.equal(eurScreenRes.status, 200);
+      assert.ok(lastSystemInstruction.includes('Active Save Currency (€)'));
+      const eurScreenBody = (await eurScreenRes.json()) as {
+        sourceCitations?: string[];
+        accuracyWarnings?: string[];
+      };
+      assert.ok(eurScreenBody.sourceCitations?.includes('Hub · Finances'));
+      assert.ok(
+        eurScreenBody.accuracyWarnings?.some((w) => w.includes('foreign currency symbol "£"')),
+        `Expected GBP warning on EUR screenshot analysis, got: ${JSON.stringify(eurScreenBody.accuracyWarnings)}`,
+      );
+
+      // 2d. /api/fm27/match-debrief with currencySymbol: "€" warns on £
+      nextReply = JSON.stringify({
+        headlineVerdict: 'Strong away win despite thin squad.',
+        xgAndExecutionAudit: 'Generated 1.8 xG while spending £15K/wk on the front three.',
+        primaryTacticalFlaws: ['Slow rest-defence recovery'],
+        inGameAdjustmentRecommendations: ['Use Holding Full-Back OOP'],
+        sourceCitations: ['Matches · Match Log'],
+      });
+      const eurDebriefRes = await fetch(`${srv.baseUrl}/api/fm27/match-debrief`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clubName: 'SC Freiburg',
+          matchSummary: { score: '2 - 1' },
+          currencySymbol: '€',
+        }),
+      });
+      assert.equal(eurDebriefRes.status, 200);
+      const eurDebriefBody = (await eurDebriefRes.json()) as {
+        accuracyWarnings?: string[];
+      };
+      assert.ok(
+        eurDebriefBody.accuracyWarnings?.some((w) => w.includes('foreign currency symbol "£"')),
+        `Expected GBP warning on EUR match debrief, got: ${JSON.stringify(eurDebriefBody.accuracyWarnings)}`,
+      );
+
+      // 2e. /api/fm27/tactical-chat scrubs raw CA/PA from prior user & assistant history turns while preserving current message
+      nextReply = JSON.stringify({
+        screenDetected: 'Tactical Follow-Up',
+        inGameDate: '15/02/2027',
+        analysisMarkdown: 'Prioritise his visible Pace and Work Rate.',
+        immediateClicks: ['Keep him as Inside Forward IP'],
+        sourceCitations: ['Squad · Player Detail'],
+      });
+      const historyScrubRes = await fetch(`${srv.baseUrl}/api/fm27/tactical-chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: 'Follow-up mentioning CA 160 in current user question',
+          history: [
+            {
+              role: 'user',
+              text: 'Scout paste: PA -8.5, 145 CA, CA145/PA175, Pa=14, ca=12',
+            },
+            {
+              role: 'assistant',
+              text: 'Noted CA of 138 and | CA | 145 | from earlier notes.',
+            },
+          ],
+          clubName: 'KVV Zelzate',
+        }),
+      });
+      assert.equal(historyScrubRes.status, 200);
+      assert.equal(lastContents.length, 3);
+      const historyUserText = lastContents[0].parts?.[0]?.text ?? '';
+      const historyModelText = lastContents[1].parts?.[0]?.text ?? '';
+      const currentMsgText = lastContents[2].parts?.[0]?.text ?? '';
+      for (const leaked of ['PA -8.5', '145 CA', 'CA145/PA175']) {
+        assert.equal(
+          historyUserText.includes(leaked),
+          false,
+          `Expected history user turn to scrub "${leaked}", got: ${historyUserText}`,
+        );
+      }
+      assert.ok(historyUserText.includes('[redacted]'));
+      assert.ok(historyUserText.includes('Pa=14'));
+      assert.ok(historyUserText.includes('ca=12'));
+      for (const leaked of ['CA of 138', '| CA | 145 |']) {
+        assert.equal(
+          historyModelText.includes(leaked),
+          false,
+          `Expected history assistant turn to scrub "${leaked}", got: ${historyModelText}`,
+        );
+      }
+      assert.ok(historyModelText.includes('[redacted]'));
+      assert.ok(
+        currentMsgText.includes('Follow-up mentioning CA 160 in current user question'),
+        'Current user message must remain unredacted',
+      );
+    } finally {
+      console.error = originalError;
+      console.warn = originalWarn;
+    }
   });
 });

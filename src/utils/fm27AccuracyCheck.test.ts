@@ -580,3 +580,57 @@ test('R554: eliminates Counter-Attack false positives, catches PA -10 leaks, avo
   assert.equal(emptySaveNoCurrency.pass, true);
   assert.equal(emptySaveNoCurrency.score, 1);
 });
+
+test('R606: unifies canonical CA/PA patterns, catches parenthesized/table/reversed leaks, and passes set-piece headings & negative-context prose', async () => {
+  const { RAW_CA_PA_PATTERNS } = await import('./caPaPrivacy.ts');
+  const { RAW_CA_PA_LEAK_PATTERNS } = await import('./fm27AccuracyCheck.ts');
+
+  // Single canonical pattern list shared with caPaPrivacy.ts
+  assert.equal(RAW_CA_PA_LEAK_PATTERNS, RAW_CA_PA_PATTERNS);
+
+  // Parenthesized, Markdown table, and reversed CA/PA and hidden-attribute leaks must fail
+  for (const leak of [
+    'Scout rating shows CA (145) right now.',
+    'Wonderkid ceiling is PA (-9).',
+    'Consistent starter with Consistency (16).',
+    'Medical flags Injury Proneness (14/20).',
+    '| Metric | Value |\n| CA | 145 |',
+    '| Attribute | Score |\n| Consistency | 16 |',
+    'Strong mental profile with 16 Consistency.',
+    'Leader with 18/20 Professionalism in training.',
+  ]) {
+    const check = checkFm27ResponseWarnings(leak);
+    assert.equal(check.passed, false, `Expected R606 leak to fail: "${leak}"`);
+    assert.ok(check.warnings.length > 0);
+  }
+
+  // Genuine legacy role-duty pairs must still fail
+  for (const legacyDuty of [
+    'Deploy him as an Inside Forward – Attack on the left.',
+    'Use a Mezzala (Attack) in the right half-space.',
+  ]) {
+    const check = checkFm27ResponseWarnings(legacyDuty);
+    assert.equal(check.passed, false, `Expected legacy role-duty to fail: "${legacyDuty}"`);
+    assert.ok(check.warnings.some((w) => w.includes('legacy FM24 duty')));
+  }
+
+  // All 8 valid FM27 prose samples must pass with zero warnings
+  for (const cleanSample of [
+    'Corners – Defend: keep 2 players back.',
+    'Set Pieces - Attack: aim near post.',
+    'Transition – Attack: release the Inside Forward early.',
+    'Set Pieces (Defend): zonal mix.',
+    'FM27 does not use Defend/Support/Attack duties — pair separate IP and OOP roles instead.',
+    'There is no Mezzala in FM27.',
+    'Focus on Attack and Defence transitions.',
+    'Rely on Support from the overlapping full-back.',
+  ]) {
+    const check = checkFm27ResponseWarnings(cleanSample);
+    assert.equal(
+      check.passed,
+      true,
+      `Expected clean FM27 prose to pass: "${cleanSample}" -> ${JSON.stringify(check.warnings)}`,
+    );
+    assert.deepEqual(check.warnings, []);
+  }
+});

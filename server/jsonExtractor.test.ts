@@ -383,7 +383,8 @@ describe('Phase 5: Live route JSON unwrapping & Deep -> Fast timeout failover', 
     assert.equal(journeyBody.briefing.headline, 'Upward trajectory');
 
     // 4. /analyze-screenshot with fenced JSON -> HTTP 200
-    nextReply = '```\n{"screenDetected":"Data Hub","headlineTitle":"Shot Map"}\n```';
+    nextReply =
+      '```\n{"screenDetected":"Data Hub","headlineTitle":"Shot Map","tacticalAuditSummary":"Shot map shows high-value central chances."}\n```';
     const screenOk = await fetch(`${srv.baseUrl}/api/fm27/analyze-screenshot`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
