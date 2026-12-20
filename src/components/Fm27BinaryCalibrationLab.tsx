@@ -97,6 +97,163 @@ interface Fm27BinaryCalibrationLabProps {
   onDictionaryChanged: () => void;
 }
 
+type RoleBindingPhase = 'ip' | 'oop';
+
+interface DecodedSlotPhaseRole {
+  positionCode: string;
+  coreKey: string | null;
+  dictHit: ReturnType<typeof decodeRoleFromDictionary>;
+  nativeHit: ReturnType<typeof decodeFm27RoleFromBinary>;
+  unitCount: number;
+  resolvedRoleName: string;
+}
+
+interface RolePhaseColumnConfig {
+  coreColumnId: string;
+  coreHeader: string;
+  roleColumnId: string;
+  roleHeader: string;
+  phaseTag: 'IP' | 'OOP';
+  selectFocusClassName: string;
+}
+
+const ROLE_PHASE_COLUMN_CONFIG: Record<RoleBindingPhase, RolePhaseColumnConfig> = {
+  ip: {
+    coreColumnId: 'ip-core',
+    coreHeader: 'IP Core Signature',
+    roleColumnId: 'ip-role',
+    roleHeader: 'In-Possession Role',
+    phaseTag: 'IP',
+    selectFocusClassName: 'focus:border-emerald-500',
+  },
+  oop: {
+    coreColumnId: 'oop-core',
+    coreHeader: 'OOP Core Signature',
+    roleColumnId: 'oop-role',
+    roleHeader: 'Out-of-Possession Role',
+    phaseTag: 'OOP',
+    selectFocusClassName: 'focus:border-sky-500',
+  },
+};
+
+function decodeSlotPhaseRole(
+  slot: TacticSlotAssignment,
+  idx: number,
+  phase: RoleBindingPhase,
+  dict: Fm27BinaryDictionary,
+): DecodedSlotPhaseRole {
+  const ipPos = slot.position || `Slot ${idx + 1}`;
+  const positionCode = phase === 'ip' ? ipPos : slot.outOfPossessionPosition || ipPos;
+  const roleBits = phase === 'ip' ? slot.ipRoleBits : slot.oopRoleBits;
+  const trailBits = phase === 'ip' ? slot.ipTrailBits : slot.oopTrailBits;
+  const roleCoreSignature = phase === 'ip' ? slot.ipRoleCoreSignature : slot.oopRoleCoreSignature;
+  const settingUnits = phase === 'ip' ? slot.ipSettingUnits : slot.oopSettingUnits;
+  const settingCount = phase === 'ip' ? slot.settingCountIp : slot.settingCountOop;
+  const fallbackRole = phase === 'ip' ? slot.inPossessionRole : slot.outOfPossessionRole;
+
+  const coreKey = buildRoleCoreKey({ roleBits, trailBits, roleCoreSignature });
+  const dictHit = decodeRoleFromDictionary(dict, {
+    positionCode,
+    phase,
+    roleBits,
+    trailBits,
+    roleCoreSignature,
+  });
+  const nativeHit = decodeFm27RoleFromBinary({
+    phase,
+    settingUnits,
+    trailBits,
+    roleBits,
+  });
+  const unitCount = settingUnits?.length ?? settingCount ?? 0;
+  const resolvedRoleName = dictHit?.roleName || nativeHit?.roleName || fallbackRole || '';
+
+  return {
+    positionCode,
+    coreKey,
+    dictHit,
+    nativeHit,
+    unitCount,
+    resolvedRoleName,
+  };
+}
+
+function buildPhaseRoleColumns(params: {
+  phase: RoleBindingPhase;
+  showTechnicalDetails: boolean;
+  dict: Fm27BinaryDictionary;
+  onBindRole: (slot: TacticSlotAssignment, phase: RoleBindingPhase, roleName: string) => void;
+}): DataTableColumn<TacticSlotAssignment>[] {
+  const { phase, showTechnicalDetails, dict, onBindRole } = params;
+  const config = ROLE_PHASE_COLUMN_CONFIG[phase];
+  const columns: DataTableColumn<TacticSlotAssignment>[] = [];
+
+  if (showTechnicalDetails) {
+    columns.push({
+      id: config.coreColumnId,
+      header: config.coreHeader,
+      align: 'left',
+      numeric: true,
+      cellClassName: 'align-top text-xs',
+      render: (sl, idx) => {
+        const { coreKey, dictHit, nativeHit, unitCount } = decodeSlotPhaseRole(
+          sl,
+          idx,
+          phase,
+          dict,
+        );
+        return (
+          <>
+            <div className="text-slate-200">{coreKey || 'No bits'}</div>
+            <div className={dictHit || nativeHit ? 'text-emerald-400' : 'text-slate-500'}>
+              {unitCount} units
+              {dictHit
+                ? ' · Custom Override'
+                : nativeHit
+                  ? ` · Auto-Decoded (bit ${nativeHit.bitIndex})`
+                  : ' · Unmapped'}
+            </div>
+          </>
+        );
+      },
+    });
+  }
+
+  columns.push({
+    id: config.roleColumnId,
+    header: config.roleHeader,
+    align: 'left',
+    cellClassName: 'align-top',
+    render: (sl, idx) => {
+      const { positionCode, coreKey, resolvedRoleName } = decodeSlotPhaseRole(sl, idx, phase, dict);
+      const validRoles = getValidFm27RolesForSlot(positionCode, phase);
+      return (
+        <select
+          aria-label={`Bind ${config.phaseTag} Role for ${sl.playerName || positionCode}`}
+          value={resolvedRoleName}
+          onChange={(e) => onBindRole(sl, phase, e.target.value)}
+          disabled={!coreKey}
+          className={`w-full min-h-[34px] rounded-md border border-slate-700 bg-slate-900 px-2 text-xs text-slate-100 ${config.selectFocusClassName} focus:outline-none disabled:opacity-40`}
+        >
+          <option value="">
+            {resolvedRoleName ? resolvedRoleName : `Select FM27 ${config.phaseTag} Role…`}
+          </option>
+          {resolvedRoleName && !validRoles.some((r) => r.name === resolvedRoleName) && (
+            <option value={resolvedRoleName}>{resolvedRoleName}</option>
+          )}
+          {validRoles.map((r) => (
+            <option key={r.name} value={r.name}>
+              {r.name}
+            </option>
+          ))}
+        </select>
+      );
+    },
+  });
+
+  return columns;
+}
+
 export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> = ({
   isOpen,
   initialTab = 'roles',
@@ -677,220 +834,18 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                           );
                         },
                       },
-                      ...(showTechnicalDetails
-                        ? [
-                            {
-                              id: 'ip-core',
-                              header: 'IP Core Signature',
-                              align: 'left' as const,
-                              numeric: true,
-                              cellClassName: 'align-top text-xs',
-                              render: (sl: TacticSlotAssignment, idx: number) => {
-                                const ipPos = sl.position || `Slot ${idx + 1}`;
-                                const ipCore = buildRoleCoreKey({
-                                  roleBits: sl.ipRoleBits,
-                                  trailBits: sl.ipTrailBits,
-                                  roleCoreSignature: sl.ipRoleCoreSignature,
-                                });
-                                const ipDictHit = decodeRoleFromDictionary(dict, {
-                                  positionCode: ipPos,
-                                  phase: 'ip',
-                                  roleBits: sl.ipRoleBits,
-                                  trailBits: sl.ipTrailBits,
-                                  roleCoreSignature: sl.ipRoleCoreSignature,
-                                });
-                                const ipNativeHit = decodeFm27RoleFromBinary({
-                                  phase: 'ip',
-                                  settingUnits: sl.ipSettingUnits,
-                                  trailBits: sl.ipTrailBits,
-                                  roleBits: sl.ipRoleBits,
-                                });
-                                return (
-                                  <>
-                                    <div className="text-slate-200">{ipCore || 'No bits'}</div>
-                                    <div
-                                      className={
-                                        ipDictHit || ipNativeHit
-                                          ? 'text-emerald-400'
-                                          : 'text-slate-500'
-                                      }
-                                    >
-                                      {sl.ipSettingUnits?.length ?? sl.settingCountIp ?? 0} units
-                                      {ipDictHit
-                                        ? ' · Custom Override'
-                                        : ipNativeHit
-                                          ? ` · Auto-Decoded (bit ${ipNativeHit.bitIndex})`
-                                          : ' · Unmapped'}
-                                    </div>
-                                  </>
-                                );
-                              },
-                            },
-                          ]
-                        : []),
-                      {
-                        id: 'ip-role',
-                        header: 'In-Possession Role',
-                        align: 'left',
-                        cellClassName: 'align-top',
-                        render: (sl, idx) => {
-                          const ipPos = sl.position || `Slot ${idx + 1}`;
-                          const ipCore = buildRoleCoreKey({
-                            roleBits: sl.ipRoleBits,
-                            trailBits: sl.ipTrailBits,
-                            roleCoreSignature: sl.ipRoleCoreSignature,
-                          });
-                          const ipDictHit = decodeRoleFromDictionary(dict, {
-                            positionCode: ipPos,
-                            phase: 'ip',
-                            roleBits: sl.ipRoleBits,
-                            trailBits: sl.ipTrailBits,
-                            roleCoreSignature: sl.ipRoleCoreSignature,
-                          });
-                          const ipNativeHit = decodeFm27RoleFromBinary({
-                            phase: 'ip',
-                            settingUnits: sl.ipSettingUnits,
-                            trailBits: sl.ipTrailBits,
-                            roleBits: sl.ipRoleBits,
-                          });
-                          const resolvedIpName =
-                            ipDictHit?.roleName ||
-                            ipNativeHit?.roleName ||
-                            sl.inPossessionRole ||
-                            '';
-                          const validIp = getValidFm27RolesForSlot(ipPos, 'ip');
-                          return (
-                            <select
-                              aria-label={`Bind IP Role for ${sl.playerName || ipPos}`}
-                              value={resolvedIpName}
-                              onChange={(e) => handleBindRole(sl, 'ip', e.target.value)}
-                              disabled={!ipCore}
-                              className="w-full min-h-[34px] rounded-md border border-slate-700 bg-slate-900 px-2 text-xs text-slate-100 focus:border-emerald-500 focus:outline-none disabled:opacity-40"
-                            >
-                              <option value="">
-                                {resolvedIpName ? resolvedIpName : 'Select FM27 IP Role…'}
-                              </option>
-                              {resolvedIpName &&
-                                !validIp.some((r) => r.name === resolvedIpName) && (
-                                  <option value={resolvedIpName}>{resolvedIpName}</option>
-                                )}
-                              {validIp.map((r) => (
-                                <option key={r.name} value={r.name}>
-                                  {r.name}
-                                </option>
-                              ))}
-                            </select>
-                          );
-                        },
-                      },
-                      ...(showTechnicalDetails
-                        ? [
-                            {
-                              id: 'oop-core',
-                              header: 'OOP Core Signature',
-                              align: 'left' as const,
-                              numeric: true,
-                              cellClassName: 'align-top text-xs',
-                              render: (sl: TacticSlotAssignment, idx: number) => {
-                                const ipPos = sl.position || `Slot ${idx + 1}`;
-                                const oopPos = sl.outOfPossessionPosition || ipPos;
-                                const oopCore = buildRoleCoreKey({
-                                  roleBits: sl.oopRoleBits,
-                                  trailBits: sl.oopTrailBits,
-                                  roleCoreSignature: sl.oopRoleCoreSignature,
-                                });
-                                const oopDictHit = decodeRoleFromDictionary(dict, {
-                                  positionCode: oopPos,
-                                  phase: 'oop',
-                                  roleBits: sl.oopRoleBits,
-                                  trailBits: sl.oopTrailBits,
-                                  roleCoreSignature: sl.oopRoleCoreSignature,
-                                });
-                                const oopNativeHit = decodeFm27RoleFromBinary({
-                                  phase: 'oop',
-                                  settingUnits: sl.oopSettingUnits,
-                                  trailBits: sl.oopTrailBits,
-                                  roleBits: sl.oopRoleBits,
-                                });
-                                return (
-                                  <>
-                                    <div className="text-slate-200">{oopCore || 'No bits'}</div>
-                                    <div
-                                      className={
-                                        oopDictHit || oopNativeHit
-                                          ? 'text-emerald-400'
-                                          : 'text-slate-500'
-                                      }
-                                    >
-                                      {sl.oopSettingUnits?.length ?? sl.settingCountOop ?? 0} units
-                                      {oopDictHit
-                                        ? ' · Custom Override'
-                                        : oopNativeHit
-                                          ? ` · Auto-Decoded (bit ${oopNativeHit.bitIndex})`
-                                          : ' · Unmapped'}
-                                    </div>
-                                  </>
-                                );
-                              },
-                            },
-                          ]
-                        : []),
-                      {
-                        id: 'oop-role',
-                        header: 'Out-of-Possession Role',
-                        align: 'left',
-                        cellClassName: 'align-top',
-                        render: (sl, idx) => {
-                          const ipPos = sl.position || `Slot ${idx + 1}`;
-                          const oopPos = sl.outOfPossessionPosition || ipPos;
-                          const oopCore = buildRoleCoreKey({
-                            roleBits: sl.oopRoleBits,
-                            trailBits: sl.oopTrailBits,
-                            roleCoreSignature: sl.oopRoleCoreSignature,
-                          });
-                          const oopDictHit = decodeRoleFromDictionary(dict, {
-                            positionCode: oopPos,
-                            phase: 'oop',
-                            roleBits: sl.oopRoleBits,
-                            trailBits: sl.oopTrailBits,
-                            roleCoreSignature: sl.oopRoleCoreSignature,
-                          });
-                          const oopNativeHit = decodeFm27RoleFromBinary({
-                            phase: 'oop',
-                            settingUnits: sl.oopSettingUnits,
-                            trailBits: sl.oopTrailBits,
-                            roleBits: sl.oopRoleBits,
-                          });
-                          const resolvedOopName =
-                            oopDictHit?.roleName ||
-                            oopNativeHit?.roleName ||
-                            sl.outOfPossessionRole ||
-                            '';
-                          const validOop = getValidFm27RolesForSlot(oopPos, 'oop');
-                          return (
-                            <select
-                              aria-label={`Bind OOP Role for ${sl.playerName || oopPos}`}
-                              value={resolvedOopName}
-                              onChange={(e) => handleBindRole(sl, 'oop', e.target.value)}
-                              disabled={!oopCore}
-                              className="w-full min-h-[34px] rounded-md border border-slate-700 bg-slate-900 px-2 text-xs text-slate-100 focus:border-sky-500 focus:outline-none disabled:opacity-40"
-                            >
-                              <option value="">
-                                {resolvedOopName ? resolvedOopName : 'Select FM27 OOP Role…'}
-                              </option>
-                              {resolvedOopName &&
-                                !validOop.some((r) => r.name === resolvedOopName) && (
-                                  <option value={resolvedOopName}>{resolvedOopName}</option>
-                                )}
-                              {validOop.map((r) => (
-                                <option key={r.name} value={r.name}>
-                                  {r.name}
-                                </option>
-                              ))}
-                            </select>
-                          );
-                        },
-                      },
+                      ...buildPhaseRoleColumns({
+                        phase: 'ip',
+                        showTechnicalDetails,
+                        dict,
+                        onBindRole: handleBindRole,
+                      }),
+                      ...buildPhaseRoleColumns({
+                        phase: 'oop',
+                        showTechnicalDetails,
+                        dict,
+                        onBindRole: handleBindRole,
+                      }),
                     ] satisfies DataTableColumn<TacticSlotAssignment>[]
                   }
                 />

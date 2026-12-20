@@ -1041,4 +1041,76 @@ describe('R499 ShareReportModal per-report loading guards, shortlist fallback re
     assert.equal(financeLoads, 0);
     assert.equal(screen.queryByText(/Wage bill, wage budget, balance and runway/i), null);
   });
+
+  test('R618: season_recap dynamic import failure shows Retry banner without blocking Squad and recovers on Retry', async () => {
+    let recapAttempts = 0;
+    const loaders: Partial<ShareReportLoaders> = {
+      loadSeasonRecap: async () => {
+        recapAttempts += 1;
+        if (recapAttempts === 1) {
+          throw new Error('Season recap chunk failed');
+        }
+        return import('../utils/seasonRecapAwards');
+      },
+    };
+
+    render(
+      <ShareReportModal
+        isOpen
+        onClose={() => {}}
+        clubName="Ajax"
+        saveDate="18/05/2027"
+        players={makeComponentSquad()}
+        staff={[]}
+        matches={[makeMatch()]}
+        initialKind="season_recap"
+        loaders={loaders}
+      />,
+    );
+
+    await waitFor(() => {
+      assert.ok(screen.getByRole('alert'));
+      assert.ok(screen.getByText(/Could not load Season Recap report data/i));
+    });
+
+    const htmlBtn = screen.getByRole('button', {
+      name: /Export Season Recap HTML/i,
+    }) as HTMLButtonElement;
+    const mdBtn = screen.getByRole('button', {
+      name: /Export Season Recap Markdown/i,
+    }) as HTMLButtonElement;
+    assert.equal(htmlBtn.disabled, true);
+    assert.equal(mdBtn.disabled, true);
+    assert.equal(recapAttempts, 1);
+
+    // Switching to an unaffected tab remains instant and enabled
+    fireEvent.click(screen.getByRole('button', { name: 'Squad' }));
+    assert.equal(screen.queryByRole('alert'), null);
+    assert.equal(
+      (screen.getByRole('button', { name: /Download Squad CSV/i }) as HTMLButtonElement).disabled,
+      false,
+    );
+
+    // Switching back keeps error state until Retry is clicked
+    fireEvent.click(screen.getByRole('button', { name: 'Season Recap' }));
+    assert.ok(screen.getByRole('alert'));
+    assert.equal(recapAttempts, 1);
+
+    // Clicking Retry reloads season_recap and enables exports
+    fireEvent.click(screen.getByRole('button', { name: /Retry/i }));
+    await waitFor(() => {
+      assert.equal(screen.queryByRole('alert'), null);
+      assert.equal(
+        (screen.getByRole('button', { name: /Export Season Recap HTML/i }) as HTMLButtonElement)
+          .disabled,
+        false,
+      );
+      assert.equal(
+        (screen.getByRole('button', { name: /Export Season Recap Markdown/i }) as HTMLButtonElement)
+          .disabled,
+        false,
+      );
+    });
+    assert.equal(recapAttempts, 2);
+  });
 });
