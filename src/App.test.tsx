@@ -15,7 +15,8 @@ import {
   waitFor,
   type ComponentTestHarness,
 } from './test/domTestHarness';
-import App, { preloadCommandHubApp } from './App';
+import App, { preloadCommandHubApp, setCommandHubAppLoaderForTests } from './App';
+import { AppErrorBoundary } from './components/AppErrorBoundary';
 import { resetActivationFunnelStateForTests } from './utils/activationFunnel';
 import { buildShareSummary, encodeShareSummary } from './utils/shareSummary';
 import { initTelemetry, resetTelemetryStateForTests } from './utils/telemetry';
@@ -32,6 +33,7 @@ describe('R359 root entry App router', () => {
   });
 
   afterEach(() => {
+    setCommandHubAppLoaderForTests();
     harness.cleanup();
     resetActivationFunnelStateForTests();
     resetTelemetryStateForTests();
@@ -218,5 +220,62 @@ describe('R359 root entry App router', () => {
       await harness.flushMicrotasks(6);
     });
     assert.equal(captured.filter((e) => e.event === 'share_link_converted').length, 0);
+  });
+
+  test('R627: clicking Reload View in AppErrorBoundary retries and recovers after a failed CommandHubApp chunk load', async () => {
+    const originalConsoleError = console.error;
+    console.error = () => {};
+    const unhandledRejections: unknown[] = [];
+    const onUnhandledRejection = (reason: unknown) => {
+      unhandledRejections.push(reason);
+    };
+    process.on('unhandledRejection', onUnhandledRejection);
+
+    try {
+      let loadAttempts = 0;
+      const RecoveredHub = () => <div data-testid="recovered-command-hub">Hub recovered</div>;
+
+      setCommandHubAppLoaderForTests(async () => {
+        loadAttempts += 1;
+        if (loadAttempts === 1) {
+          throw new Error('Transient chunk load failure');
+        }
+        return {
+          default: RecoveredHub,
+          CommandHubApp: RecoveredHub,
+        } as unknown as typeof import('./CommandHubApp');
+      });
+
+      // Fire-and-forget preload with .catch(() => {}) must not emit unhandled rejections
+      void preloadCommandHubApp().catch(() => {});
+
+      render(
+        <AppErrorBoundary scopeLabel="FM27 Command Hub Shell" headingLevel={1}>
+          <App />
+        </AppErrorBoundary>,
+      );
+
+      // First load fails and triggers AppErrorBoundary fallback
+      const reloadButton = await screen.findByRole(
+        'button',
+        { name: 'Reload View' },
+        { timeout: 5000 },
+      );
+      assert.ok(reloadButton);
+      assert.equal(loadAttempts, 1);
+
+      // Clicking Reload View remounts App with a fresh lazy wrapper and retries the evicted loader
+      fireEvent.click(reloadButton);
+
+      const recovered = await screen.findByTestId('recovered-command-hub', {}, { timeout: 5000 });
+      assert.equal(recovered.textContent, 'Hub recovered');
+      assert.equal(loadAttempts, 2);
+
+      await harness.flushMicrotasks(4);
+      assert.deepEqual(unhandledRejections, []);
+    } finally {
+      process.off('unhandledRejection', onUnhandledRejection);
+      console.error = originalConsoleError;
+    }
   });
 });

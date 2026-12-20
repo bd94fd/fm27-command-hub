@@ -1,0 +1,96 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import { createLazyModuleLoader } from './lazyModuleCache';
+
+describe('R627: createLazyModuleLoader', () => {
+  test('deduplicates concurrent in-flight loads and caches resolved results', async () => {
+    let calls = 0;
+    let resolveLoad!: (value: { ok: boolean }) => void;
+    const loader = createLazyModuleLoader(() => {
+      calls += 1;
+      return new Promise<{ ok: boolean }>((resolve) => {
+        resolveLoad = resolve;
+      });
+    });
+
+    const p1 = loader.load();
+    const p2 = loader.load();
+    assert.equal(p1, p2);
+    assert.equal(calls, 1);
+
+    const resolved = { ok: true };
+    resolveLoad(resolved);
+    const [r1, r2] = await Promise.all([p1, p2]);
+    assert.equal(r1, resolved);
+    assert.equal(r2, resolved);
+
+    const r3 = await loader.load();
+    assert.equal(r3, resolved);
+    assert.equal(calls, 1);
+  });
+
+  test('evicts rejected promises and synchronous throws so subsequent retries succeed', async () => {
+    let attempt = 0;
+    const loader = createLazyModuleLoader(() => {
+      attempt += 1;
+      if (attempt === 1) {
+        return Promise.reject(new Error('Chunk fetch failed'));
+      }
+      if (attempt === 2) {
+        throw new Error('Sync loader throw');
+      }
+      return Promise.resolve('loaded-module');
+    });
+
+    await assert.rejects(() => loader.load(), /Chunk fetch failed/);
+    await assert.rejects(() => loader.load(), /Sync loader throw/);
+
+    const result = await loader.load();
+    assert.equal(result, 'loaded-module');
+    assert.equal(attempt, 3);
+
+    // Resolved value remains cached
+    assert.equal(await loader.load(), 'loaded-module');
+    assert.equal(attempt, 3);
+  });
+
+  test('uses promise-identity guard so a stale rejection never clears a newer load', async () => {
+    let rejectFirst!: (err: Error) => void;
+    let resolveSecond!: (val: string) => void;
+    let attempt = 0;
+
+    const loader = createLazyModuleLoader(() => {
+      attempt += 1;
+      if (attempt === 1) {
+        return new Promise<string>((_resolve, reject) => {
+          rejectFirst = reject;
+        });
+      }
+      return new Promise<string>((resolve) => {
+        resolveSecond = resolve;
+      });
+    });
+
+    const first = loader.load();
+    loader.reset();
+    const second = loader.load();
+    assert.notEqual(first, second);
+    assert.equal(attempt, 2);
+
+    rejectFirst(new Error('Stale network failure'));
+    await assert.rejects(() => first, /Stale network failure/);
+
+    // Newer in-flight promise must still be cached and returned on subsequent load() calls
+    assert.equal(loader.load(), second);
+
+    resolveSecond('fresh-module');
+    assert.equal(await second, 'fresh-module');
+    assert.equal(await loader.load(), 'fresh-module');
+    assert.equal(attempt, 2);
+  });
+});

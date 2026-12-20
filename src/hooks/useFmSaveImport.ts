@@ -3,9 +3,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useCallback, useRef } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import type { DeepJourneyReport } from '../services/saveCache';
 import type { DecodedFmSavePayload, HydratedSaveState } from '../utils/fmSaveHydrator';
+import { createLazyModuleLoader } from '../utils/lazyModuleCache';
 import type {
   ApplyDecodedSaveOptions,
   FmSaveImport,
@@ -26,11 +27,21 @@ export type {
   PreSyncBaseline,
 };
 
+const defaultLoadFmSaveImportRuntime = () => import('./fmSaveImportRuntime');
+
+export interface UseFmSaveImportOptions {
+  /** Optional test hook to override lazy loading of the save-import runtime module. */
+  loadRuntime?: () => Promise<typeof import('./fmSaveImportRuntime')>;
+}
+
 /**
  * Turns a decoded .fm payload into app state.
  * Defers loading the save-import controller runtime until a save is decoded.
  */
-export function useFmSaveImport(deps: FmSaveImportDeps): FmSaveImport {
+export function useFmSaveImport(
+  deps: FmSaveImportDeps,
+  options?: UseFmSaveImportOptions,
+): FmSaveImport {
   const depsRef = useRef(deps);
   depsRef.current = deps;
 
@@ -39,28 +50,30 @@ export function useFmSaveImport(deps: FmSaveImportDeps): FmSaveImport {
   const latestJourneyPromiseRef = deps.journeyPromiseRef ?? ownJourneyPromiseRef;
   const importEpochRef = useRef(0);
   const controllerRef = useRef<FmSaveImport | null>(null);
-  const controllerPromiseRef = useRef<Promise<FmSaveImport> | null>(null);
+  const loadRuntimeRef = useRef(options?.loadRuntime ?? defaultLoadFmSaveImportRuntime);
+  loadRuntimeRef.current = options?.loadRuntime ?? defaultLoadFmSaveImportRuntime;
+
+  const [controllerLoader] = useState(() =>
+    createLazyModuleLoader(() =>
+      loadRuntimeRef.current().then(({ createFmSaveImportController }) => {
+        const controller = createFmSaveImportController(
+          depsRef,
+          preSyncBaselineRef,
+          latestJourneyPromiseRef,
+          importEpochRef,
+        );
+        controllerRef.current = controller;
+        return controller;
+      }),
+    ),
+  );
 
   const ensureController = useCallback(() => {
     if (controllerRef.current) {
       return Promise.resolve(controllerRef.current);
     }
-    if (!controllerPromiseRef.current) {
-      controllerPromiseRef.current = import('./fmSaveImportRuntime').then(
-        ({ createFmSaveImportController }) => {
-          const controller = createFmSaveImportController(
-            depsRef,
-            preSyncBaselineRef,
-            latestJourneyPromiseRef,
-            importEpochRef,
-          );
-          controllerRef.current = controller;
-          return controller;
-        },
-      );
-    }
-    return controllerPromiseRef.current;
-  }, [latestJourneyPromiseRef]);
+    return controllerLoader.load();
+  }, [controllerLoader]);
 
   const applyDecodedSave = useCallback(
     async (

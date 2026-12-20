@@ -602,7 +602,10 @@ describe('server routes & JSON 404', () => {
     // Pack 2 checks
     const viteConfigSrc = fs.readFileSync(path.resolve(process.cwd(), 'vite.config.ts'), 'utf8');
     assert.match(viteConfigSrc, /VitePWA\(/);
-    assert.match(viteConfigSrc, /navigateFallbackDenylist:\s*\[\s*\/\^\\\/api\\\/\/\s*\]/);
+    const denylistMatch = viteConfigSrc.match(/navigateFallbackDenylist:\s*\[([\s\S]*?)\]/);
+    assert.ok(denylistMatch, 'vite.config.ts must configure navigateFallbackDenylist');
+    assert.match(denylistMatch[1], /\/\^\\\/api\\\//);
+    assert.match(denylistMatch[1], /\/\\\.csv\$\/i/);
 
     const companionSrc = fs.readFileSync(
       path.resolve(process.cwd(), 'src/components/MatchdayCompanionView.tsx'),
