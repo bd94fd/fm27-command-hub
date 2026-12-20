@@ -1207,11 +1207,11 @@ describe('telemetry', () => {
     assert.equal(capturedOptions.beforeSend(throwingEvent), null);
   });
 
-  test('R629: PostHog before_send drops $exception, scrubs all 6 known URL/referrer keys and dynamic *url*/*referrer* query/hash properties, and fails closed', async () => {
+  test('R630: PostHog before_send drops $exception, scrubs all 6 known URL/referrer keys and dynamic *url*/*referrer* query/hash properties, and fails closed', async () => {
     let capturedOptions: PostHogInitOptions | undefined;
 
     await initTelemetry(
-      { posthogKey: 'phc_r629_posthog_key' },
+      { posthogKey: 'phc_r630_posthog_key' },
       {
         loadPostHog: async () => ({
           init: (_key, options) => {
@@ -1284,7 +1284,7 @@ describe('telemetry', () => {
     assert.equal(capturedOptions.before_send(poisonedEvent), null);
   });
 
-  test('R629: Sentry beforeSend drops events during ?share= sessions, deletes request.query_string, and scrubs breadcrumb URL fields', async () => {
+  test('R630: Sentry beforeSend drops events during ?share= sessions, deletes request.query_string, and scrubs breadcrumb URL fields', async () => {
     let capturedOptions: SentryInitOptions | undefined;
     const mockLocation = { pathname: '/hub', search: '?share=eyJ2IjoxLCJjbHViIjoiQXJzZW5hbCJ9' };
 

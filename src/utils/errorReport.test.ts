@@ -61,7 +61,7 @@ describe('error report redaction', () => {
     assert.match(redacted, /<save-file>/);
   });
 
-  it('R629: redacts ?share= query values and long base64url blobs with - and _ without over-redacting normal text', () => {
+  it('R630: redacts ?share= query values and long base64url blobs with - and _ without over-redacting normal text', () => {
     const base64UrlShareToken =
       'eyJ2IjoyLCJtb2RlIjoiY2x1YiIsImNsdWIiOiJLVlZfWmVsemF0ZS1GQyJ9_abc-123';
     const longBase64UrlBlob = `-${'AbCdEf_0123-4567_89'.repeat(12)}-`;

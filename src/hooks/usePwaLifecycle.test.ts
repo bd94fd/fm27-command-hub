@@ -594,7 +594,7 @@ test('R626: usePwaLifecycle honors persisted fm27_pwa_install_dismissed_v1 durin
   assert.equal(env.window.localStorage.getItem(PWA_INSTALL_DISMISSED_KEY), '1');
 });
 
-test('R629: registerAppServiceWorker skips non-prod/unsupported environments and swallows registration rejections without unhandledrejection or captureException', async (t) => {
+test('R630: registerAppServiceWorker skips non-prod/unsupported environments and swallows registration rejections without unhandledrejection or captureException', async (t) => {
   const env = createDomTestEnv({ onLine: true });
   t.after(env.cleanup);
 
@@ -698,7 +698,7 @@ test('R629: registerAppServiceWorker skips non-prod/unsupported environments and
   assert.deepEqual(sentryExceptions, []);
 });
 
-test('R629: usePwaLifecycle handles rejected explicit registration safely and attaches update listeners when registration resolves', async (t) => {
+test('R630: usePwaLifecycle handles rejected explicit registration safely and attaches update listeners when registration resolves', async (t) => {
   const env = createDomTestEnv({ onLine: true });
   t.after(env.cleanup);
 
