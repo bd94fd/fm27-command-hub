@@ -260,16 +260,20 @@ test('auto-merge workflow safely squash-merges verified non-draft same-repo PRs 
     'gh pr merge "$PR_NUMBER" --repo "$REPO" --auto --squash --match-head-commit "$HEAD_SHA"';
   const mergeCmd =
     'gh pr merge "$PR_NUMBER" --repo "$REPO" --squash --match-head-commit "$HEAD_SHA"';
+  const helperDef = 'dispatch_post_merge_workflows() {';
+  const helperCall = 'dispatch_post_merge_workflows ';
   const dispatchCmd = 'gh workflow run ci.yml --repo "$REPO" --ref main';
+  const filesApiCmd = 'gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/files"';
   const posthogDispatchCmd =
     'gh workflow run posthog-dashboard-sync.yml --repo "$REPO" --ref main -f dry_run=false';
+  const cacheCleanupDispatchCmd =
+    'gh workflow run cache-cleanup.yml --repo "$REPO" --ref main -f pr_number="$PR_NUMBER"';
   const viewIndex = runBlock.indexOf(viewCmd);
   const autoMergeIndex = runBlock.indexOf(autoMergeCmd);
   const mergeIndex = runBlock.indexOf(mergeCmd);
-  const dispatchIndex = runBlock.indexOf(dispatchCmd);
-  const lastDispatchIndex = runBlock.lastIndexOf(dispatchCmd);
-  const posthogDispatchIndex = runBlock.indexOf(posthogDispatchCmd);
-  const lastPosthogDispatchIndex = runBlock.lastIndexOf(posthogDispatchCmd);
+  const helperDefIndex = runBlock.indexOf(helperDef);
+  const firstHelperCallIndex = runBlock.indexOf(helperCall);
+  const lastHelperCallIndex = runBlock.lastIndexOf(helperCall);
   assert.ok(
     viewIndex !== -1,
     'auto-merge.yml must inspect mergeable, mergeStateStatus, and headRefOid via gh pr view',
@@ -287,21 +291,45 @@ test('auto-merge workflow safely squash-merges verified non-draft same-repo PRs 
     'auto-merge.yml must check mergeability before attempting --auto merge and direct fallback',
   );
   assert.ok(
-    dispatchIndex !== -1,
+    helperDefIndex !== -1,
+    'auto-merge.yml must define a shared dispatch_post_merge_workflows helper',
+  );
+  assert.ok(
+    firstHelperCallIndex > autoMergeIndex && lastHelperCallIndex > mergeIndex,
+    'auto-merge.yml must invoke dispatch_post_merge_workflows only after immediate --auto merge confirmation or direct gh pr merge succeeds',
+  );
+  assert.ok(
+    runBlock.includes(dispatchCmd),
     'auto-merge.yml must dispatch ci.yml on main after automated merges complete',
   );
   assert.ok(
-    dispatchIndex > autoMergeIndex && lastDispatchIndex > mergeIndex,
-    'auto-merge.yml must dispatch ci.yml only after immediate --auto merge confirmation or direct gh pr merge succeeds',
+    runBlock.includes(filesApiCmd),
+    'auto-merge.yml must query changed PR files with gh api --paginate before dispatching posthog-dashboard-sync.yml',
   );
   assert.ok(
-    posthogDispatchIndex !== -1,
-    'auto-merge.yml must dispatch posthog-dashboard-sync.yml on main with dry_run=false after automated merges complete',
+    runBlock.includes(posthogDispatchCmd),
+    'auto-merge.yml must dispatch posthog-dashboard-sync.yml on main with dry_run=false when watched files change',
   );
   assert.ok(
-    posthogDispatchIndex > dispatchIndex && lastPosthogDispatchIndex > lastDispatchIndex,
-    'auto-merge.yml must dispatch posthog-dashboard-sync.yml alongside ci.yml on both immediate --auto merge and direct squash-merge fallback paths',
+    runBlock.includes(cacheCleanupDispatchCmd),
+    'auto-merge.yml must dispatch cache-cleanup.yml on main with pr_number after automated merges complete',
   );
+
+  // Path-filter parity between posthog-dashboard-sync.yml and auto-merge.yml
+  const posthogWorkflow = loadYaml(read('.github/workflows/posthog-dashboard-sync.yml')) as {
+    on?: { push?: { paths?: string[] } };
+  };
+  const watchedPosthogPaths = posthogWorkflow.on?.push?.paths ?? [];
+  assert.ok(
+    watchedPosthogPaths.length >= 4,
+    'posthog-dashboard-sync.yml must declare its watched on.push.paths allowlist',
+  );
+  for (const watchedPath of watchedPosthogPaths) {
+    assert.ok(
+      runBlock.includes(watchedPath),
+      `auto-merge.yml must check watched PostHog path "${watchedPath}" from posthog-dashboard-sync.yml`,
+    );
+  }
   assert.doesNotMatch(
     runBlock,
     /gh pr update-branch/,
@@ -309,7 +337,7 @@ test('auto-merge workflow safely squash-merges verified non-draft same-repo PRs 
   );
 });
 
-test('auto-merge workflow script handles mergeability polling, conflicts, Merge Queue enqueue, direct fallback, head changes, and blocked PRs', () => {
+test('auto-merge workflow script handles mergeability polling, conflicts, Merge Queue enqueue, direct fallback, head changes, blocked PRs, and post-merge dispatches', () => {
   const workflow = read('.github/workflows/auto-merge.yml');
   const runBlockMatch = workflow.match(/run:\s*\|\n([\s\S]*)$/);
   assert.ok(runBlockMatch, 'auto-merge.yml must define a run script block');
@@ -326,6 +354,10 @@ test('auto-merge workflow script handles mergeability polling, conflicts, Merge 
     allowAutoMerge?: boolean;
     autoMergeExitCode?: number;
     postAutoMergeState?: string;
+    changedFiles?: string[];
+    filesApiExitCode?: number;
+    posthogDispatchExitCode?: number;
+    cacheCleanupDispatchExitCode?: number;
   }) {
     const tempRoot = mkdtempSync(path.join(tmpdir(), 'fm27-auto-merge-'));
     try {
@@ -335,8 +367,13 @@ test('auto-merge workflow script handles mergeability polling, conflicts, Merge 
       const summaryFile = path.join(tempRoot, 'step-summary.md');
       const counterFile = path.join(tempRoot, 'view-count');
       const viewsFile = path.join(tempRoot, 'views.json');
+      const filesFile = path.join(tempRoot, 'pr-files.json');
       writeFileSync(counterFile, '0');
       writeFileSync(viewsFile, JSON.stringify(options.views));
+      writeFileSync(
+        filesFile,
+        JSON.stringify((options.changedFiles ?? ['src/App.tsx']).map((filename) => ({ filename }))),
+      );
       writeFileSync(summaryFile, '');
       writeFileSync(logFile, '');
 
@@ -345,6 +382,13 @@ set -euo pipefail
 printf '%s\\n' "$*" >> "${logFile}"
 if [ "$1" = "api" ] && [ "\${2:-}" = "repos/${REPO}" ]; then
   echo "${options.allowAutoMerge ? 'true' : 'false'}"
+  exit 0
+fi
+if [ "$1" = "api" ] && [[ " $* " == *" repos/${REPO}/pulls/605/files"* ]]; then
+  if [ "${options.filesApiExitCode ?? 0}" -ne 0 ]; then
+    exit ${options.filesApiExitCode ?? 0}
+  fi
+  cat "${filesFile}"
   exit 0
 fi
 if [ "$1" = "api" ]; then
@@ -366,6 +410,12 @@ if [ "$1" = "pr" ] && [ "$2" = "view" ]; then
 fi
 if [ "$1" = "pr" ] && [ "$2" = "merge" ] && [[ " $* " == *" --auto "* ]]; then
   exit ${options.autoMergeExitCode ?? 0}
+fi
+if [ "$1" = "workflow" ] && [ "$2" = "run" ] && [ "$3" = "posthog-dashboard-sync.yml" ]; then
+  exit ${options.posthogDispatchExitCode ?? 0}
+fi
+if [ "$1" = "workflow" ] && [ "$2" = "run" ] && [ "$3" = "cache-cleanup.yml" ]; then
+  exit ${options.cacheCleanupDispatchExitCode ?? 0}
 fi
 exit 0
 `;
@@ -396,9 +446,10 @@ exit 0
     }
   }
 
-  // 1. Transient UNKNOWN -> MERGEABLE + CLEAN (allow_auto_merge=false) falls back to direct merge + CI dispatch
+  // 1. Transient UNKNOWN -> MERGEABLE + CLEAN (allow_auto_merge=false, unrelated PR) falls back to direct merge + CI + cache-cleanup, skips PostHog sync
   const cleanAfterPoll = runScenario({
     allowAutoMerge: false,
+    changedFiles: ['src/App.tsx'],
     views: [
       { mergeable: 'UNKNOWN', mergeStateStatus: 'UNKNOWN', headRefOid: HEAD_SHA },
       { mergeable: 'MERGEABLE', mergeStateStatus: 'UNKNOWN', headRefOid: HEAD_SHA },
@@ -418,13 +469,21 @@ exit 0
     'clean PR direct fallback must dispatch ci.yml on main',
   );
   assert.ok(
-    cleanAfterPoll.ghCalls.includes(
-      `workflow run posthog-dashboard-sync.yml --repo ${REPO} --ref main -f dry_run=false`,
+    !cleanAfterPoll.ghCalls.some((call) =>
+      call.startsWith('workflow run posthog-dashboard-sync.yml'),
     ),
-    'clean PR direct fallback must dispatch posthog-dashboard-sync.yml with dry_run=false on main',
+    'unrelated PR direct fallback must skip posthog-dashboard-sync.yml dispatch',
   );
+  assert.ok(
+    cleanAfterPoll.ghCalls.includes(
+      `workflow run cache-cleanup.yml --repo ${REPO} --ref main -f pr_number=605`,
+    ),
+    'clean PR direct fallback must dispatch cache-cleanup.yml with pr_number=605',
+  );
+  assert.match(cleanAfterPoll.summary, /skipped .*posthog-dashboard-sync\.yml/);
+  assert.match(cleanAfterPoll.summary, /dispatched .*cache-cleanup\.yml/);
 
-  // 2. CONFLICTING / DIRTY emits notice, writes step summary, exits 0 without merging
+  // 2. CONFLICTING / DIRTY emits notice, writes step summary, exits 0 without merging or dispatching
   const conflicting = runScenario({
     views: [{ mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY', headRefOid: HEAD_SHA }],
   });
@@ -435,8 +494,12 @@ exit 0
     !conflicting.ghCalls.some((call) => call.startsWith('pr merge')),
     'conflicting PR must not call gh pr merge',
   );
+  assert.ok(
+    !conflicting.ghCalls.some((call) => call.startsWith('workflow run')),
+    'conflicting PR must not dispatch any post-merge workflow',
+  );
 
-  // 3. allow_auto_merge=true enqueues CLEAN or BEHIND PR via --auto --squash and skips manual ci.yml dispatch
+  // 3. allow_auto_merge=true enqueues CLEAN or BEHIND PR via --auto --squash and skips all post-merge dispatches
   const queuedBehind = runScenario({
     allowAutoMerge: true,
     views: [{ mergeable: 'MERGEABLE', mergeStateStatus: 'BEHIND', headRefOid: HEAD_SHA }],
@@ -458,11 +521,16 @@ exit 0
     ),
     'Merge Queue enqueue must skip premature posthog-dashboard-sync.yml dispatch',
   );
+  assert.ok(
+    !queuedBehind.ghCalls.some((call) => call.startsWith('workflow run cache-cleanup.yml')),
+    'Merge Queue enqueue must skip premature cache-cleanup.yml dispatch',
+  );
 
-  // 3b. allow_auto_merge=true with immediate MERGED confirmation dispatches both ci.yml and posthog-dashboard-sync.yml
+  // 3b. allow_auto_merge=true with immediate MERGED confirmation (unrelated PR) dispatches ci.yml + cache-cleanup.yml and skips PostHog sync
   const mergedImmediately = runScenario({
     allowAutoMerge: true,
     postAutoMergeState: 'MERGED',
+    changedFiles: ['README.md'],
     views: [{ mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', headRefOid: HEAD_SHA }],
   });
   assert.equal(mergedImmediately.result.status, 0, mergedImmediately.result.stderr);
@@ -471,16 +539,23 @@ exit 0
     'immediate --auto merge must dispatch ci.yml on main',
   );
   assert.ok(
-    mergedImmediately.ghCalls.includes(
-      `workflow run posthog-dashboard-sync.yml --repo ${REPO} --ref main -f dry_run=false`,
+    !mergedImmediately.ghCalls.some((call) =>
+      call.startsWith('workflow run posthog-dashboard-sync.yml'),
     ),
-    'immediate --auto merge must dispatch posthog-dashboard-sync.yml with dry_run=false on main',
+    'immediate --auto merge for unrelated PR must skip posthog-dashboard-sync.yml',
+  );
+  assert.ok(
+    mergedImmediately.ghCalls.includes(
+      `workflow run cache-cleanup.yml --repo ${REPO} --ref main -f pr_number=605`,
+    ),
+    'immediate --auto merge must dispatch cache-cleanup.yml with pr_number=605',
   );
 
   // 4. allow_auto_merge=true where --auto fails (e.g. clean PR before Merge Queue enabled) falls back to direct merge
   const autoFallbackToDirect = runScenario({
     allowAutoMerge: true,
     autoMergeExitCode: 1,
+    changedFiles: ['src/utils/telemetry.ts'],
     views: [{ mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', headRefOid: HEAD_SHA }],
   });
   assert.equal(autoFallbackToDirect.result.status, 0, autoFallbackToDirect.result.stderr);
@@ -495,10 +570,16 @@ exit 0
     'direct squash merge fallback must dispatch ci.yml on main',
   );
   assert.ok(
-    autoFallbackToDirect.ghCalls.includes(
-      `workflow run posthog-dashboard-sync.yml --repo ${REPO} --ref main -f dry_run=false`,
+    !autoFallbackToDirect.ghCalls.some((call) =>
+      call.startsWith('workflow run posthog-dashboard-sync.yml'),
     ),
-    'direct squash merge fallback must dispatch posthog-dashboard-sync.yml with dry_run=false on main',
+    'direct squash merge fallback for unrelated PR must skip posthog-dashboard-sync.yml',
+  );
+  assert.ok(
+    autoFallbackToDirect.ghCalls.includes(
+      `workflow run cache-cleanup.yml --repo ${REPO} --ref main -f pr_number=605`,
+    ),
+    'direct squash merge fallback must dispatch cache-cleanup.yml with pr_number=605',
   );
 
   // 4b. allow_auto_merge=false with BEHIND PR skips cleanly with notice and summary
@@ -512,6 +593,10 @@ exit 0
   assert.ok(
     !behindNoAutoMerge.ghCalls.some((call) => call.startsWith('pr merge')),
     'BEHIND PR without allow_auto_merge must not call gh pr merge',
+  );
+  assert.ok(
+    !behindNoAutoMerge.ghCalls.some((call) => call.startsWith('workflow run')),
+    'BEHIND PR without allow_auto_merge must not dispatch workflows',
   );
 
   // 5. Head commit replaced during polling exits 0 with notice without merging
@@ -557,6 +642,319 @@ exit 0
     !blocked.ghCalls.some((call) => call.startsWith('pr merge')),
     'blocked PR must not call gh pr merge',
   );
+
+  // 8-11. Post-merge path gating, fail-open file lookup, and non-fatal dispatch error isolation across BOTH merge paths
+  const mergePaths = [
+    {
+      label: 'immediate --auto merge',
+      allowAutoMerge: true,
+      postAutoMergeState: 'MERGED',
+    },
+    {
+      label: 'direct squash-merge fallback',
+      allowAutoMerge: false,
+      postAutoMergeState: undefined,
+    },
+  ];
+
+  for (const mergePath of mergePaths) {
+    // 8. Matching PostHog watched file dispatches ci.yml, posthog-dashboard-sync.yml, and cache-cleanup.yml
+    const matchedPosthog = runScenario({
+      allowAutoMerge: mergePath.allowAutoMerge,
+      postAutoMergeState: mergePath.postAutoMergeState,
+      changedFiles: ['src/App.tsx', 'config/posthog-dashboards.json'],
+      views: [{ mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', headRefOid: HEAD_SHA }],
+    });
+    assert.equal(matchedPosthog.result.status, 0, matchedPosthog.result.stderr);
+    assert.ok(
+      matchedPosthog.ghCalls.includes(`workflow run ci.yml --repo ${REPO} --ref main`),
+      `${mergePath.label}: matching PostHog PR must dispatch ci.yml`,
+    );
+    assert.ok(
+      matchedPosthog.ghCalls.includes(
+        `workflow run posthog-dashboard-sync.yml --repo ${REPO} --ref main -f dry_run=false`,
+      ),
+      `${mergePath.label}: matching PostHog PR must dispatch posthog-dashboard-sync.yml`,
+    );
+    assert.ok(
+      matchedPosthog.ghCalls.includes(
+        `workflow run cache-cleanup.yml --repo ${REPO} --ref main -f pr_number=605`,
+      ),
+      `${mergePath.label}: matching PostHog PR must dispatch cache-cleanup.yml`,
+    );
+    assert.match(matchedPosthog.summary, /config\/posthog-dashboards\.json/);
+
+    // 9. Changed-files API failure fails open with ::warning:: and still dispatches posthog-dashboard-sync.yml + cache-cleanup.yml
+    const filesApiError = runScenario({
+      allowAutoMerge: mergePath.allowAutoMerge,
+      postAutoMergeState: mergePath.postAutoMergeState,
+      filesApiExitCode: 1,
+      views: [{ mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', headRefOid: HEAD_SHA }],
+    });
+    assert.equal(filesApiError.result.status, 0, filesApiError.result.stderr);
+    assert.match(filesApiError.result.stdout, /::warning::.*Failed to fetch changed files/);
+    assert.ok(
+      filesApiError.ghCalls.includes(
+        `workflow run posthog-dashboard-sync.yml --repo ${REPO} --ref main -f dry_run=false`,
+      ),
+      `${mergePath.label}: changed-files API error must fail open and dispatch posthog-dashboard-sync.yml`,
+    );
+    assert.ok(
+      filesApiError.ghCalls.includes(
+        `workflow run cache-cleanup.yml --repo ${REPO} --ref main -f pr_number=605`,
+      ),
+      `${mergePath.label}: changed-files API error must still dispatch cache-cleanup.yml`,
+    );
+
+    // 10. Non-fatal posthog-dashboard-sync.yml dispatch failure emits ::warning::, continues to cache-cleanup.yml, and exits 0
+    const posthogDispatchFailed = runScenario({
+      allowAutoMerge: mergePath.allowAutoMerge,
+      postAutoMergeState: mergePath.postAutoMergeState,
+      changedFiles: ['.github/workflows/posthog-dashboard-sync.yml'],
+      posthogDispatchExitCode: 1,
+      views: [{ mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', headRefOid: HEAD_SHA }],
+    });
+    assert.equal(posthogDispatchFailed.result.status, 0, posthogDispatchFailed.result.stderr);
+    assert.match(
+      posthogDispatchFailed.result.stdout,
+      /::warning::.*Failed to dispatch posthog-dashboard-sync\.yml/,
+    );
+    assert.match(posthogDispatchFailed.summary, /failed to dispatch .*posthog-dashboard-sync\.yml/);
+    assert.ok(
+      posthogDispatchFailed.ghCalls.includes(
+        `workflow run cache-cleanup.yml --repo ${REPO} --ref main -f pr_number=605`,
+      ),
+      `${mergePath.label}: PostHog dispatch failure must not prevent cache-cleanup.yml dispatch`,
+    );
+
+    // 11. Non-fatal cache-cleanup.yml dispatch failure emits ::warning::, records summary, and exits 0
+    const cacheCleanupFailed = runScenario({
+      allowAutoMerge: mergePath.allowAutoMerge,
+      postAutoMergeState: mergePath.postAutoMergeState,
+      changedFiles: ['src/App.tsx'],
+      cacheCleanupDispatchExitCode: 1,
+      views: [{ mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', headRefOid: HEAD_SHA }],
+    });
+    assert.equal(cacheCleanupFailed.result.status, 0, cacheCleanupFailed.result.stderr);
+    assert.match(
+      cacheCleanupFailed.result.stdout,
+      /::warning::.*Failed to dispatch cache-cleanup\.yml/,
+    );
+    assert.match(cacheCleanupFailed.summary, /failed to dispatch .*cache-cleanup\.yml/);
+  }
+});
+
+test('cache-cleanup workflow validates targeted pr_number dispatches and preserves daily sweep guardrails', () => {
+  const rawWorkflow = read('.github/workflows/cache-cleanup.yml');
+  const workflow = loadYaml(rawWorkflow) as {
+    on?: {
+      pull_request?: { types?: string[] };
+      schedule?: Array<{ cron?: string }>;
+      workflow_dispatch?: {
+        inputs?: {
+          pr_number?: {
+            required?: boolean;
+            type?: string;
+            default?: string;
+          };
+        };
+      };
+    };
+    concurrency?: { group?: string; 'cancel-in-progress'?: boolean };
+    jobs?: {
+      cleanup?: {
+        steps?: Array<{ name?: string; if?: string; run?: string }>;
+      };
+    };
+  };
+
+  assert.ok(
+    workflow.on?.pull_request?.types?.includes('closed'),
+    'cache-cleanup.yml must keep pull_request closed trigger',
+  );
+  assert.equal(
+    workflow.on?.schedule?.[0]?.cron,
+    '17 3 * * *',
+    'cache-cleanup.yml must preserve daily 17 3 * * * cron schedule',
+  );
+  const prNumberInput = workflow.on?.workflow_dispatch?.inputs?.pr_number;
+  assert.ok(prNumberInput, 'cache-cleanup.yml must declare workflow_dispatch input pr_number');
+  assert.equal(prNumberInput.required, false, 'pr_number input must be optional');
+  assert.equal(prNumberInput.type, 'string', 'pr_number input must have type string');
+  assert.equal(prNumberInput.default, '', 'pr_number input must default to empty string');
+  assert.equal(
+    workflow.concurrency?.group,
+    'cache-cleanup',
+    'cache-cleanup.yml must preserve concurrency group cache-cleanup',
+  );
+  assert.equal(
+    workflow.concurrency?.['cancel-in-progress'],
+    false,
+    'cache-cleanup.yml must keep cancel-in-progress: false',
+  );
+  assert.doesNotMatch(rawWorkflow, /actions\/checkout/, 'cache-cleanup.yml must not checkout code');
+
+  const steps = workflow.jobs?.cleanup?.steps ?? [];
+  const targetedStep = steps.find(
+    (step) => step.name === 'Delete closed pull request Actions caches',
+  );
+  const sweepStep = steps.find(
+    (step) => step.name === 'Sweep stale closed pull request Actions caches',
+  );
+  assert.ok(targetedStep?.run, 'cache-cleanup.yml must define targeted deletion step');
+  assert.ok(sweepStep?.run, 'cache-cleanup.yml must define full sweep step');
+  assert.doesNotMatch(
+    targetedStep.run,
+    /\$\{\{/,
+    'targeted cleanup run script must not interpolate GitHub expressions directly',
+  );
+  assert.doesNotMatch(
+    sweepStep.run,
+    /\$\{\{/,
+    'sweep cleanup run script must not interpolate GitHub expressions directly',
+  );
+  assert.match(
+    targetedStep.if ?? '',
+    /github\.event_name == 'pull_request' \|\| \(github\.event_name == 'workflow_dispatch' && inputs\.pr_number != ''\)/,
+    'targeted cleanup step must run on pull_request or workflow_dispatch with non-empty pr_number',
+  );
+  assert.match(
+    sweepStep.if ?? '',
+    /github\.event_name == 'schedule' \|\| \(github\.event_name == 'workflow_dispatch' && inputs\.pr_number == ''\)/,
+    'full sweep step must run on schedule or workflow_dispatch with empty pr_number',
+  );
+
+  const REPO = 'bd94fd/fm27-command-hub';
+  const targetedRunScript = targetedStep.run;
+
+  function runTargetedCleanup(options: {
+    eventName: 'workflow_dispatch' | 'pull_request';
+    prNumber: string;
+    prState?: string;
+    cacheIds?: string[];
+  }) {
+    const tempRoot = mkdtempSync(path.join(tmpdir(), 'fm27-cache-cleanup-'));
+    try {
+      const binDir = path.join(tempRoot, 'bin');
+      mkdirSync(binDir, { recursive: true });
+      const logFile = path.join(tempRoot, 'gh.log');
+      const summaryFile = path.join(tempRoot, 'step-summary.md');
+      writeFileSync(logFile, '');
+      writeFileSync(summaryFile, '');
+
+      const cacheIdsOutput = (options.cacheIds ?? []).join('\n');
+      const fakeGh = `#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\\n' "$*" >> "${logFile}"
+if [ "$1" = "api" ] && [ "\${2:-}" = "repos/${REPO}/pulls/${options.prNumber}" ]; then
+  echo "${options.prState ?? 'unknown'}"
+  exit 0
+fi
+if [ "$1" = "api" ] && [ "\${2:-}" = "--paginate" ]; then
+  printf '%s\\n' "${cacheIdsOutput}"
+  exit 0
+fi
+if [ "$1" = "api" ] && [ "\${2:-}" = "--method" ] && [ "\${3:-}" = "DELETE" ]; then
+  exit 0
+fi
+exit 0
+`;
+      writeFileSync(path.join(binDir, 'gh'), fakeGh, { mode: 0o755 });
+
+      const result = spawnSync('bash', ['-c', targetedRunScript], {
+        env: {
+          ...process.env,
+          PATH: `${binDir}:${process.env.PATH ?? ''}`,
+          REPO,
+          EVENT_NAME: options.eventName,
+          PR_NUMBER: options.prNumber,
+          GITHUB_STEP_SUMMARY: summaryFile,
+        },
+        encoding: 'utf8',
+      });
+
+      const ghCalls = readFileSync(logFile, 'utf8')
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean);
+      const summary = readFileSync(summaryFile, 'utf8');
+      return { result, ghCalls, summary };
+    } finally {
+      rmSync(tempRoot, { recursive: true, force: true });
+    }
+  }
+
+  // 1. Non-numeric pr_number is rejected safely without calling GitHub API
+  for (const invalidPr of ['abc', '805/../main', ' 805 ']) {
+    const invalidRun = runTargetedCleanup({
+      eventName: 'workflow_dispatch',
+      prNumber: invalidPr,
+    });
+    assert.equal(invalidRun.result.status, 0, invalidRun.result.stderr);
+    assert.match(invalidRun.result.stdout, /::warning::.*invalid pr_number/);
+    assert.equal(
+      invalidRun.ghCalls.length,
+      0,
+      `invalid pr_number "${invalidPr}" must not invoke gh api`,
+    );
+    assert.match(invalidRun.summary, /skipped \(invalid `pr_number`/);
+  }
+
+  // 2. Open PR on workflow_dispatch is rejected safely without deleting caches
+  const openPrRun = runTargetedCleanup({
+    eventName: 'workflow_dispatch',
+    prNumber: '805',
+    prState: 'open',
+    cacheIds: ['12455729534'],
+  });
+  assert.equal(openPrRun.result.status, 0, openPrRun.result.stderr);
+  assert.match(openPrRun.result.stdout, /::warning::.*not confirmed closed/);
+  assert.ok(
+    !openPrRun.ghCalls.some((call) => call.includes('--method DELETE')),
+    'open PR must never delete caches',
+  );
+  assert.ok(
+    !openPrRun.ghCalls.some((call) => call.includes('actions/caches')),
+    'open PR must not query or delete caches',
+  );
+
+  // 3. Closed PR on workflow_dispatch verifies state and deletes only refs/pull/805/merge caches
+  const closedPrRun = runTargetedCleanup({
+    eventName: 'workflow_dispatch',
+    prNumber: '805',
+    prState: 'closed',
+    cacheIds: ['12455729534', '12455729535'],
+  });
+  assert.equal(closedPrRun.result.status, 0, closedPrRun.result.stderr);
+  assert.ok(
+    closedPrRun.ghCalls.some((call) => call.includes(`repos/${REPO}/pulls/805`)),
+    'workflow_dispatch targeted cleanup must verify PR state before deleting caches',
+  );
+  assert.ok(
+    closedPrRun.ghCalls.some((call) =>
+      call.includes(`repos/${REPO}/actions/caches?ref=refs/pull/805/merge&per_page=100`),
+    ),
+    'closed PR cleanup must scope cache lookup strictly to refs/pull/805/merge',
+  );
+  assert.ok(
+    closedPrRun.ghCalls.includes(`api --method DELETE repos/${REPO}/actions/caches/12455729534`) &&
+      closedPrRun.ghCalls.includes(`api --method DELETE repos/${REPO}/actions/caches/12455729535`),
+    'closed PR cleanup must delete all caches for refs/pull/805/merge',
+  );
+  assert.match(closedPrRun.summary, /Deleted caches: 2/);
+
+  // 4. Native pull_request closed event deletes caches for refs/pull/805/merge directly
+  const prCloseRun = runTargetedCleanup({
+    eventName: 'pull_request',
+    prNumber: '805',
+    cacheIds: ['12455729534'],
+  });
+  assert.equal(prCloseRun.result.status, 0, prCloseRun.result.stderr);
+  assert.ok(
+    prCloseRun.ghCalls.includes(`api --method DELETE repos/${REPO}/actions/caches/12455729534`),
+    'pull_request closed event must delete PR caches',
+  );
+  assert.match(prCloseRun.summary, /Cache cleanup summary \(`pull_request`\)/);
 });
 
 test('vercel.json restricts automatic Git deployments to main only and codifies installCommand and ignoreCommand', () => {

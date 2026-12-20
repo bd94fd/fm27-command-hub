@@ -6,6 +6,12 @@ on:
   schedule:
     - cron: '17 3 * * *'
   workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Optional closed pull request number for targeted cache cleanup (leave empty for full stale-PR sweep)
+        required: false
+        type: string
+        default: ''
 
 permissions:
   actions: write
@@ -27,14 +33,47 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Delete closed pull request Actions caches
-        if: ${{ github.event_name == 'pull_request' }}
+        if: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.pr_number != '') }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event_name == 'pull_request' && github.event.pull_request.number || inputs.pr_number }}
         run: |
           set -euo pipefail
+          if ! [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]; then
+            msg="Skipping targeted cache cleanup: invalid pr_number '${PR_NUMBER}' (must contain digits only)."
+            echo "::warning::${msg}"
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              {
+                echo "### Cache cleanup summary (\`${EVENT_NAME}\`)"
+                echo ""
+                echo "- Status: skipped (invalid \`pr_number\`: must contain digits only)"
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+            exit 0
+          fi
+
           REF="refs/pull/${PR_NUMBER}/merge"
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            pr_state="$(
+              gh api "repos/${REPO}/pulls/${PR_NUMBER}" --jq '.state // "unknown"' 2>/dev/null || echo "unknown"
+            )"
+            if [ "$pr_state" != "closed" ]; then
+              msg="Skipping targeted cache cleanup for PR #${PR_NUMBER}: state is '${pr_state}', not confirmed closed."
+              echo "::warning::${msg}"
+              if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+                {
+                  echo "### Cache cleanup summary (\`${EVENT_NAME}\`)"
+                  echo ""
+                  echo "- Scanned ref: \`${REF}\`"
+                  echo "- Status: skipped (PR #${PR_NUMBER} state is \`${pr_state}\`, not confirmed \`closed\`)"
+                } >> "$GITHUB_STEP_SUMMARY"
+              fi
+              exit 0
+            fi
+          fi
+
           echo "Looking up Actions caches for ${REF}..."
           CACHE_IDS="$(
             gh api --paginate "repos/${REPO}/actions/caches?ref=${REF}&per_page=100" --jq '.actions_caches[].id' 2>/dev/null || true
@@ -59,7 +98,7 @@ jobs:
 
           if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
             {
-              echo "### Cache cleanup summary (\`pull_request\`)"
+              echo "### Cache cleanup summary (\`${EVENT_NAME}\`)"
               echo ""
               echo "- Scanned ref: \`${REF}\`"
               echo "- Deleted caches: ${deleted}"
@@ -68,7 +107,7 @@ jobs:
           fi
 
       - name: Sweep stale closed pull request Actions caches
-        if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+        if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.pr_number == '') }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
