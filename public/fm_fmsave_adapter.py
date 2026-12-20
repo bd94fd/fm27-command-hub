@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import calendar
 from collections import Counter
+from collections.abc import Mapping
 from datetime import date, time as dt_time, timedelta
 import gc
 import re
@@ -35,6 +36,26 @@ def _noop_fallback(_name: str, _exc: Exception) -> None:
 
 def _noop_warning(_msg: str) -> None:
     return None
+
+
+def is_mapping(obj: Any) -> bool:
+    """Return True for dict and any collections.abc.Mapping (e.g. fmsave FrozenMapping)."""
+    return isinstance(obj, Mapping)
+
+
+def as_mapping(obj: Any) -> Mapping[Any, Any] | None:
+    """Return `obj` when it implements collections.abc.Mapping, else None."""
+    return obj if isinstance(obj, Mapping) else None
+
+
+def mapping_get(obj: Any, *keys: Any, default: Any = None) -> Any:
+    """Return the first present key from a Mapping (including FrozenMapping), else default."""
+    if not isinstance(obj, Mapping):
+        return default
+    for key in keys:
+        if key in obj:
+            return obj[key]
+    return default
 
 
 def _to_int(val: Any, default: int | None = None) -> int | None:
@@ -344,28 +365,70 @@ def _extract_visible_rival_key_attrs(player_obj: Any, pos_group: str) -> list[di
     ]
 
 
+def _enum_state_token(val: Any) -> str:
+    if val is None:
+        return ""
+    inner = getattr(val, "value", val)
+    return str(inner).strip().lower()
+
+
 def _extract_player_age(player_obj: Any, game_date: date | None) -> int | None:
     raw_age = _to_int(getattr(player_obj, "age", None), None)
     if raw_age is not None and 14 <= raw_age <= 55:
         return raw_age
     dob = _coerce_date_value(
-        getattr(player_obj, "date_of_birth", None) or getattr(player_obj, "dob", None)
+        getattr(player_obj, "birth_date", None)
+        or getattr(player_obj, "date_of_birth", None)
+        or getattr(player_obj, "dob", None)
     )
-    if dob is not None and game_date is not None:
-        years = game_date.year - dob.year - (
-            (game_date.month, game_date.day) < (dob.month, dob.day)
+    resolved_game_date = _coerce_date_value(game_date)
+    if dob is not None and resolved_game_date is not None:
+        years = resolved_game_date.year - dob.year - (
+            (resolved_game_date.month, resolved_game_date.day) < (dob.month, dob.day)
         )
         if 14 <= years <= 55:
             return years
     return None
 
 
-def _extract_player_market_value(player_obj: Any) -> int | None:
+def extract_player_transfer_value(player_obj: Any) -> tuple[int | None, str]:
+    """Resolve fmsave 0.20.0+ `transfer_value` with `transfer_value_state` validation,
+    retaining legacy attribute fallbacks.
+
+    Returns `(value, state)` where `state` is one of `"ok"`, `"zero"`, `"capped"`, `"unset"`.
+    """
+    raw_tv = getattr(player_obj, "transfer_value", None)
+    raw_tv_state = getattr(player_obj, "transfer_value_state", None)
+    tv_state_str = _enum_state_token(raw_tv_state)
+
+    if tv_state_str == "unset":
+        return None, "unset"
+
+    if isinstance(raw_tv, (int, float)) and not isinstance(raw_tv, bool) and raw_tv > 0:
+        tv_int = int(round(raw_tv))
+        if tv_state_str in {"placeholder", "capped", "max"} or tv_int >= 300_000_000:
+            return tv_int, "capped"
+        return tv_int, "ok"
+
+    if tv_state_str == "zero":
+        return 0, "zero"
+    if tv_state_str in {"placeholder", "capped", "max"}:
+        return None, "capped"
+
     for attr in ("market_value", "value", "asking_price", "estimated_value"):
         val = _to_int(getattr(player_obj, attr, None), None)
         if val is not None and val > 0:
-            return val
-    return None
+            if val >= 300_000_000:
+                return val, "capped"
+            return val, "ok"
+    return None, "unset"
+
+
+def _extract_player_market_value(player_obj: Any) -> int | None:
+    val, state = extract_player_transfer_value(player_obj)
+    if state != "ok" or val is None or val <= 0:
+        return None
+    return val
 
 
 def _extract_player_name(player_obj: Any) -> str:
@@ -503,7 +566,7 @@ def extract_agreed_incoming_deals(
         return []
     t0 = time.monotonic()
     resolved_game_date = _coerce_date_value(game_date)
-    deals: list[dict[str, Any]] = []
+    deals_with_dates: list[tuple[date, dict[str, Any]]] = []
     seen_keys: set[tuple[int, str, str]] = set()
     try:
         for idx, p in enumerate(players):
@@ -550,9 +613,7 @@ def extract_agreed_incoming_deals(
                     or getattr(entry, "contract_type", None)
                     or ""
                 ).lower()
-                is_loan = bool(getattr(entry, "is_loan", False)) or (
-                    "loan" in raw_kind
-                ) or (getattr(entry, "has_terms", None) is False)
+                is_loan = bool(getattr(entry, "is_loan", False)) or ("loan" in raw_kind)
                 deal_type = "loan" if is_loan else "transfer"
 
                 wage_raw = _to_int(getattr(entry, "wage", None), None)
@@ -581,24 +642,29 @@ def extract_agreed_incoming_deals(
                     if isinstance(raw_from, str) and raw_from.strip():
                         from_club = raw_from.strip()
 
-                deals.append(
-                    {
-                        "playerUid": p_uid,
-                        "playerName": p_name,
-                        "position": pos_str or None,
-                        "age": _extract_player_age(p, resolved_game_date),
-                        "fromClub": from_club,
-                        "dealType": deal_type,
-                        "weeklyWage": weekly_wage,
-                        "transferDate": t_date_str,
-                        "contractEnd": _format_dmy_date(getattr(entry, "end", None)),
-                        "transferFee": transfer_fee,
-                    }
+                deals_with_dates.append(
+                    (
+                        entry_start,
+                        {
+                            "playerUid": p_uid,
+                            "playerName": p_name,
+                            "position": pos_str or None,
+                            "age": _extract_player_age(p, resolved_game_date),
+                            "fromClub": from_club,
+                            "dealType": deal_type,
+                            "weeklyWage": weekly_wage,
+                            "transferDate": t_date_str,
+                            "contractEnd": _format_dmy_date(getattr(entry, "end", None)),
+                            "transferFee": transfer_fee,
+                        },
+                    )
                 )
     except Exception as exc:
         record_fallback("agreed_incoming_deals", exc)
-    deals.sort(key=lambda d: (d.get("transferDate") or "", -(d.get("weeklyWage") or 0), d["playerName"]))
-    return deals
+    deals_with_dates.sort(
+        key=lambda item: (item[0], -(item[1].get("weeklyWage") or 0), item[1]["playerName"])
+    )
+    return [item[1] for item in deals_with_dates]
 
 
 BENCHMARK_POS_GROUPS: tuple[str, ...] = ("GK", "DEF", "MID", "FWD")
@@ -4787,6 +4853,173 @@ def select_bounded_staff_market_cohorts(
     return selected[:max_targets]
 
 
+_STAFF_JOB_RATING_LABELS: tuple[tuple[str, str], ...] = (
+    ("set_piece_coach", "Set Piece Coach"),
+    ("fitness_coach", "Fitness Coach"),
+    ("goalkeeping_coach", "Goalkeeping Coach"),
+    ("physio", "Physio"),
+    ("sports_scientist", "Sports Scientist"),
+    ("scout", "Scout"),
+    ("chief_data_analyst", "Chief Data Analyst"),
+    ("director_of_football", "Director of Football"),
+    ("technical_director", "Technical Director"),
+    ("head_of_youth_development", "Head of Youth Development"),
+    ("assistant_manager", "Assistant Manager"),
+    ("loan_manager", "Loan Manager"),
+    ("coach", "Coach"),
+    ("manager", "Manager"),
+)
+
+
+def _extract_role_label(raw_role: Any) -> str | None:
+    if raw_role is None:
+        return None
+    lbl = getattr(raw_role, "label", None)
+    if lbl is not None and lbl is not raw_role:
+        name = getattr(lbl, "name", None)
+        if isinstance(name, str) and name.strip():
+            return None if name.upper() == "UNKNOWN" else name.replace("_", " ").title()
+        if isinstance(lbl, str) and lbl.strip():
+            return None if lbl.strip().upper() == "UNKNOWN" else lbl.strip()
+    name_attr = getattr(raw_role, "name", None)
+    if isinstance(name_attr, str) and name_attr.strip():
+        return None if name_attr.upper() == "UNKNOWN" else name_attr.replace("_", " ").title()
+    disp = getattr(raw_role, "display_name", None)
+    if isinstance(disp, str) and disp.strip():
+        return disp.strip()
+    if isinstance(raw_role, str) and raw_role.strip():
+        txt = raw_role.strip()
+        return None if txt.upper() == "UNKNOWN" else txt
+    return None
+
+
+def _infer_role_from_job_ratings(job_ratings: Any) -> str | None:
+    if job_ratings is None:
+        return None
+    best_label: str | None = None
+    best_score = 9
+    for field_name, label in _STAFF_JOB_RATING_LABELS:
+        score = _to_int(getattr(job_ratings, field_name, None), None)
+        if score is not None and score > best_score:
+            best_score = score
+            best_label = label
+    return best_label
+
+
+def normalize_staff_candidate(s_obj: Any) -> dict[str, Any]:
+    """Normalize fmsave 0.20.0+ `StaffCandidate` (`employment` + `appointments`) and
+    legacy `Staff`/mock objects into a single canonical contract dictionary."""
+    employment = _enum_state_token(getattr(s_obj, "employment", None))
+
+    raw_appointments = getattr(s_obj, "appointments", None)
+    appointments: list[Any] = []
+    if raw_appointments is not None and not isinstance(raw_appointments, (str, bytes, bytearray, Mapping)):
+        try:
+            appointments = [ap for ap in raw_appointments if ap is not None]
+        except TypeError:
+            appointments = []
+
+    club_uids: set[int] = set()
+    primary_appt: Any = None
+    for ap in appointments:
+        ap_cuid = _to_int(getattr(ap, "club_uid", None), None)
+        if ap_cuid is not None and ap_cuid > 0:
+            club_uids.add(ap_cuid)
+            if primary_appt is None:
+                primary_appt = ap
+            elif _to_int(getattr(primary_appt, "team_slot", None), None) != 0 and _to_int(
+                getattr(ap, "team_slot", None), None
+            ) == 0:
+                primary_appt = ap
+    if primary_appt is None and appointments:
+        primary_appt = appointments[0]
+
+    legacy_cuid = _to_int(getattr(s_obj, "club_uid", None), None)
+    if legacy_cuid is not None and legacy_cuid > 0:
+        club_uids.add(legacy_cuid)
+
+    resolved_cuid = (
+        _to_int(getattr(primary_appt, "club_uid", None), None)
+        if primary_appt is not None
+        else None
+    )
+    if resolved_cuid is None or resolved_cuid <= 0:
+        resolved_cuid = legacy_cuid if (legacy_cuid is not None and legacy_cuid > 0) else None
+
+    if employment == "free_agent" and not club_uids:
+        is_free_agent = True
+    elif employment == "employed":
+        is_free_agent = False
+    else:
+        is_free_agent = resolved_cuid is None or resolved_cuid <= 0
+
+    raw_club_name = (
+        getattr(primary_appt, "club_name", None)
+        if primary_appt is not None
+        else None
+    ) or getattr(s_obj, "club_name", None) or getattr(s_obj, "club", None)
+    club_name = str(raw_club_name).strip() if isinstance(raw_club_name, str) and raw_club_name.strip() else None
+
+    raw_role = (
+        (getattr(primary_appt, "job", None) or getattr(primary_appt, "role", None))
+        if primary_appt is not None
+        else None
+    )
+    if raw_role is None:
+        raw_role = getattr(s_obj, "role", None) or getattr(s_obj, "job", None)
+    role_label = _extract_role_label(raw_role)
+    if (not role_label or role_label.lower() in ("unknown", "none")) and is_free_agent:
+        role_label = _infer_role_from_job_ratings(getattr(s_obj, "job_ratings", None))
+
+    secondary_job = getattr(s_obj, "secondary_job", None)
+    if secondary_job is None and len(appointments) > 1:
+        for ap in appointments:
+            if ap is primary_appt:
+                continue
+            cand_job = getattr(ap, "job", None) or getattr(ap, "role", None)
+            cand_lbl = _extract_role_label(cand_job)
+            if cand_lbl and cand_lbl != role_label:
+                secondary_job = cand_lbl
+                break
+
+    wage: int | None = None
+    contract_end: Any = None
+    if primary_appt is not None:
+        if getattr(primary_appt, "has_contract", None) is not False:
+            wage = _to_int(getattr(primary_appt, "wage", None), None)
+            contract_end = (
+                getattr(primary_appt, "contract_end", None)
+                or getattr(primary_appt, "contract_expiry", None)
+            )
+    else:
+        if getattr(s_obj, "has_contract", None) is not False:
+            raw_contract = getattr(s_obj, "contract", None)
+            wage = _to_int(getattr(s_obj, "wage", None), None)
+            if wage is None and raw_contract is not None:
+                wage = _to_int(getattr(raw_contract, "wage", None), None)
+            contract_end = (
+                getattr(raw_contract, "end", None)
+                or getattr(raw_contract, "expires", None)
+                or getattr(s_obj, "contract_end", None)
+                or getattr(s_obj, "contract_expiry", None)
+                or getattr(s_obj, "contract_expires", None)
+                or getattr(s_obj, "expires", None)
+            )
+
+    return {
+        "employment": employment or ("free_agent" if is_free_agent else "employed"),
+        "is_free_agent": is_free_agent,
+        "club_uid": resolved_cuid,
+        "club_uids": club_uids,
+        "club_name": club_name,
+        "role": role_label,
+        "raw_role": raw_role,
+        "secondary_job": secondary_job,
+        "wage": wage,
+        "contract_end": contract_end,
+    }
+
+
 def extract_staff_market_scan_fast(
     save: Any,
     club_uid: int | None,
@@ -4804,9 +5037,11 @@ def extract_staff_market_scan_fast(
     expiring within 6 months while game_db is warm in RAM. Never materializes all staff."""
     if save is None or max_targets <= 0 or time_budget_s <= 0:
         return []
-    staff_fn = getattr(save, "staff_market_candidates", None)
+    staff_fn = getattr(save, "staff_candidates", None)
     if not callable(staff_fn):
         staff_fn = getattr(save, "staff", None)
+    if not callable(staff_fn):
+        staff_fn = getattr(save, "staff_market_candidates", None)
     if not callable(staff_fn):
         return []
 
@@ -4837,21 +5072,16 @@ def extract_staff_market_scan_fast(
             s_uid = _to_int(getattr(s_obj, "uid", None), 0) or 0
             if s_uid and s_uid in seen_uids:
                 continue
-            s_cuid = _to_int(getattr(s_obj, "club_uid", None), None)
-            if club_uid is not None and s_cuid == club_uid:
+            norm = normalize_staff_candidate(s_obj)
+            if club_uid is not None and (
+                norm["club_uid"] == club_uid or club_uid in norm["club_uids"]
+            ):
                 continue
 
-            is_free_agent = s_cuid is None or s_cuid <= 0
+            is_free_agent = bool(norm["is_free_agent"])
             expiry_months: int | None = None
             if not is_free_agent:
-                raw_contract = getattr(s_obj, "contract", None)
-                raw_exp = (
-                    getattr(raw_contract, "end", None)
-                    or getattr(raw_contract, "expires", None)
-                    or getattr(s_obj, "contract_end", None)
-                    or getattr(s_obj, "contract_expires", None)
-                    or getattr(s_obj, "expires", None)
-                )
+                raw_exp = norm["contract_end"]
                 if raw_exp is None:
                     continue
                 expiry_months = months_until_fn(raw_exp, game_date)

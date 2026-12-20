@@ -30,6 +30,7 @@ import struct
 import sys
 import time
 import warnings
+from collections.abc import Mapping
 from dataclasses import fields as _dc_fields
 from dataclasses import is_dataclass as _is_dataclass
 from datetime import date, time as dt_time
@@ -52,11 +53,30 @@ try:
 except (ImportError, AttributeError):
     _fmsave_adapter = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=89"
+MAPPER_CACHE_BUSTER = "?v=90"
 NEXT_OPPONENT_SCOUT_BUDGET_SEC = 2.5
 JOB_MARKET_BUDGET_SEC = 5.0
 STAFF_MARKET_SCAN_BUDGET_SEC = 4.0 if sys.platform != "emscripten" else 3.0
 STAFF_MARKET_SCAN_MAX_TARGETS = 60
+
+
+def _is_mapping(obj: Any) -> bool:
+    """Return True for dict and collections.abc.Mapping (e.g. fmsave FrozenMapping)."""
+    if _fmsave_adapter is not None and callable(getattr(_fmsave_adapter, "is_mapping", None)):
+        return bool(_fmsave_adapter.is_mapping(obj))
+    return isinstance(obj, Mapping)
+
+
+def _mapping_get(obj: Any, *keys: Any, default: Any = None) -> Any:
+    """Return the first present key from a Mapping (including FrozenMapping), else default."""
+    if _fmsave_adapter is not None and callable(getattr(_fmsave_adapter, "mapping_get", None)):
+        return _fmsave_adapter.mapping_get(obj, *keys, default=default)
+    if not isinstance(obj, Mapping):
+        return default
+    for key in keys:
+        if key in obj:
+            return obj[key]
+    return default
 
 _OPPONENT_OUTFIELD_ATTR_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("pace", ("pace", "acceleration")),
@@ -312,6 +332,7 @@ FINANCES_BUDGET_SEC = 10.0
 STAFF_BUDGET_SEC = 16.0 if not _IS_PYODIDE else 14.0
 CLUB_OPS_TABLE_BUDGET_SEC = 10.0
 DIVISION_BENCHMARK_BUDGET_SEC = 8.0
+AGREED_DEALS_BUDGET_SEC = 4.0 if not _IS_PYODIDE else 3.0
 FIXTURES_SCAN_BUDGET_SEC = 20.0
 
 # Step 4/6 strict per-table wall-clock budgets (seconds)
@@ -481,7 +502,7 @@ _PROHIBITED_CA_PA_KEY_RE = re.compile(
 
 def deep_scrub_ca_pa(node: Any) -> Any:
     """Recursively strips any raw CA/PA or raw hidden integer keys across the entire JSON graph."""
-    if isinstance(node, dict):
+    if _is_mapping(node):
         cleaned: dict[str, Any] = {}
         for k, v in node.items():
             ks = str(k)
@@ -1085,7 +1106,7 @@ def _to_json_safe(obj: Any, depth: int = 0) -> Any:
         return obj
     if isinstance(obj, (date, dt_time)):
         return obj.isoformat()
-    if isinstance(obj, dict):
+    if _is_mapping(obj):
         out: dict[str, Any] = {}
         for idx, (k, v) in enumerate(obj.items()):
             if idx >= 40:
@@ -1948,7 +1969,7 @@ def step_open(
     def _extract_confidence(raw_val: Any) -> dict[str, Any]:
         if raw_val is None:
             return {"available": False, "grade": None, "score": None, "summary": None}
-        if isinstance(raw_val, dict):
+        if _is_mapping(raw_val):
             grade = _label(raw_val.get("grade") or raw_val.get("rating") or raw_val.get("label"))
             score = _int(raw_val.get("score") or raw_val.get("value") or raw_val.get("percentage"), None)
             summary = _label(raw_val.get("summary") or raw_val.get("description") or raw_val.get("status"))
@@ -1991,11 +2012,11 @@ def step_open(
         if raw_items is None:
             return
         try:
-            items = list(raw_items) if not isinstance(raw_items, (str, bytes, dict)) else ([raw_items] if isinstance(raw_items, dict) else [])
+            items = list(raw_items) if not isinstance(raw_items, (str, bytes, Mapping)) else ([raw_items] if _is_mapping(raw_items) else [])
         except TypeError:
             items = []
         for idx_obj, item in enumerate(items[:16]):
-            if isinstance(item, dict):
+            if _is_mapping(item):
                 title = _label(item.get("title") or item.get("competition") or item.get("name") or item.get("category"))
                 target = _label(item.get("target") or item.get("expectation") or item.get("description") or item.get("goal"))
                 imp = _label(item.get("importance") or item.get("priority"))
@@ -2018,11 +2039,11 @@ def step_open(
         if raw_items is None:
             return
         try:
-            items = list(raw_items) if not isinstance(raw_items, (str, bytes, dict)) else ([raw_items] if isinstance(raw_items, dict) else [])
+            items = list(raw_items) if not isinstance(raw_items, (str, bytes, Mapping)) else ([raw_items] if _is_mapping(raw_items) else [])
         except TypeError:
             items = []
         for idx_pr, item in enumerate(items[:20]):
-            if isinstance(item, dict):
+            if _is_mapping(item):
                 subj = _label(item.get("subject") or item.get("type") or item.get("category") or "Club Promise")
                 target_nm = _label(item.get("player_name") or item.get("person_name") or item.get("target"))
                 summ = _label(item.get("description") or item.get("summary") or item.get("promise"))
@@ -3131,18 +3152,26 @@ def _compute_division_benchmarks(
             game_date=_STATE.get("game_date"),
             pos_group_fn=_pos_group_for_benchmark,
         )
-        if club_uid is not None and (time.monotonic() - t0) < DIVISION_BENCHMARK_BUDGET_SEC:
-            remaining_budget = max(0.25, DIVISION_BENCHMARK_BUDGET_SEC - (time.monotonic() - t0))
-            decoded_deals = _fmsave_adapter.extract_agreed_incoming_deals(
-                matched_division_players,
-                club_uid,
-                _STATE.get("game_date"),
-                club_names=club_names_map,
-                budget_sec=remaining_budget,
-                record_fallback=_record_fast_fallback,
-            )
-            if decoded_deals:
-                _STATE["agreed_deals"] = decoded_deals
+
+    if _fmsave_adapter is not None and club_uid is not None and save is not None:
+        players_fn = getattr(save, "players", None)
+        if callable(players_fn):
+            try:
+                all_players_stream = players_fn()
+            except Exception as exc:
+                _record_fast_fallback("agreed_incoming_deals", exc)
+                all_players_stream = None
+            if all_players_stream is not None:
+                decoded_deals = _fmsave_adapter.extract_agreed_incoming_deals(
+                    all_players_stream,
+                    club_uid,
+                    _STATE.get("game_date"),
+                    club_names=club_names_map,
+                    budget_sec=AGREED_DEALS_BUDGET_SEC,
+                    record_fallback=_record_fast_fallback,
+                )
+                if decoded_deals:
+                    _STATE["agreed_deals"] = decoded_deals
 
     by_group: dict[str, Any] = {}
     for grp in ("GK", "DEF", "MID", "FWD"):
@@ -3288,7 +3317,7 @@ def _resolve_club_team_ids(club_index: Any, club_uid: int | None) -> set[int]:
                 team_ids.add(tid)
     for mapping_attr in ("team_to_club", "affiliate_team_to_club"):
         mapping = getattr(club_index, mapping_attr, None)
-        if isinstance(mapping, dict):
+        if _is_mapping(mapping):
             for tid, entry in mapping.items():
                 if entry and entry[0] == club_uid:
                     team_ids.add(int(tid))
@@ -3441,7 +3470,7 @@ def step_players() -> str:
         raw_pos_map = getattr(p, "positions", None) or getattr(p, "position_ratings", None)
         if raw_pos_map is not None:
             try:
-                if isinstance(raw_pos_map, dict):
+                if _is_mapping(raw_pos_map):
                     pos_ratings = {str(k).upper(): _clamp_attr(v, 1) for k, v in raw_pos_map.items()}
                 else:
                     pos_ratings = {}
@@ -4167,7 +4196,7 @@ def _build_shortlist_target_dict(
         ):
             pv = (
                 raw_pos_map.get(pos_key)
-                if isinstance(raw_pos_map, dict)
+                if _is_mapping(raw_pos_map)
                 else getattr(raw_pos_map, pos_key, None)
             )
             if pv is not None:
@@ -4629,8 +4658,8 @@ def _extract_vacancy_role_code(v_obj: Any) -> int | None:
     if isinstance(raw_role, str) and raw_role.strip().lower() in ("manager", "head coach", "first team manager"):
         return 16
     unk = getattr(v_obj, "unknown", None)
-    if isinstance(unk, dict):
-        return _int(unk.get("role") if "role" in unk else unk.get("role_code"), None)
+    if _is_mapping(unk):
+        return _int(_mapping_get(unk, "role", "role_code"), None)
     if isinstance(unk, str):
         m = re.search(r"\brole\b['\"]?\s*:\s*(-?\d+)", unk)
         if m:
@@ -4865,6 +4894,7 @@ def _build_staff_market_candidate_dict(
     availability: str,
     expiry_months: int | None,
     nation_lookup: dict[int, str],
+    game_date: Any = None,
 ) -> dict[str, Any] | None:
     """Build a visible-only staff market candidate record (zero raw CA/PA)."""
     s_name = getattr(s_obj, "name", None)
@@ -4879,13 +4909,43 @@ def _build_staff_market_candidate_dict(
                 s_attrs = scaled
         except (AttributeError, TypeError, ValueError):
             pass
-    s_wage, s_expires = _staff_contract_fields(s_obj)
-    raw_role = getattr(s_obj, "role", None) or getattr(s_obj, "job", None)
-    role_lbl = _label(raw_role)
+
+    norm = (
+        _fmsave_adapter.normalize_staff_candidate(s_obj)
+        if _fmsave_adapter is not None
+        and callable(getattr(_fmsave_adapter, "normalize_staff_candidate", None))
+        else None
+    )
+    if norm is not None:
+        s_wage = norm.get("wage")
+        s_expires = _dmy(norm.get("contract_end"))
+        if s_wage is None and s_expires is None:
+            s_wage, s_expires = _staff_contract_fields(s_obj)
+        role_lbl = norm.get("role") or _label(norm.get("raw_role"))
+        raw_club = norm.get("club_name")
+        raw_sec = norm.get("secondary_job")
+        secondary_job = _label(raw_sec) if raw_sec is not None else _resolve_staff_secondary_job(s_obj)
+    else:
+        s_wage, s_expires = _staff_contract_fields(s_obj)
+        raw_role = getattr(s_obj, "role", None) or getattr(s_obj, "job", None)
+        role_lbl = _label(raw_role)
+        raw_club = _first_attr(s_obj, ("club_name", "club"))
+        secondary_job = _resolve_staff_secondary_job(s_obj)
+
     if not role_lbl or role_lbl.lower() in ("unknown", "none"):
         role_lbl = "Coach"
-    raw_club = _first_attr(s_obj, ("club_name", "club"))
     club_lbl = "Free Agent" if availability == "free_agent" else (str(raw_club).strip() if raw_club else "External Club")
+
+    s_age = _int(getattr(s_obj, "age", None), None)
+    if s_age is None:
+        raw_dob = _first_attr(s_obj, ("birth_date", "date_of_birth", "dob"))
+        ref_dt = game_date or _STATE.get("game_date")
+        if hasattr(raw_dob, "year") and hasattr(ref_dt, "year"):
+            years = ref_dt.year - raw_dob.year - ((ref_dt.month, ref_dt.day) < (raw_dob.month, raw_dob.day))
+            if 18 <= years <= 85:
+                s_age = years
+    if s_age is None:
+        s_age = 35
 
     s_def = _clamp_attr(_first_attr(s_attrs, ("defending", "coaching_defending")) if s_attrs else 10, 10)
     s_att = _clamp_attr(_first_attr(s_attrs, ("attacking", "coaching_attacking")) if s_attrs else 10, 10)
@@ -4897,14 +4957,14 @@ def _build_staff_market_candidate_dict(
         "uid": s_uid,
         "name": str(s_name).strip(),
         "role": role_lbl,
-        "age": _int(getattr(s_obj, "age", None), 35),
+        "age": s_age,
         "nation": _resolve_player_nationality(s_obj, nation_lookup),
         "club": club_lbl,
         "availability": availability,
         "contractExpiryMonths": expiry_months,
         "wagePw": None if availability == "free_agent" else s_wage,
         "expires": "Free Agent" if availability == "free_agent" else s_expires,
-        "secondaryJob": _resolve_staff_secondary_job(s_obj),
+        "secondaryJob": secondary_job,
         "jobRatings": _resolve_staff_job_ratings(s_obj),
         "scoutingKnowledge": _extract_staff_scouting_knowledge(s_obj, nation_lookup),
         "attributes": {
@@ -4950,7 +5010,9 @@ def _extract_staff_market_scan(
     nation_lookup = _build_nation_lookup(save)
 
     def _builder(s_obj: Any, availability: str, expiry_months: int | None) -> dict[str, Any] | None:
-        return _build_staff_market_candidate_dict(s_obj, availability, expiry_months, nation_lookup)
+        return _build_staff_market_candidate_dict(
+            s_obj, availability, expiry_months, nation_lookup, game_date=game_date
+        )
 
     raw_results = _fmsave_adapter.extract_staff_market_scan_fast(
         save,
@@ -5374,7 +5436,7 @@ def _extract_club_scoped_capped(
     )
     if primary_iter is None:
         return default_val
-    if isinstance(primary_iter, dict):
+    if _is_mapping(primary_iter):
         return _to_json_safe(primary_iter)
     if not hasattr(primary_iter, "__iter__") or isinstance(primary_iter, (str, bytes)):
         return _to_json_safe(primary_iter)
@@ -5642,7 +5704,8 @@ def step_3_3_tactics_and_mentoring() -> str:
                 structured: list[dict[str, str]] = []
                 if raw_list is None:
                     return labels, structured
-                seq = raw_list.items() if isinstance(raw_list, dict) else (
+                raw_list_is_map = _is_mapping(raw_list)
+                seq = raw_list.items() if raw_list_is_map else (
                     raw_list if isinstance(raw_list, (list, tuple, set)) else []
                 )
                 for idx_s, entry in enumerate(seq):
@@ -5650,7 +5713,7 @@ def step_3_3_tactics_and_mentoring() -> str:
                         break
                     k_str = ""
                     v_str = ""
-                    if isinstance(raw_list, dict):
+                    if raw_list_is_map:
                         k_raw, v_raw = entry
                         k_str = str(k_raw)
                         v_str = _label(v_raw) or (str(v_raw) if v_raw is not None else "")
@@ -6097,8 +6160,8 @@ def step_3_3_tactics_and_mentoring() -> str:
                         "oopSettingUnits": oop_units_raw,
                         "playerUid": sl_puid,
                         "playerName": sl_pname,
-                        "settingCountIp": len(ip_settings) if isinstance(ip_settings, (list, tuple, dict)) else len(ip_pi_raw),
-                        "settingCountOop": len(oop_settings) if isinstance(oop_settings, (list, tuple, dict)) else len(oop_pi_raw),
+                        "settingCountIp": len(ip_settings) if isinstance(ip_settings, (list, tuple, Mapping)) else len(ip_pi_raw),
+                        "settingCountOop": len(oop_settings) if isinstance(oop_settings, (list, tuple, Mapping)) else len(oop_pi_raw),
                         "inPossessionInstructions": ip_pi_labels,
                         "outOfPossessionInstructions": oop_pi_labels,
                         "rawIpSettings": ip_pi_raw,

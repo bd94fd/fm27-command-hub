@@ -375,6 +375,336 @@ class TestJobMarketAndStaffMarket(unittest.TestCase):
         self.assertEqual(sum(1 for x in selected if x["name"].startswith("S")), 3)
         self.assertEqual(sum(1 for x in selected if x["name"].startswith("M")), 2)
 
+    def test_vacancy_role_code_and_open_vacancies_support_frozen_mapping_and_real_fmsave_job_vacancy(self) -> None:
+        from collections.abc import Mapping
+
+        class _ReadOnlyMap(Mapping):
+            def __init__(self, data: dict[str, int]) -> None:
+                self._data = dict(data)
+
+            def __getitem__(self, key: str) -> int:
+                return self._data[key]
+
+            def __iter__(self):
+                return iter(self._data)
+
+            def __len__(self) -> int:
+                return len(self._data)
+
+        # Generic Mapping (non-dict) must always work even without fmsave
+        generic_vac = SimpleNamespace(
+            club_uid=410,
+            club_name="Mapping United",
+            team_slot=0,
+            advertised_date=datetime.date(2027, 3, 14),
+            competition_name="Premier League",
+            league_position=7,
+            unknown=_ReadOnlyMap({"role": 16}),
+        )
+        self.assertEqual(MAPPER._extract_vacancy_role_code(generic_vac), 16)
+        self.assertTrue(ADAPTER.is_mapping(_ReadOnlyMap({"role": 16})))
+        self.assertEqual(ADAPTER.mapping_get(_ReadOnlyMap({"role": 16}), "role"), 16)
+
+        vacancies: list[object] = [generic_vac]
+        try:
+            from fmsave._frozen import FrozenMapping
+            from fmsave.models.jobs import JobVacancy
+
+            real_vac = JobVacancy(
+                team_id=7001,
+                club_uid=411,
+                club_name="Real Frozen FC",
+                team_slot=0,
+                advertised_date=datetime.date(2027, 3, 15),
+                competition_id=10,
+                competition_name="La Liga",
+                league_position=5,
+                unknown=FrozenMapping({"role": 16}),
+            )
+            non_mgr_vac = JobVacancy(
+                team_id=7002,
+                club_uid=412,
+                club_name="Assistant Frozen FC",
+                team_slot=0,
+                advertised_date=datetime.date(2027, 3, 15),
+                competition_id=10,
+                competition_name="La Liga",
+                league_position=6,
+                unknown=FrozenMapping({"role": 20}),
+            )
+            self.assertNotIsInstance(real_vac.unknown, dict)
+            self.assertEqual(MAPPER._extract_vacancy_role_code(real_vac), 16)
+            self.assertEqual(MAPPER._extract_vacancy_role_code(non_mgr_vac), 20)
+            vacancies.extend([real_vac, non_mgr_vac])
+            has_real_fmsave = True
+        except ImportError:
+            has_real_fmsave = False
+
+        fake_save = SimpleNamespace(
+            job_vacancies=lambda: vacancies,
+            staff=lambda: [],
+            clubs=lambda: [
+                SimpleNamespace(uid=410, reputation=7900),
+                SimpleNamespace(uid=411, reputation=8300),
+            ],
+            finances=lambda: [],
+            players=lambda: [],
+        )
+        results = MAPPER._extract_open_manager_vacancies(fake_save, club_uid=100)
+        _assert_no_ca_pa(results)
+
+        clubs_found = [r["club"] for r in results]
+        self.assertIn("Mapping United", clubs_found)
+        if has_real_fmsave:
+            self.assertEqual(clubs_found, ["Real Frozen FC", "Mapping United"])
+            self.assertNotIn("Assistant Frozen FC", clubs_found)
+
+    def test_staff_market_scan_uses_staff_candidates_and_normalizes_fmsave_employment_and_appointments(self) -> None:
+        staff_fallback_called = False
+
+        def _legacy_staff():
+            nonlocal staff_fallback_called
+            staff_fallback_called = True
+            return []
+
+        try:
+            import fmsave
+            from fmsave.models.common import CodedValue
+            from fmsave.models.players import Ability
+            from fmsave.models.staff import (
+                StaffAppointment,
+                StaffAttributes,
+                StaffCandidate,
+                StaffEmployment,
+                StaffJobRatings,
+            )
+
+            scout_job = CodedValue(label=fmsave.StaffJob.SCOUT, raw=int(fmsave.StaffJob.SCOUT.value))
+            coach_job = CodedValue(label=fmsave.StaffJob.COACH, raw=int(fmsave.StaffJob.COACH.value))
+
+            free_agent_physio = StaffCandidate(
+                uid=801,
+                unique_id=801,
+                is_human_manager=False,
+                name="Dr. Free Agent",
+                first_name="Free",
+                last_name="Agent",
+                common_name=None,
+                full_name="Dr. Free Agent",
+                legal_name=None,
+                birth_date=datetime.date(1982, 4, 10),
+                age=None,
+                nation_id=None,
+                ability=Ability(current=160, potential=175, potential_range_code=None),
+                personality=None,
+                attributes=StaffAttributes(adaptability=14, physiotherapy=18, sports_science=16, determination=15),
+                preferences=None,
+                employment=StaffEmployment.FREE_AGENT,
+                appointments=(),
+                job_ratings=StaffJobRatings(
+                    fitness_coach=4,
+                    goalkeeping_coach=1,
+                    set_piece_coach=2,
+                    loan_manager=3,
+                    physio=19,
+                    sports_scientist=15,
+                ),
+                scouting_knowledge=None,
+            )
+            expiring_scout = StaffCandidate(
+                uid=802,
+                unique_id=802,
+                is_human_manager=False,
+                name="Expiring Scout",
+                first_name="Expiring",
+                last_name="Scout",
+                common_name=None,
+                full_name="Expiring Scout",
+                legal_name=None,
+                birth_date=datetime.date(1988, 6, 1),
+                age=38,
+                nation_id=None,
+                ability=Ability(current=150, potential=165, potential_range_code=None),
+                personality=None,
+                attributes=StaffAttributes(
+                    adaptability=15,
+                    judging_player_ability=18,
+                    judging_player_potential=17,
+                    determination=16,
+                ),
+                preferences=None,
+                employment=StaffEmployment.EMPLOYED,
+                appointments=(
+                    StaffAppointment(
+                        club_uid=555,
+                        club_name="Ajax",
+                        team_id=5550,
+                        team_slot=0,
+                        job=scout_job,
+                        has_contract=True,
+                        wage=1350,
+                        contract_start=datetime.date(2024, 7, 1),
+                        contract_end=datetime.date(2027, 6, 30),
+                    ),
+                ),
+                job_ratings=None,
+                scouting_knowledge=None,
+            )
+            own_club_coach = StaffCandidate(
+                uid=803,
+                unique_id=803,
+                is_human_manager=False,
+                name="Own Club Coach",
+                first_name="Own",
+                last_name="Coach",
+                common_name=None,
+                full_name="Own Club Coach",
+                legal_name=None,
+                birth_date=datetime.date(1985, 1, 1),
+                age=42,
+                nation_id=None,
+                ability=None,
+                personality=None,
+                attributes=StaffAttributes(adaptability=14, attacking=18, defending=17),
+                preferences=None,
+                employment=StaffEmployment.EMPLOYED,
+                appointments=(
+                    StaffAppointment(
+                        club_uid=100,
+                        club_name="My Club",
+                        team_id=1000,
+                        team_slot=0,
+                        job=coach_job,
+                        has_contract=True,
+                        wage=2000,
+                        contract_start=datetime.date(2024, 7, 1),
+                        contract_end=datetime.date(2027, 5, 31),
+                    ),
+                ),
+                job_ratings=None,
+                scouting_knowledge=None,
+            )
+            long_contract_coach = StaffCandidate(
+                uid=804,
+                unique_id=804,
+                is_human_manager=False,
+                name="Long Deal Coach",
+                first_name="Long",
+                last_name="Coach",
+                common_name=None,
+                full_name="Long Deal Coach",
+                legal_name=None,
+                birth_date=datetime.date(1985, 1, 1),
+                age=42,
+                nation_id=None,
+                ability=None,
+                personality=None,
+                attributes=StaffAttributes(adaptability=14, attacking=18, defending=17),
+                preferences=None,
+                employment=StaffEmployment.EMPLOYED,
+                appointments=(
+                    StaffAppointment(
+                        club_uid=556,
+                        club_name="Feyenoord",
+                        team_id=5560,
+                        team_slot=0,
+                        job=coach_job,
+                        has_contract=True,
+                        wage=2200,
+                        contract_start=datetime.date(2025, 7, 1),
+                        contract_end=datetime.date(2029, 6, 30),
+                    ),
+                ),
+                job_ratings=None,
+                scouting_knowledge=None,
+            )
+            candidates = [free_agent_physio, expiring_scout, own_club_coach, long_contract_coach]
+        except ImportError:
+            candidates = [
+                SimpleNamespace(
+                    uid=801,
+                    name="Dr. Free Agent",
+                    birth_date=datetime.date(1982, 4, 10),
+                    age=None,
+                    employment="free_agent",
+                    appointments=(),
+                    job_ratings=SimpleNamespace(physio=19, sports_scientist=15),
+                    attributes=SimpleNamespace(physiotherapy=18, sports_science=16, determination=15),
+                    ca=160,
+                    pa=175,
+                ),
+                SimpleNamespace(
+                    uid=802,
+                    name="Expiring Scout",
+                    age=38,
+                    employment="employed",
+                    appointments=(
+                        SimpleNamespace(
+                            club_uid=555,
+                            club_name="Ajax",
+                            team_slot=0,
+                            job=SimpleNamespace(label="Scout"),
+                            has_contract=True,
+                            wage=1350,
+                            contract_end=datetime.date(2027, 6, 30),
+                        ),
+                    ),
+                    attributes=SimpleNamespace(judging_player_ability=18, judging_player_potential=17),
+                ),
+                SimpleNamespace(
+                    uid=803,
+                    name="Own Club Coach",
+                    age=42,
+                    employment="employed",
+                    appointments=(
+                        SimpleNamespace(
+                            club_uid=100,
+                            club_name="My Club",
+                            team_slot=0,
+                            job=SimpleNamespace(label="Coach"),
+                            has_contract=True,
+                            wage=2000,
+                            contract_end=datetime.date(2027, 5, 31),
+                        ),
+                    ),
+                    attributes=SimpleNamespace(attacking=18, defending=17),
+                ),
+            ]
+
+        fake_save = SimpleNamespace(
+            staff_candidates=lambda: candidates,
+            staff=_legacy_staff,
+            nations=lambda: [],
+        )
+        results = MAPPER._extract_staff_market_scan(
+            fake_save,
+            club_uid=100,
+            game_date=datetime.date(2027, 3, 15),
+            time_budget_s=5.0,
+            max_targets=10,
+        )
+        _assert_no_ca_pa(results)
+        self.assertFalse(staff_fallback_called, "save.staff() must not be called when save.staff_candidates() exists")
+
+        by_name = {r["name"]: r for r in results}
+        self.assertEqual(set(by_name.keys()), {"Dr. Free Agent", "Expiring Scout"})
+
+        physio = by_name["Dr. Free Agent"]
+        self.assertEqual(physio["availability"], "free_agent")
+        self.assertEqual(physio["club"], "Free Agent")
+        self.assertEqual(physio["role"], "Physio")
+        self.assertEqual(physio["age"], 44)
+        self.assertEqual(physio["marketCohort"], "medical")
+        self.assertIsNone(physio["wagePw"])
+
+        scout = by_name["Expiring Scout"]
+        self.assertEqual(scout["availability"], "expiring")
+        self.assertEqual(scout["club"], "Ajax")
+        self.assertEqual(scout["wagePw"], 1350)
+        self.assertEqual(scout["expires"], "30/06/2027")
+        self.assertEqual(scout["marketCohort"], "scouting")
+        self.assertLessEqual(scout["contractExpiryMonths"], 6)
+
 
 if __name__ == "__main__":
     unittest.main()
