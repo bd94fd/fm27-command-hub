@@ -15,13 +15,15 @@ import { createIndexedDbConnectionManager, isInvalidStateError } from './indexed
 export { isInvalidStateError, isQuotaExceededError as isQuotaError };
 
 export const SAVE_CACHE_DB_NAME = 'fm27_command_hub_save_cache_v1';
-export const SAVE_CACHE_DB_VERSION = 3;
+export const SAVE_CACHE_DB_VERSION = 4;
 export const SAVE_CACHE_STORE = 'parsed_saves';
 export const SNAPSHOT_HISTORY_STORE = 'snapshot_history';
 export const CHRONICLE_CHAPTERS_STORE = 'chronicle_chapters';
+export const SAVE_LIBRARY_INDEX_STORE = 'save_library_index';
 export const SAVE_CACHE_CACHED_AT_INDEX = 'by_cached_at';
 export const SNAPSHOT_HISTORY_CAPTURED_AT_INDEX = 'by_captured_at';
 export const CHRONICLE_CHAPTERS_CLUB_INDEX = 'by_club_scope';
+export const SAVE_LIBRARY_LAST_OPENED_INDEX = 'by_last_opened_at';
 export const MAX_CACHED_SAVES = 5;
 export const MAX_CACHED_BRIEFINGS = 20;
 export const SAVE_CACHE_BLOCKED_TIMEOUT_MS = 1_500;
@@ -35,14 +37,18 @@ export function selectCacheKeysToPrune(
   activeKey: string,
   maxSaves: number = MAX_CACHED_SAVES,
   maxBriefings: number = MAX_CACHED_BRIEFINGS,
-): { storeKeysToDelete: string[]; historyKeysToDelete: string[] } {
+): {
+  storeKeysToDelete: string[];
+  historyKeysToDelete: string[];
+  libraryKeysToDelete: string[];
+} {
   const activeIsBriefing = isBriefingCacheKey(activeKey);
   const limit = activeIsBriefing ? maxBriefings : maxSaves;
   const partition = entries.filter(
     (entry) => Boolean(entry.key) && isBriefingCacheKey(entry.key) === activeIsBriefing,
   );
   if (partition.length <= limit) {
-    return { storeKeysToDelete: [], historyKeysToDelete: [] };
+    return { storeKeysToDelete: [], historyKeysToDelete: [], libraryKeysToDelete: [] };
   }
   partition.sort(
     (a, b) =>
@@ -50,7 +56,12 @@ export function selectCacheKeysToPrune(
       (a.key === activeKey ? 1 : b.key === activeKey ? -1 : 0),
   );
   const storeKeysToDelete = partition.slice(0, partition.length - limit).map((old) => old.key);
-  return { storeKeysToDelete, historyKeysToDelete: activeIsBriefing ? [] : storeKeysToDelete };
+  const nonBriefingKeysToDelete = activeIsBriefing ? [] : storeKeysToDelete;
+  return {
+    storeKeysToDelete,
+    historyKeysToDelete: nonBriefingKeysToDelete,
+    libraryKeysToDelete: nonBriefingKeysToDelete,
+  };
 }
 
 function ensureStoreWithTimestampIndex(
@@ -77,6 +88,7 @@ const saveCacheIdbConnection = createIndexedDbConnectionManager({
       [SAVE_CACHE_STORE, SAVE_CACHE_CACHED_AT_INDEX, 'cachedAt'],
       [SNAPSHOT_HISTORY_STORE, SNAPSHOT_HISTORY_CAPTURED_AT_INDEX, 'capturedAt'],
       [CHRONICLE_CHAPTERS_STORE, CHRONICLE_CHAPTERS_CLUB_INDEX, 'clubScope'],
+      [SAVE_LIBRARY_INDEX_STORE, SAVE_LIBRARY_LAST_OPENED_INDEX, 'lastOpenedAt'],
     ] as const) {
       ensureStoreWithTimestampIndex(db, upgradeTx, name, idx, key);
     }
@@ -105,7 +117,8 @@ export function openSaveCacheDb(
 
 /**
  * Opens a readwrite transaction over the cached save payloads and, where the
- * database has it, the snapshot history store keyed by the same cache key.
+ * database has them, the snapshot history and save library index stores keyed
+ * by the same cache key.
  */
 export function openSaveCacheWriteTx(
   db: IDBDatabase,
@@ -114,20 +127,24 @@ export function openSaveCacheWriteTx(
   tx: IDBTransaction;
   store: IDBObjectStore;
   historyStore: IDBObjectStore | null;
+  libraryIndexStore: IDBObjectStore | null;
 } {
   let hasHistoryStore = false;
-  if (includeHistory) {
-    try {
+  let hasLibraryIndexStore = false;
+  try {
+    if (includeHistory) {
       hasHistoryStore = db.objectStoreNames.contains(SNAPSHOT_HISTORY_STORE);
-    } catch {
-      // ignore unavailable store list
     }
+    hasLibraryIndexStore = db.objectStoreNames.contains(SAVE_LIBRARY_INDEX_STORE);
+  } catch {
+    // ignore unavailable store list
   }
-  const tx = db.transaction(
-    hasHistoryStore ? [SAVE_CACHE_STORE, SNAPSHOT_HISTORY_STORE] : SAVE_CACHE_STORE,
-    'readwrite',
-  );
+  const storeNames: string[] = [SAVE_CACHE_STORE];
+  if (hasHistoryStore) storeNames.push(SNAPSHOT_HISTORY_STORE);
+  if (hasLibraryIndexStore) storeNames.push(SAVE_LIBRARY_INDEX_STORE);
+  const tx = db.transaction(storeNames.length === 1 ? SAVE_CACHE_STORE : storeNames, 'readwrite');
   let historyStore: IDBObjectStore | null = null;
+  let libraryIndexStore: IDBObjectStore | null = null;
   if (hasHistoryStore) {
     try {
       historyStore = tx.objectStore(SNAPSHOT_HISTORY_STORE);
@@ -135,7 +152,14 @@ export function openSaveCacheWriteTx(
       // ignore missing history store
     }
   }
-  return { tx, store: tx.objectStore(SAVE_CACHE_STORE), historyStore };
+  if (hasLibraryIndexStore) {
+    try {
+      libraryIndexStore = tx.objectStore(SAVE_LIBRARY_INDEX_STORE);
+    } catch {
+      // ignore missing library index store
+    }
+  }
+  return { tx, store: tx.objectStore(SAVE_CACHE_STORE), historyStore, libraryIndexStore };
 }
 
 export function tryOpenIndexKeyCursor(
@@ -209,7 +233,10 @@ export async function evictOldestCachedSavesForQuota(
   const preserveHistory = Boolean(options?.preserveHistory);
   return new Promise((resolve) => {
     try {
-      const { tx, store, historyStore } = openSaveCacheWriteTx(db, !preserveHistory);
+      const { tx, store, historyStore, libraryIndexStore } = openSaveCacheWriteTx(
+        db,
+        !preserveHistory,
+      );
       let evictedCount = 0;
 
       const deleteOldest = (entries: Array<{ key: string; cachedAt: string }>) => {
@@ -223,11 +250,14 @@ export async function evictOldestCachedSavesForQuota(
           .slice(0, maxToEvict);
         for (const c of candidates) {
           store.delete(c.key);
-          // Only full-save cache entries own snapshot history rows, and backup
-          // restore retries must never evict snapshot_history outside the atomic
-          // replacement transaction.
-          if (!preserveHistory && !isBriefingCacheKey(c.key)) {
-            historyStore?.delete(c.key);
+          // Only full-save cache entries own snapshot history and save library rows;
+          // backup restore retries must never evict snapshot_history outside the atomic
+          // replacement transaction, but save_library_index must always stay synced with parsed_saves.
+          if (!isBriefingCacheKey(c.key)) {
+            libraryIndexStore?.delete(c.key);
+            if (!preserveHistory) {
+              historyStore?.delete(c.key);
+            }
           }
           evictedCount += 1;
         }
@@ -306,16 +336,21 @@ export async function putCachedSavePayloadByKey<T>(key: string, payload: T): Pro
     (db) =>
       runIndexedDbWriteWithQuotaRetry(
         () => {
-          const { tx, store, historyStore } = openSaveCacheWriteTx(db);
+          const { tx, store, historyStore, libraryIndexStore } = openSaveCacheWriteTx(db);
           store.put({ key, cachedAt: new Date().toISOString(), payload }, key);
           collectSaveCacheEntries(store, (meta) => {
-            const { storeKeysToDelete, historyKeysToDelete } = selectCacheKeysToPrune(meta, key);
+            const { storeKeysToDelete, historyKeysToDelete, libraryKeysToDelete } =
+              selectCacheKeysToPrune(meta, key);
             for (const oldKey of storeKeysToDelete) {
               store.delete(oldKey);
             }
             for (const oldHistoryKey of historyKeysToDelete) {
               // Pruned save payloads must not leave their Journey history orphaned.
               historyStore?.delete(oldHistoryKey);
+            }
+            for (const oldLibraryKey of libraryKeysToDelete) {
+              // Pruned save payloads must not leave stale Save Library index rows.
+              libraryIndexStore?.delete(oldLibraryKey);
             }
           });
           return tx;

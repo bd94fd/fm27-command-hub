@@ -20,9 +20,11 @@ export {
   SAVE_CACHE_STORE,
   SNAPSHOT_HISTORY_STORE,
   CHRONICLE_CHAPTERS_STORE,
+  SAVE_LIBRARY_INDEX_STORE,
   SAVE_CACHE_CACHED_AT_INDEX,
   SNAPSHOT_HISTORY_CAPTURED_AT_INDEX,
   CHRONICLE_CHAPTERS_CLUB_INDEX,
+  SAVE_LIBRARY_LAST_OPENED_INDEX,
   MAX_CACHED_SAVES,
   MAX_CACHED_BRIEFINGS,
   isBriefingCacheKey,
@@ -39,6 +41,7 @@ import {
   SAVE_CACHE_STORE,
   SNAPSHOT_HISTORY_STORE,
   CHRONICLE_CHAPTERS_STORE,
+  SAVE_LIBRARY_INDEX_STORE,
   SNAPSHOT_HISTORY_CAPTURED_AT_INDEX,
   CHRONICLE_CHAPTERS_CLUB_INDEX,
 } from './saveCacheDb';
@@ -605,9 +608,10 @@ export async function clearAllSaveCache(): Promise<boolean> {
   let clearedChronicle = false;
   const ok = await runWithSaveCacheDb((db) => {
     const includeChronicle = hasChronicleStore(db);
-    const storeNames = includeChronicle
-      ? [SAVE_CACHE_STORE, SNAPSHOT_HISTORY_STORE, CHRONICLE_CHAPTERS_STORE]
-      : [SAVE_CACHE_STORE, SNAPSHOT_HISTORY_STORE];
+    const includeLibrary = hasSaveLibraryStore(db);
+    const storeNames: string[] = [SAVE_CACHE_STORE, SNAPSHOT_HISTORY_STORE];
+    if (includeChronicle) storeNames.push(CHRONICLE_CHAPTERS_STORE);
+    if (includeLibrary) storeNames.push(SAVE_LIBRARY_INDEX_STORE);
     clearedChronicle = includeChronicle;
     return runBoolWriteTx(db, storeNames, (tx) => {
       for (const name of storeNames) tx.objectStore(name).clear();
@@ -1015,4 +1019,184 @@ export async function clearChronicleChapters(clubName?: string): Promise<boolean
   }, false);
   if (ok) publishCrossTabUpdate('chronicleChapters', scope ? undefined : CLEAR_SYNC_PAYLOAD);
   return ok;
+}
+
+/**
+ * Lightweight metadata index record for the Save Library drawer (R604).
+ * Stored separately from heavy decoded save payloads in `parsed_saves` so
+ * listing saved careers stays mobile-safe and carries zero raw CA/PA values.
+ */
+export interface SaveLibraryEntry {
+  id: string;
+  cacheKey: string;
+  clubName: string;
+  divisionName: string | null;
+  inGameDate: string;
+  saveFileName: string;
+  fileSizeBytes: number;
+  syncMode: 'fast' | 'full';
+  lastOpenedAt: string;
+  cachedAt: string;
+}
+
+function hasSaveLibraryStore(db: IDBDatabase): boolean {
+  try {
+    return db.objectStoreNames.contains(SAVE_LIBRARY_INDEX_STORE);
+  } catch {
+    return false;
+  }
+}
+
+function normalizeSaveLibraryEntry(entry: SaveLibraryEntry): SaveLibraryEntry {
+  const nowIso = new Date().toISOString();
+  const cacheKey = entry.cacheKey.trim();
+  const normalizedDivision =
+    typeof entry.divisionName === 'string' && entry.divisionName.trim().length > 0
+      ? entry.divisionName.trim()
+      : null;
+  return {
+    id: (entry.id || cacheKey).trim(),
+    cacheKey,
+    clubName: entry.clubName.trim() || 'Managed Club',
+    divisionName: normalizedDivision,
+    inGameDate: typeof entry.inGameDate === 'string' ? entry.inGameDate.trim() : '',
+    saveFileName: entry.saveFileName.trim() || 'save.fm',
+    fileSizeBytes:
+      typeof entry.fileSizeBytes === 'number' &&
+      Number.isFinite(entry.fileSizeBytes) &&
+      entry.fileSizeBytes >= 0
+        ? Math.round(entry.fileSizeBytes)
+        : 0,
+    syncMode: entry.syncMode === 'fast' ? 'fast' : 'full',
+    lastOpenedAt: entry.lastOpenedAt || nowIso,
+    cachedAt: entry.cachedAt || nowIso,
+  };
+}
+
+function isValidSaveLibraryEntry(value: unknown): value is SaveLibraryEntry {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const row = value as Partial<SaveLibraryEntry>;
+  return (
+    typeof row.cacheKey === 'string' &&
+    row.cacheKey.trim().length > 0 &&
+    typeof row.clubName === 'string' &&
+    row.clubName.trim().length > 0
+  );
+}
+
+function sortSaveLibraryEntries(entries: SaveLibraryEntry[]): SaveLibraryEntry[] {
+  return [...entries].sort(
+    (a, b) =>
+      (b.lastOpenedAt || '').localeCompare(a.lastOpenedAt || '') ||
+      (b.cachedAt || '').localeCompare(a.cachedAt || '') ||
+      a.clubName.localeCompare(b.clubName),
+  );
+}
+
+/**
+ * Records or updates a lightweight Save Library metadata entry in
+ * `save_library_index` keyed by `entry.cacheKey`.
+ */
+export async function putSaveLibraryEntry(entry: SaveLibraryEntry): Promise<boolean> {
+  const normalized = normalizeSaveLibraryEntry(entry);
+  if (!normalized.cacheKey) return false;
+  return runWithSaveCacheDb(async (db) => {
+    if (!hasSaveLibraryStore(db)) return false;
+    return runIndexedDbWriteWithQuotaRetry(
+      () => {
+        const tx = db.transaction(SAVE_LIBRARY_INDEX_STORE, 'readwrite');
+        tx.objectStore(SAVE_LIBRARY_INDEX_STORE).put(normalized, normalized.cacheKey);
+        return tx;
+      },
+      { saveCacheDb: db, excludeKey: normalized.cacheKey },
+    );
+  }, false);
+}
+
+/**
+ * Updates `lastOpenedAt` on an existing Save Library index entry without
+ * reading or deserializing full decoded save payloads.
+ */
+export async function touchSaveLibraryEntryOpened(
+  cacheKey: string,
+  lastOpenedAt: string = new Date().toISOString(),
+): Promise<boolean> {
+  const normalizedKey = cacheKey.trim();
+  if (!normalizedKey) return false;
+  return runWithSaveCacheDb((db) => {
+    if (!hasSaveLibraryStore(db)) return Promise.resolve(false);
+    return runBoolWriteTx(db, SAVE_LIBRARY_INDEX_STORE, (tx) => {
+      const store = tx.objectStore(SAVE_LIBRARY_INDEX_STORE);
+      const getReq = store.get(normalizedKey);
+      getReq.onsuccess = () => {
+        if (isValidSaveLibraryEntry(getReq.result)) {
+          store.put(
+            {
+              ...normalizeSaveLibraryEntry(getReq.result),
+              lastOpenedAt,
+            },
+            normalizedKey,
+          );
+        }
+      };
+    });
+  }, false);
+}
+
+/**
+ * Lists all saved career metadata entries from `save_library_index` sorted
+ * most-recently-opened first. Never reads full payloads from `parsed_saves`.
+ */
+export async function listSaveLibraryEntries(): Promise<SaveLibraryEntry[]> {
+  return runWithSaveCacheDb((db) => {
+    if (!hasSaveLibraryStore(db)) return Promise.resolve([]);
+    return runSaveCacheTx<SaveLibraryEntry[]>([], (resolve) => {
+      const tx = db.transaction(SAVE_LIBRARY_INDEX_STORE, 'readonly');
+      const req = tx.objectStore(SAVE_LIBRARY_INDEX_STORE).getAll();
+      req.onsuccess = () => {
+        const rawRows = Array.isArray(req.result) ? req.result : [];
+        const valid = rawRows
+          .filter(isValidSaveLibraryEntry)
+          .map((row) => normalizeSaveLibraryEntry(row));
+        resolve(sortSaveLibraryEntries(valid));
+      };
+      req.onerror = tx.onabort = () => resolve([]);
+    });
+  }, []);
+}
+
+/**
+ * Loads a cached decoded save payload by its exact `cacheKey` from
+ * `parsed_saves` and updates `lastOpenedAt` in `save_library_index`.
+ */
+export async function loadCachedSaveByKey<T>(cacheKey: string): Promise<T | null> {
+  const normalizedKey = cacheKey.trim();
+  if (!normalizedKey) return null;
+  const payload = await getCachedSavePayloadByKey<T>(normalizedKey);
+  if (!payload || isPartialDecodedCheckpoint(payload)) {
+    return null;
+  }
+  void touchSaveLibraryEntryOpened(normalizedKey);
+  return payload;
+}
+
+/**
+ * Deletes a single saved career from both `save_library_index` and
+ * `parsed_saves` in one atomic transaction without affecting any other
+ * cached careers or triggering `clearAllSaveCache`.
+ */
+export async function deleteSaveLibraryEntry(cacheKey: string): Promise<boolean> {
+  const normalizedKey = cacheKey.trim();
+  if (!normalizedKey) return false;
+  return runWithSaveCacheDb((db) => {
+    const storeNames = hasSaveLibraryStore(db)
+      ? [SAVE_CACHE_STORE, SAVE_LIBRARY_INDEX_STORE]
+      : [SAVE_CACHE_STORE];
+    return runBoolWriteTx(db, storeNames, (tx) => {
+      tx.objectStore(SAVE_CACHE_STORE).delete(normalizedKey);
+      if (storeNames.includes(SAVE_LIBRARY_INDEX_STORE)) {
+        tx.objectStore(SAVE_LIBRARY_INDEX_STORE).delete(normalizedKey);
+      }
+    });
+  }, false);
 }

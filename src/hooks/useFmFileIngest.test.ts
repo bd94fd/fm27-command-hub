@@ -3129,3 +3129,159 @@ test('R581: classifyImportFileKind and useFmFileIngest route valid .json backups
   assert.equal(nonFmFailures.at(-1)?.showExportGuide, true);
   assert.equal(nonFmFailures.at(-1)?.canRetrySameFile, false);
 });
+
+test('R604: .fm ingest records lightweight Save Library metadata on fresh decode and cache hit with zero CA/PA', async () => {
+  const { createUploadController } = await import('../services/fmSaveReader.ts');
+  const captured = { errors: [] as Array<string | null>, offline: [] as Array<File | null> };
+  const recordedEntries: Array<Record<string, unknown>> = [];
+  const appliedKeys: Array<string | undefined> = [];
+
+  const decodedPayload: DecodedFmSavePayload = {
+    meta: {
+      game: 'FM27',
+      build: '27.2.0',
+      knownBuild: true,
+      saveName: 'arsenal_2027.fm',
+      clubUid: 602,
+      clubName: 'Arsenal FC',
+      managerName: 'Mikel Arteta',
+      gameDateIso: '2027-03-14',
+      gameDateDmy: '14/03/2027',
+      balance: 80_000_000,
+      fmsaveVersion: '0.21.0',
+      fastSync: false,
+    },
+    leagueStanding: {
+      competitionName: 'Premier League',
+      position: 1,
+      played: 28,
+      points: 66,
+    },
+    players: [
+      {
+        uid: 101,
+        name: 'Bukayo Saka',
+        position: 'AM (R)',
+        age: 25,
+        nationality: 'England',
+        attributes: { finishing: 15 },
+      },
+    ],
+    staff: [],
+    playedMatches: [],
+    upcomingFixtures: [],
+    tactics: [],
+    activeInjuries: [],
+    mentoring: [],
+    shortlists: [],
+    recruitmentTargets: [],
+  } as unknown as DecodedFmSavePayload;
+
+  const saveFile = makeFile('arsenal_2027.fm');
+
+  // 1. Fresh decode writes payload + Save Library index entry
+  const ingestFresh = useFmFileIngest(
+    makeOptions(captured, {
+      decodeTarget: 'local',
+      onApplyDecodedFmSave: async (decoded, options) => {
+        appliedKeys.push(options?.saveLibraryKey);
+        return {
+          analystPromptContext: 'hydrated-ctx',
+          decodedPayload: decoded,
+          saveDateLabel: '14/03/2027',
+          updatedMatches: [],
+          updatedSquad: [],
+          updatedStaff: [],
+        } as unknown as import('../utils/fmSaveHydrator.ts').HydratedSaveState;
+      },
+      deps: {
+        fmSaveReader: {
+          warmBrowserDecoder: () => {},
+          createUploadController,
+          cancelFmSaveDecode: () => {},
+          decodeFmSaveFile: async () => decodedPayload,
+        },
+        saveFileFingerprint: {
+          computeSaveFileFingerprint: async () => 'fp-arsenal-2027',
+        },
+        saveCache: {
+          buildFingerprintSaveCacheKey: (fp: string) => `fp:${fp}:v1`,
+          getCachedDecodedSavePayload: async () => null,
+          putCachedDecodedSavePayload: async () => true,
+          putSaveLibraryEntry: async (entry) => {
+            recordedEntries.push(entry as unknown as Record<string, unknown>);
+            return true;
+          },
+        },
+        fm27BuildMemory: {
+          recordFm27BuildRun: () => null as never,
+        },
+      },
+    }),
+  );
+
+  await ingestFresh([saveFile]);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  assert.equal(recordedEntries.length, 1);
+  assert.equal(recordedEntries[0].clubName, 'Arsenal FC');
+  assert.equal(recordedEntries[0].divisionName, 'Premier League');
+  assert.equal(recordedEntries[0].inGameDate, '14/03/2027');
+  assert.equal(recordedEntries[0].saveFileName, 'arsenal_2027.fm');
+  assert.equal(recordedEntries[0].syncMode, 'full');
+  assert.equal(typeof recordedEntries[0].cacheKey, 'string');
+  assert.equal(appliedKeys[0], recordedEntries[0].cacheKey);
+  assert.equal(
+    /\b(ca|pa|currentAbility|potentialAbility)\b/i.test(JSON.stringify(recordedEntries[0])),
+    false,
+  );
+
+  // 2. Cache hit refreshes Save Library entry and passes cacheKey through
+  const ingestCacheHit = useFmFileIngest(
+    makeOptions(captured, {
+      decodeTarget: 'local',
+      onApplyDecodedFmSave: async (decoded, options) => {
+        appliedKeys.push(options?.saveLibraryKey);
+        return {
+          analystPromptContext: 'hydrated-ctx',
+          decodedPayload: decoded,
+          saveDateLabel: '14/03/2027',
+          updatedMatches: [],
+          updatedSquad: [],
+          updatedStaff: [],
+        } as unknown as import('../utils/fmSaveHydrator.ts').HydratedSaveState;
+      },
+      deps: {
+        fmSaveReader: {
+          warmBrowserDecoder: () => {},
+          createUploadController,
+          cancelFmSaveDecode: () => {},
+          decodeFmSaveFile: async () => {
+            throw new Error('Should not re-decode on cache hit');
+          },
+        },
+        saveFileFingerprint: {
+          computeSaveFileFingerprint: async () => 'fp-arsenal-2027',
+        },
+        saveCache: {
+          buildFingerprintSaveCacheKey: (fp: string) => `fp:${fp}:v1`,
+          getCachedDecodedSavePayload: async <T>() => decodedPayload as unknown as T,
+          putCachedDecodedSavePayload: async () => true,
+          putSaveLibraryEntry: async (entry) => {
+            recordedEntries.push(entry as unknown as Record<string, unknown>);
+            return true;
+          },
+        },
+        fm27BuildMemory: {
+          recordFm27BuildRun: () => null as never,
+        },
+      },
+    }),
+  );
+
+  await ingestCacheHit([saveFile]);
+
+  assert.equal(recordedEntries.length, 2);
+  assert.equal(recordedEntries[1].clubName, 'Arsenal FC');
+  assert.equal(appliedKeys[1], recordedEntries[1].cacheKey);
+});

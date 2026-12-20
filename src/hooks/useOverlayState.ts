@@ -17,6 +17,7 @@ export interface ReplacementComparePair {
 
 export interface OverlayOpenFlags {
   showMoreSheet: boolean;
+  showSaveLibrary?: boolean;
   showShareModal: boolean;
   showCommandPalette: boolean;
   showKnowledgeBase: boolean;
@@ -31,6 +32,7 @@ export interface OverlayOpenFlags {
 export function isAnyOverlayOpen(flags: OverlayOpenFlags): boolean {
   return (
     flags.showMoreSheet ||
+    Boolean(flags.showSaveLibrary) ||
     flags.showShareModal ||
     flags.showCommandPalette ||
     flags.showKnowledgeBase ||
@@ -50,6 +52,7 @@ export function isAnyOverlayOpen(flags: OverlayOpenFlags): boolean {
  */
 export function useOverlayState() {
   const [showMoreSheet, setShowMoreSheet] = useState(false);
+  const [showSaveLibrary, setShowSaveLibrary] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
   const [shareModalInitialKind, setShareModalInitialKind] = useState<ReportKind>('squad');
   const [showKnowledgeBase, setShowKnowledgeBase] = useState(false);
@@ -67,6 +70,7 @@ export function useOverlayState() {
 
   // These do not use MobileSheetFrame, so the shell owns their Back entries.
   useSheetHistory(showMoreSheet, () => setShowMoreSheet(false));
+  useSheetHistory(showSaveLibrary, () => setShowSaveLibrary(false));
   useSheetHistory(showKnowledgeBase, () => setShowKnowledgeBase(false));
   useSheetHistory(calibrationLabOpen, () => setCalibrationLabOpen(false));
   useSheetHistory(Boolean(findSimilarPlayer), () => setFindSimilarPlayer(null));
@@ -88,6 +92,7 @@ export function useOverlayState() {
 
   const anyOverlayOpen = isAnyOverlayOpen({
     showMoreSheet,
+    showSaveLibrary,
     showShareModal,
     showCommandPalette,
     showKnowledgeBase,
@@ -101,6 +106,7 @@ export function useOverlayState() {
 
   const closeAll = useCallback(() => {
     setShowMoreSheet(false);
+    setShowSaveLibrary(false);
     setShowShareModal(false);
     setShowKnowledgeBase(false);
     setShowCommandPalette(false);
@@ -126,6 +132,8 @@ export function useOverlayState() {
   return {
     showMoreSheet,
     setShowMoreSheet,
+    showSaveLibrary,
+    setShowSaveLibrary,
     showShareModal,
     setShowShareModal,
     shareModalInitialKind,

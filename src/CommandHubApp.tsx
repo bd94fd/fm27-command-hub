@@ -51,6 +51,7 @@ import { useLiveGovernance } from './hooks/useLiveGovernance';
 import { useClearAllData } from './hooks/useClearAllData';
 import { useSavePersistence, type CrossTabConflict } from './hooks/useSavePersistence';
 import { useFmSaveImport, type PartialRecoveryPreview } from './hooks/useFmSaveImport';
+import { useSaveLibrary } from './hooks/useSaveLibrary';
 import { useCampaignState } from './hooks/useCampaignState';
 import type { RestorePersistedCampaignOptions } from './utils/campaignState';
 import { useRecruitmentState } from './hooks/useRecruitmentState';
@@ -260,6 +261,8 @@ export function CommandHubApp({
     openKnowledgeBase,
     showCommandPalette,
     setShowCommandPalette,
+    showSaveLibrary,
+    setShowSaveLibrary,
     calibrationLabOpen,
     setCalibrationLabOpen,
     calibrationLabTab,
@@ -279,6 +282,7 @@ export function CommandHubApp({
   } = useOverlayState();
   const [showHubAccessModal, setShowHubAccessModal] = useState<boolean>(false);
   const [hubAccessModalRejected, setHubAccessModalRejected] = useState<boolean>(false);
+  const [activeSaveLibraryKey, setActiveSaveLibraryKey] = useState<string | null>(null);
   const hubAuthPromptResolverRef = useRef<((token: string | null) => void) | null>(null);
   const anyOverlayOpen = anyManagedOverlayOpen || showHubAccessModal;
   overlaysOpenRef.current = anyOverlayOpen;
@@ -718,6 +722,7 @@ export function CommandHubApp({
   const resetWorkspaceForClear = useCallback(() => {
     clearCampaign();
     updateImportedScoutingTargets([]);
+    setActiveSaveLibraryKey(null);
     clearStatusBanners();
   }, [clearCampaign, clearStatusBanners, updateImportedScoutingTargets]);
 
@@ -886,6 +891,7 @@ export function CommandHubApp({
       pauseAutosave: persistence.pauseAutosave,
       resumeAutosave: persistence.resumeAutosave,
       cancelPendingRestore: persistence.cancelPendingRestore,
+      onActiveSaveLibraryKeyChange: setActiveSaveLibraryKey,
       journeyPromiseRef,
     });
   resetImportBaselineRef.current = resetImportBaseline;
@@ -1354,6 +1360,24 @@ export function CommandHubApp({
   const handleRequestRestore = useCallback(() => backupFileInputRef.current?.click(), []);
   const handleDictionaryChanged = useCallback(() => setDictionaryVersion((v) => v + 1), []);
 
+  const saveLibrary = useSaveLibrary({
+    clubName,
+    saveDate,
+    isDemoMode,
+    setShowSaveLibrary,
+    applyDecodedSave,
+    pauseAutosave: persistence.pauseAutosave,
+    cancelPendingRestore: persistence.cancelPendingRestore,
+    resumeAutosave: persistence.resumeAutosave,
+    syncKnownRevision: persistence.syncKnownRevision,
+    resetWorkspaceForClear,
+    resetTransientWorkspaceState,
+    fileInputRef: quickFmFileInputRef,
+    activeKey: activeSaveLibraryKey,
+    setActiveKey: setActiveSaveLibraryKey,
+    showGlobalToast,
+  });
+
   return (
     <CurrencyProvider currencySymbol={currencySymbol}>
       <WorkspaceSessionProvider
@@ -1380,6 +1404,7 @@ export function CommandHubApp({
                 hasData={players.length > 0 || recruitmentCases.length > 0}
                 isDemoMode={isDemoMode}
                 isMenuOpen={showMoreSheet}
+                isSaveLibraryOpen={showSaveLibrary}
                 confirmResetPending={confirmResetPending}
                 isExportingBackup={isExporting}
                 isImportingBackup={isImporting}
@@ -1392,6 +1417,7 @@ export function CommandHubApp({
                 onSelectTab={handleSelectTab}
                 onOpenHome={handleOpenMobileHome}
                 onOpenMobileSection={handleOpenMobileSection}
+                onOpenSaveLibrary={saveLibrary.openDrawer}
                 onToggleMenu={handleToggleMenu}
                 onToggleUsageSignals={handleToggleUsageSignals}
                 onQuickSync={handleMobileQuickSyncClick}
@@ -1582,6 +1608,16 @@ export function CommandHubApp({
                 showKnowledgeBase={showKnowledgeBase}
                 knowledgeBaseQuery={knowledgeBaseQuery}
                 showCommandPalette={showCommandPalette}
+                showSaveLibrary={showSaveLibrary}
+                saveLibraryEntries={saveLibrary.entries}
+                saveLibraryLoading={saveLibrary.loading}
+                saveLibraryBusyKey={saveLibrary.busyKey}
+                activeSaveLibraryKey={saveLibrary.activeKey}
+                onSetSaveLibraryOpen={saveLibrary.setOpen}
+                onOpenSaveLibraryEntry={saveLibrary.openEntry}
+                onDeleteSaveLibraryEntry={saveLibrary.deleteEntry}
+                onImportNewSave={saveLibrary.importNewSave}
+                onExitDemoMode={handleExitDemoMode}
                 calibrationLabOpen={calibrationLabOpen}
                 calibrationLabTab={calibrationLabTab}
                 selectedPlayer={selectedPlayer}
