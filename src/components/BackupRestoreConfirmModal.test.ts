@@ -304,3 +304,45 @@ test('R579: BackupRestoreConfirmModal renders cross-club switch warning only whe
   );
   assert.doesNotMatch(blankClubHtml, /data-testid="cross-club-warning"/);
 });
+
+test('R622: BackupRestoreConfirmModal labels the current card as Saved Campaign on This Device during Demo Mode', () => {
+  const demoPending = makePendingRestore();
+  demoPending.backup.backupFormatVersion = 3;
+  demoPending.backup.companionStores = {};
+  demoPending.replacesSavedDeviceCampaign = true;
+
+  const fullHtml = renderToStaticMarkup(
+    React.createElement(BackupRestoreConfirmModal, {
+      pending: demoPending,
+      isDemoMode: true,
+      isRestoring: false,
+      isExporting: false,
+      onConfirm: () => {},
+      onExportFirst: () => {},
+      onCancel: () => {},
+    }),
+  );
+
+  assert.match(fullHtml, /Replace saved campaign on this device\?/);
+  assert.match(fullHtml, /Saved Campaign on This Device/);
+  assert.match(fullHtml, /Saved on Device/);
+  assert.match(fullHtml, /rather than Sample Club FC/);
+  assert.match(fullHtml, /not Demo Mode \(Sample Club FC\)/);
+  assert.match(fullHtml, /Export Current Backup First/);
+  assert.match(fullHtml, /Replace Saved Campaign/);
+
+  const legacyDemoPending = makePendingRestore();
+  legacyDemoPending.replacesSavedDeviceCampaign = true;
+  const legacyHtml = renderToStaticMarkup(
+    React.createElement(BackupRestoreConfirmModal, {
+      pending: legacyDemoPending,
+      isDemoMode: true,
+      isRestoring: false,
+      isExporting: false,
+      onConfirm: () => {},
+      onExportFirst: () => {},
+      onCancel: () => {},
+    }),
+  );
+  assert.match(legacyHtml, /Restoring this older backup will replace your saved squad/);
+});

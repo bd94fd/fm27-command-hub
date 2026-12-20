@@ -435,7 +435,7 @@ test('autosave persistence failure clears memory badge, shows dismissible storag
   );
   assert.match(
     app,
-    /onImport:\s*\(result\) => \{[\s\S]*?resetImportBaseline\(\);[\s\S]*?persistence\.syncKnownRevision\(\);/,
+    /onImport:\s*\(result\) => \{[\s\S]*?resetImportBaseline\(\);[\s\S]*?persistence\.syncKnownRevision\(result\.committedRevision\);/,
   );
 
   // R577 follow-up: handleRetryPartialRecovery only clears recoveryPreview when file is non-null

@@ -145,6 +145,7 @@ export interface CommitFmStateBackupResult {
   chronicleChapters?: ChronicleChapter[];
   companionStores?: CompanionStoresBackup;
   persisted: boolean;
+  committedRevision?: number;
   error?: 'storage_write_failed';
 }
 
@@ -237,6 +238,7 @@ export function buildFmStateBackupJson(
  * stores so a clean-profile restore brings back the same campaign.
  */
 export async function exportFmStateBackupJson(): Promise<string | null> {
+  const storage = resolvePersistentBrowserStorage();
   const local = loadPersistedFmState();
   const indexedDb = await loadPersistedFmStateFromIndexedDb();
   const state = !local
@@ -254,10 +256,10 @@ export async function exportFmStateBackupJson(): Promise<string | null> {
   ]);
 
   return buildFmStateBackupJson(state, {
-    trackedScoutTargets: loadTrackedScoutTargets(),
+    trackedScoutTargets: loadTrackedScoutTargets(storage),
     saveHistory,
     chronicleChapters,
-    companionStores: readCompanionStoresForBackup(),
+    companionStores: readCompanionStoresForBackup(storage),
   });
 }
 
@@ -505,5 +507,6 @@ export async function commitFmStateBackup(
     chronicleChapters: normalizedChapters,
     companionStores: backup.companionStores,
     persisted: true,
+    ...(committedMeta.revision > 0 ? { committedRevision: committedMeta.revision } : {}),
   };
 }

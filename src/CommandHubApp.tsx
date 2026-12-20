@@ -1053,7 +1053,7 @@ export function CommandHubApp({
       setIsRestoredFromMemory(true);
       setStorageWarningOpen(false);
       resetImportBaseline();
-      persistence.syncKnownRevision();
+      persistence.syncKnownRevision(result.committedRevision);
       showGlobalToast(`Restored campaign snapshot (${result.state.players.length} players)`);
     },
     onImportFailed: (reason) => {
@@ -1067,6 +1067,10 @@ export function CommandHubApp({
   const handleExportBackup = useCallback(() => {
     trackFeatureOpen('backup_export');
     exportBackup();
+  }, [exportBackup]);
+  const handleExportBackupBeforeRestore = useCallback(() => {
+    trackFeatureOpen('backup_export');
+    void exportBackup({ allowPersistedInDemo: true });
   }, [exportBackup]);
 
   const handleImportBackup = useCallback(
@@ -1673,6 +1677,7 @@ export function CommandHubApp({
                 onOpenMobileSection={handleOpenMobileSection}
                 onScrollToTop={handleScrollToTop}
                 onExportBackup={handleExportBackup}
+                onExportPersistedBackup={handleExportBackupBeforeRestore}
                 onRequestRestore={handleRequestRestore}
                 isExportingBackup={isExporting}
                 isImportingBackup={isImporting}
