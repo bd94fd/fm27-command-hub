@@ -53,7 +53,7 @@ try:
 except (ImportError, AttributeError):
     _fmsave_adapter = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=90"
+MAPPER_CACHE_BUSTER = "?v=91"
 NEXT_OPPONENT_SCOUT_BUDGET_SEC = 2.5
 JOB_MARKET_BUDGET_SEC = 5.0
 STAFF_MARKET_SCAN_BUDGET_SEC = 4.0 if sys.platform != "emscripten" else 3.0
@@ -86,18 +86,6 @@ _OPPONENT_OUTFIELD_ATTR_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("physical", ("stamina", "strength", "balance", "agility", "natural_fitness")),
     ("mental", ("decisions", "anticipation", "composure", "concentration", "work_rate", "teamwork")),
 )
-
-_FALLBACK_FM27_VERIFIED_BUILDS: tuple[str, ...] = (
-    "27.1.1+2511875",
-    "27.2.0+2531741",
-)
-
-
-def _fm27_verified_builds() -> tuple[str, ...]:
-    """Return FM27 builds with verified training intensity and secondary facility grades."""
-    if _fmsave_adapter is not None:
-        return _fmsave_adapter.fm27_verified_builds()
-    return _FALLBACK_FM27_VERIFIED_BUILDS
 
 _MATCH_POSITION_SHORT_CODES: dict[str, str] = {
     "GOALKEEPER": "GK",
@@ -3322,20 +3310,6 @@ def _resolve_club_team_ids(club_index: Any, club_uid: int | None) -> set[int]:
                 if entry and entry[0] == club_uid:
                     team_ids.add(int(tid))
     return team_ids
-
-
-def _locate_club_suspensions_fast(
-    game_db: bytes,
-    player_records: Any,
-    matching_positions: list[int],
-    layout: Any,
-) -> dict[int, tuple[Any, ...]]:
-    """Scan suspensions ONLY inside our club's ~47 player byte windows instead of all 342 MB."""
-    if _fmsave_adapter is None:
-        return {}
-    return _fmsave_adapter.locate_club_suspensions_fast(
-        game_db, player_records, matching_positions, layout
-    )
 
 
 def _extract_club_players_fast(save: Any, club_uid: int | None) -> list[Any] | None:
@@ -7486,15 +7460,6 @@ def step_3_4_market_scan_and_release_gamedb(fast_sync: bool | None = None) -> st
     })
 
 
-def _walk_season_stats_for_keys(
-    body: bytes, layout: Any, file_name: str, wanted_keys: set[int]
-) -> list[Any]:
-    """Walk the season-statistics records via fm_fmsave_adapter."""
-    if _fmsave_adapter is None:
-        raise RuntimeError("fm_fmsave_adapter is unavailable")
-    return _fmsave_adapter.walk_season_stats_for_keys(body, layout, file_name, wanted_keys)
-
-
 def _read_season_stats_records_for_keys(
     container_index: Any, layout: Any, wanted_keys: set[int]
 ) -> tuple[bytes, list[Any]]:
@@ -7619,14 +7584,6 @@ def _aggregate_competitive_season_history(
         }
         for r in merged
     ]
-
-
-def _parse_history_index_for_selectors(
-    body: bytes, layout: Any, wanted_selectors: set[int]
-) -> tuple[dict[int, tuple[int, ...]], int]:
-    if _fmsave_adapter is None:
-        raise RuntimeError("fm_fmsave_adapter is unavailable")
-    return _fmsave_adapter.parse_history_index_for_selectors(body, layout, wanted_selectors)
 
 
 def _read_section_prefix(container_index: Any, name: str, min_bytes: int) -> bytes | None:

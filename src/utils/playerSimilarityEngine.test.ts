@@ -12,7 +12,6 @@ import {
   GK_VISIBLE_ATTRIBUTE_KEYS,
   LOW_CONFIDENCE_SHARED_ATTR_THRESHOLD,
   OUTFIELD_VISIBLE_ATTRIBUTE_KEYS,
-  computeVisibleAttributeSimilarity,
   rankSimilarReplacements,
 } from './playerSimilarityEngine';
 
@@ -121,6 +120,12 @@ function makeAdvice(target: RecruitmentTarget, passesBudgetGate: boolean): Short
   } as unknown as ShortlistTargetAdvice;
 }
 
+function rankSingleSimilarity(departingPlayer: PlayerRecord, candidate: RecruitmentTarget) {
+  const ranked = rankSimilarReplacements({ departingPlayer, candidates: [candidate] });
+  assert.equal(ranked.length, 1);
+  return ranked[0].similarity;
+}
+
 describe('playerSimilarityEngine (R450)', () => {
   test('uses exactly 36 visible outfield attributes and 35 visible GK attributes', () => {
     assert.equal(OUTFIELD_VISIBLE_ATTRIBUTE_KEYS.length, 36);
@@ -132,7 +137,7 @@ describe('playerSimilarityEngine (R450)', () => {
   test('identical outfield and goalkeeper profiles score 100% with full confidence', () => {
     const outfieldSource = makePlayer();
     const identicalOutfield = makeTarget({ attributes: { ...outfieldSource.attributes } });
-    const outfieldRes = computeVisibleAttributeSimilarity(outfieldSource, identicalOutfield);
+    const outfieldRes = rankSingleSimilarity(outfieldSource, identicalOutfield);
 
     assert.equal(outfieldRes.isCompatible, true);
     assert.equal(outfieldRes.isGoalkeeper, false);
@@ -147,7 +152,7 @@ describe('playerSimilarityEngine (R450)', () => {
     const gkAttrs = buildFullGkAttrs({ reflexes: 17, handling: 16, oneOnOnes: 16 });
     const gkSource = makePlayer({ position: 'GK', attributes: gkAttrs });
     const identicalGk = makeTarget({ primaryPosition: 'GK', attributes: { ...gkAttrs } });
-    const gkRes = computeVisibleAttributeSimilarity(gkSource, identicalGk);
+    const gkRes = rankSingleSimilarity(gkSource, identicalGk);
 
     assert.equal(gkRes.isCompatible, true);
     assert.equal(gkRes.isGoalkeeper, true);
@@ -159,7 +164,7 @@ describe('playerSimilarityEngine (R450)', () => {
   test('identical flat attribute profiles score 100% without NaN', () => {
     const flatAttrs: Record<string, number> = {};
     for (const key of OUTFIELD_VISIBLE_ATTRIBUTE_KEYS) flatAttrs[key] = 12;
-    const res = computeVisibleAttributeSimilarity(
+    const res = rankSingleSimilarity(
       makePlayer({ attributes: flatAttrs }),
       makeTarget({ attributes: flatAttrs }),
     );
@@ -170,15 +175,19 @@ describe('playerSimilarityEngine (R450)', () => {
   test('never mixes goalkeeper and outfield profiles', () => {
     const outfield = makePlayer({ position: 'MC' });
     const gkTarget = makeTarget({ primaryPosition: 'GK', attributes: buildFullGkAttrs() });
-    const res1 = computeVisibleAttributeSimilarity(outfield, gkTarget);
-    assert.equal(res1.isCompatible, false);
-    assert.equal(res1.similarityPct, 0);
+    const res1 = rankSimilarReplacements({
+      departingPlayer: outfield,
+      candidates: [gkTarget],
+    });
+    assert.deepEqual(res1, []);
 
     const gkPlayer = makePlayer({ position: 'GK', attributes: buildFullGkAttrs() });
     const outfieldTarget = makeTarget({ primaryPosition: 'MC' });
-    const res2 = computeVisibleAttributeSimilarity(gkPlayer, outfieldTarget);
-    assert.equal(res2.isCompatible, false);
-    assert.equal(res2.similarityPct, 0);
+    const res2 = rankSimilarReplacements({
+      departingPlayer: gkPlayer,
+      candidates: [outfieldTarget],
+    });
+    assert.deepEqual(res2, []);
 
     const ranked = rankSimilarReplacements({
       departingPlayer: outfield,
@@ -206,7 +215,7 @@ describe('playerSimilarityEngine (R450)', () => {
       },
     });
 
-    const res = computeVisibleAttributeSimilarity(source, partialTarget);
+    const res = rankSingleSimilarity(source, partialTarget);
     assert.equal(res.isCompatible, true);
     assert.equal(res.sharedAttributeCount, 6);
     assert.ok(res.sharedAttributeCount < LOW_CONFIDENCE_SHARED_ATTR_THRESHOLD);
@@ -217,7 +226,7 @@ describe('playerSimilarityEngine (R450)', () => {
 
     // Zero shared valid attributes returns 0% gracefully without NaN
     const emptyTarget = makeTarget({ uid: 3002, attributes: {} });
-    const emptyRes = computeVisibleAttributeSimilarity(source, emptyTarget);
+    const emptyRes = rankSingleSimilarity(source, emptyTarget);
     assert.equal(emptyRes.similarityPct, 0);
     assert.equal(emptyRes.sharedAttributeCount, 0);
     assert.equal(emptyRes.isLowConfidence, true);
@@ -248,8 +257,8 @@ describe('playerSimilarityEngine (R450)', () => {
       },
     } as unknown as RecruitmentTarget;
 
-    const cleanRes = computeVisibleAttributeSimilarity(source, cleanTarget);
-    const pollutedRes = computeVisibleAttributeSimilarity(source, pollutedTarget);
+    const cleanRes = rankSingleSimilarity(source, cleanTarget);
+    const pollutedRes = rankSingleSimilarity(source, pollutedTarget);
 
     assert.equal(cleanRes.similarityPct, pollutedRes.similarityPct);
     assert.equal(cleanRes.sharedAttributeCount, pollutedRes.sharedAttributeCount);
@@ -487,7 +496,7 @@ describe('playerSimilarityEngine (R450)', () => {
       },
     });
 
-    const sim = computeVisibleAttributeSimilarity(source, candidate);
+    const sim = rankSingleSimilarity(source, candidate);
     assert.deepEqual(
       sim.topMatchingAttributes.map((a) => a.key),
       ['corners', 'crossing', 'dribbling'],
@@ -501,7 +510,7 @@ describe('playerSimilarityEngine (R450)', () => {
     );
 
     // 1 shared attribute edge case
-    const oneSharedRes = computeVisibleAttributeSimilarity(
+    const oneSharedRes = rankSingleSimilarity(
       makePlayer({ attributes: { passing: 15 } as PlayerRecord['attributes'] }),
       makeTarget({ attributes: { passing: 13 } }),
     );

@@ -380,12 +380,10 @@ class TestFmSaveMapperHardening(unittest.TestCase):
 
     def test_layout_patcher_reset_telemetry_and_clean_status(self) -> None:
         layout_patcher._note_fallback("test_section")
-        snap = layout_patcher.get_patch_telemetry()
-        self.assertEqual(snap["fallbacks"].get("test_section"), 1)
+        self.assertEqual(layout_patcher._fallback_count("test_section"), 1)
 
         layout_patcher.reset_patch_telemetry()
-        clean = layout_patcher.get_patch_telemetry()
-        self.assertEqual(clean["fallbacks"], {})
+        self.assertEqual(layout_patcher._PATCH_TELEMETRY["fallbacks"], {})
         summary = layout_patcher.build_patch_compatibility_summary("27.1.0+2505117")
         club_table_sec = next(
             s for s in summary["sections"] if s["id"] == "club_table"
@@ -714,7 +712,7 @@ class SelectiveParserTests(unittest.TestCase):
             ]
         )
         with _FakeSeasonModules():
-            lists, count = mapper._parse_history_index_for_selectors(body, layout, {1})
+            lists, count = mapper._fmsave_adapter.parse_history_index_for_selectors(body, layout, {1})
         self.assertEqual(count, 3)
         self.assertEqual(lists, {1: (10, 15)})
 
@@ -760,8 +758,8 @@ class SelectiveParserTests(unittest.TestCase):
             + b"FF"
         )
         with _FakeSeasonModules():
-            rows = mapper._walk_season_stats_for_keys(body, layout, "fake.fm", {9})
-            both = mapper._walk_season_stats_for_keys(body, layout, "fake.fm", {5, 9})
+            rows = mapper._fmsave_adapter.walk_season_stats_for_keys(body, layout, "fake.fm", {9})
+            both = mapper._fmsave_adapter.walk_season_stats_for_keys(body, layout, "fake.fm", {5, 9})
         self.assertEqual([row[0] for row in rows], [9])
         self.assertEqual([row[0] for row in both], [5, 9])
 

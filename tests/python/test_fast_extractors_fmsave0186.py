@@ -1,7 +1,7 @@
 """Unit and fmsave 0.18.6 parity tests for the four club-scoped fast extractors (R254).
 
 Covers:
-1. `_fm27_verified_builds()` reading `FM27_27_1_1_BUILD` / `FM27_27_2_0_BUILD` from
+1. `fm_fmsave_adapter.fm27_verified_builds()` reading `FM27_27_1_1_BUILD` / `FM27_27_2_0_BUILD` from
    `fmsave._save` with clean fallback when stubbed.
 2. `_extract_club_facilities_fast` passing `table_layout`, `uid_by_club_index`, and the
    full club-table end offset `spans[-1].record_end` to `read_club_facilities`, with
@@ -229,14 +229,14 @@ def _build_synthetic_facilities_game_db(
 
 class TestVerifiedBuildHelperUnit(unittest.TestCase):
     def test_fm27_verified_builds_reads_from_fmsave_or_falls_back(self) -> None:
-        builds = mapper._fm27_verified_builds()
+        builds = mapper._fmsave_adapter.fm27_verified_builds()
         self.assertIn("27.1.1+2511875", builds)
         self.assertIn("27.2.0+2531741", builds)
 
     def test_fm27_verified_builds_fallback_when_fmsave_save_missing_constants(self) -> None:
         stub_save_mod = types.ModuleType("fmsave._save")
         with mock.patch.dict(sys.modules, {"fmsave._save": stub_save_mod}):
-            builds = mapper._fm27_verified_builds()
+            builds = mapper._fmsave_adapter.fm27_verified_builds()
         self.assertEqual(builds, ("27.1.1+2511875", "27.2.0+2531741"))
 
 

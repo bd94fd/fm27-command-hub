@@ -34,7 +34,6 @@ _ACTIVE_BUILD_OVERRIDES: dict[str, str] = {}
 _SHADOWED_UPSTREAM_BUILDS: set[str] = set()
 _NATIVE_CAPTAINCY_SCHEMAS: dict[str, tuple[int, int]] = {}
 _U32 = struct.Struct("<I")
-_U16 = struct.Struct("<H")
 _U8 = struct.Struct("<B")
 
 # Exact 27.x builds whose layouts ship verified with this patcher. Populated from
@@ -95,12 +94,6 @@ def record_degraded_section(section: str, reason: str | Exception) -> None:
     )
     degraded = _PATCH_TELEMETRY.setdefault("degradedSections", {})
     degraded[section_key] = reason_label
-
-
-def _note_patch_diagnostic(section: str, exc: Exception) -> None:
-    diagnostics = _PATCH_TELEMETRY.setdefault("diagnostics", [])
-    if len(diagnostics) < 32:
-        diagnostics.append(f"{section}: {type(exc).__name__}")
 
 
 def _fallback_count(section: str) -> int:
@@ -187,17 +180,6 @@ def _layout_status(build_str: str) -> str:
     if normalized in _REGISTERED_SYNTHETIC_BUILDS:
         return "dynamic"
     return "unknown"
-
-
-def get_patch_telemetry() -> dict[str, Any]:
-    """Snapshot runtime patch telemetry for diagnostics (no save data included)."""
-    return {
-        "patchesApplied": bool(_PATCH_TELEMETRY["patchesApplied"]),
-        "dynamicBuilds": list(_PATCH_TELEMETRY["dynamicBuilds"]),
-        "fallbacks": dict(_PATCH_TELEMETRY["fallbacks"]),
-        "degradedSections": dict(_PATCH_TELEMETRY.get("degradedSections") or {}),
-        "testedBuilds": sorted(_TESTED_FM27_BUILDS),
-    }
 
 
 def build_patch_compatibility_summary(
@@ -587,17 +569,7 @@ def apply_fmsave_runtime_patches() -> bool:
     orig_read_planner_selectors = planner_reader.read_planner_selectors
     core_lead_tail_needle = b"\x0f\x2d\x07\x64"
 
-    def _patched_planner_start(
-        humans: bytes, search_start: int, layout: Any, file_name: str, **kwargs: Any
-    ) -> int | None:
-        orig_exc: Exception | None = None
-        try:
-            res = orig_planner_start(humans, search_start, layout, file_name, **kwargs)
-            if res is not None:
-                return res
-        except Exception as exc:
-            _note_patch_diagnostic("squad_planner_start", exc)
-            orig_exc = exc
+    def _scan_planner_anchor(humans: bytes, search_start: int, layout: Any) -> int | None:
         # Anchor on 0f 2d 07 64 where +23..+29 == lead_tail (01 02 00 04) + group_marker (03 1b)
         expected_suffix = layout.lead_tail + layout.group_marker
         found_start: int | None = None
@@ -614,11 +586,25 @@ def apply_fmsave_runtime_patches() -> bool:
                     break
                 found_start = marker_at + 31
             hit = humans.find(core_lead_tail_needle, hit + 1)
+        return found_start
+
+    def _patched_planner_start(
+        humans: bytes, search_start: int, layout: Any, file_name: str, **kwargs: Any
+    ) -> int | None:
+        try:
+            res = orig_planner_start(humans, search_start, layout, file_name, **kwargs)
+            if res is not None:
+                return res
+        except Exception:
+            found_start = _scan_planner_anchor(humans, search_start, layout)
+            if found_start is not None:
+                _note_fallback("squad_planner")
+                return found_start
+            raise
+        found_start = _scan_planner_anchor(humans, search_start, layout)
         if found_start is not None:
             _note_fallback("squad_planner")
             return found_start
-        if orig_exc is not None:
-            raise orig_exc
         return None
 
     corrupt_save_error_cls = getattr(fmsave, "CorruptSaveError", None)
