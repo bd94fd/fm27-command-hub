@@ -438,11 +438,22 @@ test('autosave persistence failure clears memory badge, shows dismissible storag
     /onImport:\s*\(result\) => \{[\s\S]*?resetImportBaseline\(\);[\s\S]*?persistence\.syncKnownRevision\(result\.committedRevision\);/,
   );
 
-  // R577 follow-up: handleRetryPartialRecovery only clears recoveryPreview when file is non-null
+  // R625: handleRetryPartialRecovery and handleQuickFmFilePicked do not eagerly clear recoveryPreview;
+  // fmSaveImportRuntime remains the single owner and the banner hides only while background sync is active.
   assert.match(
     app,
-    /const handleRetryPartialRecovery = \(\) => \{\s*const file = recoveryPreview\?\.file \?\? null;\s*setMobileHomeOpen\(false\);\s*selectTab\('sync', 'analyst'\);\s*if \(file\) \{\s*setRecoveryPreview\(null\);\s*setQuickPickedFmFile\(file\);\s*\} else \{\s*quickFmFileInputRef\.current\?\.click\(\);\s*\}\s*\};/,
+    /const handleRetryPartialRecovery = \(\) => \{\s*const file = recoveryPreview\?\.file \?\? null;\s*setMobileHomeOpen\(false\);\s*selectTab\('sync', 'analyst'\);\s*if \(file\) \{\s*setQuickPickedFmFile\(file\);\s*\} else \{\s*quickFmFileInputRef\.current\?\.click\(\);\s*\}\s*\};/,
   );
+  assert.match(
+    app,
+    /const handleQuickFmFilePicked = useCallback\(\s*\(e: React\.ChangeEvent<HTMLInputElement>\) => \{\s*const picked = e\.target\.files\?\.\[0\] \?\? null;\s*e\.target\.value = '';\s*if \(!picked\) return;\s*setMobileHomeOpen\(false\);\s*selectTab\('sync', 'analyst'\);\s*setQuickPickedFmFile\(picked\);\s*\},\s*\[selectTab, setMobileHomeOpen\],\s*\);/,
+  );
+  assert.match(
+    app,
+    /const visibleRecoveryPreview = isBackgroundSyncActive \? null : recoveryPreview;/,
+  );
+  assert.match(app, /Boolean\(visibleRecoveryPreview\)/);
+  assert.match(app, /recoveryPreview=\{visibleRecoveryPreview\}/);
 });
 
 test('backup transfer, shortlist undo, and data reset hooks enforce error guardrails', () => {

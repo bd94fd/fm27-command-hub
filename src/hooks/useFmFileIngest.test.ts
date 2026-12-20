@@ -3285,3 +3285,65 @@ test('R604: .fm ingest records lightweight Save Library metadata on fresh decode
   assert.equal(recordedEntries[1].clubName, 'Arsenal FC');
   assert.equal(appliedKeys[1], recordedEntries[1].cacheKey);
 });
+
+test('R625: offline server-route retry and non-.fm quick-pick exit early without starting background sync or rolling back partial recovery', async () => {
+  const captured = { errors: [] as Array<string | null>, offline: [] as Array<File | null> };
+  const bgStatuses: Array<unknown> = [];
+  const rollbackReasons: Array<string | undefined> = [];
+  const failedImports: Array<FailedFmImportState | null> = [];
+  const failedNonFm: Array<FailedNonFmImportState | null> = [];
+
+  const ingest = useFmFileIngest(
+    makeOptions(captured, {
+      decodeTarget: 'server',
+      isDeviceOnline: false,
+      onBackgroundSyncStatusChange: (status) => {
+        bgStatuses.push(status);
+      },
+      onRollbackInterimSave: (reason) => {
+        rollbackReasons.push(reason);
+        return true;
+      },
+      setFailedFmImport: (value) => {
+        failedImports.push(typeof value === 'function' ? value(null) : value);
+      },
+      setFailedNonFmImport: (value) => {
+        failedNonFm.push(typeof value === 'function' ? value(null) : value);
+      },
+    }),
+  );
+
+  // 1. Offline server-route .fm retry exits before decode starts, keeps local fallback ready, and never touches background sync or rollback
+  const retriedSave = makeFile('partial_retry.fm');
+  await ingest([retriedSave], { isRetry: true });
+
+  assert.equal(captured.offline.at(-1), retriedSave);
+  assert.equal(failedImports.at(-1)?.errorCode, 'server_unreachable');
+  assert.deepEqual(failedImports.at(-1)?.fallbackModes, ['local']);
+  assert.equal(
+    bgStatuses.some((status) => status !== null),
+    false,
+    'offline server-route early exit must not activate background sync',
+  );
+  assert.equal(
+    rollbackReasons.length,
+    0,
+    'offline server-route early exit must not roll back an active partial recovery preview',
+  );
+
+  // 2. Picking an unrelated non-.fm file during partial recovery also exits without activating background sync or rolling back
+  await ingest([makeFile('tactics_notes.pdf', 'application/pdf')]);
+
+  assert.match(captured.errors.filter((e) => e !== null).at(-1) ?? '', /tactics_notes\.pdf/);
+  assert.equal(failedNonFm.at(-1)?.canRetrySameFile, false);
+  assert.equal(
+    bgStatuses.some((status) => status !== null),
+    false,
+    'unsupported quick-pick file must not activate background sync',
+  );
+  assert.equal(
+    rollbackReasons.length,
+    0,
+    'unsupported quick-pick file must not roll back an active partial recovery preview',
+  );
+});

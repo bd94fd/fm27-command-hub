@@ -629,6 +629,7 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
           return;
         }
         const requestId = ++campaignMessageRequestIdRef.current;
+        const isRequestStale = () => isStale() || requestId !== campaignMessageRequestIdRef.current;
         const localStored = readStoredCampaignRevision();
         const isExplicitClear = message.action === 'clear';
         const isRollback = message.action === 'rollback';
@@ -654,13 +655,13 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
         }
 
         void readLatestStoredCampaignRevision().then((storedMeta) => {
-          if (isStale() || requestId !== campaignMessageRequestIdRef.current) {
+          if (isRequestStale()) {
             return;
           }
 
           const rehydrateFromStorage = (minRevision = 0, allowRollback = false) => {
             void readLatestPersistedCampaign().then((latest) => {
-              if (isStale()) return;
+              if (isRequestStale()) return;
               if (!latest) {
                 if (hasUnsavedEditsRef.current) pauseCleared();
                 else applyExternalClear();
