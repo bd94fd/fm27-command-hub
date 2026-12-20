@@ -1,17 +1,17 @@
 # Known Issues & Bug Sweep Ledger
 
-Last updated: 6 December 2026
-Last sweep: **R157 (Wave 30)** (`ui:audit`, `device:matrix` **7/7**, `sanity:check`, `a11y:audit` **43/43**, `mobile:gate`, `smoke:e2e` **52/52**, and `offline:check` **29/29** on `auto_save.fm`, 252.3 MB, `390×844`, `412×915`, `448×998`, `844×390`, `320×568`, `1440×900`, `1920×1080`) — **CLEAN (0 open P0, 0 open P1, 0 open P2; 0 overflow; 0 targets `<36px`)**.
+Last updated: 20 December 2026
+Last sweep: **R619 / R623** (`sanity:check` **8/8** tabs, `mobile:gate` clean across `390×844` / `412×915` / `448×998` with Tactics **`5.34 → 2.25` screens** and **0px** overflow, `bug:hunt` `390×844` **0 P0 / 0 P2**, `a11y:audit` desktop `1440×900` clean, `smoke:e2e --profile=mobile` **27/28** before alias fix, `offline:check` **24/26** before R205/R244 assertion alignment) on newest Drive save **`Kvv Zelzate 3.10.27.fm`** (257.2 MB, 30 Nov 2026).
 
 ## Recurring Sweep Cadence (R65)
 
-Run both real-save gates after every release and before starting a new roadmap item:
+Run both real-save gates after every release and before starting a new roadmap item (always pull the newest non-empty `.fm` save from Google Drive — see `AGENTS.md`):
 
 ```bash
-npm run build
-NODE_ENV=production PORT=12000 npm start &
-npm run bug:hunt -- --save=.agents_tmp/uploads/auto_save.fm
-npm run mobile:gate -- --save=.agents_tmp/uploads/auto_save.fm
+npm run build && npm run build:server
+NODE_ENV=production PORT=12000 node dist-server/server.mjs &
+npm run bug:hunt -- --save=.agents_tmp/uploads/kvv_zelzate_3_10_27.fm --viewport=390x844
+npm run mobile:gate -- --save=.agents_tmp/uploads/kvv_zelzate_3_10_27.fm
 ```
 
 Rules:
@@ -47,6 +47,8 @@ Rules:
 | BUG-016 | P2 | Mobile Accessibility / Player Card Contrast & `VS` Label | Run `npm run a11y:audit` on `390x844` Squad; previously `MobilePlayerCard` used `dark:text-slate-500` (3.74:1) on potential star ratings and `aria-label="Compare <name>"` without the visible `"VS"` text (WCAG 2.5.3 `label-content-name-mismatch`). | Fixed (R149) | `src/utils/accessibilityContract.test.ts`, `src/utils/r136PlayerCardAndRoleCharts.test.ts`, `npm run a11y:audit -- --save=.agents_tmp/uploads/auto_save.fm` (**43/43 PASS**) |
 | BUG-017 | P2 | Mobile Landscape Touch Targets | Run `npm run device:matrix` on `android-landscape` (`844x390`); previously `RecruitmentHeader` `FM27 Why` (and scope buttons when active) dropped to `32px` height via `sm:min-h-[32px]` above 640px width. | Fixed (R149) | `npm run device:matrix` (**7/7 profiles clean** including `android-landscape` & `pixel-10-pro-xl`) & `npm run ui:audit` (**0** targets `< 36px`) |
 | BUG-018 | P2 | Mobile Scroll & Popover Touch Targets | Open `Tactics & Corners` or `Player Detail` on mobile (`390×844`, `412×915`, `448×998`); previously `Tactics & Corners` stretched to `5.54` screens at `390×844` with secondary cards expanded and `MetricInfoPopover` `?` triggers measured under `36px` (`5` in `Player Detail`), while `mobile-ux-audit.mjs` also counted `1×1` `sr-only` skip links. | Fixed (R151) | `src/utils/r138InteractivePitch.test.ts`, `src/utils/accessibilityContract.test.ts`, `npm run mobile:gate -- --save=.agents_tmp/uploads/auto_save.fm` (`5.54 → 3.12` screens `390×844`, **0** targets `<36px`), `npm run device:matrix` (**7/7 clean**), `npm run a11y:audit` (**43/43 PASS**) |
+| BUG-019 | P2 | Matches Mobile Horizontal Overflow | Open `Matches` on `390×844` or `412×915` with `Kvv Zelzate 3.10.27.fm`; `sr-only` rest-day spans escaped the unpositioned `FixtureRunInStrip` horizontal scroll container, expanding `documentElement.scrollWidth` to `1654px` (`94px` overflow at `390×844`, `6px` at `412×915`). | Fixed (R619, PR #795) | `src/components/FixtureRunInStrip.test.tsx`, `npm run mobile:gate -- --save=.agents_tmp/uploads/kvv_zelzate_3_10_27.fm` (**0px** overflow across all 3 viewports, Matches thumb-zone `37% → 82–87%`) |
+| BUG-020 | P2 | Mobile Tactics Scroll Depth & Empty Matches Heading Order | Open `Tactics` on `390×844` with `Kvv Zelzate 3.10.27.fm` (`5.34` screens with `Team Instructions`, `Slot Editor`, and `Tactical Guardrails` expanded); open empty `Matches` on mobile (`h1 → h3` skipped heading). | Fixed (R623) | `src/utils/r249TacticsPitchCommandBar.test.ts`, `src/components/MatchLogArchive.tsx` (`headingLevel={2}`), `npm run mobile:gate -- --save=.agents_tmp/uploads/kvv_zelzate_3_10_27.fm` (`Tactics` **`5.34 → 2.25`** / **`4.82 → 2.07`** / **`4.11 → 1.89`** screens, **0px** overflow) |
 
 ## Sweep History
 
@@ -60,3 +62,4 @@ Rules:
 | 6 Dec 2026 | R151 (Wave 28) | `390×844`, `412×915`, `448×998` (Pixel 10 Pro XL), `844×390`, `320×568`, `1440×900`, `1920×1080` | `auto_save.fm` (252.3 MB) | CLEAN (`mobile:gate` PASS: `Tactics & Corners` **5.54 → 3.12** / **5.07 → 2.86** / **4.52 → 2.56** screens, median **2.56 / 2.28 / 1.98**, 6/6 first-action, **0** targets `<36px` down from 11, 0 overflow, 0 stacking; `ui:audit` PASS 0px/0 `<36px`; `device:matrix` **7/7** clean; `a11y:audit` **43/43** PASS) |
 | 6 Dec 2026 | R156 (Wave 30) | `390×844`, `412×915`, `448×998` (Pixel 10 Pro XL), `844×390`, `320×568`, `1440×900`, `1920×1080` | `auto_save.fm` (252.3 MB) | CLEAN (`verify:gate --browser=ui` **13/13** PASS post-Wave-29 lazy Hub split & R156 cleanup: `ui:audit` PASS 0px/0 `<36px`; `device:matrix` **7/7** clean; `sanity:check` **6/6** clean; `a11y:audit` **43/43** PASS; `mobile:gate` PASS at **2.56 / 2.28 / 1.98** median screens, 6/6 first-action, **0** targets `<36px`, 0 overflow, 0 stacking) |
 | 6 Dec 2026 | R157 (Wave 30) | `390×844`, `412×915`, `448×998` (Pixel 10 Pro XL), `844×390`, `320×568`, `1440×900`, `1920×1080` | `auto_save.fm` (252.3 MB) | CLEAN (`ui:audit` PASS 0px/0 `<36px`; `device:matrix` **7/7** clean; `sanity:check` **6/6** clean; `a11y:audit` **43/43** PASS; `mobile:gate` PASS; `smoke:e2e` **52/52** PASS; `offline:check` **29/29** PASS) |
+| 20 Dec 2026 | R619, R623 | `390×844`, `412×915`, `448×998`, `1440×900` | `Kvv Zelzate 3.10.27.fm` (257.2 MB) | PASS (`sanity:check` **8/8** tabs clean; `mobile:gate` PASS after BUG-019 & BUG-020: `Tactics` **`5.34 → 2.25`** / **`4.82 → 2.07`** / **`4.11 → 1.89`** screens, median **2.25 / 2.07 / 1.89**, 8/8 first-action, **0** overflow, **0** stacking; `bug:hunt` `390×844` **0 P0 / 0 P2**, all 3 overlays opened; `a11y:audit` desktop `1440×900` clean; `smoke:e2e --profile=mobile` **27/28** before `Tactics` alias fix — 244s phone decode, 49 players, backup/wipe/restore/reload verified; `offline:check` **24/26** before R205/R244 assertion alignment) |

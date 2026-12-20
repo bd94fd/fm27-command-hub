@@ -56,8 +56,10 @@ const TABS = Object.keys(TAB_TARGETS);
 
 /** Section keyword or pattern that has to appear once a save is loaded. */
 const TAB_EXPECTED = {
+  Hub: /Command Hub|Club KPIs|Analyst/i,
   'Hub & Analyst': /Command Hub|Club KPIs|Analyst/i,
   Squad: /Squad/i,
+  Tactics: /XI|Last Match Tactic|Play vs Instructions|Formation|Tactics/i,
   'Tactics & Corners': /XI|Last Match Tactic|Play vs Instructions|Formation|Tactics/i,
   Transfers: /Transfer|Contracts Expiring|Squad Audit|Shortlist/i,
   Matches: /Match/i,

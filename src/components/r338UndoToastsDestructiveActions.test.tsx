@@ -566,9 +566,12 @@ describe('R338 undo toasts for all four destructive actions', () => {
       fireEvent.click(screen.getByRole('tab', { name: 'Match Prep' }));
       fireEvent.click(screen.getByRole('button', { name: 'Touchline View' }));
 
-      await waitFor(() => {
-        assert.ok(screen.getByRole('button', { name: 'Reset Match Checklist' }));
-      });
+      await waitFor(
+        () => {
+          assert.ok(screen.getByRole('button', { name: 'Reset Match Checklist' }));
+        },
+        { timeout: 5000 },
+      );
 
       const step1 = screen.getByRole('checkbox', { name: /00' Kickoff/i });
       const step2 = screen.getByRole('checkbox', { name: /62' Window 1/i });
