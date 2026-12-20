@@ -1576,7 +1576,7 @@ test('R443: offline failover forwards attachedImageCount and priorTurnsForHistor
     age: 26,
     ability: 3.5,
     potential: 3.5,
-    expires: '2027-06-30',
+    expires: '2027-12-31',
     contractExpiryMonths: 4,
     nation: 'BEL',
     wagePw: 1100,

@@ -33,7 +33,7 @@ function sanitizeStaffScoutingKnowledge(
  */
 export function hydrateStaff(decoded: DecodedFmSavePayload): StaffRecord[] {
   const rawStaff = decoded.staff || [];
-  const humanManagerName = (decoded.meta.managerName || '').trim().toLowerCase();
+  const humanManagerName = (decoded.meta?.managerName || '').trim().toLowerCase();
   const hasMatchedHumanManager =
     Boolean(humanManagerName) &&
     rawStaff.some(
@@ -61,7 +61,7 @@ export function hydrateStaff(decoded: DecodedFmSavePayload): StaffRecord[] {
           ? Number(s.age)
           : NaN,
       nation: s.nation?.trim() || MISSING_VALUE,
-      club: s.club || decoded.meta.clubName || '',
+      club: s.club || decoded.meta?.clubName || '',
       wagePw: typeof s.wagePw === 'number' && Number.isFinite(s.wagePw) ? s.wagePw : null,
       expires: s.expires?.trim() || MISSING_VALUE,
       secondaryJob: s.secondaryJob ?? null,

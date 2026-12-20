@@ -617,3 +617,60 @@ test('R553: buildAnalystSaveContext redacts colon, equals, spaced, and spelled-o
     'Lowercase space-delimited prose must not be over-redacted',
   );
 });
+
+test('R607: buildAnalystSaveContext prints Cashflow Positive for 999 runway sentinel and omits fabricated 0/wk wages across currencies', () => {
+  for (const sym of ['£', '€', '$'] as const) {
+    const positivePrompt = buildAnalystSaveContext({
+      ...baseInput(),
+      currencySymbol: sym,
+      financialRunway: {
+        status: 'Healthy',
+        runwayMonths: 999,
+        monthlyBurnRate: -15_000,
+        currentBalance: 450_000,
+      },
+      recruitmentTargets: [
+        {
+          name: 'Zero Wage Target',
+          primaryPosition: 'ST',
+          age: 22,
+          nationality: 'Belgium',
+          currentClub: 'Deinze',
+          isFreeAgent: false,
+          expires: '30/06/2028',
+          currentWagePw: 0,
+          demandedWageEur: 0,
+        },
+        {
+          name: 'Missing Wage Target',
+          primaryPosition: 'MC',
+          age: 24,
+          nationality: 'Belgium',
+          currentClub: '',
+          isFreeAgent: true,
+        },
+      ] as unknown as RecruitmentTarget[],
+    });
+
+    assert.ok(
+      positivePrompt.includes('Cashflow Positive'),
+      `Expected Cashflow Positive for ${sym} save`,
+    );
+    assert.equal(positivePrompt.includes('999 months remaining'), false);
+    assert.equal(positivePrompt.includes(`${sym}0/wk`), false);
+    assert.equal(positivePrompt.includes('Wage ~'), false);
+  }
+
+  const finiteRunwayPrompt = buildAnalystSaveContext({
+    ...baseInput(),
+    currencySymbol: '£',
+    financialRunway: {
+      status: 'Warning',
+      runwayMonths: 8,
+      monthlyBurnRate: 25_000,
+      currentBalance: 200_000,
+    },
+  });
+  assert.ok(finiteRunwayPrompt.includes('8 months remaining'));
+  assert.equal(finiteRunwayPrompt.includes('Cashflow Positive'), false);
+});

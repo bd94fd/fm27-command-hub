@@ -21,6 +21,10 @@ import { formatContractClauseSummary } from './recruitmentHelpers';
 import { formatClubFacilitiesSummary } from './clubGovernanceAndTactics';
 import { formatMatchPrepContextForAnalyst } from './fixtureRunIn';
 import { scrubRawCaPaTokens } from './caPaPrivacy';
+import {
+  formatFinancialRunwayMonthsLabel,
+  formatOptionalShortlistWage,
+} from './analystContextGuards';
 import type {
   ActiveSuspensionRecord,
   CompetitionRegistrationRules,
@@ -199,7 +203,7 @@ export function buildAnalystSaveContext({
       : '- Baseline synced directly from .fm save.';
 
   const runwayLine = financialRunway
-    ? `Financial Runway: ${financialRunway.status} (${financialRunway.runwayMonths} months remaining · Monthly Burn: ${formatMonthlyMoney(financialRunway.monthlyBurnRate, currencySymbol)})`
+    ? `Financial Runway: ${financialRunway.status} (${formatFinancialRunwayMonthsLabel(financialRunway.runwayMonths, 'long')} · Monthly Burn: ${formatMonthlyMoney(financialRunway.monthlyBurnRate, currencySymbol)})`
     : '';
 
   const facilitiesLine = decoded.facilities
@@ -318,7 +322,19 @@ export function buildAnalystSaveContext({
                 ? ` · Val ${currencySymbol}${t.transferValue.toLocaleString()}`
                 : '';
             const persStr = t.personality ? ` · ${t.personality}` : '';
-            return `- ${t.name} (${t.primaryPosition}, Age ${formatAge(t.age)}, ${formatNation(t.nationality)}): ${clubStr}${valStr} · Wage ~${currencySymbol}${(t.currentWagePw ?? t.demandedWageEur ?? 0).toLocaleString()}/wk${persStr}`;
+            const rawWagePw =
+              typeof t.currentWagePw === 'number' &&
+              Number.isFinite(t.currentWagePw) &&
+              t.currentWagePw > 0
+                ? t.currentWagePw
+                : t.demandedWageEur;
+            const wageLabel = formatOptionalShortlistWage(rawWagePw, currencySymbol, {
+              locale: true,
+              prefix: 'Wage ~',
+              fallback: '',
+            });
+            const wageStr = wageLabel ? ` · ${wageLabel}` : '';
+            return `- ${t.name} (${t.primaryPosition}, Age ${formatAge(t.age)}, ${formatNation(t.nationality)}): ${clubStr}${valStr}${wageStr}${persStr}`;
           })
           .join('\n')}\n`
       : '';

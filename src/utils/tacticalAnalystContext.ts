@@ -132,14 +132,20 @@ import {
 } from './squadViewHelpers';
 import { getBestIpRoleFitForPlayer } from './playerCardAnalysis';
 import { readValidAttribute } from './attributeValidity';
+import {
+  formatFinancialRunwayMonthsLabel,
+  selectActiveFirstTeamSolverPool,
+} from './analystContextGuards';
+import { hydrateStaff } from './hydrateStaff';
 
 export function formatCompactPositionRatings(player: PlayerRecord): string {
   const ratings = player.positionRatings;
   if (!ratings) return '';
-  const entries = Object.entries(ratings)
-    .filter(([, v]) => typeof v === 'number' && Number.isFinite(v) && v > 0)
-    .map(([k, v]) => [k.toUpperCase(), Math.round(v as number)] as [string, number]);
-  if (entries.length === 0) return '';
+  const rawEntries = Object.entries(ratings).filter(
+    ([, v]) => typeof v === 'number' && Number.isFinite(v) && v > 0,
+  ) as Array<[string, number]>;
+  if (rawEntries.length === 0 || !rawEntries.some(([, v]) => v > 1)) return '';
+  const entries = rawEntries.map(([k, v]) => [k.toUpperCase(), Math.round(v)] as [string, number]);
 
   const upperMap = new Map<string, number>(entries);
   const notable = entries.filter(([, v]) => v >= 12).sort((a, b) => b[1] - a[1]);
@@ -630,9 +636,9 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
   const nextFixtureObj = decoded?.upcomingFixtures?.[0] || null;
   const nextCompetitionName = nextFixtureObj?.competition || null;
 
-  // Use the exact same First-Team pool as InteractivePitchBuilder / TacticalWarRoom
-  const firstTeamPool = players.filter((p) => p.teamSlot === undefined || p.teamSlot === 0);
-  const solverPool = firstTeamPool.length >= 11 ? firstTeamPool : players;
+  // Use the exact same First-Team pool as InteractivePitchBuilder / TacticalWarRoom,
+  // excluding trialists before evaluating the 11-player first-team threshold.
+  const solverPool = selectActiveFirstTeamSolverPool(players);
 
   const activeSuspensions =
     hydratedFmSave?.activeSuspensions && hydratedFmSave.activeSuspensions.length > 0
@@ -651,7 +657,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
   const payrollIsCanonical = Boolean(hydratedFmSave?.wageComplianceLabel);
   const runway = hydratedFmSave?.financialRunway;
   const runwayLabel = runway
-    ? ` | Runway: ${runway.status} (${runway.runwayMonths < 999 ? `${runway.runwayMonths}m` : 'Pos'}, net ${formatMonthlyMoney(runway.monthlyBurnRate, currencySymbol)})`
+    ? ` | Runway: ${runway.status} (${formatFinancialRunwayMonthsLabel(runway.runwayMonths, 'short')}, net ${formatMonthlyMoney(runway.monthlyBurnRate, currencySymbol)})`
     : '';
   const cashflowLedger = buildCashflowLedgerSummary(
     decoded?.monthlyFinances ?? null,
@@ -1587,21 +1593,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
   }
 
   const effectiveStaff =
-    staff.length > 0
-      ? staff
-      : (decoded?.staff || []).map((s) => ({
-          id: String(s.uid),
-          name: s.name || MISSING_VALUE,
-          role: s.role || MISSING_VALUE,
-          age: s.age ?? NaN,
-          nation: s.nation ?? MISSING_VALUE,
-          wagePw: s.wagePw ?? null,
-          expires: s.expires ?? MISSING_VALUE,
-          secondaryJob: s.secondaryJob ?? null,
-          jobRatings: s.jobRatings ?? null,
-          scoutingKnowledge: Array.isArray(s.scoutingKnowledge) ? s.scoutingKnowledge : undefined,
-          notes: '',
-        }));
+    staff.length > 0 ? staff : decoded?.staff?.length ? hydrateStaff(decoded) : [];
   if (effectiveStaff.length > 0) {
     const expiringStaff = effectiveStaff
       .filter((st) => isStaffContractExpiringSoon(st.expires ?? undefined, saveDate))
