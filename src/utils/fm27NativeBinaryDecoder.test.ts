@@ -8,6 +8,7 @@ import {
   decodeFm27TeamInstructionsFromBytes,
   FM27_IP_ROLE_BY_BIT,
   FM27_OOP_ROLE_BY_BIT,
+  parseUint32BigInt,
 } from './fm27NativeBinaryDecoder';
 import { buildLastMatchTacticBlueprint } from './clubGovernanceAndTactics';
 import { createSeedFm27BinaryDictionary } from './fm27BinaryDictionary';
@@ -432,4 +433,246 @@ test('R284: every entry in FM27_IP_ROLE_BY_BIT and FM27_OOP_ROLE_BY_BIT matches 
 
   assert.deepEqual(parsePyDict('_FM27_IP_ROLE_BY_BIT'), FM27_IP_ROLE_BY_BIT);
   assert.deepEqual(parsePyDict('_FM27_OOP_ROLE_BY_BIT'), FM27_OOP_ROLE_BY_BIT);
+});
+
+test('R589: parseUint32BigInt handles bigint, negative, non-finite, empty, bare-hex, and invalid inputs', () => {
+  assert.equal(parseUint32BigInt(null), null);
+  assert.equal(parseUint32BigInt(undefined), null);
+
+  // BigInt inputs (positive, >32-bit masked, negative)
+  assert.equal(parseUint32BigInt(0x20000n), 0x20000n);
+  assert.equal(parseUint32BigInt(0x1_0000_0005n), 5n);
+  assert.equal(parseUint32BigInt(-1n), null);
+
+  // Number inputs (positive, float truncated, negative, non-finite)
+  assert.equal(parseUint32BigInt(131072), 131072n);
+  assert.equal(parseUint32BigInt(42.9), 42n);
+  assert.equal(parseUint32BigInt(-5), null);
+  assert.equal(parseUint32BigInt(Number.NaN), null);
+  assert.equal(parseUint32BigInt(Number.POSITIVE_INFINITY), null);
+  assert.equal(parseUint32BigInt(Number.NEGATIVE_INFINITY), null);
+
+  // String inputs (empty, decimal, negative decimal, 0x-prefixed hex, bare hex, invalid)
+  assert.equal(parseUint32BigInt('   '), null);
+  assert.equal(parseUint32BigInt('131072'), 131072n);
+  assert.equal(parseUint32BigInt('-10'), null);
+  assert.equal(parseUint32BigInt('0x401000'), 0x401000n);
+  assert.equal(parseUint32BigInt('401000a'), 0x401000an);
+  assert.equal(parseUint32BigInt('deadbeef'), 0xdeadbeefn);
+  assert.equal(parseUint32BigInt('not-a-number'), null);
+});
+
+test('R589: decodeFm27RoleFromBinary reverse-scans settingUnits when trailing unit is zeroed and decodes trailBits-only high-bit roles', () => {
+  // Trailing unit has zeroed role bits (duty-only 0x200000), middle unit has invalid negative secondHigh,
+  // first unit carries valid Ball-Playing Goalkeeper (bit 12 = 0x1000) with Stopper duty (0x2000000)
+  const reverseHit = decodeFm27RoleFromBinary({
+    phase: 'ip',
+    settingUnits: [makeUnit(0x2001000, 0), makeUnit(-1, 1), makeUnit(0x200000, 2)],
+    trailBits: '0x0',
+  });
+  assert.ok(reverseHit);
+  assert.equal(reverseHit.roleName, 'Ball-Playing Goalkeeper');
+  assert.equal(reverseHit.bitIndex, 12);
+  assert.equal(reverseHit.dutyHint, 'Stopper');
+
+  // Cover (0x4000000) and Automatic (0x400000000 -> trailBits 0x4) duty hints
+  const coverHit = decodeFm27RoleFromBinary({
+    phase: 'ip',
+    settingUnits: [makeUnit(0x4000002, 0)],
+    trailBits: 0,
+  });
+  assert.equal(coverHit?.dutyHint, 'Cover');
+  assert.equal(coverHit?.roleName, 'Centre-Back');
+
+  const autoHit = decodeFm27RoleFromBinary({
+    phase: 'ip',
+    settingUnits: [makeUnit(0x2, 0)],
+    trailBits: 0x4,
+  });
+  assert.equal(autoHit?.dutyHint, 'Automatic');
+  assert.equal(autoHit?.roleName, 'Centre-Back');
+
+  // Multi-bit defensive fallback picks highest known role bit (bit 17 AP + bit 1 CB -> bit 17)
+  const multiBit = decodeFm27RoleFromBinary({
+    phase: 'ip',
+    settingUnits: [makeUnit((1 << 17) | (1 << 1), 0)],
+    trailBits: 0,
+  });
+  assert.equal(multiBit?.roleName, 'Advanced Playmaker');
+  assert.equal(multiBit?.bitIndex, 17);
+
+  // Unknown-only bit (bit 8 is not in FM27_IP_ROLE_BY_BIT) returns null
+  const unknownBit = decodeFm27RoleFromBinary({
+    phase: 'ip',
+    settingUnits: [makeUnit(1 << 8, 0)],
+    trailBits: 0,
+  });
+  assert.equal(unknownBit, null);
+
+  // trailBits-only high-bit role decoding when settingUnits is omitted (IP bit 49 = Inside Winger -> 1 << 17)
+  const trailOnlyIp = decodeFm27RoleFromBinary({
+    phase: 'ip',
+    settingUnits: null,
+    trailBits: 1n << 17n,
+  });
+  assert.ok(trailOnlyIp);
+  assert.equal(trailOnlyIp.roleName, 'Inside Winger');
+  assert.equal(trailOnlyIp.bitIndex, 49);
+  assert.equal(trailOnlyIp.dutyHint, null);
+
+  // trailBits-only OOP high-bit role decoding (OOP bit 38 = Winger -> 1 << 6 = 0x40)
+  const trailOnlyOop = decodeFm27RoleFromBinary({
+    phase: 'oop',
+    settingUnits: [],
+    trailBits: '0x40',
+  });
+  assert.ok(trailOnlyOop);
+  assert.equal(trailOnlyOop.roleName, 'Winger');
+  assert.equal(trailOnlyOop.bitIndex, 38);
+
+  // trailBits with unknown high bit (bit 62 -> 1 << 30) and empty settingUnits returns null
+  const trailUnknown = decodeFm27RoleFromBinary({
+    phase: 'oop',
+    settingUnits: [],
+    trailBits: 1 << 30,
+  });
+  assert.equal(trailUnknown, null);
+
+  // All-zero settingUnits and no trailBits returns null
+  assert.equal(
+    decodeFm27RoleFromBinary({
+      phase: 'ip',
+      settingUnits: [makeUnit(0, 0), makeUnit(0, 1)],
+      trailBits: null,
+    }),
+    null,
+  );
+});
+
+test('R589: decodeFm27StyleFourCC rejects invalid, non-printable, and unknown FourCC codes', () => {
+  assert.equal(decodeFm27StyleFourCC(null), null);
+  assert.equal(decodeFm27StyleFourCC(undefined), null);
+  assert.equal(decodeFm27StyleFourCC(0), null);
+  assert.equal(decodeFm27StyleFourCC(-1), null);
+  assert.equal(decodeFm27StyleFourCC(Number.NaN), null);
+  // Contains non-printable byte 0x01
+  assert.equal(decodeFm27StyleFourCC(0x47450145), null);
+  // Printable ASCII 'ZZZZ' not in table
+  assert.equal(decodeFm27StyleFourCC(0x5a5a5a5a), null);
+});
+
+test('R589: decodeFm27TeamInstructionsFromBytes covers short/null vectors and all IP, Transition, and OOP instruction variants', () => {
+  const emptyRes = decodeFm27TeamInstructionsFromBytes(null, null);
+  assert.equal(emptyRes.decodedCount, 0);
+  assert.equal(emptyRes.mentality, null);
+
+  const shortRes = decodeFm27TeamInstructionsFromBytes([0, 0, 4], null);
+  assert.equal(shortRes.mentality, 'Balanced');
+  assert.equal(shortRes.decodedCount, 0);
+
+  const runVector = (overrides: Record<number, number>) => {
+    const v = new Array<number>(19).fill(0);
+    for (const [idx, val] of Object.entries(overrides)) {
+      v[Number(idx)] = val;
+    }
+    return decodeFm27TeamInstructionsFromBytes(v, null);
+  };
+
+  // Vector A: Much Shorter Passing, Pass To Feet, Bypass Press, Dribble Less, Floated Crosses,
+  // Hit Early Crosses, Shoot On Sight, Focus Play Down Both Flanks, Overlap Left, Much Lower Tempo,
+  // Much Narrower, Be More Disciplined, Waste Time Less Often, Hold Shape, Regroup,
+  // Distribute to Full-Backs, Slow Pace Down, Long Goal Kicks, Mid Block, Much Higher Def Line,
+  // Trigger Press Much Less Often, Drop Off More, Stay On Feet, Invite Crosses, Trap Inside
+  const resA = runVector({
+    6: 0x10 | 0x40,
+    7: 0x01 | 0x40 | 0x04 | 0x02 | 0x80,
+    8: 0x10,
+    9: 0x01 | 0x20,
+    10: 0x10,
+    11: 0x08 | 0x20,
+    12: 0x02 | 0x20 | 0x10,
+    13: 0x40 | 0x01,
+    14: 0x80 | 0x10,
+    15: 0x80 | 0x20 | 0x02,
+    16: 0x08 | 0x01,
+  });
+  assert.equal(resA.passingDirectness, 'Much Shorter Passing');
+  assert.ok(resA.inPossession.includes('Pass To Feet'));
+  assert.ok(resA.inPossession.includes('Bypass Press'));
+  assert.ok(resA.inPossession.includes('Dribble Less'));
+  assert.ok(resA.inPossession.includes('Floated Crosses'));
+  assert.ok(resA.inPossession.includes('Hit Early Crosses'));
+  assert.ok(resA.inPossession.includes('Shoot On Sight'));
+  assert.ok(resA.inPossession.includes('Focus Play Down Both Flanks'));
+  assert.ok(resA.inPossession.includes('Overlap Left'));
+  assert.equal(resA.tempo, 'Much Lower Tempo');
+  assert.equal(resA.width, 'Much Narrower');
+  assert.ok(resA.inPossession.includes('Be More Disciplined'));
+  assert.ok(resA.inPossession.includes('Waste Time Less Often'));
+  assert.ok(resA.inTransition.includes('Hold Shape'));
+  assert.ok(resA.inTransition.includes('Regroup'));
+  assert.ok(resA.inTransition.includes('Distribute to Full-Backs'));
+  assert.ok(resA.inTransition.includes('Slow Pace Down'));
+  assert.ok(resA.inTransition.includes('Long Goal Kicks'));
+  assert.equal(resA.lineOfEngagement, 'Mid Block');
+  assert.equal(resA.defensiveLine, 'Much Higher Defensive Line');
+  assert.equal(resA.pressingIntensity, 'Trigger Press Much Less Often');
+  assert.ok(resA.outOfPossession.includes('Drop Off More'));
+  assert.ok(resA.outOfPossession.includes('Stay On Feet'));
+  assert.ok(resA.outOfPossession.includes('Invite Crosses'));
+  assert.ok(resA.outOfPossession.includes('Trap Inside'));
+
+  // Vector B: More Direct Passing, Whipped Crosses, Discourage Long Shots, Focus Play Down Left,
+  // Overlap Right, Lower Tempo, Narrower (0x80), Waste Time More Often, Distribute to Flanks,
+  // Low Block, Lower Defensive Line, Trigger Press Less Often
+  const resB = runVector({
+    6: 0x04,
+    7: 0x08,
+    8: 0x01 | 0x20,
+    9: 0x40,
+    10: 0x20,
+    12: 0x01 | 0x80,
+    13: 0x80 | 0x04,
+    14: 0x08,
+    15: 0x40,
+  });
+  assert.equal(resB.passingDirectness, 'More Direct Passing');
+  assert.ok(resB.inPossession.includes('Whipped Crosses'));
+  assert.ok(resB.inPossession.includes('Discourage Long Shots'));
+  assert.ok(resB.inPossession.includes('Focus Play Down Left'));
+  assert.ok(resB.inPossession.includes('Overlap Right'));
+  assert.equal(resB.tempo, 'Lower Tempo');
+  assert.equal(resB.width, 'Narrower');
+  assert.ok(resB.inPossession.includes('Waste Time More Often'));
+  assert.ok(resB.inTransition.includes('Distribute to Flanks'));
+  assert.equal(resB.lineOfEngagement, 'Low Block');
+  assert.equal(resB.defensiveLine, 'Lower Defensive Line');
+  assert.equal(resB.pressingIntensity, 'Trigger Press Less Often');
+
+  // Vector C: Much More Direct Passing, Focus Play Through Middle, Much Higher Tempo,
+  // Much Wider, Distribute to Playmaker, Much Lower Defensive Line, Trigger Press Much More Often
+  const resC = runVector({
+    6: 0x02,
+    8: 0x80,
+    10: 0x80,
+    11: 0x40,
+    12: 0x04,
+    13: 0x08,
+    14: 0x02,
+  });
+  assert.equal(resC.passingDirectness, 'Much More Direct Passing');
+  assert.ok(resC.inPossession.includes('Focus Play Through Middle'));
+  assert.equal(resC.tempo, 'Much Higher Tempo');
+  assert.equal(resC.width, 'Much Wider');
+  assert.ok(resC.inTransition.includes('Distribute to Playmaker'));
+  assert.equal(resC.defensiveLine, 'Much Lower Defensive Line');
+  assert.equal(resC.pressingIntensity, 'Trigger Press Much More Often');
+
+  // Vector D: Focus Play Down Right, Distribute to Target Forward
+  const resD = runVector({
+    8: 0x40,
+    11: 0x01,
+  });
+  assert.ok(resD.inPossession.includes('Focus Play Down Right'));
+  assert.ok(resD.inTransition.includes('Distribute to Target Forward'));
 });

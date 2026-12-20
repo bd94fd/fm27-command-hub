@@ -1274,3 +1274,366 @@ test('R560: auditImportedFmfRoutine excludes trialists from all audited set-piec
 
   assert.doesNotMatch(JSON.stringify(audited), /Trialist Ace/);
 });
+
+test('R589: decodeZstdFrame rejects reserved header bits, truncated headers/blocks, 8-byte FCS, reserved block type 3, truncated checksums, and corrupt compressed payloads', () => {
+  const withMagic = (rest: number[]): Uint8Array => new Uint8Array([...ZSTD_MAGIC, ...rest]);
+
+  // 1. Reserved header bit set (bit 3 = 0x08)
+  assert.throws(
+    () => decodeZstdFrame(withMagic([0x28, 0x00, 0x01, 0x00, 0x00])),
+    /reserved header bit set/i,
+  );
+
+  // 2. Truncated header or block (headerPos + fcsSize + 3 > byteLength)
+  // singleSegment=1, fcsFlag=2 (4-byte FCS) -> headerPos=5, fcsSize=4, needs >= 12 bytes
+  assert.throws(
+    () => decodeZstdFrame(withMagic([0xa0, 0x01, 0x00, 0x00])),
+    /truncated header or block/i,
+  );
+
+  // 3. 8-byte FCS (fcsFlag=3 -> 0xc0 | singleSegment 0x20 = 0xe0)
+  // Valid 8-byte FCS = 2 bytes with 1 raw block of 2 bytes (isLast=1, type=0, size=2 -> (2<<3)|1 = 0x11)
+  const valid8ByteFcs = withMagic([
+    0xe0, // fcsFlag=3 (8-byte FCS), singleSegment=1
+    0x02,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x00, // 8-byte LE FCS = 2
+    0x11,
+    0x00,
+    0x00, // raw block, isLast=1, size=2
+    0x41,
+    0x42, // 'AB'
+  ]);
+  assert.deepEqual(decodeZstdFrame(valid8ByteFcs), new Uint8Array([0x41, 0x42]));
+
+  // 8-byte FCS exceeding maxDecompressedBytes
+  assert.throws(
+    () => decodeZstdFrame(valid8ByteFcs, { maxDecompressedBytes: 1 }),
+    /declared content size 2 exceeds 1 byte limit/i,
+  );
+
+  // 4. Truncated second block header in multi-block frame
+  // Non-last raw block of 0 bytes (isLast=0, type=0, size=0 -> 0x00,0x00,0x00) followed by 1 stray byte
+  assert.throws(
+    () =>
+      decodeZstdFrame(
+        withMagic([
+          0x20, // singleSegment=1, fcsFlag=0 (1-byte FCS)
+          0x00, // FCS = 0
+          0x00,
+          0x00,
+          0x00, // block 1: isLast=0, raw, size=0
+          0x01, // truncated block 2 header (< 3 bytes)
+        ]),
+      ),
+    /truncated block header/i,
+  );
+
+  // 5. Reserved block type 3 (bits 1..2 = 0b11 -> 0x06, isLast=1 -> 0x07)
+  assert.throws(
+    () => decodeZstdFrame(withMagic([0x20, 0x00, 0x07, 0x00, 0x00])),
+    /reserved block type 3/i,
+  );
+
+  // 6. Truncated raw block payload (size=4 -> (4<<3)|1 = 0x21, only 2 bytes present)
+  assert.throws(
+    () => decodeZstdFrame(withMagic([0x20, 0x04, 0x21, 0x00, 0x00, 0xaa, 0xbb])),
+    /truncated raw block payload/i,
+  );
+
+  // 7. Truncated RLE block payload (type=1 -> 0x02, isLast=1 -> 0x03, size=2 -> 0x13, 0 payload bytes)
+  assert.throws(
+    () => decodeZstdFrame(withMagic([0x20, 0x02, 0x13, 0x00, 0x00])),
+    /truncated block payload/i,
+  );
+
+  // 8. Truncated content checksum (hasChecksum bit 2 = 0x04 -> fhd=0x24, 1-byte FCS=1, raw 1 byte, only 2 checksum bytes)
+  assert.throws(
+    () =>
+      decodeZstdFrame(
+        withMagic([
+          0x24, // singleSegment=1, hasChecksum=1, fcsFlag=0 (1-byte FCS)
+          0x01, // FCS = 1
+          0x09,
+          0x00,
+          0x00, // raw block, isLast=1, size=1
+          0x41, // payload
+          0xde,
+          0xad, // only 2 of 4 checksum bytes
+        ]),
+      ),
+    /truncated content checksum/i,
+  );
+
+  // 9. zstdDecompress error path: valid header + compressed block (type=2) with corrupt bitstream
+  // blockType=2 (0x04), isLast=1 (0x01), size=4 (0x20) -> 0x25, 0x00, 0x00
+  assert.throws(
+    () =>
+      decodeZstdFrame(
+        withMagic([
+          0x20, // singleSegment=1, 1-byte FCS
+          0x04, // declared FCS = 4
+          0x25,
+          0x00,
+          0x00, // compressed block, isLast=1, size=4
+          0xff,
+          0xff,
+          0xff,
+          0xff, // invalid zstd compressed block payload
+        ]),
+      ),
+    /Invalid Zstandard frame:/i,
+  );
+
+  // 10. Non-single-segment frame with Window_Descriptor + dictIdFlag=1 (1-byte dictId)
+  // fhd = 0x01 (singleSegment=0, fcsFlag=0 -> fcsSize=0, dictIdFlag=1), windowDesc=0x00, dictId=0x01
+  // followed by corrupt compressed block -> exercises !singleSegment & dictIdSizes[1]
+  assert.throws(
+    () =>
+      decodeZstdFrame(
+        withMagic([
+          0x01, // non-single-segment, dictIdFlag=1, no FCS
+          0x00, // Window_Descriptor
+          0x01, // 1-byte Dict_ID
+          0x25,
+          0x00,
+          0x00, // compressed block, isLast=1, size=4
+          0xff,
+          0xff,
+          0xff,
+          0xff,
+        ]),
+      ),
+    /Invalid Zstandard frame:/i,
+  );
+});
+
+test('R589: decodeRev60RoutineStream rejects truncated streams, bad group IDs, duplicate groups, invalid counts, and truncated trailers', () => {
+  const validRoutine = buildRev60RoutineData(
+    buildDynamicSetPieceRoutines([makeTestPlayer('p1', 'Tester', 'MC')]).routines[0],
+  );
+  const validBytes = encodeRev60RoutineStream(validRoutine);
+  const category: SetPieceCategoryKey = validRoutine.category;
+
+  // 1. Too short (< 16 bytes)
+  assert.throws(() => decodeRev60RoutineStream(validBytes.subarray(0, 12), category), /too short/i);
+
+  // 2. Prefix mismatch
+  const badPrefix = new Uint8Array(validBytes);
+  badPrefix[0] = 0x02;
+  assert.throws(() => decodeRev60RoutineStream(badPrefix, category), /stream prefix mismatch/i);
+
+  // 3. Magic mismatch
+  const badMagic = new Uint8Array(validBytes);
+  badMagic[2] ^= 0xff;
+  assert.throws(() => decodeRev60RoutineStream(badMagic, category), /stream magic mismatch/i);
+
+  // 4. Unsupported revision
+  const badRev = new Uint8Array(validBytes);
+  badRev[6] = 59;
+  assert.throws(
+    () => decodeRev60RoutineStream(badRev, category),
+    /Unsupported set-piece stream revision/i,
+  );
+
+  // Build helper for custom body after 8-byte header + optional swing/strategy
+  const spec = SP_CATEGORY_SPECS[category];
+  const headerLen = 8 + (spec.hasSwing ? 1 : 0) + (spec.hasStrategy ? 1 : 0);
+  const prefix = validBytes.subarray(0, headerLen);
+  const makeStream = (body: number[]): Uint8Array => {
+    const out = new Uint8Array(prefix.length + body.length);
+    out.set(prefix, 0);
+    out.set(body, prefix.length);
+    return out;
+  };
+
+  // 5. Truncated group header (body has only 5 groups of 0 tasks, padded to >=16 total bytes)
+  // Wait: 10 header + 6 bytes = 16 bytes -> group 0..2 ok (6 bytes), group 3 truncated!
+  assert.throws(
+    () => decodeRev60RoutineStream(makeStream([0, 0, 1, 0, 2, 0]), category),
+    /truncated group 3 header/i,
+  );
+
+  // 6. Out-of-range group ID (>= 6)
+  assert.throws(
+    () => decodeRev60RoutineStream(makeStream([9, 0, 1, 0, 2, 0, 3, 0, 4, 0, 5, 0]), category),
+    /out-of-range group id 9/i,
+  );
+
+  // 7. Duplicate group ID
+  assert.throws(
+    () => decodeRev60RoutineStream(makeStream([0, 0, 0, 0, 2, 0, 3, 0, 4, 0, 5, 0]), category),
+    /duplicate group id 0/i,
+  );
+
+  // 8. Invalid group count (> 16)
+  assert.throws(
+    () => decodeRev60RoutineStream(makeStream([0, 17, 1, 0, 2, 0, 3, 0, 4, 0, 5, 0]), category),
+    /invalid group 0 length 17/i,
+  );
+
+  // 9. Truncated priority length (ends right after 8 empty groups 0..7)
+  const eightEmptyGroups = [0, 0, 1, 0, 2, 0, 3, 0, 4, 0, 5, 0, 6, 0, 7, 0];
+  assert.throws(
+    () => decodeRev60RoutineStream(makeStream(eightEmptyGroups), category),
+    /truncated priority length/i,
+  );
+
+  // 10. Truncated priority list (priorityLen=9 > REV60_GROUP_COUNT=8)
+  assert.throws(
+    () => decodeRev60RoutineStream(makeStream([...eightEmptyGroups, 9]), category),
+    /truncated priority list/i,
+  );
+
+  // 11. Truncated backups length (ends right after priority list)
+  assert.throws(
+    () => decodeRev60RoutineStream(makeStream([...eightEmptyGroups, 0]), category),
+    /truncated backups length/i,
+  );
+
+  // 12. Truncated backups list (backupCount=2 -> needs 6 bytes, only 2 present)
+  assert.throws(
+    () => decodeRev60RoutineStream(makeStream([...eightEmptyGroups, 0, 2, 0, 0]), category),
+    /truncated backups list/i,
+  );
+
+  // 13. Truncated trailer (valid empty name [0,0,0,0] followed by only 3 trailer bytes instead of 6)
+  assert.throws(
+    () =>
+      decodeRev60RoutineStream(
+        makeStream([...eightEmptyGroups, 0, 0, 0, 0, 0, 0, 1, 2, 3]),
+        category,
+      ),
+    /truncated trailer/i,
+  );
+});
+
+test('R589: auditImportedFmfRoutine covers defensive-marker exhaustion, long-throw exhaustion, missing corners/crossing, and empty pools', () => {
+  // Empty outfield squad (only GK) exercises "No marker", "No delivery specialist", "No technical specialist"
+  const gkOnly = [makeTestPlayer('gk-only', 'Solo Keeper', 'GK')];
+  const fullSquadSeed = [
+    makeTestPlayer('s1', 'Seed One', 'D (C)'),
+    makeTestPlayer('s2', 'Seed Two', 'M (C)'),
+  ];
+  const routines = buildDynamicSetPieceRoutines(fullSquadSeed).routines;
+  const pack = serializeSetPiecePackFmf(routines, 'Shortage FC');
+  const parsedPack = parseFmfV8Archive(pack.bytes);
+
+  const emptyAudit = auditImportedFmfRoutine(parsedPack, gkOnly, pack.filename);
+  const allEmptyRows = emptyAudit.routines.flatMap((r) => r.rows);
+  assert.ok(allEmptyRows.some((r) => r.visibleMetrics === 'No marker'));
+  assert.ok(allEmptyRows.some((r) => r.visibleMetrics === 'No delivery specialist'));
+  assert.ok(allEmptyRows.some((r) => r.visibleMetrics === 'No technical specialist'));
+
+  // Missing corners / crossing attributes on delivery taker & low-rating gaps on markers/long-throwers
+  const weakAndMissingSquad = [
+    makeTestPlayer('w1', 'Weak Marker', 'D (C)', {
+      marking: 10,
+      positioning: 10,
+      jumpingReach: 10,
+      heading: 10,
+      pace: 10,
+      acceleration: 10,
+      corners: 0,
+      crossing: 0,
+      longThrows: 10,
+      strength: 10,
+      longShots: 10,
+      technique: 10,
+      freeKicks: 10,
+      passing: 10,
+    }),
+  ];
+  const weakAudit = auditImportedFmfRoutine(parsedPack, weakAndMissingSquad, pack.filename);
+  const weakRows = weakAudit.routines.flatMap((r) => r.rows);
+  assert.ok(
+    weakRows.some((r) => r.fitReason.includes('already assigned to other slots in this routine')),
+    'Expected exhausted pool shortage rows',
+  );
+
+  // Isolated attacking corner routine with only group 5 (delivery taker) so our lone player with
+  // missing corners/crossing is selected for group 5 and triggers the Cor/Cro missing-attribute gap
+  const deliveryOnlyRoutine = buildRev60RoutineData(
+    routines.find((r) => r.category === 'attacking_corners')!,
+  );
+  deliveryOnlyRoutine.groups = [[], [], [], [], [], [1], [], []];
+  deliveryOnlyRoutine.backups = deliveryOnlyRoutine.groups.map((g) => g.map(() => 0));
+  const decodedDeliveryOnly = decodeRev60RoutineStream(
+    encodeRev60RoutineStream(deliveryOnlyRoutine),
+    'attacking_corners',
+  );
+  const baseCornerEntry = parsedPack.routines.find((r) => r.category === 'attacking_corners')!;
+  const missingDeliveryAudit = auditImportedFmfRoutine(
+    {
+      ...parsedPack,
+      routines: [
+        {
+          ...baseCornerEntry,
+          routine: decodedDeliveryOnly,
+          slots: expandRev60Slots(decodedDeliveryOnly),
+        },
+      ],
+    },
+    weakAndMissingSquad,
+    'delivery-only.fmf',
+  );
+  assert.ok(
+    missingDeliveryAudit.routines[0]?.rows.some((r) =>
+      r.fitReason.includes('Missing decoded delivery attributes (Cor/Cro)'),
+    ),
+    'Expected missing Cor/Cro delivery attribute gap',
+  );
+
+  // Craft a throw-in routine with 2 long-thrower slots (group 5) and a 1-player squad with a strong long thrower
+  // so slot 1 takes the lone long-thrower and slot 2 hits long-throw exhaustedPool!
+  const throwInRoutine = buildRev60RoutineData(
+    routines.find((r) => r.category === 'attacking_throw_ins')!,
+  );
+  throwInRoutine.groups[5] = [1, 1]; // two group-5 taker slots
+  throwInRoutine.groups[4] = [1, 1]; // two group-4 defensive marker slots
+  const customThrowBytes = encodeRev60RoutineStream(throwInRoutine);
+  const decodedThrow = decodeRev60RoutineStream(customThrowBytes, 'attacking_throw_ins');
+  const singleLongThrower = [
+    makeTestPlayer('lt1', 'Rory Delap', 'D (R)', {
+      longThrows: 18,
+      strength: 16,
+      marking: 15,
+      positioning: 15,
+      corners: 12,
+      crossing: 12,
+    }),
+  ];
+  const baseThrowEntry = parsedPack.routines.find((r) => r.category === 'attacking_throw_ins')!;
+  const throwAudit = auditImportedFmfRoutine(
+    {
+      ...parsedPack,
+      routines: [
+        {
+          ...baseThrowEntry,
+          routine: decodedThrow,
+          slots: expandRev60Slots(decodedThrow),
+        },
+      ],
+    },
+    singleLongThrower,
+    'custom-throw.fmf',
+  );
+  const throwRows = throwAudit.routines[0]?.rows ?? [];
+  assert.ok(
+    throwRows.some((r) =>
+      r.fitReason.includes('All eligible long-throw specialists are already assigned'),
+    ),
+    'Expected long-throw specialist pool exhaustion',
+  );
+  assert.ok(
+    throwRows.some((r) =>
+      r.fitReason.includes('All eligible defensive markers are already assigned'),
+    ),
+    'Expected defensive marker pool exhaustion',
+  );
+});

@@ -2,9 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   applyDictionaryMerge,
+  buildRoleCoreKey,
+  buildRoleDictionaryKey,
   CompactBinaryDiffSnapshot,
   computeFmBinaryDiff,
   countDictionaryMappings,
+  createSeedFm27BinaryDictionary,
   decodeGovernanceFromDictionary,
   decodePlayerInstructionsFromDictionary,
   decodeRoleFromDictionary,
@@ -20,6 +23,8 @@ import {
   normalizePlayerInstructionLabel,
   previewDictionaryMerge,
   resetFm27BinaryDictionary,
+  saveFm27BinaryDictionary,
+  scoreToFm27LetterGrade,
   upsertGovernanceOffsetRule,
   upsertPlayerInstructionMapping,
   upsertRoleDictionaryMapping,
@@ -1123,4 +1128,625 @@ test('R518: legacy player instruction labels normalize consistently across load,
     'Trigger Press Less Often',
   ]);
   assert.deepEqual(decodedOop.unmappedUnits, []);
+});
+
+test('R589: decodeGovernanceFromDictionary covers u32_le probes, u8_scale_0_20, u8_grade_0_12, out-of-range bounds, and all job security bands', () => {
+  const storage = installMemoryStorage();
+
+  // Empty / missing forensics returns null fields
+  const seed = createSeedFm27BinaryDictionary('27.1.0');
+  const emptyRes = decodeGovernanceFromDictionary(seed, null);
+  assert.equal(emptyRes.boardConfidence, null);
+  assert.deepEqual(emptyRes.appliedRuleIds, []);
+
+  // Probe buffer:
+  // [0]=16 (u8_scale_0_20 -> 80/100 A-)
+  // [1]=10 (u8_grade_0_12 -> A-, 83%)
+  // [2]=12 (u8_scale_0_20 job_security -> 60% Secure)
+  // [3..6]=0x20, 0x4e, 0x00, 0x00 -> u32_le = 20000 (£20,000/wk)
+  // [7]=255 (out-of-range for u8_percent_0_100, u8_scale_0_20, u8_grade_0_12)
+  const u8Values = [16, 10, 12, 0x20, 0x4e, 0x00, 0x00, 255];
+  const forensics: BinaryForensicsSnapshot = {
+    fmBuild: '27.1.0',
+    sections: [],
+    governanceProbes: [
+      {
+        id: 'probe-1',
+        section: 'club',
+        anchorLabel: 'board_block',
+        anchorOffset: 0,
+        windowStart: 0,
+        u8Values,
+        bytesHex: u8Values.map((b) => b.toString(16).padStart(2, '0')).join(' '),
+        candidateDates: [],
+      },
+    ],
+    promiseCandidates: [],
+    managerContractProbes: [],
+  };
+
+  let dict = resetFm27BinaryDictionary('27.1.0', storage);
+  // Out-of-bounds / missing-anchor rules (must be skipped cleanly)
+  dict = upsertGovernanceOffsetRule(
+    dict,
+    {
+      targetField: 'board_confidence',
+      section: 'club',
+      anchorLabel: 'missing_anchor',
+      relOffset: 0,
+      encoding: 'u8_scale_0_20',
+    },
+    storage,
+  );
+  dict = upsertGovernanceOffsetRule(
+    dict,
+    {
+      targetField: 'board_confidence',
+      section: 'club',
+      anchorLabel: 'board_block',
+      relOffset: 7, // 255 > 20 -> invalid u8_scale_0_20
+      encoding: 'u8_scale_0_20',
+    },
+    storage,
+  );
+  dict = upsertGovernanceOffsetRule(
+    dict,
+    {
+      targetField: 'supporter_confidence',
+      section: 'club',
+      anchorLabel: 'board_block',
+      relOffset: 7, // 255 >= 13 -> invalid u8_grade_0_12
+      encoding: 'u8_grade_0_12',
+    },
+    storage,
+  );
+  dict = upsertGovernanceOffsetRule(
+    dict,
+    {
+      targetField: 'board_confidence',
+      section: 'club',
+      anchorLabel: 'board_block',
+      relOffset: 7, // 255 > 100 -> invalid u8_percent_0_100
+      encoding: 'u8_percent_0_100',
+    },
+    storage,
+  );
+  // Out-of-bounds u16_le & u32_le reads
+  dict = upsertGovernanceOffsetRule(
+    dict,
+    {
+      targetField: 'manager_wage_pw',
+      section: 'club',
+      anchorLabel: 'board_block',
+      relOffset: 7, // relOffset + 1 >= length
+      encoding: 'u16_le',
+    },
+    storage,
+  );
+  dict = upsertGovernanceOffsetRule(
+    dict,
+    {
+      targetField: 'manager_wage_pw',
+      section: 'club',
+      anchorLabel: 'board_block',
+      relOffset: 6, // relOffset + 3 >= length
+      encoding: 'u32_le',
+    },
+    storage,
+  );
+  // Valid rules: u8_scale_0_20 board, u8_grade_0_12 supporter, u8_scale_0_20 job security, u32_le wage
+  dict = upsertGovernanceOffsetRule(
+    dict,
+    {
+      targetField: 'board_confidence',
+      section: 'club',
+      anchorLabel: 'board_block',
+      relOffset: 0,
+      encoding: 'u8_scale_0_20',
+    },
+    storage,
+  );
+  dict = upsertGovernanceOffsetRule(
+    dict,
+    {
+      targetField: 'supporter_confidence',
+      section: 'club',
+      anchorLabel: 'board_block',
+      relOffset: 1,
+      encoding: 'u8_grade_0_12',
+    },
+    storage,
+  );
+  dict = upsertGovernanceOffsetRule(
+    dict,
+    {
+      targetField: 'job_security',
+      section: 'club',
+      anchorLabel: 'board_block',
+      relOffset: 2,
+      encoding: 'u8_scale_0_20',
+    },
+    storage,
+  );
+  dict = upsertGovernanceOffsetRule(
+    dict,
+    {
+      targetField: 'manager_wage_pw',
+      section: 'club',
+      anchorLabel: 'board_block',
+      relOffset: 3,
+      encoding: 'u32_le',
+    },
+    storage,
+  );
+
+  const decoded = decodeGovernanceFromDictionary(dict, forensics);
+  assert.equal(decoded.boardConfidence?.score, 80);
+  assert.equal(decoded.boardConfidence?.grade, 'A-');
+  assert.match(decoded.boardConfidence?.summary ?? '', /16\/20/);
+  assert.equal(decoded.supporterConfidence?.grade, 'B+');
+  assert.equal(decoded.supporterConfidence?.score, 77);
+  assert.match(decoded.supporterConfidence?.summary ?? '', /Grade B\+/);
+  assert.equal(decoded.jobSecurity, 'Secure (60%)');
+  assert.equal(decoded.managerWagePw, 20_000);
+  assert.equal(decoded.appliedRuleIds.length, 4);
+
+  // Verify remaining job_security bands (Untouchable >= 80, Very Secure >= 65, Stable >= 35, Insecure < 35)
+  const checkJobBand = (val: number, expectedPrefix: string) => {
+    const d = upsertGovernanceOffsetRule(
+      createSeedFm27BinaryDictionary('27.1.0'),
+      {
+        targetField: 'job_security',
+        section: 'club',
+        anchorLabel: 'sec',
+        relOffset: 0,
+        encoding: 'u8_percent_0_100',
+      },
+      storage,
+    );
+    const r = decodeGovernanceFromDictionary(d, {
+      fmBuild: '27.1.0',
+      sections: [],
+      governanceProbes: [
+        {
+          id: 'probe-sec',
+          section: 'club',
+          anchorLabel: 'sec',
+          anchorOffset: 0,
+          windowStart: 0,
+          u8Values: [val],
+          bytesHex: '',
+          candidateDates: [],
+        },
+      ],
+      promiseCandidates: [],
+      managerContractProbes: [],
+    });
+    assert.ok(r.jobSecurity?.startsWith(expectedPrefix), `Expected ${expectedPrefix} for ${val}`);
+  };
+  checkJobBand(85, 'Untouchable');
+  checkJobBand(70, 'Very Secure');
+  checkJobBand(40, 'Stable');
+  checkJobBand(20, 'Insecure');
+
+  // scoreToFm27LetterGrade full ladder
+  assert.equal(scoreToFm27LetterGrade(95), 'A+');
+  assert.equal(scoreToFm27LetterGrade(86), 'A');
+  assert.equal(scoreToFm27LetterGrade(80), 'A-');
+  assert.equal(scoreToFm27LetterGrade(74), 'B+');
+  assert.equal(scoreToFm27LetterGrade(66), 'B');
+  assert.equal(scoreToFm27LetterGrade(60), 'B-');
+  assert.equal(scoreToFm27LetterGrade(52), 'C+');
+  assert.equal(scoreToFm27LetterGrade(44), 'C');
+  assert.equal(scoreToFm27LetterGrade(36), 'C-');
+  assert.equal(scoreToFm27LetterGrade(28), 'D');
+  assert.equal(scoreToFm27LetterGrade(18), 'E');
+  assert.equal(scoreToFm27LetterGrade(5), 'F');
+});
+
+test('R589: computeFmBinaryDiff emits removed setting-unit diffs, sorts governanceByteDiffs by plausibility/delta, and tracks promise deltas', () => {
+  const removedUnit = {
+    index: 0,
+    headHex: '0b',
+    firstBits: 4,
+    secondLow: 1,
+    secondMid: 0,
+    secondHigh: 0,
+    signature: '0b.4.1.0.0',
+  };
+  const addedUnit = {
+    index: 1,
+    headHex: '0c',
+    firstBits: 2,
+    secondLow: 3,
+    secondMid: 0,
+    secondHigh: 0,
+    signature: '0c.2.3.0.0',
+  };
+
+  const saveA: CompactBinaryDiffSnapshot = {
+    label: 'Before',
+    inGameDate: '01/03/2027',
+    tactics: [
+      {
+        name: 'Tactic A',
+        slots: [
+          makeSlot({
+            ipSettingUnits: [removedUnit],
+            oopSettingUnits: [removedUnit],
+          }),
+        ],
+        teamInstructions: {
+          styleCode: 100,
+          rawTeamInstructionBytes: [0, 0, 4],
+        },
+      } as DeepTacticRecord,
+      {
+        index: 1,
+        name: 'Extra Tactic Only In A',
+        styleName: 'Custom',
+        mentality: 'Balanced',
+        slots: [],
+      } as DeepTacticRecord,
+    ],
+    binaryForensics: {
+      fmBuild: '27.1.0',
+      sections: [],
+      governanceProbes: [
+        {
+          id: 'probe-gov-a',
+          section: 'club',
+          anchorLabel: 'gov',
+          anchorOffset: 0,
+          windowStart: 0,
+          // off 0: 200->250 (neither plausible, delta 50)
+          // off 1: 50->60 (plausibleRating only, score 2, delta 10)
+          // off 2: 10->12 (both plausibleRating & plausibleGrade, score 3, delta 2)
+          // off 3: 5->7 (plausibleGrade only, score 1, delta 2)
+          // off 4: 50->55 (plausibleRating only, score 2, delta 5 — should sort before off 1)
+          u8Values: [200, 50, 10, 5, 50],
+          bytesHex: '',
+          candidateDates: [],
+        },
+      ],
+      promiseCandidates: [
+        {
+          id: 'prom-a',
+          section: 'club',
+          anchorOffset: 0,
+          rawHex: '',
+          playerUid: null,
+          dueDateDmy: null,
+          typeCode: null,
+        },
+      ],
+      managerContractProbes: [],
+    },
+  };
+
+  const saveB: CompactBinaryDiffSnapshot = {
+    label: 'After',
+    inGameDate: '02/03/2027',
+    tactics: [
+      {
+        name: 'Tactic A',
+        slots: [
+          makeSlot({
+            ipSettingUnits: [addedUnit],
+            oopSettingUnits: [],
+          }),
+        ],
+        teamInstructions: {
+          styleCode: 101,
+          rawTeamInstructionBytes: [0, 0, 5],
+        },
+      } as DeepTacticRecord,
+    ],
+    binaryForensics: {
+      fmBuild: '27.1.0',
+      sections: [],
+      governanceProbes: [
+        {
+          id: 'probe-gov-b',
+          section: 'club',
+          anchorLabel: 'gov',
+          anchorOffset: 0,
+          windowStart: 0,
+          u8Values: [250, 60, 12, 7, 55],
+          bytesHex: '',
+          candidateDates: [],
+        },
+        {
+          id: 'probe-only-b',
+          section: 'club',
+          anchorLabel: 'only_in_b',
+          anchorOffset: 16,
+          windowStart: 16,
+          u8Values: [1, 2],
+          bytesHex: '',
+          candidateDates: [],
+        },
+      ],
+      promiseCandidates: [
+        {
+          id: 'prom-b',
+          section: 'club',
+          anchorOffset: 4,
+          rawHex: '0102',
+          playerUid: 42,
+          dueDateDmy: '01/06/2027',
+          typeCode: 7,
+        },
+      ],
+      managerContractProbes: [],
+    },
+  };
+
+  const diff = computeFmBinaryDiff(saveA, saveB);
+  assert.equal(diff.styleCodeChanges.length, 1);
+  assert.equal(diff.teamInstructionByteDiffs.length, 1);
+
+  const removedDiffs = diff.settingUnitDiffs.filter((d) => d.change === 'removed');
+  const addedDiffs = diff.settingUnitDiffs.filter((d) => d.change === 'added');
+  assert.equal(removedDiffs.length, 2); // ip + oop removed
+  assert.equal(addedDiffs.length, 1); // ip added
+
+  // Governance byte diffs sorted by score descending (3 -> 2(d=5) -> 2(d=10) -> 1 -> 0)
+  assert.deepEqual(
+    diff.governanceByteDiffs.map((g) => g.relOffset),
+    [2, 4, 1, 3, 0],
+  );
+  assert.equal(diff.newPromiseCandidates.length, 1);
+  assert.equal(diff.resolvedPromiseCandidates.length, 1);
+});
+
+test('R589: previewDictionaryMerge validates malformed JSON, non-objects, missing schemaVersion, and detects style/governance/TI/PI/role conflicts', () => {
+  const storage = installMemoryStorage();
+  let current = resetFm27BinaryDictionary('27.1.0', storage);
+  current = upsertRoleDictionaryMapping(
+    current,
+    { positionCode: 'MC', phase: 'ip', roleBits: '001101', trailBits: '10', roleName: 'Playmaker' },
+    storage,
+  );
+  current = upsertTeamInstructionMapping(
+    current,
+    {
+      byteIndex: 6,
+      matchType: 'exact_value',
+      matchValue: 8,
+      phase: 'in_possession',
+      category: 'Passing',
+      label: 'Shorter Passing',
+    },
+    storage,
+  );
+  current = upsertStyleCodeMapping(current, 42, 'Gegenpress', 'user_confirmed', storage);
+  current = upsertPlayerInstructionMapping(
+    current,
+    { phase: 'ip', unitSignature: '0b.4.1.0.0', label: 'Shoot Less Often' },
+    storage,
+  );
+  current = upsertGovernanceOffsetRule(
+    current,
+    {
+      targetField: 'board_confidence',
+      section: 'club',
+      anchorLabel: 'board',
+      relOffset: 4,
+      encoding: 'u8_percent_0_100',
+    },
+    storage,
+  );
+
+  // Invalid JSON syntax
+  const badSyntax = previewDictionaryMerge(current, '{not valid json');
+  assert.equal(badSyntax.valid, false);
+  assert.ok(badSyntax.error);
+
+  // Non-object root (array & null)
+  const arrayRoot = previewDictionaryMerge(current, '[]');
+  assert.equal(arrayRoot.valid, false);
+  assert.match(arrayRoot.error ?? '', /must be an object/i);
+
+  const nullRoot = previewDictionaryMerge(current, 'null');
+  assert.equal(nullRoot.valid, false);
+
+  // Missing or invalid schemaVersion
+  const missingSchema = previewDictionaryMerge(current, JSON.stringify({ roleMappings: {} }));
+  assert.equal(missingSchema.valid, false);
+  assert.match(missingSchema.error ?? '', /schemaVersion/i);
+
+  const zeroSchema = previewDictionaryMerge(current, JSON.stringify({ schemaVersion: 0 }));
+  assert.equal(zeroSchema.valid, false);
+
+  // Build incoming dictionary with conflicts in all 5 tables (including style & governance) + new entries
+  let incoming = createSeedFm27BinaryDictionary('27.1.0');
+  incoming = upsertRoleDictionaryMapping(
+    incoming,
+    {
+      positionCode: 'MC',
+      phase: 'ip',
+      roleBits: '001101',
+      trailBits: '10',
+      roleName: 'Box-to-Box',
+    },
+    storage,
+  );
+  incoming = upsertTeamInstructionMapping(
+    incoming,
+    {
+      byteIndex: 6,
+      matchType: 'exact_value',
+      matchValue: 8,
+      phase: 'in_possession',
+      category: 'Passing',
+      label: 'More Direct Passing',
+    },
+    storage,
+  );
+  incoming = upsertStyleCodeMapping(incoming, 42, 'Tiki-Taka', 'imported', storage);
+  incoming = upsertStyleCodeMapping(incoming, 99, 'Wing Play', 'imported', storage);
+  incoming = upsertPlayerInstructionMapping(
+    incoming,
+    { phase: 'ip', unitSignature: '0b.4.1.0.0', label: 'Take More Risks' },
+    storage,
+  );
+  incoming = upsertGovernanceOffsetRule(
+    incoming,
+    {
+      targetField: 'board_confidence',
+      section: 'club',
+      anchorLabel: 'board',
+      relOffset: 4,
+      encoding: 'u8_scale_0_20', // encoding conflict with current u8_percent_0_100
+    },
+    storage,
+  );
+  incoming = upsertGovernanceOffsetRule(
+    incoming,
+    {
+      targetField: 'supporter_confidence',
+      section: 'club',
+      anchorLabel: 'fans',
+      relOffset: 8,
+      encoding: 'u8_grade_0_12',
+    },
+    storage,
+  );
+
+  const preview = previewDictionaryMerge(current, exportDictionaryJson(incoming));
+  assert.equal(preview.valid, true);
+  assert.equal(preview.stats.conflicts, 5);
+  assert.equal(preview.stats.newStyleCodes, 1);
+  assert.equal(preview.stats.newGovernanceRules, 1);
+  assert.ok(preview.stats.conflictKeys.some((k) => k.startsWith('role:')));
+  assert.ok(preview.stats.conflictKeys.some((k) => k.startsWith('ti:')));
+  assert.ok(preview.stats.conflictKeys.some((k) => k.startsWith('style:42')));
+  assert.ok(preview.stats.conflictKeys.some((k) => k.startsWith('pi:')));
+  assert.ok(preview.stats.conflictKeys.some((k) => k.startsWith('gov:')));
+
+  // applyDictionaryMerge with overwriteConflicts = false keeps current, true overwrites
+  const mergedKeep = applyDictionaryMerge(current, preview.incoming!, false, storage);
+  assert.equal(mergedKeep.styleCodeMappings['42']?.styleName, 'Gegenpress');
+  assert.equal(mergedKeep.styleCodeMappings['99']?.styleName, 'Wing Play');
+
+  const mergedOverwrite = applyDictionaryMerge(current, preview.incoming!, true, storage);
+  assert.equal(mergedOverwrite.styleCodeMappings['42']?.styleName, 'Tiki-Taka');
+});
+
+test('R589: dictionary storage, mutator guardrails, role_bits_only fallback, and anonymized probe summary handle edge inputs', () => {
+  // loadFm27BinaryDictionary with null storage, empty storage, and corrupt JSON
+  assert.equal(loadFm27BinaryDictionary(null).schemaVersion >= 1, true);
+  const storage = installMemoryStorage();
+  storage.clear();
+  assert.equal(Object.keys(loadFm27BinaryDictionary(storage).roleMappings).length, 0);
+  storage.setItem(FM27_DICTIONARY_STORAGE_KEY, '{corrupt');
+  assert.equal(Object.keys(loadFm27BinaryDictionary(storage).roleMappings).length, 0);
+
+  // saveFm27BinaryDictionary quota failure branch
+  const failingStorage = {
+    getItem: () => null,
+    setItem: () => {
+      const err = new Error('QuotaExceededError');
+      err.name = 'QuotaExceededError';
+      throw err;
+    },
+    removeItem: () => {},
+  };
+  const saved = saveFm27BinaryDictionary(createSeedFm27BinaryDictionary('27.1.0'), failingStorage);
+  assert.equal(saved.fmBuild, '27.1.0');
+
+  // Key builder null paths & mutator guardrails
+  assert.equal(buildRoleCoreKey({}), null);
+  assert.equal(buildRoleDictionaryKey({ positionCode: 'MC', phase: 'ip' }), null);
+  assert.equal(getSlotPositionBucket('UNKNOWN_POS'), 'MC');
+
+  let dict = createSeedFm27BinaryDictionary('27.1.0');
+  assert.equal(
+    upsertRoleDictionaryMapping(dict, { positionCode: 'MC', phase: 'ip', roleName: '' }, storage),
+    dict,
+  );
+  assert.equal(
+    upsertTeamInstructionMapping(
+      dict,
+      {
+        byteIndex: 99,
+        matchType: 'exact_value',
+        matchValue: 1,
+        phase: 'in_possession',
+        category: '',
+        label: 'Test',
+      },
+      storage,
+    ),
+    dict,
+  );
+  assert.equal(upsertStyleCodeMapping(dict, Number.NaN, 'Bad', 'user_confirmed', storage), dict);
+  assert.equal(upsertStyleCodeMapping(dict, 12, '   ', 'user_confirmed', storage), dict);
+  assert.equal(
+    upsertPlayerInstructionMapping(
+      dict,
+      { phase: 'ip', unitSignature: '', label: 'Test' },
+      storage,
+    ),
+    dict,
+  );
+
+  // decodeRoleFromDictionary role_bits_only fallback when trailBits differs
+  dict = upsertRoleDictionaryMapping(
+    dict,
+    {
+      positionCode: 'MC',
+      phase: 'ip',
+      roleBits: '0x1234',
+      trailBits: '0x1',
+      roleName: 'Central Midfielder',
+    },
+    storage,
+  );
+  const fallbackHit = decodeRoleFromDictionary(dict, {
+    positionCode: 'MC',
+    phase: 'ip',
+    roleBits: '0x1234',
+    trailBits: '0x999',
+  });
+  assert.equal(fallbackHit?.matchType, 'role_bits_only');
+  assert.equal(fallbackHit?.roleName, 'Central Midfielder');
+
+  // decodePlayerInstructionsFromDictionary empty/null units
+  assert.deepEqual(decodePlayerInstructionsFromDictionary(dict, null, 'ip'), {
+    decodedLabels: [],
+    unmappedUnits: [],
+  });
+
+  // decodeTeamInstructionsFromDictionary null rawBytes & missing styleCode
+  const tiEmpty = decodeTeamInstructionsFromDictionary(dict, { rawBytes: null, styleCode: null });
+  assert.equal(tiEmpty.styleName, null);
+  assert.deepEqual(tiEmpty.byteDetails, []);
+
+  // exportAnonymizedProbeSummary with minimal fields
+  const probeJson = exportAnonymizedProbeSummary({
+    fmBuild: '27.1.0',
+    tactics: [
+      {
+        name: 'Sparse',
+        inPossessionFormation: '4-3-3',
+        outOfPossessionFormation: '4-4-2',
+        mentality: 'Balanced',
+        styleName: 'Custom',
+        slots: [
+          { slotIndex: 0, position: 'GK', outOfPossessionPosition: 'GK' } as TacticSlotAssignment,
+        ],
+      } as DeepTacticRecord,
+    ],
+    binaryForensics: null,
+  });
+  const parsedProbe = JSON.parse(probeJson) as {
+    fmsaveVersion: string;
+    promiseCandidateCount: number;
+    tactics: Array<{ slots: Array<{ ipRoleBits: string | null }> }>;
+  };
+  assert.equal(parsedProbe.fmsaveVersion, 'unknown');
+  assert.equal(parsedProbe.promiseCandidateCount, 0);
+  assert.equal(parsedProbe.tactics[0]?.slots[0]?.ipRoleBits, null);
 });
