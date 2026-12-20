@@ -233,15 +233,17 @@ export function createFmSaveImportController(
     const baseline = preSyncBaselineRef.current ?? capturePreSyncBaseline(d);
     const isReplacingDemo = Boolean(d.isDemoMode);
 
-    const [{ hydrateAppFromDecodedFmSave }, progressionMod, saveCacheMod] = await Promise.all([
-      import('../utils/fmSaveHydrator'),
-      import('../utils/progressionDiff'),
-      isInterim
-        ? Promise.resolve(null)
-        : overrides.saveCache
-          ? Promise.resolve(overrides.saveCache)
-          : import('../services/saveCache'),
-    ]);
+    const [{ hydrateAppFromDecodedFmSave }, progressionMod, saveCacheMod, quotesMod] =
+      await Promise.all([
+        import('../utils/fmSaveHydrator'),
+        import('../utils/progressionDiff'),
+        isInterim
+          ? Promise.resolve(null)
+          : overrides.saveCache
+            ? Promise.resolve(overrides.saveCache)
+            : import('../services/saveCache'),
+        isInterim ? Promise.resolve(null) : import('../utils/shortlistAgentQuotes'),
+      ]);
     const captureProgression =
       overrides.captureProgressionSnapshot ?? progressionMod.captureProgressionSnapshot;
     const { FM27_PROGRESSION_ARCHIVE_KEY } = progressionMod;
@@ -279,6 +281,12 @@ export function createFmSaveImportController(
           undefined,
           baseline.hydratedFmSave?.recruitmentTargets,
           baseline.hydratedFmSave?.decodedPayload?.mentoring,
+          {
+            wageBudgetWeekly:
+              baseline.hydratedFmSave?.decodedPayload?.finances?.wageBudgetWeekly ?? null,
+            transferBudget:
+              baseline.hydratedFmSave?.decodedPayload?.finances?.transferBudgetRemaining ?? null,
+          },
         );
         if (preSyncProgression.writeAttempted && !preSyncProgression.saved) {
           emitStorageQuotaWarning({
@@ -310,6 +318,10 @@ export function createFmSaveImportController(
         undefined,
         hydrated.recruitmentTargets,
         decoded.mentoring,
+        {
+          wageBudgetWeekly: decoded.finances?.wageBudgetWeekly ?? null,
+          transferBudget: decoded.finances?.transferBudgetRemaining ?? null,
+        },
       );
       if (postSyncProgression.writeAttempted && !postSyncProgression.saved) {
         emitStorageQuotaWarning({
@@ -317,6 +329,24 @@ export function createFmSaveImportController(
           featureLabel: 'Progression archive',
           quotaExceeded: postSyncProgression.quotaExceeded,
         });
+      }
+      if (quotesMod) {
+        const existingQuotes = quotesMod.readShortlistAgentQuotes();
+        const { nextQuotes, cleared } = quotesMod.clearDismissedTargetsInSquad(
+          existingQuotes,
+          hydrated.updatedSquad,
+        );
+        if (cleared.length > 0) {
+          quotesMod.writeShortlistAgentQuotes(nextQuotes);
+          const names = cleared.map((c) => c.name).join(', ');
+          emitFeedback({
+            text:
+              cleared.length === 1
+                ? `Auto-cleared dismissed target ${names} (now in squad).`
+                : `Auto-cleared ${cleared.length} dismissed targets now in squad (${names}).`,
+            tone: 'info',
+          });
+        }
       }
       const snapshotPoint = createSaveHistoryPoint(buildSaveHistoryPointDraft(hydrated, decoded));
       const completedEpoch = importEpochRef.current;

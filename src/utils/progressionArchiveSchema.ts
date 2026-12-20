@@ -61,6 +61,10 @@ export interface ProgressionSnapshot {
   players: Record<number, PlayerProgressionSnapshot>;
   shortlistTargets?: Record<number, ShortlistTargetSnapshot>;
   mentoringGroups?: ProgressionMentoringGroupSnapshot[];
+  /** Optional visible club weekly wage budget at snapshot capture (zero raw CA/PA). */
+  clubWageBudgetWeekly?: number | null;
+  /** Optional visible club transfer budget at snapshot capture (zero raw CA/PA). */
+  clubTransferBudget?: number | null;
 }
 
 const VALID_VALUE_STATES = new Set<ShortlistTargetValueState>(['ok', 'capped', 'unset', 'zero']);
@@ -214,6 +218,18 @@ export function normalizeProgressionArchive(raw: unknown): ProgressionSnapshot[]
     }
     const shortlistTargets = normalizeShortlistTargetsMap(item.shortlistTargets);
     const mentoringGroups = normalizeMentoringGroups(item.mentoringGroups);
+    const clubWageBudgetWeekly =
+      typeof item.clubWageBudgetWeekly === 'number' &&
+      Number.isFinite(item.clubWageBudgetWeekly) &&
+      item.clubWageBudgetWeekly >= 0
+        ? Math.round(item.clubWageBudgetWeekly)
+        : undefined;
+    const clubTransferBudget =
+      typeof item.clubTransferBudget === 'number' &&
+      Number.isFinite(item.clubTransferBudget) &&
+      item.clubTransferBudget >= 0
+        ? Math.round(item.clubTransferBudget)
+        : undefined;
     normalized.push({
       saveDate: item.saveDate,
       clubName: typeof item.clubName === 'string' ? item.clubName : 'Managed Club',
@@ -221,6 +237,8 @@ export function normalizeProgressionArchive(raw: unknown): ProgressionSnapshot[]
       players: normalizePlayersMap(item.players),
       ...(shortlistTargets ? { shortlistTargets } : {}),
       ...(mentoringGroups ? { mentoringGroups } : {}),
+      ...(clubWageBudgetWeekly !== undefined ? { clubWageBudgetWeekly } : {}),
+      ...(clubTransferBudget !== undefined ? { clubTransferBudget } : {}),
     });
   }
   normalized.sort(compareProgressionSnapshots);

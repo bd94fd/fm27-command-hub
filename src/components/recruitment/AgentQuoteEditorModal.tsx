@@ -35,6 +35,9 @@ const DISMISS_REASON_OPTIONS: ReadonlyArray<{ id: AgentQuoteDismissReason; label
 export interface AgentQuoteEditorModalProps {
   target: RecruitmentTarget | null;
   existingQuote: ShortlistAgentQuote | null;
+  saveDate?: string | null;
+  clubName?: string;
+  wageBudgetWeekly?: number | null;
   onClose: () => void;
   onSave: (quote: ShortlistAgentQuote) => void;
   onClear: (targetUid: number) => void;
@@ -43,6 +46,9 @@ export interface AgentQuoteEditorModalProps {
 export const AgentQuoteEditorModal: React.FC<AgentQuoteEditorModalProps> = ({
   target,
   existingQuote,
+  saveDate = null,
+  clubName,
+  wageBudgetWeekly = null,
   onClose,
   onSave,
   onClear,
@@ -114,6 +120,11 @@ export const AgentQuoteEditorModal: React.FC<AgentQuoteEditorModalProps> = ({
     e.preventDefault();
     if (!validation.isValid) return;
     const today = new Date().toISOString().slice(0, 10);
+    const activeSaveDate =
+      typeof saveDate === 'string' && saveDate.trim() && saveDate.trim() !== '--'
+        ? saveDate.trim()
+        : undefined;
+    const isNewDismissal = Boolean(dismissReason) && !existingQuote?.dismissReason;
     onSave({
       targetUid: target.uid,
       interest,
@@ -126,6 +137,15 @@ export const AgentQuoteEditorModal: React.FC<AgentQuoteEditorModalProps> = ({
         ? {
             dismissReason,
             dismissedAt: existingQuote?.dismissedAt || today,
+            dismissedSaveDate: isNewDismissal
+              ? activeSaveDate
+              : (existingQuote?.dismissedSaveDate ?? activeSaveDate),
+            dismissedClubName: isNewDismissal
+              ? clubName?.trim() || undefined
+              : (existingQuote?.dismissedClubName ?? (clubName?.trim() || undefined)),
+            dismissedWageBudgetWeekly: isNewDismissal
+              ? wageBudgetWeekly
+              : (existingQuote?.dismissedWageBudgetWeekly ?? wageBudgetWeekly),
           }
         : {}),
     });
