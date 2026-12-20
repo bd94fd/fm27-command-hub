@@ -28,14 +28,88 @@ jobs:
       - name: Squash-merge verified pull request
         env:
           # GITHUB_TOKEN triggers GitHub Actions anti-recursion protection, which suppresses
-          # native `push` workflows on `main` after a merge. We explicitly dispatch `ci.yml`
-          # and `posthog-dashboard-sync.yml` via `workflow_dispatch` whenever this workflow
-          # completes an immediate merge.
+          # native `push` workflows on `main` and `pull_request` closed triggers after a merge.
+          # We explicitly dispatch `ci.yml`, path-gated `posthog-dashboard-sync.yml`, and
+          # targeted `cache-cleanup.yml` via `workflow_dispatch` whenever this workflow
+          # completes a merge.
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
+
+          dispatch_post_merge_workflows() {
+            local merge_summary="$1"
+            local posthog_should_dispatch="false"
+            local posthog_reason="no watched PostHog files changed"
+            local changed_files_json=""
+            local changed_files=""
+            local changed_file=""
+            local posthog_status=""
+            local cache_cleanup_status=""
+
+            # Native `push` events on `main` are suppressed when merging with `secrets.GITHUB_TOKEN`,
+            # so manually dispatch `ci.yml` on `main` to run post-merge verification and Sentry uploads.
+            gh workflow run ci.yml --repo "$REPO" --ref main
+
+            # Gate `posthog-dashboard-sync.yml` on the same 4 paths as its native `on.push.paths` filter.
+            # Fail open on API/parse errors so transient GitHub issues never skip a needed sync.
+            if changed_files_json="$(gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/files" 2>/dev/null)"; then
+              if changed_files="$(printf '%s' "$changed_files_json" | jq -rs '(add // []) | map(.filename // empty) | .[]' 2>/dev/null)"; then
+                while IFS= read -r changed_file; do
+                  case "$changed_file" in
+                    config/posthog-dashboards.json|\
+                    scripts/sync-posthog-dashboards.mjs|\
+                    scripts/lib/posthog-dashboard-spec.mjs|\
+                    .github/workflows/posthog-dashboard-sync.yml)
+                      posthog_should_dispatch="true"
+                      posthog_reason="matched watched path \`${changed_file}\`"
+                      break
+                      ;;
+                  esac
+                done <<< "$changed_files"
+              else
+                posthog_should_dispatch="true"
+                posthog_reason="changed-files response could not be parsed (fail-open)"
+                echo "::warning::Could not parse changed files for PR #${PR_NUMBER}; failing open and dispatching posthog-dashboard-sync.yml."
+              fi
+            else
+              posthog_should_dispatch="true"
+              posthog_reason="changed-files API lookup failed (fail-open)"
+              echo "::warning::Failed to fetch changed files for PR #${PR_NUMBER}; failing open and dispatching posthog-dashboard-sync.yml."
+            fi
+
+            if [ "$posthog_should_dispatch" = "true" ]; then
+              if gh workflow run posthog-dashboard-sync.yml --repo "$REPO" --ref main -f dry_run=false; then
+                posthog_status="dispatched \`.github/workflows/posthog-dashboard-sync.yml\` (\`dry_run=false\`) on \`main\` (${posthog_reason})"
+              else
+                posthog_status="failed to dispatch \`.github/workflows/posthog-dashboard-sync.yml\` (${posthog_reason}; non-fatal)"
+                echo "::warning::Failed to dispatch posthog-dashboard-sync.yml for merged PR #${PR_NUMBER}; continuing because merge already completed."
+              fi
+            else
+              posthog_status="skipped \`.github/workflows/posthog-dashboard-sync.yml\` (${posthog_reason})"
+            fi
+
+            # Native `pull_request` closed triggers are also suppressed for GITHUB_TOKEN merges,
+            # so dispatch targeted cache cleanup for the merged PR ref without failing the merge on API errors.
+            if gh workflow run cache-cleanup.yml --repo "$REPO" --ref main -f pr_number="$PR_NUMBER"; then
+              cache_cleanup_status="dispatched \`.github/workflows/cache-cleanup.yml\` (\`pr_number=${PR_NUMBER}\`) on \`main\`"
+            else
+              cache_cleanup_status="failed to dispatch \`.github/workflows/cache-cleanup.yml\` (\`pr_number=${PR_NUMBER}\`; non-fatal)"
+              echo "::warning::Failed to dispatch cache-cleanup.yml for merged PR #${PR_NUMBER}; daily scheduled sweep will clean up stale caches."
+            fi
+
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              {
+                echo "### Auto-merge completed for PR #${PR_NUMBER}"
+                echo ""
+                echo "- Result: ${merge_summary}"
+                echo "- Post-merge CI: dispatched \`.github/workflows/ci.yml\` on \`main\` via \`workflow_dispatch\` because \`secrets.GITHUB_TOKEN\` suppresses native \`push\` events."
+                echo "- PostHog dashboard sync: ${posthog_status}."
+                echo "- Cache cleanup: ${cache_cleanup_status}."
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+          }
 
           PR_NUMBER="$(
             gh api --paginate "repos/${REPO}/commits/${HEAD_SHA}/pulls" \
@@ -142,20 +216,8 @@ jobs:
                 done
 
                 if [ "$PR_STATE" = "MERGED" ]; then
-                  echo "PR #${PR_NUMBER} merged immediately via GitHub auto-merge; dispatching ci.yml and posthog-dashboard-sync.yml on main."
-                  # Native `push` events on `main` are suppressed when merging with `secrets.GITHUB_TOKEN`,
-                  # so manually dispatch `ci.yml` and `posthog-dashboard-sync.yml` on `main` to run
-                  # post-merge verification, regressions, Sentry uploads, and PostHog dashboard sync.
-                  gh workflow run ci.yml --repo "$REPO" --ref main
-                  gh workflow run posthog-dashboard-sync.yml --repo "$REPO" --ref main -f dry_run=false
-                  if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-                    {
-                      echo "### Auto-merge completed for PR #${PR_NUMBER}"
-                      echo ""
-                      echo "- Result: merged immediately via GitHub auto-merge (\`state=MERGED\`)."
-                      echo "- Post-merge CI: dispatched \`.github/workflows/ci.yml\` and \`.github/workflows/posthog-dashboard-sync.yml\` (\`dry_run=false\`) on \`main\` via \`workflow_dispatch\` because \`secrets.GITHUB_TOKEN\` suppresses native \`push\` events."
-                    } >> "$GITHUB_STEP_SUMMARY"
-                  fi
+                  echo "PR #${PR_NUMBER} merged immediately via GitHub auto-merge; dispatching post-merge workflows on main."
+                  dispatch_post_merge_workflows "merged immediately via GitHub auto-merge (\`state=MERGED\`)."
                   exit 0
                 fi
 
@@ -178,10 +240,8 @@ jobs:
 
           if [ "$MERGEABLE" = "MERGEABLE" ] && [ "$MERGE_STATE_STATUS" = "CLEAN" ]; then
             gh pr merge "$PR_NUMBER" --repo "$REPO" --squash --match-head-commit "$HEAD_SHA"
-            # Direct merge with `secrets.GITHUB_TOKEN` also suppresses native `push` events on `main`,
-            # so manually dispatch `ci.yml` and `posthog-dashboard-sync.yml` via `workflow_dispatch`.
-            gh workflow run ci.yml --repo "$REPO" --ref main
-            gh workflow run posthog-dashboard-sync.yml --repo "$REPO" --ref main -f dry_run=false
+            echo "PR #${PR_NUMBER} merged via direct squash-merge fallback; dispatching post-merge workflows on main."
+            dispatch_post_merge_workflows "merged via direct squash-merge fallback."
             exit 0
           fi
 
