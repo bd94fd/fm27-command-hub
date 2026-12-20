@@ -17,7 +17,7 @@ import { evaluateInGameShortlist } from './shortlistAdviceEngine';
 import { resolveSaveCompatibility } from './fm27SaveCompatibility';
 import { buildTargetVsStarterComparison } from './recruitmentHelpers';
 import { ContractHorizonView } from '../components/recruitment/ContractHorizonView';
-import { CompareTargetModal } from '../components/recruitment/CompareTargetModal';
+import { QuickCompareSheet } from '../components/mobile/QuickCompareSheet';
 
 function makePlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
   return {
@@ -372,16 +372,18 @@ test('R126: Shortlist engine never outputs +-negative upgrade copy or fake savin
     );
   }
 
-  // CompareTargetModal must never show "£-410/wk" when target wage is unknown
+  // Shortlist QuickCompareSheet must never show "£-410/wk" when target wage is unknown
   const cmpUnknown = buildTargetVsStarterComparison(imeri, boudry);
   const modalUnknownHtml = renderToStaticMarkup(
-    React.createElement(CompareTargetModal, {
+    React.createElement(QuickCompareSheet, {
+      mode: 'shortlist',
+      isOpen: true,
+      onClose: () => undefined,
       activeComparison: { target: imeri, starter: boudry, comparison: cmpUnknown },
       shortlistAdvice: item,
       trackedTargets: [],
-      setCompareTarget: () => undefined,
-      handleOpenTargetCard: () => undefined,
-      handleToggleTrack: () => undefined,
+      onOpenTargetCard: () => undefined,
+      onToggleTrack: () => undefined,
       onAskAnalyst: () => undefined,
     }),
   );
@@ -397,13 +399,15 @@ test('R126: Shortlist engine never outputs +-negative upgrade copy or fake savin
   });
   const cmpKnown = buildTargetVsStarterComparison(paidTarget, boudry);
   const modalKnownHtml = renderToStaticMarkup(
-    React.createElement(CompareTargetModal, {
+    React.createElement(QuickCompareSheet, {
+      mode: 'shortlist',
+      isOpen: true,
+      onClose: () => undefined,
       activeComparison: { target: paidTarget, starter: boudry, comparison: cmpKnown },
       shortlistAdvice: null,
       trackedTargets: [],
-      setCompareTarget: () => undefined,
-      handleOpenTargetCard: () => undefined,
-      handleToggleTrack: () => undefined,
+      onOpenTargetCard: () => undefined,
+      onToggleTrack: () => undefined,
       onAskAnalyst: () => undefined,
     }),
   );

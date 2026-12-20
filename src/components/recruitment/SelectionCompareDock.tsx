@@ -1,20 +1,29 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { GitCompare, Sparkles, X } from 'lucide-react';
 import type { PlayerRecord } from '../../types/fm27';
+import type { RecruitmentTarget } from '../../types/fmSave';
+import type { ShortlistTargetAdvice } from '../../utils/shortlistAdviceEngine';
 import {
   buildMultiPlayerComparison,
   type ComparisonChartMode,
 } from '../../utils/playerComparisonEngine';
-import { findTopSeniorStarterForPosition } from '../../utils/recruitmentHelpers';
+import {
+  buildTargetVsStarterComparison,
+  findTopSeniorStarterForPosition,
+} from '../../utils/recruitmentHelpers';
 import {
   buildHeadToHeadAnalystPrompt,
   buildHeadToHeadComparison,
   resolveCompareTrayComparable,
 } from '../../utils/headToHeadComparison';
+import { isPlayerRecord } from '../../utils/comparisonPlayerNormalizer';
+import { isScoutTargetTracked } from '../../services/fmStorage';
 import { useCompareTray } from '../../context/CompareTrayContext';
+import { useCurrency } from '../../context/CurrencyContext';
 import { MultiPlayerComparisonChart } from '../charts/MultiPlayerComparisonChart';
 import { HeadToHeadPanel } from '../HeadToHeadPanel';
 import { MobileSheetFrame } from '../MobileSheetFrame';
+import { ShortlistComparisonContextCard } from '../mobile/QuickCompareSheet';
 import { PrimaryButton } from '../ui/PrimaryButton';
 import { useRovingTablist } from '../../hooks/useRovingTablist';
 import { useBottomOverlayOffset } from '../../hooks/useViewportScrollOffset';
@@ -23,6 +32,10 @@ type TraySheetMode = 'h2h' | ComparisonChartMode;
 
 interface SelectionCompareDockProps {
   auditPlayers: PlayerRecord[];
+  shortlistAdviceByUid?: ReadonlyMap<number, ShortlistTargetAdvice>;
+  trackedTargets?: RecruitmentTarget[];
+  onOpenTargetCard?: (target: RecruitmentTarget) => void;
+  onToggleTrack?: (target: RecruitmentTarget) => void;
   onAskAnalyst?: (prompt: string) => void;
 }
 
@@ -66,8 +79,13 @@ export function formatCompactPlayerSurname(fullName: string): string {
 
 export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
   auditPlayers,
+  shortlistAdviceByUid,
+  trackedTargets = [],
+  onOpenTargetCard,
+  onToggleTrack,
   onAskAnalyst,
 }) => {
+  const { currencySymbol } = useCurrency();
   const {
     targets: compareTrayTargets,
     toggle: handleToggleCompareTray,
@@ -96,17 +114,39 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
     { layer: 'compare-dock' },
   );
 
+  const singleTargetPairing = useMemo(() => {
+    if (compareTrayTargets.length !== 1) return null;
+    const only = compareTrayTargets[0];
+    const resolvedOnly = resolveCompareTrayComparable(only, auditPlayers);
+    const isShortlistTarget = !isPlayerRecord(resolvedOnly);
+    const shortlistAdvice = isShortlistTarget
+      ? (shortlistAdviceByUid?.get(only.uid) ?? null)
+      : null;
+    const candidateStarter =
+      shortlistAdvice?.targetIncumbent ??
+      findTopSeniorStarterForPosition(only.primaryPosition, auditPlayers);
+    const isSamePlayer = candidateStarter !== null && (candidateStarter.uid ?? 0) === only.uid;
+    const starter = candidateStarter && !isSamePlayer ? candidateStarter : null;
+    const comparison =
+      isShortlistTarget && starter ? buildTargetVsStarterComparison(only, starter) : null;
+    return {
+      target: only,
+      resolvedOnly,
+      isShortlistTarget,
+      starter,
+      comparison,
+      shortlistAdvice,
+    };
+  }, [compareTrayTargets, auditPlayers, shortlistAdviceByUid]);
+
   const effectiveEntries = useMemo(() => {
-    if (compareTrayTargets.length === 1) {
-      const only = compareTrayTargets[0];
-      const starter = findTopSeniorStarterForPosition(only.primaryPosition, auditPlayers);
-      const isSamePlayer = starter !== null && (starter.uid ?? 0) === only.uid;
-      return starter && !isSamePlayer
-        ? [resolveCompareTrayComparable(only, auditPlayers), starter]
-        : [resolveCompareTrayComparable(only, auditPlayers)];
+    if (singleTargetPairing) {
+      return singleTargetPairing.starter
+        ? [singleTargetPairing.resolvedOnly, singleTargetPairing.starter]
+        : [singleTargetPairing.resolvedOnly];
     }
     return compareTrayTargets.map((t) => resolveCompareTrayComparable(t, auditPlayers));
-  }, [compareTrayTargets, auditPlayers]);
+  }, [singleTargetPairing, compareTrayTargets, auditPlayers]);
 
   const multiDataset = useMemo(
     () => buildMultiPlayerComparison(effectiveEntries, auditPlayers),
@@ -117,14 +157,14 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
     if (effectiveEntries.length < 2) return null;
     if (effectiveEntries.length === 3) {
       if (pairKey === '02') {
-        return buildHeadToHeadComparison(effectiveEntries[0], effectiveEntries[2]);
+        return buildHeadToHeadComparison(effectiveEntries[0], effectiveEntries[2], currencySymbol);
       }
       if (pairKey === '12') {
-        return buildHeadToHeadComparison(effectiveEntries[1], effectiveEntries[2]);
+        return buildHeadToHeadComparison(effectiveEntries[1], effectiveEntries[2], currencySymbol);
       }
     }
-    return buildHeadToHeadComparison(effectiveEntries[0], effectiveEntries[1]);
-  }, [effectiveEntries, pairKey]);
+    return buildHeadToHeadComparison(effectiveEntries[0], effectiveEntries[1], currencySymbol);
+  }, [effectiveEntries, pairKey, currencySymbol]);
 
   const activeMode: TraySheetMode = sheetMode === 'h2h' && !h2hModel ? 'radar' : sheetMode;
 
@@ -146,6 +186,13 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
     setIsMultiCompareOpen(false);
     onAskAnalyst(prompt);
   };
+
+  const singleShortlistContext =
+    singleTargetPairing && singleTargetPairing.isShortlistTarget ? singleTargetPairing : null;
+
+  const hasFooterActions = Boolean(
+    (onAskAnalyst && h2hModel) || (singleShortlistContext && (onOpenTargetCard || onToggleTrack)),
+  );
 
   return (
     <>
@@ -254,16 +301,42 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
           </div>
         }
         footer={
-          onAskAnalyst && h2hModel ? (
+          hasFooterActions ? (
             <div className="flex flex-wrap items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={handleAskAnalyst}
-                className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 px-4 text-xs font-semibold text-emerald-200 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-              >
-                <Sparkles aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-                Ask Analyst
-              </button>
+              {onAskAnalyst && h2hModel && (
+                <button
+                  type="button"
+                  onClick={handleAskAnalyst}
+                  className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 px-4 text-xs font-semibold text-emerald-200 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                >
+                  <Sparkles aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                  Ask Analyst
+                </button>
+              )}
+              {singleShortlistContext && onOpenTargetCard && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = singleShortlistContext.target;
+                    setIsMultiCompareOpen(false);
+                    onOpenTargetCard(target);
+                  }}
+                  className="min-h-[44px] rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 px-4 text-xs font-semibold text-slate-200 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                >
+                  Open Full Card
+                </button>
+              )}
+              {singleShortlistContext && onToggleTrack && (
+                <button
+                  type="button"
+                  onClick={() => onToggleTrack(singleShortlistContext.target)}
+                  className="min-h-[44px] rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/40 px-4 text-xs font-semibold text-sky-200 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                >
+                  {isScoutTargetTracked(trackedTargets, singleShortlistContext.target)
+                    ? '✓ Tracked'
+                    : '+ Track'}
+                </button>
+              )}
             </div>
           ) : undefined
         }
@@ -297,6 +370,24 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
             Clear
           </button>
         </div>
+
+        {singleShortlistContext && !singleShortlistContext.starter && (
+          <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 space-y-1.5 text-xs text-slate-300">
+            <div>
+              No senior starter found in the squad for{' '}
+              <strong className="text-white">
+                {singleShortlistContext.target.primaryPosition}
+              </strong>{' '}
+              to compare against yet.
+            </div>
+            {singleShortlistContext.shortlistAdvice && (
+              <p className="type-meta text-slate-400 leading-snug">
+                {singleShortlistContext.shortlistAdvice.whyUpgradeOrHold}
+              </p>
+            )}
+          </div>
+        )}
+
         <div
           {...trayTablist.getTablistProps()}
           className="flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap items-center gap-1 rounded-xl border border-slate-800 bg-slate-950/85 p-1"
@@ -321,6 +412,17 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
 
         {activeMode === 'h2h' && h2hModel ? (
           <div {...trayTablist.getPanelProps('h2h')} className="space-y-3">
+            {singleShortlistContext &&
+              singleShortlistContext.starter &&
+              singleShortlistContext.comparison && (
+                <ShortlistComparisonContextCard
+                  target={singleShortlistContext.target}
+                  starter={singleShortlistContext.starter}
+                  comparison={singleShortlistContext.comparison}
+                  shortlistAdvice={singleShortlistContext.shortlistAdvice}
+                  currencySymbol={currencySymbol}
+                />
+              )}
             {effectiveEntries.length === 3 && (
               <div
                 role="group"

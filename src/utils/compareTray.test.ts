@@ -5,6 +5,9 @@ import type { RecruitmentTarget } from '../types/fmSave.ts';
 import {
   MAX_COMPARE_TRAY_SIZE,
   isTargetInCompareTray,
+  normalizeCompareTrayEntries,
+  removeCompareTrayIndex,
+  replaceCompareTraySlot,
   toggleCompareTrayEntry,
 } from './compareTray.ts';
 import { buildCompareTargetFromSquadPlayer, resolveSquadPlayerUid } from './recruitmentHelpers.ts';
@@ -175,4 +178,42 @@ test('resolveSquadPlayerUid falls back to a stable negative id without an FM uid
 
   const other = resolveSquadPlayerUid(makeSquadPlayer({ id: 'squad-other', uid: undefined }));
   assert.notEqual(other, first);
+});
+
+test('R583: normalizeCompareTrayEntries, replaceCompareTraySlot, and removeCompareTrayIndex preserve order, deduplicate, and enforce 3-slot cap', () => {
+  const t1 = makeTarget(1);
+  const t2 = makeTarget(2);
+  const t3 = makeTarget(3);
+  const t4 = makeTarget(4);
+
+  assert.deepEqual(
+    normalizeCompareTrayEntries([t1, t2, t1, t3, t4]).map((t) => t.uid),
+    [1, 2, 3],
+  );
+
+  assert.deepEqual(
+    replaceCompareTraySlot([t1, t2], 1, t3).map((t) => t.uid),
+    [1, 3],
+  );
+
+  assert.deepEqual(
+    replaceCompareTraySlot([t1, t2], 2, t3).map((t) => t.uid),
+    [1, 2, 3],
+  );
+
+  // Replacing slot 1 with an entry already in slot 0 deduplicates cleanly
+  assert.deepEqual(
+    replaceCompareTraySlot([t1, t2], 1, t1).map((t) => t.uid),
+    [1],
+  );
+
+  assert.deepEqual(
+    removeCompareTrayIndex([t1, t2, t3], 2).map((t) => t.uid),
+    [1, 2],
+  );
+
+  assert.deepEqual(
+    removeCompareTrayIndex([t1, t2], 5).map((t) => t.uid),
+    [1, 2],
+  );
 });

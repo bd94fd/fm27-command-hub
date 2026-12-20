@@ -18,6 +18,7 @@ import React, {
 import type { RecruitmentTarget } from '../types/fmSave';
 import {
   isTargetInCompareTray,
+  normalizeCompareTrayEntries,
   toggleCompareTrayEntry,
   type CompareTrayToggleResult,
 } from '../utils/compareTray';
@@ -33,12 +34,14 @@ function emitCompareTrayEvent<E extends AnalyticsEventName>(
   });
 }
 
-interface CompareTrayContextValue {
+export interface CompareTrayContextValue {
   targets: RecruitmentTarget[];
   isOpen: boolean;
   setOpen: (open: boolean) => void;
   isInTray: (uid: number) => boolean;
   toggle: (target: RecruitmentTarget) => CompareTrayToggleResult;
+  setTargets: (nextTargets: RecruitmentTarget[]) => void;
+  openTargetComparison: (target: RecruitmentTarget) => void;
   clear: () => void;
 }
 
@@ -46,7 +49,7 @@ const CompareTrayContext = createContext<CompareTrayContextValue | null>(null);
 
 export const CompareTrayProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { clubKey, sessionResetNonce } = useWorkspaceSession();
-  const [targets, setTargets] = useState<RecruitmentTarget[]>([]);
+  const [targets, setTargetsState] = useState<RecruitmentTarget[]>([]);
   const [isOpen, setOpen] = useState(false);
   // Mirrors `targets` so `toggle` can report the outcome synchronously.
   const targetsRef = useRef<RecruitmentTarget[]>(targets);
@@ -62,7 +65,7 @@ export const CompareTrayProvider: React.FC<{ children: React.ReactNode }> = ({ c
     }
 
     targetsRef.current = outcome.targets;
-    setTargets(outcome.targets);
+    setTargetsState(outcome.targets);
     if (outcome.result === 'added') {
       emitCompareTrayEvent('compare_tray_player_added', {
         tray_count: outcome.targets.length,
@@ -78,9 +81,26 @@ export const CompareTrayProvider: React.FC<{ children: React.ReactNode }> = ({ c
     return outcome.result;
   }, []);
 
+  const setTargets = useCallback((nextTargets: RecruitmentTarget[]) => {
+    const normalized = normalizeCompareTrayEntries(nextTargets);
+    targetsRef.current = normalized;
+    setTargetsState(normalized);
+    if (normalized.length === 0) {
+      setOpen(false);
+    }
+  }, []);
+
+  const openTargetComparison = useCallback(
+    (target: RecruitmentTarget) => {
+      setTargets([target]);
+      setOpen(true);
+    },
+    [setTargets],
+  );
+
   const resetTray = useCallback(() => {
     targetsRef.current = [];
-    setTargets([]);
+    setTargetsState([]);
     setOpen(false);
   }, []);
 
@@ -109,13 +129,19 @@ export const CompareTrayProvider: React.FC<{ children: React.ReactNode }> = ({ c
       setOpen,
       isInTray: (uid: number) => isTargetInCompareTray(targets, uid),
       toggle,
+      setTargets,
+      openTargetComparison,
       clear,
     }),
-    [targets, isOpen, toggle, clear],
+    [targets, isOpen, toggle, setTargets, openTargetComparison, clear],
   );
 
   return <CompareTrayContext.Provider value={value}>{children}</CompareTrayContext.Provider>;
 };
+
+export function useOptionalCompareTray(): CompareTrayContextValue | null {
+  return useContext(CompareTrayContext);
+}
 
 export function useCompareTray(): CompareTrayContextValue {
   const context = useContext(CompareTrayContext);

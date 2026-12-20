@@ -89,7 +89,8 @@ test('R129: fixes Home Wage Bill wrap, Shortlist filter pills, Compare Player B 
   );
 
   // Compare shows unclipped Player A & B wages below selects & in H2H panel
-  assert.match(compareView, /formatWeeklyWage\(comparePlayerB\.wagePw(?:,\s*currencySymbol)?\)/);
+  assert.match(compareView, /formatWeeklyWage\(wagePw(?:,\s*currencySymbol)?\)/);
+  assert.match(compareView, /resolveComparisonWagePw\(entry\)/);
   assert.match(h2hPanel, /model\.right\.wageLabel/);
 
   // Season Recap uses 2x2 mobile grid + full Clean Sheets label (never Clean Sh.)

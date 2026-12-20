@@ -37,11 +37,7 @@ import {
 import { evaluateInGameShortlist } from '../utils/shortlistAdviceEngine';
 import { attachBidRealismToShortlistAudit } from '../utils/shortlistBidRealism';
 import { formatWeeklyWage } from '../utils/squadViewHelpers';
-import {
-  buildTargetVsStarterComparison,
-  computeTargetBestRoleFit,
-  findTopSeniorStarterForPosition,
-} from '../utils/recruitmentHelpers';
+import { computeTargetBestRoleFit } from '../utils/recruitmentHelpers';
 import { loadTrackedScoutTargets, toggleTrackedScoutTarget } from '../services/fmStorage';
 import { RecruitmentHeader } from './recruitment/RecruitmentHeader';
 import { WorkspaceViewShell } from './shell/WorkspaceViewShell';
@@ -82,7 +78,6 @@ const AgentQuoteEditorModal = lazy(() =>
   })),
 );
 import { applyAgentQuotesToTargets, getAgentQuoteForTarget } from '../utils/shortlistAgentQuotes';
-import { CompareTargetModal } from './recruitment/CompareTargetModal';
 import { SelectionCompareDock } from './recruitment/SelectionCompareDock';
 import { useCompareTray } from '../context/CompareTrayContext';
 import { useCurrency } from '../context/CurrencyContext';
@@ -267,7 +262,6 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
   useEffect(() => {
     setLocalTrackedTargets(loadTrackedScoutTargets(sessionStorage));
   }, [sessionStorage, snapshotResetNonce, sessionResetNonce]);
-  const [compareTarget, setCompareTarget] = useState<RecruitmentTarget | null>(null);
 
   const compareTray = useCompareTray();
 
@@ -276,6 +270,17 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
       feedback.info('Compare tray holds up to 3 players — remove one first.');
     }
   };
+
+  const handleCompareTargetVsStarter = useCallback(
+    (target: RecruitmentTarget | null) => {
+      if (!target) {
+        compareTray.setOpen(false);
+        return;
+      }
+      compareTray.openTargetComparison(target);
+    },
+    [compareTray],
+  );
 
   const firstTeamPlayers = useMemo(
     () =>
@@ -748,20 +753,6 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
     onAskAnalyst(prompt);
   };
 
-  const activeComparison = useMemo(() => {
-    if (!compareTarget) return null;
-    const advice = shortlistAdviceByUid.get(compareTarget.uid) ?? null;
-    const starter =
-      advice?.targetIncumbent ??
-      findTopSeniorStarterForPosition(compareTarget.primaryPosition, auditPlayers);
-    if (!starter) return { target: compareTarget, starter: null, comparison: null };
-    return {
-      target: compareTarget,
-      starter,
-      comparison: buildTargetVsStarterComparison(compareTarget, starter),
-    };
-  }, [compareTarget, shortlistAdviceByUid, auditPlayers]);
-
   const loanWatch = useMemo(
     () => buildLoanWatchSummary({ players, loansOut, saveDate, fastSync }),
     [players, loansOut, saveDate, fastSync],
@@ -951,7 +942,7 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
                     onAskAnalyst={onAskAnalyst}
                     handleAskAnalystCompareShortlist={handleAskAnalystCompareShortlist}
                     handleOpenTargetCard={handleOpenTargetCard}
-                    setCompareTarget={setCompareTarget}
+                    setCompareTarget={handleCompareTargetVsStarter}
                     handleToggleTrack={handleToggleTrack}
                     handleToggleCompareTray={handleToggleCompareTray}
                     compareTrayTargets={compareTray.targets}
@@ -982,7 +973,7 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
                     shortlistBySquadPlayerId={shortlistAudit.bySquadPlayerId}
                     onSelectPlayer={onSelectPlayer}
                     onOpenShortlistTarget={handleOpenTargetCard}
-                    onCompareShortlistTarget={setCompareTarget}
+                    onCompareShortlistTarget={handleCompareTargetVsStarter}
                   />
                 </LazyBoundary>
               )}
@@ -990,18 +981,6 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
           )}
         </div>
       </WorkspaceViewShell>
-
-      <CompareTargetModal
-        activeComparison={activeComparison}
-        shortlistAdvice={
-          compareTarget ? (shortlistAdviceByUid.get(compareTarget.uid) ?? null) : null
-        }
-        setCompareTarget={setCompareTarget}
-        handleOpenTargetCard={handleOpenTargetCard}
-        handleToggleTrack={handleToggleTrack}
-        trackedTargets={trackedTargets}
-        onAskAnalyst={onAskAnalyst}
-      />
 
       {quoteTarget && (
         <OverlayBoundary
@@ -1019,7 +998,14 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
         </OverlayBoundary>
       )}
 
-      <SelectionCompareDock auditPlayers={auditPlayers} onAskAnalyst={onAskAnalyst} />
+      <SelectionCompareDock
+        auditPlayers={auditPlayers}
+        shortlistAdviceByUid={shortlistAdviceByUid}
+        trackedTargets={trackedTargets}
+        onOpenTargetCard={handleOpenTargetCard}
+        onToggleTrack={handleToggleTrack}
+        onAskAnalyst={onAskAnalyst}
+      />
     </div>
   );
 };

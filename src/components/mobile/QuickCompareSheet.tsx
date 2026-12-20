@@ -30,6 +30,101 @@ import {
   buildHeadToHeadAnalystPrompt,
   buildHeadToHeadComparison,
 } from '../../utils/headToHeadComparison';
+import { resolveComparisonWagePw } from '../../utils/comparisonPlayerNormalizer';
+
+import type { TargetVsStarterComparison } from '../../utils/recruitmentHelpers';
+
+export interface ShortlistComparisonContextCardProps {
+  target: RecruitmentTarget;
+  starter: PlayerRecord;
+  comparison: TargetVsStarterComparison;
+  shortlistAdvice?: ShortlistTargetAdvice | null;
+  currencySymbol: ReturnType<typeof useCurrency>['currencySymbol'];
+}
+
+export const ShortlistComparisonContextCard: React.FC<ShortlistComparisonContextCardProps> = ({
+  target,
+  starter,
+  comparison,
+  shortlistAdvice = null,
+  currencySymbol,
+}) => {
+  const targetWage = resolveComparisonWagePw(target) ?? 0;
+  const starterWage = starter.wagePw > 0 ? starter.wagePw : 0;
+  const knownBothWages = targetWage > 0 && starterWage > 0;
+  const wageDelta = targetWage - starterWage;
+
+  return (
+    <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 space-y-2 text-xs">
+      <div className="grid grid-cols-2 gap-2">
+        <div className="rounded-lg border border-slate-800 bg-slate-900 p-3">
+          <div className="type-meta text-slate-400">Age Comparison</div>
+          <div className="font-mono font-bold text-white mt-0.5">
+            {formatAge(target.age)} vs {formatAge(starter.age)}
+          </div>
+          {comparison.ageDelta === null ? (
+            <div className="type-meta font-mono font-semibold text-slate-400">Age gap unknown</div>
+          ) : (
+            <div
+              className={`type-meta font-mono font-semibold ${
+                comparison.ageDelta <= 0 ? 'text-emerald-300' : 'text-amber-300'
+              }`}
+            >
+              {comparison.ageDelta > 0 ? '+' : ''}
+              {comparison.ageDelta} yrs
+            </div>
+          )}
+        </div>
+
+        <div className="rounded-lg border border-slate-800 bg-slate-900 p-3">
+          <div className="type-meta text-slate-400">Weekly Wage</div>
+          <div className="font-mono font-bold text-white mt-0.5">
+            {formatWeeklyWage(targetWage, currencySymbol)} vs{' '}
+            {formatWeeklyWage(starterWage, currencySymbol)}
+          </div>
+          {knownBothWages ? (
+            <div
+              className={`type-meta font-mono font-semibold ${
+                wageDelta <= 0 ? 'text-emerald-300' : 'text-rose-300'
+              }`}
+            >
+              {formatSignedWeeklyWageDelta(wageDelta, currencySymbol, 'exact')}
+            </div>
+          ) : (
+            <div className="type-meta font-mono font-semibold text-slate-400">Wage gap unknown</div>
+          )}
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900 p-3">
+        <span className="type-meta text-slate-300">
+          Playbook Archetype: <strong className="text-white">{comparison.archetype.name}</strong>
+        </span>
+        <span className="font-mono text-xs font-bold">
+          <span className="text-emerald-300">{comparison.archetype.score}%</span>{' '}
+          <span className="text-slate-500">vs</span>{' '}
+          <span className="text-sky-300">{comparison.starterArchetype.score}%</span>
+        </span>
+      </div>
+
+      {shortlistAdvice && (
+        <div className="rounded-lg border border-slate-800 bg-slate-900 p-3 space-y-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 type-meta">
+            <span className="text-slate-400">Deal / Budget Gate</span>
+            <span
+              className={`font-mono font-semibold ${
+                shortlistAdvice.budget.passesBudgetGate ? 'text-emerald-300' : 'text-amber-300'
+              }`}
+            >
+              {shortlistAdvice.budget.feeLabel}
+            </span>
+          </div>
+          <p className="text-xs text-slate-300 leading-snug">{shortlistAdvice.whyUpgradeOrHold}</p>
+        </div>
+      )}
+    </div>
+  );
+};
 
 export interface QuickCompareSquadProps {
   mode: 'squad';
@@ -167,18 +262,11 @@ export const QuickCompareSheet: React.FC<QuickCompareSheetProps> = (props) => {
     onAskAnalyst(prompt);
   };
 
-  const targetWage =
-    activeComparison.target.currentWagePw && activeComparison.target.currentWagePw > 0
-      ? activeComparison.target.currentWagePw
-      : activeComparison.target.demandedWageEur && activeComparison.target.demandedWageEur > 0
-        ? activeComparison.target.demandedWageEur
-        : 0;
+  const targetWage = resolveComparisonWagePw(activeComparison.target) ?? 0;
   const starterWage =
     activeComparison.starter && activeComparison.starter.wagePw > 0
       ? activeComparison.starter.wagePw
       : 0;
-  const knownBothWages = targetWage > 0 && starterWage > 0;
-  const wageDelta = targetWage - starterWage;
 
   return (
     <MobileSheetFrame
@@ -277,90 +365,13 @@ export const QuickCompareSheet: React.FC<QuickCompareSheetProps> = (props) => {
           </div>
 
           {/* Deal, Budget Gate & Contract Delta Strip */}
-          <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 space-y-2.5 text-xs">
-            <div className="grid grid-cols-2 gap-2">
-              <div className="rounded-lg border border-slate-800 bg-slate-900 p-2.5">
-                <div className="type-meta text-slate-400">Age Comparison</div>
-                <div className="font-mono font-bold text-white mt-0.5">
-                  {formatAge(activeComparison.target.age)} vs{' '}
-                  {formatAge(activeComparison.starter.age)}
-                </div>
-                {activeComparison.comparison.ageDelta === null ? (
-                  <div className="type-meta font-mono font-semibold text-slate-400">
-                    Age gap unknown
-                  </div>
-                ) : (
-                  <div
-                    className={`type-meta font-mono font-semibold ${
-                      activeComparison.comparison.ageDelta <= 0
-                        ? 'text-emerald-300'
-                        : 'text-amber-300'
-                    }`}
-                  >
-                    {activeComparison.comparison.ageDelta > 0 ? '+' : ''}
-                    {activeComparison.comparison.ageDelta} yrs
-                  </div>
-                )}
-              </div>
-
-              <div className="rounded-lg border border-slate-800 bg-slate-900 p-2.5">
-                <div className="type-meta text-slate-400">Weekly Wage</div>
-                <div className="font-mono font-bold text-white mt-0.5">
-                  {formatWeeklyWage(targetWage, currencySymbol)} vs{' '}
-                  {formatWeeklyWage(starterWage, currencySymbol)}
-                </div>
-                {knownBothWages ? (
-                  <div
-                    className={`type-meta font-mono font-semibold ${
-                      wageDelta <= 0 ? 'text-emerald-300' : 'text-rose-300'
-                    }`}
-                  >
-                    {formatSignedWeeklyWageDelta(wageDelta, currencySymbol, 'exact')}
-                  </div>
-                ) : (
-                  <div className="type-meta font-mono font-semibold text-slate-400">
-                    Wage gap unknown
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900 p-2.5">
-              <span className="type-meta text-slate-300">
-                Playbook Archetype:{' '}
-                <strong className="text-white">{activeComparison.comparison.archetype.name}</strong>
-              </span>
-              <span className="font-mono text-xs font-bold">
-                <span className="text-emerald-300">
-                  {activeComparison.comparison.archetype.score}%
-                </span>{' '}
-                <span className="text-slate-500">vs</span>{' '}
-                <span className="text-sky-300">
-                  {activeComparison.comparison.starterArchetype.score}%
-                </span>
-              </span>
-            </div>
-
-            {shortlistAdvice && (
-              <div className="rounded-lg border border-slate-800 bg-slate-900 p-2.5 space-y-1.5">
-                <div className="flex flex-wrap items-center justify-between gap-2 type-meta">
-                  <span className="text-slate-400">Deal / Budget Gate</span>
-                  <span
-                    className={`font-mono font-semibold ${
-                      shortlistAdvice.budget.passesBudgetGate
-                        ? 'text-emerald-300'
-                        : 'text-amber-300'
-                    }`}
-                  >
-                    {shortlistAdvice.budget.feeLabel}
-                  </span>
-                </div>
-                <p className="text-xs text-slate-300 leading-snug">
-                  {shortlistAdvice.whyUpgradeOrHold}
-                </p>
-              </div>
-            )}
-          </div>
+          <ShortlistComparisonContextCard
+            target={activeComparison.target}
+            starter={activeComparison.starter}
+            comparison={activeComparison.comparison}
+            shortlistAdvice={shortlistAdvice}
+            currencySymbol={currencySymbol}
+          />
 
           {/* Unified Head-to-Head Verdict, Edge Chips & Role Fit Bars */}
           <HeadToHeadPanel model={h2hModel} hideSnapshotCards />
