@@ -20,8 +20,10 @@
 
 import type { PlayerRecord } from '../types/fm27';
 import type { CompactPlayerSnapshot, SaveHistoryPoint } from '../services/saveCache';
+import { isValidAttribute } from './attributeValidity';
 import { parseFmDate } from './fmDate';
 import { isGoalkeeperPlayer } from './goalkeeperHelpers';
+import { canRenewPlayerContract } from './loanSemantics';
 import type {
   PlayerProgressionSnapshot,
   ProgressionSnapshot,
@@ -148,12 +150,17 @@ export function computeMedian(values: readonly number[]): number | null {
   return (sorted[mid - 1] + sorted[mid]) / 2;
 }
 
+function hasPositiveStarRating(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0;
+}
+
 function resolveContractMonthsLeft(player: PlayerRecord, saveDateMs: number | null): number | null {
   if (
     typeof player.contractExpiryMonths === 'number' &&
-    Number.isFinite(player.contractExpiryMonths)
+    Number.isFinite(player.contractExpiryMonths) &&
+    player.contractExpiryMonths > 0
   ) {
-    return Math.max(0, Math.round(player.contractExpiryMonths));
+    return Math.round(player.contractExpiryMonths);
   }
   if (saveDateMs === null || !player.expires) return null;
   const expiryDate = parseFmDate(player.expires, { allowBareYear: true });
@@ -187,9 +194,9 @@ function computeSharedAttributeSumDelta(
   let delta = 0;
   for (const [key, prevVal] of Object.entries(priorAttrs)) {
     if (isDisallowedAttributeKey(key)) continue;
-    if (typeof prevVal !== 'number' || !Number.isFinite(prevVal)) continue;
+    if (!isValidAttribute(prevVal)) continue;
     const currVal = (currentAttrs as Record<string, unknown>)[key];
-    if (typeof currVal !== 'number' || !Number.isFinite(currVal)) continue;
+    if (!isValidAttribute(currVal)) continue;
     delta += currVal - prevVal;
     sharedCount += 1;
   }
@@ -242,7 +249,7 @@ export function evaluateSellHighTiming(params: {
     ? (parseFmDate(saveDate, { allowBareYear: false })?.getTime() ?? null)
     : null;
 
-  const ownedPlayers = players.filter((p) => !p.onTrial);
+  const ownedPlayers = players.filter((p) => canRenewPlayerContract(p));
 
   // Club peer-median baseline uses only permanent owned players with usable valuations.
   const peerValues: number[] = [];
@@ -262,7 +269,7 @@ export function evaluateSellHighTiming(params: {
   for (const snap of priorSnapshots) {
     const snapMs = parseFmDate(snap.saveDate, { allowBareYear: false })?.getTime() ?? null;
     for (const entry of Object.values(snap.players)) {
-      if (!entry || entry.onTrial) continue;
+      if (!entry || !canRenewPlayerContract(entry)) continue;
       if (typeof entry.uid !== 'number' || !Number.isFinite(entry.uid) || entry.uid <= 0) continue;
       if (isUsableMarketValue(entry.transferValue, entry.transferValueState, false)) {
         hasPriorValuedSnapshot = true;
@@ -313,10 +320,8 @@ export function evaluateSellHighTiming(params: {
     // 2. At development ceiling
     if (
       !player.potentialUncertain &&
-      typeof player.ability === 'number' &&
-      Number.isFinite(player.ability) &&
-      typeof player.potential === 'number' &&
-      Number.isFinite(player.potential) &&
+      hasPositiveStarRating(player.ability) &&
+      hasPositiveStarRating(player.potential) &&
       player.potential - player.ability <= CEILING_HEADROOM_MAX + 1e-9
     ) {
       signals.push({
@@ -428,20 +433,19 @@ export function evaluateSellHighTiming(params: {
           if (riseRatio < STALLED_MIN_VALUE_RISE_RATIO - 1e-9) continue;
 
           const priorAbility = point.snapshot.abilityStars;
-          const abilityDelta =
-            typeof priorAbility === 'number' &&
-            Number.isFinite(priorAbility) &&
-            typeof player.ability === 'number' &&
-            Number.isFinite(player.ability)
-              ? Number((player.ability - priorAbility).toFixed(2))
-              : 0;
-          if (abilityDelta > 0) continue;
+          const hasAbilityComparison =
+            hasPositiveStarRating(priorAbility) && hasPositiveStarRating(player.ability);
+          const abilityDelta = hasAbilityComparison
+            ? Number((player.ability - priorAbility).toFixed(2))
+            : null;
+          if (abilityDelta !== null && abilityDelta > 0) continue;
 
           const attrSumDelta = computeSharedAttributeSumDelta(
             point.snapshot.attributes,
             player.attributes,
           );
           if (attrSumDelta !== null && attrSumDelta > 0) continue;
+          if (!hasAbilityComparison && attrSumDelta === null) continue;
 
           stalledDays = elapsedDays;
           stalledValueRisePct = Math.round(riseRatio * 100);
@@ -544,7 +548,7 @@ export function buildSnapshotPairSellHighDiff(params: {
 
   const fromByUid = new Map<number, CompactPlayerSnapshot>();
   for (const p of fromSnapshot.players) {
-    if (!p.onTrial) fromByUid.set(p.uid, p);
+    if (canRenewPlayerContract(p)) fromByUid.set(p.uid, p);
   }
 
   // Track peak prior value per uid across all snapshots strictly before (or up to) toSnapshot
@@ -554,7 +558,7 @@ export function buildSnapshotPairSellHighDiff(params: {
     const snapMs = parseFmDate(snap.inGameDate, { allowBareYear: false })?.getTime() ?? null;
     if (toMs !== null && snapMs !== null && snapMs >= toMs) continue;
     for (const p of snap.players) {
-      if (p.onTrial) continue;
+      if (!canRenewPlayerContract(p)) continue;
       if (!isUsableMarketValue(p.marketValue, p.marketValueState, false)) continue;
       const existing = peakPriorByUid.get(p.uid);
       if (!existing || p.marketValue > existing.value) {
@@ -569,7 +573,7 @@ export function buildSnapshotPairSellHighDiff(params: {
   const entries: SnapshotPairSellHighEntry[] = [];
 
   for (const curr of toSnapshot.players) {
-    if (curr.onTrial) continue;
+    if (!canRenewPlayerContract(curr)) continue;
     const prev = fromByUid.get(curr.uid);
     if (!prev) continue;
     if (!isUsableMarketValue(curr.marketValue, curr.marketValueState, false)) continue;
@@ -579,7 +583,11 @@ export function buildSnapshotPairSellHighDiff(params: {
     const toValue = Math.round(curr.marketValue);
     const valueDelta = toValue - fromValue;
     const valueDeltaPct = Math.round((valueDelta / fromValue) * 100);
-    const abilityDelta = Number((curr.ability - prev.ability).toFixed(2));
+    const hasAbilityComparison =
+      hasPositiveStarRating(prev.ability) && hasPositiveStarRating(curr.ability);
+    const abilityDelta = hasAbilityComparison
+      ? Number((curr.ability - prev.ability).toFixed(2))
+      : 0;
 
     // Peak prior value includes at least `fromSnapshot`
     const recordedPeak = peakPriorByUid.get(curr.uid);
@@ -592,20 +600,24 @@ export function buildSnapshotPairSellHighDiff(params: {
     const hasDrawdown = dropRatio >= DRAWDOWN_MIN_RATIO - 1e-9;
     const drawdownPct = hasDrawdown ? Math.round(dropRatio * 100) : null;
 
+    const fromProgEntry = fromProgSnap?.players[curr.uid];
+    const toProgEntry = toProgSnap?.players[curr.uid];
     const attrSumDelta = computeSharedAttributeSumDelta(
-      fromProgSnap?.players[curr.uid]?.attributes,
-      toProgSnap?.players[curr.uid]?.attributes,
+      fromProgEntry && canRenewPlayerContract(fromProgEntry) ? fromProgEntry.attributes : undefined,
+      toProgEntry && canRenewPlayerContract(toProgEntry) ? toProgEntry.attributes : undefined,
     );
 
+    const hasVerifiedGrowthMetric = hasAbilityComparison || attrSumDelta !== null;
     const riseRatio = (toValue - fromValue) / fromValue;
     const hasStalledGrowthSpike =
       daysElapsed !== null &&
       daysElapsed >= STALLED_MIN_DAYS &&
-      abilityDelta <= 0 &&
+      hasVerifiedGrowthMetric &&
+      (!hasAbilityComparison || abilityDelta <= 0) &&
       (attrSumDelta === null || attrSumDelta <= 0) &&
       riseRatio >= STALLED_MIN_VALUE_RISE_RATIO - 1e-9;
 
-    const isFlatAbilityValueShift = abilityDelta === 0 && valueDelta !== 0;
+    const isFlatAbilityValueShift = hasAbilityComparison && abilityDelta === 0 && valueDelta !== 0;
 
     if (!hasDrawdown && !hasStalledGrowthSpike && !isFlatAbilityValueShift) {
       continue;

@@ -291,3 +291,53 @@ test('R560: buildSeasonRecapReport excludes trialists from all five player award
     );
   }
 });
+
+test('R614: buildSeasonRecapReport scopes competitive record and biggest win to the active season derived from saveDate', () => {
+  const matches: MatchLogEntry[] = [
+    mkMatch({
+      id: 'prev-season',
+      date: '2026-03-14', // 2025/26 season
+      competition: 'Eerste Nationale VV',
+      opponent: 'Previous Season Rival',
+      result: 'W',
+      score: '6-0',
+    }),
+    mkMatch({
+      id: 'curr-season',
+      date: '2026-10-18', // 2026/27 season
+      competition: 'Eerste Nationale VV',
+      opponent: 'Current Season Rival',
+      result: 'W',
+      score: '2-0',
+    }),
+  ];
+  const originalIds = matches.map((m) => m.id);
+
+  const scoped = buildSeasonRecapReport({
+    clubName: 'KVV Zelzate',
+    saveDate: '2026-11-20', // 2026/27 season
+    players: [mkPlayer()],
+    matches,
+  });
+
+  assert.equal(scoped.record.played, 1);
+  assert.equal(scoped.record.wins, 1);
+  assert.equal(scoped.record.goalsFor, 2);
+  assert.match(
+    scoped.awards.find((a) => a.id === 'biggest_win')?.winnerName ?? '',
+    /2-0 vs Current Season Rival/,
+  );
+  assert.deepEqual(
+    matches.map((m) => m.id),
+    originalIds,
+  );
+
+  // Unparseable saveDate falls back to all competitive matches
+  const fallback = buildSeasonRecapReport({
+    clubName: 'KVV Zelzate',
+    saveDate: '--',
+    players: [mkPlayer()],
+    matches,
+  });
+  assert.equal(fallback.record.played, 2);
+});

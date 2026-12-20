@@ -177,11 +177,11 @@ test('buildSeasonChronicle splits seasons on the July boundary and reads ISO dat
   assert.ok(labels.indexOf('2026/27') < labels.indexOf('2025/26'));
 });
 
-test('buildSeasonChronicle treats unreadable scorelines as 0-0 and an empty log as no seasons', () => {
+test('buildSeasonChronicle ignores unreadable scorelines for goals/clean sheets and treats an empty log as no seasons', () => {
   const [entry] = buildSeasonChronicle([match({ id: 'b1', score: 'not a score', result: 'D' })]);
   assert.equal(entry.goalsFor, 0);
   assert.equal(entry.goalsAgainst, 0);
-  assert.equal(entry.cleanSheets, 1);
+  assert.equal(entry.cleanSheets, 0);
   assert.equal(entry.biggestWin, null);
   assert.deepEqual(buildSeasonChronicle([]), []);
 });
@@ -283,4 +283,41 @@ test('R557: buildSeasonChronicle sorts matches chronologically before computing 
     originalOrder,
     'buildSeasonChronicle must not mutate the input matches array',
   );
+});
+
+test('R614: buildSeasonChronicle excludes Club Friendlies from records and biggestWin and counts UEFA Champions League as cupMatches', () => {
+  const matches = [
+    match({
+      id: 'frd-1',
+      date: '2026-07-18',
+      competition: 'Club Friendly',
+      opponent: 'Pre-Season XI',
+      score: '3 - 0',
+      result: 'W',
+    }),
+    match({
+      id: 'ucl-1',
+      date: '2026-09-16',
+      competition: 'UEFA Champions League',
+      opponent: 'Real Madrid',
+      score: '2 - 1',
+      result: 'W',
+    }),
+    match({
+      id: 'frd-only-season',
+      date: '2025-07-15',
+      competition: 'Club Friendly',
+      opponent: 'Summer Tour XI',
+      score: '5 - 0',
+      result: 'W',
+    }),
+  ];
+
+  const chronicle = buildSeasonChronicle(matches);
+  assert.equal(chronicle.length, 1);
+  assert.equal(chronicle[0].seasonLabel, '2026/27');
+  assert.equal(chronicle[0].played, 1);
+  assert.equal(chronicle[0].wins, 1);
+  assert.equal(chronicle[0].cupMatches, 1);
+  assert.equal(chronicle[0].biggestWin, '2 - 1 vs Real Madrid');
 });

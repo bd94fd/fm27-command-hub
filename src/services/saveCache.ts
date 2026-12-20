@@ -77,6 +77,7 @@ export interface CompactPlayerSnapshot {
   oopRole?: string;
   teamSlot?: number;
   onTrial?: boolean;
+  onLoan?: boolean;
 }
 
 export interface SaveHistoryPoint {
@@ -277,6 +278,7 @@ export function createSaveHistoryPoint(params: {
       oopRole: p.oopRole || undefined,
       teamSlot: p.teamSlot ?? 0,
       onTrial: Boolean(p.onTrial),
+      ...(p.onLoan ? { onLoan: true } : {}),
     }));
 
   return {

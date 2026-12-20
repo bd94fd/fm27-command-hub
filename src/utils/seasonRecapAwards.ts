@@ -16,7 +16,11 @@ import {
   formatWeeklyWage,
   type CurrencySymbol,
 } from './formatting';
-import { aggregateCompetitiveMatchRecord, classifyMatchEntryBucket } from './matchScopeHelpers';
+import {
+  aggregateCompetitiveMatchRecord,
+  classifyMatchEntryBucket,
+  filterMatchesForActiveSeason,
+} from './matchScopeHelpers';
 import { isActiveClubPlayer } from './loanSemantics';
 
 export interface SeasonRecapLeagueSnapshot {
@@ -73,8 +77,9 @@ export interface SeasonRecapReport {
 export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapReport {
   const clubName = input.clubName || 'Your Club';
   const saveDate = input.saveDate || '--';
-  const competitive = input.matches.filter(
-    (m) => classifyMatchEntryBucket(m, input.matches) !== 'friendly',
+  const activeSeasonMatches = filterMatchesForActiveSeason(input.matches, input.saveDate);
+  const competitive = activeSeasonMatches.filter(
+    (m) => classifyMatchEntryBucket(m, activeSeasonMatches) !== 'friendly',
   );
 
   const { played, wins, draws, losses, goalsFor, goalsAgainst, cleanSheets, ppg, biggestWin } =

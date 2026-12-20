@@ -1240,3 +1240,134 @@ test('R557: computeShortlistWatchlistDiff resolves 0m contractExpiryMonths again
   assert.equal(badDateReport.changesByUid[9201], undefined);
   assert.equal(badDateReport.changesByUid[9202], undefined);
 });
+
+test('R614: buildProgressionSnapshot persists onLoan and omits unencoded zero star ratings without clamping to 1', () => {
+  const loanee: PlayerRecord = {
+    ...makePlayer(9301, 'Incoming Loanee', 23),
+    onLoan: true,
+    ability: 3.5,
+    potential: 4.0,
+  };
+  const unrated: PlayerRecord = {
+    ...makePlayer(9302, 'Unrated Permanent', 22),
+    onLoan: false,
+    ability: 0,
+    potential: 0,
+  };
+  const halfStar: PlayerRecord = {
+    ...makePlayer(9303, 'Half Star Youth', 17),
+    ability: 0.5,
+    potential: 2.5,
+  };
+
+  const snap = buildProgressionSnapshot('2026-10-01', 'KVV Zelzate', [loanee, unrated, halfStar]);
+  assert.equal(snap.players[9301].onLoan, true);
+  assert.equal(snap.players[9301].abilityStars, 3.5);
+  assert.equal(snap.players[9301].potentialStars, 4.0);
+
+  assert.equal('onLoan' in snap.players[9302], false);
+  assert.equal(snap.players[9302].abilityStars, undefined);
+  assert.equal(snap.players[9302].potentialStars, undefined);
+
+  assert.equal(snap.players[9303].abilityStars, 0.5);
+  assert.equal(snap.players[9303].potentialStars, 2.5);
+});
+
+test('R614: buildPlayerProgressionSeries and selectLatestShortlistWatchlistDiff sort unsorted archives chronologically without mutating input', () => {
+  const earlier = buildProgressionSnapshot(
+    '2026-08-01',
+    'KVV Zelzate',
+    [
+      {
+        ...makePlayer(9401, 'Growing Striker', 19, {
+          finishing: 10,
+          pace: 12,
+          offTheBall: 11,
+          firstTouch: 10,
+        }),
+        position: 'ST',
+        ability: 2.5,
+        potential: 4.5,
+      },
+    ],
+    '2026-08-01T10:00:00Z',
+    [
+      {
+        uid: 9410,
+        name: 'Shortlist Target',
+        nationality: 'Belgium',
+        primaryPosition: 'CM',
+        age: 22,
+        currentClub: 'Old Club',
+        currentWagePw: 5_000,
+        transferValue: 2_000_000,
+        transferValueState: 'ok',
+        isFreeAgent: false,
+        contractExpiryMonths: 24,
+        expires: '30/06/2028',
+        demandedWageEur: 0,
+        attributes: {},
+      },
+    ],
+  );
+
+  const later = buildProgressionSnapshot(
+    '2026-12-01',
+    'KVV Zelzate',
+    [
+      {
+        ...makePlayer(9401, 'Growing Striker', 19, {
+          finishing: 12,
+          pace: 13,
+          offTheBall: 12,
+          firstTouch: 10,
+        }),
+        position: 'ST',
+        ability: 3.0,
+        potential: 4.5,
+      },
+    ],
+    '2026-12-01T10:00:00Z',
+    [
+      {
+        uid: 9410,
+        name: 'Shortlist Target',
+        nationality: 'Belgium',
+        primaryPosition: 'CM',
+        age: 22,
+        currentClub: 'New Club',
+        currentWagePw: 5_000,
+        transferValue: 1_500_000,
+        transferValueState: 'ok',
+        isFreeAgent: false,
+        contractExpiryMonths: 20,
+        expires: '30/06/2028',
+        demandedWageEur: 0,
+        attributes: {},
+      },
+    ],
+  );
+
+  // Supply archive in descending (newest-first) order
+  const descendingArchive = [later, earlier];
+  const originalDates = descendingArchive.map((s) => s.saveDate);
+
+  const series = buildPlayerProgressionSeries(9401, descendingArchive);
+  assert.equal(series.length, 2);
+  assert.equal(series[0].saveDate, '2026-08-01');
+  assert.equal(series[1].saveDate, '2026-12-01');
+  assert.equal(series[0].netDeltaFromStart, 0);
+  assert.equal(series[1].netDeltaFromStart, 4);
+
+  const watchlistDiff = selectLatestShortlistWatchlistDiff(descendingArchive, 'KVV Zelzate', '£');
+  assert.ok(watchlistDiff);
+  assert.equal(watchlistDiff.baselineSaveDate, '2026-08-01');
+  assert.equal(watchlistDiff.latestSaveDate, '2026-12-01');
+  assert.ok(watchlistDiff.changesByUid[9410]);
+
+  // Verify caller array was never mutated
+  assert.deepEqual(
+    descendingArchive.map((s) => s.saveDate),
+    originalDates,
+  );
+});

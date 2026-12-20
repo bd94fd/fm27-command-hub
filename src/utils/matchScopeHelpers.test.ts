@@ -12,6 +12,7 @@ import {
   deriveFootballSeasonLabel,
   extractMatchFormations,
   extractMatchSeasons,
+  filterMatchesForActiveSeason,
   formatAnalystMatchOutcomeSuffix,
   formatBucketCompactSummary,
   formatCompactMatchStatsSummary,
@@ -876,4 +877,30 @@ test('R548: aggregateCompetitiveMatchRecord ignores unparseable scores, tracks c
   });
   assert.equal(preferAwayHigherGf.biggestWin?.match.id, 'home-4-1');
   assert.equal(preferAwayHigherGf.biggestWin?.goalsFor, 4);
+});
+
+test('R614: filterMatchesForActiveSeason scopes matches to saveDate season without mutating input and falls back on unparseable saveDate', () => {
+  const matches: MatchLogEntry[] = [
+    makeMatch({ id: 'm-2526', date: '2026-04-12', opponent: 'Last Season FC' }),
+    makeMatch({ id: 'm-2627', date: '2026-10-18', opponent: 'This Season FC' }),
+    makeMatch({ id: 'm-bad', date: 'not-a-date', opponent: 'Undated FC' }),
+  ];
+  const originalIds = matches.map((m) => m.id);
+
+  const active = filterMatchesForActiveSeason(matches, '2026-11-20');
+  assert.deepEqual(
+    active.map((m) => m.id),
+    ['m-2627'],
+  );
+
+  const fallback = filterMatchesForActiveSeason(matches, '--');
+  assert.deepEqual(
+    fallback.map((m) => m.id),
+    originalIds,
+  );
+  assert.notEqual(fallback, matches);
+  assert.deepEqual(
+    matches.map((m) => m.id),
+    originalIds,
+  );
 });
