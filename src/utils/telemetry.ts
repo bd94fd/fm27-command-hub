@@ -310,7 +310,7 @@ staff_analyst_handoff:view=SV
 contract_decision_saved:decision=CE,target_kind=CK
 contract_plan_cleared:cleared_count=i
 analyst_prompt_submitted:reasoning_mode=R,image_count=i,fm_file_count=i,is_fm_save_import=b,is_journey_comparison=b,is_retry=b,prompt_source=PS
-analyst_response_received:reasoning_mode=R,player_updates_applied=i,is_match_result=b
+analyst_response_received:reasoning_mode=R,player_updates_applied=i,is_match_result=b,duration_ms=i,fallback_used=b
 analyst_request_aborted:reasoning_mode=R,stage=J
 analyst_mode_downgraded:from_mode=Y,to_mode=Z,reason=A,http_status=i,succeeded=b
 analyst_offline_fallback:reasoning_mode=R,reason=A,http_status=i,after_fast_retry=b
@@ -461,6 +461,8 @@ export type AnalyticsEventProperties = {
     reasoning_mode: AnalystReasoningModeValue;
     player_updates_applied: number;
     is_match_result: boolean;
+    duration_ms: number;
+    fallback_used: boolean;
   };
   analyst_request_aborted: {
     reasoning_mode: AnalystReasoningModeValue;

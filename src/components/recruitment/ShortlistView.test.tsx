@@ -771,7 +771,7 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
       const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement | null;
       assert.ok(fileInput, 'Expected hidden scouting view file input');
 
-      // 1. Successful scouting CSV import -> emits import_started, feature_opened, squad_view_imported, increments save_sync_count
+      // 1. Successful scouting CSV import -> emits import_started, feature_opened, squad_view_imported, leaves save_sync_count at 0 (R632)
       takeQueuedUsageSignals();
       const validScoutingCsv = new harness.window.File(
         ['Name,Pos,Club,Pac,Sta,Pas,Fin\nLuka Modric,M (C),AC Milan,11,13,18,12'],
@@ -803,7 +803,7 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
       assert.equal(featureSignal?.feature, 'squad_view_import');
       assert.match(
         harness.window.localStorage.getItem(RETURN_SIGNAL_STORAGE_KEY) ?? '',
-        /^\d{4}-\d{2}-\d{2}\|\d{4}-\d{2}-\d{2}\|1$/,
+        /^\d{4}-\d{2}-\d{2}\|\d{4}-\d{2}-\d{2}\|0$/,
       );
 
       // 2. Missing columns CSV -> emits squad_view_import_failed with failure_reason: 'missing_columns'

@@ -1033,6 +1033,10 @@ export function CommandHubApp({
         return;
       }
 
+      if (isDemoMode || isDemoModeRef.current) {
+        isDemoModeRef.current = false;
+        captureEvent('sample_club_exited', { reason: 'real_import' });
+      }
       captureEvent('campaign_backup_restored', {
         player_count: result.state.players.length,
       });
@@ -1264,7 +1268,17 @@ export function CommandHubApp({
       if (incoming.length === 0) {
         return { ok: true, quotaExceeded: false, unavailable: false };
       }
-      const merged = [...importedScoutingTargetsRef.current];
+      const persistentStorage = resolvePersistentBrowserStorage();
+      const wasDemoMode = isDemoMode || isDemoModeRef.current;
+      if (wasDemoMode) {
+        isDemoModeRef.current = false;
+        handleExitDemoForRealImport();
+      }
+      const merged = [
+        ...(wasDemoMode
+          ? loadImportedScoutingTargets(persistentStorage)
+          : importedScoutingTargetsRef.current),
+      ];
       const byName = new Map(
         merged.map((target, index) => [target.name.trim().toLowerCase(), index]),
       );
@@ -1308,7 +1322,7 @@ export function CommandHubApp({
           merged[existingIdx] = updated;
         }
       }
-      const writeResult = saveImportedScoutingTargets(merged, sessionStorage);
+      const writeResult = saveImportedScoutingTargets(merged, persistentStorage);
       updateImportedScoutingTargets(merged);
       if (!writeResult.ok) {
         emitStorageQuotaWarning({
@@ -1319,7 +1333,7 @@ export function CommandHubApp({
       }
       return writeResult;
     },
-    [sessionStorage, updateImportedScoutingTargets],
+    [handleExitDemoForRealImport, isDemoMode, updateImportedScoutingTargets],
   );
 
   const { bulkMergePlayers, applyPlayerUpdates } = useSquadDeltaUpdates({

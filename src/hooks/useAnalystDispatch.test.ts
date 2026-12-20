@@ -2805,3 +2805,178 @@ test('R608: deduplicates server legacy FM24 duty warnings against client legacy-
     console.warn = originalWarn;
   }
 });
+
+test('R632: routes .fm save imports to fast_lite, keeps follow-ups on deep_high, and emits duration_ms + fallback_used on analyst_response_received', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const storageMap = new Map<string, string>();
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => storageMap.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        storageMap.set(key, String(value));
+      },
+      removeItem: (key: string) => {
+        storageMap.delete(key);
+      },
+      clear: () => {
+        storageMap.clear();
+      },
+      key: (index: number) => Array.from(storageMap.keys())[index] ?? null,
+      get length() {
+        return storageMap.size;
+      },
+    } satisfies Storage,
+  });
+
+  const capturedEvents: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+  const requestBodies: Array<Record<string, unknown>> = [];
+
+  resetTelemetryStateForTests();
+  resetUsageSignalStateForTests();
+  await initTelemetry(
+    { posthogKey: 'phc_r632_dispatch_key' },
+    {
+      loadPostHog: async () => ({
+        init: () => {},
+        capture: (event, properties) => {
+          capturedEvents.push({ event, properties });
+        },
+      }),
+    },
+  );
+
+  const okResponseBody = (extra: Record<string, unknown> = {}) =>
+    JSON.stringify({
+      screenDetected: 'Tactical Audit',
+      inGameDate: '22/09/2027',
+      analysisMarkdown: 'Fast tactical briefing ready.',
+      immediateClicks: [],
+      followUpQuestions: [],
+      isMatchResult: false,
+      chronicleTitle: 'Audit',
+      chronicleOutcomeMetric: 'Updated',
+      sourceCitations: [],
+      playerUpdates: [],
+      ...extra,
+    });
+
+  try {
+    // 1. Initial .fm save import routes to fast_lite by default and sends isFmSaveImport: true
+    globalThis.fetch = (async (_url: string | URL | Request, init?: RequestInit) => {
+      requestBodies.push(JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>);
+      return new Response(okResponseBody(), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as typeof fetch;
+
+    const turns1: ChatTurnPayload[] = [];
+    const dispatch1 = useAnalystDispatch(
+      makeOptions(turns1, { reasoningMode: 'deep_high', clubName: 'KVV Zelzate' }),
+    );
+    const saveImportOutcome = await dispatch1({
+      promptText: 'Audit newly imported save',
+      imagesToSend: [],
+      fmFilesToSend: [makeAttachedSave()],
+    });
+    assert.equal(saveImportOutcome.status, 'completed');
+    assert.equal(requestBodies[0].reasoningMode, 'fast_lite');
+    assert.equal(requestBodies[0].isFmSaveImport, true);
+    const recv1 = capturedEvents.find((e) => e.event === 'analyst_response_received');
+    assert.ok(recv1, 'Expected analyst_response_received after save-import briefing');
+    assert.equal(recv1.properties?.reasoning_mode, 'fast_lite');
+    assert.equal(recv1.properties?.fallback_used, false);
+    assert.equal(Number.isInteger(recv1.properties?.duration_ms), true);
+    assert.ok((recv1.properties?.duration_ms as number) >= 0);
+
+    // 2. Follow-up question after import uses deep_high and reports server-side failoverUsed: true
+    capturedEvents.length = 0;
+    requestBodies.length = 0;
+    globalThis.fetch = (async (_url: string | URL | Request, init?: RequestInit) => {
+      requestBodies.push(JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>);
+      return new Response(okResponseBody({ failoverUsed: true }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as typeof fetch;
+
+    const turns2: ChatTurnPayload[] = [];
+    const dispatch2 = useAnalystDispatch(
+      makeOptions(turns2, { reasoningMode: 'deep_high', clubName: 'KVV Zelzate' }),
+    );
+    const followUpOutcome = await dispatch2({
+      promptText: 'How should we press in the second half?',
+      imagesToSend: [],
+      fmFilesToSend: [],
+    });
+    assert.equal(followUpOutcome.status, 'completed');
+    assert.equal(requestBodies[0].reasoningMode, 'deep_high');
+    assert.equal(requestBodies[0].isFmSaveImport, undefined);
+    const recv2 = capturedEvents.find((e) => e.event === 'analyst_response_received');
+    assert.ok(recv2, 'Expected analyst_response_received after server failover');
+    assert.equal(recv2.properties?.reasoning_mode, 'deep_high');
+    assert.equal(recv2.properties?.fallback_used, true);
+    assert.equal(Number.isInteger(recv2.properties?.duration_ms), true);
+
+    // 3. Client-side fast failover (504 on deep_high -> fast_lite succeeds) emits fallback_used: true
+    capturedEvents.length = 0;
+    requestBodies.length = 0;
+    const originalSetTimeout = globalThis.setTimeout;
+    globalThis.setTimeout = ((
+      fn: (...args: unknown[]) => void,
+      delay?: number,
+      ...args: unknown[]
+    ) => originalSetTimeout(fn, delay === 600 ? 1 : delay, ...args)) as typeof setTimeout;
+    try {
+      let calls = 0;
+      globalThis.fetch = (async (_url: string | URL | Request, init?: RequestInit) => {
+        calls += 1;
+        requestBodies.push(JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>);
+        if (calls === 1) {
+          return new Response(JSON.stringify({ error: 'Gateway timeout' }), {
+            status: 504,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        return new Response(okResponseBody(), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }) as typeof fetch;
+
+      const turns3: ChatTurnPayload[] = [];
+      const dispatch3 = useAnalystDispatch(
+        makeOptions(turns3, { reasoningMode: 'deep_high', clubName: 'KVV Zelzate' }),
+      );
+      const clientFailoverOutcome = await dispatch3({
+        promptText: 'Deep save audit with explicit override',
+        imagesToSend: [],
+        fmFilesToSend: [makeAttachedSave()],
+        reasoningModeOverride: 'deep_high',
+      });
+      assert.equal(clientFailoverOutcome.status, 'completed');
+      assert.deepEqual(
+        requestBodies.map((b) => b.reasoningMode),
+        ['deep_high', 'fast_lite'],
+      );
+      assert.equal(requestBodies[0].isFmSaveImport, true);
+      const recv3 = capturedEvents.find((e) => e.event === 'analyst_response_received');
+      assert.ok(recv3, 'Expected analyst_response_received after client fast failover');
+      assert.equal(recv3.properties?.fallback_used, true);
+      assert.equal(Number.isInteger(recv3.properties?.duration_ms), true);
+    } finally {
+      globalThis.setTimeout = originalSetTimeout;
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalLocalStorage) {
+      Object.defineProperty(globalThis, 'localStorage', originalLocalStorage);
+    } else {
+      delete (globalThis as { localStorage?: unknown }).localStorage;
+    }
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+  }
+});

@@ -61,6 +61,7 @@ export interface AnalystChatResponse {
   matchFields: AnalystMatchFields | null;
   sourceCitations: string[];
   accuracyWarnings?: string[];
+  failoverUsed?: boolean;
   /** Repairs the parser had to make. Empty means the model answered in the documented shape. */
   issues: string[];
 }
@@ -273,6 +274,7 @@ export function parseAnalystChatResponse(raw: unknown): AnalystChatResponse {
   const parsedAccuracyWarnings = Array.isArray(raw.accuracyWarnings)
     ? stringList(raw.accuracyWarnings)
     : undefined;
+  const failoverUsed = raw.failoverUsed === true;
 
   return {
     screenDetected: text(raw.screenDetected),
@@ -289,6 +291,7 @@ export function parseAnalystChatResponse(raw: unknown): AnalystChatResponse {
     ...(parsedAccuracyWarnings && parsedAccuracyWarnings.length > 0
       ? { accuracyWarnings: parsedAccuracyWarnings }
       : {}),
+    ...(failoverUsed ? { failoverUsed: true } : {}),
     issues,
   };
 }

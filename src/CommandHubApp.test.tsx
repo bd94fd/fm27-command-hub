@@ -1433,4 +1433,234 @@ describe('R590 CommandHubApp recovery, conflict, and persistence tests', () => {
       resetUsageSignalStateForTests();
     }
   });
+
+  test('R632: scouting import exits Demo Mode and merges into persistent localStorage, backup restore from Demo Mode emits sample_club_exited, and quota/backup-restore signals are deduplicated', async () => {
+    const {
+      FM27_IMPORTED_SCOUTING_TARGETS_KEY,
+      loadImportedScoutingTargets,
+      saveImportedScoutingTargets,
+    } = await import('./services/fmStorage');
+    const { resetReturnSignalsStateForTests } = await import('./utils/returnSignals');
+    const { installUsageSignalTelemetryBridge } = await import('./utils/telemetry');
+    const { __resetFeedbackBusForTests } = await import('./utils/feedbackBus');
+
+    resetReturnSignalsStateForTests();
+    resetActivationFunnelStateForTests();
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    __resetFeedbackBusForTests();
+
+    const posthogEvents: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    const unsubscribeUsageBridge = installUsageSignalTelemetryBridge();
+    await initTelemetry(
+      { posthogKey: 'phc_r632_app_key' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            posthogEvents.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    const feedbackEvents: FeedbackMessage[] = [];
+    const unsubscribeFeedback = subscribeFeedback((msg) => feedbackEvents.push(msg));
+
+    // Seed a previously persisted scouting target in localStorage before entering Demo Mode
+    const existingTarget: RecruitmentTarget = {
+      uid: 'existing-target-1',
+      name: 'Existing Persisted Target',
+      age: 22,
+      nationality: 'Belgium',
+      primaryPosition: 'ST (C)',
+      secondaryPositions: [],
+      currentClub: 'KRC Genk',
+      contractExpiryMonths: 18,
+      demandedWageEur: 4500,
+      isFreeAgent: false,
+      attributes: { pace: 15, finishing: 14 },
+    } as unknown as RecruitmentTarget;
+    saveImportedScoutingTargets([existingTarget], harness.window.localStorage);
+
+    const { CommandHubApp } = await import('./CommandHubApp');
+
+    // 1. Enter Demo Mode, open Transfers -> Shortlist, and import a scouting CSV
+    const view1 = render(
+      <CommandHubApp shareEntryIntent={{ mode: 'club', action: 'try_sample_club' }} />,
+    );
+    try {
+      await waitFor(
+        () => {
+          assert.ok(screen.getAllByRole('button', { name: 'Exit Demo' }).length >= 1);
+        },
+        { timeout: 5000 },
+      );
+
+      // Navigate to Transfers -> Shortlist
+      const transfersButtons = screen.getAllByRole('button', { name: /Transfers/i });
+      fireEvent.click(transfersButtons[0]!);
+      await waitFor(
+        () => {
+          assert.ok(
+            screen.queryByRole('tab', { name: /Shortlist/i }) ||
+              screen.queryByLabelText('Import scouting view files'),
+          );
+        },
+        { timeout: 5000 },
+      );
+      const shortlistTab = screen.queryByRole('tab', { name: /Shortlist/i });
+      if (shortlistTab) {
+        fireEvent.click(shortlistTab);
+      }
+      await waitFor(
+        () => {
+          assert.ok(screen.queryByLabelText('Import scouting view files'));
+        },
+        { timeout: 5000 },
+      );
+
+      const scoutingInput = screen.getByLabelText('Import scouting view files') as HTMLInputElement;
+      const csvText = [
+        'Name,Position,Age,Nat,Club,Wage,Value,Pac,Acc,Fin,Pas',
+        'Demo Escape Striker,ST (C),21,BEL,Club Brugge,€3500 p/w,€1.2M,16,15,15,13',
+      ].join('\n');
+      const scoutingFile = new harness.window.File([csvText], 'scouting-targets.csv', {
+        type: 'text/csv',
+      });
+
+      fireEvent.change(scoutingInput, { target: { files: [scoutingFile] } });
+
+      await waitFor(
+        () => {
+          assert.equal(screen.queryAllByRole('button', { name: 'Exit Demo' }).length, 0);
+          const persisted = loadImportedScoutingTargets(harness.window.localStorage);
+          assert.ok(
+            persisted.some((t) => t.name === 'Existing Persisted Target'),
+            'Expected previously persisted scouting target to be preserved',
+          );
+          assert.ok(
+            persisted.some((t) => t.name === 'Demo Escape Striker'),
+            'Expected newly imported scouting target to be written to localStorage',
+          );
+        },
+        { timeout: 5000 },
+      );
+
+      const exitEventsAfterScout = posthogEvents.filter(
+        (e) => e.event === 'sample_club_exited' && e.properties?.reason === 'real_import',
+      );
+      assert.equal(
+        exitEventsAfterScout.length,
+        1,
+        'Expected sample_club_exited(real_import) once on scouting import from Demo Mode',
+      );
+
+      // 2. Quota failure on scouting import emits storage quota warning once (not duplicated)
+      feedbackEvents.length = 0;
+      const restoreThrowingStorage = withThrowingLocalStorageSetItem(
+        harness.window,
+        (key) => key === FM27_IMPORTED_SCOUTING_TARGETS_KEY,
+      );
+
+      try {
+        const liveScoutingInput = screen.getByLabelText(
+          'Import scouting view files',
+        ) as HTMLInputElement;
+        const quotaCsv = [
+          'Name,Position,Age,Nat,Club,Wage,Value,Pac,Acc,Fin,Pas',
+          'Quota Test Winger,AM (R),20,BEL,Antwerp,€2500 p/w,€900K,17,16,12,14',
+        ].join('\n');
+        const quotaFile = new harness.window.File([quotaCsv], 'quota-targets.csv', {
+          type: 'text/csv',
+        });
+        fireEvent.change(liveScoutingInput, { target: { files: [quotaFile] } });
+
+        await waitFor(
+          () => {
+            const quotaWarnings = feedbackEvents.filter((m) =>
+              m.text.includes('Imported scouting targets could not be saved'),
+            );
+            assert.equal(quotaWarnings.length, 1);
+          },
+          { timeout: 5000 },
+        );
+      } finally {
+        restoreThrowingStorage();
+      }
+    } finally {
+      view1.unmount();
+    }
+
+    // 3. Restoring a .json backup from Demo Mode emits sample_club_exited(real_import) and records backup_restore once
+    harness.window.localStorage.clear();
+    posthogEvents.length = 0;
+    const backupJson = buildFmStateBackupJson(makePersistedState('Restored From Demo FC'), {
+      trackedScoutTargets: [],
+      saveHistory: [],
+      chronicleChapters: [],
+    });
+
+    const view2 = render(
+      <CommandHubApp shareEntryIntent={{ mode: 'club', action: 'try_sample_club' }} />,
+    );
+    try {
+      await waitFor(
+        () => {
+          assert.ok(screen.getAllByRole('button', { name: 'Exit Demo' }).length >= 1);
+        },
+        { timeout: 5000 },
+      );
+
+      const backupInput = harness.document.getElementById(
+        'header-backup-restore-upload',
+      ) as HTMLInputElement | null;
+      assert.ok(backupInput, 'Expected #header-backup-restore-upload input');
+
+      const backupFile = new harness.window.File([backupJson], 'demo-restore.json', {
+        type: 'application/json',
+      });
+      fireEvent.change(backupInput, { target: { files: [backupFile] } });
+
+      await waitFor(
+        () => {
+          assert.ok(screen.queryAllByText('Restored From Demo FC').length >= 1);
+          assert.equal(screen.queryAllByRole('button', { name: 'Exit Demo' }).length, 0);
+        },
+        { timeout: 5000 },
+      );
+
+      const exitEventsAfterBackup = posthogEvents.filter(
+        (e) => e.event === 'sample_club_exited' && e.properties?.reason === 'real_import',
+      );
+      assert.equal(
+        exitEventsAfterBackup.length,
+        1,
+        'Expected sample_club_exited(real_import) once on backup restore from Demo Mode',
+      );
+      const backupRestoreOpens = posthogEvents.filter(
+        (e) => e.event === 'feature_opened' && e.properties?.feature === 'backup_restore',
+      );
+      assert.equal(
+        backupRestoreOpens.length,
+        1,
+        'Expected feature_opened(backup_restore) exactly once',
+      );
+    } finally {
+      view2.unmount();
+      unsubscribeFeedback();
+      unsubscribeUsageBridge();
+      resetReturnSignalsStateForTests();
+      resetActivationFunnelStateForTests();
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+
+    // 4. Static deduplication guard: ShortlistView and useFmFileIngest no longer emit duplicate quota / backup_restore signals
+    const ingestSrc = readRepoFile('src/hooks/useFmFileIngest.ts');
+    assert.equal(ingestSrc.includes('emitStorageQuotaWarning'), false);
+    assert.equal(ingestSrc.includes("trackFeatureOpen('backup_restore')"), false);
+    const shortlistSrc = readRepoFile('src/components/recruitment/ShortlistView.tsx');
+    assert.equal(shortlistSrc.includes('FM27_IMPORTED_SCOUTING_TARGETS_KEY'), false);
+  });
 });

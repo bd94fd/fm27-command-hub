@@ -172,7 +172,7 @@ test('fmSaveUiHelpers formats analyst modes cleanly, trims double periods, and k
   assert.ok(scrubbedDelta.includes('ca 140 normal prose'));
 });
 
-test('resolveChatTurnReasoningMode defaults to Deep Analyst and honours opt-in Fast Co-Pilot while upgrading .fm imports and save comparisons', async () => {
+test('resolveChatTurnReasoningMode defaults to Deep Analyst for follow-ups and Journey comparisons while routing initial .fm save imports to fast_lite', async () => {
   const { DEFAULT_CHAT_REASONING_MODE, resolveChatTurnReasoningMode } =
     await import('../utils/fmSaveUiHelpers.ts');
 
@@ -182,14 +182,30 @@ test('resolveChatTurnReasoningMode defaults to Deep Analyst and honours opt-in F
   assert.equal(resolveChatTurnReasoningMode('deep_high'), 'deep_high');
   assert.equal(resolveChatTurnReasoningMode('max_xhigh'), 'max_xhigh');
 
-  // First .fm save import automatically upgrades fast_lite -> deep_high (and keeps max_xhigh if chosen)
-  assert.equal(resolveChatTurnReasoningMode('fast_lite', { isFmSaveImport: true }), 'deep_high');
+  // R632: Initial .fm save imports route to fast_lite by default unless max_xhigh or explicitOverride is set
+  assert.equal(resolveChatTurnReasoningMode('deep_high', { isFmSaveImport: true }), 'fast_lite');
+  assert.equal(resolveChatTurnReasoningMode('fast_lite', { isFmSaveImport: true }), 'fast_lite');
   assert.equal(resolveChatTurnReasoningMode('max_xhigh', { isFmSaveImport: true }), 'max_xhigh');
+  assert.equal(
+    resolveChatTurnReasoningMode('deep_high', {
+      isFmSaveImport: true,
+      explicitOverride: 'deep_high',
+    }),
+    'deep_high',
+  );
 
-  // Save-to-save Journey comparisons automatically use deep_high
+  // Save-to-save Journey comparisons keep using deep_high (or max_xhigh if selected)
   assert.equal(
     resolveChatTurnReasoningMode('fast_lite', { isJourneyComparison: true }),
     'deep_high',
+  );
+  assert.equal(
+    resolveChatTurnReasoningMode('deep_high', { isJourneyComparison: true }),
+    'deep_high',
+  );
+  assert.equal(
+    resolveChatTurnReasoningMode('max_xhigh', { isJourneyComparison: true }),
+    'max_xhigh',
   );
   assert.equal(
     resolveChatTurnReasoningMode('fast_lite', { explicitOverride: 'deep_high' }),

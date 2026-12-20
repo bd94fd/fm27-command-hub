@@ -189,7 +189,6 @@ import {
 } from '../../utils/reportExport';
 import { downloadTextFile } from '../../utils/reportDelivery';
 import { emitStorageQuotaWarning, feedback } from '../../utils/feedbackBus';
-import { FM27_IMPORTED_SCOUTING_TARGETS_KEY } from '../../services/fmStorage';
 import { subscribeCrossTabStore } from '../../services/crossTabSync';
 import { useWorkspaceSession } from '../../context/WorkspaceSessionContext';
 import type { StorageWriteResult } from '../../utils/browserStorage';
@@ -941,14 +940,6 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
             failure_reason: 'storage_quota',
           });
         }
-        emitStorageQuotaWarning({
-          storeKey: FM27_IMPORTED_SCOUTING_TARGETS_KEY,
-          featureLabel: 'Imported scouting targets',
-          quotaExceeded:
-            typeof importResult === 'object' && importResult !== null
-              ? importResult.quotaExceeded
-              : undefined,
-        });
         return;
       }
       trackFeatureOpen('squad_view_import');

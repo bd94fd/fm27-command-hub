@@ -532,6 +532,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           activeBuild,
           fmsaveVersion,
           currencySymbol,
+          isFmSaveImport,
         } = body as {
           message?: string;
           history?: Array<{ role: 'user' | 'assistant'; text: string }>;
@@ -546,6 +547,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           activeBuild?: unknown;
           fmsaveVersion?: unknown;
           currencySymbol?: unknown;
+          isFmSaveImport?: unknown;
         };
 
         const validatedReasoningMode = validateReasoningMode(reasoningMode);
@@ -640,6 +642,10 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           return;
         }
 
+        const isDeepSaveImportTurn =
+          isFmSaveImport === true &&
+          (resolvedReasoningMode === 'deep_high' || resolvedReasoningMode === 'max_xhigh');
+
         const response = await gemini.generateContent(
           {
             contents,
@@ -651,6 +657,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           },
           {
             reasoningMode: resolvedReasoningMode,
+            ...(isDeepSaveImportTurn ? { primaryTimeoutCapMs: 19_000 } : {}),
             trace: {
               route: '/api/fm27/tactical-chat',
               traceId: res.locals.requestId as string | undefined,
@@ -685,6 +692,9 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           requestId: res.locals.requestId as string | undefined,
           expectedCurrencySymbol: explicitCurrencySymbol,
         });
+        if (response.failoverUsed) {
+          payload.failoverUsed = true;
+        }
         return res.json(payload);
       } catch (error: unknown) {
         return respondFailure(req, res, error);

@@ -1334,8 +1334,63 @@ describe('server/geminiService', () => {
         { reasoningMode: 'fast_lite' },
       );
       assert.equal(res.text, '{"ok":true}');
+      assert.equal(res.failoverUsed, false);
       assert.equal(attempts, 2);
       assert.deepEqual(capturedDelays, [1500]);
+    } finally {
+      globalThis.setTimeout = originalSetTimeout;
+    }
+  });
+
+  it('R632: honors primaryTimeoutCapMs to fail over deep save-import turns early to FAST_MODEL_ID and reports failoverUsed', async () => {
+    const originalSetTimeout = globalThis.setTimeout;
+    const capturedTimeouts: number[] = [];
+    globalThis.setTimeout = ((
+      fn: (...args: unknown[]) => void,
+      delay?: number,
+      ...args: unknown[]
+    ) => {
+      if (typeof delay === 'number' && delay >= 1_000) {
+        capturedTimeouts.push(delay);
+        // Fire the primary capped timeout immediately so the test runs in milliseconds
+        if (capturedTimeouts.length === 1) {
+          return originalSetTimeout(fn, 5, ...args);
+        }
+      }
+      return originalSetTimeout(fn, delay, ...args);
+    }) as typeof setTimeout;
+
+    try {
+      const modelsCalled: string[] = [];
+      const service = new GeminiService({
+        config: loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv),
+        clientFactory: () => ({
+          models: {
+            generateContent: (async (params: { model: string }) => {
+              modelsCalled.push(params.model);
+              if (params.model === DEEP_MODEL_ID) {
+                return await new Promise(() => {});
+              }
+              return { text: '{"ok":true,"model":"fast"}' };
+            }) as never,
+          },
+        }),
+      });
+
+      const res = await service.generateContent(
+        { contents: 'Deep save import audit' },
+        { reasoningMode: 'deep_high', timeoutMs: 60_000, primaryTimeoutCapMs: 19_000 },
+      );
+
+      assert.equal(res.text, '{"ok":true,"model":"fast"}');
+      assert.equal(res.failoverUsed, true);
+      assert.deepEqual(modelsCalled, [DEEP_MODEL_ID, FAST_MODEL_ID]);
+      const primaryTimeout = capturedTimeouts[0];
+      assert.ok(primaryTimeout !== undefined, 'Expected timeout timer for DEEP_MODEL_ID');
+      assert.ok(
+        primaryTimeout <= 19_000 && primaryTimeout >= 18_000,
+        `Expected capped primary timeout between 18s and 19s, got ${primaryTimeout}ms`,
+      );
     } finally {
       globalThis.setTimeout = originalSetTimeout;
     }
