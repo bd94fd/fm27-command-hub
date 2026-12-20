@@ -8,7 +8,11 @@
  * Raw dates and counts never leave the browser.
  */
 
-import { resolveBrowserStorage, type StorageLike } from './browserStorage';
+import {
+  resolveBrowserStorage,
+  resolveDevicePreferenceStorage,
+  type StorageLike,
+} from './browserStorage';
 import { captureEvent } from './telemetry';
 import {
   clearReturnSignals,
@@ -57,12 +61,14 @@ export function bucketSaveSyncCount(count: number): SaveSyncCountBucket {
 function touchReturnSignals(
   inc: boolean,
   now?: Date,
-  storage: StorageLike | null = resolveBrowserStorage(),
+  storage?: StorageLike | null,
 ): [string, string | null, string | null, number] | null {
+  const preferenceStorage = storage === undefined ? resolveDevicePreferenceStorage() : storage;
+  const sessionStorage = storage === undefined ? resolveBrowserStorage() : storage;
   if (
     (typeof window !== 'undefined' &&
       Boolean(new URLSearchParams(window.location?.search).get('share')?.trim())) ||
-    !isUsageSignalsEnabled(storage)
+    !isUsageSignalsEnabled(preferenceStorage)
   ) {
     return null;
   }
@@ -71,7 +77,7 @@ function touchReturnSignals(
   let last: string | null = null;
   let count = 0;
   try {
-    const m = DAY_RECORD_RE.exec(storage?.getItem(RETURN_SIGNAL_STORAGE_KEY) ?? '');
+    const m = DAY_RECORD_RE.exec(sessionStorage?.getItem(RETURN_SIGNAL_STORAGE_KEY) ?? '');
     if (m && Number.isFinite(Date.parse(m[1])) && Number.isFinite(Date.parse(m[2]))) {
       first = m[1];
       last = m[2];
@@ -81,7 +87,7 @@ function touchReturnSignals(
     // Ignore malformed or blocked storage entries.
   }
   try {
-    storage?.setItem(
+    sessionStorage?.setItem(
       RETURN_SIGNAL_STORAGE_KEY,
       `${first ?? today}|${today}|${count + (inc ? 1 : 0)}`,
     );

@@ -4,6 +4,11 @@ import test from 'node:test';
 import { createDomTestEnv, renderHook } from '../testUtils/hookTestHarness.ts';
 import { COMPACT_SHELL_MEDIA_QUERY } from '../utils/viewportBreakpoints.ts';
 import {
+  activateDemoSessionStorage,
+  createMemoryStorage,
+  deactivateDemoSessionStorage,
+} from '../utils/browserStorage.ts';
+import {
   PWA_INSTALL_DISMISSED_KEY,
   isIosSafariUserAgent,
   parsePwaLaunchParams,
@@ -545,4 +550,45 @@ test('R495: usePwaLifecycle emits allow-listed PWA install lifecycle telemetry a
     result.current.dismissInstallBanner();
   });
   assert.equal(captured.length, 4);
+});
+
+test('R626: usePwaLifecycle honors persisted fm27_pwa_install_dismissed_v1 during Demo Mode and persists in-demo dismissals', (t) => {
+  const env = createDomTestEnv({
+    onLine: true,
+    userAgent:
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
+  });
+  t.after(env.cleanup);
+  env.stubMatchMedia((query) => query === COMPACT_SHELL_MEDIA_QUERY);
+
+  // 1. Pre-existing persistent dismissal stays honored during Demo Mode
+  env.window.localStorage.setItem(PWA_INSTALL_DISMISSED_KEY, '1');
+  const demoStorage = createMemoryStorage();
+  const demoToken = Symbol('r626-pwa-dismissed-demo');
+  activateDemoSessionStorage(demoToken, demoStorage);
+  try {
+    const first = renderHook(() => usePwaLifecycle(), { env });
+    assert.equal(first.result.current.showInstallBanner, false);
+    first.unmount();
+
+    // 2. Clearing persistent dismissal shows banner in Demo Mode; dismissing writes to persistent storage
+    env.window.localStorage.removeItem(PWA_INSTALL_DISMISSED_KEY);
+    const second = renderHook(() => usePwaLifecycle(), { env });
+    assert.equal(second.result.current.showInstallBanner, true);
+    second.act(() => {
+      second.result.current.dismissInstallBanner();
+    });
+    assert.equal(second.result.current.showInstallBanner, false);
+    assert.equal(env.window.localStorage.getItem(PWA_INSTALL_DISMISSED_KEY), '1');
+    assert.equal(demoStorage.getItem(PWA_INSTALL_DISMISSED_KEY), null);
+    second.unmount();
+  } finally {
+    deactivateDemoSessionStorage(demoToken);
+  }
+
+  // 3. Dismissal made inside Demo Mode survives Demo Mode deactivation
+  const afterDemo = renderHook(() => usePwaLifecycle(), { env });
+  t.after(afterDemo.unmount);
+  assert.equal(afterDemo.result.current.showInstallBanner, false);
+  assert.equal(env.window.localStorage.getItem(PWA_INSTALL_DISMISSED_KEY), '1');
 });

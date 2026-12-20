@@ -7,7 +7,7 @@
  * Defaults to false; can be enabled for the current session via `?dev=1`.
  */
 
-import { resolveBrowserStorage, type StorageLike } from './browserStorage';
+import { resolveDevicePreferenceStorage, type StorageLike } from './browserStorage';
 import { createBooleanPreferenceChannel } from './preferenceChannel';
 
 export const DEVELOPER_DIAGNOSTICS_STORAGE_KEY = 'fm27_developer_diagnostics_v1';
@@ -29,7 +29,7 @@ export function hasDeveloperDiagnosticsQueryParam(search: string = browserSearch
 }
 
 export function isDeveloperDiagnosticsEnabled(
-  storage: DeveloperDiagnosticsStorage | null = resolveBrowserStorage(),
+  storage: DeveloperDiagnosticsStorage | null = resolveDevicePreferenceStorage(),
   search: string = browserSearch(),
 ): boolean {
   if (sessionOverride !== null) return sessionOverride;
@@ -44,7 +44,7 @@ export function isDeveloperDiagnosticsEnabled(
 
 export function setDeveloperDiagnosticsEnabled(
   enabled: boolean,
-  storage: DeveloperDiagnosticsStorage | null = resolveBrowserStorage(),
+  storage: DeveloperDiagnosticsStorage | null = resolveDevicePreferenceStorage(),
 ): void {
   sessionOverride = enabled;
   try {

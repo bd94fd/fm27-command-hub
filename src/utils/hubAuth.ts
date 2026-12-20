@@ -7,7 +7,7 @@
  * coalesced requests.
  */
 
-import { resolveBrowserStorage } from './browserStorage';
+import { resolveDevicePreferenceStorage, type StorageLike } from './browserStorage';
 
 export const HUB_TOKEN_STORAGE_KEY = 'fm27_hub_access_token_v1';
 
@@ -40,8 +40,9 @@ export function registerHubTokenRequester(requester: HubTokenRequester | null): 
   };
 }
 
-export function readStoredHubToken(): string | null {
-  const storage = resolveBrowserStorage();
+export function readStoredHubToken(
+  storage: StorageLike | null = resolveDevicePreferenceStorage(),
+): string | null {
   if (!storage) return null;
   try {
     return normalizeToken(storage.getItem(HUB_TOKEN_STORAGE_KEY));
@@ -50,9 +51,11 @@ export function readStoredHubToken(): string | null {
   }
 }
 
-export function storeHubToken(token: string | null): void {
+export function storeHubToken(
+  token: string | null,
+  storage: StorageLike | null = resolveDevicePreferenceStorage(),
+): void {
   lastSubmissionRejected = false;
-  const storage = resolveBrowserStorage();
   if (!storage) return;
   const normalized = normalizeToken(token);
   try {

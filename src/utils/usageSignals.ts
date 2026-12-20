@@ -8,7 +8,12 @@
  * player, save, prompt or file name. Events are batched in memory only.
  */
 
-import { resolveBrowserStorage, type StorageLike } from './browserStorage';
+import {
+  isDemoSessionStorageActive,
+  resolveBrowserStorage,
+  resolveDevicePreferenceStorage,
+  type StorageLike,
+} from './browserStorage';
 import { hubAuthFetch } from './hubAuth';
 import { createBooleanPreferenceChannel } from './preferenceChannel';
 import {
@@ -90,7 +95,7 @@ export function clearReturnSignals(
 }
 
 export function isUsageSignalsEnabled(
-  storage: UsageStorage | null = resolveBrowserStorage(),
+  storage: UsageStorage | null = resolveDevicePreferenceStorage(),
 ): boolean {
   if (hasPrivacyOptOutSignal()) {
     clearReturnSignals(storage);
@@ -106,7 +111,7 @@ export function isUsageSignalsEnabled(
 
 export function setUsageSignalsEnabled(
   enabled: boolean,
-  storage: UsageStorage | null = resolveBrowserStorage(),
+  storage: UsageStorage | null = resolveDevicePreferenceStorage(),
 ): void {
   try {
     storage?.setItem(USAGE_PREFERENCE_STORAGE_KEY, enabled ? 'on' : 'off');
@@ -117,6 +122,9 @@ export function setUsageSignalsEnabled(
   if (!enabled || hasPrivacyOptOutSignal()) {
     clearUsageSignalQueue();
     clearReturnSignals(storage);
+    if (isDemoSessionStorageActive() && storage === resolveDevicePreferenceStorage()) {
+      clearReturnSignals(resolveBrowserStorage());
+    }
   }
   preferenceChannel.emit(enabled);
 }
@@ -324,7 +332,7 @@ export function installUsageSignalLifecycle(): () => void {
   };
   const onStorage = (event: StorageEvent) => {
     if (event.key === USAGE_PREFERENCE_STORAGE_KEY) {
-      if (!isUsageSignalsEnabled()) {
+      if (!isUsageSignalsEnabled(resolveDevicePreferenceStorage())) {
         clearUsageSignalQueue();
         clearReturnSignals();
       }

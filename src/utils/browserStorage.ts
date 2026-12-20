@@ -140,6 +140,16 @@ export function resolvePersistentBrowserStorage(): StorageLike | null {
 }
 
 /**
+ * Resolves persistent browser `localStorage` for device-wide global preferences
+ * (`fm27_usage_signals_v1`, `fm27_hub_access_token_v1`, `fm27_developer_diagnostics_v1`,
+ * `fm27_pwa_install_dismissed_v1`) so they bypass Demo Mode's ephemeral storage shadow
+ * while preserving the single `try/catch` guard against `SecurityError` or blocked storage.
+ */
+export function resolveDevicePreferenceStorage(): StorageLike | null {
+  return resolvePersistentBrowserStorage();
+}
+
+/**
  * Resolves the browser `indexedDB` factory inside a single `try/catch` guard,
  * returning `null` when unavailable or blocked by a throwing `SecurityError` getter.
  */

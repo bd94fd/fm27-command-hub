@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  activateDemoSessionStorage,
+  createMemoryStorage,
+  deactivateDemoSessionStorage,
+} from './browserStorage.ts';
+import {
   HUB_TOKEN_STORAGE_KEY,
   hubAuthFetch,
   readStoredHubToken,
@@ -392,5 +397,43 @@ test('R337: background requests with promptOnUnauthorized: false never trigger t
       unregister();
       resetHubAuthPromptStateForTests();
     }
+  });
+});
+
+test('R626: Hub access token survives Demo Mode activation, in-demo updates, and deactivation', async () => {
+  await withStorage(async () => {
+    resetHubAuthPromptStateForTests();
+    storeHubToken('persisted-hub-token');
+
+    const demoStorage = createMemoryStorage();
+    const demoToken = Symbol('r626-hub-auth-demo');
+    activateDemoSessionStorage(demoToken, demoStorage);
+    try {
+      // Previously saved token remains readable and is sent on API requests during Demo Mode
+      assert.equal(readStoredHubToken(), 'persisted-hub-token');
+      const sentTokens: Array<string | null> = [];
+      const fetchImpl = (async (_input: RequestInfo | URL, init: RequestInit = {}) => {
+        sentTokens.push(new Headers(init.headers).get('x-hub-access-token'));
+        return new Response('{}', { status: 200 });
+      }) as typeof fetch;
+
+      await hubAuthFetch('/api/health', {}, { fetchImpl });
+      assert.deepEqual(sentTokens, ['persisted-hub-token']);
+
+      // Updating the token during Demo Mode writes to persistent storage, not Demo Mode memory
+      storeHubToken('updated-in-demo-token');
+      assert.equal(readStoredHubToken(), 'updated-in-demo-token');
+      assert.equal(
+        globalThis.localStorage?.getItem(HUB_TOKEN_STORAGE_KEY),
+        'updated-in-demo-token',
+      );
+      assert.equal(demoStorage.getItem(HUB_TOKEN_STORAGE_KEY), null);
+    } finally {
+      deactivateDemoSessionStorage(demoToken);
+    }
+
+    // Updated token survives Demo Mode exit
+    assert.equal(readStoredHubToken(), 'updated-in-demo-token');
+    assert.equal(globalThis.localStorage?.getItem(HUB_TOKEN_STORAGE_KEY), 'updated-in-demo-token');
   });
 });

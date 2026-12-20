@@ -12,6 +12,7 @@ import {
   isQuotaExceededError,
   readJsonArrayStorage,
   resolveBrowserStorage,
+  resolveDevicePreferenceStorage,
   resolveEphemeralDemoStorage,
   resolveIndexedDbFactory,
   resolvePersistentBrowserStorage,
@@ -505,6 +506,7 @@ describe('R575: restricted storage SecurityError resilience across all entry poi
   });
 
   it('runs all 9 guarded storage entry points without throwing when getters throw SecurityError', async () => {
+    assert.equal(resolveDevicePreferenceStorage(), null);
     assert.equal(isDeveloperDiagnosticsEnabled(), false);
     setDeveloperDiagnosticsEnabled(true);
     assert.equal(isDeveloperDiagnosticsEnabled(), true);
@@ -531,6 +533,47 @@ describe('R575: restricted storage SecurityError resilience across all entry poi
     assert.deepEqual(seenAuth, [null]);
 
     assert.equal(await openSaveCacheDb(), null);
+  });
+});
+
+describe('R626: resolveDevicePreferenceStorage bypasses Demo Mode scope', () => {
+  let originalWindow: PropertyDescriptor | undefined;
+  let originalLocalStorage: PropertyDescriptor | undefined;
+
+  beforeEach(() => {
+    originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+    originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    Reflect.deleteProperty(globalThis, 'window');
+    Reflect.deleteProperty(globalThis, 'localStorage');
+  });
+
+  afterEach(() => {
+    restoreDescriptor(globalThis, 'window', originalWindow);
+    restoreDescriptor(globalThis, 'localStorage', originalLocalStorage);
+  });
+
+  it('returns real persistent localStorage while Demo Mode isolates resolveBrowserStorage', () => {
+    const persistent = createFakeStorage();
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: { localStorage: persistent },
+    });
+
+    const demoMemory = createMemoryStorage();
+    const token = Symbol('r626-demo-scope');
+    activateDemoSessionStorage(token, demoMemory);
+    try {
+      assert.equal(isDemoSessionStorageActive(), true);
+      assert.equal(resolveBrowserStorage(), demoMemory);
+      assert.equal(resolveDevicePreferenceStorage(), persistent);
+      assert.equal(resolveDevicePreferenceStorage(), resolvePersistentBrowserStorage());
+    } finally {
+      deactivateDemoSessionStorage(token);
+    }
+
+    assert.equal(isDemoSessionStorageActive(), false);
+    assert.equal(resolveBrowserStorage(), persistent);
+    assert.equal(resolveDevicePreferenceStorage(), persistent);
   });
 });
 
