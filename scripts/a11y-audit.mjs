@@ -26,6 +26,7 @@ import {
   clickTab,
   connect,
   fetchJson,
+  FM_FILE_INPUT_SELECTOR,
   SAVE_HYDRATED_MARKER_EXPR,
   sleep,
   startBrowser,
@@ -815,7 +816,7 @@ async function runLoadedSaveChecks(
       await client.send('Page.reload', { ignoreCache: true });
       await sleep(2200);
     } else {
-      await client.setFileInput('input[accept=".fm"]', savePath);
+      await client.setFileInput(FM_FILE_INPUT_SELECTOR, savePath);
     }
     await client
       .waitFor(SAVE_HYDRATED_MARKER_EXPR, {

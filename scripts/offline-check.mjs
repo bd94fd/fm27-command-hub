@@ -21,6 +21,7 @@ import {
   clickTab,
   connect,
   fetchJson,
+  FM_FILE_INPUT_SELECTOR,
   SAVE_HYDRATED_MARKER_EXPR,
   sleep,
   startBrowser,
@@ -176,7 +177,7 @@ async function main() {
       Boolean(await evaluate(`localStorage.getItem('fm27_decode_target_v1') === 'local'`)),
     );
 
-    await client.setFileInput('input[accept=".fm"]', savePath);
+    await client.setFileInput(FM_FILE_INPUT_SELECTOR, savePath);
     const imported = await client
       .waitFor(SQUAD_LOADED, { timeout: 300000, interval: 1500, label: 'the save to import' })
       .catch(() => 0);
@@ -330,7 +331,7 @@ async function main() {
       const text = ${PAGE_TEXT};
       return {
         hasMain: Boolean(document.querySelector('main[data-active-tab]')),
-        importable: Boolean(document.querySelector('input[accept=".fm"]')),
+        importable: Boolean(document.querySelector(${JSON.stringify(FM_FILE_INPUT_SELECTOR)})),
         routeSwitch: Boolean(document.querySelector('[aria-label="Where to decode the save"]')),
         offline: /Offline mode/i.test(text),
       };
@@ -380,7 +381,7 @@ async function main() {
       hint || 'no warning shown',
     );
 
-    await client.setFileInput('input[accept=".fm"]', savePath).catch(() => null);
+    await client.setFileInput(FM_FILE_INPUT_SELECTOR, savePath).catch(() => null);
     const told = await client
       .waitFor(
         `(() => {

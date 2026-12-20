@@ -21,7 +21,13 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { connect, sleep, startBrowser, TAB_TARGETS } from './lib/browser.mjs';
+import {
+  connect,
+  FM_FILE_INPUT_SELECTOR,
+  sleep,
+  startBrowser,
+  TAB_TARGETS,
+} from './lib/browser.mjs';
 
 const ARGS = {
   url: 'http://localhost:12000',
@@ -189,12 +195,12 @@ async function main() {
     });
     await client.navigate(ARGS.url, 3000);
 
-    await client.waitFor(`!!document.querySelector('input[accept=".fm"]')`, {
+    await client.waitFor(`!!document.querySelector(${JSON.stringify(FM_FILE_INPUT_SELECTOR)})`, {
       timeout: 30000,
       interval: 500,
       label: 'the import input',
     });
-    await client.setFileInput('input[accept=".fm"]', ARGS.save);
+    await client.setFileInput(FM_FILE_INPUT_SELECTOR, ARGS.save);
     await client.waitFor(`/(\\d+)\\s*First Team/.test(document.body.innerText || '')`, {
       timeout: ARGS.timeout,
       interval: 1500,

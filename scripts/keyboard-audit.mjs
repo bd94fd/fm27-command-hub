@@ -23,6 +23,7 @@
 import {
   applyProfileEmulation,
   connect,
+  FM_FILE_INPUT_SELECTOR,
   SAVE_HYDRATED_MARKER_EXPR,
   sleep,
   startBrowser,
@@ -916,12 +917,12 @@ async function runProfile(client, browserSend, profile, args, savePath, results)
     return;
   }
 
-  await client.waitFor(`!!document.querySelector('input[accept=".fm"]')`, {
+  await client.waitFor(`!!document.querySelector(${JSON.stringify(FM_FILE_INPUT_SELECTOR)})`, {
     timeout: 30000,
     interval: 500,
     label: 'the import input',
   });
-  await client.setFileInput('input[accept=".fm"]', savePath);
+  await client.setFileInput(FM_FILE_INPUT_SELECTOR, savePath);
   await client
     .waitFor(SAVE_HYDRATED_MARKER_EXPR, {
       timeout: args.timeout,

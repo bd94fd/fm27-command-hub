@@ -146,6 +146,14 @@ describe('R526 FixtureRunInStrip accessibility and list semantics', () => {
 
     const hiddenConnectorLines = list.querySelectorAll('div[aria-hidden="true"]');
     assert.equal(hiddenConnectorLines.length, 2);
+
+    // Ensure sr-only spans cannot escape the horizontal scroll container and expand mobile viewport width
+    assert.ok(region.classList.contains('relative'));
+    assert.ok(region.classList.contains('min-w-0'));
+    assert.ok(region.classList.contains('max-w-full'));
+    for (const itemEl of directChildren) {
+      assert.ok(itemEl.classList.contains('relative'));
+    }
   });
 
   test('omits rest-day badge and sr-only text when restDaysFromPrev is null', () => {
