@@ -144,9 +144,6 @@
     "src/hooks/useUploadWakeLock.ts": {
       "branches": 69
     },
-    "src/services/chronicleStorage.ts": {
-      "branches": 69
-    },
     "src/types/fmSave.ts": {
       "branches": 66
     },
