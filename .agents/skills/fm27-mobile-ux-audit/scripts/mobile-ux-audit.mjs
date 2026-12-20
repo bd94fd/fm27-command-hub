@@ -21,6 +21,7 @@ import {
   clickTab,
   connect,
   fetchJson,
+  FM_FILE_INPUT_SELECTOR,
   SAVE_HYDRATED_MARKER_EXPR,
   sleep,
   startBrowser,
@@ -152,13 +153,16 @@ async function setMobileViewport(client, vp) {
 }
 
 async function importRealSave(client, savePath, timeoutMs) {
-  const hasInput = await client.waitFor(`Boolean(document.querySelector('input[accept=".fm"]'))`, {
-    timeout: 15000,
-    label: '.fm file input',
-  });
+  const hasInput = await client.waitFor(
+    `Boolean(document.querySelector(${JSON.stringify(FM_FILE_INPUT_SELECTOR)}))`,
+    {
+      timeout: 15000,
+      label: '.fm file input',
+    },
+  );
   if (!hasInput) throw new Error('Could not find .fm file input on first-run screen');
 
-  await client.setFileInput('input[accept=".fm"]', savePath);
+  await client.setFileInput(FM_FILE_INPUT_SELECTOR, savePath);
 
   // Wait until the decoded save is hydrated into the UI (desktop, MobileClubHome, or AI Analyst).
   await client.waitFor(SAVE_HYDRATED_MARKER_EXPR, {

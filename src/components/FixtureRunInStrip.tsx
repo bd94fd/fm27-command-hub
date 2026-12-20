@@ -50,8 +50,8 @@ export const FixtureRunInStrip: React.FC<FixtureRunInStripProps> = ({
       data-testid={compact ? 'match-log-upcoming-run-in' : 'match-prep-fixture-run-in'}
       className={
         compact
-          ? 'rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3 space-y-2.5'
-          : 'rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-4 space-y-3'
+          ? 'min-w-0 max-w-full overflow-x-clip rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3 space-y-2.5'
+          : 'min-w-0 max-w-full overflow-x-clip rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-4 space-y-3'
       }
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -92,7 +92,7 @@ export const FixtureRunInStrip: React.FC<FixtureRunInStripProps> = ({
         aria-label="Upcoming fixtures run-in"
         tabIndex={0}
         data-swipe-ignore="true"
-        className="overflow-x-auto pb-1.5 focus-visible:outline-offset-[-2px]"
+        className="relative min-w-0 max-w-full overflow-x-auto pb-1.5 focus-visible:outline-offset-[-2px]"
       >
         <ul className="flex items-stretch gap-1.5 list-none m-0 p-0">
           {summary.items.map((item, idx) => {
@@ -106,7 +106,7 @@ export const FixtureRunInStrip: React.FC<FixtureRunInStripProps> = ({
             return (
               <li
                 key={`${item.dateIso ?? item.dateDmy ?? idx}-${item.opponent}-${idx}`}
-                className="flex items-stretch gap-1.5 shrink-0"
+                className="relative flex items-stretch gap-1.5 shrink-0"
               >
                 {idx > 0 && (
                   <div className="shrink-0 flex flex-col items-center justify-center px-0.5">

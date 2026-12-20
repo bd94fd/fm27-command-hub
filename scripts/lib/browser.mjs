@@ -907,6 +907,8 @@ export async function openTab(
   return connectToTarget(cdp, page, { listeners, closeTarget });
 }
 
+export const FM_FILE_INPUT_SELECTOR = 'input[type="file"][accept*=".fm"]';
+
 export const SAVE_HYDRATED_MARKER_EXPR = `(() => {
   const main = document.querySelector('main');
   const text = (main?.innerText || document.body?.innerText || '').replace(/\\s+/g, ' ');
@@ -915,8 +917,15 @@ export const SAVE_HYDRATED_MARKER_EXPR = `(() => {
   const mobilePlayers = Number((text.match(/(\\d+)\\s*players\\s*·\\s*\\d+\\s*staff/) || [])[1] || 0);
   if (mobilePlayers > 0) return mobilePlayers;
   if (/Live Save\\s*·/i.test(text) && !/Awaiting \\.fm Save/i.test(text)) return 1;
-  const h1 = (document.querySelector('header h1')?.textContent || '').trim();
-  const hasClubHeader = Boolean(h1) && h1 !== 'FM27 Command Hub' && !/Awaiting \\.fm Save|^--$/i.test(h1);
+  const headerClubText = (
+    document.querySelector('header h1')?.textContent ||
+    document.querySelector('header button[aria-label*="open Save Library" i]')?.textContent ||
+    ''
+  ).trim();
+  const hasClubHeader =
+    Boolean(headerClubText) &&
+    headerClubText !== 'FM27 Command Hub' &&
+    !/Awaiting \\.fm Save|^--$/i.test(headerClubText);
   const hasProgressBar = Boolean(document.querySelector('[role="progressbar"]'));
   if (
     hasClubHeader &&
