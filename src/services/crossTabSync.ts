@@ -95,7 +95,6 @@ let activeChannelCtor: BroadcastChannelCtor | null = null;
 let attachedStorageWindow: Window | null = null;
 
 const storeListeners = new Map<CrossTabStoreId, Set<CrossTabSyncListener>>();
-const allStoreListeners = new Set<CrossTabSyncListener>();
 const localRevisionByStore = new Map<CrossTabStoreId, number>();
 const lastDeliveredKeyByStore = new Map<CrossTabStoreId, string>();
 const lastChannelDeliveryAtByStore = new Map<CrossTabStoreId, number>();
@@ -169,7 +168,6 @@ function parseSyncMessage(raw: unknown): CrossTabSyncMessage | null {
 }
 
 function hasAnyListeners(): boolean {
-  if (allStoreListeners.size > 0) return true;
   for (const set of storeListeners.values()) {
     if (set.size > 0) return true;
   }
@@ -201,18 +199,15 @@ function dispatchExternalMessage(message: CrossTabSyncMessage): void {
     lastDeliveredKeyByStore.set(message.storeId, dedupeKey);
   }
 
-  const notify = (set: Set<CrossTabSyncListener> | undefined) => {
-    if (!set) return;
-    for (const listener of [...set]) {
-      try {
-        listener(message);
-      } catch (err) {
-        console.warn(`Cross-tab listener failed for "${message.storeId}":`, err);
-      }
+  const listeners = storeListeners.get(message.storeId);
+  if (!listeners) return;
+  for (const listener of [...listeners]) {
+    try {
+      listener(message);
+    } catch (err) {
+      console.warn(`Cross-tab listener failed for "${message.storeId}":`, err);
     }
-  };
-  notify(storeListeners.get(message.storeId));
-  notify(allStoreListeners);
+  }
 }
 
 function handleChannelMessage(event: MessageEvent): void {
@@ -297,13 +292,10 @@ function handleWindowStorageEvent(event: StorageEvent): void {
     });
 
   if (event.key === null) {
-    const targets =
-      allStoreListeners.size > 0
-        ? LOCAL_STORAGE_STORE_IDS
-        : [...storeListeners.keys()].filter((id) => LOCAL_STORAGE_STORE_IDS.has(id));
-    for (const rawStoreId of targets) {
-      const storeId = rawStoreId as CrossTabStoreId;
-      if (!wasRecent(lastChannelClearAtByStore, storeId)) dispatchClear(storeId);
+    for (const storeId of [...storeListeners.keys()]) {
+      if (LOCAL_STORAGE_STORE_IDS.has(storeId) && !wasRecent(lastChannelClearAtByStore, storeId)) {
+        dispatchClear(storeId);
+      }
     }
     return;
   }
@@ -507,23 +499,10 @@ export function subscribeCrossTabStore(
   };
 }
 
-/**
- * Subscribes to external cross-tab invalidations across all coordinated stores.
- */
-export function subscribeAllCrossTabStores(listener: CrossTabSyncListener): () => void {
-  allStoreListeners.add(listener);
-  ensureTransportAttached();
-  return () => {
-    allStoreListeners.delete(listener);
-    maybeTeardownTransport();
-  };
-}
-
 /** Resets coordinator state and detaches listeners/channels for deterministic unit tests. */
 export function resetCrossTabSyncForTests(nextTabId?: string): void {
   for (const collection of [
     storeListeners,
-    allStoreListeners,
     localRevisionByStore,
     lastDeliveredKeyByStore,
     lastChannelDeliveryAtByStore,

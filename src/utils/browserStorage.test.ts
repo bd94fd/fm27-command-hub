@@ -4,11 +4,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   activateDemoSessionStorage,
+  buildDemoStorageKey,
   createMemoryStorage,
   deactivateDemoSessionStorage,
   isDemoSessionStorageActive,
+  isMemoryStorage,
   isQuotaExceededError,
+  readJsonArrayStorage,
   resolveBrowserStorage,
+  resolveEphemeralDemoStorage,
   resolveIndexedDbFactory,
   resolvePersistentBrowserStorage,
   writeJsonStorage,
@@ -272,6 +276,104 @@ describe('isQuotaExceededError and writeJsonStorage', () => {
       quotaExceeded: false,
       unavailable: true,
     });
+  });
+});
+
+describe('R620: Demo Mode storage helpers (resolveEphemeralDemoStorage, buildDemoStorageKey, readJsonArrayStorage)', () => {
+  let originalWindow: PropertyDescriptor | undefined;
+  let originalLocalStorage: PropertyDescriptor | undefined;
+
+  beforeEach(() => {
+    originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+    originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    Reflect.deleteProperty(globalThis, 'window');
+    Reflect.deleteProperty(globalThis, 'localStorage');
+  });
+
+  afterEach(() => {
+    restoreDescriptor(globalThis, 'window', originalWindow);
+    restoreDescriptor(globalThis, 'localStorage', originalLocalStorage);
+  });
+
+  it('resolveEphemeralDemoStorage preserves memory adapters, rejects real browser storage, and falls back on null', () => {
+    const browserStorage = createFakeStorage();
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: { localStorage: browserStorage },
+    });
+
+    const mem = createMemoryStorage();
+    assert.equal(resolveEphemeralDemoStorage(mem), mem);
+
+    // Even if a memory adapter is currently active as the demo session scope, it is preserved
+    const token = Symbol('demo-scope');
+    activateDemoSessionStorage(token, mem);
+    try {
+      assert.equal(resolveEphemeralDemoStorage(mem), mem);
+    } finally {
+      deactivateDemoSessionStorage(token);
+    }
+
+    // Passing the real browser storage falls back to a fresh in-memory adapter
+    const fallbackFromBrowser = resolveEphemeralDemoStorage(browserStorage);
+    assert.notEqual(fallbackFromBrowser, browserStorage);
+    assert.equal(isMemoryStorage(fallbackFromBrowser), true);
+
+    // Passing null falls back to a fresh in-memory adapter
+    const fallbackFromNull = resolveEphemeralDemoStorage(null);
+    assert.equal(isMemoryStorage(fallbackFromNull), true);
+
+    // Passing an isolated custom StorageLike (distinct from browserStorage) preserves it
+    const customStorage = createFakeStorage();
+    assert.equal(resolveEphemeralDemoStorage(customStorage), customStorage);
+  });
+
+  it('buildDemoStorageKey appends numeric nonces including 0 and returns baseKey when undefined', () => {
+    assert.equal(buildDemoStorageKey('fm27_demo_key'), 'fm27_demo_key');
+    assert.equal(buildDemoStorageKey('fm27_demo_key', undefined), 'fm27_demo_key');
+    assert.equal(buildDemoStorageKey('fm27_demo_key', 0), 'fm27_demo_key::0');
+    assert.equal(buildDemoStorageKey('fm27_demo_key', 42), 'fm27_demo_key::42');
+  });
+
+  it('readJsonArrayStorage filters valid items and returns [] on null storage, missing key, malformed JSON, non-array JSON, or throwing getItem', () => {
+    interface SampleRow {
+      id: string;
+    }
+    const isSampleRow = (item: unknown): item is SampleRow =>
+      Boolean(item) &&
+      typeof item === 'object' &&
+      !Array.isArray(item) &&
+      typeof (item as Partial<SampleRow>).id === 'string' &&
+      ((item as Partial<SampleRow>).id?.trim().length ?? 0) > 0;
+
+    assert.deepEqual(readJsonArrayStorage(null, 'k', isSampleRow), []);
+
+    const storage = createMemoryStorage();
+    assert.deepEqual(readJsonArrayStorage(storage, 'missing', isSampleRow), []);
+
+    storage.setItem(
+      'mixed',
+      JSON.stringify([{ id: 'a' }, { id: '' }, null, 42, ['nested'], { id: 'b' }]),
+    );
+    assert.deepEqual(readJsonArrayStorage(storage, 'mixed', isSampleRow), [
+      { id: 'a' },
+      { id: 'b' },
+    ]);
+
+    storage.setItem('malformed', '{not-valid-json');
+    assert.deepEqual(readJsonArrayStorage(storage, 'malformed', isSampleRow), []);
+
+    storage.setItem('object', JSON.stringify({ id: 'not-an-array' }));
+    assert.deepEqual(readJsonArrayStorage(storage, 'object', isSampleRow), []);
+
+    const throwingStorage: StorageLike = {
+      getItem: () => {
+        throw new Error('SecurityError');
+      },
+      setItem: () => {},
+      removeItem: () => {},
+    };
+    assert.deepEqual(readJsonArrayStorage(throwingStorage, 'k', isSampleRow), []);
   });
 });
 
