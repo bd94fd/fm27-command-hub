@@ -24,6 +24,12 @@ export interface StorageWriteResult {
   unavailable: boolean;
 }
 
+export interface DemoStorageSession {
+  isDemoMode: boolean;
+  storage: StorageLike | null;
+  sessionResetNonce?: number;
+}
+
 const memoryStorageInstances = new WeakSet<object>();
 
 /**
@@ -194,5 +200,51 @@ export function writeJsonStorage(
     return writeStringStorage(key, JSON.stringify(value), storage);
   } catch (err) {
     return writeResult(false, isQuotaExceededError(err));
+  }
+}
+
+/**
+ * Resolves an ephemeral storage adapter for Demo Mode sessions, falling back to
+ * a fresh in-memory adapter when `storage` is `null` or points at the active
+ * browser storage so Demo Mode never mutates `window.localStorage`.
+ */
+export function resolveEphemeralDemoStorage(storage: StorageLike | null): StorageLike {
+  if (storage && isMemoryStorage(storage)) {
+    return storage;
+  }
+  const browserStorage = resolveBrowserStorage();
+  if (storage && storage !== browserStorage) {
+    return storage;
+  }
+  return createMemoryStorage();
+}
+
+/**
+ * Builds a nonce-scoped Demo Mode storage key so session resets cleanly
+ * isolate subsequent writes without touching prior session entries.
+ */
+export function buildDemoStorageKey(baseKey: string, sessionResetNonce?: number): string {
+  return sessionResetNonce === undefined ? baseKey : `${baseKey}::${sessionResetNonce}`;
+}
+
+/**
+ * Synchronously reads and parses a JSON array from Web Storage, filtering items
+ * through `isItem`. Returns `[]` when storage is unavailable, `getItem` throws,
+ * or the stored payload is missing, malformed, or not an array.
+ */
+export function readJsonArrayStorage<T>(
+  storage: ReadonlyStorage | null,
+  key: string,
+  isItem: (item: unknown) => item is T,
+): T[] {
+  if (!storage) return [];
+  try {
+    const raw = storage.getItem(key);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(isItem);
+  } catch {
+    return [];
   }
 }

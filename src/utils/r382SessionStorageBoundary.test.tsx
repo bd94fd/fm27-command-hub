@@ -172,7 +172,8 @@ import {
 } from '../services/fmStorage';
 import {
   resetCrossTabSyncForTests,
-  subscribeAllCrossTabStores,
+  subscribeCrossTabStore,
+  type CrossTabStoreId,
   type CrossTabSyncMessage,
 } from '../services/crossTabSync';
 import type { RecruitmentTarget } from '../types/fmSave';
@@ -342,7 +343,17 @@ describe('R382: session-scoped storage boundary and unified transition reset', (
 
     // Track any BroadcastChannel posts during Demo Mode
     const broadcasts: CrossTabSyncMessage[] = [];
-    const unsub = subscribeAllCrossTabStores((msg) => broadcasts.push(msg));
+    const subscribedStores: readonly CrossTabStoreId[] = [
+      'trackedTargets',
+      'transferPlan',
+      'contractPlan',
+      'shortlistAgentQuotes',
+      'matchdayCompanion',
+      'shortlistFilterPresets',
+    ];
+    const unsubs = subscribedStores.map((storeId) =>
+      subscribeCrossTabStore(storeId, (msg) => broadcasts.push(msg)),
+    );
     let postedMessages = 0;
     const OriginalBC = globalThis.window.BroadcastChannel;
     class SpyBroadcastChannel {
@@ -455,7 +466,7 @@ describe('R382: session-scoped storage boundary and unified transition reset', (
       assert.equal(postedMessages, 0);
       assert.equal(broadcasts.length, 0);
     } finally {
-      unsub();
+      for (const unsub of unsubs) unsub();
       Object.defineProperty(globalThis.window, 'BroadcastChannel', {
         configurable: true,
         value: OriginalBC,
@@ -780,7 +791,18 @@ describe('R382: session-scoped storage boundary and unified transition reset', (
     );
 
     const broadcasts: CrossTabSyncMessage[] = [];
-    const unsub = subscribeAllCrossTabStores((msg) => broadcasts.push(msg));
+    const subscribedStores: readonly CrossTabStoreId[] = [
+      'progressionArchive',
+      'personalPlaybook',
+      'mentoringPlan',
+      'chatHistory',
+      'squadCustomColumns',
+      'tacticRoleOverrides',
+      'binaryDictionary',
+    ];
+    const unsubs = subscribedStores.map((storeId) =>
+      subscribeCrossTabStore(storeId, (msg) => broadcasts.push(msg)),
+    );
     let postedMessages = 0;
     const OriginalBC = globalThis.window.BroadcastChannel;
     class SpyBroadcastChannel {
@@ -921,7 +943,7 @@ describe('R382: session-scoped storage boundary and unified transition reset', (
       assert.equal(postedMessages, 0);
       assert.equal(broadcasts.length, 0);
     } finally {
-      unsub();
+      for (const unsub of unsubs) unsub();
       Object.defineProperty(globalThis.window, 'BroadcastChannel', {
         configurable: true,
         value: OriginalBC,
@@ -1999,7 +2021,9 @@ describe('R382: session-scoped storage boundary and unified transition reset', (
     const preDemoDictRaw = realStorage.getItem(FM27_DICTIONARY_STORAGE_KEY);
 
     const broadcasts: CrossTabSyncMessage[] = [];
-    const unsub = subscribeAllCrossTabStores((msg) => broadcasts.push(msg));
+    const unsubs = (['binaryDictionary', 'tacticRoleOverrides'] as const).map((storeId) =>
+      subscribeCrossTabStore(storeId, (msg) => broadcasts.push(msg)),
+    );
     let postedMessages = 0;
     const OriginalBC = globalThis.window.BroadcastChannel;
     class SpyBroadcastChannel {
@@ -2182,7 +2206,7 @@ describe('R382: session-scoped storage boundary and unified transition reset', (
       assert.equal(postedMessages, 0);
       assert.equal(broadcasts.length, 0);
     } finally {
-      unsub();
+      for (const unsub of unsubs) unsub();
       Object.defineProperty(globalThis.window, 'BroadcastChannel', {
         configurable: true,
         value: OriginalBC,

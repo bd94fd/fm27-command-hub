@@ -11,9 +11,11 @@
  */
 
 import {
-  createMemoryStorage,
-  isMemoryStorage,
-  resolveBrowserStorage,
+  buildDemoStorageKey,
+  readJsonArrayStorage,
+  resolveEphemeralDemoStorage,
+  writeJsonStorage,
+  type DemoStorageSession,
   type StorageLike,
 } from '../utils/browserStorage';
 import {
@@ -27,11 +29,7 @@ import {
 
 export const DEMO_SNAPSHOT_HISTORY_STORAGE_KEY = 'fm27_demo_snapshot_history_v1';
 
-export interface SnapshotHistoryStorageSession {
-  isDemoMode: boolean;
-  storage: StorageLike | null;
-  sessionResetNonce?: number;
-}
+export type SnapshotHistoryStorageSession = DemoStorageSession;
 
 export interface SnapshotHistoryStorageAdapter {
   listSaveHistoryPoints: () => Promise<SaveHistoryPoint[]>;
@@ -44,42 +42,18 @@ function sortNewestFirst(points: ReadonlyArray<SaveHistoryPoint>): SaveHistoryPo
   return [...points].sort((a, b) => b.capturedAt.localeCompare(a.capturedAt));
 }
 
-function resolveEphemeralDemoStorage(storage: StorageLike | null): StorageLike {
-  if (storage && isMemoryStorage(storage)) {
-    return storage;
-  }
-  const browserStorage = resolveBrowserStorage();
-  if (storage && storage !== browserStorage) {
-    return storage;
-  }
-  return createMemoryStorage();
-}
-
-function demoStorageKey(sessionResetNonce: number | undefined): string {
-  return sessionResetNonce === undefined
-    ? DEMO_SNAPSHOT_HISTORY_STORAGE_KEY
-    : `${DEMO_SNAPSHOT_HISTORY_STORAGE_KEY}::${sessionResetNonce}`;
+function isSaveHistoryPoint(item: unknown): item is SaveHistoryPoint {
+  return (
+    Boolean(item) &&
+    typeof item === 'object' &&
+    !Array.isArray(item) &&
+    typeof (item as Partial<SaveHistoryPoint>).cacheKey === 'string' &&
+    Array.isArray((item as Partial<SaveHistoryPoint>).players)
+  );
 }
 
 function readDemoSnapshots(storage: StorageLike, storageKey: string): SaveHistoryPoint[] {
-  try {
-    const raw = storage.getItem(storageKey);
-    if (!raw) return [];
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return sortNewestFirst(
-      parsed.filter(
-        (item): item is SaveHistoryPoint =>
-          Boolean(item) &&
-          typeof item === 'object' &&
-          !Array.isArray(item) &&
-          typeof (item as Partial<SaveHistoryPoint>).cacheKey === 'string' &&
-          Array.isArray((item as Partial<SaveHistoryPoint>).players),
-      ),
-    );
-  } catch {
-    return [];
-  }
+  return sortNewestFirst(readJsonArrayStorage(storage, storageKey, isSaveHistoryPoint));
 }
 
 function writeDemoSnapshots(
@@ -87,13 +61,8 @@ function writeDemoSnapshots(
   storageKey: string,
   points: ReadonlyArray<SaveHistoryPoint>,
 ): boolean {
-  try {
-    const pruned = sortNewestFirst(points).slice(0, MAX_SNAPSHOT_POINTS);
-    storage.setItem(storageKey, JSON.stringify(pruned));
-    return true;
-  } catch {
-    return false;
-  }
+  const pruned = sortNewestFirst(points).slice(0, MAX_SNAPSHOT_POINTS);
+  return writeJsonStorage(storageKey, pruned, storage).ok;
 }
 
 export function createSnapshotHistoryStorageAdapter(
@@ -109,7 +78,10 @@ export function createSnapshotHistoryStorageAdapter(
   }
 
   const demoStorage = resolveEphemeralDemoStorage(session.storage);
-  const storageKey = demoStorageKey(session.sessionResetNonce);
+  const storageKey = buildDemoStorageKey(
+    DEMO_SNAPSHOT_HISTORY_STORAGE_KEY,
+    session.sessionResetNonce,
+  );
 
   return {
     listSaveHistoryPoints: async (): Promise<SaveHistoryPoint[]> =>

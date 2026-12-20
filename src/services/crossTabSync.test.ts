@@ -8,7 +8,6 @@ import {
   getCrossTabId,
   publishCrossTabUpdate,
   resetCrossTabSyncForTests,
-  subscribeAllCrossTabStores,
   subscribeCrossTabStore,
   type CrossTabSyncMessage,
 } from './crossTabSync.ts';
@@ -744,13 +743,18 @@ test('R272: PwaStatusBanners renders assertive StatusBanner for cross-tab confli
 
 test('R272: all 8 companion stores and tracked targets broadcast metadata-only updates and re-read on subscribers', async () => {
   const env = createMockBrowserEnv({ withBroadcastChannel: true, withIdb: false });
+  const unsubs: Array<() => void> = [];
   try {
     const receivedByStore = new Map<string, CrossTabSyncMessage[]>();
-    const unsubAll = subscribeAllCrossTabStores((msg) => {
+    const recordMessage = (msg: CrossTabSyncMessage) => {
       const list = receivedByStore.get(msg.storeId) ?? [];
       list.push(msg);
       receivedByStore.set(msg.storeId, list);
-    });
+    };
+    unsubs.push(
+      subscribeCrossTabStore('transferPlan', recordMessage),
+      subscribeCrossTabStore('personalPlaybook', recordMessage),
+    );
 
     // 1. Transfer plan
     assert.equal(
@@ -786,9 +790,11 @@ test('R272: all 8 companion stores and tracked targets broadcast metadata-only u
 
     // 4. Personal playbook (also verify subscribePersonalPlaybookUpdates)
     let playbookEvents = 0;
-    const unsubPlaybook = subscribePersonalPlaybookUpdates(() => {
-      playbookEvents += 1;
-    });
+    unsubs.push(
+      subscribePersonalPlaybookUpdates(() => {
+        playbookEvents += 1;
+      }),
+    );
     assert.equal(
       writePersonalPlaybookStore({ activePlaybookId: 'high-press-youth', customPlaybooks: [] }).ok,
       true,
@@ -878,10 +884,8 @@ test('R272: all 8 companion stores and tracked targets broadcast metadata-only u
     assert.equal(receivedByStore.get('transferPlan')?.length, 1);
     assert.equal(receivedByStore.get('personalPlaybook')?.length, 1);
     assert.equal(playbookEvents, 2);
-
-    unsubPlaybook();
-    unsubAll();
   } finally {
+    for (const unsub of unsubs) unsub();
     env.restore();
   }
 });

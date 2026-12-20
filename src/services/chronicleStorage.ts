@@ -12,10 +12,11 @@
  */
 
 import {
-  createMemoryStorage,
-  isMemoryStorage,
-  resolveBrowserStorage,
-  type StorageLike,
+  buildDemoStorageKey,
+  readJsonArrayStorage,
+  resolveEphemeralDemoStorage,
+  writeJsonStorage,
+  type DemoStorageSession,
 } from '../utils/browserStorage';
 import {
   clearChronicleChapters,
@@ -31,11 +32,7 @@ import {
 
 export const DEMO_CHRONICLE_STORAGE_KEY = 'fm27_demo_chronicle_chapters_v1';
 
-export interface ChronicleStorageSession {
-  isDemoMode: boolean;
-  storage: StorageLike | null;
-  sessionResetNonce?: number;
-}
+export type ChronicleStorageSession = DemoStorageSession;
 
 export interface ChronicleStorageAdapter {
   listChapters: (clubName: string) => Promise<ChronicleChapter[]>;
@@ -53,53 +50,14 @@ function sortChapters(chapters: ChronicleChapter[]): ChronicleChapter[] {
   });
 }
 
-function resolveEphemeralDemoStorage(storage: StorageLike | null): StorageLike {
-  if (storage && isMemoryStorage(storage)) {
-    return storage;
-  }
-  const browserStorage = resolveBrowserStorage();
-  if (storage && storage !== browserStorage) {
-    return storage;
-  }
-  return createMemoryStorage();
-}
-
-function demoStorageKey(sessionResetNonce: number | undefined): string {
-  return sessionResetNonce === undefined
-    ? DEMO_CHRONICLE_STORAGE_KEY
-    : `${DEMO_CHRONICLE_STORAGE_KEY}::${sessionResetNonce}`;
-}
-
-function readDemoChapters(storage: StorageLike, storageKey: string): ChronicleChapter[] {
-  try {
-    const raw = storage.getItem(storageKey);
-    if (!raw) return [];
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (item): item is ChronicleChapter =>
-        Boolean(item) &&
-        typeof item === 'object' &&
-        !Array.isArray(item) &&
-        typeof (item as Partial<ChronicleChapter>).id === 'string' &&
-        ((item as Partial<ChronicleChapter>).id?.trim().length ?? 0) > 0,
-    );
-  } catch {
-    return [];
-  }
-}
-
-function writeDemoChapters(
-  storage: StorageLike,
-  storageKey: string,
-  chapters: ReadonlyArray<ChronicleChapter>,
-): boolean {
-  try {
-    storage.setItem(storageKey, JSON.stringify(chapters));
-    return true;
-  } catch {
-    return false;
-  }
+function isChronicleChapter(item: unknown): item is ChronicleChapter {
+  return (
+    Boolean(item) &&
+    typeof item === 'object' &&
+    !Array.isArray(item) &&
+    typeof (item as Partial<ChronicleChapter>).id === 'string' &&
+    ((item as Partial<ChronicleChapter>).id?.trim().length ?? 0) > 0
+  );
 }
 
 export function createChronicleStorageAdapter(
@@ -117,12 +75,12 @@ export function createChronicleStorageAdapter(
   }
 
   const demoStorage = resolveEphemeralDemoStorage(session.storage);
-  const storageKey = demoStorageKey(session.sessionResetNonce);
+  const storageKey = buildDemoStorageKey(DEMO_CHRONICLE_STORAGE_KEY, session.sessionResetNonce);
 
   return {
     listChapters: async (clubName: string): Promise<ChronicleChapter[]> => {
       const scope = normalizeChronicleClubScope(clubName);
-      const all = readDemoChapters(demoStorage, storageKey);
+      const all = readJsonArrayStorage(demoStorage, storageKey, isChronicleChapter);
       return sortChapters(all.filter((row) => row.clubScope === scope));
     },
 
@@ -132,17 +90,17 @@ export function createChronicleStorageAdapter(
         clubScope: normalizeChronicleClubScope(chapter.clubScope),
         updatedAt: chapter.updatedAt || new Date().toISOString(),
       };
-      const all = readDemoChapters(demoStorage, storageKey);
+      const all = readJsonArrayStorage(demoStorage, storageKey, isChronicleChapter);
       const next = all.some((row) => row.id === normalized.id)
         ? all.map((row) => (row.id === normalized.id ? normalized : row))
         : [...all, normalized];
-      return writeDemoChapters(demoStorage, storageKey, next);
+      return writeJsonStorage(storageKey, next, demoStorage).ok;
     },
 
     deleteChapter: async (id: string): Promise<boolean> => {
-      const all = readDemoChapters(demoStorage, storageKey);
+      const all = readJsonArrayStorage(demoStorage, storageKey, isChronicleChapter);
       const next = all.filter((row) => row.id !== id);
-      return writeDemoChapters(demoStorage, storageKey, next);
+      return writeJsonStorage(storageKey, next, demoStorage).ok;
     },
 
     saveChaptersOrder: async (
@@ -150,7 +108,7 @@ export function createChronicleStorageAdapter(
       orderedIds: ReadonlyArray<string>,
     ): Promise<boolean> => {
       const scope = normalizeChronicleClubScope(clubName);
-      const all = readDemoChapters(demoStorage, storageKey);
+      const all = readJsonArrayStorage(demoStorage, storageKey, isChronicleChapter);
       const clubChapters = sortChapters(all.filter((row) => row.clubScope === scope));
       if (clubChapters.length === 0) return true;
       const orderMap = new Map<string, number>();
@@ -167,17 +125,17 @@ export function createChronicleStorageAdapter(
         });
       });
       const next = all.map((row) => updatedById.get(row.id) ?? row);
-      return writeDemoChapters(demoStorage, storageKey, next);
+      return writeJsonStorage(storageKey, next, demoStorage).ok;
     },
 
     clearChapters: async (clubName?: string): Promise<boolean> => {
       if (!clubName) {
-        return writeDemoChapters(demoStorage, storageKey, []);
+        return writeJsonStorage(storageKey, [], demoStorage).ok;
       }
       const scope = normalizeChronicleClubScope(clubName);
-      const all = readDemoChapters(demoStorage, storageKey);
+      const all = readJsonArrayStorage(demoStorage, storageKey, isChronicleChapter);
       const next = all.filter((row) => row.clubScope !== scope);
-      return writeDemoChapters(demoStorage, storageKey, next);
+      return writeJsonStorage(storageKey, next, demoStorage).ok;
     },
 
     listHistoryPoints: async (): Promise<SaveHistoryPoint[]> => [],
