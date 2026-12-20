@@ -2855,4 +2855,24 @@ describe('telemetry', () => {
       },
     );
   });
+
+  test('R633: full_sync_cta_clicked allow-lists strict source enum and strips arbitrary user fields', () => {
+    assert.equal(isAllowListedAnalyticsEvent('full_sync_cta_clicked'), true);
+    for (const source of ['finances_panel', 'mobile_club_home', 'baseline_strip'] as const) {
+      assert.deepEqual(
+        sanitizeAnalyticsProperties('full_sync_cta_clicked', {
+          source,
+          club_name: 'KVV Zelzate',
+          file_path: '/Users/demo/save.fm',
+        }),
+        { source },
+      );
+    }
+    assert.equal(
+      sanitizeAnalyticsProperties('full_sync_cta_clicked', {
+        source: 'unknown_surface',
+      }),
+      undefined,
+    );
+  });
 });

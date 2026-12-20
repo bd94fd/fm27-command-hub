@@ -8,7 +8,7 @@
  * the decoded .fm save (zero fake data, zero duplicate menu tiles).
  */
 
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import {
   AlertTriangle,
   BookOpen,
@@ -29,6 +29,7 @@ import type { HubPanel } from '../../utils/navigationUrl';
 import type { DeepJourneyReport } from '../../services/saveCache';
 import type { MatchLogEntry, PlayerRecord, StaffRecord } from '../../types/fm27';
 import type { HydratedSaveState } from '../../utils/fmSaveHydrator';
+import type { ImportCoverage } from '../../utils/sectionLabels';
 import { captureEvent, type AnalystPromptSourceValue } from '../../utils/telemetry';
 import {
   buildMobileClubHomeSummary,
@@ -55,6 +56,7 @@ export interface MobileClubHomeProps {
   isColdStartHydrated?: boolean;
   isDemoMode?: boolean;
   hydrated: HydratedSaveState | null;
+  importCoverage?: ImportCoverage;
   latestJourneyReport?: DeepJourneyReport | null;
   hasUnreadJourneyDiff?: boolean;
   players: PlayerRecord[];
@@ -70,6 +72,7 @@ export interface MobileClubHomeProps {
   onSelectPlayer: (player: PlayerRecord) => void;
   onAskAnalystPrompt: (prompt: string, source?: AnalystPromptSourceValue) => void;
   onQuickSync: () => void;
+  onRequestFullSync?: () => void;
   onTrySampleClub?: () => void;
   isLoadingSampleClub?: boolean;
   onOpenKnowledgeBase: () => void;
@@ -104,6 +107,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
   isColdStartHydrated = true,
   isDemoMode = false,
   hydrated,
+  importCoverage,
   latestJourneyReport = null,
   hasUnreadJourneyDiff = false,
   players,
@@ -119,6 +123,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
   onSelectPlayer,
   onAskAnalystPrompt,
   onQuickSync,
+  onRequestFullSync,
   onTrySampleClub,
   isLoadingSampleClub = false,
   onOpenKnowledgeBase,
@@ -134,6 +139,28 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
       viewportClass: 'mobile',
     });
   }, [hasSave, isColdStartHydrated, isLoadingSampleClub]);
+
+  const hasJourneyDiffCta = hasSave && Boolean(latestJourneyReport || hasUnreadJourneyDiff);
+  const journeyDiffCtaShownRef = useRef(false);
+  useEffect(() => {
+    if (!hasJourneyDiffCta) {
+      journeyDiffCtaShownRef.current = false;
+      return;
+    }
+    if (journeyDiffCtaShownRef.current) return;
+    journeyDiffCtaShownRef.current = true;
+    captureEvent('journey_diff_cta_shown', { source: 'mobile_home_tile' });
+  }, [hasJourneyDiffCta]);
+
+  const partialKind = isDemoMode
+    ? null
+    : hydrated?.fastSync ||
+        hydrated?.decodedPayload?.fastSync ||
+        hydrated?.decodedPayload?.meta?.fastSync
+      ? 'Fast Sync'
+      : importCoverage === 'squad_view'
+        ? 'Squad View'
+        : null;
   const summary = useMemo(
     () =>
       hasSave
@@ -175,6 +202,30 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
               Ask Analyst
             </PrimaryButton>
           </div>
+
+          {partialKind && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2">
+              <span className="inline-flex items-center gap-1.5 type-meta font-semibold text-amber-800 dark:text-amber-200 whitespace-nowrap">
+                <span
+                  aria-hidden="true"
+                  className="w-2 h-2 rounded-full bg-amber-500 dark:bg-amber-400 shrink-0"
+                />
+                {partialKind} · Partial
+              </span>
+              {onRequestFullSync && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    captureEvent('full_sync_cta_clicked', { source: 'mobile_club_home' });
+                    onRequestFullSync();
+                  }}
+                  className="inline-flex items-center justify-center min-h-[44px] px-3 py-2 rounded-lg border border-amber-500/45 bg-amber-500/15 hover:bg-amber-500/25 text-xs font-semibold text-amber-900 dark:text-amber-100 transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                >
+                  Upgrade to Full Sync
+                </button>
+              )}
+            </div>
+          )}
 
           <div className="grid grid-cols-2 gap-2">
             <button

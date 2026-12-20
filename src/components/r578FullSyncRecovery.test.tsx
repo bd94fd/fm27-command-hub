@@ -16,21 +16,29 @@ import { makeComponentSquad } from '../test/componentFixtures';
 import { computeCompetitiveSummary } from '../utils/competitiveSummary';
 import type { HydratedSaveState } from '../utils/fmSaveHydrator';
 import { ClubBaselineStrip } from './shell/ClubBaselineStrip';
+import { MobileClubHome } from './shell/MobileClubHome';
+import { HubFinancesPanel } from './analyst/HubFinancesPanel';
 import { MatchPrepCard } from './MatchPrepCard';
 import { ShortlistView } from './recruitment/ShortlistView';
 import { AnalystComposer } from './analyst/AnalystComposer';
 import { resolveComposerSyncStatus } from './AutoSyncWorkspace';
 import { CompareTrayProvider } from '../context/CompareTrayContext';
 import type { ShortlistAuditSummary } from '../utils/shortlistAdviceEngine';
+import { initTelemetry, resetTelemetryStateForTests } from '../utils/telemetry';
+import { resetUsageSignalStateForTests } from '../utils/usageSignals';
 
 describe('R578 Full Sync recovery flow and partial-mode status', () => {
   let harness: ComponentTestHarness;
 
   beforeEach(() => {
     harness = createComponentTestHarness({ width: 1280, height: 900 });
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
   });
 
   afterEach(() => {
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
     harness.cleanup();
   });
 
@@ -270,5 +278,230 @@ describe('R578 Full Sync recovery flow and partial-mode status', () => {
       warning: false,
       highlighted: false,
     });
+  });
+
+  test('R633: HubFinancesPanel renders inline Run Full Sync button in empty state, emits telemetry, and omits it when finances exist or prop is omitted', async () => {
+    const posthogCalls: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r633_finances_key' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            posthogCalls.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    let fullSyncClicks = 0;
+    const emptySquad = makeComponentSquad().map((player) => ({ ...player, wage: '--' }));
+    const fastSyncEmptyFinances = {
+      fastSync: true,
+      decodedPayload: {
+        fastSync: true,
+        meta: { clubName: 'KVV Zelzate', fastSync: true },
+        finances: {
+          balance: null,
+          wagePayrollWeekly: null,
+          wageBudgetWeekly: null,
+          transferBudgetRemaining: null,
+          scoutingBudget: null,
+        },
+        monthlyFinances: [],
+        sponsorships: [],
+      },
+      balanceLabel: '--',
+      wageComplianceLabel: '--',
+    } as unknown as HydratedSaveState;
+
+    const { rerender } = render(
+      <HubFinancesPanel
+        hydratedSave={fastSyncEmptyFinances}
+        players={emptySquad}
+        onRequestFullSync={() => {
+          fullSyncClicks += 1;
+        }}
+      />,
+    );
+
+    const runBtn = screen.getByRole('button', { name: 'Run Full Sync' });
+    fireEvent.click(runBtn);
+    assert.equal(fullSyncClicks, 1);
+    assert.deepEqual(posthogCalls, [
+      { event: 'full_sync_cta_clicked', properties: { source: 'finances_panel' } },
+    ]);
+
+    // Without onRequestFullSync, no recovery button is rendered
+    rerender(<HubFinancesPanel hydratedSave={fastSyncEmptyFinances} players={emptySquad} />);
+    assert.equal(screen.queryByRole('button', { name: 'Run Full Sync' }), null);
+
+    // With decoded finances, no recovery button is rendered
+    const decodedFinancesSave = {
+      fastSync: false,
+      decodedPayload: {
+        fastSync: false,
+        meta: { clubName: 'KVV Zelzate', fastSync: false },
+        finances: {
+          balance: 1_500_000,
+          wagePayrollWeekly: 12_000,
+          wageBudgetWeekly: 15_000,
+          transferBudgetRemaining: 250_000,
+          scoutingBudget: 50_000,
+        },
+        monthlyFinances: [],
+        sponsorships: [],
+      },
+      balanceLabel: '£1.5M',
+      wageComplianceLabel: '£12K / £15K/wk',
+    } as unknown as HydratedSaveState;
+    rerender(
+      <HubFinancesPanel
+        hydratedSave={decodedFinancesSave}
+        players={emptySquad}
+        onRequestFullSync={() => {
+          fullSyncClicks += 1;
+        }}
+      />,
+    );
+    assert.equal(screen.queryByRole('button', { name: 'Run Full Sync' }), null);
+  });
+
+  test('R633: MobileClubHome shows partial-sync pill and 44px Upgrade to Full Sync button for Fast Sync / Squad View, omits them for Full Sync and Demo Mode, and emits telemetry', async () => {
+    const posthogCalls: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r633_mobile_home_key' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            posthogCalls.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    let fullSyncClicks = 0;
+    const baseMobileProps = {
+      clubName: 'KVV Zelzate',
+      saveDate: '14/03/2027',
+      hasSave: true,
+      isDemoMode: false,
+      players: makeComponentSquad(),
+      matches: [],
+      staff: [],
+      leagueRecordLabel: '4th',
+      leagueStandingSub: '42 pts',
+      nextFixture: 'vs Lommel (H)',
+      balance: '--',
+      wageSpend: '£12K/wk',
+      activeShape: '4-3-3 DM Wide',
+      onOpenSection: () => {},
+      onSelectPlayer: () => {},
+      onAskAnalystPrompt: () => {},
+      onQuickSync: () => {},
+      onRequestFullSync: () => {
+        fullSyncClicks += 1;
+      },
+      onOpenKnowledgeBase: () => {},
+      onOpenShare: () => {},
+    };
+
+    const fastSyncHydrated = {
+      fastSync: true,
+      decodedPayload: { fastSync: true, meta: { clubName: 'KVV Zelzate', fastSync: true } },
+    } as unknown as HydratedSaveState;
+
+    const { rerender } = render(
+      <MobileClubHome
+        {...baseMobileProps}
+        hydrated={fastSyncHydrated}
+        importCoverage="full_save"
+      />,
+    );
+
+    assert.ok(screen.getByText('Fast Sync · Partial'));
+    const mobileUpgradeBtn = screen.getByRole('button', { name: 'Upgrade to Full Sync' });
+    assert.match(mobileUpgradeBtn.className, /min-h-\[44px\]/);
+    fireEvent.click(mobileUpgradeBtn);
+    assert.equal(fullSyncClicks, 1);
+    assert.deepEqual(posthogCalls, [
+      { event: 'full_sync_cta_clicked', properties: { source: 'mobile_club_home' } },
+    ]);
+
+    // Squad View partial coverage
+    rerender(<MobileClubHome {...baseMobileProps} hydrated={null} importCoverage="squad_view" />);
+    assert.ok(screen.getByText('Squad View · Partial'));
+    assert.ok(screen.getByRole('button', { name: 'Upgrade to Full Sync' }));
+
+    // Demo Mode omits partial pill and button even if fastSync/squad_view is set
+    rerender(
+      <MobileClubHome
+        {...baseMobileProps}
+        isDemoMode={true}
+        hydrated={fastSyncHydrated}
+        importCoverage="squad_view"
+      />,
+    );
+    assert.equal(screen.queryByText(/Partial/), null);
+    assert.equal(screen.queryByRole('button', { name: 'Upgrade to Full Sync' }), null);
+
+    // Full Sync save omits partial pill and button
+    const fullSyncHydrated = {
+      fastSync: false,
+      decodedPayload: { fastSync: false, meta: { clubName: 'KVV Zelzate', fastSync: false } },
+    } as unknown as HydratedSaveState;
+    rerender(
+      <MobileClubHome
+        {...baseMobileProps}
+        isDemoMode={false}
+        hydrated={fullSyncHydrated}
+        importCoverage="full_save"
+      />,
+    );
+    assert.equal(screen.queryByText(/Partial/), null);
+    assert.equal(screen.queryByRole('button', { name: 'Upgrade to Full Sync' }), null);
+  });
+
+  test('R633: ClubBaselineStrip emits full_sync_cta_clicked with source baseline_strip', async () => {
+    const posthogCalls: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r633_baseline_key' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            posthogCalls.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    const fastSyncHydrated = {
+      fastSync: true,
+      decodedPayload: { fastSync: true, meta: { clubName: 'KVV Zelzate', fastSync: true } },
+    } as unknown as HydratedSaveState;
+
+    render(
+      <ClubBaselineStrip
+        activeTab="squad"
+        hasSave={true}
+        clubName="KVV Zelzate"
+        hydrated={fastSyncHydrated}
+        importCoverage="full_save"
+        saveDate="14/03/2027"
+        nextFixture="vs Lommel (H)"
+        wageSpend="£12K/wk"
+        summary={computeCompetitiveSummary([])}
+        leagueStandingSub="4th"
+        hasManualMatches={false}
+        onRequestFullSync={() => {}}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Upgrade to Full Sync' }));
+    assert.deepEqual(posthogCalls, [
+      { event: 'full_sync_cta_clicked', properties: { source: 'baseline_strip' } },
+    ]);
   });
 });

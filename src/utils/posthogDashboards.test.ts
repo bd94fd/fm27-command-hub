@@ -73,26 +73,54 @@ describe('PostHog dashboard specification (R494)', () => {
       ...extractTileQueryReferences(tile.query),
     }));
 
-    // Activation funnels: onboarding_viewed -> import_started -> fm_save_imported / squad_view_imported
-    assert.ok(
-      tileRefs.some(
-        (t) =>
-          t.sourceKind === 'FunnelsQuery' &&
-          t.events.includes('onboarding_viewed') &&
-          t.events.includes('import_started') &&
-          t.events.includes('fm_save_imported'),
-      ),
-      'Missing FM save activation funnel tile',
+    // Activation funnels: onboarding_viewed -> import_started (filtered by file_kind) -> fm_save_imported / squad_view_imported
+    const assertSplitFunnelFileKindFilter = (
+      slug: string,
+      expectedFileKind: 'fm_save' | 'squad_view',
+      expectedCompletionEvent: 'fm_save_imported' | 'squad_view_imported',
+    ) => {
+      const tile = primary.tiles.find((t) => t.slug === slug);
+      assert.ok(tile, `Missing activation funnel tile "${slug}"`);
+      const refs = extractTileQueryReferences(tile.query);
+      assert.equal(refs.sourceKind, 'FunnelsQuery');
+      assert.deepEqual(refs.events, [
+        'onboarding_viewed',
+        'import_started',
+        expectedCompletionEvent,
+      ]);
+
+      const series = tile.query.source.series as Array<Record<string, unknown>>;
+      const step2 = series[1];
+      assert.equal(step2?.event, 'import_started');
+      const step2Props = Array.isArray(step2?.properties)
+        ? (step2.properties as Array<Record<string, unknown>>)
+        : [];
+      const hasFileKindFilter = step2Props.some(
+        (prop) =>
+          prop.key === 'file_kind' &&
+          prop.type === 'event' &&
+          prop.operator === 'exact' &&
+          (prop.value === expectedFileKind ||
+            (Array.isArray(prop.value) &&
+              prop.value.length === 1 &&
+              prop.value[0] === expectedFileKind)),
+      );
+      assert.equal(
+        hasFileKindFilter,
+        true,
+        `Funnel "${slug}" Step 2 (import_started) must filter file_kind = "${expectedFileKind}" (type: "event", operator: "exact")`,
+      );
+    };
+
+    assertSplitFunnelFileKindFilter(
+      'fm27-activation-funnel-fm-save',
+      'fm_save',
+      'fm_save_imported',
     );
-    assert.ok(
-      tileRefs.some(
-        (t) =>
-          t.sourceKind === 'FunnelsQuery' &&
-          t.events.includes('onboarding_viewed') &&
-          t.events.includes('import_started') &&
-          t.events.includes('squad_view_imported'),
-      ),
-      'Missing Squad view activation funnel tile',
+    assertSplitFunnelFileKindFilter(
+      'fm27-activation-funnel-squad-view',
+      'squad_view',
+      'squad_view_imported',
     );
 
     // Import reliability
@@ -243,6 +271,137 @@ describe('PostHog dashboard specification (R494)', () => {
         `Missing share_link_converted breakdown tile for "${prop}"`,
       );
     }
+
+    // Hub navigation & Save Journey CTA funnel (R633)
+    assert.ok(
+      tileRefs.some(
+        (t) =>
+          t.sourceKind === 'TrendsQuery' &&
+          t.events.includes('hub_panel_viewed') &&
+          t.breakdowns.includes('panel'),
+      ),
+      'Missing hub_panel_viewed by panel tile',
+    );
+    assert.ok(
+      tileRefs.some(
+        (t) =>
+          t.sourceKind === 'TrendsQuery' &&
+          t.events.includes('journey_diff_cta_shown') &&
+          t.events.includes('journey_diff_cta_clicked') &&
+          t.breakdowns.includes('source'),
+      ),
+      'Missing journey_diff_cta_shown vs journey_diff_cta_clicked by source tile',
+    );
+    assert.ok(
+      tileRefs.some(
+        (t) =>
+          t.sourceKind === 'TrendsQuery' &&
+          t.events.includes('journey_analyst_handoff') &&
+          t.events.includes('journey_diff_tab_changed'),
+      ),
+      'Missing Save Journey engagement tile',
+    );
+
+    // AI analyst, debrief, and briefing reliability (R633)
+    assert.ok(
+      tileRefs.some(
+        (t) =>
+          t.sourceKind === 'TrendsQuery' &&
+          t.events.includes('analyst_prompt_submitted') &&
+          t.events.includes('analyst_response_received') &&
+          t.events.includes('analyst_mode_downgraded') &&
+          t.events.includes('analyst_offline_fallback') &&
+          t.events.includes('analyst_request_failed'),
+      ),
+      'Missing AI Analyst reliability tile',
+    );
+    assert.ok(
+      tileRefs.some(
+        (t) =>
+          t.sourceKind === 'TrendsQuery' &&
+          t.events.includes('analyst_request_failed') &&
+          t.breakdowns.includes('reason'),
+      ),
+      'Missing analyst_request_failed by reason tile',
+    );
+    assert.ok(
+      tileRefs.some(
+        (t) =>
+          t.sourceKind === 'TrendsQuery' &&
+          t.events.includes('ai_match_debrief_requested') &&
+          t.events.includes('ai_match_debrief_completed') &&
+          t.events.includes('ai_match_debrief_failed'),
+      ),
+      'Missing AI Match Debrief reliability tile',
+    );
+    assert.ok(
+      tileRefs.some(
+        (t) =>
+          t.sourceKind === 'TrendsQuery' &&
+          t.events.includes('ai_journey_briefing_requested') &&
+          t.events.includes('ai_journey_briefing_completed') &&
+          t.events.includes('ai_journey_briefing_failed'),
+      ),
+      'Missing AI Journey Briefing reliability tile',
+    );
+
+    // Core workflow adoption (R633)
+    assert.ok(
+      tileRefs.some(
+        (t) =>
+          t.sourceKind === 'TrendsQuery' &&
+          t.events.includes('tactics_slot_updated') &&
+          t.events.includes('tactics_best_xi_applied'),
+      ),
+      'Missing tactics workflow tile',
+    );
+    assert.ok(
+      tileRefs.some(
+        (t) =>
+          t.sourceKind === 'TrendsQuery' &&
+          t.events.includes('recruitment_case_created') &&
+          t.events.includes('recruitment_shortlist_created') &&
+          t.events.includes('recruitment_target_toggled'),
+      ),
+      'Missing recruitment workflow tile',
+    );
+    assert.ok(
+      tileRefs.some(
+        (t) =>
+          t.sourceKind === 'TrendsQuery' &&
+          t.events.includes('chronicle_chapter_created') &&
+          t.events.includes('chronicle_chapter_saved'),
+      ),
+      'Missing chronicle workflow tile',
+    );
+    assert.ok(
+      tileRefs.some(
+        (t) =>
+          t.sourceKind === 'TrendsQuery' &&
+          t.events.includes('league_report_scope_changed') &&
+          t.events.includes('league_report_analyst_handoff'),
+      ),
+      'Missing league report workflow tile',
+    );
+    assert.ok(
+      tileRefs.some(
+        (t) =>
+          t.sourceKind === 'TrendsQuery' &&
+          t.events.includes('staff_view_changed') &&
+          t.events.includes('staff_analyst_handoff') &&
+          t.events.includes('contract_decision_saved'),
+      ),
+      'Missing staff & contracts workflow tile',
+    );
+    assert.ok(
+      tileRefs.some(
+        (t) =>
+          t.sourceKind === 'TrendsQuery' &&
+          t.events.includes('full_sync_cta_clicked') &&
+          t.breakdowns.includes('source'),
+      ),
+      'Missing full_sync_cta_clicked by source tile',
+    );
   });
 
   test('rejects unknown events and unknown breakdown properties', () => {
@@ -391,6 +550,19 @@ describe('PostHog dashboard sync CLI & idempotency (R494)', () => {
       'fm27-share-links-shared-vs-converted',
       'fm27-share-link-conversions-by-mode',
       'fm27-share-link-conversions-by-action',
+      'fm27-hub-panels-viewed',
+      'fm27-journey-diff-cta-funnel',
+      'fm27-journey-engagement',
+      'fm27-ai-analyst-reliability',
+      'fm27-ai-analyst-failures-by-reason',
+      'fm27-ai-match-debrief-reliability',
+      'fm27-ai-journey-briefing-reliability',
+      'fm27-workflow-tactics',
+      'fm27-workflow-recruitment',
+      'fm27-workflow-chronicle',
+      'fm27-workflow-league-report',
+      'fm27-workflow-staff-contracts',
+      'fm27-full-sync-cta-by-source',
     ]) {
       assert.ok(
         result.stdout.includes(slug),

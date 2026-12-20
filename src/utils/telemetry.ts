@@ -132,6 +132,7 @@ type InterestStatusValue =
   'Extremely Interested' | 'Very Interested' | 'Interested' | 'Unsure' | 'Dubious' | 'No Interest';
 export type HubPanelValue = 'analyst' | 'league' | 'finances' | 'journey' | 'quality';
 export type JourneyDiffCtaSourceValue = 'toast' | 'hub_tab' | 'mobile_home_tile';
+export type FullSyncCtaSourceValue = 'finances_panel' | 'mobile_club_home' | 'baseline_strip';
 export type AnalystPromptSourceValue =
   | 'manual'
   | 'follow_up_chip'
@@ -234,6 +235,7 @@ I:Scouted|Shortlisted|Agent Enquiry|Bid Submitted|Contract Talks|Agreed|Rejected
 U2:Extremely Interested|Very Interested|Interested|Unsure|Dubious|No Interest
 HP:analyst|league|finances|journey|quality
 JD:toast|hub_tab|mobile_home_tile
+FS:finances_panel|mobile_club_home|baseline_strip
 PS:manual|follow_up_chip|journey_handoff|league_report|staff_audit|mobile_home|other
 JS:from|to
 JM:avgAbility|totalWagePw|xgDiff|leaguePosition
@@ -271,6 +273,7 @@ fm_save_imported:transport=T,warning_count=i,is_repeat_sync=b,is_cache_hit=b,fro
 fm_save_import_failed:transport=T,reason=U
 partial_recovery_previewed:
 partial_recovery_resolved:outcome=PR
+full_sync_cta_clicked:source=FS
 squad_view_imported:file_format=Q,player_count=i,attribute_coverage_count=i,has_wages=b,is_repeat_sync=b,from_demo=b,destination=D2
 squad_view_import_failed:file_format=Q,failure_reason=W
 all_data_cleared:
@@ -382,6 +385,9 @@ export type AnalyticsEventProperties = {
   partial_recovery_previewed: Record<string, never>;
   partial_recovery_resolved: {
     outcome: PartialRecoveryOutcomeValue;
+  };
+  full_sync_cta_clicked: {
+    source: FullSyncCtaSourceValue;
   };
   squad_view_imported: {
     file_format: SquadViewFormatValue;
