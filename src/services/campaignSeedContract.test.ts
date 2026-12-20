@@ -258,9 +258,9 @@ test('R432 / R505: ci.yml runs 4-way parallel browser-suite matrix with browser-
     /setup-python|fmsave/i,
     'browser-suite must not install Python or fmsave',
   );
-  assert.match(browserSuiteJob, /actions\/checkout@v7/);
+  assert.match(browserSuiteJob, /actions\/checkout@[0-9a-f]{40}\s+#\s+v7\b/);
   assert.match(browserSuiteJob, /persist-credentials:\s*false/);
-  assert.match(browserSuiteJob, /actions\/setup-node@v7/);
+  assert.match(browserSuiteJob, /actions\/setup-node@[0-9a-f]{40}\s+#\s+v7\b/);
   assert.match(browserSuiteJob, /node-version-file:\s*['"]?\.nvmrc['"]?/);
   assert.match(browserSuiteJob, /npm ci/);
   assert.match(browserSuiteJob, /npm run build && npm run build:server/);

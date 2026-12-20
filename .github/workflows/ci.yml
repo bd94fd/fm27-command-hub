@@ -53,18 +53,18 @@ jobs:
       FM27_COVERAGE_SUMMARY_PATH: /tmp/fm27-coverage-summary.json
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: '.nvmrc'
           cache: 'npm'
 
       - name: Setup Python 3.14
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.14'
           cache: 'pip'
@@ -124,12 +124,12 @@ jobs:
         suite: [e2e-seeded, a11y-audit, ui-audit, device-matrix]
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: '.nvmrc'
           cache: 'npm'
@@ -209,12 +209,12 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Setup Python 3.14
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.14'
           cache: 'pip'
@@ -251,14 +251,14 @@ jobs:
 
       - name: Checkout repository with history
         if: ${{ steps.sentry-config.outputs.enabled == 'true' }}
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
 
       - name: Setup Node.js
         if: ${{ steps.sentry-config.outputs.enabled == 'true' }}
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: '.nvmrc'
           cache: 'npm'
@@ -283,12 +283,12 @@ jobs:
         run: |
           set -euo pipefail
           RELEASE_ID="$(printf '%s' "$COMMIT_SHA" | tr '[:upper:]' '[:lower:]' | cut -c1-12)"
-          npx --yes @sentry/cli releases new "$RELEASE_ID" || true
-          npx --yes @sentry/cli sourcemaps inject dist/assets
-          npx --yes @sentry/cli sourcemaps upload --release "$RELEASE_ID" dist/assets
-          npx --yes @sentry/cli releases set-commits "$RELEASE_ID" --auto --ignore-missing || true
-          npx --yes @sentry/cli releases finalize "$RELEASE_ID"
-          npx --yes @sentry/cli releases deploys "$RELEASE_ID" new -e production
+          npx --no-install @sentry/cli releases new "$RELEASE_ID" || true
+          npx --no-install @sentry/cli sourcemaps inject dist/assets
+          npx --no-install @sentry/cli sourcemaps upload --release "$RELEASE_ID" dist/assets
+          npx --no-install @sentry/cli releases set-commits "$RELEASE_ID" --auto --ignore-missing || true
+          npx --no-install @sentry/cli releases finalize "$RELEASE_ID"
+          npx --no-install @sentry/cli releases deploys "$RELEASE_ID" new -e production
 
       - name: Strip hidden source maps after Sentry upload
         if: ${{ always() && steps.sentry-config.outputs.enabled == 'true' }}

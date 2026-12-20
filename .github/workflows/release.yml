@@ -27,13 +27,13 @@ jobs:
       FM27_REQUIRE_FMSAVE: '1'
     steps:
       - name: Checkout repository with tags
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: '.nvmrc'
           cache: 'npm'
@@ -75,7 +75,7 @@ jobs:
           printf 'tag=%s\n' "$RESOLVED_TAG" >> "$GITHUB_OUTPUT"
 
       - name: Setup Python 3.14
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.14'
           cache: 'pip'
@@ -109,12 +109,12 @@ jobs:
             exit 0
           fi
           RELEASE_ID="$(printf '%s' "$COMMIT_SHA" | tr '[:upper:]' '[:lower:]' | cut -c1-12)"
-          npx --yes @sentry/cli releases new "$RELEASE_ID" || true
-          npx --yes @sentry/cli sourcemaps inject dist/assets
-          npx --yes @sentry/cli sourcemaps upload --release "$RELEASE_ID" dist/assets
-          npx --yes @sentry/cli releases set-commits "$RELEASE_ID" --auto --ignore-missing || true
-          npx --yes @sentry/cli releases finalize "$RELEASE_ID"
-          npx --yes @sentry/cli releases deploys "$RELEASE_ID" new -e production
+          npx --no-install @sentry/cli releases new "$RELEASE_ID" || true
+          npx --no-install @sentry/cli sourcemaps inject dist/assets
+          npx --no-install @sentry/cli sourcemaps upload --release "$RELEASE_ID" dist/assets
+          npx --no-install @sentry/cli releases set-commits "$RELEASE_ID" --auto --ignore-missing || true
+          npx --no-install @sentry/cli releases finalize "$RELEASE_ID"
+          npx --no-install @sentry/cli releases deploys "$RELEASE_ID" new -e production
 
       - name: Strip hidden source maps before packaging release archive
         run: find dist -type f -name '*.map' -delete
@@ -139,7 +139,7 @@ jobs:
           sha256sum "$TARBALL" > SHA256SUMS.txt
 
       - name: Upload release artifacts
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-assets
           path: |
@@ -154,12 +154,12 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: '.nvmrc'
           cache: 'npm'
@@ -219,12 +219,12 @@ jobs:
       attestations: write
     steps:
       - name: Download release artifacts
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-assets
 
       - name: Attest build provenance
-        uses: actions/attest-build-provenance@v4
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
             fm27-command-hub-*.tar.gz

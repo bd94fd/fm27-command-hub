@@ -152,7 +152,7 @@ test('upstream check script and weekly workflow are wired with watchlist parser 
     upstreamCheckJob,
     /has_report:\s*\$\{\{\s*steps\.upstream\.outputs\.has_report\s*\}\}/,
   );
-  assert.match(upstreamCheckJob, /uses:\s*actions\/upload-artifact@v7/);
+  assert.match(upstreamCheckJob, /uses:\s*actions\/upload-artifact@[0-9a-f]{40}\s+#\s+v7\b/);
   assert.match(upstreamCheckJob, /retention-days:\s*1/);
   assert.match(upstreamCheckJob, /upstream-report\.json/);
   assert.match(
@@ -168,7 +168,7 @@ test('upstream check script and weekly workflow are wired with watchlist parser 
   );
   assert.match(reportDriftJob, /timeout-minutes:\s*5/);
   assert.match(reportDriftJob, /permissions:\s*\n\s*issues:\s*write/);
-  assert.match(reportDriftJob, /uses:\s*actions\/download-artifact@v8/);
+  assert.match(reportDriftJob, /uses:\s*actions\/download-artifact@[0-9a-f]{40}\s+#\s+v8\b/);
   assert.match(reportDriftJob, /upstream-report\.json/);
   assert.doesNotMatch(
     weekly,
