@@ -19,14 +19,20 @@
  *   6. Post-mutation campaign backup export, browser wipe, restore, and reload
  *      persistence (verifying Analyst transcript & pinned Benjamin Sesko survive)
  *   7. Error-recovery flows (corrupt backup JSON validation, Analyst API HTTP 500
- *      and scoped network failure fallback + follow-up recovery)
- *   8. Modular R420-R473 workflows (`scripts/lib/e2e-scenarios/`):
+ *      and scoped network failure fallback + Retry Live AI in-place recovery)
+ *   8. Modular R420-R585 workflows (`scripts/lib/e2e-scenarios/`):
  *      - Multi-tab browser storage clear broadcast
+ *      - Cross-tab concurrent edit conflict (`Load Latest` & `Keep Local`)
  *      - Demo Mode isolation & exit campaign rehydration
  *      - Save Chronicle chapter edit, Undo toast recovery & IndexedDB reload
  *      - Multi-cohort market scan filtering & Find Similar replacements drawer
  *      - FMF v8 set-piece routine pack import & audit drawer
  *      - `?share=` read-only link view & on-demand hub activation
+ *      - `ShareReportModal` loading guards, injected-failure Retry, & link generation
+ *      - Tactics pitch swap, IP/OOP role override confirm, reset undo toast & reload
+ *      - Mentoring Editor group create/edit, R502 guardrails, unsaved-exit prompt & reload
+ *      - `PersonalPlaybookManager` create, reload persistence, 2-tap delete & fallback
+ *      - `CommandPaletteModal` Ctrl+K open, query filter, keyboard nav & Escape close
  *   9. Corrupt `localStorage` boot recovery + zero uncaught runtime/console/HTTP
  *      errors and zero `AppErrorBoundary` fallbacks
  */
@@ -64,12 +70,18 @@ import {
   STATE_KEY,
   TRACKED_TARGETS_KEY,
 } from './lib/e2e-scenarios/helpers.mjs';
+import { runCommandPaletteScenario } from './lib/e2e-scenarios/command-palette.mjs';
+import { runCrossTabEditConflictScenario } from './lib/e2e-scenarios/cross-tab-edit-conflict.mjs';
 import { runDemoModeRehydrationScenario } from './lib/e2e-scenarios/demo-mode-rehydration.mjs';
 import { runMarketScanAndFindSimilarScenario } from './lib/e2e-scenarios/market-scan-find-similar.mjs';
+import { runMentoringEditorScenario } from './lib/e2e-scenarios/mentoring-editor.mjs';
 import { runMultiTabClearSyncScenario } from './lib/e2e-scenarios/multi-tab-clear-sync.mjs';
+import { runPersonalPlaybookManagerScenario } from './lib/e2e-scenarios/personal-playbook-manager.mjs';
 import { runSaveChronicleScenario } from './lib/e2e-scenarios/save-chronicle.mjs';
 import { runSetPieceImportAuditScenario } from './lib/e2e-scenarios/set-piece-import.mjs';
 import { runShareLinkViewScenario } from './lib/e2e-scenarios/share-link-view.mjs';
+import { runShareReportModalScenario } from './lib/e2e-scenarios/share-report-modal.mjs';
+import { runTacticsMutationsScenario } from './lib/e2e-scenarios/tactics-mutations.mjs';
 
 const AXE_PATH = resolve(process.cwd(), 'node_modules/axe-core/axe.min.js');
 
@@ -1183,8 +1195,8 @@ async function runProfile(client, profile, args, seedJson, bundleName, axeSource
       analystNetFailDetail,
     );
 
-    // 7d. Follow-up Analyst prompt recovers after failures
-    const recoveryMarker = `SEEDED-RECOVERY-REPLY-${profile.name.toUpperCase()}`;
+    // 7d. Clicking `Retry Live AI` on the failed Step 7c turn replaces the fallback state in place
+    const recoveryMarker = `SEEDED-RETRY-LIVE-AI-${profile.name.toUpperCase()}`;
     let analystRecoveryOk = false;
     let analystRecoveryDetail = '';
     await withFetchStub(
@@ -1193,24 +1205,65 @@ async function runProfile(client, profile, args, seedJson, bundleName, axeSource
         urlPattern: '*tactical-chat*',
         status: 200,
         json: {
-          analysisMarkdown: `## ${recoveryMarker}\n\nLive Analyst recovered cleanly after injected failures.`,
+          analysisMarkdown: `## ${recoveryMarker}\n\nLive Analyst recovered cleanly via Retry Live AI.`,
           sourceCitations: [],
         },
       },
       async (stub) => {
-        const sent = await sendAnalystPrompt(
-          client,
-          `Seeded E2E recovery (${profile.name}): confirm live Analyst answers again.`,
+        const retryBtnReady = Boolean(
+          await client
+            .waitFor(
+              `(() => {
+                const btn = [...document.querySelectorAll('main button')].find(
+                  (b) =>
+                    !b.disabled &&
+                    b.getClientRects().length > 0 &&
+                    /Retry Live AI/i.test((b.textContent || '').replace(/\\s+/g, ' ').trim()),
+                );
+                return Boolean(btn);
+              })()`,
+              { timeout: 10000, interval: 150, label: 'Retry Live AI button on failed turn' },
+            )
+            .catch(() => false),
         );
-        if (!sent) {
-          analystRecoveryDetail = 'Analyst composer was not ready after failures';
+        if (!retryBtnReady) {
+          analystRecoveryDetail = 'Retry Live AI button was not rendered after Step 7c failure';
+          return;
+        }
+        const clickedRetry = Boolean(
+          await client.evaluate(`(() => {
+            const btn = [...document.querySelectorAll('main button')].find(
+              (b) =>
+                !b.disabled &&
+                b.getClientRects().length > 0 &&
+                /Retry Live AI/i.test((b.textContent || '').replace(/\\s+/g, ' ').trim()),
+            );
+            if (!btn) return false;
+            btn.click();
+            return true;
+          })()`),
+        );
+        if (!clickedRetry) {
+          analystRecoveryDetail = 'Failed to click Retry Live AI button';
           return;
         }
         const recovered = Boolean(
           await client
             .waitFor(
-              `(document.querySelector('main')?.innerText || '').includes(${JSON.stringify(recoveryMarker)})`,
-              { timeout: 15000, interval: 150, label: 'Analyst follow-up recovery reply' },
+              `(() => {
+                const feed = document.querySelector('[role="log"][aria-label="Tactical Analyst conversation"]');
+                if (!feed) return false;
+                const hasReply = (feed.innerText || '').includes(${JSON.stringify(recoveryMarker)});
+                const retryStillVisible = [...document.querySelectorAll('main button')].some((b) =>
+                  /Retry Live AI/i.test((b.textContent || '').replace(/\\s+/g, ' ').trim()),
+                );
+                return hasReply && !retryStillVisible;
+              })()`,
+              {
+                timeout: 15000,
+                interval: 150,
+                label: 'Retry Live AI replaces fallback state with live 200 reply',
+              },
             )
             .catch(() => false),
         );
@@ -1225,19 +1278,25 @@ async function runProfile(client, profile, args, seedJson, bundleName, axeSource
       },
     );
     check(
-      'Analyst chat accepts and renders follow-up prompt after API failures',
+      'Retry Live AI button on failed turn replaces fallback state with live 200 reply',
       analystRecoveryOk,
       analystRecoveryDetail,
     );
 
-    // 8. Modular R420-R473 workflow scenarios
+    // 8. Modular R420-R585 workflow scenarios
     const scenarioCtx = { client, profile, args, seedJson, check };
     await runMultiTabClearSyncScenario(scenarioCtx);
+    await runCrossTabEditConflictScenario(scenarioCtx);
     await runDemoModeRehydrationScenario(scenarioCtx);
     await runSaveChronicleScenario(scenarioCtx);
     await runMarketScanAndFindSimilarScenario(scenarioCtx);
     await runSetPieceImportAuditScenario(scenarioCtx);
     await runShareLinkViewScenario(scenarioCtx);
+    await runShareReportModalScenario(scenarioCtx);
+    await runTacticsMutationsScenario(scenarioCtx);
+    await runMentoringEditorScenario(scenarioCtx);
+    await runPersonalPlaybookManagerScenario(scenarioCtx);
+    await runCommandPaletteScenario(scenarioCtx);
 
     // 9. Corrupt localStorage state boots cleanly to empty onboarding
     await resetBrowserState(client, args.url);
