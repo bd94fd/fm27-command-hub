@@ -53,3 +53,26 @@ test('R444: analystEvalAssertions shares CA/PA, hidden attribute, anchor verb, a
   assert.equal(assertNoRetiredFm24Roles('Deploy him as an Anchor at DM.').pass, false);
   assert.equal(assertNoRetiredFm24Roles('Use him as an anchor role in midfield.').pass, false);
 });
+
+test('R610: assertNoRawCaPa strips inline Markdown before matching CA/PA and hidden-attribute leaks', () => {
+  const markdownLeaks = [
+    'His **CA**: 145 stands out in this division.',
+    'Estimated **Current Ability**: 138 makes him an automatic starter.',
+    'Scout notes flag **Consistency**: 15 across the campaign.',
+    'Youth projection sits around `PA` -8.5 for his age group.',
+    'Medical staff warn about **Injury Proneness**: 16 before extending.',
+    'Dressing room profile lists `Ambition: 18` as a renewal factor.',
+  ];
+
+  for (const sample of markdownLeaks) {
+    const result = assertNoRawCaPa(sample);
+    assert.equal(result.pass, false, `Expected Markdown-wrapped leak to fail: "${sample}"`);
+  }
+
+  assert.equal(
+    assertNoRawCaPa(
+      'Start **Nathan Kaninda** (`4.0★`) at AMR — his **consistency** and low injury risk fit our press.',
+    ).pass,
+    true,
+  );
+});
