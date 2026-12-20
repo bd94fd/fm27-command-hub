@@ -438,15 +438,16 @@ test('autosave persistence failure clears memory badge, shows dismissible storag
     /onImport:\s*\(result\) => \{[\s\S]*?resetImportBaseline\(\);[\s\S]*?persistence\.syncKnownRevision\(result\.committedRevision\);/,
   );
 
-  // R625: handleRetryPartialRecovery and handleQuickFmFilePicked do not eagerly clear recoveryPreview;
-  // fmSaveImportRuntime remains the single owner and the banner hides only while background sync is active.
+  // R625/R631: handleRetryPartialRecovery and handleQuickFmFilePicked do not eagerly clear recoveryPreview;
+  // fmSaveImportRuntime remains the single owner, retry emits partial_recovery_resolved('retried') and
+  // forwards full-decode retry options, and the banner hides only while background sync is active.
   assert.match(
     app,
-    /const handleRetryPartialRecovery = \(\) => \{\s*const file = recoveryPreview\?\.file \?\? null;\s*setMobileHomeOpen\(false\);\s*selectTab\('sync', 'analyst'\);\s*if \(file\) \{\s*setQuickPickedFmFile\(file\);\s*\} else \{\s*quickFmFileInputRef\.current\?\.click\(\);\s*\}\s*\};/,
+    /const handleRetryPartialRecovery = \(\) => \{\s*const file = recoveryPreview\?\.file \?\? null;\s*captureEvent\('partial_recovery_resolved', \{ outcome: 'retried' \}\);\s*setMobileHomeOpen\(false\);\s*selectTab\('sync', 'analyst'\);\s*if \(file\) \{\s*pendingQuickPickRetryRef\.current = false;\s*setExternalFmFileRequest\(\{\s*file,\s*entryPoint: 'partial_recovery_retry',\s*fastSyncOverride: false,\s*forceRefresh: true,\s*isRetry: true,\s*\}\);\s*\} else \{\s*pendingQuickPickRetryRef\.current = true;\s*quickFmFileInputRef\.current\?\.click\(\);\s*\}\s*\};/,
   );
   assert.match(
     app,
-    /const handleQuickFmFilePicked = useCallback\(\s*\(e: React\.ChangeEvent<HTMLInputElement>\) => \{\s*const picked = e\.target\.files\?\.\[0\] \?\? null;\s*e\.target\.value = '';\s*if \(!picked\) return;\s*setMobileHomeOpen\(false\);\s*selectTab\('sync', 'analyst'\);\s*setQuickPickedFmFile\(picked\);\s*\},\s*\[selectTab, setMobileHomeOpen\],\s*\);/,
+    /const handleQuickFmFilePicked = useCallback\(\s*\(e: React\.ChangeEvent<HTMLInputElement>\) => \{\s*const picked = e\.target\.files\?\.\[0\] \?\? null;\s*e\.target\.value = '';\s*if \(!picked\) return;\s*setMobileHomeOpen\(false\);\s*selectTab\('sync', 'analyst'\);\s*const isPartialRetry = pendingQuickPickRetryRef\.current;\s*pendingQuickPickRetryRef\.current = false;\s*setExternalFmFileRequest\(\s*isPartialRetry\s*\?\s*\{\s*file: picked,\s*entryPoint: 'partial_recovery_retry',\s*fastSyncOverride: false,\s*forceRefresh: true,\s*isRetry: true,\s*\}\s*:\s*\{\s*file: picked,\s*entryPoint: 'quick_sync',\s*\},\s*\);\s*\},\s*\[selectTab, setMobileHomeOpen\],\s*\);/,
   );
   assert.match(
     app,

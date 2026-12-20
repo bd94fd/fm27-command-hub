@@ -1235,4 +1235,202 @@ describe('R590 CommandHubApp recovery, conflict, and persistence tests', () => {
       view.unmount();
     }
   });
+
+  test('R631: partial recovery banner defers fm_save_imported and save_sync_count, emits partial_recovery_resolved outcomes, and retries with full-decode options', async () => {
+    const { resetReturnSignalsStateForTests, RETURN_SIGNAL_STORAGE_KEY } =
+      await import('./utils/returnSignals');
+    resetUsageSignalStateForTests();
+    resetTelemetryStateForTests();
+    resetActivationFunnelStateForTests();
+    resetReturnSignalsStateForTests();
+    harness.window.localStorage.setItem('fm27_decode_target_v1', 'server');
+    seedStoredCampaign(
+      harness.window.localStorage,
+      makePersistedState('Baseline Club FC', { syncRevision: 1 }),
+    );
+
+    const posthogEvents: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    const finishBodies: Array<Record<string, unknown>> = [];
+
+    await initTelemetry(
+      { posthogKey: 'phc_r631_command_hub_partial' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            posthogEvents.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    let returnPartial = true;
+    harness.fetchStub.setHandler((url, init) => {
+      if (url.includes('/api/fm27/decode-status')) {
+        return new Response(JSON.stringify({ serverDecodeAvailable: true }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/fm27/decode-save/init')) {
+        return new Response(
+          JSON.stringify({ uploadId: 'u-r631', chunkSizeBytes: 2_097_152, receivedChunks: [] }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url.includes('/api/fm27/decode-save/chunk')) {
+        return new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/fm27/decode-save/finish')) {
+        const parsed =
+          typeof init?.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : {};
+        finishBodies.push(parsed);
+        return new Response(JSON.stringify({ jobId: 'j-r631' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/fm27/decode-save/job/j-r631')) {
+        const payload = returnPartial
+          ? makeDecodedPayload('Partial Recovery FC', { checkpointStage: 'stage_2_club_core' })
+          : makeDecodedPayload('Full Decoded FC');
+        return new Response(JSON.stringify({ status: 'done', payload }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/fm27/tactical-chat')) {
+        return new Response(
+          JSON.stringify({ analysisMarkdown: 'Summary.', proposedMutations: [] }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      return undefined;
+    });
+
+    const { CommandHubApp } = await import('./CommandHubApp');
+    const view = render(<CommandHubApp />);
+
+    try {
+      await waitFor(
+        () => {
+          assert.ok(screen.getAllByText('Baseline Club FC').length >= 1);
+        },
+        { timeout: 5000 },
+      );
+
+      const quickInput = harness.document.getElementById(
+        'header-quick-fm-upload',
+      ) as HTMLInputElement | null;
+      assert.ok(quickInput);
+
+      const makeFmFile = (name: string) =>
+        new harness.window.File(
+          [new Uint8Array([0x02, 0x01, 0x66, 0x6d, 0x66, 0x2e, 0x08, 0x00])],
+          name,
+          { type: 'application/octet-stream' },
+        );
+
+      // 1. Partial preview -> zero fm_save_imported, save_sync_count stays 0, Restore emits 'restored'
+      fireEvent.change(quickInput, { target: { files: [makeFmFile('r631-partial-1.fm')] } });
+      await waitFor(
+        () => {
+          assert.ok(screen.queryByTestId('partial-recovery-banner'));
+        },
+        { timeout: 5000 },
+      );
+      assert.ok(posthogEvents.some((e) => e.event === 'partial_recovery_previewed'));
+      assert.equal(posthogEvents.filter((e) => e.event === 'fm_save_imported').length, 0);
+      assert.equal(
+        harness.window.localStorage.getItem(RETURN_SIGNAL_STORAGE_KEY)?.endsWith('|0') ?? true,
+        true,
+      );
+
+      const banner1 = screen.getByTestId('partial-recovery-banner');
+      fireEvent.click(within(banner1).getByText(/^(?:Restore .+|Discard Partial)$/));
+      await waitFor(
+        () => {
+          assert.equal(Boolean(screen.queryByTestId('partial-recovery-banner')), false);
+        },
+        { timeout: 5000 },
+      );
+      assert.ok(
+        posthogEvents.some(
+          (e) => e.event === 'partial_recovery_resolved' && e.properties?.outcome === 'restored',
+        ),
+      );
+      assert.equal(posthogEvents.filter((e) => e.event === 'fm_save_imported').length, 0);
+
+      // 2. Partial preview -> Retry Full Decode emits 'retried', import_started with partial_recovery_retry & is_retry: true, fastSync: false, and 1 fm_save_imported with is_repeat_sync: false
+      fireEvent.change(quickInput, { target: { files: [makeFmFile('r631-partial-2.fm')] } });
+      await waitFor(
+        () => {
+          assert.ok(screen.queryByTestId('partial-recovery-banner'));
+        },
+        { timeout: 5000 },
+      );
+
+      const finishCountBeforeRetry = finishBodies.length;
+      returnPartial = false;
+      fireEvent.click(screen.getByText('Retry Full Decode'));
+      await waitFor(
+        () => {
+          assert.ok(finishBodies.length > finishCountBeforeRetry);
+          assert.equal(Boolean(screen.queryByTestId('partial-recovery-banner')), false);
+          assert.ok(screen.getAllByText('Full Decoded FC').length >= 1);
+        },
+        { timeout: 5000 },
+      );
+
+      assert.equal(finishBodies.at(-1)?.fastSync, false);
+      assert.ok(
+        posthogEvents.some(
+          (e) => e.event === 'partial_recovery_resolved' && e.properties?.outcome === 'retried',
+        ),
+      );
+      assert.ok(
+        posthogEvents.some(
+          (e) =>
+            e.event === 'import_started' &&
+            e.properties?.entry_point === 'partial_recovery_retry' &&
+            e.properties?.is_retry === true,
+        ),
+      );
+      const importedAfterRetry = posthogEvents.filter((e) => e.event === 'fm_save_imported');
+      assert.equal(importedAfterRetry.length, 1);
+      assert.equal(importedAfterRetry[0].properties?.is_repeat_sync, false);
+
+      // 3. Partial preview -> Keep Partial Club emits fm_save_imported once and partial_recovery_resolved('confirmed')
+      returnPartial = true;
+      fireEvent.change(quickInput, { target: { files: [makeFmFile('r631-partial-3.fm')] } });
+      await waitFor(
+        () => {
+          assert.ok(screen.queryByTestId('partial-recovery-banner'));
+        },
+        { timeout: 5000 },
+      );
+      fireEvent.click(screen.getByText('Keep Partial Club'));
+      await waitFor(
+        () => {
+          assert.equal(Boolean(screen.queryByTestId('partial-recovery-banner')), false);
+        },
+        { timeout: 5000 },
+      );
+      assert.equal(posthogEvents.filter((e) => e.event === 'fm_save_imported').length, 2);
+      assert.ok(
+        posthogEvents.some(
+          (e) => e.event === 'partial_recovery_resolved' && e.properties?.outcome === 'confirmed',
+        ),
+      );
+    } finally {
+      view.unmount();
+      resetReturnSignalsStateForTests();
+      resetActivationFunnelStateForTests();
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });

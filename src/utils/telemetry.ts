@@ -61,7 +61,9 @@ type ImportEntryPointValue =
   | 'chat_upload'
   | 'drag_drop'
   | 'paste'
-  | 'pwa_launch';
+  | 'pwa_launch'
+  | 'partial_recovery_retry';
+type PartialRecoveryOutcomeValue = 'confirmed' | 'restored' | 'retried';
 type ImportFileKindValue = 'fm_save' | 'squad_view';
 type DaysSinceVisitBucketValue =
   'first_visit' | '0d' | '1d' | '2_3d' | '4_7d' | '8_14d' | '15_30d' | '31d_plus';
@@ -204,7 +206,8 @@ G:manual|auto
 O:hub_onboarding_card|mobile_club_home|mobile_onboarding_banner|mobile_onboarding_guide|non_hub_empty_state
 V:mobile|desktop
 L:local|server
-P:file_ingest|onboarding|quick_sync|finances_empty_state|league_empty_state|journey_empty_state|chat_upload|drag_drop|paste|pwa_launch
+P:file_ingest|onboarding|quick_sync|finances_empty_state|league_empty_state|journey_empty_state|chat_upload|drag_drop|paste|pwa_launch|partial_recovery_retry
+PR:confirmed|restored|retried
 K:fm_save|squad_view
 U:not_fm_save|unsupported_game|corrupt_save|out_of_memory|memfs_limit|worker_init_failed|server_unauthorized|server_timeout|server_unreachable|unknown_error|offline_server_route|cancelled_by_user
 W:missing_columns|no_player_rows|parse_error|storage_quota|unexpected_error
@@ -266,6 +269,8 @@ import_started:entry_point=P,file_kind=K,is_retry=b
 session_started:is_returning_user=b,has_existing_save=b,days_since_last_visit_bucket=D,days_since_first_visit_bucket=D,save_sync_count_bucket=B,is_pwa_standalone=b
 fm_save_imported:transport=T,warning_count=i,is_repeat_sync=b,is_cache_hit=b,from_demo=b
 fm_save_import_failed:transport=T,reason=U
+partial_recovery_previewed:
+partial_recovery_resolved:outcome=PR
 squad_view_imported:file_format=Q,player_count=i,attribute_coverage_count=i,has_wages=b,is_repeat_sync=b,from_demo=b,destination=D2
 squad_view_import_failed:file_format=Q,failure_reason=W
 all_data_cleared:
@@ -373,6 +378,10 @@ export type AnalyticsEventProperties = {
   fm_save_import_failed: {
     transport: UsageTransport;
     reason?: FmSaveFailureReasonValue;
+  };
+  partial_recovery_previewed: Record<string, never>;
+  partial_recovery_resolved: {
+    outcome: PartialRecoveryOutcomeValue;
   };
   squad_view_imported: {
     file_format: SquadViewFormatValue;

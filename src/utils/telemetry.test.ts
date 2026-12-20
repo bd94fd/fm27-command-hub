@@ -2627,4 +2627,118 @@ describe('telemetry', () => {
       }
     }
   });
+
+  test('R631: allow-lists partial_recovery_previewed, partial_recovery_resolved, and partial_recovery_retry while stripping PII and respecting opt-out / ?share=', async () => {
+    const posthogCalls: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r631_partial_recovery_catalog' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            posthogCalls.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    assert.equal(isAllowListedAnalyticsEvent('partial_recovery_previewed'), true);
+    assert.equal(isAllowListedAnalyticsEvent('partial_recovery_resolved'), true);
+    assert.ok('partial_recovery_previewed' in ANALYTICS_EVENT_CATALOG);
+    assert.ok('partial_recovery_resolved' in ANALYTICS_EVENT_CATALOG);
+
+    // Strips unknown/PII keys and rejects invalid outcome enum values
+    assert.equal(
+      sanitizeAnalyticsProperties('partial_recovery_previewed', {
+        clubName: 'KVV Zelzate',
+        fileName: 'secret.fm',
+      }),
+      undefined,
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('partial_recovery_resolved', {
+        outcome: 'confirmed',
+        clubName: 'KVV Zelzate',
+      }),
+      { outcome: 'confirmed' },
+    );
+    assert.equal(
+      sanitizeAnalyticsProperties('partial_recovery_resolved', {
+        outcome: 'invalid_outcome',
+      }),
+      undefined,
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('import_started', {
+        entry_point: 'partial_recovery_retry',
+        file_kind: 'fm_save',
+        is_retry: true,
+        fileName: 'secret.fm',
+      }),
+      {
+        entry_point: 'partial_recovery_retry',
+        file_kind: 'fm_save',
+        is_retry: true,
+      },
+    );
+
+    captureEvent('partial_recovery_previewed');
+    captureEvent('partial_recovery_resolved', { outcome: 'confirmed' });
+    captureEvent('partial_recovery_resolved', { outcome: 'restored' });
+    captureEvent('partial_recovery_resolved', { outcome: 'retried' });
+    captureEvent('import_started', {
+      entry_point: 'partial_recovery_retry',
+      file_kind: 'fm_save',
+      is_retry: true,
+    });
+
+    assert.deepEqual(posthogCalls, [
+      { event: 'partial_recovery_previewed', properties: undefined },
+      { event: 'partial_recovery_resolved', properties: { outcome: 'confirmed' } },
+      { event: 'partial_recovery_resolved', properties: { outcome: 'restored' } },
+      { event: 'partial_recovery_resolved', properties: { outcome: 'retried' } },
+      {
+        event: 'import_started',
+        properties: {
+          entry_point: 'partial_recovery_retry',
+          file_kind: 'fm_save',
+          is_retry: true,
+        },
+      },
+    ]);
+
+    // Opt-out suppresses all partial recovery events and writes zero return-signal keys
+    setUsageSignalsEnabled(false, storage);
+    captureEvent('partial_recovery_previewed');
+    captureEvent('partial_recovery_resolved', { outcome: 'confirmed' });
+    assert.equal(posthogCalls.length, 5);
+    assert.equal(storage.getItem(RETURN_SIGNAL_STORAGE_KEY), null);
+
+    // ?share= suppresses all partial recovery events and deferred fm_save_imported
+    setUsageSignalsEnabled(true, storage);
+    const prevWindow = (globalThis as { window?: unknown }).window;
+    (globalThis as { window?: unknown }).window = {
+      location: { search: '?share=v1.eyJ2IjoxfQ' },
+    };
+    try {
+      captureEvent('partial_recovery_previewed');
+      captureEvent('partial_recovery_resolved', { outcome: 'restored' });
+      const tracked = trackFmSaveImported({
+        transport: 'phone',
+        warningCount: 0,
+        isCacheHit: false,
+        fromDemo: false,
+        storage,
+      });
+      assert.equal(tracked, false);
+      assert.equal(posthogCalls.length, 5);
+      assert.equal(storage.getItem(RETURN_SIGNAL_STORAGE_KEY), null);
+    } finally {
+      if (prevWindow === undefined) {
+        delete (globalThis as { window?: unknown }).window;
+      } else {
+        (globalThis as { window?: unknown }).window = prevWindow;
+      }
+    }
+  });
 });

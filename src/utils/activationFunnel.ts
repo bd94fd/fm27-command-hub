@@ -23,7 +23,8 @@ export type ImportEntryPoint =
   | 'chat_upload'
   | 'drag_drop'
   | 'paste'
-  | 'pwa_launch';
+  | 'pwa_launch'
+  | 'partial_recovery_retry';
 
 export type SupportedImportFileKind = 'fm_save' | 'squad_view';
 
@@ -63,6 +64,7 @@ const ALLOWED_IMPORT_ENTRY_POINTS: ReadonlySet<ImportEntryPoint> = new Set([
   'drag_drop',
   'paste',
   'pwa_launch',
+  'partial_recovery_retry',
 ]);
 
 const ALLOWED_ONBOARDING_SURFACES: ReadonlySet<OnboardingSurface> = new Set([

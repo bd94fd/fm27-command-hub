@@ -28,6 +28,7 @@ import type {
   TacticsPanel,
 } from '../../utils/navigationUrl';
 import type { AnalystPromptSourceValue } from '../../utils/telemetry';
+import type { ExternalFmFileOptions } from '../../hooks/useFmFileIngest';
 import type { HydratedSaveState } from '../../utils/fmSaveHydrator';
 import type { FormationPresetKey, SolvedSlot } from '../../utils/bestXiSolver';
 import type {
@@ -162,6 +163,7 @@ export interface AppMainContentProps {
   pendingAnalystPromptSource?: AnalystPromptSourceValue | null;
   externalFmFile: File | null;
   externalFmFileEntryPoint?: ImportEntryPoint;
+  externalFmFileOptions?: ExternalFmFileOptions;
   getLatestJourneyReportAsync: () => Promise<DeepJourneyReport | null>;
   onSelectTab: SelectTabHandler;
   onOpenHome: () => void;
@@ -280,6 +282,7 @@ function AppMainContentInner(props: AppMainContentProps) {
     pendingAnalystPromptSource = null,
     externalFmFile,
     externalFmFileEntryPoint,
+    externalFmFileOptions,
     getLatestJourneyReportAsync,
     onSelectTab,
     onOpenHome,
@@ -837,6 +840,7 @@ function AppMainContentInner(props: AppMainContentProps) {
                   onClearPendingPrompt={onClearPendingPrompt}
                   externalFmFile={externalFmFile}
                   externalFmFileEntryPoint={externalFmFileEntryPoint}
+                  externalFmFileOptions={externalFmFileOptions}
                   onClearExternalFmFile={onClearExternalFmFile}
                   onBusyStateChange={onBusyStateChange}
                   developerDiagnosticsEnabled={developerDiagnosticsEnabled}

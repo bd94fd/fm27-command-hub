@@ -4,11 +4,12 @@ import { useAnalystDispatch } from '../hooks/useAnalystDispatch';
 import {
   NON_FALLBACK_FM_ERROR_CODES,
   useFmFileIngest,
+  type ExternalFmFileOptions,
   type FailedFmImportState,
   type FailedNonFmImportState,
   type StructuredExportDestination,
 } from '../hooks/useFmFileIngest';
-import type { InterimRollbackReason } from '../hooks/useFmSaveImport';
+import type { ApplyDecodedSaveOptions, InterimRollbackReason } from '../hooks/useFmSaveImport';
 import { useInlineConfirm } from '../hooks/useInlineConfirm';
 import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
 import { getTabPanelProps } from '../hooks/useRovingTablist';
@@ -296,12 +297,7 @@ interface AutoSyncWorkspaceProps {
   onImportBackupFile?: (file: File) => void;
   onApplyDecodedFmSave?: (
     decoded: DecodedFmSavePayload,
-    options?: {
-      isInterimCheckpoint?: boolean;
-      isPartialRecovery?: boolean;
-      sourceFile?: File;
-      benchmarkId?: string;
-    },
+    options?: ApplyDecodedSaveOptions,
   ) => Promise<HydratedSaveState> | HydratedSaveState;
   onRollbackInterimSave?: (reason?: InterimRollbackReason) => boolean | void;
   onBackgroundSyncStatusChange?: (
@@ -317,6 +313,7 @@ interface AutoSyncWorkspaceProps {
   onClearPendingPrompt?: () => void;
   externalFmFile?: File | null;
   externalFmFileEntryPoint?: ImportEntryPoint;
+  externalFmFileOptions?: ExternalFmFileOptions;
   onClearExternalFmFile?: () => void;
   onBusyStateChange?: (busy: boolean) => void;
   developerDiagnosticsEnabled?: boolean;
@@ -444,6 +441,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
   onClearPendingPrompt,
   externalFmFile = null,
   externalFmFileEntryPoint = 'quick_sync',
+  externalFmFileOptions,
   onClearExternalFmFile,
   onBusyStateChange,
   developerDiagnosticsEnabled = false,
@@ -1120,11 +1118,21 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     if (!externalFmFile) return;
     setMobileHubView('chat');
     onClearExternalFmFile?.();
-    lastImportEntryPointRef.current = externalFmFileEntryPoint;
+    const entryPoint = externalFmFileOptions?.entryPoint ?? externalFmFileEntryPoint;
+    lastImportEntryPointRef.current = entryPoint;
     void processIncomingFilesRef.current([externalFmFile], {
-      entryPoint: externalFmFileEntryPoint,
+      entryPoint,
+      fastSyncOverride: externalFmFileOptions?.fastSyncOverride,
+      forceRefresh: externalFmFileOptions?.forceRefresh,
+      isRetry: externalFmFileOptions?.isRetry,
     });
-  }, [externalFmFile, externalFmFileEntryPoint, onClearExternalFmFile, setMobileHubView]);
+  }, [
+    externalFmFile,
+    externalFmFileEntryPoint,
+    externalFmFileOptions,
+    onClearExternalFmFile,
+    setMobileHubView,
+  ]);
 
   const handleDropFiles = async (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -3075,6 +3083,7 @@ export function areAutoSyncWorkspacePropsEqual(
   if (prev.isActive === false && next.isActive === false) {
     if (prev.pendingPrompt !== next.pendingPrompt) return false;
     if (prev.externalFmFile !== next.externalFmFile) return false;
+    if (prev.externalFmFileOptions !== next.externalFmFileOptions) return false;
     if (prev.snapshotResetNonce !== next.snapshotResetNonce) return false;
     if (prev.isDemoMode !== next.isDemoMode) return false;
     return true;

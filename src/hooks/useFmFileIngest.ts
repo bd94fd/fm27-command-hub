@@ -226,6 +226,18 @@ export interface FmFileIngestOptions {
   uploadControlRef: React.RefObject<UploadController | null>;
 }
 
+export interface ExternalFmFileOptions {
+  entryPoint?: ImportEntryPoint;
+  fastSyncOverride?: boolean;
+  forceRefresh?: boolean;
+  isRetry?: boolean;
+}
+
+export interface ExternalFmFileRequest extends ExternalFmFileOptions {
+  file: File;
+  entryPoint: ImportEntryPoint;
+}
+
 export type ProcessIncomingFiles = (
   files: File[],
   options?: {
@@ -660,6 +672,8 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
           ingestStage = 'hydrate';
           markSaveLoadStage(benchmarkId, 'hydrate_start');
           const isPartialRecovery = isPartialDecodedCheckpoint(decoded);
+          const effectiveTransport =
+            routeTarget === 'server' && !fallbackLocalRan ? 'server' : 'phone';
           const hydrated = onApplyDecodedFmSave
             ? await onApplyDecodedFmSave(decoded, {
                 isInterimCheckpoint: isPartialRecovery,
@@ -667,25 +681,36 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
                 saveLibraryKey: resolvedSaveLibraryKey,
                 sourceFile: file,
                 benchmarkId,
+                deferredTelemetry: isPartialRecovery
+                  ? {
+                      transport: effectiveTransport,
+                      warningCount: nonFatalWarnings.length,
+                      isCacheHit,
+                      fromDemo,
+                      decoded,
+                    }
+                  : undefined,
               })
             : undefined;
           markSaveLoadStage(benchmarkId, 'hydrate_complete');
-          const [{ recordFm27BuildRun }, { trackFmSaveImported }] = await Promise.all([
-            deps?.fm27BuildMemory ?? import('../utils/fm27BuildMemory'),
-            import('../utils/returnSignals'),
-          ]);
-          recordFm27BuildRun(decoded);
-          const effectiveTransport =
-            routeTarget === 'server' && !fallbackLocalRan ? 'server' : 'phone';
-          trackFeatureOpen('save_import', {
-            transport: effectiveTransport,
-          });
-          trackFmSaveImported({
-            transport: effectiveTransport,
-            warningCount: nonFatalWarnings.length,
-            isCacheHit,
-            fromDemo,
-          });
+          if (isPartialRecovery) {
+            captureEvent('partial_recovery_previewed');
+          } else {
+            const [{ recordFm27BuildRun }, { trackFmSaveImported }] = await Promise.all([
+              deps?.fm27BuildMemory ?? import('../utils/fm27BuildMemory'),
+              import('../utils/returnSignals'),
+            ]);
+            recordFm27BuildRun(decoded);
+            trackFeatureOpen('save_import', {
+              transport: effectiveTransport,
+            });
+            trackFmSaveImported({
+              transport: effectiveTransport,
+              warningCount: nonFatalWarnings.length,
+              isCacheHit,
+              fromDemo,
+            });
+          }
           onBackgroundSyncStatusChange?.(null);
 
           if (!isPartialRecovery) {

@@ -2016,4 +2016,160 @@ describe('AutoSyncWorkspace interactive component tests', () => {
       resetUsageSignalStateForTests();
     }
   });
+
+  test('R631: externalFmFileOptions forwards entryPoint, fastSyncOverride: false, forceRefresh: true, and isRetry: true into decode ingest', async () => {
+    resetUsageSignalStateForTests();
+    resetTelemetryStateForTests();
+    resetActivationFunnelStateForTests();
+    harness.window.localStorage.setItem('fm27_decode_target_v1', 'server');
+    const capturedEvents: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    const finishBodies: Array<Record<string, unknown>> = [];
+
+    await initTelemetry(
+      { posthogKey: 'phc_r631_autosync_retry_opts' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            capturedEvents.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    harness.fetchStub.setHandler((url, init) => {
+      if (url.includes('/api/fm27/decode-status')) {
+        return new Response(JSON.stringify({ serverDecodeAvailable: true }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/fm27/decode-save/init')) {
+        return new Response(
+          JSON.stringify({ uploadId: 'u-r631', chunkSizeBytes: 2_097_152, receivedChunks: [] }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url.includes('/api/fm27/decode-save/chunk')) {
+        return new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/fm27/decode-save/finish')) {
+        const parsed =
+          typeof init?.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : {};
+        finishBodies.push(parsed);
+        return new Response(JSON.stringify({ jobId: 'j-r631' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/fm27/decode-save/job/j-r631')) {
+        return new Response(
+          JSON.stringify({
+            status: 'done',
+            payload: {
+              meta: {
+                game: 'FM27',
+                build: '27.2.1',
+                knownBuild: true,
+                saveName: 'retry.fm',
+                gameDateIso: '2027-03-14',
+                gameDateDmy: '14/03/2027',
+                clubUid: 101,
+                clubName: 'Retry FC',
+                managerName: 'Coach',
+                balance: 1_000_000,
+                fmsaveVersion: '0.21.0',
+                fastSync: false,
+              },
+              players: [{ uid: 1, name: 'Test Striker', position: 'ST' }],
+              staff: [],
+              playedMatches: [],
+              upcomingFixtures: [],
+              tactics: [],
+              activeInjuries: [],
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      return undefined;
+    });
+
+    let clearedCount = 0;
+    try {
+      const { rerender, unmount } = render(
+        <AutoSyncWorkspace
+          matches={[]}
+          players={[]}
+          currentSaveDate="--"
+          panel="analyst"
+          onClearExternalFmFile={() => {
+            clearedCount += 1;
+          }}
+          onAddMatch={() => {}}
+        />,
+      );
+
+      // Enable Fast Sync toggle in the UI before triggering external retry
+      const fastSyncCheckbox = screen.queryByRole('checkbox', { name: /Fast Sync/i });
+      if (fastSyncCheckbox && !(fastSyncCheckbox as HTMLInputElement).checked) {
+        fireEvent.click(fastSyncCheckbox);
+      }
+
+      const fmFile = new harness.window.File(
+        [new Uint8Array([0x02, 0x01, 0x66, 0x6d, 0x66, 0x2e, 0x08, 0x00])],
+        'partial-retry.fm',
+        { type: 'application/octet-stream' },
+      );
+
+      rerender(
+        <AutoSyncWorkspace
+          matches={[]}
+          players={[]}
+          currentSaveDate="--"
+          panel="analyst"
+          externalFmFile={fmFile}
+          externalFmFileEntryPoint="partial_recovery_retry"
+          externalFmFileOptions={{
+            entryPoint: 'partial_recovery_retry',
+            fastSyncOverride: false,
+            forceRefresh: true,
+            isRetry: true,
+          }}
+          onClearExternalFmFile={() => {
+            clearedCount += 1;
+          }}
+          onAddMatch={() => {}}
+        />,
+      );
+
+      await waitFor(
+        () => {
+          assert.equal(clearedCount, 1);
+          assert.ok(finishBodies.length >= 1, 'Expected decode-save/finish request');
+        },
+        { timeout: 5000 },
+      );
+
+      assert.equal(
+        finishBodies[0].fastSync,
+        false,
+        'fastSyncOverride: false must force full decode on server finish',
+      );
+      const retryStarted = capturedEvents.find((e) => e.event === 'import_started');
+      assert.deepEqual(retryStarted?.properties, {
+        entry_point: 'partial_recovery_retry',
+        file_kind: 'fm_save',
+        is_retry: true,
+      });
+      unmount();
+    } finally {
+      resetActivationFunnelStateForTests();
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });
