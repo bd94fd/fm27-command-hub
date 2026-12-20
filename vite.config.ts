@@ -618,11 +618,37 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/]squad[\\/](?:SquadCompareView|SquadProgressionView|SquadTrainingView)\.tsx|components[\\/]MentoringOptimizerCard\.tsx|components[\\/]charts[\\/](?:WageValueAndPulseCharts|MatchXgMomentumChart|RollingXgTrendChart)\.tsx|utils[\\/]mobileAnalyticsSelectors\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/]squad[\\/](?:SquadCompareView|SquadProgressionView)\.tsx|components[\\/]charts[\\/](?:WageValueAndPulseCharts|MatchXgMomentumChart|RollingXgTrendChart)\.tsx|utils[\\/]mobileAnalyticsSelectors\.ts)$/.test(
                       moduleId,
                     )
                   ) {
                     return 'shared-lazy-squad-views';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'lazy-squad-training',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/](?:components[\\/]squad[\\/]SquadTrainingView\.tsx|components[\\/](?:MentoringOptimizerCard|MentoringInfluenceMap|MentoringMarketFinder)\.tsx)$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'lazy-squad-training';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'lazy-mentoring-market',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (/[\\/]src[\\/]utils[\\/]mentoringMapAndMarket\.ts$/.test(moduleId)) {
+                    return 'lazy-mentoring-market';
                   }
                   return null;
                 },

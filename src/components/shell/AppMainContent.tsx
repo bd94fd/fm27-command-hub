@@ -952,6 +952,8 @@ function AppMainContentInner(props: AppMainContentProps) {
                 onCreateShortlist={onCreateShortlist}
                 onAddPlayersToShortlist={onAddPlayersToShortlist}
                 recruitmentTargets={shortlistOverlayTargets}
+                trackedTargets={trackedTargets}
+                onToggleTrackTarget={onToggleTrackTarget}
                 externalViewRequest={squadPanelRequest}
                 snapshotResetNonce={snapshotResetNonce}
               />

@@ -1,0 +1,442 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, test } from 'node:test';
+import {
+  act,
+  createComponentTestHarness,
+  fireEvent,
+  render,
+  screen,
+  type ComponentTestHarness,
+} from '../test/domTestHarness';
+import { CurrencyProvider } from '../context/CurrencyContext';
+import { WorkspaceSessionProvider } from '../context/WorkspaceSessionContext';
+import type { PlayerRecord } from '../types/fm27';
+import type { RecruitmentTarget } from '../types/fmSave';
+import type { ClubFinancialInput } from '../utils/transferAudit';
+import { MentoringOptimizerCard } from './MentoringOptimizerCard';
+import { SquadTrainingView } from './squad/SquadTrainingView';
+
+function makePlayer(
+  overrides: Partial<PlayerRecord> & { id: string; uid: number; name: string },
+): PlayerRecord {
+  return {
+    number: 8,
+    position: 'MC',
+    age: 24,
+    ability: 3.0,
+    potential: 4.0,
+    wagePw: 12_000,
+    expires: '2028-06-30',
+    nation: 'England',
+    personality: 'Balanced',
+    status: 'Starter',
+    squadUnit: 'First Team',
+    rating: 7.0,
+    apps: '14',
+    minutes: 1120,
+    goals: 2,
+    assists: 2,
+    xG: 1.3,
+    xGPer90: 0.11,
+    xA: 1.4,
+    xAPer90: 0.12,
+    drbPer90: 1.0,
+    prPassesPer90: 4.4,
+    hdrPct: 50,
+    intPer90: 1.2,
+    tckPct: 72,
+    attributes: {
+      pace: 13,
+      acceleration: 13,
+      stamina: 13,
+      jumpingReach: 12,
+      determination: 12,
+      passing: 13,
+      finishing: 11,
+      tackling: 12,
+      firstTouch: 13,
+      decisions: 13,
+      workRate: 13,
+      offTheBall: 12,
+      leadership: 12,
+    },
+    ipRole: 'Central Midfielder',
+    oopRole: 'Central Midfielder',
+    notes: '',
+    ...overrides,
+  };
+}
+
+function makeTarget(overrides: Partial<RecruitmentTarget> & { name: string }): RecruitmentTarget {
+  return {
+    uid: 8001,
+    primaryPosition: 'MC',
+    age: 30,
+    currentClub: 'Mentor United',
+    isFreeAgent: false,
+    nationality: 'England',
+    personality: 'Model Citizen',
+    transferValue: 1_200_000,
+    demandedWageEur: 14_000,
+    currentWagePw: 14_000,
+    expires: '2027-06-30',
+    contractExpiryMonths: 12,
+    attributes: {
+      determination: 18,
+      leadership: 17,
+    },
+    ...overrides,
+  };
+}
+
+const SAMPLE_FINANCES: ClubFinancialInput = {
+  transferBudgetRemaining: 2_500_000,
+  wageBudgetWeekly: 120_000,
+  wagePayrollWeekly: 80_000,
+};
+
+function makeTestSquad(): PlayerRecord[] {
+  return [
+    makePlayer({
+      id: 'm-1',
+      uid: 101,
+      name: 'Captain Leader',
+      position: 'DC',
+      age: 31,
+      ability: 4.0,
+      potential: 4.0,
+      status: 'Starter',
+      isCaptain: true,
+      personality: 'Model Citizen',
+      attributes: { determination: 18, leadership: 18 },
+    }),
+    makePlayer({
+      id: 'm-risk',
+      uid: 102,
+      name: 'Risky Veteran',
+      position: 'ST',
+      age: 29,
+      ability: 4.0,
+      potential: 4.0,
+      status: 'Starter',
+      isViceCaptain: true,
+      personality: 'Slack',
+      attributes: { determination: 6, leadership: 16 },
+    }),
+    makePlayer({
+      id: 'y-1',
+      uid: 103,
+      name: 'Prospect One',
+      position: 'DC',
+      age: 18,
+      ability: 2.0,
+      potential: 4.5,
+      status: 'Youth',
+      personality: 'Balanced',
+      attributes: { determination: 9, leadership: 6 },
+    }),
+    makePlayer({
+      id: 'y-2',
+      uid: 104,
+      name: 'Prospect Two',
+      position: 'MC',
+      age: 19,
+      ability: 2.0,
+      potential: 4.5,
+      status: 'Youth',
+      personality: 'Fickle',
+      attributes: { determination: 8, leadership: 6 },
+    }),
+    makePlayer({
+      id: 'y-3',
+      uid: 105,
+      name: 'Prospect Three',
+      position: 'MC',
+      age: 18,
+      ability: 2.0,
+      potential: 4.5,
+      status: 'Youth',
+      personality: 'Balanced',
+      attributes: { determination: 10, leadership: 5 },
+    }),
+  ];
+}
+
+describe('R605: Influence vs Personality Map & Sign a Mentor UI', () => {
+  let harness: ComponentTestHarness;
+
+  beforeEach(() => {
+    harness = createComponentTestHarness();
+    window.localStorage.clear();
+  });
+
+  afterEach(() => {
+    harness.cleanup();
+  });
+
+  test('renders Influence vs Personality Map with zones, group chips, player inspector, and Ranked List toggle', () => {
+    const squad = makeTestSquad();
+    const { container } = render(
+      <CurrencyProvider currencySymbol="£">
+        <WorkspaceSessionProvider clubKey="club:test-fc" isDemoMode={false} sessionResetNonce={0}>
+          <MentoringOptimizerCard
+            players={squad}
+            recruitmentTargets={[]}
+            finances={SAMPLE_FINANCES}
+            trackedTargets={[]}
+          />
+        </WorkspaceSessionProvider>
+      </CurrencyProvider>,
+    );
+
+    assert.ok(screen.getByText('Influence vs Personality Map'));
+    assert.ok(screen.getAllByText('Good Mentors').length >= 1);
+    assert.ok(screen.getAllByText('High-Influence Risk').length >= 1);
+
+    // Mentee-to-mentor SVG link exists
+    const linkLines = container.querySelectorAll('[data-link-group]');
+    assert.ok(linkLines.length >= 1);
+
+    // Click a player dot to inspect
+    const riskDot = container.querySelector('[data-player-dot="m-risk"]');
+    assert.ok(riskDot);
+    act(() => {
+      fireEvent.click(riskDot);
+    });
+    const inspector = screen.getByTestId('influence-map-inspector');
+    assert.ok(inspector.textContent?.includes('Risky Veteran'));
+    assert.ok(inspector.textContent?.includes('Slack'));
+
+    // Keyboard activation on another dot
+    const captainDot = container.querySelector('[data-player-dot="m-1"]');
+    assert.ok(captainDot);
+    act(() => {
+      fireEvent.keyDown(captainDot, { key: 'Enter' });
+    });
+    assert.ok(
+      screen.getByTestId('influence-map-inspector').textContent?.includes('Captain Leader'),
+    );
+
+    // Click a group filter chip to isolate that group
+    const groupBar = screen.getByRole('group', {
+      name: /Filter influence map by mentoring group/i,
+    });
+    const groupButtons = Array.from(groupBar.querySelectorAll('button')) as HTMLButtonElement[];
+    assert.ok(groupButtons.length >= 2);
+    const firstGroupBtn = groupButtons[1]!;
+    act(() => {
+      fireEvent.click(firstGroupBtn);
+    });
+    assert.equal(firstGroupBtn.getAttribute('aria-pressed'), 'true');
+    assert.equal(riskDot.getAttribute('data-dimmed'), 'true');
+
+    // Toggle back to All groups
+    act(() => {
+      fireEvent.click(groupButtons[0]!);
+    });
+    assert.equal(riskDot.getAttribute('data-dimmed'), 'false');
+
+    // Switch to accessible Ranked List table view
+    const rankedBtn = screen.getByRole('tab', { name: /Ranked List/i });
+    act(() => {
+      fireEvent.click(rankedBtn);
+    });
+    const table = screen.getByRole('table');
+    assert.ok(table.textContent?.includes('Captain Leader'));
+    assert.ok(table.textContent?.includes('Risky Veteran'));
+  });
+
+  test('renders Sign a Mentor panel with budget filters, Best Value badge, Track Target, Ask Analyst, and empty states', () => {
+    const squad = makeTestSquad();
+    const targets: RecruitmentTarget[] = [
+      makeTarget({
+        uid: 8001,
+        name: 'Top Paid Mentor',
+        primaryPosition: 'MC',
+        age: 29,
+        personality: 'Model Citizen',
+        transferValue: 2_000_000,
+        demandedWageEur: 20_000,
+        attributes: { determination: 19, leadership: 18 },
+      }),
+      makeTarget({
+        uid: 8002,
+        name: 'Free Agent Mentor',
+        primaryPosition: 'MC',
+        age: 31,
+        currentClub: 'Free Agent',
+        isFreeAgent: true,
+        personality: 'Model Professional',
+        transferValue: 0,
+        demandedWageEur: 7_000,
+        attributes: { determination: 18, leadership: 17 },
+      }),
+    ];
+
+    const trackedCalls: RecruitmentTarget[] = [];
+    const analystPrompts: string[] = [];
+
+    const { rerender } = render(
+      <CurrencyProvider currencySymbol="£">
+        <WorkspaceSessionProvider clubKey="club:test-fc" isDemoMode={false} sessionResetNonce={0}>
+          <MentoringOptimizerCard
+            players={squad}
+            recruitmentTargets={targets}
+            finances={SAMPLE_FINANCES}
+            trackedTargets={[]}
+            onToggleTrackTarget={(t) => trackedCalls.push(t)}
+            onAskAnalyst={(p) => analystPrompts.push(p)}
+          />
+        </WorkspaceSessionProvider>
+      </CurrencyProvider>,
+    );
+
+    assert.ok(screen.getByText('Sign a Mentor'));
+
+    // Filters initialized from finances (2.5M transfer budget, 40k wage headroom, default age 34)
+    const maxFeeInput = screen.getByLabelText('Maximum transfer fee') as HTMLInputElement;
+    const maxWageInput = screen.getByLabelText('Maximum weekly wage') as HTMLInputElement;
+    const maxAgeInput = screen.getByLabelText('Maximum mentor age') as HTMLInputElement;
+    assert.equal(maxFeeInput.value, '2500000');
+    assert.equal(maxWageInput.value, '40000');
+    assert.equal(maxAgeInput.value, '34');
+
+    // Candidate cards + Best Value badge rendered
+    const cards = screen.getAllByTestId('mentor-market-card');
+    assert.equal(cards.length, 2);
+    assert.ok(screen.getByText('Best Value'));
+    assert.ok(screen.getByText('Free Agent Mentor'));
+
+    // Track Target triggers callback
+    const trackButtons = screen.getAllByRole('button', { name: /Track Target/i });
+    act(() => {
+      fireEvent.click(trackButtons[0]!);
+    });
+    assert.equal(trackedCalls.length, 1);
+
+    // Rerender with target tracked -> shows Tracking state
+    rerender(
+      <CurrencyProvider currencySymbol="£">
+        <WorkspaceSessionProvider clubKey="club:test-fc" isDemoMode={false} sessionResetNonce={0}>
+          <MentoringOptimizerCard
+            players={squad}
+            recruitmentTargets={targets}
+            finances={SAMPLE_FINANCES}
+            trackedTargets={[trackedCalls[0]!]}
+            onToggleTrackTarget={(t) => trackedCalls.push(t)}
+            onAskAnalyst={(p) => analystPrompts.push(p)}
+          />
+        </WorkspaceSessionProvider>
+      </CurrencyProvider>,
+    );
+    assert.ok(screen.getAllByRole('button', { name: /Tracking/i }).length >= 1);
+
+    // Ask Analyst on candidate card
+    const firstCard = screen.getAllByTestId('mentor-market-card')[0]!;
+    const cardButtons = Array.from(firstCard.querySelectorAll('button')) as HTMLButtonElement[];
+    const cardAskBtn = cardButtons.find((b) => b.textContent?.includes('Ask Analyst'));
+    assert.ok(cardAskBtn);
+    act(() => {
+      fireEvent.click(cardAskBtn);
+    });
+    assert.equal(analystPrompts.length, 1);
+    assert.ok(analystPrompts[0]?.includes('mentoring'));
+
+    // Tightening maxAge to 25 triggers filtered empty state + Clear filters restores results
+    act(() => {
+      fireEvent.change(maxAgeInput, { target: { value: '25' } });
+    });
+    assert.ok(
+      screen.getByText(/No external mentors improve the current plan within these filters/i),
+    );
+
+    const clearBtns = screen.getAllByRole('button', { name: /Clear filters|Reset filters/i });
+    act(() => {
+      fireEvent.click(clearBtns[0]!);
+    });
+    assert.equal(screen.getAllByTestId('mentor-market-card').length, 2);
+
+    // Empty state when all targets lack personality & Determination
+    rerender(
+      <CurrencyProvider currencySymbol="£">
+        <WorkspaceSessionProvider clubKey="club:test-fc" isDemoMode={false} sessionResetNonce={0}>
+          <MentoringOptimizerCard
+            players={squad}
+            recruitmentTargets={[
+              makeTarget({
+                uid: 8099,
+                name: 'Unscouted Target',
+                personality: '',
+                attributes: {},
+              }),
+            ]}
+            finances={SAMPLE_FINANCES}
+            trackedTargets={[]}
+          />
+        </WorkspaceSessionProvider>
+      </CurrencyProvider>,
+    );
+    assert.ok(screen.getByText(/Imported targets lack visible personality & Determination/i));
+
+    // Empty state when no targets loaded at all
+    rerender(
+      <CurrencyProvider currencySymbol="£">
+        <WorkspaceSessionProvider clubKey="club:test-fc" isDemoMode={false} sessionResetNonce={0}>
+          <MentoringOptimizerCard
+            players={squad}
+            recruitmentTargets={[]}
+            finances={SAMPLE_FINANCES}
+            trackedTargets={[]}
+          />
+        </WorkspaceSessionProvider>
+      </CurrencyProvider>,
+    );
+    assert.ok(screen.getByText(/No external targets loaded/i));
+  });
+
+  test('SquadTrainingView threads recruitmentTargets, finances, trackedTargets, and onToggleTrackTarget into MentoringOptimizerCard', () => {
+    const squad = makeTestSquad();
+    const target = makeTarget({
+      uid: 8100,
+      name: 'Threaded Mentor',
+      primaryPosition: 'MC',
+      age: 30,
+      transferValue: 500_000,
+      demandedWageEur: 12_000,
+      personality: 'Model Citizen',
+      attributes: { determination: 18, leadership: 17 },
+    });
+    const tracked: RecruitmentTarget[] = [];
+
+    render(
+      <CurrencyProvider currencySymbol="£">
+        <WorkspaceSessionProvider clubKey="club:test-fc" isDemoMode={false} sessionResetNonce={0}>
+          <SquadTrainingView
+            players={squad}
+            upcomingFixtures={[]}
+            saveDate="2026-09-01"
+            recruitmentTargets={[target]}
+            finances={SAMPLE_FINANCES}
+            trackedTargets={[]}
+            onToggleTrackTarget={(t) => tracked.push(t)}
+          />
+        </WorkspaceSessionProvider>
+      </CurrencyProvider>,
+    );
+
+    assert.ok(screen.getByText('Influence vs Personality Map'));
+    assert.ok(screen.getByText('Threaded Mentor'));
+
+    const trackBtn = screen.getByRole('button', { name: /Track Target/i });
+    act(() => {
+      fireEvent.click(trackBtn);
+    });
+    assert.equal(tracked.length, 1);
+    assert.equal(tracked[0]?.name, 'Threaded Mentor');
+  });
+});

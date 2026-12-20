@@ -25,6 +25,8 @@ import {
   Users,
 } from 'lucide-react';
 import type { PlayerRecord } from '../types/fm27';
+import type { RecruitmentTarget } from '../types/fmSave';
+import type { ClubFinancialInput } from '../utils/transferAudit';
 import {
   buildMentoringOptimizationPlan,
   evaluateGroupHealth,
@@ -39,6 +41,9 @@ import {
   type MentoringMemberSlot,
   type RecommendedMentoringGroup,
 } from '../utils/mentoringOptimizer';
+import { buildSquadInfluenceMapData } from '../utils/mentoringMapAndMarket';
+import { MentoringInfluenceMap } from './MentoringInfluenceMap';
+import { MentoringMarketFinder } from './MentoringMarketFinder';
 import { formatStarRating, MISSING_VALUE } from '../utils/formatting';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
 import { emitFeedback, emitStorageQuotaWarning, feedback } from '../utils/feedbackBus';
@@ -61,6 +66,10 @@ import { subscribeCrossTabStore } from '../services/crossTabSync';
 export interface MentoringOptimizerCardProps {
   players: PlayerRecord[];
   existingGroups?: DecodedMentoringGroup[];
+  recruitmentTargets?: RecruitmentTarget[];
+  finances?: ClubFinancialInput | null;
+  trackedTargets?: RecruitmentTarget[];
+  onToggleTrackTarget?: (target: RecruitmentTarget) => void;
   clubName?: string;
   saveDate?: string;
   snapshotResetNonce?: number;
@@ -159,6 +168,7 @@ const EXISTING_GROUP_AUDIT_BADGES: Record<
 };
 
 const EMPTY_EXISTING_GROUPS: DecodedMentoringGroup[] = [];
+const EMPTY_RECRUITMENT_TARGETS: RecruitmentTarget[] = [];
 
 const LIFECYCLE_ALERT_LABELS: Record<MentoringLifecycleAlertKind, string> = {
   mentor_succession: 'Mentor Succession',
@@ -186,6 +196,10 @@ function getGroupDetRange(
 export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
   players,
   existingGroups = EMPTY_EXISTING_GROUPS,
+  recruitmentTargets = EMPTY_RECRUITMENT_TARGETS,
+  finances = null,
+  trackedTargets = EMPTY_RECRUITMENT_TARGETS,
+  onToggleTrackTarget,
   clubName,
   saveDate,
   snapshotResetNonce = 0,
@@ -327,6 +341,20 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
       };
     });
   }, [draftGroups, playerById]);
+
+  const influenceMapData = useMemo(
+    () =>
+      buildSquadInfluenceMapData(
+        players,
+        draftGroups.map((group, idx) => ({
+          id: group.id,
+          label: group.label.trim() || `Group ${idx + 1}`,
+          mentorIds: group.mentorIds,
+          menteeIds: group.menteeIds,
+        })),
+      ),
+    [players, draftGroups],
+  );
 
   const unassignedEligiblePlayers = useMemo(() => {
     const assignedIds = new Set<string>();
@@ -862,7 +890,28 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
       )}
 
       {hasDetails && (
-        <div className={`${expandedOnMobile ? 'space-y-3' : 'hidden md:block space-y-3'}`}>
+        <div className={`${expandedOnMobile ? 'space-y-4' : 'hidden md:block space-y-4'}`}>
+          {/* 0. Two-Column Influence vs Personality Map + Sign a Mentor Market Finder (R605) */}
+          {players.length > 0 && (
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3 sm:p-4">
+              <div className="xl:col-span-7 min-w-0">
+                <MentoringInfluenceMap data={influenceMapData} />
+              </div>
+              <div className="xl:col-span-5 min-w-0 xl:border-l xl:border-slate-200 dark:xl:border-slate-800 xl:pl-4 pt-3 xl:pt-0 border-t xl:border-t-0 border-slate-200 dark:border-slate-800">
+                <MentoringMarketFinder
+                  players={players}
+                  recruitmentTargets={recruitmentTargets}
+                  existingGroups={existingGroups}
+                  finances={finances}
+                  saveDate={saveDate}
+                  trackedTargets={trackedTargets}
+                  onToggleTrackTarget={onToggleTrackTarget}
+                  onAskAnalyst={onAskAnalyst}
+                />
+              </div>
+            </div>
+          )}
+
           {/* 1. Bad Influences to Keep Out */}
           {plan.badInfluences.length > 0 && (
             <div className="rounded-lg border border-rose-500/35 bg-rose-500/10 p-3 space-y-2">

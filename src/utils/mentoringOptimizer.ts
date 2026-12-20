@@ -1441,3 +1441,25 @@ export function formatMentoringPlanChecklist(
 
   return lines.join('\n');
 }
+
+export {
+  BEST_VALUE_MIN_GAIN_RATIO,
+  buildSquadInfluenceMapData,
+  classifyInfluenceTier,
+  computeDressingRoomInfluence,
+  DEFAULT_MENTOR_MARKET_MAX_AGE,
+  findMentorMarketSignings,
+  INFLUENCE_MAP_MIDPOINT,
+  MAX_MARKET_SIMULATION_CANDIDATES,
+  MAX_MENTOR_MARKET_RESULTS,
+  type DressingRoomInfluenceTier,
+  type InfluenceMapQuadrant,
+  type MentorMarketFilterOptions,
+  type MentorMarketSearchResult,
+  type MentorMarketSigningCandidate,
+  type SquadInfluenceMapData,
+  type SquadInfluenceMapGroupChip,
+  type SquadInfluenceMapGroupInput,
+  type SquadInfluenceMapLink,
+  type SquadInfluenceMapPoint,
+} from './mentoringMapAndMarket';
