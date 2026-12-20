@@ -2299,7 +2299,7 @@ test('R576: savePersistedFmState persists explicit null importedTrainingSchedule
   }
 });
 
-test('R623: preserveExistingHydratedSave skips FM27_HYDRATED_SAVE_KEY deletion and keeps localStorageCompacted=true, while force=true still deletes it', async () => {
+test('R624: preserveExistingHydratedSave skips FM27_HYDRATED_SAVE_KEY deletion and keeps localStorageCompacted=true, while force=true still deletes it', async () => {
   const prevWindow = (globalThis as { window?: unknown }).window;
   const localMap = new Map<string, string>();
   const idbStore = new Map<string, unknown>();
@@ -2452,7 +2452,7 @@ test('R623: preserveExistingHydratedSave skips FM27_HYDRATED_SAVE_KEY deletion a
   }
 });
 
-test('R623: overlapping useCompactShellOnly hydrated writes finalize superseded commits, stay strictly monotonic, preserve cross-tab conflicts on failure, and abort on clear', async () => {
+test('R624: overlapping useCompactShellOnly hydrated writes finalize superseded commits, stay strictly monotonic, preserve cross-tab conflicts on failure, and abort on clear', async () => {
   const prevWindow = (globalThis as { window?: unknown }).window;
   const prevBc = (globalThis as { BroadcastChannel?: unknown }).BroadcastChannel;
   const localMap = new Map<string, string>();

@@ -3675,7 +3675,7 @@ test('R577: resumeAutosave({ flush: true }) schedules and persists the current s
   }
 });
 
-test('R623: early cold-start edit over a compacted shell merges idbSaved.hydratedFmSave without skipping autosave, survives immediate pagehide, and clears fallback on reset/cancel/reload', async () => {
+test('R624: early cold-start edit over a compacted shell merges idbSaved.hydratedFmSave without skipping autosave, survives immediate pagehide, and clears fallback on reset/cancel/reload', async () => {
   type EffectEntry = {
     effect: () => void | (() => void);
     deps: readonly unknown[] | null;
@@ -4043,7 +4043,7 @@ test('R623: early cold-start edit over a compacted shell merges idbSaved.hydrate
   }
 });
 
-test('R623: overlapping single-tab hydrated flushes with deferred IndexedDB commits succeed without false newer_revision conflicts and preserve real cross-tab conflict detection', async () => {
+test('R624: overlapping single-tab hydrated flushes with deferred IndexedDB commits succeed without false newer_revision conflicts and preserve real cross-tab conflict detection', async () => {
   type EffectEntry = {
     effect: () => void | (() => void);
     deps: readonly unknown[] | null;

@@ -1320,7 +1320,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                 isLoadingSampleClub={isLoadingSampleClub}
                 isColdStartHydrated={isColdStartHydrated}
                 icon={<Trophy className="h-5 w-5" />}
-                headingLevel={3}
+                headingLevel={2}
               />
             </div>
           ) : filteredMatches.length === 0 ? (
