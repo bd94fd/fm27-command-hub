@@ -34,12 +34,20 @@ import { redactSensitiveText } from './src/utils/errorRedaction.ts';
 
 dotenv.config();
 
+export interface ViteMiddlewareServerLike {
+  middlewares: express.RequestHandler;
+}
+
 export interface CreateAppOptions {
   config?: ServerConfig;
   geminiService?: GeminiService;
   sentryRuntime?: ServerSentryRuntime;
   serveFrontend?: boolean;
   distPath?: string;
+  loadViteServer?: (options: {
+    server: { middlewareMode: true };
+    appType: 'spa';
+  }) => Promise<ViteMiddlewareServerLike>;
 }
 
 export interface ApiErrorLike {
@@ -252,7 +260,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
 
   if (options.serveFrontend !== false) {
     if (config.nodeEnv !== 'production') {
-      const { createServer: createViteServer } = await import('vite');
+      const createViteServer = options.loadViteServer ?? (await import('vite')).createServer;
       const vite = await createViteServer({
         server: { middlewareMode: true },
         appType: 'spa',

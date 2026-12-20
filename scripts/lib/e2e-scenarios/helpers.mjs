@@ -125,8 +125,13 @@ export async function seedAndReload(client, seedJson, label = 'seeded campaign h
   await client.evaluate(
     `localStorage.setItem(${JSON.stringify(STATE_KEY)}, ${JSON.stringify(seedJson)}); true;`,
   );
+  await reloadAndWaitHydrated(client, label);
+}
+
+export async function reloadAndWaitHydrated(client, label = 'seeded campaign reload hydration') {
+  await client.evaluate(`window.__fm27ReloadPending = true; true;`).catch(() => null);
   await client.send('Page.reload', { ignoreCache: true });
-  await client.waitFor(SEEDED_HYDRATED_EXPR, {
+  await client.waitFor(`!window.__fm27ReloadPending && Boolean(${SEEDED_HYDRATED_EXPR})`, {
     timeout: 20000,
     interval: 200,
     label,

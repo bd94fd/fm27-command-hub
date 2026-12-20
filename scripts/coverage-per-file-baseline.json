@@ -1,12 +1,4 @@
 {
   "description": "R513 per-file minimum line coverage ratchet manifest. Legacy files below their tier perFileMinLines floor are pinned to their recorded baseline; regressions below baseline fail, and files reaching their tier floor must be removed to lock in the improvement.",
-  "files": {
-    "src/components/PlayVsInstructionsCard.tsx": 67,
-    "src/components/charts/PressingLeadersCard.tsx": 65,
-    "src/components/squad/SquadFilterDrawer.tsx": 52,
-    "src/components/squad/SquadListFooter.tsx": 44,
-    "src/components/squad/SquadStatsNotice.tsx": 46,
-    "src/components/squad/SquadSummaryStrip.tsx": 61,
-    "src/components/squad/squadBadges.tsx": 44
-  }
+  "files": {}
 }

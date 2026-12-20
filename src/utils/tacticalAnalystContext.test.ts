@@ -4450,3 +4450,685 @@ test('R553: buildLiveTacticalAnalystContext isolates Demo Mode playbooks in empt
     }
   }
 });
+
+test('R588: assemblePriorityBudgetedContext exercises all six compaction steps and final [Context trimmed] fallback', () => {
+  const cases: ReadonlyArray<{
+    name: string;
+    maxChars: number;
+    blocks: PriorityContextBlock[];
+    verify: (out: string) => void;
+  }> = [
+    {
+      name: 'Step 1a: P3 renderToFit fits dynamically when avail > 180',
+      maxChars: 260,
+      blocks: [
+        { id: 'p0', tier: 'P0', fullText: 'P0-CORE-BLOCK' },
+        {
+          id: 'p3-fit',
+          tier: 'P3',
+          fullText: 'X'.repeat(400),
+          renderToFit: (avail) => `FITTED-P3(${avail})`,
+        },
+      ],
+      verify: (out) => {
+        assert.ok(out.includes('P0-CORE-BLOCK'));
+        assert.match(out, /FITTED-P3\(\d+\)/);
+        assert.ok(out.length <= 260);
+      },
+    },
+    {
+      name: 'Step 1b: P3 renderToFit returning empty string drops P3 block',
+      maxChars: 260,
+      blocks: [
+        { id: 'p0', tier: 'P0', fullText: 'P0-CORE-BLOCK' },
+        {
+          id: 'p3-empty',
+          tier: 'P3',
+          fullText: 'X'.repeat(400),
+          renderToFit: () => '',
+        },
+      ],
+      verify: (out) => {
+        assert.equal(out, 'P0-CORE-BLOCK');
+      },
+    },
+    {
+      name: 'Step 1c: P3 compactText used when avail <= 180 and compact fits',
+      maxChars: 120,
+      blocks: [
+        { id: 'p0', tier: 'P0', fullText: 'P0-CORE-BLOCK' },
+        {
+          id: 'p3-compact',
+          tier: 'P3',
+          fullText: 'P3-FULL-' + 'A'.repeat(180),
+          compactText: 'P3-COMPACT',
+        },
+      ],
+      verify: (out) => {
+        assert.ok(out.includes('P0-CORE-BLOCK'));
+        assert.ok(out.includes('P3-COMPACT'));
+        assert.ok(!out.includes('P3-FULL-'));
+      },
+    },
+    {
+      name: 'Step 1d + Step 2: P3 dropped, P2 compacted when compact fits',
+      maxChars: 90,
+      blocks: [
+        { id: 'p0', tier: 'P0', fullText: 'P0-CORE-BLOCK' },
+        {
+          id: 'p2-item',
+          tier: 'P2',
+          fullText: 'P2-FULL-' + 'B'.repeat(120),
+          compactText: 'P2-COMPACT',
+        },
+        {
+          id: 'p3-drop',
+          tier: 'P3',
+          fullText: 'P3-FULL-' + 'C'.repeat(120),
+          compactText: 'P3-TOO-LONG-' + 'D'.repeat(100),
+        },
+      ],
+      verify: (out) => {
+        assert.ok(out.includes('P0-CORE-BLOCK'));
+        assert.ok(out.includes('P2-COMPACT'));
+        assert.ok(!out.includes('P3-'));
+      },
+    },
+    {
+      name: 'Step 2b + Step 3: P2 dropped and P1 compacted',
+      maxChars: 80,
+      blocks: [
+        { id: 'p0', tier: 'P0', fullText: 'P0-CORE-BLOCK' },
+        {
+          id: 'p1-item',
+          tier: 'P1',
+          fullText: 'P1-FULL-' + 'E'.repeat(100),
+          compactText: 'P1-COMPACT',
+        },
+        {
+          id: 'p2-drop',
+          tier: 'P2',
+          fullText: 'P2-FULL-' + 'F'.repeat(100),
+        },
+      ],
+      verify: (out) => {
+        assert.ok(out.includes('P0-CORE-BLOCK'));
+        assert.ok(out.includes('P1-COMPACT'));
+        assert.ok(!out.includes('P2-'));
+      },
+    },
+    {
+      name: 'Step 4: P0 renderToFit dynamically resizes to fit budget',
+      maxChars: 70,
+      blocks: [
+        { id: 'p0-static', tier: 'P0', fullText: 'P0-STATIC' },
+        {
+          id: 'p0-dyn',
+          tier: 'P0',
+          fullText: 'P0-DYN-' + 'G'.repeat(120),
+          renderToFit: (avail) => `P0-FIT(${avail})`,
+        },
+        { id: 'p1-keep', tier: 'P1', fullText: 'P1-KEEP' },
+      ],
+      verify: (out) => {
+        assert.ok(out.includes('P0-STATIC'));
+        assert.match(out, /P0-FIT\(\d+\)/);
+        assert.ok(out.includes('P1-KEEP'));
+        assert.ok(out.length <= 70);
+      },
+    },
+    {
+      name: 'Step 5: P0 compactText applied when still over budget after Step 4',
+      maxChars: 65,
+      blocks: [
+        {
+          id: 'p0-comp',
+          tier: 'P0',
+          fullText: 'P0-VERBOSE-' + 'H'.repeat(90),
+          compactText: 'P0-SHORT',
+        },
+        { id: 'p1-keep', tier: 'P1', fullText: 'P1-KEEP' },
+      ],
+      verify: (out) => {
+        assert.ok(out.includes('P0-SHORT'));
+        assert.ok(out.includes('P1-KEEP'));
+        assert.ok(!out.includes('P0-VERBOSE-'));
+      },
+    },
+    {
+      name: 'Step 6: Last-resort P1 drop when dense P0 still exceeds budget',
+      maxChars: 55,
+      blocks: [
+        { id: 'p0-dense', tier: 'P0', fullText: 'P0-DENSE-' + 'J'.repeat(35) },
+        { id: 'p1-drop', tier: 'P1', fullText: 'P1-DROP-' + 'K'.repeat(30) },
+      ],
+      verify: (out) => {
+        assert.ok(out.includes('P0-DENSE-'));
+        assert.ok(!out.includes('P1-DROP-'));
+        assert.ok(out.length <= 55);
+      },
+    },
+    {
+      name: 'Final trim fallback: appends [Context trimmed] when stripped P0 still exceeds maxChars',
+      maxChars: 45,
+      blocks: [{ id: 'p0-huge', tier: 'P0', fullText: 'P0-HUGE-' + 'Z'.repeat(200) }],
+      verify: (out) => {
+        assert.ok(out.endsWith('\n[Context trimmed]'));
+        assert.ok(out.length <= 45);
+      },
+    },
+  ];
+
+  for (const tc of cases) {
+    const result = assemblePriorityBudgetedContext(tc.blocks, tc.maxChars);
+    tc.verify(result);
+  }
+});
+
+test('R588: formats sponsorship edge cases and verified open manager vacancies with rep deltas and budgets', () => {
+  const ctx = buildLiveTacticalAnalystContext({
+    clubName: 'KVV Zelzate',
+    managerName: 'Bobby Dean',
+    saveDate: '15/09/2027',
+    nextFixture: '--',
+    leagueStandingSub: '--',
+    wageSpend: '--',
+    balance: '--',
+    players: [],
+    matches: [],
+    hydratedFmSave: {
+      decodedPayload: {
+        meta: { clubReputation: 3200 },
+        sponsorships: [
+          {
+            club_name: 'KVV Zelzate',
+            annual_value: 150000,
+            end: '2030-06-30',
+            dates_reordered: true,
+          },
+          {
+            club_name: 'KVV Zelzate',
+            annual_value: 50000,
+            end: '',
+            dates_reordered: false,
+          },
+        ],
+        jobVacancies: [
+          {
+            club_name: 'RSC Anderlecht',
+            verified_open_manager: true,
+            club_reputation: 6500,
+            transfer_budget: 12_500_000,
+          },
+          {
+            club_name: 'KSC Lokeren',
+            role_code: 16,
+            team_slot: 0,
+            club_reputation: 2800,
+          },
+          {
+            club_name: 'Mystery FC',
+            verified_open_manager: true,
+          },
+        ],
+      },
+    } as never,
+  });
+
+  assert.ok(ctx.includes('£150K/yr (to 2030-06-30) (dates reordered)'));
+  assert.ok(ctx.includes('£50K/yr'));
+  assert.ok(ctx.includes('Open Manager Jobs: 3 verified'));
+  assert.ok(ctx.includes('RSC Anderlecht Rep 6500 (+3300) Bud £12.5M'));
+  assert.ok(ctx.includes('KSC Lokeren Rep 2800 (-400)'));
+  assert.ok(ctx.includes('Mystery FC'));
+});
+
+test('R588: handles non-zero saved tactic slot index fallbacks without leaking slot 0 tactic', () => {
+  const slot0Fallback = {
+    tacticName: 'Slot 1 Fallback Tactic',
+    inPossessionFormation: '4-3-3 DM Wide',
+    outOfPossessionFormation: '4-5-1',
+    mentality: 'Positive',
+    styleName: 'Gegenpress',
+    tacticalEffectivenessScore: 82,
+    teamInstructions: { inPossession: [], inTransition: [], outOfPossession: [] },
+    starters: [],
+    substitutes: [],
+    tacticalEffectivenessNotes: [],
+  };
+
+  // 1. selectedSavedTacticIndex: 1 with unbuildable slot 2 must NOT fall back to slot 0 lastMatchTactic
+  const slot2NoFallbackCtx = buildLiveTacticalAnalystContext({
+    clubName: 'KVV Zelzate',
+    managerName: 'Bobby Dean',
+    saveDate: '15/09/2027',
+    nextFixture: '--',
+    leagueStandingSub: '--',
+    wageSpend: '--',
+    balance: '--',
+    players: samplePlayers,
+    matches: [],
+    selectedSavedTacticIndex: 1,
+    hydratedFmSave: {
+      lastMatchTactic: slot0Fallback,
+      decodedPayload: {
+        tactics: [{ name: 'Tactic 1' }, { name: 'Tactic 2' }],
+      },
+    } as never,
+  });
+  assert.equal(slot2NoFallbackCtx.includes('Slot 1 Fallback Tactic'), false);
+
+  // 2. selectedSavedTacticIndex: 0 with unbuildable slot 1 DOES fall back to hydratedFmSave.lastMatchTactic and prints [Slot 1/2]
+  const slot1FallbackCtx = buildLiveTacticalAnalystContext({
+    clubName: 'KVV Zelzate',
+    managerName: 'Bobby Dean',
+    saveDate: '15/09/2027',
+    nextFixture: '--',
+    leagueStandingSub: '--',
+    wageSpend: '--',
+    balance: '--',
+    players: samplePlayers,
+    matches: [],
+    selectedSavedTacticIndex: 0,
+    hydratedFmSave: {
+      lastMatchTactic: slot0Fallback,
+      decodedPayload: {
+        tactics: [{ name: 'Tactic 1' }, { name: 'Tactic 2' }],
+      },
+    } as never,
+  });
+  assert.ok(
+    slot1FallbackCtx.includes('[Slot 1/2]') &&
+      (slot1FallbackCtx.includes('Slot 1 Fallback Tactic') ||
+        slot1FallbackCtx.includes('Tactic 1')),
+  );
+});
+
+test('R588: formats War Room XI for non-4-3-3 shape, rotated B-team compact lines, and decoded-save staff with secondaryJob/jobRatings/scoutingKnowledge', () => {
+  const positions = ['GK', 'DR', 'DC', 'DC', 'DL', 'DM', 'DM', 'AMR', 'AMC', 'AML', 'ST'];
+  const full22: PlayerRecord[] = [0, 1].flatMap((tier) =>
+    positions.map((pos, idx) => ({
+      ...samplePlayers[1],
+      id: `p-${tier}-${idx}`,
+      number: tier * 20 + idx + 1,
+      name: `${tier === 0 ? 'First' : 'Backup'} ${pos} ${idx}`,
+      position: pos,
+      positionRatings: { [pos]: tier === 0 ? 20 : 16 },
+      condition: tier === 0 && idx === 0 ? undefined : 95,
+      ability: tier === 0 ? 4.0 : 3.0,
+      potential: 4.0,
+    })),
+  );
+
+  const ctx = buildLiveTacticalAnalystContext({
+    clubName: 'KVV Zelzate',
+    managerName: 'Bobby Dean',
+    saveDate: '15/09/2027',
+    nextFixture: '18/09/2027 vs KAA Gent (H)',
+    leagueStandingSub: '2nd',
+    wageSpend: '£12K/wk',
+    balance: '£250K',
+    players: full22,
+    matches: sampleMatches,
+    activeShape: '4-2-3-1 DM AM Wide',
+    staff: [],
+    hydratedFmSave: {
+      decodedPayload: {
+        staff: [
+          {
+            uid: 801,
+            name: 'Pieter Scout',
+            role: 'Chief Scout',
+            age: 44,
+            nation: 'BEL',
+            wagePw: 650,
+            expires: '30/11/2027',
+            secondaryJob: 'Recruitment Analyst',
+            jobRatings: { scout: 19, analyst: 15 },
+            scoutingKnowledge: [
+              { nation: 'Belgium', knowledgePct: 100 },
+              { nation: 'Netherlands', knowledgePct: 80 },
+            ],
+          },
+          {
+            uid: 802,
+            name: '',
+            role: '',
+            age: null,
+            nation: null,
+            wagePw: null,
+            expires: null,
+            secondaryJob: null,
+            jobRatings: null,
+            scoutingKnowledge: null,
+          },
+        ],
+      },
+    } as never,
+  });
+
+  // Non-4-3-3 War Room XI header, CB Lock, and condition fallback C?%
+  assert.ok(ctx.includes('=== WAR ROOM COMPUTED 4-2-3-1 DM AM Wide STARTING XI ==='));
+  assert.match(ctx, /CB Lock: First DC [23] \+ First DC [23]/);
+  assert.ok(ctx.includes('C?%'));
+
+  // 100%-Fit Best XI + Rotated B-Team compact line
+  assert.ok(ctx.includes('=== 100%-FIT FULL-STRENGTH BEST XI (4-2-3-1 DM AM Wide) ==='));
+  assert.ok(ctx.includes('B-Team:'));
+  assert.ok(ctx.includes('Backup ST 10'));
+
+  // Decoded-save staff mapping with secondaryJob, jobRatings, and scoutingKnowledge
+  assert.ok(ctx.includes('Pieter Scout:Recruitment Analyst'));
+  assert.ok(ctx.includes('Pieter Scout ('));
+  assert.ok(ctx.includes(PREFERRED_JOB_AFFINITY_CAPTION));
+});
+
+test('R588: covers customSlots, pitchBuilderOverride, mobile compaction, journey report, governance, rival benchmarks, and squad flags', () => {
+  const largeSquad: PlayerRecord[] = Array.from({ length: 30 }, (_, idx) => ({
+    ...samplePlayers[1],
+    id: `p-big-${idx}`,
+    uid: 9000 + idx,
+    number: idx + 1,
+    name:
+      idx === 0
+        ? 'Trial Star'
+        : idx === 1
+          ? 'HGC Ace'
+          : idx === 2
+            ? 'HGN Ace'
+            : `Squad Player ${idx}`,
+    position: idx === 0 ? 'GK' : idx % 3 === 0 ? 'DC' : idx % 3 === 1 ? 'MC' : 'ST',
+    positionRatings: {
+      [idx === 0 ? 'GK' : idx % 3 === 0 ? 'DC' : idx % 3 === 1 ? 'MC' : 'ST']: 18,
+    },
+    onTrial: idx === 0,
+    homeGrownClub: idx === 1,
+    homeGrownNation: idx === 2,
+    activeSuspensions:
+      idx === 1
+        ? [
+            {
+              playerUid: 9001,
+              playerName: 'HGC Ace',
+              competitionName: '1e Nationale VV',
+              scope: 'league',
+              reason: 'Red Card',
+              matchesRemaining: 1,
+            },
+          ]
+        : idx === 2
+          ? [
+              {
+                playerUid: 9002,
+                playerName: 'HGN Ace',
+                competitionName: 'Croky Cup',
+                scope: 'cup',
+                reason: 'Yellow Cards',
+                matchesRemaining: 1,
+              },
+            ]
+          : undefined,
+  }));
+
+  const denseCtx = buildLiveTacticalAnalystContext({
+    clubName: 'KVV Zelzate',
+    managerName: 'Bobby Dean',
+    saveDate: '15/09/2027',
+    nextFixture: '18/09/2027 vs KAA Gent (H)',
+    leagueStandingSub: '2nd',
+    wageSpend: '£12K/wk',
+    balance: '£250K',
+    players: largeSquad,
+    matches: sampleMatches,
+    userQuery: 'Evaluate Squad Player 28 and our tactics',
+    customSlots: [
+      { slotId: 'ST', playerId: 'p-big-2', ipRole: 'Poacher', oopRole: 'Pressing Forward' },
+      { slotId: 'DM', playerId: 'missing-id', ipRole: 'Anchor', oopRole: 'Holding DM' },
+    ],
+    liveGovernance: {
+      managerContract: {
+        available: true,
+        managerName: 'Bobby Dean',
+        expires: '2029-06-30',
+        contractExpiryMonths: 21,
+        wagePw: 1200,
+        jobSecurity: 'Secure',
+      },
+      boardConfidence: { available: true, grade: 'B+', summary: 'Pleased with league form' },
+      supporterConfidence: {
+        available: true,
+        grade: 'A-',
+        summary: 'Thrilled with attacking play',
+      },
+      boardObjectives: [
+        {
+          title: '1e Nationale VV',
+          target: 'Top Half',
+          importance: 'Required',
+          status: 'On Track',
+        },
+      ],
+      clubPromises: [
+        {
+          subject: 'Sign Depth',
+          targetName: 'Right-Back',
+          role: 'Full-Back',
+          position: 'DR',
+          dueDate: '2028-01-31',
+          status: 'Active',
+        },
+        { subject: 'Improve Training', role: 'Coach' },
+        { subject: 'Promote Youth', position: 'MC' },
+      ],
+      playerPromiseAudits: [
+        {
+          playerName: 'HGC Ace',
+          promisedPlayingTime: 'Important Player',
+          actualMinutesSharePct: 35,
+          minutesPlayed: 315,
+          status: 'at_risk',
+        },
+        {
+          playerName: 'HGN Ace',
+          promisedPlayingTime: 'Regular Starter',
+          actualMinutesSharePct: 80,
+          minutesPlayed: 720,
+          status: 'on_track',
+        },
+      ],
+    } as never,
+    liveLastMatchTactic: {
+      tacticName: '4-3-3 Gegenpress',
+      inPossessionFormation: '4-3-3 DM Wide',
+      outOfPossessionFormation: '4-5-1',
+      mentality: 'Positive',
+      styleName: 'Gegenpress',
+      tacticalEffectivenessScore: 84,
+      opponent: 'Royal Knokke FC',
+      matchDate: '15/09/2027',
+      result: 'W',
+      score: '2-1',
+      teamInstructions: {
+        inPossession: ['Shorter Passing'],
+        inTransition: ['Counter-Press'],
+        outOfPossession: ['High Press'],
+      },
+      starters: [
+        {
+          position: 'ST',
+          playerName: 'HGC Ace',
+          inPossessionRole: 'Channel Forward',
+          outOfPossessionRole: 'Centre Forward',
+          ipRoleSource: 'confirmed',
+          oopRoleSource: 'inferred',
+          inPossessionInstructions: ['Roam From Position'],
+          outOfPossessionInstructions: ['Tackle Harder'],
+        },
+        {
+          position: 'MC',
+          playerName: '',
+          inPossessionRole: '',
+          outOfPossessionRole: '',
+          inPossessionInstructions: [],
+          outOfPossessionInstructions: [],
+        },
+      ],
+      substitutes: [
+        { playerName: 'HGN Ace', position: 'MC', lastMatchRating: 7.4 },
+        { playerName: 'Sub Two', position: '' },
+      ],
+      tacticalEffectivenessNotes: ['Compact rest defence maintained'],
+    } as never,
+    latestJourneyReport: {
+      fromDate: '01/09/2027',
+      toDate: '15/09/2027',
+      fromSeason: '2026/27',
+      toSeason: '2027/28',
+      sameSeason: false,
+      timeline: [{}, {}],
+      baseDiff: {
+        kpiDeltas: {
+          toClubWagePayrollWeekly: 12000,
+          toWageMissingCount: 2,
+          toSquadCount: 30,
+          squadCountDelta: 3,
+          toAvgAbility: 3.5,
+          avgAbilityDelta: 0.2,
+          toTotalWagePw: 11500,
+          totalWageDeltaPw: 500,
+          fromBalance: '£200K',
+          toBalance: '£250K',
+        },
+      },
+      improved: [{ title: 'League Points', deltaLabel: '+6 pts' }, { title: 'xG Differential' }],
+      worsened: [
+        { title: 'Squad Fatigue', deltaLabel: '-4% avg' },
+        { title: 'Disciplinary Cards' },
+      ],
+      thingsToNote: [{ title: 'Right-Back Depth', detail: 'Needs rotation next week' }],
+      playerStatDeltas: [
+        { name: 'HGC Ace', goalsDelta: 2, assistsDelta: 1, minutesDelta: 180, ratingTo: 7.45 },
+        { name: 'HGN Ace', goalsDelta: -1, assistsDelta: 0, minutesDelta: -30, ratingTo: null },
+      ],
+    } as never,
+    hydratedFmSave: {
+      competitionRules: {
+        competitionName: '',
+        maxSquadSize: 25,
+        minHomeGrownNation: 6,
+      },
+      divisionBenchmarks: {
+        competitionName: '1e Nationale VV',
+        clubCount: 16,
+        avgReputation: 3000,
+        avgWeeklyWageBill: 15000,
+        topRivals: [
+          { clubName: 'KAA Gent B', reputation: 4500, weeklyWageBill: 25000, avgAge: 21.4 },
+        ],
+      },
+      decodedPayload: {
+        upcomingFixtures: [
+          {
+            dateIso: '2027-09-18',
+            dateDmy: '18/09/2027',
+            competition: '1e Nationale VV',
+            opponent: 'KAA Gent',
+            venue: 'H',
+          },
+        ],
+      },
+    } as never,
+  });
+
+  assert.ok(denseCtx.includes('HGC Ace'));
+  assert.ok(denseCtx.includes('[BANNED]'));
+  assert.ok(denseCtx.includes('[CUP-BAN]'));
+  assert.ok(denseCtx.includes('|HGC'));
+  assert.ok(denseCtx.includes('|HGN'));
+  assert.ok(denseCtx.includes('Squad Player 28'));
+  assert.ok(denseCtx.includes('LAST GAME / ACTIVE SAVE TACTIC BLUEPRINT (4-3-3 Gegenpress)'));
+  assert.ok(denseCtx.includes('SAVE-TO-SAVE JOURNEY REPORT'));
+  assert.ok(denseCtx.length <= MAX_LIVE_ANALYST_CONTEXT_CHARS);
+
+  // Pitch builder override (analyst-only)
+  const overrideCtx = buildLiveTacticalAnalystContext({
+    clubName: 'KVV Zelzate',
+    managerName: 'Bobby Dean',
+    saveDate: '15/09/2027',
+    nextFixture: '--',
+    leagueStandingSub: '--',
+    wageSpend: '--',
+    balance: '--',
+    players: samplePlayers,
+    matches: [],
+    hydratedFmSave: null,
+    activeLineupOverride: {
+      shape: '4-3-3 DM Wide',
+      applyToAnalystOnly: true,
+      slots: [
+        {
+          slotId: 'ST',
+          playerName: 'Nathan Karinda',
+          ipRole: 'Channel Forward',
+          oopRole: 'Centre Forward',
+          condition: undefined,
+        },
+      ],
+    } as never,
+  });
+  assert.ok(
+    overrideCtx.includes('ACTIVE PITCH BUILDER LINEUP OVERRIDE (4-3-3 DM Wide · Analyst-Only)'),
+  );
+  assert.ok(overrideCtx.includes('C?%'));
+});
+
+test('R588: covers buildConversationTranscript, incrementPlayerApps, and applyAnalystPlayerUpdates edge cases', () => {
+  // incrementPlayerApps
+  assert.equal(incrementPlayerApps('5'), '6');
+  assert.equal(incrementPlayerApps('5 (2)'), '6 (2)');
+  assert.equal(incrementPlayerApps(''), '1');
+
+  // buildConversationTranscript with minimal turns
+  const transcript = buildConversationTranscript([
+    { id: 'u1', role: 'user', userText: 'Check tactics' },
+    { id: 'a1', role: 'assistant', analysisMarkdown: 'Looks solid.' },
+  ]);
+  assert.equal(transcript.length, 2);
+  assert.equal(transcript[0].text, 'Check tactics');
+  assert.equal(transcript[1].text, 'Looks solid.');
+
+  // applyAnalystPlayerUpdates edge cases
+  const emptyRes = applyAnalystPlayerUpdates(samplePlayers, []);
+  assert.deepEqual(emptyRes.matchedNames, []);
+  assert.equal(emptyRes.updatedPlayers.length, samplePlayers.length);
+
+  const noPlayersRes = applyAnalystPlayerUpdates(
+    [],
+    [{ name: 'Karinda', goalsAdded: 1, notes: '' }],
+  );
+  assert.deepEqual(noPlayersRes.matchedNames, []);
+
+  const updated = applyAnalystPlayerUpdates(samplePlayers, [
+    {
+      name: 'Nathan Karinda',
+      goalsAdded: 2,
+      assistsAdded: 1,
+      minutesAdded: 90,
+      rating: 8.2,
+      status: 'Starter',
+      ipRole: 'Winger (W)',
+      oopRole: 'Tracking Winger (TW)',
+      notes: 'Brace off the right',
+    },
+    {
+      name: 'Unknown Player',
+      goalsAdded: 1,
+      notes: '',
+    },
+  ]);
+  assert.deepEqual(updated.matchedNames, ['Nathan Karinda']);
+  const karinda = updated.updatedPlayers.find((p) => p.name === 'Nathan Karinda')!;
+  assert.equal(karinda.goals, 5);
+  assert.equal(karinda.assists, 3);
+  assert.equal(karinda.apps, '6');
+});

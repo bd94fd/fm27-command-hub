@@ -74,6 +74,21 @@ describe('Phase 5: Resilient structured JSON extraction & chat alternation', () 
       assert.equal(glitched.value.analysisMarkdown, 'Line 1\nLine 2');
       assert.deepEqual(glitched.value.immediateClicks, ['Switch AMR to Tracking Winger OOP']);
     }
+
+    // 5. R586: Raw unescaped \r and \t control chars and escaped quotes inside repaired strings
+    const crTabGlitched = extractStructuredJsonObject(
+      '{"note":"Col1\tCol2\r\nQuoted \\"role\\" value","tags":["a",],}',
+    );
+    assert.equal(crTabGlitched.ok, true);
+    if (crTabGlitched.ok) {
+      assert.equal(crTabGlitched.strategy, 'repaired');
+      assert.equal(crTabGlitched.value.note, 'Col1\tCol2\r\nQuoted "role" value');
+      assert.deepEqual(crTabGlitched.value.tags, ['a']);
+    }
+
+    // 6. R586: Non-string input rejected cleanly
+    const nonString = extractStructuredJsonObject(null as unknown as string);
+    assert.equal(nonString.ok, false);
   });
 
   it('rejects empty strings, arrays, primitives, HTML, and truncated/malformed JSON cleanly', () => {

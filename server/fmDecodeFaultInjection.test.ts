@@ -14,6 +14,8 @@ import {
   cleanupAllPendingUploadsAndJobs,
   closeUploadHandle,
   createFmDecodeRouter,
+  killDecodeProcessTree,
+  sweepOrphanedTempUploads,
   validateJsonObjectFileStreaming,
   type FmDecodeRouterOptions,
   type PendingUploadEntry,
@@ -1556,6 +1558,402 @@ describe('server/routes/fmDecodeRoutes fault injection & recovery', () => {
         assert.equal(fs.existsSync(path.resolve(os.tmpdir(), `fm27-out-${jobId}.json`)), false);
       } finally {
         await srv.close();
+      }
+    });
+
+    it('R586: killDecodeProcessTree handles POSIX group kill, ESRCH early return, non-ESRCH fallback, and swallowed child.kill errors', () => {
+      const originalProcessKill = process.kill;
+      const killGroupCalls: Array<[number, NodeJS.Signals | number | undefined]> = [];
+
+      try {
+        // 1. Successful process group kill returns without calling child.kill
+        process.kill = ((pid: number, signal?: NodeJS.Signals | number) => {
+          killGroupCalls.push([pid, signal]);
+          return true;
+        }) as typeof process.kill;
+        const okChild = createFakeChild(4242);
+        killDecodeProcessTree(okChild as unknown as ChildProcess);
+        assert.deepEqual(killGroupCalls, [[-4242, 'SIGKILL']]);
+        assert.deepEqual(okChild.killCalls, []);
+
+        // 2. ESRCH on process group kill returns early without calling child.kill
+        process.kill = (() => {
+          const err = new Error('No such process') as NodeJS.ErrnoException;
+          err.code = 'ESRCH';
+          throw err;
+        }) as typeof process.kill;
+        const esrchChild = createFakeChild(4243);
+        killDecodeProcessTree(esrchChild as unknown as ChildProcess);
+        assert.deepEqual(esrchChild.killCalls, []);
+
+        // 3. Non-ESRCH (EPERM) falls back to child.kill('SIGKILL')
+        process.kill = (() => {
+          const err = new Error('Operation not permitted') as NodeJS.ErrnoException;
+          err.code = 'EPERM';
+          throw err;
+        }) as typeof process.kill;
+        const epermChild = createFakeChild(4244);
+        killDecodeProcessTree(epermChild as unknown as ChildProcess);
+        assert.deepEqual(epermChild.killCalls, ['SIGKILL']);
+
+        // 4. Non-ESRCH fallback swallows errors thrown by child.kill
+        const throwingChild = createFakeChild(4245);
+        throwingChild.kill = () => {
+          throw new Error('child kill failed');
+        };
+        assert.doesNotThrow(() => killDecodeProcessTree(throwingChild as unknown as ChildProcess));
+
+        // 5. pid <= 0 skips process.kill and calls child.kill('SIGKILL')
+        const zeroPidChild = createFakeChild(0);
+        killDecodeProcessTree(zeroPidChild as unknown as ChildProcess);
+        assert.deepEqual(zeroPidChild.killCalls, ['SIGKILL']);
+      } finally {
+        process.kill = originalProcessKill;
+      }
+    });
+
+    it('R586: sweepOrphanedTempUploads removes expired temp files and auto-try dirs while guarding active paths and mismatched types', async () => {
+      const tmpDir = path.resolve(os.tmpdir());
+      const oldDate = new Date(Date.now() - 120_000);
+      const createdPaths: string[] = [];
+
+      const expiredUpload = path.join(tmpDir, `fm27-save-${crypto.randomUUID()}.fm`);
+      const expiredCp = path.join(tmpDir, `fm27-cp-${crypto.randomUUID()}-stage2.json`);
+      const expiredOut = path.join(tmpDir, `fm27-out-${crypto.randomUUID()}.json`);
+      const expiredAutoTryDir = path.join(
+        tmpDir,
+        `fm27-auto-try-${crypto.randomUUID().replace(/-/g, '')}`,
+      );
+      const autoTryFileNotDir = path.join(
+        tmpDir,
+        `fm27-auto-try-${crypto.randomUUID().replace(/-/g, '')}`,
+      );
+      const uploadDirNotFile = path.join(tmpDir, `fm27-save-${crypto.randomUUID()}.fm`);
+      const freshUpload = path.join(tmpDir, `fm27-save-${crypto.randomUUID()}.fm`);
+      const unrelatedFile = path.join(tmpDir, `unrelated-r586-${crypto.randomUUID()}.txt`);
+
+      createdPaths.push(
+        expiredUpload,
+        expiredCp,
+        expiredOut,
+        expiredAutoTryDir,
+        autoTryFileNotDir,
+        uploadDirNotFile,
+        freshUpload,
+        unrelatedFile,
+      );
+
+      let srv: Awaited<ReturnType<typeof startRouterServer>> | null = null;
+      try {
+        await fs.promises.writeFile(expiredUpload, 'old-save');
+        await fs.promises.utimes(expiredUpload, oldDate, oldDate);
+
+        await fs.promises.writeFile(expiredCp, '{}');
+        await fs.promises.utimes(expiredCp, oldDate, oldDate);
+
+        await fs.promises.writeFile(expiredOut, '{}');
+        await fs.promises.utimes(expiredOut, oldDate, oldDate);
+
+        await fs.promises.mkdir(expiredAutoTryDir, { recursive: true });
+        await fs.promises.writeFile(path.join(expiredAutoTryDir, 'nested.json'), '{}');
+        await fs.promises.utimes(expiredAutoTryDir, oldDate, oldDate);
+
+        // Type-mismatch guards: file matching auto-try dir regex & dir matching upload file regex
+        await fs.promises.writeFile(autoTryFileNotDir, 'not-a-dir');
+        await fs.promises.utimes(autoTryFileNotDir, oldDate, oldDate);
+
+        await fs.promises.mkdir(uploadDirNotFile, { recursive: true });
+        await fs.promises.utimes(uploadDirNotFile, oldDate, oldDate);
+
+        // Fresh temp file & unrelated file must be spared
+        await fs.promises.writeFile(freshUpload, 'fresh-save');
+        await fs.promises.writeFile(unrelatedFile, 'keep-me');
+        await fs.promises.utimes(unrelatedFile, oldDate, oldDate);
+
+        // Active pending upload whose file mtime is backdated must be spared via activePaths
+        srv = await startRouterServer();
+        const { filePath: activeUploadPath } = await initAndUploadSmallSave(srv.baseUrl);
+        createdPaths.push(activeUploadPath);
+        await fs.promises.utimes(activeUploadPath, oldDate, oldDate);
+
+        const removed = await sweepOrphanedTempUploads(60_000);
+        assert.ok(removed >= 4, `Expected at least 4 expired artifacts removed, got ${removed}`);
+
+        assert.equal(fs.existsSync(expiredUpload), false);
+        assert.equal(fs.existsSync(expiredCp), false);
+        assert.equal(fs.existsSync(expiredOut), false);
+        assert.equal(fs.existsSync(expiredAutoTryDir), false);
+
+        // Guarded paths must still exist
+        assert.equal(fs.existsSync(autoTryFileNotDir), true);
+        assert.equal(fs.existsSync(uploadDirNotFile), true);
+        assert.equal(fs.existsSync(freshUpload), true);
+        assert.equal(fs.existsSync(unrelatedFile), true);
+        assert.equal(fs.existsSync(activeUploadPath), true);
+      } finally {
+        if (srv) await srv.close();
+        await cleanupAllPendingUploadsAndJobs();
+        for (const p of createdPaths) {
+          await fs.promises.rm(p, { recursive: true, force: true }).catch(() => {});
+        }
+      }
+    });
+
+    it('R586: CHECKPOINT stderr handles legacy fallback path, prior checkpoint replacement, malformed checkpoint cleanup, and post-settlement race cleanup', async () => {
+      const childRef: { current: FakeChildProcess | null } = { current: null };
+      let baseCpPath = '';
+      let stage2CpPath = '';
+      let stage3BadCpPath = '';
+      let stage3BadTmpPath = '';
+      let lateStageCpPath = '';
+
+      const srv = await startRouterServer({
+        spawnProcess: ((_bin: string, spawnArgs?: readonly string[]) => {
+          const child = createFakeChild(0);
+          childRef.current = child;
+          const argsList = spawnArgs ? [...spawnArgs] : [];
+          const cpIdx = argsList.indexOf('--checkpoint-file');
+          baseCpPath = argsList[cpIdx + 1];
+          const stem = baseCpPath.slice(0, -5);
+          stage2CpPath = `${stem}-stage_2_club_core.json`;
+          stage3BadCpPath = `${stem}-stage_3_bad.json`;
+          stage3BadTmpPath = `${stage3BadCpPath}.tmp`;
+          lateStageCpPath = `${stem}-stage_4_late.json`;
+          return child as unknown as ChildProcess;
+        }) as unknown as typeof import('child_process').spawn,
+      });
+
+      try {
+        const { uploadId } = await initAndUploadSmallSave(srv.baseUrl);
+        const finishRes = await fetch(`${srv.baseUrl}/api/fm27/decode-save/finish`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ uploadId, filename: 'checkpoint-races.fm' }),
+        });
+        assert.equal(finishRes.status, 200);
+        const { jobId } = (await finishRes.json()) as { jobId: string };
+        const child = childRef.current;
+        assert.ok(child);
+
+        // 1. Legacy fallback: stage-specific file missing (ENOENT) -> falls back to baseCpPath
+        await fs.promises.writeFile(baseCpPath, '{"stage":"legacy_base"}', 'utf8');
+        child.stderr.write('CHECKPOINT:   \n');
+        await new Promise((r) => setTimeout(r, 40));
+
+        // 2. Replacement: newer valid stage_2 checkpoint replaces and unlinks previous baseCpPath
+        await fs.promises.writeFile(stage2CpPath, '{"stage":"stage_2_replaced"}', 'utf8');
+        child.stderr.write('CHECKPOINT: stage_2_club_core\n');
+        await new Promise((r) => setTimeout(r, 40));
+        assert.equal(
+          fs.existsSync(baseCpPath),
+          false,
+          'Superseded legacy checkpoint must be unlinked',
+        );
+
+        // 3. Malformed checkpoint: fails JSON validation, cleans up both .json and .json.tmp, keeps stage2CpPath intact
+        await fs.promises.writeFile(stage3BadCpPath, '{invalid-json', 'utf8');
+        await fs.promises.writeFile(stage3BadTmpPath, '{partial', 'utf8');
+        child.stderr.write('CHECKPOINT: stage_3_bad\n');
+        await new Promise((r) => setTimeout(r, 40));
+        assert.equal(
+          fs.existsSync(stage3BadCpPath),
+          false,
+          'Invalid checkpoint file must be unlinked',
+        );
+        assert.equal(
+          fs.existsSync(stage3BadTmpPath),
+          false,
+          'Invalid checkpoint .tmp must be unlinked',
+        );
+
+        // Poll delivers the valid stage_2_club_core checkpoint
+        const cpRes = await fetch(`${srv.baseUrl}/api/fm27/decode-save/job/${jobId}`);
+        assert.equal(cpRes.status, 200);
+        const cpBody = (await cpRes.json()) as {
+          status?: string;
+          checkpointStage?: string;
+          checkpointPayload?: { stage?: string };
+        };
+        assert.equal(cpBody.status, 'running');
+        assert.equal(cpBody.checkpointStage, 'stage_2_club_core');
+        assert.deepEqual(cpBody.checkpointPayload, { stage: 'stage_2_replaced' });
+
+        // 4. Race with settlement: write late checkpoint file, emit CHECKPOINT then immediately close child
+        await fs.promises.writeFile(lateStageCpPath, '{"stage":"late"}', 'utf8');
+        child.stderr.write('CHECKPOINT: stage_4_late\n');
+        child.stdout.end('{"final":true}');
+        child.emit('close', 0, null);
+
+        const terminal = await pollUntilTerminal(srv.baseUrl, jobId);
+        assert.equal(terminal.body.status, 'done');
+        assert.deepEqual(terminal.body.payload, { final: true });
+
+        await new Promise((r) => setTimeout(r, 40));
+        assert.equal(
+          fs.existsSync(lateStageCpPath),
+          false,
+          'Post-settlement checkpoint must be unlinked',
+        );
+      } finally {
+        await srv.close();
+        for (const p of [
+          baseCpPath,
+          stage2CpPath,
+          stage3BadCpPath,
+          stage3BadTmpPath,
+          lateStageCpPath,
+        ]) {
+          if (p) await fs.promises.rm(p, { force: true }).catch(() => {});
+        }
+      }
+    });
+
+    it('R586: cleans up temp files on readStream errors and client disconnects during job and checkpoint streaming', async () => {
+      // Case A: readStream emits error during completed job delivery AND during checkpoint delivery
+      for (const mode of ['job-stream-error', 'checkpoint-stream-error'] as const) {
+        const childRef: { current: FakeChildProcess | null } = { current: null };
+        let capturedCpPath = '';
+        let capturedOutPath = '';
+        const srv = await startRouterServer({
+          decodeTimeoutMs: 5_000,
+          spawnProcess: ((_bin: string, spawnArgs?: readonly string[]) => {
+            const child = createFakeChild(0);
+            childRef.current = child;
+            const argsList = spawnArgs ? [...spawnArgs] : [];
+            const cpIdx = argsList.indexOf('--checkpoint-file');
+            const outIdx = argsList.indexOf('--output-file');
+            capturedCpPath = `${argsList[cpIdx + 1].slice(0, -5)}-stage_2_club_core.json`;
+            capturedOutPath = argsList[outIdx + 1];
+            return child as unknown as ChildProcess;
+          }) as unknown as typeof import('child_process').spawn,
+          createReadStream: (() => {
+            const failing = new Readable({
+              read() {
+                setImmediate(() => this.destroy(new Error('EIO: simulated disk read error')));
+              },
+            });
+            return failing as unknown as fs.ReadStream;
+          }) as unknown as typeof fs.createReadStream,
+        });
+
+        try {
+          const { uploadId } = await initAndUploadSmallSave(srv.baseUrl);
+          const finishRes = await fetch(`${srv.baseUrl}/api/fm27/decode-save/finish`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ uploadId, filename: `${mode}.fm` }),
+          });
+          const { jobId } = (await finishRes.json()) as { jobId: string };
+          const child = childRef.current;
+          assert.ok(child);
+
+          if (mode === 'checkpoint-stream-error') {
+            await fs.promises.writeFile(capturedCpPath, '{"cp":true}', 'utf8');
+            child.stderr.write('CHECKPOINT: stage_2_club_core\n');
+            await new Promise((r) => setTimeout(r, 40));
+          } else {
+            await fs.promises.writeFile(capturedOutPath, '{"done":true}', 'utf8');
+            child.emit('close', 0, null);
+            await new Promise((r) => setTimeout(r, 40));
+          }
+
+          await assert.rejects(() =>
+            fetch(`${srv.baseUrl}/api/fm27/decode-save/job/${jobId}`).then((r) => r.text()),
+          );
+          await new Promise((r) => setTimeout(r, 40));
+          if (mode === 'checkpoint-stream-error') {
+            assert.equal(fs.existsSync(capturedCpPath), false);
+          } else {
+            assert.equal(fs.existsSync(capturedOutPath), false);
+          }
+        } finally {
+          childRef.current?.emit('close', 1, null);
+          await srv.close();
+          await cleanupAllPendingUploadsAndJobs();
+          for (const p of [capturedCpPath, capturedOutPath]) {
+            if (p) await fs.promises.rm(p, { force: true }).catch(() => {});
+          }
+        }
+      }
+
+      // Case B: Client disconnects mid-stream during completed job delivery AND during checkpoint delivery
+      for (const mode of ['job-disconnect', 'checkpoint-disconnect'] as const) {
+        const childRef: { current: FakeChildProcess | null } = { current: null };
+        let capturedCpPath = '';
+        let capturedOutPath = '';
+        let streamDestroyed = false;
+
+        const srv = await startRouterServer({
+          decodeTimeoutMs: 5_000,
+          spawnProcess: ((_bin: string, spawnArgs?: readonly string[]) => {
+            const child = createFakeChild(0);
+            childRef.current = child;
+            const argsList = spawnArgs ? [...spawnArgs] : [];
+            const cpIdx = argsList.indexOf('--checkpoint-file');
+            const outIdx = argsList.indexOf('--output-file');
+            capturedCpPath = `${argsList[cpIdx + 1].slice(0, -5)}-stage_2_club_core.json`;
+            capturedOutPath = argsList[outIdx + 1];
+            return child as unknown as ChildProcess;
+          }) as unknown as typeof import('child_process').spawn,
+          createReadStream: (() => {
+            const slowStream = new PassThrough();
+            const origDestroy = slowStream.destroy.bind(slowStream);
+            slowStream.destroy = ((...args: Parameters<typeof slowStream.destroy>) => {
+              streamDestroyed = true;
+              return origDestroy(...args);
+            }) as typeof slowStream.destroy;
+            // Push partial chunk and leave stream open so client disconnect fires res.on('close')
+            slowStream.write('{"partial":');
+            return slowStream as unknown as fs.ReadStream;
+          }) as unknown as typeof fs.createReadStream,
+        });
+
+        try {
+          const { uploadId } = await initAndUploadSmallSave(srv.baseUrl);
+          const finishRes = await fetch(`${srv.baseUrl}/api/fm27/decode-save/finish`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ uploadId, filename: `${mode}.fm` }),
+          });
+          const { jobId } = (await finishRes.json()) as { jobId: string };
+          const child = childRef.current;
+          assert.ok(child);
+
+          if (mode === 'checkpoint-disconnect') {
+            await fs.promises.writeFile(capturedCpPath, '{"cp":true}', 'utf8');
+            child.stderr.write('CHECKPOINT: stage_2_club_core\n');
+            await new Promise((r) => setTimeout(r, 40));
+          } else {
+            await fs.promises.writeFile(capturedOutPath, '{"done":true}', 'utf8');
+            child.emit('close', 0, null);
+            await new Promise((r) => setTimeout(r, 40));
+          }
+
+          await new Promise<void>((resolve) => {
+            const req = http.get(`${srv.baseUrl}/api/fm27/decode-save/job/${jobId}`, (res) => {
+              res.once('data', () => {
+                req.destroy();
+                resolve();
+              });
+            });
+            req.on('error', () => resolve());
+          });
+
+          await new Promise((r) => setTimeout(r, 50));
+          assert.equal(streamDestroyed, true, `Expected readStream to be destroyed on ${mode}`);
+          if (mode === 'checkpoint-disconnect') {
+            assert.equal(fs.existsSync(capturedCpPath), false);
+          } else {
+            assert.equal(fs.existsSync(capturedOutPath), false);
+          }
+        } finally {
+          childRef.current?.emit('close', 1, null);
+          await srv.close();
+          await cleanupAllPendingUploadsAndJobs();
+          for (const p of [capturedCpPath, capturedOutPath]) {
+            if (p) await fs.promises.rm(p, { force: true }).catch(() => {});
+          }
+        }
       }
     });
   });
