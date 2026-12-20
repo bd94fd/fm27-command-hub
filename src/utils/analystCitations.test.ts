@@ -262,3 +262,51 @@ test('R551: mergeAnalystCitations extracts citations from immediateClicks and fo
     ['Hub · Live Club Snapshot', 'Matches · Last Match Blueprint', 'Hub · Finances'],
   );
 });
+
+test('R609: stripInlineCitations cleans empty emphasis wrappers around citations without harming adjacent bold or dividers', () => {
+  const markdown = [
+    'Wage headroom is tight **[Hub · Finances]**.',
+    'Pressing trigger verified *[Knowledge Base]*.',
+    'Priority update ***[Squad · Roster]***.',
+    'Grouped check **([Hub · Finances], [Knowledge Base])** and (**[Squad · Best XI]**).',
+    '**Wolf** **Ackx** leads the line [Squad · Player Detail].',
+    '***',
+  ].join('\n');
+
+  assert.equal(
+    stripInlineCitations(markdown),
+    [
+      'Wage headroom is tight.',
+      'Pressing trigger verified.',
+      'Priority update.',
+      'Grouped check and.',
+      '**Wolf** **Ackx** leads the line.',
+      '***',
+    ].join('\n'),
+  );
+});
+
+test('R609: stripInlineCitations preserves leading and interior spacing inside fenced code blocks', () => {
+  const markdown = [
+    'Shape overview [Matches · Last Match Blueprint]:',
+    '```ascii',
+    '      ST',
+    '  LW      RW',
+    '    DM   CM',
+    '```',
+    'Keep   prose   spacing   normalized [Hub · Finances].',
+  ].join('\n');
+
+  assert.equal(
+    stripInlineCitations(markdown),
+    [
+      'Shape overview:',
+      '```ascii',
+      '      ST',
+      '  LW      RW',
+      '    DM   CM',
+      '```',
+      'Keep prose spacing normalized.',
+    ].join('\n'),
+  );
+});

@@ -171,3 +171,80 @@ test('R551: parseAnalystInlineTokens supports bold-italic and protects inline co
     ],
   );
 });
+
+test('R609: parseAnalystInlineTokens keeps star ratings plain while supporting real italics and nested italic inside bold', () => {
+  assert.deepEqual(parseAnalystInlineTokens('4* starter vs 3* backup and 3.5*–4* prospect'), [
+    { type: 'text', text: '4* starter vs 3* backup and 3.5*–4* prospect' },
+  ]);
+
+  assert.deepEqual(parseAnalystInlineTokens('**4* starter vs 3* backup**'), [
+    { type: 'bold', text: '4* starter vs 3* backup' },
+  ]);
+
+  assert.deepEqual(parseAnalystInlineTokens('**Keep *wide* pressure** and (*mid block*).'), [
+    { type: 'bold', text: 'Keep ' },
+    { type: 'bold-italic', text: 'wide' },
+    { type: 'bold', text: ' pressure' },
+    { type: 'text', text: ' and (' },
+    { type: 'italic', text: 'mid block' },
+    { type: 'text', text: ').' },
+  ]);
+
+  assert.deepEqual(parseAnalystInlineTokens('**Press *early*** on goal kicks'), [
+    { type: 'bold', text: 'Press ' },
+    { type: 'bold-italic', text: 'early' },
+    { type: 'text', text: ' on goal kicks' },
+  ]);
+});
+
+test('R609: parseAnalystMarkdownBlocks accepts 1-dash and 2-dash GFM table dividers', () => {
+  const sample = [
+    '| Pos | Role | Fit |',
+    '|-|--|:-:|',
+    '| AML | Inside Forward | 88 |',
+    '| DM | Anchor | 84 |',
+  ].join('\n');
+
+  assert.deepEqual(parseAnalystMarkdownBlocks(sample), [
+    {
+      type: 'table',
+      headers: ['Pos', 'Role', 'Fit'],
+      rows: [
+        ['AML', 'Inside Forward', '88'],
+        ['DM', 'Anchor', '84'],
+      ],
+    },
+  ]);
+});
+
+test('R609: parseAnalystMarkdownBlocks parses fenced code blocks preserving indentation and handles unclosed fences safely', () => {
+  const closedSample = [
+    '### Rest-Defence Shape',
+    '```text',
+    '      ST',
+    '  LW      RW',
+    '     DM',
+    '```',
+    'Hold the DM centrally.',
+  ].join('\n');
+
+  assert.deepEqual(parseAnalystMarkdownBlocks(closedSample), [
+    { type: 'h3', text: 'Rest-Defence Shape' },
+    {
+      type: 'code-block',
+      language: 'text',
+      code: ['      ST', '  LW      RW', '     DM'].join('\n'),
+    },
+    { type: 'paragraph', text: 'Hold the DM centrally.' },
+  ]);
+
+  const unclosedSample = ['Shape preview:', '```', '  CB    CB', '    GK'].join('\n');
+  assert.deepEqual(parseAnalystMarkdownBlocks(unclosedSample), [
+    { type: 'paragraph', text: 'Shape preview:' },
+    { type: 'code-block', code: ['  CB    CB', '    GK'].join('\n') },
+  ]);
+
+  assert.deepEqual(parseAnalystMarkdownBlocks('Trailing fence\n```'), [
+    { type: 'paragraph', text: 'Trailing fence' },
+  ]);
+});

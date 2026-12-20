@@ -133,6 +133,7 @@ import {
   type DecodeTarget,
 } from '../utils/decodeTarget';
 import {
+  normalizeImmediateClickText,
   shouldRunPreFlightAnalystValidation,
   shouldShowPreFlightWarningBanner,
 } from '../utils/analystFeedHelpers';
@@ -1185,7 +1186,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     const cleanedMarkdown = stripInlineCitations(turn.analysisMarkdown).trim();
     if (cleanedMarkdown) parts.push(cleanedMarkdown);
     const cleanedImmediateClicks = (turn.immediateClicks ?? [])
-      .map((c: string) => stripInlineCitations(c).trim())
+      .map((c: string) => normalizeImmediateClickText(c))
       .filter(Boolean);
     if (cleanedImmediateClicks.length > 0) {
       parts.push(

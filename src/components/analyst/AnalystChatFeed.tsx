@@ -17,6 +17,7 @@ import {
   buildCollapsedTurnPreview,
   findLatestAssistantTurnId,
   isAssistantTurnCollapsed,
+  normalizeImmediateClickText,
   shouldShowTurnFollowUps,
 } from '../../utils/analystFeedHelpers';
 import {
@@ -216,11 +217,7 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
       collapsed
         ? EMPTY_STRING_LIST
         : (turn.immediateClicks ?? [])
-            .map((clickItem) =>
-              stripInlineCitations(clickItem)
-                .replace(/^\s*\d+[.)]\s+/, '')
-                .trim(),
-            )
+            .map((clickItem) => normalizeImmediateClickText(clickItem))
             .filter(Boolean),
     [collapsed, turn.immediateClicks],
   );
@@ -322,6 +319,16 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
             >
               {renderInlineMarkdown(block.text)}
             </blockquote>
+          );
+        }
+        if (block.type === 'code-block') {
+          return (
+            <pre
+              key={blockIdx}
+              className="my-1.5 overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 p-3 font-mono text-xs leading-relaxed text-slate-800 dark:text-slate-200"
+            >
+              <code className="whitespace-pre">{block.code}</code>
+            </pre>
           );
         }
         if (block.type === 'table') {
@@ -499,7 +506,7 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
           </div>
           <ol className="list-decimal pl-4 space-y-1 text-xs text-slate-700 dark:text-slate-300">
             {cleanedImmediateClicks.map((clickItem, idx) => (
-              <li key={idx}>{clickItem}</li>
+              <li key={idx}>{renderInlineMarkdown(clickItem)}</li>
             ))}
           </ol>
         </div>

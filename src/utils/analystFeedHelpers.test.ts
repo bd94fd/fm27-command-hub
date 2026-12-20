@@ -7,6 +7,7 @@ import {
   buildCollapsedTurnPreview,
   findLatestAssistantTurnId,
   isAssistantTurnCollapsed,
+  normalizeImmediateClickText,
   shouldRunPreFlightAnalystValidation,
   shouldShowPreFlightWarningBanner,
   shouldShowTurnFollowUps,
@@ -355,4 +356,51 @@ test('shouldRunPreFlightAnalystValidation gates validation on save presence, tab
   assert.match(mainContent, /<AutoSyncWorkspace[\s\S]*?isActive=\{activeTab === 'sync'\}/);
   assert.match(mainContent, /<AutoSyncWorkspace[\s\S]*?isMobileHomeOpen=\{mobileHomeOpen\}/);
   assert.match(workspace, /shouldRunPreFlightAnalystValidation\(/);
+});
+
+test('R609: buildCollapsedTurnPreview strips blockquotes, code fences, and table markers while preserving star ratings', () => {
+  const turn = makeTurn({
+    analysisMarkdown: [
+      '> **Key Callout:** Compare 4* starter vs 3* backup before rotating.',
+      '```text',
+      '  LW   ST   RW',
+      '```',
+      '| Player | Rating | Role |',
+      '|-|--|:-:|',
+      '| **Ackx** | 4* | *Inside Forward* |',
+    ].join('\n'),
+  });
+
+  assert.equal(
+    buildCollapsedTurnPreview(turn, 260),
+    'Key Callout: Compare 4* starter vs 3* backup before rotating. LW ST RW Player Rating Role Ackx 4* Inside Forward',
+  );
+});
+
+test('R609: normalizeImmediateClickText strips existing numeric prefixes and AutoSyncWorkspace uses it in formatTurnForCopy', () => {
+  const rawClicks = [
+    '1. Switch wingers to **Tracking Winger** [Matches · Last Match Blueprint]',
+    '2) Drop line to `Mid Block` [Knowledge Base]',
+    '   3.   Rotate 4* starter at 65m',
+  ];
+  const numberedForCopy = rawClicks
+    .map((item) => normalizeImmediateClickText(item))
+    .filter(Boolean)
+    .map((item, idx) => `${idx + 1}. ${item}`);
+
+  assert.deepEqual(numberedForCopy, [
+    '1. Switch wingers to **Tracking Winger**',
+    '2. Drop line to `Mid Block`',
+    '3. Rotate 4* starter at 65m',
+  ]);
+
+  const workspace = fs.readFileSync(
+    path.join(process.cwd(), 'src/components/AutoSyncWorkspace.tsx'),
+    'utf8',
+  );
+  assert.match(
+    workspace,
+    /const formatTurnForCopy[\s\S]*?normalizeImmediateClickText\(/,
+    'AutoSyncWorkspace formatTurnForCopy must strip leading numbering via normalizeImmediateClickText',
+  );
 });

@@ -7,6 +7,7 @@ export type AnalystMarkdownBlock =
   | { type: 'h3'; text: string }
   | { type: 'h4'; text: string }
   | { type: 'blockquote'; text: string }
+  | { type: 'code-block'; code: string; language?: string }
   | { type: 'table'; headers: string[]; rows: string[][] }
   | { type: 'bullet'; text: string; depth: number }
   | { type: 'numbered'; index: string; text: string }
@@ -22,8 +23,10 @@ export type AnalystInlineToken =
 const DIVIDER_PATTERN = /^(?:---+|\*\*\*+|___+)$/;
 const NUMBERED_LIST_PATTERN = /^(\d+)[.)]\s+(.+)$/;
 const INLINE_CODE_PATTERN = /(`[^`\n]+`)/g;
-const INLINE_EMPHASIS_PATTERN = /(\*\*\*[^*\n]+\*\*\*|\*\*[^*\n]+\*\*|\*[^*\n]+\*)/g;
-const TABLE_SEPARATOR_CELL_PATTERN = /^:?-{3,}:?$/;
+const TABLE_SEPARATOR_CELL_PATTERN = /^:?-{1,}:?$/;
+const CODE_FENCE_OPEN_PATTERN = /^`{3,}([^`]*)$/;
+const CODE_FENCE_CLOSE_PATTERN = /^`{3,}$/;
+const ALPHANUMERIC_CHAR_PATTERN = /[\p{L}\p{N}]/u;
 const MAX_BULLET_DEPTH = 2;
 
 function measureBulletDepth(rawLine: string): number {
@@ -90,6 +93,32 @@ export function parseAnalystMarkdownBlocks(markdown?: string | null): AnalystMar
         blocks.push({ type: 'spacer' });
       }
       i += 1;
+      continue;
+    }
+
+    const fenceOpenMatch = line.match(CODE_FENCE_OPEN_PATTERN);
+    if (fenceOpenMatch) {
+      const language = fenceOpenMatch[1].trim().split(/\s+/)[0] || undefined;
+      const codeLines: string[] = [];
+      let j = i + 1;
+      let closed = false;
+      while (j < rawLines.length) {
+        if (CODE_FENCE_CLOSE_PATTERN.test(rawLines[j].trim())) {
+          closed = true;
+          j += 1;
+          break;
+        }
+        codeLines.push(rawLines[j]);
+        j += 1;
+      }
+      if (closed || codeLines.length > 0) {
+        blocks.push({
+          type: 'code-block',
+          code: codeLines.join('\n'),
+          ...(language ? { language } : {}),
+        });
+      }
+      i = j;
       continue;
     }
 
@@ -281,6 +310,139 @@ export function groupAnalystMarkdownBlocks(
   return groups;
 }
 
+function isAlphanumericChar(ch: string | undefined): boolean {
+  return ch !== undefined && ALPHANUMERIC_CHAR_PATTERN.test(ch);
+}
+
+function pushCoalescedToken(
+  tokens: AnalystInlineToken[],
+  type: AnalystInlineToken['type'],
+  text: string,
+): void {
+  if (!text) return;
+  const last = tokens[tokens.length - 1];
+  if (last && last.type === type && (type === 'text' || type === 'bold')) {
+    last.text += text;
+    return;
+  }
+  tokens.push({ type, text });
+}
+
+function findClosingSingleAsterisk(text: string, openIndex: number): number {
+  let j = openIndex + 1;
+  while (j < text.length) {
+    if (text[j] === '*') {
+      const prev = text[j - 1];
+      const next = text[j + 1];
+      if (prev !== '*' && !/\s/.test(prev) && next !== '*' && !isAlphanumericChar(next)) {
+        return j;
+      }
+    }
+    j += 1;
+  }
+  return -1;
+}
+
+function findClosingDoubleAsterisk(text: string, openIndex: number): number {
+  let j = openIndex + 2;
+  while (j < text.length - 1) {
+    if (text[j] === '*' && text[j + 1] === '*') {
+      // Handle `**bold *italic***` where `***` ends both inner italic and outer bold.
+      if (text[j + 2] === '*' && j > openIndex + 2 && !/\s/.test(text[j - 1])) {
+        return j + 1;
+      }
+      if (j > openIndex + 2 && !/\s/.test(text[j - 1])) {
+        return j;
+      }
+    }
+    j += 1;
+  }
+  return -1;
+}
+
+function findClosingTripleAsterisk(text: string, openIndex: number): number {
+  let j = openIndex + 3;
+  while (j < text.length - 2) {
+    if (text[j] === '*' && text[j + 1] === '*' && text[j + 2] === '*') {
+      if (j > openIndex + 3 && !/\s/.test(text[j - 1])) {
+        return j;
+      }
+    }
+    j += 1;
+  }
+  return -1;
+}
+
+function tokenizeEmphasisSegment(
+  segment: string,
+  baseType: 'text' | 'bold',
+  italicType: 'italic' | 'bold-italic',
+  tokens: AnalystInlineToken[],
+): void {
+  let i = 0;
+  while (i < segment.length) {
+    if (segment[i] !== '*') {
+      const nextStar = segment.indexOf('*', i);
+      const end = nextStar === -1 ? segment.length : nextStar;
+      pushCoalescedToken(tokens, baseType, segment.slice(i, end));
+      i = end;
+      continue;
+    }
+
+    if (
+      baseType === 'text' &&
+      segment.startsWith('***', i) &&
+      i + 3 < segment.length &&
+      !/\s/.test(segment[i + 3]) &&
+      segment[i + 3] !== '*'
+    ) {
+      const close = findClosingTripleAsterisk(segment, i);
+      if (close !== -1) {
+        pushCoalescedToken(tokens, 'bold-italic', segment.slice(i + 3, close));
+        i = close + 3;
+        continue;
+      }
+    }
+
+    if (
+      baseType === 'text' &&
+      segment.startsWith('**', i) &&
+      i + 2 < segment.length &&
+      !/\s/.test(segment[i + 2]) &&
+      segment[i + 2] !== '*'
+    ) {
+      const close = findClosingDoubleAsterisk(segment, i);
+      if (close !== -1) {
+        const inner = segment.slice(i + 2, close);
+        tokenizeEmphasisSegment(inner, 'bold', 'bold-italic', tokens);
+        i = close + 2;
+        continue;
+      }
+      pushCoalescedToken(tokens, baseType, '**');
+      i += 2;
+      continue;
+    }
+
+    if (
+      segment[i] === '*' &&
+      segment[i + 1] !== '*' &&
+      i + 1 < segment.length &&
+      !/\s/.test(segment[i + 1]) &&
+      !isAlphanumericChar(segment[i - 1])
+    ) {
+      const close = findClosingSingleAsterisk(segment, i);
+      if (close !== -1) {
+        pushCoalescedToken(tokens, italicType, segment.slice(i + 1, close));
+        i = close + 1;
+        continue;
+      }
+    }
+
+    pushCoalescedToken(tokens, baseType, '*');
+    i += 1;
+  }
+}
+
 /**
  * Splits a single line of Analyst prose into bold-italic, bold, italic, code,
  * and plain text runs so raw `*asterisks*` and `` `backticks` `` never leak
@@ -296,23 +458,7 @@ export function parseAnalystInlineTokens(text: string): AnalystInlineToken[] {
       tokens.push({ type: 'code', text: segment.slice(1, -1) });
       continue;
     }
-    for (const part of segment.split(INLINE_EMPHASIS_PATTERN)) {
-      if (!part) continue;
-      if (part.startsWith('***') && part.endsWith('***') && part.length > 6) {
-        tokens.push({ type: 'bold-italic', text: part.slice(3, -3) });
-      } else if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
-        tokens.push({ type: 'bold', text: part.slice(2, -2) });
-      } else if (
-        part.startsWith('*') &&
-        part.endsWith('*') &&
-        !part.startsWith('**') &&
-        part.length > 2
-      ) {
-        tokens.push({ type: 'italic', text: part.slice(1, -1) });
-      } else {
-        tokens.push({ type: 'text', text: part });
-      }
-    }
+    tokenizeEmphasisSegment(segment, 'text', 'italic', tokens);
   }
   return tokens;
 }
