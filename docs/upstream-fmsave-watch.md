@@ -1,10 +1,10 @@
 # Upstream fmsave watch
 
-The Hub pins the `fmsave` decoder (currently `0.20.0`) in `config/fmsave-release.json` and across seven active pin sites:
+The Hub pins the `fmsave` decoder (currently `0.21.0`) in `config/fmsave-release.json` and across seven active pin sites:
 
-- `Dockerfile`: native server decode (`fmsave==0.20.0`).
-- `requirements-fmsave.txt`: shared CI/release Python venv pin (`fmsave==0.20.0`).
-- `public/fm-save-worker.js` (`FMSAVE_VERSION`): browser Pyodide decode version (`0.20.0`).
+- `Dockerfile`: native server decode (`fmsave==0.21.0`).
+- `requirements-fmsave.txt`: shared CI/release Python venv pin (`fmsave==0.21.0`).
+- `public/fm-save-worker.js` (`FMSAVE_VERSION`): browser Pyodide decode version (`0.21.0`).
 - `public/fm-save-worker.js` (`FMSAVE_WHEEL_URL` and `FMSAVE_WHEEL_SHA256`): direct PyPI wheel URL and integrity digest.
 - `.github/workflows/ci.yml` (`verify` and `real-save-regression` jobs): CI Python contract, unit test, and real-save regression venvs (`-r requirements-fmsave.txt`).
 - `.github/workflows/smoke-e2e.yml`: real-save E2E smoke runner (`-r requirements-fmsave.txt`).
@@ -64,6 +64,11 @@ When a release is relevant:
 - Added `!patchError`-guarded auto-close for `[Upstream Watch] FM27 patch drift detected` issues in `.github/workflows/weekly-upstream-check.yml` and dynamic pin-site counting in `scripts/check-upstream.mjs`.
 - `fmsave 0.20.0` pinned across `config/fmsave-release.json` (wheel `fmsave-0.20.0-py3-none-any.whl`, SHA-256 `edec8cf0b5d2e37ea2e64e2df10790c51a08bb1607a20cc5af976dc66dfc99e1`) and all seven active pin sites (`Dockerfile`, `requirements-fmsave.txt`, `public/fm-save-worker.js` `FMSAVE_VERSION` + `FMSAVE_WHEEL_URL` + `FMSAVE_WHEEL_SHA256`, `.github/workflows/ci.yml`, `.github/workflows/smoke-e2e.yml`, and `.github/workflows/release.yml`), with worker Python cache-busters bumped to `?v=79` (R514).
 - Updated `_patched_find_club_layouts` in `public/fm_layout_patcher.py` to support `ClubLayouts.fallback` (`LayoutMatch`) introduced in `fmsave 0.19.0` and kept in `0.20.0` while preserving legacy `fallback_table` (`0.18.7`) compatibility, and added a post-patch `find_club_layouts` regression guard in `tests/python/test_fmsave_private_surface.py` across all verified FM27 builds plus synthetic `27.2.2+9999999`.
+
+## 19 December 2026
+
+- `fmsave 0.21.0` pinned across `config/fmsave-release.json` (wheel `fmsave-0.21.0-py3-none-any.whl`, SHA-256 `6dde712eaaed32b2cfdc034beac23dffd46342e8e2c44fbb6e93afc4fdd8ca64`) and all seven active pin sites (`Dockerfile`, `requirements-fmsave.txt`, `public/fm-save-worker.js` `FMSAVE_VERSION` + `FMSAVE_WHEEL_URL` + `FMSAVE_WHEEL_SHA256`, `.github/workflows/ci.yml`, `.github/workflows/smoke-e2e.yml`, and `.github/workflows/release.yml`), with worker Python cache-busters bumped to `?v=86` and `PINNED_FMSAVE_VERSION` updated to `0.21.0` (R598).
+- Verified private-surface contracts and FM27 `27.0.0`–`27.3.0` build compatibility cleanly under `FM27_REQUIRE_FMSAVE=1` with `fmsave 0.21.0` (additive `TeamType`/`TeamTableLayout` metadata, structured `UnknownBuildWarning` fields, and compact person boundary fixes) with no save-parser internal changes required.
 
 ## FM27 Steam Patch Watch & Knowledge Sync (R282)
 
