@@ -19,11 +19,16 @@ import { emitStorageQuotaWarning } from './feedbackBus';
 import { publishCrossTabUpdate } from '../services/crossTabSync';
 
 import {
+  FM27_CANONICAL_TEAM_INSTRUCTION_GROUPS,
+  toSnakeCaseTeamInstructionPhase,
+} from './fm27TeamInstructionCatalog';
+import {
   DICT_MAP_KEYS,
   FM27_DICTIONARY_SCHEMA_VERSION,
   FM27_DICTIONARY_STORAGE_KEY,
   normalizeFm27BinaryDictionary,
   normalizePlayerInstructionLabel,
+  normalizeTeamInstructionLabel,
   type DictionaryProvenance,
   type Fm27BinaryDictionary,
   type Fm27BinaryDictionaryMapKey,
@@ -43,6 +48,7 @@ export {
   FM27_DICTIONARY_STORAGE_KEY,
   normalizeFm27BinaryDictionary,
   normalizePlayerInstructionLabel,
+  normalizeTeamInstructionLabel,
   type DictionaryProvenance,
   type Fm27BinaryDictionary,
   type Fm27BinaryDictionaryMapKey,
@@ -63,134 +69,12 @@ export interface Fm27TeamInstructionCatalogItem {
 }
 
 /** Authentic FM27 Team Instruction catalog for Calibration Lab dropdowns. */
-export const FM27_TEAM_INSTRUCTION_CATALOG: Fm27TeamInstructionCatalogItem[] = [
-  // In Possession
-  {
-    phase: 'in_possession',
-    category: 'Passing Directness',
-    options: [
-      'Much Shorter Passing',
-      'Shorter Passing',
-      'Standard Passing',
-      'More Direct Passing',
-      'Much More Direct Passing',
-    ],
-  },
-  {
-    phase: 'in_possession',
-    category: 'Tempo',
-    options: [
-      'Much Lower Tempo',
-      'Lower Tempo',
-      'Standard Tempo',
-      'Higher Tempo',
-      'Much Higher Tempo',
-    ],
-  },
-  {
-    phase: 'in_possession',
-    category: 'Attacking Width',
-    options: ['Fairly Narrow', 'Standard Width', 'Fairly Wide', 'Wide'],
-  },
-  {
-    phase: 'in_possession',
-    category: 'Build-Up',
-    options: [
-      'Play Out of Defence',
-      'Pass Into Space',
-      'Focus Play Through the Middle',
-      'Focus Play Down the Left',
-      'Focus Play Down the Right',
-      'Overlap Left',
-      'Overlap Right',
-      'Underlap Left',
-      'Underlap Right',
-    ],
-  },
-  {
-    phase: 'in_possession',
-    category: 'Final Third',
-    options: [
-      'Work Ball Into Box',
-      'Hit Early Crosses',
-      'Low Crosses',
-      'Whipped Crosses',
-      'Floated Crosses',
-      'Shoot On Sight',
-      'Run At Defence',
-      'Be More Expressive',
-      'Be More Disciplined',
-      'Time Wasting',
-    ],
-  },
-  // In Transition
-  {
-    phase: 'in_transition',
-    category: 'When Possession Lost',
-    options: ['Counter-Press', 'Regroup'],
-  },
-  {
-    phase: 'in_transition',
-    category: 'When Possession Won',
-    options: ['Counter-Attack', 'Hold Shape'],
-  },
-  {
-    phase: 'in_transition',
-    category: 'GK Distribution',
-    options: [
-      'Distribute Quickly',
-      'Slow Pace Down',
-      'Roll It Out',
-      'Take Short Kicks',
-      'Distribute to Centre-Backs',
-      'Distribute to Full-Backs',
-      'Distribute to Playmaker',
-      'Distribute Over Opposition Defence',
-    ],
-  },
-  // Out of Possession
-  {
-    phase: 'out_of_possession',
-    category: 'Line of Engagement',
-    options: ['High Press', 'Mid Block', 'Low Block'],
-  },
-  {
-    phase: 'out_of_possession',
-    category: 'Defensive Line',
-    options: [
-      'Much Higher Defensive Line',
-      'Higher Defensive Line',
-      'Standard Defensive Line',
-      'Lower Defensive Line',
-    ],
-  },
-  {
-    phase: 'out_of_possession',
-    category: 'Trigger Press',
-    options: [
-      'Much Less Often',
-      'Less Often',
-      'Standard Pressing',
-      'More Often',
-      'Much More Often',
-    ],
-  },
-  {
-    phase: 'out_of_possession',
-    category: 'Pressing & Defending',
-    options: [
-      'Step Up More',
-      'Drop Off More',
-      'Prevent Short GK Distribution',
-      'Trap Outside',
-      'Trap Inside',
-      'Get Stuck In',
-      'Stay On Feet',
-      'Stop Crosses',
-      'Invite Crosses',
-    ],
-  },
-];
+export const FM27_TEAM_INSTRUCTION_CATALOG: Fm27TeamInstructionCatalogItem[] =
+  FM27_CANONICAL_TEAM_INSTRUCTION_GROUPS.map((group) => ({
+    phase: toSnakeCaseTeamInstructionPhase(group.phase),
+    category: group.label,
+    options: [...group.options],
+  }));
 
 /** Authentic FM27 Preset Tactical Styles */
 export const FM27_PRESET_STYLES: string[] = [
@@ -462,14 +346,15 @@ export function upsertTeamInstructionMapping(
     params.matchType === 'bitmask'
       ? `ti_${params.byteIndex}_mask_${params.matchValue}`
       : `ti_${params.byteIndex}_${params.matchValue}`;
+  const category = params.category.trim() || 'Instruction';
   const entry: TeamInstructionByteMapping = {
     key,
     byteIndex: params.byteIndex,
     matchType: params.matchType,
     matchValue: params.matchValue,
     phase: params.phase,
-    category: params.category.trim() || 'Instruction',
-    label: params.label.trim(),
+    category,
+    label: normalizeTeamInstructionLabel(params.label, category),
     provenance: params.provenance ?? 'diff_calibrated',
     updatedAtIso: new Date().toISOString(),
   };
@@ -716,10 +601,8 @@ export function decodeTeamInstructionsFromDictionary(
           ? val === rule.matchValue
           : rule.matchValue > 0 && (val & rule.matchValue) === rule.matchValue;
       if (matched) {
-        const display =
-          rule.category && !rule.label.toLowerCase().includes(rule.category.toLowerCase())
-            ? `${rule.category}: ${rule.label}`
-            : rule.label;
+        const display = normalizeTeamInstructionLabel(rule.label, rule.category);
+        if (!display) continue;
         if (!matchedLabels.includes(display)) {
           matchedLabels.push(display);
         }
@@ -1284,7 +1167,13 @@ export function previewDictionaryMerge(
     let newTeamInstructions = 0;
     for (const [k, v] of Object.entries(incoming.teamInstructionMappings)) {
       if (!current.teamInstructionMappings[k]) newTeamInstructions += 1;
-      else if (current.teamInstructionMappings[k].label !== v.label) conflictKeys.push(`ti:${k}`);
+      else if (
+        normalizeTeamInstructionLabel(
+          current.teamInstructionMappings[k].label,
+          current.teamInstructionMappings[k].category,
+        ) !== v.label
+      )
+        conflictKeys.push(`ti:${k}`);
     }
 
     let newStyleCodes = 0;

@@ -655,8 +655,20 @@ test('R225: FM27_KNOWLEDGE_BASE and BUILT_IN_PLAYBOOK_TEMPLATES pass checkFm27Re
         /\binverted full-back\b/i,
         `Built-in playbook "${template.id}" must not use retired "inverted full-back" wording`,
       );
+      assert.doesNotMatch(
+        chunk,
+        /\b(play out of defen[cs]e|fairly narrow|fairly wide|take short kicks|take long kicks|roll it out|underlap left|underlap right|focus play through the middle|focus play down the left|focus play down the right)\b/i,
+        `Built-in playbook "${template.id}" must not use retired FM24 team instruction wording: "${chunk}"`,
+      );
     }
   }
+
+  const possessionTemplate = BUILT_IN_PLAYBOOK_TEMPLATES.find((t) => t.id === 'possession-control');
+  const buildUpRule = possessionTemplate?.rules.find((r) => r.id === 'pos-32-buildup');
+  assert.equal(
+    buildUpRule?.inGameSetting,
+    'In Possession -> Play Through Press + Shorter Passing + Work Ball Into Box.',
+  );
 
   const pressingCheck = verifyFm27Accuracy('Assign him as a Pressing Forward to lead the press.');
   assert.equal(pressingCheck.passed, false);

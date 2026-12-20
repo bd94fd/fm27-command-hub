@@ -17,10 +17,12 @@ import {
   exportDictionaryJson,
   FM27_DICTIONARY_STORAGE_KEY,
   FM27_PLAYER_INSTRUCTION_CATALOG,
+  FM27_TEAM_INSTRUCTION_CATALOG,
   getSlotPositionBucket,
   loadFm27BinaryDictionary,
   normalizeFm27BinaryDictionary,
   normalizePlayerInstructionLabel,
+  normalizeTeamInstructionLabel,
   previewDictionaryMerge,
   resetFm27BinaryDictionary,
   saveFm27BinaryDictionary,
@@ -41,6 +43,13 @@ import {
   buildClubGovernanceState,
   buildLastMatchTacticBlueprint,
 } from './clubGovernanceAndTactics';
+import { decodeFm27TeamInstructionsFromBytes } from './fm27NativeBinaryDecoder';
+import { FM27_INSTRUCTION_GROUPS } from './tacticalSynergyEngine';
+import {
+  FM27_CANONICAL_TEAM_INSTRUCTION_GROUPS,
+  toCamelCaseTeamInstructionPhase,
+  toSnakeCaseTeamInstructionPhase,
+} from './fm27TeamInstructionCatalog';
 import type { DecodedFmSavePayload } from './fmSaveHydrator';
 import type {
   BinaryForensicsSnapshot,
@@ -1749,4 +1758,183 @@ test('R589: dictionary storage, mutator guardrails, role_bits_only fallback, and
   assert.equal(parsedProbe.fmsaveVersion, 'unknown');
   assert.equal(parsedProbe.promiseCandidateCount, 0);
   assert.equal(parsedProbe.tactics[0]?.slots[0]?.ipRoleBits, null);
+});
+
+test('R600: FM27_TEAM_INSTRUCTION_CATALOG, FM27_INSTRUCTION_GROUPS, and decodeFm27TeamInstructionsFromBytes share exact 70-label parity', () => {
+  // Bidirectional phase helpers
+  assert.equal(toSnakeCaseTeamInstructionPhase('inPossession'), 'in_possession');
+  assert.equal(toSnakeCaseTeamInstructionPhase('inTransition'), 'in_transition');
+  assert.equal(toSnakeCaseTeamInstructionPhase('outOfPossession'), 'out_of_possession');
+  assert.equal(toCamelCaseTeamInstructionPhase('in_possession'), 'inPossession');
+  assert.equal(toCamelCaseTeamInstructionPhase('in_transition'), 'inTransition');
+  assert.equal(toCamelCaseTeamInstructionPhase('out_of_possession'), 'outOfPossession');
+
+  assert.equal(FM27_CANONICAL_TEAM_INSTRUCTION_GROUPS.length, 27);
+  assert.equal(FM27_INSTRUCTION_GROUPS.length, 27);
+  assert.equal(FM27_TEAM_INSTRUCTION_CATALOG.length, 27);
+
+  const catalogLabels = FM27_TEAM_INSTRUCTION_CATALOG.flatMap((item) => item.options);
+  const catalogSet = new Set(catalogLabels);
+  assert.equal(catalogLabels.length, 70, 'Expected 70 total catalog options');
+  assert.equal(catalogSet.size, 70, 'Expected 70 unique catalog options');
+
+  const synergyLabels = FM27_INSTRUCTION_GROUPS.flatMap((group) => [...group.options]);
+  const synergySet = new Set(synergyLabels);
+  assert.deepEqual(Array.from(catalogSet).sort(), Array.from(synergySet).sort());
+
+  // Collect every label producible by decodeFm27TeamInstructionsFromBytes across bytes 6..16
+  const nativeSet = new Set<string>();
+  for (let byteIndex = 6; byteIndex <= 16; byteIndex += 1) {
+    for (let val = 0; val <= 0xff; val += 1) {
+      const bytes = new Array<number>(19).fill(0);
+      bytes[byteIndex] = val;
+      const decoded = decodeFm27TeamInstructionsFromBytes(bytes, null);
+      for (const lbl of [
+        ...decoded.inPossession,
+        ...decoded.inTransition,
+        ...decoded.outOfPossession,
+      ]) {
+        nativeSet.add(lbl);
+      }
+    }
+  }
+  assert.equal(nativeSet.size, 70, 'Native decoder must emit exactly 70 canonical labels');
+  assert.deepEqual(Array.from(catalogSet).sort(), Array.from(nativeSet).sort());
+});
+
+test('R600: legacy team instruction labels normalize without mutating inputs, avoid merge conflicts, and deduplicate against native decode', () => {
+  const storage = installMemoryStorage();
+  resetFm27BinaryDictionary();
+
+  // Direct helper checks
+  assert.equal(normalizeTeamInstructionLabel('Play Out of Defence'), 'Play Through Press');
+  assert.equal(normalizeTeamInstructionLabel('  play out of defense  '), 'Play Through Press');
+  assert.equal(normalizeTeamInstructionLabel('Fairly Narrow'), 'Width: Narrower');
+  assert.equal(normalizeTeamInstructionLabel('Fairly Wide'), 'Width: Wider');
+  assert.equal(normalizeTeamInstructionLabel('Wide'), 'Width: Much Wider');
+  assert.equal(normalizeTeamInstructionLabel('Take Short Kicks'), 'Short Goal Kicks');
+  assert.equal(normalizeTeamInstructionLabel('Roll It Out'), 'Short Goal Kicks');
+  assert.equal(normalizeTeamInstructionLabel('Take Long Kicks'), 'Long Goal Kicks');
+  assert.equal(
+    normalizeTeamInstructionLabel('Focus Play Through the Middle'),
+    'Focus Play Through Middle',
+  );
+  assert.equal(normalizeTeamInstructionLabel('Time Wasting'), 'Waste Time More Often');
+  assert.equal(
+    normalizeTeamInstructionLabel('More Often', 'Trigger Press'),
+    'Trigger Press More Often',
+  );
+  assert.equal(
+    normalizeTeamInstructionLabel('Much Less Often', 'Trigger Press'),
+    'Trigger Press Much Less Often',
+  );
+  assert.equal(
+    normalizeTeamInstructionLabel('Trigger Press: More Often', 'Trigger Press'),
+    'Trigger Press More Often',
+  );
+  // Bare frequency outside Trigger Press category is preserved verbatim
+  assert.equal(normalizeTeamInstructionLabel('More Often', 'Custom Category'), 'More Often');
+  // Unrecognized custom labels are preserved
+  assert.equal(
+    normalizeTeamInstructionLabel('Custom House Press Rule', 'Custom'),
+    'Custom House Press Rule',
+  );
+  assert.equal(normalizeTeamInstructionLabel('   '), '');
+
+  // Immutability & upgrade inside normalizeFm27BinaryDictionary
+  const legacyPayload = {
+    schemaVersion: 1,
+    fmBuild: '27.2.1',
+    updatedAtIso: '2027-03-01T10:00:00.000Z',
+    roleMappings: {},
+    teamInstructionMappings: {
+      ti_6_mask_128: {
+        key: 'ti_6_mask_128',
+        byteIndex: 6,
+        matchType: 'bitmask' as const,
+        matchValue: 0x80,
+        phase: 'in_possession' as const,
+        category: 'Build-Up',
+        label: 'Play Out of Defence',
+        provenance: 'diff_calibrated' as const,
+        updatedAtIso: '2027-03-01T10:00:00.000Z',
+      },
+      ti_14_mask_4: {
+        key: 'ti_14_mask_4',
+        byteIndex: 14,
+        matchType: 'bitmask' as const,
+        matchValue: 0x04,
+        phase: 'out_of_possession' as const,
+        category: 'Trigger Press',
+        label: 'More Often',
+        provenance: 'diff_calibrated' as const,
+        updatedAtIso: '2027-03-01T10:00:00.000Z',
+      },
+      ti_11_mask_16: {
+        key: 'ti_11_mask_16',
+        byteIndex: 11,
+        matchType: 'bitmask' as const,
+        matchValue: 0x10,
+        phase: 'in_transition' as const,
+        category: 'GK Distribution',
+        label: 'Roll It Out',
+        provenance: 'user_confirmed' as const,
+        updatedAtIso: '2027-03-01T10:00:00.000Z',
+      },
+      ti_16_128: {
+        key: 'ti_16_128',
+        byteIndex: 16,
+        matchType: 'exact_value' as const,
+        matchValue: 0x80,
+        phase: 'out_of_possession' as const,
+        category: 'Custom',
+        label: 'My Custom Label',
+        provenance: 'user_confirmed' as const,
+        updatedAtIso: '2027-03-01T10:00:00.000Z',
+      },
+    },
+    styleCodeMappings: {},
+    playerInstructionMappings: {},
+    governanceOffsetRules: {},
+  };
+  const snapshotBefore = JSON.stringify(legacyPayload);
+  const normalized = normalizeFm27BinaryDictionary(legacyPayload);
+  assert.equal(JSON.stringify(legacyPayload), snapshotBefore, 'Input payload must not be mutated');
+  assert.equal(normalized.teamInstructionMappings.ti_6_mask_128?.label, 'Play Through Press');
+  assert.equal(normalized.teamInstructionMappings.ti_14_mask_4?.label, 'Trigger Press More Often');
+  assert.equal(normalized.teamInstructionMappings.ti_11_mask_16?.label, 'Short Goal Kicks');
+  assert.equal(normalized.teamInstructionMappings.ti_16_128?.label, 'My Custom Label');
+
+  // Preview merge against a canonical dictionary must report zero spurious conflicts
+  const previewFromLegacy = previewDictionaryMerge(normalized, JSON.stringify(legacyPayload));
+  assert.equal(previewFromLegacy.valid, true);
+  assert.equal(previewFromLegacy.stats.conflicts, 0);
+
+  // Decode returns canonical label without category colon prefix and deduplicates with nativeTi
+  storage.setItem(FM27_DICTIONARY_STORAGE_KEY, JSON.stringify(legacyPayload));
+  const reloaded = loadFm27BinaryDictionary(storage);
+  const rawBytes = new Array<number>(19).fill(0);
+  rawBytes[6] = 0x80; // Play Through Press
+  rawBytes[14] = 0x04; // Trigger Press More Often
+  const dictTi = decodeTeamInstructionsFromDictionary(reloaded, { rawBytes, styleCode: null });
+  const nativeTi = decodeFm27TeamInstructionsFromBytes(rawBytes, null);
+
+  assert.deepEqual(dictTi.inPossession, ['Play Through Press']);
+  assert.deepEqual(dictTi.outOfPossession, ['Trigger Press More Often']);
+  assert.equal(
+    dictTi.outOfPossession.some((l) => l.includes('Trigger Press:')),
+    false,
+  );
+  assert.deepEqual(Array.from(new Set([...nativeTi.outOfPossession, ...dictTi.outOfPossession])), [
+    'Trigger Press More Often',
+  ]);
+  assert.deepEqual(
+    Array.from(
+      new Set([
+        ...(nativeTi.labelsByByteIndex[14] || []),
+        ...(dictTi.byteDetails[14]?.decodedLabels || []),
+      ]),
+    ),
+    ['Trigger Press More Often'],
+  );
 });

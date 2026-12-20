@@ -177,8 +177,8 @@ if (fs.existsSync(assetsDir)) {
     commandHubChunk ? [...entryClosure, ...getClosure(commandHubChunk)] : [...entryClosure],
   );
   if (commandHubChunk) {
-    // R359/R459/R491/R494/R495/R566/R578/R580/R582: Hub boot closure includes shared-lazy-store-schemas (via personalPlaybookMeta), R491 currency/DNA wiring, R495 telemetry/hydration gating, R566 allow-listed telemetry catalog + unread diff state, R578 partial-mode status + Full Sync recovery wiring, R580 discardSandboxDraft undo recovery, and R582 shared recruitment dossier state + typed sub-tab navigation.
-    const HUB_BOOT_MAX_BYTES = 167 * 1024;
+    // R359/R459/R491/R494/R495/R566/R578/R580/R582/R600: Hub boot closure includes shared-lazy-store-schemas (via personalPlaybookMeta), R491 currency/DNA wiring, R495 telemetry/hydration gating, R566 allow-listed telemetry catalog + unread diff state, R578 partial-mode status + Full Sync recovery wiring, R580 discardSandboxDraft undo recovery, R582 shared recruitment dossier state + typed sub-tab navigation, and R600 team instruction label normalization in fm27BinaryDictionarySchema.
+    const HUB_BOOT_MAX_BYTES = 168 * 1024;
     const HUB_BOOT_FORBIDDEN = [
       /^MobileClubHome-/,
       /^SharedReportView-/,
@@ -578,7 +578,8 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'util: offlineBriefingEngine',
       prefix: 'offlineBriefingEngine-',
-      maxIncrementalGzipBytes: 180 * 1024,
+      // R600: +0.2 KiB from canonical 27-group FM27 team instruction catalog and OOP setting ranges in shared-lazy-tactics-data.
+      maxIncrementalGzipBytes: 181 * 1024,
       forbidden: [
         /^lazy-analyst-panels-/,
         /^AutoSyncWorkspace-/,

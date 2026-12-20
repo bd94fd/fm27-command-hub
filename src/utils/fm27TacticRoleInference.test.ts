@@ -1,14 +1,19 @@
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import test from 'node:test';
+import fm27RolesJson from '../data/fm27Roles.json' with { type: 'json' };
 import { createSeedFm27BinaryDictionary } from './fm27BinaryDictionary.ts';
 import {
   buildTacticOverrideKey,
   clearTacticRoleOverrides,
+  getFm27RoleTendencies,
   getSlotPositionBucket,
   getValidFm27RolesForSlot,
   loadTacticRoleOverrides,
   resolveSlotDualPhaseRoles,
   restoreTacticRoleOverrides,
+  ROLE_EXPECTED_SETTING_RANGE,
   saveTacticRoleOverride,
   TACTIC_ROLE_OVERRIDES_STORAGE_KEY,
 } from './fm27TacticRoleInference.ts';
@@ -271,4 +276,129 @@ test('restoreTacticRoleOverrides restores cleared tactic overrides, preserves ot
       });
     }
   }
+});
+
+test('R600: getValidFm27RolesForSlot includes all multi-position IP midfield roles while preserving wide slot narrowing', () => {
+  const dmIp = getValidFm27RolesForSlot('DM', 'ip').map((r) => r.name);
+  assert.equal(dmIp.length, 5);
+  assert.ok(dmIp.includes('Box-to-Box Midfielder'));
+  assert.ok(dmIp.includes('Box-to-Box Playmaker'));
+
+  const mcIp = getValidFm27RolesForSlot('MC', 'ip').map((r) => r.name);
+  assert.equal(mcIp.length, 8);
+  assert.ok(mcIp.includes('Attacking Midfielder'));
+
+  const amcIp = getValidFm27RolesForSlot('AMC', 'ip').map((r) => r.name);
+  assert.equal(amcIp.length, 5);
+  assert.ok(amcIp.includes('Advanced Playmaker'));
+  assert.ok(amcIp.includes('Channel Midfielder'));
+
+  // Wide slot narrowing stays intact
+  const wbIp = getValidFm27RolesForSlot('WBR', 'ip').map((r) => r.name);
+  assert.ok(!wbIp.includes('Full-Back'));
+  assert.ok(wbIp.includes('Wing-Back'));
+  const wIp = getValidFm27RolesForSlot('AMR', 'ip').map((r) => r.name);
+  assert.ok(!wIp.includes('Wide Midfielder'));
+  assert.ok(wIp.includes('Inside Forward'));
+});
+
+test('R600: every canonical role in fm27Roles.json has a setting range and non-empty, unshadowed tendencies', () => {
+  assert.equal(fm27RolesJson.length, 79);
+
+  for (const role of fm27RolesJson) {
+    const range = ROLE_EXPECTED_SETTING_RANGE[role.name];
+    assert.ok(
+      Array.isArray(range) && range.length === 2 && range[0] <= range[1],
+      `Missing or invalid ROLE_EXPECTED_SETTING_RANGE entry for "${role.name}"`,
+    );
+    const tendencies = getFm27RoleTendencies(role.name);
+    assert.ok(
+      tendencies.length > 0,
+      `Expected non-empty getFm27RoleTendencies for canonical role "${role.name}"`,
+    );
+  }
+
+  // Unshadowed OOP wide centre-back and wide midfielder tendencies
+  const baseWideCb = getFm27RoleTendencies('Wide Centre-Back');
+  const stoppingWideCb = getFm27RoleTendencies('Stopping Wide Centre-Back');
+  const coveringWideCb = getFm27RoleTendencies('Covering Wide Centre-Back');
+  assert.notDeepEqual(stoppingWideCb, baseWideCb);
+  assert.notDeepEqual(coveringWideCb, baseWideCb);
+  assert.deepEqual(stoppingWideCb, getFm27RoleTendencies('Stopping Centre-Back'));
+  assert.deepEqual(coveringWideCb, getFm27RoleTendencies('Covering Centre-Back'));
+
+  const baseWideMid = getFm27RoleTendencies('Wide Midfielder');
+  const trackingWideMid = getFm27RoleTendencies('Tracking Wide Midfielder');
+  const outletWideMid = getFm27RoleTendencies('Wide Outlet Wide Midfielder');
+  assert.notDeepEqual(trackingWideMid, baseWideMid);
+  assert.notDeepEqual(outletWideMid, baseWideMid);
+  assert.deepEqual(trackingWideMid, getFm27RoleTendencies('Tracking Winger'));
+  assert.deepEqual(outletWideMid, getFm27RoleTendencies('Wide Outlet Winger'));
+});
+
+test('R600: static regression guard prevents singular role.positionGroup filtering or scoring across src/utils and src/components', () => {
+  function collectSourceFiles(dir: string): string[] {
+    const out: string[] = [];
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const fullPath = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        out.push(...collectSourceFiles(fullPath));
+      } else if (/\.(ts|tsx)$/.test(entry.name) && !/\.test\.(ts|tsx)$/.test(entry.name)) {
+        out.push(fullPath);
+      }
+    }
+    return out;
+  }
+
+  const repoRoot = process.cwd();
+  const files = [
+    ...collectSourceFiles(join(repoRoot, 'src', 'utils')),
+    ...collectSourceFiles(join(repoRoot, 'src', 'components')),
+  ];
+
+  // Explicit allowlist of display-only / fallback-only singular positionGroup reads
+  const ALLOWED_ROLE_POSITION_GROUP_FILES = new Set([
+    'src/utils/fm27RoleMatcher.ts',
+    'src/utils/bestXiSolver.ts',
+    'src/utils/formationRanker.ts',
+    'src/components/KnowledgeBasePanel.tsx',
+    'src/components/player-detail/EngineTab.tsx',
+  ]);
+
+  const forbiddenPatterns: Array<{ name: string; re: RegExp }> = [
+    {
+      name: 'singular doesPlayerMatchRolePositionGroup(..., role.positionGroup)',
+      re: /doesPlayerMatchRolePositionGroup\s*\([^)]*\b(?:role|r)\.positionGroup\b/s,
+    },
+    {
+      name: 'singular getRolePositionFamiliarity(..., role.positionGroup)',
+      re: /getRolePositionFamiliarity\s*\([^)]*\b(?:role|r)\.positionGroup\b/s,
+    },
+    {
+      name: 'singular role catalog filter on .positionGroup ===',
+      re: /\b(?:FM27_ROLES|IN_POSSESSION_ROLES|OUT_OF_POSSESSION_ROLES|FM27_ROLE_CATALOG)\s*\.\s*(?:filter|find|some|every)\s*\([^)]*\.positionGroup\b/s,
+    },
+    {
+      name: 'direct role.positionGroup equality check',
+      re: /\brole\.positionGroup\s*(?:===|!==)/,
+    },
+  ];
+
+  const violations: string[] = [];
+  for (const file of files) {
+    const rel = relative(repoRoot, file).replace(/\\/g, '/');
+    if (ALLOWED_ROLE_POSITION_GROUP_FILES.has(rel)) continue;
+    const content = readFileSync(file, 'utf8');
+    for (const { name, re } of forbiddenPatterns) {
+      if (re.test(content)) {
+        violations.push(`${rel}: matched ${name}`);
+      }
+    }
+  }
+
+  assert.deepEqual(
+    violations,
+    [],
+    `Found forbidden singular role.positionGroup filtering/scoring:\n${violations.join('\n')}`,
+  );
 });

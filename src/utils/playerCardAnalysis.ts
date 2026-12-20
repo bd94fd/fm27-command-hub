@@ -3,8 +3,9 @@ import { DivisionBenchmarks } from '../types/fmSave';
 import {
   FM27_ROLES,
   Fm27RoleItem,
+  getBestRolePositionFamiliarity,
   getNaturalRolesForPlayer,
-  getRolePositionFamiliarity,
+  getRolePositionGroups,
   indexPositionRatingsUpper,
   inferFm27Roles,
   resolveNaturalDefaultRoles,
@@ -559,9 +560,9 @@ export function rankRolesForPlayer(
           met: secondaryAvg >= 10,
         });
       }
-      const familiarity = getRolePositionFamiliarity(
+      const familiarity = getBestRolePositionFamiliarity(
         player,
-        role.positionGroup,
+        getRolePositionGroups(role),
         undefined,
         indexedPositionRatings,
       );

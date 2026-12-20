@@ -6,6 +6,7 @@ import {
   buildScoutTargetPlayerRecord,
   buildTargetVsStarterComparison,
   classifyExactPositionSlot,
+  computeTargetBestRoleFit,
   evaluatePlaybookArchetype,
   evaluateTargetSquadDepth,
   findTopSeniorStarterForPosition,
@@ -530,4 +531,118 @@ test('R491: formatContractClauseSummary respects EUR/USD currencySymbol, default
 
   assert.equal(formatContractClauseSummary(sellOnClause, '€'), 'Sell-On Fee (20%)');
   assert.equal(formatContractClauseSummary(sellOnClause, '$'), 'Sell-On Fee (20%)');
+});
+
+test('R600: computeTargetBestRoleFit considers eligible multi-position IP roles for single-position AMC, DM, and MC targets', () => {
+  // Single-position AMC playmaker should select Advanced Playmaker over pure AMC roles
+  const amcPlaymaker: RecruitmentTarget = {
+    uid: 6001,
+    name: 'Pure AMC Creator',
+    age: 22,
+    nationality: 'Spain',
+    primaryPosition: 'AMC',
+    currentClub: 'Test Club',
+    isFreeAgent: false,
+    contractExpiryMonths: 12,
+    demandedWageEur: 1200,
+    attributes: {
+      passing: 19,
+      vision: 19,
+      technique: 18,
+      firstTouch: 18,
+      decisions: 18,
+      flair: 18,
+      composure: 17,
+      dribbling: 16,
+      agility: 16,
+      teamwork: 17,
+      anticipation: 16,
+      finishing: 6,
+      longShots: 6,
+      offTheBall: 10,
+      pace: 9,
+      acceleration: 10,
+      strength: 6,
+      stamina: 9,
+      workRate: 10,
+    },
+  };
+  const amcFit = computeTargetBestRoleFit(amcPlaymaker);
+  assert.equal(amcFit.roleName, 'Advanced Playmaker');
+
+  // Single-position DM runner should be able to select Box-to-Box Midfielder
+  const dmRunner: RecruitmentTarget = {
+    uid: 6002,
+    name: 'Pure DM Engine',
+    age: 24,
+    nationality: 'England',
+    primaryPosition: 'DM',
+    currentClub: 'Test Club',
+    isFreeAgent: false,
+    contractExpiryMonths: 12,
+    demandedWageEur: 1200,
+    attributes: {
+      stamina: 19,
+      workRate: 19,
+      offTheBall: 18,
+      finishing: 16,
+      longShots: 16,
+      dribbling: 16,
+      acceleration: 17,
+      pace: 17,
+      passing: 14,
+      firstTouch: 15,
+      decisions: 15,
+      teamwork: 16,
+      tackling: 12,
+      positioning: 10,
+      marking: 8,
+      concentration: 10,
+      vision: 9,
+      composure: 12,
+      anticipation: 14,
+      strength: 14,
+      balance: 15,
+    },
+  };
+  const dmFit = computeTargetBestRoleFit(dmRunner);
+  assert.equal(dmFit.roleName, 'Box-to-Box Midfielder');
+
+  // Single-position MC goal-scoring #10 should be able to select Attacking Midfielder
+  const mcTen: RecruitmentTarget = {
+    uid: 6003,
+    name: 'Pure MC Attacking Mid',
+    age: 23,
+    nationality: 'Germany',
+    primaryPosition: 'MC',
+    currentClub: 'Test Club',
+    isFreeAgent: false,
+    contractExpiryMonths: 12,
+    demandedWageEur: 1200,
+    attributes: {
+      longShots: 19,
+      finishing: 18,
+      offTheBall: 19,
+      firstTouch: 18,
+      technique: 18,
+      passing: 17,
+      decisions: 17,
+      anticipation: 18,
+      composure: 17,
+      dribbling: 17,
+      flair: 17,
+      vision: 15,
+      tackling: 4,
+      marking: 4,
+      positioning: 5,
+      workRate: 10,
+      stamina: 10,
+      teamwork: 10,
+      pace: 10,
+      acceleration: 11,
+      crossing: 5,
+    },
+  };
+  const mcFit = computeTargetBestRoleFit(mcTen);
+  assert.equal(mcFit.roleName, 'Attacking Midfielder');
 });
