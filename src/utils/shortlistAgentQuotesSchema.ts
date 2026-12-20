@@ -26,6 +26,7 @@ import { isRecord } from './storeSchemaGuards';
 export const SHORTLIST_AGENT_QUOTES_KEY = 'fm27_shortlist_agent_quotes_v1';
 export const MAX_AGENT_QUOTE_NOTES_LENGTH = 180;
 export const MAX_AGENT_QUOTE_UPDATED_AT_LENGTH = 24;
+export const MAX_AGENT_QUOTE_CLUB_NAME_LENGTH = 80;
 
 export type AgentQuoteInterest = 'interested' | 'unsure' | 'not_interested';
 export type AgentQuoteDealType = 'free' | 'loan_1yr' | 'permanent';
@@ -50,6 +51,12 @@ export interface ShortlistAgentQuote {
   updatedAt: string;
   dismissReason?: AgentQuoteDismissReason;
   dismissedAt?: string;
+  /** In-game save date when the target was dismissed (or re-acknowledged). */
+  dismissedSaveDate?: string;
+  /** Managed club name when the target was dismissed. */
+  dismissedClubName?: string;
+  /** Managed club weekly wage budget when the target was dismissed (visible field, zero CA/PA). */
+  dismissedWageBudgetWeekly?: number | null;
 }
 
 export type ShortlistAgentQuoteMap = Record<string, ShortlistAgentQuote>;
@@ -106,6 +113,17 @@ export function normalizeSingleAgentQuote(raw: unknown): ShortlistAgentQuote | n
     dismissReason && typeof raw.dismissedAt === 'string' && raw.dismissedAt.trim()
       ? raw.dismissedAt.trim().slice(0, MAX_AGENT_QUOTE_UPDATED_AT_LENGTH)
       : undefined;
+  const dismissedSaveDate =
+    dismissReason && typeof raw.dismissedSaveDate === 'string' && raw.dismissedSaveDate.trim()
+      ? raw.dismissedSaveDate.trim().slice(0, MAX_AGENT_QUOTE_UPDATED_AT_LENGTH)
+      : undefined;
+  const dismissedClubName =
+    dismissReason && typeof raw.dismissedClubName === 'string' && raw.dismissedClubName.trim()
+      ? raw.dismissedClubName.trim().slice(0, MAX_AGENT_QUOTE_CLUB_NAME_LENGTH)
+      : undefined;
+  const dismissedWageBudgetWeekly = dismissReason
+    ? parseOptionalNonNegInt(raw.dismissedWageBudgetWeekly)
+    : null;
 
   return {
     targetUid: Math.round(uid),
@@ -117,6 +135,9 @@ export function normalizeSingleAgentQuote(raw: unknown): ShortlistAgentQuote | n
     updatedAt,
     ...(dismissReason ? { dismissReason } : {}),
     ...(dismissedAt ? { dismissedAt } : {}),
+    ...(dismissedSaveDate ? { dismissedSaveDate } : {}),
+    ...(dismissedClubName ? { dismissedClubName } : {}),
+    ...(dismissedWageBudgetWeekly !== null ? { dismissedWageBudgetWeekly } : {}),
   };
 }
 

@@ -254,6 +254,116 @@ export function applyAgentQuotesToTargets(
 
 export { formatAgentQuoteBadge } from './shortlistAgentQuotesSchema';
 
+export interface AdaptiveWageCeilingHint {
+  suggestedMaxWagePw: number;
+  refusalCount: number;
+  lowestRefusedWagePw: number;
+  highestRefusedWagePw: number;
+}
+
+/**
+ * Computes an adaptive weekly wage ceiling hint once the manager has logged at least
+ * two "Too Expensive" dismissals with positive quoted weekly wages.
+ * Tightens below the lowest refused demand and respects club weekly wage budget when provided.
+ */
+export function computeAdaptiveWageCeiling(
+  quotes: ShortlistAgentQuoteMap,
+  currentWageBudgetWeekly?: number | null,
+): AdaptiveWageCeilingHint | null {
+  const refusedWages: number[] = [];
+  for (const quote of Object.values(quotes)) {
+    if (
+      quote.dismissReason === 'too_expensive' &&
+      typeof quote.quotedWagePw === 'number' &&
+      Number.isFinite(quote.quotedWagePw) &&
+      quote.quotedWagePw > 0
+    ) {
+      refusedWages.push(Math.round(quote.quotedWagePw));
+    }
+  }
+  if (refusedWages.length < 2) return null;
+
+  const lowestRefusedWagePw = Math.min(...refusedWages);
+  const highestRefusedWagePw = Math.max(...refusedWages);
+  const rawTightened = lowestRefusedWagePw * 0.9;
+  const step = rawTightened >= 1000 ? 50 : 10;
+  let suggestedMaxWagePw = Math.max(step, Math.round(rawTightened / step) * step);
+
+  if (
+    typeof currentWageBudgetWeekly === 'number' &&
+    Number.isFinite(currentWageBudgetWeekly) &&
+    currentWageBudgetWeekly > 0
+  ) {
+    const budgetShareCap = Math.max(
+      step,
+      Math.round((currentWageBudgetWeekly * 0.15) / step) * step,
+    );
+    suggestedMaxWagePw = Math.min(suggestedMaxWagePw, budgetShareCap);
+  }
+
+  return {
+    suggestedMaxWagePw,
+    refusalCount: refusedWages.length,
+    lowestRefusedWagePw,
+    highestRefusedWagePw,
+  };
+}
+
+export interface SignedDismissedTargetMatch {
+  uid: number;
+  name: string;
+  quote: ShortlistAgentQuote;
+}
+
+/**
+ * Finds dismissed or unwilling targets whose UID now appears in the user's non-trial squad.
+ */
+export function findDismissedTargetsInSquad(
+  quotes: ShortlistAgentQuoteMap,
+  squadPlayers: readonly { uid?: number | null; name: string; onTrial?: boolean }[],
+): SignedDismissedTargetMatch[] {
+  const matches: SignedDismissedTargetMatch[] = [];
+  const seen = new Set<number>();
+  for (const player of squadPlayers) {
+    if (player.onTrial) continue;
+    if (typeof player.uid !== 'number' || !Number.isFinite(player.uid) || player.uid <= 0) {
+      continue;
+    }
+    const cleanUid = Math.round(player.uid);
+    if (seen.has(cleanUid)) continue;
+    const quote = quotes[String(cleanUid)];
+    if (!quote) continue;
+    if (!quote.dismissReason && quote.interest !== 'not_interested') continue;
+    seen.add(cleanUid);
+    matches.push({ uid: cleanUid, name: player.name, quote });
+  }
+  return matches;
+}
+
+/**
+ * Returns a copy of `quotes` with stale dismissed target entries removed for any player
+ * who has joined the user's squad.
+ */
+export function clearDismissedTargetsInSquad(
+  quotes: ShortlistAgentQuoteMap,
+  squadPlayers: readonly { uid?: number | null; name: string; onTrial?: boolean }[],
+): {
+  nextQuotes: ShortlistAgentQuoteMap;
+  cleared: Array<{ uid: number; name: string }>;
+} {
+  const matches = findDismissedTargetsInSquad(quotes, squadPlayers);
+  if (matches.length === 0) {
+    return { nextQuotes: quotes, cleared: [] };
+  }
+  const nextQuotes: ShortlistAgentQuoteMap = { ...quotes };
+  const cleared: Array<{ uid: number; name: string }> = [];
+  for (const match of matches) {
+    delete nextQuotes[String(match.uid)];
+    cleared.push({ uid: match.uid, name: match.name });
+  }
+  return { nextQuotes, cleared };
+}
+
 /**
  * Shared formatter injecting user-verified FM27 Agent quotes into the live AI
  * Analyst prompt context. Returns null when no quotes are logged (0 chars cost).

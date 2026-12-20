@@ -927,6 +927,8 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
                     players={players}
                     cases={cases}
                     clubName={clubName}
+                    saveDate={saveDate}
+                    wageBudgetWeekly={normalizedFinances.wageBudgetWeekly ?? null}
                     managedClubCountry={clubCountry}
                     gameDateIso={gameDateIso}
                     fastSync={fastSync}
@@ -1001,6 +1003,9 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
           <AgentQuoteEditorModal
             target={quoteTarget}
             existingQuote={getAgentQuoteForTarget(agentQuotes, quoteTarget.uid)}
+            saveDate={gameDateIso || saveDate}
+            clubName={clubName}
+            wageBudgetWeekly={normalizedFinances.wageBudgetWeekly ?? null}
             onClose={() => setQuoteTarget(null)}
             onSave={handleSaveAgentQuote}
             onClear={handleClearAgentQuote}

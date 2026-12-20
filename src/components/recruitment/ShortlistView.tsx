@@ -169,14 +169,18 @@ import {
 import { ShortlistFilterDrawer } from './ShortlistFilterDrawer';
 import {
   AGENT_QUOTE_DISMISS_REASON_LABELS,
+  computeAdaptiveWageCeiling,
+  findDismissedTargetsInSquad,
   formatAgentQuoteBadge,
   type AgentQuoteDismissReason,
   type ShortlistAgentQuote,
   type ShortlistAgentQuoteMap,
 } from '../../utils/shortlistAgentQuotes';
 import {
+  evaluateDismissedTargetRecheck,
   loadProgressionArchive,
   selectLatestShortlistWatchlistDiff,
+  type DismissedTargetRecheckItem,
 } from '../../utils/progressionDiff';
 import {
   buildShortlistCsv,
@@ -228,6 +232,8 @@ interface ShortlistViewProps {
   players?: PlayerRecord[];
   cases?: RecruitmentCase[];
   clubName?: string;
+  saveDate?: string;
+  wageBudgetWeekly?: number | null;
   managedClubCountry?: string | null;
   gameDateIso?: string | null;
   fastSync?: boolean;
@@ -376,6 +382,8 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
   players = EMPTY_PLAYERS,
   cases = EMPTY_CASES,
   clubName,
+  saveDate,
+  wageBudgetWeekly = null,
   managedClubCountry = null,
   gameDateIso = null,
   fastSync = false,
@@ -448,6 +456,9 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
   const [showUnavailableTargets, setShowUnavailableTargets] = useState<boolean>(false);
   const [dismissMenuTargetUid, setDismissMenuTargetUid] = useState<number | null>(null);
   const [archiveVersion, setArchiveVersion] = useState<number>(0);
+  const [recheckBannerExpanded, setRecheckBannerExpanded] = useState<boolean>(true);
+  const [autoClearedNames, setAutoClearedNames] = useState<string[]>([]);
+  const autoClearedUidsRef = useRef<Set<number>>(new Set());
   const scoutingImportInputRef = useRef<HTMLInputElement | null>(null);
   const selection = useRowSelection();
 
@@ -471,22 +482,76 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     };
   }, [isDemoMode, sessionStorage]);
 
+  const activeSaveDate = useMemo(() => {
+    const candidate = (gameDateIso ?? saveDate ?? '').trim();
+    return candidate && candidate !== '--' ? candidate : undefined;
+  }, [gameDateIso, saveDate]);
+
+  const progressionArchive = useMemo(
+    () => loadProgressionArchive(sessionStorage),
+    [sessionStorage, sessionResetNonce, snapshotResetNonce, archiveVersion],
+  );
+
   const watchlistDiff = useMemo(
+    () => selectLatestShortlistWatchlistDiff(progressionArchive, clubName, currencySymbol),
+    [progressionArchive, clubName, currencySymbol],
+  );
+
+  const targetNameByUid = useMemo(() => {
+    const map: Record<number, string> = {};
+    for (const item of shortlistAudit.items) {
+      if (item.target.uid > 0) {
+        map[item.target.uid] = item.target.name;
+      }
+    }
+    return map;
+  }, [shortlistAudit.items]);
+
+  const recheckReport = useMemo(
     () =>
-      selectLatestShortlistWatchlistDiff(
-        loadProgressionArchive(sessionStorage),
+      evaluateDismissedTargetRecheck({
+        archive: progressionArchive,
+        agentQuotes,
         clubName,
         currencySymbol,
-      ),
+        currentSquadPlayers: players,
+        currentWageBudgetWeekly: wageBudgetWeekly,
+        targetNameByUid,
+      }),
     [
-      sessionStorage,
-      sessionResetNonce,
-      snapshotResetNonce,
-      archiveVersion,
+      progressionArchive,
+      agentQuotes,
       clubName,
       currencySymbol,
+      players,
+      wageBudgetWeekly,
+      targetNameByUid,
     ],
   );
+
+  const adaptiveWageCeiling = useMemo(
+    () => computeAdaptiveWageCeiling(agentQuotes, wageBudgetWeekly),
+    [agentQuotes, wageBudgetWeekly],
+  );
+
+  useEffect(() => {
+    if (!onClearAgentQuote || players.length === 0) return;
+    const signedMatches = findDismissedTargetsInSquad(agentQuotes, players).filter(
+      (match) => !autoClearedUidsRef.current.has(match.uid),
+    );
+    if (signedMatches.length === 0) return;
+    for (const match of signedMatches) {
+      autoClearedUidsRef.current.add(match.uid);
+      onClearAgentQuote(match.uid);
+    }
+    setAutoClearedNames((prev) => {
+      const next = [...prev];
+      for (const match of signedMatches) {
+        if (!next.includes(match.name)) next.push(match.name);
+      }
+      return next;
+    });
+  }, [agentQuotes, players, onClearAgentQuote]);
 
   const handleQuickDismissTarget = (target: RecruitmentTarget, reason: AgentQuoteDismissReason) => {
     if (!onSaveAgentQuote) return;
@@ -504,6 +569,9 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
       updatedAt: today,
       dismissReason: reason,
       dismissedAt: today,
+      dismissedSaveDate: activeSaveDate,
+      dismissedClubName: clubName?.trim() || undefined,
+      dismissedWageBudgetWeekly: wageBudgetWeekly ?? null,
     });
     setDismissMenuTargetUid(null);
     feedback.info(
@@ -511,15 +579,15 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     );
   };
 
-  const handleRestoreDismissedTarget = (target: RecruitmentTarget) => {
-    const existing = agentQuotes[String(target.uid)] ?? null;
+  const handleRestoreDismissedTargetByUid = (uid: number, name: string) => {
+    const existing = agentQuotes[String(uid)] ?? null;
     if (!existing) return;
     const hasQuoteData =
       (existing.quotedWagePw !== null && existing.quotedWagePw > 0) ||
       (existing.quotedFee !== null && existing.quotedFee > 0) ||
       Boolean(existing.notes);
     if (!hasQuoteData && onClearAgentQuote) {
-      onClearAgentQuote(target.uid);
+      onClearAgentQuote(uid);
     } else if (onSaveAgentQuote) {
       onSaveAgentQuote({
         targetUid: existing.targetUid,
@@ -532,7 +600,29 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
       });
     }
     setDismissMenuTargetUid(null);
-    feedback.success(`Restored ${target.name} to active shortlist`);
+    feedback.success(`Restored ${name} to active shortlist`);
+  };
+
+  const handleRestoreDismissedTarget = (target: RecruitmentTarget) => {
+    handleRestoreDismissedTargetByUid(target.uid, target.name);
+  };
+
+  const handleKeepDismissedHidden = (item: DismissedTargetRecheckItem) => {
+    if (!onSaveAgentQuote) return;
+    const existing = agentQuotes[String(item.uid)] ?? null;
+    if (!existing) return;
+    const today = new Date().toISOString().slice(0, 10);
+    const nextBaselineDate = item.latestSaveDate || activeSaveDate || existing.dismissedSaveDate;
+    onSaveAgentQuote({
+      ...existing,
+      updatedAt: today,
+      dismissReason: existing.dismissReason ?? item.dismissReason,
+      dismissedAt: existing.dismissedAt || today,
+      dismissedSaveDate: nextBaselineDate,
+      dismissedClubName: clubName?.trim() || existing.dismissedClubName,
+      dismissedWageBudgetWeekly: wageBudgetWeekly ?? existing.dismissedWageBudgetWeekly ?? null,
+    });
+    feedback.info(`Kept ${item.name} hidden until a newer save changes`);
   };
 
   const eligibilityContext = useMemo<FifaEligibilityContext>(
@@ -1837,6 +1927,151 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Worth Another Try: Snapshot-Driven Dismissed Target Recheck Banner (R602) */}
+      {recheckReport.items.length > 0 ? (
+        <section
+          aria-label="Worth Another Try dismissed target recheck"
+          className="surface-elevated border-emerald-500/40 rounded-xl overflow-hidden"
+        >
+          <div
+            className={`flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-emerald-500/10 ${
+              recheckBannerExpanded ? 'border-b border-slate-800' : ''
+            }`}
+          >
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <SectionHeading level={3} scale="card" className="text-white flex items-center gap-2">
+                <RotateCcw className="h-4 w-4 text-emerald-400 shrink-0" aria-hidden="true" />
+                <span>Worth Another Try ({recheckReport.items.length})</span>
+              </SectionHeading>
+              <p className="type-meta text-slate-300">
+                Re-evaluated against dismissal save date
+                {autoClearedNames.length > 0
+                  ? ` · ${autoClearedNames.length} signed ${
+                      autoClearedNames.length === 1 ? 'target' : 'targets'
+                    } auto-cleared (${autoClearedNames.join(', ')})`
+                  : ''}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
+              {adaptiveWageCeiling && (
+                <StatusBadge
+                  tone="warning"
+                  className="font-mono tabular-nums !whitespace-normal text-left max-w-full"
+                >
+                  Suggested Wage Cap:{' '}
+                  {formatExactWeeklyWage(adaptiveWageCeiling.suggestedMaxWagePw, currencySymbol)}{' '}
+                  (tightened after {adaptiveWageCeiling.refusalCount} wage refusals)
+                </StatusBadge>
+              )}
+              <DisclosureButton
+                expanded={recheckBannerExpanded}
+                onClick={() => setRecheckBannerExpanded((prev) => !prev)}
+                aria-label={
+                  recheckBannerExpanded
+                    ? 'Collapse Worth Another Try banner'
+                    : 'Expand Worth Another Try banner'
+                }
+                className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 py-1 text-xs font-semibold text-slate-200 cursor-pointer transition"
+              >
+                {recheckBannerExpanded ? 'Collapse' : 'Expand'}
+              </DisclosureButton>
+            </div>
+          </div>
+          {recheckBannerExpanded && (
+            <div className="divide-y divide-slate-800">
+              {recheckReport.items.map((item) => {
+                const matchedAdvice = adviceByKey.get(String(item.uid)) ?? null;
+                const ageText =
+                  matchedAdvice?.target.age && matchedAdvice.target.age > 0
+                    ? ` · ${formatAge(matchedAdvice.target.age)}y`
+                    : '';
+                const posText = matchedAdvice?.target.primaryPosition
+                  ? ` · ${matchedAdvice.target.primaryPosition}`
+                  : '';
+                const clubText = item.currentClub ? ` · ${item.currentClub}` : '';
+                const dismissedDateText = item.dismissedSaveDate
+                  ? ` (${formatDisplayDate(item.dismissedSaveDate)})`
+                  : '';
+                return (
+                  <div
+                    key={item.uid}
+                    className="flex flex-wrap items-center justify-between gap-2 px-4 py-2"
+                  >
+                    <div className="flex flex-wrap items-center gap-2 min-w-0">
+                      {matchedAdvice ? (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenTargetCard(matchedAdvice.target)}
+                          className="text-xs font-semibold text-white hover:text-emerald-300 text-left cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                        >
+                          {item.name}
+                          {ageText}
+                          {posText}
+                          {clubText}
+                        </button>
+                      ) : (
+                        <span className="text-xs font-semibold text-white">
+                          {item.name}
+                          {ageText}
+                          {posText}
+                          {clubText}
+                        </span>
+                      )}
+                      <StatusBadge tone="critical">
+                        Dismissed · {AGENT_QUOTE_DISMISS_REASON_LABELS[item.dismissReason]}
+                        {dismissedDateText}
+                      </StatusBadge>
+                      {item.triggers.slice(0, 2).map((trigger) => (
+                        <StatusBadge
+                          key={trigger.kind}
+                          tone={trigger.tone}
+                          className="tabular-nums"
+                        >
+                          {trigger.label}
+                        </StatusBadge>
+                      ))}
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <PrimaryButton
+                        size="sm"
+                        onClick={() => handleRestoreDismissedTargetByUid(item.uid, item.name)}
+                        className="min-h-[44px] desktop-shell:min-h-[36px]"
+                      >
+                        Restore
+                      </PrimaryButton>
+                      <button
+                        type="button"
+                        onClick={() => handleKeepDismissedHidden(item)}
+                        className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold px-3 py-1 cursor-pointer transition"
+                      >
+                        Keep Hidden
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      ) : adaptiveWageCeiling ? (
+        <div
+          aria-label="Adaptive wage ceiling hint"
+          className="surface-elevated border-amber-500/35 rounded-xl px-4 py-2 flex flex-wrap items-center justify-between gap-2"
+        >
+          <StatusBadge
+            tone="warning"
+            className="font-mono tabular-nums !whitespace-normal text-left max-w-full"
+          >
+            Suggested Wage Cap:{' '}
+            {formatExactWeeklyWage(adaptiveWageCeiling.suggestedMaxWagePw, currencySymbol)}{' '}
+            (tightened after {adaptiveWageCeiling.refusalCount} wage refusals)
+          </StatusBadge>
+          <span className="type-meta text-slate-300">
+            Based on your club wage budget and Too Expensive agent refusals
+          </span>
+        </div>
+      ) : null}
 
       {/* Custom Shortlist View */}
       {activeCustomShortlist ? (

@@ -48,7 +48,16 @@ import {
   formatWeeklyWage,
 } from '../utils/formatting';
 import { buildSnapshotPairSellHighDiff } from '../utils/sellHighTiming';
-import { loadProgressionArchive } from '../utils/progressionDiff';
+import {
+  evaluateDismissedTargetRecheck,
+  loadProgressionArchive,
+  type ProgressionSnapshot,
+} from '../utils/progressionDiff';
+import {
+  AGENT_QUOTE_DISMISS_REASON_LABELS,
+  readShortlistAgentQuotes,
+} from '../utils/shortlistAgentQuotesSchema';
+import { parseFmDate } from '../utils/fmDate';
 import { useCurrency } from '../context/CurrencyContext';
 import { useInlineConfirm } from '../hooks/useInlineConfirm';
 import { deriveFootballSeasonLabel } from '../utils/matchScopeHelpers';
@@ -264,6 +273,60 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
       progressionArchive: loadProgressionArchive(sessionStorage),
     });
   }, [fromSnapshot, toSnapshot, snapshots, sessionStorage]);
+
+  const reopenedTargetsReport = useMemo(() => {
+    if (!fromSnapshot || !toSnapshot || fromSnapshot.cacheKey === toSnapshot.cacheKey) {
+      return null;
+    }
+    const quotes = readShortlistAgentQuotes(sessionStorage);
+    if (Object.keys(quotes).length === 0) return null;
+    const archive = loadProgressionArchive(sessionStorage);
+    const findMatchingProgressionSnap = (point: SaveHistoryPoint): ProgressionSnapshot | null => {
+      const targetMs = parseFmDate(point.inGameDate, { allowBareYear: false })?.getTime() ?? null;
+      const pointClub = point.clubName.trim().toLowerCase();
+      for (const snap of archive) {
+        if (pointClub && snap.clubName.trim().toLowerCase() !== pointClub) continue;
+        if (snap.saveDate === point.inGameDate) return snap;
+        if (targetMs !== null) {
+          const snapMs = parseFmDate(snap.saveDate, { allowBareYear: false })?.getTime() ?? null;
+          if (snapMs === targetMs) return snap;
+        }
+      }
+      return null;
+    };
+    const rawFromProg = findMatchingProgressionSnap(fromSnapshot);
+    const rawToProg = findMatchingProgressionSnap(toSnapshot);
+    const buildFallbackSnap = (
+      point: SaveHistoryPoint,
+      matched: ProgressionSnapshot | null,
+    ): ProgressionSnapshot => ({
+      saveDate: matched?.saveDate ?? point.inGameDate,
+      clubName: matched?.clubName ?? point.clubName,
+      capturedAt: matched?.capturedAt ?? point.capturedAt,
+      players: matched?.players ?? {},
+      ...(matched?.shortlistTargets ? { shortlistTargets: matched.shortlistTargets } : {}),
+      ...(matched?.mentoringGroups ? { mentoringGroups: matched.mentoringGroups } : {}),
+      clubWageBudgetWeekly: matched?.clubWageBudgetWeekly ?? point.wageBudgetWeekly ?? null,
+      clubTransferBudget: matched?.clubTransferBudget ?? null,
+    });
+
+    const baselineSnap = buildFallbackSnap(fromSnapshot, rawFromProg);
+    const latestSnap = buildFallbackSnap(toSnapshot, rawToProg);
+    const report = evaluateDismissedTargetRecheck({
+      archive,
+      agentQuotes: quotes,
+      clubName: toSnapshot.clubName,
+      currencySymbol,
+      currentSquadPlayers: toSnapshot.players,
+      currentWageBudgetWeekly: toSnapshot.wageBudgetWeekly ?? null,
+      baselineSnapshotOverride: baselineSnap,
+      latestSnapshotOverride: latestSnap,
+    });
+    if (report.items.length === 0 && report.signedIntoSquad.length === 0) {
+      return null;
+    }
+    return report;
+  }, [fromSnapshot, toSnapshot, sessionStorage, sessionResetNonce, refreshToken, currencySymbol]);
 
   const relegatedRaids = useMemo(
     () => detectRelegatedClubRaids(fromSnapshot, toSnapshot),
@@ -1160,6 +1223,65 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                     },
                   ]}
                 />
+
+                {/* Reopened Dismissed Targets Callout (R602) */}
+                {reopenedTargetsReport && (
+                  <section
+                    aria-label="Reopened Targets"
+                    className="surface-elevated border-emerald-500/35 rounded-xl p-4 space-y-2"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <SectionHeading
+                        level={3}
+                        scale="card"
+                        className="text-white flex items-center gap-2"
+                      >
+                        <History className="h-4 w-4 text-emerald-400 shrink-0" aria-hidden="true" />
+                        <span>Reopened Targets ({reopenedTargetsReport.items.length})</span>
+                      </SectionHeading>
+                      <span className="type-meta font-mono tabular-nums text-slate-300">
+                        {journey.fromDate} → {journey.toDate}
+                      </span>
+                    </div>
+                    {reopenedTargetsReport.items.length > 0 && (
+                      <div className="divide-y divide-slate-800">
+                        {reopenedTargetsReport.items.map((item) => (
+                          <div
+                            key={item.uid}
+                            className="flex flex-wrap items-center justify-between gap-2 py-2 first:pt-0 last:pb-0"
+                          >
+                            <div className="flex flex-wrap items-center gap-2 min-w-0">
+                              <span className="text-xs font-semibold text-white">
+                                {item.name}
+                                {item.currentClub ? ` · ${item.currentClub}` : ''}
+                              </span>
+                              <StatusBadge tone="critical">
+                                Dismissed · {AGENT_QUOTE_DISMISS_REASON_LABELS[item.dismissReason]}
+                              </StatusBadge>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {item.triggers.slice(0, 2).map((trigger) => (
+                                <StatusBadge
+                                  key={trigger.kind}
+                                  tone={trigger.tone}
+                                  className="tabular-nums"
+                                >
+                                  {trigger.label}
+                                </StatusBadge>
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    {reopenedTargetsReport.signedIntoSquad.length > 0 && (
+                      <p className="type-meta text-emerald-300">
+                        Signed into squad since baseline:{' '}
+                        {reopenedTargetsReport.signedIntoSquad.map((s) => s.name).join(', ')}
+                      </p>
+                    )}
+                  </section>
+                )}
 
                 {/* Trajectory Chart */}
                 {timelineSvg}
