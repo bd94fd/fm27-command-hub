@@ -418,4 +418,42 @@ describe('PlayerDetailModal interactive component tests', () => {
     fireEvent.click(nextButtons[nextButtons.length - 1]);
     assert.equal(selectedId, allPlayers[1].id);
   });
+
+  test('R594: wraps header metadata on desktop and sets plain-text title tooltip with expiry and market value', () => {
+    const martinelli = makeComponentPlayer({
+      id: 'martinelli',
+      name: 'Gabriel Martinelli',
+      position: 'AM (L), ST (C)',
+      age: 25,
+      nation: 'Brazil',
+      preferredFoot: 'Right',
+      heightCm: 178,
+      personality: 'Driven',
+      wagePw: 180_000,
+      expires: '2028-06-30',
+      marketValue: 72_000_000,
+    });
+
+    renderWithProviders(
+      <PlayerDetailModal
+        player={martinelli}
+        squadPlayers={[martinelli]}
+        shortlists={[]}
+        isManagedClubPlayer
+        onClose={() => {}}
+        onAddRecruitment={() => {}}
+        onAddToShortlist={() => {}}
+      />,
+    );
+
+    const metadataEl = screen.getByTitle(/Age 25 · Brazil · Right Foot/);
+    assert.ok(metadataEl.className.includes('sm:whitespace-normal'));
+    assert.ok(metadataEl.textContent?.includes('exp 2028-06-30'));
+    assert.ok(metadataEl.textContent?.includes('£72M') || metadataEl.textContent?.includes('72'));
+    const title = metadataEl.getAttribute('title') ?? '';
+    assert.ok(title.includes('178 cm'));
+    assert.ok(title.includes('Driven'));
+    assert.ok(title.includes('(exp 2028-06-30)'));
+    assert.ok(title.includes('£72M') || title.includes('72'));
+  });
 });

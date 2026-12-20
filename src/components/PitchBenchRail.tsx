@@ -39,7 +39,7 @@ export const PitchBenchRail: React.FC<PitchBenchRailProps> = ({
           <span className="truncate">Matchday Bench ({benchEntries.length})</span>
           {selectedSlot && !readOnly && (
             <span className="hidden xs:inline text-2xs font-normal text-slate-400 truncate">
-              · Tap to sub into {selectedSlot.label}
+              · Select to sub into {selectedSlot.label}
             </span>
           )}
         </div>
@@ -80,8 +80,8 @@ export const PitchBenchRail: React.FC<PitchBenchRailProps> = ({
                 readOnly
                   ? `${p.name} (${p.position}) — Switch to Best XI or Saved Tactic to swap players`
                   : selectedSlot
-                    ? `Tap to put ${p.name} into ${selectedSlot.label} (${fitPct}% fit)`
-                    : p.name
+                    ? `Select to put ${p.name} (${p.position}) into ${selectedSlot.label} (${fitPct}% fit)`
+                    : `${p.name} (${p.position})`
               }
               className={`snap-start min-h-[54px] rounded-lg border px-2.5 py-1.5 text-left transition flex flex-col justify-between gap-1 ${
                 readOnly
@@ -107,7 +107,10 @@ export const PitchBenchRail: React.FC<PitchBenchRailProps> = ({
 
               <div className="flex items-center justify-between gap-1 text-2xs font-mono">
                 <div className="flex items-center gap-1 min-w-0">
-                  <span className="rounded-md bg-slate-800 px-1 py-0.5 text-slate-300 truncate max-w-[60px]">
+                  <span
+                    title={p.position}
+                    className="rounded-md bg-slate-800 px-1 py-0.5 text-slate-300 truncate max-w-[60px] sm:max-w-none"
+                  >
                     {p.position}
                   </span>
                   <span className="text-amber-400 font-semibold tabular-nums">

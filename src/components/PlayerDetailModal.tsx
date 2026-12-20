@@ -665,6 +665,20 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
     />
   );
 
+  const headerMetadataSummary = [
+    `Age ${formatAge(player.age)}`,
+    formatNation(player.nation),
+    formatFootLabel(player),
+    ...(player.heightCm ? [`${player.heightCm} cm`] : []),
+    ...(player.personality ? [player.personality] : []),
+    `${formatWeeklyWage(player.wagePw, currencySymbol)} (exp ${formatContractExpiry(player.expires)})`,
+    ...(player.marketValueCapped || player.marketValueState === 'capped'
+      ? [formatCappedMarketValueLabel(currencySymbol, 'short')]
+      : typeof player.marketValue === 'number' && player.marketValue > 0
+        ? [formatCompactMoney(player.marketValue, currencySymbol)]
+        : []),
+  ].join(' · ');
+
   return (
     <MobileSheetFrame
       isOpen={Boolean(player)}
@@ -698,7 +712,10 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
               >
                 {player.name}
               </h2>
-              <p className="type-meta sm:text-xs text-slate-400 leading-snug truncate">
+              <p
+                title={headerMetadataSummary}
+                className="type-meta sm:text-xs text-slate-400 leading-snug truncate sm:whitespace-normal short-viewport:truncate"
+              >
                 Age {formatAge(player.age)} · {formatNation(player.nation)} ·{' '}
                 {formatFootLabel(player)}
                 {player.heightCm ? (

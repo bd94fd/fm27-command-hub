@@ -264,7 +264,7 @@ test('R185: MobileMoreSheet renders Tactics in 3x3 Jump To grid and CommandPalet
   assert.match(paletteOnHtml, /title="Developer diagnostics: On"/);
   assert.match(
     paletteOnHtml,
-    /title="Save verification, coverage, and calibration lab are shown\. Tap to turn off\."/,
+    /title="Save verification, coverage, and calibration lab are shown\. Select to turn off\."/,
   );
 });
 

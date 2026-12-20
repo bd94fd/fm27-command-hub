@@ -26,9 +26,6 @@
     "src/components/MetricInfoPopover.tsx": {
       "functions": 50
     },
-    "src/components/PitchBenchRail.tsx": {
-      "branches": 52
-    },
     "src/components/PitchInspectStrip.tsx": {
       "branches": 56,
       "functions": 66
