@@ -15,7 +15,7 @@
  */
 
 import { readFileSync } from 'node:fs';
-import { fetchJson, sleep, startBrowser } from './lib/browser.mjs';
+import { connect, fetchJson, sleep, startBrowser } from './lib/browser.mjs';
 import { buildBuiltinCampaignSeed } from './lib/campaign-seed.mjs';
 
 const MIN_TAP_PX = 36;
@@ -82,49 +82,6 @@ async function ensureBrowser(cdp) {
   } catch {
     return startBrowser(cdp);
   }
-}
-
-async function connect(cdp) {
-  const targets = await fetchJson(`${cdp}/json/list`);
-  const page = targets.find((target) => target.type === 'page');
-  if (!page) throw new Error('No page target available in the browser');
-
-  const ws = new WebSocket(page.webSocketDebuggerUrl);
-  const pending = new Map();
-  let nextId = 0;
-
-  ws.addEventListener('message', (event) => {
-    const message = JSON.parse(event.data);
-    const resolve = pending.get(message.id);
-    if (resolve) {
-      pending.delete(message.id);
-      resolve(message);
-    }
-  });
-  await new Promise((resolve, reject) => {
-    ws.addEventListener('open', resolve, { once: true });
-    ws.addEventListener('error', reject, { once: true });
-  });
-
-  const send = (method, params = {}) =>
-    new Promise((resolve) => {
-      const id = ++nextId;
-      pending.set(id, resolve);
-      ws.send(JSON.stringify({ id, method, params }));
-    });
-
-  const evaluate = async (expression) => {
-    const response = await send('Runtime.evaluate', {
-      expression,
-      awaitPromise: true,
-      returnByValue: true,
-    });
-    const details = response.result?.exceptionDetails;
-    if (details) throw new Error(details.exception?.description || 'evaluate failed');
-    return response.result?.result?.value;
-  };
-
-  return { send, evaluate, close: () => ws.close() };
 }
 
 // Runs in the page: one pass over the visible viewport.

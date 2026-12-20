@@ -21,6 +21,7 @@
  */
 
 import {
+  applyProfileEmulation,
   connect,
   SAVE_HYDRATED_MARKER_EXPR,
   sleep,
@@ -372,28 +373,7 @@ const DIALOG_PROBE = `(() => {
 })()`;
 
 async function preparePage(client, browserSend, profile, args) {
-  await browserSend('Page.bringToFront').catch(() => null);
-  await browserSend('Network.enable');
-  await browserSend('Network.setCacheDisabled', { cacheDisabled: true });
-  await browserSend('Network.emulateNetworkConditions', {
-    offline: false,
-    latency: 0,
-    downloadThroughput: -1,
-    uploadThroughput: -1,
-  }).catch(() => null);
-  await browserSend('Emulation.setDeviceMetricsOverride', {
-    width: profile.viewport.width,
-    height: profile.viewport.height,
-    deviceScaleFactor: profile.deviceScaleFactor,
-    mobile: profile.mobile,
-  });
-  await browserSend('Emulation.setTouchEmulationEnabled', {
-    enabled: profile.touch,
-    maxTouchPoints: profile.touch ? 5 : 1,
-  });
-  if (profile.userAgent) {
-    await browserSend('Emulation.setUserAgentOverride', { userAgent: profile.userAgent });
-  }
+  await applyProfileEmulation(browserSend, profile);
   await client.navigate('about:blank', 400).catch(() => null);
   await browserSend('Storage.clearDataForOrigin', {
     origin: new URL(args.url).origin,

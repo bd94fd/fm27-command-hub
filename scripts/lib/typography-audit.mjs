@@ -1,6 +1,14 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 import { parseSync } from 'oxc-parser';
+import {
+  buildLineStarts,
+  collectLocalStringBindings,
+  collectNonTestSourceFiles,
+  collectStringSegments,
+  getLineNumber,
+  walkAst,
+} from './ast-audit-helpers.mjs';
 
 export const PITCH_ALLOWED_FILES = new Set(['InteractivePitchBuilder.tsx', 'PitchBenchRail.tsx']);
 export const SVG_CHART_FILES = new Set([
@@ -39,25 +47,6 @@ const VARIANT_PREFIX_PATTERN =
 const SUB12_TOKEN_RX = new RegExp(`\\b${VARIANT_PREFIX_PATTERN}text-(?:3xs|2xs|micro)\\b`, 'g');
 const TEXT_3XS_RX = new RegExp(`\\b${VARIANT_PREFIX_PATTERN}text-3xs\\b`, 'g');
 
-function buildLineStarts(text) {
-  const starts = [0];
-  for (let i = 0; i < text.length; i += 1) {
-    if (text.charCodeAt(i) === 10) starts.push(i + 1);
-  }
-  return starts;
-}
-
-function getLineNumber(lineStarts, offset) {
-  let lo = 0;
-  let hi = lineStarts.length - 1;
-  while (lo <= hi) {
-    const mid = (lo + hi) >> 1;
-    if (lineStarts[mid] <= offset) lo = mid + 1;
-    else hi = mid - 1;
-  }
-  return Math.max(1, hi + 1);
-}
-
 function countRegexMatches(text, regex) {
   const rx = new RegExp(regex.source, regex.flags);
   let count = 0;
@@ -67,102 +56,9 @@ function countRegexMatches(text, regex) {
   return count;
 }
 
-function walkAst(node, visitor) {
-  if (!node || typeof node !== 'object') return;
-  if (Array.isArray(node)) {
-    for (const item of node) walkAst(item, visitor);
-    return;
-  }
-  if (typeof node.type === 'string') {
-    visitor(node);
-  }
-  for (const key of Object.keys(node)) {
-    if (key === 'type' || key === 'start' || key === 'end' || key === 'loc') continue;
-    const value = node[key];
-    if (value && typeof value === 'object') {
-      walkAst(value, visitor);
-    }
-  }
-}
-
-function collectLocalStringBindings(program) {
-  const bindings = new Map();
-  const addBinding = (name, expr) => {
-    if (!name || !expr) return;
-    const list = bindings.get(name);
-    if (list) list.push(expr);
-    else bindings.set(name, [expr]);
-  };
-
-  walkAst(program, (node) => {
-    if (node.type === 'VariableDeclarator' && node.id?.type === 'Identifier' && node.init) {
-      addBinding(node.id.name, node.init);
-    } else if (
-      node.type === 'AssignmentPattern' &&
-      node.left?.type === 'Identifier' &&
-      node.right
-    ) {
-      addBinding(node.left.name, node.right);
-    }
-  });
-  return bindings;
-}
-
-function collectStringSegments(node, out, bindings = null, visited = new Set()) {
-  if (!node || typeof node !== 'object') return;
-  if (Array.isArray(node)) {
-    for (const item of node) collectStringSegments(item, out, bindings, visited);
-    return;
-  }
-
-  if (node.type === 'Literal' && typeof node.value === 'string') {
-    out.push({ text: node.value, offset: node.start ?? 0 });
-    return;
-  }
-  if (node.type === 'TemplateElement') {
-    const text = node.value?.cooked ?? node.value?.raw ?? '';
-    out.push({ text, offset: node.start ?? 0 });
-    return;
-  }
-  if (
-    node.type === 'Identifier' &&
-    bindings &&
-    bindings.has(node.name) &&
-    !visited.has(node.name)
-  ) {
-    visited.add(node.name);
-    for (const expr of bindings.get(node.name)) {
-      collectStringSegments(expr, out, bindings, visited);
-    }
-    return;
-  }
-  if (node.type === 'MemberExpression') {
-    collectStringSegments(node.object, out, bindings, visited);
-    if (node.computed) {
-      collectStringSegments(node.property, out, bindings, visited);
-    }
-    return;
-  }
-  if (node.type === 'Property' || node.type === 'ObjectProperty') {
-    if (node.computed) {
-      collectStringSegments(node.key, out, bindings, visited);
-    }
-    collectStringSegments(node.value, out, bindings, visited);
-    return;
-  }
-
-  for (const key of Object.keys(node)) {
-    if (key === 'type' || key === 'start' || key === 'end' || key === 'loc') continue;
-    const value = node[key];
-    if (value && typeof value === 'object') {
-      collectStringSegments(value, out, bindings, visited);
-    }
-  }
-}
-
 function attrHasSub12Token(attrValue, bindings) {
   const segments = [];
-  collectStringSegments(attrValue, segments, bindings, new Set());
+  collectStringSegments(attrValue, segments, bindings, new Set(), { skipNonComputedKeys: true });
   for (const seg of segments) {
     if (countRegexMatches(seg.text, SUB12_TOKEN_RX) > 0) {
       return true;
@@ -323,22 +219,7 @@ export function scanSourceTypography(relPath, sourceText) {
 }
 
 export function collectSourceFiles(srcRoot) {
-  const files = [];
-  const walk = (dir) => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const full = join(dir, entry.name);
-      if (entry.isDirectory()) {
-        walk(full);
-        continue;
-      }
-      if (!/\.(?:ts|tsx)$/.test(entry.name)) continue;
-      if (entry.name.includes('.test.')) continue;
-      files.push(full);
-    }
-  };
-  walk(srcRoot);
-  files.sort();
-  return files;
+  return collectNonTestSourceFiles(srcRoot, /\.(?:ts|tsx)$/);
 }
 
 export function runTypographyAudit({
