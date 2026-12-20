@@ -40,6 +40,87 @@ import {
 } from '../../utils/listSortHelpers';
 import { CompactListToolbar } from '../CompactListToolbar';
 import { DisclosureButton } from '../DisclosureButton';
+
+const RATIONALE_FALLBACK_CLAMP_CHARS = 115;
+
+interface ShortlistDesktopRationaleProps {
+  text: string;
+  playerName: string;
+}
+
+const ShortlistDesktopRationale: React.FC<ShortlistDesktopRationaleProps> = ({
+  text,
+  playerName,
+}) => {
+  const [expanded, setExpanded] = useState(false);
+  const [isClamped, setIsClamped] = useState(false);
+  const textRef = useRef<HTMLParagraphElement | null>(null);
+
+  useEffect(() => {
+    if (expanded) return;
+    const el = textRef.current;
+    if (!el) return;
+
+    const measure = () => {
+      if (el.clientHeight > 0) {
+        setIsClamped(el.scrollHeight > el.clientHeight + 1);
+      } else {
+        setIsClamped(text.length > RATIONALE_FALLBACK_CLAMP_CHARS);
+      }
+    };
+
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [text, expanded]);
+
+  const showToggle = expanded || isClamped;
+
+  return (
+    <div className="hidden desktop-shell:block">
+      <p
+        ref={textRef}
+        title={text}
+        className={`${expanded ? '' : 'desktop-shell:line-clamp-2 '}text-slate-300 leading-snug`}
+      >
+        {text}
+        {expanded && showToggle && (
+          <>
+            {' '}
+            <button
+              type="button"
+              aria-expanded={true}
+              aria-label={`Show less scouting rationale for ${playerName}`}
+              onClick={(event) => {
+                event.stopPropagation();
+                setExpanded(false);
+              }}
+              className="relative z-10 inline rounded-md type-meta font-semibold text-emerald-400 hover:text-emerald-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+            >
+              Less
+            </button>
+          </>
+        )}
+      </p>
+      {!expanded && showToggle && (
+        <button
+          type="button"
+          aria-expanded={false}
+          aria-label={`Show full scouting rationale for ${playerName}`}
+          onClick={(event) => {
+            event.stopPropagation();
+            setExpanded(true);
+          }}
+          className="relative z-10 mt-0.5 inline-flex items-center rounded-md type-meta font-semibold text-emerald-400 hover:text-emerald-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+        >
+          More
+        </button>
+      )}
+    </div>
+  );
+};
 import { MetricInfoPopover } from '../MetricInfoPopover';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
@@ -2670,9 +2751,10 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                         </span>
                       </div>
                       {!isMobileViewport && (
-                        <p className="hidden desktop-shell:line-clamp-2 text-slate-300 leading-snug">
-                          {item.howFitsNow}
-                        </p>
+                        <ShortlistDesktopRationale
+                          text={item.howFitsNow}
+                          playerName={target.name}
+                        />
                       )}
                     </div>
 

@@ -7,8 +7,8 @@
  * Keeps mobile controls to 2 slim rows without horizontal page overflow or truncated inputs.
  */
 
-import React from 'react';
-import { ArrowDown, ArrowUp, Search, X } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
 import type { SortDirection, SortOption } from '../utils/listSortHelpers';
 
 export interface ToolbarFilterChip<F extends string = string> {
@@ -44,6 +44,31 @@ const ACTIVE_CHIP_CLS: Record<'emerald' | 'sky' | 'amber', string> = {
   amber: 'bg-amber-500/20 text-amber-300 border-amber-500/45',
 };
 
+const prefersReducedMotion = (): boolean =>
+  typeof window !== 'undefined' &&
+  typeof window.matchMedia === 'function' &&
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const buildSingleRowFadeStyle = (
+  hasMeasured: boolean,
+  canScrollLeft: boolean,
+  canScrollRight: boolean,
+): React.CSSProperties | undefined => {
+  if (!hasMeasured) return undefined;
+  let mask: string;
+  if (canScrollLeft && canScrollRight) {
+    mask =
+      'linear-gradient(to right, transparent 0, #000 16px, #000 calc(100% - 16px), transparent 100%)';
+  } else if (canScrollLeft) {
+    mask = 'linear-gradient(to right, transparent 0, #000 16px, #000 100%)';
+  } else if (canScrollRight) {
+    mask = 'linear-gradient(to right, #000 0, #000 calc(100% - 16px), transparent 100%)';
+  } else {
+    mask = 'none';
+  }
+  return { WebkitMaskImage: mask, maskImage: mask };
+};
+
 export function CompactListToolbar<K extends string, F extends string = string>({
   search,
   onSearchChange,
@@ -68,12 +93,125 @@ export function CompactListToolbar<K extends string, F extends string = string>(
     accent === 'sky' ? 'focus-visible:ring-sky-500' : 'focus-visible:ring-emerald-500';
   const currentSortLabel = sortOptions.find((opt) => opt.id === sortBy)?.label ?? sortBy;
   const hasChips = Boolean(chips && chips.length > 0 && onChipChange);
+  const isSingleRow = chipLayout === 'single-row';
   const chipsBaseClass =
     chipLayout === 'wrap'
       ? 'flex flex-wrap gap-1.5'
-      : chipLayout === 'single-row'
-        ? 'flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade gap-1.5 pr-4'
+      : isSingleRow
+        ? 'flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade gap-1.5'
         : 'flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap gap-1.5';
+
+  const chipStripRef = useRef<HTMLDivElement | null>(null);
+  const chipButtonRefs = useRef<Map<string, HTMLButtonElement | null>>(new Map());
+  const [scrollState, setScrollState] = useState({
+    hasMeasured: false,
+    canScrollLeft: false,
+    canScrollRight: false,
+  });
+
+  const updateChipOverflow = useCallback(() => {
+    const el = chipStripRef.current;
+    if (!el || !isSingleRow) return;
+    const { scrollLeft, clientWidth, scrollWidth } = el;
+    if (clientWidth <= 0 && scrollWidth <= 0) return;
+    const canScrollLeft = scrollLeft > 1;
+    const canScrollRight = scrollLeft + clientWidth < scrollWidth - 1;
+    setScrollState((prev) =>
+      prev.hasMeasured &&
+      prev.canScrollLeft === canScrollLeft &&
+      prev.canScrollRight === canScrollRight
+        ? prev
+        : { hasMeasured: true, canScrollLeft, canScrollRight },
+    );
+  }, [isSingleRow]);
+
+  useEffect(() => {
+    if (!isSingleRow || !hasChips) return;
+    const el = chipStripRef.current;
+    if (!el) return;
+
+    updateChipOverflow();
+
+    const onScroll = () => updateChipOverflow();
+    const onResize = () => updateChipOverflow();
+    const onWheel = (event: WheelEvent) => {
+      if (event.ctrlKey) return;
+      if (el.scrollWidth <= el.clientWidth + 1) return;
+      if (Math.abs(event.deltaY) > Math.abs(event.deltaX) && event.deltaY !== 0) {
+        event.preventDefault();
+        el.scrollLeft += event.deltaY;
+        updateChipOverflow();
+      }
+    };
+
+    el.addEventListener('scroll', onScroll, { passive: true });
+    el.addEventListener('wheel', onWheel, { passive: false });
+    window.addEventListener('resize', onResize, { passive: true });
+
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(() => updateChipOverflow());
+      observer.observe(el);
+    }
+
+    return () => {
+      el.removeEventListener('scroll', onScroll);
+      el.removeEventListener('wheel', onWheel);
+      window.removeEventListener('resize', onResize);
+      observer?.disconnect();
+    };
+  }, [isSingleRow, hasChips, chips, updateChipOverflow]);
+
+  useEffect(() => {
+    if (!isSingleRow || !activeChip) return;
+    const activeButton = chipButtonRefs.current.get(activeChip);
+    if (activeButton && typeof activeButton.scrollIntoView === 'function') {
+      activeButton.scrollIntoView({
+        block: 'nearest',
+        inline: 'nearest',
+        behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+      });
+    }
+  }, [isSingleRow, activeChip]);
+
+  const handleScrollChips = useCallback(
+    (direction: -1 | 1) => {
+      const el = chipStripRef.current;
+      if (!el) return;
+      const step = Math.max(200, Math.round(el.clientWidth * 0.6));
+      const delta = direction * step;
+      const behavior: ScrollBehavior = prefersReducedMotion() ? 'auto' : 'smooth';
+      if (typeof el.scrollBy === 'function') {
+        el.scrollBy({ left: delta, behavior });
+      } else {
+        el.scrollLeft += delta;
+      }
+      updateChipOverflow();
+    },
+    [updateChipOverflow],
+  );
+
+  const handleChipFocus = useCallback(
+    (event: React.FocusEvent<HTMLButtonElement>) => {
+      if (!isSingleRow) return;
+      if (typeof event.currentTarget.scrollIntoView === 'function') {
+        event.currentTarget.scrollIntoView({
+          block: 'nearest',
+          inline: 'nearest',
+          behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+        });
+      }
+    },
+    [isSingleRow],
+  );
+
+  const singleRowFadeStyle = isSingleRow
+    ? buildSingleRowFadeStyle(
+        scrollState.hasMeasured,
+        scrollState.canScrollLeft,
+        scrollState.canScrollRight,
+      )
+    : undefined;
 
   return (
     <div
@@ -153,30 +291,68 @@ export function CompactListToolbar<K extends string, F extends string = string>(
 
       {/* Optional single-row horizontal scrollable filter chips on mobile, wrapping cleanly on sm+ */}
       {chips && chips.length > 0 && onChipChange && (
-        <div
-          role="group"
-          aria-label={chipsAriaLabel}
-          className={inlineChips ? `${chipsBaseClass} lg:flex-nowrap lg:shrink-0` : chipsBaseClass}
-        >
-          {chips.map((chip) => {
-            const isActive = activeChip === chip.id;
-            const tone = chip.activeTone ?? accent;
-            return (
-              <button
-                key={chip.id}
-                type="button"
-                aria-pressed={isActive}
-                onClick={() => onChipChange(chip.id)}
-                className={`shrink-0 whitespace-nowrap min-h-[44px] desktop-shell:min-h-[32px] rounded-lg px-2.5 py-1 type-meta font-semibold border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 ${ringClass} ${
-                  isActive
-                    ? ACTIVE_CHIP_CLS[tone]
-                    : 'bg-slate-900/70 text-slate-400 border-slate-800 hover:text-slate-200'
-                }`}
-              >
-                {chip.label}
-              </button>
-            );
-          })}
+        <div className={isSingleRow ? 'flex items-center gap-1.5 min-w-0' : undefined}>
+          {isSingleRow && scrollState.canScrollLeft && (
+            <button
+              type="button"
+              aria-label="Scroll filter chips left"
+              onClick={() => handleScrollChips(-1)}
+              className={`hidden desktop-shell:inline-flex shrink-0 items-center justify-center min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-[32px] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 ${ringClass}`}
+            >
+              <ChevronLeft aria-hidden="true" className="h-3.5 w-3.5" />
+            </button>
+          )}
+          <div
+            ref={isSingleRow ? chipStripRef : undefined}
+            role="group"
+            aria-label={chipsAriaLabel}
+            style={singleRowFadeStyle}
+            className={`${inlineChips ? `${chipsBaseClass} lg:flex-nowrap lg:shrink-0` : chipsBaseClass}${
+              isSingleRow ? ' flex-1 min-w-0' : ''
+            }`}
+          >
+            {chips.map((chip) => {
+              const isActive = activeChip === chip.id;
+              const tone = chip.activeTone ?? accent;
+              return (
+                <button
+                  key={chip.id}
+                  ref={
+                    isSingleRow
+                      ? (node) => {
+                          if (node) {
+                            chipButtonRefs.current.set(chip.id, node);
+                          } else {
+                            chipButtonRefs.current.delete(chip.id);
+                          }
+                        }
+                      : undefined
+                  }
+                  type="button"
+                  aria-pressed={isActive}
+                  onClick={() => onChipChange(chip.id)}
+                  onFocus={isSingleRow ? handleChipFocus : undefined}
+                  className={`shrink-0 whitespace-nowrap min-h-[44px] desktop-shell:min-h-[32px] rounded-lg px-2.5 py-1 type-meta font-semibold border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 ${ringClass} ${
+                    isActive
+                      ? ACTIVE_CHIP_CLS[tone]
+                      : 'bg-slate-900/70 text-slate-400 border-slate-800 hover:text-slate-200'
+                  }`}
+                >
+                  {chip.label}
+                </button>
+              );
+            })}
+          </div>
+          {isSingleRow && scrollState.canScrollRight && (
+            <button
+              type="button"
+              aria-label="Scroll filter chips right"
+              onClick={() => handleScrollChips(1)}
+              className={`hidden desktop-shell:inline-flex shrink-0 items-center justify-center min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-[32px] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 ${ringClass}`}
+            >
+              <ChevronRight aria-hidden="true" className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
       )}
     </div>

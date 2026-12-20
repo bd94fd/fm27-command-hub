@@ -321,4 +321,114 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
       await harness.flushMicrotasks(10);
     });
   });
+
+  test('R595: collapses desktop Match Analytics by default into a one-row summary strip, persists toggle preference, and fixes Sample Club subtitle', async () => {
+    const hydrated = makeComponentHydratedSave();
+    const baseMatch = hydrated.updatedMatches[0];
+    assert.ok(baseMatch);
+    const matches = [
+      {
+        ...baseMatch,
+        id: 'm-r595-1',
+        opponent: 'Chelsea',
+        venue: 'H' as const,
+        result: 'W' as const,
+        score: '2 - 1',
+        xGFor: 2.1,
+        xGAgainst: 0.9,
+      },
+      {
+        ...baseMatch,
+        id: 'm-r595-2',
+        eventNumber: (baseMatch.eventNumber ?? 1) + 1,
+        date: '14/09/2026',
+        opponent: 'Liverpool',
+        venue: 'A' as const,
+        result: 'D' as const,
+        score: '1 - 1',
+        xGFor: 1.4,
+        xGAgainst: 1.1,
+      },
+    ];
+
+    const firstRender = render(
+      <MatchLogArchive
+        matches={matches}
+        clubName="Arsenal"
+        isDemoMode={true}
+        liveSaveFileName={null}
+        saveDate={hydrated.saveDateLabel}
+        importCoverage="none"
+      />,
+    );
+
+    const strip = firstRender.container.querySelector(
+      '[data-purpose="match-analytics-desktop-strip"]',
+    );
+    assert.ok(strip, 'Expected desktop Match Analytics summary strip');
+    assert.match(strip.textContent ?? '', /1W-1D-0L/);
+    assert.match(strip.textContent ?? '', /2\.00 PPG/);
+    assert.match(strip.textContent ?? '', /Goals 3:2/);
+    assert.match(strip.textContent ?? '', /xGD \+1\.50/);
+
+    const toggleBtn = screen.getByRole('button', { name: /Expand Analytics/i });
+    assert.equal(toggleBtn.getAttribute('aria-expanded'), 'false');
+    assert.equal(toggleBtn.getAttribute('aria-controls'), 'match-analytics-desktop-panel');
+
+    const detailsPanel = harness.document.getElementById('match-analytics-desktop-panel');
+    assert.ok(detailsPanel);
+    assert.equal(detailsPanel.className.includes('md:block'), false);
+
+    // Sample Club subtitle does not say "No save loaded yet"
+    assert.doesNotMatch(firstRender.container.textContent ?? '', /No save loaded yet/i);
+    assert.match(firstRender.container.textContent ?? '', /Arsenal sample match log/i);
+
+    // Clicking toggles to expanded and persists in localStorage
+    fireEvent.click(toggleBtn);
+    const hideBtn = screen.getByRole('button', { name: /Hide Analytics/i });
+    assert.equal(hideBtn.getAttribute('aria-expanded'), 'true');
+    assert.equal(detailsPanel.className.includes('md:block'), true);
+    assert.match(
+      harness.window.localStorage.getItem('fm27_view_prefs_v1') ?? '',
+      /"matchesDesktopAnalytics":"expanded"/,
+    );
+
+    // Unmount and remount restores persisted expanded state
+    firstRender.unmount();
+    const secondRender = render(
+      <MatchLogArchive
+        matches={matches}
+        clubName="Arsenal"
+        isDemoMode={false}
+        liveSaveFileName={null}
+        saveDate={hydrated.saveDateLabel}
+        importCoverage="none"
+      />,
+    );
+    const restoredHideBtn = screen.getByRole('button', { name: /Hide Analytics/i });
+    assert.equal(restoredHideBtn.getAttribute('aria-expanded'), 'true');
+    assert.match(secondRender.container.textContent ?? '', /2 loaded matches/i);
+
+    // Collapse again and verify persistence
+    fireEvent.click(restoredHideBtn);
+    assert.equal(
+      screen.getByRole('button', { name: /Expand Analytics/i }).getAttribute('aria-expanded'),
+      'false',
+    );
+    assert.match(
+      harness.window.localStorage.getItem('fm27_view_prefs_v1') ?? '',
+      /"matchesDesktopAnalytics":"collapsed"/,
+    );
+    secondRender.unmount();
+
+    // Empty matches with no liveSaveFileName still displays empty-save subtitle
+    const emptyRender = render(
+      <MatchLogArchive matches={[]} liveSaveFileName={null} importCoverage="none" />,
+    );
+    assert.match(emptyRender.container.textContent ?? '', /No save loaded yet/i);
+
+    await act(async () => {
+      await harness.flushMicrotasks(10);
+    });
+  });
 });

@@ -1,5 +1,5 @@
 import React, { lazy, useEffect, useMemo, useState } from 'react';
-import { Calendar, Filter, Trophy } from 'lucide-react';
+import { Calendar, ChevronDown, ChevronUp, Filter, Trophy } from 'lucide-react';
 import { LazyBoundary } from './LazyBoundary';
 import { ToggleButton } from './ToggleButton';
 import { ChartStackSkeleton } from './WorkspaceSkeletons';
@@ -177,6 +177,7 @@ interface MatchLogArchiveProps {
   liveLeagueRecord?: string | null;
   liveSaveFileName?: string | null;
   clubName?: string;
+  isDemoMode?: boolean;
   saveDate?: string;
   activeShape?: string | null;
   activeTacticSummary?: string | null;
@@ -204,6 +205,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
   liveLeagueRecord,
   liveSaveFileName,
   clubName,
+  isDemoMode = false,
   saveDate,
   activeShape = null,
   activeTacticSummary = null,
@@ -255,6 +257,21 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
   );
   const [loadingAiMatchId, setLoadingAiMatchId] = useState<string | null>(null);
   const [showMobileSummary, setShowMobileSummary] = useState(false);
+  const [showDesktopAnalytics, setShowDesktopAnalytics] = useState<boolean>(
+    () => readViewPreference(browserViewStorage(), 'matchesDesktopAnalytics') === 'expanded',
+  );
+
+  const handleToggleDesktopAnalytics = () => {
+    setShowDesktopAnalytics((prev) => {
+      const next = !prev;
+      writeViewPreference(
+        browserViewStorage(),
+        'matchesDesktopAnalytics',
+        next ? 'expanded' : 'collapsed',
+      );
+      return next;
+    });
+  };
 
   const handleDismissAiDebriefError = (matchId: string) => {
     setAiDebriefErrorByMatchId((prev) => {
@@ -641,10 +658,21 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
     />
   );
 
+  const desktopXgDiff = filteredXgStats.totalXgFor - filteredXgStats.totalXgAgainst;
+  const desktopAnalyticsPanelClass = showMobileSummary
+    ? showDesktopAnalytics
+      ? 'rounded-xl border surface-recessed p-3 md:p-0 md:border-0 md:bg-transparent space-y-2 sm:space-y-3'
+      : 'rounded-xl border surface-recessed p-3 md:hidden space-y-2 sm:space-y-3'
+    : showDesktopAnalytics
+      ? 'hidden md:block space-y-2 sm:space-y-3'
+      : 'hidden space-y-2 sm:space-y-3';
+
   const matchAnalyticsOverview = matches.length > 0 && (
     <div
       data-surface="recessed"
-      className="space-y-2 sm:space-y-3 md:rounded-xl md:border md:surface-recessed md:p-4"
+      className={`space-y-2 sm:space-y-3 md:rounded-xl md:border md:surface-recessed ${
+        showDesktopAnalytics ? 'md:p-4' : 'md:px-4 md:py-2'
+      }`}
     >
       <MobileSummaryBar
         expanded={showMobileSummary}
@@ -663,13 +691,70 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
         }
       />
 
+      {/* Desktop one-row Match Analytics summary strip (collapsed by default so match rows appear above the fold) */}
       <div
-        className={
-          showMobileSummary
-            ? 'rounded-xl border surface-recessed p-3 md:p-0 md:border-0 md:bg-transparent space-y-2 sm:space-y-3'
-            : 'hidden md:block space-y-2 sm:space-y-3'
-        }
+        data-purpose="match-analytics-desktop-strip"
+        className="hidden md:flex items-center justify-between gap-3 text-xs"
       >
+        <div className="flex items-center gap-2 min-w-0 flex-wrap">
+          <span className="font-semibold text-slate-900 dark:text-white shrink-0">
+            Match Analytics
+          </span>
+          <span aria-hidden="true" className="text-slate-300 dark:text-slate-700 shrink-0">
+            ·
+          </span>
+          <span className="font-mono tabular-nums font-semibold text-emerald-700 dark:text-emerald-300 shrink-0">
+            {wins}W-{draws}D-{losses}L
+          </span>
+          <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300 shrink-0">
+            {ppg.toFixed(2)} PPG
+          </span>
+          <span aria-hidden="true" className="text-slate-300 dark:text-slate-700 shrink-0">
+            ·
+          </span>
+          <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300 shrink-0">
+            Goals {filteredXgStats.goalsFor}:{filteredXgStats.goalsAgainst}
+          </span>
+          <span aria-hidden="true" className="text-slate-300 dark:text-slate-700 shrink-0">
+            ·
+          </span>
+          <span
+            className={`font-mono tabular-nums font-semibold shrink-0 ${
+              filteredXgStats.count > 0
+                ? desktopXgDiff >= 0
+                  ? 'text-emerald-700 dark:text-emerald-300'
+                  : 'text-rose-700 dark:text-rose-300'
+                : 'text-slate-600 dark:text-slate-400'
+            }`}
+          >
+            {filteredXgStats.count > 0
+              ? `xGD ${desktopXgDiff >= 0 ? '+' : ''}${desktopXgDiff.toFixed(2)}`
+              : 'No xG'}
+          </span>
+          <span aria-hidden="true" className="text-slate-300 dark:text-slate-700 shrink-0">
+            ·
+          </span>
+          <span className="font-mono type-meta text-slate-600 dark:text-slate-400 truncate">
+            {activeScopeLabel}
+          </span>
+        </div>
+        <button
+          type="button"
+          aria-expanded={showDesktopAnalytics}
+          aria-controls="match-analytics-desktop-panel"
+          onClick={handleToggleDesktopAnalytics}
+          className="inline-flex items-center gap-1.5 min-h-[32px] px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+        >
+          <span>{showDesktopAnalytics ? 'Hide Analytics' : 'Expand Analytics'}</span>
+          {showDesktopAnalytics ? (
+            <ChevronUp aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+          ) : (
+            <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+          )}
+        </button>
+      </div>
+
+      <div id="match-analytics-desktop-panel" className={desktopAnalyticsPanelClass}>
         <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
           <div>
             <div className="flex flex-wrap items-center gap-2">
@@ -1008,9 +1093,13 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
               <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
                 {liveSaveFileName
                   ? `Synced from ${liveSaveFileName} · Separated by season (Jul–Jun) and competition`
-                  : importCoverage === 'squad_view'
-                    ? 'Squad view loaded. Import a full .fm save to fill in results, scorers, and fixture history.'
-                    : 'No save loaded yet. Import your save to fill in results and scorers.'}
+                  : matches.length > 0
+                    ? isDemoMode
+                      ? `${clubName && clubName !== '--' ? `${clubName} sample` : 'Sample Club'} match log · Separated by season (Jul–Jun) and competition`
+                      : `${matches.length} loaded ${matches.length === 1 ? 'match' : 'matches'} · Separated by season (Jul–Jun) and competition`
+                    : importCoverage === 'squad_view'
+                      ? 'Squad view loaded. Import a full .fm save to fill in results, scorers, and fixture history.'
+                      : 'No save loaded yet. Import your save to fill in results and scorers.'}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs font-mono tabular-nums text-slate-700 dark:text-slate-300">

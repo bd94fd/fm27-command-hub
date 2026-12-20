@@ -24,13 +24,18 @@ export const RECENT_VIEWS_KEY = 'fm27_recent_views_v1';
 export const RECENT_VIEW_LIMIT = 6;
 
 export type ViewPreferenceKey =
-  'squadView' | 'recruitmentView' | 'matchesSeason' | 'matchesCompetition';
+  | 'squadView'
+  | 'recruitmentView'
+  | 'matchesSeason'
+  | 'matchesCompetition'
+  | 'matchesDesktopAnalytics';
 
 const PREFERENCE_KEYS: ViewPreferenceKey[] = [
   'squadView',
   'recruitmentView',
   'matchesSeason',
   'matchesCompetition',
+  'matchesDesktopAnalytics',
 ];
 
 export type ViewPreferences = Partial<Record<ViewPreferenceKey, string>>;

@@ -1125,4 +1125,68 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
       resetUsageSignalStateForTests();
     }
   });
+
+  test('R595: desktop Shortlist card rationale exposes full title tooltip and inline More/Less toggle without opening card modal', () => {
+    const fx = buildFixtures();
+    const longRationale =
+      'On the pitch he would upgrade Kai Havertz (Jum +5, Fin +3, Pac +2) as Channel Forward (74.4% IP), but Est. fee (£58.00M) exceeds available transfer budget (£28.10M).';
+    const adviceWithLongRationale = makeAdvice(fx.cmTarget, {
+      bucketCode: 'ST',
+      exactSlot: 'STC',
+      tier: 'monitor_budget_blocked',
+      tierLabel: 'Watch · Fee/Wage Blocked',
+      badgeTone: 'amber',
+      howFitsNow: longRationale,
+    });
+
+    let openedTargetCount = 0;
+    const { container } = render(
+      <CompareTrayProvider>
+        <ShortlistView
+          shortlistAudit={makeAudit([adviceWithLongRationale])}
+          trackedTargets={[]}
+          clubName="Arsenal"
+          handleAskAnalystCompareShortlist={() => {}}
+          handleOpenTargetCard={() => {
+            openedTargetCount += 1;
+          }}
+          setCompareTarget={() => {}}
+          handleToggleTrack={() => {}}
+          handleToggleCompareTray={() => {}}
+          compareTrayTargets={[]}
+        />
+      </CompareTrayProvider>,
+    );
+
+    const rationaleP = container.querySelector(`p[title="${longRationale}"]`);
+    assert.ok(rationaleP, 'Expected desktop rationale paragraph to carry full howFitsNow title');
+    assert.ok(rationaleP.className.includes('desktop-shell:line-clamp-2'));
+
+    const moreBtn = screen.getByRole('button', {
+      name: new RegExp(`Show full scouting rationale for ${fx.cmTarget.name}`, 'i'),
+    });
+    assert.equal(moreBtn.getAttribute('aria-expanded'), 'false');
+    assert.ok(moreBtn.className.includes('relative'));
+    assert.ok(moreBtn.className.includes('z-10'));
+
+    fireEvent.click(moreBtn);
+    assert.equal(openedTargetCount, 0, 'Clicking More must not open the player detail modal');
+
+    const lessBtn = screen.getByRole('button', {
+      name: new RegExp(`Show less scouting rationale for ${fx.cmTarget.name}`, 'i'),
+    });
+    assert.equal(lessBtn.getAttribute('aria-expanded'), 'true');
+    assert.equal(rationaleP.className.includes('desktop-shell:line-clamp-2'), false);
+
+    fireEvent.click(lessBtn);
+    assert.equal(openedTargetCount, 0, 'Clicking Less must not open the player detail modal');
+    assert.equal(
+      screen
+        .getByRole('button', {
+          name: new RegExp(`Show full scouting rationale for ${fx.cmTarget.name}`, 'i'),
+        })
+        .getAttribute('aria-expanded'),
+      'false',
+    );
+  });
 });
