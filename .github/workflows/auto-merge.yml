@@ -29,7 +29,8 @@ jobs:
         env:
           # GITHUB_TOKEN triggers GitHub Actions anti-recursion protection, which suppresses
           # native `push` workflows on `main` after a merge. We explicitly dispatch `ci.yml`
-          # via `workflow_dispatch` whenever this workflow completes an immediate merge.
+          # and `posthog-dashboard-sync.yml` via `workflow_dispatch` whenever this workflow
+          # completes an immediate merge.
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
@@ -141,16 +142,18 @@ jobs:
                 done
 
                 if [ "$PR_STATE" = "MERGED" ]; then
-                  echo "PR #${PR_NUMBER} merged immediately via GitHub auto-merge; dispatching ci.yml on main."
+                  echo "PR #${PR_NUMBER} merged immediately via GitHub auto-merge; dispatching ci.yml and posthog-dashboard-sync.yml on main."
                   # Native `push` events on `main` are suppressed when merging with `secrets.GITHUB_TOKEN`,
-                  # so manually dispatch `ci.yml` on `main` to run post-merge verification and regressions.
+                  # so manually dispatch `ci.yml` and `posthog-dashboard-sync.yml` on `main` to run
+                  # post-merge verification, regressions, Sentry uploads, and PostHog dashboard sync.
                   gh workflow run ci.yml --repo "$REPO" --ref main
+                  gh workflow run posthog-dashboard-sync.yml --repo "$REPO" --ref main -f dry_run=false
                   if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
                     {
                       echo "### Auto-merge completed for PR #${PR_NUMBER}"
                       echo ""
                       echo "- Result: merged immediately via GitHub auto-merge (\`state=MERGED\`)."
-                      echo "- Post-merge CI: dispatched \`.github/workflows/ci.yml\` on \`main\` via \`workflow_dispatch\` because \`secrets.GITHUB_TOKEN\` suppresses native \`push\` events."
+                      echo "- Post-merge CI: dispatched \`.github/workflows/ci.yml\` and \`.github/workflows/posthog-dashboard-sync.yml\` (\`dry_run=false\`) on \`main\` via \`workflow_dispatch\` because \`secrets.GITHUB_TOKEN\` suppresses native \`push\` events."
                     } >> "$GITHUB_STEP_SUMMARY"
                   fi
                   exit 0
@@ -176,8 +179,9 @@ jobs:
           if [ "$MERGEABLE" = "MERGEABLE" ] && [ "$MERGE_STATE_STATUS" = "CLEAN" ]; then
             gh pr merge "$PR_NUMBER" --repo "$REPO" --squash --match-head-commit "$HEAD_SHA"
             # Direct merge with `secrets.GITHUB_TOKEN` also suppresses native `push` events on `main`,
-            # so manually dispatch `ci.yml` via `workflow_dispatch`.
+            # so manually dispatch `ci.yml` and `posthog-dashboard-sync.yml` via `workflow_dispatch`.
             gh workflow run ci.yml --repo "$REPO" --ref main
+            gh workflow run posthog-dashboard-sync.yml --repo "$REPO" --ref main -f dry_run=false
             exit 0
           fi
 

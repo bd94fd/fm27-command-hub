@@ -261,11 +261,15 @@ test('auto-merge workflow safely squash-merges verified non-draft same-repo PRs 
   const mergeCmd =
     'gh pr merge "$PR_NUMBER" --repo "$REPO" --squash --match-head-commit "$HEAD_SHA"';
   const dispatchCmd = 'gh workflow run ci.yml --repo "$REPO" --ref main';
+  const posthogDispatchCmd =
+    'gh workflow run posthog-dashboard-sync.yml --repo "$REPO" --ref main -f dry_run=false';
   const viewIndex = runBlock.indexOf(viewCmd);
   const autoMergeIndex = runBlock.indexOf(autoMergeCmd);
   const mergeIndex = runBlock.indexOf(mergeCmd);
   const dispatchIndex = runBlock.indexOf(dispatchCmd);
   const lastDispatchIndex = runBlock.lastIndexOf(dispatchCmd);
+  const posthogDispatchIndex = runBlock.indexOf(posthogDispatchCmd);
+  const lastPosthogDispatchIndex = runBlock.lastIndexOf(posthogDispatchCmd);
   assert.ok(
     viewIndex !== -1,
     'auto-merge.yml must inspect mergeable, mergeStateStatus, and headRefOid via gh pr view',
@@ -290,6 +294,14 @@ test('auto-merge workflow safely squash-merges verified non-draft same-repo PRs 
     dispatchIndex > autoMergeIndex && lastDispatchIndex > mergeIndex,
     'auto-merge.yml must dispatch ci.yml only after immediate --auto merge confirmation or direct gh pr merge succeeds',
   );
+  assert.ok(
+    posthogDispatchIndex !== -1,
+    'auto-merge.yml must dispatch posthog-dashboard-sync.yml on main with dry_run=false after automated merges complete',
+  );
+  assert.ok(
+    posthogDispatchIndex > dispatchIndex && lastPosthogDispatchIndex > lastDispatchIndex,
+    'auto-merge.yml must dispatch posthog-dashboard-sync.yml alongside ci.yml on both immediate --auto merge and direct squash-merge fallback paths',
+  );
   assert.doesNotMatch(
     runBlock,
     /gh pr update-branch/,
@@ -313,6 +325,7 @@ test('auto-merge workflow script handles mergeability polling, conflicts, Merge 
     views: Array<{ mergeable: string; mergeStateStatus: string; headRefOid: string }>;
     allowAutoMerge?: boolean;
     autoMergeExitCode?: number;
+    postAutoMergeState?: string;
   }) {
     const tempRoot = mkdtempSync(path.join(tmpdir(), 'fm27-auto-merge-'));
     try {
@@ -338,6 +351,10 @@ if [ "$1" = "api" ]; then
   cat <<'EOF'
 [{"number":605,"state":"open","draft":false,"base":{"ref":"main"},"head":{"sha":"${HEAD_SHA}","repo":{"full_name":"${REPO}"}}}]
 EOF
+  exit 0
+fi
+if [ "$1" = "pr" ] && [ "$2" = "view" ] && [[ " $* " == *" --json state "* ]]; then
+  echo "${options.postAutoMergeState ?? 'UNKNOWN'}"
   exit 0
 fi
 if [ "$1" = "pr" ] && [ "$2" = "view" ]; then
@@ -400,6 +417,12 @@ exit 0
     cleanAfterPoll.ghCalls.includes(`workflow run ci.yml --repo ${REPO} --ref main`),
     'clean PR direct fallback must dispatch ci.yml on main',
   );
+  assert.ok(
+    cleanAfterPoll.ghCalls.includes(
+      `workflow run posthog-dashboard-sync.yml --repo ${REPO} --ref main -f dry_run=false`,
+    ),
+    'clean PR direct fallback must dispatch posthog-dashboard-sync.yml with dry_run=false on main',
+  );
 
   // 2. CONFLICTING / DIRTY emits notice, writes step summary, exits 0 without merging
   const conflicting = runScenario({
@@ -429,6 +452,30 @@ exit 0
     !queuedBehind.ghCalls.some((call) => call.startsWith('workflow run ci.yml')),
     'Merge Queue enqueue must skip manual ci.yml dispatch',
   );
+  assert.ok(
+    !queuedBehind.ghCalls.some((call) =>
+      call.startsWith('workflow run posthog-dashboard-sync.yml'),
+    ),
+    'Merge Queue enqueue must skip premature posthog-dashboard-sync.yml dispatch',
+  );
+
+  // 3b. allow_auto_merge=true with immediate MERGED confirmation dispatches both ci.yml and posthog-dashboard-sync.yml
+  const mergedImmediately = runScenario({
+    allowAutoMerge: true,
+    postAutoMergeState: 'MERGED',
+    views: [{ mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', headRefOid: HEAD_SHA }],
+  });
+  assert.equal(mergedImmediately.result.status, 0, mergedImmediately.result.stderr);
+  assert.ok(
+    mergedImmediately.ghCalls.includes(`workflow run ci.yml --repo ${REPO} --ref main`),
+    'immediate --auto merge must dispatch ci.yml on main',
+  );
+  assert.ok(
+    mergedImmediately.ghCalls.includes(
+      `workflow run posthog-dashboard-sync.yml --repo ${REPO} --ref main -f dry_run=false`,
+    ),
+    'immediate --auto merge must dispatch posthog-dashboard-sync.yml with dry_run=false on main',
+  );
 
   // 4. allow_auto_merge=true where --auto fails (e.g. clean PR before Merge Queue enabled) falls back to direct merge
   const autoFallbackToDirect = runScenario({
@@ -446,6 +493,12 @@ exit 0
   assert.ok(
     autoFallbackToDirect.ghCalls.includes(`workflow run ci.yml --repo ${REPO} --ref main`),
     'direct squash merge fallback must dispatch ci.yml on main',
+  );
+  assert.ok(
+    autoFallbackToDirect.ghCalls.includes(
+      `workflow run posthog-dashboard-sync.yml --repo ${REPO} --ref main -f dry_run=false`,
+    ),
+    'direct squash merge fallback must dispatch posthog-dashboard-sync.yml with dry_run=false on main',
   );
 
   // 4b. allow_auto_merge=false with BEHIND PR skips cleanly with notice and summary
@@ -939,10 +992,17 @@ test('Dockerfile declares public VITE_* telemetry build args before npm run buil
       `Dockerfile builder stage must declare ARG ${argName} before RUN npm run build`,
     );
   }
-  assert.match(
-    builderStage,
-    /find dist -type f -name '\*\.map' -delete/,
-    'Dockerfile builder stage must strip hidden .map files from dist/ before runtime packaging',
+  const injectCmd = 'npx --no-install @sentry/cli sourcemaps inject dist/assets';
+  const stripCmd = "find dist -type f -name '*.map' -delete";
+  const injectIndex = builderStage.indexOf(injectCmd);
+  const stripIndex = builderStage.indexOf(stripCmd);
+  assert.ok(
+    injectIndex > buildIndex,
+    'Dockerfile builder stage must inject Sentry debug IDs into dist/assets after npm run build',
+  );
+  assert.ok(
+    stripIndex > injectIndex,
+    'Dockerfile builder stage must strip hidden .map files from dist/ after injecting Sentry debug IDs and before runtime packaging',
   );
 
   for (const secretName of ['GEMINI_API_KEY', 'HUB_ACCESS_TOKEN']) {
@@ -1399,8 +1459,13 @@ test('R563: Sentry release IDs standardize on 12-char lowercase commit SHAs and 
 
   assert.match(
     sentryJob,
-    /if:\s*\$\{\{\s*github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'\s*\}\}/,
-    'ci.yml sentry-sourcemaps job must run only on pushes to main (never fork PRs)',
+    /if:\s*\$\{\{\s*\(github\.event_name == 'push' \|\| github\.event_name == 'workflow_dispatch'\) && github\.ref == 'refs\/heads\/main'\s*\}\}/,
+    'ci.yml sentry-sourcemaps job must run on push or workflow_dispatch targeting refs/heads/main (never fork PRs)',
+  );
+  assert.doesNotMatch(
+    sentryJob,
+    /github\.event_name\s*==\s*'pull_request'/,
+    'ci.yml sentry-sourcemaps job must never run on pull_request events',
   );
   assert.match(
     sentryJob,
@@ -1413,13 +1478,31 @@ test('R563: Sentry release IDs standardize on 12-char lowercase commit SHAs and 
     'ci.yml sentry-sourcemaps needs full git history for set-commits',
   );
   assert.match(sentryJob, /GITHUB_SHA:\s*\$\{\{\s*github\.sha\s*\}\}/);
+  for (const viteVar of [
+    'VITE_POSTHOG_KEY',
+    'VITE_POSTHOG_HOST',
+    'VITE_SENTRY_DSN',
+    'VITE_SENTRY_RELEASE',
+    'VITE_APP_VERSION',
+  ]) {
+    assert.match(
+      sentryJob,
+      new RegExp(
+        `${viteVar}:\\s*\\$\\{\\{\\s*vars\\.${viteVar}\\s*\\|\\|\\s*secrets\\.${viteVar}\\s*\\}\\}`,
+      ),
+      `ci.yml sentry-sourcemaps build step must forward configured ${viteVar} so chunks match Render builds`,
+    );
+  }
   assert.match(sentryJob, /npm run build/);
   assert.match(
     sentryJob,
     /RELEASE_ID="\$\(printf '%s' "\$COMMIT_SHA" \| tr '\[:upper:\]' '\[:lower:\]' \| cut -c1-12\)"/,
   );
   assert.match(sentryJob, /@sentry\/cli sourcemaps inject dist\/assets/);
-  assert.match(sentryJob, /@sentry\/cli sourcemaps upload --release "\$RELEASE_ID" dist\/assets/);
+  assert.match(
+    sentryJob,
+    /@sentry\/cli sourcemaps upload --release "\$RELEASE_ID" --url-prefix '~\/assets' dist\/assets/,
+  );
   assert.match(sentryJob, /@sentry\/cli releases set-commits "\$RELEASE_ID" --auto/);
   assert.match(sentryJob, /@sentry\/cli releases finalize "\$RELEASE_ID"/);
   assert.match(sentryJob, /@sentry\/cli releases deploys "\$RELEASE_ID" new -e production/);
@@ -1436,7 +1519,10 @@ test('R563: Sentry release IDs standardize on 12-char lowercase commit SHAs and 
     /RELEASE_ID="\$\(printf '%s' "\$COMMIT_SHA" \| tr '\[:upper:\]' '\[:lower:\]' \| cut -c1-12\)"/,
   );
   assert.match(release, /@sentry\/cli sourcemaps inject dist\/assets/);
-  assert.match(release, /@sentry\/cli sourcemaps upload --release "\$RELEASE_ID" dist\/assets/);
+  assert.match(
+    release,
+    /@sentry\/cli sourcemaps upload --release "\$RELEASE_ID" --url-prefix '~\/assets' dist\/assets/,
+  );
   assert.match(release, /find dist -type f -name '\*\.map' -delete/);
 
   const viteConfig = read('vite.config.ts');
