@@ -405,6 +405,25 @@ test('autosave persistence failure clears memory badge, shows dismissible storag
   assert.match(recoveryHtml, /Retry Full Decode/);
   assert.match(recoveryHtml, /Keep Partial Club/);
 
+  const offlineUpdateHtml = renderToStaticMarkup(
+    React.createElement(PwaStatusBanners, {
+      isOnline: false,
+      clubName: 'KVV Zelzate',
+      saveDate: '14/03/2027',
+      hasLoadedSave: true,
+      showUpdateBanner: true,
+      onApplyUpdate: () => {},
+      onDismissUpdate: () => {},
+      showInstallBanner: true,
+      canPromptInstall: false,
+      isIosSafari: true,
+      onPromptInstall: () => {},
+      onDismissInstall: () => {},
+    }),
+  );
+  assert.match(offlineUpdateHtml, /14\/03\/2027/);
+  assert.match(offlineUpdateHtml, /Update/i);
+
   // R577 follow-up: workspace-replacement transitions invoke resetImportBaseline (not only setRecoveryPreview(null))
   assert.match(
     app,

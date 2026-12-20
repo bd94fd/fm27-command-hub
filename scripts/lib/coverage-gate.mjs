@@ -2,17 +2,17 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * Tiered Node coverage evaluator, unloaded-file ratchet, and per-file line
- * floor ratchet (R316/R415/R513).
+ * Tiered Node coverage evaluator, unloaded-file ratchet, and per-file
+ * line/branch/function floor ratchet (R316/R415/R513/R592).
  * Partitions merged V8 coverage summaries into four independent tiers:
- *   - Core TS (src .ts): 96% lines / 84% branches / 93% functions (per-file floor 80%)
- *   - Server (server .ts + server.ts): 97% lines / 88% branches / 90% functions (per-file floor 85%)
- *   - React UI (src .tsx): 87% lines / 72% branches / 71% functions (per-file floor 70%)
- *   - Worker (public/fm-save-worker.js): 95% lines / 90% branches / 95% functions (per-file floor 95%)
+ *   - Core TS (src .ts): 97% lines / 85% branches / 95% functions (per-file 80% / 75% / 80%)
+ *   - Server (server .ts + server.ts): 97% lines / 92% branches / 94% functions (per-file 85% / 85% / 80%)
+ *   - React UI (src .tsx): 92% lines / 78% branches / 78% functions (per-file 70% / 65% / 70%)
+ *   - Worker (public/fm-save-worker.js): 98% lines / 91% branches / 98% functions (per-file 95% / 90% / 95%)
  *
  * Scans the filesystem for all runtime `.ts`, `.tsx`, and worker `.js` source
  * files (excluding tests, test harnesses, and type-only declarations) and
- * enforces both the unloaded-file manifest and per-file line ratchet manifest.
+ * enforces both the unloaded-file manifest and per-file metric ratchet manifest.
  */
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -28,29 +28,67 @@ export const COVERAGE_TIERS = [
     id: 'core',
     label: 'Core TS',
     scope: 'src/**/*.ts',
-    thresholds: { lines: 96, branches: 84, functions: 93 },
+    thresholds: { lines: 97, branches: 85, functions: 95 },
     perFileMinLines: 80,
+    perFileMinBranches: 75,
+    perFileMinFunctions: 80,
   },
   {
     id: 'server',
     label: 'Server',
     scope: 'server/**/*.ts, server.ts',
-    thresholds: { lines: 97, branches: 88, functions: 90 },
+    thresholds: { lines: 97, branches: 92, functions: 94 },
     perFileMinLines: 85,
+    perFileMinBranches: 85,
+    perFileMinFunctions: 80,
   },
   {
     id: 'react',
     label: 'React UI',
     scope: 'src/**/*.tsx',
-    thresholds: { lines: 87, branches: 72, functions: 71 },
+    thresholds: { lines: 92, branches: 78, functions: 78 },
     perFileMinLines: 70,
+    perFileMinBranches: 65,
+    perFileMinFunctions: 70,
   },
   {
     id: 'worker',
     label: 'Worker',
     scope: 'public/fm-save-worker.js',
-    thresholds: { lines: 95, branches: 90, functions: 95 },
+    thresholds: { lines: 98, branches: 91, functions: 98 },
     perFileMinLines: 95,
+    perFileMinBranches: 90,
+    perFileMinFunctions: 95,
+  },
+];
+
+export const PER_FILE_METRICS = [
+  {
+    key: 'lines',
+    label: 'line',
+    plural: 'lines',
+    floorField: 'perFileMinLines',
+    totalField: 'totalLineCount',
+    coveredField: 'coveredLineCount',
+    percentField: 'coveredLinePercent',
+  },
+  {
+    key: 'branches',
+    label: 'branch',
+    plural: 'branches',
+    floorField: 'perFileMinBranches',
+    totalField: 'totalBranchCount',
+    coveredField: 'coveredBranchCount',
+    percentField: 'coveredBranchPercent',
+  },
+  {
+    key: 'functions',
+    label: 'function',
+    plural: 'functions',
+    floorField: 'perFileMinFunctions',
+    totalField: 'totalFunctionCount',
+    coveredField: 'coveredFunctionCount',
+    percentField: 'coveredFunctionPercent',
   },
 ];
 
@@ -197,6 +235,25 @@ export function loadUnloadedBaseline(manifestPath) {
   };
 }
 
+function normalizePerFileBaselineEntry(rawVal) {
+  if (typeof rawVal === 'number' && Number.isFinite(rawVal) && rawVal >= 0) {
+    return { lines: rawVal };
+  }
+  if (rawVal && typeof rawVal === 'object' && !Array.isArray(rawVal)) {
+    const normalized = {};
+    for (const metric of PER_FILE_METRICS) {
+      const value = rawVal[metric.key];
+      if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
+        normalized[metric.key] = value;
+      }
+    }
+    if (Object.keys(normalized).length > 0) {
+      return normalized;
+    }
+  }
+  return null;
+}
+
 export function loadPerFileBaseline(manifestPath) {
   if (!existsSync(manifestPath)) {
     return { files: {}, paths: [] };
@@ -206,9 +263,9 @@ export function loadPerFileBaseline(manifestPath) {
   const entries = [];
   for (const [rawKey, rawVal] of Object.entries(rawFiles)) {
     const normalized = String(rawKey).replace(/\\/g, '/').replace(/^\.\//, '');
-    const numeric = Number(rawVal);
-    if (normalized && Number.isFinite(numeric)) {
-      entries.push([normalized, numeric]);
+    const entry = normalizePerFileBaselineEntry(rawVal);
+    if (normalized && entry) {
+      entries.push([normalized, entry]);
     }
   }
   entries.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
@@ -227,9 +284,9 @@ function normalizePerFileBaselineInput(input) {
   const entries = [];
   for (const [rawKey, rawVal] of source) {
     const normalized = String(rawKey).replace(/\\/g, '/').replace(/^\.\//, '');
-    const numeric = Number(rawVal);
-    if (normalized && Number.isFinite(numeric)) {
-      entries.push([normalized, numeric]);
+    const entry = normalizePerFileBaselineEntry(rawVal);
+    if (normalized && entry) {
+      entries.push([normalized, entry]);
     }
   }
   entries.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
@@ -276,13 +333,19 @@ function aggregateTierFiles(files) {
  *     coveredLinePercent?: number,
  *     totalBranchCount?: number,
  *     coveredBranchCount?: number,
+ *     coveredBranchPercent?: number,
  *     totalFunctionCount?: number,
  *     coveredFunctionCount?: number,
+ *     coveredFunctionPercent?: number,
  *   }> },
  *   repoRoot?: string,
  *   baseline?: { ts?: string[], tsx?: string[], all?: Set<string> } | Set<string> | null,
  *   baselinePath?: string,
- *   perFileBaseline?: { files?: Record<string, number> } | Record<string, number> | Map<string, number> | null,
+ *   perFileBaseline?:
+ *     | { files?: Record<string, number | { lines?: number, branches?: number, functions?: number }> }
+ *     | Record<string, number | { lines?: number, branches?: number, functions?: number }>
+ *     | Map<string, number | { lines?: number, branches?: number, functions?: number }>
+ *     | null,
  *   perFileBaselinePath?: string,
  *   runtimeFiles?: string[] | null,
  *   tiers?: typeof COVERAGE_TIERS,
@@ -326,6 +389,8 @@ export function evaluateTieredCoverage({
       scope: tier.scope,
       thresholds: tier.thresholds,
       perFileMinLines: tier.perFileMinLines ?? null,
+      perFileMinBranches: tier.perFileMinBranches ?? null,
+      perFileMinFunctions: tier.perFileMinFunctions ?? null,
       totals,
       passed: prefixedFailures.length === 0,
       failures: prefixedFailures,
@@ -377,7 +442,7 @@ export function evaluateTieredCoverage({
       `Stale baseline file now has coverage (or was removed): ${rel} — remove it from ${DEFAULT_BASELINE_MANIFEST_PATH} to ratchet down.`,
   );
 
-  // Per-file minimum line floor + ratchet manifest evaluation
+  // Per-file minimum line/branch/function floor + ratchet manifest evaluation
   const resolvedPerFileBaseline =
     perFileBaseline !== undefined
       ? normalizePerFileBaselineInput(perFileBaseline)
@@ -398,60 +463,76 @@ export function evaluateTieredCoverage({
 
     const tierId = classifyCoverageTier(rel);
     const tier = tierId ? tierById.get(tierId) : null;
-    const floor = tier?.perFileMinLines;
-    if (typeof floor !== 'number' || floor <= 0) continue;
+    if (!tier) continue;
 
-    const linePercent =
-      typeof file.coveredLinePercent === 'number'
-        ? file.coveredLinePercent
-        : pct(coveredLines, totalLines);
+    const fileBaseline = resolvedPerFileBaseline[rel];
 
-    if (linePercent < floor) {
-      if (Object.prototype.hasOwnProperty.call(resolvedPerFileBaseline, rel)) {
-        const baselinePct = resolvedPerFileBaseline[rel];
-        if (linePercent < baselinePct) {
-          regressedPerFile.push({
+    for (const metric of PER_FILE_METRICS) {
+      const floor = tier[metric.floorField];
+      if (typeof floor !== 'number' || floor <= 0) continue;
+
+      const total = file[metric.totalField] ?? 0;
+      if (total === 0) continue;
+
+      const covered = file[metric.coveredField] ?? 0;
+      const percent =
+        typeof file[metric.percentField] === 'number'
+          ? file[metric.percentField]
+          : pct(covered, total);
+
+      if (percent < floor) {
+        if (fileBaseline && Object.prototype.hasOwnProperty.call(fileBaseline, metric.key)) {
+          const baselinePct = fileBaseline[metric.key];
+          if (percent < baselinePct) {
+            regressedPerFile.push({
+              path: rel,
+              metric: metric.key,
+              tierId: tier.id,
+              tierLabel: tier.label,
+              percent,
+              ...(metric.key === 'lines' ? { linePercent: percent } : {}),
+              baseline: baselinePct,
+              floor,
+            });
+            perFileFailures.push(
+              `Per-file coverage regression in ${rel}: ${percent.toFixed(2)}% ${metric.plural} is below baseline ${baselinePct.toFixed(2)}% (${tier.label} floor ${floor}%).`,
+            );
+          } else {
+            trackedPerFile.push({
+              path: rel,
+              metric: metric.key,
+              tierId: tier.id,
+              tierLabel: tier.label,
+              percent,
+              ...(metric.key === 'lines' ? { linePercent: percent } : {}),
+              baseline: baselinePct,
+              floor,
+            });
+          }
+        } else {
+          unlistedBelowFloor.push({
             path: rel,
+            metric: metric.key,
             tierId: tier.id,
             tierLabel: tier.label,
-            linePercent,
-            baseline: baselinePct,
+            percent,
+            ...(metric.key === 'lines' ? { linePercent: percent } : {}),
             floor,
           });
           perFileFailures.push(
-            `Per-file coverage regression in ${rel}: ${linePercent.toFixed(2)}% lines is below baseline ${baselinePct.toFixed(2)}% (${tier.label} floor ${floor}%).`,
+            `Unlisted file below ${tier.label} per-file ${metric.label} floor (${floor}%): ${rel} (${percent.toFixed(2)}%) — add tests to reach ${floor}% ${metric.plural}.`,
           );
-        } else {
-          trackedPerFile.push({
-            path: rel,
-            tierId: tier.id,
-            tierLabel: tier.label,
-            linePercent,
-            baseline: baselinePct,
-            floor,
-          });
         }
-      } else {
-        unlistedBelowFloor.push({
-          path: rel,
-          tierId: tier.id,
-          tierLabel: tier.label,
-          linePercent,
-          floor,
-        });
-        perFileFailures.push(
-          `Unlisted file below ${tier.label} per-file line floor (${floor}%): ${rel} (${linePercent.toFixed(2)}%) — add tests to reach ${floor}% lines.`,
-        );
       }
     }
   }
 
-  for (const [rel, baselinePct] of Object.entries(resolvedPerFileBaseline)) {
+  for (const [rel, fileBaseline] of Object.entries(resolvedPerFileBaseline)) {
     if (!runtimeFileSet.has(rel)) {
       stalePerFile.push({
         path: rel,
         reason: 'removed',
-        baseline: baselinePct,
+        baseline: fileBaseline,
       });
       perFileFailures.push(
         `Stale per-file baseline entry (file removed or non-runtime): ${rel} — remove it from ${DEFAULT_PER_FILE_MANIFEST_PATH}.`,
@@ -465,27 +546,39 @@ export function evaluateTieredCoverage({
     }
     const tierId = classifyCoverageTier(rel);
     const tier = tierId ? tierById.get(tierId) : null;
-    const floor = tier?.perFileMinLines;
-    if (typeof floor !== 'number' || floor <= 0) continue;
+    if (!tier) continue;
 
-    const linePercent =
-      typeof loaded.coveredLinePercent === 'number'
-        ? loaded.coveredLinePercent
-        : pct(loaded.coveredLineCount ?? 0, loaded.totalLineCount ?? 0);
+    for (const metric of PER_FILE_METRICS) {
+      if (!Object.prototype.hasOwnProperty.call(fileBaseline, metric.key)) continue;
+      const baselinePct = fileBaseline[metric.key];
+      const floor = tier[metric.floorField];
+      if (typeof floor !== 'number' || floor <= 0) continue;
 
-    if (linePercent >= floor) {
-      stalePerFile.push({
-        path: rel,
-        reason: 'meets_floor',
-        tierId: tier.id,
-        tierLabel: tier.label,
-        linePercent,
-        baseline: baselinePct,
-        floor,
-      });
-      perFileFailures.push(
-        `Stale per-file baseline entry now meets ${tier.label} floor (${floor}%): ${rel} (${linePercent.toFixed(2)}%) — remove it from ${DEFAULT_PER_FILE_MANIFEST_PATH} to lock in the improvement.`,
-      );
+      const total = loaded[metric.totalField] ?? 0;
+      const covered = loaded[metric.coveredField] ?? 0;
+      const percent =
+        total === 0
+          ? 100
+          : typeof loaded[metric.percentField] === 'number'
+            ? loaded[metric.percentField]
+            : pct(covered, total);
+
+      if (percent >= floor) {
+        stalePerFile.push({
+          path: rel,
+          metric: metric.key,
+          reason: 'meets_floor',
+          tierId: tier.id,
+          tierLabel: tier.label,
+          percent,
+          ...(metric.key === 'lines' ? { linePercent: percent } : {}),
+          baseline: baselinePct,
+          floor,
+        });
+        perFileFailures.push(
+          `Stale per-file baseline entry now meets ${tier.label} ${metric.label} floor (${floor}%): ${rel} (${percent.toFixed(2)}% ${metric.plural}) — remove ${metric.key} from ${DEFAULT_PER_FILE_MANIFEST_PATH} to lock in the improvement.`,
+        );
+      }
     }
   }
 
@@ -606,22 +699,26 @@ export function formatCoverageStepSummaryMarkdown(evaluation) {
   if (pf) {
     lines.push(
       '',
-      `**Per-file line floors:** ${pf.trackedCount} tracked · ${pf.unlistedBelowFloor.length} unlisted below floor · ${pf.regressed.length} regressed · ${pf.stale.length} stale baseline entries`,
+      `**Per-file floors (lines / branches / functions):** ${pf.trackedCount} tracked · ${pf.unlistedBelowFloor.length} unlisted below floor · ${pf.regressed.length} regressed · ${pf.stale.length} stale baseline entries`,
     );
 
     if (pf.unlistedBelowFloor.length > 0) {
-      lines.push('', '**Unlisted files below per-file line floor (failing gate):**');
+      lines.push('', '**Unlisted files below per-file floor (failing gate):**');
       for (const item of pf.unlistedBelowFloor) {
+        const metricName = item.metric ?? 'lines';
+        const percent = item.percent ?? item.linePercent ?? 0;
         lines.push(
-          `- ${mdCode(item.path)}: ${item.linePercent.toFixed(2)}% lines (${item.tierLabel} floor ${item.floor}%)`,
+          `- ${mdCode(item.path)}: ${percent.toFixed(2)}% ${metricName} (${item.tierLabel} floor ${item.floor}%)`,
         );
       }
     }
     if (pf.regressed.length > 0) {
       lines.push('', '**Per-file ratchet regressions (failing gate):**');
       for (const item of pf.regressed) {
+        const metricName = item.metric ?? 'lines';
+        const percent = item.percent ?? item.linePercent ?? 0;
         lines.push(
-          `- ${mdCode(item.path)}: ${item.linePercent.toFixed(2)}% lines (baseline ${item.baseline.toFixed(2)}%, ${item.tierLabel} floor ${item.floor}%)`,
+          `- ${mdCode(item.path)}: ${percent.toFixed(2)}% ${metricName} (baseline ${item.baseline.toFixed(2)}%, ${item.tierLabel} floor ${item.floor}%)`,
         );
       }
     }
@@ -631,10 +728,12 @@ export function formatCoverageStepSummaryMarkdown(evaluation) {
         '**Stale per-file baseline entries (failing gate — remove from ratchet manifest):**',
       );
       for (const item of pf.stale) {
+        const metricName = item.metric ?? 'lines';
+        const percent = item.percent ?? item.linePercent ?? 0;
         const detail =
           item.reason === 'removed'
             ? 'removed or non-runtime'
-            : `${item.linePercent.toFixed(2)}% lines >= ${item.floor}% floor`;
+            : `${percent.toFixed(2)}% ${metricName} >= ${item.floor}% floor`;
         lines.push(`- ${mdCode(item.path)} (${detail})`);
       }
     }

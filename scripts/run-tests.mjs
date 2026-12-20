@@ -66,9 +66,20 @@ const coverageDumpFiles = [];
 
 function buildRunArgs(files, extraArgs = []) {
   if (!coverage) {
-    return ['--import', 'tsx', '--test', ...extraArgs, ...reporterArgs, ...files];
+    return [
+      '--enable-source-maps',
+      '--import',
+      'tsx',
+      '--test',
+      ...extraArgs,
+      ...reporterArgs,
+      ...files,
+    ];
   }
 
+  // Omit --enable-source-maps under --experimental-test-coverage: Node's V8
+  // coverage remapper misattributes TS type declarations/imports and
+  // vm-evaluated `public/fm-save-worker.js` when source maps are enabled.
   const dumpPath = join(tmpdir(), `fm27-cov-${randomUUID()}.json`);
   coverageDumpFiles.push(dumpPath);
   return [
