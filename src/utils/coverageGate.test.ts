@@ -140,10 +140,10 @@ test('isTypeOnlySourceFile and discoverRuntimeSourceFiles exclude type-only file
 
 test('evaluateTieredCoverage enforces each tier independently and fails if any single tier drops below floor', () => {
   const baseFiles = [
-    makeFile('src/utils/a.ts', 97, 86, 95),
-    makeFile('server.ts', 98, 90, 92),
-    makeFile('src/components/Card.tsx', 89, 75, 74),
-    makeFile('public/fm-save-worker.js', 98, 94, 100),
+    makeFile('src/utils/a.ts', 98, 86, 96),
+    makeFile('server.ts', 98, 93, 95),
+    makeFile('src/components/Card.tsx', 93, 80, 80),
+    makeFile('public/fm-save-worker.js', 99, 92, 99),
   ];
   const runtimeFiles = [
     'public/fm-save-worker.js',
@@ -162,14 +162,14 @@ test('evaluateTieredCoverage enforces each tier independently and fails if any s
   assert.equal(passing.passed, true);
   assert.equal(passing.failures.length, 0);
 
-  // Drop Core TS lines below 96% while Server, React, and Worker pass
+  // Drop Core TS lines below 97% while Server, React, and Worker pass
   const coreFail = evaluateTieredCoverage({
     mergedSummary: {
       files: [
-        makeFile('src/utils/a.ts', 95, 86, 95),
-        makeFile('server.ts', 98, 90, 92),
-        makeFile('src/components/Card.tsx', 89, 75, 74),
-        makeFile('public/fm-save-worker.js', 98, 94, 100),
+        makeFile('src/utils/a.ts', 96, 86, 96),
+        makeFile('server.ts', 98, 93, 95),
+        makeFile('src/components/Card.tsx', 93, 80, 80),
+        makeFile('public/fm-save-worker.js', 99, 92, 99),
       ],
     },
     repoRoot: '/repo',
@@ -178,16 +178,16 @@ test('evaluateTieredCoverage enforces each tier independently and fails if any s
     runtimeFiles,
   });
   assert.equal(coreFail.passed, false);
-  assert.match(coreFail.failures[0], /\[Core TS\] Line coverage 95\.00% is below threshold 96%/);
+  assert.match(coreFail.failures[0], /\[Core TS\] Line coverage 96\.00% is below threshold 97%/);
 
-  // Drop Server branches below 88% while others pass
+  // Drop Server branches below 91% while others pass
   const serverFail = evaluateTieredCoverage({
     mergedSummary: {
       files: [
-        makeFile('src/utils/a.ts', 97, 86, 95),
-        makeFile('server.ts', 98, 87, 92),
-        makeFile('src/components/Card.tsx', 89, 75, 74),
-        makeFile('public/fm-save-worker.js', 98, 94, 100),
+        makeFile('src/utils/a.ts', 98, 86, 96),
+        makeFile('server.ts', 98, 90, 95),
+        makeFile('src/components/Card.tsx', 93, 80, 80),
+        makeFile('public/fm-save-worker.js', 99, 92, 99),
       ],
     },
     repoRoot: '/repo',
@@ -196,16 +196,16 @@ test('evaluateTieredCoverage enforces each tier independently and fails if any s
     runtimeFiles,
   });
   assert.equal(serverFail.passed, false);
-  assert.match(serverFail.failures[0], /\[Server\] Branch coverage 87\.00% is below threshold 88%/);
+  assert.match(serverFail.failures[0], /\[Server\] Branch coverage 90\.00% is below threshold 91%/);
 
-  // Drop React UI functions below 71% while others pass
+  // Drop React UI functions below 78% while others pass
   const reactFail = evaluateTieredCoverage({
     mergedSummary: {
       files: [
-        makeFile('src/utils/a.ts', 97, 86, 95),
-        makeFile('server.ts', 98, 90, 92),
-        makeFile('src/components/Card.tsx', 89, 75, 70),
-        makeFile('public/fm-save-worker.js', 98, 94, 100),
+        makeFile('src/utils/a.ts', 98, 86, 96),
+        makeFile('server.ts', 98, 93, 95),
+        makeFile('src/components/Card.tsx', 93, 80, 77),
+        makeFile('public/fm-save-worker.js', 99, 92, 99),
       ],
     },
     repoRoot: '/repo',
@@ -216,17 +216,17 @@ test('evaluateTieredCoverage enforces each tier independently and fails if any s
   assert.equal(reactFail.passed, false);
   assert.match(
     reactFail.failures[0],
-    /\[React UI\] Function coverage 70\.00% is below threshold 71%/,
+    /\[React UI\] Function coverage 77\.00% is below threshold 78%/,
   );
 
-  // Drop Worker branches below 90% while others pass
+  // Drop Worker branches below 91% while others pass
   const workerFail = evaluateTieredCoverage({
     mergedSummary: {
       files: [
-        makeFile('src/utils/a.ts', 97, 86, 95),
-        makeFile('server.ts', 98, 90, 92),
-        makeFile('src/components/Card.tsx', 89, 75, 74),
-        makeFile('public/fm-save-worker.js', 98, 89, 100),
+        makeFile('src/utils/a.ts', 98, 86, 96),
+        makeFile('server.ts', 98, 93, 95),
+        makeFile('src/components/Card.tsx', 93, 80, 80),
+        makeFile('public/fm-save-worker.js', 99, 90, 99),
       ],
     },
     repoRoot: '/repo',
@@ -235,18 +235,18 @@ test('evaluateTieredCoverage enforces each tier independently and fails if any s
     runtimeFiles,
   });
   assert.equal(workerFail.passed, false);
-  assert.match(workerFail.failures[0], /\[Worker\] Branch coverage 89\.00% is below threshold 90%/);
+  assert.match(workerFail.failures[0], /\[Worker\] Branch coverage 90\.00% is below threshold 91%/);
 });
 
 test('evaluateTieredCoverage fails on unlisted unloaded/0%-coverage files and fails strictly on stale baseline entries', () => {
   const evaluation = evaluateTieredCoverage({
     mergedSummary: {
       files: [
-        makeFile('src/utils/covered.ts', 97, 86, 94),
+        makeFile('src/utils/covered.ts', 98, 86, 96),
         makeFile('src/utils/zeroLoaded.ts', 0, 0, 0),
-        makeFile('server.ts', 98, 90, 92),
-        makeFile('src/components/NewlyCovered.tsx', 88, 75, 74),
-        makeFile('public/fm-save-worker.js', 98, 94, 100),
+        makeFile('server.ts', 98, 93, 95),
+        makeFile('src/components/NewlyCovered.tsx', 93, 80, 80),
+        makeFile('public/fm-save-worker.js', 99, 92, 99),
       ],
     },
     repoRoot: '/repo',
@@ -303,7 +303,7 @@ test('evaluateTieredCoverage fails on unlisted unloaded/0%-coverage files and fa
   assert.match(markdown, /\| React UI \|/);
   assert.match(markdown, /\| Worker \|/);
   assert.match(markdown, /\*\*Unloaded runtime files:\*\*/);
-  assert.match(markdown, /\*\*Per-file line floors:\*\*/);
+  assert.match(markdown, /\*\*Per-file floors \(lines \/ branches \/ functions\):\*\*/);
   assert.match(
     markdown,
     /\*\*Stale baseline files \(failing gate — remove from ratchet manifest\):\*\*/,
@@ -315,9 +315,9 @@ test('evaluateTieredCoverage fails when only staleBaseline entries are present e
     mergedSummary: {
       files: [
         makeFile('src/utils/covered.ts', 98, 90, 96),
-        makeFile('server.ts', 98, 90, 94),
-        makeFile('src/components/Covered.tsx', 90, 80, 75),
-        makeFile('public/fm-save-worker.js', 98, 94, 100),
+        makeFile('server.ts', 98, 93, 95),
+        makeFile('src/components/Covered.tsx', 93, 80, 80),
+        makeFile('public/fm-save-worker.js', 99, 94, 100),
       ],
     },
     repoRoot: '/repo',
@@ -348,14 +348,14 @@ test('R513: evaluateTieredCoverage enforces per-file line floors, detects ratche
       files: [
         makeFile('src/utils/strong.ts', 99, 95, 99),
         makeFile('src/utils/unlistedLow.ts', 55, 85, 95),
-        makeFile('server.ts', 98, 90, 94),
+        makeFile('server.ts', 98, 93, 95),
         makeFile('src/components/LegacyOk.tsx', 58, 75, 75),
         makeFile('src/components/LegacyRegressed.tsx', 48, 75, 75),
         makeFile('src/components/Improved.tsx', 82, 80, 80),
         makeFile('src/components/StrongA.tsx', 99, 95, 95),
         makeFile('src/components/StrongB.tsx', 99, 95, 95),
         makeFile('src/components/StrongC.tsx', 99, 95, 95),
-        makeFile('public/fm-save-worker.js', 98, 94, 100),
+        makeFile('public/fm-save-worker.js', 99, 94, 100),
       ],
     },
     repoRoot: '/repo',
@@ -403,11 +403,11 @@ test('R513: evaluateTieredCoverage enforces per-file line floors, detects ratche
   );
   assert.match(output, /Unlisted file below Core TS per-file line floor/);
   assert.match(output, /Per-file coverage regression in src\/components\/LegacyRegressed\.tsx/);
-  assert.match(output, /Stale per-file baseline entry now meets React UI floor/);
+  assert.match(output, /Stale per-file baseline entry now meets React UI line floor/);
   assert.match(output, /Stale per-file baseline entry \(file removed or non-runtime\)/);
 
   const markdown = formatCoverageStepSummaryMarkdown(evaluation);
-  assert.match(markdown, /\*\*Unlisted files below per-file line floor \(failing gate\):\*\*/);
+  assert.match(markdown, /\*\*Unlisted files below per-file floor \(failing gate\):\*\*/);
   assert.match(markdown, /\*\*Per-file ratchet regressions \(failing gate\):\*\*/);
   assert.match(
     markdown,
@@ -419,7 +419,139 @@ test('R513: evaluateTieredCoverage enforces per-file line floors, detects ratche
   assert.match(markdown, /`src\/components\/DeletedLegacy\.tsx`/);
 });
 
-test('R316/R415/R513 unloaded and per-file ratchet manifests are valid, sorted, and tier floors match R513 targets', () => {
+test('R592: loadPerFileBaseline supports per-metric objects alongside legacy numeric entries and evaluateTieredCoverage enforces per-file branch and function ratchets', () => {
+  withTempRepo((root) => {
+    const manifestPath = join(root, 'baseline.json');
+    writeFileSync(
+      manifestPath,
+      JSON.stringify(
+        {
+          files: {
+            'src/utils/beta.ts': { branches: 62, functions: 75 },
+            'src/components/Alpha.tsx': 58,
+            'src/utils/invalid.ts': { branches: -1 },
+          },
+        },
+        null,
+        2,
+      ),
+    );
+    const loaded = loadPerFileBaseline(manifestPath);
+    assert.deepEqual(loaded.paths, ['src/components/Alpha.tsx', 'src/utils/beta.ts']);
+    assert.deepEqual(loaded.files, {
+      'src/components/Alpha.tsx': { lines: 58 },
+      'src/utils/beta.ts': { branches: 62, functions: 75 },
+    });
+  });
+
+  const evaluation = evaluateTieredCoverage({
+    mergedSummary: {
+      files: [
+        makeFile('src/utils/strong.ts', 99, 98, 99),
+        // Zero branches and zero functions should be skipped rather than failing
+        {
+          path: 'src/utils/constants.ts',
+          totalLineCount: 100,
+          coveredLineCount: 100,
+          totalBranchCount: 0,
+          coveredBranchCount: 0,
+          totalFunctionCount: 0,
+          coveredFunctionCount: 0,
+        },
+        // Unlisted Core TS branch failure (< 75%)
+        makeFile('src/utils/lowBranch.ts', 98, 60, 95),
+        // Baselined Core TS function regression (< baseline 74%)
+        makeFile('src/utils/regressedFn.ts', 98, 90, 70),
+        // Baselined Server branch tracked ok (>= baseline 80%, < floor 85%)
+        makeFile('server/tracked.ts', 98, 82, 95),
+        makeFile('server.ts', 99, 98, 98),
+        // Baselined React UI branch now stale (>= floor 65%)
+        makeFile('src/components/ImprovedBranch.tsx', 95, 70, 85),
+        makeFile('src/components/Strong.tsx', 99, 95, 95),
+        // Worker unlisted function failure (< 95%)
+        makeFile('public/fm-save-worker.js', 99, 95, 92),
+      ],
+    },
+    repoRoot: '/repo',
+    baseline: { ts: [], tsx: [] },
+    perFileBaseline: {
+      'src/utils/regressedFn.ts': { functions: 74 },
+      'server/tracked.ts': { branches: 80 },
+      'src/components/ImprovedBranch.tsx': { branches: 55 },
+    },
+    runtimeFiles: [
+      'public/fm-save-worker.js',
+      'server.ts',
+      'server/tracked.ts',
+      'src/components/ImprovedBranch.tsx',
+      'src/components/Strong.tsx',
+      'src/utils/constants.ts',
+      'src/utils/lowBranch.ts',
+      'src/utils/regressedFn.ts',
+      'src/utils/strong.ts',
+    ],
+  });
+
+  assert.equal(evaluation.passed, false);
+  assert.deepEqual(
+    evaluation.perFile.tracked.map((t: { path: string; metric: string }) => [t.path, t.metric]),
+    [['server/tracked.ts', 'branches']],
+  );
+  assert.deepEqual(
+    evaluation.perFile.unlistedBelowFloor.map((u: { path: string; metric: string }) => [
+      u.path,
+      u.metric,
+    ]),
+    [
+      ['public/fm-save-worker.js', 'functions'],
+      ['src/utils/lowBranch.ts', 'branches'],
+    ],
+  );
+  assert.deepEqual(
+    evaluation.perFile.regressed.map((r: { path: string; metric: string }) => [r.path, r.metric]),
+    [['src/utils/regressedFn.ts', 'functions']],
+  );
+  assert.deepEqual(
+    evaluation.perFile.stale.map((s: { path: string; metric?: string; reason: string }) => [
+      s.path,
+      s.metric,
+      s.reason,
+    ]),
+    [['src/components/ImprovedBranch.tsx', 'branches', 'meets_floor']],
+  );
+
+  const output = formatTieredCoverageOutput(evaluation, { quiet: true });
+  assert.match(
+    output,
+    /Unlisted file below Core TS per-file branch floor \(75%\): src\/utils\/lowBranch\.ts/,
+  );
+  assert.match(
+    output,
+    /Unlisted file below Worker per-file function floor \(95%\): public\/fm-save-worker\.js/,
+  );
+  assert.match(
+    output,
+    /Per-file coverage regression in src\/utils\/regressedFn\.ts: 70\.00% functions is below baseline 74\.00%/,
+  );
+  assert.match(
+    output,
+    /Stale per-file baseline entry now meets React UI branch floor \(65%\): src\/components\/ImprovedBranch\.tsx/,
+  );
+
+  const markdown = formatCoverageStepSummaryMarkdown(evaluation);
+  assert.match(markdown, /`src\/utils\/lowBranch\.ts`: 60\.00% branches \(Core TS floor 75%\)/);
+  assert.match(markdown, /`public\/fm-save-worker\.js`: 92\.00% functions \(Worker floor 95%\)/);
+  assert.match(
+    markdown,
+    /`src\/utils\/regressedFn\.ts`: 70\.00% functions \(baseline 74\.00%, Core TS floor 80%\)/,
+  );
+  assert.match(
+    markdown,
+    /`src\/components\/ImprovedBranch\.tsx` \(70\.00% branches >= 65% floor\)/,
+  );
+});
+
+test('R316/R415/R513/R592 unloaded and per-file ratchet manifests are valid, sorted, and tier floors match R592 targets', () => {
   const repoRoot = resolve(process.cwd());
   const manifestPath = join(repoRoot, DEFAULT_BASELINE_MANIFEST_PATH);
   assert.equal(existsSync(manifestPath), true, 'unloaded baseline manifest must exist');
@@ -445,7 +577,7 @@ test('R316/R415/R513 unloaded and per-file ratchet manifests are valid, sorted, 
   assert.equal(existsSync(perFileManifestPath), true, 'per-file ratchet manifest must exist');
   const rawPerFile = JSON.parse(readFileSync(perFileManifestPath, 'utf8')) as {
     description?: string;
-    files?: Record<string, number>;
+    files?: Record<string, number | { lines?: number; branches?: number; functions?: number }>;
   };
   assert.equal(typeof rawPerFile.description, 'string');
   assert.equal(typeof rawPerFile.files, 'object');
@@ -453,8 +585,14 @@ test('R316/R415/R513 unloaded and per-file ratchet manifests are valid, sorted, 
   const loadedPerFile = loadPerFileBaseline(perFileManifestPath);
   assert.deepEqual(rawKeys, loadedPerFile.paths, 'per-file manifest keys must be sorted');
 
-  const tierFloorById = new Map(COVERAGE_TIERS.map((t) => [t.id, t.perFileMinLines]));
-  for (const [rel, baselinePct] of Object.entries(loadedPerFile.files)) {
+  const tierById = new Map(COVERAGE_TIERS.map((t) => [t.id, t]));
+  const loadedEntries = Object.entries(
+    loadedPerFile.files as Record<
+      string,
+      { lines?: number; branches?: number; functions?: number }
+    >,
+  );
+  for (const [rel, entry] of loadedEntries) {
     assert.equal(
       existsSync(join(repoRoot, rel)),
       true,
@@ -467,17 +605,48 @@ test('R316/R415/R513 unloaded and per-file ratchet manifests are valid, sorted, 
       'public/fm-save-worker.js',
       'public/fm-save-worker.js must not be grandfathered in per-file baseline',
     );
-    const floor = tierFloorById.get(tierId!) ?? 0;
-    assert.ok(
-      typeof baselinePct === 'number' && baselinePct > 0 && baselinePct < floor,
-      `per-file baseline for ${rel} (${baselinePct}) must be between 0 and tier floor ${floor}`,
-    );
+    const tier = tierById.get(tierId!);
+    assert.ok(tier, `tier must exist for ${rel}`);
+    const metricFloors: Array<['lines' | 'branches' | 'functions', number]> = [
+      ['lines', tier.perFileMinLines],
+      ['branches', tier.perFileMinBranches],
+      ['functions', tier.perFileMinFunctions],
+    ];
+    const entryKeys = Object.keys(entry);
+    assert.ok(entryKeys.length > 0, `per-file entry for ${rel} must define at least one metric`);
+    for (const [metricKey, floor] of metricFloors) {
+      const baselinePct = entry[metricKey];
+      if (baselinePct === undefined) continue;
+      const minBound = metricKey === 'lines' ? 1 : 0;
+      assert.ok(
+        typeof baselinePct === 'number' &&
+          Number.isInteger(baselinePct) &&
+          baselinePct >= minBound &&
+          baselinePct < floor,
+        `per-file ${metricKey} baseline for ${rel} (${baselinePct}) must be an integer in [${minBound}, ${floor})`,
+      );
+    }
   }
 
-  // Verify default tier thresholds meet R513 floors
+  // Verify default aggregate and per-file tier thresholds meet R592 floors
   const byId = new Map(COVERAGE_TIERS.map((t) => [t.id, t.thresholds]));
-  assert.deepEqual(byId.get('core'), { lines: 96, branches: 84, functions: 93 });
-  assert.deepEqual(byId.get('server'), { lines: 97, branches: 88, functions: 90 });
-  assert.deepEqual(byId.get('react'), { lines: 87, branches: 72, functions: 71 });
-  assert.deepEqual(byId.get('worker'), { lines: 95, branches: 90, functions: 95 });
+  assert.deepEqual(byId.get('core'), { lines: 97, branches: 85, functions: 95 });
+  assert.deepEqual(byId.get('server'), { lines: 97, branches: 91, functions: 93 });
+  assert.deepEqual(byId.get('react'), { lines: 92, branches: 78, functions: 78 });
+  assert.deepEqual(byId.get('worker'), { lines: 98, branches: 91, functions: 98 });
+
+  const perFileById = new Map(
+    COVERAGE_TIERS.map((t) => [
+      t.id,
+      {
+        lines: t.perFileMinLines,
+        branches: t.perFileMinBranches,
+        functions: t.perFileMinFunctions,
+      },
+    ]),
+  );
+  assert.deepEqual(perFileById.get('core'), { lines: 80, branches: 75, functions: 80 });
+  assert.deepEqual(perFileById.get('server'), { lines: 85, branches: 85, functions: 80 });
+  assert.deepEqual(perFileById.get('react'), { lines: 70, branches: 65, functions: 70 });
+  assert.deepEqual(perFileById.get('worker'), { lines: 95, branches: 90, functions: 95 });
 });

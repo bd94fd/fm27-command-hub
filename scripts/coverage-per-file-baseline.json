@@ -1,4 +1,181 @@
 {
-  "description": "R513 per-file minimum line coverage ratchet manifest. Legacy files below their tier perFileMinLines floor are pinned to their recorded baseline; regressions below baseline fail, and files reaching their tier floor must be removed to lock in the improvement.",
-  "files": {}
+  "description": "R513/R592 per-file line, branch, and function coverage ratchet manifest. Legacy files below their tier perFileMinLines/perFileMinBranches/perFileMinFunctions floor are pinned to their recorded integer baseline; regressions below baseline fail, and metrics reaching their tier floor must be removed to lock in the improvement.",
+  "files": {
+    "server/accuracyValidator.ts": {
+      "branches": 81
+    },
+    "src/CommandHubApp.tsx": {
+      "functions": 64
+    },
+    "src/components/BulkSelectionBar.tsx": {
+      "functions": 46
+    },
+    "src/components/FinanceScenarioPanel.tsx": {
+      "branches": 46,
+      "functions": 50
+    },
+    "src/components/LastMatchTacticBlueprintCard.tsx": {
+      "branches": 53
+    },
+    "src/components/MatchLogArchive.tsx": {
+      "branches": 56
+    },
+    "src/components/MatchdayCompanionView.tsx": {
+      "branches": 61
+    },
+    "src/components/MetricInfoPopover.tsx": {
+      "functions": 50
+    },
+    "src/components/PitchBenchRail.tsx": {
+      "branches": 52
+    },
+    "src/components/PitchInspectStrip.tsx": {
+      "branches": 56,
+      "functions": 66
+    },
+    "src/components/PlayerModalMobileStrip.tsx": {
+      "branches": 43
+    },
+    "src/components/RelegatedClubRaidsTab.tsx": {
+      "branches": 47
+    },
+    "src/components/RivalSquadDrawer.tsx": {
+      "branches": 61
+    },
+    "src/components/StatusPillOverflow.tsx": {
+      "functions": 55
+    },
+    "src/components/analyst/AnalystComposer.tsx": {
+      "functions": 68
+    },
+    "src/components/charts/AgeMinutesCurveChart.tsx": {
+      "branches": 55
+    },
+    "src/components/charts/PitchZoneHeatmap.tsx": {
+      "branches": 56
+    },
+    "src/components/mobile/MobilePlayerCard.tsx": {
+      "branches": 48
+    },
+    "src/components/mobile/MobileSummaryBar.tsx": {
+      "branches": 59
+    },
+    "src/components/mobile/QuickCompareSheet.tsx": {
+      "functions": 66
+    },
+    "src/components/pitch/PitchPositionCoverSheet.tsx": {
+      "branches": 49,
+      "functions": 33
+    },
+    "src/components/pitch/PresetTeamInstructionsEditor.tsx": {
+      "functions": 54
+    },
+    "src/components/player-detail/AttributesTab.tsx": {
+      "functions": 57
+    },
+    "src/components/player-detail/EngineTab.tsx": {
+      "branches": 43
+    },
+    "src/components/player-detail/OverviewTab.tsx": {
+      "branches": 62
+    },
+    "src/components/recruitment/ContractExpiryCentre.tsx": {
+      "functions": 55
+    },
+    "src/components/recruitment/ContractHorizonView.tsx": {
+      "branches": 37,
+      "functions": 66
+    },
+    "src/components/recruitment/RecruitmentHeader.tsx": {
+      "functions": 33
+    },
+    "src/components/recruitment/SelectionCompareDock.tsx": {
+      "functions": 64
+    },
+    "src/components/recruitment/ShortlistSwitcherStrip.tsx": {
+      "functions": 57
+    },
+    "src/components/recruitment/SquadAdviceView.tsx": {
+      "branches": 44,
+      "functions": 55
+    },
+    "src/components/recruitment/TransferDecisionsView.tsx": {
+      "branches": 60,
+      "functions": 61
+    },
+    "src/components/share/SharedModeChrome.tsx": {
+      "branches": 62
+    },
+    "src/components/shell/AppHeader.tsx": {
+      "functions": 62
+    },
+    "src/components/shell/AppMainContent.tsx": {
+      "functions": 65
+    },
+    "src/components/squad/SquadAnalyticsView.tsx": {
+      "branches": 35,
+      "functions": 55
+    },
+    "src/components/squad/SquadDataTable.tsx": {
+      "functions": 68
+    },
+    "src/components/squad/SquadListToolbar.tsx": {
+      "functions": 35
+    },
+    "src/components/squad/SquadListView.tsx": {
+      "branches": 63,
+      "functions": 50
+    },
+    "src/components/staff/StaffActionPlanPanel.tsx": {
+      "functions": 61
+    },
+    "src/components/staff/StaffOrgChartView.tsx": {
+      "branches": 52
+    },
+    "src/hooks/useAnchoredPopover.ts": {
+      "branches": 69
+    },
+    "src/hooks/useClearAllData.ts": {
+      "branches": 55
+    },
+    "src/hooks/useMobileKeyboard.ts": {
+      "branches": 65
+    },
+    "src/hooks/useRecruitmentDossierState.ts": {
+      "branches": 72
+    },
+    "src/hooks/useRecruitmentState.ts": {
+      "functions": 73
+    },
+    "src/hooks/useUploadWakeLock.ts": {
+      "branches": 69
+    },
+    "src/services/chronicleStorage.ts": {
+      "branches": 69
+    },
+    "src/types/fmSave.ts": {
+      "branches": 66
+    },
+    "src/utils/imageCompression.ts": {
+      "branches": 63
+    },
+    "src/utils/mobileChartHelpers.ts": {
+      "branches": 72
+    },
+    "src/utils/pitchTacticHelpers.ts": {
+      "branches": 64
+    },
+    "src/utils/playerRoleChartProfile.ts": {
+      "branches": 64
+    },
+    "src/utils/reportDelivery.ts": {
+      "functions": 68
+    },
+    "src/utils/staffActionPlan.ts": {
+      "functions": 75
+    },
+    "src/utils/uploadMetrics.ts": {
+      "branches": 69
+    }
+  }
 }

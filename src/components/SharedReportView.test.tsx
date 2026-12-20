@@ -164,7 +164,11 @@ describe('SharedReportView interactive component tests', () => {
       restDefenseStructure: '2-3 Rest-Defence',
       restDefenseScore: 84,
       avgFitPct: 91,
-      teamInstructions: { inPossession: [], inTransition: [], outOfPossession: [] },
+      teamInstructions: {
+        inPossession: ['Play Out of Defence'],
+        inTransition: ['Counter-Press'],
+        outOfPossession: ['High Press'],
+      },
       slots: [
         {
           slotId: 'GK',
@@ -177,6 +181,17 @@ describe('SharedReportView interactive component tests', () => {
           combinedFitPct: 89,
           abilityStars: 4.5,
         },
+        {
+          slotId: 'ST',
+          label: 'ST',
+          playerName: 'Unassigned',
+          ipRole: '',
+          oopRole: 'Pressing Forward',
+          ipFitPct: null,
+          oopFitPct: 75,
+          combinedFitPct: null,
+          abilityStars: null,
+        },
       ],
       generatedAt: new Date('2026-12-16T12:00:00Z'),
     });
@@ -188,6 +203,11 @@ describe('SharedReportView interactive component tests', () => {
         onTrySampleClub={(mode) => sampleModes.push(mode)}
       />,
     );
+    fireEvent.click(screen.getByRole('tab', { name: 'In-Possession' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Out-of-Possession' }));
+    assert.ok(screen.getByText('Play Out of Defence'));
+    assert.ok(screen.getByText('Counter-Press'));
+    assert.ok(screen.getByText('High Press'));
     fireEvent.click(screen.getByRole('button', { name: /Open FM27 Command Hub/i }));
     fireEvent.click(screen.getByRole('button', { name: /Try Sample Club/i }));
     tacticsRender.unmount();
@@ -197,6 +217,7 @@ describe('SharedReportView interactive component tests', () => {
       clubName: 'KVV Zelzate',
       saveDate: '14/03/2027',
       shortlistName: 'Summer Striker Targets',
+      description: 'Priority summer recruitment shortlist',
       targets: [
         {
           name: 'Alex Mercer',
@@ -208,6 +229,39 @@ describe('SharedReportView interactive component tests', () => {
           ipRoleFitPct: 88,
           feeLabel: '€2.5M',
           contractLabel: 'Jun 2028',
+        },
+        {
+          name: 'Luca De Smet',
+          position: 'MC',
+          age: null,
+          currentClub: 'KRC Genk',
+          tierLabel: 'Strong Loan',
+          bestIpRole: 'Box-to-Box Midfielder',
+          ipRoleFitPct: null,
+          feeLabel: 'Loan',
+          contractLabel: 'Jun 2027',
+        },
+        {
+          name: 'Bram Peeters',
+          position: 'DC',
+          age: 23,
+          currentClub: 'Cercle Brugge',
+          tierLabel: 'Watchlist',
+          bestIpRole: 'Ball-Playing Defender',
+          ipRoleFitPct: 79,
+          feeLabel: 'Free',
+          contractLabel: 'Jun 2026',
+        },
+        {
+          name: 'Niels Vermeer',
+          position: 'GK',
+          age: 25,
+          currentClub: 'KV Kortrijk',
+          tierLabel: 'Depth',
+          bestIpRole: 'Sweeper Keeper',
+          ipRoleFitPct: 74,
+          feeLabel: '€400K',
+          contractLabel: 'Jun 2027',
         },
       ],
       generatedAt: new Date('2027-03-14T12:00:00Z'),

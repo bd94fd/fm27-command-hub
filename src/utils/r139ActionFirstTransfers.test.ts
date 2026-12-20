@@ -161,6 +161,76 @@ test('R139: buildTransferDecisionsSummary computes counts, wage relief, and pick
     successionGapPositions: [],
   });
   assert.equal(noExpiring.defaultOpenQueue, 'move_on');
+
+  // Exercise sell_high, loans, gaps, all-empty fallback, succession gaps, loansOutCount, and missing/zero wages
+  const sellHighFirst = buildTransferDecisionsSummary({
+    scopedPlayerAdvice: advice,
+    audit: baseAudit,
+    sellHighCount: 2,
+    expiringPlayerCount: 0,
+    expiringStaffCount: 0,
+    thinPositions: [],
+    successionGapPositions: [],
+  });
+  assert.equal(sellHighFirst.sellHighCount, 2);
+  assert.equal(sellHighFirst.defaultOpenQueue, 'sell_high');
+
+  const loansFirst = buildTransferDecisionsSummary({
+    scopedPlayerAdvice: [],
+    audit: baseAudit,
+    loansOutCount: 1,
+    expiringPlayerCount: 0,
+    expiringStaffCount: 0,
+    thinPositions: [{ code: 'LB' } as unknown as PositionalNeed],
+    successionGapPositions: [{ code: 'RB' } as unknown as PositionalNeed],
+  });
+  assert.equal(loansFirst.loansCount, 1);
+  assert.equal(loansFirst.gapsCount, 2);
+  assert.equal(loansFirst.defaultOpenQueue, 'loans');
+
+  const gapsFirst = buildTransferDecisionsSummary({
+    scopedPlayerAdvice: [],
+    audit: baseAudit,
+    expiringPlayerCount: 0,
+    expiringStaffCount: 0,
+    thinPositions: [],
+    successionGapPositions: [{ code: 'CB' } as unknown as PositionalNeed],
+  });
+  assert.equal(gapsFirst.gapsCount, 1);
+  assert.equal(gapsFirst.defaultOpenQueue, 'gaps');
+
+  const allEmpty = buildTransferDecisionsSummary({
+    scopedPlayerAdvice: [
+      {
+        player: makePlayer({ id: 'p-zero', name: 'Zero Wage', wagePw: 0 }),
+        verdict: 'Replace Before Selling',
+        monthsLeft: 6,
+      } as unknown as PlayerAdviceItem,
+      {
+        player: makePlayer({ id: 'p-nan', name: 'Invalid Wage', wagePw: Number.NaN }),
+        verdict: 'Let Expire',
+        monthsLeft: 3,
+      } as unknown as PlayerAdviceItem,
+    ],
+    audit: baseAudit,
+    expiringPlayerCount: 0,
+    expiringStaffCount: 0,
+    thinPositions: [],
+    successionGapPositions: [],
+  });
+  assert.equal(allEmpty.moveOnWeeklySavings, 0);
+  assert.equal(allEmpty.moveOnItems.length, 2);
+
+  const trulyEmpty = buildTransferDecisionsSummary({
+    scopedPlayerAdvice: [],
+    audit: baseAudit,
+    expiringPlayerCount: 0,
+    expiringStaffCount: 0,
+    thinPositions: [],
+    successionGapPositions: [],
+  });
+  assert.equal(trulyEmpty.totalActionableCount, 0);
+  assert.equal(trulyEmpty.defaultOpenQueue, 'expiring');
 });
 
 test('R139: RecruitmentHeader renders 3 calm views (Decisions, Shortlist, Squad Audit) and TransferDecisionsView renders all 4 queues', () => {

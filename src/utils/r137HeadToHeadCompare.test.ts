@@ -272,6 +272,46 @@ test('R137: QuickCompareSheet renders both Squad VS Squad and Shortlist Target m
   assert.match(targetHtml, /-£150\/wk/);
   assert.match(targetHtml, /Open Full Card/);
   assert.match(targetHtml, /\+ Track/);
+
+  // Closed and null-player guard branches + positive age/wage delta branches
+  assert.equal(
+    renderToStaticMarkup(
+      React.createElement(QuickCompareSheet, {
+        isOpen: false,
+        onClose: () => undefined,
+        mode: 'squad',
+        leftPlayer: starter,
+        rightPlayer: backup,
+      }),
+    ),
+    '',
+  );
+  assert.equal(
+    renderToStaticMarkup(
+      React.createElement(QuickCompareSheet, {
+        isOpen: true,
+        onClose: () => undefined,
+        mode: 'squad',
+        leftPlayer: null,
+        rightPlayer: backup,
+      }),
+    ),
+    '',
+  );
+  const olderTarget = makeTarget({ name: 'Jeroen Vos', age: 29, currentWagePw: 1200 });
+  const olderComparison = buildTargetVsStarterComparison(olderTarget, starter);
+  const olderHtml = renderToStaticMarkup(
+    React.createElement(QuickCompareSheet, {
+      isOpen: true,
+      onClose: () => undefined,
+      mode: 'shortlist',
+      activeComparison: { target: olderTarget, starter, comparison: olderComparison },
+      trackedTargets: [olderTarget],
+      onToggleTrack: () => undefined,
+    }),
+  );
+  assert.match(olderHtml, /Jeroen Vos/);
+  assert.match(olderHtml, /\+£350\/wk/);
 });
 
 test('R250: SquadCompareView sticky VS header aligns to desktop-shell:top-16 instead of md:top-16', () => {
