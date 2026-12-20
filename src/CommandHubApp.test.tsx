@@ -543,6 +543,19 @@ describe('R590 CommandHubApp recovery, conflict, and persistence tests', () => {
       harness.window.localStorage,
       makePersistedState('Local Baseline FC', { syncRevision: 1 }),
     );
+    // Under heavy CI / parallel V8 coverage CPU load, React commit + waitFor polling
+    // can exceed the 180ms autosave debounce and clear `hasUnsavedEditsRef` before
+    // the test dispatches the competing cross-tab storage event. Stretch only the
+    // 180ms autosave debounce timer during this test so the dirty-tab conflict
+    // window is deterministic without altering production timing or assertions.
+    const originalSetTimeout = harness.window.setTimeout.bind(harness.window);
+    harness.window.setTimeout = ((handler: TimerHandler, timeout?: number, ...args: unknown[]) =>
+      originalSetTimeout(
+        handler,
+        timeout === 180 ? 2500 : timeout,
+        ...args,
+      )) as typeof harness.window.setTimeout;
+
     const { CommandHubApp } = await import('./CommandHubApp');
     const view = render(<CommandHubApp />);
 
@@ -661,6 +674,7 @@ describe('R590 CommandHubApp recovery, conflict, and persistence tests', () => {
         `Keep Local must persist local edits to storage; players=${JSON.stringify(persisted.players.map((p) => p.name))}`,
       );
     } finally {
+      harness.window.setTimeout = originalSetTimeout;
       view.unmount();
     }
   });
