@@ -139,7 +139,7 @@ export interface PlayerRecord {
   isViceCaptain?: boolean;
   /** Weaker-foot individual training focus decoded in fmsave 0.18.0+ (FM27). */
   weakerFootTraining?: boolean | null;
-  /** Individual training intensity decoded in fmsave 0.18.0+ (FM27 27.1.1+). */
+  /** Individual training intensity decoded in fmsave 0.18.0+ on verified FM27 27.1.1 and 27.2.0 builds only (disabled on 27.2.1 in fmsave 0.21.0). */
   individualTrainingIntensity?: IndividualTrainingIntensity | null;
   notes: string;
 }

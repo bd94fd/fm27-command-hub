@@ -583,7 +583,8 @@ test('R513: classifies all 6 parse error codes plus unknown_error and always run
     {
       errorMessage: 'UnsupportedGameError: FM24 detected',
       expectedCode: 'unsupported_game',
-      expectedMessagePattern: /unsupported Football Manager version/i,
+      expectedMessagePattern:
+        /unsupported Football Manager version\. Only FM27 saves are supported\./i,
     },
     {
       errorMessage: 'CorruptSaveError: unexpected EOF in zstd stream',
@@ -633,6 +634,9 @@ test('R513: classifies all 6 parse error codes plus unknown_error and always run
     assert.ok(errMsg, `Expected error message for ${c.expectedCode}`);
     assert.equal(errMsg.errorCode, c.expectedCode);
     assert.match(String(errMsg.message), c.expectedMessagePattern);
+    if (c.expectedCode === 'unsupported_game') {
+      assert.doesNotMatch(String(errMsg.message), /\bFM26\b/i);
+    }
     assert.match(String(errMsg.technicalDetail), /Reading squad failed:/);
     assert.ok(
       harness.mapperCalls.some((call) => call.method === 'step_close'),

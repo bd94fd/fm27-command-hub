@@ -199,6 +199,100 @@ test('probe:kb-build-sync anchors on active verified build and detects build dri
   assert.equal(parsed.coveragePct, 100);
 });
 
+test('R599: probe:kb-build-sync anchors on config/fmsave-release.json, detects manifest-ahead drift, falls back on missing/malformed manifest, and evaluates injected matrix', () => {
+  const tempRoot = mkdtempSync(path.join(tmpdir(), 'fm27-kb-probe-'));
+  try {
+    mkdirSync(path.join(tempRoot, 'config'), { recursive: true });
+    mkdirSync(path.join(tempRoot, 'docs'), { recursive: true });
+
+    // 1. Manifest-ahead drift: config/fmsave-release.json advances to 27.3.0 while matrix/KB/docs stay behind
+    writeFileSync(
+      path.join(tempRoot, 'config/fmsave-release.json'),
+      JSON.stringify({ verifiedFm27Patch: '27.3.0' }),
+    );
+    writeFileSync(
+      path.join(tempRoot, 'docs/save-compatibility-matrix.md'),
+      '| Build | Status |\n| --- | --- |\n| FM27 27.2.1 | Verified |\n',
+    );
+    const manifestDrift = runKbBuildSyncProbe({ rootDir: tempRoot });
+    assert.equal(manifestDrift.activeBuild, '27.3.0');
+    assert.equal(manifestDrift.passed, 0);
+    assert.equal(manifestDrift.coveragePct, 0);
+
+    // 2. Partial sync + custom matrix injection: Check 1 passes via injected matrix, Check 3 passes via doc, Check 2 fails
+    const customMatrix = [
+      {
+        id: '27.3',
+        label: 'FM27 27.3.0',
+        buildPrefixes: ['27.3.0'],
+        level: 'verified' as const,
+        layoutBase: '27.3',
+        fieldsChanged: ['Synthetic 27.3.0'],
+        note: 'Synthetic test matrix.',
+      },
+    ];
+    writeFileSync(
+      path.join(tempRoot, 'docs/save-compatibility-matrix.md'),
+      '| Build | Status |\n| --- | --- |\n| FM27 27.3.0 | Verified |\n',
+    );
+    const partialSync = runKbBuildSyncProbe({
+      rootDir: tempRoot,
+      matrix: customMatrix as never,
+    });
+    assert.equal(partialSync.activeBuild, '27.3.0');
+    assert.equal(partialSync.passed, 2);
+    assert.equal(partialSync.coveragePct, 66.7);
+    assert.equal(
+      partialSync.checks.find((c) => c.id === 'save_compatibility_matrix')?.passed,
+      true,
+    );
+    assert.equal(partialSync.checks.find((c) => c.id === 'knowledge_base')?.passed, false);
+    assert.equal(partialSync.checks.find((c) => c.id === 'compatibility_matrix_doc')?.passed, true);
+
+    // 3. Explicit empty matrix must fail Check 1 even for an activeBuild verified in the global matrix
+    const emptyMatrixReport = runKbBuildSyncProbe({
+      rootDir: REPO_ROOT,
+      activeBuild: VERIFIED_FM27_PATCH_BASELINE,
+      matrix: [] as never,
+    });
+    assert.equal(
+      emptyMatrixReport.checks.find((c) => c.id === 'save_compatibility_matrix')?.passed,
+      false,
+    );
+    assert.equal(emptyMatrixReport.passed, 2);
+
+    // 4. Malformed manifest falls back to matrix-derived patch without throwing
+    writeFileSync(path.join(tempRoot, 'config/fmsave-release.json'), '{not-valid-json');
+    const malformedFallback = runKbBuildSyncProbe({
+      rootDir: tempRoot,
+      matrix: customMatrix as never,
+    });
+    assert.equal(malformedFallback.activeBuild, '27.3.0');
+
+    // 5. Missing manifest falls back to matrix-derived patch without throwing
+    rmSync(path.join(tempRoot, 'config/fmsave-release.json'));
+    const missingFallback = runKbBuildSyncProbe({
+      rootDir: tempRoot,
+      matrix: customMatrix as never,
+    });
+    assert.equal(missingFallback.activeBuild, '27.3.0');
+
+    // 6. Explicit options.activeBuild takes priority over manifest
+    writeFileSync(
+      path.join(tempRoot, 'config/fmsave-release.json'),
+      JSON.stringify({ verifiedFm27Patch: '27.3.0' }),
+    );
+    const overrideReport = runKbBuildSyncProbe({
+      rootDir: tempRoot,
+      activeBuild: '27.9.9',
+    });
+    assert.equal(overrideReport.activeBuild, '27.9.9');
+    assert.equal(overrideReport.coveragePct, 0);
+  } finally {
+    rmSync(tempRoot, { recursive: true, force: true });
+  }
+});
+
 test('probe:visual-hierarchy exports seeded desktop contract, aggregator, and CLI --help', () => {
   assert.deepEqual(DESKTOP_TABS, ['Hub', 'Squad', 'Tactics', 'Transfers', 'Matches', 'Staff']);
   assert.deepEqual(DEFAULT_VIEWPORT, { width: 1280, height: 800, deviceScaleFactor: 1 });

@@ -600,7 +600,7 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
     keyFacts: [
       FM27_GUIDANCE_REGISTRY.congestionLoadAndConcussion.summary,
       'Schedule Recovery and Match Review sessions after congested fixtures while using Build Up, Chance Creation, and Pressing Intensity sessions to build Tactical Effectiveness.',
-      'Use individual training intensity adjustments on 27.1.1+ saves to ease workload during double-gameweek stretches.',
+      'Use individual training intensity adjustments on verified 27.1.1 and 27.2.0 saves to ease workload during double-gameweek stretches (decoded intensity is disabled on 27.2.1 in fmsave 0.21.0).',
     ],
     tags: [
       'training',

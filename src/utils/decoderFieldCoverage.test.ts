@@ -259,3 +259,90 @@ test('R516: DECODER_FIELD_EXPECTATIONS matches adapter verified builds, staff sc
     );
   }
 });
+
+function extractPythonDictKeys(source: string, varName: string): string[] {
+  const declRe = new RegExp(`^[ \\t]*${varName}\\s*=\\s*\\{`, 'm');
+  const match = declRe.exec(source);
+  assert.ok(match, `Expected ${varName} = { ... } block in public/fm-save-mapper.py`);
+  const openBraceIndex = match.index + match[0].length - 1;
+
+  let depth = 0;
+  let endIndex = -1;
+  for (let i = openBraceIndex; i < source.length; i += 1) {
+    const ch = source[i];
+    if (ch === '{') depth += 1;
+    else if (ch === '}') {
+      depth -= 1;
+      if (depth === 0) {
+        endIndex = i;
+        break;
+      }
+    }
+  }
+  assert.ok(
+    endIndex > openBraceIndex,
+    `Unclosed ${varName} dictionary in public/fm-save-mapper.py`,
+  );
+
+  const body = source.slice(openBraceIndex + 1, endIndex);
+  const keys: string[] = [];
+  for (const line of body.split(/\r?\n/)) {
+    const keyMatch = line.match(/^\s*["']([A-Za-z0-9_]+)["']\s*:/);
+    if (keyMatch) keys.push(keyMatch[1]);
+  }
+  return keys;
+}
+
+test('R599: DECODER_FIELD_EXPECTATIONS covers every raw_payload and extraction_manifest key in fm-save-mapper.py and accurately documents staff[].secondaryJob', () => {
+  const mapperSource = readFileSync(
+    new URL('../../public/fm-save-mapper.py', import.meta.url),
+    'utf8',
+  );
+  const rawPayloadKeys = extractPythonDictKeys(mapperSource, 'raw_payload');
+  const extractionManifestKeys = extractPythonDictKeys(mapperSource, 'extraction_manifest');
+
+  assert.ok(
+    rawPayloadKeys.length >= 39,
+    `Expected >= 39 raw_payload keys, got ${rawPayloadKeys.length}`,
+  );
+  assert.ok(
+    extractionManifestKeys.length >= 30,
+    `Expected >= 30 extraction_manifest keys, got ${extractionManifestKeys.length}`,
+  );
+
+  const manifestPaths = DECODER_FIELD_EXPECTATIONS.map((item) => item.path);
+
+  for (const key of rawPayloadKeys) {
+    const isCovered = manifestPaths.some(
+      (p) => p === key || p.startsWith(`${key}.`) || p.startsWith(`${key}[]`),
+    );
+    assert.ok(
+      isCovered,
+      `raw_payload key "${key}" from public/fm-save-mapper.py is missing from DECODER_FIELD_EXPECTATIONS`,
+    );
+  }
+
+  for (const key of extractionManifestKeys) {
+    const expectedPath = `extractionManifest.${key}`;
+    assert.ok(
+      manifestPaths.includes(expectedPath),
+      `extraction_manifest key "${key}" from public/fm-save-mapper.py is missing "${expectedPath}" in DECODER_FIELD_EXPECTATIONS`,
+    );
+  }
+
+  // Regression assertion: staff[].secondaryJob must document active emission, not claim omission.
+  const secondaryJob = DECODER_FIELD_EXPECTATIONS.find(
+    (item) => item.path === 'staff[].secondaryJob',
+  );
+  assert.ok(secondaryJob?.note, 'Expected note on staff[].secondaryJob');
+  assert.doesNotMatch(
+    secondaryJob.note,
+    /not emitted by the current decoder/i,
+    'staff[].secondaryJob note must not claim the current decoder omits it',
+  );
+  assert.match(
+    secondaryJob.note,
+    /_resolve_staff_secondary_job/i,
+    'staff[].secondaryJob note should document active emission via _resolve_staff_secondary_job',
+  );
+});

@@ -922,6 +922,13 @@ test('R516: knowledge base attributes scoutingKnowledge to Staff and matches ada
       /player\s+scouting\s+knowledge|player[^\n]*scoutingKnowledge/i,
       `KB entry ${entry.id} must not attribute scoutingKnowledge to players`,
     );
+    if (entry.status === 'active') {
+      assert.doesNotMatch(
+        entryText,
+        /27\.1\.1\+(?!\d)/,
+        `Active KB entry ${entry.id} must not claim blanket 27.1.1+ support for gated fields`,
+      );
+    }
   }
 
   const patch2711 = FM27_KNOWLEDGE_BASE.find(

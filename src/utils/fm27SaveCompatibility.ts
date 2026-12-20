@@ -424,10 +424,13 @@ function matchesBuildPrefix(normalised: string, prefix: string): boolean {
   return isThreePart ? nextChar === '+' : nextChar === '.' || nextChar === '+';
 }
 
-function matchRow(build: string): SaveCompatibilityMatrixRow | null {
+function matchRow(
+  build: string,
+  matrix: readonly SaveCompatibilityMatrixRow[] = FM27_SAVE_COMPATIBILITY_MATRIX,
+): SaveCompatibilityMatrixRow | null {
   const normalised = build.trim().toLowerCase();
   return (
-    FM27_SAVE_COMPATIBILITY_MATRIX.find((row) =>
+    matrix.find((row) =>
       row.buildPrefixes.some((prefix) => matchesBuildPrefix(normalised, prefix)),
     ) ?? null
   );
@@ -439,6 +442,7 @@ function matchRow(build: string): SaveCompatibilityMatrixRow | null {
  */
 export function resolveSaveCompatibility(
   meta: SaveCompatibilityMetaInput | null | undefined,
+  options?: { matrix?: readonly SaveCompatibilityMatrixRow[] },
 ): SaveCompatibilityResolution {
   const compat = meta?.patchCompatibility ?? null;
   const build = (compat?.detectedBuild || meta?.build || 'unknown').trim() || 'unknown';
@@ -459,7 +463,7 @@ export function resolveSaveCompatibility(
       ? compat.advisory.trim()
       : null;
   const plainAdvisory = advisory ? formatPlainSaveAdvisory(advisory) : null;
-  const row = matchRow(build);
+  const row = matchRow(build, options?.matrix ?? FM27_SAVE_COMPATIBILITY_MATRIX);
   if (row) {
     const inherited = compat?.layoutStatus === 'dynamic' || compat?.isUntestedBuild;
     const baseLevel: SaveCompatibilityLevel =
