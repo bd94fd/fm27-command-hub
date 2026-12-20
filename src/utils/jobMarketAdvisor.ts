@@ -15,6 +15,7 @@ import {
   normalizePositiveClubReputation,
 } from './jobVacancies';
 import { formatCompactCurrency, MISSING_VALUE, type CurrencySymbol } from './formatting';
+import { isActiveClubPlayer } from './loanSemantics';
 
 export type JobMarketFilter = 'all' | 'step_up' | JobRealismTier;
 export type JobMarketSortKey =
@@ -77,6 +78,7 @@ export function computeManagedClubSquadStrength(
   if (!players || players.length === 0) return null;
   const scores: number[] = [];
   for (const player of players) {
+    if (!isActiveClubPlayer(player)) continue;
     if (player.teamSlot !== undefined && player.teamSlot !== 0) continue;
     if (player.position.toUpperCase().includes('GK')) continue;
     const attrs = player.attributes;

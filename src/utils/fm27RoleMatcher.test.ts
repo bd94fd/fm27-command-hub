@@ -1866,3 +1866,283 @@ test('R548: isSurplusPlayer detects Surplus status and case-insensitive promised
     false,
   );
 });
+
+test('R613: treats all-1 positionRatings maps as unpopulated across familiarity, role ranking, and natural roles', async () => {
+  const {
+    FM27_ROLES,
+    getNaturalRolesForPlayer,
+    getRolePositionFamiliarity,
+    hasPopulatedPositionRatings,
+    indexPositionRatingsUpper,
+    rankSquadForFm27Role,
+  } = await import('./fm27RoleMatcher');
+
+  const makeR613Player = (overrides: Partial<PlayerRecord> = {}): PlayerRecord =>
+    ({
+      id: 'r613-player',
+      number: 9,
+      name: 'Natural Striker',
+      position: 'ST (C)',
+      secondaryPositions: [],
+      apps: '10',
+      minutes: 900,
+      rating: 7.1,
+      goals: 5,
+      xG: 4.5,
+      xGPer90: 0.45,
+      assists: 2,
+      xA: 1.5,
+      xAPer90: 0.15,
+      drbPer90: 1.2,
+      prPassesPer90: 2.0,
+      hdrPct: 50,
+      intPer90: 0.5,
+      tckPct: 70,
+      personality: 'Balanced',
+      age: 24,
+      ability: 3.5,
+      potential: 4.0,
+      condition: 95,
+      sharpness: 95,
+      expires: '2028-06-30',
+      nation: 'England',
+      wagePw: 5000,
+      status: 'Starter',
+      attributes: {},
+      ipRole: '',
+      oopRole: '',
+      notes: '',
+      ...overrides,
+    }) as PlayerRecord;
+
+  const allOneRatings: Record<string, number> = {
+    GK: 1,
+    DC: 1,
+    DL: 1,
+    DR: 1,
+    WBL: 1,
+    WBR: 1,
+    DM: 1,
+    MC: 1,
+    ML: 1,
+    MR: 1,
+    AMC: 1,
+    AML: 1,
+    AMR: 1,
+    ST: 1,
+    STC: 1,
+  };
+
+  assert.equal(hasPopulatedPositionRatings(undefined), false);
+  assert.equal(hasPopulatedPositionRatings(null), false);
+  assert.equal(hasPopulatedPositionRatings({}), false);
+  assert.equal(hasPopulatedPositionRatings(allOneRatings), false);
+  assert.equal(hasPopulatedPositionRatings({ DC: Number.NaN, ST: 0 }), false);
+  assert.equal(hasPopulatedPositionRatings({ GK: 1, ST: 2 }), true);
+
+  assert.equal(indexPositionRatingsUpper(allOneRatings), null);
+  assert.equal(indexPositionRatingsUpper({}), null);
+
+  // Leading 1 entries before a populated >=2 entry must be preserved in the uppercase map
+  const mixedIndexed = indexPositionRatingsUpper({ gk: 1, st: 1, dc: 18, mc: 1 });
+  assert.ok(mixedIndexed !== null);
+  assert.equal(mixedIndexed.get('GK'), 1);
+  assert.equal(mixedIndexed.get('ST'), 1);
+  assert.equal(mixedIndexed.get('DC'), 18);
+  assert.equal(mixedIndexed.get('MC'), 1);
+
+  const makeStriker = (positionRatings?: Record<string, number>): PlayerRecord =>
+    makeR613Player({
+      id: positionRatings ? 'st-all-ones' : 'st-omitted',
+      name: 'Natural Striker',
+      position: 'ST (C)',
+      secondaryPositions: [],
+      positionRatings,
+      attributes: {
+        finishing: 16,
+        offTheBall: 16,
+        acceleration: 15,
+        pace: 15,
+        anticipation: 15,
+        composure: 15,
+        firstTouch: 14,
+        decisions: 14,
+        agility: 14,
+        balance: 14,
+        dribbling: 14,
+        workRate: 14,
+      },
+    });
+
+  const strikerAllOnes = makeStriker(allOneRatings);
+  const strikerOmitted = makeStriker(undefined);
+
+  // Familiarity returns null (matching omitted) for all-1 map, but preserves 1 on populated map
+  assert.equal(getRolePositionFamiliarity(strikerAllOnes, 'Striker'), null);
+  assert.equal(getRolePositionFamiliarity(strikerOmitted, 'Striker'), null);
+  assert.equal(
+    getRolePositionFamiliarity(
+      strikerAllOnes,
+      'Striker',
+      undefined,
+      indexPositionRatingsUpper(allOneRatings),
+    ),
+    null,
+  );
+  const populatedCbWithStOne = makeR613Player({
+    position: 'D (C)',
+    positionRatings: { DC: 20, ST: 1 },
+  });
+  assert.equal(getRolePositionFamiliarity(populatedCbWithStOne, 'Striker'), 1);
+  assert.equal(
+    getRolePositionFamiliarity(
+      populatedCbWithStOne,
+      'Striker',
+      undefined,
+      indexPositionRatingsUpper(populatedCbWithStOne.positionRatings),
+    ),
+    1,
+  );
+
+  // rankSquadForFm27Role returns the natural striker identically for all-1 and omitted maps
+  const poacher = FM27_ROLES.find((r) => r.phase === 'In Possession' && r.name === 'Poacher');
+  assert.ok(poacher, 'Expected Poacher role in catalog');
+
+  const rankedAllOnes = rankSquadForFm27Role([strikerAllOnes], poacher, 5);
+  const rankedOmitted = rankSquadForFm27Role([strikerOmitted], poacher, 5);
+  assert.equal(rankedAllOnes.length, 1);
+  assert.equal(rankedOmitted.length, 1);
+  assert.equal(rankedAllOnes[0].fitPct, rankedOmitted[0].fitPct);
+
+  // getNaturalRolesForPlayer returns only striker roles (not all 39 IP roles)
+  const ipAllOnes = getNaturalRolesForPlayer(strikerAllOnes, 'In Possession').map((r) => r.name);
+  const ipOmitted = getNaturalRolesForPlayer(strikerOmitted, 'In Possession').map((r) => r.name);
+  assert.deepEqual(ipAllOnes, ipOmitted);
+  assert.ok(ipAllOnes.length > 0 && ipAllOnes.length < 10);
+  assert.ok(ipAllOnes.includes('Poacher'));
+});
+
+test('R613: rankSquadForFm27Role and rankSquadForFm27Roles exclude trialists by default, keep incoming loanees, and honor excludeTrialists: false', async () => {
+  const { FM27_ROLES, rankSquadForFm27Role, rankSquadForFm27Roles } =
+    await import('./fm27RoleMatcher');
+
+  const poacher = FM27_ROLES.find((r) => r.phase === 'In Possession' && r.name === 'Poacher');
+  assert.ok(poacher);
+
+  const makeR613Player = (overrides: Partial<PlayerRecord> = {}): PlayerRecord =>
+    ({
+      id: 'r613-player',
+      number: 9,
+      name: 'Player',
+      position: 'ST (C)',
+      secondaryPositions: [],
+      apps: '10',
+      minutes: 900,
+      rating: 7.1,
+      goals: 5,
+      xG: 4.5,
+      xGPer90: 0.45,
+      assists: 2,
+      xA: 1.5,
+      xAPer90: 0.15,
+      drbPer90: 1.2,
+      prPassesPer90: 2.0,
+      hdrPct: 50,
+      intPer90: 0.5,
+      tckPct: 70,
+      personality: 'Balanced',
+      age: 24,
+      ability: 3.5,
+      potential: 4.0,
+      condition: 95,
+      sharpness: 95,
+      expires: '2028-06-30',
+      nation: 'England',
+      wagePw: 5000,
+      status: 'Starter',
+      attributes: {},
+      ipRole: '',
+      oopRole: '',
+      notes: '',
+      ...overrides,
+    }) as PlayerRecord;
+
+  const trialistStar = makeR613Player({
+    id: 'trial-st',
+    name: 'Trialist Star',
+    position: 'ST (C)',
+    onTrial: true,
+    onLoan: false,
+    positionRatings: { ST: 20 },
+    attributes: {
+      finishing: 19,
+      offTheBall: 19,
+      acceleration: 19,
+      pace: 19,
+      anticipation: 19,
+      composure: 19,
+    },
+  });
+  const permPlayer = makeR613Player({
+    id: 'perm-st',
+    name: 'Perm Player',
+    position: 'ST (C)',
+    onTrial: false,
+    onLoan: false,
+    positionRatings: { ST: 20 },
+    attributes: {
+      finishing: 14,
+      offTheBall: 14,
+      acceleration: 14,
+      pace: 14,
+      anticipation: 14,
+      composure: 14,
+    },
+  });
+  const incomingLoanee = makeR613Player({
+    id: 'loan-st',
+    name: 'Incoming Loanee',
+    position: 'ST (C)',
+    onTrial: false,
+    onLoan: true,
+    positionRatings: { ST: 20 },
+    attributes: {
+      finishing: 16,
+      offTheBall: 16,
+      acceleration: 16,
+      pace: 16,
+      anticipation: 16,
+      composure: 16,
+    },
+  });
+
+  const squad = [trialistStar, permPlayer, incomingLoanee];
+
+  const defaultRanked = rankSquadForFm27Role(squad, poacher, 5);
+  assert.deepEqual(
+    defaultRanked.map((c) => c.player.name),
+    ['Incoming Loanee', 'Perm Player'],
+  );
+
+  const optInRanked = rankSquadForFm27Role(squad, poacher, 5, undefined, {
+    excludeTrialists: false,
+  });
+  assert.deepEqual(
+    optInRanked.map((c) => c.player.name),
+    ['Trialist Star', 'Incoming Loanee', 'Perm Player'],
+  );
+
+  const batchDefault = rankSquadForFm27Roles(squad, [{ id: 'poacher', role: poacher }], 5);
+  assert.deepEqual(
+    batchDefault.get('poacher')?.map((c) => c.player.name),
+    ['Incoming Loanee', 'Perm Player'],
+  );
+
+  const batchOptIn = rankSquadForFm27Roles(squad, [{ id: 'poacher', role: poacher }], 5, {
+    excludeTrialists: false,
+  });
+  assert.deepEqual(
+    batchOptIn.get('poacher')?.map((c) => c.player.name),
+    ['Trialist Star', 'Incoming Loanee', 'Perm Player'],
+  );
+});

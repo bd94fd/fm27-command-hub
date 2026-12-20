@@ -1291,31 +1291,20 @@ interface SolveContext {
 }
 
 function buildIndexedPlayerMeta(player: PlayerRecord): IndexedPlayerMeta {
-  const ratings = player.positionRatings;
-  let upperRatings: Map<string, number> | null = null;
-  let hasPopulatedRating = false;
-  let gkRating: number | null = null;
+  const upperRatings = indexPositionRatingsUpper(player.positionRatings);
+  let isGk: boolean;
 
-  if (ratings) {
-    for (const k in ratings) {
-      if (!Object.prototype.hasOwnProperty.call(ratings, k)) continue;
-      const v = ratings[k];
-      if (typeof v !== 'number' || !Number.isFinite(v)) continue;
-      if (upperRatings === null) upperRatings = new Map<string, number>();
-      const upperKey = k.toUpperCase();
-      upperRatings.set(upperKey, v);
-      if (v > 1) {
-        hasPopulatedRating = true;
-      }
+  if (upperRatings !== null) {
+    let gkRating: number | null = null;
+    for (const [upperKey, v] of upperRatings) {
       if (upperKey.trim() === 'GK') {
         gkRating = gkRating === null ? v : Math.max(gkRating, v);
       }
     }
+    isGk = gkRating !== null && gkRating >= 15;
+  } else {
+    isGk = isGoalkeeperPosition(player.position);
   }
-
-  const isGk = hasPopulatedRating
-    ? gkRating !== null && gkRating >= 15
-    : isGoalkeeperPosition(player.position);
 
   return {
     upperRatings,

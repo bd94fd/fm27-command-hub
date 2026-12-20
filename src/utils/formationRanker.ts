@@ -72,6 +72,7 @@ export function rankFormationsForSquad(
   const solverBaseOptions: Omit<BestXiSolverOptions, 'shape' | 'customSlots'> = {
     excludeInjured: options.excludeInjured,
     excludeSuspended: options.excludeSuspended,
+    excludeTrialists: options.excludeTrialists,
     activeSuspensions: options.activeSuspensions,
     nextCompetitionName: options.nextCompetitionName,
     minCondition: options.minCondition,

@@ -4956,4 +4956,95 @@ describe('offlineBriefingEngine', () => {
     assert.equal(xiRes.analysisMarkdown.includes('Trialist One'), false);
     assert.equal(xiRes.analysisMarkdown.includes('Trialist Two'), false);
   });
+
+  it('R613: excludes trialists, incoming loanees, and unencoded zero contract windows from expiring-contract alerts and renewal clicks', () => {
+    const permanentExpiring = makePlayer({
+      id: 'r613-perm-exp',
+      name: 'Verified Expiring Perm',
+      position: 'MC',
+      onTrial: false,
+      onLoan: false,
+      expires: '31/12/2027',
+      contractExpiryMonths: 3,
+      ability: 4.0,
+    });
+    const permanentZeroUnencoded = makePlayer({
+      id: 'r613-perm-zero',
+      name: 'Unencoded Zero Perm',
+      position: 'DC',
+      onTrial: false,
+      onLoan: false,
+      expires: '',
+      contractExpiryMonths: 0,
+      ability: 3.5,
+    });
+    const incomingLoanee = makePlayer({
+      id: 'r613-loanee',
+      name: 'Borrowed Midfielder',
+      position: 'MC',
+      onTrial: false,
+      onLoan: true,
+      expires: '31/12/2027',
+      contractExpiryMonths: 3,
+      ability: 4.0,
+    });
+    const trialist = makePlayer({
+      id: 'r613-trialist',
+      name: 'Unsigned Trialist',
+      position: 'ST',
+      onTrial: true,
+      onLoan: false,
+      expires: '31/12/2027',
+      contractExpiryMonths: 1,
+      ability: 4.5,
+    });
+
+    const baseInput = {
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: 'KAA Gent (H)',
+      leagueStandingSub: '4th',
+      wageSpend: '£9K/wk',
+      balance: '£250K',
+      players: [permanentExpiring, permanentZeroUnencoded, incomingLoanee, trialist],
+      matches: [],
+      storage: null,
+    };
+
+    const contractRes = buildOfflineTacticalBriefing({
+      ...baseInput,
+      userQuery: 'Which contracts are expiring soon?',
+    });
+    assert.ok(contractRes.analysisMarkdown.includes('Verified Expiring Perm'));
+    assert.equal(contractRes.analysisMarkdown.includes('Unencoded Zero Perm'), false);
+    assert.equal(contractRes.analysisMarkdown.includes('Borrowed Midfielder'), false);
+    assert.equal(contractRes.analysisMarkdown.includes('Unsigned Trialist'), false);
+
+    for (const excludedName of [
+      'Unencoded Zero Perm',
+      'Borrowed Midfielder',
+      'Unsigned Trialist',
+    ]) {
+      const evalRes = buildOfflineTacticalBriefing({
+        ...baseInput,
+        userQuery: `Evaluate ${excludedName}`,
+      });
+      assert.equal(
+        evalRes.immediateClicks.some((c) => c.includes('Offer New Contract')),
+        false,
+        `Expected no Offer New Contract click for ${excludedName}`,
+      );
+    }
+
+    const permEvalRes = buildOfflineTacticalBriefing({
+      ...baseInput,
+      userQuery: 'Evaluate Verified Expiring Perm',
+    });
+    assert.equal(
+      permEvalRes.immediateClicks.some((c) =>
+        c.includes('Offer New Contract (Verified Expiring Perm)'),
+      ),
+      true,
+    );
+  });
 });

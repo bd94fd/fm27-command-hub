@@ -11,6 +11,7 @@ import type { PlayerRecord } from '../types/fm27';
 import type { IndividualTrainingIntensity } from '../types/fmSave';
 import { readPlayerAttribute } from './attributeValidity';
 import { getCanonicalAttributeLabel, type PlayerAttributeKey } from './fm27AttributeRegistry';
+import { isActiveClubPlayer } from './loanSemantics';
 import { classifyPositionSlot } from './recruitmentHelpers';
 
 export interface ActiveInjuryLike {
@@ -363,9 +364,12 @@ export function summarizeSquadTrainingAudit(
   players: readonly PlayerRecord[],
   activeInjuries?: readonly ActiveInjuryLike[] | null,
 ): SquadTrainingAuditSummary {
+  let totalAudited = 0;
   let intensityAlertCount = 0;
   let traitActionCount = 0;
   for (const player of players) {
+    if (!isActiveClubPlayer(player)) continue;
+    totalAudited += 1;
     const naturalFitness = readPlayerAttribute(player, 'naturalFitness');
     const intensity = evaluateIntensityAudit(player, naturalFitness, activeInjuries);
     if (intensity.isMismatch) intensityAlertCount += 1;
@@ -374,7 +378,7 @@ export function summarizeSquadTrainingAudit(
   }
 
   return {
-    totalAudited: players.length,
+    totalAudited,
     intensityAlertCount,
     traitActionCount,
     flaggedCount: intensityAlertCount,

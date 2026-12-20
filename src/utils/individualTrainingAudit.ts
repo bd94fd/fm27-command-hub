@@ -26,6 +26,7 @@ import {
   type Fm27RoleItem,
 } from './fm27RoleMatcher';
 import { parseFmPositionSet } from './fmPositionParser';
+import { isActiveClubPlayer } from './loanSemantics';
 import { classifyPositionSlot } from './recruitmentHelpers';
 import {
   VISIBLE_TRAIT_RULES,
@@ -241,7 +242,9 @@ export function auditSquadIndividualTraining(
   players: readonly PlayerRecord[],
   activeInjuries?: readonly ActiveInjuryLike[] | null,
 ): SquadTrainingAuditResult {
-  const rows = players.map((player) => auditPlayerIndividualTraining(player, { activeInjuries }));
+  const rows = players
+    .filter(isActiveClubPlayer)
+    .map((player) => auditPlayerIndividualTraining(player, { activeInjuries }));
 
   const severityRank: Record<IntensityAuditStatus['severity'], number> = {
     critical: 0,

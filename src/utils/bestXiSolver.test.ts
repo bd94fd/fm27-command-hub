@@ -1276,3 +1276,60 @@ test('R560: evaluatePlayerForSlot recognizes slash-chained compound flank string
     );
   }
 });
+
+test('R613: solveBestXi treats all-1 positionRatings identically to omitted positionRatings for natural strikers and goalkeepers', () => {
+  const allOnes: Record<string, number> = {
+    GK: 1,
+    DC: 1,
+    DL: 1,
+    DR: 1,
+    WBL: 1,
+    WBR: 1,
+    DM: 1,
+    MC: 1,
+    ML: 1,
+    MR: 1,
+    AMC: 1,
+    AML: 1,
+    AMR: 1,
+    ST: 1,
+    STC: 1,
+  };
+
+  const makeSquad = (withAllOnes: boolean): PlayerRecord[] =>
+    buildFullSquad().map((p) => ({
+      ...p,
+      positionRatings: withAllOnes ? { ...allOnes } : undefined,
+    }));
+
+  const resAllOnes = solveBestXi(makeSquad(true), { shape: '4-2-3-1 DM AM Wide' });
+  const resOmitted = solveBestXi(makeSquad(false), { shape: '4-2-3-1 DM AM Wide' });
+
+  const stAllOnes = resAllOnes.startingXI.find((s) => s.positionGroup === 'Striker');
+  const stOmitted = resOmitted.startingXI.find((s) => s.positionGroup === 'Striker');
+  assert.ok(stAllOnes?.player && stOmitted?.player);
+  assert.equal(stAllOnes.player.id, stOmitted.player.id);
+  assert.equal(stAllOnes.isNaturalPosition, true);
+  assert.equal(stAllOnes.combinedFitPct, stOmitted.combinedFitPct);
+
+  const gkAllOnes = resAllOnes.startingXI.find((s) => s.positionGroup === 'Goalkeeper');
+  const gkOmitted = resOmitted.startingXI.find((s) => s.positionGroup === 'Goalkeeper');
+  assert.ok(gkAllOnes?.player && gkOmitted?.player);
+  assert.equal(gkAllOnes.player.id, gkOmitted.player.id);
+  assert.equal(gkAllOnes.isNaturalPosition, true);
+
+  assert.deepEqual(
+    resAllOnes.startingXI.map((s) => ({
+      slotId: s.slotId,
+      playerId: s.player?.id ?? null,
+      combinedFitPct: s.combinedFitPct,
+      isNaturalPosition: s.isNaturalPosition,
+    })),
+    resOmitted.startingXI.map((s) => ({
+      slotId: s.slotId,
+      playerId: s.player?.id ?? null,
+      combinedFitPct: s.combinedFitPct,
+      isNaturalPosition: s.isNaturalPosition,
+    })),
+  );
+});

@@ -23,6 +23,7 @@ import {
   type RoleAttributeSpec,
 } from './roleAttributeFit';
 import { resolveRolePositionCodes } from './fm27RoleMatcher';
+import { hasPopulatedPositionRatings } from './goalkeeperHelpers';
 
 export type PossessionPhase = 'in' | 'out';
 
@@ -124,28 +125,19 @@ export function computeTouchlineAttributeFit(
 
 function inferPositionRatings(player: PlayerRecord): Record<string, number> {
   const rawRatings = player.positionRatings;
-  if (rawRatings) {
-    const entries = Object.entries(rawRatings);
-    if (entries.length > 0) {
-      const normalized: Record<string, number> = {};
-      let hasPopulatedRating = false;
-      for (const [k, v] of entries) {
-        const up = k.trim().toUpperCase();
-        if (!up || typeof v !== 'number' || !Number.isFinite(v)) continue;
-        if (v > 1) {
-          hasPopulatedRating = true;
-        }
-        normalized[up] = Math.max(normalized[up] ?? 0, v);
-        if (up === 'ST') {
-          normalized['STC'] = Math.max(normalized['STC'] ?? 0, v);
-        } else if (up === 'STC') {
-          normalized['ST'] = Math.max(normalized['ST'] ?? 0, v);
-        }
-      }
-      if (hasPopulatedRating) {
-        return normalized;
+  if (hasPopulatedPositionRatings(rawRatings) && rawRatings) {
+    const normalized: Record<string, number> = {};
+    for (const [k, v] of Object.entries(rawRatings)) {
+      const up = k.trim().toUpperCase();
+      if (!up || typeof v !== 'number' || !Number.isFinite(v)) continue;
+      normalized[up] = Math.max(normalized[up] ?? 0, v);
+      if (up === 'ST') {
+        normalized['STC'] = Math.max(normalized['STC'] ?? 0, v);
+      } else if (up === 'STC') {
+        normalized['ST'] = Math.max(normalized['ST'] ?? 0, v);
       }
     }
+    return normalized;
   }
   const map: Record<string, number> = {};
   for (const code of parseFmPositions(player.position)) {
