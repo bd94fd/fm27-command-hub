@@ -11,6 +11,7 @@ import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import type { ChildProcess } from 'node:child_process';
 import {
+  applyProfileEmulation,
   buildChromeLaunchArgs,
   CHROME_STDERR_MAX_BYTES,
   createErrorTracker,
@@ -389,6 +390,88 @@ test('withFetchStub fulfills JSON, fails network requests, and always disables F
   assert.equal(sent.filter((entry) => entry.method === 'Fetch.disable').length, 1);
 });
 
+test('applyProfileEmulation configures mobile and desktop profiles, resets user agent, and tolerates optional CDP rejections', async () => {
+  const calls: Array<{ method: string; params: Record<string, unknown> | undefined }> = [];
+  const mockSend = async (method: string, params?: Record<string, unknown>) => {
+    calls.push({ method, params });
+    return {};
+  };
+
+  const mobileProfile = {
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 2,
+    mobile: true,
+    touch: true,
+    userAgent: 'Mozilla/5.0 Mobile Test',
+  };
+
+  await applyProfileEmulation(mockSend, mobileProfile);
+  assert.deepEqual(calls, [
+    { method: 'Page.bringToFront', params: undefined },
+    { method: 'Network.enable', params: undefined },
+    { method: 'Network.setCacheDisabled', params: { cacheDisabled: true } },
+    {
+      method: 'Network.emulateNetworkConditions',
+      params: { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 },
+    },
+    {
+      method: 'Emulation.setDeviceMetricsOverride',
+      params: { width: 390, height: 844, deviceScaleFactor: 2, mobile: true },
+    },
+    {
+      method: 'Emulation.setTouchEmulationEnabled',
+      params: { enabled: true, maxTouchPoints: 5 },
+    },
+    {
+      method: 'Emulation.setUserAgentOverride',
+      params: { userAgent: 'Mozilla/5.0 Mobile Test' },
+    },
+  ]);
+
+  // Desktop profile with null userAgent must reset the override to '' and set maxTouchPoints: 1.
+  calls.length = 0;
+  await applyProfileEmulation(mockSend, {
+    viewport: { width: 1440, height: 900 },
+    deviceScaleFactor: 1,
+    mobile: false,
+    touch: false,
+    userAgent: null,
+  });
+  assert.deepEqual(
+    calls.find((entry) => entry.method === 'Emulation.setTouchEmulationEnabled')?.params,
+    { enabled: false, maxTouchPoints: 1 },
+  );
+  assert.deepEqual(
+    calls.find((entry) => entry.method === 'Emulation.setUserAgentOverride')?.params,
+    { userAgent: '' },
+  );
+
+  // Optional CDP calls must be non-fatal when unsupported by a target.
+  const optionalRejected: string[] = [];
+  const tolerantSend = async (method: string) => {
+    optionalRejected.push(method);
+    if (
+      method === 'Page.bringToFront' ||
+      method === 'Network.emulateNetworkConditions' ||
+      method === 'Emulation.setUserAgentOverride'
+    ) {
+      throw new Error(`${method} unsupported`);
+    }
+    return {};
+  };
+  await applyProfileEmulation(tolerantSend, mobileProfile);
+  assert.equal(optionalRejected.length, 7);
+
+  // Required CDP calls still propagate errors.
+  const failingSend = async (method: string) => {
+    if (method === 'Emulation.setDeviceMetricsOverride') {
+      throw new Error('metrics failed');
+    }
+    return {};
+  };
+  await assert.rejects(() => applyProfileEmulation(failingSend, mobileProfile), /metrics failed/);
+});
+
 test('all browser audit scripts delegate headless Chrome startup to scripts/lib/browser.mjs', () => {
   const scriptsDir = join(process.cwd(), 'scripts');
   const topLevelScripts = readdirSync(scriptsDir).filter((file) => file.endsWith('.mjs'));
@@ -405,6 +488,11 @@ test('all browser audit scripts delegate headless Chrome startup to scripts/lib/
       false,
       `${file} should not hand-roll Chrome CDP launch flags outside scripts/lib/browser.mjs`,
     );
+    assert.equal(
+      source.includes('new WebSocket('),
+      false,
+      `${file} should delegate CDP WebSocket connections to connect() from scripts/lib/browser.mjs`,
+    );
   }
 
   const uiAuditSource = readFileSync(join(scriptsDir, 'ui-audit.mjs'), 'utf8');
@@ -412,4 +500,16 @@ test('all browser audit scripts delegate headless Chrome startup to scripts/lib/
     uiAuditSource,
     /import\s+\{[^}]*\bstartBrowser\b[^}]*\}\s+from\s+['"]\.\/lib\/browser\.mjs['"]/,
   );
+  assert.match(
+    uiAuditSource,
+    /import\s+\{[^}]*\bconnect\b[^}]*\}\s+from\s+['"]\.\/lib\/browser\.mjs['"]/,
+  );
+
+  for (const file of ['a11y-audit.mjs', 'keyboard-audit.mjs']) {
+    const source = readFileSync(join(scriptsDir, file), 'utf8');
+    assert.match(
+      source,
+      /import\s+\{[^}]*\bapplyProfileEmulation\b[^}]*\}\s+from\s+['"]\.\/lib\/browser\.mjs['"]/,
+    );
+  }
 });

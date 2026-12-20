@@ -810,6 +810,36 @@ export async function connect(cdp, { listeners = [] } = {}) {
 }
 
 /**
+ * Applies viewport, network, touch, and user-agent emulation for an audit profile.
+ * Always resets the user agent (`profile.userAgent || ''`) so switching from mobile
+ * to desktop clears any previous override, and treats optional CDP calls as non-fatal.
+ */
+export async function applyProfileEmulation(send, profile) {
+  await send('Page.bringToFront').catch(() => null);
+  await send('Network.enable');
+  await send('Network.setCacheDisabled', { cacheDisabled: true });
+  await send('Network.emulateNetworkConditions', {
+    offline: false,
+    latency: 0,
+    downloadThroughput: -1,
+    uploadThroughput: -1,
+  }).catch(() => null);
+  await send('Emulation.setDeviceMetricsOverride', {
+    width: profile.viewport.width,
+    height: profile.viewport.height,
+    deviceScaleFactor: profile.deviceScaleFactor,
+    mobile: profile.mobile,
+  });
+  await send('Emulation.setTouchEmulationEnabled', {
+    enabled: profile.touch,
+    maxTouchPoints: profile.touch ? 5 : 1,
+  });
+  await send('Emulation.setUserAgentOverride', {
+    userAgent: profile.userAgent || '',
+  }).catch(() => null);
+}
+
+/**
  * Opens a new browser tab target on the same Chromium instance and returns a
  * connected CDP client whose `close()` closes both the WebSocket and the tab.
  * @param {string} cdp

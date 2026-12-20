@@ -6,6 +6,7 @@ import {
   runPrimaryButtonAudit,
   scanPrimaryButtons,
 } from '../../scripts/lib/primary-button-audit.mjs';
+import { scanSourceTypography } from '../../scripts/lib/typography-audit.mjs';
 
 const read = (rel: string) => fs.readFileSync(path.join(process.cwd(), rel), 'utf8');
 
@@ -552,4 +553,51 @@ test('R539 primary button guard: all emerald primary CTAs route through <Primary
     );`,
   );
   assert.deepEqual(allowedCases.violations, []);
+});
+
+test('R616 shared AST audit helpers preserve skipNonComputedKeys divergence and cycle safety', () => {
+  // scanPrimaryButtons must keep skipNonComputedKeys=false so object-literal clsx keys are still flagged.
+  const clsxPrimary = scanPrimaryButtons(
+    'src/components/Sample.tsx',
+    `export const Btn = ({ active }: { active: boolean }) => (
+      <button type="button" className={clsx({ 'bg-emerald-400': active })}>Save</button>
+    );`,
+  );
+  assert.equal(clsxPrimary.violations.length, 1);
+  assert.match(clsxPrimary.violations[0], /bg-emerald-400/);
+
+  // scanSourceTypography must keep skipNonComputedKeys=true so non-computed MemberExpression properties
+  // and Property/ObjectProperty keys do not falsely trigger strict-element sub-12px violations.
+  const nonComputedMember = scanSourceTypography(
+    'src/components/Sample.tsx',
+    `const label = 'text-2xs';
+     const styles = { label: 'text-xs' };
+     export const Btn = () => <button type="button" className={styles.label}>Go</button>;`,
+  );
+  assert.deepEqual(nonComputedMember.violations, []);
+
+  const nonComputedObjectKey = scanSourceTypography(
+    'src/components/Sample.tsx',
+    `export const Btn = () => (
+      <button type="button" className={clsx({ 'text-2xs': false })}>Go</button>
+    );`,
+  );
+  assert.deepEqual(nonComputedObjectKey.violations, []);
+
+  // Cyclic local bindings must terminate cleanly without infinite recursion.
+  const cyclicPrimary = scanPrimaryButtons(
+    'src/components/Sample.tsx',
+    `const a = b;
+     const b = a;
+     export const Btn = () => <button type="button" className={a}>Go</button>;`,
+  );
+  assert.deepEqual(cyclicPrimary.violations, []);
+
+  const cyclicTypography = scanSourceTypography(
+    'src/components/Sample.tsx',
+    `const a = b;
+     const b = a;
+     export const Btn = () => <button type="button" className={a}>Go</button>;`,
+  );
+  assert.deepEqual(cyclicTypography.violations, []);
 });

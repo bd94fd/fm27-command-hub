@@ -22,6 +22,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
+  applyProfileEmulation,
   clickTab,
   connect,
   fetchJson,
@@ -606,33 +607,6 @@ async function runKeyboardChecks(client, results, check, profileName) {
   return structure;
 }
 
-async function configureProfileViewport(client, browserSend, profile) {
-  await browserSend('Page.bringToFront').catch(() => null);
-  await browserSend('Network.enable');
-  await browserSend('Network.setCacheDisabled', { cacheDisabled: true });
-  // Another gate may have left this browser offline; a stale emulation makes the
-  // save import below fail for reasons that have nothing to do with accessibility.
-  await browserSend('Network.emulateNetworkConditions', {
-    offline: false,
-    latency: 0,
-    downloadThroughput: -1,
-    uploadThroughput: -1,
-  }).catch(() => null);
-  await browserSend('Emulation.setDeviceMetricsOverride', {
-    width: profile.viewport.width,
-    height: profile.viewport.height,
-    deviceScaleFactor: profile.deviceScaleFactor,
-    mobile: profile.mobile,
-  });
-  await browserSend('Emulation.setTouchEmulationEnabled', {
-    enabled: profile.touch,
-    maxTouchPoints: profile.touch ? 5 : 1,
-  });
-  await browserSend('Emulation.setUserAgentOverride', {
-    userAgent: profile.userAgent || '',
-  }).catch(() => null);
-}
-
 async function auditKnowledgeBaseDrawer(client, audit, check) {
   const opened = await client.evaluate(`(async () => {
     const findVisible = (selector, textRe) =>
@@ -793,7 +767,7 @@ async function runFirstRunChecks(client, browserSend, profile, args, axeSource, 
     await runLabelInNameChecks(client, label, results);
     console.log(`  axe + target-size + label-in-name ${screen}: done`);
   };
-  await configureProfileViewport(client, browserSend, profile);
+  await applyProfileEmulation(browserSend, profile);
   await client.navigate(args.url, 3000);
   await client.evaluate(axeSource);
   await audit('first run');
@@ -827,7 +801,7 @@ async function runLoadedSaveChecks(
     console.log(`  axe + target-size + heading-outline + label-in-name ${screen}: done`);
   };
 
-  await configureProfileViewport(client, browserSend, profile);
+  await applyProfileEmulation(browserSend, profile);
   await client.navigate(args.url, 2500);
 
   if (shouldImportSave) {

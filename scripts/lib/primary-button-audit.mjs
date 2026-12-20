@@ -1,6 +1,14 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { parseSync } from 'oxc-parser';
+import {
+  buildLineStarts,
+  collectLocalStringBindings,
+  collectNonTestSourceFiles,
+  collectStringSegments,
+  getLineNumber,
+  walkAst,
+} from './ast-audit-helpers.mjs';
 
 const EXEMPT_FILES = new Set(['src/components/ui/PrimaryButton.tsx']);
 
@@ -22,101 +30,6 @@ const BG_EMERALD_700_RX = new RegExp(`(?:^|\\s)${VARIANT_PREFIX_PATTERN}bg-emera
 const BG_EMERALD_500_RX = new RegExp(`(?:^|\\s)${VARIANT_PREFIX_PATTERN}bg-emerald-500(?=\\s|$)`);
 const TEXT_WHITE_RX = new RegExp(`(?:^|\\s)${VARIANT_PREFIX_PATTERN}text-white(?=\\s|$)`);
 const DARK_TEXT_SLATE_950_RX = /(?:^|\s)(?:dark:)?text-slate-950(?=\s|$)/;
-
-function buildLineStarts(text) {
-  const starts = [0];
-  for (let i = 0; i < text.length; i += 1) {
-    if (text.charCodeAt(i) === 10) starts.push(i + 1);
-  }
-  return starts;
-}
-
-function getLineNumber(lineStarts, offset) {
-  let lo = 0;
-  let hi = lineStarts.length - 1;
-  while (lo <= hi) {
-    const mid = (lo + hi) >> 1;
-    if (lineStarts[mid] <= offset) lo = mid + 1;
-    else hi = mid - 1;
-  }
-  return Math.max(1, hi + 1);
-}
-
-function walkAst(node, visitor) {
-  if (!node || typeof node !== 'object') return;
-  if (Array.isArray(node)) {
-    for (const item of node) walkAst(item, visitor);
-    return;
-  }
-  if (typeof node.type === 'string') {
-    visitor(node);
-  }
-  for (const key of Object.keys(node)) {
-    if (key === 'type' || key === 'start' || key === 'end' || key === 'loc') continue;
-    const value = node[key];
-    if (value && typeof value === 'object') {
-      walkAst(value, visitor);
-    }
-  }
-}
-
-function collectLocalStringBindings(program) {
-  const bindings = new Map();
-  const addBinding = (name, expr) => {
-    if (!name || !expr) return;
-    const list = bindings.get(name);
-    if (list) list.push(expr);
-    else bindings.set(name, [expr]);
-  };
-
-  walkAst(program, (node) => {
-    if (node.type === 'VariableDeclarator' && node.id?.type === 'Identifier' && node.init) {
-      addBinding(node.id.name, node.init);
-    } else if (
-      node.type === 'AssignmentPattern' &&
-      node.left?.type === 'Identifier' &&
-      node.right
-    ) {
-      addBinding(node.left.name, node.right);
-    }
-  });
-  return bindings;
-}
-
-function collectStringSegments(node, out, bindings = null, visited = new Set()) {
-  if (!node || typeof node !== 'object') return;
-  if (Array.isArray(node)) {
-    for (const item of node) collectStringSegments(item, out, bindings, visited);
-    return;
-  }
-  if (node.type === 'Literal' && typeof node.value === 'string') {
-    out.push(node.value);
-    return;
-  }
-  if (node.type === 'TemplateElement') {
-    out.push(node.value?.cooked ?? node.value?.raw ?? '');
-    return;
-  }
-  if (
-    node.type === 'Identifier' &&
-    bindings &&
-    bindings.has(node.name) &&
-    !visited.has(node.name)
-  ) {
-    visited.add(node.name);
-    for (const expr of bindings.get(node.name)) {
-      collectStringSegments(expr, out, bindings, visited);
-    }
-    return;
-  }
-  for (const key of Object.keys(node)) {
-    if (key === 'type' || key === 'start' || key === 'end' || key === 'loc') continue;
-    const value = node[key];
-    if (value && typeof value === 'object') {
-      collectStringSegments(value, out, bindings, visited);
-    }
-  }
-}
 
 function isToggleOrTabButton(openingElement) {
   for (const attr of openingElement.attributes ?? []) {
@@ -185,7 +98,7 @@ export function scanPrimaryButtons(relPath, sourceText) {
 
     const segments = [];
     collectStringSegments(classAttr.value, segments, localBindings, new Set());
-    const combined = segments.join(' ');
+    const combined = segments.map((segment) => segment.text).join(' ');
     const lineNo = getLineNumber(lineStarts, node.start ?? 0);
 
     if (BG_EMERALD_400_RX.test(combined)) {
@@ -212,21 +125,9 @@ export function scanPrimaryButtons(relPath, sourceText) {
   return { violations };
 }
 
-function walkComponentFiles(dir, out = []) {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) {
-      walkComponentFiles(full, out);
-    } else if (entry.name.endsWith('.tsx') && !entry.name.includes('.test.')) {
-      out.push(full);
-    }
-  }
-  return out;
-}
-
 export function runPrimaryButtonAudit({ repoRoot = process.cwd() } = {}) {
   const componentsDir = join(repoRoot, 'src', 'components');
-  const files = walkComponentFiles(componentsDir).sort();
+  const files = collectNonTestSourceFiles(componentsDir, /\.tsx$/);
   const violations = [];
 
   for (const absPath of files) {
