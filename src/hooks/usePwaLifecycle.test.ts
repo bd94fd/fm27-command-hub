@@ -12,6 +12,7 @@ import {
   PWA_INSTALL_DISMISSED_KEY,
   isIosSafariUserAgent,
   parsePwaLaunchParams,
+  registerAppServiceWorker,
   resolveControllerChangeAction,
   shouldShowInstallBanner,
   shouldShowUpdatePrompt,
@@ -591,4 +592,212 @@ test('R626: usePwaLifecycle honors persisted fm27_pwa_install_dismissed_v1 durin
   t.after(afterDemo.unmount);
   assert.equal(afterDemo.result.current.showInstallBanner, false);
   assert.equal(env.window.localStorage.getItem(PWA_INSTALL_DISMISSED_KEY), '1');
+});
+
+test('R629: registerAppServiceWorker skips non-prod/unsupported environments and swallows registration rejections without unhandledrejection or captureException', async (t) => {
+  const env = createDomTestEnv({ onLine: true });
+  t.after(env.cleanup);
+
+  resetUsageSignalStateForTests();
+  resetTelemetryStateForTests();
+  setUsageSignalsEnabled(true, env.window.localStorage);
+
+  const sentryExceptions: unknown[] = [];
+  await initTelemetry(
+    { sentryDsn: 'https://public@o123.ingest.sentry.io/456' },
+    {
+      loadSentry: async () => ({
+        init: () => {},
+        captureException: (err) => {
+          sentryExceptions.push(err);
+        },
+      }),
+    },
+  );
+  t.after(() => {
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+  });
+
+  const unhandledRejections: unknown[] = [];
+  const onUnhandledRejection = (reason: unknown) => {
+    unhandledRejections.push(reason);
+  };
+  process.on('unhandledRejection', onUnhandledRejection);
+  t.after(() => {
+    process.off('unhandledRejection', onUnhandledRejection);
+  });
+
+  const registerCalls: Array<{ scriptURL: string | URL; options?: RegistrationOptions }> = [];
+  const mockReg = Object.assign(new env.window.EventTarget(), {
+    waiting: null,
+    installing: null,
+    update: async () => {},
+  }) as unknown as ServiceWorkerRegistration;
+
+  // 1. Non-production mode skips registration completely
+  assert.equal(
+    await registerAppServiceWorker({
+      isProd: false,
+      serviceWorker: {
+        register: async (scriptURL, options) => {
+          registerCalls.push({ scriptURL, options });
+          return mockReg;
+        },
+      },
+    }),
+    null,
+  );
+  assert.equal(registerCalls.length, 0);
+
+  // 2. Missing register method returns null safely
+  assert.equal(
+    await registerAppServiceWorker({
+      isProd: true,
+      serviceWorker: null,
+    }),
+    null,
+  );
+
+  // 3. Expected rejections (SecurityError, InvalidStateError, generic Error: Rejected) resolve to null silently
+  const securityError = Object.assign(new Error('The operation is insecure.'), {
+    name: 'SecurityError',
+  });
+  const invalidStateError = Object.assign(new Error('Failed to register a ServiceWorker.'), {
+    name: 'InvalidStateError',
+  });
+  const genericRejected = new Error('Rejected');
+
+  for (const err of [securityError, invalidStateError, genericRejected]) {
+    const result = await registerAppServiceWorker({
+      isProd: true,
+      serviceWorker: {
+        register: async () => {
+          throw err;
+        },
+      },
+    });
+    assert.equal(result, null);
+  }
+
+  // 4. Successful production registration calls register('/sw.js', { scope: '/' }) and returns the registration
+  const registered = await registerAppServiceWorker({
+    isProd: true,
+    serviceWorker: {
+      register: async (scriptURL, options) => {
+        registerCalls.push({ scriptURL, options });
+        return mockReg;
+      },
+    },
+  });
+  assert.equal(registered, mockReg);
+  assert.deepEqual(registerCalls, [{ scriptURL: '/sw.js', options: { scope: '/' } }]);
+
+  await env.flushMicrotasks(8);
+  assert.deepEqual(unhandledRejections, []);
+  assert.deepEqual(sentryExceptions, []);
+});
+
+test('R629: usePwaLifecycle handles rejected explicit registration safely and attaches update listeners when registration resolves', async (t) => {
+  const env = createDomTestEnv({ onLine: true });
+  t.after(env.cleanup);
+
+  resetUsageSignalStateForTests();
+  resetTelemetryStateForTests();
+  setUsageSignalsEnabled(true, env.window.localStorage);
+
+  const sentryExceptions: unknown[] = [];
+  await initTelemetry(
+    { sentryDsn: 'https://public@o123.ingest.sentry.io/456' },
+    {
+      loadSentry: async () => ({
+        init: () => {},
+        captureException: (err) => {
+          sentryExceptions.push(err);
+        },
+      }),
+    },
+  );
+  t.after(() => {
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+  });
+
+  const unhandledRejections: unknown[] = [];
+  const onUnhandledRejection = (reason: unknown) => {
+    unhandledRejections.push(reason);
+  };
+  process.on('unhandledRejection', onUnhandledRejection);
+  t.after(() => {
+    process.off('unhandledRejection', onUnhandledRejection);
+  });
+
+  const activeController = Object.assign(new env.window.EventTarget(), {
+    state: 'activated',
+  }) as unknown as ServiceWorker;
+  const waitingWorker = Object.assign(new env.window.EventTarget(), {
+    state: 'installed',
+    postMessage: () => {},
+  }) as unknown as ServiceWorker;
+
+  const registration = Object.assign(new env.window.EventTarget(), {
+    waiting: waitingWorker,
+    installing: null,
+    update: async () => {},
+  }) as unknown as ServiceWorkerRegistration;
+
+  // 1. Rejected register() resolves safely without unhandledrejection or captureException
+  const swRejected = env.stubServiceWorker({
+    controller: activeController,
+    registration: undefined,
+  });
+  Object.assign(swRejected.serviceWorker, {
+    register: async () => {
+      throw new Error('Rejected');
+    },
+  });
+
+  const rejectedHook = renderHook(
+    () =>
+      usePwaLifecycle({
+        registerServiceWorker: () => registerAppServiceWorker({ isProd: true }),
+      }),
+    { env },
+  );
+  await rejectedHook.act(async () => {
+    await env.flushMicrotasks(8);
+  });
+  assert.equal(rejectedHook.result.current.updateAvailable, false);
+  rejectedHook.unmount();
+
+  // 2. Resolved register() attaches update listeners and surfaces waiting worker
+  const swResolved = env.stubServiceWorker({
+    controller: activeController,
+    registration: undefined,
+  });
+  const registerCalls: Array<{ scriptURL: string | URL; options?: RegistrationOptions }> = [];
+  Object.assign(swResolved.serviceWorker, {
+    register: async (scriptURL: string | URL, options?: RegistrationOptions) => {
+      registerCalls.push({ scriptURL, options });
+      return registration;
+    },
+  });
+
+  const resolvedHook = renderHook(
+    () =>
+      usePwaLifecycle({
+        registerServiceWorker: () => registerAppServiceWorker({ isProd: true }),
+      }),
+    { env },
+  );
+  t.after(resolvedHook.unmount);
+
+  await resolvedHook.act(async () => {
+    await env.flushMicrotasks(8);
+  });
+  assert.deepEqual(registerCalls, [{ scriptURL: '/sw.js', options: { scope: '/' } }]);
+  assert.equal(resolvedHook.result.current.updateAvailable, true);
+  assert.equal(resolvedHook.result.current.showUpdateBanner, true);
+  assert.deepEqual(unhandledRejections, []);
+  assert.deepEqual(sentryExceptions, []);
 });

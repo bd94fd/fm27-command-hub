@@ -61,6 +61,36 @@ describe('error report redaction', () => {
     assert.match(redacted, /<save-file>/);
   });
 
+  it('R629: redacts ?share= query values and long base64url blobs with - and _ without over-redacting normal text', () => {
+    const base64UrlShareToken =
+      'eyJ2IjoyLCJtb2RlIjoiY2x1YiIsImNsdWIiOiJLVlZfWmVsemF0ZS1GQyJ9_abc-123';
+    const longBase64UrlBlob = `-${'AbCdEf_0123-4567_89'.repeat(12)}-`;
+    const normalStack =
+      'TypeError: Cannot read properties of undefined\n    at decodeSharePayload (https://hub.example.com/assets/index-abc123_def.js:42:15)';
+    const shortToken = 'short_token-value_12345';
+
+    const raw = [
+      `Failed opening https://hub.example.com/?share=${base64UrlShareToken}#top`,
+      `Fallback https://hub.example.com/hub?tab=sync&share=${base64UrlShareToken}&mode=1`,
+      `rawBlob=${longBase64UrlBlob}`,
+      `identifier=${shortToken}`,
+      normalStack,
+    ].join('\n');
+
+    const redacted = redactSensitiveText(raw);
+
+    assert.doesNotMatch(redacted, new RegExp(base64UrlShareToken));
+    assert.doesNotMatch(redacted, /AbCdEf_0123-4567_89/);
+    assert.match(redacted, /\?share=\[redacted\]#top/);
+    assert.match(redacted, /&share=\[redacted\]&mode=1/);
+    assert.match(redacted, /rawBlob=\[redacted-blob\]/);
+    assert.match(redacted, new RegExp(`identifier=${shortToken}`));
+    assert.match(
+      redacted,
+      /at decodeSharePayload \(https:\/\/hub\.example\.com\/assets\/index-abc123_def\.js:42:15\)/,
+    );
+  });
+
   it('keeps only safe context fields and never copies player or staff payloads', () => {
     const report = buildErrorReport({
       error: new Error('GEMINI_API_KEY=secret-value failed for auto_save.fm'),

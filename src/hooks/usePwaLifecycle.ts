@@ -151,6 +151,39 @@ function readDismissedFlag(): boolean {
   }
 }
 
+export interface RegisterAppServiceWorkerOptions {
+  isProd?: boolean;
+  serviceWorker?: Pick<ServiceWorkerContainer, 'register'> | null;
+}
+
+/**
+ * Registers `/sw.js` in production builds and silently swallows browser/crawler
+ * rejections (`SecurityError`, `InvalidStateError`, generic `Error: Rejected`)
+ * so restricted environments never emit unhandled rejections or Sentry noise.
+ */
+export async function registerAppServiceWorker(
+  options: RegisterAppServiceWorkerOptions = {},
+): Promise<ServiceWorkerRegistration | null> {
+  const isProd =
+    options.isProd ?? Boolean((import.meta as ImportMeta & { env?: { PROD?: boolean } }).env?.PROD);
+  if (!isProd) return null;
+
+  const sw =
+    options.serviceWorker !== undefined
+      ? options.serviceWorker
+      : typeof navigator !== 'undefined' && 'serviceWorker' in navigator
+        ? navigator.serviceWorker
+        : null;
+
+  if (!sw || typeof sw.register !== 'function') return null;
+
+  try {
+    return await sw.register('/sw.js', { scope: '/' });
+  } catch {
+    return null;
+  }
+}
+
 export interface PwaLifecycleState {
   isOnline: boolean;
   isInstalled: boolean;
@@ -169,8 +202,15 @@ export interface PwaLifecycleState {
   clearLaunchedFmFile: () => void;
 }
 
-export function usePwaLifecycle(options?: { isBusy?: boolean }): PwaLifecycleState {
+export function usePwaLifecycle(options?: {
+  isBusy?: boolean;
+  registerServiceWorker?: () => Promise<ServiceWorkerRegistration | null>;
+}): PwaLifecycleState {
   const isBusy = Boolean(options?.isBusy);
+  const registerServiceWorkerRef = useRef(
+    options?.registerServiceWorker ?? registerAppServiceWorker,
+  );
+  registerServiceWorkerRef.current = options?.registerServiceWorker ?? registerAppServiceWorker;
   const isCompactViewport = useIsMobileViewport('compact');
 
   const [isOnline, setIsOnline] = useState<boolean>(() =>
@@ -329,19 +369,28 @@ export function usePwaLifecycle(options?: { isBusy?: boolean }): PwaLifecycleSta
     };
     attachRegistrationRef.current = attachRegistration;
 
-    void navigator.serviceWorker
-      .getRegistration()
-      .then((reg) => {
-        if (reg) {
-          attachRegistration(reg);
-        } else {
-          return navigator.serviceWorker.ready.then((readyReg) => {
-            attachRegistration(readyReg);
-          });
+    void registerServiceWorkerRef
+      .current()
+      .then((registered) => {
+        if (cancelled) return;
+        if (registered) {
+          attachRegistration(registered);
+          return;
         }
+        return navigator.serviceWorker.getRegistration().then((reg) => {
+          if (cancelled) return;
+          if (reg) {
+            attachRegistration(reg);
+          } else {
+            return navigator.serviceWorker.ready.then((readyReg) => {
+              if (cancelled) return;
+              attachRegistration(readyReg);
+            });
+          }
+        });
       })
       .catch(() => {
-        // Best-effort SW update hook
+        // Best-effort SW registration & update hook
       });
 
     return () => {

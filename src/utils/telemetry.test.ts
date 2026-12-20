@@ -18,6 +18,7 @@ import {
   sanitizeAnalyticsProperties,
   SENTRY_QUEUE_LIMIT,
   type AnalyticsEventName,
+  type PostHogEventLike,
   type PostHogInitOptions,
   type SentryCaptureContext,
   type SentryInitOptions,
@@ -1204,6 +1205,164 @@ describe('telemetry', () => {
       },
     });
     assert.equal(capturedOptions.beforeSend(throwingEvent), null);
+  });
+
+  test('R629: PostHog before_send drops $exception, scrubs all 6 known URL/referrer keys and dynamic *url*/*referrer* query/hash properties, and fails closed', async () => {
+    let capturedOptions: PostHogInitOptions | undefined;
+
+    await initTelemetry(
+      { posthogKey: 'phc_r629_posthog_key' },
+      {
+        loadPostHog: async () => ({
+          init: (_key, options) => {
+            capturedOptions = options;
+          },
+        }),
+      },
+    );
+
+    assert.ok(capturedOptions?.before_send);
+
+    // 1. $exception events are dropped immediately even when usage signals are enabled
+    assert.equal(
+      capturedOptions.before_send({
+        event: '$exception',
+        properties: {
+          $exception_message: 'ResizeObserver loop completed with undelivered notifications.',
+          $current_url: 'https://hub.example.com/?tab=squad',
+        },
+      }),
+      null,
+    );
+
+    // 2. All 6 known PostHog URL/referrer keys + arbitrary *url*/*referrer* keys with ? or # are sanitized
+    const rawEvent = {
+      event: 'section_viewed',
+      properties: {
+        section: 'sync',
+        $current_url: 'https://hub.example.com/hub?tab=sync&panel=analyst#top',
+        $referrer: 'https://ref.example.com/Users/alice/career.fm?utm=1#sec',
+        $session_entry_url: 'https://hub.example.com/?tab=sync&panel=analyst',
+        $session_entry_referrer: 'https://mail.example.com/inbox?msg=secret#row',
+        $initial_current_url: 'https://hub.example.com/start?share=eyJ2IjoxfQ#hash',
+        $initial_referrer: 'https://search.example.com/q?club=Arsenal',
+        custom_landing_url: 'https://hub.example.com/tactics?preset=4231#pitch',
+        previousReferrerPath: 'https://hub.example.com/squad#player-1',
+        clean_custom_url: 'https://hub.example.com/clean-path',
+        note_with_query: 'keep?this#text',
+      },
+    };
+
+    const scrubbed = capturedOptions.before_send(rawEvent);
+    assert.ok(scrubbed);
+    assert.equal(scrubbed.properties?.$current_url, 'https://hub.example.com/hub');
+    assert.equal(scrubbed.properties?.$referrer, 'https://ref.example.com/<user>/<save-file>');
+    assert.equal(scrubbed.properties?.$session_entry_url, 'https://hub.example.com/');
+    assert.equal(scrubbed.properties?.$session_entry_referrer, 'https://mail.example.com/inbox');
+    assert.equal(scrubbed.properties?.$initial_current_url, 'https://hub.example.com/start');
+    assert.equal(scrubbed.properties?.$initial_referrer, 'https://search.example.com/q');
+    assert.equal(scrubbed.properties?.custom_landing_url, 'https://hub.example.com/tactics');
+    assert.equal(scrubbed.properties?.previousReferrerPath, 'https://hub.example.com/squad');
+    assert.equal(scrubbed.properties?.clean_custom_url, 'https://hub.example.com/clean-path');
+    assert.equal(scrubbed.properties?.note_with_query, 'keep?this#text');
+
+    // 3. Clean event with clean arbitrary URL property (no ? or #) passes through unchanged
+    const cleanEvent = {
+      event: 'feature_opened',
+      properties: { feature: 'save_import', custom_url: 'https://hub.example.com/clean' },
+    };
+    assert.equal(capturedOptions.before_send(cleanEvent), cleanEvent);
+
+    // 4. Fail-closed if reading event properties throws
+    const poisonedEvent: PostHogEventLike = { event: 'section_viewed' };
+    Object.defineProperty(poisonedEvent, 'properties', {
+      enumerable: true,
+      get() {
+        throw new Error('poisoned posthog properties');
+      },
+    });
+    assert.equal(capturedOptions.before_send(poisonedEvent), null);
+  });
+
+  test('R629: Sentry beforeSend drops events during ?share= sessions, deletes request.query_string, and scrubs breadcrumb URL fields', async () => {
+    let capturedOptions: SentryInitOptions | undefined;
+    const mockLocation = { pathname: '/hub', search: '?share=eyJ2IjoxLCJjbHViIjoiQXJzZW5hbCJ9' };
+
+    Object.defineProperty(globalThis, 'window', {
+      value: { location: mockLocation },
+      configurable: true,
+      writable: true,
+    });
+
+    await initTelemetry(
+      { sentryDsn: 'https://public@o123.ingest.sentry.io/456' },
+      {
+        loadSentry: async () => ({
+          init: (options) => {
+            capturedOptions = options;
+          },
+        }),
+      },
+    );
+
+    assert.ok(capturedOptions?.beforeSend);
+
+    // Active ?share= session drops Sentry events even with usage signals enabled
+    assert.equal(
+      capturedOptions.beforeSend({
+        message: 'Runtime failure on shared view',
+      }),
+      null,
+    );
+
+    // Leaving ?share= mode allows events and scrubs request.query_string and breadcrumb url/from/to
+    mockLocation.search = '';
+    const scrubbed = capturedOptions.beforeSend({
+      message: 'Navigation error',
+      request: {
+        url: 'https://hub.example.com/squad?tab=squad&panel=compare#top',
+        query_string: 'tab=squad&share=eyJ2IjoxfQ',
+        method: 'GET',
+      },
+      breadcrumbs: [
+        {
+          category: 'navigation',
+          message: 'Navigated',
+          data: {
+            url: 'https://hub.example.com/api/fm27?token=secret#frag',
+            from: 'https://hub.example.com/?tab=sync&panel=analyst#start',
+            to: 'https://hub.example.com/squad?share=eyJ2IjoxfQ#detail',
+            stage: 'route',
+          },
+        },
+      ],
+    });
+
+    assert.ok(scrubbed);
+    assert.equal(scrubbed.request.url, 'https://hub.example.com/squad');
+    assert.equal('query_string' in scrubbed.request, false);
+    const crumbData = scrubbed.breadcrumbs[0].data as Record<string, unknown>;
+    assert.equal(crumbData.url, 'https://hub.example.com/api/fm27');
+    assert.equal(crumbData.from, 'https://hub.example.com/');
+    assert.equal(crumbData.to, 'https://hub.example.com/squad');
+    assert.equal(crumbData.stage, 'route');
+
+    // Also verifies object-shaped breadcrumbs ({ values: [...] }) strip query/hash on url/from/to
+    const objectCrumbs = capturedOptions.beforeSend({
+      breadcrumbs: {
+        values: [
+          {
+            data: {
+              from: '/?tab=sync#a',
+              to: '/tactics?preset=1#b',
+            },
+          },
+        ],
+      },
+    });
+    assert.ok(objectCrumbs);
+    assert.equal(objectCrumbs.breadcrumbs.values[0].data.from, '/');
+    assert.equal(objectCrumbs.breadcrumbs.values[0].data.to, '/tactics');
   });
 
   test('R297: installUsageSignalTelemetryBridge buffers pre-init section_viewed and feature_opened events and flushes them in order on PostHog init', async () => {

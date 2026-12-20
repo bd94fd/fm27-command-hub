@@ -461,9 +461,10 @@ test('R177: AutoSyncWorkspace lazy-loads AnalystChatFeed, AnalystLevelPicker, an
   assert.match(workspaceSource, /const NextMatchBriefingCard = lazy\(/);
 });
 
-test('R178: VitePWA defers registerSW.js off the render-blocking critical path', () => {
+test('R178/R629: VitePWA disables injected registerSW.js so explicit guarded registration stays off the render-blocking path', () => {
   const viteConfigSource = readFileSync(new URL('../../vite.config.ts', import.meta.url), 'utf8');
-  assert.match(viteConfigSource, /injectRegister:\s*'script-defer'/);
+  assert.match(viteConfigSource, /injectRegister:\s*null/);
+  assert.doesNotMatch(viteConfigSource, /injectRegister:\s*['"](?:inline|script|script-defer)['"]/);
 });
 
 const FORBIDDEN_SHARED_LAZY_UI_CLOSURE_PATTERNS = [

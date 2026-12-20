@@ -250,12 +250,15 @@ test('server Sentry beforeSend strips user/request payloads and redacts secrets,
         data: {
           body: { liveAppContext: 'squad data' },
           cookie: 'session=abc123',
-          url: 'https://hub.example.com/api?token=super-secret-value',
+          url: 'https://hub.example.com/api?token=super-secret-value#frag',
+          from: 'https://hub.example.com/?tab=sync&panel=analyst',
+          to: 'https://hub.example.com/squad?share=eyJ2IjoxfQ#top',
         },
       },
     ],
     request: {
       url: 'https://hub.example.com/api/fm27/tactical-chat?apiKey=secret&email=manager@example.com',
+      query_string: 'apiKey=secret&email=manager@example.com',
       method: 'POST',
       headers: {
         authorization: 'Bearer top-secret-hub-token',
@@ -275,8 +278,14 @@ test('server Sentry beforeSend strips user/request payloads and redacts secrets,
   assert.equal('headers' in request, false);
   assert.equal('cookies' in request, false);
   assert.equal('data' in request, false);
+  assert.equal('query_string' in request, false);
   assert.equal(request.url, 'https://hub.example.com/api/fm27/tactical-chat');
   assert.equal(request.method, 'POST');
+  const firstCrumbData = (scrubbed.breadcrumbs as Array<{ data?: Record<string, unknown> }>)[0]
+    ?.data;
+  assert.equal(firstCrumbData?.url, 'https://hub.example.com/api');
+  assert.equal(firstCrumbData?.from, 'https://hub.example.com/');
+  assert.equal(firstCrumbData?.to, 'https://hub.example.com/squad');
 
   // Serialized event contains zero leaked secrets, emails, save filenames, or prompts
   const serialized = JSON.stringify(scrubbed);
