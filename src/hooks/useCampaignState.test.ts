@@ -6,7 +6,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import React from 'react';
-import { FM27_STORAGE_KEY } from '../services/fmStorage.ts';
+import {
+  FM27_STORAGE_KEY,
+  FM27_TRACKED_TARGETS_KEY,
+  type FmHubPersistedState,
+} from '../services/fmStorage.ts';
+import { resetCrossTabSyncForTests } from '../services/crossTabSync.ts';
+import { subscribeFeedback, type FeedbackMessage } from '../utils/feedbackBus.ts';
 import type { PlayerRecord } from '../types/fm27.ts';
 import type { RecruitmentTarget } from '../types/fmSave.ts';
 import type { HydratedSaveState } from '../utils/fmSaveHydrator.ts';
@@ -552,6 +558,252 @@ test('R411: useCampaignState sandbox baseline deep-clones tactics, handles updat
     assert.equal(afterClearSave.campaign.applyToAnalystOnly, false);
     assert.equal(afterClearSave.sandboxDraftChangeCount, 0);
     assert.equal(afterClearSave.campaign.activeShape, '4-3-3 DM Wide');
+  } finally {
+    harness.unmount();
+  }
+});
+
+test('R590: useCampaignState cross-tab trackedTargets listener syncs in normal mode and ignores events in Demo Mode', async () => {
+  const storageMap = new Map<string, string>();
+  const storageListeners = new Set<(event: StorageEvent) => void>();
+  const feedbackEvents: FeedbackMessage[] = [];
+  const unsubscribeFeedback = subscribeFeedback((msg) => {
+    feedbackEvents.push(msg);
+  });
+
+  const prevWindow = (globalThis as unknown as { window?: unknown }).window;
+  resetCrossTabSyncForTests('tab-campaign-state-r590');
+
+  (globalThis as unknown as { window: unknown }).window = {
+    localStorage: {
+      getItem: (key: string) => storageMap.get(key) ?? null,
+      setItem: (key: string, val: string) => {
+        storageMap.set(key, val);
+      },
+      removeItem: (key: string) => {
+        storageMap.delete(key);
+      },
+      clear: () => {
+        storageMap.clear();
+      },
+    },
+    addEventListener: (type: string, listener: (event: StorageEvent) => void) => {
+      if (type === 'storage') storageListeners.add(listener);
+    },
+    removeEventListener: (type: string, listener: (event: StorageEvent) => void) => {
+      if (type === 'storage') storageListeners.delete(listener);
+    },
+  };
+
+  const dispatchStorageUpdate = (key: string, newValue: string | null) => {
+    const event = { key, newValue } as unknown as StorageEvent;
+    for (const listener of [...storageListeners]) {
+      listener(event);
+    }
+  };
+
+  const harness = createHookHarness(() => useCampaignState());
+  try {
+    const initial = harness.render();
+    assert.deepEqual(initial.campaign.trackedTargets, []);
+
+    // Wait for dynamic import('../services/crossTabSync') inside useEffect to attach
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(storageListeners.size, 1, 'cross-tab storage listener must be attached');
+
+    const incomingTarget: RecruitmentTarget = {
+      uid: 4101,
+      name: 'Kobe Peeters',
+      age: 20,
+      nationality: 'Belgium',
+      primaryPosition: 'ST (C)',
+      isFreeAgent: false,
+      contractExpiryMonths: 14,
+      demandedWageEur: 4200,
+      attributes: { pace: 15, acceleration: 14, finishing: 15 },
+    };
+    const serializedTargets = JSON.stringify([incomingTarget]);
+    storageMap.set(FM27_TRACKED_TARGETS_KEY, serializedTargets);
+
+    // Normal mode: reloads trackedTargets and emits info notice
+    dispatchStorageUpdate(FM27_TRACKED_TARGETS_KEY, serializedTargets);
+    const afterNormalSync = harness.render();
+    assert.equal(afterNormalSync.campaign.trackedTargets.length, 1);
+    assert.equal(afterNormalSync.campaign.trackedTargets[0]?.name, 'Kobe Peeters');
+    assert.equal(feedbackEvents.length, 1);
+    assert.equal(feedbackEvents[0]?.tone, 'info');
+    assert.equal(feedbackEvents[0]?.text, 'Shortlist updated from another tab.');
+
+    // Enter Demo Mode: external trackedTargets updates must be ignored
+    afterNormalSync.enterDemoMode({
+      ...afterNormalSync.campaign,
+      clubName: 'Sample FC',
+      trackedTargets: [],
+      isDemoMode: true,
+    });
+    const inDemoMode = harness.render();
+    assert.equal(inDemoMode.campaign.isDemoMode, true);
+    assert.deepEqual(inDemoMode.campaign.trackedTargets, []);
+
+    const demoIgnoredTarget: RecruitmentTarget = {
+      uid: 4102,
+      name: 'Niels Vermeulen',
+      age: 23,
+      nationality: 'Belgium',
+      primaryPosition: 'D (C)',
+      isFreeAgent: true,
+      contractExpiryMonths: 0,
+      demandedWageEur: 3100,
+      attributes: { pace: 13, acceleration: 13, tackling: 15 },
+    };
+    const serializedSecond = JSON.stringify([incomingTarget, demoIgnoredTarget]);
+    storageMap.set(FM27_TRACKED_TARGETS_KEY, serializedSecond);
+    dispatchStorageUpdate(FM27_TRACKED_TARGETS_KEY, serializedSecond);
+
+    const stillDemoMode = harness.render();
+    assert.deepEqual(
+      stillDemoMode.campaign.trackedTargets,
+      [],
+      'Demo Mode must ignore external trackedTargets updates',
+    );
+    assert.equal(feedbackEvents.length, 1, 'Demo Mode must not emit cross-tab shortlist feedback');
+  } finally {
+    harness.unmount();
+    unsubscribeFeedback();
+    resetCrossTabSyncForTests();
+    if (prevWindow === undefined) {
+      delete (globalThis as unknown as { window?: unknown }).window;
+    } else {
+      (globalThis as unknown as { window?: unknown }).window = prevWindow;
+    }
+  }
+});
+
+test('R590: useCampaignState restoreSnapshot, restoreBackup, clearCampaign, and exitDemoMode update campaign state cleanly', () => {
+  const harness = createHookHarness(() => useCampaignState());
+  try {
+    const initial = harness.render();
+
+    // Seed an active sandbox draft to confirm restoreSnapshot clears it
+    initial.setClubName('Pre-Restore FC');
+    initial.setApplyToAnalystOnly(true);
+    const inSandbox = harness.render();
+    inSandbox.setActiveShape('4-2-3-1 DM AM Wide');
+    const dirtySandbox = harness.render();
+    assert.equal(dirtySandbox.sandboxDraftChangeCount, 1);
+
+    const persistedSnapshot: FmHubPersistedState = {
+      version: 3,
+      lastSyncedAt: '2027-09-18T10:00:00.000Z',
+      syncRevision: 3,
+      clubName: 'KVV Zelzate',
+      saveDate: '18/09/2027',
+      nextFixture: 'vs Lokeren (H)',
+      leagueStandingSub: '2nd · 19 pts',
+      wageSpend: '£42k/wk',
+      balance: '£1.4M',
+      players: [
+        { id: 'p-1', name: 'Sam Peeters', position: 'DM / M (C)' } as unknown as PlayerRecord,
+      ],
+      matches: [],
+      staff: [],
+      recruitmentCases: [],
+      shortlists: [],
+      hydratedFmSave: null,
+      activeShape: '4-3-3 DM Wide',
+      customSlots: [],
+      customSlotsByShape: {},
+    };
+
+    const hydratedStub = { saveDateLabel: '18/09/2027' } as unknown as HydratedSaveState;
+    dirtySandbox.restoreSnapshot({ ...persistedSnapshot, hydratedFmSave: hydratedStub });
+    const afterRestore = harness.render();
+    assert.equal(afterRestore.campaign.clubName, 'KVV Zelzate');
+    assert.equal(afterRestore.campaign.saveDate, '18/09/2027');
+    assert.equal(afterRestore.campaign.players.length, 1);
+    assert.equal(afterRestore.campaign.hydratedFmSave, hydratedStub);
+    assert.equal(afterRestore.campaign.activeShape, '4-3-3 DM Wide');
+    assert.equal(afterRestore.sandboxDraftChangeCount, 0);
+
+    // restoreSnapshot with replaceNullableFields clears hydratedFmSave while preserving omitted clubName
+    afterRestore.restoreSnapshot(
+      {
+        ...persistedSnapshot,
+        clubName: undefined,
+        hydratedFmSave: null,
+        saveDate: '25/09/2027',
+      },
+      { replaceNullableFields: true },
+    );
+    const afterNullableRestore = harness.render();
+    assert.equal(afterNullableRestore.campaign.clubName, 'KVV Zelzate');
+    assert.equal(afterNullableRestore.campaign.hydratedFmSave, null);
+    assert.equal(afterNullableRestore.campaign.saveDate, '25/09/2027');
+
+    // restoreBackup replaces squad, trackedTargets, and exits Demo Mode outright
+    afterNullableRestore.enterDemoMode({
+      ...afterNullableRestore.campaign,
+      clubName: 'Demo Club',
+      isDemoMode: true,
+    });
+    const demoBeforeBackup = harness.render();
+    assert.equal(demoBeforeBackup.campaign.isDemoMode, true);
+
+    const backupTarget: RecruitmentTarget = {
+      uid: 7777,
+      name: 'Bram De Smet',
+      age: 22,
+      nationality: 'Belgium',
+      primaryPosition: 'D (L)',
+      isFreeAgent: false,
+      contractExpiryMonths: 10,
+      demandedWageEur: 2800,
+      attributes: { pace: 14, acceleration: 14 },
+    };
+    const backupState: FmHubPersistedState = {
+      ...persistedSnapshot,
+      clubName: 'Club Brugge',
+      saveDate: '01/11/2027',
+      players: [
+        { id: 'p-10', name: 'Hans Vanaken', position: 'AM (C)' } as unknown as PlayerRecord,
+        { id: 'p-11', name: 'Maxim De Cuyper', position: 'D (L)' } as unknown as PlayerRecord,
+      ],
+    };
+    demoBeforeBackup.restoreBackup(backupState, [backupTarget]);
+    const afterBackup = harness.render();
+    assert.equal(afterBackup.campaign.isDemoMode, false);
+    assert.equal(afterBackup.campaign.clubName, 'Club Brugge');
+    assert.equal(afterBackup.campaign.saveDate, '01/11/2027');
+    assert.equal(afterBackup.campaign.players.length, 2);
+    assert.equal(afterBackup.campaign.trackedTargets.length, 1);
+    assert.equal(afterBackup.campaign.trackedTargets[0]?.name, 'Bram De Smet');
+
+    // clearCampaign resets all campaign fields and tracked targets
+    afterBackup.clearCampaign();
+    const afterClear = harness.render();
+    assert.equal(afterClear.campaign.clubName, undefined);
+    assert.equal(afterClear.campaign.players.length, 0);
+    assert.equal(afterClear.campaign.trackedTargets.length, 0);
+    assert.equal(afterClear.campaign.isDemoMode, false);
+
+    // enterDemoMode followed by exitDemoMode clears demo state and resets isDemoMode
+    afterClear.enterDemoMode({
+      ...afterClear.campaign,
+      clubName: 'Sample FC',
+      players: [
+        { id: 'demo-1', name: 'Demo Striker', position: 'ST (C)' } as unknown as PlayerRecord,
+      ],
+      isDemoMode: true,
+    });
+    const inDemo = harness.render();
+    assert.equal(inDemo.campaign.isDemoMode, true);
+    assert.equal(inDemo.campaign.players.length, 1);
+
+    inDemo.exitDemoMode();
+    const afterExitDemo = harness.render();
+    assert.equal(afterExitDemo.campaign.isDemoMode, false);
+    assert.equal(afterExitDemo.campaign.clubName, undefined);
+    assert.equal(afterExitDemo.campaign.players.length, 0);
   } finally {
     harness.unmount();
   }

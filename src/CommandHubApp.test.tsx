@@ -1,0 +1,1224 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * R590 dedicated runtime recovery, conflict, and persistence tests for CommandHubApp:
+ * - Persistence failure handling (`onPersistFailed`, `storage-warning-banner`, dismiss)
+ * - Cross-tab external sync (`onExternalSync`) and external clear (`onExternalClear`)
+ * - Cross-tab conflict banner (`onConflict`, `Load Latest`, `Keep Local`)
+ * - Manual Demo Mode exit (`handleExitDemoMode`: restored-save, clean-reset, stale cancellation)
+ * - Clear-all workflow (`useClearAllData` `onCleared` via ClearSavedDataModal)
+ * - Backup import error handling (`onImportFailed`, `onImport` `!result.persisted`) and multi-save Journey rebuild
+ * - Partial FM save recovery banner actions (`onRestorePartialRecovery`, `handleRetryPartialRecovery`, `confirmPartialRecovery`)
+ */
+
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, test } from 'node:test';
+import {
+  act,
+  createComponentTestHarness,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+  type ComponentTestHarness,
+} from './test/domTestHarness';
+import {
+  FM27_STORAGE_KEY,
+  FM27_STORAGE_META_KEY,
+  type FmHubPersistedState,
+} from './services/fmStorage';
+import { buildFmStateBackupJson } from './services/fmBackup';
+import { resetCrossTabSyncForTests } from './services/crossTabSync';
+import type { SaveHistoryPoint } from './services/saveCache';
+import type { DecodedFmSavePayload } from './utils/fmSaveHydrator';
+import type { PlayerRecord } from './types/fm27';
+import type { RecruitmentTarget } from './types/fmSave';
+import { resetActivationFunnelStateForTests } from './utils/activationFunnel';
+import { subscribeFeedback, type FeedbackMessage } from './utils/feedbackBus';
+import { initTelemetry, resetTelemetryStateForTests } from './utils/telemetry';
+import { resetUsageSignalStateForTests } from './utils/usageSignals';
+
+const ROOT = process.cwd();
+const readRepoFile = (relPath: string) => fs.readFileSync(path.join(ROOT, relPath), 'utf8');
+
+function makePlayer(id: string, name: string, position = 'ST (C)'): PlayerRecord {
+  return {
+    id,
+    name,
+    position,
+    age: 23,
+    nationality: 'Belgium',
+    wage: '£4,500 p/w',
+    wageNum: 4500,
+    value: '£1.2M',
+    caStars: 3.5,
+    paStars: 4.0,
+    morale: 'Superb',
+    condition: 96,
+    sharpness: 92,
+    appearances: 12,
+    goals: 7,
+    assists: 3,
+    avgRating: 7.25,
+    contractExpiry: '30/06/2029',
+    attributes: {
+      pace: 15,
+      acceleration: 15,
+      finishing: 14,
+      passing: 13,
+    },
+  } as unknown as PlayerRecord;
+}
+
+function makePersistedState(
+  clubName: string,
+  options: {
+    syncRevision?: number;
+    saveDate?: string;
+    lastSyncedAt?: string;
+    players?: PlayerRecord[];
+  } = {},
+): FmHubPersistedState {
+  return {
+    version: 3,
+    lastSyncedAt: options.lastSyncedAt ?? '2027-09-18T10:00:00.000Z',
+    syncRevision: options.syncRevision ?? 1,
+    clubName,
+    saveDate: options.saveDate ?? '18/09/2027',
+    nextFixture: 'vs Lokeren (H)',
+    leagueStandingSub: '2nd · 19 pts',
+    wageSpend: '£42k/wk',
+    balance: '£1.4M',
+    players: options.players ?? [makePlayer('p-1', `${clubName} Striker`, 'ST (C)')],
+    matches: [],
+    staff: [],
+    recruitmentCases: [],
+    shortlists: [],
+    hydratedFmSave: null,
+    activeShape: '4-3-3 DM Wide',
+    customSlots: [],
+    customSlotsByShape: {},
+  };
+}
+
+function seedStoredCampaign(storage: Storage, state: FmHubPersistedState): string {
+  const serialized = JSON.stringify(state);
+  storage.setItem(FM27_STORAGE_KEY, serialized);
+  storage.setItem(
+    FM27_STORAGE_META_KEY,
+    JSON.stringify({
+      syncRevision: state.syncRevision ?? 1,
+      lastSyncedAt: state.lastSyncedAt,
+      payloadLength: serialized.length,
+    }),
+  );
+  return serialized;
+}
+
+function dispatchExternalStorageEvent(
+  win: Window & typeof globalThis,
+  key: string,
+  newValue: string | null,
+): void {
+  const event = new win.Event('storage') as StorageEvent;
+  Object.defineProperty(event, 'key', { value: key, configurable: true });
+  Object.defineProperty(event, 'newValue', { value: newValue, configurable: true });
+  act(() => {
+    win.dispatchEvent(event);
+  });
+}
+
+function makeSquadCsvFile(
+  win: Window & typeof globalThis,
+  clubFileName: string,
+  playerName: string,
+) {
+  return new win.File(
+    [
+      'Name,Position,Age,Pac,Acc,Pas,Fin,Wage\n' +
+        `${playerName},ST (C),22,15,15,13,14,£4,500 p/w\n` +
+        'Lukas De Vries,D (C),24,13,12,12,8,£5,000 p/w\n' +
+        'Noah Janssens,DM / M (C),21,14,14,15,10,£3,800 p/w\n',
+    ],
+    clubFileName,
+    { type: 'text/csv' },
+  );
+}
+
+function withThrowingLocalStorageSetItem(
+  win: Window & typeof globalThis,
+  shouldThrow: (key: string) => boolean,
+): () => void {
+  const realStorage = win.localStorage;
+  const origDescriptor = Object.getOwnPropertyDescriptor(win, 'localStorage');
+  const throwingStorage: Storage = {
+    get length() {
+      return realStorage.length;
+    },
+    clear: () => realStorage.clear(),
+    getItem: (key: string) => realStorage.getItem(key),
+    key: (index: number) => realStorage.key(index),
+    removeItem: (key: string) => realStorage.removeItem(key),
+    setItem: (key: string, value: string) => {
+      if (shouldThrow(key)) {
+        throw new win.DOMException('Quota exceeded', 'QuotaExceededError');
+      }
+      realStorage.setItem(key, value);
+    },
+  };
+  Object.defineProperty(win, 'localStorage', {
+    value: throwingStorage,
+    configurable: true,
+    writable: true,
+  });
+  return () => {
+    if (origDescriptor) {
+      Object.defineProperty(win, 'localStorage', origDescriptor);
+    } else {
+      Object.defineProperty(win, 'localStorage', {
+        value: realStorage,
+        configurable: true,
+        writable: true,
+      });
+    }
+  };
+}
+
+function installInMemoryIndexedDb(win: Window & typeof globalThis): () => void {
+  const storesByDb = new Map<string, Map<string, Map<string, unknown>>>();
+  const getDbStores = (dbName: string) => {
+    let db = storesByDb.get(dbName);
+    if (!db) {
+      db = new Map<string, Map<string, unknown>>();
+      storesByDb.set(dbName, db);
+    }
+    return db;
+  };
+  const getStore = (dbName: string, storeName: string) => {
+    const db = getDbStores(dbName);
+    let store = db.get(storeName);
+    if (!store) {
+      store = new Map<string, unknown>();
+      db.set(storeName, store);
+    }
+    return store;
+  };
+
+  const mockIndexedDb = {
+    open: (dbName: string) => {
+      const req: Record<string, unknown> = {
+        result: {
+          objectStoreNames: {
+            contains: () => true,
+          },
+          createObjectStore: (storeName: string) => {
+            getStore(dbName, storeName);
+            return {};
+          },
+          close: () => {},
+          transaction: () => {
+            const tx: Record<string, unknown> = {};
+            let scheduled = false;
+            const scheduleComplete = () => {
+              if (scheduled) return;
+              scheduled = true;
+              queueMicrotask(() => {
+                if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+              });
+            };
+            tx.objectStore = (storeName: string) => {
+              const target = getStore(dbName, storeName);
+              return {
+                get: (key: string) => {
+                  const getReq: Record<string, unknown> = {};
+                  queueMicrotask(() => {
+                    getReq.result = target.get(key);
+                    if (typeof getReq.onsuccess === 'function') (getReq.onsuccess as () => void)();
+                  });
+                  return getReq;
+                },
+                getAll: () => {
+                  const allReq: Record<string, unknown> = {};
+                  queueMicrotask(() => {
+                    allReq.result = Array.from(target.values());
+                    if (typeof allReq.onsuccess === 'function') (allReq.onsuccess as () => void)();
+                  });
+                  return allReq;
+                },
+                put: (val: unknown, key?: string) => {
+                  const effectiveKey =
+                    key ??
+                    (val && typeof val === 'object' && 'cacheKey' in val
+                      ? String((val as { cacheKey: unknown }).cacheKey)
+                      : String(target.size + 1));
+                  target.set(effectiveKey, val);
+                  scheduleComplete();
+                },
+                delete: (key: string) => {
+                  target.delete(key);
+                  scheduleComplete();
+                },
+                clear: () => {
+                  target.clear();
+                  scheduleComplete();
+                },
+              };
+            };
+            return tx;
+          },
+        },
+      };
+      queueMicrotask(() => {
+        if (typeof req.onsuccess === 'function') (req.onsuccess as () => void)();
+      });
+      return req;
+    },
+  };
+
+  const origWinDesc = Object.getOwnPropertyDescriptor(win, 'indexedDB');
+  const origGlobalDesc = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB');
+  Object.defineProperty(win, 'indexedDB', {
+    value: mockIndexedDb,
+    configurable: true,
+    writable: true,
+  });
+  Object.defineProperty(globalThis, 'indexedDB', {
+    value: mockIndexedDb,
+    configurable: true,
+    writable: true,
+  });
+
+  return () => {
+    if (origWinDesc) {
+      Object.defineProperty(win, 'indexedDB', origWinDesc);
+    } else {
+      delete (win as unknown as { indexedDB?: unknown }).indexedDB;
+    }
+    if (origGlobalDesc) {
+      Object.defineProperty(globalThis, 'indexedDB', origGlobalDesc);
+    } else {
+      delete (globalThis as unknown as { indexedDB?: unknown }).indexedDB;
+    }
+  };
+}
+
+function makeDecodedPayload(
+  clubName: string,
+  options: { checkpointStage?: string; gameDateDmy?: string } = {},
+): DecodedFmSavePayload {
+  return {
+    meta: {
+      game: 'FM27',
+      build: '27.2.1',
+      saveName: `${clubName}.fm`,
+      clubName,
+      fmsaveVersion: '0.20.0',
+      knownBuild: true,
+      gameDateIso: '2027-10-12',
+      gameDateDmy: options.gameDateDmy ?? '12/10/2027',
+      managerName: 'Coach Test',
+      divisionName: 'Challenger Pro League',
+      leaguePosition: 3,
+      played: 10,
+      won: 6,
+      drawn: 2,
+      lost: 2,
+      points: 20,
+      goalsFor: 18,
+      goalsAgainst: 10,
+    },
+    ...(options.checkpointStage ? { checkpointStage: options.checkpointStage } : {}),
+    players: [
+      {
+        uid: 1001,
+        name: `${clubName} Star`,
+        position: 'ST (C)',
+        age: 22,
+        nationality: 'Belgium',
+        wagePerWeekEur: 4500,
+        attributes: {
+          pace: 15,
+          acceleration: 15,
+          finishing: 14,
+          passing: 13,
+        },
+      },
+    ],
+    staff: [],
+    playedMatches: [],
+    upcomingFixtures: [],
+    tactics: [],
+    activeInjuries: [],
+    mentoring: [],
+  } as unknown as DecodedFmSavePayload;
+}
+
+function makeHistoryPoint(
+  cacheKey: string,
+  clubName: string,
+  inGameDate: string,
+  capturedAt: string,
+  points: number,
+  played: number,
+): SaveHistoryPoint {
+  return {
+    cacheKey,
+    saveName: `${clubName}.fm`,
+    inGameDate,
+    seasonLabel: '2027/28',
+    clubName,
+    capturedAt,
+    balance: '£1.5M',
+    balanceNum: 1_500_000,
+    wagePayrollWeekly: 42_000,
+    wageBudgetWeekly: 55_000,
+    leaguePosition: played > 5 ? 1 : 4,
+    played,
+    won: Math.floor(points / 3),
+    drawn: points % 3,
+    lost: Math.max(0, played - Math.floor(points / 3) - (points % 3)),
+    points,
+    goalsFor: played * 2,
+    goalsAgainst: played,
+    xgFor: played * 1.8,
+    xgAgainst: played * 0.9,
+    players: [],
+  };
+}
+
+describe('R590 CommandHubApp recovery, conflict, and persistence tests', () => {
+  let harness: ComponentTestHarness;
+  let feedbackEvents: FeedbackMessage[];
+  let unsubscribeFeedback: () => void;
+
+  beforeEach(() => {
+    resetCrossTabSyncForTests('tab-command-hub-r590');
+    resetActivationFunnelStateForTests();
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    harness = createComponentTestHarness();
+    harness.fetchStub.respondJson('/api/fm27/decode-status', { serverDecodeAvailable: true });
+    harness.fetchStub.respondJson('/api/fm27/journey-report', { summary: '' });
+    feedbackEvents = [];
+    unsubscribeFeedback = subscribeFeedback((msg) => {
+      feedbackEvents.push(msg);
+    });
+  });
+
+  afterEach(() => {
+    unsubscribeFeedback();
+    harness.cleanup();
+    resetCrossTabSyncForTests();
+    resetActivationFunnelStateForTests();
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+  });
+
+  test('persistence failure opens storage warning banner, emits error feedback, and dismisses cleanly', async () => {
+    seedStoredCampaign(
+      harness.window.localStorage,
+      makePersistedState('Storage Test FC', { syncRevision: 1 }),
+    );
+    const { CommandHubApp } = await import('./CommandHubApp');
+    const view = render(<CommandHubApp />);
+
+    await waitFor(
+      () => {
+        assert.ok(screen.getAllByText('Storage Test FC').length >= 1);
+      },
+      { timeout: 5000 },
+    );
+
+    // Wait for cold-start hydration microtasks to settle so autosave gate is open
+    await harness.flushMicrotasks(6);
+
+    const restoreStorage = withThrowingLocalStorageSetItem(
+      harness.window,
+      (key) => key === FM27_STORAGE_KEY,
+    );
+
+    try {
+      const quickInput = harness.document.getElementById(
+        'header-quick-fm-upload',
+      ) as HTMLInputElement | null;
+      assert.ok(quickInput, 'Expected #header-quick-fm-upload input');
+      const csv = makeSquadCsvFile(harness.window, 'storage-fail.csv', 'Quota Striker');
+      fireEvent.change(quickInput, { target: { files: [csv] } });
+
+      await waitFor(
+        () => {
+          assert.ok(screen.getByTestId('storage-warning-banner'));
+          assert.ok(
+            feedbackEvents.some(
+              (m) => m.tone === 'error' && /could not write to browser storage/i.test(m.text),
+            ),
+            'Expected persistence failure error feedback',
+          );
+        },
+        { timeout: 5000 },
+      );
+
+      const dismissBtn = screen.getByRole('button', { name: 'Dismiss warning banner' });
+      fireEvent.click(dismissBtn);
+
+      await waitFor(
+        () => {
+          assert.equal(Boolean(screen.queryByTestId('storage-warning-banner')), false);
+        },
+        { timeout: 3000 },
+      );
+    } finally {
+      restoreStorage();
+      view.unmount();
+    }
+  });
+
+  test('cross-tab external sync rehydrates newer campaign and external clear resets workspace', async () => {
+    seedStoredCampaign(
+      harness.window.localStorage,
+      makePersistedState('Club Alpha', { syncRevision: 1 }),
+    );
+    const { CommandHubApp } = await import('./CommandHubApp');
+    const view = render(<CommandHubApp />);
+
+    try {
+      await waitFor(
+        () => {
+          assert.ok(screen.getAllByText('Club Alpha').length >= 1);
+        },
+        { timeout: 5000 },
+      );
+      await new Promise((r) => setTimeout(r, 30));
+
+      // 1. External sync from another tab
+      const newerState = makePersistedState('Club Beta', {
+        syncRevision: 2,
+        lastSyncedAt: '2027-09-19T12:00:00.000Z',
+        saveDate: '19/09/2027',
+      });
+      const serializedNewer = seedStoredCampaign(harness.window.localStorage, newerState);
+      dispatchExternalStorageEvent(harness.window, FM27_STORAGE_KEY, serializedNewer);
+
+      await waitFor(
+        () => {
+          assert.ok(screen.getAllByText('Club Beta').length >= 1);
+          assert.ok(
+            feedbackEvents.some(
+              (m) => m.tone === 'info' && m.text === 'Campaign updated from another tab.',
+            ),
+            'Expected external sync toast',
+          );
+        },
+        { timeout: 5000 },
+      );
+
+      // 2. External clear from another tab
+      harness.window.localStorage.removeItem(FM27_STORAGE_KEY);
+      harness.window.localStorage.removeItem(FM27_STORAGE_META_KEY);
+      dispatchExternalStorageEvent(harness.window, FM27_STORAGE_KEY, null);
+
+      await waitFor(
+        () => {
+          assert.equal(screen.queryAllByText('Club Beta').length, 0);
+          assert.ok(
+            feedbackEvents.some(
+              (m) => m.tone === 'info' && m.text === 'Saved data was cleared in another tab.',
+            ),
+            'Expected external clear toast',
+          );
+        },
+        { timeout: 5000 },
+      );
+    } finally {
+      view.unmount();
+    }
+  });
+
+  test('cross-tab conflict banner resolves via Load Latest and Keep Local', async () => {
+    seedStoredCampaign(
+      harness.window.localStorage,
+      makePersistedState('Local Baseline FC', { syncRevision: 1 }),
+    );
+    const { CommandHubApp } = await import('./CommandHubApp');
+    const view = render(<CommandHubApp />);
+
+    try {
+      await waitFor(
+        () => {
+          assert.ok(screen.getAllByText('Local Baseline FC').length >= 1);
+        },
+        { timeout: 5000 },
+      );
+      await new Promise((r) => setTimeout(r, 30));
+
+      const quickInput = harness.document.getElementById(
+        'header-quick-fm-upload',
+      ) as HTMLInputElement | null;
+      assert.ok(quickInput);
+
+      // Trigger a local unsaved edit (180ms autosave debounce keeps tab dirty immediately)
+      fireEvent.change(quickInput, {
+        target: {
+          files: [makeSquadCsvFile(harness.window, 'local-edit-1.csv', 'Local Edit Striker')],
+        },
+      });
+      await waitFor(
+        () => {
+          assert.ok(
+            screen.getByText('Squad (3)'),
+            'Expected Squad View import to update squad count to 3',
+          );
+        },
+        { timeout: 3000 },
+      );
+
+      // Simulate another tab saving revision 2 while this tab has unsaved edits
+      const remoteV2 = makePersistedState('Remote Tab FC', {
+        syncRevision: 2,
+        lastSyncedAt: '2027-09-20T10:00:00.000Z',
+        saveDate: '20/09/2027',
+      });
+      const serializedV2 = seedStoredCampaign(harness.window.localStorage, remoteV2);
+      dispatchExternalStorageEvent(harness.window, FM27_STORAGE_KEY, serializedV2);
+
+      await waitFor(
+        () => {
+          assert.ok(screen.getByTestId('cross-tab-conflict-banner'));
+        },
+        { timeout: 5000 },
+      );
+
+      // Action 1: Load Latest
+      fireEvent.click(screen.getByText('Load Latest'));
+
+      await waitFor(
+        () => {
+          assert.equal(Boolean(screen.queryByTestId('cross-tab-conflict-banner')), false);
+          assert.ok(screen.getAllByText('Remote Tab FC').length >= 1);
+          assert.ok(screen.getByText('Squad (1)'));
+          assert.ok(
+            feedbackEvents.some(
+              (m) => m.tone === 'info' && m.text === 'Loaded latest changes from your other tab.',
+            ),
+            'Expected Load Latest toast',
+          );
+        },
+        { timeout: 5000 },
+      );
+
+      // Action 2: Trigger another conflict and choose Keep Local
+      fireEvent.change(quickInput, {
+        target: {
+          files: [makeSquadCsvFile(harness.window, 'local-edit-2.csv', 'Keep Local Striker')],
+        },
+      });
+      await waitFor(
+        () => {
+          assert.ok(screen.getByText('Squad (3)'));
+        },
+        { timeout: 3000 },
+      );
+
+      const remoteV3 = makePersistedState('Remote V3 FC', {
+        syncRevision: 3,
+        lastSyncedAt: '2027-09-21T10:00:00.000Z',
+        saveDate: '21/09/2027',
+      });
+      const serializedV3 = seedStoredCampaign(harness.window.localStorage, remoteV3);
+      dispatchExternalStorageEvent(harness.window, FM27_STORAGE_KEY, serializedV3);
+
+      await waitFor(
+        () => {
+          assert.ok(screen.getByTestId('cross-tab-conflict-banner'));
+        },
+        { timeout: 5000 },
+      );
+
+      fireEvent.click(screen.getByText('Keep Local'));
+
+      await waitFor(
+        () => {
+          assert.equal(Boolean(screen.queryByTestId('cross-tab-conflict-banner')), false);
+          assert.ok(
+            feedbackEvents.some((m) => m.text === 'Kept local edits as the latest saved version.'),
+            'Expected Keep Local toast',
+          );
+        },
+        { timeout: 5000 },
+      );
+
+      const persistedRaw = harness.window.localStorage.getItem(FM27_STORAGE_KEY);
+      assert.ok(persistedRaw);
+      const persisted = JSON.parse(persistedRaw) as FmHubPersistedState;
+      assert.ok((persisted.syncRevision ?? 0) > 3, 'Keep Local must advance syncRevision above 3');
+      assert.ok(
+        persisted.players.some((p) => p.name === 'Keep Local Striker') ||
+          persisted.players.length >= 3,
+        `Keep Local must persist local edits to storage; players=${JSON.stringify(persisted.players.map((p) => p.name))}`,
+      );
+    } finally {
+      view.unmount();
+    }
+  });
+
+  test('manual Demo Mode exit restores saved campaign, resets clean workspace, and cancels stale async exits', async () => {
+    const sampleClubJson = JSON.parse(readRepoFile('public/sample-club-fixture.json')) as Record<
+      string,
+      unknown
+    >;
+    harness.fetchStub.respondJson('/sample-club-fixture.json', sampleClubJson, { status: 200 });
+    const { CommandHubApp } = await import('./CommandHubApp');
+
+    // Case 1: Saved campaign exists -> Exit Demo restores it
+    seedStoredCampaign(
+      harness.window.localStorage,
+      makePersistedState('Saved Before Demo FC', { syncRevision: 2 }),
+    );
+    const restoredMount = render(
+      <CommandHubApp shareEntryIntent={{ mode: 'club', action: 'try_sample_club' }} />,
+    );
+    try {
+      await waitFor(
+        () => {
+          assert.ok(screen.getAllByRole('button', { name: 'Exit Demo' }).length >= 1);
+        },
+        { timeout: 5000 },
+      );
+
+      fireEvent.click(screen.getAllByRole('button', { name: 'Exit Demo' })[0]!);
+
+      await waitFor(
+        () => {
+          assert.ok(screen.getAllByText('Saved Before Demo FC').length >= 1);
+          assert.ok(
+            feedbackEvents.some(
+              (m) => m.text === 'Exited Demo Mode — restored your saved campaign.',
+            ),
+          );
+        },
+        { timeout: 5000 },
+      );
+    } finally {
+      restoredMount.unmount();
+    }
+
+    // Case 2: Empty storage -> Exit Demo resets to clean state
+    harness.window.localStorage.clear();
+    feedbackEvents.length = 0;
+    const cleanMount = render(
+      <CommandHubApp shareEntryIntent={{ mode: 'club', action: 'try_sample_club' }} />,
+    );
+    try {
+      await waitFor(
+        () => {
+          assert.ok(screen.getAllByRole('button', { name: 'Exit Demo' }).length >= 1);
+        },
+        { timeout: 5000 },
+      );
+
+      fireEvent.click(screen.getAllByRole('button', { name: 'Exit Demo' })[0]!);
+
+      await waitFor(
+        () => {
+          assert.ok(
+            feedbackEvents.some(
+              (m) => m.text === 'Exited Demo Mode — workspace reset to clean state.',
+            ),
+          );
+        },
+        { timeout: 5000 },
+      );
+    } finally {
+      cleanMount.unmount();
+    }
+
+    // Case 3: Stale async exit cancellation when re-entering Demo Mode supersedes pending manual exit
+    seedStoredCampaign(
+      harness.window.localStorage,
+      makePersistedState('Saved Stale FC', { syncRevision: 2 }),
+    );
+    feedbackEvents.length = 0;
+
+    // Defer IndexedDB open so loadLatestFromStorage remains in flight while a new sample club load starts
+    const pendingIdbResolvers: Array<() => void> = [];
+    const origIndexedDbDescriptor = Object.getOwnPropertyDescriptor(harness.window, 'indexedDB');
+    let deferIdb = false;
+    Object.defineProperty(harness.window, 'indexedDB', {
+      configurable: true,
+      writable: true,
+      value: {
+        open: () => {
+          const req: {
+            error: Error | null;
+            onerror: (() => void) | null;
+            onsuccess: (() => void) | null;
+            onupgradeneeded: (() => void) | null;
+          } = {
+            error: new Error('deferred test idb'),
+            onerror: null,
+            onsuccess: null,
+            onupgradeneeded: null,
+          };
+          const fail = () => req.onerror?.();
+          if (deferIdb) {
+            pendingIdbResolvers.push(fail);
+          } else {
+            queueMicrotask(fail);
+          }
+          return req;
+        },
+      },
+    });
+
+    const staleMount = render(
+      <CommandHubApp shareEntryIntent={{ mode: 'club', action: 'try_sample_club' }} />,
+    );
+    try {
+      await waitFor(
+        () => {
+          assert.ok(screen.getAllByRole('button', { name: 'Exit Demo' }).length >= 1);
+        },
+        { timeout: 5000 },
+      );
+
+      deferIdb = true;
+      fireEvent.click(screen.getAllByRole('button', { name: 'Exit Demo' })[0]!);
+
+      // While Exit Demo's loadLatestFromStorage is suspended on IndexedDB, click Try Sample Club to supersede it
+      const trySampleBtn = await waitFor(
+        () => screen.getAllByRole('button', { name: /Try Sample Club/i })[0]!,
+        { timeout: 5000 },
+      );
+      fireEvent.click(trySampleBtn);
+
+      await waitFor(
+        () => {
+          assert.ok(screen.getAllByRole('button', { name: 'Exit Demo' }).length >= 1);
+        },
+        { timeout: 5000 },
+      );
+
+      // Now settle the stale IndexedDB request — its exitId is outdated so no Exit Demo toast fires
+      act(() => {
+        while (pendingIdbResolvers.length > 0) {
+          pendingIdbResolvers.shift()?.();
+        }
+      });
+      await harness.flushMicrotasks(6);
+
+      assert.equal(
+        feedbackEvents.some((m) => m.text.startsWith('Exited Demo Mode —')),
+        false,
+        'Stale async Demo Mode exit toast must be cancelled when superseded',
+      );
+    } finally {
+      staleMount.unmount();
+      if (origIndexedDbDescriptor) {
+        Object.defineProperty(harness.window, 'indexedDB', origIndexedDbDescriptor);
+      } else {
+        delete (harness.window as unknown as { indexedDB?: unknown }).indexedDB;
+      }
+    }
+  });
+
+  test('clear-all workflow clears persisted storage, resets workspace, and records telemetry', async () => {
+    seedStoredCampaign(
+      harness.window.localStorage,
+      makePersistedState('Clear Target FC', { syncRevision: 4 }),
+    );
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r590_clear_all_key' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    const { CommandHubApp } = await import('./CommandHubApp');
+    const view = render(<CommandHubApp />);
+
+    try {
+      await waitFor(
+        () => {
+          assert.ok(screen.getAllByText('Clear Target FC').length >= 1);
+        },
+        { timeout: 5000 },
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+      const clearMenuBtn = await waitFor(
+        () => screen.getByRole('menuitem', { name: /Clear Saved Data/i }),
+        { timeout: 3000 },
+      );
+      fireEvent.click(clearMenuBtn);
+
+      const dialog = await waitFor(() => screen.getByRole('dialog'), { timeout: 5000 });
+      const confirmBtn = within(dialog).getByRole('button', { name: 'Clear Saved Data' });
+      fireEvent.click(confirmBtn);
+
+      await waitFor(
+        () => {
+          assert.equal(harness.window.localStorage.getItem(FM27_STORAGE_KEY), null);
+          assert.equal(screen.queryAllByText('Clear Target FC').length, 0);
+          assert.ok(
+            captured.some((e) => e.event === 'all_data_cleared'),
+            'Expected all_data_cleared telemetry event',
+          );
+        },
+        { timeout: 5000 },
+      );
+    } finally {
+      view.unmount();
+    }
+  });
+
+  test('backup import handles invalid JSON, storage write errors, and multi-save Journey rebuild', async () => {
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r590_backup_key' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    const { CommandHubApp } = await import('./CommandHubApp');
+    const view = render(<CommandHubApp />);
+
+    try {
+      await act(async () => {
+        await harness.flushMicrotasks(10);
+        await new Promise((r) => setTimeout(r, 30));
+      });
+      const backupInput = harness.document.getElementById(
+        'header-backup-restore-upload',
+      ) as HTMLInputElement | null;
+      assert.ok(backupInput, 'Expected #header-backup-restore-upload input');
+
+      // 1. Invalid JSON triggers onImportFailed without opening storage warning banner
+      const badFile = new harness.window.File(['{not valid json'], 'broken-backup.json', {
+        type: 'application/json',
+      });
+      fireEvent.change(backupInput, { target: { files: [badFile] } });
+      await waitFor(
+        () => {
+          assert.ok(
+            feedbackEvents.some((m) => m.tone === 'error'),
+            'Expected error feedback for invalid backup JSON',
+          );
+        },
+        { timeout: 5000 },
+      );
+      await act(async () => {
+        await harness.flushMicrotasks(10);
+        await new Promise((r) => setTimeout(r, 20));
+      });
+      assert.equal(Boolean(screen.queryByTestId('storage-warning-banner')), false);
+
+      // 2. Storage write failure during commit opens storage-warning-banner
+      const trackedTarget: RecruitmentTarget = {
+        uid: 8801,
+        name: 'Joren Peeters',
+        age: 21,
+        nationality: 'Belgium',
+        primaryPosition: 'AMR',
+        isFreeAgent: false,
+        contractExpiryMonths: 12,
+        demandedWageEur: 3200,
+        attributes: { pace: 15, acceleration: 15 },
+      };
+      const multiSaveBackupJson = buildFmStateBackupJson(
+        makePersistedState('Journey Backup FC', {
+          syncRevision: 5,
+          saveDate: '01/11/2027',
+          players: [
+            makePlayer('jb-1', 'Milan De Vos', 'ST (C)'),
+            makePlayer('jb-2', 'Sander Claes', 'M (C)'),
+          ],
+        }),
+        {
+          trackedScoutTargets: [trackedTarget],
+          saveHistory: [
+            makeHistoryPoint(
+              'hist-1',
+              'Journey Backup FC',
+              '01/09/2027',
+              '2027-09-01T10:00:00.000Z',
+              10,
+              5,
+            ),
+            makeHistoryPoint(
+              'hist-2',
+              'Journey Backup FC',
+              '01/11/2027',
+              '2027-11-01T10:00:00.000Z',
+              25,
+              10,
+            ),
+          ],
+        },
+      );
+
+      const restoreStorage = withThrowingLocalStorageSetItem(
+        harness.window,
+        (key) => key === FM27_STORAGE_KEY,
+      );
+
+      const failBackupFile = new harness.window.File(
+        [multiSaveBackupJson],
+        'fm27-backup-fail.json',
+        { type: 'application/json' },
+      );
+      feedbackEvents.length = 0;
+
+      try {
+        fireEvent.change(backupInput, { target: { files: [failBackupFile] } });
+        await waitFor(
+          () => {
+            assert.ok(screen.queryByTestId('storage-warning-banner'));
+            assert.ok(
+              feedbackEvents.some((m) => m.tone === 'error'),
+              'Expected storage failure error toast on backup commit failure',
+            );
+          },
+          { timeout: 5000 },
+        );
+        await act(async () => {
+          await harness.flushMicrotasks(10);
+          await new Promise((r) => setTimeout(r, 20));
+        });
+      } finally {
+        restoreStorage();
+      }
+
+      // 3. Valid multi-save backup on a clean mount with in-memory IndexedDB restores campaign and rebuilds Journey report
+      view.unmount();
+      feedbackEvents.length = 0;
+      const restoreIndexedDb = installInMemoryIndexedDb(harness.window);
+      const validView = render(<CommandHubApp />);
+      try {
+        await act(async () => {
+          await harness.flushMicrotasks(10);
+          await new Promise((r) => setTimeout(r, 30));
+        });
+        const validBackupInput = harness.document.getElementById(
+          'header-backup-restore-upload',
+        ) as HTMLInputElement | null;
+        assert.ok(validBackupInput, 'Expected #header-backup-restore-upload input');
+
+        const validBackupFile = new harness.window.File(
+          [multiSaveBackupJson],
+          'fm27-backup-ok.json',
+          { type: 'application/json' },
+        );
+        fireEvent.change(validBackupInput, { target: { files: [validBackupFile] } });
+        await waitFor(
+          () => {
+            assert.ok(screen.queryAllByText('Journey Backup FC').length >= 1);
+            assert.equal(Boolean(screen.queryByTestId('storage-warning-banner')), false);
+            assert.ok(
+              feedbackEvents.some((m) => m.text === 'Restored campaign snapshot (2 players)'),
+              'Expected restored campaign snapshot toast',
+            );
+            assert.ok(
+              captured.some((e) => e.event === 'campaign_backup_restored'),
+              'Expected campaign_backup_restored telemetry event',
+            );
+          },
+          { timeout: 5000 },
+        );
+        await act(async () => {
+          await harness.flushMicrotasks(10);
+          await new Promise((r) => setTimeout(r, 40));
+        });
+
+        // Navigate to Hub -> Journey to confirm async selectJourneyPair + buildDeepJourneyReport populated
+        const journeyTab = screen.queryByRole('tab', { name: /Journey/i });
+        if (journeyTab) {
+          fireEvent.click(journeyTab);
+          await waitFor(
+            () => {
+              assert.ok(
+                screen.queryAllByText(/01\/09\/2027|01\/11\/2027|Journey Backup FC/i).length >= 1,
+              );
+            },
+            { timeout: 5000 },
+          );
+          await act(async () => {
+            await harness.flushMicrotasks(6);
+          });
+        }
+      } finally {
+        validView.unmount();
+        restoreIndexedDb();
+      }
+    } finally {
+      view.unmount();
+    }
+  });
+
+  test('partial recovery banner exercises Restore, Retry Full Decode, and Keep Partial Club', async () => {
+    seedStoredCampaign(
+      harness.window.localStorage,
+      makePersistedState('Baseline Club FC', { syncRevision: 1 }),
+    );
+
+    let returnPartial = true;
+    let jobCallCount = 0;
+    harness.fetchStub.setHandler((url) => {
+      if (url.includes('/api/fm27/decode-status')) {
+        return new Response(JSON.stringify({ serverDecodeAvailable: true }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/fm27/decode-save/init')) {
+        return new Response(
+          JSON.stringify({ uploadId: 'u1', chunkSizeBytes: 2_097_152, receivedChunks: [] }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url.includes('/api/fm27/decode-save/chunk')) {
+        return new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/fm27/decode-save/finish')) {
+        return new Response(JSON.stringify({ jobId: 'j1' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/fm27/decode-save/job/j1')) {
+        jobCallCount += 1;
+        const payload = returnPartial
+          ? makeDecodedPayload('Partial Recovery FC', { checkpointStage: 'stage_2_club_core' })
+          : makeDecodedPayload('Full Decoded FC');
+        return new Response(JSON.stringify({ status: 'done', payload }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/fm27/tactical-chat')) {
+        return new Response(
+          JSON.stringify({
+            analysisMarkdown: 'Concise tactical summary.',
+            proposedMutations: [],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      return undefined;
+    });
+
+    const { CommandHubApp } = await import('./CommandHubApp');
+    const view = render(<CommandHubApp />);
+
+    try {
+      await waitFor(
+        () => {
+          assert.ok(screen.getAllByText('Baseline Club FC').length >= 1);
+        },
+        { timeout: 5000 },
+      );
+
+      const quickInput = harness.document.getElementById(
+        'header-quick-fm-upload',
+      ) as HTMLInputElement | null;
+      assert.ok(quickInput);
+
+      const makeFmFile = (name: string) =>
+        new harness.window.File(
+          [new Uint8Array([0x02, 0x01, 0x66, 0x6d, 0x66, 0x2e, 0x08, 0x00])],
+          name,
+          { type: 'application/octet-stream' },
+        );
+
+      // 1. Trigger partial decode -> Restore Baseline Club FC (`onRestorePartialRecovery`)
+      fireEvent.change(quickInput, { target: { files: [makeFmFile('partial-1.fm')] } });
+
+      await waitFor(
+        () => {
+          const banner = screen.queryByTestId('partial-recovery-banner');
+          assert.ok(
+            banner,
+            `Expected partial-recovery-banner; calls=${JSON.stringify(harness.fetchStub.calls.map((c) => c.url))}; toasts=${JSON.stringify(feedbackEvents.map((m) => m.text))}`,
+          );
+          assert.ok(within(banner).getByText(/^(?:Restore .+|Discard Partial)$/));
+        },
+        { timeout: 5000 },
+      );
+
+      const banner1 = screen.getByTestId('partial-recovery-banner');
+      fireEvent.click(within(banner1).getByText(/^(?:Restore .+|Discard Partial)$/));
+
+      await waitFor(
+        () => {
+          assert.equal(Boolean(screen.queryByTestId('partial-recovery-banner')), false);
+          assert.ok(screen.getAllByText('Baseline Club FC').length >= 1);
+        },
+        { timeout: 5000 },
+      );
+
+      // 2. Trigger partial decode -> Retry Full Decode (`handleRetryPartialRecovery`)
+      fireEvent.change(quickInput, { target: { files: [makeFmFile('partial-2.fm')] } });
+
+      await waitFor(
+        () => {
+          assert.ok(screen.queryByTestId('partial-recovery-banner'));
+        },
+        { timeout: 5000 },
+      );
+
+      const callsBeforeRetry = jobCallCount;
+      returnPartial = false;
+      fireEvent.click(screen.getByText('Retry Full Decode'));
+
+      await waitFor(
+        () => {
+          assert.ok(jobCallCount > callsBeforeRetry, 'Retry must re-run decode with stored file');
+          assert.equal(Boolean(screen.queryByTestId('partial-recovery-banner')), false);
+          assert.ok(screen.getAllByText('Full Decoded FC').length >= 1);
+        },
+        { timeout: 5000 },
+      );
+
+      // 3. Trigger partial decode -> Keep Partial Club (`confirmPartialRecovery`)
+      returnPartial = true;
+      fireEvent.change(quickInput, { target: { files: [makeFmFile('partial-3.fm')] } });
+
+      await waitFor(
+        () => {
+          assert.ok(screen.queryByTestId('partial-recovery-banner'));
+        },
+        { timeout: 5000 },
+      );
+
+      fireEvent.click(screen.getByText('Keep Partial Club'));
+
+      await waitFor(
+        () => {
+          assert.equal(Boolean(screen.queryByTestId('partial-recovery-banner')), false);
+          assert.ok(screen.getAllByText('Partial Recovery FC').length >= 1);
+        },
+        { timeout: 5000 },
+      );
+    } finally {
+      view.unmount();
+    }
+  });
+});
