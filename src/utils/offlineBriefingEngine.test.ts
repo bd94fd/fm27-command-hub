@@ -2813,4 +2813,1841 @@ describe('offlineBriefingEngine', () => {
       undefined,
     );
   });
+
+  it('R588: routes staff_review and transfer-budget affordability form_and_finances intents via table-driven queries', () => {
+    const cases: ReadonlyArray<{ query: string; expected: OfflineBriefingIntent }> = [
+      { query: 'Audit our backroom staff and coaching workload', expected: 'staff_review' },
+      { query: 'Do we need more scouts or a new chief scout?', expected: 'staff_review' },
+      { query: 'Review our physio and assistant manager contracts', expected: 'staff_review' },
+      { query: 'Check sports science and recruitment analyst coverage', expected: 'staff_review' },
+      { query: 'Can we afford a new striker this window?', expected: 'form_and_finances' },
+      {
+        query: 'Do we have the budget to sign a right-back?',
+        expected: 'form_and_finances',
+      },
+      {
+        query: 'How much transfer budget for new signings do we have?',
+        expected: 'form_and_finances',
+      },
+      { query: 'Check affordability of new signings', expected: 'form_and_finances' },
+    ];
+
+    for (const { query, expected } of cases) {
+      assert.equal(
+        classifyOfflineBriefingIntent(query),
+        expected,
+        `Expected intent ${expected} for query=${JSON.stringify(query)}`,
+      );
+    }
+  });
+
+  it('R588: returns explicit screenshot-unavailable responses offline for loaded and empty saves', () => {
+    const loadedPlayer = makePlayer({ id: 'p-1', name: 'Jan Keeper', position: 'GK' });
+    const cases: ReadonlyArray<{
+      name: string;
+      players: PlayerRecord[];
+      clubName: string;
+      userQuery: string;
+      attachedImageCount: number;
+      fallbackReason?: string;
+      expectedHeading: RegExp;
+      expectedBody: RegExp;
+      expectedCitation: string;
+    }> = [
+      {
+        name: 'loaded save with single screenshot and screenshot-focused query',
+        players: [loadedPlayer],
+        clubName: 'KVV Zelzate',
+        userQuery: 'What does this screenshot show?',
+        attachedImageCount: 1,
+        fallbackReason: 'GEMINI_API_KEY missing',
+        expectedHeading: /### KVV Zelzate — Screenshot Inspection Unavailable Offline/,
+        expectedBody:
+          /Your attached screenshot cannot be inspected.*ask a text question about KVV Zelzate's squad/s,
+        expectedCitation: 'Hub · Live Club Snapshot',
+      },
+      {
+        name: 'loaded save with multiple screenshots and empty query',
+        players: [loadedPlayer],
+        clubName: 'KVV Zelzate',
+        userQuery: '',
+        attachedImageCount: 2,
+        expectedHeading: /### KVV Zelzate — Screenshot Inspection Unavailable Offline/,
+        expectedBody: /Your 2 attached screenshots cannot be inspected/,
+        expectedCitation: 'Hub · Live Club Snapshot',
+      },
+      {
+        name: 'empty save with attached screenshot',
+        players: [],
+        clubName: '--',
+        userQuery: 'Analyse this tactics screen',
+        attachedImageCount: 1,
+        expectedHeading: /### Screenshot Inspection Unavailable Offline/,
+        expectedBody: /import your `\.fm` save and ask a text question for local club analysis/,
+        expectedCitation: 'Hub · Auto-Sync',
+      },
+    ];
+
+    for (const tc of cases) {
+      const res = buildOfflineTacticalBriefing({
+        clubName: tc.clubName,
+        saveDate: '15/09/2027',
+        nextFixture: '--',
+        leagueStandingSub: '--',
+        wageSpend: '--',
+        balance: '--',
+        players: tc.players,
+        matches: [],
+        userQuery: tc.userQuery,
+        attachedImageCount: tc.attachedImageCount,
+        fallbackReason: tc.fallbackReason,
+      });
+
+      assert.equal(
+        res.screenDetected,
+        'Offline Briefing — Screenshot Unavailable Offline',
+        tc.name,
+      );
+      assert.equal(res.chronicleOutcomeMetric, 'Screenshot Skipped Offline', tc.name);
+      assert.match(res.analysisMarkdown, tc.expectedHeading, tc.name);
+      assert.match(res.analysisMarkdown, tc.expectedBody, tc.name);
+      assert.ok(res.sourceCitations.includes(tc.expectedCitation as never), tc.name);
+    }
+  });
+
+  it('R588: handles empty-save playbook lookup, dual-phase fallback, personal playbook summary, and awaiting-save fallback', () => {
+    const storeMap = new Map<string, string>();
+    storeMap.set(
+      PERSONAL_PLAYBOOK_STORAGE_KEY,
+      JSON.stringify({
+        activePlaybookId: 'pb-custom',
+        customPlaybooks: [
+          {
+            id: 'pb-custom',
+            name: 'High Press 4-3-3',
+            summary: 'Custom high press playbook',
+            preferredShape: '4-3-3 DM Wide',
+            nonNegotiables: ['Compact rest defence', '62m flank subs'],
+            transferRules: [],
+            squadRules: [],
+            isBuiltIn: false,
+          },
+        ],
+      }),
+    );
+    const mockStorage = {
+      getItem: (k: string) => storeMap.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        storeMap.set(k, v);
+      },
+      removeItem: (k: string) => {
+        storeMap.delete(k);
+      },
+    };
+
+    const emptyBase = {
+      clubName: '--',
+      saveDate: '--',
+      nextFixture: '--',
+      leagueStandingSub: '--',
+      wageSpend: '--',
+      balance: '--',
+      players: [] as PlayerRecord[],
+      matches: [],
+      storage: mockStorage,
+    };
+
+    // 1. Direct playbook_guide query with personal playbook summary
+    const directRes = buildOfflineTacticalBriefing({
+      ...emptyBase,
+      userQuery: 'Explain how Dual-Phase IP/OOP tactics work in FM27',
+      fallbackReason: 'Offline mode active',
+    });
+    assert.equal(directRes.chronicleOutcomeMetric, 'Local Playbook');
+    assert.match(directRes.analysisMarkdown, /Active Playbook \(High Press 4-3-3\)/);
+    assert.match(directRes.analysisMarkdown, /Compact rest defence/);
+    assert.match(directRes.analysisMarkdown, /Import your `\.fm` save file anytime/);
+
+    // 2. Set-pieces mechanics query on empty save
+    const setPieceRes = buildOfflineTacticalBriefing({
+      ...emptyBase,
+      userQuery: 'How do corners and set pieces work in FM27?',
+    });
+    assert.equal(setPieceRes.chronicleOutcomeMetric, 'Local Playbook');
+    assert.ok(setPieceRes.sourceCitations.includes('Knowledge Base'));
+
+    // 3. Playbook query with zero direct KB hits falls back to "dual phase tactics"
+    const fallbackKbRes = buildOfflineTacticalBriefing({
+      ...emptyBase,
+      userQuery: 'playbook zzzqxjklmn',
+    });
+    assert.equal(fallbackKbRes.chronicleOutcomeMetric, 'Local Playbook');
+    assert.match(fallbackKbRes.analysisMarkdown, /Import your `\.fm` save file anytime/);
+
+    // 4. Club-specific query on empty save returns awaiting-save notice
+    const clubSpecificRes = buildOfflineTacticalBriefing({
+      ...emptyBase,
+      userQuery: 'Who is my best striker and how are our finances?',
+    });
+    assert.equal(clubSpecificRes.screenDetected, 'Offline Briefing — Awaiting .fm Save');
+    assert.match(clubSpecificRes.analysisMarkdown, /No `\.fm` save or squad export is loaded yet/);
+  });
+
+  it('R588: applies manual customSlots overrides in getXi and exercises both getTrainingLine branches', () => {
+    const strongAttrs = {
+      pace: 15,
+      acceleration: 15,
+      stamina: 15,
+      jumpingReach: 15,
+      determination: 15,
+      passing: 15,
+      finishing: 15,
+      tackling: 15,
+      firstTouch: 15,
+      decisions: 15,
+      workRate: 15,
+      offTheBall: 15,
+      reflexes: 16,
+      handling: 16,
+      oneOnOnes: 16,
+      aerialReach: 16,
+      commandOfArea: 16,
+      kicking: 15,
+      throwing: 15,
+      agility: 15,
+      positioning: 16,
+      concentration: 16,
+      anticipation: 16,
+    };
+    const fullSquad: PlayerRecord[] = [
+      makePlayer({
+        id: 'p-gk',
+        name: 'A. Keeper',
+        position: 'GK',
+        positionRatings: { GK: 20 },
+        attributes: strongAttrs,
+      }),
+      makePlayer({
+        id: 'p-dr',
+        name: 'B. RightBack',
+        position: 'DR',
+        positionRatings: { DR: 20 },
+        attributes: strongAttrs,
+      }),
+      makePlayer({
+        id: 'p-dc1',
+        name: 'C. Stopper',
+        position: 'DC',
+        positionRatings: { DC: 20 },
+        attributes: strongAttrs,
+      }),
+      makePlayer({
+        id: 'p-dc2',
+        name: 'D. BallPlay',
+        position: 'DC',
+        positionRatings: { DC: 20 },
+        attributes: strongAttrs,
+      }),
+      makePlayer({
+        id: 'p-dl',
+        name: 'E. LeftBack',
+        position: 'DL',
+        positionRatings: { DL: 20 },
+        attributes: strongAttrs,
+      }),
+      makePlayer({
+        id: 'p-dm',
+        name: 'F. Anchor',
+        position: 'DM',
+        positionRatings: { DM: 20 },
+        attributes: strongAttrs,
+      }),
+      makePlayer({
+        id: 'p-mc1',
+        name: 'G. BoxMid',
+        position: 'MC',
+        positionRatings: { MC: 20 },
+        attributes: strongAttrs,
+      }),
+      makePlayer({
+        id: 'p-mc2',
+        name: 'H. PlayMid',
+        position: 'MC',
+        positionRatings: { MC: 20 },
+        attributes: strongAttrs,
+      }),
+      makePlayer({
+        id: 'p-amr',
+        name: 'I. RightWing',
+        position: 'AMR',
+        positionRatings: { AMR: 20 },
+        attributes: strongAttrs,
+      }),
+      makePlayer({
+        id: 'p-aml',
+        name: 'J. LeftWing',
+        position: 'AML',
+        positionRatings: { AML: 20 },
+        attributes: strongAttrs,
+      }),
+      makePlayer({
+        id: 'p-st1',
+        name: 'K. MainStriker',
+        position: 'ST',
+        positionRatings: { ST: 20 },
+        attributes: strongAttrs,
+      }),
+      makePlayer({
+        id: 'p-st2',
+        name: 'L. ManualStriker',
+        position: 'ST',
+        positionRatings: { ST: 19 },
+        attributes: strongAttrs,
+      }),
+    ];
+
+    // Strong 12-man first-team pool (weakSlots.length === 0) + manual customSlots overrides
+    const strongRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: 'KAA Gent (H)',
+      leagueStandingSub: '1st',
+      wageSpend: '£10K/wk',
+      balance: '£300K',
+      players: fullSquad,
+      matches: [],
+      userQuery: 'Show my best XI and tactics',
+      customSlots: [
+        {
+          slotId: 'ST',
+          playerId: 'p-st2',
+          ipRole: 'Poacher',
+          oopRole: 'Pressing Forward',
+        },
+        {
+          slotId: 'GK',
+          playerId: 'p-gk',
+          ipRole: '',
+          oopRole: '',
+        },
+        {
+          slotId: 'DM',
+          playerId: 'non-existent-player-id',
+          ipRole: 'Anchor',
+          oopRole: 'Holding DM',
+        },
+      ],
+    });
+
+    assert.match(strongRes.analysisMarkdown, /L\. ManualStriker \(Poacher \/ Pressing Forward\)/);
+    assert.match(strongRes.analysisMarkdown, /Recovery & Cohesion Focus:/);
+    assert.ok(
+      strongRes.immediateClicks.some((c) => c.includes('Confirm Starting XI Role Pairings')),
+    );
+
+    // Sparse squad (weakSlots.length > 0) triggers Tactical Effectiveness Focus branch
+    const weakRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: 'KAA Gent (H)',
+      leagueStandingSub: '12th',
+      wageSpend: '£6K/wk',
+      balance: '£50K',
+      players: [fullSquad[0], fullSquad[10]],
+      matches: [],
+      userQuery: 'Show my best XI and tactics',
+    });
+
+    assert.match(weakRes.analysisMarkdown, /Tactical Effectiveness Focus:/);
+  });
+
+  it('R588: covers shortlist recruitment hints, empty shortlist weak slots, free-agent/budget-blocked/unknown-club targets, and active recruitment cases', () => {
+    const squad = [
+      makePlayer({ id: 'p-gk', name: 'Jan Keeper', position: 'GK', positionRatings: { GK: 20 } }),
+      makePlayer({ id: 'p-st', name: 'Lars Striker', position: 'ST', positionRatings: { ST: 18 } }),
+    ];
+
+    // 1. Empty shortlist -> shows Priority Tactical Gaps and Recruitment Focuses click
+    const emptyShortlistRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: 'KAA Gent (H)',
+      leagueStandingSub: '6th',
+      wageSpend: '£8K/wk',
+      balance: '£120K',
+      players: squad,
+      matches: [],
+      userQuery: 'Review our shortlist targets',
+      trackedTargets: [],
+    });
+    assert.match(emptyShortlistRes.analysisMarkdown, /No shortlisted targets are loaded/);
+    assert.match(emptyShortlistRes.analysisMarkdown, /Priority Tactical Gaps:/);
+    assert.ok(emptyShortlistRes.immediateClicks.some((c) => c.includes('Recruitment Focuses')));
+
+    // 2. Populated shortlist with free agent, unknown club + unlisted wage, budget-blocked target, attribute sort, and recruitment cases
+    const populatedRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: 'KAA Gent (H)',
+      leagueStandingSub: '6th',
+      wageSpend: '£8K/wk',
+      balance: '£120K',
+      players: squad,
+      matches: [],
+      userQuery: 'Review shortlist striker targets with high pace',
+      hydratedFmSave: {
+        decodedPayload: {
+          finances: {
+            balance: 120000,
+            transferBudgetRemaining: 25000,
+            wagePayrollWeekly: 8000,
+            wageBudgetWeekly: 10000,
+          },
+        },
+      } as never,
+      trackedTargets: [
+        {
+          uid: 101,
+          name: 'Free Agent Striker',
+          age: 22,
+          nationality: 'BEL',
+          primaryPosition: 'ST',
+          positions: ['ST'],
+          positionRatings: { ST: 18 },
+          currentClub: '',
+          isFreeAgent: true,
+          transferValue: 0,
+          currentWagePw: 600,
+          ability: 3.5,
+          potential: 4.0,
+          attributes: {
+            pace: 17,
+            acceleration: 16,
+            stamina: 14,
+            jumpingReach: 13,
+            determination: 15,
+            passing: 12,
+            finishing: 14,
+            tackling: 7,
+            firstTouch: 13,
+            decisions: 13,
+            workRate: 14,
+            offTheBall: 15,
+          },
+        } as never,
+        {
+          uid: 102,
+          name: 'Expensive Unknown Club ST',
+          age: 25,
+          nationality: 'NED',
+          primaryPosition: 'ST',
+          positions: ['ST'],
+          positionRatings: { ST: 19 },
+          currentClub: '',
+          isFreeAgent: false,
+          transferValue: 2500000,
+          currentWagePw: 0,
+          ability: 4.0,
+          potential: 4.0,
+          attributes: {
+            pace: 14,
+            acceleration: 14,
+            stamina: 14,
+            jumpingReach: 14,
+            determination: 14,
+            passing: 12,
+            finishing: 16,
+            tackling: 6,
+            firstTouch: 14,
+            decisions: 14,
+            workRate: 13,
+            offTheBall: 15,
+          },
+        } as never,
+      ],
+      recruitmentCases: [
+        {
+          id: 'rc-1',
+          playerName: 'Free Agent Striker',
+          position: 'ST',
+          stage: 'Scouted',
+          interest: 'Very Interested',
+          targetIpRole: 'Channel Forward',
+          targetOopRole: 'Centre Forward',
+          estimatedFee: 'Free',
+        } as never,
+        {
+          id: 'rc-2',
+          playerName: 'Backup Winger',
+          position: 'AMR',
+          stage: 'Shortlisted',
+          interest: 'Interested',
+          targetIpRole: 'Winger',
+          targetOopRole: 'Tracking Winger',
+        } as never,
+      ],
+    });
+
+    assert.match(populatedRes.analysisMarkdown, /Filtered for \*\*ST\*\*/);
+    assert.match(populatedRes.analysisMarkdown, /Sorted by Requested Attribute:\*\* Pace/);
+    assert.match(populatedRes.analysisMarkdown, /Free Agent Striker.*Free Agent/);
+    assert.match(populatedRes.analysisMarkdown, /\*\*Pace: 17\/20\*\*/);
+    assert.match(populatedRes.analysisMarkdown, /Expensive Unknown Club ST.*Unknown Club/);
+    assert.match(populatedRes.analysisMarkdown, /current club wage unlisted/);
+    assert.match(populatedRes.analysisMarkdown, /Budget-Blocked Caveat:/);
+    assert.match(populatedRes.analysisMarkdown, /Active Recruitment Cases \(2\):/);
+    assert.match(populatedRes.analysisMarkdown, /Est\. Free/);
+    assert.ok(
+      populatedRes.immediateClicks.some((c) => c.includes('Offer 2-Week Trial (Free Agents)')),
+    );
+
+    // 3. Bucket miss fallback ("goalkeeper" when only ST targets exist)
+    const bucketMissRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: 'KAA Gent (H)',
+      leagueStandingSub: '6th',
+      wageSpend: '£8K/wk',
+      balance: '£120K',
+      players: squad,
+      matches: [],
+      userQuery: 'Review shortlist goalkeeper targets',
+      trackedTargets: [
+        {
+          uid: 103,
+          name: 'Only Striker',
+          age: 23,
+          nationality: 'BEL',
+          primaryPosition: 'ST',
+          positions: ['ST'],
+          positionRatings: { ST: 18 },
+          currentClub: 'Deinze',
+          isFreeAgent: false,
+          transferValue: 5000000,
+          currentWagePw: 1200,
+          ability: 3.5,
+          potential: 4.0,
+          attributes: { pace: 15, acceleration: 14, finishing: 14 },
+        } as never,
+      ],
+      hydratedFmSave: {
+        decodedPayload: {
+          finances: {
+            balance: 10000,
+            transferBudgetRemaining: 0,
+            wagePayrollWeekly: 8000,
+            wageBudgetWeekly: 8000,
+          },
+        },
+      } as never,
+    });
+
+    assert.match(
+      bucketMissRes.analysisMarkdown,
+      /No exact \*\*GK\*\* matches on shortlist \(showing top overall targets\)/,
+    );
+    assert.ok(bucketMissRes.immediateClicks.some((c) => c.includes('Recruitment Focuses')));
+  });
+
+  it('R588: returns clear empty-staff output when staff_review is requested with no staff loaded', () => {
+    const res = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: 'KAA Gent (H)',
+      leagueStandingSub: '3rd',
+      wageSpend: '£8.5K/wk',
+      balance: '£150K',
+      players: [makePlayer({ id: 'p-1', name: 'Jan Keeper', position: 'GK' })],
+      matches: [],
+      staff: [],
+      userQuery: 'Audit our backroom staff and coaching ratings',
+    });
+
+    assert.equal(res.screenDetected, 'Local Briefing — Backroom Staff Review');
+    assert.equal(res.chronicleOutcomeMetric, 'No Staff Loaded');
+    assert.match(res.analysisMarkdown, /### KVV Zelzate — Backroom Staff & Coaching Review/);
+    assert.match(res.analysisMarkdown, /No backroom staff records are loaded/);
+    assert.ok(res.sourceCitations.includes('Staff · Directory'));
+    assert.ok(res.immediateClicks.some((c) => c.includes('Job Centre')));
+  });
+
+  it('R588: covers player_evaluation multi-player comparison, leadership badges, secondaryPositions, and contract/transfer clicks', () => {
+    const players: PlayerRecord[] = [
+      makePlayer({
+        id: 'p-cap',
+        name: 'Bram Captain',
+        position: 'DC',
+        secondaryPositions: ['DM', 'DR'],
+        positionRatings: undefined,
+        isCaptain: true,
+        wagePw: 0,
+        expires: '',
+        contractExpiryMonths: 3,
+        goals: 0,
+        xG: 1.2,
+        rating: 7.4,
+      }),
+      makePlayer({
+        id: 'p-vice',
+        name: 'Sven Vice',
+        position: 'ST',
+        isViceCaptain: true,
+        age: 34,
+        ability: 1.5,
+        potential: 1.5,
+        wagePw: 9000,
+        contractExpiryMonths: undefined,
+        expires: '2029-06-30',
+        goals: 1,
+        xG: 0.5,
+        positionRatings: { ST: 18, AMR: 14, AML: 12, MC: 8 },
+      }),
+    ];
+
+    const multiRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: 'KAA Gent (H)',
+      leagueStandingSub: '3rd',
+      wageSpend: '£12K/wk',
+      balance: '£200K',
+      players,
+      matches: [],
+      userQuery: 'Compare Bram Captain vs Sven Vice',
+    });
+
+    assert.match(
+      multiRes.analysisMarkdown,
+      /Squad Player Evaluation \(Bram Captain vs Sven Vice\)/,
+    );
+    assert.match(multiRes.analysisMarkdown, /Club Captain/);
+    assert.match(multiRes.analysisMarkdown, /Vice-Captain/);
+    assert.match(multiRes.analysisMarkdown, /secondary: DM, DR/);
+    assert.match(multiRes.analysisMarkdown, /Wage Unlisted/);
+    assert.ok(
+      multiRes.immediateClicks.some((c) => c.includes('Offer New Contract (Bram Captain)')),
+    );
+
+    const sellRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: 'KAA Gent (H)',
+      leagueStandingSub: '3rd',
+      wageSpend: '£12K/wk',
+      balance: '£200K',
+      players,
+      matches: [],
+      userQuery: 'Evaluate Sven Vice',
+    });
+    assert.match(sellRes.analysisMarkdown, /Player Evaluation: Sven Vice/);
+    assert.ok(
+      sellRes.immediateClicks.some(
+        (c) => c.includes('TransferRoom') || c.includes('Individual Training Focus'),
+      ),
+    );
+  });
+
+  it('R588: covers fixture_run_in_and_opponent scout edge cases (empty form/absences, unavailable/partial attributes, truncated, fastSync, no fixtures)', () => {
+    const squad = [
+      makePlayer({ id: 'p-st', name: 'Lars Striker', position: 'ST', positionRatings: { ST: 19 } }),
+    ];
+
+    // 1. Scout report with empty form, empty absences, all-null outfieldAttributes, and truncated flag
+    const emptyScoutRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: 'RFC Liege (A)',
+      leagueStandingSub: '4th',
+      wageSpend: '£8K/wk',
+      balance: '£150K',
+      players: squad,
+      matches: [],
+      userQuery: 'Scout our next opponent and fixture run-in',
+      hydratedFmSave: {
+        decodedPayload: {
+          upcomingFixtures: [],
+          leagueStanding: {
+            nextOpponentStanding: {
+              clubName: 'RFC Liege',
+              position: 10,
+              points: 18,
+              played: 14,
+              goalDiff: -3,
+            },
+          },
+          nextOpponentScout: {
+            clubName: 'RFC Liege',
+            last5Results: [],
+            absences: [],
+            outfieldAttributes: {
+              pace: null,
+              passing: 0,
+              defending: null,
+              aerial: null,
+              physical: null,
+              mental: null,
+            },
+            truncated: true,
+          },
+        },
+      } as never,
+    });
+    assert.match(emptyScoutRes.analysisMarkdown, /No recent match results decoded/);
+    assert.match(emptyScoutRes.analysisMarkdown, /None reported in decoded scout report/);
+    assert.match(
+      emptyScoutRes.analysisMarkdown,
+      /Visible outfield attribute averages for RFC Liege are unavailable/,
+    );
+    assert.match(emptyScoutRes.analysisMarkdown, /partially truncated/);
+    assert.match(emptyScoutRes.analysisMarkdown, /No upcoming fixture schedule is decoded/);
+
+    // 2. Partial outfield attributes (some opp-only, some xi-only, some both)
+    const partialAttrRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: 'RFC Liege (A)',
+      leagueStandingSub: '4th',
+      wageSpend: '£8K/wk',
+      balance: '£150K',
+      players: squad,
+      matches: [],
+      userQuery: 'Scout our next opponent',
+      hydratedFmSave: {
+        decodedPayload: {
+          nextOpponentScout: {
+            clubName: 'RFC Liege',
+            last5Results: [{ result: 'L', score: '0-2', opponent: 'Genk', venue: 'A' }],
+            absences: [
+              {
+                playerName: 'Marc Injured',
+                position: 'DC',
+                kind: 'Injured',
+                detail: 'Hamstring',
+                expectedReturn: '2 weeks',
+              },
+            ],
+            outfieldAttributes: {
+              pace: 13.5,
+              passing: null,
+              defending: 12.0,
+              aerial: null,
+              physical: null,
+              mental: null,
+            },
+          },
+        },
+      } as never,
+    });
+    assert.match(
+      partialAttrRes.analysisMarkdown,
+      /Marc Injured \(DC, Injured: Hamstring, return 2 weeks\)/,
+    );
+    assert.match(partialAttrRes.analysisMarkdown, /Outfield Attribute Comparison/);
+
+    // 3. Fast Sync without opponent scout
+    const fastSyncRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: 'RFC Liege (A)',
+      leagueStandingSub: '4th',
+      wageSpend: '£8K/wk',
+      balance: '£150K',
+      players: squad,
+      matches: [],
+      userQuery: 'Scout our next opponent',
+      hydratedFmSave: { fastSync: true, decodedPayload: {} } as never,
+    });
+    assert.match(fastSyncRes.analysisMarkdown, /Fast Sync Note:/);
+
+    // 4. Full Sync without opponent scout
+    const noScoutRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: 'RFC Liege (A)',
+      leagueStandingSub: '4th',
+      wageSpend: '£8K/wk',
+      balance: '£150K',
+      players: squad,
+      matches: [],
+      userQuery: 'Scout our next opponent',
+    });
+    assert.match(noScoutRes.analysisMarkdown, /Opponent Scout Note:/);
+  });
+
+  it('R588: covers morale_and_promises, training_focus, set_pieces empty attributes, customTacticPresets, and clean contracts_and_transfers fallback', () => {
+    const players: PlayerRecord[] = [
+      makePlayer({
+        id: 'p-1',
+        name: 'Alex Leader',
+        position: 'GK',
+        isCaptain: true,
+        rawMorale: 16,
+        sharpness: 58,
+        contractExpiryMonths: 24,
+        attributes: {
+          pace: 0,
+          acceleration: 0,
+          stamina: 0,
+          jumpingReach: 0,
+          determination: 0,
+          passing: 0,
+          finishing: 0,
+          tackling: 0,
+          firstTouch: 0,
+          decisions: 0,
+          workRate: 0,
+          offTheBall: 0,
+        },
+      }),
+      makePlayer({
+        id: 'p-2',
+        name: 'Ben LowMorale',
+        position: 'ST',
+        isViceCaptain: true,
+        morale: 'Poor',
+        contractExpiryMonths: 24,
+        attributes: {
+          pace: 0,
+          acceleration: 0,
+          stamina: 0,
+          jumpingReach: 0,
+          determination: 0,
+          passing: 0,
+          finishing: 0,
+          tackling: 0,
+          firstTouch: 0,
+          decisions: 0,
+          workRate: 0,
+          offTheBall: 0,
+        },
+      }),
+      makePlayer({
+        id: 'p-3',
+        name: 'Carl Happy',
+        position: 'MC',
+        morale: 'Superb',
+        contractExpiryMonths: 24,
+        attributes: {
+          pace: 0,
+          acceleration: 0,
+          stamina: 0,
+          jumpingReach: 0,
+          determination: 0,
+          passing: 0,
+          finishing: 0,
+          tackling: 0,
+          firstTouch: 0,
+          decisions: 0,
+          workRate: 0,
+          offTheBall: 0,
+        },
+      }),
+    ];
+
+    // 1. Morale & promises with string/numeric morale, captains, and empty promises
+    const moraleRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: 'KAA Gent (H)',
+      leagueStandingSub: '3rd',
+      wageSpend: '£8K/wk',
+      balance: '£200K',
+      players,
+      matches: [],
+      userQuery: 'Check squad morale and playing-time promises',
+    });
+    assert.match(
+      moraleRes.analysisMarkdown,
+      /Decoded Squad Morale \(3 players\):.*2 High\/Superb · 1 Low\/Watchlist/,
+    );
+    assert.match(moraleRes.analysisMarkdown, /Low Morale Watch:.*Ben LowMorale/);
+    assert.match(
+      moraleRes.analysisMarkdown,
+      /Dressing-Room Leadership:.*Alex Leader \(Captain\), Ben LowMorale \(Vice-Captain\)/,
+    );
+    assert.match(moraleRes.analysisMarkdown, /No active playing-time promise risks/);
+
+    // 2. Morale with no morale values exposed + active promise risks
+    const noMoraleRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: 'KAA Gent (H)',
+      leagueStandingSub: '3rd',
+      wageSpend: '£8K/wk',
+      balance: '£200K',
+      players: [makePlayer({ id: 'p-nm', name: 'Quiet Player', position: 'MC' })],
+      matches: [],
+      userQuery: 'Check squad morale and playing-time promises',
+      liveGovernance: {
+        playerPromiseAudits: [
+          {
+            playerName: 'Quiet Player',
+            promisedPlayingTime: 'Important Player',
+            actualMinutesSharePct: 30,
+            minutesPlayed: 270,
+            status: 'at_risk',
+          },
+          {
+            playerName: 'Steady Player',
+            promisedPlayingTime: 'Squad Player',
+            actualMinutesSharePct: 75,
+            minutesPlayed: 675,
+            status: 'on_track',
+          },
+        ],
+      } as never,
+    });
+    assert.match(noMoraleRes.analysisMarkdown, /Morale values are not exposed/);
+    assert.match(noMoraleRes.analysisMarkdown, /1 At Risk\/Breached · 1 On Track/);
+    assert.equal(noMoraleRes.chronicleOutcomeMetric, '1 Promise Risks');
+
+    // 3. Training focus with low sharpness, live tactic, and no congestion
+    const trainRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: 'KAA Gent (H)',
+      leagueStandingSub: '3rd',
+      wageSpend: '£8K/wk',
+      balance: '£200K',
+      players,
+      matches: [],
+      userQuery: 'What should our weekly training focus be?',
+      liveLastMatchTactic: {
+        tacticName: '4-3-3 Press',
+        inPossessionFormation: '4-3-3 DM Wide',
+        outOfPossessionFormation: '4-5-1',
+        mentality: 'Positive',
+        styleName: 'Gegenpress',
+        tacticalEffectivenessScore: 84,
+      } as never,
+    });
+    assert.match(
+      trainRes.analysisMarkdown,
+      /Match Sharpness Watch \(< 70%\):.*Alex Leader \(58%\)/,
+    );
+    assert.match(trainRes.analysisMarkdown, /Active Save Tactic \(4-3-3 Press\)/);
+    assert.equal(trainRes.chronicleOutcomeMetric, 'Tactical Effectiveness');
+
+    // 4. Set pieces with no outfielders (aerialThreats.length === 0) and with 0-attribute outfielders (JR -- / Cor --)
+    const spZeroAttrRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: 'KAA Gent (H)',
+      leagueStandingSub: '3rd',
+      wageSpend: '£8K/wk',
+      balance: '£200K',
+      players,
+      matches: [],
+      userQuery: 'Who should take our corners and set pieces?',
+    });
+    assert.match(spZeroAttrRes.analysisMarkdown, /JR --/);
+    assert.match(spZeroAttrRes.analysisMarkdown, /Cor --/);
+
+    const spGkOnlyRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: 'KAA Gent (H)',
+      leagueStandingSub: '3rd',
+      wageSpend: '£8K/wk',
+      balance: '£200K',
+      players: [players[0]],
+      matches: [],
+      userQuery: 'Who should take our corners and set pieces?',
+    });
+    assert.match(
+      spGkOnlyRes.analysisMarkdown,
+      /No detailed Jumping Reach or Corner attributes detected yet/,
+    );
+
+    // 5. Custom tactic preset (applyToAnalystOnly + empty instructions -> Default)
+    const presetRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: 'KAA Gent (H)',
+      leagueStandingSub: '3rd',
+      wageSpend: '£8K/wk',
+      balance: '£200K',
+      players,
+      matches: [],
+      userQuery: 'Show my best XI and tactics',
+      applyToAnalystOnly: true,
+      customTacticPresets: [
+        {
+          id: 'preset-1',
+          name: 'Away Counter',
+          shape: '4-3-3 DM Wide',
+          mentality: '',
+          teamInstructions: { inPossession: [], inTransition: [], outOfPossession: [] },
+        } as never,
+      ],
+    });
+    assert.match(
+      presetRes.analysisMarkdown,
+      /Active Pitch XI Preset \(Away Counter · Sandbox Draft\):.*Mentality Balanced · Instructions: Default/,
+    );
+
+    // 6. Clean contracts_and_transfers with zero expiring and zero sell candidates -> fallback click
+    const cleanContractsRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: 'KAA Gent (H)',
+      leagueStandingSub: '3rd',
+      wageSpend: '£8K/wk',
+      balance: '£200K',
+      players: [
+        makePlayer({
+          id: 'p-clean',
+          name: 'Core Mid',
+          position: 'MC',
+          age: 22,
+          ability: 4.0,
+          potential: 4.5,
+          contractExpiryMonths: 36,
+          wagePw: 800,
+        }),
+      ],
+      matches: [],
+      userQuery: 'Review expiring contracts and transfer audit',
+    });
+    assert.ok(
+      cleanContractsRes.immediateClicks.some((c) =>
+        c.includes('Review Contract Horizons & Outgoing Loan Options'),
+      ),
+    );
+  });
+
+  it('R588: covers follow-up history intent resolution, inline screenshot warning banner, decoded injuries/suspensions, and populated staff_review', () => {
+    const players: PlayerRecord[] = [
+      makePlayer({
+        id: 'p-1',
+        uid: 501,
+        name: 'Joris Midfielder',
+        position: 'MC',
+        positionRatings: { MC: 19 },
+      }),
+      makePlayer({
+        id: 'p-2',
+        uid: 502,
+        name: 'Timo Winger',
+        position: 'AMR',
+        positionRatings: { AMR: 18 },
+      }),
+    ];
+
+    // 1. Follow-up turn resolving from assistant screenDetected (player_evaluation), assistant heading, and unmatched fallback
+    const fromPlayerScreen = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: 'KAA Gent (H)',
+      leagueStandingSub: '3rd',
+      wageSpend: '£8K/wk',
+      balance: '£200K',
+      players,
+      matches: [],
+      userQuery: 'Tell me more',
+      priorTurnsForHistory: [
+        {
+          id: 't-1',
+          role: 'assistant',
+          timestampIso: '2027-09-15T10:00:00.000Z',
+          screenDetected: 'Local Briefing — Player Evaluation (Joris Midfielder)',
+          chronicleTitle: 'KVV Zelzate Player Evaluation — Joris Midfielder',
+        } as never,
+      ],
+    });
+    assert.match(fromPlayerScreen.analysisMarkdown, /Player Evaluation: Joris Midfielder/);
+
+    const fromHeading = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: 'KAA Gent (H)',
+      leagueStandingSub: '3rd',
+      wageSpend: '£8K/wk',
+      balance: '£200K',
+      players,
+      matches: [],
+      userQuery: 'What else?',
+      priorTurnsForHistory: [
+        {
+          id: 't-2',
+          role: 'assistant',
+          timestampIso: '2027-09-15T10:01:00.000Z',
+          screenDetected: '',
+          analysisMarkdown: '### KVV Zelzate — Set-Piece Specialists & Routines\nDetails...',
+        } as never,
+      ],
+    });
+    assert.equal(fromHeading.screenDetected, 'Local Briefing — Set Pieces');
+
+    const unmatchedHistory = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: 'KAA Gent (H)',
+      leagueStandingSub: '3rd',
+      wageSpend: '£8K/wk',
+      balance: '£200K',
+      players,
+      matches: [],
+      userQuery: 'Anything else?',
+      priorTurnsForHistory: [
+        {
+          id: 't-3',
+          role: 'user',
+          timestampIso: '2027-09-15T10:02:00.000Z',
+          userText: 'hello there',
+        } as never,
+        {
+          id: 't-4',
+          role: 'assistant',
+          timestampIso: '2027-09-15T10:02:05.000Z',
+          screenDetected: '',
+          analysisMarkdown: 'General greeting',
+        } as never,
+      ],
+    });
+    assert.equal(unmatchedHistory.screenDetected, 'Offline DoF & Tactical Briefing');
+
+    // 2. Domain query with attachedImageCount > 0 shows inline screenshot notice banner + decoded injuries & next-match ban
+    const availRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: 'KAA Gent (H)',
+      leagueStandingSub: '3rd',
+      wageSpend: '£8K/wk',
+      balance: '£200K',
+      players,
+      matches: [],
+      attachedImageCount: 1,
+      userQuery: 'Who is injured or suspended for the next match?',
+      hydratedFmSave: {
+        activeSuspensions: [
+          {
+            playerUid: 501,
+            playerName: 'Joris Midfielder',
+            competitionName: 'Eerste Nationale VV',
+            scope: 'league',
+            reason: '5 Yellow Cards',
+            matchesRemaining: 1,
+          },
+        ],
+        decodedPayload: {
+          upcomingFixtures: [
+            {
+              dateDmy: '18/09/2027',
+              competition: 'Eerste Nationale VV',
+              opponent: 'KAA Gent',
+              venue: 'H',
+            },
+          ],
+          activeInjuries: [
+            { playerName: 'Timo Winger', typeName: 'Ankle Sprain' },
+            { playerName: '', typeName: 'Groin Strain' },
+          ],
+        },
+      } as never,
+    });
+    assert.match(availRes.analysisMarkdown, /Offline Screenshot Notice:/);
+    assert.match(
+      availRes.analysisMarkdown,
+      /Timo Winger \(Ankle Sprain\), Player \(Groin Strain\)/,
+    );
+    assert.match(availRes.analysisMarkdown, /Suspended for Next Match \(1\):\*\* Joris Midfielder/);
+
+    // 3. Populated staff_review via hydratedFmSave.updatedStaff + loaded-save playbook_guide with lastTactic
+    const staffRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: 'KAA Gent (H)',
+      leagueStandingSub: '3rd',
+      wageSpend: '£8K/wk',
+      balance: '£200K',
+      players,
+      matches: [],
+      userQuery: 'Audit our backroom staff',
+      hydratedFmSave: {
+        updatedStaff: [
+          {
+            id: 'st-1',
+            name: 'Coach Overworked',
+            role: 'Coach',
+            age: 42,
+            nation: 'BEL',
+            wagePw: 2500,
+            expires: '30/11/2027',
+            notes: '',
+            attributes: {
+              attacking: 15,
+              defending: 15,
+              fitness: 15,
+              goalkeeping: 5,
+              tactical: 15,
+              technical: 15,
+              mental: 15,
+              workingWithYoungsters: 14,
+              determination: 16,
+              levelOfDiscipline: 16,
+              motivating: 16,
+            },
+          },
+          {
+            id: 'st-2',
+            name: 'Weak Coach',
+            role: 'Coach',
+            age: 55,
+            nation: 'BEL',
+            wagePw: 4000,
+            expires: '30/11/2027',
+            notes: '',
+            attributes: {
+              attacking: 4,
+              defending: 4,
+              fitness: 4,
+              goalkeeping: 4,
+              tactical: 4,
+              technical: 4,
+              mental: 4,
+              workingWithYoungsters: 4,
+              determination: 4,
+              levelOfDiscipline: 4,
+              motivating: 4,
+            },
+          },
+        ],
+      } as never,
+    });
+    assert.match(staffRes.analysisMarkdown, /Headline Verdict \(2 staff\):/);
+    assert.ok(staffRes.immediateClicks.length > 0);
+
+    // 4. Loaded-save playbook_guide with liveLastMatchTactic and zero direct KB hits fallback
+    const loadedPlaybookRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: 'KAA Gent (H)',
+      leagueStandingSub: '3rd',
+      wageSpend: '£8K/wk',
+      balance: '£200K',
+      players,
+      matches: [],
+      userQuery: 'playbook zzzqxjklmn',
+      liveLastMatchTactic: {
+        tacticName: '4-3-3 Press',
+        inPossessionFormation: '4-3-3 DM Wide',
+        outOfPossessionFormation: '4-5-1',
+        mentality: 'Positive',
+        styleName: 'Gegenpress',
+        tacticalEffectivenessScore: 81,
+      } as never,
+    });
+    assert.match(loadedPlaybookRes.analysisMarkdown, /Applied to KVV Zelzate:/);
+    assert.match(loadedPlaybookRes.analysisMarkdown, /active save tactic: 4-3-3 Press/);
+  });
+
+  it('R588: covers cup/promise snapshot lines, congested run-in & training, GK-only opp attribute diff, clean full-staff review, and full_briefing fallbacks', () => {
+    const strongAttrs = {
+      pace: 15,
+      acceleration: 15,
+      stamina: 15,
+      jumpingReach: 15,
+      determination: 15,
+      passing: 15,
+      finishing: 15,
+      tackling: 15,
+      firstTouch: 15,
+      decisions: 15,
+      workRate: 15,
+      offTheBall: 15,
+      reflexes: 16,
+      handling: 16,
+      oneOnOnes: 16,
+      aerialReach: 16,
+      commandOfArea: 16,
+      kicking: 15,
+      throwing: 15,
+      agility: 15,
+      positioning: 16,
+      concentration: 16,
+      anticipation: 16,
+    };
+    const strong11: PlayerRecord[] = [
+      makePlayer({
+        id: 's-gk',
+        name: 'GK One',
+        position: 'GK',
+        positionRatings: { GK: 20 },
+        attributes: strongAttrs,
+        contractExpiryMonths: 36,
+        wagePw: 800,
+      }),
+      makePlayer({
+        id: 's-dr',
+        name: 'DR One',
+        position: 'DR',
+        positionRatings: { DR: 20 },
+        attributes: strongAttrs,
+        contractExpiryMonths: 36,
+        wagePw: 800,
+      }),
+      makePlayer({
+        id: 's-dc1',
+        name: 'DC One',
+        position: 'DC',
+        positionRatings: { DC: 20 },
+        attributes: strongAttrs,
+        contractExpiryMonths: 36,
+        wagePw: 800,
+      }),
+      makePlayer({
+        id: 's-dc2',
+        name: 'DC Two',
+        position: 'DC',
+        positionRatings: { DC: 20 },
+        attributes: strongAttrs,
+        contractExpiryMonths: 36,
+        wagePw: 800,
+      }),
+      makePlayer({
+        id: 's-dl',
+        name: 'DL One',
+        position: 'DL',
+        positionRatings: { DL: 20 },
+        attributes: strongAttrs,
+        contractExpiryMonths: 36,
+        wagePw: 800,
+      }),
+      makePlayer({
+        id: 's-dm',
+        name: 'DM One',
+        position: 'DM',
+        positionRatings: { DM: 20 },
+        attributes: strongAttrs,
+        contractExpiryMonths: 36,
+        wagePw: 800,
+      }),
+      makePlayer({
+        id: 's-mc1',
+        name: 'MC One',
+        position: 'MC',
+        positionRatings: { MC: 20 },
+        attributes: strongAttrs,
+        contractExpiryMonths: 36,
+        wagePw: 800,
+      }),
+      makePlayer({
+        id: 's-mc2',
+        name: 'MC Two',
+        position: 'MC',
+        positionRatings: { MC: 20 },
+        attributes: strongAttrs,
+        contractExpiryMonths: 36,
+        wagePw: 800,
+      }),
+      makePlayer({
+        id: 's-amr',
+        name: 'AMR One',
+        position: 'AMR',
+        positionRatings: { AMR: 20 },
+        attributes: strongAttrs,
+        contractExpiryMonths: 36,
+        wagePw: 800,
+      }),
+      makePlayer({
+        id: 's-aml',
+        name: 'AML One',
+        position: 'AML',
+        positionRatings: { AML: 20 },
+        attributes: strongAttrs,
+        contractExpiryMonths: 36,
+        wagePw: 800,
+      }),
+      makePlayer({
+        id: 's-st',
+        name: 'ST One',
+        position: 'ST',
+        positionRatings: { ST: 20 },
+        attributes: strongAttrs,
+        contractExpiryMonths: 36,
+        wagePw: 800,
+      }),
+    ];
+
+    // 1. form_and_finances with Cup match, at-risk promise, and empty standing/balance/wage fallbacks
+    const finRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: '',
+      leagueStandingSub: '',
+      wageSpend: '',
+      balance: '',
+      players: [strong11[0]],
+      matches: [
+        {
+          id: 'm-cup',
+          eventNumber: 1,
+          date: '10/09/2027',
+          competition: 'Croky Cup',
+          opponent: 'Deinze',
+          venue: 'H',
+          result: 'W',
+          score: '3 - 1',
+          xGFor: 2.2,
+          xGAgainst: 0.7,
+          possession: 58,
+          passCompletion: 84,
+          shotsFor: '15 (8)',
+          shotsAgainst: '6 (2)',
+          cccFor: 3,
+          cccAgainst: 1,
+          goalTimeline: '',
+          potm: '',
+          defensiveWatchpoints: '',
+          tacticalAudit: '',
+        },
+      ],
+      userQuery: 'How are our finances and recent form?',
+      liveGovernance: {
+        playerPromiseAudits: [
+          {
+            playerName: 'ST One',
+            promisedPlayingTime: 'Star Player',
+            actualMinutesSharePct: 40,
+            minutesPlayed: 360,
+            status: 'breached',
+          },
+        ],
+      } as never,
+    });
+    assert.match(finRes.analysisMarkdown, /Cup: 1 GP/);
+    assert.match(finRes.analysisMarkdown, /Playing-Time Promise Risks \(1\):.*ST One/);
+    assert.equal(finRes.chronicleOutcomeMetric, 'Updated');
+
+    // 2. Congested upcoming fixtures in both fixture_run_in_and_opponent and training_focus + GK-only opp attribute diff
+    const congestedFixtures = [
+      {
+        dateIso: '2027-09-18',
+        dateDmy: '18/09/2027',
+        opponent: 'Club A',
+        venue: 'H',
+        competition: 'League',
+      },
+      {
+        dateIso: '2027-09-21',
+        dateDmy: '21/09/2027',
+        opponent: 'Club B',
+        venue: 'A',
+        competition: 'Cup',
+      },
+      {
+        dateIso: '2027-09-28',
+        dateDmy: '28/09/2027',
+        opponent: 'Club C',
+        venue: 'H',
+        competition: 'League',
+      },
+    ];
+    const runInRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: '',
+      leagueStandingSub: '2nd',
+      wageSpend: '£8K/wk',
+      balance: '£200K',
+      players: [strong11[0]], // GK-only so managedXiProfile is null -> hits validOpp-only branch
+      matches: [],
+      userQuery: 'How tough is our upcoming fixture run-in?',
+      hydratedFmSave: {
+        decodedPayload: {
+          upcomingFixtures: congestedFixtures,
+          leagueStanding: {
+            nextOpponentStanding: {
+              clubName: 'Club A',
+              position: 1,
+              points: 30,
+              played: 12,
+              goalDiff: 12,
+            },
+          },
+          nextOpponentScout: {
+            clubName: 'Club A',
+            last5Results: [
+              { result: 'W', score: '2-0', opponent: 'X', venue: 'H' },
+              { result: 'D', score: '1-1', opponent: 'Y', venue: 'A' },
+            ],
+            absences: [],
+            outfieldAttributes: {
+              pace: 14.2,
+              passing: 13.1,
+              defending: null,
+              aerial: null,
+              physical: null,
+              mental: null,
+            },
+          },
+        },
+      } as never,
+    });
+    assert.match(runInRes.analysisMarkdown, /\+12 GD/);
+    assert.match(runInRes.analysisMarkdown, /Congested \(3d rest\)/);
+    assert.match(runInRes.analysisMarkdown, /7d rest/);
+    assert.match(runInRes.analysisMarkdown, /Congestion Guidance:/);
+    assert.match(runInRes.analysisMarkdown, /Pace: 14\.2/);
+    assert.ok(runInRes.immediateClicks.some((c) => c.includes('Plan Rotation Across Congested')));
+
+    const congestedTrainRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: '',
+      leagueStandingSub: '2nd',
+      wageSpend: '£8K/wk',
+      balance: '£200K',
+      players: strong11,
+      matches: [],
+      userQuery: 'What should our weekly training focus be?',
+      hydratedFmSave: {
+        decodedPayload: {
+          upcomingFixtures: congestedFixtures,
+        },
+      } as never,
+    });
+    assert.match(congestedTrainRes.analysisMarkdown, /Congested Schedule Priority/);
+    assert.equal(congestedTrainRes.chronicleOutcomeMetric, 'Recovery Priority');
+
+    // 3. tactics_and_xi with matching activeTacticPresetId + populated phase instructions, and no-op empty preset
+    const activePresetRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: '',
+      leagueStandingSub: '1st',
+      wageSpend: '£9K/wk',
+      balance: '£200K',
+      players: strong11,
+      matches: [],
+      userQuery: 'Show my best XI and tactics',
+      activeTacticPresetId: 'p-attack',
+      customTacticPresets: [
+        {
+          id: 'p-attack',
+          name: 'Home Press',
+          shape: '4-3-3 DM Wide',
+          mentality: 'Attacking',
+          teamInstructions: {
+            inPossession: ['Play Out of Defence'],
+            inTransition: ['Counter-Press'],
+            outOfPossession: ['High Press'],
+          },
+        } as never,
+      ],
+    });
+    assert.match(
+      activePresetRes.analysisMarkdown,
+      /Active Pitch XI Preset \(Home Press\):.*Mentality Attacking · Instructions: IP: Play Out of Defence \| Transition: Counter-Press \| OOP: High Press/,
+    );
+    assert.match(activePresetRes.analysisMarkdown, /Positional Weak Spots:\*\* None/);
+
+    // 4. Clean strong 11-man squad in full_briefing and loaded-save playbook_guide (0 weak slots, 0 expiring, 0 sell candidates)
+    const cleanFullRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: 'KAA Gent (H)',
+      leagueStandingSub: '1st',
+      wageSpend: '£9K/wk',
+      balance: '£400K',
+      players: strong11,
+      matches: [],
+      userQuery: '',
+    });
+    assert.equal(cleanFullRes.screenDetected, 'Offline DoF & Tactical Briefing');
+    assert.ok(cleanFullRes.immediateClicks.length > 0);
+
+    const strongPlaybookRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: 'KAA Gent (H)',
+      leagueStandingSub: '1st',
+      wageSpend: '£9K/wk',
+      balance: '£400K',
+      players: strong11,
+      matches: [],
+      userQuery: 'Explain the FM27 Playbook v2.0 dual-phase guide',
+    });
+    assert.ok(
+      strongPlaybookRes.immediateClicks.some((c) =>
+        c.includes('Focus Tactical Effectiveness Across Both Phases'),
+      ),
+    );
+
+    // 5. Empty shortlist with strong11 (weakSlots.length === 0), empty no-op preset, and Next Opponent fallback
+    const emptyShortlistStrongRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: '',
+      leagueStandingSub: '1st',
+      wageSpend: '£9K/wk',
+      balance: '£400K',
+      players: strong11,
+      matches: [],
+      userQuery: 'Review our shortlist targets',
+      trackedTargets: [],
+    });
+    assert.doesNotMatch(emptyShortlistStrongRes.analysisMarkdown, /Priority Tactical Gaps:/);
+
+    const noopPresetRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: '',
+      leagueStandingSub: '1st',
+      wageSpend: '£9K/wk',
+      balance: '£400K',
+      players: strong11,
+      matches: [],
+      userQuery: 'Show my best XI and tactics',
+      applyToAnalystOnly: false,
+      customTacticPresets: [
+        {
+          id: 'p-empty',
+          name: 'Blank',
+          shape: '4-3-3 DM Wide',
+          mentality: '',
+          teamInstructions: { inPossession: [], inTransition: [], outOfPossession: [] },
+        } as never,
+      ],
+    });
+    assert.doesNotMatch(noopPresetRes.analysisMarkdown, /Active Pitch XI Preset/);
+
+    const fallbackOppRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: '',
+      leagueStandingSub: '1st',
+      wageSpend: '£9K/wk',
+      balance: '£400K',
+      players: strong11,
+      matches: [],
+      userQuery: 'Scout our next opponent',
+    });
+    assert.equal(fallbackOppRes.chronicleOutcomeMetric, 'Next Opponent');
+
+    // 6. Non-zero saved tactic slot fallback + clean full backroom staff review (0 actions)
+    const fullStaffRoles = [
+      'Manager',
+      'Assistant Manager',
+      'Director of Football',
+      'Technical Director',
+      'Head of Youth Development',
+      'Chief Scout',
+      'Scout',
+      'Head Physio',
+      'Physio',
+      'Doctor',
+      'Head of Sports Science',
+      'Sports Scientist',
+      'Performance Analyst',
+      'Recruitment Analyst',
+      'Loan Manager',
+      'Goalkeeping Coach',
+      'Fitness Coach',
+      'Set Piece Coach',
+      'Coach',
+      'Coach',
+      'Coach',
+    ];
+    const cleanStaff = fullStaffRoles.map((role, idx) => ({
+      id: `cs-${idx}`,
+      name: `Staff ${idx + 1}`,
+      role,
+      age: 38,
+      nation: 'BEL',
+      wagePw: 300,
+      expires: '30/06/2030',
+      notes: '',
+      attributes: {
+        attacking: 16,
+        defending: 16,
+        fitness: 16,
+        goalkeeping: 16,
+        tactical: 16,
+        technical: 16,
+        mental: 16,
+        workingWithYoungsters: 16,
+        determination: 16,
+        levelOfDiscipline: 16,
+        motivating: 16,
+        judgingPlayerAbility: 16,
+        judgingPlayerPotential: 16,
+        physiotherapy: 16,
+        sportsScience: 16,
+        analysingData: 16,
+      },
+    }));
+    const cleanStaffRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: 'KAA Gent (H)',
+      leagueStandingSub: '1st',
+      wageSpend: '£9K/wk',
+      balance: '£400K',
+      players: strong11,
+      matches: [],
+      staff: cleanStaff as never,
+      userQuery: 'Audit our backroom staff',
+    });
+    assert.match(cleanStaffRes.analysisMarkdown, /Headline Verdict \(21 staff\):/);
+    assert.ok(
+      cleanStaffRes.immediateClicks.some((c) =>
+        c.includes('Check Training Star Ratings & Coach Workloads'),
+      ),
+    );
+
+    const slot2FullRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '--',
+      nextFixture: 'KAA Gent (H)',
+      leagueStandingSub: '1st',
+      wageSpend: '£9K/wk',
+      balance: '£400K',
+      players: strong11,
+      matches: [
+        {
+          id: 'm-old',
+          eventNumber: 1,
+          date: '10/09/2025',
+          competition: 'Eerste Nationale VV',
+          opponent: 'Deinze',
+          venue: 'H',
+          result: 'W',
+          score: '2 - 0',
+          xGFor: 1.5,
+          xGAgainst: 0.4,
+          possession: 55,
+          passCompletion: 82,
+          shotsFor: '10 (5)',
+          shotsAgainst: '4 (1)',
+          cccFor: 2,
+          cccAgainst: 0,
+          goalTimeline: '',
+          potm: '',
+          defensiveWatchpoints: '',
+          tacticalAudit: '',
+        },
+      ],
+      selectedSavedTacticIndex: 1,
+      hydratedFmSave: {
+        lastMatchTactic: {
+          tacticName: 'Slot 1 Fallback',
+          inPossessionFormation: '4-3-3 DM Wide',
+          outOfPossessionFormation: '4-5-1',
+          mentality: 'Positive',
+          styleName: 'Gegenpress',
+          tacticalEffectivenessScore: 80,
+        },
+        decodedPayload: {
+          tactics: [{ name: 'Slot 1' }, { name: 'Slot 2' }],
+        },
+      } as never,
+      userQuery: 'How are our finances and form?',
+    });
+    assert.doesNotMatch(slot2FullRes.analysisMarkdown, /Slot 1 Fallback/);
+
+    // 7. Unknown-date competitive match fallback (compSummary.played > 0), sanitized network error fallbackReason, and empty nonNegotiables playbook
+    const emptyNonNegStore = new Map<string, string>();
+    emptyNonNegStore.set(
+      PERSONAL_PLAYBOOK_STORAGE_KEY,
+      JSON.stringify({
+        activePlaybookId: 'pb-minimal',
+        customPlaybooks: [
+          {
+            id: 'pb-minimal',
+            name: 'Minimal Playbook',
+            summary: 'No rules',
+            preferredShape: '4-3-3 DM Wide',
+            nonNegotiables: [],
+            transferRules: [],
+            squadRules: [],
+            isBuiltIn: false,
+          },
+        ],
+      }),
+    );
+    const minimalStorage = {
+      getItem: (k: string) => emptyNonNegStore.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        emptyNonNegStore.set(k, v);
+      },
+      removeItem: (k: string) => {
+        emptyNonNegStore.delete(k);
+      },
+    };
+    const fallbackMatchRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: 'KAA Gent (H)',
+      leagueStandingSub: '5th',
+      wageSpend: '£9K/wk',
+      balance: '£200K',
+      players: [
+        makePlayer({
+          id: 'p-nan',
+          name: 'NaN Rating Player',
+          position: 'MC',
+          rating: Number.NaN,
+          apps: '',
+          expires: '',
+          contractExpiryMonths: 4,
+        }),
+      ],
+      matches: [
+        {
+          id: 'm-undated',
+          eventNumber: 1,
+          date: '',
+          competition: 'Eerste Nationale VV',
+          opponent: 'Deinze',
+          venue: 'A',
+          result: 'L',
+          score: '0 - 2',
+          xGFor: 0.4,
+          xGAgainst: 2.1,
+          possession: 44,
+          passCompletion: 76,
+          shotsFor: '5 (1)',
+          shotsAgainst: '14 (6)',
+          cccFor: 0,
+          cccAgainst: 3,
+          goalTimeline: '',
+          potm: '',
+          defensiveWatchpoints: '',
+          tacticalAudit: '',
+        },
+      ],
+      fallbackReason: 'Network error contacting upstream...',
+      storage: minimalStorage,
+      userQuery: 'How are our finances and form?',
+    });
+    assert.match(fallbackMatchRes.analysisMarkdown, /Live AI Analyst is unavailable right now/);
+    assert.match(fallbackMatchRes.analysisMarkdown, /No competitive matches logged yet/);
+
+    const nanPlayerRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: 'KAA Gent (H)',
+      leagueStandingSub: '5th',
+      wageSpend: '£9K/wk',
+      balance: '£200K',
+      players: [
+        makePlayer({
+          id: 'p-nan',
+          name: 'NaN Rating Player',
+          position: 'MC',
+          rating: Number.NaN,
+          apps: '',
+          expires: '',
+          contractExpiryMonths: 4,
+        }),
+      ],
+      matches: [],
+      storage: minimalStorage,
+      userQuery: 'Evaluate NaN Rating Player',
+    });
+    assert.match(nanPlayerRes.analysisMarkdown, /Avg Rating --/);
+    assert.match(nanPlayerRes.analysisMarkdown, /Expires -- \(4m left\)/);
+  });
 });
