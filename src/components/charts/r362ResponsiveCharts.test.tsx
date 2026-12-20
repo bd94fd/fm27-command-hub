@@ -394,3 +394,60 @@ test('R476: PlayerProgressionSparkline renders 1:1 ResponsiveChartFrame SVG with
     'expected normalized ISO date in selected point summary',
   );
 });
+
+test('R592: MatchXgMomentumChart handles mixed cup/friendly/league matches, draws, losses, missing xG, and controlled scope/season', () => {
+  const mixedMatches: MatchLogEntry[] = [
+    makeMatch({
+      id: 'm-league-w',
+      date: '2026-09-12',
+      competition: 'Premier League',
+      opponent: 'Chelsea',
+      result: 'W',
+      score: '2-0',
+      xGFor: 2.4,
+      xGAgainst: 0.6,
+    }),
+    makeMatch({
+      id: 'm-cup-d',
+      date: '2026-10-02',
+      competition: 'FA Cup',
+      opponent: 'Leeds',
+      venue: 'A',
+      result: 'D',
+      score: '1-1',
+      xGFor: 1.3,
+      xGAgainst: 1.1,
+    }),
+    makeMatch({
+      id: 'm-friendly-l',
+      date: '2026-08-05',
+      competition: 'Friendly',
+      opponent: 'Celtic',
+      venue: 'A',
+      result: 'L',
+      score: '0-2',
+      xGFor: undefined as unknown as number,
+      xGAgainst: undefined as unknown as number,
+    }),
+  ];
+
+  const allHtml = renderToStaticMarkup(
+    React.createElement(MatchXgMomentumChart, {
+      matches: mixedMatches,
+      saveDate: '2026-10-19',
+      controlledSeason: 'ALL',
+      controlledScope: 'all',
+      hideRankedListToggle: true,
+    }),
+  );
+  assert.match(allHtml, /<svg/);
+  assert.doesNotMatch(allHtml, /Ranked list/i);
+
+  const emptyHtml = renderToStaticMarkup(
+    React.createElement(MatchXgMomentumChart, {
+      matches: [],
+      saveDate: '2026-10-19',
+    }),
+  );
+  assert.equal(emptyHtml, '');
+});

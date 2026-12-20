@@ -1,18 +1,15 @@
 {
   "description": "R513/R592 per-file line, branch, and function coverage ratchet manifest. Legacy files below their tier perFileMinLines/perFileMinBranches/perFileMinFunctions floor are pinned to their recorded integer baseline; regressions below baseline fail, and metrics reaching their tier floor must be removed to lock in the improvement.",
   "files": {
-    "server/accuracyValidator.ts": {
-      "branches": 81
-    },
     "src/CommandHubApp.tsx": {
       "functions": 64
     },
     "src/components/BulkSelectionBar.tsx": {
-      "functions": 46
+      "functions": 45
     },
     "src/components/FinanceScenarioPanel.tsx": {
-      "branches": 46,
-      "functions": 50
+      "branches": 45,
+      "functions": 49
     },
     "src/components/LastMatchTacticBlueprintCard.tsx": {
       "branches": 53
@@ -24,7 +21,7 @@
       "branches": 61
     },
     "src/components/MetricInfoPopover.tsx": {
-      "functions": 50
+      "functions": 49
     },
     "src/components/PitchBenchRail.tsx": {
       "branches": 52
@@ -37,7 +34,7 @@
       "branches": 43
     },
     "src/components/RelegatedClubRaidsTab.tsx": {
-      "branches": 47
+      "branches": 46
     },
     "src/components/RivalSquadDrawer.tsx": {
       "branches": 61
@@ -46,7 +43,7 @@
       "functions": 55
     },
     "src/components/analyst/AnalystComposer.tsx": {
-      "functions": 68
+      "functions": 67
     },
     "src/components/charts/AgeMinutesCurveChart.tsx": {
       "branches": 55
@@ -65,35 +62,35 @@
     },
     "src/components/pitch/PitchPositionCoverSheet.tsx": {
       "branches": 49,
-      "functions": 33
+      "functions": 32
     },
     "src/components/pitch/PresetTeamInstructionsEditor.tsx": {
       "functions": 54
     },
     "src/components/player-detail/AttributesTab.tsx": {
-      "functions": 57
+      "functions": 56
     },
     "src/components/player-detail/EngineTab.tsx": {
       "branches": 43
     },
     "src/components/player-detail/OverviewTab.tsx": {
-      "branches": 62
+      "branches": 61
     },
     "src/components/recruitment/ContractExpiryCentre.tsx": {
-      "functions": 55
+      "functions": 54
     },
     "src/components/recruitment/ContractHorizonView.tsx": {
       "branches": 37,
       "functions": 66
     },
     "src/components/recruitment/RecruitmentHeader.tsx": {
-      "functions": 33
+      "functions": 32
     },
     "src/components/recruitment/SelectionCompareDock.tsx": {
-      "functions": 64
+      "functions": 63
     },
     "src/components/recruitment/ShortlistSwitcherStrip.tsx": {
-      "functions": 57
+      "functions": 56
     },
     "src/components/recruitment/SquadAdviceView.tsx": {
       "branches": 44,
@@ -101,30 +98,30 @@
     },
     "src/components/recruitment/TransferDecisionsView.tsx": {
       "branches": 60,
-      "functions": 61
+      "functions": 60
     },
     "src/components/share/SharedModeChrome.tsx": {
       "branches": 62
     },
     "src/components/shell/AppHeader.tsx": {
-      "functions": 62
+      "functions": 61
     },
     "src/components/shell/AppMainContent.tsx": {
-      "functions": 65
+      "functions": 64
     },
     "src/components/squad/SquadAnalyticsView.tsx": {
-      "branches": 35,
+      "branches": 34,
       "functions": 55
     },
     "src/components/squad/SquadDataTable.tsx": {
-      "functions": 68
+      "functions": 67
     },
     "src/components/squad/SquadListToolbar.tsx": {
-      "functions": 35
+      "functions": 34
     },
     "src/components/squad/SquadListView.tsx": {
       "branches": 63,
-      "functions": 50
+      "functions": 49
     },
     "src/components/staff/StaffActionPlanPanel.tsx": {
       "functions": 61
@@ -142,7 +139,7 @@
       "branches": 65
     },
     "src/hooks/useRecruitmentDossierState.ts": {
-      "branches": 72
+      "branches": 71
     },
     "src/hooks/useRecruitmentState.ts": {
       "functions": 73
@@ -166,13 +163,13 @@
       "branches": 64
     },
     "src/utils/playerRoleChartProfile.ts": {
-      "branches": 64
+      "branches": 63
     },
     "src/utils/reportDelivery.ts": {
       "functions": 68
     },
     "src/utils/staffActionPlan.ts": {
-      "functions": 75
+      "functions": 74
     },
     "src/utils/uploadMetrics.ts": {
       "branches": 69

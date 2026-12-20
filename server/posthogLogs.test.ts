@@ -175,4 +175,16 @@ describe('posthogLogs', () => {
       },
     ]);
   });
+
+  test('emitPostHogLog builds the default OTLP provider when createProvider is not overridden', async () => {
+    configurePostHogLogsForTests({
+      env: {
+        POSTHOG_API_KEY: 'phc_default_provider_key',
+        POSTHOG_HOST: 'http://127.0.0.1:1///',
+        NODE_ENV: '   ',
+      },
+    });
+    assert.doesNotThrow(() => emitPostHogLog('info', 'Default provider smoke check'));
+    await assert.doesNotReject(() => shutdownPostHogLogs(50));
+  });
 });

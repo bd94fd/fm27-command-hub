@@ -305,4 +305,47 @@ describe('server error reporting', () => {
       console.error = originalConsoleError;
     }
   });
+
+  it('generates a client requestId when omitted and normalizes empty Sentry error fields without stack', () => {
+    const clientEvent = buildClientErrorEvent({
+      scope: 'Hub',
+      route: '/hub',
+      error: { name: 'Error', message: 'client issue' },
+    });
+    assert.match(clientEvent.requestId, /^[0-9a-f-]{36}$/i);
+
+    const captured: unknown[] = [];
+    const originalConsoleError = console.error;
+    console.error = () => {};
+    try {
+      logServerError(
+        {
+          type: 'server',
+          requestId: 'req-empty-err',
+          createdAtIso: new Date().toISOString(),
+          appVersion: '1.0.0',
+          method: 'POST',
+          path: '/api/fm27/boom',
+          status: 500,
+          error: { name: '', message: '' },
+        },
+        {
+          sentryRuntime: {
+            enabled: true,
+            captureException: (error: unknown) => {
+              captured.push(error);
+            },
+          },
+        },
+      );
+    } finally {
+      console.error = originalConsoleError;
+    }
+
+    assert.equal(captured.length, 1);
+    const err = captured[0] as Error;
+    assert.equal(err.name, 'Error');
+    assert.equal(err.message, 'Server error.');
+    assert.equal(err.stack, undefined);
+  });
 });

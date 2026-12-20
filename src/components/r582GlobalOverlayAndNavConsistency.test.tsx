@@ -45,8 +45,17 @@ import {
 } from '../utils/navigationUrl';
 import type { ShortlistAgentQuote } from '../utils/shortlistAgentQuotes';
 import { buildCommandPaletteNavItems, CommandPaletteModal } from './CommandPaletteModal';
+import { BackupRestoreConfirmModal } from './BackupRestoreConfirmModal';
+import { HeadToHeadPanel } from './HeadToHeadPanel';
+import { PlayerQuickActionBar } from './PlayerModalMobileStrip';
 import { ScoutTargetDetailModal } from './ScoutTargetDetailModal';
 import { SquadAnalyticsTable } from './SquadAnalyticsTable';
+import { buildHeadToHeadComparison } from '../utils/headToHeadComparison';
+import {
+  createSnapshotHistoryStorageAdapter,
+  DEMO_SNAPSHOT_HISTORY_STORAGE_KEY,
+} from '../services/snapshotHistoryStorage';
+import type { PendingBackupRestore } from '../hooks/useBackupTransfer';
 
 const ROOT = process.cwd();
 const readSrc = (relPath: string) => fs.readFileSync(path.join(ROOT, relPath), 'utf8');
@@ -344,6 +353,168 @@ describe('R582: Command Palette scout targets & typed sub-tab routing', () => {
     fireEvent.click(screen.getByText(/4-3-3/));
     assert.deepEqual(navCalls, [{ tab: 'tactics', panel: 'pitch' }]);
     assert.equal(closedCount, 2);
+
+    // R592: hover & keyboard navigation + squad player click headroom
+    fireEvent.change(searchInput, { target: { value: '' } });
+    const options = screen.getAllByRole('option');
+    assert.ok(options.length >= 2);
+    fireEvent.mouseEnter(options[1]);
+    fireEvent.keyDown(searchInput, { key: 'ArrowDown' });
+    fireEvent.keyDown(searchInput, { key: 'ArrowUp' });
+    fireEvent.keyDown(searchInput, { key: 'Enter' });
+    assert.ok(closedCount >= 3);
+  });
+
+  test('R592: HeadToHeadPanel, PlayerQuickActionBar, BackupRestoreConfirmModal, and snapshotHistoryStorage interactive & edge-case headroom', async () => {
+    const squad = makeComponentSquad();
+
+    // 1. HeadToHeadPanel: clicking "Why" expands edge breakdown
+    const h2hModel = buildHeadToHeadComparison(squad[0], squad[1], '£');
+    const h2hView = render(<HeadToHeadPanel model={h2hModel} />);
+    const whyBtn = h2hView.getByRole('button', { name: /Why/i });
+    assert.equal(whyBtn.getAttribute('aria-expanded'), 'false');
+    fireEvent.click(whyBtn);
+    assert.equal(whyBtn.getAttribute('aria-expanded'), 'true');
+    h2hView.unmount();
+
+    // 2. PlayerQuickActionBar: Find Similar button & shortlist select change
+    let similarClicked = 0;
+    let selectedList = 'sl-1';
+    const stripView = render(
+      <CompareTrayProvider>
+        <PlayerQuickActionBar
+          player={squad[0]}
+          isManagedClubPlayer={false}
+          isTracked={false}
+          shortlists={[
+            {
+              id: 'sl-1',
+              name: 'Main Targets',
+              description: '',
+              createdAt: '2026-10-01T00:00:00.000Z',
+              playerIds: [],
+            },
+            {
+              id: 'sl-2',
+              name: 'Loan Watch',
+              description: '',
+              createdAt: '2026-10-01T00:00:00.000Z',
+              playerIds: [],
+            },
+          ]}
+          selectedShortlistId={selectedList}
+          onSelectShortlistId={(id) => {
+            selectedList = id;
+          }}
+          exportFeedback={null}
+          shortlistFeedback={null}
+          onExportPng={() => {}}
+          onFindSimilar={() => {
+            similarClicked += 1;
+          }}
+          onAddRecruitment={() => {}}
+          onShortlistAdd={() => {}}
+        />
+      </CompareTrayProvider>,
+    );
+    fireEvent.click(stripView.getByRole('button', { name: /Find Similar/i }));
+    fireEvent.change(stripView.getByLabelText('Select shortlist'), { target: { value: 'sl-2' } });
+    assert.equal(similarClicked, 1);
+    assert.equal(selectedList, 'sl-2');
+    stripView.unmount();
+
+    // 3. BackupRestoreConfirmModal: backdrop click & Tab key handler
+    let cancelCount = 0;
+    const pending: PendingBackupRestore = {
+      backup: {
+        state: {
+          version: 1,
+          lastSyncedAt: '2027-03-02T12:00:00.000Z',
+          saveDate: '02/03/2027',
+          nextFixture: 'Bayern',
+          leagueStandingSub: '#1',
+          wageSpend: '£2.1M',
+          balance: '£64.0M',
+          clubName: 'Dortmund',
+          players: [],
+          matches: [],
+          hydratedFmSave: null,
+        },
+        trackedScoutTargets: [],
+        saveHistory: [],
+      },
+      currentSummary: {
+        clubName: 'Arsenal',
+        saveDate: '14 Oct 2026',
+        playerCount: 25,
+        matchCount: 10,
+        trackedTargetsCount: 3,
+        saveHistoryCount: 2,
+      },
+      incomingSummary: {
+        clubName: 'Dortmund',
+        saveDate: '02 Mar 2027',
+        playerCount: 28,
+        matchCount: 20,
+        trackedTargetsCount: 5,
+        saveHistoryCount: 4,
+      },
+    };
+    const modalView = render(
+      <BackupRestoreConfirmModal
+        pending={pending}
+        isRestoring={false}
+        isExporting={false}
+        onConfirm={() => {}}
+        onExportFirst={() => {}}
+        onCancel={() => {
+          cancelCount += 1;
+        }}
+      />,
+    );
+    const dialog = modalView.getByRole('dialog');
+    fireEvent.keyDown(dialog, { key: 'Tab' });
+    fireEvent.click(dialog.parentElement as HTMLElement);
+    assert.equal(cancelCount, 1);
+    modalView.unmount();
+
+    // 4. snapshotHistoryStorage: null storage fallback, non-array/bad JSON, and throwing setItem
+    const fallbackAdapter = createSnapshotHistoryStorageAdapter({
+      isDemoMode: true,
+      storage: null,
+    });
+    assert.deepEqual(await fallbackAdapter.listSaveHistoryPoints(), []);
+
+    const customStorage = createMemoryStorage();
+    customStorage.setItem(DEMO_SNAPSHOT_HISTORY_STORAGE_KEY, '{"not":"array"}');
+    const badJsonAdapter = createSnapshotHistoryStorageAdapter({
+      isDemoMode: true,
+      storage: customStorage,
+    });
+    assert.deepEqual(await badJsonAdapter.listSaveHistoryPoints(), []);
+    customStorage.setItem(DEMO_SNAPSHOT_HISTORY_STORAGE_KEY, '{broken');
+    assert.deepEqual(await badJsonAdapter.listSaveHistoryPoints(), []);
+
+    const throwingStorage = {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error('quota');
+      },
+      removeItem: () => {},
+    };
+    const throwingAdapter = createSnapshotHistoryStorageAdapter({
+      isDemoMode: true,
+      storage: throwingStorage,
+    });
+    const ok = await throwingAdapter.putSaveHistoryPoint({
+      cacheKey: 'k1',
+      saveName: 'arsenal.fm',
+      clubName: 'Arsenal',
+      inGameDate: '01/10/2026',
+      capturedAt: '2026-10-01T10:00:00.000Z',
+      players: [],
+    });
+    assert.equal(ok, false);
   });
 
   test('useAppNavigation emits monotonic recruitmentPanelRequest and squadPanelRequest on explicit sub-tab navigation', () => {

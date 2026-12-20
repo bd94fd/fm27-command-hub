@@ -128,4 +128,32 @@ describe('LastMatchTacticBlueprintCard mobile touch target ergonomics (R533)', (
       assert.ok(candBtn.className.includes('desktop-shell:min-h-0'));
     }
   });
+
+  test('R592: exercises audit callback, role candidate selection, and role select change handlers', () => {
+    const prompts: string[] = [];
+    render(
+      <LastMatchTacticBlueprintCard
+        defaultBlueprint={makeBlueprintWithCandidates()}
+        players={[]}
+        onAskAnalyst={(prompt) => prompts.push(prompt)}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Audit Tactic in Analyst/i }));
+    assert.equal(prompts.length, 1);
+    assert.match(prompts[0], /4-3-3 High Press/);
+
+    fireEvent.click(screen.getByRole('button', { name: /Viktor Gyokeres/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Poacher/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Channel Forward/i }));
+
+    const ipSelect = screen.getByLabelText(
+      'Select In-Possession role for Viktor Gyokeres',
+    ) as HTMLSelectElement;
+    const oopSelect = screen.getByLabelText(
+      'Select Out-of-Possession role for Viktor Gyokeres',
+    ) as HTMLSelectElement;
+    fireEvent.change(ipSelect, { target: { value: 'Poacher' } });
+    fireEvent.change(oopSelect, { target: { value: 'Channel Forward' } });
+  });
 });

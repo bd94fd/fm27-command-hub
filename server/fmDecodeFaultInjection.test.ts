@@ -1956,5 +1956,47 @@ describe('server/routes/fmDecodeRoutes fault injection & recovery', () => {
         }
       }
     });
+
+    it('R592: acquireUploadFileHandle and closeUploadHandle swallow handle open/close rejections safely', async () => {
+      let resolveOpen!: (fh: fs.promises.FileHandle) => void;
+      const closingEntry: PendingUploadEntry = {
+        filePath: '/tmp/fake-closing.fm',
+        fileHandle: null,
+        fileHandleOpening: null,
+        inFlightWrites: 0,
+        closing: false,
+        closePromise: null,
+        writeDrainResolvers: [],
+        bytesReceived: 0,
+        coveredRanges: [],
+        clientIp: '127.0.0.1',
+        createdAt: Date.now(),
+        lastActivityAt: Date.now(),
+      };
+      const acquirePromise = acquireUploadFileHandle(
+        closingEntry,
+        (() =>
+          new Promise<fs.promises.FileHandle>((resolve) => {
+            resolveOpen = resolve;
+          })) as unknown as typeof fs.promises.open,
+      );
+      closingEntry.closing = true;
+      resolveOpen({
+        close: () => Promise.reject(new Error('close failed while closing')),
+      } as unknown as fs.promises.FileHandle);
+      assert.equal(await acquirePromise, null);
+
+      const rejectingOpenAndCloseEntry: PendingUploadEntry = {
+        ...closingEntry,
+        closing: false,
+        closePromise: null,
+        fileHandleOpening: Promise.reject(new Error('open failed')),
+        fileHandle: {
+          close: () => Promise.reject(new Error('close failed')),
+        } as unknown as fs.promises.FileHandle,
+      };
+      await assert.doesNotReject(() => closeUploadHandle(rejectingOpenAndCloseEntry));
+      assert.equal(rejectingOpenAndCloseEntry.fileHandle, null);
+    });
   });
 });

@@ -694,6 +694,94 @@ describe('R380: DOM integration for bottom docks, sticky VS header, and DataTabl
     squadView.unmount();
     assert.equal(harness.animationFrame.pendingCount(), 0);
   });
+
+  test('R592: BulkSelectionBar ResizeObserver schedules rAF and cancels pending frame on unmount; PwaStatusBanners renders storage warning, cleared-storage conflict, and offline variants', () => {
+    const barView = render(
+      <BulkSelectionBar selectedCount={2} onClear={() => {}} hasCompareDock={false} />,
+    );
+    const bar = barView.container.querySelector(
+      '[data-testid="bulk-selection-bar"]',
+    ) as HTMLElement;
+    assert.ok(bar);
+    mockElementRect(bar, { top: 640, bottom: 700, height: 60 });
+    harness.resizeObserver.trigger(bar);
+    // Second trigger while a frame is already queued exercises the frameId !== null guard
+    harness.resizeObserver.trigger(bar);
+    act(() => {
+      harness.animationFrame.flush();
+    });
+    harness.resizeObserver.trigger(bar);
+    barView.unmount();
+
+    let exported = 0;
+    let dismissedWarning = 0;
+    let loadedLatest = 0;
+    let keptLocal = 0;
+
+    const bannerView = render(
+      <PwaStatusBanners
+        isOnline={false}
+        clubName="Arsenal"
+        hasLoadedSave={false}
+        showUpdateBanner={false}
+        onApplyUpdate={() => {}}
+        onDismissUpdate={() => {}}
+        showInstallBanner={false}
+        canPromptInstall={false}
+        isIosSafari={false}
+        onPromptInstall={() => {}}
+        onDismissInstall={() => {}}
+        showCrossTabConflict
+        crossTabConflictReason="storage_cleared"
+        onLoadLatestTabState={() => {
+          loadedLatest += 1;
+        }}
+        onKeepLocalTabState={() => {
+          keptLocal += 1;
+        }}
+        showStorageWarning
+        onExportBackup={() => {
+          exported += 1;
+        }}
+        onDismissStorageWarning={() => {
+          dismissedWarning += 1;
+        }}
+      />,
+    );
+
+    assert.ok(bannerView.container.querySelector('[data-testid="cross-tab-conflict-banner"]'));
+    assert.ok(bannerView.container.querySelector('[data-testid="storage-warning-banner"]'));
+    assert.match(bannerView.container.textContent ?? '', /saved data was cleared in another tab/);
+    assert.match(bannerView.container.textContent ?? '', /no internet connection detected/);
+
+    fireEvent.click(bannerView.getByRole('button', { name: 'Load Latest' }));
+    fireEvent.click(bannerView.getByRole('button', { name: 'Keep Local' }));
+    fireEvent.click(bannerView.getByRole('button', { name: 'Export Backup' }));
+    fireEvent.click(bannerView.getByRole('button', { name: 'Dismiss warning banner' }));
+    assert.equal(loadedLatest, 1);
+    assert.equal(keptLocal, 1);
+    assert.equal(exported, 1);
+    assert.equal(dismissedWarning, 1);
+
+    // Offline with loaded save + saveDate
+    bannerView.rerender(
+      <PwaStatusBanners
+        isOnline={false}
+        clubName="Arsenal"
+        hasLoadedSave
+        saveDate="15/10/2026"
+        showUpdateBanner={false}
+        onApplyUpdate={() => {}}
+        onDismissUpdate={() => {}}
+        showInstallBanner={false}
+        canPromptInstall={false}
+        isIosSafari={false}
+        onPromptInstall={() => {}}
+        onDismissInstall={() => {}}
+      />,
+    );
+    assert.match(bannerView.container.textContent ?? '', /last updated in game on 15\/10\/2026/);
+  });
 });
 
 describe('R380: static CSS and CommandHubApp root variable contracts', () => {

@@ -812,3 +812,65 @@ test('R407: buildDeepJourneyReport formats squad wage deltas and contract change
     assert.equal(combined.includes('£'), false, `Expected zero £ in ${symbol} journey report`);
   }
 });
+
+test('R592: diffSaveHistoryPoints sorts multi-player departures, arrivals, value movers, and contract changes', () => {
+  const prev = snap({
+    cacheKey: 'sort-prev',
+    inGameDate: '01/09/2027',
+    capturedAt: '2027-09-01T10:00:00.000Z',
+    players: [
+      player({
+        uid: 1,
+        name: 'Stay A',
+        ability: 3.0,
+        wagePw: 2000,
+        expires: '30/06/2028',
+        marketValue: 1_000_000,
+      }),
+      player({
+        uid: 2,
+        name: 'Stay B',
+        ability: 3.5,
+        wagePw: 3000,
+        expires: '30/06/2028',
+        marketValue: 2_000_000,
+      }),
+      player({ uid: 3, name: 'Left High', ability: 4.0, wagePw: 5000 }),
+      player({ uid: 4, name: 'Left Low', ability: 2.5, wagePw: 1500 }),
+    ],
+  });
+  const curr = snap({
+    cacheKey: 'sort-curr',
+    inGameDate: '01/12/2027',
+    capturedAt: '2027-12-01T10:00:00.000Z',
+    players: [
+      player({
+        uid: 1,
+        name: 'Stay A',
+        ability: 3.5,
+        wagePw: 4000,
+        expires: '30/06/2030',
+        marketValue: 2_500_000,
+      }),
+      player({
+        uid: 2,
+        name: 'Stay B',
+        ability: 3.0,
+        wagePw: 6000,
+        expires: '30/06/2031',
+        marketValue: 3_000_000,
+      }),
+      player({ uid: 5, name: 'Arrived High', age: 17, ability: 4.5, potential: 5.0, wagePw: 7000 }),
+      player({ uid: 6, name: 'Arrived Low', age: 21, ability: 2.5, potential: 3.0, wagePw: 1200 }),
+    ],
+  });
+
+  const diff = diffSaveHistoryPoints(prev, curr);
+  assert.equal(diff.departed.length, 2);
+  assert.equal(diff.newgens.length, 2);
+  assert.equal(diff.contractChanges.length, 2);
+  assert.equal(diff.valueChanges.length, 2);
+  assert.equal(diff.departed[0].name, 'Left High');
+  assert.equal(diff.newgens[0].name, 'Arrived High');
+  assert.equal(diff.contractChanges[0].name, 'Stay B');
+});

@@ -678,3 +678,85 @@ test('R524: normalizeStandingRows joins clubSummaries financial metrics and buil
   );
   assert.doesNotMatch(drawerSrc, /\bcurrent_ability\b|\bpotential_ability\b/);
 });
+
+test('R592: selectCohortPlayers handles empty/trial pools, youth-only fallbacks, and GK promotion in >11 ranked squads', () => {
+  assert.deepEqual(selectCohortPlayers([], 'firstTeam'), []);
+  assert.deepEqual(
+    selectCohortPlayers(
+      [makePlayer({ id: 'trial-1', name: 'Trialist', position: 'MC', onTrial: true })],
+      'firstTeam',
+    ),
+    [],
+  );
+
+  // Youth-only fallback when no squadUnit metadata is present
+  const youthOnly = [
+    makePlayer({
+      id: 'y1',
+      name: 'Youth A',
+      position: 'MC',
+      squadUnit: undefined,
+      status: 'Youth',
+    }),
+    makePlayer({
+      id: 'y2',
+      name: 'Youth B',
+      position: 'MC',
+      squadUnit: undefined,
+      status: 'Youth',
+    }),
+  ];
+  assert.equal(selectCohortPlayers(youthOnly, 'firstTeam').length, 2);
+
+  // Ranked >11 players where top 11 are outfielders promotes best GK into XI
+  const outfielders = Array.from({ length: 11 }, (_, idx) =>
+    makePlayer({
+      id: `out-${idx}`,
+      name: `Outfield ${String(idx).padStart(2, '0')}`,
+      position: 'MC',
+      status: 'Starter',
+      minutes: 900 + idx * 10,
+      ability: 3.5,
+    }),
+  );
+  const gk = makePlayer({
+    id: 'gk-low',
+    name: 'Reserve Keeper',
+    position: 'GK',
+    status: 'Rotation',
+    minutes: 90,
+    ability: 3.0,
+  });
+  const xiWithPromotedGk = selectCohortPlayers(
+    [...outfielders, gk],
+    'startingXI',
+    new Set(['missing-id']),
+  );
+  assert.equal(xiWithPromotedGk.length, 11);
+  assert.equal(xiWithPromotedGk[0].id, 'gk-low');
+
+  // Non-finite minutes/ability tie-breaking falls back cleanly to name order
+  const tiePlayers = [
+    makePlayer({
+      id: 't-b',
+      name: 'Zed Player',
+      position: 'MC',
+      status: 'Rotation',
+      minutes: Number.NaN,
+      ability: Number.NaN,
+    }),
+    makePlayer({
+      id: 't-a',
+      name: 'Alpha Player',
+      position: 'MC',
+      status: 'Rotation',
+      minutes: Number.NaN,
+      ability: Number.NaN,
+    }),
+  ];
+  const sortedTie = selectCohortPlayers(tiePlayers, 'startingXI');
+  assert.deepEqual(
+    sortedTie.map((p) => p.id),
+    ['t-a', 't-b'],
+  );
+});

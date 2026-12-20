@@ -580,3 +580,34 @@ test('R554: eliminates Counter-Attack false positives, catches PA -10 leaks, avo
   assert.equal(emptySaveNoCurrency.pass, true);
   assert.equal(emptySaveNoCurrency.score, 1);
 });
+
+test('R592: attachServerAccuracyWarnings handles empty payloads, non-object updates, unnamed retired oopRole, and requestId metadata', () => {
+  assert.deepEqual(
+    attachServerAccuracyWarnings(
+      { score: '2-0', ipRole: 'Inside Forward' },
+      { route: '/api/fm27/tactical-chat' },
+    ),
+    [],
+  );
+
+  const logged: string[] = [];
+  const originalWarn = console.warn;
+  console.warn = (...args: unknown[]) => {
+    logged.push(args.map(String).join(' '));
+  };
+  try {
+    const structuredOnlyPayload: Record<string, unknown> = {
+      playerUpdates: [null, { name: '   ', oopRole: 'Mezzala' }],
+    };
+    const warnings = attachServerAccuracyWarnings(structuredOnlyPayload, {
+      route: '/api/fm27/tactical-chat',
+      requestId: 'req-r592-acc',
+    });
+    assert.equal(warnings.length, 1);
+    assert.ok(warnings[0].includes('for player used retired FM24 role "Mezzala"'));
+    assert.deepEqual(structuredOnlyPayload.accuracyWarnings, warnings);
+    assert.ok(logged.some((line) => line.includes('"requestId":"req-r592-acc"')));
+  } finally {
+    console.warn = originalWarn;
+  }
+});

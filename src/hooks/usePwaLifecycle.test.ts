@@ -546,3 +546,37 @@ test('R495: usePwaLifecycle emits allow-listed PWA install lifecycle telemetry a
   });
   assert.equal(captured.length, 4);
 });
+
+test('R592: usePwaLifecycle handles empty UA, open-fm launch params, standalone navigator flag, and storage read errors', (t) => {
+  assert.equal(isIosSafariUserAgent(''), false);
+  assert.deepEqual(parsePwaLaunchParams('?action=open-fm'), {
+    initialTab: 'sync',
+    shouldPromptSync: false,
+    isFileOpenAction: true,
+  });
+  assert.deepEqual(parsePwaLaunchParams('?tab=unknown-tab'), {
+    initialTab: null,
+    shouldPromptSync: false,
+    isFileOpenAction: false,
+  });
+
+  const env = createDomTestEnv({ onLine: false });
+  t.after(env.cleanup);
+  Object.defineProperty(env.window.navigator, 'standalone', {
+    configurable: true,
+    value: true,
+  });
+  Object.defineProperty(env.window.localStorage, 'getItem', {
+    configurable: true,
+    value: () => {
+      throw new Error('storage blocked');
+    },
+  });
+
+  const { result, unmount } = renderHook(() => usePwaLifecycle({ isBusy: true }), { env });
+  t.after(unmount);
+
+  assert.equal(result.current.isOnline, false);
+  assert.equal(result.current.isInstalled, true);
+  assert.equal(result.current.showInstallBanner, false);
+});
