@@ -206,7 +206,7 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
             <svg
               viewBox={`0 0 ${SVG_WIDTH} ${SVG_HEIGHT}`}
               className="w-full h-auto block select-none"
-              role="img"
+              role="group"
               aria-label={`Squad Influence vs Personality scatter map plotting ${data.points.length} players with ${data.goodMentorCount} in Good Mentors zone and ${data.highInfluenceRiskCount} in High-Influence Risk zone`}
             >
               {/* Top-Right Quadrant: Good Mentors (Emerald tint) */}
@@ -394,7 +394,7 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
                     tabIndex={0}
                     data-player-dot={pt.playerId}
                     data-dimmed={isDimmed ? 'true' : 'false'}
-                    aria-label={`${pt.name} (${pt.position}, ${pt.age}y): ${pt.personality}, Influence ${pt.influence}, Determination ${pt.determination ?? MISSING_VALUE}, Leadership ${pt.leadership ?? MISSING_VALUE}`}
+                    aria-label={`${pt.name} (${pt.age}y), ${pt.position}: ${pt.personality}, Influence ${pt.influence}, Determination ${pt.determination ?? MISSING_VALUE}, Leadership ${pt.leadership ?? MISSING_VALUE}`}
                     onClick={() => setInspectedPlayerId(pt.playerId)}
                     onMouseEnter={() => setInspectedPlayerId(pt.playerId)}
                     onFocus={() => setInspectedPlayerId(pt.playerId)}
@@ -435,7 +435,7 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
                         textAnchor={labelAnchor}
                         className="fill-slate-900 dark:fill-slate-100 text-xs font-semibold pointer-events-none"
                       >
-                        {pt.name} ({pt.age}y)
+                        {`${pt.name} (${pt.age}y)`}
                       </text>
                     )}
                   </g>

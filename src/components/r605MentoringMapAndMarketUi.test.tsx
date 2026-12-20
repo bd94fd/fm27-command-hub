@@ -439,4 +439,44 @@ describe('R605: Influence vs Personality Map & Sign a Mentor UI', () => {
     assert.equal(tracked.length, 1);
     assert.equal(tracked[0]?.name, 'Threaded Mentor');
   });
+
+  test('Influence Map SVG avoids nested-interactive and keeps player dot visible text inside aria-label (WCAG 2.5.3)', () => {
+    const squad = makeTestSquad();
+    const { container } = render(
+      <CurrencyProvider currencySymbol="£">
+        <WorkspaceSessionProvider clubKey="club:test-fc" isDemoMode={false} sessionResetNonce={0}>
+          <MentoringOptimizerCard
+            players={squad}
+            recruitmentTargets={[]}
+            finances={SAMPLE_FINANCES}
+            trackedTargets={[]}
+          />
+        </WorkspaceSessionProvider>
+      </CurrencyProvider>,
+    );
+
+    // Interactive SVG must not use role="img" with focusable descendants
+    const imgSvgsWithFocusable = Array.from(container.querySelectorAll('svg[role="img"]')).filter(
+      (svg) => svg.querySelector('[tabindex], [role="button"], button') !== null,
+    );
+    assert.equal(imgSvgsWithFocusable.length, 0);
+
+    // Every player dot with a visible inline <text> label must include that text in its aria-label
+    const dots = Array.from(container.querySelectorAll('[data-player-dot]'));
+    assert.ok(dots.length >= 1);
+    let checkedLabels = 0;
+    for (const dot of dots) {
+      const textEl = dot.querySelector('text');
+      if (!textEl) continue;
+      const visible = (textEl.textContent ?? '').trim();
+      const ariaLabel = dot.getAttribute('aria-label') ?? '';
+      assert.ok(visible.length > 0);
+      assert.ok(
+        ariaLabel.includes(visible),
+        `Expected aria-label "${ariaLabel}" to include visible label "${visible}"`,
+      );
+      checkedLabels += 1;
+    }
+    assert.ok(checkedLabels >= 1);
+  });
 });
