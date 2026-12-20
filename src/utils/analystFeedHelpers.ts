@@ -52,6 +52,17 @@ export function shouldShowTurnFollowUps(
 }
 
 /**
+ * Strips inline citations and any existing leading numeric list prefix
+ * (e.g. `1. `, `2) `) from an Immediate In-Game Action item so rendered `<ol>`
+ * lists and copied numbered lists never double-number (`1. 1. ...`).
+ */
+export function normalizeImmediateClickText(clickItem: string): string {
+  return stripInlineCitations(clickItem)
+    .replace(/^\s*\d+[.)]\s+/, '')
+    .trim();
+}
+
+/**
  * Produces a concise plain-text preview for a collapsed Analyst reply by
  * stripping markdown syntax and truncating cleanly at a word boundary.
  */
@@ -64,12 +75,16 @@ export function buildCollapsedTurnPreview(turn: ChatTurnPayload, maxChars = 140)
   }
 
   const cleaned = raw
+    .replace(/^\s*`{3,}[^\n`]*$/gm, ' ')
+    .replace(/^\s*\|?(?:\s*:?-{1,}:?\s*\|)+\s*:?-{1,}:?\s*\|?\s*$/gm, ' ')
+    .replace(/^\s*(?:>\s*)+/gm, '')
     .replace(/^\s*[-*_]{3,}\s*$/gm, ' ')
     .replace(/^\s*#{1,6}\s+/gm, '')
     .replace(/^\s*(?:[-*•]|\d+[.)])\s+/gm, '')
+    .replace(/\|/g, ' ')
     .replace(/\*\*\*(.+?)\*\*\*/g, '$1')
     .replace(/\*\*(.+?)\*\*/g, '$1')
-    .replace(/\*(.+?)\*/g, '$1')
+    .replace(/(?<![\p{L}\p{N}*])\*(?!\s)([^*\n]+?)(?<!\s)\*(?![\p{L}\p{N}*])/gu, '$1')
     .replace(/`([^`]+)`/g, '$1')
     .replace(/\s+/g, ' ')
     .trim();

@@ -26,15 +26,31 @@ const MULTI_PART_SECTION_PREFIX = 'Hub|Squad|Staff|Transfers|Matches|Tactics & C
 
 const SINGLE_INLINE_CITATION_SOURCE = `\\[(?:(?:${MULTI_PART_SECTION_PREFIX})[ \\t]*·[ \\t]*[^\\]\\n\\s][^\\]\\n]{0,59}|Knowledge Base(?:[ \\t]*·[ \\t]*[^\\]\\n\\s][^\\]\\n]{0,59})?)\\](?!\\()`;
 
+const EMPHASIZED_SINGLE_CITATION_SOURCE = `(?:\\*\\*\\*[ \\t]*${SINGLE_INLINE_CITATION_SOURCE}[ \\t]*\\*\\*\\*|\\*\\*[ \\t]*${SINGLE_INLINE_CITATION_SOURCE}[ \\t]*\\*\\*|\\*[ \\t]*${SINGLE_INLINE_CITATION_SOURCE}[ \\t]*\\*|${SINGLE_INLINE_CITATION_SOURCE})`;
+
 const INLINE_CITATION_PATTERN = new RegExp(
   `\\[((?:(?:${MULTI_PART_SECTION_PREFIX})[ \\t]*·[ \\t]*[^\\]\\n\\s][^\\]\\n]{0,59}|Knowledge Base(?:[ \\t]*·[ \\t]*[^\\]\\n\\s][^\\]\\n]{0,59})?))\\](?!\\()`,
   'g',
 );
 
-const PARENTHESIZED_CITATION_GROUP_PATTERN = new RegExp(
-  `\\([ \\t]*${SINGLE_INLINE_CITATION_SOURCE}(?:[ \\t]*(?:[,;/·&]|and)?[ \\t]*${SINGLE_INLINE_CITATION_SOURCE})*[ \\t]*\\)`,
+const PARENTHESIZED_CITATION_GROUP_SOURCE = `\\([ \\t]*${EMPHASIZED_SINGLE_CITATION_SOURCE}(?:[ \\t]*(?:[,;/·&]|and)?[ \\t]*${EMPHASIZED_SINGLE_CITATION_SOURCE})*[ \\t]*\\)`;
+
+const PARENTHESIZED_CITATION_GROUP_PATTERN = new RegExp(PARENTHESIZED_CITATION_GROUP_SOURCE, 'g');
+
+const EMPHASIZED_PARENTHESIZED_CITATION_PATTERN = new RegExp(
+  `(?:\\*\\*\\*[ \\t]*${PARENTHESIZED_CITATION_GROUP_SOURCE}[ \\t]*\\*\\*\\*|\\*\\*[ \\t]*${PARENTHESIZED_CITATION_GROUP_SOURCE}[ \\t]*\\*\\*|\\*[ \\t]*${PARENTHESIZED_CITATION_GROUP_SOURCE}[ \\t]*\\*)`,
   'g',
 );
+
+const PLAIN_CITATION_GROUP_SOURCE = `${SINGLE_INLINE_CITATION_SOURCE}(?:[ \\t]*(?:[,;/·&]|and)?[ \\t]*${SINGLE_INLINE_CITATION_SOURCE})*`;
+
+const EMPHASIZED_CITATION_GROUP_PATTERN = new RegExp(
+  `(?:\\*\\*\\*[ \\t]*${PLAIN_CITATION_GROUP_SOURCE}[ \\t]*\\*\\*\\*|\\*\\*[ \\t]*${PLAIN_CITATION_GROUP_SOURCE}[ \\t]*\\*\\*|\\*[ \\t]*${PLAIN_CITATION_GROUP_SOURCE}[ \\t]*\\*)`,
+  'g',
+);
+
+const CODE_FENCE_OPEN_PATTERN = /^`{3,}[^`]*$/;
+const CODE_FENCE_CLOSE_PATTERN = /^`{3,}$/;
 
 export function buildAnalystCitationPromptRules(): string {
   return `CITATION & GROUNDING LAW (MANDATORY):
@@ -79,14 +95,29 @@ export function extractInlineCitations(markdown?: string | null): string[] {
  */
 export function stripInlineCitations(markdown?: string | null): string {
   if (!markdown) return '';
+  let inCodeFence = false;
   return markdown
     .split('\n')
     .map((line) => {
+      const trimmed = line.trim();
+      if (!inCodeFence && CODE_FENCE_OPEN_PATTERN.test(trimmed)) {
+        inCodeFence = true;
+        return line.trimEnd();
+      }
+      if (inCodeFence) {
+        if (CODE_FENCE_CLOSE_PATTERN.test(trimmed)) {
+          inCodeFence = false;
+          return line.trimEnd();
+        }
+        return line;
+      }
       const indentMatch = line.match(/^[ \t]*/);
       const indent = indentMatch ? indentMatch[0] : '';
       const cleanedBody = line
         .slice(indent.length)
+        .replace(EMPHASIZED_PARENTHESIZED_CITATION_PATTERN, '')
         .replace(PARENTHESIZED_CITATION_GROUP_PATTERN, '')
+        .replace(EMPHASIZED_CITATION_GROUP_PATTERN, '')
         .replace(INLINE_CITATION_PATTERN, '')
         .replace(/\s+([.,;:!?)])/g, '$1')
         .replace(/\([ \t]+/g, '(')

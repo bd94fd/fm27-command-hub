@@ -305,4 +305,53 @@ describe('AnalystChatFeed accessibility and semantic list rendering (R320)', () 
 
     assert.equal(screen.queryByText(/Notice:/), null);
   });
+
+  test('R609: renders fenced code blocks as scrollable pre/code and formats inline markdown in Immediate In-Game Actions', () => {
+    const r609Turns: ChatTurnPayload[] = [
+      {
+        id: 'turn-r609',
+        role: 'assistant',
+        analysisMarkdown: [
+          'Compare 4* starter vs 3* backup before switching.',
+          '```text',
+          '      ST',
+          '  LW      RW',
+          '```',
+        ].join('\n'),
+        immediateClicks: [
+          '1. Set **Janssens** to `Tracking Winger` against *overlapping* full-backs [Matches · Last Match Blueprint]',
+        ],
+      },
+    ];
+
+    const { container } = render(
+      <AnalystChatFeed
+        turns={r609Turns}
+        isSending={false}
+        copiedId={null}
+        displayManagerLabel="Manager"
+        feedEndRef={createRef<HTMLDivElement>()}
+        onCopyTurn={() => {}}
+        onAsk={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+
+    const pre = container.querySelector('pre');
+    assert.ok(pre, 'expected fenced code block to render inside <pre>');
+    assert.match(pre.className, /overflow-x-auto/);
+    assert.match(pre.className, /font-mono/);
+    const code = pre.querySelector('code');
+    assert.equal(code?.textContent, '      ST\n  LW      RW');
+
+    const actionItem = container.querySelector('ol li');
+    assert.ok(actionItem, 'expected Immediate In-Game Actions list item');
+    assert.equal(actionItem.querySelector('strong')?.textContent, 'Janssens');
+    assert.equal(actionItem.querySelector('code')?.textContent, 'Tracking Winger');
+    assert.equal(actionItem.querySelector('em')?.textContent, 'overlapping');
+    assert.equal(
+      actionItem.textContent,
+      'Set Janssens to Tracking Winger against overlapping full-backs',
+    );
+  });
 });
