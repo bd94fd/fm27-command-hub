@@ -5,6 +5,7 @@ import {
   assemblePriorityBudgetedContext,
   buildConversationTranscript,
   buildLiveTacticalAnalystContext,
+  formatCompactPositionRatings,
   incrementPlayerApps,
   MAX_LIVE_ANALYST_CONTEXT_CHARS,
   type PriorityContextBlock,
@@ -5203,4 +5204,136 @@ test('R606: scrubRawCaPaTokens covers all canonical formats without over-redacti
     report.warnings.some((w) => w.includes('detected in history') && w.includes('PA -8.5')),
     `Expected history privacy warning, got: ${report.warnings.join(' | ')}`,
   );
+});
+
+test('R607: excludes trialists before 11-player XI threshold, suppresses all-1 PosFam, and preserves decoded.staff attributes via hydrateStaff', () => {
+  const makePlayer = (overrides: Partial<PlayerRecord>): PlayerRecord => ({
+    ...samplePlayers[0],
+    ...overrides,
+  });
+
+  // 1. formatCompactPositionRatings returns "" when every rating is <= 1
+  const allOneStriker = makePlayer({
+    id: 'all-one-st',
+    name: 'All One Striker',
+    position: 'ST',
+    positionRatings: { GK: 1, DL: 1, DC: 1, DR: 1, MC: 1, ST: 1 },
+  });
+  assert.equal(formatCompactPositionRatings(allOneStriker), '');
+
+  // 2. 10 active first-team players + 2 teamSlot=0 trialists + 1 eligible U21 striker => full 11-player XI
+  const tenFirstTeamPositions = ['GK', 'DR', 'DC', 'DC', 'DL', 'DM', 'MC', 'MC', 'AMR', 'AML'];
+  const squadWithTrialists: PlayerRecord[] = [
+    ...tenFirstTeamPositions.map((pos, idx) =>
+      makePlayer({
+        id: `ft-${idx}`,
+        uid: 9001 + idx,
+        name: `FT Player ${idx + 1}`,
+        position: pos,
+        positionRatings: { [pos]: 20 },
+        teamSlot: 0,
+        onTrial: false,
+      }),
+    ),
+    makePlayer({
+      id: 'trial-a',
+      uid: 9051,
+      name: 'Trialist Alpha',
+      position: 'ST',
+      positionRatings: { ST: 20 },
+      teamSlot: 0,
+      onTrial: true,
+    }),
+    makePlayer({
+      id: 'trial-b',
+      uid: 9052,
+      name: 'Trialist Beta',
+      position: 'MC',
+      positionRatings: { MC: 20 },
+      teamSlot: 0,
+      onTrial: true,
+    }),
+    makePlayer({
+      id: 'u21-st',
+      uid: 9061,
+      name: 'U21 Cover Striker',
+      position: 'ST',
+      positionRatings: { ST: 20 },
+      teamSlot: 1,
+      onTrial: false,
+    }),
+  ];
+
+  const ctx = buildLiveTacticalAnalystContext({
+    clubName: 'KVV Zelzate',
+    managerName: 'Boss',
+    saveDate: '15 Feb 2027',
+    nextFixture: 'vs Anderlecht',
+    leagueStandingSub: '#4 · 51 pts',
+    wageSpend: '£20,000/wk',
+    balance: '£1,200,000',
+    players: squadWithTrialists,
+    matches: [],
+    staff: [],
+    activeShape: '4-3-3 DM Wide',
+    hydratedFmSave: {
+      decodedPayload: {
+        meta: {
+          clubName: 'KVV Zelzate',
+          managerName: 'Boss',
+          gameDate: '15 Feb 2027',
+        },
+        staff: [
+          {
+            uid: 5001,
+            name: 'Koen Coach',
+            role: 'Assistant Manager',
+            age: 41,
+            nation: 'Belgium',
+            wagePw: 650,
+            expires: '30/06/2029',
+            attributes: {
+              attacking: 16,
+              defending: 15,
+              fitness: 14,
+              goalkeeping: 10,
+              mental: 15,
+              possession: 15,
+              set_pieces: 14,
+              tactical: 16,
+              technical: 15,
+              working_with_youngsters: 15,
+              adaptability: 14,
+              authority: 14,
+              determination: 15,
+              judging_player_ability: 15,
+              judging_player_potential: 15,
+              judging_staff_ability: 14,
+              man_management: 16,
+              motivating: 16,
+              negotiating: 12,
+              physiotherapy: 10,
+              sports_science: 10,
+              tactical_knowledge: 16,
+              analysing_data: 14,
+            },
+          },
+        ],
+      },
+    } as never,
+  });
+
+  const ctxLines = ctx.split('\n');
+  const xiHeaderIdx = ctxLines.findIndex((line) =>
+    line.includes('WAR ROOM COMPUTED DUAL-PHASE 4-3-3 STARTING XI'),
+  );
+  assert.ok(xiHeaderIdx >= 0, 'Expected War Room XI section in context');
+  const xiLine = ctxLines[xiHeaderIdx + 2] ?? '';
+  assert.equal(xiLine.split(' | ').length, 11, `Expected 11 filled XI slots, got: ${xiLine}`);
+  assert.ok(xiLine.includes('U21 Cover Striker'), `Expected U21 cover striker in XI: ${xiLine}`);
+  assert.equal(xiLine.includes('Trialist Alpha'), false);
+  assert.equal(xiLine.includes('Trialist Beta'), false);
+  assert.ok(ctx.includes('Department Ratings (shared with Staff tab):'));
+  assert.ok(ctx.includes('Department Leads:'));
+  assert.ok(ctx.includes('Koen Coach'));
 });

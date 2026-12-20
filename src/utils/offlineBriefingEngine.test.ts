@@ -4650,4 +4650,310 @@ describe('offlineBriefingEngine', () => {
     assert.match(nanPlayerRes.analysisMarkdown, /Avg Rating --/);
     assert.match(nanPlayerRes.analysisMarkdown, /Expires -- \(4m left\)/);
   });
+
+  it('R607: guards incomplete player_evaluation stats, gates trialist/loanee renewals, uses canonical expiry dates, filters unavailable shortlist targets with Club DNA weights, scrubs CA/PA, and fills 11-player XI with U21 cover', () => {
+    // 1. Incomplete player_evaluation fields (undefined/NaN) + CA/PA scrubbing + trialist/loanee renewal gating
+    const incompleteTrialist = makePlayer({
+      id: 'r607-trialist',
+      name: 'Trialist CA 145',
+      position: 'ST',
+      onTrial: true,
+      contractExpiryMonths: 2,
+      expires: '30/11/2027',
+      age: Number.NaN,
+      minutes: undefined as unknown as number,
+      goals: undefined as unknown as number,
+      xG: undefined as unknown as number,
+      assists: Number.NaN,
+      xA: Number.NaN,
+      rating: Number.NaN,
+    });
+    const incomingLoanee = makePlayer({
+      id: 'r607-loanee',
+      name: 'Loanee Winger',
+      position: 'AMR',
+      onLoan: true,
+      onTrial: false,
+      contractExpiryMonths: 3,
+      expires: '31/12/2027',
+    });
+    const expiresOnlyPermanent = makePlayer({
+      id: 'r607-perm',
+      name: 'Permanent Expirer',
+      position: 'MC',
+      onLoan: false,
+      onTrial: false,
+      expires: '30/11/2027',
+      contractExpiryMonths: undefined,
+    });
+
+    const evalTrialist = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: 'KAA Gent (H)',
+      leagueStandingSub: '4th',
+      wageSpend: '£9K/wk',
+      balance: '£250K',
+      players: [incompleteTrialist, incomingLoanee, expiresOnlyPermanent],
+      matches: [],
+      storage: null,
+      userQuery: 'Evaluate Trialist CA 145',
+    });
+    assert.equal(evalTrialist.analysisMarkdown.includes('NaN'), false);
+    assert.equal(evalTrialist.analysisMarkdown.includes('CA 145'), false);
+    assert.equal(evalTrialist.chronicleTitle.includes('CA 145'), false);
+    assert.ok(evalTrialist.analysisMarkdown.includes('Goals -- vs -- xG (--)'));
+    assert.ok(evalTrialist.analysisMarkdown.includes('Assists -- vs -- xA'));
+    assert.ok(evalTrialist.analysisMarkdown.includes('[redacted]'));
+    assert.equal(
+      evalTrialist.immediateClicks.some((c) => c.includes('Offer New Contract')),
+      false,
+      'Trialist must never receive Offer New Contract click',
+    );
+    assert.equal(
+      evalTrialist.immediateClicks.some((c) => c.includes('CA 145')),
+      false,
+      'immediateClicks must redact raw CA/PA tokens',
+    );
+
+    const evalLoanee = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: 'KAA Gent (H)',
+      leagueStandingSub: '4th',
+      wageSpend: '£9K/wk',
+      balance: '£250K',
+      players: [incompleteTrialist, incomingLoanee, expiresOnlyPermanent],
+      matches: [],
+      storage: null,
+      userQuery: 'Evaluate Loanee Winger',
+    });
+    assert.equal(
+      evalLoanee.immediateClicks.some((c) => c.includes('Offer New Contract')),
+      false,
+      'Incoming loanee must never receive Offer New Contract click',
+    );
+
+    const evalPermanent = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: 'KAA Gent (H)',
+      leagueStandingSub: '4th',
+      wageSpend: '£9K/wk',
+      balance: '£250K',
+      players: [incompleteTrialist, incomingLoanee, expiresOnlyPermanent],
+      matches: [],
+      storage: null,
+      userQuery: 'Evaluate Permanent Expirer',
+    });
+    assert.ok(
+      evalPermanent.immediateClicks.some((c) => c.includes('Offer New Contract')),
+      'Permanent player with expires date <= 6m must receive Offer New Contract click',
+    );
+    assert.ok(evalPermanent.analysisMarkdown.includes('(3m left)'));
+
+    // 2. getExpiringSoon & getContractLines exclude trialists/loanees and include expires-only permanent players
+    const contractsRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: 'KAA Gent (H)',
+      leagueStandingSub: '4th',
+      wageSpend: '£9K/wk',
+      balance: '£250K',
+      players: [incompleteTrialist, incomingLoanee, expiresOnlyPermanent],
+      matches: [],
+      storage: null,
+      userQuery: 'Which player contracts expire soon?',
+    });
+    assert.ok(contractsRes.analysisMarkdown.includes('1 Expiring ≤ 6 Months'));
+    assert.ok(contractsRes.analysisMarkdown.includes('Permanent Expirer (MC,'));
+    assert.ok(contractsRes.analysisMarkdown.includes('3m left)'));
+    assert.equal(contractsRes.analysisMarkdown.includes('Loanee Winger'), false);
+    assert.equal(contractsRes.analysisMarkdown.includes('Trialist'), false);
+
+    // 3. shortlist_and_recruitment excludes not_interested/dismissed, loads Club DNA weights safely, guards sparse RecruitmentCase, scrubs PA 182
+    const storageMap = new Map<string, string>([
+      [
+        'fm27_shortlist_agent_quotes_v1',
+        JSON.stringify({
+          '701': {
+            targetUid: 701,
+            interest: 'not_interested',
+            dealType: 'free',
+            quotedWagePw: 500,
+            quotedFee: 0,
+            updatedAt: '2027-09-15',
+          },
+          '702': {
+            targetUid: 702,
+            interest: 'interested',
+            dealType: 'free',
+            quotedWagePw: 500,
+            quotedFee: 0,
+            dismissReason: 'too_expensive',
+            dismissedAt: '2027-09-15',
+            updatedAt: '2027-09-15',
+          },
+        }),
+      ],
+      [
+        'fm27_club_dna_weights_v3',
+        JSON.stringify({
+          physicalIntensity: 10,
+          technicalSecurity: 10,
+          tacticalDiscipline: 10,
+          aerialDominance: 70,
+        }),
+      ],
+    ]);
+    const customStorage = {
+      getItem: (key: string) => storageMap.get(key) ?? null,
+    };
+    const shortlistTargets = [
+      {
+        uid: 701,
+        name: 'NotInterested Target',
+        primaryPosition: 'ST',
+        age: 23,
+        nationality: 'Belgium',
+        currentClub: 'Deinze',
+        isFreeAgent: true,
+        transferValue: 0,
+        currentWagePw: 400,
+        attributes: { pace: 18, finishing: 18, jumpingReach: 16 },
+      },
+      {
+        uid: 702,
+        name: 'Dismissed Target',
+        primaryPosition: 'ST',
+        age: 24,
+        nationality: 'Belgium',
+        currentClub: 'Lokeren',
+        isFreeAgent: true,
+        transferValue: 0,
+        currentWagePw: 400,
+        attributes: { pace: 17, finishing: 17, jumpingReach: 16 },
+      },
+      {
+        uid: 703,
+        name: 'Active Aerial Striker',
+        primaryPosition: 'ST',
+        age: 22,
+        nationality: 'Belgium',
+        currentClub: 'Lommel',
+        isFreeAgent: true,
+        transferValue: 0,
+        currentWagePw: 450,
+        attributes: { pace: 14, finishing: 14, jumpingReach: 19, heading: 18, strength: 18 },
+      },
+    ];
+    const sparseCases = [
+      {
+        id: 'rc-sparse',
+        playerName: 'Sparse Target PA 182',
+      },
+    ] as never;
+
+    const shortlistRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: 'KAA Gent (H)',
+      leagueStandingSub: '4th',
+      wageSpend: '£9K/wk',
+      balance: '£250K',
+      players: [expiresOnlyPermanent],
+      matches: [],
+      trackedTargets: shortlistTargets as never,
+      recruitmentCases: sparseCases,
+      storage: customStorage as never,
+      userQuery: 'Who should we sign from our shortlist?',
+    });
+    assert.equal(shortlistRes.analysisMarkdown.includes('NotInterested Target'), false);
+    assert.equal(shortlistRes.analysisMarkdown.includes('Dismissed Target'), false);
+    assert.ok(shortlistRes.analysisMarkdown.includes('Active Aerial Striker'));
+    assert.ok(shortlistRes.analysisMarkdown.includes('1 tracked targets'));
+    assert.equal(shortlistRes.analysisMarkdown.includes('undefined'), false);
+    assert.equal(shortlistRes.analysisMarkdown.includes('PA 182'), false);
+    assert.ok(shortlistRes.analysisMarkdown.includes('[redacted]'));
+
+    // Throwing storage must not crash Club DNA loading
+    const throwingStorage = {
+      getItem: () => {
+        throw new Error('SecurityError');
+      },
+    };
+    const resilientShortlist = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: 'KAA Gent (H)',
+      leagueStandingSub: '4th',
+      wageSpend: '£9K/wk',
+      balance: '£250K',
+      players: [expiresOnlyPermanent],
+      matches: [],
+      trackedTargets: [shortlistTargets[2]] as never,
+      storage: throwingStorage as never,
+      userQuery: 'Who should we sign from our shortlist?',
+    });
+    assert.ok(resilientShortlist.analysisMarkdown.includes('Active Aerial Striker'));
+
+    // 4. 10 active first-team players + 2 trialists + 1 eligible U21 striker => full 11/11 XI
+    const tenPositions = ['GK', 'DR', 'DC', 'DC', 'DL', 'DM', 'MC', 'MC', 'AMR', 'AML'];
+    const tenPlusTrialists = [
+      ...tenPositions.map((pos, idx) =>
+        makePlayer({
+          id: `r607-ft-${idx}`,
+          uid: 8001 + idx,
+          name: `Senior ${idx + 1}`,
+          position: pos,
+          positionRatings: { [pos]: 20 },
+          teamSlot: 0,
+          onTrial: false,
+        }),
+      ),
+      makePlayer({
+        id: 'r607-t1',
+        uid: 8051,
+        name: 'Trialist One',
+        position: 'ST',
+        positionRatings: { ST: 20 },
+        teamSlot: 0,
+        onTrial: true,
+      }),
+      makePlayer({
+        id: 'r607-t2',
+        uid: 8052,
+        name: 'Trialist Two',
+        position: 'MC',
+        positionRatings: { MC: 20 },
+        teamSlot: 0,
+        onTrial: true,
+      }),
+      makePlayer({
+        id: 'r607-u21',
+        uid: 8061,
+        name: 'Youth Cover ST',
+        position: 'ST',
+        positionRatings: { ST: 20 },
+        teamSlot: 1,
+        onTrial: false,
+      }),
+    ];
+    const xiRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: 'KAA Gent (H)',
+      leagueStandingSub: '4th',
+      wageSpend: '£9K/wk',
+      balance: '£250K',
+      players: tenPlusTrialists,
+      matches: [],
+      storage: null,
+      userQuery: 'What is our best Starting XI?',
+    });
+    assert.ok(xiRes.analysisMarkdown.includes('11/11 filled slots'));
+    assert.ok(xiRes.analysisMarkdown.includes('Youth Cover ST'));
+    assert.equal(xiRes.analysisMarkdown.includes('Trialist One'), false);
+    assert.equal(xiRes.analysisMarkdown.includes('Trialist Two'), false);
+  });
 });

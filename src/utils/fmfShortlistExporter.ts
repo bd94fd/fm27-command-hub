@@ -13,6 +13,7 @@ import {
 } from './dualPhaseRoleEngine';
 import { evaluatePlayerMetaScore, META_SCORE_PROVENANCE } from './metaScoreEngine';
 import { formatAge } from './displayValue';
+import { isActiveClubPlayer } from './loanSemantics';
 
 /**
  * Builds an AI-ready tactical & scouting summary block for Gemini prompts.
@@ -24,13 +25,14 @@ export function buildAiResearchContextBlock(params: {
   includeMeta?: boolean;
   includeDualPhase?: boolean;
 }): string {
-  if (params.players.length === 0) {
+  const activePlayers = params.players.filter((p) => isActiveClubPlayer(p));
+  if (activePlayers.length === 0) {
     return `Club: ${params.clubName || '--'} | Status: Awaiting .fm Save (no squad data loaded).`;
   }
 
   const lines: string[] = [`### FM27 Research Intelligence — ${params.clubName || 'Club'}`];
 
-  const topMeta = params.players
+  const topMeta = activePlayers
     .map((p) => ({
       player: p,
       meta: evaluatePlayerMetaScore(p),
@@ -41,7 +43,7 @@ export function buildAiResearchContextBlock(params: {
 
   if (params.includeMeta !== false) {
     lines.push(
-      `**Top Squad Meta Scores (${META_SCORE_PROVENANCE.metaWeights.tierLabel}: ${META_SCORE_PROVENANCE.metaWeights.patchStatus}; Pot = ${META_SCORE_PROVENANCE.projectedPotential.tierLabel}; ranked across all ${params.players.length} players in the pool):**`,
+      `**Top Squad Meta Scores (${META_SCORE_PROVENANCE.metaWeights.tierLabel}: ${META_SCORE_PROVENANCE.metaWeights.patchStatus}; Pot = ${META_SCORE_PROVENANCE.projectedPotential.tierLabel}; ranked across all ${activePlayers.length} players in the pool):**`,
     );
     for (const item of topMeta) {
       const m = item.meta.metaScore != null ? item.meta.metaScore.toFixed(1) : '--';

@@ -20,6 +20,7 @@ import { DEFAULT_CURRENCY_SYMBOL, type CurrencySymbol } from './formatting';
 import { formatAge } from './displayValue';
 import { readStrictTargetAttribute } from './attributeValidity';
 import { evaluateTargetEligibility, type FifaEligibilityContext } from './fifaEligibility';
+import { formatOptionalShortlistWage } from './analystContextGuards';
 
 export type ShortlistAttributeKey = keyof PlayerRecord['attributes'];
 
@@ -296,8 +297,7 @@ function formatShortlistItemCompactLine(
 ): string {
   const attrStr = formatShortlistTargetAttributes(item.target, extraAttrs);
   const club = item.target.currentClub || (item.target.isFreeAgent ? 'Free' : 'Unknown');
-  const wage =
-    item.budget.expectedWagePw > 0 ? `${currencySymbol}${item.budget.expectedWagePw}/wk` : 'Wage:?';
+  const wage = formatOptionalShortlistWage(item.budget.expectedWagePw, currencySymbol);
   const upgradeNote =
     item.tier === 'direct_xi_upgrade' && item.targetIncumbent
       ? `|upgrades ${item.targetIncumbent.name} +${(item.footballDelta ?? 0).toFixed(1)}`
@@ -395,7 +395,7 @@ export function buildShortlistAnalystBlock(input: {
           .slice(0, 10)
           .map(
             ({ item, val }) =>
-              `${item.target.name}(${item.target.primaryPosition},${primaryRequestedAttr.shortLabel}${val},${item.budget.feeLabel},${currencySymbol}${item.budget.expectedWagePw}/wk,${item.tierLabel})`,
+              `${item.target.name}(${item.target.primaryPosition},${primaryRequestedAttr.shortLabel}${val},${item.budget.feeLabel},${formatOptionalShortlistWage(item.budget.expectedWagePw, currencySymbol)},${item.tierLabel})`,
           )
           .join(' | ');
         headerLines.push(
@@ -470,7 +470,7 @@ export function buildShortlistAnalystBlock(input: {
       `Direct First-Team Upgrades (Budget-Approved): ${slice
         .map(
           (u) =>
-            `${u.target.name}(${u.target.primaryPosition},${formatAge(u.target.age)}y,${u.target.currentClub || 'Free'},${u.budget.feeLabel},${currencySymbol}${u.budget.expectedWagePw}/wk,${u.character.personalityLabel},upgrades ${u.targetIncumbent?.name || u.bucketCode} +${(u.footballDelta ?? 0).toFixed(1)},${u.bestIpRole}/${u.bestOopRole},${formatShortlistTargetAttributes(u.target)}${formatEligibilityAnalystSuffix(u.target, eligibilityContext, ',')})`,
+            `${u.target.name}(${u.target.primaryPosition},${formatAge(u.target.age)}y,${u.target.currentClub || 'Free'},${u.budget.feeLabel},${formatOptionalShortlistWage(u.budget.expectedWagePw, currencySymbol)},${u.character.personalityLabel},upgrades ${u.targetIncumbent?.name || u.bucketCode} +${(u.footballDelta ?? 0).toFixed(1)},${u.bestIpRole}/${u.bestOopRole},${formatShortlistTargetAttributes(u.target)}${formatEligibilityAnalystSuffix(u.target, eligibilityContext, ',')})`,
         )
         .join(' | ')}`,
     );
@@ -485,7 +485,7 @@ export function buildShortlistAnalystBlock(input: {
       `Immediate Gap Fillers (Budget-Approved): ${slice
         .map(
           (g) =>
-            `${g.target.name}(${g.target.primaryPosition},${formatAge(g.target.age)}y,${g.budget.feeLabel},${currencySymbol}${g.budget.expectedWagePw}/wk,${g.character.personalityLabel},${g.bestIpRole} ${g.ipRoleFitPct}%,${formatShortlistTargetAttributes(g.target)}${formatEligibilityAnalystSuffix(g.target, eligibilityContext, ',')})`,
+            `${g.target.name}(${g.target.primaryPosition},${formatAge(g.target.age)}y,${g.budget.feeLabel},${formatOptionalShortlistWage(g.budget.expectedWagePw, currencySymbol)},${g.character.personalityLabel},${g.bestIpRole} ${g.ipRoleFitPct}%,${formatShortlistTargetAttributes(g.target)}${formatEligibilityAnalystSuffix(g.target, eligibilityContext, ',')})`,
         )
         .join(' | ')}`,
     );
@@ -501,7 +501,7 @@ export function buildShortlistAnalystBlock(input: {
       `Cheaper Backups & Future U23 Successors: ${secondary
         .map(
           (s) =>
-            `${s.target.name}(${s.target.primaryPosition},${formatAge(s.target.age)}y,${s.tierLabel},${s.budget.feeLabel},${currencySymbol}${s.budget.expectedWagePw}/wk,${s.character.personalityLabel},${formatShortlistTargetAttributes(s.target)}${formatEligibilityAnalystSuffix(s.target, eligibilityContext, ',')})`,
+            `${s.target.name}(${s.target.primaryPosition},${formatAge(s.target.age)}y,${s.tierLabel},${s.budget.feeLabel},${formatOptionalShortlistWage(s.budget.expectedWagePw, currencySymbol)},${s.character.personalityLabel},${formatShortlistTargetAttributes(s.target)}${formatEligibilityAnalystSuffix(s.target, eligibilityContext, ',')})`,
         )
         .join(' | ')}`,
     );

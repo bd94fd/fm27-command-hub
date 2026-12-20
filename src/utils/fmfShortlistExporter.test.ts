@@ -87,3 +87,51 @@ test('buildAiResearchContextBlock respects empty-state rule and never leaks raw 
   assert.equal(/\bCA\s*\d+|\bPA\s*\d+/i.test(populated), false);
   assert.doesNotMatch(populated, /\b(?:CA|PA)\b/);
 });
+
+test('R607: buildAiResearchContextBlock excludes trialists from Top Squad Meta Scores and active pool count', () => {
+  const trialistSuperstar = makePlayer({
+    id: 'trial-1',
+    name: 'Trialist Superstar',
+    position: 'ST',
+    onTrial: true,
+    attributes: {
+      pace: 20,
+      acceleration: 20,
+      jumpingReach: 19,
+      dribbling: 19,
+      passing: 18,
+      vision: 18,
+      firstTouch: 19,
+      decisions: 19,
+      determination: 19,
+      finishing: 20,
+      tackling: 12,
+      offTheBall: 20,
+      workRate: 18,
+      stamina: 19,
+    },
+  });
+  const activeMid = makePlayer({ id: 'act-1', name: 'Active Midfielder', onTrial: false });
+  const incomingLoan = makePlayer({
+    id: 'loan-1',
+    name: 'Incoming Loanee',
+    onLoan: true,
+    onTrial: false,
+  });
+
+  const block = buildAiResearchContextBlock({
+    clubName: 'KVV Zelzate',
+    players: [trialistSuperstar, activeMid, incomingLoan],
+  });
+
+  assert.equal(block.includes('Trialist Superstar'), false);
+  assert.ok(block.includes('Active Midfielder'));
+  assert.ok(block.includes('Incoming Loanee'));
+  assert.ok(block.includes('ranked across all 2 players in the pool'));
+
+  const trialistsOnly = buildAiResearchContextBlock({
+    clubName: 'KVV Zelzate',
+    players: [trialistSuperstar],
+  });
+  assert.match(trialistsOnly, /Awaiting \.fm Save/);
+});

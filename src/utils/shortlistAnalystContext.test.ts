@@ -901,3 +901,69 @@ test('R550: standard-mode shortlist filters excluded budget-blocked targets, cou
     /\(2 shortlisted targets excluded as Not Interested\/Dismissed; see logged agent quotes\)/,
   );
 });
+
+test('R607: buildShortlistAnalystBlock renders Wage:? instead of fabricated 0/wk wages across focused and standard tiers', () => {
+  const squad = Array.from({ length: 14 }, (_, i) => makeSquadPlayer(i));
+  const audit = buildSquadTransferAudit(squad, '4-3-3 DM Wide');
+  const zeroWageTargets: RecruitmentTarget[] = [
+    makeShortlistTarget(9951, 'ZeroWage Upgrade', {
+      primaryPosition: 'ST',
+      isFreeAgent: false,
+      transferValue: 50_000,
+      currentWagePw: 0,
+      demandedWageEur: 0,
+      attributes: {
+        pace: 17,
+        acceleration: 17,
+        stamina: 16,
+        finishing: 16,
+        offTheBall: 16,
+        decisions: 15,
+        passing: 14,
+        dribbling: 15,
+      },
+    }),
+    makeShortlistTarget(9952, 'MissingWage Prospect', {
+      primaryPosition: 'MC',
+      age: 19,
+      isFreeAgent: false,
+      transferValue: 50_000,
+      currentWagePw: undefined,
+      demandedWageEur: undefined,
+      attributes: {
+        pace: 15,
+        stamina: 17,
+        passing: 15,
+        decisions: 14,
+        workRate: 15,
+      },
+    }),
+  ];
+
+  const shortlistAudit = evaluateInGameShortlist({
+    shortlistTargets: zeroWageTargets,
+    squadPlayers: squad,
+    audit,
+    transferBudgetRemaining: 250_000,
+  });
+
+  for (const sym of ['£', '€', '$'] as const) {
+    const focused = buildShortlistAnalystBlock({
+      shortlistAudit,
+      recruitmentCases: [],
+      userQuery: 'Show me the shortlist sorted by stamina',
+      currencySymbol: sym,
+    });
+    assert.equal(focused.fullText.includes(`${sym}0/wk`), false);
+    assert.ok(focused.fullText.includes('Wage:?'));
+
+    const standard = buildShortlistAnalystBlock({
+      shortlistAudit,
+      recruitmentCases: [],
+      userQuery: 'How is our squad balance?',
+      currencySymbol: sym,
+    });
+    assert.equal(standard.fullText.includes(`${sym}0/wk`), false);
+    assert.ok(standard.fullText.includes('Wage:?'));
+  }
+});
