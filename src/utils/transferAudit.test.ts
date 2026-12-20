@@ -1675,3 +1675,102 @@ test('R561: buildSquadTransferAudit keeps projectedWeeklySavings, potentialWeekl
     .map((item) => item.player.id);
   assert.equal(sellIds[0], 'cm-surplus-valid');
 });
+
+test('R615: buildSquadTransferAudit ignores age: 0 in U23 succession cover and omits zero-amount release clause tags', () => {
+  const squadWithZeroAge: PlayerRecord[] = [
+    makePlayer({
+      id: 'cb-vet-1',
+      name: 'Veteran CB',
+      position: 'D (C)',
+      age: 30,
+      ability: 3.5,
+      potential: 3.5,
+      wagePw: 5_000,
+      expires: '30/06/2029',
+      positionRatings: { DC: 20 },
+      contractDetails: {
+        promisedPlayingTime: 'Regular Starter',
+        optionalExtensionYears: 0,
+        bonuses: {},
+        loanWageContributionPct: null,
+        releaseClauses: [
+          { type: 'Minimum Fee Release Clause', amount: 0 },
+          { type: 'Relegation Release Clause', amount: Number.NaN },
+        ],
+      },
+    }),
+    makePlayer({
+      id: 'cb-zero-age',
+      name: 'Unencoded Age CB',
+      position: 'D (C)',
+      age: 0,
+      ability: 2.5,
+      potential: 4.0,
+      teamSlot: 1,
+      status: 'Youth',
+      wagePw: 200,
+      expires: '30/06/2029',
+      positionRatings: { DC: 20 },
+    }),
+  ];
+
+  const auditZeroAge = buildSquadTransferAudit(squadWithZeroAge, '15/09/2027');
+  const cbBucketZero = auditZeroAge.positionalNeeds.find((b) => b.code === 'CB');
+  assert.ok(cbBucketZero);
+  assert.equal(cbBucketZero.hasSuccessionGap, true);
+
+  const vetAdvice = auditZeroAge.playerAdvice.find((a) => a.player.id === 'cb-vet-1');
+  assert.ok(vetAdvice);
+  assert.equal(
+    vetAdvice.tags.some((t) => t.startsWith('Release Clause')),
+    false,
+    `Expected zero/NaN release clauses to be omitted, got tags: ${vetAdvice.tags.join(', ')}`,
+  );
+
+  // Valid U23 cover (age 19) clears the succession gap and positive clause still renders
+  const squadWithValidYouth: PlayerRecord[] = [
+    makePlayer({
+      id: 'cb-vet-2',
+      name: 'Veteran CB 2',
+      position: 'D (C)',
+      age: 30,
+      ability: 3.5,
+      potential: 3.5,
+      wagePw: 5_000,
+      expires: '30/06/2029',
+      positionRatings: { DC: 20 },
+      contractDetails: {
+        promisedPlayingTime: 'Regular Starter',
+        optionalExtensionYears: 0,
+        bonuses: {},
+        loanWageContributionPct: null,
+        releaseClauses: [
+          { type: 'Zero Clause', amount: 0 },
+          { type: 'Minimum Fee Release Clause', amount: 15_000_000 },
+        ],
+      },
+    }),
+    makePlayer({
+      id: 'cb-valid-u23',
+      name: 'Valid U23 CB',
+      position: 'D (C)',
+      age: 19,
+      ability: 2.5,
+      potential: 4.0,
+      teamSlot: 1,
+      status: 'Youth',
+      wagePw: 200,
+      expires: '30/06/2029',
+      positionRatings: { DC: 20 },
+    }),
+  ];
+
+  const auditValidYouth = buildSquadTransferAudit(squadWithValidYouth, '15/09/2027');
+  const cbBucketValid = auditValidYouth.positionalNeeds.find((b) => b.code === 'CB');
+  assert.ok(cbBucketValid);
+  assert.equal(cbBucketValid.hasSuccessionGap, false);
+
+  const vet2Advice = auditValidYouth.playerAdvice.find((a) => a.player.id === 'cb-vet-2');
+  assert.ok(vet2Advice);
+  assert.ok(vet2Advice.tags.some((t) => /Release Clause £15\.00M/.test(t)));
+});

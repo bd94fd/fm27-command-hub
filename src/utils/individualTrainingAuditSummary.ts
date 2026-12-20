@@ -235,9 +235,15 @@ export function evaluateIntensityAudit(
         ? 'Lower to Normal'
         : 'Optimal';
 
-  const isHeavyLiveLoad = liveIntensity === 'double' || liveIntensity === 'heavy';
-  const hasRiskFactor = hasActiveInjury || hasRecurringInjury || isVeteran || isLowNaturalFitness;
-  const isMismatch = isHeavyLiveLoad && hasRiskFactor;
+  const INTENSITY_RANK: Partial<Record<Exclude<NormalizedIntensity, null>, number>> = {
+    half: 1,
+    normal: 2,
+    double: 3,
+    heavy: 3,
+  };
+  const liveRank = liveIntensity ? INTENSITY_RANK[liveIntensity] : undefined;
+  const recommendedRank = INTENSITY_RANK[recommendedIntensity] ?? 3;
+  const isMismatch = liveRank !== undefined && liveRank > recommendedRank;
 
   if (isMismatch) {
     const primaryReason = reasons[0] ?? 'Workload risk';

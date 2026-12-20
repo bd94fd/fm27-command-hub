@@ -822,10 +822,13 @@ export function buildSquadTransferAudit(
       ...academyProspectPlayers,
     ];
 
+    const isValidU23 = (p: PlayerRecord): boolean =>
+      typeof p.age === 'number' && Number.isFinite(p.age) && p.age > 0 && p.age <= 23;
+
     const hasU23Cover =
-      activeSeniorPrimary.some((p) => p.age <= 23) ||
-      activeYouthReserve.some((p) => p.age <= 23) ||
-      activeSecondaryCover.some((p) => p.age <= 23);
+      activeSeniorPrimary.some(isValidU23) ||
+      activeYouthReserve.some(isValidU23) ||
+      activeSecondaryCover.some(isValidU23);
 
     const hasSuccessionGap =
       activeSeniorPrimary.length > 0 &&
@@ -1151,8 +1154,13 @@ export function buildSquadTransferAudit(
       tags.push(`Club Option +${p.contractDetails.optionalExtensionYears}y`);
     }
     if (p.contractDetails?.releaseClauses && p.contractDetails.releaseClauses.length > 0) {
-      const lowest = Math.min(...p.contractDetails.releaseClauses.map((rc) => rc.amount));
-      tags.push(`Release Clause ${formatClubMoney(lowest, resolvedCurrency)}`);
+      const validClauseAmounts = p.contractDetails.releaseClauses
+        .map((rc) => rc.amount)
+        .filter((amt): amt is number => typeof amt === 'number' && Number.isFinite(amt) && amt > 0);
+      if (validClauseAmounts.length > 0) {
+        const lowest = Math.min(...validClauseAmounts);
+        tags.push(`Release Clause ${formatClubMoney(lowest, resolvedCurrency)}`);
+      }
     }
     if (Array.isArray(p.activeSuspensions) && p.activeSuspensions.length > 0) {
       tags.push(`BANNED (${p.activeSuspensions[0].matchesRemaining}m)`);

@@ -290,3 +290,129 @@ test('buildClubGovernanceState computes manager contract months from text/dashed
   );
   assert.equal(impossibleGov.managerContract.contractExpiryMonths, null);
 });
+
+test('R615: buildLastMatchTacticBlueprint skips unencoded 0 stamina warnings, stays finite on NaN, and matches D (C), D (L), M (C) without positionRatings', () => {
+  const dcZeroStam = makePlayer({
+    id: 'dc-1',
+    uid: 201,
+    name: 'Zero Stam CB',
+    position: 'D (C)',
+    positionRatings: undefined,
+    attributes: {
+      ...makePlayer().attributes,
+      stamina: 0,
+      decisions: Number.NaN,
+      pace: 0,
+    },
+  });
+  const dlPlayer = makePlayer({
+    id: 'dl-1',
+    uid: 202,
+    name: 'Natural LB',
+    position: 'D (L)',
+    positionRatings: undefined,
+    attributes: {
+      ...makePlayer().attributes,
+      stamina: 14,
+      decisions: 13,
+      pace: 14,
+    },
+  });
+  const mcPlayer = makePlayer({
+    id: 'mc-1',
+    uid: 203,
+    name: 'Natural CM',
+    position: 'M (C)',
+    positionRatings: undefined,
+    attributes: {
+      ...makePlayer().attributes,
+      stamina: 10,
+      decisions: 14,
+      pace: 12,
+    },
+  });
+  const mismatchedSt = makePlayer({
+    id: 'st-1',
+    uid: 204,
+    name: 'Out of Pos Striker',
+    position: 'ST (C)',
+    positionRatings: undefined,
+    attributes: {
+      ...makePlayer().attributes,
+      stamina: 14,
+      decisions: 13,
+      pace: 14,
+    },
+  });
+
+  const makeDecoded = (
+    starters: Array<{ pos: string; oopPos: string; uid: number; name: string }>,
+  ) =>
+    ({
+      meta: { clubName: 'KVV Zelzate', gameDateDmy: '15/11/2027' },
+      tactics: [
+        {
+          index: 0,
+          name: '4-3-3',
+          inPossessionFormation: '4-3-3',
+          outOfPossessionFormation: '4-5-1',
+          mentality: 'Positive',
+          slots: starters.map((s, slotIndex) => ({
+            slotIndex,
+            position: s.pos,
+            outOfPossessionPosition: s.oopPos,
+            playerUid: s.uid,
+            playerName: s.name,
+            inPossessionRole: 'Central Midfielder',
+            outOfPossessionRole: 'Central Midfielder',
+          })),
+        },
+      ],
+    }) as unknown as DecodedFmSavePayload;
+
+  const naturalBp = buildLastMatchTacticBlueprint(
+    makeDecoded([
+      { pos: 'DC', oopPos: 'DM', uid: 201, name: 'Zero Stam CB' },
+      { pos: 'DL', oopPos: 'DL', uid: 202, name: 'Natural LB' },
+      { pos: 'MC', oopPos: 'DM', uid: 203, name: 'Natural CM' },
+    ]),
+    [dcZeroStam, dlPlayer, mcPlayer],
+    0,
+    { bySlot: {}, byFingerprint: {} },
+    createSeedFm27BinaryDictionary(),
+  );
+
+  assert.ok(naturalBp);
+  assert.equal(Number.isFinite(naturalBp.tacticalEffectivenessScore), true);
+  // Zero Stam CB has unencoded stamina=0 so must NOT trigger a stamina warning despite IP->OOP shift
+  assert.equal(
+    naturalBp.tacticalEffectivenessNotes.some((n) => n.includes('Zero Stam CB')),
+    false,
+  );
+  // Natural CM has decoded stamina=10 and shifts MC->DM, so MUST trigger stamina warning
+  assert.equal(
+    naturalBp.tacticalEffectivenessNotes.some((n) => n.includes('Natural CM (Sta 10)')),
+    true,
+  );
+
+  // Compare natural D (L) at DL vs mismatched ST (C) at DL with identical attributes
+  const naturalSingle = buildLastMatchTacticBlueprint(
+    makeDecoded([{ pos: 'DL', oopPos: 'DL', uid: 202, name: 'Natural LB' }]),
+    [dlPlayer],
+    0,
+    { bySlot: {}, byFingerprint: {} },
+    createSeedFm27BinaryDictionary(),
+  );
+  const mismatchedSingle = buildLastMatchTacticBlueprint(
+    makeDecoded([{ pos: 'DL', oopPos: 'DL', uid: 204, name: 'Out of Pos Striker' }]),
+    [mismatchedSt],
+    0,
+    { bySlot: {}, byFingerprint: {} },
+    createSeedFm27BinaryDictionary(),
+  );
+  assert.ok(naturalSingle && mismatchedSingle);
+  assert.ok(
+    naturalSingle.tacticalEffectivenessScore > mismatchedSingle.tacticalEffectivenessScore,
+    `Expected natural D (L) (${naturalSingle.tacticalEffectivenessScore}) > mismatched ST (C) (${mismatchedSingle.tacticalEffectivenessScore})`,
+  );
+});

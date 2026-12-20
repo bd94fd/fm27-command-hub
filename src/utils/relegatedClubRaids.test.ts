@@ -298,9 +298,9 @@ test('R587: detectRelegatedClubRaids applies top-3 promotion cutoff for >=8-club
           },
         ],
       },
-      { clubUid: 9, clubName: 'Tie Rep High', position: null, reputation: 5900 },
-      { clubUid: 10, clubName: 'Tie Rep Low B', position: null, reputation: 5500 },
-      { clubUid: 11, clubName: 'Tie Rep Low A', position: null, reputation: 5500 },
+      { clubUid: 9, clubName: 'Tie Rep High', position: 18, reputation: 5900 },
+      { clubUid: 10, clubName: 'Tie Rep Low B', position: 18, reputation: 5500 },
+      { clubUid: 11, clubName: 'Tie Rep Low A', position: 18, reputation: 5500 },
     ],
   };
 
@@ -324,11 +324,11 @@ test('R587: detectRelegatedClubRaids applies top-3 promotion cutoff for >=8-club
     report.relegatedClubs.map((c) => c.clubName),
     [
       'Sorted Roster FC',
-      '   ',
-      'Fourth Dropouts',
       'Tie Rep High',
       'Tie Rep Low A',
       'Tie Rep Low B',
+      '   ',
+      'Fourth Dropouts',
     ],
   );
 
@@ -387,4 +387,39 @@ test('R587: buildRelegatedClubRaidAnalystPrompt handles optional divisionName, m
   assert.match(fullPrompt, /Target 1 \(CM, wage n\/a\)/);
   assert.match(fullPrompt, /Target 6 \(CM, 26y, €9\.00K\/wk, exp 2028-06-30\)/);
   assert.doesNotMatch(fullPrompt, /Target 7/);
+});
+
+test('R615: detectRelegatedClubRaids excludes 6th-place playoff winners in >=12-club leagues and skips position: null clubs', () => {
+  const baselineClubs = Array.from({ length: 14 }, (_, idx) => ({
+    clubUid: 100 + idx,
+    clubName:
+      idx === 5 ? 'Playoff Winners FC' : idx === 13 ? 'Bottom Relegated FC' : `Club ${idx + 1}`,
+    position: idx + 1,
+    reputation: 6000 - idx * 100,
+  }));
+  baselineClubs.push({
+    clubUid: 999,
+    clubName: 'Unknown Position FC',
+    position: null as unknown as number,
+    reputation: 5000,
+  });
+
+  const baseline: SnapshotStub = {
+    divisionName: 'Championship',
+    divisionClubs: baselineClubs,
+  };
+  const current: SnapshotStub = {
+    divisionName: 'Championship',
+    // Keep clubs 1..5 and 7..13; drop 6th-place Playoff Winners FC, 14th-place Bottom Relegated FC, and Unknown Position FC
+    divisionClubs: baselineClubs.filter(
+      (c) => c.clubUid !== 105 && c.clubUid !== 113 && c.clubUid !== 999,
+    ),
+  };
+
+  const report = detectRelegatedClubRaids(baseline, current);
+  assert.equal(report.available, true);
+  assert.deepEqual(
+    report.relegatedClubs.map((c) => c.clubName),
+    ['Bottom Relegated FC'],
+  );
 });

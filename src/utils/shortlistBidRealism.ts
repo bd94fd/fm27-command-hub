@@ -24,6 +24,7 @@ import {
   type ShortlistTargetAdvice,
 } from './shortlistAdviceEngine';
 import type { PositionBucketCode, SquadTransferAuditSummary } from './transferAudit';
+import { readValidTransferValue } from './valuationGuards';
 
 export type SigningWillingnessVerdict = 'Likely' | 'Possible' | 'Unlikely' | 'Unknown';
 
@@ -176,14 +177,17 @@ export function estimateTargetBid(
   }
 
   const minReleaseClause = (target.contractDetails?.releaseClauses || [])
-    .filter((rc) => rc.amount > 0 && /minimum|release|relegation/i.test(rc.type || ''))
+    .filter(
+      (rc) =>
+        typeof rc.amount === 'number' &&
+        Number.isFinite(rc.amount) &&
+        rc.amount > 0 &&
+        /minimum|release|relegation/i.test(rc.type || ''),
+    )
     .map((rc) => rc.amount)
     .sort((a, b) => a - b)[0];
 
-  const rawTransferVal =
-    typeof target.transferValue === 'number' && target.transferValue > 0
-      ? target.transferValue
-      : null;
+  const rawTransferVal = readValidTransferValue(target, { requirePositive: true });
 
   const baseVal = rawTransferVal ?? minReleaseClause ?? null;
   if (baseVal === null || baseVal <= 0) {

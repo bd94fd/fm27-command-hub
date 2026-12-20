@@ -3,6 +3,7 @@ import { DOUBLE_GW_CONGESTION_DAYS, FM27_GUIDANCE_REGISTRY } from '../data/fm27G
 import { isGoalkeeperPlayer } from './goalkeeperHelpers';
 import { isSurplusPlayer } from './fm27RoleMatcher';
 import { readValidAttribute } from './attributeValidity';
+import { parseFmDate } from './fmDate';
 import { MISSING_VALUE } from './formatting';
 import { isActiveClubPlayer } from './loanSemantics';
 export { computeCompetitiveSummary } from './competitiveSummary';
@@ -21,37 +22,44 @@ function clampIndex0To100(value: number): number {
   return Math.max(0, Math.min(100, Math.round(value)));
 }
 
-function readAttr1To20(value: unknown, fallback = 10): number {
-  const num = Number(value);
-  if (!Number.isFinite(num) || num <= 0) return fallback;
-  return Math.max(1, Math.min(20, num));
-}
-
 /**
  * Computes transparent 0–100 physical attribute indexes for a player from visible
- * FM27 attributes only (zero raw CA/PA and zero unverified physical unit conversions).
+ * FM27 attributes only (zero raw CA/PA and zero fabricated defaults for unencoded attributes).
  */
 export function computeFm27EngineMetrics(player: PlayerRecord): {
-  speedIndex: number;
-  aerialIndex: number;
-  staminaIndex: number;
-  physicalEngineScore: number;
+  speedIndex: number | null;
+  aerialIndex: number | null;
+  staminaIndex: number | null;
+  physicalEngineScore: number | null;
 } {
-  const pace = readAttr1To20(player.attributes?.pace, 10);
-  const acceleration = readAttr1To20(player.attributes?.acceleration, 10);
-  const jumpingReach = readAttr1To20(player.attributes?.jumpingReach, 10);
-  const heading = readAttr1To20(player.attributes?.heading, jumpingReach);
-  const stamina = readAttr1To20(player.attributes?.stamina, 10);
-  const naturalFitness = readAttr1To20(player.attributes?.naturalFitness, stamina);
+  const pace = readValidAttribute(player.attributes?.pace);
+  const acceleration = readValidAttribute(player.attributes?.acceleration);
+  const jumpingReach = readValidAttribute(player.attributes?.jumpingReach);
+  const heading = readValidAttribute(player.attributes?.heading);
+  const stamina = readValidAttribute(player.attributes?.stamina);
+  const naturalFitness = readValidAttribute(player.attributes?.naturalFitness);
 
   // Transparent 0–100 attribute-weighted relative indexes (1–20 scale normalized to 0–100)
-  const speedIndex = clampIndex0To100(((pace * 0.55 + acceleration * 0.45) / 20) * 100);
-  const aerialIndex = clampIndex0To100(((jumpingReach * 0.7 + heading * 0.3) / 20) * 100);
-  const staminaIndex = clampIndex0To100(((stamina * 0.7 + naturalFitness * 0.3) / 20) * 100);
+  const speedIndex =
+    pace !== null && acceleration !== null
+      ? clampIndex0To100(((pace * 0.55 + acceleration * 0.45) / 20) * 100)
+      : null;
+  const effectiveHeading = heading ?? jumpingReach;
+  const aerialIndex =
+    jumpingReach !== null && effectiveHeading !== null
+      ? clampIndex0To100(((jumpingReach * 0.7 + effectiveHeading * 0.3) / 20) * 100)
+      : null;
+  const effectiveNatFit = naturalFitness ?? stamina;
+  const staminaIndex =
+    stamina !== null && effectiveNatFit !== null
+      ? clampIndex0To100(((stamina * 0.7 + effectiveNatFit * 0.3) / 20) * 100)
+      : null;
 
   // Weighted physical score (0-100) emphasizing Pace, Acceleration, Jumping Reach, Stamina
-  const raw = pace * 1.4 + acceleration * 1.5 + jumpingReach * 1.1 + stamina * 1.0;
-  const physicalEngineScore = clampIndex0To100(raw);
+  const physicalEngineScore =
+    pace !== null && acceleration !== null && jumpingReach !== null && stamina !== null
+      ? clampIndex0To100(pace * 1.4 + acceleration * 1.5 + jumpingReach * 1.1 + stamina * 1.0)
+      : null;
 
   return {
     speedIndex,
@@ -879,19 +887,23 @@ export function buildDynamicTrainingSchedule(
   }
 
   const schedule: TrainingSessionDay[] = [];
-  let prevIso: string | null = null;
+  let prevMs: number | null = null;
 
   upcomingFixtures.slice(0, 6).forEach((fix, idx) => {
     const fixDate = fix.dateDmy || fix.dateIso || `Fixture #${idx + 1}`;
     const venueStr = fix.venue === 'H' ? 'Home' : 'Away';
+    const parsedDate =
+      parseFmDate(fix.dateIso, { allowBareYear: false }) ??
+      parseFmDate(fix.dateDmy, { allowBareYear: false });
+    const currentMs = parsedDate ? parsedDate.getTime() : null;
     let daysBetween = 7;
-    if (prevIso && fix.dateIso) {
-      const diffMs = new Date(fix.dateIso).getTime() - new Date(prevIso).getTime();
+    if (prevMs !== null && currentMs !== null) {
+      const diffMs = currentMs - prevMs;
       if (Number.isFinite(diffMs) && diffMs > 0) {
         daysBetween = Math.round(diffMs / (1000 * 60 * 60 * 24));
       }
     }
-    prevIso = fix.dateIso;
+    prevMs = currentMs;
 
     const isCongested = daysBetween <= DOUBLE_GW_CONGESTION_DAYS;
 

@@ -21,6 +21,7 @@ import {
   type ShortlistPassportFilter,
 } from './fifaEligibility';
 import { parseFmDate } from './fmDate';
+import { parseFmPositionSet, type CanonicalFmPositionCode } from './fmPositionParser';
 import {
   DEFAULT_CURRENCY_SYMBOL,
   formatClubMoney,
@@ -41,6 +42,7 @@ import {
   type RoleMatchMode,
 } from './playerFilterPredicates';
 import { classifyExactPositionSlot } from './recruitmentHelpers';
+import { readValidMarketValue, readValidTransferValue } from './valuationGuards';
 import {
   mapExactSlotToBucketCode,
   type ShortlistRecommendationTier,
@@ -206,13 +208,9 @@ export function readShortlistEstimatedFee(item: ShortlistTargetAdvice): number |
   if (isFiniteFilterNumber(item.budget.estimatedFee) && item.budget.estimatedFee >= 0) {
     return item.budget.estimatedFee;
   }
-  if (
-    item.target.transferValueState !== 'unset' &&
-    item.target.transferValueState !== 'capped' &&
-    isFiniteFilterNumber(item.target.transferValue) &&
-    item.target.transferValue >= 0
-  ) {
-    return item.target.transferValue;
+  const validTransferVal = readValidTransferValue(item.target);
+  if (validTransferVal !== null) {
+    return validTransferVal;
   }
   return null;
 }
@@ -624,12 +622,7 @@ export function matchesCustomPlayerFilters(
     return false;
   }
 
-  const fee =
-    player.marketValueCapped || player.marketValueState === 'capped'
-      ? null
-      : isFiniteFilterNumber(player.marketValue) && player.marketValue >= 0
-        ? player.marketValue
-        : null;
+  const fee = readValidMarketValue(player);
   if (hasActiveNumericRange(ranges.fee) && !matchesNumericRange(fee, ranges.fee)) {
     return false;
   }
@@ -759,16 +752,16 @@ const BUCKET_RATING_KEYS: Record<PositionBucketCode, string[]> = {
   ST: ['st'],
 };
 
-const BUCKET_POSITION_PATTERNS: Record<PositionBucketCode, RegExp> = {
-  GK: /\bGK\b/i,
-  RB: /\b(DR|RB|WBR|RWB)\b/i,
-  LB: /\b(DL|LB|WBL|LWB)\b/i,
-  CB: /\b(DC|CB)\b/i,
-  DM: /\bDM\b/i,
-  CM: /\b(MC|CM)\b/i,
-  AM: /\b(AMC|AM)\b/i,
-  W: /\b(AML|AMR|ML|MR|LW|RW|W)\b/i,
-  ST: /\b(ST|STC|CF)\b/i,
+const BUCKET_CANONICAL_CODES: Record<PositionBucketCode, readonly CanonicalFmPositionCode[]> = {
+  GK: ['GK'],
+  RB: ['DR', 'WBR'],
+  LB: ['DL', 'WBL'],
+  CB: ['DC'],
+  DM: ['DM'],
+  CM: ['MC'],
+  AM: ['AMC'],
+  W: ['AML', 'AMR', 'ML', 'MR'],
+  ST: ['ST'],
 };
 
 export function isShortlistFreeAgent(item: ShortlistTargetAdvice): boolean {
@@ -899,9 +892,12 @@ function hasSecondaryCoverForBucket(target: RecruitmentTarget, posFilter: string
     }
   }
   const secondary = target.secondaryPositions ?? [];
-  const pattern = BUCKET_POSITION_PATTERNS[bucket];
+  const bucketCodes = BUCKET_CANONICAL_CODES[bucket];
   for (const pos of secondary) {
-    if (pattern.test(pos)) return true;
+    const parsed = parseFmPositionSet(pos);
+    for (const code of bucketCodes) {
+      if (parsed.has(code)) return true;
+    }
   }
   return false;
 }

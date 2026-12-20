@@ -90,15 +90,18 @@ export function detectRelegatedClubRaids(
   }
 
   const divisionSize = fromClubs.length;
-  const promotionCutoff = divisionSize >= 8 ? 3 : 1;
+  const promotionCutoff =
+    divisionSize >= 12 ? Math.max(7, Math.floor(divisionSize / 2)) : divisionSize >= 8 ? 3 : 1;
 
   const relegatedClubs: RelegatedClubRaidEntry[] = [];
   for (const club of fromClubs) {
     if (clubPresentInList(club, toClubs)) continue;
     const prevPos =
-      typeof club.position === 'number' && Number.isFinite(club.position) ? club.position : null;
-    // Exclude clubs that finished in automatic/playoff promotion spots at the top of the table
-    if (prevPos !== null && prevPos > 0 && prevPos <= promotionCutoff) {
+      typeof club.position === 'number' && Number.isFinite(club.position) && club.position > 0
+        ? club.position
+        : null;
+    // Exclude clubs with unknown/null league position or upper-half/playoff-zone finishes
+    if (prevPos === null || prevPos <= promotionCutoff) {
       continue;
     }
     const targets = Array.isArray(club.roster)

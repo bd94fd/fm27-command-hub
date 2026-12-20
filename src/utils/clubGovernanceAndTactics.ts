@@ -39,7 +39,12 @@ import {
 } from './fm27BinaryDictionary';
 import type { StorageLike } from './browserStorage';
 import { decodeFm27TeamInstructionsFromBytes } from './fm27NativeBinaryDecoder';
-import { getRolePositionFamiliarity } from './fm27RoleMatcher';
+import { readValidAttribute } from './attributeValidity';
+import {
+  doesPlayerMatchRolePositionGroup,
+  getRolePositionFamiliarity,
+  hasPopulatedPositionRatings,
+} from './fm27RoleMatcher';
 import { parseFmDate } from './fmDate';
 
 const PROMISED_MINUTES_SHARE_MIN: Array<{ pattern: RegExp; minPct: number; label: string }> = [
@@ -1087,23 +1092,31 @@ export function buildLastMatchTacticBlueprint(
       };
       const { group, flank } = resolveSlotGroupAndFlank(posKey);
       const roleFam = getRolePositionFamiliarity(p, group, flank);
+      const fallbackSlotRating = hasPopulatedPositionRatings(p.positionRatings)
+        ? readValidAttribute(p.positionRatings?.[posKey])
+        : null;
       const fam =
         roleFam ??
-        p.positionRatings?.[posKey] ??
-        (p.position.toUpperCase().includes(posKey.slice(0, 2)) ? 17 : 11);
-      const stam = p.attributes?.stamina ?? 11;
-      const dec = p.attributes?.decisions ?? 11;
-      const pace = p.attributes?.pace ?? 11;
+        fallbackSlotRating ??
+        (doesPlayerMatchRolePositionGroup(p.position, p.secondaryPositions, group) ? 17 : 11);
+      const validStam = readValidAttribute(p.attributes?.stamina);
+      const validDec = readValidAttribute(p.attributes?.decisions);
+      const validPace = readValidAttribute(p.attributes?.pace);
+      const stam = validStam ?? 11;
+      const dec = validDec ?? 11;
+      const pace = validPace ?? 11;
       const slotScore = Math.min(
         98,
         Math.max(35, Math.round(fam * 2.8 + stam * 1.1 + dec * 1.1 + pace * 0.9)),
       );
-      fitSum += slotScore;
-      fitCount += 1;
+      if (Number.isFinite(slotScore)) {
+        fitSum += slotScore;
+        fitCount += 1;
+      }
 
       const phaseShift = sl.outOfPossessionPosition && sl.outOfPossessionPosition !== sl.position;
-      if (phaseShift && stam <= 11) {
-        lowStaminaDualPhase.push(`${p.name} (Sta ${stam})`);
+      if (phaseShift && validStam !== null && validStam <= 11) {
+        lowStaminaDualPhase.push(`${p.name} (Sta ${validStam})`);
       }
     }
   }
