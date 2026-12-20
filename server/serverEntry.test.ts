@@ -6,7 +6,15 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import express from 'express';
-import { createApiErrorMiddleware, createApp, startServer, type ApiErrorLike } from '../server.ts';
+import {
+  assertRequiredServerTelemetry,
+  collectStartupTelemetryWarnings,
+  createApiErrorMiddleware,
+  createApp,
+  logStartupTelemetryWarnings,
+  startServer,
+  type ApiErrorLike,
+} from '../server.ts';
 import { loadServerConfig } from './config.ts';
 import { setServerSentryRuntime } from './errorReporting.ts';
 import { GeminiService } from './geminiService.ts';
@@ -439,6 +447,9 @@ describe('server.ts entry seams and lifecycle integration', () => {
       assert.equal(apiRootRes.status, 404);
       const apiRootJson = (await apiRootRes.json()) as { error?: string };
       assert.equal(apiRootJson.error, 'API endpoint not found: GET /api');
+
+      const mapRes = await fetch(`${srv.baseUrl}/assets/index-abc123.js.map`);
+      assert.equal(mapRes.status, 404);
     } finally {
       await srv.close();
       fs.rmSync(tmpDist, { recursive: true, force: true });
@@ -653,6 +664,237 @@ describe('server.ts entry seams and lifecycle integration', () => {
     } finally {
       started.dispose();
       await new Promise<void>((resolve) => started.server.close(() => resolve()));
+    }
+  });
+
+  it('R586: executes the belt-and-braces /api 404 fallback middleware and dev-mode Vite middleware with a stubbed loader', async () => {
+    const devConfig = loadServerConfig({
+      NODE_ENV: 'development',
+      GEMINI_API_KEY: 'test-key',
+    } as NodeJS.ProcessEnv);
+
+    const receivedViteOptions: Array<{ server: { middlewareMode: true }; appType: 'spa' }> = [];
+    const app = await createApp({
+      config: devConfig,
+      serveFrontend: true,
+      loadViteServer: async (viteOpts) => {
+        receivedViteOptions.push(viteOpts);
+        return {
+          middlewares: (_req, res) => {
+            res.status(200).type('text/html').send('<html><body>Stub Vite Dev Shell</body></html>');
+          },
+        };
+      },
+    });
+
+    assert.deepEqual(receivedViteOptions, [{ server: { middlewareMode: true }, appType: 'spa' }]);
+
+    // 1. Verify stubbed Vite middleware serves non-API routes while /api/* still returns JSON 404
+    const srv = await listenOnEphemeralPort(app);
+    try {
+      const devHtmlRes = await fetch(`${srv.baseUrl}/tactics`);
+      assert.equal(devHtmlRes.status, 200);
+      assert.match(await devHtmlRes.text(), /Stub Vite Dev Shell/);
+
+      const api404Res = await fetch(`${srv.baseUrl}/api/unknown-dev-route`);
+      assert.equal(api404Res.status, 404);
+      assert.match(api404Res.headers.get('content-type') ?? '', /application\/json/);
+    } finally {
+      await srv.close();
+    }
+
+    // 2. Directly exercise the belt-and-braces app.use('/api', ...) fallback handler on Express router stack
+    const routerStack = (
+      app as unknown as {
+        router?: {
+          stack?: Array<{
+            handle?: express.RequestHandler;
+            route?: unknown;
+          }>;
+        };
+      }
+    ).router?.stack;
+    assert.ok(Array.isArray(routerStack), 'Expected Express router stack');
+    const fallbackLayer = routerStack.find(
+      (layer) =>
+        !layer.route &&
+        typeof layer.handle === 'function' &&
+        layer.handle.toString().includes('req.originalUrl'),
+    );
+    assert.ok(fallbackLayer?.handle, 'Expected belt-and-braces /api fallback middleware layer');
+
+    const mockRes = createMockResponse();
+    fallbackLayer.handle(
+      { method: 'POST', originalUrl: '/api/belt-and-braces-miss' } as express.Request,
+      mockRes as unknown as express.Response,
+      () => assert.fail('belt-and-braces /api 404 middleware should not call next'),
+    );
+    assert.equal(mockRes.statusCode, 404);
+    assert.deepEqual(mockRes.jsonBody, {
+      error: 'API endpoint not found: POST /api/belt-and-braces-miss',
+    });
+  });
+
+  it('R586: invokes default process.exit callback and fires the 8-second forced shutdown timer without waiting 8 real seconds', async () => {
+    const config = {
+      ...loadServerConfig({
+        NODE_ENV: 'production',
+        GEMINI_API_KEY: 'test-key',
+      } as NodeJS.ProcessEnv),
+      port: 0,
+    };
+
+    // 1. Default exit callback (omitting options.exit) invokes process.exit(0)
+    {
+      const signalBus = new EventEmitter();
+      const geminiService = new GeminiService({ config });
+      geminiService.shutdown = async () => {};
+      const mockSentry = createMockSentryRuntime(false);
+
+      const originalProcessExit = process.exit;
+      const recordedExitCodes: number[] = [];
+      let resolveExit: (() => void) | undefined;
+      const exited = new Promise<void>((resolve) => {
+        resolveExit = resolve;
+      });
+      process.exit = ((code?: number) => {
+        recordedExitCodes.push(code ?? 0);
+        resolveExit?.();
+        return undefined as never;
+      }) as typeof process.exit;
+
+      const started = await startServer({
+        config,
+        host: '127.0.0.1',
+        serveFrontend: false,
+        geminiService,
+        sentryRuntime: mockSentry.runtime,
+        signalTarget: signalBus,
+        warmPythonRuntime: () => {},
+        cleanupUploadsAndJobs: async () => {},
+        shutdownPostHog: async () => {},
+      });
+
+      try {
+        signalBus.emit('SIGTERM');
+        await exited;
+        assert.deepEqual(recordedExitCodes, [0]);
+      } finally {
+        process.exit = originalProcessExit;
+        started.dispose();
+        await new Promise<void>((resolve) => started.server.close(() => resolve()));
+      }
+    }
+
+    // 2. 8-second forced shutdown timer callback fires exit(0) when server.close stalls
+    {
+      const signalBus = new EventEmitter();
+      const geminiService = new GeminiService({ config });
+      geminiService.shutdown = async () => {};
+      const mockSentry = createMockSentryRuntime(false);
+
+      const originalSetTimeout = globalThis.setTimeout;
+      const originalClearTimeout = globalThis.clearTimeout;
+      let capturedForceCallback: (() => void) | null = null;
+      let unrefCalled = false;
+      const fakeTimerHandle = {
+        unref: () => {
+          unrefCalled = true;
+          return fakeTimerHandle;
+        },
+      } as unknown as ReturnType<typeof setTimeout>;
+
+      globalThis.setTimeout = ((
+        fn: (...args: unknown[]) => void,
+        delay?: number,
+        ...args: unknown[]
+      ) => {
+        if (delay === 8_000) {
+          capturedForceCallback = () => fn(...args);
+          return fakeTimerHandle;
+        }
+        return originalSetTimeout(fn, delay, ...args);
+      }) as typeof setTimeout;
+      globalThis.clearTimeout = ((handle?: ReturnType<typeof setTimeout>) => {
+        if (handle === fakeTimerHandle) return;
+        originalClearTimeout(handle);
+      }) as typeof clearTimeout;
+
+      const exitCodes: number[] = [];
+      const started = await startServer({
+        config,
+        host: '127.0.0.1',
+        serveFrontend: false,
+        geminiService,
+        sentryRuntime: mockSentry.runtime,
+        signalTarget: signalBus,
+        warmPythonRuntime: () => {},
+        cleanupUploadsAndJobs: async () => {},
+        shutdownPostHog: async () => {},
+        exit: (code: number) => {
+          exitCodes.push(code);
+        },
+      });
+
+      // Override server.close so graceful shutdown stalls and does not race the forced timer
+      const realClose = started.server.close.bind(started.server);
+      started.server.close = ((_cb?: (err?: Error) => void) =>
+        started.server) as typeof started.server.close;
+
+      try {
+        signalBus.emit('SIGTERM');
+        assert.equal(unrefCalled, true, 'Forced shutdown timer must call .unref()');
+        assert.ok(
+          capturedForceCallback,
+          'Expected 8-second forced shutdown timer to be registered',
+        );
+        assert.deepEqual(exitCodes, []);
+
+        (capturedForceCallback as () => void)();
+        assert.deepEqual(exitCodes, [0]);
+      } finally {
+        globalThis.setTimeout = originalSetTimeout;
+        globalThis.clearTimeout = originalClearTimeout;
+        started.dispose();
+        await new Promise<void>((resolve) => realClose(() => resolve()));
+      }
+      // 3. Startup telemetry warnings & assertion without explicit sentryRuntime
+      const warnings: string[] = [];
+      const collected = logStartupTelemetryWarnings(
+        {
+          nodeEnv: 'production',
+          posthogHostMismatchWarning: 'PostHog host mismatch detected',
+          sentryDsn: null,
+        },
+        undefined,
+        (msg) => warnings.push(msg),
+      );
+      assert.equal(collected.length, 2);
+      assert.deepEqual(warnings, collected);
+      assert.deepEqual(
+        collectStartupTelemetryWarnings({
+          nodeEnv: 'development',
+          posthogHostMismatchWarning: null,
+          sentryDsn: 'https://key@o1.ingest.de.sentry.io/1',
+        }),
+        [],
+      );
+      assert.throws(
+        () =>
+          assertRequiredServerTelemetry({
+            nodeEnv: 'production',
+            sentryDsn: null,
+            requireSentryDsn: true,
+          }),
+        /REQUIRE_SENTRY_DSN/,
+      );
+      assert.doesNotThrow(() =>
+        assertRequiredServerTelemetry({
+          nodeEnv: 'production',
+          sentryDsn: 'https://key@o1.ingest.de.sentry.io/1',
+          requireSentryDsn: true,
+        }),
+      );
     }
   });
 });
