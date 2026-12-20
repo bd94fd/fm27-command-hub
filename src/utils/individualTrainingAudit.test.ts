@@ -456,4 +456,111 @@ describe('individualTrainingAudit rule engine (R519)', () => {
       direct.audit.traitsToUnlearn.map((t) => t.trait),
     );
   });
+
+  test('R613: auditPlayerIndividualTraining resolves striker primary role identically for all-1 and omitted positionRatings', () => {
+    const allOnes: Record<string, number> = {
+      GK: 1,
+      DC: 1,
+      DL: 1,
+      DR: 1,
+      DM: 1,
+      MC: 1,
+      ML: 1,
+      MR: 1,
+      AMC: 1,
+      AML: 1,
+      AMR: 1,
+      ST: 1,
+      STC: 1,
+    };
+
+    const baseStriker = {
+      position: 'ST (C)',
+      ipRole: '',
+      attributes: {
+        finishing: 16,
+        offTheBall: 16,
+        composure: 15,
+        anticipation: 15,
+        acceleration: 15,
+        pace: 15,
+        firstTouch: 14,
+        decisions: 14,
+        tackling: 19,
+        marking: 19,
+        positioning: 19,
+        jumpingReach: 19,
+        heading: 19,
+      },
+    };
+
+    const auditAllOnes = auditPlayerIndividualTraining(
+      makePlayer({ ...baseStriker, id: 'st-all-1', positionRatings: allOnes }),
+    );
+    const auditOmitted = auditPlayerIndividualTraining(
+      makePlayer({ ...baseStriker, id: 'st-omitted', positionRatings: undefined }),
+    );
+
+    assert.equal(auditAllOnes.primaryRoleName, auditOmitted.primaryRoleName);
+    assert.ok(
+      [
+        'Centre Forward',
+        'Channel Forward',
+        'Deep-Lying Forward',
+        'Poacher',
+        'Target Forward',
+      ].includes(auditAllOnes.primaryRoleName),
+      `Expected striker primary role, got "${auditAllOnes.primaryRoleName}"`,
+    );
+  });
+
+  test('R613: auditSquadIndividualTraining and summarizeSquadTrainingAudit exclude trialists, keep incoming loanees, and match counts identically', async () => {
+    const { summarizeSquadTrainingAudit } = await import('./individualTrainingAuditSummary.ts');
+
+    const permanent = makePlayer({
+      id: 'perm-1',
+      name: 'Perm Midfielder',
+      age: 34,
+      onTrial: false,
+      onLoan: false,
+      individualTrainingIntensity: 'double',
+      attributes: { naturalFitness: 10 },
+    });
+    const incomingLoanee = makePlayer({
+      id: 'loan-1',
+      name: 'Incoming Loanee',
+      age: 22,
+      onTrial: false,
+      onLoan: true,
+      individualTrainingIntensity: 'normal',
+      attributes: { naturalFitness: 15 },
+    });
+    const trialist = makePlayer({
+      id: 'trial-1',
+      name: 'Trialist Guest',
+      status: 'Injured',
+      onTrial: true,
+      onLoan: false,
+      individualTrainingIntensity: 'double',
+      traits: ['Shoots From Distance'],
+      attributes: { finishing: 16, composure: 16, longShots: 8, technique: 14 },
+    });
+
+    const squad = [permanent, incomingLoanee, trialist];
+    const fullAudit = auditSquadIndividualTraining(squad);
+    const summaryOnly = summarizeSquadTrainingAudit(squad);
+
+    assert.equal(fullAudit.rows.length, 2);
+    assert.equal(
+      fullAudit.rows.some((r) => r.player.id === 'trial-1'),
+      false,
+    );
+    assert.equal(
+      fullAudit.rows.some((r) => r.player.id === 'loan-1'),
+      true,
+    );
+    assert.deepEqual(summaryOnly, fullAudit.summary);
+    assert.equal(summaryOnly.totalAudited, 2);
+    assert.equal(summaryOnly.intensityAlertCount, 1);
+  });
 });

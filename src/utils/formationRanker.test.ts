@@ -633,3 +633,140 @@ test('R520: scorePlayerPureVisibleAttributeFit handles missing attributes and se
   assert.ok(res !== null);
   assert.equal(res.keyAttrAvg, 15);
 });
+
+test('R613: auditStartersForRetraining treats all-1 positionRatings identically to omitted ratings and never recommends retraining into natural position', () => {
+  const allOnes: Record<string, number> = {
+    GK: 1,
+    DC: 1,
+    DL: 1,
+    DR: 1,
+    WBL: 1,
+    WBR: 1,
+    DM: 1,
+    MC: 1,
+    ML: 1,
+    MR: 1,
+    AMC: 1,
+    AML: 1,
+    AMR: 1,
+    ST: 1,
+    STC: 1,
+  };
+
+  const makeNaturalStrikerSlot = (positionRatings?: Record<string, number>): SolvedSlot => ({
+    slotId: 'st-1',
+    label: 'ST',
+    positionGroup: 'Striker',
+    flank: 'C',
+    x: 50,
+    y: 12,
+    ipRole: 'Target Forward',
+    oopRole: 'Centre Outlet Centre Forward',
+    player: makePlayer('st-retrain', 'Natural Nine', 'ST (C)', {
+      positionRatings,
+      attributes: {
+        finishing: 18,
+        offTheBall: 18,
+        acceleration: 18,
+        pace: 18,
+        anticipation: 18,
+        composure: 18,
+        firstTouch: 17,
+        decisions: 17,
+        dribbling: 16,
+        jumpingReach: 10,
+        heading: 10,
+        strength: 10,
+        balance: 12,
+        bravery: 10,
+        workRate: 12,
+        tackling: 6,
+        marking: 6,
+        positioning: 6,
+        passing: 11,
+        vision: 11,
+      },
+    }),
+    ipFitPct: 80,
+    oopFitPct: 80,
+    combinedFitPct: 80,
+    isNaturalPosition: true,
+    warnings: [],
+  });
+
+  const allOnesAudit = auditStartersForRetraining([makeNaturalStrikerSlot(allOnes)]);
+  const omittedAudit = auditStartersForRetraining([makeNaturalStrikerSlot(undefined)]);
+  assert.deepEqual(allOnesAudit, omittedAudit);
+  for (const rec of allOnesAudit) {
+    assert.notEqual(rec.targetPositionGroup, 'ST');
+    assert.notEqual(rec.targetPositionGroup, 'Striker');
+  }
+});
+
+test('R613: rankFormationsForSquad excludes trialists by default, includes incoming loanees, and honors excludeTrialists: false', () => {
+  const baseSquad = buildBalancedSquad();
+  const trialistStar: PlayerRecord = {
+    ...makePlayer('trial-star', 'Trialist Superstar', 'ST (C)', {
+      positionRatings: { ST: 20 },
+      attributes: {
+        finishing: 20,
+        offTheBall: 20,
+        acceleration: 20,
+        pace: 20,
+        anticipation: 20,
+        composure: 20,
+        firstTouch: 20,
+        decisions: 20,
+        dribbling: 20,
+        passing: 20,
+        workRate: 20,
+        stamina: 20,
+      },
+    }),
+    onTrial: true,
+    onLoan: false,
+    ability: 5.0,
+  };
+  const incomingLoanee: PlayerRecord = {
+    ...makePlayer('loan-star', 'Borrowed Striker', 'ST (C)', {
+      positionRatings: { ST: 20 },
+      attributes: {
+        finishing: 19,
+        offTheBall: 19,
+        acceleration: 19,
+        pace: 19,
+        anticipation: 19,
+        composure: 19,
+        firstTouch: 19,
+        decisions: 19,
+        dribbling: 19,
+        passing: 19,
+        workRate: 19,
+        stamina: 19,
+      },
+    }),
+    onTrial: false,
+    onLoan: true,
+    ability: 4.5,
+  };
+
+  const squadWithTrialAndLoan = [...baseSquad, trialistStar, incomingLoanee];
+
+  const defaultRanked = rankFormationsForSquad(squadWithTrialAndLoan, {
+    shapes: ['4-2-3-1 DM AM Wide'],
+  });
+  const defaultStarterIds = defaultRanked[0].result.startingXI.map((s) => s.player?.id);
+  assert.equal(defaultStarterIds.includes('trial-star'), false);
+  assert.equal(defaultStarterIds.includes('loan-star'), true);
+  assert.equal(
+    defaultRanked[0].result.excludedPlayers.some((e) => e.player.id === 'trial-star'),
+    true,
+  );
+
+  const includeTrialistsRanked = rankFormationsForSquad(squadWithTrialAndLoan, {
+    shapes: ['4-2-3-1 DM AM Wide'],
+    excludeTrialists: false,
+  });
+  const optInStarterIds = includeTrialistsRanked[0].result.startingXI.map((s) => s.player?.id);
+  assert.equal(optInStarterIds.includes('trial-star'), true);
+});

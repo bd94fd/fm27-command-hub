@@ -448,3 +448,50 @@ test('Analyst contexts omit filled-role warning for verified open manager jobs a
   assert.match(tactical, /Open Manager Jobs: 4 verified/);
   assert.doesNotMatch(tactical, /may include filled/);
 });
+
+test('R613: computeManagedClubSquadStrength excludes trialists while keeping permanent players and incoming loanees', () => {
+  const mkPlayer = (id: string, val: number, overrides: Partial<PlayerRecord> = {}): PlayerRecord =>
+    ({
+      id,
+      name: id,
+      position: 'MC',
+      teamSlot: 0,
+      attributes: {
+        pace: val,
+        acceleration: val,
+        passing: val,
+        vision: val,
+        firstTouch: val,
+        technique: val,
+        tackling: val,
+        marking: val,
+        positioning: val,
+        jumpingReach: val,
+        heading: val,
+        bravery: val,
+        stamina: val,
+        strength: val,
+        balance: val,
+        agility: val,
+        naturalFitness: val,
+        decisions: val,
+        anticipation: val,
+        composure: val,
+        concentration: val,
+        workRate: val,
+        teamwork: val,
+      },
+      ...overrides,
+    }) as unknown as PlayerRecord;
+
+  const avg = computeManagedClubSquadStrength([
+    mkPlayer('trial-star', 20, { onTrial: true, onLoan: false }),
+    mkPlayer('perm-1', 10, { onTrial: false, onLoan: false }),
+    mkPlayer('loan-1', 14, { onTrial: false, onLoan: true }),
+  ]);
+  assert.equal(avg, 12.0);
+  assert.equal(
+    computeManagedClubSquadStrength([mkPlayer('only-trial', 18, { onTrial: true })]),
+    null,
+  );
+});

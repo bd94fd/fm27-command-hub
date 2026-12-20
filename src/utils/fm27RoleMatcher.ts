@@ -11,11 +11,15 @@ import {
   parseFmPositionSet,
   type CanonicalFmPositionCode,
 } from './fmPositionParser';
+import { hasPopulatedPositionRatings } from './goalkeeperHelpers';
+import { isActiveClubPlayer } from './loanSemantics';
 import {
   computeWeightedAttributeFit,
   roundToOneDecimal,
   type RoleAttributeSpec,
 } from './roleAttributeFit';
+
+export { hasPopulatedPositionRatings };
 
 export interface Fm27RoleItem {
   positionGroup: string;
@@ -433,12 +437,33 @@ export function indexPositionRatingsUpper(
 ): ReadonlyMap<string, number> | null {
   if (!ratings) return null;
   let upperMap: Map<string, number> | null = null;
+  let hasLowBeforePopulated = false;
   for (const k in ratings) {
     if (!Object.prototype.hasOwnProperty.call(ratings, k)) continue;
     const v = ratings[k];
-    if (typeof v === 'number' && Number.isFinite(v)) {
-      if (upperMap === null) upperMap = new Map<string, number>();
+    if (typeof v !== 'number' || !Number.isFinite(v)) continue;
+    if (upperMap === null) {
+      if (v > 1) {
+        upperMap = new Map<string, number>();
+        upperMap.set(k.toUpperCase(), v);
+      } else {
+        hasLowBeforePopulated = true;
+      }
+    } else {
       upperMap.set(k.toUpperCase(), v);
+    }
+  }
+  if (upperMap === null) return null;
+  if (hasLowBeforePopulated) {
+    for (const k in ratings) {
+      if (!Object.prototype.hasOwnProperty.call(ratings, k)) continue;
+      const v = ratings[k];
+      if (typeof v === 'number' && Number.isFinite(v) && v <= 1) {
+        const upperKey = k.toUpperCase();
+        if (!upperMap.has(upperKey)) {
+          upperMap.set(upperKey, v);
+        }
+      }
     }
   }
   return upperMap;
@@ -526,14 +551,16 @@ export function getRolePositionFamiliarity(
   if (!ratings) return null;
 
   const { keys, returnNullIfMissing } = getPositionGroupRatingSpec(positionGroup, flank);
-  let hasFinite = false;
+  let hasPopulated = false;
   let best: number | null = null;
 
   for (const k in ratings) {
     if (!Object.prototype.hasOwnProperty.call(ratings, k)) continue;
     const v = ratings[k];
     if (typeof v !== 'number' || !Number.isFinite(v)) continue;
-    hasFinite = true;
+    if (v > 1) {
+      hasPopulated = true;
+    }
     if (keys.length > 0) {
       const upperK = k.toUpperCase();
       for (let i = 0; i < keys.length; i++) {
@@ -547,7 +574,7 @@ export function getRolePositionFamiliarity(
     }
   }
 
-  if (!hasFinite) return null;
+  if (!hasPopulated) return null;
   // If an older cached save omitted ST/STC from positionRatings altogether, fall back
   // to the player's position text instead of erroneously scoring strikers as 1/20.
   if (returnNullIfMissing && best === null) return null;
@@ -805,22 +832,30 @@ export function createIndexedSquadContext(players: readonly PlayerRecord[]): Ind
   return { players: indexedPlayers };
 }
 
+export interface RankSquadForRoleOptions {
+  /** Exclude unsigned trialists (`onTrial === true`). Defaults to `true`. */
+  readonly excludeTrialists?: boolean;
+}
+
 export function rankSquadForFm27Role(
   players: PlayerRecord[],
   role: Fm27RoleItem,
   limit = 5,
   indexedSquad?: IndexedSquadContext,
+  options?: RankSquadForRoleOptions,
 ): RankedRoleCandidate[] {
   if (limit <= 0) return [];
   const entries = indexedSquad ? indexedSquad.players : null;
   const count = entries ? entries.length : players.length;
   if (count === 0) return [];
 
+  const excludeTrialists = options?.excludeTrialists ?? true;
   const roleGroups = getRolePositionGroups(role);
   const matched: Array<RankedRoleCandidate & { isSurplus: boolean }> = [];
   for (let i = 0; i < count; i++) {
     const entry = entries ? entries[i] : null;
     const player = entry ? entry.player : players[i];
+    if (excludeTrialists && !isActiveClubPlayer(player)) continue;
     const indexedRatings = entry
       ? entry.indexedPositionRatings
       : indexPositionRatingsUpper(player.positionRatings);
@@ -868,15 +903,21 @@ export function rankSquadForFm27Roles(
   players: PlayerRecord[],
   roles: readonly BatchRoleRankingEntry[],
   limit = 5,
+  options?: RankSquadForRoleOptions,
 ): Map<string, RankedRoleCandidate[]> {
   const results = new Map<string, RankedRoleCandidate[]>();
   if (players.length === 0 || limit <= 0 || roles.length === 0) {
     return results;
   }
-  const indexedSquad = createIndexedSquadContext(players);
+  const excludeTrialists = options?.excludeTrialists ?? true;
+  const eligiblePlayers = excludeTrialists ? players.filter(isActiveClubPlayer) : players;
+  const indexedSquad = createIndexedSquadContext(eligiblePlayers);
   for (let i = 0; i < roles.length; i++) {
     const entry = roles[i];
-    results.set(entry.id, rankSquadForFm27Role(players, entry.role, limit, indexedSquad));
+    results.set(
+      entry.id,
+      rankSquadForFm27Role(eligiblePlayers, entry.role, limit, indexedSquad, options),
+    );
   }
   return results;
 }

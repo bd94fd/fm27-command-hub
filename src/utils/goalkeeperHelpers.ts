@@ -14,6 +14,26 @@ export function isGoalkeeperPosition(position: string | null | undefined): boole
 }
 
 /**
+ * Canonical rule for populated FM27 `positionRatings` maps:
+ * returns true only when at least one finite numeric rating exceeds `1`.
+ * Partially decoded saves emit all-`1` maps which must be treated as unpopulated
+ * so tactical engines fall back to `player.position` and `player.secondaryPositions`.
+ */
+export function hasPopulatedPositionRatings(
+  ratings: Record<string, number> | null | undefined,
+): boolean {
+  if (!ratings) return false;
+  for (const key in ratings) {
+    if (!Object.prototype.hasOwnProperty.call(ratings, key)) continue;
+    const value = ratings[key];
+    if (typeof value === 'number' && Number.isFinite(value) && value > 1) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
  * Canonical player-level goalkeeper predicate.
  * Checks populated `positionRatings` first (any finite rating > 1; case-insensitive
  * `gk` key >= 15) and falls back to `isGoalkeeperPosition(player.position)` when
@@ -23,21 +43,15 @@ export function isGoalkeeperPlayer(
   player: Pick<PlayerRecord, 'position' | 'positionRatings'>,
 ): boolean {
   const ratings = player.positionRatings;
-  if (ratings) {
-    let hasPopulatedRating = false;
+  if (hasPopulatedPositionRatings(ratings) && ratings) {
     let gkRating: number | null = null;
     for (const [key, value] of Object.entries(ratings)) {
       if (typeof value !== 'number' || !Number.isFinite(value)) continue;
-      if (value > 1) {
-        hasPopulatedRating = true;
-      }
       if (key.trim().toLowerCase() === 'gk') {
         gkRating = gkRating === null ? value : Math.max(gkRating, value);
       }
     }
-    if (hasPopulatedRating) {
-      return gkRating !== null && gkRating >= 15;
-    }
+    return gkRating !== null && gkRating >= 15;
   }
   return isGoalkeeperPosition(player.position);
 }
