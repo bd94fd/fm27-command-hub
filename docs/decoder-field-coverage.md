@@ -356,6 +356,13 @@ Re-running `npm run audit:decoder` on `auto_save.fm` decoded with `fmsave 0.17.0
 | League | Next opponent standing | `leagueStanding.nextOpponentStanding` | decoder-optional | 2/3 | partial |  |
 | League | Top-five rows | `leagueStanding.top5` | decoder-optional | 2/3 | partial |  |
 | League | Full table rows | `leagueStanding.rows` | decoder-optional | 2/3 | partial |  |
+| League | Domestic division fixtures | `leagueStanding.fixtures` | decoder-optional | 2/3 | partial | Compact played and remaining domestic division schedule for Poisson odds, Monte Carlo projections, and trajectory charts (Full Sync, R603). |
+| League | Division fixture home club UID | `leagueStanding.fixtures[].homeClubUid` | decoder-optional | 2/3 | partial |  |
+| League | Division fixture away club UID | `leagueStanding.fixtures[].awayClubUid` | decoder-optional | 2/3 | partial |  |
+| League | Division fixture home goals | `leagueStanding.fixtures[].homeGoals` | decoder-optional | 2/3 | partial |  |
+| League | Division fixture away goals | `leagueStanding.fixtures[].awayGoals` | decoder-optional | 2/3 | partial |  |
+| League | Division fixture date (ISO) | `leagueStanding.fixtures[].dateIso` | decoder-optional | 2/3 | partial |  |
+| League | Division fixture played flag | `leagueStanding.fixtures[].played` | decoder-optional | 2/3 | partial |  |
 | League | Fixture date (ISO) | `upcomingFixtures[].dateIso` | decoder | 24/24 | supplied |  |
 | League | Fixture date (DD/MM/YYYY) | `upcomingFixtures[].dateDmy` | decoder | 24/24 | supplied |  |
 | League | Fixture competition ID | `upcomingFixtures[].competitionId` | decoder-optional | 24/24 | supplied |  |

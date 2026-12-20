@@ -166,6 +166,15 @@ export interface LeagueTableRow {
   form: string[];
 }
 
+export interface DivisionFixture {
+  homeClubUid: number;
+  awayClubUid: number;
+  homeGoals: number | null;
+  awayGoals: number | null;
+  dateIso: string | null;
+  played: boolean;
+}
+
 export interface DivisionPositionBenchmark {
   sampleSize: number;
   medianWeeklyWage: number;

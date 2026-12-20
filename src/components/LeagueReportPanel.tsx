@@ -43,8 +43,14 @@ import {
   MISSING_VALUE,
 } from '../utils/formatting';
 import { buildProjectedWageRoomSummary } from '../utils/projectedWageRoom';
+import {
+  buildSeasonTrajectory,
+  simulateLeagueProjections,
+  type ProjectedClubRow,
+} from '../utils/leagueProjections';
 import { useCurrency } from '../context/CurrencyContext';
 import { DataTable, type DataTableColumn } from './DataTable';
+import { LeagueTrajectoryChart } from './LeagueTrajectoryChart';
 import { SectionHeading } from './ui/SectionHeading';
 
 const RivalSquadDrawer = lazy(() =>
@@ -72,7 +78,7 @@ export interface LeagueReportPanelProps {
   isLoadingSampleClub?: boolean;
 }
 
-type StandingsViewMode = 'standings' | 'finances' | 'all';
+type StandingsViewMode = 'standings' | 'finances' | 'all' | 'projections' | 'charts';
 
 const STANDINGS_VIEW_MODES: ReadonlyArray<{
   readonly id: StandingsViewMode;
@@ -81,7 +87,21 @@ const STANDINGS_VIEW_MODES: ReadonlyArray<{
   { id: 'standings', label: 'Standings' },
   { id: 'finances', label: 'Finances' },
   { id: 'all', label: 'All' },
+  { id: 'projections', label: 'Projections' },
+  { id: 'charts', label: 'Season Charts' },
 ];
+
+type ProjectionSortKey =
+  | 'currentPosition'
+  | 'clubName'
+  | 'played'
+  | 'currentPoints'
+  | 'projectedPoints'
+  | 'p10Position'
+  | 'titlePct'
+  | 'topZonePct'
+  | 'playoffPct'
+  | 'relegationPct';
 
 const STANDINGS_MODE_COLUMN_IDS = new Set([
   'position',
@@ -215,6 +235,8 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
   const [viewMode, setViewMode] = useState<StandingsViewMode>('standings');
   const [sortKey, setSortKey] = useState<SortKey>('position');
   const [sortAsc, setSortAsc] = useState<boolean>(true);
+  const [projSortKey, setProjSortKey] = useState<ProjectionSortKey>('projectedPoints');
+  const [projSortAsc, setProjSortAsc] = useState<boolean>(false);
   const [selectedRivalKey, setSelectedRivalKey] = useState<string | null>(null);
 
   const nextOpponentName =
@@ -315,6 +337,88 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
       }),
     [players, divisionBenchmarks, scope, startingXiIds],
   );
+
+  // Memoize 4,000-run Monte Carlo projections and season trajectory so tab switching stays instant
+  const projection = useMemo(
+    () =>
+      simulateLeagueProjections({
+        leagueStanding,
+        competitionRules,
+        clubName,
+        clubUid,
+        nextOpponentName,
+        saveDate,
+      }),
+    [leagueStanding, competitionRules, clubName, clubUid, nextOpponentName, saveDate],
+  );
+
+  const trajectory = useMemo(
+    () =>
+      buildSeasonTrajectory({
+        leagueStanding,
+        clubName,
+        clubUid,
+        nextOpponentName,
+        projection,
+      }),
+    [leagueStanding, clubName, clubUid, nextOpponentName, projection],
+  );
+
+  const sortedProjectedRows = useMemo(() => {
+    const copy = [...projection.rows];
+    copy.sort((a, b) => {
+      if (projSortKey === 'clubName') {
+        const cmp = a.clubName.localeCompare(b.clubName);
+        return projSortAsc ? cmp : -cmp;
+      }
+      const valA = a[projSortKey];
+      const valB = b[projSortKey];
+      if (valA !== valB) {
+        return projSortAsc ? valA - valB : valB - valA;
+      }
+      if (b.projectedPoints !== a.projectedPoints) {
+        return b.projectedPoints - a.projectedPoints;
+      }
+      return a.currentPosition - b.currentPosition;
+    });
+    return copy;
+  }, [projection.rows, projSortKey, projSortAsc]);
+
+  const handleProjectionSort = (key: ProjectionSortKey) => {
+    const nextAsc =
+      projSortKey === key
+        ? !projSortAsc
+        : key === 'currentPosition' || key === 'clubName' || key === 'p10Position';
+    setProjSortKey(key);
+    setProjSortAsc(nextAsc);
+  };
+
+  const renderProjSortHeader = (key: ProjectionSortKey, label: string, alignRight = false) => {
+    const isActive = projSortKey === key;
+    return (
+      <button
+        type="button"
+        onClick={() => handleProjectionSort(key)}
+        className={`inline-flex items-center gap-1 min-h-[44px] min-w-[44px] desktop-shell:min-h-[24px] desktop-shell:min-w-[24px] px-1 py-0.5 cursor-pointer hover:text-slate-900 dark:hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md ${
+          alignRight ? 'justify-end ml-auto' : ''
+        }`}
+      >
+        <span>{label}</span>
+        {isActive &&
+          (projSortAsc ? (
+            <ArrowUp
+              aria-hidden="true"
+              className="w-3 h-3 shrink-0 text-emerald-600 dark:text-emerald-400"
+            />
+          ) : (
+            <ArrowDown
+              aria-hidden="true"
+              className="w-3 h-3 shrink-0 text-emerald-600 dark:text-emerald-400"
+            />
+          ))}
+      </button>
+    );
+  };
 
   const handleSort = (key: SortKey) => {
     const nextAsc = sortKey === key ? !sortAsc : key === 'position' || key === 'clubName';
@@ -622,6 +726,177 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
         ? allColumns.filter((col) => FINANCES_MODE_COLUMN_IDS.has(col.id))
         : allColumns;
 
+  const projectionColumns: ReadonlyArray<DataTableColumn<ProjectedClubRow>> = useMemo(() => {
+    const cols: DataTableColumn<ProjectedClubRow>[] = [
+      {
+        id: 'currentPosition',
+        header: renderProjSortHeader('currentPosition', 'Pos'),
+        numeric: true,
+        headerClassName: '!pl-2 !pr-1 !py-1',
+        cellClassName: '!pl-2 !pr-1',
+        ariaSort:
+          projSortKey === 'currentPosition' ? (projSortAsc ? 'ascending' : 'descending') : 'none',
+        render: (row) => (
+          <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">
+            {row.currentPosition}
+          </span>
+        ),
+      },
+      {
+        id: 'clubName',
+        header: renderProjSortHeader('clubName', 'Club'),
+        headerClassName: '!px-2 !py-1',
+        cellClassName: 'whitespace-nowrap !px-2',
+        ariaSort: projSortKey === 'clubName' ? (projSortAsc ? 'ascending' : 'descending') : 'none',
+        render: (row) => (
+          <span
+            className={
+              row.isManagedClub
+                ? 'font-semibold text-emerald-800 dark:text-emerald-300'
+                : row.isNextOpponent
+                  ? 'font-semibold text-amber-800 dark:text-amber-300'
+                  : 'font-medium text-slate-900 dark:text-slate-100'
+            }
+          >
+            {row.clubName}
+          </span>
+        ),
+      },
+      {
+        id: 'played',
+        header: renderProjSortHeader('played', 'GP', true),
+        align: 'right',
+        headerClassName: compactNumHeaderCls,
+        cellClassName: compactNumCls,
+        ariaSort: projSortKey === 'played' ? (projSortAsc ? 'ascending' : 'descending') : 'none',
+        render: (row) => row.played,
+      },
+      {
+        id: 'currentPoints',
+        header: renderProjSortHeader('currentPoints', 'Pts', true),
+        align: 'right',
+        headerClassName: compactNumHeaderCls,
+        cellClassName: compactNumCls,
+        ariaSort:
+          projSortKey === 'currentPoints' ? (projSortAsc ? 'ascending' : 'descending') : 'none',
+        render: (row) => (
+          <span className="font-semibold text-slate-900 dark:text-white">{row.currentPoints}</span>
+        ),
+      },
+      {
+        id: 'projectedPoints',
+        header: renderProjSortHeader('projectedPoints', 'Proj Pts', true),
+        align: 'right',
+        headerClassName: compactNumHeaderCls,
+        cellClassName: compactNumCls,
+        ariaSort:
+          projSortKey === 'projectedPoints' ? (projSortAsc ? 'ascending' : 'descending') : 'none',
+        render: (row) => (
+          <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+            {row.projectedPoints.toFixed(1)}
+          </span>
+        ),
+      },
+      {
+        id: 'finishRange',
+        header: renderProjSortHeader('p10Position', '10th–90th', true),
+        align: 'right',
+        headerClassName: compactNumHeaderCls,
+        cellClassName: `${compactNumCls} whitespace-nowrap`,
+        ariaSort:
+          projSortKey === 'p10Position' ? (projSortAsc ? 'ascending' : 'descending') : 'none',
+        render: (row) => (
+          <span className="text-slate-700 dark:text-slate-300">{row.finishRangeLabel}</span>
+        ),
+      },
+      {
+        id: 'titlePct',
+        header: renderProjSortHeader('titlePct', '1st %', true),
+        align: 'right',
+        headerClassName: compactNumHeaderCls,
+        cellClassName: compactNumCls,
+        ariaSort: projSortKey === 'titlePct' ? (projSortAsc ? 'ascending' : 'descending') : 'none',
+        render: (row) => (
+          <span
+            className={
+              row.titlePct > 0
+                ? 'font-semibold text-slate-900 dark:text-white'
+                : 'text-slate-500 dark:text-slate-400'
+            }
+          >
+            {row.titlePct}%
+          </span>
+        ),
+      },
+      {
+        id: 'topZonePct',
+        header: renderProjSortHeader('topZonePct', projection.zoneConfig.topZoneLabel, true),
+        align: 'right',
+        headerClassName: compactNumHeaderCls,
+        cellClassName: compactNumCls,
+        ariaSort:
+          projSortKey === 'topZonePct' ? (projSortAsc ? 'ascending' : 'descending') : 'none',
+        render: (row) => (
+          <span
+            className={
+              row.topZonePct >= 50
+                ? 'font-semibold text-emerald-700 dark:text-emerald-400'
+                : 'text-slate-700 dark:text-slate-300'
+            }
+          >
+            {row.topZonePct}%
+          </span>
+        ),
+      },
+    ];
+
+    if (projection.zoneConfig.hasPlayoffs) {
+      cols.push({
+        id: 'playoffPct',
+        header: renderProjSortHeader('playoffPct', 'PO %', true),
+        align: 'right',
+        headerClassName: compactNumHeaderCls,
+        cellClassName: compactNumCls,
+        ariaSort:
+          projSortKey === 'playoffPct' ? (projSortAsc ? 'ascending' : 'descending') : 'none',
+        render: (row) => (
+          <span
+            className={
+              row.playoffPct >= 25
+                ? 'font-semibold text-amber-700 dark:text-amber-400'
+                : 'text-slate-700 dark:text-slate-300'
+            }
+          >
+            {row.playoffPct}%
+          </span>
+        ),
+      });
+    }
+
+    cols.push({
+      id: 'relegationPct',
+      header: renderProjSortHeader('relegationPct', 'Rel %', true),
+      align: 'right',
+      headerClassName: '!pl-1 !pr-2 !py-1',
+      cellClassName: '!pl-1 !pr-2',
+      ariaSort:
+        projSortKey === 'relegationPct' ? (projSortAsc ? 'ascending' : 'descending') : 'none',
+      render: (row) => (
+        <span
+          className={
+            row.relegationPct >= 50
+              ? 'font-semibold text-rose-700 dark:text-rose-400'
+              : 'text-slate-700 dark:text-slate-300'
+          }
+        >
+          {row.relegationPct}%
+        </span>
+      ),
+    });
+
+    return cols;
+  }, [projection.zoneConfig, projSortKey, projSortAsc]);
+
   const competitionName =
     leagueStanding?.competitionName ||
     divisionBenchmarks?.competitionName ||
@@ -667,11 +942,25 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
           className="lg:col-span-8 surface-recessed border rounded-xl p-4 space-y-3"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <SectionHeading level={2} scale="section" className="text-slate-900 dark:text-white">
-              {normalizedStandings.totalTeams > 0
-                ? `${competitionName} Table (${normalizedStandings.totalTeams} Teams)`
-                : `${competitionName} Table`}
-            </SectionHeading>
+            <div>
+              <SectionHeading level={2} scale="section" className="text-slate-900 dark:text-white">
+                {viewMode === 'projections'
+                  ? normalizedStandings.totalTeams > 0
+                    ? `${competitionName} Projections (${normalizedStandings.totalTeams} Teams)`
+                    : `${competitionName} Projections`
+                  : viewMode === 'charts'
+                    ? `${competitionName} Season Trajectory`
+                    : normalizedStandings.totalTeams > 0
+                      ? `${competitionName} Table (${normalizedStandings.totalTeams} Teams)`
+                      : `${competitionName} Table`}
+              </SectionHeading>
+              {viewMode === 'projections' && projection.hasFullSchedule && (
+                <p className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-400 mt-0.5">
+                  {projection.iterations.toLocaleString()} Monte Carlo runs ·{' '}
+                  {projection.remainingFixturesCount} remaining fixtures
+                </p>
+              )}
+            </div>
 
             <div
               role="group"
@@ -834,7 +1123,79 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
             </div>
           )}
 
-          {sortedRows.length > 0 ? (
+          {viewMode === 'projections' ? (
+            projection.hasFullSchedule && sortedProjectedRows.length > 0 ? (
+              <div
+                data-surface="elevated"
+                data-testid="league-projections-table"
+                className="surface-elevated border rounded-xl overflow-hidden"
+              >
+                <DataTable
+                  label={`${competitionName} projected table`}
+                  caption={`${competitionName} Monte Carlo projected final table`}
+                  columns={projectionColumns}
+                  rows={sortedProjectedRows}
+                  dense
+                  getRowKey={(row) => `proj-${row.clubUid}-${row.clubName}`}
+                  containerClassName="overflow-x-auto"
+                  rowClassName={(row) => {
+                    const zoneCls = getZoneBorderClass(row.zone);
+                    if (row.isManagedClub) {
+                      return `${zoneCls} bg-emerald-500/15 dark:bg-emerald-500/15 transition-colors`;
+                    }
+                    if (row.isNextOpponent) {
+                      return `${zoneCls} bg-amber-500/10 dark:bg-amber-500/10 transition-colors`;
+                    }
+                    return `${zoneCls} hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors`;
+                  }}
+                />
+              </div>
+            ) : (
+              <div
+                data-surface="elevated"
+                data-testid="league-projections-fallback"
+                className="surface-elevated border rounded-xl p-6 text-center space-y-2"
+              >
+                <Trophy
+                  aria-hidden="true"
+                  className="w-6 h-6 mx-auto text-slate-400 dark:text-slate-400"
+                />
+                <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-white">
+                  Full Sync required for Monte Carlo projections
+                </SectionHeading>
+                <p className="text-xs text-slate-600 dark:text-slate-400 max-w-md mx-auto">
+                  This snapshot does not include the full remaining domestic division schedule.
+                  Pre-match Poisson odds remain active from table averages, and running a Full Sync
+                  unlocks 4,000-run projected tables and finish-zone odds.
+                </p>
+                {emptyStateActions}
+              </div>
+            )
+          ) : viewMode === 'charts' ? (
+            trajectory.hasFullSchedule && trajectory.series.length > 0 ? (
+              <LeagueTrajectoryChart trajectory={trajectory} competitionName={competitionName} />
+            ) : (
+              <div
+                data-surface="elevated"
+                data-testid="league-charts-fallback"
+                className="surface-elevated border rounded-xl p-6 text-center space-y-2"
+              >
+                <BarChart3
+                  aria-hidden="true"
+                  className="w-6 h-6 mx-auto text-slate-400 dark:text-slate-400"
+                />
+                <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-white">
+                  Full Sync required for season trajectory charts
+                </SectionHeading>
+                <p className="text-xs text-slate-600 dark:text-slate-400 max-w-md mx-auto">
+                  Points Race and Matchday Position charts need match-by-match domestic division
+                  results. Run a Full Sync of your .fm save to unlock interactive season trajectory
+                  charts.
+                </p>
+                {emptyStateActions}
+              </div>
+            )
+          ) : sortedRows.length > 0 ? (
             <div
               data-surface="elevated"
               className="surface-elevated border rounded-xl overflow-hidden"
