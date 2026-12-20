@@ -31,7 +31,7 @@ ARG VITE_SENTRY_DSN
 ARG VITE_SENTRY_RELEASE
 ARG VITE_APP_VERSION
 ARG RENDER_GIT_COMMIT
-RUN npm run build && npm run build:server && npx --no-install @sentry/cli sourcemaps inject dist/assets && find dist -type f -name '*.map' -delete
+RUN npm run build && npm run build:server && if [ -n "${VITE_SENTRY_DSN:-}" ]; then npx --no-install @sentry/cli sourcemaps inject dist/assets; fi && find dist -type f -name '*.map' -delete
 
 # Stage 3: Slim Runtime Image (Non-Root + Python 3.14 fmsave 0.21.0)
 FROM node:26-slim AS runtime

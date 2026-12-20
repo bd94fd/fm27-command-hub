@@ -95,27 +95,6 @@ jobs:
       - name: Run verification gate
         run: npm run verify:gate -- --browser=browser-e2e
 
-      - name: Upload hidden source maps to Sentry (when configured)
-        if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
-        env:
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
-          SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
-          COMMIT_SHA: ${{ github.sha }}
-        run: |
-          set -euo pipefail
-          if [ -z "$SENTRY_AUTH_TOKEN" ] || [ -z "$SENTRY_ORG" ] || [ -z "$SENTRY_PROJECT" ]; then
-            echo "Sentry source-map upload skipped (SENTRY_AUTH_TOKEN, SENTRY_ORG, or SENTRY_PROJECT not configured)."
-            exit 0
-          fi
-          RELEASE_ID="$(printf '%s' "$COMMIT_SHA" | tr '[:upper:]' '[:lower:]' | cut -c1-12)"
-          npx --no-install @sentry/cli releases new "$RELEASE_ID" || true
-          npx --no-install @sentry/cli sourcemaps inject dist/assets
-          npx --no-install @sentry/cli sourcemaps upload --release "$RELEASE_ID" --url-prefix '~/assets' dist/assets
-          npx --no-install @sentry/cli releases set-commits "$RELEASE_ID" --auto --ignore-missing || true
-          npx --no-install @sentry/cli releases finalize "$RELEASE_ID"
-          npx --no-install @sentry/cli releases deploys "$RELEASE_ID" new -e production
-
       - name: Strip hidden source maps before packaging release archive
         run: find dist -type f -name '*.map' -delete
 
@@ -137,6 +116,38 @@ jobs:
             --numeric-owner \
             -cf - dist | gzip -n -9 > "$TARBALL"
           sha256sum "$TARBALL" > SHA256SUMS.txt
+
+      - name: Upload hidden source maps to Sentry (when configured)
+        if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
+          COMMIT_SHA: ${{ github.sha }}
+          GITHUB_SHA: ${{ github.sha }}
+          VITE_POSTHOG_KEY: ${{ vars.VITE_POSTHOG_KEY || secrets.VITE_POSTHOG_KEY }}
+          VITE_POSTHOG_HOST: ${{ vars.VITE_POSTHOG_HOST || secrets.VITE_POSTHOG_HOST }}
+          VITE_SENTRY_DSN: ${{ vars.VITE_SENTRY_DSN || secrets.VITE_SENTRY_DSN }}
+          VITE_SENTRY_RELEASE: ${{ vars.VITE_SENTRY_RELEASE || secrets.VITE_SENTRY_RELEASE }}
+          VITE_APP_VERSION: ${{ vars.VITE_APP_VERSION || secrets.VITE_APP_VERSION }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SENTRY_AUTH_TOKEN" ] || [ -z "$SENTRY_ORG" ] || [ -z "$SENTRY_PROJECT" ]; then
+            echo "Sentry source-map upload skipped (SENTRY_AUTH_TOKEN, SENTRY_ORG, or SENTRY_PROJECT not configured)."
+            exit 0
+          fi
+          cleanup_sourcemaps() {
+            find dist -type f -name '*.map' -delete || true
+          }
+          trap cleanup_sourcemaps EXIT
+          npm run build
+          RELEASE_ID="$(printf '%s' "$COMMIT_SHA" | tr '[:upper:]' '[:lower:]' | cut -c1-12)"
+          npx --no-install @sentry/cli releases new "$RELEASE_ID" || true
+          npx --no-install @sentry/cli sourcemaps inject dist/assets
+          npx --no-install @sentry/cli sourcemaps upload --release "$RELEASE_ID" --url-prefix '~/assets' dist/assets
+          npx --no-install @sentry/cli releases set-commits "$RELEASE_ID" --auto --ignore-missing || true
+          npx --no-install @sentry/cli releases finalize "$RELEASE_ID"
+          npx --no-install @sentry/cli releases deploys "$RELEASE_ID" new -e production
 
       - name: Upload release artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
