@@ -54,7 +54,6 @@ interface AppHeaderProps {
   isMenuOpen: boolean;
   isSaveLibraryOpen?: boolean;
   backgroundSync: BackgroundSyncStatus | null;
-  confirmResetPending: boolean;
   resetStatusMessage?: string;
   isExportingBackup?: boolean;
   isImportingBackup?: boolean;
@@ -80,7 +79,6 @@ interface AppHeaderProps {
   onExportBackup: () => void;
   onPromptInstall?: () => void;
   onResetMemory: () => void;
-  onCancelResetMemory?: (options?: { restoreFocus?: boolean; silent?: boolean }) => void;
   onResetHubAccessToken?: () => void;
   onExitDemoMode?: () => void;
 }
@@ -104,7 +102,6 @@ export function AppHeader({
   isMenuOpen,
   isSaveLibraryOpen = false,
   backgroundSync,
-  confirmResetPending: _confirmResetPending,
   resetStatusMessage = '',
   isExportingBackup = false,
   isImportingBackup = false,
@@ -130,7 +127,6 @@ export function AppHeader({
   onExportBackup,
   onPromptInstall,
   onResetMemory,
-  onCancelResetMemory: _onCancelResetMemory,
   onResetHubAccessToken,
   onExitDemoMode,
 }: AppHeaderProps) {

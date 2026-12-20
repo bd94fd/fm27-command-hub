@@ -24,7 +24,6 @@ function renderHeader(hasData: boolean): string {
       hasData,
       isMenuOpen: false,
       backgroundSync: null,
-      confirmResetPending: false,
       quickFmInputRef: { current: null },
       backupInputRef: { current: null },
       onSelectTab: () => {},

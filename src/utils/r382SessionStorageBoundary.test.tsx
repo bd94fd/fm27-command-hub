@@ -3041,7 +3041,6 @@ describe('R382: session-scoped storage boundary and unified transition reset', (
             onExportBackup={() => {}}
             onOpenShare={() => {}}
             onRequestRestore={() => {}}
-            confirmResetPending={false}
             onResetMemory={() => {
               resetMemoryCalls += 1;
             }}

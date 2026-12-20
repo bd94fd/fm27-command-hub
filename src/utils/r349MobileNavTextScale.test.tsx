@@ -78,7 +78,6 @@ test('R349: MobileMoreSheet uses auto-fit grids, col-span-full cards, and wrappi
       onToggleUsageSignals={() => undefined}
       developerDiagnosticsEnabled={false}
       onToggleDeveloperDiagnostics={() => undefined}
-      confirmResetPending={false}
       onResetMemory={() => undefined}
     />,
   );

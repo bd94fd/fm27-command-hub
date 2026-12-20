@@ -439,9 +439,6 @@ function AppOverlaysInner(props: AppOverlaysProps) {
             onOpenShare={handleOpenShare}
             onRequestRestore={onRequestRestore}
             isImportingBackup={isImportingBackup}
-            confirmResetPending={confirmResetPending}
-            resetStatusMessage={resetStatusMessage}
-            onCancelResetMemory={onCancelResetMemory}
             onResetMemory={() => {
               void onClearMemory();
             }}

@@ -96,10 +96,7 @@ interface MobileMoreSheetProps {
   onOpenShare: () => void;
   onRequestRestore: () => void;
   isImportingBackup?: boolean;
-  confirmResetPending: boolean;
-  resetStatusMessage?: string;
   onResetMemory: () => void;
-  onCancelResetMemory?: (options?: { restoreFocus?: boolean; silent?: boolean }) => void;
   onResetHubAccessToken?: () => void;
 }
 
@@ -161,10 +158,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
   onOpenShare,
   onRequestRestore,
   isImportingBackup = false,
-  confirmResetPending: _confirmResetPending,
-  resetStatusMessage: _resetStatusMessage = '',
   onResetMemory,
-  onCancelResetMemory: _onCancelResetMemory,
   onResetHubAccessToken,
 }) => {
   const { isDemoMode: sessionDemoMode } = useWorkspaceSession();

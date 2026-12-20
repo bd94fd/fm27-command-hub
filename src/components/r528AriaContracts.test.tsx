@@ -483,7 +483,6 @@ describe('R528 ARIA contracts across 10 components', () => {
       staffCount: 8,
       hasData: true,
       backgroundSync: null,
-      confirmResetPending: false,
       quickFmInputRef: emptyRef,
       backupInputRef: emptyRef,
       onSelectTab: noop,

@@ -494,12 +494,8 @@ function makeAppMainProps(overrides: Partial<AppMainContentProps> = {}): AppMain
     leagueStandingSub: '4th · 34 pts',
     balance: '€950k',
     wageSpend: '€10.5k/w',
-    playerBasicWeekly: 10500,
     summary: computeCompetitiveSummary([]),
     hasManualMatches: false,
-    manualMatchCount: 0,
-    isRestoredFromMemory: false,
-    showMobileDetails: false,
     players,
     staff: [],
     matches: [],
@@ -528,7 +524,6 @@ function makeAppMainProps(overrides: Partial<AppMainContentProps> = {}): AppMain
     onUpdateSaveDate: NOOP,
     onClearPendingPrompt: NOOP,
     onClearExternalFmFile: NOOP,
-    onToggleMobileDetails: NOOP,
     onSelectPlayer: NOOP,
     onSelectStaff: NOOP,
     onBusyStateChange: NOOP,
@@ -678,14 +673,14 @@ test('AppMainContent memoizes finances and leagueContext across unrelated shell 
     makeAppMainProps({
       activeTab: 'recruitment',
       hydratedFmSave,
-      showMobileDetails: false,
+      isKeyboardOpen: false,
     }),
   );
   const secondTree = shellHarness.render(
     makeAppMainProps({
       activeTab: 'recruitment',
       hydratedFmSave,
-      showMobileDetails: true,
+      isKeyboardOpen: true,
     }),
   );
 
@@ -718,7 +713,7 @@ test('AppMainContent memoizes finances and leagueContext across unrelated shell 
       activeTab: 'recruitment',
       hydratedFmSave,
       liveGovernance: nextGovernance,
-      showMobileDetails: false,
+      isKeyboardOpen: false,
     }),
   );
   const thirdRecProps = findElementProps(
@@ -793,7 +788,7 @@ test('RecruitmentWorkspace and SquadAnalyticsTable do not recompute audits acros
   const recShell1 = shellHarness.render({
     ...baseProps,
     activeTab: 'recruitment',
-    showMobileDetails: false,
+    isKeyboardOpen: false,
   });
   const recProps1 = findElementProps(
     recShell1,
@@ -810,7 +805,7 @@ test('RecruitmentWorkspace and SquadAnalyticsTable do not recompute audits acros
   const recShell2 = shellHarness.render({
     ...baseProps,
     activeTab: 'recruitment',
-    showMobileDetails: true,
+    isKeyboardOpen: true,
   });
   const recProps2 = findElementProps(
     recShell2,
@@ -845,7 +840,7 @@ test('RecruitmentWorkspace and SquadAnalyticsTable do not recompute audits acros
   const squadShell1 = shellHarness.render({
     ...baseProps,
     activeTab: 'squad',
-    showMobileDetails: false,
+    isKeyboardOpen: false,
   });
   const squadProps1 = findElementProps(
     squadShell1,
@@ -856,7 +851,7 @@ test('RecruitmentWorkspace and SquadAnalyticsTable do not recompute audits acros
   const squadShell1Repeat = shellHarness.render({
     ...baseProps,
     activeTab: 'squad',
-    showMobileDetails: true,
+    isKeyboardOpen: true,
   });
   const squadProps1Repeat = findElementProps(
     squadShell1Repeat,
@@ -958,12 +953,11 @@ test('AppMainContent memoizes SquadAnalyticsTable props and gates hidden-view me
   assert.ok(auditMemo1, 'expected buildSquadTransferAudit useMemo once analytics view is active');
   const analyticsComputeCount = auditMemo1.computeCount;
 
-  // Render 2: unrelated shell props change (keyboard, mobile details, swipe, prompt, nonce)
+  // Render 2: unrelated shell props change (keyboard, mobile home, swipe, prompt, nonce)
   const squadProps2 = extractSquadProps(
     shellHarness.render({
       ...baseProps,
       isKeyboardOpen: true,
-      showMobileDetails: true,
       mobileHomeOpen: true,
       swipeTransition: { direction: 'next', nonce: 1 },
       pendingAnalystPrompt: 'Check depth',
@@ -1310,7 +1304,6 @@ test('AppMainContent memoizes RecruitmentWorkspace props so buildSquadTransferAu
     shellHarness.render({
       ...baseProps,
       isKeyboardOpen: true,
-      showMobileDetails: true,
       mobileHomeOpen: true,
       swipeTransition: { direction: 'prev', nonce: 3 },
       backgroundSyncStatus: {
@@ -1402,7 +1395,6 @@ test('R357: AppMainContent memoizes merged scoutedTargets with importedScoutingT
     shellHarness.render({
       ...baseProps,
       isKeyboardOpen: true,
-      showMobileDetails: true,
       mobileHomeOpen: true,
       swipeTransition: { direction: 'next', nonce: 7 },
       backgroundSyncStatus: {

@@ -146,7 +146,6 @@ function renderAppHeader(
       isDemoMode={isDemoMode}
       isMenuOpen={false}
       backgroundSync={backgroundSync}
-      confirmResetPending={false}
       isExportingBackup={isExportingBackup}
       quickFmInputRef={{ current: null }}
       backupInputRef={{ current: null }}

@@ -59,7 +59,6 @@ function ClearAllDataHeaderHarness() {
         hasData
         isMenuOpen={false}
         backgroundSync={null}
-        confirmResetPending={confirmResetPending}
         resetStatusMessage={resetStatusMessage}
         isClearingMemory={isClearing}
         quickFmInputRef={createRef<HTMLInputElement>()}
@@ -78,7 +77,6 @@ function ClearAllDataHeaderHarness() {
         onResetMemory={() => {
           void requestClear();
         }}
-        onCancelResetMemory={cancelClear}
       />
       {confirmResetPending && (
         <ClearSavedDataModal
@@ -146,12 +144,9 @@ function ClearAllDataMobileSheetHarness({ onClose }: { onClose: () => void }) {
         onExportBackup={() => {}}
         onOpenShare={() => {}}
         onRequestRestore={() => {}}
-        confirmResetPending={confirmResetPending}
-        resetStatusMessage={resetStatusMessage}
         onResetMemory={() => {
           void requestClear();
         }}
-        onCancelResetMemory={cancelClear}
       />
       {confirmResetPending && (
         <ClearSavedDataModal
@@ -310,51 +305,6 @@ describe('R320: untimed inline confirmations, live regions, and semantic chat li
     fireEvent.keyDown(harness.window, { key: 'Escape' });
     assert.equal(screen.queryByRole('dialog', { name: /Clear saved data\?/i }), null);
     assert.match(status.textContent ?? '', /Clear saved data cancelled/i);
-  });
-
-  test('R512: AppHeader does not cancel confirmResetPending while MobileMoreSheet (isMenuOpen) is open', () => {
-    let cancels = 0;
-    const quickFmInputRef = { current: null };
-    const backupInputRef = { current: null };
-    render(
-      <AppHeader
-        activeTab="sync"
-        hubPanel="analyst"
-        mobileHomeOpen={false}
-        clubName="Arsenal"
-        squadCount={14}
-        matchCount={6}
-        staffCount={6}
-        hasData={true}
-        isMenuOpen={true}
-        backgroundSync={null}
-        confirmResetPending={true}
-        resetStatusMessage="Confirm clearing all saved data."
-        quickFmInputRef={quickFmInputRef}
-        backupInputRef={backupInputRef}
-        onSelectTab={() => {}}
-        onOpenHome={() => {}}
-        onOpenMobileSection={() => {}}
-        onRevealHeader={() => {}}
-        onToggleMenu={() => {}}
-        onQuickSync={() => {}}
-        onQuickFmPicked={() => {}}
-        onImportBackup={() => {}}
-        onOpenSearch={() => {}}
-        onOpenKnowledgeBase={() => {}}
-        onOpenShare={() => {}}
-        onExportBackup={() => {}}
-        onResetMemory={() => {}}
-        onCancelResetMemory={() => {
-          cancels += 1;
-        }}
-      />,
-    );
-    assert.equal(
-      cancels,
-      0,
-      'AppHeader must not cancel confirmResetPending when MobileMoreSheet is open',
-    );
   });
 
   test('AutoSyncWorkspace Clear Chat uses useInlineConfirm without 5-second auto-cancel timeout', () => {

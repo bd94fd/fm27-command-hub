@@ -184,7 +184,6 @@ test('AppHeader sets aria-current="page" only on the active desktop navigation b
       hasData: true,
       isMenuOpen: false,
       backgroundSync: null,
-      confirmResetPending: false,
       quickFmInputRef: emptyRef,
       backupInputRef: emptyRef,
       onSelectTab: noop,

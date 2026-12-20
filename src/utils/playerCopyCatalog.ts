@@ -219,7 +219,6 @@ export const PLAYER_COPY = {
   mobileMore: {
     exportClubBackup: 'Export Club Backup',
     clearSavedData: 'Clear Saved Data',
-    confirmClearSavedData: 'Tap Again to Confirm Clear',
   },
   staffDetail: {
     preferredJobsHeading: 'FM27 Preferred Jobs',

@@ -415,7 +415,6 @@ export function CommandHubApp({
   });
   const pwaIsInstalledRef = useRef<boolean>(pwa.isInstalled);
   pwaIsInstalledRef.current = pwa.isInstalled;
-  const [showMobileDetails, setShowMobileDetails] = useState<boolean>(false);
   const backupFileInputRef = useRef<HTMLInputElement | null>(null);
   const quickFmFileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -915,14 +914,13 @@ export function CommandHubApp({
     }
   };
 
-  const { summary, playerBasicWeekly, manualMatchCount, hasManualMatches, clubName, managerName } =
-    useCampaignSummaries({
-      players,
-      matches,
-      saveDate,
-      hydratedFmSave,
-      importedClubName,
-    });
+  const { summary, hasManualMatches, clubName, managerName } = useCampaignSummaries({
+    players,
+    matches,
+    saveDate,
+    hydratedFmSave,
+    importedClubName,
+  });
 
   const exportMetadataState = { clubName: importedClubName, saveDate, wageSpend };
   const exportMetadataStateRef = useRef(exportMetadataState);
@@ -1344,7 +1342,6 @@ export function CommandHubApp({
       pwa.clearLaunchedFmFile();
     }
   }, [pwa, quickPickedFmFile]);
-  const handleToggleMobileDetails = useCallback(() => setShowMobileDetails((v) => !v), []);
   const handleCloseFindSimilar = useCallback(
     () => setFindSimilarPlayer(null),
     [setFindSimilarPlayer],
@@ -1405,7 +1402,6 @@ export function CommandHubApp({
                 isDemoMode={isDemoMode}
                 isMenuOpen={showMoreSheet}
                 isSaveLibraryOpen={showSaveLibrary}
-                confirmResetPending={confirmResetPending}
                 isExportingBackup={isExporting}
                 isImportingBackup={isImporting}
                 isClearingMemory={isClearing}
@@ -1429,7 +1425,6 @@ export function CommandHubApp({
                 onExportBackup={handleExportBackup}
                 onPromptInstall={handlePromptInstall}
                 onResetMemory={requestClear}
-                onCancelResetMemory={cancelClear}
                 onResetHubAccessToken={handleResetHubAccessToken}
                 onExitDemoMode={handleExitDemoMode}
               />
@@ -1490,15 +1485,11 @@ export function CommandHubApp({
                 leagueStandingSub={leagueStandingSub}
                 balance={balance}
                 wageSpend={wageSpend}
-                playerBasicWeekly={playerBasicWeekly}
                 summary={summary}
                 hasManualMatches={hasManualMatches}
-                manualMatchCount={manualMatchCount}
-                isRestoredFromMemory={isRestoredFromMemory}
                 isColdStartHydrated={isOnboardingHydrated}
                 isDemoMode={isDemoMode}
                 isLoadingSampleClub={isPendingSampleClubLoad}
-                showMobileDetails={showMobileDetails}
                 players={players}
                 staff={staff}
                 matches={matches}
@@ -1544,7 +1535,6 @@ export function CommandHubApp({
                 onApplyExportMetadata={handleApplyExportMetadata}
                 onClearPendingPrompt={handleClearPendingPrompt}
                 onClearExternalFmFile={handleClearExternalFmFile}
-                onToggleMobileDetails={handleToggleMobileDetails}
                 onSelectPlayer={setSelectedPlayer}
                 onFindSimilar={setFindSimilarPlayer}
                 onOpenShortlistTarget={handleOpenShortlistTarget}

@@ -44,7 +44,6 @@ describe('R361: gate floating PWA install banner to mobile viewports and expose 
         hasData
         isMenuOpen={false}
         backgroundSync={null}
-        confirmResetPending={false}
         canPromptInstall={options.canPromptInstall}
         isInstalled={options.isInstalled}
         quickFmInputRef={createRef<HTMLInputElement>()}
@@ -115,7 +114,6 @@ describe('R361: gate floating PWA install banner to mobile viewports and expose 
         hasData
         isMenuOpen={false}
         backgroundSync={null}
-        confirmResetPending={false}
         canPromptInstall={false}
         isInstalled={false}
         quickFmInputRef={createRef<HTMLInputElement>()}
