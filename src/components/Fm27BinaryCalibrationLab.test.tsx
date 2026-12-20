@@ -547,4 +547,129 @@ describe('Fm27BinaryCalibrationLab interactive handlers', () => {
       await harness.flushMicrotasks(10);
     });
   });
+
+  test('renders IP/OOP core status labels, disabled selects on empty coreKey, position fallbacks, and custom fallback options', async () => {
+    const payload = makeDecodedPayload({
+      tactics: [
+        makeTactic({
+          index: 0,
+          name: 'Phase Coverage Tactic',
+          slots: [
+            // Row 0: empty coreKey in both phases, empty position/playerName -> Slot 1 fallback, settingCount fallback, custom non-catalog roles
+            {
+              slotIndex: 0,
+              position: '',
+              outOfPossessionPosition: '',
+              playerName: '',
+              inPossessionRole: 'Custom IP Fallback Role',
+              outOfPossessionRole: 'Custom OOP Fallback Role',
+              settingCountIp: 3,
+              settingCountOop: 2,
+            },
+            // Row 1: native Auto-Decoded IP (bit 11 -> Centre Forward) and OOP (bit 0 -> Goalkeeper), OOP position falls back to IP position
+            {
+              slotIndex: 1,
+              position: 'ST (C)',
+              outOfPossessionPosition: '',
+              playerName: 'Auto Decoded Player',
+              ipRoleBits: '00000001',
+              oopRoleBits: '00000010',
+              ipTrailBits: '00000000',
+              oopTrailBits: '00000000',
+              ipRoleCoreSignature: 'core-ip-auto',
+              oopRoleCoreSignature: 'core-oop-auto',
+              ipSettingUnits: [
+                {
+                  index: 0,
+                  headHex: '0x1a',
+                  firstBits: 0,
+                  secondLow: 0,
+                  secondMid: 0,
+                  secondHigh: 1 << 11,
+                  signature: 'u-ip-auto',
+                },
+              ],
+              oopSettingUnits: [
+                {
+                  index: 0,
+                  headHex: '0x2b',
+                  firstBits: 0,
+                  secondLow: 0,
+                  secondMid: 0,
+                  secondHigh: 1 << 0,
+                  signature: 'u-oop-auto',
+                },
+              ],
+            },
+          ],
+        }),
+      ],
+    });
+
+    render(
+      <Fm27BinaryCalibrationLab
+        isOpen={true}
+        decodedPayload={payload}
+        players={makeComponentSquad()}
+        onClose={() => {}}
+        onDictionaryChanged={() => {}}
+      />,
+    );
+
+    // Row 0: position fallback ("Slot 1"), disabled selects when coreKey is empty, custom fallback <option> in both phases
+    const fallbackIpSelect = screen.getByLabelText('Bind IP Role for Slot 1') as HTMLSelectElement;
+    const fallbackOopSelect = screen.getByLabelText(
+      'Bind OOP Role for Slot 1',
+    ) as HTMLSelectElement;
+    assert.equal(fallbackIpSelect.disabled, true);
+    assert.equal(fallbackOopSelect.disabled, true);
+    assert.equal(fallbackIpSelect.value, 'Custom IP Fallback Role');
+    assert.equal(fallbackOopSelect.value, 'Custom OOP Fallback Role');
+    assert.ok(
+      Array.from(fallbackIpSelect.options).some((o) => o.value === 'Custom IP Fallback Role'),
+      'Expected custom IP fallback <option> to be rendered',
+    );
+    assert.ok(
+      Array.from(fallbackOopSelect.options).some((o) => o.value === 'Custom OOP Fallback Role'),
+      'Expected custom OOP fallback <option> to be rendered',
+    );
+    assert.match(fallbackIpSelect.className, /focus:border-emerald-500/);
+    assert.match(fallbackOopSelect.className, /focus:border-sky-500/);
+
+    // Toggle Technical Details to inspect IP/OOP core signature columns
+    const techBtn = screen.getByRole('button', {
+      name: new RegExp(PLAYER_COPY.calibration.technicalDetailsLabel),
+    });
+    fireEvent.click(techBtn);
+
+    // Verify "No bits", unit counts, Unmapped, and Auto-Decoded status labels
+    assert.equal(screen.getAllByText('No bits').length, 2);
+    assert.ok(screen.getByText('3 units · Unmapped'));
+    assert.ok(screen.getByText('2 units · Unmapped'));
+    assert.ok(screen.getByText('1 units · Auto-Decoded (bit 11)'));
+    assert.ok(screen.getByText('1 units · Auto-Decoded (bit 0)'));
+
+    // Bind IP and OOP roles on Row 1 and verify Custom Override appears in both core columns
+    const autoIpSelect = screen.getByLabelText(
+      'Bind IP Role for Auto Decoded Player',
+    ) as HTMLSelectElement;
+    const autoOopSelect = screen.getByLabelText(
+      'Bind OOP Role for Auto Decoded Player',
+    ) as HTMLSelectElement;
+    assert.equal(autoIpSelect.disabled, false);
+    assert.equal(autoOopSelect.disabled, false);
+
+    const ipOption = Array.from(autoIpSelect.options).find((o) => o.value !== '');
+    const oopOption = Array.from(autoOopSelect.options).find((o) => o.value !== '');
+    assert.ok(ipOption);
+    assert.ok(oopOption);
+    fireEvent.change(autoIpSelect, { target: { value: ipOption.value } });
+    fireEvent.change(autoOopSelect, { target: { value: oopOption.value } });
+
+    assert.equal(screen.getAllByText('1 units · Custom Override').length, 2);
+
+    await act(async () => {
+      await harness.flushMicrotasks(10);
+    });
+  });
 });

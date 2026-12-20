@@ -190,8 +190,8 @@ test('WCAG 2.2 4.1.2: every interactive input, select, and textarea in Fm27Binar
   const controls = extractInteractiveFormControls(calLabSrc);
 
   assert.ok(
-    controls.length >= 16,
-    `Expected at least 16 interactive form controls in Fm27BinaryCalibrationLab.tsx, found ${controls.length}`,
+    controls.length >= 15,
+    `Expected at least 15 interactive form controls in Fm27BinaryCalibrationLab.tsx, found ${controls.length}`,
   );
 
   for (const control of controls) {

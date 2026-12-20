@@ -189,6 +189,84 @@ const EMPTY_TARGETS: RecruitmentTarget[] = [];
 const actionClass =
   'min-h-[48px] w-full inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-800/70 hover:bg-slate-800 px-3 py-2 text-left text-sm font-semibold text-slate-100 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed';
 
+type SimpleReportDependencyKey = 'finances' | 'tactics' | 'shortlist' | 'season_recap';
+
+const loadFinancesBuilder = (loaders: ShareReportLoaders) =>
+  loaders.loadFinances().then((mod) => mod.buildFinancesPanelFromSave);
+const loadTacticsBuilder = (loaders: ShareReportLoaders) =>
+  loaders.loadTactics().then((mod) => mod.buildTacticsReportData);
+const loadShortlistBuilder = (loaders: ShareReportLoaders) =>
+  loaders.loadShortlist().then((mod) => mod.buildShareableShortlistOptions);
+const loadSeasonRecapBuilder = (loaders: ShareReportLoaders) =>
+  loaders.loadSeasonRecap().then((mod) => mod.buildSeasonRecapReport);
+
+interface UseLazyReportDependencyOptions<TBuilder> {
+  depKey: SimpleReportDependencyKey;
+  needed: boolean;
+  isLoaded: boolean;
+  retryNonce: number;
+  resolvedLoaders: ShareReportLoaders;
+  loadBuilder: (loaders: ShareReportLoaders) => Promise<TBuilder>;
+  setBuilder: React.Dispatch<React.SetStateAction<TBuilder | null>>;
+  failedDepsRef: React.RefObject<Set<ReportDependencyKey>>;
+  setDependencyState: (key: ReportDependencyKey, next: ReportDependencyState) => void;
+  setDependencies: React.Dispatch<
+    React.SetStateAction<Record<ReportDependencyKey, ReportDependencyState>>
+  >;
+}
+
+function useLazyReportDependency<TBuilder>({
+  depKey,
+  needed,
+  isLoaded,
+  retryNonce,
+  resolvedLoaders,
+  loadBuilder,
+  setBuilder,
+  failedDepsRef,
+  setDependencyState,
+  setDependencies,
+}: UseLazyReportDependencyOptions<TBuilder>): void {
+  useEffect(() => {
+    if (!needed || isLoaded || failedDepsRef.current.has(depKey)) return;
+    let cancelled = false;
+    setDependencyState(depKey, { phase: 'loading', error: null });
+    void loadBuilder(resolvedLoaders)
+      .then((builder) => {
+        if (cancelled) return;
+        setBuilder(() => builder);
+        setDependencyState(depKey, { phase: 'ready', error: null });
+      })
+      .catch(() => {
+        if (cancelled) return;
+        failedDepsRef.current.add(depKey);
+        setDependencyState(depKey, {
+          phase: 'error',
+          error: DEPENDENCY_ERROR_MESSAGES[depKey],
+        });
+      });
+    return () => {
+      cancelled = true;
+      setDependencies((prev) =>
+        prev[depKey].phase === 'loading'
+          ? { ...prev, [depKey]: { phase: 'idle', error: null } }
+          : prev,
+      );
+    };
+  }, [
+    depKey,
+    needed,
+    isLoaded,
+    retryNonce,
+    resolvedLoaders,
+    loadBuilder,
+    setBuilder,
+    failedDepsRef,
+    setDependencyState,
+    setDependencies,
+  ]);
+}
+
 export const ShareReportModal: React.FC<ShareReportModalProps> = ({
   isOpen,
   onClose,
@@ -292,137 +370,60 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
   }, [isOpen, initialKind]);
 
   const needsFinances = isOpen && finances === undefined;
-  useEffect(() => {
-    if (!needsFinances || financesBuilder || failedDepsRef.current.has('finances')) return;
-    let cancelled = false;
-    setDependencyState('finances', { phase: 'loading', error: null });
-    void resolvedLoaders
-      .loadFinances()
-      .then((mod) => {
-        if (cancelled) return;
-        setFinancesBuilder(() => mod.buildFinancesPanelFromSave);
-        setDependencyState('finances', { phase: 'ready', error: null });
-      })
-      .catch(() => {
-        if (cancelled) return;
-        failedDepsRef.current.add('finances');
-        setDependencyState('finances', {
-          phase: 'error',
-          error: DEPENDENCY_ERROR_MESSAGES.finances,
-        });
-      });
-    return () => {
-      cancelled = true;
-      setDependencies((prev) =>
-        prev.finances.phase === 'loading'
-          ? { ...prev, finances: { phase: 'idle', error: null } }
-          : prev,
-      );
-    };
-  }, [needsFinances, financesBuilder, retryNonces.finances, resolvedLoaders, setDependencyState]);
+  useLazyReportDependency({
+    depKey: 'finances',
+    needed: needsFinances,
+    isLoaded: financesBuilder !== null,
+    retryNonce: retryNonces.finances,
+    resolvedLoaders,
+    loadBuilder: loadFinancesBuilder,
+    setBuilder: setFinancesBuilder,
+    failedDepsRef,
+    setDependencyState,
+    setDependencies,
+  });
 
   const needsTactics = isOpen && kind === 'tactics';
-  useEffect(() => {
-    if (!needsTactics || tacticsBuilder || failedDepsRef.current.has('tactics')) return;
-    let cancelled = false;
-    setDependencyState('tactics', { phase: 'loading', error: null });
-    void resolvedLoaders
-      .loadTactics()
-      .then((mod) => {
-        if (cancelled) return;
-        setTacticsBuilder(() => mod.buildTacticsReportData);
-        setDependencyState('tactics', { phase: 'ready', error: null });
-      })
-      .catch(() => {
-        if (cancelled) return;
-        failedDepsRef.current.add('tactics');
-        setDependencyState('tactics', {
-          phase: 'error',
-          error: DEPENDENCY_ERROR_MESSAGES.tactics,
-        });
-      });
-    return () => {
-      cancelled = true;
-      setDependencies((prev) =>
-        prev.tactics.phase === 'loading'
-          ? { ...prev, tactics: { phase: 'idle', error: null } }
-          : prev,
-      );
-    };
-  }, [needsTactics, tacticsBuilder, retryNonces.tactics, resolvedLoaders, setDependencyState]);
+  useLazyReportDependency({
+    depKey: 'tactics',
+    needed: needsTactics,
+    isLoaded: tacticsBuilder !== null,
+    retryNonce: retryNonces.tactics,
+    resolvedLoaders,
+    loadBuilder: loadTacticsBuilder,
+    setBuilder: setTacticsBuilder,
+    failedDepsRef,
+    setDependencyState,
+    setDependencies,
+  });
 
   const needsShortlist = isOpen && kind === 'shortlist';
-  useEffect(() => {
-    if (!needsShortlist || shortlistBuilder || failedDepsRef.current.has('shortlist')) return;
-    let cancelled = false;
-    setDependencyState('shortlist', { phase: 'loading', error: null });
-    void resolvedLoaders
-      .loadShortlist()
-      .then((mod) => {
-        if (cancelled) return;
-        setShortlistBuilder(() => mod.buildShareableShortlistOptions);
-        setDependencyState('shortlist', { phase: 'ready', error: null });
-      })
-      .catch(() => {
-        if (cancelled) return;
-        failedDepsRef.current.add('shortlist');
-        setDependencyState('shortlist', {
-          phase: 'error',
-          error: DEPENDENCY_ERROR_MESSAGES.shortlist,
-        });
-      });
-    return () => {
-      cancelled = true;
-      setDependencies((prev) =>
-        prev.shortlist.phase === 'loading'
-          ? { ...prev, shortlist: { phase: 'idle', error: null } }
-          : prev,
-      );
-    };
-  }, [
-    needsShortlist,
-    shortlistBuilder,
-    retryNonces.shortlist,
+  useLazyReportDependency({
+    depKey: 'shortlist',
+    needed: needsShortlist,
+    isLoaded: shortlistBuilder !== null,
+    retryNonce: retryNonces.shortlist,
     resolvedLoaders,
+    loadBuilder: loadShortlistBuilder,
+    setBuilder: setShortlistBuilder,
+    failedDepsRef,
     setDependencyState,
-  ]);
+    setDependencies,
+  });
 
   const needsSeasonRecap = isOpen && (kind === 'season_recap' || kind === 'save_chronicle');
-  useEffect(() => {
-    if (!needsSeasonRecap || seasonRecapBuilder || failedDepsRef.current.has('season_recap'))
-      return;
-    let cancelled = false;
-    setDependencyState('season_recap', { phase: 'loading', error: null });
-    void resolvedLoaders
-      .loadSeasonRecap()
-      .then((mod) => {
-        if (cancelled) return;
-        setSeasonRecapBuilder(() => mod.buildSeasonRecapReport);
-        setDependencyState('season_recap', { phase: 'ready', error: null });
-      })
-      .catch(() => {
-        if (cancelled) return;
-        failedDepsRef.current.add('season_recap');
-        setDependencyState('season_recap', {
-          phase: 'error',
-          error: DEPENDENCY_ERROR_MESSAGES.season_recap,
-        });
-      });
-    return () => {
-      cancelled = true;
-      setDependencies((prev) =>
-        prev.season_recap.phase === 'loading'
-          ? { ...prev, season_recap: { phase: 'idle', error: null } }
-          : prev,
-      );
-    };
-  }, [
-    needsSeasonRecap,
-    seasonRecapBuilder,
-    retryNonces.season_recap,
+  useLazyReportDependency({
+    depKey: 'season_recap',
+    needed: needsSeasonRecap,
+    isLoaded: seasonRecapBuilder !== null,
+    retryNonce: retryNonces.season_recap,
     resolvedLoaders,
+    loadBuilder: loadSeasonRecapBuilder,
+    setBuilder: setSeasonRecapBuilder,
+    failedDepsRef,
     setDependencyState,
-  ]);
+    setDependencies,
+  });
 
   const loadChronicleData = useCallback(async (): Promise<ChronicleLoadResult> => {
     const existingEnricher = chronicleEnricherRef.current;
