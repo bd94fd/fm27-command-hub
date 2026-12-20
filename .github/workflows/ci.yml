@@ -231,7 +231,7 @@ jobs:
 
   sentry-sourcemaps:
     needs: [verify]
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    if: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -271,6 +271,11 @@ jobs:
         if: ${{ steps.sentry-config.outputs.enabled == 'true' }}
         env:
           GITHUB_SHA: ${{ github.sha }}
+          VITE_POSTHOG_KEY: ${{ vars.VITE_POSTHOG_KEY || secrets.VITE_POSTHOG_KEY }}
+          VITE_POSTHOG_HOST: ${{ vars.VITE_POSTHOG_HOST || secrets.VITE_POSTHOG_HOST }}
+          VITE_SENTRY_DSN: ${{ vars.VITE_SENTRY_DSN || secrets.VITE_SENTRY_DSN }}
+          VITE_SENTRY_RELEASE: ${{ vars.VITE_SENTRY_RELEASE || secrets.VITE_SENTRY_RELEASE }}
+          VITE_APP_VERSION: ${{ vars.VITE_APP_VERSION || secrets.VITE_APP_VERSION }}
         run: npm run build
 
       - name: Inject debug IDs and upload hidden source maps to Sentry
@@ -285,7 +290,7 @@ jobs:
           RELEASE_ID="$(printf '%s' "$COMMIT_SHA" | tr '[:upper:]' '[:lower:]' | cut -c1-12)"
           npx --no-install @sentry/cli releases new "$RELEASE_ID" || true
           npx --no-install @sentry/cli sourcemaps inject dist/assets
-          npx --no-install @sentry/cli sourcemaps upload --release "$RELEASE_ID" dist/assets
+          npx --no-install @sentry/cli sourcemaps upload --release "$RELEASE_ID" --url-prefix '~/assets' dist/assets
           npx --no-install @sentry/cli releases set-commits "$RELEASE_ID" --auto --ignore-missing || true
           npx --no-install @sentry/cli releases finalize "$RELEASE_ID"
           npx --no-install @sentry/cli releases deploys "$RELEASE_ID" new -e production

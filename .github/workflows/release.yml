@@ -111,7 +111,7 @@ jobs:
           RELEASE_ID="$(printf '%s' "$COMMIT_SHA" | tr '[:upper:]' '[:lower:]' | cut -c1-12)"
           npx --no-install @sentry/cli releases new "$RELEASE_ID" || true
           npx --no-install @sentry/cli sourcemaps inject dist/assets
-          npx --no-install @sentry/cli sourcemaps upload --release "$RELEASE_ID" dist/assets
+          npx --no-install @sentry/cli sourcemaps upload --release "$RELEASE_ID" --url-prefix '~/assets' dist/assets
           npx --no-install @sentry/cli releases set-commits "$RELEASE_ID" --auto --ignore-missing || true
           npx --no-install @sentry/cli releases finalize "$RELEASE_ID"
           npx --no-install @sentry/cli releases deploys "$RELEASE_ID" new -e production
