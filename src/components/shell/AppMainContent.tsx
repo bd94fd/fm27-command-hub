@@ -980,6 +980,12 @@ function AppMainContentInner(props: AppMainContentProps) {
                 wageSpend={hydratedFmSave?.wageComplianceLabel || wageSpend}
                 balance={hydratedFmSave?.balanceLabel || balance}
                 clubName={hydratedFmSave?.decodedPayload?.meta?.clubName}
+                clubCountry={
+                  hydratedFmSave?.clubCountry ??
+                  hydratedFmSave?.decodedPayload?.meta?.clubCountry ??
+                  null
+                }
+                gameDateIso={hydratedFmSave?.decodedPayload?.meta?.gameDateIso ?? null}
                 clubReputation={
                   hydratedFmSave?.clubReputation ??
                   hydratedFmSave?.decodedPayload?.meta?.clubReputation ??

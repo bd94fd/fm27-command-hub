@@ -18,6 +18,7 @@ import type { AttributeFilterRule, RoleMatchMode } from './playerFilterPredicate
 import type {
   ShortlistFilterKey,
   ShortlistNumericRangeFilters,
+  ShortlistPassportFilter,
   ShortlistPreferredFootFilter,
   ShortlistSigningRealismFilter,
 } from './shortlistFilterEngine';
@@ -25,6 +26,7 @@ import {
   SHORTLIST_FILTER_PRESETS_STORAGE_KEY,
   normalizeShortlistFilterPresets,
   normalizeShortlistNationality,
+  normalizeShortlistPassportFilter,
   normalizeShortlistPreferredFoot,
   normalizeShortlistPresetName,
   normalizeShortlistRanges,
@@ -45,6 +47,8 @@ export interface CreateShortlistFilterPresetInput {
   ranges: ShortlistNumericRangeFilters;
   preferredFoot?: ShortlistPreferredFootFilter;
   nationality?: string;
+  passportFilter?: ShortlistPassportFilter;
+  hideForeignU18?: boolean;
   hasReleaseClause?: boolean;
   signingRealism?: ShortlistSigningRealismFilter;
   ipRole: string;
@@ -92,6 +96,8 @@ export function createShortlistFilterPreset(
     ranges: normalizeShortlistRanges(input.ranges),
     preferredFoot: normalizeShortlistPreferredFoot(input.preferredFoot),
     nationality: normalizeShortlistNationality(input.nationality),
+    passportFilter: normalizeShortlistPassportFilter(input.passportFilter),
+    hideForeignU18: input.hideForeignU18 === true,
     hasReleaseClause: input.hasReleaseClause === true,
     signingRealism: normalizeShortlistSigningRealism(input.signingRealism),
     ipRole: input.ipRole || 'ALL',

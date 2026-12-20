@@ -19,6 +19,7 @@ import {
 import { DEFAULT_CURRENCY_SYMBOL, type CurrencySymbol } from './formatting';
 import { formatAge } from './displayValue';
 import { readStrictTargetAttribute } from './attributeValidity';
+import { evaluateTargetEligibility, type FifaEligibilityContext } from './fifaEligibility';
 
 export type ShortlistAttributeKey = keyof PlayerRecord['attributes'];
 
@@ -260,10 +261,38 @@ export function formatShortlistTargetAttributes(
   return parts.length > 0 ? parts.join('') : 'Attrs:--';
 }
 
+function formatEligibilityAnalystSuffix(
+  target: RecruitmentTarget,
+  eligibilityContext?: FifaEligibilityContext,
+  separator: '|' | ',' = '|',
+): string {
+  const eligibility = evaluateTargetEligibility(target, eligibilityContext);
+  const parts: string[] = [];
+  if (eligibility.hasDualNationality && target.secondNationality) {
+    parts.push(`Dual:${target.secondNationality.trim()}`);
+  }
+  if (eligibility.isBlockedForeignU18) {
+    parts.push(
+      eligibility.eligibleFromLabel
+        ? `ForeignU18(Joins ${eligibility.eligibleFromLabel})`
+        : 'ForeignU18(Blocked<18)',
+    );
+  } else if (eligibility.mayMoveAsEuMinor) {
+    parts.push('EU16+Eligible');
+  }
+  if (eligibility.needsNoWorkPermit) {
+    parts.push('NoWP');
+  } else if (eligibility.hasEuEeaPassport) {
+    parts.push('EU/EEA');
+  }
+  return parts.length > 0 ? `${separator}${parts.join(',')}` : '';
+}
+
 function formatShortlistItemCompactLine(
   item: ShortlistTargetAdvice,
   extraAttrs: ShortlistAttributeSpec[],
   currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL,
+  eligibilityContext?: FifaEligibilityContext,
 ): string {
   const attrStr = formatShortlistTargetAttributes(item.target, extraAttrs);
   const club = item.target.currentClub || (item.target.isFreeAgent ? 'Free' : 'Unknown');
@@ -274,7 +303,8 @@ function formatShortlistItemCompactLine(
       ? `|upgrades ${item.targetIncumbent.name} +${(item.footballDelta ?? 0).toFixed(1)}`
       : '';
   const budgetNote = !item.budget.passesBudgetGate ? `|Blocked:${item.budget.budgetSummary}` : '';
-  return `${item.target.name}|${item.target.primaryPosition}|${formatAge(item.target.age)}y|${club}|${item.tierLabel}|${item.budget.feeLabel}|${wage}|${item.bestIpRole}/${item.bestOopRole} ${item.ipRoleFitPct}%|${item.character.personalityLabel}|${attrStr}${upgradeNote}${budgetNote}`;
+  const eligibilityNote = formatEligibilityAnalystSuffix(item.target, eligibilityContext, '|');
+  return `${item.target.name}|${item.target.primaryPosition}|${formatAge(item.target.age)}y|${club}|${item.tierLabel}|${item.budget.feeLabel}|${wage}|${item.bestIpRole}/${item.bestOopRole} ${item.ipRoleFitPct}%|${item.character.personalityLabel}|${attrStr}${upgradeNote}${budgetNote}${eligibilityNote}`;
 }
 
 function isTargetExcludedByAgentQuote(
@@ -295,6 +325,8 @@ export function buildShortlistAnalystBlock(input: {
   maxFocusedChars?: number;
   currencySymbol?: CurrencySymbol;
   agentQuotes?: ShortlistAgentQuoteMap;
+  managedClubCountry?: string | null;
+  gameDateIso?: string | null;
 }): ShortlistAnalystBlockResult {
   const {
     shortlistAudit,
@@ -304,7 +336,13 @@ export function buildShortlistAnalystBlock(input: {
     maxFocusedChars = 4200,
     currencySymbol = DEFAULT_CURRENCY_SYMBOL,
     agentQuotes,
+    managedClubCountry = null,
+    gameDateIso = null,
   } = input;
+  const eligibilityContext: FifaEligibilityContext = {
+    managedClubCountry,
+    gameDateIso,
+  };
 
   const excludedActionableCount = shortlistAudit.items.filter(
     (item) => item.isActionable && isTargetExcludedByAgentQuote(item, agentQuotes),
@@ -379,6 +417,7 @@ export function buildShortlistAnalystBlock(input: {
         item,
         queryCtx.requestedAttributes,
         currencySymbol,
+        eligibilityContext,
       );
       const reserveForFooter = 96;
       if (usedChars + 1 + line.length + reserveForFooter > maxFocusedChars && includedCount > 0) {
@@ -431,7 +470,7 @@ export function buildShortlistAnalystBlock(input: {
       `Direct First-Team Upgrades (Budget-Approved): ${slice
         .map(
           (u) =>
-            `${u.target.name}(${u.target.primaryPosition},${formatAge(u.target.age)}y,${u.target.currentClub || 'Free'},${u.budget.feeLabel},${currencySymbol}${u.budget.expectedWagePw}/wk,${u.character.personalityLabel},upgrades ${u.targetIncumbent?.name || u.bucketCode} +${(u.footballDelta ?? 0).toFixed(1)},${u.bestIpRole}/${u.bestOopRole},${formatShortlistTargetAttributes(u.target)})`,
+            `${u.target.name}(${u.target.primaryPosition},${formatAge(u.target.age)}y,${u.target.currentClub || 'Free'},${u.budget.feeLabel},${currencySymbol}${u.budget.expectedWagePw}/wk,${u.character.personalityLabel},upgrades ${u.targetIncumbent?.name || u.bucketCode} +${(u.footballDelta ?? 0).toFixed(1)},${u.bestIpRole}/${u.bestOopRole},${formatShortlistTargetAttributes(u.target)}${formatEligibilityAnalystSuffix(u.target, eligibilityContext, ',')})`,
         )
         .join(' | ')}`,
     );
@@ -446,7 +485,7 @@ export function buildShortlistAnalystBlock(input: {
       `Immediate Gap Fillers (Budget-Approved): ${slice
         .map(
           (g) =>
-            `${g.target.name}(${g.target.primaryPosition},${formatAge(g.target.age)}y,${g.budget.feeLabel},${currencySymbol}${g.budget.expectedWagePw}/wk,${g.character.personalityLabel},${g.bestIpRole} ${g.ipRoleFitPct}%,${formatShortlistTargetAttributes(g.target)})`,
+            `${g.target.name}(${g.target.primaryPosition},${formatAge(g.target.age)}y,${g.budget.feeLabel},${currencySymbol}${g.budget.expectedWagePw}/wk,${g.character.personalityLabel},${g.bestIpRole} ${g.ipRoleFitPct}%,${formatShortlistTargetAttributes(g.target)}${formatEligibilityAnalystSuffix(g.target, eligibilityContext, ',')})`,
         )
         .join(' | ')}`,
     );
@@ -462,7 +501,7 @@ export function buildShortlistAnalystBlock(input: {
       `Cheaper Backups & Future U23 Successors: ${secondary
         .map(
           (s) =>
-            `${s.target.name}(${s.target.primaryPosition},${formatAge(s.target.age)}y,${s.tierLabel},${s.budget.feeLabel},${currencySymbol}${s.budget.expectedWagePw}/wk,${s.character.personalityLabel},${formatShortlistTargetAttributes(s.target)})`,
+            `${s.target.name}(${s.target.primaryPosition},${formatAge(s.target.age)}y,${s.tierLabel},${s.budget.feeLabel},${currencySymbol}${s.budget.expectedWagePw}/wk,${s.character.personalityLabel},${formatShortlistTargetAttributes(s.target)}${formatEligibilityAnalystSuffix(s.target, eligibilityContext, ',')})`,
         )
         .join(' | ')}`,
     );
@@ -477,7 +516,7 @@ export function buildShortlistAnalystBlock(input: {
       `Shortlist Watch (Fee/Wage Blocked Today): ${slice
         .map(
           (b) =>
-            `${b.target.name}(${b.target.primaryPosition},${formatAge(b.target.age)}y,${b.budget.budgetSummary},${formatShortlistTargetAttributes(b.target)})`,
+            `${b.target.name}(${b.target.primaryPosition},${formatAge(b.target.age)}y,${b.budget.budgetSummary},${formatShortlistTargetAttributes(b.target)}${formatEligibilityAnalystSuffix(b.target, eligibilityContext, ',')})`,
         )
         .join(' | ')}`,
     );

@@ -15,6 +15,7 @@ import {
   resolveCurrencySymbol,
   type CurrencySymbol,
 } from './formatting';
+import { evaluateTargetEligibility } from './fifaEligibility';
 import { parseFmDate } from './fmDate';
 import {
   evaluateInGameShortlist,
@@ -38,6 +39,7 @@ export interface ShortlistBidEstimate {
   instalmentTip: string | null;
   sellOnTip: string | null;
   u24TribunalWarning: string | null;
+  fifaMinorWarning: string | null;
 }
 
 export interface ShortlistWillingnessEvaluation {
@@ -91,9 +93,16 @@ export function estimateTargetBid(
     currencySymbol?: CurrencySymbol;
     availableTransferCash?: number | null;
     isInDebt?: boolean;
+    managedClubCountry?: string | null;
+    gameDateIso?: string | null;
   } = {},
 ): ShortlistBidEstimate {
   const currencySymbol = options.currencySymbol ?? DEFAULT_CURRENCY_SYMBOL;
+  const eligibility = evaluateTargetEligibility(target, {
+    managedClubCountry: options.managedClubCountry ?? null,
+    gameDateIso: options.gameDateIso ?? null,
+  });
+  const fifaMinorWarning = eligibility.fifaMinorWarning;
   const effectiveExpiryMonths =
     target.contractExpiryMonths > 0
       ? target.contractExpiryMonths
@@ -126,6 +135,7 @@ export function estimateTargetBid(
       instalmentTip: null,
       sellOnTip: null,
       u24TribunalWarning: null,
+      fifaMinorWarning,
     };
   }
 
@@ -144,6 +154,7 @@ export function estimateTargetBid(
       instalmentTip: null,
       sellOnTip: null,
       u24TribunalWarning,
+      fifaMinorWarning,
     };
   }
 
@@ -160,6 +171,7 @@ export function estimateTargetBid(
       instalmentTip: null,
       sellOnTip: null,
       u24TribunalWarning: null,
+      fifaMinorWarning,
     };
   }
 
@@ -188,6 +200,7 @@ export function estimateTargetBid(
       instalmentTip: null,
       sellOnTip: null,
       u24TribunalWarning: null,
+      fifaMinorWarning,
     };
   }
 
@@ -288,6 +301,7 @@ export function estimateTargetBid(
     instalmentTip,
     sellOnTip,
     u24TribunalWarning,
+    fifaMinorWarning,
   };
 }
 
@@ -407,11 +421,19 @@ export function attachBidRealismToShortlistAudit(
     audit: SquadTransferAuditSummary;
     transferBudgetRemaining?: number | null;
     managedClubReputation?: number | null;
+    managedClubCountry?: string | null;
+    gameDateIso?: string | null;
   },
 ): ShortlistAuditSummary {
   if (summary.items.length === 0) return summary;
 
-  const { audit, transferBudgetRemaining = null, managedClubReputation = null } = options;
+  const {
+    audit,
+    transferBudgetRemaining = null,
+    managedClubReputation = null,
+    managedClubCountry = null,
+    gameDateIso = null,
+  } = options;
   const currencySymbol =
     resolveCurrencySymbol(audit.clubProfile.balanceLabel, audit.clubProfile.wageComplianceLabel) ??
     DEFAULT_CURRENCY_SYMBOL;
@@ -428,6 +450,8 @@ export function attachBidRealismToShortlistAudit(
       currencySymbol,
       availableTransferCash,
       isInDebt: audit.clubProfile.isInDebt,
+      managedClubCountry,
+      gameDateIso,
     });
     const willingness = evaluateSigningWillingness(item.target, managedClubReputation);
 

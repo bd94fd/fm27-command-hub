@@ -23,6 +23,7 @@ import {
   RecruitmentTarget,
 } from '../types/fmSave';
 import { evaluateScoutTargetCard } from '../utils/cardIntelligenceEngine';
+import { evaluateTargetEligibility } from '../utils/fifaEligibility';
 import type { ClubDnaPillarWeights } from '../utils/clubDnaEngine';
 import type { ShortlistTargetAdvice } from '../utils/shortlistAdviceEngine';
 import { formatAgentQuoteBadge, type ShortlistAgentQuote } from '../utils/shortlistAgentQuotes';
@@ -36,6 +37,8 @@ export interface ScoutTargetDetailModalProps {
   target: RecruitmentTarget | null;
   shortlistAdvice?: ShortlistTargetAdvice | null;
   agentQuote: ShortlistAgentQuote | null;
+  managedClubCountry?: string | null;
+  gameDateIso?: string | null;
   squadPlayers: PlayerRecord[];
   divisionBenchmarks?: DivisionBenchmarks | null;
   lastMatchTactic?: LastMatchTacticBlueprint | null;
@@ -152,6 +155,8 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
   target,
   shortlistAdvice = null,
   agentQuote,
+  managedClubCountry = null,
+  gameDateIso = null,
   squadPlayers,
   divisionBenchmarks = null,
   lastMatchTactic = null,
@@ -250,7 +255,11 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
               </StatusBadge>
             )}
             <span className="text-xs text-slate-400">
-              Age {formatAge(target.age)} · {formatNation(target.nationality)} · {clubLabel}
+              Age {formatAge(target.age)} · {formatNation(target.nationality)}
+              {target.secondNationality
+                ? ` / ${formatNation(target.secondNationality)} (Dual)`
+                : ''}{' '}
+              · {clubLabel}
             </span>
           </div>
           <p className="text-xs text-slate-400">
@@ -465,8 +474,35 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
                       <span>{shortlistAdvice.bidEstimate.u24TribunalWarning}</span>
                     </div>
                   )}
+                  {shortlistAdvice.bidEstimate.fifaMinorWarning && (
+                    <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-2 text-amber-800 dark:text-amber-200 type-meta leading-relaxed flex items-start gap-2">
+                      <AlertTriangle
+                        className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5"
+                        aria-hidden="true"
+                      />
+                      <span>{shortlistAdvice.bidEstimate.fifaMinorWarning}</span>
+                    </div>
+                  )}
                 </div>
               )}
+
+              {!shortlistAdvice?.bidEstimate?.fifaMinorWarning &&
+                (() => {
+                  const eligibilityWarning = evaluateTargetEligibility(target, {
+                    managedClubCountry,
+                    gameDateIso,
+                  }).fifaMinorWarning;
+                  if (!eligibilityWarning) return null;
+                  return (
+                    <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-amber-800 dark:text-amber-200 type-meta leading-relaxed flex items-start gap-2">
+                      <AlertTriangle
+                        className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5"
+                        aria-hidden="true"
+                      />
+                      <span>{eligibilityWarning}</span>
+                    </div>
+                  );
+                })()}
 
               {shortlistAdvice.willingness && (
                 <div className="rounded-xl border surface-recessed p-4 space-y-2.5">

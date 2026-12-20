@@ -665,6 +665,12 @@ function AppOverlaysInner(props: AppOverlaysProps) {
             target={selectedShortlistTarget}
             shortlistAdvice={shortlistAdviceByUid?.get(selectedShortlistTarget.uid) ?? null}
             agentQuote={agentQuotes[String(selectedShortlistTarget.uid)] ?? null}
+            managedClubCountry={
+              hydratedFmSave?.clubCountry ??
+              hydratedFmSave?.decodedPayload?.meta?.clubCountry ??
+              null
+            }
+            gameDateIso={hydratedFmSave?.decodedPayload?.meta?.gameDateIso ?? null}
             squadPlayers={players}
             divisionBenchmarks={hydratedFmSave?.divisionBenchmarks ?? null}
             lastMatchTactic={liveLastMatchTactic ?? hydratedFmSave?.lastMatchTactic ?? null}

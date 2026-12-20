@@ -517,7 +517,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/]utils[\\/](?:shortlistAdviceEngine|shortlistAgentQuotes|loanWatch|playerSimilarityEngine|shortlistAnalystContext|knowledgeGrounding)\.ts$/.test(
+                    /[\\/]src[\\/]utils[\\/](?:shortlistAdviceEngine|shortlistAgentQuotes|loanWatch|playerSimilarityEngine|shortlistAnalystContext|knowledgeGrounding|fifaEligibility)\.ts$/.test(
                       moduleId,
                     )
                   ) {

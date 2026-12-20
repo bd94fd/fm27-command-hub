@@ -3,6 +3,7 @@ import { useCurrency } from '../../context/CurrencyContext';
 import { formatDisplayDate } from '../../utils/dateFormat';
 import { MISSING_VALUE, formatExactMoney, formatExactWeeklyWage } from '../../utils/formatting';
 import {
+  AlertTriangle,
   Bookmark,
   BookmarkCheck,
   Download,
@@ -121,6 +122,11 @@ const ShortlistDesktopRationale: React.FC<ShortlistDesktopRationaleProps> = ({
     </div>
   );
 };
+import {
+  evaluateTargetEligibility,
+  type FifaEligibilityContext,
+  type ShortlistPassportFilter,
+} from '../../utils/fifaEligibility';
 import { MetricInfoPopover } from '../MetricInfoPopover';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
@@ -222,6 +228,8 @@ interface ShortlistViewProps {
   players?: PlayerRecord[];
   cases?: RecruitmentCase[];
   clubName?: string;
+  managedClubCountry?: string | null;
+  gameDateIso?: string | null;
   fastSync?: boolean;
   onRequestImport?: () => void;
   onRequestFullSync?: () => void;
@@ -368,6 +376,8 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
   players = EMPTY_PLAYERS,
   cases = EMPTY_CASES,
   clubName,
+  managedClubCountry = null,
+  gameDateIso = null,
   fastSync = false,
   onRequestImport,
   onRequestFullSync,
@@ -416,6 +426,8 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
   const [preferredFootFilter, setPreferredFootFilter] =
     useState<ShortlistPreferredFootFilter>('ALL');
   const [nationalityFilter, setNationalityFilter] = useState<string>('');
+  const [passportFilter, setPassportFilter] = useState<ShortlistPassportFilter>('ALL');
+  const [hideForeignU18, setHideForeignU18] = useState<boolean>(false);
   const [hasReleaseClauseOnly, setHasReleaseClauseOnly] = useState<boolean>(false);
   const [signingRealismFilter, setSigningRealismFilter] =
     useState<ShortlistSigningRealismFilter>('ALL');
@@ -523,11 +535,21 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     feedback.success(`Restored ${target.name} to active shortlist`);
   };
 
+  const eligibilityContext = useMemo<FifaEligibilityContext>(
+    () => ({
+      managedClubCountry,
+      gameDateIso,
+    }),
+    [managedClubCountry, gameDateIso],
+  );
+
   const advancedFilters = useMemo<ShortlistAdvancedFilters>(
     () => ({
       ranges: numericRanges,
       preferredFoot: preferredFootFilter,
       nationality: nationalityFilter,
+      passportFilter,
+      hideForeignU18,
       hasReleaseClause: hasReleaseClauseOnly,
       signingRealism: signingRealismFilter,
       ipRole: ipRoleFilter,
@@ -540,6 +562,8 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
       numericRanges,
       preferredFootFilter,
       nationalityFilter,
+      passportFilter,
+      hideForeignU18,
       hasReleaseClauseOnly,
       signingRealismFilter,
       ipRoleFilter,
@@ -568,6 +592,8 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     setNumericRanges(EMPTY_SHORTLIST_NUMERIC_RANGES);
     setPreferredFootFilter('ALL');
     setNationalityFilter('');
+    setPassportFilter('ALL');
+    setHideForeignU18(false);
     setHasReleaseClauseOnly(false);
     setSigningRealismFilter('ALL');
     setIpRoleFilter('ALL');
@@ -609,6 +635,8 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     });
     setPreferredFootFilter(preset.preferredFoot ?? 'ALL');
     setNationalityFilter(preset.nationality ?? '');
+    setPassportFilter(preset.passportFilter ?? 'ALL');
+    setHideForeignU18(preset.hideForeignU18 === true);
     setHasReleaseClauseOnly(preset.hasReleaseClause === true);
     setSigningRealismFilter(preset.signingRealism ?? 'ALL');
     setIpRoleFilter(preset.ipRole);
@@ -629,6 +657,8 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
       ranges: numericRanges,
       preferredFoot: preferredFootFilter,
       nationality: nationalityFilter,
+      passportFilter,
+      hideForeignU18,
       hasReleaseClause: hasReleaseClauseOnly,
       signingRealism: signingRealismFilter,
       ipRole: ipRoleFilter,
@@ -1027,7 +1057,16 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
           }
           if (posFilter !== 'ALL' && advice.bucketCode !== posFilter) return false;
           if (query && !matchesShortlistSearch(advice, deferredSearch, query)) return false;
-          if (!matchesShortlistAdvancedFilters(advice, advancedFilters, roleFitMaps)) return false;
+          if (
+            !matchesShortlistAdvancedFilters(
+              advice,
+              advancedFilters,
+              roleFitMaps,
+              eligibilityContext,
+            )
+          ) {
+            return false;
+          }
           return true;
         }
         if (player) {
@@ -1052,6 +1091,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     posFilter,
     advancedFilters,
     roleFitMaps,
+    eligibilityContext,
     activeAdvancedFilterCount,
   ]);
 
@@ -1109,7 +1149,9 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
       if (normalizedSearch && !matchesShortlistSearch(item, deferredSearch, normalizedSearch)) {
         return false;
       }
-      if (!matchesShortlistAdvancedFilters(item, advancedFilters, roleFitMaps)) {
+      if (
+        !matchesShortlistAdvancedFilters(item, advancedFilters, roleFitMaps, eligibilityContext)
+      ) {
         return false;
       }
       return true;
@@ -1124,6 +1166,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     trackedTargetKeys,
     advancedFilters,
     roleFitMaps,
+    eligibilityContext,
     sortBy,
     sortDir,
   ]);
@@ -1142,6 +1185,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
         advancedFilters,
         ipRoleFitByKey: roleFitMaps.ipRoleFitByKey,
         oopRoleFitByKey: roleFitMaps.oopRoleFitByKey,
+        eligibilityContext,
         currencySymbol,
         limit: 3,
       }),
@@ -1156,6 +1200,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
       agentQuotes,
       advancedFilters,
       roleFitMaps,
+      eligibilityContext,
       currencySymbol,
     ],
   );
@@ -1181,6 +1226,12 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
       setActivePresetId(null);
     } else if (action.kind === 'clear_nationality') {
       setNationalityFilter('');
+      setActivePresetId(null);
+    } else if (action.kind === 'clear_passport_filter') {
+      setPassportFilter('ALL');
+      setActivePresetId(null);
+    } else if (action.kind === 'clear_hide_foreign_u18') {
+      setHideForeignU18(false);
       setActivePresetId(null);
     } else if (action.kind === 'clear_has_release_clause') {
       setHasReleaseClauseOnly(false);
@@ -1553,6 +1604,11 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
         setPreferredFoot={withPresetReset(setPreferredFootFilter)}
         nationalityFilter={nationalityFilter}
         setNationalityFilter={withPresetReset(setNationalityFilter)}
+        passportFilter={passportFilter}
+        setPassportFilter={withPresetReset(setPassportFilter)}
+        hideForeignU18={hideForeignU18}
+        setHideForeignU18={withPresetReset(setHideForeignU18)}
+        managedClubCountry={managedClubCountry}
         hasReleaseClauseOnly={hasReleaseClauseOnly}
         setHasReleaseClauseOnly={withPresetReset(setHasReleaseClauseOnly)}
         signingRealism={signingRealismFilter}
@@ -1901,7 +1957,11 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                                   </button>
                                 </SectionHeading>
                                 <p className="type-body text-slate-400 truncate">
-                                  {formatAge(target.age)}y · {formatNation(target.nationality)} ·{' '}
+                                  {formatAge(target.age)}y · {formatNation(target.nationality)}
+                                  {target.secondNationality
+                                    ? ` / ${formatNation(target.secondNationality)} (Dual)`
+                                    : ''}{' '}
+                                  ·{' '}
                                   <span className="font-mono font-semibold text-emerald-300">
                                     {target.primaryPosition}
                                   </span>{' '}
@@ -2432,6 +2492,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                 const isDismissedOrUnwilling =
                   Boolean(quote?.dismissReason) || quote?.interest === 'not_interested';
                 const diffBadges = watchlistDiff?.changesByUid[target.uid]?.badges ?? [];
+                const eligibility = evaluateTargetEligibility(target, eligibilityContext);
                 const isDismissMenuOpen = dismissMenuTargetUid === target.uid;
                 const cardSelectionId = adviceSelectionKey(item);
                 const isCardSelected = selection.isSelected(cardSelectionId);
@@ -2476,7 +2537,11 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                             </button>
                           </SectionHeading>
                           <p className="type-body text-slate-400 truncate">
-                            {formatAge(target.age)}y · {formatNation(target.nationality)} ·{' '}
+                            {formatAge(target.age)}y · {formatNation(target.nationality)}
+                            {target.secondNationality
+                              ? ` / ${formatNation(target.secondNationality)} (Dual)`
+                              : ''}{' '}
+                            ·{' '}
                             <span className="font-mono font-semibold text-emerald-300">
                               {target.primaryPosition}
                             </span>{' '}
@@ -2528,6 +2593,18 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                         {target.transferValueState === 'capped' && (
                           <StatusBadge tone="warning">Not For Sale</StatusBadge>
                         )}
+                        {eligibility.shortBadgeLabel && (
+                          <StatusBadge tone="warning">{eligibility.shortBadgeLabel}</StatusBadge>
+                        )}
+                        {eligibility.hasEuEeaPassport &&
+                          (passportFilter === 'EU_EEA' || eligibility.hasDualNationality) && (
+                            <StatusBadge tone="positive">EU / EEA Passport</StatusBadge>
+                          )}
+                        {eligibility.needsNoWorkPermit &&
+                          (passportFilter === 'NO_WORK_PERMIT' ||
+                            eligibility.hasDualNationality) && (
+                            <StatusBadge tone="positive">No Work Permit</StatusBadge>
+                          )}
                         {item.willingness && item.willingness.verdict !== 'Unknown' && (
                           <StatusBadge
                             tone={
@@ -2547,6 +2624,20 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                           </StatusBadge>
                         ))}
                       </div>
+                      {eligibility.fifaMinorWarning && (
+                        <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2 type-meta text-amber-800 dark:text-amber-200 flex items-start gap-1.5">
+                          <AlertTriangle
+                            className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5"
+                            aria-hidden="true"
+                          />
+                          <span>{eligibility.fifaMinorWarning}</span>
+                        </div>
+                      )}
+                      {!eligibility.fifaMinorWarning && eligibility.dualPassportNote && (
+                        <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 type-meta text-emerald-800 dark:text-emerald-200">
+                          {eligibility.dualPassportNote}
+                        </div>
+                      )}
                     </div>
 
                     {isDismissMenuOpen && onSaveAgentQuote && (

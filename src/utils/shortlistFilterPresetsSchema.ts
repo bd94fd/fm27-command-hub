@@ -18,6 +18,7 @@ import type {
 import type {
   ShortlistFilterKey,
   ShortlistNumericRangeFilters,
+  ShortlistPassportFilter,
   ShortlistPreferredFootFilter,
   ShortlistSigningRealismFilter,
 } from './shortlistFilterEngine';
@@ -41,6 +42,8 @@ export interface ShortlistFilterPreset {
   ranges: ShortlistNumericRangeFilters;
   preferredFoot?: ShortlistPreferredFootFilter;
   nationality?: string;
+  passportFilter?: ShortlistPassportFilter;
+  hideForeignU18?: boolean;
   hasReleaseClause?: boolean;
   signingRealism?: ShortlistSigningRealismFilter;
   ipRole: string;
@@ -89,6 +92,13 @@ export function normalizeShortlistPreferredFoot(raw: unknown): ShortlistPreferre
 
 export function normalizeShortlistNationality(raw: unknown): string {
   return readCleanString(raw, '', MAX_SHORTLIST_PRESET_NATIONALITY_LENGTH);
+}
+
+export function normalizeShortlistPassportFilter(raw: unknown): ShortlistPassportFilter {
+  if (raw === 'DOMESTIC' || raw === 'EU_EEA' || raw === 'NON_EU' || raw === 'NO_WORK_PERMIT') {
+    return raw;
+  }
+  return 'ALL';
 }
 
 export function normalizeShortlistPresetName(raw: unknown, fallback = ''): string {
@@ -144,6 +154,8 @@ export function normalizeShortlistFilterPresets(
       ranges: normalizeShortlistRanges(entry.ranges),
       preferredFoot: normalizeShortlistPreferredFoot(entry.preferredFoot),
       nationality: normalizeShortlistNationality(entry.nationality),
+      passportFilter: normalizeShortlistPassportFilter(entry.passportFilter),
+      hideForeignU18: entry.hideForeignU18 === true,
       hasReleaseClause: entry.hasReleaseClause === true,
       signingRealism: normalizeShortlistSigningRealism(entry.signingRealism),
       ipRole: readCleanString(entry.ipRole, 'ALL', MAX_SHORTLIST_PRESET_ROLE_LENGTH),

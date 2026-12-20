@@ -16,6 +16,7 @@ import { PrimaryButton } from '../ui/PrimaryButton';
 import type { AttributeFilterRule, RoleMatchMode } from '../../utils/playerFilterPredicates';
 import type {
   ShortlistNumericRangeFilters,
+  ShortlistPassportFilter,
   ShortlistPreferredFootFilter,
   ShortlistSigningRealismFilter,
 } from '../../utils/shortlistFilterEngine';
@@ -37,6 +38,11 @@ export interface ShortlistFilterDrawerProps {
   setPreferredFoot: Dispatch<SetStateAction<ShortlistPreferredFootFilter>>;
   nationalityFilter: string;
   setNationalityFilter: Dispatch<SetStateAction<string>>;
+  passportFilter?: ShortlistPassportFilter;
+  setPassportFilter?: Dispatch<SetStateAction<ShortlistPassportFilter>>;
+  hideForeignU18?: boolean;
+  setHideForeignU18?: Dispatch<SetStateAction<boolean>>;
+  managedClubCountry?: string | null;
   hasReleaseClauseOnly: boolean;
   setHasReleaseClauseOnly: Dispatch<SetStateAction<boolean>>;
   signingRealism?: ShortlistSigningRealismFilter;
@@ -70,6 +76,11 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
   setPreferredFoot,
   nationalityFilter,
   setNationalityFilter,
+  passportFilter = 'ALL',
+  setPassportFilter,
+  hideForeignU18 = false,
+  setHideForeignU18,
+  managedClubCountry = null,
   hasReleaseClauseOnly,
   setHasReleaseClauseOnly,
   signingRealism = 'ALL',
@@ -449,6 +460,80 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
           >
             Has Release Clause
           </ToggleButton>
+        </div>
+      </div>
+
+      {/* 2c. Passport Eligibility & FIFA Article 19 Foreign U18 Controls */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-2.5 border-t border-slate-200/80 dark:border-slate-800/80 text-xs">
+        <div
+          role="group"
+          aria-label="Passport eligibility"
+          className="flex flex-wrap items-center gap-1.5"
+        >
+          {(
+            [
+              { value: 'ALL', label: 'All Passports' },
+              { value: 'DOMESTIC', label: 'Domestic' },
+              { value: 'EU_EEA', label: 'EU / EEA' },
+              { value: 'NON_EU', label: 'Non-EU' },
+              { value: 'NO_WORK_PERMIT', label: 'No Work Permit' },
+            ] as const
+          ).map((option) => {
+            const isActive = passportFilter === option.value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={isActive}
+                onClick={() => setPassportFilter?.(option.value)}
+                className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center px-3 py-1 rounded-md border text-xs transition cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
+                  isActive
+                    ? 'bg-emerald-500/15 border-emerald-500/60 text-emerald-800 dark:text-emerald-300 font-semibold'
+                    : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-emerald-500/50 font-medium'
+                }`}
+              >
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={hideForeignU18}
+            onClick={() => setHideForeignU18?.((prev) => !prev)}
+            className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-2 px-3 py-1 rounded-md border text-xs font-semibold transition cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
+              hideForeignU18
+                ? 'bg-amber-500/15 border-amber-500/60 text-amber-800 dark:text-amber-200'
+                : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-emerald-500/50'
+            }`}
+          >
+            <span>Hide Foreign U18</span>
+            <span
+              aria-hidden="true"
+              className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors ${
+                hideForeignU18
+                  ? 'border-amber-500/60 bg-amber-500/30'
+                  : 'border-slate-300 dark:border-slate-600 bg-slate-200 dark:bg-slate-800'
+              }`}
+            >
+              <span
+                className={`inline-block h-3.5 w-3.5 rounded-full transition-transform ${
+                  hideForeignU18
+                    ? 'translate-x-4 bg-amber-600 dark:bg-amber-300'
+                    : 'translate-x-0.5 bg-slate-500 dark:bg-slate-400'
+                }`}
+              />
+            </span>
+          </button>
+          {managedClubCountry && (
+            <span className="type-meta text-slate-600 dark:text-slate-400 border-l border-slate-200 dark:border-slate-800 pl-3">
+              Club Nation:{' '}
+              <strong className="text-slate-800 dark:text-slate-200">{managedClubCountry}</strong>
+            </span>
+          )}
         </div>
       </div>
 

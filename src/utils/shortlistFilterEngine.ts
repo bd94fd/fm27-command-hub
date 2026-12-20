@@ -12,6 +12,14 @@ import type { ContractDetails, RecruitmentTarget } from '../types/fmSave';
 import { isScoutTargetTracked } from '../services/fmStorage';
 import { readStrictTargetAttribute } from './attributeValidity';
 import { computeTouchlineAttributeFit } from './dualPhaseRoleEngine';
+import {
+  evaluateTargetEligibility,
+  formatPassportFilterLabel,
+  matchesPassportFilter,
+  normalizePassportFilter,
+  type FifaEligibilityContext,
+  type ShortlistPassportFilter,
+} from './fifaEligibility';
 import { parseFmDate } from './fmDate';
 import {
   DEFAULT_CURRENCY_SYMBOL,
@@ -49,6 +57,8 @@ import type { PositionBucketCode } from './transferAudit';
 export {
   getShortlistUnavailableReason,
   isShortlistTargetUnavailableOrDismissed,
+  type FifaEligibilityContext,
+  type ShortlistPassportFilter,
   type ShortlistUnavailableReason,
 };
 
@@ -87,6 +97,8 @@ export interface ShortlistAdvancedFilters {
   attributeRules: AttributeFilterRule[];
   preferredFoot?: ShortlistPreferredFootFilter;
   nationality?: string;
+  passportFilter?: ShortlistPassportFilter;
+  hideForeignU18?: boolean;
   hasReleaseClause?: boolean;
   signingRealism?: ShortlistSigningRealismFilter;
 }
@@ -111,6 +123,8 @@ export const EMPTY_SHORTLIST_ADVANCED_FILTERS: ShortlistAdvancedFilters = {
   attributeRules: [],
   preferredFoot: 'ALL',
   nationality: '',
+  passportFilter: 'ALL',
+  hideForeignU18: false,
   hasReleaseClause: false,
   signingRealism: 'ALL',
 };
@@ -124,6 +138,8 @@ export type ShortlistRelaxAction =
   | { kind: 'clear_oop_role'; label: string }
   | { kind: 'clear_preferred_foot'; label: string }
   | { kind: 'clear_nationality'; label: string }
+  | { kind: 'clear_passport_filter'; label: string }
+  | { kind: 'clear_hide_foreign_u18'; label: string }
   | { kind: 'clear_has_release_clause'; label: string }
   | { kind: 'clear_signing_realism'; label: string }
   | { kind: 'clear_attribute_rule'; ruleId: string; label: string };
@@ -148,6 +164,7 @@ export interface FindShortlistNearMissesOptions {
   advancedFilters?: ShortlistAdvancedFilters;
   ipRoleFitByKey?: ReadonlyMap<string, number>;
   oopRoleFitByKey?: ReadonlyMap<string, number>;
+  eligibilityContext?: FifaEligibilityContext;
   currencySymbol?: CurrencySymbol;
   limit?: number;
 }
@@ -318,10 +335,15 @@ function normalizeNationalityFilter(nationality?: string): string {
   return typeof nationality === 'string' ? nationality.trim().toLowerCase() : '';
 }
 
-function matchesNationalityFilter(actual: string | null, normalizedFilter: string): boolean {
+function matchesNationalityFilter(
+  actual: string | null,
+  normalizedFilter: string,
+  secondary?: string | null,
+): boolean {
   if (!normalizedFilter) return true;
-  if (!actual) return false;
-  return actual.toLowerCase().includes(normalizedFilter);
+  if (actual && actual.toLowerCase().includes(normalizedFilter)) return true;
+  if (secondary && secondary.trim().toLowerCase().includes(normalizedFilter)) return true;
+  return false;
 }
 
 /**
@@ -355,6 +377,8 @@ export function countActiveShortlistAdvancedFilters(filters?: ShortlistAdvancedF
   if (hasActiveNumericRange(filters.ranges.averageRating)) count += 1;
   if (normalizePreferredFootFilter(filters.preferredFoot) !== 'ALL') count += 1;
   if (normalizeNationalityFilter(filters.nationality).length > 0) count += 1;
+  if (normalizePassportFilter(filters.passportFilter) !== 'ALL') count += 1;
+  if (filters.hideForeignU18 === true) count += 1;
   if (filters.hasReleaseClause === true) count += 1;
   if (normalizeSigningRealismFilter(filters.signingRealism) !== 'ALL') count += 1;
   if (filters.ipRole && filters.ipRole !== 'ALL') count += 1;
@@ -432,6 +456,7 @@ export function matchesShortlistAdvancedFilters(
   item: ShortlistTargetAdvice,
   filters?: ShortlistAdvancedFilters,
   fitMaps?: Partial<ShortlistRoleFitMaps>,
+  eligibilityContext?: FifaEligibilityContext,
 ): boolean {
   if (!filters) return true;
   const { ranges } = filters;
@@ -494,9 +519,26 @@ export function matchesShortlistAdvancedFilters(
   const activeNationality = normalizeNationalityFilter(filters.nationality);
   if (
     activeNationality &&
-    !matchesNationalityFilter(readShortlistNationality(item), activeNationality)
+    !matchesNationalityFilter(
+      readShortlistNationality(item),
+      activeNationality,
+      item.target.secondNationality,
+    )
   ) {
     return false;
+  }
+  const activePassportFilter = normalizePassportFilter(filters.passportFilter);
+  if (activePassportFilter !== 'ALL' || filters.hideForeignU18 === true) {
+    const eligibility = evaluateTargetEligibility(item.target, eligibilityContext);
+    if (
+      activePassportFilter !== 'ALL' &&
+      !matchesPassportFilter(eligibility, activePassportFilter)
+    ) {
+      return false;
+    }
+    if (filters.hideForeignU18 === true && eligibility.isBlockedForeignU18) {
+      return false;
+    }
   }
   if (!matchesSigningRealismFilter(item, filters.signingRealism)) {
     return false;
@@ -774,7 +816,7 @@ export function normalizeShortlistSearchQuery(search: string): string {
 }
 
 export function buildShortlistSearchHaystack(item: ShortlistTargetAdvice): string {
-  return `${item.target.name} ${item.target.primaryPosition} ${item.target.currentClub || ''} ${item.target.nationality || ''} ${item.character.personalityLabel} ${item.headline}`.toLowerCase();
+  return `${item.target.name} ${item.target.primaryPosition} ${item.target.currentClub || ''} ${item.target.nationality || ''} ${item.target.secondNationality || ''} ${item.character.personalityLabel} ${item.headline}`.toLowerCase();
 }
 
 export function matchesShortlistTierFilter(
@@ -1025,6 +1067,8 @@ export function findShortlistNearMisses(
   const trimmedNationality =
     typeof advancedFilters?.nationality === 'string' ? advancedFilters.nationality.trim() : '';
   const activeNationality = trimmedNationality.toLowerCase();
+  const activePassportFilter = normalizePassportFilter(advancedFilters?.passportFilter);
+  const hideForeignU18 = advancedFilters?.hideForeignU18 === true;
   const requireReleaseClause = advancedFilters?.hasReleaseClause === true;
   const activeSigningRealism = normalizeSigningRealismFilter(advancedFilters?.signingRealism);
   const activeAttributeRules = (advancedFilters?.attributeRules ?? []).filter((rule) =>
@@ -1237,13 +1281,34 @@ export function findShortlistNearMisses(
 
     if (activeNationality) {
       const nation = readShortlistNationality(item);
-      if (!matchesNationalityFilter(nation, activeNationality)) {
+      if (!matchesNationalityFilter(nation, activeNationality, item.target.secondNationality)) {
         missedReasons.push(
           nation === null
             ? `Nationality: unset (filter: "${trimmedNationality}")`
             : `Nationality: ${nation} (filter: "${trimmedNationality}")`,
         );
         relaxAction = { kind: 'clear_nationality', label: 'Clear Nationality' };
+      }
+    }
+
+    if (activePassportFilter !== 'ALL' || hideForeignU18) {
+      const eligibility = evaluateTargetEligibility(item.target, options.eligibilityContext);
+      if (
+        activePassportFilter !== 'ALL' &&
+        !matchesPassportFilter(eligibility, activePassportFilter)
+      ) {
+        missedReasons.push(
+          `Passport: does not match ${formatPassportFilterLabel(activePassportFilter)}`,
+        );
+        relaxAction = { kind: 'clear_passport_filter', label: 'Clear Passport Filter' };
+      }
+      if (hideForeignU18 && eligibility.isBlockedForeignU18) {
+        missedReasons.push(
+          eligibility.eligibleFromLabel
+            ? `Foreign U18: joins ${eligibility.eligibleFromLabel}`
+            : 'Foreign U18: blocked until age 18',
+        );
+        relaxAction = { kind: 'clear_hide_foreign_u18', label: 'Show Foreign U18' };
       }
     }
 
@@ -1467,6 +1532,23 @@ export function buildShortlistActiveFilterBadges(
       label: `Nation: ${trimmedNationality}`,
       tone: 'sky',
       relaxAction: { kind: 'clear_nationality', label: 'Clear Nationality' },
+    });
+  }
+
+  const passportFilter = normalizePassportFilter(advancedFilters.passportFilter);
+  if (passportFilter !== 'ALL') {
+    badges.push({
+      label: `Passport: ${formatPassportFilterLabel(passportFilter)}`,
+      tone: 'emerald',
+      relaxAction: { kind: 'clear_passport_filter', label: 'Clear Passport Filter' },
+    });
+  }
+
+  if (advancedFilters.hideForeignU18 === true) {
+    badges.push({
+      label: 'Hide Foreign U18',
+      tone: 'amber',
+      relaxAction: { kind: 'clear_hide_foreign_u18', label: 'Show Foreign U18' },
     });
   }
 
