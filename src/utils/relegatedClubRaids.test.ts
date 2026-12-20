@@ -223,3 +223,168 @@ test('R524: buildCompactDivisionClubs persists compact division club rosters fro
   assert.equal(compact[0].roster?.length, 1);
   assert.equal(compact[1].clubName, 'Millbrook FC');
 });
+
+test('R587: detectRelegatedClubRaids applies top-3 promotion cutoff for >=8-club divisions, name fallbacks, and multi-player roster sorting', () => {
+  const baseline: SnapshotStub = {
+    divisionName: 'Championship',
+    divisionClubs: [
+      { clubUid: 1, clubName: 'First Place FC', position: 1, reputation: 7000 },
+      { clubUid: 2, clubName: 'Second Place FC', position: 2, reputation: 6900 },
+      { clubUid: 3, clubName: 'Playoff Winners', position: 3, reputation: 6800 },
+      { clubUid: 4, clubName: 'Fourth Dropouts', position: 4, reputation: 6500 },
+      { clubUid: 5, clubName: 'Staying By Name', position: 5, reputation: 6400 },
+      { clubUid: null, clubName: 'Staying Null UID', position: 6, reputation: 6300 },
+      { clubUid: 7, clubName: '   ', position: 7, reputation: 6100 },
+      {
+        clubUid: 8,
+        clubName: 'Sorted Roster FC',
+        position: 20,
+        reputation: 5600,
+        weeklyWageBill: 55_000,
+        roster: [
+          {
+            uid: 1,
+            name: 'Zack Alpha',
+            position: 'CM',
+            positionGroup: 'MID',
+            age: 24,
+            wagePw: 5_000,
+            contractEnd: '2028-06-30',
+            abilityStars: 3.0,
+            keyAttributes: [],
+          },
+          {
+            uid: 2,
+            name: 'Adam Beta',
+            position: 'ST',
+            positionGroup: 'FWD',
+            age: 22,
+            wagePw: 5_000,
+            contractEnd: '2028-06-30',
+            abilityStars: 3.0,
+            keyAttributes: [],
+          },
+          {
+            uid: 3,
+            name: 'Higher Wage Mid',
+            position: 'DM',
+            positionGroup: 'MID',
+            age: 26,
+            wagePw: 8_000,
+            contractEnd: '2028-06-30',
+            abilityStars: 3.0,
+            keyAttributes: [],
+          },
+          {
+            uid: 4,
+            name: 'Star Forward',
+            position: 'ST',
+            positionGroup: 'FWD',
+            age: 23,
+            wagePw: 4_000,
+            contractEnd: '2028-06-30',
+            abilityStars: 4.5,
+            keyAttributes: [],
+          },
+          {
+            uid: 5,
+            name: 'Unrated Youth',
+            position: 'LB',
+            positionGroup: 'DEF',
+            age: 19,
+            wagePw: undefined as unknown as number,
+            contractEnd: '',
+            keyAttributes: [],
+          },
+        ],
+      },
+      { clubUid: 9, clubName: 'Tie Rep High', position: null, reputation: 5900 },
+      { clubUid: 10, clubName: 'Tie Rep Low B', position: null, reputation: 5500 },
+      { clubUid: 11, clubName: 'Tie Rep Low A', position: null, reputation: 5500 },
+    ],
+  };
+
+  const current: SnapshotStub = {
+    divisionName: 'Championship',
+    divisionClubs: [
+      // Different UID but matching normalized name keeps Staying By Name in division
+      { clubUid: 999, clubName: '  staying by name ', position: 8, reputation: 6400 },
+      // Null UID matched via normalized club name
+      { clubUid: null, clubName: 'STAYING NULL UID', position: 9, reputation: 6300 },
+      { clubUid: 300, clubName: 'Promoted In FC', position: 12, reputation: 5200 },
+    ],
+  };
+
+  const report = detectRelegatedClubRaids(baseline, current);
+
+  assert.equal(report.available, true);
+  assert.equal(report.sameDivision, true);
+  // Top-3 (positions 1, 2, 3) excluded by >= 8 club cutoff; 5 & 6 retained via name fallback
+  assert.deepEqual(
+    report.relegatedClubs.map((c) => c.clubName),
+    [
+      'Sorted Roster FC',
+      '   ',
+      'Fourth Dropouts',
+      'Tie Rep High',
+      'Tie Rep Low A',
+      'Tie Rep Low B',
+    ],
+  );
+
+  const sortedClub = report.relegatedClubs[0];
+  assert.equal(sortedClub.clubName, 'Sorted Roster FC');
+  assert.deepEqual(
+    sortedClub.targets.map((t) => t.name),
+    ['Star Forward', 'Higher Wage Mid', 'Adam Beta', 'Zack Alpha', 'Unrated Youth'],
+  );
+  assert.equal(report.totalTargets, 5);
+});
+
+test('R587: buildRelegatedClubRaidAnalystPrompt handles optional divisionName, missing position, empty targets, missing player fields, and 6-target cap', () => {
+  const emptyPrompt = buildRelegatedClubRaidAnalystPrompt({
+    managedClubName: 'FC Northbridge',
+    club: {
+      clubUid: null,
+      clubName: 'Bare Club',
+      previousPosition: null,
+      reputation: null,
+      weeklyWageBill: null,
+      targets: [],
+    },
+  });
+  assert.match(emptyPrompt, /newly relegated Bare Club for FC Northbridge\./);
+  assert.doesNotMatch(emptyPrompt, /from /);
+  assert.doesNotMatch(emptyPrompt, /finished #/);
+  assert.doesNotMatch(emptyPrompt, /Visible roster candidates/);
+
+  const sevenTargets = Array.from({ length: 7 }, (_, i) => ({
+    uid: 500 + i,
+    name: `Target ${i + 1}`,
+    position: 'CM',
+    positionGroup: 'MID' as const,
+    age: i === 0 ? 0 : 21 + i,
+    wagePw: i === 0 ? 0 : 1_500 * (i + 1),
+    contractEnd: i === 0 ? '' : '2028-06-30',
+    abilityStars: 3.5,
+    keyAttributes: [],
+  }));
+
+  const fullPrompt = buildRelegatedClubRaidAnalystPrompt({
+    managedClubName: 'FC Northbridge',
+    club: {
+      clubUid: 42,
+      clubName: 'Seven Target FC',
+      previousPosition: 18,
+      reputation: 5400,
+      weeklyWageBill: 45_000,
+      targets: sevenTargets,
+    },
+    divisionName: 'League One',
+    currencySymbol: '€',
+  });
+  assert.match(fullPrompt, /from League One \(finished #18\)/);
+  assert.match(fullPrompt, /Target 1 \(CM, wage n\/a\)/);
+  assert.match(fullPrompt, /Target 6 \(CM, 26y, €9\.00K\/wk, exp 2028-06-30\)/);
+  assert.doesNotMatch(fullPrompt, /Target 7/);
+});

@@ -1,0 +1,540 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Roadmap R587 dedicated unit tests for `src/utils/shortlistBidRealism.ts`:
+ * - All `roundBidAmount` tiers and `getSquadStatusBidMultiplier` groups
+ * - Free agents, pre-contracts, England U24 tribunal warnings, capped valuations
+ * - Release-clause filtering, sorting, fallback valuation, and capping
+ * - Contract-length tiers, instalment tips, and cash-tight sell-on tips
+ * - Signing willingness thresholds, override rules, and reason deduplication
+ * - `attachBidRealismToShortlistAudit` and `evaluateShortlistWithBidRealism`
+ */
+
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { RecruitmentTarget } from '../types/fmSave';
+import { makeComponentSquad } from '../test/componentFixtures';
+import {
+  evaluateInGameShortlist,
+  type ShortlistAuditSummary,
+  type ShortlistTargetAdvice,
+} from './shortlistAdviceEngine';
+import {
+  attachBidRealismToShortlistAudit,
+  estimateTargetBid,
+  evaluateShortlistWithBidRealism,
+  evaluateSigningWillingness,
+} from './shortlistBidRealism';
+import { buildSquadTransferAudit } from './transferAudit';
+
+function makeTarget(overrides: Partial<RecruitmentTarget> = {}): RecruitmentTarget {
+  return {
+    uid: 9101,
+    name: 'Alessandro Moretti',
+    age: 24,
+    nationality: 'Italy',
+    currentClub: 'Sassuolo',
+    primaryPosition: 'ST (C)',
+    positionRatings: { 'ST (C)': 20 },
+    preferredFoot: 'Right',
+    heightCm: 183,
+    personality: 'Professional',
+    isFreeAgent: false,
+    expires: '30/06/2028',
+    contractExpiryMonths: 24,
+    currentWagePw: 20_000,
+    demandedWageEur: 28_000,
+    transferValue: 5_000_000,
+    transferValueState: 'ok',
+    shortlistOrigin: 'in_game_shortlist',
+    playerReputation: 6800,
+    clubReputation: 7000,
+    squadStatus: 'Regular Starter',
+    clubCountry: 'Italy',
+    attributes: {
+      finishing: 15,
+      dribbling: 14,
+      firstTouch: 15,
+      passing: 13,
+      offTheBall: 15,
+      composure: 14,
+      pace: 15,
+      acceleration: 15,
+      determination: 15,
+    },
+    ...overrides,
+  };
+}
+
+test('R587: estimateTargetBid exercises every roundBidAmount tier and instalment/sell-on tip thresholds', () => {
+  // < 10k tier (rounds to nearest 500; openingBid < 25k -> no instalment or sell-on tip)
+  const micro = estimateTargetBid(
+    makeTarget({ transferValue: 4_300, contractExpiryMonths: 18, squadStatus: undefined }),
+    { currencySymbol: '£', isInDebt: true },
+  );
+  assert.equal(micro.estimatedAskingLow, 4_000);
+  assert.equal(micro.estimatedAskingHigh, 4_500);
+  assert.equal(micro.openingBid, 3_500);
+  assert.equal(micro.walkAwayCap, 5_000);
+  assert.equal(micro.instalmentTip, null);
+  assert.equal(micro.sellOnTip, null);
+
+  // Tiny value where roundBidAmount(estLow * 0.88) or estLow rounds to 0 -> falls back to baseVal / estLow
+  const tiny = estimateTargetBid(
+    makeTarget({ transferValue: 200, contractExpiryMonths: 18, squadStatus: undefined }),
+    { currencySymbol: '£' },
+  );
+  assert.equal(tiny.estimatedAskingLow, 200);
+  assert.equal(tiny.estimatedAskingHigh, 200);
+  assert.equal(tiny.openingBid, 200);
+  assert.equal(tiny.askingRangeLabel, 'Est. £200');
+
+  // 10k-99k tier (rounds to nearest 1,000; openingBid >= 25k and < 50k -> sellOnTip only)
+  const small = estimateTargetBid(
+    makeTarget({ transferValue: 40_000, contractExpiryMonths: 18, squadStatus: undefined }),
+    { currencySymbol: '£', isInDebt: true },
+  );
+  assert.equal(small.estimatedAskingLow, 38_000);
+  assert.equal(small.estimatedAskingHigh, 44_000);
+  assert.equal(small.openingBid, 33_000);
+  assert.equal(small.walkAwayCap, 48_000);
+  assert.equal(small.instalmentTip, null);
+  assert.ok(small.sellOnTip?.includes('10–15% profit from next sale'));
+
+  // 100k-999k tier (rounds to nearest 10,000; openingBid >= 50k -> instalmentTip present)
+  const medium = estimateTargetBid(
+    makeTarget({ transferValue: 450_000, contractExpiryMonths: 18, squadStatus: undefined }),
+    { currencySymbol: '€', availableTransferCash: 5_000_000 },
+  );
+  assert.equal(medium.estimatedAskingLow, 430_000);
+  assert.equal(medium.estimatedAskingHigh, 500_000);
+  assert.equal(medium.openingBid, 380_000);
+  assert.ok(medium.instalmentTip?.includes('3-year instalment split'));
+  assert.equal(medium.sellOnTip, null);
+
+  // 1M-9.9M tier (rounds to nearest 100,000)
+  const million = estimateTargetBid(
+    makeTarget({ transferValue: 4_500_000, contractExpiryMonths: 18, squadStatus: undefined }),
+    { currencySymbol: '$', availableTransferCash: 3_000_000 },
+  );
+  assert.equal(million.estimatedAskingLow, 4_300_000);
+  assert.equal(million.estimatedAskingHigh, 5_000_000);
+  assert.ok(million.sellOnTip);
+
+  // >= 10M tier (rounds to nearest 500,000)
+  const elite = estimateTargetBid(
+    makeTarget({ transferValue: 20_000_000, contractExpiryMonths: 18, squadStatus: undefined }),
+  );
+  assert.equal(elite.estimatedAskingLow, 19_000_000);
+  assert.equal(elite.estimatedAskingHigh, 22_000_000);
+  assert.equal(elite.walkAwayCap, 24_000_000);
+});
+
+test('R587: estimateTargetBid applies all getSquadStatusBidMultiplier groups and contract-length tiers', () => {
+  const baseValue = 1_000_000;
+  const statusCases: Array<[string | undefined, number]> = [
+    [undefined, 1.0],
+    ['Star Player', 1.15],
+    ['Important Player', 1.15],
+    ['Regular Starter', 1.05],
+    ['First-Choice GK', 1.05],
+    ['Surplus to Requirements', 0.65],
+    ['Fringe Player', 0.85],
+    ['Emergency Backup', 0.85],
+    ['Squad Player', 0.95],
+    ['Impact Sub', 0.95],
+    ['Breakthrough Prospect', 1.0],
+  ];
+
+  for (const [squadStatus, expectedMult] of statusCases) {
+    const res = estimateTargetBid(
+      makeTarget({ transferValue: baseValue, contractExpiryMonths: 18, squadStatus }),
+    );
+    const expectedLow = Math.round((baseValue * 0.95 * expectedMult) / 10_000) * 10_000;
+    const expectedLowRounded =
+      baseValue * 0.95 * expectedMult >= 1_000_000
+        ? Math.round((baseValue * 0.95 * expectedMult) / 100_000) * 100_000
+        : expectedLow;
+    assert.equal(res.estimatedAskingLow, expectedLowRounded, `status=${String(squadStatus)}`);
+    if (squadStatus) {
+      assert.ok(res.basisNote.includes(`${squadStatus} status`));
+    } else {
+      assert.equal(res.basisNote.includes('status'), false);
+    }
+  }
+
+  // Contract-length tiers: 0m (no expires), 10m (<=12), 20m (13-24), 30m (25-36), 48m (>36)
+  const tier0 = estimateTargetBid(
+    makeTarget({
+      transferValue: 1_000_000,
+      contractExpiryMonths: 0,
+      expires: '',
+      squadStatus: undefined,
+    }),
+  );
+  assert.ok(tier0.basisNote.includes('18m left'));
+  assert.equal(tier0.estimatedAskingLow, 950_000);
+
+  const tier10 = estimateTargetBid(
+    makeTarget({ transferValue: 1_000_000, contractExpiryMonths: 10, squadStatus: undefined }),
+  );
+  assert.ok(tier10.basisNote.includes('expiring in 10m (buyer leverage)'));
+  assert.equal(tier10.estimatedAskingLow, 780_000);
+  assert.equal(tier10.estimatedAskingHigh, 920_000);
+
+  const tier20 = estimateTargetBid(
+    makeTarget({ transferValue: 1_000_000, contractExpiryMonths: 20, squadStatus: undefined }),
+  );
+  assert.ok(tier20.basisNote.includes('20m contract'));
+  assert.equal(tier20.estimatedAskingLow, 950_000);
+
+  const tier30 = estimateTargetBid(
+    makeTarget({ transferValue: 1_000_000, contractExpiryMonths: 30, squadStatus: undefined }),
+  );
+  assert.ok(tier30.basisNote.includes('30m contract'));
+  assert.equal(tier30.estimatedAskingLow, 1_100_000);
+  assert.equal(tier30.estimatedAskingHigh, 1_200_000);
+
+  const tier48 = estimateTargetBid(
+    makeTarget({ transferValue: 1_000_000, contractExpiryMonths: 48, squadStatus: undefined }),
+  );
+  assert.ok(tier48.basisNote.includes('long 48m contract'));
+  assert.equal(tier48.estimatedAskingLow, 1_200_000);
+  assert.equal(tier48.estimatedAskingHigh, 1_400_000);
+});
+
+test('R587: estimateTargetBid handles free agents, pre-contracts, England U24 tribunal, capped valuations, and release-clause sorting/capping', () => {
+  // Free agent
+  const freeAgent = estimateTargetBid(makeTarget({ isFreeAgent: true }), { currencySymbol: '€' });
+  assert.equal(freeAgent.estimatedAskingLow, 0);
+  assert.equal(freeAgent.askingRangeLabel, '€0 Free');
+  assert.match(freeAgent.basisNote, /Unattached free agent/);
+  assert.equal(freeAgent.u24TribunalWarning, null);
+
+  // Pre-contract via contractExpiryMonths === 0 with valid expires date (effectiveExpiryMonths = 1) + ENG alias
+  const engPreContract = estimateTargetBid(
+    makeTarget({
+      name: 'Oliver Grant',
+      age: 20,
+      contractExpiryMonths: 0,
+      expires: '30/06/2027',
+      clubCountry: 'ENG',
+    }),
+    { currencySymbol: '£' },
+  );
+  assert.equal(engPreContract.askingRangeLabel, '£0 Pre-Contract (1m left)');
+  assert.ok(engPreContract.u24TribunalWarning?.includes('England U24 Tribunal Warning'));
+  assert.match(engPreContract.basisNote, /England U24 compensation/);
+
+  // Non-England pre-contract
+  const foreignPreContract = estimateTargetBid(
+    makeTarget({
+      age: 22,
+      contractExpiryMonths: 5,
+      clubCountry: 'France',
+    }),
+    { currencySymbol: '€' },
+  );
+  assert.equal(foreignPreContract.askingRangeLabel, '€0 Pre-Contract (5m left)');
+  assert.equal(foreignPreContract.u24TribunalWarning, null);
+  assert.match(foreignPreContract.basisNote, /eligible for pre-contract approach/);
+
+  // Capped valuation with club name and without club name
+  const cappedNamed = estimateTargetBid(
+    makeTarget({ transferValueState: 'capped', currentClub: 'Real Madrid' }),
+  );
+  assert.equal(cappedNamed.askingRangeLabel, 'Not For Sale');
+  assert.match(cappedNamed.basisNote, /Real Madrid valuation is capped/);
+
+  const cappedUnnamed = estimateTargetBid(
+    makeTarget({ transferValueState: 'capped', currentClub: '' }),
+  );
+  assert.match(cappedUnnamed.basisNote, /Selling club valuation is capped/);
+
+  // Missing transferValue and no release clauses
+  const unavailable = estimateTargetBid(
+    makeTarget({ transferValue: 0, contractDetails: undefined }),
+  );
+  assert.equal(unavailable.askingRangeLabel, null);
+  assert.match(unavailable.basisNote, /Deterministic estimate unavailable/);
+
+  // Multiple release clauses: filters out non-matching and <=0, sorts ascending, caps estLow/estHigh/openingBid/walkAwayCap
+  const clauseCapped = estimateTargetBid(
+    makeTarget({
+      transferValue: 25_000_000,
+      contractExpiryMonths: 48,
+      squadStatus: 'Star Player',
+      contractDetails: {
+        promisedPlayingTime: 'Star Player',
+        optionalExtensionYears: 0,
+        bonuses: {},
+        loanWageContributionPct: null,
+        releaseClauses: [
+          { type: 'Sell-On Fee', amount: 1_000_000 },
+          { type: 'Minimum Fee Release Clause', amount: 0 },
+          { type: 'Minimum Fee Release Clause', amount: 18_000_000 },
+          { type: 'Relegation Release Clause', amount: 12_000_000 },
+        ],
+      },
+    }),
+    { currencySymbol: '£' },
+  );
+  assert.equal(clauseCapped.estimatedAskingLow, 12_000_000);
+  assert.equal(clauseCapped.estimatedAskingHigh, 12_000_000);
+  assert.equal(clauseCapped.walkAwayCap, 12_000_000);
+  assert.equal(clauseCapped.askingRangeLabel, 'Est. £12.00M');
+  assert.match(clauseCapped.basisNote, /capped by £12\.00M release clause/);
+
+  // Release clause used as fallback baseVal when transferValue is missing
+  const clauseOnlyBase = estimateTargetBid(
+    makeTarget({
+      transferValue: undefined,
+      contractExpiryMonths: 24,
+      squadStatus: undefined,
+      contractDetails: {
+        promisedPlayingTime: 'Regular Starter',
+        optionalExtensionYears: 0,
+        bonuses: {},
+        loanWageContributionPct: null,
+        releaseClauses: [{ type: 'Minimum Fee Release Clause', amount: 2_000_000 }],
+      },
+    }),
+  );
+  assert.equal(clauseOnlyBase.estimatedAskingLow, 1_900_000);
+  assert.equal(clauseOnlyBase.estimatedAskingHigh, 2_000_000);
+  assert.equal(clauseOnlyBase.walkAwayCap, 2_000_000);
+});
+
+test('R587: evaluateSigningWillingness covers all willingness override rules and reason formatting branches', () => {
+  // Missing managedClubReputation -> Unknown
+  assert.equal(evaluateSigningWillingness(makeTarget(), null).verdict, 'Unknown');
+  assert.equal(evaluateSigningWillingness(makeTarget(), 0).verdict, 'Unknown');
+
+  // repDelta >= 1500 overridden to Possible when Surplus/Fringe and playerGap < 1500
+  const surplusStepDown = evaluateSigningWillingness(
+    makeTarget({
+      clubReputation: 8800, // +1800 clubGap
+      playerReputation: 7900, // +900 playerGap (< 1500, diff >= 300 from clubGap)
+      squadStatus: 'Surplus to Requirements',
+    }),
+    7000,
+  );
+  assert.equal(surplusStepDown.verdict, 'Possible');
+  assert.equal(surplusStepDown.repDelta, 1800);
+  assert.ok(surplusStepDown.reasons.some((r) => r.includes('Selling club rep is +1,800')));
+  assert.ok(surplusStepDown.reasons.some((r) => r.includes('Player rep is +900')));
+
+  // repDelta >= 1500 remains Unlikely when playerGap >= 1500 even if Fringe
+  const highPlayerRepFringe = evaluateSigningWillingness(
+    makeTarget({
+      clubReputation: 8800,
+      playerReputation: 8600, // +1600 playerGap (>= 1500)
+      squadStatus: 'Fringe Player',
+    }),
+    7000,
+  );
+  assert.equal(highPlayerRepFringe.verdict, 'Unlikely');
+  assert.ok(highPlayerRepFringe.reasons[0].includes('Decisive step-down'));
+
+  // 500 <= repDelta < 1500: Key starter with clubGap >= 1000 and NOT expiring soon -> Unlikely
+  const keyStarterBigClub = evaluateSigningWillingness(
+    makeTarget({
+      clubReputation: 8100, // +1100
+      playerReputation: 7900, // +900 (diff < 300 so playerGap reason omitted)
+      squadStatus: 'First-Choice',
+      contractExpiryMonths: 24,
+    }),
+    7000,
+  );
+  assert.equal(keyStarterBigClub.verdict, 'Unlikely');
+  assert.ok(keyStarterBigClub.reasons[0].includes('Key starter at a notably bigger club'));
+  assert.equal(
+    keyStarterBigClub.reasons.some((r) => r.startsWith('Player rep')),
+    false,
+  );
+
+  // Same key starter but expiring within 6m -> Possible + expiring reason
+  const keyStarterExpiring = evaluateSigningWillingness(
+    makeTarget({
+      clubReputation: 8100,
+      playerReputation: 7900,
+      squadStatus: 'Important Player',
+      contractExpiryMonths: 4,
+    }),
+    7000,
+  );
+  assert.equal(keyStarterExpiring.verdict, 'Possible');
+  assert.ok(keyStarterExpiring.reasons.some((r) => r.includes('Contract expiring in 4m')));
+
+  // Free agent with 500 <= playerGap < 900 -> Likely
+  const freeAgentStepUp = evaluateSigningWillingness(
+    makeTarget({
+      isFreeAgent: true,
+      clubReputation: 9000, // ignored for free agent
+      playerReputation: 7700, // +700
+      squadStatus: undefined,
+    }),
+    7000,
+  );
+  assert.equal(freeAgentStepUp.verdict, 'Likely');
+  assert.equal(freeAgentStepUp.repDelta, 700);
+  assert.ok(freeAgentStepUp.reasons.some((r) => r.includes('Unattached free agent')));
+
+  // Free agent with 900 <= playerGap < 1500 -> Possible
+  const freeAgentMidGap = evaluateSigningWillingness(
+    makeTarget({
+      isFreeAgent: true,
+      playerReputation: 8200, // +1200
+    }),
+    7000,
+  );
+  assert.equal(freeAgentMidGap.verdict, 'Possible');
+
+  // Club-only rep (playerReputation missing) and lower club rep -> Likely with matching stature reason
+  const clubOnly = evaluateSigningWillingness(
+    makeTarget({
+      clubReputation: 6500,
+      playerReputation: undefined,
+      squadStatus: 'Backup',
+    }),
+    7000,
+  );
+  assert.equal(clubOnly.verdict, 'Likely');
+  assert.equal(clubOnly.repDelta, -500);
+  assert.ok(clubOnly.reasons.some((r) => r.includes('matches or exceeds selling club stature')));
+
+  // Lower player rep than club rep -> fits within pull reason
+  const lowPlayerRep = evaluateSigningWillingness(
+    makeTarget({
+      clubReputation: 7000,
+      playerReputation: 6400,
+    }),
+    7000,
+  );
+  assert.equal(lowPlayerRep.verdict, 'Likely');
+  assert.ok(lowPlayerRep.reasons.some((r) => r.includes("fits within your club's pull")));
+});
+
+test('R587: attachBidRealismToShortlistAudit formats loan_option, pre_contract U24 tribunal, cash_fee Clause preservation, and empty summaries', () => {
+  const squad = makeComponentSquad();
+  const debtAudit = buildSquadTransferAudit(squad, '2026-08-01', {
+    balanceNum: -2_000_000,
+    wageBudgetWeekly: 500_000,
+    wagePayrollWeekly: 450_000,
+  });
+
+  // Empty shortlist returns the exact same summary object
+  const emptyBase = evaluateInGameShortlist({
+    shortlistTargets: [],
+    squadPlayers: squad,
+    audit: debtAudit,
+  });
+  const emptyResult = attachBidRealismToShortlistAudit(emptyBase, { audit: debtAudit });
+  assert.equal(emptyResult, emptyBase);
+
+  // Build base summary with real targets, then verify loan_option, Clause prefix, pre_contract U24, and cash_fee
+  const richAudit = buildSquadTransferAudit(squad, '2026-08-01', {
+    balanceNum: 60_000_000,
+    transferBudgetRemaining: 30_000_000,
+    wageBudgetWeekly: 1_500_000,
+    wagePayrollWeekly: 1_000_000,
+  });
+
+  const loanTarget = makeTarget({
+    uid: 9201,
+    name: 'Loan Enquiry Target',
+    transferValue: 5_000_000,
+    contractExpiryMonths: 24,
+  });
+  const preContractEngU24 = makeTarget({
+    uid: 9202,
+    name: 'Young English PreContract',
+    age: 21,
+    contractExpiryMonths: 4,
+    expires: '30/06/2027',
+    clubCountry: 'England',
+    transferValue: 4_000_000,
+  });
+  const clauseCashTarget = makeTarget({
+    uid: 9203,
+    name: 'Clause Cash Target',
+    transferValue: 10_000, // small enough for openingBid < 25k -> no leverage tips
+    contractExpiryMonths: 24,
+  });
+
+  const baseSummary = evaluateInGameShortlist({
+    shortlistTargets: [loanTarget, preContractEngU24, clauseCashTarget],
+    squadPlayers: squad,
+    audit: richAudit,
+    transferBudgetRemaining: 30_000_000,
+  });
+
+  // Customize routes on synthetic copies to deterministically hit loan_option, pre_contract, and Clause cash_fee
+  const patchedItems: ShortlistTargetAdvice[] = baseSummary.items.map((item) => {
+    if (item.target.uid === 9201) {
+      return {
+        ...item,
+        budget: { ...item.budget, dealRoute: 'loan_option', passesBudgetGate: false },
+        dealStructureAdvice: 'Keep original blocked advice',
+      };
+    }
+    if (item.target.uid === 9202) {
+      return {
+        ...item,
+        budget: { ...item.budget, dealRoute: 'pre_contract', passesBudgetGate: true },
+      };
+    }
+    return {
+      ...item,
+      budget: {
+        ...item.budget,
+        dealRoute: 'cash_fee',
+        feeLabel: 'Clause £10k',
+        passesBudgetGate: true,
+      },
+    };
+  });
+
+  const syntheticSummary: ShortlistAuditSummary = {
+    ...baseSummary,
+    items: patchedItems,
+    loanViableTargets: [patchedItems[0]],
+    directUpgrades: [patchedItems[1]],
+    gapFillersNow: [patchedItems[2]],
+  };
+
+  const enriched = attachBidRealismToShortlistAudit(syntheticSummary, {
+    audit: debtAudit,
+    transferBudgetRemaining: null,
+    managedClubReputation: 7200,
+  });
+
+  const enrichedLoan = enriched.items.find((i) => i.target.uid === 9201);
+  assert.ok(enrichedLoan);
+  assert.match(enrichedLoan.budget.feeLabel, /^Loan Enquiry · 1-Yr Cover \(Est\./);
+  assert.equal(enrichedLoan.dealStructureAdvice, 'Keep original blocked advice');
+  assert.equal(enriched.loanViableTargets[0], enrichedLoan);
+
+  const enrichedPre = enriched.items.find((i) => i.target.uid === 9202);
+  assert.ok(enrichedPre);
+  assert.match(enrichedPre.dealStructureAdvice, /England U24 Tribunal Warning/);
+  assert.equal(enriched.directUpgrades[0], enrichedPre);
+
+  const enrichedClause = enriched.items.find((i) => i.target.uid === 9203);
+  assert.ok(enrichedClause);
+  assert.equal(enrichedClause.budget.feeLabel, 'Clause £10k');
+  assert.match(enrichedClause.dealStructureAdvice, /^Est\. opening bid .* walk-away cap .*\./);
+  assert.equal(enrichedClause.dealStructureAdvice.includes('instalment'), false);
+
+  // Also test evaluateShortlistWithBidRealism when transferBudgetRemaining is omitted and club is not in debt
+  const fullEval = evaluateShortlistWithBidRealism({
+    shortlistTargets: [loanTarget],
+    squadPlayers: squad,
+    audit: richAudit,
+    managedClubReputation: 7400,
+  });
+  assert.equal(fullEval.items.length, 1);
+  assert.ok(fullEval.items[0].bidEstimate);
+  assert.equal(fullEval.items[0].willingness?.verdict, 'Likely');
+});
