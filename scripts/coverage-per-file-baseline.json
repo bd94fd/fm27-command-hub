@@ -94,7 +94,6 @@
       "functions": 55
     },
     "src/components/recruitment/TransferDecisionsView.tsx": {
-      "branches": 60,
       "functions": 61
     },
     "src/components/share/SharedModeChrome.tsx": {
@@ -134,9 +133,6 @@
     },
     "src/hooks/useMobileKeyboard.ts": {
       "branches": 65
-    },
-    "src/hooks/useRecruitmentDossierState.ts": {
-      "branches": 72
     },
     "src/hooks/useRecruitmentState.ts": {
       "functions": 73
