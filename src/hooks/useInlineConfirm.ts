@@ -149,7 +149,7 @@ export function useInlineConfirm<TKey = true>(
     if (!armed || !escapeEnabled || typeof window === 'undefined') return;
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Escape' || armedKeyRef.current === null) return;
       event.preventDefault();
       event.stopPropagation();
       cancel({ restoreFocus: restoreFocusOnCancel });

@@ -199,4 +199,49 @@ describe('useInlineConfirm', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Confirm pb-2' }));
     assert.equal(status.textContent, 'Deleted pb-2.');
   });
+
+  test('does not intercept Escape dispatched synchronously after silent cancel before effect cleanup', () => {
+    let escapeDefaultPrevented: boolean | null = null;
+
+    function SyncSilentCancelFixture() {
+      const confirm = useInlineConfirm({
+        armedMessage: 'Armed message.',
+        cancelledMessage: 'Cancelled message.',
+      });
+      return React.createElement(
+        'div',
+        null,
+        React.createElement('button', { type: 'button', onClick: () => confirm.arm() }, 'Arm'),
+        React.createElement(
+          'button',
+          {
+            type: 'button',
+            onClick: () => {
+              confirm.cancel({ restoreFocus: false, silent: true });
+              const escEvent = new harness.window.KeyboardEvent('keydown', {
+                key: 'Escape',
+                cancelable: true,
+              });
+              harness.window.dispatchEvent(escEvent);
+              escapeDefaultPrevented = escEvent.defaultPrevented;
+            },
+          },
+          'Silent Cancel And Escape',
+        ),
+        React.createElement(
+          'div',
+          { ...confirm.statusRegionProps, 'data-testid': 'sync-status' },
+          confirm.statusMessage,
+        ),
+      );
+    }
+
+    render(React.createElement(SyncSilentCancelFixture));
+    fireEvent.click(screen.getByRole('button', { name: 'Arm' }));
+    assert.equal(screen.getByTestId('sync-status').textContent, 'Armed message.');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Silent Cancel And Escape' }));
+    assert.equal(escapeDefaultPrevented, false);
+    assert.equal(screen.getByTestId('sync-status').textContent, 'Armed message.');
+  });
 });
