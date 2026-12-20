@@ -11,6 +11,7 @@ the configured ratchet floors.
 from __future__ import annotations
 
 import argparse
+import ast
 import os
 import sys
 import types
@@ -30,25 +31,102 @@ TARGET_FILES: tuple[str, ...] = (
 # Minimum executable line coverage floors (%).
 # Local runs without the `fmsave` wheel skip contract/adapter tests; CI sets
 # `FM27_REQUIRE_FMSAVE=1` and enforces the stricter full-suite floors.
-# Floors leave ~2-3 percentage points of headroom below Python 3.14 CI numbers
+# Floors leave ~2-3 percentage points of headroom below measured numbers
 # so minor cross-version `sys.settrace` + `co_lines()` differences do not flake.
 BASE_FLOORS: dict[str, float] = {
-    "combined": 80.0,
-    "public/fm-save-mapper.py": 80.5,
+    "combined": 85.0,
+    "public/fm-save-mapper.py": 83.5,
     "public/fm_layout_patcher.py": 88.5,
-    "public/fm_fmsave_adapter.py": 77.0,
+    "public/fm_fmsave_adapter.py": 88.0,
 }
 
 STRICT_FMSAVE_FLOORS: dict[str, float] = {
-    "combined": 81.0,
-    "public/fm-save-mapper.py": 81.0,
+    "combined": 85.5,
+    "public/fm-save-mapper.py": 84.0,
     "public/fm_layout_patcher.py": 89.5,
-    "public/fm_fmsave_adapter.py": 81.5,
+    "public/fm_fmsave_adapter.py": 88.5,
+}
+
+# Per-function executable line coverage floors (%) for high-risk save extractors
+# and decoding helpers (Roadmap: R584). Enforced in both local and strict CI runs
+# unless `--no-fail-under` is passed.
+CRITICAL_FUNCTION_FLOORS: dict[str, dict[str, float]] = {
+    "public/fm_fmsave_adapter.py": {
+        "iter_division_players_fast": 75.0,
+        "extract_club_finances_fast": 75.0,
+        "prefetch_fixture_gamedb_indexes": 75.0,
+        "read_season_stats_records_for_keys": 75.0,
+        "extract_club_season_stats_fast": 75.0,
+        "read_section_prefix": 75.0,
+        "read_history_index_for_selectors": 75.0,
+        "extract_club_season_history_fast": 75.0,
+    },
+    "public/fm-save-mapper.py": {
+        "step_3_2_staff": 75.0,
+        "_resolve_staff_role_label": 75.0,
+        "_extract_club_scoped_capped": 75.0,
+        "_decode_tactic_slot_position": 75.0,
+    },
 }
 
 
 def _require_fmsave() -> bool:
     return os.environ.get("FM27_REQUIRE_FMSAVE", "").strip().lower() in ("1", "true", "yes")
+
+
+def collect_function_line_ranges(file_path: str) -> dict[str, tuple[int, int]]:
+    """Map function names (both qualified and unique bare names) to (start, end) line ranges."""
+    with open(file_path, encoding="utf-8") as fh:
+        source = fh.read()
+    tree = ast.parse(source, filename=file_path)
+    ranges: dict[str, tuple[int, int]] = {}
+    bare_counts: dict[str, int] = {}
+    bare_ranges: dict[str, tuple[int, int]] = {}
+
+    def _visit(node: ast.AST, prefix: tuple[str, ...]) -> None:
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                end_lineno = child.end_lineno or child.lineno
+                span = (child.lineno, end_lineno)
+                qualname = ".".join((*prefix, child.name))
+                ranges[qualname] = span
+                bare_counts[child.name] = bare_counts.get(child.name, 0) + 1
+                bare_ranges[child.name] = span
+                _visit(child, (*prefix, child.name))
+            elif isinstance(child, ast.ClassDef):
+                _visit(child, (*prefix, child.name))
+            else:
+                _visit(child, prefix)
+
+    _visit(tree, ())
+    for bare_name, count in bare_counts.items():
+        if count == 1 and bare_name not in ranges:
+            ranges[bare_name] = bare_ranges[bare_name]
+    return ranges
+
+
+def compute_function_coverage(
+    executable_lines: set[int],
+    executed_lines: set[int],
+    func_ranges: dict[str, tuple[int, int]],
+    func_floors: dict[str, float],
+) -> tuple[list[tuple[str, int, int, float, float]], list[str]]:
+    """Compute (name, covered, total, pct, floor) stats and missing-function errors."""
+    stats: list[tuple[str, int, int, float, float]] = []
+    missing: list[str] = []
+    for func_name, floor in func_floors.items():
+        span = func_ranges.get(func_name)
+        if span is None:
+            missing.append(func_name)
+            continue
+        start_ln, end_ln = span
+        func_exec = {ln for ln in executable_lines if start_ln <= ln <= end_ln}
+        func_cov = func_exec & executed_lines
+        covered = len(func_cov)
+        total = len(func_exec)
+        pct = (covered / total * 100.0) if total else 100.0
+        stats.append((func_name, covered, total, pct, floor))
+    return stats, missing
 
 
 def collect_executable_lines(file_path: str) -> set[int]:
@@ -180,6 +258,37 @@ def main(argv: list[str] | None = None) -> int:
         f"{file_summaries}"
     )
 
+    per_func_results: list[tuple[str, str, int, int, float, float]] = []
+    func_violations: list[str] = []
+    for rel, func_floors in CRITICAL_FUNCTION_FLOORS.items():
+        abs_path = target_abs.get(rel) or os.path.join(REPO_ROOT, rel)
+        exec_lines = executable.get(rel)
+        if exec_lines is None:
+            exec_lines = collect_executable_lines(abs_path)
+        cov_source = executed.get(rel, set())
+        func_ranges = collect_function_line_ranges(abs_path)
+        stats, missing = compute_function_coverage(exec_lines, cov_source, func_ranges, func_floors)
+        for missing_name in missing:
+            func_violations.append(
+                f"{rel}:{missing_name} not found in AST (tracked in CRITICAL_FUNCTION_FLOORS)"
+            )
+        for func_name, covered, total, pct, floor in stats:
+            per_func_results.append((rel, func_name, covered, total, pct, floor))
+            if pct < floor:
+                func_violations.append(
+                    f"{rel}:{func_name} line coverage {pct:.2f}% "
+                    f"({covered}/{total}) < floor {floor:.1f}%"
+                )
+
+    if per_func_results and (args.verbose or func_violations):
+        print("Critical function coverage:")
+        for rel, func_name, covered, total, pct, floor in per_func_results:
+            status = "OK" if pct >= floor else "BELOW FLOOR"
+            print(
+                f"  - {os.path.basename(rel)}:{func_name} {pct:.2f}% "
+                f"({covered}/{total}, floor >= {floor:.1f}%) [{status}]"
+            )
+
     if not result.wasSuccessful():
         return 1
 
@@ -195,6 +304,7 @@ def main(argv: list[str] | None = None) -> int:
                 violations.append(
                     f"{rel} line coverage {pct:.2f}% < floor {floors[rel]:.1f}%"
                 )
+        violations.extend(func_violations)
         if violations:
             print("FAIL: Python coverage floor violation:", file=sys.stderr)
             for v in violations:
