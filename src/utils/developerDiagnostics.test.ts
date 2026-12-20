@@ -5,6 +5,11 @@ import test from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
+  activateDemoSessionStorage,
+  createMemoryStorage as createDemoMemoryStorage,
+  deactivateDemoSessionStorage,
+} from './browserStorage';
+import {
   DEVELOPER_DIAGNOSTICS_STORAGE_KEY,
   hasDeveloperDiagnosticsQueryParam,
   isDeveloperDiagnosticsEnabled,
@@ -308,4 +313,56 @@ test('R185: diagnostic surfaces and calibration lab remain strictly gated behind
   assert.match(warRoom, /developerDiagnosticsEnabled \? onOpenCalibrationLab : undefined/);
   assert.match(moreSheet, /Developer diagnostics/);
   assert.match(moreSheet, /Show save verification cards and calibration lab/);
+});
+
+test('R626: developerDiagnostics persists across Demo Mode activation, in-demo updates, and deactivation', () => {
+  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const persistent = createMemoryStorage({ [DEVELOPER_DIAGNOSTICS_STORAGE_KEY]: 'on' });
+  const demoStorage = createDemoMemoryStorage();
+  const demoToken = Symbol('r626-dev-diagnostics-demo');
+
+  Reflect.deleteProperty(globalThis, 'window');
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: persistent,
+  });
+  resetDeveloperDiagnosticsSessionForTests();
+
+  try {
+    activateDemoSessionStorage(demoToken, demoStorage);
+    try {
+      // Persisted 'on' stays active after entering Demo Mode
+      assert.equal(isDeveloperDiagnosticsEnabled(undefined, ''), true);
+
+      // Toggling off during Demo Mode writes to persistent storage, not Demo Mode memory
+      setDeveloperDiagnosticsEnabled(false);
+      assert.equal(persistent.getItem(DEVELOPER_DIAGNOSTICS_STORAGE_KEY), 'off');
+      assert.equal(demoStorage.getItem(DEVELOPER_DIAGNOSTICS_STORAGE_KEY), null);
+
+      // Toggling back on during Demo Mode also persists to real storage
+      setDeveloperDiagnosticsEnabled(true);
+      assert.equal(persistent.getItem(DEVELOPER_DIAGNOSTICS_STORAGE_KEY), 'on');
+      assert.equal(demoStorage.getItem(DEVELOPER_DIAGNOSTICS_STORAGE_KEY), null);
+    } finally {
+      deactivateDemoSessionStorage(demoToken);
+    }
+
+    // Fresh session after Demo Mode exit reads the persisted value
+    resetDeveloperDiagnosticsSessionForTests();
+    assert.equal(isDeveloperDiagnosticsEnabled(undefined, ''), true);
+    assert.equal(persistent.getItem(DEVELOPER_DIAGNOSTICS_STORAGE_KEY), 'on');
+  } finally {
+    resetDeveloperDiagnosticsSessionForTests();
+    if (originalWindow) {
+      Object.defineProperty(globalThis, 'window', originalWindow);
+    } else {
+      Reflect.deleteProperty(globalThis, 'window');
+    }
+    if (originalLocalStorage) {
+      Object.defineProperty(globalThis, 'localStorage', originalLocalStorage);
+    } else {
+      Reflect.deleteProperty(globalThis, 'localStorage');
+    }
+  }
 });

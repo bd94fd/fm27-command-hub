@@ -24,6 +24,16 @@ import {
   type UsageSignalTelemetryProperties,
   type UsageStorage,
 } from './usageSignals.ts';
+import {
+  activateDemoSessionStorage,
+  createMemoryStorage,
+  deactivateDemoSessionStorage,
+} from './browserStorage.ts';
+import {
+  resetReturnSignalsStateForTests,
+  trackFmSaveImported,
+  trackSessionStarted,
+} from './returnSignals.ts';
 import type { UsageSignal } from '../types/usageSignals.ts';
 
 class FakeStorage implements UsageStorage {
@@ -509,5 +519,117 @@ describe('usage signals', () => {
         Reflect.deleteProperty(globalThis, 'document');
       }
     }
+  });
+
+  it('R626: preserves fm27_usage_signals_v1 across Demo Mode transitions, cross-tab opt-out, and return-signal checks', () => {
+    const windowListeners = new Map<string, Set<(event: unknown) => void>>();
+    const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+    const demoStorage = createMemoryStorage();
+    const demoToken = Symbol('r626-usage-demo');
+
+    // Pre-demo user opted out of usage signals
+    storage.setItem(USAGE_PREFERENCE_STORAGE_KEY, 'off');
+    storage.setItem(RETURN_SIGNAL_STORAGE_KEY, '2026-12-01|2026-12-15|2');
+    resetReturnSignalsStateForTests();
+
+    activateDemoSessionStorage(demoToken, demoStorage);
+    try {
+      // Opt-out stays active during Demo Mode despite empty demo memory map
+      assert.equal(isUsageSignalsEnabled(), false);
+      trackSectionView('squad');
+      assert.equal(takeQueuedUsageSignals().length, 0);
+
+      // touchReturnSignals emits nothing and writes nothing when opted out in persistent storage
+      assert.equal(trackSessionStarted({ hasExistingSave: false }), false);
+      assert.equal(
+        trackFmSaveImported({
+          transport: 'phone',
+          warningCount: 0,
+          isCacheHit: false,
+          fromDemo: true,
+        }),
+        false,
+      );
+      assert.equal(demoStorage.getItem(RETURN_SIGNAL_STORAGE_KEY), null);
+      assert.equal(storage.getItem(RETURN_SIGNAL_STORAGE_KEY), '2026-12-01|2026-12-15|2');
+
+      // Enabling usage signals during Demo Mode persists to real storage while return signals stay session-scoped
+      setUsageSignalsEnabled(true);
+      assert.equal(storage.getItem(USAGE_PREFERENCE_STORAGE_KEY), 'on');
+      assert.equal(demoStorage.getItem(USAGE_PREFERENCE_STORAGE_KEY), null);
+      assert.equal(isUsageSignalsEnabled(), true);
+
+      resetReturnSignalsStateForTests();
+      const demoDay = new Date('2026-12-20T10:00:00.000Z');
+      assert.equal(trackSessionStarted({ hasExistingSave: false, now: demoDay }), true);
+      assert.equal(demoStorage.getItem(RETURN_SIGNAL_STORAGE_KEY), '2026-12-20|2026-12-20|0');
+      assert.equal(storage.getItem(RETURN_SIGNAL_STORAGE_KEY), '2026-12-01|2026-12-15|2');
+
+      // Cross-tab storage event opting out during Demo Mode reads persistent storage and clears queue/session return signals
+      Object.defineProperty(globalThis, 'window', {
+        value: {
+          localStorage: storage,
+          addEventListener: (type: string, fn: (event: unknown) => void) => {
+            const set = windowListeners.get(type) ?? new Set();
+            set.add(fn);
+            windowListeners.set(type, set);
+          },
+          removeEventListener: (type: string, fn: (event: unknown) => void) => {
+            windowListeners.get(type)?.delete(fn);
+          },
+        },
+        configurable: true,
+        writable: true,
+      });
+      Object.defineProperty(globalThis, 'document', {
+        value: {
+          visibilityState: 'visible',
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        },
+        configurable: true,
+        writable: true,
+      });
+
+      const uninstall = installUsageSignalLifecycle();
+      let notifications = 0;
+      const unsubscribe = subscribeUsageSignalsPreference(() => {
+        notifications += 1;
+      });
+      trackFeatureOpen('share_open');
+      assert.equal(takeQueuedUsageSignals().length, 1);
+      trackFeatureOpen('share_open');
+
+      storage.setItem(USAGE_PREFERENCE_STORAGE_KEY, 'off');
+      for (const fn of windowListeners.get('storage') ?? []) {
+        fn({ key: USAGE_PREFERENCE_STORAGE_KEY });
+      }
+      assert.equal(isUsageSignalsEnabled(), false);
+      assert.equal(takeQueuedUsageSignals().length, 0);
+      assert.equal(demoStorage.getItem(RETURN_SIGNAL_STORAGE_KEY), null);
+      assert.equal(notifications, 1);
+      unsubscribe();
+      uninstall();
+
+      // Toggling back on then off during Demo Mode persists final state to real storage
+      setUsageSignalsEnabled(true);
+      demoStorage.setItem(RETURN_SIGNAL_STORAGE_KEY, '2026-12-20|2026-12-20|1');
+      setUsageSignalsEnabled(false);
+      assert.equal(storage.getItem(USAGE_PREFERENCE_STORAGE_KEY), 'off');
+      assert.equal(storage.getItem(RETURN_SIGNAL_STORAGE_KEY), null);
+      assert.equal(demoStorage.getItem(RETURN_SIGNAL_STORAGE_KEY), null);
+    } finally {
+      deactivateDemoSessionStorage(demoToken);
+      resetReturnSignalsStateForTests();
+      if (originalDocument) {
+        Object.defineProperty(globalThis, 'document', originalDocument);
+      } else {
+        Reflect.deleteProperty(globalThis, 'document');
+      }
+    }
+
+    // Opt-out toggled during Demo Mode survives Demo Mode deactivation
+    assert.equal(isUsageSignalsEnabled(), false);
+    assert.equal(storage.getItem(USAGE_PREFERENCE_STORAGE_KEY), 'off');
   });
 });
