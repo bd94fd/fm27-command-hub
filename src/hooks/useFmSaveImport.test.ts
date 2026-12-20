@@ -1508,3 +1508,126 @@ test('R577 follow-up: streaming interim checkpoint with checkpointStage stays no
     'subsequent cancel rollback must be a no-op once baseline was reset',
   );
 });
+
+test('R625: fmSaveImportRuntime retains recoveryPreview and paused autosave until restore, confirm, or full decode completion', async () => {
+  const { state, preSyncBaselineRef } = makeHarness();
+  const events: string[] = [];
+  const previewStates: Array<{
+    checkpointStage: string;
+    file: File | null;
+    previousClubName: string | null;
+  } | null> = [];
+  const resumeCalls: Array<{ flush?: boolean } | undefined> = [];
+
+  const depsRef: { current: FmSaveImportDeps } = {
+    current: {
+      players: state.players,
+      staff: state.staff,
+      matches: state.matches,
+      saveDate: state.saveDate,
+      nextFixture: state.nextFixture,
+      leagueStandingSub: state.leagueStandingSub,
+      wageSpend: state.wageSpend,
+      balance: state.balance,
+      hydratedFmSave: state.hydratedFmSave,
+      setPlayers: (next) => {
+        state.players = typeof next === 'function' ? next(state.players) : next;
+        depsRef.current.players = state.players;
+      },
+      setStaff: (next) => {
+        state.staff = typeof next === 'function' ? next(state.staff) : next;
+        depsRef.current.staff = state.staff;
+      },
+      setMatches: (next) => {
+        state.matches = typeof next === 'function' ? next(state.matches) : next;
+        depsRef.current.matches = state.matches;
+      },
+      setSaveDate: (next) => {
+        state.saveDate = typeof next === 'function' ? next(state.saveDate) : next;
+        depsRef.current.saveDate = state.saveDate;
+      },
+      setNextFixture: (next) => {
+        state.nextFixture = typeof next === 'function' ? next(state.nextFixture) : next;
+        depsRef.current.nextFixture = state.nextFixture;
+      },
+      setLeagueStandingSub: (next) => {
+        state.leagueStandingSub = typeof next === 'function' ? next(state.leagueStandingSub) : next;
+        depsRef.current.leagueStandingSub = state.leagueStandingSub;
+      },
+      setWageSpend: (next) => {
+        state.wageSpend = typeof next === 'function' ? next(state.wageSpend) : next;
+        depsRef.current.wageSpend = state.wageSpend;
+      },
+      setBalance: (next) => {
+        state.balance = typeof next === 'function' ? next(state.balance) : next;
+        depsRef.current.balance = state.balance;
+      },
+      setHydratedFmSave: (next) => {
+        state.hydratedFmSave = typeof next === 'function' ? next(state.hydratedFmSave) : next;
+        depsRef.current.hydratedFmSave = state.hydratedFmSave;
+      },
+      setSnapshotResetNonce: () => {},
+      setLatestJourneyReport: () => {},
+      setBackgroundSyncStatus: (status) => {
+        state.backgroundSyncStatus = status;
+      },
+      onRecoveryPreviewChange: (preview) => {
+        previewStates.push(preview);
+      },
+      showGlobalToast: () => {},
+      pauseAutosave: () => {
+        events.push('pauseAutosave');
+      },
+      resumeAutosave: (opts) => {
+        events.push('resumeAutosave');
+        resumeCalls.push(opts);
+      },
+    },
+  };
+
+  const importEpochRef = { current: 0 };
+  const ctrl = createFmSaveImportController(
+    depsRef,
+    preSyncBaselineRef,
+    { current: null },
+    importEpochRef,
+  );
+  const sourceFile = new File([new Uint8Array([1, 2, 3])], 'offline_retry.fm');
+
+  // 1. Enter partial recovery: controller owns recoveryPreview and pauses autosave
+  await ctrl.applyDecodedSave(
+    {
+      ...makeDecodedPayload('Arsenal', 'Bukayo Saka', '14/03/2027'),
+      checkpointStage: 'stage_1_squad',
+    },
+    { isPartialRecovery: true, sourceFile },
+  );
+  assert.equal(previewStates.at(-1)?.checkpointStage, 'stage_1_squad');
+  assert.equal(previewStates.at(-1)?.file, sourceFile);
+  assert.equal(previewStates.at(-1)?.previousClubName, 'Wrexham');
+  assert.equal(events.filter((e) => e === 'pauseAutosave').length, 1);
+  assert.equal(resumeCalls.length, 0);
+
+  // 2. Completing a full local decode after an offline retry clears recoveryPreview and resumes autosave
+  await ctrl.applyDecodedSave(makeDecodedPayload('Arsenal', 'Declan Rice', '15/03/2027'), {
+    sourceFile,
+  });
+  assert.equal(previewStates.at(-1), null);
+  assert.equal(preSyncBaselineRef.current, null);
+  assert.equal(resumeCalls.length, 1);
+  assert.equal(state.hydratedFmSave?.decodedPayload?.meta?.clubName, 'Arsenal');
+
+  // 3. Re-enter partial recovery and verify explicit Restore clears recoveryPreview and resumes autosave
+  await ctrl.applyDecodedSave(
+    {
+      ...makeDecodedPayload('Chelsea', 'Cole Palmer', '16/03/2027'),
+      checkpointStage: 'stage_2_staff_tactics',
+    },
+    { isPartialRecovery: true, sourceFile },
+  );
+  assert.equal(previewStates.at(-1)?.checkpointStage, 'stage_2_staff_tactics');
+  assert.equal(ctrl.rollbackInterimSave('restore'), true);
+  assert.equal(previewStates.at(-1), null);
+  assert.equal(resumeCalls.length, 2);
+  assert.equal(state.hydratedFmSave?.decodedPayload?.meta?.clubName, 'Arsenal');
+});

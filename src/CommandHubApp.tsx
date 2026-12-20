@@ -907,7 +907,6 @@ export function CommandHubApp({
     setMobileHomeOpen(false);
     selectTab('sync', 'analyst');
     if (file) {
-      setRecoveryPreview(null);
       setQuickPickedFmFile(file);
     } else {
       quickFmFileInputRef.current?.click();
@@ -1133,7 +1132,6 @@ export function CommandHubApp({
       const picked = e.target.files?.[0] ?? null;
       e.target.value = '';
       if (!picked) return;
-      setRecoveryPreview(null);
       setMobileHomeOpen(false);
       selectTab('sync', 'analyst');
       setQuickPickedFmFile(picked);
@@ -1379,6 +1377,8 @@ export function CommandHubApp({
     showGlobalToast,
   });
 
+  const visibleRecoveryPreview = isBackgroundSyncActive ? null : recoveryPreview;
+
   return (
     <CurrencyProvider currencySymbol={currencySymbol}>
       <WorkspaceSessionProvider
@@ -1437,7 +1437,7 @@ export function CommandHubApp({
               {(!pwa.isOnline ||
                 storageWarningOpen ||
                 Boolean(crossTabConflict) ||
-                Boolean(recoveryPreview) ||
+                Boolean(visibleRecoveryPreview) ||
                 pwa.showUpdateBanner ||
                 pwa.showInstallBanner) && (
                 <LazyBoundary
@@ -1456,7 +1456,7 @@ export function CommandHubApp({
                     crossTabConflictReason={crossTabConflict?.reason}
                     onLoadLatestTabState={handleLoadLatestTabState}
                     onKeepLocalTabState={handleKeepLocalTabState}
-                    recoveryPreview={recoveryPreview}
+                    recoveryPreview={visibleRecoveryPreview}
                     onRestorePartialRecovery={() => rollbackInterimSave('restore')}
                     onRetryPartialRecovery={handleRetryPartialRecovery}
                     onConfirmPartialRecovery={confirmPartialRecovery}
