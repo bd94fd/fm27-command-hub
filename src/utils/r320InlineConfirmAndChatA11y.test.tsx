@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, test } from 'node:test';
-import { createRef } from 'react';
+import { createRef, useState } from 'react';
 import {
   createComponentTestHarness,
   fireEvent,
@@ -17,6 +17,7 @@ import {
 } from '../test/domTestHarness';
 import { PersonalPlaybookManager } from '../components/playbook/PersonalPlaybookManager';
 import { AppHeader } from '../components/shell/AppHeader';
+import { ClearSavedDataModal } from '../components/ClearSavedDataModal';
 import { MobileMoreSheet } from '../components/MobileMoreSheet';
 import { useClearAllData } from '../hooks/useClearAllData';
 import {
@@ -29,54 +30,14 @@ import { groupAnalystMarkdownBlocks, parseAnalystMarkdownBlocks } from './analys
 const readSrc = (relPath: string) => fs.readFileSync(path.join(process.cwd(), relPath), 'utf8');
 
 function ClearAllDataHeaderHarness() {
-  const { confirmResetPending, isClearing, requestClear, cancelClear, resetStatusMessage } =
-    useClearAllData({
-      pauseAutosave: () => {},
-      cancelPendingRestore: () => {},
-      resumeAutosave: () => {},
-      onCleared: () => {},
-      onResetNonce: () => {},
-      showToast: () => {},
-    });
-
-  return (
-    <AppHeader
-      clubName="KVV Zelzate"
-      activeTab="sync"
-      mobileHomeOpen={false}
-      hubPanel="analyst"
-      squadCount={24}
-      matchCount={12}
-      staffCount={8}
-      hasData
-      isMenuOpen={false}
-      backgroundSync={null}
-      confirmResetPending={confirmResetPending}
-      resetStatusMessage={resetStatusMessage}
-      isClearingMemory={isClearing}
-      quickFmInputRef={createRef<HTMLInputElement>()}
-      backupInputRef={createRef<HTMLInputElement>()}
-      onSelectTab={() => {}}
-      onOpenHome={() => {}}
-      onOpenMobileSection={() => {}}
-      onToggleMenu={() => {}}
-      onQuickSync={() => {}}
-      onQuickFmPicked={() => {}}
-      onImportBackup={() => {}}
-      onOpenSearch={() => {}}
-      onOpenKnowledgeBase={() => {}}
-      onOpenShare={() => {}}
-      onExportBackup={() => {}}
-      onResetMemory={() => {
-        void requestClear();
-      }}
-      onCancelResetMemory={cancelClear}
-    />
-  );
-}
-
-function ClearAllDataMobileSheetHarness({ onClose }: { onClose: () => void }) {
-  const { confirmResetPending, requestClear, cancelClear, resetStatusMessage } = useClearAllData({
+  const {
+    confirmResetPending,
+    isClearing,
+    requestClear,
+    confirmClear,
+    cancelClear,
+    resetStatusMessage,
+  } = useClearAllData({
     pauseAutosave: () => {},
     cancelPendingRestore: () => {},
     resumeAutosave: () => {},
@@ -86,39 +47,129 @@ function ClearAllDataMobileSheetHarness({ onClose }: { onClose: () => void }) {
   });
 
   return (
-    <MobileMoreSheet
-      isOpen
-      onClose={onClose}
-      activeTab="sync"
-      onSelectSecondaryTab={() => {}}
-      onOpenKnowledgeBase={() => {}}
-      matchesCount={12}
-      staffCount={8}
-      playersCount={24}
-      hasLoadedSave
-      hasBackupableData
-      usageSignalsEnabled={false}
-      onToggleUsageSignals={() => {}}
-      clubName="KVV Zelzate"
-      saveDate="15/12/2026"
-      isOnline
-      isRestoredFromMemory={false}
-      isInstalled={false}
-      canPromptInstall={false}
-      isIosSafari={false}
-      updateAvailable={false}
-      onPromptInstall={() => {}}
-      onApplyUpdate={() => {}}
-      onExportBackup={() => {}}
-      onOpenShare={() => {}}
-      onRequestRestore={() => {}}
-      confirmResetPending={confirmResetPending}
-      resetStatusMessage={resetStatusMessage}
-      onResetMemory={() => {
-        void requestClear();
-      }}
-      onCancelResetMemory={cancelClear}
-    />
+    <>
+      <AppHeader
+        clubName="KVV Zelzate"
+        activeTab="sync"
+        mobileHomeOpen={false}
+        hubPanel="analyst"
+        squadCount={24}
+        matchCount={12}
+        staffCount={8}
+        hasData
+        isMenuOpen={false}
+        backgroundSync={null}
+        confirmResetPending={confirmResetPending}
+        resetStatusMessage={resetStatusMessage}
+        isClearingMemory={isClearing}
+        quickFmInputRef={createRef<HTMLInputElement>()}
+        backupInputRef={createRef<HTMLInputElement>()}
+        onSelectTab={() => {}}
+        onOpenHome={() => {}}
+        onOpenMobileSection={() => {}}
+        onToggleMenu={() => {}}
+        onQuickSync={() => {}}
+        onQuickFmPicked={() => {}}
+        onImportBackup={() => {}}
+        onOpenSearch={() => {}}
+        onOpenKnowledgeBase={() => {}}
+        onOpenShare={() => {}}
+        onExportBackup={() => {}}
+        onResetMemory={() => {
+          void requestClear();
+        }}
+        onCancelResetMemory={cancelClear}
+      />
+      {confirmResetPending && (
+        <ClearSavedDataModal
+          clubName="KVV Zelzate"
+          hasBackupableData
+          isClearing={isClearing}
+          isExporting={false}
+          onConfirm={() => {
+            void confirmClear();
+          }}
+          onExportFirst={() => {}}
+          onCancel={() => cancelClear()}
+        />
+      )}
+    </>
+  );
+}
+
+function ClearAllDataMobileSheetHarness({ onClose }: { onClose: () => void }) {
+  const [sheetOpen, setSheetOpen] = useState(true);
+  const {
+    confirmResetPending,
+    isClearing,
+    requestClear,
+    confirmClear,
+    cancelClear,
+    resetStatusMessage,
+  } = useClearAllData({
+    pauseAutosave: () => {},
+    cancelPendingRestore: () => {},
+    resumeAutosave: () => {},
+    onCleared: () => {},
+    onResetNonce: () => {},
+    showToast: () => {},
+  });
+
+  return (
+    <>
+      <MobileMoreSheet
+        isOpen={sheetOpen}
+        onClose={() => {
+          setSheetOpen(false);
+          onClose();
+        }}
+        activeTab="sync"
+        onSelectSecondaryTab={() => {}}
+        onOpenKnowledgeBase={() => {}}
+        matchesCount={12}
+        staffCount={8}
+        playersCount={24}
+        hasLoadedSave
+        hasBackupableData
+        usageSignalsEnabled={false}
+        onToggleUsageSignals={() => {}}
+        clubName="KVV Zelzate"
+        saveDate="15/12/2026"
+        isOnline
+        isRestoredFromMemory={false}
+        isInstalled={false}
+        canPromptInstall={false}
+        isIosSafari={false}
+        updateAvailable={false}
+        onPromptInstall={() => {}}
+        onApplyUpdate={() => {}}
+        onExportBackup={() => {}}
+        onOpenShare={() => {}}
+        onRequestRestore={() => {}}
+        confirmResetPending={confirmResetPending}
+        resetStatusMessage={resetStatusMessage}
+        onResetMemory={() => {
+          void requestClear();
+        }}
+        onCancelResetMemory={cancelClear}
+      />
+      {confirmResetPending && (
+        <ClearSavedDataModal
+          clubName="KVV Zelzate"
+          hasBackupableData
+          isClearing={isClearing}
+          isExporting={false}
+          onConfirm={() => {
+            void confirmClear();
+          }}
+          onExportFirst={() => {}}
+          onCancel={() => cancelClear()}
+        />
+      )}
+      <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+        {resetStatusMessage}
+      </div>
+    </>
   );
 }
 
@@ -200,7 +251,7 @@ describe('R320: untimed inline confirmations, live regions, and semantic chat li
     assert.match(status.textContent ?? '', /Custom playbook deleted/i);
   });
 
-  test('AppHeader overflow Reset stays armed beyond 5s, offers Cancel Reset, and announces via persistent role="status"', (t) => {
+  test('AppHeader overflow Clear Saved Data opens unified confirmation modal, stays open beyond 5s, restores focus on Cancel, and announces via persistent role="status"', (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
     render(<ClearAllDataHeaderHarness />);
 
@@ -209,28 +260,28 @@ describe('R320: untimed inline confirmations, live regions, and semantic chat li
     assert.equal(status.getAttribute('aria-live'), 'polite');
     assert.equal(status.getAttribute('aria-atomic'), 'true');
 
-    // Open overflow menu and click Reset
-    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: /Reset: clear saved memory/i }));
+    // Open overflow menu and click Clear Saved Data
+    const moreActionsButton = screen.getByRole('button', { name: 'More actions' });
+    fireEvent.click(moreActionsButton);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Clear Saved Data' }));
 
-    assert.ok(screen.getByRole('menuitem', { name: /Confirm Reset\?/i }));
-    assert.ok(screen.getByRole('menuitem', { name: 'Cancel Reset' }));
+    assert.ok(screen.getByRole('dialog', { name: /Clear saved data\?/i }));
+    assert.ok(screen.getByRole('button', { name: 'Export Backup First' }));
+    assert.ok(screen.getByRole('button', { name: 'Cancel' }));
     assert.match(status.textContent ?? '', /Confirm clearing all saved data/i);
 
-    // Remains armed beyond 5 seconds
+    // Remains open beyond 5 seconds
     t.mock.timers.tick(15_000);
-    assert.ok(screen.getByRole('menuitem', { name: /Confirm Reset\?/i }));
+    assert.ok(screen.getByRole('dialog', { name: /Clear saved data\?/i }));
 
-    // Clicking Cancel Reset disarms and returns focus to Reset menuitem
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Cancel Reset' }));
-    const resetItem = screen.getByRole('menuitem', { name: /Reset: clear saved memory/i });
-    assert.ok(resetItem);
-    assert.equal(screen.queryByRole('menuitem', { name: 'Cancel Reset' }), null);
+    // Clicking Cancel closes the modal and returns focus to the More actions trigger
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    assert.equal(screen.queryByRole('dialog', { name: /Clear saved data\?/i }), null);
     assert.match(status.textContent ?? '', /Clear saved data cancelled/i);
-    assert.equal(harness.document.activeElement, resetItem);
+    assert.equal(harness.document.activeElement, moreActionsButton);
   });
 
-  test('MobileMoreSheet Clear Saved Data stays armed beyond 5s, disarms on Escape before closing sheet, and announces in role="status"', (t) => {
+  test('MobileMoreSheet Clear Saved Data closes sheet, opens unified modal, stays open beyond 5s, closes on Escape, and announces in role="status"', (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
     let sheetCloses = 0;
     render(
@@ -246,22 +297,19 @@ describe('R320: untimed inline confirmations, live regions, and semantic chat li
     assert.equal(status.getAttribute('aria-atomic'), 'true');
 
     fireEvent.click(screen.getByRole('button', { name: /Clear Saved Data/i }));
-    assert.ok(screen.getByRole('button', { name: /Tap Again to Confirm Clear/i }));
+    assert.equal(sheetCloses, 1);
+    assert.ok(screen.getByRole('dialog', { name: /Clear saved data\?/i }));
+    assert.ok(screen.getByRole('button', { name: 'Export Backup First' }));
     assert.ok(screen.getByRole('button', { name: 'Cancel' }));
     assert.match(status.textContent ?? '', /Confirm clearing all saved data/i);
 
     t.mock.timers.tick(15_000);
-    assert.ok(screen.getByRole('button', { name: /Tap Again to Confirm Clear/i }));
+    assert.ok(screen.getByRole('dialog', { name: /Clear saved data\?/i }));
 
-    // First Escape disarms confirmation without closing the sheet
+    // Escape closes the confirmation modal cleanly
     fireEvent.keyDown(harness.window, { key: 'Escape' });
-    assert.equal(sheetCloses, 0);
-    assert.equal(screen.queryByRole('button', { name: 'Cancel' }), null);
+    assert.equal(screen.queryByRole('dialog', { name: /Clear saved data\?/i }), null);
     assert.match(status.textContent ?? '', /Clear saved data cancelled/i);
-
-    // Second Escape closes the sheet
-    fireEvent.keyDown(harness.window, { key: 'Escape' });
-    assert.equal(sheetCloses, 1);
   });
 
   test('R512: AppHeader does not cancel confirmResetPending while MobileMoreSheet (isMenuOpen) is open', () => {

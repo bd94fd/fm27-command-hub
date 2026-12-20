@@ -745,3 +745,81 @@ test('R575: clearCoreLocalStorageFallback ignores throwing removeItem calls', ()
     }
   }
 });
+
+test('R581: useClearAllData defers completion announcement until after runClearAllData resolves and announces failure when teardown returns false', async () => {
+  const harness = createComponentTestHarness();
+  try {
+    let resolveRun!: (ok: boolean) => void;
+
+    function DeferredFixture() {
+      const clear = useClearAllData({
+        pauseAutosave: () => {},
+        cancelPendingRestore: () => {},
+        resumeAutosave: () => {},
+        onCleared: () => {},
+        onResetNonce: () => {},
+        showToast: () => {},
+        loadClearRuntime: async () => ({
+          runClearAllData: () =>
+            new Promise<boolean>((resolve) => {
+              resolveRun = resolve;
+            }),
+        }),
+      });
+      return React.createElement(
+        'div',
+        null,
+        React.createElement(
+          'button',
+          {
+            type: 'button',
+            onClick: () => {
+              void clear.requestClear();
+            },
+          },
+          clear.confirmResetPending ? 'Confirm Clear' : 'Clear Saved Data',
+        ),
+        React.createElement('div', { role: 'status' }, clear.resetStatusMessage),
+      );
+    }
+
+    const view = render(React.createElement(DeferredFixture));
+    const status = screen.getByRole('status');
+
+    // Step 1: Arm / open confirmation
+    fireEvent.click(screen.getByRole('button', { name: 'Clear Saved Data' }));
+    assert.match(status.textContent ?? '', /Confirm clearing all saved data/i);
+
+    // Step 2: Confirm while async teardown is still pending -> MUST NOT announce completion yet
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Clear' }));
+    await waitFor(() => {
+      assert.equal(typeof resolveRun, 'function');
+    });
+    assert.doesNotMatch(
+      status.textContent ?? '',
+      /All saved data cleared/i,
+      'Must not announce completion before async teardown resolves',
+    );
+
+    // Step 3: Resolve teardown as success -> announces completion
+    resolveRun(true);
+    await waitFor(() => {
+      assert.equal(status.textContent, 'All saved data cleared.');
+    });
+
+    // Step 4: Re-arm and resolve teardown as failure -> announces error instead of success
+    fireEvent.click(screen.getByRole('button', { name: 'Clear Saved Data' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Clear' }));
+    await waitFor(() => {
+      assert.equal(typeof resolveRun, 'function');
+    });
+    resolveRun(false);
+    await waitFor(() => {
+      assert.equal(status.textContent, 'Could not clear saved data. Please try again.');
+    });
+
+    view.unmount();
+  } finally {
+    harness.cleanup();
+  }
+});

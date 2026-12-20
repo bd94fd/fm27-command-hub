@@ -22,6 +22,47 @@ const ONBOARDING_READY_EXPR = `(() => {
   return !Boolean(${SAVE_HYDRATED_MARKER_EXPR}) && /Start with your save file|\\.fm|Import|Squad View/i.test(text);
 })()`;
 
+const CLEAR_MODAL_SELECTOR = 'div[role="dialog"][aria-labelledby="clear-saved-data-dialog-title"]';
+
+async function confirmClearSavedDataModal(client, profileName) {
+  const modalReady = Boolean(
+    await client
+      .waitFor(
+        `(() => {
+          const dialog = document.querySelector('${CLEAR_MODAL_SELECTOR}');
+          if (!dialog) return false;
+          return [...dialog.querySelectorAll('button')].some(
+            (b) => !b.disabled && /^Clear Saved Data$/i.test((b.textContent || '').trim()),
+          );
+        })()`,
+        { timeout: 8000, interval: 100, label: `${profileName} ClearSavedDataModal` },
+      )
+      .catch(() => false),
+  );
+  if (!modalReady) {
+    return { ok: false, detail: `${profileName} ClearSavedDataModal did not open` };
+  }
+
+  const confirmed = Boolean(
+    await client.evaluate(`(() => {
+      const dialog = document.querySelector('${CLEAR_MODAL_SELECTOR}');
+      if (!dialog) return false;
+      const btn = [...dialog.querySelectorAll('button')].find(
+        (b) => !b.disabled && /^Clear Saved Data$/i.test((b.textContent || '').trim()),
+      );
+      if (!btn) return false;
+      btn.click();
+      return true;
+    })()`),
+  );
+  return {
+    ok: confirmed,
+    detail: confirmed
+      ? `${profileName} modal clear confirmed`
+      : `${profileName} modal confirm click failed`,
+  };
+}
+
 async function triggerBrowserStorageClear(client, profileName) {
   await client.send('Page.bringToFront').catch(() => undefined);
   await client.evaluate(`window.scrollTo(0, 0)`).catch(() => null);
@@ -48,57 +89,24 @@ async function triggerBrowserStorageClear(client, profileName) {
     );
     if (!menuReady) return { ok: false, detail: 'desktop overflow menu did not open' };
 
-    const armed = Boolean(
+    const triggered = Boolean(
       await client.evaluate(`(() => {
         const menu = document.getElementById('desktop-header-overflow-menu');
         if (!menu) return false;
         const btn = [...menu.querySelectorAll('button[role="menuitem"]')].find((b) =>
-          /Reset: clear saved memory|^Reset$/i.test(
-            (b.getAttribute('aria-label') || b.textContent || '').trim(),
-          ),
+          /Clear Saved Data/i.test((b.getAttribute('aria-label') || b.textContent || '').trim()),
         );
         if (!btn) return false;
         btn.click();
         return true;
       })()`),
     );
-    if (!armed) return { ok: false, detail: 'desktop Reset menuitem not found' };
+    if (!triggered) return { ok: false, detail: 'desktop Clear Saved Data menuitem not found' };
 
-    const confirmReady = Boolean(
-      await client
-        .waitFor(
-          `(() => {
-            const menu = document.getElementById('desktop-header-overflow-menu');
-            if (!menu) return false;
-            return [...menu.querySelectorAll('button[role="menuitem"]')].some((b) =>
-              /Confirm Reset/i.test((b.getAttribute('aria-label') || b.textContent || '').trim()),
-            );
-          })()`,
-          { timeout: 6000, interval: 100, label: 'desktop Confirm Reset button' },
-        )
-        .catch(() => false),
-    );
-    if (!confirmReady) return { ok: false, detail: 'desktop Confirm Reset did not arm' };
-
-    const confirmed = Boolean(
-      await client.evaluate(`(() => {
-        const menu = document.getElementById('desktop-header-overflow-menu');
-        if (!menu) return false;
-        const btn = [...menu.querySelectorAll('button[role="menuitem"]')].find((b) =>
-          /Confirm Reset/i.test((b.getAttribute('aria-label') || b.textContent || '').trim()),
-        );
-        if (!btn) return false;
-        btn.click();
-        return true;
-      })()`),
-    );
-    return {
-      ok: confirmed,
-      detail: confirmed ? 'desktop 2-tap clear triggered' : 'confirm click failed',
-    };
+    return confirmClearSavedDataModal(client, 'desktop');
   }
 
-  // Mobile profile: open MobileMoreSheet and trigger 2-tap Clear Saved Data
+  // Mobile profile: open MobileMoreSheet and trigger unified ClearSavedDataModal
   const openedSheet = Boolean(
     await client.evaluate(`(() => {
       if (document.getElementById('mobile-more-sheet')) return true;
@@ -121,7 +129,7 @@ async function triggerBrowserStorageClear(client, profileName) {
   );
   if (!sheetReady) return { ok: false, detail: 'mobile More sheet did not open' };
 
-  const armed = Boolean(
+  const triggered = Boolean(
     await client.evaluate(`(() => {
       const sheet = document.getElementById('mobile-more-sheet');
       if (!sheet) return false;
@@ -133,54 +141,9 @@ async function triggerBrowserStorageClear(client, profileName) {
       return true;
     })()`),
   );
-  if (!armed) return { ok: false, detail: 'mobile Clear Saved Data button not found' };
+  if (!triggered) return { ok: false, detail: 'mobile Clear Saved Data button not found' };
 
-  const confirmReady = Boolean(
-    await client
-      .waitFor(
-        `(() => {
-          const sheet = document.getElementById('mobile-more-sheet');
-          if (!sheet) return false;
-          return [...sheet.querySelectorAll('button')].some((b) =>
-            /Wipes saved squad|Tap Again|Confirm/i.test((b.textContent || '').replace(/\\s+/g, ' ')),
-          );
-        })()`,
-        { timeout: 6000, interval: 100, label: 'mobile Confirm Clear Saved Data button' },
-      )
-      .catch(() => false),
-  );
-  if (!confirmReady) {
-    const diag = await client
-      .evaluate(
-        `(() => {
-        const sheet = document.getElementById('mobile-more-sheet');
-        if (!sheet) return 'sheet=closed';
-        const btns = [...sheet.querySelectorAll('button')]
-          .map((b) => (b.innerText || b.textContent || '').replace(/\\s+/g, ' ').trim())
-          .filter((t) => /Clear|Tap|Cancel|Reset/i.test(t));
-        return 'sheet=open btns=' + JSON.stringify(btns);
-      })()`,
-      )
-      .catch(() => 'diag=err');
-    return { ok: false, detail: `mobile Clear Saved Data did not arm (${diag})` };
-  }
-
-  const confirmed = Boolean(
-    await client.evaluate(`(() => {
-      const sheet = document.getElementById('mobile-more-sheet');
-      if (!sheet) return false;
-      const btn = [...sheet.querySelectorAll('button')].find((b) =>
-        /Wipes saved squad|Tap Again|Confirm/i.test((b.textContent || '').replace(/\\s+/g, ' ')),
-      );
-      if (!btn) return false;
-      btn.click();
-      return true;
-    })()`),
-  );
-  return {
-    ok: confirmed,
-    detail: confirmed ? 'mobile 2-tap clear triggered' : 'confirm click failed',
-  };
+  return confirmClearSavedDataModal(client, 'mobile');
 }
 
 export async function runMultiTabClearSyncScenario({ client, profile, args, seedJson, check }) {

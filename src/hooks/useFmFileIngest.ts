@@ -46,12 +46,18 @@ import type { ApplyDecodedSaveOptions, InterimRollbackReason } from './useFmSave
 
 export type FmImportFallbackMode = 'local' | 'fast_sync';
 export type StructuredExportDestination = 'managed_squad' | 'recruitment_shortlist';
-export type ImportFileKind = 'fm_save' | 'squad_view' | 'image' | 'unsupported';
+export type ImportFileKind =
+  'fm_save' | 'squad_view' | 'image' | 'backup_json' | 'fmf_archive' | 'unsupported';
 export type SquadViewFileFormat = 'csv' | 'html' | 'htm' | 'rtf' | 'txt';
 export type SquadViewFailureReason =
   'missing_columns' | 'no_player_rows' | 'parse_error' | 'storage_quota';
 export type NonFmImportFailureKind =
-  'unsupported_file' | 'squad_view_format' | 'squad_view_parse' | 'shortlist_quota';
+  | 'unsupported_file'
+  | 'squad_view_format'
+  | 'squad_view_parse'
+  | 'shortlist_quota'
+  | 'fmf_file'
+  | 'invalid_backup_json';
 
 export interface FailedNonFmImportState {
   kind: NonFmImportFailureKind;
@@ -66,8 +72,25 @@ const SQUAD_VIEW_EXT_RE = /\.(csv|html|htm|rtf|txt)$/;
 export function classifyImportFileKind(file: Pick<File, 'name' | 'type'>): ImportFileKind {
   const lower = file.name.toLowerCase();
   if (lower.endsWith('.fm')) return 'fm_save';
+  if (lower.endsWith('.json')) return 'backup_json';
+  if (lower.endsWith('.fmf')) return 'fmf_archive';
   if (SQUAD_VIEW_EXT_RE.test(lower)) return 'squad_view';
   return file.type.startsWith('image/') ? 'image' : 'unsupported';
+}
+
+async function readTextFromFile(file: File): Promise<string> {
+  if (typeof file.text === 'function') {
+    return file.text();
+  }
+  if (typeof FileReader !== 'undefined') {
+    return new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Could not read file text'));
+      reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+      reader.readAsText(file);
+    });
+  }
+  return '';
 }
 
 function resolveSquadViewFileFormat(lowerFileName: string): SquadViewFileFormat {
@@ -144,6 +167,7 @@ export interface FmFileIngestDeps {
   >;
   fm27BuildMemory?: Pick<typeof import('../utils/fm27BuildMemory'), 'recordFm27BuildRun'>;
   imageCompression?: Pick<typeof import('../utils/imageCompression'), 'compressImageFile'>;
+  fmBackup?: Pick<typeof import('../services/fmBackup'), 'parseFmStateBackupJson'>;
 }
 
 export interface FmFileIngestOptions {
@@ -180,6 +204,7 @@ export interface FmFileIngestOptions {
     targets: RecruitmentTarget[],
     meta: { fileName: string; parsedCount: number },
   ) => StorageWriteResult | boolean | void;
+  onImportBackupFile?: (file: File) => void;
   onUpdateSaveDate?: (date: string) => void;
   onApplyExportMetadata?: (meta: ExportMetadataUpdate) => (() => void) | void;
   setAttachedFmFiles: React.Dispatch<React.SetStateAction<AttachedFmFile[]>>;
@@ -230,6 +255,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
     onBackgroundSyncStatusChange,
     onBulkMergePlayers,
     onImportScoutingTargets,
+    onImportBackupFile,
     onUpdateSaveDate,
     onApplyExportMetadata,
     setAttachedFmFiles,
@@ -907,6 +933,82 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             `Could not parse ${file.name}.`,
           );
         }
+      } else if (fileKind === 'backup_json') {
+        try {
+          const text = await readTextFromFile(file);
+          if (!text.trim()) {
+            failNonFm(
+              {
+                kind: 'invalid_backup_json',
+                file,
+                showExportGuide: false,
+                canRetrySameFile: false,
+              },
+              `"${file.name}" is empty. Drop a Command Hub backup (.json), a Football Manager .fm save, or an exported squad view (.html, .rtf, .csv).`,
+            );
+            continue;
+          }
+          const { parseFmStateBackupJson } =
+            deps?.fmBackup ?? (await import('../services/fmBackup'));
+          const parsedBackup = parseFmStateBackupJson(text);
+          if (!parsedBackup.ok) {
+            const detail =
+              parsedBackup.error === 'invalid_json'
+                ? `"${file.name}" could not be read as valid JSON. Choose a backup exported from Command Hub, or drop a .fm save or squad view (.html, .rtf, .csv).`
+                : `"${file.name}" is not a Command Hub backup file. Export a backup from Command Hub's More menu, or drop a .fm save or squad view (.html, .rtf, .csv) instead.`;
+            failNonFm(
+              {
+                kind: 'invalid_backup_json',
+                file,
+                showExportGuide: false,
+                canRetrySameFile: false,
+              },
+              detail,
+            );
+            continue;
+          }
+          if (onImportBackupFile) {
+            setChatError(null);
+            setFailedNonFmImport?.(null);
+            trackFeatureOpen('backup_restore');
+            onImportBackupFile(file);
+          } else {
+            failNonFm(
+              {
+                kind: 'invalid_backup_json',
+                file,
+                showExportGuide: false,
+                canRetrySameFile: false,
+              },
+              `"${file.name}" is a Command Hub backup file. Use Restore in the menu to load this backup.`,
+            );
+          }
+        } catch (err: unknown) {
+          captureException(err, {
+            transport: 'local',
+            stage: 'backup_json_import',
+            fileType: 'json',
+          });
+          failNonFm(
+            {
+              kind: 'invalid_backup_json',
+              file,
+              showExportGuide: false,
+              canRetrySameFile: false,
+            },
+            `Could not read "${file.name}". Choose a backup exported from Command Hub, or drop a .fm save or squad view (.html, .rtf, .csv).`,
+          );
+        }
+      } else if (fileKind === 'fmf_archive') {
+        failNonFm(
+          {
+            kind: 'fmf_file',
+            file,
+            showExportGuide: true,
+            canRetrySameFile: false,
+          },
+          `"${file.name}" is a Football Manager .fmf archive (tactics, views, or shortlists) and cannot be loaded directly. Load your save in FM27 and import the .fm file, or export a squad view (.html, .rtf, .csv) using the export guide.`,
+        );
       } else if (fileKind === 'image') {
         try {
           const { compressImageFile } =

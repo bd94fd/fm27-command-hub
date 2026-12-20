@@ -99,7 +99,7 @@ export function AppHeader({
   isDemoMode = false,
   isMenuOpen,
   backgroundSync,
-  confirmResetPending,
+  confirmResetPending: _confirmResetPending,
   resetStatusMessage = '',
   isExportingBackup = false,
   isImportingBackup = false,
@@ -124,7 +124,7 @@ export function AppHeader({
   onExportBackup,
   onPromptInstall,
   onResetMemory,
-  onCancelResetMemory,
+  onCancelResetMemory: _onCancelResetMemory,
   onResetHubAccessToken,
   onExitDemoMode,
 }: AppHeaderProps) {
@@ -133,10 +133,8 @@ export function AppHeader({
   const [overflowOpen, setOverflowOpen] = useState(false);
   const overflowTriggerRef = useRef<HTMLButtonElement | null>(null);
   const overflowMenuRef = useRef<HTMLDivElement | null>(null);
-  const resetButtonRef = useRef<HTMLButtonElement | null>(null);
   const overflowOpenRef = useRef(overflowOpen);
   overflowOpenRef.current = overflowOpen;
-  const prevConfirmResetRef = useRef(confirmResetPending);
 
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const privacyTriggerRef = useRef<HTMLButtonElement | null>(null);
@@ -153,20 +151,6 @@ export function AppHeader({
       setOverflowOpen(false);
     }
   }, [hasData, overflowOpen]);
-
-  useEffect(() => {
-    if (!overflowOpen && !isMenuOpen && confirmResetPending) {
-      onCancelResetMemory?.({ restoreFocus: false, silent: true });
-    }
-  }, [overflowOpen, isMenuOpen, confirmResetPending, onCancelResetMemory]);
-
-  useEffect(() => {
-    const wasConfirming = prevConfirmResetRef.current;
-    prevConfirmResetRef.current = confirmResetPending;
-    if (wasConfirming && !confirmResetPending && overflowOpen && !isClearingMemory) {
-      resetButtonRef.current?.focus();
-    }
-  }, [confirmResetPending, overflowOpen, isClearingMemory]);
 
   useEffect(() => {
     if (!overflowOpen) return;
@@ -494,7 +478,7 @@ export function AppHeader({
                   title={
                     isDemoMode
                       ? 'More actions: Share, Restore'
-                      : 'More actions: Share, Backup, Restore, Reset'
+                      : 'More actions: Share, Backup, Restore, Clear Saved Data'
                   }
                   aria-haspopup="menu"
                   aria-expanded={overflowOpen}
@@ -663,36 +647,24 @@ export function AppHeader({
                         />
 
                         <button
-                          ref={resetButtonRef}
                           type="button"
                           role="menuitem"
                           onClick={() => {
-                            if (confirmResetPending) {
-                              setOverflowOpen(false);
-                            }
+                            overflowTriggerRef.current?.focus();
+                            setOverflowOpen(false);
                             onResetMemory();
                           }}
                           disabled={isClearingMemory}
                           aria-busy={isClearingMemory || undefined}
                           aria-label={
-                            isClearingMemory
-                              ? 'Clearing saved memory…'
-                              : confirmResetPending
-                                ? 'Confirm Reset?'
-                                : 'Reset: clear saved memory'
+                            isClearingMemory ? 'Clearing saved data…' : 'Clear Saved Data'
                           }
                           title={
                             isClearingMemory
-                              ? 'Clearing saved memory…'
-                              : confirmResetPending
-                                ? 'Click again to wipe saved memory and return to Awaiting .fm Save'
-                                : 'Clear saved memory and return to clean Awaiting Save state'
+                              ? 'Clearing saved data…'
+                              : 'Clear saved campaign data on this device'
                           }
-                          className={`w-full flex items-center gap-2.5 px-3.5 py-2 min-h-[36px] text-xs font-medium transition-colors text-left cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
-                            confirmResetPending && !isClearingMemory
-                              ? 'text-rose-700 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/80 hover:bg-rose-100 dark:hover:bg-rose-900/80 font-semibold'
-                              : 'text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10'
-                          }`}
+                          className="w-full flex items-center gap-2.5 px-3.5 py-2 min-h-[36px] text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors text-left cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                         >
                           {isClearingMemory ? (
                             <Loader2
@@ -700,29 +672,10 @@ export function AppHeader({
                               aria-hidden="true"
                             />
                           ) : (
-                            <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                            <Trash2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                           )}
-                          <span>
-                            {isClearingMemory
-                              ? 'Clearing…'
-                              : confirmResetPending
-                                ? 'Confirm Reset?'
-                                : 'Reset'}
-                          </span>
+                          <span>{isClearingMemory ? 'Clearing…' : 'Clear Saved Data'}</span>
                         </button>
-
-                        {confirmResetPending && !isClearingMemory && (
-                          <button
-                            type="button"
-                            role="menuitem"
-                            onClick={() => {
-                              onCancelResetMemory?.({ restoreFocus: true });
-                            }}
-                            className="w-full flex items-center gap-2.5 px-3.5 py-2 min-h-[36px] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors text-left cursor-pointer"
-                          >
-                            <span>Cancel Reset</span>
-                          </button>
-                        )}
                       </>
                     )}
                   </div>

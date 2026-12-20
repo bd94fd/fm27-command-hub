@@ -125,6 +125,7 @@ export interface BackupTransfer {
   pendingRestore: PendingBackupRestore | null;
   exportBackup: () => Promise<void>;
   importBackup: (event: ChangeEvent<HTMLInputElement>) => void;
+  importBackupFile: (file: File) => void;
   confirmPendingRestore: () => Promise<void>;
   cancelPendingRestore: () => void;
 }
@@ -606,7 +607,11 @@ export function createBackupTransferController(
   deps: BackupTransferControllerDeps = {},
 ): Pick<
   BackupTransfer,
-  'exportBackup' | 'importBackup' | 'confirmPendingRestore' | 'cancelPendingRestore'
+  | 'exportBackup'
+  | 'importBackup'
+  | 'importBackupFile'
+  | 'confirmPendingRestore'
+  | 'cancelPendingRestore'
 > {
   const runGuardedExport = createGuardedAsyncRunner(callbacks.setIsExporting);
   const runGuardedImport = createGuardedAsyncRunner(callbacks.setIsImporting);
@@ -624,11 +629,7 @@ export function createBackupTransferController(
     });
   };
 
-  const importBackup = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
-
+  const importBackupFile = (file: File) => {
     void runGuardedImport(async () => {
       const d = depsRef.current;
       await runBackupImportFile(
@@ -671,6 +672,13 @@ export function createBackupTransferController(
     });
   };
 
+  const importBackup = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    importBackupFile(file);
+  };
+
   const confirmPendingRestore = async () => {
     await runGuardedImport(async () => {
       const d = depsRef.current;
@@ -694,6 +702,7 @@ export function createBackupTransferController(
   return {
     exportBackup,
     importBackup,
+    importBackupFile,
     confirmPendingRestore,
     cancelPendingRestore,
   };

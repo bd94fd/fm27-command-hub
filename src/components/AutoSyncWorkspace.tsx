@@ -292,6 +292,7 @@ interface AutoSyncWorkspaceProps {
     targets: RecruitmentTarget[],
     meta: { fileName: string; parsedCount: number },
   ) => StorageWriteResult | boolean | void;
+  onImportBackupFile?: (file: File) => void;
   onApplyDecodedFmSave?: (
     decoded: DecodedFmSavePayload,
     options?: {
@@ -433,6 +434,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
   onApplyPlayerUpdates,
   onBulkMergePlayers,
   onImportScoutingTargets,
+  onImportBackupFile,
   onApplyDecodedFmSave,
   onRollbackInterimSave,
   onBackgroundSyncStatusChange,
@@ -1030,6 +1032,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     onBackgroundSyncStatusChange,
     onBulkMergePlayers,
     onImportScoutingTargets,
+    onImportBackupFile,
     onUpdateSaveDate,
     onApplyExportMetadata,
     setAttachedFmFiles,

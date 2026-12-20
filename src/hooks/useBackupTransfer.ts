@@ -59,7 +59,9 @@ export function getBackupImportErrorMessage(reason: BackupImportErrorCode): stri
 export type LazyBackupController = Pick<
   BackupTransfer,
   'exportBackup' | 'importBackup' | 'confirmPendingRestore' | 'cancelPendingRestore'
->;
+> & {
+  importBackupFile?: (file: File) => void;
+};
 
 export interface LazyBackupControllerBridgeDeps {
   loadController: () => Promise<LazyBackupController>;
@@ -127,21 +129,28 @@ export function createLazyBackupControllerBridge({
     await controller.exportBackup();
   };
 
-  const importBackup = (event: ChangeEvent<HTMLInputElement>): void => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
+  const importBackupFile = (file: File): void => {
     const syntheticEvent = {
       target: { files: [file], value: '' },
     } as unknown as ChangeEvent<HTMLInputElement>;
     void ensureController().then(
-      (controller) => controller.importBackup(syntheticEvent),
+      (controller) =>
+        controller.importBackupFile
+          ? controller.importBackupFile(file)
+          : controller.importBackup(syntheticEvent),
       (err) => {
         console.warn('Failed to load FM27 backup runtime for import:', err);
         reportLoadFailure('backup.restore', 'campaign_backup_restore_failed', err);
         onImportFailed()('runtime_load_failed');
       },
     );
+  };
+
+  const importBackup = (event: ChangeEvent<HTMLInputElement>): void => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    importBackupFile(file);
   };
 
   const confirmPendingRestore = async (): Promise<void> => {
@@ -161,6 +170,7 @@ export function createLazyBackupControllerBridge({
     ensureController,
     exportBackup,
     importBackup,
+    importBackupFile,
     confirmPendingRestore,
   };
 }
@@ -240,6 +250,13 @@ export function useBackupTransfer({
     [bridge],
   );
 
+  const importBackupFile = useCallback(
+    (file: File) => {
+      bridge.importBackupFile(file);
+    },
+    [bridge],
+  );
+
   const confirmPendingRestore = useCallback(async () => {
     await bridge.confirmPendingRestore();
   }, [bridge]);
@@ -254,6 +271,7 @@ export function useBackupTransfer({
     pendingRestore,
     exportBackup,
     importBackup,
+    importBackupFile,
     confirmPendingRestore,
     cancelPendingRestore: cancelPendingRestoreModal,
   };

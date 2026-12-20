@@ -33,14 +33,55 @@ export function useClearAllData({
 }: ClearAllDataOptions) {
   const inlineConfirm = useInlineConfirm({
     armedMessage:
-      'Confirm clearing all saved data. Activate again to wipe saved data, or press Escape or Cancel.',
+      'Confirm clearing all saved data. Review what will be wiped, export a backup first, or cancel.',
     cancelledMessage: 'Clear saved data cancelled.',
     confirmedMessage: 'All saved data cleared.',
     focusConfirmOnArm: false,
     restoreFocusOnCancel: false,
+    escapeEnabled: false,
   });
   const [isClearing, setIsClearing] = useState(false);
   const clearingRef = useRef(false);
+
+  const executeClear = async () => {
+    if (clearingRef.current) return;
+    if (isDemoMode || isDemoSessionStorageActive()) {
+      if (inlineConfirm.armed) {
+        inlineConfirm.cancel({ restoreFocus: false, silent: true });
+      }
+      return;
+    }
+
+    clearingRef.current = true;
+    setIsClearing(true);
+    try {
+      const { runClearAllData } = await (loadClearRuntime
+        ? loadClearRuntime()
+        : import('./clearAllDataRuntime'));
+      const ok = await runClearAllData({
+        isDemoMode,
+        pauseAutosave,
+        cancelPendingRestore,
+        resumeAutosave,
+        onCleared,
+        onResetNonce,
+        showToast,
+      });
+      inlineConfirm.complete(
+        ok ? 'All saved data cleared.' : 'Could not clear saved data. Please try again.',
+      );
+    } catch {
+      pauseAutosave();
+      cancelPendingRestore();
+      clearCoreLocalStorageFallback();
+      resumeAutosave();
+      showToast('Could not clear saved data. Please try again.', 'error');
+      inlineConfirm.complete('Could not clear saved data. Please try again.');
+    } finally {
+      clearingRef.current = false;
+      setIsClearing(false);
+    }
+  };
 
   const requestClear = async () => {
     if (clearingRef.current) return;
@@ -56,38 +97,14 @@ export function useClearAllData({
       return;
     }
 
-    clearingRef.current = true;
-    setIsClearing(true);
-    inlineConfirm.complete();
-    try {
-      const { runClearAllData } = await (loadClearRuntime
-        ? loadClearRuntime()
-        : import('./clearAllDataRuntime'));
-      await runClearAllData({
-        isDemoMode,
-        pauseAutosave,
-        cancelPendingRestore,
-        resumeAutosave,
-        onCleared,
-        onResetNonce,
-        showToast,
-      });
-    } catch {
-      pauseAutosave();
-      cancelPendingRestore();
-      clearCoreLocalStorageFallback();
-      resumeAutosave();
-      showToast('Could not clear saved data. Please try again.', 'error');
-    } finally {
-      clearingRef.current = false;
-      setIsClearing(false);
-    }
+    await executeClear();
   };
 
   return {
     confirmResetPending: inlineConfirm.armed,
     isClearing,
     requestClear,
+    confirmClear: executeClear,
     cancelClear: inlineConfirm.cancel,
     resetStatusMessage: inlineConfirm.statusMessage,
   };

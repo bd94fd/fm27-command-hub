@@ -963,21 +963,27 @@ export function CommandHubApp({
     [hydratedFmSave, isDemoMode, setClubName, setSaveDate, setWageSpend],
   );
 
-  const { confirmResetPending, isClearing, requestClear, cancelClear, resetStatusMessage } =
-    useClearAllData({
-      isDemoMode,
-      pauseAutosave: persistence.pauseAutosave,
-      cancelPendingRestore: persistence.cancelPendingRestore,
-      resumeAutosave: persistence.resumeAutosave,
-      onCleared: () => {
-        captureEvent('all_data_cleared');
-        resetWorkspaceForClear();
-        resetTransientWorkspaceState({ bumpSessionNonce: false });
-        persistence.syncKnownRevision(0);
-      },
-      onResetNonce: () => setSnapshotResetNonce((nonce) => nonce + 1),
-      showToast: showGlobalToast,
-    });
+  const {
+    confirmResetPending,
+    isClearing,
+    requestClear,
+    confirmClear,
+    cancelClear,
+    resetStatusMessage,
+  } = useClearAllData({
+    isDemoMode,
+    pauseAutosave: persistence.pauseAutosave,
+    cancelPendingRestore: persistence.cancelPendingRestore,
+    resumeAutosave: persistence.resumeAutosave,
+    onCleared: () => {
+      captureEvent('all_data_cleared');
+      resetWorkspaceForClear();
+      resetTransientWorkspaceState({ bumpSessionNonce: false });
+      persistence.syncKnownRevision(0);
+    },
+    onResetNonce: () => setSnapshotResetNonce((nonce) => nonce + 1),
+    showToast: showGlobalToast,
+  });
 
   const {
     isExporting,
@@ -985,6 +991,7 @@ export function CommandHubApp({
     pendingRestore,
     exportBackup,
     importBackup,
+    importBackupFile,
     confirmPendingRestore,
     cancelPendingRestore,
   } = useBackupTransfer({
@@ -1052,7 +1059,7 @@ export function CommandHubApp({
       emitFeedback({ text: getBackupImportErrorMessage(reason), tone: 'error' });
     },
   });
-  overlaysOpenRef.current = anyOverlayOpen || Boolean(pendingRestore);
+  overlaysOpenRef.current = anyOverlayOpen || Boolean(pendingRestore) || confirmResetPending;
   const handleExportBackup = useCallback(() => {
     trackFeatureOpen('backup_export');
     exportBackup();
@@ -1064,6 +1071,14 @@ export function CommandHubApp({
       importBackup(event);
     },
     [importBackup],
+  );
+
+  const handleImportBackupFile = useCallback(
+    (file: File) => {
+      trackFeatureOpen('backup_restore');
+      importBackupFile(file);
+    },
+    [importBackupFile],
   );
 
   const matchesRef = useRef<MatchLogEntry[]>(matches);
@@ -1366,7 +1381,6 @@ export function CommandHubApp({
                 isDemoMode={isDemoMode}
                 isMenuOpen={showMoreSheet}
                 confirmResetPending={confirmResetPending}
-                resetStatusMessage={resetStatusMessage}
                 isExportingBackup={isExporting}
                 isImportingBackup={isImporting}
                 isClearingMemory={isClearing}
@@ -1537,6 +1551,7 @@ export function CommandHubApp({
                 onToggleTrackTarget={handleToggleTrackTarget}
                 onSetTargetsTrackedBulk={handleSetTargetsTrackedBulk}
                 onImportScoutingTargets={handleImportScoutingTargets}
+                onImportBackupFile={handleImportBackupFile}
                 onAddCase={recruitment.addCase}
                 onUpdateCase={recruitment.updateCase}
                 onDeleteCase={recruitment.deleteCase}
@@ -1585,7 +1600,9 @@ export function CommandHubApp({
                 onCloseCompareReplacement={handleCloseCompareReplacement}
                 onToggleTrackTarget={handleToggleTrackTarget}
                 confirmResetPending={confirmResetPending}
+                isClearingMemory={isClearing}
                 resetStatusMessage={resetStatusMessage}
+                onConfirmClearMemory={confirmClear}
                 onCancelResetMemory={cancelClear}
                 isRestoredFromMemory={isRestoredFromMemory}
                 pwa={pwa}
