@@ -204,7 +204,6 @@ test('R185: MobileMoreSheet renders Tactics in 3x3 Jump To grid and CommandPalet
       onExportBackup: () => {},
       onOpenShare: () => {},
       onRequestRestore: () => {},
-      confirmResetPending: false,
       onResetMemory: () => {},
     }),
   );

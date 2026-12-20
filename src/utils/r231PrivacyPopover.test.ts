@@ -29,7 +29,6 @@ function renderHeader(hasData: boolean, usageSignalsEnabled = true): string {
       hasData,
       isMenuOpen: false,
       backgroundSync: null,
-      confirmResetPending: false,
       usageSignalsEnabled,
       quickFmInputRef: { current: null },
       backupInputRef: { current: null },
@@ -157,7 +156,6 @@ test('R231: MobileMoreSheet surfaces Usage signals status and switch visibly eve
       onExportBackup: () => {},
       onOpenShare: () => {},
       onRequestRestore: () => {},
-      confirmResetPending: false,
       onResetMemory: () => {},
     }),
   );

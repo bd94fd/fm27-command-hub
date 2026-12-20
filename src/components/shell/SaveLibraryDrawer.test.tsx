@@ -240,7 +240,6 @@ test('R604: AppHeader renders accessible career switcher button that opens Save 
         isDemoMode: false,
         isMenuOpen: false,
         isSaveLibraryOpen: false,
-        confirmResetPending: false,
         usageSignalsEnabled: false,
         canPromptInstall: false,
         isInstalled: false,

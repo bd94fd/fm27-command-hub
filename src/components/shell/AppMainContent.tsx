@@ -129,15 +129,11 @@ export interface AppMainContentProps {
   leagueStandingSub: string;
   balance: string;
   wageSpend: string;
-  playerBasicWeekly: number;
   summary: ReturnType<typeof computeCompetitiveSummary>;
   hasManualMatches: boolean;
-  manualMatchCount: number;
-  isRestoredFromMemory: boolean;
   isColdStartHydrated?: boolean;
   isDemoMode?: boolean;
   isLoadingSampleClub?: boolean;
-  showMobileDetails: boolean;
   players: PlayerRecord[];
   staff: StaffRecord[];
   matches: MatchLogEntry[];
@@ -181,7 +177,6 @@ export interface AppMainContentProps {
   onApplyExportMetadata?: ComponentProps<typeof AutoSyncWorkspace>['onApplyExportMetadata'];
   onClearPendingPrompt: () => void;
   onClearExternalFmFile: () => void;
-  onToggleMobileDetails: () => void;
   onSelectPlayer: (player: PlayerRecord | null) => void;
   onFindSimilar?: (player: PlayerRecord) => void;
   onOpenShortlistTarget?: (target: RecruitmentTarget) => void;
@@ -252,15 +247,11 @@ function AppMainContentInner(props: AppMainContentProps) {
     leagueStandingSub,
     balance,
     wageSpend,
-    playerBasicWeekly: _playerBasicWeekly,
     summary,
     hasManualMatches,
-    manualMatchCount: _manualMatchCount,
-    isRestoredFromMemory: _isRestoredFromMemory,
     isColdStartHydrated = true,
     isDemoMode = false,
     isLoadingSampleClub = false,
-    showMobileDetails: _showMobileDetails,
     players,
     staff,
     matches,
@@ -304,7 +295,6 @@ function AppMainContentInner(props: AppMainContentProps) {
     onApplyExportMetadata,
     onClearPendingPrompt,
     onClearExternalFmFile,
-    onToggleMobileDetails: _onToggleMobileDetails,
     onSelectPlayer,
     onFindSimilar,
     onOpenShortlistTarget,

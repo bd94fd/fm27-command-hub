@@ -18,7 +18,7 @@ interface CampaignSummaryOptions {
 
 /**
  * The numbers the shell shows that are computed from the campaign rather than
- * read from the save: the league record, the payroll, the manual-match count
+ * read from the save: the league record, whether chat-logged matches exist,
  * and the club/manager names.
  */
 export function useCampaignSummaries({
@@ -30,21 +30,10 @@ export function useCampaignSummaries({
 }: CampaignSummaryOptions) {
   const summary = useMemo(() => computeCompetitiveSummary(matches, saveDate), [matches, saveDate]);
 
-  const playerBasicWeekly = useMemo(
-    () =>
-      players.reduce(
-        (sum, player) =>
-          sum +
-          (typeof player.wagePw === 'number' && Number.isFinite(player.wagePw) ? player.wagePw : 0),
-        0,
-      ),
-    [players],
-  );
-
   // Chat-logged matches are not part of the .fm snapshot, so the live header
   // must prefer the recomputed summary over the stale save labels.
-  const manualMatchCount = useMemo(
-    () => matches.filter((match) => match.source === 'CHAT').length,
+  const hasManualMatches = useMemo(
+    () => matches.some((match) => match.source === 'CHAT'),
     [matches],
   );
 
@@ -56,9 +45,7 @@ export function useCampaignSummaries({
 
   return {
     summary,
-    playerBasicWeekly,
-    manualMatchCount,
-    hasManualMatches: manualMatchCount > 0,
+    hasManualMatches,
     clubName,
     managerName,
   };

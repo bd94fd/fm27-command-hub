@@ -25,7 +25,7 @@ function makeMatch(id: string, source: 'FM_SAVE' | 'CHAT', result: string): Matc
   } as unknown as MatchLogEntry;
 }
 
-test('useCampaignSummaries computes finite weekly wages, CHAT match counts, and club/manager fallbacks', (t) => {
+test('useCampaignSummaries computes CHAT match detection and club/manager fallbacks', (t) => {
   const players = [
     makePlayer('Starter One', 25_000),
     makePlayer('Starter Two', 15_500),
@@ -63,8 +63,6 @@ test('useCampaignSummaries computes finite weekly wages, CHAT match counts, and 
   );
   t.after(unmount);
 
-  assert.equal(result.current.playerBasicWeekly, 40_500);
-  assert.equal(result.current.manualMatchCount, 2);
   assert.equal(result.current.hasManualMatches, true);
   assert.equal(result.current.clubName, 'Derby County');
   assert.equal(result.current.managerName, 'Bobby');
@@ -80,7 +78,6 @@ test('useCampaignSummaries computes finite weekly wages, CHAT match counts, and 
   });
   assert.equal(result.current.clubName, 'Imported FC');
   assert.equal(result.current.managerName, '--');
-  assert.equal(result.current.manualMatchCount, 0);
   assert.equal(result.current.hasManualMatches, false);
 
   // Fallback 2: 'Imported Squad' when players exist without club name
@@ -102,5 +99,4 @@ test('useCampaignSummaries computes finite weekly wages, CHAT match counts, and 
     importedClubName: undefined,
   });
   assert.equal(result.current.clubName, 'FM27 Command Hub');
-  assert.equal(result.current.playerBasicWeekly, 0);
 });

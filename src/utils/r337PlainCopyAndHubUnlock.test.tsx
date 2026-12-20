@@ -153,7 +153,6 @@ describe('R337: HubAccessModal accessibility and unlock workflow', () => {
         hasData={true}
         isMenuOpen={false}
         backgroundSync={null}
-        confirmResetPending={false}
         quickFmInputRef={{ current: null }}
         backupInputRef={{ current: null }}
         onSelectTab={() => {}}
@@ -211,7 +210,6 @@ describe('R337: HubAccessModal accessibility and unlock workflow', () => {
         onExportBackup={() => {}}
         onOpenShare={() => {}}
         onRequestRestore={() => {}}
-        confirmResetPending={false}
         onResetMemory={() => {}}
         onResetHubAccessToken={() => {
           resetCalls += 1;
