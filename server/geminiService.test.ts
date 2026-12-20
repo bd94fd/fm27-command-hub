@@ -11,6 +11,7 @@ import {
   GeminiService,
   MODEL_DISCOVERY_TTL_MS,
   buildOverloadErrorFromCause,
+  createGeminiClient,
   extractSafeUpstreamError,
   formatFriendlyGeminiError,
   isHardDailyQuotaError,
@@ -1287,5 +1288,56 @@ describe('server/geminiService', () => {
     assert.equal(seenTraces[0].traceId, seenTraces[1].traceId);
     assert.equal(seenTraces[0].isFailover, false);
     assert.equal(seenTraces[1].isFailover, true);
+  });
+
+  it('R586: createGeminiClient constructs a GoogleGenAI client and default GeminiService.sleep resolves via timer', async () => {
+    const client = createGeminiClient('test-gemini-client-key');
+    assert.equal(typeof client.models.generateContent, 'function');
+    assert.equal(typeof client.models.list, 'function');
+
+    // Exercise default GeminiService.sleep without waiting 1500ms by intercepting setTimeout
+    const originalSetTimeout = globalThis.setTimeout;
+    const capturedDelays: number[] = [];
+    globalThis.setTimeout = ((
+      fn: (...args: unknown[]) => void,
+      delay?: number,
+      ...args: unknown[]
+    ) => {
+      if (delay === 1500) {
+        capturedDelays.push(delay);
+        return originalSetTimeout(fn, 1, ...args);
+      }
+      return originalSetTimeout(fn, delay, ...args);
+    }) as typeof setTimeout;
+
+    try {
+      let attempts = 0;
+      const service = new GeminiService({
+        config: loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv),
+        clientFactory: () => ({
+          models: {
+            generateContent: (async () => {
+              attempts += 1;
+              if (attempts === 1) {
+                const err = new Error('503 UNAVAILABLE') as Error & { status?: number };
+                err.status = 503;
+                throw err;
+              }
+              return { text: '{"ok":true}' };
+            }) as never,
+          },
+        }),
+      });
+
+      const res = await service.generateContent(
+        { contents: 'Retry sleep check' },
+        { reasoningMode: 'fast_lite' },
+      );
+      assert.equal(res.text, '{"ok":true}');
+      assert.equal(attempts, 2);
+      assert.deepEqual(capturedDelays, [1500]);
+    } finally {
+      globalThis.setTimeout = originalSetTimeout;
+    }
   });
 });

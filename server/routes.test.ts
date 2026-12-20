@@ -4501,4 +4501,294 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
       await chatSrv.close();
     }
   });
+
+  it('R586: sanitizes control characters and truncates optional context fields on /api/fm27/match-debrief', async () => {
+    let capturedPromptText = '';
+    const config = loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv);
+    const geminiService = new GeminiService({
+      config,
+      clientFactory: () => ({
+        models: {
+          generateContent: (async (params: {
+            contents?: Array<{ parts?: Array<{ text?: string }> }>;
+          }) => {
+            capturedPromptText = params.contents?.[0]?.parts?.[0]?.text ?? '';
+            return {
+              get text() {
+                return JSON.stringify({
+                  headlineVerdict: 'Controlled win',
+                  xgAndExecutionAudit: '1.8 vs 0.6 xG',
+                });
+              },
+            };
+          }) as never,
+        },
+      }),
+    });
+
+    const app = express();
+    app.use('/api', createFm27Router({ geminiService }));
+    const srv = await startTestServer(app);
+    activeClose = srv.close;
+
+    const res = await fetch(`${srv.baseUrl}/api/fm27/match-debrief`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        clubName: 'KVV Zelzate',
+        // Whitespace + control chars only -> omitted
+        activeShape: '   \u0000\u0007\u007f  ',
+        // Control chars (\u0000, \u0007, \u007f) stripped; \t/\n/\r preserved; >300 chars truncated with '...'
+        divisionLevel: `\u0000Tier\t1\nNorth\r\u0007\u007f ${'X'.repeat(320)}`,
+        // Non-string -> omitted
+        squadProfileSummary: 12345,
+        // Short clean string with tab preserved
+        activePlaybookRules: 'Rule 1:\tPress high',
+        matchSummary: { score: '2 - 0' },
+      }),
+    });
+    assert.equal(res.status, 200);
+
+    const payloadJsonStart = capturedPromptText.indexOf('{');
+    assert.ok(payloadJsonStart >= 0);
+    const sentPayload = JSON.parse(capturedPromptText.slice(payloadJsonStart)) as Record<
+      string,
+      unknown
+    >;
+    assert.equal('activeShape' in sentPayload, false);
+    assert.equal(typeof sentPayload.divisionLevel, 'string');
+    const divStr = sentPayload.divisionLevel as string;
+    assert.ok(divStr.length <= 300);
+    assert.ok(divStr.endsWith('...'));
+    assert.equal(divStr.includes('\u0000'), false);
+    assert.equal(divStr.includes('\u0007'), false);
+    assert.equal(divStr.includes('\u007f'), false);
+    assert.ok(divStr.includes('Tier\t1\nNorth\r'));
+    assert.equal('squadProfileSummary' in sentPayload, false);
+    assert.equal(sentPayload.activePlaybookRules, 'Rule 1:\tPress high');
+  });
+
+  it('R586: handles client-error and usage serialization failures, size limits, and invalid payloads', async () => {
+    const config = loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv);
+    const geminiService = new GeminiService({ config });
+
+    // 1. Standard HTTP size limits and validation errors
+    const app = express();
+    app.use('/api', createFm27Router({ geminiService }));
+    const srv = await startTestServer(app);
+    try {
+      // client-error > 64_000 serialized chars (within 128kb body parser limit) -> 413
+      const bigErrorRes = await fetch(`${srv.baseUrl}/api/fm27/client-error`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ report: { message: 'E'.repeat(65_000) } }),
+      });
+      assert.equal(bigErrorRes.status, 413);
+      assert.match(String(((await bigErrorRes.json()) as { error?: string }).error), /too large/i);
+
+      // usage > 8_000 serialized chars (within 32kb body parser limit) -> 413
+      const bigUsageRes = await fetch(`${srv.baseUrl}/api/fm27/usage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          events: [{ name: 'save_loaded', meta: 'U'.repeat(9_000) }],
+        }),
+      });
+      assert.equal(bigUsageRes.status, 413);
+      assert.match(String(((await bigUsageRes.json()) as { error?: string }).error), /too large/i);
+
+      // usage empty array and >20 items -> 400
+      const emptyUsageRes = await fetch(`${srv.baseUrl}/api/fm27/usage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ events: [] }),
+      });
+      assert.equal(emptyUsageRes.status, 400);
+
+      // usage with all invalid events -> 400
+      const invalidUsageRes = await fetch(`${srv.baseUrl}/api/fm27/usage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ events: [{ name: 'not_an_allowed_signal' }] }),
+      });
+      assert.equal(invalidUsageRes.status, 400);
+      assert.match(
+        String(((await invalidUsageRes.json()) as { error?: string }).error),
+        /No valid usage events/i,
+      );
+    } finally {
+      await srv.close();
+    }
+
+    // 2. Circular req.body injected via middleware triggers JSON.stringify catch on client-error & usage
+    const circularApp = express();
+    circularApp.use((req, _res, next) => {
+      const circular: Record<string, unknown> = { message: 'cycle' };
+      circular.self = circular;
+      if (req.path.endsWith('/client-error')) {
+        req.body = { report: circular };
+      } else if (req.path.endsWith('/usage')) {
+        req.body = { events: [circular] };
+      }
+      next();
+    });
+    circularApp.use(
+      '/api',
+      createFm27Router({ geminiService, securityGuard: (_req, _res, next) => next() }),
+    );
+    const circularSrv = await startTestServer(circularApp);
+    try {
+      const errCatchRes = await fetch(`${circularSrv.baseUrl}/api/fm27/client-error`, {
+        method: 'POST',
+      });
+      assert.equal(errCatchRes.status, 400);
+      assert.match(
+        String(((await errCatchRes.json()) as { error?: string }).error),
+        /could not be read/i,
+      );
+
+      const usageCatchRes = await fetch(`${circularSrv.baseUrl}/api/fm27/usage`, {
+        method: 'POST',
+      });
+      assert.equal(usageCatchRes.status, 400);
+      assert.match(
+        String(((await usageCatchRes.json()) as { error?: string }).error),
+        /could not be read/i,
+      );
+    } finally {
+      await circularSrv.close();
+    }
+  });
+
+  it('R586: rejects invalid field types across AI endpoints and forwards non-parser errors through router error handler', async () => {
+    const config = loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv);
+    const geminiService = new GeminiService({ config });
+    const app = express();
+    const router = createFm27Router({ geminiService });
+    app.use('/api', router);
+    const srv = await startTestServer(app);
+    activeClose = srv.close;
+
+    const postJson = (route: string, body: unknown) =>
+      fetch(`${srv.baseUrl}${route}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+
+    // 1. /api/fm27/analyze-screenshot field validation
+    const badShotString = await postJson('/api/fm27/analyze-screenshot', { notes: 42 });
+    assert.equal(badShotString.status, 400);
+    assert.match(
+      String(((await badShotString.json()) as { error?: string }).error),
+      /Field "notes" must be a string/,
+    );
+
+    const badShotNum = await postJson('/api/fm27/analyze-screenshot', {
+      nextEventNumber: 'not-a-number',
+    });
+    assert.equal(badShotNum.status, 400);
+    assert.match(
+      String(((await badShotNum.json()) as { error?: string }).error),
+      /Field "nextEventNumber" must be a finite number/,
+    );
+
+    // 2. /api/fm27/tactical-chat field validation
+    const badChatStr = await postJson('/api/fm27/tactical-chat', { clubName: 99 });
+    assert.equal(badChatStr.status, 400);
+    assert.match(
+      String(((await badChatStr.json()) as { error?: string }).error),
+      /Field "clubName" must be a string/,
+    );
+
+    const badChatImagesType = await postJson('/api/fm27/tactical-chat', { images: 'not-array' });
+    assert.equal(badChatImagesType.status, 400);
+    assert.match(
+      String(((await badChatImagesType.json()) as { error?: string }).error),
+      /Field "images" must be an array/,
+    );
+
+    const badChatImageEntry = await postJson('/api/fm27/tactical-chat', {
+      images: [{ base64: 123 }],
+    });
+    assert.equal(badChatImageEntry.status, 400);
+    assert.match(
+      String(((await badChatImageEntry.json()) as { error?: string }).error),
+      /Each entry in "images" must be a plain object/,
+    );
+
+    const badChatReasoning = await postJson('/api/fm27/tactical-chat', {
+      message: 'Check shape',
+      reasoningMode: 'ultra_invalid',
+    });
+    assert.equal(badChatReasoning.status, 400);
+
+    // 3. /api/fm27/match-debrief field validation
+    const badDebriefClub = await postJson('/api/fm27/match-debrief', { clubName: false });
+    assert.equal(badDebriefClub.status, 400);
+    assert.match(
+      String(((await badDebriefClub.json()) as { error?: string }).error),
+      /Field "clubName" must be a string/,
+    );
+
+    const badDebriefMatch = await postJson('/api/fm27/match-debrief', { matchSummary: ['bad'] });
+    assert.equal(badDebriefMatch.status, 400);
+    assert.match(
+      String(((await badDebriefMatch.json()) as { error?: string }).error),
+      /Field "matchSummary" must be a plain object/,
+    );
+
+    // 4. /api/fm27/journey-report field validation
+    const badJourneyClub = await postJson('/api/fm27/journey-report', {
+      clubName: 123,
+      journeySummary: { from: 'Sep' },
+    });
+    assert.equal(badJourneyClub.status, 400);
+    assert.match(
+      String(((await badJourneyClub.json()) as { error?: string }).error),
+      /Field "clubName" must be a string/,
+    );
+
+    const badJourneySummary = await postJson('/api/fm27/journey-report', {
+      clubName: 'KVV Zelzate',
+      journeySummary: 'not-an-object',
+    });
+    assert.equal(badJourneySummary.status, 400);
+    assert.match(
+      String(((await badJourneySummary.json()) as { error?: string }).error),
+      /journeySummary object is required/,
+    );
+
+    // 5. Router-level error handler passthrough for headersSent=true and unknown errors
+    const errLayer = (
+      router as unknown as {
+        stack: Array<{ handle: express.ErrorRequestHandler }>;
+      }
+    ).stack.find((layer) => layer.handle.length === 4);
+    assert.ok(errLayer, 'Expected router-level 4-arg error handler');
+
+    let forwardedSent: unknown;
+    const sentErr = { type: 'entity.parse.failed' };
+    errLayer.handle(
+      sentErr,
+      {} as express.Request,
+      { headersSent: true, locals: {} } as unknown as express.Response,
+      (err?: unknown) => {
+        forwardedSent = err;
+      },
+    );
+    assert.equal(forwardedSent, sentErr);
+
+    let forwardedUnknown: unknown;
+    const unknownErr = { message: 'other error' };
+    errLayer.handle(
+      unknownErr,
+      {} as express.Request,
+      { headersSent: false, locals: {} } as unknown as express.Response,
+      (err?: unknown) => {
+        forwardedUnknown = err;
+      },
+    );
+    assert.equal(forwardedUnknown, unknownErr);
+  });
 });

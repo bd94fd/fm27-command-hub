@@ -337,4 +337,192 @@ describe('payloadCompactor', () => {
       JSON.stringify = origStringify;
     }
   });
+
+  it('R586: handles truncateStringValue when maxLen <= 3, plain-object string shrinking in trimFieldToBudget, and tiny-budget key deletion in buildMinimalFallback', () => {
+    // 1. truncateStringValue with maxLen <= 3 via trimFieldToBudget on a prioritized string
+    // Base payload: {"k":"A","s":"012345678901234567890123456789"} (47 chars)
+    // With maxChars = 27: excess = 20, targetLen = max(0, 30 - 20 - 16) = 0 -> maxLen <= 3 branch
+    const tinyStringTrim = compactJsonPayload(
+      { k: 'A', s: '012345678901234567890123456789' },
+      { maxChars: 27, preserveKeys: ['k'], trimPriorityKeys: ['s'] },
+    );
+    assert.ok(tinyStringTrim.length <= 27);
+    const parsedTinyStr = JSON.parse(tinyStringTrim) as { k: string; s: string };
+    assert.equal(parsedTinyStr.k, 'A');
+    assert.equal(parsedTinyStr.s, '');
+
+    // Also exercise maxLen === 3 where value.slice(0, maxLen) returns non-empty prefix without '...'
+    // Base: {"k":"A","s":"012345678901234567890123456789"} (46 chars)
+    // For targetLen = 3: excess = 46 - 35 = 11 => targetLen = 30 - 11 - 16 = 3
+    const shortSliceTrim = compactJsonPayload(
+      { k: 'A', s: '012345678901234567890123456789' },
+      { maxChars: 35, preserveKeys: ['k'], trimPriorityKeys: ['s'] },
+    );
+    assert.ok(shortSliceTrim.length <= 35);
+    const parsedShortSlice = JSON.parse(shortSliceTrim) as { k: string; s: string };
+    assert.equal(parsedShortSlice.k, 'A');
+    assert.equal(parsedShortSlice.s, '012');
+
+    // 2. Plain-object string shrinking in trimFieldToBudget (array shrinking does nothing; string shrinking [240, 120, 48, 16] fits budget)
+    const nestedObjTrim = compactJsonPayload(
+      {
+        clubName: 'KVV Zelzate',
+        details: {
+          summary: 'S'.repeat(400),
+          tacticalNote: 'T'.repeat(400),
+          extra: {
+            deep: 'D'.repeat(400),
+          },
+        },
+      },
+      { maxChars: 200, preserveKeys: ['clubName'], trimPriorityKeys: ['details'] },
+    );
+    assert.ok(nestedObjTrim.length <= 200);
+    const parsedNestedObj = JSON.parse(nestedObjTrim) as {
+      clubName: string;
+      details: { summary: string; tacticalNote: string; extra: { deep: string } };
+    };
+    assert.equal(parsedNestedObj.clubName, 'KVV Zelzate');
+    assert.ok(parsedNestedObj.details.summary.length <= 48);
+    assert.ok(parsedNestedObj.details.summary.endsWith('...'));
+
+    // Also cover the case where even maxStr=16 in plain-object trimFieldToBudget is still over budget (returns null and falls through)
+    const nestedObjFallthrough = compactJsonPayload(
+      {
+        clubName: 'KVV Zelzate',
+        details: {
+          a: 'A'.repeat(100),
+          b: 'B'.repeat(100),
+          c: 'C'.repeat(100),
+          d: 'D'.repeat(100),
+          e: 'E'.repeat(100),
+        },
+      },
+      { maxChars: 60, preserveKeys: ['clubName'], trimPriorityKeys: ['details'] },
+    );
+    assert.ok(nestedObjFallthrough.length <= 60);
+    assert.deepEqual(JSON.parse(nestedObjFallthrough), { clubName: 'KVV Zelzate' });
+
+    // 3. Tiny-budget key deletion in buildMinimalFallback:
+    // Base '{"payloadTruncated":true}' is 25 chars.
+    // With maxChars = 40:
+    // - numeric key `veryLongNumericKeyName: 123456` exceeds 40 -> added then deleted (L294-296)
+    // - string key `q: '""""""""'` has remaining = 40 - 25 - 1 - 8 = 6 > 4, truncates to '"""...' whose escaped JSON exceeds 40 -> deleted (L301-303)
+    // - null key `n: null` fits (34 chars) -> kept
+    // - string key `anotherLongStringKey` now has remaining <= 4 -> skipped (L299)
+    const unshrinkablePreserved: Record<string, number> = {};
+    for (let i = 0; i < 20; i += 1) {
+      unshrinkablePreserved[`m${i}`] = i;
+    }
+    const fallbackTight = compactJsonPayload(
+      {
+        veryLongNumericKeyName: 123456,
+        q: '""""""""',
+        n: null,
+        anotherLongStringKey: 'hello world',
+        blob: unshrinkablePreserved,
+      },
+      {
+        maxChars: 40,
+        preserveKeys: ['veryLongNumericKeyName', 'q', 'n', 'anotherLongStringKey', 'blob'],
+      },
+    );
+    assert.ok(fallbackTight.length <= 40);
+    const parsedTight = JSON.parse(fallbackTight) as Record<string, unknown>;
+    assert.equal(parsedTight.payloadTruncated, true);
+    assert.equal(parsedTight.n, null);
+    assert.equal('veryLongNumericKeyName' in parsedTight, false);
+    assert.equal('q' in parsedTight, false);
+    assert.equal('anotherLongStringKey' in parsedTight, false);
+
+    // 4. getAtPath non-object intermediate, string trim exhaustion to targetLen=0, plain-object array shrink fit, and Pass 4 preserved shrink fit
+    // 4a. Non-object intermediate in dot-path + string field that cannot fit even when truncated to ''
+    const stringExhausted = compactJsonPayload(
+      {
+        clubName: 'KVV Zelzate',
+        match: 'not-an-object',
+        note: 'N'.repeat(120),
+        extra: 'E'.repeat(120),
+      },
+      {
+        maxChars: 50,
+        preserveKeys: ['clubName'],
+        trimPriorityKeys: ['match.timeline', 'note'],
+      },
+    );
+    assert.ok(stringExhausted.length <= 50);
+    assert.equal((JSON.parse(stringExhausted) as { clubName: string }).clubName, 'KVV Zelzate');
+
+    // 4b. Plain-object trimFieldToBudget fits via nested array shrinking ([6, 3, 1, 0])
+    const nestedArrayFit = compactJsonPayload(
+      {
+        clubName: 'KVV Zelzate',
+        section: {
+          items: Array.from({ length: 12 }, (_, i) => `item-${i}`),
+        },
+      },
+      {
+        maxChars: 95,
+        preserveKeys: ['clubName'],
+        trimPriorityKeys: ['section'],
+      },
+    );
+    assert.ok(nestedArrayFit.length <= 95);
+    const parsedNestedArr = JSON.parse(nestedArrayFit) as {
+      clubName: string;
+      section: { items: string[] };
+    };
+    assert.equal(parsedNestedArr.clubName, 'KVV Zelzate');
+    assert.ok(parsedNestedArr.section.items.length <= 6);
+
+    // 4c. Pass 4 shrinks preserved key's long string to fit budget without hitting buildMinimalFallback
+    const pass4Fit = compactJsonPayload(
+      {
+        clubName: 'KVV Zelzate',
+        preservedNotes: 'P'.repeat(400),
+      },
+      {
+        maxChars: 160,
+        preserveKeys: ['clubName', 'preservedNotes'],
+      },
+    );
+    assert.ok(pass4Fit.length <= 160);
+    const parsedPass4 = JSON.parse(pass4Fit) as { clubName: string; preservedNotes: string };
+    assert.equal(parsedPass4.clubName, 'KVV Zelzate');
+    assert.ok(parsedPass4.preservedNotes.endsWith('...'));
+    assert.equal('payloadTruncated' in parsedPass4, false);
+
+    // 4d. Undefined payload (safeStringify returns null), toJSON returning array (cloneToJsonObject non-object),
+    // prioritized array exhausting to empty (items.length <= 2 -> 0 -> return null), and Pass 2 fitting
+    const undefOut = compactJsonPayload(undefined, { maxChars: 60 });
+    assert.deepEqual(JSON.parse(undefOut), { payloadTruncated: true });
+
+    const toJsonArrOut = compactJsonPayload(
+      { toJSON: () => ['a'.repeat(80), 'b'.repeat(80)] },
+      { maxChars: 40 },
+    );
+    assert.ok(toJsonArrOut.length <= 40);
+    assert.doesNotThrow(() => JSON.parse(toJsonArrOut));
+
+    const arrExhausted = compactJsonPayload(
+      {
+        clubName: 'KVV Zelzate',
+        tags: ['one', 'two'],
+        longExtra: 'L'.repeat(300),
+      },
+      {
+        maxChars: 140,
+        preserveKeys: ['clubName'],
+        trimPriorityKeys: ['tags'],
+      },
+    );
+    assert.ok(arrExhausted.length <= 140);
+    const parsedArrExhausted = JSON.parse(arrExhausted) as {
+      clubName: string;
+      tags: string[];
+      longExtra: string;
+    };
+    assert.equal(parsedArrExhausted.clubName, 'KVV Zelzate');
+    assert.deepEqual(parsedArrExhausted.tags, []);
+  });
 });

@@ -332,3 +332,49 @@ test('GeminiService forwards trace context to PostHog observability and flushes 
   await service.shutdown();
   assert.equal(shutdownCalled, true);
 });
+
+test('R586: default createPlainClient, createPostHog, and createObservedGemini factories wire cleanly without network calls', async () => {
+  const originalFetch = globalThis.fetch;
+  const fetchUrls: string[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    fetchUrls.push(url);
+    return new Response(JSON.stringify({ candidates: [], models: [] }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }) as typeof fetch;
+
+  try {
+    // 1. Default createPlainClient (apiKey unset -> disabled observability)
+    const plainRuntime = createAiObservabilityRuntime({ apiKey: null });
+    assert.equal(plainRuntime.enabled, false);
+    const plainClient = plainRuntime.createGeminiClient('test-plain-gemini-key');
+    assert.equal(typeof plainClient.models.generateContent, 'function');
+    assert.equal(typeof plainClient.models.list, 'function');
+
+    await plainClient.models.generateContent({
+      model: 'gemini-3.5-flash-lite',
+      contents: 'offline ping',
+    });
+    await plainClient.models.list?.();
+    await plainRuntime.shutdown();
+
+    // 2. Default createPostHog + createObservedGemini (apiKey set, no mock deps)
+    const observedRuntime = createAiObservabilityRuntime({
+      apiKey: 'phc_default_factory_test_key',
+      host: 'https://eu.i.posthog.com',
+    });
+    assert.equal(observedRuntime.enabled, true);
+    assert.equal(observedRuntime.privacyMode, true);
+    const observedClient = observedRuntime.createGeminiClient('test-observed-gemini-key');
+    assert.equal(typeof observedClient.models.generateContent, 'function');
+    assert.equal(typeof observedClient.models.list, 'function');
+
+    // Shut down immediately so PostHog flush timers are cleared and Node exits cleanly
+    await observedRuntime.shutdown();
+    assert.ok(fetchUrls.length >= 2, 'Expected stubbed fetch to intercept Gemini calls');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
