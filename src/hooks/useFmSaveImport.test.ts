@@ -1707,3 +1707,197 @@ test('R627: useFmSaveImport evicts rejected fmSaveImportRuntime load and succeed
   assert.equal(loadAttempts, 2);
   assert.equal(hydratedClubName, 'Chelsea');
 });
+
+test('R631: fmSaveImportRuntime defers sync metrics until confirmPartialRecovery, clears stale metadata on supersede/restore, and respects opt-out and ?share=', async () => {
+  const { initTelemetry, resetTelemetryStateForTests } = await import('../utils/telemetry.ts');
+  const { resetUsageSignalStateForTests, setUsageSignalsEnabled, takeQueuedUsageSignals } =
+    await import('../utils/usageSignals.ts');
+  const { resetReturnSignalsStateForTests, RETURN_SIGNAL_STORAGE_KEY } =
+    await import('../utils/returnSignals.ts');
+  const { FM27_BUILD_MEMORY_STORAGE_KEY } = await import('../utils/fm27BuildMemory.ts');
+
+  const originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const store = new Map<string, string>();
+  const fakeStorage = {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      store.set(key, value);
+    },
+    removeItem: (key: string) => {
+      store.delete(key);
+    },
+  };
+  Reflect.deleteProperty(globalThis, 'window');
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: fakeStorage,
+    configurable: true,
+    writable: true,
+  });
+
+  const posthogEvents: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+  resetUsageSignalStateForTests();
+  resetTelemetryStateForTests();
+  resetReturnSignalsStateForTests();
+  setUsageSignalsEnabled(true, fakeStorage);
+
+  try {
+    await initTelemetry(
+      { posthogKey: 'phc_r631_save_import_runtime' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            posthogEvents.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    const { controller } = makeHarness();
+
+    const basePartial = makeDecodedPayload('Partial Club', 'Trialist One', '14/03/2027');
+    const partialPayload = {
+      ...basePartial,
+      meta: {
+        ...basePartial.meta,
+        patchCompatibility: {
+          detectedBuild: '27.2.1',
+          layoutStatus: 'verified',
+          layoutBase: null,
+          sections: [],
+        },
+      },
+      partialCheckpoint: true,
+      checkpointStage: 'stage_1_squad',
+    } as unknown as DecodedFmSavePayload;
+
+    // 1. Apply partial recovery -> Restore emits partial_recovery_resolved('restored') with zero fm_save_imported / save_sync_count
+    await controller.applyDecodedSave(partialPayload, {
+      isInterimCheckpoint: true,
+      isPartialRecovery: true,
+      deferredTelemetry: {
+        transport: 'phone',
+        warningCount: 2,
+        isCacheHit: false,
+        fromDemo: false,
+        decoded: partialPayload,
+      },
+    });
+    assert.equal(controller.rollbackInterimSave('restore'), true);
+    assert.deepEqual(posthogEvents, [
+      { event: 'partial_recovery_resolved', properties: { outcome: 'restored' } },
+    ]);
+    assert.equal(store.get(RETURN_SIGNAL_STORAGE_KEY) ?? null, null);
+    assert.equal(store.get(FM27_BUILD_MEMORY_STORAGE_KEY) ?? null, null);
+
+    // 2. Apply partial recovery -> Confirm emits fm_save_imported once, increments save_sync_count once, records build memory, and emits confirmed
+    posthogEvents.length = 0;
+    takeQueuedUsageSignals();
+    await controller.applyDecodedSave(partialPayload, {
+      isInterimCheckpoint: true,
+      isPartialRecovery: true,
+      deferredTelemetry: {
+        transport: 'server',
+        warningCount: 3,
+        isCacheHit: false,
+        fromDemo: true,
+        decoded: partialPayload,
+      },
+    });
+    assert.equal(controller.confirmPartialRecovery(), true);
+
+    assert.deepEqual(posthogEvents, [
+      {
+        event: 'fm_save_imported',
+        properties: {
+          transport: 'server',
+          warning_count: 3,
+          is_repeat_sync: false,
+          is_cache_hit: false,
+          from_demo: true,
+        },
+      },
+      { event: 'partial_recovery_resolved', properties: { outcome: 'confirmed' } },
+    ]);
+    assert.match(store.get(RETURN_SIGNAL_STORAGE_KEY) ?? '', /\|1$/);
+    assert.ok(store.get(FM27_BUILD_MEMORY_STORAGE_KEY));
+    assert.equal(
+      takeQueuedUsageSignals().filter(
+        (s) => s.name === 'feature_open' && s.feature === 'save_import',
+      ).length,
+      1,
+    );
+
+    // 3. Superseding partial preview with a full import clears stale deferred metadata
+    posthogEvents.length = 0;
+    await controller.applyDecodedSave(partialPayload, {
+      isInterimCheckpoint: true,
+      isPartialRecovery: true,
+      deferredTelemetry: {
+        transport: 'phone',
+        warningCount: 1,
+        isCacheHit: false,
+        fromDemo: false,
+        decoded: partialPayload,
+      },
+    });
+    const fullPayload = makeDecodedPayload('Full Club', 'Star Striker', '15/03/2027');
+    await controller.applyDecodedSave(fullPayload);
+    assert.equal(controller.confirmPartialRecovery(), false);
+    assert.equal(posthogEvents.length, 0);
+
+    // 4. Privacy opt-out and ?share= emit zero events and write zero return-signal keys on confirm/restore
+    store.delete(RETURN_SIGNAL_STORAGE_KEY);
+    setUsageSignalsEnabled(false, fakeStorage);
+    await controller.applyDecodedSave(partialPayload, {
+      isInterimCheckpoint: true,
+      isPartialRecovery: true,
+      deferredTelemetry: {
+        transport: 'phone',
+        warningCount: 0,
+        isCacheHit: false,
+        fromDemo: false,
+        decoded: partialPayload,
+      },
+    });
+    assert.equal(controller.confirmPartialRecovery(), true);
+    assert.equal(posthogEvents.length, 0);
+    assert.equal(store.get(RETURN_SIGNAL_STORAGE_KEY) ?? null, null);
+
+    setUsageSignalsEnabled(true, fakeStorage);
+    Object.defineProperty(globalThis, 'window', {
+      value: { location: { search: '?share=v1.eyJ2IjoxfQ' } },
+      configurable: true,
+      writable: true,
+    });
+    await controller.applyDecodedSave(partialPayload, {
+      isInterimCheckpoint: true,
+      isPartialRecovery: true,
+      deferredTelemetry: {
+        transport: 'phone',
+        warningCount: 0,
+        isCacheHit: false,
+        fromDemo: false,
+        decoded: partialPayload,
+      },
+    });
+    assert.equal(controller.rollbackInterimSave('restore'), true);
+    assert.equal(posthogEvents.length, 0);
+    assert.equal(store.get(RETURN_SIGNAL_STORAGE_KEY) ?? null, null);
+  } finally {
+    resetReturnSignalsStateForTests();
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    if (originalWindow) {
+      Object.defineProperty(globalThis, 'window', originalWindow);
+    } else {
+      Reflect.deleteProperty(globalThis, 'window');
+    }
+    if (originalLocalStorage) {
+      Object.defineProperty(globalThis, 'localStorage', originalLocalStorage);
+    } else {
+      Reflect.deleteProperty(globalThis, 'localStorage');
+    }
+  }
+});

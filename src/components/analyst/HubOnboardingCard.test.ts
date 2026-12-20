@@ -95,7 +95,8 @@ test('R297/R438: onboarding, finances, and quick_sync click handlers do not emit
     workspaceSrc,
     /const handleWelcomeImportClick = \(\) =>\s*openImportPicker\('onboarding',/,
   );
-  assert.match(appSrc, /externalFmFileEntryPoint=\{[\s\S]{0,120}'quick_sync'/);
+  assert.match(appSrc, /entryPoint:\s*'quick_sync'/);
+  assert.match(appSrc, /externalFmFileEntryPoint=\{[\s\S]{0,180}externalFmFileRequest\.entryPoint/);
 });
 
 test('R306: HubOnboardingCard renders Try Sample Club CTA, Download Starter CSV Template link, and no Ctrl+P/Cmd+P', () => {

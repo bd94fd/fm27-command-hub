@@ -9,6 +9,7 @@ import type { DecodedFmSavePayload, HydratedSaveState } from '../utils/fmSaveHyd
 import { createLazyModuleLoader } from '../utils/lazyModuleCache';
 import type {
   ApplyDecodedSaveOptions,
+  DeferredFmSaveTelemetry,
   FmSaveImport,
   FmSaveImportControllerOverrides,
   FmSaveImportDeps,
@@ -19,6 +20,7 @@ import type {
 
 export type {
   ApplyDecodedSaveOptions,
+  DeferredFmSaveTelemetry,
   FmSaveImport,
   FmSaveImportControllerOverrides,
   FmSaveImportDeps,
@@ -103,6 +105,10 @@ export function useFmSaveImport(
   );
 
   const resetImportBaseline = useCallback(() => {
+    if (controllerRef.current) {
+      controllerRef.current.resetImportBaseline();
+      return;
+    }
     importEpochRef.current += 1;
     preSyncBaselineRef.current = null;
     depsRef.current.onRecoveryPreviewChange?.(null);

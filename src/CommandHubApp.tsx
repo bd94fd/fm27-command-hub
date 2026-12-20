@@ -51,6 +51,7 @@ import { useLiveGovernance } from './hooks/useLiveGovernance';
 import { useClearAllData } from './hooks/useClearAllData';
 import { useSavePersistence, type CrossTabConflict } from './hooks/useSavePersistence';
 import { useFmSaveImport, type PartialRecoveryPreview } from './hooks/useFmSaveImport';
+import type { ExternalFmFileRequest } from './hooks/useFmFileIngest';
 import { useSaveLibrary } from './hooks/useSaveLibrary';
 import { useCampaignState } from './hooks/useCampaignState';
 import type { RestorePersistedCampaignOptions } from './utils/campaignState';
@@ -409,7 +410,10 @@ export function CommandHubApp({
     Boolean(getBackgroundSyncStatus()),
   );
   const [workspaceBusy, setWorkspaceBusy] = useState<boolean>(false);
-  const [quickPickedFmFile, setQuickPickedFmFile] = useState<File | null>(null);
+  const [externalFmFileRequest, setExternalFmFileRequest] = useState<ExternalFmFileRequest | null>(
+    null,
+  );
+  const pendingQuickPickRetryRef = useRef<boolean>(false);
   const pwa = usePwaLifecycle({
     isBusy: workspaceBusy || isBackgroundSyncActive,
   });
@@ -904,11 +908,20 @@ export function CommandHubApp({
 
   const handleRetryPartialRecovery = () => {
     const file = recoveryPreview?.file ?? null;
+    captureEvent('partial_recovery_resolved', { outcome: 'retried' });
     setMobileHomeOpen(false);
     selectTab('sync', 'analyst');
     if (file) {
-      setQuickPickedFmFile(file);
+      pendingQuickPickRetryRef.current = false;
+      setExternalFmFileRequest({
+        file,
+        entryPoint: 'partial_recovery_retry',
+        fastSyncOverride: false,
+        forceRefresh: true,
+        isRetry: true,
+      });
     } else {
+      pendingQuickPickRetryRef.current = true;
       quickFmFileInputRef.current?.click();
     }
   };
@@ -1134,12 +1147,28 @@ export function CommandHubApp({
       if (!picked) return;
       setMobileHomeOpen(false);
       selectTab('sync', 'analyst');
-      setQuickPickedFmFile(picked);
+      const isPartialRetry = pendingQuickPickRetryRef.current;
+      pendingQuickPickRetryRef.current = false;
+      setExternalFmFileRequest(
+        isPartialRetry
+          ? {
+              file: picked,
+              entryPoint: 'partial_recovery_retry',
+              fastSyncOverride: false,
+              forceRefresh: true,
+              isRetry: true,
+            }
+          : {
+              file: picked,
+              entryPoint: 'quick_sync',
+            },
+      );
     },
     [selectTab, setMobileHomeOpen],
   );
 
   const handleMobileQuickSyncClick = useCallback(() => {
+    pendingQuickPickRetryRef.current = false;
     if (getBackgroundSyncStatus()) {
       setMobileHomeOpen(false);
       selectTab('sync', 'analyst');
@@ -1338,12 +1367,12 @@ export function CommandHubApp({
   const handleOpenShare = useCallback(() => openTrackedShare('squad'), [openTrackedShare]);
   const handleDismissStorageWarning = useCallback(() => setStorageWarningOpen(false), []);
   const handleClearExternalFmFile = useCallback(() => {
-    if (quickPickedFmFile) {
-      setQuickPickedFmFile(null);
+    if (externalFmFileRequest) {
+      setExternalFmFileRequest(null);
     } else {
       pwa.clearLaunchedFmFile();
     }
-  }, [pwa, quickPickedFmFile]);
+  }, [externalFmFileRequest, pwa]);
   const handleCloseFindSimilar = useCallback(
     () => setFindSimilarPlayer(null),
     [setFindSimilarPlayer],
@@ -1520,10 +1549,15 @@ export function CommandHubApp({
                 snapshotResetNonce={snapshotResetNonce}
                 pendingAnalystPrompt={pendingAnalystPrompt}
                 pendingAnalystPromptSource={pendingAnalystPromptSource}
-                externalFmFile={quickPickedFmFile ?? pwa.launchedFmFile}
+                externalFmFile={externalFmFileRequest?.file ?? pwa.launchedFmFile}
                 externalFmFileEntryPoint={
-                  quickPickedFmFile ? 'quick_sync' : pwa.launchedFmFile ? 'pwa_launch' : undefined
+                  externalFmFileRequest
+                    ? externalFmFileRequest.entryPoint
+                    : pwa.launchedFmFile
+                      ? 'pwa_launch'
+                      : undefined
                 }
+                externalFmFileOptions={externalFmFileRequest ?? undefined}
                 getLatestJourneyReportAsync={getLatestJourneyReportAsync}
                 onSelectTab={handleSelectTab}
                 onOpenHome={handleOpenMobileHome}

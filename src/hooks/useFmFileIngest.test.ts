@@ -3347,3 +3347,260 @@ test('R625: offline server-route retry and non-.fm quick-pick exit early without
     'unsupported quick-pick file must not roll back an active partial recovery preview',
   );
 });
+
+test('R631: partial recovery preview skips fm_save_imported, save_sync_count, trackFeatureOpen, and recordFm27BuildRun, passes deferredTelemetry, and emits partial_recovery_previewed', async () => {
+  const originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const store = new Map<string, string>();
+  const fakeStorage: UsageStorage = {
+    getItem: (key) => store.get(key) ?? null,
+    setItem: (key, value) => {
+      store.set(key, value);
+    },
+    removeItem: (key) => {
+      store.delete(key);
+    },
+  };
+  Reflect.deleteProperty(globalThis, 'window');
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: fakeStorage,
+    configurable: true,
+    writable: true,
+  });
+
+  const posthogEvents: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+  resetUsageSignalStateForTests();
+  resetTelemetryStateForTests();
+  resetReturnSignalsStateForTests();
+  setUsageSignalsEnabled(true, fakeStorage);
+
+  try {
+    await initTelemetry(
+      { posthogKey: 'phc_r631_ingest_partial' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            posthogEvents.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    const { createUploadController } = await import('../services/fmSaveReader.ts');
+    const partialPayload = {
+      partialCheckpoint: true,
+      checkpointStage: 'stage_1_squad',
+      meta: {
+        game: 'FM27',
+        build: '27.2.1',
+        knownBuild: true,
+        saveName: 'partial.fm',
+        gameDateIso: '2027-03-14',
+        gameDateDmy: '14/03/2027',
+        clubUid: 101,
+        clubName: 'Partial FC',
+        managerName: 'Coach',
+        balance: 1_000_000,
+        fmsaveVersion: '0.21.0',
+        fastSync: true,
+      },
+      players: [
+        {
+          uid: 1,
+          name: 'Test Player',
+          position: 'ST',
+          age: 24,
+          nationality: 'Belgium',
+          attributes: { finishing: 14 },
+        },
+      ],
+      staff: [],
+      playedMatches: [],
+      upcomingFixtures: [],
+      tactics: [],
+      activeInjuries: [],
+      mentoring: [],
+      shortlists: [],
+      recruitmentTargets: [],
+      extractionWarnings: ['Stopped at stage 1'],
+    } as unknown as DecodedFmSavePayload;
+
+    let buildRunCalls = 0;
+    const appliedOptions: Array<Record<string, unknown> | undefined> = [];
+    const decodeCalls: Array<{ fastSync?: boolean; forceBrowserWorker?: boolean }> = [];
+    const captured = { errors: [] as Array<string | null>, offline: [] as Array<File | null> };
+    const ingest = useFmFileIngest(
+      makeOptions(captured, {
+        decodeTarget: 'local',
+        fastSync: true,
+        isDemoMode: true,
+        onApplyDecodedFmSave: async (decoded, opts) => {
+          appliedOptions.push(opts as Record<string, unknown> | undefined);
+          return {
+            decodedPayload: decoded,
+            updatedSquad: [],
+            updatedStaff: [],
+            updatedMatches: [],
+            saveDateLabel: '14/03/2027',
+          } as never;
+        },
+        deps: {
+          fmSaveReader: {
+            warmBrowserDecoder: () => {},
+            cancelFmSaveDecode: () => {},
+            createUploadController,
+            decodeFmSaveFile: async (_file, _onProgress, opts) => {
+              const decodeOpts = typeof opts === 'object' && opts !== null ? opts : undefined;
+              decodeCalls.push({
+                fastSync: decodeOpts?.fastSync,
+                forceBrowserWorker: decodeOpts?.forceBrowserWorker,
+              });
+              return partialPayload;
+            },
+          },
+          saveFileFingerprint: {
+            computeSaveFileFingerprint: async () => 'fp-partial-r631',
+          },
+          saveCache: {
+            getCachedDecodedSavePayload: async () => null,
+            putCachedDecodedSavePayload: async () => true,
+          },
+          fm27BuildMemory: {
+            recordFm27BuildRun: () => {
+              buildRunCalls += 1;
+              return null as never;
+            },
+          },
+        },
+      }),
+    );
+
+    const saveFile = makeFile('partial_preview.fm');
+    await ingest([saveFile], { entryPoint: 'quick_sync' });
+
+    assert.equal(buildRunCalls, 0, 'recordFm27BuildRun must be skipped during partial preview');
+    assert.equal(
+      takeQueuedUsageSignals().filter(
+        (s) => s.name === 'feature_open' && s.feature === 'save_import',
+      ).length,
+      0,
+      'trackFeatureOpen(save_import) must be skipped during partial preview',
+    );
+    assert.equal(
+      store.get(RETURN_SIGNAL_STORAGE_KEY) ?? null,
+      null,
+      'save_sync_count in localStorage must not be incremented during partial preview',
+    );
+    assert.equal(
+      posthogEvents.some((e) => e.event === 'fm_save_imported'),
+      false,
+      'fm_save_imported must not emit during partial preview',
+    );
+    assert.ok(
+      posthogEvents.some((e) => e.event === 'partial_recovery_previewed'),
+      'partial_recovery_previewed must emit during partial preview',
+    );
+    assert.deepEqual(appliedOptions[0]?.deferredTelemetry, {
+      transport: 'phone',
+      warningCount: 1,
+      isCacheHit: false,
+      fromDemo: true,
+      decoded: partialPayload,
+    });
+
+    // Retry full decode overrides Fast Sync (false), bypasses cache, and logs partial_recovery_retry + is_retry: true
+    const fullPayload = {
+      ...partialPayload,
+      partialCheckpoint: false,
+      checkpointStage: undefined,
+      meta: { ...partialPayload.meta, clubName: 'Full FC', fastSync: false },
+      extractionWarnings: [],
+    } as unknown as DecodedFmSavePayload;
+    let cacheLookupCount = 0;
+    const retryIngest = useFmFileIngest(
+      makeOptions(captured, {
+        decodeTarget: 'local',
+        fastSync: true,
+        isDemoMode: false,
+        onApplyDecodedFmSave: async (decoded) =>
+          ({
+            decodedPayload: decoded,
+            updatedSquad: [],
+            updatedStaff: [],
+            updatedMatches: [],
+            saveDateLabel: '14/03/2027',
+          }) as never,
+        deps: {
+          fmSaveReader: {
+            warmBrowserDecoder: () => {},
+            cancelFmSaveDecode: () => {},
+            createUploadController,
+            decodeFmSaveFile: async (_file, _onProgress, opts) => {
+              const decodeOpts = typeof opts === 'object' && opts !== null ? opts : undefined;
+              decodeCalls.push({
+                fastSync: decodeOpts?.fastSync,
+                forceBrowserWorker: decodeOpts?.forceBrowserWorker,
+              });
+              return fullPayload;
+            },
+          },
+          saveFileFingerprint: {
+            computeSaveFileFingerprint: async () => 'fp-partial-r631',
+          },
+          saveCache: {
+            getCachedDecodedSavePayload: async () => {
+              cacheLookupCount += 1;
+              return null;
+            },
+            putCachedDecodedSavePayload: async () => true,
+          },
+          fm27BuildMemory: {
+            recordFm27BuildRun: () => {
+              buildRunCalls += 1;
+              return null as never;
+            },
+          },
+        },
+      }),
+    );
+
+    await retryIngest([saveFile], {
+      entryPoint: 'partial_recovery_retry',
+      fastSyncOverride: false,
+      forceRefresh: true,
+      isRetry: true,
+    });
+
+    assert.equal(cacheLookupCount, 0, 'forceRefresh retry must bypass cached decode lookup');
+    assert.equal(
+      decodeCalls.at(-1)?.fastSync,
+      false,
+      'fastSyncOverride: false must disable Fast Sync',
+    );
+    assert.equal(buildRunCalls, 1, 'successful full decode must call recordFm27BuildRun once');
+    const retryImportStarted = posthogEvents.filter((e) => e.event === 'import_started').at(-1);
+    assert.deepEqual(retryImportStarted?.properties, {
+      entry_point: 'partial_recovery_retry',
+      file_kind: 'fm_save',
+      is_retry: true,
+    });
+    const importedEvents = posthogEvents.filter((e) => e.event === 'fm_save_imported');
+    assert.equal(importedEvents.length, 1);
+    assert.equal(importedEvents[0].properties?.is_repeat_sync, false);
+  } finally {
+    resetReturnSignalsStateForTests();
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    if (originalWindow) {
+      Object.defineProperty(globalThis, 'window', originalWindow);
+    } else {
+      Reflect.deleteProperty(globalThis, 'window');
+    }
+    if (originalLocalStorage) {
+      Object.defineProperty(globalThis, 'localStorage', originalLocalStorage);
+    } else {
+      Reflect.deleteProperty(globalThis, 'localStorage');
+    }
+  }
+});

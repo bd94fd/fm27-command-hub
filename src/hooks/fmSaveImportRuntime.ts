@@ -11,7 +11,10 @@ import { isPartialDecodedCheckpoint } from '../utils/saveCachePredicates';
 import { buildSaveHistoryPointDraft } from '../utils/saveHistoryPoint';
 import { finishSaveLoadBenchmark, markSaveLoadStage } from '../utils/saveLoadBenchmark';
 import { emitFeedback, emitStorageQuotaWarning } from '../utils/feedbackBus';
+import { recordFm27BuildRun } from '../utils/fm27BuildMemory';
+import { trackFmSaveImported } from '../utils/returnSignals';
 import { captureEvent, reportWorkflowFailure } from '../utils/telemetry';
+import { trackFeatureOpen } from '../utils/usageSignals';
 import type { BackgroundSyncStatus } from '../components/shell/backgroundSync';
 import type { DecodedFmSavePayload, HydratedSaveState } from '../utils/fmSaveHydrator';
 
@@ -76,6 +79,14 @@ export interface PartialRecoveryPreview {
   previousClubName: string | null;
 }
 
+export interface DeferredFmSaveTelemetry {
+  transport: 'phone' | 'server';
+  warningCount: number;
+  isCacheHit: boolean;
+  fromDemo: boolean;
+  decoded: DecodedFmSavePayload;
+}
+
 export interface ApplyDecodedSaveOptions {
   isInterimCheckpoint?: boolean;
   isPartialRecovery?: boolean;
@@ -83,6 +94,7 @@ export interface ApplyDecodedSaveOptions {
   saveLibraryKey?: string;
   sourceFile?: File;
   benchmarkId?: string;
+  deferredTelemetry?: DeferredFmSaveTelemetry;
 }
 
 export interface FmSaveImport {
@@ -160,9 +172,12 @@ export function createFmSaveImportController(
     d.setBackgroundSyncStatus(null);
   };
 
+  let pendingDeferredTelemetry: DeferredFmSaveTelemetry | null = null;
+
   const resetImportBaseline = () => {
     importEpochRef.current += 1;
     preSyncBaselineRef.current = null;
+    pendingDeferredTelemetry = null;
     depsRef.current.onRecoveryPreviewChange?.(null);
   };
 
@@ -170,13 +185,18 @@ export function createFmSaveImportController(
     importEpochRef.current += 1;
     const baseline = preSyncBaselineRef.current;
     if (!baseline) {
+      pendingDeferredTelemetry = null;
       return false;
     }
     preSyncBaselineRef.current = null;
+    pendingDeferredTelemetry = null;
     const d = depsRef.current;
     restoreSnapshotFields(d, baseline);
     clearSyncUi(d);
     d.resumeAutosave?.();
+    if (reason === 'restore') {
+      captureEvent('partial_recovery_resolved', { outcome: 'restored' });
+    }
 
     const hadPreviousClub = baseline.players.length > 0 || baseline.hydratedFmSave !== null;
     const prefix = reason === 'error' ? 'Import failed' : 'Import cancelled';
@@ -195,9 +215,12 @@ export function createFmSaveImportController(
   const confirmPartialRecovery = (): boolean => {
     importEpochRef.current += 1;
     if (!preSyncBaselineRef.current) {
+      pendingDeferredTelemetry = null;
       return false;
     }
     preSyncBaselineRef.current = null;
+    const deferred = pendingDeferredTelemetry;
+    pendingDeferredTelemetry = null;
     const d = depsRef.current;
     d.cancelPendingRestore?.();
     const kept = d.isDemoMode ? capturePreSyncBaseline(d) : null;
@@ -209,6 +232,19 @@ export function createFmSaveImportController(
     }
     clearSyncUi(d);
     d.resumeAutosave?.({ flush: true });
+    if (deferred) {
+      recordFm27BuildRun(deferred.decoded);
+      trackFeatureOpen('save_import', {
+        transport: deferred.transport,
+      });
+      trackFmSaveImported({
+        transport: deferred.transport,
+        warningCount: deferred.warningCount,
+        isCacheHit: deferred.isCacheHit,
+        fromDemo: deferred.fromDemo,
+      });
+    }
+    captureEvent('partial_recovery_resolved', { outcome: 'confirmed' });
     d.showGlobalToast(
       `Kept ${d.hydratedFmSave?.decodedPayload?.meta?.clubName || 'Club'} — autosave resumed.`,
     );
@@ -468,6 +504,7 @@ export function createFmSaveImportController(
 
     const clubName = decoded.meta.clubName || 'Club';
     if (isPartialRecovery) {
+      pendingDeferredTelemetry = options?.deferredTelemetry ?? null;
       d.setBackgroundSyncStatus(null);
       d.onRecoveryPreviewChange?.({
         checkpointStage: decoded.checkpointStage || 'partial',
@@ -479,16 +516,19 @@ export function createFmSaveImportController(
       });
       d.showGlobalToast(`Partial ${clubName} preview — autosave paused.`);
     } else if (isInterim) {
+      pendingDeferredTelemetry = null;
       d.onRecoveryPreviewChange?.(null);
       d.showGlobalToast(
         `${clubName} squad, staff & tactics ready — finishing fixtures & stats in background…`,
       );
     } else if (options?.isLibrarySwitch) {
+      pendingDeferredTelemetry = null;
       clearSyncUi(d);
       d.showGlobalToast(
         `Switched to ${clubName} (${hydrated.updatedSquad.length} players · ${hydrated.saveDateLabel})`,
       );
     } else {
+      pendingDeferredTelemetry = null;
       clearSyncUi(d);
       d.showGlobalToast(
         `Synced ${clubName} (${hydrated.updatedSquad.length} players · ${hydrated.saveDateLabel})`,
