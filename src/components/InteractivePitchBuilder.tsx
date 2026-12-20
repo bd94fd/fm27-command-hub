@@ -901,6 +901,12 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
 
   const slotEditorRef = useRef<HTMLDivElement | null>(null);
   const pitchCanvasRef = useRef<HTMLDivElement | null>(null);
+  const [showMobileTeamInstructions, setShowMobileTeamInstructions] = useState(false);
+  const [showMobileSlotEditor, setShowMobileSlotEditor] = useState(false);
+  const [showMobileDiagnostics, setShowMobileDiagnostics] = useState(false);
+  const mobileTeamInstructionsId = useId();
+  const mobileSlotEditorId = useId();
+  const mobileDiagnosticsId = useId();
   const [isCompactPitch, setIsCompactPitch] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth < 640 : false,
   );
@@ -2749,12 +2755,19 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                 : undefined
             }
             onOpenCover={() => setShowCoverSheet(true)}
-            onJumpToEditor={() =>
-              slotEditorRef.current?.scrollIntoView({
-                behavior: 'smooth',
-                block: 'start',
-              })
-            }
+            onJumpToEditor={() => {
+              setShowMobileSlotEditor(true);
+              const scroll = () =>
+                slotEditorRef.current?.scrollIntoView({
+                  behavior: 'smooth',
+                  block: 'start',
+                });
+              if (typeof requestAnimationFrame === 'function') {
+                requestAnimationFrame(scroll);
+              } else {
+                scroll();
+              }
+            }}
           />
 
           <PitchPositionCoverSheet
@@ -2913,251 +2926,376 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
           </div>
 
           {/* Editable Preset Team Instructions Card (or Read-Only Save Tactic Instructions) */}
-          <PresetTeamInstructionsEditor
-            presetName={activePreset?.name ?? 'Home'}
-            mentality={effectiveMentality}
-            teamInstructions={effectiveTeamInstructions}
-            readOnly={isSaveModeInstructions}
-            canLoadFromSave={Boolean(savedTacticInstructions)}
-            saveTacticLabel={activeSavedTactic?.name || undefined}
-            onChangeMentality={(mentality) => handleUpdateActivePresetInstructions({ mentality })}
-            onChangeTeamInstructions={(teamInstructions) =>
-              handleUpdateActivePresetInstructions({ teamInstructions })
-            }
-            onCopyToPreset={handleCopySaveToPreset}
-            onLoadFromSave={handleLoadInstructionsFromSave}
-            onResetDefaults={handleResetPresetInstructions}
-          />
+          <div className="space-y-2 md:space-y-0">
+            {(() => {
+              const activeInstructionCount =
+                (effectiveTeamInstructions?.inPossession?.length ?? 0) +
+                (effectiveTeamInstructions?.inTransition?.length ?? 0) +
+                (effectiveTeamInstructions?.outOfPossession?.length ?? 0);
+              return (
+                <DisclosureButton
+                  expanded={showMobileTeamInstructions}
+                  controlsId={mobileTeamInstructionsId}
+                  onClick={() => setShowMobileTeamInstructions((prev) => !prev)}
+                  className="md:hidden w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-left flex items-center justify-between gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors"
+                >
+                  <div className="min-w-0 flex-1 flex items-center gap-2.5">
+                    <SlidersHorizontal
+                      className="w-4 h-4 text-emerald-500 shrink-0"
+                      aria-hidden="true"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                        Team Instructions · {activePreset?.name ?? 'Home'}
+                      </div>
+                      <div className="type-meta text-slate-600 dark:text-slate-400 truncate">
+                        {effectiveMentality || 'Balanced'}
+                        {activeInstructionCount > 0
+                          ? ` · ${activeInstructionCount} active`
+                          : ' · Tap to edit'}
+                      </div>
+                    </div>
+                  </div>
+                  <span className="shrink-0 inline-flex items-center gap-1 type-meta font-semibold text-emerald-700 dark:text-emerald-300">
+                    <span>{showMobileTeamInstructions ? 'Hide' : 'Edit'}</span>
+                    {showMobileTeamInstructions ? (
+                      <ChevronUp className="w-4 h-4" aria-hidden="true" />
+                    ) : (
+                      <ChevronDown className="w-4 h-4" aria-hidden="true" />
+                    )}
+                  </span>
+                </DisclosureButton>
+              );
+            })()}
+            <div
+              id={mobileTeamInstructionsId}
+              className={showMobileTeamInstructions ? 'block' : 'hidden md:block'}
+            >
+              <PresetTeamInstructionsEditor
+                presetName={activePreset?.name ?? 'Home'}
+                mentality={effectiveMentality}
+                teamInstructions={effectiveTeamInstructions}
+                readOnly={isSaveModeInstructions}
+                canLoadFromSave={Boolean(savedTacticInstructions)}
+                saveTacticLabel={activeSavedTactic?.name || undefined}
+                onChangeMentality={(mentality) =>
+                  handleUpdateActivePresetInstructions({ mentality })
+                }
+                onChangeTeamInstructions={(teamInstructions) =>
+                  handleUpdateActivePresetInstructions({ teamInstructions })
+                }
+                onCopyToPreset={handleCopySaveToPreset}
+                onLoadFromSave={handleLoadInstructionsFromSave}
+                onResetDefaults={handleResetPresetInstructions}
+              />
+            </div>
+          </div>
         </div>
 
         {/* Slot Role & Player Editor */}
-        <div ref={slotEditorRef} className="lg:col-span-5 space-y-4 scroll-mt-20">
+        <div ref={slotEditorRef} className="lg:col-span-5 space-y-2 md:space-y-4 scroll-mt-20">
           {selectedSlot && (
-            <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <span className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                    SLOT: {selectedSlot.label} ({selectedSlot.positionGroup})
-                  </span>
-                  <SectionHeading
-                    level={2}
-                    scale="section"
-                    className="text-slate-900 dark:text-slate-100"
-                  >
-                    {selectedSlot.player ? selectedSlot.player.name : 'Unassigned Slot'}
-                  </SectionHeading>
-                  {selectedSlot.player &&
-                    (() => {
-                      const dur = computeDurabilityProfile(selectedSlot.player);
-                      return (
-                        <div className="type-meta font-mono text-slate-500 dark:text-slate-400 mt-0.5">
-                          {dur.label} · {dur.summary}
-                        </div>
-                      );
-                    })()}
+            <div className="space-y-2 md:space-y-0">
+              <DisclosureButton
+                expanded={showMobileSlotEditor}
+                controlsId={mobileSlotEditorId}
+                onClick={() => setShowMobileSlotEditor((prev) => !prev)}
+                className="md:hidden w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-left flex items-center justify-between gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors"
+              >
+                <div className="min-w-0 flex-1 flex items-center gap-2.5">
+                  <Pencil className="w-4 h-4 text-sky-500 shrink-0" aria-hidden="true" />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                      Edit Slot: {selectedSlot.label} ·{' '}
+                      {selectedSlot.player ? selectedSlot.player.name : 'Unassigned'}
+                    </div>
+                    <div className="type-meta text-slate-600 dark:text-slate-400 truncate">
+                      {selectedSlot.player ? `Fit ${selectedSlot.combinedFitPct}% · ` : ''}
+                      Change player or IP / OOP role
+                    </div>
+                  </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {selectedSlot.player && onSelectPlayer && (
+                <span className="shrink-0 inline-flex items-center gap-1 type-meta font-semibold text-emerald-700 dark:text-emerald-300">
+                  <span>{showMobileSlotEditor ? 'Hide' : 'Edit'}</span>
+                  {showMobileSlotEditor ? (
+                    <ChevronUp className="w-4 h-4" aria-hidden="true" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4" aria-hidden="true" />
+                  )}
+                </span>
+              </DisclosureButton>
+              <div
+                id={mobileSlotEditorId}
+                className={`${showMobileSlotEditor ? 'block' : 'hidden md:block'} p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3`}
+              >
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                      SLOT: {selectedSlot.label} ({selectedSlot.positionGroup})
+                    </span>
+                    <SectionHeading
+                      level={2}
+                      scale="section"
+                      className="text-slate-900 dark:text-slate-100"
+                    >
+                      {selectedSlot.player ? selectedSlot.player.name : 'Unassigned Slot'}
+                    </SectionHeading>
+                    {selectedSlot.player &&
+                      (() => {
+                        const dur = computeDurabilityProfile(selectedSlot.player);
+                        return (
+                          <div className="type-meta font-mono text-slate-500 dark:text-slate-400 mt-0.5">
+                            {dur.label} · {dur.summary}
+                          </div>
+                        );
+                      })()}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {selectedSlot.player && onSelectPlayer && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (selectedSlot.player) onSelectPlayer(selectedSlot.player);
+                        }}
+                        className="min-h-[44px] desktop-shell:min-h-[30px] px-2.5 py-1 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-200 transition cursor-pointer"
+                      >
+                        View Card
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={() => {
-                        if (selectedSlot.player) onSelectPlayer(selectedSlot.player);
-                      }}
+                      onClick={() => setShowCoverSheet(true)}
                       className="min-h-[44px] desktop-shell:min-h-[30px] px-2.5 py-1 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-200 transition cursor-pointer"
                     >
-                      View Card
+                      Cover ({selectedSlotCoverCandidates.length})
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setShowCoverSheet(true)}
-                    className="min-h-[44px] desktop-shell:min-h-[30px] px-2.5 py-1 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-200 transition cursor-pointer"
+                    {selectedSlot.player && (
+                      <StatusBadge tone="positive" className="font-mono shrink-0">
+                        Fit {selectedSlot.combinedFitPct}% (IP {selectedSlot.ipFitPct}% / OOP{' '}
+                        {selectedSlot.oopFitPct}%)
+                      </StatusBadge>
+                    )}
+                  </div>
+                </div>
+
+                {/* Full Rest-Defence Job Explanation for Selected Player */}
+                {(() => {
+                  const selRestNode = restNodeMap.get(selectedSlot.slotId);
+                  if (!selRestNode) return null;
+                  const badgeCls =
+                    selRestNode.category === 'BASE_ANCHOR'
+                      ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
+                      : selRestNode.category === 'TRANSITION_SHUTTLE'
+                        ? 'border-sky-500/35 bg-sky-500/10 text-sky-300'
+                        : selRestNode.category === 'ATTACKING_OUTLET'
+                          ? 'border-amber-500/35 bg-amber-500/10 text-amber-300'
+                          : 'border-slate-700 bg-slate-900 text-slate-300';
+                  return (
+                    <div
+                      className={`rounded-lg border px-3 py-2 type-meta space-y-0.5 ${badgeCls}`}
+                    >
+                      <div className="font-bold">
+                        Rest-Defence Job:{' '}
+                        {selRestNode.categoryLabel.replace('Rest-Defense', 'Rest Defence')}
+                      </div>
+                      <p className="opacity-90 leading-relaxed">
+                        {getRestDefenseRoleExplanation(
+                          selRestNode.categoryLabel,
+                          selRestNode.category,
+                        )}
+                      </p>
+                    </div>
+                  );
+                })()}
+
+                {/* Transition & Matchup Callout */}
+                {(selectedTransitionVector || selectedOpposingLaneLabel) && (
+                  <div
+                    data-testid="desktop-transition-matchup"
+                    className="rounded-lg border border-sky-500/35 bg-slate-100 dark:bg-slate-900 px-3 py-2 space-y-1 text-xs"
                   >
-                    Cover ({selectedSlotCoverCandidates.length})
-                  </button>
-                  {selectedSlot.player && (
-                    <StatusBadge tone="positive" className="font-mono shrink-0">
-                      Fit {selectedSlot.combinedFitPct}% (IP {selectedSlot.ipFitPct}% / OOP{' '}
-                      {selectedSlot.oopFitPct}%)
-                    </StatusBadge>
-                  )}
-                </div>
-              </div>
-
-              {/* Full Rest-Defence Job Explanation for Selected Player */}
-              {(() => {
-                const selRestNode = restNodeMap.get(selectedSlot.slotId);
-                if (!selRestNode) return null;
-                const badgeCls =
-                  selRestNode.category === 'BASE_ANCHOR'
-                    ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
-                    : selRestNode.category === 'TRANSITION_SHUTTLE'
-                      ? 'border-sky-500/35 bg-sky-500/10 text-sky-300'
-                      : selRestNode.category === 'ATTACKING_OUTLET'
-                        ? 'border-amber-500/35 bg-amber-500/10 text-amber-300'
-                        : 'border-slate-700 bg-slate-900 text-slate-300';
-                return (
-                  <div className={`rounded-lg border px-3 py-2 type-meta space-y-0.5 ${badgeCls}`}>
-                    <div className="font-bold">
-                      Rest-Defence Job:{' '}
-                      {selRestNode.categoryLabel.replace('Rest-Defense', 'Rest Defence')}
+                    <div className="flex items-center gap-1.5 font-semibold text-sky-700 dark:text-sky-300">
+                      <ArrowLeftRight aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+                      <span>Transition &amp; Matchup</span>
                     </div>
-                    <p className="opacity-90 leading-relaxed">
-                      {getRestDefenseRoleExplanation(
-                        selRestNode.categoryLabel,
-                        selRestNode.category,
-                      )}
-                    </p>
+                    {selectedTransitionVector && (
+                      <div className="flex items-center justify-between gap-2 py-1 border-b border-slate-200 dark:border-slate-800">
+                        <span className="text-slate-600 dark:text-slate-400">Shift:</span>
+                        <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">
+                          {selectedTransitionVector.shiftLabel}
+                        </span>
+                      </div>
+                    )}
+                    {selectedOpposingLaneLabel && (
+                      <div className="flex items-center justify-between gap-2 py-1">
+                        <span className="text-slate-600 dark:text-slate-400">Opposing Lane:</span>
+                        <span className="font-mono font-semibold text-rose-700 dark:text-rose-300 text-right">
+                          {selectedOpposingLaneLabel}
+                        </span>
+                      </div>
+                    )}
                   </div>
-                );
-              })()}
+                )}
 
-              {/* Transition & Matchup Callout */}
-              {(selectedTransitionVector || selectedOpposingLaneLabel) && (
-                <div
-                  data-testid="desktop-transition-matchup"
-                  className="rounded-lg border border-sky-500/35 bg-slate-100 dark:bg-slate-900 px-3 py-2 space-y-1 text-xs"
-                >
-                  <div className="flex items-center gap-1.5 font-semibold text-sky-700 dark:text-sky-300">
-                    <ArrowLeftRight aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-                    <span>Transition &amp; Matchup</span>
-                  </div>
-                  {selectedTransitionVector && (
-                    <div className="flex items-center justify-between gap-2 py-1 border-b border-slate-200 dark:border-slate-800">
-                      <span className="text-slate-600 dark:text-slate-400">Shift:</span>
-                      <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">
-                        {selectedTransitionVector.shiftLabel}
-                      </span>
-                    </div>
-                  )}
-                  {selectedOpposingLaneLabel && (
-                    <div className="flex items-center justify-between gap-2 py-1">
-                      <span className="text-slate-600 dark:text-slate-400">Opposing Lane:</span>
-                      <span className="font-mono font-semibold text-rose-700 dark:text-rose-300 text-right">
-                        {selectedOpposingLaneLabel}
-                      </span>
-                    </div>
-                  )}
+                {/* Player Override Selector */}
+                <div className="space-y-1">
+                  <label
+                    htmlFor="ip-slot-player"
+                    className="block type-meta font-semibold text-slate-600 dark:text-slate-400"
+                  >
+                    Assigned Player
+                  </label>
+                  <select
+                    id="ip-slot-player"
+                    disabled={effectiveLineupMode === 'bteam'}
+                    value={selectedSlot.player?.id || ''}
+                    onChange={(e) =>
+                      handleUpdateSlot(selectedSlot.slotId, {
+                        playerId: e.target.value || null,
+                      })
+                    }
+                    className="w-full min-h-[44px] desktop-shell:min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100"
+                  >
+                    <option value="">Auto-pick best fit</option>
+                    {players.map((p) => {
+                      const sc = evaluatePlayerForSlot(
+                        p,
+                        selectedSlot.positionGroup,
+                        selectedSlot.ipRole,
+                        selectedSlot.oopRole,
+                        selectedSlot.flank,
+                      );
+                      const dur = computeDurabilityProfile(p);
+                      const activeNextBan = (p.activeSuspensions || []).find((b) =>
+                        isSuspensionActiveForCompetition(b, nextCompetitionName),
+                      );
+                      const otherCompBan = !activeNextBan
+                        ? (p.activeSuspensions || [])[0]
+                        : undefined;
+                      const tag =
+                        p.status === 'Injured'
+                          ? ' [INJ]'
+                          : activeNextBan
+                            ? ' [BAN]'
+                            : otherCompBan
+                              ? otherCompBan.scope === 'cup'
+                                ? ' [CUP-BAN]'
+                                : ' [OTHER-BAN]'
+                              : '';
+                      return (
+                        <option key={p.id} value={p.id}>
+                          {p.name} ({p.position}) · {sc.combinedFitPct}% · Sta{' '}
+                          {dur.stamina !== null ? dur.stamina : '--'}
+                          {dur.sharpness !== null ? ` · Shp ${dur.sharpness}%` : ''}
+                          {tag}
+                        </option>
+                      );
+                    })}
+                  </select>
                 </div>
-              )}
 
-              {/* Player Override Selector */}
-              <div className="space-y-1">
-                <label
-                  htmlFor="ip-slot-player"
-                  className="block type-meta font-semibold text-slate-600 dark:text-slate-400"
-                >
-                  Assigned Player
-                </label>
-                <select
-                  id="ip-slot-player"
-                  disabled={effectiveLineupMode === 'bteam'}
-                  value={selectedSlot.player?.id || ''}
-                  onChange={(e) =>
-                    handleUpdateSlot(selectedSlot.slotId, {
-                      playerId: e.target.value || null,
-                    })
-                  }
-                  className="w-full min-h-[44px] desktop-shell:min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100"
-                >
-                  <option value="">Auto-pick best fit</option>
-                  {players.map((p) => {
-                    const sc = evaluatePlayerForSlot(
-                      p,
-                      selectedSlot.positionGroup,
-                      selectedSlot.ipRole,
-                      selectedSlot.oopRole,
-                      selectedSlot.flank,
-                    );
-                    const dur = computeDurabilityProfile(p);
-                    const activeNextBan = (p.activeSuspensions || []).find((b) =>
-                      isSuspensionActiveForCompetition(b, nextCompetitionName),
-                    );
-                    const otherCompBan = !activeNextBan
-                      ? (p.activeSuspensions || [])[0]
-                      : undefined;
-                    const tag =
-                      p.status === 'Injured'
-                        ? ' [INJ]'
-                        : activeNextBan
-                          ? ' [BAN]'
-                          : otherCompBan
-                            ? otherCompBan.scope === 'cup'
-                              ? ' [CUP-BAN]'
-                              : ' [OTHER-BAN]'
-                            : '';
-                    return (
-                      <option key={p.id} value={p.id}>
-                        {p.name} ({p.position}) · {sc.combinedFitPct}% · Sta{' '}
-                        {dur.stamina !== null ? dur.stamina : '--'}
-                        {dur.sharpness !== null ? ` · Shp ${dur.sharpness}%` : ''}
-                        {tag}
+                {/* Separate IP Role Dropdown */}
+                <div className="space-y-1">
+                  <label
+                    htmlFor="ip-slot-ip-role"
+                    className="block type-meta font-semibold text-emerald-700 dark:text-emerald-400"
+                  >
+                    In-Possession (IP) Role — FM27 Pure Role
+                  </label>
+                  <select
+                    id="ip-slot-ip-role"
+                    value={selectedSlot.ipRole}
+                    onChange={(e) =>
+                      handleUpdateSlot(selectedSlot.slotId, {
+                        ipRole: e.target.value,
+                      })
+                    }
+                    className="w-full min-h-[44px] desktop-shell:min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100"
+                  >
+                    {ipOptionsForSelected.map((r) => (
+                      <option key={r.name} value={r.name}>
+                        {r.name}
                       </option>
-                    );
-                  })}
-                </select>
-              </div>
+                    ))}
+                  </select>
+                </div>
 
-              {/* Separate IP Role Dropdown */}
-              <div className="space-y-1">
-                <label
-                  htmlFor="ip-slot-ip-role"
-                  className="block type-meta font-semibold text-emerald-700 dark:text-emerald-400"
-                >
-                  In-Possession (IP) Role — FM27 Pure Role
-                </label>
-                <select
-                  id="ip-slot-ip-role"
-                  value={selectedSlot.ipRole}
-                  onChange={(e) =>
-                    handleUpdateSlot(selectedSlot.slotId, {
-                      ipRole: e.target.value,
-                    })
-                  }
-                  className="w-full min-h-[44px] desktop-shell:min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100"
-                >
-                  {ipOptionsForSelected.map((r) => (
-                    <option key={r.name} value={r.name}>
-                      {r.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Separate OOP Role Dropdown */}
-              <div className="space-y-1">
-                <label
-                  htmlFor="ip-slot-oop-role"
-                  className="block type-meta font-semibold text-sky-700 dark:text-sky-400"
-                >
-                  Out-of-Possession (OOP) Role — FM27 Pure Role
-                </label>
-                <select
-                  id="ip-slot-oop-role"
-                  value={selectedSlot.oopRole}
-                  onChange={(e) =>
-                    handleUpdateSlot(selectedSlot.slotId, {
-                      oopRole: e.target.value,
-                    })
-                  }
-                  className="w-full min-h-[44px] desktop-shell:min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100"
-                >
-                  {oopOptionsForSelected.map((r) => (
-                    <option key={r.name} value={r.name}>
-                      {r.name}
-                    </option>
-                  ))}
-                </select>
+                {/* Separate OOP Role Dropdown */}
+                <div className="space-y-1">
+                  <label
+                    htmlFor="ip-slot-oop-role"
+                    className="block type-meta font-semibold text-sky-700 dark:text-sky-400"
+                  >
+                    Out-of-Possession (OOP) Role — FM27 Pure Role
+                  </label>
+                  <select
+                    id="ip-slot-oop-role"
+                    value={selectedSlot.oopRole}
+                    onChange={(e) =>
+                      handleUpdateSlot(selectedSlot.slotId, {
+                        oopRole: e.target.value,
+                      })
+                    }
+                    className="w-full min-h-[44px] desktop-shell:min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100"
+                  >
+                    {oopOptionsForSelected.map((r) => (
+                      <option key={r.name} value={r.name}>
+                        {r.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
             </div>
           )}
 
           {/* Live Tactical Guardrails & Pre-Match Diagnostics Panel */}
-          <PreMatchDiagnosticsPanel
-            synergyReport={synergyReport}
-            guardrails={guardrails}
-            avgFitPct={activeAvgFit}
-          />
+          <div className="space-y-2 md:space-y-0">
+            {(() => {
+              const totalGuardrailAlerts = synergyReport.alerts.length + guardrails.length;
+              return (
+                <DisclosureButton
+                  expanded={showMobileDiagnostics}
+                  controlsId={mobileDiagnosticsId}
+                  onClick={() => setShowMobileDiagnostics((prev) => !prev)}
+                  className="md:hidden w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-left flex items-center justify-between gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors"
+                >
+                  <div className="min-w-0 flex-1 flex items-center gap-2.5">
+                    <Shield className="w-4 h-4 text-emerald-500 shrink-0" aria-hidden="true" />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                        Tactical Guardrails
+                      </div>
+                      <div className="type-meta text-slate-600 dark:text-slate-400 truncate">
+                        Fit {activeAvgFit}% ·{' '}
+                        {totalGuardrailAlerts === 0
+                          ? 'ALL CLEAR'
+                          : `${totalGuardrailAlerts} Alert${totalGuardrailAlerts === 1 ? '' : 's'}`}
+                      </div>
+                    </div>
+                  </div>
+                  <span className="shrink-0 inline-flex items-center gap-1 type-meta font-semibold text-emerald-700 dark:text-emerald-300">
+                    <span>{showMobileDiagnostics ? 'Hide' : 'View'}</span>
+                    {showMobileDiagnostics ? (
+                      <ChevronUp className="w-4 h-4" aria-hidden="true" />
+                    ) : (
+                      <ChevronDown className="w-4 h-4" aria-hidden="true" />
+                    )}
+                  </span>
+                </DisclosureButton>
+              );
+            })()}
+            <div
+              id={mobileDiagnosticsId}
+              className={showMobileDiagnostics ? 'block' : 'hidden md:block'}
+            >
+              <PreMatchDiagnosticsPanel
+                synergyReport={synergyReport}
+                guardrails={guardrails}
+                avgFitPct={activeAvgFit}
+              />
+            </div>
+          </div>
         </div>
       </div>
     </div>

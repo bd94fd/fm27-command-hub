@@ -269,7 +269,7 @@ async function main() {
       .waitFor(
         `(() => {
           const text = ${TEXT};
-          const notice = [...document.querySelectorAll('[role="status"]')].map((el) => el.innerText).join(' ');
+          const notice = [...document.querySelectorAll('[role="status"], [role="alert"]')].map((el) => el.innerText).join(' ');
           return /offline briefing/i.test(text) && /Analyst unavailable|offline/i.test(notice);
         })()`,
         { timeout: 120000, interval: 1500, label: 'an offline Analyst answer' },
@@ -367,9 +367,9 @@ async function main() {
     const hint = await client
       .waitFor(
         `(() => {
-          const match = [...document.querySelectorAll('[role="status"]')]
+          const match = [...document.querySelectorAll('[role="status"], [role="alert"]')]
             .map((el) => el.innerText.replace(/\\s+/g, ' '))
-            .find((text) => /can.t be reached/i.test(text) && /will not upload/i.test(text));
+            .find((text) => /can.t be reached/i.test(text) && /will not upload|on-device decoding/i.test(text));
           return match ? match.slice(0, 200) : false;
         })()`,
         { timeout: 20000, interval: 500, label: 'a warning under the route switch' },

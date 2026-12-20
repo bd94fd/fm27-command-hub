@@ -198,3 +198,23 @@ test('R322/R594: InteractivePitchBuilder command bar wraps on mobile and desktop
   assert.match(pitchSrc, /aria-label="Formation preset shape"[\s\S]{0,450}?min-w-0 max-w-full/);
   assert.doesNotMatch(pitchSrc, /className="flex items-center gap-1\.5 shrink-0 ml-auto"/);
 });
+
+test('R623: InteractivePitchBuilder collapses secondary below-pitch panels behind 44px mobile disclosures', () => {
+  const pitchSrc = readFileSync(
+    new URL('../components/InteractivePitchBuilder.tsx', import.meta.url),
+    'utf8',
+  );
+
+  assert.match(pitchSrc, /expanded=\{showMobileTeamInstructions\}/);
+  assert.match(pitchSrc, /controlsId=\{mobileTeamInstructionsId\}/);
+  assert.match(pitchSrc, /showMobileTeamInstructions \? 'block' : 'hidden md:block'/);
+
+  assert.match(pitchSrc, /expanded=\{showMobileSlotEditor\}/);
+  assert.match(pitchSrc, /controlsId=\{mobileSlotEditorId\}/);
+  assert.match(pitchSrc, /showMobileSlotEditor \? 'block' : 'hidden md:block'/);
+  assert.match(pitchSrc, /setShowMobileSlotEditor\(true\)/);
+
+  assert.match(pitchSrc, /expanded=\{showMobileDiagnostics\}/);
+  assert.match(pitchSrc, /controlsId=\{mobileDiagnosticsId\}/);
+  assert.match(pitchSrc, /showMobileDiagnostics \? 'block' : 'hidden md:block'/);
+});
