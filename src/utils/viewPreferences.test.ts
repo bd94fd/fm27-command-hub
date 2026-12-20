@@ -32,6 +32,8 @@ test('a remembered filter survives a round trip', () => {
   assert.equal(readViewPreference(storage, 'squadView'), 'analytics');
   writeViewPreference(storage, 'matchesSeason', '2026/27');
   assert.equal(readViewPreference(storage, 'matchesSeason'), '2026/27');
+  writeViewPreference(storage, 'matchesDesktopAnalytics', 'expanded');
+  assert.equal(readViewPreference(storage, 'matchesDesktopAnalytics'), 'expanded');
   assert.equal(readViewPreference(storage, 'squadView'), 'analytics');
 });
 

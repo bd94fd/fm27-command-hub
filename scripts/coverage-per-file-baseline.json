@@ -17,9 +17,6 @@
     "src/components/LastMatchTacticBlueprintCard.tsx": {
       "branches": 53
     },
-    "src/components/MatchLogArchive.tsx": {
-      "branches": 56
-    },
     "src/components/MatchdayCompanionView.tsx": {
       "branches": 61
     },

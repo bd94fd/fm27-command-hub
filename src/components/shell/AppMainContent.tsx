@@ -1079,7 +1079,13 @@ function AppMainContentInner(props: AppMainContentProps) {
                   hydratedFmSave?.decodedPayload?.meta?.saveName ||
                   null
                 }
-                clubName={hydratedFmSave?.decodedPayload?.meta?.clubName}
+                clubName={
+                  hydratedFmSave?.decodedPayload?.meta?.clubName ||
+                  (clubName && clubName !== 'Awaiting .fm Save' && clubName !== 'FM27 Command Hub'
+                    ? clubName
+                    : undefined)
+                }
+                isDemoMode={isDemoMode}
                 saveDate={saveDate}
                 activeShape={
                   liveLastMatchTactic?.inPossessionFormation ||
