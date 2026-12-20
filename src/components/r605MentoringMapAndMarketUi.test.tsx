@@ -461,22 +461,30 @@ describe('R605: Influence vs Personality Map & Sign a Mentor UI', () => {
     );
     assert.equal(imgSvgsWithFocusable.length, 0);
 
-    // Every player dot with a visible inline <text> label must include that text in its aria-label
+    // Interactive player dot buttons must not contain inline <text> nodes;
+    // inline labels render in a separate aria-hidden="true" layer above all dots
+    // and still match the leading prefix of the dot's aria-label.
     const dots = Array.from(container.querySelectorAll('[data-player-dot]'));
     assert.ok(dots.length >= 1);
-    let checkedLabels = 0;
     for (const dot of dots) {
-      const textEl = dot.querySelector('text');
-      if (!textEl) continue;
-      const visible = (textEl.textContent ?? '').trim();
+      assert.equal(dot.querySelector('text'), null);
+    }
+
+    const inlineLabels = Array.from(
+      container.querySelectorAll('g[aria-hidden="true"] text[data-player-label]'),
+    );
+    assert.ok(inlineLabels.length >= 1);
+    for (const labelEl of inlineLabels) {
+      const playerId = labelEl.getAttribute('data-player-label');
+      const dot = container.querySelector(`[data-player-dot="${playerId}"]`);
+      assert.ok(dot, `Expected matching player dot for label ${playerId}`);
+      const visible = (labelEl.textContent ?? '').trim();
       const ariaLabel = dot.getAttribute('aria-label') ?? '';
       assert.ok(visible.length > 0);
       assert.ok(
-        ariaLabel.includes(visible),
-        `Expected aria-label "${ariaLabel}" to include visible label "${visible}"`,
+        ariaLabel.startsWith(visible),
+        `Expected aria-label "${ariaLabel}" to start with visible label "${visible}"`,
       );
-      checkedLabels += 1;
     }
-    assert.ok(checkedLabels >= 1);
   });
 });

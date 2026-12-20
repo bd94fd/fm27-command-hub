@@ -381,11 +381,6 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
                   activeGroupMemberIds !== null && !activeGroupMemberIds.has(pt.playerId);
                 const isInspected = inspectedPoint?.playerId === pt.playerId;
                 const { fill, stroke, radius } = getDotColors(pt);
-                const labelOffsetX = cx > PLOT_RIGHT - 110 ? -10 : 10;
-                const labelAnchor = cx > PLOT_RIGHT - 110 ? 'end' : 'start';
-                const showInlineLabel =
-                  isInspected ||
-                  (activeGroupMemberIds !== null && activeGroupMemberIds.has(pt.playerId));
 
                 return (
                   <g
@@ -428,19 +423,40 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
                       stroke={stroke}
                       strokeWidth={1.75}
                     />
-                    {showInlineLabel && !isDimmed && (
-                      <text
-                        x={cx + labelOffsetX}
-                        y={cy < PLOT_TOP + 34 ? cy + 18 : cy + 4}
-                        textAnchor={labelAnchor}
-                        className="fill-slate-900 dark:fill-slate-100 text-xs font-semibold pointer-events-none"
-                      >
-                        {`${pt.name} (${pt.age}y)`}
-                      </text>
-                    )}
                   </g>
                 );
               })}
+
+              {/* Inline Player Labels (non-interactive layer drawn above all dots) */}
+              <g aria-hidden="true" className="pointer-events-none">
+                {data.points.map((pt) => {
+                  const isDimmed =
+                    activeGroupMemberIds !== null && !activeGroupMemberIds.has(pt.playerId);
+                  const isInspected = inspectedPoint?.playerId === pt.playerId;
+                  const showInlineLabel =
+                    isInspected ||
+                    (activeGroupMemberIds !== null && activeGroupMemberIds.has(pt.playerId));
+                  if (!showInlineLabel || isDimmed) return null;
+
+                  const cx = toSvgX(pt.influence);
+                  const cy = toSvgY(pt.personalityScore);
+                  const labelOffsetX = cx > PLOT_RIGHT - 110 ? -10 : 10;
+                  const labelAnchor = cx > PLOT_RIGHT - 110 ? 'end' : 'start';
+
+                  return (
+                    <text
+                      key={`label-${pt.playerId}`}
+                      data-player-label={pt.playerId}
+                      x={cx + labelOffsetX}
+                      y={cy < PLOT_TOP + 34 ? cy + 18 : cy + 4}
+                      textAnchor={labelAnchor}
+                      className="fill-slate-900 dark:fill-slate-100 text-xs font-semibold"
+                    >
+                      {`${pt.name} (${pt.age}y)`}
+                    </text>
+                  );
+                })}
+              </g>
             </svg>
           </div>
 
