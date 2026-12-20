@@ -458,7 +458,7 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
               <Timer className="w-4 h-4" />
               Live Touchline &amp; 62&apos;/75&apos; Substitution Checklist
             </div>
-            <span className="type-meta font-mono text-slate-400">Tap to check off in-game</span>
+            <span className="type-meta font-mono text-slate-400">Select to check off in-game</span>
           </div>
 
           <div className="space-y-2">

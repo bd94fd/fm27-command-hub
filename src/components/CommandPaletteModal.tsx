@@ -330,7 +330,7 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
                 ? 'Developer diagnostics: On'
                 : 'Developer diagnostics: Off',
               subtitle: developerDiagnosticsEnabled
-                ? 'Save verification, coverage, and calibration lab are shown. Tap to turn off.'
+                ? 'Save verification, coverage, and calibration lab are shown. Select to turn off.'
                 : 'Show save verification, coverage, and binary calibration lab.',
               badge: 'Developer',
               keywords: ['dev', 'debug', 'diagnostics', 'calibration', 'quality', 'proof'],

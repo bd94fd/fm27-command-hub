@@ -515,7 +515,7 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
             <button
               type="button"
               onClick={onOpenShareTactics}
-              className="hidden sm:inline-flex items-center gap-1.5 min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25 transition cursor-pointer whitespace-nowrap"
+              className="hidden sm:inline-flex items-center gap-1.5 min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition cursor-pointer whitespace-nowrap"
             >
               <Share2 aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
               <span>Export Tactic</span>
@@ -526,15 +526,23 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
             <ToggleButton
               pressed={companionMode}
               onClick={() => setCompanionMode((v) => !v)}
-              className={`inline-flex items-center gap-1.5 min-h-[44px] desktop-shell:min-h-[34px] px-2.5 py-1 rounded-lg type-meta font-bold border transition cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-lg type-meta font-bold border transition cursor-pointer whitespace-nowrap ${
                 companionMode
                   ? 'bg-emerald-700 text-white border-emerald-700 dark:bg-emerald-500 dark:text-slate-950 dark:border-white shadow-md'
-                  : 'bg-white dark:bg-slate-950 text-emerald-700 dark:text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/15'
+                  : 'border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               <Smartphone className="w-3.5 h-3.5" />
               {companionMode ? 'Back to Matchday Prep' : 'Touchline View'}
             </ToggleButton>
+          )}
+
+          {hasSquad && (Boolean(onOpenShareTactics) || subTab === 'prep') && (
+            <div
+              aria-hidden="true"
+              data-testid="tactics-header-actions-divider"
+              className="hidden desktop-shell:block h-5 w-px bg-slate-200 dark:bg-slate-800 shrink-0"
+            />
           )}
 
           <MobileSubTabBar

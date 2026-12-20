@@ -226,4 +226,70 @@ describe('TacticalWarRoom interactive component tests', () => {
     );
     assert.equal(within(setPiecesPanel).queryByRole('button', { name: 'Try Sample Club' }), null);
   });
+
+  test('R594: styles Export Tactic and inactive Touchline View in neutral slate with a conditional desktop divider', () => {
+    const squad = makeComponentSquad();
+
+    const { rerender } = render(
+      <TacticalWarRoom
+        players={squad}
+        saveDate="14/03/2027"
+        nextFixture="vs Lommel SK (H)"
+        clubName="KVV Zelzate"
+        initialSubTab="prep"
+        onOpenShareTactics={() => {}}
+      />,
+    );
+
+    const exportBtn = screen.getAllByRole('button', { name: 'Export Tactic' })[0];
+    assert.ok(exportBtn.className.includes('border-slate-300'));
+    assert.ok(exportBtn.className.includes('bg-slate-100'));
+    assert.ok(exportBtn.className.includes('dark:bg-slate-900'));
+    assert.ok(!exportBtn.className.includes('emerald'));
+
+    const touchlineBtn = screen.getByRole('button', { name: 'Touchline View' });
+    assert.ok(touchlineBtn.className.includes('border-slate-300'));
+    assert.ok(touchlineBtn.className.includes('bg-slate-100'));
+    assert.ok(touchlineBtn.className.includes('px-3'));
+    assert.ok(touchlineBtn.className.includes('desktop-shell:min-h-[36px]'));
+    assert.ok(!touchlineBtn.className.includes('emerald'));
+
+    const divider = screen.getByTestId('tactics-header-actions-divider');
+    assert.equal(divider.getAttribute('aria-hidden'), 'true');
+    assert.ok(divider.className.includes('hidden'));
+    assert.ok(divider.className.includes('desktop-shell:block'));
+    assert.ok(divider.className.includes('h-5'));
+    assert.ok(divider.className.includes('w-px'));
+
+    // Active Touchline View keeps solid emerald styling
+    fireEvent.click(touchlineBtn);
+    const activeTouchlineBtn = screen.getByRole('button', { name: 'Back to Matchday Prep' });
+    assert.ok(activeTouchlineBtn.className.includes('bg-emerald-700'));
+    assert.ok(activeTouchlineBtn.className.includes('dark:bg-emerald-500'));
+
+    // Divider is omitted on Pitch XI when onOpenShareTactics is undefined
+    rerender(
+      <TacticalWarRoom
+        players={squad}
+        saveDate="14/03/2027"
+        nextFixture="vs Lommel SK (H)"
+        clubName="KVV Zelzate"
+        initialSubTab="pitch"
+      />,
+    );
+    assert.equal(screen.queryByTestId('tactics-header-actions-divider'), null);
+
+    // Divider is omitted when squad is empty even if onOpenShareTactics is provided
+    rerender(
+      <TacticalWarRoom
+        players={[]}
+        saveDate="--"
+        nextFixture="--"
+        clubName="Awaiting .fm Save"
+        initialSubTab="prep"
+        onOpenShareTactics={() => {}}
+      />,
+    );
+    assert.equal(screen.queryByTestId('tactics-header-actions-divider'), null);
+  });
 });
