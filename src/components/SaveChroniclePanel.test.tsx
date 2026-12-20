@@ -1616,9 +1616,17 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
         assert.equal((screen.getByLabelText('Title') as HTMLInputElement).value, 'Opening Run');
       });
 
-      const flushTx = async () => {
-        await new Promise((r) => setTimeout(r, 15));
-        await harness.flushMicrotasks(8);
+      const hasStage = (expected: string) =>
+        sentryCalls.some((c) => `${c.context?.tags?.scope}:${c.context?.tags?.stage}` === expected);
+      const waitForCondition = async (predicate: () => boolean, label: string) => {
+        const deadline = Date.now() + 2000;
+        while (!predicate()) {
+          if (Date.now() > deadline) {
+            throw new Error(`Timed out waiting for ${label}`);
+          }
+          await new Promise((r) => setTimeout(r, 5));
+          await harness.flushMicrotasks(8);
+        }
       };
 
       // 1. Save chapter failure (blur dirty title)
@@ -1626,32 +1634,47 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
       fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Edited Title' } });
       await act(async () => {
         fireEvent.blur(screen.getByLabelText('Title'));
-        await flushTx();
+        await waitForCondition(
+          () => hasStage('save_chronicle.storage:save_chapter'),
+          'save_chapter telemetry',
+        );
       });
 
       // 2. Create chapter failure
       await act(async () => {
         fireEvent.click(screen.getByRole('button', { name: /Add Chapter/i }));
-        await flushTx();
+        await waitForCondition(
+          () => hasStage('save_chronicle.storage:create_chapter'),
+          'create_chapter telemetry',
+        );
       });
 
       // 3. Reorder failure (first allow draft save if needed, then fail reorder put)
       shouldFailPut = false;
       await act(async () => {
         fireEvent.blur(screen.getByLabelText('Title'));
-        await flushTx();
+        await waitForCondition(
+          () => posthogCalls.some((e) => e.event === 'chronicle_chapter_saved'),
+          'draft save completion',
+        );
       });
       shouldFailPut = true;
       await act(async () => {
         fireEvent.click(screen.getAllByRole('button', { name: /Move .* down/i })[0]);
-        await flushTx();
+        await waitForCondition(
+          () => hasStage('save_chronicle.storage:reorder_chapters'),
+          'reorder_chapters telemetry',
+        );
       });
 
       // 4. Delete chapter failure
       shouldFailDelete = true;
       await act(async () => {
         fireEvent.click(screen.getAllByRole('button', { name: /Delete /i })[0]);
-        await flushTx();
+        await waitForCondition(
+          () => hasStage('save_chronicle.storage:delete_chapter'),
+          'delete_chapter telemetry',
+        );
       });
 
       // 5. Delete succeeds, then Undo restore fails
@@ -1659,13 +1682,19 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
       shouldFailPut = true;
       await act(async () => {
         fireEvent.click(screen.getAllByRole('button', { name: /Delete /i })[0]);
-        await flushTx();
+        await waitForCondition(
+          () => feedbackMessages.some((m) => Boolean(m.action)),
+          'delete undo feedback action',
+        );
       });
       const undoMsg = [...feedbackMessages].reverse().find((m) => m.action);
       assert.ok(undoMsg?.action, 'Expected undo action after chapter delete');
       await act(async () => {
         await undoMsg.action!.run();
-        await flushTx();
+        await waitForCondition(
+          () => hasStage('save_chronicle.storage:undo_restore_chapter'),
+          'undo_restore_chapter telemetry',
+        );
       });
 
       // 6. Export download failure
