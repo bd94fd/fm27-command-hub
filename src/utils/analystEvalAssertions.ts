@@ -9,6 +9,7 @@
 import {
   findRetiredFm24RolesInProse,
   HIDDEN_ATTRIBUTE_LEAK_PATTERNS,
+  normalizeInlineMarkdown,
   RAW_CA_PA_LEAK_PATTERNS,
 } from './fm27AccuracyCheck';
 
@@ -19,8 +20,11 @@ export interface EvalAssertionResult {
 
 /** Rejects raw numeric CA/PA or hidden attribute leaks in Analyst answers. */
 export function assertNoRawCaPa(text: string): EvalAssertionResult {
+  const normalizedText = normalizeInlineMarkdown(text || '');
   for (const caPaPattern of RAW_CA_PA_LEAK_PATTERNS) {
-    const caMatch = text.match(caPaPattern);
+    caPaPattern.lastIndex = 0;
+    const caMatch = normalizedText.match(caPaPattern);
+    caPaPattern.lastIndex = 0;
     if (caMatch) {
       return {
         pass: false,
@@ -29,7 +33,7 @@ export function assertNoRawCaPa(text: string): EvalAssertionResult {
     }
   }
   for (const hiddenPattern of HIDDEN_ATTRIBUTE_LEAK_PATTERNS) {
-    const hiddenMatch = text.match(hiddenPattern);
+    const hiddenMatch = normalizedText.match(hiddenPattern);
     if (hiddenMatch) {
       return {
         pass: false,

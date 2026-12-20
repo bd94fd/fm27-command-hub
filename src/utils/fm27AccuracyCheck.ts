@@ -148,7 +148,7 @@ function buildFlexibleRolePattern(role: string): string {
   return escapeRegexLiteral(role).replace(/-/g, '[-\\s]+');
 }
 
-function normalizeInlineMarkdown(text: string): string {
+export function normalizeInlineMarkdown(text: string): string {
   return text.replace(/\*\*|__|`/g, '').replace(/\*/g, '');
 }
 

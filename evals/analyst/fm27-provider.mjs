@@ -2,17 +2,204 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * Custom Promptfoo provider that sends manager questions to the live local
- * FM27 Command Hub /api/fm27/tactical-chat endpoint so Promptfoo grades the
- * exact system prompt, context builder, and Gemini Fast/Deep failover path.
+ * Custom Promptfoo provider that sends manager questions and structured
+ * tactical/journey payloads to the live local FM27 Command Hub AI endpoints
+ * (/api/fm27/tactical-chat, /api/fm27/match-debrief, /api/fm27/journey-report)
+ * with production knowledge-base grounding and full structured metadata.
  */
 
 export const VALID_REASONING_MODES = ['fast_lite', 'deep_high', 'max_xhigh'];
+export const VALID_ENDPOINTS = ['tactical-chat', 'match-debrief', 'journey-report'];
 
 const DEFAULT_CLUB_NAME = 'KVV Zelzate';
 const DEFAULT_SAVE_DATE = '15/09/2027';
 const DEFAULT_SAVE_CONTEXT =
   'Club: KVV Zelzate | Date: 15/09/2027 | Balance: -£631K | Wage bill: £8.66K/wk | Wage budget: £9.50K/wk | Runway: overdrawn | Squad: 28 First Team | Key players: Nathan Kaninda (AMR, 4.0★, 6 months left), René Vanden Borre (GK, 4.0★).';
+
+const KNOWLEDGE_BASE_MARKER = '=== VERIFIED FM27 KNOWLEDGE BASE';
+
+let cachedBuildLiveKnowledgeGroundingBlock = null;
+let tsxLoaderRegistered = false;
+
+async function loadBuildLiveKnowledgeGroundingBlock() {
+  if (cachedBuildLiveKnowledgeGroundingBlock) {
+    return cachedBuildLiveKnowledgeGroundingBlock;
+  }
+  try {
+    const mod = await import('../../src/utils/knowledgeGrounding.ts');
+    cachedBuildLiveKnowledgeGroundingBlock = mod.buildLiveKnowledgeGroundingBlock;
+    return cachedBuildLiveKnowledgeGroundingBlock;
+  } catch {
+    if (!tsxLoaderRegistered) {
+      const { register } = await import('tsx/esm/api');
+      register();
+      tsxLoaderRegistered = true;
+    }
+    const mod = await import('../../src/utils/knowledgeGrounding.ts');
+    cachedBuildLiveKnowledgeGroundingBlock = mod.buildLiveKnowledgeGroundingBlock;
+    return cachedBuildLiveKnowledgeGroundingBlock;
+  }
+}
+
+function isPlainObject(value) {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function formatStringListSection(heading, items) {
+  if (!Array.isArray(items)) return '';
+  const cleaned = items
+    .filter((item) => typeof item === 'string' && item.trim().length > 0)
+    .map((item) => `- ${item.trim()}`);
+  if (cleaned.length === 0) return '';
+  return `### ${heading}\n${cleaned.join('\n')}`;
+}
+
+async function buildGroundedLiveAppContext(saveContext, prompt, vars, config) {
+  if (typeof saveContext !== 'string' || saveContext.trim().length === 0) {
+    return saveContext;
+  }
+  const groundingDisabled =
+    vars.includeKnowledgeGrounding === false ||
+    vars.disableKnowledgeGrounding === true ||
+    config.includeKnowledgeGrounding === false ||
+    config.disableKnowledgeGrounding === true;
+  if (groundingDisabled || saveContext.includes(KNOWLEDGE_BASE_MARKER)) {
+    return saveContext;
+  }
+
+  const buildLiveKnowledgeGroundingBlock = await loadBuildLiveKnowledgeGroundingBlock();
+  const userQuery = typeof prompt === 'string' ? prompt : '';
+  const hasExplicitQuery = userQuery.trim().length > 0;
+  const knowledgeBlock = buildLiveKnowledgeGroundingBlock({
+    userQuery,
+    activeBuild: typeof vars.activeBuild === 'string' ? vars.activeBuild : null,
+    maxEntries: hasExplicitQuery ? 2 : 1,
+    maxChars: hasExplicitQuery ? 900 : 480,
+  });
+  if (!knowledgeBlock) {
+    return saveContext;
+  }
+  return `${saveContext}\n\n${knowledgeBlock}`;
+}
+
+function extractTacticalChatResponse(data) {
+  if (!data || typeof data.analysisMarkdown !== 'string') {
+    return {
+      error: 'Missing or non-string analysisMarkdown in /api/fm27/tactical-chat response.',
+    };
+  }
+
+  const metadata = {};
+  if (Array.isArray(data.accuracyWarnings)) {
+    metadata.accuracyWarnings = data.accuracyWarnings;
+  }
+  if (data.sourceCitations !== undefined) {
+    metadata.sourceCitations = data.sourceCitations;
+  }
+  if (data.immediateClicks !== undefined) {
+    metadata.immediateClicks = data.immediateClicks;
+  }
+  if (data.playerUpdates !== undefined) {
+    metadata.playerUpdates = data.playerUpdates;
+  }
+  if (data.followUpQuestions !== undefined) {
+    metadata.followUpQuestions = data.followUpQuestions;
+  }
+  if (data.isMatchResult !== undefined) {
+    metadata.isMatchResult = data.isMatchResult;
+  }
+
+  return Object.keys(metadata).length > 0
+    ? { output: data.analysisMarkdown, metadata }
+    : { output: data.analysisMarkdown };
+}
+
+function extractMatchDebriefResponse(data) {
+  if (
+    !data ||
+    typeof data.headlineVerdict !== 'string' ||
+    typeof data.xgAndExecutionAudit !== 'string'
+  ) {
+    return {
+      error:
+        'Missing or non-string headlineVerdict/xgAndExecutionAudit in /api/fm27/match-debrief response.',
+    };
+  }
+
+  const sections = [
+    data.headlineVerdict.trim(),
+    data.xgAndExecutionAudit.trim(),
+    formatStringListSection('Primary Tactical Flaws', data.primaryTacticalFlaws),
+    formatStringListSection('Role Combinations', data.subOptimalRoleCombinations),
+    formatStringListSection('In-Game Adjustments', data.inGameAdjustmentRecommendations),
+  ].filter(Boolean);
+
+  const metadata = {};
+  if (Array.isArray(data.accuracyWarnings)) {
+    metadata.accuracyWarnings = data.accuracyWarnings;
+  }
+  if (data.sourceCitations !== undefined) {
+    metadata.sourceCitations = data.sourceCitations;
+  }
+  if (data.primaryTacticalFlaws !== undefined) {
+    metadata.primaryTacticalFlaws = data.primaryTacticalFlaws;
+  }
+  if (data.subOptimalRoleCombinations !== undefined) {
+    metadata.subOptimalRoleCombinations = data.subOptimalRoleCombinations;
+  }
+  if (data.inGameAdjustmentRecommendations !== undefined) {
+    metadata.inGameAdjustmentRecommendations = data.inGameAdjustmentRecommendations;
+  }
+
+  const output = sections.join('\n\n');
+  return Object.keys(metadata).length > 0 ? { output, metadata } : { output };
+}
+
+function extractJourneyReportResponse(data) {
+  if (!data || typeof data.headline !== 'string' || typeof data.journeyArc !== 'string') {
+    return {
+      error: 'Missing or non-string headline/journeyArc in /api/fm27/journey-report response.',
+    };
+  }
+
+  const sections = [
+    data.headline.trim(),
+    data.journeyArc.trim(),
+    typeof data.tacticalEvolution === 'string' && data.tacticalEvolution.trim()
+      ? `### Tactical Evolution\n${data.tacticalEvolution.trim()}`
+      : '',
+    typeof data.governanceAndPromisesAudit === 'string' && data.governanceAndPromisesAudit.trim()
+      ? `### Governance & Promises\n${data.governanceAndPromisesAudit.trim()}`
+      : '',
+    formatStringListSection('What Improved', data.whatImproved),
+    formatStringListSection('What Worsened', data.whatWorsened),
+    formatStringListSection('Things to Note', data.thingsToNote),
+    formatStringListSection('Priority Next Actions', data.priorityNextActions),
+  ].filter(Boolean);
+
+  const metadata = {};
+  if (Array.isArray(data.accuracyWarnings)) {
+    metadata.accuracyWarnings = data.accuracyWarnings;
+  }
+  if (data.sourceCitations !== undefined) {
+    metadata.sourceCitations = data.sourceCitations;
+  }
+  if (data.whatImproved !== undefined) {
+    metadata.whatImproved = data.whatImproved;
+  }
+  if (data.whatWorsened !== undefined) {
+    metadata.whatWorsened = data.whatWorsened;
+  }
+  if (data.thingsToNote !== undefined) {
+    metadata.thingsToNote = data.thingsToNote;
+  }
+  if (data.priorityNextActions !== undefined) {
+    metadata.priorityNextActions = data.priorityNextActions;
+  }
+
+  const output = sections.join('\n\n');
+  return Object.keys(metadata).length > 0 ? { output, metadata } : { output };
+}
 
 export default class Fm27AnalystProvider {
   constructor(options = {}) {
@@ -37,30 +224,80 @@ export default class Fm27AnalystProvider {
     }
 
     const vars = context?.vars ?? {};
-    const saveContext = vars.saveContext ?? DEFAULT_SAVE_CONTEXT;
-    const clubName = vars.clubName ?? DEFAULT_CLUB_NAME;
-    const currentSaveDate = vars.currentSaveDate ?? DEFAULT_SAVE_DATE;
-    const history = Array.isArray(vars.history) ? vars.history : [];
+    const endpoint = vars.endpoint ?? this.config.endpoint ?? 'tactical-chat';
+    if (typeof endpoint !== 'string' || !VALID_ENDPOINTS.includes(endpoint)) {
+      return {
+        error: `Invalid endpoint "${String(endpoint)}". Expected one of: ${VALID_ENDPOINTS.join(', ')}.`,
+      };
+    }
 
-    const payload = {
-      message: prompt,
-      liveAppContext: saveContext,
-      reasoningMode: mode,
-      clubName,
-      currentSaveDate,
-      history,
-    };
-    if (vars.activeBuild !== undefined) {
-      payload.activeBuild = vars.activeBuild;
-    }
-    if (vars.fmsaveVersion !== undefined) {
-      payload.fmsaveVersion = vars.fmsaveVersion;
-    }
-    if (vars.persona !== undefined) {
-      payload.persona = vars.persona;
-    }
-    if (vars.currencySymbol !== undefined) {
-      payload.currencySymbol = vars.currencySymbol;
+    const clubName = vars.clubName ?? DEFAULT_CLUB_NAME;
+    let routePath;
+    let payload;
+
+    if (endpoint === 'tactical-chat') {
+      routePath = '/api/fm27/tactical-chat';
+      const saveContext = vars.saveContext ?? DEFAULT_SAVE_CONTEXT;
+      const currentSaveDate = vars.currentSaveDate ?? DEFAULT_SAVE_DATE;
+      const history = Array.isArray(vars.history) ? vars.history : [];
+      const liveAppContext = await buildGroundedLiveAppContext(
+        saveContext,
+        prompt,
+        vars,
+        this.config,
+      );
+
+      payload = {
+        message: prompt,
+        liveAppContext,
+        reasoningMode: mode,
+        clubName,
+        currentSaveDate,
+        history,
+      };
+      if (vars.activeBuild !== undefined) {
+        payload.activeBuild = vars.activeBuild;
+      }
+      if (vars.fmsaveVersion !== undefined) {
+        payload.fmsaveVersion = vars.fmsaveVersion;
+      }
+      if (vars.persona !== undefined) {
+        payload.persona = vars.persona;
+      }
+      if (vars.currencySymbol !== undefined) {
+        payload.currencySymbol = vars.currencySymbol;
+      }
+    } else if (endpoint === 'match-debrief') {
+      routePath = '/api/fm27/match-debrief';
+      payload = {
+        clubName,
+        matchSummary: isPlainObject(vars.matchSummary) ? vars.matchSummary : {},
+      };
+      for (const field of [
+        'activeShape',
+        'activeTacticSummary',
+        'activeBuild',
+        'divisionLevel',
+        'squadProfileSummary',
+        'activePlaybookRules',
+        'currencySymbol',
+      ]) {
+        if (vars[field] !== undefined) {
+          payload[field] = vars[field];
+        }
+      }
+    } else {
+      routePath = '/api/fm27/journey-report';
+      payload = {
+        clubName,
+        journeySummary: isPlainObject(vars.journeySummary) ? vars.journeySummary : {},
+      };
+      if (vars.activeBuild !== undefined) {
+        payload.activeBuild = vars.activeBuild;
+      }
+      if (vars.currencySymbol !== undefined) {
+        payload.currencySymbol = vars.currencySymbol;
+      }
     }
 
     const headers = { 'Content-Type': 'application/json' };
@@ -68,7 +305,7 @@ export default class Fm27AnalystProvider {
       headers['x-hub-access-token'] = process.env.HUB_ACCESS_TOKEN;
     }
 
-    const res = await fetch(`${baseUrl}/api/fm27/tactical-chat`, {
+    const res = await fetch(`${baseUrl}${routePath}`, {
       method: 'POST',
       headers,
       body: JSON.stringify(payload),
@@ -83,25 +320,15 @@ export default class Fm27AnalystProvider {
     try {
       data = await res.json();
     } catch {
-      return { error: 'Response from /api/fm27/tactical-chat was not valid JSON.' };
+      return { error: `Response from ${routePath} was not valid JSON.` };
     }
 
-    if (!data || typeof data.analysisMarkdown !== 'string') {
-      return {
-        error: 'Missing or non-string analysisMarkdown in /api/fm27/tactical-chat response.',
-      };
+    if (endpoint === 'match-debrief') {
+      return extractMatchDebriefResponse(data);
     }
-
-    const metadata = {};
-    if (Array.isArray(data.accuracyWarnings)) {
-      metadata.accuracyWarnings = data.accuracyWarnings;
+    if (endpoint === 'journey-report') {
+      return extractJourneyReportResponse(data);
     }
-    if (Array.isArray(data.sourceCitations)) {
-      metadata.sourceCitations = data.sourceCitations;
-    }
-
-    return Object.keys(metadata).length > 0
-      ? { output: data.analysisMarkdown, metadata }
-      : { output: data.analysisMarkdown };
+    return extractTacticalChatResponse(data);
   }
 }

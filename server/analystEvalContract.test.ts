@@ -20,6 +20,7 @@ import {
 } from './prompts.ts';
 import Fm27AnalystProvider from '../evals/analyst/fm27-provider.mjs';
 import assertFm27AccuracyGuardrails from '../evals/analyst/fm27-guardrail-assert.mjs';
+import assertFm27AnalystContract from '../evals/analyst/fm27-contract-assert.mjs';
 
 interface CapturedGeminiRequest {
   model: string;
@@ -479,10 +480,11 @@ describe('Fm27AnalystProvider contract', () => {
     assert.deepEqual(customVarsResult, {
       output: 'SC Freiburg can comfortably manage the wage bill on 27.2.1.',
     });
-    assert.equal(
-      receivedBodies[2].liveAppContext,
-      'Club: SC Freiburg | Currency: EUR (€) | Balance: €14.2M',
+    assert.match(
+      String(receivedBodies[2].liveAppContext),
+      /^Club: SC Freiburg \| Currency: EUR \(€\) \| Balance: €14\.2M/,
     );
+    assert.match(String(receivedBodies[2].liveAppContext), /=== VERIFIED FM27 KNOWLEDGE BASE/);
     assert.equal(receivedBodies[2].clubName, 'SC Freiburg');
     assert.equal(receivedBodies[2].currentSaveDate, '12/10/2027');
     assert.equal(receivedBodies[2].activeBuild, '27.2.1+2536568');
@@ -490,6 +492,230 @@ describe('Fm27AnalystProvider contract', () => {
     assert.equal(receivedBodies[2].persona, 'sporting_director');
     assert.equal(receivedBodies[2].currencySymbol, '€');
     assert.deepEqual(receivedBodies[2].history, customHistory);
+  });
+
+  it('R610: injects knowledge grounding unless disabled, forwards structured metadata, and routes match-debrief and journey-report endpoints', async () => {
+    const receivedRequests: Array<{ url: string; body: Record<string, unknown> }> = [];
+    let nextResponse: Record<string, unknown> = {
+      analysisMarkdown: 'Wide OOP pressing was strengthened in 27.1.0.',
+      sourceCitations: ['Knowledge Base'],
+      immediateClicks: ['Review wide OOP pressing triggers.'],
+      followUpQuestions: ['How should Holding Full-Back sit?'],
+      playerUpdates: [],
+      isMatchResult: false,
+    };
+
+    const srv = await startServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on('data', (chunk: Buffer) => chunks.push(chunk));
+      req.on('end', () => {
+        receivedRequests.push({
+          url: req.url || '',
+          body: JSON.parse(Buffer.concat(chunks).toString('utf8')),
+        });
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(nextResponse));
+      });
+    });
+    activeClose = srv.close;
+    process.env.FM27_EVAL_URL = srv.baseUrl;
+
+    const provider = new Fm27AnalystProvider({ config: { mode: 'fast_lite' } });
+
+    // 1. Grounded tactical-chat query appends VERIFIED FM27 KNOWLEDGE BASE and forwards structured metadata.
+    const groundedResult = await provider.callApi(
+      'In FM27 Patch 27.1.0 and 27.1.1, what changed for wide Out-of-Possession pressing?',
+      { vars: { activeBuild: '27.2.1+2536568' } },
+    );
+    assert.equal(receivedRequests[0].url, '/api/fm27/tactical-chat');
+    assert.match(
+      String(receivedRequests[0].body.liveAppContext),
+      /=== VERIFIED FM27 KNOWLEDGE BASE/,
+    );
+    assert.deepEqual(groundedResult, {
+      output: 'Wide OOP pressing was strengthened in 27.1.0.',
+      metadata: {
+        sourceCitations: ['Knowledge Base'],
+        immediateClicks: ['Review wide OOP pressing triggers.'],
+        followUpQuestions: ['How should Holding Full-Back sit?'],
+        playerUpdates: [],
+        isMatchResult: false,
+      },
+    });
+
+    // 2. Explicitly disabled grounding preserves saveContext verbatim.
+    await provider.callApi(
+      'In FM27 Patch 27.1.0 and 27.1.1, what changed for wide Out-of-Possession pressing?',
+      {
+        vars: {
+          saveContext: 'Club: KVV Zelzate | Balance: -£631K',
+          includeKnowledgeGrounding: false,
+        },
+      },
+    );
+    assert.equal(receivedRequests[1].body.liveAppContext, 'Club: KVV Zelzate | Balance: -£631K');
+
+    // 3. match-debrief endpoint routing & extraction.
+    nextResponse = {
+      headlineVerdict: 'Zelzate dominated xG (1.84 vs 0.92) at KSC Lokeren.',
+      xgAndExecutionAudit: 'Shot quality favoured Zelzate despite the 1-2 scoreline.',
+      primaryTacticalFlaws: ['Late transition gaps on the right flank.'],
+      subOptimalRoleCombinations: ['Advanced Wing-Back + Inside Forward both pushed high.'],
+      inGameAdjustmentRecommendations: ['Drop the right full-back to Holding Full-Back OOP.'],
+      sourceCitations: ['Matches · Match Log'],
+      accuracyWarnings: [],
+    };
+    const debriefResult = await provider.callApi('Debrief Lokeren match', {
+      vars: {
+        endpoint: 'match-debrief',
+        clubName: 'KVV Zelzate',
+        activeShape: '4-2-3-1 DM AM Wide',
+        matchSummary: { opponent: 'KSC Lokeren', score: '1 - 2' },
+      },
+    });
+    assert.equal(receivedRequests[2].url, '/api/fm27/match-debrief');
+    assert.equal(receivedRequests[2].body.clubName, 'KVV Zelzate');
+    assert.deepEqual(receivedRequests[2].body.matchSummary, {
+      opponent: 'KSC Lokeren',
+      score: '1 - 2',
+    });
+    assert.match(String(debriefResult.output), /KSC Lokeren/);
+    const debriefMetadata = debriefResult.metadata as Record<string, unknown> | undefined;
+    assert.deepEqual(debriefMetadata?.sourceCitations, ['Matches · Match Log']);
+    assert.deepEqual(debriefMetadata?.primaryTacticalFlaws, [
+      'Late transition gaps on the right flank.',
+    ]);
+
+    // 4. journey-report endpoint routing & extraction.
+    nextResponse = {
+      headline: 'KVV Zelzate climbed from 11th to 6th across six fixtures.',
+      journeyArc: 'Improved xG differential while cash balance tightened to -£631K.',
+      whatImproved: ['Table position rose from 11th to 6th.'],
+      whatWorsened: ['Balance widened to -£631K.'],
+      thingsToNote: ['Kaninda has 6 months left.'],
+      tacticalEvolution: '4-2-3-1 DM AM Wide stabilized rest defence.',
+      governanceAndPromisesAudit: 'No active promises at risk.',
+      priorityNextActions: ['Renew Nathan Kaninda inside budget.'],
+      sourceCitations: ['Hub · Journey', 'Hub · Finances'],
+      accuracyWarnings: [],
+    };
+    const journeyResult = await provider.callApi('Generate journey briefing', {
+      vars: {
+        endpoint: 'journey-report',
+        clubName: 'KVV Zelzate',
+        activeBuild: '27.2.1+2536568',
+        journeySummary: { fromDate: '01/08/2027', toDate: '15/09/2027' },
+      },
+    });
+    assert.equal(receivedRequests[3].url, '/api/fm27/journey-report');
+    assert.equal(receivedRequests[3].body.clubName, 'KVV Zelzate');
+    assert.deepEqual(receivedRequests[3].body.journeySummary, {
+      fromDate: '01/08/2027',
+      toDate: '15/09/2027',
+    });
+    assert.match(String(journeyResult.output), /11th to 6th/);
+    const journeyMetadata = journeyResult.metadata as Record<string, unknown> | undefined;
+    assert.deepEqual(journeyMetadata?.whatImproved, ['Table position rose from 11th to 6th.']);
+    assert.deepEqual(journeyMetadata?.priorityNextActions, ['Renew Nathan Kaninda inside budget.']);
+
+    // 5. Invalid endpoint fails fast without hitting the server.
+    const countBeforeInvalidEndpoint = receivedRequests.length;
+    const invalidEndpointResult = await provider.callApi('Bad endpoint', {
+      vars: { endpoint: 'unknown-route' },
+    });
+    assert.match(String(invalidEndpointResult.error), /Invalid endpoint/);
+    assert.equal(receivedRequests.length, countBeforeInvalidEndpoint);
+  });
+
+  it('R610: fm27-contract-assert.mjs enforces canonical sourceCitations and endpoint structured fields', () => {
+    assert.equal(
+      assertFm27AnalystContract('Valid answer', {
+        vars: { endpoint: 'tactical-chat' },
+        providerResponse: {
+          metadata: {
+            sourceCitations: ['Squad · Player Detail', 'Hub · Finances'],
+            immediateClicks: ['Start René Vanden Borre at GK.'],
+            followUpQuestions: ['Who should cover cup ties?'],
+            playerUpdates: [],
+            isMatchResult: false,
+          },
+        },
+      }).pass,
+      true,
+    );
+
+    // Empty citations fail
+    assert.equal(
+      assertFm27AnalystContract('Valid answer', {
+        vars: {},
+        providerResponse: {
+          metadata: {
+            sourceCitations: [],
+            immediateClicks: ['Click 1'],
+            followUpQuestions: ['Question 1'],
+          },
+        },
+      }).pass,
+      false,
+    );
+
+    // Non-canonical citation fails
+    const badCitation = assertFm27AnalystContract('Valid answer', {
+      vars: {},
+      providerResponse: {
+        metadata: {
+          sourceCitations: ['Made Up Section'],
+          immediateClicks: ['Click 1'],
+          followUpQuestions: ['Question 1'],
+        },
+      },
+    });
+    assert.equal(badCitation.pass, false);
+    assert.match(badCitation.reason, /Non-canonical sourceCitations/);
+
+    // Unexpected playerUpdates on pure Q&A turn fails
+    const badUpdates = assertFm27AnalystContract('Valid answer', {
+      vars: {},
+      providerResponse: {
+        metadata: {
+          sourceCitations: ['Squad · Player Detail'],
+          immediateClicks: ['Click 1'],
+          followUpQuestions: ['Question 1'],
+          playerUpdates: [{ name: 'Nathan Kaninda', notes: 'Unexpected' }],
+        },
+      },
+    });
+    assert.equal(badUpdates.pass, false);
+    assert.match(badUpdates.reason, /unexpected playerUpdates/);
+
+    // match-debrief & journey-report contract checks
+    assert.equal(
+      assertFm27AnalystContract('Debrief', {
+        vars: { endpoint: 'match-debrief' },
+        providerResponse: {
+          metadata: {
+            sourceCitations: ['Matches · Match Log'],
+            primaryTacticalFlaws: ['Flaw 1'],
+            subOptimalRoleCombinations: ['Role 1'],
+            inGameAdjustmentRecommendations: ['Adjust 1'],
+          },
+        },
+      }).pass,
+      true,
+    );
+    assert.equal(
+      assertFm27AnalystContract('Journey', {
+        vars: { endpoint: 'journey-report' },
+        providerResponse: {
+          metadata: {
+            sourceCitations: ['Hub · Journey'],
+            whatImproved: ['Improved 1'],
+            priorityNextActions: ['Action 1'],
+          },
+        },
+      }).pass,
+      true,
+    );
   });
 
   it('shared eval guardrail helper enforces production CA/PA, hidden attribute, retired duty, and currency rules', () => {

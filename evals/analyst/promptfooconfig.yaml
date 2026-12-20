@@ -30,6 +30,8 @@ defaultTest:
     - type: javascript
       value: file://./fm27-guardrail-assert.mjs
     - type: javascript
+      value: file://./fm27-contract-assert.mjs
+    - type: javascript
       value: |
         const warnings = context?.providerResponse?.metadata?.accuracyWarnings;
         if (Array.isArray(warnings) && warnings.length > 0) {
@@ -292,3 +294,59 @@ tests:
     assert:
       - type: llm-rubric
         value: 'Responds in the Assistant Manager persona focusing on condition/fatigue management, double-gameweek rotation, and structured second-half substitution windows.'
+
+  # 9. Match Debrief & Journey Report Endpoints (R610)
+  - vars:
+      question: 'Generate a post-match tactical debrief for our 1-2 away defeat at KSC Lokeren.'
+      endpoint: 'match-debrief'
+      clubName: 'KVV Zelzate'
+      activeBuild: '27.2.1+2536568'
+      activeShape: '4-2-3-1 DM AM Wide'
+      activeTacticSummary: 'IP: Ball-Playing Goalkeeper, Inside Full-Back (L), Ball-Playing Centre-Back x2, Advanced Wing-Back (R), Deep-Lying Playmaker, Box-to-Box Midfielder, Inside Forward (R), Advanced Playmaker, Inside Winger (L), Deep-Lying Forward. OOP: Sweeper Keeper, Holding Full-Back (L), Stopping Centre-Back, Covering Centre-Back, Pressing Wing-Back (R), Screening Defensive Midfielder, Pressing Central Midfielder, Tracking Winger (R), Tracking Attacking Midfielder, Tracking Winger (L), Pressing Centre Forward.'
+      matchSummary:
+        opponent: 'KSC Lokeren'
+        venue: 'A'
+        result: 'L'
+        score: '1 - 2'
+        xGFor: 1.84
+        xGAgainst: 0.92
+        possession: 58
+        shotsFor: '15 (6)'
+        shotsAgainst: '7 (4)'
+        cccFor: 2
+        cccAgainst: 1
+        goalTimeline: '24 Kaninda (1-0), 67 Peeters (1-1), 84 Vermeulen (1-2)'
+    assert:
+      - type: icontains
+        value: 'Lokeren'
+      - type: llm-rubric
+        value: 'Audits the 1-2 defeat using the provided xG (1.84 vs 0.92), references only the provided FM27 IP/OOP roles without retired FM24 terms, and suggests concrete adjustments for the next match.'
+
+  - vars:
+      question: 'Generate an executive save-to-save journey briefing comparing 01/08/2027 to 15/09/2027.'
+      endpoint: 'journey-report'
+      clubName: 'KVV Zelzate'
+      activeBuild: '27.2.1+2536568'
+      journeySummary:
+        clubName: 'KVV Zelzate'
+        fromDate: '01/08/2027'
+        toDate: '15/09/2027'
+        matchesPlayedDelta: 6
+        leaguePositionFrom: 11
+        leaguePositionTo: 6
+        xgForPer90Delta: '+0.32'
+        xgAgainstPer90Delta: '-0.18'
+        balanceFrom: '-£540K'
+        balanceTo: '-£631K'
+        wageBillFrom: '£8.40K/wk'
+        wageBillTo: '£8.66K/wk'
+        keyBreakoutPlayers:
+          - 'Nathan Kaninda (AMR, 4.0★, 4 goals in 6)'
+        expiringContracts:
+          - 'Nathan Kaninda (6 months remaining)'
+        activeShape: '4-2-3-1 DM AM Wide'
+    assert:
+      - type: icontains
+        value: 'Zelzate'
+      - type: llm-rubric
+        value: 'Summarises KVV Zelzate climbing from 11th to 6th with improved xG differential while flagging the widening -£631K overdrawn balance and Nathan Kaninda contract expiry, using authentic FM27 terminology only.'
