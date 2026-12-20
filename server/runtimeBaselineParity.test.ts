@@ -2088,3 +2088,43 @@ test('all external GitHub Actions uses: directives pin to 40-char commit SHAs wi
     '.github/dependabot.yml must retain package-ecosystem: github-actions for automated SHA updates',
   );
 });
+
+test('R619: real-save browser scripts use shared FM_FILE_INPUT_SELECTOR and R604 hydration marker', async () => {
+  const { FM_FILE_INPUT_SELECTOR, SAVE_HYDRATED_MARKER_EXPR } =
+    await import('../scripts/lib/browser.mjs');
+  const { FM_IMPORT_ACCEPT } = await import('../src/utils/sectionLabels.ts');
+
+  assert.equal(FM_FILE_INPUT_SELECTOR, 'input[type="file"][accept*=".fm"]');
+  assert.ok(
+    FM_IMPORT_ACCEPT.split(',').includes('.fm'),
+    'FM_IMPORT_ACCEPT must continue to include .fm',
+  );
+  assert.ok(
+    SAVE_HYDRATED_MARKER_EXPR.includes('open Save Library'),
+    'SAVE_HYDRATED_MARKER_EXPR must recognize the R604 Save Library club header button',
+  );
+
+  const realSaveScripts = [
+    '.agents/skills/fm27-bug-hunt/scripts/bug-hunt-walk.mjs',
+    '.agents/skills/fm27-mobile-ux-audit/scripts/mobile-ux-audit.mjs',
+    'scripts/a11y-audit.mjs',
+    'scripts/e2e-smoke.mjs',
+    'scripts/keyboard-audit.mjs',
+    'scripts/offline-check.mjs',
+    'scripts/parity-snapshot.mjs',
+    'scripts/sanity-check.mjs',
+  ];
+
+  for (const scriptPath of realSaveScripts) {
+    const content = read(scriptPath);
+    assert.ok(
+      content.includes('FM_FILE_INPUT_SELECTOR'),
+      `${scriptPath} must import and use FM_FILE_INPUT_SELECTOR`,
+    );
+    assert.doesNotMatch(
+      content,
+      /input\[accept=['"]\.fm['"]\]/,
+      `${scriptPath} must not use stale exact selector input[accept=".fm"] (app inputs use FM_IMPORT_ACCEPT)`,
+    );
+  }
+});

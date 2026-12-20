@@ -37,7 +37,7 @@ The script automatically:
 
 1. Clears origin storage from the browser side (`Storage.clearDataForOrigin`), disables HTTP cache, and unregisters stale Service Workers.
 2. Verifies clean first-run boot (`Awaiting .fm Save`, zero console errors, zero 4xx/5xx responses).
-3. Imports the real `.fm` save through the real browser input (`input[accept=".fm"]`) and waits for the squad to hydrate.
+3. Imports the real `.fm` save through the real browser input (`input[type="file"][accept*=".fm"]`) and waits for the squad to hydrate.
 4. Walks all six sections (`Hub & Analyst`, `Squad`, `Tactics & Corners`, `Transfers`, `Matches`, `Staff`) and core overlays (`More sheet`, `Share & Export`, `Player Detail`).
 5. Records console errors, uncaught exceptions, failed HTTP requests (4xx/5xx), failed tab switches, React error boundaries, and broken rendered values (`NaN`, `undefined`, `[object Object]`).
 

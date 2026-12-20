@@ -21,6 +21,7 @@ import {
   clickTab,
   connect,
   fetchJson,
+  FM_FILE_INPUT_SELECTOR,
   SAVE_HYDRATED_MARKER_EXPR,
   sleep,
   startBrowser,
@@ -282,7 +283,7 @@ async function main() {
         await runStep(client, 'First-run boot (clean storage)', async () => {
           await client.navigate(args.url, 2000);
           const hasInput = await client.waitFor(
-            `Boolean(document.querySelector('input[accept=".fm"]'))`,
+            `Boolean(document.querySelector(${JSON.stringify(FM_FILE_INPUT_SELECTOR)}))`,
             { timeout: 15000, label: '.fm file input' },
           );
           return { hasFileInput: Boolean(hasInput) };
@@ -293,7 +294,7 @@ async function main() {
       steps.push(
         await runStep(client, 'Import real .fm save', async () => {
           const started = Date.now();
-          await client.setFileInput('input[accept=".fm"]', savePath);
+          await client.setFileInput(FM_FILE_INPUT_SELECTOR, savePath);
           const hydratedCount = await client.waitFor(SAVE_HYDRATED_MARKER_EXPR, {
             timeout: args.timeout,
             interval: 1500,
@@ -330,7 +331,9 @@ async function main() {
       steps.push(
         await runStep(client, 'Overlay: Menu / More sheet', async () => {
           const opened = await client.evaluate(`(() => {
-            const menuBtn = document.querySelector('button[aria-controls="mobile-more-sheet"]');
+            const menuBtn = document.querySelector(
+              'button[aria-controls="mobile-more-sheet"], button[aria-label="Open navigation menu"]',
+            );
             if (menuBtn && menuBtn.getClientRects().length > 0) {
               menuBtn.click();
               return true;
@@ -364,7 +367,9 @@ async function main() {
               btn.click();
               return 'direct';
             }
-            const menuBtn = document.querySelector('button[aria-controls="mobile-more-sheet"]');
+            const menuBtn = document.querySelector(
+              'button[aria-controls="mobile-more-sheet"], button[aria-label="Open navigation menu"]',
+            );
             if (menuBtn && menuBtn.getClientRects().length > 0) {
               menuBtn.click();
               return 'opened-sheet';

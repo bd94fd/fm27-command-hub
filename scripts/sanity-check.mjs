@@ -17,7 +17,15 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
-import { clickTab, connect, fetchJson, sleep, startBrowser, TAB_TARGETS } from './lib/browser.mjs';
+import {
+  clickTab,
+  connect,
+  fetchJson,
+  FM_FILE_INPUT_SELECTOR,
+  sleep,
+  startBrowser,
+  TAB_TARGETS,
+} from './lib/browser.mjs';
 import { auditLoadedSaveScreens } from '../src/utils/uiSanityChecks.ts';
 
 const TABS = Object.keys(TAB_TARGETS);
@@ -106,12 +114,15 @@ async function main() {
       mobile: false,
     });
     await client.navigate(args.url, 2000);
-    await client.waitFor(`Boolean(document.querySelector('input[accept=".fm"]'))`, {
-      timeout: 15000,
-      label: '.fm file input',
-    });
+    await client.waitFor(
+      `Boolean(document.querySelector(${JSON.stringify(FM_FILE_INPUT_SELECTOR)}))`,
+      {
+        timeout: 15000,
+        label: '.fm file input',
+      },
+    );
 
-    await client.setFileInput('input[accept=".fm"]', savePath);
+    await client.setFileInput(FM_FILE_INPUT_SELECTOR, savePath);
     await client.waitFor(
       `(() => {
         const text = (document.querySelector('main')?.innerText || '').replace(/\\s+/g, ' ');

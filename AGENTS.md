@@ -7,7 +7,7 @@
 - Open PRs as ready for review and auto-merge once checks pass unless told otherwise. Ask only before genuinely destructive actions (deleting user data, force-pushing, rewriting history).
 - Latest explicit instruction wins; treat file bans as scoped to that request.
 - `public/*.py` and `?v=` cache busters are editable by default; bump every synced `?v=` reference when the mapper or worker changes.
-- Use real `.fm` files in `.agents_tmp/` or `/home/antigravity/upload/` (download via `gdrive readonly download 1x9_iKKyOkJbXhQ9_eODeJyzYxRQYCMlo --out .agents_tmp/uploads/auto_save.fm`). Keep `.fm` files and decoded payloads out of Git; compare SHA-256 against `tests/fixtures/real-saves/manifest.json` before treating a save as new coverage.
+- Use the newest real `.fm` file available in `.agents_tmp/` or `/home/antigravity/upload/` — when fetching from Google Drive, always query for the newest non-empty `.fm` save first (`gdrive readonly search --name-contains ".fm" --order-by "modifiedTime desc" --omit-permissions --max 25 --json`, filtering `.name` ending in `.fm` and `size > 0`; latest known as of 20 Dec 2026: `Kvv Zelzate 3.10.27.fm`, ID `1_Mu5BtHv4gciTQ-iGJmxXW87ArEKYeCc`, rather than the older `auto save.fm` ID `1x9_iKKyOkJbXhQ9_eODeJyzYxRQYCMlo`). Keep `.fm` files and decoded payloads out of Git; compare SHA-256 against `tests/fixtures/real-saves/manifest.json` before treating a save as new coverage.
 
 ## Decode performance priorities
 
@@ -34,6 +34,7 @@
 ## Planning & code structure
 
 - `ROADMAP.md` is the only work queue; update status when done, avoid unrequested adjacent edits, and name the next item by ID when suggesting follow-ups.
+- **Working alongside the Google Labs Stitch loop:** always `git pull --ff-only` on `main` and check open PRs (`gh pr list --state open`) before starting edits; claim the next unused `Rxx` ID after the highest item on `main` and any open PRs; avoid editing files currently open in an active `stitch/*` PR to prevent conflicts; and archive older completed `ROADMAP.md` entries to `docs/roadmap-YYYY-MM-DD.md` whenever `ROADMAP.md` exceeds ~50 KB (keeping the latest ~15–20 items and preserving all archive links, including `docs/roadmap-2026-11-28.md`).
 - `src/components/analyst/` holds Analyst panels (props down only); `analystPayload.ts` may import `tacticalAnalystContext.ts`, never reverse; `src/components/shell/` holds chrome; check `docs/component-map.md` before adding to a large file.
 
 ## Verification & operational lessons

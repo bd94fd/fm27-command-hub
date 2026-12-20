@@ -43,6 +43,7 @@ import {
   clickTab,
   connect,
   fetchJson,
+  FM_FILE_INPUT_SELECTOR,
   SAVE_HYDRATED_MARKER_EXPR,
   sleep,
   startBrowser,
@@ -412,7 +413,7 @@ async function runProfile(
     savePath,
     resolve(process.cwd(), args.out, profile.name, 'truncated.fm'),
   );
-  await client.setFileInput('input[accept=".fm"]', truncated);
+  await client.setFileInput(FM_FILE_INPUT_SELECTOR, truncated);
   const refused = await client
     .waitFor(
       `/appears incomplete|still being written|Could not read|not a valid|could not be read/i.test(document.body.innerText || '')`,
@@ -424,7 +425,7 @@ async function runProfile(
   check('a refused save does not half-load the app', stillEmpty);
 
   // Step 2: import the save, whichever way this profile decodes it.
-  await client.setFileInput('input[accept=".fm"]', savePath);
+  await client.setFileInput(FM_FILE_INPUT_SELECTOR, savePath);
   const importStarted = Date.now();
   let loaded = 0;
   try {

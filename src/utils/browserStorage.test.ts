@@ -279,7 +279,7 @@ describe('isQuotaExceededError and writeJsonStorage', () => {
   });
 });
 
-describe('R619: Demo Mode storage helpers (resolveEphemeralDemoStorage, buildDemoStorageKey, readJsonArrayStorage)', () => {
+describe('R620: Demo Mode storage helpers (resolveEphemeralDemoStorage, buildDemoStorageKey, readJsonArrayStorage)', () => {
   let originalWindow: PropertyDescriptor | undefined;
   let originalLocalStorage: PropertyDescriptor | undefined;
 
