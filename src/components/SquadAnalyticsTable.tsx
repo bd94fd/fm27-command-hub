@@ -151,6 +151,8 @@ interface SquadAnalyticsTableProps {
   ) => void;
   onAddPlayersToShortlist?: (shortlistId: string, playerIds: readonly string[]) => void;
   recruitmentTargets?: RecruitmentTarget[];
+  trackedTargets?: RecruitmentTarget[];
+  onToggleTrackTarget?: (target: RecruitmentTarget) => void;
   externalViewRequest?: { view: SquadViewMode; requestId: number } | null;
   snapshotResetNonce?: number;
 }
@@ -166,6 +168,8 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
   onCreateShortlist,
   onAddPlayersToShortlist,
   recruitmentTargets = EMPTY_RECRUITMENT_TARGETS,
+  trackedTargets = EMPTY_RECRUITMENT_TARGETS,
+  onToggleTrackTarget,
   externalViewRequest = null,
   snapshotResetNonce = 0,
   players,
@@ -806,6 +810,10 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
               <SquadTrainingView
                 players={players}
                 mentoringGroups={mentoringGroups}
+                recruitmentTargets={recruitmentTargets}
+                finances={finances}
+                trackedTargets={trackedTargets}
+                onToggleTrackTarget={onToggleTrackTarget}
                 activeInjuries={activeInjuries}
                 clubName={clubName}
                 snapshotResetNonce={snapshotResetNonce}

@@ -15,6 +15,8 @@ import { SectionHeading } from '../ui/SectionHeading';
 import { EMPTY_STATES } from '../../utils/emptyStateCopy';
 import { VERIFIED_FM27_PATCH_LABEL } from '../../data/fm27GuidanceRegistry';
 import type { PlayerRecord } from '../../types/fm27';
+import type { RecruitmentTarget } from '../../types/fmSave';
+import type { ClubFinancialInput } from '../../utils/transferAudit';
 import type { PersistedImportedTrainingSchedule } from '../../services/fmStorage';
 import type { DecodedFmSavePayload } from '../../utils/fmSaveHydrator';
 import { buildDynamicTrainingSchedule } from '../../utils/fmSyncEngine';
@@ -84,6 +86,10 @@ const CATEGORY_STYLES: Record<TrainingSlotCategory, { badge: string; dot: string
 export interface SquadTrainingViewProps {
   players: PlayerRecord[];
   mentoringGroups?: DecodedMentoringGroup[];
+  recruitmentTargets?: RecruitmentTarget[];
+  finances?: ClubFinancialInput | null;
+  trackedTargets?: RecruitmentTarget[];
+  onToggleTrackTarget?: (target: RecruitmentTarget) => void;
   activeInjuries?: DecodedFmSavePayload['activeInjuries'];
   clubName?: string;
   snapshotResetNonce?: number;
@@ -122,6 +128,10 @@ const TRAINING_SUB_TABS: ReadonlyArray<{
 export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
   players,
   mentoringGroups = [],
+  recruitmentTargets = [],
+  finances = null,
+  trackedTargets = [],
+  onToggleTrackTarget,
   activeInjuries = [],
   clubName,
   snapshotResetNonce = 0,
@@ -333,6 +343,10 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
             <MentoringOptimizerCard
               players={players}
               existingGroups={mentoringGroups}
+              recruitmentTargets={recruitmentTargets}
+              finances={finances}
+              trackedTargets={trackedTargets}
+              onToggleTrackTarget={onToggleTrackTarget}
               clubName={clubName}
               saveDate={saveDate}
               snapshotResetNonce={snapshotResetNonce}
