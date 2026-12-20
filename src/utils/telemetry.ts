@@ -728,21 +728,40 @@ function filterSentryEventByPrivacy<T>(event: T): T | null {
   return isTelemetryBlocked() ? null : event;
 }
 
+const POSTHOG_URL_PROPERTY_KEYS = new Set([
+  '$current_url',
+  '$referrer',
+  '$session_entry_url',
+  '$session_entry_referrer',
+  '$initial_current_url',
+  '$initial_referrer',
+]);
+const POSTHOG_DYNAMIC_URL_KEY_PATTERN = /(?:url|referrer)/i;
+
 function filterPostHogEventForPrivacy<T extends PostHogEventLike>(event: T): T | null {
   try {
     if (isTelemetryBlocked()) return null;
+    if (event && typeof event === 'object' && event.event === '$exception') return null;
     const props = event && typeof event === 'object' ? event.properties : undefined;
     if (!props || typeof props !== 'object') return event;
-    const url = typeof props.$current_url === 'string' ? props.$current_url : undefined;
-    const ref = typeof props.$referrer === 'string' ? props.$referrer : undefined;
-    if (url === undefined && ref === undefined) return event;
+
+    let nextProps: Record<string, unknown> | null = null;
+    for (const [key, value] of Object.entries(props)) {
+      if (typeof value !== 'string') continue;
+      const shouldSanitize =
+        POSTHOG_URL_PROPERTY_KEYS.has(key) ||
+        (POSTHOG_DYNAMIC_URL_KEY_PATTERN.test(key) && (value.includes('?') || value.includes('#')));
+      if (!shouldSanitize) continue;
+      if (!nextProps) {
+        nextProps = { ...props };
+      }
+      nextProps[key] = sanitizeErrorPath(value, 300, '');
+    }
+
+    if (!nextProps) return event;
     return {
       ...event,
-      properties: {
-        ...props,
-        ...(url !== undefined ? { $current_url: sanitizeErrorPath(url, 300, '') } : {}),
-        ...(ref !== undefined ? { $referrer: sanitizeErrorPath(ref, 300, '') } : {}),
-      },
+      properties: nextProps,
     };
   } catch {
     return null;

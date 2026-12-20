@@ -23,13 +23,24 @@ function scrubStrings(obj: Record<string, unknown>, keys: readonly string[], max
   }
 }
 
+const BREADCRUMB_URL_DATA_KEYS = ['url', 'from', 'to'] as const;
+
 function scrubBreadcrumbsList(entries: unknown[]): void {
   for (const entry of entries) {
     const crumb = asRecord(entry);
     if (!crumb) continue;
     scrubStrings(crumb, ['message'], 600);
     if (crumb.data && typeof crumb.data === 'object') {
-      crumb.data = redactForLog(crumb.data);
+      const scrubbedData = redactForLog(crumb.data);
+      const dataRecord = asRecord(scrubbedData);
+      if (dataRecord) {
+        for (const key of BREADCRUMB_URL_DATA_KEYS) {
+          if (typeof dataRecord[key] === 'string') {
+            dataRecord[key] = sanitizeErrorPath(dataRecord[key], 300, '');
+          }
+        }
+      }
+      crumb.data = scrubbedData;
     }
   }
 }
@@ -86,6 +97,7 @@ export function scrubSentryEventInPlace(record: Record<string, unknown>): void {
     delete request.headers;
     delete request.cookies;
     delete request.data;
+    delete request.query_string;
   }
 }
 

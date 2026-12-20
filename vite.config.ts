@@ -231,7 +231,7 @@ for arg in sys.argv[1:]:
       },
       VitePWA({
         registerType: 'prompt',
-        injectRegister: 'script-defer',
+        injectRegister: null,
         manifest: false,
         workbox: {
           cleanupOutdatedCaches: true,

@@ -184,7 +184,13 @@ export function redactSensitiveText(input: string, maxLength = 4000): string {
 
   text = text.replace(/(^|[\s"'(=:,[{])\/(?:app|opt|tmp|var)\/[^\s"'),;\]}]+/g, '$1<server-path>');
 
+  text = text.replace(/([?&]share=)[A-Za-z0-9_-]+={0,2}/gi, '$1[redacted]');
+
   text = text.replace(/\b[A-Za-z0-9+/]{200,}={0,2}\b/g, '[redacted-blob]');
+  text = text.replace(
+    /(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{200,}={0,2}(?![A-Za-z0-9_-])/g,
+    '[redacted-blob]',
+  );
 
   return text.slice(0, boundedMaxLength);
 }
