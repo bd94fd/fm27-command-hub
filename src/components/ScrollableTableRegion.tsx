@@ -10,6 +10,31 @@ export interface ScrollOverflowMetrics {
   clientWidth: number;
   scrollHeight: number;
   clientHeight: number;
+  scrollLeft?: number;
+}
+
+export interface HorizontalScrollEdges {
+  canScrollLeft: boolean;
+  canScrollRight: boolean;
+}
+
+const SCROLL_EDGE_EPSILON_PX = 1;
+
+/**
+ * Computes whether a horizontally scrollable container has hidden content to
+ * the left and/or right of the current scroll position.
+ */
+export function getHorizontalScrollEdges(
+  metrics: Pick<ScrollOverflowMetrics, 'scrollWidth' | 'clientWidth' | 'scrollLeft'> | null,
+): HorizontalScrollEdges {
+  if (!metrics || metrics.scrollWidth <= metrics.clientWidth + SCROLL_EDGE_EPSILON_PX) {
+    return { canScrollLeft: false, canScrollRight: false };
+  }
+  const scrollLeft = metrics.scrollLeft ?? 0;
+  return {
+    canScrollLeft: scrollLeft > SCROLL_EDGE_EPSILON_PX,
+    canScrollRight: scrollLeft + metrics.clientWidth < metrics.scrollWidth - SCROLL_EDGE_EPSILON_PX,
+  };
 }
 
 export interface ScrollableRegionAttributeOptions {
@@ -186,18 +211,33 @@ export const ScrollableTableRegion: React.FC<ScrollableTableRegionProps> = ({
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [isOverflowing, setIsOverflowing] = useState<boolean>(alwaysFocusable);
+  const [scrollEdges, setScrollEdges] = useState<HorizontalScrollEdges>({
+    canScrollLeft: false,
+    canScrollRight: false,
+  });
+
+  const syncScrollEdges = (el: HTMLDivElement | null) => {
+    const next = getHorizontalScrollEdges(el);
+    setScrollEdges((prev) =>
+      prev.canScrollLeft === next.canScrollLeft && prev.canScrollRight === next.canScrollRight
+        ? prev
+        : next,
+    );
+  };
 
   useEffect(() => {
     if (alwaysFocusable) {
       setIsOverflowing(true);
-      return;
     }
 
     const el = containerRef.current;
     if (!el) return;
 
     return observeContainerOverflow(el, (nextOverflow) => {
-      setIsOverflowing((prev) => (prev === nextOverflow ? prev : nextOverflow));
+      if (!alwaysFocusable) {
+        setIsOverflowing((prev) => (prev === nextOverflow ? prev : nextOverflow));
+      }
+      syncScrollEdges(el);
     });
   }, [alwaysFocusable, children]);
 
@@ -211,14 +251,31 @@ export const ScrollableTableRegion: React.FC<ScrollableTableRegionProps> = ({
   const mergedClassName = getScrollableRegionClassName(className);
 
   return (
-    <div
-      ref={containerRef}
-      data-scrollable-table-region="true"
-      className={mergedClassName}
-      style={style}
-      {...regionAttributes}
-    >
-      {children}
+    <div className="relative">
+      <div
+        ref={containerRef}
+        data-scrollable-table-region="true"
+        onScroll={(event) => syncScrollEdges(event.currentTarget)}
+        className={mergedClassName}
+        style={style}
+        {...regionAttributes}
+      >
+        {children}
+      </div>
+      {scrollEdges.canScrollLeft && (
+        <div
+          aria-hidden="true"
+          data-scroll-fade="left"
+          className="pointer-events-none absolute inset-y-0 left-0 z-40 w-6 bg-gradient-to-r from-white dark:from-slate-900 to-transparent"
+        />
+      )}
+      {scrollEdges.canScrollRight && (
+        <div
+          aria-hidden="true"
+          data-scroll-fade="right"
+          className="pointer-events-none absolute inset-y-0 right-0 z-40 w-6 bg-gradient-to-l from-white dark:from-slate-900 to-transparent"
+        />
+      )}
     </div>
   );
 };
