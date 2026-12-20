@@ -2,11 +2,18 @@ import React, { useMemo } from 'react';
 import { Calendar, Sparkles } from 'lucide-react';
 import type { DecodedFmSavePayload } from '../../utils/fmSaveHydrator';
 import { buildNextMatchBriefing, type NextMatchBriefing } from '../../utils/nextMatchBriefing';
+import { computeNextMatchPoissonOdds } from '../../utils/leagueProjections';
+import { PoissonMatchOddsBlock } from '../PoissonMatchOddsBlock';
 import { PrimaryButton } from '../ui/PrimaryButton';
 
 interface NextMatchBriefingCardProps {
   briefing?: NextMatchBriefing | null;
-  decodedPayload?: Pick<DecodedFmSavePayload, 'upcomingFixtures' | 'leagueStanding'> | null;
+  decodedPayload?:
+    | (Pick<DecodedFmSavePayload, 'upcomingFixtures' | 'leagueStanding'> & {
+        clubUid?: number | null;
+        meta?: Pick<DecodedFmSavePayload['meta'], 'clubName'> | null;
+      })
+    | null;
   onAskAnalyst: (prompt: string) => void;
 }
 
@@ -18,6 +25,21 @@ const NextMatchBriefingCardInner: React.FC<NextMatchBriefingCardProps> = ({
   const briefing = useMemo(
     () => briefingProp ?? buildNextMatchBriefing(decodedPayload),
     [briefingProp, decodedPayload],
+  );
+  const poissonOdds = useMemo(
+    () =>
+      computeNextMatchPoissonOdds({
+        leagueStanding: decodedPayload?.leagueStanding,
+        upcomingFixtures: decodedPayload?.upcomingFixtures,
+        clubName: decodedPayload?.meta?.clubName ?? null,
+        clubUid: decodedPayload?.clubUid ?? null,
+      }),
+    [
+      decodedPayload?.leagueStanding,
+      decodedPayload?.upcomingFixtures,
+      decodedPayload?.meta?.clubName,
+      decodedPayload?.clubUid,
+    ],
   );
   if (!briefing) return null;
   return (
@@ -57,6 +79,7 @@ const NextMatchBriefingCardInner: React.FC<NextMatchBriefingCardProps> = ({
           Build Match Plan
         </PrimaryButton>
       </div>
+      {poissonOdds && <PoissonMatchOddsBlock odds={poissonOdds} variant="compact" />}
     </section>
   );
 };

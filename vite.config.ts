@@ -737,11 +737,26 @@ for arg in sys.argv[1:]:
                 },
               },
               {
+                debugName: 'shared-lazy-league-projections',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/](?:utils[\\/]leagueProjections\.ts|components[\\/]PoissonMatchOddsBlock\.tsx)$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'shared-lazy-league-projections';
+                  }
+                  return null;
+                },
+              },
+              {
                 debugName: 'lazy-hub-cards',
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:FmUploadProgressCard|LeagueReportPanel|SeasonRecapAwardsCard|SaveChroniclePanel|ClubGovernanceBanner|LiveFmSaveProofCard|SaveCompatibilityPanel|SaveSnapshotDiffPanel|HubFinancesPanel|DataQualityPanel)\.tsx|utils[\\/](?:divisionComparison|relegatedClubRaids)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:FmUploadProgressCard|LeagueReportPanel|LeagueTrajectoryChart|SeasonRecapAwardsCard|SaveChroniclePanel|ClubGovernanceBanner|LiveFmSaveProofCard|SaveCompatibilityPanel|SaveSnapshotDiffPanel|HubFinancesPanel|DataQualityPanel)\.tsx|utils[\\/](?:divisionComparison|relegatedClubRaids)\.ts)$/.test(
                       moduleId,
                     )
                   ) {

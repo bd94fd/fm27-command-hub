@@ -52,7 +52,7 @@ try:
 except (ImportError, AttributeError):
     _fmsave_adapter = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=88"
+MAPPER_CACHE_BUSTER = "?v=89"
 NEXT_OPPONENT_SCOUT_BUDGET_SEC = 2.5
 JOB_MARKET_BUDGET_SEC = 5.0
 STAFF_MARKET_SCAN_BUDGET_SEC = 4.0 if sys.platform != "emscripten" else 3.0
@@ -9689,6 +9689,103 @@ def _extract_club_league_table_and_rules_fast(
     )
 
 
+def _extract_division_fixtures(
+    save: Any,
+    competition_id: int | None,
+    full_rows: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Serialize compact domestic division fixtures before span_kept_fixtures clears.
+
+    Skipped in Fast Sync so Fast Sync memory/time stay unchanged. Strictly read-only
+    with zero raw CA/PA fields.
+    """
+    if _STATE.get("fast_sync"):
+        return []
+    kept = _STATE.get("span_kept_fixtures")
+    if not kept or not full_rows:
+        return []
+    division_club_uids = {
+        int(r["clubUid"]) for r in full_rows if isinstance(r.get("clubUid"), int) and r["clubUid"] > 0
+    }
+    if not division_club_uids:
+        return []
+
+    first = kept[0]
+    is_raw_span_record = (
+        not isinstance(first, dict)
+        and getattr(first, "home_club_uid", None) is None
+        and getattr(first, "home_team_id", None) is not None
+    )
+    if is_raw_span_record and _fmsave_adapter is not None and save is not None:
+        fast_list = _fmsave_adapter.extract_division_fixtures_fast(
+            save,
+            _STATE,
+            competition_id,
+            division_club_uids,
+            record_fallback=_record_fast_fallback,
+        )
+        if fast_list is not None:
+            return fast_list
+        return []
+
+    deduped: dict[tuple[int, int, str | None], dict[str, Any]] = {}
+    for fx in kept:
+        if isinstance(fx, dict):
+            h_uid = _int(fx.get("homeClubUid") if "homeClubUid" in fx else fx.get("home_club_uid"), None)
+            a_uid = _int(fx.get("awayClubUid") if "awayClubUid" in fx else fx.get("away_club_uid"), None)
+            fx_comp_id = _int(fx.get("competitionId") if "competitionId" in fx else fx.get("competition_id"), None)
+            h_slot = fx.get("home_team_slot")
+            a_slot = fx.get("away_team_slot")
+            h_goals = _int(fx.get("homeGoals") if "homeGoals" in fx else fx.get("home_goals"), None)
+            a_goals = _int(fx.get("awayGoals") if "awayGoals" in fx else fx.get("away_goals"), None)
+            raw_date = fx.get("dateIso") if "dateIso" in fx else fx.get("date")
+            raw_played = fx.get("played")
+        else:
+            h_uid = _int(getattr(fx, "home_club_uid", None), None)
+            a_uid = _int(getattr(fx, "away_club_uid", None), None)
+            fx_comp_id = _int(getattr(fx, "competition_id", None), None)
+            h_slot = getattr(fx, "home_team_slot", None)
+            a_slot = getattr(fx, "away_team_slot", None)
+            h_goals = _int(getattr(fx, "home_goals", None), None)
+            a_goals = _int(getattr(fx, "away_goals", None), None)
+            raw_date = getattr(fx, "date", None)
+            raw_played = getattr(fx, "played", None)
+
+        if (
+            h_uid is None
+            or a_uid is None
+            or h_uid == a_uid
+            or h_uid not in division_club_uids
+            or a_uid not in division_club_uids
+            or h_slot not in (None, 0)
+            or a_slot not in (None, 0)
+        ):
+            continue
+        if competition_id is not None and fx_comp_id is not None and fx_comp_id != competition_id:
+            continue
+
+        date_iso = _iso(raw_date)
+        has_score = h_goals is not None and a_goals is not None
+        is_played = bool(raw_played or has_score)
+        entry = {
+            "homeClubUid": h_uid,
+            "awayClubUid": a_uid,
+            "homeGoals": h_goals if is_played else None,
+            "awayGoals": a_goals if is_played else None,
+            "dateIso": date_iso,
+            "played": is_played,
+        }
+        key = (h_uid, a_uid, date_iso)
+        prev = deduped.get(key)
+        if prev is None or (not prev["played"] and entry["played"]):
+            deduped[key] = entry
+
+    return sorted(
+        deduped.values(),
+        key=lambda item: (item["dateIso"] or "9999-12-31", item["homeClubUid"], item["awayClubUid"]),
+    )
+
+
 def step_league_table() -> str:
     """Stage 4 (2/2): Full domestic league table (all teams) + deferred competition rules
     without closing _STATE, using club-scoped span decoding (~0.08s)."""
@@ -9818,6 +9915,10 @@ def step_league_table() -> str:
             ],
             "rows": full_rows,
         }
+
+        division_fixtures = _extract_division_fixtures(save, league_comp_id, full_rows)
+        if division_fixtures:
+            league_standing["fixtures"] = division_fixtures
 
         if isinstance(_STATE.get("competition_rules"), dict) and not _STATE["competition_rules"].get("competitionName"):
             _STATE["competition_rules"]["competitionName"] = league_comp_name

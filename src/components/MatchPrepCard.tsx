@@ -19,7 +19,9 @@ import { PlayerRecord } from '../types/fm27';
 import { ActiveSuspensionRecord, LeagueTableRow, NextOpponentScout } from '../types/fmSave';
 import { HydratedSaveState } from '../utils/fmSaveHydrator';
 import { FixtureRunInStrip } from './FixtureRunInStrip';
+import { PoissonMatchOddsBlock } from './PoissonMatchOddsBlock';
 import { buildFixtureRunInSummary, computeManagedXiOutfieldProfile } from '../utils/fixtureRunIn';
+import { computeNextMatchPoissonOdds } from '../utils/leagueProjections';
 import { formatDisplayDate } from '../utils/dateFormat';
 import { MISSING_VALUE } from '../utils/formatting';
 import {
@@ -95,6 +97,23 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
   const fixtureRunIn = useMemo(
     () => buildFixtureRunInSummary(decoded?.upcomingFixtures, leagueStanding),
     [decoded?.upcomingFixtures, leagueStanding],
+  );
+
+  const poissonOdds = useMemo(
+    () =>
+      computeNextMatchPoissonOdds({
+        leagueStanding,
+        upcomingFixtures: decoded?.upcomingFixtures,
+        clubName: decoded?.meta?.clubName || clubName,
+        clubUid: decoded?.clubUid ?? null,
+      }),
+    [
+      leagueStanding,
+      decoded?.upcomingFixtures,
+      decoded?.meta?.clubName,
+      decoded?.clubUid,
+      clubName,
+    ],
   );
 
   const nextOpponentScout: NextOpponentScout | null = useMemo(() => {
@@ -445,6 +464,9 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
           )}
         </div>
       </div>
+
+      {/* Pre-Match Poisson Odds (R603) */}
+      {poissonOdds && <PoissonMatchOddsBlock odds={poissonOdds} variant="full" />}
 
       {/* 8-Match Fixture Run-In Timeline Strip */}
       {fixtureRunIn.items.length > 0 && (

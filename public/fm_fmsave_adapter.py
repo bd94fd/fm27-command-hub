@@ -4474,6 +4474,192 @@ def extract_club_league_table_and_rules_fast(
         return None, None, None
 
 
+def extract_division_fixtures_fast(
+    save: Any,
+    state: dict[str, Any],
+    competition_id: int | None,
+    division_club_uids: set[int] | frozenset[int],
+    *,
+    record_fallback: Callable[[str, Exception], None],
+) -> list[dict[str, Any]] | None:
+    """Serialize compact played and remaining domestic division fixtures from span_kept_fixtures.
+
+    Reuses already-decoded span fixtures, prefetched stage/competition indexes, and
+    match summaries before step_league_table clears span caches. Strictly read-only
+    with zero raw CA/PA fields.
+    """
+    kept_fixtures = state.get("span_kept_fixtures")
+    if save is None or not kept_fixtures or not division_club_uids:
+        return None
+    try:
+        from datetime import date, time as dt_time
+        from fmsave._frozen import FrozenMapping
+        from fmsave._layouts import FixtureCalendarLayout, find_layout
+        from fmsave._save import SPAN_REGION
+        from fmsave._scan import decode_date
+        from fmsave.models import Fixture
+        from fmsave.readers.fixtures import _club_fields, kick_off_time_of
+        from fmsave.readers.results import find_result_layout
+
+        date_words = struct.Struct("<HH")
+
+        save_info = save.info()
+        ctx = save._context()
+        club_index = ctx.club_index()
+        stage_index = state.get("prefetched_stage_index") or ctx.stage_index()
+        competition_index = state.get("prefetched_competition_index") or ctx.competition_index()
+        summaries = state.get("prefetched_match_summaries")
+        calendar = find_layout(FixtureCalendarLayout, SPAN_REGION, None, save_info.build)
+        layout = calendar.layout
+        span_records = ctx.span_records()
+
+        team_to_club = club_index.team_to_club
+        club_by_uid = club_index.club_by_uid
+        stage_by_id = stage_index.stage_by_id
+        name_for = competition_index.name_for
+        round_index_none_value = layout.round_index_none_value
+
+        div_raw: list[tuple[Any, int, int, int | None]] = []
+        for rf in kept_fixtures:
+            home_club = team_to_club.get(rf.home_team_id)
+            away_club = team_to_club.get(rf.away_team_id)
+            home_uid, _hn, _hsn, home_slot = _club_fields(home_club, club_by_uid)
+            away_uid, _an, _asn, away_slot = _club_fields(away_club, club_by_uid)
+            if (
+                home_uid is None
+                or away_uid is None
+                or home_uid == away_uid
+                or home_uid not in division_club_uids
+                or away_uid not in division_club_uids
+                or home_slot not in (None, 0)
+                or away_slot not in (None, 0)
+            ):
+                continue
+            stage_id = rf.stage_id
+            stage = None if stage_id is None else stage_by_id.get(stage_id)
+            fx_comp_id = None if stage is None else stage.competition_id
+            if competition_id is not None and fx_comp_id != competition_id:
+                continue
+            div_raw.append((rf, int(home_uid), int(away_uid), fx_comp_id))
+
+        if not div_raw:
+            return []
+
+        div_offsets = {rf.span_offset for rf, _h, _a, _c in div_raw}
+        played_by_offset: dict[int, bool | None] = {}
+        for presence in span_records.fixture_presence:
+            if presence.span_offset not in div_offsets:
+                continue
+            if (
+                presence.span_offset in played_by_offset
+                and played_by_offset[presence.span_offset] != presence.played
+            ):
+                played_by_offset[presence.span_offset] = None
+            else:
+                played_by_offset[presence.span_offset] = presence.played
+
+        built_pairs: list[tuple[Any, int]] = []
+        for rf, home_uid, away_uid, fx_comp_id in div_raw:
+            kick_off_date = decode_date(
+                date_words.pack(rf.packed_kick_off, rf.kick_off_year), 0
+            )
+            kick_off_time = kick_off_time_of(rf.packed_kick_off, layout)
+            stage_id = rf.stage_id
+            stage = None if stage_id is None else stage_by_id.get(stage_id)
+            owned_played = played_by_offset.get(rf.span_offset)
+            played = rf.played if owned_played is None else owned_played
+            stored_round_index = rf.round_index
+            fx = Fixture(
+                stage_id=stage_id,
+                competition_id=fx_comp_id,
+                competition_name=name_for(fx_comp_id),
+                round=None if stage is None else stage.round,
+                round_index=(
+                    None if stored_round_index == round_index_none_value else stored_round_index
+                ),
+                date=kick_off_date,
+                kick_off_time=kick_off_time,
+                season_start_year=rf.season_start_year,
+                home_team_id=rf.home_team_id,
+                home_club_uid=home_uid,
+                home_club_name=None,
+                home_club_short_name=None,
+                home_team_slot=0,
+                away_team_id=rf.away_team_id,
+                away_club_uid=away_uid,
+                away_club_name=None,
+                away_club_short_name=None,
+                away_team_slot=0,
+                home_goals=None,
+                away_goals=None,
+                played=played,
+                is_neutral_venue=None,
+                stadium_uid=None,
+                stadium_name=None,
+                referee_id=None,
+                match_rules_template=rf.match_rules_template,
+                unknown=FrozenMapping({
+                    "date2": rf.date2,
+                    "phase": rf.phase,
+                    "leg": rf.leg,
+                    "r39_42": rf.r39_42,
+                    "r47_54": rf.r47_54,
+                }),
+            )
+            built_pairs.append((fx, rf.span_offset))
+
+        built_pairs.sort(
+            key=lambda pair: (
+                pair[0].date or date(1900, 1, 1),
+                pair[0].kick_off_time or dt_time(0, 0),
+                pair[1],
+            )
+        )
+        fixtures_tuple = tuple(p[0] for p in built_pairs)
+        offsets_tuple = tuple(p[1] for p in built_pairs)
+        scored, _res_stats = save._scored_fixtures(
+            fixtures_tuple,
+            span_records,
+            stage_index,
+            find_result_layout(save_info.build),
+            summaries=summaries,
+            fixture_offsets=offsets_tuple,
+        )
+
+        deduped: dict[tuple[int, int, str | None], dict[str, Any]] = {}
+        for fx in scored:
+            h_uid = _to_int(getattr(fx, "home_club_uid", None), None)
+            a_uid = _to_int(getattr(fx, "away_club_uid", None), None)
+            if h_uid is None or a_uid is None or h_uid == a_uid:
+                continue
+            h_goals = _to_int(getattr(fx, "home_goals", None), None)
+            a_goals = _to_int(getattr(fx, "away_goals", None), None)
+            fx_date = getattr(fx, "date", None)
+            date_iso = fx_date.isoformat() if hasattr(fx_date, "isoformat") else (str(fx_date) if fx_date else None)
+            has_score = h_goals is not None and a_goals is not None
+            is_played = bool(getattr(fx, "played", False) or has_score)
+            entry = {
+                "homeClubUid": h_uid,
+                "awayClubUid": a_uid,
+                "homeGoals": h_goals if is_played else None,
+                "awayGoals": a_goals if is_played else None,
+                "dateIso": date_iso,
+                "played": is_played,
+            }
+            key = (h_uid, a_uid, date_iso)
+            prev = deduped.get(key)
+            if prev is None or (not prev["played"] and entry["played"]):
+                deduped[key] = entry
+
+        return sorted(
+            deduped.values(),
+            key=lambda item: (item["dateIso"] or "9999-12-31", item["homeClubUid"], item["awayClubUid"]),
+        )
+    except Exception as exc:
+        record_fallback("division_fixtures", exc)
+        return None
+
+
 STAFF_MARKET_COHORT_COACHING = "coaching"
 STAFF_MARKET_COHORT_SCOUTING = "scouting"
 STAFF_MARKET_COHORT_MEDICAL = "medical"

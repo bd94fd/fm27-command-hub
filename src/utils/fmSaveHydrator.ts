@@ -11,6 +11,7 @@ import {
   ContractDetails,
   DeepTacticRecord,
   DivisionBenchmarks,
+  DivisionFixture,
   FinancialRunway,
   FmExtractionManifest,
   IndividualTrainingIntensity,
@@ -271,6 +272,7 @@ export interface DecodedFmSavePayload {
       gd: number;
     }>;
     rows?: LeagueTableRow[];
+    fixtures?: DivisionFixture[];
   } | null;
   finances: {
     month: string | null;
