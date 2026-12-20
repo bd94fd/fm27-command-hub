@@ -5,6 +5,8 @@
 
 import { MatchLogEntry } from '../types/fm27';
 import {
+  aggregateCompetitiveMatchRecord,
+  classifyMatchEntryBucket,
   deriveFootballSeasonLabel,
   parseScoreGoals,
   sortMatchesChronologically,
@@ -157,59 +159,35 @@ export function buildSeasonChronicle(matches: MatchLogEntry[]): SeasonChronicleE
   const entries: SeasonChronicleEntry[] = [];
   for (const [seasonLabel, list] of bySeason.entries()) {
     const chronologicalList = sortMatchesChronologically(list);
-    let wins = 0;
-    let draws = 0;
-    let losses = 0;
-    let goalsFor = 0;
-    let goalsAgainst = 0;
-    let cleanSheets = 0;
-    let currentUnbeaten = 0;
-    let longestUnbeatenRun = 0;
-    let bestMargin = 0;
-    let biggestWin: string | null = null;
+    const competitiveMatches: MatchLogEntry[] = [];
     let cupMatches = 0;
 
     for (const m of chronologicalList) {
-      const [gf, ga] = parseScoreGoals(m.score);
-      goalsFor += gf;
-      goalsAgainst += ga;
-      if (ga === 0) cleanSheets += 1;
-      if (/cup|beker|trophy|shield|playoff/i.test(m.competition || '')) {
+      const bucket = classifyMatchEntryBucket(m, chronologicalList);
+      if (bucket === 'friendly') continue;
+      competitiveMatches.push(m);
+      if (bucket === 'cup') {
         cupMatches += 1;
-      }
-
-      if (m.result === 'W') {
-        wins += 1;
-        currentUnbeaten += 1;
-        const margin = gf - ga;
-        if (margin > bestMargin) {
-          bestMargin = margin;
-          biggestWin = `${m.score} vs ${m.opponent}`;
-        }
-      } else if (m.result === 'D') {
-        draws += 1;
-        currentUnbeaten += 1;
-      } else {
-        losses += 1;
-        currentUnbeaten = 0;
-      }
-
-      if (currentUnbeaten > longestUnbeatenRun) {
-        longestUnbeatenRun = currentUnbeaten;
       }
     }
 
+    if (competitiveMatches.length === 0) continue;
+
+    const record = aggregateCompetitiveMatchRecord(competitiveMatches);
+
     entries.push({
       seasonLabel,
-      played: list.length,
-      wins,
-      draws,
-      losses,
-      goalsFor,
-      goalsAgainst,
-      cleanSheets,
-      longestUnbeatenRun,
-      biggestWin,
+      played: record.played,
+      wins: record.wins,
+      draws: record.draws,
+      losses: record.losses,
+      goalsFor: record.goalsFor,
+      goalsAgainst: record.goalsAgainst,
+      cleanSheets: record.cleanSheets,
+      longestUnbeatenRun: record.longestUnbeatenRun,
+      biggestWin: record.biggestWin
+        ? `${record.biggestWin.match.score} vs ${record.biggestWin.match.opponent}`
+        : null,
       cupMatches,
     });
   }

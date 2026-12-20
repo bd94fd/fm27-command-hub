@@ -113,6 +113,22 @@ export function deriveFootballSeasonLabel(dateStr?: string | null): string {
   return `${startYear}/${endShort}`;
 }
 
+/**
+ * Scopes a match list to the active football season derived from `saveDate`
+ * without mutating the input array. Falls back to returning a shallow copy of
+ * all matches only when `saveDate` cannot be parsed.
+ */
+export function filterMatchesForActiveSeason<T extends Pick<MatchLogEntry, 'date'>>(
+  matches: readonly T[],
+  saveDate?: string | null,
+): T[] {
+  const targetSeason = deriveFootballSeasonLabel(saveDate);
+  if (targetSeason === 'Unknown Season') {
+    return [...matches];
+  }
+  return matches.filter((m) => deriveFootballSeasonLabel(m.date) === targetSeason);
+}
+
 const AMBIGUOUS_FALLBACK_COMP_RE =
   /^(league\s*\/\s*cup|cup\s*\/\s*friendly|unclassified(?:\s+match)?|unknown|other|match|—|-)$/i;
 

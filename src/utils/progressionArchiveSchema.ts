@@ -24,6 +24,7 @@ export interface PlayerProgressionSnapshot {
   abilityStars?: number;
   potentialStars?: number;
   onTrial?: boolean;
+  onLoan?: boolean;
   transferValue?: number | null;
   transferValueState?: ShortlistTargetValueState;
   attributes: Record<string, number>;
@@ -159,6 +160,17 @@ export function compareProgressionSnapshots(
   return (a.capturedAt || '').localeCompare(b.capturedAt || '');
 }
 
+/**
+ * Returns a new progression archive array sorted chronologically (oldest -> newest)
+ * by `saveDate` then `capturedAt` without mutating the caller's array.
+ */
+export function sortProgressionArchiveChronologically(
+  archive: readonly ProgressionSnapshot[],
+): ProgressionSnapshot[] {
+  if (archive.length <= 1) return [...archive];
+  return [...archive].sort(compareProgressionSnapshots);
+}
+
 function sanitizePlayerAttributes(raw: unknown): Record<string, number> {
   const out: Record<string, number> = {};
   if (!isRecord(raw)) return out;
@@ -193,14 +205,18 @@ function normalizePlayersMap(
         ? (rawState as ShortlistTargetValueState)
         : undefined;
 
+    const onLoan = typeof entry.onLoan === 'boolean' ? entry.onLoan : undefined;
+
     const base = { ...(entry as unknown as PlayerProgressionSnapshot) };
     delete base.transferValue;
     delete base.transferValueState;
+    delete base.onLoan;
 
     result[cleanUid] = {
       ...base,
       uid: cleanUid,
       attributes: sanitizePlayerAttributes(entry.attributes),
+      ...(onLoan !== undefined ? { onLoan } : {}),
       ...(hasTransferValue ? { transferValue } : {}),
       ...(transferValueState ? { transferValueState } : {}),
     };

@@ -29,6 +29,7 @@ import {
   FM27_PROGRESSION_ARCHIVE_KEY,
   MAX_PROGRESSION_SNAPSHOTS,
   normalizeProgressionArchive,
+  sortProgressionArchiveChronologically,
   type PlayerProgressionSnapshot,
   type ProgressionMentoringGroupSnapshot,
   type ProgressionSnapshot,
@@ -40,6 +41,7 @@ export {
   FM27_PROGRESSION_ARCHIVE_KEY,
   isGoalkeeperPosition,
   MAX_PROGRESSION_SNAPSHOTS,
+  sortProgressionArchiveChronologically,
   type PlayerProgressionSnapshot,
   type ProgressionMentoringGroupSnapshot,
   type ProgressionSnapshot,
@@ -478,12 +480,12 @@ export function buildProgressionSnapshot(
       continue;
     }
     const abilityStars =
-      typeof p.ability === 'number' && Number.isFinite(p.ability)
-        ? Math.min(5, Math.max(1, p.ability))
+      typeof p.ability === 'number' && Number.isFinite(p.ability) && p.ability > 0
+        ? Math.min(5, p.ability)
         : undefined;
     const potentialStars =
-      typeof p.potential === 'number' && Number.isFinite(p.potential)
-        ? Math.min(5, Math.max(abilityStars ?? 1, p.potential))
+      typeof p.potential === 'number' && Number.isFinite(p.potential) && p.potential > 0
+        ? Math.min(5, Math.max(abilityStars ?? 0, p.potential))
         : undefined;
     const personality =
       typeof p.personality === 'string' && p.personality.trim()
@@ -508,8 +510,9 @@ export function buildProgressionSnapshot(
       position: p.position,
       age: p.age,
       ...(personality ? { personality } : {}),
-      abilityStars,
-      potentialStars,
+      ...(abilityStars !== undefined ? { abilityStars } : {}),
+      ...(potentialStars !== undefined ? { potentialStars } : {}),
+      ...(p.onLoan === true ? { onLoan: true } : {}),
       ...(transferValue !== undefined ? { transferValue } : {}),
       ...(transferValueState ? { transferValueState } : {}),
       attributes: extractNumericCamelCaseAttributes(p.attributes),
@@ -1120,16 +1123,17 @@ export interface PlayerProgressionPoint {
  */
 export function buildPlayerProgressionSeries(
   uid: number | undefined,
-  archive: ProgressionSnapshot[],
+  archive: readonly ProgressionSnapshot[],
 ): PlayerProgressionPoint[] {
   if (typeof uid !== 'number' || !Number.isFinite(uid) || !Array.isArray(archive)) {
     return [];
   }
 
+  const orderedArchive = sortProgressionArchiveChronologically(archive);
   const points: PlayerProgressionPoint[] = [];
   const baselineByAttr: Record<string, number> = {};
 
-  for (const snap of archive) {
+  for (const snap of orderedArchive) {
     const entry = snap.players?.[uid];
     if (!entry) continue;
 
@@ -1398,13 +1402,15 @@ export function selectLatestShortlistWatchlistDiff(
   currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL,
 ): ShortlistWatchlistDiffReport | null {
   const normalizedClub = (clubName ?? '').trim().toLowerCase();
-  const candidates = archive.filter((snap) => {
-    if (!snap.shortlistTargets || Object.keys(snap.shortlistTargets).length === 0) {
-      return false;
-    }
-    if (!normalizedClub) return true;
-    return snap.clubName.trim().toLowerCase() === normalizedClub;
-  });
+  const candidates = sortProgressionArchiveChronologically(
+    archive.filter((snap) => {
+      if (!snap.shortlistTargets || Object.keys(snap.shortlistTargets).length === 0) {
+        return false;
+      }
+      if (!normalizedClub) return true;
+      return snap.clubName.trim().toLowerCase() === normalizedClub;
+    }),
+  );
   if (candidates.length < 2) return null;
   const baseline = candidates[candidates.length - 2];
   const latest = candidates[candidates.length - 1];

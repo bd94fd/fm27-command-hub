@@ -911,3 +911,296 @@ test('R587: buildSnapshotPairSellHighDiff covers findProgressionSnapshotByDate, 
   });
   assert.equal(badDateDiff.daysElapsed, null);
 });
+
+test('R614: evaluateSellHighTiming excludes incoming loanees from candidates and peer medians, and ignores unencoded zero fields', () => {
+  const borrowedStar = makePlayer({
+    id: 'loan-star',
+    uid: 8001,
+    name: 'Borrowed Star',
+    age: 30,
+    ability: 4.5,
+    potential: 4.5,
+    contractExpiryMonths: 4,
+    marketValue: 90_000_000,
+    marketValueState: 'ok',
+    onLoan: true,
+  });
+  const unratedZeroMonthsFuture = makePlayer({
+    id: 'unrated-future',
+    uid: 8002,
+    name: 'Unrated ZeroMonths Future',
+    age: 22,
+    ability: 0,
+    potential: 0,
+    potentialUncertain: false,
+    contractExpiryMonths: 0,
+    expires: '30/06/2030',
+    marketValue: 5_000_000,
+    marketValueState: 'ok',
+    attributes: { pace: 0, finishing: 0 },
+  });
+  const unratedZeroMonthsUnknown = makePlayer({
+    id: 'unrated-unknown',
+    uid: 8003,
+    name: 'Unrated ZeroMonths Unknown',
+    age: 22,
+    ability: 0,
+    potential: 0,
+    potentialUncertain: false,
+    contractExpiryMonths: 0,
+    expires: '--',
+    marketValue: 5_000_000,
+    marketValueState: 'ok',
+    attributes: { pace: 0, finishing: 0 },
+  });
+  const zeroMonthsExpiringSoon = makePlayer({
+    id: 'zero-expiring',
+    uid: 8004,
+    name: 'ZeroMonths Expiring Soon',
+    age: 23,
+    ability: 0,
+    potential: 0,
+    potentialUncertain: false,
+    contractExpiryMonths: 0,
+    expires: '30/06/2027',
+    marketValue: 10_000_000,
+    marketValueState: 'ok',
+  });
+  const peerMid = makePlayer({
+    id: 'peer-mid',
+    uid: 8005,
+    name: 'Permanent Mid',
+    age: 23,
+    ability: 3.0,
+    potential: 4.5,
+    contractExpiryMonths: 30,
+    marketValue: 10_000_000,
+    marketValueState: 'ok',
+  });
+  const peerSeniorOvervalued = makePlayer({
+    id: 'peer-over',
+    uid: 8006,
+    name: 'Permanent Senior',
+    age: 26,
+    ability: 3.0,
+    potential: 4.5,
+    contractExpiryMonths: 30,
+    marketValue: 14_000_000,
+    marketValueState: 'ok',
+  });
+
+  // Prior snapshot has:
+  // - borrowedStar flagged onLoan: true (must be ignored)
+  // - unratedZeroMonthsFuture with value 3M -> 5M (+67%) over 240d, but 0 stars & 0 attributes (must NOT fire stalled_growth_rising_value)
+  const archive: ProgressionSnapshot[] = [
+    {
+      saveDate: '2026-07-01',
+      clubName: 'Test FC',
+      capturedAt: '2026-07-01T00:00:00Z',
+      players: {
+        8001: {
+          uid: 8001,
+          name: 'Borrowed Star',
+          position: 'ST',
+          age: 29,
+          abilityStars: 4.5,
+          potentialStars: 4.5,
+          onLoan: true,
+          transferValue: 120_000_000,
+          transferValueState: 'ok',
+          attributes: { finishing: 16 },
+        },
+        8002: {
+          uid: 8002,
+          name: 'Unrated ZeroMonths Future',
+          position: 'ST',
+          age: 21,
+          transferValue: 3_000_000,
+          transferValueState: 'ok',
+          attributes: { pace: 0, finishing: 0 },
+        },
+      },
+    },
+  ];
+
+  const report = evaluateSellHighTiming({
+    players: [
+      borrowedStar,
+      unratedZeroMonthsFuture,
+      unratedZeroMonthsUnknown,
+      zeroMonthsExpiringSoon,
+      peerMid,
+      peerSeniorOvervalued,
+    ],
+    saveDate: '2027-03-01',
+    progressionArchive: archive,
+    clubName: 'Test FC',
+  });
+
+  // 5 permanent players: [5M, 5M, 10M, 10M, 14M] -> median = 10M (borrowed 90M excluded!)
+  assert.equal(report.eligiblePeerCount, 5);
+  assert.equal(report.clubPeerMedian, 10_000_000);
+  assert.equal(
+    report.candidates.some((c) => c.player.id === 'loan-star'),
+    false,
+  );
+  assert.equal(
+    report.multiSaveCandidates.some((c) => c.player.id === 'loan-star'),
+    false,
+  );
+
+  // Unrated zero-month players with future or '--' expires must trigger zero signals
+  assert.equal(
+    report.candidates.some((c) => c.player.id === 'unrated-future'),
+    false,
+  );
+  assert.equal(
+    report.candidates.some((c) => c.player.id === 'unrated-unknown'),
+    false,
+  );
+
+  // Zero-month player with real near-term expiry (30/06/2027 vs 2027-03-01 = 4m) triggers only expiring_contract, NOT at_ceiling
+  const expiringCand = report.candidates.find((c) => c.player.id === 'zero-expiring');
+  assert.ok(expiringCand);
+  assert.equal(expiringCand.contractMonthsLeft, 4);
+  assert.deepEqual(
+    expiringCand.signals.map((s) => s.id),
+    ['expiring_contract'],
+  );
+
+  // Permanent senior valued at 14M (1.4x of 10M median) triggers overvalued_vs_peers because borrowed 90M didn't skew median
+  const overvaluedCand = report.candidates.find((c) => c.player.id === 'peer-over');
+  assert.ok(overvaluedCand);
+  assert.deepEqual(
+    overvaluedCand.signals.map((s) => s.id),
+    ['overvalued_vs_peers'],
+  );
+});
+
+test('R614: buildSnapshotPairSellHighDiff excludes persisted onLoan players and requires verified growth before firing stalled spikes', () => {
+  const fromSnap = createSaveHistoryPoint({
+    saveName: 'aug.fm',
+    inGameDate: '2026-08-01',
+    clubName: 'Test FC',
+    players: [
+      makePlayer({
+        uid: 8101,
+        name: 'Borrowed Loanee',
+        onLoan: true,
+        ability: 4.0,
+        marketValue: 30_000_000,
+      }),
+      makePlayer({
+        uid: 8102,
+        name: 'Unverified Growth Player',
+        ability: 0,
+        potential: 0,
+        marketValue: 5_000_000,
+      }),
+      makePlayer({
+        uid: 8103,
+        name: 'Attr-Verified Stalled Player',
+        ability: 0,
+        potential: 0,
+        marketValue: 5_000_000,
+      }),
+    ],
+  });
+
+  const toSnap = createSaveHistoryPoint({
+    saveName: 'mar.fm',
+    inGameDate: '2027-03-01',
+    clubName: 'Test FC',
+    players: [
+      makePlayer({
+        uid: 8101,
+        name: 'Borrowed Loanee',
+        onLoan: true,
+        ability: 4.0,
+        marketValue: 20_000_000, // 33% drawdown, must be excluded because onLoan
+      }),
+      makePlayer({
+        uid: 8102,
+        name: 'Unverified Growth Player',
+        ability: 0,
+        potential: 0,
+        marketValue: 8_000_000, // +60% over 212d, but 0 stars & 0/missing valid attrs -> no stalled spike
+      }),
+      makePlayer({
+        uid: 8103,
+        name: 'Attr-Verified Stalled Player',
+        ability: 0,
+        potential: 0,
+        marketValue: 8_000_000, // +60% over 212d with flat valid attributes -> stalled spike fires
+      }),
+    ],
+  });
+
+  // CompactPlayerSnapshot persists onLoan for borrowed players and omits it for permanent players
+  assert.equal(fromSnap.players.find((p) => p.uid === 8101)?.onLoan, true);
+  assert.equal('onLoan' in (fromSnap.players.find((p) => p.uid === 8102) ?? {}), false);
+
+  const progressionArchive: ProgressionSnapshot[] = [
+    {
+      saveDate: '2026-08-01',
+      clubName: 'Test FC',
+      capturedAt: '2026-08-01T00:00:00Z',
+      players: {
+        8102: {
+          uid: 8102,
+          name: 'Unverified Growth Player',
+          position: 'ST',
+          age: 24,
+          attributes: { pace: 0, finishing: 0 },
+        },
+        8103: {
+          uid: 8103,
+          name: 'Attr-Verified Stalled Player',
+          position: 'ST',
+          age: 24,
+          attributes: { pace: 14, finishing: 14 },
+        },
+      },
+    },
+    {
+      saveDate: '2027-03-01',
+      clubName: 'Test FC',
+      capturedAt: '2027-03-01T00:00:00Z',
+      players: {
+        8102: {
+          uid: 8102,
+          name: 'Unverified Growth Player',
+          position: 'ST',
+          age: 25,
+          attributes: { pace: 0, finishing: 0 },
+        },
+        8103: {
+          uid: 8103,
+          name: 'Attr-Verified Stalled Player',
+          position: 'ST',
+          age: 25,
+          attributes: { pace: 14, finishing: 14 },
+        },
+      },
+    },
+  ];
+
+  const diff = buildSnapshotPairSellHighDiff({
+    fromSnapshot: fromSnap,
+    toSnapshot: toSnap,
+    progressionArchive,
+  });
+
+  assert.equal(
+    diff.entries.some((e) => e.uid === 8101),
+    false,
+  );
+  assert.equal(
+    diff.entries.some((e) => e.uid === 8102),
+    false,
+  );
+  const verified = diff.entries.find((e) => e.uid === 8103);
+  assert.ok(verified);
+  assert.equal(verified.hasStalledGrowthSpike, true);
+  assert.equal(verified.attributeSumDelta, 0);
+});
