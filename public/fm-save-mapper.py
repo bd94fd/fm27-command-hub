@@ -52,7 +52,7 @@ try:
 except (ImportError, AttributeError):
     _fmsave_adapter = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=87"
+MAPPER_CACHE_BUSTER = "?v=88"
 NEXT_OPPONENT_SCOUT_BUDGET_SEC = 2.5
 JOB_MARKET_BUDGET_SEC = 5.0
 STAFF_MARKET_SCAN_BUDGET_SEC = 4.0 if sys.platform != "emscripten" else 3.0
@@ -951,6 +951,95 @@ def _resolve_player_nationality(
     return default
 
 
+def _resolve_player_second_nationality(
+    p: Any,
+    nation_lookup: dict[int, str] | None = None,
+    primary_nationality: str | None = None,
+) -> str | None:
+    """Resolve optional secondary nationality using nation_lookup without full-DB scans."""
+    primary_norm = (primary_nationality or "").strip().lower()
+
+    def _accept(candidate: str | None) -> str | None:
+        if not isinstance(candidate, str):
+            return None
+        cleaned = candidate.strip()
+        if not cleaned or cleaned.lower() in ("unknown", "none", "fm"):
+            return None
+        if primary_norm and cleaned.lower() == primary_norm:
+            return None
+        return cleaned
+
+    for attr in ("second_nation_name", "second_nationality", "other_nationality"):
+        accepted = _accept(getattr(p, attr, None))
+        if accepted:
+            return accepted
+
+    sec_obj = getattr(p, "second_nation", None)
+    if sec_obj is not None:
+        accepted = _accept(sec_obj if isinstance(sec_obj, str) else getattr(sec_obj, "name", None))
+        if accepted:
+            return accepted
+
+    for attr in ("second_nation_id", "other_nation_id", "second_nationality_uid", "second_nation_uid"):
+        raw = getattr(p, attr, None)
+        if raw is not None:
+            n_key = _int(raw, None)
+            if n_key is not None and nation_lookup and n_key in nation_lookup:
+                accepted = _accept(nation_lookup[n_key])
+                if accepted:
+                    return accepted
+
+    for list_attr in ("other_nationalities", "other_nation_ids", "second_nation_ids"):
+        raw_list = getattr(p, list_attr, None)
+        if not raw_list:
+            continue
+        try:
+            iterator = iter(raw_list)
+        except TypeError:
+            continue
+        for entry in iterator:
+            if isinstance(entry, str):
+                accepted = _accept(entry)
+                if accepted:
+                    return accepted
+            else:
+                entry_name = getattr(entry, "name", None)
+                accepted = _accept(entry_name)
+                if accepted:
+                    return accepted
+                n_key = _int(
+                    getattr(entry, "nation_id", None) if not isinstance(entry, int) else entry,
+                    None,
+                )
+                if n_key is not None and nation_lookup and n_key in nation_lookup:
+                    accepted = _accept(nation_lookup[n_key])
+                    if accepted:
+                        return accepted
+
+    return None
+
+
+def _resolve_player_birth_date(p: Any) -> str | None:
+    """Resolve exact player birth date as ISO YYYY-MM-DD when present on the decoded record."""
+    for attr in ("date_of_birth", "birth_date", "dob"):
+        raw = getattr(p, attr, None)
+        if raw is None:
+            continue
+        iso_val = _iso(raw)
+        if iso_val and len(iso_val) >= 10:
+            candidate = iso_val[:10]
+            if (
+                len(candidate) == 10
+                and candidate[4] == "-"
+                and candidate[7] == "-"
+                and candidate[:4].isdigit()
+                and candidate[5:7].isdigit()
+                and candidate[8:10].isdigit()
+            ):
+                return candidate
+    return None
+
+
 def _extract_staff_scouting_knowledge(
     staff_obj: Any, nation_lookup: dict[int, str] | None = None
 ) -> list[dict[str, Any]]:
@@ -1729,6 +1818,14 @@ def step_open(
         _first_attr(target_club, ("division_id", "competition_id", "league_id")),
         None,
     )
+    club_country: str | None = None
+    raw_mc_country = _first_attr(target_club, ("club_country", "country_name", "nation_name", "country"))
+    if isinstance(raw_mc_country, str) and raw_mc_country.strip():
+        club_country = raw_mc_country.strip()
+    club_nation_id: int | None = _int(
+        _first_attr(target_club, ("fa_nation_id", "club_fa_nation_id", "nation_id", "club_nation_id")),
+        None,
+    )
 
     # Scan clubs() to index team_id -> club_name, capture first_team_id, club_unique_id, and resolve club reputation/division
     club_name_by_team_id: dict[int, str] = {}
@@ -1756,6 +1853,15 @@ def step_open(
                         _first_attr(c, ("division_id", "competition_id", "league_id")),
                         None,
                     )
+                if club_country is None:
+                    raw_c_country = _first_attr(c, ("club_country", "country_name", "nation_name", "country"))
+                    if isinstance(raw_c_country, str) and raw_c_country.strip():
+                        club_country = raw_c_country.strip()
+                if club_nation_id is None:
+                    club_nation_id = _int(
+                        _first_attr(c, ("fa_nation_id", "nation_id")),
+                        None,
+                    )
                 for tm in c_teams:
                     if getattr(tm, "slot", None) == 0:
                         first_team_id = _int(getattr(tm, "team_id", None), None)
@@ -1764,6 +1870,11 @@ def step_open(
                     first_team_id = _int(getattr(c_teams[0], "team_id", None), None)
     except Exception as exc:
         _STATE["warnings"].append(f"clubs: {type(exc).__name__}")
+
+    if club_country is None and club_nation_id is not None:
+        nation_lookup_open = _build_nation_lookup(save)
+        if club_nation_id in nation_lookup_open:
+            club_country = nation_lookup_open[club_nation_id]
 
     _STATE["club_name_by_team_id"] = club_name_by_team_id
     _STATE["club_unique_id"] = club_unique_id
@@ -1798,6 +1909,7 @@ def step_open(
         "gameDateDmy": _dmy(game_date),
         "clubUid": club_uid,
         "clubName": club_name or "Managed Club",
+        "clubCountry": club_country,
         "clubReputation": club_rep,
         "managerName": manager_name or "Manager",
         "balance": club_balance,
@@ -4197,11 +4309,17 @@ def _build_shortlist_target_dict(
             if club_nid is not None and club_nid in nation_lookup:
                 club_country = nation_lookup[club_nid]
 
-    return {
+    primary_nationality = _resolve_player_nationality(p, nation_lookup, default="") or ""
+    second_nationality = _resolve_player_second_nationality(
+        p, nation_lookup, primary_nationality=primary_nationality
+    )
+    birth_date_iso = _resolve_player_birth_date(p)
+
+    target_payload: dict[str, Any] = {
         "uid": uid,
         "name": str(p_name),
         "age": age,
-        "nationality": _resolve_player_nationality(p, nation_lookup, default=""),
+        "nationality": primary_nationality,
         "primaryPosition": primary_pos,
         "secondaryPositions": secondary_pos if secondary_pos else None,
         "positionRatings": pos_ratings if pos_ratings else None,
@@ -4233,6 +4351,11 @@ def _build_shortlist_target_dict(
         "traits": _extract_traits(p),
         "attributes": attr_dict,
     }
+    if birth_date_iso:
+        target_payload["birthDate"] = birth_date_iso
+    if second_nationality:
+        target_payload["secondNationality"] = second_nationality
+    return target_payload
 
 
 def _extract_manager_shortlist(

@@ -1718,6 +1718,8 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
       recentHistory: state.recentHistory,
       currencySymbol,
       agentQuotes: storedAgentQuotes,
+      managedClubCountry: hydratedFmSave?.clubCountry ?? decoded?.meta?.clubCountry ?? null,
+      gameDateIso: decoded?.meta?.gameDateIso ?? null,
     });
     const offersSuffix = activeOffersLine ? `\nActive Transfer Bids: ${activeOffersLine}` : '';
     blocks.push({

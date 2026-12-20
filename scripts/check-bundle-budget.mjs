@@ -579,7 +579,8 @@ if (fs.existsSync(assetsDir)) {
       label: 'util: offlineBriefingEngine',
       prefix: 'offlineBriefingEngine-',
       // R600: +0.2 KiB from canonical 27-group FM27 team instruction catalog and OOP setting ranges in shared-lazy-tactics-data.
-      maxIncrementalGzipBytes: 181 * 1024,
+      // R601: +1.3 KiB from fifaEligibility.ts in shared-lazy-recruitment-engines (used by shortlistAnalystContext).
+      maxIncrementalGzipBytes: 184 * 1024,
       forbidden: [
         /^lazy-analyst-panels-/,
         /^AutoSyncWorkspace-/,

@@ -1,0 +1,217 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  ADULT_AGE,
+  EU_MINOR_AGE,
+  computeEighteenthBirthdayIso,
+  computeExactAgeOnDate,
+  evaluateTargetEligibility,
+  formatJoinDateLabel,
+  formatPassportFilterLabel,
+  getTargetNationalities,
+  hasEuEeaPassport,
+  isDomesticTarget,
+  isEuEeaNation,
+  isSameNation,
+  isWorkPermitFreeForClub,
+  matchesPassportFilter,
+  needsNoWorkPermit,
+  normalizeNationName,
+  normalizePassportFilter,
+} from './fifaEligibility';
+
+test('nation normalization and EU/EEA + work-permit-free lookups handle aliases and case', () => {
+  assert.equal(ADULT_AGE, 18);
+  assert.equal(EU_MINOR_AGE, 16);
+  assert.equal(normalizeNationName('  Republic of Ireland '), 'ireland');
+  assert.equal(normalizeNationName('Holland'), 'netherlands');
+  assert.equal(normalizeNationName('Czech Republic'), 'czechia');
+  assert.equal(normalizeNationName(null), '');
+
+  assert.equal(isSameNation('England', '  england '), true);
+  assert.equal(isSameNation('England', 'Scotland'), false);
+  assert.equal(isSameNation('', 'England'), false);
+
+  assert.equal(isEuEeaNation('Spain'), true);
+  assert.equal(isEuEeaNation('Norway'), true);
+  assert.equal(isEuEeaNation('Switzerland'), true);
+  assert.equal(isEuEeaNation('England'), false);
+  assert.equal(isEuEeaNation('Brazil'), false);
+
+  // UK club treats UK home nations + Ireland as work-permit-free
+  assert.equal(isWorkPermitFreeForClub('Scotland', 'England'), true);
+  assert.equal(isWorkPermitFreeForClub('Ireland', 'England'), true);
+  assert.equal(isWorkPermitFreeForClub('France', 'England'), false);
+
+  // EU/EEA club treats EU/EEA nations as work-permit-free
+  assert.equal(isWorkPermitFreeForClub('Germany', 'Spain'), true);
+  assert.equal(isWorkPermitFreeForClub('Brazil', 'Spain'), false);
+
+  // Non-EU/UK club treats domestic nation only as work-permit-free
+  assert.equal(isWorkPermitFreeForClub('Brazil', 'Brazil'), true);
+  assert.equal(isWorkPermitFreeForClub('Argentina', 'Brazil'), false);
+  assert.equal(isWorkPermitFreeForClub('Brazil', null), false);
+});
+
+test('dual-nationality helpers deduplicate and match domestic, EU/EEA, and work-permit-free passports', () => {
+  assert.deepEqual(getTargetNationalities({ nationality: 'Brazil', secondNationality: 'Italy' }), [
+    'Brazil',
+    'Italy',
+  ]);
+  assert.deepEqual(getTargetNationalities({ nationality: 'Brazil', secondNationality: 'brazil' }), [
+    'Brazil',
+  ]);
+  assert.deepEqual(getTargetNationalities({ nationality: '  ', secondNationality: null }), []);
+
+  const dualTarget = { nationality: 'Brazil', secondNationality: 'Italy' };
+  assert.equal(hasEuEeaPassport(dualTarget), true);
+  assert.equal(isDomesticTarget(dualTarget, 'Italy'), true);
+  assert.equal(isDomesticTarget(dualTarget, 'England'), false);
+  assert.equal(needsNoWorkPermit(dualTarget, 'Spain'), true);
+  assert.equal(needsNoWorkPermit(dualTarget, 'England'), false);
+
+  const ukDual = { nationality: 'Nigeria', secondNationality: 'England' };
+  assert.equal(isDomesticTarget(ukDual, 'England'), true);
+  assert.equal(needsNoWorkPermit(ukDual, 'England'), true);
+});
+
+test('exact age, leap-year 18th birthday math, and join date formatting', () => {
+  assert.equal(computeExactAgeOnDate('2009-03-14', '2027-03-13'), 17);
+  assert.equal(computeExactAgeOnDate('2009-03-14', '2027-03-14'), 18);
+  assert.equal(computeExactAgeOnDate('invalid', '2027-03-14'), null);
+  assert.equal(computeExactAgeOnDate('2009-03-14', null), null);
+
+  // Regular birthday
+  assert.equal(computeEighteenthBirthdayIso('2009-03-14'), '2027-03-14');
+  // Leap-year birthday (Feb 29, 2008 + 18 = 2026, not a leap year -> March 1, 2026)
+  assert.equal(computeEighteenthBirthdayIso('2008-02-29'), '2026-03-01');
+  assert.equal(computeEighteenthBirthdayIso('bad-date'), null);
+
+  assert.equal(formatJoinDateLabel('2028-03-14'), '14 Mar 2028');
+  assert.equal(formatJoinDateLabel('2026-03-01'), '1 Mar 2026');
+  assert.equal(formatJoinDateLabel('invalid'), null);
+});
+
+test('evaluateTargetEligibility handles foreign U18 with exact birthDate, fallback integer age, EU 16+ moves, and domestic minors', () => {
+  // 1. Foreign U18 with exact birthDate -> exact 18th birthday join date
+  const foreignU18Exact = evaluateTargetEligibility(
+    { age: 17, nationality: 'Brazil', birthDate: '2010-03-14' },
+    { managedClubCountry: 'England', gameDateIso: '2026-08-15' },
+  );
+  assert.equal(foreignU18Exact.isBlockedForeignU18, true);
+  assert.equal(foreignU18Exact.eligibleFromIso, '2028-03-14');
+  assert.equal(foreignU18Exact.eligibleFromLabel, '14 Mar 2028');
+  assert.equal(foreignU18Exact.shortBadgeLabel, 'Foreign U18 · Joins 14 Mar 2028');
+  assert.match(foreignU18Exact.fifaMinorWarning ?? '', /FIFA Art\. 19/);
+  assert.match(foreignU18Exact.fifaMinorWarning ?? '', /14 Mar 2028/);
+
+  // 2. Foreign U18 without birthDate -> graceful fallback to integer age < 18
+  const foreignU18Fallback = evaluateTargetEligibility(
+    { age: 17, nationality: 'Argentina', birthDate: null },
+    { managedClubCountry: 'England', gameDateIso: '2026-08-15' },
+  );
+  assert.equal(foreignU18Fallback.isBlockedForeignU18, true);
+  assert.equal(foreignU18Fallback.eligibleFromIso, null);
+  assert.equal(foreignU18Fallback.shortBadgeLabel, 'Foreign U18 · Blocked until 18');
+  assert.match(
+    foreignU18Fallback.fifaMinorWarning ?? '',
+    /cannot transfer abroad until turning 18/i,
+  );
+
+  // 3. EU/EEA 16+ minor moving to an EU/EEA club -> NOT blocked (FIFA Art. 19(2)(b))
+  const euMinorToEuClub = evaluateTargetEligibility(
+    { age: 16, nationality: 'Brazil', secondNationality: 'Italy', birthDate: '2010-01-10' },
+    { managedClubCountry: 'Spain', gameDateIso: '2026-08-15' },
+  );
+  assert.equal(euMinorToEuClub.isBlockedForeignU18, false);
+  assert.equal(euMinorToEuClub.mayMoveAsEuMinor, true);
+  assert.equal(euMinorToEuClub.shortBadgeLabel, null);
+  assert.equal(euMinorToEuClub.fifaMinorWarning, null);
+  assert.match(euMinorToEuClub.dualPassportNote ?? '', /Italy/);
+
+  // 4. EU/EEA 15-year-old moving to an EU/EEA club -> still blocked (under EU_MINOR_AGE 16)
+  const eu15ToEuClub = evaluateTargetEligibility(
+    { age: 15, nationality: 'France', birthDate: '2011-05-01' },
+    { managedClubCountry: 'Spain', gameDateIso: '2026-08-15' },
+  );
+  assert.equal(eu15ToEuClub.isBlockedForeignU18, true);
+
+  // 5. Post-Brexit UK club: EU/EEA 17-year-old IS still blocked until 18
+  const euMinorToUkClub = evaluateTargetEligibility(
+    { age: 17, nationality: 'France', birthDate: '2009-10-05' },
+    { managedClubCountry: 'England', gameDateIso: '2026-08-15' },
+  );
+  assert.equal(euMinorToUkClub.isBlockedForeignU18, true);
+  assert.equal(euMinorToUkClub.shortBadgeLabel, 'Foreign U18 · Joins 5 Oct 2027');
+
+  // 6. Domestic 16-year-old -> NOT blocked
+  const domesticMinor = evaluateTargetEligibility(
+    { age: 16, nationality: 'England', birthDate: '2010-04-01' },
+    { managedClubCountry: 'England', gameDateIso: '2026-08-15' },
+  );
+  assert.equal(domesticMinor.isBlockedForeignU18, false);
+  assert.equal(domesticMinor.isDomestic, true);
+
+  // 7. Unknown managedClubCountry -> minor cannot be confirmed domestic, conservatively flagged
+  const noClubCountry = evaluateTargetEligibility(
+    { age: 17, nationality: 'Brazil', birthDate: '2009-10-05' },
+    { managedClubCountry: null, gameDateIso: '2026-08-15' },
+  );
+  assert.equal(noClubCountry.isBlockedForeignU18, true);
+
+  // 8. Already 18 on gameDateIso -> NOT blocked
+  const adult = evaluateTargetEligibility(
+    { age: 18, nationality: 'Brazil', birthDate: '2008-08-15' },
+    { managedClubCountry: 'England', gameDateIso: '2026-08-15' },
+  );
+  assert.equal(adult.isBlockedForeignU18, false);
+});
+
+test('passport filter normalization, labels, and matching cover all 5 modes', () => {
+  assert.equal(normalizePassportFilter('DOMESTIC'), 'DOMESTIC');
+  assert.equal(normalizePassportFilter('EU_EEA'), 'EU_EEA');
+  assert.equal(normalizePassportFilter('NON_EU'), 'NON_EU');
+  assert.equal(normalizePassportFilter('NO_WORK_PERMIT'), 'NO_WORK_PERMIT');
+  assert.equal(normalizePassportFilter('UNKNOWN'), 'ALL');
+
+  assert.equal(formatPassportFilterLabel('ALL'), 'All Passports');
+  assert.equal(formatPassportFilterLabel('DOMESTIC'), 'Domestic');
+  assert.equal(formatPassportFilterLabel('EU_EEA'), 'EU / EEA');
+  assert.equal(formatPassportFilterLabel('NON_EU'), 'Non-EU');
+  assert.equal(formatPassportFilterLabel('NO_WORK_PERMIT'), 'No Work Permit');
+
+  const englandCtx = { managedClubCountry: 'England', gameDateIso: '2026-08-15' };
+  const dualBrIt = evaluateTargetEligibility(
+    { age: 21, nationality: 'Brazil', secondNationality: 'Italy' },
+    englandCtx,
+  );
+  const domesticEng = evaluateTargetEligibility({ age: 21, nationality: 'England' }, englandCtx);
+  const nonEuArg = evaluateTargetEligibility({ age: 21, nationality: 'Argentina' }, englandCtx);
+  const ireland = evaluateTargetEligibility({ age: 21, nationality: 'Ireland' }, englandCtx);
+
+  assert.equal(matchesPassportFilter(dualBrIt, 'ALL'), true);
+  assert.equal(matchesPassportFilter(dualBrIt, 'EU_EEA'), true);
+  assert.equal(matchesPassportFilter(dualBrIt, 'NON_EU'), false);
+  assert.equal(matchesPassportFilter(nonEuArg, 'NON_EU'), true);
+  assert.equal(matchesPassportFilter(domesticEng, 'DOMESTIC'), true);
+  assert.equal(matchesPassportFilter(dualBrIt, 'DOMESTIC'), false);
+  assert.equal(matchesPassportFilter(ireland, 'NO_WORK_PERMIT'), true);
+  assert.equal(matchesPassportFilter(dualBrIt, 'NO_WORK_PERMIT'), false);
+  assert.equal(
+    matchesPassportFilter(
+      evaluateTargetEligibility(
+        { age: 21, nationality: 'Argentina' },
+        { managedClubCountry: null },
+      ),
+      'DOMESTIC',
+    ),
+    false,
+  );
+  assert.equal(
+    matchesPassportFilter(
+      evaluateTargetEligibility({ age: 21, nationality: 'Ireland' }, { managedClubCountry: null }),
+      'NO_WORK_PERMIT',
+    ),
+    true,
+  );
+});

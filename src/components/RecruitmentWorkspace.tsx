@@ -109,6 +109,8 @@ interface RecruitmentWorkspaceProps {
   wageSpend?: string;
   balance?: string;
   clubName?: string;
+  clubCountry?: string | null;
+  gameDateIso?: string | null;
   clubReputation?: number | null;
   finances?: ClubFinancialInput | null;
   leagueContext?: ClubLeagueContextInput | null;
@@ -168,6 +170,8 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
   wageSpend = MISSING_VALUE,
   balance = MISSING_VALUE,
   clubName,
+  clubCountry = null,
+  gameDateIso = null,
   clubReputation = null,
   finances,
   leagueContext = null,
@@ -718,6 +722,8 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
           audit,
           transferBudgetRemaining: normalizedFinances.transferBudgetRemaining ?? null,
           managedClubReputation: clubReputation,
+          managedClubCountry: clubCountry,
+          gameDateIso,
         },
       ),
     [
@@ -729,6 +735,8 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
       clubDnaWeights,
       normalizedFinances.transferBudgetRemaining,
       clubReputation,
+      clubCountry,
+      gameDateIso,
     ],
   );
 
@@ -919,6 +927,8 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
                     players={players}
                     cases={cases}
                     clubName={clubName}
+                    managedClubCountry={clubCountry}
+                    gameDateIso={gameDateIso}
                     fastSync={fastSync}
                     onRequestImport={onRequestImport}
                     onRequestFullSync={onRequestFullSync}

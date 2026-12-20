@@ -686,7 +686,9 @@ export interface RecruitmentTarget {
   uid: number;
   name: string;
   age: number | null;
+  birthDate?: string | null;
   nationality: string;
+  secondNationality?: string | null;
   primaryPosition: string;
   secondaryPositions?: string[];
   positionRatings?: Record<string, number> | null;

@@ -134,6 +134,7 @@ Re-running `npm run audit:decoder` on `auto_save.fm` decoded with `fmsave 0.17.0
 | Save meta | In-game date (DD/MM/YYYY) | `meta.gameDateDmy` | decoder | 3/3 | supplied |  |
 | Save meta | Club UID | `meta.clubUid` | decoder | 3/3 | supplied |  |
 | Save meta | Club name | `meta.clubName` | decoder | 3/3 | supplied |  |
+| Save meta | Managed club country | `meta.clubCountry` | decoder-optional | 0/3 | optional | Resolved via `nation_lookup` from the managed club record for FIFA Article 19 and passport eligibility filters (R601). |
 | Save meta | Manager name | `meta.managerName` | decoder | 3/3 | supplied |  |
 | Save meta | Meta bank balance | `meta.balance` | decoder-optional | 3/3 | supplied |  |
 | Save meta | Scouting budget | `meta.scoutingBudget` | unused | 3/3 | unused | Decoded and typed, but no UI or Analyst consumer. |
@@ -424,6 +425,8 @@ Re-running `npm run audit:decoder` on `auto_save.fm` decoded with `fmsave 0.17.0
 | Recruitment | Target name | `recruitmentTargets[].name` | decoder | 219/219 | supplied |  |
 | Recruitment | Target age | `recruitmentTargets[].age` | decoder | 219/219 | supplied |  |
 | Recruitment | Target nationality | `recruitmentTargets[].nationality` | decoder | 219/219 | supplied |  |
+| Recruitment | Target second nationality | `recruitmentTargets[].secondNationality` | decoder-optional | 0/219 | optional | Resolved via `nation_lookup` when the player holds a second passport; omitted cleanly when absent (R601). |
+| Recruitment | Target birth date | `recruitmentTargets[].birthDate` | decoder-optional | 0/219 | optional | ISO date `YYYY-MM-DD` from `date_of_birth` / `birth_date` for exact FIFA Article 19 18th-birthday join dates; omitted cleanly when absent (R601). |
 | Recruitment | Target primary position | `recruitmentTargets[].primaryPosition` | decoder | 219/219 | supplied |  |
 | Recruitment | Target secondary positions | `recruitmentTargets[].secondaryPositions` | decoder-optional | 101/219 | partial |  |
 | Recruitment | Target position ratings | `recruitmentTargets[].positionRatings` | decoder-optional | 219/219 | supplied |  |
