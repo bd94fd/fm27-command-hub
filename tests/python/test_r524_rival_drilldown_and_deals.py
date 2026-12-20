@@ -328,6 +328,304 @@ class TestR524RivalDrilldownAndAgreedDeals(unittest.TestCase):
         self.assertEqual(mapper._STATE["agreed_deals"][0]["playerName"], "W. Gnonto")
         self.assertEqual(mapper._STATE["agreed_deals"][0]["weeklyWage"], 18000)
 
+    def test_rival_summaries_read_fmsave_transfer_value_and_birth_date_and_skip_sentinels(self) -> None:
+        game_dt = date(2027, 3, 15)
+        try:
+            import dataclasses
+            from fmsave._frozen import FrozenMapping
+            from fmsave.models.contracts import Contract, ContractEndSource
+            from fmsave.models.players import (
+                Ability,
+                Attributes,
+                Player,
+                Positions,
+                Reputation,
+                TransferValueState,
+            )
+
+            def _make_real_player(
+                uid: int,
+                name: str,
+                club_uid: int,
+                birth_date: date,
+                transfer_value: int | None,
+                tv_state: TransferValueState,
+                wage: int,
+            ) -> Player:
+                attr_kwargs = {f.name: 12 for f in dataclasses.fields(Attributes)}
+                attr_kwargs.update({"pace": 16, "finishing": 15, "passing": 15})
+                pos_kwargs = {f.name: 1 for f in dataclasses.fields(Positions)}
+                pos_kwargs["stc"] = 20
+                contract = Contract(
+                    player_uid=uid,
+                    player_name=name,
+                    club_uid=club_uid,
+                    club_name="Rival FC",
+                    team_id=club_uid * 10,
+                    wage=wage,
+                    start=date(2025, 7, 1),
+                    end=date(2029, 6, 30),
+                    end_source=ContractEndSource.CONTRACT,
+                    squad_status=None,
+                    kind=None,
+                    clauses=(),
+                    on_loan=False,
+                    loan_parent_club_uid=None,
+                    loan_parent_club_name=None,
+                    loan_start=None,
+                    loan_end=None,
+                    event_count=None,
+                    chain=(),
+                    chain_club_uids=(),
+                    chain_club_names=(),
+                    chain_club_uids_with_terms=(),
+                    chain_club_names_with_terms=(),
+                    unknown=FrozenMapping({}),
+                )
+                return Player(
+                    uid=uid,
+                    unique_id=uid,
+                    name=name,
+                    first_name=name.split()[0],
+                    last_name=name.split()[-1],
+                    common_name=None,
+                    full_name=name,
+                    legal_name=None,
+                    birth_date=birth_date,
+                    age=None,
+                    nation_id=None,
+                    second_nation_ids=(),
+                    home_grown_nation_ids=(),
+                    home_grown_club_uids=(),
+                    home_grown_club_names=(),
+                    height_cm=182,
+                    ability=Ability(current=162, potential=178, potential_range_code=None),
+                    reputation=Reputation(bucket=1, home=7000, current=7200, world=7100),
+                    club_uid=club_uid,
+                    club_name="Rival FC",
+                    club_short_name="Rival",
+                    club_nation_id=None,
+                    club_fa_nation_id=None,
+                    club_reputation=7500,
+                    club_last_league_position=2,
+                    team_id=club_uid * 10,
+                    team_slot=0,
+                    team_club_uid=club_uid,
+                    team_club_name="Rival FC",
+                    club_join_date=date(2025, 7, 1),
+                    natural_positions=("ST",),
+                    accomplished_positions=(),
+                    personality=None,
+                    attributes=Attributes(**attr_kwargs),
+                    raw_attributes=Attributes(**attr_kwargs),
+                    left_foot=12,
+                    right_foot=18,
+                    raw_left_foot=12,
+                    raw_right_foot=18,
+                    positions=Positions(**pos_kwargs),
+                    transfer_value=transfer_value,
+                    transfer_value_state=tv_state,
+                    raw_condition=10000,
+                    raw_match_sharpness=10000,
+                    traits=(),
+                    trait_bits=None,
+                    on_loan=False,
+                    loan_parent_club_uid=None,
+                    loan_parent_club_name=None,
+                    loan_start=None,
+                    loan_end=None,
+                    contract=contract,
+                    suspensions=None,
+                )
+
+            p_star = _make_real_player(
+                501, "Bukayo Star", 20, date(2001, 9, 5), 120_000_000, TransferValueState.OK, 200_000
+            )
+            p_capped = _make_real_player(
+                502, "Capped Sentinel", 20, date(1999, 1, 10), 300_000_000, TransferValueState.PLACEHOLDER, 80_000
+            )
+            p_unset = _make_real_player(
+                503, "Unset Value", 20, date(2003, 5, 20), 50_000_000, TransferValueState.UNSET, 40_000
+            )
+        except ImportError:
+            p_star = types.SimpleNamespace(
+                uid=501,
+                name="Bukayo Star",
+                club_uid=20,
+                natural_positions=("ST",),
+                age=None,
+                birth_date=date(2001, 9, 5),
+                transfer_value=120_000_000,
+                transfer_value_state="ok",
+                contract=types.SimpleNamespace(wage=200_000, end=date(2029, 6, 30)),
+                attributes=types.SimpleNamespace(pace=16, finishing=15, passing=15),
+                ca=162,
+                pa=178,
+            )
+            p_capped = types.SimpleNamespace(
+                uid=502,
+                name="Capped Sentinel",
+                club_uid=20,
+                natural_positions=("ST",),
+                age=None,
+                birth_date=date(1999, 1, 10),
+                transfer_value=300_000_000,
+                transfer_value_state="placeholder",
+                contract=types.SimpleNamespace(wage=80_000, end=date(2029, 6, 30)),
+                attributes=types.SimpleNamespace(pace=14, finishing=14, passing=14),
+            )
+            p_unset = types.SimpleNamespace(
+                uid=503,
+                name="Unset Value",
+                club_uid=20,
+                natural_positions=("ST",),
+                age=None,
+                birth_date=date(2003, 5, 20),
+                transfer_value=50_000_000,
+                transfer_value_state="unset",
+                contract=types.SimpleNamespace(wage=40_000, end=date(2029, 6, 30)),
+                attributes=types.SimpleNamespace(pace=13, finishing=13, passing=13),
+            )
+
+        summaries = adapter.build_division_club_summaries(
+            [p_star, p_capped, p_unset],
+            {20: {"name": "Rival FC", "reputation": 7500}},
+            target_clubs={20},
+            game_date=game_dt,
+            pos_group_fn=mapper._pos_group_for_benchmark,
+        )
+        self.assertEqual(len(summaries), 1)
+        rival = summaries[0]
+        # Only Bukayo Star's 120M counts; placeholder/capped (300M) and unset (50M) must be excluded
+        self.assertEqual(rival["squadValue"], 120_000_000)
+        # Ages on 2027-03-15: 25, 28, 23 -> average 25.3
+        self.assertEqual(rival["avgAge"], 25.3)
+        by_name = {p["name"]: p for p in rival["roster"]}
+        self.assertEqual(by_name["Bukayo Star"]["marketValue"], 120_000_000)
+        self.assertEqual(by_name["Bukayo Star"]["age"], 25)
+        self.assertIsNone(by_name["Capped Sentinel"]["marketValue"])
+        self.assertIsNone(by_name["Unset Value"]["marketValue"])
+
+        serialized = json.dumps(summaries)
+        for forbidden in ("current_ability", "potential_ability", '"ca"', '"pa"'):
+            self.assertNotIn(forbidden, serialized.lower())
+
+    def test_agreed_deals_scans_foreign_clubs_fixes_has_terms_and_sorts_chronologically(self) -> None:
+        managed_uid = 40
+        rival_uid = 20
+        foreign_uid = 999
+        game_dt = date(2026, 11, 1)
+        mapper._STATE["agreed_deals"] = []
+        mapper._STATE["warnings"] = []
+        mapper._STATE["game_date"] = game_dt
+
+        try:
+            from fmsave.models.contracts import ContractChainEntry
+
+            july_entry = ContractChainEntry(
+                club_uid=managed_uid,
+                club_name="Coventry City",
+                team_id=400,
+                wage=25000,
+                start=date(2027, 7, 1),
+                end=date(2031, 6, 30),
+                has_terms=False,
+            )
+            jan_entry = ContractChainEntry(
+                club_uid=managed_uid,
+                club_name="Coventry City",
+                team_id=400,
+                wage=18000,
+                start=date(2027, 1, 15),
+                end=date(2030, 6, 30),
+                has_terms=False,
+            )
+        except ImportError:
+            july_entry = types.SimpleNamespace(
+                club_uid=managed_uid,
+                wage=25000,
+                start=date(2027, 7, 1),
+                end=date(2031, 6, 30),
+                has_terms=False,
+            )
+            jan_entry = types.SimpleNamespace(
+                club_uid=managed_uid,
+                wage=18000,
+                start=date(2027, 1, 15),
+                end=date(2030, 6, 30),
+                has_terms=False,
+            )
+
+        p_foreign_july = types.SimpleNamespace(
+            uid=601,
+            name="Summer Foreign Signing",
+            club_uid=foreign_uid,
+            club_name="SL Benfica",
+            natural_positions=("MC",),
+            age=None,
+            birth_date=date(2004, 3, 10),
+            transfer_value=15_000_000,
+            transfer_value_state="ok",
+            attributes=types.SimpleNamespace(passing=15, decisions=14),
+            contract=types.SimpleNamespace(wage=14000, end=date(2028, 6, 30), chain=(july_entry,)),
+            ca=155,
+            pa=175,
+        )
+        p_foreign_jan = types.SimpleNamespace(
+            uid=602,
+            name="Winter Foreign Signing",
+            club_uid=foreign_uid + 1,
+            club_name="Boca Juniors",
+            natural_positions=("ST",),
+            age=None,
+            birth_date=date(2005, 8, 20),
+            transfer_value=10_000_000,
+            transfer_value_state="ok",
+            attributes=types.SimpleNamespace(finishing=15, pace=16),
+            contract=types.SimpleNamespace(wage=9000, end=date(2028, 6, 30), chain=(jan_entry,)),
+            ca=148,
+            pa=172,
+        )
+        p_rival = _make_player(
+            603, "Division Rival", rival_uid, "DC", 25, 20000, 12_000_000, expires=date(2028, 6, 30)
+        )
+
+        fake_clubs = [
+            types.SimpleNamespace(uid=managed_uid, name="Coventry City", reputation=6680),
+            types.SimpleNamespace(uid=rival_uid, name="Leeds United", reputation=7450),
+            types.SimpleNamespace(uid=foreign_uid, name="SL Benfica", reputation=8100),
+            types.SimpleNamespace(uid=foreign_uid + 1, name="Boca Juniors", reputation=7900),
+        ]
+        fake_save = types.SimpleNamespace(
+            clubs=lambda: fake_clubs,
+            players=lambda: [p_foreign_july, p_rival, p_foreign_jan],
+        )
+
+        bench = mapper._compute_division_benchmarks(
+            fake_save,
+            managed_uid,
+            {managed_uid, rival_uid},
+            "Championship",
+            "club_and_division",
+        )
+        self.assertIsNotNone(bench)
+        deals = mapper._STATE["agreed_deals"]
+        self.assertEqual(len(deals), 2)
+        # Chronological sort: 15/01/2027 must come strictly before 01/07/2027
+        self.assertEqual([d["transferDate"] for d in deals], ["15/01/2027", "01/07/2027"])
+        self.assertEqual([d["playerName"] for d in deals], ["Winter Foreign Signing", "Summer Foreign Signing"])
+        # has_terms=False without loan indicator must be classified as "transfer", not "loan"
+        self.assertEqual(deals[0]["dealType"], "transfer")
+        self.assertEqual(deals[1]["dealType"], "transfer")
+        self.assertEqual(deals[0]["fromClub"], "Boca Juniors")
+        self.assertEqual(deals[1]["fromClub"], "SL Benfica")
+        self.assertEqual(deals[0]["age"], 21)
+        self.assertEqual(deals[1]["age"], 22)
+
+        serialized = json.dumps(deals)
+        for forbidden in ("current_ability", "potential_ability", '"ca"', '"pa"'):
+            self.assertNotIn(forbidden, serialized.lower())
+
 
 if __name__ == "__main__":
     unittest.main()
