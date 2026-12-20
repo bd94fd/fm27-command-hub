@@ -5,6 +5,7 @@
 
 import { useCallback, useRef, useState, type ChangeEvent } from 'react';
 import { emitFeedback } from '../utils/feedbackBus';
+import { createLazyModuleLoader } from '../utils/lazyModuleCache';
 import { captureEvent, captureException, reportWorkflowFailure } from '../utils/telemetry';
 import type {
   BackupComparisonSummary,
@@ -88,22 +89,8 @@ export function createLazyBackupControllerBridge({
   captureException: captureExceptionFn = captureException,
   captureEvent: captureEventFn = captureEvent,
 }: LazyBackupControllerBridgeDeps) {
-  let controllerPromise: Promise<LazyBackupController> | null = null;
-
-  const ensureController = (): Promise<LazyBackupController> => {
-    if (!controllerPromise) {
-      const pending = Promise.resolve()
-        .then(() => loadController())
-        .catch((err) => {
-          if (controllerPromise === pending) {
-            controllerPromise = null;
-          }
-          throw err;
-        });
-      controllerPromise = pending;
-    }
-    return controllerPromise;
-  };
+  const controllerLoader = createLazyModuleLoader(loadController);
+  const ensureController = (): Promise<LazyBackupController> => controllerLoader.load();
 
   const reportLoadFailure = (
     scope: 'backup.export' | 'backup.restore',

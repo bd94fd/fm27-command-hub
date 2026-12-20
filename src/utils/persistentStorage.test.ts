@@ -177,6 +177,8 @@ test('R263/R484/R572: vite.config.ts keeps durable version-pinned Pyodide and wh
   }
 
   assert.match(viteSrc, /globPatterns:\s*\['\*\*\/\*\.\{[^}]*\bpy\b[^}]*\}'\]/);
+  assert.match(viteSrc, /globPatterns:\s*\['\*\*\/\*\.\{[^}]*\bcsv\b[^}]*\}'\]/);
+  assert.match(viteSrc, /navigateFallbackDenylist:\s*\[[^\]]*\/\\\.csv\$\/i[^\]]*\]/);
   assert.match(viteSrc, /ignoreURLParametersMatching:\s*\[\s*\/\^v\$\/\s*\]/);
   const globIgnoresMatch = viteSrc.match(/globIgnores:\s*\[([\s\S]*?)\]/);
   assert.ok(globIgnoresMatch, 'globIgnores must still exclude Python bytecode');
@@ -199,6 +201,16 @@ test('R263/R484/R572: vite.config.ts keeps durable version-pinned Pyodide and wh
   }
   if (existsSync(swPath)) {
     const swSrc = readFileSync(swPath, 'utf8');
+    assert.match(
+      swSrc,
+      /url:["']fm27-starter-squad-template\.csv["']/,
+      'dist/sw.js must precache fm27-starter-squad-template.csv for offline onboarding downloads',
+    );
+    assert.match(
+      swSrc,
+      /denylist:\[[^\]]*\\\.csv\$\/i[^\]]*\]/,
+      'dist/sw.js must exclude .csv paths from navigateFallback denylist',
+    );
     assert.match(
       swSrc,
       /cacheName:["']fm-runtime-assets["'][\s\S]{0,220}maxAgeSeconds:(?:2592e3|2592000)/,

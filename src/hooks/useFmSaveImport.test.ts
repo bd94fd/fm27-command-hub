@@ -1631,3 +1631,79 @@ test('R625: fmSaveImportRuntime retains recoveryPreview and paused autosave unti
   assert.equal(resumeCalls.length, 2);
   assert.equal(state.hydratedFmSave?.decodedPayload?.meta?.clubName, 'Arsenal');
 });
+
+test('R627: useFmSaveImport evicts rejected fmSaveImportRuntime load and succeeds on subsequent applyDecodedSave retry', async () => {
+  const React = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { useFmSaveImport } = await import('./useFmSaveImport.ts');
+
+  let api: ReturnType<typeof useFmSaveImport> | null = null;
+  let loadAttempts = 0;
+  let hydratedClubName: string | null = null;
+
+  const deps: FmSaveImportDeps = {
+    players: [],
+    staff: [],
+    matches: [],
+    saveDate: '10/03/2027',
+    nextFixture: '--',
+    leagueStandingSub: '--',
+    wageSpend: '--',
+    balance: '--',
+    hydratedFmSave: null,
+    setPlayers: () => {},
+    setStaff: () => {},
+    setMatches: () => {},
+    setSaveDate: () => {},
+    setNextFixture: () => {},
+    setLeagueStandingSub: () => {},
+    setWageSpend: () => {},
+    setBalance: () => {},
+    setHydratedFmSave: (next) => {
+      if (next && typeof next !== 'function') {
+        hydratedClubName = next.decodedPayload?.meta?.clubName ?? null;
+      }
+    },
+    setSnapshotResetNonce: () => {},
+    setLatestJourneyReport: () => {},
+    setBackgroundSyncStatus: () => {},
+    showGlobalToast: () => {},
+    pauseAutosave: () => {},
+    resumeAutosave: () => {},
+  };
+
+  function Harness() {
+    api = useFmSaveImport(deps, {
+      loadRuntime: async () => {
+        loadAttempts += 1;
+        if (loadAttempts === 1) {
+          throw new Error('Offline chunk failure');
+        }
+        return import('./fmSaveImportRuntime.ts');
+      },
+    });
+    return null;
+  }
+
+  renderToStaticMarkup(React.createElement(Harness));
+  assert.ok(api);
+  const hook = api as ReturnType<typeof useFmSaveImport>;
+
+  const payload = makeDecodedPayload('Arsenal', 'Bukayo Saka', '14/03/2027');
+
+  // First attempt fails to load the runtime chunk
+  await assert.rejects(() => hook.applyDecodedSave(payload), /Offline chunk failure/);
+  assert.equal(loadAttempts, 1);
+  assert.equal(hydratedClubName, null);
+
+  // Second attempt retries cleanly and hydrates the save
+  const hydrated = await hook.applyDecodedSave(payload);
+  assert.equal(loadAttempts, 2);
+  assert.equal(hydrated.decodedPayload?.meta?.clubName, 'Arsenal');
+  assert.equal(hydratedClubName, 'Arsenal');
+
+  // Subsequent call reuses the cached controller without re-loading
+  await hook.applyDecodedSave(makeDecodedPayload('Chelsea', 'Cole Palmer', '15/03/2027'));
+  assert.equal(loadAttempts, 2);
+  assert.equal(hydratedClubName, 'Chelsea');
+});

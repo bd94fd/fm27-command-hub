@@ -6,21 +6,29 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { useShareSummary } from './hooks/useShareSummary';
 import { LazyBoundary } from './components/LazyBoundary';
+import { createLazyModuleLoader } from './utils/lazyModuleCache';
 
 const SharedReportView = lazy(() =>
   import('./components/SharedReportView').then((m) => ({ default: m.SharedReportView })),
 );
 
-let commandHubPromise: Promise<typeof import('./CommandHubApp')> | null = null;
+const defaultLoadCommandHubApp = () => import('./CommandHubApp');
+let commandHubLoader = createLazyModuleLoader(defaultLoadCommandHubApp);
 
 export function preloadCommandHubApp(): Promise<typeof import('./CommandHubApp')> {
-  if (!commandHubPromise) {
-    commandHubPromise = import('./CommandHubApp');
-  }
-  return commandHubPromise;
+  return commandHubLoader.load();
 }
 
-const CommandHubApp = lazy(() => preloadCommandHubApp());
+export function setCommandHubAppLoaderForTests(
+  loader?: () => Promise<typeof import('./CommandHubApp')>,
+): void {
+  commandHubLoader = createLazyModuleLoader(loader ?? defaultLoadCommandHubApp);
+}
+
+function createLazyCommandHubApp() {
+  const CommandHubApp = lazy(() => preloadCommandHubApp());
+  return CommandHubApp;
+}
 
 export interface AppProps {
   onEnterHub?: () => void;
@@ -52,10 +60,11 @@ export default function App({ onEnterHub }: AppProps = {}) {
     consumeShareEntryIntent,
   } = useShareSummary();
   const [hubRuntimeReady, setHubRuntimeReady] = useState(!shareToken);
+  const [CommandHubApp] = useState(createLazyCommandHubApp);
 
   useEffect(() => {
     if (!shareToken) {
-      void preloadCommandHubApp();
+      void preloadCommandHubApp().catch(() => {});
       onEnterHub?.();
       setHubRuntimeReady(true);
     }

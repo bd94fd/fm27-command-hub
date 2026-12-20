@@ -278,7 +278,7 @@ test('R303: parity audit fails when any decoder .py or .js asset is omitted from
   assert.ok(
     auditDecoderDeploymentParity({
       ...base,
-      viteConfigSource: base.viteConfigSource.replace(',py}', '}'),
+      viteConfigSource: base.viteConfigSource.replace(/,py(?=[,}])/, ''),
     }).some((err) => err.includes('globPatterns does not include .py for fm_fmsave_adapter.py')),
   );
 

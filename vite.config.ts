@@ -239,13 +239,13 @@ for arg in sys.argv[1:]:
           // page stays uncontrolled until the next visit, so the decoder warmup that
           // runs on the welcome screen downloads Pyodide outside Cache Storage.
           clientsClaim: true,
-          globPatterns: ['**/*.{js,css,html,svg,png,woff2,json,py}'],
+          globPatterns: ['**/*.{js,css,html,svg,png,woff2,json,py,csv}'],
           // Keep Python bytecode and hidden source maps out of the precache while
           // precaching the worker and Python decoder scripts for atomic offline PWA updates (R484).
           globIgnores: ['**/__pycache__/**', '**/*.pyc', '**/*.map'],
           ignoreURLParametersMatching: [/^v$/],
           navigateFallback: '/index.html',
-          navigateFallbackDenylist: [/^\/api\//],
+          navigateFallbackDenylist: [/^\/api\//, /\.csv$/i],
           runtimeCaching: [
             {
               urlPattern: /\/fm-save-worker\.js(\?.*)?$/i,

@@ -52,7 +52,7 @@ const initialShareActive = Boolean(
 );
 
 if (!initialShareActive) {
-  void preloadCommandHubApp();
+  void preloadCommandHubApp().catch(() => {});
 }
 
 let hubRuntimeActivated = false;
@@ -101,7 +101,7 @@ export function activateHubRuntime(): void {
   if (hubRuntimeActivated) return;
   hubRuntimeActivated = true;
   installDeferredGlobalErrorReporting();
-  void preloadCommandHubApp();
+  void preloadCommandHubApp().catch(() => {});
   void Promise.all([import('./utils/usageSignals.ts'), import('./utils/telemetry.ts')]).then(
     ([{ installUsageSignalLifecycle }, { installUsageSignalTelemetryBridge }]) => {
       installUsageSignalLifecycle();
