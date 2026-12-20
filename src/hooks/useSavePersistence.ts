@@ -21,6 +21,7 @@ import { captureException, reportWorkflowFailure } from '../utils/telemetry';
 import type { DeepJourneyReport, SaveHistoryPoint } from '../services/saveCache';
 import type { CrossTabSyncMessage } from '../services/crossTabSync';
 import type { RestorePersistedCampaignOptions } from '../utils/campaignState';
+import type { HydratedSaveState } from '../utils/fmSaveHydrator';
 
 export type PersistableSnapshot = Omit<FmHubPersistedState, 'version' | 'lastSyncedAt'>;
 export type CrossTabConflict = SaveRevisionConflict;
@@ -54,6 +55,7 @@ export interface PersistOutcomeHandlers {
   onConflict?: (conflict: CrossTabConflict) => void;
   expectedRevision?: number;
   force?: boolean;
+  preserveExistingHydratedSave?: boolean;
   failureNotifiedRef: { current: boolean };
   isCancelled?: () => boolean;
   saveFn?: (
@@ -78,6 +80,7 @@ export async function persistSnapshotWithFeedback(
     onConflict,
     expectedRevision,
     force,
+    preserveExistingHydratedSave,
     failureNotifiedRef,
     isCancelled = () => false,
     saveFn = savePersistedFmState,
@@ -86,6 +89,7 @@ export async function persistSnapshotWithFeedback(
 ): Promise<boolean> {
   let detectedConflict: CrossTabConflict | null = null;
   let committedRevision: number | undefined;
+  let reportedCommittedRevision = false;
   const recordCommitted = (revision: number) => {
     if (Number.isInteger(revision) && revision > 0) {
       committedRevision = Math.max(committedRevision ?? 0, revision);
@@ -94,12 +98,14 @@ export async function persistSnapshotWithFeedback(
   const saveOptions: SavePersistedFmStateOptions | undefined =
     expectedRevision !== undefined ||
     force ||
+    preserveExistingHydratedSave ||
     onConflict ||
     onLocalRevisionCommitted ||
     onRevisionCommitted
       ? {
           expectedRevision,
           force,
+          preserveExistingHydratedSave,
           onConflict: (conflict) => {
             detectedConflict = conflict;
           },
@@ -107,7 +113,11 @@ export async function persistSnapshotWithFeedback(
             recordCommitted(revision);
             onLocalRevisionCommitted?.(revision);
           },
-          onRevisionCommitted: recordCommitted,
+          onRevisionCommitted: (revision) => {
+            recordCommitted(revision);
+            reportedCommittedRevision = true;
+            onRevisionCommitted?.(revision);
+          },
         }
       : undefined;
 
@@ -121,7 +131,7 @@ export async function persistSnapshotWithFeedback(
 
   try {
     const didSave = saveOptions ? await saveFn(snapshot, saveOptions) : await saveFn(snapshot);
-    if (didSave && !detectedConflict) {
+    if (didSave && !detectedConflict && !reportedCommittedRevision) {
       onRevisionCommitted?.(committedRevision);
     }
     if (isCancelled()) return didSave;
@@ -283,6 +293,8 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
   // once React applies the snapshot instead of scheduling a redundant writeback.
   const pendingRestoreSkipRef = useRef(false);
   const pendingHydrationEditRef = useRef(false);
+  const fallbackHydratedSaveRef = useRef<HydratedSaveState | null>(null);
+  const preserveExistingHydratedSaveRef = useRef(false);
   const prevSnapshotRef = useRef(snapshot);
   const persistFailureNotifiedRef = useRef(false);
   const knownRevisionRef = useRef(0);
@@ -322,6 +334,8 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
   const cancelPendingRestore = useCallback(() => {
     restoreRequestIdRef.current += 1;
     pendingRestoreSkipRef.current = false;
+    fallbackHydratedSaveRef.current = null;
+    preserveExistingHydratedSaveRef.current = false;
     pendingCrossTabMessageRef.current = null;
     transitionColdStart('superseded', coldStartHadSavedRef.current);
   }, [transitionColdStart]);
@@ -338,6 +352,8 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
   }, []);
   const syncKnownRevision = useCallback((revision?: number) => {
     campaignMessageRequestIdRef.current += 1;
+    fallbackHydratedSaveRef.current = null;
+    preserveExistingHydratedSaveRef.current = false;
     knownRevisionRef.current =
       typeof revision === 'number' && Number.isInteger(revision) && revision >= 0
         ? revision
@@ -354,6 +370,8 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
         knownRevisionRef.current > 0 || hasPersistableContent(latestSnapshotRef.current);
       const shouldNotify = forceNotify || (!clearedExternallyRef.current && hadLocalState);
       clearPendingTimer();
+      fallbackHydratedSaveRef.current = null;
+      preserveExistingHydratedSaveRef.current = false;
       knownRevisionRef.current = 0;
       hasUnsavedEditsRef.current = false;
       autosavePausedRef.current = false;
@@ -389,6 +407,8 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
     async (options?: LoadLatestFromStorageOptions): Promise<boolean> => {
       campaignMessageRequestIdRef.current += 1;
       clearPendingTimer();
+      fallbackHydratedSaveRef.current = null;
+      preserveExistingHydratedSaveRef.current = false;
       if (options?.fromDemoExit) {
         isDemoModeRef.current = false;
       }
@@ -423,10 +443,18 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
 
   const advanceKnownRevision = useCallback((committedRevision?: number, maxRevision?: number) => {
     if (isDemoModeRef.current || clearedExternallyRef.current) return;
-    const target = resolveCommittedRevision(committedRevision);
+    const hasExplicitCommittedRevision =
+      typeof committedRevision === 'number' &&
+      Number.isInteger(committedRevision) &&
+      committedRevision > 0;
+    const target = hasExplicitCommittedRevision
+      ? committedRevision
+      : readStoredCampaignRevision().revision;
     knownRevisionRef.current = Math.max(
       knownRevisionRef.current,
-      maxRevision === undefined ? target : Math.min(target, maxRevision),
+      hasExplicitCommittedRevision || maxRevision === undefined
+        ? target
+        : Math.min(target, maxRevision),
     );
   }, []);
 
@@ -502,6 +530,9 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
     };
     const saved = loadPersistedFmState();
     const hasLocalSaved = hasPersistedContent(saved);
+    const startedFromCompactedShell = Boolean(
+      saved && hasLocalSaved && saved.localStorageCompacted && !saved.hydratedFmSave,
+    );
     coldStartHadSavedRef.current = hasLocalSaved;
     if (saved && hasLocalSaved) {
       knownRevisionRef.current = readSyncRevision(saved);
@@ -513,9 +544,35 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
       .then((idbSaved) => {
         if (isColdStartStale()) return saved;
         if (!hasPersistedContent(idbSaved) || !isIndexedDbSnapshotNewer(idbSaved, saved)) {
+          if (startedFromCompactedShell && !idbSaved?.hydratedFmSave) {
+            preserveExistingHydratedSaveRef.current = true;
+          }
           return saved;
         }
-        if (pendingHydrationEditRef.current) return saved;
+        if (pendingHydrationEditRef.current) {
+          if (
+            startedFromCompactedShell &&
+            idbSaved.hydratedFmSave &&
+            !latestSnapshotRef.current.hydratedFmSave
+          ) {
+            fallbackHydratedSaveRef.current = idbSaved.hydratedFmSave;
+            preserveExistingHydratedSaveRef.current = false;
+            knownRevisionRef.current = Math.max(
+              knownRevisionRef.current,
+              readSyncRevision(idbSaved),
+            );
+            const mergedWithEarlyEdit: FmHubPersistedState = {
+              ...idbSaved,
+              ...latestSnapshotRef.current,
+              hydratedFmSave: idbSaved.hydratedFmSave,
+              localStorageCompacted: false,
+            };
+            callbacksRef.current.onRestore(mergedWithEarlyEdit);
+            return mergedWithEarlyEdit;
+          }
+          return saved;
+        }
+        preserveExistingHydratedSaveRef.current = false;
         knownRevisionRef.current = Math.max(knownRevisionRef.current, readSyncRevision(idbSaved));
         pendingRestoreSkipRef.current = true;
         callbacksRef.current.onRestore(idbSaved, REPLACE_NULLABLE_OPTIONS);
@@ -538,6 +595,9 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
       })
       .catch((err) => {
         if (!effectActive || isColdStartStale()) return;
+        if (startedFromCompactedShell) {
+          preserveExistingHydratedSaveRef.current = true;
+        }
         captureException(err, {
           scope: 'save_persistence.idb_restore',
           stage: 'cold_start',
@@ -719,6 +779,10 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
   // Debounced so a burst of edits does not stringify the whole save on every
   // keystroke; flushed immediately when the tab is hidden or unloaded.
   useEffect(() => {
+    if (snapshot.hydratedFmSave) {
+      fallbackHydratedSaveRef.current = null;
+      preserveExistingHydratedSaveRef.current = false;
+    }
     const snapshotChanged = snapshot !== prevSnapshotRef.current;
     if (snapshotChanged) {
       prevSnapshotRef.current = snapshot;
@@ -759,8 +823,16 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
       const flushExpectedRevision = knownRevisionRef.current;
       const syncCommittedRevision = (committedRevision?: number) =>
         advanceKnownRevision(committedRevision, flushExpectedRevision + 1);
-      void persistSnapshot(snapshot, {
+      const snapshotToPersist: PersistableSnapshot =
+        !snapshot.hydratedFmSave && fallbackHydratedSaveRef.current
+          ? { ...snapshot, hydratedFmSave: fallbackHydratedSaveRef.current }
+          : snapshot;
+      void persistSnapshot(snapshotToPersist, {
         expectedRevision: flushExpectedRevision,
+        preserveExistingHydratedSave:
+          preserveExistingHydratedSaveRef.current && !snapshotToPersist.hydratedFmSave
+            ? true
+            : undefined,
         onLocalRevisionCommitted: syncCommittedRevision,
         onRevisionCommitted: syncCommittedRevision,
         onConflict: (conflict) => {

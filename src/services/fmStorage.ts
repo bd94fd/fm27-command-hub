@@ -208,6 +208,13 @@ export interface SavePersistedFmStateOptions {
    * coordinated batch after all writes succeed.
    */
   silentCrossTab?: boolean;
+  /**
+   * Preserves an existing `FM27_HYDRATED_SAVE_KEY` record in IndexedDB when
+   * `state.hydratedFmSave` is `null` (for example after a compacted localStorage
+   * shell fails to hydrate IndexedDB on cold start) and keeps
+   * `localStorageCompacted: true` on the local write. Ignored when `force: true`.
+   */
+  preserveExistingHydratedSave?: boolean;
 }
 
 const isPlainObject = (v: unknown): v is Record<string, unknown> =>
@@ -733,10 +740,14 @@ export async function savePersistedFmState(
 
   const storage = resolvePersistentBrowserStorage();
 
-  // Capture generation and sequence synchronously before any async revision read
-  // so a concurrent clear supersedes this call immediately.
+  // Capture generation, sequence, and active same-generation writes synchronously
+  // before any async revision read so concurrent clears supersede immediately and
+  // overlapping single-tab hydrated flushes can account for their own commits.
   const writeGeneration = idbWriteGeneration;
   const writeSeq = ++localWriteSequence;
+  const overlappingWrites = Array.from(activeInFlightWrites).filter(
+    (entry) => entry.writeGeneration === writeGeneration,
+  );
   const isStillCurrent = () =>
     writeGeneration === idbWriteGeneration && writeSeq === localWriteSequence;
 
@@ -747,11 +758,35 @@ export async function savePersistedFmState(
   if (writeGeneration !== idbWriteGeneration) {
     return false;
   }
-  if (options?.expectedRevision !== undefined && !options?.force) {
-    const isNewer = storedMeta.revision > options.expectedRevision;
-    if (isNewer || (options.expectedRevision > 0 && storedMeta.revision === 0)) {
-      options.onConflict?.({
-        expectedRevision: options.expectedRevision,
+  const initialExpectedRevision = options?.expectedRevision;
+  let effectiveExpectedRevision = initialExpectedRevision;
+  if (effectiveExpectedRevision !== undefined && !options?.force) {
+    if (storedMeta.revision > effectiveExpectedRevision) {
+      const candidates = new Set<InFlightCampaignWrite>(overlappingWrites);
+      for (const entry of activeInFlightWrites) {
+        if (entry.writeGeneration === writeGeneration) {
+          candidates.add(entry);
+        }
+      }
+      for (const entry of candidates) {
+        if (
+          entry.nextRevision > effectiveExpectedRevision &&
+          entry.nextRevision <= storedMeta.revision
+        ) {
+          const committed = await entry.idbWritePromise.catch(() => false);
+          if (writeGeneration !== idbWriteGeneration) {
+            return false;
+          }
+          if (committed) {
+            effectiveExpectedRevision = Math.max(effectiveExpectedRevision, entry.nextRevision);
+          }
+        }
+      }
+    }
+    const isNewer = storedMeta.revision > effectiveExpectedRevision;
+    if (isNewer || (effectiveExpectedRevision > 0 && storedMeta.revision === 0)) {
+      options?.onConflict?.({
+        expectedRevision: initialExpectedRevision!,
         storedRevision: isNewer ? storedMeta.revision : 0,
         storedSyncedAt: isNewer ? storedMeta.syncedAt : null,
         reason: isNewer ? 'newer_revision' : 'storage_cleared',
@@ -760,7 +795,14 @@ export async function savePersistedFmState(
     }
   }
 
-  const nextRevision = Math.max(storedMeta.revision, options?.expectedRevision ?? 0) + 1;
+  let highestInFlightRevision = 0;
+  for (const entry of activeInFlightWrites) {
+    if (entry.writeGeneration === writeGeneration && entry.nextRevision > highestInFlightRevision) {
+      highestInFlightRevision = entry.nextRevision;
+    }
+  }
+  const nextRevision =
+    Math.max(storedMeta.revision, effectiveExpectedRevision ?? 0, highestInFlightRevision) + 1;
 
   // Stamp ONE canonical timestamp and revision shared by IndexedDB and localStorage
   // so a quota-compacted localStorage fallback can never appear newer than IndexedDB.
@@ -838,6 +880,8 @@ export async function savePersistedFmState(
   const hasIndexedDb = Boolean(resolveIndexedDbFactory());
 
   const useCompactShellOnly = hasIndexedDb && Boolean(state.hydratedFmSave);
+  const preserveExistingHydratedSave =
+    Boolean(options?.preserveExistingHydratedSave) && !options?.force && !state.hydratedFmSave;
 
   // Enqueue full-fidelity IndexedDB persistence. When IndexedDB is available,
   // store the lightweight campaign record without duplicating hydratedFmSave
@@ -850,8 +894,20 @@ export async function savePersistedFmState(
         state.hydratedFmSave ?? null,
         () => buildPayload().hydratedFmSave,
         Boolean(options?.force),
+        preserveExistingHydratedSave,
       )
     : Promise.resolve(false);
+  const inFlightEntry: InFlightCampaignWrite | null = hasIndexedDb
+    ? {
+        writeGeneration,
+        expectedRevision: effectiveExpectedRevision,
+        nextRevision,
+        idbWritePromise,
+      }
+    : null;
+  if (inFlightEntry) {
+    activeInFlightWrites.add(inFlightEntry);
+  }
 
   const commitLocal = (serialized: string) => {
     storage!.setItem(FM27_STORAGE_KEY, serialized);
@@ -892,56 +948,66 @@ export async function savePersistedFmState(
       return false;
     });
 
-  if (useCompactShellOnly) {
-    // Commit full-fidelity IndexedDB before updating the compacted localStorage
-    // shell so an aborted tab-close write can never leave a higher-revision
-    // stripped shell shadowing the full IndexedDB save on reload.
-    if (await awaitIdbSave()) {
-      if (!isStillCurrent()) {
-        return writeGeneration === idbWriteGeneration;
+  try {
+    if (useCompactShellOnly) {
+      // Commit full-fidelity IndexedDB before updating the compacted localStorage
+      // shell so an aborted tab-close write can never leave a higher-revision
+      // stripped shell shadowing the full IndexedDB save on reload.
+      if (await awaitIdbSave()) {
+        if (writeGeneration !== idbWriteGeneration) {
+          return false;
+        }
+        const current = isStillCurrent();
+        if (current && storage) {
+          tryCommitLocalTiers(
+            [() => ({ ...idbStateRecord, localStorageCompacted: true })],
+            'save localStorage',
+          );
+        }
+        await finalizeCommit(current);
+        return true;
       }
-      if (storage) {
-        tryCommitLocalTiers(
-          [() => ({ ...idbStateRecord, localStorageCompacted: true })],
-          'save localStorage',
-        );
-      }
-      await finalizeCommit();
-      return true;
-    }
 
-    if (!isStillCurrent()) {
+      if (!isStillCurrent()) {
+        return false;
+      }
+
+      if (
+        storage &&
+        tryCommitLocalTiers([() => buildPayload(), ...sharedCompactTiers], 'save hydrated fallback')
+      ) {
+        await finalizeCommit();
+        return true;
+      }
+
       return false;
     }
 
-    if (
-      storage &&
-      tryCommitLocalTiers([() => buildPayload(), ...sharedCompactTiers], 'save hydrated fallback')
-    ) {
-      await finalizeCommit();
-      return true;
+    const localSaved = storage
+      ? tryCommitLocalTiers(
+          [
+            () =>
+              preserveExistingHydratedSave
+                ? { ...idbStateRecord, localStorageCompacted: true }
+                : idbStateRecord,
+            ...sharedCompactTiers,
+            () => buildPayload({ maxTargets: 0, dropHydrated: true, localStorageCompacted: true }),
+          ],
+          'save localStorage',
+        )
+      : false;
+
+    const idbSaved = await awaitIdbSave();
+    const savedAny = localSaved || idbSaved;
+    if (savedAny && writeGeneration === idbWriteGeneration) {
+      await finalizeCommit(isStillCurrent());
     }
-
-    return false;
+    return savedAny;
+  } finally {
+    if (inFlightEntry) {
+      activeInFlightWrites.delete(inFlightEntry);
+    }
   }
-
-  const localSaved = storage
-    ? tryCommitLocalTiers(
-        [
-          () => idbStateRecord,
-          ...sharedCompactTiers,
-          () => buildPayload({ maxTargets: 0, dropHydrated: true, localStorageCompacted: true }),
-        ],
-        'save localStorage',
-      )
-    : false;
-
-  const idbSaved = await awaitIdbSave();
-  const savedAny = localSaved || idbSaved;
-  if (savedAny && writeGeneration === idbWriteGeneration) {
-    await finalizeCommit(isStillCurrent());
-  }
-  return savedAny;
 }
 
 const IDB_DB_NAME = 'fm27_command_hub_idb';
@@ -958,6 +1024,7 @@ const fm27IdbConnection = createIndexedDbConnectionManager({
   getFactory: resolveIndexedDbFactory,
   onFactoryReset: () => {
     lastPersistedHydratedRef = undefined;
+    activeInFlightWrites.clear();
   },
   onUpgradeNeeded: (db) => {
     if (!db.objectStoreNames.contains(IDB_STORE_NAME)) {
@@ -968,11 +1035,21 @@ const fm27IdbConnection = createIndexedDbConnectionManager({
   evictOnRetryFailure: true,
 });
 
+interface InFlightCampaignWrite {
+  writeGeneration: number;
+  expectedRevision: number | undefined;
+  nextRevision: number;
+  idbWritePromise: Promise<boolean>;
+}
+
+const activeInFlightWrites = new Set<InFlightCampaignWrite>();
+
 interface QueuedIdbWrite {
   stateRecord: FmHubPersistedState;
   hydratedRef: HydratedSaveState | null;
   buildHydratedForIdb?: () => HydratedSaveState | null;
   forceHydratedWrite?: boolean;
+  preserveExistingHydratedSave?: boolean;
 }
 
 // Latest-wins serialized IndexedDB write queue so rapid UI state changes never
@@ -989,6 +1066,7 @@ function enqueueIndexedDbStateWrite(
   hydratedRef: HydratedSaveState | null,
   buildHydratedForIdb?: () => HydratedSaveState | null,
   forceHydratedWrite = false,
+  preserveExistingHydratedSave = false,
 ): Promise<boolean> {
   const gen = idbWriteGeneration;
   const mergedForceHydratedWrite =
@@ -1001,6 +1079,8 @@ function enqueueIndexedDbStateWrite(
     hydratedRef,
     buildHydratedForIdb,
     forceHydratedWrite: mergedForceHydratedWrite,
+    preserveExistingHydratedSave:
+      Boolean(preserveExistingHydratedSave) && !mergedForceHydratedWrite,
   };
   queuedIdbPayloadGeneration = gen;
   return new Promise<boolean>((resolve) => {
@@ -1027,6 +1107,7 @@ function enqueueIndexedDbStateWrite(
                 nextWrite.buildHydratedForIdb,
                 Boolean(nextWrite.forceHydratedWrite),
                 nextGeneration,
+                Boolean(nextWrite.preserveExistingHydratedSave),
               );
             } catch {
               ok = false;
@@ -1045,6 +1126,7 @@ function enqueueIndexedDbStateWrite(
 
 async function cancelAndDrainQueuedIdbWrites(): Promise<void> {
   idbWriteGeneration += 1;
+  activeInFlightWrites.clear();
   queuedIdbWrite = null;
   const waiters = queuedIdbWaiters.splice(0);
   for (const w of waiters) w(false);
@@ -1059,16 +1141,20 @@ async function saveSplitFmStateToIndexedDb(
   buildHydratedForIdb?: () => HydratedSaveState | null,
   forceHydratedWrite = false,
   expectedGeneration?: number,
+  preserveExistingHydratedSave = false,
 ): Promise<boolean> {
   const isCancelled = () =>
     expectedGeneration !== undefined && expectedGeneration !== idbWriteGeneration;
   if (isCancelled()) {
     return false;
   }
+  const skipHydratedDelete =
+    preserveExistingHydratedSave && !forceHydratedWrite && hydratedRef === null;
   const hydratedChanged =
-    forceHydratedWrite ||
-    lastPersistedHydratedRef === undefined ||
-    hydratedRef !== lastPersistedHydratedRef;
+    !skipHydratedDelete &&
+    (forceHydratedWrite ||
+      lastPersistedHydratedRef === undefined ||
+      hydratedRef !== lastPersistedHydratedRef);
   const hydratedToWrite = hydratedChanged
     ? hydratedRef
       ? buildHydratedForIdb

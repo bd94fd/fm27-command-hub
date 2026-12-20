@@ -2298,3 +2298,430 @@ test('R576: savePersistedFmState persists explicit null importedTrainingSchedule
     (globalThis as { window?: unknown }).window = prevWindow;
   }
 });
+
+test('R624: preserveExistingHydratedSave skips FM27_HYDRATED_SAVE_KEY deletion and keeps localStorageCompacted=true, while force=true still deletes it', async () => {
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  const localMap = new Map<string, string>();
+  const idbStore = new Map<string, unknown>();
+  const deletedKeys: string[] = [];
+
+  const mockHydratedSave = {
+    sourceFileName: 'r623-preserve.fm',
+    clubName: 'KVV Zelzate',
+    updatedSquad: [samplePlayer],
+    updatedMatches: [sampleMatch],
+    updatedStaff: [],
+    recruitmentTargets: [],
+    decodedPayload: {
+      meta: { clubName: 'KVV Zelzate', decodedAtIso: '2026-12-20T09:00:00.000Z' },
+    },
+  } as unknown as NonNullable<Parameters<typeof savePersistedFmState>[0]['hydratedFmSave']>;
+
+  (globalThis as { window: unknown }).window = {
+    localStorage: {
+      getItem: (key: string) => localMap.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        localMap.set(key, value);
+      },
+      removeItem: (key: string) => {
+        localMap.delete(key);
+      },
+    },
+    indexedDB: {
+      open: () => {
+        const req: Record<string, unknown> = {
+          result: {
+            objectStoreNames: { contains: () => true },
+            close: () => {},
+            transaction: () => {
+              const staged: Array<{ op: 'put' | 'delete'; key: string; value?: unknown }> = [];
+              const tx: Record<string, unknown> = {
+                objectStore: () => ({
+                  get: (key: string) => {
+                    const getReq: Record<string, unknown> = {};
+                    queueMicrotask(() => {
+                      getReq.result = idbStore.get(key);
+                      if (typeof getReq.onsuccess === 'function') {
+                        (getReq.onsuccess as () => void)();
+                      }
+                    });
+                    return getReq;
+                  },
+                  put: (value: unknown, key: string) => {
+                    staged.push({ op: 'put', key, value });
+                    if (staged.length === 1) {
+                      queueMicrotask(() => {
+                        for (const item of staged) {
+                          if (item.op === 'put') idbStore.set(item.key, item.value);
+                          else {
+                            deletedKeys.push(item.key);
+                            idbStore.delete(item.key);
+                          }
+                        }
+                        if (typeof tx.oncomplete === 'function') {
+                          (tx.oncomplete as () => void)();
+                        }
+                      });
+                    }
+                  },
+                  delete: (key: string) => {
+                    staged.push({ op: 'delete', key });
+                  },
+                }),
+              };
+              return tx;
+            },
+          },
+        };
+        queueMicrotask(() => {
+          if (typeof req.onsuccess === 'function') (req.onsuccess as () => void)();
+        });
+        return req;
+      },
+    },
+  };
+
+  try {
+    // 1. Save a full hydrated campaign first.
+    const seeded = await savePersistedFmState({
+      saveDate: '20/12/2026',
+      nextFixture: 'vs Lommel',
+      leagueStandingSub: '#3',
+      wageSpend: '£10K',
+      balance: '£500K',
+      players: [samplePlayer],
+      matches: [sampleMatch],
+      hydratedFmSave: mockHydratedSave,
+    });
+    assert.equal(seeded, true);
+    assert.ok(idbStore.has(FM27_HYDRATED_SAVE_KEY));
+
+    // 2. Autosave with hydratedFmSave=null and preserveExistingHydratedSave=true must keep IDB hydrated save intact and keep localStorageCompacted=true.
+    const preserved = await savePersistedFmState(
+      {
+        saveDate: '20/12/2026',
+        nextFixture: 'vs Deinze (guarded edit)',
+        leagueStandingSub: '#3',
+        wageSpend: '£10K',
+        balance: '£500K',
+        players: [samplePlayer],
+        matches: [sampleMatch],
+        hydratedFmSave: null,
+      },
+      { expectedRevision: 1, preserveExistingHydratedSave: true },
+    );
+    assert.equal(preserved, true);
+    assert.equal(
+      deletedKeys.includes(FM27_HYDRATED_SAVE_KEY),
+      false,
+      'preserveExistingHydratedSave must skip deleting FM27_HYDRATED_SAVE_KEY',
+    );
+    assert.ok(idbStore.has(FM27_HYDRATED_SAVE_KEY), 'FM27_HYDRATED_SAVE_KEY must remain in IDB');
+    const localAfterPreserve = loadPersistedFmState();
+    assert.equal(localAfterPreserve?.nextFixture, 'vs Deinze (guarded edit)');
+    assert.equal(localAfterPreserve?.localStorageCompacted, true);
+    assert.equal(localAfterPreserve?.syncRevision, 2);
+    const idbAfterPreserve = await loadPersistedFmStateFromIndexedDb();
+    assert.equal(idbAfterPreserve?.nextFixture, 'vs Deinze (guarded edit)');
+    assert.ok(
+      idbAfterPreserve?.hydratedFmSave,
+      'IDB load must still rehydrate FM27_HYDRATED_SAVE_KEY',
+    );
+
+    // 3. Explicit force=true write (e.g. backup restore without hydrated data) must still delete FM27_HYDRATED_SAVE_KEY.
+    const forced = await savePersistedFmState(
+      {
+        saveDate: '21/12/2026',
+        nextFixture: 'vs Restored Backup',
+        leagueStandingSub: '#2',
+        wageSpend: '£12K',
+        balance: '£600K',
+        players: [samplePlayer],
+        matches: [sampleMatch],
+        hydratedFmSave: null,
+      },
+      { force: true, preserveExistingHydratedSave: true },
+    );
+    assert.equal(forced, true);
+    assert.equal(deletedKeys.includes(FM27_HYDRATED_SAVE_KEY), true);
+    assert.equal(idbStore.has(FM27_HYDRATED_SAVE_KEY), false);
+    const localAfterForce = loadPersistedFmState();
+    assert.equal(localAfterForce?.localStorageCompacted, undefined);
+  } finally {
+    (globalThis as { window?: unknown }).window = prevWindow;
+  }
+});
+
+test('R624: overlapping useCompactShellOnly hydrated writes finalize superseded commits, stay strictly monotonic, preserve cross-tab conflicts on failure, and abort on clear', async () => {
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  const prevBc = (globalThis as { BroadcastChannel?: unknown }).BroadcastChannel;
+  const localMap = new Map<string, string>();
+  const idbStore = new Map<string, unknown>();
+  const postedBroadcasts: Array<Record<string, unknown>> = [];
+  const localWriteRevisions: number[] = [];
+
+  class FakeBroadcastChannel {
+    name: string;
+    constructor(name: string) {
+      this.name = name;
+    }
+    postMessage(msg: Record<string, unknown>) {
+      postedBroadcasts.push(msg);
+    }
+    addEventListener() {}
+    removeEventListener() {}
+    close() {}
+  }
+
+  let deferNextPut = false;
+  let failNextPut = false;
+  let releaseDeferredPut: ((mode?: 'commit' | 'fail') => void) | null = null;
+
+  const mockHydratedSave = {
+    sourceFileName: 'r623-overlap.fm',
+    clubName: 'KVV Zelzate',
+    updatedSquad: [samplePlayer],
+    updatedMatches: [sampleMatch],
+    updatedStaff: [],
+    recruitmentTargets: [],
+    decodedPayload: {
+      meta: { clubName: 'KVV Zelzate', decodedAtIso: '2026-12-20T09:00:00.000Z' },
+    },
+  } as unknown as NonNullable<Parameters<typeof savePersistedFmState>[0]['hydratedFmSave']>;
+
+  (globalThis as { BroadcastChannel?: unknown }).BroadcastChannel = FakeBroadcastChannel;
+  (globalThis as { window: unknown }).window = {
+    BroadcastChannel: FakeBroadcastChannel,
+    localStorage: {
+      getItem: (key: string) => localMap.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        localMap.set(key, value);
+        if (key === FM27_STORAGE_KEY) {
+          const parsed = JSON.parse(value) as { syncRevision?: number };
+          if (typeof parsed.syncRevision === 'number') {
+            localWriteRevisions.push(parsed.syncRevision);
+          }
+        }
+      },
+      removeItem: (key: string) => {
+        localMap.delete(key);
+      },
+    },
+    indexedDB: {
+      open: () => {
+        const req: Record<string, unknown> = {
+          result: {
+            objectStoreNames: { contains: () => true },
+            close: () => {},
+            transaction: () => {
+              const staged: Array<{ op: 'put' | 'delete'; key: string; value?: unknown }> = [];
+              const tx: Record<string, unknown> = {
+                objectStore: () => ({
+                  get: (key: string) => {
+                    const getReq: Record<string, unknown> = {};
+                    queueMicrotask(() => {
+                      getReq.result = idbStore.get(key);
+                      if (typeof getReq.onsuccess === 'function') {
+                        (getReq.onsuccess as () => void)();
+                      }
+                    });
+                    return getReq;
+                  },
+                  put: (value: unknown, key: string) => {
+                    staged.push({ op: 'put', key, value });
+                    if (staged.length === 1) {
+                      const run = (mode: 'commit' | 'fail' = 'commit') => {
+                        if (mode === 'fail') {
+                          tx.error = new Error('Simulated IDB write failure');
+                          if (typeof tx.onerror === 'function') (tx.onerror as () => void)();
+                          return;
+                        }
+                        for (const item of staged) {
+                          if (item.op === 'put') idbStore.set(item.key, item.value);
+                          else idbStore.delete(item.key);
+                        }
+                        if (typeof tx.oncomplete === 'function') {
+                          (tx.oncomplete as () => void)();
+                        }
+                      };
+                      if (deferNextPut) {
+                        deferNextPut = false;
+                        releaseDeferredPut = run;
+                      } else if (failNextPut) {
+                        failNextPut = false;
+                        queueMicrotask(() => run('fail'));
+                      } else {
+                        queueMicrotask(() => run('commit'));
+                      }
+                    }
+                  },
+                  delete: (key: string) => {
+                    staged.push({ op: 'delete', key });
+                    if (staged.length === 1) {
+                      queueMicrotask(() => {
+                        for (const item of staged) {
+                          if (item.op === 'delete') idbStore.delete(item.key);
+                        }
+                        if (typeof tx.oncomplete === 'function') {
+                          (tx.oncomplete as () => void)();
+                        }
+                      });
+                    }
+                  },
+                }),
+              };
+              return tx;
+            },
+          },
+        };
+        queueMicrotask(() => {
+          if (typeof req.onsuccess === 'function') (req.onsuccess as () => void)();
+        });
+        return req;
+      },
+    },
+  };
+
+  const makeHydratedState = (nextFixture: string) => ({
+    saveDate: '20/12/2026',
+    nextFixture,
+    leagueStandingSub: '#3',
+    wageSpend: '£10K',
+    balance: '£500K',
+    players: [samplePlayer],
+    matches: [sampleMatch],
+    hydratedFmSave: mockHydratedSave,
+  });
+
+  const origWarn = console.warn;
+  console.warn = () => {};
+  try {
+    // Seed rev 1
+    assert.equal(await savePersistedFmState(makeHydratedState('vs Seed')), true);
+    assert.equal(readStoredCampaignRevision().revision, 1);
+    localWriteRevisions.length = 0;
+    postedBroadcasts.length = 0;
+
+    // 1. Overlapping writes 1 & 2 both starting from expectedRevision=1 while write 1's IDB put is deferred.
+    const committedRevisions: number[] = [];
+    const conflicts: Array<{ reason: string; expectedRevision: number; storedRevision: number }> =
+      [];
+
+    deferNextPut = true;
+    const write1 = savePersistedFmState(makeHydratedState('vs Edit 1'), {
+      expectedRevision: 1,
+      onRevisionCommitted: (rev) => committedRevisions.push(rev),
+      onConflict: (c) => conflicts.push(c),
+    });
+    await new Promise((r) => setTimeout(r, 15));
+    assert.ok(releaseDeferredPut, 'write 1 IDB put must be deferred');
+
+    const write2 = savePersistedFmState(makeHydratedState('vs Edit 2'), {
+      expectedRevision: 1,
+      onRevisionCommitted: (rev) => committedRevisions.push(rev),
+      onConflict: (c) => conflicts.push(c),
+    });
+    await new Promise((r) => setTimeout(r, 15));
+
+    // Release write 1 and wait for both to finish.
+    (releaseDeferredPut as (mode?: 'commit' | 'fail') => void)('commit');
+    releaseDeferredPut = null;
+    const [ok1, ok2] = await Promise.all([write1, write2]);
+
+    assert.equal(ok1, true);
+    assert.equal(ok2, true);
+    assert.equal(conflicts.length, 0, 'overlapping single-tab hydrated writes must not conflict');
+    assert.deepEqual(
+      committedRevisions,
+      [2, 3],
+      'both commits must report strictly monotonic revisions',
+    );
+    assert.deepEqual(
+      localWriteRevisions,
+      [3],
+      'superseded write 1 must skip stale localStorage write while write 2 commits rev 3',
+    );
+    const campaignBroadcasts = postedBroadcasts.filter((m) => m.storeId === 'campaign');
+    assert.equal(
+      campaignBroadcasts.length,
+      1,
+      'superseded write 1 must not broadcast a stale cross-tab event',
+    );
+    assert.equal(campaignBroadcasts[0]?.revision, 3);
+    const idbFinal = idbStore.get(FM27_STORAGE_KEY) as {
+      nextFixture?: string;
+      syncRevision?: number;
+    };
+    assert.equal(idbFinal.nextFixture, 'vs Edit 2');
+    assert.equal(idbFinal.syncRevision, 3);
+    assert.equal(loadPersistedFmState()?.nextFixture, 'vs Edit 2');
+    assert.equal(readStoredCampaignRevision().revision, 3);
+
+    // 2. If an overlapping write's IDB transaction fails while another tab commits rev 4, real cross-tab conflict must still fire.
+    deferNextPut = true;
+    const failingWrite = savePersistedFmState(makeHydratedState('vs Failing Local'), {
+      expectedRevision: 3,
+      onConflict: (c) => conflicts.push(c),
+    });
+    await new Promise((r) => setTimeout(r, 15));
+    assert.ok(releaseDeferredPut);
+
+    // Another tab commits rev 4 directly to storage before the second local write reads storedMeta.
+    const otherTabRecord = {
+      ...(idbStore.get(FM27_STORAGE_KEY) as Record<string, unknown>),
+      syncRevision: 4,
+      nextFixture: 'vs Other Tab Rev 4',
+    };
+    idbStore.set(FM27_STORAGE_KEY, otherTabRecord);
+    localMap.set(
+      FM27_STORAGE_KEY,
+      JSON.stringify({ ...otherTabRecord, localStorageCompacted: true }),
+    );
+    localMap.delete(FM27_STORAGE_META_KEY);
+
+    const writeAfterExternal = savePersistedFmState(makeHydratedState('vs Stale Local 2'), {
+      expectedRevision: 3,
+      onConflict: (c) => conflicts.push(c),
+    });
+    await new Promise((r) => setTimeout(r, 15));
+
+    // Fail the first overlapping write so effectiveExpectedRevision does NOT advance to 4.
+    (releaseDeferredPut as (mode?: 'commit' | 'fail') => void)('fail');
+    releaseDeferredPut = null;
+    const [failOk, conflictOk] = await Promise.all([failingWrite, writeAfterExternal]);
+    assert.equal(failOk, false);
+    assert.equal(conflictOk, false);
+    assert.equal(conflicts.length, 1);
+    assert.equal(conflicts[0].reason, 'newer_revision');
+    assert.equal(conflicts[0].expectedRevision, 3);
+    assert.equal(conflicts[0].storedRevision, 4);
+
+    // 3. If clearPersistedFmState runs mid-flight, overlapping writes abort without calling onRevisionCommitted or writing localStorage.
+    localWriteRevisions.length = 0;
+    const postClearCommitted: number[] = [];
+    deferNextPut = true;
+    const preClearWrite = savePersistedFmState(makeHydratedState('vs Pre Clear'), {
+      expectedRevision: 4,
+      onRevisionCommitted: (rev) => postClearCommitted.push(rev),
+    });
+    await new Promise((r) => setTimeout(r, 15));
+    assert.ok(releaseDeferredPut);
+
+    const clearPromise = clearPersistedFmState();
+    (releaseDeferredPut as (mode?: 'commit' | 'fail') => void)('commit');
+    releaseDeferredPut = null;
+    const [preClearOk] = await Promise.all([preClearWrite, clearPromise]);
+    assert.equal(preClearOk, false);
+    assert.deepEqual(postClearCommitted, []);
+    assert.deepEqual(localWriteRevisions, []);
+    assert.equal(localMap.has(FM27_STORAGE_KEY), false);
+  } finally {
+    console.warn = origWarn;
+    (globalThis as { window?: unknown }).window = prevWindow;
+    if (prevBc === undefined) {
+      delete (globalThis as { BroadcastChannel?: unknown }).BroadcastChannel;
+    } else {
+      (globalThis as { BroadcastChannel?: unknown }).BroadcastChannel = prevBc;
+    }
+  }
+});
