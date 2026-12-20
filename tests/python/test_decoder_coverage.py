@@ -1000,11 +1000,10 @@ class TestFmLayoutPatcherIsolated(unittest.TestCase):
                     save_mod.Save._read_pending_contract_renewals(bad_fs)
 
                 # 7. Telemetry, degraded sections & compatibility summary with fallbacks + non-FM27
-                patcher._note_patch_diagnostic("test_diag", ValueError("x"))
                 patcher.record_degraded_section("captaincy", save_mod.UnsupportedGameError("unsupported"))
-                telem = patcher.get_patch_telemetry()
+                telem = patcher._PATCH_TELEMETRY
                 self.assertTrue(telem["patchesApplied"])
-                self.assertGreater(telem["fallbacks"].get("tactics_set_piece", 0), 0)
+                self.assertGreater(patcher._fallback_count("tactics_set_piece"), 0)
                 self.assertEqual(telem["degradedSections"].get("captaincy"), "_UnsupportedGameError")
                 deg_summary = patcher.build_patch_compatibility_summary(
                     "27.2.1+2536568", {"players": True, "captaincy": False}
@@ -1015,7 +1014,7 @@ class TestFmLayoutPatcherIsolated(unittest.TestCase):
                 )
                 self.assertIn("Board competition objectives", untested_deg["advisory"] or "")
                 patcher.reset_patch_telemetry()
-                self.assertEqual(patcher.get_patch_telemetry()["degradedSections"], {})
+                self.assertEqual(patcher._PATCH_TELEMETRY["degradedSections"], {})
                 patcher._note_fallback("tactics_set_piece")
                 fb_summary = patcher.build_patch_compatibility_summary(
                     "27.2.0+2531741", {"players": True, "tactics_set_piece": True}
@@ -1024,7 +1023,7 @@ class TestFmLayoutPatcherIsolated(unittest.TestCase):
                 non_fm27 = patcher.build_patch_compatibility_summary("26.0.0+1", {})
                 self.assertEqual(non_fm27["layoutStatus"], "not-fm27")
                 patcher.reset_patch_telemetry()
-                self.assertEqual(patcher.get_patch_telemetry()["fallbacks"], {})
+                self.assertEqual(patcher._PATCH_TELEMETRY["fallbacks"], {})
             finally:
                 sys.modules.pop("_fm_layout_patcher_isolated_cov", None)
 
@@ -1191,7 +1190,7 @@ class TestFmLayoutPatcherIsolated(unittest.TestCase):
                 valid_humans = bytes(self._build_valid_planner_humans(sp_layout))
                 groups = planner_reader.read_planner_selectors(valid_humans, 0, sp_layout, b"\x00", "direct.fm")
                 self.assertEqual(len(groups), 3)
-                self.assertEqual(patcher.get_patch_telemetry()["fallbacks"].get("squad_planner"), 1)
+                self.assertEqual(patcher._fallback_count("squad_planner"), 1)
 
                 # When orig_exc is already CorruptSaveError and lead is invalid, re-raises orig_exc directly
                 planner_start_mode["mode"] = "none"

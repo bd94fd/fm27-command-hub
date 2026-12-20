@@ -1239,7 +1239,6 @@ class TestStaticExceptionAndImportHygiene(unittest.TestCase):
         "_record_fast_fallback",
         "_record_warning",
         "_note_fallback",
-        "_note_patch_diagnostic",
         "record_fallback",
         "record_warning",
     }

@@ -109,13 +109,6 @@ export interface AttributeComparisonDetail {
   delta: number;
 }
 
-export interface ProfileLike {
-  position?: string;
-  primaryPosition?: string;
-  secondaryPositions?: string[];
-  attributes?: Record<string, unknown> | null;
-}
-
 export interface VisibleAttributeSimilarityResult {
   isCompatible: boolean;
   isGoalkeeper: boolean;
@@ -147,10 +140,6 @@ export interface RankSimilarReplacementsOptions {
   candidates: readonly RecruitmentTarget[];
   shortlistAdviceByUid?: ReadonlyMap<number, ShortlistTargetAdvice>;
   limit?: number;
-}
-
-function resolvePrimaryPosition(profile: ProfileLike): string {
-  return (profile.primaryPosition ?? profile.position ?? '').trim();
 }
 
 export function isGoalkeeperPosition(position: string): boolean {
@@ -206,7 +195,6 @@ const MAX_VISIBLE_ATTRS = Math.max(
 );
 const SCRATCH_SOURCE_A = new Float64Array(MAX_VISIBLE_ATTRS);
 const SCRATCH_CANDIDATE_B = new Float64Array(MAX_VISIBLE_ATTRS);
-const SINGLE_SOURCE_VALUES = new Float64Array(MAX_VISIBLE_ATTRS);
 
 interface ScalarSimilarityMetrics {
   similarityPct: number;
@@ -384,50 +372,6 @@ function finalizeSimilarityResult(
     ...classifyConfidence(scalar.sharedAttributeCount),
     ...details,
   };
-}
-
-/**
- * Computes visible-attribute similarity between two player profiles using only
- * valid 1..20 FM27 visible attributes (36 outfield or 35 goalkeeper).
- * Strictly excludes CA/PA and hidden attributes, and never mixes GK with outfield.
- */
-export function computeVisibleAttributeSimilarity(
-  source: ProfileLike,
-  candidate: ProfileLike,
-): VisibleAttributeSimilarityResult {
-  const sourceIsGk = isGoalkeeperPosition(resolvePrimaryPosition(source));
-  const candidateIsGk = isGoalkeeperPosition(resolvePrimaryPosition(candidate));
-  const attrKeys = sourceIsGk ? GK_VISIBLE_ATTRIBUTE_KEYS : OUTFIELD_VISIBLE_ATTRIBUTE_KEYS;
-
-  if (sourceIsGk !== candidateIsGk) {
-    return {
-      isCompatible: false,
-      isGoalkeeper: sourceIsGk,
-      similarityPct: 0,
-      pearsonCorrelation: null,
-      sharedAttributeCount: 0,
-      totalProfileAttributes: attrKeys.length,
-      confidence: 'low',
-      isLowConfidence: true,
-      confidenceLabel: 'Incompatible position pool',
-      topMatchingAttributes: [],
-      keyGaps: [],
-    };
-  }
-
-  const sourceAttrs = (source.attributes ?? null) as Record<string, unknown> | null;
-  const candidateAttrs = (candidate.attributes ?? null) as Record<string, unknown> | null;
-
-  readSourceAttributeValues(sourceAttrs, attrKeys, SINGLE_SOURCE_VALUES);
-
-  const scalar = computeScalarSimilarity(attrKeys, SINGLE_SOURCE_VALUES, candidateAttrs);
-  return finalizeSimilarityResult(
-    attrKeys,
-    SINGLE_SOURCE_VALUES,
-    candidateAttrs,
-    sourceIsGk,
-    scalar,
-  );
 }
 
 interface PrecomputedSourceContext {
