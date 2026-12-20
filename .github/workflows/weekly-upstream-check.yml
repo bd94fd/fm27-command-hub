@@ -21,12 +21,12 @@ jobs:
       has_kb_report: ${{ steps.kb_sources.outputs.has_kb_report }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: '.nvmrc'
           cache: 'npm'
@@ -50,7 +50,7 @@ jobs:
 
       - name: Upload upstream report artifact
         if: ${{ steps.upstream.outputs.has_report == 'true' }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: upstream-report
           path: ${{ runner.temp }}/upstream-report.json
@@ -71,7 +71,7 @@ jobs:
 
       - name: Upload KB sources report artifact
         if: ${{ steps.kb_sources.outputs.has_kb_report == 'true' }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: kb-sources-report
           path: /tmp/kb-sources-report.json
@@ -112,13 +112,13 @@ jobs:
     steps:
       - name: Download upstream report artifact
         if: ${{ needs.upstream-check.outputs.has_report == 'true' }}
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: upstream-report
 
       - name: Upsert upstream drift alert issues
         if: ${{ needs.upstream-check.outputs.has_report == 'true' }}
-        uses: actions/github-script@v9
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const fs = require('node:fs');
@@ -325,13 +325,13 @@ jobs:
 
       - name: Download KB sources report artifact
         if: ${{ needs.upstream-check.outputs.has_kb_report == 'true' }}
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: kb-sources-report
 
       - name: Upsert or close KB source URL liveness alert issue
         if: ${{ needs.upstream-check.outputs.has_kb_report == 'true' }}
-        uses: actions/github-script@v9
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const fs = require('node:fs');

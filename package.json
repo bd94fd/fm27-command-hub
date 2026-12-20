@@ -84,6 +84,7 @@
     "@fontsource-variable/jetbrains-mono": "^5.3.1",
     "@fontsource-variable/outfit": "^5.3.1",
     "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
+    "@sentry/cli": "4.9.0",
     "@sentry/react": "^11.28.0",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/dom": "^10.4.2",

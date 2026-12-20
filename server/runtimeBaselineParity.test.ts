@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { load as loadYaml } from 'js-yaml';
 
 const REPO_ROOT = process.cwd();
 
@@ -1916,4 +1917,174 @@ test('R570: scripts/vercel-ignore-build.mjs skips scripts-only package.json edit
   } finally {
     rmSync(tempRepo, { recursive: true, force: true });
   }
+});
+
+test('workflows ban npx --yes / npx -y, package.json pins exact @sentry/cli, and Sentry jobs use npx --no-install', () => {
+  const workflowDir = path.join(REPO_ROOT, '.github', 'workflows');
+  const workflowFiles = readdirSync(workflowDir)
+    .filter((file) => file.endsWith('.yml') || file.endsWith('.yaml'))
+    .sort();
+  assert.ok(workflowFiles.length >= 1, 'Expected GitHub Actions workflow files');
+
+  for (const file of workflowFiles) {
+    const content = read(path.join('.github', 'workflows', file));
+    assert.doesNotMatch(
+      content,
+      /\bnpx\s+(?:--yes|-y)\b/,
+      `.github/workflows/${file} must not invoke "npx --yes" or "npx -y"; pin the package in devDependencies and use "npx --no-install"`,
+    );
+  }
+
+  const packageJson = JSON.parse(read('package.json')) as {
+    devDependencies?: Record<string, string>;
+  };
+  const sentryCliVersion = packageJson.devDependencies?.['@sentry/cli'];
+  assert.ok(sentryCliVersion, 'package.json devDependencies must pin @sentry/cli');
+  assert.match(
+    sentryCliVersion,
+    /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/,
+    `package.json devDependencies["@sentry/cli"] must be an exact semver pin, got "${sentryCliVersion}"`,
+  );
+
+  for (const file of ['ci.yml', 'release.yml']) {
+    const content = read(path.join('.github', 'workflows', file));
+    const matches = content.match(/\bnpx\s+--no-install\s+@sentry\/cli\b/g) ?? [];
+    assert.equal(
+      matches.length,
+      6,
+      `.github/workflows/${file} must invoke "npx --no-install @sentry/cli" for all 6 Sentry release/sourcemap commands`,
+    );
+  }
+});
+
+test('all external GitHub Actions uses: directives pin to 40-char commit SHAs with version comments', () => {
+  const PINNED_USES_LINE_RE = /^['"]?[^@\s'"]+@([0-9a-f]{40})['"]?\s+#\s+v\d+(?:\.\d+)*$/;
+
+  function findUnpinnedActionUses(
+    content: string,
+    fileLabel: string,
+  ): { totalExternalUses: number; violations: string[] } {
+    const violations: string[] = [];
+    const parsed = loadYaml(content);
+    const parsedExternalUses: string[] = [];
+
+    if (parsed && typeof parsed === 'object' && 'jobs' in parsed) {
+      const jobs = (parsed as { jobs?: unknown }).jobs;
+      if (jobs && typeof jobs === 'object') {
+        for (const [jobId, jobDef] of Object.entries(jobs as Record<string, unknown>)) {
+          if (!jobDef || typeof jobDef !== 'object') continue;
+          const jobRecord = jobDef as { uses?: unknown; steps?: unknown };
+          if (typeof jobRecord.uses === 'string' && !jobRecord.uses.startsWith('./')) {
+            parsedExternalUses.push(jobRecord.uses);
+            if (!/@[0-9a-f]{40}$/.test(jobRecord.uses)) {
+              violations.push(
+                `${fileLabel} (job ${jobId}): unpinned uses "${jobRecord.uses}" (expected @<40-hex-sha>)`,
+              );
+            }
+          }
+          if (Array.isArray(jobRecord.steps)) {
+            for (const step of jobRecord.steps) {
+              if (!step || typeof step !== 'object') continue;
+              const uses = (step as { uses?: unknown }).uses;
+              if (typeof uses === 'string' && !uses.startsWith('./')) {
+                parsedExternalUses.push(uses);
+                if (!/@[0-9a-f]{40}$/.test(uses)) {
+                  violations.push(
+                    `${fileLabel} (job ${jobId}): unpinned uses "${uses}" (expected @<40-hex-sha>)`,
+                  );
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    const lines = content.split(/\r?\n/);
+    let commentedExternalCount = 0;
+    for (let i = 0; i < lines.length; i += 1) {
+      const match = lines[i].match(/^\s*(?:-\s+)?uses:\s*(.+?)\s*$/);
+      if (!match) continue;
+      const rawValue = match[1];
+      if (rawValue.startsWith('./') || rawValue.startsWith("'./") || rawValue.startsWith('"./')) {
+        continue;
+      }
+      if (!PINNED_USES_LINE_RE.test(rawValue)) {
+        violations.push(
+          `${fileLabel}:${i + 1}: external uses "${rawValue}" must pin to @<40-hex-sha> with a trailing "# vN.x.y" comment`,
+        );
+      } else {
+        commentedExternalCount += 1;
+      }
+    }
+
+    if (commentedExternalCount !== parsedExternalUses.length && violations.length === 0) {
+      violations.push(
+        `${fileLabel}: parsed ${parsedExternalUses.length} external uses: directives but matched ${commentedExternalCount} pinned lines`,
+      );
+    }
+
+    return { totalExternalUses: parsedExternalUses.length, violations };
+  }
+
+  // Negative & positive fixture checks to prove regression detection works
+  const unpinnedFixture = [
+    'name: Fixture',
+    'on: workflow_dispatch',
+    'jobs:',
+    '  test:',
+    '    runs-on: ubuntu-latest',
+    '    steps:',
+    '      - uses: actions/checkout@v7',
+    '      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce',
+    '      - uses: ./.github/actions/local-composite',
+  ].join('\n');
+  const fixtureResult = findUnpinnedActionUses(unpinnedFixture, 'fixture.yml');
+  assert.equal(fixtureResult.totalExternalUses, 2);
+  assert.ok(
+    fixtureResult.violations.some((v) => v.includes('actions/checkout@v7')),
+    'Unpinned @v7 reference must be flagged',
+  );
+  assert.ok(
+    fixtureResult.violations.some((v) => v.includes('actions/setup-node@8fccf151')),
+    'SHA-pinned reference missing trailing version comment must be flagged',
+  );
+  assert.ok(
+    !fixtureResult.violations.some((v) => v.includes('./.github/actions/local-composite')),
+    'Local ./ composite action must be exempted',
+  );
+
+  // Validate all repository workflows
+  const workflowDir = path.join(REPO_ROOT, '.github', 'workflows');
+  const workflowFiles = readdirSync(workflowDir)
+    .filter((file) => file.endsWith('.yml') || file.endsWith('.yaml'))
+    .sort();
+  assert.equal(workflowFiles.length, 8, 'Expected all 8 GitHub Actions workflows');
+
+  let totalExternalUses = 0;
+  const allViolations: string[] = [];
+  for (const file of workflowFiles) {
+    const content = read(path.join('.github', 'workflows', file));
+    const result = findUnpinnedActionUses(content, `.github/workflows/${file}`);
+    totalExternalUses += result.totalExternalUses;
+    allViolations.push(...result.violations);
+  }
+
+  assert.equal(
+    allViolations.length,
+    0,
+    `Found unpinned GitHub Actions uses: directives:\n${allViolations.join('\n')}`,
+  );
+  assert.ok(
+    totalExternalUses >= 34,
+    `Expected at least 34 SHA-pinned external uses: directives across workflows, found ${totalExternalUses}`,
+  );
+
+  // Confirm Dependabot continues auto-updating SHA-pinned github-actions
+  const dependabot = read('.github/dependabot.yml');
+  assert.match(
+    dependabot,
+    /package-ecosystem:\s*['"]?github-actions['"]?/,
+    '.github/dependabot.yml must retain package-ecosystem: github-actions for automated SHA updates',
+  );
 });
