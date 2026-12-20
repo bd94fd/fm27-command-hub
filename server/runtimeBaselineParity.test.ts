@@ -1398,6 +1398,11 @@ test('Dockerfile declares public VITE_* telemetry build args before npm run buil
     injectIndex > buildIndex,
     'Dockerfile builder stage must inject Sentry debug IDs into dist/assets after npm run build',
   );
+  assert.match(
+    builderStage,
+    /RUN npm run build && npm run build:server && if \[ -n "\$\{?VITE_SENTRY_DSN(?::-)?\}?" \]; then npx --no-install @sentry\/cli sourcemaps inject dist\/assets; fi && find dist -type f -name '\*\.map' -delete/,
+    'Dockerfile builder stage must guard @sentry/cli sourcemaps inject dist/assets on non-empty VITE_SENTRY_DSN while always running build, build:server, and .map cleanup',
+  );
   assert.ok(
     stripIndex > injectIndex,
     'Dockerfile builder stage must strip hidden .map files from dist/ after injecting Sentry debug IDs and before runtime packaging',
@@ -1912,13 +1917,62 @@ test('R563: Sentry release IDs standardize on 12-char lowercase commit SHAs and 
     /RELEASE_ID="\$\{RELEASE_TAG:/,
     'release.yml must upload source maps under 12-char lowercase commit SHA, not RELEASE_TAG',
   );
+  const releasePackageIdx = release.indexOf('Package deterministic release archive and checksums');
+  const releaseInjectIdx = release.indexOf('@sentry/cli sourcemaps inject dist/assets');
+  assert.ok(
+    releasePackageIdx > -1 && releaseInjectIdx > releasePackageIdx,
+    'release.yml must package the deterministic release tarball and SHA256SUMS.txt before injecting Sentry debug IDs',
+  );
+  const [, afterReleaseSentryStep = ''] = release.split(
+    /^      - name: Upload hidden source maps to Sentry \(when configured\)\s*$/m,
+  );
+  assert.ok(
+    afterReleaseSentryStep.length > 0,
+    'release.yml must define the Upload hidden source maps to Sentry (when configured) step',
+  );
+  const releaseSentryStep = afterReleaseSentryStep.split(/^      - name: /m)[0];
   assert.match(
-    release,
+    releaseSentryStep,
+    /GITHUB_SHA:\s*\$\{\{\s*github\.sha\s*\}\}/,
+    'release.yml Sentry upload step must forward GITHUB_SHA for commit-SHA release resolution',
+  );
+  for (const viteVar of [
+    'VITE_POSTHOG_KEY',
+    'VITE_POSTHOG_HOST',
+    'VITE_SENTRY_DSN',
+    'VITE_SENTRY_RELEASE',
+    'VITE_APP_VERSION',
+  ]) {
+    assert.match(
+      releaseSentryStep,
+      new RegExp(
+        `${viteVar}:\\s*\\$\\{\\{\\s*vars\\.${viteVar}\\s*\\|\\|\\s*secrets\\.${viteVar}\\s*\\}\\}`,
+      ),
+      `release.yml Sentry upload step must forward configured ${viteVar} so rebuilt chunks match Render builds`,
+    );
+  }
+  assert.match(
+    releaseSentryStep,
+    /trap\s+\S+\s+EXIT/,
+    'release.yml Sentry upload step must register an EXIT trap to strip hidden .map files even on mid-step failure',
+  );
+  assert.match(
+    releaseSentryStep,
+    /find dist -type f -name '\*\.map' -delete/,
+    'release.yml Sentry upload step must strip hidden .map files in its cleanup trap',
+  );
+  assert.match(
+    releaseSentryStep,
+    /npm run build/,
+    'release.yml Sentry upload step must run an isolated npm run build when Sentry secrets are configured',
+  );
+  assert.match(
+    releaseSentryStep,
     /RELEASE_ID="\$\(printf '%s' "\$COMMIT_SHA" \| tr '\[:upper:\]' '\[:lower:\]' \| cut -c1-12\)"/,
   );
-  assert.match(release, /@sentry\/cli sourcemaps inject dist\/assets/);
+  assert.match(releaseSentryStep, /@sentry\/cli sourcemaps inject dist\/assets/);
   assert.match(
-    release,
+    releaseSentryStep,
     /@sentry\/cli sourcemaps upload --release "\$RELEASE_ID" --url-prefix '~\/assets' dist\/assets/,
   );
   assert.match(release, /find dist -type f -name '\*\.map' -delete/);
