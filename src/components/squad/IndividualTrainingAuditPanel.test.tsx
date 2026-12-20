@@ -130,20 +130,26 @@ describe('SquadTrainingView Individual Focus & Traits tab and OverviewTab sync (
       />,
     );
 
-    // Default tab is Team Schedule & Mentoring
-    const teamTab = screen.getByRole('tab', { name: 'Team Schedule & Mentoring' });
-    const individualTab = screen.getByRole('tab', { name: 'Individual Focus & Traits' });
-    assert.equal(teamTab.getAttribute('aria-selected'), 'true');
-    assert.equal(individualTab.getAttribute('aria-selected'), 'false');
+    // Default view is Team Schedule & Mentoring
+    const viewSwitcher = screen.getByRole('group', { name: 'Squad Training Views' });
+    const teamBtn = within(viewSwitcher).getByRole('button', {
+      name: 'Team Schedule & Mentoring',
+    });
+    const individualBtn = within(viewSwitcher).getByRole('button', {
+      name: 'Individual Focus & Traits',
+    });
+    assert.equal(teamBtn.getAttribute('aria-pressed'), 'true');
+    assert.equal(individualBtn.getAttribute('aria-pressed'), 'false');
     assert.ok(screen.getByText(/7-Day Training Planner/i));
 
     // Summary strip displays live counts
     assert.ok(screen.getByText(/2 Intensity Alerts/i));
     assert.ok(screen.getByText(/3 Players Audited/i));
 
-    // Switch to Individual Focus & Traits tab
-    fireEvent.click(individualTab);
-    assert.equal(individualTab.getAttribute('aria-selected'), 'true');
+    // Switch to Individual Focus & Traits view
+    fireEvent.click(individualBtn);
+    assert.equal(individualBtn.getAttribute('aria-pressed'), 'true');
+    assert.equal(teamBtn.getAttribute('aria-pressed'), 'false');
 
     const table = await waitFor(() => screen.getByRole('table'));
     assert.ok(within(table).getByText('Marcus Rashford'));
@@ -221,8 +227,11 @@ describe('SquadTrainingView Individual Focus & Traits tab and OverviewTab sync (
       />,
     );
 
-    const individualTab = screen.getByRole('tab', { name: 'Individual Focus & Traits' });
-    fireEvent.click(individualTab);
+    const viewSwitcher = screen.getByRole('group', { name: 'Squad Training Views' });
+    const individualBtn = within(viewSwitcher).getByRole('button', {
+      name: 'Individual Focus & Traits',
+    });
+    fireEvent.click(individualBtn);
 
     const filterGroup = await waitFor(() => {
       const el = container.querySelector('[role="group"][aria-label="Squad Unit Filter"]');
@@ -246,5 +255,68 @@ describe('SquadTrainingView Individual Focus & Traits tab and OverviewTab sync (
         `Expected desktop-shell:min-h-[36px] on unit button "${button.textContent?.trim()}"`,
       );
     }
+  });
+
+  test('R593: caps desktop inline trait pills to 2 with +N more tooltip chip while keeping all pills on mobile cards', async () => {
+    const richTraitPlayer = makeComponentPlayer({
+      id: 'p-traits',
+      uid: 201,
+      name: 'Bukayo Saka',
+      position: 'AMR',
+      ipRole: 'Inside Forward',
+      age: 24,
+      status: 'Starter',
+      squadUnit: 'First Team',
+      individualTrainingIntensity: 'normal',
+      traits: ['Shoots From Distance', 'Dwells On Ball'],
+      attributes: {
+        finishing: 16,
+        composure: 16,
+        passing: 16,
+        vision: 16,
+        technique: 17,
+        firstTouch: 16,
+        decisions: 15,
+        longShots: 9,
+        pace: 17,
+        acceleration: 17,
+        dribbling: 17,
+        offTheBall: 16,
+        flair: 16,
+        stamina: 15,
+        naturalFitness: 15,
+      },
+    });
+
+    const { container } = render(
+      <SquadTrainingView
+        players={[richTraitPlayer]}
+        saveDate="15/02/2027"
+        upcomingFixtures={[]}
+        activeInjuries={[]}
+      />,
+    );
+
+    const viewSwitcher = screen.getByRole('group', { name: 'Squad Training Views' });
+    fireEvent.click(
+      within(viewSwitcher).getByRole('button', { name: 'Individual Focus & Traits' }),
+    );
+
+    const table = await waitFor(() => screen.getByRole('table'));
+    const traitCell = table.querySelector('tbody tr td:last-child');
+    assert.ok(traitCell !== null, 'Desktop trait cell should render');
+
+    const overflowChip = within(traitCell as HTMLElement).getByText(/^\+\d+ more$/);
+    const chipTitle = overflowChip.getAttribute('title') ?? '';
+    assert.ok(chipTitle.length > 0, 'Expected +N more chip to include hidden trait tooltip');
+
+    // Desktop row should render exactly 2 inline trait pills + 1 overflow chip = 3 spans
+    const desktopSpans = traitCell.querySelectorAll('span');
+    assert.equal(desktopSpans.length, 3);
+
+    // Mobile card keeps all trait pills without +N more truncation
+    const mobileCardsContainer = container.querySelector('.md\\:hidden.space-y-3');
+    assert.ok(mobileCardsContainer !== null, 'Mobile stacked cards container should render');
+    assert.equal(within(mobileCardsContainer as HTMLElement).queryByText(/^\+\d+ more$/), null);
   });
 });

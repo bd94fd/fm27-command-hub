@@ -210,7 +210,7 @@ describe('FeedbackToast persistent undo and dismissal behavior (R465)', () => {
     assert.ok(wrapper.classList.contains('desktop-shell:top-auto'));
     assert.ok(
       wrapper.classList.contains(
-        'desktop-shell:bottom-[calc(var(--bottom-dock-offset,0px)+1.5rem)]',
+        'desktop-shell:bottom-[calc(var(--bottom-dock-offset,0px)+3.75rem)]',
       ),
     );
     assert.ok(wrapper.classList.contains('short-viewport:top-auto'));
