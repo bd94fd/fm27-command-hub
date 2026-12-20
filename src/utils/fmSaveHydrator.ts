@@ -18,7 +18,6 @@ import {
   InternalReliabilityFlags,
   JobVacancyEntry,
   StaffMarketCandidate,
-  clampAttributeValue,
   DecodedLoanedOutPlayer,
   LastMatchTacticBlueprint,
   LeagueTableRow,
@@ -42,7 +41,8 @@ import {
   buildClubGovernanceState,
   buildLastMatchTacticBlueprint,
 } from './clubGovernanceAndTactics';
-import { normalizeJobVacancy } from './jobVacancies';
+import { readValidAttribute } from './attributeValidity';
+import { normalizeJobVacancy, normalizePositiveClubReputation } from './jobVacancies';
 import { buildAvailabilityIndex } from './hydrateAvailability';
 import {
   buildAnalystSaveContext,
@@ -511,12 +511,7 @@ export function hydrateAppFromDecodedFmSave(
       typeof decoded.meta?.clubCountry === 'string' && decoded.meta.clubCountry.trim().length > 0
         ? decoded.meta.clubCountry.trim()
         : null,
-    clubReputation:
-      typeof decoded.meta?.clubReputation === 'number' &&
-      Number.isFinite(decoded.meta.clubReputation) &&
-      decoded.meta.clubReputation > 0
-        ? decoded.meta.clubReputation
-        : null,
+    clubReputation: normalizePositiveClubReputation(decoded.meta?.clubReputation),
     financialRunway,
     recruitmentTargets,
     activeSuspensions: activeSuspensionsList,
@@ -540,7 +535,11 @@ export function hydrateAppFromDecodedFmSave(
         normalizeSponsorshipDeal(deal, index),
       ),
       jobVacancies: (decoded.jobVacancies ?? []).map((vacancy, index) =>
-        normalizeJobVacancy(vacancy, index, decoded.meta?.clubReputation ?? null),
+        normalizeJobVacancy(
+          vacancy,
+          index,
+          normalizePositiveClubReputation(decoded.meta?.clubReputation),
+        ),
       ),
       staffMarket: sanitizeStaffMarket(decoded.staffMarket),
       agreedDeals,
@@ -610,14 +609,17 @@ export function sanitizeStaffMarket(raw: unknown): StaffMarketCandidate[] {
       rec.attributes && typeof rec.attributes === 'object'
         ? (rec.attributes as Record<string, unknown>)
         : {};
-    const clampedAttrs: Record<string, number> = {};
+    const sanitizedAttrs: Record<string, number> = {};
     for (const [k, v] of Object.entries(rawAttrs)) {
       if (k === 'ca' || k === 'pa' || k === 'current_ability' || k === 'potential_ability') {
         continue;
       }
-      clampedAttrs[k] = clampAttributeValue(typeof v === 'number' ? v : 10);
+      const valid = readValidAttribute(v);
+      if (valid !== null) {
+        sanitizedAttrs[k] = valid;
+      }
     }
-    rec.attributes = clampedAttrs;
+    rec.attributes = sanitizedAttrs;
     rec.availability = rec.availability === 'expiring' ? 'expiring' : 'free_agent';
     out.push(rec as unknown as StaffMarketCandidate);
   }

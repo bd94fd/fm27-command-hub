@@ -11,6 +11,7 @@ import {
 import { MobileSheetFrame } from './MobileSheetFrame';
 import { DetailEntitySwitcherBar } from './DetailEntitySwitcherBar';
 import { formatAge, formatContractExpiry, formatNation } from '../utils/displayValue';
+import { readValidAttribute } from '../utils/attributeValidity';
 import { formatWeeklyWage } from '../utils/formatting';
 import { formatStaffScoutingKnowledgeSummary } from '../utils/staffScoutingKnowledge';
 import { useCurrency } from '../context/CurrencyContext';
@@ -164,17 +165,20 @@ export const StaffDetailModal: React.FC<StaffDetailModalProps> = ({
           <SectionHeading level={3} scale="card" className="text-slate-400 mb-2">
             Coaching
           </SectionHeading>
-          {COACHING_KEYS.map((key) => (
-            <div
-              key={key}
-              className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-1.5 text-xs"
-            >
-              <span className="text-slate-300">{STAFF_ATTRIBUTE_LABELS[key]}</span>
-              <span className={`font-mono ${attrColor(staff.attributes[key])}`}>
-                {staff.attributes[key]}
-              </span>
-            </div>
-          ))}
+          {COACHING_KEYS.map((key) => {
+            const val = readValidAttribute(staff.attributes[key]);
+            return (
+              <div
+                key={key}
+                className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-1.5 text-xs"
+              >
+                <span className="text-slate-300">{STAFF_ATTRIBUTE_LABELS[key]}</span>
+                <span className={`font-mono ${val !== null ? attrColor(val) : 'text-slate-500'}`}>
+                  {val ?? '--'}
+                </span>
+              </div>
+            );
+          })}
         </div>
 
         {/* Mental, Scouting & Medical */}
@@ -182,17 +186,20 @@ export const StaffDetailModal: React.FC<StaffDetailModalProps> = ({
           <SectionHeading level={3} scale="card" className="text-slate-400 mb-2">
             Mental, Scouting &amp; Medical
           </SectionHeading>
-          {MENTAL_SCOUTING_KEYS.map((key) => (
-            <div
-              key={key}
-              className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-1.5 text-xs"
-            >
-              <span className="text-slate-300">{STAFF_ATTRIBUTE_LABELS[key]}</span>
-              <span className={`font-mono ${attrColor(staff.attributes[key])}`}>
-                {staff.attributes[key]}
-              </span>
-            </div>
-          ))}
+          {MENTAL_SCOUTING_KEYS.map((key) => {
+            const val = readValidAttribute(staff.attributes[key]);
+            return (
+              <div
+                key={key}
+                className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-1.5 text-xs"
+              >
+                <span className="text-slate-300">{STAFF_ATTRIBUTE_LABELS[key]}</span>
+                <span className={`font-mono ${val !== null ? attrColor(val) : 'text-slate-500'}`}>
+                  {val ?? '--'}
+                </span>
+              </div>
+            );
+          })}
         </div>
 
         {/* Calculated FM27 Star Ratings */}

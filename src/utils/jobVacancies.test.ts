@@ -125,3 +125,112 @@ test('StaffDirectory renders a real decoded vacancy instead of filtering it out'
   assert.ok(html.includes('Assistant Manager'));
   assert.ok(html.includes('Leicester City'));
 });
+
+test('normalizeJobVacancy treats <= 0 reputations and visibleSquadStrength as unknown null', () => {
+  const unemployed = normalizeJobVacancy(
+    {
+      club_name: 'FC Example',
+      role_code: 16,
+      team_slot: 0,
+      club_reputation: 4500,
+      visible_squad_strength: 0,
+      verified_open_manager: true,
+    } as never,
+    0,
+    0,
+  );
+  assert.equal(unemployed.clubReputation, 4500);
+  assert.equal(unemployed.reputationDelta, null);
+  assert.equal(unemployed.isStepUp, null);
+  assert.equal(unemployed.realismTier, null);
+  assert.equal(unemployed.visibleSquadStrength, null);
+
+  const nullCurrentRep = normalizeJobVacancy(
+    {
+      club_name: 'FC Example',
+      role_code: 16,
+      team_slot: 0,
+      club_reputation: 4500,
+      visible_squad_strength: -2,
+    } as never,
+    0,
+    null,
+  );
+  assert.equal(nullCurrentRep.reputationDelta, null);
+  assert.equal(nullCurrentRep.isStepUp, null);
+  assert.equal(nullCurrentRep.realismTier, null);
+  assert.equal(nullCurrentRep.visibleSquadStrength, null);
+
+  const zeroTargetRep = normalizeJobVacancy(
+    {
+      club_name: 'Unknown Rep FC',
+      role_code: 16,
+      team_slot: 0,
+      club_reputation: 0,
+      visible_squad_strength: 24,
+    } as never,
+    0,
+    7500,
+  );
+  assert.equal(zeroTargetRep.clubReputation, null);
+  assert.equal(zeroTargetRep.reputationDelta, null);
+  assert.equal(zeroTargetRep.isStepUp, null);
+  assert.equal(zeroTargetRep.realismTier, null);
+  assert.equal(zeroTargetRep.visibleSquadStrength, 20);
+
+  const positiveSmallStrength = normalizeJobVacancy(
+    {
+      club_name: 'Min Clamp FC',
+      club_reputation: 5000,
+      visible_squad_strength: 0.4,
+    } as never,
+    0,
+    5000,
+  );
+  assert.equal(positiveSmallStrength.visibleSquadStrength, 1);
+});
+
+test('hydrateAppFromDecodedFmSave omits vacancy realism when meta.clubReputation is 0', () => {
+  const payload = {
+    meta: {
+      game: 'FM27',
+      build: '27.2.1',
+      knownBuild: true,
+      saveName: 'unemployed.fm',
+      gameDateIso: '2027-09-19',
+      gameDateDmy: '19/09/2027',
+      clubUid: 0,
+      clubName: 'Unemployed',
+      clubReputation: 0,
+      managerName: 'Bobby Dean',
+      balance: 0,
+      fmsaveVersion: '0.21.0',
+    },
+    players: [],
+    playedMatches: [],
+    upcomingFixtures: [],
+    leagueStanding: null,
+    finances: null,
+    activeInjuries: [],
+    tactics: [],
+    mentoring: [],
+    jobVacancies: [
+      {
+        club_name: 'FC Brugge',
+        role_code: 16,
+        team_slot: 0,
+        club_reputation: 4500,
+        visible_squad_strength: 0,
+        verified_open_manager: true,
+      },
+    ],
+  } as unknown as DecodedFmSavePayload;
+
+  const hydrated = hydrateAppFromDecodedFmSave(payload, [], []);
+  const vacancy = hydrated.decodedPayload?.jobVacancies?.[0];
+  assert.equal(hydrated.clubReputation, null);
+  assert.equal(vacancy?.reputationDelta, null);
+  assert.equal(vacancy?.isStepUp, null);
+  assert.equal(vacancy?.realismTier, null);
+  assert.equal(vacancy?.visibleSquadStrength, null);
+});

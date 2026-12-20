@@ -14,6 +14,7 @@ import {
   calculateAllStaffRoleRatings,
   formatStaffJobRatings,
   type StaffRoleRating,
+  type StaffRoleRatingKey,
 } from './staffRatings';
 
 export type HireAvailabilityFilter = 'all' | StaffMarketAvailability;
@@ -21,7 +22,7 @@ export type HireAvailabilityFilter = 'all' | StaffMarketAvailability;
 export interface HireTargetFilterState {
   availability: HireAvailabilityFilter;
   roleFilter: string; // 'all' or role/department key
-  unitFilter: string; // 'all' or StaffRoleRating['key']
+  unitFilter: StaffRoleRatingKey | 'all';
   minStars: number; // 0, 2.5, 3, 3.5, 4
   preferredAffinityKey: keyof StaffJobRatings | 'all';
   search: string;
@@ -47,7 +48,10 @@ export const HIRE_ROLE_FILTER_OPTIONS: ReadonlyArray<{ id: string; label: string
   { id: 'medical', label: 'Medical & Sports Science' },
 ];
 
-export const HIRE_UNIT_FILTER_OPTIONS: ReadonlyArray<{ id: string; label: string }> = [
+export const HIRE_UNIT_FILTER_OPTIONS: ReadonlyArray<{
+  id: StaffRoleRatingKey | 'all';
+  label: string;
+}> = [
   { id: 'all', label: 'Any Training Unit' },
   { id: 'att_tac', label: 'Attacking · Tactical' },
   { id: 'att_tech', label: 'Attacking · Technical' },
@@ -56,14 +60,11 @@ export const HIRE_UNIT_FILTER_OPTIONS: ReadonlyArray<{ id: string; label: string
   { id: 'pos_tac', label: 'Possession · Tactical' },
   { id: 'pos_tech', label: 'Possession · Technical' },
   { id: 'set_pieces', label: 'Set Pieces' },
-  { id: 'gk_shot', label: 'GK · Shot Stopping' },
-  { id: 'gk_hand', label: 'GK · Handling & Dist.' },
-  { id: 'fit_quick', label: 'Fitness · Quickness' },
-  { id: 'fit_str', label: 'Fitness · Strength' },
+  { id: 'goalkeeping', label: 'Goalkeeping Coaching' },
+  { id: 'fitness', label: 'Fitness · Strength & Quickness' },
   { id: 'scouting', label: 'Scouting (JPA / JPP)' },
   { id: 'analysis', label: 'Performance Analysis' },
-  { id: 'physio', label: 'Physiotherapy' },
-  { id: 'sport_sci', label: 'Sports Science' },
+  { id: 'medical', label: 'Medical & Sports Science' },
 ];
 
 export const HIRE_AFFINITY_FILTER_OPTIONS: ReadonlyArray<{
@@ -103,16 +104,17 @@ export function buildFilterPresetForMissingRole(
     return { roleFilter: 'set_piece_coach', unitFilter: 'set_pieces', preferredAffinityKey: 'all' };
   }
   if (r.includes('goalkeep') || r.includes('gk')) {
-    return { roleFilter: 'goalkeeping_coach', unitFilter: 'gk_shot', preferredAffinityKey: 'all' };
+    return {
+      roleFilter: 'goalkeeping_coach',
+      unitFilter: 'goalkeeping',
+      preferredAffinityKey: 'all',
+    };
   }
   if (r.includes('fitness')) {
-    return { roleFilter: 'fitness_coach', unitFilter: 'fit_quick', preferredAffinityKey: 'all' };
+    return { roleFilter: 'fitness_coach', unitFilter: 'fitness', preferredAffinityKey: 'all' };
   }
-  if (r.includes('physio') || r.includes('doctor')) {
-    return { roleFilter: 'medical', unitFilter: 'physio', preferredAffinityKey: 'all' };
-  }
-  if (r.includes('sports scien')) {
-    return { roleFilter: 'medical', unitFilter: 'sport_sci', preferredAffinityKey: 'all' };
+  if (r.includes('physio') || r.includes('doctor') || r.includes('sports scien')) {
+    return { roleFilter: 'medical', unitFilter: 'medical', preferredAffinityKey: 'all' };
   }
   if (r.includes('analyst')) {
     return { roleFilter: 'scouting', unitFilter: 'analysis', preferredAffinityKey: 'all' };
@@ -121,28 +123,29 @@ export function buildFilterPresetForMissingRole(
     return { roleFilter: 'scouting', unitFilter: 'scouting', preferredAffinityKey: 'all' };
   }
   if (d.includes('medical')) {
-    return { roleFilter: 'medical', unitFilter: 'physio', preferredAffinityKey: 'all' };
+    return { roleFilter: 'medical', unitFilter: 'medical', preferredAffinityKey: 'all' };
   }
   return { roleFilter: 'coaching', unitFilter: 'all', preferredAffinityKey: 'all' };
 }
 
 /** Maps a Backroom Action Plan weak training unit key to a Hire Targets filter preset. */
 export function buildFilterPresetForWeakUnit(unitKey: string): Partial<HireTargetFilterState> {
-  const validKeys = new Set(HIRE_UNIT_FILTER_OPTIONS.map((o) => o.id));
-  if (validKeys.has(unitKey)) {
+  const matchedOption = HIRE_UNIT_FILTER_OPTIONS.find((o) => o.id !== 'all' && o.id === unitKey);
+  if (matchedOption && matchedOption.id !== 'all') {
+    const validKey: StaffRoleRatingKey = matchedOption.id;
     const roleFilter =
-      unitKey === 'set_pieces'
+      validKey === 'set_pieces'
         ? 'set_piece_coach'
-        : unitKey.startsWith('gk_')
+        : validKey === 'goalkeeping'
           ? 'goalkeeping_coach'
-          : unitKey.startsWith('fit_')
+          : validKey === 'fitness'
             ? 'fitness_coach'
-            : unitKey === 'scouting' || unitKey === 'analysis'
+            : validKey === 'scouting' || validKey === 'analysis'
               ? 'scouting'
-              : unitKey === 'physio' || unitKey === 'sport_sci'
+              : validKey === 'medical'
                 ? 'medical'
                 : 'coaching';
-    return { roleFilter, unitFilter: unitKey, preferredAffinityKey: 'all' };
+    return { roleFilter, unitFilter: validKey, preferredAffinityKey: 'all' };
   }
   return { roleFilter: 'coaching', unitFilter: 'all', preferredAffinityKey: 'all' };
 }
@@ -164,7 +167,7 @@ function matchesRoleFilter(
     );
   }
   if (roleFilter === 'goalkeeping_coach') {
-    const rating = ratings.find((r) => r.key === 'gk_shot' || r.key === 'gk_hand');
+    const rating = ratings.find((r) => r.key === 'goalkeeping');
     return (
       roleLower.includes('goalkeep') ||
       roleLower.includes('gk') ||
@@ -173,7 +176,7 @@ function matchesRoleFilter(
     );
   }
   if (roleFilter === 'fitness_coach') {
-    const rating = ratings.find((r) => r.key === 'fit_quick' || r.key === 'fit_str');
+    const rating = ratings.find((r) => r.key === 'fitness');
     return (
       roleLower.includes('fitness') ||
       (rating?.stars ?? 0) >= 3.0 ||
@@ -243,7 +246,7 @@ export function scoreAndFilterStaffCandidates(
 
     const focusedRating =
       filters.unitFilter !== 'all'
-        ? (ratings.find((r) => r.key === filters.unitFilter) ?? bestRole)
+        ? (ratings.find((r) => r.key === filters.unitFilter) ?? null)
         : bestRole;
 
     const displayStars = focusedRating?.stars ?? 0;
@@ -272,8 +275,18 @@ export function scoreAndFilterStaffCandidates(
     if (a.candidate.availability !== b.candidate.availability) {
       return a.candidate.availability === 'free_agent' ? -1 : 1;
     }
-    const wageA = a.candidate.wagePw ?? 0;
-    const wageB = b.candidate.wagePw ?? 0;
+    const wageA =
+      typeof a.candidate.wagePw === 'number' &&
+      Number.isFinite(a.candidate.wagePw) &&
+      a.candidate.wagePw > 0
+        ? a.candidate.wagePw
+        : Number.POSITIVE_INFINITY;
+    const wageB =
+      typeof b.candidate.wagePw === 'number' &&
+      Number.isFinite(b.candidate.wagePw) &&
+      b.candidate.wagePw > 0
+        ? b.candidate.wagePw
+        : Number.POSITIVE_INFINITY;
     if (wageA !== wageB) return wageA - wageB;
     return a.candidate.name.localeCompare(b.candidate.name);
   });

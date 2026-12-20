@@ -145,29 +145,29 @@ export interface PlayerRecord {
 }
 
 export interface StaffAttributes {
-  attacking: number;
-  defending: number;
-  fitness: number;
-  goalkeeping: number;
-  mental: number;
-  possession: number;
-  set_pieces: number;
-  tactical: number;
-  technical: number;
-  working_with_youngsters: number;
-  adaptability: number;
-  authority: number;
-  determination: number;
-  judging_player_ability: number;
-  judging_player_potential: number;
-  judging_staff_ability: number;
-  man_management: number;
-  motivating: number;
-  negotiating: number;
-  physiotherapy: number;
-  sports_science: number;
-  tactical_knowledge: number;
-  analysing_data: number;
+  attacking?: number | null;
+  defending?: number | null;
+  fitness?: number | null;
+  goalkeeping?: number | null;
+  mental?: number | null;
+  possession?: number | null;
+  set_pieces?: number | null;
+  tactical?: number | null;
+  technical?: number | null;
+  working_with_youngsters?: number | null;
+  adaptability?: number | null;
+  authority?: number | null;
+  determination?: number | null;
+  judging_player_ability?: number | null;
+  judging_player_potential?: number | null;
+  judging_staff_ability?: number | null;
+  man_management?: number | null;
+  motivating?: number | null;
+  negotiating?: number | null;
+  physiotherapy?: number | null;
+  sports_science?: number | null;
+  tactical_knowledge?: number | null;
+  analysing_data?: number | null;
 }
 
 export interface StaffJobRatings {

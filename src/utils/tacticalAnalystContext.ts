@@ -64,7 +64,7 @@ import {
 import { loadFm27BinaryDictionary } from './fm27BinaryDictionary';
 import type { StorageLike } from './browserStorage';
 import { resolveActiveSavedTacticIndex } from './pitchTacticHelpers';
-import { normalizeJobVacancy } from './jobVacancies';
+import { normalizeJobVacancy, normalizePositiveClubReputation } from './jobVacancies';
 import {
   formatSaveCompatibilityForAnalyst,
   resolveFm27PatchLabel,
@@ -599,8 +599,9 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
           )
           .join(', ')}`
       : '';
+  const normalizedClubReputation = normalizePositiveClubReputation(decoded?.meta?.clubReputation);
   const normalizedVacancies = (decoded?.jobVacancies ?? []).map((vacancy, index) =>
-    normalizeJobVacancy(vacancy, index, decoded?.meta?.clubReputation ?? null),
+    normalizeJobVacancy(vacancy, index, normalizedClubReputation),
   );
   const verifiedOpenManagers = normalizedVacancies.filter(
     (vacancy) =>
