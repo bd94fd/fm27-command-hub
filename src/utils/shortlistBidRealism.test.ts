@@ -538,3 +538,47 @@ test('R587: attachBidRealismToShortlistAudit formats loan_option, pre_contract U
   assert.ok(fullEval.items[0].bidEstimate);
   assert.equal(fullEval.items[0].willingness?.verdict, 'Likely');
 });
+
+test('R615: estimateTargetBid returns unavailable estimate for Infinity transferValue, unset transferValueState, and non-finite release clauses', () => {
+  const infBid = estimateTargetBid(
+    makeTarget({
+      transferValue: Number.POSITIVE_INFINITY,
+      contractDetails: undefined,
+    }),
+  );
+  assert.equal(infBid.estimatedAskingLow, null);
+  assert.equal(infBid.estimatedAskingHigh, null);
+  assert.equal(infBid.openingBid, null);
+  assert.equal(infBid.walkAwayCap, null);
+  assert.equal(infBid.askingRangeLabel, null);
+  assert.match(infBid.basisNote, /Deterministic estimate unavailable/);
+
+  const unsetBid = estimateTargetBid(
+    makeTarget({
+      transferValue: 5_000_000,
+      transferValueState: 'unset',
+      contractDetails: undefined,
+    }),
+  );
+  assert.equal(unsetBid.estimatedAskingLow, null);
+  assert.equal(unsetBid.estimatedAskingHigh, null);
+  assert.equal(unsetBid.askingRangeLabel, null);
+  assert.match(unsetBid.basisNote, /Deterministic estimate unavailable/);
+
+  const nonFiniteClauseBid = estimateTargetBid(
+    makeTarget({
+      transferValue: undefined,
+      transferValueState: 'unset',
+      contractDetails: {
+        promisedPlayingTime: 'Regular Starter',
+        optionalExtensionYears: 0,
+        bonuses: {},
+        loanWageContributionPct: null,
+        releaseClauses: [{ type: 'Minimum Fee Release Clause', amount: Number.POSITIVE_INFINITY }],
+      },
+    }),
+  );
+  assert.equal(nonFiniteClauseBid.estimatedAskingLow, null);
+  assert.equal(nonFiniteClauseBid.askingRangeLabel, null);
+  assert.match(nonFiniteClauseBid.basisNote, /Deterministic estimate unavailable/);
+});

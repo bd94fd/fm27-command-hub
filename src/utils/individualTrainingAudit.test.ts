@@ -563,4 +563,68 @@ describe('individualTrainingAudit rule engine (R519)', () => {
     assert.equal(summaryOnly.totalAudited, 2);
     assert.equal(summaryOnly.intensityAlertCount, 1);
   });
+
+  test('R615: evaluateIntensityAudit flags injured players on normal, double, or heavy load as critical mismatch while keeping half Optimal and null Not set', async () => {
+    const { evaluateIntensityAudit } = await import('./individualTrainingAuditSummary.ts');
+
+    const injuredNormal = evaluateIntensityAudit(
+      makePlayer({
+        id: 'inj-normal',
+        status: 'Injured',
+        individualTrainingIntensity: 'normal',
+      }),
+      14,
+    );
+    assert.equal(injuredNormal.isMismatch, true);
+    assert.equal(injuredNormal.severity, 'critical');
+    assert.equal(injuredNormal.recommendedIntensity, 'half');
+    assert.equal(injuredNormal.statusLabel, 'Lower to Half · Injured');
+
+    const injuredDouble = evaluateIntensityAudit(
+      makePlayer({
+        id: 'inj-double',
+        status: 'Injured',
+        individualTrainingIntensity: 'double',
+      }),
+      14,
+    );
+    assert.equal(injuredDouble.isMismatch, true);
+    assert.equal(injuredDouble.severity, 'critical');
+
+    const injuredHeavy = evaluateIntensityAudit(
+      makePlayer({
+        id: 'inj-heavy',
+        status: 'Injured',
+        individualTrainingIntensity:
+          'heavy' as unknown as PlayerRecord['individualTrainingIntensity'],
+      }),
+      14,
+    );
+    assert.equal(injuredHeavy.isMismatch, true);
+    assert.equal(injuredHeavy.severity, 'critical');
+
+    const injuredHalf = evaluateIntensityAudit(
+      makePlayer({
+        id: 'inj-half',
+        status: 'Injured',
+        individualTrainingIntensity: 'half',
+      }),
+      14,
+    );
+    assert.equal(injuredHalf.isMismatch, false);
+    assert.equal(injuredHalf.severity, 'optimal');
+    assert.equal(injuredHalf.statusLabel, 'Optimal');
+
+    const injuredUnset = evaluateIntensityAudit(
+      makePlayer({
+        id: 'inj-null',
+        status: 'Injured',
+        individualTrainingIntensity: null,
+      }),
+      14,
+    );
+    assert.equal(injuredUnset.isMismatch, false);
+    assert.equal(injuredUnset.severity, 'neutral');
+    assert.equal(injuredUnset.statusLabel, 'Not set');
+  });
 });

@@ -622,3 +622,70 @@ test('R560: buildDynamicSetPieceRoutines, rankSetPieceSpecialists, and rankPenal
     0,
   );
 });
+
+test('R615: computeFm27EngineMetrics returns null indices when physical attributes are unencoded 0', () => {
+  const zeroAttrPlayer = {
+    attributes: {
+      pace: 0,
+      acceleration: 0,
+      jumpingReach: 0,
+      heading: 0,
+      stamina: 0,
+      naturalFitness: 0,
+    },
+  } as PlayerRecord;
+
+  const metrics = computeFm27EngineMetrics(zeroAttrPlayer);
+  assert.equal(metrics.speedIndex, null);
+  assert.equal(metrics.aerialIndex, null);
+  assert.equal(metrics.staminaIndex, null);
+  assert.equal(metrics.physicalEngineScore, null);
+
+  // Partial attributes compute only the indices with decoded inputs
+  const partialPlayer = {
+    attributes: {
+      pace: 14,
+      acceleration: 16,
+      jumpingReach: 0,
+      heading: 0,
+      stamina: 12,
+      naturalFitness: 0,
+    },
+  } as PlayerRecord;
+  const partial = computeFm27EngineMetrics(partialPlayer);
+  assert.equal(partial.speedIndex, 75);
+  assert.equal(partial.aerialIndex, null);
+  assert.equal(partial.staminaIndex, 60);
+  assert.equal(partial.physicalEngineScore, null);
+});
+
+test('R615: buildDynamicTrainingSchedule detects three-day double-gameweek congestion on dateDmy-only fixtures', () => {
+  const schedule = buildDynamicTrainingSchedule('10/09/2026', [
+    {
+      dateIso: null,
+      dateDmy: '12/09/2026',
+      competition: 'Premier League',
+      opponent: 'Arsenal',
+      venue: 'H',
+    },
+    {
+      dateIso: null,
+      dateDmy: '15/09/2026',
+      competition: 'Champions League',
+      opponent: 'Inter Milan',
+      venue: 'A',
+    },
+    {
+      dateIso: null,
+      dateDmy: '22/09/2026',
+      competition: 'Premier League',
+      opponent: 'Everton',
+      venue: 'H',
+    },
+  ]);
+
+  assert.equal(schedule.length, 3);
+  assert.equal(schedule[1].week, 'Double-GW Buffer (3d turnaround)');
+  assert.match(schedule[1].fixtureContext, /CONGESTED GW — vs Inter Milan/);
+  assert.equal(schedule[2].week, 'Fixture Block #3 (7d window)');
+});
