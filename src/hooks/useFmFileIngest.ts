@@ -33,8 +33,7 @@ import { captureEvent, captureException } from '../utils/telemetry';
 import { trackImportStarted, type ImportEntryPoint } from '../utils/activationFunnel';
 import type { DecodeTarget } from '../utils/decodeTarget';
 import { resolveSaveImportErrorCopy, type FmSaveErrorCode } from '../utils/playerCopyCatalog';
-import { emitFeedback, emitStorageQuotaWarning, feedback } from '../utils/feedbackBus';
-import { FM27_IMPORTED_SCOUTING_TARGETS_KEY } from '../services/fmStorage';
+import { emitFeedback, feedback } from '../utils/feedbackBus';
 import type { StorageWriteResult } from '../utils/browserStorage';
 import type {
   FmImportScope,
@@ -898,14 +897,6 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
               setChatError(
                 `Browser storage is full, so ${file.name} could not be saved to the Recruitment Shortlist. Free some space or export a backup, then retry.`,
               );
-              emitStorageQuotaWarning({
-                storeKey: FM27_IMPORTED_SCOUTING_TARGETS_KEY,
-                featureLabel: 'Imported scouting targets',
-                quotaExceeded:
-                  typeof importResult === 'object' && importResult !== null
-                    ? importResult.quotaExceeded
-                    : undefined,
-              });
               continue;
             }
             trackSquadViewSuccess(mappedTargets.length);
@@ -1075,7 +1066,6 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
           if (onImportBackupFile) {
             setChatError(null);
             setFailedNonFmImport?.(null);
-            trackFeatureOpen('backup_restore');
             onImportBackupFile(file);
           } else {
             failNonFm(

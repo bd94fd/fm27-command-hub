@@ -542,6 +542,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         explicitOverride: reasoningModeOverride,
       });
 
+      const requestStartedAt = Date.now();
       captureEvent('analyst_prompt_submitted', {
         reasoning_mode: effectiveReasoningMode,
         image_count: imagesToSend.length,
@@ -586,6 +587,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         currentSaveDate: effectiveSaveDate,
         clubName: effectiveClubName !== '--' ? effectiveClubName : undefined,
         currencySymbol: resolvedCurrencySymbol,
+        ...(isFmSaveImportTurn ? { isFmSaveImport: true } : {}),
         ...(resolvedActiveBuild ? { activeBuild: resolvedActiveBuild } : {}),
         ...(resolvedFmsaveVersion ? { fmsaveVersion: resolvedFmsaveVersion } : {}),
       };
@@ -656,6 +658,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
       let data: AnalystChatResponse | null = null;
       let failure: ApiResponseError | null = null;
       let currentStage: 'initial' | 'retry' | 'fast_fallback' = 'initial';
+      let clientFastFallbackUsed = false;
       try {
         data = parseAnalystChatResponse(await postTacticalChat(effectiveReasoningMode));
       } catch (firstErr) {
@@ -757,6 +760,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
             data = parseAnalystChatResponse(await postTacticalChat('fast_lite'));
             failure = null;
             fastSucceeded = true;
+            clientFastFallbackUsed = true;
             emitDowngrade(true);
           } catch (fastErr) {
             if (requestAbort?.signal.aborted) {
@@ -972,6 +976,8 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         reasoning_mode: effectiveReasoningMode,
         player_updates_applied: appliedPlayerNames.length,
         is_match_result: Boolean(data.isMatchResult),
+        duration_ms: Math.max(0, Math.round(Date.now() - requestStartedAt)),
+        fallback_used: Boolean(clientFastFallbackUsed || data.failoverUsed),
       });
       return { status: 'completed' };
     } catch (err: unknown) {

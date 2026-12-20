@@ -173,7 +173,11 @@ export function trackSquadViewImported(options: {
   now?: Date;
   storage?: StorageLike | null;
 }): boolean {
-  const t = touchReturnSignals(true, options.now, options.storage);
+  const t = touchReturnSignals(
+    options.destination !== 'recruitment_shortlist',
+    options.now,
+    options.storage,
+  );
   if (!t) return false;
   captureEvent('squad_view_imported', {
     file_format: options.fileFormat,

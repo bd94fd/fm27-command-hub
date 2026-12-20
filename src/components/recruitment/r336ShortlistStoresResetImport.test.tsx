@@ -542,7 +542,7 @@ describe('R336: shortlist companion stores, quota warnings, filter reset, and sc
       assert.match(lastMsg?.text ?? '', /empty-view\.csv/);
       assert.match(lastMsg?.text ?? '', /corrupt-export\.rtf/);
 
-      // Now simulate QuotaExceededError during scouting import -> suppress success toast and warn
+      // Now simulate QuotaExceededError during scouting import -> suppress success toast (R632: handleImportScoutingTargets owns emitStorageQuotaWarning)
       messages.length = 0;
       importReturnValue = { ok: false, quotaExceeded: true, unavailable: false };
       const quotaFile = {
@@ -553,7 +553,8 @@ describe('R336: shortlist companion stores, quota warnings, filter reset, and sc
       fireEvent.change(fileInput, { target: { files: [quotaFile] } });
 
       await waitFor(() => {
-        assert.equal(messages.length > 0, true);
+        assert.equal(importedBatches.length, 2);
+        assert.equal(importBtn.disabled, false);
       });
       assert.equal(
         messages.some((m) => m.tone === 'success'),
@@ -564,15 +565,16 @@ describe('R336: shortlist companion stores, quota warnings, filter reset, and sc
           (m) =>
             m.tone === 'error' && m.text.includes('Imported scouting targets could not be saved'),
         ),
-        true,
+        false,
       );
     } finally {
       unsubscribe();
     }
   });
 
-  test('useFmFileIngest suppresses success toast and emits storage warning when scouting target persistence fails', async () => {
+  test('useFmFileIngest suppresses success toast and reports chat error without duplicating storage warning when scouting target persistence fails', async () => {
     const messages: FeedbackMessage[] = [];
+    const chatErrors: Array<string | null> = [];
     const unsubscribe = subscribeFeedback((msg) => messages.push(msg));
     try {
       const options: FmFileIngestOptions = {
@@ -591,7 +593,9 @@ describe('R336: shortlist companion stores, quota warnings, filter reset, and sc
         }),
         setAttachedFmFiles: () => {},
         setCacheHitNotice: () => {},
-        setChatError: () => {},
+        setChatError: (err) => {
+          if (typeof err === 'string' || err === null) chatErrors.push(err);
+        },
         setChatFallbackNotice: () => {},
         setClubCoreReadyDuringDecode: () => {},
         setExtractionWarnings: () => {},
@@ -618,6 +622,12 @@ describe('R336: shortlist companion stores, quota warnings, filter reset, and sc
         messages.some(
           (m) =>
             m.tone === 'error' && m.text.includes('Imported scouting targets could not be saved'),
+        ),
+        false,
+      );
+      assert.equal(
+        chatErrors.some(
+          (err) => typeof err === 'string' && err.includes('Browser storage is full'),
         ),
         true,
       );

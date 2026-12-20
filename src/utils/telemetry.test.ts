@@ -2124,7 +2124,7 @@ describe('telemetry', () => {
       }),
       true,
     );
-    assert.equal(storage.getItem(RETURN_SIGNAL_STORAGE_KEY), '2026-12-18|2026-12-18|2');
+    assert.equal(storage.getItem(RETURN_SIGNAL_STORAGE_KEY), '2026-12-18|2026-12-18|1');
     assert.equal(captured[2].properties?.is_repeat_sync, true);
     assert.equal(captured[2].properties?.destination, 'recruitment_shortlist');
   });
@@ -2740,5 +2740,119 @@ describe('telemetry', () => {
         (globalThis as { window?: unknown }).window = prevWindow;
       }
     }
+  });
+
+  test('R632: shortlist imports leave save_sync_count unchanged before first .fm save, and analyst_response_received allows duration_ms and fallback_used', async () => {
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r632_test_key' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    const day1 = new Date('2026-12-20T10:00:00.000Z');
+    // Dropping multiple scouting shortlist files must not increment save_sync_count
+    assert.equal(
+      trackSquadViewImported({
+        fileFormat: 'html',
+        playerCount: 12,
+        attributeCoverageCount: 38,
+        hasWages: true,
+        fromDemo: true,
+        destination: 'recruitment_shortlist',
+        now: day1,
+        storage,
+      }),
+      true,
+    );
+    assert.equal(
+      trackSquadViewImported({
+        fileFormat: 'csv',
+        playerCount: 8,
+        attributeCoverageCount: 25,
+        hasWages: false,
+        fromDemo: false,
+        destination: 'recruitment_shortlist',
+        now: day1,
+        storage,
+      }),
+      true,
+    );
+    assert.equal(storage.getItem(RETURN_SIGNAL_STORAGE_KEY), '2026-12-20|2026-12-20|0');
+    assert.equal(captured[0].event, 'squad_view_imported');
+    assert.equal(captured[0].properties?.destination, 'recruitment_shortlist');
+    assert.equal(captured[0].properties?.is_repeat_sync, false);
+    assert.equal(captured[1].properties?.is_repeat_sync, false);
+
+    // First real .fm save after shortlist imports still reports is_repeat_sync: false
+    assert.equal(
+      trackFmSaveImported({
+        transport: 'phone',
+        warningCount: 0,
+        isCacheHit: false,
+        fromDemo: false,
+        now: day1,
+        storage,
+      }),
+      true,
+    );
+    assert.equal(storage.getItem(RETURN_SIGNAL_STORAGE_KEY), '2026-12-20|2026-12-20|1');
+    assert.equal(captured[2].event, 'fm_save_imported');
+    assert.equal(captured[2].properties?.is_repeat_sync, false);
+
+    // managed_squad still increments save_sync_count
+    assert.equal(
+      trackSquadViewImported({
+        fileFormat: 'csv',
+        playerCount: 22,
+        attributeCoverageCount: 40,
+        hasWages: true,
+        fromDemo: false,
+        destination: 'managed_squad',
+        now: day1,
+        storage,
+      }),
+      true,
+    );
+    assert.equal(storage.getItem(RETURN_SIGNAL_STORAGE_KEY), '2026-12-20|2026-12-20|2');
+
+    // analyst_response_received allow-lists integer duration_ms and boolean fallback_used and strips raw text
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('analyst_response_received', {
+        reasoning_mode: 'fast_lite',
+        player_updates_applied: 2,
+        is_match_result: false,
+        duration_ms: 3695,
+        fallback_used: true,
+        prompt_text: 'should be stripped',
+      }),
+      {
+        reasoning_mode: 'fast_lite',
+        player_updates_applied: 2,
+        is_match_result: false,
+        duration_ms: 3695,
+        fallback_used: true,
+      },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('analyst_response_received', {
+        reasoning_mode: 'deep_high',
+        player_updates_applied: 0,
+        is_match_result: false,
+        duration_ms: 3695.4,
+        fallback_used: 'yes',
+      }),
+      {
+        reasoning_mode: 'deep_high',
+        player_updates_applied: 0,
+        is_match_result: false,
+      },
+    );
   });
 });

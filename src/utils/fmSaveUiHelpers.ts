@@ -47,11 +47,11 @@ export const DEFAULT_CHAT_REASONING_MODE: ChatReasoningModeOption = 'deep_high';
 
 /**
  * Reasoning mode routing for the Tactical Analyst:
- * - Everyday chat, first .fm save import audits, and Save-to-Save Journey
- *   comparisons all default to `deep_high` (Deep Analyst) for executive-grade
- *   tactical reasoning matching the Save Journey briefing.
- * - Managers can still opt into `fast_lite` (Fast Co-Pilot) for quicker replies,
- *   and the client automatically fails over to `fast_lite` on 429/503/timeout.
+ * - Everyday follow-up chat and Save-to-Save Journey comparisons default to
+ *   `deep_high` (Deep Analyst) for executive-grade tactical reasoning.
+ * - Initial `.fm` save-import auto-briefings route to `fast_lite` (Fast Co-Pilot)
+ *   by default for fast post-import activation unless an explicit override is
+ *   provided or the manager selected `max_xhigh`.
  */
 export function resolveChatTurnReasoningMode(
   selectedMode: ChatReasoningModeOption,
@@ -64,8 +64,11 @@ export function resolveChatTurnReasoningMode(
   if (options?.explicitOverride) {
     return options.explicitOverride;
   }
-  if (options?.isFmSaveImport || options?.isJourneyComparison) {
+  if (options?.isJourneyComparison) {
     return selectedMode === 'max_xhigh' ? 'max_xhigh' : 'deep_high';
+  }
+  if (options?.isFmSaveImport) {
+    return selectedMode === 'max_xhigh' ? 'max_xhigh' : 'fast_lite';
   }
   return selectedMode;
 }

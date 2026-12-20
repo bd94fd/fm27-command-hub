@@ -477,9 +477,12 @@ export class GeminiService {
       reasoningMode?: ReasoningMode;
       requestedModel?: string;
       timeoutMs?: number;
+      primaryTimeoutCapMs?: number;
       trace?: Omit<AiTraceContext, 'reasoningMode' | 'isFailover'>;
     },
-  ) {
+  ): Promise<
+    Awaited<ReturnType<GoogleGenAI['models']['generateContent']>> & { failoverUsed?: boolean }
+  > {
     const client = this.getClient();
     const isDeepMode =
       options?.reasoningMode === 'deep_high' || options?.reasoningMode === 'max_xhigh';
@@ -540,7 +543,17 @@ export class GeminiService {
 
         const result = await Promise.race([callPromise, timeoutPromise]);
         this.lastUpstreamFailure = null;
-        return result;
+        if (result && typeof result === 'object' && Object.isExtensible(result)) {
+          Object.defineProperty(result, 'failoverUsed', {
+            value: isFailover,
+            enumerable: true,
+            configurable: true,
+            writable: true,
+          });
+        }
+        return result as Awaited<ReturnType<GoogleGenAI['models']['generateContent']>> & {
+          failoverUsed?: boolean;
+        };
       } catch (err: unknown) {
         const safe = extractSafeUpstreamError(err);
         this.lastUpstreamFailure = {
@@ -632,10 +645,21 @@ export class GeminiService {
       throw lastErr;
     };
 
-    // Reserve ~33% of the total budget for automatic Fast-model failover when Deep Analyst runs slow
-    const canTimeoutFailoverToFast = primaryModel !== fastModel && timeoutMs >= 30_000;
+    // Reserve ~33% of the total budget for automatic Fast-model failover when Deep Analyst runs slow,
+    // or honor an explicit per-request primaryTimeoutCapMs (e.g. 18–20s cap on explicit deep save imports).
+    const defaultPrimaryBudgetMs = Math.round(timeoutMs * 0.67);
+    const hasValidPrimaryCap =
+      typeof options?.primaryTimeoutCapMs === 'number' &&
+      Number.isFinite(options.primaryTimeoutCapMs) &&
+      options.primaryTimeoutCapMs > 0;
+    const cappedPrimaryBudgetMs = hasValidPrimaryCap
+      ? Math.min(defaultPrimaryBudgetMs, Math.round(options.primaryTimeoutCapMs!))
+      : defaultPrimaryBudgetMs;
+    const canTimeoutFailoverToFast =
+      primaryModel !== fastModel &&
+      (timeoutMs >= 30_000 || (hasValidPrimaryCap && cappedPrimaryBudgetMs < timeoutMs));
     const primaryDeadline = canTimeoutFailoverToFast
-      ? this.now() + Math.round(timeoutMs * 0.67)
+      ? this.now() + cappedPrimaryBudgetMs
       : deadline;
 
     try {
