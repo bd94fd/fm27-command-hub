@@ -448,7 +448,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:utils[\\/](?:decodeTarget|saveFileFingerprint|saveCachePredicates|imageCompression|fm27BuildMemory|uploadMetrics|fmSaveUiHelpers|fm27SaveCompatibility|apiResponse|fmSaveValidation|saveMemoryBudget|saveLoadBenchmark)\.ts|types[\\/]fmSave\.ts|services[\\/]saveCacheDb\.ts)$/.test(
+                    /[\\/]src[\\/](?:utils[\\/](?:decodeTarget|saveFileFingerprint|saveCachePredicates|imageCompression|fm27BuildMemory|uploadMetrics|fmSaveUiHelpers|apiResponse|fmSaveValidation|saveMemoryBudget|saveLoadBenchmark)\.ts|services[\\/]saveCacheDb\.ts)$/.test(
                       moduleId,
                     )
                   ) {
