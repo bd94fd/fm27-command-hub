@@ -1640,3 +1640,25 @@ test('R357: AppMainContent passes frozen EMPTY_ARRAY for undefined jobVacancies 
   );
   assert.match(String(matchesProps4?.activePlaybookRules ?? ''), /\[ACTIVE MANAGER PLAYBOOK:/);
 });
+
+test('R642: AppMainContent passes onOpenRelegatedRaids to AutoSyncWorkspace and routes to Transfers Relegated Raids', () => {
+  const calls: unknown[][] = [];
+  const onSelectTab = ((...args: unknown[]) => {
+    calls.push(args);
+  }) as AppMainContentProps['onSelectTab'];
+  const baseProps = makeAppMainProps({
+    activeTab: 'sync',
+    hydratedFmSave: makeMinimalHydratedSave(),
+    onSelectTab,
+  });
+  const shellHarness = createComponentHarness(AppMainContent);
+  const tree = shellHarness.render(baseProps);
+  const autoSyncProps = findElementProps(
+    tree,
+    (el) =>
+      'onOpenRelegatedRaids' in el.props && typeof el.props.onOpenRelegatedRaids === 'function',
+  );
+  assert.ok(autoSyncProps, 'expected AutoSyncWorkspace props with onOpenRelegatedRaids');
+  (autoSyncProps.onOpenRelegatedRaids as () => void)();
+  assert.deepEqual(calls, [['recruitment', 'raids']]);
+});

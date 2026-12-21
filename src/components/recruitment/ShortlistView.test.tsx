@@ -1189,4 +1189,160 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
       'false',
     );
   });
+
+  test('R642: Tactics slot and Loans drilldowns reset stale advanced drawer filters and roleMatchMode', () => {
+    const cmTarget = makeTarget({
+      uid: 9101,
+      name: 'Bram De Smet',
+      primaryPosition: 'M (C)',
+      nationality: 'Netherlands',
+      preferredFoot: 'Right',
+      isLoanCandidate: false,
+      attributes: {
+        passing: 17,
+        vision: 17,
+        firstTouch: 16,
+        technique: 16,
+        decisions: 16,
+        composure: 16,
+        teamwork: 16,
+        workRate: 16,
+        stamina: 16,
+        tackling: 15,
+        positioning: 15,
+        anticipation: 15,
+        offTheBall: 15,
+        acceleration: 14,
+        pace: 14,
+        agility: 14,
+        balance: 15,
+        strength: 14,
+        marking: 14,
+        aggression: 14,
+        bravery: 14,
+        concentration: 15,
+      },
+    });
+    const loanTarget = makeTarget({
+      uid: 9102,
+      name: 'Koen Vermeulen',
+      primaryPosition: 'ST (C)',
+      nationality: 'Belgium',
+      preferredFoot: 'Right',
+      isLoanCandidate: true,
+    });
+    const cmAdvice = makeAdvice(cmTarget, {
+      syntheticPlayer: makeComponentPlayer({
+        id: String(cmTarget.uid),
+        uid: cmTarget.uid,
+        name: cmTarget.name,
+        position: cmTarget.primaryPosition,
+        age: cmTarget.age,
+        nation: cmTarget.nationality,
+        wagePw: cmTarget.currentWagePw ?? 1200,
+        attributes: {
+          ...makeComponentPlayer().attributes,
+          ...cmTarget.attributes,
+        },
+      }),
+      bucketCode: 'CM',
+      exactSlot: 'MC',
+      bestIpRole: 'Midfield Playmaker',
+      bestOopRole: 'Pressing Central Midfielder',
+      ipRoleFitPct: 86,
+      oopRoleFitPct: 82,
+    });
+    const loanAdvice = makeAdvice(loanTarget, {
+      bucketCode: 'ST',
+      exactSlot: 'STC',
+      tier: 'immediate_gap_filler',
+      bestIpRole: 'Channel Forward',
+      bestOopRole: 'Pressing Forward',
+      ipRoleFitPct: 81,
+      oopRoleFitPct: 78,
+      budget: {
+        passesBudgetGate: true,
+        dealRoute: 'loan_preferred',
+        estimatedFee: 0,
+        feeLabel: 'Loan',
+        expectedWagePw: 1200,
+        netWeeklyWageDelta: -200,
+        budgetSummary: 'Fits within loan wage budget',
+        whenViableNote: null,
+      },
+    });
+    const audit = makeAudit([cmAdvice, loanAdvice]);
+
+    const renderView = (drilldown: React.ComponentProps<typeof ShortlistView>['drilldown']) => (
+      <CompareTrayProvider>
+        <ShortlistView
+          shortlistAudit={audit}
+          trackedTargets={[]}
+          clubName="KVV Zelzate"
+          initialFiltersOpen={true}
+          drilldown={drilldown}
+          handleAskAnalystCompareShortlist={() => {}}
+          handleOpenTargetCard={() => {}}
+          setCompareTarget={() => {}}
+          handleToggleTrack={() => {}}
+          handleToggleCompareTray={() => {}}
+          compareTrayTargets={[]}
+        />
+      </CompareTrayProvider>
+    );
+
+    const { rerender } = render(renderView({ tier: 'ALL', position: 'ALL', requestId: 0 }));
+
+    // Apply multiple advanced filters that hide both targets
+    fireEvent.change(screen.getByLabelText('Preferred Foot'), { target: { value: 'Left' } });
+    fireEvent.change(screen.getByLabelText('Nationality filter'), { target: { value: 'Brazil' } });
+    fireEvent.click(screen.getByRole('button', { name: /Has Release Clause/i }));
+    fireEvent.change(screen.getByLabelText('Maximum Minimum Release Clause'), {
+      target: { value: '1' },
+    });
+
+    assert.equal(screen.queryByText('Bram De Smet'), null);
+    assert.equal(screen.queryByText('Koen Vermeulen'), null);
+    assert.ok(screen.getByRole('button', { name: 'Remove Foot: Left filter' }));
+    assert.ok(screen.getByRole('button', { name: 'Remove Has Release Clause filter' }));
+
+    // Trigger Tactics slot drilldown (with ipRole and oopRole)
+    rerender(
+      renderView({
+        tier: 'ALL',
+        position: 'CM',
+        ipRole: 'Midfield Playmaker',
+        oopRole: 'Pressing Central Midfielder',
+        slotLabel: 'MC',
+        requestId: 1,
+      }),
+    );
+
+    // All stale advanced filters must be cleared and the matching CM target must appear
+    assert.equal(screen.queryByRole('button', { name: 'Remove Foot: Left filter' }), null);
+    assert.equal(screen.queryByRole('button', { name: 'Remove Has Release Clause filter' }), null);
+    assert.equal(screen.queryByRole('button', { name: 'Remove Release Clause filter' }), null);
+    assert.equal((screen.getByLabelText('Preferred Foot') as HTMLSelectElement).value, 'ALL');
+    assert.equal((screen.getByLabelText('Nationality filter') as HTMLInputElement).value, '');
+    assert.ok(screen.getByText('Bram De Smet'));
+
+    // Re-apply stale advanced filters, then trigger Loans drilldown (no ipRole/oopRole)
+    fireEvent.change(screen.getByLabelText('Preferred Foot'), { target: { value: 'Left' } });
+    fireEvent.change(screen.getByLabelText('Nationality filter'), { target: { value: 'France' } });
+    assert.equal(screen.queryByText('Koen Vermeulen'), null);
+
+    rerender(
+      renderView({
+        tier: 'LOAN',
+        position: 'ALL',
+        requestId: 2,
+      }),
+    );
+
+    // Advanced filters and prior role filters must reset and the loan candidate must appear
+    assert.equal(screen.queryByRole('button', { name: 'Remove Foot: Left filter' }), null);
+    assert.equal((screen.getByLabelText('Preferred Foot') as HTMLSelectElement).value, 'ALL');
+    assert.equal((screen.getByLabelText('Nationality filter') as HTMLInputElement).value, '');
+    assert.ok(screen.getByText('Koen Vermeulen'));
+  });
 });

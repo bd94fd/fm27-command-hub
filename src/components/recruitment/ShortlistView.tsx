@@ -1,4 +1,4 @@
-import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useCurrency } from '../../context/CurrencyContext';
 import { formatDisplayDate } from '../../utils/dateFormat';
 import { MISSING_VALUE, formatExactMoney, formatExactWeeklyWage } from '../../utils/formatting';
@@ -674,7 +674,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     posFilter !== 'ALL' ||
     search.trim().length > 0;
 
-  const handleResetAllFilters = () => {
+  const handleResetAllFilters = useCallback(() => {
     setTierFilter('ALL');
     setPosFilter('ALL');
     setSearch('');
@@ -692,7 +692,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     setAttributeRules([]);
     setActiveDrilldownSlotLabel(null);
     setActivePresetId(null);
-  };
+  }, []);
 
   const handleApplyPreset = (preset: ShortlistFilterPreset) => {
     if (preset.tierFilter) setTierFilter(preset.tierFilter);
@@ -1178,20 +1178,16 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
 
   useEffect(() => {
     if (!drilldown || drilldown.requestId === 0) return;
+    handleResetAllFilters();
     setActiveListId(IN_GAME_SHORTLIST_ID);
     setTierFilter(drilldown.tier);
     setPosFilter(drilldown.position);
-    setSearch('');
     if (drilldown.ipRole || drilldown.oopRole) {
       setIpRoleFilter(drilldown.ipRole || 'ALL');
       setOopRoleFilter(drilldown.oopRole || 'ALL');
       setRoleMatchMode('fit');
-    } else {
-      setIpRoleFilter('ALL');
-      setOopRoleFilter('ALL');
     }
     setActiveDrilldownSlotLabel(drilldown.slotLabel ?? null);
-    setActivePresetId(null);
   }, [
     drilldown?.requestId,
     drilldown?.tier,
@@ -1199,6 +1195,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     drilldown?.ipRole,
     drilldown?.oopRole,
     drilldown?.slotLabel,
+    handleResetAllFilters,
   ]);
 
   const hiddenInGameCount = useMemo(() => {

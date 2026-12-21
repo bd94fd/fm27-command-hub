@@ -31,6 +31,7 @@ test('a named panel is appended, the default one is not', () => {
   assert.equal(sectionLabel('recruitment', 'decisions'), 'Transfers');
   assert.equal(sectionLabel('recruitment', 'shortlist'), 'Transfers · Shortlist');
   assert.equal(sectionLabel('recruitment', 'audit'), 'Transfers · Depth Audit');
+  assert.equal(sectionLabel('recruitment', 'raids'), 'Transfers · Relegated Raids');
   assert.equal(sectionLabel('squad', 'table'), 'Squad');
   assert.equal(sectionLabel('squad', 'analytics'), 'Squad · Analytics');
   assert.equal(sectionLabel('squad', 'compare'), 'Squad · Compare');

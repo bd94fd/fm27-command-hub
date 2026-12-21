@@ -55,6 +55,7 @@ interface RecruitmentHeaderProps {
   decisionsCount?: number;
   scoutedTargets: RecruitmentTarget[];
   trackedTargets: RecruitmentTarget[];
+  relegatedClubsCount?: number;
   tabIdPrefix?: string;
   showSubTabs?: boolean;
   onOpenKnowledgeBase?: (topicQuery?: string) => void;
@@ -91,6 +92,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
   decisionsCount,
   scoutedTargets,
   trackedTargets,
+  relegatedClubsCount = 0,
   tabIdPrefix = 'transfers-views',
   showSubTabs,
   onOpenKnowledgeBase,
@@ -346,6 +348,14 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
           id: 'audit',
           label: `Squad Audit (${scopedPlayerAdvice.length})`,
           icon: <Sparkles className="h-3.5 w-3.5" />,
+        },
+        {
+          id: 'raids',
+          label:
+            relegatedClubsCount > 0
+              ? `Relegated Raids (${relegatedClubsCount})`
+              : 'Relegated Raids',
+          icon: <TrendingDown className="h-3.5 w-3.5" />,
         },
       ]}
     />

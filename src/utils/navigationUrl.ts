@@ -16,7 +16,7 @@ export type HubPanel = (typeof HUB_PANELS)[number];
 export const TACTICS_PANELS = ['pitch', 'prep', 'setpieces'] as const;
 export type TacticsPanel = (typeof TACTICS_PANELS)[number];
 
-export const RECRUITMENT_PANELS = ['decisions', 'shortlist', 'audit'] as const;
+export const RECRUITMENT_PANELS = ['decisions', 'shortlist', 'audit', 'raids'] as const;
 export type RecruitmentPanel = (typeof RECRUITMENT_PANELS)[number];
 
 export const SQUAD_PANELS = ['table', 'analytics', 'compare', 'training', 'progression'] as const;

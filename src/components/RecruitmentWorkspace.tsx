@@ -61,6 +61,8 @@ import { emitFeedback } from '../utils/feedbackBus';
 import { captureEvent } from '../utils/telemetry';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
 import { useWorkspaceRecruitmentDossier } from '../context/RecruitmentDossierContext';
+import { useRelegatedClubRaids } from '../hooks/useRelegatedClubRaids';
+import type { RelegatedClubRaidEntry } from '../utils/relegatedClubRaids';
 
 const SquadAdviceView = lazy(() =>
   import('./recruitment/SquadAdviceView').then((m) => ({
@@ -70,6 +72,11 @@ const SquadAdviceView = lazy(() =>
 const ShortlistView = lazy(() =>
   import('./recruitment/ShortlistView').then((m) => ({
     default: m.ShortlistView,
+  })),
+);
+const RelegatedClubRaidsTab = lazy(() =>
+  import('./RelegatedClubRaidsTab').then((m) => ({
+    default: m.RelegatedClubRaidsTab,
   })),
 );
 const AgentQuoteEditorModal = lazy(() =>
@@ -83,7 +90,7 @@ import { useCompareTray } from '../context/CompareTrayContext';
 import { useCurrency } from '../context/CurrencyContext';
 import { MISSING_VALUE } from '../utils/formatting';
 import type { AuditView, ShortlistDrilldownState } from './recruitment/recruitmentTypes';
-import { coerceAuditView } from './recruitment/recruitmentTypes';
+import { AUDIT_VIEWS, coerceAuditView } from './recruitment/recruitmentTypes';
 
 export type { ShortlistDrilldownState };
 import {
@@ -231,7 +238,7 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
     },
     [onViewChange],
   );
-  useInnerTabSwipe(['decisions', 'shortlist', 'audit'] as const, view, handleSelectView);
+  useInnerTabSwipe(AUDIT_VIEWS, view, handleSelectView);
 
   useEffect(() => {
     writeViewPreference(browserViewStorage(), 'recruitmentView', view);
@@ -810,6 +817,36 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
     ],
   );
 
+  const relegatedRaidsState = useRelegatedClubRaids({
+    enabled: true,
+    clubName,
+    refreshKey: `${saveDate}-${players.length}-${snapshotResetNonce}`,
+  });
+
+  const handleAskAnalystRelegatedClub = useCallback(
+    (club: RelegatedClubRaidEntry) => {
+      if (!onAskAnalyst) return;
+      captureEvent('journey_analyst_handoff', { kind: 'relegated_raid' });
+      void import('../utils/relegatedClubRaids').then(({ buildRelegatedClubRaidAnalystPrompt }) => {
+        onAskAnalyst(
+          buildRelegatedClubRaidAnalystPrompt({
+            managedClubName: relegatedRaidsState.toClubName || clubName || 'Your Club',
+            club,
+            divisionName: relegatedRaidsState.report?.fromDivisionName ?? null,
+            currencySymbol,
+          }),
+        );
+      });
+    },
+    [
+      clubName,
+      currencySymbol,
+      onAskAnalyst,
+      relegatedRaidsState.report?.fromDivisionName,
+      relegatedRaidsState.toClubName,
+    ],
+  );
+
   const headerSharedProps = {
     clubName,
     saveDate,
@@ -844,13 +881,15 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
     decisionsCount: decisionsSummary.totalActionableCount,
     scoutedTargets,
     trackedTargets,
+    relegatedClubsCount: relegatedRaidsState.relegatedClubsCount,
     tabIdPrefix: 'transfers-views',
-    showSubTabs: players.length > 0 || scoutedTargets.length > 0 || shortlists.length > 0,
+    showSubTabs:
+      players.length > 0 || scoutedTargets.length > 0 || shortlists.length > 0 || view === 'raids',
     onOpenKnowledgeBase,
   } as const;
 
   const hasTransfersSubTabs =
-    players.length > 0 || scoutedTargets.length > 0 || shortlists.length > 0;
+    players.length > 0 || scoutedTargets.length > 0 || shortlists.length > 0 || view === 'raids';
 
   return (
     <div className="space-y-3">
@@ -867,6 +906,7 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
       >
         <div {...(hasTransfersSubTabs ? getTabPanelProps('transfers-views', view) : {})}>
           {players.length === 0 &&
+          view !== 'raids' &&
           !(view === 'shortlist' && (scoutedTargets.length > 0 || shortlists.length > 0)) ? (
             <EmptyStatePanel
               copy={EMPTY_STATES.recruitment}
@@ -998,6 +1038,94 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
                     onCompareShortlistTarget={handleCompareTargetVsStarter}
                   />
                 </LazyBoundary>
+              )}
+              {/* VIEW 4: RELEGATED CLUB RAIDS (cross-snapshot bargain transfer targets) */}
+              {view === 'raids' && (
+                <div className="space-y-3" data-testid="transfers-relegated-raids-view">
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                    <div className="space-y-0.5">
+                      <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                        Relegated Club Raids
+                      </p>
+                      <p className="text-xs text-slate-600 dark:text-slate-400">
+                        {relegatedRaidsState.hasSnapshotPair
+                          ? `Comparing latest save pair: ${relegatedRaidsState.fromDate || MISSING_VALUE} → ${relegatedRaidsState.toDate || MISSING_VALUE}`
+                          : 'Detect bargain fire-sale targets from clubs relegated between two same-division save snapshots.'}
+                      </p>
+                    </div>
+                    {onViewSaveDiff && (
+                      <button
+                        type="button"
+                        onClick={onViewSaveDiff}
+                        className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 px-3 text-xs font-medium text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white cursor-pointer whitespace-nowrap"
+                      >
+                        Compare custom snapshots in Journey
+                      </button>
+                    )}
+                  </div>
+
+                  {relegatedRaidsState.loading ? (
+                    <WorkspaceCardSkeleton
+                      label="Relegated Club Raids"
+                      heightClass="min-h-[260px]"
+                      rows={4}
+                    />
+                  ) : !relegatedRaidsState.hasSnapshotPair || !relegatedRaidsState.report ? (
+                    <div className="surface-recessed rounded-xl border border-slate-200 dark:border-slate-800 p-5 space-y-3">
+                      <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                        Two same-division save snapshots are needed
+                      </p>
+                      <p className="text-xs text-slate-600 dark:text-slate-400 max-w-2xl">
+                        Sync a second season save for this club so FM27 Command Hub can compare
+                        division standings across seasons and surface relegated clubs alongside
+                        their visible bargain targets.
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {onViewSaveDiff && (
+                          <button
+                            type="button"
+                            onClick={onViewSaveDiff}
+                            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 px-3 text-xs font-medium text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                          >
+                            Open Journey History
+                          </button>
+                        )}
+                        {onRequestImport && (
+                          <button
+                            type="button"
+                            onClick={onRequestImport}
+                            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 text-xs font-medium text-sky-700 dark:text-sky-300 hover:bg-sky-500/25 cursor-pointer"
+                          >
+                            Sync Another Save
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="surface-recessed rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+                      <LazyBoundary
+                        scopeLabel="Relegated Club Raids"
+                        fallback={
+                          <WorkspaceCardSkeleton
+                            label="Relegated Club Raids"
+                            heightClass="min-h-[260px]"
+                            rows={4}
+                          />
+                        }
+                      >
+                        <RelegatedClubRaidsTab
+                          report={relegatedRaidsState.report}
+                          fromDate={relegatedRaidsState.fromDate}
+                          toDate={relegatedRaidsState.toDate}
+                          currencySymbol={currencySymbol}
+                          onAskAnalystClub={
+                            onAskAnalyst ? handleAskAnalystRelegatedClub : undefined
+                          }
+                        />
+                      </LazyBoundary>
+                    </div>
+                  )}
+                </div>
               )}
             </>
           )}

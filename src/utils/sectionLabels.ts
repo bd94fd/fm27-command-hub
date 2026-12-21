@@ -59,6 +59,7 @@ export const PANEL_LABELS: Record<string, string> = {
   decisions: 'Contracts & Loans',
   shortlist: 'Shortlist',
   audit: 'Depth Audit',
+  raids: 'Relegated Raids',
   table: 'Squad List',
   analytics: 'Analytics',
   compare: 'Compare',

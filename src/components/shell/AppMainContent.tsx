@@ -673,6 +673,10 @@ function AppMainContentInner(props: AppMainContentProps) {
     [onOpenMobileSection],
   );
   const handleViewSaveDiff = useCallback(() => onSelectTab('sync', 'journey'), [onSelectTab]);
+  const handleOpenRelegatedRaids = useCallback(
+    () => onSelectTab('recruitment', 'raids'),
+    [onSelectTab],
+  );
 
   const staffClubReputation =
     hydratedFmSave?.clubReputation ?? hydratedFmSave?.decodedPayload?.meta?.clubReputation ?? null;
@@ -805,6 +809,7 @@ function AppMainContentInner(props: AppMainContentProps) {
                   panel={hubPanel}
                   onPanelChange={onPanelChange}
                   onNavigate={onSelectTab}
+                  onOpenRelegatedRaids={handleOpenRelegatedRaids}
                   matches={matches}
                   players={players}
                   staff={staff}

@@ -103,12 +103,14 @@ const baseAudit = {
   playerAdvice: [],
 } as unknown as SquadAudit;
 
-test('R139: coerceAuditView consolidates legacy Transfers preferences into 3 calm views', () => {
-  assert.deepEqual(AUDIT_VIEWS, ['decisions', 'shortlist', 'audit']);
+test('R139/R642: coerceAuditView consolidates legacy Transfers preferences and supports raids', () => {
+  assert.deepEqual(AUDIT_VIEWS, ['decisions', 'shortlist', 'audit', 'raids']);
   assert.equal(coerceAuditView(null), 'decisions');
   assert.equal(coerceAuditView('decisions'), 'decisions');
   assert.equal(coerceAuditView('shortlist'), 'shortlist');
   assert.equal(coerceAuditView('audit'), 'audit');
+  assert.equal(coerceAuditView('raids'), 'raids');
+  assert.equal(coerceAuditView('relegated_raids'), 'raids');
   assert.equal(coerceAuditView('advice'), 'audit');
   assert.equal(coerceAuditView('contracts'), 'decisions');
   assert.equal(coerceAuditView('loans'), 'decisions');
