@@ -84,6 +84,8 @@ function makePlayer(
     activeSuspensions: overrides.activeSuspensions,
     scoutBadges: overrides.scoutBadges,
     onLoan: overrides.onLoan,
+    onTrial: overrides.onTrial,
+    loanDetails: overrides.loanDetails,
   };
 }
 
@@ -704,5 +706,70 @@ test('R221: countActiveSecondaryFilters counts numeric ranges, IP/OOP roles, and
       ],
     }),
     9,
+  );
+});
+
+test('R659: buildEnrichedSquadRows and computeSquadSummary exclude incoming loans and trialists from isExpiringSoon', () => {
+  const incomingLoanExpiring = makePlayer({
+    id: 'loan-exp',
+    name: 'Expiring Loanee',
+    onLoan: true,
+    expires: '30/06/2027',
+    contractExpiryMonths: 4,
+    loanDetails: {
+      parentClub: 'Parent FC',
+      parentClubUid: 101,
+      loanStart: '01/07/2026',
+      loanEnd: '30/06/2027',
+      loanMonthsLeft: 4,
+      parentWagePw: 2_000,
+      borrowerWagePw: 500,
+      wageSharePct: 25,
+    },
+  });
+  const trialist = makePlayer({
+    id: 'trial-1',
+    name: 'Trialist',
+    onTrial: true,
+    expires: '30/06/2027',
+    contractExpiryMonths: 1,
+  });
+  const permanentExpiring = makePlayer({
+    id: 'perm-exp',
+    name: 'Permanent Expiring',
+    onLoan: false,
+    expires: '30/06/2027',
+    contractExpiryMonths: 4,
+  });
+
+  const rows = buildEnrichedSquadRows(
+    [incomingLoanExpiring, trialist, permanentExpiring],
+    undefined,
+    null,
+    null,
+    undefined,
+    '15/02/2027',
+  );
+
+  assert.equal(rows.find((r) => r.player.id === 'loan-exp')?.isExpiringSoon, false);
+  assert.equal(rows.find((r) => r.player.id === 'trial-1')?.isExpiringSoon, false);
+  assert.equal(rows.find((r) => r.player.id === 'perm-exp')?.isExpiringSoon, true);
+
+  const summary = computeSquadSummary(rows);
+  assert.equal(summary.expiringSoonCount, 1);
+
+  const expiringOnly = filterAndSortSquadRows(rows, {
+    unit: 'ALL',
+    search: '',
+    posGroup: 'ALL',
+    status: 'ALL',
+    expiryYear: 'ALL',
+    availability: 'EXPIRING',
+    sortKey: 'name',
+    sortDir: 'asc',
+  });
+  assert.deepEqual(
+    expiringOnly.map((r) => r.player.id),
+    ['perm-exp'],
   );
 });

@@ -7,6 +7,7 @@ import { PlayerRecord } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
 import { publishCrossTabUpdate } from '../services/crossTabSync';
 import { isValidAttribute, readValidAttribute } from './attributeValidity';
+import { isAgeAtMost } from './ageValidity';
 import {
   isMemoryStorage,
   resolveBrowserStorage,
@@ -354,7 +355,7 @@ function estimateStarsFromVisibleAttributes(
   const avg = vals.length > 0 ? vals.reduce((s, v) => s + v, 0) / vals.length : 11;
   const rawAbility = Math.min(5, Math.max(1, 1.5 + (avg - 8) * 0.35));
   const abilityStars = Math.round(rawAbility * 2) / 2;
-  const youthRoom = age <= 18 ? 1.5 : age <= 21 ? 1.0 : 0.5;
+  const youthRoom = isAgeAtMost(age, 18) ? 1.5 : isAgeAtMost(age, 21) ? 1.0 : 0.5;
   const potentialStars = Math.min(5, Math.max(abilityStars, abilityStars + youthRoom));
   return { abilityStars, potentialStars };
 }
@@ -848,7 +849,7 @@ export function computeProgressionDiff(
         playerName: latestPlayer.name,
         position: latestPlayer.position,
         age: latestPlayer.age,
-        isYouthIntakeHighlight: latestPlayer.age <= 18,
+        isYouthIntakeHighlight: isAgeAtMost(latestPlayer.age, 18),
         abilityStars,
         potentialStars,
         clubDnaFitPct: dnaEval.overallDnaScore,
@@ -893,7 +894,7 @@ export function computeProgressionDiff(
       });
     }
 
-    if (latestPlayer.age <= 22) {
+    if (isAgeAtMost(latestPlayer.age, 22)) {
       if (mentoringGroupLabel) {
         mentoredYoungsterCount += 1;
         if (determinationDelta !== null) mentoredDeltas.push(determinationDelta);

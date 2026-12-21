@@ -341,3 +341,115 @@ test('R614: buildSeasonRecapReport scopes competitive record and biggest win to 
   });
   assert.equal(fallback.record.played, 2);
 });
+
+test('R659: buildSeasonRecapReport scores and formats Best Wage Value using club weekly wage share including zero-cost loans', () => {
+  const matches = [mkMatch({ result: 'W', score: '2-0' })];
+  const partialLoanee = mkPlayer({
+    id: 'loan-value',
+    name: 'Value Loanee',
+    age: 23,
+    rating: 7.4,
+    minutes: 600,
+    wagePw: 50_000,
+    onLoan: true,
+    loanDetails: {
+      parentClub: 'Parent FC',
+      parentClubUid: 101,
+      loanStart: '01/07/2026',
+      loanEnd: '30/06/2027',
+      loanMonthsLeft: 7,
+      parentWagePw: 50_000,
+      borrowerWagePw: 2_000,
+      wageSharePct: 4,
+    },
+  });
+  const permanent = mkPlayer({
+    id: 'perm-mid',
+    name: 'Permanent Mid',
+    age: 26,
+    rating: 6.9,
+    minutes: 600,
+    wagePw: 5_000,
+  });
+
+  const report = buildSeasonRecapReport({
+    clubName: 'KVV Zelzate',
+    saveDate: '2026-11-20',
+    players: [partialLoanee, permanent],
+    matches,
+    currencySymbol: '£',
+  });
+
+  const bestValue = report.awards.find((a) => a.id === 'best_value');
+  assert.ok(bestValue);
+  assert.equal(bestValue.winnerName, 'Value Loanee');
+  assert.match(bestValue.statHighlight, /£2\.00K\/wk/);
+  assert.match(bestValue.rationale, /£2\.00K\/wk/);
+  assert.doesNotMatch(bestValue.statHighlight, /50/);
+
+  const zeroCostLoanee = mkPlayer({
+    id: 'loan-free',
+    name: 'Zero Cost Loanee',
+    age: 22,
+    rating: 7.3,
+    minutes: 500,
+    wagePw: 40_000,
+    onLoan: true,
+    loanDetails: {
+      parentClub: 'Parent FC',
+      parentClubUid: 101,
+      loanStart: '01/07/2026',
+      loanEnd: '30/06/2027',
+      loanMonthsLeft: 7,
+      parentWagePw: 40_000,
+      borrowerWagePw: 0,
+      wageSharePct: 0,
+    },
+  });
+  const zeroReport = buildSeasonRecapReport({
+    clubName: 'KVV Zelzate',
+    saveDate: '2026-11-20',
+    players: [zeroCostLoanee, permanent],
+    matches,
+    currencySymbol: '£',
+  });
+  const zeroBestValue = zeroReport.awards.find((a) => a.id === 'best_value');
+  assert.ok(zeroBestValue);
+  assert.equal(zeroBestValue.winnerName, 'Zero Cost Loanee');
+  assert.match(zeroBestValue.statHighlight, /£0\/wk/);
+  assert.match(zeroBestValue.rationale, /£0\/wk/);
+});
+
+test('R659: buildSeasonRecapReport excludes NaN, null, 0, and negative ages from ypots and never outputs nully', () => {
+  const matches = [mkMatch({ result: 'W', score: '2-0' })];
+  const invalidAgePlayers: PlayerRecord[] = [
+    mkPlayer({ id: 'age-null', name: 'Null Age', age: null as unknown as number, rating: 8.2 }),
+    mkPlayer({ id: 'age-nan', name: 'NaN Age', age: Number.NaN, rating: 8.1 }),
+    mkPlayer({ id: 'age-zero', name: 'Zero Age', age: 0, rating: 8.0 }),
+    mkPlayer({ id: 'age-neg', name: 'Negative Age', age: -5, rating: 7.9 }),
+  ];
+
+  const noValidYouth = buildSeasonRecapReport({
+    clubName: 'KVV Zelzate',
+    saveDate: '2026-11-20',
+    players: invalidAgePlayers,
+    matches,
+  });
+  assert.equal(
+    noValidYouth.awards.find((a) => a.id === 'ypots'),
+    undefined,
+  );
+
+  const validU21 = mkPlayer({ id: 'u21-real', name: 'Real U21', age: 20, rating: 7.15 });
+  const withValidYouth = buildSeasonRecapReport({
+    clubName: 'KVV Zelzate',
+    saveDate: '2026-11-20',
+    players: [...invalidAgePlayers, validU21],
+    matches,
+  });
+  const ypots = withValidYouth.awards.find((a) => a.id === 'ypots');
+  assert.ok(ypots);
+  assert.equal(ypots.winnerName, 'Real U21');
+  assert.equal(ypots.statHighlight, '20y · 7.15 avg');
+  assert.doesNotMatch(ypots.statHighlight, /nully/);
+});

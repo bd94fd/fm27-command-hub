@@ -1535,3 +1535,80 @@ test('R658: computeShortlistWatchlistDiff rejects unset valuations, suppresses u
   assert.equal(reversed.changes.length, 0);
   assert.deepEqual(reversed.changesByUid, {});
 });
+
+test('R659: computeProgressionDiff excludes NaN, null, 0, and negative ages from youth intake highlights, youth star headroom, and mentoring cohorts', () => {
+  const baseSnap = buildProgressionSnapshot(
+    '2027-07-01',
+    'KVV Zelzate',
+    [
+      makePlayer(9701, 'Existing Null Age', null as unknown as number, { determination: 12 }),
+      makePlayer(9702, 'Existing Zero Age', 0, { determination: 12 }),
+      makePlayer(9703, 'Existing Valid Youth', 19, { determination: 12 }),
+    ],
+    '2027-07-01T10:00:00Z',
+  );
+  const latestSnap = buildProgressionSnapshot(
+    '2027-09-01',
+    'KVV Zelzate',
+    [
+      makePlayer(9701, 'Existing Null Age', null as unknown as number, { determination: 13 }),
+      makePlayer(9702, 'Existing Zero Age', 0, { determination: 13 }),
+      makePlayer(9703, 'Existing Valid Youth', 19, { determination: 14 }),
+      makePlayer(9704, 'Arrival Null Age', null as unknown as number, {
+        pace: 11,
+        passing: 11,
+        finishing: 11,
+      }),
+      makePlayer(9705, 'Arrival Zero Age', 0, {
+        pace: 11,
+        passing: 11,
+        finishing: 11,
+      }),
+      makePlayer(9706, 'Arrival NaN Age', Number.NaN, {
+        pace: 11,
+        passing: 11,
+        finishing: 11,
+      }),
+      makePlayer(9707, 'Arrival Negative Age', -3, {
+        pace: 11,
+        passing: 11,
+        finishing: 11,
+      }),
+      makePlayer(9708, 'Arrival Real Teen', 17, {
+        pace: 11,
+        passing: 11,
+        finishing: 11,
+      }),
+    ],
+    '2027-09-01T10:00:00Z',
+  );
+
+  // Strip stored abilityStars/potentialStars on arrivals to exercise estimateStarsFromVisibleAttributes
+  for (const uid of [9704, 9705, 9706, 9707, 9708]) {
+    delete latestSnap.players[uid]!.abilityStars;
+    delete latestSnap.players[uid]!.potentialStars;
+  }
+
+  const diff = computeProgressionDiff(baseSnap, latestSnap);
+
+  // Mentoring cohort counts only the single valid 19yo youngster (excludes null and 0 ages)
+  assert.equal(diff.mentoringProgress.mentored.youngsterCount, 0);
+  assert.equal(diff.mentoringProgress.unmentored.youngsterCount, 1);
+
+  const byUid = new Map(diff.newgenRadar.map((entry) => [entry.uid, entry]));
+  for (const invalidUid of [9704, 9705, 9706, 9707]) {
+    const entry = byUid.get(invalidUid);
+    assert.ok(entry, `Expected arrival ${invalidUid} in newgenRadar`);
+    assert.equal(entry.isYouthIntakeHighlight, false);
+    assert.equal(
+      Number((entry.potentialStars - entry.abilityStars).toFixed(1)),
+      0.5,
+      `Expected neutral 0.5 star headroom for invalid-age arrival ${invalidUid}`,
+    );
+  }
+
+  const teenEntry = byUid.get(9708);
+  assert.ok(teenEntry);
+  assert.equal(teenEntry.isYouthIntakeHighlight, true);
+  assert.equal(Number((teenEntry.potentialStars - teenEntry.abilityStars).toFixed(1)), 1.5);
+});
