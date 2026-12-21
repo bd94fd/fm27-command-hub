@@ -26,6 +26,7 @@ import { EMPTY_CLUB_META } from './data/squadData';
 import { VERIFIED_FM27_PATCH_LABEL } from './data/fm27PatchVersion';
 import { MatchLogEntry, PlayerRecord } from './types/fm27';
 import { parsePwaLaunchParams, usePwaLifecycle } from './hooks/usePwaLifecycle';
+import { formatManualUpdateCheckToast } from './utils/pwaUpdateCheck';
 import { useMobileKeyboard } from './hooks/useMobileKeyboard';
 import { useAppNavigation, type ActiveTab } from './hooks/useAppNavigation';
 import { useAutoHideMobileHeader, useMobilePageSwipe } from './hooks/useMobileSwipeNav';
@@ -1437,6 +1438,12 @@ export function CommandHubApp({
     });
   }, [pwa, showGlobalToast]);
 
+  const handleCheckForUpdate = useCallback(() => {
+    void pwa.checkForUpdate().then((outcome) => {
+      showGlobalToast(formatManualUpdateCheckToast(outcome));
+    });
+  }, [pwa, showGlobalToast]);
+
   const workspaceClubKey = useMemo(
     () => resolveClubKey(clubName, hydratedFmSave?.decodedPayload?.meta?.clubUid ?? null),
     [clubName, hydratedFmSave?.decodedPayload?.meta?.clubUid],
@@ -1530,8 +1537,14 @@ export function CommandHubApp({
                 isImportingBackup={isImporting}
                 isClearingMemory={isClearing}
                 usageSignalsEnabled={usageSignalsEnabled}
+                developerDiagnosticsEnabled={developerDiagnosticsEnabled}
+                saveDate={saveDate}
+                isOnline={pwa.isOnline}
+                isRestoredFromMemory={isRestoredFromMemory}
                 canPromptInstall={pwa.canPromptInstall}
                 isInstalled={pwa.isInstalled}
+                updateAvailable={pwa.updateAvailable}
+                isCheckingForUpdate={pwa.isCheckingForUpdate}
                 quickFmInputRef={quickFmFileInputRef}
                 backupInputRef={backupFileInputRef}
                 onSelectTab={handleSelectTab}
@@ -1540,6 +1553,7 @@ export function CommandHubApp({
                 onOpenSaveLibrary={saveLibrary.openDrawer}
                 onToggleMenu={handleToggleMenu}
                 onToggleUsageSignals={handleToggleUsageSignals}
+                onToggleDeveloperDiagnostics={handleToggleDeveloperDiagnostics}
                 onQuickSync={handleMobileQuickSyncClick}
                 onImportOwnSave={handleDemoBannerImport}
                 onQuickFmPicked={handleQuickFmFilePicked}
@@ -1549,6 +1563,8 @@ export function CommandHubApp({
                 onOpenShare={handleOpenShare}
                 onExportBackup={handleExportBackup}
                 onPromptInstall={handlePromptInstall}
+                onApplyUpdate={pwa.applyUpdate}
+                onCheckForUpdate={handleCheckForUpdate}
                 onResetMemory={requestClear}
                 onResetHubAccessToken={handleResetHubAccessToken}
                 onExitDemoMode={handleExitDemoMode}

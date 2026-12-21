@@ -584,7 +584,7 @@
   ],
   "desktopVsMobileParity": {
     "primaryNavigation": "Desktop renders all 6 tabs in the top AppHeader bar; mobile renders a sticky top 5-tab bar (Hub, Tactics, Matches, Squad, Transfers) inside AppHeader.tsx with zero bottom tab bar.",
-    "secondaryNavigation": "On mobile, Staff, MobileClubHome, Save Library, FM27 KB, backup/restore, share, PWA install/update, and diagnostics live inside MobileMoreSheet opened from the header Menu button.",
+    "secondaryNavigation": "On mobile, Staff, MobileClubHome, Save Library, FM27 KB, backup/restore, share, PWA install/update, and diagnostics live inside MobileMoreSheet opened from the header Menu button. On desktop, #desktop-header-overflow-menu stays available in both empty and loaded states with Share, Restore, Check for Updates (or Apply App Update), and Install App (gating Backup and Clear Saved Data on hasData && !isDemoMode), while #desktop-privacy-popover exposes Usage signals, Reset Access Token, local storage diagnostics (Cached Saves, Save Journey, Storage Protection), and the Developer diagnostics switch.",
     "mobileClubHome": "Mobile devices can open MobileClubHome (src/components/shell/MobileClubHome.tsx), a live matchday & club intelligence dashboard with zero duplicate menu tiles.",
     "hubLayout": "Hub sub-panels (Analyst, League, Finances, Journey, and Developer-gated Diagnostics) are URL-addressable via ?tab=sync&panel= on both viewports, with single-panel focus and MobileSubTabBar on narrow screens.",
     "demoBannerPlacement": "DemoModeBanner renders inside ClubBaselineStrip on desktop and directly below the 5-tab mobile bar inside AppHeader on mobile.",
