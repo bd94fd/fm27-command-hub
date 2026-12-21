@@ -1413,11 +1413,11 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
     assert.ok(!bodyText.includes('+2.4 vs xG'));
   });
 
-  test('R666: scouting shortlist import from Demo Mode persists fm27_return_signals_v1 to real localStorage while demo storage scope is active', async () => {
+  test('R667: scouting shortlist import from Demo Mode persists fm27_return_signals_v1 to real localStorage while demo storage scope is active', async () => {
     const { activateDemoSessionStorage, createMemoryStorage, deactivateDemoSessionStorage } =
       await import('../../utils/browserStorage.ts');
     const demoStorage = createMemoryStorage();
-    const demoToken = Symbol('r666-shortlist-demo');
+    const demoToken = Symbol('r667-shortlist-demo');
     harness.window.localStorage.removeItem(RETURN_SIGNAL_STORAGE_KEY);
     activateDemoSessionStorage(demoToken, demoStorage);
 

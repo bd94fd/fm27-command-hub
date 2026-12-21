@@ -46,7 +46,6 @@ The server reads an optional `HUB_ACCESS_TOKEN`. When it is set, these endpoints
 - `POST /api/fm27/tactical-chat`
 - `POST /api/fm27/match-debrief`
 - `POST /api/fm27/journey-report`
-- `POST /api/fm27/analyze-screenshot`
 - `POST /api/fm27/client-error`
 - `POST /api/fm27/usage`
 - `GET /api/fm27/usage-summary`

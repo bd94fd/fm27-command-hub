@@ -722,7 +722,7 @@ describe('Fm27AnalystProvider contract', () => {
     );
   });
 
-  it('R665: fm27-provider.mjs supports analyze-screenshot, forwards images/importedFileContext/nextEventNumber, and preserves structured metadata', async () => {
+  it('R665: fm27-provider.mjs forwards images/importedFileContext/nextEventNumber on tactical-chat and preserves structured metadata', async () => {
     const receivedRequests: Array<{ url: string; body: Record<string, unknown> }> = [];
     let nextResponse: Record<string, unknown> = {
       screenDetected: 'Data Hub Match Summary (15/09/2027)',
@@ -813,54 +813,6 @@ describe('Fm27AnalystProvider contract', () => {
     const journeyMeta = journeyRes.metadata as Record<string, unknown>;
     assert.equal(journeyMeta.tacticalEvolution, '4-2-3-1 DM AM Wide tightened rest defence.');
     assert.equal(journeyMeta.governanceAndPromisesAudit, 'No active promises at risk.');
-
-    // 3. analyze-screenshot forwards all screenshot request fields and preserves all required metadata.
-    nextResponse = {
-      screenDetected: 'Data Hub Match Summary (15/09/2027)',
-      inGameDate: '15/09/2027',
-      headlineTitle: 'KVV Zelzate 2 - 1 Patro Eisden',
-      outcomeMetric: 'W 2 - 1 (1.92 xG vs 0.88 xG)',
-      executiveBullets: ['Controlled 56% possession against Patro Eisden.'],
-      recommendedClicks: ['Switch right full-back to Holding Full-Back OOP late on.'],
-      tacticalAuditSummary: 'KVV Zelzate controlled chance creation against Patro Eisden.',
-      sourceCitations: ['Matches · Match Log'],
-      accuracyWarnings: [],
-    };
-    const screenshotRes = await provider.callApi('Audit screenshot', {
-      vars: {
-        endpoint: 'analyze-screenshot',
-        clubName: 'KVV Zelzate',
-        imageBase64: 'iVBORw0KGgo=',
-        mimeType: 'image/png',
-        notes: 'Check Patro Eisden transitions.',
-        nextEventNumber: 4,
-        activeBuild: '27.2.1+2536568',
-        currencySymbol: '£',
-      },
-    });
-    assert.equal(receivedRequests[2].url, '/api/fm27/analyze-screenshot');
-    assert.equal(receivedRequests[2].body.imageBase64, 'iVBORw0KGgo=');
-    assert.equal(receivedRequests[2].body.mimeType, 'image/png');
-    assert.equal(receivedRequests[2].body.notes, 'Check Patro Eisden transitions.');
-    assert.equal(receivedRequests[2].body.nextEventNumber, 4);
-    assert.equal(receivedRequests[2].body.activeBuild, '27.2.1+2536568');
-    assert.equal(receivedRequests[2].body.currencySymbol, '£');
-    assert.match(String(screenshotRes.output), /Patro Eisden/);
-    const screenshotMeta = screenshotRes.metadata as Record<string, unknown>;
-    assert.equal(screenshotMeta.screenDetected, 'Data Hub Match Summary (15/09/2027)');
-    assert.equal(screenshotMeta.inGameDate, '15/09/2027');
-    assert.equal(screenshotMeta.headlineTitle, 'KVV Zelzate 2 - 1 Patro Eisden');
-    assert.equal(screenshotMeta.outcomeMetric, 'W 2 - 1 (1.92 xG vs 0.88 xG)');
-    assert.deepEqual(screenshotMeta.executiveBullets, [
-      'Controlled 56% possession against Patro Eisden.',
-    ]);
-    assert.deepEqual(screenshotMeta.recommendedClicks, [
-      'Switch right full-back to Holding Full-Back OOP late on.',
-    ]);
-    assert.equal(
-      screenshotMeta.tacticalAuditSummary,
-      'KVV Zelzate controlled chance creation against Patro Eisden.',
-    );
   });
 
   it('R665: fm27-guardrail-assert.mjs scans structured metadata fields and enforces playerUpdates role-phase rules', () => {
@@ -947,7 +899,7 @@ describe('Fm27AnalystProvider contract', () => {
     );
   });
 
-  it('R665: fm27-contract-assert.mjs rejects numbered immediateClicks, invalid matchFields, incomplete journey-report, and incomplete analyze-screenshot', () => {
+  it('R665: fm27-contract-assert.mjs rejects numbered immediateClicks, invalid matchFields, and incomplete journey-report', () => {
     const numberedRes = assertFm27AnalystContract('Valid answer', {
       vars: { endpoint: 'tactical-chat' },
       providerResponse: {
@@ -1000,26 +952,6 @@ describe('Fm27AnalystProvider contract', () => {
     assert.match(badJourney.reason, /thingsToNote/);
     assert.match(badJourney.reason, /tacticalEvolution/);
     assert.match(badJourney.reason, /governanceAndPromisesAudit/);
-
-    const badScreenshot = assertFm27AnalystContract('Screenshot', {
-      vars: { endpoint: 'analyze-screenshot' },
-      providerResponse: {
-        metadata: {
-          sourceCitations: ['Matches · Match Log'],
-          screenDetected: 'Data Hub Match Summary',
-          inGameDate: '15/09/2027',
-          headlineTitle: 'KVV Zelzate 2 - 1 Patro Eisden',
-          outcomeMetric: '',
-          tacticalAuditSummary: 'Audit text.',
-          executiveBullets: [],
-          recommendedClicks: [],
-        },
-      },
-    });
-    assert.equal(badScreenshot.pass, false);
-    assert.match(badScreenshot.reason, /metadata\.outcomeMetric/);
-    assert.match(badScreenshot.reason, /metadata\.executiveBullets/);
-    assert.match(badScreenshot.reason, /metadata\.recommendedClicks/);
   });
 
   it('shared eval guardrail helper enforces production CA/PA, hidden attribute, retired duty, and currency rules', () => {

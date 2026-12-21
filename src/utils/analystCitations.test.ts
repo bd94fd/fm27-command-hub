@@ -12,13 +12,11 @@ import {
 import { sanitizePersistedTurn } from '../services/chatStorage';
 import { buildOfflineTacticalBriefing } from './offlineBriefingEngine';
 import {
-  buildAnalyzeScreenshotSystemPrompt,
   buildJourneyReportSystemPrompt,
   buildMatchDebriefSystemPrompt,
   buildTacticalChatSystemPrompt,
 } from '../../server/prompts.ts';
 import {
-  ANALYZE_SCREENSHOT_SCHEMA,
   buildJourneyReportSchema,
   buildMatchDebriefSchema,
   buildTacticalChatSchema,
@@ -39,7 +37,6 @@ test('citation prompt rules list the exact UI sections, forbid inline bracket cl
   });
   for (const systemPrompt of [
     prompt,
-    buildAnalyzeScreenshotSystemPrompt('KVV Zelzate', 4),
     buildMatchDebriefSystemPrompt('KVV Zelzate'),
     buildJourneyReportSystemPrompt('KVV Zelzate'),
   ]) {
@@ -50,9 +47,8 @@ test('citation prompt rules list the exact UI sections, forbid inline bracket cl
   }
 });
 
-test('all four AI response schemas expose and require sourceCitations', () => {
+test('all three AI response schemas expose and require sourceCitations', () => {
   for (const [name, schema] of [
-    ['ANALYZE_SCREENSHOT_SCHEMA', ANALYZE_SCREENSHOT_SCHEMA],
     ['buildTacticalChatSchema()', buildTacticalChatSchema()],
     ['buildMatchDebriefSchema()', buildMatchDebriefSchema()],
     ['buildJourneyReportSchema()', buildJourneyReportSchema()],

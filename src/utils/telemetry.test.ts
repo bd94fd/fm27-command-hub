@@ -2877,7 +2877,7 @@ describe('telemetry', () => {
     );
   });
 
-  test('R666: Sentry beforeSendTransaction scrubs transaction names, spans, URLs, query/fragment keys, request, breadcrumbs, user, suppresses ?share=, and fails closed on throwing getters', async () => {
+  test('R667: Sentry beforeSendTransaction scrubs transaction names, spans, URLs, query/fragment keys, request, breadcrumbs, user, suppresses ?share=, and fails closed on throwing getters', async () => {
     let capturedOptions: SentryInitOptions | undefined;
     const result = await initTelemetry(
       { sentryDsn: 'https://public@o123.ingest.sentry.io/456' },
@@ -3000,7 +3000,7 @@ describe('telemetry', () => {
     assert.equal(capturedOptions.beforeSendTransaction({ transaction: '/hub' }), null);
   });
 
-  test('R666: trackSessionStarted deduplicates across in-tab reloads via sessionStorage, falls back to memory when blocked, and clears tab storage on opt-out', async () => {
+  test('R667: trackSessionStarted deduplicates across in-tab reloads via sessionStorage, falls back to memory when blocked, and clears tab storage on opt-out', async () => {
     const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
     const tabEntries = new Map<string, string>();
     const fakeTabStorage = {
@@ -3023,17 +3023,17 @@ describe('telemetry', () => {
     });
 
     await initTelemetry(
-      { posthogKey: 'phc_r666_tab_key' },
+      { posthogKey: 'phc_r667_tab_key' },
       {
         loadPostHog: async () => ({
           init: () => {
-            fakeTabStorage.setItem('ph_phc_r666_tab_key_posthog', '{"distinct_id":"anon-tab-1"}');
+            fakeTabStorage.setItem('ph_phc_r667_tab_key_posthog', '{"distinct_id":"anon-tab-1"}');
           },
           capture: (event, properties) => {
             captured.push({ event, properties });
           },
           opt_out_capturing: () => {
-            fakeTabStorage.setItem('__ph_opt_in_out_phc_r666_tab_key', '0');
+            fakeTabStorage.setItem('__ph_opt_in_out_phc_r667_tab_key', '0');
           },
         }),
       },
@@ -3056,11 +3056,11 @@ describe('telemetry', () => {
     assert.equal(captured.length, 2);
 
     // Opt-out clears both SESSION_STARTED_STORAGE_KEY and PostHog tab storage (including opt-out markers)
-    fakeTabStorage.setItem('ph_phc_r666_tab_key_posthog', '{"distinct_id":"anon-tab-2"}');
+    fakeTabStorage.setItem('ph_phc_r667_tab_key_posthog', '{"distinct_id":"anon-tab-2"}');
     setUsageSignalsEnabled(false);
     assert.equal(fakeTabStorage.getItem(SESSION_STARTED_STORAGE_KEY), null);
-    assert.equal(fakeTabStorage.getItem('ph_phc_r666_tab_key_posthog'), null);
-    assert.equal(fakeTabStorage.getItem('__ph_opt_in_out_phc_r666_tab_key'), null);
+    assert.equal(fakeTabStorage.getItem('ph_phc_r667_tab_key_posthog'), null);
+    assert.equal(fakeTabStorage.getItem('__ph_opt_in_out_phc_r667_tab_key'), null);
 
     // Storage-blocked context falls back cleanly to in-memory deduplication without throwing
     setUsageSignalsEnabled(true);

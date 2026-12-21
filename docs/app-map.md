@@ -15,7 +15,7 @@ Machine-readable companion: [`docs/app-map.json`](./app-map.json) — verified a
 | Overlays (total) | **23** | 14 global + 9 workspace-local |
 | Global overlays | **14** | `src/components/shell/AppOverlays.tsx` |
 | Workspace-local overlays | **9** | Mounted inside feature workspaces |
-| Express API endpoints | **15** | `server/routes/fm27Routes.ts` (8) + `server/routes/fmDecodeRoutes.ts` (7) |
+| Express API endpoints | **14** | `server/routes/fm27Routes.ts` (7) + `server/routes/fmDecodeRoutes.ts` (7) |
 
 Runtime pins at verification (`3bab0b5e`, 21 December 2026): `fmsave==0.21.0`, Pyodide `314.0.8`, FM27 Patch `27.2.1`, cache-buster `?v=92`.
 
@@ -112,11 +112,11 @@ Runtime pins at verification (`3bab0b5e`, 21 December 2026): `fmsave==0.21.0`, P
 
 ---
 
-## 6. Express API Endpoints (15)
+## 6. Express API Endpoints (14)
 
 Mounted under `/api` in `server.ts`. All `/api/fm27/*` routes enforce `HUB_ACCESS_TOKEN` before body parsing when configured. Unmatched `/api/*` paths return strict JSON `404` before the SPA fallback (`GET /{*splat}`).
 
-### Core & AI Routes (`server/routes/fm27Routes.ts` — 8)
+### Core & AI Routes (`server/routes/fm27Routes.ts` — 7)
 
 | Method | Path | Auth | Purpose |
 | --- | --- | --- | --- |
@@ -124,7 +124,6 @@ Mounted under `/api` in `server.ts`. All `/api/fm27/*` routes enforce `HUB_ACCES
 | `POST` | `/api/fm27/client-error` | Token (if set) | Redacted client error telemetry intake. |
 | `POST` | `/api/fm27/usage` | Token (if set) | Allow-listed usage signal ingestion (1–20 events). |
 | `GET` | `/api/fm27/usage-summary` | Token (if set) | Aggregated usage summary (`Cache-Control: no-store`). |
-| `POST` | `/api/fm27/analyze-screenshot` | Token (if set) | Gemini screenshot analysis with JSON schema validation. |
 | `POST` | `/api/fm27/tactical-chat` | Token (if set) | Grounded AI Analyst turn with CA/PA scrubbing and Fast failover. |
 | `POST` | `/api/fm27/match-debrief` | Token (if set) | Structured AI post-match tactical debrief. |
 | `POST` | `/api/fm27/journey-report` | Token (if set) | Structured AI Save Journey comparison report. |

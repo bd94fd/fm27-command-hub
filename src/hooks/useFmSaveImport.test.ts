@@ -1886,11 +1886,11 @@ test('R631: fmSaveImportRuntime defers sync metrics until confirmPartialRecovery
     assert.equal(posthogEvents.length, 0);
     assert.equal(store.get(RETURN_SIGNAL_STORAGE_KEY) ?? null, null);
 
-    // 6. R666: confirmPartialRecovery during Demo Mode persists fm27_return_signals_v1 to real localStorage while demo storage scope is active
+    // 6. R667: confirmPartialRecovery during Demo Mode persists fm27_return_signals_v1 to real localStorage while demo storage scope is active
     const { activateDemoSessionStorage, createMemoryStorage, deactivateDemoSessionStorage } =
       await import('../utils/browserStorage.ts');
     const demoStorage = createMemoryStorage();
-    const demoToken = Symbol('r666-partial-recovery-demo');
+    const demoToken = Symbol('r667-partial-recovery-demo');
     Object.defineProperty(globalThis, 'window', {
       value: { localStorage: fakeStorage, location: { search: '' } },
       configurable: true,

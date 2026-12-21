@@ -637,7 +637,7 @@ describe('R575: static browser storage boundary guard', () => {
     );
   });
 
-  it('R666: resolveTabSessionStorage resolves window.sessionStorage safely, returns null on SecurityError, and removeStorageKeysByPrefix clears matching keys without throwing', () => {
+  it('R667: resolveTabSessionStorage resolves window.sessionStorage safely, returns null on SecurityError, and removeStorageKeysByPrefix clears matching keys without throwing', () => {
     const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
     const originalSessionStorage = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
     try {

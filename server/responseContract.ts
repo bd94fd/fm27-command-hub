@@ -2,14 +2,13 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * Shared server-side response contract validation for all four Gemini AI routes.
+ * Shared server-side response contract validation for all three Gemini AI routes.
  * Rejects incomplete structured JSON payloads (missing/blank required text fields
  * or malformed string-array fields) so the route returns HTTP 502 and triggers
  * client retry/fallback recovery instead of committing empty UI turns.
  */
 
-export type AiRouteContractKey =
-  'tactical-chat' | 'analyze-screenshot' | 'match-debrief' | 'journey-report';
+export type AiRouteContractKey = 'tactical-chat' | 'match-debrief' | 'journey-report';
 
 interface AiRouteResponseContract {
   routeLabel: string;
@@ -24,12 +23,6 @@ const AI_ROUTE_RESPONSE_CONTRACTS: Record<AiRouteContractKey, AiRouteResponseCon
     requiredNonEmptyStrings: ['analysisMarkdown'],
     requiredStringArrays: ['followUpQuestions'],
     optionalStringArrays: ['immediateClicks'],
-  },
-  'analyze-screenshot': {
-    routeLabel: 'Tactical Analyst',
-    requiredNonEmptyStrings: ['tacticalAuditSummary', 'headlineTitle'],
-    requiredStringArrays: [],
-    optionalStringArrays: ['executiveBullets', 'recommendedClicks'],
   },
   'match-debrief': {
     routeLabel: 'Match Debrief',

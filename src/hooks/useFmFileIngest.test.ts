@@ -4001,7 +4001,7 @@ test('R663: automatic .fm save briefing routes through runAnalystDispatch instea
   assert.equal(directDispatchCalls, 0, 'Expected direct dispatchToAnalyst to be bypassed');
 });
 
-test('R666: .fm save and managed squad view imports from Demo Mode persist fm27_return_signals_v1 to real localStorage while demo storage scope is active', async () => {
+test('R667: .fm save and managed squad view imports from Demo Mode persist fm27_return_signals_v1 to real localStorage while demo storage scope is active', async () => {
   const { activateDemoSessionStorage, createMemoryStorage, deactivateDemoSessionStorage } =
     await import('../utils/browserStorage.ts');
   const { createUploadController } = await import('../services/fmSaveReader.ts');
@@ -4016,7 +4016,7 @@ test('R666: .fm save and managed squad view imports from Demo Mode persist fm27_
     },
   };
   const demoStorage = createMemoryStorage();
-  const demoToken = Symbol('r666-ingest-demo');
+  const demoToken = Symbol('r667-ingest-demo');
   const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
   const originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
 
@@ -4077,7 +4077,7 @@ test('R666: .fm save and managed squad view imports from Demo Mode persist fm27_
             decodeFmSaveFile: async () => decodedPayload,
           },
           saveFileFingerprint: {
-            computeSaveFileFingerprint: async () => 'fp-r666-demo-fm',
+            computeSaveFileFingerprint: async () => 'fp-r667-demo-fm',
           },
           saveCache: {
             buildFingerprintSaveCacheKey: (fp: string) => `fp:${fp}:v1`,
