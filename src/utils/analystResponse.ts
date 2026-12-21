@@ -121,7 +121,13 @@ function parsePlayerUpdate(value: unknown, issues: string[]): AnalystPlayerUpdat
   const condition = finite(value.condition);
   if (condition !== null) update.condition = Math.max(1, Math.min(100, Math.round(condition)));
   const rating = finite(value.rating);
-  if (rating !== null) update.rating = rating;
+  if (rating !== null) {
+    if (rating >= 0 && rating <= 10) {
+      update.rating = rating;
+    } else {
+      issues.push(`dropped out-of-range rating ${rating} for ${name}`);
+    }
+  }
   const goalsAdded = finite(value.goalsAdded);
   if (goalsAdded !== null) update.goalsAdded = Math.max(0, Math.round(goalsAdded));
   const assistsAdded = finite(value.assistsAdded);
@@ -194,6 +200,20 @@ function parseMatchFields(value: unknown, issues: string[]): AnalystMatchFields 
   if (!venue || !result) return null;
 
   const optionalText = (input: unknown): string | null => text(input) || null;
+  const boundedNumber = (
+    field: string,
+    rawVal: unknown,
+    min: number,
+    max?: number,
+  ): number | null => {
+    const num = finite(rawVal);
+    if (num === null) return null;
+    if (num < min || (max !== undefined && num > max)) {
+      issues.push(`dropped out-of-range matchFields.${field} (${num})`);
+      return null;
+    }
+    return num;
+  };
   return {
     opponent,
     score,
@@ -201,14 +221,14 @@ function parseMatchFields(value: unknown, issues: string[]): AnalystMatchFields 
     venue,
     result,
     formation: optionalText(value.formation),
-    xGFor: finite(value.xGFor),
-    xGAgainst: finite(value.xGAgainst),
-    possession: finite(value.possession),
-    passCompletion: finite(value.passCompletion),
+    xGFor: boundedNumber('xGFor', value.xGFor, 0),
+    xGAgainst: boundedNumber('xGAgainst', value.xGAgainst, 0),
+    possession: boundedNumber('possession', value.possession, 0, 100),
+    passCompletion: boundedNumber('passCompletion', value.passCompletion, 0, 100),
     shotsFor: optionalText(value.shotsFor),
     shotsAgainst: optionalText(value.shotsAgainst),
-    cccFor: finite(value.cccFor),
-    cccAgainst: finite(value.cccAgainst),
+    cccFor: boundedNumber('cccFor', value.cccFor, 0),
+    cccAgainst: boundedNumber('cccAgainst', value.cccAgainst, 0),
     goalTimeline: optionalText(value.goalTimeline),
     potm: optionalText(value.potm),
     defensiveWatchpoints: optionalText(value.defensiveWatchpoints),

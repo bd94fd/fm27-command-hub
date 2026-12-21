@@ -5337,3 +5337,49 @@ test('R607: excludes trialists before 11-player XI threshold, suppresses all-1 P
   assert.ok(ctx.includes('Department Leads:'));
   assert.ok(ctx.includes('Koen Coach'));
 });
+
+test('R661: scrubRawCaPaTokens and detectRawCaPaTokens preserve decimal star ratings and percentages while redacting markdown, JSON, slash, and range leaks', async () => {
+  const { detectRawCaPaTokens, scrubRawCaPaTokens } = await import('./caPaPrivacy.ts');
+
+  for (const safeSample of [
+    'Current Ability: 3.5★ and Potential Ability: 4.5★',
+    'Passing accuracy PA 85% across 90 minutes',
+    'Current Ability: 4 stars in this division',
+    'Shortlist target (MC, Pa=14, Sta=15, ca=12)',
+  ]) {
+    assert.equal(
+      scrubRawCaPaTokens(safeSample),
+      safeSample,
+      `Expected scrubRawCaPaTokens to preserve "${safeSample}"`,
+    );
+    assert.deepEqual(
+      detectRawCaPaTokens(safeSample),
+      [],
+      `Expected detectRawCaPaTokens to ignore "${safeSample}"`,
+    );
+  }
+
+  for (const leakyToken of [
+    '**CA**: 145',
+    '**CA:** 145',
+    '"CA": 145',
+    '"PA": -8.5',
+    'CA/PA: 145/175',
+    'PA: 150-180',
+    '**Current Ability**: 148',
+    '"Potential Ability": 175',
+  ]) {
+    const scrubbed = scrubRawCaPaTokens(`Report: ${leakyToken} noted.`);
+    assert.equal(
+      scrubbed,
+      'Report: [redacted] noted.',
+      `Expected full redaction for "${leakyToken}", got "${scrubbed}"`,
+    );
+    const detected = detectRawCaPaTokens(`Report: ${leakyToken} noted.`);
+    assert.equal(
+      detected.length,
+      1,
+      `Expected detectRawCaPaTokens to match "${leakyToken}", got ${JSON.stringify(detected)}`,
+    );
+  }
+});

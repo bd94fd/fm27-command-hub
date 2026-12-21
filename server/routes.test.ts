@@ -238,7 +238,13 @@ describe('server routes & JSON 404', () => {
           }),
           generateContent: (async () => ({
             get text() {
-              return JSON.stringify({ headlineVerdict: 'OK', xgAndExecutionAudit: 'OK' });
+              return JSON.stringify({
+                headlineVerdict: 'OK',
+                xgAndExecutionAudit: 'OK',
+                primaryTacticalFlaws: [],
+                subOptimalRoleCombinations: [],
+                inGameAdjustmentRecommendations: [],
+              });
             },
           })) as never,
         },
@@ -306,7 +312,10 @@ describe('server routes & JSON 404', () => {
             capturedModel = req.model;
             return {
               get text() {
-                return JSON.stringify({ analysisMarkdown: 'Fast Analyst OK' });
+                return JSON.stringify({
+                  analysisMarkdown: 'Fast Analyst OK',
+                  followUpQuestions: [],
+                });
               },
             };
           }) as never,
@@ -911,6 +920,7 @@ describe('server routes & JSON 404', () => {
                   inGameDate: '2027-02-15',
                   analysisMarkdown: 'Alternating history accepted cleanly.',
                   immediateClicks: ['Keep shape'],
+                  followUpQuestions: ['Review rest defence?'],
                   chronicleTitle: 'History Sanity Check',
                   chronicleOutcomeMetric: 'OK',
                   isMatchResult: false,
@@ -4440,6 +4450,7 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
                   inGameDate: '2027-02-15',
                   analysisMarkdown: 'Scrubbed context processed.',
                   immediateClicks: ['Keep shape'],
+                  followUpQuestions: ['Check winger rotation?'],
                   chronicleTitle: 'Privacy Scrub Check',
                   chronicleOutcomeMetric: 'OK',
                   isMatchResult: false,
@@ -4525,6 +4536,9 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
                 return JSON.stringify({
                   headlineVerdict: 'Controlled win',
                   xgAndExecutionAudit: '1.8 vs 0.6 xG',
+                  primaryTacticalFlaws: [],
+                  subOptimalRoleCombinations: [],
+                  inGameAdjustmentRecommendations: [],
                 });
               },
             };
@@ -4931,6 +4945,7 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
         analysisMarkdown:
           'Without a save loaded, clubs operating with €2.5M or $3.0M budgets should prioritise free agents.',
         immediateClicks: ['Import a save file to calibrate wages'],
+        followUpQuestions: ['How should I structure my midfield?'],
         sourceCitations: ['Knowledge Base'],
       });
       const emptySaveChatRes = await fetch(`${srv.baseUrl}/api/fm27/tactical-chat`, {
@@ -4986,6 +5001,7 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
         headlineVerdict: 'Strong away win despite thin squad.',
         xgAndExecutionAudit: 'Generated 1.8 xG while spending £15K/wk on the front three.',
         primaryTacticalFlaws: ['Slow rest-defence recovery'],
+        subOptimalRoleCombinations: ['Wide spacing exposed behind full-backs'],
         inGameAdjustmentRecommendations: ['Use Holding Full-Back OOP'],
         sourceCitations: ['Matches · Match Log'],
       });
@@ -5013,6 +5029,7 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
         inGameDate: '15/02/2027',
         analysisMarkdown: 'Prioritise his visible Pace and Work Rate.',
         immediateClicks: ['Keep him as Inside Forward IP'],
+        followUpQuestions: ['Should we rotate at 60m?'],
         sourceCitations: ['Squad · Player Detail'],
       });
       const historyScrubRes = await fetch(`${srv.baseUrl}/api/fm27/tactical-chat`, {
@@ -5075,5 +5092,360 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
     assert.match(matchFieldsProps.venue?.description ?? '', /Home.*Away/i);
     assert.deepEqual(matchFieldsProps.result?.enum, ['W', 'D', 'L']);
     assert.match(matchFieldsProps.result?.description ?? '', /W,\s*D,\s*or\s*L/i);
+  });
+
+  it('R661: enforces required response arrays, match-debrief currency, CA/PA scrubbing, input normalization, schema enums, and disconnect abort propagation', async () => {
+    const { validateAiRouteResponseContract } = await import('./responseContract.ts');
+    const { buildMatchDebriefSystemPrompt } = await import('./prompts.ts');
+    const { ANALYZE_SCREENSHOT_SCHEMA } = await import('./schemas.ts');
+
+    // 1. Required string-array contract validation
+    assert.equal(
+      validateAiRouteResponseContract('tactical-chat', {
+        analysisMarkdown: 'Hold compact mid-block.',
+      }).ok,
+      false,
+    );
+    assert.equal(
+      validateAiRouteResponseContract('tactical-chat', {
+        analysisMarkdown: 'Hold compact mid-block.',
+        followUpQuestions: [42],
+      }).ok,
+      false,
+    );
+    assert.equal(
+      validateAiRouteResponseContract('tactical-chat', {
+        analysisMarkdown: 'Hold compact mid-block.',
+        followUpQuestions: ['Rotate wingers?'],
+      }).ok,
+      true,
+    );
+
+    for (const missingField of [
+      'primaryTacticalFlaws',
+      'subOptimalRoleCombinations',
+      'inGameAdjustmentRecommendations',
+    ]) {
+      const validDebrief: Record<string, unknown> = {
+        headlineVerdict: 'Strong win.',
+        xgAndExecutionAudit: '2.1 vs 0.7 xG.',
+        primaryTacticalFlaws: ['Slow counter-press'],
+        subOptimalRoleCombinations: ['Narrow right side'],
+        inGameAdjustmentRecommendations: ['Use Tracking Winger OOP'],
+      };
+      delete validDebrief[missingField];
+      const missingCheck = validateAiRouteResponseContract('match-debrief', validDebrief);
+      assert.equal(missingCheck.ok, false, `Expected missing ${missingField} to fail`);
+
+      const corruptDebrief = { ...validDebrief, [missingField]: ['ok', 99] };
+      const corruptCheck = validateAiRouteResponseContract('match-debrief', corruptDebrief);
+      assert.equal(corruptCheck.ok, false, `Expected corrupt ${missingField} to fail`);
+    }
+
+    for (const missingField of [
+      'whatImproved',
+      'whatWorsened',
+      'thingsToNote',
+      'priorityNextActions',
+    ]) {
+      const validJourney: Record<string, unknown> = {
+        headline: 'Upward trajectory.',
+        journeyArc: 'Improved xG differential.',
+        whatImproved: ['Better xG'],
+        whatWorsened: ['Higher wage bill'],
+        thingsToNote: ['Two expiring contracts'],
+        priorityNextActions: ['Renew captain'],
+      };
+      delete validJourney[missingField];
+      const missingCheck = validateAiRouteResponseContract('journey-report', validJourney);
+      assert.equal(missingCheck.ok, false, `Expected missing ${missingField} to fail`);
+
+      const corruptJourney = { ...validJourney, [missingField]: 'not-an-array' };
+      const corruptCheck = validateAiRouteResponseContract('journey-report', corruptJourney);
+      assert.equal(corruptCheck.ok, false, `Expected corrupt ${missingField} to fail`);
+    }
+
+    // 2. ANALYZE_SCREENSHOT_SCHEMA venue and result enums
+    const screenshotProps = ANALYZE_SCREENSHOT_SCHEMA.properties;
+    assert.deepEqual(screenshotProps?.venue?.enum, ['H', 'A']);
+    assert.deepEqual(screenshotProps?.result?.enum, ['W', 'D', 'L']);
+
+    // 3. buildMatchDebriefSystemPrompt optional currencySymbol
+    assert.ok(
+      buildMatchDebriefSystemPrompt('SC Freiburg', { currencySymbol: '€' }).includes(
+        'Active Save Currency (€)',
+      ),
+    );
+    assert.ok(
+      buildMatchDebriefSystemPrompt('LAFC', { currencySymbol: '$' }).includes(
+        'Active Save Currency ($)',
+      ),
+    );
+    assert.equal(
+      buildMatchDebriefSystemPrompt('SC Freiburg').includes('Active Save Currency'),
+      false,
+    );
+
+    // 4. Live route checks: currency, CA/PA scrub, nextEventNumber, base64 strip, clubName "--", abort propagation
+    let nextReply = '';
+    let lastSystemInstruction = '';
+    let lastContents: unknown = null;
+    let hangUntilAbort = false;
+    let observedUpstreamSignal: AbortSignal | undefined;
+    let upstreamCallCount = 0;
+    const loggedErrors: string[] = [];
+
+    const config = loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv);
+    const geminiService = new GeminiService({
+      config,
+      clientFactory: () => ({
+        models: {
+          list: async () => ({
+            models: [{ name: 'models/gemini-3.5-flash-lite' }],
+          }),
+          generateContent: (async (req: {
+            contents: unknown;
+            config?: { systemInstruction?: string; abortSignal?: AbortSignal };
+          }) => {
+            upstreamCallCount += 1;
+            lastSystemInstruction = req.config?.systemInstruction ?? '';
+            lastContents = req.contents;
+            observedUpstreamSignal = req.config?.abortSignal;
+            if (hangUntilAbort) {
+              return await new Promise((_resolve, reject) => {
+                req.config?.abortSignal?.addEventListener(
+                  'abort',
+                  () => reject(new Error('upstream aborted')),
+                  { once: true },
+                );
+              });
+            }
+            return {
+              get text() {
+                return nextReply;
+              },
+            };
+          }) as never,
+        },
+      }),
+    });
+
+    const originalError = console.error;
+    const originalWarn = console.warn;
+    console.error = (...args: unknown[]) => {
+      loggedErrors.push(args.map((a) => String(a)).join(' '));
+    };
+    console.warn = () => {};
+
+    const app = express();
+    app.use('/api', createFm27Router({ geminiService }));
+    const srv = await startTestServer(app);
+    activeClose = srv.close;
+
+    try {
+      // 4a. tactical-chat rejects non-numeric nextEventNumber with HTTP 400
+      for (const badEventNum of ['abc', { bad: true }, null]) {
+        const badRes = await fetch(`${srv.baseUrl}/api/fm27/tactical-chat`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: 'Audit', nextEventNumber: badEventNum }),
+        });
+        assert.equal(badRes.status, 400);
+        const errBody = (await badRes.json()) as { error?: string };
+        assert.match(errBody.error ?? '', /nextEventNumber/i);
+      }
+
+      // 4b. analyze-screenshot normalizes clubName "--" and strips base64 data URI prefix
+      nextReply = JSON.stringify({
+        screenDetected: 'Match Stats',
+        inGameDate: '12/10/2027',
+        headlineTitle: 'Away Win',
+        outcomeMetric: '2-0',
+        executiveBullets: ['Compact press'],
+        recommendedClicks: ['Keep shape'],
+        tacticalAuditSummary: 'Controlled display.',
+        sourceCitations: ['Matches · Match Log'],
+      });
+      const screenRes = await fetch(`${srv.baseUrl}/api/fm27/analyze-screenshot`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clubName: '--',
+          mimeType: 'image/png',
+          imageBase64: 'data:image/png;base64,iVBORw0KGgo=',
+          notes: 'Audit screenshot',
+        }),
+      });
+      assert.equal(screenRes.status, 200);
+      assert.ok(lastSystemInstruction.includes('for the managed club'));
+      assert.equal(lastSystemInstruction.includes('for --'), false);
+      const screenParts = (lastContents as { parts: Array<{ inlineData?: { data: string } }> })
+        .parts;
+      assert.equal(screenParts[0]?.inlineData?.data, 'iVBORw0KGgo=');
+
+      // 4c. tactical-chat strips base64 data URI prefix
+      nextReply = JSON.stringify({
+        screenDetected: 'Tactical Chat',
+        inGameDate: '12/10/2027',
+        analysisMarkdown: 'Solid wide balance.',
+        immediateClicks: ['Hold line'],
+        followUpQuestions: ['Rotate striker?'],
+        sourceCitations: ['Tactics · War Room'],
+      });
+      const chatImgRes = await fetch(`${srv.baseUrl}/api/fm27/tactical-chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: 'Inspect shape',
+          images: [
+            {
+              mimeType: 'image/jpeg',
+              base64: 'data:image/jpeg;base64,/9j/4AAQSkZJRg==',
+              name: 'tactic.jpg',
+            },
+          ],
+        }),
+      });
+      assert.equal(chatImgRes.status, 200);
+      const chatTurns = lastContents as Array<{
+        parts: Array<{ inlineData?: { data: string } }>;
+      }>;
+      assert.equal(chatTurns[0]?.parts[0]?.inlineData?.data, '/9j/4AAQSkZJRg==');
+
+      // 4d. match-debrief passes currencySymbol (€ and $) with zero false warnings & scrubs CA/PA
+      for (const symbol of ['€', '$'] as const) {
+        nextReply = JSON.stringify({
+          headlineVerdict: 'Strong away victory.',
+          xgAndExecutionAudit: `Produced 2.0 xG while keeping wage spend under ${symbol}15K/wk.`,
+          primaryTacticalFlaws: ['Slight gap between lines'],
+          subOptimalRoleCombinations: ['Pair Inside Forward IP with Tracking Winger OOP'],
+          inGameAdjustmentRecommendations: ['Drop line at 75m'],
+          sourceCitations: ['Matches · Match Log'],
+        });
+        const debriefRes = await fetch(`${srv.baseUrl}/api/fm27/match-debrief`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            clubName: 'SC Freiburg',
+            currencySymbol: symbol,
+            activeTacticSummary: 'Key mid has CA 155 and PA -8.5',
+            matchSummary: {
+              score: '2 - 0',
+              notes: 'Striker Current Ability: 148 scored twice',
+            },
+          }),
+        });
+        assert.equal(debriefRes.status, 200);
+        assert.ok(lastSystemInstruction.includes(`Active Save Currency (${symbol})`));
+        const debriefBody = (await debriefRes.json()) as { accuracyWarnings?: string[] };
+        assert.equal(debriefBody.accuracyWarnings, undefined);
+        const sentText = JSON.stringify(lastContents);
+        assert.equal(sentText.includes('CA 155'), false);
+        assert.equal(sentText.includes('PA -8.5'), false);
+        assert.equal(sentText.includes('Current Ability: 148'), false);
+        assert.ok(sentText.includes('[redacted]'));
+      }
+
+      // 4e. journey-report scrubs CA/PA before calling Gemini and returns 502 on missing arrays
+      nextReply = JSON.stringify({
+        headline: 'Strong autumn surge.',
+        journeyArc: 'Climbing the table.',
+        whatImproved: ['Defence tightened'],
+        whatWorsened: ['Bench depth dipped'],
+        thingsToNote: ['Two renewals due'],
+        tacticalEvolution: 'Cleaner rest defence.',
+        governanceAndPromisesAudit: 'Board pleased.',
+        priorityNextActions: ['Extend goalkeeper'],
+        sourceCitations: ['Hub · Journey'],
+      });
+      const journeyRes = await fetch(`${srv.baseUrl}/api/fm27/journey-report`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clubName: 'KVV Zelzate',
+          journeySummary: {
+            from: 'Sep',
+            to: 'Nov',
+            scoutNotes: 'Wonderkid CA 155 / PA -8.5 and Current Ability: 148',
+          },
+        }),
+      });
+      assert.equal(journeyRes.status, 200);
+      const sentJourneyText = JSON.stringify(lastContents);
+      assert.equal(sentJourneyText.includes('CA 155'), false);
+      assert.equal(sentJourneyText.includes('PA -8.5'), false);
+      assert.equal(sentJourneyText.includes('Current Ability: 148'), false);
+      assert.ok(sentJourneyText.includes('[redacted]'));
+
+      // Missing required array on journey-report returns HTTP 502
+      nextReply = JSON.stringify({
+        headline: 'Strong autumn surge.',
+        journeyArc: 'Climbing the table.',
+        whatImproved: ['Defence tightened'],
+        // missing whatWorsened, thingsToNote, priorityNextActions
+      });
+      const badJourneyRes = await fetch(`${srv.baseUrl}/api/fm27/journey-report`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clubName: 'KVV Zelzate',
+          journeySummary: { from: 'Sep', to: 'Nov' },
+        }),
+      });
+      assert.equal(badJourneyRes.status, 502);
+
+      // 4f. Closing client connection aborts upstream AbortSignal, skips failover, and logs no 5xx error
+      hangUntilAbort = true;
+      const errCountBeforeAbort = loggedErrors.length;
+      const routesToAbort: Array<[string, Record<string, unknown>]> = [
+        ['/api/fm27/analyze-screenshot', { notes: 'Abort check' }],
+        ['/api/fm27/tactical-chat', { message: 'Abort check' }],
+        ['/api/fm27/match-debrief', { matchSummary: { score: '1 - 0' } }],
+        ['/api/fm27/journey-report', { journeySummary: { from: 'Sep', to: 'Nov' } }],
+      ];
+      for (const [route, body] of routesToAbort) {
+        observedUpstreamSignal = undefined;
+        const callsBefore = upstreamCallCount;
+        const abortCtrl = new AbortController();
+        const fetchPromise = fetch(`${srv.baseUrl}${route}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+          signal: abortCtrl.signal,
+        }).catch(() => {});
+
+        // Wait until generateContent receives the request
+        for (let i = 0; i < 50 && !observedUpstreamSignal; i += 1) {
+          await new Promise((r) => setTimeout(r, 10));
+        }
+        const capturedSignal = observedUpstreamSignal as AbortSignal | undefined;
+        assert.ok(capturedSignal, `Expected upstream AbortSignal for ${route}`);
+        assert.equal(capturedSignal.aborted, false);
+        abortCtrl.abort();
+        await fetchPromise;
+
+        for (let i = 0; i < 50 && !capturedSignal.aborted; i += 1) {
+          await new Promise((r) => setTimeout(r, 10));
+        }
+        assert.equal(
+          capturedSignal.aborted,
+          true,
+          `Expected upstream AbortSignal to abort on client disconnect for ${route}`,
+        );
+        assert.equal(
+          upstreamCallCount - callsBefore,
+          1,
+          `Expected zero failover retries after disconnect on ${route}`,
+        );
+      }
+      assert.equal(
+        loggedErrors.length,
+        errCountBeforeAbort,
+        'Expected zero server 5xx error logs on normal client disconnect',
+      );
+    } finally {
+      console.error = originalError;
+      console.warn = originalWarn;
+    }
   });
 });

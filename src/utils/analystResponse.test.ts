@@ -436,3 +436,60 @@ test('R608: normalizes full-word venue/result synonyms with repair notes and rej
   assert.ok(badResult.issues.some((issue) => issue.includes('unrecognized result "Postponed"')));
   assert.ok(badResult.issues.some((issue) => issue.includes('no usable matchFields')));
 });
+
+test('R661: drops out-of-range rating, possession, passCompletion, xG, and CCC values while recording repair issues', () => {
+  const parsed = parseAnalystChatResponse({
+    analysisMarkdown: 'Match report logged.',
+    isMatchResult: true,
+    playerUpdates: [
+      {
+        name: 'Nathan Kaninda',
+        notes: 'Out-of-range high rating',
+        rating: 145,
+      },
+      {
+        name: 'Bram Peeters',
+        notes: 'Out-of-range negative rating',
+        rating: -0.5,
+      },
+      {
+        name: 'Liam De Vos',
+        notes: 'Valid boundary ratings',
+        rating: 10,
+      },
+    ],
+    matchFields: {
+      opponent: 'KVC Wilrijk',
+      score: '2 - 1',
+      venue: 'H',
+      result: 'W',
+      xGFor: -2.5,
+      xGAgainst: -0.1,
+      possession: 150,
+      passCompletion: -5,
+      cccFor: -1,
+      cccAgainst: -3,
+    },
+  });
+
+  assert.equal(parsed.isMatchResult, true);
+  assert.equal(parsed.playerUpdates[0].rating, undefined);
+  assert.equal(parsed.playerUpdates[1].rating, undefined);
+  assert.equal(parsed.playerUpdates[2].rating, 10);
+
+  assert.equal(parsed.matchFields?.xGFor, null);
+  assert.equal(parsed.matchFields?.xGAgainst, null);
+  assert.equal(parsed.matchFields?.possession, null);
+  assert.equal(parsed.matchFields?.passCompletion, null);
+  assert.equal(parsed.matchFields?.cccFor, null);
+  assert.equal(parsed.matchFields?.cccAgainst, null);
+
+  assert.ok(parsed.issues.some((issue) => issue.includes('out-of-range rating 145')));
+  assert.ok(parsed.issues.some((issue) => issue.includes('out-of-range rating -0.5')));
+  assert.ok(parsed.issues.some((issue) => issue.includes('matchFields.xGFor (-2.5)')));
+  assert.ok(parsed.issues.some((issue) => issue.includes('matchFields.xGAgainst (-0.1)')));
+  assert.ok(parsed.issues.some((issue) => issue.includes('matchFields.possession (150)')));
+  assert.ok(parsed.issues.some((issue) => issue.includes('matchFields.passCompletion (-5)')));
+  assert.ok(parsed.issues.some((issue) => issue.includes('matchFields.cccFor (-1)')));
+  assert.ok(parsed.issues.some((issue) => issue.includes('matchFields.cccAgainst (-3)')));
+});

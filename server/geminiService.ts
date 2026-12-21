@@ -85,6 +85,13 @@ export class AnalystTimeoutError extends Error {
   }
 }
 
+export class AnalystAbortedError extends Error {
+  constructor(message = 'The Tactical Analyst request was aborted by the caller.') {
+    super(message);
+    this.name = 'AnalystAbortedError';
+  }
+}
+
 export class AnalystOverloadError extends Error {
   readonly status: 429 | 503;
 
@@ -478,11 +485,17 @@ export class GeminiService {
       requestedModel?: string;
       timeoutMs?: number;
       primaryTimeoutCapMs?: number;
+      abortSignal?: AbortSignal;
       trace?: Omit<AiTraceContext, 'reasoningMode' | 'isFailover'>;
     },
   ): Promise<
     Awaited<ReturnType<GoogleGenAI['models']['generateContent']>> & { failoverUsed?: boolean }
   > {
+    const callerAbortSignal = options?.abortSignal;
+    if (callerAbortSignal?.aborted) {
+      throw new AnalystAbortedError();
+    }
+
     const client = this.getClient();
     const isDeepMode =
       options?.reasoningMode === 'deep_high' || options?.reasoningMode === 'max_xhigh';
@@ -501,19 +514,37 @@ export class GeminiService {
     const aiTraceId = options?.trace?.traceId?.trim() || randomUUID();
 
     const invoke = async (model: string, capDeadline = deadline, isFailover = false) => {
+      if (callerAbortSignal?.aborted) {
+        throw new AnalystAbortedError();
+      }
       const remainingMs = Math.min(deadline, capDeadline) - this.now();
       if (remainingMs <= 500) {
         throw new AnalystTimeoutError(timeoutMs);
       }
 
-      const abortSignal = AbortSignal.timeout(remainingMs);
+      const timeoutSignal = AbortSignal.timeout(remainingMs);
+      const abortSignal = callerAbortSignal
+        ? AbortSignal.any([callerAbortSignal, timeoutSignal])
+        : timeoutSignal;
       let timerHandle: ReturnType<typeof setTimeout> | undefined;
+      let onCallerAbort: (() => void) | undefined;
       try {
         const timeoutPromise = new Promise<never>((_resolve, reject) => {
           timerHandle = setTimeout(() => {
             reject(new AnalystTimeoutError(timeoutMs));
           }, remainingMs);
         });
+        const racePromises: Array<Promise<unknown>> = [timeoutPromise];
+        if (callerAbortSignal) {
+          racePromises.push(
+            new Promise<never>((_resolve, reject) => {
+              onCallerAbort = () => {
+                reject(new AnalystAbortedError());
+              };
+              callerAbortSignal.addEventListener('abort', onCallerAbort, { once: true });
+            }),
+          );
+        }
 
         const baseConfig = (params.config || {}) as Record<string, unknown>;
         const resolvedThinking =
@@ -538,10 +569,10 @@ export class GeminiService {
               isFailover,
             })
           : client.models.generateContent(requestParams);
-        // Prevent Node unhandledRejection if timeoutPromise settles first and callPromise rejects later
+        // Prevent Node unhandledRejection if timeoutPromise or callerAbort settles first and callPromise rejects later
         callPromise.catch(() => {});
 
-        const result = await Promise.race([callPromise, timeoutPromise]);
+        const result = await Promise.race([callPromise, ...racePromises]);
         this.lastUpstreamFailure = null;
         if (result && typeof result === 'object' && Object.isExtensible(result)) {
           Object.defineProperty(result, 'failoverUsed', {
@@ -555,6 +586,9 @@ export class GeminiService {
           failoverUsed?: boolean;
         };
       } catch (err: unknown) {
+        if (err instanceof AnalystAbortedError || callerAbortSignal?.aborted) {
+          throw err instanceof AnalystAbortedError ? err : new AnalystAbortedError();
+        }
         const safe = extractSafeUpstreamError(err);
         this.lastUpstreamFailure = {
           at: new Date(this.now()).toISOString(),
@@ -569,6 +603,9 @@ export class GeminiService {
         throw err;
       } finally {
         if (timerHandle) clearTimeout(timerHandle);
+        if (callerAbortSignal && onCallerAbort) {
+          callerAbortSignal.removeEventListener('abort', onCallerAbort);
+        }
       }
     };
 
@@ -665,6 +702,9 @@ export class GeminiService {
     try {
       return await invokeWithOverloadRetry(primaryModel, primaryDeadline, false);
     } catch (err: unknown) {
+      if (err instanceof AnalystAbortedError || callerAbortSignal?.aborted) {
+        throw err instanceof AnalystAbortedError ? err : new AnalystAbortedError();
+      }
       const trigger: 'not_found' | 'timeout' | 'overload' | null = isNotFoundError(err)
         ? 'not_found'
         : err instanceof AnalystTimeoutError && canTimeoutFailoverToFast

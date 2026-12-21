@@ -345,7 +345,7 @@ describe('Phase 5: Live route JSON unwrapping & Deep -> Fast timeout failover', 
 
     // 1. /tactical-chat with markdown-fenced + trailing-comma JSON -> HTTP 200
     nextReply =
-      'Sure, here is your analysis:\n```json\n{"analysisMarkdown":"Tracking Winger OOP fixed the flank.","immediateClicks":["Keep 4-3-3",],}\n```';
+      'Sure, here is your analysis:\n```json\n{"analysisMarkdown":"Tracking Winger OOP fixed the flank.","immediateClicks":["Keep 4-3-3",],"followUpQuestions":["Rotate wingers?"],}\n```';
     const chatOk = await fetch(`${srv.baseUrl}/api/fm27/tactical-chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -357,7 +357,7 @@ describe('Phase 5: Live route JSON unwrapping & Deep -> Fast timeout failover', 
 
     // 2. /match-debrief with prose wrapper -> HTTP 200
     nextReply =
-      'Debrief ready: {"headlineVerdict":"Solid 2-0 win","xgAndExecutionAudit":"1.90 vs 0.45 xG"} Hope that helps!';
+      'Debrief ready: {"headlineVerdict":"Solid 2-0 win","xgAndExecutionAudit":"1.90 vs 0.45 xG","primaryTacticalFlaws":[],"subOptimalRoleCombinations":[],"inGameAdjustmentRecommendations":[]} Hope that helps!';
     const debriefOk = await fetch(`${srv.baseUrl}/api/fm27/match-debrief`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -368,7 +368,8 @@ describe('Phase 5: Live route JSON unwrapping & Deep -> Fast timeout failover', 
     assert.equal(debriefBody.headlineVerdict, 'Solid 2-0 win');
 
     // 3. /journey-report with fenced JSON -> HTTP 200
-    nextReply = '```json\n{"headline":"Upward trajectory","journeyArc":"Improved xG"}\n```';
+    nextReply =
+      '```json\n{"headline":"Upward trajectory","journeyArc":"Improved xG","whatImproved":[],"whatWorsened":[],"thingsToNote":[],"priorityNextActions":[]}\n```';
     const journeyOk = await fetch(`${srv.baseUrl}/api/fm27/journey-report`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

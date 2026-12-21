@@ -194,14 +194,18 @@ ${options.liveAppContext ? `\n${options.liveAppContext}\n` : ''}`;
 
 export function buildMatchDebriefSystemPrompt(
   targetClub: string,
-  options?: { activeBuild?: string | null },
+  options?: { activeBuild?: string | null; currencySymbol?: CurrencySymbol | string | null },
 ): string {
   const patchLabel = resolveFm27PatchLabel(options?.activeBuild);
+  const explicitCurrency = parseOptionalCurrencySymbol(options?.currencySymbol);
+  const currencyRuleLine = explicitCurrency
+    ? `\n- Active Save Currency (${explicitCurrency}): Express all club balances, transfer fees, loan fees, and weekly wages strictly in ${explicitCurrency} — NEVER switch to another currency symbol.`
+    : '';
   return `You are the Football Manager 27 Chief Tactical Analyst for ${targetClub} (${patchLabel}).
 Produce a deterministic, concise post-match tactical debrief from the aggregated match metrics and squad shape.
 Strict rules:
 - Calibrate all tactical expectations (pass completion, pressing intensity, technical execution) realistically to the club's division/league level and squad profile.
-- Ground every observation strictly in the provided scoreline, xG, shots, CCCs, possession, pass completion, and—when provided—the club's active formation, IP/OOP roles, rest-defence balance, and substitution management. When \`activeShape\` and \`activeTacticRoles\` are omitted from the payload, analyze the match metrics directly without inventing a formation or specific player roles (keep \`subOptimalRoleCombinations\` focused on metric-grounded phase or structural observations rather than fabricated role names). Treat any \`ACTIVE MANAGER PLAYBOOK\` or \`activePlaybookRules\` in context as the authoritative tactical philosophy, and otherwise fall back to neutral FM27 (${patchLabel}) Dual-Phase IP/OOP principles.
+- Ground every observation strictly in the provided scoreline, xG, shots, CCCs, possession, pass completion, and—when provided—the club's active formation, IP/OOP roles, rest-defence balance, and substitution management. When \`activeShape\` and \`activeTacticRoles\` are omitted from the payload, analyze the match metrics directly without inventing a formation or specific player roles (keep \`subOptimalRoleCombinations\` focused on metric-grounded phase or structural observations rather than fabricated role names). Treat any \`ACTIVE MANAGER PLAYBOOK\` or \`activePlaybookRules\` in context as the authoritative tactical philosophy, and otherwise fall back to neutral FM27 (${patchLabel}) Dual-Phase IP/OOP principles.${currencyRuleLine}
 
 ${buildSharedFm27AccuracyGuardrails(patchLabel)}
 

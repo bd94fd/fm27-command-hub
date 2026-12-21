@@ -14,6 +14,7 @@ export type AiRouteContractKey =
 interface AiRouteResponseContract {
   routeLabel: string;
   requiredNonEmptyStrings: readonly string[];
+  requiredStringArrays: readonly string[];
   optionalStringArrays: readonly string[];
 }
 
@@ -21,22 +22,30 @@ const AI_ROUTE_RESPONSE_CONTRACTS: Record<AiRouteContractKey, AiRouteResponseCon
   'tactical-chat': {
     routeLabel: 'Tactical Analyst',
     requiredNonEmptyStrings: ['analysisMarkdown'],
+    requiredStringArrays: ['followUpQuestions'],
     optionalStringArrays: ['immediateClicks'],
   },
   'analyze-screenshot': {
     routeLabel: 'Tactical Analyst',
     requiredNonEmptyStrings: ['tacticalAuditSummary', 'headlineTitle'],
+    requiredStringArrays: [],
     optionalStringArrays: ['executiveBullets', 'recommendedClicks'],
   },
   'match-debrief': {
     routeLabel: 'Match Debrief',
     requiredNonEmptyStrings: ['headlineVerdict', 'xgAndExecutionAudit'],
-    optionalStringArrays: ['primaryTacticalFlaws', 'inGameAdjustmentRecommendations'],
+    requiredStringArrays: [
+      'primaryTacticalFlaws',
+      'subOptimalRoleCombinations',
+      'inGameAdjustmentRecommendations',
+    ],
+    optionalStringArrays: [],
   },
   'journey-report': {
     routeLabel: 'Journey Briefing',
     requiredNonEmptyStrings: ['headline', 'journeyArc'],
-    optionalStringArrays: ['whatImproved', 'priorityNextActions'],
+    requiredStringArrays: ['whatImproved', 'whatWorsened', 'thingsToNote', 'priorityNextActions'],
+    optionalStringArrays: [],
   },
 };
 
@@ -58,6 +67,13 @@ export function validateAiRouteResponseContract(
   for (const field of contract.requiredNonEmptyStrings) {
     const value = payload[field];
     if (typeof value !== 'string' || value.trim().length === 0) {
+      missingOrInvalidFields.push(field);
+    }
+  }
+
+  for (const field of contract.requiredStringArrays) {
+    const value = payload[field];
+    if (!Array.isArray(value) || !value.every((item) => typeof item === 'string')) {
       missingOrInvalidFields.push(field);
     }
   }

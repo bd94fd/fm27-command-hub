@@ -780,3 +780,72 @@ test('R608: strips dash-suffixed duties/phase tags in phase lookup, exports hasR
     console.warn = originalWarn;
   }
 });
+
+test('R661: eliminates prose false positives, catches plural roles/legacy codes/em-dash phase swaps/There-is-no bypasses, and strips markdown in phase lookup', () => {
+  // 1. Valid headings, prose, star scales, kickoff times, and negative explanations must pass cleanly
+  for (const cleanSample of [
+    '### In Possession — Attack',
+    'Throw-Ins — Defend: leave one striker high.',
+    'Use a direct vertical pass in transition (attack).',
+    'Anchor the midfield with a Screening Defensive Midfielder.',
+    'Your Deep-Lying Playmaker out of possession drops beside the centre-backs.',
+    'Consistency: 4/5 stars across the campaign.',
+    'Big matches at 19:45 under the lights.',
+    'FM27 does not have Defend/Support/Attack duties.',
+    'There is no Mezzala in FM27.',
+  ]) {
+    const check = checkFm27ResponseWarnings(cleanSample);
+    assert.equal(
+      check.passed,
+      true,
+      `Expected R661 clean sample to pass: "${cleanSample}" -> ${JSON.stringify(check.warnings)}`,
+    );
+    assert.deepEqual(check.warnings, []);
+  }
+
+  // 2. Plural retired roles, legacy abbreviations, em-dash phase conflation, and There-is-no bypasses must fail
+  for (const violation of [
+    'Pair two Mezzalas in the half-spaces.',
+    'Start your keeper as SK-Su behind a WCB-Su.',
+    'Use WCB-Su on the right of the back three.',
+    'Set IP — Sweeper Keeper for aggressive distribution.',
+    'There is no space on the flank, so deploy him as a Mezzala.',
+    'There is no Mezzala in FM27, so deploy him as a Regista instead.',
+  ]) {
+    const check = checkFm27ResponseWarnings(violation);
+    assert.equal(check.passed, false, `Expected R661 violation to fail: "${violation}"`);
+    assert.ok(check.warnings.length > 0);
+  }
+
+  // 3. Markdown-formatted roles cannot bypass client or server phase checks
+  assert.equal(isOopOnlyFm27Role('**Tracking Winger**'), true);
+  assert.equal(isOopOnlyFm27Role('`Tracking Winger`'), true);
+  assert.equal(isIpOnlyFm27Role('**Inside Forward**'), true);
+  assert.equal(isIpOnlyFm27Role('*Inside Forward*'), true);
+
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  try {
+    const payload: Record<string, unknown> = {
+      analysisMarkdown: 'Updated wide roles cleanly.',
+      playerUpdates: [
+        {
+          name: 'Nathan Kaninda',
+          ipRole: '**Tracking Winger**',
+          oopRole: '**Inside Forward**',
+          notes: 'Bold phase swap test',
+        },
+      ],
+    };
+    const warnings = attachServerAccuracyWarnings(payload, {
+      route: '/api/fm27/tactical-chat',
+    });
+    assert.ok(warnings.some((w) => w.includes('ipRole "**Tracking Winger**"')));
+    assert.ok(warnings.some((w) => w.includes('oopRole "**Inside Forward**"')));
+    const updates = payload.playerUpdates as Array<Record<string, unknown>>;
+    assert.equal(updates[0].ipRole, '**Tracking Winger**');
+    assert.equal(updates[0].oopRole, '**Inside Forward**');
+  } finally {
+    console.warn = originalWarn;
+  }
+});
