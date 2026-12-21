@@ -4,6 +4,7 @@
  */
 
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useInlineConfirm } from '../hooks/useInlineConfirm';
 import { usePopoverDialog } from '../hooks/usePopoverDialog';
 import { DisclosureButton } from './DisclosureButton';
 import { MobileViewLensPicker } from './mobile/MobileViewLensPicker';
@@ -377,6 +378,65 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
   const { currencySymbol } = useCurrency();
   const { storage: sessionStorage } = useWorkspaceSession();
   const [sharpnessFilter, setSharpnessFilter] = useState(false);
+  const sandboxCheckboxRef = useRef<HTMLInputElement | null>(null);
+  const {
+    armed: isSandboxExitArmed,
+    arm: armSandboxExit,
+    cancel: cancelSandboxExit,
+    complete: completeSandboxExit,
+    confirmRef: sandboxExitConfirmRef,
+    statusMessage: sandboxExitStatusMessage,
+    statusRegionProps: sandboxExitStatusRegionProps,
+  } = useInlineConfirm({
+    armedMessage:
+      'Confirm exiting Analyst Sandbox Only and discarding unsaved draft edits. Press Escape or Cancel to keep them.',
+    cancelledMessage: 'Sandbox exit cancelled.',
+    confirmedMessage: 'Exited Analyst Sandbox Only and discarded draft edits.',
+    focusConfirmOnArm: true,
+    restoreFocusOnCancel: false,
+    escapeEnabled: true,
+  });
+  const wasSandboxExitArmedRef = useRef(false);
+
+  useEffect(() => {
+    if ((!applyToAnalystOnly || sandboxDraftChangeCount === 0) && isSandboxExitArmed) {
+      cancelSandboxExit({ restoreFocus: false, silent: true });
+    }
+  }, [applyToAnalystOnly, sandboxDraftChangeCount, isSandboxExitArmed, cancelSandboxExit]);
+
+  useEffect(() => {
+    if (
+      wasSandboxExitArmedRef.current &&
+      !isSandboxExitArmed &&
+      sandboxExitStatusMessage === 'Sandbox exit cancelled.'
+    ) {
+      sandboxCheckboxRef.current?.focus();
+    }
+    wasSandboxExitArmedRef.current = isSandboxExitArmed;
+  }, [isSandboxExitArmed, sandboxExitStatusMessage]);
+
+  const handleSandboxCheckboxChange = useCallback(
+    (checked: boolean) => {
+      if (!checked && applyToAnalystOnly && sandboxDraftChangeCount > 0) {
+        if (!isSandboxExitArmed) {
+          armSandboxExit();
+        }
+        return;
+      }
+      if (isSandboxExitArmed) {
+        cancelSandboxExit({ restoreFocus: false, silent: true });
+      }
+      onChangeApplyToAnalystOnly(checked);
+    },
+    [
+      applyToAnalystOnly,
+      armSandboxExit,
+      cancelSandboxExit,
+      isSandboxExitArmed,
+      onChangeApplyToAnalystOnly,
+      sandboxDraftChangeCount,
+    ],
+  );
   const [internalSavedTacticIndex, setInternalSavedTacticIndex] = useState<number>(0);
   const selectedSavedTacticIndex = resolveActiveSavedTacticIndex(
     savedTactics,
@@ -1872,18 +1932,49 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
               <span>Reset Slots</span>
             </button>
 
-            <label
-              title="Test role or player changes with the AI Analyst without changing your saved club roles"
-              className="inline-flex min-h-[44px] desktop-shell:min-h-[34px] items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400 ml-1 cursor-pointer"
+            <span
+              className="inline-flex flex-wrap items-center gap-1.5 ml-1"
+              data-testid="sandbox-toggle-guardrail"
             >
-              <input
-                type="checkbox"
-                checked={applyToAnalystOnly}
-                onChange={(e) => onChangeApplyToAnalystOnly(e.target.checked)}
-                className="rounded-md border-slate-400 text-emerald-600 focus:ring-emerald-500"
-              />
-              <span>Analyst Sandbox Only</span>
-            </label>
+              <label
+                title="Test role or player changes with the AI Analyst without changing your saved club roles"
+                className="inline-flex min-h-[44px] desktop-shell:min-h-[34px] items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400 cursor-pointer"
+              >
+                <input
+                  ref={sandboxCheckboxRef}
+                  type="checkbox"
+                  checked={applyToAnalystOnly}
+                  onChange={(e) => handleSandboxCheckboxChange(e.target.checked)}
+                  className="rounded-md border-slate-400 text-emerald-600 focus:ring-emerald-500"
+                />
+                <span>Analyst Sandbox Only</span>
+              </label>
+              {isSandboxExitArmed && (
+                <>
+                  <button
+                    ref={sandboxExitConfirmRef}
+                    type="button"
+                    onClick={() => {
+                      completeSandboxExit();
+                      onChangeApplyToAnalystOnly(false);
+                    }}
+                    className="inline-flex items-center justify-center min-h-[44px] desktop-shell:min-h-[34px] rounded-lg border border-rose-500/60 bg-rose-600 hover:bg-rose-500 px-3 py-1 text-xs font-semibold text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+                  >
+                    Discard &amp; Exit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => cancelSandboxExit()}
+                    className="inline-flex items-center justify-center min-h-[44px] desktop-shell:min-h-[34px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 px-3 py-1 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+                  >
+                    Cancel
+                  </button>
+                </>
+              )}
+              <span {...sandboxExitStatusRegionProps} className="sr-only">
+                {sandboxExitStatusMessage}
+              </span>
+            </span>
 
             <DisclosureButton
               expanded={showRestDefenseGuide}

@@ -244,6 +244,10 @@ export function useCampaignState(): CampaignStateOwner {
   const sandboxDraftRef = useRef(sandboxDraft);
   sandboxDraftRef.current = sandboxDraft;
 
+  // Monotonic epoch incremented on club switches, save loads, and full campaign
+  // replacements so stale sandbox Undo toasts cannot restore an old club's draft.
+  const sandboxContextEpochRef = useRef(0);
+
   // The write callbacks are stable, so they read the newest campaign through a ref.
   const campaignRef = useRef(campaign);
   campaignRef.current = campaign;
@@ -314,8 +318,34 @@ export function useCampaignState(): CampaignStateOwner {
       const current = campaignRef.current.applyToAnalystOnly;
       const next = Boolean(resolveStateAction(nextOrUpdater, current));
       if (next === current) return;
-      setApplyToAnalystOnlyRaw(next);
-      setSandboxDraft(next ? buildSandboxBaseline() : null);
+      if (!next) {
+        const prior = sandboxDraftRef.current;
+        setApplyToAnalystOnlyRaw(false);
+        setSandboxDraft(null);
+        if (prior && prior.editCount > 0) {
+          const saved = structuredClone(prior);
+          const expectedEpoch = sandboxContextEpochRef.current;
+          const expectedClubName = campaignRef.current.clubName;
+          const expectedSave = campaignRef.current.hydratedFmSave;
+          feedback.undo(
+            `Exited sandbox and discarded ${saved.editCount} draft ${saved.editCount === 1 ? 'edit' : 'edits'}`,
+            () => {
+              if (
+                sandboxContextEpochRef.current !== expectedEpoch ||
+                campaignRef.current.clubName !== expectedClubName ||
+                campaignRef.current.hydratedFmSave !== expectedSave
+              ) {
+                return;
+              }
+              setApplyToAnalystOnlyRaw(true);
+              setSandboxDraft(saved);
+            },
+          );
+        }
+        return;
+      }
+      setApplyToAnalystOnlyRaw(true);
+      setSandboxDraft(buildSandboxBaseline());
     },
     [buildSandboxBaseline],
   );
@@ -333,9 +363,19 @@ export function useCampaignState(): CampaignStateOwner {
     setSandboxDraft(active ? buildSandboxBaseline() : null);
     if (!active || !prior || prior.editCount === 0) return;
     const saved = structuredClone(prior);
+    const expectedEpoch = sandboxContextEpochRef.current;
+    const expectedClubName = campaignRef.current.clubName;
+    const expectedSave = campaignRef.current.hydratedFmSave;
     feedback.undo(
       `Discarded ${saved.editCount} draft ${saved.editCount === 1 ? 'edit' : 'edits'}`,
       () => {
+        if (
+          sandboxContextEpochRef.current !== expectedEpoch ||
+          campaignRef.current.clubName !== expectedClubName ||
+          campaignRef.current.hydratedFmSave !== expectedSave
+        ) {
+          return;
+        }
         setApplyToAnalystOnlyRaw(true);
         setSandboxDraft(saved);
       },
@@ -347,6 +387,7 @@ export function useCampaignState(): CampaignStateOwner {
     const nextClub = resolveStateAction(nextOrUpdater, prevClub);
     setClubNameRaw(nextClub);
     if (prevClub && nextClub && prevClub !== nextClub) {
+      sandboxContextEpochRef.current += 1;
       setSandboxDraft(null);
       setApplyToAnalystOnlyRaw(false);
     }
@@ -358,6 +399,7 @@ export function useCampaignState(): CampaignStateOwner {
       const nextSave = resolveStateAction(nextOrUpdater, prevSave);
       setHydratedFmSaveRaw(nextSave);
       if (nextSave !== prevSave && (nextSave !== null || prevSave !== null)) {
+        sandboxContextEpochRef.current += 1;
         setSandboxDraft(null);
         setApplyToAnalystOnlyRaw(false);
       }
@@ -540,6 +582,7 @@ export function useCampaignState(): CampaignStateOwner {
 
   const applyCampaign = useCallback(
     (next: CampaignState) => {
+      sandboxContextEpochRef.current += 1;
       setPlayers(next.players);
       setMatches(next.matches);
       setStaff(next.staff);

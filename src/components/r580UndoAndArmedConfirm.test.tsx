@@ -469,6 +469,73 @@ describe('R580: Standardized undo toasts and armed-confirm guardrails across wor
 
     assert.equal(ownerBox.current?.sandboxDraftChangeCount, 1);
     assert.equal(ownerBox.current?.campaign.activeShape, '4-2-3-1 DM AM Wide');
+
+    // R643: Unchecking Analyst Sandbox Only with dirty edits arms inline confirmation
+    const toggleGuardrail = screen.getByTestId('sandbox-toggle-guardrail');
+    const sandboxCheckbox = within(toggleGuardrail).getByRole('checkbox', {
+      name: /Analyst Sandbox Only/i,
+    }) as HTMLInputElement;
+    assert.equal(sandboxCheckbox.checked, true);
+
+    // Uncheck -> arms Discard & Exit / Cancel without discarding yet
+    fireEvent.click(sandboxCheckbox);
+    assert.equal(ownerBox.current?.campaign.applyToAnalystOnly, true);
+    assert.equal(ownerBox.current?.sandboxDraftChangeCount, 1);
+    assert.ok(within(toggleGuardrail).getByRole('button', { name: 'Discard & Exit' }));
+    assert.ok(within(toggleGuardrail).getByRole('button', { name: 'Cancel' }));
+
+    // Cancel keeps sandbox active and edits intact
+    fireEvent.click(within(toggleGuardrail).getByRole('button', { name: 'Cancel' }));
+    assert.equal(within(toggleGuardrail).queryByRole('button', { name: 'Discard & Exit' }), null);
+    assert.equal(ownerBox.current?.campaign.applyToAnalystOnly, true);
+    assert.equal(ownerBox.current?.sandboxDraftChangeCount, 1);
+
+    // Escape cancels armed exit confirmation without discarding edits
+    fireEvent.click(sandboxCheckbox);
+    assert.ok(within(toggleGuardrail).getByRole('button', { name: 'Discard & Exit' }));
+    fireEvent.keyDown(window, { key: 'Escape' });
+    assert.equal(within(toggleGuardrail).queryByRole('button', { name: 'Discard & Exit' }), null);
+    assert.equal(ownerBox.current?.campaign.applyToAnalystOnly, true);
+    assert.equal(ownerBox.current?.sandboxDraftChangeCount, 1);
+
+    // Confirm Discard & Exit clears sandbox draft and emits idempotent feedback.undo
+    messages.length = 0;
+    fireEvent.click(sandboxCheckbox);
+    fireEvent.click(within(toggleGuardrail).getByRole('button', { name: 'Discard & Exit' }));
+    assert.equal(ownerBox.current?.campaign.applyToAnalystOnly, false);
+    assert.equal(ownerBox.current?.sandboxDraftChangeCount, 0);
+    assert.equal(ownerBox.current?.campaign.activeShape, '4-3-3 DM Wide');
+
+    const exitUndo = [...messages].reverse().find((m) => m.action?.label === 'Undo');
+    assert.ok(exitUndo?.action, 'Expected feedback.undo toast after dirty sandbox exit');
+
+    await act(async () => {
+      await exitUndo.action?.run();
+      await exitUndo.action?.run();
+    });
+    assert.equal(ownerBox.current?.campaign.applyToAnalystOnly, true);
+    assert.equal(ownerBox.current?.sandboxDraftChangeCount, 1);
+    assert.equal(ownerBox.current?.campaign.activeShape, '4-2-3-1 DM AM Wide');
+
+    // Armed exit confirmation auto-disarms silently when edit count drops to 0 (e.g. Commit)
+    fireEvent.click(sandboxCheckbox);
+    assert.ok(within(toggleGuardrail).getByRole('button', { name: 'Discard & Exit' }));
+    act(() => {
+      ownerBox.current?.commitSandboxDraft();
+    });
+    assert.equal(ownerBox.current?.sandboxDraftChangeCount, 0);
+    assert.equal(within(toggleGuardrail).queryByRole('button', { name: 'Discard & Exit' }), null);
+
+    // Clean single-click exit when edit count is 0 skips confirmation and undo toast
+    messages.length = 0;
+    fireEvent.click(sandboxCheckbox);
+    assert.equal(within(toggleGuardrail).queryByRole('button', { name: 'Discard & Exit' }), null);
+    assert.equal(ownerBox.current?.campaign.applyToAnalystOnly, false);
+    assert.equal(
+      messages.some((m) => m.action?.label === 'Undo'),
+      false,
+      'Clean sandbox exit with 0 edits must not emit an Undo toast',
+    );
   });
 
   test('TransferPlanSandbox: removeMove and armed-confirm Clear plan both emit idempotent feedback.undo restoring state + storage', async () => {
