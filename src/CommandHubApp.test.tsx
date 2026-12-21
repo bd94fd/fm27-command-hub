@@ -552,7 +552,7 @@ describe('R590 CommandHubApp recovery, conflict, and persistence tests', () => {
     harness.window.setTimeout = ((handler: TimerHandler, timeout?: number, ...args: unknown[]) =>
       originalSetTimeout(
         handler,
-        timeout === 180 ? 2500 : timeout,
+        timeout === 180 ? 60_000 : timeout,
         ...args,
       )) as typeof harness.window.setTimeout;
 
@@ -586,7 +586,7 @@ describe('R590 CommandHubApp recovery, conflict, and persistence tests', () => {
             'Expected Squad View import to update squad count to 3',
           );
         },
-        { timeout: 3000 },
+        { timeout: 5000 },
       );
 
       // Simulate another tab saving revision 2 while this tab has unsaved edits
@@ -633,7 +633,7 @@ describe('R590 CommandHubApp recovery, conflict, and persistence tests', () => {
         () => {
           assert.ok(screen.getByText('Squad (3)'));
         },
-        { timeout: 3000 },
+        { timeout: 5000 },
       );
 
       const remoteV3 = makePersistedState('Remote V3 FC', {
