@@ -240,4 +240,94 @@ describe('SquadTrainingView error reporting (R565)', () => {
       resetUsageSignalStateForTests();
     }
   });
+
+  test('R672: emits workspace_subtab_viewed once per real transition in Training and Squad workspaces', async () => {
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../../utils/telemetry');
+    const { resetUsageSignalStateForTests } = await import('../../utils/usageSignals');
+    const { SquadAnalyticsTable } = await import('../SquadAnalyticsTable');
+    const { CompareTrayProvider } = await import('../../context/CompareTrayContext');
+    const { CurrencyProvider } = await import('../../context/CurrencyContext');
+    const { WorkspaceSessionProvider } = await import('../../context/WorkspaceSessionContext');
+
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_r671_squad_training_test' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      const squad = [makeComponentPlayer({ id: 'p-1', name: 'Test Player', position: 'MC' })];
+
+      // 1. SquadTrainingView sub-tabs
+      const { unmount } = render(
+        <SquadTrainingView players={squad} saveDate="15/02/2027" upcomingFixtures={[]} />,
+      );
+      assert.equal(captured.length, 0);
+
+      // No-op click on active Team Schedule & Mentoring tab
+      fireEvent.click(screen.getByRole('button', { name: 'Team Schedule & Mentoring' }));
+      assert.equal(captured.length, 0);
+
+      // Real transition to Individual Focus & Traits, then no-op repeat, then back
+      fireEvent.click(screen.getByRole('button', { name: 'Individual Focus & Traits' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Individual Focus & Traits' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Team Schedule & Mentoring' }));
+      unmount();
+
+      // 2. SquadAnalyticsTable sub-tabs
+      render(
+        <CurrencyProvider currencySymbol="£">
+          <WorkspaceSessionProvider clubKey="club:test-fc" isDemoMode={false} sessionResetNonce={0}>
+            <CompareTrayProvider>
+              <SquadAnalyticsTable players={squad} clubName="Test FC" saveDate="15/02/2027" />
+            </CompareTrayProvider>
+          </WorkspaceSessionProvider>
+        </CurrencyProvider>,
+      );
+
+      // Initial mount emits nothing
+      assert.equal(captured.length, 2);
+
+      // No-op click on active Players tab
+      fireEvent.click(screen.getByRole('tab', { name: 'Players' }));
+      assert.equal(captured.length, 2);
+
+      // Real transitions to Analytics and Progress
+      fireEvent.click(screen.getByRole('tab', { name: 'Analytics' }));
+      fireEvent.click(screen.getByRole('tab', { name: 'Analytics' }));
+      fireEvent.click(screen.getByRole('tab', { name: 'Progress' }));
+
+      assert.deepEqual(captured, [
+        {
+          event: 'workspace_subtab_viewed',
+          properties: { workspace: 'training', subtab: 'individual' },
+        },
+        {
+          event: 'workspace_subtab_viewed',
+          properties: { workspace: 'training', subtab: 'team' },
+        },
+        {
+          event: 'workspace_subtab_viewed',
+          properties: { workspace: 'squad', subtab: 'analytics' },
+        },
+        {
+          event: 'workspace_subtab_viewed',
+          properties: { workspace: 'squad', subtab: 'progression' },
+        },
+      ]);
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });

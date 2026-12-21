@@ -183,6 +183,29 @@ type StaffDirectoryViewValue = 'directory' | 'matrix' | 'chart' | 'jobs' | 'targ
 type StaffDirectoryFilterValue = 'all' | 'coaching' | 'scouting' | 'medical' | 'board' | 'expiring';
 type ContractDecisionTelemetryValue = 'renew' | 'sell' | 'release' | 'cleared';
 type ContractTargetKindValue = 'player' | 'staff';
+type WorkspaceSubtabWorkspaceValue = 'squad' | 'training' | 'tactics' | 'recruitment';
+type WorkspaceSubtabValue =
+  | 'table'
+  | 'analytics'
+  | 'compare'
+  | 'training'
+  | 'progression'
+  | 'team'
+  | 'individual'
+  | 'pitch'
+  | 'prep'
+  | 'setpieces'
+  | 'decisions'
+  | 'shortlist'
+  | 'audit'
+  | 'raids';
+type LeagueReportViewModeValue = 'standings' | 'finances' | 'all' | 'projections' | 'charts';
+type MentoringMapActionValue = 'view_mode_changed' | 'group_filter_changed';
+type MentoringMapViewModeValue = 'chart' | 'list';
+type MentoringMapGroupScopeValue = 'all' | 'group';
+type MentoringMarketActionValue = 'track_toggled' | 'analyst_handoff';
+type ShortlistEligibilityFilterKindValue = 'passport' | 'foreign_u18';
+type ShortlistPassportFilterValue = 'ALL' | 'DOMESTIC' | 'EU_EEA' | 'NON_EU' | 'NO_WORK_PERMIT';
 
 export type AiFailureReason =
   | 'missing_api_key'
@@ -255,7 +278,16 @@ LH:benchmark|rival
 SV:directory|matrix|chart|jobs|targets
 SF:all|coaching|scouting|medical|board|expiring
 CE:renew|sell|release|cleared
-CK:player|staff`;
+CK:player|staff
+WS:squad|training|tactics|recruitment
+WT:table|analytics|compare|training|progression|team|individual|pitch|prep|setpieces|decisions|shortlist|audit|raids
+LV:standings|finances|all|projections|charts
+MA:view_mode_changed|group_filter_changed
+MV:chart|list
+MG:all|group
+MM:track_toggled|analyst_handoff
+EF:passport|foreign_u18
+PF:ALL|DOMESTIC|EU_EEA|NON_EU|NO_WORK_PERMIT`;
 
 const RULE_ENUMS: Record<string, readonly string[]> = {
   S: USAGE_SECTIONS,
@@ -302,12 +334,14 @@ save_library_deleted:
 training_schedule_imported:day_count=i
 training_schedule_import_failed:reason=TS
 hub_panel_viewed:panel=HP
+workspace_subtab_viewed:workspace=WS,subtab=WT
 journey_diff_cta_shown:source=JD
 journey_diff_cta_clicked:source=JD
 journey_snapshot_pair_changed:selector=JS,snapshot_count=i
 journey_timeline_metric_changed:metric=JM
 journey_diff_tab_changed:tab=JT
 journey_analyst_handoff:kind=JH
+journey_reopened_targets_shown:reopened_count=i,signed_count=i
 journey_snapshot_deleted:remaining_count=i
 journey_snapshots_cleared:cleared_count=i
 chronicle_chapter_created:chapter_count=i
@@ -316,8 +350,12 @@ chronicle_chapter_deleted:remaining_count=i
 chronicle_chapter_restored:chapter_count=i
 chronicle_chapter_reordered:direction=CD,chapter_count=i
 league_report_scope_changed:scope=LS
+league_report_view_changed:view_mode=LV
+league_rival_drawer_opened:is_next_opponent=b
 league_report_table_sorted:sort_key=LK,direction=SD
 league_report_analyst_handoff:kind=LH
+mentoring_map_interacted:action=MA,view_mode=MV,group_scope=MG
+mentoring_market_action:action=MM,tracked=b
 staff_view_changed:view=SV
 staff_filter_changed:filter=SF
 staff_analyst_handoff:view=SV
@@ -352,6 +390,7 @@ recruitment_shortlist_created:initial_player_count=i
 recruitment_shortlist_deleted:player_count=i
 recruitment_target_toggled:tracked=b,total_tracked_count=i
 recruitment_targets_bulk_toggled:tracked=b,changed_count=i,total_tracked_count=i
+shortlist_eligibility_filter_changed:filter_kind=EF,passport_filter=PF,hide_foreign_u18=b
 compare_tray_player_added:tray_count=i
 compare_tray_player_removed:tray_count=i
 compare_tray_full_rejected:tray_count=i
@@ -440,6 +479,10 @@ export type AnalyticsEventProperties = {
   training_schedule_imported: { day_count: number };
   training_schedule_import_failed: { reason: TrainingScheduleFailureReasonValue };
   hub_panel_viewed: { panel: HubPanelValue };
+  workspace_subtab_viewed: {
+    workspace: WorkspaceSubtabWorkspaceValue;
+    subtab: WorkspaceSubtabValue;
+  };
   journey_diff_cta_shown: { source: JourneyDiffCtaSourceValue };
   journey_diff_cta_clicked: { source: JourneyDiffCtaSourceValue };
   journey_snapshot_pair_changed: {
@@ -449,6 +492,7 @@ export type AnalyticsEventProperties = {
   journey_timeline_metric_changed: { metric: JourneyTimelineMetricValue };
   journey_diff_tab_changed: { tab: JourneyDiffTabValue };
   journey_analyst_handoff: { kind: JourneyAnalystHandoffKindValue };
+  journey_reopened_targets_shown: { reopened_count: number; signed_count: number };
   journey_snapshot_deleted: { remaining_count: number };
   journey_snapshots_cleared: { cleared_count: number };
   chronicle_chapter_created: { chapter_count: number };
@@ -460,11 +504,22 @@ export type AnalyticsEventProperties = {
     chapter_count: number;
   };
   league_report_scope_changed: { scope: LeagueReportScopeValue };
+  league_report_view_changed: { view_mode: LeagueReportViewModeValue };
+  league_rival_drawer_opened: { is_next_opponent: boolean };
   league_report_table_sorted: {
     sort_key: LeagueReportSortKeyValue;
     direction: SortDirectionValue;
   };
   league_report_analyst_handoff: { kind: LeagueReportAnalystHandoffKindValue };
+  mentoring_map_interacted: {
+    action: MentoringMapActionValue;
+    view_mode: MentoringMapViewModeValue;
+    group_scope: MentoringMapGroupScopeValue;
+  };
+  mentoring_market_action: {
+    action: MentoringMarketActionValue;
+    tracked?: boolean;
+  };
   staff_view_changed: { view: StaffDirectoryViewValue };
   staff_filter_changed: { filter: StaffDirectoryFilterValue };
   staff_analyst_handoff: { view: StaffDirectoryViewValue };
@@ -554,6 +609,11 @@ export type AnalyticsEventProperties = {
     tracked: boolean;
     changed_count: number;
     total_tracked_count: number;
+  };
+  shortlist_eligibility_filter_changed: {
+    filter_kind: ShortlistEligibilityFilterKindValue;
+    passport_filter: ShortlistPassportFilterValue;
+    hide_foreign_u18: boolean;
   };
   compare_tray_player_added: { tray_count: number };
   compare_tray_player_removed: { tray_count: number };

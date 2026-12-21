@@ -22,13 +22,19 @@ export type RecruitmentPanel = (typeof RECRUITMENT_PANELS)[number];
 export const SQUAD_PANELS = ['table', 'analytics', 'compare', 'training', 'progression'] as const;
 export type SquadPanel = (typeof SQUAD_PANELS)[number];
 
+export const MATCHES_PANELS = ['matches', 'trends'] as const;
+export type MatchesPanel = (typeof MATCHES_PANELS)[number];
+
+export const STAFF_PANELS = ['directory', 'matrix', 'chart', 'jobs', 'targets'] as const;
+export type StaffPanel = (typeof STAFF_PANELS)[number];
+
 export type NavigationDescriptor =
   | { tab: 'sync'; panel?: HubPanel }
   | { tab: 'tactics'; panel?: TacticsPanel }
   | { tab: 'recruitment'; panel?: RecruitmentPanel }
   | { tab: 'squad'; panel?: SquadPanel }
-  | { tab: 'staff' }
-  | { tab: 'matches' }
+  | { tab: 'staff'; panel?: StaffPanel }
+  | { tab: 'matches'; panel?: MatchesPanel }
   | { tab: 'setpieces' };
 
 export type SelectTabArgs =
@@ -37,8 +43,8 @@ export type SelectTabArgs =
   | [tab: 'tactics', panel?: TacticsPanel]
   | [tab: 'recruitment', panel?: RecruitmentPanel]
   | [tab: 'squad', panel?: SquadPanel]
-  | [tab: 'staff']
-  | [tab: 'matches']
+  | [tab: 'staff', panel?: StaffPanel]
+  | [tab: 'matches', panel?: MatchesPanel]
   | [tab: 'setpieces']
   | [tab: NavTab | 'setpieces'];
 
@@ -81,6 +87,8 @@ const PANELS_BY_TAB: Partial<Record<NavTab, readonly string[]>> = {
   tactics: TACTICS_PANELS,
   recruitment: RECRUITMENT_PANELS,
   squad: SQUAD_PANELS,
+  matches: MATCHES_PANELS,
+  staff: STAFF_PANELS,
 };
 
 /**
@@ -96,6 +104,8 @@ const DEFAULT_PANEL: Partial<Record<NavTab, string>> = {
   tactics: 'pitch',
   recruitment: 'decisions',
   squad: 'table',
+  matches: 'matches',
+  staff: 'directory',
 };
 
 export function isNavTab(value: string): value is NavTab {

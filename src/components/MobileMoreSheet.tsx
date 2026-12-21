@@ -81,6 +81,7 @@ interface MobileMoreSheetProps {
   onToggleUsageSignals: () => void;
   developerDiagnosticsEnabled?: boolean;
   onToggleDeveloperDiagnostics?: () => void;
+  onOpenCalibrationLab?: (tab?: 'roles' | 'instructions' | 'diff' | 'governance') => void;
   clubName: string;
   saveDate: string;
   isOnline: boolean;
@@ -143,6 +144,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
   onToggleUsageSignals,
   developerDiagnosticsEnabled = false,
   onToggleDeveloperDiagnostics,
+  onOpenCalibrationLab,
   clubName,
   saveDate,
   isOnline,
@@ -679,6 +681,49 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                       </span>
                     </span>
                   </button>
+                </div>
+              )}
+              {developerDiagnosticsEnabled && (
+                <div className="pt-2 border-t border-slate-800/80 space-y-2">
+                  <div className="text-xs font-semibold text-slate-300">Developer Diagnostics</div>
+                  <div className="grid grid-cols-1 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onOpenMobileSection?.('sync', 'quality');
+                        onClose();
+                      }}
+                      className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-700/80 bg-slate-800/70 hover:bg-slate-800 flex items-center gap-2 text-left text-xs font-semibold text-slate-200 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
+                    >
+                      <Database aria-hidden="true" className="w-4 h-4 text-sky-400 shrink-0" />
+                      <span className="min-w-0">
+                        <span className="block text-xs font-semibold text-white">
+                          Data &amp; Save
+                        </span>
+                        <span className="block text-xs font-normal text-slate-400">
+                          Save verification, extraction coverage, and compatibility checks
+                        </span>
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenCalibrationLab?.('roles');
+                      }}
+                      className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-700/80 bg-slate-800/70 hover:bg-slate-800 flex items-center gap-2 text-left text-xs font-semibold text-slate-200 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
+                    >
+                      <Sliders aria-hidden="true" className="w-4 h-4 text-sky-400 shrink-0" />
+                      <span className="min-w-0">
+                        <span className="block text-xs font-semibold text-white">
+                          Binary Calibration Lab
+                        </span>
+                        <span className="block text-xs font-normal text-slate-400">
+                          Inspect binary role dictionaries, instructions, and save diffs
+                        </span>
+                      </span>
+                    </button>
+                  </div>
                 </div>
               )}
             </div>

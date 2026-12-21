@@ -14,6 +14,7 @@ import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
 import type { ChartViewMode } from '../utils/mobileChartHelpers';
 import { MISSING_VALUE } from '../utils/formatting';
+import { captureEvent } from '../utils/telemetry';
 import {
   INFLUENCE_MAP_MIDPOINT,
   type InfluenceMapQuadrant,
@@ -120,6 +121,26 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
     return data.points[0] ?? null;
   }, [data.points, effectiveGroupId, inspectedPlayerId]);
 
+  const handleViewModeChange = (nextMode: ChartViewMode) => {
+    if (nextMode === viewMode) return;
+    setViewMode(nextMode);
+    captureEvent('mentoring_map_interacted', {
+      action: 'view_mode_changed',
+      view_mode: nextMode,
+      group_scope: effectiveGroupId === 'all' ? 'all' : 'group',
+    });
+  };
+
+  const handleSelectGroup = (nextGroupId: string) => {
+    if (nextGroupId === effectiveGroupId) return;
+    setSelectedGroupId(nextGroupId);
+    captureEvent('mentoring_map_interacted', {
+      action: 'group_filter_changed',
+      view_mode: viewMode,
+      group_scope: nextGroupId === 'all' ? 'all' : 'group',
+    });
+  };
+
   if (data.points.length === 0) {
     return (
       <div className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-4 text-xs text-slate-600 dark:text-slate-300">
@@ -149,7 +170,7 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
         </div>
         <ChartRankedListToggle
           mode={viewMode}
-          onChange={setViewMode}
+          onChange={handleViewModeChange}
           ariaLabel="Switch influence map between chart and ranked list"
           listLabel="Ranked List"
           count={filteredListPoints.length}
@@ -166,7 +187,7 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
         <button
           type="button"
           aria-pressed={effectiveGroupId === 'all'}
-          onClick={() => setSelectedGroupId('all')}
+          onClick={() => handleSelectGroup('all')}
           className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
             effectiveGroupId === 'all'
               ? 'border-sky-500/50 bg-sky-500/15 text-sky-900 dark:text-sky-200'
@@ -183,7 +204,7 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
               type="button"
               aria-pressed={isSelected}
               title={group.label}
-              onClick={() => setSelectedGroupId(group.id)}
+              onClick={() => handleSelectGroup(group.id)}
               className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer ${
                 isSelected
                   ? 'border-sky-500/50 bg-sky-500/15 text-sky-900 dark:text-sky-200 font-semibold'

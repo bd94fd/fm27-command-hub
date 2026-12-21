@@ -9,9 +9,9 @@ Machine-readable companion: [`docs/app-map.json`](./app-map.json) — verified a
 | Dimension | Verified Count | Source of Truth |
 | --- | ---: | --- |
 | Top-level tabs | **6** | `src/utils/navigationUrl.ts` (`NAV_TABS`) |
-| Sub-panels (total) | **24** | 17 URL-mapped + 7 local-only |
-| URL-mapped sub-panels | **17** | `src/utils/navigationUrl.ts` (`HUB_PANELS`, `SQUAD_PANELS`, `TACTICS_PANELS`, `RECRUITMENT_PANELS`) |
-| Local-only sub-panels | **7** | `src/components/MatchLogArchive.tsx` (2) + `src/components/StaffDirectory.tsx` (5) |
+| Sub-panels (total) | **24** | 24 URL-mapped + 0 local-only |
+| URL-mapped sub-panels | **24** | `src/utils/navigationUrl.ts` (`HUB_PANELS`, `SQUAD_PANELS`, `TACTICS_PANELS`, `RECRUITMENT_PANELS`, `MATCHES_PANELS`, `STAFF_PANELS`) |
+| Local-only sub-panels | **0** | All 6 tabs support `?panel=` deep links |
 | Overlays (total) | **23** | 14 global + 9 workspace-local |
 | Global overlays | **14** | `src/components/shell/AppOverlays.tsx` |
 | Workspace-local overlays | **9** | Mounted inside feature workspaces |
@@ -38,7 +38,7 @@ Runtime pins at verification (`3bab0b5e`, 21 December 2026): `fmsave==0.21.0`, P
 | Parameter | Source | Accepted Values | Behaviour |
 | --- | --- | --- | --- |
 | `?tab=` | `src/utils/navigationUrl.ts` | `sync`, `squad`, `tactics`, `recruitment`, `matches`, `staff`, `setpieces` (alias) | Selects active tab; `?tab=setpieces` redirects to `?tab=tactics&panel=setpieces`. Unknown tabs are dropped. |
-| `?panel=` | `src/utils/navigationUrl.ts` | Valid panel ID for `sync`, `squad`, `tactics`, or `recruitment` | Selects addressable sub-panel. Invalid tab/panel pairs are stripped. `?tab=sync&panel=quality` redirects to `analyst` unless Developer Mode is on. |
+| `?panel=` | `src/utils/navigationUrl.ts` | Valid panel ID for `sync`, `squad`, `tactics`, `recruitment`, `matches`, or `staff` | Selects addressable sub-panel across all 6 tabs. Invalid tab/panel pairs are stripped. `?tab=sync&panel=quality` redirects to `analyst` unless Developer Mode is on. |
 | `?action=` | `src/hooks/usePwaLifecycle.ts` | `sync`, `open-fm` | Android PWA shortcut / OS file-handler entry that opens Hub and prompts `.fm` import. |
 | `?share=` | `src/hooks/useShareSummary.ts` | Encoded share token | Opens `SharedReportView` instead of loading `CommandHubApp`. |
 | `?dev=1` | `src/utils/developerDiagnostics.ts` | `1` | Enables Developer Diagnostics for the session (unlocks Hub `quality` panel, `Fm27BinaryCalibrationLab`, and provenance badges). |
@@ -47,7 +47,7 @@ Runtime pins at verification (`3bab0b5e`, 21 December 2026): `fmsave==0.21.0`, P
 
 ## 3. Tabs & All 24 Sub-Panels
 
-### URL-Mapped Tabs & Sub-Panels (4 tabs, 17 URL panels)
+### URL-Mapped Tabs & Sub-Panels (6 tabs, 24 URL panels)
 
 | Tab (`?tab=`) | Label | Default `?panel=` | Workspace Owner | URL-Mapped Sub-Panels (`?panel=`) |
 | --- | --- | --- | --- | --- |
@@ -55,13 +55,8 @@ Runtime pins at verification (`3bab0b5e`, 21 December 2026): `fmsave==0.21.0`, P
 | `squad` | Squad | `table` | `src/components/SquadAnalyticsTable.tsx` | `table` (Squad List), `analytics` (Analytics), `compare` (Compare), `training` (Training), `progression` (Progression) |
 | `tactics` | Tactics (`Tactics & Corners`) | `pitch` | `src/components/TacticalWarRoom.tsx` | `pitch` (Pitch XI), `prep` (Match Prep), `setpieces` (Set Pieces) |
 | `recruitment` | Transfers | `decisions` | `src/components/RecruitmentWorkspace.tsx` | `decisions` (Contracts & Loans), `shortlist` (Shortlist), `audit` (Depth Audit), `raids` (Relegated Raids) |
-
-### Local-Only Sub-Panel Tabs (2 tabs, 7 local-only panels)
-
-| Tab (`?tab=`) | Label | Workspace Owner | Local-Only Sub-Panels |
-| --- | --- | --- | --- |
-| `matches` | Matches | `src/components/MatchLogArchive.tsx` | `matches` (Match Log), `trends` (Trends & xG) |
-| `staff` | Staff | `src/components/StaffDirectory.tsx` | `directory` (Directory), `matrix` (Matrix), `chart` (Org Chart), `jobs` (Job Market), `targets` (Hire Targets) |
+| `matches` | Matches | `matches` | `src/components/MatchLogArchive.tsx` | `matches` (Match Log), `trends` (Trends & xG) |
+| `staff` | Staff | `directory` | `src/components/StaffDirectory.tsx` | `directory` (Directory), `matrix` (Matrix), `chart` (Org Chart), `jobs` (Job Market), `targets` (Hire Targets) |
 
 ---
 
@@ -74,12 +69,12 @@ Runtime pins at verification (`3bab0b5e`, 21 December 2026): `fmsave==0.21.0`, P
 | 1 | `BackupRestoreConfirmModal` | `src/components/BackupRestoreConfirmModal.tsx` | Modal | Confirms backup restore; warns before exiting Demo Mode. |
 | 2 | `ClearSavedDataModal` | `src/components/ClearSavedDataModal.tsx` | Modal | Gated by `!isDemoMode`. |
 | 3 | `HubAccessModal` | `src/components/HubAccessModal.tsx` | Modal | Prompts for `HUB_ACCESS_TOKEN`. |
-| 4 | `MobileMoreSheet` | `src/components/MobileMoreSheet.tsx` | Sheet | Mobile Menu drawer (Home, Staff, Save Library, FM27 KB, backup/share, PWA, toggles). |
+| 4 | `MobileMoreSheet` | `src/components/MobileMoreSheet.tsx` | Sheet | Mobile Menu drawer (Home, Staff, Save Library, FM27 KB, backup/share, PWA, toggles, and dev-gated Data & Save / Binary Calibration Lab actions). |
 | 5 | `ShareReportModal` | `src/components/ShareReportModal.tsx` | Modal | CSV/SVG/printable export and read-only `?share=` links. |
 | 6 | `PlayerDetailModal` | `src/components/PlayerDetailModal.tsx` | Modal | 5-tab player profile + PNG card export. |
 | 7 | `StaffDetailModal` | `src/components/StaffDetailModal.tsx` | Modal | Staff profile sheet with previous/next switcher. |
 | 8 | `KnowledgeBasePanel` | `src/components/KnowledgeBasePanel.tsx` | Drawer | Searchable FM27 tactical knowledge base. |
-| 9 | `CommandPaletteModal` | `src/components/CommandPaletteModal.tsx` | Palette | `Cmd/Ctrl+K` quick search across sections, entities, formations, and recent views. |
+| 9 | `CommandPaletteModal` | `src/components/CommandPaletteModal.tsx` | Palette | `Cmd/Ctrl+K` quick search across all 6 tabs, all 24 sub-panels, utility overlays (`KnowledgeBasePanel`, `ShareReportModal`, `SaveLibraryDrawer`, dev-gated `Fm27BinaryCalibrationLab`), entities, formations, and recent views. |
 | 10 | `Fm27BinaryCalibrationLab` | `src/components/Fm27BinaryCalibrationLab.tsx` | Modal | Gated by `developerDiagnosticsEnabled`. |
 | 11 | `FindSimilarReplacementsDrawer` | `src/components/recruitment/FindSimilarReplacementsDrawer.tsx` | Drawer | Ranked shortlist replacements for a departing player. |
 | 12 | `ScoutTargetDetailModal` | `src/components/ScoutTargetDetailModal.tsx` | Modal | Scouted target dossier with eligibility, bid realism, and agent quote. |
@@ -145,7 +140,7 @@ Mounted under `/api` in `server.ts`. All `/api/fm27/*` routes enforce `HUB_ACCES
 ## 7. Desktop vs. Mobile Parity
 
 - **Primary navigation:** Desktop renders all 6 tabs in `AppHeader`. Mobile renders a sticky top 5-tab bar (`Hub · Tactics · Matches · Squad · Transfers`) inside `AppHeader.tsx` — there is **no** mobile bottom tab bar.
-- **Secondary access & header utility parity:** On mobile, `Staff`, `MobileClubHome`, `SaveLibraryDrawer`, `KnowledgeBasePanel`, backup/restore, share, PWA install/update, local storage diagnostics, and the `Developer diagnostics` switch are opened from the header Menu button via `MobileMoreSheet`. On desktop, `#desktop-header-overflow-menu` renders in both empty and loaded states with `Share`, `Restore`, `Check for Updates` (or `Apply App Update`), and eligible `Install App` items (gating `Backup` and `Clear Saved Data` on `hasData && !isDemoMode`), while `#desktop-privacy-popover` exposes `Usage signals`, `Reset Access Token`, local storage diagnostics (`Cached Saves`, `Save Journey`, `Storage Protection`), and the `Developer diagnostics` switch.
+- **Secondary access & header utility parity:** On mobile, `Staff`, `MobileClubHome`, `SaveLibraryDrawer`, `KnowledgeBasePanel`, backup/restore, share, PWA install/update, local storage diagnostics, the `Developer diagnostics` switch, and dev-gated `Developer Diagnostics` actions (`Data & Save` and `Binary Calibration Lab`) are opened from the header Menu button via `MobileMoreSheet`. On desktop, `#desktop-header-overflow-menu` renders in both empty and loaded states with `Share`, `Restore`, `Check for Updates` (or `Apply App Update`), and eligible `Install App` items (gating `Backup` and `Clear Saved Data` on `hasData && !isDemoMode`), while `#desktop-privacy-popover` exposes `Usage signals`, `Reset Access Token`, local storage diagnostics (`Cached Saves`, `Save Journey`, `Storage Protection`), and the `Developer diagnostics` switch.
 - **Mobile Club Home:** Mobile supports `MobileClubHome` (`src/components/shell/MobileClubHome.tsx`) for live matchday and club intelligence summaries without duplicating the top section strip.
 - **Demo banner:** `DemoModeBanner` sits inside `ClubBaselineStrip` on desktop and below the 5-tab mobile bar inside `AppHeader` on mobile.
 - **Decode default:** Both desktop and mobile default to on-device Pyodide decoding; server decode is opt-in.

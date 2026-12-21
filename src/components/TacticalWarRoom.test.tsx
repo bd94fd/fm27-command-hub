@@ -292,4 +292,60 @@ describe('TacticalWarRoom interactive component tests', () => {
     );
     assert.equal(screen.queryByTestId('tactics-header-actions-divider'), null);
   });
+
+  test('R672: emits workspace_subtab_viewed once per real Tactics sub-tab transition and ignores initial mount and no-op clicks', async () => {
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../utils/telemetry');
+    const { resetUsageSignalStateForTests } = await import('../utils/usageSignals');
+
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_r671_tactics_test' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      render(
+        <TacticalWarRoom
+          players={makeComponentSquad()}
+          saveDate="14/03/2027"
+          nextFixture="vs Lommel SK (H)"
+          clubName="KVV Zelzate"
+          initialSubTab="pitch"
+        />,
+      );
+
+      // Initial mount emits nothing
+      assert.equal(captured.length, 0);
+
+      // Clicking already-active Pitch XI tab is a no-op
+      fireEvent.click(screen.getByRole('tab', { name: 'Pitch XI' }));
+      assert.equal(captured.length, 0);
+
+      // Real transitions to Match Prep and Set Pieces
+      fireEvent.click(screen.getByRole('tab', { name: 'Match Prep' }));
+      fireEvent.click(screen.getByRole('tab', { name: 'Match Prep' }));
+      fireEvent.click(screen.getByRole('tab', { name: 'Set Pieces' }));
+
+      assert.deepEqual(captured, [
+        { event: 'workspace_subtab_viewed', properties: { workspace: 'tactics', subtab: 'prep' } },
+        {
+          event: 'workspace_subtab_viewed',
+          properties: { workspace: 'tactics', subtab: 'setpieces' },
+        },
+      ]);
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });

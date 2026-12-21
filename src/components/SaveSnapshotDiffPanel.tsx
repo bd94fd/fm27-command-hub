@@ -330,6 +330,19 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
     onJourneyReportChange?.(journey);
   }, [journey, onJourneyReportChange]);
 
+  const shownReopenedPairsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (loading || snapshots.length < 2 || !journey || !journey.baseDiff) return;
+    if (!fromSnapshot || !toSnapshot || !reopenedTargetsReport) return;
+    const pairKey = `${fromSnapshot.cacheKey}::${toSnapshot.cacheKey}`;
+    if (shownReopenedPairsRef.current.has(pairKey)) return;
+    shownReopenedPairsRef.current.add(pairKey);
+    captureEvent('journey_reopened_targets_shown', {
+      reopened_count: reopenedTargetsReport.items.length,
+      signed_count: reopenedTargetsReport.signedIntoSquad.length,
+    });
+  }, [loading, snapshots.length, journey, fromSnapshot, toSnapshot, reopenedTargetsReport]);
+
   const handleGenerateAiBriefing = useCallback(
     async (forceRefresh = false, silentOnFailure = false) => {
       if (!journey || !fromSnapshot || !toSnapshot) return;

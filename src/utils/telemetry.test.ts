@@ -3210,4 +3210,199 @@ describe('telemetry', () => {
     captureEvent('import_file_rejected', { file_kind: 'unsupported', entry_point: 'drag_drop' });
     assert.equal(captured.length, 5);
   });
+
+  test('R672: allow-lists workspace_subtab_viewed and compact retention events while stripping PII and respecting opt-out', async () => {
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r671_catalog_key' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    const newEvents = [
+      'workspace_subtab_viewed',
+      'league_report_view_changed',
+      'league_rival_drawer_opened',
+      'mentoring_map_interacted',
+      'mentoring_market_action',
+      'journey_reopened_targets_shown',
+      'shortlist_eligibility_filter_changed',
+    ] as const;
+
+    for (const eventName of newEvents) {
+      assert.equal(
+        isAllowListedAnalyticsEvent(eventName),
+        true,
+        `Expected ${eventName} to be allow-listed`,
+      );
+      assert.ok(ANALYTICS_EVENT_CATALOG[eventName], `Expected catalog schema for ${eventName}`);
+    }
+
+    // 1. workspace_subtab_viewed
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('workspace_subtab_viewed', {
+        workspace: 'squad',
+        subtab: 'analytics',
+        clubName: 'KVV Zelzate',
+      }),
+      { workspace: 'squad', subtab: 'analytics' },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('workspace_subtab_viewed', {
+        workspace: 'recruitment',
+        subtab: 'raids',
+      }),
+      { workspace: 'recruitment', subtab: 'raids' },
+    );
+    assert.equal(
+      sanitizeAnalyticsProperties('workspace_subtab_viewed', {
+        workspace: 'unknown_workspace',
+        subtab: 'secret_tab',
+      }),
+      undefined,
+    );
+
+    // 2. league_report_view_changed & league_rival_drawer_opened
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('league_report_view_changed', {
+        view_mode: 'projections',
+        clubName: 'Club Brugge',
+      }),
+      { view_mode: 'projections' },
+    );
+    assert.equal(
+      sanitizeAnalyticsProperties('league_report_view_changed', {
+        view_mode: 'invalid_mode',
+      }),
+      undefined,
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('league_rival_drawer_opened', {
+        is_next_opponent: true,
+        rivalClubName: 'Anderlecht',
+      }),
+      { is_next_opponent: true },
+    );
+    assert.equal(
+      sanitizeAnalyticsProperties('league_rival_drawer_opened', {
+        is_next_opponent: 'yes',
+      }),
+      undefined,
+    );
+
+    // 3. mentoring_map_interacted & mentoring_market_action
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('mentoring_map_interacted', {
+        action: 'group_filter_changed',
+        view_mode: 'list',
+        group_scope: 'group',
+        groupLabel: 'Unit A — Senior Midfielders',
+        playerName: 'Jan Peeters',
+      }),
+      { action: 'group_filter_changed', view_mode: 'list', group_scope: 'group' },
+    );
+    assert.equal(
+      sanitizeAnalyticsProperties('mentoring_map_interacted', {
+        action: 'click_player',
+        view_mode: 'table',
+        group_scope: 'Unit A',
+      }),
+      undefined,
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('mentoring_market_action', {
+        action: 'track_toggled',
+        tracked: true,
+        candidateName: 'Lucas Vermeer',
+      }),
+      { action: 'track_toggled', tracked: true },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('mentoring_market_action', {
+        action: 'analyst_handoff',
+        prompt: 'Evaluate signing Lucas Vermeer',
+      }),
+      { action: 'analyst_handoff' },
+    );
+
+    // 4. journey_reopened_targets_shown
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('journey_reopened_targets_shown', {
+        reopened_count: 2,
+        signed_count: 1,
+        fromCacheKey: 'save-1',
+        playerNames: 'Player A',
+      }),
+      { reopened_count: 2, signed_count: 1 },
+    );
+    assert.equal(
+      sanitizeAnalyticsProperties('journey_reopened_targets_shown', {
+        reopened_count: -1,
+        signed_count: 1_000_001,
+      }),
+      undefined,
+    );
+
+    // 5. shortlist_eligibility_filter_changed
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('shortlist_eligibility_filter_changed', {
+        filter_kind: 'passport',
+        passport_filter: 'EU_EEA',
+        hide_foreign_u18: false,
+        clubName: 'KVV Zelzate',
+      }),
+      { filter_kind: 'passport', passport_filter: 'EU_EEA', hide_foreign_u18: false },
+    );
+    assert.equal(
+      sanitizeAnalyticsProperties('shortlist_eligibility_filter_changed', {
+        filter_kind: 'age',
+        passport_filter: 'BREXIT',
+        hide_foreign_u18: 'true',
+      }),
+      undefined,
+    );
+
+    // Emit all 7 events and verify capture
+    captureEvent('workspace_subtab_viewed', { workspace: 'tactics', subtab: 'prep' });
+    captureEvent('league_report_view_changed', { view_mode: 'charts' });
+    captureEvent('league_rival_drawer_opened', { is_next_opponent: false });
+    captureEvent('mentoring_map_interacted', {
+      action: 'view_mode_changed',
+      view_mode: 'list',
+      group_scope: 'all',
+    });
+    captureEvent('mentoring_market_action', { action: 'track_toggled', tracked: true });
+    captureEvent('journey_reopened_targets_shown', { reopened_count: 3, signed_count: 0 });
+    captureEvent('shortlist_eligibility_filter_changed', {
+      filter_kind: 'foreign_u18',
+      passport_filter: 'ALL',
+      hide_foreign_u18: true,
+    });
+    assert.equal(captured.length, 7);
+
+    // Opt-out suppresses all 7 new events
+    setUsageSignalsEnabled(false);
+    captureEvent('workspace_subtab_viewed', { workspace: 'training', subtab: 'individual' });
+    captureEvent('league_report_view_changed', { view_mode: 'finances' });
+    captureEvent('league_rival_drawer_opened', { is_next_opponent: true });
+    captureEvent('mentoring_map_interacted', {
+      action: 'group_filter_changed',
+      view_mode: 'chart',
+      group_scope: 'group',
+    });
+    captureEvent('mentoring_market_action', { action: 'analyst_handoff' });
+    captureEvent('journey_reopened_targets_shown', { reopened_count: 1, signed_count: 1 });
+    captureEvent('shortlist_eligibility_filter_changed', {
+      filter_kind: 'passport',
+      passport_filter: 'DOMESTIC',
+      hide_foreign_u18: false,
+    });
+    assert.equal(captured.length, 7);
+  });
 });
