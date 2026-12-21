@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import {
+  act,
   createComponentTestHarness,
   fireEvent,
   render,
@@ -1461,6 +1462,134 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
       assert.equal(demoStorage.getItem(RETURN_SIGNAL_STORAGE_KEY), null);
     } finally {
       deactivateDemoSessionStorage(demoToken);
+    }
+  });
+
+  test('R671: virtualizes 500 shortlist cards on Show All with bounded DOM nodes, shared ResizeObserver, working rationale toggle, and checkbox selection', async () => {
+    const originalResizeObserver = (globalThis as { ResizeObserver?: unknown }).ResizeObserver;
+    const originalWindowResizeObserver = (harness.window as unknown as { ResizeObserver?: unknown })
+      .ResizeObserver;
+
+    let activeObservers = 0;
+    let peakObservers = 0;
+
+    class CountingResizeObserver {
+      private observed = new Set<Element>();
+      constructor(_cb: ResizeObserverCallback) {
+        activeObservers += 1;
+        if (activeObservers > peakObservers) peakObservers = activeObservers;
+      }
+      observe(el: Element) {
+        this.observed.add(el);
+      }
+      unobserve(el: Element) {
+        this.observed.delete(el);
+      }
+      disconnect() {
+        this.observed.clear();
+        activeObservers = Math.max(0, activeObservers - 1);
+      }
+    }
+
+    (globalThis as { ResizeObserver?: unknown }).ResizeObserver = CountingResizeObserver;
+    (harness.window as unknown as { ResizeObserver?: unknown }).ResizeObserver =
+      CountingResizeObserver;
+
+    const longRationale =
+      'On the pitch he would upgrade the incumbent starter across pace, finishing, and off-the-ball movement while remaining within our weekly wage structure for the next three seasons.';
+
+    const items = Array.from({ length: 500 }, (_, i) => {
+      const target = makeTarget({
+        uid: 30_000 + i,
+        name: `Virtual Target ${i + 1}`,
+        primaryPosition: 'ST (C)',
+      });
+      return makeAdvice(target, {
+        bucketCode: 'ST',
+        exactSlot: 'STC',
+        howFitsNow: i === 0 ? longRationale : `Compact rationale ${i + 1}`,
+      });
+    });
+
+    try {
+      const { container, unmount } = render(
+        <CompareTrayProvider>
+          <ShortlistView
+            shortlistAudit={makeAudit(items)}
+            trackedTargets={[]}
+            clubName="KVV Zelzate"
+            handleAskAnalystCompareShortlist={() => {}}
+            handleOpenTargetCard={() => {}}
+            setCompareTarget={() => {}}
+            handleToggleTrack={() => {}}
+            handleToggleCompareTray={() => {}}
+            compareTrayTargets={[]}
+          />
+        </CompareTrayProvider>,
+      );
+
+      // Click Show All to reveal all 500 logical targets in the virtualized grid
+      const showAllBtn = screen.getByRole('button', { name: /Show All \(500\)/i });
+      fireEvent.click(showAllBtn);
+
+      Object.defineProperty(harness.document.documentElement, 'clientHeight', {
+        value: 900,
+        configurable: true,
+      });
+      await act(async () => {
+        harness.window.dispatchEvent(new harness.window.Event('resize'));
+        await harness.flushMicrotasks(4);
+      });
+
+      const articles = container.querySelectorAll('article');
+      assert.ok(articles.length > 0, 'Expected visible shortlist articles to mount');
+      assert.ok(
+        articles.length < 60,
+        `Expected virtualized shortlist DOM to stay < 60 <article> nodes for 500 items, got ${articles.length}`,
+      );
+      assert.ok(
+        activeObservers <= 3,
+        `Expected steady-state active ResizeObserver count <= 3 (shared rationale + virtualizer), got ${activeObservers} (peak ${peakObservers})`,
+      );
+
+      // Rationale More/Less toggle works on virtualized card
+      const moreBtn = container.querySelector<HTMLButtonElement>(
+        'button[aria-label="More scouting rationale for Virtual Target 1"]',
+      );
+      assert.ok(moreBtn, 'Expected More scouting rationale button on Virtual Target 1');
+      assert.equal(moreBtn.getAttribute('aria-expanded'), 'false');
+      fireEvent.click(moreBtn);
+      assert.equal(moreBtn.getAttribute('aria-expanded'), 'true');
+      fireEvent.click(moreBtn);
+      assert.equal(moreBtn.getAttribute('aria-expanded'), 'false');
+
+      // Checkbox selection works on virtualized card without breaking other cards
+      const selectFirst = container.querySelector<HTMLInputElement>(
+        'input[type="checkbox"][aria-label="Select Virtual Target 1"]',
+      );
+      assert.ok(selectFirst, 'Expected bulk selection checkbox on Virtual Target 1');
+      assert.equal(selectFirst.checked, false);
+      fireEvent.click(selectFirst);
+      assert.equal(selectFirst.checked, true);
+
+      unmount();
+      assert.equal(
+        activeObservers,
+        0,
+        'All ResizeObservers must disconnect cleanly on ShortlistView unmount',
+      );
+    } finally {
+      if (originalResizeObserver === undefined) {
+        delete (globalThis as { ResizeObserver?: unknown }).ResizeObserver;
+      } else {
+        (globalThis as { ResizeObserver?: unknown }).ResizeObserver = originalResizeObserver;
+      }
+      if (originalWindowResizeObserver === undefined) {
+        delete (harness.window as unknown as { ResizeObserver?: unknown }).ResizeObserver;
+      } else {
+        (harness.window as unknown as { ResizeObserver?: unknown }).ResizeObserver =
+          originalWindowResizeObserver;
+      }
     }
   });
 });

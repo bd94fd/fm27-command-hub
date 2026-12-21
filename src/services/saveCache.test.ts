@@ -16,9 +16,12 @@ import {
   getCachedJourneyBriefing,
   getSaveCacheRecordCounts,
   getSaveCacheStats,
+  invalidateSaveHistoryPointsCache,
   listAllChronicleChapters,
   listChronicleChapters,
+  listLatestSaveHistoryPoints,
   listSaveHistoryPoints,
+  type SaveHistoryPoint,
   MAX_CACHED_SAVES,
   MAX_SNAPSHOT_POINTS,
   putCachedJourneyBriefing,
@@ -1732,6 +1735,7 @@ test('R469: openSaveCacheDb caches one handle per IDBFactory, evicts on onversio
     assert.equal(openCalls, 3, 'next call after onclose must reopen cleanly');
 
     // InvalidStateError on db.transaction evicts and retries once
+    invalidateSaveHistoryPointsCache();
     throwInvalidStateOnce = true;
     const points = await listSaveHistoryPoints();
     assert.deepEqual(points, []);
@@ -2561,6 +2565,360 @@ test('R574: putChronicleChapter and saveChronicleChaptersOrder recover from Quot
       delete (globalThis as { window?: unknown }).window;
     } else {
       (globalThis as { window?: unknown }).window = originalWindow;
+    }
+  }
+});
+
+test('R671: listSaveHistoryPoints deduplicates concurrent reads, serves warm shallow clones, and invalidates on writes, quota eviction, and cross-tab events', async () => {
+  const { CROSS_TAB_IDB_BEACON_KEYS, resetCrossTabSyncForTests } = await import('./crossTabSync');
+  const originalIndexedDb = (globalThis as { indexedDB?: unknown }).indexedDB;
+  const originalWindow = (globalThis as { window?: unknown }).window;
+  resetCrossTabSyncForTests('tab-r671-cache');
+
+  const historyStore = new Map<string, SaveHistoryPoint>();
+  const saveStore = new Map<string, Record<string, unknown>>();
+  const chronicleStore = new Map<string, Record<string, unknown>>();
+  let getAllCount = 0;
+
+  const makePoint = (idx: number, clubName = 'KVV Zelzate'): SaveHistoryPoint => ({
+    ...makeBatchPoint(idx),
+    clubName,
+  });
+  const p1 = makePoint(1);
+  const p2 = makePoint(2);
+  historyStore.set(p1.cacheKey, p1);
+  historyStore.set(p2.cacheKey, p2);
+
+  const storageListeners = new Set<(event: StorageEvent) => void>();
+  const localMap = new Map<string, string>();
+  (globalThis as { window?: unknown }).window = {
+    localStorage: {
+      getItem: (k: string) => localMap.get(k) ?? null,
+      setItem: (k: string, v: string) => localMap.set(k, v),
+      removeItem: (k: string) => localMap.delete(k),
+    },
+    addEventListener: (event: string, cb: (e: StorageEvent) => void) => {
+      if (event === 'storage') storageListeners.add(cb);
+    },
+    removeEventListener: (event: string, cb: (e: StorageEvent) => void) => {
+      if (event === 'storage') storageListeners.delete(cb);
+    },
+  };
+
+  const makeStore = (
+    name: string,
+    txCallbacks: { scheduleComplete: () => void },
+  ): Record<string, unknown> => {
+    const map =
+      name === SNAPSHOT_HISTORY_STORE
+        ? (historyStore as unknown as Map<string, Record<string, unknown>>)
+        : name === SAVE_CACHE_STORE
+          ? saveStore
+          : chronicleStore;
+    return {
+      indexNames: { contains: () => false },
+      getAll: () => {
+        if (name === SNAPSHOT_HISTORY_STORE) getAllCount += 1;
+        const req: Record<string, unknown> = {
+          result: Array.from(map.values()),
+          onsuccess: null as (() => void) | null,
+          onerror: null as (() => void) | null,
+        };
+        queueMicrotask(() => {
+          (req.onsuccess as (() => void) | null)?.();
+          txCallbacks.scheduleComplete();
+        });
+        return req;
+      },
+      put: (val: Record<string, unknown>, key?: string) => {
+        const k = key ?? String(val.cacheKey ?? val.id ?? val.key ?? '');
+        map.set(k, val);
+        txCallbacks.scheduleComplete();
+      },
+      delete: (key: string) => {
+        map.delete(key);
+        txCallbacks.scheduleComplete();
+      },
+      clear: () => {
+        map.clear();
+        txCallbacks.scheduleComplete();
+      },
+    };
+  };
+
+  (globalThis as { indexedDB?: unknown }).indexedDB = {
+    open: () => {
+      const dbObj = {
+        objectStoreNames: {
+          contains: (name: string) =>
+            name === SNAPSHOT_HISTORY_STORE ||
+            name === SAVE_CACHE_STORE ||
+            name === CHRONICLE_CHAPTERS_STORE,
+        },
+        close: () => {},
+        transaction: () => {
+          let scheduled = false;
+          const tx: Record<string, unknown> = {
+            oncomplete: null as (() => void) | null,
+            onerror: null as (() => void) | null,
+            onabort: null as (() => void) | null,
+            objectStore: (name: string) =>
+              makeStore(name, {
+                scheduleComplete: () => {
+                  if (scheduled) return;
+                  scheduled = true;
+                  queueMicrotask(() => {
+                    scheduled = false;
+                    (tx.oncomplete as (() => void) | null)?.();
+                  });
+                },
+              }),
+          };
+          return tx;
+        },
+      };
+      const req: Record<string, unknown> = {
+        result: dbObj,
+        onsuccess: null as (() => void) | null,
+        onerror: null as (() => void) | null,
+        onupgradeneeded: null as (() => void) | null,
+        onblocked: null as (() => void) | null,
+      };
+      queueMicrotask(() => (req.onsuccess as (() => void) | null)?.());
+      return req;
+    },
+  };
+
+  try {
+    invalidateSaveHistoryPointsCache();
+
+    // 1. Concurrent cold calls share a single IndexedDB getAll() and return independent shallow clones
+    const [a, b, c] = await Promise.all([
+      listSaveHistoryPoints(),
+      listSaveHistoryPoints(),
+      listSaveHistoryPoints(),
+    ]);
+    assert.equal(getAllCount, 1, 'Concurrent cold reads must share one IDB getAll()');
+    assert.equal(a.length, 2);
+    assert.equal(b.length, 2);
+    assert.equal(c.length, 2);
+    assert.notEqual(a, b, 'Each caller must receive a shallow clone');
+
+    // Mutating caller array must not corrupt the cached array
+    a.pop();
+    const warm = await listSaveHistoryPoints();
+    assert.equal(getAllCount, 1, 'Warm follow-up read must hit in-memory cache');
+    assert.equal(warm.length, 2, 'Caller mutation must not poison cache');
+
+    // 2. Writes invalidate the cache
+    const p3 = makePoint(3);
+    await putSaveHistoryPointsBatch([p3]);
+    const getAllAfterBatchWrite = getAllCount;
+    const afterBatch = await listSaveHistoryPoints();
+    assert.equal(
+      getAllCount,
+      getAllAfterBatchWrite + 1,
+      'putSaveHistoryPointsBatch must invalidate cache',
+    );
+    assert.equal(afterBatch.length, 3);
+
+    const p4 = makePoint(4);
+    const afterPutAndList = await putSaveHistoryPointAndList(p4);
+    assert.equal(afterPutAndList.length, 4);
+    const afterPutAndListFollowup = await listSaveHistoryPoints();
+    assert.equal(afterPutAndListFollowup.length, 4);
+    const getAllBeforeDelete = getAllCount;
+
+    await deleteSaveHistoryPoint(p4.cacheKey);
+    const afterDelete = await listSaveHistoryPoints();
+    assert.equal(getAllCount, getAllBeforeDelete + 1, 'deleteSaveHistoryPoint must invalidate');
+    assert.equal(afterDelete.length, 3);
+
+    await replaceSaveHistoryAndChronicleChapters([p1, p2], []);
+    const afterReplace = await listSaveHistoryPoints();
+    assert.equal(
+      getAllCount,
+      getAllBeforeDelete + 2,
+      'replaceSaveHistoryAndChronicleChapters must invalidate',
+    );
+    assert.equal(afterReplace.length, 2);
+
+    // 3. Cross-tab snapshotHistory beacon invalidates cache
+    const getAllBeforeCrossTab = getAllCount;
+    for (const listener of storageListeners) {
+      listener({
+        key: CROSS_TAB_IDB_BEACON_KEYS.snapshotHistory,
+        newValue: JSON.stringify({
+          storeId: 'snapshotHistory',
+          revision: 99,
+          sourceTabId: 'tab-remote-r671',
+          syncedAt: new Date().toISOString(),
+        }),
+      } as StorageEvent);
+    }
+    await listSaveHistoryPoints();
+    assert.equal(
+      getAllCount,
+      getAllBeforeCrossTab + 1,
+      'Cross-tab snapshotHistory event must invalidate cache',
+    );
+
+    // 4. clearSaveHistoryPoints and clearAllSaveCache invalidate cache
+    await clearSaveHistoryPoints();
+    assert.deepEqual(await listSaveHistoryPoints(), []);
+    historyStore.set(p1.cacheKey, p1);
+    await clearAllSaveCache();
+    assert.deepEqual(await listSaveHistoryPoints(), []);
+  } finally {
+    invalidateSaveHistoryPointsCache();
+    resetCrossTabSyncForTests();
+    if (originalIndexedDb === undefined) {
+      delete (globalThis as { indexedDB?: unknown }).indexedDB;
+    } else {
+      (globalThis as { indexedDB?: unknown }).indexedDB = originalIndexedDb;
+    }
+    if (originalWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = originalWindow;
+    }
+  }
+});
+
+test('R671: listLatestSaveHistoryPoints walks by_captured_at in reverse, stops at limit without getAll, and falls back when index is absent', async () => {
+  const originalIndexedDb = (globalThis as { indexedDB?: unknown }).indexedDB;
+
+  const makePoint = (idx: number, clubName: string, capturedAt: string): SaveHistoryPoint => ({
+    ...makeBatchPoint(idx),
+    clubName,
+    capturedAt,
+  });
+
+  const seeded: SaveHistoryPoint[] = [
+    makePoint(1, 'KVV Zelzate', '2026-01-01T10:00:00.000Z'),
+    makePoint(2, 'KVV Zelzate', '2026-02-01T10:00:00.000Z'),
+    makePoint(3, 'Other FC', '2026-03-01T10:00:00.000Z'),
+    makePoint(4, 'KVV Zelzate', '2026-04-01T10:00:00.000Z'),
+    makePoint(5, 'Other FC', '2026-05-01T10:00:00.000Z'),
+    makePoint(6, 'KVV Zelzate', '2026-06-01T10:00:00.000Z'),
+  ];
+
+  let getAllCount = 0;
+  let indexCursorSteps = 0;
+  let indexCursorDirections: Array<string | undefined> = [];
+  let hasIndex = true;
+
+  const installMock = () => {
+    const map = new Map<string, SaveHistoryPoint>(seeded.map((p) => [p.cacheKey, p]));
+    (globalThis as { indexedDB?: unknown }).indexedDB = {
+      open: () => {
+        const dbObj = {
+          objectStoreNames: { contains: (name: string) => name === SNAPSHOT_HISTORY_STORE },
+          close: () => {},
+          transaction: () => ({
+            objectStore: () => ({
+              indexNames: {
+                contains: (idxName: string) =>
+                  hasIndex && idxName === SNAPSHOT_HISTORY_CAPTURED_AT_INDEX,
+              },
+              index: () => ({
+                openCursor: (_range: unknown, direction?: string) => {
+                  indexCursorDirections.push(direction);
+                  const sorted = Array.from(map.values()).sort((a, b) =>
+                    direction === 'prev'
+                      ? b.capturedAt.localeCompare(a.capturedAt)
+                      : a.capturedAt.localeCompare(b.capturedAt),
+                  );
+                  let i = 0;
+                  const req: Record<string, unknown> = {
+                    result: null,
+                    onsuccess: null as (() => void) | null,
+                    onerror: null as (() => void) | null,
+                  };
+                  const step = () => {
+                    if (i < sorted.length) {
+                      const val = sorted[i++];
+                      indexCursorSteps += 1;
+                      req.result = {
+                        value: val,
+                        continue: () => queueMicrotask(step),
+                      };
+                    } else {
+                      req.result = null;
+                    }
+                    (req.onsuccess as (() => void) | null)?.();
+                  };
+                  queueMicrotask(step);
+                  return req;
+                },
+              }),
+              getAll: () => {
+                getAllCount += 1;
+                const req: Record<string, unknown> = {
+                  result: Array.from(map.values()),
+                  onsuccess: null as (() => void) | null,
+                  onerror: null as (() => void) | null,
+                };
+                queueMicrotask(() => (req.onsuccess as (() => void) | null)?.());
+                return req;
+              },
+            }),
+          }),
+        };
+        const openReq: Record<string, unknown> = {
+          result: dbObj,
+          onsuccess: null as (() => void) | null,
+          onerror: null as (() => void) | null,
+          onupgradeneeded: null as (() => void) | null,
+          onblocked: null as (() => void) | null,
+        };
+        queueMicrotask(() => (openReq.onsuccess as (() => void) | null)?.());
+        return openReq;
+      },
+    };
+  };
+
+  try {
+    installMock();
+    invalidateSaveHistoryPointsCache();
+
+    // 1. Reverse cursor stops as soon as 2 matches for KVV Zelzate are collected (steps through #6, #5, #4 = 3 steps, never reads #3/#2/#1)
+    const latestTwoZelzate = await listLatestSaveHistoryPoints(2, 'kvv zelzate');
+    assert.equal(getAllCount, 0, 'Cold latest-N read must not call getAll() when index exists');
+    assert.deepEqual(indexCursorDirections, ['prev']);
+    assert.equal(indexCursorSteps, 3, 'Reverse cursor must stop immediately after 2 club matches');
+    assert.deepEqual(
+      latestTwoZelzate.map((p) => p.capturedAt),
+      ['2026-06-01T10:00:00.000Z', '2026-04-01T10:00:00.000Z'],
+    );
+
+    // 2. When limit <= 0 returns empty without touching IDB
+    assert.deepEqual(await listLatestSaveHistoryPoints(0), []);
+    assert.equal(indexCursorSteps, 3);
+
+    // 3. When by_captured_at index is missing, falls back cleanly to listSaveHistoryPoints()
+    hasIndex = false;
+    invalidateSaveHistoryPointsCache();
+    const fallbackTwo = await listLatestSaveHistoryPoints(2, 'Other FC');
+    assert.equal(getAllCount, 1, 'Missing index must fall back to listSaveHistoryPoints()');
+    assert.deepEqual(
+      fallbackTwo.map((p) => p.capturedAt),
+      ['2026-05-01T10:00:00.000Z', '2026-03-01T10:00:00.000Z'],
+    );
+
+    // 4. Subsequent call while cache is warm serves from memory without any IDB access
+    const warmTwo = await listLatestSaveHistoryPoints(2, 'KVV Zelzate');
+    assert.equal(getAllCount, 1, 'Warm cache must avoid additional IDB reads');
+    assert.deepEqual(
+      warmTwo.map((p) => p.capturedAt),
+      ['2026-06-01T10:00:00.000Z', '2026-04-01T10:00:00.000Z'],
+    );
+  } finally {
+    invalidateSaveHistoryPointsCache();
+    if (originalIndexedDb === undefined) {
+      delete (globalThis as { indexedDB?: unknown }).indexedDB;
+    } else {
+      (globalThis as { indexedDB?: unknown }).indexedDB = originalIndexedDb;
     }
   }
 });

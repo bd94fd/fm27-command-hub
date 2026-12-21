@@ -602,3 +602,88 @@ test('R615: estimateTargetBid returns unavailable estimate for Infinity transfer
   assert.equal(nonFiniteClauseBid.askingRangeLabel, null);
   assert.match(nonFiniteClauseBid.basisNote, /Deterministic estimate unavailable/);
 });
+
+test('R671: attachBidRealismToShortlistAudit caches summaries and per-item enrichments with full context invalidation', () => {
+  const squad = makeComponentSquad();
+  const audit = buildSquadTransferAudit(squad, '2026-08-01', {
+    balanceNum: 50_000_000,
+    transferBudgetRemaining: 20_000_000,
+    wageBudgetWeekly: 1_500_000,
+    wagePayrollWeekly: 1_000_000,
+  });
+
+  const targetA = makeTarget({
+    uid: 9801,
+    name: 'Realism Target Alpha',
+    transferValue: 4_000_000,
+    contractExpiryMonths: 24,
+  });
+  const targetB = makeTarget({
+    uid: 9802,
+    name: 'Realism Target Beta',
+    transferValue: 6_000_000,
+    contractExpiryMonths: 18,
+  });
+
+  const baseSummary = evaluateInGameShortlist({
+    shortlistTargets: [targetA, targetB],
+    squadPlayers: squad,
+    audit,
+    transferBudgetRemaining: 20_000_000,
+  });
+
+  const baseOpts = {
+    audit,
+    transferBudgetRemaining: 20_000_000,
+    managedClubReputation: 7500,
+    managedClubCountry: 'England',
+    gameDateIso: '2026-08-01',
+  };
+
+  // 1. Identical summary + context returns exact same enriched ShortlistAuditSummary reference
+  const enriched1 = attachBidRealismToShortlistAudit(baseSummary, baseOpts);
+  const enriched2 = attachBidRealismToShortlistAudit(baseSummary, { ...baseOpts });
+  assert.equal(enriched2, enriched1, 'Repeated identical call must hit summary WeakMap cache');
+
+  // 2. Single-target quote edit recomputes only edited targetA while reusing enriched targetB reference
+  const editedTargetA = { ...targetA, transferValue: 2_500_000 };
+  const editedBaseSummary = evaluateInGameShortlist({
+    shortlistTargets: [editedTargetA, targetB],
+    squadPlayers: squad,
+    audit,
+    transferBudgetRemaining: 20_000_000,
+  });
+  const enrichedAfterEdit = attachBidRealismToShortlistAudit(editedBaseSummary, baseOpts);
+  const itemA1 = enriched1.items.find((i) => i.target.uid === 9801);
+  const itemB1 = enriched1.items.find((i) => i.target.uid === 9802);
+  const itemA2 = enrichedAfterEdit.items.find((i) => i.target.uid === 9801);
+  const itemB2 = enrichedAfterEdit.items.find((i) => i.target.uid === 9802);
+  assert.ok(itemA1 && itemB1 && itemA2 && itemB2);
+  assert.equal(itemB2, itemB1, 'Unedited targetB must reuse exact enriched ShortlistTargetAdvice');
+  assert.notEqual(itemA2, itemA1, 'Edited targetA must recompute bid realism');
+
+  // 3. Context changes (budget, reputation, country, gameDateIso) invalidate cache
+  const diffBudget = attachBidRealismToShortlistAudit(baseSummary, {
+    ...baseOpts,
+    transferBudgetRemaining: 1_000_000,
+  });
+  assert.notEqual(diffBudget, enriched1);
+
+  const diffRep = attachBidRealismToShortlistAudit(baseSummary, {
+    ...baseOpts,
+    managedClubReputation: 5000,
+  });
+  assert.notEqual(diffRep, enriched1);
+
+  const diffCountry = attachBidRealismToShortlistAudit(baseSummary, {
+    ...baseOpts,
+    managedClubCountry: 'Spain',
+  });
+  assert.notEqual(diffCountry, enriched1);
+
+  const diffDate = attachBidRealismToShortlistAudit(baseSummary, {
+    ...baseOpts,
+    gameDateIso: '2027-01-15',
+  });
+  assert.notEqual(diffDate, enriched1);
+});

@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import React, { useState } from 'react';
 import {
+  act,
   createComponentTestHarness,
   fireEvent,
   render,
@@ -470,6 +471,10 @@ describe('R602: ShortlistView Worth Another Try banner & SaveSnapshotDiffPanel R
     );
 
     await findByText('Journey briefing ready');
+    await act(async () => {
+      harness.animationFrame.flush();
+      await harness.flushMicrotasks(4);
+    });
     assert.ok(getByText('Reopened Targets (1)'));
     assert.ok(getByText(/Tomas Araujo/));
     assert.ok(getByText('Now Free Agent'));
@@ -580,6 +585,10 @@ describe('R602: ShortlistView Worth Another Try banner & SaveSnapshotDiffPanel R
       );
 
       await findByText('Journey briefing ready');
+      await act(async () => {
+        harness.animationFrame.flush();
+        await harness.flushMicrotasks(4);
+      });
 
       // Re-render with same snapshot pair should not duplicate journey_reopened_targets_shown
       rerender(

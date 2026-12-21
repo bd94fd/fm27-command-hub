@@ -710,4 +710,104 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
       resetUsageSignalStateForTests();
     }
   });
+
+  test('R671: reopenedTargetsReport is deferred post-paint, skips progression archive when quotes are empty, and renders callout once scheduled', async () => {
+    const { WorkspaceSessionProvider } = await import('../context/WorkspaceSessionContext');
+    const [older, newer] = makeComponentSaveHistoryPoints();
+    restoreIdb = installInMemoryIndexedDb([newer, older]);
+
+    const backing = new Map<string, string>();
+    let progressionArchiveGets = 0;
+    const spiedStorage = {
+      getItem: (key: string) => {
+        if (key.includes('progression_archive')) {
+          progressionArchiveGets += 1;
+        }
+        return backing.get(key) ?? null;
+      },
+      setItem: (key: string, value: string) => {
+        backing.set(key, String(value));
+      },
+      removeItem: (key: string) => {
+        backing.delete(key);
+      },
+    };
+
+    // 1. With no shortlist agent quotes, post-paint effect bails out before reading progression archive
+    const { unmount } = render(
+      <WorkspaceSessionProvider
+        isDemoMode={false}
+        clubKey="test-club"
+        sessionResetNonce={0}
+        storage={spiedStorage}
+      >
+        <CurrencyProvider currencySymbol="£">
+          <SaveSnapshotDiffPanel refreshToken="r671-empty-quotes" />
+        </CurrencyProvider>
+      </WorkspaceSessionProvider>,
+    );
+
+    await screen.findByLabelText('Baseline snapshot');
+    await act(async () => {
+      harness.animationFrame.flush();
+      await harness.flushMicrotasks(4);
+    });
+    assert.equal(
+      progressionArchiveGets,
+      0,
+      'Empty shortlist agent quotes must skip loadProgressionArchive entirely',
+    );
+    unmount();
+
+    // 2. When a dismissed agent quote exists, initial render defers reopenedTargetsReport until post-paint
+    const { writeShortlistAgentQuotes } = await import('../utils/shortlistAgentQuotesSchema');
+    writeShortlistAgentQuotes(
+      {
+        '101': {
+          targetUid: 101,
+          interest: 'not_interested',
+          dismissReason: 'too_expensive',
+          quotedFee: 100_000,
+          quotedWagePw: 5_000,
+          dealType: 'permanent',
+          notes: 'Too expensive last window',
+          updatedAt: '2026-01-01T00:00:00Z',
+        },
+      },
+      spiedStorage,
+    );
+
+    render(
+      <WorkspaceSessionProvider
+        isDemoMode={false}
+        clubKey="test-club"
+        sessionResetNonce={0}
+        storage={spiedStorage}
+      >
+        <CurrencyProvider currencySymbol="£">
+          <SaveSnapshotDiffPanel refreshToken="r671-deferred-quotes" />
+        </CurrencyProvider>
+      </WorkspaceSessionProvider>,
+    );
+
+    await screen.findByLabelText('Baseline snapshot');
+    assert.equal(
+      progressionArchiveGets,
+      0,
+      'loadProgressionArchive must not run synchronously before post-paint frame fires',
+    );
+    assert.ok(
+      harness.animationFrame.pendingCount() > 0,
+      'Expected post-paint requestAnimationFrame callback',
+    );
+
+    await act(async () => {
+      harness.animationFrame.flush();
+      await harness.flushMicrotasks(4);
+    });
+    assert.ok(
+      progressionArchiveGets >= 1,
+      'loadProgressionArchive should run once the post-paint frame executes',
+    );
+  });
 });

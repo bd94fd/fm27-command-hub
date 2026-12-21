@@ -158,6 +158,7 @@ export async function persistSnapshotWithFeedback(
 export interface ColdStartJourneyLoadDeps {
   loadModules?: () => Promise<{
     listSaveHistoryPoints: () => Promise<SaveHistoryPoint[]>;
+    listLatestSaveHistoryPoints?: (limit: number, clubName?: string) => Promise<SaveHistoryPoint[]>;
     buildDeepJourneyReport: typeof import('../services/saveCache').buildDeepJourneyReport;
     selectJourneyPair: typeof import('../utils/saveJourneyTimeline').selectJourneyPair;
   }>;
@@ -169,8 +170,12 @@ export interface ColdStartJourneyLoadDeps {
 
 const loadJourneyModules = () =>
   Promise.all([import('../services/saveCache'), import('../utils/saveJourneyTimeline')]).then(
-    ([{ listSaveHistoryPoints, buildDeepJourneyReport }, { selectJourneyPair }]) => ({
+    ([
+      { listSaveHistoryPoints, listLatestSaveHistoryPoints, buildDeepJourneyReport },
+      { selectJourneyPair },
+    ]) => ({
       listSaveHistoryPoints,
+      listLatestSaveHistoryPoints,
       buildDeepJourneyReport,
       selectJourneyPair,
     }),
@@ -183,14 +188,24 @@ const resolveJourneyReport = (
 ): Promise<DeepJourneyReport | null | undefined> =>
   Promise.resolve()
     .then(() => loadModules())
-    .then(({ listSaveHistoryPoints, buildDeepJourneyReport, selectJourneyPair }) =>
-      listSaveHistoryPoints().then((items: SaveHistoryPoint[]) => {
-        if (isCancelled()) return undefined;
-        const pair = selectJourneyPair(items);
-        return pair
-          ? (buildDeepJourneyReport(pair.previous, pair.latest, pair.sameClub, matches) ?? null)
-          : null;
-      }),
+    .then(
+      ({
+        listSaveHistoryPoints,
+        listLatestSaveHistoryPoints,
+        buildDeepJourneyReport,
+        selectJourneyPair,
+      }) => {
+        const readSnapshots = listLatestSaveHistoryPoints
+          ? listLatestSaveHistoryPoints(2)
+          : listSaveHistoryPoints();
+        return readSnapshots.then((items: SaveHistoryPoint[]) => {
+          if (isCancelled()) return undefined;
+          const pair = selectJourneyPair(items);
+          return pair
+            ? (buildDeepJourneyReport(pair.previous, pair.latest, pair.sameClub, matches) ?? null)
+            : null;
+        });
+      },
     );
 
 export function loadColdStartJourneyReport({
@@ -589,12 +604,6 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
           return;
         }
         if (settlePending(hasPersistedContent(activeSnapshot))?.action === 'clear') return;
-        if (isColdStartStale()) return;
-        void loadColdStartJourneyReport({
-          isCancelled: isColdStartStale,
-          matches: activeSnapshot?.matches ?? [],
-          onJourneyReport: (report) => callbacksRef.current.onJourneyReport(report),
-        });
       })
       .catch((err) => {
         if (!effectActive || isColdStartStale()) return;

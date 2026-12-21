@@ -431,6 +431,53 @@ export function evaluateSigningWillingness(
   };
 }
 
+const MAX_BID_REALISM_CACHE_ENTRIES = 4;
+
+interface BidRealismItemCacheEntry {
+  readonly contextKey: string;
+  readonly value: ShortlistTargetAdvice;
+}
+
+interface BidRealismSummaryCacheEntry {
+  readonly contextKey: string;
+  readonly value: ShortlistAuditSummary;
+}
+
+const BID_REALISM_ITEM_CACHE = new WeakMap<ShortlistTargetAdvice, BidRealismItemCacheEntry[]>();
+const BID_REALISM_SUMMARY_CACHE = new WeakMap<
+  ShortlistAuditSummary,
+  BidRealismSummaryCacheEntry[]
+>();
+
+function getCachedBidRealismEntry<K extends object, V>(
+  cache: WeakMap<K, Array<{ readonly contextKey: string; readonly value: V }>>,
+  key: K,
+  contextKey: string,
+): V | undefined {
+  const entries = cache.get(key);
+  if (!entries) return undefined;
+  for (let i = 0; i < entries.length; i++) {
+    if (entries[i].contextKey === contextKey) return entries[i].value;
+  }
+  return undefined;
+}
+
+function setCachedBidRealismEntry<K extends object, V>(
+  cache: WeakMap<K, Array<{ readonly contextKey: string; readonly value: V }>>,
+  key: K,
+  contextKey: string,
+  value: V,
+): void {
+  let entries = cache.get(key);
+  if (!entries) {
+    entries = [];
+    cache.set(key, entries);
+  } else if (entries.length >= MAX_BID_REALISM_CACHE_ENTRIES) {
+    entries.shift();
+  }
+  entries.push({ contextKey, value });
+}
+
 export function attachBidRealismToShortlistAudit(
   summary: ShortlistAuditSummary,
   options: {
@@ -460,8 +507,20 @@ export function attachBidRealismToShortlistAudit(
         ? 0
         : Math.max(0, Math.round((audit.clubProfile.balanceNum ?? 0) * 0.25));
 
+  const contextKey = `${currencySymbol}|${availableTransferCash}|${audit.clubProfile.isInDebt ? 1 : 0}|${managedClubReputation ?? ''}|${managedClubCountry ?? ''}|${gameDateIso ?? ''}`;
+  const cachedSummary = getCachedBidRealismEntry(BID_REALISM_SUMMARY_CACHE, summary, contextKey);
+  if (cachedSummary) {
+    return cachedSummary;
+  }
+
   const enrichedMap = new Map<ShortlistTargetAdvice, ShortlistTargetAdvice>();
   const items = summary.items.map((item) => {
+    const cachedItem = getCachedBidRealismEntry(BID_REALISM_ITEM_CACHE, item, contextKey);
+    if (cachedItem) {
+      enrichedMap.set(item, cachedItem);
+      return cachedItem;
+    }
+
     const bidEstimate = estimateTargetBid(item.target, {
       currencySymbol,
       availableTransferCash,
@@ -503,6 +562,7 @@ export function attachBidRealismToShortlistAudit(
       willingness,
       dealStructureAdvice,
     };
+    setCachedBidRealismEntry(BID_REALISM_ITEM_CACHE, item, contextKey, enriched);
     enrichedMap.set(item, enriched);
     return enriched;
   });
@@ -522,7 +582,7 @@ export function attachBidRealismToShortlistAudit(
     byBucketCode[bucket] = remap(list);
   }
 
-  return {
+  const enrichedSummary: ShortlistAuditSummary = {
     ...summary,
     items,
     directUpgrades: remap(summary.directUpgrades),
@@ -535,6 +595,8 @@ export function attachBidRealismToShortlistAudit(
     byBucketCode,
     loanViableTargets: remap(summary.loanViableTargets),
   };
+  setCachedBidRealismEntry(BID_REALISM_SUMMARY_CACHE, summary, contextKey, enrichedSummary);
+  return enrichedSummary;
 }
 
 export function evaluateShortlistWithBidRealism(

@@ -1877,3 +1877,73 @@ test('R659: buildSquadTransferAudit and classifySquadTier never misclassify NaN,
   assert.ok(surplusVet);
   assert.doesNotMatch(surplusVet.headline, /Zero Age Backup|Null Age Star|NaN Age Expiring/);
 });
+
+test('R671: buildSquadTransferAudit memoizes by players reference + scalar/ref inputs with bounded 4-entry eviction', () => {
+  const squad: PlayerRecord[] = [
+    makePlayer({ id: 'gk-1', name: 'Memo GK', position: 'GK', wagePw: 400 }),
+    makePlayer({ id: 'cm-1', name: 'Memo CM', position: 'M (C)', wagePw: 500 }),
+    makePlayer({ id: 'st-1', name: 'Memo ST', position: 'ST (C)', wagePw: 600 }),
+  ];
+
+  const financesA = {
+    balanceNum: 500_000,
+    wagePayrollWeekly: 1_500,
+    wageBudgetWeekly: 4_000,
+    transferBudgetRemaining: 250_000,
+    currencySymbol: '£' as const,
+  };
+
+  // Identical inputs (even with a freshly cloned finances object) return exact same reference
+  const audit1 = buildSquadTransferAudit(squad, '15/09/2027', financesA);
+  const audit1Repeat = buildSquadTransferAudit(squad, '15/09/2027', { ...financesA });
+  assert.equal(audit1Repeat, audit1, 'Identical inputs must hit the WeakMap memo cache');
+
+  // Changing saveDate returns a new reference
+  const auditDate2 = buildSquadTransferAudit(squad, '15/10/2027', financesA);
+  assert.notEqual(auditDate2, audit1);
+
+  // Changing finances returns a new reference with updated clubProfile
+  const auditRich = buildSquadTransferAudit(squad, '15/09/2027', {
+    ...financesA,
+    balanceNum: 2_500_000,
+  });
+  assert.notEqual(auditRich, audit1);
+  assert.equal(auditRich.clubProfile.balanceNum, 2_500_000);
+
+  // Changing divisionBenchmarks or leagueContext returns a new reference
+  const bench: DivisionBenchmarks = {
+    competitionName: 'Test League',
+    scope: 'club_and_division',
+    clubCount: 16,
+    byPositionGroup: {
+      GK: { sampleSize: 16, medianWeeklyWage: 400, medianAttributes: { reflexes: 12 } },
+      DEF: { sampleSize: 48, medianWeeklyWage: 450, medianAttributes: { tackling: 12 } },
+      MID: { sampleSize: 48, medianWeeklyWage: 500, medianAttributes: { passing: 12 } },
+      FWD: { sampleSize: 32, medianWeeklyWage: 550, medianAttributes: { finishing: 12 } },
+    },
+  };
+  const auditWithBench = buildSquadTransferAudit(squad, '15/09/2027', financesA, bench);
+  assert.notEqual(auditWithBench, audit1);
+  assert.equal(
+    buildSquadTransferAudit(squad, '15/09/2027', financesA, bench),
+    auditWithBench,
+    'Same divisionBenchmarks reference must hit cache',
+  );
+
+  // Bounded 4-entry eviction: inserting a 5th distinct variant evicts the oldest (audit1)
+  const auditWithLeague = buildSquadTransferAudit(squad, '15/09/2027', financesA, undefined, {
+    competitionName: 'Premier League',
+    totalClubs: 20,
+    leaguePosition: 4,
+    points: 35,
+    played: 16,
+  });
+  assert.notEqual(auditWithLeague, audit1);
+  const audit1AfterEviction = buildSquadTransferAudit(squad, '15/09/2027', financesA);
+  assert.notEqual(
+    audit1AfterEviction,
+    audit1,
+    'Oldest entry must be evicted once cache exceeds 4 entries per players array',
+  );
+  assert.deepEqual(audit1AfterEviction.clubProfile, audit1.clubProfile);
+});

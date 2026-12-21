@@ -22,6 +22,7 @@ import {
   MAX_SNAPSHOT_POINTS,
   clearSaveHistoryPoints,
   deleteSaveHistoryPoint,
+  listLatestSaveHistoryPoints,
   listSaveHistoryPoints,
   putSaveHistoryPoint,
   type SaveHistoryPoint,
@@ -33,6 +34,7 @@ export type SnapshotHistoryStorageSession = DemoStorageSession;
 
 export interface SnapshotHistoryStorageAdapter {
   listSaveHistoryPoints: () => Promise<SaveHistoryPoint[]>;
+  listLatestSaveHistoryPoints: (limit: number, clubName?: string) => Promise<SaveHistoryPoint[]>;
   putSaveHistoryPoint: (point: SaveHistoryPoint) => Promise<boolean>;
   deleteSaveHistoryPoint: (cacheKey: string) => Promise<boolean>;
   clearSaveHistoryPoints: () => Promise<boolean>;
@@ -71,6 +73,7 @@ export function createSnapshotHistoryStorageAdapter(
   if (!session.isDemoMode) {
     return {
       listSaveHistoryPoints,
+      listLatestSaveHistoryPoints,
       putSaveHistoryPoint,
       deleteSaveHistoryPoint,
       clearSaveHistoryPoints,
@@ -86,6 +89,20 @@ export function createSnapshotHistoryStorageAdapter(
   return {
     listSaveHistoryPoints: async (): Promise<SaveHistoryPoint[]> =>
       readDemoSnapshots(demoStorage, storageKey),
+
+    listLatestSaveHistoryPoints: async (
+      limit: number,
+      clubName?: string,
+    ): Promise<SaveHistoryPoint[]> => {
+      const normalizedLimit = Math.max(0, Math.floor(limit));
+      if (normalizedLimit === 0) return [];
+      const snapshots = readDemoSnapshots(demoStorage, storageKey);
+      const clubFilter = typeof clubName === 'string' ? clubName.trim().toLowerCase() : '';
+      const matched = clubFilter
+        ? snapshots.filter((item) => (item.clubName || '').trim().toLowerCase() === clubFilter)
+        : snapshots;
+      return matched.slice(0, normalizedLimit);
+    },
 
     putSaveHistoryPoint: async (point: SaveHistoryPoint): Promise<boolean> => {
       const existing = readDemoSnapshots(demoStorage, storageKey);
