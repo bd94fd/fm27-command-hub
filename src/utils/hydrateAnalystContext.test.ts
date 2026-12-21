@@ -674,3 +674,35 @@ test('R607: buildAnalystSaveContext prints Cashflow Positive for 999 runway sent
   assert.ok(finiteRunwayPrompt.includes('8 months remaining'));
   assert.equal(finiteRunwayPrompt.includes('Cashflow Positive'), false);
 });
+
+test('R664: buildAnalystSaveContext handles undefined upcomingFixtures, playedMatches, activeInjuries, mentoring, players, and meta without throwing', () => {
+  const partialDecoded = {
+    upcomingFixtures: undefined,
+    playedMatches: undefined,
+    activeInjuries: undefined,
+    mentoring: undefined,
+    players: undefined,
+    meta: undefined,
+  } as unknown as DecodedFmSavePayload;
+
+  const out = buildAnalystSaveContext({
+    decoded: partialDecoded,
+    saveDateLabel: '15/10/2027',
+    nextFixtureLabel: '--',
+    leagueStandingLabel: '',
+    wageComplianceLabel: '',
+    balanceLabel: '£250,000',
+    financialRunway: null,
+    changedPlayers: [],
+    removedPlayers: [],
+    newlyAddedCount: 0,
+    recruitmentTargets: [],
+    suspensions: [],
+    currencySymbol: '£',
+  });
+
+  assert.equal(typeof out, 'string');
+  assert.ok(out.includes('Managed Club: Managed Club (Manager: Human Manager)'));
+  assert.ok(out.includes('No active injuries reported in save.'));
+  assert.ok(out.includes('No mentoring groups returned by reader.'));
+});

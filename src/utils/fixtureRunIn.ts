@@ -330,7 +330,9 @@ export interface ManagedXiOutfieldAttributeGroups {
 export function computeManagedXiOutfieldProfile(
   xiPlayers: ReadonlyArray<PlayerRecord>,
 ): ManagedXiOutfieldAttributeGroups | null {
-  const outfield = xiPlayers.filter((p) => !(p.position || '').toUpperCase().includes('GK'));
+  const outfield = xiPlayers.filter(
+    (p) => Boolean(p?.attributes) && !(p.position || '').toUpperCase().includes('GK'),
+  );
   if (outfield.length === 0) return null;
 
   const avgGroup = (getter: (p: PlayerRecord) => Array<number | undefined>): number | null => {

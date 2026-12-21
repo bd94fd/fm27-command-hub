@@ -268,6 +268,7 @@ export function buildClubGovernanceState(
   const playerPromiseAudits: PlayerPromiseAudit[] = [];
 
   for (const p of players) {
+    if (p.onTrial === true) continue;
     const promised = (p.contractDetails?.promisedPlayingTime || '').trim();
     if (
       !promised ||

@@ -1247,3 +1247,56 @@ test('R557: evaluateTargetCharacter treats unencoded 0 determination as neutral 
   assert.equal(highDetEval.modifier, 1.5);
   assert.deepEqual(highDetEval.positiveSignals, ['Det 16/20']);
 });
+
+test('R664: shortlistAdviceEngine guards missing/zero current club wages and never prints £0/wk in budgetSummary', () => {
+  const squad = [
+    makeSquadPlayer({ id: 'gk-1', name: 'Starter GK', position: 'GK', wagePw: 500 }),
+    makeSquadPlayer({ id: 'mc-1', name: 'Starter CM', position: 'MC', wagePw: 500 }),
+  ];
+  const audit = buildSquadTransferAudit(squad, '20/06/2027', {
+    balanceNum: 500_000,
+    wagePayrollWeekly: 1000,
+    wageBudgetWeekly: 5000,
+  });
+
+  const result = evaluateInGameShortlist({
+    shortlistTargets: [
+      makeShortlistTarget({
+        uid: 9601,
+        name: 'PreContract Unlisted Wage',
+        primaryPosition: 'MC',
+        isFreeAgent: false,
+        contractExpiryMonths: 3,
+        expires: '30/09/2027',
+        transferValue: 100_000,
+        transferValueState: 'ok',
+        currentWagePw: 0,
+        demandedWageEur: 0,
+      }),
+      makeShortlistTarget({
+        uid: 9602,
+        name: 'CashFee Unlisted Wage',
+        primaryPosition: 'MC',
+        isFreeAgent: false,
+        contractExpiryMonths: 24,
+        expires: '30/06/2029',
+        transferValue: 50_000,
+        transferValueState: 'ok',
+        currentWagePw: undefined,
+        demandedWageEur: undefined,
+      }),
+    ],
+    squadPlayers: squad,
+    audit,
+    transferBudgetRemaining: 200_000,
+  });
+
+  for (const item of result.items) {
+    assert.equal(
+      item.budget.budgetSummary.includes('£0/wk'),
+      false,
+      `Must not fabricate £0/wk for ${item.target.name}: ${item.budget.budgetSummary}`,
+    );
+    assert.match(item.budget.budgetSummary, /wage unlisted/i);
+  }
+});

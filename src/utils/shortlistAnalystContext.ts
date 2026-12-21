@@ -311,10 +311,9 @@ function isTargetExcludedByAgentQuote(
   item: ShortlistTargetAdvice,
   agentQuotes?: ShortlistAgentQuoteMap,
 ): boolean {
-  if (!agentQuotes) return false;
-  const quote = getAgentQuoteForTarget(agentQuotes, item.target.uid);
+  const quote = agentQuotes ? getAgentQuoteForTarget(agentQuotes, item.target.uid) : null;
   const reason = getShortlistUnavailableReason(item.target, quote);
-  return reason === 'not_interested' || reason === 'dismissed';
+  return reason === 'not_interested' || reason === 'dismissed' || reason === 'not_for_sale';
 }
 
 export function buildShortlistAnalystBlock(input: {

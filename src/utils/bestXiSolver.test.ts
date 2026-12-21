@@ -1333,3 +1333,109 @@ test('R613: solveBestXi treats all-1 positionRatings identically to omitted posi
     })),
   );
 });
+
+test('R664: applyCustomSlotOverrides enforces unique starters, excludes injured/suspended/trialist players, and recomputes combinedFitPct and averageFitPct', async () => {
+  const { applyCustomSlotOverrides } = await import('./bestXiSolver.ts');
+  const squad = buildFullSquad();
+  const injuredSt = makePlayer('inj-st', 'Injured Striker', 'ST (C)', {
+    status: 'Injured',
+    ability: 4.5,
+  });
+  const suspendedSt = makePlayer('sus-st', 'Suspended Striker', 'ST (C)', {
+    uid: 888,
+    ability: 4.5,
+  });
+  const trialistSt = makePlayer('tri-st', 'Trialist Striker', 'ST (C)', {
+    onTrial: true,
+    ability: 4.5,
+  });
+  const benchCb = makePlayer('bench-cb', 'Bench Defender', 'D (C)', {
+    ability: 2.5,
+    positionRatings: { DC: 18, ST: 2 },
+  });
+  const allPlayers = [...squad, injuredSt, suspendedSt, trialistSt, benchCb];
+  const suspensions = [
+    {
+      playerUid: 888,
+      playerName: 'Suspended Striker',
+      competitionName: 'League',
+      matchesRemaining: 1,
+      scope: 'all' as const,
+      reason: 'Red Card',
+    },
+  ];
+
+  const baseXi = solveBestXi(allPlayers, {
+    shape: '4-3-3 DM Wide',
+    excludeInjured: true,
+    excludeSuspended: true,
+    activeSuspensions: suspensions,
+    nextCompetitionName: 'League',
+  });
+
+  // 1. Ineligible overrides (injured, suspended, trialist) are rejected
+  const rejectedXi = applyCustomSlotOverrides(baseXi, allPlayers, {
+    customSlots: [
+      { slotId: 'ST', playerId: injuredSt.id },
+      { slotId: 'AMR', playerId: suspendedSt.id },
+      { slotId: 'AML', playerId: trialistSt.id },
+    ],
+    activeSuspensions: suspensions,
+    nextCompetitionName: 'League',
+  });
+  const rejectedIds = rejectedXi.startingXI.map((s) => s.player?.id);
+  assert.equal(rejectedIds.includes(injuredSt.id), false);
+  assert.equal(rejectedIds.includes(suspendedSt.id), false);
+  assert.equal(rejectedIds.includes(trialistSt.id), false);
+
+  // 2. Moving an existing starter (GK) into ST deduplicates starters and recomputes combinedFitPct + averageFitPct
+  const gkSlot = baseXi.startingXI.find((s) => s.slotId === 'GK');
+  const stSlotBefore = baseXi.startingXI.find((s) => s.slotId === 'ST');
+  assert.ok(gkSlot?.player && stSlotBefore?.player);
+
+  const movedXi = applyCustomSlotOverrides(baseXi, allPlayers, {
+    customSlots: [
+      { slotId: 'ST', playerId: benchCb.id },
+      // Duplicate override targeting benchCb in a second slot must be ignored
+      { slotId: 'AMR', playerId: benchCb.id },
+    ],
+    activeSuspensions: suspensions,
+    nextCompetitionName: 'League',
+  });
+  const movedIds = movedXi.startingXI.map((s) => s.player?.id).filter(Boolean);
+  assert.equal(
+    new Set(movedIds).size,
+    movedIds.length,
+    'Starting XI must never contain duplicates',
+  );
+  const stSlotAfter = movedXi.startingXI.find((s) => s.slotId === 'ST');
+  assert.equal(stSlotAfter?.player?.id, benchCb.id);
+  assert.ok(
+    stSlotAfter!.combinedFitPct < stSlotBefore.combinedFitPct,
+    `Expected out-of-position CB at ST (${stSlotAfter!.combinedFitPct}) < natural ST (${stSlotBefore.combinedFitPct})`,
+  );
+  const expectedAvg = Math.round(
+    movedXi.startingXI.reduce((sum, s) => sum + s.combinedFitPct, 0) / movedXi.startingXI.length,
+  );
+  assert.equal(movedXi.averageFitPct, expectedAvg);
+
+  // 3. Moving an existing starter from one slot to another refills their old slot cleanly without duplicating them
+  const existingStarter = baseXi.startingXI.find((s) => s.slotId === 'DCR')?.player;
+  assert.ok(existingStarter);
+  const swappedXi = applyCustomSlotOverrides(baseXi, allPlayers, {
+    customSlots: [{ slotId: 'ST', playerId: existingStarter.id }],
+    activeSuspensions: suspensions,
+    nextCompetitionName: 'League',
+  });
+  const swappedIds = swappedXi.startingXI.map((s) => s.player?.id).filter(Boolean);
+  assert.equal(
+    new Set(swappedIds).size,
+    swappedIds.length,
+    'Moving an existing starter to another slot must not duplicate them',
+  );
+  assert.equal(swappedXi.startingXI.find((s) => s.slotId === 'ST')?.player?.id, existingStarter.id);
+  assert.notEqual(
+    swappedXi.startingXI.find((s) => s.slotId === 'DCR')?.player?.id,
+    existingStarter.id,
+  );
+});

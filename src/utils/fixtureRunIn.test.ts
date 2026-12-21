@@ -14,6 +14,7 @@ import {
   MAX_FIXTURE_RUN_IN_ITEMS,
 } from './fixtureRunIn';
 import { hasUpcomingFixtureCongestion } from './tacticalAnalystContext';
+import type { PlayerRecord } from '../types/fm27';
 import type { LeagueTableRow, UpcomingFixtureRecord } from '../types/fmSave';
 import { makeComponentHydratedSave } from '../test/componentFixtures';
 
@@ -737,5 +738,55 @@ describe('R448 buildFixtureRunInSummary selector', () => {
     assert.equal(summary.items[0].difficultyTier, 'Unranked');
     assert.equal(summary.items[1].opponentRank, 2);
     assert.equal(summary.items[1].difficultyTier, 'Top 4');
+  });
+
+  test('R664: computeManagedXiOutfieldProfile skips players with undefined attributes without throwing', () => {
+    const partialOnly = [
+      {
+        id: 'p-missing',
+        name: 'Partial Outfielder',
+        position: 'M (C)',
+        attributes: undefined,
+      } as unknown as PlayerRecord,
+    ];
+    assert.equal(computeManagedXiOutfieldProfile(partialOnly), null);
+
+    const mixed = [
+      ...partialOnly,
+      {
+        id: 'p-valid',
+        name: 'Decoded Outfielder',
+        position: 'M (C)',
+        attributes: {
+          pace: 14,
+          acceleration: 16,
+          passing: 15,
+          vision: 15,
+          firstTouch: 15,
+          technique: 15,
+          tackling: 12,
+          marking: 12,
+          positioning: 12,
+          jumpingReach: 10,
+          heading: 10,
+          bravery: 10,
+          stamina: 14,
+          strength: 12,
+          balance: 14,
+          agility: 14,
+          naturalFitness: 14,
+          decisions: 14,
+          anticipation: 14,
+          composure: 14,
+          concentration: 14,
+          workRate: 14,
+          teamwork: 14,
+        },
+      } as unknown as PlayerRecord,
+    ];
+    const profile = computeManagedXiOutfieldProfile(mixed);
+    assert.ok(profile);
+    assert.equal(profile.pace, 15);
+    assert.equal(profile.passing, 15);
   });
 });

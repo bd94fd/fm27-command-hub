@@ -1812,6 +1812,171 @@ export function solveBestXi(
   };
 }
 
+export interface ApplyCustomSlotOverridesOptions {
+  customSlots?: readonly CustomSlotOverride[];
+  excludeInjured?: boolean;
+  excludeSuspended?: boolean;
+  excludeTrialists?: boolean;
+  activeSuspensions?: readonly ActiveSuspensionRecord[];
+  nextCompetitionName?: string | null;
+}
+
+/**
+ * Resolves manual `customSlots` player overrides on top of a solved `BestXiResult`
+ * while enforcing unique starters, excluding ineligible players (injured, suspended,
+ * trialists), re-filling displaced slots from remaining eligible players, and
+ * recomputing `ipFitPct`, `oopFitPct`, `combinedFitPct`, warnings, and `averageFitPct`.
+ */
+export function applyCustomSlotOverrides(
+  bestXi: BestXiResult,
+  players: readonly PlayerRecord[],
+  options: ApplyCustomSlotOverridesOptions = {},
+): BestXiResult {
+  const customSlots = options.customSlots;
+  if (!customSlots || !customSlots.some((c) => Boolean(c.playerId))) {
+    return bestXi;
+  }
+
+  const excludeInjured = options.excludeInjured ?? true;
+  const excludeSuspended = options.excludeSuspended ?? true;
+  const excludeTrialists = options.excludeTrialists ?? true;
+  const playerList = [...players];
+  const suspensionLookup = buildSuspensionLookup(
+    playerList,
+    options.activeSuspensions ? [...options.activeSuspensions] : [],
+    options.nextCompetitionName,
+  );
+
+  const isPlayerEligible = (player: PlayerRecord): boolean => {
+    if (excludeTrialists && !isActiveClubPlayer(player)) return false;
+    if (excludeInjured && player.status === 'Injured') return false;
+    if (excludeSuspended && getPlayerSuspension(player, suspensionLookup)) return false;
+    return true;
+  };
+
+  const playersById = new Map(playerList.map((p) => [p.id, p]));
+  const slotsById = new Map(bestXi.startingXI.map((s) => [s.slotId, s]));
+
+  const lockedOverrides = new Map<
+    string,
+    { player: PlayerRecord; ipRole: string; oopRole: string }
+  >();
+  const lockedPlayerIds = new Set<string>();
+
+  for (const override of customSlots) {
+    if (!override?.playerId || lockedOverrides.has(override.slotId)) continue;
+    const slot = slotsById.get(override.slotId);
+    if (!slot) continue;
+    const manualPlayer = playersById.get(override.playerId);
+    if (!manualPlayer || !isPlayerEligible(manualPlayer) || lockedPlayerIds.has(manualPlayer.id)) {
+      continue;
+    }
+    lockedPlayerIds.add(manualPlayer.id);
+    lockedOverrides.set(slot.slotId, {
+      player: manualPlayer,
+      ipRole: override.ipRole || slot.ipRole,
+      oopRole: override.oopRole || slot.oopRole,
+    });
+  }
+
+  if (lockedOverrides.size === 0) {
+    return bestXi;
+  }
+
+  const keptPlayerIds = new Set<string>();
+  const displacedSlots: SolvedSlot[] = [];
+  for (const slot of bestXi.startingXI) {
+    if (lockedOverrides.has(slot.slotId)) continue;
+    if (slot.player && !lockedPlayerIds.has(slot.player.id) && isPlayerEligible(slot.player)) {
+      keptPlayerIds.add(slot.player.id);
+    } else if (slot.player) {
+      displacedSlots.push(slot);
+    }
+  }
+
+  const displacedBySlotId = new Map<string, SolvedSlot>();
+  if (displacedSlots.length > 0) {
+    const remainingEligible = playerList.filter(
+      (p) => !lockedPlayerIds.has(p.id) && !keptPlayerIds.has(p.id) && isPlayerEligible(p),
+    );
+    const playerMeta = new Map<PlayerRecord, IndexedPlayerMeta>();
+    for (const p of remainingEligible) {
+      playerMeta.set(p, buildIndexedPlayerMeta(p));
+    }
+    const displacedTemplates: ResolvedSlotTemplate[] = displacedSlots.map((slot) => ({
+      slotId: slot.slotId,
+      label: slot.label,
+      positionGroup: slot.positionGroup,
+      flank: slot.flank,
+      x: slot.x,
+      y: slot.y,
+      defaultIpRole: slot.ipRole,
+      defaultOopRole: slot.oopRole,
+      ipRole: slot.ipRole,
+      oopRole: slot.oopRole,
+      ipRoleItem: findIpRole(slot.ipRole, slot.positionGroup),
+      oopRoleItem: findOopRole(slot.oopRole, slot.positionGroup),
+      scoreCache: new Map<PlayerRecord, SlotScore>(),
+      naturalCache: new Map<PlayerRecord, boolean>(),
+      competentCache: new Map<PlayerRecord, boolean>(),
+    }));
+    const refilled = solveSingleLineup(remainingEligible, displacedTemplates, suspensionLookup, {
+      playerMeta,
+    });
+    for (const refilledSlot of refilled) {
+      displacedBySlotId.set(refilledSlot.slotId, refilledSlot);
+    }
+  }
+
+  const startingXI: SolvedSlot[] = bestXi.startingXI.map((slot) => {
+    const locked = lockedOverrides.get(slot.slotId);
+    if (locked) {
+      const meta = buildIndexedPlayerMeta(locked.player);
+      const ipRoleItem = findIpRole(locked.ipRole, slot.positionGroup);
+      const oopRoleItem = findOopRole(locked.oopRole, slot.positionGroup);
+      const score = evaluatePlayerForSlotCore(
+        locked.player,
+        slot.positionGroup,
+        ipRoleItem,
+        oopRoleItem,
+        slot.flank,
+        meta.upperRatings,
+        meta.isSurplus,
+      );
+      const warnings = buildSlotWarnings(locked.player, slot.label, score.isNaturalPosition, {
+        suspensionLookup,
+        isSurplus: meta.isSurplus,
+      });
+      return {
+        ...slot,
+        ipRole: locked.ipRole,
+        oopRole: locked.oopRole,
+        player: locked.player,
+        ipFitPct: score.ipFitPct,
+        oopFitPct: score.oopFitPct,
+        combinedFitPct: score.combinedFitPct,
+        isNaturalPosition: score.isNaturalPosition,
+        warnings,
+      };
+    }
+
+    const refilled = displacedBySlotId.get(slot.slotId);
+    return refilled ?? slot;
+  });
+
+  const filledSlots = startingXI.filter((s) => s.player !== null);
+  const averageFitPct =
+    filledSlots.length > 0
+      ? Math.round(filledSlots.reduce((sum, s) => sum + s.combinedFitPct, 0) / filledSlots.length)
+      : 0;
+
+  return {
+    ...bestXi,
+    startingXI,
+    averageFitPct,
+  };
+}
+
 const SAVE_POS_TO_SLOT_IDS: Record<string, string[]> = {
   GK: ['GK'],
   DR: ['DR', 'WBR'],

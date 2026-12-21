@@ -967,3 +967,56 @@ test('R607: buildShortlistAnalystBlock renders Wage:? instead of fabricated 0/wk
     assert.ok(standard.fullText.includes('Wage:?'));
   }
 });
+
+test('R664: buildShortlistAnalystBlock excludes not_for_sale (capped) targets from focused shortlist blocks with or without agentQuotes', () => {
+  const squad = [
+    makeSquadPlayer(0, { id: 'gk-1', name: 'Starter GK', position: 'GK', wagePw: 500 }),
+    makeSquadPlayer(1, { id: 'st-1', name: 'Starter ST', position: 'ST (C)', wagePw: 600 }),
+  ];
+  const audit = buildSquadTransferAudit(squad, '15/10/2027', {
+    balanceNum: 500_000,
+    wagePayrollWeekly: 1100,
+    wageBudgetWeekly: 5000,
+  });
+  const targets = [
+    makeShortlistTarget(7701, 'Capped NotForSale Striker', {
+      primaryPosition: 'ST',
+      isFreeAgent: false,
+      transferValueState: 'capped',
+      transferValue: 999_999_999,
+      currentWagePw: 800,
+    }),
+    makeShortlistTarget(7702, 'Available Striker', {
+      primaryPosition: 'ST',
+      isFreeAgent: false,
+      transferValueState: 'ok',
+      transferValue: 50_000,
+      currentWagePw: 500,
+    }),
+  ];
+  const shortlistAudit = evaluateInGameShortlist({
+    shortlistTargets: targets,
+    squadPlayers: squad,
+    audit,
+    transferBudgetRemaining: 200_000,
+  });
+
+  // Excluded even when agentQuotes is omitted
+  const focusedWithoutQuotes = buildShortlistAnalystBlock({
+    shortlistAudit,
+    recruitmentCases: [],
+    userQuery: 'Show me strikers on my shortlist',
+  });
+  assert.equal(focusedWithoutQuotes.fullText.includes('Capped NotForSale Striker'), false);
+  assert.equal(focusedWithoutQuotes.fullText.includes('Available Striker'), true);
+
+  // Also excluded when agentQuotes is provided
+  const focusedWithQuotes = buildShortlistAnalystBlock({
+    shortlistAudit,
+    recruitmentCases: [],
+    userQuery: 'Show me strikers on my shortlist',
+    agentQuotes: {},
+  });
+  assert.equal(focusedWithQuotes.fullText.includes('Capped NotForSale Striker'), false);
+  assert.equal(focusedWithQuotes.fullText.includes('Available Striker'), true);
+});

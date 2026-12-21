@@ -575,11 +575,23 @@ function evaluateBudgetGate(
           ? `${zeroFeeLabel} fee · est. ${formatExactWeeklyWage(expectedWagePw, currencySymbol)} (${netWeeklyWageDelta !== null && netWeeklyWageDelta <= 0 ? `saves ${formatExactWeeklyWage(Math.abs(netWeeklyWageDelta), currencySymbol)} vs ${incumbent.name}` : `within budget`})`
           : `${zeroFeeLabel} Free Transfer · offer 2-week trial & Ask Agent in FM27 (wage demand & interest unverified)`;
     } else if (dealRoute === 'pre_contract') {
-      budgetSummary = `${zeroFeeLabel} Pre-Contract (${effectiveExpiryMonths}m left) · current club wage ${formatExactWeeklyWage(currentWage, currencySymbol)} (check domestic rules, interest & wage demand)`;
+      const wagePart =
+        typeof currentWage === 'number' && Number.isFinite(currentWage) && currentWage > 0
+          ? `current club wage ${formatExactWeeklyWage(currentWage, currencySymbol)}`
+          : 'current club wage unlisted';
+      budgetSummary = `${zeroFeeLabel} Pre-Contract (${effectiveExpiryMonths}m left) · ${wagePart} (check domestic rules, interest & wage demand)`;
     } else if (dealRoute === 'loan_option') {
-      budgetSummary = `1-season loan enquiry only · parent club wage ${formatExactWeeklyWage(currentWage, currencySymbol)} (loan listing, wage %, monthly fees & interest unverified)`;
+      const wagePart =
+        typeof currentWage === 'number' && Number.isFinite(currentWage) && currentWage > 0
+          ? `parent club wage ${formatExactWeeklyWage(currentWage, currencySymbol)}`
+          : 'parent club wage unlisted';
+      budgetSummary = `1-season loan enquiry only · ${wagePart} (loan listing, wage %, monthly fees & interest unverified)`;
     } else {
-      budgetSummary = `${feeLabel} · current club wage ${formatExactWeeklyWage(currentWage, currencySymbol)} (wage demand & interest unverified)`;
+      const wagePart =
+        typeof currentWage === 'number' && Number.isFinite(currentWage) && currentWage > 0
+          ? `current club wage ${formatExactWeeklyWage(currentWage, currencySymbol)}`
+          : 'current club wage unlisted';
+      budgetSummary = `${feeLabel} · ${wagePart} (wage demand & interest unverified)`;
     }
   } else {
     budgetSummary = feeBlockReason || wageBlockReason || 'Outside current club budget';
