@@ -19,6 +19,8 @@ import { CurrencyProvider } from '../context/CurrencyContext';
 import { WorkspaceSessionProvider } from '../context/WorkspaceSessionContext';
 import { CompareTrayProvider } from '../context/CompareTrayContext';
 import { createMemoryStorage, type StorageLike } from '../utils/browserStorage';
+import { DEMO_SNAPSHOT_HISTORY_STORAGE_KEY } from '../services/snapshotHistoryStorage';
+import { createSaveHistoryPoint } from '../services/saveCache';
 import {
   __resetFeedbackBusForTests,
   subscribeFeedback,
@@ -63,10 +65,15 @@ interface WrapperOptions {
   cases?: RecruitmentCase[];
   shortlists?: ShortlistRecord[];
   storage?: StorageLike;
-  externalViewRequest?: { view: 'decisions' | 'shortlist' | 'audit'; requestId: number } | null;
+  isDemoMode?: boolean;
+  externalViewRequest?: {
+    view: 'decisions' | 'shortlist' | 'audit' | 'raids';
+    requestId: number;
+  } | null;
   externalShortlistDrilldown?: { tier: string; position: string; requestId: number } | null;
   onRequestImport?: () => void;
   onTrySampleClub?: () => void;
+  onViewSaveDiff?: () => void;
   onAddCase?: (entry: Omit<RecruitmentCase, 'id' | 'updatedAt'>) => void;
   onToggleTrackTarget?: (target: RecruitmentTarget) => boolean;
   onSelectPlayer?: (player: PlayerRecord) => void;
@@ -79,7 +86,7 @@ function renderWorkspace(opts: WrapperOptions = {}) {
   return render(
     <CurrencyProvider currencySymbol="£">
       <WorkspaceSessionProvider
-        isDemoMode={false}
+        isDemoMode={opts.isDemoMode ?? false}
         clubKey="club:kvv-zelzate"
         sessionResetNonce={0}
         storage={storage}
@@ -110,6 +117,7 @@ function renderWorkspace(opts: WrapperOptions = {}) {
             onToggleTrackTarget={opts.onToggleTrackTarget}
             onSelectPlayer={opts.onSelectPlayer ?? (() => {})}
             onOpenShortlistTarget={opts.onOpenShortlistTarget}
+            onViewSaveDiff={opts.onViewSaveDiff}
             onAskAnalyst={opts.onAskAnalyst}
             finances={{
               balanceNum: 2_400_000,
@@ -282,5 +290,103 @@ describe('R591 RecruitmentWorkspace behavioral DOM suite', () => {
     await waitFor(() => {
       assert.equal(screen.queryByRole('dialog'), null);
     });
+  });
+
+  test('R642: externalViewRequest targeting raids renders relegated clubs, matching count, and dispatches Ask Analyst raid prompt', async () => {
+    const storage = createMemoryStorage();
+    const older = createSaveHistoryPoint({
+      saveName: 'season1.fm',
+      inGameDate: '2026-05-20',
+      clubName: 'KVV Zelzate',
+      capturedAt: '2026-05-20T10:00:00Z',
+      players: makeComponentSquad(),
+      divisionName: 'Premier Division',
+      divisionClubs: [
+        { clubUid: 101, clubName: 'KVV Zelzate', position: 4, reputation: 6200 },
+        {
+          clubUid: 102,
+          clubName: 'Thornton United',
+          position: 15,
+          reputation: 5800,
+          weeklyWageBill: 75_000,
+          roster: [
+            {
+              uid: 901,
+              name: 'Liam Carter',
+              position: 'ST',
+              positionGroup: 'FWD',
+              age: 22,
+              wagePw: 4200,
+              contractEnd: '2029-06-30',
+              marketValue: 450_000,
+              abilityStars: 3.5,
+              keyAttributes: [{ key: 'finishing', label: 'Finishing', value: 15 }],
+            },
+          ],
+        },
+        { clubUid: 103, clubName: 'Millbrook FC', position: 16, reputation: 5300 },
+      ],
+    });
+    const newer = createSaveHistoryPoint({
+      saveName: 'season2.fm',
+      inGameDate: '2026-08-12',
+      clubName: 'KVV Zelzate',
+      capturedAt: '2026-08-12T10:00:00Z',
+      players: makeComponentSquad(),
+      divisionName: 'Premier Division',
+      divisionClubs: [
+        { clubUid: 101, clubName: 'KVV Zelzate', position: 2, reputation: 6400 },
+        { clubUid: 201, clubName: 'Newcomer Athletic', position: 9, reputation: 5100 },
+      ],
+    });
+    storage.setItem(`${DEMO_SNAPSHOT_HISTORY_STORAGE_KEY}::0`, JSON.stringify([newer, older]));
+
+    const analystPrompts: string[] = [];
+    let journeyClicks = 0;
+
+    renderWorkspace({
+      storage,
+      isDemoMode: true,
+      externalViewRequest: { view: 'raids', requestId: 1 },
+      onAskAnalyst: (prompt) => analystPrompts.push(prompt),
+      onViewSaveDiff: () => {
+        journeyClicks += 1;
+      },
+    });
+
+    assert.ok(await screen.findByText('Thornton United'));
+    assert.ok(screen.getByText('Millbrook FC'));
+    assert.ok(screen.getByText('Liam Carter'));
+    assert.ok(screen.getByRole('tab', { name: /Relegated Raids \(2\)/ }));
+
+    const raidButtons = screen.getAllByRole('button', { name: /Scout Raid Targets/ });
+    assert.ok(raidButtons.length >= 1);
+    fireEvent.click(raidButtons[0]);
+
+    await waitFor(() => {
+      assert.equal(analystPrompts.length, 1);
+    });
+    assert.match(analystPrompts[0], /Thornton United|Millbrook FC/);
+
+    fireEvent.click(screen.getByRole('button', { name: /Compare custom snapshots in Journey/i }));
+    assert.equal(journeyClicks, 1);
+  });
+
+  test('R642: Relegated Club Raids view shows clear empty state with Journey link when fewer than two snapshots exist', async () => {
+    const storage = createMemoryStorage();
+    let journeyClicks = 0;
+
+    renderWorkspace({
+      storage,
+      isDemoMode: true,
+      externalViewRequest: { view: 'raids', requestId: 2 },
+      onViewSaveDiff: () => {
+        journeyClicks += 1;
+      },
+    });
+
+    assert.ok(await screen.findByText(/Two same-division save snapshots are needed/i));
+    fireEvent.click(screen.getByRole('button', { name: /Open Journey History/i }));
+    assert.equal(journeyClicks, 1);
   });
 });

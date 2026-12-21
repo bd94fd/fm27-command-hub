@@ -379,7 +379,7 @@ describe('R521 Sell-High Timing UI components', () => {
       priorityNextActions: [],
     });
 
-    const { findByText, getByRole, getByText } = render(
+    const { findByText, queryByRole } = render(
       <WorkspaceSessionProvider
         isDemoMode={true}
         clubKey="club:test-fc"
@@ -393,12 +393,6 @@ describe('R521 Sell-High Timing UI components', () => {
     );
 
     await findByText('Journey briefing ready');
-    const sellHighTab = getByRole('button', { name: /Sell-High Timing \(2\)/ });
-    fireEvent.click(sellHighTab);
-
-    assert.ok(getByText('Marcus Bellamy'));
-    assert.ok(getByText('Value Drawdown'));
-    assert.ok(getByText('Lucas Ferreira'));
-    assert.ok(getByText(/Stalled Growth \(212d\)/));
+    assert.equal(queryByRole('button', { name: /Sell-High Timing/ }), null);
   });
 });

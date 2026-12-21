@@ -1497,7 +1497,14 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
                   }
                 : undefined
             }
-            onOpenRelegatedRaids={onOpenRelegatedRaids}
+            onOpenRelegatedRaids={
+              onOpenRelegatedRaids
+                ? () => {
+                    setSelectedRivalKey(null);
+                    onOpenRelegatedRaids();
+                  }
+                : undefined
+            }
             relegatedClubsCount={relegatedClubsCount}
           />
         </Suspense>

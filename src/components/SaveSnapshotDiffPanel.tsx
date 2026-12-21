@@ -6,7 +6,7 @@ import { InlineAiErrorBanner } from './InlineAiErrorBanner';
 import { SectionHeading } from './ui/SectionHeading';
 import { PrimaryButton } from './ui/PrimaryButton';
 import { ToggleButton } from './ToggleButton';
-import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -39,15 +39,12 @@ import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
 import { formatAge } from '../utils/squadViewHelpers';
 import {
   MISSING_VALUE,
-  formatCompactCurrency,
   formatExactMoney,
   formatExactWeeklyWage,
-  formatSignedMoneyDelta,
   formatSignedWeeklyWageDelta,
   formatStarRating,
   formatWeeklyWage,
 } from '../utils/formatting';
-import { buildSnapshotPairSellHighDiff } from '../utils/sellHighTiming';
 import {
   evaluateDismissedTargetRecheck,
   loadProgressionArchive,
@@ -71,14 +68,6 @@ import {
 } from '../utils/analystCitations';
 import { ResponsiveChartFrame } from './charts/ResponsiveChartFrame';
 import { doesDateRangeSpanYears, formatShortChartDate } from './charts/chartScaleHelpers';
-import {
-  buildRelegatedClubRaidAnalystPrompt,
-  detectRelegatedClubRaids,
-} from '../utils/relegatedClubRaids';
-
-const RelegatedClubRaidsTab = lazy(() =>
-  import('./RelegatedClubRaidsTab').then((m) => ({ default: m.RelegatedClubRaidsTab })),
-);
 
 interface SaveSnapshotDiffPanelProps {
   /** Bumped whenever a new .fm save sync completes so the panel refreshes automatically */
@@ -99,20 +88,12 @@ interface SaveSnapshotDiffPanelProps {
   isLoadingSampleClub?: boolean;
   /** Optional preloaded snapshots used for deterministic SSR/unit rendering */
   initialSnapshots?: SaveHistoryPoint[];
-  /** Optional initial active diff tab (e.g. 'relegated_raids' from League Report handoff) */
+  /** Optional initial active diff tab */
   initialTab?: DiffTab;
 }
 
 export type DiffTab =
-  | 'summary'
-  | 'sell_high'
-  | 'relegated_raids'
-  | 'risers'
-  | 'fallers'
-  | 'stats'
-  | 'contracts'
-  | 'arrivals'
-  | 'departed';
+  'summary' | 'risers' | 'fallers' | 'stats' | 'contracts' | 'arrivals' | 'departed';
 type TimelineMetric = 'avgAbility' | 'totalWagePw' | 'xgDiff' | 'leaguePosition';
 
 const EMPTY_LIVE_MATCHES: MatchLogEntry[] = [];
@@ -262,18 +243,6 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
     return buildDeepJourneyReport(fromSnapshot, toSnapshot, snapshots, liveMatches);
   }, [fromSnapshot, toSnapshot, snapshots, liveMatches]);
 
-  const sellHighDiff = useMemo(() => {
-    if (!fromSnapshot || !toSnapshot || fromSnapshot.cacheKey === toSnapshot.cacheKey) {
-      return null;
-    }
-    return buildSnapshotPairSellHighDiff({
-      fromSnapshot,
-      toSnapshot,
-      allSnapshots: snapshots,
-      progressionArchive: loadProgressionArchive(sessionStorage),
-    });
-  }, [fromSnapshot, toSnapshot, snapshots, sessionStorage]);
-
   const reopenedTargetsReport = useMemo(() => {
     if (!fromSnapshot || !toSnapshot || fromSnapshot.cacheKey === toSnapshot.cacheKey) {
       return null;
@@ -327,11 +296,6 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
     }
     return report;
   }, [fromSnapshot, toSnapshot, sessionStorage, sessionResetNonce, refreshToken, currencySymbol]);
-
-  const relegatedRaids = useMemo(
-    () => detectRelegatedClubRaids(fromSnapshot, toSnapshot),
-    [fromSnapshot, toSnapshot],
-  );
 
   useEffect(() => {
     onJourneyReportChange?.(journey);
@@ -1460,16 +1424,6 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                         icon: TrendingUp,
                       },
                       {
-                        id: 'sell_high',
-                        label: `Sell-High Timing (${sellHighDiff?.entries.length ?? 0})`,
-                        icon: ArrowDownRight,
-                      },
-                      {
-                        id: 'relegated_raids',
-                        label: `Relegated Club Raids (${relegatedRaids.relegatedClubs.length})`,
-                        icon: ArrowDownRight,
-                      },
-                      {
                         id: 'stats',
                         label: `Match Stat Deltas (${journey.playerStatDeltas.length})`,
                         icon: Sparkles,
@@ -1611,126 +1565,6 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                   </div>
                 ) : (
                   <div className="surface-recessed rounded-xl divide-y divide-slate-800/70 max-h-64 overflow-y-auto text-xs">
-                    {activeTab === 'relegated_raids' && (
-                      <Suspense
-                        fallback={
-                          <div className="p-4 text-xs text-slate-400">
-                            Loading relegated club raid targets…
-                          </div>
-                        }
-                      >
-                        <RelegatedClubRaidsTab
-                          report={relegatedRaids}
-                          fromDate={diff.fromDate}
-                          toDate={diff.toDate}
-                          currencySymbol={currencySymbol}
-                          onAskAnalystClub={
-                            onAskAnalyst
-                              ? (club) => {
-                                  captureEvent('journey_analyst_handoff', {
-                                    kind: 'relegated_raid',
-                                  });
-                                  onAskAnalyst(
-                                    buildRelegatedClubRaidAnalystPrompt({
-                                      managedClubName: toSnapshot?.clubName || 'Your Club',
-                                      club,
-                                      divisionName: relegatedRaids.fromDivisionName,
-                                      currencySymbol,
-                                    }),
-                                  );
-                                }
-                              : undefined
-                          }
-                        />
-                      </Suspense>
-                    )}
-                    {activeTab === 'sell_high' &&
-                      (!sellHighDiff || sellHighDiff.entries.length === 0 ? (
-                        <div className="p-4 text-slate-400">
-                          No value drawdowns, stalled-growth price spikes, or flat-ability value
-                          shifts detected between {diff.fromDate} and {diff.toDate}.
-                        </div>
-                      ) : (
-                        <>
-                          <div className="px-4 py-2 flex flex-wrap items-center gap-3 text-slate-400">
-                            <span>
-                              {sellHighDiff.daysElapsed !== null
-                                ? `${sellHighDiff.daysElapsed} days between saves`
-                                : `${diff.fromDate} → ${diff.toDate}`}
-                            </span>
-                            <span className="text-rose-400 font-mono tabular-nums">
-                              {sellHighDiff.drawdownCount} drawdown
-                              {sellHighDiff.drawdownCount === 1 ? '' : 's'}
-                            </span>
-                            <span className="text-amber-300 font-mono tabular-nums">
-                              {sellHighDiff.stalledGrowthCount} stalled-growth spike
-                              {sellHighDiff.stalledGrowthCount === 1 ? '' : 's'}
-                            </span>
-                          </div>
-                          {sellHighDiff.entries.map((entry) => (
-                            <div
-                              key={entry.uid}
-                              className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 px-4 py-3"
-                            >
-                              <div className="min-w-0 space-y-1">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <span className="font-semibold text-white">{entry.name}</span>
-                                  <span className="text-slate-400">
-                                    {entry.position} · Age {formatAge(entry.age)} ·{' '}
-                                    {formatStarRating(entry.toAbility)}
-                                  </span>
-                                </div>
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  {entry.hasDrawdown && (
-                                    <StatusBadge tone="critical" size="sm">
-                                      Value Drawdown
-                                    </StatusBadge>
-                                  )}
-                                  {entry.hasStalledGrowthSpike && (
-                                    <StatusBadge tone="warning" size="sm">
-                                      Stalled Growth ({entry.stalledDays}d)
-                                    </StatusBadge>
-                                  )}
-                                  {entry.isFlatAbilityValueShift &&
-                                    !entry.hasDrawdown &&
-                                    !entry.hasStalledGrowthSpike && (
-                                      <StatusBadge tone="info" size="sm">
-                                        Flat Stars (0.0★)
-                                      </StatusBadge>
-                                    )}
-                                  {entry.attributeSumDelta !== null && (
-                                    <span className="font-mono type-meta text-slate-400 tabular-nums">
-                                      Attr Δ {entry.attributeSumDelta > 0 ? '+' : ''}
-                                      {entry.attributeSumDelta}
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-                              <div className="font-mono type-meta sm:text-right shrink-0 tabular-nums">
-                                <div className="text-white font-semibold">
-                                  {formatCompactCurrency(entry.fromValue, currencySymbol)} →{' '}
-                                  {formatCompactCurrency(entry.toValue, currencySymbol)}
-                                </div>
-                                <div
-                                  className={
-                                    entry.hasDrawdown || entry.valueDelta < 0
-                                      ? 'text-rose-400'
-                                      : 'text-amber-300'
-                                  }
-                                >
-                                  {formatSignedMoneyDelta(entry.valueDelta, currencySymbol)} (
-                                  {entry.valueDeltaPct > 0 ? '+' : ''}
-                                  {entry.valueDeltaPct}%)
-                                  {entry.drawdownPct !== null && entry.peakPriorValue !== null
-                                    ? ` · Peak ${formatCompactCurrency(entry.peakPriorValue, currencySymbol)} (-${entry.drawdownPct}%)`
-                                    : ''}
-                                </div>
-                              </div>
-                            </div>
-                          ))}
-                        </>
-                      ))}
-
                     {activeTab === 'stats' &&
                       (journey.playerStatDeltas.length === 0 ? (
                         <div className="p-4 text-slate-400">

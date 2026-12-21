@@ -98,6 +98,7 @@ import type {
   UploadController,
 } from '../services/fmSaveReader';
 import { useUploadWakeLock } from '../hooks/useUploadWakeLock';
+import { useRelegatedClubRaids } from '../hooks/useRelegatedClubRaids';
 import {
   InlineControlSkeleton,
   JourneyPanelSkeleton,
@@ -263,6 +264,8 @@ interface AutoSyncWorkspaceProps {
   onPanelChange?: (panel: HubPanel) => void;
   /** Lets the first-run tasks send the user to the tab they describe. */
   onNavigate?: (tab: 'sync' | 'squad' | 'tactics' | 'recruitment' | 'matches' | 'staff') => void;
+  /** Opens the Relegated Club Raids destination inside the Transfers workspace. */
+  onOpenRelegatedRaids?: () => void;
   currentSaveDate: string;
   clubName?: string;
   managerName?: string;
@@ -411,6 +414,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
   panel,
   onPanelChange,
   onNavigate,
+  onOpenRelegatedRaids,
   currentSaveDate: saveDateProp,
   clubName,
   managerName,
@@ -581,6 +585,11 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
   );
 
   const activeHubPanel = VIEW_TO_HUB_PANEL[mobileHubView];
+  const { relegatedClubsCount: leagueRelegatedClubsCount } = useRelegatedClubRaids({
+    enabled: Boolean(isActive && mobileHubView === 'league'),
+    clubName: hydratedFmSave?.decodedPayload?.meta?.clubName || clubName || null,
+    refreshKey: `${hydratedFmSave?.saveDateLabel || ''}-${players.length}-${snapshotResetNonce ?? 0}`,
+  });
   const lastTrackedHubPanelRef = useRef<HubPanel>(activeHubPanel);
   useEffect(() => {
     if (!isActive || isMobileHomeOpen) return;
@@ -2802,7 +2811,10 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                   hydratedFmSave?.decodedPayload?.finances?.wageBudgetWeekly ?? null
                 }
                 saveDate={hydratedFmSave?.saveDateLabel ?? null}
-                onOpenRelegatedRaids={() => setMobileHubView('journey')}
+                relegatedClubsCount={leagueRelegatedClubsCount}
+                onOpenRelegatedRaids={
+                  onOpenRelegatedRaids ?? (onNavigate ? () => onNavigate('recruitment') : undefined)
+                }
                 onAskAnalyst={(prompt) => {
                   setMobileHubView('chat');
                   void handleSendToAnalyst(undefined, prompt, 'league_report');

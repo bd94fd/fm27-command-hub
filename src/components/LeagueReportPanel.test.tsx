@@ -978,11 +978,12 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
       assert.ok(raidTokens.includes('min-h-[44px]'));
       assert.ok(raidTokens.includes('desktop-shell:min-h-[36px]'));
     }
+    // Clicking the standings header button keeps callback working
     fireEvent.click(raidLinks[0]);
     assert.equal(raidOpens, 1);
-
-    // Close button dismisses drawer
-    fireEvent.click(screen.getByRole('button', { name: /Close Albion Rovers squad drawer/ }));
+    // Clicking the drawer footer button fires callback and closes the drawer cleanly
+    fireEvent.click(raidLinks[1]);
+    assert.equal(raidOpens, 2);
     assert.equal(screen.queryByRole('dialog', { name: /Albion Rovers · Rival Squad/ }), null);
   });
 });

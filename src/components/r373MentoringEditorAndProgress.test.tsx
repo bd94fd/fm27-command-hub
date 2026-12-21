@@ -363,6 +363,97 @@ describe('R373: MentoringOptimizerCard inline editor & SquadProgressionView ment
     assert.doesNotMatch(text, /\b(currentAbility|potentialAbility|CA\s*\d|PA\s*\d)\b/i);
   });
 
+  test('SquadProgressionView filters decliners, toggles minor shifts, selects players, and renders empty archive state', () => {
+    const emptyRender = render(
+      <SquadProgressionView
+        progressionArchive={[]}
+        progressionDiff={null}
+        baselineIdx={0}
+        setBaselineIdx={() => {}}
+        confirmClearProgression={false}
+        handleClearProgressionSnapshots={() => {}}
+        progressionDirection="ALL"
+        setProgressionDirection={() => {}}
+        showMinorProgressionShifts={false}
+        setShowMinorProgressionShifts={() => {}}
+        expandedMinorUids={{}}
+        setExpandedMinorUids={() => {}}
+        players={[]}
+      />,
+    );
+    assert.match(document.body.textContent || '', /Sync at least two \.fm saves/i);
+    emptyRender.unmount();
+
+    const baseAttrs = makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes;
+    const baselineSquad: PlayerRecord[] = [
+      makeSquadPlayer({
+        id: 'p-10',
+        uid: 610,
+        name: 'Declining Veteran',
+        age: 32,
+        attributes: { ...baseAttrs, pace: 14, acceleration: 13, stamina: 12 },
+      }),
+    ];
+    const latestSquad: PlayerRecord[] = [
+      makeSquadPlayer({
+        id: 'p-10',
+        uid: 610,
+        name: 'Declining Veteran',
+        age: 33,
+        attributes: { ...baseAttrs, pace: 12, acceleration: 12, stamina: 12 },
+      }),
+    ];
+    const snap1 = buildProgressionSnapshot(
+      '2026-09-01',
+      'Zelzate FC',
+      baselineSquad,
+      '2026-09-01T00:00:00Z',
+    );
+    const snap2 = buildProgressionSnapshot(
+      '2026-12-01',
+      'Zelzate FC',
+      latestSquad,
+      '2026-12-01T00:00:00Z',
+    );
+    const diff = computeProgressionDiff(snap1, snap2);
+
+    const directions: string[] = [];
+    const selected: string[] = [];
+    let toggledMinor = false;
+
+    const { getByRole, getByText } = render(
+      <SquadProgressionView
+        progressionArchive={[snap1, snap2]}
+        progressionDiff={diff}
+        baselineIdx={0}
+        setBaselineIdx={() => {}}
+        confirmClearProgression={false}
+        handleClearProgressionSnapshots={() => {}}
+        progressionDirection="FALLERS"
+        setProgressionDirection={(next) => {
+          directions.push(typeof next === 'function' ? next('FALLERS') : next);
+        }}
+        showMinorProgressionShifts={true}
+        setShowMinorProgressionShifts={(next) => {
+          toggledMinor = typeof next === 'function' ? next(true) : next;
+        }}
+        expandedMinorUids={{ 610: true }}
+        setExpandedMinorUids={() => {}}
+        players={latestSquad}
+        onSelectPlayer={(p) => selected.push(p.name)}
+      />,
+    );
+
+    assert.match(document.body.textContent || '', /Declining Veteran/i);
+    assert.match(document.body.textContent || '', /Showing All Relevant Shifts/i);
+    fireEvent.click(getByRole('button', { name: 'Net Risers' }));
+    fireEvent.click(getByRole('button', { name: /Showing All Relevant Shifts/i }));
+    fireEvent.click(getByText('Declining Veteran'));
+    assert.deepEqual(directions, ['RISERS']);
+    assert.equal(toggledMinor, false);
+    assert.deepEqual(selected, ['Declining Veteran']);
+  });
+
   test('R449: renders Lifecycle Alerts (Mentor Succession, Low Minutes, Dropped From Group), Kept from Save badge, and clipboard checklist export', async () => {
     const squad: PlayerRecord[] = [
       makeSquadPlayer({
