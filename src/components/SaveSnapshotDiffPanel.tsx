@@ -49,6 +49,7 @@ import {
 import {
   evaluateDismissedTargetRecheck,
   loadProgressionArchive,
+  type DismissedTargetRecheckReport,
   type ProgressionSnapshot,
 } from '../utils/progressionDiff';
 import {
@@ -244,58 +245,85 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
     return buildDeepJourneyReport(fromSnapshot, toSnapshot, snapshots, liveMatches);
   }, [fromSnapshot, toSnapshot, snapshots, liveMatches]);
 
-  const reopenedTargetsReport = useMemo(() => {
-    if (!fromSnapshot || !toSnapshot || fromSnapshot.cacheKey === toSnapshot.cacheKey) {
-      return null;
-    }
-    const quotes = readShortlistAgentQuotes(sessionStorage);
-    if (Object.keys(quotes).length === 0) return null;
-    const archive = loadProgressionArchive(sessionStorage);
-    const findMatchingProgressionSnap = (point: SaveHistoryPoint): ProgressionSnapshot | null => {
-      const targetMs = parseFmDate(point.inGameDate, { allowBareYear: false })?.getTime() ?? null;
-      const pointClub = point.clubName.trim().toLowerCase();
-      for (const snap of archive) {
-        if (pointClub && snap.clubName.trim().toLowerCase() !== pointClub) continue;
-        if (snap.saveDate === point.inGameDate) return snap;
-        if (targetMs !== null) {
-          const snapMs = parseFmDate(snap.saveDate, { allowBareYear: false })?.getTime() ?? null;
-          if (snapMs === targetMs) return snap;
-        }
-      }
-      return null;
-    };
-    const rawFromProg = findMatchingProgressionSnap(fromSnapshot);
-    const rawToProg = findMatchingProgressionSnap(toSnapshot);
-    const buildFallbackSnap = (
-      point: SaveHistoryPoint,
-      matched: ProgressionSnapshot | null,
-    ): ProgressionSnapshot => ({
-      saveDate: matched?.saveDate ?? point.inGameDate,
-      clubName: matched?.clubName ?? point.clubName,
-      capturedAt: matched?.capturedAt ?? point.capturedAt,
-      players: matched?.players ?? {},
-      ...(matched?.shortlistTargets ? { shortlistTargets: matched.shortlistTargets } : {}),
-      ...(matched?.mentoringGroups ? { mentoringGroups: matched.mentoringGroups } : {}),
-      clubWageBudgetWeekly: matched?.clubWageBudgetWeekly ?? point.wageBudgetWeekly ?? null,
-      clubTransferBudget: matched?.clubTransferBudget ?? null,
-    });
+  const [reopenedTargetsReport, setReopenedTargetsReport] =
+    useState<DismissedTargetRecheckReport | null>(null);
 
-    const baselineSnap = buildFallbackSnap(fromSnapshot, rawFromProg);
-    const latestSnap = buildFallbackSnap(toSnapshot, rawToProg);
-    const report = evaluateDismissedTargetRecheck({
-      archive,
-      agentQuotes: quotes,
-      clubName: toSnapshot.clubName,
-      currencySymbol,
-      currentSquadPlayers: toSnapshot.players,
-      currentWageBudgetWeekly: toSnapshot.wageBudgetWeekly ?? null,
-      baselineSnapshotOverride: baselineSnap,
-      latestSnapshotOverride: latestSnap,
-    });
-    if (report.items.length === 0 && report.signedIntoSquad.length === 0) {
-      return null;
+  useEffect(() => {
+    if (!fromSnapshot || !toSnapshot || fromSnapshot.cacheKey === toSnapshot.cacheKey) {
+      setReopenedTargetsReport(null);
+      return;
     }
-    return report;
+    let cancelled = false;
+    const computeReport = () => {
+      if (cancelled) return;
+      const quotes = readShortlistAgentQuotes(sessionStorage);
+      if (Object.keys(quotes).length === 0) {
+        setReopenedTargetsReport(null);
+        return;
+      }
+      const archive = loadProgressionArchive(sessionStorage);
+      const findMatchingProgressionSnap = (point: SaveHistoryPoint): ProgressionSnapshot | null => {
+        const targetMs = parseFmDate(point.inGameDate, { allowBareYear: false })?.getTime() ?? null;
+        const pointClub = point.clubName.trim().toLowerCase();
+        for (const snap of archive) {
+          if (pointClub && snap.clubName.trim().toLowerCase() !== pointClub) continue;
+          if (snap.saveDate === point.inGameDate) return snap;
+          if (targetMs !== null) {
+            const snapMs = parseFmDate(snap.saveDate, { allowBareYear: false })?.getTime() ?? null;
+            if (snapMs === targetMs) return snap;
+          }
+        }
+        return null;
+      };
+      const rawFromProg = findMatchingProgressionSnap(fromSnapshot);
+      const rawToProg = findMatchingProgressionSnap(toSnapshot);
+      const buildFallbackSnap = (
+        point: SaveHistoryPoint,
+        matched: ProgressionSnapshot | null,
+      ): ProgressionSnapshot => ({
+        saveDate: matched?.saveDate ?? point.inGameDate,
+        clubName: matched?.clubName ?? point.clubName,
+        capturedAt: matched?.capturedAt ?? point.capturedAt,
+        players: matched?.players ?? {},
+        ...(matched?.shortlistTargets ? { shortlistTargets: matched.shortlistTargets } : {}),
+        ...(matched?.mentoringGroups ? { mentoringGroups: matched.mentoringGroups } : {}),
+        clubWageBudgetWeekly: matched?.clubWageBudgetWeekly ?? point.wageBudgetWeekly ?? null,
+        clubTransferBudget: matched?.clubTransferBudget ?? null,
+      });
+
+      const baselineSnap = buildFallbackSnap(fromSnapshot, rawFromProg);
+      const latestSnap = buildFallbackSnap(toSnapshot, rawToProg);
+      const report = evaluateDismissedTargetRecheck({
+        archive,
+        agentQuotes: quotes,
+        clubName: toSnapshot.clubName,
+        currencySymbol,
+        currentSquadPlayers: toSnapshot.players,
+        currentWageBudgetWeekly: toSnapshot.wageBudgetWeekly ?? null,
+        baselineSnapshotOverride: baselineSnap,
+        latestSnapshotOverride: latestSnap,
+      });
+      if (cancelled) return;
+      if (report.items.length === 0 && report.signedIntoSquad.length === 0) {
+        setReopenedTargetsReport(null);
+        return;
+      }
+      setReopenedTargetsReport(report);
+    };
+
+    if (typeof requestAnimationFrame === 'function') {
+      const rafId = requestAnimationFrame(computeReport);
+      return () => {
+        cancelled = true;
+        if (typeof cancelAnimationFrame === 'function') {
+          cancelAnimationFrame(rafId);
+        }
+      };
+    }
+    queueMicrotask(computeReport);
+    return () => {
+      cancelled = true;
+    };
   }, [fromSnapshot, toSnapshot, sessionStorage, sessionResetNonce, refreshToken, currencySymbol]);
 
   useEffect(() => {

@@ -1185,7 +1185,7 @@ test('R470: applyAgentQuotesToTargets preserves unchanged target references and 
   );
 
   const audit2 = buildSquadTransferAudit(squad, '15/09/2027', {
-    balanceNum: 2_000_000,
+    balanceNum: 3_000_000,
     wagePayrollWeekly: 10_000,
     wageBudgetWeekly: 30_000,
   });
@@ -1298,5 +1298,48 @@ test('R664: shortlistAdviceEngine guards missing/zero current club wages and nev
       `Must not fabricate £0/wk for ${item.target.name}: ${item.budget.budgetSummary}`,
     );
     assert.match(item.budget.budgetSummary, /wage unlisted/i);
+  }
+});
+
+test('R671: repeated buildSquadTransferAudit + evaluateInGameShortlist calls reuse cached audit and per-target advice references', () => {
+  const squad = [
+    makeSquadPlayer({ id: 'gk-1', name: 'Starter GK', position: 'GK', wagePw: 500 }),
+    makeSquadPlayer({ id: 'st-1', name: 'Starter ST', position: 'STC', wagePw: 700 }),
+  ];
+  const targets = [
+    makeShortlistTarget({ uid: 9701, name: 'Cached Target One', primaryPosition: 'STC' }),
+    makeShortlistTarget({ uid: 9702, name: 'Cached Target Two', primaryPosition: 'MC' }),
+  ];
+  const finances = {
+    balanceNum: 800_000,
+    wagePayrollWeekly: 1_200,
+    wageBudgetWeekly: 5_000,
+    transferBudgetRemaining: 400_000,
+  };
+
+  const auditA = buildSquadTransferAudit(squad, '01/08/2027', finances);
+  const evalA = evaluateInGameShortlist({
+    shortlistTargets: targets,
+    squadPlayers: squad,
+    audit: auditA,
+    transferBudgetRemaining: 400_000,
+  });
+
+  const auditB = buildSquadTransferAudit(squad, '01/08/2027', { ...finances });
+  const evalB = evaluateInGameShortlist({
+    shortlistTargets: targets,
+    squadPlayers: squad,
+    audit: auditB,
+    transferBudgetRemaining: 400_000,
+  });
+
+  assert.equal(auditB, auditA, 'buildSquadTransferAudit must preserve summary identity');
+  assert.equal(evalB.items.length, evalA.items.length);
+  for (let i = 0; i < evalA.items.length; i += 1) {
+    assert.equal(
+      evalB.items[i],
+      evalA.items[i],
+      'SHORTLIST_EVAL_CACHE must hit on preserved audit identity and reuse ShortlistTargetAdvice',
+    );
   }
 });

@@ -33,6 +33,7 @@ import {
   openSaveCacheDb,
   isInvalidStateError,
   isQuotaError,
+  onSnapshotHistoryStoreMutated,
   putCachedSavePayloadByKey,
   getCachedSavePayloadByKey,
   runIndexedDbWriteWithQuotaRetry,
@@ -46,9 +47,10 @@ import {
   CHRONICLE_CHAPTERS_CLUB_INDEX,
 } from './saveCacheDb';
 
+import { resolveIndexedDbFactory } from '../utils/browserStorage';
 import { normalizeDecoderVersionTag, WORKER_CACHE_BUSTER } from '../utils/decoderVersion';
 import { requestPersistentStorageOnce } from '../utils/persistentStorage';
-import { publishCrossTabUpdate } from './crossTabSync';
+import { publishCrossTabUpdate, subscribeCrossTabStore } from './crossTabSync';
 
 export const MAX_SNAPSHOT_POINTS = 60;
 export const DECODED_CACHE_SCHEMA_VERSION = `r15-${normalizeDecoderVersionTag(
@@ -472,6 +474,58 @@ async function writeSaveHistoryPointsWithQuotaRetry(
   );
 }
 
+let snapshotHistoryCache: SaveHistoryPoint[] | null = null;
+let snapshotHistoryCacheFactory: IDBFactory | null = null;
+let snapshotHistoryInFlight: Promise<SaveHistoryPoint[]> | null = null;
+let snapshotHistoryGeneration = 0;
+let snapshotHistoryCrossTabUnsub: (() => void) | null = null;
+
+/**
+ * Invalidates the in-memory `snapshot_history` read cache and any in-flight
+ * read promise so the next call re-reads from IndexedDB.
+ */
+export function invalidateSaveHistoryPointsCache(): void {
+  snapshotHistoryCache = null;
+  snapshotHistoryInFlight = null;
+  snapshotHistoryGeneration += 1;
+}
+
+onSnapshotHistoryStoreMutated(invalidateSaveHistoryPointsCache);
+
+function ensureSnapshotHistoryCrossTabInvalidation(): void {
+  if (typeof window === 'undefined') return;
+  if (snapshotHistoryCrossTabUnsub) {
+    snapshotHistoryCrossTabUnsub();
+  }
+  snapshotHistoryCrossTabUnsub = subscribeCrossTabStore(
+    'snapshotHistory',
+    invalidateSaveHistoryPointsCache,
+  );
+}
+
+function syncSnapshotHistoryCacheFactory(): IDBFactory | null {
+  const factory = resolveIndexedDbFactory();
+  if (factory !== snapshotHistoryCacheFactory) {
+    snapshotHistoryCacheFactory = factory;
+    invalidateSaveHistoryPointsCache();
+  }
+  return factory;
+}
+
+function isValidSaveHistoryPoint(item: unknown): item is SaveHistoryPoint {
+  return Boolean(
+    item &&
+    typeof item === 'object' &&
+    typeof (item as SaveHistoryPoint).cacheKey === 'string' &&
+    Array.isArray((item as SaveHistoryPoint).players),
+  );
+}
+
+function matchesClubNameFilter(point: SaveHistoryPoint, clubFilter: string): boolean {
+  if (!clubFilter) return true;
+  return (point.clubName || '').trim().toLowerCase() === clubFilter;
+}
+
 /**
  * Persists a batch of SaveHistoryPoint snapshots in a single IndexedDB connection
  * and readwrite transaction (running one prune pass to enforce MAX_SNAPSHOT_POINTS,
@@ -481,11 +535,13 @@ export async function putSaveHistoryPointsBatch(
   points: ReadonlyArray<SaveHistoryPoint>,
 ): Promise<boolean> {
   if (points.length === 0) return true;
+  invalidateSaveHistoryPointsCache();
   const ok = await runWithSaveCacheDb(
     (db) => writeSaveHistoryPointsWithQuotaRetry(db, points),
     false,
   );
   if (ok) {
+    invalidateSaveHistoryPointsCache();
     publishCrossTabUpdate('snapshotHistory');
   }
   return ok;
@@ -499,15 +555,33 @@ export async function putSaveHistoryPointsBatch(
 export async function putSaveHistoryPointAndList(
   point: SaveHistoryPoint,
 ): Promise<SaveHistoryPoint[]> {
+  ensureSnapshotHistoryCrossTabInvalidation();
+  const factory = syncSnapshotHistoryCacheFactory();
+  invalidateSaveHistoryPointsCache();
+  const generation = snapshotHistoryGeneration;
   let wrote = false;
+  let readSucceeded = false;
   const items = await runWithSaveCacheDb(async (db) => {
     wrote = await writeSaveHistoryPointsWithQuotaRetry(db, [point]);
-    return listSaveHistoryPointsFromDb(db);
+    const listed = await listSaveHistoryPointsFromDb(db);
+    readSucceeded = listed !== null;
+    return listed ?? [];
   }, []);
   if (wrote) {
+    if (
+      readSucceeded &&
+      generation === snapshotHistoryGeneration &&
+      resolveIndexedDbFactory() === factory &&
+      factory !== null
+    ) {
+      snapshotHistoryCache = [...items];
+      snapshotHistoryCacheFactory = factory;
+    } else {
+      invalidateSaveHistoryPointsCache();
+    }
     publishCrossTabUpdate('snapshotHistory');
   }
-  return items;
+  return [...items];
 }
 
 function runSaveCacheTx<T>(
@@ -527,18 +601,61 @@ function runSaveCacheTx<T>(
   });
 }
 
-async function listSaveHistoryPointsFromDb(db: IDBDatabase): Promise<SaveHistoryPoint[]> {
-  return runSaveCacheTx<SaveHistoryPoint[]>([], (resolve) => {
+async function listSaveHistoryPointsFromDb(db: IDBDatabase): Promise<SaveHistoryPoint[] | null> {
+  return runSaveCacheTx<SaveHistoryPoint[] | null>(null, (resolve) => {
     const tx = db.transaction(SNAPSHOT_HISTORY_STORE, 'readonly');
     const req = tx.objectStore(SNAPSHOT_HISTORY_STORE).getAll();
     req.onsuccess = () => {
-      const items = ((req.result as SaveHistoryPoint[]) || []).filter(
-        (item) => item && typeof item.cacheKey === 'string' && Array.isArray(item.players),
-      );
+      const items = ((req.result as SaveHistoryPoint[]) || []).filter(isValidSaveHistoryPoint);
       items.sort((a, b) => b.capturedAt.localeCompare(a.capturedAt));
       resolve(items);
     };
-    req.onerror = tx.onabort = () => resolve([]);
+    req.onerror = tx.onabort = () => resolve(null);
+  });
+}
+
+async function listLatestSaveHistoryPointsFromDb(
+  db: IDBDatabase,
+  limit: number,
+  clubFilter: string,
+): Promise<SaveHistoryPoint[] | null> {
+  return runSaveCacheTx<SaveHistoryPoint[] | null>(null, (resolve) => {
+    const tx = db.transaction(SNAPSHOT_HISTORY_STORE, 'readonly');
+    const store = tx.objectStore(SNAPSHOT_HISTORY_STORE);
+    let idx: IDBIndex | null = null;
+    try {
+      if (
+        typeof store.index === 'function' &&
+        (!store.indexNames || store.indexNames.contains(SNAPSHOT_HISTORY_CAPTURED_AT_INDEX))
+      ) {
+        idx = store.index(SNAPSHOT_HISTORY_CAPTURED_AT_INDEX);
+      }
+    } catch {
+      idx = null;
+    }
+    if (!idx || typeof idx.openCursor !== 'function') {
+      resolve(null);
+      return;
+    }
+    const collected: SaveHistoryPoint[] = [];
+    const req = idx.openCursor(null, 'prev');
+    req.onsuccess = () => {
+      const cursor = req.result;
+      if (!cursor) {
+        resolve(collected);
+        return;
+      }
+      const value = cursor.value;
+      if (isValidSaveHistoryPoint(value) && matchesClubNameFilter(value, clubFilter)) {
+        collected.push(value);
+        if (collected.length >= limit) {
+          resolve(collected);
+          return;
+        }
+      }
+      cursor.continue();
+    };
+    req.onerror = tx.onabort = () => resolve(null);
   });
 }
 
@@ -552,9 +669,75 @@ export async function putSaveHistoryPoint(point: SaveHistoryPoint): Promise<bool
 
 /**
  * Lists all cached SaveHistoryPoint snapshots sorted newest-first.
+ * Shares an in-memory cache and coalesces concurrent IndexedDB reads.
  */
 export async function listSaveHistoryPoints(): Promise<SaveHistoryPoint[]> {
-  return runWithSaveCacheDb((db) => listSaveHistoryPointsFromDb(db), []);
+  ensureSnapshotHistoryCrossTabInvalidation();
+  const factory = syncSnapshotHistoryCacheFactory();
+  if (snapshotHistoryCache !== null) {
+    return [...snapshotHistoryCache];
+  }
+  if (snapshotHistoryInFlight !== null) {
+    return snapshotHistoryInFlight.then((items) => [...items]);
+  }
+  let generation = snapshotHistoryGeneration;
+  const inFlight = runWithSaveCacheDb(
+    (db) => {
+      generation = snapshotHistoryGeneration;
+      return listSaveHistoryPointsFromDb(db);
+    },
+    null as SaveHistoryPoint[] | null,
+  ).then((listed) => {
+    if (snapshotHistoryInFlight === inFlight) {
+      snapshotHistoryInFlight = null;
+    }
+    const items = listed ?? [];
+    if (
+      listed !== null &&
+      generation === snapshotHistoryGeneration &&
+      resolveIndexedDbFactory() === factory &&
+      factory !== null
+    ) {
+      snapshotHistoryCache = [...items];
+      snapshotHistoryCacheFactory = factory;
+    }
+    return items;
+  });
+  snapshotHistoryInFlight = inFlight;
+  const items = await inFlight;
+  return [...items];
+}
+
+/**
+ * Lists up to `limit` newest cached SaveHistoryPoint snapshots (optionally
+ * filtered to `clubName`), reading from the warm in-memory cache when populated
+ * or walking the `by_captured_at` index in reverse without a full-store `getAll()`.
+ */
+export async function listLatestSaveHistoryPoints(
+  limit: number,
+  clubName?: string,
+): Promise<SaveHistoryPoint[]> {
+  const normalizedLimit = Math.max(0, Math.floor(limit));
+  if (normalizedLimit === 0) return [];
+  const clubFilter = typeof clubName === 'string' ? clubName.trim().toLowerCase() : '';
+  ensureSnapshotHistoryCrossTabInvalidation();
+  syncSnapshotHistoryCacheFactory();
+  if (snapshotHistoryCache !== null) {
+    const matched = clubFilter
+      ? snapshotHistoryCache.filter((item) => matchesClubNameFilter(item, clubFilter))
+      : snapshotHistoryCache;
+    return matched.slice(0, normalizedLimit);
+  }
+  const cursorResult = await runWithSaveCacheDb(
+    (db) => listLatestSaveHistoryPointsFromDb(db, normalizedLimit, clubFilter),
+    null as SaveHistoryPoint[] | null,
+  );
+  if (cursorResult !== null) {
+    return [...cursorResult];
+  }
+  const all = await listSaveHistoryPoints();
+  const matched = clubFilter ? all.filter((item) => matchesClubNameFilter(item, clubFilter)) : all;
+  return matched.slice(0, normalizedLimit);
 }
 
 function runBoolWriteTx(
@@ -576,6 +759,7 @@ const asCount = (value: unknown): number => (typeof value === 'number' ? value :
  * Deletes a single cached SaveHistoryPoint snapshot by cacheKey.
  */
 export async function deleteSaveHistoryPoint(cacheKey: string): Promise<boolean> {
+  invalidateSaveHistoryPointsCache();
   const ok = await runWithSaveCacheDb(
     (db) =>
       runBoolWriteTx(db, SNAPSHOT_HISTORY_STORE, (tx) => {
@@ -583,7 +767,10 @@ export async function deleteSaveHistoryPoint(cacheKey: string): Promise<boolean>
       }),
     false,
   );
-  if (ok) publishCrossTabUpdate('snapshotHistory');
+  if (ok) {
+    invalidateSaveHistoryPointsCache();
+    publishCrossTabUpdate('snapshotHistory');
+  }
   return ok;
 }
 
@@ -591,6 +778,7 @@ export async function deleteSaveHistoryPoint(cacheKey: string): Promise<boolean>
  * Clears all stored SaveHistoryPoint snapshots from IndexedDB so the user can test fresh.
  */
 export async function clearSaveHistoryPoints(): Promise<boolean> {
+  invalidateSaveHistoryPointsCache();
   const ok = await runWithSaveCacheDb(
     (db) =>
       runBoolWriteTx(db, SNAPSHOT_HISTORY_STORE, (tx) => {
@@ -598,7 +786,10 @@ export async function clearSaveHistoryPoints(): Promise<boolean> {
       }),
     false,
   );
-  if (ok) publishCrossTabUpdate('snapshotHistory', CLEAR_SYNC_PAYLOAD);
+  if (ok) {
+    invalidateSaveHistoryPointsCache();
+    publishCrossTabUpdate('snapshotHistory', CLEAR_SYNC_PAYLOAD);
+  }
   return ok;
 }
 
@@ -608,6 +799,7 @@ export async function clearSaveHistoryPoints(): Promise<boolean> {
  * IndexedDB in a single readwrite transaction.
  */
 export async function clearAllSaveCache(): Promise<boolean> {
+  invalidateSaveHistoryPointsCache();
   let clearedChronicle = false;
   const ok = await runWithSaveCacheDb((db) => {
     const includeChronicle = hasChronicleStore(db);
@@ -621,6 +813,7 @@ export async function clearAllSaveCache(): Promise<boolean> {
     });
   }, false);
   if (ok) {
+    invalidateSaveHistoryPointsCache();
     publishCrossTabUpdate('snapshotHistory', CLEAR_SYNC_PAYLOAD);
     if (clearedChronicle) publishCrossTabUpdate('chronicleChapters', CLEAR_SYNC_PAYLOAD);
   }
@@ -970,6 +1163,9 @@ export async function replaceSaveHistoryAndChronicleChapters(
     }
     return saved;
   }, false);
+  if (ok) {
+    invalidateSaveHistoryPointsCache();
+  }
   if (ok && !options?.silentCrossTab) {
     publishCrossTabUpdate('snapshotHistory', points.length === 0 ? CLEAR_SYNC_PAYLOAD : undefined);
     if (chronicleStoreReplaced) {

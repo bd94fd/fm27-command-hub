@@ -91,10 +91,27 @@ function ensureStoreWithTimestampIndex(
   }
 }
 
+const snapshotHistoryMutationListeners = new Set<() => void>();
+
+export function onSnapshotHistoryStoreMutated(listener: () => void): () => void {
+  snapshotHistoryMutationListeners.add(listener);
+  return () => {
+    snapshotHistoryMutationListeners.delete(listener);
+  };
+}
+
+function notifySnapshotHistoryStoreMutated(): void {
+  for (const listener of snapshotHistoryMutationListeners) {
+    listener();
+  }
+}
+
 const saveCacheIdbConnection = createIndexedDbConnectionManager({
   dbName: SAVE_CACHE_DB_NAME,
   version: SAVE_CACHE_DB_VERSION,
   getFactory: resolveIndexedDbFactory,
+  onFactoryReset: notifySnapshotHistoryStoreMutated,
+  onEvict: notifySnapshotHistoryStoreMutated,
   onUpgradeNeeded: (db, upgradeTx) => {
     for (const [name, idx, key] of [
       [SAVE_CACHE_STORE, SAVE_CACHE_CACHED_AT_INDEX, 'cachedAt'],
@@ -332,6 +349,7 @@ export async function evictOldestCachedSavesForQuota(
         !preserveHistory,
       );
       let evictedCount = 0;
+      let evictedHistory = false;
 
       const deleteOldest = (entries: SaveCacheEntryMeta[]) => {
         const candidates = entries
@@ -350,8 +368,9 @@ export async function evictOldestCachedSavesForQuota(
           // replacement transaction, but save_library_index must always stay synced with parsed_saves.
           if (!isBriefingCacheKey(c.key)) {
             libraryIndexStore?.delete(c.key);
-            if (!preserveHistory) {
-              historyStore?.delete(c.key);
+            if (!preserveHistory && historyStore) {
+              historyStore.delete(c.key);
+              evictedHistory = true;
             }
           }
           evictedCount += 1;
@@ -360,7 +379,12 @@ export async function evictOldestCachedSavesForQuota(
 
       collectSaveCacheEntriesWithRecency(store, libraryIndexStore, deleteOldest);
 
-      tx.oncomplete = () => resolve(evictedCount);
+      tx.oncomplete = () => {
+        if (evictedHistory) {
+          notifySnapshotHistoryStoreMutated();
+        }
+        resolve(evictedCount);
+      };
       tx.onerror = tx.onabort = () => resolve(0);
     } catch {
       resolve(0);
@@ -427,7 +451,8 @@ export async function runIndexedDbWriteWithQuotaRetry(
 }
 
 export async function putCachedSavePayloadByKey<T>(key: string, payload: T): Promise<boolean> {
-  return runWithSaveCacheDb(
+  let deletedHistory = false;
+  const ok = await runWithSaveCacheDb(
     (db) =>
       runIndexedDbWriteWithQuotaRetry(
         () => {
@@ -441,7 +466,10 @@ export async function putCachedSavePayloadByKey<T>(key: string, payload: T): Pro
             }
             for (const oldHistoryKey of historyKeysToDelete) {
               // Pruned save payloads must not leave their Journey history orphaned.
-              historyStore?.delete(oldHistoryKey);
+              if (historyStore) {
+                historyStore.delete(oldHistoryKey);
+                deletedHistory = true;
+              }
             }
             for (const oldLibraryKey of libraryKeysToDelete) {
               // Pruned save payloads must not leave stale Save Library index rows.
@@ -454,6 +482,10 @@ export async function putCachedSavePayloadByKey<T>(key: string, payload: T): Pro
       ),
     false,
   );
+  if (ok && deletedHistory) {
+    notifySnapshotHistoryStoreMutated();
+  }
+  return ok;
 }
 
 export async function getCachedSavePayloadByKey<T>(key: string): Promise<T | null> {

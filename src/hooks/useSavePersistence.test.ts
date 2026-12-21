@@ -5189,3 +5189,198 @@ test('R656: cross-tab campaign rehydration resumes autosave when tab was paused 
     }
   }
 });
+
+test('R671: cold-start hydration performs zero snapshot_history IndexedDB reads when Journey is not open', async () => {
+  const internals = (
+    React as unknown as {
+      __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE: { H: unknown };
+    }
+  ).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
+
+  type EffectEntry = {
+    effect: () => void | (() => void);
+    deps: readonly unknown[] | null;
+    cleanup?: (() => void) | void;
+  };
+  const hooks: Array<
+    | { kind: 'state'; value: unknown }
+    | { kind: 'ref'; current: unknown }
+    | { kind: 'callback'; fn: unknown; deps: readonly unknown[] | null }
+    | { kind: 'effect'; entry: EffectEntry }
+  > = [];
+
+  const depsEqual = (a: readonly unknown[] | null, b: readonly unknown[] | null): boolean => {
+    if (!a || !b || a.length !== b.length) return false;
+    return a.every((v, i) => Object.is(v, b[i]));
+  };
+
+  const renderHook = (props: Parameters<typeof useSavePersistence>[0]) => {
+    let cursor = 0;
+    const pendingEffects: Array<{ idx: number; entry: EffectEntry }> = [];
+    const dispatcher = {
+      useState<T>(initial: T | (() => T)): [T, (next: T | ((prev: T) => T)) => void] {
+        const idx = cursor++;
+        if (!hooks[idx]) {
+          const value = typeof initial === 'function' ? (initial as () => T)() : initial;
+          hooks[idx] = { kind: 'state', value };
+        }
+        const slot = hooks[idx] as { kind: 'state'; value: T };
+        const setState = (next: T | ((prev: T) => T)) => {
+          slot.value = typeof next === 'function' ? (next as (prev: T) => T)(slot.value) : next;
+        };
+        return [slot.value, setState];
+      },
+      useRef<T>(initial: T): { current: T } {
+        const idx = cursor++;
+        if (!hooks[idx]) hooks[idx] = { kind: 'ref', current: initial };
+        return hooks[idx] as { current: T };
+      },
+      useCallback<T>(fn: T, deps?: readonly unknown[]): T {
+        const idx = cursor++;
+        const nextDeps = deps ? [...deps] : null;
+        const existing = hooks[idx];
+        if (existing?.kind === 'callback' && depsEqual(existing.deps, nextDeps)) {
+          return existing.fn as T;
+        }
+        hooks[idx] = { kind: 'callback', fn, deps: nextDeps };
+        return fn;
+      },
+      useEffect(effect: () => void | (() => void), deps?: readonly unknown[]): void {
+        const idx = cursor++;
+        const nextDeps = deps ? [...deps] : null;
+        const existing = hooks[idx];
+        if (!existing || existing.kind !== 'effect' || !depsEqual(existing.entry.deps, nextDeps)) {
+          const entry: EffectEntry = { effect, deps: nextDeps };
+          pendingEffects.push({ idx, entry });
+        }
+      },
+    };
+    const prev = internals.H;
+    internals.H = dispatcher;
+    try {
+      return useSavePersistence(props);
+    } finally {
+      internals.H = prev;
+      for (const { idx, entry } of pendingEffects) {
+        const prevHook = hooks[idx];
+        if (prevHook?.kind === 'effect' && typeof prevHook.entry.cleanup === 'function') {
+          prevHook.entry.cleanup();
+        }
+        entry.cleanup = entry.effect();
+        hooks[idx] = { kind: 'effect', entry };
+      }
+    }
+  };
+
+  let snapshotHistoryReads = 0;
+  let journeyReportCalls = 0;
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  const prevDocument = (globalThis as { document?: unknown }).document;
+  const prevIndexedDb = (globalThis as { indexedDB?: unknown }).indexedDB;
+
+  const mockIndexedDb = {
+    open: (dbName: string) => {
+      if (dbName.includes('save_cache')) {
+        snapshotHistoryReads += 1;
+      }
+      const req: Record<string, unknown> = {
+        result: {
+          objectStoreNames: { contains: () => true },
+          close: () => {},
+          transaction: (storeNames: string | string[]) => {
+            const names = Array.isArray(storeNames) ? storeNames : [storeNames];
+            if (names.includes('snapshot_history')) {
+              snapshotHistoryReads += 1;
+            }
+            return {
+              objectStore: (name: string) => {
+                if (name === 'snapshot_history') {
+                  snapshotHistoryReads += 1;
+                }
+                return {
+                  get: () => {
+                    const getReq: Record<string, unknown> = {};
+                    queueMicrotask(() => {
+                      getReq.result = undefined;
+                      (getReq.onsuccess as (() => void) | null)?.();
+                    });
+                    return getReq;
+                  },
+                  getAll: () => {
+                    const getAllReq: Record<string, unknown> = {};
+                    queueMicrotask(() => {
+                      getAllReq.result = [];
+                      (getAllReq.onsuccess as (() => void) | null)?.();
+                    });
+                    return getAllReq;
+                  },
+                };
+              },
+            };
+          },
+        },
+      };
+      queueMicrotask(() => (req.onsuccess as (() => void) | null)?.());
+      return req;
+    },
+  };
+
+  (globalThis as { document?: unknown }).document = {
+    visibilityState: 'visible',
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+  (globalThis as { indexedDB?: unknown }).indexedDB = mockIndexedDb;
+  (globalThis as { window?: unknown }).window = {
+    setTimeout,
+    clearTimeout,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    localStorage: {
+      getItem: () => null,
+      setItem: () => {},
+      removeItem: () => {},
+    },
+    indexedDB: mockIndexedDb,
+  };
+
+  try {
+    renderHook({
+      snapshot: empty(),
+      onRestore: () => {},
+      onJourneyReport: () => {
+        journeyReportCalls += 1;
+      },
+      onPersisted: () => {},
+    });
+    await new Promise((resolve) => setTimeout(resolve, 40));
+
+    assert.equal(
+      snapshotHistoryReads,
+      0,
+      'Cold-start hydration must not open save_cache or read snapshot_history on startup',
+    );
+    assert.equal(journeyReportCalls, 0);
+  } finally {
+    for (const hook of hooks) {
+      if (hook?.kind === 'effect' && typeof hook.entry.cleanup === 'function') {
+        hook.entry.cleanup();
+      }
+    }
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+    if (prevDocument === undefined) {
+      delete (globalThis as { document?: unknown }).document;
+    } else {
+      (globalThis as { document?: unknown }).document = prevDocument;
+    }
+    if (prevIndexedDb === undefined) {
+      delete (globalThis as { indexedDB?: unknown }).indexedDB;
+    } else {
+      (globalThis as { indexedDB?: unknown }).indexedDB = prevIndexedDb;
+    }
+  }
+});
