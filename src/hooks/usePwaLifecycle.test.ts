@@ -801,3 +801,100 @@ test('R630: usePwaLifecycle handles rejected explicit registration safely and at
   assert.deepEqual(unhandledRejections, []);
   assert.deepEqual(sentryExceptions, []);
 });
+
+test('R654: foreground visibilitychange while offline does not burn update throttle and applyUpdate falls back to reload when postMessage throws', async (t) => {
+  const env = createDomTestEnv({ onLine: false });
+  t.after(env.cleanup);
+
+  let updateCalls = 0;
+  let reloadCalls = 0;
+  const origLocation = env.window.location;
+  Object.defineProperty(env.window, 'location', {
+    configurable: true,
+    value: {
+      ...origLocation,
+      reload: () => {
+        reloadCalls += 1;
+      },
+    },
+  });
+
+  const activeController = Object.assign(new env.window.EventTarget(), {
+    state: 'activated',
+  }) as unknown as ServiceWorker;
+  const waitingWorker = Object.assign(new env.window.EventTarget(), {
+    state: 'installed',
+    postMessage: () => {
+      throw new Error('ServiceWorker postMessage failed');
+    },
+  }) as unknown as ServiceWorker;
+  const registration = Object.assign(new env.window.EventTarget(), {
+    waiting: waitingWorker,
+    installing: null,
+    update: async () => {
+      updateCalls += 1;
+    },
+  }) as unknown as ServiceWorkerRegistration;
+
+  env.stubServiceWorker({ controller: activeController, registration });
+
+  const prevOverride = (globalThis as { __FM27_PWA_UPDATE_INTERVAL_MS__?: unknown })
+    .__FM27_PWA_UPDATE_INTERVAL_MS__;
+  (globalThis as { __FM27_PWA_UPDATE_INTERVAL_MS__?: unknown }).__FM27_PWA_UPDATE_INTERVAL_MS__ =
+    60_000;
+  t.after(() => {
+    (globalThis as { __FM27_PWA_UPDATE_INTERVAL_MS__?: unknown }).__FM27_PWA_UPDATE_INTERVAL_MS__ =
+      prevOverride;
+  });
+
+  const origDateNow = Date.now;
+  let fakeNow = 1_000_000;
+  Date.now = () => fakeNow;
+  t.after(() => {
+    Date.now = origDateNow;
+  });
+
+  const hook = renderHook(
+    () =>
+      usePwaLifecycle({
+        registerServiceWorker: async () => registration,
+      }),
+    { env },
+  );
+  t.after(hook.unmount);
+
+  await hook.act(async () => {
+    await env.flushMicrotasks(8);
+  });
+  assert.equal(hook.result.current.updateAvailable, true);
+
+  // Advance past the 60s interval while offline; visibilitychange must NOT call reg.update()
+  fakeNow += 120_000;
+  Object.defineProperty(env.document, 'visibilityState', {
+    configurable: true,
+    value: 'visible',
+  });
+  await hook.act(async () => {
+    env.document.dispatchEvent(new env.window.Event('visibilitychange'));
+    await env.flushMicrotasks(4);
+  });
+  assert.equal(updateCalls, 0);
+
+  // Now return online and resume immediately; because offline check did not burn the throttle,
+  // reg.update() must fire right away.
+  Object.defineProperty(env.window.navigator, 'onLine', {
+    configurable: true,
+    value: true,
+  });
+  await hook.act(async () => {
+    env.document.dispatchEvent(new env.window.Event('visibilitychange'));
+    await env.flushMicrotasks(4);
+  });
+  assert.equal(updateCalls, 1);
+
+  // applyUpdate falls back to window.location.reload() when waiting.postMessage throws
+  await hook.act(async () => {
+    hook.result.current.applyUpdate();
+  });
+  assert.equal(reloadCalls, 1);
+});

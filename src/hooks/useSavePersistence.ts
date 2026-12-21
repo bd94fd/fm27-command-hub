@@ -360,6 +360,7 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
         : readStoredCampaignRevision().revision;
     hasUnsavedEditsRef.current = false;
     clearedExternallyRef.current = false;
+    persistFailureNotifiedRef.current = false;
     callbacksRef.current.onConflict?.(null);
   }, []);
 
@@ -376,6 +377,7 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
       hasUnsavedEditsRef.current = false;
       autosavePausedRef.current = false;
       clearedExternallyRef.current = true;
+      persistFailureNotifiedRef.current = false;
       callbacksRef.current.onConflict?.(null);
       if (shouldNotify) {
         callbacksRef.current.onExternalClear?.();
@@ -433,6 +435,7 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
       hasUnsavedEditsRef.current = false;
       autosavePausedRef.current = false;
       clearedExternallyRef.current = false;
+      persistFailureNotifiedRef.current = false;
       callbacksRef.current.onConflict?.(null);
       if (!latest) return false;
       callbacksRef.current.onRestore(latest, REPLACE_NULLABLE_OPTIONS);

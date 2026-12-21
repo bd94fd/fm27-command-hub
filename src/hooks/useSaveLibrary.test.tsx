@@ -142,12 +142,15 @@ test('R604: useSaveLibrary switches saves, handles missing payloads, and enforce
     assert.deepEqual(applied[0], { key: 'save-wrexham', isLibrarySwitch: true });
     assert.equal(drawerOpen, false);
 
-    // 3. Missing cached payload shows error toast instead of crashing
+    // 3. Missing cached payload prunes orphaned index entry and shows error toast instead of crashing
     await act(async () => {
       await hook.current.openEntry(ARSENAL_ENTRY);
     });
     assert.equal(toasts.at(-1)?.tone, 'error');
     assert.match(toasts.at(-1)?.msg ?? '', /no longer in local browser storage/i);
+    assert.equal(libraryEntries.length, 1);
+    assert.equal(libraryEntries[0]?.cacheKey, 'save-wrexham');
+    assert.equal(hook.current.entries.length, 1);
 
     // 4. Import New Save closes drawer and invokes picker callback
     await act(async () => {
@@ -163,7 +166,7 @@ test('R604: useSaveLibrary switches saves, handles missing payloads, and enforce
       await hook.current.deleteEntry(WREXHAM_ENTRY);
     });
     assert.equal(applied.length, 1);
-    assert.equal(libraryEntries.length, 2);
+    assert.equal(libraryEntries.length, 1);
   } finally {
     harness.cleanup();
   }
@@ -439,4 +442,99 @@ test('R652: useSaveLibrary refreshIfLoaded skips cold-start load, refreshes afte
   } finally {
     harness.cleanup();
   }
+});
+
+test('R654: deleteSaveLibraryEntryRuntime skips and prunes broken entries before switching to next healthy save', async () => {
+  const { deleteSaveLibraryEntryRuntime } = await import('./saveLibraryRuntime');
+  const toasts: Array<{ msg: string; tone?: string }> = [];
+  const applied: Array<{ key?: string; isLibrarySwitch?: boolean }> = [];
+  let clearedPersisted = 0;
+  let resetWorkspace = 0;
+  const noop = () => {};
+
+  const ORPHAN_ENTRY: SaveLibraryEntry = {
+    ...WREXHAM_ENTRY,
+    id: 'save-orphan',
+    cacheKey: 'save-orphan',
+    clubName: 'Orphan FC',
+  };
+  const CORRUPT_ENTRY: SaveLibraryEntry = {
+    ...WREXHAM_ENTRY,
+    id: 'save-corrupt',
+    cacheKey: 'save-corrupt',
+    clubName: 'Corrupt FC',
+  };
+
+  let libraryEntries: SaveLibraryEntry[] = [
+    ARSENAL_ENTRY,
+    ORPHAN_ENTRY,
+    CORRUPT_ENTRY,
+    WREXHAM_ENTRY,
+  ];
+  const payloads = new Map<string, unknown>([
+    ['save-corrupt', { broken: true }],
+    ['save-wrexham', { meta: { clubName: 'Wrexham AFC' }, players: [] }],
+  ]);
+
+  let currentEntries: SaveLibraryEntry[] = [...libraryEntries];
+  const deps: SaveLibraryRuntimeDeps = {
+    listSaveLibraryEntries: async () => [...libraryEntries],
+    loadCachedSaveByKey: async (key) => payloads.get(key) ?? null,
+    deleteSaveLibraryEntry: async (key) => {
+      libraryEntries = libraryEntries.filter((e) => e.cacheKey !== key);
+      payloads.delete(key);
+      return true;
+    },
+    assertValidDecodedFmSavePayload: (raw) => {
+      if ((raw as { broken?: boolean })?.broken) {
+        throw new Error('Invalid decoded payload');
+      }
+      return raw as DecodedFmSavePayload;
+    },
+    clearPersistedFmState: async () => {
+      clearedPersisted += 1;
+    },
+  };
+
+  const origWarn = console.warn;
+  console.warn = noop;
+  try {
+    await deleteSaveLibraryEntryRuntime({
+      entry: ARSENAL_ENTRY,
+      wasActive: true,
+      loadDeps: async () => deps,
+      setEntries: (next) => {
+        currentEntries = next;
+      },
+      setActiveKey: noop,
+      applyDecodedSave: async (_payload, opts) => {
+        applied.push({ key: opts?.saveLibraryKey, isLibrarySwitch: opts?.isLibrarySwitch });
+      },
+      pauseAutosave: noop,
+      cancelPendingRestore: noop,
+      resumeAutosave: noop,
+      syncKnownRevision: noop,
+      resetWorkspaceForClear: () => {
+        resetWorkspace += 1;
+      },
+      resetTransientWorkspaceState: noop,
+      showGlobalToast: (msg, tone) => toasts.push({ msg, tone }),
+    });
+  } finally {
+    console.warn = origWarn;
+  }
+
+  assert.equal(clearedPersisted, 0);
+  assert.equal(resetWorkspace, 0);
+  assert.deepEqual(applied, [{ key: 'save-wrexham', isLibrarySwitch: true }]);
+  assert.equal(
+    currentEntries.some((e) => e.cacheKey === 'save-orphan'),
+    false,
+    'missing payload entry should be pruned',
+  );
+  assert.equal(
+    currentEntries.some((e) => e.cacheKey === 'save-wrexham'),
+    true,
+  );
+  assert.match(toasts.at(-1)?.msg ?? '', /Removed Arsenal FC and switched to Wrexham AFC/i);
 });

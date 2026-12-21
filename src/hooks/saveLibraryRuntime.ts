@@ -59,6 +59,11 @@ export async function openSaveLibraryEntryRuntime({
     const deps = await loadDeps();
     const cachedPayload = await deps.loadCachedSaveByKey(entry.cacheKey);
     if (!cachedPayload) {
+      try {
+        await deps.deleteSaveLibraryEntry(entry.cacheKey);
+      } catch {
+        // best-effort orphan cleanup
+      }
       showGlobalToast(
         `${entry.clubName} is no longer in local browser storage. Re-import the .fm save to restore it.`,
         'error',
@@ -128,9 +133,18 @@ export async function deleteSaveLibraryEntryRuntime({
     }
 
     if (remaining.length > 0) {
-      const nextEntry = remaining[0];
-      const nextPayload = await deps.loadCachedSaveByKey(nextEntry.cacheKey);
-      if (nextPayload) {
+      let prunedAny = false;
+      for (const nextEntry of remaining) {
+        const nextPayload = await deps.loadCachedSaveByKey(nextEntry.cacheKey);
+        if (!nextPayload) {
+          try {
+            await deps.deleteSaveLibraryEntry(nextEntry.cacheKey);
+          } catch {
+            // best-effort orphan cleanup
+          }
+          prunedAny = true;
+          continue;
+        }
         try {
           const validated = deps.assertValidDecodedFmSavePayload(nextPayload);
           await applyDecodedSave(validated, {
@@ -143,7 +157,11 @@ export async function deleteSaveLibraryEntryRuntime({
           return;
         } catch (switchErr) {
           console.warn('Failed to switch to next cached save after deletion:', switchErr);
+          continue;
         }
+      }
+      if (prunedAny) {
+        setEntries(await deps.listSaveLibraryEntries());
       }
     }
 

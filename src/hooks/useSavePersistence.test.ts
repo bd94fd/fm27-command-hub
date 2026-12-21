@@ -4772,3 +4772,183 @@ test('R625: superseded cross-tab rehydrateFromStorage rollback and empty-storage
     }
   }
 });
+
+test('R654: syncKnownRevision resets autosave failure alert latch so a new failure notifies again', async () => {
+  type EffectEntry = {
+    effect: () => void | (() => void);
+    deps: readonly unknown[] | null;
+    cleanup?: (() => void) | void;
+  };
+  type HookSlot =
+    | { kind: 'state'; value: unknown }
+    | { kind: 'ref'; ref: { current: unknown } }
+    | { kind: 'callback'; fn: unknown; deps: readonly unknown[] }
+    | { kind: 'effect'; entry: EffectEntry };
+
+  const internals = (
+    React as unknown as {
+      __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE: { H: unknown };
+    }
+  ).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
+  const depsEqual = (a: readonly unknown[] | null, b: readonly unknown[] | null): boolean =>
+    Boolean(a && b && a.length === b.length && a.every((v, i) => Object.is(v, b[i])));
+
+  const hooks: HookSlot[] = [];
+  const render = (props: Parameters<typeof useSavePersistence>[0]) => {
+    let cursor = 0;
+    const pendingEffects: Array<{ idx: number; entry: EffectEntry }> = [];
+    const prev = internals.H;
+    internals.H = {
+      useState<T>(initial: T | (() => T)): [T, (next: T | ((prev: T) => T)) => void] {
+        const idx = cursor++;
+        if (!hooks[idx]) {
+          const value = typeof initial === 'function' ? (initial as () => T)() : initial;
+          hooks[idx] = { kind: 'state', value };
+        }
+        const slot = hooks[idx] as { kind: 'state'; value: T };
+        return [
+          slot.value,
+          (next: T | ((prev: T) => T)) => {
+            slot.value = typeof next === 'function' ? (next as (prev: T) => T)(slot.value) : next;
+          },
+        ];
+      },
+      useRef<T>(initialValue: T) {
+        const idx = cursor++;
+        const existing = hooks[idx];
+        if (existing && existing.kind === 'ref') return existing.ref as { current: T };
+        const ref = { current: initialValue };
+        hooks[idx] = { kind: 'ref', ref };
+        return ref;
+      },
+      useCallback<T>(fn: T, deps: readonly unknown[]): T {
+        const idx = cursor++;
+        const existing = hooks[idx];
+        if (existing && existing.kind === 'callback' && depsEqual(existing.deps, deps)) {
+          return existing.fn as T;
+        }
+        hooks[idx] = { kind: 'callback', fn, deps };
+        return fn;
+      },
+      useEffect(effect: () => void | (() => void), deps?: readonly unknown[]): void {
+        const idx = cursor++;
+        const nextDeps = deps ? [...deps] : null;
+        const existing = hooks[idx];
+        if (!existing || existing.kind !== 'effect' || !depsEqual(existing.entry.deps, nextDeps)) {
+          pendingEffects.push({ idx, entry: { effect, deps: nextDeps } });
+        }
+      },
+    };
+    try {
+      return useSavePersistence(props);
+    } finally {
+      internals.H = prev;
+      for (const { idx, entry } of pendingEffects) {
+        const prevHook = hooks[idx];
+        if (prevHook?.kind === 'effect' && typeof prevHook.entry.cleanup === 'function') {
+          prevHook.entry.cleanup();
+        }
+        entry.cleanup = entry.effect();
+        hooks[idx] = { kind: 'effect', entry };
+      }
+    }
+  };
+
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  const prevDocument = (globalThis as { document?: unknown }).document;
+  const scheduledTimers = new Map<number, () => void>();
+  let nextTimerId = 1;
+
+  (globalThis as { document?: unknown }).document = {
+    visibilityState: 'visible',
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+  (globalThis as { window?: unknown }).window = {
+    localStorage: {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error('QuotaExceededError');
+      },
+      removeItem: () => {},
+    },
+    setTimeout: (cb: () => void) => {
+      const id = nextTimerId++;
+      scheduledTimers.set(id, cb);
+      return id;
+    },
+    clearTimeout: (id: number) => {
+      scheduledTimers.delete(id);
+    },
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+
+  const flushTimers = () => {
+    for (const [id, cb] of Array.from(scheduledTimers.entries())) {
+      scheduledTimers.delete(id);
+      cb();
+    }
+  };
+
+  const persistFailures: string[] = [];
+  const handlers = {
+    onRestore: () => {},
+    onJourneyReport: () => {},
+    onPersisted: () => {},
+    onPersistFailed: (reason: string) => {
+      persistFailures.push(reason);
+    },
+  };
+
+  const makeSnap = (fixture: string): PersistableSnapshot => ({
+    ...empty(),
+    saveDate: '20/09/2027',
+    nextFixture: fixture,
+    players: [{ uid: 'p1', name: 'Player One' } as unknown as PersistableSnapshot['players'][0]],
+  });
+
+  const origWarn = console.warn;
+  console.warn = () => {};
+  try {
+    let api = render({ ...handlers, snapshot: empty() });
+    await new Promise((r) => setTimeout(r, 15));
+    api = render({ ...handlers, snapshot: empty() });
+
+    // Failure 1 notifies once
+    api = render({ ...handlers, snapshot: makeSnap('vs Fail 1') });
+    flushTimers();
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(persistFailures.length, 1);
+
+    // Consecutive failure 2 is deduplicated
+    api = render({ ...handlers, snapshot: makeSnap('vs Fail 2') });
+    flushTimers();
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(persistFailures.length, 1);
+
+    // syncKnownRevision resets the latch so failure 3 notifies again
+    api.syncKnownRevision(0);
+    api = render({ ...handlers, snapshot: makeSnap('vs Fail 3') });
+    flushTimers();
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(persistFailures.length, 2);
+  } finally {
+    console.warn = origWarn;
+    for (const slot of hooks) {
+      if (slot.kind === 'effect' && typeof slot.entry.cleanup === 'function') {
+        slot.entry.cleanup();
+      }
+    }
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+    if (prevDocument === undefined) {
+      delete (globalThis as { document?: unknown }).document;
+    } else {
+      (globalThis as { document?: unknown }).document = prevDocument;
+    }
+  }
+});
