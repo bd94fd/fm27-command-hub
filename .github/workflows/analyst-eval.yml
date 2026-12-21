@@ -33,22 +33,18 @@ jobs:
         run: npm ci
 
       - name: Build production bundle
-        run: npm run build
+        run: npm run build && npm run build:server
 
       - name: Run Promptfoo AI Analyst Eval (Fast vs Deep)
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          NODE_ENV: production
-          PORT: '12000'
         run: |
-          npm start >/tmp/fm27-server.log 2>&1 &
-          SERVER_PID=$!
-          trap "kill $SERVER_PID 2>/dev/null || true" EXIT
-          for i in $(seq 1 30); do
-            curl -sf http://localhost:12000/api/health >/dev/null && break
-            sleep 0.5
-          done
-          npx --no-install promptfoo eval -c evals/analyst/promptfooconfig.yaml --max-concurrency 3 --output eval-results.json
+          node scripts/with-prod-server.mjs \
+            --port 12000 \
+            --ready-path /api/health \
+            --timeout 30 \
+            --log-file /tmp/fm27-server.log \
+            -- npx --no-install promptfoo eval -c evals/analyst/promptfooconfig.yaml --max-concurrency 3 --output eval-results.json
 
       - name: Publish scorecard summary
         if: always()
