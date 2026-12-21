@@ -575,3 +575,48 @@ test('R680: Recruitment, Staff, Analytics charts, and SharedTacticsPitchView enf
   );
   assert.match(sharedTacticsSource, /min-h-\[44px\] desktop-shell:min-h-\[36px\]/);
 });
+
+test('R681: Wave 3 preserves ChartRankedListToggle wrap, ResponsiveChartFrame parity, League All widths, and Shortlist/Header polish', () => {
+  const chartToggle = readFileSync(
+    new URL('../components/ChartRankedListToggle.tsx', import.meta.url),
+    'utf8',
+  );
+  const mentoringMap = readFileSync(
+    new URL('../components/MentoringInfluenceMap.tsx', import.meta.url),
+    'utf8',
+  );
+  const trajectory = readFileSync(
+    new URL('../components/LeagueTrajectoryChart.tsx', import.meta.url),
+    'utf8',
+  );
+  const leaguePanel = readFileSync(
+    new URL('../components/LeagueReportPanel.tsx', import.meta.url),
+    'utf8',
+  );
+  const shortlist = readFileSync(
+    new URL('../components/recruitment/ShortlistView.tsx', import.meta.url),
+    'utf8',
+  );
+  const appHeader = readFileSync(
+    new URL('../components/shell/AppHeader.tsx', import.meta.url),
+    'utf8',
+  );
+
+  assert.match(
+    chartToggle,
+    /flex-wrap max-w-full min-w-0 items-center[\s\S]*?desktop-shell:shrink-0/,
+  );
+  assert.match(mentoringMap, /ResponsiveChartFrame/);
+  assert.match(mentoringMap, /useCompactChartViewport/);
+  assert.match(mentoringMap, /r=\{isCompactViewport \? 36 : 22\}/);
+  assert.match(trajectory, /ResponsiveChartFrame/);
+  assert.doesNotMatch(trajectory, /fontSize=\{10\}/);
+  assert.match(
+    leaguePanel,
+    /w-11 min-w-\[44px\] max-w-\[44px\] sm:w-16 sm:min-w-\[64px\] sm:max-w-\[64px\]/,
+  );
+  assert.match(leaguePanel, /stickyLeftClassName: 'left-11 sm:left-16'/);
+  assert.match(shortlist, /View Dossier/);
+  assert.match(shortlist, /Apply Cap Filter/);
+  assert.match(appHeader, /gap-2 xl:gap-4/);
+});

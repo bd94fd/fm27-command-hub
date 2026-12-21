@@ -10,7 +10,7 @@ not re-run them against the current tree.
 Read these first:
 
 - `AGENTS.md` — working rules, data-safety contract and verification commands.
-- `ROADMAP.md` — the active work queue and recent completed items (`R661`–`R679`).
+- `ROADMAP.md` — the active work queue and recent completed items (`R661`–`R681`).
   Older completed waves are archived in `docs/roadmap-2026-12-21.md`,
   `docs/roadmap-2026-12-20.md`, `docs/roadmap-2026-12-13.md`,
   `docs/roadmap-2026-12-06.md`, and `docs/roadmap-2026-11-28.md`.
@@ -25,7 +25,7 @@ Read these first:
 
 ## Pick up here
 
-Roadmap status: **R01–R679 complete** (see `ROADMAP.md` and `docs/active-handover.md` for upcoming wave planning).
+Roadmap status: **R01–R681 complete** (see `ROADMAP.md` and `docs/active-handover.md` for upcoming wave planning).
 
 Before changing code in Google Antigravity (`/home/antigravity/bd94fd/fm27-command-hub`):
 
@@ -37,10 +37,10 @@ Before changing code in Google Antigravity (`/home/antigravity/bd94fd/fm27-comma
 
 ## Recent work
 
+- `R681` — Completed Wave 3 UI polish: `ChartRankedListToggle` wrap, `ResponsiveChartFrame` + `12px` axis labels on `LeagueTrajectoryChart` and `MentoringInfluenceMap`, `LeagueReportPanel` `All` view sticky mobile widths, `SaveLibraryDrawer` status badges & removal-impact guidance, `ShortlistView` `View Dossier` & `Apply Cap Filter`, and `AppHeader` `1280px` nav spacing.
+- `R680` — Raised mobile touch targets to 44px with `desktop-shell:` overrides and aligned Matches and Analyst Chat breakpoints to `compact-shell` / `desktop-shell`.
 - `R679` — Expanded `docs/app-map.json`/`docs/app-map.md` (nested sub-views, multi-owner overlays, Empty/Fast Sync gates, `?share=` modes, offline/privacy contracts), strengthened `scripts/check-app-map.mjs`, and reconciled `docs/navigation-ia.md`, `docs/ANTIGRAVITY_HANDOFF.md`, `docs/active-handover.md`, and `ROADMAP.md` archives.
 - `R678` — Fixed mobile drawer and modal chrome clipping, scroll focus jumps, and compact touch targets across `SaveLibraryDrawer`, `BackupRestoreConfirmModal`, `RivalSquadDrawer`, `MetaRatingBadge`, `DetailEntitySwitcherBar`, and `ScoutTargetDetailModal`.
-- `R677` — Fixed mobile action bar clipping, Demo Mode banner zoom wrapping, `ClearSavedDataModal` pinned chrome, and `AmberWarningBanner` stacking.
-- `R676` — Retired coupled `lazy-hub-cards` manual chunk, extracted narrow leaf helpers, and tightened lazy chunk closure guards.
 
 ## Current state
 

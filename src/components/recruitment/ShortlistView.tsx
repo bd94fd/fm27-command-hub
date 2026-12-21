@@ -2938,7 +2938,16 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                         </StatusBadge>
                       ))}
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full desktop-shell:shrink-0">
+                      {matchedAdvice && (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenTargetCard(matchedAdvice.target)}
+                          className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg border border-sky-500/40 bg-sky-500/10 hover:bg-sky-500/20 text-sky-200 text-xs font-semibold px-3 py-1 cursor-pointer transition"
+                        >
+                          View Dossier
+                        </button>
+                      )}
                       <PrimaryButton
                         size="sm"
                         onClick={() => handleRestoreDismissedTargetByUid(item.uid, item.name)}
@@ -2973,9 +2982,26 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
             {formatExactWeeklyWage(adaptiveWageCeiling.suggestedMaxWagePw, currencySymbol)}{' '}
             (tightened after {adaptiveWageCeiling.refusalCount} wage refusals)
           </StatusBadge>
-          <span className="type-meta text-slate-300">
-            Based on your club wage budget and Too Expensive agent refusals
-          </span>
+          <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
+            <span className="type-meta text-slate-300">
+              Based on your club wage budget and Too Expensive agent refusals
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                const cap = Math.round(adaptiveWageCeiling.suggestedMaxWagePw);
+                setNumericRanges((prev) => ({
+                  ...prev,
+                  wage: { ...prev.wage, max: cap },
+                }));
+              }}
+              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg border border-amber-500/50 bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 text-xs font-semibold px-3 py-1 cursor-pointer transition whitespace-nowrap"
+            >
+              {numericRanges.wage?.max === Math.round(adaptiveWageCeiling.suggestedMaxWagePw)
+                ? 'Cap Applied'
+                : 'Apply Cap Filter'}
+            </button>
+          </div>
         </aside>
       ) : null}
 

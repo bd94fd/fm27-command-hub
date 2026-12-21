@@ -375,7 +375,7 @@ export function AppHeader({
           {/* Desktop Navigation Tabs (compact shell uses 5-tab bar + More sheet below) */}
           <nav
             aria-label="Primary sections"
-            className="hidden desktop-shell:flex items-center gap-3 lg:gap-4 text-xs lg:text-sm font-medium text-slate-600 dark:text-slate-400 min-w-0 overflow-x-auto no-scrollbar"
+            className="hidden desktop-shell:flex items-center gap-2 xl:gap-4 text-xs lg:text-sm font-medium text-slate-600 dark:text-slate-400 min-w-0 overflow-x-auto no-scrollbar"
           >
             {[
               { id: 'sync' as const, label: TAB_LABELS.sync },
@@ -393,7 +393,7 @@ export function AppHeader({
                 type="button"
                 onClick={() => onSelectTab(tab.id)}
                 aria-current={activeTab === tab.id ? 'page' : undefined}
-                className={`inline-flex items-center min-h-[36px] px-1.5 hover:text-slate-900 dark:hover:text-slate-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`inline-flex items-center min-h-[36px] px-1 xl:px-1.5 hover:text-slate-900 dark:hover:text-slate-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   activeTab === tab.id
                     ? 'text-emerald-700 dark:text-emerald-400 underline underline-offset-4 font-semibold'
                     : ''

@@ -4,6 +4,7 @@
  */
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import React from 'react';
 import { createComponentTestHarness, fireEvent, render, screen } from '../../test/domTestHarness';
@@ -434,4 +435,22 @@ test('R678: SaveLibraryDrawer places Demo Mode notice in scrollable body, unclip
   } finally {
     harness.cleanup();
   }
+});
+
+test('R681: SaveLibraryDrawer shows clear status badges and inline removal-impact guidance', () => {
+  const src = readFileSync(new URL('./SaveLibraryDrawer.tsx', import.meta.url), 'utf8');
+  assert.match(src, /Paused \(Demo\)/);
+  assert.match(src, />Cached</);
+  assert.match(
+    src,
+    /Removing this active career deletes its cached copy and switches to your next most recent saved career\./,
+  );
+  assert.match(
+    src,
+    /Removing your only cached career deletes it from this browser and resets the workspace to Awaiting \.fm Save\./,
+  );
+  assert.match(
+    src,
+    /Removes this cached career from this browser only\. Your active career stays untouched\./,
+  );
 });
