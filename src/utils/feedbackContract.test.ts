@@ -474,7 +474,7 @@ test('autosave persistence failure clears memory badge, shows dismissible storag
   );
   assert.match(
     app,
-    /const handleQuickFmFilePicked = useCallback\(\s*\(e: React\.ChangeEvent<HTMLInputElement>\) => \{\s*const picked = e\.target\.files\?\.\[0\] \?\? null;\s*e\.target\.value = '';\s*if \(!picked\) return;\s*setMobileHomeOpen\(false\);\s*selectTab\('sync', 'analyst'\);\s*const isPartialRetry = pendingQuickPickRetryRef\.current;\s*pendingQuickPickRetryRef\.current = false;\s*setExternalFmFileRequest\(\s*isPartialRetry\s*\?\s*\{\s*file: picked,\s*entryPoint: 'partial_recovery_retry',\s*fastSyncOverride: false,\s*forceRefresh: true,\s*isRetry: true,\s*\}\s*:\s*\{\s*file: picked,\s*entryPoint: 'quick_sync',\s*\},\s*\);\s*\},\s*\[selectTab, setMobileHomeOpen\],\s*\);/,
+    /const handleQuickFmFilePicked = useCallback\(\s*\(e: React\.ChangeEvent<HTMLInputElement>\) => \{\s*const picked = e\.target\.files\?\.\[0\] \?\? null;\s*e\.target\.value = '';\s*if \(!picked\) return;\s*setMobileHomeOpen\(false\);\s*selectTab\('sync', 'analyst'\);\s*const isPartialRetry = pendingQuickPickRetryRef\.current;\s*const pendingEntryPoint = pendingQuickPickEntryPointRef\.current;\s*pendingQuickPickRetryRef\.current = false;\s*pendingQuickPickEntryPointRef\.current = null;\s*setExternalFmFileRequest\(\s*isPartialRetry\s*\?\s*\{\s*file: picked,\s*entryPoint: 'partial_recovery_retry',\s*fastSyncOverride: false,\s*forceRefresh: true,\s*isRetry: true,\s*\}\s*:\s*\{\s*file: picked,\s*entryPoint: pendingEntryPoint \?\? 'quick_sync',\s*\},\s*\);\s*\},\s*\[selectTab, setMobileHomeOpen\],\s*\);/,
   );
   assert.match(
     app,

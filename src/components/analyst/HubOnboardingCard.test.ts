@@ -95,7 +95,7 @@ test('R297/R438: onboarding, finances, and quick_sync click handlers do not emit
     workspaceSrc,
     /const handleWelcomeImportClick = \(\) =>\s*openImportPicker\('onboarding',/,
   );
-  assert.match(appSrc, /entryPoint:\s*'quick_sync'/);
+  assert.match(appSrc, /entryPoint:\s*pendingEntryPoint\s*\?\?\s*'quick_sync'/);
   assert.match(appSrc, /externalFmFileEntryPoint=\{[\s\S]{0,180}externalFmFileRequest\.entryPoint/);
 });
 

@@ -4142,3 +4142,203 @@ test('R667: .fm save and managed squad view imports from Demo Mode persist fm27_
     }
   }
 });
+
+test('R668: useFmFileIngest emits import_file_rejected on every non-FM rejection branch and aligns campaign_backup_restore_failed for invalid backup JSON drops', async () => {
+  const { buildFmStateBackupJson } = await import('../services/fmBackup.ts');
+  const originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const store = new Map<string, string>();
+  const fakeStorage = {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      store.set(key, value);
+    },
+    removeItem: (key: string) => {
+      store.delete(key);
+    },
+  };
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: fakeStorage,
+    configurable: true,
+    writable: true,
+  });
+  Object.defineProperty(globalThis, 'navigator', {
+    value: {},
+    configurable: true,
+    writable: true,
+  });
+
+  const events: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+  try {
+    resetUsageSignalStateForTests();
+    resetTelemetryStateForTests();
+    await initTelemetry(
+      { posthogKey: 'phc_r668_rejected_ingest_key' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            events.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    const captured = { errors: [] as Array<string | null>, offline: [] as Array<File | null> };
+    const ingest = useFmFileIngest(
+      makeOptions(captured, {
+        onImportBackupFile: undefined,
+        deps: {
+          imageCompression: {
+            compressImageFile: async () => {
+              throw new Error('corrupt image');
+            },
+          },
+        },
+      }),
+    );
+
+    // 1. Empty backup JSON -> import_file_rejected(backup_json) + campaign_backup_restore_failed(empty_file)
+    await ingest([new File(['   '], 'empty.json', { type: 'application/json' })], {
+      entryPoint: 'drag_drop',
+    });
+
+    // 2. Malformed backup JSON -> import_file_rejected(backup_json) + campaign_backup_restore_failed(invalid_json)
+    await ingest([new File(['{bad'], 'broken.json', { type: 'application/json' })], {
+      entryPoint: 'demo_banner',
+    });
+
+    // 3. Schema-invalid backup JSON -> import_file_rejected(backup_json) + campaign_backup_restore_failed(invalid_schema)
+    await ingest([new File(['{"foo":"bar"}'], 'foreign.json', { type: 'application/json' })], {
+      entryPoint: 'save_library',
+    });
+
+    // 4. Unreadable backup JSON -> import_file_rejected(backup_json) + campaign_backup_restore_failed(file_read_error)
+    const unreadableJson = {
+      name: 'unreadable.json',
+      type: 'application/json',
+      size: 12,
+      text: async () => {
+        throw new Error('read failed');
+      },
+    } as unknown as File;
+    await ingest([unreadableJson], { entryPoint: 'quick_sync' });
+
+    // 5. Valid backup JSON when onImportBackupFile is unavailable -> import_file_rejected(backup_json) ONLY (no campaign_backup_restore_failed)
+    const validBackupJson = buildFmStateBackupJson({
+      version: 1,
+      lastSyncedAt: '2027-03-14T12:00:00.000Z',
+      clubName: 'Arsenal FC',
+      saveDate: '14/03/2027',
+      nextFixture: 'vs Liverpool (H)',
+      leagueStandingSub: '1st · Premier League',
+      balance: '£80M',
+      wageSpend: '£2.4M/wk',
+      players: [],
+      staff: [],
+      matches: [],
+      recruitmentCases: [],
+      shortlists: [],
+      activeShape: '4-3-3 DM Wide',
+      customSlots: [],
+      applyToAnalystOnly: false,
+      hydratedFmSave: null,
+    });
+    await ingest([new File([validBackupJson], 'valid-backup.json', { type: 'application/json' })], {
+      entryPoint: 'onboarding',
+    });
+
+    // 6. .fmf archive -> import_file_rejected(fmf_archive)
+    await ingest([new File(['FMF'], 'tactic.fmf', { type: 'application/octet-stream' })], {
+      entryPoint: 'onboarding',
+    });
+
+    // 7. Failed image compression -> import_file_rejected(image)
+    await ingest([new File(['not-a-png'], 'broken.png', { type: 'image/png' })], {
+      entryPoint: 'paste',
+    });
+
+    // 8. Unsupported file -> import_file_rejected(unsupported)
+    await ingest([new File(['pdf'], 'notes.pdf', { type: 'application/pdf' })], {
+      entryPoint: 'chat_upload',
+    });
+
+    assert.deepEqual(
+      events.filter((e) => e.event === 'import_file_rejected'),
+      [
+        {
+          event: 'import_file_rejected',
+          properties: { file_kind: 'backup_json', entry_point: 'drag_drop' },
+        },
+        {
+          event: 'import_file_rejected',
+          properties: { file_kind: 'backup_json', entry_point: 'demo_banner' },
+        },
+        {
+          event: 'import_file_rejected',
+          properties: { file_kind: 'backup_json', entry_point: 'save_library' },
+        },
+        {
+          event: 'import_file_rejected',
+          properties: { file_kind: 'backup_json', entry_point: 'quick_sync' },
+        },
+        {
+          event: 'import_file_rejected',
+          properties: { file_kind: 'backup_json', entry_point: 'onboarding' },
+        },
+        {
+          event: 'import_file_rejected',
+          properties: { file_kind: 'fmf_archive', entry_point: 'onboarding' },
+        },
+        {
+          event: 'import_file_rejected',
+          properties: { file_kind: 'image', entry_point: 'paste' },
+        },
+        {
+          event: 'import_file_rejected',
+          properties: { file_kind: 'unsupported', entry_point: 'chat_upload' },
+        },
+      ],
+    );
+
+    assert.deepEqual(
+      events.filter((e) => e.event === 'campaign_backup_restore_failed'),
+      [
+        { event: 'campaign_backup_restore_failed', properties: { reason: 'empty_file' } },
+        { event: 'campaign_backup_restore_failed', properties: { reason: 'invalid_json' } },
+        { event: 'campaign_backup_restore_failed', properties: { reason: 'invalid_schema' } },
+        { event: 'campaign_backup_restore_failed', properties: { reason: 'file_read_error' } },
+      ],
+    );
+
+    // Must never emit import_started or fm_save_import_failed for non-FM rejections
+    assert.equal(
+      events.some((e) => e.event === 'import_started' || e.event === 'fm_save_import_failed'),
+      false,
+    );
+
+    // Opt-out suppresses all rejection telemetry
+    const countBeforeOptOut = events.length;
+    setUsageSignalsEnabled(false);
+    await ingest([new File(['FMF'], 'tactic2.fmf', { type: 'application/octet-stream' })], {
+      entryPoint: 'drag_drop',
+    });
+    await ingest([new File(['{bad'], 'broken2.json', { type: 'application/json' })], {
+      entryPoint: 'drag_drop',
+    });
+    assert.equal(events.length, countBeforeOptOut);
+  } finally {
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    if (originalLocalStorage) {
+      Object.defineProperty(globalThis, 'localStorage', originalLocalStorage);
+    } else {
+      Reflect.deleteProperty(globalThis, 'localStorage');
+    }
+    if (originalNavigator) {
+      Object.defineProperty(globalThis, 'navigator', originalNavigator);
+    } else {
+      Reflect.deleteProperty(globalThis, 'navigator');
+    }
+  }
+});
