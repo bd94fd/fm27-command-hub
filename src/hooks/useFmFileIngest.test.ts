@@ -3917,3 +3917,86 @@ test('R656: superseded FM save drop cancels prior decode and ignores stale progr
   assert.deepEqual(appliedClubs, ['ClubB']);
   assert.equal(fmImportStateRef.current.activeRunId, null);
 });
+
+test('R663: automatic .fm save briefing routes through runAnalystDispatch instead of dispatchToAnalyst and catches unexpected errors', async () => {
+  const captured = { errors: [] as Array<string | null>, offline: [] as Array<File | null> };
+  let directDispatchCalls = 0;
+  let runDispatchCalls = 0;
+
+  const decodedPayload = {
+    meta: {
+      game: 'FM27',
+      build: '27.2.1',
+      knownBuild: true,
+      saveName: 'briefing.fm',
+      gameDateIso: '2027-03-14',
+      gameDateDmy: '14/03/2027',
+      clubUid: 101,
+      clubName: 'KVV Zelzate',
+      managerName: 'Coach',
+      balance: 1_000_000,
+      fmsaveVersion: '0.21.0',
+      fastSync: false,
+    },
+    players: [{ uid: 1, name: 'Test Striker', position: 'ST', attributes: null }],
+    staff: [],
+    playedMatches: [],
+    upcomingFixtures: [],
+    tactics: [],
+    activeInjuries: [],
+    mentoring: [],
+  } as unknown as DecodedFmSavePayload;
+
+  const { createUploadController } = await import('../utils/uploadMetrics.ts');
+
+  const ingest = useFmFileIngest(
+    makeOptions(captured, {
+      decodeTarget: 'local',
+      dispatchToAnalyst: async () => {
+        directDispatchCalls += 1;
+        return { status: 'completed' };
+      },
+      runAnalystDispatch: async () => {
+        runDispatchCalls += 1;
+        throw new Error('Unexpected dispatch crash');
+      },
+      onApplyDecodedFmSave: async (decoded) =>
+        ({
+          analystPromptContext: 'hydrated-ctx',
+          decodedPayload: decoded,
+          saveDateLabel: '14/03/2027',
+          updatedMatches: [],
+          updatedSquad: [],
+          updatedStaff: [],
+          changedPlayers: [],
+          removedPlayers: [],
+          newMatchesCount: 0,
+        }) as unknown as import('../utils/fmSaveHydrator.ts').HydratedSaveState,
+      deps: {
+        fmSaveReader: {
+          warmBrowserDecoder: () => {},
+          createUploadController,
+          cancelFmSaveDecode: () => {},
+          decodeFmSaveFile: async () => decodedPayload,
+        },
+        saveFileFingerprint: {
+          computeSaveFileFingerprint: async () => 'fp-r662-dispatch',
+        },
+        saveCache: {
+          buildFingerprintSaveCacheKey: (fp: string) => `fp:${fp}:v1`,
+          getCachedDecodedSavePayload: async () => null,
+          putCachedDecodedSavePayload: async () => true,
+          putSaveLibraryEntry: async () => true,
+        },
+        fm27BuildMemory: {
+          recordFm27BuildRun: () => null as never,
+        },
+      },
+    }),
+  );
+
+  await ingest([makeFile('briefing.fm')]);
+
+  assert.equal(runDispatchCalls, 1, 'Expected automatic briefing to call runAnalystDispatch');
+  assert.equal(directDispatchCalls, 0, 'Expected direct dispatchToAnalyst to be bypassed');
+});

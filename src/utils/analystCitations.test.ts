@@ -310,3 +310,45 @@ test('R609: stripInlineCitations preserves leading and interior spacing inside f
     ].join('\n'),
   );
 });
+
+test('R663: extractInlineCitations ignores fenced code blocks while extracting prose citations', () => {
+  const markdown = [
+    'Pressing triggers follow FM27 rules [Knowledge Base].',
+    '```markdown',
+    'Example tag: [Hub · Finances] and [Squad · Roster]',
+    '```',
+    'Wage balance verified [Hub · Finances].',
+  ].join('\n');
+
+  assert.deepEqual(extractInlineCitations(markdown), ['Knowledge Base', 'Hub · Finances']);
+  assert.deepEqual(mergeAnalystCitations([], markdown), ['Knowledge Base', 'Hub · Finances']);
+});
+
+test('R663: stripInlineCitations cleans bare citation lists and spaces before closing emphasis markers without harming opening emphasis, bullets, or dividers', () => {
+  const markdown = [
+    'Wage spend is £120k/wk [Hub · Finances], [Squad · Roster].',
+    'Double check [Hub · Finances]; [Knowledge Base] and [Squad · Best XI]!',
+    '**Key Takeaway [Hub · Finances]**',
+    '**Key Takeaway ([Hub · Finances], [Knowledge Base])**: tighten rest defence.',
+    '*Watch left flank [Matches · Last Match Blueprint]* and ***Priority [Squad · Roster]***.',
+    'See [Hub · Finances] **bold opener** and [Knowledge Base] *italic opener*.',
+    '  * Bullet item with citation [Hub · Finances].',
+    '**Wolf** **Ackx** leads the line [Squad · Player Detail].',
+    '***',
+  ].join('\n');
+
+  assert.equal(
+    stripInlineCitations(markdown),
+    [
+      'Wage spend is £120k/wk.',
+      'Double check!',
+      '**Key Takeaway**',
+      '**Key Takeaway**: tighten rest defence.',
+      '*Watch left flank* and ***Priority***.',
+      'See **bold opener** and *italic opener*.',
+      '  * Bullet item with citation.',
+      '**Wolf** **Ackx** leads the line.',
+      '***',
+    ].join('\n'),
+  );
+});

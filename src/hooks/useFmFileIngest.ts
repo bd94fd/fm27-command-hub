@@ -177,6 +177,7 @@ export interface FmFileIngestOptions {
   decodeTarget: DecodeTarget;
   deps?: FmFileIngestDeps;
   dispatchToAnalyst: AnalystDispatch;
+  runAnalystDispatch?: AnalystDispatch;
   getLatestJourneyReportAsync?: () => Promise<DeepJourneyReport | null>;
   fastSync: boolean;
   importScope: FmImportScope;
@@ -256,6 +257,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
     decodeTarget,
     deps,
     dispatchToAnalyst,
+    runAnalystDispatch,
     exportDestination = 'managed_squad',
     getLatestJourneyReportAsync,
     fastSync,
@@ -825,19 +827,22 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
           }
         }
         if (pendingDispatch && !isSuperseded()) {
-          try {
-            await dispatchToAnalyst({
-              promptText: pendingDispatch.syncPrompt,
-              imagesToSend: [],
-              fmFilesToSend: [pendingDispatch.decodedEntry],
-              journeyReportOverride: pendingDispatch.freshJourney,
-            });
-          } catch (dispatchErr: unknown) {
-            captureException(dispatchErr, {
-              transport: pendingDispatch.transport,
-              stage: 'dispatch',
-              fileType: 'fm',
-            });
+          const triggerAnalystDispatch = runAnalystDispatch ?? dispatchToAnalyst;
+          if (triggerAnalystDispatch) {
+            try {
+              await triggerAnalystDispatch({
+                promptText: pendingDispatch.syncPrompt,
+                imagesToSend: [],
+                fmFilesToSend: [pendingDispatch.decodedEntry],
+                journeyReportOverride: pendingDispatch.freshJourney,
+              });
+            } catch (dispatchErr: unknown) {
+              captureException(dispatchErr, {
+                transport: pendingDispatch.transport,
+                stage: 'dispatch',
+                fileType: 'fm',
+              });
+            }
           }
         }
       } else if (fileKind === 'squad_view') {

@@ -248,3 +248,68 @@ test('R609: parseAnalystMarkdownBlocks parses fenced code blocks preserving inde
     { type: 'paragraph', text: 'Trailing fence' },
   ]);
 });
+
+test('R663: parseAnalystInlineTokens supports emphasis wrapping inline code, inert asterisks inside code, and unclosed backticks safely', () => {
+  assert.deepEqual(parseAnalystInlineTokens('**Switch to `Pressing Full-Back` in OOP**'), [
+    { type: 'bold', text: 'Switch to ' },
+    { type: 'code', text: 'Pressing Full-Back' },
+    { type: 'bold', text: ' in OOP' },
+  ]);
+
+  assert.deepEqual(parseAnalystInlineTokens('**Compare `x * y` and `a ** b` now**'), [
+    { type: 'bold', text: 'Compare ' },
+    { type: 'code', text: 'x * y' },
+    { type: 'bold', text: ' and ' },
+    { type: 'code', text: 'a ** b' },
+    { type: 'bold', text: ' now' },
+  ]);
+
+  assert.deepEqual(parseAnalystInlineTokens('*Keep `4-3-3 * wide` compact*'), [
+    { type: 'italic', text: 'Keep ' },
+    { type: 'code', text: '4-3-3 * wide' },
+    { type: 'italic', text: ' compact' },
+  ]);
+
+  assert.deepEqual(parseAnalystInlineTokens('***Priority `DM * pivot`***'), [
+    { type: 'bold-italic', text: 'Priority ' },
+    { type: 'code', text: 'DM * pivot' },
+  ]);
+
+  assert.deepEqual(parseAnalystInlineTokens('**Unclosed `code in bold**'), [
+    { type: 'bold', text: 'Unclosed `code in bold' },
+  ]);
+
+  const blocks = parseAnalystMarkdownBlocks('**Key Takeaway [Hub · Finances]**');
+  assert.deepEqual(blocks, [{ type: 'paragraph', text: '**Key Takeaway**' }]);
+  assert.deepEqual(parseAnalystInlineTokens(blocks[0].type === 'paragraph' ? blocks[0].text : ''), [
+    { type: 'bold', text: 'Key Takeaway' },
+  ]);
+});
+
+test('R663: parseAnalystMarkdownBlocks preserves table columns with backticked or escaped pipes, unclosed backticks, and maps H5/H6 to h4', () => {
+  const sample = [
+    '##### Deep Tactical Note [Knowledge Base]',
+    '###### Sub-detail Heading',
+    '',
+    '| Role | Phase | Fit |',
+    '| :--- | :---: | ---: |',
+    '| Inside Forward | `IP | OOP` | 88 |',
+    '| Pressing Full-Back | IP \\| OOP | 84 |',
+    '| Anchor | `unclosed | 79 |',
+  ].join('\n');
+
+  assert.deepEqual(parseAnalystMarkdownBlocks(sample), [
+    { type: 'h4', text: 'Deep Tactical Note' },
+    { type: 'h4', text: 'Sub-detail Heading' },
+    { type: 'spacer' },
+    {
+      type: 'table',
+      headers: ['Role', 'Phase', 'Fit'],
+      rows: [
+        ['Inside Forward', '`IP | OOP`', '88'],
+        ['Pressing Full-Back', 'IP | OOP', '84'],
+        ['Anchor', '`unclosed', '79'],
+      ],
+    },
+  ]);
+});

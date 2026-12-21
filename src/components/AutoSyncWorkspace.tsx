@@ -15,7 +15,12 @@ import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
 import { getTabPanelProps } from '../hooks/useRovingTablist';
 import { MobileSubTabBar } from './mobile/MobileSubTabBar';
 import { WorkspaceHeaderRow, WorkspaceViewShell } from './shell/WorkspaceViewShell';
-import type { AnalystDispatchParams, AttachedFmFile } from '../hooks/useAnalystDispatch';
+import type {
+  AnalystDispatchOutcome,
+  AnalystDispatchParams,
+  AnalystTurnStorageSnapshot,
+  AttachedFmFile,
+} from '../hooks/useAnalystDispatch';
 import { InlineAiErrorBanner } from './InlineAiErrorBanner';
 import { StatusBanner } from './StatusBanner';
 import { ActionButton, PrimaryButton, getActionButtonClassName } from './ui/PrimaryButton';
@@ -471,7 +476,10 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
   isDemoModeRef.current = effectiveIsDemoMode;
   const sessionStorageRef = useRef(sessionStorage);
   sessionStorageRef.current = sessionStorage;
+  const sessionResetNonceRef = useRef<number>(sessionResetNonce);
+  sessionResetNonceRef.current = sessionResetNonce;
   const analystAbortRef = useRef<AbortController | null>(null);
+  const activeDispatchClubKeyRef = useRef<string | null>(null);
 
   const [activePlaybookName, setActivePlaybookName] = useState<string>(
     () => getActivePlaybook(readPersonalPlaybookStore(sessionStorage)).name,
@@ -509,15 +517,27 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
   const turns = chatState.clubKey === chatClubKey ? chatState.turns : [];
 
   const updateTurnsForClub = useCallback(
-    (targetClubKey: string, action: React.SetStateAction<ChatTurnPayload[]>) => {
+    (
+      requestedClubKey: string,
+      action: React.SetStateAction<ChatTurnPayload[]>,
+      contextSnapshot?: AnalystTurnStorageSnapshot,
+    ) => {
+      const targetClubKey = contextSnapshot ? contextSnapshot.targetClubKey : requestedClubKey;
+      const activeStorage = contextSnapshot ? contextSnapshot.storage : sessionStorageRef.current;
+      const resolvedIsDemoMode = contextSnapshot
+        ? contextSnapshot.isDemoMode
+        : isDemoModeRef.current;
+
       setChatState((prev) => {
-        const activeStorage = sessionStorageRef.current;
+        const isSameActiveSession =
+          activeStorage === sessionStorageRef.current &&
+          resolvedIsDemoMode === isDemoModeRef.current;
         const baseTurns =
-          prev.clubKey === targetClubKey
+          isSameActiveSession && prev.clubKey === targetClubKey
             ? prev.turns
             : loadClubChatHistory(targetClubKey, activeStorage);
         const nextTurns = typeof action === 'function' ? action(baseTurns) : action;
-        if (!isDemoModeRef.current || isMemoryStorage(activeStorage)) {
+        if (!resolvedIsDemoMode || isMemoryStorage(activeStorage)) {
           const saved = saveClubChatHistory(targetClubKey, nextTurns, activeStorage);
           if (!saved) {
             emitStorageQuotaWarning({
@@ -525,6 +545,12 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
               featureLabel: 'Analyst chat history',
             });
           }
+        }
+        if (!isSameActiveSession) {
+          return prev;
+        }
+        if (targetClubKey !== chatClubKeyRef.current && prev.clubKey === chatClubKeyRef.current) {
+          return prev;
         }
         return { clubKey: targetClubKey, turns: nextTurns };
       });
@@ -709,6 +735,15 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
   // Hydrate club-specific chat history when switching clubs, toggling Demo Mode, or resetting memory.
   // Mutations persist directly via updateTurnsForClub and handleConfirmClearChat.
   useEffect(() => {
+    const abortActiveDispatchForContextSwitch = () => {
+      const controller = analystAbortRef.current;
+      if (!controller) return;
+      analystAbortRef.current = null;
+      activeDispatchClubKeyRef.current = null;
+      setIsSending(false);
+      controller.abort();
+    };
+
     const nextSessionKey = `${effectiveIsDemoMode}::${sessionResetNonce}`;
     const didDemoModeChange = lastDemoModeRef.current !== effectiveIsDemoMode;
     const didSessionChange =
@@ -722,6 +757,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
       loadHistory: (key) => loadClubChatHistory(key, sessionStorage),
     });
     if (didResetSnapshot) {
+      abortActiveDispatchForContextSwitch();
       lastSnapshotResetNonceRef.current = snapshotResetNonce;
       lastSessionHydrationKeyRef.current = nextSessionKey;
       lastSessionStorageRef.current = sessionStorage;
@@ -744,6 +780,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
       return;
     }
     if (didSessionChange) {
+      abortActiveDispatchForContextSwitch();
       lastSessionHydrationKeyRef.current = nextSessionKey;
       lastSessionStorageRef.current = sessionStorage;
       lastDemoModeRef.current = effectiveIsDemoMode;
@@ -767,6 +804,9 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
       return;
     }
     if (nextState) {
+      if (activeDispatchClubKeyRef.current !== chatClubKey) {
+        abortActiveDispatchForContextSwitch();
+      }
       setChatState(nextState);
       setChatError(null);
       setChatFallbackNotice(null);
@@ -1001,6 +1041,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
   }, [turns.length, isSending]);
 
   const dispatchToAnalyst = useAnalystDispatch({
+    activeDispatchClubKeyRef,
     activeShape,
     activeTacticPresetId,
     analystAbortRef,
@@ -1012,6 +1053,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     customSlots,
     customTacticPresets,
     hydratedFmSave,
+    isDemoMode: effectiveIsDemoMode,
     latestJourneyReport,
     leagueStandingSub,
     liveGovernance,
@@ -1041,11 +1083,110 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     wageSpend,
   });
 
+  const restoreComposerDraft = (
+    draft: AnalystDispatchParams,
+    restoredFmFiles?: AttachedFmFile[],
+  ) => {
+    const filesToRestore = restoredFmFiles ?? draft.fmFilesToSend;
+    if (draft.promptText) {
+      composerRef.current?.setValue((prev) => (prev.trim().length > 0 ? prev : draft.promptText));
+    }
+    if (draft.imagesToSend.length > 0) {
+      setUploadedImages((prev) => (prev.length > 0 ? prev : draft.imagesToSend));
+    }
+    if (filesToRestore.length > 0) {
+      setAttachedFmFiles((prev) => (prev.length > 0 ? prev : filesToRestore));
+    }
+  };
+
+  const formatRestoredDraftNotice = (baseError: string, draft: AnalystDispatchParams): string => {
+    const hasText = draft.promptText.trim().length > 0;
+    const attachmentCount = draft.imagesToSend.length + draft.fmFilesToSend.length;
+    if (!hasText && attachmentCount === 0) return baseError;
+    const attachmentWord = attachmentCount === 1 ? 'attachment' : 'attachments';
+    const restoredNote =
+      hasText && attachmentCount > 0
+        ? `Your prompt and ${attachmentWord} were restored below.`
+        : hasText
+          ? 'Your prompt was restored below.'
+          : `Your ${attachmentWord} ${attachmentCount === 1 ? 'was' : 'were'} restored below.`;
+    return `${baseError} ${restoredNote}`;
+  };
+
+  const runAnalystDispatch = async (
+    payload: AnalystDispatchParams,
+  ): Promise<AnalystDispatchOutcome> => {
+    const startClubKey = chatClubKeyRef.current;
+    const startStorage = sessionStorageRef.current;
+    const startIsDemoMode = isDemoModeRef.current;
+    const startSessionResetNonce = sessionResetNonceRef.current;
+    setFailedFmImport(null);
+    setFailedNonFmImport(null);
+    const outcome = await dispatchToAnalyst(payload);
+    const outcomeClubKey = outcome.targetClubKey ?? startClubKey;
+    const isSameActiveSession =
+      sessionStorageRef.current === startStorage &&
+      isDemoModeRef.current === startIsDemoMode &&
+      sessionResetNonceRef.current === startSessionResetNonce;
+    const isSameActiveClub =
+      chatClubKeyRef.current === outcomeClubKey || chatClubKeyRef.current === startClubKey;
+    if (!isSameActiveSession || !isSameActiveClub) {
+      return outcome;
+    }
+    if (outcome.status === 'aborted') {
+      if (!outcome.superseded) {
+        restoreComposerDraft(payload, outcome.fmFiles);
+      }
+      return outcome;
+    }
+    if (outcome.status === 'failed') {
+      const retryPayload: AnalystDispatchParams = {
+        ...payload,
+        fmFilesToSend: outcome.fmFiles,
+      };
+      restoreComposerDraft(payload, outcome.fmFiles);
+      setLastFailedDispatch({
+        payload: retryPayload,
+        source: 'failed',
+        clubKey: outcomeClubKey,
+        ...(payload.replaceTurnIds ? { replaceTurnIds: payload.replaceTurnIds } : {}),
+      });
+      setChatError(formatRestoredDraftNotice(outcome.errorMessage, retryPayload));
+      return outcome;
+    }
+    if (outcome.status === 'offline_fallback') {
+      const retryPayload: AnalystDispatchParams = {
+        ...payload,
+        fmFilesToSend: outcome.fmFiles,
+      };
+      if (payload.imagesToSend.length > 0) {
+        restoreComposerDraft(payload, outcome.fmFiles);
+      }
+      setLastFailedDispatch(
+        outcome.canRetryLive
+          ? {
+              payload: retryPayload,
+              source: 'offline_fallback',
+              clubKey: outcome.targetClubKey,
+              replaceTurnIds: {
+                userTurnId: outcome.userTurnId,
+                offlineTurnId: outcome.offlineTurnId,
+              },
+            }
+          : null,
+      );
+      return outcome;
+    }
+    setLastFailedDispatch(null);
+    return outcome;
+  };
+
   const processIncomingFiles = useFmFileIngest({
     cancelDecodeRef,
     fmImportStateRef,
     decodeTarget,
-    dispatchToAnalyst,
+    dispatchToAnalyst: runAnalystDispatch,
+    runAnalystDispatch,
     fastSync,
     getLatestJourneyReportAsync,
     importScope,
@@ -1343,87 +1484,6 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
         'Clipboard paste was blocked by the browser — tap inside the message box and paste directly (Ctrl+V / long-press Paste).',
       );
     }
-  };
-
-  const restoreComposerDraft = (
-    draft: AnalystDispatchParams,
-    restoredFmFiles?: AttachedFmFile[],
-  ) => {
-    const filesToRestore = restoredFmFiles ?? draft.fmFilesToSend;
-    if (draft.promptText) {
-      composerRef.current?.setValue((prev) => (prev.trim().length > 0 ? prev : draft.promptText));
-    }
-    if (draft.imagesToSend.length > 0) {
-      setUploadedImages((prev) => (prev.length > 0 ? prev : draft.imagesToSend));
-    }
-    if (filesToRestore.length > 0) {
-      setAttachedFmFiles((prev) => (prev.length > 0 ? prev : filesToRestore));
-    }
-  };
-
-  const formatRestoredDraftNotice = (baseError: string, draft: AnalystDispatchParams): string => {
-    const hasText = draft.promptText.trim().length > 0;
-    const attachmentCount = draft.imagesToSend.length + draft.fmFilesToSend.length;
-    if (!hasText && attachmentCount === 0) return baseError;
-    const attachmentWord = attachmentCount === 1 ? 'attachment' : 'attachments';
-    const restoredNote =
-      hasText && attachmentCount > 0
-        ? `Your prompt and ${attachmentWord} were restored below.`
-        : hasText
-          ? 'Your prompt was restored below.'
-          : `Your ${attachmentWord} ${attachmentCount === 1 ? 'was' : 'were'} restored below.`;
-    return `${baseError} ${restoredNote}`;
-  };
-
-  const runAnalystDispatch = async (payload: AnalystDispatchParams) => {
-    setFailedFmImport(null);
-    setFailedNonFmImport(null);
-    const outcome = await dispatchToAnalyst(payload);
-    if (outcome.status === 'aborted') {
-      if (!outcome.superseded) {
-        restoreComposerDraft(payload, outcome.fmFiles);
-      }
-      return;
-    }
-    if (outcome.status === 'failed') {
-      const retryPayload: AnalystDispatchParams = {
-        ...payload,
-        fmFilesToSend: outcome.fmFiles,
-      };
-      restoreComposerDraft(payload, outcome.fmFiles);
-      setLastFailedDispatch({
-        payload: retryPayload,
-        source: 'failed',
-        clubKey: chatClubKeyRef.current,
-        ...(payload.replaceTurnIds ? { replaceTurnIds: payload.replaceTurnIds } : {}),
-      });
-      setChatError(formatRestoredDraftNotice(outcome.errorMessage, retryPayload));
-      return;
-    }
-    if (outcome.status === 'offline_fallback') {
-      const retryPayload: AnalystDispatchParams = {
-        ...payload,
-        fmFilesToSend: outcome.fmFiles,
-      };
-      if (payload.imagesToSend.length > 0) {
-        restoreComposerDraft(payload, outcome.fmFiles);
-      }
-      setLastFailedDispatch(
-        outcome.canRetryLive
-          ? {
-              payload: retryPayload,
-              source: 'offline_fallback',
-              clubKey: outcome.targetClubKey,
-              replaceTurnIds: {
-                userTurnId: outcome.userTurnId,
-                offlineTurnId: outcome.offlineTurnId,
-              },
-            }
-          : null,
-      );
-      return;
-    }
-    setLastFailedDispatch(null);
   };
 
   const handleRetryLastDispatch = async () => {

@@ -185,7 +185,10 @@ test('R243: writePersonalPlaybookStore emits update event and AutoSyncWorkspace 
 
   const dispatchSrc = readSrc('src/hooks/useAnalystDispatch.ts');
   assert.doesNotMatch(dispatchSrc, /Bobby Dean/);
-  assert.match(dispatchSrc, /getActivePlaybook\(\)\.name/);
+  assert.match(
+    dispatchSrc,
+    /getActivePlaybook\(readPersonalPlaybookStore\(sessionStorage\)\)\.name/,
+  );
 
   const autoSyncSrc = readSrc('src/components/AutoSyncWorkspace.tsx');
   assert.doesNotMatch(autoSyncSrc, /Bobby Dean/);

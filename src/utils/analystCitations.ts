@@ -42,10 +42,24 @@ const EMPHASIZED_PARENTHESIZED_CITATION_PATTERN = new RegExp(
   'g',
 );
 
-const PLAIN_CITATION_GROUP_SOURCE = `${SINGLE_INLINE_CITATION_SOURCE}(?:[ \\t]*(?:[,;/·&]|and)?[ \\t]*${SINGLE_INLINE_CITATION_SOURCE})*`;
+const PLAIN_CITATION_GROUP_SOURCE = `${SINGLE_INLINE_CITATION_SOURCE}(?:[ \\t]*(?:,[ \\t]*and|[,;/·&]|and)?[ \\t]*${SINGLE_INLINE_CITATION_SOURCE})*`;
+
+const PLAIN_CITATION_GROUP_PATTERN = new RegExp(PLAIN_CITATION_GROUP_SOURCE, 'g');
 
 const EMPHASIZED_CITATION_GROUP_PATTERN = new RegExp(
   `(?:\\*\\*\\*[ \\t]*${PLAIN_CITATION_GROUP_SOURCE}[ \\t]*\\*\\*\\*|\\*\\*[ \\t]*${PLAIN_CITATION_GROUP_SOURCE}[ \\t]*\\*\\*|\\*[ \\t]*${PLAIN_CITATION_GROUP_SOURCE}[ \\t]*\\*)`,
+  'g',
+);
+
+const CLOSING_EMPHASIS_LOOKAHEAD = '(?=\\*{1,3}(?:$|[\\s.,;:!?)\\]]))';
+
+const PARENTHESIZED_CITATION_BEFORE_CLOSING_EMPHASIS_PATTERN = new RegExp(
+  `[ \\t]*${PARENTHESIZED_CITATION_GROUP_SOURCE}[ \\t]*${CLOSING_EMPHASIS_LOOKAHEAD}`,
+  'g',
+);
+
+const PLAIN_CITATION_BEFORE_CLOSING_EMPHASIS_PATTERN = new RegExp(
+  `[ \\t]*${PLAIN_CITATION_GROUP_SOURCE}[ \\t]*${CLOSING_EMPHASIS_LOOKAHEAD}`,
   'g',
 );
 
@@ -81,9 +95,23 @@ export function normalizeAnalystCitations(raw: unknown, limit = 10): string[] {
 export function extractInlineCitations(markdown?: string | null): string[] {
   if (!markdown) return [];
   const found: string[] = [];
-  for (const match of markdown.matchAll(INLINE_CITATION_PATTERN)) {
-    const label = match[1].trim();
-    if (label) found.push(label);
+  let inCodeFence = false;
+  for (const line of markdown.split('\n')) {
+    const trimmed = line.trim();
+    if (!inCodeFence && CODE_FENCE_OPEN_PATTERN.test(trimmed)) {
+      inCodeFence = true;
+      continue;
+    }
+    if (inCodeFence) {
+      if (CODE_FENCE_CLOSE_PATTERN.test(trimmed)) {
+        inCodeFence = false;
+      }
+      continue;
+    }
+    for (const match of line.matchAll(INLINE_CITATION_PATTERN)) {
+      const label = match[1].trim();
+      if (label) found.push(label);
+    }
   }
   return normalizeAnalystCitations(found);
 }
@@ -116,9 +144,11 @@ export function stripInlineCitations(markdown?: string | null): string {
       const cleanedBody = line
         .slice(indent.length)
         .replace(EMPHASIZED_PARENTHESIZED_CITATION_PATTERN, '')
+        .replace(PARENTHESIZED_CITATION_BEFORE_CLOSING_EMPHASIS_PATTERN, '')
         .replace(PARENTHESIZED_CITATION_GROUP_PATTERN, '')
         .replace(EMPHASIZED_CITATION_GROUP_PATTERN, '')
-        .replace(INLINE_CITATION_PATTERN, '')
+        .replace(PLAIN_CITATION_BEFORE_CLOSING_EMPHASIS_PATTERN, '')
+        .replace(PLAIN_CITATION_GROUP_PATTERN, '')
         .replace(/\s+([.,;:!?)])/g, '$1')
         .replace(/\([ \t]+/g, '(')
         .replace(/[ \t]{2,}/g, ' ')
