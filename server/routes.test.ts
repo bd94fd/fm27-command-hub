@@ -1544,12 +1544,11 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
               get text() {
                 return JSON.stringify({
                   analysisMarkdown: 'OK',
+                  followUpQuestions: ['Next step?'],
                   headlineVerdict: 'OK',
                   xgAndExecutionAudit: 'OK',
                   headline: 'OK',
                   journeyArc: 'OK',
-                  headlineTitle: 'Data Hub Audit',
-                  tacticalAuditSummary: 'OK',
                   screenDetected: 'Data Hub',
                 });
               },
@@ -1610,11 +1609,6 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
         body: { matchSummary: { pad: 'M'.repeat(20_000) } },
       },
       {
-        label: 'analyze-screenshot oversized clubName',
-        path: '/api/fm27/analyze-screenshot',
-        body: { clubName: marker },
-      },
-      {
         label: 'journey-report oversized clubName (route 128kb parser)',
         path: '/api/fm27/journey-report',
         body: { clubName: marker, journeySummary: { from: 'Sep', to: 'Nov' } },
@@ -1659,24 +1653,24 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
       'GeminiService.generateContent must not be called on 413 rejections',
     );
 
-    // 2. Legitimate >256 KB base64 screenshot payload still succeeds on /api/fm27/analyze-screenshot
-    //    and large notes/liveAppContext are gracefully truncated at MAX_CONTEXT_CHARS (18,000)
+    // 2. Legitimate >256 KB base64 screenshot payload still succeeds on /api/fm27/tactical-chat
+    //    and large liveAppContext is gracefully truncated at MAX_CONTEXT_CHARS (18,000)
     const mediumBase64Image = Buffer.alloc(300 * 1024, 0x42).toString('base64');
-    const okScreenshot = await fetch(`${srv.baseUrl}/api/fm27/analyze-screenshot`, {
+    const okScreenshot = await fetch(`${srv.baseUrl}/api/fm27/tactical-chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         clubName: 'KVV Zelzate',
-        mimeType: 'image/png',
-        imageBase64: mediumBase64Image,
-        notes: 'N'.repeat(25_000),
+        message: 'Audit screenshot',
+        images: [{ mimeType: 'image/png', base64: mediumBase64Image, name: 'screen.png' }],
+        liveAppContext: 'N'.repeat(25_000),
       }),
     });
     assert.equal(okScreenshot.status, 200);
     assert.equal(generateCalls, 1);
     assert.ok(
       !lastCapturedPromptText.includes('N'.repeat(18_001)),
-      'notes must be gracefully truncated to 18,000 chars',
+      'liveAppContext must be gracefully truncated to 18,000 chars',
     );
 
     // 3. Route-level aggregate budget still protects generateContent even if a custom pass-through guard is supplied
@@ -2162,7 +2156,6 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
 
     try {
       const endpoints: Array<{ path: string; body: Record<string, unknown> }> = [
-        { path: '/api/fm27/analyze-screenshot', body: { notes: 'audit' } },
         { path: '/api/fm27/tactical-chat', body: { message: 'hello' } },
         { path: '/api/fm27/match-debrief', body: { clubName: 'Test FC', matchSummary: {} } },
         { path: '/api/fm27/journey-report', body: { clubName: 'Test FC', journeySummary: {} } },
@@ -2333,11 +2326,6 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
         expectedRole: string;
       }> = [
         {
-          path: '/api/fm27/analyze-screenshot',
-          body: { notes: 'audit match' },
-          expectedRole: 'Pressing Forward',
-        },
-        {
           path: '/api/fm27/tactical-chat',
           body: { message: 'Midfield setup?' },
           expectedRole: 'Ball-Winning Midfielder',
@@ -2374,7 +2362,7 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
       }
       assert.equal(
         warnLogs.filter((l) => l.includes('[FM27 accuracy warning]')).length,
-        4,
+        3,
         'Expected one structured server accuracy warning log per flagged endpoint',
       );
 
@@ -2528,16 +2516,15 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
     //    - malformed JSON from non-rate-limited IP returns 400 AND consumes a rate-limit token
     //    - once rate limit is exhausted, malformed JSON and oversized bodies return 429 (never 400/413)
     //    - /api/health remains exempt and /api/fm27/decode-save/* uses its own decodeGuard budget
-    const sixPostRoutes = [
+    const fivePostRoutes = [
       '/api/fm27/client-error',
       '/api/fm27/usage',
-      '/api/fm27/analyze-screenshot',
       '/api/fm27/tactical-chat',
       '/api/fm27/match-debrief',
       '/api/fm27/journey-report',
     ] as const;
 
-    for (const route of sixPostRoutes) {
+    for (const route of fivePostRoutes) {
       const config = loadServerConfig({
         GEMINI_API_KEY: 'test-key',
         RATE_LIMIT_MAX_REQUESTS: '2',
@@ -2876,20 +2863,6 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
     const srv = await startTestServer(app);
     activeClose = srv.close;
 
-    const screenshotRes = await fetch(`${srv.baseUrl}/api/fm27/analyze-screenshot`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ clubName: 'KVV Zelzate', notes: '2-0 home win' }),
-    });
-    assert.equal(screenshotRes.status, 200);
-    const screenshotJson = (await screenshotRes.json()) as { sourceCitations?: string[] };
-    assert.deepEqual(screenshotJson.sourceCitations, [
-      'Matches · Match Log',
-      'Hub · Live Club Snapshot',
-      'Matches · Last Match Blueprint',
-      'Knowledge Base',
-    ]);
-
     const chatRes = await fetch(`${srv.baseUrl}/api/fm27/tactical-chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -3084,20 +3057,6 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
     const srv = await startTestServer(app);
     activeClose = srv.close;
 
-    const screenshotRes = await fetch(`${srv.baseUrl}/api/fm27/analyze-screenshot`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        clubName: 'FC',
-        notes: 'x'.repeat(50),
-      }),
-    });
-    assert.equal(screenshotRes.status, 413);
-    assert.match(
-      String(((await screenshotRes.json()) as { error?: string }).error),
-      /Combined prompt text exceeds the 120-character limit/i,
-    );
-
     const chatRes = await fetch(`${srv.baseUrl}/api/fm27/tactical-chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -3172,8 +3131,8 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
     }> = [
       {
         label: 'AnalystTimeoutError -> 504',
-        route: '/api/fm27/analyze-screenshot',
-        body: { clubName: 'KVV Zelzate', notes: 'Timeout test' },
+        route: '/api/fm27/tactical-chat',
+        body: { clubName: 'KVV Zelzate', message: 'Timeout test' },
         error: new AnalystTimeoutError(30_000),
         expectedStatus: 504,
       },
@@ -3207,8 +3166,8 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
       },
       {
         label: 'Generic unexpected error -> 500',
-        route: '/api/fm27/analyze-screenshot',
-        body: { clubName: 'KVV Zelzate', notes: 'Generic 500 test' },
+        route: '/api/fm27/tactical-chat',
+        body: { clubName: 'KVV Zelzate', message: 'Generic 500 test' },
         error: new Error('Unexpected upstream crash'),
         expectedStatus: 500,
       },
@@ -3248,11 +3207,6 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
       body: Record<string, unknown>;
       expectedError: RegExp;
     }> = [
-      {
-        path: '/api/fm27/analyze-screenshot',
-        body: { clubName: 'KVV Zelzate', notes: 'Check match' },
-        expectedError: /malformed JSON/i,
-      },
       {
         path: '/api/fm27/tactical-chat',
         body: { clubName: 'KVV Zelzate', message: 'Check shape' },
@@ -3936,18 +3890,16 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
     assert.ok(captured[0].schemaStr.includes('Patch 27.2.0'));
   });
 
-  it('R492: all 4 prompt builders forbid raw 1-20 hidden attributes, PosFam contradiction is resolved, dynamic match-debrief schema follows hasTacticContext, and currency leaks warn on tactical-chat & journey-report', async () => {
+  it('R492: all 3 prompt builders forbid raw 1-20 hidden attributes, PosFam contradiction is resolved, dynamic match-debrief schema follows hasTacticContext, and currency leaks warn on tactical-chat & journey-report', async () => {
     const {
-      buildAnalyzeScreenshotSystemPrompt,
       buildJourneyReportSystemPrompt,
       buildMatchDebriefSystemPrompt,
       buildTacticalChatSystemPrompt,
     } = await import('./prompts.ts');
     const { buildMatchDebriefSchema } = await import('./schemas.ts');
 
-    // 1. All 4 prompt builders include the shared hidden 1-20 attribute prohibition
+    // 1. All 3 prompt builders include the shared hidden 1-20 attribute prohibition
     const prompts = [
-      buildAnalyzeScreenshotSystemPrompt('KVV Zelzate', 1),
       buildTacticalChatSystemPrompt({ targetClub: 'KVV Zelzate' }),
       buildMatchDebriefSystemPrompt('KVV Zelzate'),
       buildJourneyReportSystemPrompt('KVV Zelzate'),
@@ -3960,7 +3912,7 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
     }
 
     // Tactical chat prompt never instructs outputting or citing the PosFam shorthand token
-    const chatPrompt = prompts[1];
+    const chatPrompt = prompts[0];
     assert.doesNotMatch(chatPrompt, /citing exact `PosFam`/i);
     assert.match(chatPrompt, /NEVER echo internal context shorthand tokens[^.\n]*`PosFam`/);
     assert.match(chatPrompt, /positional familiarity/i);
@@ -4109,9 +4061,8 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
     }
   });
 
-  it('R549: rejects non-object bodies, missing/text-plain Content-Type, and invalid field types with HTTP 400 across all four AI routes before API key check or Gemini call', async () => {
+  it('R549: rejects non-object bodies, missing/text-plain Content-Type, and invalid field types with HTTP 400 across all three AI routes before API key check or Gemini call', async () => {
     const aiRoutes = [
-      '/api/fm27/analyze-screenshot',
       '/api/fm27/tactical-chat',
       '/api/fm27/match-debrief',
       '/api/fm27/journey-report',
@@ -4217,31 +4168,6 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
           body: { message: 'hi', images: [{ base64: 123, mimeType: 'image/png' }] },
         },
         {
-          label: 'analyze-screenshot non-string imageBase64',
-          route: '/api/fm27/analyze-screenshot',
-          body: { imageBase64: 123 },
-        },
-        {
-          label: 'analyze-screenshot non-string mimeType',
-          route: '/api/fm27/analyze-screenshot',
-          body: { mimeType: ['image/png'] },
-        },
-        {
-          label: 'analyze-screenshot non-string notes',
-          route: '/api/fm27/analyze-screenshot',
-          body: { notes: { bad: true } },
-        },
-        {
-          label: 'analyze-screenshot non-string clubName',
-          route: '/api/fm27/analyze-screenshot',
-          body: { clubName: 7 },
-        },
-        {
-          label: 'analyze-screenshot non-number nextEventNumber',
-          route: '/api/fm27/analyze-screenshot',
-          body: { nextEventNumber: '5' },
-        },
-        {
           label: 'match-debrief non-string clubName',
           route: '/api/fm27/match-debrief',
           body: { clubName: 99, matchSummary: {} },
@@ -4305,7 +4231,6 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
       const noKeySrv = await startTestServer(noKeyApp);
       try {
         const noKeyCases: Array<{ route: string; body: Record<string, unknown> }> = [
-          { route: '/api/fm27/analyze-screenshot', body: { nextEventNumber: 'bad' } },
           { route: '/api/fm27/tactical-chat', body: { message: 'hi', importedFileContext: 123 } },
           { route: '/api/fm27/match-debrief', body: { matchSummary: [] } },
           { route: '/api/fm27/journey-report', body: { journeySummary: [] } },
@@ -4697,24 +4622,7 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
         body: JSON.stringify(body),
       });
 
-    // 1. /api/fm27/analyze-screenshot field validation
-    const badShotString = await postJson('/api/fm27/analyze-screenshot', { notes: 42 });
-    assert.equal(badShotString.status, 400);
-    assert.match(
-      String(((await badShotString.json()) as { error?: string }).error),
-      /Field "notes" must be a string/,
-    );
-
-    const badShotNum = await postJson('/api/fm27/analyze-screenshot', {
-      nextEventNumber: 'not-a-number',
-    });
-    assert.equal(badShotNum.status, 400);
-    assert.match(
-      String(((await badShotNum.json()) as { error?: string }).error),
-      /Field "nextEventNumber" must be a finite number/,
-    );
-
-    // 2. /api/fm27/tactical-chat field validation
+    // 1. /api/fm27/tactical-chat field validation
     const badChatStr = await postJson('/api/fm27/tactical-chat', { clubName: 99 });
     assert.equal(badChatStr.status, 400);
     assert.match(
@@ -4813,10 +4721,9 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
     assert.equal(forwardedUnknown, unknownErr);
   });
 
-  it('R606: enforces shared AI response contract (HTTP 502 + logFailure), optional explicit currency policy across all 4 routes, and history CA/PA scrubbing', async () => {
+  it('R606: enforces shared AI response contract (HTTP 502 + logFailure), optional explicit currency policy across all 3 routes, and history CA/PA scrubbing', async () => {
     const {
       parseOptionalCurrencySymbol,
-      buildAnalyzeScreenshotSystemPrompt,
       buildTacticalChatSystemPrompt,
       buildJourneyReportSystemPrompt,
     } = await import('./prompts.ts');
@@ -4831,15 +4738,6 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
     assert.equal(parseOptionalCurrencySymbol(undefined), undefined);
     assert.equal(parseOptionalCurrencySymbol('JPY'), undefined);
     assert.equal(parseOptionalCurrencySymbol(123), undefined);
-
-    const eurScreenshotPrompt = buildAnalyzeScreenshotSystemPrompt('SC Freiburg', 3, {
-      currencySymbol: '€',
-    });
-    assert.ok(eurScreenshotPrompt.includes('Active Save Currency (€)'));
-    const noCurrencyScreenshotPrompt = buildAnalyzeScreenshotSystemPrompt('SC Freiburg', 3, {
-      currencySymbol: '',
-    });
-    assert.equal(noCurrencyScreenshotPrompt.includes('Active Save Currency'), false);
 
     const unloadedChatPrompt = buildTacticalChatSystemPrompt({
       targetClub: 'Unknown Club',
@@ -4858,14 +4756,6 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
       validateAiRouteResponseContract('tactical-chat', {
         analysisMarkdown: 'Solid press.',
         immediateClicks: 'not-an-array',
-      }).ok,
-      false,
-    );
-    assert.equal(
-      validateAiRouteResponseContract('analyze-screenshot', {
-        headlineTitle: 'Match Audit',
-        tacticalAuditSummary: 'Compact block.',
-        executiveBullets: [123],
       }).ok,
       false,
     );
@@ -4915,10 +4805,9 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
     activeClose = srv.close;
 
     try {
-      // 2a. Incomplete JSON triggers HTTP 502 + logFailure across all 4 routes
+      // 2a. Incomplete JSON triggers HTTP 502 + logFailure across all 3 active routes
       const incompleteRoutes: Array<[string, Record<string, unknown>]> = [
         ['/api/fm27/tactical-chat', { message: 'Audit tactic' }],
-        ['/api/fm27/analyze-screenshot', { notes: 'Audit screenshot' }],
         ['/api/fm27/match-debrief', { matchSummary: { score: '1 - 0' } }],
         ['/api/fm27/journey-report', { journeySummary: { from: 'Sep', to: 'Nov' } }],
       ];
@@ -4965,38 +4854,7 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
       assert.equal(emptySaveChatBody.accuracyWarnings, undefined);
       assert.equal(lastSystemInstruction.includes('£'), false);
 
-      // 2c. /api/fm27/analyze-screenshot with currencySymbol: "€" injects EUR prompt rule and warns on £
-      nextReply = JSON.stringify({
-        screenDetected: 'Finances',
-        inGameDate: '12/10/2027',
-        headlineTitle: 'Transfer Budget Review',
-        tacticalAuditSummary: 'Club holds £4.2M in available budget.',
-        executiveBullets: ['Wage headroom is £12K/wk.'],
-        recommendedClicks: ['Scout free agents'],
-        sourceCitations: ['Hub · Finances'],
-      });
-      const eurScreenRes = await fetch(`${srv.baseUrl}/api/fm27/analyze-screenshot`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          notes: 'Audit finances screenshot',
-          clubName: 'SC Freiburg',
-          currencySymbol: '€',
-        }),
-      });
-      assert.equal(eurScreenRes.status, 200);
-      assert.ok(lastSystemInstruction.includes('Active Save Currency (€)'));
-      const eurScreenBody = (await eurScreenRes.json()) as {
-        sourceCitations?: string[];
-        accuracyWarnings?: string[];
-      };
-      assert.ok(eurScreenBody.sourceCitations?.includes('Hub · Finances'));
-      assert.ok(
-        eurScreenBody.accuracyWarnings?.some((w) => w.includes('foreign currency symbol "£"')),
-        `Expected GBP warning on EUR screenshot analysis, got: ${JSON.stringify(eurScreenBody.accuracyWarnings)}`,
-      );
-
-      // 2d. /api/fm27/match-debrief with currencySymbol: "€" warns on £
+      // 2c. /api/fm27/match-debrief with currencySymbol: "€" warns on £
       nextReply = JSON.stringify({
         headlineVerdict: 'Strong away win despite thin squad.',
         xgAndExecutionAudit: 'Generated 1.8 xG while spending £15K/wk on the front three.',
@@ -5094,10 +4952,9 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
     assert.match(matchFieldsProps.result?.description ?? '', /W,\s*D,\s*or\s*L/i);
   });
 
-  it('R661: enforces required response arrays, match-debrief currency, CA/PA scrubbing, input normalization, schema enums, and disconnect abort propagation', async () => {
+  it('R661: enforces required response arrays, match-debrief currency, CA/PA scrubbing, input normalization, and disconnect abort propagation', async () => {
     const { validateAiRouteResponseContract } = await import('./responseContract.ts');
     const { buildMatchDebriefSystemPrompt } = await import('./prompts.ts');
-    const { ANALYZE_SCREENSHOT_SCHEMA } = await import('./schemas.ts');
 
     // 1. Required string-array contract validation
     assert.equal(
@@ -5165,12 +5022,7 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
       assert.equal(corruptCheck.ok, false, `Expected corrupt ${missingField} to fail`);
     }
 
-    // 2. ANALYZE_SCREENSHOT_SCHEMA venue and result enums
-    const screenshotProps = ANALYZE_SCREENSHOT_SCHEMA.properties;
-    assert.deepEqual(screenshotProps?.venue?.enum, ['H', 'A']);
-    assert.deepEqual(screenshotProps?.result?.enum, ['W', 'D', 'L']);
-
-    // 3. buildMatchDebriefSystemPrompt optional currencySymbol
+    // 2. buildMatchDebriefSystemPrompt optional currencySymbol
     assert.ok(
       buildMatchDebriefSystemPrompt('SC Freiburg', { currencySymbol: '€' }).includes(
         'Active Save Currency (€)',
@@ -5255,35 +5107,7 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
         assert.match(errBody.error ?? '', /nextEventNumber/i);
       }
 
-      // 4b. analyze-screenshot normalizes clubName "--" and strips base64 data URI prefix
-      nextReply = JSON.stringify({
-        screenDetected: 'Match Stats',
-        inGameDate: '12/10/2027',
-        headlineTitle: 'Away Win',
-        outcomeMetric: '2-0',
-        executiveBullets: ['Compact press'],
-        recommendedClicks: ['Keep shape'],
-        tacticalAuditSummary: 'Controlled display.',
-        sourceCitations: ['Matches · Match Log'],
-      });
-      const screenRes = await fetch(`${srv.baseUrl}/api/fm27/analyze-screenshot`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          clubName: '--',
-          mimeType: 'image/png',
-          imageBase64: 'data:image/png;base64,iVBORw0KGgo=',
-          notes: 'Audit screenshot',
-        }),
-      });
-      assert.equal(screenRes.status, 200);
-      assert.ok(lastSystemInstruction.includes('for the managed club'));
-      assert.equal(lastSystemInstruction.includes('for --'), false);
-      const screenParts = (lastContents as { parts: Array<{ inlineData?: { data: string } }> })
-        .parts;
-      assert.equal(screenParts[0]?.inlineData?.data, 'iVBORw0KGgo=');
-
-      // 4c. tactical-chat strips base64 data URI prefix
+      // 4b. tactical-chat strips base64 data URI prefix
       nextReply = JSON.stringify({
         screenDetected: 'Tactical Chat',
         inGameDate: '12/10/2027',
@@ -5398,7 +5222,6 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
       hangUntilAbort = true;
       const errCountBeforeAbort = loggedErrors.length;
       const routesToAbort: Array<[string, Record<string, unknown>]> = [
-        ['/api/fm27/analyze-screenshot', { notes: 'Abort check' }],
         ['/api/fm27/tactical-chat', { message: 'Abort check' }],
         ['/api/fm27/match-debrief', { matchSummary: { score: '1 - 0' } }],
         ['/api/fm27/journey-report', { journeySummary: { from: 'Sep', to: 'Nov' } }],
@@ -5446,6 +5269,28 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
     } finally {
       console.error = originalError;
       console.warn = originalWarn;
+    }
+  });
+
+  it('R666: POST /api/fm27/analyze-screenshot falls through to the strict JSON 404 handler', async () => {
+    const config = loadServerConfig({
+      GEMINI_API_KEY: '',
+      RATE_LIMIT_MAX_REQUESTS: '50',
+    } as NodeJS.ProcessEnv);
+    const app = await createApp({ config, serveFrontend: false });
+    const srv = await startTestServer(app);
+    activeClose = srv.close;
+
+    for (const payload of [{}, { notes: 'Audit screenshot', clubName: 'KVV Zelzate' }]) {
+      const res = await fetch(`${srv.baseUrl}/api/fm27/analyze-screenshot`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      assert.equal(res.status, 404, 'Removed analyze-screenshot endpoint must return HTTP 404');
+      assert.match(res.headers.get('content-type') || '', /application\/json/i);
+      const body = (await res.json()) as { error?: string };
+      assert.ok(typeof body.error === 'string' && body.error.length > 0);
     }
   });
 });

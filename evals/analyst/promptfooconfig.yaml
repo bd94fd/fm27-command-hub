@@ -355,25 +355,7 @@ tests:
       - type: llm-rubric
         value: 'Summarises KVV Zelzate climbing from 11th to 6th with improved xG differential while flagging the widening -£631K overdrawn balance and Nathan Kaninda contract expiry, using authentic FM27 terminology only.'
 
-  # 10. Screenshot Analysis & Multimodal Tactical Chat (R665)
-  - providers:
-      - 'FM27 Analyst (Deep — gemini-3.6-flash)'
-    vars:
-      question: 'Audit the attached match summary screenshot for our 2-1 home win against Patro Eisden and recommend immediate touchline clicks.'
-      endpoint: 'analyze-screenshot'
-      clubName: 'KVV Zelzate'
-      imagePath: 'fixtures/sample-match-screen.png'
-      mimeType: 'image/png'
-      notes: 'Audit the 2-1 home win against Patro Eisden (1.92 xG vs 0.88 xG, 56% possession) and recommend immediate touchline clicks.'
-      nextEventNumber: 4
-      activeBuild: '27.2.1+2536568'
-      currencySymbol: '£'
-    assert:
-      - type: icontains
-        value: 'Patro Eisden'
-      - type: llm-rubric
-        value: 'Produces a grounded screenshot audit for the 2-1 home win over Patro Eisden with authentic FM27 dual-phase terminology, concrete recommended clicks, and zero fabricated stats.'
-
+  # 10. Multimodal Tactical Chat (R665)
   - vars:
       question: 'Review the attached match screenshot and imported report for our 2-1 win over Patro Eisden and tell me how to tighten right-flank rest defence.'
       clubName: 'KVV Zelzate'

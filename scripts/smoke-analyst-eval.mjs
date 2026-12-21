@@ -10,9 +10,9 @@
  * `evals/analyst/promptfooconfig.yaml` (tactical chat across Fast/Deep/Max,
  * empty save, EUR/USD currency handling, patch-accuracy knowledge grounding,
  * active manager playbook, multi-turn history, personas, multimodal images +
- * importedFileContext, and single-provider match-debrief, journey-report, and
- * analyze-screenshot), verifies forwarded Gemini prompt payloads, and enforces
- * deterministic failure gates across all four endpoints.
+ * importedFileContext, and single-provider match-debrief and journey-report),
+ * verifies forwarded Gemini prompt payloads, and enforces deterministic failure
+ * gates across all three active AI endpoints.
  */
 
 import assert from 'node:assert/strict';
@@ -110,46 +110,6 @@ function buildJourneyReportPayload(extra = {}) {
       'Trim surplus wages before considering any winter loan additions.',
     ],
     sourceCitations: ['Hub · Journey', 'Hub · Finances'],
-    ...extra,
-  };
-}
-
-function buildAnalyzeScreenshotPayload(extra = {}) {
-  return {
-    screenDetected: 'Data Hub Match Summary (15/09/2027)',
-    inGameDate: '15/09/2027',
-    competition: 'Challenger Pro League',
-    opponent: 'Patro Eisden',
-    venue: 'H',
-    result: 'W',
-    score: '2 - 1',
-    xGFor: 1.92,
-    xGAgainst: 0.88,
-    possession: 56,
-    passCompletion: 84,
-    shotsFor: '14 (6)',
-    shotsAgainst: '8 (3)',
-    cccFor: 2,
-    cccAgainst: 1,
-    goalTimeline: '21 Kaninda (1-0), 54 Peeters (2-0), 79 Maes (2-1)',
-    potm: 'Nathan Kaninda (7.8 rating, 1 goal)',
-    defensiveWatchpoints:
-      'Right-flank transitions opened after 70 minutes once the Advanced Wing-Back fatigued.',
-    headlineTitle: 'KVV Zelzate 2 - 1 Patro Eisden — Controlled Home Win',
-    outcomeMetric: 'W 2 - 1 (1.92 xG vs 0.88 xG, 56% possession)',
-    executiveBullets: [
-      'KVV Zelzate out-created Patro Eisden 1.92 xG to 0.88 xG while holding 56% possession.',
-      'Nathan Kaninda led the attack as an Inside Forward IP with a 7.8 rating and the opening goal.',
-      'Late right-flank counters after 70 minutes accounted for Patro Eisden’s only clear chance.',
-    ],
-    recommendedClicks: [
-      'Tactics -> Out of Possession: switch right full-back to Holding Full-Back when protecting a late lead.',
-      'Squad -> Medical: monitor right-side wing-back fatigue before the next league fixture.',
-      'Matches -> Data Hub: review post-70m transition passes conceded down the right channel.',
-    ],
-    tacticalAuditSummary:
-      'KVV Zelzate controlled the home victory over Patro Eisden with strong chance creation (1.92 xG vs 0.88 xG) and disciplined midfield screening, though late right-flank fatigue required an earlier Holding Full-Back OOP adjustment.',
-    sourceCitations: ['Matches · Match Log', 'Matches · Last Match Blueprint'],
     ...extra,
   };
 }
@@ -595,13 +555,11 @@ async function main() {
           const userPrompt = extractUserText(params?.contents);
           const inlineImages = extractInlineImages(params?.contents);
           const historyTurnCount = Array.isArray(params?.contents) ? params.contents.length : 1;
-          const route = userPrompt.includes('Analyze this FM27 screen / match update')
-            ? 'analyze-screenshot'
-            : userPrompt.includes('Post-Match Tactical Debrief')
-              ? 'match-debrief'
-              : userPrompt.includes('Executive Save-to-Save Journey Briefing')
-                ? 'journey-report'
-                : 'tactical-chat';
+          const route = userPrompt.includes('Post-Match Tactical Debrief')
+            ? 'match-debrief'
+            : userPrompt.includes('Executive Save-to-Save Journey Briefing')
+              ? 'journey-report'
+              : 'tactical-chat';
 
           recordedCalls.push({
             route,
@@ -612,37 +570,6 @@ async function main() {
             inlineImages,
             historyTurnCount,
           });
-
-          if (route === 'analyze-screenshot') {
-            if (stubMode === 'screenshot_contract_failure') {
-              return {
-                text: JSON.stringify(
-                  buildAnalyzeScreenshotPayload({
-                    outcomeMetric: '',
-                    executiveBullets: [],
-                    recommendedClicks: [],
-                  }),
-                ),
-              };
-            }
-            if (stubMode === 'screenshot_structured_leak') {
-              return {
-                text: JSON.stringify(
-                  buildAnalyzeScreenshotPayload({
-                    recommendedClicks: [
-                      'Switch the midfielder to Mezzala and pay €50K in bonus wages.',
-                    ],
-                  }),
-                ),
-              };
-            }
-            if (stubMode === 'screenshot_missing_summary') {
-              return {
-                text: JSON.stringify(buildAnalyzeScreenshotPayload({ tacticalAuditSummary: '' })),
-              };
-            }
-            return { text: JSON.stringify(buildAnalyzeScreenshotPayload()) };
-          }
 
           if (route === 'match-debrief') {
             if (stubMode === 'debrief_contract_failure') {
@@ -847,7 +774,6 @@ async function main() {
     const seattleCaseIndex = tests.findIndex((t) => t?.vars?.clubName === 'Seattle Sounders FC');
     const matchDebriefCaseIndex = tests.findIndex((t) => t?.vars?.endpoint === 'match-debrief');
     const journeyReportCaseIndex = tests.findIndex((t) => t?.vars?.endpoint === 'journey-report');
-    const screenshotCaseIndex = tests.findIndex((t) => t?.vars?.endpoint === 'analyze-screenshot');
     const multimodalChatCaseIndex = tests.findIndex(
       (t) =>
         t?.vars?.endpoint === undefined &&
@@ -860,7 +786,6 @@ async function main() {
     assert.ok(seattleCaseIndex >= 0, 'Expected Seattle Sounders USD case in promptfooconfig.yaml');
     assert.ok(matchDebriefCaseIndex >= 0, 'Expected match-debrief case in promptfooconfig.yaml');
     assert.ok(journeyReportCaseIndex >= 0, 'Expected journey-report case in promptfooconfig.yaml');
-    assert.ok(screenshotCaseIndex >= 0, 'Expected analyze-screenshot case in promptfooconfig.yaml');
     assert.ok(
       multimodalChatCaseIndex >= 0,
       'Expected multimodal tactical-chat case (images + importedFileContext) in promptfooconfig.yaml',
@@ -869,7 +794,7 @@ async function main() {
     // 1. Full offline coverage matrix through real createApp():
     //    tactical chat (Fast/Deep/Max), empty save, EUR/USD, 6 patch-accuracy cases,
     //    playbook, history, personas, multimodal images + importedFileContext, and
-    //    single-provider match-debrief, journey-report, and analyze-screenshot.
+    //    single-provider match-debrief and journey-report.
     const matrixOutput = path.join(tmpDir, 'matrix-results.json');
     const matrixRun = await runPromptfooEval(baseUrl, offlineConfigPath, matrixOutput);
     if (matrixRun.status !== 0) {
@@ -918,13 +843,12 @@ async function main() {
       );
     }
 
-    // Verify single-provider scoping on match-debrief, journey-report, and analyze-screenshot,
+    // Verify single-provider scoping on match-debrief and journey-report,
     // Fast/Deep/Max depth markers, knowledge grounding, empty-save isolation, and forwarded
     // persona, history, currencySymbol, ACTIVE MANAGER PLAYBOOK, importedFileContext, and images.
     const tacticalCalls = recordedCalls.filter((c) => c.route === 'tactical-chat');
     const debriefCalls = recordedCalls.filter((c) => c.route === 'match-debrief');
     const journeyCalls = recordedCalls.filter((c) => c.route === 'journey-report');
-    const screenshotCalls = recordedCalls.filter((c) => c.route === 'analyze-screenshot');
     assert.equal(
       debriefCalls.length,
       1,
@@ -934,11 +858,6 @@ async function main() {
       journeyCalls.length,
       1,
       `Expected journey-report to run once (single provider), got ${journeyCalls.length}`,
-    );
-    assert.equal(
-      screenshotCalls.length,
-      1,
-      `Expected analyze-screenshot to run once (single provider), got ${screenshotCalls.length}`,
     );
 
     for (const depthMarker of ['FAST CO-PILOT', 'DEEP ANALYST', 'MAX SYNTHESIS']) {
@@ -977,7 +896,7 @@ async function main() {
       );
     }
 
-    // Forwarded currencySymbol across GBP, EUR, USD, and analyze-screenshot
+    // Forwarded currencySymbol across GBP, EUR, and USD
     assert.ok(
       tacticalCalls.some((c) => c.systemInstruction.includes('Active Save Currency (£)')),
       'Expected GBP currencySymbol forwarding in tactical-chat systemInstruction',
@@ -997,10 +916,6 @@ async function main() {
           c.systemInstruction.includes('Active Save Currency ($)'),
       ),
       'Expected USD currencySymbol forwarding for Seattle Sounders FC',
-    );
-    assert.ok(
-      screenshotCalls[0].systemInstruction.includes('Active Save Currency (£)'),
-      'Expected GBP currencySymbol forwarding in analyze-screenshot systemInstruction',
     );
 
     // Forwarded ACTIVE MANAGER PLAYBOOK
@@ -1028,15 +943,6 @@ async function main() {
         'Expected screenshot inlineData image part on multimodal tactical-chat',
       );
     }
-
-    // Forwarded screenshot image part & event number on analyze-screenshot
-    assert.match(screenshotCalls[0].userPrompt, /Event #4/);
-    assert.ok(
-      screenshotCalls[0].inlineImages.some(
-        (img) => img.mimeType === 'image/png' && img.dataLength > 0,
-      ),
-      'Expected screenshot inlineData image part on analyze-screenshot',
-    );
 
     const patchQuestions = [
       'In FM27 Patch 27.1.0 and 27.1.1',
@@ -1076,7 +982,6 @@ async function main() {
     const freiburgRange = `${freiburgCaseIndex}:${freiburgCaseIndex + 1}`;
     const debriefRange = `${matchDebriefCaseIndex}:${matchDebriefCaseIndex + 1}`;
     const journeyRange = `${journeyReportCaseIndex}:${journeyReportCaseIndex + 1}`;
-    const screenshotRange = `${screenshotCaseIndex}:${screenshotCaseIndex + 1}`;
 
     stubMode = 'short_markdown';
     const shortOutput = path.join(tmpDir, 'short-results.json');
@@ -1129,7 +1034,6 @@ async function main() {
     for (const [modeName, targetRange, expectedCount, expectedPattern] of [
       ['phase_conflation', gkRange, expectedProviderCount, /Conflated FM27 phase/],
       ['structured_leak_immediate_clicks', gkRange, expectedProviderCount, /Mezzala/],
-      ['screenshot_structured_leak', screenshotRange, 1, /foreign currency symbol/i],
     ]) {
       stubMode = modeName;
       const outFile = path.join(tmpDir, `${modeName}-results.json`);
@@ -1189,7 +1093,7 @@ async function main() {
       );
     }
 
-    // 5. Contract failures across tactical-chat, match-debrief, journey-report, and analyze-screenshot.
+    // 5. Contract failures across tactical-chat, match-debrief, and journey-report.
     for (const [modeName, targetRange, expectedCount, expectedPattern] of [
       ['non_canonical_citation', gkRange, expectedProviderCount, /Non-canonical sourceCitations/],
       [
@@ -1219,12 +1123,6 @@ async function main() {
         /primaryTacticalFlaws must be a non-empty array/,
       ],
       ['journey_contract_failure', journeyRange, 1, /whatWorsened must be a non-empty array/],
-      [
-        'screenshot_contract_failure',
-        screenshotRange,
-        1,
-        /metadata\.outcomeMetric must be a non-empty string/,
-      ],
     ]) {
       stubMode = modeName;
       const outFile = path.join(tmpDir, `${modeName}-results.json`);
@@ -1263,17 +1161,6 @@ async function main() {
       const missingRes = await provider.callApi('Who is my strongest goalkeeper right now?');
       assert.equal('output' in missingRes, false);
       assert.match(String(missingRes.error), /HTTP 502/);
-
-      stubMode = 'screenshot_missing_summary';
-      const screenshotErrRes = await provider.callApi('Audit screenshot', {
-        vars: {
-          endpoint: 'analyze-screenshot',
-          imagePath: 'fixtures/sample-match-screen.png',
-          mimeType: 'image/png',
-        },
-      });
-      assert.equal('output' in screenshotErrRes, false);
-      assert.match(String(screenshotErrRes.error), /HTTP 502/);
     } finally {
       if (prevUrl === undefined) delete process.env.FM27_EVAL_URL;
       else process.env.FM27_EVAL_URL = prevUrl;
@@ -1366,19 +1253,9 @@ async function main() {
       true,
     );
 
-    assert.equal(
-      assertFm27AnalystContract('Valid screenshot audit', {
-        vars: { endpoint: 'analyze-screenshot' },
-        providerResponse: {
-          metadata: buildAnalyzeScreenshotPayload(),
-        },
-      }).pass,
-      true,
-    );
-
     const elapsedSec = ((Date.now() - startedAt) / 1000).toFixed(2);
     console.log(
-      `ok: analyst eval offline smoke passed in ${elapsedSec}s (createApp() + topic-aware offline GeminiService stub, ${tests.length} cases -> ${expectedMatrixEvalCount} scoped matrix evals across tactical-chat, match-debrief, journey-report, and analyze-screenshot with forwarded payload & negative failure gates)`,
+      `ok: analyst eval offline smoke passed in ${elapsedSec}s (createApp() + topic-aware offline GeminiService stub, ${tests.length} cases -> ${expectedMatrixEvalCount} scoped matrix evals across tactical-chat, match-debrief, and journey-report with forwarded payload & negative failure gates)`,
     );
   } finally {
     await new Promise((resolve) => server.close(() => resolve()));

@@ -19,7 +19,7 @@ Quick module index; subsystem detail lives in `docs/`.
 
 ## 3. Server AI & Prompts
 - `server/config.ts` & `server/geminiService.ts` — `GEMINI_API_KEY`, `gemini-3.5-flash-lite` (Fast/Fallback), `gemini-3.6-flash` (Deep), `45s`/`60s` timeouts, retired-model filter, 503/429 retry & Fast failover.
-- `server/routes/fm27Routes.ts` & `server/middleware/securityGuard.ts` — `/client-error`, `/usage`, `/usage-summary`, `/tactical-chat` (strict user/model alternation), `/analyze-screenshot`, `/match-debrief`, `/journey-report`, rate limits & `HUB_ACCESS_TOKEN`.
+- `server/routes/fm27Routes.ts` & `server/middleware/securityGuard.ts` — `/client-error`, `/usage`, `/usage-summary`, `/tactical-chat` (strict user/model alternation), `/match-debrief`, `/journey-report`, rate limits & `HUB_ACCESS_TOKEN`.
 - `server/prompts.ts`, `server/schemas.ts`, `src/utils/analystResponse.ts` — Patch 27.1.0 prompts, JSON schemas, and sole model-output parser/repairer.
 
 ## 4. Domain Engines (`src/utils/` & `src/data/`)

@@ -34,7 +34,7 @@ test('R662: checkAppMap passes on the live repository with expected counts', () 
   assert.equal(result.counts.tabs, 6);
   assert.equal(result.counts.urlPanels, 17);
   assert.equal(result.counts.globalOverlays, 14);
-  assert.equal(result.counts.apiEndpoints, 15);
+  assert.equal(result.counts.apiEndpoints, 14);
 });
 
 test('R662: checkAppMap reports missing and stale tabs, URL panels, overlays, and endpoints', () => {

@@ -5,7 +5,7 @@
  * Shared Promptfoo JavaScript contract assertion enforcing canonical
  * `metadata.sourceCitations` (against `ANALYST_CITATION_SECTIONS`) and
  * structured response field shapes across tactical-chat, match-debrief,
- * journey-report, and analyze-screenshot Analyst endpoints.
+ * and journey-report Analyst endpoints.
  */
 
 import { ANALYST_CITATION_SECTIONS } from '../../src/utils/analystCitations.ts';
@@ -167,25 +167,6 @@ export default function assertFm27AnalystContract(_output, context) {
     if (!isNonEmptyStringArray(metadata.priorityNextActions)) {
       violations.push('metadata.priorityNextActions must be a non-empty array of strings.');
     }
-  } else if (endpoint === 'analyze-screenshot') {
-    for (const field of [
-      'screenDetected',
-      'inGameDate',
-      'headlineTitle',
-      'outcomeMetric',
-      'tacticalAuditSummary',
-    ]) {
-      if (!isNonEmptyString(metadata[field])) {
-        violations.push(`metadata.${field} must be a non-empty string.`);
-      }
-    }
-    if (!isNonEmptyStringArray(metadata.executiveBullets)) {
-      violations.push('metadata.executiveBullets must be a non-empty array of strings.');
-    }
-    if (!isNonEmptyStringArray(metadata.recommendedClicks)) {
-      violations.push('metadata.recommendedClicks must be a non-empty array of strings.');
-    }
-    validateMatchMetricFields(metadata, 'metadata', violations, false);
   }
 
   if (violations.length === 0) {

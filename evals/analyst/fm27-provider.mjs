@@ -3,10 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * Custom Promptfoo provider that sends manager questions and structured
- * tactical/journey/screenshot payloads to the live local FM27 Command Hub AI endpoints
- * (/api/fm27/tactical-chat, /api/fm27/match-debrief, /api/fm27/journey-report,
- * /api/fm27/analyze-screenshot) with production knowledge-base grounding and full
- * structured metadata.
+ * tactical/journey payloads to the live local FM27 Command Hub AI endpoints
+ * (/api/fm27/tactical-chat, /api/fm27/match-debrief, /api/fm27/journey-report)
+ * with production knowledge-base grounding and full structured metadata.
  */
 
 import { readFileSync } from 'node:fs';
@@ -14,12 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const VALID_REASONING_MODES = ['fast_lite', 'deep_high', 'max_xhigh'];
-export const VALID_ENDPOINTS = [
-  'tactical-chat',
-  'match-debrief',
-  'journey-report',
-  'analyze-screenshot',
-];
+export const VALID_ENDPOINTS = ['tactical-chat', 'match-debrief', 'journey-report'];
 
 const EVAL_DIR = path.dirname(fileURLToPath(import.meta.url));
 
@@ -263,68 +257,6 @@ function extractJourneyReportResponse(data) {
   return Object.keys(metadata).length > 0 ? { output, metadata } : { output };
 }
 
-function extractAnalyzeScreenshotResponse(data) {
-  if (
-    !data ||
-    typeof data.headlineTitle !== 'string' ||
-    typeof data.tacticalAuditSummary !== 'string'
-  ) {
-    return {
-      error:
-        'Missing or non-string headlineTitle/tacticalAuditSummary in /api/fm27/analyze-screenshot response.',
-    };
-  }
-
-  const sections = [
-    data.headlineTitle.trim(),
-    typeof data.outcomeMetric === 'string' ? data.outcomeMetric.trim() : '',
-    data.tacticalAuditSummary.trim(),
-    formatStringListSection('Executive Bullets', data.executiveBullets),
-    formatStringListSection('Recommended Clicks', data.recommendedClicks),
-    typeof data.defensiveWatchpoints === 'string' && data.defensiveWatchpoints.trim()
-      ? `### Defensive Watchpoints\n${data.defensiveWatchpoints.trim()}`
-      : '',
-  ].filter(Boolean);
-
-  const metadata = {};
-  if (Array.isArray(data.accuracyWarnings)) {
-    metadata.accuracyWarnings = data.accuracyWarnings;
-  }
-  for (const field of [
-    'screenDetected',
-    'inGameDate',
-    'headlineTitle',
-    'outcomeMetric',
-    'executiveBullets',
-    'recommendedClicks',
-    'tacticalAuditSummary',
-    'sourceCitations',
-    'competition',
-    'opponent',
-    'venue',
-    'result',
-    'score',
-    'xGFor',
-    'xGAgainst',
-    'possession',
-    'passCompletion',
-    'shotsFor',
-    'shotsAgainst',
-    'cccFor',
-    'cccAgainst',
-    'goalTimeline',
-    'potm',
-    'defensiveWatchpoints',
-  ]) {
-    if (data[field] !== undefined) {
-      metadata[field] = data[field];
-    }
-  }
-
-  const output = sections.join('\n\n');
-  return Object.keys(metadata).length > 0 ? { output, metadata } : { output };
-}
-
 export default class Fm27AnalystProvider {
   constructor(options = {}) {
     this.config = options.config || {};
@@ -419,32 +351,6 @@ export default class Fm27AnalystProvider {
           payload[field] = vars[field];
         }
       }
-    } else if (endpoint === 'analyze-screenshot') {
-      routePath = '/api/fm27/analyze-screenshot';
-      payload = { clubName };
-      const imageBase64 = resolveBase64Image(vars.imageBase64, vars.imagePath);
-      const mimeType =
-        vars.mimeType !== undefined ? vars.mimeType : inferMimeTypeFromPath(vars.imagePath);
-      if (imageBase64 !== undefined) {
-        payload.imageBase64 = imageBase64;
-      }
-      if (mimeType !== undefined) {
-        payload.mimeType = mimeType;
-      }
-      if (vars.notes !== undefined) {
-        payload.notes = vars.notes;
-      } else if (typeof prompt === 'string' && prompt.trim().length > 0) {
-        payload.notes = prompt;
-      }
-      if (vars.nextEventNumber !== undefined) {
-        payload.nextEventNumber = vars.nextEventNumber;
-      }
-      if (vars.activeBuild !== undefined) {
-        payload.activeBuild = vars.activeBuild;
-      }
-      if (vars.currencySymbol !== undefined) {
-        payload.currencySymbol = vars.currencySymbol;
-      }
     } else {
       routePath = '/api/fm27/journey-report';
       payload = {
@@ -487,9 +393,6 @@ export default class Fm27AnalystProvider {
     }
     if (endpoint === 'journey-report') {
       return extractJourneyReportResponse(data);
-    }
-    if (endpoint === 'analyze-screenshot') {
-      return extractAnalyzeScreenshotResponse(data);
     }
     return extractTacticalChatResponse(data);
   }
