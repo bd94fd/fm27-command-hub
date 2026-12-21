@@ -503,4 +503,511 @@ describe('R603 Poisson Goal Model, Monte Carlo Projections & Season Trajectory',
       /\b(?:current_ability|potential_ability|currentAbility|potentialAbility|rawCa|rawPa)\b/i;
     assert.doesNotMatch(src, forbidden);
   });
+
+  test('R660: preserves unsigned 32-bit clubUid >= 2^31 across simulation, goal model, and trajectory', () => {
+    const { rows, fixtures, standing } = make20ClubLeague();
+    const highUidBase = 2_200_000_000;
+    const uidMap = new Map<number, number>();
+    const highRows: LeagueTableRow[] = rows.map((row, idx) => {
+      const highUid = highUidBase + idx + 1;
+      uidMap.set(row.clubUid!, highUid);
+      return { ...row, clubUid: highUid };
+    });
+    const highFixtures: DivisionFixture[] = fixtures.map((fx) => ({
+      ...fx,
+      homeClubUid: uidMap.get(fx.homeClubUid) ?? fx.homeClubUid,
+      awayClubUid: uidMap.get(fx.awayClubUid) ?? fx.awayClubUid,
+    }));
+    const highStanding = { ...standing, rows: highRows, fixtures: highFixtures };
+    const topClub = highRows[0];
+    assert.equal(topClub.clubUid, 2_200_000_001);
+
+    const proj = simulateLeagueProjections({
+      leagueStanding: highStanding,
+      clubName: topClub.clubName,
+      clubUid: topClub.clubUid,
+      saveDate: '2027-01-20',
+      iterations: 600,
+    });
+    assert.equal(proj.hasFullSchedule, true);
+    const topProj = proj.rows.find((r) => r.clubName === topClub.clubName);
+    assert.ok(topProj);
+    assert.equal(topProj.clubUid, 2_200_000_001);
+    assert.ok(topProj.clubUid > 0, 'Unsigned 32-bit clubUid must never wrap negative');
+
+    // Verify fitted goal model strengths are applied (top club vs bottom club diverge strongly)
+    const bottomProj = proj.rows.find((r) => r.clubName === highRows[highRows.length - 1].clubName);
+    assert.ok(bottomProj);
+    assert.ok(topProj.projectedPoints > bottomProj.projectedPoints + 15);
+
+    const traj = buildSeasonTrajectory({
+      leagueStanding: highStanding,
+      clubName: topClub.clubName,
+      clubUid: topClub.clubUid,
+      projection: proj,
+    });
+    const topSeries = traj.series.find((s) => s.clubUid === 2_200_000_001);
+    assert.ok(topSeries, 'High-UID club must appear in trajectory series');
+    assert.equal(topSeries.projectedPoints, topProj.projectedPoints);
+  });
+
+  test('R660: rejects played-only mid-season snapshots while preserving completed end-of-season schedules', () => {
+    const { standing } = make20ClubLeague();
+    const playedOnlyFixtures = standing.fixtures!.filter((fx) => fx.played);
+    assert.ok(playedOnlyFixtures.length > 0 && playedOnlyFixtures.length < 380);
+
+    const midSeasonProj = simulateLeagueProjections({
+      leagueStanding: { ...standing, fixtures: playedOnlyFixtures },
+      saveDate: '2027-01-20',
+      iterations: 200,
+    });
+    assert.equal(midSeasonProj.hasFullSchedule, false);
+    assert.equal(midSeasonProj.rows.length, 0);
+
+    // Completed 4-team single round-robin (3 fixtures per club) with explicit competitionRules.fixturesPerClub
+    const clubs = [301, 302, 303, 304];
+    const completedFixtures: DivisionFixture[] = [
+      {
+        homeClubUid: 301,
+        awayClubUid: 302,
+        homeGoals: 2,
+        awayGoals: 0,
+        dateIso: '2026-08-10',
+        played: true,
+      },
+      {
+        homeClubUid: 303,
+        awayClubUid: 304,
+        homeGoals: 1,
+        awayGoals: 1,
+        dateIso: '2026-08-10',
+        played: true,
+      },
+      {
+        homeClubUid: 301,
+        awayClubUid: 303,
+        homeGoals: 1,
+        awayGoals: 0,
+        dateIso: '2026-08-17',
+        played: true,
+      },
+      {
+        homeClubUid: 302,
+        awayClubUid: 304,
+        homeGoals: 2,
+        awayGoals: 1,
+        dateIso: '2026-08-17',
+        played: true,
+      },
+      {
+        homeClubUid: 301,
+        awayClubUid: 304,
+        homeGoals: 3,
+        awayGoals: 0,
+        dateIso: '2026-08-24',
+        played: true,
+      },
+      {
+        homeClubUid: 302,
+        awayClubUid: 303,
+        homeGoals: 0,
+        awayGoals: 0,
+        dateIso: '2026-08-24',
+        played: true,
+      },
+    ];
+    const completedRows: LeagueTableRow[] = [
+      {
+        position: 1,
+        clubUid: clubs[0],
+        clubName: 'Alpha',
+        played: 3,
+        won: 3,
+        drawn: 0,
+        lost: 0,
+        goalsFor: 6,
+        goalsAgainst: 0,
+        goalDifference: 6,
+        points: 9,
+        form: ['W', 'W', 'W'],
+      },
+      {
+        position: 2,
+        clubUid: clubs[1],
+        clubName: 'Beta',
+        played: 3,
+        won: 1,
+        drawn: 1,
+        lost: 1,
+        goalsFor: 2,
+        goalsAgainst: 3,
+        goalDifference: -1,
+        points: 4,
+        form: ['L', 'W', 'D'],
+      },
+      {
+        position: 3,
+        clubUid: clubs[2],
+        clubName: 'Gamma',
+        played: 3,
+        won: 0,
+        drawn: 2,
+        lost: 1,
+        goalsFor: 1,
+        goalsAgainst: 2,
+        goalDifference: -1,
+        points: 2,
+        form: ['D', 'L', 'D'],
+      },
+      {
+        position: 4,
+        clubUid: clubs[3],
+        clubName: 'Delta',
+        played: 3,
+        won: 0,
+        drawn: 1,
+        lost: 2,
+        goalsFor: 2,
+        goalsAgainst: 6,
+        goalDifference: -4,
+        points: 1,
+        form: ['D', 'L', 'L'],
+      },
+    ];
+    const completedStanding: NonNullable<DecodedFmSavePayload['leagueStanding']> = {
+      ...standing,
+      totalTeams: 4,
+      rows: completedRows,
+      fixtures: completedFixtures,
+    };
+    const customRules: CompetitionRegistrationRules = {
+      maxSquadSize: 25,
+      minHomegrownClub: 0,
+      minHomegrownNation: 0,
+      maxForeignPlayers: null,
+      u21Exempt: null,
+      matchdaySubsLimit: 5,
+      fixturesPerClub: 3,
+      promotionPlaces: 1,
+      playoffPlaces: 0,
+      relegationPlaces: 0,
+    };
+    const completedProj = simulateLeagueProjections({
+      leagueStanding: completedStanding,
+      competitionRules: customRules,
+      saveDate: '2026-09-01',
+      iterations: 200,
+    });
+    assert.equal(completedProj.hasFullSchedule, true);
+    assert.equal(completedProj.rows[0].clubName, 'Alpha');
+    assert.equal(completedProj.rows[0].titlePct, 100);
+  });
+
+  test('R660: preserves explicit relegationPlaces === 0, avoids playoff overlap, and classifies zone by projected rank', () => {
+    const closedRules: CompetitionRegistrationRules = {
+      competitionName: 'Closed Super League',
+      maxSquadSize: 25,
+      minHomegrownClub: 0,
+      minHomegrownNation: 0,
+      maxForeignPlayers: null,
+      u21Exempt: null,
+      matchdaySubsLimit: 5,
+      promotionPlaces: 0,
+      playoffPlaces: 4,
+      relegationPlaces: 0,
+    };
+
+    const zoneCfg = resolveProjectionZoneConfig(20, closedRules);
+    assert.equal(zoneCfg.relegationPlaces, 0);
+    assert.equal(zoneCfg.relegationStart, 21);
+    assert.equal(zoneCfg.topZonePlaces, 4);
+    assert.equal(zoneCfg.hasPlayoffs, true);
+    assert.equal(zoneCfg.playoffStart, 5);
+    assert.equal(zoneCfg.playoffEnd, 8);
+
+    // Construct a 6-team league where Club B is currently 3rd (currentPosition 3, outside top 2)
+    // but has games in hand + stronger goal record so it projects 1st (inside top 2).
+    const rows: LeagueTableRow[] = [
+      {
+        position: 1,
+        clubUid: 501,
+        clubName: 'Early Leader',
+        played: 8,
+        won: 3,
+        drawn: 0,
+        lost: 5,
+        goalsFor: 6,
+        goalsAgainst: 18,
+        goalDifference: -12,
+        points: 9,
+        form: ['L', 'L', 'L', 'L', 'L'],
+      },
+      {
+        position: 2,
+        clubUid: 502,
+        clubName: 'Second Place',
+        played: 8,
+        won: 3,
+        drawn: 0,
+        lost: 5,
+        goalsFor: 7,
+        goalsAgainst: 15,
+        goalDifference: -8,
+        points: 9,
+        form: ['L', 'L', 'L', 'W', 'L'],
+      },
+      {
+        position: 3,
+        clubUid: 503,
+        clubName: 'Rising Giant',
+        played: 3,
+        won: 3,
+        drawn: 0,
+        lost: 0,
+        goalsFor: 15,
+        goalsAgainst: 1,
+        goalDifference: 14,
+        points: 9,
+        form: ['W', 'W', 'W'],
+      },
+      {
+        position: 4,
+        clubUid: 504,
+        clubName: 'Mid Club',
+        played: 5,
+        won: 2,
+        drawn: 1,
+        lost: 2,
+        goalsFor: 6,
+        goalsAgainst: 6,
+        goalDifference: 0,
+        points: 7,
+        form: ['W', 'D', 'L', 'W', 'L'],
+      },
+      {
+        position: 5,
+        clubUid: 505,
+        clubName: 'Lower Mid',
+        played: 5,
+        won: 1,
+        drawn: 1,
+        lost: 3,
+        goalsFor: 4,
+        goalsAgainst: 8,
+        goalDifference: -4,
+        points: 4,
+        form: ['L', 'D', 'L', 'W', 'L'],
+      },
+      {
+        position: 6,
+        clubUid: 506,
+        clubName: 'Bottom Club',
+        played: 5,
+        won: 0,
+        drawn: 1,
+        lost: 4,
+        goalsFor: 2,
+        goalsAgainst: 12,
+        goalDifference: -10,
+        points: 1,
+        form: ['L', 'L', 'L', 'D', 'L'],
+      },
+    ];
+    const fixtures: DivisionFixture[] = [
+      // Remaining games heavily favor Rising Giant (503) who has 7 games left
+      {
+        homeClubUid: 503,
+        awayClubUid: 501,
+        homeGoals: null,
+        awayGoals: null,
+        dateIso: '2027-02-01',
+        played: false,
+      },
+      {
+        homeClubUid: 503,
+        awayClubUid: 502,
+        homeGoals: null,
+        awayGoals: null,
+        dateIso: '2027-02-08',
+        played: false,
+      },
+      {
+        homeClubUid: 503,
+        awayClubUid: 504,
+        homeGoals: null,
+        awayGoals: null,
+        dateIso: '2027-02-15',
+        played: false,
+      },
+      {
+        homeClubUid: 503,
+        awayClubUid: 505,
+        homeGoals: null,
+        awayGoals: null,
+        dateIso: '2027-02-22',
+        played: false,
+      },
+      {
+        homeClubUid: 503,
+        awayClubUid: 506,
+        homeGoals: null,
+        awayGoals: null,
+        dateIso: '2027-03-01',
+        played: false,
+      },
+      {
+        homeClubUid: 504,
+        awayClubUid: 503,
+        homeGoals: null,
+        awayGoals: null,
+        dateIso: '2027-03-08',
+        played: false,
+      },
+      {
+        homeClubUid: 506,
+        awayClubUid: 503,
+        homeGoals: null,
+        awayGoals: null,
+        dateIso: '2027-03-15',
+        played: false,
+      },
+    ];
+    const { standing } = make20ClubLeague();
+    const proj = simulateLeagueProjections({
+      leagueStanding: { ...standing, totalTeams: 6, rows, fixtures },
+      competitionRules: { ...closedRules, playoffPlaces: 2 },
+      saveDate: '2027-01-20',
+      iterations: 600,
+    });
+    assert.equal(proj.hasFullSchedule, true);
+    assert.equal(proj.zoneConfig.relegationPlaces, 0);
+    assert.equal(proj.rows[0].clubName, 'Rising Giant');
+    assert.equal(proj.rows[0].currentPosition, 3);
+    assert.equal(
+      proj.rows[0].zone,
+      'promotion',
+      'Projected 1st must be classified as promotion even from current 3rd',
+    );
+    assert.equal(
+      proj.rows[2].zone,
+      'playoff',
+      'Projected 3rd must be classified as playoff (non-overlapping top 2)',
+    );
+    assert.equal(proj.rows[3].zone, 'playoff', 'Projected 4th must be classified as playoff');
+    assert.equal(proj.rows[4].zone, 'none', 'No relegation zone when relegationPlaces === 0');
+    assert.equal(proj.rows[5].zone, 'none', 'No relegation zone when relegationPlaces === 0');
+    assert.ok(proj.rows.every((r) => r.relegationPct === 0));
+  });
+
+  test('R660: computeNextMatchPoissonOdds resolves opponentClubUid and ignores blank clubName rows', () => {
+    const { rows, standing } = make20ClubLeague();
+    const blankRow: LeagueTableRow = {
+      position: 21,
+      clubUid: 9999,
+      clubName: '   ',
+      played: 20,
+      won: 0,
+      drawn: 0,
+      lost: 20,
+      goalsFor: 0,
+      goalsAgainst: 60,
+      goalDifference: -60,
+      points: 0,
+      form: ['L', 'L', 'L', 'L', 'L'],
+    };
+    const rowsWithBlank = [blankRow, ...rows];
+    const standingWithBlank = { ...standing, rows: rowsWithBlank };
+    const villaRow = rows.find((r) => r.clubName === 'Aston Villa')!;
+
+    // Abbreviated opponent name that doesn't match 'Aston Villa' by string, resolved via opponentClubUid
+    const oddsByUid = computeNextMatchPoissonOdds({
+      leagueStanding: standingWithBlank,
+      upcomingFixtures: [
+        {
+          dateIso: '2027-01-24',
+          dateDmy: '24/01/2027',
+          competitionId: 11,
+          competition: 'Premier League',
+          opponent: 'AVL',
+          opponentClubUid: villaRow.clubUid,
+          venue: 'H',
+        },
+      ],
+      clubName: 'Arsenal',
+      clubUid: 1002,
+    });
+    assert.ok(oddsByUid, 'Must resolve abbreviated opponent via opponentClubUid');
+    assert.equal(oddsByUid.opponentName, 'Aston Villa');
+
+    // Unknown opponent with no matching UID must NOT match the blank clubName row
+    const unknownOdds = computeNextMatchPoissonOdds({
+      leagueStanding: standingWithBlank,
+      upcomingFixtures: [
+        {
+          dateIso: '2027-01-24',
+          dateDmy: '24/01/2027',
+          competitionId: 11,
+          competition: 'Premier League',
+          opponent: 'Nonexistent FC',
+          opponentClubUid: null,
+          venue: 'H',
+        },
+      ],
+      clubName: 'Arsenal',
+      clubUid: 1002,
+    });
+    assert.equal(unknownOdds, null, 'Blank clubName row must never match an unknown opponent');
+  });
+
+  test('R660: buildSeasonTrajectory applies official points deductions and derives true totalMatchdays', () => {
+    const { rows, fixtures, standing } = make20ClubLeague();
+    // Apply a -10 points deduction to Arsenal
+    const deductedRows = rows.map((r) =>
+      r.clubName === 'Arsenal' ? { ...r, points: r.points - 10 } : r,
+    );
+    const deductedStanding = { ...standing, rows: deductedRows };
+    const arsenalRow = deductedRows.find((r) => r.clubName === 'Arsenal')!;
+
+    const trajWithDeduction = buildSeasonTrajectory({
+      leagueStanding: deductedStanding,
+      clubName: 'Arsenal',
+      clubUid: arsenalRow.clubUid,
+      competitionRules: {
+        maxSquadSize: 25,
+        minHomegrownClub: 0,
+        minHomegrownNation: 0,
+        maxForeignPlayers: null,
+        u21Exempt: null,
+        matchdaySubsLimit: 5,
+        fixturesPerClub: 34,
+      },
+    });
+    assert.equal(
+      trajWithDeduction.totalMatchdays,
+      34,
+      'Should honor competitionRules.fixturesPerClub',
+    );
+    const arsenalSeries = trajWithDeduction.series.find((s) => s.clubName === 'Arsenal');
+    assert.ok(arsenalSeries);
+    const lastPoint = arsenalSeries.points[arsenalSeries.points.length - 1];
+    assert.equal(
+      lastPoint.points,
+      arsenalRow.points,
+      'Cumulative points at current matchday must match official deducted row.points',
+    );
+
+    // Without competitionRules.fixturesPerClub, derive totalMatchdays from max scheduled fixtures per club
+    // Single round-robin 20-club schedule (190 fixtures -> 19 per club, not hardcoded 38)
+    const firstHalfOnly = fixtures.slice(0, 190);
+    const singleRoundTraj = buildSeasonTrajectory({
+      leagueStanding: { ...standing, fixtures: firstHalfOnly },
+      clubName: 'Arsenal',
+      clubUid: arsenalRow.clubUid,
+    });
+    assert.equal(
+      singleRoundTraj.totalMatchdays,
+      19,
+      'Should derive totalMatchdays from max scheduled fixtures per club when rules omit fixturesPerClub',
+    );
+  });
 });

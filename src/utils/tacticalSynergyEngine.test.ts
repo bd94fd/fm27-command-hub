@@ -653,6 +653,268 @@ test('R482: paired central slot codes normalize to flank C and 4-3-3 blueprint r
   assert.ok(alertIds.has('partnership-center-no-penetration'));
 });
 
+test('R660: wide, side-suffixed, padded, and parenthesized blueprint codes trigger flank and thin midfield alerts', () => {
+  // 1. LWB set to Inside Full-Back + Overlap Left triggers role-conflict-overlap-left-fb
+  const lwbOverlapSlots = normalizeBlueprintStartersToSynergySlots([
+    {
+      slotIndex: 0,
+      position: 'GK',
+      inPossessionRole: 'Goalkeeper',
+      outOfPossessionRole: 'Line-Holding Keeper',
+    },
+    {
+      slotIndex: 1,
+      position: ' LWB ',
+      inPossessionRole: 'Inside Full-Back',
+      outOfPossessionRole: 'Holding Full-Back',
+    },
+    {
+      slotIndex: 2,
+      position: 'LCB',
+      inPossessionRole: 'Centre-Back',
+      outOfPossessionRole: 'Covering Centre-Back',
+    },
+    {
+      slotIndex: 3,
+      position: 'RCB',
+      inPossessionRole: 'Centre-Back',
+      outOfPossessionRole: 'Covering Centre-Back',
+    },
+    {
+      slotIndex: 4,
+      position: 'RWB',
+      inPossessionRole: 'Wing-Back',
+      outOfPossessionRole: 'Holding Wing-Back',
+    },
+    {
+      slotIndex: 5,
+      position: 'LDM',
+      inPossessionRole: 'Defensive Midfielder',
+      outOfPossessionRole: 'Screening Defensive Midfielder',
+    },
+    {
+      slotIndex: 6,
+      position: 'RDM',
+      inPossessionRole: 'Deep-Lying Playmaker',
+      outOfPossessionRole: 'Screening Defensive Midfielder',
+    },
+    {
+      slotIndex: 7,
+      position: 'LAM',
+      inPossessionRole: 'Attacking Midfielder',
+      outOfPossessionRole: 'Pressing Attacking Midfielder',
+    },
+    {
+      slotIndex: 8,
+      position: 'LWF',
+      inPossessionRole: 'Winger',
+      outOfPossessionRole: 'Tracking Winger',
+    },
+    {
+      slotIndex: 9,
+      position: 'RWF',
+      inPossessionRole: 'Winger',
+      outOfPossessionRole: 'Tracking Winger',
+    },
+    {
+      slotIndex: 10,
+      position: 'ST',
+      inPossessionRole: 'Centre Forward',
+      outOfPossessionRole: 'Central Outlet Centre Forward',
+    },
+  ]);
+  const lwbSlot = lwbOverlapSlots.find((s) => s.slotId === ' LWB -1');
+  assert.equal(lwbSlot?.positionGroup, 'Full-Back / Wing-Back');
+  assert.equal(lwbSlot?.flank, 'L');
+  assert.equal(
+    lwbOverlapSlots.find((s) => s.label === 'LDM')?.positionGroup,
+    'Defensive Midfielder',
+  );
+  assert.equal(
+    lwbOverlapSlots.find((s) => s.label === 'LAM')?.positionGroup,
+    'Attacking Midfielder',
+  );
+  assert.equal(
+    lwbOverlapSlots.find((s) => s.label === 'LWF')?.positionGroup,
+    'Wide Midfielder / Winger',
+  );
+
+  const overlapReport = evaluateTacticalSynergy({
+    slots: lwbOverlapSlots,
+    teamInstructions: {
+      inPossession: ['Overlap Left'],
+      inTransition: [],
+      outOfPossession: [],
+    },
+  });
+  assert.ok(
+    overlapReport.alerts.some((a) => a.id === 'role-conflict-overlap-left-fb'),
+    'LWB Inside Full-Back + Overlap Left must trigger role-conflict-overlap-left-fb',
+  );
+
+  // 2. D (L) holding back + AM (L) Inside Forward triggers partnership-left-width
+  const parenFlankSlots = normalizeBlueprintStartersToSynergySlots([
+    {
+      slotIndex: 0,
+      position: 'GK',
+      inPossessionRole: 'Goalkeeper',
+      outOfPossessionRole: 'Line-Holding Keeper',
+    },
+    {
+      slotIndex: 1,
+      position: 'D (L)',
+      inPossessionRole: 'Full-Back',
+      outOfPossessionRole: 'Holding Full-Back',
+    },
+    {
+      slotIndex: 2,
+      position: 'D (C)',
+      inPossessionRole: 'Centre-Back',
+      outOfPossessionRole: 'Covering Centre-Back',
+    },
+    {
+      slotIndex: 3,
+      position: 'D (C)',
+      inPossessionRole: 'Centre-Back',
+      outOfPossessionRole: 'Covering Centre-Back',
+    },
+    {
+      slotIndex: 4,
+      position: 'D (R)',
+      inPossessionRole: 'Wing-Back',
+      outOfPossessionRole: 'Holding Wing-Back',
+    },
+    {
+      slotIndex: 5,
+      position: 'DM (C)',
+      inPossessionRole: 'Defensive Midfielder',
+      outOfPossessionRole: 'Screening Defensive Midfielder',
+    },
+    {
+      slotIndex: 6,
+      position: 'M (C)',
+      inPossessionRole: 'Central Midfielder',
+      outOfPossessionRole: 'Pressing Central Midfielder',
+    },
+    {
+      slotIndex: 7,
+      position: 'M (C)',
+      inPossessionRole: 'Box-to-Box Midfielder',
+      outOfPossessionRole: 'Pressing Central Midfielder',
+    },
+    {
+      slotIndex: 8,
+      position: 'AM (L)',
+      inPossessionRole: 'Inside Forward',
+      outOfPossessionRole: 'Tracking Winger',
+    },
+    {
+      slotIndex: 9,
+      position: 'AM (R)',
+      inPossessionRole: 'Winger',
+      outOfPossessionRole: 'Tracking Winger',
+    },
+    {
+      slotIndex: 10,
+      position: 'ST (C)',
+      inPossessionRole: 'Centre Forward',
+      outOfPossessionRole: 'Central Outlet Centre Forward',
+    },
+  ]);
+  assert.equal(parenFlankSlots[1].positionGroup, 'Full-Back / Wing-Back');
+  assert.equal(parenFlankSlots[1].flank, 'L');
+  assert.equal(parenFlankSlots[8].positionGroup, 'Wide Midfielder / Winger');
+  assert.equal(parenFlankSlots[8].flank, 'L');
+
+  const parenReport = evaluateTacticalSynergy({ slots: parenFlankSlots });
+  assert.ok(
+    parenReport.alerts.some((a) => a.id === 'partnership-left-width'),
+    'D (L) holding back + AM (L) Inside Forward must trigger partnership-left-width',
+  );
+
+  // 3. LWB, RWB, LM, RM, one MC + Focus Play Through Middle triggers role-conflict-focus-middle-thin
+  const thinMidSlots = normalizeBlueprintStartersToSynergySlots([
+    {
+      slotIndex: 0,
+      position: 'GK',
+      inPossessionRole: 'Goalkeeper',
+      outOfPossessionRole: 'Line-Holding Keeper',
+    },
+    {
+      slotIndex: 1,
+      position: 'LWB',
+      inPossessionRole: 'Wing-Back',
+      outOfPossessionRole: 'Holding Wing-Back',
+    },
+    {
+      slotIndex: 2,
+      position: 'DC',
+      inPossessionRole: 'Centre-Back',
+      outOfPossessionRole: 'Covering Centre-Back',
+    },
+    {
+      slotIndex: 3,
+      position: 'DC',
+      inPossessionRole: 'Centre-Back',
+      outOfPossessionRole: 'Covering Centre-Back',
+    },
+    {
+      slotIndex: 4,
+      position: 'DC',
+      inPossessionRole: 'Centre-Back',
+      outOfPossessionRole: 'Covering Centre-Back',
+    },
+    {
+      slotIndex: 5,
+      position: 'RWB',
+      inPossessionRole: 'Wing-Back',
+      outOfPossessionRole: 'Holding Wing-Back',
+    },
+    {
+      slotIndex: 6,
+      position: 'LM',
+      inPossessionRole: 'Wide Midfielder',
+      outOfPossessionRole: 'Tracking Winger',
+    },
+    {
+      slotIndex: 7,
+      position: 'MC',
+      inPossessionRole: 'Central Midfielder',
+      outOfPossessionRole: 'Pressing Central Midfielder',
+    },
+    {
+      slotIndex: 8,
+      position: 'RM',
+      inPossessionRole: 'Wide Midfielder',
+      outOfPossessionRole: 'Tracking Winger',
+    },
+    {
+      slotIndex: 9,
+      position: 'ST',
+      inPossessionRole: 'Centre Forward',
+      outOfPossessionRole: 'Central Outlet Centre Forward',
+    },
+    {
+      slotIndex: 10,
+      position: 'ST',
+      inPossessionRole: 'Poacher',
+      outOfPossessionRole: 'Central Outlet Centre Forward',
+    },
+  ]);
+  const thinMidReport = evaluateTacticalSynergy({
+    slots: thinMidSlots,
+    teamInstructions: {
+      inPossession: ['Focus Play Through Middle'],
+      inTransition: [],
+      outOfPossession: [],
+    },
+  });
+  assert.ok(
+    thinMidReport.alerts.some((a) => a.id === 'role-conflict-focus-middle-thin'),
+    'LWB/RWB/LM/RM + single MC + Focus Play Through Middle must trigger role-conflict-focus-middle-thin',
+  );
+});
+
 test('tacticalSynergyEngine obeys Zero Raw CA/PA and zero UI import guardrails', () => {
   const source = readFileSync(new URL('./tacticalSynergyEngine.ts', import.meta.url), 'utf8');
   assert.doesNotMatch(source, /\b(currentAbility|potentialAbility|rawCa|rawPa)\b/i);

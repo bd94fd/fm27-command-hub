@@ -495,6 +495,7 @@ function findClubRowIndex(
   if (exact >= 0) return exact;
   return rows.findIndex((r) => {
     const rowNorm = normalizeName(r.clubName);
+    if (!rowNorm) return false;
     return rowNorm.includes(target) || target.includes(rowNorm);
   });
 }
@@ -540,7 +541,7 @@ export function computeNextMatchPoissonOdds(params: {
     return null;
   }
 
-  const oppIdx = findClubRowIndex(rows, null, nextFixture.opponent);
+  const oppIdx = findClubRowIndex(rows, nextFixture.opponentClubUid ?? null, nextFixture.opponent);
   if (oppIdx < 0) return null;
 
   let myIdx = findClubRowIndex(rows, clubUid, clubName);
@@ -591,20 +592,26 @@ export function resolveProjectionZoneConfig(
       : Math.min(2, safeTeams);
   const topZoneLabel = hasPromotionPlaces ? 'Promo %' : safeTeams >= 12 ? 'Top 4 %' : 'Top 2 %';
 
+  const playoffAnchor = topZonePlaces;
   const playoffPlaces =
-    typeof competitionRules?.playoffPlaces === 'number' && competitionRules.playoffPlaces > 0
-      ? Math.min(Math.max(0, safeTeams - rawPromo), competitionRules.playoffPlaces)
+    typeof competitionRules?.playoffPlaces === 'number' &&
+    Number.isFinite(competitionRules.playoffPlaces) &&
+    competitionRules.playoffPlaces > 0
+      ? Math.min(Math.max(0, safeTeams - playoffAnchor), Math.trunc(competitionRules.playoffPlaces))
       : 0;
   const hasPlayoffs = playoffPlaces > 0;
-  const playoffStart = rawPromo + 1;
-  const playoffEnd = rawPromo + playoffPlaces;
+  const playoffStart = playoffAnchor + 1;
+  const playoffEnd = playoffAnchor + playoffPlaces;
 
-  const rawReleg =
-    typeof competitionRules?.relegationPlaces === 'number' && competitionRules.relegationPlaces > 0
-      ? Math.min(safeTeams, competitionRules.relegationPlaces)
-      : safeTeams >= 12
-        ? 3
-        : Math.min(2, Math.floor(safeTeams / 4));
+  const hasExplicitRelegation =
+    typeof competitionRules?.relegationPlaces === 'number' &&
+    Number.isFinite(competitionRules.relegationPlaces) &&
+    competitionRules.relegationPlaces >= 0;
+  const rawReleg = hasExplicitRelegation
+    ? Math.min(safeTeams, Math.trunc(competitionRules.relegationPlaces!))
+    : safeTeams >= 12
+      ? 3
+      : Math.min(2, Math.floor(safeTeams / 4));
   const relegationStart = rawReleg > 0 ? Math.max(1, safeTeams - rawReleg + 1) : safeTeams + 1;
 
   return {
@@ -677,7 +684,7 @@ export function simulateLeagueProjections(params: {
   }
 
   const uidToIndex = new Map<number, number>();
-  const resolvedUids = new Int32Array(totalTeams);
+  const resolvedUids: number[] = new Array(totalTeams);
   for (let i = 0; i < totalTeams; i += 1) {
     const uid = resolveRowUid(rows[i], i);
     resolvedUids[i] = uid;
@@ -685,6 +692,7 @@ export function simulateLeagueProjections(params: {
   }
 
   const playedFixtures: DivisionFixture[] = [];
+  const playedByClub = new Int32Array(totalTeams);
   const remainingIndices: Array<{ homeIdx: number; awayIdx: number }> = [];
   for (const fx of fixtures) {
     const hIdx = uidToIndex.get(fx.homeClubUid);
@@ -692,22 +700,39 @@ export function simulateLeagueProjections(params: {
     if (hIdx === undefined || aIdx === undefined || hIdx === aIdx) continue;
     if (fx.played) {
       playedFixtures.push(fx);
+      playedByClub[hIdx] += 1;
+      playedByClub[aIdx] += 1;
     } else {
       remainingIndices.push({ homeIdx: hIdx, awayIdx: aIdx });
     }
   }
 
-  // Need either remaining fixtures or a completed schedule to show projections
-  if (remainingIndices.length === 0 && playedFixtures.length === 0) {
-    return {
-      hasFullSchedule: false,
-      iterations,
-      remainingFixturesCount: 0,
-      playedFixturesCount: 0,
-      seedKey: '',
-      zoneConfig,
-      rows: [],
-    };
+  // Need remaining fixtures, or a genuinely completed season where every club
+  // reached the expected season length, to avoid 100% mid-season certainty.
+  if (remainingIndices.length === 0) {
+    const expectedFixturesPerClub =
+      typeof competitionRules?.fixturesPerClub === 'number' &&
+      Number.isFinite(competitionRules.fixturesPerClub) &&
+      competitionRules.fixturesPerClub > 0
+        ? Math.trunc(competitionRules.fixturesPerClub)
+        : (totalTeams - 1) * 2;
+    const isCompletedSeason =
+      playedFixtures.length > 0 &&
+      rows.every(
+        (row, idx) =>
+          row.played >= expectedFixturesPerClub && playedByClub[idx] >= expectedFixturesPerClub,
+      );
+    if (!isCompletedSeason) {
+      return {
+        hasFullSchedule: false,
+        iterations,
+        remainingFixturesCount: 0,
+        playedFixturesCount: playedFixtures.length,
+        seedKey: '',
+        zoneConfig,
+        rows: [],
+      };
+    }
   }
 
   const model = fitGoalModel(rows, fixtures);
@@ -904,15 +929,21 @@ export function simulateLeagueProjections(params: {
       relegationPct: Math.round((relegationCounts[idx] / runCount) * 100),
       isManagedClub: idx === managedIdx,
       isNextOpponent: idx === oppIdx && idx !== managedIdx,
-      zone: classifyProjectedZone(row.position, zoneConfig),
+      zone: 'none',
     };
   });
 
-  // Sort default projection view by projected points DESC, then current position ASC
-  projectedRows.sort((a, b) => {
-    if (b.projectedPoints !== a.projectedPoints) return b.projectedPoints - a.projectedPoints;
-    return a.currentPosition - b.currentPosition;
-  });
+  // Sort default projection view by projected points DESC, then current position ASC,
+  // and classify each club's zone from its projected finish rank rather than current rank.
+  const sortedProjectedRows: ProjectedClubRow[] = projectedRows
+    .sort((a, b) => {
+      if (b.projectedPoints !== a.projectedPoints) return b.projectedPoints - a.projectedPoints;
+      return a.currentPosition - b.currentPosition;
+    })
+    .map((row, idx) => ({
+      ...row,
+      zone: classifyProjectedZone(idx + 1, zoneConfig),
+    }));
 
   return {
     hasFullSchedule: true,
@@ -921,7 +952,7 @@ export function simulateLeagueProjections(params: {
     playedFixturesCount: playedFixtures.length,
     seedKey,
     zoneConfig,
-    rows: projectedRows,
+    rows: sortedProjectedRows,
   };
 }
 
@@ -931,6 +962,7 @@ export function simulateLeagueProjections(params: {
  */
 export function buildSeasonTrajectory(params: {
   leagueStanding: DecodedFmSavePayload['leagueStanding'] | null | undefined;
+  competitionRules?: CompetitionRegistrationRules | null;
   clubName?: string | null;
   clubUid?: number | null;
   nextOpponentName?: string | null;
@@ -939,6 +971,7 @@ export function buildSeasonTrajectory(params: {
 }): SeasonTrajectoryResult {
   const {
     leagueStanding,
+    competitionRules = null,
     clubName = null,
     clubUid = null,
     nextOpponentName = null,
@@ -948,7 +981,14 @@ export function buildSeasonTrajectory(params: {
 
   const rows = leagueStanding?.rows ?? [];
   const totalTeams = rows.length;
-  const totalMatchdays = totalTeams >= 2 ? (totalTeams - 1) * 2 : 0;
+  const ruleFixturesPerClub =
+    typeof competitionRules?.fixturesPerClub === 'number' &&
+    Number.isFinite(competitionRules.fixturesPerClub) &&
+    competitionRules.fixturesPerClub > 0
+      ? Math.trunc(competitionRules.fixturesPerClub)
+      : null;
+  const fallbackMatchdays = totalTeams >= 2 ? (totalTeams - 1) * 2 : 0;
+  let totalMatchdays = ruleFixturesPerClub ?? fallbackMatchdays;
 
   if (totalTeams < 2 || !leagueStanding?.fixtures?.length) {
     return {
@@ -966,6 +1006,27 @@ export function buildSeasonTrajectory(params: {
     const uid = resolveRowUid(rows[i], i);
     resolvedUids.push(uid);
     uidToIndex.set(uid, i);
+  }
+
+  if (ruleFixturesPerClub === null) {
+    const scheduledByClub = new Int32Array(totalTeams);
+    let maxScheduledPerClub = 0;
+    for (const fx of leagueStanding.fixtures) {
+      const hIdx = uidToIndex.get(fx.homeClubUid);
+      const aIdx = uidToIndex.get(fx.awayClubUid);
+      if (hIdx === undefined || aIdx === undefined || hIdx === aIdx) continue;
+      scheduledByClub[hIdx] += 1;
+      scheduledByClub[aIdx] += 1;
+      if (scheduledByClub[hIdx] > maxScheduledPerClub) {
+        maxScheduledPerClub = scheduledByClub[hIdx];
+      }
+      if (scheduledByClub[aIdx] > maxScheduledPerClub) {
+        maxScheduledPerClub = scheduledByClub[aIdx];
+      }
+    }
+    if (maxScheduledPerClub > 0) {
+      totalMatchdays = maxScheduledPerClub;
+    }
   }
 
   const playedFixtures = leagueStanding.fixtures
@@ -1018,6 +1079,19 @@ export function buildSeasonTrajectory(params: {
     }
     clubMatchPoints[h].push({ pts: runningPts[h], gd: runningGd[h], gf: runningGf[h] });
     clubMatchPoints[a].push({ pts: runningPts[a], gd: runningGd[a], gf: runningGf[a] });
+  }
+
+  // Apply official points deductions/adjustments so cumulative points match row.points
+  for (let i = 0; i < totalTeams; i += 1) {
+    const history = clubMatchPoints[i];
+    if (history.length > 0 && history.length === rows[i].played) {
+      const pointsOffset = rows[i].points - runningPts[i];
+      if (pointsOffset !== 0) {
+        for (let m = 0; m < history.length; m += 1) {
+          history[m].pts += pointsOffset;
+        }
+      }
+    }
   }
 
   let currentMatchday = 0;

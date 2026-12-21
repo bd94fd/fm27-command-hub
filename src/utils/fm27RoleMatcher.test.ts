@@ -2146,3 +2146,139 @@ test('R613: rankSquadForFm27Role and rankSquadForFm27Roles exclude trialists by 
     ['Trialist Star', 'Incoming Loanee', 'Perm Player'],
   );
 });
+
+test('R660: merges case-variant/padded positionRatings with Math.max and aligns strict Wing-back and Wide attack groups', async () => {
+  const {
+    FM27_ROLES,
+    doesPlayerMatchRolePositionGroup,
+    getRolePositionFamiliarity,
+    indexPositionRatingsUpper,
+    scorePlayerForFm27Role,
+  } = await import('./fm27RoleMatcher');
+
+  const makeR660Player = (overrides: Partial<PlayerRecord> = {}): PlayerRecord =>
+    ({
+      id: 'r660-player',
+      number: 3,
+      name: 'Wide Specialist',
+      position: 'D (L)',
+      secondaryPositions: [],
+      apps: '10',
+      minutes: 900,
+      rating: 7.1,
+      goals: 1,
+      xG: 0.8,
+      xGPer90: 0.08,
+      assists: 3,
+      xA: 2.2,
+      xAPer90: 0.22,
+      drbPer90: 1.5,
+      prPassesPer90: 3.0,
+      hdrPct: 50,
+      intPer90: 1.5,
+      tckPct: 75,
+      personality: 'Balanced',
+      age: 24,
+      ability: 3.5,
+      potential: 4.0,
+      condition: 95,
+      sharpness: 95,
+      expires: '2028-06-30',
+      nation: 'England',
+      wagePw: 5000,
+      status: 'Starter',
+      attributes: {},
+      ipRole: '',
+      oopRole: '',
+      notes: '',
+      ...overrides,
+    }) as PlayerRecord;
+
+  // Duplicate case-variant keys retain Math.max; whitespace-padded keys are trimmed
+  const dupIndexed = indexPositionRatingsUpper({ DL: 20, dl: 1 });
+  assert.ok(dupIndexed !== null);
+  assert.equal(dupIndexed.get('DL'), 20);
+  const paddedIndexed = indexPositionRatingsUpper({ ' DL ': 20, MC: 10 });
+  assert.ok(paddedIndexed !== null);
+  assert.equal(paddedIndexed.get('DL'), 20);
+  assert.equal(paddedIndexed.get('MC'), 10);
+
+  const dupPlayer = makeR660Player({ position: 'D (L)', positionRatings: { DL: 20, dl: 1 } });
+  const paddedPlayer = makeR660Player({
+    position: 'D (L)',
+    positionRatings: { ' DL ': 20, MC: 10 },
+  });
+  assert.equal(getRolePositionFamiliarity(dupPlayer, 'Full-back'), 20);
+  assert.equal(getRolePositionFamiliarity(dupPlayer, 'Full-back', 'L', dupIndexed), 20);
+  assert.equal(getRolePositionFamiliarity(paddedPlayer, 'Full-back'), 20);
+  assert.equal(getRolePositionFamiliarity(paddedPlayer, 'Full-back', 'L', paddedIndexed), 20);
+
+  // Strict Wing-back maps only to WBL/WBR; pure DL must not receive high familiarity for Advanced Wing-Back
+  const pureDl = makeR660Player({
+    id: 'pure-dl',
+    position: 'D (L)',
+    positionRatings: { DL: 20, WBL: 1, WBR: 1 },
+    attributes: {
+      pace: 16,
+      acceleration: 16,
+      stamina: 16,
+      crossing: 15,
+      dribbling: 15,
+      offTheBall: 15,
+      workRate: 15,
+      passing: 14,
+      decisions: 14,
+      tackling: 14,
+    },
+  });
+  assert.equal(doesPlayerMatchRolePositionGroup('D (L)', undefined, 'Wing-back'), false);
+  assert.equal(doesPlayerMatchRolePositionGroup('D (L)', undefined, 'Full-back'), true);
+  assert.equal(doesPlayerMatchRolePositionGroup('D (L)', undefined, 'Full-Back / Wing-Back'), true);
+  assert.equal(getRolePositionFamiliarity(pureDl, 'Wing-back'), 1);
+  assert.equal(getRolePositionFamiliarity(pureDl, 'Wing-back', 'L'), 1);
+  assert.equal(getRolePositionFamiliarity(pureDl, 'Full-Back / Wing-Back', 'L'), 20);
+
+  const awbRole = FM27_ROLES.find((r) => r.name === 'Advanced Wing-Back');
+  assert.ok(awbRole, 'Expected Advanced Wing-Back in catalog');
+  const dlAwbScore = scorePlayerForFm27Role(pureDl, awbRole);
+  assert.ok(
+    dlAwbScore !== null && dlAwbScore < 60,
+    `Expected low AWB score for pure DL, got ${dlAwbScore}`,
+  );
+
+  // Strict Wide attack maps only to AML/AMR; pure ML must not receive high familiarity for Inside Forward
+  const pureMl = makeR660Player({
+    id: 'pure-ml',
+    position: 'M (L)',
+    positionRatings: { ML: 20, AML: 1, AMR: 1 },
+    attributes: {
+      pace: 16,
+      acceleration: 16,
+      dribbling: 16,
+      finishing: 15,
+      offTheBall: 16,
+      firstTouch: 15,
+      technique: 15,
+      agility: 15,
+      composure: 14,
+      passing: 14,
+    },
+  });
+  assert.equal(doesPlayerMatchRolePositionGroup('M (L)', undefined, 'Wide attack'), false);
+  assert.equal(doesPlayerMatchRolePositionGroup('M (L)', undefined, 'Wide midfield'), true);
+  assert.equal(
+    doesPlayerMatchRolePositionGroup('M (L)', undefined, 'Wide Midfielder / Winger'),
+    true,
+  );
+  assert.equal(getRolePositionFamiliarity(pureMl, 'Wide attack'), 1);
+  assert.equal(getRolePositionFamiliarity(pureMl, 'Wide attack', 'L'), 1);
+  assert.equal(getRolePositionFamiliarity(pureMl, 'Wide Midfielder / Winger', 'L'), 20);
+
+  const ifRole = FM27_ROLES.find((r) => r.name === 'Inside Forward');
+  assert.ok(ifRole, 'Expected Inside Forward in catalog');
+  const mlIfScore = scorePlayerForFm27Role(pureMl, ifRole);
+  assert.ok(
+    mlIfScore !== null && mlIfScore < 60,
+    `Expected low IF score for pure ML, got ${mlIfScore}`,
+  );
+});
