@@ -16,6 +16,8 @@ import type { SaveLibraryRuntimeDeps } from './saveLibraryRuntime';
 
 export type { SaveLibraryRuntimeDeps } from './saveLibraryRuntime';
 
+const loadSaveLibraryRuntime = () => import('./saveLibraryRuntime');
+
 export function matchActiveSaveLibraryKey(
   entries: readonly SaveLibraryEntry[],
   activeSaveKey: string | null,
@@ -62,25 +64,19 @@ export interface UseSaveLibraryOptions {
   loadDeps?: () => Promise<SaveLibraryRuntimeDeps>;
 }
 
-export function useSaveLibrary({
-  clubName,
-  saveDate,
-  isDemoMode,
-  setShowSaveLibrary,
-  applyDecodedSave,
-  pauseAutosave,
-  cancelPendingRestore,
-  resumeAutosave,
-  syncKnownRevision,
-  resetWorkspaceForClear,
-  resetTransientWorkspaceState,
-  onImportNewSaveRequested,
-  fileInputRef,
-  activeKey: controlledActiveKey,
-  setActiveKey: controlledSetActiveKey,
-  showGlobalToast,
-  loadDeps,
-}: UseSaveLibraryOptions) {
+export function useSaveLibrary(options: UseSaveLibraryOptions) {
+  const optsRef = useRef(options);
+  optsRef.current = options;
+
+  const {
+    clubName,
+    saveDate,
+    isDemoMode,
+    setShowSaveLibrary,
+    activeKey: controlledActiveKey,
+    setActiveKey: controlledSetActiveKey,
+  } = options;
+
   const [entries, setEntries] = useState<SaveLibraryEntry[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -95,27 +91,32 @@ export function useSaveLibrary({
   );
 
   const resolveDeps = useCallback(async () => {
-    if (loadDeps) return loadDeps();
-    const runtime = await import('./saveLibraryRuntime');
+    if (optsRef.current.loadDeps) return optsRef.current.loadDeps();
+    const runtime = await loadSaveLibraryRuntime();
     return runtime.loadDefaultSaveLibraryDeps();
-  }, [loadDeps]);
+  }, []);
 
-  const refreshLibrary = useCallback(async () => {
-    setLoading(true);
-    try {
-      const deps = await resolveDeps();
-      const next = await deps.listSaveLibraryEntries();
-      hasLoadedRef.current = true;
-      setEntries(next);
-      return next;
-    } catch {
-      hasLoadedRef.current = true;
-      setEntries([]);
-      return [] as SaveLibraryEntry[];
-    } finally {
-      setLoading(false);
-    }
-  }, [resolveDeps]);
+  const loadEntries = useCallback(
+    async (emitOpened: boolean) => {
+      setLoading(true);
+      try {
+        const runtime = await loadSaveLibraryRuntime();
+        const next = await runtime.refreshSaveLibraryRuntime({
+          loadDeps: resolveDeps,
+          showGlobalToast: optsRef.current.showGlobalToast,
+          emitOpened,
+        });
+        hasLoadedRef.current = true;
+        setEntries(next);
+        return next;
+      } finally {
+        setLoading(false);
+      }
+    },
+    [resolveDeps],
+  );
+
+  const refreshLibrary = useCallback(() => loadEntries(false), [loadEntries]);
 
   const refreshIfLoaded = useCallback(() => {
     if (hasLoadedRef.current) {
@@ -132,93 +133,64 @@ export function useSaveLibrary({
     (open: boolean) => {
       setShowSaveLibrary(open);
       if (open) {
-        void refreshLibrary();
+        void loadEntries(!isDemoMode);
       }
     },
-    [refreshLibrary, setShowSaveLibrary],
+    [isDemoMode, loadEntries, setShowSaveLibrary],
   );
 
   const openDrawer = useCallback(() => setOpen(true), [setOpen]);
 
   const openEntry = useCallback(
     async (entry: SaveLibraryEntry) => {
-      if (isDemoMode) return;
+      if (optsRef.current.isDemoMode) return;
       setBusyKey(entry.cacheKey);
       try {
-        const runtime = await import('./saveLibraryRuntime');
+        const runtime = await loadSaveLibraryRuntime();
         await runtime.openSaveLibraryEntryRuntime({
+          ...optsRef.current,
           entry,
           loadDeps: resolveDeps,
-          applyDecodedSave,
-          setShowSaveLibrary,
           refreshLibrary,
-          showGlobalToast,
         });
       } finally {
         setBusyKey(null);
       }
     },
-    [
-      applyDecodedSave,
-      isDemoMode,
-      refreshLibrary,
-      resolveDeps,
-      setShowSaveLibrary,
-      showGlobalToast,
-    ],
+    [refreshLibrary, resolveDeps],
   );
 
   const deleteEntry = useCallback(
     async (entry: SaveLibraryEntry) => {
-      if (isDemoMode) return;
+      if (optsRef.current.isDemoMode) return;
       setBusyKey(entry.cacheKey);
       try {
-        const runtime = await import('./saveLibraryRuntime');
+        const runtime = await loadSaveLibraryRuntime();
         await runtime.deleteSaveLibraryEntryRuntime({
+          ...optsRef.current,
           entry,
           wasActive: effectiveActiveKey === entry.cacheKey || activeKey === entry.cacheKey,
           loadDeps: resolveDeps,
           setEntries,
           setActiveKey,
-          applyDecodedSave,
-          pauseAutosave,
-          cancelPendingRestore,
-          resumeAutosave,
-          syncKnownRevision,
-          resetWorkspaceForClear,
-          resetTransientWorkspaceState,
-          showGlobalToast,
         });
         hasLoadedRef.current = true;
       } finally {
         setBusyKey(null);
       }
     },
-    [
-      activeKey,
-      applyDecodedSave,
-      cancelPendingRestore,
-      effectiveActiveKey,
-      isDemoMode,
-      pauseAutosave,
-      resetTransientWorkspaceState,
-      resetWorkspaceForClear,
-      resolveDeps,
-      resumeAutosave,
-      setActiveKey,
-      showGlobalToast,
-      syncKnownRevision,
-    ],
+    [activeKey, effectiveActiveKey, resolveDeps, setActiveKey],
   );
 
   const importNewSave = useCallback(() => {
     setShowSaveLibrary(false);
+    const { fileInputRef, onImportNewSaveRequested } = optsRef.current;
     if (fileInputRef) {
       fileInputRef.current?.click();
       return;
     }
     onImportNewSaveRequested?.();
-  }, [fileInputRef, onImportNewSaveRequested, setShowSaveLibrary]);
+  }, [setShowSaveLibrary]);
 
   return {
     entries,

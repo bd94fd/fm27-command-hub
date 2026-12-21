@@ -11,6 +11,7 @@ import type { SaveLibraryEntry } from '../services/saveCache';
 import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
 import type { ApplyDecodedSaveOptions } from './fmSaveImportRuntime';
 import type { FeedbackTone } from '../utils/feedbackBus';
+import { captureEvent, reportWorkflowFailure } from '../utils/telemetry';
 
 export interface SaveLibraryRuntimeDeps {
   listSaveLibraryEntries: () => Promise<SaveLibraryEntry[]>;
@@ -33,6 +34,38 @@ export async function loadDefaultSaveLibraryDeps(): Promise<SaveLibraryRuntimeDe
     assertValidDecodedFmSavePayload: validationMod.assertValidDecodedFmSavePayload,
     clearPersistedFmState: storageMod.clearPersistedFmState,
   };
+}
+
+export interface RefreshSaveLibraryParams {
+  loadDeps: () => Promise<SaveLibraryRuntimeDeps>;
+  showGlobalToast: (msg: string, tone?: FeedbackTone) => void;
+  emitOpened?: boolean;
+}
+
+export async function refreshSaveLibraryRuntime({
+  loadDeps,
+  showGlobalToast,
+  emitOpened,
+}: RefreshSaveLibraryParams): Promise<SaveLibraryEntry[]> {
+  try {
+    const deps = await loadDeps();
+    const next = await deps.listSaveLibraryEntries();
+    if (emitOpened) {
+      captureEvent('save_library_opened', { entry_count: next.length });
+    }
+    return next;
+  } catch (err) {
+    reportWorkflowFailure({
+      scope: 'save_library.storage',
+      stage: 'list_entries',
+      error: err,
+    });
+    showGlobalToast('Could not load your Save Library from local browser storage.', 'error');
+    if (emitOpened) {
+      captureEvent('save_library_opened', { entry_count: 0 });
+    }
+    return [];
+  }
 }
 
 export interface OpenSaveLibraryEntryParams {
@@ -64,6 +97,15 @@ export async function openSaveLibraryEntryRuntime({
       } catch {
         // best-effort orphan cleanup
       }
+      reportWorkflowFailure({
+        scope: 'save_library.switch',
+        stage: 'missing_cached_payload',
+        message: 'Cached save payload missing from local browser storage',
+        event: {
+          name: 'save_library_switch_failed',
+          properties: {},
+        },
+      });
       showGlobalToast(
         `${entry.clubName} is no longer in local browser storage. Re-import the .fm save to restore it.`,
         'error',
@@ -78,8 +120,18 @@ export async function openSaveLibraryEntryRuntime({
     });
     setShowSaveLibrary(false);
     await refreshLibrary();
+    captureEvent('save_library_switched');
   } catch (err) {
     console.warn('Failed to switch cached save:', err);
+    reportWorkflowFailure({
+      scope: 'save_library.switch',
+      stage: 'hydrate_cached_save',
+      error: err,
+      event: {
+        name: 'save_library_switch_failed',
+        properties: {},
+      },
+    });
     showGlobalToast(
       `Could not open ${entry.clubName} from the Save Library. Please try re-importing the .fm save.`,
       'error',
@@ -123,11 +175,33 @@ export async function deleteSaveLibraryEntryRuntime({
 }: DeleteSaveLibraryEntryParams): Promise<void> {
   try {
     const deps = await loadDeps();
-    await deps.deleteSaveLibraryEntry(entry.cacheKey);
+    const deleted = await deps.deleteSaveLibraryEntry(entry.cacheKey);
+    if (!deleted) {
+      reportWorkflowFailure({
+        scope: 'save_library.storage',
+        stage: 'delete_entry',
+        message: 'Failed to delete Save Library entry from local browser storage',
+        event: {
+          name: 'storage_write_failed',
+          properties: {
+            store: 'save_library',
+            operation: 'delete',
+          },
+        },
+      });
+      try {
+        setEntries(await deps.listSaveLibraryEntries());
+      } catch {
+        // best-effort list refresh after delete failure
+      }
+      showGlobalToast(`Could not remove ${entry.clubName} from Save Library.`, 'error');
+      return;
+    }
     const remaining = await deps.listSaveLibraryEntries();
     setEntries(remaining);
 
     if (!wasActive) {
+      captureEvent('save_library_deleted');
       showGlobalToast(`Removed ${entry.clubName} from Save Library.`);
       return;
     }
@@ -153,10 +227,16 @@ export async function deleteSaveLibraryEntryRuntime({
           });
           const updatedList = await deps.listSaveLibraryEntries();
           setEntries(updatedList);
+          captureEvent('save_library_deleted');
           showGlobalToast(`Removed ${entry.clubName} and switched to ${nextEntry.clubName}.`);
           return;
         } catch (switchErr) {
           console.warn('Failed to switch to next cached save after deletion:', switchErr);
+          reportWorkflowFailure({
+            scope: 'save_library.delete',
+            stage: 'fallback_switch',
+            error: switchErr,
+          });
           continue;
         }
       }
@@ -176,9 +256,15 @@ export async function deleteSaveLibraryEntryRuntime({
     } finally {
       resumeAutosave();
     }
+    captureEvent('save_library_deleted');
     showGlobalToast(`Removed ${entry.clubName} — workspace ready for a new save.`);
   } catch (err) {
     console.warn('Failed to remove save from library:', err);
+    reportWorkflowFailure({
+      scope: 'save_library.delete',
+      stage: 'delete_entry',
+      error: err,
+    });
     showGlobalToast(`Could not remove ${entry.clubName} from Save Library.`, 'error');
   }
 }

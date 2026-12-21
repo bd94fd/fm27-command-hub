@@ -30,7 +30,11 @@ import {
 } from '../utils/saveLoadBenchmark';
 import { trackFeatureOpen } from '../utils/usageSignals';
 import { captureEvent, captureException } from '../utils/telemetry';
-import { trackImportStarted, type ImportEntryPoint } from '../utils/activationFunnel';
+import {
+  trackImportFileRejected,
+  trackImportStarted,
+  type ImportEntryPoint,
+} from '../utils/activationFunnel';
 import type { DecodeTarget } from '../utils/decodeTarget';
 import { resolveSaveImportErrorCopy, type FmSaveErrorCode } from '../utils/playerCopyCatalog';
 import { emitFeedback, feedback } from '../utils/feedbackBus';
@@ -322,6 +326,19 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
       setFailedNonFmImport?.(state);
       setChatError(chatMsg);
       emitFeedback({ tone: 'error', text: toastMsg });
+    };
+
+    const rejectImport = (
+      kind: 'fmf_archive' | 'backup_json' | 'image' | 'unsupported',
+      state: FailedNonFmImportState,
+      chatMsg: string,
+      backupReason?: 'empty_file' | 'invalid_json' | 'invalid_schema' | 'file_read_error',
+    ) => {
+      trackImportFileRejected({ fileKind: kind, entryPoint: options.entryPoint });
+      if (backupReason) {
+        captureEvent('campaign_backup_restore_failed', { reason: backupReason });
+      }
+      failNonFm(state, chatMsg);
     };
 
     for (const file of files) {
@@ -1062,17 +1079,20 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
           );
         }
       } else if (fileKind === 'backup_json') {
+        const invalidBackupState: FailedNonFmImportState = {
+          kind: 'invalid_backup_json',
+          file,
+          showExportGuide: false,
+          canRetrySameFile: false,
+        };
         try {
           const text = await readTextFromFile(file);
           if (!text.trim()) {
-            failNonFm(
-              {
-                kind: 'invalid_backup_json',
-                file,
-                showExportGuide: false,
-                canRetrySameFile: false,
-              },
+            rejectImport(
+              'backup_json',
+              invalidBackupState,
               `"${file.name}" is empty. Drop a Command Hub backup (.json), a Football Manager .fm save, or an exported squad view (.html, .rtf, .csv).`,
+              'empty_file',
             );
             continue;
           }
@@ -1080,19 +1100,13 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             deps?.fmBackup ?? (await import('../services/fmBackup'));
           const parsedBackup = parseFmStateBackupJson(text);
           if (!parsedBackup.ok) {
+            const failureReason =
+              parsedBackup.error === 'invalid_json' ? 'invalid_json' : 'invalid_schema';
             const detail =
               parsedBackup.error === 'invalid_json'
                 ? `"${file.name}" could not be read as valid JSON. Choose a backup exported from Command Hub, or drop a .fm save or squad view (.html, .rtf, .csv).`
                 : `"${file.name}" is not a Command Hub backup file. Export a backup from Command Hub's More menu, or drop a .fm save or squad view (.html, .rtf, .csv) instead.`;
-            failNonFm(
-              {
-                kind: 'invalid_backup_json',
-                file,
-                showExportGuide: false,
-                canRetrySameFile: false,
-              },
-              detail,
-            );
+            rejectImport('backup_json', invalidBackupState, detail, failureReason);
             continue;
           }
           if (onImportBackupFile) {
@@ -1100,13 +1114,9 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             setFailedNonFmImport?.(null);
             onImportBackupFile(file);
           } else {
-            failNonFm(
-              {
-                kind: 'invalid_backup_json',
-                file,
-                showExportGuide: false,
-                canRetrySameFile: false,
-              },
+            rejectImport(
+              'backup_json',
+              invalidBackupState,
               `"${file.name}" is a Command Hub backup file. Use Restore in the menu to load this backup.`,
             );
           }
@@ -1116,18 +1126,16 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             stage: 'backup_json_import',
             fileType: 'json',
           });
-          failNonFm(
-            {
-              kind: 'invalid_backup_json',
-              file,
-              showExportGuide: false,
-              canRetrySameFile: false,
-            },
+          rejectImport(
+            'backup_json',
+            invalidBackupState,
             `Could not read "${file.name}". Choose a backup exported from Command Hub, or drop a .fm save or squad view (.html, .rtf, .csv).`,
+            'file_read_error',
           );
         }
       } else if (fileKind === 'fmf_archive') {
-        failNonFm(
+        rejectImport(
+          'fmf_archive',
           {
             kind: 'fmf_file',
             file,
@@ -1150,7 +1158,8 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             stage: 'image_import',
             fileType: 'image',
           });
-          failNonFm(
+          rejectImport(
+            'image',
             {
               kind: 'unsupported_file',
               file,
@@ -1161,7 +1170,8 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
           );
         }
       } else {
-        failNonFm(
+        rejectImport(
+          'unsupported',
           {
             kind: 'unsupported_file',
             file,
