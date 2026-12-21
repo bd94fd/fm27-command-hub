@@ -8,8 +8,11 @@
  */
 
 import { resolveDevicePreferenceStorage, type StorageLike } from './browserStorage';
+import { isUsageSignalsEnabled } from './usageSignals';
 
 export const HUB_TOKEN_STORAGE_KEY = 'fm27_hub_access_token_v1';
+const TELEMETRY_OPT_OUT_HEADER = 'x-fm27-telemetry-opt-out';
+const TELEMETRY_SESSION_HEADER = 'x-fm27-session-id';
 
 export interface HubTokenPromptContext {
   rejectedPreviousToken: boolean;
@@ -30,6 +33,7 @@ export interface HubAuthOptions {
 let registeredTokenRequester: HubTokenRequester | null = null;
 let activePromptPromise: Promise<string | null> | null = null;
 let lastSubmissionRejected = false;
+let ephemeralTabSessionId: string | null = null;
 
 export function registerHubTokenRequester(requester: HubTokenRequester | null): () => void {
   registeredTokenRequester = requester;
@@ -70,39 +74,35 @@ export function storeHubToken(
 }
 
 function normalizeToken(raw: string | null | undefined): string | null {
-  return typeof raw === 'string' && raw.trim() ? raw.trim() : null;
+  return typeof raw === 'string' ? raw.trim() || null : null;
 }
 
 function withAuthHeader(init: RequestInit, token: string | null): RequestInit {
   const headers = new Headers(init.headers);
   if (token) headers.set('x-hub-access-token', token);
+  const optedIn = isUsageSignalsEnabled();
+  headers.delete(optedIn ? TELEMETRY_OPT_OUT_HEADER : TELEMETRY_SESSION_HEADER);
+  headers.set(
+    optedIn ? TELEMETRY_SESSION_HEADER : TELEMETRY_OPT_OUT_HEADER,
+    optedIn
+      ? (ephemeralTabSessionId ??= crypto.randomUUID())
+      : ((ephemeralTabSessionId = null), '1'),
+  );
   return { ...init, headers };
 }
 
-/** A body that can be sent twice; a stream cannot. */
-function bodyIsReplayable(body: BodyInit | null | undefined): boolean {
-  return !(typeof ReadableStream !== 'undefined' && body instanceof ReadableStream);
-}
-
-async function requestTokenOnce(
+function requestTokenOnce(
   requester: HubTokenRequester,
   context: HubTokenPromptContext,
 ): Promise<string | null> {
-  if (activePromptPromise) {
-    return activePromptPromise;
-  }
+  if (activePromptPromise) return activePromptPromise;
   const promptPromise = Promise.resolve()
     .then(() => requester(context))
-    .then((answer) => normalizeToken(answer))
-    .catch(() => null);
-  activePromptPromise = promptPromise;
-  try {
-    return await promptPromise;
-  } finally {
-    if (activePromptPromise === promptPromise) {
-      activePromptPromise = null;
-    }
-  }
+    .then(normalizeToken, () => null)
+    .finally(() => {
+      if (activePromptPromise === promptPromise) activePromptPromise = null;
+    });
+  return (activePromptPromise = promptPromise);
 }
 
 export async function hubAuthFetch(
@@ -110,29 +110,26 @@ export async function hubAuthFetch(
   init: RequestInit = {},
   options: HubAuthOptions = {},
 ): Promise<Response> {
-  const fetchImpl = options.fetchImpl ?? fetch;
-  const allowPrompt = options.promptOnUnauthorized !== false;
+  const { fetchImpl = fetch, promptOnUnauthorized = true, promptForToken } = options;
   const token = readStoredHubToken();
   const response = await fetchImpl(input, withAuthHeader(init, token));
   if (response.status !== 401) return response;
 
-  const hadStoredToken = Boolean(token);
-  if (token && readStoredHubToken() === token) {
-    storeHubToken(null);
+  if (token && readStoredHubToken() === token) storeHubToken(null);
+
+  if (
+    !promptOnUnauthorized ||
+    (typeof ReadableStream !== 'undefined' && init.body instanceof ReadableStream)
+  ) {
+    return response;
   }
 
-  if (!allowPrompt) return response;
-  if (!bodyIsReplayable(init.body)) return response;
-
-  let answered: string | null = null;
-  if (activePromptPromise) {
-    answered = await activePromptPromise;
-  } else {
-    const requester = options.promptForToken ?? registeredTokenRequester;
-    if (!requester) return response;
-    const rejectedPreviousToken = hadStoredToken || lastSubmissionRejected;
-    answered = await requestTokenOnce(requester, { rejectedPreviousToken });
-  }
+  const requester = promptForToken ?? registeredTokenRequester;
+  if (!activePromptPromise && !requester) return response;
+  const answered = await (activePromptPromise ??
+    requestTokenOnce(requester!, {
+      rejectedPreviousToken: !!token || lastSubmissionRejected,
+    }));
 
   if (!answered) {
     lastSubmissionRejected = false;
@@ -140,19 +137,16 @@ export async function hubAuthFetch(
   }
 
   const retryResponse = await fetchImpl(input, withAuthHeader(init, answered));
-  if (retryResponse.status === 401) {
-    storeHubToken(null);
-    lastSubmissionRejected = true;
-    return retryResponse;
-  }
-
-  storeHubToken(answered);
+  const unauthorized = retryResponse.status === 401;
+  storeHubToken(unauthorized ? null : answered);
+  lastSubmissionRejected = unauthorized;
   return retryResponse;
 }
 
-/** Test seam: reset in-flight prompt state and registered requester. */
+/** Test seam: reset in-flight prompt state, registered requester, and ephemeral tab session. */
 export function resetHubAuthPromptStateForTests(): void {
   activePromptPromise = null;
   registeredTokenRequester = null;
   lastSubmissionRejected = false;
+  ephemeralTabSessionId = null;
 }

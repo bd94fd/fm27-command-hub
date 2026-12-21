@@ -12,6 +12,7 @@ import {
   type AiTraceContext,
 } from './aiObservability.ts';
 import { FALLBACK_GEMINI_MODEL, loadServerConfig, type ServerConfig } from './config.ts';
+import { emitPostHogLog, type PostHogLogAttributes } from './posthogLogs.ts';
 
 export const MODEL_DISCOVERY_TTL_MS = 5 * 60 * 1000; // 5 minutes
 export const FAST_MODEL_ID = 'gemini-3.5-flash-lite';
@@ -512,6 +513,8 @@ export class GeminiService {
     const deadline = this.now() + timeoutMs;
     // One trace per analyst turn: retries and model failovers share it.
     const aiTraceId = options?.trace?.traceId?.trim() || randomUUID();
+    const isOptedOut = options?.trace?.optOut === true;
+    const traceRoute = options?.trace?.route?.trim() || undefined;
 
     const invoke = async (model: string, capDeadline = deadline, isFailover = false) => {
       if (callerAbortSignal?.aborted) {
@@ -564,9 +567,10 @@ export class GeminiService {
           ? client.models.generateContent(requestParams, {
               ...options?.trace,
               traceId: aiTraceId,
-              sessionId: options?.trace?.sessionId ?? this.aiSessionId,
+              sessionId: isOptedOut ? undefined : (options?.trace?.sessionId ?? this.aiSessionId),
               reasoningMode: options?.reasoningMode,
               isFailover,
+              ...(isOptedOut ? { optOut: true } : {}),
             })
           : client.models.generateContent(requestParams);
         // Prevent Node unhandledRejection if timeoutPromise or callerAbort settles first and callPromise rejects later
@@ -744,10 +748,29 @@ export class GeminiService {
       recordFailure(err);
 
       const failoverChain = resolveFailoverChain(primaryModel, trigger);
+      if (!isOptedOut && failoverChain.length > 0) {
+        const startAttrs: PostHogLogAttributes = {
+          request_id: aiTraceId,
+          reason: trigger,
+          primary_model: primaryModel,
+          fallback_model: failoverChain[0],
+          candidate_count: failoverChain.length,
+        };
+        if (traceRoute) {
+          startAttrs.route = traceRoute;
+        }
+        if (typeof this.lastUpstreamFailure?.status === 'number') {
+          startAttrs.status = this.lastUpstreamFailure.status;
+        }
+        emitPostHogLog('warn', 'AI model failover started', startAttrs);
+      }
+
+      const attemptedFailoverModels: string[] = [];
       for (const failoverModel of failoverChain) {
         if (deadline - this.now() <= 500) {
           break;
         }
+        attemptedFailoverModels.push(failoverModel);
         try {
           return await invokeWithOverloadRetry(failoverModel, deadline, true);
         } catch (failoverErr: unknown) {
@@ -762,6 +785,36 @@ export class GeminiService {
           }
           throw failoverErr;
         }
+      }
+
+      if (!isOptedOut) {
+        const finalStatus = quotaError
+          ? 429
+          : overloadError
+            ? 503
+            : timeoutError
+              ? 504
+              : lastNotFoundError
+                ? 404
+                : 500;
+        const finalReason = quotaError
+          ? 'quota_rate_limit'
+          : overloadError
+            ? 'overload'
+            : timeoutError
+              ? 'timeout'
+              : trigger;
+        const exhaustedAttrs: PostHogLogAttributes = {
+          request_id: aiTraceId,
+          reason: finalReason,
+          primary_model: primaryModel,
+          attempted_models: attemptedFailoverModels.join(','),
+          status: finalStatus,
+        };
+        if (traceRoute) {
+          exhaustedAttrs.route = traceRoute;
+        }
+        emitPostHogLog('error', 'AI model failover exhausted', exhaustedAttrs);
       }
 
       if (quotaError) {

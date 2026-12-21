@@ -2,6 +2,11 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadServerConfig } from './config.ts';
 import {
+  configurePostHogLogsForTests,
+  resetPostHogLogsForTests,
+  type PostHogLogRecord,
+} from './posthogLogs.ts';
+import {
   AnalystAbortedError,
   AnalystOverloadError,
   AnalystTimeoutError,
@@ -1441,5 +1446,144 @@ describe('server/geminiService', () => {
     await assert.rejects(() => pending, AnalystAbortedError);
     assert.equal(calls, 1);
     assert.equal(service.getLastUpstreamFailure(), null);
+  });
+
+  it('R674: emits structured PostHog OTLP logs on failover start and exhaustion, and suppresses them when optOut is true', async () => {
+    const records: PostHogLogRecord[] = [];
+    configurePostHogLogsForTests({
+      env: {
+        POSTHOG_API_KEY: 'phc_failover_test_key',
+        POSTHOG_HOST: 'https://eu.i.posthog.com',
+        NODE_ENV: 'test',
+      },
+      createProvider: () => ({
+        getLogger: () => ({
+          emit: (record) => {
+            records.push(record);
+          },
+        }),
+        shutdown: async () => {},
+      }),
+    });
+
+    try {
+      // 1. Failover starts on 429 daily quota and recovers on backup model -> emits one warn log
+      const recoveringService = new GeminiService({
+        config: loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv),
+        sleep: async () => {},
+        clientFactory: () => ({
+          models: {
+            generateContent: (async (params: { model: string }) => {
+              if (params.model === DEEP_MODEL_ID) {
+                const err = new Error(
+                  '{"error":{"code":429,"status":"RESOURCE_EXHAUSTED","message":"You exceeded your current quota (PerDay)."}}',
+                ) as Error & { status?: number };
+                err.status = 429;
+                throw err;
+              }
+              return { text: '{"ok":true}' };
+            }) as never,
+          },
+        }),
+      });
+
+      await recoveringService.generateContent(
+        { contents: 'Secret tactical prompt that must never appear in logs' },
+        {
+          reasoningMode: 'deep_high',
+          trace: {
+            route: '/api/fm27/tactical-chat',
+            traceId: 'req-failover-recover',
+            optOut: false,
+          },
+        },
+      );
+
+      assert.equal(records.length, 1);
+      assert.equal(records[0].severityText, 'WARN');
+      assert.equal(records[0].body, 'AI model failover started');
+      assert.deepEqual(records[0].attributes, {
+        request_id: 'req-failover-recover',
+        route: '/api/fm27/tactical-chat',
+        reason: 'overload',
+        primary_model: DEEP_MODEL_ID,
+        fallback_model: FAST_MODEL_ID,
+        candidate_count: 3,
+        status: 429,
+      });
+      assert.equal(JSON.stringify(records[0]).includes('Secret tactical prompt'), false);
+
+      // 2. All failover candidates fail with 429 -> emits warn (started) + error (exhausted)
+      records.length = 0;
+      const exhaustedService = new GeminiService({
+        config: loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv),
+        sleep: async () => {},
+        clientFactory: () => ({
+          models: {
+            generateContent: (async () => {
+              const err = new Error(
+                '{"error":{"code":429,"status":"RESOURCE_EXHAUSTED","message":"You exceeded your current quota (PerDay)."}}',
+              ) as Error & { status?: number };
+              err.status = 429;
+              throw err;
+            }) as never,
+          },
+        }),
+      });
+
+      await assert.rejects(
+        () =>
+          exhaustedService.generateContent(
+            { contents: 'Exhausted prompt' },
+            {
+              reasoningMode: 'deep_high',
+              trace: {
+                route: '/api/fm27/journey-report',
+                traceId: 'req-failover-exhausted',
+                optOut: false,
+              },
+            },
+          ),
+        (err: unknown) => err instanceof AnalystOverloadError && err.status === 429,
+      );
+
+      assert.equal(records.length, 2);
+      assert.equal(records[0].severityText, 'WARN');
+      assert.equal(records[1].severityText, 'ERROR');
+      assert.equal(records[1].body, 'AI model failover exhausted');
+      assert.deepEqual(records[1].attributes, {
+        request_id: 'req-failover-exhausted',
+        route: '/api/fm27/journey-report',
+        reason: 'quota_rate_limit',
+        primary_model: DEEP_MODEL_ID,
+        attempted_models: [
+          FAST_MODEL_ID,
+          EMERGENCY_OVERLOAD_MODEL_ID,
+          EMERGENCY_LITE_MODEL_ID,
+        ].join(','),
+        status: 429,
+      });
+
+      // 3. Opted-out session emits zero PostHog operational logs even on complete failover exhaustion
+      records.length = 0;
+      await assert.rejects(
+        () =>
+          exhaustedService.generateContent(
+            { contents: 'Opted-out prompt' },
+            {
+              reasoningMode: 'deep_high',
+              trace: {
+                route: '/api/fm27/tactical-chat',
+                traceId: 'req-failover-opt-out',
+                optOut: true,
+              },
+            },
+          ),
+        (err: unknown) => err instanceof AnalystOverloadError && err.status === 429,
+      );
+      assert.equal(records.length, 0);
+    } finally {
+      resetPostHogLogsForTests();
+    }
   });
 });

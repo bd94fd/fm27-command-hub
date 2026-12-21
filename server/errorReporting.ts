@@ -23,6 +23,8 @@ export type ErrorDetails = SanitizedErrorDetails;
 export interface LogServerErrorOptions {
   sentryRuntime?: ServerSentrySink | null;
   skipSentry?: boolean;
+  /** Explicitly opt in upstream Gemini HTTP 429 quota failures for Sentry alerting. */
+  captureUpstreamQuota429?: boolean;
 }
 
 let activeServerSentryRuntime: ServerSentrySink | null = null;
@@ -141,7 +143,8 @@ export function logServerError(event: ServerErrorEvent, options?: LogServerError
   console.error(`[FM27 ${event.type} error]`, JSON.stringify(event));
   if (options?.skipSentry) return;
   if (event.type !== 'server') return;
-  if (typeof event.status !== 'number' || event.status < 500) return;
+  const isAllowedUpstream429 = event.status === 429 && options?.captureUpstreamQuota429 === true;
+  if (typeof event.status !== 'number' || (event.status < 500 && !isAllowedUpstream429)) return;
   const runtime =
     options && 'sentryRuntime' in options ? options.sentryRuntime : activeServerSentryRuntime;
   if (!runtime?.enabled) return;

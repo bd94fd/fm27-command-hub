@@ -9,6 +9,54 @@ import { PostHog } from 'posthog-node';
 import { DEFAULT_POSTHOG_HOST, normalizePostHogHost } from './config.ts';
 
 export const DEFAULT_AI_DISTINCT_ID = 'fm27-command-hub-server';
+export const TELEMETRY_OPT_OUT_HEADER = 'x-fm27-telemetry-opt-out';
+export const TELEMETRY_SESSION_HEADER = 'x-fm27-session-id';
+const VALID_EPHEMERAL_SESSION_ID_RE = /^[A-Za-z0-9_-]{4,64}$/;
+
+export type HeaderLookupMap = Record<string, string | string[] | undefined>;
+
+function readHeaderValue(headers: HeaderLookupMap | undefined, name: string): string | null {
+  if (!headers) return null;
+  const target = name.toLowerCase();
+  const direct = headers[target] ?? headers[name];
+  let raw: string | string[] | undefined = direct;
+  if (raw === undefined) {
+    for (const [key, value] of Object.entries(headers)) {
+      if (key.toLowerCase() === target) {
+        raw = value;
+        break;
+      }
+    }
+  }
+  const first = Array.isArray(raw) ? raw[0] : raw;
+  if (typeof first !== 'string') return null;
+  const trimmed = first.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+export function isTelemetryOptOutRequest(headers: HeaderLookupMap | undefined): boolean {
+  const explicit = readHeaderValue(headers, TELEMETRY_OPT_OUT_HEADER)?.toLowerCase();
+  if (explicit === '1' || explicit === 'true') {
+    return true;
+  }
+  if (readHeaderValue(headers, 'sec-gpc') === '1') {
+    return true;
+  }
+  if (readHeaderValue(headers, 'dnt') === '1') {
+    return true;
+  }
+  return false;
+}
+
+export function extractValidatedSessionId(
+  headers: HeaderLookupMap | undefined,
+): string | undefined {
+  const raw = readHeaderValue(headers, TELEMETRY_SESSION_HEADER);
+  if (!raw || !VALID_EPHEMERAL_SESSION_ID_RE.test(raw)) {
+    return undefined;
+  }
+  return raw;
+}
 
 export interface AiTraceContext {
   route?: string;
@@ -17,6 +65,7 @@ export interface AiTraceContext {
   distinctId?: string;
   reasoningMode?: string;
   isFailover?: boolean;
+  optOut?: boolean;
 }
 
 export interface PostHogMonitoringArgs {
@@ -192,10 +241,19 @@ export function createAiObservabilityRuntime(
         ...extraOptions,
         posthog: phClient,
       });
-      let plainForList: ObservedGeminiClientLike | null = null;
+      let plainClient: ObservedGeminiClientLike | null = null;
+      const getPlainClient = (): ObservedGeminiClientLike => {
+        if (!plainClient) {
+          plainClient = createPlainClient({ apiKey: geminiApiKey, ...extraOptions });
+        }
+        return plainClient;
+      };
       return {
         models: {
           generateContent: (params, trace) => {
+            if (trace?.optOut === true) {
+              return getPlainClient().models.generateContent(params);
+            }
             const monitoring = buildPostHogMonitoringArgs(trace, privacyMode);
             return observed.models.generateContent({
               ...params,
@@ -203,11 +261,9 @@ export function createAiObservabilityRuntime(
             });
           },
           list: () => {
-            if (!plainForList) {
-              plainForList = createPlainClient({ apiKey: geminiApiKey, ...extraOptions });
-            }
-            if (typeof plainForList.models.list === 'function') {
-              return plainForList.models.list();
+            const plain = getPlainClient();
+            if (typeof plain.models.list === 'function') {
+              return plain.models.list();
             }
             return Promise.resolve({ models: [] });
           },
