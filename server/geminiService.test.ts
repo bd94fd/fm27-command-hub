@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadServerConfig } from './config.ts';
 import {
+  AnalystAbortedError,
   AnalystOverloadError,
   AnalystTimeoutError,
   DEEP_MODEL_ID,
@@ -1394,5 +1395,51 @@ describe('server/geminiService', () => {
     } finally {
       globalThis.setTimeout = originalSetTimeout;
     }
+  });
+
+  it('R661: propagates caller abortSignal via AbortSignal.any, rejects with AnalystAbortedError, and skips failover retries', async () => {
+    const preAborted = new AbortController();
+    preAborted.abort();
+    let calls = 0;
+    const service = new GeminiService({
+      config: loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv),
+      clientFactory: () => ({
+        models: {
+          generateContent: (async (params: { config?: { abortSignal?: AbortSignal } }) => {
+            calls += 1;
+            return await new Promise((_resolve, reject) => {
+              params.config?.abortSignal?.addEventListener(
+                'abort',
+                () => reject(new Error('aborted by signal')),
+                { once: true },
+              );
+            });
+          }) as never,
+        },
+      }),
+    });
+
+    // Pre-aborted signal rejects immediately without calling upstream
+    await assert.rejects(
+      () =>
+        service.generateContent(
+          { contents: 'Pre-aborted request' },
+          { reasoningMode: 'deep_high', abortSignal: preAborted.signal },
+        ),
+      AnalystAbortedError,
+    );
+    assert.equal(calls, 0);
+
+    // Mid-flight caller abort aborts combined signal, skips failover, and leaves lastUpstreamFailure null
+    const controller = new AbortController();
+    const pending = service.generateContent(
+      { contents: 'In-flight request' },
+      { reasoningMode: 'deep_high', timeoutMs: 30_000, abortSignal: controller.signal },
+    );
+    await new Promise((r) => setTimeout(r, 15));
+    controller.abort();
+    await assert.rejects(() => pending, AnalystAbortedError);
+    assert.equal(calls, 1);
+    assert.equal(service.getLastUpstreamFailure(), null);
   });
 });

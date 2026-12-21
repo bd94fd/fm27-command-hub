@@ -40,15 +40,15 @@ export const RETIRED_FM24_DUTY_PATTERNS: RegExp[] = [
   /\b(Defend|Support|Attack)\s+duty\b/i,
   /\bDefend\/Support\/Attack\s+dut(?:y|ies)\b/i,
   /(?<!\b(?:[Ff]ocus(?:ed|ing)?|[Rr]el(?:y|ies|ying|ied)|[Dd]epend(?:s|ing)?|[Cc]oncentrat(?:e|es|ing)|[Cc]ount(?:s|ing)?|[Ee]mphasis(?:e|ze)?|[Ww]ork(?:s|ing)?|[Bb]uild(?:s|ing)?)\s)\b[Oo]n\s+(Defend|Support|Attack)\b(?!\s+(?:and\s+[Dd]efen[cs]e|transitions?|from\s+the)\b)/,
-  /(?<!\b(?:Set\s+Pieces?|Corners?|Free\s+Kicks?|Throw[- ]Ins?|Transitions?|Penalties)\s)\((Defend|Support|Attack)\)/i,
-  /\b(CB|FB|WB|DM|CM|AM|IW|IF|AF|PF|W|ST|CF|DLP|AP|BBM|BWM|GK|LB|RB|LW|RW|MC|AMC|AMR|AML|STC|DC|DR|DL|WBR|WBL)\s*[-–—]\s*(De|Su|At|Defend|Support|Attack)\b/,
-  /\b(?!(?:Corners?|Set\s+Pieces?|Pieces?|Free\s+Kicks?|Kicks?|Throw[- ]Ins?|Transitions?|Penalties)(?:\s+-\s+|\s*[–—]\s*))[A-Z][a-z]+(?:[- ][A-Z]?[a-z]+){0,3}(?:\s+-\s+|\s*[–—]\s*)(Defend|Support|Attack)\b/,
+  /(?<!\b(?:Set\s+Pieces?|Corners?|Free\s+Kicks?|Throw[- ]Ins?|Transitions?|Penalties)\s)\((Defend|Support|Attack)\)/,
+  /\b(CB|FB|WB|DM|CM|AM|IW|IF|AF|PF|W|ST|CF|DLP|AP|BBM|BWM|GK|SK|WCB|BPD|IWB|CWB|SV|MEZ|RPM|REG|CAR|SS|DLF|F9|HB|NCB|IFB|CD|TF|TM|LB|RB|LW|RW|MC|AMC|AMR|AML|STC|DC|DR|DL|WBR|WBL)\s*[-–—]\s*(De|Su|At|Defend|Support|Attack)\b/,
+  /(?<!-)\b(?!(?:Corners?|Set\s+Pieces?|Pieces?|Free\s+Kicks?|Kicks?|Throw[- ]Ins?|Transitions?|Penalties|In\s+Possession|Out\s+of\s+Possession|Possession)(?:\s+-\s+|\s*[–—]\s*))[A-Z][a-z]+(?:[- ][A-Z]?[a-z]+){0,3}(?:\s+-\s+|\s*[–—]\s*)(Defend|Support|Attack)\b/,
 ];
 
 export const RAW_CA_PA_LEAK_PATTERNS: readonly RegExp[] = RAW_CA_PA_PATTERNS;
 
 export const HIDDEN_ATTRIBUTE_LEAK_PATTERNS: RegExp[] = [
-  /\b(?:consistency|important matches|big matches|injury proneness|ambition|professionalism|dirtiness|adaptability|controversy|loyalty|pressure|sportsmanship|temperament|versatility)(?:\s*[:=]\s*|\s+(?:is|of|at)\s+|\s+)(?:20|1\d|[1-9])(?:\s*\/\s*20)?\b(?!\s*%|\.\d|\s*[-–]\s*\d|\s+on\s+\d|\s*[-–]\s*(?:year|month|week|day|match|game|season|fixture|man|men|player|step|part|goal|point|nil)\b|\s*(?:times?|mins?|minutes?|secs?|seconds?|yards?|met(?:er|re)s?|goals?|shots?|passes?|matches?|games?|fixtures?|seasons?|weeks?|days?|months?|years?|hours?|points?|pts|players?|men|defenders?|midfielders?|forwards?|strikers?|wingers?|zones?|thirds?|lines?|phases?|turns?|rounds?|st|nd|rd|th)\b)/i,
+  /\b(?:consistency|important matches|big matches|injury proneness|ambition|professionalism|dirtiness|adaptability|controversy|loyalty|pressure|sportsmanship|temperament|versatility)(?:\s*[:=]\s*|\s+(?:is|of|at)\s+|\s+)(?:20|1\d|[1-9])(?:\s*\/\s*20)?\b(?!\s*%|\.\d|:\d{2}\b|\s*\/\s*(?!20\b)\d+|\s*(?:★|⭐|stars?\b)|\s*[-–]\s*\d|\s+on\s+\d|\s*[-–]\s*(?:year|month|week|day|match|game|season|fixture|man|men|player|step|part|goal|point|nil)\b|\s*(?:times?|mins?|minutes?|secs?|seconds?|yards?|met(?:er|re)s?|goals?|shots?|passes?|matches?|games?|fixtures?|seasons?|weeks?|days?|months?|years?|hours?|points?|pts|players?|men|defenders?|midfielders?|forwards?|strikers?|wingers?|zones?|thirds?|lines?|phases?|turns?|rounds?|st|nd|rd|th)\b)/i,
   /\b(?:consistency|important matches|big matches|injury proneness|ambition|professionalism|dirtiness|adaptability|controversy|loyalty|pressure|sportsmanship|temperament|versatility)\s*\(\s*(?:20|1\d|[1-9])(?:\s*\/\s*20)?\s*\)/i,
   /\|\s*(?:consistency|important matches|big matches|injury proneness|ambition|professionalism|dirtiness|adaptability|controversy|loyalty|pressure|sportsmanship|temperament|versatility)\s*\|\s*(?:20|1\d|[1-9])(?:\s*\/\s*20)?\s*\|/i,
   /(?<!\d[.,-])\b(?:(?:20|1\d|[1-9])\s*\/\s*20\s+(?:consistency|important matches|big matches|injury proneness|ambition|professionalism|dirtiness|adaptability|controversy|loyalty|pressure|sportsmanship|temperament|versatility)|(?:20|1\d|[1-9])\s+(?:consistency|injury proneness|ambition|professionalism|dirtiness|adaptability|controversy|loyalty|sportsmanship|temperament|versatility)|(?:20|1\d)\s+(?:important matches|big matches|pressure))\b/i,
@@ -117,9 +117,13 @@ const IP_ONLY_FM27_ROLES = [
   'Target Forward',
 ] as const;
 
+export function normalizeInlineMarkdown(text: string): string {
+  return text.replace(/\*\*|__|`/g, '').replace(/\*/g, '');
+}
+
 function normalizeRoleForPhaseLookup(role: string | null | undefined): string {
   if (typeof role !== 'string') return '';
-  return role
+  return normalizeInlineMarkdown(role)
     .trim()
     .replace(/\s*\([^)]*\)\s*$/, '')
     .replace(
@@ -148,22 +152,22 @@ function buildFlexibleRolePattern(role: string): string {
   return escapeRegexLiteral(role).replace(/-/g, '[-\\s]+');
 }
 
-export function normalizeInlineMarkdown(text: string): string {
-  return text.replace(/\*\*|__|`/g, '').replace(/\*/g, '');
-}
-
 const RETIRED_FM24_ROLE_MATCHERS: ReadonlyArray<{
   role: (typeof RETIRED_FM24_ROLES)[number];
   roleRegex: RegExp;
   proseRegexes: RegExp[];
 }> = RETIRED_FM24_ROLES.map((role) => {
   const flexible = buildFlexibleRolePattern(role);
-  const roleRegex = new RegExp(`\\b${flexible}\\b`, 'i');
-  // Avoid false positives on lowercase verb usage like "to anchor build-up play" or "to anchor Zone 5"
-  // while still flagging capitalized "Anchor" or explicit role phrasing ("as an anchor", "anchor role").
+  const pluralSuffix = role === 'Anchor' || role === 'Roam From Position' ? '' : 's?';
+  const roleRegex = new RegExp(`\\b${flexible}${pluralSuffix}\\b`, 'i');
+  // Avoid false positives on verb usage like "to anchor build-up play" or "Anchor the midfield"
+  // while still flagging capitalized role references or explicit role phrasing ("as an anchor", "anchor role").
   const proseRegexes =
     role === 'Anchor'
-      ? [/\bAnchor\b/, /\b(?:as\s+an?\s+anchor|anchor\s+(?:role|man|dm|midfielder)|dm\s+anchor)\b/i]
+      ? [
+          /\bAnchor\b(?!\s+(?:the|our|your|his|her|their|this|that|build[- ]?up|play|rest[- ]?defen[cs]e|zone)\b)/,
+          /\b(?:as\s+an?\s+anchor|anchor\s+(?:role|man|dm|midfielder)|dm\s+anchor)\b/i,
+        ]
       : [roleRegex];
   return { role, roleRegex, proseRegexes };
 });
@@ -176,7 +180,7 @@ const OOP_ROLE_AS_IP_MATCHERS: ReadonlyArray<{ role: string; patterns: [RegExp, 
       patterns: [
         new RegExp(`\\b${flexible}\\b\\s*(?:role\\s*)?(?:\\(\\s*)?(?:IP|in[- ]possession)\\b`, 'i'),
         new RegExp(
-          `\\b(?:in[- ]possession|IP)\\s*(?:role\\s*)?(?:[:=\\-–]|as\\s+an?)\\s*${flexible}\\b`,
+          `\\b(?:in[- ]possession|IP)\\s*(?:role\\s*)?(?:[:=\\-–—]|as\\s+an?)\\s*${flexible}\\b`,
           'i',
         ),
       ],
@@ -190,11 +194,11 @@ const IP_ROLE_AS_OOP_MATCHERS: ReadonlyArray<{ role: string; patterns: [RegExp, 
       role,
       patterns: [
         new RegExp(
-          `\\b${flexible}\\b\\s*(?:role\\s*)?(?:\\(\\s*)?(?:OOP|out[- ]of[- ]possession)\\b`,
+          `\\b${flexible}\\b\\s*(?:(?:role\\s*)?(?:\\(\\s*|[:=\\-–—]\\s*)?OOP|(?:role\\s+|\\(\\s*|[:=\\-–—]\\s*)out[- ]of[- ]possession)\\b`,
           'i',
         ),
         new RegExp(
-          `\\b(?:out[- ]of[- ]possession|OOP)\\s*(?:role\\s*)?(?:[:=\\-–]|as\\s+an?)\\s*${flexible}\\b`,
+          `\\b(?:out[- ]of[- ]possession|OOP)\\s*(?:role\\s*)?(?:[:=\\-–—]|as\\s+an?)\\s*${flexible}\\b`,
           'i',
         ),
       ],
@@ -207,9 +211,9 @@ const NEGATIVE_CONTEXT_PATTERNS: RegExp[] = [
   /\b(?:fm24|fm\s*24|fm27|fm\s*27|legacy|retired|old)\b[^.?!;\n]{0,60}\b(?:removed|dropped|replaced|eliminated)\b/i,
   /\b(?:removed|dropped|replaced|eliminated)\b[^.?!;\n]{0,60}\b(?:fm24|fm\s*24|fm27|fm\s*27|dut(?:y|ies)|roles?\s+(?:in|from)\s+fm27)\b/i,
   /\bavoid\s+(?:using\s+|mentioning\s+|recommending\s+)?(?:retired|legacy|fm24|fm\s*24|old)\b/i,
-  /\b(?:do|does|did)\s+not\s+(?:exist|use)\b/i,
-  /\b(?:don't|doesn't)\s+use\b/i,
-  /\bthere\s+(?:is|are)\s+no\b/i,
+  /\b(?:do|does|did)\s+not\s+(?:exist|use|have|include|feature)\b/i,
+  /\b(?:don't|doesn't)\s+(?:use|have|include|feature)\b/i,
+  /\bthere\s+(?:is|are)\s+no\b[^,;.?!\n]{0,60}\b(?:in\s+fm\s*27|fm\s*24|dut(?:y|ies)|roles?)\b/i,
   /\bno\s+longer\s+(?:exist|exists|available|in\s+fm27|used)\b/i,
   /\b(?:doesn't|don't|isn't|aren't|is\s+not|are\s+not)\s+(?:exist|in\s+fm27|available|valid|an?\s+(?:ip|oop|in[- ]possession|out[- ]of[- ]possession))\b/i,
   /\b(?:never\s+use|stop\s+using|not\s+in\s+fm27|absent\s+from\s+fm27)\b/i,
@@ -217,7 +221,7 @@ const NEGATIVE_CONTEXT_PATTERNS: RegExp[] = [
 
 function splitIntoClauses(text: string): string[] {
   return text
-    .split(/(?:\r?\n|[!?;]+|\.+(?=\s|$))+/)
+    .split(/(?:\r?\n|[!?;]+|\.+(?=\s|$)|,\s+(?=(?:so|but|however|instead)\b))+/i)
     .map((part) => part.trim())
     .filter((part) => part.length > 0);
 }

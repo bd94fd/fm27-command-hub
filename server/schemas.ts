@@ -29,10 +29,12 @@ export const ANALYZE_SCREENSHOT_SCHEMA: Schema = {
     },
     venue: {
       type: Type.STRING,
+      enum: ['H', 'A'],
       description: 'H for Home or A for Away',
     },
     result: {
       type: Type.STRING,
+      enum: ['W', 'D', 'L'],
       description: 'W, D, or L from managed club perspective',
     },
     score: {

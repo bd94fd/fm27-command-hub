@@ -2,6 +2,7 @@ import express from 'express';
 import { resolveFm27PatchLabel } from '../../src/utils/fm27SaveCompatibility.ts';
 import { scrubRawCaPaTokens } from '../../src/utils/caPaPrivacy.ts';
 import {
+  AnalystAbortedError,
   AnalystOverloadError,
   AnalystTimeoutError,
   DEEP_MODEL_ID,
@@ -97,6 +98,46 @@ const requireJsonObjectBody: express.RequestHandler = (req, res, next) => {
   }
   return next();
 };
+
+function stripBase64DataUriPrefix(raw: string): string {
+  return raw.replace(/^data:[^;]+;base64,/i, '').trim();
+}
+
+function scrubCaPaInUnknown(value: unknown): unknown {
+  if (typeof value === 'string') {
+    return scrubRawCaPaTokens(value);
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => scrubCaPaInUnknown(item));
+  }
+  if (isPlainObject(value)) {
+    const next: Record<string, unknown> = {};
+    for (const [key, entry] of Object.entries(value)) {
+      next[key] = scrubCaPaInUnknown(entry);
+    }
+    return next;
+  }
+  return value;
+}
+
+function createRequestAbortController(res: express.Response): {
+  signal: AbortSignal;
+  cleanup: () => void;
+} {
+  const controller = new AbortController();
+  const onClose = (): void => {
+    if (!res.writableEnded) {
+      controller.abort();
+    }
+  };
+  res.on('close', onClose);
+  return {
+    signal: controller.signal,
+    cleanup: () => {
+      res.off('close', onClose);
+    },
+  };
+}
 
 function sanitizeOptionalBuildField(raw: unknown): string | undefined {
   if (typeof raw !== 'string') return undefined;
@@ -244,6 +285,9 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
     res: express.Response,
     error: unknown,
   ): express.Response => {
+    if (error instanceof AnalystAbortedError || res.writableEnded || res.headersSent) {
+      return res;
+    }
     if (error instanceof AnalystTimeoutError) {
       logFailure(req, res, error, 504);
       return res.status(504).json({ error: error.message });
@@ -397,7 +441,9 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
         }
 
         const eventNum = nextEventNumber || 1;
-        const targetClub = clubName || 'the managed club';
+        const trimmedClubName = clubName?.trim();
+        const targetClub =
+          trimmedClubName && trimmedClubName !== '--' ? trimmedClubName : 'the managed club';
         const explicitCurrencySymbol = parseOptionalCurrencySymbol(currencySymbol);
         const systemPrompt = buildAnalyzeScreenshotSystemPrompt(targetClub, eventNum, {
           activeBuild: sanitizeOptionalBuildField(activeBuild),
@@ -408,12 +454,15 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           [];
 
         if (imageBase64 && mimeType) {
-          parts.push({
-            inlineData: {
-              mimeType,
-              data: imageBase64,
-            },
-          });
+          const normalizedImageData = stripBase64DataUriPrefix(imageBase64);
+          if (normalizedImageData) {
+            parts.push({
+              inlineData: {
+                mimeType,
+                data: normalizedImageData,
+              },
+            });
+          }
         }
 
         parts.push({
@@ -424,23 +473,33 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           return;
         }
 
-        const response = await gemini.generateContent(
-          {
-            contents: { parts },
-            config: {
-              systemInstruction: systemPrompt,
-              responseMimeType: 'application/json',
-              responseSchema: ANALYZE_SCREENSHOT_SCHEMA,
+        const requestAbort = createRequestAbortController(res);
+        let response;
+        try {
+          response = await gemini.generateContent(
+            {
+              contents: { parts },
+              config: {
+                systemInstruction: systemPrompt,
+                responseMimeType: 'application/json',
+                responseSchema: ANALYZE_SCREENSHOT_SCHEMA,
+              },
             },
-          },
-          {
-            reasoningMode: 'deep_high',
-            trace: {
-              route: '/api/fm27/analyze-screenshot',
-              traceId: res.locals.requestId as string | undefined,
+            {
+              reasoningMode: 'deep_high',
+              abortSignal: requestAbort.signal,
+              trace: {
+                route: '/api/fm27/analyze-screenshot',
+                traceId: res.locals.requestId as string | undefined,
+              },
             },
-          },
-        );
+          );
+        } finally {
+          requestAbort.cleanup();
+        }
+        if (requestAbort.signal.aborted || res.writableEnded || res.headersSent) {
+          return;
+        }
 
         const extracted = extractStructuredJsonObject(response.text ?? '');
         if (!extracted.ok) {
@@ -497,6 +556,11 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
         ]);
         if (invalidStringField) {
           return res.status(400).json({ error: `Field "${invalidStringField}" must be a string.` });
+        }
+        if (!isOptionalFiniteNumber(body.nextEventNumber)) {
+          return res
+            .status(400)
+            .json({ error: 'Field "nextEventNumber" must be a finite number.' });
         }
         if (body.images !== undefined) {
           if (!Array.isArray(body.images)) {
@@ -616,12 +680,15 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
         if (Array.isArray(images)) {
           for (const img of images) {
             if (img.base64 && img.mimeType) {
-              currentTurnParts.push({
-                inlineData: {
-                  mimeType: img.mimeType,
-                  data: img.base64,
-                },
-              });
+              const normalizedImageData = stripBase64DataUriPrefix(img.base64);
+              if (normalizedImageData) {
+                currentTurnParts.push({
+                  inlineData: {
+                    mimeType: img.mimeType,
+                    data: normalizedImageData,
+                  },
+                });
+              }
             }
           }
         }
@@ -646,24 +713,34 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           isFmSaveImport === true &&
           (resolvedReasoningMode === 'deep_high' || resolvedReasoningMode === 'max_xhigh');
 
-        const response = await gemini.generateContent(
-          {
-            contents,
-            config: {
-              systemInstruction: systemPrompt,
-              responseMimeType: 'application/json',
-              responseSchema: buildTacticalChatSchema(resolvedBuild),
+        const requestAbort = createRequestAbortController(res);
+        let response;
+        try {
+          response = await gemini.generateContent(
+            {
+              contents,
+              config: {
+                systemInstruction: systemPrompt,
+                responseMimeType: 'application/json',
+                responseSchema: buildTacticalChatSchema(resolvedBuild),
+              },
             },
-          },
-          {
-            reasoningMode: resolvedReasoningMode,
-            ...(isDeepSaveImportTurn ? { primaryTimeoutCapMs: 19_000 } : {}),
-            trace: {
-              route: '/api/fm27/tactical-chat',
-              traceId: res.locals.requestId as string | undefined,
+            {
+              reasoningMode: resolvedReasoningMode,
+              ...(isDeepSaveImportTurn ? { primaryTimeoutCapMs: 19_000 } : {}),
+              abortSignal: requestAbort.signal,
+              trace: {
+                route: '/api/fm27/tactical-chat',
+                traceId: res.locals.requestId as string | undefined,
+              },
             },
-          },
-        );
+          );
+        } finally {
+          requestAbort.cleanup();
+        }
+        if (requestAbort.signal.aborted || res.writableEnded || res.headersSent) {
+          return;
+        }
 
         const extracted = extractStructuredJsonObject(response.text ?? '');
         if (!extracted.ok) {
@@ -765,6 +842,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
 
         const systemPrompt = buildMatchDebriefSystemPrompt(targetClub, {
           activeBuild: resolvedBuild,
+          currencySymbol: explicitCurrencySymbol,
         });
         const debriefPayload: Record<string, unknown> = {
           clubName: targetClub,
@@ -781,9 +859,12 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
             : {}),
           match: matchSummary || {},
         };
-        const compactPayload = compactMatchDebriefPayload(
-          debriefPayload,
-          MAX_MATCH_DEBRIEF_PAYLOAD_CHARS,
+        const scrubbedDebriefPayload = scrubCaPaInUnknown(debriefPayload) as Record<
+          string,
+          unknown
+        >;
+        const compactPayload = scrubRawCaPaTokens(
+          compactMatchDebriefPayload(scrubbedDebriefPayload, MAX_MATCH_DEBRIEF_PAYLOAD_CHARS),
         );
 
         const debriefPromptLead = hasTacticContext
@@ -805,26 +886,36 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           return;
         }
 
-        const response = await gemini.generateContent(
-          {
-            contents: debriefContents,
-            config: {
-              systemInstruction: systemPrompt,
-              responseMimeType: 'application/json',
-              responseSchema: buildMatchDebriefSchema({
-                hasTacticContext,
-                activeBuild: resolvedBuild,
-              }),
+        const requestAbort = createRequestAbortController(res);
+        let response;
+        try {
+          response = await gemini.generateContent(
+            {
+              contents: debriefContents,
+              config: {
+                systemInstruction: systemPrompt,
+                responseMimeType: 'application/json',
+                responseSchema: buildMatchDebriefSchema({
+                  hasTacticContext,
+                  activeBuild: resolvedBuild,
+                }),
+              },
             },
-          },
-          {
-            reasoningMode: 'fast_lite',
-            trace: {
-              route: '/api/fm27/match-debrief',
-              traceId: res.locals.requestId as string | undefined,
+            {
+              reasoningMode: 'fast_lite',
+              abortSignal: requestAbort.signal,
+              trace: {
+                route: '/api/fm27/match-debrief',
+                traceId: res.locals.requestId as string | undefined,
+              },
             },
-          },
-        );
+          );
+        } finally {
+          requestAbort.cleanup();
+        }
+        if (requestAbort.signal.aborted || res.writableEnded || res.headersSent) {
+          return;
+        }
 
         const extracted = extractStructuredJsonObject(response.text ?? '');
         if (!extracted.ok) {
@@ -902,9 +993,12 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           activeBuild: resolvedBuild,
           currencySymbol: promptCurrencySymbol,
         });
-        const compactPayload = compactJourneySummaryPayload(
-          journeySummary,
-          MAX_JOURNEY_REPORT_PAYLOAD_CHARS,
+        const scrubbedJourneySummary = scrubCaPaInUnknown(journeySummary) as Record<
+          string,
+          unknown
+        >;
+        const compactPayload = scrubRawCaPaTokens(
+          compactJourneySummaryPayload(scrubbedJourneySummary, MAX_JOURNEY_REPORT_PAYLOAD_CHARS),
         );
 
         const journeyContents: PromptTurn[] = [
@@ -922,23 +1016,33 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           return;
         }
 
-        const response = await gemini.generateContent(
-          {
-            contents: journeyContents,
-            config: {
-              systemInstruction: systemPrompt,
-              responseMimeType: 'application/json',
-              responseSchema: buildJourneyReportSchema(resolvedBuild),
+        const requestAbort = createRequestAbortController(res);
+        let response;
+        try {
+          response = await gemini.generateContent(
+            {
+              contents: journeyContents,
+              config: {
+                systemInstruction: systemPrompt,
+                responseMimeType: 'application/json',
+                responseSchema: buildJourneyReportSchema(resolvedBuild),
+              },
             },
-          },
-          {
-            reasoningMode: 'deep_high',
-            trace: {
-              route: '/api/fm27/journey-report',
-              traceId: res.locals.requestId as string | undefined,
+            {
+              reasoningMode: 'deep_high',
+              abortSignal: requestAbort.signal,
+              trace: {
+                route: '/api/fm27/journey-report',
+                traceId: res.locals.requestId as string | undefined,
+              },
             },
-          },
-        );
+          );
+        } finally {
+          requestAbort.cleanup();
+        }
+        if (requestAbort.signal.aborted || res.writableEnded || res.headersSent) {
+          return;
+        }
 
         const extracted = extractStructuredJsonObject(response.text ?? '');
         if (!extracted.ok) {
