@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { captureEvent } from '../utils/telemetry';
 import { createRetryableLazy } from '../utils/lazyModuleCache';
 import { LazyBoundary } from './LazyBoundary';
 import { MobileSubTabBar } from './mobile/MobileSubTabBar';
@@ -186,6 +187,12 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
   useEffect(() => {
     setSubTab(initialSubTab);
   }, [initialSubTab]);
+  const lastTrackedSubTabRef = useRef<TacticsSubTab>(subTab);
+  useEffect(() => {
+    if (lastTrackedSubTabRef.current === subTab) return;
+    lastTrackedSubTabRef.current = subTab;
+    captureEvent('workspace_subtab_viewed', { workspace: 'tactics', subtab: subTab });
+  }, [subTab]);
   const { isDemoMode, sessionResetNonce, storage: sessionStorage } = useWorkspaceSession();
   const [companionMode, setCompanionMode] = useState<boolean>(false);
   const [companionState, setCompanionState] = useState<PersistedMatchdayCompanionState>(() =>

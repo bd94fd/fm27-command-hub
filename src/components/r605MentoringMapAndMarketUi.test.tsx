@@ -544,6 +544,174 @@ describe('R605: Influence vs Personality Map & Sign a Mentor UI', () => {
     );
   });
 
+  test('R672: emits mentoring_map_interacted and mentoring_market_action with zero PII and guards no-op clicks', async () => {
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../utils/telemetry');
+    const { resetUsageSignalStateForTests } = await import('../utils/usageSignals');
+
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_r671_mentoring_test' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      const squad = makeTestSquad();
+      const mentorTarget: RecruitmentTarget = makeTarget({
+        uid: 9901,
+        name: 'Veteran Mentor Target',
+        age: 31,
+        primaryPosition: 'MC',
+        personality: 'Model Citizen',
+        transferValue: 150_000,
+        transferValueState: 'ok',
+        currentWagePw: 2_500,
+        isFreeAgent: false,
+      });
+
+      const analystPrompts: string[] = [];
+      let tracked: RecruitmentTarget[] = [];
+
+      const { rerender } = render(
+        <CurrencyProvider currencySymbol="£">
+          <WorkspaceSessionProvider clubKey="club:test-fc" isDemoMode={false} sessionResetNonce={0}>
+            <MentoringOptimizerCard
+              players={squad}
+              recruitmentTargets={[mentorTarget]}
+              finances={SAMPLE_FINANCES}
+              trackedTargets={tracked}
+              onAskAnalyst={(prompt) => analystPrompts.push(prompt)}
+              onToggleTrackTarget={(target) => {
+                tracked = tracked.some((t) => t.uid === target.uid) ? [] : [target];
+              }}
+            />
+          </WorkspaceSessionProvider>
+        </CurrencyProvider>,
+      );
+
+      // Initial mount emits zero events
+      assert.equal(captured.length, 0);
+
+      // Map group filter: clicking already-active "All Groups" is a no-op
+      const groupBar = screen.getByRole('group', {
+        name: /Filter influence map by mentoring group/i,
+      });
+      const groupButtons = Array.from(groupBar.querySelectorAll('button')) as HTMLButtonElement[];
+      act(() => {
+        fireEvent.click(groupButtons[0]!);
+      });
+      assert.equal(captured.length, 0);
+
+      // Clicking Group 1 emits group_filter_changed with group_scope: 'group'; re-clicking is no-op
+      act(() => {
+        fireEvent.click(groupButtons[1]!);
+      });
+      act(() => {
+        fireEvent.click(groupButtons[1]!);
+      });
+
+      // Switching to Ranked List emits view_mode_changed with group_scope: 'group'
+      const rankedBtn = screen.getByRole('tab', { name: /Ranked List/i });
+      act(() => {
+        fireEvent.click(rankedBtn);
+      });
+
+      // Switching back to All Groups emits group_filter_changed with view_mode: 'list', group_scope: 'all'
+      act(() => {
+        fireEvent.click(groupButtons[0]!);
+      });
+
+      // Market Finder: switch to Sign a Mentor panel or interact with candidate buttons if visible
+      const marketCard = screen.queryByTestId('mentor-market-card');
+      if (marketCard) {
+        const cardButtons = Array.from(
+          marketCard.querySelectorAll('button'),
+        ) as HTMLButtonElement[];
+        const askBtn = cardButtons.find((b) => /Ask Analyst/i.test(b.textContent ?? ''));
+        const trackBtn = cardButtons.find((b) => /Track Target/i.test(b.textContent ?? ''));
+        assert.ok(askBtn, 'Expected Ask Analyst button inside mentor-market-card');
+        assert.ok(trackBtn, 'Expected Track Target button inside mentor-market-card');
+        act(() => {
+          fireEvent.click(askBtn);
+          fireEvent.click(trackBtn);
+        });
+        assert.equal(analystPrompts.length, 1);
+
+        // Re-render with tracked target and toggle off
+        rerender(
+          <CurrencyProvider currencySymbol="£">
+            <WorkspaceSessionProvider
+              clubKey="club:test-fc"
+              isDemoMode={false}
+              sessionResetNonce={0}
+            >
+              <MentoringOptimizerCard
+                players={squad}
+                recruitmentTargets={[mentorTarget]}
+                finances={SAMPLE_FINANCES}
+                trackedTargets={[mentorTarget]}
+                onAskAnalyst={(prompt) => analystPrompts.push(prompt)}
+                onToggleTrackTarget={() => {}}
+              />
+            </WorkspaceSessionProvider>
+          </CurrencyProvider>,
+        );
+        const updatedCard = screen.getByTestId('mentor-market-card');
+        const untrackBtn = (
+          Array.from(updatedCard.querySelectorAll('button')) as HTMLButtonElement[]
+        ).find((b) => /Tracking/i.test(b.textContent ?? ''));
+        assert.ok(untrackBtn, 'Expected Tracking button inside mentor-market-card');
+        act(() => {
+          fireEvent.click(untrackBtn);
+        });
+      }
+
+      assert.deepEqual(captured.slice(0, 3), [
+        {
+          event: 'mentoring_map_interacted',
+          properties: { action: 'group_filter_changed', view_mode: 'chart', group_scope: 'group' },
+        },
+        {
+          event: 'mentoring_map_interacted',
+          properties: { action: 'view_mode_changed', view_mode: 'list', group_scope: 'group' },
+        },
+        {
+          event: 'mentoring_map_interacted',
+          properties: { action: 'group_filter_changed', view_mode: 'list', group_scope: 'all' },
+        },
+      ]);
+      if (marketCard) {
+        assert.deepEqual(captured.slice(3), [
+          { event: 'mentoring_market_action', properties: { action: 'analyst_handoff' } },
+          {
+            event: 'mentoring_market_action',
+            properties: { action: 'track_toggled', tracked: true },
+          },
+          {
+            event: 'mentoring_market_action',
+            properties: { action: 'track_toggled', tracked: false },
+          },
+        ]);
+      }
+      assert.doesNotMatch(
+        JSON.stringify(captured),
+        /Captain Leader|Veteran Mentor Target|Prospect One/,
+      );
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
+
   test('skips mounting MentoringMarketFinder while collapsed on mobile until Details is clicked', () => {
     harness.matchMedia.setMatches(() => true);
     const squad = makeTestSquad();

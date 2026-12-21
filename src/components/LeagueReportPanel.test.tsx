@@ -987,6 +987,154 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
     assert.equal(screen.queryByRole('dialog', { name: /Albion Rovers · Rival Squad/ }), null);
   });
 
+  test('R672: emits league_report_view_changed on real view mode changes and league_rival_drawer_opened only when opening RivalSquadDrawer', async () => {
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../utils/telemetry');
+    const { resetUsageSignalStateForTests } = await import('../utils/usageSignals');
+
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_r671_league_test' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      const rows = make16ClubRows();
+      const leagueStanding: DecodedFmSavePayload['leagueStanding'] = {
+        competitionName: 'Premier Division',
+        position: 3,
+        totalTeams: 16,
+        played: 12,
+        won: 8,
+        drawn: 1,
+        lost: 3,
+        goalsFor: 23,
+        goalsAgainst: 12,
+        goalDiff: 11,
+        points: 25,
+        nextOpponentStanding: {
+          clubName: 'Westvale Athletic',
+          position: 5,
+          points: 22,
+          played: 12,
+          goalDiff: 7,
+        },
+        top5: [],
+        rows,
+      };
+
+      const benchmarksWithRivals: DivisionBenchmarks = {
+        ...SAMPLE_BENCHMARKS,
+        clubSummaries: [
+          {
+            clubUid: 101,
+            clubName: 'Albion Rovers',
+            reputation: 7400,
+            squadValue: 22_000_000,
+            weeklyWageBill: 180_000,
+            avgAge: 25.4,
+            playerCount: 24,
+            roster: [
+              {
+                uid: 9001,
+                name: 'Rival Striker',
+                position: 'ST',
+                positionGroup: 'FWD',
+                age: 25,
+                wagePw: 20_000,
+                contractEnd: '2029-06-30',
+                marketValue: 5_000_000,
+                abilityStars: 3.5,
+                keyAttributes: [{ key: 'finishing', label: 'Finishing', value: 15 }],
+              },
+            ],
+          },
+          {
+            clubUid: 105,
+            clubName: 'Westvale Athletic',
+            reputation: 7100,
+            squadValue: 18_000_000,
+            weeklyWageBill: 150_000,
+            avgAge: 26.1,
+            playerCount: 23,
+            roster: [
+              {
+                uid: 9002,
+                name: 'Next Opp Midfielder',
+                position: 'MC',
+                positionGroup: 'MID',
+                age: 26,
+                wagePw: 18_000,
+                contractEnd: '2029-06-30',
+                marketValue: 4_000_000,
+                abilityStars: 3.5,
+                keyAttributes: [{ key: 'passing', label: 'Passing', value: 15 }],
+              },
+            ],
+          },
+        ],
+      };
+
+      render(
+        <CurrencyProvider currencySymbol="£">
+          <LeagueReportPanel
+            clubName="FC Northbridge"
+            clubUid={103}
+            players={[makePlayer({ id: 'gk1', name: 'First GK', position: 'GK' })]}
+            leagueStanding={leagueStanding}
+            divisionBenchmarks={benchmarksWithRivals}
+            competitionRules={SAMPLE_RULES}
+          />
+        </CurrencyProvider>,
+      );
+
+      // Initial mount emits nothing
+      assert.equal(captured.length, 0);
+
+      // Clicking already-active Standings view mode is a no-op
+      fireEvent.click(screen.getByRole('button', { name: 'Standings' }));
+      assert.equal(captured.length, 0);
+
+      // Switching to Finances and Projections emits once per transition
+      fireEvent.click(screen.getByRole('button', { name: 'Finances' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Finances' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Projections' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Standings' }));
+
+      // Open non-next-opponent rival drawer, then click again to close (should not emit on close)
+      const albionBtn = screen.getByRole('button', { name: /Inspect Albion Rovers rival squad/i });
+      fireEvent.click(albionBtn);
+      fireEvent.click(albionBtn);
+
+      // Open next-opponent rival drawer
+      const westvaleBtn = screen.getByRole('button', {
+        name: /Inspect Westvale Athletic rival squad/i,
+      });
+      fireEvent.click(westvaleBtn);
+
+      assert.deepEqual(captured, [
+        { event: 'league_report_view_changed', properties: { view_mode: 'finances' } },
+        { event: 'league_report_view_changed', properties: { view_mode: 'projections' } },
+        { event: 'league_report_view_changed', properties: { view_mode: 'standings' } },
+        { event: 'league_rival_drawer_opened', properties: { is_next_opponent: false } },
+        { event: 'league_rival_drawer_opened', properties: { is_next_opponent: true } },
+      ]);
+      assert.doesNotMatch(JSON.stringify(captured), /Albion Rovers|Westvale Athletic|Northbridge/);
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
+
   test('defers Monte Carlo projections and trajectory until Projections or Charts view opens', () => {
     const rows = make16ClubRows();
     const fixtures: NonNullable<DecodedFmSavePayload['leagueStanding']>['fixtures'] = [];

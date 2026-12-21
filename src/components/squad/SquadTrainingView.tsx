@@ -7,7 +7,7 @@
  * and visible-data Mentoring Group Optimiser alongside squad development.
  */
 
-import React, { Suspense, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { createRetryableLazy } from '../../utils/lazyModuleCache';
 import { Activity, Calendar, ChevronLeft, ChevronRight, RotateCcw, Upload } from 'lucide-react';
 import { EmptyStatePanel } from '../EmptyStatePanel';
@@ -150,6 +150,12 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
   onOpenKnowledgeBase,
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<SquadTrainingSubTab>('team');
+  const lastTrackedSubTabRef = useRef<SquadTrainingSubTab>(activeSubTab);
+  useEffect(() => {
+    if (lastTrackedSubTabRef.current === activeSubTab) return;
+    lastTrackedSubTabRef.current = activeSubTab;
+    captureEvent('workspace_subtab_viewed', { workspace: 'training', subtab: activeSubTab });
+  }, [activeSubTab]);
   const trainingSchedule = useMemo(
     () => buildDynamicTrainingSchedule(saveDate, upcomingFixtures),
     [saveDate, upcomingFixtures],
