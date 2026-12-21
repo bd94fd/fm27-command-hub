@@ -1103,3 +1103,127 @@ test('R587: covers default/omitted field fallbacks across builders, decoders, an
   assert.equal(minimalDecodedShortlist.total, undefined);
   assert.equal(minimalDecodedShortlist.currency, undefined);
 });
+
+test('R638: v2 share payloads round-trip demo flag, omit when false, survive budget trimming, and keep legacy links compatible', () => {
+  const realClub = buildClubSharePayloadV2(sources);
+  assert.equal('demo' in realClub, false);
+  const realClubToken = encodeSharePayloadWithBudget(realClub).token!;
+  const decodedRealClub = decodeSharePayload(realClubToken);
+  assert.ok(decodedRealClub && decodedRealClub.v === 2 && decodedRealClub.mode === 'club');
+  assert.equal('demo' in decodedRealClub, false);
+  assert.equal(
+    describeSharePayload(decodedRealClub).some((line) => /Demo Mode sample club/.test(line)),
+    false,
+  );
+
+  const demoClub = buildClubSharePayloadV2({
+    ...sources,
+    clubName: 'FC Northbridge',
+    saveDate: '14 Nov 2026',
+    isDemoMode: true,
+  });
+  assert.equal(demoClub.demo, true);
+  const demoClubEncoded = encodeSharePayloadWithBudget(demoClub);
+  assert.ok(demoClubEncoded.token);
+  const decodedDemoClub = decodeSharePayload(demoClubEncoded.token);
+  assert.ok(decodedDemoClub && decodedDemoClub.v === 2 && decodedDemoClub.mode === 'club');
+  assert.equal(decodedDemoClub.demo, true);
+  assert.ok(
+    describeShareSummary(decodedDemoClub).some((line) => /Demo Mode sample club/.test(line)),
+  );
+  assert.ok(
+    describeSharePayload(decodedDemoClub).some((line) => /Demo Mode sample club/.test(line)),
+  );
+
+  // Tactics v2 with demo: true and budget trimming
+  const longInstructions = Array.from(
+    { length: 8 },
+    (_, idx) => `Instruction Label ${idx + 1} Extra`,
+  );
+  const heavySlots: TacticsShareSlotInput[] = Array.from({ length: 11 }, (_, idx) => ({
+    slotId: `S${idx + 1}`,
+    label: `P${idx + 1}`,
+    playerName: `Demo Player Long Name ${idx + 1}`,
+    ipRole: `Advanced Inverted Playmaker ${idx + 1}`,
+    oopRole: `Pressing Wide Midfielder ${idx + 1}`,
+    ipFitPct: 88,
+    oopFitPct: 84,
+    combinedFitPct: 86,
+    abilityStars: 4.0,
+  }));
+  const demoTactics = buildTacticsSharePayload({
+    clubName: 'FC Northbridge',
+    saveDate: '14 Nov 2026',
+    formation: '4-3-3 DM Wide',
+    presetName: 'Home Press',
+    mentality: 'Positive',
+    restDefenseStructure: '2-3 Rest-Defence',
+    restDefenseScore: 78,
+    avgFitPct: 86,
+    teamInstructions: {
+      inPossession: longInstructions,
+      inTransition: longInstructions,
+      outOfPossession: longInstructions,
+    },
+    slots: heavySlots,
+    isDemoMode: true,
+    generatedAt: new Date('2026-12-20T12:00:00Z'),
+  });
+  assert.equal(demoTactics.demo, true);
+  const demoTacticsEncoded = encodeSharePayloadWithBudget(demoTactics);
+  assert.ok(demoTacticsEncoded.token);
+  assert.equal(demoTacticsEncoded.payload.demo, true);
+  const decodedDemoTactics = decodeSharePayload(demoTacticsEncoded.token);
+  assert.ok(
+    decodedDemoTactics && decodedDemoTactics.v === 2 && decodedDemoTactics.mode === 'tactics',
+  );
+  assert.equal(decodedDemoTactics.demo, true);
+  assert.ok(
+    describeSharePayload(decodedDemoTactics).some((line) => /Demo Mode sample club/.test(line)),
+  );
+
+  // Shortlist v2 with demo: true and budget trimming
+  const heavyTargets: ShortlistShareTargetInput[] = Array.from({ length: 18 }, (_, idx) => ({
+    name: `Demo Target Long Name ${idx + 1}`,
+    position: 'AMR',
+    age: 21,
+    currentClub: `Sample Rival Club ${idx + 1}`,
+    tierLabel: 'Priority Target',
+    bestIpRole: 'Inverted Winger Support',
+    ipRoleFitPct: 87,
+    feeLabel: '£12.5M - £16.0M',
+    contractLabel: 'Expires Jun 2028',
+  }));
+  const demoShortlist = buildShortlistSharePayload({
+    clubName: 'FC Northbridge',
+    saveDate: '14 Nov 2026',
+    shortlistName: 'Summer Demo Targets',
+    description:
+      'A long shortlist note that triggers trimming when paired with many targets in Demo Mode.',
+    currency: '£',
+    targets: heavyTargets,
+    isDemoMode: true,
+    generatedAt: new Date('2026-12-20T12:00:00Z'),
+  });
+  assert.equal(demoShortlist.demo, true);
+  const demoShortlistEncoded = encodeSharePayloadWithBudget(demoShortlist, heavyTargets.length);
+  assert.ok(demoShortlistEncoded.token);
+  assert.equal(demoShortlistEncoded.payload.demo, true);
+  const decodedDemoShortlist = decodeSharePayload(demoShortlistEncoded.token);
+  assert.ok(
+    decodedDemoShortlist &&
+      decodedDemoShortlist.v === 2 &&
+      decodedDemoShortlist.mode === 'shortlist',
+  );
+  assert.equal(decodedDemoShortlist.demo, true);
+  assert.ok(
+    describeSharePayload(decodedDemoShortlist).some((line) => /Demo Mode sample club/.test(line)),
+  );
+
+  // Legacy v1 link without demo decodes cleanly as a normal save
+  const legacyV1Token = encodeShareSummary(buildShareSummary(sources));
+  assert.ok(legacyV1Token);
+  const decodedLegacyV1 = decodeSharePayload(legacyV1Token);
+  assert.ok(decodedLegacyV1 && decodedLegacyV1.v === 1);
+  assert.equal('demo' in decodedLegacyV1, false);
+});

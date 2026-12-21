@@ -132,13 +132,24 @@ export const SharedReportView: React.FC<SharedReportViewProps> = ({
     <main className="min-h-[100dvh] bg-slate-950 text-slate-100 flex items-center justify-center px-4 py-8">
       <div className="w-full max-w-xl flex flex-col gap-5">
         <header className="flex flex-col items-start gap-1.5">
-          <StatusBadge
-            tone="info"
-            icon={<Eye aria-hidden="true" className="w-3.5 h-3.5" />}
-            className="uppercase tracking-wider"
-          >
-            Shared report · read only
-          </StatusBadge>
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusBadge
+              tone="info"
+              icon={<Eye aria-hidden="true" className="w-3.5 h-3.5" />}
+              className="uppercase tracking-wider"
+            >
+              Shared report · read only
+            </StatusBadge>
+            {'demo' in clubSummary && clubSummary.demo === true && (
+              <StatusBadge
+                tone="warning"
+                data-testid="shared-demo-badge"
+                className="uppercase tracking-wider"
+              >
+                Demo Mode · Sample club
+              </StatusBadge>
+            )}
+          </div>
           <SectionHeading level={1} scale="page" className="text-white mt-1">
             {clubSummary.club}
           </SectionHeading>

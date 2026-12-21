@@ -253,8 +253,8 @@ export const BackupRestoreConfirmModal: React.FC<BackupRestoreConfirmModalProps>
           <p id="backup-restore-dialog-description" className="mt-1 text-sm text-slate-400">
             {isSavedDeviceCampaign
               ? isLegacyBackup
-                ? 'You are viewing Demo Mode (Sample Club FC), but this device has a saved campaign. Restoring this older backup will replace your saved squad, tracked targets, and journey history on this device, and clear your saved plans, playbooks, notes, and history.'
-                : 'You are viewing Demo Mode (Sample Club FC), but this device has a saved campaign. Restoring this backup will replace your saved campaign on this device rather than Sample Club FC.'
+                ? 'You are viewing Demo Mode (Sample Club FC), but this device has a saved campaign. Confirming will exit Demo Mode. Restoring this older backup will replace your saved squad, tracked targets, and journey history on this device, and clear your saved plans, playbooks, notes, and history.'
+                : 'You are viewing Demo Mode (Sample Club FC), but this device has a saved campaign. Confirming will exit Demo Mode and replace your saved campaign on this device rather than Sample Club FC.'
               : isLegacyBackup
                 ? 'Restoring this older backup will replace your current squad, tracked targets, and journey history, and clear your saved plans, playbooks, notes, and history.'
                 : 'Restoring this backup will replace your current squad, tracked targets, journey timeline, and saved plans, playbooks, notes, and history.'}
@@ -321,7 +321,7 @@ export const BackupRestoreConfirmModal: React.FC<BackupRestoreConfirmModalProps>
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
             <span className="leading-relaxed">
               {isSavedDeviceCampaign
-                ? `Your saved campaign (${pending.currentSummary.clubName}) on this device will be overwritten, not Demo Mode (Sample Club FC). You can export a backup of your saved campaign first.`
+                ? `Confirming will exit Demo Mode. Your saved campaign (${pending.currentSummary.clubName}) on this device will be overwritten, not Demo Mode (Sample Club FC). You can export a backup of your saved campaign first.`
                 : `Unsaved changes in ${pending.currentSummary.clubName} will be overwritten. You can export a backup first.`}
             </span>
           </div>

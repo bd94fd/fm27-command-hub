@@ -90,9 +90,6 @@
     "src/components/recruitment/TransferDecisionsView.tsx": {
       "functions": 61
     },
-    "src/components/share/SharedModeChrome.tsx": {
-      "branches": 62
-    },
     "src/components/shell/AppHeader.tsx": {
       "functions": 62
     },

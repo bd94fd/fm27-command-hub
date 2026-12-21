@@ -56,6 +56,7 @@ export interface ShareV2ClubPayload {
   currency?: CurrencySymbol;
   currencySymbol?: CurrencySymbol;
   tactic?: ShareTacticSummary;
+  demo?: boolean;
   created: string;
 }
 
@@ -108,6 +109,7 @@ export interface ShareV2TacticsPayload {
   ti?: ShareTacticInstructions;
   /** Starting XI slots (maximum 11). */
   slots: ShareTacticSlot[];
+  demo?: boolean;
 }
 
 export interface ShareShortlistTarget {
@@ -147,6 +149,7 @@ export interface ShareV2ShortlistPayload {
   currency?: CurrencySymbol;
   /** Visible-only recruitment targets (maximum 15). */
   targets: ShareShortlistTarget[];
+  demo?: boolean;
 }
 
 export type SharePayload =
@@ -262,6 +265,7 @@ export interface ShareSummarySources {
   tactic?: ShareSummaryTacticSource | null;
   currency?: CurrencySymbol;
   currencySymbol?: CurrencySymbol;
+  isDemoMode?: boolean;
   generatedAt?: Date;
 }
 
@@ -419,6 +423,9 @@ export function describeShareSummary(summary: ShareSummary | ShareV2ClubPayload)
     `Club name and save date (${summary.club}${summary.saveDate ? `, ${summary.saveDate}` : ''})`,
     `Squad and staff counts (${summary.squad} players, ${summary.staff} staff)`,
   ];
+  if ('demo' in summary && summary.demo === true) {
+    lines.push('Demo Mode sample club label (bundled sample data, not a personal save)');
+  }
   const hasFinancialMetrics =
     summary.wageBillPw !== null ||
     summary.wageBudgetPw !== null ||
@@ -524,6 +531,7 @@ export function buildClubSharePayloadV2(context: ShareSummarySources): ShareV2Cl
     ...(v1.currency ? { currency: v1.currency } : {}),
     ...(v1.currencySymbol ? { currencySymbol: v1.currencySymbol } : {}),
     ...(v1.tactic ? { tactic: v1.tactic } : {}),
+    ...(context.isDemoMode ? { demo: true } : {}),
     created: v1.created,
   };
 }
@@ -555,6 +563,7 @@ export interface TacticsShareSources {
     outOfPossession?: readonly string[];
   } | null;
   slots: ReadonlyArray<TacticsShareSlotInput>;
+  isDemoMode?: boolean;
   generatedAt?: Date;
 }
 
@@ -607,6 +616,7 @@ export function buildTacticsSharePayload(sources: TacticsShareSources): ShareV2T
     af,
     ...(ti ? { ti } : {}),
     slots,
+    ...(sources.isDemoMode ? { demo: true } : {}),
   };
 }
 
@@ -629,6 +639,7 @@ export interface ShortlistShareSources {
   description?: string;
   currency?: CurrencySymbol;
   targets: ReadonlyArray<ShortlistShareTargetInput>;
+  isDemoMode?: boolean;
   generatedAt?: Date;
 }
 
@@ -665,6 +676,7 @@ export function buildShortlistSharePayload(
     ...(totalCount > SHARE_MAX_SHORTLIST_TARGETS ? { total: totalCount } : {}),
     ...(currency ? { currency } : {}),
     targets,
+    ...(sources.isDemoMode ? { demo: true } : {}),
   };
 }
 
@@ -1005,6 +1017,7 @@ function decodeV2Tactics(raw: Record<string, unknown>, club: string): ShareV2Tac
     af,
     ...(ti ? { ti } : {}),
     slots,
+    ...(raw.demo === true ? { demo: true } : {}),
   };
 }
 
@@ -1056,6 +1069,7 @@ function decodeV2Shortlist(
     ...(total !== undefined ? { total } : {}),
     ...(currency ? { currency } : {}),
     targets,
+    ...(raw.demo === true ? { demo: true } : {}),
   };
 }
 
@@ -1093,6 +1107,7 @@ export function decodeSharePayload(token: string | null | undefined): SharePaylo
         v: SHARE_VERSION_V2,
         mode: 'club',
         ...decodeClubFields(raw, club),
+        ...(raw.demo === true ? { demo: true } : {}),
       };
     }
     if (raw.mode === 'tactics') {
@@ -1135,6 +1150,9 @@ export function describeSharePayload(payload: SharePayload): string[] {
     if (tiCount > 0) {
       lines.push(`${tiCount} team instruction ${tiCount === 1 ? 'label' : 'labels'} across phases`);
     }
+    if (payload.demo === true) {
+      lines.push('Demo Mode sample club label (bundled sample data, not a personal save)');
+    }
     lines.push(
       'Nothing else: no raw CA/PA, no hidden attributes, no wages, no contracts, no full squad list',
     );
@@ -1145,7 +1163,12 @@ export function describeSharePayload(payload: SharePayload): string[] {
     `Club name and save date (${payload.club}${payload.saveDate ? `, ${payload.saveDate}` : ''})`,
     `Shortlist "${payload.name}"${payload.desc ? ' and its short note' : ''}`,
     `${payload.targets.length} recruitment ${payload.targets.length === 1 ? 'target' : 'targets'} (position, age, club, verdict, best In-Possession role, role fit %, fee label, and contract status)`,
-    'Nothing else: no raw CA/PA, no hidden attributes, no wages, no private scouting notes',
   ];
+  if (payload.demo === true) {
+    lines.push('Demo Mode sample club label (bundled sample data, not a personal save)');
+  }
+  lines.push(
+    'Nothing else: no raw CA/PA, no hidden attributes, no wages, no private scouting notes',
+  );
   return lines;
 }

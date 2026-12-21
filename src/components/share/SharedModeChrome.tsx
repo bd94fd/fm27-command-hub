@@ -16,6 +16,7 @@ interface SharedModeChromeProps {
   saveDate: string;
   created: string;
   modeLabel: string;
+  isDemo?: boolean;
   maxWidthClass?: string;
   headerRight?: React.ReactNode;
   showFooterNotice?: boolean;
@@ -29,6 +30,7 @@ export const SharedModeChrome: React.FC<SharedModeChromeProps> = ({
   saveDate,
   created,
   modeLabel,
+  isDemo = false,
   maxWidthClass = 'max-w-5xl',
   headerRight,
   showFooterNotice = false,
@@ -40,13 +42,24 @@ export const SharedModeChrome: React.FC<SharedModeChromeProps> = ({
     <div className={`w-full ${maxWidthClass} mx-auto px-4 sm:px-6 py-6 flex flex-col gap-5 flex-1`}>
       <header className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div className="flex flex-col items-start gap-2">
-          <StatusBadge
-            tone="info"
-            icon={<Eye aria-hidden="true" className="w-3.5 h-3.5" />}
-            className="uppercase tracking-wider"
-          >
-            Shared report · read only
-          </StatusBadge>
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusBadge
+              tone="info"
+              icon={<Eye aria-hidden="true" className="w-3.5 h-3.5" />}
+              className="uppercase tracking-wider"
+            >
+              Shared report · read only
+            </StatusBadge>
+            {isDemo && (
+              <StatusBadge
+                tone="warning"
+                data-testid="shared-demo-badge"
+                className="uppercase tracking-wider"
+              >
+                Demo Mode · Sample club
+              </StatusBadge>
+            )}
+          </div>
           <SectionHeading level={1} className="text-white">
             {club}
           </SectionHeading>

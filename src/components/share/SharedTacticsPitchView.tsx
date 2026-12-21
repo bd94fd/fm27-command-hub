@@ -104,6 +104,7 @@ export const SharedTacticsPitchView: React.FC<SharedTacticsPitchViewProps> = ({
       saveDate={payload.saveDate}
       created={payload.created}
       modeLabel="Tactic link"
+      isDemo={Boolean(payload.demo)}
       maxWidthClass="max-w-6xl"
       headerRight={
         (payload.rd !== null || payload.rds) && (
