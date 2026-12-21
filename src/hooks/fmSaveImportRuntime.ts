@@ -271,6 +271,8 @@ export function createFmSaveImportController(
 
     const baseline = preSyncBaselineRef.current ?? capturePreSyncBaseline(d);
     const isReplacingDemo = Boolean(d.isDemoMode);
+    const isLibrarySwitch = Boolean(options?.isLibrarySwitch);
+    const shouldIsolateFromPriorClub = isReplacingDemo || isLibrarySwitch;
 
     const [{ hydrateAppFromDecodedFmSave }, progressionMod, saveCacheMod, quotesMod] =
       await Promise.all([
@@ -289,8 +291,8 @@ export function createFmSaveImportController(
 
     const hydrated = hydrateAppFromDecodedFmSave(
       decoded,
-      isReplacingDemo ? [] : baseline.players,
-      isReplacingDemo ? [] : baseline.matches,
+      shouldIsolateFromPriorClub ? [] : baseline.players,
+      shouldIsolateFromPriorClub ? [] : baseline.matches,
     );
 
     // If a rollback or final hydration superseded this in-flight interim checkpoint,
@@ -308,6 +310,7 @@ export function createFmSaveImportController(
       preSyncBaselineRef.current = null;
       if (
         !isReplacingDemo &&
+        !isLibrarySwitch &&
         baseline.players.length > 0 &&
         baseline.saveDate &&
         baseline.saveDate !== '--'
@@ -471,9 +474,13 @@ export function createFmSaveImportController(
     const labels = selectHydratedHeaderLabels(hydrated, isInterim);
     d.setSaveDate(labels.saveDate);
     if (labels.nextFixture !== undefined) d.setNextFixture(labels.nextFixture);
+    else if (isLibrarySwitch) d.setNextFixture('--');
     if (labels.leagueStanding !== undefined) d.setLeagueStandingSub(labels.leagueStanding);
+    else if (isLibrarySwitch) d.setLeagueStandingSub('--');
     if (labels.wageSpend !== undefined) d.setWageSpend(labels.wageSpend);
+    else if (isLibrarySwitch) d.setWageSpend('--');
     if (labels.balance !== undefined) d.setBalance(labels.balance);
+    else if (isLibrarySwitch) d.setBalance('--');
 
     if (!isInterim) {
       d.resumeAutosave?.(options?.isLibrarySwitch ? { flush: true } : undefined);

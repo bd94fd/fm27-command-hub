@@ -369,3 +369,74 @@ test('R604: saveLibraryRuntime default deps loader, non-active removal, and erro
   assert.equal(toasts.at(-1)?.tone, 'error');
   assert.match(toasts.at(-1)?.msg ?? '', /Could not remove Arsenal FC/i);
 });
+
+test('R652: useSaveLibrary refreshIfLoaded skips cold-start load, refreshes after load, and clearEntries resets without loading deps', async () => {
+  const harness = createComponentTestHarness();
+  const noop = () => {};
+  let listCalls = 0;
+  let listData: SaveLibraryEntry[] = [ARSENAL_ENTRY];
+
+  try {
+    const handle = mountUseSaveLibrary({
+      clubName: 'Arsenal FC',
+      saveDate: '14/03/2027',
+      isDemoMode: false,
+      setShowSaveLibrary: noop,
+      applyDecodedSave: async () => {},
+      pauseAutosave: noop,
+      cancelPendingRestore: noop,
+      resumeAutosave: noop,
+      syncKnownRevision: noop,
+      resetWorkspaceForClear: noop,
+      resetTransientWorkspaceState: noop,
+      showGlobalToast: noop,
+      loadDeps: async () => ({
+        listSaveLibraryEntries: async () => {
+          listCalls += 1;
+          return listData;
+        },
+        loadCachedSaveByKey: async () => null,
+        deleteSaveLibraryEntry: async () => true,
+        assertValidDecodedFmSavePayload: (raw) => raw as DecodedFmSavePayload,
+        clearPersistedFmState: async () => {},
+      }),
+    });
+
+    // Before first drawer open, refreshIfLoaded must NOT call loadDeps/listSaveLibraryEntries.
+    await act(async () => {
+      handle.current.refreshIfLoaded();
+      await Promise.resolve();
+    });
+    assert.equal(listCalls, 0);
+    assert.deepEqual(handle.current.entries, []);
+
+    // First load populates entries and enables refreshIfLoaded.
+    await act(async () => {
+      await handle.current.refreshLibrary();
+    });
+    assert.equal(listCalls, 1);
+    assert.equal(handle.current.entries.length, 1);
+
+    // Subsequent refreshIfLoaded picks up newly imported entries.
+    listData = [ARSENAL_ENTRY, WREXHAM_ENTRY];
+    await act(async () => {
+      handle.current.refreshIfLoaded();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    assert.equal(listCalls, 2);
+    assert.equal(handle.current.entries.length, 2);
+
+    // clearEntries empties entries and resets loaded state without calling loadDeps.
+    await act(async () => {
+      handle.current.clearEntries();
+      handle.current.refreshIfLoaded();
+      await Promise.resolve();
+    });
+    assert.equal(listCalls, 2);
+    assert.deepEqual(handle.current.entries, []);
+  } finally {
+    harness.cleanup();
+  }
+});

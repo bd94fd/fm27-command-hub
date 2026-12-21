@@ -3604,3 +3604,156 @@ test('R631: partial recovery preview skips fm_save_imported, save_sync_count, tr
     }
   }
 });
+
+test('R652: fresh decode awaits cache + Save Library index write before applying save and omits key on cache failure', async () => {
+  const { createUploadController } = await import('../services/fmSaveReader.ts');
+  const captured = { errors: [] as Array<string | null>, offline: [] as Array<File | null> };
+  const order: string[] = [];
+  const appliedKeys: (string | undefined)[] = [];
+  const decodedPayload = {
+    meta: {
+      game: 'FM27',
+      build: '27.2.0',
+      knownBuild: true,
+      saveName: 'fresh-lib.fm',
+      clubUid: 602,
+      clubName: 'Arsenal FC',
+      managerName: 'Mikel Arteta',
+      gameDateIso: '2027-03-14',
+      gameDateDmy: '14/03/2027',
+      balance: 80_000_000,
+      fmsaveVersion: '0.21.0',
+      fastSync: false,
+    },
+    leagueStanding: {
+      competitionName: 'Premier League',
+      position: 1,
+      played: 28,
+      points: 66,
+    },
+    players: [
+      {
+        uid: 101,
+        name: 'Bukayo Saka',
+        position: 'AM (R)',
+        age: 25,
+        nationality: 'England',
+        attributes: { finishing: 15 },
+      },
+    ],
+    staff: [],
+    playedMatches: [],
+    upcomingFixtures: [],
+    tactics: [],
+    activeInjuries: [],
+    mentoring: [],
+    shortlists: [],
+    recruitmentTargets: [],
+  } as unknown as DecodedFmSavePayload;
+  const saveFile = makeFile('fresh-lib.fm');
+
+  // 1. Omitting deps.saveCache.buildFingerprintSaveCacheKey still awaits putCached + putEntry and passes key
+  const ingestOk = useFmFileIngest(
+    makeOptions(captured, {
+      decodeTarget: 'local',
+      onApplyDecodedFmSave: async (decoded, options) => {
+        order.push('apply');
+        appliedKeys.push(options?.saveLibraryKey);
+        return {
+          analystPromptContext: 'hydrated-ctx',
+          decodedPayload: decoded,
+          saveDateLabel: '14/03/2027',
+          updatedMatches: [],
+          updatedSquad: [],
+          updatedStaff: [],
+          balanceLabel: '--',
+          wageComplianceLabel: '--',
+          nextFixtureLabel: '--',
+          leagueStandingLabel: '--',
+        } as unknown as import('../utils/fmSaveHydrator.ts').HydratedSaveState;
+      },
+      deps: {
+        fmSaveReader: {
+          warmBrowserDecoder: () => {},
+          createUploadController,
+          cancelFmSaveDecode: () => {},
+          decodeFmSaveFile: async () => decodedPayload,
+        },
+        saveFileFingerprint: {
+          computeSaveFileFingerprint: async () => 'fp-r652-ok',
+        },
+        saveCache: {
+          getCachedDecodedSavePayload: async () => null,
+          putCachedDecodedSavePayload: async () => {
+            await Promise.resolve();
+            order.push('putCached');
+            return true;
+          },
+          putSaveLibraryEntry: async (entry) => {
+            await Promise.resolve();
+            order.push(`putEntry:${entry.cacheKey}`);
+            return true;
+          },
+        },
+        fm27BuildMemory: {
+          recordFm27BuildRun: () => null as never,
+        },
+      },
+    }),
+  );
+
+  await ingestOk([saveFile]);
+  assert.equal(order[0], 'putCached');
+  assert.match(order[1] ?? '', /^putEntry:/);
+  assert.equal(order[2], 'apply');
+  assert.ok(
+    typeof appliedKeys[0] === 'string' && appliedKeys[0].includes('fp-r652-ok'),
+    `Expected default fingerprint key to be passed to onApplyDecodedFmSave, got ${String(appliedKeys[0])}`,
+  );
+
+  // 2. When putCachedDecodedSavePayload returns false, saveLibraryKey stays undefined
+  const ingestFail = useFmFileIngest(
+    makeOptions(captured, {
+      decodeTarget: 'local',
+      onApplyDecodedFmSave: async (decoded, options) => {
+        appliedKeys.push(options?.saveLibraryKey);
+        return {
+          analystPromptContext: 'hydrated-ctx',
+          decodedPayload: decoded,
+          saveDateLabel: '14/03/2027',
+          updatedMatches: [],
+          updatedSquad: [],
+          updatedStaff: [],
+          balanceLabel: '--',
+          wageComplianceLabel: '--',
+          nextFixtureLabel: '--',
+          leagueStandingLabel: '--',
+        } as unknown as import('../utils/fmSaveHydrator.ts').HydratedSaveState;
+      },
+      deps: {
+        fmSaveReader: {
+          warmBrowserDecoder: () => {},
+          createUploadController,
+          cancelFmSaveDecode: () => {},
+          decodeFmSaveFile: async () => decodedPayload,
+        },
+        saveFileFingerprint: {
+          computeSaveFileFingerprint: async () => 'fp-r652-fail',
+        },
+        saveCache: {
+          getCachedDecodedSavePayload: async () => null,
+          putCachedDecodedSavePayload: async () => false,
+          putSaveLibraryEntry: async () => {
+            throw new Error('should not be called when cache write fails');
+          },
+        },
+        fm27BuildMemory: {
+          recordFm27BuildRun: () => null as never,
+        },
+      },
+    }),
+  );
+
+  await ingestFail([saveFile]);
+  assert.equal(appliedKeys[1], undefined);
+});

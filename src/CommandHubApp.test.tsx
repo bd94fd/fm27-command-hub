@@ -1473,7 +1473,9 @@ describe('R590 CommandHubApp recovery, conflict, and persistence tests', () => {
     const feedbackEvents: FeedbackMessage[] = [];
     const unsubscribeFeedback = subscribeFeedback((msg) => feedbackEvents.push(msg));
 
-    // Seed a previously persisted scouting target in localStorage before entering Demo Mode
+    // Seed a real persisted campaign + scouting target in localStorage before entering Demo Mode
+    const { savePersistedFmState } = await import('./services/fmStorage');
+    savePersistedFmState(makePersistedState('Saved Real Campaign FC'));
     const existingTarget: RecruitmentTarget = {
       uid: 'existing-target-1',
       name: 'Existing Persisted Target',
@@ -1540,6 +1542,10 @@ describe('R590 CommandHubApp recovery, conflict, and persistence tests', () => {
       await waitFor(
         () => {
           assert.equal(screen.queryAllByRole('button', { name: 'Exit Demo' }).length, 0);
+          assert.ok(
+            screen.queryAllByText('Saved Real Campaign FC').length >= 1,
+            'Expected real persisted campaign to be restored after scouting import from Demo Mode',
+          );
           const persisted = loadImportedScoutingTargets(harness.window.localStorage);
           assert.ok(
             persisted.some((t) => t.name === 'Existing Persisted Target'),

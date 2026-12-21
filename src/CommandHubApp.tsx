@@ -723,6 +723,10 @@ export function CommandHubApp({
   );
 
   const resetImportBaselineRef = useRef<(() => void) | null>(null);
+  const saveLibraryControlsRef = useRef<{
+    refreshIfLoaded: () => void;
+    clearEntries: () => void;
+  } | null>(null);
 
   const clearStatusBanners = useCallback(() => {
     setIsRestoredFromMemory(false);
@@ -735,6 +739,7 @@ export function CommandHubApp({
     clearCampaign();
     updateImportedScoutingTargets([]);
     setActiveSaveLibraryKey(null);
+    saveLibraryControlsRef.current?.clearEntries();
     clearStatusBanners();
   }, [clearCampaign, clearStatusBanners, updateImportedScoutingTargets]);
 
@@ -761,7 +766,11 @@ export function CommandHubApp({
       emitFeedback({ text: reason, tone: 'error' });
     },
     onConflict: setCrossTabConflict,
-    onExternalSync: () => showGlobalToast('Campaign updated from another tab.', 'info'),
+    onExternalSync: () => {
+      setActiveSaveLibraryKey(null);
+      saveLibraryControlsRef.current?.refreshIfLoaded();
+      showGlobalToast('Campaign updated from another tab.', 'info');
+    },
     onExternalClear: () => {
       resetWorkspaceForClear();
       resetTransientWorkspaceState();
@@ -859,9 +868,11 @@ export function CommandHubApp({
     const exitId = ++demoExitRequestIdRef.current;
     persistence.pauseAutosave();
     clearDemoModeWorkspace();
+    setActiveSaveLibraryKey(null);
     clearStatusBanners();
     void persistence.loadLatestFromStorage({ fromDemoExit: true }).then((restored) => {
       if (demoExitRequestIdRef.current !== exitId) return;
+      saveLibraryControlsRef.current?.refreshIfLoaded();
       showGlobalToast(
         restored
           ? 'Exited Demo Mode — restored your saved campaign.'
@@ -903,7 +914,10 @@ export function CommandHubApp({
       pauseAutosave: persistence.pauseAutosave,
       resumeAutosave: persistence.resumeAutosave,
       cancelPendingRestore: persistence.cancelPendingRestore,
-      onActiveSaveLibraryKeyChange: setActiveSaveLibraryKey,
+      onActiveSaveLibraryKeyChange: (nextKey) => {
+        setActiveSaveLibraryKey(nextKey);
+        if (nextKey) saveLibraryControlsRef.current?.refreshIfLoaded();
+      },
       journeyPromiseRef,
     });
   resetImportBaselineRef.current = resetImportBaseline;
@@ -911,7 +925,11 @@ export function CommandHubApp({
   const handleLoadLatestTabState = useCallback(() => {
     resetImportBaseline();
     void persistence.loadLatestFromStorage().then((loaded) => {
-      if (loaded) showGlobalToast('Loaded latest changes from your other tab.', 'info');
+      if (loaded) {
+        setActiveSaveLibraryKey(null);
+        saveLibraryControlsRef.current?.refreshIfLoaded();
+        showGlobalToast('Loaded latest changes from your other tab.', 'info');
+      }
     });
   }, [persistence, resetImportBaseline, showGlobalToast]);
 
@@ -1063,6 +1081,8 @@ export function CommandHubApp({
       closeAll();
       restoreBackup(result.state, result.trackedScoutTargets);
       updateImportedScoutingTargets(result.companionStores?.importedScoutingTargets ?? []);
+      setActiveSaveLibraryKey(null);
+      saveLibraryControlsRef.current?.refreshIfLoaded();
       resetTransientWorkspaceState();
 
       if (result.saveHistory.length >= 2) {
@@ -1290,9 +1310,15 @@ export function CommandHubApp({
       }
       const persistentStorage = resolvePersistentBrowserStorage();
       const wasDemoMode = isDemoMode || isDemoModeRef.current;
+      let demoExitId: number | null = null;
       if (wasDemoMode) {
         isDemoModeRef.current = false;
-        handleExitDemoForRealImport();
+        captureEvent('sample_club_exited', { reason: 'real_import' });
+        demoExitId = ++demoExitRequestIdRef.current;
+        persistence.pauseAutosave();
+        clearDemoModeWorkspace();
+        setActiveSaveLibraryKey(null);
+        clearStatusBanners();
       }
       const merged = [
         ...(wasDemoMode
@@ -1351,9 +1377,26 @@ export function CommandHubApp({
           quotaExceeded: writeResult.quotaExceeded,
         });
       }
+      if (demoExitId !== null) {
+        const exitId = demoExitId;
+        void persistence.loadLatestFromStorage({ fromDemoExit: true }).then((restored) => {
+          if (demoExitRequestIdRef.current !== exitId) return;
+          saveLibraryControlsRef.current?.refreshIfLoaded();
+          if (restored) {
+            showGlobalToast('Exited Demo Mode — restored your saved campaign.');
+          }
+        });
+      }
       return writeResult;
     },
-    [handleExitDemoForRealImport, isDemoMode, updateImportedScoutingTargets],
+    [
+      clearDemoModeWorkspace,
+      clearStatusBanners,
+      isDemoMode,
+      persistence,
+      showGlobalToast,
+      updateImportedScoutingTargets,
+    ],
   );
 
   const { bulkMergePlayers, applyPlayerUpdates } = useSquadDeltaUpdates({
@@ -1428,6 +1471,10 @@ export function CommandHubApp({
     setActiveKey: setActiveSaveLibraryKey,
     showGlobalToast,
   });
+  saveLibraryControlsRef.current = {
+    refreshIfLoaded: saveLibrary.refreshIfLoaded,
+    clearEntries: saveLibrary.clearEntries,
+  };
 
   const visibleRecoveryPreview = isBackgroundSyncActive ? null : recoveryPreview;
 

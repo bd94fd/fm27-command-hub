@@ -1901,3 +1901,179 @@ test('R631: fmSaveImportRuntime defers sync metrics until confirmPartialRecovery
     }
   }
 });
+
+test('R652: Save Library career switch isolates players, matches, progression snapshots, and header labels', async () => {
+  const { state } = makeHarness();
+  const progressionCalls: string[] = [];
+  const activeKeys: (string | null)[] = [];
+
+  const depsRef = {
+    current: null as unknown as FmSaveImportDeps,
+  };
+  const syncDeps = () => {
+    depsRef.current = {
+      players: state.players,
+      staff: state.staff,
+      matches: state.matches,
+      saveDate: state.saveDate,
+      nextFixture: state.nextFixture,
+      leagueStandingSub: state.leagueStandingSub,
+      wageSpend: state.wageSpend,
+      balance: state.balance,
+      hydratedFmSave: state.hydratedFmSave,
+      setPlayers: (next) => {
+        state.players = typeof next === 'function' ? next(state.players) : next;
+        syncDeps();
+      },
+      setStaff: (next) => {
+        state.staff = typeof next === 'function' ? next(state.staff) : next;
+        syncDeps();
+      },
+      setMatches: (next) => {
+        state.matches = typeof next === 'function' ? next(state.matches) : next;
+        syncDeps();
+      },
+      setSaveDate: (next) => {
+        state.saveDate = typeof next === 'function' ? next(state.saveDate) : next;
+        syncDeps();
+      },
+      setNextFixture: (next) => {
+        state.nextFixture = typeof next === 'function' ? next(state.nextFixture) : next;
+        syncDeps();
+      },
+      setLeagueStandingSub: (next) => {
+        state.leagueStandingSub = typeof next === 'function' ? next(state.leagueStandingSub) : next;
+        syncDeps();
+      },
+      setWageSpend: (next) => {
+        state.wageSpend = typeof next === 'function' ? next(state.wageSpend) : next;
+        syncDeps();
+      },
+      setBalance: (next) => {
+        state.balance = typeof next === 'function' ? next(state.balance) : next;
+        syncDeps();
+      },
+      setHydratedFmSave: (next) => {
+        state.hydratedFmSave = typeof next === 'function' ? next(state.hydratedFmSave) : next;
+        syncDeps();
+      },
+      setSnapshotResetNonce: (next) => {
+        state.snapshotResetNonce =
+          typeof next === 'function' ? next(state.snapshotResetNonce) : next;
+      },
+      setLatestJourneyReport: (report) => {
+        state.latestJourneyReport = report;
+      },
+      setBackgroundSyncStatus: (status) => {
+        state.backgroundSyncStatus = status;
+      },
+      showGlobalToast: () => {},
+      onActiveSaveLibraryKeyChange: (key) => activeKeys.push(key),
+    };
+  };
+  syncDeps();
+
+  const preSyncBaselineRef = { current: null as PreSyncBaseline | null };
+  const latestJourneyPromiseRef = { current: null as Promise<DeepJourneyReport | null> | null };
+  const importEpochRef = { current: 0 };
+
+  const controller = createFmSaveImportController(
+    depsRef,
+    preSyncBaselineRef,
+    latestJourneyPromiseRef,
+    importEpochRef,
+    {
+      captureProgressionSnapshot: (_date, club) => {
+        progressionCalls.push(club);
+        return {
+          archive: [],
+          saved: true,
+          ok: true,
+          quotaExceeded: false,
+          writeAttempted: false,
+          prunedCount: 0,
+        };
+      },
+    },
+  );
+
+  // Prior club (Wrexham) has populated players, manual matches, and header labels.
+  state.players = [
+    {
+      id: 'wrex-1',
+      uid: 1,
+      name: 'Paul Mullin',
+      position: 'ST',
+      secondaryPositions: [],
+      age: 30,
+      attributes: {},
+    } as unknown as PlayerRecord,
+  ];
+  state.matches = [
+    {
+      id: 'manual-wrex-1',
+      source: 'MANUAL',
+      date: '10/03/2027',
+      opponent: 'Birmingham',
+      venue: 'H',
+      score: '2-1',
+      result: 'W',
+    } as unknown as MatchLogEntry,
+  ];
+  state.nextFixture = 'vs Stockport (H)';
+  state.leagueStandingSub = '2nd · League One · 72 pts';
+  state.wageSpend = '£110K/wk';
+  state.balance = '£4.2M';
+
+  // Build a minimal Club B payload missing fixtures, league standing, wage budget, and balance.
+  const clubB = {
+    meta: {
+      game: 'FM27',
+      build: '27.1.0',
+      knownBuild: true,
+      saveName: 'club_b.fm',
+      gameDateIso: '2027-04-01',
+      gameDateDmy: '01/04/2027',
+      clubUid: 202,
+      clubName: 'Club B FC',
+      managerName: 'Alex Manager',
+      fmsaveVersion: '0.21.0',
+      fastSync: false,
+    },
+    players: [
+      {
+        uid: 2,
+        name: 'Club B Striker',
+        position: 'ST',
+        attributes: { finishing: 13, pace: 14 },
+      },
+    ],
+    staff: [],
+    playedMatches: [],
+    upcomingFixtures: [],
+    tactics: [],
+    activeInjuries: [],
+    mentoring: [],
+  } as unknown as DecodedFmSavePayload;
+
+  await controller.applyDecodedSave(clubB, {
+    isLibrarySwitch: true,
+    saveLibraryKey: 'fp:club-b:v1',
+  });
+
+  // Club B must NOT inherit Wrexham's players or manual matches.
+  assert.deepEqual(
+    state.players.map((p) => p.name),
+    ['Club B Striker'],
+  );
+  assert.equal(state.matches.length, 0);
+  // Pre-sync progression must NOT fire for Wrexham when switching careers.
+  assert.deepEqual(progressionCalls, []);
+  // Active Save Library key updates to Club B.
+  assert.deepEqual(activeKeys, ['fp:club-b:v1']);
+  // Missing header labels reset cleanly instead of retaining Wrexham's values.
+  assert.equal(state.nextFixture, '--');
+  assert.equal(state.leagueStandingSub, 'No league table yet — 0 competitive matches played');
+  assert.equal(state.wageSpend, '--');
+  assert.equal(state.balance, '--');
+});
