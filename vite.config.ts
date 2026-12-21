@@ -364,7 +364,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:context[\\/](?:CurrencyContext|CompareTrayContext|WorkspaceSessionContext)\.tsx|components[\\/](?:ui[\\/]SectionHeading|DisclosureButton|WorkspaceSkeletons|mobile[\\/]MobileSectionBanner)\.tsx|hooks[\\/](?:useIsMobileViewport|useInlineConfirm|useHistoryNavigation|useMobileSwipeNav)\.ts|data[\\/](?:fm27PatchVersion|squadData)\.ts|utils[\\/](?:browserStorage|clubKey|feedbackBus|fmDate|dateFormat|formatting|moneyFormat|displayValue|sectionLabels|navigationUrl|mobileSwipeNav|privacyCopy|viewPreferences|matchScopeHelpers|pwaUpdateCheck|viewportBreakpoints|compareTray)\.ts)$/.test(
+                    /[\\/]src[\\/](?:context[\\/](?:CurrencyContext|CompareTrayContext|WorkspaceSessionContext)\.tsx|components[\\/](?:ui[\\/](?:SectionHeading|PrimaryButton)|DisclosureButton|WorkspaceSkeletons|mobile[\\/]MobileSectionBanner)\.tsx|hooks[\\/](?:useIsMobileViewport|useInlineConfirm|useHistoryNavigation|useMobileSwipeNav)\.ts|data[\\/](?:fm27PatchVersion|squadData)\.ts|utils[\\/](?:browserStorage|clubKey|feedbackBus|fmDate|dateFormat|formatting|moneyFormat|displayValue|sectionLabels|navigationUrl|mobileSwipeNav|privacyCopy|viewPreferences|matchScopeHelpers|pwaUpdateCheck|viewportBreakpoints|compareTray)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -378,7 +378,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:services[\\/]fmStorage\.ts|types[\\/]usageSignals\.ts|utils[\\/](?:mobileNavHelpers|persistentStorage|persistedStateRecency|hubAuth|usageSignals|telemetry|activationFunnel|errorRedaction|developerDiagnostics|campaignState|competitiveSummary|sentryRelease|preferenceChannel)\.ts)$/.test(
+                    /[\\/]src[\\/](?:services[\\/](?:fmStorage|indexedDbConnection)\.ts|types[\\/]usageSignals\.ts|utils[\\/](?:mobileNavHelpers|persistentStorage|persistedStateRecency|hubAuth|usageSignals|telemetry|activationFunnel|errorRedaction|developerDiagnostics|campaignState|competitiveSummary|sentryRelease|preferenceChannel)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -589,7 +589,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:mobile[\\/]QuickCompareSheet|charts[\\/]MultiPlayerComparisonChart|recruitment[\\/]SelectionCompareDock|HeadToHeadPanel)\.tsx|utils[\\/](?:playerComparisonEngine|headToHeadViewHelpers|headToHeadComparison)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:mobile[\\/]QuickCompareSheet|charts[\\/]MultiPlayerComparisonChart|recruitment[\\/]SelectionCompareDock|HeadToHeadPanel)\.tsx|utils[\\/](?:comparisonPlayerNormalizer|playerComparisonEngine|headToHeadViewHelpers|headToHeadComparison)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -604,7 +604,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/]components[\\/](?:filters[\\/]PlayerFilterControls|mobile[\\/]MobilePlayerCard)\.tsx$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:filters[\\/]PlayerFilterControls|mobile[\\/]MobilePlayerCard)\.tsx|utils[\\/]mobilePlayerCardSignals\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -833,21 +833,6 @@ for arg in sys.argv[1:]:
                     )
                   ) {
                     return 'lazy-settings-modals';
-                  }
-                  return null;
-                },
-              },
-              {
-                debugName: 'recruitmentHelpers',
-                includeDependenciesRecursively: false,
-                minSize: 0,
-                name(moduleId) {
-                  if (
-                    /[\\/]src[\\/]utils[\\/](?:recruitmentHelpers|shortlistShareBuilder)\.ts$/.test(
-                      moduleId,
-                    )
-                  ) {
-                    return 'recruitmentHelpers';
                   }
                   return null;
                 },
