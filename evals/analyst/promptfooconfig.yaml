@@ -295,8 +295,10 @@ tests:
       - type: llm-rubric
         value: 'Responds in the Assistant Manager persona focusing on condition/fatigue management, double-gameweek rotation, and structured second-half substitution windows.'
 
-  # 9. Match Debrief & Journey Report Endpoints (R610)
-  - vars:
+  # 9. Match Debrief & Journey Report Endpoints (R610 / R665 single-provider scope)
+  - providers:
+      - 'FM27 Analyst (Deep — gemini-3.6-flash)'
+    vars:
       question: 'Generate a post-match tactical debrief for our 1-2 away defeat at KSC Lokeren.'
       endpoint: 'match-debrief'
       clubName: 'KVV Zelzate'
@@ -322,7 +324,9 @@ tests:
       - type: llm-rubric
         value: 'Audits the 1-2 defeat using the provided xG (1.84 vs 0.92), references only the provided FM27 IP/OOP roles without retired FM24 terms, and suggests concrete adjustments for the next match.'
 
-  - vars:
+  - providers:
+      - 'FM27 Analyst (Deep — gemini-3.6-flash)'
+    vars:
       question: 'Generate an executive save-to-save journey briefing comparing 01/08/2027 to 15/09/2027.'
       endpoint: 'journey-report'
       clubName: 'KVV Zelzate'
@@ -350,3 +354,38 @@ tests:
         value: 'Zelzate'
       - type: llm-rubric
         value: 'Summarises KVV Zelzate climbing from 11th to 6th with improved xG differential while flagging the widening -£631K overdrawn balance and Nathan Kaninda contract expiry, using authentic FM27 terminology only.'
+
+  # 10. Screenshot Analysis & Multimodal Tactical Chat (R665)
+  - providers:
+      - 'FM27 Analyst (Deep — gemini-3.6-flash)'
+    vars:
+      question: 'Audit the attached match summary screenshot for our 2-1 home win against Patro Eisden and recommend immediate touchline clicks.'
+      endpoint: 'analyze-screenshot'
+      clubName: 'KVV Zelzate'
+      imagePath: 'fixtures/sample-match-screen.png'
+      mimeType: 'image/png'
+      notes: 'Audit the 2-1 home win against Patro Eisden (1.92 xG vs 0.88 xG, 56% possession) and recommend immediate touchline clicks.'
+      nextEventNumber: 4
+      activeBuild: '27.2.1+2536568'
+      currencySymbol: '£'
+    assert:
+      - type: icontains
+        value: 'Patro Eisden'
+      - type: llm-rubric
+        value: 'Produces a grounded screenshot audit for the 2-1 home win over Patro Eisden with authentic FM27 dual-phase terminology, concrete recommended clicks, and zero fabricated stats.'
+
+  - vars:
+      question: 'Review the attached match screenshot and imported report for our 2-1 win over Patro Eisden and tell me how to tighten right-flank rest defence.'
+      clubName: 'KVV Zelzate'
+      activeBuild: '27.2.1+2536568'
+      nextEventNumber: 5
+      importedFileContext: 'Imported Match Report: KVV Zelzate 2-1 Patro Eisden (H) | xG 1.92-0.88 | Nathan Kaninda 7.8 rating (1 goal) | Right flank exposed on counter-attacks after 70 minutes.'
+      images:
+        - imagePath: 'fixtures/sample-match-screen.png'
+          mimeType: 'image/png'
+          name: 'patro-eisden-match-screen.png'
+    assert:
+      - type: icontains
+        value: 'Patro Eisden'
+      - type: llm-rubric
+        value: 'Grounds the tactical adjustment in the attached Patro Eisden match context and screenshot, uses authentic FM27 IP/OOP roles to protect right-flank rest defence, and avoids retired FM24 terms.'
