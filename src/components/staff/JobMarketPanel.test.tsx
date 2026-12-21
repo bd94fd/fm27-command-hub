@@ -96,6 +96,21 @@ describe('JobMarketPanel', () => {
     );
 
     assert.ok(view.getByText('Verified Open First-Team Roles'));
+    assert.ok(
+      view.container.querySelector('section[aria-label="Career Job Market Advisor"]'),
+      'Expected Career Job Market Advisor to render as a <section> landmark',
+    );
+    const currentRowsInitial = view.container.querySelectorAll('tbody tr[aria-current="true"]');
+    assert.equal(currentRowsInitial.length, 1);
+    assert.ok(
+      currentRowsInitial[0].textContent?.includes('Real Sociedad'),
+      'Expected initial selected row to carry aria-current="true"',
+    );
+    const comparisonTable = view.container.querySelector(
+      'aside[aria-label="Club comparison"] table',
+    );
+    assert.ok(comparisonTable?.querySelector('caption.sr-only'));
+    assert.equal(comparisonTable?.querySelectorAll('thead th[scope="col"]').length, 3);
     assert.ok(view.getAllByText('Real Sociedad').length >= 1);
     assert.ok(view.getByText('Aston Villa'));
     assert.ok(view.getByText('PSV Eindhoven'));
@@ -107,10 +122,13 @@ describe('JobMarketPanel', () => {
     assert.equal(view.queryByText('PSV Eindhoven'), null);
     assert.ok(view.getByText('Aston Villa'));
 
-    // Click Aston Villa row -> updates comparison panel & Ask Analyst button
+    // Click Aston Villa row -> updates comparison panel, aria-current, & Ask Analyst button
     await act(async () => {
       fireEvent.click(view.getByText('Aston Villa'));
     });
+    const currentRowsAfter = view.container.querySelectorAll('tbody tr[aria-current="true"]');
+    assert.equal(currentRowsAfter.length, 1);
+    assert.ok(currentRowsAfter[0].textContent?.includes('Aston Villa'));
     const askClubBtn = view.getByText('Ask Analyst About Aston Villa');
     await act(async () => {
       fireEvent.click(askClubBtn);
@@ -130,11 +148,29 @@ describe('JobMarketPanel', () => {
     assert.ok(view.getByText('No open manager roles match your filters'));
   });
 
-  test('renders mobile cards cleanly when viewport is compact', () => {
+  test('renders mobile cards cleanly when viewport is compact', async () => {
     harness.matchMedia.setMatches(() => true);
     const view = render(<JobMarketPanel jobVacancies={sampleJobs} currentClub={currentClub} />);
     assert.ok(view.getAllByText('Real Sociedad').length >= 1);
     assert.ok(view.getByText('Verified open first-team role · No active manager in save'));
+
+    const pressedCards = view.container.querySelectorAll('button[aria-pressed="true"]');
+    assert.ok(
+      Array.from(pressedCards).some((btn) => btn.textContent?.includes('Real Sociedad')),
+      'Expected active mobile job card to expose aria-pressed="true"',
+    );
+    const unpressedAstonVilla = Array.from(
+      view.container.querySelectorAll('button[aria-pressed="false"]'),
+    ).find((btn) => btn.textContent?.includes('Aston Villa'));
+    assert.ok(
+      unpressedAstonVilla,
+      'Expected unselected mobile job card to expose aria-pressed="false"',
+    );
+
+    await act(async () => {
+      fireEvent.click(unpressedAstonVilla);
+    });
+    assert.equal(unpressedAstonVilla.getAttribute('aria-pressed'), 'true');
   });
 
   test('renders informative Fast Sync and empty states', async () => {

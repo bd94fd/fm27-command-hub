@@ -20,6 +20,7 @@ import { getPrimaryPositionCode } from '../../utils/playerCardAnalysis';
 import { MISSING_VALUE } from '../../utils/formatting';
 import type { SemanticTone } from '../../design/statusTokens';
 import { MetricInfoPopover } from '../MetricInfoPopover';
+import { ScrollableTableRegion } from '../ScrollableTableRegion';
 import { StatusBadge } from '../ui/StatusBadge';
 
 export type AuditUnitFilter = 'all' | 'first' | 'u21';
@@ -241,8 +242,9 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
         <>
           {/* Desktop 6-Column Squad Audit Table */}
           <div className="hidden md:block rounded-xl border border-slate-200 dark:border-slate-800 surface-elevated overflow-hidden">
-            <div className="overflow-x-auto">
+            <ScrollableTableRegion label="Squad individual training audit">
               <table className="w-full text-left border-collapse">
+                <caption className="sr-only">Squad individual training audit</caption>
                 <thead>
                   <tr className="surface-strip text-slate-500 dark:text-slate-400 type-label uppercase tracking-wider">
                     <th scope="col" className="py-2 desktop-shell:py-1.5 px-4 font-semibold">
@@ -412,7 +414,7 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
                   })}
                 </tbody>
               </table>
-            </div>
+            </ScrollableTableRegion>
           </div>
 
           {/* Mobile Stacked Cards */}

@@ -87,37 +87,23 @@ const ShortlistDesktopRationale: React.FC<ShortlistDesktopRationaleProps> = ({
         className={`${expanded ? '' : 'desktop-shell:line-clamp-2 '}text-slate-300 leading-snug`}
       >
         {text}
-        {expanded && showToggle && (
-          <>
-            {' '}
-            <button
-              type="button"
-              aria-expanded={true}
-              aria-label={`Show less scouting rationale for ${playerName}`}
-              onClick={(event) => {
-                event.stopPropagation();
-                setExpanded(false);
-              }}
-              className="relative z-10 inline rounded-md type-meta font-semibold text-emerald-400 hover:text-emerald-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-            >
-              Less
-            </button>
-          </>
-        )}
       </p>
-      {!expanded && showToggle && (
-        <button
-          type="button"
-          aria-expanded={false}
-          aria-label={`Show full scouting rationale for ${playerName}`}
+      {showToggle && (
+        <DisclosureButton
+          expanded={expanded}
+          aria-label={
+            expanded
+              ? `Less scouting rationale for ${playerName}`
+              : `More scouting rationale for ${playerName}`
+          }
           onClick={(event) => {
             event.stopPropagation();
-            setExpanded(true);
+            setExpanded((prev) => !prev);
           }}
           className="relative z-10 mt-0.5 inline-flex items-center rounded-md type-meta font-semibold text-emerald-400 hover:text-emerald-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
         >
-          More
-        </button>
+          {expanded ? 'Less' : 'More'}
+        </DisclosureButton>
       )}
     </div>
   );
@@ -2043,7 +2029,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
           )}
         </section>
       ) : adaptiveWageCeiling ? (
-        <div
+        <aside
           aria-label="Adaptive wage ceiling hint"
           className="surface-elevated border-amber-500/35 rounded-xl px-4 py-2 flex flex-wrap items-center justify-between gap-2"
         >
@@ -2058,7 +2044,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
           <span className="type-meta text-slate-300">
             Based on your club wage budget and Too Expensive agent refusals
           </span>
-        </div>
+        </aside>
       ) : null}
 
       {/* Custom Shortlist View */}

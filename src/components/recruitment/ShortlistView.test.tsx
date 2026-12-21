@@ -1163,31 +1163,42 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
     assert.ok(rationaleP.className.includes('desktop-shell:line-clamp-2'));
 
     const moreBtn = screen.getByRole('button', {
-      name: new RegExp(`Show full scouting rationale for ${fx.cmTarget.name}`, 'i'),
+      name: new RegExp(`^More scouting rationale for ${fx.cmTarget.name}$`, 'i'),
     });
     assert.equal(moreBtn.getAttribute('aria-expanded'), 'false');
     assert.ok(moreBtn.className.includes('relative'));
     assert.ok(moreBtn.className.includes('z-10'));
 
+    moreBtn.focus();
+    assert.equal(document.activeElement, moreBtn);
+
     fireEvent.click(moreBtn);
     assert.equal(openedTargetCount, 0, 'Clicking More must not open the player detail modal');
 
     const lessBtn = screen.getByRole('button', {
-      name: new RegExp(`Show less scouting rationale for ${fx.cmTarget.name}`, 'i'),
+      name: new RegExp(`^Less scouting rationale for ${fx.cmTarget.name}$`, 'i'),
     });
+    assert.equal(lessBtn, moreBtn, 'Expected one persistent DisclosureButton across expand');
+    assert.equal(
+      document.activeElement,
+      lessBtn,
+      'Keyboard focus must remain on the rationale toggle after expanding',
+    );
     assert.equal(lessBtn.getAttribute('aria-expanded'), 'true');
     assert.equal(rationaleP.className.includes('desktop-shell:line-clamp-2'), false);
 
     fireEvent.click(lessBtn);
     assert.equal(openedTargetCount, 0, 'Clicking Less must not open the player detail modal');
+    const collapsedBtn = screen.getByRole('button', {
+      name: new RegExp(`^More scouting rationale for ${fx.cmTarget.name}$`, 'i'),
+    });
+    assert.equal(collapsedBtn, moreBtn, 'Expected one persistent DisclosureButton across collapse');
     assert.equal(
-      screen
-        .getByRole('button', {
-          name: new RegExp(`Show full scouting rationale for ${fx.cmTarget.name}`, 'i'),
-        })
-        .getAttribute('aria-expanded'),
-      'false',
+      document.activeElement,
+      collapsedBtn,
+      'Keyboard focus must remain on the rationale toggle after collapsing',
     );
+    assert.equal(collapsedBtn.getAttribute('aria-expanded'), 'false');
   });
 
   test('R642: Tactics slot and Loans drilldowns reset stale advanced drawer filters and roleMatchMode', () => {

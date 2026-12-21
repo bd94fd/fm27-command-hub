@@ -34,6 +34,9 @@ export interface DataTableProps<T> {
   rowClassName?: string | ((row: T, index: number) => string);
   rowTabIndex?: number;
   rowAriaHasPopup?: React.AriaAttributes['aria-haspopup'];
+  rowAriaCurrent?:
+    | React.AriaAttributes['aria-current']
+    | ((row: T, index: number) => React.AriaAttributes['aria-current'] | undefined);
   containerClassName?: string;
   tableClassName?: string;
   theadClassName?: string;
@@ -56,6 +59,7 @@ export function DataTable<T>({
   rowClassName,
   rowTabIndex,
   rowAriaHasPopup,
+  rowAriaCurrent,
   containerClassName = 'overflow-x-auto overflow-y-auto max-h-[70vh]',
   tableClassName = 'w-full text-left text-xs border-collapse',
   theadClassName = 'sticky top-0 z-20 bg-slate-100/95 dark:bg-slate-900/95 backdrop-blur-xs type-label text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800',
@@ -149,11 +153,14 @@ export function DataTable<T>({
         {rows.map((row, rowIndex) => {
           const resolvedRowCls =
             typeof rowClassName === 'function' ? rowClassName(row, rowIndex) : (rowClassName ?? '');
+          const resolvedRowAriaCurrent =
+            typeof rowAriaCurrent === 'function' ? rowAriaCurrent(row, rowIndex) : rowAriaCurrent;
           return (
             <tr
               key={getRowKey(row, rowIndex)}
               tabIndex={rowTabIndex}
               aria-haspopup={rowAriaHasPopup}
+              aria-current={resolvedRowAriaCurrent}
               onClick={onRowClick ? () => onRowClick(row, rowIndex) : undefined}
               onKeyDown={onRowKeyDown ? (e) => onRowKeyDown(e, row, rowIndex) : undefined}
               className={resolvedRowCls || undefined}

@@ -230,7 +230,7 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
   };
 
   return (
-    <div className="space-y-3" aria-label="Backroom Staff Hire Targets">
+    <section className="space-y-3" aria-label="Backroom Staff Hire Targets">
       {deepLink && (
         <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="text-emerald-200 font-semibold">
@@ -458,7 +458,7 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
           />
         )}
       </section>
-    </div>
+    </section>
   );
 };
 
