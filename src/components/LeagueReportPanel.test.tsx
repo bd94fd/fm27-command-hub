@@ -986,4 +986,92 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
     assert.equal(raidOpens, 2);
     assert.equal(screen.queryByRole('dialog', { name: /Albion Rovers · Rival Squad/ }), null);
   });
+
+  test('defers Monte Carlo projections and trajectory until Projections or Charts view opens', () => {
+    const rows = make16ClubRows();
+    const fixtures: NonNullable<DecodedFmSavePayload['leagueStanding']>['fixtures'] = [];
+    for (let i = 0; i < rows.length; i += 1) {
+      for (let j = i + 1; j < rows.length; j += 1) {
+        const played = j - i <= 2;
+        fixtures.push({
+          homeClubUid: rows[i].clubUid!,
+          awayClubUid: rows[j].clubUid!,
+          homeGoals: played ? 2 : null,
+          awayGoals: played ? 1 : null,
+          dateIso: played ? '2027-01-10' : '2027-03-10',
+          played,
+        });
+        fixtures.push({
+          homeClubUid: rows[j].clubUid!,
+          awayClubUid: rows[i].clubUid!,
+          homeGoals: null,
+          awayGoals: null,
+          dateIso: '2027-04-10',
+          played: false,
+        });
+      }
+    }
+
+    let fixturesReadCount = 0;
+    const standingWithSpy: NonNullable<DecodedFmSavePayload['leagueStanding']> = {
+      competitionName: 'Premier Division',
+      competitionId: 77,
+      totalTeams: rows.length,
+      position: 3,
+      played: 12,
+      won: 7,
+      drawn: 2,
+      lost: 3,
+      goalsFor: 24,
+      goalsAgainst: 12,
+      goalDiff: 12,
+      points: 23,
+      nextOpponentStanding: null,
+      top5: [],
+      rows,
+      get fixtures() {
+        fixturesReadCount += 1;
+        return fixtures;
+      },
+    };
+
+    render(
+      <CurrencyProvider currencySymbol="£">
+        <LeagueReportPanel
+          players={[]}
+          leagueStanding={standingWithSpy}
+          divisionBenchmarks={SAMPLE_BENCHMARKS}
+          clubName="FC Northbridge"
+          clubUid={103}
+          saveDate="2027-02-01"
+        />
+      </CurrencyProvider>,
+    );
+
+    // Default 'standings' view skips both simulateLeagueProjections and buildSeasonTrajectory
+    assert.equal(fixturesReadCount, 0, 'standings mount must not read fixtures for simulation');
+    assert.equal(screen.queryByTestId('league-projections-table'), null);
+    assert.equal(screen.queryByTestId('league-trajectory-chart'), null);
+
+    // Switching to 'finances' and 'all' still skips simulation
+    fireEvent.click(screen.getByRole('button', { name: 'Finances' }));
+    assert.equal(fixturesReadCount, 0, 'finances view must not run projections');
+
+    fireEvent.click(screen.getByRole('button', { name: 'All' }));
+    assert.equal(fixturesReadCount, 0, 'all-columns view must not run projections');
+
+    // Switching to 'projections' runs simulateLeagueProjections and renders the table
+    fireEvent.click(screen.getByRole('button', { name: 'Projections' }));
+    assert.ok(fixturesReadCount > 0, 'projections view must run simulation');
+    const readsAfterProjections = fixturesReadCount;
+    assert.ok(screen.getByTestId('league-projections-table'));
+
+    // Switching to 'charts' runs buildSeasonTrajectory and renders the trajectory chart
+    fireEvent.click(screen.getByRole('button', { name: 'Season Charts' }));
+    assert.ok(
+      fixturesReadCount > readsAfterProjections,
+      'charts view must compute season trajectory',
+    );
+    assert.ok(screen.getByTestId('league-trajectory-chart'));
+  });
 });

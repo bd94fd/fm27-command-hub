@@ -1010,4 +1010,77 @@ describe('R603 Poisson Goal Model, Monte Carlo Projections & Season Trajectory',
       'Should derive totalMatchdays from max scheduled fixtures per club when rules omit fixturesPerClub',
     );
   });
+
+  test('simulateLeagueProjections caches results by fingerprint, invalidates on input changes, and enforces 4-entry LRU bound', () => {
+    const { standing, fixtures } = make20ClubLeague();
+
+    const baseParams = {
+      leagueStanding: standing,
+      clubName: 'Arsenal',
+      clubUid: 1001,
+      nextOpponentName: 'Aston Villa',
+      saveDate: '2027-02-01',
+      iterations: 200,
+    };
+
+    const resA1 = simulateLeagueProjections(baseParams);
+    const resA2 = simulateLeagueProjections({ ...baseParams });
+    assert.equal(resA1, resA2, 'Identical inputs should return cached LeagueProjectionResult');
+
+    // Invalidates when clubName / nextOpponentName / competitionRules / played fixture score changes
+    const resDiffOpponent = simulateLeagueProjections({
+      ...baseParams,
+      nextOpponentName: 'Chelsea',
+    });
+    assert.notEqual(resDiffOpponent, resA1);
+
+    const resDiffRules = simulateLeagueProjections({
+      ...baseParams,
+      competitionRules: {
+        maxSquadSize: 25,
+        minHomegrownClub: 0,
+        minHomegrownNation: 0,
+        maxForeignPlayers: null,
+        u21Exempt: null,
+        matchdaySubsLimit: 5,
+        promotionPlaces: 2,
+        playoffPlaces: 4,
+        relegationPlaces: 3,
+      },
+    });
+    assert.notEqual(resDiffRules, resA1);
+
+    const modifiedFixtures = fixtures.map((fx, idx) =>
+      idx === 0 && fx.played ? { ...fx, homeGoals: (fx.homeGoals ?? 0) + 2 } : fx,
+    );
+    const resDiffFixture = simulateLeagueProjections({
+      ...baseParams,
+      leagueStanding: { ...standing, fixtures: modifiedFixtures },
+    });
+    assert.notEqual(resDiffFixture, resA1);
+
+    // 4-entry LRU eviction check: fill cache with 4 distinct dates (D1, D2, D3, D4)
+    const d1 = simulateLeagueProjections({ ...baseParams, saveDate: '2027-03-01' });
+    const d2 = simulateLeagueProjections({ ...baseParams, saveDate: '2027-03-02' });
+    const d3 = simulateLeagueProjections({ ...baseParams, saveDate: '2027-03-03' });
+    const d4 = simulateLeagueProjections({ ...baseParams, saveDate: '2027-03-04' });
+
+    // Touch D1 so D2 becomes the least recently used entry
+    assert.equal(simulateLeagueProjections({ ...baseParams, saveDate: '2027-03-01' }), d1);
+
+    // Insert D5 -> evicts D2 while retaining D1, D3, D4, D5
+    const d5 = simulateLeagueProjections({ ...baseParams, saveDate: '2027-03-05' });
+    assert.equal(simulateLeagueProjections({ ...baseParams, saveDate: '2027-03-01' }), d1);
+    assert.equal(simulateLeagueProjections({ ...baseParams, saveDate: '2027-03-03' }), d3);
+    assert.equal(simulateLeagueProjections({ ...baseParams, saveDate: '2027-03-04' }), d4);
+    assert.equal(simulateLeagueProjections({ ...baseParams, saveDate: '2027-03-05' }), d5);
+
+    const d2Recomputed = simulateLeagueProjections({ ...baseParams, saveDate: '2027-03-02' });
+    assert.notEqual(d2Recomputed, d2, 'Oldest LRU entry (D2) should have been evicted');
+    assert.deepEqual(
+      d2Recomputed,
+      d2,
+      'Recomputed evicted entry must stay deterministically equal',
+    );
+  });
 });

@@ -2,8 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   solveBestXi,
+  solveBestXiBatch,
   evaluatePlayerForSlot,
   FORMATION_PRESETS,
+  FORMATION_PRESET_KEYS,
   type FormationPresetKey,
   isSuspensionActiveForCompetition,
   buildLineupFromSavedTactic,
@@ -1438,4 +1440,59 @@ test('R664: applyCustomSlotOverrides enforces unique starters, excludes injured/
     swappedXi.startingXI.find((s) => s.slotId === 'DCR')?.player?.id,
     existingStarter.id,
   );
+});
+
+test('solveBestXiBatch and includeBTeam: false match single-shape solveBestXi with empty rotatedBTeam', () => {
+  const squad: PlayerRecord[] = [
+    makePlayer('gk1', 'Keeper 1', 'GK', { ability: 4.0 }),
+    makePlayer('gk2', 'Keeper 2', 'GK', { ability: 3.0 }),
+    makePlayer('dr1', 'Right Back 1', 'D (R)', { ability: 3.8 }),
+    makePlayer('dr2', 'Right Back 2', 'D/WB (R)', { ability: 3.2 }),
+    makePlayer('dc1', 'Center Back 1', 'D (C)', { ability: 4.1 }),
+    makePlayer('dc2', 'Center Back 2', 'D (C)', { ability: 3.9 }),
+    makePlayer('dc3', 'Center Back 3', 'D (C)', { ability: 3.5 }),
+    makePlayer('dl1', 'Left Back 1', 'D (L)', { ability: 3.7 }),
+    makePlayer('dl2', 'Left Back 2', 'D/WB (L)', { ability: 3.1 }),
+    makePlayer('dm1', 'Anchor DM', 'DM', { ability: 4.0 }),
+    makePlayer('mc1', 'Midfielder 1', 'M (C)', { ability: 4.2 }),
+    makePlayer('mc2', 'Midfielder 2', 'M (C)', { ability: 3.8 }),
+    makePlayer('mc3', 'Midfielder 3', 'M (C)', { ability: 3.4 }),
+    makePlayer('amc1', 'Playmaker', 'AM (C)', { ability: 4.0 }),
+    makePlayer('amr1', 'Right Winger', 'AM (R)', { ability: 3.9 }),
+    makePlayer('aml1', 'Left Winger', 'AM (L)', { ability: 3.8 }),
+    makePlayer('st1', 'Striker 1', 'ST (C)', { ability: 4.3 }),
+    makePlayer('st2', 'Striker 2', 'ST (C)', { ability: 3.6 }),
+    makePlayer('inj1', 'Injured Mid', 'M (C)', { ability: 4.5, status: 'Injured' }),
+  ];
+
+  // Empty shapes returns empty array
+  assert.deepEqual(solveBestXiBatch(squad, []), []);
+
+  // Single-shape includeBTeam: false skips B-Team while preserving startingXI parity
+  const singleWithB = solveBestXi(squad, { shape: '4-3-3 DM Wide' });
+  const singleNoB = solveBestXi(squad, { shape: '4-3-3 DM Wide', includeBTeam: false });
+  assert.ok(singleWithB.rotatedBTeam.length > 0);
+  assert.deepEqual(singleNoB.rotatedBTeam, []);
+  assert.deepEqual(singleNoB.startingXI, singleWithB.startingXI);
+  assert.equal(singleNoB.averageFitPct, singleWithB.averageFitPct);
+  assert.deepEqual(singleNoB.excludedPlayers, singleWithB.excludedPlayers);
+
+  // Batch solve across all 7 formations matches individual solveBestXi calls
+  const batchNoB = solveBestXiBatch(squad, FORMATION_PRESET_KEYS, { includeBTeam: false });
+  const batchWithB = solveBestXiBatch(squad, FORMATION_PRESET_KEYS, { includeBTeam: true });
+  assert.equal(batchNoB.length, FORMATION_PRESET_KEYS.length);
+  assert.equal(batchWithB.length, FORMATION_PRESET_KEYS.length);
+
+  for (let i = 0; i < FORMATION_PRESET_KEYS.length; i += 1) {
+    const shape = FORMATION_PRESET_KEYS[i]!;
+    const expected = solveBestXi(squad, { shape });
+    assert.deepEqual(batchNoB[i]!.startingXI, expected.startingXI);
+    assert.equal(batchNoB[i]!.averageFitPct, expected.averageFitPct);
+    assert.deepEqual(batchNoB[i]!.excludedPlayers, expected.excludedPlayers);
+    assert.deepEqual(batchNoB[i]!.rotatedBTeam, []);
+
+    assert.deepEqual(batchWithB[i]!.startingXI, expected.startingXI);
+    assert.deepEqual(batchWithB[i]!.rotatedBTeam, expected.rotatedBTeam);
+    assert.equal(batchWithB[i]!.averageFitPct, expected.averageFitPct);
+  }
 });

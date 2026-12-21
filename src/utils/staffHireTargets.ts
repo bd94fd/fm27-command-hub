@@ -38,6 +38,16 @@ export interface ScoredStaffCandidate {
   focusedAffinity: number | null;
 }
 
+export interface PreScoredStaffCandidate {
+  readonly candidate: StaffMarketCandidate;
+  readonly ratings: readonly StaffRoleRating[];
+  readonly ratingsByKey: ReadonlyMap<StaffRoleRatingKey, StaffRoleRating>;
+  readonly bestRole: StaffRoleRating | null;
+  readonly affinitySummary: string;
+  readonly roleLower: string;
+  readonly searchText: string;
+}
+
 export const HIRE_ROLE_FILTER_OPTIONS: ReadonlyArray<{ id: string; label: string }> = [
   { id: 'all', label: 'All Roles' },
   { id: 'coaching', label: 'Coaching (Any)' },
@@ -150,15 +160,11 @@ export function buildFilterPresetForWeakUnit(unitKey: string): Partial<HireTarge
   return { roleFilter: 'coaching', unitFilter: 'all', preferredAffinityKey: 'all' };
 }
 
-function matchesRoleFilter(
-  candidate: StaffMarketCandidate,
-  roleFilter: string,
-  ratings: readonly StaffRoleRating[],
-): boolean {
+function matchesRoleFilter(entry: PreScoredStaffCandidate, roleFilter: string): boolean {
   if (roleFilter === 'all') return true;
-  const roleLower = candidate.role.toLowerCase();
+  const { candidate, roleLower, ratingsByKey } = entry;
   if (roleFilter === 'set_piece_coach') {
-    const rating = ratings.find((r) => r.key === 'set_pieces');
+    const rating = ratingsByKey.get('set_pieces');
     return (
       roleLower.includes('set piece') ||
       roleLower.includes('set-piece') ||
@@ -167,7 +173,7 @@ function matchesRoleFilter(
     );
   }
   if (roleFilter === 'goalkeeping_coach') {
-    const rating = ratings.find((r) => r.key === 'goalkeeping');
+    const rating = ratingsByKey.get('goalkeeping');
     return (
       roleLower.includes('goalkeep') ||
       roleLower.includes('gk') ||
@@ -176,7 +182,7 @@ function matchesRoleFilter(
     );
   }
   if (roleFilter === 'fitness_coach') {
-    const rating = ratings.find((r) => r.key === 'fitness');
+    const rating = ratingsByKey.get('fitness');
     return (
       roleLower.includes('fitness') ||
       (rating?.stars ?? 0) >= 3.0 ||
@@ -209,28 +215,60 @@ function matchesRoleFilter(
   return true;
 }
 
-export function scoreAndFilterStaffCandidates(
+/**
+ * Pre-computes role ratings, key-indexed rating lookup, best role, preferred job
+ * affinity summary, and lowercased search fields once per `candidates` reference.
+ */
+export function preScoreStaffCandidates(
   candidates: readonly StaffMarketCandidate[],
+): PreScoredStaffCandidate[] {
+  return candidates.map((candidate) => {
+    const ratings = calculateAllStaffRoleRatings(candidate.attributes);
+    const ratingsByKey = new Map<StaffRoleRatingKey, StaffRoleRating>();
+    for (let i = 0; i < ratings.length; i += 1) {
+      const rating = ratings[i]!;
+      ratingsByKey.set(rating.key, rating);
+    }
+    // `calculateAllStaffRoleRatings` returns ratings sorted by score descending (non-null first)
+    const bestRole = ratings.find((r) => typeof r.stars === 'number') ?? null;
+    const roleLower = candidate.role.toLowerCase();
+    const searchText =
+      `${candidate.name}\0${candidate.role}\0${candidate.club}\0${candidate.nation}`.toLowerCase();
+
+    return {
+      candidate,
+      ratings,
+      ratingsByKey,
+      bestRole,
+      affinitySummary: formatStaffJobRatings(candidate.jobRatings),
+      roleLower,
+      searchText,
+    };
+  });
+}
+
+/**
+ * Filters and ranks pre-scored staff candidates without recomputing role ratings
+ * or formatting job affinity strings.
+ */
+export function filterPreScoredStaffCandidates(
+  preScoredCandidates: readonly PreScoredStaffCandidate[],
   filters: HireTargetFilterState,
 ): ScoredStaffCandidate[] {
   const q = filters.search.trim().toLowerCase();
   const scored: ScoredStaffCandidate[] = [];
 
-  for (const candidate of candidates) {
+  for (let i = 0; i < preScoredCandidates.length; i += 1) {
+    const entry = preScoredCandidates[i]!;
+    const { candidate } = entry;
     if (filters.availability !== 'all' && candidate.availability !== filters.availability) {
       continue;
     }
-    if (q) {
-      const hit =
-        candidate.name.toLowerCase().includes(q) ||
-        candidate.role.toLowerCase().includes(q) ||
-        candidate.club.toLowerCase().includes(q) ||
-        candidate.nation.toLowerCase().includes(q);
-      if (!hit) continue;
+    if (q && !entry.searchText.includes(q)) {
+      continue;
     }
 
-    const ratings = calculateAllStaffRoleRatings(candidate.attributes);
-    if (!matchesRoleFilter(candidate, filters.roleFilter, ratings)) {
+    if (!matchesRoleFilter(entry, filters.roleFilter)) {
       continue;
     }
 
@@ -239,15 +277,10 @@ export function scoreAndFilterStaffCandidates(
       if (typeof affVal !== 'number' || affVal < 12) continue;
     }
 
-    const bestRole =
-      [...ratings]
-        .filter((r) => typeof r.stars === 'number')
-        .sort((a, b) => (b.stars ?? 0) - (a.stars ?? 0))[0] ?? null;
-
     const focusedRating =
       filters.unitFilter !== 'all'
-        ? (ratings.find((r) => r.key === filters.unitFilter) ?? null)
-        : bestRole;
+        ? (entry.ratingsByKey.get(filters.unitFilter) ?? null)
+        : entry.bestRole;
 
     const displayStars = focusedRating?.stars ?? 0;
     if (filters.minStars > 0 && displayStars < filters.minStars) {
@@ -261,11 +294,11 @@ export function scoreAndFilterStaffCandidates(
 
     scored.push({
       candidate,
-      bestRole,
+      bestRole: entry.bestRole,
       focusedRating,
       displayStars,
       displayLabel: focusedRating?.label ?? candidate.role,
-      affinitySummary: formatStaffJobRatings(candidate.jobRatings),
+      affinitySummary: entry.affinitySummary,
       focusedAffinity,
     });
   }
@@ -290,6 +323,13 @@ export function scoreAndFilterStaffCandidates(
     if (wageA !== wageB) return wageA - wageB;
     return a.candidate.name.localeCompare(b.candidate.name);
   });
+}
+
+export function scoreAndFilterStaffCandidates(
+  candidates: readonly StaffMarketCandidate[],
+  filters: HireTargetFilterState,
+): ScoredStaffCandidate[] {
+  return filterPreScoredStaffCandidates(preScoreStaffCandidates(candidates), filters);
 }
 
 export function countStaffMarketAvailability(candidates: readonly StaffMarketCandidate[]): {

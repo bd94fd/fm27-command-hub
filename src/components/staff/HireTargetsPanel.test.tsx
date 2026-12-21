@@ -212,4 +212,33 @@ describe('HireTargetsPanel and StaffDirectory deep-links', () => {
 
     assert.ok(view.getByText(/Action Plan Target:/));
   });
+
+  test('filters by deferred search across multiple keystrokes and resets cleanly', async () => {
+    const view = render(<HireTargetsPanel candidates={candidates} onSelectStaff={() => {}} />);
+
+    const searchInput = view.getByLabelText('Search staff hire targets') as HTMLInputElement;
+
+    for (const query of ['e', 'el', 'ele', 'elen', 'elena']) {
+      await act(async () => {
+        fireEvent.change(searchInput, { target: { value: query } });
+      });
+    }
+
+    assert.equal(searchInput.value, 'elena');
+    assert.ok(view.getByText('Elena Scout'));
+    assert.equal(view.queryByText('Marco Setpiece'), null);
+
+    // Non-matching search shows empty state with Reset Filters button
+    await act(async () => {
+      fireEvent.change(searchInput, { target: { value: 'zzzzz' } });
+    });
+    assert.ok(view.getByText('No staff targets match these filters'));
+
+    await act(async () => {
+      fireEvent.click(view.getByText('Reset Filters'));
+    });
+    assert.equal(searchInput.value, '');
+    assert.ok(view.getByText('Marco Setpiece'));
+    assert.ok(view.getByText('Elena Scout'));
+  });
 });
