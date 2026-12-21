@@ -5,17 +5,24 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
 ## Live Status
 
 - **Repository:** `bd94fd/fm27-command-hub` (default branch `main`)
-- **Remaining Active Tasks:** **86** across **14 loops** (5 loops at 0 active tasks: Strengthen Offline & State Reliability, Ensure Web Accessibility, Strengthen CI/CD Best Practices, Synchronize linked repositories, and Harden Application Security)
-- **Next Roadmap Number:** **`Roadmap: R657`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
-- **Recommended Next Batch (`R657`):** Start **Loop 2 — Protect Save Parsing & Data Accuracy** with its **4 P1 tasks** (items 1–4).
+- **Remaining Active Tasks:** **42** across **14 loops** (9 loops at 0 active tasks: Loops 1, 2, 3, 4, 6, plus Accessibility, CI/CD, Repo Sync, and Security)
+- **Next Roadmap Number:** **`Roadmap: R680`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
+- **Recommended Next Batch (`R680`):** Finish **Loop 7 — Improve mobile experience** (5 remaining items).
 
 ### Recent Merged PRs
 
-- **PR #828 (`Roadmap: R652`)** — Loop 1 P1s 1–3: Save Library career switch isolation, Save Library freshness on imports/restores/clears, and restoring real saved campaign on scouting shortlist import in Demo Mode.
-- **PR #829 (`Roadmap: R653`)** — Loop 1 P2s 4–6: Protect actively used careers from save cache eviction, preserve real save data when importing from Demo Mode, and make `Reload View` retry transient lazy-chunk failures (also archived `R611`–`R634` into `docs/roadmap-2026-12-21.md`).
-- **PR #830 (`Roadmap: R654`)** — Additional offline reliability hardening: Save Library missing/corrupt entry recovery, PWA offline update-check cooldown & reload fallback, autosave failure alert reset after reload/sync, and `BroadcastChannel` self-healing.
-- **PR #831 (`Roadmap: R655`)** — Added this tracked `docs/active-handover.md` queue.
-- **`Roadmap: R656`** — Loop 1 final 5 tasks: backup restore & Demo export storage gaps, cross-tab sync autosave resume after partial recovery, superseded `.fm` save drop cancellation/isolation, cancelled interim checkpoints after lazy runtime load, and `storage` event fallback campaign rollback beacons (Loop 1 now at 0 active tasks).
+- **`Roadmap: R679`** — Wave 1: expanded `docs/app-map.json`/`docs/app-map.md`, strengthened `scripts/check-app-map.mjs`, and reconciled `docs/navigation-ia.md`, `docs/ANTIGRAVITY_HANDOFF.md`, `docs/active-handover.md`, and `ROADMAP.md` archives (`R635`–`R660`).
+- **PR #854 (`Roadmap: R678`)** — Loop 7 Batch 2: `SaveLibraryDrawer`, `BackupRestoreConfirmModal`, `RivalSquadDrawer`, `MetaRatingBadge`, `DetailEntitySwitcherBar`, and `ScoutTargetDetailModal` mobile chrome/focus/touch-target fixes.
+- **PR #853 (`Roadmap: R677`)** — Loop 7 Batch 1: mobile action bars clipping, Demo Mode banner zoom wrapping, `ClearSavedDataModal` pinned chrome, and `AmberWarningBanner` stacking.
+- **PR #852 (`Roadmap: R676`)** — Loop 6 Batch 4: retired `lazy-hub-cards`, extracted narrow leaf helpers, and tightened lazy chunk closure guards (Loop 6 now at 0 active tasks).
+- **PR #851 (`Roadmap: R675`)** — Loop 6 Batch 3: Python Full Sync decoder speedups (`?v=93`).
+- **PR #850 (`Roadmap: R674`)** — Loop 4: AI opt-out propagation, session correlation, and `429` alerts (Loop 4 now at 0 active tasks).
+- **PR #849 (`Roadmap: R673`)** — Loop 6 Batch 2: shared snapshot read cache, shortlist/audit memoization, and virtualization.
+- **PR #848 (`Roadmap: R672`)** — Loop 4: unified sub-tab and retention feature telemetry.
+- **PR #846 (`Roadmap: R670`)** — Loop 6 Batch 1: UI main-thread stall fixes across Mentoring, League Report, Formation Ranker, and Hire Targets.
+- **PR #845 (`Roadmap: R668`) / PR #843 (`Roadmap: R667`)** — Loop 4: import funnels, Save Library telemetry, return signals, Sentry scrubbing, and tab `sessionStorage` for PostHog.
+- **PR #841 (`Roadmap: R665`) / PR #840 (`R664`) / PR #839 (`R663`) / PR #837 (`R661`)** — Loop 3: AI route guards, privacy/accuracy checks, Demo isolation, offline briefings, context budget, eval harness, and markdown parsing (Loop 3 now at 0 active tasks).
+- **PR #836 (`Roadmap: R660`) / `R659` / `R658` / `R657`** — Loop 2: agreed deals fast scan, division fixtures, mentor market guards, watchlist diffs, shortlist eligibility, league projections, loans/trialists, staff employment, wide positions, and positive-age validation (Loop 2 now at 0 active tasks).
 
 ## Workflow & Handover Rules
 
@@ -29,44 +36,19 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
 
 ---
 
-## Remaining Tasks (86 Total)
+## Remaining Tasks (42 Total)
 
 ### 1. Strengthen Offline & State Reliability — 0 remaining (completed in R652–R656)
 *All offline, backup/restore, cross-tab sync, and import cancellation tasks are complete.*
 
-### 2. Protect Save Parsing & Data Accuracy — 10 tasks
-*Focus: Save parser accuracy, division fixtures, mentor market, watchlist diffs, and tactical/league calculations.*
-1. **P1:** Agreed deals scan triggers full database decode
-2. **P1:** Division fixture extraction fails on real saves
-3. **P1:** Mentor market recommends invalid fees, goalkeepers, and personalities
-4. **P1:** Watchlist and recheck diffs emit false alerts
-5. **P2:** Shortlist eligibility and bid realism mishandle missing fields
-6. **P2:** League projections distort odds, zones, and trajectories
-7. **P2:** Player cards and awards miscount trialists and loans
-8. **P2:** Parser mislabels unknown staff and drops loanee history
-9. **P2:** Tactical diagnostics and role matcher misread wide positions
-10. **P2:** Unknown ages misclassify senior players as youth
+### 2. Protect Save Parsing & Data Accuracy — 0 remaining (completed in R657–R660)
+*All save parser accuracy, division fixtures, mentor market, watchlist diffs, and tactical/league calculation tasks are complete.*
 
-### 3. Improve AI Analyst Quality — 7 tasks
-*Focus: AI route guards, Demo data isolation, offline briefing stability, context accuracy, and markdown formatting.*
-1. **P1:** AI routes skip contract, privacy, and currency guards
-2. **P1:** Privacy and FM27 accuracy checks leak and misfire
-3. **P1:** Analyst dispatch leaks Demo data and corrupts clubs
-4. **P2:** Offline briefings crash, misroute queries, and corrupt lineups
-5. **P2:** Analyst context shrinks squads, crashes, and fabricates figures
-6. **P2:** Analyst eval harness skips screenshots and structured checks
-7. **P3:** Analyst markdown leaks asterisks, punctuation, and broken tables
+### 3. Improve AI Analyst Quality — 0 remaining (completed in R661, R663–R665)
+*All AI route guards, Demo data isolation, offline briefing stability, context accuracy, eval harness, and markdown formatting tasks are complete.*
 
-### 4. Grow User Activation & Analytics — 8 tasks
-*Focus: Privacy scrubbing on performance telemetry, Demo return signals, and missing funnel/error tracking.*
-1. **P1:** Demo mode imports discard saved return signals
-2. **P1:** Sentry performance transactions bypass privacy scrubber
-3. **P2:** Import funnels miss non-onboarding flows and entry points
-4. **P2:** Page reloads inflate sessions and split funnels
-5. **P2:** Retention features and core sub-tabs lack telemetry
-6. **P2:** Save Library lacks analytics and error reporting
-7. **P2:** Server AI telemetry lacks opt-out and 429 alerts
-8. **P2:** Unsupported and FMF file drops emit no telemetry
+### 4. Grow User Activation & Analytics — 0 remaining (completed in R667–R668, R672, R674)
+*All telemetry privacy scrubbing, return signals, import funnels, Save Library analytics, AI opt-out, and 429 alerting tasks are complete.*
 
 ### 5. Maintain verified FM27 knowledge — 4 tasks
 *Focus: Canonical FM27 roles, tactical instructions, recruitment rules, and save compatibility docs.*
@@ -75,35 +57,16 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
 3. **P2:** Pitch badges and planner miss canonical FM27 roles
 4. **P2:** Recruitment helpers misapply FIFA U18 and England rules
 
-### 6. Optimize System Performance — 12 tasks
-*Focus: Bundle splitting, avoiding redundant save decompression/snapshot reads, and main-thread responsiveness.*
-1. **P2:** Mentor market finder stalls typing and mobile load
-2. **P2:** League Report blocks opening with unused simulations
-3. **P2:** Multiple views repeatedly read all cached snapshots
-4. **P2:** Formation ranker computes unused B-team lineups
-5. **P2:** Full Sync scans all save tables for vacancies
-6. **P2:** Single chunk couples nine lazy Hub cards
-7. **P2:** Shortlist Show All creates unbounded DOM and observers
-8. **P2:** Overlays and Analyst bypass shortlist evaluation cache
-9. **P2:** Staff market scan decodes all staff records unfiltered
-10. **P2:** Full Sync re-decompresses game_db after releasing it
-11. **P2:** Narrow helper imports bloat lazy workspace bundles
-12. **P3:** Hire Targets search rescores candidates on keystroke
+### 6. Optimize System Performance — 0 remaining (completed in R670, R673, R675–R676)
+*All UI main-thread stall fixes, snapshot read caching, virtualization, Python Full Sync decoder speedups, and bundle chunking optimizations are complete.*
 
-### 7. Improve mobile experience — 12 tasks
+### 7. Improve mobile experience — 5 tasks
 *Focus: 44px touch targets, clipping/overflow on 390px/320px/landscape viewports, and mobile drawers/modals.*
-1. **P2:** Mobile action bars clip buttons off-screen
-2. **P2:** Save Library drawer collapses career list on mobile
-3. **P2:** Mentoring map shrinks touch targets and clips toggle
-4. **P2:** Demo Mode banner clips Exit Demo at 200%
-5. **P2:** Backup restore modal hides title on mobile
-6. **P2:** Mobile controls drop below 44px across seven views
-7. **P2:** Rival squad drawer collapses roster on mobile
-8. **P2:** Matches analytics strip shows 32px button in landscape
-9. **P2:** League table All view hides mobile stats
-10. **P2:** Detail modals clip popovers and shrink mobile targets
-11. **P2:** Clear modal and recovery banner clip on mobile
-12. **P2:** Analyst chat buttons render at 36px on mobile
+1. **P2:** Mentoring map shrinks touch targets and clips toggle
+2. **P2:** Mobile controls drop below 44px across seven views
+3. **P2:** Matches analytics strip shows 32px button in landscape
+4. **P2:** League table All view hides mobile stats
+5. **P2:** Analyst chat buttons render at 36px on mobile
 
 ### 8. Refine product UI design — 4 tasks
 *Focus: Desktop (1280x800) layout crowding, header clipping, and filter/card placement.*

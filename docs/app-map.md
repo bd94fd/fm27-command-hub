@@ -17,7 +17,7 @@ Machine-readable companion: [`docs/app-map.json`](./app-map.json) — verified a
 | Workspace-local overlays | **9** | Mounted inside feature workspaces |
 | Express API endpoints | **14** | `server/routes/fm27Routes.ts` (7) + `server/routes/fmDecodeRoutes.ts` (7) |
 
-Runtime pins at verification (`3bab0b5e`, 21 December 2026): `fmsave==0.21.0`, Pyodide `314.0.8`, FM27 Patch `27.2.1`, cache-buster `?v=93`.
+Runtime pins at verification (`aecab2ca`, 21 December 2026): `fmsave==0.21.0`, Pyodide `314.0.8`, FM27 Patch `27.2.1`, cache-buster `?v=93`.
 
 ---
 
@@ -92,7 +92,7 @@ Runtime pins at verification (`3bab0b5e`, 21 December 2026): `fmsave==0.21.0`, P
 | 3 | `FormationFitRetrainingDrawer` | `src/components/pitch/FormationFitRetrainingDrawer.tsx` | `InteractivePitchBuilder.tsx` | `tactics` / `pitch` | Drawer |
 | 4 | `PitchPositionCoverSheet` | `src/components/pitch/PitchPositionCoverSheet.tsx` | `InteractivePitchBuilder.tsx` | `tactics` / `pitch` | Sheet |
 | 5 | `SquadFilterDrawer` | `src/components/squad/SquadFilterDrawer.tsx` | `SquadListView.tsx` | `squad` / `table` | Drawer |
-| 6 | `QuickCompareSheet` | `src/components/mobile/QuickCompareSheet.tsx` | `PitchPositionCoverSheet.tsx` | `tactics` / `pitch` | Sheet |
+| 6 | `QuickCompareSheet` | `src/components/mobile/QuickCompareSheet.tsx` | `PitchPositionCoverSheet.tsx` & `ReplacementCompareOverlay.tsx` | `tactics` / `pitch` | Sheet |
 | 7 | `ShortlistFilterDrawer` | `src/components/recruitment/ShortlistFilterDrawer.tsx` | `ShortlistView.tsx` | `recruitment` / `shortlist` | Drawer |
 | 8 | `AgentQuoteEditorModal` | `src/components/recruitment/AgentQuoteEditorModal.tsx` | `RecruitmentWorkspace.tsx` | `recruitment` / `shortlist` | Modal |
 | 9 | `SelectionCompareDock` | `src/components/recruitment/SelectionCompareDock.tsx` | `SquadAnalyticsTable.tsx` & `RecruitmentWorkspace.tsx` | `squad` / `recruitment` | Sheet |
@@ -160,7 +160,45 @@ Mounted under `/api` in `server.ts`. All `/api/fm27/*` routes enforce `HUB_ACCES
 
 ---
 
-## 9. Automated Drift Check
+## 9. Nested Sub-Views
+
+Inside the 24 URL-mapped panels and global drawers, five high-density surfaces expose local sub-views:
+
+| Parent | Component | Nested Sub-Views | Extras |
+| --- | --- | --- | --- |
+| `sync/journey` | `SaveSnapshotDiffPanel` (`src/components/SaveSnapshotDiffPanel.tsx`) | `summary`, `stats`, `risers`, `fallers`, `contracts`, `arrivals`, `departed` | `SeasonRecapAwardsCard`, `SaveChroniclePanel` |
+| `recruitment/decisions` | `TransferDecisionsView` (`src/components/recruitment/TransferDecisionsView.tsx`) | `expiring`, `sell_high`, `move_on`, `loans`, `gaps` | `TransferPlanSandbox` |
+| `tactics/setpieces` | `SetPiecesAndTraining` (`src/components/SetPiecesAndTraining.tsx`) | `corners`, `free_kicks`, `throw_ins`, `penalties` | Team Training schedule |
+| `PlayerDetailModal` | `PlayerDetailModal` (`src/components/PlayerDetailModal.tsx`) | `overview`, `attributes`, `positions`, `metrics`, `contract` | PNG Player Card export |
+| `KnowledgeBasePanel` | `PersonalPlaybookManager` (`src/components/playbook/PersonalPlaybookManager.tsx`) | `kb_search`, `personal_playbook` | — |
+
+---
+
+## 10. Empty & Fast Sync Gates
+
+- **Awaiting `.fm` Save (empty state):** Boots cleanly with zero fake/seeded clubs or players, empty tables, and `--` placeholders until a real `.fm` save or scouting shortlist is imported (or Demo Mode is explicitly entered).
+- **Fast Sync — playing-time promises:** Season minutes are omitted in Fast Sync; promised players remain visible with status `unverified` and are excluded from false promise-risk alerts.
+- **Fast Sync — contract & season stats:** `ContractHorizonView` prints `Unavailable (Fast Sync)` instead of `0m (0 apps)`, and Squad/Finances surfaces prompt Full Sync recovery.
+- **Fast Sync — Staff & Hire Targets recovery:** `JobMarketPanel`, `HireTargetsPanel`, `SquadStatsNotice`, `HubFinancesPanel`, and `PlayerDetailModal` `ContractTab` wire Full Sync recovery actions (`fastSyncOverride: false`, `isRetry: true`).
+
+---
+
+## 11. Read-Only Share Modes (`?share=`)
+
+`SharedReportView` (`src/components/SharedReportView.tsx`) handles standalone `?share=` tokens without booting the full `CommandHubApp` shell across three modes: `club`, `tactics`, and `shortlist`.
+
+---
+
+## 12. Offline & Privacy/Telemetry Contracts
+
+- **Offline Briefing fallback (`src/utils/offlineBriefingEngine.ts`):** When offline or live AI fails, deterministic local briefings answer tactical, squad, shortlist, and playbook queries using the same shared selectors.
+- **AI opt-out propagation (`R674`, `server/routes/fm27Routes.ts`):** Client usage-signal opt-out propagates to server AI endpoints alongside session correlation IDs and HTTP `429` rate-limit alerting.
+- **`HUB_ACCESS_TOKEN` gate (`server.ts`):** When configured, all `/api/fm27/*` routes enforce `HUB_ACCESS_TOKEN` before body parsing; unmatched `/api/*` paths return strict JSON `404`.
+- **Telemetry & CA/PA privacy scrubbing (`src/utils/caPaPrivacy.ts`):** Raw numeric CA/PA values are never emitted, persisted, or sent to Gemini, Sentry, or PostHog. Sentry performance transactions are scrubbed, and PostHog uses tab-scoped `sessionStorage`.
+
+---
+
+## 13. Automated Drift Check
 
 Run locally or as part of `npm run verify:gate`:
 
@@ -168,4 +206,4 @@ Run locally or as part of `npm run verify:gate`:
 npm run check:app-map
 ```
 
-`scripts/check-app-map.mjs` extracts live tabs and URL panels from `src/utils/navigationUrl.ts`, global overlays from `src/components/shell/AppOverlays.tsx`, and Express endpoints from `server.ts`, `server/routes/fm27Routes.ts`, and `server/routes/fmDecodeRoutes.ts`, and fails with a clear missing/extra diff whenever code drifts from `docs/app-map.json`.
+`scripts/check-app-map.mjs` extracts live tabs and URL panels from `src/utils/navigationUrl.ts`, global overlays from `src/components/shell/AppOverlays.tsx`, and Express endpoints from `server.ts`, `server/routes/fm27Routes.ts`, and `server/routes/fmDecodeRoutes.ts`. It also validates `meta.counts` internal consistency, workspace-local overlay files and owner references (including `additionalOwners`), `docs/app-map.md` count and cache-buster parity, and guards `docs/navigation-ia.md` against stale local-only panel claims.
