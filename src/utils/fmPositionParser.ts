@@ -46,7 +46,11 @@ const EXACT_CODE_MAP: Readonly<Record<string, CanonicalFmPositionCode>> = {
   DL: 'DL',
   LB: 'DL',
   DC: 'DC',
+  DCL: 'DC',
+  DCR: 'DC',
   CB: 'DC',
+  LCB: 'DC',
+  RCB: 'DC',
   SW: 'DC',
   DR: 'DR',
   RB: 'DR',
@@ -57,21 +61,41 @@ const EXACT_CODE_MAP: Readonly<Record<string, CanonicalFmPositionCode>> = {
   DM: 'DM',
   DMC: 'DM',
   CDM: 'DM',
+  LDM: 'DM',
+  RDM: 'DM',
+  DML: 'DM',
+  DMR: 'DM',
+  DMCL: 'DM',
+  DMCR: 'DM',
   ML: 'ML',
   LM: 'ML',
   MC: 'MC',
+  MCL: 'MC',
+  MCR: 'MC',
   CM: 'MC',
+  LCM: 'MC',
+  RCM: 'MC',
   MR: 'MR',
   RM: 'MR',
   AML: 'AML',
   LW: 'AML',
+  LWF: 'AML',
   AMC: 'AMC',
+  AMCL: 'AMC',
+  AMCR: 'AMC',
   CAM: 'AMC',
   AM: 'AMC',
+  LAM: 'AMC',
+  RAM: 'AMC',
   AMR: 'AMR',
   RW: 'AMR',
+  RWF: 'AMR',
   ST: 'ST',
   STC: 'ST',
+  STCL: 'ST',
+  STCR: 'ST',
+  STL: 'ST',
+  STR: 'ST',
   CF: 'ST',
   F: 'ST',
 };
@@ -102,7 +126,10 @@ export function normalizeCanonicalPositionCode(
   if (!raw) return null;
   const cleaned = raw.trim().toUpperCase();
   if (!cleaned) return null;
-  return EXACT_CODE_MAP[cleaned] ?? null;
+  const exact = EXACT_CODE_MAP[cleaned];
+  if (exact) return exact;
+  const parsed = parseFmPositions(cleaned);
+  return parsed.length === 1 ? parsed[0] : null;
 }
 
 function addCode(
@@ -201,4 +228,44 @@ export function parseFmPositions(raw: string | null | undefined): CanonicalFmPos
  */
 export function parseFmPositionSet(raw: string | null | undefined): Set<CanonicalFmPositionCode> {
   return new Set(parseFmPositions(raw));
+}
+
+/**
+ * Normalizes a raw FM positionRatings object by trimming and uppercasing keys,
+ * merging case-variant or padded duplicates with Math.max, and synchronizing
+ * ST <-> STC ratings. Returns null when missing or when no rating exceeds 1.
+ */
+export function normalizePositionRatingsMap(
+  ratings: Record<string, number> | null | undefined,
+): Map<string, number> | null {
+  if (!ratings) return null;
+  let hasPopulated = false;
+  const normalized = new Map<string, number>();
+
+  for (const k in ratings) {
+    if (!Object.prototype.hasOwnProperty.call(ratings, k)) continue;
+    const v = ratings[k];
+    if (typeof v !== 'number' || !Number.isFinite(v)) continue;
+    const up = k.trim().toUpperCase();
+    if (!up) continue;
+    if (v > 1) {
+      hasPopulated = true;
+    }
+    const prev = normalized.get(up);
+    if (prev === undefined || v > prev) {
+      normalized.set(up, v);
+    }
+  }
+
+  if (!hasPopulated) return null;
+
+  const st = normalized.get('ST');
+  const stc = normalized.get('STC');
+  if (st !== undefined || stc !== undefined) {
+    const maxStriker = st === undefined ? stc! : stc === undefined ? st : Math.max(st, stc);
+    normalized.set('ST', maxStriker);
+    normalized.set('STC', maxStriker);
+  }
+
+  return normalized;
 }

@@ -488,3 +488,42 @@ test('R559: inferPositionRatings falls back to parseFmPositions on all-1 positio
   assert.equal(lowStScore.eligible, false);
   assert.equal(lowStScore.overall, null);
 });
+
+test('R660: dualPhaseRoleEngine shares normalized ratings (trim + Math.max) and strict Wing-back / Wide attack eligibility', () => {
+  const fullBackRole = FM27_TOUCHLINE_ROLES.find((r) => r.name === 'Full-Back');
+  const awbRole = FM27_TOUCHLINE_ROLES.find((r) => r.name === 'Advanced Wing-Back');
+  const ifRole = FM27_TOUCHLINE_ROLES.find((r) => r.name === 'Inside Forward');
+  assert.ok(fullBackRole && awbRole && ifRole);
+
+  const dupCaseDl = makeStriker({
+    id: 'dl-dup-case',
+    position: 'D (L)',
+    positionRatings: { DL: 20, dl: 1, WBL: 1 },
+  });
+  const paddedDl = makeStriker({
+    id: 'dl-padded',
+    position: 'D (L)',
+    positionRatings: { ' DL ': 20, MC: 10 },
+  });
+  const pureMl = makeStriker({
+    id: 'ml-pure',
+    position: 'M (L)',
+    positionRatings: { ML: 20, AML: 1, AMR: 1 },
+  });
+
+  const dupFbScore = scoreTouchlineRole(fullBackRole, dupCaseDl);
+  assert.equal(dupFbScore?.eligible, true);
+  assert.equal(dupFbScore?.positionRating, 20);
+
+  const paddedFbScore = scoreTouchlineRole(fullBackRole, paddedDl);
+  assert.equal(paddedFbScore?.eligible, true);
+  assert.equal(paddedFbScore?.positionRating, 20);
+
+  const dlAwbScore = scoreTouchlineRole(awbRole, dupCaseDl);
+  assert.equal(dlAwbScore?.eligible, false);
+  assert.equal(dlAwbScore?.overall, null);
+
+  const mlIfScore = scoreTouchlineRole(ifRole, pureMl);
+  assert.equal(mlIfScore?.eligible, false);
+  assert.equal(mlIfScore?.overall, null);
+});

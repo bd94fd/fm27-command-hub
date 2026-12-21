@@ -12,6 +12,7 @@
 import type { PresetTeamInstructions } from '../services/fmStorage';
 import type { DeepTacticRecord, TacticSlotAssignment } from '../types/fmSave';
 import type { FormationPresetKey, SolvedSlot } from './bestXiSolver';
+import { normalizeCanonicalPositionCode, type CanonicalFmPositionCode } from './fmPositionParser';
 import {
   FM27_CANONICAL_TEAM_INSTRUCTION_GROUPS,
   type CanonicalInstructionGroupSpec,
@@ -206,115 +207,48 @@ export function normalizeSolvedSlotsToSynergySlots(
   }));
 }
 
+const CANONICAL_CODE_TO_POSITION_GROUP: Readonly<Record<CanonicalFmPositionCode, string>> = {
+  GK: 'Goalkeeper',
+  DC: 'Centre-Back',
+  DL: 'Full-Back / Wing-Back',
+  DR: 'Full-Back / Wing-Back',
+  WBL: 'Full-Back / Wing-Back',
+  WBR: 'Full-Back / Wing-Back',
+  DM: 'Defensive Midfielder',
+  MC: 'Central Midfielder',
+  ML: 'Wide Midfielder / Winger',
+  MR: 'Wide Midfielder / Winger',
+  AMC: 'Attacking Midfielder',
+  AML: 'Wide Midfielder / Winger',
+  AMR: 'Wide Midfielder / Winger',
+  ST: 'Striker',
+};
+
+const CANONICAL_CODE_TO_FLANK: Readonly<Record<CanonicalFmPositionCode, 'L' | 'C' | 'R'>> = {
+  GK: 'C',
+  DC: 'C',
+  DL: 'L',
+  DR: 'R',
+  WBL: 'L',
+  WBR: 'R',
+  DM: 'C',
+  MC: 'C',
+  ML: 'L',
+  MR: 'R',
+  AMC: 'C',
+  AML: 'L',
+  AMR: 'R',
+  ST: 'C',
+};
+
 function inferPositionGroupFromCode(pos: string): string {
-  const upper = pos.toUpperCase();
-  if (upper === 'GK') return 'Goalkeeper';
-  if (upper.startsWith('ST') || upper === 'CF') return 'Striker';
-  if (
-    upper.startsWith('AML') ||
-    upper.startsWith('AMR') ||
-    upper === 'ML' ||
-    upper === 'MR' ||
-    upper === 'LW' ||
-    upper === 'RW'
-  ) {
-    return 'Wide Midfielder / Winger';
-  }
-  if (upper.startsWith('AMC') || upper === 'AM') return 'Attacking Midfielder';
-  if (upper.startsWith('DM')) return 'Defensive Midfielder';
-  if (upper.startsWith('MC') || upper === 'CM' || upper === 'LCM' || upper === 'RCM') {
-    return 'Central Midfielder';
-  }
-  if (
-    upper.startsWith('DL') ||
-    upper.startsWith('DR') ||
-    upper.startsWith('WB') ||
-    upper === 'LB' ||
-    upper === 'RB'
-  ) {
-    return 'Full-Back / Wing-Back';
-  }
-  if (upper.startsWith('DC') || upper === 'CB' || upper === 'LCB' || upper === 'RCB') {
-    return 'Centre-Back';
-  }
-  return 'Central Midfielder';
+  const canonical = normalizeCanonicalPositionCode(pos);
+  return canonical ? CANONICAL_CODE_TO_POSITION_GROUP[canonical] : 'Central Midfielder';
 }
 
-const CENTRAL_FLANK_SLOT_CODES = new Set([
-  'GK',
-  'SW',
-  'DC',
-  'DCL',
-  'DCR',
-  'CB',
-  'LCB',
-  'RCB',
-  'DM',
-  'DML',
-  'DMR',
-  'DMC',
-  'DMCL',
-  'DMCR',
-  'LDM',
-  'RDM',
-  'MC',
-  'MCL',
-  'MCR',
-  'CM',
-  'LCM',
-  'RCM',
-  'AMC',
-  'AMCL',
-  'AMCR',
-  'AM',
-  'LAM',
-  'RAM',
-  'ST',
-  'STC',
-  'STCL',
-  'STCR',
-  'CF',
-]);
-
-const WIDE_LEFT_FLANK_SLOT_CODES = new Set([
-  'DL',
-  'WBL',
-  'LB',
-  'LWB',
-  'ML',
-  'LM',
-  'AML',
-  'LW',
-  'LWF',
-]);
-
-const WIDE_RIGHT_FLANK_SLOT_CODES = new Set([
-  'DR',
-  'WBR',
-  'RB',
-  'RWB',
-  'MR',
-  'RM',
-  'AMR',
-  'RW',
-  'RWF',
-]);
-
 function inferFlankFromCode(pos: string): 'L' | 'C' | 'R' {
-  const upper = pos.trim().toUpperCase();
-  if (
-    CENTRAL_FLANK_SLOT_CODES.has(upper) ||
-    /^(?:GK|SW|DC|CB|DM|DMC|MC|CM|AMC|ST|STC|CF)\s*\([^)]*\)$/.test(upper)
-  ) {
-    return 'C';
-  }
-  if (WIDE_LEFT_FLANK_SLOT_CODES.has(upper) || /^(?:D|WB|M|AM)\s*\(\s*L\s*\)$/.test(upper)) {
-    return 'L';
-  }
-  if (WIDE_RIGHT_FLANK_SLOT_CODES.has(upper) || /^(?:D|WB|M|AM)\s*\(\s*R\s*\)$/.test(upper)) {
-    return 'R';
-  }
-  return 'C';
+  const canonical = normalizeCanonicalPositionCode(pos);
+  return canonical ? CANONICAL_CODE_TO_FLANK[canonical] : 'C';
 }
 
 export function normalizeBlueprintStartersToSynergySlots(

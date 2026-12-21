@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   CANONICAL_FM_POSITION_CODES,
   normalizeCanonicalPositionCode,
+  normalizePositionRatingsMap,
   parseFmPositions,
   parseFmPositionSet,
 } from './fmPositionParser.ts';
@@ -86,4 +87,42 @@ test('parseFmPositions handles empty, null, undefined, and unrecognized inputs g
   assert.deepEqual(parseFmPositions(undefined), []);
   assert.deepEqual(parseFmPositions('WB (C)'), []);
   assert.deepEqual(parseFmPositions('INVALID'), []);
+});
+
+test('R660: normalizeCanonicalPositionCode handles tactical side-suffixed aliases, whitespace, and single-slot parenthesized FM codes', () => {
+  assert.equal(normalizeCanonicalPositionCode('  lwb  '), 'WBL');
+  assert.equal(normalizeCanonicalPositionCode('RWB'), 'WBR');
+  assert.equal(normalizeCanonicalPositionCode('LM'), 'ML');
+  assert.equal(normalizeCanonicalPositionCode('RM'), 'MR');
+  assert.equal(normalizeCanonicalPositionCode('LWF'), 'AML');
+  assert.equal(normalizeCanonicalPositionCode('RWF'), 'AMR');
+  assert.equal(normalizeCanonicalPositionCode('LDM'), 'DM');
+  assert.equal(normalizeCanonicalPositionCode('RDM'), 'DM');
+  assert.equal(normalizeCanonicalPositionCode('LAM'), 'AMC');
+  assert.equal(normalizeCanonicalPositionCode('RAM'), 'AMC');
+  assert.equal(normalizeCanonicalPositionCode('DCL'), 'DC');
+  assert.equal(normalizeCanonicalPositionCode('RCB'), 'DC');
+  assert.equal(normalizeCanonicalPositionCode('MCL'), 'MC');
+  assert.equal(normalizeCanonicalPositionCode('RCM'), 'MC');
+  assert.equal(normalizeCanonicalPositionCode('STCL'), 'ST');
+  assert.equal(normalizeCanonicalPositionCode('D (L)'), 'DL');
+  assert.equal(normalizeCanonicalPositionCode('AM (L)'), 'AML');
+  assert.equal(normalizeCanonicalPositionCode('M (R)'), 'MR');
+  assert.equal(normalizeCanonicalPositionCode('WB (L)'), 'WBL');
+  assert.equal(normalizeCanonicalPositionCode('D (LC)'), null);
+});
+
+test('R660: normalizePositionRatingsMap trims keys, merges duplicates with Math.max, syncs ST/STC, and returns null when unpopulated', () => {
+  assert.equal(normalizePositionRatingsMap(null), null);
+  assert.equal(normalizePositionRatingsMap(undefined), null);
+  assert.equal(normalizePositionRatingsMap({}), null);
+  assert.equal(normalizePositionRatingsMap({ DL: 1, MC: 1 }), null);
+  assert.equal(normalizePositionRatingsMap({ '   ': 20, DL: 1 }), null);
+
+  const merged = normalizePositionRatingsMap({ DL: 20, dl: 1, ' MC ': 14, st: 18, STC: 12 });
+  assert.ok(merged !== null);
+  assert.equal(merged.get('DL'), 20);
+  assert.equal(merged.get('MC'), 14);
+  assert.equal(merged.get('ST'), 18);
+  assert.equal(merged.get('STC'), 18);
 });

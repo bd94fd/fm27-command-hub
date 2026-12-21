@@ -11,7 +11,7 @@
 
 import fm27RolesJson from '../data/fm27Roles.json';
 import { PlayerRecord } from '../types/fm27';
-import { parseFmPositions } from './fmPositionParser';
+import { normalizePositionRatingsMap, parseFmPositions } from './fmPositionParser';
 import {
   getCanonicalAttributeLabel,
   resolveCanonicalAttributeKey,
@@ -23,7 +23,6 @@ import {
   type RoleAttributeSpec,
 } from './roleAttributeFit';
 import { resolveRolePositionCodes } from './fm27RoleMatcher';
-import { hasPopulatedPositionRatings } from './goalkeeperHelpers';
 
 export type PossessionPhase = 'in' | 'out';
 
@@ -124,20 +123,9 @@ export function computeTouchlineAttributeFit(
 }
 
 function inferPositionRatings(player: PlayerRecord): Record<string, number> {
-  const rawRatings = player.positionRatings;
-  if (hasPopulatedPositionRatings(rawRatings) && rawRatings) {
-    const normalized: Record<string, number> = {};
-    for (const [k, v] of Object.entries(rawRatings)) {
-      const up = k.trim().toUpperCase();
-      if (!up || typeof v !== 'number' || !Number.isFinite(v)) continue;
-      normalized[up] = Math.max(normalized[up] ?? 0, v);
-      if (up === 'ST') {
-        normalized['STC'] = Math.max(normalized['STC'] ?? 0, v);
-      } else if (up === 'STC') {
-        normalized['ST'] = Math.max(normalized['ST'] ?? 0, v);
-      }
-    }
-    return normalized;
+  const normalized = normalizePositionRatingsMap(player.positionRatings);
+  if (normalized) {
+    return Object.fromEntries(normalized);
   }
   const map: Record<string, number> = {};
   for (const code of parseFmPositions(player.position)) {

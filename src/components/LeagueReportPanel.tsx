@@ -357,12 +357,13 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
     () =>
       buildSeasonTrajectory({
         leagueStanding,
+        competitionRules,
         clubName,
         clubUid,
         nextOpponentName,
         projection,
       }),
-    [leagueStanding, clubName, clubUid, nextOpponentName, projection],
+    [leagueStanding, competitionRules, clubName, clubUid, nextOpponentName, projection],
   );
 
   const sortedProjectedRows = useMemo(() => {

@@ -7,6 +7,7 @@ import {
   type PlayerAttributeKey,
 } from './fm27AttributeRegistry';
 import {
+  normalizePositionRatingsMap,
   parseFmPositions,
   parseFmPositionSet,
   type CanonicalFmPositionCode,
@@ -370,19 +371,27 @@ const COMPILED_ROLE_ATTRIBUTES = new Map<Fm27RoleItem, RoleAttributeSpec>(
 const KEYS_EMPTY: readonly string[] = [];
 const KEYS_GK: readonly string[] = ['GK'];
 const KEYS_DC: readonly string[] = ['DC', 'CB'];
-const KEYS_FB_L: readonly string[] = ['DL', 'WBL'];
-const KEYS_FB_R: readonly string[] = ['DR', 'WBR'];
+const KEYS_FB_L: readonly string[] = ['DL'];
+const KEYS_FB_R: readonly string[] = ['DR'];
 const KEYS_FB_ANY: readonly string[] = ['DL', 'DR'];
-const KEYS_WB_ANY: readonly string[] = ['DL', 'DR', 'WBL', 'WBR'];
+const KEYS_WB_L: readonly string[] = ['WBL'];
+const KEYS_WB_R: readonly string[] = ['WBR'];
+const KEYS_WB_ANY: readonly string[] = ['WBL', 'WBR'];
+const KEYS_FB_WB_L: readonly string[] = ['DL', 'WBL'];
+const KEYS_FB_WB_R: readonly string[] = ['DR', 'WBR'];
+const KEYS_FB_WB_ANY: readonly string[] = ['DL', 'DR', 'WBL', 'WBR'];
 const KEYS_DM: readonly string[] = ['DM'];
 const KEYS_MC: readonly string[] = ['MC', 'CM'];
-const KEYS_WM_L: readonly string[] = ['ML', 'AML'];
-const KEYS_WM_R: readonly string[] = ['MR', 'AMR'];
+const KEYS_WM_L: readonly string[] = ['ML'];
+const KEYS_WM_R: readonly string[] = ['MR'];
 const KEYS_WM_ANY: readonly string[] = ['ML', 'MR'];
 const KEYS_AMC: readonly string[] = ['AMC', 'AM'];
-const KEYS_WING_L: readonly string[] = ['AML', 'ML'];
-const KEYS_WING_R: readonly string[] = ['AMR', 'MR'];
-const KEYS_WING_ANY: readonly string[] = ['AML', 'AMR', 'ML', 'MR'];
+const KEYS_WING_L: readonly string[] = ['AML'];
+const KEYS_WING_R: readonly string[] = ['AMR'];
+const KEYS_WING_ANY: readonly string[] = ['AML', 'AMR'];
+const KEYS_WM_WING_L: readonly string[] = ['ML', 'AML'];
+const KEYS_WM_WING_R: readonly string[] = ['MR', 'AMR'];
+const KEYS_WM_WING_ANY: readonly string[] = ['ML', 'MR', 'AML', 'AMR'];
 const KEYS_ST: readonly string[] = ['ST', 'STC', 'CF'];
 
 interface PositionGroupRatingSpec {
@@ -401,12 +410,16 @@ function getPositionGroupRatingSpec(
   if (grp === 'DC' || grp.includes('CENTRE-BACK') || grp.includes('CENTER-BACK')) {
     return { keys: KEYS_DC, returnNullIfMissing: false };
   }
-  if (grp === 'DL/DR' || (grp.includes('FULL-BACK') && !grp.includes('WING-BACK'))) {
+  if (grp.includes('FULL-BACK') && grp.includes('WING-BACK')) {
+    const keys = flank === 'L' ? KEYS_FB_WB_L : flank === 'R' ? KEYS_FB_WB_R : KEYS_FB_WB_ANY;
+    return { keys, returnNullIfMissing: false };
+  }
+  if (grp === 'DL/DR' || grp.includes('FULL-BACK')) {
     const keys = flank === 'L' ? KEYS_FB_L : flank === 'R' ? KEYS_FB_R : KEYS_FB_ANY;
     return { keys, returnNullIfMissing: false };
   }
   if (grp === 'WBL/WBR' || grp.includes('WING-BACK')) {
-    const keys = flank === 'L' ? KEYS_FB_L : flank === 'R' ? KEYS_FB_R : KEYS_WB_ANY;
+    const keys = flank === 'L' ? KEYS_WB_L : flank === 'R' ? KEYS_WB_R : KEYS_WB_ANY;
     return { keys, returnNullIfMissing: false };
   }
   if (grp === 'DM' || grp.includes('DEFENSIVE MIDFIELD')) {
@@ -415,7 +428,11 @@ function getPositionGroupRatingSpec(
   if (grp === 'MC' || grp === 'CM' || grp.includes('CENTRAL MIDFIELD')) {
     return { keys: KEYS_MC, returnNullIfMissing: false };
   }
-  if (grp === 'ML/MR' || (grp.includes('WIDE MIDFIELD') && !grp.includes('WINGER'))) {
+  if (grp.includes('WIDE MIDFIELD') && (grp.includes('WINGER') || grp.includes('WIDE ATTACK'))) {
+    const keys = flank === 'L' ? KEYS_WM_WING_L : flank === 'R' ? KEYS_WM_WING_R : KEYS_WM_WING_ANY;
+    return { keys, returnNullIfMissing: false };
+  }
+  if (grp === 'ML/MR' || grp.includes('WIDE MIDFIELD')) {
     const keys = flank === 'L' ? KEYS_WM_L : flank === 'R' ? KEYS_WM_R : KEYS_WM_ANY;
     return { keys, returnNullIfMissing: false };
   }
@@ -435,38 +452,7 @@ function getPositionGroupRatingSpec(
 export function indexPositionRatingsUpper(
   ratings: Record<string, number> | null | undefined,
 ): ReadonlyMap<string, number> | null {
-  if (!ratings) return null;
-  let upperMap: Map<string, number> | null = null;
-  let hasLowBeforePopulated = false;
-  for (const k in ratings) {
-    if (!Object.prototype.hasOwnProperty.call(ratings, k)) continue;
-    const v = ratings[k];
-    if (typeof v !== 'number' || !Number.isFinite(v)) continue;
-    if (upperMap === null) {
-      if (v > 1) {
-        upperMap = new Map<string, number>();
-        upperMap.set(k.toUpperCase(), v);
-      } else {
-        hasLowBeforePopulated = true;
-      }
-    } else {
-      upperMap.set(k.toUpperCase(), v);
-    }
-  }
-  if (upperMap === null) return null;
-  if (hasLowBeforePopulated) {
-    for (const k in ratings) {
-      if (!Object.prototype.hasOwnProperty.call(ratings, k)) continue;
-      const v = ratings[k];
-      if (typeof v === 'number' && Number.isFinite(v) && v <= 1) {
-        const upperKey = k.toUpperCase();
-        if (!upperMap.has(upperKey)) {
-          upperMap.set(upperKey, v);
-        }
-      }
-    }
-  }
-  return upperMap;
+  return normalizePositionRatingsMap(ratings);
 }
 
 function getCombinedPlayerPositionCodes(
@@ -495,13 +481,14 @@ export function doesPlayerMatchRolePositionGroup(
   if (grp === 'DC' || grp.includes('CENTRE-BACK') || grp.includes('CENTER-BACK')) {
     return codes.has('DC');
   }
-  if (
-    grp === 'DL/DR' ||
-    grp === 'WBL/WBR' ||
-    grp.includes('FULL-BACK') ||
-    grp.includes('WING-BACK')
-  ) {
+  if (grp.includes('FULL-BACK') && grp.includes('WING-BACK')) {
     return codes.has('DL') || codes.has('DR') || codes.has('WBL') || codes.has('WBR');
+  }
+  if (grp === 'DL/DR' || grp.includes('FULL-BACK')) {
+    return codes.has('DL') || codes.has('DR');
+  }
+  if (grp === 'WBL/WBR' || grp.includes('WING-BACK')) {
+    return codes.has('WBL') || codes.has('WBR');
   }
   if (grp === 'DM' || grp.includes('DEFENSIVE MIDFIELD')) {
     return codes.has('DM');
@@ -509,17 +496,17 @@ export function doesPlayerMatchRolePositionGroup(
   if (grp === 'MC' || grp === 'CM' || grp.includes('CENTRAL MIDFIELD')) {
     return codes.has('MC');
   }
-  if (
-    grp === 'ML/MR' ||
-    grp === 'AML/AMR' ||
-    grp.includes('WIDE MIDFIELD') ||
-    grp.includes('WINGER') ||
-    grp.includes('WIDE ATTACK')
-  ) {
+  if (grp.includes('WIDE MIDFIELD') && (grp.includes('WINGER') || grp.includes('WIDE ATTACK'))) {
     return codes.has('ML') || codes.has('MR') || codes.has('AML') || codes.has('AMR');
+  }
+  if (grp === 'ML/MR' || grp.includes('WIDE MIDFIELD')) {
+    return codes.has('ML') || codes.has('MR');
   }
   if (grp === 'AMC' || grp === 'AM' || grp.includes('ATTACKING MIDFIELD')) {
     return codes.has('AMC');
+  }
+  if (grp === 'AML/AMR' || grp.includes('WINGER') || grp.includes('WIDE ATTACK')) {
+    return codes.has('AML') || codes.has('AMR');
   }
   if (grp === 'ST' || grp === 'STC' || grp.includes('STRIKER') || grp.includes('FORWARD')) {
     return codes.has('ST');
@@ -533,48 +520,19 @@ export function getRolePositionFamiliarity(
   flank?: 'L' | 'C' | 'R',
   indexedRatings?: ReadonlyMap<string, number> | null,
 ): number | null {
-  if (indexedRatings !== undefined) {
-    if (indexedRatings === null || indexedRatings.size === 0) return null;
-    const { keys, returnNullIfMissing } = getPositionGroupRatingSpec(positionGroup, flank);
-    let best: number | null = null;
-    for (let i = 0; i < keys.length; i++) {
-      const val = indexedRatings.get(keys[i]);
-      if (typeof val === 'number' && (best === null || val > best)) {
-        best = val;
-      }
-    }
-    if (returnNullIfMissing && best === null) return null;
-    return best ?? 1;
-  }
-
-  const ratings = player.positionRatings;
-  if (!ratings) return null;
-
+  const resolvedRatings =
+    indexedRatings !== undefined
+      ? indexedRatings
+      : indexPositionRatingsUpper(player.positionRatings);
+  if (resolvedRatings === null || resolvedRatings.size === 0) return null;
   const { keys, returnNullIfMissing } = getPositionGroupRatingSpec(positionGroup, flank);
-  let hasPopulated = false;
   let best: number | null = null;
-
-  for (const k in ratings) {
-    if (!Object.prototype.hasOwnProperty.call(ratings, k)) continue;
-    const v = ratings[k];
-    if (typeof v !== 'number' || !Number.isFinite(v)) continue;
-    if (v > 1) {
-      hasPopulated = true;
-    }
-    if (keys.length > 0) {
-      const upperK = k.toUpperCase();
-      for (let i = 0; i < keys.length; i++) {
-        if (keys[i] === upperK) {
-          if (best === null || v > best) {
-            best = v;
-          }
-          break;
-        }
-      }
+  for (let i = 0; i < keys.length; i++) {
+    const val = resolvedRatings.get(keys[i]);
+    if (typeof val === 'number' && (best === null || val > best)) {
+      best = val;
     }
   }
-
-  if (!hasPopulated) return null;
   // If an older cached save omitted ST/STC from positionRatings altogether, fall back
   // to the player's position text instead of erroneously scoring strikers as 1/20.
   if (returnNullIfMissing && best === null) return null;
