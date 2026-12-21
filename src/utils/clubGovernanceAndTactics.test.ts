@@ -489,3 +489,67 @@ test('R615: buildLastMatchTacticBlueprint skips unencoded 0 stamina warnings, st
     `Expected natural D (L) (${naturalSingle.tacticalEffectivenessScore}) > mismatched ST (C) (${mismatchedSingle.tacticalEffectivenessScore})`,
   );
 });
+
+test('R664: buildClubGovernanceState excludes trialist players from playerPromiseAudits', () => {
+  const decoded = {
+    meta: { clubName: 'KVV Zelzate', managerName: 'Bobby Dean', gameDateDmy: '15/11/2027' },
+    playedMatches: Array.from({ length: 10 }, (_, idx) => ({
+      dateIso: `2027-09-${String(idx + 1).padStart(2, '0')}`,
+      dateDmy: `${String(idx + 1).padStart(2, '0')}/09/2027`,
+      competition: 'League',
+      opponent: `Opp ${idx + 1}`,
+      venue: 'H' as const,
+      result: 'W' as const,
+      score: '2-0',
+    })),
+    leagueStanding: { played: 10, position: 1, points: 30, totalTeams: 16, rows: [] },
+    boardObjectives: [],
+    promises: [],
+    finances: null,
+  } as unknown as DecodedFmSavePayload;
+
+  const players: PlayerRecord[] = [
+    makePlayer({
+      id: 'trial-star',
+      uid: 401,
+      name: 'Trialist With Stale Promise',
+      position: 'ST (C)',
+      onTrial: true,
+      minutes: 0,
+      contractDetails: {
+        promisedPlayingTime: 'Star Player',
+        releaseClauses: [],
+        optionalExtensionYears: 0,
+        bonuses: {},
+        loanWageContributionPct: null,
+      },
+    }),
+    makePlayer({
+      id: 'perm-star',
+      uid: 402,
+      name: 'Permanent Star',
+      position: 'ST (C)',
+      onTrial: false,
+      minutes: 90,
+      contractDetails: {
+        promisedPlayingTime: 'Star Player',
+        releaseClauses: [],
+        optionalExtensionYears: 0,
+        bonuses: {},
+        loanWageContributionPct: null,
+      },
+    }),
+  ];
+
+  const gov = buildClubGovernanceState(decoded, players, createSeedFm27BinaryDictionary());
+  assert.equal(
+    gov.playerPromiseAudits.some((a) => a.playerId === 'trial-star'),
+    false,
+    'Trialist must never appear in playerPromiseAudits',
+  );
+  assert.equal(
+    gov.playerPromiseAudits.some((a) => a.playerId === 'perm-star' && a.status === 'breached'),
+    true,
+    'Permanent player promise audit must remain active',
+  );
+});

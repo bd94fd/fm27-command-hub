@@ -4559,7 +4559,7 @@ test('R588: assemblePriorityBudgetedContext exercises all six compaction steps a
       },
     },
     {
-      name: 'Step 4: P0 renderToFit dynamically resizes to fit budget',
+      name: 'Step 5 + Step 6: P1 drops before P0 renderToFit dynamically resizes to fit budget (R664)',
       maxChars: 70,
       blocks: [
         { id: 'p0-static', tier: 'P0', fullText: 'P0-STATIC' },
@@ -4569,12 +4569,12 @@ test('R588: assemblePriorityBudgetedContext exercises all six compaction steps a
           fullText: 'P0-DYN-' + 'G'.repeat(120),
           renderToFit: (avail) => `P0-FIT(${avail})`,
         },
-        { id: 'p1-keep', tier: 'P1', fullText: 'P1-KEEP' },
+        { id: 'p1-drop', tier: 'P1', fullText: 'P1-DROP' },
       ],
       verify: (out) => {
         assert.ok(out.includes('P0-STATIC'));
         assert.match(out, /P0-FIT\(\d+\)/);
-        assert.ok(out.includes('P1-KEEP'));
+        assert.ok(!out.includes('P1-DROP'));
         assert.ok(out.length <= 70);
       },
     },
@@ -5382,4 +5382,231 @@ test('R661: scrubRawCaPaTokens and detectRawCaPaTokens preserve decimal star rat
       `Expected detectRawCaPaTokens to match "${leakyToken}", got ${JSON.stringify(detected)}`,
     );
   }
+});
+
+test('R664: assemblePriorityBudgetedContext compacts P0 details and drops P1 blocks before shrinking dynamic P0 squad_profiles', () => {
+  const squadFull = `=== SQUAD PROFILES ===\n${Array.from({ length: 12 }, (_, i) => `Player ${i + 1} | ST | 10/900m 5G(4.50xG)`).join('\n')}`;
+  const p0OptionalFull = `=== P0 OPTIONAL ===\n${'D'.repeat(220)}`;
+  const p0OptionalCompact = '=== P0 OPTIONAL ===\nCompact';
+  const p1Block = `=== P1 SECONDARY ===\n${'S'.repeat(260)}`;
+
+  // Budget fits squadFull + p0OptionalCompact (no P1), so P0 compacts and P1 drops without shrinking squadFull
+  const maxChars = squadFull.length + 2 + p0OptionalCompact.length + 10;
+  let refitCalled = false;
+  const out = assemblePriorityBudgetedContext(
+    [
+      {
+        id: 'squad_profiles',
+        tier: 'P0',
+        fullText: squadFull,
+        renderToFit: (avail) => {
+          refitCalled = true;
+          return squadFull.slice(0, avail);
+        },
+      },
+      {
+        id: 'p0_opt',
+        tier: 'P0',
+        fullText: p0OptionalFull,
+        compactText: p0OptionalCompact,
+      },
+      {
+        id: 'p1_sec',
+        tier: 'P1',
+        fullText: p1Block,
+      },
+    ],
+    maxChars,
+  );
+
+  assert.ok(out.length <= maxChars);
+  assert.equal(refitCalled, false, 'refitDynamicP0 must not run when P0 compact + P1 drop suffice');
+  assert.ok(out.includes(squadFull), 'P0 squad_profiles must stay intact');
+  assert.ok(out.includes(p0OptionalCompact), 'P0 optional detail must compact first');
+  assert.ok(!out.includes('=== P1 SECONDARY ==='), 'P1 block must drop before shrinking P0');
+});
+
+test('R664: buildLiveTacticalAnalystContext omits missing/zero job budgets, invalid divisionBenchmarks, and fabricated xG/xA/undefined stats while preserving R470', () => {
+  const originalLocalStorage = (globalThis as Record<string, unknown>).localStorage;
+  let clubDnaReadCount = 0;
+  (globalThis as Record<string, unknown>).localStorage = {
+    getItem(key: string) {
+      if (key.includes('club_dna')) clubDnaReadCount += 1;
+      return null;
+    },
+    setItem() {},
+    removeItem() {},
+    clear() {},
+    key() {
+      return null;
+    },
+    length: 0,
+  };
+
+  try {
+    const surplusMissingStats = {
+      id: 'surp-1',
+      name: 'Surplus Missing',
+      position: 'ST (C)',
+      age: 28,
+      ability: 2.5,
+      potential: 2.5,
+      status: 'Surplus',
+      wagePw: 1500,
+      expires: '30/06/2028',
+      ipRole: 'Poacher',
+      oopRole: 'Centre Forward',
+      apps: '5',
+      minutes: undefined as unknown as number,
+      goals: undefined as unknown as number,
+      assists: undefined as unknown as number,
+      xG: undefined as unknown as number,
+      xA: undefined as unknown as number,
+      rating: 0,
+      attributes: { pace: 12, finishing: 11 },
+    } as unknown as PlayerRecord;
+
+    const ctx = buildLiveTacticalAnalystContext({
+      clubName: 'KVV Zelzate',
+      managerName: 'Bobby Dean',
+      saveDate: '15/10/2027',
+      nextFixture: 'KVK Tienen (H)',
+      leagueStandingSub: '1st · 1 pts',
+      wageSpend: '£12,000/wk',
+      balance: '£400K',
+      players: [surplusMissingStats],
+      matches: [],
+      hydratedFmSave: {
+        divisionBenchmarks: {
+          competitionName: 'League',
+          clubCount: undefined as unknown as number,
+          byPositionGroup: {
+            GK: { sampleSize: 10, medianWeeklyWage: Number.NaN },
+            DEF: { sampleSize: 10, medianWeeklyWage: 0 },
+            MID: { sampleSize: 10, medianWeeklyWage: 950 },
+          },
+        },
+        decodedPayload: {
+          meta: { clubName: 'KVV Zelzate', managerName: 'Bobby Dean', gameDateDmy: '15/10/2027' },
+          jobVacancies: [
+            {
+              club: 'Zero Budget FC',
+              role: 'Manager',
+              roleCode: 16,
+              teamSlot: 0,
+              verifiedOpenManager: true,
+              transferBudget: 0,
+            },
+            {
+              club: 'NaN Budget FC',
+              role: 'Manager',
+              roleCode: 16,
+              teamSlot: 0,
+              verifiedOpenManager: true,
+              transferBudget: Number.NaN,
+            },
+          ],
+        },
+      } as never,
+    });
+
+    assert.equal(clubDnaReadCount, 0, 'R470: must not read Club DNA localStorage without targets');
+    assert.equal(ctx.includes('£0.0M'), false, 'Must not emit £0.0M for zero/missing job budgets');
+    assert.equal(ctx.includes('£NaN/wk'), false, 'Must not emit £NaN/wk in division benchmarks');
+    assert.equal(ctx.includes('undefined clubs'), false, 'Must not emit undefined clubs');
+    assert.ok(ctx.includes('Division Benchmarks: MID £950/wk'));
+    assert.equal(ctx.includes('0.00xG'), false, 'Must not fabricate 0.00xG for missing xG');
+    assert.equal(ctx.includes('0.00xA'), false, 'Must not fabricate 0.00xA for missing xA');
+    assert.equal(ctx.includes('undefined'), false, 'Must not interpolate literal undefined');
+    assert.ok(ctx.includes('--xG'));
+    assert.ok(ctx.includes('--xA'));
+  } finally {
+    (globalThis as Record<string, unknown>).localStorage = originalLocalStorage;
+  }
+});
+
+test('R664: diagnoseTacticalAnalystPayload uses boundary-anchored standing checks and counts non-trialist active players for War Room XI', async () => {
+  const { diagnoseTacticalAnalystPayload } = await import('./analystPayload.ts');
+
+  const activeSquad: PlayerRecord[] = Array.from({ length: 8 }, (_, idx) => ({
+    ...samplePlayers[0],
+    id: `act-${idx}`,
+    number: idx + 1,
+    name: `Active Player ${idx + 1}`,
+    position: idx === 0 ? 'GK' : 'M (C)',
+    age: 23,
+    ability: 3.0,
+    potential: 3.5,
+    status: 'Starter',
+    wagePw: 1000,
+    expires: '30/06/2029',
+    ipRole: idx === 0 ? 'Goalkeeper' : 'Central Midfielder',
+    oopRole: idx === 0 ? 'Goalkeeper' : 'Central Midfielder',
+    apps: '5',
+    minutes: 450,
+    goals: 1,
+    assists: 1,
+    xG: 0.8,
+    xA: 0.6,
+    rating: 7.0,
+    attributes: {
+      ...samplePlayers[0].attributes,
+      pace: 13,
+      passing: 13,
+      stamina: 14,
+      decisions: 13,
+      workRate: 13,
+    },
+  }));
+  const trialists: PlayerRecord[] = Array.from({ length: 5 }, (_, idx) => ({
+    ...activeSquad[1],
+    id: `tri-${idx}`,
+    name: `Trialist ${idx + 1}`,
+    onTrial: true,
+  }));
+
+  // 1. Standing verification rejects #12 for #1 and 21pts for 1pts
+  const mismatchReport = diagnoseTacticalAnalystPayload(
+    {
+      clubName: 'KVV Zelzate',
+      managerName: 'Bobby Dean',
+      saveDate: '15/10/2027',
+      nextFixture: 'KVK Tienen (H)',
+      leagueStandingSub: '#12 · 21pts',
+      wageSpend: '£12,000/wk',
+      balance: '£400K',
+      players: [...activeSquad, ...trialists],
+      matches: [],
+      hydratedFmSave: {
+        leagueRecordLabel: '#12 (21pts)',
+        decodedPayload: {
+          meta: { clubName: 'KVV Zelzate', managerName: 'Bobby Dean', gameDateDmy: '15/10/2027' },
+          leagueStanding: {
+            competitionName: 'League',
+            position: 1,
+            points: 1,
+            played: 1,
+            totalTeams: 16,
+            rows: [],
+          },
+        },
+      } as never,
+    },
+    {
+      liveAppContextOverride:
+        '=== LIVE CLUB SNAPSHOT ===\nStanding: #12 · 21pts\nNext: KVK Tienen (H)\n\n=== WAR ROOM COMPUTED 4-3-3 DM WIDE STARTING XI ===\nAvgFit: 75%\nGK:Active Player 1(75%) | DCR:Active Player 2(75%) | DCL:Active Player 3(75%) | DR:Active Player 4(75%) | DL:Active Player 5(75%) | DM:Active Player 6(75%) | MCR:Active Player 7(75%) | MCL:Active Player 8(75%) | AMR:OPEN(0%) | AML:OPEN(0%) | ST:OPEN(0%)',
+    },
+  );
+  assert.equal(
+    mismatchReport.requiredData.clubStanding.ok,
+    false,
+    'Must reject #12 for #1 and 21pts for 1pts',
+  );
+  // 2. 8 active players + 5 trialists (13 total) with 8 filled War Room XI slots must NOT warn
+  assert.equal(mismatchReport.requiredData.squadRoleFits.ok, true);
+  assert.equal(
+    mismatchReport.warnings.some((w) => w.includes('War Room XI role-fit slots')),
+    false,
+    'Trialists must not trigger false War Room XI slot warnings',
+  );
 });

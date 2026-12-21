@@ -15,6 +15,7 @@ import { isPlaceholderValue } from './squadViewHelpers';
 import { loadFm27BinaryDictionary } from './fm27BinaryDictionary';
 import { buildClubGovernanceState } from './clubGovernanceAndTactics';
 import { detectRawCaPaTokens } from './caPaPrivacy';
+import { isActiveClubPlayer } from './loanSemantics';
 
 /**
  * Mirrors server/config.ts MAX_CONTEXT_CHARS so client-side diagnostics catch
@@ -255,13 +256,19 @@ export function diagnoseTacticalAnalystPayload(
     standingValue !== '--' &&
     standingValue !== '-- · --' &&
     !standingValue!.startsWith('0GP (0W-0D-0L, 0Pts) · --');
+  const posPattern =
+    typeof decodedStanding?.position === 'number' && Number.isFinite(decodedStanding.position)
+      ? new RegExp(`#${decodedStanding.position}(?!\\d)`)
+      : null;
+  const ptsPattern =
+    typeof decodedStanding?.points === 'number' && Number.isFinite(decodedStanding.points)
+      ? new RegExp(`(?<!\\d)${decodedStanding.points}\\s*pts\\b`, 'i')
+      : null;
   const standingMatchesDecoded =
     !decodedStanding ||
     !standingValue ||
-    standingValue.includes(`#${decodedStanding.position}`) ||
-    standingValue.includes(`${decodedStanding.points}pts`) ||
-    standingValue.includes(`${decodedStanding.points}Pts`) ||
-    standingValue.includes(`${decodedStanding.points} pts`);
+    Boolean(posPattern?.test(standingValue)) ||
+    Boolean(ptsPattern?.test(standingValue));
   const standingOk =
     Boolean(standingValue) && (standingMeaningful || !hasDecodedFmSave) && standingMatchesDecoded;
   if (hasDecodedFmSave && !standingOk) {
@@ -367,17 +374,18 @@ export function diagnoseTacticalAnalystPayload(
     state.hydratedFmSave?.lastMatchTactic ||
     state.liveLastMatchTactic,
   );
+  const activeClubPlayerCount = state.players.filter((p) => isActiveClubPlayer(p)).length;
   const squadRoleFitsOk =
-    state.players.length === 0 ||
+    activeClubPlayerCount === 0 ||
     (warRoomSectionPresent &&
-      warRoomFilledSlots >= Math.min(11, state.players.length) &&
+      warRoomFilledSlots >= Math.min(11, activeClubPlayerCount) &&
       (!expectedTacticInSave || lastTacticSectionPresent));
-  if (state.players.length > 0 && !warRoomSectionPresent) {
+  if (activeClubPlayerCount > 0 && !warRoomSectionPresent) {
     warnings.push('WAR ROOM COMPUTED DUAL-PHASE XI section is missing from liveAppContext.');
   }
-  if (state.players.length >= 11 && warRoomFilledSlots < 11) {
+  if (activeClubPlayerCount >= 11 && warRoomFilledSlots < 11) {
     warnings.push(
-      `Only ${warRoomFilledSlots}/11 War Room XI role-fit slots were filled despite ${state.players.length} squad players.`,
+      `Only ${warRoomFilledSlots}/11 War Room XI role-fit slots were filled despite ${activeClubPlayerCount} squad players.`,
     );
   }
   if (expectedTacticInSave && !lastTacticSectionPresent) {

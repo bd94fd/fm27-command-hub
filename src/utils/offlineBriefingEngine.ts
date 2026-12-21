@@ -6,6 +6,7 @@ import type {
   RecruitmentTarget,
 } from '../types/fmSave';
 import {
+  applyCustomSlotOverrides,
   CustomSlotOverride,
   FormationPresetKey,
   isSuspensionActiveForCompetition,
@@ -78,7 +79,11 @@ import { selectActiveFirstTeamSolverPool } from './analystContextGuards';
 import { scrubRawCaPaTokens } from './caPaPrivacy';
 import { loadPersistedClubDnaWeights } from './clubDnaEngine';
 import { resolvePlayerContractMonthsLeft } from './contractExpiryHelper';
-import { canRenewPlayerContract } from './loanSemantics';
+import {
+  canRenewPlayerContract,
+  isIncomingLoanPlayer,
+  resolveClubWeeklyWageShare,
+} from './loanSemantics';
 
 export type OfflineBriefingIntent =
   | 'player_evaluation'
@@ -208,6 +213,7 @@ function matchNamedSquadPlayers(
   const normalizedPlayers: Array<readonly [PlayerRecord, string, string]> = [];
   const surnameCounts = new Map<string, number>();
   for (const player of players) {
+    if (typeof player?.name !== 'string') continue;
     const normName = normalizeSearchText(player.name).trim();
     if (!normName) continue;
     const tokens = normName.split(/\s+/);
@@ -275,10 +281,13 @@ const OPPONENT_SCOUTING_PATTERN =
   /\b((?:opponent|opposition)\s+(?:scout(?:ing|s|\s+report)?|absen(?:ce|ces)|injur(?:y|ies)|suspensions?|bans?)|next\s+(?:opponent|match|fixture|game)|who\s+(?:do|are)\s+we\s+play(?:ing)?|upcoming\s+(?:fixtures?|matches?|schedule)|fixture\s+(?:schedule|congestion|difficulty|list)|run[- ]?in|schedule\s+congestion)\b/;
 
 const CLUB_SPECIFIC_SAVE_QUERY_PATTERN =
-  /\b(my|our|we|us|i|me|right\s+now|this\s+week|current\s+(?:squad|team|club|balance|wages?|form|injur(?:y|ies))|next\s+(?:match|fixture|opponent|game)|\.fm\s+save|loaded\s+save|who\s+is\s+(?:injured|suspended|banned)|who\s+should\s+(?:start|play|take)|audit\s+(?:my|our|the)?\s*(?:squad|contracts?|staff|club))\b/i;
+  /\b(my|our|we|us|me|do\s+i\s+have|can\s+i\s+afford|should\s+i\s+(?:start|play|sell|renew|sign|buy|drop|bench|rotate|train|release|loan)|right\s+now|this\s+week|current\s+(?:squad|team|club|balance|wages?|form|injur(?:y|ies))|next\s+(?:match|fixture|opponent|game)|\.fm\s+save|loaded\s+save|who\s+is\s+(?:injured|suspended|banned)|who\s+should\s+(?:start|play|take)|audit\s+(?:my|our|the)?\s*(?:squad|contracts?|staff|club))\b/i;
 
 const EMPTY_SAVE_PLAYBOOK_MECHANICS_PATTERN =
   /\b(?:how\s+(?:does|do)|explain|what\s+(?:is|are)|guide|rules?|mechanics?|fm27|show\s+corner\s+routine\s+roles|routine\s+roles?|playbook|mentoring|scr|squad\s+cost\s+ratio|tactical\s+effectiveness|dual[- ]?phase|ip\/oop)\b/i;
+
+const EXPLICIT_SHORTLIST_AFFORDABILITY_PATTERN =
+  /\b(shortlist(?:ed|s)?|transfer\s*targets?|recruitment|scouted|free\s*agents?|loan\s*targets?|who\s+(?:should|can|could)\s+(?:i|we)\s+sign|bring\s+in|targets?\s+(?:on|in|for))\b/i;
 
 const POST_PLAYER_INTENT_RULES: ReadonlyArray<readonly [RegExp, OfflineBriefingIntent]> = [
   [
@@ -286,6 +295,10 @@ const POST_PLAYER_INTENT_RULES: ReadonlyArray<readonly [RegExp, OfflineBriefingI
     'tactics_and_xi',
   ],
   [OPPONENT_ABSENCE_PATTERN, 'fixture_run_in_and_opponent'],
+  [
+    /\b(playbook|bobby\s+dean|62m|75m|sub(?:stitution)?s?\s*(?:script|window)|double[- ]?gameweek[\s\S]*\bsub(?:stitution)?s?|patch\s*27|tactical\s+effectiveness|mentoring|counter(?:ing)?\s+(?:a\s+)?\d-\d-\d|explain\s+how\b|fm27\s+(?:rule|guide|mechanic|meta|attribute))\b/,
+    'playbook_guide',
+  ],
   [
     /\b(injur(?:y|ies|ed)|suspend(?:ed|s)?|suspensions?|ban(?:s|ned)?|availab(?:le|ility)|fitness|medical|fatigue|concussion|recovery|double[- ]?gw|rotat(?:e|ing|ion))\b/,
     'injuries_and_availability',
@@ -306,10 +319,6 @@ const POST_PLAYER_INTENT_RULES: ReadonlyArray<readonly [RegExp, OfflineBriefingI
   [
     /\b(financ(?:e|es|ial)|balance|wages?|budget|runway|burn\s+rate|scr|form|results?|standing|league\s+table|points|xg|record|board)\b/,
     'form_and_finances',
-  ],
-  [
-    /\b(playbook|bobby\s+dean|62m|75m|sub(?:stitution)?\s*(?:script|window)|patch\s*27|tactical\s+effectiveness|mentoring|counter(?:ing)?\s+(?:a\s+)?\d-\d-\d|explain\s+how\b|fm27\s+(?:rule|guide|mechanic|meta|attribute))\b/,
-    'playbook_guide',
   ],
   [
     /\b(tactics?|tactical|xi|formation|4-3-3|4-2-3-1|3-5-2|4-4-2|ip\/oop|dual[- ]?phase|roles?|weak\s*spots?|pitch|flank|midfield|defen[cs]e|strikers?|goalkeepers?|wing(?:ers?|backs?))\b/,
@@ -333,6 +342,11 @@ function classifyOfflineBriefingIntentWithMatches(
     return ['staff_review'];
   }
 
+  const isShortlist = detectShortlistQueryContext(q).isShortlistFocused;
+  if (isShortlist && EXPLICIT_SHORTLIST_AFFORDABILITY_PATTERN.test(q)) {
+    return ['shortlist_and_recruitment'];
+  }
+
   if (
     /\b(?:afford(?:able|ability)?|do\s+(?:i|we)\s+have\s+(?:the\s+)?(?:money|funds|budget|wage\s+room|headroom)\s+(?:to\s+sign|for\s+(?:(?:a|any|new)\s+)?signings?)|transfer\s+budget\s+for\s+(?:new\s+)?signings?)\b/.test(
       q,
@@ -342,7 +356,6 @@ function classifyOfflineBriefingIntentWithMatches(
   }
 
   const matchedSquadPlayers = matchNamedSquadPlayers(userQuery, players);
-  const isShortlist = detectShortlistQueryContext(q).isShortlistFocused;
   if (matchedSquadPlayers.length > 0 && !isShortlist) {
     return ['player_evaluation', matchedSquadPlayers];
   }
@@ -435,17 +448,20 @@ function resolveEffectiveOfflineIntent(
     return [directIntent, raw, directPlayers];
   }
 
+  let lastUserIdx = -1;
   for (let i = priorTurnsForHistory.length - 1; i >= 0; i -= 1) {
     const turn = priorTurnsForHistory[i];
     if (turn.role === 'user' && turn.userText?.trim()) {
+      lastUserIdx = i;
       const [priorIntent, priorPlayers] = classify(turn.userText);
       if (priorIntent !== 'full_briefing') {
         return [priorIntent, turn.userText.trim(), priorPlayers];
       }
+      break;
     }
   }
 
-  for (let i = priorTurnsForHistory.length - 1; i >= 0; i -= 1) {
+  for (let i = priorTurnsForHistory.length - 1; i > lastUserIdx; i -= 1) {
     const turn = priorTurnsForHistory[i];
     if (turn.role !== 'assistant') continue;
     const screenLower = (turn.screenDetected || '').toLowerCase();
@@ -466,6 +482,7 @@ function resolveEffectiveOfflineIntent(
         return [headingIntent, heading.trim(), headingPlayers];
       }
     }
+    break;
   }
 
   return [directIntent, raw];
@@ -747,27 +764,24 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
     // Match War Room & live Analyst: active First-Team pool with trialists excluded before
     // checking the 11-player threshold, and injured & next-match-banned excluded by solver.
     const solverPool = selectActiveFirstTeamSolverPool(input.players);
-    const bestXi = solveBestXi(solverPool, {
+    const activeSuspensions = getActiveSuspensions();
+    const solvedXi = solveBestXi(solverPool, {
       shape,
       customSlots: input.customSlots,
       excludeInjured: true,
       excludeSuspended: true,
-      activeSuspensions: getActiveSuspensions(),
+      activeSuspensions,
       nextCompetitionName,
     });
-    const effectiveStartingXi = bestXi.startingXI.map((slot) => {
-      const override = input.customSlots?.find((c) => c.slotId === slot.slotId);
-      if (!override?.playerId) return slot;
-      const manualPlayer = input.players.find((p) => p.id === override.playerId);
-      return manualPlayer
-        ? {
-            ...slot,
-            player: manualPlayer,
-            ipRole: override.ipRole || slot.ipRole,
-            oopRole: override.oopRole || slot.oopRole,
-          }
-        : slot;
+    const bestXi = applyCustomSlotOverrides(solvedXi, input.players, {
+      customSlots: input.customSlots,
+      excludeInjured: true,
+      excludeSuspended: true,
+      excludeTrialists: true,
+      activeSuspensions,
+      nextCompetitionName,
     });
+    const effectiveStartingXi = bestXi.startingXI;
     const weakSlots = effectiveStartingXi
       .filter((s) => !s.player || s.combinedFitPct < 60)
       .slice(0, 4);
@@ -882,7 +896,8 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
     const otherCompBanned: PlayerRecord[] = [];
     for (const p of input.players) {
       const u = typeof p.uid === 'number' ? banState.get(p.uid) : undefined;
-      const n = banState.get(p.name.toLowerCase());
+      const n =
+        typeof p.name === 'string' && p.name ? banState.get(p.name.toLowerCase()) : undefined;
       if (u === true || n === true) nextMatchBanned.push(p);
       else if (u === false || n === false) otherCompBanned.push(p);
     }
@@ -1103,6 +1118,27 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
           if (matchedPlayers.length > 1) {
             lines.push(`#### ${player.name} (${player.position}, Age ${ageLabel})`);
           }
+          const clubWageShare = resolveClubWeeklyWageShare(player);
+          const contractStatusLine =
+            player.onTrial === true
+              ? '- **Contract Status:** On Trial (no permanent club contract or wage)'
+              : isIncomingLoanPlayer(player)
+                ? (() => {
+                    const loanWageLabel =
+                      clubWageShare !== null
+                        ? clubWageShare === 0
+                          ? `${currencySymbol}0/wk`
+                          : formatCompactWeeklyWage(clubWageShare, currencySymbol)
+                        : 'Unlisted';
+                    const loanEndLabel =
+                      player.loanDetails?.loanEnd?.trim() || player.expires || MISSING_VALUE;
+                    const loanExpiryText =
+                      resolvedMonthsLeft !== null
+                        ? `${loanEndLabel} (${resolvedMonthsLeft}m left)`
+                        : loanEndLabel;
+                    return `- **Contract Status:** Incoming Loan · Club Wage Share ${loanWageLabel} · Loan Ends ${loanExpiryText}`;
+                  })()
+                : `- **Contract Status:** Wage ${clubWageShare !== null && clubWageShare > 0 ? formatCompactWeeklyWage(clubWageShare, currencySymbol) : 'Unlisted'} · Expires ${resolvedMonthsLeft !== null ? `${player.expires || MISSING_VALUE} (${resolvedMonthsLeft}m left)` : player.expires || MISSING_VALUE}`;
           lines.push(
             `- **Star Ratings & Role Profile:** Current ${formatStarRating(player.ability)} / Potential ${formatStarRating(player.potential)} · Status: ${player.status}${player.isCaptain ? ' · Club Captain' : player.isViceCaptain ? ' · Vice-Captain' : ''} · Active Roles: ${player.ipRole} (IP) / ${player.oopRole} (OOP)`,
             `- **Positional Familiarity:** ${
@@ -1111,7 +1147,7 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
                 : `${player.position}${player.secondaryPositions?.length ? ` (secondary: ${player.secondaryPositions.join(', ')})` : ''}`
             }`,
             `- **Season Production:** Apps ${player.apps || '0'} (${minutesLabel} mins) · Goals ${goalsLabel} vs ${xgLabel} xG (${finishingDeltaLabel}) · Assists ${assistsLabel} vs ${xaLabel} xA · Avg Rating ${ratingLabel}`,
-            `- **Contract Status:** Wage ${isFiniteNum(player.wagePw) && player.wagePw > 0 ? formatCompactWeeklyWage(player.wagePw, currencySymbol) : 'Unlisted'} · Expires ${resolvedMonthsLeft !== null ? `${player.expires || MISSING_VALUE} (${resolvedMonthsLeft}m left)` : player.expires || MISSING_VALUE}`,
+            contractStatusLine,
           );
           if (advice) {
             lines.push(
@@ -1514,10 +1550,12 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
       if (nextOpponentScout) {
         const {
           clubName: scoutClub,
-          last5Results,
-          absences,
+          last5Results: rawLast5Results,
+          absences: rawAbsences,
           outfieldAttributes,
         } = nextOpponentScout;
+        const last5Results = Array.isArray(rawLast5Results) ? rawLast5Results : [];
+        const absences = Array.isArray(rawAbsences) ? rawAbsences : [];
         if (last5Results.length > 0) {
           const countRes = (res: 'W' | 'D' | 'L') =>
             last5Results.filter((r) => r.result === res).length;

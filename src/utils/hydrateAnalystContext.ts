@@ -135,9 +135,19 @@ export function buildAnalystSaveContext({
     explicitCurrencySymbol ??
     resolveCurrencySymbol(balanceLabel, wageComplianceLabel) ??
     DEFAULT_CURRENCY_SYMBOL;
-  const nextFixtureCompetition = decoded.upcomingFixtures[0]?.competition || null;
+  const upcomingFixtures = Array.isArray(decoded.upcomingFixtures) ? decoded.upcomingFixtures : [];
+  const playedMatches = Array.isArray(decoded.playedMatches) ? decoded.playedMatches : [];
+  const activeInjuries = Array.isArray(decoded.activeInjuries) ? decoded.activeInjuries : [];
+  const mentoring = Array.isArray(decoded.mentoring) ? decoded.mentoring : [];
+  const decodedPlayers = Array.isArray(decoded.players) ? decoded.players : [];
+  const meta = decoded.meta ?? ({} as Partial<DecodedFmSavePayload['meta']>);
+  const safeSuspensions = Array.isArray(activeSuspensionsList) ? activeSuspensionsList : [];
+  const safeChangedPlayers = Array.isArray(changedPlayers) ? changedPlayers : [];
+  const safeRemovedPlayers = Array.isArray(removedPlayers) ? removedPlayers : [];
+  const safeRecruitmentTargets = Array.isArray(recruitmentTargets) ? recruitmentTargets : [];
+  const nextFixtureCompetition = upcomingFixtures[0]?.competition || null;
 
-  const playedLines = decoded.playedMatches
+  const playedLines = playedMatches
     .map((m) => {
       const outcomeSuffix = formatAnalystMatchOutcomeSuffix({
         competition: m.competition,
@@ -158,7 +168,7 @@ export function buildAnalystSaveContext({
     })
     .join('\n');
 
-  const upcomingLines = decoded.upcomingFixtures
+  const upcomingLines = upcomingFixtures
     .map(
       (f) =>
         `- ${f.dateDmy || f.dateIso}: [${f.competition}] vs ${f.opponent} (${f.venue === 'H' ? 'Home' : 'Away'})`,
@@ -166,8 +176,8 @@ export function buildAnalystSaveContext({
     .join('\n');
 
   const injuryLines =
-    decoded.activeInjuries.length > 0
-      ? decoded.activeInjuries
+    activeInjuries.length > 0
+      ? activeInjuries
           .map(
             (i) =>
               `- ${i.playerName || 'Player'}: ${i.typeName} (${i.severity || i.kind}, ${
@@ -178,8 +188,8 @@ export function buildAnalystSaveContext({
       : '- No active injuries reported in save.';
 
   const suspensionLines =
-    activeSuspensionsList.length > 0
-      ? activeSuspensionsList
+    safeSuspensions.length > 0
+      ? safeSuspensions
           .map((b) => {
             const blocksNext = isSuspensionActiveForCompetition(b, nextFixtureCompetition);
             return blocksNext
@@ -190,13 +200,15 @@ export function buildAnalystSaveContext({
       : '- No active disciplinary suspensions.';
 
   const mentoringLines =
-    decoded.mentoring.length > 0
-      ? decoded.mentoring.map((m) => `- ${m.label}: ${m.members.join(', ')}`).join('\n')
+    mentoring.length > 0
+      ? mentoring
+          .map((m) => `- ${m.label}: ${(Array.isArray(m.members) ? m.members : []).join(', ')}`)
+          .join('\n')
       : '- No mentoring groups returned by reader.';
 
   const diffLines =
-    changedPlayers.length > 0
-      ? changedPlayers
+    safeChangedPlayers.length > 0
+      ? safeChangedPlayers
           .slice(0, 20)
           .map((c) => `- ${c.name}: ${c.changes.join(', ')}`)
           .join('\n')
@@ -302,8 +314,8 @@ export function buildAnalystSaveContext({
       : '';
 
   const targetsSummary =
-    recruitmentTargets.length > 0
-      ? `\n=== MANAGER'S IN-GAME FM27 SHORTLIST (${recruitmentTargets.length} PLAYERS) ===\n${recruitmentTargets
+    safeRecruitmentTargets.length > 0
+      ? `\n=== MANAGER'S IN-GAME FM27 SHORTLIST (${safeRecruitmentTargets.length} PLAYERS) ===\n${safeRecruitmentTargets
           .slice(0, 12)
           .map((t) => {
             const expiresTrimmed = typeof t.expires === 'string' ? t.expires.trim() : '';
@@ -345,7 +357,7 @@ export function buildAnalystSaveContext({
   // Contract clauses are not part of the canonical squad profile line, so they travel here — only
   // for players that actually carry one, which keeps this a clause appendix rather than a second
   // squad table.
-  const contractClauseLines = decoded.players
+  const contractClauseLines = decodedPlayers
     .map((p) => {
       const cd = p.contractDetails;
       if (!cd) return null;
@@ -369,10 +381,10 @@ export function buildAnalystSaveContext({
       ? `=== CONTRACT CLAUSES IN SAVE (${contractClauseLines.length} PLAYERS) ===\n${contractClauseLines.join('\n')}\n\n`
       : '';
 
-  const usedFastSync = Boolean(decoded.fastSync ?? decoded.meta?.fastSync ?? false);
+  const usedFastSync = Boolean(decoded.fastSync ?? meta.fastSync ?? false);
 
   const matchPrepSummary = formatMatchPrepContextForAnalyst({
-    upcomingFixtures: decoded.upcomingFixtures,
+    upcomingFixtures,
     leagueStanding: decoded.leagueStanding ?? null,
     nextOpponentScout: decoded.nextOpponentScout ?? null,
     managedXiPlayers: null,
@@ -382,10 +394,10 @@ export function buildAnalystSaveContext({
 
   const dataQualityBlock = formatSaveDataQualityForAnalyst(buildSaveDataQualityReport(decoded));
 
-  return scrubRawCaPaTokens(`[LIVE FULL .FM SAVE DECODED VIA FMSAVE ${decoded.meta.fmsaveVersion} — PASS 0 & PASS 1 TIER-1 REAL IN-GAME DATA${usedFastSync ? ' · FAST SYNC MODE' : ''}]
-Game: ${decoded.meta.game} (Build ${decoded.meta.build}) | Save: ${decoded.meta.saveName}
+  return scrubRawCaPaTokens(`[LIVE FULL .FM SAVE DECODED VIA FMSAVE ${meta.fmsaveVersion || 'unknown'} — PASS 0 & PASS 1 TIER-1 REAL IN-GAME DATA${usedFastSync ? ' · FAST SYNC MODE' : ''}]
+Game: ${meta.game || 'FM27'} (Build ${meta.build || '--'}) | Save: ${meta.saveName || 'Unknown Save'}
 EXACT CURRENT IN-GAME DATE: ${saveDateLabel}
-Managed Club: ${decoded.meta.clubName} (Manager: ${decoded.meta.managerName})
+Managed Club: ${meta.clubName || 'Managed Club'} (Manager: ${meta.managerName || 'Human Manager'})
 ${leagueStandingLabel ? `Live League Standing${leagueCompetitionName ? ` (${leagueCompetitionName})` : ''}: ${leagueStandingLabel}` : ''}
 ${decoded.leagueStanding?.nextOpponentStanding ? `Next Opponent Table Standing: ${decoded.leagueStanding.nextOpponentStanding.clubName} (#${decoded.leagueStanding.nextOpponentStanding.position}, ${decoded.leagueStanding.nextOpponentStanding.points} Pts, ${decoded.leagueStanding.nextOpponentStanding.goalDiff >= 0 ? '+' : ''}${decoded.leagueStanding.nextOpponentStanding.goalDiff} GD)` : ''}
 ${wageComplianceLabel ? `Live Finances: Balance ${balanceLabel} | Wages ${wageComplianceLabel}` : balanceLabel ? `Live Balance: ${balanceLabel}` : ''}
@@ -395,7 +407,7 @@ ${sponsorshipLine}
 ${rulesLine}
 ${vacanciesLine}
 ${dataQualityBlock}
-=== DIFFS AUTO-APPLIED TO SQUAD DATABASE (${changedPlayers.length} PLAYERS UPDATED, ${removedPlayers.length} REMOVED, ${newlyAddedCount} NEW MATCHES LOGGED) ===
+=== DIFFS AUTO-APPLIED TO SQUAD DATABASE (${safeChangedPlayers.length} PLAYERS UPDATED, ${safeRemovedPlayers.length} REMOVED, ${newlyAddedCount} NEW MATCHES LOGGED) ===
 ${diffLines}
 
 === RECENT PLAYED MATCHES (NEWEST FIRST) ===
@@ -428,5 +440,5 @@ ANALYST MISSION FOR THIS .FM SAVE DROP:
    - Exact Starting XI + Bench + substitution plan for the very next fixture (${nextFixtureLabel || 'next scheduled match'}), obeying the manager's active playbook and club rules (grounded in the decoded Dual-Phase IP/OOP tactic and rest-defence balance; ${FM27_GUIDANCE_REGISTRY.doubleGameweekRotation.shortDirective}).
    - Multi-match rotation & training schedule plan across the upcoming fixtures listed above.
    - Wage/contract/recruitment/mentoring actions to click before hitting Continue.
-4. Populate the active structured JSON fields (inGameDate="${saveDateLabel}", analysisMarkdown, immediateClicks, and followUpQuestions) so ${decoded.meta.managerName || 'the manager'} gets an immediately actionable save checkpoint in the Command Hub.`);
+4. Populate the active structured JSON fields (inGameDate="${saveDateLabel}", analysisMarkdown, immediateClicks, and followUpQuestions) so ${meta.managerName || 'the manager'} gets an immediately actionable save checkpoint in the Command Hub.`);
 }

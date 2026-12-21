@@ -295,6 +295,13 @@ function resolveValidCompactText(
  * without brute-force tail slicing that would chop critical P0 blocks (PosFam, IP/OOP
  * blueprint, competition-scoped bans, playing-time promises, season G/xG/A/xA, Journey).
  */
+const isFinitePos = (v: unknown): v is number =>
+  typeof v === 'number' && Number.isFinite(v) && v > 0;
+const fmtStat = (v: unknown, suffix: string, digits?: number): string =>
+  typeof v === 'number' && Number.isFinite(v)
+    ? `${digits !== undefined ? v.toFixed(digits) : v}${suffix}`
+    : `${MISSING_VALUE}${suffix}`;
+
 export function assemblePriorityBudgetedContext(
   blocks: PriorityContextBlock[],
   maxChars: number = MAX_LIVE_ANALYST_CONTEXT_CHARS,
@@ -400,7 +407,24 @@ export function assemblePriorityBudgetedContext(
     activeText.set(b.id, validCompact);
   }
 
-  // Step 4: Dynamically size any P0 renderToFit block (e.g. Squad Profiles) so complete lines fit cleanly
+  // Step 4: If still over budget under extreme saves, compact P0 optional sub-details
+  // (never drops PosFam, IP/OOP blueprint, competition-scoped bans, promises, G/xG/A/xA, or Journey deltas)
+  for (let i = nonEmpty.length - 1; i >= 0 && measureCurrent() > maxChars; i--) {
+    const b = nonEmpty[i];
+    if (b.tier !== 'P0') continue;
+    const validCompact = resolveValidCompactText(b.compactText, activeText.get(b.id));
+    if (!validCompact) continue;
+    activeText.set(b.id, validCompact);
+  }
+
+  // Step 5: Drop lowest-priority P1 blocks before shrinking P0 dynamic blocks (e.g. Squad Profiles)
+  for (let i = nonEmpty.length - 1; i >= 0 && measureCurrent() > maxChars; i--) {
+    const b = nonEmpty[i];
+    if (b.tier !== 'P1') continue;
+    activeText.set(b.id, null);
+  }
+
+  // Step 6: Dynamically size any P0 renderToFit block (e.g. Squad Profiles) only if still over budget
   const refitDynamicP0 = () => {
     for (const b of nonEmpty) {
       if (b.tier !== 'P0' || !b.renderToFit) continue;
@@ -413,25 +437,6 @@ export function assemblePriorityBudgetedContext(
       }
     }
   };
-  refitDynamicP0();
-
-  // Step 5: If still over budget under extreme saves, compact P0 optional sub-details
-  // (never drops PosFam, IP/OOP blueprint, competition-scoped bans, promises, G/xG/A/xA, or Journey deltas)
-  for (let i = nonEmpty.length - 1; i >= 0 && measureCurrent() > maxChars; i--) {
-    const b = nonEmpty[i];
-    if (b.tier !== 'P0') continue;
-    const validCompact = resolveValidCompactText(b.compactText, activeText.get(b.id));
-    if (!validCompact) continue;
-    activeText.set(b.id, validCompact);
-  }
-  refitDynamicP0();
-
-  // Step 6: Last-resort drop of lowest-priority P1 blocks if an ultra-dense P0 payload still exceeds budget
-  for (let i = nonEmpty.length - 1; i >= 0 && measureCurrent() > maxChars; i--) {
-    const b = nonEmpty[i];
-    if (b.tier !== 'P1') continue;
-    activeText.set(b.id, null);
-  }
   refitDynamicP0();
 
   const assembled = finalize();
@@ -620,10 +625,9 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
                       : ''
                   }`
                 : '';
-            const bud =
-              typeof vacancy.transferBudget === 'number'
-                ? ` Bud ${currencySymbol}${(vacancy.transferBudget / 1_000_000).toFixed(1)}M`
-                : '';
+            const bud = isFinitePos(vacancy.transferBudget)
+              ? ` Bud ${currencySymbol}${(vacancy.transferBudget / 1_000_000).toFixed(1)}M`
+              : '';
             return `${vacancy.club}${rep}${bud}`;
           })
           .join(', ')})`
@@ -748,12 +752,15 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
     const grpBits = (['GK', 'DEF', 'MID', 'FWD'] as const)
       .map((g) => {
         const b = db.byPositionGroup?.[g];
-        if (!b || !b.sampleSize) return null;
+        if (!b || !isFinitePos(b.sampleSize) || !isFinitePos(b.medianWeeklyWage)) {
+          return null;
+        }
         return `${g} ${currencySymbol}${Math.round(b.medianWeeklyWage)}/wk`;
       })
       .filter(Boolean);
     if (grpBits.length > 0) {
-      clubLines.push(`Division Benchmarks (${db.clubCount} clubs): ${grpBits.join(' | ')}`);
+      const clubCountLabel = isFinitePos(db.clubCount) ? ` (${db.clubCount} clubs)` : '';
+      clubLines.push(`Division Benchmarks${clubCountLabel}: ${grpBits.join(' | ')}`);
     }
   }
 
@@ -1394,10 +1401,10 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
   if (surplusPlayers.length > 0) {
     actionPlanLines.push(
       `IN-GAME SURPLUS TO REQUIREMENTS (Active Sale Targets — Listed in FM27, DO NOT PICK ON BENCH/XI IF COVER EXISTS): ${surplusPlayers
-        .map((p) => {
-          const safeXg = typeof p.xG === 'number' && Number.isFinite(p.xG) ? p.xG : 0;
-          return `${p.name}(${p.position},${formatWeeklyWage(p.wagePw, currencySymbol)},${p.minutes}m,${p.goals}G/${safeXg.toFixed(2)}xG,${p.assists}A)`;
-        })
+        .map(
+          (p) =>
+            `${p.name}(${p.position},${formatWeeklyWage(p.wagePw, currencySymbol)},${fmtStat(p.minutes, 'm')},${fmtStat(p.goals, 'G')}/${fmtStat(p.xG, 'xG', 2)},${fmtStat(p.assists, 'A')})`,
+        )
         .join(' | ')}`,
     );
   }
@@ -2116,7 +2123,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
     // Same predicate and same placeholder as the Squad table, so "has played" and "no rating"
     // read identically in the UI and in this block.
     const statsStr = hasPlayerMatchStats(p)
-      ? `${p.apps || '0'}/${p.minutes}m ${p.goals}G(${(p.xG || 0).toFixed(2)}xG) ${p.assists}A(${(p.xA || 0).toFixed(2)}xA) ${typeof p.rating === 'number' && p.rating > 0 ? `${p.rating.toFixed(2)}rt` : `${MISSING_VALUE}rt`}`
+      ? `${p.apps ? String(p.apps) : MISSING_VALUE}/${fmtStat(p.minutes, 'm')} ${fmtStat(p.goals, 'G')}(${fmtStat(p.xG, 'xG', 2)}) ${fmtStat(p.assists, 'A')}(${fmtStat(p.xA, 'xA', 2)}) ${isFinitePos(p.rating) ? `${p.rating.toFixed(2)}rt` : `${MISSING_VALUE}rt`}`
       : `STATS ${MISSING_VALUE}`;
     const bestFit = bestFitById.get(p.id);
     const bestFitStr = bestFit !== undefined ? `BF${bestFit}%` : `BF${MISSING_VALUE}`;
