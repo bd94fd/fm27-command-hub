@@ -212,6 +212,8 @@ export interface AppMainContentProps {
   onCommitSandboxDraft?: () => void;
   onDiscardSandboxDraft?: () => void;
   onSubTabChange: (tab: TacticsPanel) => void;
+  onRecruitmentViewChange?: (panel: RecruitmentPanel) => void;
+  onSquadViewChange?: (panel: SquadPanel) => void;
   onAskAnalystPrompt: (prompt: string, source?: AnalystPromptSourceValue) => void;
   developerDiagnosticsEnabled?: boolean;
   onOpenCalibrationLab: (tab?: 'roles' | 'instructions' | 'diff' | 'governance') => void;
@@ -328,6 +330,8 @@ function AppMainContentInner(props: AppMainContentProps) {
     onCommitSandboxDraft,
     onDiscardSandboxDraft,
     onSubTabChange,
+    onRecruitmentViewChange,
+    onSquadViewChange,
     onAskAnalystPrompt,
     developerDiagnosticsEnabled = false,
     onOpenCalibrationLab,
@@ -953,6 +957,7 @@ function AppMainContentInner(props: AppMainContentProps) {
                 trackedTargets={trackedTargets}
                 onToggleTrackTarget={onToggleTrackTarget}
                 externalViewRequest={squadPanelRequest}
+                onViewChange={onSquadViewChange}
                 snapshotResetNonce={snapshotResetNonce}
               />
             </Suspense>
@@ -1028,6 +1033,7 @@ function AppMainContentInner(props: AppMainContentProps) {
                 onOpenShortlistTarget={onOpenShortlistTarget}
                 onViewSaveDiff={handleViewSaveDiff}
                 externalViewRequest={recruitmentPanelRequest}
+                onViewChange={onRecruitmentViewChange}
                 externalShortlistDrilldown={pendingShortlistDrilldown}
                 snapshotResetNonce={snapshotResetNonce}
               />

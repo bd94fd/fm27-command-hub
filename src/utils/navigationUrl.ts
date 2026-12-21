@@ -79,6 +79,8 @@ export const VIEW_TO_HUB_PANEL: Record<
 const PANELS_BY_TAB: Partial<Record<NavTab, readonly string[]>> = {
   sync: HUB_PANELS,
   tactics: TACTICS_PANELS,
+  recruitment: RECRUITMENT_PANELS,
+  squad: SQUAD_PANELS,
 };
 
 /**
@@ -92,6 +94,8 @@ const TAB_ALIASES: Record<string, { tab: NavTab; panel: string }> = {
 const DEFAULT_PANEL: Partial<Record<NavTab, string>> = {
   sync: 'analyst',
   tactics: 'pitch',
+  recruitment: 'decisions',
+  squad: 'table',
 };
 
 export function isNavTab(value: string): value is NavTab {

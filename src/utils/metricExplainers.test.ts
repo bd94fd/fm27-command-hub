@@ -121,6 +121,8 @@ test('R274: METRIC_EXPLAINERS.meta_score matches metaScoreEngine top-5 outfield 
     );
   }
   assert.doesNotMatch(entry.short, /\bstamina\b|\banticipation\b/i);
+  assert.doesNotMatch(entry.short, /\bheuristic\b|\bheadroom\b/i);
+  assert.match(entry.short, /ceiling/i);
   assert.equal(entry.verificationTier, META_SCORE_PROVENANCE.metaWeights.verificationTier);
   assert.ok(entry.patchNote && entry.patchNote.includes('Personal Heuristic'));
   assert.doesNotMatch(entry.patchNote, /\b(?:CA|PA)\b/);

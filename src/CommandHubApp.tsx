@@ -246,6 +246,8 @@ export function CommandHubApp({
     selectTab,
     changeHubPanel,
     changeTacticsSubTab,
+    changeRecruitmentSubTab,
+    changeSquadSubTab,
     openRecentView,
     scrollToTop,
   } = nav;
@@ -1622,6 +1624,8 @@ export function CommandHubApp({
                 onCommitSandboxDraft={commitSandboxDraft}
                 onDiscardSandboxDraft={discardSandboxDraft}
                 onSubTabChange={handleTacticsSubTabChange}
+                onRecruitmentViewChange={changeRecruitmentSubTab}
+                onSquadViewChange={changeSquadSubTab}
                 onAskAnalystPrompt={handleAskAnalystPrompt}
                 developerDiagnosticsEnabled={developerDiagnosticsEnabled}
                 onOpenCalibrationLab={handleOpenCalibrationLab}

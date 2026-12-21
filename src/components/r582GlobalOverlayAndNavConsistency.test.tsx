@@ -242,7 +242,7 @@ describe('R582: Command Palette scout targets & typed sub-tab routing', () => {
     harness.cleanup();
   });
 
-  test('buildCommandPaletteNavItems routes Contracts, Loans, Set Pieces, and Squad Training to exact sub-panels', () => {
+  test('buildCommandPaletteNavItems routes Contracts & Loans, Shortlist, Depth Audit, League Report, Matchday Companion, Set Pieces, Squad Training, and Staff even when staffCount is 0', () => {
     const calls: NavigationDescriptor[] = [];
     let closedCount = 0;
 
@@ -252,7 +252,7 @@ describe('R582: Command Palette scout targets & typed sub-tab routing', () => {
 
     const items = buildCommandPaletteNavItems({
       playersCount: 25,
-      staffCount: 8,
+      staffCount: 0,
       scoutTargetsCount: 4,
       onSelectTab,
       onOpenKnowledgeBase: () => {},
@@ -261,36 +261,105 @@ describe('R582: Command Palette scout targets & typed sub-tab routing', () => {
       },
     });
 
-    const contracts = items.find((i) => i.id === 'nav-contracts');
-    const loans = items.find((i) => i.id === 'nav-loans');
+    const contractsLoans = items.find((i) => i.id === 'nav-contracts-loans');
+    const shortlist = items.find((i) => i.id === 'nav-shortlist');
+    const depthAudit = items.find((i) => i.id === 'nav-squad-depth-audit');
+    const leagueReport = items.find((i) => i.id === 'nav-league');
+    const matchdayCompanion = items.find((i) => i.id === 'nav-matchday-companion');
+    const staff = items.find((i) => i.id === 'nav-staff');
     const setPieces = items.find((i) => i.id === 'nav-setpieces');
     const training = items.find((i) => i.id === 'nav-training');
 
-    assert.ok(contracts);
-    assert.ok(loans);
+    assert.ok(contractsLoans);
+    assert.ok(shortlist);
+    assert.ok(depthAudit);
+    assert.ok(leagueReport);
+    assert.ok(matchdayCompanion);
+    assert.ok(staff);
     assert.ok(setPieces);
     assert.ok(training);
+    assert.equal(
+      items.find((i) => i.id === 'nav-contracts'),
+      undefined,
+    );
+    assert.equal(
+      items.find((i) => i.id === 'nav-loans'),
+      undefined,
+    );
 
+    assert.equal(contractsLoans.title, 'Contracts & Loan Decisions');
+    assert.equal(staff.title, 'Staff Directory');
     assert.equal(setPieces.title, 'Set Pieces');
     assert.doesNotMatch(setPieces.title, /Training/i);
     assert.equal(training.title, 'Squad Training & Mentoring');
 
-    contracts.onSelect();
-    loans.onSelect();
+    contractsLoans.onSelect();
+    shortlist.onSelect();
+    depthAudit.onSelect();
+    leagueReport.onSelect();
+    matchdayCompanion.onSelect();
+    staff.onSelect();
     setPieces.onSelect();
     training.onSelect();
 
     assert.deepEqual(calls, [
       { tab: 'recruitment', panel: 'decisions' },
-      { tab: 'recruitment', panel: 'decisions' },
+      { tab: 'recruitment', panel: 'shortlist' },
+      { tab: 'recruitment', panel: 'audit' },
+      { tab: 'sync', panel: 'league' },
+      { tab: 'tactics', panel: 'prep' },
+      { tab: 'staff' },
       { tab: 'tactics', panel: 'setpieces' },
       { tab: 'squad', panel: 'training' },
     ]);
-    assert.equal(closedCount, 4);
+    assert.equal(closedCount, 8);
 
     // TacticalWarRoom no longer renders stale "Set Pieces & Training" labels
     const tacticsSrc = readSrc('src/components/TacticalWarRoom.tsx');
     assert.doesNotMatch(tacticsSrc, /Set Pieces & Training/);
+  });
+
+  test('R641: CommandPaletteModal hides Developer diagnostics on empty query when off, surfaces it on search, and shows it on empty query when enabled', () => {
+    const baseProps = {
+      isOpen: true,
+      onClose: () => {},
+      players: makeComponentSquad(),
+      staff: [],
+      scoutTargets: [],
+      activeShape: FORMATION_PRESET_KEYS[0],
+      onSelectTab: () => {},
+      onSelectPlayer: () => {},
+      onSelectStaff: () => {},
+      onChangeShape: () => {},
+      onOpenKnowledgeBase: () => {},
+      usageSignalsEnabled: false,
+      onToggleUsageSignals: () => {},
+      onToggleDeveloperDiagnostics: () => {},
+    };
+
+    const { rerender } = render(
+      <CommandPaletteModal {...baseProps} developerDiagnosticsEnabled={false} />,
+    );
+
+    assert.equal(screen.queryByText(/Developer diagnostics/i), null);
+    assert.ok(screen.getByText('Staff Directory'));
+    assert.ok(screen.getByText('League Report'));
+    assert.ok(screen.getByText('Matchday Companion'));
+    assert.ok(screen.getByText('Shortlist'));
+    assert.ok(screen.getByText('Squad Depth Audit'));
+
+    const searchInput = screen.getByRole('combobox');
+    fireEvent.change(searchInput, { target: { value: 'diagnostics' } });
+    assert.ok(screen.getByText('Developer diagnostics: Off'));
+
+    fireEvent.change(searchInput, { target: { value: 'calibration' } });
+    assert.ok(screen.getByText('Developer diagnostics: Off'));
+
+    fireEvent.change(searchInput, { target: { value: '' } });
+    assert.equal(screen.queryByText(/Developer diagnostics/i), null);
+
+    rerender(<CommandPaletteModal {...baseProps} developerDiagnosticsEnabled={true} />);
+    assert.ok(screen.getByText('Developer diagnostics: On'));
   });
 
   test('CommandPaletteModal opens scout targets directly via onOpenShortlistTarget and routes Formation Presets to tactics/pitch', () => {

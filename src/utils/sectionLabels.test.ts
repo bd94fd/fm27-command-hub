@@ -28,12 +28,36 @@ test('a named panel is appended, the default one is not', () => {
   assert.equal(sectionLabel('sync', 'analyst'), 'Hub');
   assert.equal(sectionLabel('sync', 'finances'), 'Hub · Finances');
   assert.equal(sectionLabel('sync', 'quality'), 'Hub · Diagnostics');
+  assert.equal(sectionLabel('recruitment', 'decisions'), 'Transfers');
+  assert.equal(sectionLabel('recruitment', 'shortlist'), 'Transfers · Shortlist');
+  assert.equal(sectionLabel('recruitment', 'audit'), 'Transfers · Depth Audit');
+  assert.equal(sectionLabel('squad', 'table'), 'Squad');
+  assert.equal(sectionLabel('squad', 'analytics'), 'Squad · Analytics');
+  assert.equal(sectionLabel('squad', 'compare'), 'Squad · Compare');
+  assert.equal(sectionLabel('squad', 'training'), 'Squad · Training');
+  assert.equal(sectionLabel('squad', 'progression'), 'Squad · Progression');
 });
 
 test('an in-app href round trips back to the same section', () => {
   assert.deepEqual(parseNavigationParams(sectionHref('tactics', 'setpieces')), {
     tab: 'tactics',
     panel: 'setpieces',
+  });
+  assert.deepEqual(parseNavigationParams(sectionHref('recruitment', 'shortlist')), {
+    tab: 'recruitment',
+    panel: 'shortlist',
+  });
+  assert.deepEqual(parseNavigationParams(sectionHref('recruitment', 'decisions')), {
+    tab: 'recruitment',
+    panel: null,
+  });
+  assert.deepEqual(parseNavigationParams(sectionHref('squad', 'training')), {
+    tab: 'squad',
+    panel: 'training',
+  });
+  assert.deepEqual(parseNavigationParams(sectionHref('squad', 'table')), {
+    tab: 'squad',
+    panel: null,
   });
   assert.deepEqual(parseNavigationParams(sectionHref('squad', 'pitch')), {
     tab: 'squad',

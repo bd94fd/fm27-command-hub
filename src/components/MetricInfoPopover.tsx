@@ -14,6 +14,7 @@ import { MobileSheetFrame } from './MobileSheetFrame';
 import { IconButton } from './IconButton';
 import { SectionHeading } from './ui/SectionHeading';
 import { useAnchoredPopover } from '../hooks/useAnchoredPopover';
+import { useDeveloperDiagnostics } from '../hooks/useDeveloperDiagnostics';
 import {
   getMetricExplainer,
   VERIFICATION_TIER_META,
@@ -44,13 +45,16 @@ const POPOVER_MAX_WIDTH = 300;
 
 export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = (props) => {
   const { className = '', icon = 'help', ariaLabel } = props;
+  const developerDiagnosticsEnabled = useDeveloperDiagnostics();
   const entry = props.metricId !== undefined ? getMetricExplainer(props.metricId) : null;
   const title = entry ? entry.title : (props.title ?? '');
   const description = entry ? entry.short : (props.description ?? '');
   const howToRead = entry ? entry.howToRead : props.howToRead;
   const tierMeta =
-    entry && entry.verificationTier ? VERIFICATION_TIER_META[entry.verificationTier] : null;
-  const patchNote = entry ? entry.patchNote : undefined;
+    developerDiagnosticsEnabled && entry && entry.verificationTier
+      ? VERIFICATION_TIER_META[entry.verificationTier]
+      : null;
+  const patchNote = developerDiagnosticsEnabled && entry ? entry.patchNote : undefined;
   const triggerAriaLabel = ariaLabel ?? `Explain ${title}`;
   const triggerTitle = ariaLabel ?? `What is ${title}?`;
   const TriggerIcon = icon === 'info' ? Info : HelpCircle;

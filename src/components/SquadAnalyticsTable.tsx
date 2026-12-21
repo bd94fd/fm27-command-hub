@@ -155,6 +155,7 @@ interface SquadAnalyticsTableProps {
   trackedTargets?: RecruitmentTarget[];
   onToggleTrackTarget?: (target: RecruitmentTarget) => void;
   externalViewRequest?: { view: SquadViewMode; requestId: number } | null;
+  onViewChange?: (view: SquadViewMode) => void;
   snapshotResetNonce?: number;
 }
 
@@ -173,6 +174,7 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
   trackedTargets = EMPTY_RECRUITMENT_TARGETS,
   onToggleTrackTarget,
   externalViewRequest = null,
+  onViewChange,
   snapshotResetNonce = 0,
   players,
   matches = [],
@@ -205,10 +207,17 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
     lastHandledViewRequestIdRef.current = externalViewRequest.requestId;
     setViewMode(externalViewRequest.view);
   }, [externalViewRequest]);
+  const handleSelectViewMode = useCallback(
+    (nextView: SquadViewMode) => {
+      setViewMode(nextView);
+      onViewChange?.(nextView);
+    },
+    [onViewChange],
+  );
   useInnerTabSwipe(
     ['table', 'analytics', 'compare', 'training', 'progression'] as const,
     viewMode,
-    setViewMode,
+    handleSelectViewMode,
   );
 
   useEffect(() => {
@@ -734,7 +743,7 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
           layout="wrap"
           className="desktop-shell:shrink-0"
           activeId={viewMode}
-          onChange={setViewMode}
+          onChange={handleSelectViewMode}
           items={[
             {
               id: 'table',
@@ -931,7 +940,7 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
                   }
                   compareTray.setTargets(nextTargets);
                 }
-                setViewMode('compare');
+                handleSelectViewMode('compare');
               }}
               divisionBenchmarks={divisionBenchmarks}
               lastMatchTactic={lastMatchTactic}

@@ -21,6 +21,7 @@ import { VERIFICATION_TIER_META } from '../../utils/metricExplainers';
 import { MobileSheetFrame } from '../MobileSheetFrame';
 import { SectionHeading } from '../ui/SectionHeading';
 import { usePopoverDialog } from '../../hooks/usePopoverDialog';
+import { useDeveloperDiagnostics } from '../../hooks/useDeveloperDiagnostics';
 import { getMetaTierTone, getStatusInteractiveBadgeClass } from '../../design/statusTokens';
 
 const META_TIER_LEGEND: Array<{
@@ -92,6 +93,7 @@ const MetaExplainer: React.FC<{
         .filter((entry) => typeof entry.value === 'number'),
     [player, meta.isGoalkeeper],
   );
+  const developerDiagnosticsEnabled = useDeveloperDiagnostics();
   const metaTierStyle = VERIFICATION_TIER_META[META_SCORE_PROVENANCE.metaWeights.verificationTier];
   const potTierStyle =
     VERIFICATION_TIER_META[META_SCORE_PROVENANCE.projectedPotential.verificationTier];
@@ -128,16 +130,20 @@ const MetaExplainer: React.FC<{
           <SectionHeading level={sectionHeadingLevel} className="text-slate-300">
             What the score measures
           </SectionHeading>
-          <span
-            className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold ${metaTierStyle.badgeClass}`}
-          >
-            {META_SCORE_PROVENANCE.metaWeights.tierLabel}
-          </span>
+          {developerDiagnosticsEnabled && (
+            <span
+              className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold ${metaTierStyle.badgeClass}`}
+            >
+              {META_SCORE_PROVENANCE.metaWeights.tierLabel}
+            </span>
+          )}
         </div>
-        <p className="mt-1 type-meta text-slate-400">
-          {META_SCORE_PROVENANCE.metaWeights.patchStatus} · Source:{' '}
-          {META_SCORE_PROVENANCE.metaWeights.source}
-        </p>
+        {developerDiagnosticsEnabled && (
+          <p className="mt-1 type-meta text-slate-400">
+            {META_SCORE_PROVENANCE.metaWeights.patchStatus} · Source:{' '}
+            {META_SCORE_PROVENANCE.metaWeights.source}
+          </p>
+        )}
         <p className="mt-1 type-body leading-snug text-slate-300">
           A single 1 to 20 score for how much a player adds in the match engine. We weight the
           attributes that FM-Arena match testing rates as most influential, then average the result.
@@ -161,11 +167,13 @@ const MetaExplainer: React.FC<{
         <div className="mt-2 pt-2 border-t border-slate-800 space-y-1">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="type-meta font-semibold text-slate-200">Pot projection</span>
-            <span
-              className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold ${potTierStyle.badgeClass}`}
-            >
-              {META_SCORE_PROVENANCE.projectedPotential.tierLabel}
-            </span>
+            {developerDiagnosticsEnabled && (
+              <span
+                className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold ${potTierStyle.badgeClass}`}
+              >
+                {META_SCORE_PROVENANCE.projectedPotential.tierLabel}
+              </span>
+            )}
           </div>
           <p className="type-body leading-snug text-slate-400">
             Pot is the ceiling if the player reaches full potential. We take the gap between current

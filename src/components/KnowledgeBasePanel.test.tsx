@@ -348,6 +348,45 @@ describe('KnowledgeBasePanel collapsible filter disclosure & active summary (R32
       '',
     );
   });
+
+  test('R641: hides verification tier badges, patch notes, and build ranges across Ratings, Mechanics, and Dual-Phase Role cards when developerDiagnosticsEnabled is false', () => {
+    const { rerender } = renderKnowledgeBase({ developerDiagnosticsEnabled: false });
+
+    const dialog = screen.getByRole('dialog');
+    // Ratings guide + Mechanics cards with diagnostics off
+    assert.equal(within(dialog).queryByText('Developer Primary'), null);
+    assert.equal(within(dialog).queryByText('Reproducible Test'), null);
+    assert.equal(within(dialog).queryByText('Community Benchmark'), null);
+    assert.equal(within(dialog).queryByText('Personal Heuristic'), null);
+    assert.doesNotMatch(dialog.textContent ?? '', /\bv27\.\d+(?:\.\d+)?–27\.\d+(?:\.\d+)?\b/);
+
+    // Switch to Dual-Phase Roles tab -> zero tier labels or Verified v{build} telemetry
+    fireEvent.click(within(dialog).getByRole('tab', { name: /Roles/i }));
+    assert.doesNotMatch(
+      dialog.textContent ?? '',
+      /Developer Primary|Reproducible Test|Community Benchmark|Personal Heuristic/,
+    );
+    assert.doesNotMatch(dialog.textContent ?? '', /Verified v27\.\d+(?:\.\d+)?/);
+
+    // Enable developerDiagnosticsEnabled -> Dual-Phase Role cards show tier and Verified build
+    rerender(
+      <CurrencyProvider currencySymbol="£">
+        <KnowledgeBasePanel isOpen onClose={() => {}} developerDiagnosticsEnabled />
+      </CurrencyProvider>,
+    );
+    assert.match(
+      dialog.textContent ?? '',
+      /Developer Primary|Reproducible Test|Community Benchmark|Personal Heuristic/,
+    );
+    assert.match(dialog.textContent ?? '', /Verified v27\.\d+(?:\.\d+)?/);
+
+    // Switch back to Mechanics tab -> ratings guide and Mechanics cards show tier badges, patch note, and build ranges
+    fireEvent.click(within(dialog).getByRole('tab', { name: /Mechanics/i }));
+    assert.ok(within(dialog).getAllByText('Developer Primary').length > 0);
+    assert.ok(within(dialog).getAllByText('Community Benchmark').length > 0);
+    assert.match(dialog.textContent ?? '', /Personal Heuristic/);
+    assert.match(dialog.textContent ?? '', /\bv27\.\d+(?:\.\d+)?–27\.\d+(?:\.\d+)?\b/);
+  });
 });
 
 describe('KnowledgeBasePanel Roles tab memoized rankings (R355)', () => {

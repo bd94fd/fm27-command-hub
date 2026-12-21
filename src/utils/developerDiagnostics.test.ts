@@ -107,11 +107,19 @@ test('R185: ?tab=sync&panel=quality deep links redirect to analyst when Develope
     tab: 'sync',
     hubPanel: 'analyst',
     tacticsSubTab: 'pitch',
+    recruitmentPanel: 'decisions',
+    squadPanel: 'table',
+    explicitRecruitmentPanel: null,
+    explicitSquadPanel: null,
   });
   assert.deepEqual(resolveInitialSection('?tab=sync&panel=quality&dev=1', true), {
     tab: 'sync',
     hubPanel: 'quality',
     tacticsSubTab: 'pitch',
+    recruitmentPanel: 'decisions',
+    squadPanel: 'table',
+    explicitRecruitmentPanel: null,
+    explicitSquadPanel: null,
   });
 });
 
@@ -236,15 +244,11 @@ test('R185: MobileMoreSheet renders Tactics in 3x3 Jump To grid and CommandPalet
       onToggleDeveloperDiagnostics: () => {},
     }),
   );
-  assert.match(paletteOffHtml, /Developer diagnostics: Off/);
+  // R641: Developer diagnostics: Off is hidden on empty query, while layout classes remain intact
+  assert.doesNotMatch(paletteOffHtml, /Developer diagnostics: Off/);
   assert.match(paletteOffHtml, /sm:max-w-2xl/);
   assert.match(paletteOffHtml, /items-start/);
   assert.match(paletteOffHtml, /line-clamp-2/);
-  assert.match(paletteOffHtml, /title="Developer diagnostics: Off"/);
-  assert.match(
-    paletteOffHtml,
-    /title="Show save verification, coverage, and binary calibration lab\."/,
-  );
 
   const paletteOnHtml = renderToStaticMarkup(
     React.createElement(CommandPaletteModal, {

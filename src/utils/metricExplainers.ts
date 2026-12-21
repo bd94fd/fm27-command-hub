@@ -123,7 +123,7 @@ export const METRIC_EXPLAINERS: Readonly<Record<MetricExplainerId, MetricExplain
   meta_score: {
     id: 'meta_score',
     title: 'Meta Score',
-    short: `Scores how well a player’s visible attributes match FM-Arena community weights (led by ${TOP_OUTFIELD_META_LIST}). Projected Pot uses an age-tapered star-headroom heuristic.`,
+    short: `Scores how well a player’s visible attributes match FM-Arena community weights (led by ${TOP_OUTFIELD_META_LIST}). Projected Pot estimates a player’s ceiling from their remaining star potential and age.`,
     howToRead:
       'Stays the same whatever tactic you pick. Treat it as a community benchmark alongside Role Fit and real form — never as a hidden ability number.',
     verificationTier: META_SCORE_PROVENANCE.metaWeights.verificationTier,

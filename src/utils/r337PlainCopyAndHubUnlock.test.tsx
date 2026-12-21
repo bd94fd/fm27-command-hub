@@ -138,7 +138,7 @@ describe('R337: HubAccessModal accessibility and unlock workflow', () => {
     assert.doesNotMatch(alert.textContent ?? '', /HUB_ACCESS_TOKEN|401/);
   });
 
-  test('R389: desktop AppHeader overflow menu, Privacy popover, and MobileMoreSheet expose Reset Access Token', () => {
+  test('R389/R641: desktop Privacy popover and MobileMoreSheet expose Reset Access Token without duplicating it in the overflow menu', () => {
     let resetCalls = 0;
 
     render(
@@ -174,12 +174,11 @@ describe('R337: HubAccessModal accessibility and unlock workflow', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Reset Access Token' }));
-    assert.equal(resetCalls, 1);
+    assert.equal(screen.queryByRole('menuitem', { name: 'Reset Access Token' }), null);
 
     fireEvent.click(screen.getByRole('button', { name: 'Privacy & usage signals' }));
     fireEvent.click(screen.getByRole('button', { name: 'Reset Access Token' }));
-    assert.equal(resetCalls, 2);
+    assert.equal(resetCalls, 1);
 
     render(
       <MobileMoreSheet
@@ -219,7 +218,7 @@ describe('R337: HubAccessModal accessibility and unlock workflow', () => {
 
     const mobileResetBtn = screen.getByRole('button', { name: /Reset Access Token/i });
     fireEvent.click(mobileResetBtn);
-    assert.equal(resetCalls, 3);
+    assert.equal(resetCalls, 2);
   });
 });
 

@@ -150,6 +150,7 @@ interface RecruitmentWorkspaceProps {
   onOpenShortlistTarget?: (target: RecruitmentTarget) => void;
   onViewSaveDiff?: () => void;
   externalViewRequest?: { view: AuditView; requestId: number } | null;
+  onViewChange?: (view: AuditView) => void;
   externalShortlistDrilldown?: ShortlistDrilldownState | null;
   snapshotResetNonce?: number;
 }
@@ -204,6 +205,7 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
   onOpenShortlistTarget,
   onViewSaveDiff,
   externalViewRequest = null,
+  onViewChange,
   externalShortlistDrilldown = null,
   snapshotResetNonce = 0,
 }) => {
@@ -222,7 +224,14 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
     lastHandledViewRequestIdRef.current = externalViewRequest.requestId;
     setView(externalViewRequest.view);
   }, [externalViewRequest]);
-  useInnerTabSwipe(['decisions', 'shortlist', 'audit'] as const, view, setView);
+  const handleSelectView = useCallback(
+    (nextView: AuditView) => {
+      setView(nextView);
+      onViewChange?.(nextView);
+    },
+    [onViewChange],
+  );
+  useInnerTabSwipe(['decisions', 'shortlist', 'audit'] as const, view, handleSelectView);
 
   useEffect(() => {
     writeViewPreference(browserViewStorage(), 'recruitmentView', view);
@@ -238,9 +247,9 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
   );
   useEffect(() => {
     if (!externalShortlistDrilldown || externalShortlistDrilldown.requestId === 0) return;
-    setView('shortlist');
+    handleSelectView('shortlist');
     setShortlistDrilldown(externalShortlistDrilldown);
-  }, [externalShortlistDrilldown]);
+  }, [externalShortlistDrilldown, handleSelectView]);
   const [includeYouthInAudit, setIncludeYouthInAudit] = useState<boolean>(false);
   const [verdictFilter, setVerdictFilter] = useState<'ALL' | TransferActionVerdict>('ALL');
   const [search, setSearch] = useState('');
@@ -827,7 +836,7 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
           requestId: prev.requestId + 1,
         }));
       }
-      setView(nextView);
+      handleSelectView(nextView);
     },
     scopedPlayerAdvice,
     expiringPlayerCount: contractCentre.playerCount,
@@ -899,7 +908,7 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
                       position: normalizedPos,
                       requestId: prev.requestId + 1,
                     }));
-                    setView('shortlist');
+                    handleSelectView('shortlist');
                   }}
                   onAskAnalyst={onAskAnalyst}
                   loanWatch={loanWatch}
