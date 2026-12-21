@@ -474,3 +474,69 @@ test('R308: InteractiveScatterExplorer renders grouped axis pickers & overlay co
   assert.ok(!html.includes('Current Ability'));
   assert.ok(!html.includes('Potential Ability'));
 });
+
+test('mobileChartHelpers covers xgTrend/sparkline geometry, target fallbacks, corner labels, and xG verdicts', () => {
+  // getResponsiveChartBox for xgTrend and sparkline on mobile vs desktop
+  const xgMob = getResponsiveChartBox('xgTrend', true);
+  const xgDesk = getResponsiveChartBox('xgTrend', false);
+  assert.equal(xgMob.width, 360);
+  assert.equal(xgDesk.width, 540);
+  assert.ok(xgMob.hitRadius > xgDesk.hitRadius);
+
+  const spMob = getResponsiveChartBox('sparkline', true);
+  const spDesk = getResponsiveChartBox('sparkline', false);
+  assert.equal(spMob.width, 320);
+  assert.equal(spDesk.width, 360);
+
+  // extractTargetScatterValue edge cases and demandedWageEur fallback
+  const sparseTarget = makeTarget({
+    age: 0,
+    currentWagePw: 0,
+    demandedWageEur: 45000,
+    transferValue: 0,
+    attributes: undefined,
+  });
+  assert.equal(extractTargetScatterValue(sparseTarget, 'age'), null);
+  assert.equal(extractTargetScatterValue(sparseTarget, 'wagePw'), 45000);
+  assert.equal(extractTargetScatterValue(sparseTarget, 'marketValue'), null);
+  assert.equal(extractTargetScatterValue(sparseTarget, 'pace'), null);
+
+  const noWageTarget = makeTarget({
+    currentWagePw: 0,
+    demandedWageEur: 0,
+    attributes: {},
+  });
+  assert.equal(extractTargetScatterValue(noWageTarget, 'wagePw'), null);
+  assert.equal(extractTargetScatterValue(noWageTarget, 'pace'), null);
+
+  // getCustomQuadrantCornerLabels for all 4 presets + all 4 polarity combinations
+  const pace = getScatterMetricDefinition('pace');
+  const tackling = getScatterMetricDefinition('tackling');
+  const age = getScatterMetricDefinition('age');
+  const wage = getScatterMetricDefinition('wagePw');
+
+  assert.equal(getCustomQuadrantCornerLabels(pace, tackling, 'ageValue').bestCorner, 'top-left');
+  assert.equal(
+    getCustomQuadrantCornerLabels(pace, tackling, 'attackOutput').bestCorner,
+    'top-right',
+  );
+  assert.equal(
+    getCustomQuadrantCornerLabels(pace, tackling, 'transitionEngine').bestCorner,
+    'top-right',
+  );
+  assert.equal(
+    getCustomQuadrantCornerLabels(pace, tackling, 'valueEfficiency').bestCorner,
+    'top-left',
+  );
+  assert.equal(getCustomQuadrantCornerLabels(pace, tackling, null).bestCorner, 'top-right');
+  assert.equal(getCustomQuadrantCornerLabels(pace, age, null).bestCorner, 'bottom-right');
+  assert.equal(getCustomQuadrantCornerLabels(wage, age, null).bestCorner, 'bottom-left');
+
+  // describeMatchXgVerdict all 5 outcomes
+  assert.equal(describeMatchXgVerdict(1.2, 0.1).tone, 'emerald');
+  assert.equal(describeMatchXgVerdict(0.8, -0.7).tone, 'amber');
+  assert.equal(describeMatchXgVerdict(0.1, 0.9).tone, 'sky');
+  assert.equal(describeMatchXgVerdict(-0.9, -0.1).tone, 'rose');
+  assert.match(describeMatchXgVerdict(0.1, 0.0).verdict, /Tight xG battle/);
+  assert.match(describeMatchXgVerdict(-0.1, 0.0).verdict, /Tight xG battle/);
+});

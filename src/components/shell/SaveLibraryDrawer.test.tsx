@@ -278,3 +278,85 @@ test('R604: AppHeader renders accessible career switcher button that opens Save 
     harness.cleanup();
   }
 });
+
+test('R651: SaveLibraryDrawer hands focus cleanly across Remove, Cancel, Escape, and Confirm Remove without jumping to Close Save Library', async () => {
+  const harness = createComponentTestHarness();
+  try {
+    function StatefulSaveLibrary() {
+      const [entries, setEntries] = React.useState<SaveLibraryEntry[]>(SAMPLE_ENTRIES);
+      return React.createElement(SaveLibraryDrawer, {
+        isOpen: true,
+        entries,
+        activeSaveKey: 'key-arsenal',
+        onClose: () => {},
+        onOpenSave: () => {},
+        onDeleteSave: (entry) => {
+          setEntries((prev) => prev.filter((item) => item.cacheKey !== entry.cacheKey));
+        },
+        onImportNewSave: () => {},
+      });
+    }
+
+    render(React.createElement(StatefulSaveLibrary));
+
+    const closeBtn = screen.getByRole('button', { name: /Close Save Library/i });
+
+    // 1. Arming Remove moves focus to inline Cancel (and survives useModalDialog focusout timer)
+    const removeWrexham = screen.getByRole('button', { name: /Remove Wrexham AFC/i });
+    removeWrexham.focus();
+    fireEvent.click(removeWrexham);
+    const cancelBtn = screen.getByRole('button', { name: 'Cancel' });
+    assert.equal(document.activeElement, cancelBtn);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(document.activeElement, cancelBtn);
+    assert.notEqual(document.activeElement, closeBtn);
+
+    // 2. Clicking Cancel returns focus to that card's Remove button
+    fireEvent.click(cancelBtn);
+    assert.equal(
+      document.activeElement,
+      screen.getByRole('button', { name: /Remove Wrexham AFC/i }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.notEqual(document.activeElement, closeBtn);
+
+    // 3. Pressing Escape while armed returns focus to that card's Remove button without closing drawer
+    fireEvent.click(screen.getByRole('button', { name: /Remove Wrexham AFC/i }));
+    assert.equal(document.activeElement, screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.keyDown(window, { key: 'Escape' });
+    assert.equal(
+      document.activeElement,
+      screen.getByRole('button', { name: /Remove Wrexham AFC/i }),
+    );
+
+    // 4. Confirming removal of middle card (Wrexham) moves focus to next surviving card (Como)
+    fireEvent.click(screen.getByRole('button', { name: /Remove Wrexham AFC/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Confirm Remove\?/i }));
+    assert.equal(document.activeElement, screen.getByRole('button', { name: /Open Como 1907/i }));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(document.activeElement, screen.getByRole('button', { name: /Open Como 1907/i }));
+
+    // 5. Confirming removal of last card (Como) moves focus to previous surviving active card (Arsenal Remove)
+    fireEvent.click(screen.getByRole('button', { name: /Remove Como 1907/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Confirm Remove\?/i }));
+    assert.equal(
+      document.activeElement,
+      screen.getByRole('button', { name: /Remove Arsenal FC/i }),
+    );
+
+    // 6. Confirming removal of final remaining card moves focus to "Import New .fm Save"
+    fireEvent.click(screen.getByRole('button', { name: /Remove Arsenal FC/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Confirm Remove\?/i }));
+    assert.equal(
+      document.activeElement,
+      screen.getByRole('button', { name: /Import New \.fm Save/i }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(
+      document.activeElement,
+      screen.getByRole('button', { name: /Import New \.fm Save/i }),
+    );
+  } finally {
+    harness.cleanup();
+  }
+});

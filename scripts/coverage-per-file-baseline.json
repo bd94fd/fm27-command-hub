@@ -134,9 +134,6 @@
     "src/utils/imageCompression.ts": {
       "branches": 63
     },
-    "src/utils/mobileChartHelpers.ts": {
-      "branches": 72
-    },
     "src/utils/pitchTacticHelpers.ts": {
       "branches": 64
     },

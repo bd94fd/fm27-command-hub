@@ -16,6 +16,7 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import {
   createComponentTestHarness,
+  fireEvent,
   getAccessibleName,
   render,
   type ComponentTestHarness,
@@ -311,5 +312,54 @@ describe('R527: Accessible non-color status indicators (WCAG 2.2 SC 1.4.1)', () 
 
     // Every match group still includes an SVG <title>
     assert.equal(svg.querySelectorAll('g > title').length, 30);
+  });
+
+  test('MatchXgMomentumChart covers empty scope summary, Previous/Next stepping, and paginated Match List mode', () => {
+    const emptyView = render(
+      <MatchXgMomentumChart
+        matches={[makeMatch(1, 'W', 'Arsenal')]}
+        controlledScope="all"
+        controlledVenue="A"
+        controlledFormation="4-2-3-1"
+      />,
+    );
+    assert.match(
+      emptyView.container.textContent ?? '',
+      /Need at least 2 played matches with xG in this scope/,
+    );
+    assert.match(emptyView.container.textContent ?? '', /Away/);
+    assert.match(emptyView.container.textContent ?? '', /4-2-3-1/);
+    emptyView.unmount();
+
+    const results: Array<'W' | 'D' | 'L'> = ['W', 'D', 'L'];
+    const manyMatches: MatchLogEntry[] = Array.from({ length: 34 }, (_, i) => {
+      const idx = 34 - i;
+      const res = results[idx % 3];
+      return {
+        ...makeMatch(idx, res, `Club ${idx}`),
+        xGFor: res === 'W' ? 2.4 : res === 'D' ? 1.5 : 0.4,
+        xGAgainst: res === 'W' ? 0.5 : res === 'D' ? 1.3 : 2.1,
+        score: res === 'W' ? '3-0' : res === 'D' ? '1-1' : '0-2',
+      };
+    });
+
+    const { container, getByRole } = render(
+      <MatchXgMomentumChart matches={manyMatches} controlledScope="all" />,
+    );
+
+    // Step Previous then Next in the inspector card
+    const prevBtn = getByRole('button', { name: 'Previous match' });
+    const nextBtn = getByRole('button', { name: 'Next match' });
+    fireEvent.click(prevBtn);
+    fireEvent.click(nextBtn);
+
+    // Switch to Match List mode and exercise pagination buttons
+    const listTab = getByRole('tab', { name: /Match List/i });
+    fireEvent.click(listTab);
+    assert.match(container.textContent ?? '', /Showing \d+ of 34 matches in this chart list/);
+
+    const showMoreBtn = getByRole('button', { name: 'Show 30 More' });
+    fireEvent.click(showMoreBtn);
+    assert.doesNotMatch(container.textContent ?? '', /Show 30 More/);
   });
 });
