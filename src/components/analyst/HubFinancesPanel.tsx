@@ -68,27 +68,17 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
 }) => {
   const { currencySymbol: contextCurrencySymbol } = useCurrency();
   const [showFullLedger, setShowFullLedger] = useState(false);
-  const resolvedCurrencySymbol = useMemo(
-    () =>
-      currencySymbol ??
-      (contextCurrencySymbol !== DEFAULT_CURRENCY_SYMBOL
-        ? contextCurrencySymbol
-        : resolveCurrencySymbol(
-            hydratedSave?.balanceLabel,
-            balanceLabel,
-            hydratedSave?.wageComplianceLabel,
-            wageSpendLabel,
-            contextCurrencySymbol,
-          )),
-    [
-      currencySymbol,
-      contextCurrencySymbol,
-      hydratedSave?.balanceLabel,
-      balanceLabel,
-      hydratedSave?.wageComplianceLabel,
-      wageSpendLabel,
-    ],
-  );
+  const resolvedCurrencySymbol =
+    currencySymbol ??
+    (contextCurrencySymbol !== DEFAULT_CURRENCY_SYMBOL
+      ? contextCurrencySymbol
+      : resolveCurrencySymbol(
+          hydratedSave?.balanceLabel,
+          balanceLabel,
+          hydratedSave?.wageComplianceLabel,
+          wageSpendLabel,
+          contextCurrencySymbol,
+        ));
   const financesPanel = useMemo(
     () =>
       data ??
@@ -102,39 +92,52 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
       }),
     [data, hydratedSave, players, staff, balanceLabel, wageSpendLabel, resolvedCurrencySymbol],
   );
-  const ledger = financesPanel.cashflowLedger;
+  const {
+    cash,
+    payroll,
+    sponsorships,
+    cashflowLedger: ledger,
+    currencySymbol: panelCurrency,
+  } = financesPanel;
   const latest = ledger.latest;
+  const scenarioFinance = {
+    balance: cash.balanceAmount,
+    monthlyNet: cash.monthlyNetAmount,
+    monthlyBurnRate: cash.monthlyBurnRate,
+    wagePayrollWeekly: payroll.wagePayrollWeekly,
+    wageBudgetWeekly: payroll.wageBudgetWeekly,
+    currencySymbol: panelCurrency,
+    baselineRunwayMonths: cash.runwayMonths,
+    baselineRunwayLabel: cash.runwayLabel,
+  };
   const projectedWageRoom = useMemo(
     () =>
       buildProjectedWageRoomSummary({
         players,
         agreedDeals: hydratedSave?.agreedDeals ?? hydratedSave?.decodedPayload?.agreedDeals ?? null,
         saveDate,
-        wagePayrollWeekly: financesPanel.payroll.wagePayrollWeekly,
-        wageBudgetWeekly: financesPanel.payroll.wageBudgetWeekly,
-        balance: financesPanel.cash.balanceAmount,
-        monthlyNet: financesPanel.cash.monthlyNetAmount,
-        monthlyBurnRate: financesPanel.cash.monthlyBurnRate,
-        currencySymbol: financesPanel.currencySymbol,
+        wagePayrollWeekly: payroll.wagePayrollWeekly,
+        wageBudgetWeekly: payroll.wageBudgetWeekly,
+        balance: cash.balanceAmount,
+        monthlyNet: cash.monthlyNetAmount,
+        monthlyBurnRate: cash.monthlyBurnRate,
+        currencySymbol: panelCurrency,
       }),
-    [players, saveDate, financesPanel, hydratedSave],
+    [players, saveDate, cash, payroll, panelCurrency, hydratedSave],
   );
 
+  const hasScenarioBaselines = Boolean(
+    cash.balanceAmount !== null ||
+    cash.monthlyNetAmount !== null ||
+    payroll.wagePayrollWeekly !== null ||
+    payroll.wageBudgetWeekly !== null,
+  );
   const hasDecodedFinances = Boolean(
     data ||
-    financesPanel.cash.balanceAmount !== null ||
-    financesPanel.cash.monthlyNetAmount !== null ||
-    financesPanel.payroll.wagePayrollWeekly !== null ||
-    financesPanel.payroll.wageBudgetWeekly !== null ||
-    financesPanel.payroll.staffPayrollWeekly !== null ||
-    financesPanel.cashflowLedger.monthCount > 0 ||
-    financesPanel.sponsorships.length > 0,
-  );
-  const hasScenarioBaselines = Boolean(
-    financesPanel.cash.balanceAmount !== null ||
-    financesPanel.cash.monthlyNetAmount !== null ||
-    financesPanel.payroll.wagePayrollWeekly !== null ||
-    financesPanel.payroll.wageBudgetWeekly !== null,
+    hasScenarioBaselines ||
+    payroll.staffPayrollWeekly !== null ||
+    ledger.monthCount > 0 ||
+    sponsorships.length > 0,
   );
 
   const resolvedIsFastSync = isFastSync ?? Boolean(hydratedSave?.fastSync);
@@ -488,30 +491,12 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
       <div className="space-y-2 border-t border-slate-200 dark:border-slate-800 pt-3">
         {hasScenarioBaselines ? (
           <>
-            <FinanceScenarioPanel
-              balance={financesPanel.cash.balanceAmount}
-              monthlyNet={financesPanel.cash.monthlyNetAmount}
-              monthlyBurnRate={financesPanel.cash.monthlyBurnRate}
-              wagePayrollWeekly={financesPanel.payroll.wagePayrollWeekly}
-              wageBudgetWeekly={financesPanel.payroll.wageBudgetWeekly}
-              currencySymbol={financesPanel.currencySymbol}
-              baselineRunwayMonths={financesPanel.cash.runwayMonths}
-              baselineRunwayLabel={financesPanel.cash.runwayLabel}
-            />
+            <FinanceScenarioPanel {...scenarioFinance} />
             <div className="border-t border-slate-200 dark:border-slate-800 pt-3">
               <TransferPlanSandbox
                 key={snapshotResetNonce}
                 squad={players}
-                finance={{
-                  balance: financesPanel.cash.balanceAmount,
-                  monthlyNet: financesPanel.cash.monthlyNetAmount,
-                  monthlyBurnRate: financesPanel.cash.monthlyBurnRate,
-                  wagePayrollWeekly: financesPanel.payroll.wagePayrollWeekly,
-                  wageBudgetWeekly: financesPanel.payroll.wageBudgetWeekly,
-                  currencySymbol: financesPanel.currencySymbol,
-                  baselineRunwayMonths: financesPanel.cash.runwayMonths,
-                  baselineRunwayLabel: financesPanel.cash.runwayLabel,
-                }}
+                finance={scenarioFinance}
               />
             </div>
           </>

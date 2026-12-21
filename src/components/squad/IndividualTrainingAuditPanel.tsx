@@ -59,33 +59,12 @@ function matchesSearchQuery(row: PlayerTrainingAuditResult, query: string): bool
   return haystacks.some((item) => item.toLowerCase().includes(query));
 }
 
-function intensityBadgeStyle(severity: IntensityAuditStatus['severity']): {
-  tone: SemanticTone;
-  dot: string;
-} {
-  if (severity === 'critical') {
-    return {
-      tone: 'critical',
-      dot: 'bg-rose-500 dark:bg-rose-400',
-    };
-  }
-  if (severity === 'warning') {
-    return {
-      tone: 'warning',
-      dot: 'bg-amber-500 dark:bg-amber-400',
-    };
-  }
-  if (severity === 'optimal') {
-    return {
-      tone: 'positive',
-      dot: 'bg-emerald-500 dark:bg-emerald-400',
-    };
-  }
-  return {
-    tone: 'neutral',
-    dot: 'bg-slate-400 dark:bg-slate-500',
-  };
-}
+const INTENSITY_BADGE: Record<IntensityAuditStatus['severity'], readonly [SemanticTone, string]> = {
+  critical: ['critical', 'bg-rose-500 dark:bg-rose-400'],
+  warning: ['warning', 'bg-amber-500 dark:bg-amber-400'],
+  optimal: ['positive', 'bg-emerald-500 dark:bg-emerald-400'],
+  neutral: ['neutral', 'bg-slate-400 dark:bg-slate-500'],
+};
 
 const UNIT_OPTIONS: ReadonlyArray<{ id: AuditUnitFilter; label: string }> = [
   { id: 'all', label: 'All' },
@@ -118,18 +97,18 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
   }, [rows, unitFilter, flaggedOnly, searchQuery]);
 
   const renderIntensityPopover = (row: PlayerTrainingAuditResult) => {
-    const pillStyle = intensityBadgeStyle(row.intensity.severity);
+    const [tone, dot] = INTENSITY_BADGE[row.intensity.severity] ?? INTENSITY_BADGE.neutral;
     const { reasons, statusLabel } = row.intensity;
     return (
       <MetricInfoPopover
         title={`${row.player.name} — ${statusLabel}`}
-        description={reasons.length <= 1 ? (reasons[0] ?? statusLabel) : undefined}
-        items={reasons.length > 1 ? reasons.map((reason) => ({ label: reason })) : undefined}
+        description={statusLabel}
+        reasons={reasons}
         ariaLabel={`Explain ${row.player.name} intensity audit: ${statusLabel}`}
-        triggerTone={pillStyle.tone}
+        triggerTone={tone}
         triggerContent={
           <>
-            <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${pillStyle.dot}`} />
+            <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${dot}`} />
             <span>{statusLabel}</span>
           </>
         }

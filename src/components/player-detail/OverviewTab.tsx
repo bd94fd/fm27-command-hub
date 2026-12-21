@@ -83,6 +83,11 @@ export function OverviewTab({
   onOpenShortlistTarget,
   onClose,
 }: OverviewTabProps) {
+  const { development, clubDna } = analysis;
+  const { durability } = analysis.physical;
+  const { intensity, recommendedFocus, hasTraitActions, traitsToLearn, traitsToUnlearn } =
+    development.audit;
+  const livePlan = intensity.livePlanLabel ?? formatPlayerTrainingPlanBadge(player);
   return (
     <div className="space-y-4">
       {/* Instant 4-Tile Snapshot Bar */}
@@ -271,58 +276,37 @@ export function OverviewTab({
 
       {/* Recommended Dual-Phase Setup */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        {analysis.bestIpRole && (
-          <div className="rounded-xl surface-recessed p-4 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="type-label text-emerald-400">Best In-Possession (IP) Role</span>
-              <span
-                className={`rounded-md border px-2 py-0.5 type-meta font-semibold ${tierBadgeClass(
-                  analysis.bestIpRole.tier,
-                )}`}
-              >
-                {analysis.bestIpRole.fitPct}% · {analysis.bestIpRole.tier}
-              </span>
-            </div>
-            <div className="text-sm font-bold text-white">{analysis.bestIpRole.role.name}</div>
-            <RoleFitExplainability fit={analysis.bestIpRole} />
-            {analysis.bestIpRole.topSupporting.length > 0 && (
-              <div className="type-meta text-slate-400">
-                Driven by:{' '}
-                <span className="text-slate-200">
-                  {analysis.bestIpRole.topSupporting
-                    .map((x) => `${x.label} ${x.value}`)
-                    .join(' · ')}
-                </span>
+        {(
+          [
+            [analysis.bestIpRole, 'Best In-Possession (IP) Role', 'text-emerald-400'],
+            [analysis.bestOopRole, 'Best Out-of-Possession (OOP) Role', 'text-sky-400'],
+          ] as const
+        ).map(
+          ([fit, label, labelClass]) =>
+            fit && (
+              <div key={label} className="rounded-xl surface-recessed p-4 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className={`type-label ${labelClass}`}>{label}</span>
+                  <span
+                    className={`rounded-md border px-2 py-0.5 type-meta font-semibold ${tierBadgeClass(
+                      fit.tier,
+                    )}`}
+                  >
+                    {fit.fitPct}% · {fit.tier}
+                  </span>
+                </div>
+                <div className="text-sm font-bold text-white">{fit.role.name}</div>
+                <RoleFitExplainability fit={fit} />
+                {fit.topSupporting.length > 0 && (
+                  <div className="type-meta text-slate-400">
+                    Driven by:{' '}
+                    <span className="text-slate-200">
+                      {fit.topSupporting.map((x) => `${x.label} ${x.value}`).join(' · ')}
+                    </span>
+                  </div>
+                )}
               </div>
-            )}
-          </div>
-        )}
-
-        {analysis.bestOopRole && (
-          <div className="rounded-xl surface-recessed p-4 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="type-label text-sky-400">Best Out-of-Possession (OOP) Role</span>
-              <span
-                className={`rounded-md border px-2 py-0.5 type-meta font-semibold ${tierBadgeClass(
-                  analysis.bestOopRole.tier,
-                )}`}
-              >
-                {analysis.bestOopRole.fitPct}% · {analysis.bestOopRole.tier}
-              </span>
-            </div>
-            <div className="text-sm font-bold text-white">{analysis.bestOopRole.role.name}</div>
-            <RoleFitExplainability fit={analysis.bestOopRole} />
-            {analysis.bestOopRole.topSupporting.length > 0 && (
-              <div className="type-meta text-slate-400">
-                Driven by:{' '}
-                <span className="text-slate-200">
-                  {analysis.bestOopRole.topSupporting
-                    .map((x) => `${x.label} ${x.value}`)
-                    .join(' · ')}
-                </span>
-              </div>
-            )}
-          </div>
+            ),
         )}
       </div>
 
@@ -335,105 +319,76 @@ export function OverviewTab({
               <MetricInfoPopover metricId="durability" />
             </span>
             <span
-              className={`rounded-md border px-2 py-0.5 type-meta font-semibold ${durabilityBadgeClass(analysis.physical.durability.tier)}`}
+              className={`rounded-md border px-2 py-0.5 type-meta font-semibold ${durabilityBadgeClass(durability.tier)}`}
             >
-              {analysis.physical.durability.tier}
+              {durability.tier}
             </span>
           </div>
-          <div className="text-xs font-semibold text-white">
-            {analysis.physical.durability.headline}
-          </div>
-          <p className="type-body text-slate-400 leading-relaxed">
-            {analysis.physical.durability.advice}
-          </p>
+          <div className="text-xs font-semibold text-white">{durability.headline}</div>
+          <p className="type-body text-slate-400 leading-relaxed">{durability.advice}</p>
         </div>
 
         <div className="rounded-xl surface-recessed p-4 space-y-2">
           <div className="flex items-center justify-between gap-2">
             <span className="type-label text-slate-400">Development &amp; Training</span>
             <StatusBadge tone="info" icon={<TrendingUp className="h-3 w-3" />}>
-              {analysis.development.stage}
+              {development.stage}
             </StatusBadge>
           </div>
-          <div className="text-xs font-semibold text-white">{analysis.development.headline}</div>
+          <div className="text-xs font-semibold text-white">{development.headline}</div>
           <div className="type-meta text-slate-300">
             Focus:{' '}
             <span className="text-emerald-300">
-              {analysis.development.audit.recommendedFocus.length > 0
-                ? analysis.development.audit.recommendedFocus
-                    .map((item) => `${item.label} (${item.value})`)
-                    .join(', ')
-                : analysis.development.trainingFocus.join(', ')}
+              {recommendedFocus.length > 0
+                ? recommendedFocus.map((item) => `${item.label} (${item.value})`).join(', ')
+                : development.trainingFocus.join(', ')}
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
-            {(() => {
-              const livePlan =
-                analysis.development.audit.intensity.livePlanLabel ??
-                formatPlayerTrainingPlanBadge(player);
-              return livePlan ? (
-                <div className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 type-meta font-medium text-emerald-300">
-                  Live Plan: {livePlan}
-                </div>
-              ) : null;
-            })()}
-            {analysis.development.audit.intensity.isMismatch && (
+            {livePlan ? (
+              <div className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 type-meta font-medium text-emerald-300">
+                Live Plan: {livePlan}
+              </div>
+            ) : null}
+            {intensity.isMismatch && (
               <MetricInfoPopover
-                title={analysis.development.audit.intensity.statusLabel}
-                description={
-                  analysis.development.audit.intensity.reasons.length <= 1
-                    ? (analysis.development.audit.intensity.reasons[0] ??
-                      analysis.development.audit.intensity.statusLabel)
-                    : undefined
-                }
-                items={
-                  analysis.development.audit.intensity.reasons.length > 1
-                    ? analysis.development.audit.intensity.reasons.map((reason) => ({
-                        label: reason,
-                      }))
-                    : undefined
-                }
-                ariaLabel={`Explain intensity mismatch: ${analysis.development.audit.intensity.statusLabel}`}
-                triggerTone={
-                  analysis.development.audit.intensity.severity === 'critical'
-                    ? 'critical'
-                    : 'warning'
-                }
+                title={intensity.statusLabel}
+                description={intensity.statusLabel}
+                reasons={intensity.reasons}
+                ariaLabel={`Explain intensity mismatch: ${intensity.statusLabel}`}
+                triggerTone={intensity.severity === 'critical' ? 'critical' : 'warning'}
                 triggerClassName="type-meta"
                 triggerContent={
                   <>
                     <AlertTriangle aria-hidden="true" className="h-3 w-3 shrink-0" />
-                    <span>{analysis.development.audit.intensity.statusLabel}</span>
+                    <span>{intensity.statusLabel}</span>
                   </>
                 }
               />
             )}
           </div>
-          {analysis.development.audit.hasTraitActions && (
+          {hasTraitActions && (
             <div className="flex flex-wrap gap-1.5">
-              {analysis.development.audit.traitsToLearn.map((rec) => (
-                <MetricInfoPopover
-                  key={`overview-learn-${rec.trait}`}
-                  title={`Learn: ${rec.trait}`}
-                  description={rec.reason}
-                  ariaLabel={`Explain learn trait ${rec.trait}`}
-                  triggerTone="positive"
-                  triggerContent={`+ ${rec.trait}`}
-                />
-              ))}
-              {analysis.development.audit.traitsToUnlearn.map((rec) => (
-                <MetricInfoPopover
-                  key={`overview-unlearn-${rec.trait}`}
-                  title={`Unlearn: ${rec.trait}`}
-                  description={rec.reason}
-                  ariaLabel={`Explain unlearn trait ${rec.trait}`}
-                  triggerTone="critical"
-                  triggerContent={`- ${rec.trait}`}
-                />
-              ))}
+              {(
+                [
+                  ['learn', traitsToLearn],
+                  ['unlearn', traitsToUnlearn],
+                ] as const
+              ).flatMap(([kind, list]) =>
+                list.map((rec) => (
+                  <MetricInfoPopover
+                    key={`overview-${kind}-${rec.trait}`}
+                    title={`${kind === 'learn' ? 'Learn' : 'Unlearn'}: ${rec.trait}`}
+                    description={rec.reason}
+                    ariaLabel={`Explain ${kind} trait ${rec.trait}`}
+                    triggerTone={kind === 'learn' ? 'positive' : 'critical'}
+                    triggerContent={`${kind === 'learn' ? '+' : '-'} ${rec.trait}`}
+                  />
+                )),
+              )}
             </div>
           )}
-          <p className="type-body text-slate-400 leading-relaxed">{analysis.development.note}</p>
+          <p className="type-body text-slate-400 leading-relaxed">{development.note}</p>
         </div>
 
         <div className="surface-recessed rounded-xl p-4 space-y-2">
@@ -443,42 +398,30 @@ export function OverviewTab({
               <MetricInfoPopover metricId="club_dna_fit" />
             </span>
             <StatusBadge
-              tone={analysis.clubDna.overallDnaScore !== null ? 'positive' : 'neutral'}
+              tone={clubDna.overallDnaScore !== null ? 'positive' : 'neutral'}
               className="font-mono font-bold"
             >
-              {analysis.clubDna.overallDnaScore !== null
-                ? `${analysis.clubDna.overallDnaScore}/100`
-                : 'Unrated'}
+              {clubDna.overallDnaScore !== null ? `${clubDna.overallDnaScore}/100` : 'Unrated'}
             </StatusBadge>
           </div>
-          <div className="text-xs font-semibold text-white">
-            {analysis.clubDna.bestArchetypeLabel}
-          </div>
+          <div className="text-xs font-semibold text-white">{clubDna.bestArchetypeLabel}</div>
           <div className="grid grid-cols-2 gap-1.5 type-meta">
-            <div className="flex justify-between rounded-md bg-slate-900/70 px-2 py-1">
-              <span className="text-slate-400">Physical</span>
-              <span className="font-mono text-slate-200">
-                {analysis.clubDna.pillarScores.physicalIntensity ?? '--'}
-              </span>
-            </div>
-            <div className="flex justify-between rounded-md bg-slate-900/70 px-2 py-1">
-              <span className="text-slate-400">Technical</span>
-              <span className="font-mono text-slate-200">
-                {analysis.clubDna.pillarScores.technicalSecurity ?? '--'}
-              </span>
-            </div>
-            <div className="flex justify-between rounded-md bg-slate-900/70 px-2 py-1">
-              <span className="text-slate-400">Tactical</span>
-              <span className="font-mono text-slate-200">
-                {analysis.clubDna.pillarScores.tacticalDiscipline ?? '--'}
-              </span>
-            </div>
-            <div className="flex justify-between rounded-md bg-slate-900/70 px-2 py-1">
-              <span className="text-slate-400">Aerial</span>
-              <span className="font-mono text-slate-200">
-                {analysis.clubDna.pillarScores.aerialDominance ?? '--'}
-              </span>
-            </div>
+            {(
+              [
+                ['Physical', clubDna.pillarScores.physicalIntensity],
+                ['Technical', clubDna.pillarScores.technicalSecurity],
+                ['Tactical', clubDna.pillarScores.tacticalDiscipline],
+                ['Aerial', clubDna.pillarScores.aerialDominance],
+              ] as const
+            ).map(([label, score]) => (
+              <div
+                key={label}
+                className="flex justify-between rounded-md bg-slate-900/70 px-2 py-1"
+              >
+                <span className="text-slate-400">{label}</span>
+                <span className="font-mono text-slate-200">{score ?? '--'}</span>
+              </div>
+            ))}
           </div>
         </div>
       </div>

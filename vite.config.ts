@@ -633,7 +633,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/]squad[\\/]SquadTrainingView\.tsx|components[\\/](?:MentoringOptimizerCard|MentoringInfluenceMap|MentoringMarketFinder)\.tsx)$/.test(
+                    /[\\/]src[\\/](?:components[\\/]squad[\\/](?:SquadTrainingView|IndividualTrainingAuditPanel)\.tsx|components[\\/](?:MentoringOptimizerCard|MentoringInfluenceMap|MentoringMarketFinder)\.tsx)$/.test(
                       moduleId,
                     )
                   ) {
