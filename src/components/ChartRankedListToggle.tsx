@@ -38,7 +38,7 @@ export const ChartRankedListToggle: React.FC<ChartRankedListToggleProps> = ({
   return (
     <div
       {...getTablistProps()}
-      className="inline-flex items-center rounded-xl border border-slate-300 dark:border-slate-800 bg-slate-100 dark:bg-slate-950/85 p-0.5 shrink-0"
+      className="inline-flex flex-wrap max-w-full min-w-0 items-center rounded-xl border border-slate-300 dark:border-slate-800 bg-slate-100 dark:bg-slate-950/85 p-0.5 desktop-shell:shrink-0"
     >
       <button
         {...getTabProps('chart', 0)}

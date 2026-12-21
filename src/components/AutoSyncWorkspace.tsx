@@ -2485,7 +2485,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                     type="button"
                     onClick={() => setShowInlineExportGuide(false)}
                     aria-label="Hide export guide"
-                    className="min-h-[36px] inline-flex items-center justify-center rounded-lg px-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                    className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg px-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                   >
                     Hide
                   </button>

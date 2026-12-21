@@ -5,13 +5,14 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
 ## Live Status
 
 - **Repository:** `bd94fd/fm27-command-hub` (default branch `main`)
-- **Remaining Active Tasks:** **42** across **14 loops** (9 loops at 0 active tasks: Loops 1, 2, 3, 4, 6, plus Accessibility, CI/CD, Repo Sync, and Security)
-- **Next Roadmap Number:** **`Roadmap: R680`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
-- **Recommended Next Batch (`R680`):** Finish **Loop 7 — Improve mobile experience** (5 remaining items).
+- **Remaining Active Tasks:** **37** across **14 loops** (10 loops at 0 active tasks: Loops 1, 2, 3, 4, 6, 7, plus Accessibility, CI/CD, Repo Sync, and Security)
+- **Next Roadmap Number:** **`Roadmap: R681`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
+- **Recommended Next Batch (`R681`):** Start **Wave 3 — Desktop UI & Product Polish (Loops 8–10, 7 items)**.
 
 ### Recent Merged PRs
 
-- **`Roadmap: R679`** — Wave 1: expanded `docs/app-map.json`/`docs/app-map.md`, strengthened `scripts/check-app-map.mjs`, and reconciled `docs/navigation-ia.md`, `docs/ANTIGRAVITY_HANDOFF.md`, `docs/active-handover.md`, and `ROADMAP.md` archives (`R635`–`R660`).
+- **`Roadmap: R680`** — Wave 2 (Loop 7 final 5 items): mentoring map wrap & mobile SVG hit targets, Matches analytics strip 44px button, League `All` view sticky mobile widths, Analyst chat 44px buttons, and 44px mobile controls across shared views (Loop 7 now at 0 active tasks).
+- **PR #855 (`Roadmap: R679`)** — Wave 1: expanded `docs/app-map.json`/`docs/app-map.md`, strengthened `scripts/check-app-map.mjs`, and reconciled `docs/navigation-ia.md`, `docs/ANTIGRAVITY_HANDOFF.md`, `docs/active-handover.md`, and `ROADMAP.md` archives (`R635`–`R660`).
 - **PR #854 (`Roadmap: R678`)** — Loop 7 Batch 2: `SaveLibraryDrawer`, `BackupRestoreConfirmModal`, `RivalSquadDrawer`, `MetaRatingBadge`, `DetailEntitySwitcherBar`, and `ScoutTargetDetailModal` mobile chrome/focus/touch-target fixes.
 - **PR #853 (`Roadmap: R677`)** — Loop 7 Batch 1: mobile action bars clipping, Demo Mode banner zoom wrapping, `ClearSavedDataModal` pinned chrome, and `AmberWarningBanner` stacking.
 - **PR #852 (`Roadmap: R676`)** — Loop 6 Batch 4: retired `lazy-hub-cards`, extracted narrow leaf helpers, and tightened lazy chunk closure guards (Loop 6 now at 0 active tasks).
@@ -36,7 +37,7 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
 
 ---
 
-## Remaining Tasks (42 Total)
+## Remaining Tasks (37 Total)
 
 ### 1. Strengthen Offline & State Reliability — 0 remaining (completed in R652–R656)
 *All offline, backup/restore, cross-tab sync, and import cancellation tasks are complete.*
@@ -60,13 +61,8 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
 ### 6. Optimize System Performance — 0 remaining (completed in R670, R673, R675–R676)
 *All UI main-thread stall fixes, snapshot read caching, virtualization, Python Full Sync decoder speedups, and bundle chunking optimizations are complete.*
 
-### 7. Improve mobile experience — 5 tasks
-*Focus: 44px touch targets, clipping/overflow on 390px/320px/landscape viewports, and mobile drawers/modals.*
-1. **P2:** Mentoring map shrinks touch targets and clips toggle
-2. **P2:** Mobile controls drop below 44px across seven views
-3. **P2:** Matches analytics strip shows 32px button in landscape
-4. **P2:** League table All view hides mobile stats
-5. **P2:** Analyst chat buttons render at 36px on mobile
+### 7. Improve mobile experience — 0 remaining (completed in R677–R678, R680)
+*All mobile action bars, drawers, modals, mentoring map targets, League All view widths, Matches analytics strip, Analyst chat, and shared 44px touch targets are complete.*
 
 ### 8. Refine product UI design — 4 tasks
 *Focus: Desktop (1280x800) layout crowding, header clipping, and filter/card placement.*

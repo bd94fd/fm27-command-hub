@@ -135,7 +135,7 @@ const UserChatTurn = React.memo(function UserChatTurn({
               aria-label={isCopied ? 'Copied message' : 'Copy message'}
               onClick={() => onCopyTurn(turn)}
               title="Copy message"
-              className="inline-flex items-center gap-1 min-h-[36px] desktop-shell:min-h-[24px] px-2 rounded-md bg-emerald-900/60 hover:bg-emerald-800/70 text-emerald-200 transition cursor-pointer shrink-0"
+              className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[24px] px-2 rounded-md bg-emerald-900/60 hover:bg-emerald-800/70 text-emerald-200 transition cursor-pointer shrink-0"
             >
               {isCopied ? (
                 <>
@@ -414,7 +414,7 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
             type="button"
             aria-expanded={false}
             onClick={() => onExpand(turn.id)}
-            className="inline-flex items-center gap-1 min-h-[36px] px-3 rounded-lg type-meta font-semibold bg-slate-200/80 dark:bg-slate-800 hover:bg-emerald-500/20 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition cursor-pointer shrink-0"
+            className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[36px] px-3 rounded-lg type-meta font-semibold bg-slate-200/80 dark:bg-slate-800 hover:bg-emerald-500/20 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition cursor-pointer shrink-0"
           >
             <span>Expand</span>
             <ChevronDown className="w-3.5 h-3.5" />
@@ -445,7 +445,7 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
               aria-expanded={true}
               onClick={() => onCollapse(turn.id)}
               title="Collapse this reply"
-              className="inline-flex items-center gap-1 min-h-[36px] desktop-shell:min-h-[24px] px-2 rounded-md type-meta font-medium bg-slate-200/80 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition cursor-pointer"
+              className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[24px] px-2 rounded-md type-meta font-medium bg-slate-200/80 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition cursor-pointer"
             >
               <ChevronUp className="w-3 h-3" />
               <span>Collapse</span>
@@ -455,7 +455,7 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
             type="button"
             onClick={() => onCopyTurn(turn)}
             title="Copy this Analyst reply"
-            className="inline-flex items-center gap-1 min-h-[36px] desktop-shell:min-h-[24px] px-2 rounded-md type-meta font-medium bg-slate-200/80 dark:bg-slate-800 hover:bg-emerald-500/20 text-slate-700 dark:text-slate-200 hover:text-emerald-300 border border-slate-300 dark:border-slate-700 transition cursor-pointer"
+            className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[24px] px-2 rounded-md type-meta font-medium bg-slate-200/80 dark:bg-slate-800 hover:bg-emerald-500/20 text-slate-700 dark:text-slate-200 hover:text-emerald-300 border border-slate-300 dark:border-slate-700 transition cursor-pointer"
           >
             {isCopied ? (
               <>
@@ -518,7 +518,7 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
             type="button"
             aria-expanded={citationsExpanded}
             onClick={() => onToggleCitations(turn.id)}
-            className="md:hidden inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 surface-elevated type-meta font-semibold text-slate-600 dark:text-slate-300 cursor-pointer"
+            className="md:hidden inline-flex items-center gap-1.5 min-h-[44px] px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 surface-elevated type-meta font-semibold text-slate-600 dark:text-slate-300 cursor-pointer"
           >
             <BookOpen className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
             <span>

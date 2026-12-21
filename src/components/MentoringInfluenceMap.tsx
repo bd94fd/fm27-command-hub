@@ -8,7 +8,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { ShieldAlert, Sparkles } from 'lucide-react';
-import { ChartRankedListToggle } from './ChartRankedListToggle';
+import { ChartRankedListToggle, useCompactChartViewport } from './ChartRankedListToggle';
 import { ScrollableTableRegion } from './ScrollableTableRegion';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
@@ -76,6 +76,7 @@ function getDotColors(point: SquadInfluenceMapPoint): {
 }
 
 export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ data }) => {
+  const isCompactViewport = useCompactChartViewport();
   const [selectedGroupId, setSelectedGroupId] = useState<string>('all');
   const [viewMode, setViewMode] = useState<ChartViewMode>('chart');
   const [inspectedPlayerId, setInspectedPlayerId] = useState<string | null>(null);
@@ -424,8 +425,8 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
                     className="cursor-pointer group focus-visible:opacity-100"
                     opacity={isDimmed ? 0.22 : 1}
                   >
-                    {/* Invisible 18px radius touch/click target for comfortable selection */}
-                    <circle cx={cx} cy={cy} r={18} fill="transparent" />
+                    {/* Invisible touch/click target scaled for comfortable mobile selection */}
+                    <circle cx={cx} cy={cy} r={isCompactViewport ? 36 : 22} fill="transparent" />
                     {/* Dedicated two-color circular focus-visible ring (WCAG 2.4.7 / C40 / G195) */}
                     <g
                       data-focus-ring="true"

@@ -347,7 +347,7 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
                       onClick={() =>
                         setPinnedKey((prev) => (prev === slice.key ? null : slice.key))
                       }
-                      className={`w-full min-h-[36px] flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1 text-left transition cursor-pointer ${
+                      className={`w-full min-h-[44px] desktop-shell:min-h-[36px] flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1 text-left transition cursor-pointer ${
                         isSelected
                           ? 'border-emerald-500/50 bg-slate-900 text-white'
                           : isRoleKey

@@ -499,3 +499,65 @@ test('R677: wrapping horizontal action bars never combine flex-wrap with uncondi
     /aria-label=\{`Reassign \$\{m\.name\}`\}[\s\S]*?min-w-0 max-w-full desktop-shell:shrink-0/,
   );
 });
+
+test('R680: mentoring map, League All view, Matches analytics strip, Analyst chat, and shared views enforce 44px mobile ergonomics', () => {
+  const chartToggle = readFileSync(
+    new URL('../components/ChartRankedListToggle.tsx', import.meta.url),
+    'utf8',
+  );
+  const mentoringMap = readFileSync(
+    new URL('../components/MentoringInfluenceMap.tsx', import.meta.url),
+    'utf8',
+  );
+  const matchArchive = readFileSync(
+    new URL('../components/MatchLogArchive.tsx', import.meta.url),
+    'utf8',
+  );
+  const leaguePanel = readFileSync(
+    new URL('../components/LeagueReportPanel.tsx', import.meta.url),
+    'utf8',
+  );
+  const analystFeed = readFileSync(
+    new URL('../components/analyst/AnalystChatFeed.tsx', import.meta.url),
+    'utf8',
+  );
+
+  assert.match(
+    chartToggle,
+    /inline-flex flex-wrap max-w-full min-w-0 items-center[\s\S]*?desktop-shell:shrink-0/,
+  );
+  assert.match(mentoringMap, /useCompactChartViewport/);
+  assert.match(mentoringMap, /r=\{isCompactViewport \? 36 : 22\}/);
+  assert.match(
+    matchArchive,
+    /aria-controls="match-analytics-desktop-panel"[\s\S]*?min-h-\[44px\] desktop-shell:min-h-\[32px\]/,
+  );
+  assert.match(
+    leaguePanel,
+    /w-11 min-w-\[44px\] max-w-\[44px\] sm:w-16 sm:min-w-\[64px\] sm:max-w-\[64px\]/,
+  );
+  assert.match(leaguePanel, /stickyLeftClassName: 'left-11 sm:left-16'/);
+  assert.match(leaguePanel, /max-w-\[116px\] sm:max-w-\[190px\] md:max-w-none overflow-hidden/);
+  assert.doesNotMatch(analystFeed, /min-h-\[36px\] desktop-shell:min-h-\[24px\]/);
+  assert.doesNotMatch(analystFeed, /md:hidden inline-flex items-center gap-1\.5 min-h-\[36px\]/);
+
+  const upgradedFiles = [
+    '../components/MatchLogCard.tsx',
+    '../components/LiveFmSaveProofCard.tsx',
+    '../components/ClubGovernanceBanner.tsx',
+    '../components/charts/FinishingDumbbellChart.tsx',
+    '../components/charts/WageValueAndPulseCharts.tsx',
+    '../components/charts/AgeMinutesCurveChart.tsx',
+    '../components/charts/OutputPercentilePizzaChart.tsx',
+    '../components/share/SharedTacticsPitchView.tsx',
+    '../components/shell/ClubBaselineStrip.tsx',
+  ];
+  for (const rel of upgradedFiles) {
+    const src = readFileSync(new URL(rel, import.meta.url), 'utf8');
+    assert.match(
+      src,
+      /min-h-\[44px\] desktop-shell:min-h-\[/,
+      `Expected 44px mobile touch target in ${rel}`,
+    );
+  }
+});

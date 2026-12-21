@@ -104,7 +104,7 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
                   'Audit my manager contract, board/supporter expectations, and every At-Risk squad playing-time promise in the current save. Give me an exact rotation and contract plan so I satisfy board targets and prevent dressing-room unrest.',
                 )
               }
-              className="min-h-[36px] rounded-lg border border-slate-700 bg-slate-950 px-3 type-meta font-semibold text-emerald-300 hover:border-emerald-500/40 transition-colors"
+              className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-950 px-3 type-meta font-semibold text-emerald-300 hover:border-emerald-500/40 transition-colors"
             >
               Audit Governance in Analyst
             </button>
@@ -347,7 +347,7 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
             expanded={showPromises}
             controlsId={promisesPanelId}
             onClick={() => setShowPromises((v) => !v)}
-            className="min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950 px-3 type-meta font-semibold text-slate-300 hover:text-white transition-colors"
+            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950 px-3 type-meta font-semibold text-slate-300 hover:text-white transition-colors"
           >
             {showPromises ? (
               <ChevronUp className="h-3.5 w-3.5" />
@@ -363,7 +363,7 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
             expanded={showAudit}
             controlsId={auditPanelId}
             onClick={() => setShowAudit((v) => !v)}
-            className="min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950 px-3 type-meta font-semibold text-slate-400 hover:text-slate-200 transition-colors"
+            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950 px-3 type-meta font-semibold text-slate-400 hover:text-slate-200 transition-colors"
           >
             <Database className="h-3.5 w-3.5 text-sky-400" />
             {showAudit ? 'Hide' : 'Show'} .fm Extraction Coverage

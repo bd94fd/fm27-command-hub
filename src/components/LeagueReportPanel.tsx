@@ -502,10 +502,11 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
       stickyLeft: isAllView,
       stickyLeftClassName: 'left-0',
       headerClassName: isAllView
-        ? '!pl-2 !pr-1 !py-1 w-16 min-w-[64px] max-w-[64px]'
+        ? '!pl-2 !pr-1 !py-1 w-11 min-w-[44px] max-w-[44px] sm:w-16 sm:min-w-[64px] sm:max-w-[64px]'
         : '!pl-2 !pr-1 !py-1',
       cellClassName: isAllView
-        ? (row) => `!pl-2 !pr-1 w-16 min-w-[64px] max-w-[64px] ${getStickyCellBg(row)}`
+        ? (row) =>
+            `!pl-2 !pr-1 w-11 min-w-[44px] max-w-[44px] sm:w-16 sm:min-w-[64px] sm:max-w-[64px] ${getStickyCellBg(row)}`
         : '!pl-2 !pr-1',
       ariaSort: sortKey === 'position' ? (sortAsc ? 'ascending' : 'descending') : 'none',
       render: (row) => {
@@ -532,14 +533,14 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
       id: 'clubName',
       header: renderSortHeader('clubName', 'Club'),
       stickyLeft: isAllView,
-      stickyLeftClassName: 'left-16',
+      stickyLeftClassName: 'left-11 sm:left-16',
       headerClassName: isAllView
-        ? '!px-1.5 !py-1 border-r border-slate-200 dark:border-slate-800'
+        ? '!px-1.5 !py-1 max-w-[116px] sm:max-w-[190px] md:max-w-none overflow-hidden border-r border-slate-200 dark:border-slate-800'
         : '!px-1.5 !py-1',
       ariaSort: sortKey === 'clubName' ? (sortAsc ? 'ascending' : 'descending') : 'none',
       cellClassName: isAllView
         ? (row) =>
-            `whitespace-nowrap !px-2 border-r border-slate-200 dark:border-slate-800 ${getStickyCellBg(row)}`
+            `whitespace-nowrap !px-2 max-w-[116px] sm:max-w-[190px] md:max-w-none overflow-hidden border-r border-slate-200 dark:border-slate-800 ${getStickyCellBg(row)}`
         : 'whitespace-nowrap !px-2',
       render: (row) => {
         const rowKey = `${row.clubUid ?? row.clubName}`;
@@ -548,7 +549,11 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
           ? 'font-semibold text-emerald-800 dark:text-emerald-300'
           : 'font-medium text-slate-900 dark:text-slate-100';
         return (
-          <div className="inline-flex items-center gap-1.5">
+          <div
+            className={`inline-flex items-center gap-1.5 ${
+              isAllView ? 'max-w-[100px] sm:max-w-[170px] md:max-w-none overflow-hidden' : ''
+            }`}
+          >
             {row.hasRivalDrilldown ? (
               <button
                 type="button"

@@ -221,7 +221,7 @@ export function ClubBaselineStrip({
                   captureEvent('full_sync_cta_clicked', { source: 'baseline_strip' });
                   onRequestFullSync();
                 }}
-                className="shrink-0 inline-flex items-center min-h-[32px] px-3 py-1 rounded-lg border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-200 font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                className="shrink-0 inline-flex items-center min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-200 font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               >
                 Upgrade to Full Sync
               </button>
@@ -230,7 +230,7 @@ export function ClubBaselineStrip({
               <button
                 type="button"
                 onClick={onExitDemoMode}
-                className="shrink-0 inline-flex items-center min-h-[32px] px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-medium transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                className="shrink-0 inline-flex items-center min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-medium transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               >
                 Exit Demo
               </button>
@@ -240,7 +240,7 @@ export function ClubBaselineStrip({
                 type="button"
                 onClick={onOpenDataAndSave}
                 aria-current={isDataAndSaveActive ? 'page' : undefined}
-                className={`shrink-0 inline-flex items-center min-h-[32px] px-2.5 py-1 rounded-lg font-medium transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                className={`shrink-0 inline-flex items-center min-h-[44px] desktop-shell:min-h-[32px] px-2.5 py-1 rounded-lg font-medium transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                   isDataAndSaveActive
                     ? 'text-emerald-700 dark:text-emerald-400 bg-emerald-500/10'
                     : 'text-slate-600 dark:text-slate-400 hover:text-emerald-700 dark:hover:text-emerald-400'

@@ -10,7 +10,7 @@ not re-run them against the current tree.
 Read these first:
 
 - `AGENTS.md` — working rules, data-safety contract and verification commands.
-- `ROADMAP.md` — the active work queue and recent completed items (`R661`–`R679`).
+- `ROADMAP.md` — the active work queue and recent completed items (`R661`–`R680`).
   Older completed waves are archived in `docs/roadmap-2026-12-21.md`,
   `docs/roadmap-2026-12-20.md`, `docs/roadmap-2026-12-13.md`,
   `docs/roadmap-2026-12-06.md`, and `docs/roadmap-2026-11-28.md`.
@@ -25,7 +25,7 @@ Read these first:
 
 ## Pick up here
 
-Roadmap status: **R01–R679 complete** (see `ROADMAP.md` and `docs/active-handover.md` for upcoming wave planning).
+Roadmap status: **R01–R680 complete** (see `ROADMAP.md` and `docs/active-handover.md` for upcoming wave planning).
 
 Before changing code in Google Antigravity (`/home/antigravity/bd94fd/fm27-command-hub`):
 
@@ -37,10 +37,10 @@ Before changing code in Google Antigravity (`/home/antigravity/bd94fd/fm27-comma
 
 ## Recent work
 
+- `R680` — Finished Loop 7 mobile experience: mentoring map wrap & enlarged SVG hit targets, Matches analytics strip 44px button, League `All` view sticky mobile widths, Analyst chat 44px buttons, and 44px mobile controls across shared views.
 - `R679` — Expanded `docs/app-map.json`/`docs/app-map.md` (nested sub-views, multi-owner overlays, Empty/Fast Sync gates, `?share=` modes, offline/privacy contracts), strengthened `scripts/check-app-map.mjs`, and reconciled `docs/navigation-ia.md`, `docs/ANTIGRAVITY_HANDOFF.md`, `docs/active-handover.md`, and `ROADMAP.md` archives.
 - `R678` — Fixed mobile drawer and modal chrome clipping, scroll focus jumps, and compact touch targets across `SaveLibraryDrawer`, `BackupRestoreConfirmModal`, `RivalSquadDrawer`, `MetaRatingBadge`, `DetailEntitySwitcherBar`, and `ScoutTargetDetailModal`.
 - `R677` — Fixed mobile action bar clipping, Demo Mode banner zoom wrapping, `ClearSavedDataModal` pinned chrome, and `AmberWarningBanner` stacking.
-- `R676` — Retired coupled `lazy-hub-cards` manual chunk, extracted narrow leaf helpers, and tightened lazy chunk closure guards.
 
 ## Current state
 
