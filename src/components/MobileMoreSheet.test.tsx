@@ -269,17 +269,27 @@ test('R651: MobileMoreSheet executes Jump To, Tools & Data, Storage & Privacy, a
     assert.ok(screen.getByText(/Checking…/i));
     assert.ok(screen.getByText(/Restoring…/i));
 
-    // Re-render installed state
+    // Re-render installed state with enabled Check for Updates, zero counts, and active toggles
     rerender(
       <MobileMoreSheet
         {...makeBaseProps({
           isOpen: true,
           isInstalled: true,
+          saveDate: '--',
+          playersCount: 0,
+          matchesCount: 0,
+          staffCount: 0,
+          updateAvailable: false,
+          isCheckingForUpdate: false,
+          onCheckForUpdate: () => calls.push('checkUpdate'),
           usageSignalsEnabled: true,
           developerDiagnosticsEnabled: true,
+          onToggleDeveloperDiagnostics: () => calls.push('devDiag'),
         })}
       />,
     );
+    fireEvent.click(screen.getByRole('button', { name: /Check for Updates/i }));
+    assert.ok(calls.includes('checkUpdate'));
     assert.ok(screen.getByText(/Installed as App/i));
   } finally {
     resetModalStackForTests();
