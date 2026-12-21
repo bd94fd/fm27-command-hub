@@ -339,34 +339,58 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
     [players, divisionBenchmarks, scope, startingXiIds],
   );
 
-  // Memoize 4,000-run Monte Carlo projections and season trajectory so tab switching stays instant
+  // Defer 4,000-run Monte Carlo projections and season trajectory until Projections or Charts open
+  const needsProjection = viewMode === 'projections' || viewMode === 'charts';
+  const needsTrajectory = viewMode === 'charts';
+
   const projection = useMemo(
     () =>
-      simulateLeagueProjections({
-        leagueStanding,
-        competitionRules,
-        clubName,
-        clubUid,
-        nextOpponentName,
-        saveDate,
-      }),
-    [leagueStanding, competitionRules, clubName, clubUid, nextOpponentName, saveDate],
+      needsProjection
+        ? simulateLeagueProjections({
+            leagueStanding,
+            competitionRules,
+            clubName,
+            clubUid,
+            nextOpponentName,
+            saveDate,
+          })
+        : null,
+    [
+      needsProjection,
+      leagueStanding,
+      competitionRules,
+      clubName,
+      clubUid,
+      nextOpponentName,
+      saveDate,
+    ],
   );
 
   const trajectory = useMemo(
     () =>
-      buildSeasonTrajectory({
-        leagueStanding,
-        competitionRules,
-        clubName,
-        clubUid,
-        nextOpponentName,
-        projection,
-      }),
-    [leagueStanding, competitionRules, clubName, clubUid, nextOpponentName, projection],
+      needsTrajectory
+        ? buildSeasonTrajectory({
+            leagueStanding,
+            competitionRules,
+            clubName,
+            clubUid,
+            nextOpponentName,
+            projection,
+          })
+        : null,
+    [
+      needsTrajectory,
+      leagueStanding,
+      competitionRules,
+      clubName,
+      clubUid,
+      nextOpponentName,
+      projection,
+    ],
   );
 
   const sortedProjectedRows = useMemo(() => {
+    if (viewMode !== 'projections' || !projection) return [];
     const copy = [...projection.rows];
     copy.sort((a, b) => {
       if (projSortKey === 'clubName') {
@@ -384,7 +408,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
       return a.currentPosition - b.currentPosition;
     });
     return copy;
-  }, [projection.rows, projSortKey, projSortAsc]);
+  }, [viewMode, projection, projSortKey, projSortAsc]);
 
   const handleProjectionSort = (key: ProjectionSortKey) => {
     const nextAsc =
@@ -737,7 +761,10 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
         ? allColumns.filter((col) => FINANCES_MODE_COLUMN_IDS.has(col.id))
         : allColumns;
 
+  const projectionZoneConfig = projection?.zoneConfig ?? null;
+
   const projectionColumns: ReadonlyArray<DataTableColumn<ProjectedClubRow>> = useMemo(() => {
+    if (!projectionZoneConfig) return [];
     const cols: DataTableColumn<ProjectedClubRow>[] = [
       {
         id: 'currentPosition',
@@ -841,7 +868,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
       },
       {
         id: 'topZonePct',
-        header: renderProjSortHeader('topZonePct', projection.zoneConfig.topZoneLabel, true),
+        header: renderProjSortHeader('topZonePct', projectionZoneConfig.topZoneLabel, true),
         align: 'right',
         headerClassName: compactNumHeaderCls,
         cellClassName: compactNumCls,
@@ -861,7 +888,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
       },
     ];
 
-    if (projection.zoneConfig.hasPlayoffs) {
+    if (projectionZoneConfig.hasPlayoffs) {
       cols.push({
         id: 'playoffPct',
         header: renderProjSortHeader('playoffPct', 'PO %', true),
@@ -906,7 +933,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
     });
 
     return cols;
-  }, [projection.zoneConfig, projSortKey, projSortAsc]);
+  }, [projectionZoneConfig, projSortKey, projSortAsc]);
 
   const competitionName =
     leagueStanding?.competitionName ||
@@ -965,7 +992,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
                       ? `${competitionName} Table (${normalizedStandings.totalTeams} Teams)`
                       : `${competitionName} Table`}
               </SectionHeading>
-              {viewMode === 'projections' && projection.hasFullSchedule && (
+              {viewMode === 'projections' && projection?.hasFullSchedule && (
                 <p className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-400 mt-0.5">
                   {projection.iterations.toLocaleString()} Monte Carlo runs ·{' '}
                   {projection.remainingFixturesCount} remaining fixtures
@@ -1140,7 +1167,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
           )}
 
           {viewMode === 'projections' ? (
-            projection.hasFullSchedule && sortedProjectedRows.length > 0 ? (
+            projection?.hasFullSchedule && sortedProjectedRows.length > 0 ? (
               <div
                 data-surface="elevated"
                 data-testid="league-projections-table"
@@ -1188,7 +1215,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
               </div>
             )
           ) : viewMode === 'charts' ? (
-            trajectory.hasFullSchedule && trajectory.series.length > 0 ? (
+            trajectory?.hasFullSchedule && trajectory.series.length > 0 ? (
               <LeagueTrajectoryChart trajectory={trajectory} competitionName={competitionName} />
             ) : (
               <div

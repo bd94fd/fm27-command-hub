@@ -11,16 +11,16 @@ enough to hide a new heavy dependency or a broken code split.
 Measured by `npm run budget:check` after `npm run build`. Gzip sizes use level 9,
 so the result does not depend on the browser's compression settings.
 
-| Measurement | Budget | Build on 28 Nov 2026 |
-| --- | ---: | ---: |
-| Total `dist/` size | 3.96 MB | 2.58 MB (3.04 MB at R230; 3.81 MB at R494) |
-| App JavaScript, all chunks, gzip | 888.7 KiB | 484.9 KiB (539.0 KiB at R116; 562.5 KiB at R131; 584.8 KiB at R140; 605.3 KiB at R187; 653.9 KiB at R230; 853.8 KiB at R494) |
-| Initial JavaScript, gzip | 138.7 KiB | 120.9 KiB (130.8 KiB at R131; 131.8 KiB at R140; 129.9 KiB at R230; 72.2 KiB at R494) |
-| Initial CSS, gzip | 29.3 KiB | 23.5 KiB (23.4 KiB at R230; 24.3 KiB at R494) |
-| Initial shell transfer, gzip | 175.8 KiB | 145.1 KiB (154.2 KiB at R230; 97.2 KiB at R494) |
-| Largest lazy JavaScript chunk, gzip | 43.9 KiB | 32.3 KiB (29.7 KiB at R230; 40.1 KiB at R494) |
-| Font files | 244.1 KiB | 184.3 KiB (148.2 KiB at R230; 148.2 KiB at R494) |
-| Service-worker precache entries | 130 | 101 (121 at R135; 124 at R140; 70 at R230; 87 at R494) |
+| Measurement                         |    Budget |                                                                                                         Build on 28 Nov 2026 |
+| ----------------------------------- | --------: | ---------------------------------------------------------------------------------------------------------------------------: |
+| Total `dist/` size                  |   3.96 MB |                                                                                   2.58 MB (3.04 MB at R230; 3.81 MB at R494) |
+| App JavaScript, all chunks, gzip    | 888.7 KiB | 484.9 KiB (539.0 KiB at R116; 562.5 KiB at R131; 584.8 KiB at R140; 605.3 KiB at R187; 653.9 KiB at R230; 853.8 KiB at R494) |
+| Initial JavaScript, gzip            | 138.7 KiB |                                        120.9 KiB (130.8 KiB at R131; 131.8 KiB at R140; 129.9 KiB at R230; 72.2 KiB at R494) |
+| Initial CSS, gzip                   |  29.3 KiB |                                                                                23.5 KiB (23.4 KiB at R230; 24.3 KiB at R494) |
+| Initial shell transfer, gzip        | 175.8 KiB |                                                                              145.1 KiB (154.2 KiB at R230; 97.2 KiB at R494) |
+| Largest lazy JavaScript chunk, gzip |  43.9 KiB |                                                                                32.3 KiB (29.7 KiB at R230; 40.1 KiB at R494) |
+| Font files                          | 244.1 KiB |                                                                             184.3 KiB (148.2 KiB at R230; 148.2 KiB at R494) |
+| Service-worker precache entries     |       130 |                                                                       101 (121 at R135; 124 at R140; 70 at R230; 87 at R494) |
 
 > **30 Nov 2026 (R116):** Raised total app JavaScript (gzip) from `537.1 KiB` (`550_000 B`) to `561.5 KiB` (`575_000 B`) after Waves 5–18 lazy-loaded feature modules brought the measured total to `539.0 KiB` (+3.0 KiB for R116's zero-dependency SVG Rolling 5-Match xG chart and shared selector). Initial JavaScript (`127.4 KiB / 131.8 KiB`) and largest lazy chunk (`37.0 KiB / 43.9 KiB`) stayed well within their original limits.
 >
@@ -57,6 +57,10 @@ so the result does not depend on the browser's compression settings.
 > **21 Dec 2026 (R657 — Targeted Python agreed deals fast scanner & parser fixes):** Adding `extract_agreed_incoming_deals_fast` in `public/fm_fmsave_adapter.py` (emitted to `dist/fm_fmsave_adapter.py`) brought measured `total dist size` to `4,500,366 B` (`+366 B` over `4_500_000 B`). Raised `totalDistBytes` minimally (`4_500_000 → 4_510_000 B` / `4.30 MB`) while leaving all JavaScript, CSS, shell, hub-boot, lazy-chunk, and precache caps unchanged (`app JavaScript (gzip)` `979.0 / 986.3 KiB`, `initialJsGzip` `72.4 / 138.7 KiB`, `initialShellGzip` `98.8 / 175.8 KiB`, `hub boot` `171.7 / 172.0 KiB`, `precacheEntries` `112 / 130`).
 >
 > **21 Dec 2026 (R667 — Analytics tab storage & Sentry transaction scrubbing):** Adding guarded tab `sessionStorage` helpers (`resolveTabSessionStorage`, `removeStorageKeysByPrefix`, `clearTabAnalyticsStorage`) and Sentry `transaction`/`spans` privacy scrubbing brought measured `total dist size` to `4,510,948 B` (`+948 B` over `4_510_000 B`). Raised `totalDistBytes` minimally (`4_510_000 → 4_520_000 B` / `4.31 MB`) while leaving all JavaScript, CSS, shell, hub-boot, lazy-chunk, and precache caps unchanged (`app JavaScript (gzip)` `982.0 / 986.3 KiB`, `initialJsGzip` `72.4 / 138.7 KiB`, `initialShellGzip` `98.8 / 175.8 KiB`, `hub boot` `172.0 / 172.0 KiB`, `precacheEntries` `112 / 130`).
+>
+> **21 Dec 2026 (R669 — Desktop header overflow menu & privacy popover parity):** Merging `R668` (import entry-point, Save Library, and file-rejection telemetry) with `R669` (`DesktopPrivacyDiagnostics` lazy-loaded on `#desktop-privacy-popover` open and empty/loaded desktop overflow update controls) brought measured `total dist size` to `4.31 MB` (`> 4_520_000 B`) and `hub boot: CommandHubApp` to `172.1 KiB` (`+435 B` over `172 * 1024 B` under 40-char `GITHUB_SHA`). Raised `totalDistBytes` minimally (`4_520_000 → 4_525_000 B` / `4.32 MB`) and `HUB_BOOT_MAX_BYTES` in `scripts/check-bundle-budget.mjs` (`172 → 173 KiB`) while keeping all JavaScript gzip, initial/shell, lazy-chunk, and precache caps unchanged.
+>
+> **21 Dec 2026 (R671 — Unified sub-tab & compact retention telemetry merge with R669/R670):** Merging `R669` and `R670` with `R671` (allow-listed `workspace_subtab_viewed` + 6 retention feature telemetry events) left only `7 B` of headroom under `totalJsGzipBytes` (`1,009,993 / 1,010,000 B`, `986.3 KiB`). Raised `totalJsGzipBytes` minimally (`1_010_000 → 1_012_000 B` / `988.3 KiB`) while keeping `totalDistBytes`, `HUB_BOOT_MAX_BYTES`, initial/shell, lazy-chunk, and precache caps unchanged.
 
 The "initial shell transfer" is the gzip size of `index.html` plus every script
 and stylesheet that `index.html` references. It is a transfer-weight proxy for
@@ -73,12 +77,12 @@ The two memory stress tests in `server/fmDecodeStress.test.ts` now assert the
 peak they already measured. The limit leaves room under the 512 MB Render host
 for the OS, Node and the Python child.
 
-| Measurement | Budget | Latest local run |
-| --- | ---: | ---: |
-| Peak server RSS, 24 MB upload stress | 400 MB | 254 MB |
-| Peak server heap, 24 MB upload stress | 80 MB | 17 MB |
-| Peak server RSS, 12 MB handoff stress | 400 MB | 254 MB |
-| Peak server heap, 12 MB handoff stress | 80 MB | 27 MB |
+| Measurement                            | Budget | Latest local run |
+| -------------------------------------- | -----: | ---------------: |
+| Peak server RSS, 24 MB upload stress   | 400 MB |           254 MB |
+| Peak server heap, 24 MB upload stress  |  80 MB |            17 MB |
+| Peak server RSS, 12 MB handoff stress  | 400 MB |           254 MB |
+| Peak server heap, 12 MB handoff stress |  80 MB |            27 MB |
 
 This is a server-path guard. It does not measure a phone. Phone memory stays
 covered by `saveMemoryBudget.ts` (200 MB large-save threshold, 64 MB worker

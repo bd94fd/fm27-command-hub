@@ -353,6 +353,7 @@ describe('R605: Influence vs Personality Map & Sign a Mentor UI', () => {
     // Tightening maxAge to 25 triggers filtered empty state + Clear filters restores results
     act(() => {
       fireEvent.change(maxAgeInput, { target: { value: '25' } });
+      fireEvent.blur(maxAgeInput);
     });
     assert.ok(
       screen.getByText(/No external mentors improve the current plan within these filters/i),
@@ -543,7 +544,7 @@ describe('R605: Influence vs Personality Map & Sign a Mentor UI', () => {
     );
   });
 
-  test('R669: emits mentoring_map_interacted and mentoring_market_action with zero PII and guards no-op clicks', async () => {
+  test('R671: emits mentoring_map_interacted and mentoring_market_action with zero PII and guards no-op clicks', async () => {
     const { initTelemetry, resetTelemetryStateForTests } = await import('../utils/telemetry');
     const { resetUsageSignalStateForTests } = await import('../utils/usageSignals');
 
@@ -553,7 +554,7 @@ describe('R605: Influence vs Personality Map & Sign a Mentor UI', () => {
 
     try {
       await initTelemetry(
-        { posthogKey: 'phc_r669_mentoring_test' },
+        { posthogKey: 'phc_r671_mentoring_test' },
         {
           loadPostHog: async () => ({
             init: () => {},
@@ -709,5 +710,126 @@ describe('R605: Influence vs Personality Map & Sign a Mentor UI', () => {
       resetTelemetryStateForTests();
       resetUsageSignalStateForTests();
     }
+  });
+
+  test('skips mounting MentoringMarketFinder while collapsed on mobile until Details is clicked', () => {
+    harness.matchMedia.setMatches(() => true);
+    const squad = makeTestSquad();
+    const targets: RecruitmentTarget[] = [
+      makeTarget({
+        uid: 8201,
+        name: 'Mobile Deferred Mentor',
+        primaryPosition: 'MC',
+        age: 30,
+        personality: 'Model Citizen',
+        transferValue: 500_000,
+        demandedWageEur: 10_000,
+        attributes: { determination: 18, leadership: 17 },
+      }),
+    ];
+
+    render(
+      <CurrencyProvider currencySymbol="£">
+        <WorkspaceSessionProvider clubKey="club:test-fc" isDemoMode={false} sessionResetNonce={0}>
+          <MentoringOptimizerCard
+            players={squad}
+            recruitmentTargets={targets}
+            finances={SAMPLE_FINANCES}
+            trackedTargets={[]}
+          />
+        </WorkspaceSessionProvider>
+      </CurrencyProvider>,
+    );
+
+    // Collapsed on mobile: MentoringMarketFinder must not be mounted
+    assert.equal(screen.queryByText('Sign a Mentor'), null);
+    assert.equal(screen.queryByTestId('mentor-market-card'), null);
+
+    // Expanding mobile details mounts MentoringMarketFinder
+    const detailsBtn = screen.getByRole('button', { name: /Details/i });
+    act(() => {
+      fireEvent.click(detailsBtn);
+    });
+
+    assert.ok(screen.getByText('Sign a Mentor'));
+    assert.equal(screen.getAllByTestId('mentor-market-card').length, 1);
+  });
+
+  test('debounces rapid multi-keystroke filter edits and flushes cleanly on reset', async () => {
+    const squad = makeTestSquad();
+    const targets: RecruitmentTarget[] = [
+      makeTarget({
+        uid: 8301,
+        name: 'Paid Mentor',
+        primaryPosition: 'MC',
+        age: 29,
+        personality: 'Model Citizen',
+        transferValue: 2_000_000,
+        demandedWageEur: 18_000,
+        attributes: { determination: 19, leadership: 18 },
+      }),
+      makeTarget({
+        uid: 8302,
+        name: 'Budget Mentor',
+        primaryPosition: 'MC',
+        age: 31,
+        personality: 'Model Professional',
+        transferValue: 400_000,
+        demandedWageEur: 8_000,
+        attributes: { determination: 18, leadership: 17 },
+      }),
+    ];
+
+    render(
+      <CurrencyProvider currencySymbol="£">
+        <WorkspaceSessionProvider clubKey="club:test-fc" isDemoMode={false} sessionResetNonce={0}>
+          <MentoringOptimizerCard
+            players={squad}
+            recruitmentTargets={targets}
+            finances={SAMPLE_FINANCES}
+            trackedTargets={[]}
+          />
+        </WorkspaceSessionProvider>
+      </CurrencyProvider>,
+    );
+
+    const maxFeeInput = screen.getByLabelText(/^Max Fee/i) as HTMLInputElement;
+    assert.equal(screen.getAllByTestId('mentor-market-card').length, 2);
+
+    // Simulate rapid multi-keystroke typing into Max Fee ('5', '50', '500', '5000', '50000', '500000')
+    for (const val of ['5', '50', '500', '5000', '50000', '500000']) {
+      act(() => {
+        fireEvent.change(maxFeeInput, { target: { value: val } });
+      });
+    }
+
+    // Input updates immediately, while debounced query has not yet dropped Paid Mentor
+    assert.equal(maxFeeInput.value, '500000');
+    assert.equal(screen.getAllByTestId('mentor-market-card').length, 2);
+
+    // Wait for debounce window to settle -> single coalesced filter update applies
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 220));
+    });
+    assert.equal(screen.getAllByTestId('mentor-market-card').length, 1);
+    assert.ok(screen.getByText('Budget Mentor'));
+    assert.equal(screen.queryByText('Paid Mentor'), null);
+
+    // Typing a new restrictive value then immediately clicking Clear filters cancels pending timer
+    act(() => {
+      fireEvent.change(maxFeeInput, { target: { value: '100' } });
+    });
+    const clearBtn = screen.getByRole('button', { name: /Clear filters/i });
+    act(() => {
+      fireEvent.click(clearBtn);
+    });
+    assert.equal(maxFeeInput.value, '');
+    assert.equal(screen.getAllByTestId('mentor-market-card').length, 2);
+
+    // Ensure no stale debounce timer overwrites the cleared filters
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 220));
+    });
+    assert.equal(screen.getAllByTestId('mentor-market-card').length, 2);
   });
 });

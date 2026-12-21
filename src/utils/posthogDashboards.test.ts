@@ -453,7 +453,7 @@ describe('PostHog dashboard specification (R494)', () => {
       'Missing full_sync_cta_clicked by source tile',
     );
 
-    // R669: Workspace sub-tab breakdowns and retention feature adoption
+    // R671: Workspace sub-tab breakdowns and retention feature adoption
     assert.ok(
       tileRefs.some(
         (t) =>

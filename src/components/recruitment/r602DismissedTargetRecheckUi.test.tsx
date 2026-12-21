@@ -475,7 +475,7 @@ describe('R602: ShortlistView Worth Another Try banner & SaveSnapshotDiffPanel R
     assert.ok(getByText('Now Free Agent'));
   });
 
-  test('R669: emits journey_reopened_targets_shown once per unique snapshot pair and does not duplicate on re-renders', async () => {
+  test('R671: emits journey_reopened_targets_shown once per unique snapshot pair and does not duplicate on re-renders', async () => {
     const { initTelemetry, resetTelemetryStateForTests } = await import('../../utils/telemetry');
     const { resetUsageSignalStateForTests } = await import('../../utils/usageSignals');
 
@@ -485,7 +485,7 @@ describe('R602: ShortlistView Worth Another Try banner & SaveSnapshotDiffPanel R
 
     try {
       await initTelemetry(
-        { posthogKey: 'phc_r669_reopened_test' },
+        { posthogKey: 'phc_r671_reopened_test' },
         {
           loadPostHog: async () => ({
             init: () => {},
@@ -574,7 +574,7 @@ describe('R602: ShortlistView Worth Another Try banner & SaveSnapshotDiffPanel R
           sessionResetNonce={0}
         >
           <CurrencyProvider currencySymbol="£">
-            <SaveSnapshotDiffPanel refreshToken="r669-pass-1" initialTab="summary" />
+            <SaveSnapshotDiffPanel refreshToken="r671-pass-1" initialTab="summary" />
           </CurrencyProvider>
         </WorkspaceSessionProvider>,
       );
@@ -590,7 +590,7 @@ describe('R602: ShortlistView Worth Another Try banner & SaveSnapshotDiffPanel R
           sessionResetNonce={0}
         >
           <CurrencyProvider currencySymbol="£">
-            <SaveSnapshotDiffPanel refreshToken="r669-pass-1" initialTab="summary" />
+            <SaveSnapshotDiffPanel refreshToken="r671-pass-1" initialTab="summary" />
           </CurrencyProvider>
         </WorkspaceSessionProvider>,
       );

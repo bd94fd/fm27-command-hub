@@ -3211,10 +3211,10 @@ describe('telemetry', () => {
     assert.equal(captured.length, 5);
   });
 
-  test('R669: allow-lists workspace_subtab_viewed and compact retention events while stripping PII and respecting opt-out', async () => {
+  test('R671: allow-lists workspace_subtab_viewed and compact retention events while stripping PII and respecting opt-out', async () => {
     const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
     await initTelemetry(
-      { posthogKey: 'phc_r669_catalog_key' },
+      { posthogKey: 'phc_r671_catalog_key' },
       {
         loadPostHog: async () => ({
           init: () => {},

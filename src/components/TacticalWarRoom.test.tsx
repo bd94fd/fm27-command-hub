@@ -293,7 +293,7 @@ describe('TacticalWarRoom interactive component tests', () => {
     assert.equal(screen.queryByTestId('tactics-header-actions-divider'), null);
   });
 
-  test('R669: emits workspace_subtab_viewed once per real Tactics sub-tab transition and ignores initial mount and no-op clicks', async () => {
+  test('R671: emits workspace_subtab_viewed once per real Tactics sub-tab transition and ignores initial mount and no-op clicks', async () => {
     const { initTelemetry, resetTelemetryStateForTests } = await import('../utils/telemetry');
     const { resetUsageSignalStateForTests } = await import('../utils/usageSignals');
 
@@ -303,7 +303,7 @@ describe('TacticalWarRoom interactive component tests', () => {
 
     try {
       await initTelemetry(
-        { posthogKey: 'phc_r669_tactics_test' },
+        { posthogKey: 'phc_r671_tactics_test' },
         {
           loadPostHog: async () => ({
             init: () => {},

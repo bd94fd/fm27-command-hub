@@ -10,7 +10,7 @@
 import type { PlayerRecord } from '../types/fm27';
 import {
   FORMATION_PRESET_KEYS,
-  solveBestXi,
+  solveBestXiBatch,
   type BestXiResult,
   type BestXiSolverOptions,
   type FormationPresetKey,
@@ -80,11 +80,13 @@ export function rankFormationsForSquad(
     excludePlayerIds: options.excludePlayerIds,
   };
 
-  const rawEntries = shapes.map((shape, originalIndex) => {
-    const result = solveBestXi(players, {
-      ...solverBaseOptions,
-      shape,
-    });
+  const batchResults = solveBestXiBatch(players, shapes, {
+    ...solverBaseOptions,
+    includeBTeam: false,
+  });
+
+  const rawEntries = batchResults.map((result, originalIndex) => {
+    const shape = shapes[originalIndex]!;
 
     let naturalStarterCount = 0;
     let starterCount = 0;

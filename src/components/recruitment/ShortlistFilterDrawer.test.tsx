@@ -153,7 +153,7 @@ test('R651: ShortlistFilterDrawer retains keyboard focus across preset rename su
   }
 });
 
-test('R669: ShortlistFilterDrawer emits shortlist_eligibility_filter_changed on real passport and U18 filter changes', async () => {
+test('R671: ShortlistFilterDrawer emits shortlist_eligibility_filter_changed on real passport and U18 filter changes', async () => {
   const { initTelemetry, resetTelemetryStateForTests } = await import('../../utils/telemetry');
   const { resetUsageSignalStateForTests } = await import('../../utils/usageSignals');
 
@@ -164,7 +164,7 @@ test('R669: ShortlistFilterDrawer emits shortlist_eligibility_filter_changed on 
 
   try {
     await initTelemetry(
-      { posthogKey: 'phc_r669_eligibility_test' },
+      { posthogKey: 'phc_r671_eligibility_test' },
       {
         loadPostHog: async () => ({
           init: () => {},

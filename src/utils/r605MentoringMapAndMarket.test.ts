@@ -21,6 +21,7 @@ import {
   MAX_MENTOR_MARKET_RESULTS,
   type SquadInfluenceMapGroupInput,
 } from './mentoringOptimizer';
+import { prepareMentorMarketIndex, queryMentorMarketIndex } from './mentoringMapAndMarket';
 
 function makePlayer(
   overrides: Partial<PlayerRecord> & { id: string; uid: number; name: string },
@@ -680,6 +681,106 @@ describe('R605: findMentorMarketSignings', () => {
     assert.equal(mapData.points.length, 1);
     assert.equal(mapData.points[0]?.determination, null);
     assert.equal(mapData.points[0]?.leadership, null);
+  });
+
+  test('prepareMentorMarketIndex + queryMentorMarketIndex matches findMentorMarketSignings and reuses simulation cache', () => {
+    const squad = buildMentorStarvedSquad();
+    const targets: RecruitmentTarget[] = [
+      makeTarget({
+        uid: 9601,
+        name: 'Elite Expensive Mentor',
+        primaryPosition: 'MC',
+        age: 29,
+        personality: 'Model Citizen',
+        transferValue: 3_000_000,
+        demandedWageEur: 25_000,
+        playerReputation: 7000,
+        attributes: { determination: 19, leadership: 18 },
+      }),
+      makeTarget({
+        uid: 9602,
+        name: 'Value Mid Mentor',
+        primaryPosition: 'MC',
+        age: 31,
+        personality: 'Model Professional',
+        transferValue: 600_000,
+        demandedWageEur: 11_000,
+        playerReputation: 5500,
+        attributes: { determination: 18, leadership: 17 },
+      }),
+      makeTarget({
+        uid: 9603,
+        name: 'Free Veteran Mentor',
+        primaryPosition: 'MC',
+        age: 34,
+        isFreeAgent: true,
+        personality: 'Professional',
+        transferValue: 0,
+        demandedWageEur: 6_000,
+        playerReputation: 4800,
+        attributes: { determination: 17, leadership: 16 },
+      }),
+      makeTarget({
+        uid: 9604,
+        name: 'Unscouted Mentor',
+        primaryPosition: 'MC',
+        age: 30,
+        personality: '',
+        attributes: {},
+      }),
+    ];
+
+    const index = prepareMentorMarketIndex(squad, targets, [], '2027-01-15');
+    assert.equal(index.empty, false);
+    assert.equal(index.missingAttributeCount, 1);
+    assert.equal(index.simulationCache.size, 0);
+
+    const filterCases = [
+      {},
+      { maxFee: 1_000_000 },
+      { maxFee: 1_000_000, maxWageWeekly: 10_000 },
+      { maxAge: 31 },
+      { clubReputation: 4200 },
+      { maxAge: 25 },
+    ];
+
+    for (const opts of filterCases) {
+      const fromIndex = queryMentorMarketIndex(index, opts);
+      const fromDirect = findMentorMarketSignings(squad, targets, [], {
+        ...opts,
+        saveDate: '2027-01-15',
+      });
+
+      assert.equal(fromIndex.baselineScore, fromDirect.baselineScore);
+      assert.equal(fromIndex.eligiblePoolCount, fromDirect.eligiblePoolCount);
+      assert.equal(fromIndex.evaluatedCount, fromDirect.evaluatedCount);
+      assert.equal(fromIndex.missingAttributeCount, fromDirect.missingAttributeCount);
+      assert.equal(fromIndex.totalTargetsCount, fromDirect.totalTargetsCount);
+      assert.deepEqual(
+        fromIndex.candidates.map((c) => ({
+          name: c.name,
+          marginalGain: c.marginalGain,
+          groupImpactLabel: c.groupImpactLabel,
+          isBestValue: c.isBestValue,
+        })),
+        fromDirect.candidates.map((c) => ({
+          name: c.name,
+          marginalGain: c.marginalGain,
+          groupImpactLabel: c.groupImpactLabel,
+          isBestValue: c.isBestValue,
+        })),
+      );
+    }
+
+    // All 3 eligible candidates were simulated once and cached on the prepared index
+    assert.equal(index.simulationCache.size, 3);
+
+    // Empty prepared index degrades cleanly
+    const emptyIndex = prepareMentorMarketIndex([], targets, []);
+    assert.equal(emptyIndex.empty, true);
+    const emptyResult = queryMentorMarketIndex(emptyIndex, { maxFee: 1_000_000 });
+    assert.equal(emptyResult.candidates.length, 0);
+    assert.equal(emptyResult.totalTargetsCount, targets.length);
   });
 });
 
