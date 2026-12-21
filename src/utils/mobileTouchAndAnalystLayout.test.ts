@@ -287,3 +287,38 @@ test('R531: AutoSyncWorkspace aligns Hub secondary banners, Analyst chat scroll 
     );
   }
 });
+
+test('R679: AnalystChatFeed turn buttons and AutoSyncWorkspace export guide Hide enforce 44px mobile targets and compact-shell alignment', () => {
+  const feed = readSrc('src/components/analyst/AnalystChatFeed.tsx');
+  assert.match(feed, /useIsMobileViewport\('compact'\)/);
+  assert.doesNotMatch(feed, /(?<![a-z0-9:-])min-h-\[36px\]/);
+
+  // User Copy, expanded Collapse, and expanded Copy use min-h-[44px] desktop-shell:min-h-[24px]
+  const compactHeaderControls = feed.match(/min-h-\[44px\] desktop-shell:min-h-\[24px\]/g) ?? [];
+  assert.equal(
+    compactHeaderControls.length,
+    3,
+    'Expected user Copy, expanded Collapse, and expanded Copy to use min-h-[44px] desktop-shell:min-h-[24px]',
+  );
+
+  // Collapsed Expand uses min-h-[44px] desktop-shell:min-h-[36px]
+  assert.match(
+    feed,
+    /min-h-\[44px\] desktop-shell:min-h-\[36px\][\s\S]{0,300}<span>Expand<\/span>/,
+  );
+
+  // Collapse and Copy container maintains at least 8px gap on compact viewports
+  assert.match(feed, /<div className="flex items-center gap-2">[\s\S]{0,400}Collapse this reply/);
+
+  // Grounded sources disclosure uses desktop-shell: breakpoints and 44px mobile height
+  assert.match(feed, /desktop-shell:hidden inline-flex items-center gap-1\.5 min-h-\[44px\]/);
+  assert.match(feed, /hidden desktop-shell:flex type-label/);
+  assert.match(feed, /citationsExpanded \? 'flex' : 'hidden desktop-shell:flex'/);
+
+  // AutoSyncWorkspace inline export guide Hide button matches 44px mobile / 36px desktop-shell
+  const workspace = readSrc('src/components/AutoSyncWorkspace.tsx');
+  assert.match(
+    workspace,
+    /aria-label="Hide export guide"\s+className="min-h-\[44px\] desktop-shell:min-h-\[36px\]/,
+  );
+});

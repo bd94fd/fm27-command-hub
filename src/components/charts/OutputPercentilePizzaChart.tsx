@@ -124,7 +124,7 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
         >
           <button
             {...cohortTablist.getTabProps('squad', 0)}
-            className={`min-h-[38px] desktop-shell:min-h-[32px] px-2.5 rounded-lg type-meta font-semibold transition cursor-pointer ${
+            className={`min-h-[44px] desktop-shell:min-h-[32px] px-2.5 rounded-lg type-meta font-semibold transition cursor-pointer ${
               baseline === 'squad'
                 ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
                 : 'text-slate-400 border border-transparent hover:text-slate-200'
@@ -134,7 +134,7 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
           </button>
           <button
             {...cohortTablist.getTabProps('position_group', 1)}
-            className={`min-h-[38px] desktop-shell:min-h-[32px] px-2.5 rounded-lg type-meta font-semibold transition cursor-pointer ${
+            className={`min-h-[44px] desktop-shell:min-h-[32px] px-2.5 rounded-lg type-meta font-semibold transition cursor-pointer ${
               baseline === 'position_group'
                 ? 'bg-sky-500/20 text-sky-300 border border-sky-500/40'
                 : 'text-slate-400 border border-transparent hover:text-slate-200'
@@ -347,7 +347,7 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
                       onClick={() =>
                         setPinnedKey((prev) => (prev === slice.key ? null : slice.key))
                       }
-                      className={`w-full min-h-[36px] flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1 text-left transition cursor-pointer ${
+                      className={`w-full min-h-[44px] desktop-shell:min-h-[36px] flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1 text-left transition cursor-pointer ${
                         isSelected
                           ? 'border-emerald-500/50 bg-slate-900 text-white'
                           : isRoleKey

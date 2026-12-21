@@ -766,7 +766,7 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
                       const remaining = filtered.length - mobileStaffLimit;
                       const nextStep = Math.min(8, remaining);
                       return (
-                        <div className="p-3 flex items-center justify-between gap-2 bg-slate-950/60">
+                        <div className="p-3 flex flex-wrap items-center justify-between gap-2 bg-slate-950/60">
                           <span className="text-xs text-slate-400">
                             Showing {mobileStaffLimit} of {filtered.length} staff
                           </span>
@@ -774,7 +774,7 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
                             <button
                               type="button"
                               onClick={() => setMobileStaffLimit((n) => n + nextStep)}
-                              className="min-h-[40px] rounded-xl border border-slate-700 bg-slate-800/70 px-3 text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer"
+                              className="min-h-[44px] desktop-shell:min-h-[32px] rounded-xl border border-slate-700 bg-slate-800/70 px-3 text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer"
                             >
                               Show {nextStep} more
                             </button>
@@ -782,7 +782,7 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
                               <button
                                 type="button"
                                 onClick={() => setMobileStaffLimit(filtered.length)}
-                                className="min-h-[40px] rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 cursor-pointer"
+                                className="min-h-[44px] desktop-shell:min-h-[32px] rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 cursor-pointer"
                               >
                                 Show all
                               </button>

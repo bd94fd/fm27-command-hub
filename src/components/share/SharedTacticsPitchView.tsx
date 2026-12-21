@@ -138,7 +138,7 @@ export const SharedTacticsPitchView: React.FC<SharedTacticsPitchViewProps> = ({
 
             <div
               {...getTablistProps()}
-              className="inline-flex p-1 rounded-lg bg-slate-950 border border-slate-800 self-start sm:self-auto"
+              className="flex flex-wrap max-w-full gap-1 p-1 rounded-lg bg-slate-950 border border-slate-800 self-start sm:self-auto"
             >
               {PITCH_PHASE_TABS.map((tab, index) => {
                 const active = phase === tab.id;
@@ -146,7 +146,7 @@ export const SharedTacticsPitchView: React.FC<SharedTacticsPitchViewProps> = ({
                   <button
                     key={tab.id}
                     {...getTabProps(tab.id, index)}
-                    className={`min-h-[36px] px-2 sm:px-3 py-1 rounded-md border text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                    className={`min-h-[44px] desktop-shell:min-h-[36px] px-2 sm:px-3 py-1 rounded-md border text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                       active
                         ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
                         : 'border-transparent text-slate-300 hover:text-white'

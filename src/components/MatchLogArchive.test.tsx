@@ -366,6 +366,7 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
       '[data-purpose="match-analytics-desktop-strip"]',
     );
     assert.ok(strip, 'Expected desktop Match Analytics summary strip');
+    assert.equal(strip.className.includes('desktop-shell:flex'), true);
     assert.match(strip.textContent ?? '', /1W-1D-0L/);
     assert.match(strip.textContent ?? '', /2\.00 PPG/);
     assert.match(strip.textContent ?? '', /Goals 3:2/);
@@ -374,10 +375,12 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
     const toggleBtn = screen.getByRole('button', { name: /Expand Analytics/i });
     assert.equal(toggleBtn.getAttribute('aria-expanded'), 'false');
     assert.equal(toggleBtn.getAttribute('aria-controls'), 'match-analytics-desktop-panel');
+    assert.equal(toggleBtn.className.includes('min-h-[32px]'), true);
+    assert.equal(toggleBtn.className.includes('[@media(pointer:coarse)]:min-h-[44px]'), true);
 
     const detailsPanel = harness.document.getElementById('match-analytics-desktop-panel');
     assert.ok(detailsPanel);
-    assert.equal(detailsPanel.className.includes('md:block'), false);
+    assert.equal(detailsPanel.className.includes('desktop-shell:block'), false);
 
     // Sample Club subtitle does not say "No save loaded yet"
     assert.doesNotMatch(firstRender.container.textContent ?? '', /No save loaded yet/i);
@@ -387,7 +390,7 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
     fireEvent.click(toggleBtn);
     const hideBtn = screen.getByRole('button', { name: /Hide Analytics/i });
     assert.equal(hideBtn.getAttribute('aria-expanded'), 'true');
-    assert.equal(detailsPanel.className.includes('md:block'), true);
+    assert.equal(detailsPanel.className.includes('desktop-shell:block'), true);
     assert.match(
       harness.window.localStorage.getItem('fm27_view_prefs_v1') ?? '',
       /"matchesDesktopAnalytics":"expanded"/,

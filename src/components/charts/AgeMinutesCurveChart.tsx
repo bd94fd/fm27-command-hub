@@ -136,7 +136,7 @@ export const AgeMinutesCurveChart: React.FC<AgeMinutesCurveChartProps> = ({
                         key={p.id}
                         type="button"
                         onClick={() => onSelectPlayer?.(p)}
-                        className={`min-h-[38px] px-2.5 py-1 rounded-lg border type-meta font-semibold transition cursor-pointer flex items-center gap-1.5 ${
+                        className={`min-h-[44px] desktop-shell:min-h-[38px] px-2.5 py-1 rounded-lg border type-meta font-semibold transition cursor-pointer flex items-center gap-1.5 ${
                           isHeavyRegular
                             ? accent.heavyPill
                             : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:border-emerald-500/40'
@@ -150,7 +150,7 @@ export const AgeMinutesCurveChart: React.FC<AgeMinutesCurveChartProps> = ({
                     );
                   })}
                   {band.players.length > 8 && (
-                    <span className="min-h-[38px] px-2 flex items-center type-meta font-mono text-slate-500 dark:text-slate-400">
+                    <span className="min-h-[44px] desktop-shell:min-h-[38px] px-2 flex items-center type-meta font-mono text-slate-500 dark:text-slate-400">
                       +{band.players.length - 8} more
                     </span>
                   )}

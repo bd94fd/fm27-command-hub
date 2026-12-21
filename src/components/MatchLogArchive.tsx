@@ -681,20 +681,21 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
   const desktopXgDiff = filteredXgStats.totalXgFor - filteredXgStats.totalXgAgainst;
   const desktopAnalyticsPanelClass = showMobileSummary
     ? showDesktopAnalytics
-      ? 'rounded-xl border surface-recessed p-3 md:p-0 md:border-0 md:bg-transparent space-y-2 sm:space-y-3'
-      : 'rounded-xl border surface-recessed p-3 md:hidden space-y-2 sm:space-y-3'
+      ? 'rounded-xl border surface-recessed p-3 desktop-shell:p-0 desktop-shell:border-0 desktop-shell:bg-transparent space-y-2 sm:space-y-3'
+      : 'rounded-xl border surface-recessed p-3 desktop-shell:hidden space-y-2 sm:space-y-3'
     : showDesktopAnalytics
-      ? 'hidden md:block space-y-2 sm:space-y-3'
+      ? 'hidden desktop-shell:block space-y-2 sm:space-y-3'
       : 'hidden space-y-2 sm:space-y-3';
 
   const matchAnalyticsOverview = matches.length > 0 && (
     <div
       data-surface="recessed"
-      className={`space-y-2 sm:space-y-3 md:rounded-xl md:border md:surface-recessed ${
-        showDesktopAnalytics ? 'md:p-4' : 'md:px-4 md:py-2'
+      className={`space-y-2 sm:space-y-3 desktop-shell:rounded-xl desktop-shell:border desktop-shell:surface-recessed ${
+        showDesktopAnalytics ? 'desktop-shell:p-4' : 'desktop-shell:px-4 desktop-shell:py-2'
       }`}
     >
       <MobileSummaryBar
+        hideAt="desktop-shell"
         expanded={showMobileSummary}
         onToggle={() => setShowMobileSummary((prev) => !prev)}
         summaryTitle={mobileSummaryTitle}
@@ -714,7 +715,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
       {/* Desktop one-row Match Analytics summary strip (collapsed by default so match rows appear above the fold) */}
       <div
         data-purpose="match-analytics-desktop-strip"
-        className="hidden md:flex items-center justify-between gap-3 text-xs"
+        className="hidden desktop-shell:flex items-center justify-between gap-3 text-xs"
       >
         <div className="flex items-center gap-2 min-w-0 flex-wrap">
           <span className="font-semibold text-slate-900 dark:text-white shrink-0">
@@ -763,7 +764,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
           aria-expanded={showDesktopAnalytics}
           aria-controls="match-analytics-desktop-panel"
           onClick={handleToggleDesktopAnalytics}
-          className="inline-flex items-center gap-1.5 min-h-[32px] px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+          className="inline-flex items-center gap-1.5 min-h-[32px] [@media(pointer:coarse)]:min-h-[44px] px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
         >
           <span>{showDesktopAnalytics ? 'Hide Analytics' : 'Expand Analytics'}</span>
           {showDesktopAnalytics ? (

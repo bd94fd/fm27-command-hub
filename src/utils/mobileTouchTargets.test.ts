@@ -195,11 +195,16 @@ test('LoanStrategyView, SquadAdviceView, and StaffDirectory adopt target-min on 
     'Expected target-min inline-flex items-center on incoming loan filter link and all three player name buttons',
   );
 
-  const adviceTargetMins = squadAdviceSource.match(/target-min lg:min-h-\[32px\]/g) ?? [];
-  assert.equal(
-    adviceTargetMins.length,
-    2,
-    'Expected target-min lg:min-h-[32px] on shortlist profile and compare buttons',
+  const adviceShortlistButtons =
+    squadAdviceSource.match(/min-h-\[44px\] desktop-shell:min-h-\[32px\]/g) ?? [];
+  assert.ok(
+    adviceShortlistButtons.length >= 2,
+    'Expected min-h-[44px] desktop-shell:min-h-[32px] on shortlist profile and compare buttons',
+  );
+  assert.doesNotMatch(
+    squadAdviceSource,
+    /target-min lg:min-h-\[32px\]/,
+    'SquadAdviceView shortlist buttons must not use target-min lg:min-h-[32px]',
   );
 
   assert.match(staffDirectorySource, /<summary className="target-min py-2 /);
@@ -498,4 +503,75 @@ test('R677: wrapping horizontal action bars never combine flex-wrap with uncondi
     mentoringOptimizerSource,
     /aria-label=\{`Reassign \$\{m\.name\}`\}[\s\S]*?min-w-0 max-w-full desktop-shell:shrink-0/,
   );
+});
+
+test('R679: Recruitment, Staff, Analytics charts, and SharedTacticsPitchView enforce 44px mobile targets with desktop-shell overrides and clean wrapping', () => {
+  const finishingDumbbellSource = readFileSync(
+    new URL('../components/charts/FinishingDumbbellChart.tsx', import.meta.url),
+    'utf8',
+  );
+  const wagePulseSource = readFileSync(
+    new URL('../components/charts/WageValueAndPulseCharts.tsx', import.meta.url),
+    'utf8',
+  );
+  const ageMinutesSource = readFileSync(
+    new URL('../components/charts/AgeMinutesCurveChart.tsx', import.meta.url),
+    'utf8',
+  );
+  const outputPizzaSource = readFileSync(
+    new URL('../components/charts/OutputPercentilePizzaChart.tsx', import.meta.url),
+    'utf8',
+  );
+  const sharedTacticsSource = readFileSync(
+    new URL('../components/share/SharedTacticsPitchView.tsx', import.meta.url),
+    'utf8',
+  );
+
+  // StaffDirectory mobile pagination footer wraps cleanly and uses 44px mobile / 32px desktop-shell buttons
+  assert.match(
+    staffDirectorySource,
+    /p-3 flex flex-wrap items-center justify-between gap-2 bg-slate-950\/60/,
+  );
+  const staffPaginationButtons =
+    staffDirectorySource.match(/min-h-\[44px\] desktop-shell:min-h-\[32px\] rounded-xl/g) ?? [];
+  assert.equal(
+    staffPaginationButtons.length,
+    2,
+    'Expected both StaffDirectory mobile pagination buttons to use min-h-[44px] desktop-shell:min-h-[32px]',
+  );
+  assert.doesNotMatch(staffDirectorySource, /(?<![a-z0-9:-])min-h-\[40px\]/);
+
+  // FinishingDumbbellChart & WageValueAndPulseCharts mode tabs
+  assert.equal(
+    (finishingDumbbellSource.match(/min-h-\[44px\] desktop-shell:min-h-\[38px\]/g) ?? []).length,
+    2,
+    'Expected both FinishingDumbbellChart mode tabs to use min-h-[44px] desktop-shell:min-h-[38px]',
+  );
+  assert.equal(
+    (wagePulseSource.match(/min-h-\[44px\] desktop-shell:min-h-\[38px\]/g) ?? []).length,
+    2,
+    'Expected both WageValueAndPulseCharts mode tabs to use min-h-[44px] desktop-shell:min-h-[38px]',
+  );
+
+  // AgeMinutesCurveChart player pills & overflow badge
+  assert.equal(
+    (ageMinutesSource.match(/min-h-\[44px\] desktop-shell:min-h-\[38px\]/g) ?? []).length,
+    2,
+    'Expected AgeMinutesCurveChart player pills and overflow badge to use min-h-[44px] desktop-shell:min-h-[38px]',
+  );
+
+  // OutputPercentilePizzaChart cohort tabs & slice buttons
+  assert.equal(
+    (outputPizzaSource.match(/min-h-\[44px\] desktop-shell:min-h-\[32px\]/g) ?? []).length,
+    2,
+    'Expected both OutputPercentilePizzaChart cohort tabs to use min-h-[44px] desktop-shell:min-h-[32px]',
+  );
+  assert.match(outputPizzaSource, /w-full min-h-\[44px\] desktop-shell:min-h-\[36px\]/);
+
+  // SharedTacticsPitchView phase tablist wraps cleanly on 320px viewports with 44px mobile / 36px desktop-shell tabs
+  assert.match(
+    sharedTacticsSource,
+    /className="flex flex-wrap max-w-full gap-1 p-1 rounded-lg bg-slate-950 border border-slate-800 self-start sm:self-auto"/,
+  );
+  assert.match(sharedTacticsSource, /min-h-\[44px\] desktop-shell:min-h-\[36px\]/);
 });
