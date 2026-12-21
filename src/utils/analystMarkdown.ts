@@ -22,12 +22,19 @@ export type AnalystInlineToken =
 
 const DIVIDER_PATTERN = /^(?:---+|\*\*\*+|___+)$/;
 const NUMBERED_LIST_PATTERN = /^(\d+)[.)]\s+(.+)$/;
-const INLINE_CODE_PATTERN = /(`[^`\n]+`)/g;
 const TABLE_SEPARATOR_CELL_PATTERN = /^:?-{1,}:?$/;
 const CODE_FENCE_OPEN_PATTERN = /^`{3,}([^`]*)$/;
 const CODE_FENCE_CLOSE_PATTERN = /^`{3,}$/;
 const ALPHANUMERIC_CHAR_PATTERN = /[\p{L}\p{N}]/u;
 const MAX_BULLET_DEPTH = 2;
+
+function findClosingBacktick(text: string, openIndex: number): number {
+  const close = text.indexOf('`', openIndex + 1);
+  if (close === -1 || close === openIndex + 1) return -1;
+  const newline = text.indexOf('\n', openIndex + 1);
+  if (newline !== -1 && newline < close) return -1;
+  return close;
+}
 
 function measureBulletDepth(rawLine: string): number {
   const indentMatch = rawLine.match(/^[ \t]*/);
@@ -44,8 +51,46 @@ function parseTableCells(line: string): string[] | null {
   if (!trimmed || !trimmed.includes('|')) return null;
   let inner = trimmed;
   if (inner.startsWith('|')) inner = inner.slice(1);
-  if (inner.endsWith('|')) inner = inner.slice(0, -1);
-  const cells = inner.split('|').map((cell) => cell.trim());
+  if (inner.endsWith('|')) {
+    let backslashes = 0;
+    for (let k = inner.length - 2; k >= 0 && inner[k] === '\\'; k -= 1) {
+      backslashes += 1;
+    }
+    if (backslashes % 2 === 0) {
+      inner = inner.slice(0, -1);
+    }
+  }
+  const cells: string[] = [];
+  let current = '';
+  let i = 0;
+  while (i < inner.length) {
+    const ch = inner[i];
+    if (ch === '\\' && inner[i + 1] === '|') {
+      current += '|';
+      i += 2;
+      continue;
+    }
+    if (ch === '`') {
+      const codeEnd = findClosingBacktick(inner, i);
+      if (codeEnd !== -1) {
+        current += inner.slice(i, codeEnd + 1);
+        i = codeEnd + 1;
+        continue;
+      }
+      current += ch;
+      i += 1;
+      continue;
+    }
+    if (ch === '|') {
+      cells.push(current.trim());
+      current = '';
+      i += 1;
+      continue;
+    }
+    current += ch;
+    i += 1;
+  }
+  cells.push(current.trim());
   if (cells.length < 2) return null;
   return cells;
 }
@@ -173,8 +218,8 @@ export function parseAnalystMarkdownBlocks(markdown?: string | null): AnalystMar
       i += 1;
       continue;
     }
-    if (line.startsWith('#### ')) {
-      blocks.push({ type: 'h4', text: line.replace(/^####\s+/, '') });
+    if (/^#{4,6} /.test(line)) {
+      blocks.push({ type: 'h4', text: line.replace(/^#{4,6}\s+/, '') });
       i += 1;
       continue;
     }
@@ -321,7 +366,7 @@ function pushCoalescedToken(
 ): void {
   if (!text) return;
   const last = tokens[tokens.length - 1];
-  if (last && last.type === type && (type === 'text' || type === 'bold')) {
+  if (last && last.type === type && type !== 'code') {
     last.text += text;
     return;
   }
@@ -331,6 +376,13 @@ function pushCoalescedToken(
 function findClosingSingleAsterisk(text: string, openIndex: number): number {
   let j = openIndex + 1;
   while (j < text.length) {
+    if (text[j] === '`') {
+      const codeEnd = findClosingBacktick(text, j);
+      if (codeEnd !== -1) {
+        j = codeEnd + 1;
+        continue;
+      }
+    }
     if (text[j] === '*') {
       const prev = text[j - 1];
       const next = text[j + 1];
@@ -346,6 +398,13 @@ function findClosingSingleAsterisk(text: string, openIndex: number): number {
 function findClosingDoubleAsterisk(text: string, openIndex: number): number {
   let j = openIndex + 2;
   while (j < text.length - 1) {
+    if (text[j] === '`') {
+      const codeEnd = findClosingBacktick(text, j);
+      if (codeEnd !== -1) {
+        j = codeEnd + 1;
+        continue;
+      }
+    }
     if (text[j] === '*' && text[j + 1] === '*') {
       // Handle `**bold *italic***` where `***` ends both inner italic and outer bold.
       if (text[j + 2] === '*' && j > openIndex + 2 && !/\s/.test(text[j - 1])) {
@@ -363,6 +422,13 @@ function findClosingDoubleAsterisk(text: string, openIndex: number): number {
 function findClosingTripleAsterisk(text: string, openIndex: number): number {
   let j = openIndex + 3;
   while (j < text.length - 2) {
+    if (text[j] === '`') {
+      const codeEnd = findClosingBacktick(text, j);
+      if (codeEnd !== -1) {
+        j = codeEnd + 1;
+        continue;
+      }
+    }
     if (text[j] === '*' && text[j + 1] === '*' && text[j + 2] === '*') {
       if (j > openIndex + 3 && !/\s/.test(text[j - 1])) {
         return j;
@@ -375,15 +441,29 @@ function findClosingTripleAsterisk(text: string, openIndex: number): number {
 
 function tokenizeEmphasisSegment(
   segment: string,
-  baseType: 'text' | 'bold',
-  italicType: 'italic' | 'bold-italic',
+  baseType: 'text' | 'bold' | 'italic' | 'bold-italic',
   tokens: AnalystInlineToken[],
 ): void {
   let i = 0;
   while (i < segment.length) {
+    if (segment[i] === '`') {
+      const codeEnd = findClosingBacktick(segment, i);
+      if (codeEnd !== -1) {
+        tokens.push({ type: 'code', text: segment.slice(i + 1, codeEnd) });
+        i = codeEnd + 1;
+        continue;
+      }
+      pushCoalescedToken(tokens, baseType, '`');
+      i += 1;
+      continue;
+    }
+
     if (segment[i] !== '*') {
       const nextStar = segment.indexOf('*', i);
-      const end = nextStar === -1 ? segment.length : nextStar;
+      const nextBacktick = segment.indexOf('`', i);
+      let end = segment.length;
+      if (nextStar !== -1 && nextStar < end) end = nextStar;
+      if (nextBacktick !== -1 && nextBacktick < end) end = nextBacktick;
       pushCoalescedToken(tokens, baseType, segment.slice(i, end));
       i = end;
       continue;
@@ -398,7 +478,8 @@ function tokenizeEmphasisSegment(
     ) {
       const close = findClosingTripleAsterisk(segment, i);
       if (close !== -1) {
-        pushCoalescedToken(tokens, 'bold-italic', segment.slice(i + 3, close));
+        const inner = segment.slice(i + 3, close);
+        tokenizeEmphasisSegment(inner, 'bold-italic', tokens);
         i = close + 3;
         continue;
       }
@@ -414,7 +495,7 @@ function tokenizeEmphasisSegment(
       const close = findClosingDoubleAsterisk(segment, i);
       if (close !== -1) {
         const inner = segment.slice(i + 2, close);
-        tokenizeEmphasisSegment(inner, 'bold', 'bold-italic', tokens);
+        tokenizeEmphasisSegment(inner, 'bold', tokens);
         i = close + 2;
         continue;
       }
@@ -424,6 +505,7 @@ function tokenizeEmphasisSegment(
     }
 
     if (
+      (baseType === 'text' || baseType === 'bold') &&
       segment[i] === '*' &&
       segment[i + 1] !== '*' &&
       i + 1 < segment.length &&
@@ -432,7 +514,8 @@ function tokenizeEmphasisSegment(
     ) {
       const close = findClosingSingleAsterisk(segment, i);
       if (close !== -1) {
-        pushCoalescedToken(tokens, italicType, segment.slice(i + 1, close));
+        const inner = segment.slice(i + 1, close);
+        tokenizeEmphasisSegment(inner, baseType === 'bold' ? 'bold-italic' : 'italic', tokens);
         i = close + 1;
         continue;
       }
@@ -446,19 +529,13 @@ function tokenizeEmphasisSegment(
 /**
  * Splits a single line of Analyst prose into bold-italic, bold, italic, code,
  * and plain text runs so raw `*asterisks*` and `` `backticks` `` never leak
- * onto screen. Inline code spans are isolated first so asterisks inside code
- * or unmatched asterisks before a code span never corrupt tokenization.
+ * onto screen. Backticked code spans are skipped when matching closing
+ * emphasis delimiters so asterisks inside code stay inert while emphasis
+ * wrapping inline code tokenizes cleanly.
  */
 export function parseAnalystInlineTokens(text: string): AnalystInlineToken[] {
   if (!text) return [];
   const tokens: AnalystInlineToken[] = [];
-  for (const segment of text.split(INLINE_CODE_PATTERN)) {
-    if (!segment) continue;
-    if (segment.startsWith('`') && segment.endsWith('`') && segment.length > 2) {
-      tokens.push({ type: 'code', text: segment.slice(1, -1) });
-      continue;
-    }
-    tokenizeEmphasisSegment(segment, 'text', 'italic', tokens);
-  }
+  tokenizeEmphasisSegment(text, 'text', tokens);
   return tokens;
 }

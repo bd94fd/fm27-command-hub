@@ -16,6 +16,9 @@ import {
 } from '../test/domTestHarness';
 import { makeComponentHydratedSave, makeComponentSquad } from '../test/componentFixtures';
 import { DECODE_TARGET_STORAGE_KEY } from '../utils/decodeTarget';
+import { FM27_CHAT_STORAGE_KEY } from '../services/chatStorage';
+import { WorkspaceSessionProvider } from '../context/WorkspaceSessionContext';
+import { createMemoryStorage } from '../utils/browserStorage';
 import type { HubPanel } from '../utils/navigationUrl';
 import type { ParsedPlayerDelta } from '../utils/fmFileImporter';
 import { buildClubFinancesPanel } from '../utils/clubFinances';
@@ -2197,5 +2200,304 @@ describe('AutoSyncWorkspace interactive component tests', () => {
     assert.ok(
       screen.getByText(/The file is uploaded, decoded on the server and deleted afterwards/i),
     );
+  });
+
+  test('R662: exiting Demo Mode mid-flight aborts the request and writes zero Demo Mode turns to real localStorage', async () => {
+    const demoStorage = createMemoryStorage();
+    let abortedSignal: AbortSignal | undefined;
+    let rejectFetch: ((err: unknown) => void) | null = null;
+
+    harness.fetchStub.setHandler((url, init) => {
+      if (url.includes('/api/fm27/decode-status')) {
+        return new Response(JSON.stringify({ serverDecodeAvailable: false }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/fm27/tactical-chat')) {
+        abortedSignal = init?.signal ?? undefined;
+        return new Promise<Response>((_resolve, reject) => {
+          rejectFetch = reject;
+          init?.signal?.addEventListener('abort', () => {
+            reject(new DOMException('Aborted', 'AbortError'));
+          });
+        });
+      }
+      return undefined;
+    });
+
+    const { rerender, unmount } = render(
+      <WorkspaceSessionProvider
+        isDemoMode={true}
+        clubKey="club:demo-fc"
+        sessionResetNonce={1}
+        storage={demoStorage}
+      >
+        <AutoSyncWorkspace
+          matches={[]}
+          players={makeComponentSquad()}
+          currentSaveDate="15/12/2026"
+          clubName="Demo FC"
+          isDemoMode={true}
+          panel="analyst"
+          onAddMatch={() => {}}
+        />
+      </WorkspaceSessionProvider>,
+    );
+
+    const textarea = screen.getByLabelText(
+      'Message your FM27 Tactical Analyst',
+    ) as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: 'Demo pressing question' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+
+    await waitFor(() => {
+      assert.ok(abortedSignal, 'Expected in-flight tactical-chat request');
+    });
+    assert.equal(abortedSignal?.aborted, false);
+    assert.equal(harness.window.localStorage.getItem(FM27_CHAT_STORAGE_KEY), null);
+
+    // Exit Demo Mode mid-flight
+    rerender(
+      <WorkspaceSessionProvider
+        isDemoMode={false}
+        clubKey="club:real-fc"
+        sessionResetNonce={2}
+        storage={harness.window.localStorage}
+      >
+        <AutoSyncWorkspace
+          matches={[]}
+          players={makeComponentSquad()}
+          currentSaveDate="15/12/2026"
+          clubName="Real FC"
+          isDemoMode={false}
+          panel="analyst"
+          onAddMatch={() => {}}
+        />
+      </WorkspaceSessionProvider>,
+    );
+
+    await waitFor(() => {
+      assert.equal(abortedSignal?.aborted, true, 'Exiting Demo Mode must abort in-flight request');
+    });
+    assert.equal(rejectFetch !== null, true);
+
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+    assert.equal(
+      harness.window.localStorage.getItem(FM27_CHAT_STORAGE_KEY),
+      null,
+      'Zero Demo Mode turns may be written to real localStorage after mid-flight exit',
+    );
+    assert.equal(textarea.value, '', 'Exited real workspace composer must stay clean');
+    unmount();
+  });
+
+  test('R662: switching Club A to Club B mid-flight aborts Club A and leaves Club B composer, error, and retry state untouched while same-club cancel still restores draft', async () => {
+    let latestSignal: AbortSignal | undefined;
+
+    harness.fetchStub.setHandler((url, init) => {
+      if (url.includes('/api/fm27/decode-status')) {
+        return new Response(JSON.stringify({ serverDecodeAvailable: false }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/fm27/tactical-chat')) {
+        latestSignal = init?.signal ?? undefined;
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            reject(new DOMException('Aborted', 'AbortError'));
+          });
+        });
+      }
+      return undefined;
+    });
+
+    const { rerender, unmount } = render(
+      <AutoSyncWorkspace
+        matches={[]}
+        players={makeComponentSquad()}
+        currentSaveDate="15/12/2026"
+        clubName="Club Alpha"
+        panel="analyst"
+        onAddMatch={() => {}}
+      />,
+    );
+
+    const textarea = screen.getByLabelText(
+      'Message your FM27 Tactical Analyst',
+    ) as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: 'Club Alpha tactical prompt' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+
+    await waitFor(() => {
+      assert.ok(latestSignal, 'Expected Club Alpha request in flight');
+    });
+    const clubASignal = latestSignal;
+
+    // Switch to Club Beta mid-flight
+    rerender(
+      <AutoSyncWorkspace
+        matches={[]}
+        players={makeComponentSquad()}
+        currentSaveDate="15/12/2026"
+        clubName="Club Beta"
+        panel="analyst"
+        onAddMatch={() => {}}
+      />,
+    );
+
+    await waitFor(() => {
+      assert.equal(clubASignal?.aborted, true, 'Switching clubs must abort Club Alpha request');
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+    assert.equal(textarea.value, '', 'Club Beta composer must not receive Club Alpha draft');
+    assert.equal(screen.queryByRole('button', { name: /Retry/i }), null);
+
+    // Same-club manual cancel still restores the composer draft
+    latestSignal = undefined;
+    fireEvent.change(textarea, { target: { value: 'Club Beta draft to cancel' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+
+    await waitFor(() => {
+      assert.ok(latestSignal, 'Expected Club Beta request in flight');
+    });
+    const cancelBtn = await screen.findByRole('button', { name: /Cancel/i });
+    fireEvent.click(cancelBtn);
+
+    await waitFor(() => {
+      assert.equal(textarea.value, 'Club Beta draft to cancel');
+    });
+    unmount();
+  });
+
+  test('R662: failed automatic .fm save briefing populates lastFailedDispatch and succeeds on one-click retry', async () => {
+    harness.window.localStorage.setItem(DECODE_TARGET_STORAGE_KEY, 'server');
+    const hydratedFixture = makeComponentHydratedSave();
+    let chatCalls = 0;
+
+    harness.fetchStub.setHandler((url) => {
+      if (url.includes('/api/fm27/decode-status')) {
+        return new Response(JSON.stringify({ serverDecodeAvailable: true }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/fm27/decode-save/init')) {
+        return new Response(
+          JSON.stringify({ uploadId: 'u-r662', chunkSizeBytes: 2_097_152, receivedChunks: [] }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url.includes('/api/fm27/decode-save/chunk')) {
+        return new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/fm27/decode-save/finish')) {
+        return new Response(JSON.stringify({ jobId: 'j-r662' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/fm27/decode-save/job/j-r662')) {
+        return new Response(
+          JSON.stringify({
+            status: 'done',
+            payload: {
+              ...hydratedFixture.decodedPayload,
+              players: [{ uid: 1, name: 'Test Striker', position: 'ST', attributes: null }],
+              staff: [],
+              tactics: [],
+              activeInjuries: [],
+              mentoring: [],
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url.includes('/api/fm27/tactical-chat')) {
+        chatCalls += 1;
+        if (chatCalls === 1) {
+          return new Response(JSON.stringify({ error: 'Invalid request payload' }), {
+            status: 400,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+        return new Response(
+          JSON.stringify({
+            screenDetected: 'Tactical Audit',
+            inGameDate: '14/03/2027',
+            analysisMarkdown: 'Retry briefing succeeded cleanly.',
+            immediateClicks: [],
+            followUpQuestions: [],
+            isMatchResult: false,
+            sourceCitations: ['Hub · Live Club Snapshot'],
+            playerUpdates: [],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      return undefined;
+    });
+
+    const fmFile = new harness.window.File(
+      [new Uint8Array([0x02, 0x01, 0x66, 0x6d, 0x66, 0x2e, 0x08, 0x00])],
+      'r662-auto.fm',
+      { type: 'application/octet-stream' },
+    );
+
+    const { rerender, unmount } = render(
+      <AutoSyncWorkspace
+        matches={hydratedFixture.updatedMatches}
+        players={hydratedFixture.updatedSquad}
+        hydratedFmSave={hydratedFixture}
+        currentSaveDate={hydratedFixture.saveDateLabel}
+        clubName={hydratedFixture.decodedPayload?.meta.clubName}
+        panel="analyst"
+        onApplyDecodedFmSave={async () => hydratedFixture}
+        onAddMatch={() => {}}
+      />,
+    );
+
+    rerender(
+      <AutoSyncWorkspace
+        matches={hydratedFixture.updatedMatches}
+        players={hydratedFixture.updatedSquad}
+        hydratedFmSave={hydratedFixture}
+        currentSaveDate={hydratedFixture.saveDateLabel}
+        clubName={hydratedFixture.decodedPayload?.meta.clubName}
+        panel="analyst"
+        externalFmFile={fmFile}
+        externalFmFileEntryPoint="file_ingest"
+        onApplyDecodedFmSave={async () => hydratedFixture}
+        onAddMatch={() => {}}
+      />,
+    );
+
+    await waitFor(
+      () => {
+        assert.equal(chatCalls, 1, 'Expected automatic briefing to dispatch to tactical-chat');
+      },
+      { timeout: 5000 },
+    );
+    const retryBtn = await screen.findByRole('button', { name: /Retry/i }, { timeout: 5000 });
+    fireEvent.click(retryBtn);
+
+    await waitFor(
+      () => {
+        assert.equal(chatCalls, 2);
+        assert.ok(screen.getByText(/Retry briefing succeeded cleanly\./i));
+      },
+      { timeout: 5000 },
+    );
+    unmount();
   });
 });

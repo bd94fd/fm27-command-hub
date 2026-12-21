@@ -1,9 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { useAnalystDispatch } from './useAnalystDispatch.ts';
-import type { AnalystDispatchOptions } from './useAnalystDispatch.ts';
-import type { AttachedFmFile } from './useAnalystDispatch.ts';
+import type {
+  AnalystDispatchOptions,
+  AnalystTurnStorageSnapshot,
+  AttachedFmFile,
+} from './useAnalystDispatch.ts';
 import type { ChatTurnPayload } from '../services/chatStorage.ts';
+import { createMemoryStorage } from '../utils/browserStorage.ts';
+import { PERSONAL_PLAYBOOK_STORAGE_KEY } from '../utils/personalPlaybookMeta.ts';
 import { MISSING_VALUE } from '../utils/displayValue.ts';
 import type { HydratedSaveState } from '../utils/fmSaveHydrator.ts';
 import { installFakeTimers } from '../testUtils/clientRecoveryTestHelpers.ts';
@@ -2978,5 +2983,257 @@ test('R632: routes .fm save imports to fast_lite, keeps follow-ups on deep_high,
     }
     resetTelemetryStateForTests();
     resetUsageSignalStateForTests();
+  }
+});
+
+test('R662: Demo Mode playbook lookups use sessionStorage instead of window.localStorage and pass immutable storage snapshots to updateTurnsForClub', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const realStorage = createMemoryStorage();
+  realStorage.setItem(
+    PERSONAL_PLAYBOOK_STORAGE_KEY,
+    JSON.stringify({
+      activePlaybookId: 'real-custom-playbook',
+      customPlaybooks: [{ id: 'real-custom-playbook', name: 'Real Secret Playbook' }],
+    }),
+  );
+  const demoStorage = createMemoryStorage();
+  demoStorage.setItem(
+    PERSONAL_PLAYBOOK_STORAGE_KEY,
+    JSON.stringify({
+      activePlaybookId: 'high-press-youth',
+      customPlaybooks: [],
+    }),
+  );
+
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: realStorage,
+  });
+
+  const capturedBodies: Array<Record<string, unknown>> = [];
+  const addedMatches: Array<{ tacticalAudit?: string }> = [];
+  const snapshots: Array<AnalystTurnStorageSnapshot | undefined> = [];
+
+  try {
+    globalThis.fetch = (async (_url: string | URL | Request, init?: RequestInit) => {
+      capturedBodies.push(JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>);
+      return new Response(
+        JSON.stringify({
+          screenDetected: 'Match Summary',
+          inGameDate: '15/12/2026',
+          analysisMarkdown: 'Strong pressing display.',
+          immediateClicks: [],
+          followUpQuestions: [],
+          isMatchResult: true,
+          matchFields: {
+            opponent: 'RSC Anderlecht',
+            venue: 'H',
+            result: 'W',
+            score: '2-0',
+            xGFor: 2.1,
+            xGAgainst: 0.6,
+            possession: 58,
+            passCompletion: 86,
+            cccFor: 3,
+            cccAgainst: 1,
+          },
+          chronicleTitle: 'Home Win',
+          chronicleOutcomeMetric: '',
+          sourceCitations: ['Matches · Match Log'],
+          playerUpdates: [],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }) as typeof fetch;
+
+    const turns: ChatTurnPayload[] = [];
+    const dispatch = useAnalystDispatch(
+      makeOptions(turns, {
+        clubName: 'Demo FC',
+        chatClubKeyRef: { current: 'club:demo-fc' },
+        isDemoMode: true,
+        sessionStorage: demoStorage,
+        onAddMatch: (match) => {
+          addedMatches.push(match);
+        },
+        updateTurnsForClub: (_key, action, snapshot) => {
+          snapshots.push(snapshot);
+          const base = turns.slice();
+          const next = typeof action === 'function' ? action(base) : action;
+          turns.length = 0;
+          turns.push(...next);
+        },
+      }),
+    );
+
+    const outcome = await dispatch({
+      promptText: '',
+      imagesToSend: [{ base64: 'abc', mimeType: 'image/png', name: 'match.png' }],
+      fmFilesToSend: [],
+    });
+
+    assert.equal(outcome.status, 'completed');
+    assert.match(String(capturedBodies[0].message), /High-Press Youth Developer/);
+    assert.doesNotMatch(String(capturedBodies[0].message), /Real Secret Playbook/);
+    assert.equal(addedMatches.length, 1);
+    assert.equal(addedMatches[0].tacticalAudit, 'Audited against High-Press Youth Developer');
+    assert.ok(snapshots.length >= 2);
+    for (const snap of snapshots) {
+      assert.ok(snap);
+      assert.equal(Object.isFrozen(snap), true);
+      assert.equal(snap.storage, demoStorage);
+      assert.equal(snap.isDemoMode, true);
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalLocalStorage) {
+      Object.defineProperty(globalThis, 'localStorage', originalLocalStorage);
+    } else {
+      delete (globalThis as { localStorage?: unknown }).localStorage;
+    }
+  }
+});
+
+test('R662: rejects HTTP 200 payload with blank analysisMarkdown, rolls back user turn, and returns retryable failure', async () => {
+  const originalFetch = globalThis.fetch;
+  const errors: Array<string | null> = [];
+  const turns: ChatTurnPayload[] = [];
+
+  try {
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          screenDetected: 'Tactical Audit',
+          inGameDate: '15/12/2026',
+          analysisMarkdown: '   \n\t  ',
+          immediateClicks: [],
+          followUpQuestions: [],
+          isMatchResult: false,
+          sourceCitations: [],
+          playerUpdates: [],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      )) as typeof fetch;
+
+    const dispatch = useAnalystDispatch(
+      makeOptions(turns, {
+        clubName: 'KVV Zelzate',
+        setChatError: (value) => {
+          errors.push(typeof value === 'function' ? value(null) : value);
+        },
+      }),
+    );
+
+    const outcome = await dispatch({
+      promptText: 'Audit our midfield pressing',
+      imagesToSend: [],
+      fmFilesToSend: [],
+    });
+
+    assert.equal(outcome.status, 'failed');
+    assert.equal(
+      turns.length,
+      0,
+      'User turn must be rolled back and no blank assistant turn added',
+    );
+    assert.ok(errors.some((e) => typeof e === 'string' && /no usable answer/i.test(e)));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('R662: aborting while appendOfflineBriefing awaits offlineBriefingEngine skips committing offline turn and rolls back user turn', async () => {
+  const originalFetch = globalThis.fetch;
+  const analystAbortRef: { current: AbortController | null } = { current: null };
+  const turns: ChatTurnPayload[] = [];
+
+  try {
+    globalThis.fetch = (async () => {
+      queueMicrotask(() => {
+        analystAbortRef.current?.abort();
+      });
+      return new Response(JSON.stringify({ error: 'Not Found' }), {
+        status: 404,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as typeof fetch;
+
+    const dispatch = useAnalystDispatch(
+      makeOptions(turns, {
+        clubName: 'KVV Zelzate',
+        analystAbortRef,
+      }),
+    );
+
+    const outcome = await dispatch({
+      promptText: 'Give me an offline tactical audit',
+      imagesToSend: [],
+      fmFilesToSend: [],
+    });
+
+    assert.equal(outcome.status, 'aborted');
+    assert.equal(
+      turns.length,
+      0,
+      'Aborted offline fallback must not commit offline turn or keep user turn',
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('R662: rejects non-calendar inGameDate placeholders before calling onUpdateSaveDate while accepting valid dates', async () => {
+  const originalFetch = globalThis.fetch;
+  const updatedDates: string[] = [];
+
+  try {
+    const runWithDate = async (inGameDate: string) => {
+      globalThis.fetch = (async () =>
+        new Response(
+          JSON.stringify({
+            screenDetected: 'Tactical Audit',
+            inGameDate,
+            analysisMarkdown: 'Compact 4-3-3 mid-block recommended.',
+            immediateClicks: [],
+            followUpQuestions: [],
+            isMatchResult: false,
+            sourceCitations: ['Hub · Live Club Snapshot'],
+            playerUpdates: [],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        )) as typeof fetch;
+
+      const turns: ChatTurnPayload[] = [];
+      const dispatch = useAnalystDispatch(
+        makeOptions(turns, {
+          clubName: 'KVV Zelzate',
+          currentSaveDate: '11/08/2027',
+          onUpdateSaveDate: (d) => {
+            updatedDates.push(d);
+          },
+        }),
+      );
+      const outcome = await dispatch({
+        promptText: 'Check save date handling',
+        imagesToSend: [],
+        fmFilesToSend: [],
+      });
+      assert.equal(outcome.status, 'completed');
+      return turns[turns.length - 1];
+    };
+
+    const unknownTurn = await runWithDate('Unknown');
+    const dashTurn = await runWithDate('--');
+    const invalidTurn = await runWithDate('31/02/2027');
+    const validTurn = await runWithDate('15/12/2026');
+
+    assert.deepEqual(updatedDates, ['15/12/2026']);
+    assert.equal(unknownTurn.inGameDate, '11/08/2027');
+    assert.equal(dashTurn.inGameDate, '11/08/2027');
+    assert.equal(invalidTurn.inGameDate, '11/08/2027');
+    assert.equal(validTurn.inGameDate, '15/12/2026');
+  } finally {
+    globalThis.fetch = originalFetch;
   }
 });
