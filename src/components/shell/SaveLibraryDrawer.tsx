@@ -13,6 +13,7 @@ import { FolderOpen, Loader2, Plus, ShieldCheck, X } from 'lucide-react';
 import type { SaveLibraryEntry } from '../../services/saveCache';
 import { MISSING_VALUE } from '../../utils/formatting';
 import { useModalDialog } from '../../hooks/useModalDialog';
+import { resolveNeighborFocusKeys, useInlineFocusHandoff } from '../../hooks/useInlineFocusHandoff';
 import { trapTabKey } from '../../utils/focusTrap';
 import { ActionButton, PrimaryButton } from '../ui/PrimaryButton';
 import { SectionHeading } from '../ui/SectionHeading';
@@ -104,6 +105,11 @@ export const SaveLibraryDrawer: React.FC<SaveLibraryDrawerProps> = ({
   const [confirmDeleteKey, setConfirmDeleteKey] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const surfaceRef = useRef<HTMLElement | null>(null);
+  const importButtonRef = useRef<HTMLButtonElement | null>(null);
+  const focusHandoff = useInlineFocusHandoff({
+    enabled: isOpen,
+    fallbackRef: importButtonRef,
+  });
 
   useEffect(() => {
     if (!isOpen) {
@@ -121,6 +127,7 @@ export const SaveLibraryDrawer: React.FC<SaveLibraryDrawerProps> = ({
     isOpen,
     onClose: () => {
       if (confirmDeleteKey) {
+        focusHandoff.requestFocus(`remove:${confirmDeleteKey}`);
         setConfirmDeleteKey(null);
         return;
       }
@@ -293,8 +300,12 @@ export const SaveLibraryDrawer: React.FC<SaveLibraryDrawerProps> = ({
                     {isArmed ? (
                       <div className="flex items-center justify-end gap-2 w-full">
                         <button
+                          ref={focusHandoff.registerTarget(`cancel:${entry.cacheKey}`)}
                           type="button"
-                          onClick={() => setConfirmDeleteKey(null)}
+                          onClick={() => {
+                            focusHandoff.requestFocus(`remove:${entry.cacheKey}`);
+                            setConfirmDeleteKey(null);
+                          }}
                           disabled={isAnyBusy}
                           className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
                         >
@@ -304,6 +315,14 @@ export const SaveLibraryDrawer: React.FC<SaveLibraryDrawerProps> = ({
                           variant="danger"
                           size="sm"
                           onClick={() => {
+                            const neighborKeys = resolveNeighborFocusKeys(
+                              entries.map((item) => item.cacheKey),
+                              entry.cacheKey,
+                            ).flatMap((key) => [`open:${key}`, `remove:${key}`]);
+                            focusHandoff.requestFocus({
+                              keys: neighborKeys,
+                              fallbackRef: importButtonRef,
+                            });
                             setConfirmDeleteKey(null);
                             onDeleteSave(entry);
                           }}
@@ -320,6 +339,7 @@ export const SaveLibraryDrawer: React.FC<SaveLibraryDrawerProps> = ({
                           </span>
                         ) : (
                           <PrimaryButton
+                            ref={focusHandoff.registerTarget(`open:${entry.cacheKey}`)}
                             size="sm"
                             onClick={() => onOpenSave(entry)}
                             disabled={isDemoMode || isAnyBusy}
@@ -330,8 +350,12 @@ export const SaveLibraryDrawer: React.FC<SaveLibraryDrawerProps> = ({
                           </PrimaryButton>
                         )}
                         <button
+                          ref={focusHandoff.registerTarget(`remove:${entry.cacheKey}`)}
                           type="button"
-                          onClick={() => setConfirmDeleteKey(entry.cacheKey)}
+                          onClick={() => {
+                            focusHandoff.requestFocus(`cancel:${entry.cacheKey}`);
+                            setConfirmDeleteKey(entry.cacheKey);
+                          }}
                           disabled={isDemoMode || isAnyBusy}
                           aria-label={`Remove ${entry.clubName}`}
                           className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-rose-500/40 text-xs font-semibold text-rose-700 dark:text-rose-300 hover:bg-rose-500/10 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
@@ -353,6 +377,7 @@ export const SaveLibraryDrawer: React.FC<SaveLibraryDrawerProps> = ({
           style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))' }}
         >
           <PrimaryButton
+            ref={importButtonRef}
             size="md"
             onClick={() => {
               onClose();

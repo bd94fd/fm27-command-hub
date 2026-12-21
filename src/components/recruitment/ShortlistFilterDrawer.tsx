@@ -8,10 +8,11 @@
  * static cross-imports from src/components/squad/.
  */
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useCurrency } from '../../context/CurrencyContext';
+import { resolveNeighborFocusKeys, useInlineFocusHandoff } from '../../hooks/useInlineFocusHandoff';
 import { PrimaryButton } from '../ui/PrimaryButton';
 import type { AttributeFilterRule, RoleMatchMode } from '../../utils/playerFilterPredicates';
 import type {
@@ -109,6 +110,11 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
   const [draftPresetName, setDraftPresetName] = useState('');
   const [renamingPresetId, setRenamingPresetId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
+  const savePresetButtonRef = useRef<HTMLButtonElement | null>(null);
+  const focusHandoff = useInlineFocusHandoff({
+    enabled: filtersOpen,
+    fallbackRef: savePresetButtonRef,
+  });
 
   if (!filtersOpen) return null;
 
@@ -214,18 +220,33 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
     event.preventDefault();
     const trimmed = draftPresetName.trim();
     if (!trimmed) return;
+    focusHandoff.requestFocus('save-preset');
     onSavePreset(trimmed);
     setDraftPresetName('');
     setIsSavingPreset(false);
   };
 
-  const handleRenameSubmit = (event: React.SubmitEvent<HTMLFormElement>, id: string) => {
+  const handleRenameSubmit = (event: React.SubmitEvent<HTMLFormElement>, presetId: string) => {
     event.preventDefault();
     const trimmed = renameDraft.trim();
     if (!trimmed) return;
-    onRenamePreset(id, trimmed);
+    focusHandoff.requestFocus(`preset:${presetId}`);
+    onRenamePreset(presetId, trimmed);
     setRenamingPresetId(null);
     setRenameDraft('');
+  };
+
+  const handleDeletePreset = (presetId: string) => {
+    const neighborKeys = resolveNeighborFocusKeys(
+      presets.map((preset) => preset.id),
+      presetId,
+      'preset:',
+    );
+    focusHandoff.requestFocus({
+      keys: [...neighborKeys, 'save-preset', 'save-input'],
+      fallbackRef: savePresetButtonRef,
+    });
+    onDeletePreset(presetId);
   };
 
   return (
@@ -273,6 +294,7 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
                     type="button"
                     aria-label="Cancel rename preset"
                     onClick={() => {
+                      focusHandoff.requestFocus(`preset:${preset.id}`);
                       setRenamingPresetId(null);
                       setRenameDraft('');
                     }}
@@ -293,6 +315,7 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
                 }`}
               >
                 <button
+                  ref={focusHandoff.registerTarget(`preset:${preset.id}`)}
                   type="button"
                   aria-pressed={isActive}
                   onClick={() => onApplyPreset(preset)}
@@ -318,7 +341,7 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
                 <button
                   type="button"
                   aria-label={`Delete preset ${preset.name}`}
-                  onClick={() => onDeletePreset(preset.id)}
+                  onClick={() => handleDeletePreset(preset.id)}
                   className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] inline-flex items-center justify-center px-2 desktop-shell:px-1.5 rounded-r-lg text-slate-500 dark:text-slate-400 hover:text-rose-500 dark:hover:text-rose-300 cursor-pointer"
                 >
                   <Trash2 className="h-3 w-3" aria-hidden="true" />
@@ -334,6 +357,7 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
             className="flex flex-wrap items-center gap-1.5 w-full max-w-full min-w-0 desktop-shell:w-auto"
           >
             <input
+              ref={focusHandoff.registerTarget('save-input')}
               type="text"
               value={draftPresetName}
               onChange={(e) => setDraftPresetName(e.target.value)}
@@ -355,6 +379,7 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
               type="button"
               aria-label="Cancel saving preset"
               onClick={() => {
+                focusHandoff.requestFocus('save-preset');
                 setIsSavingPreset(false);
                 setDraftPresetName('');
               }}
@@ -365,6 +390,10 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
           </form>
         ) : (
           <button
+            ref={(node) => {
+              savePresetButtonRef.current = node;
+              focusHandoff.registerTarget('save-preset')(node);
+            }}
             type="button"
             onClick={() => setIsSavingPreset(true)}
             className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-emerald-500/60 hover:text-emerald-700 dark:hover:text-emerald-300 text-xs font-semibold transition cursor-pointer shrink-0"
