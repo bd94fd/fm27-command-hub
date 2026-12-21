@@ -75,7 +75,7 @@ test('R180 + R187 + R669: desktop AppHeader collapses secondary utilities into M
 
   const headerSrc = readSrc('src/components/shell/AppHeader.tsx');
   assert.match(headerSrc, /desktop-shell:shrink-0/);
-  assert.match(headerSrc, /gap-3 lg:gap-4/);
+  assert.match(headerSrc, /gap-2 xl:gap-4/);
   assert.match(headerSrc, /import\('\.\.\/\.\.\/hooks\/usePopoverDialog'\)/);
   assert.match(headerSrc, /attachPopoverFocusManagement\(/);
   assert.match(headerSrc, /setOverflowOpen\(false\);\s*onResetMemory\(\);/);
