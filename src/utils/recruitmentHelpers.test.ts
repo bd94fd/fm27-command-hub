@@ -732,3 +732,114 @@ test('R600: computeTargetBestRoleFit considers eligible multi-position IP roles 
   const mcFit = computeTargetBestRoleFit(mcTen);
   assert.equal(mcFit.roleName, 'Attacking Midfielder');
 });
+
+test('R683: recruitmentHelpers guards undecoded expiry/age sentinels, trialists, loanee wages, and unset/infinite clauses', () => {
+  const undecodedTarget: RecruitmentTarget = {
+    uid: 9860,
+    name: 'Undecoded Target',
+    age: 0,
+    nationality: 'Belgium',
+    primaryPosition: 'ST',
+    currentClub: 'KAA Gent',
+    isFreeAgent: false,
+    contractExpiryMonths: 0,
+    expires: null,
+    demandedWageEur: 800,
+    attributes: { finishing: 14, pace: 14 },
+  };
+
+  // buildScoutTargetPlayerRecord emits expires: '--' and age: NaN
+  const synthetic = buildScoutTargetPlayerRecord(undecodedTarget);
+  assert.equal(synthetic.expires, '--');
+  assert.equal(Number.isNaN(synthetic.age), true);
+
+  // formatTargetContractSummary emits Contract Unknown instead of Expiring <= 6m
+  const unknownSummary = formatTargetContractSummary(undecodedTarget);
+  assert.equal(unknownSummary.primaryLabel, 'Contract Unknown');
+  const imminentSummary = formatTargetContractSummary({
+    ...undecodedTarget,
+    expires: '30/06/2027',
+  });
+  assert.equal(imminentSummary.primaryLabel, 'Expiring <= 1m');
+
+  // Trialists are excluded from evaluateTargetSquadDepth and findTopSeniorStarterForPosition
+  const permanentStarter = makePlayer({
+    id: 'st-perm',
+    name: 'Permanent Striker',
+    position: 'ST',
+    age: 27,
+    ability: 3.0,
+    wagePw: 600,
+    positionRatings: { STC: 20 },
+  });
+  const trialistStar = makePlayer({
+    id: 'st-trial',
+    name: 'Trialist Star',
+    position: 'ST',
+    age: 24,
+    ability: 4.5,
+    onTrial: true,
+    wagePw: 0,
+    positionRatings: { STC: 20 },
+  });
+  const depth = evaluateTargetSquadDepth('ST', [permanentStarter, trialistStar]);
+  assert.equal(depth.count, 1);
+  assert.equal(depth.isGenuineGap, true);
+  assert.equal(
+    findTopSeniorStarterForPosition('ST', [permanentStarter, trialistStar])?.id,
+    'st-perm',
+  );
+
+  // buildTargetVsStarterComparison returns ageDelta: null for 0/NaN ages and uses club wage share for incoming loanees
+  const zeroShareLoaneeStarter = makePlayer({
+    id: 'st-loan',
+    name: 'Loanee Striker',
+    position: 'ST',
+    age: 24,
+    ability: 3.5,
+    onLoan: true,
+    wagePw: 15_000,
+    loanDetails: {
+      parentClub: 'Parent FC',
+      parentClubUid: 9002,
+      loanStart: '01/07/2026',
+      loanEnd: '30/06/2027',
+      parentWagePw: 15_000,
+      borrowerWagePw: 0,
+      wageSharePct: 0,
+      loanMonthsLeft: 6,
+    },
+    positionRatings: { STC: 20 },
+  });
+  const compZeroAge = buildTargetVsStarterComparison(undecodedTarget, zeroShareLoaneeStarter);
+  assert.equal(compZeroAge.ageDelta, null);
+  assert.equal(compZeroAge.wageDelta, 800);
+
+  const compNanAge = buildTargetVsStarterComparison(
+    { ...undecodedTarget, age: Number.NaN },
+    permanentStarter,
+  );
+  assert.equal(compNanAge.ageDelta, null);
+
+  // getPlaybookContractNotes ignores Infinity/NaN clauses and unset marketValue placeholders
+  const unsetMarketPlayer = makePlayer({
+    id: 'p-clauses',
+    name: 'Clause Player',
+    ability: 2.5,
+    potential: 2.5,
+    marketValue: 5_000_000,
+    marketValueState: 'unset',
+    contractDetails: {
+      promisedPlayingTime: 'Rotation',
+      optionalExtensionYears: 0,
+      bonuses: {},
+      loanWageContributionPct: null,
+      releaseClauses: [
+        { type: 'Minimum Fee Release Clause', amount: 1_000_000 },
+        { type: 'Relegation Release Clause', amount: Number.POSITIVE_INFINITY },
+        { type: 'Foreign Club Release Clause', amount: Number.NaN },
+      ],
+    },
+  });
+  assert.deepEqual(getPlaybookContractNotes(unsetMarketPlayer), []);
+});

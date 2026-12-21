@@ -4,6 +4,7 @@ import {
   monthsBetweenDates,
   parseContractDate,
   resolvePlayerContractMonthsLeft,
+  resolveTargetContractExpiryMonths,
 } from './contractExpiryHelper';
 import { parseFmDate } from './fmDate';
 
@@ -81,4 +82,30 @@ test('resolvePlayerContractMonthsLeft agrees across ISO, UK, and text dates', ()
   assert.equal(resolvePlayerContractMonthsLeft(player, '2027-02-15'), 5);
   assert.equal(resolvePlayerContractMonthsLeft(player, '15/02/2027'), 5);
   assert.equal(resolvePlayerContractMonthsLeft(player, '15 Feb 2027'), 5);
+});
+
+test('R683: resolveTargetContractExpiryMonths distinguishes decoded imminent expiry from undecoded sentinels', () => {
+  assert.equal(resolveTargetContractExpiryMonths({ contractExpiryMonths: 14, expires: null }), 14);
+  assert.equal(
+    resolveTargetContractExpiryMonths({ contractExpiryMonths: 0, expires: '30/06/2027' }),
+    1,
+  );
+  assert.equal(resolveTargetContractExpiryMonths({ contractExpiryMonths: 0, expires: null }), null);
+  assert.equal(resolveTargetContractExpiryMonths({ contractExpiryMonths: 0, expires: '--' }), null);
+  assert.equal(resolveTargetContractExpiryMonths({ contractExpiryMonths: 0, expires: '' }), null);
+  assert.equal(
+    resolveTargetContractExpiryMonths({ contractExpiryMonths: -3, expires: null }),
+    null,
+  );
+  assert.equal(
+    resolveTargetContractExpiryMonths({ contractExpiryMonths: Number.NaN, expires: '30/06/2027' }),
+    null,
+  );
+  assert.equal(
+    resolveTargetContractExpiryMonths({
+      contractExpiryMonths: Number.POSITIVE_INFINITY,
+      expires: '30/06/2027',
+    }),
+    null,
+  );
 });

@@ -41,6 +41,27 @@ export function monthsBetweenDates(from: Date, to: Date): number {
 }
 
 /**
+ * Resolves a recruitment target's decoded contract expiry in months.
+ * Returns positive finite `contractExpiryMonths`, returns `1` only when
+ * `contractExpiryMonths === 0` and `parseFmDate(expires)` succeeds (imminent
+ * decoded expiry), and returns `null` when expiry is undecoded (`0` with
+ * `null`/`--` expires, negative, or non-finite).
+ */
+export function resolveTargetContractExpiryMonths(target: {
+  contractExpiryMonths?: number | null;
+  expires?: string | null;
+}): number | null {
+  const months = target.contractExpiryMonths;
+  if (typeof months === 'number' && Number.isFinite(months) && months > 0) {
+    return months;
+  }
+  if (months === 0 && parseFmDate(target.expires) !== null) {
+    return 1;
+  }
+  return null;
+}
+
+/**
  * Single source of truth for a player's months remaining on contract across
  * Mobile Club Home, Transfer Audit, and the Contract Expiry Centre.
  *

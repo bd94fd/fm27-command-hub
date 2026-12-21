@@ -37,6 +37,7 @@ import {
   resolveClubWeeklyWageShare,
   resolveIncomingLoanMonthsLeft,
 } from './loanSemantics';
+import { partitionContractClausesAndBonuses } from './recruitmentHelpers';
 
 export type TransferActionVerdict =
   | 'Renew Now'
@@ -1200,7 +1201,8 @@ function computeSquadTransferAudit(
       tags.push(`Club Option +${p.contractDetails.optionalExtensionYears}y`);
     }
     if (p.contractDetails?.releaseClauses && p.contractDetails.releaseClauses.length > 0) {
-      const validClauseAmounts = p.contractDetails.releaseClauses
+      const { releaseClauses } = partitionContractClausesAndBonuses(p.contractDetails);
+      const validClauseAmounts = releaseClauses
         .map((rc) => rc.amount)
         .filter((amt): amt is number => typeof amt === 'number' && Number.isFinite(amt) && amt > 0);
       if (validClauseAmounts.length > 0) {

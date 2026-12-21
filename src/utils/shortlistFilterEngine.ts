@@ -20,7 +20,7 @@ import {
   type FifaEligibilityContext,
   type ShortlistPassportFilter,
 } from './fifaEligibility';
-import { parseFmDate } from './fmDate';
+import { resolveTargetContractExpiryMonths } from './contractExpiryHelper';
 import { parseFmPositionSet, type CanonicalFmPositionCode } from './fmPositionParser';
 import {
   DEFAULT_CURRENCY_SYMBOL,
@@ -215,22 +215,9 @@ export function readShortlistEstimatedFee(item: ShortlistTargetAdvice): number |
   return null;
 }
 
-function resolveContractExpiryMonths(
-  target: Pick<RecruitmentTarget, 'contractExpiryMonths' | 'expires'>,
-): number | null {
-  const months = target.contractExpiryMonths;
-  if (isFiniteFilterNumber(months) && months > 0) {
-    return months;
-  }
-  if (months === 0 && parseFmDate(target.expires) !== null) {
-    return 1;
-  }
-  return null;
-}
-
 export function readShortlistExpiryMonths(item: ShortlistTargetAdvice): number | null {
   if (isShortlistFreeAgent(item)) return 0;
-  return resolveContractExpiryMonths(item.target);
+  return resolveTargetContractExpiryMonths(item.target);
 }
 
 export function readShortlistPreferredFoot(
@@ -770,14 +757,14 @@ export function isShortlistFreeAgent(item: ShortlistTargetAdvice): boolean {
 
 export function isShortlistBosman6m(item: ShortlistTargetAdvice): boolean {
   if (isShortlistFreeAgent(item)) return false;
-  const months = resolveContractExpiryMonths(item.target);
+  const months = resolveTargetContractExpiryMonths(item.target);
   return months !== null && months > 0 && months <= 6;
 }
 
 export function isShortlistExpiring12m(item: ShortlistTargetAdvice): boolean {
   if (isShortlistFreeAgent(item)) return false;
   if (item.budget.dealRoute === 'pre_contract') return true;
-  const months = resolveContractExpiryMonths(item.target);
+  const months = resolveTargetContractExpiryMonths(item.target);
   return months !== null && months > 0 && months <= 12;
 }
 
@@ -921,7 +908,7 @@ function describeMissedTierFilter(
     }
     case 'FREE_AGENT': {
       const club = item.target.currentClub || 'another club';
-      const months = resolveContractExpiryMonths(item.target);
+      const months = resolveTargetContractExpiryMonths(item.target);
       if (months !== null && months > 0) {
         return `Contract: ${months}m left at ${club}`;
       }
@@ -931,7 +918,7 @@ function describeMissedTierFilter(
       if (isShortlistFreeAgent(item)) {
         return 'Already a Free Agent';
       }
-      const months = resolveContractExpiryMonths(item.target);
+      const months = resolveTargetContractExpiryMonths(item.target);
       if (months !== null && months > 6) {
         return `Contract: ${months}m left (filter: ≤6m)`;
       }
@@ -941,7 +928,7 @@ function describeMissedTierFilter(
       if (isShortlistFreeAgent(item)) {
         return 'Already a Free Agent';
       }
-      const months = resolveContractExpiryMonths(item.target);
+      const months = resolveTargetContractExpiryMonths(item.target);
       if (months !== null && months > 12) {
         return `Contract: ${months}m left (filter: ≤12m)`;
       }
