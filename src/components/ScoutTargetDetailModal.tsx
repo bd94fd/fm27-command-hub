@@ -309,7 +309,10 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
       }
     >
       {/* 3-Tab Dossier Switcher */}
-      <div className="grid grid-cols-3 gap-1.5 rounded-xl surface-recessed border p-1">
+      <div
+        data-testid="scout-dossier-tab-bar"
+        className="flex flex-wrap gap-1.5 rounded-xl surface-recessed border p-1"
+      >
         {(
           [
             { id: 'fit', label: 'Fit & Verdict' },
@@ -321,7 +324,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
             key={tab.id}
             pressed={activeTab === tab.id}
             onClick={() => setActiveTab(tab.id)}
-            className={`min-h-[38px] rounded-lg px-2 py-1.5 text-xs font-semibold transition cursor-pointer ${
+            className={`flex-1 min-h-[44px] desktop-shell:min-h-[38px] rounded-lg px-2 py-1.5 text-xs font-semibold text-center whitespace-normal leading-snug transition cursor-pointer ${
               activeTab === tab.id
                 ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-500/40'
                 : 'text-slate-400 hover:text-slate-200'

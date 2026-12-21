@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { createComponentTestHarness, render, screen } from '../test/domTestHarness.ts';
 import { BackupRestoreConfirmModal } from './BackupRestoreConfirmModal.tsx';
 import type { PendingBackupRestore } from '../hooks/useBackupTransfer.ts';
 import type { FmHubPersistedState } from '../services/fmStorage.ts';
@@ -201,7 +202,7 @@ test('BackupRestoreConfirmModal displays current and incoming companion counts f
   assert.match(legacyHtml, /Not included in this older backup/);
 });
 
-test('BackupRestoreConfirmModal enforces mobile safe-area padding, unified vertical scroll, flex-wrap footer, and 44px min-h-11 touch targets', () => {
+test('BackupRestoreConfirmModal enforces mobile safe-area padding, pinned header/footer, scrollable middle body, flex-wrap footer, and 44px min-h-11 touch targets', () => {
   const html = renderToStaticMarkup(
     React.createElement(BackupRestoreConfirmModal, {
       pending: makePendingRestore(),
@@ -219,20 +220,61 @@ test('BackupRestoreConfirmModal enforces mobile safe-area padding, unified verti
   assert.match(html, /padding-bottom:calc\(1rem \+ env\(safe-area-inset-bottom, 0px\)\)/);
   assert.match(html, /padding-left:calc\(1rem \+ env\(safe-area-inset-left, 0px\)\)/);
 
-  // Dialog container scrolls as one unit without trapping header/footer in overflow-hidden
+  // Outer dialog constrains height with overflow-hidden while pinning shrink-0 header and footer
   assert.match(
     html,
-    /role="dialog"[^>]*class="[^"]*max-h-full[^"]*overflow-y-auto[^"]*overscroll-contain/,
+    /role="dialog"[^>]*class="[^"]*max-h-\[90dvh\][^"]*flex-col[^"]*overflow-hidden[^"]*overscroll-contain/,
   );
-  assert.doesNotMatch(html, /max-h-\[90dvh\]/);
-  assert.doesNotMatch(html, /overflow-hidden/);
-  assert.doesNotMatch(html, /flex-1 overflow-y-auto/);
+  assert.match(
+    html,
+    /data-scrollable-sheet-body="true"[^>]*class="[^"]*flex-1 min-h-0 overflow-y-auto overscroll-contain/,
+  );
 
   // Footer action group wraps and all three buttons use min-h-11 (44px) without min-h-[38px]
   assert.match(html, /flex flex-wrap items-center justify-end/);
   assert.doesNotMatch(html, /min-h-\[38px\]/);
   const minH11Matches = html.match(/\bmin-h-11\b/g) ?? [];
   assert.equal(minH11Matches.length, 3, 'All three footer buttons must use min-h-11');
+});
+
+test('R678: BackupRestoreConfirmModal focuses dialog surface without scrolling header out of view across mobile viewports', () => {
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 320, height: 568 },
+    { width: 844, height: 390 },
+  ]) {
+    const harness = createComponentTestHarness(viewport);
+    try {
+      render(
+        React.createElement(BackupRestoreConfirmModal, {
+          pending: makePendingRestore(),
+          isRestoring: false,
+          isExporting: false,
+          onConfirm: () => {},
+          onExportFirst: () => {},
+          onCancel: () => {},
+        }),
+      );
+
+      const dialog = screen.getByRole('dialog');
+      const title = document.getElementById('backup-restore-dialog-title');
+      const body = dialog.querySelector(
+        '[data-scrollable-sheet-body="true"]',
+      ) as HTMLElement | null;
+
+      assert.ok(title, `Expected title element at ${viewport.width}x${viewport.height}`);
+      assert.ok(body, `Expected scrollable middle body at ${viewport.width}x${viewport.height}`);
+      assert.equal(
+        document.activeElement,
+        dialog,
+        `Dialog surface must receive initial focus at ${viewport.width}x${viewport.height}`,
+      );
+      assert.equal(dialog.scrollTop, 0, 'Outer dialog must stay at scrollTop 0');
+      assert.equal(body.scrollTop, 0, 'Scrollable body must start at scrollTop 0');
+    } finally {
+      harness.cleanup();
+    }
+  }
 });
 
 test('R424: BackupRestoreConfirmModal renders both current and incoming Save Chronicle chapter counts', () => {

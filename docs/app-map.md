@@ -17,7 +17,7 @@ Machine-readable companion: [`docs/app-map.json`](./app-map.json) — verified a
 | Workspace-local overlays | **9** | Mounted inside feature workspaces |
 | Express API endpoints | **14** | `server/routes/fm27Routes.ts` (7) + `server/routes/fmDecodeRoutes.ts` (7) |
 
-Runtime pins at verification (`200f6070`, 21 December 2026): `fmsave==0.21.0`, Pyodide `314.0.8`, FM27 Patch `27.2.1`, cache-buster `?v=93`.
+Runtime pins at verification (`aecab2ca`, 21 December 2026): `fmsave==0.21.0`, Pyodide `314.0.8`, FM27 Patch `27.2.1`, cache-buster `?v=93`.
 
 ---
 

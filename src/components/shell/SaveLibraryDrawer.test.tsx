@@ -360,3 +360,78 @@ test('R651: SaveLibraryDrawer hands focus cleanly across Remove, Cancel, Escape,
     harness.cleanup();
   }
 });
+
+test('R678: SaveLibraryDrawer places Demo Mode notice in scrollable body, unclips chrome, and compacts short viewports', () => {
+  const harness = createComponentTestHarness();
+  try {
+    const { rerender } = render(
+      React.createElement(SaveLibraryDrawer, {
+        isOpen: true,
+        entries: SAMPLE_ENTRIES,
+        activeSaveKey: null,
+        isDemoMode: true,
+        onClose: () => {},
+        onOpenSave: () => {},
+        onDeleteSave: () => {},
+        onImportNewSave: () => {},
+        onExitDemoMode: () => {},
+      }),
+    );
+
+    const aside = document.getElementById('save-library-drawer');
+    assert.ok(aside, 'Expected #save-library-drawer aside element');
+    const asideTokens = aside.className.split(/\s+/);
+    assert.ok(asideTokens.includes('max-h-[92dvh]'));
+    assert.ok(asideTokens.includes('short-viewport:max-h-full'));
+    assert.ok(asideTokens.includes('overflow-y-auto'));
+    assert.ok(asideTokens.includes('overscroll-contain'));
+    assert.equal(asideTokens.includes('overflow-hidden'), false);
+
+    const scrollBody = aside.querySelector(
+      '[data-scrollable-sheet-body="true"]',
+    ) as HTMLElement | null;
+    assert.ok(scrollBody, 'Expected data-scrollable-sheet-body container');
+    const scrollBodyTokens = scrollBody.className.split(/\s+/);
+    assert.ok(scrollBodyTokens.includes('min-h-[11rem]'));
+    assert.ok(scrollBodyTokens.includes('overflow-y-auto'));
+
+    const demoNotice = screen.getByTestId('save-library-demo-notice');
+    assert.equal(
+      scrollBody.contains(demoNotice),
+      true,
+      'Demo Mode notice must render inside the scrollable body',
+    );
+    const noticeTokens = demoNotice.className.split(/\s+/);
+    assert.equal(noticeTokens.includes('shrink-0'), false);
+    assert.equal(noticeTokens.includes('mx-5'), false);
+
+    // Grab handle hides on short viewports; header and footer compact padding on short viewports
+    assert.ok(
+      aside.querySelector('.short-viewport\\:hidden'),
+      'Expected short-viewport:hidden on mobile grab handle',
+    );
+    const compactShortBars = aside.querySelectorAll('.short-viewport\\:py-2');
+    assert.equal(compactShortBars.length, 2, 'Expected short-viewport:py-2 on header and footer');
+
+    // Empty Demo Mode keeps both notice and empty-state card inside the scroll body
+    rerender(
+      React.createElement(SaveLibraryDrawer, {
+        isOpen: true,
+        entries: [],
+        activeSaveKey: null,
+        isDemoMode: true,
+        onClose: () => {},
+        onOpenSave: () => {},
+        onDeleteSave: () => {},
+        onImportNewSave: () => {},
+        onExitDemoMode: () => {},
+      }),
+    );
+    const emptyNotice = screen.getByTestId('save-library-demo-notice');
+    const emptyHeading = screen.getByText(/No cached careers yet/i);
+    assert.equal(scrollBody.contains(emptyNotice), true);
+    assert.equal(scrollBody.contains(emptyHeading), true);
+  } finally {
+    harness.cleanup();
+  }
+});

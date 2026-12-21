@@ -38,7 +38,7 @@ function createFixtureRepo(): string {
   return tempRoot;
 }
 
-test('R662/R678: checkAppMap passes on the live repository with expected counts', () => {
+test('R662/R679: checkAppMap passes on the live repository with expected counts', () => {
   const result = checkAppMap(REPO_ROOT);
   assert.equal(result.ok, true, `Expected clean app-map check, got: ${result.errors.join('; ')}`);
   assert.equal(result.counts.tabs, 6);
@@ -101,7 +101,7 @@ test('R662: checkAppMap reports missing and stale tabs, URL panels, overlays, an
   }
 });
 
-test('R678: checkAppMap catches meta.counts mismatches, workspace-local overlay drift, app-map.md drift, and stale navigation-ia.md claims', () => {
+test('R679: checkAppMap catches meta.counts mismatches, workspace-local overlay drift, app-map.md drift, and stale navigation-ia.md claims', () => {
   const fixtureRoot = createFixtureRepo();
   try {
     const mapPath = join(fixtureRoot, 'docs', 'app-map.json');

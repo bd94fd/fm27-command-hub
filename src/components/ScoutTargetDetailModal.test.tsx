@@ -397,4 +397,37 @@ describe('ScoutTargetDetailModal interactive DOM tests (R415)', () => {
     assert.ok(bodyText.includes('+2.40 Goals vs xG (7G / 4.60 xG)'));
     assert.ok(bodyText.includes('+1.20 Assists vs xA (4A / 2.80 xA)'));
   });
+
+  test('R678: dossier tab switcher uses wrapping flex container with 44px mobile height and desktop-shell:min-h-[38px]', () => {
+    const target = makeTarget();
+    render(
+      <ScoutTargetDetailModal
+        target={target}
+        agentQuote={null}
+        clubDnaWeights={DEFAULT_CLUB_DNA_WEIGHTS}
+        squadPlayers={makeComponentSquad()}
+        isTracked={false}
+        onToggleTrack={() => {}}
+        onAskAnalyst={() => {}}
+        onClose={() => {}}
+      />,
+    );
+
+    const tabBar = screen.getByTestId('scout-dossier-tab-bar');
+    const barTokens = tabBar.className.split(/\s+/);
+    assert.ok(barTokens.includes('flex'));
+    assert.ok(barTokens.includes('flex-wrap'));
+    assert.equal(barTokens.includes('grid-cols-3'), false);
+
+    for (const label of ['Fit & Verdict', '52 Attrs & Positions', 'Head-to-Head']) {
+      const btn = screen.getByRole('button', { name: label });
+      const tokens = btn.className.split(/\s+/);
+      assert.ok(tokens.includes('min-h-[44px]'), `Tab "${label}" missing min-h-[44px]`);
+      assert.ok(
+        tokens.includes('desktop-shell:min-h-[38px]'),
+        `Tab "${label}" missing desktop-shell:min-h-[38px]`,
+      );
+      assert.ok(tokens.includes('whitespace-normal'), `Tab "${label}" should allow text wrapping`);
+    }
+  });
 });

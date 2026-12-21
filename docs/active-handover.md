@@ -5,13 +5,14 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
 ## Live Status
 
 - **Repository:** `bd94fd/fm27-command-hub` (default branch `main`)
-- **Remaining Active Tasks:** **46** across **14 loops** (9 loops at 0 active tasks: Loops 1, 2, 3, 4, 6, plus Accessibility, CI/CD, Repo Sync, and Security)
-- **Next Roadmap Number:** **`Roadmap: R679`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
-- **Recommended Next Batch (`R679`):** Continue **Loop 7 — Improve mobile experience** (9 remaining items).
+- **Remaining Active Tasks:** **42** across **14 loops** (9 loops at 0 active tasks: Loops 1, 2, 3, 4, 6, plus Accessibility, CI/CD, Repo Sync, and Security)
+- **Next Roadmap Number:** **`Roadmap: R680`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
+- **Recommended Next Batch (`R680`):** Finish **Loop 7 — Improve mobile experience** (5 remaining items).
 
 ### Recent Merged PRs
 
-- **`Roadmap: R678`** — Wave 1: expanded `docs/app-map.json`/`docs/app-map.md`, strengthened `scripts/check-app-map.mjs`, and reconciled `docs/navigation-ia.md`, `docs/ANTIGRAVITY_HANDOFF.md`, `docs/active-handover.md`, and `ROADMAP.md` archives (`R635`–`R660`).
+- **`Roadmap: R679`** — Wave 1: expanded `docs/app-map.json`/`docs/app-map.md`, strengthened `scripts/check-app-map.mjs`, and reconciled `docs/navigation-ia.md`, `docs/ANTIGRAVITY_HANDOFF.md`, `docs/active-handover.md`, and `ROADMAP.md` archives (`R635`–`R660`).
+- **PR #854 (`Roadmap: R678`)** — Loop 7 Batch 2: `SaveLibraryDrawer`, `BackupRestoreConfirmModal`, `RivalSquadDrawer`, `MetaRatingBadge`, `DetailEntitySwitcherBar`, and `ScoutTargetDetailModal` mobile chrome/focus/touch-target fixes.
 - **PR #853 (`Roadmap: R677`)** — Loop 7 Batch 1: mobile action bars clipping, Demo Mode banner zoom wrapping, `ClearSavedDataModal` pinned chrome, and `AmberWarningBanner` stacking.
 - **PR #852 (`Roadmap: R676`)** — Loop 6 Batch 4: retired `lazy-hub-cards`, extracted narrow leaf helpers, and tightened lazy chunk closure guards (Loop 6 now at 0 active tasks).
 - **PR #851 (`Roadmap: R675`)** — Loop 6 Batch 3: Python Full Sync decoder speedups (`?v=93`).
@@ -35,7 +36,7 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
 
 ---
 
-## Remaining Tasks (46 Total)
+## Remaining Tasks (42 Total)
 
 ### 1. Strengthen Offline & State Reliability — 0 remaining (completed in R652–R656)
 *All offline, backup/restore, cross-tab sync, and import cancellation tasks are complete.*
@@ -59,17 +60,13 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
 ### 6. Optimize System Performance — 0 remaining (completed in R670, R673, R675–R676)
 *All UI main-thread stall fixes, snapshot read caching, virtualization, Python Full Sync decoder speedups, and bundle chunking optimizations are complete.*
 
-### 7. Improve mobile experience — 9 tasks
+### 7. Improve mobile experience — 5 tasks
 *Focus: 44px touch targets, clipping/overflow on 390px/320px/landscape viewports, and mobile drawers/modals.*
-1. **P2:** Save Library drawer collapses career list on mobile
-2. **P2:** Mentoring map shrinks touch targets and clips toggle
-3. **P2:** Backup restore modal hides title on mobile
-4. **P2:** Mobile controls drop below 44px across seven views
-5. **P2:** Rival squad drawer collapses roster on mobile
-6. **P2:** Matches analytics strip shows 32px button in landscape
-7. **P2:** League table All view hides mobile stats
-8. **P2:** Detail modals clip popovers and shrink mobile targets
-9. **P2:** Analyst chat buttons render at 36px on mobile
+1. **P2:** Mentoring map shrinks touch targets and clips toggle
+2. **P2:** Mobile controls drop below 44px across seven views
+3. **P2:** Matches analytics strip shows 32px button in landscape
+4. **P2:** League table All view hides mobile stats
+5. **P2:** Analyst chat buttons render at 36px on mobile
 
 ### 8. Refine product UI design — 4 tasks
 *Focus: Desktop (1280x800) layout crowding, header clipping, and filter/card placement.*

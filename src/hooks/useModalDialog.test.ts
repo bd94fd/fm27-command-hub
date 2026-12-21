@@ -381,3 +381,73 @@ test('nested modal falls back to underlying topmost modal surface when opener un
   detachBase();
   assert.equal(getModalStackDepth(), 0);
 });
+
+test('R678: attachModalDialogHandlers passes preventScroll on initial focus, falls back if unsupported, and honors initialFocus: surface', () => {
+  resetModalStackForTests();
+  resetBodyScrollLockForTests();
+  const { doc, win } = createFakeEnv();
+
+  const focusCalls: Array<{ id: string; options: unknown }> = [];
+  const footerBtn = makeFakeElement('footer-btn', doc);
+  footerBtn.focus = ((options?: unknown) => {
+    focusCalls.push({ id: 'footer-btn', options });
+    footerBtn.focused += 1;
+    doc.activeElement = footerBtn;
+  }) as () => void;
+
+  const surface = makeFakeElement('modal-surface', doc, {
+    tabIndex: -1,
+    children: [footerBtn],
+  });
+  surface.focus = ((options?: unknown) => {
+    focusCalls.push({ id: 'modal-surface', options });
+    surface.focused += 1;
+    doc.activeElement = surface;
+  }) as () => void;
+
+  const root = makeFakeElement('modal-root', doc, {
+    tabIndex: -1,
+    children: [surface],
+  });
+
+  // initialFocus: 'surface' focuses surface with preventScroll: true even when children exist
+  const detachSurface = attachModalDialogHandlers({
+    layerId: Symbol('surface-focus-modal'),
+    getSurface: () => surface as unknown as HTMLElement,
+    getRoot: () => root as unknown as HTMLElement,
+    onClose: () => {},
+    isEscapeDisabled: () => false,
+    initialFocus: 'surface',
+    doc: doc as unknown as Document,
+    win: win as unknown as Window,
+  });
+
+  assert.equal(doc.activeElement, surface);
+  assert.deepEqual(focusCalls[0], { id: 'modal-surface', options: { preventScroll: true } });
+  detachSurface();
+
+  // Default first-focusable falls back cleanly when focus(options) throws
+  let fallbackCalls = 0;
+  footerBtn.focus = ((options?: unknown) => {
+    if (options !== undefined) {
+      throw new TypeError('FocusOptions unsupported');
+    }
+    fallbackCalls += 1;
+    footerBtn.focused += 1;
+    doc.activeElement = footerBtn;
+  }) as () => void;
+
+  const detachFallback = attachModalDialogHandlers({
+    layerId: Symbol('fallback-focus-modal'),
+    getSurface: () => surface as unknown as HTMLElement,
+    getRoot: () => root as unknown as HTMLElement,
+    onClose: () => {},
+    isEscapeDisabled: () => false,
+    doc: doc as unknown as Document,
+    win: win as unknown as Window,
+  });
+
+  assert.equal(doc.activeElement, footerBtn);
+  assert.equal(fallbackCalls, 1);
+  detachFallback();
+});

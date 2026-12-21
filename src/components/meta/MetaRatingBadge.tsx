@@ -23,6 +23,7 @@ import { SectionHeading } from '../ui/SectionHeading';
 import { usePopoverDialog } from '../../hooks/usePopoverDialog';
 import { useDeveloperDiagnostics } from '../../hooks/useDeveloperDiagnostics';
 import { getMetaTierTone, getStatusInteractiveBadgeClass } from '../../design/statusTokens';
+import { COMPACT_SHELL_MEDIA_QUERY, isCompactTouchViewport } from '../../utils/viewportBreakpoints';
 
 const META_TIER_LEGEND: Array<{
   tier: PlayerMetaEvaluation['tier'];
@@ -52,17 +53,59 @@ interface MetaRatingBadgeProps {
   className?: string;
 }
 
-const matchesMedia = (query: string): boolean =>
+const supportsHover = (): boolean =>
   typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-    ? window.matchMedia(query).matches
+    ? window.matchMedia('(hover: hover) and (pointer: fine)').matches
     : false;
 
-const isSmallViewport = (): boolean => matchesMedia('(max-width: 639px)');
-
-const supportsHover = (): boolean => matchesMedia('(hover: hover) and (pointer: fine)');
-
 const POPOVER_WIDTH = 360;
+const POPOVER_MARGIN = 8;
+const POPOVER_MIN_HEIGHT = 120;
 export const HOVER_CLOSE_DELAY_MS = 180;
+
+interface PopoverPosition {
+  top: number;
+  left: number;
+  maxHeight: number;
+}
+
+function computeClampedPopoverPosition(
+  rect: DOMRect,
+  viewportWidth: number,
+  viewportHeight: number,
+): PopoverPosition {
+  const width = Math.min(POPOVER_WIDTH, Math.max(200, viewportWidth - POPOVER_MARGIN * 2));
+  const left = Math.min(
+    Math.max(POPOVER_MARGIN, rect.left),
+    Math.max(POPOVER_MARGIN, viewportWidth - width - POPOVER_MARGIN),
+  );
+  const maxViewportHeight = Math.max(POPOVER_MIN_HEIGHT, viewportHeight - POPOVER_MARGIN * 2);
+  const desiredMaxHeight = Math.min(Math.floor(viewportHeight * 0.7), maxViewportHeight);
+  const spaceBelow = viewportHeight - (rect.bottom + POPOVER_MARGIN) - POPOVER_MARGIN;
+  const spaceAbove = rect.top - POPOVER_MARGIN - POPOVER_MARGIN;
+
+  if (spaceBelow >= 220 || spaceBelow >= spaceAbove) {
+    const top = Math.max(
+      POPOVER_MARGIN,
+      Math.min(rect.bottom + POPOVER_MARGIN, viewportHeight - POPOVER_MARGIN - POPOVER_MIN_HEIGHT),
+    );
+    const maxHeight = Math.max(
+      POPOVER_MIN_HEIGHT,
+      Math.min(desiredMaxHeight, viewportHeight - top - POPOVER_MARGIN),
+    );
+    return { top, left, maxHeight };
+  }
+
+  const maxHeight = Math.max(
+    POPOVER_MIN_HEIGHT,
+    Math.min(desiredMaxHeight, Math.max(POPOVER_MIN_HEIGHT, spaceAbove)),
+  );
+  const top = Math.max(
+    POPOVER_MARGIN,
+    Math.min(rect.top - POPOVER_MARGIN - maxHeight, viewportHeight - maxHeight - POPOVER_MARGIN),
+  );
+  return { top, left, maxHeight };
+}
 
 const MetaExplainer: React.FC<{
   player: PlayerRecord;
@@ -118,7 +161,7 @@ const MetaExplainer: React.FC<{
             type="button"
             onClick={onClose}
             aria-label="Close Meta rating explanation"
-            className="min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-800 text-slate-300 hover:text-white cursor-pointer shrink-0"
+            className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-800 text-slate-300 hover:text-white cursor-pointer shrink-0"
           >
             <X className="h-4 w-4" />
           </button>
@@ -241,7 +284,7 @@ export const MetaRatingBadge: React.FC<MetaRatingBadgeProps> = ({ player, classN
   const [open, setOpen] = useState(false);
   const [pinned, setPinned] = useState(false);
   const [asSheet, setAsSheet] = useState(false);
-  const [position, setPosition] = useState<{ top: number; left: number } | null>(null);
+  const [position, setPosition] = useState<PopoverPosition | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -273,23 +316,22 @@ export const MetaRatingBadge: React.FC<MetaRatingBadgeProps> = ({ player, classN
 
   useEffect(() => () => cancelScheduledClose(), [cancelScheduledClose]);
 
+  const updatePopoverPosition = useCallback(() => {
+    const rect = buttonRef.current?.getBoundingClientRect();
+    if (!rect || typeof window === 'undefined') return;
+    setPosition(computeClampedPopoverPosition(rect, window.innerWidth, window.innerHeight));
+  }, []);
+
   const openFromAnchor = useCallback(() => {
-    if (isSmallViewport()) {
+    if (isCompactTouchViewport()) {
       setAsSheet(true);
       setOpen(true);
       return;
     }
     setAsSheet(false);
-    const rect = buttonRef.current?.getBoundingClientRect();
-    if (rect) {
-      const width = Math.min(POPOVER_WIDTH, window.innerWidth - 16);
-      setPosition({
-        top: Math.min(rect.bottom + 8, window.innerHeight - 80),
-        left: Math.min(Math.max(8, rect.left), window.innerWidth - width - 8),
-      });
-    }
+    updatePopoverPosition();
     setOpen(true);
-  }, []);
+  }, [updatePopoverPosition]);
 
   usePopoverDialog({
     isOpen: open && !asSheet,
@@ -301,23 +343,35 @@ export const MetaRatingBadge: React.FC<MetaRatingBadgeProps> = ({ player, classN
   });
 
   useEffect(() => {
-    if (!open || asSheet) return;
-    const reposition = () => {
-      const rect = buttonRef.current?.getBoundingClientRect();
-      if (!rect) return;
-      const width = Math.min(POPOVER_WIDTH, window.innerWidth - 16);
-      setPosition({
-        top: Math.min(rect.bottom + 8, window.innerHeight - 80),
-        left: Math.min(Math.max(8, rect.left), window.innerWidth - width - 8),
-      });
+    if (!open || typeof window === 'undefined') return;
+
+    const syncPresentation = () => {
+      const nextAsSheet = isCompactTouchViewport();
+      setAsSheet(nextAsSheet);
+      if (!nextAsSheet) {
+        updatePopoverPosition();
+      }
     };
-    window.addEventListener('scroll', reposition, true);
-    window.addEventListener('resize', reposition);
+
+    const mediaQuery =
+      typeof window.matchMedia === 'function' ? window.matchMedia(COMPACT_SHELL_MEDIA_QUERY) : null;
+
+    mediaQuery?.addEventListener?.('change', syncPresentation);
+    window.addEventListener('resize', syncPresentation);
+    window.addEventListener('orientationchange', syncPresentation);
+    if (!asSheet) {
+      window.addEventListener('scroll', updatePopoverPosition, true);
+    }
+
     return () => {
-      window.removeEventListener('scroll', reposition, true);
-      window.removeEventListener('resize', reposition);
+      mediaQuery?.removeEventListener?.('change', syncPresentation);
+      window.removeEventListener('resize', syncPresentation);
+      window.removeEventListener('orientationchange', syncPresentation);
+      if (!asSheet) {
+        window.removeEventListener('scroll', updatePopoverPosition, true);
+      }
     };
-  }, [open, asSheet]);
+  }, [open, asSheet, updatePopoverPosition]);
 
   if (meta.metaScore === null) return null;
 
@@ -377,8 +431,14 @@ export const MetaRatingBadge: React.FC<MetaRatingBadgeProps> = ({ player, classN
               aria-label="About the Meta rating"
               onMouseEnter={supportsHover() ? cancelScheduledClose : undefined}
               onMouseLeave={supportsHover() ? scheduleClose : undefined}
-              style={{ position: 'fixed', top: position.top, left: position.left, width }}
-              className="z-[70] max-h-[70vh] overflow-y-auto rounded-xl border border-slate-700 bg-slate-900 shadow-2xl p-3.5 focus:outline-none"
+              style={{
+                position: 'fixed',
+                top: position.top,
+                left: position.left,
+                width,
+                maxHeight: position.maxHeight,
+              }}
+              className="z-[70] overflow-y-auto overscroll-contain rounded-xl border border-slate-700 bg-slate-900 shadow-2xl p-3.5 focus:outline-none"
             >
               <MetaExplainer player={player} meta={meta} onClose={close} showCloseButton />
             </div>,
