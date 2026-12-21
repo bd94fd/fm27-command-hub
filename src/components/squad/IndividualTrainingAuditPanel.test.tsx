@@ -318,5 +318,15 @@ describe('SquadTrainingView Individual Focus & Traits tab and OverviewTab sync (
     const mobileCardsContainer = container.querySelector('.md\\:hidden.space-y-3');
     assert.ok(mobileCardsContainer !== null, 'Mobile stacked cards container should render');
     assert.equal(within(mobileCardsContainer as HTMLElement).queryByText(/^\+\d+ more$/), null);
+
+    // R646: zero rounded-full semantic status pills on desktop or mobile (all traits/intensity use rounded-md StatusBadge)
+    const roundedFullBadges = Array.from(container.querySelectorAll('span.rounded-full')).filter(
+      (el) => el.textContent && el.textContent.trim().length > 0,
+    );
+    assert.deepEqual(
+      roundedFullBadges.map((el) => el.textContent?.trim()),
+      [],
+      'Expected 0 rounded-full text status pills in IndividualTrainingAuditPanel; use <StatusBadge> (rounded-md)',
+    );
   });
 });

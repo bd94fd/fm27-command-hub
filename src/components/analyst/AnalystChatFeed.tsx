@@ -122,7 +122,7 @@ const UserChatTurn = React.memo(function UserChatTurn({
   onCopyTurn,
 }: UserChatTurnProps) {
   return (
-    <div className="ml-auto max-w-2xl p-2.5 sm:p-3.5 rounded-xl bg-emerald-950/50 border border-emerald-500/30 text-slate-100">
+    <div className="ml-auto max-w-2xl p-3 sm:p-4 rounded-xl bg-emerald-950/50 border border-emerald-500/30 text-slate-100">
       <div className="flex items-center justify-between gap-2 type-meta font-mono text-emerald-400 mb-1">
         <span>{displayManagerLabel}</span>
         <div className="flex items-center gap-2 min-w-0">
@@ -354,7 +354,7 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200 dark:divide-slate-800 bg-white dark:bg-slate-950">
+                <tbody className="divide-y divide-slate-200 dark:divide-slate-800 surface-recessed">
                   {block.rows.map((row, rowIdx) => (
                     <tr key={rowIdx}>
                       {row.map((cell, cellIdx) => (
@@ -405,7 +405,7 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
 
   if (collapsed) {
     return (
-      <div className="p-2.5 sm:p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1.5">
+      <div className="p-3 rounded-xl surface-recessed border border-slate-200 dark:border-slate-800 space-y-1.5">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-mono font-semibold text-emerald-600 dark:text-emerald-400 truncate">
             Tactical Analyst{turn.screenDetected ? ` · ${turn.screenDetected}` : ''}
@@ -414,7 +414,7 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
             type="button"
             aria-expanded={false}
             onClick={() => onExpand(turn.id)}
-            className="inline-flex items-center gap-1 min-h-[36px] px-2.5 rounded-lg type-meta font-semibold bg-slate-200/80 dark:bg-slate-800 hover:bg-emerald-500/20 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition cursor-pointer shrink-0"
+            className="inline-flex items-center gap-1 min-h-[36px] px-3 rounded-lg type-meta font-semibold bg-slate-200/80 dark:bg-slate-800 hover:bg-emerald-500/20 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition cursor-pointer shrink-0"
           >
             <span>Expand</span>
             <ChevronDown className="w-3.5 h-3.5" />
@@ -428,7 +428,7 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
   }
 
   return (
-    <div className="p-3 sm:p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2.5 sm:space-y-3">
+    <div className="p-3 sm:p-4 rounded-xl surface-recessed border border-slate-200 dark:border-slate-800 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
         <span className="text-xs font-mono font-semibold text-emerald-600 dark:text-emerald-400">
           Tactical Analyst{turn.screenDetected ? ` · ${turn.screenDetected}` : ''}
@@ -473,7 +473,7 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
       </div>
 
       {turn.playerUpdatesApplied && turn.playerUpdatesApplied.length > 0 && (
-        <div className="px-2.5 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 type-meta text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
+        <div className="px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 type-meta text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
           <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
           <span className="min-w-0 break-words">
             Updated Squad:{' '}
@@ -488,7 +488,7 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
       )}
 
       {warnings.length > 0 && (
-        <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 type-meta text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+        <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 type-meta text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
           <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
           <span className="min-w-0 break-words">Notice: {warnings.join(' · ')}</span>
         </div>
@@ -499,7 +499,7 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
       </div>
 
       {cleanedImmediateClicks.length > 0 && (
-        <div className="p-2.5 sm:p-3 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+        <div className="p-3 rounded-lg surface-elevated border border-slate-200 dark:border-slate-800">
           <div className="text-xs font-bold text-emerald-700 dark:text-emerald-400 mb-1.5 flex items-center gap-1.5">
             <CheckCircle2 className="w-3.5 h-3.5" />
             Immediate In-Game Actions
@@ -518,7 +518,7 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
             type="button"
             aria-expanded={citationsExpanded}
             onClick={() => onToggleCitations(turn.id)}
-            className="md:hidden inline-flex items-center gap-1.5 min-h-[36px] px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 type-meta font-semibold text-slate-600 dark:text-slate-300 cursor-pointer"
+            className="md:hidden inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 surface-elevated type-meta font-semibold text-slate-600 dark:text-slate-300 cursor-pointer"
           >
             <BookOpen className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
             <span>
@@ -557,7 +557,7 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
               type="button"
               disabled={followUpsDisabled}
               onClick={() => onAsk(q)}
-              className="min-h-[44px] desktop-shell:min-h-0 px-3 py-2 sm:px-2.5 sm:py-1.5 type-meta font-medium text-left text-emerald-800 dark:text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 rounded-lg transition cursor-pointer disabled:opacity-50"
+              className="min-h-[44px] desktop-shell:min-h-0 px-3 py-2 sm:py-1.5 type-meta font-medium text-left text-emerald-800 dark:text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 rounded-lg transition cursor-pointer disabled:opacity-50"
             >
               {q}
             </button>
@@ -656,7 +656,7 @@ const AnalystChatFeedInner: React.FC<AnalystChatFeedProps> = ({
         aria-atomic="false"
         aria-label="Tactical Analyst conversation"
         onScroll={handleFeedScroll}
-        className="space-y-2.5 sm:space-y-3 max-h-[62dvh] md:max-h-[55dvh] overflow-y-auto pr-1"
+        className="space-y-3 max-h-[62dvh] md:max-h-[55dvh] overflow-y-auto pr-1"
       >
         {turns.map((turn) => {
           if (turn.role === 'user') {
@@ -702,8 +702,8 @@ const AnalystChatFeedInner: React.FC<AnalystChatFeedProps> = ({
         <StatusBanner
           severity="status"
           persistent
-          className="p-3 sm:p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2.5 text-xs text-slate-600 dark:text-slate-300"
-          bodyClassName="flex items-center gap-2.5 min-w-0 flex-1"
+          className="p-3 sm:p-4 rounded-xl surface-recessed border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 text-xs text-slate-600 dark:text-slate-300"
+          bodyClassName="flex items-center gap-3 min-w-0 flex-1"
           icon={
             <Sparkles className="w-4 h-4 text-emerald-500 animate-spin motion-reduce:animate-none shrink-0" />
           }
@@ -718,7 +718,7 @@ const AnalystChatFeedInner: React.FC<AnalystChatFeedProps> = ({
             <button
               type="button"
               onClick={() => onCancel()}
-              className="min-h-[44px] desktop-shell:min-h-[32px] px-3 sm:px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-200/80 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 transition cursor-pointer shrink-0"
+              className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-200/80 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 transition cursor-pointer shrink-0"
             >
               Cancel
             </button>

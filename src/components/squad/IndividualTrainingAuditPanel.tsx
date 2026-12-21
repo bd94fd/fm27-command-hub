@@ -18,6 +18,8 @@ import {
 } from '../../utils/individualTrainingAudit';
 import { getPrimaryPositionCode } from '../../utils/playerCardAnalysis';
 import { MISSING_VALUE } from '../../utils/formatting';
+import type { SemanticTone } from '../../design/statusTokens';
+import { StatusBadge } from '../ui/StatusBadge';
 
 export type AuditUnitFilter = 'all' | 'first' | 'u21';
 
@@ -56,30 +58,30 @@ function matchesSearchQuery(row: PlayerTrainingAuditResult, query: string): bool
   return haystacks.some((item) => item.toLowerCase().includes(query));
 }
 
-function intensityPillClasses(severity: IntensityAuditStatus['severity']): {
-  pill: string;
+function intensityBadgeStyle(severity: IntensityAuditStatus['severity']): {
+  tone: SemanticTone;
   dot: string;
 } {
   if (severity === 'critical') {
     return {
-      pill: 'border-rose-500/40 bg-rose-500/15 text-rose-800 dark:text-rose-300',
+      tone: 'critical',
       dot: 'bg-rose-500 dark:bg-rose-400',
     };
   }
   if (severity === 'warning') {
     return {
-      pill: 'border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-300',
+      tone: 'warning',
       dot: 'bg-amber-500 dark:bg-amber-400',
     };
   }
   if (severity === 'optimal') {
     return {
-      pill: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300',
+      tone: 'positive',
       dot: 'bg-emerald-500 dark:bg-emerald-400',
     };
   }
   return {
-    pill: 'border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400',
+    tone: 'neutral',
     dot: 'bg-slate-400 dark:bg-slate-500',
   };
 }
@@ -125,12 +127,12 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
   return (
     <div className="space-y-4 desktop-shell:space-y-3">
       {/* Filter Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2 desktop-shell:px-3 desktop-shell:py-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-slate-800 surface-elevated px-4 py-2 desktop-shell:px-3 desktop-shell:py-1.5">
         <div className="flex flex-wrap items-center gap-2">
           <div
             role="group"
             aria-label="Squad Unit Filter"
-            className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-950 p-0.5"
+            className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-0.5"
           >
             {UNIT_OPTIONS.map((opt) => {
               const active = unitFilter === opt.id;
@@ -178,13 +180,13 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
             onChange={(e) => setSearchQuery(e.target.value)}
             aria-label="Search player, focus, or trait"
             placeholder="Search player, focus, or trait..."
-            className="min-h-[44px] desktop-shell:min-h-[36px] w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 pl-9 pr-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+            className="min-h-[44px] desktop-shell:min-h-[36px] w-full rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed pl-9 pr-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
           />
         </div>
       </div>
 
       {filteredRows.length === 0 ? (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 text-center space-y-2">
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-elevated p-6 text-center space-y-2">
           <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
             No players match the current audit filters.
           </p>
@@ -208,11 +210,11 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
       ) : (
         <>
           {/* Desktop 6-Column Squad Audit Table */}
-          <div className="hidden md:block rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+          <div className="hidden md:block rounded-xl border border-slate-200 dark:border-slate-800 surface-elevated overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-slate-500 dark:text-slate-400 type-label uppercase tracking-wider">
+                  <tr className="surface-strip text-slate-500 dark:text-slate-400 type-label uppercase tracking-wider">
                     <th scope="col" className="py-2 desktop-shell:py-1.5 px-4 font-semibold">
                       Player
                     </th>
@@ -241,7 +243,7 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
                     const posCode = getPrimaryPositionCode(row.player.position);
                     const ageNatFitWarning =
                       row.intensity.isVeteran || row.intensity.isLowNaturalFitness;
-                    const pillStyle = intensityPillClasses(row.intensity.severity);
+                    const pillStyle = intensityBadgeStyle(row.intensity.severity);
                     const interactive = Boolean(onSelectPlayer);
                     const allTraitActions = [
                       ...row.traitsToLearn.map((rec) => ({ kind: 'learn' as const, ...rec })),
@@ -286,16 +288,21 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
 
                         {/* Age / Nat. Fit */}
                         <td className="py-2 px-3 text-center whitespace-nowrap">
-                          <span
-                            className={`inline-flex items-center font-mono tabular-nums px-2 py-0.5 rounded-md border text-xs font-medium ${
-                              ageNatFitWarning
-                                ? 'border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300'
-                                : 'border-transparent text-slate-700 dark:text-slate-200'
-                            }`}
-                          >
-                            {Number.isFinite(row.player.age) ? row.player.age : MISSING_VALUE} /{' '}
-                            {row.naturalFitness ?? MISSING_VALUE}
-                          </span>
+                          {ageNatFitWarning ? (
+                            <StatusBadge
+                              tone="warning"
+                              size="sm"
+                              className="font-mono tabular-nums font-medium"
+                            >
+                              {Number.isFinite(row.player.age) ? row.player.age : MISSING_VALUE} /{' '}
+                              {row.naturalFitness ?? MISSING_VALUE}
+                            </StatusBadge>
+                          ) : (
+                            <span className="inline-flex items-center font-mono tabular-nums px-2 py-0.5 text-xs font-medium text-slate-700 dark:text-slate-200">
+                              {Number.isFinite(row.player.age) ? row.player.age : MISSING_VALUE} /{' '}
+                              {row.naturalFitness ?? MISSING_VALUE}
+                            </span>
+                          )}
                         </td>
 
                         {/* Live Plan */}
@@ -307,20 +314,23 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
 
                         {/* Intensity Audit */}
                         <td className="py-2 px-3 whitespace-nowrap">
-                          <span
-                            className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border type-meta font-semibold ${pillStyle.pill}`}
+                          <StatusBadge
+                            tone={pillStyle.tone}
+                            size="sm"
+                            icon={
+                              <span
+                                aria-hidden="true"
+                                className={`h-1.5 w-1.5 rounded-full ${pillStyle.dot}`}
+                              />
+                            }
                             title={
                               row.intensity.reasons.length > 0
                                 ? row.intensity.reasons.join(' · ')
                                 : row.intensity.statusLabel
                             }
                           >
-                            <span
-                              aria-hidden="true"
-                              className={`h-1.5 w-1.5 rounded-full ${pillStyle.dot}`}
-                            />
-                            <span>{row.intensity.statusLabel}</span>
-                          </span>
+                            {row.intensity.statusLabel}
+                          </StatusBadge>
                         </td>
 
                         {/* Recommended Focus */}
@@ -330,7 +340,7 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
                               {row.recommendedFocus.map((focus) => (
                                 <span
                                   key={focus.key}
-                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 type-meta text-slate-600 dark:text-slate-300"
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 surface-recessed type-meta text-slate-600 dark:text-slate-300"
                                 >
                                   <span>{focus.label}</span>
                                   <span className="font-mono font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
@@ -350,35 +360,38 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
                             <div className="flex flex-wrap items-center gap-1">
                               {visibleTraitActions.map((rec) =>
                                 rec.kind === 'learn' ? (
-                                  <span
+                                  <StatusBadge
                                     key={`learn-${rec.trait}`}
+                                    tone="positive"
+                                    size="sm"
                                     title={`Learn (${rec.reason})`}
-                                    className="inline-flex items-center px-2 py-0.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 type-meta font-semibold text-emerald-800 dark:text-emerald-300"
                                   >
                                     + {rec.trait}
-                                  </span>
+                                  </StatusBadge>
                                 ) : (
-                                  <span
+                                  <StatusBadge
                                     key={`unlearn-${rec.trait}`}
+                                    tone="critical"
+                                    size="sm"
                                     title={`Unlearn (${rec.reason})`}
-                                    className="inline-flex items-center px-2 py-0.5 rounded-full border border-rose-500/40 bg-rose-500/15 type-meta font-semibold text-rose-800 dark:text-rose-300"
                                   >
                                     - {rec.trait}
-                                  </span>
+                                  </StatusBadge>
                                 ),
                               )}
                               {hiddenTraitActions.length > 0 && (
-                                <span
+                                <StatusBadge
+                                  tone="neutral"
+                                  size="sm"
                                   title={hiddenTraitActions
                                     .map(
                                       (rec) =>
                                         `${rec.kind === 'learn' ? '+ ' : '- '}${rec.trait} (${rec.reason})`,
                                     )
                                     .join(' · ')}
-                                  className="inline-flex items-center px-2 py-0.5 rounded-full border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 type-meta font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap"
                                 >
                                   +{hiddenTraitActions.length} more
-                                </span>
+                                </StatusBadge>
                               )}
                             </div>
                           ) : (
@@ -397,12 +410,12 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
           <div className="md:hidden space-y-3">
             {filteredRows.map((row) => {
               const posCode = getPrimaryPositionCode(row.player.position);
-              const pillStyle = intensityPillClasses(row.intensity.severity);
+              const pillStyle = intensityBadgeStyle(row.intensity.severity);
               const ageNatFitWarning = row.intensity.isVeteran || row.intensity.isLowNaturalFitness;
               return (
                 <div
                   key={row.player.id}
-                  className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-2"
+                  className="rounded-xl border border-slate-200 dark:border-slate-800 surface-elevated p-3 space-y-2"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <button
@@ -439,15 +452,18 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
                     <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 type-meta font-medium text-slate-700 dark:text-slate-200">
                       {row.intensity.livePlanLabel ?? 'Not set'}
                     </span>
-                    <span
-                      className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border type-meta font-semibold ${pillStyle.pill}`}
+                    <StatusBadge
+                      tone={pillStyle.tone}
+                      size="sm"
+                      icon={
+                        <span
+                          aria-hidden="true"
+                          className={`h-1.5 w-1.5 rounded-full ${pillStyle.dot}`}
+                        />
+                      }
                     >
-                      <span
-                        aria-hidden="true"
-                        className={`h-1.5 w-1.5 rounded-full ${pillStyle.dot}`}
-                      />
-                      <span>{row.intensity.statusLabel}</span>
-                    </span>
+                      {row.intensity.statusLabel}
+                    </StatusBadge>
                   </div>
 
                   {row.recommendedFocus.length > 0 && (
@@ -455,7 +471,7 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
                       {row.recommendedFocus.map((focus) => (
                         <span
                           key={focus.key}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 type-meta text-slate-600 dark:text-slate-300"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 surface-recessed type-meta text-slate-600 dark:text-slate-300"
                         >
                           <span>{focus.label}</span>
                           <span className="font-mono font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
@@ -469,20 +485,24 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
                   {row.hasTraitActions && (
                     <div className="flex flex-wrap gap-1.5 pt-1 border-t border-slate-200 dark:border-slate-800">
                       {row.traitsToLearn.map((rec) => (
-                        <span
+                        <StatusBadge
                           key={`m-learn-${rec.trait}`}
-                          className="inline-flex items-center px-2 py-0.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 type-meta font-semibold text-emerald-800 dark:text-emerald-300"
+                          tone="positive"
+                          size="sm"
+                          title={`Learn (${rec.reason})`}
                         >
                           + {rec.trait}
-                        </span>
+                        </StatusBadge>
                       ))}
                       {row.traitsToUnlearn.map((rec) => (
-                        <span
+                        <StatusBadge
                           key={`m-unlearn-${rec.trait}`}
-                          className="inline-flex items-center px-2 py-0.5 rounded-full border border-rose-500/40 bg-rose-500/15 type-meta font-semibold text-rose-800 dark:text-rose-300"
+                          tone="critical"
+                          size="sm"
+                          title={`Unlearn (${rec.reason})`}
                         >
                           - {rec.trait}
-                        </span>
+                        </StatusBadge>
                       ))}
                     </div>
                   )}

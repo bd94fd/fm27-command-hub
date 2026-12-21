@@ -12,6 +12,7 @@ import { Activity, Calendar, ChevronLeft, ChevronRight, RotateCcw, Upload } from
 import { EmptyStatePanel } from '../EmptyStatePanel';
 import { StatusBanner } from '../StatusBanner';
 import { SectionHeading } from '../ui/SectionHeading';
+import { StatusBadge } from '../ui/StatusBadge';
 import { EMPTY_STATES } from '../../utils/emptyStateCopy';
 import { VERIFIED_FM27_PATCH_LABEL } from '../../data/fm27GuidanceRegistry';
 import type { PlayerRecord } from '../../types/fm27';
@@ -355,9 +356,9 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
             />
 
             {/* 7-Day FM27 Training Planner (Mon-Sun, 3 slots/day, Mobile Day-by-Day + fm27-trainer JSON/CSV Import) */}
-            <div className="p-3.5 sm:p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+            <div className="p-4 sm:p-5 surface-elevated border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
               <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
-                <div className="flex items-start gap-2.5">
+                <div className="flex items-start gap-3">
                   <Calendar className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -369,9 +370,9 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
                         7-Day Training Planner &amp; Recovery ({saveDate})
                       </SectionHeading>
                       {importedSchedule && (
-                        <span className="inline-flex items-center rounded-md border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 type-meta font-semibold text-emerald-700 dark:text-emerald-300">
+                        <StatusBadge tone="positive" size="sm">
                           Saved to Campaign
-                        </span>
+                        </StatusBadge>
                       )}
                     </div>
                     <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
@@ -428,23 +429,24 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
               />
 
               {/* Intensity & Fatigue Summary Bar */}
-              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-3.5 space-y-2.5">
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 text-xs font-bold text-slate-900 dark:text-slate-200">
                     <Activity className="h-4 w-4 text-emerald-500 dark:text-emerald-400" />
                     Weekly Intensity &amp; Fatigue Summary
                   </div>
-                  <span
-                    className={`rounded-md border px-2 py-0.5 type-meta font-semibold ${
+                  <StatusBadge
+                    tone={
                       loadSummary.riskTier === 'Optimal / Low Injury Risk'
-                        ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300'
+                        ? 'positive'
                         : loadSummary.riskTier === 'Moderate Load'
-                          ? 'border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-300'
-                          : 'border-rose-500/40 bg-rose-500/15 text-rose-800 dark:text-rose-300'
-                    }`}
+                          ? 'warning'
+                          : 'critical'
+                    }
+                    size="sm"
                   >
                     {loadSummary.riskTier} · Fatigue {loadSummary.fatigueIndex}/100
-                  </span>
+                  </StatusBadge>
                 </div>
 
                 <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
@@ -490,7 +492,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
                       className={`min-w-[44px] flex-1 min-h-[44px] shrink-0 rounded-lg px-1 py-2 text-center type-meta font-bold transition cursor-pointer ${
                         selectedMobileDay === idx
                           ? 'bg-emerald-600 dark:bg-emerald-500 text-white dark:text-slate-950'
-                          : 'bg-slate-100 dark:bg-slate-950 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-800'
+                          : 'surface-recessed text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-800'
                       }`}
                     >
                       {day.dayShort}
@@ -501,7 +503,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
                 {(() => {
                   const activeDay = activeWeeklyDays[selectedMobileDay] ?? activeWeeklyDays[0];
                   return (
-                    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/85 p-3.5 space-y-3">
+                    <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-4 space-y-3">
                       <div className="flex items-center justify-between gap-2">
                         <div className="min-w-0">
                           <div className="text-sm font-bold text-slate-900 dark:text-white">
@@ -544,7 +546,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
                                 ? 'Slot 2 (Afternoon)'
                                 : 'Slot 3 (Extra / Rest)';
                           return (
-                            <div key={sIdx} className={`rounded-lg border p-2.5 ${style.badge}`}>
+                            <div key={sIdx} className={`rounded-lg border p-3 ${style.badge}`}>
                               <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 type-label uppercase tracking-wider">
                                 <span>{slotTitle}</span>
                                 <span>{style.label}</span>
@@ -566,11 +568,11 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
               </div>
 
               {/* Desktop 7-Column Mon-Sun Planner Grid */}
-              <div className="hidden md:grid md:grid-cols-7 gap-2.5">
+              <div className="hidden md:grid md:grid-cols-7 gap-3">
                 {activeWeeklyDays.map((day) => (
                   <div
                     key={day.dayShort}
-                    className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-2.5 flex flex-col gap-2"
+                    className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3 flex flex-col gap-2"
                   >
                     <div className="border-b border-slate-200 dark:border-slate-800 pb-2">
                       <div className="flex items-center justify-between">
@@ -616,7 +618,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
             </div>
 
             {/* FM27 Tactical Effectiveness — 4-Pillar Weekly Training Focus */}
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5">
+            <div className="surface-elevated border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
                 <div>
                   <SectionHeading
@@ -661,7 +663,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
                 ].map((item) => (
                   <div
                     key={item.pillar}
-                    className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3 space-y-1.5"
+                    className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-3 space-y-1.5"
                   >
                     <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
                       {item.pillar}

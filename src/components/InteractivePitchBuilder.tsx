@@ -1443,7 +1443,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
   };
 
   return (
-    <div className="p-3 sm:p-3.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-1.5 sm:space-y-2">
+    <div className="p-3 sm:p-4 surface-elevated rounded-xl space-y-1.5 sm:space-y-2">
       {/* Unified Single-Row Command / Pulse Bar (two compact rows on < sm phones) */}
       <div className="flex flex-wrap items-center justify-start sm:justify-between gap-1.5 sm:gap-2 pb-1.5 sm:pb-2 border-b border-slate-200 dark:border-slate-800">
         <div className="contents sm:flex sm:flex-wrap sm:items-center sm:gap-1.5 sm:min-w-0">
@@ -1456,7 +1456,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
               onChangeShape(nextShape);
               setSelectedSlotId(FORMATION_PRESETS[nextShape][10]?.slotId || 'GK');
             }}
-            className="min-h-[44px] desktop-shell:min-h-[32px] min-w-0 max-w-full px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 shrink-0 cursor-pointer"
+            className="min-h-[44px] desktop-shell:min-h-[32px] min-w-0 max-w-full px-3 py-1 rounded-lg text-xs font-semibold surface-recessed text-slate-900 dark:text-slate-100 shrink-0 cursor-pointer"
           >
             {PRESET_KEYS.map((key) => {
               const savedCount =
@@ -1490,7 +1490,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                       }
                       setRenamingPresetId(null);
                     }}
-                    className={`min-h-[44px] desktop-shell:min-h-[32px] px-2.5 py-1 rounded-md border text-xs transition cursor-pointer whitespace-nowrap ${
+                    className={`min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-md border text-xs transition cursor-pointer whitespace-nowrap ${
                       isActive
                         ? 'bg-emerald-700 text-white border-emerald-700 dark:bg-emerald-500 dark:text-slate-950 dark:border-emerald-500 font-semibold'
                         : 'bg-slate-100 dark:bg-slate-800/70 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white font-medium'
@@ -1520,10 +1520,13 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
           </StatusBadge>
 
           {guardrails.length > 0 && (
-            <span className="hidden xl:inline-flex items-center gap-1 rounded-md bg-amber-500/15 border border-amber-500/35 px-2 py-0.5 type-meta font-semibold text-amber-700 dark:text-amber-300 whitespace-nowrap shrink-0">
-              <AlertTriangle aria-hidden="true" className="w-3 h-3 shrink-0" />
+            <StatusBadge
+              tone="warning"
+              className="hidden xl:inline-flex shrink-0"
+              icon={<AlertTriangle aria-hidden="true" className="w-3 h-3 shrink-0" />}
+            >
               {guardrails.length} {guardrails.length === 1 ? 'Alert' : 'Alerts'}
-            </span>
+            </StatusBadge>
           )}
         </div>
 
@@ -1538,7 +1541,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                 return next;
               });
             }}
-            className={`inline-flex items-center gap-1.5 min-h-[44px] desktop-shell:min-h-[32px] px-2.5 py-1 rounded-md text-xs font-semibold border transition cursor-pointer whitespace-nowrap disabled:opacity-45 disabled:cursor-not-allowed ${
+            className={`inline-flex items-center gap-1.5 min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-md text-xs font-semibold border transition cursor-pointer whitespace-nowrap disabled:opacity-45 disabled:cursor-not-allowed ${
               swapMode
                 ? 'bg-amber-500/15 border-amber-400/60 text-amber-700 dark:text-amber-300'
                 : 'bg-slate-100 dark:bg-slate-800/70 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-amber-400/50'
@@ -1552,7 +1555,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
           <div
             role="group"
             aria-label="In Possession, Out of Possession, or Combined shape"
-            className="inline-flex items-center rounded-lg bg-slate-950 border border-slate-800 p-0.5 shrink-0"
+            className="inline-flex items-center rounded-lg surface-recessed p-0.5 shrink-0"
           >
             {(
               [
@@ -1575,7 +1578,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                   className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[28px] desktop-shell:min-w-0 px-2 rounded-md text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
                     active
                       ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
-                      : 'text-slate-400 hover:text-slate-200'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                   }`}
                 >
                   {phase.label}
@@ -1652,7 +1655,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                       setOpponentFormation(event.target.value as OpponentFormationKey);
                       setShowOpponentOverlay(true);
                     }}
-                    className="w-full min-h-[44px] desktop-shell:min-h-[32px] px-2 py-1 rounded-lg text-xs font-semibold bg-slate-950 border border-slate-700 text-slate-100"
+                    className="w-full min-h-[44px] desktop-shell:min-h-[32px] px-2 py-1 rounded-lg text-xs font-semibold bg-slate-900/95 border border-slate-700 text-slate-100"
                   >
                     {OPPONENT_FORMATION_PRESETS.map((preset) => (
                       <option key={preset} value={preset}>
@@ -1667,7 +1670,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                   <div
                     role="group"
                     aria-label="Opponent defensive block height"
-                    className="grid grid-cols-3 gap-1 bg-slate-950 p-1 rounded-lg border border-slate-800"
+                    className="grid grid-cols-3 gap-1 bg-slate-900/95 p-1 rounded-lg border border-slate-800"
                   >
                     {OPPONENT_BLOCK_HEIGHTS.map((block) => {
                       const active = opponentBlockHeight === block.id;
@@ -1735,7 +1738,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             onClick={() => setShowSetup((v) => !v)}
             aria-expanded={showSetup}
             aria-controls={setupDrawerId}
-            className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 rounded-md border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 px-2.5 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white transition cursor-pointer whitespace-nowrap shrink-0"
+            className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 rounded-md border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 px-3 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white transition cursor-pointer whitespace-nowrap shrink-0"
           >
             <SlidersHorizontal
               aria-hidden="true"
@@ -1772,7 +1775,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
         id={setupDrawerId}
         className={
           showSetup
-            ? 'block space-y-2.5 pb-2 border-b border-slate-200 dark:border-slate-800'
+            ? 'block space-y-3 pb-2 border-b border-slate-200 dark:border-slate-800'
             : 'hidden'
         }
       >
@@ -1848,23 +1851,23 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                     : 'Familiarity-gated Suggested Best XI based on role fit & star ability.'}
             </p>
             {customSlots.length > 0 && (
-              <span className="inline-flex items-center rounded-md border border-sky-500/35 bg-sky-500/15 px-2 py-0.5 type-meta font-semibold text-sky-700 dark:text-sky-300">
+              <StatusBadge tone="info">
                 {customSlots.length} Custom {customSlots.length === 1 ? 'Slot' : 'Slots'} Saved
-              </span>
+              </StatusBadge>
             )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             {/* 3-Way Lineup Mode Switcher */}
-            <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-950 border border-slate-800">
+            <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg surface-recessed">
               {savedTacticLineup ? (
                 <ToggleButton
                   pressed={effectiveLineupMode === 'save'}
                   onClick={() => setLineupMode('save')}
-                  className={`min-h-[44px] desktop-shell:min-h-[34px] px-2.5 py-1 rounded-md text-xs font-semibold transition cursor-pointer ${
+                  className={`min-h-[44px] desktop-shell:min-h-[34px] px-3 py-1 rounded-md text-xs font-semibold transition cursor-pointer ${
                     effectiveLineupMode === 'save'
                       ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
-                      : 'text-slate-400 hover:text-slate-200'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                   }`}
                 >
                   Last Match XI
@@ -1873,10 +1876,10 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                 <ToggleButton
                   pressed={effectiveLineupMode === 'custom'}
                   onClick={() => setLineupMode('custom')}
-                  className={`min-h-[44px] desktop-shell:min-h-[34px] px-2.5 py-1 rounded-md text-xs font-semibold transition cursor-pointer ${
+                  className={`min-h-[44px] desktop-shell:min-h-[34px] px-3 py-1 rounded-md text-xs font-semibold transition cursor-pointer ${
                     effectiveLineupMode === 'custom'
                       ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
-                      : 'text-slate-400 hover:text-slate-200'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                   }`}
                 >
                   Custom XI
@@ -1885,10 +1888,10 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
               <ToggleButton
                 pressed={effectiveLineupMode === 'best'}
                 onClick={handlePreviewBestXi}
-                className={`inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[34px] px-2.5 py-1 rounded-md text-xs font-semibold transition cursor-pointer ${
+                className={`inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[34px] px-3 py-1 rounded-md text-xs font-semibold transition cursor-pointer ${
                   effectiveLineupMode === 'best'
                     ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
-                    : 'text-slate-400 hover:text-slate-200'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
                 <RefreshCw className="w-3 h-3" />
@@ -1897,10 +1900,10 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
               <ToggleButton
                 pressed={effectiveLineupMode === 'bteam'}
                 onClick={() => setLineupMode('bteam')}
-                className={`inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[34px] px-2.5 py-1 rounded-md text-xs font-semibold transition cursor-pointer ${
+                className={`inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[34px] px-3 py-1 rounded-md text-xs font-semibold transition cursor-pointer ${
                   effectiveLineupMode === 'bteam'
                     ? 'bg-amber-700 text-white dark:bg-amber-400 dark:text-slate-950'
-                    : 'text-slate-400 hover:text-slate-200'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
                 <Users className="w-3 h-3" />
@@ -1912,7 +1915,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
               <ToggleButton
                 pressed={sharpnessFilter}
                 onClick={() => setSharpnessFilter((v) => !v)}
-                className={`min-h-[44px] desktop-shell:min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+                className={`min-h-[44px] desktop-shell:min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold border transition cursor-pointer ${
                   sharpnessFilter
                     ? 'bg-sky-500/15 border-sky-500/40 text-sky-700 dark:text-sky-300'
                     : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400'
@@ -1926,7 +1929,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
               type="button"
               onClick={handleResetSlots}
               disabled={customSlots.length === 0}
-              className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-semibold border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+              className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
             >
               <RotateCcw aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
               <span>Reset Slots</span>
@@ -1980,7 +1983,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
               expanded={showRestDefenseGuide}
               controlsId={restDefenseGuideId}
               onClick={() => setShowRestDefenseGuide((v) => !v)}
-              className="inline-flex min-h-[44px] desktop-shell:min-h-[34px] items-center gap-1 rounded-md border border-slate-700 bg-slate-900 hover:bg-slate-800 px-2.5 py-1 type-meta font-semibold text-emerald-300 transition cursor-pointer"
+              className="inline-flex min-h-[44px] desktop-shell:min-h-[34px] items-center gap-1 rounded-md border border-slate-700 bg-slate-900 hover:bg-slate-800 px-3 py-1 type-meta font-semibold text-emerald-300 transition cursor-pointer"
             >
               <HelpCircle className="w-3 h-3 shrink-0" />
               <span>{showRestDefenseGuide ? 'Hide Guide' : 'Rest Defence Guide'}</span>
@@ -2008,7 +2011,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                           value={renameDraft}
                           maxLength={32}
                           onChange={(e) => setRenameDraft(e.target.value)}
-                          className="min-h-[44px] desktop-shell:min-h-[34px] w-28 px-2 rounded-md border border-emerald-500/50 bg-slate-950/60 text-xs text-slate-100 focus:outline-none focus:ring-1 focus:ring-emerald-400"
+                          className="min-h-[44px] desktop-shell:min-h-[34px] w-28 px-2 rounded-md border border-emerald-500/50 surface-recessed text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-emerald-400"
                         />
                         <button
                           type="submit"
@@ -2082,7 +2085,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                   type="button"
                   aria-pressed={active}
                   onClick={() => handleSelectSavedTactic(idx)}
-                  className={`min-h-[44px] desktop-shell:min-h-[34px] px-2.5 py-1 rounded-md border text-xs transition cursor-pointer ${
+                  className={`min-h-[44px] desktop-shell:min-h-[34px] px-3 py-1 rounded-md border text-xs transition cursor-pointer ${
                     active
                       ? 'bg-sky-500/15 border-sky-400/50 text-sky-700 dark:text-sky-300 font-semibold'
                       : 'bg-slate-100 dark:bg-slate-800/70 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white font-medium'
@@ -2097,23 +2100,23 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
 
         {/* Live Decoded FM27 Save Dual-Phase IP -> OOP Slot Shape */}
         {activeSavedTactic && activeSavedTactic.slots && activeSavedTactic.slots.length > 0 && (
-          <div className="px-3.5 py-2.5 rounded-xl bg-slate-950/60 border border-sky-500/30 space-y-2">
+          <div className="px-4 py-2 rounded-xl surface-recessed border-sky-500/30 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-mono font-bold text-sky-400">
+                <span className="font-mono font-bold text-sky-600 dark:text-sky-400">
                   Live .fm Save Tactic: {activeSavedTactic.name}
                 </span>
-                <span className="rounded-md bg-emerald-500/15 border border-emerald-500/35 px-2 py-0.5 type-meta font-mono text-emerald-300">
+                <StatusBadge tone="positive" className="font-mono">
                   IP: {activeSavedTactic.inPossessionFormation || activeShape}
-                </span>
-                <span className="rounded-md bg-sky-500/15 border border-sky-500/35 px-2 py-0.5 type-meta font-mono text-sky-300">
+                </StatusBadge>
+                <StatusBadge tone="info" className="font-mono">
                   OOP:{' '}
                   {activeSavedTactic.outOfPossessionFormation ||
                     activeSavedTactic.inPossessionFormation ||
                     activeShape}
-                </span>
+                </StatusBadge>
               </div>
-              <span className="type-meta text-slate-400 font-mono">
+              <span className="type-meta text-slate-500 dark:text-slate-400 font-mono">
                 {activeSavedTactic.mentality} Mentality
               </span>
             </div>
@@ -2123,13 +2126,10 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                 const oopPos = sl.outOfPossessionPosition || ipPos;
                 const shifted = oopPos !== ipPos;
                 return (
-                  <span
+                  <StatusBadge
                     key={sl.slotIndex}
-                    className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 type-meta font-mono ${
-                      shifted
-                        ? 'bg-sky-500/15 border-sky-500/40 text-sky-200'
-                        : 'bg-slate-900 border-slate-800 text-slate-300'
-                    }`}
+                    tone={shifted ? 'info' : 'neutral'}
+                    className="font-mono"
                     title={
                       sl.inPossessionRole || sl.outOfPossessionRole
                         ? `${sl.inPossessionRole || 'IP'} / ${sl.outOfPossessionRole || 'OOP'}`
@@ -2137,18 +2137,20 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                     }
                   >
                     {sl.playerName && (
-                      <span className="font-sans font-semibold text-white">
+                      <span className="font-sans font-semibold text-slate-900 dark:text-white">
                         {sl.playerName.split(' ').slice(-1)[0]}:
                       </span>
                     )}
-                    <span className="text-emerald-300">{ipPos}</span>
+                    <span className="text-emerald-700 dark:text-emerald-300">{ipPos}</span>
                     {shifted && (
                       <>
                         <span className="text-slate-500">&rarr;</span>
-                        <span className="text-sky-300 font-bold">{oopPos} (OOP)</span>
+                        <span className="text-sky-700 dark:text-sky-300 font-bold">
+                          {oopPos} (OOP)
+                        </span>
                       </>
                     )}
-                  </span>
+                  </StatusBadge>
                 );
               })}
             </div>
@@ -2212,14 +2214,14 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             <button
               type="button"
               onClick={handleApplyBestXiToCustom}
-              className="min-h-[44px] desktop-shell:min-h-[32px] px-2.5 py-1 rounded-md bg-sky-500/20 text-sky-800 dark:text-sky-200 border border-sky-500/35 text-xs font-semibold hover:bg-sky-500/30 transition cursor-pointer"
+              className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-md bg-sky-500/20 text-sky-800 dark:text-sky-200 border border-sky-500/35 text-xs font-semibold hover:bg-sky-500/30 transition cursor-pointer"
             >
               Apply Best XI to Custom
             </button>
             <button
               type="button"
               onClick={handleReturnToCustomXi}
-              className="min-h-[44px] desktop-shell:min-h-[32px] px-2.5 py-1 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 text-xs font-semibold hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer"
+              className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 text-xs font-semibold hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer"
             >
               Return to Custom XI
             </button>
@@ -2243,7 +2245,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
               <button
                 type="button"
                 onClick={handleUndoResetSlots}
-                className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[32px] px-2.5 py-1 rounded-md bg-amber-500/20 text-amber-900 dark:text-amber-100 border border-amber-500/40 text-xs font-semibold hover:bg-amber-500/30 transition cursor-pointer"
+                className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-md bg-amber-500/20 text-amber-900 dark:text-amber-100 border border-amber-500/40 text-xs font-semibold hover:bg-amber-500/30 transition cursor-pointer"
               >
                 <Undo2 aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
                 <span>Undo</span>
@@ -2275,7 +2277,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
               <button
                 type="button"
                 onClick={handleUndoSwap}
-                className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[36px] px-2.5 py-1 rounded-md bg-emerald-500/20 text-emerald-900 dark:text-emerald-100 border border-emerald-500/40 text-xs font-semibold hover:bg-emerald-500/30 transition cursor-pointer"
+                className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md bg-emerald-500/20 text-emerald-900 dark:text-emerald-100 border border-emerald-500/40 text-xs font-semibold hover:bg-emerald-500/30 transition cursor-pointer"
               >
                 <Undo2 aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
                 <span>Undo Swap</span>
@@ -2293,7 +2295,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
         )}
 
       {/* Main Grid: Pitch Canvas + Selected Slot Inspector */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* Visual Pitch */}
         <div className="lg:col-span-7 space-y-2">
           {/* Merged Pitch View Lens Radiogroup + 3-Stage Game-Phase Bar + Avg XI Fit (single row on md+; mobile uses toolbar MobileViewLensPicker for lens) */}
@@ -2301,7 +2303,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             <div
               role="radiogroup"
               aria-label="Pitch view lens"
-              className="hidden md:grid grid-cols-4 gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800 min-w-[240px] shrink-0"
+              className="hidden md:grid grid-cols-4 gap-1 p-1 rounded-xl surface-recessed min-w-[240px] shrink-0"
             >
               {pitchLensTabs.map((lens, index) => {
                 const active = pitchLens === lens.id;
@@ -2317,10 +2319,10 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                     tabIndex={active ? 0 : -1}
                     onClick={() => setPitchLens(lens.id)}
                     onKeyDown={(e) => handlePitchLensKeyDown(e, index)}
-                    className={`min-h-[44px] desktop-shell:min-h-[30px] px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer text-center whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
+                    className={`min-h-[44px] desktop-shell:min-h-[30px] px-3 py-1 rounded-lg text-xs font-semibold transition cursor-pointer text-center whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
                       active
                         ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
-                        : 'text-slate-400 hover:text-slate-200'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                     }`}
                   >
                     {lens.label}
@@ -2332,7 +2334,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             <div
               role="group"
               aria-label="Game phase stage"
-              className="flex flex-wrap gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800 w-full md:w-auto md:shrink-0"
+              className="flex flex-wrap gap-1 p-1 rounded-xl surface-recessed w-full md:w-auto md:shrink-0"
             >
               {GAME_PHASE_STAGES.map((stage) => {
                 const active = gamePhaseStage === stage.id;
@@ -2343,8 +2345,8 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                     onClick={() => setGamePhaseStage(stage.id)}
                     className={`flex-1 min-w-[5.5rem] min-h-[44px] desktop-shell:min-h-[28px] px-2 py-1 rounded-lg text-xs font-semibold transition cursor-pointer text-center whitespace-normal leading-tight ${
                       active
-                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/45'
-                        : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                        ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/45'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 border border-transparent'
                     }`}
                   >
                     {stage.label}
@@ -2407,7 +2409,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             {pointerDragPreview && (
               <div
                 role="status"
-                className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-950 border border-emerald-400/60 text-emerald-200 text-xs font-semibold shadow-lg whitespace-nowrap"
+                className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-900/95 border border-emerald-400/60 text-emerald-200 text-xs font-semibold shadow-lg whitespace-nowrap"
               >
                 <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" aria-hidden="true" />
                 <span>
@@ -2765,7 +2767,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                           ? 'bg-emerald-500 text-slate-950 border-white shadow-lg scale-105 z-20'
                           : hasWarning
                             ? 'bg-amber-950/90 text-amber-100 border-amber-400/70 hover:bg-amber-900 z-10'
-                            : 'bg-slate-950/85 text-slate-100 border-emerald-400/40 hover:border-emerald-300 z-10'
+                            : 'bg-slate-900/95 text-slate-100 border-emerald-400/40 hover:border-emerald-300 z-10'
                   }`}
                 >
                   <div className="type-pitch-chip sm:text-2xs font-bold leading-tight whitespace-nowrap truncate">
@@ -2930,11 +2932,13 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                 return (
                   <div
                     id={laneDetailPanelId}
-                    className="rounded-lg border border-slate-700 bg-slate-950/85 px-3 py-2 type-meta text-slate-200 flex items-center justify-between gap-2"
+                    className="rounded-lg surface-recessed px-3 py-2 type-meta text-slate-700 dark:text-slate-200 flex items-center justify-between gap-2"
                   >
                     <div>
-                      <strong className="text-emerald-300">{lane.lane}</strong>{' '}
-                      <span className="font-mono text-slate-400">
+                      <strong className="text-emerald-700 dark:text-emerald-300">
+                        {lane.lane}
+                      </strong>{' '}
+                      <span className="font-mono text-slate-500 dark:text-slate-400">
                         ({lane.status} · {lane.coverageCount} covering)
                       </span>
                       : {lane.detail}
@@ -2942,7 +2946,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                     <button
                       type="button"
                       onClick={() => setSelectedLaneName(null)}
-                      className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] desktop-shell:min-h-[30px] desktop-shell:min-w-0 px-2.5 rounded-md text-slate-400 hover:text-white type-meta font-semibold shrink-0 cursor-pointer"
+                      className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] desktop-shell:min-h-[30px] desktop-shell:min-w-0 px-3 rounded-md text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white type-meta font-semibold shrink-0 cursor-pointer"
                     >
                       Close
                     </button>
@@ -2965,48 +2969,51 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             {showRestDefenseGuide && (
               <div
                 id={restDefenseGuideId}
-                className="rounded-xl border border-emerald-500/25 bg-slate-950/85 p-3.5 space-y-2.5 text-xs text-slate-300"
+                className="rounded-xl surface-recessed border-emerald-500/25 p-4 space-y-3 text-xs text-slate-700 dark:text-slate-300"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-bold text-emerald-300 flex items-center gap-1.5">
+                  <span className="font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
                     <Shield className="w-3.5 h-3.5 shrink-0" />
                     Rest Defence Explained
                   </span>
-                  <span className="type-meta text-slate-400">
+                  <span className="type-meta text-slate-500 dark:text-slate-400">
                     Tap any player or lane above for details
                   </span>
                 </div>
-                <p className="type-body leading-relaxed text-slate-300">
-                  <strong className="text-white">Rest Defence</strong> is the shape your team stays
-                  in <em>while you have the ball</em> so you don&apos;t get caught on the
-                  counter-attack the instant you lose possession. Your{' '}
-                  <strong className="text-emerald-300">
+                <p className="type-body leading-relaxed text-slate-700 dark:text-slate-300">
+                  <strong className="text-slate-900 dark:text-white">Rest Defence</strong> is the
+                  shape your team stays in <em>while you have the ball</em> so you don&apos;t get
+                  caught on the counter-attack the instant you lose possession. Your{' '}
+                  <strong className="text-emerald-700 dark:text-emerald-300">
                     {restDefenseMatrix.baseDefenderCount}-{restDefenseMatrix.pivotScreenCount} Base
                   </strong>{' '}
                   means {restDefenseMatrix.baseDefenderCount} deep defenders plus{' '}
                   {restDefenseMatrix.pivotScreenCount} holding/tucked screeners stay behind the
-                  ball. <strong className="text-white">Transition Stability</strong> (
+                  ball.{' '}
+                  <strong className="text-slate-900 dark:text-white">Transition Stability</strong> (
                   {restDefenseMatrix.stabilityScore}/100) scores how safely all 5 vertical lanes
                   (flanks, half-spaces &amp; centre) are covered on turnover.
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 type-meta">
-                  <div className="rounded-lg border border-emerald-500/30 bg-emerald-950/20 px-2.5 py-1.5">
-                    <div className="font-bold text-emerald-300">Green Ring &amp; Dashed Shield</div>
-                    <div className="text-slate-300 mt-0.5">
+                  <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 dark:bg-emerald-950/20 px-3 py-1.5">
+                    <div className="font-bold text-emerald-700 dark:text-emerald-300">
+                      Green Ring &amp; Dashed Shield
+                    </div>
+                    <div className="text-slate-700 dark:text-slate-300 mt-0.5">
                       <strong>Base Anchors</strong> — stay behind the ball to stop counter-attacks
                       immediately.
                     </div>
                   </div>
-                  <div className="rounded-lg border border-sky-500/30 bg-sky-950/20 px-2.5 py-1.5">
-                    <div className="font-bold text-sky-300">Blue Ring</div>
-                    <div className="text-slate-300 mt-0.5">
+                  <div className="rounded-lg border border-sky-500/30 bg-sky-500/10 dark:bg-sky-950/20 px-3 py-1.5">
+                    <div className="font-bold text-sky-700 dark:text-sky-300">Blue Ring</div>
+                    <div className="text-slate-700 dark:text-slate-300 mt-0.5">
                       <strong>Shuttles</strong> — support attacks, then counter-press or sprint back
                       to plug gaps.
                     </div>
                   </div>
-                  <div className="rounded-lg border border-amber-500/30 bg-amber-950/20 px-2.5 py-1.5">
-                    <div className="font-bold text-amber-300">Amber Ring</div>
-                    <div className="text-slate-300 mt-0.5">
+                  <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 dark:bg-amber-950/20 px-3 py-1.5">
+                    <div className="font-bold text-amber-700 dark:text-amber-300">Amber Ring</div>
+                    <div className="text-slate-700 dark:text-slate-300 mt-0.5">
                       <strong>Outlets</strong> — stay high to pin opposition defenders and launch
                       fast breaks.
                     </div>
@@ -3030,7 +3037,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                   onClick={() => setShowMobileTeamInstructions((prev) => !prev)}
                   className="md:hidden w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-left flex items-center justify-between gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors"
                 >
-                  <div className="min-w-0 flex-1 flex items-center gap-2.5">
+                  <div className="min-w-0 flex-1 flex items-center gap-3">
                     <SlidersHorizontal
                       className="w-4 h-4 text-emerald-500 shrink-0"
                       aria-hidden="true"
@@ -3093,7 +3100,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                 onClick={() => setShowMobileSlotEditor((prev) => !prev)}
                 className="md:hidden w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-left flex items-center justify-between gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors"
               >
-                <div className="min-w-0 flex-1 flex items-center gap-2.5">
+                <div className="min-w-0 flex-1 flex items-center gap-3">
                   <Pencil className="w-4 h-4 text-sky-500 shrink-0" aria-hidden="true" />
                   <div className="min-w-0 flex-1">
                     <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
@@ -3117,7 +3124,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
               </DisclosureButton>
               <div
                 id={mobileSlotEditorId}
-                className={`${showMobileSlotEditor ? 'block' : 'hidden md:block'} p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3`}
+                className={`${showMobileSlotEditor ? 'block' : 'hidden md:block'} p-4 rounded-xl surface-recessed space-y-3`}
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -3148,7 +3155,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                         onClick={() => {
                           if (selectedSlot.player) onSelectPlayer(selectedSlot.player);
                         }}
-                        className="min-h-[44px] desktop-shell:min-h-[30px] px-2.5 py-1 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-200 transition cursor-pointer"
+                        className="min-h-[44px] desktop-shell:min-h-[30px] px-3 py-1 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-200 transition cursor-pointer"
                       >
                         View Card
                       </button>
@@ -3156,7 +3163,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                     <button
                       type="button"
                       onClick={() => setShowCoverSheet(true)}
-                      className="min-h-[44px] desktop-shell:min-h-[30px] px-2.5 py-1 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-200 transition cursor-pointer"
+                      className="min-h-[44px] desktop-shell:min-h-[30px] px-3 py-1 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-200 transition cursor-pointer"
                     >
                       Cover ({selectedSlotCoverCandidates.length})
                     </button>
@@ -3245,7 +3252,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                         playerId: e.target.value || null,
                       })
                     }
-                    className="w-full min-h-[44px] desktop-shell:min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100"
+                    className="w-full min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100"
                   >
                     <option value="">Auto-pick best fit</option>
                     {players.map((p) => {
@@ -3301,7 +3308,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                         ipRole: e.target.value,
                       })
                     }
-                    className="w-full min-h-[44px] desktop-shell:min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100"
+                    className="w-full min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100"
                   >
                     {ipOptionsForSelected.map((r) => (
                       <option key={r.name} value={r.name}>
@@ -3327,7 +3334,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                         oopRole: e.target.value,
                       })
                     }
-                    className="w-full min-h-[44px] desktop-shell:min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100"
+                    className="w-full min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100"
                   >
                     {oopOptionsForSelected.map((r) => (
                       <option key={r.name} value={r.name}>
@@ -3351,7 +3358,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                   onClick={() => setShowMobileDiagnostics((prev) => !prev)}
                   className="md:hidden w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-left flex items-center justify-between gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors"
                 >
-                  <div className="min-w-0 flex-1 flex items-center gap-2.5">
+                  <div className="min-w-0 flex-1 flex items-center gap-3">
                     <Shield className="w-4 h-4 text-emerald-500 shrink-0" aria-hidden="true" />
                     <div className="min-w-0 flex-1">
                       <div className="text-xs font-bold text-slate-900 dark:text-white truncate">

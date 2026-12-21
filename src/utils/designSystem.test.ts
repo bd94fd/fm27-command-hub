@@ -386,7 +386,15 @@ test('R236/R365 status palette gate: zero non-canonical hue classes in component
   );
 });
 
-test('R236/R364/R538 surface, spacing & status-pill ratchet: zero half-step paddings, non-scrim dark boxes, or inline status pills in the 24 flattened hotspots and zero-slack capped repo-wide', () => {
+test('R236/R364/R538/R646 surface, spacing & status-pill ratchet: zero half-step paddings, non-scrim dark boxes, or inline status pills in the 30 flattened hotspots and zero-slack capped repo-wide', () => {
+  const R646_HOTSPOTS = new Set([
+    'src/components/recruitment/SquadAdviceView.tsx',
+    'src/components/squad/IndividualTrainingAuditPanel.tsx',
+    'src/components/InteractivePitchBuilder.tsx',
+    'src/components/squad/SquadProgressionView.tsx',
+    'src/components/analyst/AnalystChatFeed.tsx',
+    'src/components/squad/SquadTrainingView.tsx',
+  ]);
   const FLATTENED_HOTSPOTS = new Set([
     'src/components/recruitment/TransferDecisionsView.tsx',
     'src/components/recruitment/ContractHorizonView.tsx',
@@ -413,11 +421,20 @@ test('R236/R364/R538 surface, spacing & status-pill ratchet: zero half-step padd
     'src/components/recruitment/ShortlistSwitcherStrip.tsx',
     'src/components/recruitment/FilteredEmptyState.tsx',
     'src/components/SetPieceImportAuditDrawer.tsx',
+    // R646: 6 newly flattened desktop views
+    ...R646_HOTSPOTS,
   ]);
   const halfStepPaddingRe = /\b(?:sm:|md:|lg:|xl:)?(?:p|px|py)-(?:2\.5|3\.5)\b/g;
+  // R646 expanded spacing guards: directional half-step paddings and half-step gap/space utilities.
+  const directionalHalfStepPaddingRe =
+    /\b(?:sm:|md:|lg:|xl:|desktop-shell:)?(?:pt|pb|pl|pr)-(?:2\.5|3\.5)\b/g;
+  const halfStepGapSpaceRe =
+    /\b(?:sm:|md:|lg:|xl:|desktop-shell:)?(?:gap|gap-x|gap-y|space-x|space-y)-(?:2\.5|3\.5)\b/g;
   // Matches opaque dark:bg-slate-950 boxes and translucent bg-slate-950/(60|70|80|85|90)
   // while excluding bg-slate-950/75 modal backdrop scrims (enforced to inset-0 above).
   const darkBoxRe = /\b(?:dark:bg-slate-950(?![/\w-])|bg-slate-950\/(?:60|70|80|85|90))\b/g;
+  // R646 expanded dark-surface guard: bare bg-slate-950 containers (excluding dark: prefix and /opacity scrims).
+  const bareSlate950Re = /(?<![:\w-])bg-slate-950(?![/\w-])/g;
   const spanTagRe = /<span\b[^>]*className=\{?(?:`[^`]*`|"[^"]*")\}?[^>]*>/gs;
 
   const countInlineStatusPills = (text: string): number => {
@@ -438,18 +455,27 @@ test('R236/R364/R538 surface, spacing & status-pill ratchet: zero half-step padd
 
   const hotspotViolations: string[] = [];
   let totalHalfStepPaddings = 0;
+  let totalDirectionalHalfStepPaddings = 0;
+  let totalHalfStepGapSpace = 0;
   let totalDarkBoxes = 0;
+  let totalBareSlate950 = 0;
   let totalInlineStatusPills = 0;
 
   for (const { file, text } of sources()) {
     const rel = file.replace(/\\/g, '/');
     if (!rel.startsWith('src/components/') || !rel.endsWith('.tsx')) continue;
     const halfSteps = (text.match(halfStepPaddingRe) ?? []).length;
+    const dirHalfSteps = (text.match(directionalHalfStepPaddingRe) ?? []).length;
+    const gapSpaceHalfSteps = (text.match(halfStepGapSpaceRe) ?? []).length;
     const darkBoxes = (text.match(darkBoxRe) ?? []).length;
+    const bareSlate950 = (text.match(bareSlate950Re) ?? []).length;
     const inlinePills =
       rel === 'src/components/ui/StatusBadge.tsx' ? 0 : countInlineStatusPills(text);
     totalHalfStepPaddings += halfSteps;
+    totalDirectionalHalfStepPaddings += dirHalfSteps;
+    totalHalfStepGapSpace += gapSpaceHalfSteps;
     totalDarkBoxes += darkBoxes;
+    totalBareSlate950 += bareSlate950;
     totalInlineStatusPills += inlinePills;
 
     if (FLATTENED_HOTSPOTS.has(rel)) {
@@ -467,18 +493,36 @@ test('R236/R364/R538 surface, spacing & status-pill ratchet: zero half-step padd
         );
       }
     }
+    if (R646_HOTSPOTS.has(rel)) {
+      if (bareSlate950 > 0) {
+        hotspotViolations.push(`${rel}: ${bareSlate950} bare bg-slate-950 container token(s)`);
+      }
+      if (dirHalfSteps > 0) {
+        hotspotViolations.push(
+          `${rel}: ${dirHalfSteps} directional half-step padding token(s) (pt/pb/pl/pr-2.5|3.5)`,
+        );
+      }
+      if (gapSpaceHalfSteps > 0) {
+        hotspotViolations.push(
+          `${rel}: ${gapSpaceHalfSteps} half-step gap/space token(s) (gap/space-x/space-y-2.5|3.5)`,
+        );
+      }
+    }
   }
 
-  assert.equal(FLATTENED_HOTSPOTS.size, 24, 'Expected 24 flattened hotspot files');
+  assert.equal(FLATTENED_HOTSPOTS.size, 30, 'Expected 30 flattened hotspot files');
   assert.deepEqual(
     hotspotViolations,
     [],
-    'Flattened R236/R364/R538 hotspot files must stay at 0 half-step paddings, 0 non-scrim dark boxes, and 0 ad-hoc inline status pills',
+    'Flattened R236/R364/R538/R646 hotspot files must stay at 0 half-step paddings, 0 non-scrim dark boxes, and 0 ad-hoc inline status pills (plus 0 bare bg-slate-950, directional half-steps, and half-step gap/space in R646 hotspots)',
   );
 
-  const HALF_STEP_CAP = 347;
-  const DARK_BOX_CAP = 203;
-  const INLINE_PILL_CAP = 60;
+  const HALF_STEP_CAP = 285;
+  const DIRECTIONAL_HALF_STEP_CAP = 29;
+  const HALF_STEP_GAP_SPACE_CAP = 174;
+  const DARK_BOX_CAP = 169;
+  const BARE_SLATE_950_CAP = 67;
+  const INLINE_PILL_CAP = 44;
 
   assert.ok(
     totalHalfStepPaddings <= HALF_STEP_CAP,
@@ -490,6 +534,24 @@ test('R236/R364/R538 surface, spacing & status-pill ratchet: zero half-step padd
     `Half-step padding cap has stale slack (${HALF_STEP_CAP} > ${totalHalfStepPaddings}); lower HALF_STEP_CAP and docs/design-system.md`,
   );
   assert.ok(
+    totalDirectionalHalfStepPaddings <= DIRECTIONAL_HALF_STEP_CAP,
+    `Repo-wide directional half-step padding count regressed (${totalDirectionalHalfStepPaddings} > ${DIRECTIONAL_HALF_STEP_CAP}); use pt-3 / pb-3 / pl-3 / pr-3 instead`,
+  );
+  assert.equal(
+    totalDirectionalHalfStepPaddings,
+    DIRECTIONAL_HALF_STEP_CAP,
+    `Directional half-step padding cap has stale slack (${DIRECTIONAL_HALF_STEP_CAP} > ${totalDirectionalHalfStepPaddings}); lower DIRECTIONAL_HALF_STEP_CAP and docs/design-system.md`,
+  );
+  assert.ok(
+    totalHalfStepGapSpace <= HALF_STEP_GAP_SPACE_CAP,
+    `Repo-wide half-step gap/space count regressed (${totalHalfStepGapSpace} > ${HALF_STEP_GAP_SPACE_CAP}); use gap-2 / gap-3 / gap-4 / space-y-2 / space-y-3 instead`,
+  );
+  assert.equal(
+    totalHalfStepGapSpace,
+    HALF_STEP_GAP_SPACE_CAP,
+    `Half-step gap/space cap has stale slack (${HALF_STEP_GAP_SPACE_CAP} > ${totalHalfStepGapSpace}); lower HALF_STEP_GAP_SPACE_CAP and docs/design-system.md`,
+  );
+  assert.ok(
     totalDarkBoxes <= DARK_BOX_CAP,
     `Repo-wide non-scrim dark box count regressed (${totalDarkBoxes} > ${DARK_BOX_CAP}); use surface-recessed / surface-strip / InlineMetricStrip instead`,
   );
@@ -497,6 +559,15 @@ test('R236/R364/R538 surface, spacing & status-pill ratchet: zero half-step padd
     totalDarkBoxes,
     DARK_BOX_CAP,
     `Dark box cap has stale slack (${DARK_BOX_CAP} > ${totalDarkBoxes}); lower DARK_BOX_CAP and docs/design-system.md`,
+  );
+  assert.ok(
+    totalBareSlate950 <= BARE_SLATE_950_CAP,
+    `Repo-wide bare bg-slate-950 container count regressed (${totalBareSlate950} > ${BARE_SLATE_950_CAP}); use surface-recessed / surface-elevated instead`,
+  );
+  assert.equal(
+    totalBareSlate950,
+    BARE_SLATE_950_CAP,
+    `Bare bg-slate-950 cap has stale slack (${BARE_SLATE_950_CAP} > ${totalBareSlate950}); lower BARE_SLATE_950_CAP and docs/design-system.md`,
   );
   assert.ok(
     totalInlineStatusPills <= INLINE_PILL_CAP,
@@ -507,6 +578,23 @@ test('R236/R364/R538 surface, spacing & status-pill ratchet: zero half-step padd
     INLINE_PILL_CAP,
     `Inline status pill cap has stale slack (${INLINE_PILL_CAP} > ${totalInlineStatusPills}); lower INLINE_PILL_CAP and docs/design-system.md`,
   );
+
+  // Synthetic negative/positive checks for R646 expanded regex guards.
+  assert.equal(('className="bg-slate-950 p-3"'.match(bareSlate950Re) ?? []).length, 1);
+  assert.equal(
+    ('className="dark:bg-slate-950 bg-slate-950/75 inset-0"'.match(bareSlate950Re) ?? []).length,
+    0,
+  );
+  assert.equal(
+    ('className="pt-2.5 sm:pb-3.5"'.match(directionalHalfStepPaddingRe) ?? []).length,
+    2,
+  );
+  assert.equal(('className="pt-3 pb-4"'.match(directionalHalfStepPaddingRe) ?? []).length, 0);
+  assert.equal(
+    ('className="gap-2.5 space-y-3.5 md:space-x-2.5"'.match(halfStepGapSpaceRe) ?? []).length,
+    3,
+  );
+  assert.equal(('className="gap-3 space-y-4 space-x-2"'.match(halfStepGapSpaceRe) ?? []).length, 0);
 });
 
 test('R539 primary button guard: all emerald primary CTAs route through <PrimaryButton> with zero raw bg-emerald-400/bg-emerald-700/bg-emerald-500+text-white buttons', () => {
