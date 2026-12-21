@@ -897,22 +897,28 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
     if (agentDiscussionsLine) {
       govLines.push(`Agent Contract Discussions: ${agentDiscussionsLine}`);
     }
-    const atRiskPromises = gov.playerPromiseAudits.filter(
-      (a) => a.status === 'breached' || a.status === 'at_risk',
-    );
-    const onTrackPromises = gov.playerPromiseAudits.filter((a) => a.status === 'on_track');
-    if (atRiskPromises.length > 0 || onTrackPromises.length > 0) {
+    if (gov.seasonStatsAvailable === false) {
       govLines.push(
-        `Squad Playing-Time Promise Audit (${atRiskPromises.length} At Risk/Breached, ${onTrackPromises.length} On Track): ${[
-          ...atRiskPromises.slice(0, 6),
-          ...onTrackPromises.slice(0, 2),
-        ]
-          .map(
-            (a) =>
-              `${a.playerName}[${a.status}]: Promised "${a.promisedPlayingTime}" vs ${a.actualMinutesSharePct}% mins (${a.minutesPlayed}m)`,
-          )
-          .join(' | ')}`,
+        `Squad Playing-Time Promise Audit: Season minutes were skipped by Fast Sync (${gov.playerPromiseAudits.length} tracked promises unverified — run Full Sync to evaluate playing-time compliance).`,
       );
+    } else {
+      const atRiskPromises = gov.playerPromiseAudits.filter(
+        (a) => a.status === 'breached' || a.status === 'at_risk',
+      );
+      const onTrackPromises = gov.playerPromiseAudits.filter((a) => a.status === 'on_track');
+      if (atRiskPromises.length > 0 || onTrackPromises.length > 0) {
+        govLines.push(
+          `Squad Playing-Time Promise Audit (${atRiskPromises.length} At Risk/Breached, ${onTrackPromises.length} On Track): ${[
+            ...atRiskPromises.slice(0, 6),
+            ...onTrackPromises.slice(0, 2),
+          ]
+            .map(
+              (a) =>
+                `${a.playerName}[${a.status}]: Promised "${a.promisedPlayingTime}" vs ${a.actualMinutesSharePct}% mins (${a.minutesPlayed}m)`,
+            )
+            .join(' | ')}`,
+        );
+      }
     }
     const govCompactLines = govLines.filter((line) => !line.startsWith('Board Rating: '));
     blocks.push({

@@ -50,11 +50,12 @@ export function parseLeaguePosition(label: string | null | undefined): number | 
 export function countPromisesAtRisk(
   governance: ClubGovernanceState | null | undefined,
 ): number | null {
-  return (
-    governance?.playerPromiseAudits.filter(
-      (promise) => promise.status === 'breached' || promise.status === 'at_risk',
-    ).length ?? null
-  );
+  if (!governance || governance.seasonStatsAvailable === false) {
+    return null;
+  }
+  return governance.playerPromiseAudits.filter(
+    (promise) => promise.status === 'breached' || promise.status === 'at_risk',
+  ).length;
 }
 
 export function buildBinaryDiffSnapshot(

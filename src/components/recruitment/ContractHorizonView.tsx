@@ -14,6 +14,7 @@ interface ContractHorizonViewProps {
   contractHorizonTier: ContractHorizonTier;
   setContractHorizonTier: Dispatch<SetStateAction<ContractHorizonTier>>;
   onSelectPlayer: (player: PlayerRecord) => void;
+  fastSync?: boolean;
 }
 
 export const ContractHorizonView: React.FC<ContractHorizonViewProps> = ({
@@ -21,6 +22,7 @@ export const ContractHorizonView: React.FC<ContractHorizonViewProps> = ({
   contractHorizonTier,
   setContractHorizonTier,
   onSelectPlayer,
+  fastSync = false,
 }) => {
   const { currencySymbol } = useCurrency();
   const longerTermCount =
@@ -144,7 +146,12 @@ export const ContractHorizonView: React.FC<ContractHorizonViewProps> = ({
                       {
                         id: 'mins',
                         label: 'Season Mins',
-                        value: `${p.minutes}m (${p.apps || 0} apps)`,
+                        value:
+                          fastSync &&
+                          (Number(p.minutes) || 0) === 0 &&
+                          (!p.apps || String(p.apps) === '0' || String(p.apps) === '0 (0)')
+                            ? 'Unavailable (Fast Sync)'
+                            : `${p.minutes}m (${p.apps || 0} apps)`,
                       },
                       {
                         id: 'personality',

@@ -120,6 +120,7 @@ const EMPTY_RECRUITMENT_TARGETS: RecruitmentTarget[] = [];
 
 interface SquadAnalyticsTableProps {
   onRequestImport?: () => void;
+  onRequestFullSync?: () => void;
   onTrySampleClub?: () => void;
   isLoadingSampleClub?: boolean;
   isColdStartHydrated?: boolean;
@@ -159,6 +160,7 @@ interface SquadAnalyticsTableProps {
 
 const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
   onRequestImport,
+  onRequestFullSync,
   onTrySampleClub,
   isLoadingSampleClub = false,
   isColdStartHydrated = true,
@@ -909,6 +911,7 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
               summary={summary}
               showStatsNotice={showStatsNotice}
               statsNoticeMode={statsNoticeMode}
+              onRequestFullSync={onRequestFullSync}
               filteredRows={filteredRows}
               visibleRows={visibleRows}
               onSelectPlayer={onSelectPlayer}

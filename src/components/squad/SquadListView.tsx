@@ -91,6 +91,7 @@ interface SquadListViewProps {
   summary: SquadSummaryStats;
   showStatsNotice: boolean;
   statsNoticeMode: 'fast_sync' | 'preseason' | 'unavailable';
+  onRequestFullSync?: () => void;
   filteredRows: EnrichedSquadRow[];
   visibleRows: EnrichedSquadRow[];
   onSelectPlayer?: (player: PlayerRecord) => void;
@@ -164,6 +165,7 @@ export const SquadListView: React.FC<SquadListViewProps> = ({
   summary,
   showStatsNotice,
   statsNoticeMode,
+  onRequestFullSync,
   filteredRows,
   visibleRows,
   onSelectPlayer,
@@ -359,7 +361,11 @@ export const SquadListView: React.FC<SquadListViewProps> = ({
         setAttributeRules={setAttributeRules}
       />
 
-      <SquadStatsNotice showStatsNotice={showStatsNotice} statsNoticeMode={statsNoticeMode} />
+      <SquadStatsNotice
+        showStatsNotice={showStatsNotice}
+        statsNoticeMode={statsNoticeMode}
+        onRequestFullSync={onRequestFullSync}
+      />
 
       <div className="space-y-2.5">
         {filteredRows.length === 0 ? (

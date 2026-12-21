@@ -1739,12 +1739,17 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
         );
       }
 
-      const promiseAudits = getGovernance()?.playerPromiseAudits ?? [];
+      const governance = getGovernance();
+      const promiseAudits = governance?.playerPromiseAudits ?? [];
       const atRiskPromises = promiseAudits.filter(
         (a) => a.status === 'breached' || a.status === 'at_risk',
       );
 
-      if (promiseAudits.length > 0) {
+      if (governance?.seasonStatsAvailable === false) {
+        lines.push(
+          `- **Playing-Time Promise Audit:** Season minutes were skipped by Fast Sync (${promiseAudits.length} tracked promises unverified — run Full Sync to evaluate playing-time compliance).`,
+        );
+      } else if (promiseAudits.length > 0) {
         const onTrackCount = promiseAudits.filter((a) => a.status === 'on_track').length;
         lines.push(
           `- **Playing-Time Promise Audit:** ${atRiskPromises.length} At Risk/Breached · ${onTrackCount} On Track`,

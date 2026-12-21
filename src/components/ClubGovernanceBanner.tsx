@@ -58,6 +58,7 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
     agentContractDiscussions = [],
     captaincy = null,
     playerPromiseAudits,
+    seasonStatsAvailable = true,
   } = governance;
   const boardRequestsSummary = formatBoardRequestsSummary(boardRequests);
   const pendingRenewalsSummary = formatPendingContractRenewalsSummary(
@@ -76,6 +77,9 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
   const onTrackAudits = playerPromiseAudits.filter(
     (a) => a.status === 'on_track' || a.status === 'met',
   );
+  const isFastSyncUnverified = seasonStatsAvailable === false;
+  const isPreseasonAwaitingMatches =
+    !isFastSyncUnverified && atRiskAudits.length === 0 && onTrackAudits.length === 0;
 
   return (
     <section
@@ -181,13 +185,35 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
               <span className="inline-flex items-center gap-1.5">
                 <AlertTriangle
                   className={`h-3.5 w-3.5 shrink-0 ${
-                    atRiskAudits.length > 0 ? 'text-rose-400' : 'text-emerald-400'
+                    isFastSyncUnverified
+                      ? 'text-slate-400'
+                      : atRiskAudits.length > 0
+                        ? 'text-rose-400'
+                        : isPreseasonAwaitingMatches
+                          ? 'text-sky-400'
+                          : 'text-emerald-400'
                   }`}
                 />
                 Playing-Time Promises
               </span>
             ),
-            value: (
+            value: isFastSyncUnverified ? (
+              <>
+                <span className="text-slate-300">Fast Sync</span>
+                <span className="text-slate-500 font-normal">
+                  {' '}
+                  · {playerPromiseAudits.length} Tracked · Unverified
+                </span>
+              </>
+            ) : isPreseasonAwaitingMatches ? (
+              <>
+                <span className="text-sky-300">Pre-season</span>
+                <span className="text-slate-500 font-normal">
+                  {' '}
+                  · {playerPromiseAudits.length} Tracked
+                </span>
+              </>
+            ) : (
               <>
                 <span className={atRiskAudits.length > 0 ? 'text-rose-400' : 'text-emerald-400'}>
                   {atRiskAudits.length} At Risk
@@ -198,13 +224,16 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
                 </span>
               </>
             ),
-            sublabel:
-              atRiskAudits.length > 0
+            sublabel: isFastSyncUnverified
+              ? 'Season minutes skipped by Fast Sync — run Full Sync to verify promises'
+              : atRiskAudits.length > 0
                 ? `Flagged: ${atRiskAudits
                     .slice(0, 2)
                     .map((a) => a.playerName)
                     .join(', ')}`
-                : 'All tracked squad promises currently on track',
+                : isPreseasonAwaitingMatches
+                  ? 'Tracked promises await competitive matches'
+                  : 'All tracked squad promises currently on track',
           },
         ]}
       />
@@ -358,7 +387,9 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
               </div>
               <div className="flex items-center gap-3 font-mono type-meta tabular-nums">
                 <span className="text-slate-300">
-                  {a.minutesPlayed}m ({a.actualMinutesSharePct}% share)
+                  {a.status === 'unverified'
+                    ? 'Full Sync required'
+                    : `${a.minutesPlayed}m (${a.actualMinutesSharePct}% share)`}
                 </span>
                 <span
                   className={
@@ -366,7 +397,11 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
                       ? 'text-rose-400 font-semibold'
                       : a.status === 'at_risk'
                         ? 'text-amber-300 font-semibold'
-                        : 'text-emerald-400'
+                        : a.status === 'unverified'
+                          ? 'text-slate-400'
+                          : a.status === 'preseason'
+                            ? 'text-sky-300'
+                            : 'text-emerald-400'
                   }
                 >
                   {a.status.replace('_', ' ')}

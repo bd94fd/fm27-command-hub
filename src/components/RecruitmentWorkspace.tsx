@@ -905,6 +905,7 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
                   loanWatch={loanWatch}
                   sellHighReport={sellHighReport}
                   onViewSaveDiff={onViewSaveDiff}
+                  fastSync={fastSync}
                 />
               )}
 

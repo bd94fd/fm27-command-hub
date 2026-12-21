@@ -41,6 +41,7 @@ export interface JobMarketPanelProps {
   players?: readonly PlayerRecord[];
   isFastSync?: boolean;
   onRequestImport?: () => void;
+  onRequestFullSync?: () => void;
   onAskAnalyst?: (prompt: string) => void;
 }
 
@@ -57,6 +58,7 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
   players,
   isFastSync = false,
   onRequestImport,
+  onRequestFullSync,
   onAskAnalyst,
 }) => {
   const { currencySymbol } = useCurrency();
@@ -196,6 +198,8 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
     [currencySymbol],
   );
 
+  const fullSyncAction = onRequestFullSync ?? onRequestImport;
+
   if (isFastSync && verifiedJobs.length === 0) {
     return (
       <section
@@ -213,9 +217,9 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
           scans. Re-import your save with Full Sync to compare verified open first-team manager
           roles.
         </p>
-        {onRequestImport && (
+        {fullSyncAction && (
           <div className="pt-1">
-            <PrimaryButton onClick={onRequestImport} className="gap-2">
+            <PrimaryButton onClick={fullSyncAction} className="gap-2">
               <TrendingUp className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Run Full Sync</span>
             </PrimaryButton>

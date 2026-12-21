@@ -20,10 +20,19 @@ import { MobileClubHome } from './shell/MobileClubHome';
 import { HubFinancesPanel } from './analyst/HubFinancesPanel';
 import { MatchPrepCard } from './MatchPrepCard';
 import { ShortlistView } from './recruitment/ShortlistView';
+import { ContractHorizonView } from './recruitment/ContractHorizonView';
+import { HireTargetsPanel } from './staff/HireTargetsPanel';
+import { JobMarketPanel } from './staff/JobMarketPanel';
+import { PlayerDetailModal } from './PlayerDetailModal';
 import { AnalystComposer } from './analyst/AnalystComposer';
 import { resolveComposerSyncStatus } from './AutoSyncWorkspace';
 import { CompareTrayProvider } from '../context/CompareTrayContext';
 import type { ShortlistAuditSummary } from '../utils/shortlistAdviceEngine';
+import { buildClubGovernanceState } from '../utils/clubGovernanceAndTactics';
+import { evaluateSquadPlayerCard } from '../utils/cardIntelligenceEngine';
+import { buildLiveTacticalAnalystContext } from '../utils/tacticalAnalystContext';
+import { buildOfflineTacticalBriefing } from '../utils/offlineBriefingEngine';
+import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
 import { initTelemetry, resetTelemetryStateForTests } from '../utils/telemetry';
 import { resetUsageSignalStateForTests } from '../utils/usageSignals';
 
@@ -503,5 +512,235 @@ describe('R578 Full Sync recovery flow and partial-mode status', () => {
     assert.deepEqual(posthogCalls, [
       { event: 'full_sync_cta_clicked', properties: { source: 'baseline_strip' } },
     ]);
+  });
+
+  test('R639: HireTargetsPanel and JobMarketPanel invoke onRequestFullSync over onRequestImport and avoid Stage 3 jargon', () => {
+    let fullSyncCalls = 0;
+    let importCalls = 0;
+
+    const { rerender } = render(
+      <HireTargetsPanel
+        candidates={[]}
+        isFastSync={true}
+        onSelectStaff={() => {}}
+        onRequestImport={() => {
+          importCalls += 1;
+        }}
+        onRequestFullSync={() => {
+          fullSyncCalls += 1;
+        }}
+      />,
+    );
+
+    const hireBody = harness.document.body.textContent ?? '';
+    assert.doesNotMatch(hireBody, /bounded Stage 3 staff market scan/i);
+    assert.match(hireBody, /free-agent and expiring staff listings/i);
+    fireEvent.click(screen.getByRole('button', { name: /Run Full Sync/i }));
+    assert.equal(fullSyncCalls, 1);
+    assert.equal(importCalls, 0);
+
+    rerender(
+      <JobMarketPanel
+        jobVacancies={[]}
+        currentClub={{
+          clubName: 'KVV Zelzate',
+          reputation: 4500,
+          balance: 100_000,
+          transferBudget: 50_000,
+          wageBudgetWeekly: 12_000,
+          leaguePosition: 4,
+        }}
+        isFastSync={true}
+        onRequestImport={() => {
+          importCalls += 1;
+        }}
+        onRequestFullSync={() => {
+          fullSyncCalls += 1;
+        }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Run Full Sync/i }));
+    assert.equal(fullSyncCalls, 2);
+    assert.equal(importCalls, 0);
+  });
+
+  test('R639: PlayerDetailModal closes before invoking onRequestFullSync from ContractTab', async () => {
+    const events: string[] = [];
+    const squad = makeComponentSquad().map((p) => ({
+      ...p,
+      minutes: 0,
+      apps: '0',
+      goals: 0,
+      assists: 0,
+      rating: null,
+    }));
+    const player = squad[0];
+
+    render(
+      <CompareTrayProvider>
+        <PlayerDetailModal
+          player={player}
+          squadPlayers={squad}
+          isFastSync={true}
+          playedMatchesCount={10}
+          shortlists={[]}
+          onClose={() => {
+            events.push('close');
+          }}
+          onAddRecruitment={() => {}}
+          onAddToShortlist={() => {}}
+          onRequestFullSync={() => {
+            events.push('full_sync');
+          }}
+        />
+      </CompareTrayProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: /Stats & Contract/i }));
+    const runBtn = await screen.findByRole('button', { name: 'Run Full Sync' });
+    fireEvent.click(runBtn);
+    assert.deepEqual(events, ['close', 'full_sync']);
+  });
+
+  test('R639: ContractHorizonView displays unavailable label instead of 0m (0 apps) on Fast Sync', () => {
+    const squad = makeComponentSquad();
+    const fastSyncPlayer = { ...squad[0], minutes: 0, apps: '' };
+    const horizonItem = {
+      player: fastSyncPlayer,
+      squadTier: 'senior' as const,
+      primaryBucketCode: 'ST' as const,
+      abilityReadinessTier: 'starter_level' as const,
+      abilityReadinessLabel: 'Starter',
+      clubWidePositionRank: 1,
+      verdict: 'Hold' as const,
+      priority: 'Medium' as const,
+      monthsLeft: 15,
+      annualWage: 120000,
+      tags: [],
+      headline: 'Monitor contract',
+      rationale: 'Expires in 15 months',
+      recommendedMove: 'Review contract next window',
+    };
+    const summary = {
+      critical6m: [],
+      warning12m: [],
+      watch18m: [horizonItem],
+      secure18mPlus: [],
+      wageAtRisk12m: 0,
+      keyAssetsAtRisk: [],
+      projectedWageFreed: 0,
+      activeList: [horizonItem],
+    };
+
+    const { rerender } = render(
+      <ContractHorizonView
+        contractHorizonSummary={summary}
+        contractHorizonTier="ALL"
+        setContractHorizonTier={() => {}}
+        onSelectPlayer={() => {}}
+        fastSync={true}
+      />,
+    );
+
+    assert.ok(screen.getByText('Unavailable (Fast Sync)'));
+    assert.equal(screen.queryByText('0m (0 apps)'), null);
+
+    rerender(
+      <ContractHorizonView
+        contractHorizonSummary={summary}
+        contractHorizonTier="ALL"
+        setContractHorizonTier={() => {}}
+        onSelectPlayer={() => {}}
+        fastSync={false}
+      />,
+    );
+    assert.ok(screen.getByText('0m (0 apps)'));
+  });
+
+  test('R639: cardIntelligenceEngine, tacticalAnalystContext, and offlineBriefingEngine emit zero false promise breaches on Fast Sync', () => {
+    const squad = makeComponentSquad().map((p, idx) => ({
+      ...p,
+      minutes: 0,
+      apps: '0',
+      contractDetails:
+        idx === 0
+          ? {
+              releaseClauses: [],
+              optionalExtensionYears: 0,
+              bonuses: {},
+              loanWageContributionPct: null,
+              ...p.contractDetails,
+              promisedPlayingTime: 'Star Player',
+            }
+          : p.contractDetails,
+    }));
+    const tenMatches = Array.from({ length: 10 }, (_, idx) => ({
+      dateIso: `2027-09-${String(idx + 1).padStart(2, '0')}`,
+      dateDmy: `${String(idx + 1).padStart(2, '0')}/09/2027`,
+      competition: 'Challenger Pro League',
+      opponent: `Club ${idx + 1}`,
+      score: '2-1',
+    }));
+    const decoded = {
+      fastSync: true,
+      meta: { clubName: 'KVV Zelzate', gameDateDmy: '15/11/2027', fastSync: true },
+      leagueStanding: { played: 10, position: 4, totalTeams: 16 },
+      playedMatches: tenMatches,
+    } as unknown as DecodedFmSavePayload;
+
+    const gov = buildClubGovernanceState(decoded, squad);
+    assert.equal(gov.seasonStatsAvailable, false);
+    assert.equal(gov.playerPromiseAudits[0]?.status, 'unverified');
+
+    const intel = evaluateSquadPlayerCard(squad[0], squad, { governance: gov });
+    assert.equal(intel.promiseTag, null);
+    assert.doesNotMatch(intel.primaryRisk, /High morale\/promise risk/i);
+
+    const hydrated = {
+      fastSync: true,
+      decodedPayload: decoded,
+      governance: gov,
+      updatedSquad: squad,
+      updatedMatches: [],
+      saveDateLabel: '15/11/2027',
+    } as unknown as HydratedSaveState;
+
+    const analystCtxText = buildLiveTacticalAnalystContext({
+      clubName: 'KVV Zelzate',
+      managerName: 'Boss',
+      saveDate: '15/11/2027',
+      nextFixture: 'vs Lommel (H)',
+      leagueStandingSub: '4th · 10 GP',
+      wageSpend: '£12K/wk',
+      balance: '£200K',
+      players: squad,
+      staff: [],
+      matches: [],
+      recruitmentCases: [],
+      trackedTargets: [],
+      activeShape: '4-3-3 DM Wide',
+      customSlots: [],
+      hydratedFmSave: hydrated,
+      userQuery: 'audit squad morale and playing-time promises',
+    });
+    assert.match(analystCtxText, /Season minutes were skipped by Fast Sync/i);
+    assert.doesNotMatch(analystCtxText, /At Risk\/Breached/i);
+
+    const briefing = buildOfflineTacticalBriefing({
+      userQuery: 'audit squad morale and playing-time promises',
+      clubName: 'KVV Zelzate',
+      saveDate: '15/11/2027',
+      nextFixture: 'vs Lommel (H)',
+      leagueStandingSub: '4th · 10 GP',
+      wageSpend: '£12K/wk',
+      balance: '£200K',
+      players: squad,
+      matches: [],
+      hydratedFmSave: hydrated,
+      liveGovernance: gov,
+    });
+    assert.match(briefing.analysisMarkdown, /Season minutes were skipped by Fast Sync/i);
+    assert.doesNotMatch(briefing.analysisMarkdown, /Priority Promise Risks/i);
   });
 });

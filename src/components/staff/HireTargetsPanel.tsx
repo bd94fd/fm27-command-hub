@@ -49,6 +49,7 @@ export interface HireTargetsPanelProps {
   onClearDeepLink?: () => void;
   onSelectStaff: (member: StaffRecord) => void;
   onRequestImport?: () => void;
+  onRequestFullSync?: () => void;
 }
 
 const MIN_STAR_OPTIONS: ReadonlyArray<{ value: number; label: string }> = [
@@ -66,6 +67,7 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
   onClearDeepLink,
   onSelectStaff,
   onRequestImport,
+  onRequestFullSync,
 }) => {
   const { currencySymbol } = useCurrency();
   const isMobileViewport = useIsMobileViewport('compact');
@@ -166,6 +168,8 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
     [currencySymbol],
   );
 
+  const fullSyncAction = onRequestFullSync ?? onRequestImport;
+
   if (isFastSync && candidates.length === 0) {
     return (
       <section
@@ -179,13 +183,12 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
           Full Sync Unlocks Free-Agent &amp; Expiring Staff Targets
         </SectionHeading>
         <p className="text-xs text-slate-400 max-w-md mx-auto leading-relaxed">
-          Fast Sync skips the bounded Stage 3 staff market scan. Run Full Sync to search free-agent
-          and expiring coaches, scouts, and medical staff using visible 1–20 attributes and 5-star
-          suitability.
+          Fast Sync skips free-agent and expiring staff listings. Run Full Sync to search available
+          coaches, scouts, and medical staff using visible 1–20 attributes and 5-star suitability.
         </p>
-        {onRequestImport && (
+        {fullSyncAction && (
           <div className="pt-1">
-            <PrimaryButton onClick={onRequestImport} className="gap-2">
+            <PrimaryButton onClick={fullSyncAction} className="gap-2">
               <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Run Full Sync</span>
             </PrimaryButton>

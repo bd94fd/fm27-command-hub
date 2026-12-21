@@ -105,6 +105,7 @@ interface PlayerDetailModalProps {
   onAddRecruitment: (player: PlayerRecord) => void;
   onToggleTrack?: (player: PlayerRecord) => void;
   onAddToShortlist: (shortlistId: string, playerId: string) => void;
+  onRequestFullSync?: () => void;
 }
 
 type DetailTab = 'overview' | 'attributes' | 'positions' | 'metrics' | 'contract';
@@ -147,6 +148,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
   onAddRecruitment,
   onToggleTrack,
   onAddToShortlist,
+  onRequestFullSync,
 }) => {
   const { currencySymbol } = useCurrency();
   const isCompactViewport = useIsMobileViewport('compact');
@@ -990,7 +992,18 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
               />
             }
           >
-            <ContractTab player={player} analysis={analysis} />
+            <ContractTab
+              player={player}
+              analysis={analysis}
+              onRequestFullSync={
+                onRequestFullSync
+                  ? () => {
+                      onClose();
+                      onRequestFullSync();
+                    }
+                  : undefined
+              }
+            />
           </LazyBoundary>
         )}
       </div>

@@ -48,6 +48,7 @@ export interface HubFinancesPanelProps {
   currencySymbol?: CurrencySymbol;
   saveDate?: string | null;
   snapshotResetNonce?: number;
+  isFastSync?: boolean;
   onRequestFullSync?: () => void;
 }
 
@@ -62,6 +63,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
   currencySymbol,
   saveDate,
   snapshotResetNonce = 0,
+  isFastSync,
   onRequestFullSync,
 }) => {
   const { currencySymbol: contextCurrencySymbol } = useCurrency();
@@ -135,6 +137,8 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
     financesPanel.payroll.wageBudgetWeekly !== null,
   );
 
+  const resolvedIsFastSync = isFastSync ?? Boolean(hydratedSave?.fastSync);
+
   if (!hasDecodedFinances) {
     return (
       <section
@@ -154,8 +158,9 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
           Club Finances
         </SectionHeading>
         <p className="type-body text-slate-600 dark:text-slate-400">
-          No decoded club finances yet. Import a full .fm save to inspect bank balance, cash runway,
-          weekly payroll, and sponsorship deals.
+          {resolvedIsFastSync
+            ? 'No decoded club finances yet — Fast Sync skipped bank balance, cash runway, weekly payroll, and sponsorship deals. Run Full Sync to load full club finances.'
+            : 'No decoded club finances yet. Import a full .fm save to inspect bank balance, cash runway, weekly payroll, and sponsorship deals.'}
         </p>
         {onRequestFullSync && (
           <div className="pt-1.5">
@@ -166,7 +171,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
                 onRequestFullSync();
               }}
             >
-              Run Full Sync
+              {resolvedIsFastSync ? 'Run Full Sync' : 'Import .fm Save'}
             </PrimaryButton>
           </div>
         )}

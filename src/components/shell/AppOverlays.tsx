@@ -186,6 +186,7 @@ export interface AppOverlaysProps {
   onSetSelectedPlayer: (player: PlayerRecord | null) => void;
   onSetSelectedStaff: (staff: StaffRecord | null) => void;
   onSelectTab: SelectTabHandler;
+  onRequestFullSync?: () => void;
   onAskAnalyst?: (prompt: string) => void;
   onOpenMobileHome: () => void;
   onOpenMobileSection: (tab: ActiveTab, hubPanel?: HubPanel) => void;
@@ -296,6 +297,7 @@ function AppOverlaysInner(props: AppOverlaysProps) {
     onSetSelectedPlayer,
     onSetSelectedStaff,
     onSelectTab,
+    onRequestFullSync,
     onAskAnalyst,
     onOpenMobileHome,
     onOpenMobileSection,
@@ -503,6 +505,7 @@ function AppOverlaysInner(props: AppOverlaysProps) {
             saveDate={saveDate}
             activeInjuries={hydratedFmSave?.decodedPayload?.activeInjuries}
             isFastSync={Boolean(hydratedFmSave?.fastSync)}
+            onRequestFullSync={onRequestFullSync}
             playedMatchesCount={
               hydratedFmSave?.decodedPayload?.playedMatches?.length ?? matches.length
             }

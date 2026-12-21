@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import {
   createComponentTestHarness,
+  fireEvent,
   render,
   screen,
   type ComponentTestHarness,
@@ -180,5 +181,37 @@ describe('R578 HubFinancesPanel gating, neutral nulls, and sandbox baselines', (
     assert.match(screen.getAllByText('£1.50M')[0].className, /text-emerald-600/);
     assert.match(screen.getAllByText('-£45K')[0].className, /text-rose-600/);
     assert.match(screen.getAllByText('33 months')[0].className, /text-emerald-600/);
+  });
+
+  test('R639: empty state distinguishes Fast Sync from missing save data and invokes recovery button', () => {
+    const emptySquad = makeComponentSquad().map((player) => ({ ...player, wage: '--' }));
+    let clicks = 0;
+    const onRequestFullSync = () => {
+      clicks += 1;
+    };
+
+    const { rerender } = render(
+      <HubFinancesPanel
+        hydratedSave={makeEmptyHydratedSave()}
+        players={emptySquad}
+        isFastSync={true}
+        onRequestFullSync={onRequestFullSync}
+      />,
+    );
+    assert.ok(screen.getByText(/Fast Sync skipped bank balance/i));
+    fireEvent.click(screen.getByRole('button', { name: 'Run Full Sync' }));
+    assert.equal(clicks, 1);
+
+    rerender(
+      <HubFinancesPanel
+        hydratedSave={null}
+        players={emptySquad}
+        isFastSync={false}
+        onRequestFullSync={onRequestFullSync}
+      />,
+    );
+    assert.ok(screen.getByText(/Import a full \.fm save to inspect bank balance/i));
+    fireEvent.click(screen.getByRole('button', { name: 'Import .fm Save' }));
+    assert.equal(clicks, 2);
   });
 });

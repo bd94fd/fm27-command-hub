@@ -123,6 +123,7 @@ function makeGovernance(overrides: Partial<ClubGovernanceState> = {}): ClubGover
         note: 'Exceeding promised minutes',
       },
     ],
+    seasonStatsAvailable: true,
     promisesAtRiskCount: 2,
     binaryProbedFields: [],
     unavailableNotes: [],
@@ -291,6 +292,68 @@ describe('ClubGovernanceBanner interactive disclosures and variants', () => {
     assert.ok(screen.getByText('All tracked squad promises currently on track'));
     assert.equal(screen.queryByRole('button', { name: /Extraction Coverage/ }), null);
     assert.equal(screen.queryByRole('button', { name: 'Audit Governance in Analyst' }), null);
+    await harness.flushMicrotasks(5);
+  });
+
+  test('R639: renders neutral Fast Sync state when seasonStatsAvailable is false and keeps unverified promises expandable', async () => {
+    const governance = makeGovernance({
+      seasonStatsAvailable: false,
+      clubPromises: [],
+      promisesAtRiskCount: 0,
+      playerPromiseAudits: [
+        {
+          playerId: 'p-1',
+          playerName: 'Sam Peeters',
+          position: 'ST (C)',
+          promisedPlayingTime: 'Star Player',
+          expectedMinMinutesSharePct: 68,
+          minutesPlayed: 0,
+          actualMinutesSharePct: 0,
+          status: 'unverified',
+          note: 'Fast Sync skipped season stats — run Full Sync to verify Star Player promise',
+        },
+      ],
+    });
+
+    render(<ClubGovernanceBanner governance={governance} />);
+
+    assert.ok(screen.getByText('Fast Sync'));
+    assert.ok(screen.getByText(/1 Tracked · Unverified/));
+    assert.ok(screen.getByText(/Season minutes skipped by Fast Sync/i));
+    assert.equal(screen.queryByText(/At Risk/), null);
+
+    fireEvent.click(screen.getByRole('button', { name: /Squad Playing-Time Audits \(1\)/ }));
+    assert.ok(screen.getByText('Sam Peeters'));
+    assert.ok(screen.getByText('unverified'));
+    assert.ok(screen.getByText('Full Sync required'));
+    await harness.flushMicrotasks(5);
+  });
+
+  test('R639: renders pre-season awaiting-matches copy when zero promises are at risk or on track', async () => {
+    const governance = makeGovernance({
+      seasonStatsAvailable: true,
+      clubPromises: [],
+      promisesAtRiskCount: 0,
+      playerPromiseAudits: [
+        {
+          playerId: 'p-1',
+          playerName: 'Sam Peeters',
+          position: 'ST (C)',
+          promisedPlayingTime: 'Star Player',
+          expectedMinMinutesSharePct: 68,
+          minutesPlayed: 0,
+          actualMinutesSharePct: 0,
+          status: 'preseason',
+          note: 'Pre-season (0 comp GP) — Star Player promise active',
+        },
+      ],
+    });
+
+    render(<ClubGovernanceBanner governance={governance} />);
+
+    assert.ok(screen.getByText('Pre-season'));
+    assert.ok(screen.getByText('Tracked promises await competitive matches'));
+    assert.equal(screen.queryByText('All tracked squad promises currently on track'), null);
     await harness.flushMicrotasks(5);
   });
 });
