@@ -13,7 +13,7 @@ import { isPlaceholderValue } from './displayValue';
 import { canRenewPlayerContract } from './loanSemantics';
 import { classifyPositionGroup } from './positionGroup';
 
-import { isSuspensionActiveForCompetition } from './bestXiSolver';
+import { isSuspensionActiveForCompetition } from './suspensionHelpers';
 import {
   ClubDnaPillarWeights,
   DEFAULT_CLUB_DNA_WEIGHTS,

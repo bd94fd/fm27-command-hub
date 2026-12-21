@@ -546,7 +546,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:MobileSheetFrame|ScrollableTableRegion|DetailEntitySwitcherBar)\.tsx|components[\\/]ui[\\/](?:StatusBadge|ArmedConfirmButton)\.tsx|design[\\/]statusTokens\.ts|hooks[\\/](?:useArmedConfirm|usePopoverDialog|useRovingTablist)\.ts|utils[\\/](?:detailEntitySwitcher|listboxKeyboard)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:MobileSheetFrame|ScrollableTableRegion|DetailEntitySwitcherBar|StatusBanner)\.tsx|components[\\/]ui[\\/](?:StatusBadge|ArmedConfirmButton)\.tsx|design[\\/]statusTokens\.ts|hooks[\\/](?:useArmedConfirm|usePopoverDialog|useRovingTablist|useViewportScrollOffset)\.ts|utils[\\/](?:detailEntitySwitcher|listboxKeyboard|viewportScrollOffsets|mobileMoreCopy)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -561,7 +561,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:utils[\\/](?:staffScoutingKnowledge|staffContractHelpers|contractExpiryHelper|formationPresetKeys|playerShirtNumber|analystFeedHelpers|metricExplainers|metaScoreMetadata|fm27AttributeRegistry|loanSemantics|ageValidity|analystContextGuards|positionGroup|squadCardColumns|activeTransferOffersSummary|valuationGuards|checkpointStageLabel)\.ts|components[\\/]squad[\\/]squadTableConfig\.ts)$/.test(
+                    /[\\/]src[\\/](?:types[\\/]fmSave\.ts|utils[\\/](?:staffScoutingKnowledge|staffContractHelpers|contractExpiryHelper|formationPresetKeys|playerShirtNumber|analystFeedHelpers|metricExplainers|metaScoreMetadata|fm27AttributeRegistry|loanSemantics|ageValidity|analystContextGuards|positionGroup|squadCardColumns|activeTransferOffersSummary|valuationGuards|suspensionHelpers|saveImportErrorCopy)\.ts|components[\\/]squad[\\/]squadTableConfig\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -575,7 +575,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:AnchoredListboxPicker|MetricInfoPopover|ChartRankedListToggle|CompactListToolbar|BulkSelectionBar|KpiTile|DataTable|StatusPillOverflow|IconButton|StatusBanner|ToggleButton|InlineAiErrorBanner|FixtureRunInStrip)\.tsx|components[\\/]form[\\/]FormField\.tsx|components[\\/]shell[\\/](?:WorkspaceViewShell|InlineMetricStrip)\.tsx|components[\\/]mobile[\\/](?:MobileSubTabBar|MobileSummaryBar|MobileViewLensPicker)\.tsx|components[\\/]charts[\\/](?:chartScaleHelpers\.ts|ChartPointInspector\.tsx|ResponsiveChartFrame\.tsx)|hooks[\\/](?:useAnchoredPopover|useDeveloperDiagnostics|useRelegatedClubRaids|useRowSelection|useViewportScrollOffset)\.ts|utils[\\/](?:mobileChartHelpers|emptyStateCopy|listWindow|playerCopyCatalog|squadPoolSummary|viewportScrollOffsets)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:AnchoredListboxPicker|EmptyStatePanel|MetricInfoPopover|ChartRankedListToggle|CompactListToolbar|BulkSelectionBar|KpiTile|DataTable|StatusPillOverflow|IconButton|ToggleButton|InlineAiErrorBanner|FixtureRunInStrip)\.tsx|components[\\/]recruitment[\\/]FilteredEmptyState\.tsx|components[\\/]form[\\/]FormField\.tsx|components[\\/]shell[\\/](?:WorkspaceViewShell|InlineMetricStrip)\.tsx|components[\\/]mobile[\\/](?:MobileSubTabBar|MobileSummaryBar|MobileViewLensPicker)\.tsx|components[\\/]charts[\\/](?:chartScaleHelpers\.ts|ChartPointInspector\.tsx|ResponsiveChartFrame\.tsx)|hooks[\\/](?:useAnchoredPopover|useDeveloperDiagnostics|useInlineFocusHandoff|useRelegatedClubRaids|useRowSelection)\.ts|utils[\\/](?:mobileChartHelpers|emptyStateCopy|listWindow|playerCopyCatalog|squadPoolSummary)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -585,30 +585,30 @@ for arg in sys.argv[1:]:
                 },
               },
               {
-                debugName: 'shared-lazy-empty-states',
+                debugName: 'shared-lazy-compare',
                 includeDependenciesRecursively: false,
-                minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/]components[\\/](?:EmptyStatePanel|recruitment[\\/]FilteredEmptyState)\.tsx$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:mobile[\\/]QuickCompareSheet|charts[\\/]MultiPlayerComparisonChart|recruitment[\\/]SelectionCompareDock|HeadToHeadPanel)\.tsx|utils[\\/](?:playerComparisonEngine|headToHeadViewHelpers|headToHeadComparison)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
-                    return 'shared-lazy-empty-states';
+                    return 'shared-lazy-compare';
                   }
                   return null;
                 },
               },
               {
-                debugName: 'shared-lazy-compare',
+                debugName: 'shared-lazy-squad-controls',
                 includeDependenciesRecursively: false,
+                minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:mobile[\\/]QuickCompareSheet|charts[\\/]MultiPlayerComparisonChart|recruitment[\\/]SelectionCompareDock|HeadToHeadPanel)\.tsx|utils[\\/](?:playerComparisonEngine|headToHeadViewHelpers)\.ts)$/.test(
+                    /[\\/]src[\\/]components[\\/](?:filters[\\/]PlayerFilterControls|mobile[\\/]MobilePlayerCard)\.tsx$/.test(
                       moduleId,
                     )
                   ) {
-                    return 'shared-lazy-compare';
+                    return 'shared-lazy-squad-controls';
                   }
                   return null;
                 },
@@ -633,7 +633,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/]squad[\\/]SquadTrainingView\.tsx|components[\\/](?:MentoringOptimizerCard|MentoringInfluenceMap|MentoringMarketFinder)\.tsx)$/.test(
+                    /[\\/]src[\\/](?:components[\\/]squad[\\/](?:SquadTrainingView|IndividualTrainingAuditPanel)\.tsx|components[\\/](?:MentoringOptimizerCard|MentoringInfluenceMap|MentoringMarketFinder)\.tsx)$/.test(
                       moduleId,
                     )
                   ) {
@@ -778,15 +778,91 @@ for arg in sys.argv[1:]:
                 },
               },
               {
-                debugName: 'lazy-hub-cards',
+                debugName: 'LeagueReportPanel',
                 includeDependenciesRecursively: false,
+                minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:FmUploadProgressCard|LeagueReportPanel|LeagueTrajectoryChart|SeasonRecapAwardsCard|SaveChroniclePanel|ClubGovernanceBanner|LiveFmSaveProofCard|SaveCompatibilityPanel|SaveSnapshotDiffPanel|HubFinancesPanel|DataQualityPanel)\.tsx|utils[\\/](?:divisionComparison|relegatedClubRaids)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:LeagueReportPanel|LeagueTrajectoryChart|RivalSquadDrawer)\.tsx|utils[\\/]divisionComparison\.ts)$/.test(
                       moduleId,
                     )
                   ) {
-                    return 'lazy-hub-cards';
+                    return 'LeagueReportPanel';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'lazy-hub-journey',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/]components[\\/](?:SaveSnapshotDiffPanel|SaveChroniclePanel|SeasonRecapAwardsCard)\.tsx$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'lazy-hub-journey';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'lazy-hub-save-status',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/]components[\\/](?:ClubGovernanceBanner|LiveFmSaveProofCard)\.tsx$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'lazy-hub-save-status';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'lazy-settings-modals',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/]components[\\/](?:ClearSavedDataModal|shell[\\/]DesktopPrivacyDiagnostics)\.tsx$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'lazy-settings-modals';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'recruitmentHelpers',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/]utils[\\/](?:recruitmentHelpers|shortlistShareBuilder)\.ts$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'recruitmentHelpers';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'RelegatedClubRaidsTab',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/](?:components[\\/]RelegatedClubRaidsTab\.tsx|utils[\\/]relegatedClubRaids\.ts)$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'RelegatedClubRaidsTab';
                   }
                   return null;
                 },

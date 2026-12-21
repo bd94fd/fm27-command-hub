@@ -10,8 +10,8 @@ import {
   Wallet,
 } from 'lucide-react';
 import { StaffRecord } from '../../types/fm27';
-import { formatContractExpiry, formatWeeklyWage } from '../../utils/squadViewHelpers';
-import { MISSING_VALUE } from '../../utils/formatting';
+import { formatContractExpiry } from '../../utils/displayValue';
+import { formatWeeklyWage, MISSING_VALUE } from '../../utils/formatting';
 import { useCurrency } from '../../context/CurrencyContext';
 import { formatStars, STAFF_CONTRACT_EXPIRY_WINDOW_DAYS } from '../../utils/staffRatings';
 import {

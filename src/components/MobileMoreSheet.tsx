@@ -50,7 +50,7 @@ import {
   type MobileSectionId,
   resolveActiveMobileSectionId,
 } from '../utils/mobileSwipeNav';
-import { PLAYER_COPY } from '../utils/playerCopyCatalog';
+import { MOBILE_MORE_COPY } from '../utils/mobileMoreCopy';
 import type { ActiveTab } from '../hooks/useAppNavigation';
 import type { HubPanel } from '../utils/navigationUrl';
 import { SaveCacheStats } from '../services/saveCache';
@@ -440,7 +440,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                 >
                   <Download className="w-4 h-4 text-emerald-400 shrink-0" />
                   <span className="text-xs font-semibold leading-tight whitespace-normal break-words">
-                    {PLAYER_COPY.mobileMore.exportClubBackup}
+                    {MOBILE_MORE_COPY.exportClubBackup}
                   </span>
                 </button>
               )}
@@ -814,9 +814,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
               >
                 <Trash2 aria-hidden="true" className="w-4 h-4 shrink-0 text-rose-400" />
                 <div className="min-w-0">
-                  <div className="text-xs font-semibold">
-                    {PLAYER_COPY.mobileMore.clearSavedData}
-                  </div>
+                  <div className="text-xs font-semibold">{MOBILE_MORE_COPY.clearSavedData}</div>
                   <div className="text-2xs truncate text-slate-400">
                     Remove saved campaign data and return to a clean start
                   </div>

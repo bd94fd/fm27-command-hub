@@ -5,7 +5,8 @@ import { StatusBanner } from './StatusBanner';
 import { AlertTriangle, Calculator, Plus, RotateCcw, Trash2, X } from 'lucide-react';
 import { PlayerRecord } from '../types/fm27';
 import { formatClubMoney } from '../utils/clubFinances';
-import { formatWeeklyWage, getPositionGroup } from '../utils/squadViewHelpers';
+import { formatWeeklyWage } from '../utils/formatting';
+import { classifyPositionGroup } from '../utils/positionGroup';
 import { useCurrency } from '../context/CurrencyContext';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
 import {
@@ -191,7 +192,7 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
             kind,
             playerId: selectedPlayer.id,
             playerName: selectedPlayer.name,
-            position: getPositionGroup(selectedPlayer.position),
+            position: classifyPositionGroup(selectedPlayer.position),
             age: selectedPlayer.age,
             wagePw: kind === 'wage' ? newWage : (selectedPlayer.wagePw ?? null),
             fee: kind === 'sell' ? (parseAmount(fee) ?? 0) : 0,

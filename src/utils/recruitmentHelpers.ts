@@ -6,7 +6,7 @@ import {
   getRolePositionGroups,
   scorePlayerForFm27Role,
 } from './fm27RoleMatcher';
-import { formatNation } from './squadViewHelpers';
+import { formatNation } from './displayValue';
 import { classifyPositionGroup } from './positionGroup';
 import { DEFAULT_CURRENCY_SYMBOL, type CurrencySymbol } from './formatting';
 

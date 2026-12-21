@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import type { StaffRecord } from '../../types/fm27';
 import type { StaffActionPlan } from '../../utils/staffActionPlan';
-import { formatWeeklyWage } from '../../utils/squadViewHelpers';
+import { formatWeeklyWage } from '../../utils/formatting';
 import { formatStars } from '../../utils/staffRatings';
 import { useCurrency } from '../../context/CurrencyContext';
 import { SectionHeading } from '../ui/SectionHeading';

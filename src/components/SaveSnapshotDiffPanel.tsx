@@ -36,7 +36,7 @@ import {
 } from '../services/saveCache';
 import { createSnapshotHistoryStorageAdapter } from '../services/snapshotHistoryStorage';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
-import { formatAge } from '../utils/squadViewHelpers';
+import { formatAge } from '../utils/displayValue';
 import { formatDisplayDate } from '../utils/dateFormat';
 import {
   MISSING_VALUE,

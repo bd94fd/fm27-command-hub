@@ -13,8 +13,9 @@
  */
 
 import { SAVE_IMPORT_ERROR_COPY, type FmSaveErrorCode } from './saveImportErrorCopy';
+import { MOBILE_MORE_COPY } from './mobileMoreCopy';
 
-export { SAVE_IMPORT_ERROR_COPY, type FmSaveErrorCode };
+export { MOBILE_MORE_COPY, SAVE_IMPORT_ERROR_COPY, type FmSaveErrorCode };
 
 export type FmSaveStageCode =
   | 'boot'
@@ -216,10 +217,7 @@ export const PLAYER_COPY = {
     copyPatchReport: 'Copy Patch Diagnostic Report',
     exportRawJson: 'Export Raw JSON',
   },
-  mobileMore: {
-    exportClubBackup: 'Export Club Backup',
-    clearSavedData: 'Clear Saved Data',
-  },
+  mobileMore: MOBILE_MORE_COPY,
   staffDetail: {
     preferredJobsHeading: 'FM27 Preferred Jobs',
   },

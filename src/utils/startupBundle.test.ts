@@ -575,6 +575,7 @@ test('R358: coupled manual chunk groups stay split by domain with isolated overl
   const viteConfigSource = readFileSync(new URL('../../vite.config.ts', import.meta.url), 'utf8');
   assert.doesNotMatch(viteConfigSource, /shared-lazy-analysis-engines/);
   assert.doesNotMatch(viteConfigSource, /shared-lazy-sheets/);
+  assert.doesNotMatch(viteConfigSource, /lazy-hub-cards/);
   assert.match(viteConfigSource, /shared-lazy-report-export/);
   assert.match(viteConfigSource, /shared-lazy-recruitment-engines/);
   assert.match(viteConfigSource, /shared-lazy-player-analytics/);
@@ -603,6 +604,11 @@ test('R358: coupled manual chunk groups stay split by domain with isolated overl
     jsAssets.some((name) => name.startsWith('shared-lazy-sheets-')),
     false,
     'shared-lazy-sheets must stay retired',
+  );
+  assert.equal(
+    jsAssets.some((name) => name.startsWith('lazy-hub-cards-')),
+    false,
+    'lazy-hub-cards must stay retired',
   );
 
   const indexChunk = jsAssets.find((name) => name.startsWith('index-'));
@@ -1156,6 +1162,49 @@ test('R543: SetPiecesAndTraining lazy-loads FMF codec and audit drawer, and tact
       deps.some((dep) => dep.startsWith('lazy-hub-cards-')),
       false,
       `${overlayChunk} must not statically import lazy-hub-cards: ${deps.join(', ')}`,
+    );
+  }
+
+  for (const hubCardPrefix of [
+    'SaveCompatibilityPanel-',
+    'DataQualityPanel-',
+    'FmUploadProgressCard-',
+    'LeagueReportPanel-',
+  ]) {
+    const hubCardChunk = assetJsNames.find((name) => name.startsWith(hubCardPrefix));
+    assert.ok(hubCardChunk, `Expected standalone lazy chunk ${hubCardPrefix}*.js in dist/assets`);
+    const deps = readStaticDeps(hubCardChunk);
+    assert.equal(
+      deps.some((dep) =>
+        /^(?:shared-lazy-save-runtime-|shared-lazy-chronicle-export-|lazy-hub-cards-)/.test(dep),
+      ),
+      false,
+      `${hubCardChunk} must stay decoupled from heavy Hub card runtime chunks: ${deps.join(', ')}`,
+    );
+  }
+
+  for (const panelPrefix of ['HubFinancesPanel-', 'StaffDirectory-', 'KnowledgeBasePanel-']) {
+    const panelChunk = assetJsNames.find((name) => name.startsWith(panelPrefix));
+    assert.ok(panelChunk, `Expected standalone lazy chunk ${panelPrefix}*.js in dist/assets`);
+    const deps = readStaticDeps(panelChunk);
+    assert.equal(
+      deps.some((dep) => /^(?:squadViewHelpers-|bestXiSolver-)/.test(dep)),
+      false,
+      `${panelChunk} must not statically import squadViewHelpers or bestXiSolver: ${deps.join(', ')}`,
+    );
+  }
+
+  for (const lightOverlayPrefix of ['MobileMoreSheet-', 'PwaStatusBanners-']) {
+    const lightOverlayChunk = assetJsNames.find((name) => name.startsWith(lightOverlayPrefix));
+    assert.ok(
+      lightOverlayChunk,
+      `Expected standalone lazy chunk ${lightOverlayPrefix}*.js in dist/assets`,
+    );
+    const deps = readStaticDeps(lightOverlayChunk);
+    assert.equal(
+      deps.some((dep) => /^shared-lazy-ui-(?!primitives-)/.test(dep)),
+      false,
+      `${lightOverlayChunk} must not statically import shared-lazy-ui: ${deps.join(', ')}`,
     );
   }
 });
