@@ -30,6 +30,12 @@ import {
 } from './clubDnaEngine';
 import { parseContractDate, resolvePlayerContractMonthsLeft } from './contractExpiryHelper';
 import { hasRecordedAppearances, readPlayerAttribute } from './attributeValidity';
+import { readValidAge } from './ageValidity';
+import {
+  canRenewPlayerContract,
+  isActiveClubPlayer,
+  resolveClubWeeklyWageShare,
+} from './loanSemantics';
 import { formatStarRating } from './formatting';
 import {
   auditPlayerIndividualTraining,
@@ -734,6 +740,7 @@ export function evaluatePhysicalVerdict(
             : 'Slow — protect against balls in behind';
 
     const decodedPacePeers = squadPlayers
+      .filter((p) => isActiveClubPlayer(p))
       .map((p) => readRawAttr(p, 'pace'))
       .filter((v): v is number => v !== null);
     if (decodedPacePeers.length >= 5) {
@@ -854,7 +861,7 @@ export function evaluateSquadDepth(
 
   const safeNum = (v: number): number => (Number.isFinite(v) ? v : -1);
   const peers = squadPlayers
-    .filter((p) => classifyPositionSlot(p.position) === targetSlot)
+    .filter((p) => isActiveClubPlayer(p) && classifyPositionSlot(p.position) === targetSlot)
     .sort(
       (a, b) =>
         safeNum(b.ability) - safeNum(a.ability) || safeNum(b.potential) - safeNum(a.potential),
@@ -904,10 +911,8 @@ export function evaluateContractStanding(
     };
   }
 
-  const annualWage =
-    typeof player.wagePw === 'number' && Number.isFinite(player.wagePw) && player.wagePw > 0
-      ? Math.round(player.wagePw * 52)
-      : null;
+  const clubWeeklyWage = resolveClubWeeklyWageShare(player);
+  const annualWage = clubWeeklyWage !== null ? Math.round(clubWeeklyWage * 52) : null;
   const rawExpires = (player.expires || '').trim();
   const hasValidSaveDate = parseContractDate(saveDate) !== null;
   const monthsRemaining =
@@ -919,8 +924,9 @@ export function evaluateContractStanding(
       ? player.contractExpiryMonths
       : resolvePlayerContractMonthsLeft(player, saveDate);
 
-  const renewalRisk: ContractStandingInsight['renewalRisk'] =
-    monthsRemaining !== null && monthsRemaining <= 6
+  const renewalRisk: ContractStandingInsight['renewalRisk'] = !canRenewPlayerContract(player)
+    ? 'Secure'
+    : monthsRemaining !== null && monthsRemaining <= 6
       ? 'Expiring Soon'
       : monthsRemaining !== null && monthsRemaining <= 12
         ? 'Monitor'
@@ -962,7 +968,8 @@ export function evaluateDevelopmentAdvice(
     trainingFocus.push('Role-specific tactical sharpness');
   }
 
-  if (player.age <= 21 && headroom >= 1.0) {
+  const validAge = readValidAge(player.age);
+  if (validAge !== null && validAge <= 21 && headroom >= 1.0) {
     return {
       stage: 'High-Upside Prospect',
       headline: `Big growth window (+${headroom.toFixed(1)}★ upside)`,
@@ -971,7 +978,7 @@ export function evaluateDevelopmentAdvice(
       audit,
     };
   }
-  if (player.age <= 24 && headroom >= 0.5) {
+  if (validAge !== null && validAge <= 24 && headroom >= 0.5) {
     return {
       stage: 'Developing',
       headline: `Room to grow (+${headroom.toFixed(1)}★ upside)`,
@@ -980,7 +987,7 @@ export function evaluateDevelopmentAdvice(
       audit,
     };
   }
-  if (player.age >= 29) {
+  if (validAge !== null && validAge >= 29) {
     return {
       stage: 'Experienced',
       headline: 'Experienced — focus on maintenance & mentoring',
@@ -1071,9 +1078,12 @@ export function analyzePlayerCard(
       if (typeof v === 'number' && v > 0) benchmarkValues.push(v);
     }
   }
-  if (benchmarkValues.length === 0 && squadPlayers.length >= 4) {
-    const peerPool = squadPlayers.filter((sp) => sp.teamSlot === undefined || sp.teamSlot === 0);
-    const activePool = peerPool.length >= 4 ? peerPool : squadPlayers;
+  const activeSquadPlayers = squadPlayers.filter((sp) => isActiveClubPlayer(sp));
+  if (benchmarkValues.length === 0 && activeSquadPlayers.length >= 4) {
+    const peerPool = activeSquadPlayers.filter(
+      (sp) => sp.teamSlot === undefined || sp.teamSlot === 0,
+    );
+    const activePool = peerPool.length >= 4 ? peerPool : activeSquadPlayers;
     for (const sp of activePool) {
       for (const key of relevantKeys) {
         const v = readRawAttr(sp, key);

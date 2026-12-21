@@ -12,6 +12,7 @@ import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
 import {
   DEFAULT_CURRENCY_SYMBOL,
   formatClubMoney,
+  formatExactWeeklyWage,
   formatStarRating,
   formatWeeklyWage,
   type CurrencySymbol,
@@ -21,7 +22,8 @@ import {
   classifyMatchEntryBucket,
   filterMatchesForActiveSeason,
 } from './matchScopeHelpers';
-import { isActiveClubPlayer } from './loanSemantics';
+import { isAgeAtMost, readValidAge } from './ageValidity';
+import { isActiveClubPlayer, resolveClubWeeklyWageShare } from './loanSemantics';
 
 export interface SeasonRecapLeagueSnapshot {
   competitionName: string;
@@ -111,15 +113,16 @@ export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapRepo
 
   // 2. Young Player of the Season (U21)
   const ypots = ratedPlayers
-    .filter((p) => p.age <= 21)
+    .filter((p) => isAgeAtMost(p.age, 21))
     .sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || b.minutes - a.minutes)[0];
-  if (ypots && ypots.rating !== null) {
+  const ypotsAge = ypots ? readValidAge(ypots.age) : null;
+  if (ypots && ypots.rating !== null && ypotsAge !== null) {
     awards.push({
       id: 'ypots',
       title: 'Young Player of the Season',
       winnerName: ypots.name,
       position: ypots.position,
-      statHighlight: `${ypots.age}y · ${ypots.rating.toFixed(2)} avg`,
+      statHighlight: `${ypotsAge}y · ${ypots.rating.toFixed(2)} avg`,
       rationale: `Standout U21 performer (${ypots.position}) logging ${ypots.minutes} minutes with ${formatStarRating(ypots.potential)} potential.`,
       playerId: ypots.id,
     });
@@ -160,21 +163,33 @@ export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapRepo
   }
 
   // 5. Best Wage Value (strong rating on modest wage)
-  const bestValue = ratedPlayers
-    .filter((p) => (p.rating ?? 0) >= 6.8 && p.wagePw > 0)
+  const bestValueEntry = ratedPlayers
+    .map((player) => ({
+      player,
+      clubWage: resolveClubWeeklyWageShare(player),
+    }))
+    .filter(
+      (entry): entry is { player: PlayerRecord; clubWage: number } =>
+        (entry.player.rating ?? 0) >= 6.8 && entry.clubWage !== null && entry.clubWage >= 0,
+    )
     .sort((a, b) => {
-      const scoreA = ((a.rating ?? 6.5) - 6.0) / Math.max(50, a.wagePw);
-      const scoreB = ((b.rating ?? 6.5) - 6.0) / Math.max(50, b.wagePw);
+      const scoreA = ((a.player.rating ?? 6.5) - 6.0) / Math.max(50, a.clubWage);
+      const scoreB = ((b.player.rating ?? 6.5) - 6.0) / Math.max(50, b.clubWage);
       return scoreB - scoreA;
     })[0];
-  if (bestValue && bestValue.rating !== null) {
+  const bestValueRating = bestValueEntry?.player.rating ?? null;
+  if (bestValueEntry && bestValueRating !== null) {
+    const { player: bestValue, clubWage } = bestValueEntry;
+    const currency = input.currencySymbol ?? DEFAULT_CURRENCY_SYMBOL;
+    const formattedClubWage =
+      clubWage === 0 ? formatExactWeeklyWage(0, currency) : formatWeeklyWage(clubWage, currency);
     awards.push({
       id: 'best_value',
       title: 'Best Wage Value',
       winnerName: bestValue.name,
       position: bestValue.position,
-      statHighlight: `${bestValue.rating.toFixed(2)} avg on ${formatWeeklyWage(bestValue.wagePw, input.currencySymbol ?? DEFAULT_CURRENCY_SYMBOL)}`,
-      rationale: `Delivering strong output at ${formatWeeklyWage(bestValue.wagePw, input.currencySymbol ?? DEFAULT_CURRENCY_SYMBOL)} — high return per pound on payroll.`,
+      statHighlight: `${bestValueRating.toFixed(2)} avg on ${formattedClubWage}`,
+      rationale: `Delivering strong output at ${formattedClubWage} — high return per pound on payroll.`,
       playerId: bestValue.id,
     });
   }

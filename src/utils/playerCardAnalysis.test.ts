@@ -5,6 +5,7 @@ import { PlayerRecord } from '../types/fm27';
 import {
   analyzePlayerCard,
   evaluateContractStanding,
+  evaluateDevelopmentAdvice,
   evaluateDurability,
   evaluatePhysicalVerdict,
   evaluateSeasonProduction,
@@ -548,4 +549,196 @@ test('R600: rankRolesForPlayer reports position_familiarity as met across multi-
   assert.ok(dmFamThreshold, 'Expected position_familiarity threshold for Box-to-Box Midfielder');
   assert.equal(dmFamThreshold.value, 20);
   assert.equal(dmFamThreshold.met, true);
+});
+
+test('R659: trialists never demote contracted players, skew benchmarks/pace percentiles, while keeping hypothetical insertion ranking', () => {
+  const starter = makePlayer({
+    id: 'st-1',
+    name: 'Starter Striker',
+    position: 'STC',
+    ability: 4.0,
+    potential: 4.0,
+    attributes: {
+      pace: 14,
+      acceleration: 14,
+      stamina: 13,
+      jumpingReach: 13,
+      determination: 14,
+      passing: 12,
+      finishing: 14,
+      tackling: 6,
+      firstTouch: 13,
+      decisions: 13,
+      workRate: 13,
+      offTheBall: 14,
+      heading: 12,
+      composure: 14,
+      dribbling: 13,
+      naturalFitness: 13,
+    },
+  });
+  const backup1 = makePlayer({
+    id: 'st-2',
+    name: 'Backup Striker 1',
+    position: 'STC',
+    ability: 3.5,
+    potential: 3.5,
+    attributes: { ...starter.attributes, pace: 11, finishing: 11, composure: 11, offTheBall: 11 },
+  });
+  const backup2 = makePlayer({
+    id: 'st-3',
+    name: 'Backup Striker 2',
+    position: 'STC',
+    ability: 3.0,
+    potential: 3.0,
+    attributes: { ...starter.attributes, pace: 10, finishing: 10, composure: 10, offTheBall: 10 },
+  });
+  const mid = makePlayer({
+    id: 'mc-1',
+    name: 'Club Midfielder',
+    position: 'MC',
+    ability: 3.5,
+    attributes: { ...starter.attributes, pace: 11, finishing: 9, composure: 10, offTheBall: 10 },
+  });
+  const def = makePlayer({
+    id: 'dc-1',
+    name: 'Club Defender',
+    position: 'DC',
+    ability: 3.5,
+    attributes: { ...starter.attributes, pace: 10, finishing: 7, composure: 10, offTheBall: 9 },
+  });
+
+  const baseSquad = [starter, backup1, backup2, mid, def];
+  const trialists = [1, 2, 3].map((i) =>
+    makePlayer({
+      id: `trial-st-${i}`,
+      name: `Super Trialist ${i}`,
+      position: 'STC',
+      ability: 5.0,
+      potential: 5.0,
+      onTrial: true,
+      attributes: {
+        pace: 20,
+        acceleration: 20,
+        stamina: 20,
+        jumpingReach: 20,
+        determination: 20,
+        passing: 20,
+        finishing: 20,
+        tackling: 20,
+        firstTouch: 20,
+        decisions: 20,
+        workRate: 20,
+        offTheBall: 20,
+        heading: 20,
+        composure: 20,
+        dribbling: 20,
+        naturalFitness: 20,
+      },
+    }),
+  );
+
+  const baselineAnalysis = analyzePlayerCard(starter, baseSquad);
+  const withTrialistsAnalysis = analyzePlayerCard(starter, [...baseSquad, ...trialists]);
+
+  assert.equal(withTrialistsAnalysis.squadDepth?.rank, 1);
+  assert.equal(withTrialistsAnalysis.squadDepth?.totalAtPosition, 3);
+  assert.equal(withTrialistsAnalysis.squadDepth?.bestTeammate?.id, 'st-2');
+  assert.match(withTrialistsAnalysis.squadDepth?.summary ?? '', /^#1 of 3 Strikers/);
+  assert.deepEqual(
+    withTrialistsAnalysis.strengths.map((s) => s.attrKey),
+    baselineAnalysis.strengths.map((s) => s.attrKey),
+  );
+  assert.equal(withTrialistsAnalysis.physical.speedVerdict, baselineAnalysis.physical.speedVerdict);
+
+  // Hypothetical insertion ranking preserved when evaluating a trialist or external target
+  const trialistDepth = evaluateSquadDepth(trialists[0], [...baseSquad, ...trialists]);
+  assert.ok(trialistDepth);
+  assert.equal(trialistDepth.rank, 1);
+  assert.equal(trialistDepth.totalAtPosition, 4);
+  assert.equal(trialistDepth.bestTeammate?.id, 'st-1');
+  assert.equal(trialistDepth.summary, 'Would rank #1 among your 3 Strikers');
+});
+
+test('R659: evaluateContractStanding uses club weekly wage share and gates renewalRisk for incoming loans', () => {
+  const partialLoanee = makePlayer({
+    id: 'loan-partial',
+    onLoan: true,
+    wagePw: 50_000,
+    expires: '30/06/2027',
+    loanDetails: {
+      parentClub: 'Parent FC',
+      parentClubUid: 101,
+      loanStart: '01/07/2026',
+      loanEnd: '30/06/2027',
+      loanMonthsLeft: 4,
+      parentWagePw: 50_000,
+      borrowerWagePw: 10_000,
+      wageSharePct: 20,
+    },
+  });
+  const partialStanding = evaluateContractStanding(partialLoanee, '15/02/2027');
+  assert.equal(partialStanding.annualWage, 520_000);
+  assert.equal(partialStanding.monthsRemaining, 4);
+  assert.equal(partialStanding.renewalRisk, 'Secure');
+
+  const zeroCostLoanee = makePlayer({
+    id: 'loan-zero',
+    onLoan: true,
+    wagePw: 50_000,
+    expires: '30/06/2027',
+    loanDetails: {
+      parentClub: 'Parent FC',
+      parentClubUid: 101,
+      loanStart: '01/07/2026',
+      loanEnd: '30/06/2027',
+      loanMonthsLeft: 3,
+      parentWagePw: 50_000,
+      borrowerWagePw: 0,
+      wageSharePct: 0,
+    },
+  });
+  const zeroStanding = evaluateContractStanding(zeroCostLoanee, '15/03/2027');
+  assert.equal(zeroStanding.annualWage, 0);
+  assert.equal(zeroStanding.monthsRemaining, 3);
+  assert.equal(zeroStanding.renewalRisk, 'Secure');
+
+  const permanentExpiring = makePlayer({
+    id: 'perm-exp',
+    onLoan: false,
+    wagePw: 2_000,
+    expires: '30/06/2027',
+  });
+  const permStanding = evaluateContractStanding(permanentExpiring, '15/02/2027');
+  assert.equal(permStanding.annualWage, 104_000);
+  assert.equal(permStanding.renewalRisk, 'Expiring Soon');
+
+  const unknownWagePermanent = makePlayer({
+    id: 'perm-unknown-wage',
+    onLoan: false,
+    wagePw: 0,
+  });
+  assert.equal(evaluateContractStanding(unknownWagePermanent, '15/02/2027').annualWage, null);
+});
+
+test('R659: evaluateDevelopmentAdvice routes invalid ages to Peak Years fallback instead of youth stages', () => {
+  for (const invalidAge of [Number.NaN, null as unknown as number, 0, -4]) {
+    const player = makePlayer({
+      age: invalidAge,
+      ability: 2.5,
+      potential: 5.0,
+    });
+    const advice = evaluateDevelopmentAdvice(player, null);
+    assert.equal(
+      advice.stage,
+      'Peak Years',
+      `Expected Peak Years fallback for invalid age ${String(invalidAge)}, got ${advice.stage}`,
+    );
+  }
+
+  const validProspect = makePlayer({ age: 19, ability: 2.5, potential: 4.5 });
+  assert.equal(evaluateDevelopmentAdvice(validProspect, null).stage, 'High-Upside Prospect');
+
+  const validDeveloping = makePlayer({ age: 23, ability: 3.0, potential: 4.0 });
+  assert.equal(evaluateDevelopmentAdvice(validDeveloping, null).stage, 'Developing');
 });

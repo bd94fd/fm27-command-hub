@@ -561,7 +561,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:utils[\\/](?:staffScoutingKnowledge|staffContractHelpers|contractExpiryHelper|formationPresetKeys|playerShirtNumber|analystFeedHelpers|metricExplainers|metaScoreMetadata|fm27AttributeRegistry|loanSemantics|analystContextGuards|positionGroup|squadCardColumns|activeTransferOffersSummary|valuationGuards|checkpointStageLabel)\.ts|components[\\/]squad[\\/]squadTableConfig\.ts)$/.test(
+                    /[\\/]src[\\/](?:utils[\\/](?:staffScoutingKnowledge|staffContractHelpers|contractExpiryHelper|formationPresetKeys|playerShirtNumber|analystFeedHelpers|metricExplainers|metaScoreMetadata|fm27AttributeRegistry|loanSemantics|ageValidity|analystContextGuards|positionGroup|squadCardColumns|activeTransferOffersSummary|valuationGuards|checkpointStageLabel)\.ts|components[\\/]squad[\\/]squadTableConfig\.ts)$/.test(
                       moduleId,
                     )
                   ) {

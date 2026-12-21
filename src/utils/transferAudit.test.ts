@@ -3,6 +3,7 @@ import test from 'node:test';
 import { PlayerRecord } from '../types/fm27';
 import {
   buildSquadTransferAudit,
+  classifySquadTier,
   computeDynamicSquadTierBenchmarks,
   parseSignedMoneyString,
   resolvePrimaryPositionBucket,
@@ -1773,4 +1774,106 @@ test('R615: buildSquadTransferAudit ignores age: 0 in U23 succession cover and o
   const vet2Advice = auditValidYouth.playerAdvice.find((a) => a.player.id === 'cb-vet-2');
   assert.ok(vet2Advice);
   assert.ok(vet2Advice.tags.some((t) => /Release Clause £15\.00M/.test(t)));
+});
+
+test('R659: buildSquadTransferAudit and classifySquadTier never misclassify NaN, null, 0, or negative ages as youth', () => {
+  for (const invalidAge of [Number.NaN, null as unknown as number, 0, -2]) {
+    const unknownAgeSenior = makePlayer({
+      id: `unk-${String(invalidAge)}`,
+      name: `Unknown Age ${String(invalidAge)}`,
+      position: 'M (C)',
+      age: invalidAge,
+      ability: 4.5,
+      potential: 5.0,
+      wagePw: 150,
+      expires: '30/06/2028',
+      status: 'Starter',
+      contractDetails: {
+        promisedPlayingTime: 'Youth',
+        optionalExtensionYears: 0,
+        bonuses: {},
+        loanWageContributionPct: null,
+        releaseClauses: [],
+      },
+      positionRatings: { MC: 20 },
+    });
+    assert.equal(classifySquadTier(unknownAgeSenior), 'senior');
+  }
+
+  const squad: PlayerRecord[] = [
+    makePlayer({
+      id: 'mc-unknown-null',
+      name: 'Null Age Star',
+      position: 'M (C)',
+      age: null as unknown as number,
+      ability: 4.5,
+      potential: 5.0,
+      wagePw: 200,
+      expires: '30/06/2028',
+      status: 'Starter',
+      positionRatings: { MC: 20 },
+    }),
+    makePlayer({
+      id: 'mc-unknown-zero',
+      name: 'Zero Age Backup',
+      position: 'M (C)',
+      age: 0,
+      ability: 3.5,
+      potential: 4.5,
+      wagePw: 100,
+      expires: '30/06/2029',
+      status: 'Rotation',
+      positionRatings: { MC: 20 },
+    }),
+    makePlayer({
+      id: 'mc-unknown-nan',
+      name: 'NaN Age Expiring',
+      position: 'M (C)',
+      age: Number.NaN,
+      ability: 3.5,
+      potential: 4.5,
+      wagePw: 350,
+      expires: '30/06/2027',
+      status: 'Starter',
+      positionRatings: { MC: 20 },
+    }),
+    makePlayer({
+      id: 'mc-surplus-vet',
+      name: 'Surplus Veteran',
+      position: 'M (C)',
+      age: 32,
+      ability: 3.5,
+      potential: 3.5,
+      wagePw: 1_500,
+      expires: '30/06/2029',
+      status: 'Surplus',
+      positionRatings: { MC: 20 },
+    }),
+  ];
+
+  const audit = buildSquadTransferAudit(squad, '15/02/2027', {
+    balanceNum: 200_000,
+    wagePayrollWeekly: 2_150,
+    wageBudgetWeekly: 4_000,
+  });
+
+  const guardrailIds = new Set(audit.loanAdvice.doNotLoanGuardrails.map((g) => g.player.id));
+  assert.equal(guardrailIds.has('mc-unknown-null'), false);
+  assert.equal(guardrailIds.has('mc-unknown-zero'), false);
+  assert.equal(guardrailIds.has('mc-unknown-nan'), false);
+
+  for (const id of ['mc-unknown-null', 'mc-unknown-zero', 'mc-unknown-nan']) {
+    const advice = audit.playerAdvice.find((a) => a.player.id === id);
+    assert.ok(advice);
+    assert.equal(advice.squadTier, 'senior');
+    assert.notEqual(advice.verdict, 'Protect Youth Asset');
+  }
+
+  const expiringUnknown = audit.playerAdvice.find((a) => a.player.id === 'mc-unknown-nan');
+  assert.ok(expiringUnknown);
+  assert.notEqual(expiringUnknown.verdict, 'Renew Now');
+
+  const surplusVet = audit.playerAdvice.find((a) => a.player.id === 'mc-surplus-vet');
+  assert.ok(surplusVet);
+  assert.doesNotMatch(surplusVet.headline, /Zero Age Backup|Null Age Star|NaN Age Expiring/);
 });

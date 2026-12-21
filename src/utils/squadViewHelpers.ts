@@ -10,6 +10,7 @@ import {
 import { emitStorageQuotaWarning } from './feedbackBus';
 import { publishCrossTabUpdate } from '../services/crossTabSync';
 import { isPlaceholderValue } from './displayValue';
+import { canRenewPlayerContract } from './loanSemantics';
 import { classifyPositionGroup } from './positionGroup';
 
 import { isSuspensionActiveForCompetition } from './bestXiSolver';
@@ -643,7 +644,8 @@ export function buildEnrichedSquadRows(
     const otherCompBan = !activeNextBan && bans.length > 0 ? bans[0] : null;
     const displayBan = activeNextBan || otherCompBan;
     const expiryYear = player.onTrial ? null : extractExpiryYear(player.expires);
-    const isExpiringSoon = !player.onTrial && contract.renewalRisk === 'Expiring Soon';
+    const isExpiringSoon =
+      canRenewPlayerContract(player) && contract.renewalRisk === 'Expiring Soon';
     const roleFitRaw = extraScores?.roleFitById?.get(player.id);
     const metaRaw = extraScores?.metaScoreById?.get(player.id);
 
