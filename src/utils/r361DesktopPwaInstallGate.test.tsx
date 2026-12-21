@@ -17,7 +17,7 @@ import {
 import { AppHeader } from '../components/shell/AppHeader';
 import { PwaStatusBanners } from '../components/PwaStatusBanners';
 
-describe('R361/R668: desktop PWA install gate, overflow menu parity, and privacy popover diagnostics', () => {
+describe('R361/R669: desktop PWA install gate, overflow menu parity, and privacy popover diagnostics', () => {
   let harness: ComponentTestHarness;
 
   beforeEach(() => {
@@ -201,7 +201,7 @@ describe('R361/R668: desktop PWA install gate, overflow menu parity, and privacy
     assert.ok(screen.getByText(/New version ready/i));
   });
 
-  test('R668: empty-state desktop header renders More actions overflow menu with Share, Restore, Check for Updates, and Install App while hiding Backup and Clear Saved Data', () => {
+  test('R669: empty-state desktop header renders More actions overflow menu with Share, Restore, Check for Updates, and Install App while hiding Backup and Clear Saved Data', () => {
     let shareClicks = 0;
     let checkClicks = 0;
     renderHeader({
@@ -238,7 +238,7 @@ describe('R361/R668: desktop PWA install gate, overflow menu parity, and privacy
     assert.equal(checkClicks, 1);
   });
 
-  test('R668: loaded desktop overflow menu gates Backup and Clear Saved Data on !isDemoMode and switches Check for Updates to Apply App Update when updateAvailable is true', () => {
+  test('R669: loaded desktop overflow menu gates Backup and Clear Saved Data on !isDemoMode and switches Check for Updates to Apply App Update when updateAvailable is true', () => {
     let applyClicks = 0;
     const { rerender } = renderHeader({
       hasData: true,
@@ -306,7 +306,7 @@ describe('R361/R668: desktop PWA install gate, overflow menu parity, and privacy
     assert.equal(document.getElementById('desktop-header-overflow-menu'), null);
   });
 
-  test('R668: desktop Privacy popover displays local storage diagnostics, Demo Mode placeholders, and toggles Developer diagnostics switch', async () => {
+  test('R669: desktop Privacy popover displays local storage diagnostics, Demo Mode placeholders, and toggles Developer diagnostics switch', async () => {
     let devToggleCalls = 0;
     const { rerender } = renderHeader({
       hasData: true,

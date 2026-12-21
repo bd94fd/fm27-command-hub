@@ -69,7 +69,7 @@ import {
   trackSectionView,
 } from './utils/usageSignals';
 import { captureEvent, type AnalystPromptSourceValue } from './utils/telemetry';
-import { trackShareLinkConverted } from './utils/activationFunnel';
+import { trackShareLinkConverted, type ImportEntryPoint } from './utils/activationFunnel';
 import type { ShareEntryIntent } from './hooks/useShareSummary';
 import {
   isDeveloperDiagnosticsEnabled,
@@ -418,6 +418,7 @@ export function CommandHubApp({
     null,
   );
   const pendingQuickPickRetryRef = useRef<boolean>(false);
+  const pendingQuickPickEntryPointRef = useRef<ImportEntryPoint | null>(null);
   const pwa = usePwaLifecycle({
     isBusy: workspaceBusy || isBackgroundSyncActive,
   });
@@ -1198,7 +1199,9 @@ export function CommandHubApp({
       setMobileHomeOpen(false);
       selectTab('sync', 'analyst');
       const isPartialRetry = pendingQuickPickRetryRef.current;
+      const pendingEntryPoint = pendingQuickPickEntryPointRef.current;
       pendingQuickPickRetryRef.current = false;
+      pendingQuickPickEntryPointRef.current = null;
       setExternalFmFileRequest(
         isPartialRetry
           ? {
@@ -1210,22 +1213,35 @@ export function CommandHubApp({
             }
           : {
               file: picked,
-              entryPoint: 'quick_sync',
+              entryPoint: pendingEntryPoint ?? 'quick_sync',
             },
       );
     },
     [selectTab, setMobileHomeOpen],
   );
 
-  const handleMobileQuickSyncClick = useCallback(() => {
-    pendingQuickPickRetryRef.current = false;
-    if (getBackgroundSyncStatus()) {
-      setMobileHomeOpen(false);
-      selectTab('sync', 'analyst');
-      return;
-    }
-    quickFmFileInputRef.current?.click();
-  }, [selectTab, setMobileHomeOpen]);
+  const handleMobileQuickSyncClick = useCallback(
+    (entryPoint?: ImportEntryPoint | React.MouseEvent) => {
+      if (getBackgroundSyncStatus()) {
+        setMobileHomeOpen(false);
+        selectTab('sync', 'analyst');
+        return;
+      }
+      pendingQuickPickRetryRef.current = false;
+      pendingQuickPickEntryPointRef.current =
+        typeof entryPoint === 'string' ? entryPoint : 'quick_sync';
+      quickFmFileInputRef.current?.click();
+    },
+    [selectTab, setMobileHomeOpen],
+  );
+
+  const handleDemoBannerImport = useCallback(() => {
+    handleMobileQuickSyncClick('demo_banner');
+  }, [handleMobileQuickSyncClick]);
+
+  const handleSaveLibraryImportNewSave = useCallback(() => {
+    handleMobileQuickSyncClick('save_library');
+  }, [handleMobileQuickSyncClick]);
 
   const handleApplyDecodedFmSave = applyDecodedSave;
 
@@ -1478,7 +1494,7 @@ export function CommandHubApp({
     syncKnownRevision: persistence.syncKnownRevision,
     resetWorkspaceForClear,
     resetTransientWorkspaceState,
-    fileInputRef: quickFmFileInputRef,
+    onImportNewSaveRequested: handleSaveLibraryImportNewSave,
     activeKey: activeSaveLibraryKey,
     setActiveKey: setActiveSaveLibraryKey,
     showGlobalToast,
@@ -1539,6 +1555,7 @@ export function CommandHubApp({
                 onToggleUsageSignals={handleToggleUsageSignals}
                 onToggleDeveloperDiagnostics={handleToggleDeveloperDiagnostics}
                 onQuickSync={handleMobileQuickSyncClick}
+                onImportOwnSave={handleDemoBannerImport}
                 onQuickFmPicked={handleQuickFmFilePicked}
                 onImportBackup={handleImportBackup}
                 onOpenSearch={handleOpenSearch}
@@ -1656,6 +1673,7 @@ export function CommandHubApp({
                 onOpenHome={handleOpenMobileHome}
                 onOpenMobileSection={handleOpenMobileSection}
                 onQuickSync={handleMobileQuickSyncClick}
+                onImportOwnSave={handleDemoBannerImport}
                 onTrySampleClub={handleTrySampleClub}
                 onExitDemoMode={handleExitDemoMode}
                 onOpenKnowledgeBase={handleOpenKnowledgeBase}

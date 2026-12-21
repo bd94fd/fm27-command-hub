@@ -121,6 +121,145 @@
           }
         },
         {
+          "slug": "fm27-import-completion-funnel-fm-save",
+          "name": "Import completion funnel: FM save (all sessions)",
+          "description": "In-session progression from import_started (file_kind: fm_save) to fm_save_imported broken down by entry_point, capturing returning users who skip onboarding_viewed.",
+          "tags": ["fm27-managed", "fm27-tile:fm27-import-completion-funnel-fm-save"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "FunnelsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "import_started",
+                  "name": "Import started (FM save)",
+                  "properties": [
+                    {
+                      "key": "file_kind",
+                      "value": "fm_save",
+                      "operator": "exact",
+                      "type": "event"
+                    }
+                  ]
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "fm_save_imported",
+                  "name": "FM save imported"
+                }
+              ],
+              "breakdownFilter": {
+                "breakdown": "entry_point",
+                "breakdown_type": "event"
+              },
+              "funnelsFilter": {
+                "breakdownAttributionType": "first_touch",
+                "funnelOrderType": "ordered",
+                "funnelStepReference": "total",
+                "funnelVizType": "steps",
+                "funnelWindowInterval": 1,
+                "funnelWindowIntervalUnit": "hour",
+                "layout": "vertical"
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-import-completion-funnel-squad-view",
+          "name": "Import completion funnel: Squad view (all sessions)",
+          "description": "In-session progression from import_started (file_kind: squad_view) to squad_view_imported broken down by entry_point, capturing returning users who skip onboarding_viewed.",
+          "tags": ["fm27-managed", "fm27-tile:fm27-import-completion-funnel-squad-view"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "FunnelsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "import_started",
+                  "name": "Import started (Squad view)",
+                  "properties": [
+                    {
+                      "key": "file_kind",
+                      "value": "squad_view",
+                      "operator": "exact",
+                      "type": "event"
+                    }
+                  ]
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "squad_view_imported",
+                  "name": "Squad view imported"
+                }
+              ],
+              "breakdownFilter": {
+                "breakdown": "entry_point",
+                "breakdown_type": "event"
+              },
+              "funnelsFilter": {
+                "breakdownAttributionType": "first_touch",
+                "funnelOrderType": "ordered",
+                "funnelStepReference": "total",
+                "funnelVizType": "steps",
+                "funnelWindowInterval": 1,
+                "funnelWindowIntervalUnit": "hour",
+                "layout": "vertical"
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-import-file-rejected-by-kind",
+          "name": "Rejected import files by file kind",
+          "description": "Daily totals of import_file_rejected broken down by file_kind (fmf_archive, backup_json, image, unsupported).",
+          "tags": ["fm27-managed", "fm27-tile:fm27-import-file-rejected-by-kind"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "import_file_rejected",
+                  "name": "Import file rejected",
+                  "math": "total"
+                }
+              ],
+              "breakdownFilter": {
+                "breakdown_type": "event",
+                "breakdowns": [
+                  {
+                    "property": "file_kind",
+                    "type": "event"
+                  }
+                ]
+              },
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
           "slug": "fm27-import-reliability-fm-save",
           "name": "Import reliability: FM save success vs failure",
           "description": "Daily totals comparing fm_save_imported against fm_save_import_failed.",

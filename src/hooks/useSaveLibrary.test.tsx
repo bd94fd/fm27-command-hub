@@ -15,6 +15,8 @@ import {
 } from './useSaveLibrary';
 import type { SaveLibraryEntry } from '../services/saveCache';
 import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
+import { initTelemetry, resetTelemetryStateForTests } from '../utils/telemetry';
+import { resetUsageSignalStateForTests, setUsageSignalsEnabled } from '../utils/usageSignals';
 
 const ARSENAL_ENTRY: SaveLibraryEntry = {
   id: 'save-arsenal',
@@ -537,4 +539,270 @@ test('R654: deleteSaveLibraryEntryRuntime skips and prunes broken entries before
     true,
   );
   assert.match(toasts.at(-1)?.msg ?? '', /Removed Arsenal FC and switched to Wrexham AFC/i);
+});
+
+test('R668: Save Library emits allow-listed telemetry, reports failures via Sentry, and protects active workspace on false delete', async () => {
+  const harness = createComponentTestHarness();
+  const capturedEvents: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+  const capturedExceptions: Array<{ error: unknown; tags?: Record<string, unknown> }> = [];
+  const origWarn = console.warn;
+  console.warn = () => {};
+  try {
+    resetUsageSignalStateForTests();
+    resetTelemetryStateForTests();
+    await initTelemetry(
+      {
+        posthogKey: 'phc_r668_save_library_key',
+        sentryDsn: 'https://public@o1.ingest.sentry.io/1',
+      },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            capturedEvents.push({ event, properties });
+          },
+        }),
+        loadSentry: async () => ({
+          init: () => {},
+          captureException: (error, context) => {
+            capturedExceptions.push({ error, tags: context?.tags });
+          },
+        }),
+      },
+    );
+
+    const { deleteSaveLibraryEntryRuntime, openSaveLibraryEntryRuntime } =
+      await import('./saveLibraryRuntime');
+
+    const toasts: Array<{ msg: string; tone?: string }> = [];
+    let shouldFailList = false;
+    let shouldFailDelete = false;
+    let deleteResult = true;
+    let libraryEntries = [ARSENAL_ENTRY, WREXHAM_ENTRY];
+    const payloads = new Map<string, unknown>([
+      ['save-arsenal', { meta: { clubName: 'Arsenal FC' }, players: [] }],
+      ['save-wrexham', { meta: { clubName: 'Wrexham AFC' }, players: [] }],
+    ]);
+
+    const deps: SaveLibraryRuntimeDeps = {
+      listSaveLibraryEntries: async () => {
+        if (shouldFailList) throw new Error('IndexedDB read blocked');
+        return [...libraryEntries];
+      },
+      loadCachedSaveByKey: async (key) => payloads.get(key) ?? null,
+      deleteSaveLibraryEntry: async (key) => {
+        if (shouldFailDelete) throw new Error('IndexedDB transaction aborted');
+        if (!deleteResult) return false;
+        libraryEntries = libraryEntries.filter((e) => e.cacheKey !== key);
+        payloads.delete(key);
+        return true;
+      },
+      assertValidDecodedFmSavePayload: (raw) => {
+        if ((raw as { invalid?: boolean })?.invalid) {
+          throw new Error('Corrupt cached payload');
+        }
+        return raw as DecodedFmSavePayload;
+      },
+      clearPersistedFmState: async () => {},
+    };
+
+    const baseOpts: UseSaveLibraryOptions = {
+      clubName: 'Arsenal FC',
+      saveDate: '14 Mar 2027',
+      isDemoMode: false,
+      setShowSaveLibrary: () => {},
+      applyDecodedSave: async () => {},
+      pauseAutosave: () => {},
+      cancelPendingRestore: () => {},
+      resumeAutosave: () => {},
+      syncKnownRevision: () => {},
+      resetWorkspaceForClear: () => {},
+      resetTransientWorkspaceState: () => {},
+      showGlobalToast: (msg, tone) => toasts.push({ msg, tone }),
+      loadDeps: async () => deps,
+    };
+
+    const hook = mountUseSaveLibrary(baseOpts);
+
+    // 1. Opening drawer outside demo mode emits save_library_opened with entry_count
+    await act(async () => {
+      hook.current.openDrawer();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    assert.deepEqual(
+      capturedEvents.filter((e) => e.event === 'save_library_opened'),
+      [{ event: 'save_library_opened', properties: { entry_count: 2 } }],
+    );
+
+    // 2. Demo mode suppresses save_library_opened
+    hook.rerender({ ...baseOpts, isDemoMode: true });
+    await act(async () => {
+      hook.current.openDrawer();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    assert.equal(capturedEvents.filter((e) => e.event === 'save_library_opened').length, 1);
+
+    // 3. refreshLibrary IndexedDB failure reports to Sentry and shows error toast
+    hook.rerender(baseOpts);
+    shouldFailList = true;
+    await act(async () => {
+      await hook.current.refreshLibrary();
+    });
+    shouldFailList = false;
+    assert.equal(toasts.at(-1)?.tone, 'error');
+    assert.ok(
+      capturedExceptions.some(
+        (ex) => ex.tags?.scope === 'save_library.storage' && ex.tags?.stage === 'list_entries',
+      ),
+    );
+
+    // 4. openSaveLibraryEntryRuntime: success emits save_library_switched
+    await openSaveLibraryEntryRuntime({
+      entry: WREXHAM_ENTRY,
+      loadDeps: async () => deps,
+      applyDecodedSave: async () => {},
+      setShowSaveLibrary: () => {},
+      refreshLibrary: async () => [...libraryEntries],
+      showGlobalToast: (msg, tone) => toasts.push({ msg, tone }),
+    });
+    assert.equal(capturedEvents.filter((e) => e.event === 'save_library_switched').length, 1);
+
+    // 5. openSaveLibraryEntryRuntime: missing payload reports workflow failure + save_library_switch_failed
+    payloads.delete('save-wrexham');
+    await openSaveLibraryEntryRuntime({
+      entry: WREXHAM_ENTRY,
+      loadDeps: async () => deps,
+      applyDecodedSave: async () => {},
+      setShowSaveLibrary: () => {},
+      refreshLibrary: async () => [...libraryEntries],
+      showGlobalToast: (msg, tone) => toasts.push({ msg, tone }),
+    });
+    assert.ok(
+      capturedExceptions.some(
+        (ex) =>
+          ex.tags?.scope === 'save_library.switch' && ex.tags?.stage === 'missing_cached_payload',
+      ),
+    );
+    assert.equal(capturedEvents.filter((e) => e.event === 'save_library_switch_failed').length, 1);
+
+    // 6. openSaveLibraryEntryRuntime: validation failure reports workflow failure + save_library_switch_failed
+    payloads.set('save-arsenal', { invalid: true });
+    await openSaveLibraryEntryRuntime({
+      entry: ARSENAL_ENTRY,
+      loadDeps: async () => deps,
+      applyDecodedSave: async () => {},
+      setShowSaveLibrary: () => {},
+      refreshLibrary: async () => [...libraryEntries],
+      showGlobalToast: (msg, tone) => toasts.push({ msg, tone }),
+    });
+    assert.ok(
+      capturedExceptions.some(
+        (ex) =>
+          ex.tags?.scope === 'save_library.switch' && ex.tags?.stage === 'hydrate_cached_save',
+      ),
+    );
+    assert.equal(capturedEvents.filter((e) => e.event === 'save_library_switch_failed').length, 2);
+
+    // 7. deleteSaveLibraryEntryRuntime: false return emits storage_write_failed, shows error toast, leaves active workspace untouched, does NOT emit save_library_deleted
+    libraryEntries = [ARSENAL_ENTRY];
+    deleteResult = false;
+    let clearedWorkspace = 0;
+    let activeKeySetCalls = 0;
+    await deleteSaveLibraryEntryRuntime({
+      entry: ARSENAL_ENTRY,
+      wasActive: true,
+      loadDeps: async () => deps,
+      setEntries: () => {},
+      setActiveKey: () => {
+        activeKeySetCalls += 1;
+      },
+      applyDecodedSave: async () => {},
+      pauseAutosave: () => {},
+      cancelPendingRestore: () => {},
+      resumeAutosave: () => {},
+      syncKnownRevision: () => {},
+      resetWorkspaceForClear: () => {
+        clearedWorkspace += 1;
+      },
+      resetTransientWorkspaceState: () => {},
+      showGlobalToast: (msg, tone) => toasts.push({ msg, tone }),
+    });
+    assert.equal(clearedWorkspace, 0, 'failed delete must not reset active workspace');
+    assert.equal(activeKeySetCalls, 0, 'failed delete must not clear activeKey');
+    assert.equal(toasts.at(-1)?.tone, 'error');
+    assert.equal(capturedEvents.filter((e) => e.event === 'save_library_deleted').length, 0);
+    assert.ok(
+      capturedEvents.some(
+        (e) =>
+          e.event === 'storage_write_failed' &&
+          e.properties?.store === 'save_library' &&
+          e.properties?.operation === 'delete',
+      ),
+    );
+    assert.ok(
+      capturedExceptions.some(
+        (ex) => ex.tags?.scope === 'save_library.storage' && ex.tags?.stage === 'delete_entry',
+      ),
+    );
+
+    // 8. deleteSaveLibraryEntryRuntime: unexpected throw reports via reportWorkflowFailure
+    deleteResult = true;
+    shouldFailDelete = true;
+    await deleteSaveLibraryEntryRuntime({
+      entry: ARSENAL_ENTRY,
+      wasActive: false,
+      loadDeps: async () => deps,
+      setEntries: () => {},
+      setActiveKey: () => {},
+      applyDecodedSave: async () => {},
+      pauseAutosave: () => {},
+      cancelPendingRestore: () => {},
+      resumeAutosave: () => {},
+      syncKnownRevision: () => {},
+      resetWorkspaceForClear: () => {},
+      resetTransientWorkspaceState: () => {},
+      showGlobalToast: (msg, tone) => toasts.push({ msg, tone }),
+    });
+    shouldFailDelete = false;
+    assert.ok(
+      capturedExceptions.some(
+        (ex) => ex.tags?.scope === 'save_library.delete' && ex.tags?.stage === 'delete_entry',
+      ),
+    );
+
+    // 9. deleteSaveLibraryEntryRuntime: successful deletion emits save_library_deleted
+    await deleteSaveLibraryEntryRuntime({
+      entry: ARSENAL_ENTRY,
+      wasActive: false,
+      loadDeps: async () => deps,
+      setEntries: () => {},
+      setActiveKey: () => {},
+      applyDecodedSave: async () => {},
+      pauseAutosave: () => {},
+      cancelPendingRestore: () => {},
+      resumeAutosave: () => {},
+      syncKnownRevision: () => {},
+      resetWorkspaceForClear: () => {},
+      resetTransientWorkspaceState: () => {},
+      showGlobalToast: (msg, tone) => toasts.push({ msg, tone }),
+    });
+    assert.equal(capturedEvents.filter((e) => e.event === 'save_library_deleted').length, 1);
+
+    // 10. Opt-out suppresses subsequent Save Library events
+    const countBeforeOptOut = capturedEvents.length;
+    setUsageSignalsEnabled(false);
+    await act(async () => {
+      hook.current.openDrawer();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    assert.equal(capturedEvents.length, countBeforeOptOut);
+  } finally {
+    console.warn = origWarn;
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    harness.cleanup();
+  }
 });

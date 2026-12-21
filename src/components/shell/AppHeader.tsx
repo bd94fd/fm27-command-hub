@@ -45,6 +45,10 @@ const OVERFLOW_BASE_CLASS =
   'w-full flex items-center gap-2.5 px-3.5 py-2 min-h-[36px] text-xs transition-colors text-left cursor-pointer';
 const OVERFLOW_ITEM_CLASS = `${OVERFLOW_BASE_CLASS} font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70`;
 const OVERFLOW_DISABLED_ITEM_CLASS = `${OVERFLOW_ITEM_CLASS} disabled:opacity-60 disabled:cursor-not-allowed`;
+const HEADER_NEUTRAL_BTN_CLASS =
+  'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white';
+const POPOVER_SURFACE_CLASS =
+  'absolute right-0 top-full mt-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 shadow-2xl shadow-black/20 dark:shadow-black/60 z-50';
 
 function OverflowItem({
   icon,
@@ -63,7 +67,13 @@ function OverflowItem({
   );
 }
 
-function PrivacyShieldIcon({ className }: { className: string }) {
+function InlineStrokeSvg({
+  className,
+  children,
+}: {
+  className: string;
+  children: React.ReactNode;
+}) {
   return (
     <svg
       aria-hidden="true"
@@ -75,8 +85,16 @@ function PrivacyShieldIcon({ className }: { className: string }) {
       strokeWidth="2"
       viewBox="0 0 24 24"
     >
-      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+      {children}
     </svg>
+  );
+}
+
+function PrivacyShieldIcon({ className }: { className: string }) {
+  return (
+    <InlineStrokeSvg className={className}>
+      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+    </InlineStrokeSvg>
   );
 }
 
@@ -155,6 +173,7 @@ interface AppHeaderProps {
   onToggleUsageSignals?: () => void;
   onToggleDeveloperDiagnostics?: () => void;
   onQuickSync: () => void;
+  onImportOwnSave?: () => void;
   onQuickFmPicked: React.ChangeEventHandler<HTMLInputElement>;
   onImportBackup: React.ChangeEventHandler<HTMLInputElement>;
   onOpenSearch: () => void;
@@ -212,6 +231,7 @@ export function AppHeader({
   onToggleUsageSignals,
   onToggleDeveloperDiagnostics,
   onQuickSync,
+  onImportOwnSave,
   onQuickFmPicked,
   onImportBackup,
   onOpenSearch,
@@ -531,7 +551,7 @@ export function AppHeader({
                 className={`inline-flex items-center justify-center min-h-[38px] min-w-[38px] rounded-lg border transition-colors cursor-pointer ${
                   overflowOpen
                     ? 'bg-slate-200 dark:bg-slate-700 border-slate-400 dark:border-slate-600 text-slate-900 dark:text-white'
-                    : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                    : HEADER_NEUTRAL_BTN_CLASS
                 }`}
               >
                 <svg aria-hidden="true" className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
@@ -548,7 +568,7 @@ export function AppHeader({
                   role="menu"
                   aria-label="More header actions"
                   tabIndex={-1}
-                  className="absolute right-0 top-full mt-2 w-52 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 shadow-2xl shadow-black/20 dark:shadow-black/60 py-1.5 z-50"
+                  className={`${POPOVER_SURFACE_CLASS} w-52 py-1.5`}
                 >
                   <OverflowItem
                     onClick={runOverflowAction(onOpenShare)}
@@ -721,7 +741,7 @@ export function AppHeader({
                 className={`inline-flex items-center justify-center gap-1.5 min-h-[38px] min-w-[38px] px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                   privacyOpen
                     ? 'bg-slate-200 dark:bg-slate-800 border-emerald-500/50 text-slate-900 dark:text-white ring-1 ring-emerald-500/20'
-                    : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                    : HEADER_NEUTRAL_BTN_CLASS
                 }`}
               >
                 <PrivacyShieldIcon className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
@@ -735,7 +755,7 @@ export function AppHeader({
                   role="dialog"
                   aria-label={PRIVACY_COPY.title}
                   tabIndex={-1}
-                  className="absolute right-0 top-full mt-2 w-84 max-h-[calc(100dvh-5rem)] overflow-y-auto rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 shadow-2xl shadow-black/20 dark:shadow-black/60 p-4 z-50 text-left"
+                  className={`${POPOVER_SURFACE_CLASS} w-84 max-h-[calc(100dvh-5rem)] overflow-y-auto p-4 text-left`}
                 >
                   <div className="flex items-center gap-2 mb-3">
                     <PrivacyShieldIcon className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
@@ -781,19 +801,10 @@ export function AppHeader({
                         title="Clear the saved Hub access token on this device"
                         className="w-full min-h-[36px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 hover:bg-slate-200 dark:hover:bg-slate-800 flex items-center justify-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-100 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                       >
-                        <svg
-                          aria-hidden="true"
-                          className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth="2"
-                          viewBox="0 0 24 24"
-                        >
+                        <InlineStrokeSvg className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0">
                           <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
                           <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                        </svg>
+                        </InlineStrokeSvg>
                         <span>Reset Access Token</span>
                       </button>
                     </>
@@ -858,7 +869,7 @@ export function AppHeader({
           >
             <DemoModeBanner
               variant="mobile"
-              onImportOwnSave={onQuickSync}
+              onImportOwnSave={onImportOwnSave ?? onQuickSync}
               onExitDemoMode={onExitDemoMode}
             />
           </Suspense>

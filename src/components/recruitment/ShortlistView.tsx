@@ -856,7 +856,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
         outerFileFormat = fileFormat;
         trackImportStarted({
           fileKind: 'squad_view',
-          entryPoint: 'file_ingest',
+          entryPoint: 'shortlist_view',
           isRetry: false,
         });
         try {

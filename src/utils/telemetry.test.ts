@@ -3096,4 +3096,118 @@ describe('telemetry', () => {
     );
     assert.equal(captured.length, 3);
   });
+
+  test('R668: allow-lists new entry points, save_library events/store, and import_file_rejected while stripping PII and respecting opt-out', async () => {
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r668_catalog_key' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    assert.equal(isAllowListedAnalyticsEvent('import_file_rejected'), true);
+    assert.equal(isAllowListedAnalyticsEvent('save_library_opened'), true);
+    assert.equal(isAllowListedAnalyticsEvent('save_library_switched'), true);
+    assert.equal(isAllowListedAnalyticsEvent('save_library_switch_failed'), true);
+    assert.equal(isAllowListedAnalyticsEvent('save_library_deleted'), true);
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('import_started', {
+        entry_point: 'save_library',
+        file_kind: 'fm_save',
+        is_retry: false,
+        clubName: 'KVV Zelzate',
+      }),
+      { entry_point: 'save_library', file_kind: 'fm_save', is_retry: false },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('import_started', {
+        entry_point: 'demo_banner',
+        file_kind: 'fm_save',
+        is_retry: false,
+      }),
+      { entry_point: 'demo_banner', file_kind: 'fm_save', is_retry: false },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('import_started', {
+        entry_point: 'shortlist_view',
+        file_kind: 'squad_view',
+        is_retry: false,
+      }),
+      { entry_point: 'shortlist_view', file_kind: 'squad_view', is_retry: false },
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('import_file_rejected', {
+        file_kind: 'fmf_archive',
+        entry_point: 'drag_drop',
+        fileName: 'secret_tactic.fmf',
+      }),
+      { file_kind: 'fmf_archive', entry_point: 'drag_drop' },
+    );
+    assert.equal(
+      sanitizeAnalyticsProperties('import_file_rejected', {
+        file_kind: 'pdf_file',
+        entry_point: 'not_allowed',
+      }),
+      undefined,
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('storage_write_failed', {
+        store: 'save_library',
+        operation: 'delete',
+        cacheKey: 'save-arsenal',
+      }),
+      { store: 'save_library', operation: 'delete' },
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('save_library_opened', {
+        entry_count: 3,
+        clubName: 'Arsenal FC',
+      }),
+      { entry_count: 3 },
+    );
+    assert.equal(
+      sanitizeAnalyticsProperties('save_library_switched', {
+        clubName: 'Arsenal FC',
+        saveFileName: 'arsenal.fm',
+      }),
+      undefined,
+    );
+    assert.equal(
+      sanitizeAnalyticsProperties('save_library_switch_failed', {
+        cacheKey: 'save-arsenal',
+      }),
+      undefined,
+    );
+    assert.equal(
+      sanitizeAnalyticsProperties('save_library_deleted', {
+        clubName: 'Arsenal FC',
+      }),
+      undefined,
+    );
+
+    captureEvent('save_library_opened', { entry_count: 2 });
+    captureEvent('save_library_switched');
+    captureEvent('save_library_switch_failed');
+    captureEvent('save_library_deleted');
+    captureEvent('import_file_rejected', { file_kind: 'backup_json', entry_point: 'file_ingest' });
+    assert.equal(captured.length, 5);
+
+    // Opt-out suppresses all new events
+    setUsageSignalsEnabled(false);
+    captureEvent('save_library_opened', { entry_count: 2 });
+    captureEvent('save_library_switched');
+    captureEvent('save_library_deleted');
+    captureEvent('import_file_rejected', { file_kind: 'unsupported', entry_point: 'drag_drop' });
+    assert.equal(captured.length, 5);
+  });
 });

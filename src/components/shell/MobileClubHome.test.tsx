@@ -64,8 +64,9 @@ describe('MobileClubHome interactive component tests', () => {
         onOpenSection={() => {}}
         onSelectPlayer={() => {}}
         onAskAnalystPrompt={() => {}}
-        onQuickSync={() => {
+        onQuickSync={(entryPoint) => {
           quickSyncCalls += 1;
+          assert.equal(entryPoint, 'onboarding');
         }}
         onTrySampleClub={() => {
           sampleClubCalls += 1;

@@ -36,7 +36,7 @@ import {
   buildTodayAdminTiles,
   type TodayAdminTile,
 } from '../../utils/mobileClubHomeSummary';
-import { trackOnboardingViewed } from '../../utils/activationFunnel';
+import { trackOnboardingViewed, type ImportEntryPoint } from '../../utils/activationFunnel';
 import {
   SAVE_FILE_FALLBACK,
   SAVE_FILE_LOCATIONS,
@@ -71,7 +71,7 @@ export interface MobileClubHomeProps {
   onOpenSection: (tab: ActiveTab, hubPanel?: HubPanel) => void;
   onSelectPlayer: (player: PlayerRecord) => void;
   onAskAnalystPrompt: (prompt: string, source?: AnalystPromptSourceValue) => void;
-  onQuickSync: () => void;
+  onQuickSync: (entryPoint?: ImportEntryPoint) => void;
   onRequestFullSync?: () => void;
   onTrySampleClub?: () => void;
   isLoadingSampleClub?: boolean;
@@ -333,7 +333,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
             </p>
           </div>
           <div className="flex flex-col gap-2">
-            <PrimaryButton onClick={onQuickSync} className="w-full gap-2">
+            <PrimaryButton onClick={() => onQuickSync('onboarding')} className="w-full gap-2">
               <Upload className="w-4 h-4 shrink-0" />
               Import .fm Save or Squad View
             </PrimaryButton>
