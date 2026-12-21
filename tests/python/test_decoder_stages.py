@@ -1474,6 +1474,285 @@ class TestStage4PipelinesAndBenchmarks(_MapperStateMixin):
         self.assertIsNone(res_err)
         self.assertTrue(any("division_benchmarks: RuntimeError" in w for w in mapper._STATE["warnings"]))
 
+    def test_stage4_single_gamedb_borrow_scenarios_a_b_c_and_warm_agreed_deals(self) -> None:
+        import contextlib
+        import fm_fmsave_adapter as adapter
+
+        def _make_instrumented_save(players_by_club: dict[int, list[Any]]):
+            state_counts = {
+                "cold_decompressions": 0,
+                "active_borrows": 0,
+                "clubs_calls": 0,
+                "players_calls": 0,
+                "iter_fast_calls": 0,
+            }
+            ctx_cache: dict[str, Any] = {}
+
+            @contextlib.contextmanager
+            def _section(name: str):
+                if name == "game_db":
+                    if state_counts["active_borrows"] == 0:
+                        state_counts["cold_decompressions"] += 1
+                    state_counts["active_borrows"] += 1
+                    ctx_cache["player_records"] = object()
+                    ctx_cache["name_pools"] = object()
+                    try:
+                        yield b"\x00" * 64
+                    finally:
+                        state_counts["active_borrows"] -= 1
+                else:
+                    yield b""
+
+            fake_info = types.SimpleNamespace(
+                game_date=date(2026, 11, 1),
+                build="27.2.0",
+                file_name="test.fm",
+                section_schemas={"game_db": 4000},
+            )
+            fake_ctx = types.SimpleNamespace(
+                info=fake_info,
+                section=_section,
+                _cache=ctx_cache,
+            )
+
+            def _clubs():
+                state_counts["clubs_calls"] += 1
+                return [
+                    types.SimpleNamespace(uid=20, name="Club 20", reputation=6000),
+                    types.SimpleNamespace(uid=21, name="Club 21", reputation=5800),
+                    types.SimpleNamespace(uid=22, name="Club 22", reputation=5500),
+                ]
+
+            def _players():
+                state_counts["players_calls"] += 1
+                return [p for plist in players_by_club.values() for p in plist]
+
+            def _injuries():
+                with fake_ctx.section("game_db"):
+                    return [
+                        types.SimpleNamespace(
+                            player_uid=2101,
+                            club_uid=21,
+                            player_name="Opp Striker",
+                            type_name="Hamstring",
+                            date=date(2026, 11, 20),
+                        )
+                    ]
+
+            def _suspensions():
+                with fake_ctx.section("game_db"):
+                    return []
+
+            fake_save = types.SimpleNamespace(
+                info=fake_info,
+                _context=fake_ctx,
+                clubs=_clubs,
+                players=_players,
+                injuries=_injuries,
+                suspensions=_suspensions,
+            )
+
+            def _fake_iter_fast(save_arg, target_clubs, **_kw):
+                state_counts["iter_fast_calls"] += 1
+                with save_arg._context.section("game_db"):
+                    out = []
+                    for c_uid in target_clubs:
+                        out.extend(players_by_club.get(c_uid, []))
+                    return out
+
+            return fake_save, state_counts, ctx_cache, _fake_iter_fast
+
+        players_by_club = {
+            20: [
+                types.SimpleNamespace(
+                    uid=2001,
+                    club_uid=20,
+                    name="Home Mid",
+                    natural_positions=["MC"],
+                    attributes=types.SimpleNamespace(passing=15, stamina=15, decisions=14),
+                    contract=types.SimpleNamespace(wage=10_000),
+                )
+            ],
+            21: [
+                types.SimpleNamespace(
+                    uid=2101,
+                    club_uid=21,
+                    name="Opp Striker",
+                    natural_positions=["STC"],
+                    attributes=types.SimpleNamespace(
+                        pace=15, acceleration=15, stamina=14, finishing=16, passing=12, tackling=7, decisions=13
+                    ),
+                    contract=types.SimpleNamespace(wage=12_000),
+                )
+            ],
+        }
+        compact_rec_20 = adapter.COMPACT_BENCHMARK_RECORD_STRUCT.pack(
+            2, 10_000, 14, 14, 15, 15, 12, 11, 14, 12, 5, 5
+        )
+        compact_rec_21 = adapter.COMPACT_BENCHMARK_RECORD_STRUCT.pack(
+            3, 12_000, 15, 15, 14, 12, 16, 7, 13, 12, 5, 5
+        )
+        fake_row_20 = types.SimpleNamespace(
+            club_uid=20, club_name="Club 20", team_slot=0, team_id=200,
+            position=1, played=10, won=7, drawn=2, lost=1,
+            goals_for=20, goals_against=8, goal_difference=12, points=23,
+        )
+        fake_row_21 = types.SimpleNamespace(
+            club_uid=21, club_name="Club 21", team_slot=0, team_id=210,
+            position=2, played=10, won=6, drawn=2, lost=2,
+            goals_for=18, goals_against=10, goal_difference=8, points=20,
+        )
+        fake_lt = types.SimpleNamespace(
+            competition_id=50,
+            competition_name="Eredivisie",
+            club_count=2,
+            rows=[fake_row_20, fake_row_21],
+        )
+
+        # Warm Step 3.3 pre-extracts agreed deals while game_db_cm is active
+        warm_save, warm_counts, _warm_cache, _ = _make_instrumented_save(players_by_club)
+        mapper.step_close()
+        warm_deal = [{"playerName": "Incoming Star", "fromClub": "Ajax", "dealType": "transfer"}]
+        mapper._STATE.update(
+            {
+                "save": warm_save,
+                "game_db_cm": contextlib.nullcontext(),
+                "club_uid": 20,
+                "club_division_id": None,
+                "game_date": date(2026, 11, 1),
+                "fast_sync": False,
+                "import_scope": "club_and_division",
+                "club_meta_by_uid": {
+                    20: {"name": "Club 20", "reputation": 6000},
+                    21: {"name": "Club 21", "reputation": 5800},
+                },
+            }
+        )
+        with (
+            mock.patch.object(mapper, "_extract_compact_club_benchmarks_fast", return_value={20: bytearray(compact_rec_20), 21: bytearray(compact_rec_21)}),
+            mock.patch.object(mapper, "_extract_open_manager_vacancies", return_value=[]),
+            mock.patch.object(mapper, "_extract_squad_planner", return_value=[]),
+            mock.patch.object(mapper, "_extract_typed_team_training", return_value={}),
+            mock.patch.object(mapper, "_extract_club_scoped_capped", return_value=[]),
+            mock.patch.object(adapter, "extract_agreed_incoming_deals_fast", return_value=warm_deal) as mock_warm_deals,
+        ):
+            mapper.step_3_3_secondary_ops(fast_sync=False)
+        self.assertTrue(mapper._STATE["defer_division_benchmarks"])
+        self.assertTrue(mapper._STATE["agreed_deals_extracted"])
+        self.assertEqual(mapper._STATE["agreed_deals"], warm_deal)
+        mock_warm_deals.assert_called_once()
+
+        # Scenario A: deferred compact benchmarks + upcoming fixture -> 1 cold game_db borrow,
+        # 1 combined iter_division_players_fast call, 0 save.clubs(), 0 save.players(), 0 leaked cache keys.
+        save_a, counts_a, cache_a, iter_fast_a = _make_instrumented_save(players_by_club)
+        mapper._STATE.update(
+            {
+                "save": save_a,
+                "game_db_cm": None,
+                "club_uid": 20,
+                "club_name": "Club 20",
+                "club_division_id": 50,
+                "game_date": date(2026, 11, 1),
+                "fast_sync": False,
+                "import_scope": "club_and_division",
+                "defer_division_benchmarks": True,
+                "compact_club_benchmarks": {
+                    20: bytearray(compact_rec_20),
+                    21: bytearray(compact_rec_21),
+                },
+                "agreed_deals_extracted": True,
+                "agreed_deals": warm_deal,
+                "club_meta_by_uid": {
+                    20: {"name": "Club 20", "reputation": 6000},
+                    21: {"name": "Club 21", "reputation": 5800},
+                },
+                "competition_rules": {},
+                "comp_name_by_id": {50: "Eredivisie"},
+                "played_matches": [],
+                "upcoming_fixtures": [{"opponentClubUid": 21, "opponent": "Club 21"}],
+            }
+        )
+        with (
+            mock.patch.object(mapper, "_extract_club_league_table_and_rules_fast", return_value=(fake_lt, fake_row_20, {})),
+            mock.patch.object(adapter, "iter_division_players_fast", side_effect=iter_fast_a),
+            mock.patch.object(adapter, "extract_agreed_incoming_deals_fast", side_effect=AssertionError("agreed deals should not rerun in Stage 4")),
+        ):
+            mapper.step_league_table()
+
+        self.assertEqual(counts_a["cold_decompressions"], 1)
+        self.assertEqual(counts_a["iter_fast_calls"], 1)
+        self.assertEqual(counts_a["clubs_calls"], 0)
+        self.assertEqual(counts_a["players_calls"], 0)
+        self.assertNotIn("player_records", cache_a)
+        self.assertNotIn("name_pools", cache_a)
+        self.assertIsNotNone(mapper._STATE["division_benchmarks"])
+        self.assertIsNotNone(mapper._STATE["next_opponent_scout"])
+        self.assertEqual(mapper._STATE["agreed_deals"], warm_deal)
+        self.assertEqual(len(mapper._STATE["next_opponent_scout"]["absences"]), 1)
+
+        # Scenario B: deferred compact benchmarks + empty upcoming_fixtures -> <= 1 decompression, 0 leaked keys.
+        save_b, counts_b, cache_b, iter_fast_b = _make_instrumented_save(players_by_club)
+        mapper._STATE.update(
+            {
+                "save": save_b,
+                "defer_division_benchmarks": True,
+                "compact_club_benchmarks": {
+                    20: bytearray(compact_rec_20),
+                    21: bytearray(compact_rec_21),
+                },
+                "agreed_deals_extracted": True,
+                "upcoming_fixtures": [],
+            }
+        )
+        with (
+            mock.patch.object(mapper, "_extract_club_league_table_and_rules_fast", return_value=(fake_lt, fake_row_20, {})),
+            mock.patch.object(adapter, "iter_division_players_fast", side_effect=iter_fast_b),
+        ):
+            mapper.step_league_table()
+
+        self.assertLessEqual(counts_b["cold_decompressions"], 1)
+        self.assertEqual(counts_b["clubs_calls"], 0)
+        self.assertEqual(counts_b["players_calls"], 0)
+        self.assertNotIn("player_records", cache_b)
+        self.assertNotIn("name_pools", cache_b)
+        self.assertIsNone(mapper._STATE["next_opponent_scout"])
+
+        # Scenario C: no deferred benchmarks + upcoming fixture -> 1 shared game_db decompression, 0 leaked keys.
+        save_c, counts_c, cache_c, iter_fast_c = _make_instrumented_save(players_by_club)
+        mapper._STATE.update(
+            {
+                "save": save_c,
+                "defer_division_benchmarks": False,
+                "compact_club_benchmarks": None,
+                "upcoming_fixtures": [{"opponentClubUid": 21, "opponent": "Club 21"}],
+            }
+        )
+        with (
+            mock.patch.object(mapper, "_extract_club_league_table_and_rules_fast", return_value=(fake_lt, fake_row_20, {})),
+            mock.patch.object(adapter, "iter_division_players_fast", side_effect=iter_fast_c),
+        ):
+            mapper.step_league_table()
+
+        self.assertEqual(counts_c["cold_decompressions"], 1)
+        self.assertEqual(counts_c["iter_fast_calls"], 1)
+        self.assertNotIn("player_records", cache_c)
+        self.assertNotIn("name_pools", cache_c)
+        self.assertIsNotNone(mapper._STATE["next_opponent_scout"])
+
+        # Fast Sync: 0 game_db decompressions in Stage 4
+        save_fast, counts_fast, _cache_fast, _ = _make_instrumented_save(players_by_club)
+        mapper._STATE.update(
+            {
+                "save": save_fast,
+                "fast_sync": True,
+                "defer_division_benchmarks": True,
+                "upcoming_fixtures": [{"opponentClubUid": 21, "opponent": "Club 21"}],
+            }
+        )
+        with mock.patch.object(mapper, "_extract_club_league_table_and_rules_fast", return_value=(fake_lt, fake_row_20, {})):
+            mapper.step_league_table()
+        self.assertEqual(counts_fast["cold_decompressions"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

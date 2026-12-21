@@ -17,7 +17,7 @@ Machine-readable companion: [`docs/app-map.json`](./app-map.json) — verified a
 | Workspace-local overlays | **9** | Mounted inside feature workspaces |
 | Express API endpoints | **14** | `server/routes/fm27Routes.ts` (7) + `server/routes/fmDecodeRoutes.ts` (7) |
 
-Runtime pins at verification (`3bab0b5e`, 21 December 2026): `fmsave==0.21.0`, Pyodide `314.0.8`, FM27 Patch `27.2.1`, cache-buster `?v=92`.
+Runtime pins at verification (`3bab0b5e`, 21 December 2026): `fmsave==0.21.0`, Pyodide `314.0.8`, FM27 Patch `27.2.1`, cache-buster `?v=93`.
 
 ---
 
@@ -29,7 +29,7 @@ Runtime pins at verification (`3bab0b5e`, 21 December 2026): `fmsave==0.21.0`, P
 | Primary app shell | `src/CommandHubApp.tsx` | Full React 19 shell owning campaign state, URL/history navigation, persistence, overlays, and workspace wiring. |
 | Read-only share viewer | `src/components/SharedReportView.tsx` | Standalone viewer for `?share=` club, tactics, and shortlist summary links. |
 | Express 5 server | `server.ts` | Mounts `/api` routers, Helmet CSP, pre-body `HUB_ACCESS_TOKEN` gate, JSON `/api` 404 guards, and Vite dev / `dist/` SPA fallback. |
-| Pyodide Web Worker | `public/fm-save-worker.js` | Browser worker running Pyodide `314.0.8` with native Zstd and `WORKERFS` zero-copy `.fm` save decoding (`?v=92`). |
+| Pyodide Web Worker | `public/fm-save-worker.js` | Browser worker running Pyodide `314.0.8` with native Zstd and `WORKERFS` zero-copy `.fm` save decoding (`?v=93`). |
 
 ---
 
@@ -101,7 +101,7 @@ Runtime pins at verification (`3bab0b5e`, 21 December 2026): `fmsave==0.21.0`, P
 
 ## 5. Data Sources & Decoding Pipeline
 
-- **On-device Pyodide (default on desktop & mobile):** `src/services/fmSaveReader.ts` spawns `public/fm-save-worker.js?v=92` (Pyodide `314.0.8`, `fmsave==0.21.0`, zero-copy `WORKERFS`) executing `public/fm-save-mapper.py`, `public/fm_fmsave_adapter.py`, and `public/fm_layout_patcher.py`.
+- **On-device Pyodide (default on desktop & mobile):** `src/services/fmSaveReader.ts` spawns `public/fm-save-worker.js?v=93` (Pyodide `314.0.8`, `fmsave==0.21.0`, zero-copy `WORKERFS`) executing `public/fm-save-mapper.py`, `public/fm_fmsave_adapter.py`, and `public/fm_layout_patcher.py`.
 - **Opt-in server decode backup:** Chunked upload (2 MB client slices, 8 MB request cap, 1 GB total cap) via `/api/fm27/decode-save/*` with single-job `503` guard and `507` OOM fallback back to Pyodide.
 - **Local persistence:** `localStorage` + IndexedDB (`fmStorage.ts`, `saveCache.ts`, `saveCacheDb.ts`) with per-club chat (`chatStorage.ts`) and isolated user plans (`transferPlan.ts`, `contractPlan.ts`). Zero raw numeric CA/PA values are emitted or persisted.
 

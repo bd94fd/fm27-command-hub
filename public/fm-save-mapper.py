@@ -21,6 +21,7 @@ inside a browser Web Worker or via CLI.
 
 from __future__ import annotations
 
+import contextlib
 import gc
 import inspect
 import json
@@ -53,7 +54,7 @@ try:
 except (ImportError, AttributeError):
     _fmsave_adapter = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=92"
+MAPPER_CACHE_BUSTER = "?v=93"
 NEXT_OPPONENT_SCOUT_BUDGET_SEC = 2.5
 JOB_MARKET_BUDGET_SEC = 5.0
 STAFF_MARKET_SCAN_BUDGET_SEC = 4.0 if sys.platform != "emscripten" else 3.0
@@ -343,6 +344,8 @@ _STATE: dict[str, Any] = {
     "first_team_id": None,
     "club_team_ids": set(),
     "club_name_by_team_id": {},
+    "club_meta_by_uid": {},
+    "agreed_deals_extracted": False,
     "prefetched_sponsorships": None,
     "prefetched_match_summaries": None,
     "prefetched_stage_index": None,
@@ -1380,6 +1383,8 @@ def step_close() -> None:
     _STATE["first_team_id"] = None
     _STATE["club_team_ids"] = set()
     _STATE["club_name_by_team_id"] = {}
+    _STATE["club_meta_by_uid"] = {}
+    _STATE["agreed_deals_extracted"] = False
     _STATE["prefetched_sponsorships"] = None
     _STATE["prefetched_match_summaries"] = None
     _STATE["prefetched_stage_index"] = None
@@ -1836,14 +1841,24 @@ def step_open(
         None,
     )
 
-    # Scan clubs() to index team_id -> club_name, capture first_team_id, club_unique_id, and resolve club reputation/division
+    # Scan clubs() to index team_id -> club_name, cache club_meta_by_uid, capture first_team_id, club_unique_id, and resolve club reputation/division
     club_name_by_team_id: dict[int, str] = {}
+    club_meta_by_uid: dict[int, dict[str, Any]] = {}
     first_team_id: int | None = None
     club_unique_id: int | None = None
     try:
         for c in save.clubs():
             cid = getattr(c, "uid", None)
-            cname = getattr(c, "name", "") or getattr(c, "short_name", "") or ""
+            cid_int = _int(cid, None)
+            cname = str(getattr(c, "name", "") or getattr(c, "short_name", "") or "").strip()
+            if cid_int is not None:
+                c_rep_val = _int(
+                    _first_attr(c, ("reputation", "world_reputation")), None
+                )
+                club_meta_by_uid[cid_int] = {
+                    "name": cname or f"Club #{cid_int}",
+                    "reputation": c_rep_val,
+                }
             c_teams = getattr(c, "teams", None) or ()
             for tm in c_teams:
                 tm_id = _int(getattr(tm, "team_id", None), None)
@@ -1886,6 +1901,7 @@ def step_open(
             club_country = nation_lookup_open[club_nation_id]
 
     _STATE["club_name_by_team_id"] = club_name_by_team_id
+    _STATE["club_meta_by_uid"] = club_meta_by_uid
     _STATE["club_unique_id"] = club_unique_id
     if first_team_id is not None:
         _STATE["first_team_id"] = first_team_id
@@ -2986,6 +3002,7 @@ def _compute_division_benchmarks(
     comp_name: str,
     scope: str,
     compact_index: dict[int, bytearray] | None = None,
+    preloaded_players: list[Any] | None = None,
 ) -> dict[str, Any] | None:
     """Pass 1 Tier-1: Compute division-relative median visible attributes & weekly wages
     grouped by GK/DEF/MID/FWD when scope is club_and_division. ZERO raw CA/PA."""
@@ -3031,7 +3048,20 @@ def _compute_division_benchmarks(
     )
     clubs_meta: dict[int, dict[str, Any]] = {}
     club_names_map: dict[int, str] = {}
-    if save is not None:
+    cached_club_meta = _STATE.get("club_meta_by_uid")
+    if isinstance(cached_club_meta, dict) and cached_club_meta:
+        for c_id, meta_entry in cached_club_meta.items():
+            if not isinstance(meta_entry, dict):
+                continue
+            c_name = str(meta_entry.get("name") or "").strip()
+            if c_name:
+                club_names_map[c_id] = c_name
+            if c_id in target_clubs:
+                clubs_meta[c_id] = {
+                    "name": c_name or f"Club #{c_id}",
+                    "reputation": meta_entry.get("reputation"),
+                }
+    elif save is not None:
         try:
             for c in save.clubs():
                 c_id = _int(getattr(c, "uid", None), None)
@@ -3074,7 +3104,11 @@ def _compute_division_benchmarks(
                     b["wages"].append(float(rec[1]))
                 for k, v in zip(js_keys, rec[2:]):
                     b[k].append(float(v))
-        if (
+        if preloaded_players is not None:
+            matched_division_players = [
+                p for p in preloaded_players if getattr(p, "club_uid", None) in target_clubs
+            ]
+        elif (
             _fmsave_adapter is not None
             and save is not None
             and (time.monotonic() - t0) < DIVISION_BENCHMARK_BUDGET_SEC
@@ -3090,6 +3124,8 @@ def _compute_division_benchmarks(
                 matched_division_players = fast_div_players
     else:
         def _iter_division_players() -> Any:
+            if preloaded_players is not None:
+                return preloaded_players
             if _fmsave_adapter is not None:
                 fast_players = _fmsave_adapter.iter_division_players_fast(
                     save,
@@ -3141,7 +3177,12 @@ def _compute_division_benchmarks(
             pos_group_fn=_pos_group_for_benchmark,
         )
 
-    if _fmsave_adapter is not None and club_uid is not None and save is not None:
+    if (
+        not _STATE.get("agreed_deals_extracted")
+        and _fmsave_adapter is not None
+        and club_uid is not None
+        and save is not None
+    ):
         has_context = getattr(save, "_context", None) is not None
         fast_deals_fn = getattr(_fmsave_adapter, "extract_agreed_incoming_deals_fast", None)
         decoded_deals: list[dict[str, Any]] | None = None
@@ -4674,6 +4715,22 @@ def _classify_job_realism_tier(rep_delta: int | None) -> str | None:
     return "Rebuilding"
 
 
+def _score_vacancy_player_visible_attrs(p: Any) -> float | None:
+    """Average visible 1-20 outfield attributes for a player (strictly zero raw CA/PA)."""
+    p_attrs = getattr(p, "attributes", None)
+    vals: list[float] = []
+    for _grp_name, py_keys in _OPPONENT_OUTFIELD_ATTR_GROUPS:
+        for py_key in py_keys:
+            raw_v = (
+                _first_attr(p_attrs, (py_key,))
+                if p_attrs is not None
+                else _first_attr(p, (py_key,))
+            )
+            if raw_v is not None:
+                vals.append(float(_clamp_attr(raw_v, 10)))
+    return (sum(vals) / len(vals)) if vals else None
+
+
 def _extract_open_manager_vacancies(
     save: Any,
     club_uid: int | None,
@@ -4747,104 +4804,135 @@ def _extract_open_manager_vacancies(
 
     candidate_club_uids = set(latest_by_club.keys())
 
-    # 2. Exclude clubs that already employ a first-team manager in save.staff()
-    filled_club_uids: set[int] = set()
-    staff_fn = getattr(save, "staff", None) or getattr(save, "non_players", None)
-    if callable(staff_fn) and (time.monotonic() - t0) < time_budget_s * 0.65:
-        try:
-            for idx, st in enumerate(staff_fn() or ()):
-                if (idx & 255) == 0 and (time.monotonic() - t0) >= time_budget_s * 0.65:
-                    break
-                st_cuid = _int(getattr(st, "club_uid", None), None)
-                if st_cuid not in candidate_club_uids:
-                    continue
-                st_slot = _int(getattr(st, "team_slot", None), None)
-                if st_slot is not None and st_slot != 0:
-                    continue
-                st_role_code = _extract_vacancy_role_code(st)
-                st_role_lbl = (_label(getattr(st, "role", None) or getattr(st, "job", None)) or "").strip().lower()
-                if st_role_code == 16 or st_role_lbl in ("manager", "head coach", "first team manager"):
-                    filled_club_uids.add(st_cuid)
-                    if len(filled_club_uids) == len(candidate_club_uids):
+    # Scoped fast path: read only candidate clubs' staff, reputations, finances, and up to 25
+    # players per open club inside one GAME_DB_SECTION borrow instead of scanning 4 global tables.
+    fast_enrichment: dict[str, Any] | None = None
+    if _fmsave_adapter is not None:
+        fast_fn = getattr(
+            _fmsave_adapter, "extract_open_manager_vacancy_enrichment_fast", None
+        )
+        if callable(fast_fn):
+            fast_enrichment = fast_fn(
+                save,
+                candidate_club_uids,
+                time_budget_s=time_budget_s,
+                started_at=t0,
+                record_fallback=_record_fast_fallback,
+            )
+
+    if isinstance(fast_enrichment, dict):
+        filled_club_uids = set(fast_enrichment.get("filled_club_uids") or ())
+        open_club_uids = candidate_club_uids - filled_club_uids
+        if not open_club_uids:
+            return []
+        club_rep_by_uid = dict(fast_enrichment.get("club_rep_by_uid") or {})
+        finances_by_uid = dict(fast_enrichment.get("finances_by_uid") or {})
+        open_club_players = fast_enrichment.get("open_club_players") or {}
+        squad_attr_scores = {uid: [] for uid in open_club_uids}
+        for c_uid in open_club_uids:
+            for p in (open_club_players.get(c_uid) or ())[:25]:
+                score = _score_vacancy_player_visible_attrs(p)
+                if score is not None:
+                    squad_attr_scores[c_uid].append(score)
+    else:
+        # 2. Exclude clubs that already employ a first-team manager in save.staff()
+        filled_club_uids = set()
+        staff_fn = getattr(save, "staff", None) or getattr(save, "non_players", None)
+        if callable(staff_fn) and (time.monotonic() - t0) < time_budget_s * 0.65:
+            try:
+                for idx, st in enumerate(staff_fn() or ()):
+                    if (idx & 255) == 0 and (time.monotonic() - t0) >= time_budget_s * 0.65:
                         break
-        except Exception as exc:
-            _record_warning(f"job_vacancies_staff_check: {type(exc).__name__}")
+                    st_cuid = _int(getattr(st, "club_uid", None), None)
+                    if st_cuid not in candidate_club_uids:
+                        continue
+                    st_slot = _int(getattr(st, "team_slot", None), None)
+                    if st_slot is not None and st_slot != 0:
+                        continue
+                    st_role_code = _extract_vacancy_role_code(st)
+                    st_role_lbl = (
+                        _label(getattr(st, "role", None) or getattr(st, "job", None)) or ""
+                    ).strip().lower()
+                    if st_role_code == 16 or st_role_lbl in (
+                        "manager",
+                        "head coach",
+                        "first team manager",
+                    ):
+                        filled_club_uids.add(st_cuid)
+                        if len(filled_club_uids) == len(candidate_club_uids):
+                            break
+            except Exception as exc:
+                _record_warning(f"job_vacancies_staff_check: {type(exc).__name__}")
 
-    open_club_uids = candidate_club_uids - filled_club_uids
-    if not open_club_uids:
-        return []
+        open_club_uids = candidate_club_uids - filled_club_uids
+        if not open_club_uids:
+            return []
 
-    # 3. Join club reputation from save.clubs()
-    club_rep_by_uid: dict[int, int] = {}
-    clubs_fn = getattr(save, "clubs", None)
-    if callable(clubs_fn) and (time.monotonic() - t0) < time_budget_s * 0.78:
-        try:
-            for idx, c in enumerate(clubs_fn() or ()):
-                if (idx & 255) == 0 and (time.monotonic() - t0) >= time_budget_s * 0.78:
-                    break
-                c_uid = _int(getattr(c, "uid", None), None)
-                if c_uid not in open_club_uids:
-                    continue
-                rep = _int(_first_attr(c, ("reputation", "club_reputation")), None)
-                if rep is not None and rep > 0:
-                    club_rep_by_uid[c_uid] = rep
-                if len(club_rep_by_uid) == len(open_club_uids):
-                    break
-        except Exception as exc:
-            _record_warning(f"job_vacancies_clubs: {type(exc).__name__}")
+        # 3. Join club reputation from save.clubs()
+        club_rep_by_uid = {}
+        clubs_fn = getattr(save, "clubs", None)
+        if callable(clubs_fn) and (time.monotonic() - t0) < time_budget_s * 0.78:
+            try:
+                for idx, c in enumerate(clubs_fn() or ()):
+                    if (idx & 255) == 0 and (time.monotonic() - t0) >= time_budget_s * 0.78:
+                        break
+                    c_uid = _int(getattr(c, "uid", None), None)
+                    if c_uid not in open_club_uids:
+                        continue
+                    rep = _int(_first_attr(c, ("reputation", "club_reputation")), None)
+                    if rep is not None and rep > 0:
+                        club_rep_by_uid[c_uid] = rep
+                    if len(club_rep_by_uid) == len(open_club_uids):
+                        break
+            except Exception as exc:
+                _record_warning(f"job_vacancies_clubs: {type(exc).__name__}")
 
-    # 4. Join latest finances (balance, transfer_budget_remaining, wage_budget_weekly)
-    finances_by_uid: dict[int, tuple[int | None, int | None, int | None]] = {}
-    fin_fn = getattr(save, "finances", None)
-    if callable(fin_fn) and (time.monotonic() - t0) < time_budget_s * 0.88:
-        try:
-            for idx, f in enumerate(fin_fn() or ()):
-                if (idx & 255) == 0 and (time.monotonic() - t0) >= time_budget_s * 0.88:
-                    break
-                f_cuid = _int(getattr(f, "club_uid", None), None)
-                if f_cuid not in open_club_uids:
-                    continue
-                bal = _int(_first_attr(f, ("balance", "bank_balance")), None)
-                t_bud = _int(
-                    _first_attr(f, ("transfer_budget_remaining", "transfer_budget")),
-                    None,
-                )
-                w_bud = _int(
-                    _first_attr(f, ("wage_budget_weekly", "wage_budget")),
-                    None,
-                )
-                finances_by_uid[f_cuid] = (bal, t_bud, w_bud)
-        except Exception as exc:
-            _record_warning(f"job_vacancies_finances: {type(exc).__name__}")
+        # 4. Join latest finances (balance, transfer_budget_remaining, wage_budget_weekly)
+        finances_by_uid = {}
+        fin_fn = getattr(save, "finances", None)
+        if callable(fin_fn) and (time.monotonic() - t0) < time_budget_s * 0.88:
+            try:
+                for idx, f in enumerate(fin_fn() or ()):
+                    if (idx & 255) == 0 and (time.monotonic() - t0) >= time_budget_s * 0.88:
+                        break
+                    f_cuid = _int(getattr(f, "club_uid", None), None)
+                    if f_cuid not in open_club_uids:
+                        continue
+                    bal = _int(_first_attr(f, ("balance", "bank_balance")), None)
+                    t_bud = _int(
+                        _first_attr(f, ("transfer_budget_remaining", "transfer_budget")),
+                        None,
+                    )
+                    w_bud = _int(
+                        _first_attr(f, ("wage_budget_weekly", "wage_budget")),
+                        None,
+                    )
+                    finances_by_uid[f_cuid] = (bal, t_bud, w_bud)
+            except Exception as exc:
+                _record_warning(f"job_vacancies_finances: {type(exc).__name__}")
 
-    # 5. Visible 1-20 squad strength average per open club (strictly zero raw CA/PA)
-    squad_attr_scores: dict[int, list[float]] = {uid: [] for uid in open_club_uids}
-    players_fn = getattr(save, "players", None)
-    if callable(players_fn) and (time.monotonic() - t0) < time_budget_s:
-        try:
-            for idx, p in enumerate(players_fn() or ()):
-                if (idx & 255) == 0 and (time.monotonic() - t0) >= time_budget_s:
-                    break
-                p_cuid = _int(getattr(p, "club_uid", None), None)
-                if p_cuid not in open_club_uids:
-                    continue
-                if len(squad_attr_scores[p_cuid]) >= 25:
-                    continue
-                p_attrs = getattr(p, "attributes", None)
-                vals: list[float] = []
-                for _grp_name, py_keys in _OPPONENT_OUTFIELD_ATTR_GROUPS:
-                    for py_key in py_keys:
-                        raw_v = (
-                            _first_attr(p_attrs, (py_key,))
-                            if p_attrs is not None
-                            else _first_attr(p, (py_key,))
-                        )
-                        if raw_v is not None:
-                            vals.append(float(_clamp_attr(raw_v, 10)))
-                if vals:
-                    squad_attr_scores[p_cuid].append(sum(vals) / len(vals))
-        except Exception as exc:
-            _record_warning(f"job_vacancies_squad_strength: {type(exc).__name__}")
+        # 5. Visible 1-20 squad strength average per open club (strictly zero raw CA/PA)
+        squad_attr_scores = {uid: [] for uid in open_club_uids}
+        saturated_clubs: set[int] = set()
+        players_fn = getattr(save, "players", None)
+        if callable(players_fn) and (time.monotonic() - t0) < time_budget_s:
+            try:
+                for idx, p in enumerate(players_fn() or ()):
+                    if (idx & 255) == 0 and (time.monotonic() - t0) >= time_budget_s:
+                        break
+                    p_cuid = _int(getattr(p, "club_uid", None), None)
+                    if p_cuid not in open_club_uids or p_cuid in saturated_clubs:
+                        continue
+                    score = _score_vacancy_player_visible_attrs(p)
+                    if score is not None:
+                        scores_list = squad_attr_scores[p_cuid]
+                        scores_list.append(score)
+                        if len(scores_list) >= 25:
+                            saturated_clubs.add(p_cuid)
+                            if len(saturated_clubs) == len(open_club_uids):
+                                break
+            except Exception as exc:
+                _record_warning(f"job_vacancies_squad_strength: {type(exc).__name__}")
 
     current_club_rep = _int(_STATE.get("club_reputation"), None)
     results: list[dict[str, Any]] = []
@@ -4988,7 +5076,7 @@ def _build_staff_market_candidate_dict(
             "analysing_data": _clamp_attr(_first_attr(s_attrs, ("analysing_data",)) if s_attrs else 10, 10),
         },
     }
-    return deep_scrub_ca_pa(rec)
+    return rec
 
 
 def _extract_staff_market_scan(
@@ -7286,6 +7374,7 @@ def step_3_3_secondary_ops(fast_sync: bool | None = None) -> str:
         _STATE["division_benchmarks"] = None
         _STATE["defer_division_benchmarks"] = False
         _STATE["compact_club_benchmarks"] = None
+        _STATE["agreed_deals_extracted"] = False
         _record_fast_sync_skip_note()
         gc.collect()
         elapsed_ms = _record_step_timing("step_3_3_secondary_ops", t0)
@@ -7307,6 +7396,7 @@ def step_3_3_secondary_ops(fast_sync: bool | None = None) -> str:
     division_benchmarks = None
     _STATE["defer_division_benchmarks"] = False
     _STATE["compact_club_benchmarks"] = None
+    _STATE["agreed_deals_extracted"] = False
 
     if save is not None:
         prefetched_sp = _STATE.get("prefetched_sponsorships")
@@ -7353,10 +7443,55 @@ def step_3_3_secondary_ops(fast_sync: bool | None = None) -> str:
             if not div_club_uids and _STATE.get("game_db_cm") is not None:
                 # Defer division benchmarks to Stage 4 step_league_table() after span
                 # is evicted so game_db and span never overlap in RAM. Pre-extract a
-                # compact per-club benchmark index while game_db is warm to avoid a
-                # second game_db decompression in Stage 4.
+                # compact per-club benchmark index and agreed incoming deals while
+                # game_db, player_records, and name_pools are warm.
                 _STATE["defer_division_benchmarks"] = True
                 _STATE["compact_club_benchmarks"] = _extract_compact_club_benchmarks_fast(save)
+                if _fmsave_adapter is not None and club_uid is not None:
+                    cached_meta = _STATE.get("club_meta_by_uid")
+                    warm_club_names = (
+                        {
+                            c_id: str(info.get("name") or "").strip()
+                            for c_id, info in cached_meta.items()
+                            if isinstance(info, dict) and str(info.get("name") or "").strip()
+                        }
+                        if isinstance(cached_meta, dict)
+                        else {}
+                    )
+                    has_ctx = getattr(save, "_context", None) is not None
+                    fast_deals_fn = getattr(
+                        _fmsave_adapter, "extract_agreed_incoming_deals_fast", None
+                    )
+                    warm_deals: list[dict[str, Any]] | None = None
+                    if has_ctx and callable(fast_deals_fn):
+                        warm_deals = fast_deals_fn(
+                            save,
+                            club_uid,
+                            _STATE.get("game_date"),
+                            club_names=warm_club_names,
+                            budget_sec=AGREED_DEALS_BUDGET_SEC,
+                            record_fallback=_record_fast_fallback,
+                        )
+                    elif not has_ctx:
+                        players_fn = getattr(save, "players", None)
+                        if callable(players_fn):
+                            try:
+                                all_players_stream = players_fn()
+                            except Exception as exc:
+                                _record_fast_fallback("agreed_incoming_deals", exc)
+                                all_players_stream = None
+                            if all_players_stream is not None:
+                                warm_deals = _fmsave_adapter.extract_agreed_incoming_deals(
+                                    all_players_stream,
+                                    club_uid,
+                                    _STATE.get("game_date"),
+                                    club_names=warm_club_names,
+                                    budget_sec=AGREED_DEALS_BUDGET_SEC,
+                                    record_fallback=_record_fast_fallback,
+                                )
+                    if warm_deals:
+                        _STATE["agreed_deals"] = warm_deals
+                    _STATE["agreed_deals_extracted"] = True
             else:
                 comp_name_for_bench = (
                     (comp_map.get(club_div_id) if club_div_id else None)
@@ -8967,6 +9102,7 @@ def _extract_next_opponent_scout(
     last5_results: list[dict[str, Any]] | None = None,
     budget_sec: float = NEXT_OPPONENT_SCOUT_BUDGET_SEC,
     fast_sync: bool = False,
+    preloaded_players: list[Any] | None = None,
 ) -> dict[str, Any] | None:
     """Full Sync only: extract bounded nextOpponentScout block (last 5 results, active
     injuries/suspensions, and visible 1-20 outfield attribute group averages) with ZERO raw CA/PA."""
@@ -8980,6 +9116,8 @@ def _extract_next_opponent_scout(
     opp_player_meta: dict[int, tuple[str, str]] = {}
 
     def _iter_opp_players() -> Any:
+        if preloaded_players is not None:
+            return preloaded_players
         if _fmsave_adapter is not None:
             fast_players = _fmsave_adapter.iter_division_players_fast(
                 save,
@@ -10024,53 +10162,49 @@ def step_league_table() -> str:
     else:
         gc.collect()
 
-    evicted_player_phase = False
     compact_benchmarks = _STATE.pop("compact_club_benchmarks", None)
-    if _STATE.get("defer_division_benchmarks"):
+    defer_bench = bool(_STATE.get("defer_division_benchmarks"))
+    if defer_bench:
         _STATE["defer_division_benchmarks"] = False
-        if not _STATE.get("fast_sync", False) and save is not None:
-            div_club_uids: set[int] = set()
-            lt_comp_name: str | None = None
-            if isinstance(league_standing, dict):
-                raw_comp = league_standing.get("competitionName")
-                if isinstance(raw_comp, str) and raw_comp.strip():
-                    lt_comp_name = raw_comp.strip()
-                for r in league_standing.get("rows") or []:
-                    r_cid = _int(r.get("clubUid") if isinstance(r, dict) else None, None)
-                    if r_cid is not None and r_cid > 0:
-                        div_club_uids.add(r_cid)
-            club_div_id = _STATE.get("club_division_id")
-            competition_rules = _STATE.get("competition_rules") or {}
-            comp_name_for_bench = (
-                lt_comp_name
-                or (comp_map.get(club_div_id) if club_div_id else None)
-                or competition_rules.get("competitionName")
-                or "Domestic Division"
-            )
-            if isinstance(compact_benchmarks, dict):
-                _STATE["_agreed_deals_opened_game_db"] = False
-                _STATE["division_benchmarks"] = _compute_division_benchmarks(
-                    save,
-                    club_uid,
-                    div_club_uids,
-                    comp_name_for_bench,
-                    _STATE.get("import_scope", "managed_club_only"),
-                    compact_index=compact_benchmarks,
-                )
-                if _STATE.pop("_agreed_deals_opened_game_db", False):
-                    evicted_player_phase = True
-            else:
-                _STATE["division_benchmarks"] = _compute_division_benchmarks(
-                    save,
-                    club_uid,
-                    div_club_uids,
-                    comp_name_for_bench,
-                    _STATE.get("import_scope", "managed_club_only"),
-                )
-                evicted_player_phase = True
-    compact_benchmarks = None
+    use_fast_sync = bool(_STATE.get("fast_sync", False))
+    import_scope = _STATE.get("import_scope", "managed_club_only")
 
-    if not _STATE.get("fast_sync", False) and save is not None and _STATE.get("upcoming_fixtures"):
+    div_club_uids: set[int] = set()
+    comp_name_for_bench = "Domestic Division"
+    need_div_bench = False
+    target_bench_clubs: set[int] = set()
+    if (
+        defer_bench
+        and not use_fast_sync
+        and save is not None
+        and import_scope in ("club_and_division", "full_division", "full_league")
+    ):
+        lt_comp_name: str | None = None
+        if isinstance(league_standing, dict):
+            raw_comp = league_standing.get("competitionName")
+            if isinstance(raw_comp, str) and raw_comp.strip():
+                lt_comp_name = raw_comp.strip()
+            for r in league_standing.get("rows") or []:
+                r_cid = _int(r.get("clubUid") if isinstance(r, dict) else None, None)
+                if r_cid is not None and r_cid > 0:
+                    div_club_uids.add(r_cid)
+        club_div_id = _STATE.get("club_division_id")
+        competition_rules = _STATE.get("competition_rules") or {}
+        comp_name_for_bench = (
+            lt_comp_name
+            or (comp_map.get(club_div_id) if club_div_id else None)
+            or competition_rules.get("competitionName")
+            or "Domestic Division"
+        )
+        target_bench_clubs = set(div_club_uids)
+        if club_uid is not None:
+            target_bench_clubs.add(club_uid)
+        need_div_bench = bool(target_bench_clubs)
+
+    opp_uid: int | None = None
+    opp_name = "Opponent"
+    need_opp_scout = False
+    if not use_fast_sync and save is not None and _STATE.get("upcoming_fixtures"):
         first_upcoming = _STATE["upcoming_fixtures"][0]
         opp_uid = _int(first_upcoming.get("opponentClubUid"), None)
         opp_name = str(first_upcoming.get("opponent") or "Opponent")
@@ -10080,23 +10214,97 @@ def step_league_table() -> str:
                 if isinstance(r, dict) and str(r.get("clubName") or "").strip().lower() == opp_lower:
                     opp_uid = _int(r.get("clubUid"), None)
                     break
-        if opp_uid is not None:
-            _STATE["next_opponent_scout"] = _extract_next_opponent_scout(
-                save,
-                opp_uid,
-                opp_name,
-                _STATE.get("game_date"),
-                last5_results=_STATE.get("next_opponent_last5"),
-                budget_sec=NEXT_OPPONENT_SCOUT_BUDGET_SEC,
-                fast_sync=False,
-            )
-            _mark_section_dirty("next_opponent_scout")
-            evicted_player_phase = True
-    else:
+        need_opp_scout = opp_uid is not None
+
+    if not need_opp_scout:
         _STATE["next_opponent_scout"] = None
 
-    if evicted_player_phase and save is not None:
-        _evict_finished_player_phase_cache(save)
+    if (need_div_bench or need_opp_scout) and save is not None:
+        stage4_game_db_cm: Any = contextlib.nullcontext()
+        opened_stage4_game_db = False
+        ctx = getattr(save, "_context", None)
+        section_fn = getattr(ctx, "section", None) if ctx is not None else None
+        if callable(section_fn) and getattr(ctx, "info", None) is not None:
+            try:
+                stage4_game_db_cm = section_fn("game_db")
+                opened_stage4_game_db = True
+            except (AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError):
+                stage4_game_db_cm = contextlib.nullcontext()
+
+        _STATE["_agreed_deals_opened_game_db"] = False
+        try:
+            with stage4_game_db_cm:
+                div_preloaded: list[Any] | None = None
+                opp_preloaded: list[Any] | None = None
+                if (
+                    need_div_bench
+                    and need_opp_scout
+                    and opp_uid is not None
+                    and _fmsave_adapter is not None
+                ):
+                    combined_clubs = target_bench_clubs | {opp_uid}
+                    combined_players = _fmsave_adapter.iter_division_players_fast(
+                        save,
+                        combined_clubs,
+                        budget_sec=max(
+                            DIVISION_BENCHMARK_BUDGET_SEC,
+                            NEXT_OPPONENT_SCOUT_BUDGET_SEC,
+                        ),
+                        record_fallback=_record_fast_fallback,
+                    )
+                    if combined_players is not None:
+                        div_preloaded = [
+                            p
+                            for p in combined_players
+                            if getattr(p, "club_uid", None) in target_bench_clubs
+                        ]
+                        opp_preloaded = [
+                            p
+                            for p in combined_players
+                            if getattr(p, "club_uid", None) == opp_uid
+                        ]
+
+                if need_div_bench:
+                    bench_kwargs: dict[str, Any] = {}
+                    if isinstance(compact_benchmarks, dict):
+                        bench_kwargs["compact_index"] = compact_benchmarks
+                    if div_preloaded is not None:
+                        bench_kwargs["preloaded_players"] = div_preloaded
+                    _STATE["division_benchmarks"] = _compute_division_benchmarks(
+                        save,
+                        club_uid,
+                        div_club_uids,
+                        comp_name_for_bench,
+                        import_scope,
+                        **bench_kwargs,
+                    )
+
+                if need_opp_scout and opp_uid is not None:
+                    opp_kwargs: dict[str, Any] = {
+                        "last5_results": _STATE.get("next_opponent_last5"),
+                        "budget_sec": NEXT_OPPONENT_SCOUT_BUDGET_SEC,
+                        "fast_sync": False,
+                    }
+                    if opp_preloaded is not None:
+                        opp_kwargs["preloaded_players"] = opp_preloaded
+                    _STATE["next_opponent_scout"] = _extract_next_opponent_scout(
+                        save,
+                        opp_uid,
+                        opp_name,
+                        _STATE.get("game_date"),
+                        **opp_kwargs,
+                    )
+                    _mark_section_dirty("next_opponent_scout")
+        finally:
+            agreed_opened = bool(_STATE.pop("_agreed_deals_opened_game_db", False))
+            if (
+                opened_stage4_game_db
+                or agreed_opened
+                or need_opp_scout
+                or (need_div_bench and not isinstance(compact_benchmarks, dict))
+            ):
+                _evict_finished_player_phase_cache(save)
+    compact_benchmarks = None
 
     elapsed_ms = _record_step_timing("step_5_2_league_table", t0)
     return json.dumps({

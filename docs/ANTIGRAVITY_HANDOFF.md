@@ -52,7 +52,7 @@ Before changing code in Google Antigravity (`/home/antigravity/bd94fd/fm27-comma
   `requirements-fmsave.txt`, `Dockerfile`, CI, and FM27 Patch `27.2.1`). Install
   it locally only in `/tmp/fmsave-venv` (passed via `FMSAVE_PYTHON`) so system
   `python3` remains clean for `fm27PatchDiagnostics.test.ts`.
-- The worker, mapper and hydrator share cache-buster `?v=92`. Any decoder
+- The worker, mapper and hydrator share cache-buster `?v=93`. Any decoder
   change must bump every synced reference in the same pull request, including
   `README.md`, `ARCHITECTURE.md` and `.agent/rules/fm-save-parser.md`.
 - Gemini models are `gemini-3.5-flash-lite` (Fast / Fallback) and
