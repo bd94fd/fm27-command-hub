@@ -383,25 +383,12 @@ describe('Phase 5: Live route JSON unwrapping & Deep -> Fast timeout failover', 
     assert.equal(journeyBody.headline, 'Upward trajectory');
     assert.equal(journeyBody.briefing.headline, 'Upward trajectory');
 
-    // 4. /analyze-screenshot with fenced JSON -> HTTP 200
-    nextReply =
-      '```\n{"screenDetected":"Data Hub","headlineTitle":"Shot Map","tacticalAuditSummary":"Shot map shows high-value central chances."}\n```';
-    const screenOk = await fetch(`${srv.baseUrl}/api/fm27/analyze-screenshot`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ notes: 'Inspect Data Hub' }),
-    });
-    assert.equal(screenOk.status, 200);
-    const screenBody = (await screenOk.json()) as { headlineTitle: string };
-    assert.equal(screenBody.headlineTitle, 'Shot Map');
-
-    // 5. Truncated / malformed replies return HTTP 502 JSON cleanly on all 4 endpoints
+    // 4. Truncated / malformed replies return HTTP 502 JSON cleanly on all 3 active AI endpoints
     nextReply = '{"broken": true, "truncated":';
     const badEndpoints: Array<[string, Record<string, unknown>]> = [
       ['/api/fm27/tactical-chat', { message: 'Test malformed' }],
       ['/api/fm27/match-debrief', { matchSummary: { score: '1 - 1' } }],
       ['/api/fm27/journey-report', { journeySummary: { from: 'A', to: 'B' } }],
-      ['/api/fm27/analyze-screenshot', { notes: 'Malformed test' }],
     ];
     for (const [endpoint, payload] of badEndpoints) {
       const badRes = await fetch(`${srv.baseUrl}${endpoint}`, {

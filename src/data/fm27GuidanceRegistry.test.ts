@@ -20,7 +20,6 @@ import {
   VERIFIED_FM27_PATCH_LABEL,
 } from './fm27GuidanceRegistry';
 import {
-  buildAnalyzeScreenshotSystemPrompt,
   buildJourneyReportSystemPrompt,
   buildMatchDebriefSystemPrompt,
   buildTacticalChatSystemPrompt,
@@ -199,13 +198,11 @@ test('R280: VERIFIED_FM27_PATCH matches config/fmsave-release.json and core serv
     persona: 'chief_analyst',
     reasoningMode: 'deep_high',
   });
-  const screenshotPrompt = buildAnalyzeScreenshotSystemPrompt('KVV Zelzate', 12);
   const debriefPrompt = buildMatchDebriefSystemPrompt('KVV Zelzate');
   const journeyPrompt = buildJourneyReportSystemPrompt('KVV Zelzate');
 
   for (const [name, prompt] of [
     ['tacticalChat', chatPromptWithoutPlaybook],
-    ['analyzeScreenshot', screenshotPrompt],
     ['matchDebrief', debriefPrompt],
     ['journeyReport', journeyPrompt],
   ] as const) {
@@ -272,11 +269,6 @@ test('R283: prompt builders, routes, schemas, and tactical context derive dynami
   assert.doesNotMatch(customChat, new RegExp(VERIFIED_FM27_PATCH_BASELINE.replace(/\./g, '\\.')));
 
   assert.ok(
-    buildAnalyzeScreenshotSystemPrompt('KVV Zelzate', 3, { activeBuild: '27.1.0' }).includes(
-      'Patch 27.1.0',
-    ),
-  );
-  assert.ok(
     buildMatchDebriefSystemPrompt('KVV Zelzate', { activeBuild: '27.1.0' }).includes(
       'Patch 27.1.0',
     ),
@@ -298,7 +290,6 @@ test('R283: prompt builders, routes, schemas, and tactical context derive dynami
 test('R286: analyst system prompts and secondary prompt builders use neutral active-playbook wording with zero hardcoded Bobby Dean / Playbook v2.0 rules', () => {
   const prompts = [
     ['tacticalChat', buildTacticalChatSystemPrompt({ targetClub: 'KVV Zelzate' })],
-    ['analyzeScreenshot', buildAnalyzeScreenshotSystemPrompt('KVV Zelzate', 7)],
     ['matchDebrief', buildMatchDebriefSystemPrompt('KVV Zelzate')],
   ] as const;
 

@@ -13,7 +13,6 @@ import {
   isTransientOverloadError,
 } from '../geminiService.ts';
 import {
-  buildAnalyzeScreenshotSystemPrompt,
   buildJourneyReportSystemPrompt,
   buildMatchDebriefSystemPrompt,
   buildTacticalChatSystemPrompt,
@@ -23,7 +22,6 @@ import {
   validateReasoningMode,
 } from '../prompts.ts';
 import {
-  ANALYZE_SCREENSHOT_SCHEMA,
   buildJourneyReportSchema,
   buildMatchDebriefSchema,
   buildTacticalChatSchema,
@@ -392,151 +390,6 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
     res.setHeader('Cache-Control', 'no-store');
     return res.status(200).json(getUsageSummary());
   });
-
-  router.post(
-    '/fm27/analyze-screenshot',
-    preBodyGuard,
-    imageJsonParser,
-    requireJsonObjectBody,
-    payloadGuard,
-    async (req, res) => {
-      try {
-        const body = req.body as Record<string, unknown>;
-        const invalidStringField = findInvalidOptionalStringField(body, [
-          'imageBase64',
-          'mimeType',
-          'notes',
-          'clubName',
-        ]);
-        if (invalidStringField) {
-          return res.status(400).json({ error: `Field "${invalidStringField}" must be a string.` });
-        }
-        if (!isOptionalFiniteNumber(body.nextEventNumber)) {
-          return res
-            .status(400)
-            .json({ error: 'Field "nextEventNumber" must be a finite number.' });
-        }
-
-        const {
-          imageBase64,
-          mimeType,
-          notes,
-          nextEventNumber,
-          clubName,
-          activeBuild,
-          currencySymbol,
-        } = body as {
-          imageBase64?: string;
-          mimeType?: string;
-          notes?: string;
-          nextEventNumber?: number;
-          clubName?: string;
-          activeBuild?: unknown;
-          currencySymbol?: unknown;
-        };
-
-        if (!gemini.hasApiKey()) {
-          logFailure(req, res, 'GEMINI_API_KEY is missing.', 500);
-          return res.status(500).json(AI_KEY_MISSING_RESPONSE);
-        }
-
-        const eventNum = nextEventNumber || 1;
-        const trimmedClubName = clubName?.trim();
-        const targetClub =
-          trimmedClubName && trimmedClubName !== '--' ? trimmedClubName : 'the managed club';
-        const explicitCurrencySymbol = parseOptionalCurrencySymbol(currencySymbol);
-        const systemPrompt = buildAnalyzeScreenshotSystemPrompt(targetClub, eventNum, {
-          activeBuild: sanitizeOptionalBuildField(activeBuild),
-          currencySymbol: explicitCurrencySymbol,
-        });
-
-        const parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> =
-          [];
-
-        if (imageBase64 && mimeType) {
-          const normalizedImageData = stripBase64DataUriPrefix(imageBase64);
-          if (normalizedImageData) {
-            parts.push({
-              inlineData: {
-                mimeType,
-                data: normalizedImageData,
-              },
-            });
-          }
-        }
-
-        parts.push({
-          text: `Analyze this FM27 screen / match update for ${targetClub} (Event #${eventNum}). User notes: "${notes || 'Extract match statistics, xG, ratings, and a plain-English tactical audit.'}"`,
-        });
-
-        if (rejectIfPromptOverBudget(res, { parts })) {
-          return;
-        }
-
-        const requestAbort = createRequestAbortController(res);
-        let response;
-        try {
-          response = await gemini.generateContent(
-            {
-              contents: { parts },
-              config: {
-                systemInstruction: systemPrompt,
-                responseMimeType: 'application/json',
-                responseSchema: ANALYZE_SCREENSHOT_SCHEMA,
-              },
-            },
-            {
-              reasoningMode: 'deep_high',
-              abortSignal: requestAbort.signal,
-              trace: {
-                route: '/api/fm27/analyze-screenshot',
-                traceId: res.locals.requestId as string | undefined,
-              },
-            },
-          );
-        } finally {
-          requestAbort.cleanup();
-        }
-        if (requestAbort.signal.aborted || res.writableEnded || res.headersSent) {
-          return;
-        }
-
-        const extracted = extractStructuredJsonObject(response.text ?? '');
-        if (!extracted.ok) {
-          logFailure(req, res, 'The Tactical Analyst returned malformed JSON.', 502);
-          return res.status(502).json({
-            error: 'The Tactical Analyst returned malformed JSON. Please retry.',
-          });
-        }
-        const payload = extracted.value as Record<string, unknown>;
-        const contractCheck = validateAiRouteResponseContract('analyze-screenshot', payload);
-        if (!contractCheck.ok) {
-          logFailure(req, res, contractCheck.error, 502);
-          return res.status(502).json({ error: contractCheck.error });
-        }
-        payload.sourceCitations = mergeAnalystCitations(
-          payload.sourceCitations,
-          collectCitationProseText(payload, [
-            'tacticalAuditSummary',
-            'executiveBullets',
-            'recommendedClicks',
-            'defensiveWatchpoints',
-            'headlineTitle',
-            'outcomeMetric',
-            'analysisMarkdown',
-          ]),
-        );
-        attachServerAccuracyWarnings(payload, {
-          route: '/api/fm27/analyze-screenshot',
-          requestId: res.locals.requestId as string | undefined,
-          expectedCurrencySymbol: explicitCurrencySymbol,
-        });
-        return res.json(payload);
-      } catch (error: unknown) {
-        return respondFailure(req, res, error);
-      }
-    },
-  );
 
   router.post(
     '/fm27/tactical-chat',

@@ -16,7 +16,7 @@
       "overlays": 23,
       "globalOverlays": 14,
       "workspaceLocalOverlays": 9,
-      "apiEndpoints": 15
+      "apiEndpoints": 14
     }
   },
   "entryPoints": [
@@ -510,13 +510,6 @@
       "source": "server/routes/fm27Routes.ts",
       "auth": "hub-token-if-configured",
       "description": "Returns aggregated usage signal counts with Cache-Control: no-store."
-    },
-    {
-      "method": "POST",
-      "path": "/api/fm27/analyze-screenshot",
-      "source": "server/routes/fm27Routes.ts",
-      "auth": "hub-token-if-configured",
-      "description": "Analyzes an uploaded FM27 match or tactical screenshot via Gemini with schema validation."
     },
     {
       "method": "POST",

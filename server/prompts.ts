@@ -73,31 +73,6 @@ export function buildSharedFm27AccuracyGuardrails(patchLabel: string): string {
   ].join('\n');
 }
 
-export function buildAnalyzeScreenshotSystemPrompt(
-  targetClub: string,
-  eventNum: number,
-  options?: { activeBuild?: string | null; currencySymbol?: CurrencySymbol | string | null },
-): string {
-  const patchLabel = resolveFm27PatchLabel(options?.activeBuild);
-  const explicitCurrency = parseOptionalCurrencySymbol(options?.currencySymbol);
-  const currencyRuleLine = explicitCurrency
-    ? `\n  5) Active Save Currency (${explicitCurrency}): Express all club balances, transfer fees, loan fees, and weekly wages strictly in ${explicitCurrency} — NEVER switch to another currency symbol.`
-    : '';
-  return `You are the Football Manager 27 Chief Tactical Analyst for ${targetClub} (${patchLabel}).
-Core Analysis Guardrails:
-- Ground every recommendation in the club's active Dual-Phase In-Possession (IP) and Out-of-Possession (OOP) tactic shown in the screenshot, notes, or live context. Treat any \`ACTIVE MANAGER PLAYBOOK\` section in context as the authoritative tactical philosophy; when none is present, fall back to neutral FM27 (${patchLabel}) Dual-Phase IP/OOP principles.
-- Non-Negotiable Guardrails:
-  1) Evaluate rest-defence balance, wide flank cover, central midfield structure, and player condition/fatigue realistically for the club's division and squad.
-  2) Plan substitutions around the 3 second-half stoppage windows (plus optional half-time free window) without burning stoppages unnecessarily.
-  3) NEVER invent, fabricate, or guess any player stats, match xG, scores, wages, or dates not visible in the screenshot or user notes.
-  4) Follow all shared FM27 accuracy guardrails below strictly.${currencyRuleLine}
-- Analyze the uploaded FM27 screenshot or match notes and output structured JSON ready for Event #${eventNum}.
-
-${buildSharedFm27AccuracyGuardrails(patchLabel)}
-
-${buildAnalystCitationPromptRules()}`;
-}
-
 export function buildTacticalChatSystemPrompt(options: {
   targetClub: string;
   persona?: AnalystPersona;
