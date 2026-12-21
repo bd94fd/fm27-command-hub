@@ -1,7 +1,6 @@
 import { feedback } from '../utils/feedbackBus';
 import React, {
   Suspense,
-  lazy,
   useCallback,
   useState,
   useMemo,
@@ -9,6 +8,7 @@ import React, {
   useEffect,
   useRef,
 } from 'react';
+import { createRetryableLazy } from '../utils/lazyModuleCache';
 import { BarChart3, Calendar, GitCompare, Table2, TrendingUp, Users } from 'lucide-react';
 import { useInnerTabSwipe } from '../hooks/useMobileSwipeNav';
 import { useInlineConfirm } from '../hooks/useInlineConfirm';
@@ -93,22 +93,22 @@ import { SelectionCompareDock } from './recruitment/SelectionCompareDock';
 import { SquadSubViewSkeleton } from './WorkspaceSkeletons';
 import { WorkspaceViewShell } from './shell/WorkspaceViewShell';
 
-const SquadAnalyticsView = lazy(() =>
+const SquadAnalyticsView = createRetryableLazy(() =>
   import('./squad/SquadAnalyticsView').then((m) => ({
     default: m.SquadAnalyticsView,
   })),
 );
-const SquadCompareView = lazy(() =>
+const SquadCompareView = createRetryableLazy(() =>
   import('./squad/SquadCompareView').then((m) => ({
     default: m.SquadCompareView,
   })),
 );
-const SquadTrainingView = lazy(() =>
+const SquadTrainingView = createRetryableLazy(() =>
   import('./squad/SquadTrainingView').then((m) => ({
     default: m.SquadTrainingView,
   })),
 );
-const SquadProgressionView = lazy(() =>
+const SquadProgressionView = createRetryableLazy(() =>
   import('./squad/SquadProgressionView').then((m) => ({
     default: m.SquadProgressionView,
   })),

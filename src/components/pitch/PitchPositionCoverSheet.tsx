@@ -8,7 +8,8 @@
  * Swap into XI.
  */
 
-import React, { lazy, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
+import { createRetryableLazy } from '../../utils/lazyModuleCache';
 import { ArrowLeftRight, ExternalLink, GitCompare, Shield, UserPlus } from 'lucide-react';
 import type { PlayerRecord } from '../../types/fm27';
 import type { RecruitmentTarget } from '../../types/fmSave';
@@ -22,7 +23,7 @@ import { StatusBadge } from '../ui/StatusBadge';
 import { SectionHeading } from '../ui/SectionHeading';
 import type { SemanticTone } from '../../design/statusTokens';
 
-const QuickCompareSheet = lazy(() =>
+const QuickCompareSheet = createRetryableLazy(() =>
   import('../mobile/QuickCompareSheet').then((m) => ({ default: m.QuickCompareSheet })),
 );
 

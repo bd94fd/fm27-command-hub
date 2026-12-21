@@ -9,18 +9,18 @@ import {
   Fragment,
   type ReactNode,
   Suspense,
-  lazy,
   useId,
   useRef,
 } from 'react';
 import { useModalDialog } from '../hooks/useModalDialog';
 import type { ErrorReport } from '../utils/errorReport';
 import { trapTabKey } from '../utils/focusTrap';
+import { createRetryableLazy } from '../utils/lazyModuleCache';
 
 const noop = () => {};
 
 const defaultLoadErrorFallback = () => import('./AppErrorBoundaryFallback');
-const LazyAppErrorBoundaryFallback = lazy(defaultLoadErrorFallback);
+const LazyAppErrorBoundaryFallback = createRetryableLazy(defaultLoadErrorFallback);
 
 export interface AppErrorBoundaryProps {
   children: ReactNode;

@@ -1,4 +1,5 @@
-import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { createRetryableLazy } from '../utils/lazyModuleCache';
 import {
   Check,
   ChevronDown,
@@ -74,7 +75,7 @@ import { trapTabKey } from '../utils/focusTrap';
 import { copyTextToClipboard, downloadTextFile } from '../utils/reportDelivery';
 import { PLAYER_COPY } from '../utils/playerCopyCatalog';
 
-const CalibrationGovernanceTab = lazy(() =>
+const CalibrationGovernanceTab = createRetryableLazy(() =>
   import('./calibration/CalibrationGovernanceTab').then((m) => ({
     default: m.CalibrationGovernanceTab,
   })),

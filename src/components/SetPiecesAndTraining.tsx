@@ -1,4 +1,5 @@
-import React, { lazy, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
+import { createRetryableLazy } from '../utils/lazyModuleCache';
 import { Crosshair, Download, Shield, Upload } from 'lucide-react';
 import { EmptyStatePanel } from './EmptyStatePanel';
 import { DataTable } from './DataTable';
@@ -24,7 +25,7 @@ import type { DecodedMentoringGroup } from '../utils/mentoringOptimizer';
 
 const MAX_FMF_ARCHIVE_BYTES = 2 * 1024 * 1024;
 
-const SetPieceImportAuditDrawer = lazy(() =>
+const SetPieceImportAuditDrawer = createRetryableLazy(() =>
   import('./SetPieceImportAuditDrawer').then((m) => ({ default: m.SetPieceImportAuditDrawer })),
 );
 

@@ -226,7 +226,7 @@ describe('R582: Shared recruitment dossier state & single global ScoutTargetDeta
 
     assert.doesNotMatch(recruitmentSrc, /ScoutTargetDetailModal/);
     assert.match(recruitmentSrc, /useWorkspaceRecruitmentDossier/);
-    assert.match(overlaysSrc, /const ScoutTargetDetailModal = lazy\(/);
+    assert.match(overlaysSrc, /const ScoutTargetDetailModal = createRetryableLazy\(/);
     assert.match(overlaysSrc, /useWorkspaceRecruitmentDossier/);
   });
 });

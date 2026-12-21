@@ -1,12 +1,5 @@
-import React, {
-  lazy,
-  useCallback,
-  useDeferredValue,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { createRetryableLazy } from '../utils/lazyModuleCache';
 import { LazyBoundary, OverlayBoundary } from './LazyBoundary';
 import { WorkspaceCardSkeleton } from './WorkspaceSkeletons';
 import { EmptyStatePanel } from './EmptyStatePanel';
@@ -64,22 +57,22 @@ import { useWorkspaceRecruitmentDossier } from '../context/RecruitmentDossierCon
 import { useRelegatedClubRaids } from '../hooks/useRelegatedClubRaids';
 import type { RelegatedClubRaidEntry } from '../utils/relegatedClubRaids';
 
-const SquadAdviceView = lazy(() =>
+const SquadAdviceView = createRetryableLazy(() =>
   import('./recruitment/SquadAdviceView').then((m) => ({
     default: m.SquadAdviceView,
   })),
 );
-const ShortlistView = lazy(() =>
+const ShortlistView = createRetryableLazy(() =>
   import('./recruitment/ShortlistView').then((m) => ({
     default: m.ShortlistView,
   })),
 );
-const RelegatedClubRaidsTab = lazy(() =>
+const RelegatedClubRaidsTab = createRetryableLazy(() =>
   import('./RelegatedClubRaidsTab').then((m) => ({
     default: m.RelegatedClubRaidsTab,
   })),
 );
-const AgentQuoteEditorModal = lazy(() =>
+const AgentQuoteEditorModal = createRetryableLazy(() =>
   import('./recruitment/AgentQuoteEditorModal').then((m) => ({
     default: m.AgentQuoteEditorModal,
   })),

@@ -7,8 +7,9 @@
  * everything down; nothing here reaches back into it.
  */
 
-import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ComponentProps } from 'react';
+import { createRetryableLazy } from '../../utils/lazyModuleCache';
 import {
   mapSolvedSlotToBucketCode,
   type ShortlistDrilldownState,
@@ -88,25 +89,25 @@ export function mergeRecruitmentTargets(
 
 const EMPTY_ARRAY: never[] = Object.freeze([]) as unknown as never[];
 
-const MobileClubHome = lazy(() =>
+const MobileClubHome = createRetryableLazy(() =>
   import('./MobileClubHome').then((m) => ({ default: m.MobileClubHome })),
 );
-const AutoSyncWorkspace = lazy(() =>
+const AutoSyncWorkspace = createRetryableLazy(() =>
   import('../AutoSyncWorkspace').then((m) => ({ default: m.AutoSyncWorkspace })),
 );
-const TacticalWarRoom = lazy(() =>
+const TacticalWarRoom = createRetryableLazy(() =>
   import('../TacticalWarRoom').then((m) => ({ default: m.TacticalWarRoom })),
 );
-const SquadAnalyticsTable = lazy(() =>
+const SquadAnalyticsTable = createRetryableLazy(() =>
   import('../SquadAnalyticsTable').then((m) => ({ default: m.SquadAnalyticsTable })),
 );
-const RecruitmentWorkspace = lazy(() =>
+const RecruitmentWorkspace = createRetryableLazy(() =>
   import('../RecruitmentWorkspace').then((m) => ({ default: m.RecruitmentWorkspace })),
 );
-const StaffDirectory = lazy(() =>
+const StaffDirectory = createRetryableLazy(() =>
   import('../StaffDirectory').then((m) => ({ default: m.StaffDirectory })),
 );
-const MatchLogArchive = lazy(() =>
+const MatchLogArchive = createRetryableLazy(() =>
   import('../MatchLogArchive').then((m) => ({ default: m.MatchLogArchive })),
 );
 

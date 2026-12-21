@@ -1,4 +1,5 @@
-import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
+import { createRetryableLazy } from '../utils/lazyModuleCache';
 import { useInnerTabSwipe } from '../hooks/useMobileSwipeNav';
 import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
 import { getTabPanelProps } from '../hooks/useRovingTablist';
@@ -59,8 +60,8 @@ import {
   StaffKpiSummary,
 } from '../utils/staffRatings';
 
-const JobMarketPanel = lazy(() => import('./staff/JobMarketPanel'));
-const HireTargetsPanel = lazy(() => import('./staff/HireTargetsPanel'));
+const JobMarketPanel = createRetryableLazy(() => import('./staff/JobMarketPanel'));
+const HireTargetsPanel = createRetryableLazy(() => import('./staff/HireTargetsPanel'));
 
 export interface StaffDirectoryClubContext {
   reputation?: number | null;

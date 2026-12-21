@@ -6,6 +6,7 @@
 import type { Dispatch, RefObject, SetStateAction } from 'react';
 import type { DeepJourneyReport } from '../services/saveCache';
 import type { MatchLogEntry, PlayerRecord, StaffRecord } from '../types/fm27';
+import { resolvePersistentBrowserStorage } from '../utils/browserStorage';
 import { selectHydratedHeaderLabels } from '../utils/hydratedLabels';
 import { isPartialDecodedCheckpoint } from '../utils/saveCachePredicates';
 import { buildSaveHistoryPointDraft } from '../utils/saveHistoryPoint';
@@ -352,11 +353,12 @@ export function createFmSaveImportController(
         putSaveHistoryPointAndList,
         buildDeepJourneyReport,
       } = saveCacheMod;
+      const targetStorage = isReplacingDemo ? resolvePersistentBrowserStorage() : undefined;
       const postSyncProgression = captureProgression(
         hydrated.saveDateLabel,
         decoded.meta.clubName || 'Managed Club',
         hydrated.updatedSquad,
-        undefined,
+        targetStorage,
         undefined,
         hydrated.recruitmentTargets,
         decoded.mentoring,
@@ -373,13 +375,13 @@ export function createFmSaveImportController(
         });
       }
       if (quotesMod) {
-        const existingQuotes = quotesMod.readShortlistAgentQuotes();
+        const existingQuotes = quotesMod.readShortlistAgentQuotes(targetStorage);
         const { nextQuotes, cleared } = quotesMod.clearDismissedTargetsInSquad(
           existingQuotes,
           hydrated.updatedSquad,
         );
         if (cleared.length > 0) {
-          quotesMod.writeShortlistAgentQuotes(nextQuotes);
+          quotesMod.writeShortlistAgentQuotes(nextQuotes, targetStorage);
           const names = cleared.map((c) => c.name).join(', ');
           emitFeedback({
             text:

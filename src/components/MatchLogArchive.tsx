@@ -1,4 +1,5 @@
-import React, { lazy, useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { createRetryableLazy } from '../utils/lazyModuleCache';
 import { Calendar, ChevronDown, ChevronUp, Filter, Trophy } from 'lucide-react';
 import { LazyBoundary } from './LazyBoundary';
 import { ToggleButton } from './ToggleButton';
@@ -48,17 +49,17 @@ import { MISSING_VALUE } from '../utils/formatting';
 import { mergeAnalystCitations } from '../utils/analystCitations';
 import { captureEvent, classifyAiFailure } from '../utils/telemetry';
 
-const MatchXgMomentumChart = lazy(() =>
+const MatchXgMomentumChart = createRetryableLazy(() =>
   import('./charts/MatchXgMomentumChart').then((m) => ({
     default: m.MatchXgMomentumChart,
   })),
 );
-const MatchdayXgPulseRibbon = lazy(() =>
+const MatchdayXgPulseRibbon = createRetryableLazy(() =>
   import('./charts/WageValueAndPulseCharts').then((m) => ({
     default: m.MatchdayXgPulseRibbon,
   })),
 );
-const RollingXgTrendChart = lazy(() =>
+const RollingXgTrendChart = createRetryableLazy(() =>
   import('./charts/RollingXgTrendChart').then((m) => ({
     default: m.RollingXgTrendChart,
   })),

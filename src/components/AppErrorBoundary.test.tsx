@@ -372,4 +372,83 @@ describe('AppErrorBoundary interactive component tests', () => {
       'AppErrorBoundaryFallback must invoke zero-import clearCoreLocalStorageFallback() in its catch block',
     );
   });
+
+  test('R653: Reload View retries transient lazy chunk failure via createRetryableLazy and recovers cleanly', async () => {
+    const { Suspense, useState } = await import('react');
+    const { waitFor } = await import('../test/domTestHarness');
+    const { createRetryableLazy } = await import('../utils/lazyModuleCache');
+
+    let attempts = 0;
+    let shouldFail = true;
+    const RecoveredView: React.FC<{ label: string }> = ({ label }) => (
+      <div data-testid="recovered-view">{label}</div>
+    );
+    const RetryableView = createRetryableLazy(() => {
+      attempts += 1;
+      if (shouldFail) {
+        return Promise.reject(new Error('Transient chunk 404'));
+      }
+      return Promise.resolve({ default: RecoveredView });
+    });
+
+    render(
+      <AppErrorBoundary scopeLabel="Transient Chunk View">
+        <Suspense fallback={<div>Loading chunk…</div>}>
+          <RetryableView label="Recovered cleanly" />
+        </Suspense>
+      </AppErrorBoundary>,
+    );
+
+    await waitFor(() => {
+      assert.ok(screen.getByRole('button', { name: 'Reload View' }));
+    });
+    const attemptsBeforeClick = attempts;
+    assert.ok(attemptsBeforeClick >= 1);
+
+    shouldFail = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Reload View' }));
+
+    await waitFor(() => {
+      assert.equal(screen.getByTestId('recovered-view').textContent, 'Recovered cleanly');
+    });
+    assert.ok(attempts > attemptsBeforeClick);
+
+    // Re-rendering with new props must NOT re-invoke loader() or remount the component.
+    let mountCount = 0;
+    const StableChild: React.FC<{ value: string }> = ({ value }) => {
+      const [initial] = useState(() => {
+        mountCount += 1;
+        return mountCount;
+      });
+      return (
+        <div data-testid="stable-child">
+          {value}:{initial}
+        </div>
+      );
+    };
+    let stableLoads = 0;
+    const RetryableStable = createRetryableLazy(() => {
+      stableLoads += 1;
+      return Promise.resolve({ default: StableChild });
+    });
+
+    const view = render(
+      <Suspense fallback={<div>Loading…</div>}>
+        <RetryableStable value="first" />
+      </Suspense>,
+    );
+    await waitFor(() => {
+      assert.equal(screen.getByTestId('stable-child').textContent, 'first:1');
+    });
+    view.rerender(
+      <Suspense fallback={<div>Loading…</div>}>
+        <RetryableStable value="second" />
+      </Suspense>,
+    );
+    await waitFor(() => {
+      assert.equal(screen.getByTestId('stable-child').textContent, 'second:1');
+    });
+    assert.equal(stableLoads, 1);
+    assert.equal(mountCount, 1);
+  });
 });

@@ -7,7 +7,8 @@
  * and visible-data Mentoring Group Optimiser alongside squad development.
  */
 
-import React, { Suspense, lazy, useMemo, useState } from 'react';
+import React, { Suspense, useMemo, useState } from 'react';
+import { createRetryableLazy } from '../../utils/lazyModuleCache';
 import { Activity, Calendar, ChevronLeft, ChevronRight, RotateCcw, Upload } from 'lucide-react';
 import { EmptyStatePanel } from '../EmptyStatePanel';
 import { StatusBanner } from '../StatusBanner';
@@ -34,7 +35,7 @@ import { MobileViewLensPicker } from '../mobile/MobileViewLensPicker';
 import { feedback } from '../../utils/feedbackBus';
 import { captureEvent, reportWorkflowFailure } from '../../utils/telemetry';
 
-const IndividualTrainingAuditPanel = lazy(() =>
+const IndividualTrainingAuditPanel = createRetryableLazy(() =>
   import('./IndividualTrainingAuditPanel').then((m) => ({
     default: m.IndividualTrainingAuditPanel,
   })),

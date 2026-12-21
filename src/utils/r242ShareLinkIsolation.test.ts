@@ -43,7 +43,7 @@ test('R242: App.tsx short-circuits ?share= at the root gate before mounting Comm
     'utf8',
   );
 
-  assert.match(appSource, /const SharedReportView = lazy\(/);
+  assert.match(appSource, /const SharedReportView = createRetryableLazy\(/);
   assert.match(appSource, /const CommandHubApp = lazy\(/);
   assert.match(appSource, /if\s*\(shareToken\)\s*\{[\s\S]*?<SharedReportView/);
   assert.match(appSource, /<CommandHubApp\b/);

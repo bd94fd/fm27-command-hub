@@ -6,9 +6,9 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { useShareSummary } from './hooks/useShareSummary';
 import { LazyBoundary } from './components/LazyBoundary';
-import { createLazyModuleLoader } from './utils/lazyModuleCache';
+import { createLazyModuleLoader, createRetryableLazy } from './utils/lazyModuleCache';
 
-const SharedReportView = lazy(() =>
+const SharedReportView = createRetryableLazy(() =>
   import('./components/SharedReportView').then((m) => ({ default: m.SharedReportView })),
 );
 

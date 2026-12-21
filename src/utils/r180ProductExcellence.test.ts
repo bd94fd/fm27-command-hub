@@ -149,8 +149,8 @@ test('R185: AutoSyncWorkspace renders desktop Hub sub-tabs, lazy-loads baseline 
   assert.match(workspace, /quality:\s*'Data & Save'/);
 
   // LiveFmSaveProofCard and ClubGovernanceBanner stay lazy-loaded inside their dedicated sub-tabs
-  assert.match(workspace, /const LiveFmSaveProofCard = lazy\(/);
-  assert.match(workspace, /const ClubGovernanceBanner = lazy\(/);
+  assert.match(workspace, /const LiveFmSaveProofCard = createRetryableLazy\(/);
+  assert.match(workspace, /const ClubGovernanceBanner = createRetryableLazy\(/);
   assert.match(workspace, /mobileHubView === 'finances'[\s\S]*?<ClubGovernanceBanner/);
   assert.match(workspace, /mobileHubView === 'data'[\s\S]*?<LiveFmSaveProofCard/);
 

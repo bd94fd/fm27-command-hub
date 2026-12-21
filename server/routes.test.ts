@@ -497,11 +497,11 @@ describe('server routes & JSON 404', () => {
       path.resolve(process.cwd(), 'src/components/shell/AppOverlays.tsx'),
       'utf8',
     );
-    assert.match(mainContentSrc, /const TacticalWarRoom = lazy\(/);
-    assert.match(mainContentSrc, /const StaffDirectory = lazy\(/);
-    assert.match(mainContentSrc, /const MatchLogArchive = lazy\(/);
-    assert.match(overlaysSrc, /const PlayerDetailModal = lazy\(/);
-    assert.match(overlaysSrc, /const StaffDetailModal = lazy\(/);
+    assert.match(mainContentSrc, /const TacticalWarRoom = createRetryableLazy\(/);
+    assert.match(mainContentSrc, /const StaffDirectory = createRetryableLazy\(/);
+    assert.match(mainContentSrc, /const MatchLogArchive = createRetryableLazy\(/);
+    assert.match(overlaysSrc, /const PlayerDetailModal = createRetryableLazy\(/);
+    assert.match(overlaysSrc, /const StaffDetailModal = createRetryableLazy\(/);
 
     const squadSrc = fs.readFileSync(
       path.resolve(process.cwd(), 'src/components/SquadAnalyticsTable.tsx'),

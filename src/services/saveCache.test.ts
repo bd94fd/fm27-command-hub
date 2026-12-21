@@ -36,7 +36,12 @@ import {
   SNAPSHOT_HISTORY_STORE,
   type ChronicleChapter,
 } from './saveCache.ts';
-import { evictOldestCachedSavesForQuota, openSaveCacheDb } from './saveCacheDb.ts';
+import {
+  evictOldestCachedSavesForQuota,
+  openSaveCacheDb,
+  SAVE_LIBRARY_INDEX_STORE,
+  SAVE_LIBRARY_LAST_OPENED_INDEX,
+} from './saveCacheDb.ts';
 import { commitFmStateBackup, parseFmStateBackupJson } from './fmBackup.ts';
 import { installFaultyHistoryIndexedDb } from '../testUtils/clientRecoveryTestHelpers.ts';
 
@@ -1150,12 +1155,14 @@ test('save cache pruning and quota eviction use openKeyCursor on by_cached_at wi
     const stats = mock.getStats();
     assert.equal(
       stats.keyCursorOpenCount,
-      2,
-      'write prune and quota eviction must use openKeyCursor',
+      4,
+      'write prune and quota eviction must use openKeyCursor on both parsed_saves and save_library_index',
     );
     assert.deepEqual(stats.keyCursorIndexesOpened, [
       `${SAVE_CACHE_STORE}.${SAVE_CACHE_CACHED_AT_INDEX}`,
+      `${SAVE_LIBRARY_INDEX_STORE}.${SAVE_LIBRARY_LAST_OPENED_INDEX}`,
       `${SAVE_CACHE_STORE}.${SAVE_CACHE_CACHED_AT_INDEX}`,
+      `${SAVE_LIBRARY_INDEX_STORE}.${SAVE_LIBRARY_LAST_OPENED_INDEX}`,
     ]);
     assert.equal(
       stats.fullCursorOpenCount,
