@@ -23,7 +23,7 @@ import type { ActiveTab } from '../../hooks/useAppNavigation';
 import type { HubPanel, TacticsPanel } from '../../utils/navigationUrl';
 import type { BackgroundSyncStatus } from './backgroundSync';
 import { VERIFIED_FM27_PATCH_LABEL } from '../../data/fm27PatchVersion';
-import { PrimaryButton } from '../ui/PrimaryButton';
+import { ActionButton, PrimaryButton } from '../ui/PrimaryButton';
 import {
   isPrimaryMobileSectionId,
   MOBILE_PRIMARY_SECTION_ORDER,
@@ -392,16 +392,17 @@ export function AppHeader({
 
               if (backgroundSync?.paused) {
                 return (
-                  <button
-                    type="button"
+                  <ActionButton
+                    variant="warning"
+                    size="sm"
                     onClick={onQuickSync}
                     aria-label={syncAriaLabel}
                     title={syncTitle}
-                    className="inline-flex items-center justify-center gap-1.5 min-h-[44px] min-w-[44px] desktop-shell:min-h-[38px] desktop-shell:min-w-0 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 text-slate-950 bg-amber-400 hover:bg-amber-300"
+                    className="min-w-[44px] desktop-shell:min-h-[38px] desktop-shell:min-w-0 whitespace-nowrap shrink-0"
                   >
                     {syncIcon}
                     <span className="inline">{syncVisibleLabel}</span>
-                  </button>
+                  </ActionButton>
                 );
               }
 

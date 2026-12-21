@@ -258,10 +258,10 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
                 type="button"
                 aria-pressed={isActive}
                 onClick={() => setActiveSubTab(tab.id)}
-                className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center px-3 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center px-3 py-1 rounded-md border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                   isActive
-                    ? 'bg-emerald-700 text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-800/70'
+                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                    : 'border-transparent text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-800/70'
                 }`}
               >
                 {tab.label}
@@ -489,10 +489,10 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
                       key={day.dayShort}
                       type="button"
                       onClick={() => setSelectedMobileDay(idx)}
-                      className={`min-w-[44px] flex-1 min-h-[44px] shrink-0 rounded-lg px-1 py-2 text-center type-meta font-bold transition cursor-pointer ${
+                      className={`min-w-[44px] flex-1 min-h-[44px] shrink-0 rounded-lg border px-1 py-2 text-center type-meta font-semibold transition cursor-pointer ${
                         selectedMobileDay === idx
-                          ? 'bg-emerald-600 dark:bg-emerald-500 text-white dark:text-slate-950'
-                          : 'surface-recessed text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-800'
+                          ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                          : 'surface-recessed text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800'
                       }`}
                     >
                       {day.dayShort}

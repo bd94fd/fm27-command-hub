@@ -6,6 +6,7 @@
 import React, { useEffect, useState } from 'react';
 import { AlertCircle, ChevronDown, ChevronRight, X } from 'lucide-react';
 import { StatusBanner } from './StatusBanner';
+import { ActionButton } from './ui/PrimaryButton';
 import { PLAYER_COPY } from '../utils/playerCopyCatalog';
 
 export interface InlineAiErrorBannerProps {
@@ -100,14 +101,15 @@ export const InlineAiErrorBanner: React.FC<InlineAiErrorBannerProps> = ({
         <>
           {secondaryAction}
           {onRetry && (
-            <button
-              type="button"
+            <ActionButton
+              variant="danger"
+              size="sm"
               disabled={retryDisabled}
               onClick={onRetry}
-              className="min-h-[44px] desktop-shell:min-h-[36px] compact-shell:min-h-[44px] max-w-full inline-flex items-center justify-center rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-50 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors cursor-pointer whitespace-normal text-center shadow-sm"
+              className="compact-shell:min-h-[44px] max-w-full whitespace-normal text-center shadow-sm"
             >
               {retryLabel}
-            </button>
+            </ActionButton>
           )}
           <button
             type="button"

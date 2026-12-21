@@ -14,7 +14,7 @@ import { Check, Copy, Edit3, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { useWorkspaceSession } from '../../context/WorkspaceSessionContext';
 import { useInlineConfirm } from '../../hooks/useInlineConfirm';
 import { SectionHeading } from '../ui/SectionHeading';
-import { PrimaryButton } from '../ui/PrimaryButton';
+import { ActionButton, PrimaryButton } from '../ui/PrimaryButton';
 import { subscribeCrossTabStore } from '../../services/crossTabSync';
 import { emitFeedback, emitStorageQuotaWarning } from '../../utils/feedbackBus';
 import {
@@ -222,7 +222,7 @@ export const PersonalPlaybookManager: React.FC = () => {
                   onClick={() => handleActivate(pb.id)}
                   className={`min-h-[40px] desktop-shell:min-h-[34px] inline-flex items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition cursor-pointer ${
                     isActive
-                      ? 'border-emerald-500/50 bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
+                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
                       : 'border-slate-700 bg-slate-950/60 text-slate-300 hover:bg-slate-800 hover:text-white'
                   }`}
                 >
@@ -247,19 +247,28 @@ export const PersonalPlaybookManager: React.FC = () => {
               <Edit3 aria-hidden="true" className="h-3.5 w-3.5" />
               Edit This Playbook
             </button>
-            <button
-              ref={deleteConfirm.triggerRef}
-              type="button"
-              onClick={() => handleRequestDeleteCustom(activePlaybook.id)}
-              className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition cursor-pointer ${
-                confirmDeleteId === activePlaybook.id
-                  ? 'border-rose-400 bg-rose-600 hover:bg-rose-500 text-white'
-                  : 'border-rose-500/40 bg-rose-500/15 hover:bg-rose-500/25 text-rose-200'
-              }`}
-            >
-              <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
-              {confirmDeleteId === activePlaybook.id ? 'Tap Again to Delete' : 'Delete'}
-            </button>
+            {confirmDeleteId === activePlaybook.id ? (
+              <ActionButton
+                ref={deleteConfirm.triggerRef}
+                variant="danger"
+                size="sm"
+                onClick={() => handleRequestDeleteCustom(activePlaybook.id)}
+                className="border border-rose-400"
+              >
+                <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
+                Tap Again to Delete
+              </ActionButton>
+            ) : (
+              <button
+                ref={deleteConfirm.triggerRef}
+                type="button"
+                onClick={() => handleRequestDeleteCustom(activePlaybook.id)}
+                className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/15 hover:bg-rose-500/25 px-3 text-xs font-semibold text-rose-200 transition cursor-pointer"
+              >
+                <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
+                Delete
+              </button>
+            )}
             {confirmDeleteId === activePlaybook.id && (
               <button
                 type="button"

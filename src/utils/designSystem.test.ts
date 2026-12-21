@@ -517,7 +517,7 @@ test('R236/R364/R538/R646 surface, spacing & status-pill ratchet: zero half-step
     'Flattened R236/R364/R538/R646 hotspot files must stay at 0 half-step paddings, 0 non-scrim dark boxes, and 0 ad-hoc inline status pills (plus 0 bare bg-slate-950, directional half-steps, and half-step gap/space in R646 hotspots)',
   );
 
-  const HALF_STEP_CAP = 285;
+  const HALF_STEP_CAP = 283;
   const DIRECTIONAL_HALF_STEP_CAP = 29;
   const HALF_STEP_GAP_SPACE_CAP = 174;
   const DARK_BOX_CAP = 169;
@@ -597,16 +597,16 @@ test('R236/R364/R538/R646 surface, spacing & status-pill ratchet: zero half-step
   assert.equal(('className="gap-3 space-y-4 space-x-2"'.match(halfStepGapSpaceRe) ?? []).length, 0);
 });
 
-test('R539 primary button guard: all emerald primary CTAs route through <PrimaryButton> with zero raw bg-emerald-400/bg-emerald-700/bg-emerald-500+text-white buttons', () => {
+test('R539/R647 primary & semantic action button guard: zero raw emerald/rose/sky/amber action buttons and zero solid emerald toggle/tab/radio buttons', () => {
   const audit = runPrimaryButtonAudit({ repoRoot: process.cwd() });
   assert.ok(audit.scannedFiles > 0, 'Expected primary button audit to scan src/components');
   assert.deepEqual(
     audit.violations,
     [],
-    `Found raw emerald primary <button> element(s) outside src/components/ui/PrimaryButton.tsx:\n${audit.violations.join('\n')}`,
+    `Found raw primary/semantic <button> or solid emerald toggle violations outside src/components/ui/PrimaryButton.tsx:\n${audit.violations.join('\n')}`,
   );
 
-  // Verify the AST scanner rejects each of the three conflicting legacy desktop styles.
+  // Verify the AST scanner rejects each of the conflicting legacy desktop primary styles.
   const badEmerald400 = scanPrimaryButtons(
     'src/components/Sample.tsx',
     `export const A = () => <button type="button" className="rounded-lg bg-emerald-400 text-slate-950 font-semibold">Import</button>;`,
@@ -628,15 +628,53 @@ test('R539 primary button guard: all emerald primary CTAs route through <Primary
   assert.equal(badEmerald500White.violations.length, 1);
   assert.match(badEmerald500White.violations[0], /bg-emerald-500/);
 
-  // Verify toggle/tab/nav pills and <PrimaryButton> itself remain allowed.
+  // R647: Reject solid emerald fills on toggle, tab, and radio buttons.
+  const badSolidToggles = scanPrimaryButtons(
+    'src/components/Sample.tsx',
+    `export const BadToggles = () => (
+      <div>
+        <button type="button" aria-pressed={true} className="bg-emerald-500 text-slate-950">Active toggle</button>
+        <button type="button" role="tab" aria-selected={true} className="bg-emerald-700 text-white">Active tab</button>
+        <button type="button" role="radio" aria-checked={true} className="dark:bg-emerald-500 dark:text-slate-950">Active radio</button>
+      </div>
+    );`,
+  );
+  assert.equal(badSolidToggles.violations.length, 3);
+  assert.match(badSolidToggles.violations[0], /toggle\/tab\/radio/);
+  assert.match(badSolidToggles.violations[1], /toggle\/tab\/radio/);
+  assert.match(badSolidToggles.violations[2], /toggle\/tab\/radio/);
+
+  // R647: Reject raw solid rose, sky, and amber action buttons outside PrimaryButton.tsx.
+  const badSemanticActions = scanPrimaryButtons(
+    'src/components/Sample.tsx',
+    `export const BadActions = () => (
+      <div>
+        <button type="button" className="rounded-lg bg-rose-600 text-white font-semibold">Clear Saved Data</button>
+        <button type="button" className="rounded-lg bg-sky-700 text-white font-semibold">Ask Analyst</button>
+        <button type="button" className="rounded-lg bg-amber-400 text-slate-950 font-semibold">Resume Upload</button>
+      </div>
+    );`,
+  );
+  assert.equal(badSemanticActions.violations.length, 3);
+  assert.match(badSemanticActions.violations[0], /bg-rose-600.*variant="danger"/);
+  assert.match(badSemanticActions.violations[1], /bg-sky-700.*variant="info"/);
+  assert.match(badSemanticActions.violations[2], /bg-amber-400.*variant="warning"/);
+
+  // Verify translucent active toggles, translucent semantic outlines, switches, active nav items,
+  // and <PrimaryButton>/<ActionButton> remain allowed.
   const allowedCases = scanPrimaryButtons(
     'src/components/Sample.tsx',
     `export const D = () => (
       <div>
         <PrimaryButton>Canonical</PrimaryButton>
-        <button type="button" aria-pressed={true} className="bg-emerald-500 text-slate-950">Active toggle</button>
-        <button type="button" role="tab" aria-selected={true} className="bg-emerald-500 text-slate-950">Active tab</button>
-        <button type="button" aria-current="page" className="bg-emerald-500 text-slate-950">Current nav</button>
+        <ActionButton variant="danger">Delete</ActionButton>
+        <button type="button" aria-pressed={true} className="bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300">Active toggle</button>
+        <button type="button" role="tab" aria-selected={true} className="bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300">Active tab</button>
+        <button type="button" role="radio" aria-checked={true} className="bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300">Active radio</button>
+        <button type="button" className="bg-rose-500/15 border border-rose-500/40 text-rose-200">Unarmed Reset</button>
+        <button type="button" className="bg-sky-500/15 border border-sky-500/40 text-sky-200">Secondary Info</button>
+        <button type="button" role="switch" aria-checked={true} className="bg-emerald-500">Switch</button>
+        <button type="button" aria-current="page" className="bg-emerald-700 dark:bg-emerald-500">Current nav</button>
       </div>
     );`,
   );

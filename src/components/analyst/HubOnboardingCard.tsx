@@ -293,10 +293,10 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
                 type="button"
                 aria-pressed={decodeTarget === 'local'}
                 onClick={() => onChangeDecodeTarget('local')}
-                className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-2 text-xs font-bold rounded-lg transition cursor-pointer ${
+                className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-2 text-xs font-semibold rounded-lg border transition cursor-pointer ${
                   decodeTarget === 'local'
-                    ? 'bg-emerald-400 text-slate-950 shadow-sm'
-                    : 'text-slate-300 hover:text-white'
+                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                    : 'border-transparent text-slate-300 hover:text-white'
                 }`}
               >
                 {decodeTarget === 'local' && <Check className="w-3.5 h-3.5 shrink-0" />}
@@ -306,10 +306,10 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
                 type="button"
                 aria-pressed={decodeTarget === 'server'}
                 onClick={() => onChangeDecodeTarget('server')}
-                className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-2 text-xs font-semibold rounded-lg transition cursor-pointer ${
+                className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-2 text-xs font-semibold rounded-lg border transition cursor-pointer ${
                   decodeTarget === 'server'
-                    ? 'bg-emerald-400 text-slate-950 shadow-sm'
-                    : 'text-slate-300 hover:text-white'
+                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                    : 'border-transparent text-slate-300 hover:text-white'
                 }`}
               >
                 {decodeTarget === 'server' && <Check className="w-3.5 h-3.5 shrink-0" />}

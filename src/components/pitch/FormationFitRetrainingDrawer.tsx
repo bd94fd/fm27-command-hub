@@ -62,10 +62,10 @@ export const FormationFitRetrainingDrawer: React.FC<FormationFitRetrainingDrawer
               type="button"
               aria-pressed={activeView === 'ranker'}
               onClick={() => setActiveView('ranker')}
-              className={`min-h-[44px] desktop-shell:min-h-[36px] flex-1 basis-[7rem] sm:flex-initial sm:basis-auto min-w-0 px-3 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer whitespace-normal text-center desktop-shell:whitespace-nowrap ${
+              className={`min-h-[44px] desktop-shell:min-h-[36px] flex-1 basis-[7rem] sm:flex-initial sm:basis-auto min-w-0 px-3 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer whitespace-normal text-center desktop-shell:whitespace-nowrap border ${
                 activeView === 'ranker'
-                  ? 'bg-emerald-700 text-white dark:bg-emerald-500/20 dark:text-emerald-300'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                  : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
               }`}
             >
               Formation Ranker ({rankedFormations.length})
@@ -74,10 +74,10 @@ export const FormationFitRetrainingDrawer: React.FC<FormationFitRetrainingDrawer
               type="button"
               aria-pressed={activeView === 'retraining'}
               onClick={() => setActiveView('retraining')}
-              className={`min-h-[44px] desktop-shell:min-h-[36px] flex-1 basis-[7rem] sm:flex-initial sm:basis-auto min-w-0 px-3 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer whitespace-normal text-center desktop-shell:whitespace-nowrap ${
+              className={`min-h-[44px] desktop-shell:min-h-[36px] flex-1 basis-[7rem] sm:flex-initial sm:basis-auto min-w-0 px-3 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer whitespace-normal text-center desktop-shell:whitespace-nowrap border ${
                 activeView === 'retraining'
-                  ? 'bg-emerald-700 text-white dark:bg-emerald-500/20 dark:text-emerald-300'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                  : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
               }`}
             >
               Retraining Audit ({retrainingCandidates.length})
