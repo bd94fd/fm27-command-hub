@@ -17,8 +17,10 @@ from collections.abc import Mapping
 from dataclasses import is_dataclass, replace
 from datetime import date, time as dt_time, timedelta
 import gc
+from itertools import zip_longest
 import re
 import struct
+import sys
 import time
 from types import SimpleNamespace
 from typing import Any, Callable
@@ -5775,6 +5777,20 @@ def normalize_staff_candidate(s_obj: Any) -> dict[str, Any]:
     }
 
 
+def _staff_market_shared_offsets(save: Any, state: dict[str, Any]) -> Any:
+    if getattr(save, "_context", None) is None:
+        return None
+    sidx = state.get("shared_contract_index")
+    if (
+        isinstance(sidx, dict)
+        and sidx.get("has_staff_scan") is True
+        and sidx.get("fast_sync") is False
+        and "staff_market_contract_offsets" in sidx
+    ):
+        return sidx["staff_market_contract_offsets"] or ()
+    return None
+
+
 def _decode_staff_market_from_shared_index(
     save: Any,
     club_uid: int | None,
@@ -5785,120 +5801,85 @@ def _decode_staff_market_from_shared_index(
     monotonic_fn: Callable[[], float],
     record_fallback: Callable[[str, Exception], None],
 ) -> list[Any] | None:
-    """Decode only binary-prefiltered external expiring staff candidates using
-    `state["shared_contract_index"]["staff_market_contract_offsets"]`."""
-    ctx = getattr(save, "_context", None)
-    if ctx is None:
+    """Decode binary-prefiltered external expiring staff candidates."""
+    offs = _staff_market_shared_offsets(save, state)
+    if not offs:
         return None
-    shared_idx = state.get("shared_contract_index")
-    if not (
-        isinstance(shared_idx, dict)
-        and shared_idx.get("has_staff_scan") is True
-        and shared_idx.get("fast_sync") is False
-        and "staff_market_contract_offsets" in shared_idx
-    ):
-        return None
-    raw_offsets = shared_idx.get("staff_market_contract_offsets") or ()
-    if not raw_offsets:
-        return None
+    ctx = save._context
     try:
         from fmsave._save import GAME_DB_SECTION, HUMANS_SECTION
-        from fmsave.readers.contracts import (
-            CHAIN_RECORD_HAS_TERMS,
-            build_contract_decoder,
-        )
+        from fmsave.readers.contracts import CHAIN_RECORD_HAS_TERMS, build_contract_decoder
         from fmsave.readers.managed import first_human
         from fmsave.readers.persons import build_person_block_decoder
-        from fmsave.readers.staff import (
-            _ID_OFFSET,
-            _UINT32,
-            _merge_membership,
-            find_staff_layouts,
-            locate_contracted_header,
-        )
+        from fmsave.readers.staff import _merge_membership
 
-        save_info = getattr(save, "info", None) or ctx.info
-        clock = save_info.game_date
+        st = sys.modules["fmsave.readers.staff"]
+
+        info = getattr(save, "info", None) or ctx.info
+        clock = info.game_date
         if clock is None:
             return None
-        layouts = find_staff_layouts(save_info.section_schemas, save_info.build)
-        staff_layout = layouts.staff
+        layouts = st.find_staff_layouts(info.section_schemas, info.build)
+        sl = layouts.staff
 
-        with ctx.section(GAME_DB_SECTION) as game_db:
-            ci = ctx.club_index()
-            pr = ctx.player_records()
-            np = ctx.name_pools()
-            contract_decoder = build_contract_decoder(
-                layouts.contracts, ci, clock, save_info.file_name
-            )
-            person_decoder = build_person_block_decoder(
-                layouts.person_blocks, np, ci, clock, save_info.file_name
-            )
-            human_selector: int | None = None
+        with ctx.section(GAME_DB_SECTION) as db:
+            ci, pr, np = ctx.club_index(), ctx.player_records(), ctx.name_pools()
+            cdec = build_contract_decoder(layouts.contracts, ci, clock, info.file_name)
+            pdec = build_person_block_decoder(layouts.person_blocks, np, ci, clock, info.file_name)
+            hsel: int | None = None
             with ctx.section(HUMANS_SECTION) as humans:
-                human_info = first_human(humans, layouts.humans, save_info.file_name)
-                if human_info is not None:
-                    human_selector = human_info[1]
+                hinfo = first_human(humans, layouts.humans, info.file_name)
+                if hinfo is not None:
+                    hsel = hinfo[1]
 
-            tag = bytes(layouts.contracts.tag)
-            sel_off = layouts.contracts.selector_offset
-            pindex_positions = pr.position_by_pindex
-            ambiguous_pindexes = pr.ambiguous_pindexes
-            offer_marker_offset = staff_layout.offer_marker_offset
-            closed_clubs = ci.record_spans[:-1]
+            tag, sel_off = bytes(layouts.contracts.tag), layouts.contracts.selector_offset
+            pidx, ambig = pr.position_by_pindex, pr.ambiguous_pindexes
+            offer_off, closed = sl.offer_marker_offset, ci.record_spans[:-1]
 
-            records_by_person: dict[int, list[tuple[int, Any]]] = {}
-            header_by_person: dict[int, int] = {}
-            for idx, tag_offset in enumerate(raw_offsets):
+            recs: dict[int, list[tuple[int, Any]]] = {}
+            hdrs: dict[int, int] = {}
+            for idx, off in enumerate(offs):
                 if (idx & 63) == 0 and (monotonic_fn() - t0) >= time_budget_s:
                     break
-                if _in_closed_club_spans(closed_clubs, tag_offset):
+                if _in_closed_club_spans(closed, off):
                     continue
-                selector = _UINT32.unpack_from(game_db, tag_offset + sel_off)[0]
-                if selector == 0 or selector == human_selector:
+                sel = st._UINT32.unpack_from(db, off + sel_off)[0]
+                if sel == 0 or sel == hsel:
                     continue
-                person_id = selector - _ID_OFFSET
-                if person_id in pindex_positions or person_id in ambiguous_pindexes:
+                pid = sel - st._ID_OFFSET
+                if pid in pidx or pid in ambig:
                     continue
-                record = contract_decoder.decode_chain_record(game_db, tag_offset)
-                if not record[CHAIN_RECORD_HAS_TERMS]:
+                rec = cdec.decode_chain_record(db, off)
+                if not rec[CHAIN_RECORD_HAS_TERMS]:
                     continue
-                if offer_marker_offset is not None and game_db.startswith(
-                    tag, tag_offset + sel_off + offer_marker_offset
-                ):
+                if offer_off is not None and db.startswith(tag, off + sel_off + offer_off):
                     continue
-                own_records = records_by_person.get(person_id)
-                if own_records is None:
-                    header = locate_contracted_header(
-                        game_db, person_id, tag_offset, staff_layout
-                    )
-                    if header is None:
+                own = recs.get(pid)
+                if own is None:
+                    hdr = st.locate_contracted_header(db, pid, off, sl)
+                    if hdr is None:
                         continue
-                    header_by_person[person_id] = header
-                    own_records = records_by_person[person_id] = []
-                own_records.append((tag_offset, record))
+                    hdrs[pid] = hdr
+                    own = recs[pid] = []
+                own.append((off, rec))
 
-            if not records_by_person:
+            if not recs:
                 return None
 
-            rows_by_club_and_person, _membership = _merge_membership(
-                {}, records_by_person, header_by_person, ci, {}
-            )
+            rows, _ = _merge_membership({}, recs, hdrs, ci, {})
             if club_uid is not None:
-                rows_by_club_and_person = {
-                    k: v for k, v in rows_by_club_and_person.items() if k[0] != club_uid
-                }
+                rows = {k: v for k, v in rows.items() if k[0] != club_uid}
             return _decode_staff_rows_from_membership(
-                game_db,
-                rows_by_club_and_person,
-                header_by_person,
-                records_by_person,
+                db,
+                rows,
+                hdrs,
+                recs,
                 {},
                 ci=ci,
                 pr=pr,
                 layouts=layouts,
-                contract_decoder=contract_decoder,
-                person_decoder=person_decoder,
+                contract_decoder=cdec,
+                person_decoder=pdec,
                 include_extras=True,
                 skip_humans=True,
                 time_budget_s=time_budget_s,
@@ -5919,187 +5900,119 @@ def _decode_free_agent_staff_fast(
     monotonic_fn: Callable[[], float],
     record_fallback: Callable[[str, Exception], None],
 ) -> list[Any] | None:
-    """Bounded Stage 3.4 discovery of unattached free-agent staff via `fmsave.readers.staff`
-    independent header helpers. Returns None when unavailable or on error so the caller can
-    fall back to `save.staff_candidates()`."""
+    """Bounded Stage 3.4 unattached free-agent staff discovery via independent headers."""
     ctx = getattr(save, "_context", None)
     if ctx is None or max_candidates <= 0:
         return None
     try:
         from fmsave._save import GAME_DB_SECTION
         from fmsave.readers.persons import build_person_block_decoder
-        from fmsave.readers.staff import (
-            _ID_OFFSET,
-            _PERSON_AGE,
-            _PERSON_BIRTH_DATE,
-            _PERSON_COMMON_NAME,
-            _PERSON_FIRST_NAME,
-            _PERSON_FULL_NAME,
-            _PERSON_LAST_NAME,
-            _PERSON_LEGAL_NAME,
-            _PERSON_NAME,
-            _PERSON_NATION_ID,
-            _PERSON_PERSONALITY,
-            _ROLE_KEY,
-            StaffAttributes,
-            StaffCandidate,
-            StaffEmployment,
-            _closing_header,
-            _has_candidate_role_evidence,
-            _header_reader,
-            _header_values,
-            _independent_headers,
-            _person_block_window,
-            _read_ability_block,
-            _read_job_ratings,
-            _read_scouting_knowledge,
-            find_staff_layouts,
-            read_staff_lists,
-        )
+        from fmsave.readers.staff import _has_candidate_role_evidence, _independent_headers
 
-        save_info = getattr(save, "info", None) or ctx.info
-        clock = save_info.game_date
+        st = sys.modules["fmsave.readers.staff"]
+
+        info = getattr(save, "info", None) or ctx.info
+        clock = info.game_date
         if clock is None:
             return None
-        layouts = find_staff_layouts(save_info.section_schemas, save_info.build)
-        staff_layout = layouts.staff
-        if not getattr(staff_layout, "candidate_free_agent_supported", False):
+        layouts = st.find_staff_layouts(info.section_schemas, info.build)
+        sl = layouts.staff
+        if not getattr(sl, "candidate_free_agent_supported", False):
             return None
 
-        with ctx.section(GAME_DB_SECTION) as game_db:
-            ci = ctx.club_index()
-            pr = ctx.player_records()
-            np = ctx.name_pools()
-            pb_layout = (
-                replace(layouts.person_blocks, require_unique_candidate=True)
-                if is_dataclass(layouts.person_blocks)
-                else layouts.person_blocks
-            )
-            person_decoder = build_person_block_decoder(
-                pb_layout, np, ci, clock, save_info.file_name
-            )
-            listed_pairs, _, _ = read_staff_lists(game_db, ci, pr, staff_layout)
-            listed_person_ids = {person_id for _club_uid, person_id in listed_pairs}
-            pindex_positions = pr.position_by_pindex
-            ambiguous_pindexes = pr.ambiguous_pindexes
-            player_uid_positions = getattr(pr, "position_by_uid", None) or {}
-            reader = _header_reader(staff_layout)
-            db_len = len(game_db)
-            list_only_search = getattr(staff_layout, "list_only_block_search_bytes", 16384)
-            contract_header_search = getattr(staff_layout, "contract_header_search_bytes", 16384)
-            empty_ambiguous: frozenset[int] = frozenset()
-
-            free_agents: list[Any] = []
-            seen_person_ids: set[int] = set()
-            for idx, (person_id, header, shifted) in enumerate(
-                _independent_headers(game_db, ci, staff_layout)
-            ):
+        with ctx.section(GAME_DB_SECTION) as db:
+            ci, pr, np = ctx.club_index(), ctx.player_records(), ctx.name_pools()
+            pb = layouts.person_blocks
+            if is_dataclass(pb):
+                pb = replace(pb, require_unique_candidate=True)
+            pdec = build_person_block_decoder(pb, np, ci, clock, info.file_name)
+            listed = {pid for _c, pid in st.read_staff_lists(db, ci, pr, sl)[0]}
+            pidx, ambig = pr.position_by_pindex, pr.ambiguous_pindexes
+            p_uids = getattr(pr, "position_by_uid", None) or {}
+            rdr, db_len = st._header_reader(sl), len(db)
+            lo_lim = getattr(sl, "list_only_block_search_bytes", 16384)
+            ch_lim = getattr(sl, "contract_header_search_bytes", 16384)
+            p_fields = [
+                (k, getattr(st, f"_PERSON_{k.upper()}"))
+                for k in (
+                    "name",
+                    "first_name",
+                    "last_name",
+                    "common_name",
+                    "full_name",
+                    "legal_name",
+                    "birth_date",
+                    "age",
+                    "nation_id",
+                )
+            ]
+            empty: frozenset[int] = frozenset()
+            out: list[Any] = []
+            seen: set[int] = set()
+            for idx, (pid, hdr, shifted) in enumerate(_independent_headers(db, ci, sl)):
                 if (idx & 31) == 0 and (monotonic_fn() - t0) >= time_budget_s:
                     break
-                if shifted:
+                if shifted or pid in seen or pid in listed or pid in pidx or pid in ambig:
                     continue
-                if (
-                    person_id in seen_person_ids
-                    or person_id in listed_person_ids
-                    or person_id in pindex_positions
-                    or person_id in ambiguous_pindexes
-                ):
+                vals = st._header_values(db, hdr, rdr, sl)
+                if vals is None:
                     continue
-                values = _header_values(game_db, header, reader, staff_layout)
-                if values is None:
+                uid, kind = vals
+                if kind == sl.human_kind or uid in p_uids:
                     continue
-                uid, kind = values
-                if kind == staff_layout.human_kind or uid in player_uid_positions:
-                    continue
-                seen_person_ids.add(person_id)
-                closing = _closing_header(
-                    game_db,
-                    person_id,
-                    header,
-                    uid,
-                    None,
-                    staff_layout,
-                    empty_ambiguous,
-                    limit=min(header + list_only_search, db_len),
+                seen.add(pid)
+                closing = st._closing_header(
+                    db, pid, hdr, uid, None, sl, empty, limit=min(hdr + lo_lim, db_len)
                 )
-                if closing is None or closing.offset is None:
+                if closing is None or closing.offset is None or closing.offset > hdr + ch_lim:
                     continue
-                object_end = min(closing.offset, header + contract_header_search)
-                if object_end != closing.offset:
+                obj_end = closing.offset
+                if _has_candidate_role_evidence(db, hdr, obj_end, pid + st._ID_OFFSET, layouts):
                     continue
-                if _has_candidate_role_evidence(
-                    game_db, header, object_end, person_id + _ID_OFFSET, layouts
-                ):
+                block = st._read_ability_block(db, hdr, sl, object_end=obj_end)[0]
+                if block is None or block.unknown.get(st._ROLE_KEY, 0) == 0:
                     continue
-                block, _, _, _ = _read_ability_block(
-                    game_db, header, staff_layout, object_end=object_end
-                )
-                if block is None or block.unknown.get(_ROLE_KEY, 0) == 0:
+                start, end = st._person_block_window(db, hdr, None, obj_end, sl)
+                p = pdec.decode(db, start, end)
+                if p is None or p[st._PERSON_NAME] is None:
                     continue
-                start, end = _person_block_window(
-                    game_db, header, None, object_end, staff_layout
-                )
-                person = person_decoder.decode(game_db, start, end)
-                if person is None or person[_PERSON_NAME] is None:
-                    continue
-                personality = person[_PERSON_PERSONALITY]
-                free_agents.append(
-                    StaffCandidate(
+                pers = p[st._PERSON_PERSONALITY]
+                out.append(
+                    st.StaffCandidate(
                         uid=uid,
                         unique_id=closing.uid,
                         is_human_manager=False,
-                        name=person[_PERSON_NAME],
-                        first_name=person[_PERSON_FIRST_NAME],
-                        last_name=person[_PERSON_LAST_NAME],
-                        common_name=person[_PERSON_COMMON_NAME],
-                        full_name=person[_PERSON_FULL_NAME],
-                        legal_name=person[_PERSON_LEGAL_NAME],
-                        birth_date=person[_PERSON_BIRTH_DATE],
-                        age=person[_PERSON_AGE],
-                        nation_id=person[_PERSON_NATION_ID],
                         ability=None,
-                        personality=personality,
+                        personality=pers,
                         attributes=(
                             None
-                            if personality is None
-                            else StaffAttributes(personality.adaptability, **block.ratings)
+                            if pers is None
+                            else st.StaffAttributes(pers.adaptability, **block.ratings)
                         ),
                         preferences=block.preferences,
-                        employment=StaffEmployment.FREE_AGENT,
+                        employment=st.StaffEmployment.FREE_AGENT,
                         appointments=(),
-                        job_ratings=_read_job_ratings(
-                            game_db, header, None, person_decoder.last_block_start, layouts
-                        ),
-                        scouting_knowledge=_read_scouting_knowledge(
-                            game_db, header, object_end, block, staff_layout
-                        ),
+                        job_ratings=st._read_job_ratings(db, hdr, None, pdec.last_block_start, layouts),
+                        scouting_knowledge=st._read_scouting_knowledge(db, hdr, obj_end, block, sl),
+                        **{k: p[i] for k, i in p_fields},
                     )
                 )
-                if len(free_agents) >= max_candidates:
+                if len(out) >= max_candidates:
                     break
-            return free_agents
+            return out
     except Exception as exc:
         record_fallback("staff_market_scan", exc)
         return None
 
 
 def _interleave_streams(first: Any, second: Any) -> Any:
-    """Alternately yield items from two iterables so neither stream starves the other."""
-    it1 = iter(first)
-    it2 = iter(second)
-    alive1 = True
-    alive2 = True
-    while alive1 or alive2:
-        if alive1:
-            try:
-                yield next(it1)
-            except StopIteration:
-                alive1 = False
-        if alive2:
-            try:
-                yield next(it2)
-            except StopIteration:
-                alive2 = False
+    """Alternately yield items from two iterables."""
+    sentinel = object()
+    for a, b in zip_longest(first, second, fillvalue=sentinel):
+        if a is not sentinel:
+            yield a
+        if b is not sentinel:
+            yield b
 
 
 def extract_staff_market_scan_fast(
@@ -6127,17 +6040,12 @@ def extract_staff_market_scan_fast(
         STAFF_MARKET_COHORT_MEDICAL: [],
     }
     collect_cap = max(max_targets, 60)
-    seen_uids: set[int] = set()
-    club_staff_uids = {
+    seen_uids: set[int] = {
         int(st.get("uid"))
         for st in (state.get("staff_out") or [])
         if isinstance(st, dict) and st.get("uid") is not None
     }
-    seen_uids.update(club_staff_uids)
 
-    # Priority: explicit `staff_market_candidates` mock hook -> binary pre-filtered
-    # `shared_contract_index` (expiring) + bounded independent-header free-agent discovery
-    # (avoids materializing 56k+ staff) -> bounded stream fallback via `save.staff_candidates()`.
     stream: Any = None
     explicit_market_fn = getattr(save, "staff_market_candidates", None)
     if callable(explicit_market_fn):
@@ -6147,18 +6055,8 @@ def extract_staff_market_scan_fast(
             record_fallback("staff_market_scan", exc)
             return []
     else:
-        shared_idx = state.get("shared_contract_index")
-        has_valid_shared_index = bool(
-            getattr(save, "_context", None) is not None
-            and isinstance(shared_idx, dict)
-            and shared_idx.get("has_staff_scan") is True
-            and shared_idx.get("fast_sync") is False
-            and "staff_market_contract_offsets" in shared_idx
-        )
-        shared_offsets_empty = has_valid_shared_index and not (
-            shared_idx.get("staff_market_contract_offsets") or ()
-        )
-        prefiltered = _decode_staff_market_from_shared_index(
+        shared_empty = _staff_market_shared_offsets(save, state) == ()
+        pref = _decode_staff_market_from_shared_index(
             save,
             club_uid,
             state,
@@ -6167,7 +6065,7 @@ def extract_staff_market_scan_fast(
             monotonic_fn=monotonic_fn,
             record_fallback=record_fallback,
         )
-        free_agents = _decode_free_agent_staff_fast(
+        free = _decode_free_agent_staff_fast(
             save,
             max_candidates=max(collect_cap * 3, 180),
             time_budget_s=time_budget_s,
@@ -6175,35 +6073,32 @@ def extract_staff_market_scan_fast(
             monotonic_fn=monotonic_fn,
             record_fallback=record_fallback,
         )
-        if prefiltered is not None and free_agents is not None:
-            stream = _interleave_streams(prefiltered, free_agents)
-        elif prefiltered is None and free_agents is not None and shared_offsets_empty:
-            stream = free_agents
+        if pref is not None and free is not None:
+            stream = _interleave_streams(pref, free)
+        elif pref is None and free is not None and shared_empty:
+            stream = free
         else:
             staff_fn = getattr(save, "staff_candidates", None)
             if not callable(staff_fn):
                 staff_fn = getattr(save, "staff", None)
-            fallback_stream: Any = None
+            fb: Any = None
             if callable(staff_fn):
                 try:
-                    fallback_stream = staff_fn()
+                    fb = staff_fn()
                 except Exception as exc:
                     record_fallback("staff_market_scan", exc)
-                    fallback_stream = None
-            if prefiltered is not None and fallback_stream is not None:
-                stream = _interleave_streams(prefiltered, fallback_stream)
-            elif free_agents is not None and fallback_stream is not None:
-                stream = _interleave_streams(free_agents, fallback_stream)
-            elif fallback_stream is not None:
-                stream = fallback_stream
-            elif prefiltered is not None or free_agents is not None:
-                stream = _interleave_streams(prefiltered or (), free_agents or ())
+            fast = pref if pref is not None else free
+            if fast is not None and fb is not None:
+                stream = _interleave_streams(fast, fb)
             else:
-                return []
+                stream = fb if fb is not None else fast
 
     if stream is None:
         return []
 
+    q_c = max(1, int(round(max_targets * 0.50)))
+    q_s = max(1, int(round(max_targets * 0.30)))
+    q_m = max(1, int(round(max_targets * 0.20)))
     try:
         scanned = 0
         for s_obj in stream:
@@ -6221,32 +6116,24 @@ def extract_staff_market_scan_fast(
             ):
                 continue
 
-            # Reject board roles and full role cohorts BEFORE calling build_staff_candidate
-            pre_role_lbl = str(norm.get("role") or "").strip()
-            pre_role_lower = pre_role_lbl.lower()
-            if pre_role_lower in _STAFF_MARKET_BOARD_ROLES:
+            pre_role = str(norm.get("role") or "").strip()
+            if pre_role.lower() in _STAFF_MARKET_BOARD_ROLES:
                 continue
-            if pre_role_lbl:
-                pre_cohort = classify_staff_market_cohort({"role": pre_role_lbl})
-                if len(by_cohort[pre_cohort]) >= collect_cap:
-                    continue
+            if pre_role and len(by_cohort[classify_staff_market_cohort({"role": pre_role})]) >= collect_cap:
+                continue
 
-            is_free_agent = bool(norm["is_free_agent"])
-            expiry_months: int | None = None
-            if not is_free_agent:
+            is_fa = bool(norm["is_free_agent"])
+            exp_m: int | None = None
+            if not is_fa:
                 raw_exp = norm["contract_end"]
                 if raw_exp is None:
                     continue
-                expiry_months = months_until_fn(raw_exp, game_date)
-                if expiry_months is None or expiry_months < 0 or expiry_months > 6:
+                exp_m = months_until_fn(raw_exp, game_date)
+                if exp_m is None or exp_m < 0 or exp_m > 6:
                     continue
 
-            availability = "free_agent" if is_free_agent else "expiring"
-            cand = build_staff_candidate(s_obj, availability, expiry_months)
-            if cand is None:
-                continue
-            role_lower = str(cand.get("role") or "").strip().lower()
-            if role_lower in _STAFF_MARKET_BOARD_ROLES:
+            cand = build_staff_candidate(s_obj, "free_agent" if is_fa else "expiring", exp_m)
+            if cand is None or str(cand.get("role") or "").strip().lower() in _STAFF_MARKET_BOARD_ROLES:
                 continue
             cohort = classify_staff_market_cohort(cand)
             cand["marketCohort"] = cohort
@@ -6255,14 +6142,13 @@ def extract_staff_market_scan_fast(
                     seen_uids.add(s_uid)
                 by_cohort[cohort].append(cand)
             if (
-                len(by_cohort[STAFF_MARKET_COHORT_COACHING]) >= max(1, int(round(max_targets * 0.50)))
-                and len(by_cohort[STAFF_MARKET_COHORT_SCOUTING]) >= max(1, int(round(max_targets * 0.30)))
-                and len(by_cohort[STAFF_MARKET_COHORT_MEDICAL]) >= max(1, int(round(max_targets * 0.20)))
+                len(by_cohort[STAFF_MARKET_COHORT_COACHING]) >= q_c
+                and len(by_cohort[STAFF_MARKET_COHORT_SCOUTING]) >= q_s
+                and len(by_cohort[STAFF_MARKET_COHORT_MEDICAL]) >= q_m
                 and scanned >= max_targets * 4
             ):
                 break
     except Exception as exc:
         record_fallback("staff_market_scan", exc)
-        return select_bounded_staff_market_cohorts(by_cohort, max_targets)
 
     return select_bounded_staff_market_cohorts(by_cohort, max_targets)
