@@ -21,16 +21,8 @@ import { StatusBanner } from './StatusBanner';
 import { ActionButton, PrimaryButton, getActionButtonClassName } from './ui/PrimaryButton';
 import { STATUS_TONE_CLASSES } from '../design/statusTokens';
 import { hubAuthFetch } from '../utils/hubAuth';
-import React, {
-  Suspense,
-  lazy,
-  useId,
-  useState,
-  useEffect,
-  useRef,
-  useMemo,
-  useCallback,
-} from 'react';
+import React, { Suspense, useId, useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { createRetryableLazy } from '../utils/lazyModuleCache';
 import { DisclosureButton } from './DisclosureButton';
 import {
   HUB_PANELS,
@@ -143,17 +135,17 @@ import { AnalystComposer, type AnalystComposerHandle } from './analyst/AnalystCo
 import { MobileSectionBanner } from './mobile/MobileSectionBanner';
 import { SectionHeading } from './ui/SectionHeading';
 
-const AnalystChatFeed = lazy(() =>
+const AnalystChatFeed = createRetryableLazy(() =>
   import('./analyst/AnalystChatFeed').then((m) => ({
     default: m.AnalystChatFeed,
   })),
 );
-const AnalystLevelPicker = lazy(() =>
+const AnalystLevelPicker = createRetryableLazy(() =>
   import('./analyst/AnalystLevelPicker').then((m) => ({
     default: m.AnalystLevelPicker,
   })),
 );
-const NextMatchBriefingCard = lazy(() =>
+const NextMatchBriefingCard = createRetryableLazy(() =>
   import('./analyst/NextMatchBriefingCard').then((m) => ({
     default: m.NextMatchBriefingCard,
   })),
@@ -162,54 +154,54 @@ type MobileHubView = 'chat' | 'league' | 'finances' | 'journey' | 'data';
 import { resolveSaveCompatibility } from '../utils/fm27SaveCompatibility';
 import { mergeAnalystCitations, stripInlineCitations } from '../utils/analystCitations';
 
-const HubFinancesPanel = lazy(() =>
+const HubFinancesPanel = createRetryableLazy(() =>
   import('./analyst/HubFinancesPanel').then((m) => ({
     default: m.HubFinancesPanel,
   })),
 );
-const LeagueReportPanel = lazy(() =>
+const LeagueReportPanel = createRetryableLazy(() =>
   import('./LeagueReportPanel').then((m) => ({
     default: m.LeagueReportPanel,
   })),
 );
-const DataQualityPanel = lazy(() =>
+const DataQualityPanel = createRetryableLazy(() =>
   import('./DataQualityPanel').then((m) => ({
     default: m.DataQualityPanel,
   })),
 );
-const SaveCompatibilityPanel = lazy(() =>
+const SaveCompatibilityPanel = createRetryableLazy(() =>
   import('./SaveCompatibilityPanel').then((m) => ({
     default: m.SaveCompatibilityPanel,
   })),
 );
 
-const SaveSnapshotDiffPanel = lazy(() =>
+const SaveSnapshotDiffPanel = createRetryableLazy(() =>
   import('./SaveSnapshotDiffPanel').then((m) => ({
     default: m.SaveSnapshotDiffPanel,
   })),
 );
-const SeasonRecapAwardsCard = lazy(() =>
+const SeasonRecapAwardsCard = createRetryableLazy(() =>
   import('./SeasonRecapAwardsCard').then((m) => ({
     default: m.SeasonRecapAwardsCard,
   })),
 );
-const SaveChroniclePanel = lazy(() =>
+const SaveChroniclePanel = createRetryableLazy(() =>
   import('./SaveChroniclePanel').then((m) => ({
     default: m.SaveChroniclePanel,
   })),
 );
 
-const FmUploadProgressCard = lazy(() =>
+const FmUploadProgressCard = createRetryableLazy(() =>
   import('./FmUploadProgressCard').then((m) => ({
     default: m.FmUploadProgressCard,
   })),
 );
-const LiveFmSaveProofCard = lazy(() =>
+const LiveFmSaveProofCard = createRetryableLazy(() =>
   import('./LiveFmSaveProofCard').then((m) => ({
     default: m.LiveFmSaveProofCard,
   })),
 );
-const ClubGovernanceBanner = lazy(() =>
+const ClubGovernanceBanner = createRetryableLazy(() =>
   import('./ClubGovernanceBanner').then((m) => ({
     default: m.ClubGovernanceBanner,
   })),

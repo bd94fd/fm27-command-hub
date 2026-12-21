@@ -8,8 +8,9 @@
  * here reaches back into it.
  */
 
-import React, { lazy, useCallback } from 'react';
+import React, { useCallback } from 'react';
 import type { ComponentProps } from 'react';
+import { createRetryableLazy } from '../../utils/lazyModuleCache';
 import { FeedbackToast, FeedbackToastHost } from '../FeedbackToast';
 import { OverlayBoundary } from '../LazyBoundary';
 import type { ActiveTab } from '../../hooks/useAppNavigation';
@@ -40,61 +41,61 @@ import type { ReplacementComparePair } from '../../hooks/useOverlayState';
 import type { BackgroundSyncStatus } from './backgroundSync';
 import type { SaveLibraryEntry } from '../../services/saveCache';
 
-const BackupRestoreConfirmModal = lazy(() =>
+const BackupRestoreConfirmModal = createRetryableLazy(() =>
   import('../BackupRestoreConfirmModal').then((m) => ({
     default: m.BackupRestoreConfirmModal,
   })),
 );
-const ClearSavedDataModal = lazy(() =>
+const ClearSavedDataModal = createRetryableLazy(() =>
   import('../ClearSavedDataModal').then((m) => ({
     default: m.ClearSavedDataModal,
   })),
 );
-const HubAccessModal = lazy(() =>
+const HubAccessModal = createRetryableLazy(() =>
   import('../HubAccessModal').then((m) => ({
     default: m.HubAccessModal,
   })),
 );
 
-const MobileMoreSheet = lazy(() =>
+const MobileMoreSheet = createRetryableLazy(() =>
   import('../MobileMoreSheet').then((m) => ({ default: m.MobileMoreSheet })),
 );
-const ShareReportModal = lazy(() =>
+const ShareReportModal = createRetryableLazy(() =>
   import('../ShareReportModal').then((m) => ({ default: m.ShareReportModal })),
 );
-const PlayerDetailModal = lazy(() =>
+const PlayerDetailModal = createRetryableLazy(() =>
   import('../PlayerDetailModal').then((m) => ({ default: m.PlayerDetailModal })),
 );
-const StaffDetailModal = lazy(() =>
+const StaffDetailModal = createRetryableLazy(() =>
   import('../StaffDetailModal').then((m) => ({ default: m.StaffDetailModal })),
 );
-const KnowledgeBasePanel = lazy(() =>
+const KnowledgeBasePanel = createRetryableLazy(() =>
   import('../KnowledgeBasePanel').then((m) => ({ default: m.KnowledgeBasePanel })),
 );
-const CommandPaletteModal = lazy(() =>
+const CommandPaletteModal = createRetryableLazy(() =>
   import('../CommandPaletteModal').then((m) => ({ default: m.CommandPaletteModal })),
 );
-const Fm27BinaryCalibrationLab = lazy(() =>
+const Fm27BinaryCalibrationLab = createRetryableLazy(() =>
   import('../Fm27BinaryCalibrationLab').then((m) => ({
     default: m.Fm27BinaryCalibrationLab,
   })),
 );
-const FindSimilarReplacementsDrawer = lazy(() =>
+const FindSimilarReplacementsDrawer = createRetryableLazy(() =>
   import('../recruitment/FindSimilarReplacementsDrawer').then((m) => ({
     default: m.FindSimilarReplacementsDrawer,
   })),
 );
-const ScoutTargetDetailModal = lazy(() =>
+const ScoutTargetDetailModal = createRetryableLazy(() =>
   import('../ScoutTargetDetailModal').then((m) => ({
     default: m.ScoutTargetDetailModal,
   })),
 );
-const ReplacementCompareOverlay = lazy(() =>
+const ReplacementCompareOverlay = createRetryableLazy(() =>
   import('../recruitment/ReplacementCompareOverlay').then((m) => ({
     default: m.ReplacementCompareOverlay,
   })),
 );
-const SaveLibraryDrawer = lazy(() =>
+const SaveLibraryDrawer = createRetryableLazy(() =>
   import('./SaveLibraryDrawer').then((m) => ({
     default: m.SaveLibraryDrawer,
   })),

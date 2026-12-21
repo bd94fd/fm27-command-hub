@@ -18,8 +18,10 @@ import {
   selectCacheKeysToPrune,
 } from './saveCacheDb';
 import {
+  buildFingerprintSaveCacheKey,
   clearAllSaveCache,
   deleteSaveLibraryEntry,
+  getCachedDecodedSavePayload,
   listSaveLibraryEntries,
   loadCachedSaveByKey,
   putSaveLibraryEntry,
@@ -428,6 +430,124 @@ test('R604: selectCacheKeysToPrune, evictOldestCachedSavesForQuota, and clearAll
     await clearAllSaveCache();
     assert.equal(mock.stores.get(SAVE_CACHE_STORE)?.data.size, 0);
     assert.equal(mock.stores.get(SAVE_LIBRARY_INDEX_STORE)?.data.size, 0);
+  } finally {
+    mock.restore();
+  }
+});
+
+test('R653: selectCacheKeysToPrune protects activeKey and preserves careers with newer lastOpenedAt', () => {
+  const prunePlan = selectCacheKeysToPrune(
+    [
+      {
+        key: 'save-1',
+        cachedAt: '2027-01-01T00:00:00.000Z',
+        lastOpenedAt: '2027-05-01T00:00:00.000Z',
+      },
+      {
+        key: 'save-2',
+        cachedAt: '2027-01-02T00:00:00.000Z',
+        lastOpenedAt: '2027-01-02T00:00:00.000Z',
+      },
+      {
+        key: 'save-3',
+        cachedAt: '2027-01-03T00:00:00.000Z',
+        lastOpenedAt: '2027-01-03T00:00:00.000Z',
+      },
+    ],
+    'save-2',
+    2,
+    5,
+  );
+  // save-2 is activeKey (protected), save-1 was recently opened (effective recency 2027-05-01),
+  // so save-3 (oldest effective recency among non-active) is evicted.
+  assert.deepEqual(prunePlan.storeKeysToDelete, ['save-3']);
+  assert.deepEqual(prunePlan.libraryKeysToDelete, ['save-3']);
+});
+
+test('R653: putCachedSavePayloadByKey and evictOldestCachedSavesForQuota retain recently opened careers', async () => {
+  const mock = createMockIndexedDb(4);
+  try {
+    const cacheStore = mock.stores.get(SAVE_CACHE_STORE)?.data;
+    assert.ok(cacheStore);
+    cacheStore.clear();
+
+    // Seed 5 cached saves where save-1 has the oldest cachedAt but newest lastOpenedAt
+    for (let i = 1; i <= 5; i += 1) {
+      const key = `save-${i}`;
+      const cachedAt = `2027-01-0${i}T00:00:00.000Z`;
+      const lastOpenedAt = i === 1 ? '2027-06-01T00:00:00.000Z' : cachedAt;
+      cacheStore.set(key, {
+        key,
+        payload: { meta: { clubName: `Club ${i}` } },
+        cachedAt,
+      });
+      await putSaveLibraryEntry(
+        makeSampleEntry({
+          id: key,
+          cacheKey: key,
+          clubName: `Club ${i}`,
+          cachedAt,
+          lastOpenedAt,
+        }),
+      );
+    }
+
+    // Adding save-6 must evict save-2 (LRU), keeping save-1 in both stores
+    const saved = await putCachedSavePayloadByKey('save-6', { meta: { clubName: 'Club 6' } });
+    assert.equal(saved, true);
+    assert.equal(cacheStore.has('save-1'), true);
+    assert.equal(mock.stores.get(SAVE_LIBRARY_INDEX_STORE)?.data.has('save-1'), true);
+    assert.equal(cacheStore.has('save-2'), false);
+    assert.equal(mock.stores.get(SAVE_LIBRARY_INDEX_STORE)?.data.has('save-2'), false);
+    assert.equal(cacheStore.has('save-6'), true);
+
+    // Quota eviction must also skip recently opened save-1 and evict save-3 (next LRU)
+    const db = await openSaveCacheDb();
+    assert.ok(db);
+    const evicted = await evictOldestCachedSavesForQuota(db, 'save-6', 1);
+    db.close();
+    assert.equal(evicted, 1);
+    assert.equal(cacheStore.has('save-1'), true);
+    assert.equal(cacheStore.has('save-3'), false);
+    assert.equal(mock.stores.get(SAVE_LIBRARY_INDEX_STORE)?.data.has('save-3'), false);
+  } finally {
+    mock.restore();
+  }
+});
+
+test('R653: getCachedDecodedSavePayload refreshes lastOpenedAt in save_library_index', async () => {
+  const mock = createMockIndexedDb(4);
+  try {
+    const cacheKey = buildFingerprintSaveCacheKey('fp-r653', 'club_and_division', false);
+    mock.stores.get(SAVE_CACHE_STORE)?.data.set(cacheKey, {
+      key: cacheKey,
+      payload: { meta: { clubName: 'KVV Zelzate' } },
+      cachedAt: '2027-01-01T00:00:00.000Z',
+    });
+    const initialOpened = '2027-01-01T00:00:00.000Z';
+    await putSaveLibraryEntry(
+      makeSampleEntry({
+        id: cacheKey,
+        cacheKey,
+        clubName: 'KVV Zelzate',
+        cachedAt: initialOpened,
+        lastOpenedAt: initialOpened,
+      }),
+    );
+
+    const payload = await getCachedDecodedSavePayload<{ meta: { clubName: string } }>(
+      'fp-r653',
+      'club_and_division',
+      false,
+    );
+    assert.equal(payload?.meta.clubName, 'KVV Zelzate');
+
+    // Allow the fire-and-forget touchSaveLibraryEntryOpened transaction to settle
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    const entries = await listSaveLibraryEntries();
+    const updated = entries.find((entry) => entry.cacheKey === cacheKey);
+    assert.ok(updated);
+    assert.notEqual(updated.lastOpenedAt, initialOpened);
   } finally {
     mock.restore();
   }

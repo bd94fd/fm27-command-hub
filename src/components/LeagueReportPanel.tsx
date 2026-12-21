@@ -7,7 +7,8 @@
  * Strictly read-only with zero raw CA/PA values.
  */
 
-import React, { lazy, Suspense, useMemo, useState } from 'react';
+import React, { Suspense, useMemo, useState } from 'react';
+import { createRetryableLazy } from '../utils/lazyModuleCache';
 import {
   ArrowDown,
   ArrowUp,
@@ -53,7 +54,7 @@ import { DataTable, type DataTableColumn } from './DataTable';
 import { LeagueTrajectoryChart } from './LeagueTrajectoryChart';
 import { SectionHeading } from './ui/SectionHeading';
 
-const RivalSquadDrawer = lazy(() =>
+const RivalSquadDrawer = createRetryableLazy(() =>
   import('./RivalSquadDrawer').then((m) => ({ default: m.RivalSquadDrawer })),
 );
 

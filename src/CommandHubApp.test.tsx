@@ -1675,4 +1675,19 @@ describe('R590 CommandHubApp recovery, conflict, and persistence tests', () => {
     const shortlistSrc = readRepoFile('src/components/recruitment/ShortlistView.tsx');
     assert.equal(shortlistSrc.includes('FM27_IMPORTED_SCOUTING_TARGETS_KEY'), false);
   });
+
+  test('R653: handleExitDemoForRealImport resets isDemoModeRef and syncs known revision before resuming autosave', () => {
+    const appSrc = readRepoFile('src/CommandHubApp.tsx');
+    const match = appSrc.match(
+      /const handleExitDemoForRealImport = useCallback\(\(\) => \{([\s\S]*?)\}, \[/,
+    );
+    assert.ok(match, 'Expected handleExitDemoForRealImport callback in CommandHubApp.tsx');
+    const body = match[1];
+    assert.match(body, /isDemoModeRef\.current = false;/);
+    const cancelIdx = body.indexOf('persistence.cancelPendingRestore()');
+    const clearIdx = body.indexOf('clearDemoModeWorkspace()');
+    const syncIdx = body.indexOf('persistence.syncKnownRevision()');
+    const resumeIdx = body.indexOf('persistence.resumeAutosave()');
+    assert.ok(cancelIdx >= 0 && clearIdx > cancelIdx && syncIdx > clearIdx && resumeIdx > syncIdx);
+  });
 });

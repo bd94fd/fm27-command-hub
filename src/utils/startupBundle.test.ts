@@ -41,7 +41,7 @@ test('R148: SharedReportView stays lazy and ingest-only helpers load dynamically
     'utf8',
   );
 
-  assert.match(appSource, /const SharedReportView = lazy\(/);
+  assert.match(appSource, /const SharedReportView = createRetryableLazy\(/);
   assert.doesNotMatch(overlaysSource, /SharedReportView/);
   assert.match(shareModalSource, /buildFinancesPanelFromSave/);
   assert.doesNotMatch(ingestSource, /^import\s+\{[^}]*assertValidDecodedFmSavePayload/m);
@@ -72,9 +72,9 @@ test('R155: fm27Roles.json stays out of squadData.ts and initial index.js, and s
   );
 
   assert.doesNotMatch(squadDataSource, /fm27RoleMatcher|fm27Roles/);
-  assert.match(workspaceSource, /const HubFinancesPanel = lazy\(/);
-  assert.match(workspaceSource, /const DataQualityPanel = lazy\(/);
-  assert.match(workspaceSource, /const SaveCompatibilityPanel = lazy\(/);
+  assert.match(workspaceSource, /const HubFinancesPanel = createRetryableLazy\(/);
+  assert.match(workspaceSource, /const DataQualityPanel = createRetryableLazy\(/);
+  assert.match(workspaceSource, /const SaveCompatibilityPanel = createRetryableLazy\(/);
 
   const distAssetsDir = path.resolve(process.cwd(), 'dist', 'assets');
   if (requireDistBundleChecks) {
@@ -362,7 +362,7 @@ test('R164: Fm27BinaryCalibrationLab lazy-loads CalibrationGovernanceTab', () =>
     new URL('../components/Fm27BinaryCalibrationLab.tsx', import.meta.url),
     'utf8',
   );
-  assert.match(labSource, /const CalibrationGovernanceTab = lazy\(/);
+  assert.match(labSource, /const CalibrationGovernanceTab = createRetryableLazy\(/);
   assert.match(labSource, /import\('\.\/calibration\/CalibrationGovernanceTab'\)/);
 });
 
@@ -376,21 +376,21 @@ test('R165: TacticalWarRoom and RecruitmentWorkspace lazy-load secondary sub-tab
     'utf8',
   );
 
-  assert.match(tacticsSource, /const SetPiecesAndTraining = lazy\(/);
-  assert.match(tacticsSource, /const MatchPrepCard = lazy\(/);
-  assert.match(tacticsSource, /const MatchdayCompanionView = lazy\(/);
-  assert.match(tacticsSource, /const PlayVsInstructionsCard = lazy\(/);
+  assert.match(tacticsSource, /const SetPiecesAndTraining = createRetryableLazy\(/);
+  assert.match(tacticsSource, /const MatchPrepCard = createRetryableLazy\(/);
+  assert.match(tacticsSource, /const MatchdayCompanionView = createRetryableLazy\(/);
+  assert.match(tacticsSource, /const PlayVsInstructionsCard = createRetryableLazy\(/);
 
   const overlaysSource = readFileSync(
     new URL('../components/shell/AppOverlays.tsx', import.meta.url),
     'utf8',
   );
 
-  assert.match(transfersSource, /const ShortlistView = lazy\(/);
-  assert.match(transfersSource, /const SquadAdviceView = lazy\(/);
-  assert.doesNotMatch(transfersSource, /const ScoutTargetDetailModal = lazy\(/);
-  assert.match(overlaysSource, /const ScoutTargetDetailModal = lazy\(/);
-  assert.match(transfersSource, /const AgentQuoteEditorModal = lazy\(/);
+  assert.match(transfersSource, /const ShortlistView = createRetryableLazy\(/);
+  assert.match(transfersSource, /const SquadAdviceView = createRetryableLazy\(/);
+  assert.doesNotMatch(transfersSource, /const ScoutTargetDetailModal = createRetryableLazy\(/);
+  assert.match(overlaysSource, /const ScoutTargetDetailModal = createRetryableLazy\(/);
+  assert.match(transfersSource, /const AgentQuoteEditorModal = createRetryableLazy\(/);
 });
 
 test('R166: PlayerDetailModal lazy-loads secondary tabs and dynamically imports playerCardExport', () => {
@@ -398,10 +398,10 @@ test('R166: PlayerDetailModal lazy-loads secondary tabs and dynamically imports 
     new URL('../components/PlayerDetailModal.tsx', import.meta.url),
     'utf8',
   );
-  assert.match(modalSource, /const AttributesTab = lazy\(/);
-  assert.match(modalSource, /const ContractTab = lazy\(/);
-  assert.match(modalSource, /const RolesTab = lazy\(/);
-  assert.match(modalSource, /const EngineTab = lazy\(/);
+  assert.match(modalSource, /const AttributesTab = createRetryableLazy\(/);
+  assert.match(modalSource, /const ContractTab = createRetryableLazy\(/);
+  assert.match(modalSource, /const RolesTab = createRetryableLazy\(/);
+  assert.match(modalSource, /const EngineTab = createRetryableLazy\(/);
   assert.doesNotMatch(modalSource, /^import\s+\{[^}]*exportPlayerCardPng/m);
   assert.match(modalSource, /import\('\.\.\/utils\/playerCardExport'\)/);
 });
@@ -416,9 +416,9 @@ test('R168: MatchLogArchive lazy-loads xG charts and SquadAnalyticsTable stays o
     'utf8',
   );
 
-  assert.match(matchArchiveSource, /const MatchXgMomentumChart = lazy\(/);
-  assert.match(matchArchiveSource, /const RollingXgTrendChart = lazy\(/);
-  assert.match(matchArchiveSource, /const MatchdayXgPulseRibbon = lazy\(/);
+  assert.match(matchArchiveSource, /const MatchXgMomentumChart = createRetryableLazy\(/);
+  assert.match(matchArchiveSource, /const RollingXgTrendChart = createRetryableLazy\(/);
+  assert.match(matchArchiveSource, /const MatchdayXgPulseRibbon = createRetryableLazy\(/);
   assert.doesNotMatch(squadTableSource, /['"]\.\.\/services\/saveCache['"]/);
 });
 
@@ -434,7 +434,7 @@ test('R172: AutoSyncWorkspace stays off squadViewHelpers and TacticalWarRoom laz
 
   assert.doesNotMatch(workspaceSource, /from '\.\.\/utils\/squadViewHelpers'/);
   assert.match(workspaceSource, /from '\.\.\/utils\/squadPoolSummary'/);
-  assert.match(tacticsSource, /const LastMatchTacticBlueprintCard = lazy\(/);
+  assert.match(tacticsSource, /const LastMatchTacticBlueprintCard = createRetryableLazy\(/);
   assert.match(tacticsSource, /import\('\.\/LastMatchTacticBlueprintCard'\)/);
 });
 
@@ -456,9 +456,9 @@ test('R177: AutoSyncWorkspace lazy-loads AnalystChatFeed, AnalystLevelPicker, an
     'utf8',
   );
 
-  assert.match(workspaceSource, /const AnalystChatFeed = lazy\(/);
-  assert.match(workspaceSource, /const AnalystLevelPicker = lazy\(/);
-  assert.match(workspaceSource, /const NextMatchBriefingCard = lazy\(/);
+  assert.match(workspaceSource, /const AnalystChatFeed = createRetryableLazy\(/);
+  assert.match(workspaceSource, /const AnalystLevelPicker = createRetryableLazy\(/);
+  assert.match(workspaceSource, /const NextMatchBriefingCard = createRetryableLazy\(/);
 });
 
 test('R178/R630: VitePWA disables injected registerSW.js so explicit guarded registration stays off the render-blocking path', () => {
@@ -775,7 +775,7 @@ test('R359: thin root entry splits CommandHubApp, error recovery, MobileClubHome
 
   // LazyBoundary decoupled from WorkspaceSkeletons; MobileClubHome lazy in AppMainContent
   assert.doesNotMatch(lazyBoundarySource, /from\s+['"]\.\/WorkspaceSkeletons['"]/);
-  assert.match(mainContentSource, /const MobileClubHome = lazy\(/);
+  assert.match(mainContentSource, /const MobileClubHome = createRetryableLazy\(/);
 
   // Rare action hooks dynamically load their runtime modules
   assert.match(backupHookSource, /import\('\.\/backupTransferRuntime'\)/);
@@ -1068,7 +1068,7 @@ test('R543: SetPiecesAndTraining lazy-loads FMF codec and audit drawer, and tact
     /^import\s+(?!type\b)[^;]*from\s+['"]\.\/SetPieceImportAuditDrawer['"]/m,
     'SetPiecesAndTraining.tsx must not statically import SetPieceImportAuditDrawer',
   );
-  assert.match(setPiecesSource, /const SetPieceImportAuditDrawer = lazy\(/);
+  assert.match(setPiecesSource, /const SetPieceImportAuditDrawer = createRetryableLazy\(/);
   assert.match(setPiecesSource, /import\('\.\.\/utils\/fmfSetPieceExporter'\)/);
 
   // Part 3: Click-only actions and leaf error copy stay decoupled
@@ -1084,7 +1084,7 @@ test('R543: SetPiecesAndTraining lazy-loads FMF codec and audit drawer, and tact
     /^import\s+[^;]*from\s+['"]\.\.\/mobile\/QuickCompareSheet['"]/m,
     'PitchPositionCoverSheet.tsx must lazy-load QuickCompareSheet',
   );
-  assert.match(coverSheetSource, /const QuickCompareSheet = lazy\(/);
+  assert.match(coverSheetSource, /const QuickCompareSheet = createRetryableLazy\(/);
   assert.doesNotMatch(
     saveReaderSource,
     /from\s+['"]\.\.\/utils\/playerCopyCatalog['"]/,

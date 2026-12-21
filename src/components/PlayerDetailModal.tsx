@@ -1,4 +1,5 @@
-import React, { lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createRetryableLazy } from '../utils/lazyModuleCache';
 import {
   ChevronLeft,
   ChevronRight,
@@ -63,22 +64,22 @@ import { evaluateDualPhaseRoles } from '../utils/dualPhaseRoleEngine';
 import { useRovingTablist } from '../hooks/useRovingTablist';
 import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
 
-const AttributesTab = lazy(() =>
+const AttributesTab = createRetryableLazy(() =>
   import('./player-detail/AttributesTab').then((m) => ({
     default: m.AttributesTab,
   })),
 );
-const ContractTab = lazy(() =>
+const ContractTab = createRetryableLazy(() =>
   import('./player-detail/ContractTab').then((m) => ({
     default: m.ContractTab,
   })),
 );
-const RolesTab = lazy(() =>
+const RolesTab = createRetryableLazy(() =>
   import('./player-detail/RolesTab').then((m) => ({
     default: m.RolesTab,
   })),
 );
-const EngineTab = lazy(() =>
+const EngineTab = createRetryableLazy(() =>
   import('./player-detail/EngineTab').then((m) => ({
     default: m.EngineTab,
   })),

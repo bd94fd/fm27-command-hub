@@ -94,7 +94,7 @@ test('R271: App.tsx gates restoreBackup, snapshotResetNonce, and clearJourneyRep
 
 test('R215: AppOverlays lazy-loads BackupRestoreConfirmModal and AppHeader + MobileMoreSheet expose aria-busy during restore', () => {
   const overlays = read('../components/shell/AppOverlays.tsx');
-  assert.match(overlays, /const BackupRestoreConfirmModal = lazy\(/);
+  assert.match(overlays, /const BackupRestoreConfirmModal = createRetryableLazy\(/);
   assert.match(overlays, /<BackupRestoreConfirmModal/);
   assert.match(overlays, /isImportingBackup=\{isImportingBackup\}/);
 

@@ -2077,3 +2077,218 @@ test('R652: Save Library career switch isolates players, matches, progression sn
   assert.equal(state.wageSpend, '--');
   assert.equal(state.balance, '--');
 });
+
+test('R653: importing a real save from Demo Mode writes progression snapshots and clears dismissed agent quotes in persistent localStorage', async () => {
+  const { activateDemoSessionStorage, createMemoryStorage, deactivateDemoSessionStorage } =
+    await import('../utils/browserStorage.ts');
+  const { FM27_PROGRESSION_ARCHIVE_KEY, loadProgressionArchive } =
+    await import('../utils/progressionDiff.ts');
+  const { readShortlistAgentQuotes, writeShortlistAgentQuotes } =
+    await import('../utils/shortlistAgentQuotesSchema.ts');
+
+  const persistent = createMemoryStorage();
+  const demoMemory = createMemoryStorage();
+  const prevDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const win = (globalThis as { window?: { localStorage?: unknown } }).window;
+  const prevWinDescriptor = win ? Object.getOwnPropertyDescriptor(win, 'localStorage') : undefined;
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: persistent,
+  });
+  if (win) {
+    Object.defineProperty(win, 'localStorage', {
+      configurable: true,
+      value: persistent,
+    });
+  }
+  const demoToken = Symbol('r653-demo-session');
+
+  try {
+    // Seed a dismissed shortlist agent quote in persistent localStorage for UID 2002 (who joins in the imported save).
+    writeShortlistAgentQuotes(
+      {
+        '2002': {
+          targetUid: 2002,
+          interest: 'not_interested',
+          dealType: 'permanent',
+          quotedWagePw: null,
+          quotedFee: null,
+          dismissReason: 'unwilling',
+          notes: '',
+          updatedAt: '2027-03-01T00:00:00.000Z',
+        },
+      },
+      persistent,
+    );
+
+    activateDemoSessionStorage(demoToken, demoMemory);
+
+    const state = {
+      players: [] as PlayerRecord[],
+      staff: [] as StaffRecord[],
+      matches: [] as MatchLogEntry[],
+      saveDate: '--',
+      nextFixture: '--',
+      leagueStandingSub: '--',
+      wageSpend: '--',
+      balance: '--',
+      hydratedFmSave: null as HydratedSaveState | null,
+      snapshotResetNonce: 0,
+      latestJourneyReport: null as DeepJourneyReport | null,
+      backgroundSyncStatus: null as BackgroundSyncStatus | null,
+    };
+    const depsRef = { current: null as unknown as FmSaveImportDeps };
+    const syncDeps = () => {
+      depsRef.current = {
+        players: state.players,
+        staff: state.staff,
+        matches: state.matches,
+        saveDate: state.saveDate,
+        nextFixture: state.nextFixture,
+        leagueStandingSub: state.leagueStandingSub,
+        wageSpend: state.wageSpend,
+        balance: state.balance,
+        hydratedFmSave: state.hydratedFmSave,
+        isDemoMode: true,
+        onExitDemoForRealImport: () => {
+          depsRef.current.isDemoMode = false;
+        },
+        setPlayers: (next) => {
+          state.players = typeof next === 'function' ? next(state.players) : next;
+          syncDeps();
+        },
+        setStaff: (next) => {
+          state.staff = typeof next === 'function' ? next(state.staff) : next;
+          syncDeps();
+        },
+        setMatches: (next) => {
+          state.matches = typeof next === 'function' ? next(state.matches) : next;
+          syncDeps();
+        },
+        setSaveDate: (next) => {
+          state.saveDate = typeof next === 'function' ? next(state.saveDate) : next;
+          syncDeps();
+        },
+        setNextFixture: (next) => {
+          state.nextFixture = typeof next === 'function' ? next(state.nextFixture) : next;
+          syncDeps();
+        },
+        setLeagueStandingSub: (next) => {
+          state.leagueStandingSub =
+            typeof next === 'function' ? next(state.leagueStandingSub) : next;
+          syncDeps();
+        },
+        setWageSpend: (next) => {
+          state.wageSpend = typeof next === 'function' ? next(state.wageSpend) : next;
+          syncDeps();
+        },
+        setBalance: (next) => {
+          state.balance = typeof next === 'function' ? next(state.balance) : next;
+          syncDeps();
+        },
+        setHydratedFmSave: (next) => {
+          state.hydratedFmSave = typeof next === 'function' ? next(state.hydratedFmSave) : next;
+          syncDeps();
+        },
+        setSnapshotResetNonce: (next) => {
+          state.snapshotResetNonce =
+            typeof next === 'function' ? next(state.snapshotResetNonce) : next;
+          syncDeps();
+        },
+        setLatestJourneyReport: (next) => {
+          state.latestJourneyReport = next;
+          syncDeps();
+        },
+        setBackgroundSyncStatus: (next) => {
+          state.backgroundSyncStatus = next;
+          syncDeps();
+        },
+        showGlobalToast: () => {},
+        pauseAutosave: () => {},
+        resumeAutosave: () => {},
+      };
+    };
+    syncDeps();
+    const preSyncBaselineRef: { current: PreSyncBaseline | null } = { current: null };
+    const latestJourneyPromiseRef: { current: Promise<DeepJourneyReport | null> | null } = {
+      current: null,
+    };
+    const importEpochRef = { current: 0 };
+    const controller = createFmSaveImportController(
+      depsRef,
+      preSyncBaselineRef,
+      latestJourneyPromiseRef,
+      importEpochRef,
+      {
+        saveCache: {
+          createSaveHistoryPoint: (draft: Record<string, unknown>) => ({
+            ...draft,
+            cacheKey: 'r653-demo-real-import',
+            capturedAt: '2027-04-02T00:00:00.000Z',
+          }),
+          putSaveHistoryPoint: async () => true,
+          listSaveHistoryPoints: async () => [],
+          buildDeepJourneyReport: () => ({}) as DeepJourneyReport,
+        } as unknown as typeof import('../services/saveCache'),
+      },
+    );
+
+    const realSave = {
+      meta: {
+        game: 'FM27',
+        build: '27.1.0',
+        knownBuild: true,
+        saveName: 'real_club.fm',
+        gameDateIso: '2027-04-02',
+        gameDateDmy: '02/04/2027',
+        clubUid: 303,
+        clubName: 'Real Club FC',
+        managerName: 'Bobby Dean',
+        fmsaveVersion: '0.21.0',
+        fastSync: false,
+      },
+      players: [
+        {
+          uid: 2002,
+          name: 'Signed Target',
+          position: 'ST',
+          attributes: { finishing: 15, pace: 16 },
+        },
+      ],
+      staff: [],
+      playedMatches: [],
+      upcomingFixtures: [],
+      tactics: [],
+      activeInjuries: [],
+      mentoring: [],
+    } as unknown as DecodedFmSavePayload;
+
+    await controller.applyDecodedSave(realSave);
+
+    // Progression snapshot must be written to persistent localStorage, NOT demoMemory.
+    assert.equal(demoMemory.getItem(FM27_PROGRESSION_ARCHIVE_KEY), null);
+    const persistedArchive = loadProgressionArchive(persistent);
+    assert.equal(persistedArchive.length, 1);
+    assert.equal(persistedArchive[0].clubName, 'Real Club FC');
+
+    // Dismissed agent quote for newly signed UID 2002 must be cleared in persistent localStorage.
+    const persistedQuotes = readShortlistAgentQuotes(persistent);
+    assert.equal(persistedQuotes['2002'], undefined);
+    assert.equal(state.players.length, 1);
+    assert.equal(state.players[0].name, 'Signed Target');
+  } finally {
+    deactivateDemoSessionStorage(demoToken);
+    if (prevDescriptor) {
+      Object.defineProperty(globalThis, 'localStorage', prevDescriptor);
+    } else {
+      delete (globalThis as { localStorage?: unknown }).localStorage;
+    }
+    if (win) {
+      if (prevWinDescriptor) {
+        Object.defineProperty(win, 'localStorage', prevWinDescriptor);
+      } else {
+        delete win.localStorage;
+      }
+    }
+  }
+});

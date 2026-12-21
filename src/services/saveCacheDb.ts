@@ -32,8 +32,19 @@ export function isBriefingCacheKey(key: string): boolean {
   return /^journey_brief_v2(_|::)/i.test(key.trim());
 }
 
+export interface SaveCacheEntryMeta {
+  key: string;
+  cachedAt: string;
+  lastOpenedAt?: string;
+}
+
+function resolveEffectiveRecency(entry: { cachedAt: string; lastOpenedAt?: string }): string {
+  const lastOpened = typeof entry.lastOpenedAt === 'string' ? entry.lastOpenedAt : '';
+  return lastOpened.localeCompare(entry.cachedAt) > 0 ? lastOpened : entry.cachedAt;
+}
+
 export function selectCacheKeysToPrune(
-  entries: ReadonlyArray<{ key: string; cachedAt: string }>,
+  entries: ReadonlyArray<SaveCacheEntryMeta>,
   activeKey: string,
   maxSaves: number = MAX_CACHED_SAVES,
   maxBriefings: number = MAX_CACHED_BRIEFINGS,
@@ -52,8 +63,9 @@ export function selectCacheKeysToPrune(
   }
   partition.sort(
     (a, b) =>
-      a.cachedAt.localeCompare(b.cachedAt) ||
-      (a.key === activeKey ? 1 : b.key === activeKey ? -1 : 0),
+      (a.key === activeKey ? 1 : b.key === activeKey ? -1 : 0) ||
+      resolveEffectiveRecency(a).localeCompare(resolveEffectiveRecency(b)) ||
+      a.cachedAt.localeCompare(b.cachedAt),
   );
   const storeKeysToDelete = partition.slice(0, partition.length - limit).map((old) => old.key);
   const nonBriefingKeysToDelete = activeIsBriefing ? [] : storeKeysToDelete;
@@ -175,11 +187,70 @@ export function tryOpenIndexKeyCursor(
   }
 }
 
+function collectSaveLibraryLastOpenedMap(
+  libraryIndexStore: IDBObjectStore | null,
+  onComplete: (lastOpenedByKey: Map<string, string>) => void,
+): void {
+  const lastOpenedByKey = new Map<string, string>();
+  if (!libraryIndexStore) {
+    onComplete(lastOpenedByKey);
+    return;
+  }
+  const record = (key: unknown, lastOpenedAt: unknown) => {
+    if (typeof key === 'string' && key && typeof lastOpenedAt === 'string' && lastOpenedAt) {
+      lastOpenedByKey.set(key, lastOpenedAt);
+    }
+  };
+  const drainCursor = <C extends IDBCursor>(
+    req: IDBRequest<C | null>,
+    read: (cursor: C) => [unknown, unknown],
+  ) => {
+    req.onsuccess = () => {
+      const cursor = req.result;
+      if (cursor) {
+        const [key, lastOpenedAt] = read(cursor);
+        record(key, lastOpenedAt);
+        cursor.continue();
+      } else {
+        onComplete(lastOpenedByKey);
+      }
+    };
+    req.onerror = () => onComplete(lastOpenedByKey);
+  };
+  // Prefer key-only index cursor so recency lookups never deserialize index records
+  const keyCursorReq = tryOpenIndexKeyCursor(libraryIndexStore, SAVE_LIBRARY_LAST_OPENED_INDEX);
+  if (keyCursorReq) {
+    drainCursor(keyCursorReq, (cursor) => [cursor.primaryKey, cursor.key]);
+    return;
+  }
+  if (typeof libraryIndexStore.openCursor === 'function') {
+    drainCursor(libraryIndexStore.openCursor(), (cursor) => {
+      const val = (cursor as IDBCursorWithValue).value as
+        { cacheKey?: string; lastOpenedAt?: string } | undefined;
+      return [typeof val?.cacheKey === 'string' ? val.cacheKey : cursor.key, val?.lastOpenedAt];
+    });
+    return;
+  }
+  try {
+    const allReq = libraryIndexStore.getAll();
+    allReq.onsuccess = () => {
+      for (const item of (allReq.result as Array<{ cacheKey?: string; lastOpenedAt?: string }>) ||
+        []) {
+        record(item?.cacheKey, item?.lastOpenedAt);
+      }
+      onComplete(lastOpenedByKey);
+    };
+    allReq.onerror = () => onComplete(lastOpenedByKey);
+  } catch {
+    onComplete(lastOpenedByKey);
+  }
+}
+
 function collectSaveCacheEntries(
   store: IDBObjectStore,
-  onComplete: (entries: Array<{ key: string; cachedAt: string }>) => void,
+  onComplete: (entries: SaveCacheEntryMeta[]) => void,
 ): void {
-  const entries: Array<{ key: string; cachedAt: string }> = [];
+  const entries: SaveCacheEntryMeta[] = [];
   const push = (key: unknown, cachedAt: unknown) => {
     if (typeof key === 'string' && key) {
       entries.push({ key, cachedAt: typeof cachedAt === 'string' ? cachedAt : '' });
@@ -199,6 +270,7 @@ function collectSaveCacheEntries(
         onComplete(entries);
       }
     };
+    req.onerror = () => onComplete(entries);
   };
   // Prefer key-only index cursor so pruning/eviction never deserializes full save payloads
   const keyCursorReq = tryOpenIndexKeyCursor(store, SAVE_CACHE_CACHED_AT_INDEX);
@@ -222,6 +294,28 @@ function collectSaveCacheEntries(
     }
     onComplete(entries);
   };
+  allReq.onerror = () => onComplete(entries);
+}
+
+function collectSaveCacheEntriesWithRecency(
+  store: IDBObjectStore,
+  libraryIndexStore: IDBObjectStore | null,
+  onComplete: (entries: SaveCacheEntryMeta[]) => void,
+): void {
+  collectSaveCacheEntries(store, (entries) => {
+    collectSaveLibraryLastOpenedMap(libraryIndexStore, (lastOpenedByKey) => {
+      if (lastOpenedByKey.size === 0) {
+        onComplete(entries);
+        return;
+      }
+      onComplete(
+        entries.map((entry) => {
+          const lastOpenedAt = lastOpenedByKey.get(entry.key);
+          return lastOpenedAt ? { ...entry, lastOpenedAt } : entry;
+        }),
+      );
+    });
+  });
 }
 
 export async function evictOldestCachedSavesForQuota(
@@ -239,12 +333,13 @@ export async function evictOldestCachedSavesForQuota(
       );
       let evictedCount = 0;
 
-      const deleteOldest = (entries: Array<{ key: string; cachedAt: string }>) => {
+      const deleteOldest = (entries: SaveCacheEntryMeta[]) => {
         const candidates = entries
           .filter((e) => e.key && e.key !== excludeKey)
           .sort(
             (a, b) =>
               Number(isBriefingCacheKey(a.key)) - Number(isBriefingCacheKey(b.key)) ||
+              resolveEffectiveRecency(a).localeCompare(resolveEffectiveRecency(b)) ||
               a.cachedAt.localeCompare(b.cachedAt),
           )
           .slice(0, maxToEvict);
@@ -263,7 +358,7 @@ export async function evictOldestCachedSavesForQuota(
         }
       };
 
-      collectSaveCacheEntries(store, deleteOldest);
+      collectSaveCacheEntriesWithRecency(store, libraryIndexStore, deleteOldest);
 
       tx.oncomplete = () => resolve(evictedCount);
       tx.onerror = tx.onabort = () => resolve(0);
@@ -338,7 +433,7 @@ export async function putCachedSavePayloadByKey<T>(key: string, payload: T): Pro
         () => {
           const { tx, store, historyStore, libraryIndexStore } = openSaveCacheWriteTx(db);
           store.put({ key, cachedAt: new Date().toISOString(), payload }, key);
-          collectSaveCacheEntries(store, (meta) => {
+          collectSaveCacheEntriesWithRecency(store, libraryIndexStore, (meta) => {
             const { storeKeysToDelete, historyKeysToDelete, libraryKeysToDelete } =
               selectCacheKeysToPrune(meta, key);
             for (const oldKey of storeKeysToDelete) {

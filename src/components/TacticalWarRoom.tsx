@@ -1,4 +1,5 @@
-import React, { lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createRetryableLazy } from '../utils/lazyModuleCache';
 import { LazyBoundary } from './LazyBoundary';
 import { MobileSubTabBar } from './mobile/MobileSubTabBar';
 import { ToggleButton } from './ToggleButton';
@@ -54,26 +55,26 @@ import {
 import { InteractivePitchBuilder } from './InteractivePitchBuilder';
 import { WorkspaceHeaderRow, WorkspaceViewShell } from './shell/WorkspaceViewShell';
 
-const LastMatchTacticBlueprintCard = lazy(() =>
+const LastMatchTacticBlueprintCard = createRetryableLazy(() =>
   import('./LastMatchTacticBlueprintCard').then((m) => ({
     default: m.LastMatchTacticBlueprintCard,
   })),
 );
 
-const MatchPrepCard = lazy(() =>
+const MatchPrepCard = createRetryableLazy(() =>
   import('./MatchPrepCard').then((m) => ({ default: m.MatchPrepCard })),
 );
-const MatchdayCompanionView = lazy(() =>
+const MatchdayCompanionView = createRetryableLazy(() =>
   import('./MatchdayCompanionView').then((m) => ({
     default: m.MatchdayCompanionView,
   })),
 );
-const PlayVsInstructionsCard = lazy(() =>
+const PlayVsInstructionsCard = createRetryableLazy(() =>
   import('./PlayVsInstructionsCard').then((m) => ({
     default: m.PlayVsInstructionsCard,
   })),
 );
-const SetPiecesAndTraining = lazy(() =>
+const SetPiecesAndTraining = createRetryableLazy(() =>
   import('./SetPiecesAndTraining').then((m) => ({
     default: m.SetPiecesAndTraining,
   })),

@@ -94,3 +94,44 @@ describe('R627: createLazyModuleLoader', () => {
     assert.equal(attempt, 2);
   });
 });
+
+describe('R653: createRetryableLazy hygiene', () => {
+  test('no non-test src/ file calls bare lazy( outside lazyModuleCache.ts and App.tsx createLazyCommandHubApp', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const srcRoot = path.join(process.cwd(), 'src');
+    const bareLazyRx = /\b(?:React\.)?lazy\s*\(/;
+    const offenders: string[] = [];
+
+    const walk = (dir: string) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const fullPath = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          walk(fullPath);
+          continue;
+        }
+        if (!/\.(ts|tsx)$/.test(entry.name) || /\.test\.(ts|tsx)$/.test(entry.name)) {
+          continue;
+        }
+        const rel = path.relative(srcRoot, fullPath).replace(/\\/g, '/');
+        if (rel === 'utils/lazyModuleCache.ts') continue;
+        const content = fs.readFileSync(fullPath, 'utf8');
+        if (!bareLazyRx.test(content)) continue;
+        if (rel === 'App.tsx') {
+          const matches = content.match(/\b(?:React\.)?lazy\s*\(/g) ?? [];
+          if (matches.length === 1 && content.includes('const CommandHubApp = lazy(() =>')) {
+            continue;
+          }
+        }
+        offenders.push(rel);
+      }
+    };
+
+    walk(srcRoot);
+    assert.deepEqual(
+      offenders,
+      [],
+      `Expected all module-level lazy imports to use createRetryableLazy, found: ${offenders.join(', ')}`,
+    );
+  });
+});

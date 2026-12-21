@@ -381,10 +381,11 @@ export async function getCachedDecodedSavePayload<T>(
   scope: string,
   fastSync: boolean,
 ): Promise<T | null> {
-  const cached = await getCachedSavePayloadByKey<T>(
-    buildFingerprintSaveCacheKey(fingerprint, scope, fastSync),
-  );
-  return isPartialDecodedCheckpoint(cached) ? null : cached;
+  const cacheKey = buildFingerprintSaveCacheKey(fingerprint, scope, fastSync);
+  const cached = await getCachedSavePayloadByKey<T>(cacheKey);
+  if (!cached || isPartialDecodedCheckpoint(cached)) return null;
+  void touchSaveLibraryEntryOpened(cacheKey);
+  return cached;
 }
 
 async function writeSaveHistoryPointsWithQuotaRetry(

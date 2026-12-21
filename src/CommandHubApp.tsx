@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { lazy, useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { createRetryableLazy } from './utils/lazyModuleCache';
 import {
   emitFeedback,
   emitStorageQuotaWarning,
@@ -102,7 +103,7 @@ import { AppOverlays } from './components/shell/AppOverlays';
 import { LazyBoundary } from './components/LazyBoundary';
 import { registerHubTokenRequester, storeHubToken } from './utils/hubAuth';
 
-const PwaStatusBanners = lazy(() =>
+const PwaStatusBanners = createRetryableLazy(() =>
   import('./components/PwaStatusBanners').then((m) => ({ default: m.PwaStatusBanners })),
 );
 
@@ -856,10 +857,12 @@ export function CommandHubApp({
   ]);
 
   const handleExitDemoForRealImport = useCallback(() => {
+    isDemoModeRef.current = false;
     captureEvent('sample_club_exited', { reason: 'real_import' });
     demoExitRequestIdRef.current += 1;
     persistence.cancelPendingRestore();
     clearDemoModeWorkspace();
+    persistence.syncKnownRevision();
     persistence.resumeAutosave();
   }, [clearDemoModeWorkspace, persistence]);
 

@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
+import { createRetryableLazy } from '../../utils/lazyModuleCache';
 import {
   BookOpen,
   ChevronDown,
@@ -37,7 +38,7 @@ import { hasPrivacyOptOutSignal, isUsageSignalsEnabled } from '../../utils/usage
 import { DisclosureButton } from '../DisclosureButton';
 import { SectionHeading } from '../ui/SectionHeading';
 
-const DemoModeBanner = lazy(() => import('./DemoModeBanner'));
+const DemoModeBanner = createRetryableLazy(() => import('./DemoModeBanner'));
 
 interface AppHeaderProps {
   clubName: string;
