@@ -44,7 +44,7 @@ describe('useOverlayShortlistAudit', () => {
     env.cleanup();
   });
 
-  test('returns null when disabled or when players/candidateTargets are empty, and resets when toggled off', async () => {
+  test('returns null when initially disabled or when players/candidateTargets are empty, and retains last summary when toggled off', async () => {
     const players = makeComponentSquad();
     const candidateTargets = [makeCandidateTarget()];
     const hydratedFmSave = makeComponentHydratedSave({ updatedSquad: players });
@@ -87,9 +87,10 @@ describe('useOverlayShortlistAudit', () => {
     });
 
     assert.equal(result.current !== null, true);
-    assert.equal(result.current!.items.length, 1);
+    const computed = result.current!;
+    assert.equal(computed.items.length, 1);
 
-    // Toggle disabled -> resets immediately to null
+    // Toggle disabled -> retains last computed summary so reopening overlay avoids redundant re-audit
     rerender({
       enabled: false,
       players,
@@ -99,9 +100,9 @@ describe('useOverlayShortlistAudit', () => {
       liveLastMatchTactic: null,
       saveDate: '14/03/2027',
     });
-    assert.equal(result.current, null);
+    assert.equal(result.current, computed);
 
-    // Enabled with empty candidateTargets stays null
+    // Enabled with empty candidateTargets clears to null
     rerender({
       enabled: true,
       players,

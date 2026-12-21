@@ -1448,7 +1448,7 @@ describe('server/geminiService', () => {
     assert.equal(service.getLastUpstreamFailure(), null);
   });
 
-  it('R673: emits structured PostHog OTLP logs on failover start and exhaustion, and suppresses them when optOut is true', async () => {
+  it('R674: emits structured PostHog OTLP logs on failover start and exhaustion, and suppresses them when optOut is true', async () => {
     const records: PostHogLogRecord[] = [];
     configurePostHogLogsForTests({
       env: {

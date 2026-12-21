@@ -442,7 +442,7 @@ test('R626: Hub access token survives Demo Mode activation, in-demo updates, and
   });
 });
 
-test('R673: opted-in requests send a stable in-memory tab session header without persisting it, while opted-out requests send opt-out header and clear the session token', async () => {
+test('R674: opted-in requests send a stable in-memory tab session header without persisting it, while opted-out requests send opt-out header and clear the session token', async () => {
   await withStorage(async () => {
     resetHubAuthPromptStateForTests();
     const seenHeaders: Headers[] = [];

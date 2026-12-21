@@ -260,4 +260,144 @@ describe('useRelegatedClubRaids (R642)', () => {
     });
     unmount();
   });
+
+  test('R671: non-demo mode uses bounded reverse cursor (zero getAll) and falls back across clubs when active club has < 2 snapshots', async () => {
+    const {
+      SNAPSHOT_HISTORY_STORE,
+      SNAPSHOT_HISTORY_CAPTURED_AT_INDEX,
+      invalidateSaveHistoryPointsCache,
+    } = await import('../services/saveCache');
+    const [older, newer] = makeDivisionPair();
+    const oldestExtra = createSaveHistoryPoint({
+      saveName: 'season0.fm',
+      inGameDate: '2025-05-20',
+      clubName: 'KVV Zelzate',
+      capturedAt: '2025-05-20T10:00:00Z',
+      players: [makeComponentPlayer({ uid: 101, name: 'Joris Peeters' })],
+    });
+    const seeded = [newer, older, oldestExtra];
+
+    const originalIndexedDb = (globalThis as { indexedDB?: unknown }).indexedDB;
+    let getAllCalls = 0;
+    let cursorOpens = 0;
+    let cursorSteps = 0;
+
+    (globalThis as { indexedDB?: unknown }).indexedDB = {
+      open: () => {
+        const dbObj = {
+          objectStoreNames: { contains: (name: string) => name === SNAPSHOT_HISTORY_STORE },
+          close: () => {},
+          transaction: () => ({
+            objectStore: () => ({
+              indexNames: {
+                contains: (idxName: string) => idxName === SNAPSHOT_HISTORY_CAPTURED_AT_INDEX,
+              },
+              index: () => ({
+                openCursor: (_range: unknown, direction?: string) => {
+                  cursorOpens += 1;
+                  const sorted = [...seeded].sort((a, b) =>
+                    direction === 'prev'
+                      ? b.capturedAt.localeCompare(a.capturedAt)
+                      : a.capturedAt.localeCompare(b.capturedAt),
+                  );
+                  let i = 0;
+                  const req: Record<string, unknown> = {
+                    result: null,
+                    onsuccess: null as (() => void) | null,
+                    onerror: null as (() => void) | null,
+                  };
+                  const step = () => {
+                    if (i < sorted.length) {
+                      cursorSteps += 1;
+                      const value = sorted[i++];
+                      req.result = { value, continue: () => queueMicrotask(step) };
+                    } else {
+                      req.result = null;
+                    }
+                    (req.onsuccess as (() => void) | null)?.();
+                  };
+                  queueMicrotask(step);
+                  return req;
+                },
+              }),
+              getAll: () => {
+                getAllCalls += 1;
+                const req: Record<string, unknown> = {
+                  result: [...seeded],
+                  onsuccess: null as (() => void) | null,
+                  onerror: null as (() => void) | null,
+                };
+                queueMicrotask(() => (req.onsuccess as (() => void) | null)?.());
+                return req;
+              },
+            }),
+          }),
+        };
+        const req: Record<string, unknown> = {
+          result: dbObj,
+          onsuccess: null as (() => void) | null,
+          onerror: null as (() => void) | null,
+          onupgradeneeded: null as (() => void) | null,
+          onblocked: null as (() => void) | null,
+        };
+        queueMicrotask(() => (req.onsuccess as (() => void) | null)?.());
+        return req;
+      },
+    };
+
+    try {
+      invalidateSaveHistoryPointsCache();
+      const latestRef: { current: UseRelegatedClubRaidsResult | null } = { current: null };
+      const { rerender, unmount } = render(
+        <WorkspaceSessionProvider
+          isDemoMode={false}
+          clubKey="club:kvv-zelzate"
+          sessionResetNonce={0}
+        >
+          <HookHarness
+            options={{ enabled: true, clubName: 'KVV Zelzate', refreshKey: 'cursor-1' }}
+            onResult={(r) => {
+              latestRef.current = r;
+            }}
+          />
+        </WorkspaceSessionProvider>,
+      );
+
+      await waitFor(() => {
+        assert.equal(latestRef.current?.loading, false);
+        assert.equal(latestRef.current?.hasSnapshotPair, true);
+        assert.equal(latestRef.current?.relegatedClubsCount, 1);
+      });
+      assert.equal(getAllCalls, 0, 'useRelegatedClubRaids must not call getAll()');
+      assert.equal(cursorOpens, 1);
+      assert.equal(cursorSteps, 2, 'Reverse cursor must stop after reading 2 matching snapshots');
+
+      // Active club with 0 matching snapshots falls back to latest 2 across all clubs
+      rerender(
+        <WorkspaceSessionProvider isDemoMode={false} clubKey="club:other-fc" sessionResetNonce={0}>
+          <HookHarness
+            options={{ enabled: true, clubName: 'Unmatched Club', refreshKey: 'cursor-2' }}
+            onResult={(r) => {
+              latestRef.current = r;
+            }}
+          />
+        </WorkspaceSessionProvider>,
+      );
+
+      await waitFor(() => {
+        assert.equal(latestRef.current?.loading, false);
+        assert.equal(latestRef.current?.hasSnapshotPair, true);
+        assert.equal(latestRef.current?.relegatedClubsCount, 1);
+      });
+      assert.equal(getAllCalls, 0, 'Fallback across clubs must still avoid getAll()');
+      unmount();
+    } finally {
+      invalidateSaveHistoryPointsCache();
+      if (originalIndexedDb === undefined) {
+        delete (globalThis as { indexedDB?: unknown }).indexedDB;
+      } else {
+        (globalThis as { indexedDB?: unknown }).indexedDB = originalIndexedDb;
+      }
+    }
+  });
 });

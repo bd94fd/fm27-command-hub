@@ -520,7 +520,50 @@ export function classifyPlayerAbilityReadiness(
   return { tier: 'academy_raw', label: 'Academy / Raw' };
 }
 
+const MAX_TRANSFER_AUDIT_CACHE_ENTRIES = 4;
+
+interface TransferAuditCacheEntry {
+  readonly key: string;
+  readonly divisionBenchmarks: DivisionBenchmarks | null;
+  readonly result: SquadTransferAuditSummary;
+}
+
+const TRANSFER_AUDIT_CACHE = new WeakMap<PlayerRecord[], TransferAuditCacheEntry[]>();
+
 export function buildSquadTransferAudit(
+  players: PlayerRecord[],
+  saveDate: string,
+  finances?: ClubFinancialInput,
+  divisionBenchmarks?: DivisionBenchmarks | null,
+  leagueContext?: ClubLeagueContextInput | null,
+): SquadTransferAuditSummary {
+  const normalizedBenchmarks = divisionBenchmarks ?? null;
+  const key = `${saveDate}|${finances ? JSON.stringify(finances) : ''}|${leagueContext ? JSON.stringify(leagueContext) : ''}`;
+  let cacheEntries = TRANSFER_AUDIT_CACHE.get(players);
+  if (cacheEntries) {
+    const hit = cacheEntries.find(
+      (entry) => entry.key === key && entry.divisionBenchmarks === normalizedBenchmarks,
+    );
+    if (hit) return hit.result;
+  } else {
+    cacheEntries = [];
+    TRANSFER_AUDIT_CACHE.set(players, cacheEntries);
+  }
+  const result = computeSquadTransferAudit(
+    players,
+    saveDate,
+    finances,
+    normalizedBenchmarks,
+    leagueContext,
+  );
+  if (cacheEntries.length >= MAX_TRANSFER_AUDIT_CACHE_ENTRIES) {
+    cacheEntries.shift();
+  }
+  cacheEntries.push({ key, divisionBenchmarks: normalizedBenchmarks, result });
+  return result;
+}
+
+function computeSquadTransferAudit(
   players: PlayerRecord[],
   saveDate: string,
   finances?: ClubFinancialInput,

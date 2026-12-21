@@ -383,7 +383,7 @@ test('R586: default createPlainClient, createPostHog, and createObservedGemini f
   }
 });
 
-test('R673: isTelemetryOptOutRequest and extractValidatedSessionId validate headers safely', () => {
+test('R674: isTelemetryOptOutRequest and extractValidatedSessionId validate headers safely', () => {
   assert.equal(isTelemetryOptOutRequest(undefined), false);
   assert.equal(isTelemetryOptOutRequest({}), false);
   assert.equal(isTelemetryOptOutRequest({ [TELEMETRY_OPT_OUT_HEADER]: '1' }), true);
@@ -413,7 +413,7 @@ test('R673: isTelemetryOptOutRequest and extractValidatedSessionId validate head
   );
 });
 
-test('R673: optOut: true routes generateContent to plain Gemini client with zero PostHog monitoring calls and preserves tab sessionId when opted in', async () => {
+test('R674: optOut: true routes generateContent to plain Gemini client with zero PostHog monitoring calls and preserves tab sessionId when opted in', async () => {
   const observedCalls: Array<GenerateContentParameters & PostHogMonitoringArgs> = [];
   const plainCalls: GenerateContentParameters[] = [];
 

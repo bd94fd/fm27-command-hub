@@ -306,7 +306,7 @@ describe('server error reporting', () => {
     }
   });
 
-  it('R673: captures explicitly flagged upstream HTTP 429 quota failures in Sentry while keeping 400 and 404 excluded', () => {
+  it('R674: captures explicitly flagged upstream HTTP 429 quota failures in Sentry while keeping 400 and 404 excluded', () => {
     const captured: Array<{ error: unknown; context?: ServerSentryCaptureContext }> = [];
     const runtime = {
       enabled: true,

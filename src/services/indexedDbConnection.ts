@@ -18,6 +18,7 @@ export interface IndexedDbConnectionManagerOptions {
   getFactory: () => IDBFactory | null;
   onUpgradeNeeded: (db: IDBDatabase, transaction: IDBTransaction | null) => void;
   onFactoryReset?: () => void;
+  onEvict?: () => void;
   /**
    * Grace timeout (in ms) before settling `null` on `req.onblocked`.
    * When omitted or `<= 0`, `req.onblocked` evicts and settles `null`
@@ -57,6 +58,7 @@ export function createIndexedDbConnectionManager(
     getFactory,
     onUpgradeNeeded,
     onFactoryReset,
+    onEvict,
     blockedTimeoutMs: defaultBlockedTimeoutMs = 0,
     evictOnAnyError = false,
     evictOnRetryFailure = false,
@@ -78,6 +80,7 @@ export function createIndexedDbConnectionManager(
   const evict = (expectedPromise?: Promise<IDBDatabase | null>): void => {
     if (!expectedPromise || cachedPromise === expectedPromise) {
       cachedPromise = null;
+      onEvict?.();
     }
   };
 

@@ -48,8 +48,11 @@ export function useOverlayShortlistAudit({
   const [auditSummary, setAuditSummary] = useState<ShortlistAuditSummary | null>(null);
 
   useEffect(() => {
-    if (!enabled || players.length === 0 || candidateTargets.length === 0) {
+    if (players.length === 0 || candidateTargets.length === 0) {
       setAuditSummary(null);
+      return;
+    }
+    if (!enabled) {
       return;
     }
 

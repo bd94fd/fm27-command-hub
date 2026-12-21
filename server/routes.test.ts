@@ -3469,7 +3469,7 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
         },
       });
 
-      // 2. Upstream Gemini 429 quota failure in fm27Routes -> captured once in Sentry with status '429' (R673)
+      // 2. Upstream Gemini 429 quota failure in fm27Routes -> captured once in Sentry with status '429' (R674)
       nextFailure = new AnalystOverloadError('Quota exceeded', 429);
       const res429 = await fetch(`${srv.baseUrl}/api/fm27/tactical-chat`, {
         method: 'POST',
@@ -5322,7 +5322,7 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
     }
   });
 
-  it('R673: all three active AI routes forward validated sessionId and optOut (including Sec-GPC and DNT) in trace without accepting distinctId', async () => {
+  it('R674: all three active AI routes forward validated sessionId and optOut (including Sec-GPC and DNT) in trace without accepting distinctId', async () => {
     const config = loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv);
     const geminiService = new GeminiService({ config });
     const capturedTraces: Array<Omit<AiTraceContext, 'reasoningMode' | 'isFailover'> | undefined> =
@@ -5364,7 +5364,7 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
 
     const app = express();
     app.use((_req, res, next) => {
-      res.locals.requestId = 'req-trace-r673';
+      res.locals.requestId = 'req-trace-r674';
       next();
     });
     app.use('/api', createFm27Router({ geminiService }));
@@ -5391,7 +5391,7 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
       const trace = capturedTraces.at(-1);
       assert.deepEqual(trace, {
         route: item.path,
-        traceId: 'req-trace-r673',
+        traceId: 'req-trace-r674',
         sessionId: 'tab-session-99a8',
         optOut: false,
       });
@@ -5410,7 +5410,7 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
     assert.equal(invalidSessionRes.status, 200);
     assert.deepEqual(capturedTraces.at(-1), {
       route: '/api/fm27/tactical-chat',
-      traceId: 'req-trace-r673',
+      traceId: 'req-trace-r674',
       optOut: false,
     });
 
@@ -5433,13 +5433,13 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
       assert.equal(res.status, 200);
       assert.deepEqual(capturedTraces.at(-1), {
         route: item.path,
-        traceId: 'req-trace-r673',
+        traceId: 'req-trace-r674',
         optOut: true,
       });
     }
   });
 
-  it('R673: fmDecodeRoutes emits structured PostHog OTLP logs on 503/429/413 rejections with safe metadata only and respects opt-out', async () => {
+  it('R674: fmDecodeRoutes emits structured PostHog OTLP logs on 503/429/413 rejections with safe metadata only and respects opt-out', async () => {
     const records: PostHogLogRecord[] = [];
     configurePostHogLogsForTests({
       env: {
@@ -5460,7 +5460,7 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
     let runtimeAvailable = false;
     const app = express();
     app.use((_req, res, next) => {
-      res.locals.requestId = 'req-decode-r673';
+      res.locals.requestId = 'req-decode-r674';
       next();
     });
     app.use(
@@ -5501,7 +5501,7 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
       route: '/api/fm27/decode-save/init',
       status: 503,
       reason: 'runtime_unavailable',
-      request_id: 'req-decode-r673',
+      request_id: 'req-decode-r674',
     });
     assert.equal(JSON.stringify(records[0]).includes('my_secret_club.fm'), false);
 
@@ -5531,7 +5531,7 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
       route: '/api/fm27/decode-save/init',
       status: 413,
       reason: 'save_too_large',
-      request_id: 'req-decode-r673',
+      request_id: 'req-decode-r674',
     });
 
     // 4. 429 per-IP concurrent upload limit -> emits WARN log
@@ -5553,7 +5553,7 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
       route: '/api/fm27/decode-save/init',
       status: 429,
       reason: 'max_pending_uploads_per_ip',
-      request_id: 'req-decode-r673',
+      request_id: 'req-decode-r674',
     });
     assert.equal(JSON.stringify(records[2]).includes('127.0.0.1'), false);
   });
