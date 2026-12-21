@@ -167,6 +167,34 @@ test('evaluateTargetEligibility handles foreign U18 with exact birthDate, fallba
   assert.equal(adult.isBlockedForeignU18, false);
 });
 
+test('R658: evaluateTargetEligibility does not block undecoded U18 nationalities and fixes dual-passport note precedence', () => {
+  for (const blankNat of ['', '--', 'Unknown']) {
+    const res = evaluateTargetEligibility(
+      { age: 17, nationality: blankNat, birthDate: null },
+      { managedClubCountry: 'England', gameDateIso: '2026-08-15' },
+    );
+    assert.equal(res.nationalities.length, 0, `nationality=${blankNat}`);
+    assert.equal(res.isForeignMinor, false, `nationality=${blankNat}`);
+    assert.equal(res.isBlockedForeignU18, false, `nationality=${blankNat}`);
+    assert.equal(res.fifaMinorWarning, null, `nationality=${blankNat}`);
+  }
+
+  // Primary EU/EEA nationality + secondary EU/EEA nationality at EU club -> no redundant dualPassportNote
+  const euDualMinor = evaluateTargetEligibility(
+    { age: 17, nationality: 'France', secondNationality: 'Spain', birthDate: '2009-05-01' },
+    { managedClubCountry: 'Germany', gameDateIso: '2026-08-15' },
+  );
+  assert.equal(euDualMinor.mayMoveAsEuMinor, true);
+  assert.equal(euDualMinor.dualPassportNote, null);
+
+  // Brazil + Ireland at English club -> club-specific work-permit-free note wins over generic EU/EEA note
+  const ctaDual = evaluateTargetEligibility(
+    { age: 21, nationality: 'Brazil', secondNationality: 'Ireland' },
+    { managedClubCountry: 'England', gameDateIso: '2026-08-15' },
+  );
+  assert.equal(ctaDual.dualPassportNote, 'Work-permit free via Ireland dual passport');
+});
+
 test('passport filter normalization, labels, and matching cover all 5 modes', () => {
   assert.equal(normalizePassportFilter('DOMESTIC'), 'DOMESTIC');
   assert.equal(normalizePassportFilter('EU_EEA'), 'EU_EEA');

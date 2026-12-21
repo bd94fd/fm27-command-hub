@@ -588,6 +588,99 @@ describe('R605: findMentorMarketSignings', () => {
     const emptySquad = findMentorMarketSignings([], [makeTarget({ name: 'Mentor' })], []);
     assert.equal(emptySquad.candidates.length, 0);
   });
+
+  test('R658: enforces valuation guards, GK isolation, personality fidelity, and null-safe attributes', () => {
+    const squad = buildMentorStarvedSquad();
+    const targets: RecruitmentTarget[] = [
+      makeTarget({
+        uid: 9501,
+        name: 'Unset Fee Mentor',
+        primaryPosition: 'MC',
+        age: 29,
+        isFreeAgent: false,
+        personality: 'Model Citizen',
+        transferValue: 0,
+        transferValueState: 'unset',
+        demandedWageEur: 8_000,
+        attributes: { determination: 18, leadership: 17 },
+      }),
+      makeTarget({
+        uid: 9502,
+        name: 'Capped Fee Mentor',
+        primaryPosition: 'MC',
+        age: 29,
+        isFreeAgent: false,
+        personality: 'Model Citizen',
+        transferValue: 2_147_483_647,
+        transferValueState: 'capped',
+        demandedWageEur: 9_000,
+        attributes: { determination: 18, leadership: 17 },
+      }),
+      makeTarget({
+        uid: 9503,
+        name: 'Known Fee Mentor',
+        primaryPosition: 'MC',
+        age: 28,
+        isFreeAgent: false,
+        personality: 'Professional',
+        transferValue: 500_000,
+        transferValueState: 'ok',
+        demandedWageEur: 10_000,
+        attributes: { determination: 16, leadership: 15 },
+      }),
+      makeTarget({
+        uid: 9504,
+        name: 'Free Agent GK Mentor',
+        primaryPosition: 'GK',
+        age: 31,
+        isFreeAgent: true,
+        personality: 'Model Citizen',
+        transferValue: 0,
+        transferValueState: 'zero',
+        demandedWageEur: 6_000,
+        attributes: { determination: 19, leadership: 18 },
+      }),
+      makeTarget({
+        uid: 9505,
+        name: 'Empty Personality High Det',
+        primaryPosition: 'MC',
+        age: 28,
+        isFreeAgent: true,
+        personality: '',
+        transferValue: 0,
+        transferValueState: 'zero',
+        demandedWageEur: 6_000,
+        attributes: { determination: 16, leadership: 16 },
+      }),
+    ];
+
+    // 1. maxFee: 0 excludes unset and capped targets, GK mentor (no GK mentees), and empty-personality neutral target
+    const freeOnly = findMentorMarketSignings(squad, targets, [], { maxFee: 0 });
+    assert.equal(freeOnly.candidates.length, 0);
+
+    // 2. Without maxFee: unset & capped resolve to effectiveFee: null, GK & empty-personality are excluded,
+    // and known-fee candidate wins isBestValue over null-fee candidates
+    const uncapped = findMentorMarketSignings(squad, targets, []);
+    const byName = new Map(uncapped.candidates.map((c) => [c.name, c]));
+    assert.equal(byName.get('Unset Fee Mentor')?.effectiveFee, null);
+    assert.equal(byName.get('Capped Fee Mentor')?.effectiveFee, null);
+    assert.equal(byName.get('Known Fee Mentor')?.effectiveFee, 500_000);
+    assert.equal(byName.get('Known Fee Mentor')?.isBestValue, true);
+    assert.equal(byName.get('Unset Fee Mentor')?.isBestValue, false);
+    assert.equal(byName.get('Capped Fee Mentor')?.isBestValue, false);
+    assert.equal(byName.has('Free Agent GK Mentor'), false);
+    assert.equal(byName.has('Empty Personality High Det'), false);
+
+    // 3. buildSquadInfluenceMapData handles undefined player.attributes safely
+    const sparsePlayer = {
+      ...makePlayer({ id: 'sparse-1', uid: 9999, name: 'Sparse Player' }),
+      attributes: undefined as unknown as PlayerRecord['attributes'],
+    };
+    const mapData = buildSquadInfluenceMapData([sparsePlayer]);
+    assert.equal(mapData.points.length, 1);
+    assert.equal(mapData.points[0]?.determination, null);
+    assert.equal(mapData.points[0]?.leadership, null);
+  });
 });
 
 describe('R605: static zero-raw-CA/PA guardrail', () => {

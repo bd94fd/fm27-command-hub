@@ -126,9 +126,9 @@ export const MentoringMarketFinder: React.FC<MentoringMarketFinderProps> = ({
   const formatCostSummary = (candidate: MentorMarketSigningCandidate): string => {
     const feePart = candidate.isFreeAgent
       ? 'Free Agent'
-      : candidate.effectiveFee > 0
-        ? formatCompactCurrency(candidate.effectiveFee, currencySymbol)
-        : 'Fee Unknown';
+      : candidate.effectiveFee === null
+        ? 'Fee Unknown'
+        : formatCompactCurrency(candidate.effectiveFee, currencySymbol);
     const wagePart =
       candidate.effectiveWageWeekly > 0
         ? formatCompactWeeklyWage(candidate.effectiveWageWeekly, currencySymbol)

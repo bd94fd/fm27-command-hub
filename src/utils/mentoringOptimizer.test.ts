@@ -227,17 +227,17 @@ test('buildMentoringOptimizationPlan handles empty squad cleanly', () => {
 test('R449: folds cross-unit pairs into an exact 3-player Mixed Trio instead of emitting undersized or 4-player groups', () => {
   const squad: PlayerRecord[] = [
     mkPlayer({
-      id: 'gk-m',
-      name: 'Veteran Keeper',
-      position: 'GK',
+      id: 'st-m',
+      name: 'Veteran Striker',
+      position: 'ST',
       age: 31,
       personality: 'Model Professional',
       attributes: { ...mkPlayer().attributes, determination: 16, leadership: 15 },
     }),
     mkPlayer({
-      id: 'gk-y',
-      name: 'Young Keeper',
-      position: 'GK',
+      id: 'st-y',
+      name: 'Young Striker',
+      position: 'ST',
       age: 19,
       personality: 'Balanced',
       attributes: { ...mkPlayer().attributes, determination: 11 },
@@ -604,7 +604,7 @@ test('R449: computes Mentor Succession, Low Minutes, and Dropped From Group life
     mkPlayer({
       id: 'm-expires-date',
       name: 'H. Lloris',
-      position: 'GK',
+      position: 'DC',
       age: 31,
       expires: '2027-03-01',
       minutes: 900,
@@ -1479,4 +1479,87 @@ test('R556: evaluateGroupHealth counts otherMembers for size and badInfluenceMem
   assert.equal(noMenteeHealth.hasMentee, false);
   assert.equal(noMenteeHealth.determinationSlipRisks.length, 0);
   assert.equal(noMenteeHealth.status, 'invalid');
+});
+
+test('R658: blocks mixed GK-outfield groups in evaluateGroupHealth and buildMentoringOptimizationPlan, and handles undefined attributes safely', () => {
+  const gkMentor = mkPlayer({
+    id: 'r658-gk-m',
+    name: 'Veteran Keeper',
+    position: 'GK',
+    age: 31,
+    personality: 'Model Citizen',
+    attributes: { ...mkPlayer().attributes, determination: 18, leadership: 17 },
+  });
+  const outfieldMenteeA = mkPlayer({
+    id: 'r658-out-y1',
+    name: 'Young Midfielder A',
+    position: 'MC',
+    age: 18,
+    ability: 2.0,
+    potential: 4.5,
+    personality: 'Balanced',
+    attributes: { ...mkPlayer().attributes, determination: 12, leadership: 8 },
+  });
+  const outfieldMenteeB = mkPlayer({
+    id: 'r658-out-y2',
+    name: 'Young Striker B',
+    position: 'ST',
+    age: 19,
+    ability: 2.0,
+    potential: 4.5,
+    personality: 'Balanced',
+    attributes: { ...mkPlayer().attributes, determination: 11, leadership: 7 },
+  });
+
+  const mixedHealth = evaluateGroupHealth({
+    mentors: [toMemberSlot(gkMentor, 'mentor')],
+    mentees: [toMemberSlot(outfieldMenteeA, 'mentee'), toMemberSlot(outfieldMenteeB, 'mentee')],
+  });
+  assert.equal(mixedHealth.isValid, false);
+  assert.equal(mixedHealth.status, 'invalid');
+  assert.ok(mixedHealth.warnings.some((w) => /goalkeepers cannot be grouped/i.test(w)));
+
+  // Solver must never form a mixed GK-outfield trio even when GK is the only mentor
+  const plan = buildMentoringOptimizationPlan([gkMentor, outfieldMenteeA, outfieldMenteeB]);
+  assert.equal(plan.recommendedGroups.length, 0);
+
+  // Sparse players with undefined attributes must not throw
+  const sparseSenior = {
+    ...mkPlayer({
+      id: 'r658-sparse-s',
+      name: 'Sparse Senior',
+      position: 'DC',
+      age: 29,
+      personality: 'Model Citizen',
+    }),
+    attributes: undefined as unknown as PlayerRecord['attributes'],
+  };
+  const sparseYouthA = {
+    ...mkPlayer({
+      id: 'r658-sparse-y1',
+      name: 'Sparse Youth A',
+      position: 'DC',
+      age: 18,
+      ability: 2.0,
+      potential: 4.0,
+      personality: 'Balanced',
+    }),
+    attributes: undefined as unknown as PlayerRecord['attributes'],
+  };
+  const sparseYouthB = {
+    ...mkPlayer({
+      id: 'r658-sparse-y2',
+      name: 'Sparse Youth B',
+      position: 'DC',
+      age: 19,
+      ability: 2.0,
+      potential: 4.0,
+      personality: 'Balanced',
+    }),
+    attributes: undefined as unknown as PlayerRecord['attributes'],
+  };
+  const sparsePlan = buildMentoringOptimizationPlan([sparseSenior, sparseYouthA, sparseYouthB]);
+  assert.equal(sparsePlan.recommendedGroups.length, 1);
+  assert.equal(sparsePlan.recommendedGroups[0]?.mentors[0]?.determination, null);
+  assert.equal(sparsePlan.recommendedGroups[0]?.mentors[0]?.leadership, null);
 });

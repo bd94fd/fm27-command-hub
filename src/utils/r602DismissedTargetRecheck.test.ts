@@ -449,6 +449,84 @@ describe('R602: evaluateDismissedTargetRecheck triggers, legacy fallback & squad
     });
     assert.equal(report.items.length, 0);
   });
+
+  test('R658: rejects unset price drops and reversed snapshot overrides in evaluateDismissedTargetRecheck', () => {
+    const julySnap = buildProgressionSnapshot(
+      '2027-07-01',
+      'Brighton',
+      [makePlayer(1, 'Lewis Dunk')],
+      '2027-07-01T10:00:00Z',
+      [
+        makeTarget(601, 'Risen Target', { transferValue: 8_000_000, transferValueState: 'ok' }),
+        makeTarget(602, 'Unset Target', { transferValue: 10_000_000, transferValueState: 'ok' }),
+      ],
+    );
+    const augustSnap = buildProgressionSnapshot(
+      '2027-08-01',
+      'Brighton',
+      [makePlayer(1, 'Lewis Dunk')],
+      '2027-08-01T10:00:00Z',
+      [
+        makeTarget(601, 'Risen Target', { transferValue: 12_000_000, transferValueState: 'ok' }),
+        makeTarget(602, 'Unset Target', { transferValue: 0, transferValueState: 'unset' }),
+      ],
+    );
+
+    const quotes: ShortlistAgentQuoteMap = {
+      '601': {
+        targetUid: 601,
+        interest: 'unsure',
+        dealType: 'permanent',
+        quotedWagePw: 20_000,
+        quotedFee: 12_000_000,
+        updatedAt: '2027-08-01',
+        dismissReason: 'too_expensive',
+        dismissedAt: '2027-08-01',
+        dismissedSaveDate: '2027-08-01',
+      },
+      '602': {
+        targetUid: 602,
+        interest: 'unsure',
+        dealType: 'permanent',
+        quotedWagePw: 20_000,
+        quotedFee: 10_000_000,
+        updatedAt: '2027-07-01',
+        dismissReason: 'too_expensive',
+        dismissedAt: '2027-07-01',
+        dismissedSaveDate: '2027-07-01',
+      },
+    };
+
+    // 1. Forward diff from July -> August: 'ok' (£10M) -> 'unset' (£0) emits zero price_drop triggers
+    const forward = evaluateDismissedTargetRecheck({
+      archive: [julySnap, augustSnap],
+      agentQuotes: quotes,
+      clubName: 'Brighton',
+      currencySymbol: '£',
+    });
+    assert.equal(forward.items.length, 0);
+
+    // 2. Historical override (2027-07-01 latest) against future 2027-08-01 dismissal emits zero items
+    const historicalOverride = evaluateDismissedTargetRecheck({
+      archive: [julySnap, augustSnap],
+      agentQuotes: quotes,
+      clubName: 'Brighton',
+      currencySymbol: '£',
+      latestSnapshotOverride: julySnap,
+    });
+    assert.equal(historicalOverride.items.length, 0);
+
+    // 3. Explicit reversed baseline/latest overrides emit zero items
+    const reversedOverride = evaluateDismissedTargetRecheck({
+      archive: [julySnap, augustSnap],
+      agentQuotes: quotes,
+      clubName: 'Brighton',
+      currencySymbol: '£',
+      baselineSnapshotOverride: augustSnap,
+      latestSnapshotOverride: julySnap,
+    });
+    assert.equal(reversedOverride.items.length, 0);
+  });
 });
 
 describe('R602: Adaptive wage ceiling & squad auto-clear helpers', () => {
