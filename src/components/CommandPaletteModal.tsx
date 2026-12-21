@@ -69,6 +69,9 @@ export interface CommandPaletteModalProps {
   onOpenShortlistTarget?: (target: RecruitmentTarget) => void;
   onChangeShape: (shape: FormationPresetKey) => void;
   onOpenKnowledgeBase: () => void;
+  onOpenShare?: () => void;
+  onOpenSaveLibrary?: () => void;
+  onOpenCalibrationLab?: (tab?: 'roles' | 'instructions' | 'diff' | 'governance') => void;
   usageSignalsEnabled: boolean;
   onToggleUsageSignals: () => void;
   developerDiagnosticsEnabled?: boolean;
@@ -84,6 +87,10 @@ export interface BuildCommandPaletteNavItemsParams {
   scoutTargetsCount: number;
   onSelectTab: SelectTabHandler;
   onOpenKnowledgeBase: () => void;
+  onOpenShare?: () => void;
+  onOpenSaveLibrary?: () => void;
+  developerDiagnosticsEnabled?: boolean;
+  onOpenCalibrationLab?: (tab?: 'roles' | 'instructions' | 'diff' | 'governance') => void;
   onClose: () => void;
 }
 
@@ -93,6 +100,10 @@ export function buildCommandPaletteNavItems({
   scoutTargetsCount,
   onSelectTab,
   onOpenKnowledgeBase,
+  onOpenShare,
+  onOpenSaveLibrary,
+  developerDiagnosticsEnabled = false,
+  onOpenCalibrationLab,
   onClose,
 }: BuildCommandPaletteNavItemsParams): CommandPaletteItem[] {
   return [
@@ -272,6 +283,139 @@ export function buildCommandPaletteNavItems({
       },
     },
     {
+      id: 'nav-relegated-raids',
+      category: 'Navigation',
+      title: 'Relegated Club Raids',
+      subtitle: 'Transfers · Bargain targets from relegated clubs across save snapshots',
+      badge: 'Transfers',
+      keywords: ['raids', 'relegated', 'relegation', 'bargains', 'transfers'],
+      hiddenWhenEmpty: true,
+      onSelect: () => {
+        onSelectTab({ tab: 'recruitment', panel: 'raids' });
+        onClose();
+      },
+    },
+    {
+      id: 'nav-squad-analytics',
+      category: 'Navigation',
+      title: 'Squad Analytics & Charts',
+      subtitle: 'Squad · Depth verdicts, scatter plots, finishing dumbbells, and pressing leaders',
+      badge: 'Squad',
+      keywords: ['analytics', 'charts', 'scatter', 'depth', 'squad', 'wage value'],
+      hiddenWhenEmpty: true,
+      onSelect: () => {
+        onSelectTab({ tab: 'squad', panel: 'analytics' });
+        onClose();
+      },
+    },
+    {
+      id: 'nav-squad-compare',
+      category: 'Navigation',
+      title: 'Squad Head-to-Head Compare',
+      subtitle: 'Squad · Side-by-side player comparison with role fit and attribute deltas',
+      badge: 'Squad',
+      keywords: ['compare', 'comparison', 'head to head', 'vs', 'squad'],
+      hiddenWhenEmpty: true,
+      onSelect: () => {
+        onSelectTab({ tab: 'squad', panel: 'compare' });
+        onClose();
+      },
+    },
+    {
+      id: 'nav-squad-progression',
+      category: 'Navigation',
+      title: 'Squad Progression Tracker',
+      subtitle: 'Squad · Cross-save attribute, minutes, and performance progression',
+      badge: 'Squad',
+      keywords: ['progression', 'development', 'growth', 'attributes', 'squad'],
+      hiddenWhenEmpty: true,
+      onSelect: () => {
+        onSelectTab({ tab: 'squad', panel: 'progression' });
+        onClose();
+      },
+    },
+    {
+      id: 'nav-matches-trends',
+      category: 'Navigation',
+      title: 'Match Trends & xG Momentum',
+      subtitle: 'Matches · Rolling xG trend charts, pulse ribbon, and fixture run-in',
+      badge: 'Matches',
+      keywords: ['trends', 'xg', 'momentum', 'form', 'matches', 'charts'],
+      hiddenWhenEmpty: true,
+      onSelect: () => {
+        onSelectTab({ tab: 'matches', panel: 'trends' });
+        onClose();
+      },
+    },
+    {
+      id: 'nav-staff-matrix',
+      category: 'Navigation',
+      title: 'Staff Training & Dept Matrix',
+      subtitle: 'Staff · Coaching, scouting, and medical star ratings with gap action plan',
+      badge: 'Staff',
+      keywords: ['matrix', 'staff', 'coaching', 'stars', 'departments', 'training'],
+      hiddenWhenEmpty: true,
+      onSelect: () => {
+        onSelectTab({ tab: 'staff', panel: 'matrix' });
+        onClose();
+      },
+    },
+    {
+      id: 'nav-staff-chart',
+      category: 'Navigation',
+      title: 'Staff Org Chart',
+      subtitle: 'Staff · Backroom hierarchy across board, coaching, recruitment, and medical',
+      badge: 'Staff',
+      keywords: ['org chart', 'chart', 'hierarchy', 'organisation', 'organization', 'staff'],
+      hiddenWhenEmpty: true,
+      onSelect: () => {
+        onSelectTab({ tab: 'staff', panel: 'chart' });
+        onClose();
+      },
+    },
+    {
+      id: 'nav-staff-jobs',
+      category: 'Navigation',
+      title: 'Staff Job Market',
+      subtitle: 'Staff · Open club vacancies and backroom job openings from the save',
+      badge: 'Staff',
+      keywords: ['jobs', 'job market', 'vacancies', 'openings', 'staff'],
+      hiddenWhenEmpty: true,
+      onSelect: () => {
+        onSelectTab({ tab: 'staff', panel: 'jobs' });
+        onClose();
+      },
+    },
+    {
+      id: 'nav-staff-targets',
+      category: 'Navigation',
+      title: 'Staff Hire Targets',
+      subtitle: 'Staff · Free-agent and market backroom staff candidates from Full Sync',
+      badge: 'Staff',
+      keywords: ['targets', 'hire targets', 'staff market', 'free agent staff', 'staff'],
+      hiddenWhenEmpty: true,
+      onSelect: () => {
+        onSelectTab({ tab: 'staff', panel: 'targets' });
+        onClose();
+      },
+    },
+    ...(developerDiagnosticsEnabled
+      ? [
+          {
+            id: 'nav-data-save',
+            category: 'Navigation' as const,
+            title: 'Data & Save',
+            subtitle: 'Hub · Save verification, extraction coverage, and compatibility checks',
+            badge: 'Hub',
+            keywords: ['data', 'save', 'quality', 'diagnostics', 'verification', 'compatibility'],
+            onSelect: () => {
+              onSelectTab('sync', 'quality');
+              onClose();
+            },
+          },
+        ]
+      : []),
+    {
       id: 'nav-kb',
       category: 'Navigation',
       title: `FM27 ${VERIFIED_FM27_PATCH_LABEL} Verified Knowledge Base`,
@@ -282,6 +426,63 @@ export function buildCommandPaletteNavItems({
         onClose();
       },
     },
+    ...(onOpenShare
+      ? [
+          {
+            id: 'nav-share-report',
+            category: 'Navigation' as const,
+            title: 'Share & Export Report',
+            subtitle: 'Export CSV, SVG, printable reports, or create a read-only share link',
+            badge: 'Modal',
+            keywords: ['share', 'export', 'report', 'csv', 'link', 'summary'],
+            onSelect: () => {
+              onOpenShare();
+              onClose();
+            },
+          },
+        ]
+      : []),
+    ...(onOpenSaveLibrary
+      ? [
+          {
+            id: 'nav-save-library',
+            category: 'Navigation' as const,
+            title: 'Save Library',
+            subtitle: 'Switch between cached .fm saves, remove old saves, or import a new save',
+            badge: 'Drawer',
+            keywords: ['save library', 'saves', 'switch save', 'cached saves', 'library'],
+            onSelect: () => {
+              onOpenSaveLibrary();
+              onClose();
+            },
+          },
+        ]
+      : []),
+    ...(developerDiagnosticsEnabled && onOpenCalibrationLab
+      ? [
+          {
+            id: 'nav-calibration-lab',
+            category: 'Navigation' as const,
+            title: 'Binary Calibration Lab',
+            subtitle: 'Developer · Inspect binary role dictionaries, instructions, and save diffs',
+            badge: 'Modal',
+            keywords: [
+              'calibration',
+              'binary',
+              'diagnostics',
+              'verification',
+              'compatibility',
+              'data',
+              'save',
+              'quality',
+            ],
+            onSelect: () => {
+              onOpenCalibrationLab('roles');
+              onClose();
+            },
+          },
+        ]
+      : []),
   ];
 }
 
@@ -299,6 +500,9 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
   onOpenShortlistTarget,
   onChangeShape,
   onOpenKnowledgeBase,
+  onOpenShare,
+  onOpenSaveLibrary,
+  onOpenCalibrationLab,
   usageSignalsEnabled,
   onToggleUsageSignals,
   developerDiagnosticsEnabled = false,
@@ -334,6 +538,10 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
         scoutTargetsCount: scoutTargets.length,
         onSelectTab,
         onOpenKnowledgeBase,
+        onOpenShare,
+        onOpenSaveLibrary,
+        developerDiagnosticsEnabled,
+        onOpenCalibrationLab,
         onClose,
       }),
       {
@@ -468,6 +676,9 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
     onOpenShortlistTarget,
     onChangeShape,
     onOpenKnowledgeBase,
+    onOpenShare,
+    onOpenSaveLibrary,
+    onOpenCalibrationLab,
     usageSignalsEnabled,
     onToggleUsageSignals,
     developerDiagnosticsEnabled,

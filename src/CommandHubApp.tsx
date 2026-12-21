@@ -241,6 +241,8 @@ export function CommandHubApp({
     tacticsSubTab,
     recruitmentPanelRequest,
     squadPanelRequest,
+    matchesPanelRequest,
+    staffPanelRequest,
     mobileHomeOpen,
     setMobileHomeOpen,
     openMobileHome,
@@ -250,6 +252,8 @@ export function CommandHubApp({
     changeTacticsSubTab,
     changeRecruitmentSubTab,
     changeSquadSubTab,
+    changeMatchesSubTab,
+    changeStaffSubTab,
     openRecentView,
     scrollToTop,
   } = nav;
@@ -1650,6 +1654,8 @@ export function CommandHubApp({
                 tacticsSubTab={tacticsSubTab}
                 recruitmentPanelRequest={recruitmentPanelRequest}
                 squadPanelRequest={squadPanelRequest}
+                matchesPanelRequest={matchesPanelRequest}
+                staffPanelRequest={staffPanelRequest}
                 dictionaryVersion={dictionaryVersion}
                 hubPanel={hubPanel}
                 latestJourneyReport={latestJourneyReport}
@@ -1712,6 +1718,8 @@ export function CommandHubApp({
                 onSubTabChange={handleTacticsSubTabChange}
                 onRecruitmentViewChange={changeRecruitmentSubTab}
                 onSquadViewChange={changeSquadSubTab}
+                onMatchesViewChange={changeMatchesSubTab}
+                onStaffViewChange={changeStaffSubTab}
                 onAskAnalystPrompt={handleAskAnalystPrompt}
                 developerDiagnosticsEnabled={developerDiagnosticsEnabled}
                 onOpenCalibrationLab={handleOpenCalibrationLab}
@@ -1816,6 +1824,7 @@ export function CommandHubApp({
                 onSetKnowledgeBaseOpen={handleSetKnowledgeBaseOpen}
                 onSetCommandPaletteOpen={handleSetCommandPaletteOpen}
                 onSetCalibrationLabOpen={setCalibrationLabOpen}
+                onOpenCalibrationLab={handleOpenCalibrationLab}
                 onSetSelectedPlayer={setSelectedPlayer}
                 onSetSelectedStaff={setSelectedStaff}
                 onSelectTab={handleSelectTab}

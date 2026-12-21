@@ -1,5 +1,6 @@
-import React, { Suspense, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRetryableLazy } from '../utils/lazyModuleCache';
+import type { StaffPanel } from '../utils/navigationUrl';
 import { useInnerTabSwipe } from '../hooks/useMobileSwipeNav';
 import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
 import { getTabPanelProps } from '../hooks/useRovingTablist';
@@ -88,9 +89,11 @@ interface StaffDirectoryProps {
   isLoadingSampleClub?: boolean;
   isColdStartHydrated?: boolean;
   onAskAnalyst?: (prompt: string, source?: AnalystPromptSourceValue) => void;
+  externalViewRequest?: { view: StaffPanel; requestId: number } | null;
+  onViewChange?: (view: StaffPanel) => void;
 }
 
-type StaffDirectoryView = 'directory' | 'matrix' | 'chart' | 'jobs' | 'targets';
+type StaffDirectoryView = StaffPanel;
 type StaffDirectoryFilter = 'all' | StaffDepartmentGroup | 'expiring';
 
 const DESKTOP_STAFF_PAGE_SIZE = 25;
@@ -195,6 +198,8 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
   isFastSync = false,
   onSelectStaff,
   onAskAnalyst,
+  externalViewRequest = null,
+  onViewChange,
 }) => {
   const { currencySymbol } = useCurrency();
   const isMobileViewport = useIsMobileViewport('compact');
@@ -205,14 +210,31 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
   const [mobileStaffLimit, setMobileStaffLimit] = useState(8);
   const [desktopStaffLimit, setDesktopStaffLimit] = useState(DESKTOP_STAFF_PAGE_SIZE);
   const [showMobileSummary, setShowMobileSummary] = useState(false);
-  const [activeView, setActiveView] = useState<StaffDirectoryView>('directory');
+  const [activeView, setActiveView] = useState<StaffDirectoryView>(() =>
+    externalViewRequest && externalViewRequest.requestId > 0
+      ? externalViewRequest.view
+      : 'directory',
+  );
+  const lastHandledViewRequestIdRef = useRef<number>(externalViewRequest?.requestId ?? 0);
+  useEffect(() => {
+    if (!externalViewRequest || externalViewRequest.requestId === 0) return;
+    if (externalViewRequest.requestId === lastHandledViewRequestIdRef.current) return;
+    lastHandledViewRequestIdRef.current = externalViewRequest.requestId;
+    setActiveView(externalViewRequest.view);
+  }, [externalViewRequest]);
   const [hireTargetDeepLink, setHireTargetDeepLink] = useState<HireTargetDeepLink | null>(null);
-  const handleSelectView = (nextView: StaffDirectoryView) => {
-    if (nextView !== activeView) {
-      setActiveView(nextView);
-      captureEvent('staff_view_changed', { view: nextView });
-    }
-  };
+  const handleSelectView = useCallback(
+    (nextView: StaffDirectoryView) => {
+      setActiveView((prev) => {
+        if (prev !== nextView) {
+          captureEvent('staff_view_changed', { view: nextView });
+        }
+        return nextView;
+      });
+      onViewChange?.(nextView);
+    },
+    [onViewChange],
+  );
   const handleSelectDirectoryFilter = (nextFilter: StaffDirectoryFilter) => {
     if (nextFilter !== directoryFilter) {
       setDirectoryFilter(nextFilter);

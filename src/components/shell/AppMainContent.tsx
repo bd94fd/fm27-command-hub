@@ -23,9 +23,11 @@ import { MobileSectionBanner } from '../mobile/MobileSectionBanner';
 import type { ActiveTab } from '../../hooks/useAppNavigation';
 import type {
   HubPanel,
+  MatchesPanel,
   RecruitmentPanel,
   SelectTabHandler,
   SquadPanel,
+  StaffPanel,
   TacticsPanel,
 } from '../../utils/navigationUrl';
 import type { AnalystPromptSourceValue } from '../../utils/telemetry';
@@ -155,6 +157,8 @@ export interface AppMainContentProps {
   tacticsSubTab: TacticsPanel;
   recruitmentPanelRequest?: { view: RecruitmentPanel; requestId: number } | null;
   squadPanelRequest?: { view: SquadPanel; requestId: number } | null;
+  matchesPanelRequest?: { view: MatchesPanel; requestId: number } | null;
+  staffPanelRequest?: { view: StaffPanel; requestId: number } | null;
   dictionaryVersion: number;
   hubPanel: HubPanel;
   latestJourneyReport: DeepJourneyReport | null;
@@ -216,6 +220,8 @@ export interface AppMainContentProps {
   onSubTabChange: (tab: TacticsPanel) => void;
   onRecruitmentViewChange?: (panel: RecruitmentPanel) => void;
   onSquadViewChange?: (panel: SquadPanel) => void;
+  onMatchesViewChange?: (panel: MatchesPanel) => void;
+  onStaffViewChange?: (panel: StaffPanel) => void;
   onAskAnalystPrompt: (prompt: string, source?: AnalystPromptSourceValue) => void;
   developerDiagnosticsEnabled?: boolean;
   onOpenCalibrationLab: (tab?: 'roles' | 'instructions' | 'diff' | 'governance') => void;
@@ -1073,6 +1079,8 @@ function AppMainContentInner(props: AppMainContentProps) {
                 clubContext={staffClubContext}
                 onSelectStaff={onSelectStaff}
                 onAskAnalyst={onAskAnalystPrompt}
+                externalViewRequest={props.staffPanelRequest}
+                onViewChange={props.onStaffViewChange}
               />
             </Suspense>
           </AppErrorBoundary>
@@ -1118,6 +1126,8 @@ function AppMainContentInner(props: AppMainContentProps) {
                 divisionLevel={matchDebriefDivisionLevel}
                 squadProfileSummary={matchDebriefSquadProfile}
                 activePlaybookRules={matchDebriefPlaybookRules}
+                externalViewRequest={props.matchesPanelRequest}
+                onViewChange={props.onMatchesViewChange}
               />
             </Suspense>
           </AppErrorBoundary>

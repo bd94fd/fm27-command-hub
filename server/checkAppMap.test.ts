@@ -32,7 +32,7 @@ test('R662: checkAppMap passes on the live repository with expected counts', () 
   const result = checkAppMap(REPO_ROOT);
   assert.equal(result.ok, true, `Expected clean app-map check, got: ${result.errors.join('; ')}`);
   assert.equal(result.counts.tabs, 6);
-  assert.equal(result.counts.urlPanels, 17);
+  assert.equal(result.counts.urlPanels, 24);
   assert.equal(result.counts.globalOverlays, 14);
   assert.equal(result.counts.apiEndpoints, 14);
 });

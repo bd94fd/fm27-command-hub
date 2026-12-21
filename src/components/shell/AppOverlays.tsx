@@ -184,6 +184,7 @@ export interface AppOverlaysProps {
   onSetKnowledgeBaseOpen: (open: boolean) => void;
   onSetCommandPaletteOpen: (open: boolean) => void;
   onSetCalibrationLabOpen: (open: boolean) => void;
+  onOpenCalibrationLab?: (tab?: CalibrationLabTab) => void;
   onSetSelectedPlayer: (player: PlayerRecord | null) => void;
   onSetSelectedStaff: (staff: StaffRecord | null) => void;
   onSelectTab: SelectTabHandler;
@@ -295,6 +296,7 @@ function AppOverlaysInner(props: AppOverlaysProps) {
     onSetKnowledgeBaseOpen,
     onSetCommandPaletteOpen,
     onSetCalibrationLabOpen,
+    onOpenCalibrationLab,
     onSetSelectedPlayer,
     onSetSelectedStaff,
     onSelectTab,
@@ -418,6 +420,7 @@ function AppOverlaysInner(props: AppOverlaysProps) {
             onToggleUsageSignals={onToggleUsageSignals}
             developerDiagnosticsEnabled={developerDiagnosticsEnabled}
             onToggleDeveloperDiagnostics={onToggleDeveloperDiagnostics}
+            onOpenCalibrationLab={developerDiagnosticsEnabled ? onOpenCalibrationLab : undefined}
             clubName={clubName}
             saveDate={saveDate}
             isOnline={pwa.isOnline}
@@ -604,6 +607,9 @@ function AppOverlaysInner(props: AppOverlaysProps) {
             onOpenRecentView={onOpenRecentView}
             onChangeShape={handleCommandPaletteChangeShape}
             onOpenKnowledgeBase={handleOpenKnowledgeBase}
+            onOpenShare={handleOpenShare}
+            onOpenSaveLibrary={onSetSaveLibraryOpen ? handleOpenSaveLibrary : undefined}
+            onOpenCalibrationLab={developerDiagnosticsEnabled ? onOpenCalibrationLab : undefined}
             usageSignalsEnabled={usageSignalsEnabled}
             onToggleUsageSignals={onToggleUsageSignals}
             developerDiagnosticsEnabled={developerDiagnosticsEnabled}
