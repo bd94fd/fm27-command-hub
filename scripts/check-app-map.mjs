@@ -10,7 +10,7 @@
  * `server/routes/fmDecodeRoutes.ts`, and verifies they match `docs/app-map.json`.
  */
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -114,6 +114,140 @@ function diffSets(label, liveItems, docItems) {
   return errors;
 }
 
+function checkMetaCounts(appMap) {
+  const errors = [];
+  const counts = appMap.meta?.counts;
+  if (!counts || typeof counts !== 'object') {
+    errors.push('meta.counts: missing object in docs/app-map.json');
+    return errors;
+  }
+  const tabs = Array.isArray(appMap.tabs) ? appMap.tabs : [];
+  const expected = {
+    tabs: tabs.length,
+    urlMappedSubPanels: tabs.reduce(
+      (sum, t) => sum + (Array.isArray(t.urlPanels) ? t.urlPanels.length : 0),
+      0,
+    ),
+    localOnlySubPanels: tabs.reduce(
+      (sum, t) => sum + (Array.isArray(t.localPanels) ? t.localPanels.length : 0),
+      0,
+    ),
+    globalOverlays: Array.isArray(appMap.overlays?.global) ? appMap.overlays.global.length : 0,
+    workspaceLocalOverlays: Array.isArray(appMap.overlays?.workspaceLocal)
+      ? appMap.overlays.workspaceLocal.length
+      : 0,
+    apiEndpoints: Array.isArray(appMap.apiEndpoints) ? appMap.apiEndpoints.length : 0,
+  };
+  expected.subPanels = expected.urlMappedSubPanels + expected.localOnlySubPanels;
+  expected.overlays = expected.globalOverlays + expected.workspaceLocalOverlays;
+
+  for (const [key, actual] of Object.entries(expected)) {
+    if (counts[key] !== actual) {
+      errors.push(`meta.counts.${key}: expected ${actual}, found ${String(counts[key])}`);
+    }
+  }
+  return errors;
+}
+
+function checkWorkspaceLocalOverlays(repoRoot, appMap) {
+  const errors = [];
+  const list = Array.isArray(appMap.overlays?.workspaceLocal) ? appMap.overlays.workspaceLocal : [];
+  for (const entry of list) {
+    const label = entry?.component || '<unknown>';
+    if (!entry?.file || !existsSync(join(repoRoot, entry.file))) {
+      errors.push(`Workspace-local overlay "${label}": missing file -> ${String(entry?.file)}`);
+    }
+    const owners = [
+      entry?.owner,
+      ...(Array.isArray(entry?.additionalOwners) ? entry.additionalOwners : []),
+    ].filter(Boolean);
+    if (owners.length === 0) {
+      errors.push(`Workspace-local overlay "${label}": missing owner path`);
+      continue;
+    }
+    for (const owner of owners) {
+      const ownerPath = join(repoRoot, owner);
+      if (!existsSync(ownerPath)) {
+        errors.push(`Workspace-local overlay "${label}": missing owner file -> ${owner}`);
+        continue;
+      }
+      const ownerSource = readFileSync(ownerPath, 'utf8');
+      if (!ownerSource.includes(label)) {
+        errors.push(
+          `Workspace-local overlay "${label}": owner ${owner} does not reference ${label}`,
+        );
+      }
+    }
+  }
+  return errors;
+}
+
+function checkAppMapMarkdownParity(repoRoot, appMap) {
+  const errors = [];
+  const mdPath = join(repoRoot, 'docs', 'app-map.md');
+  if (!existsSync(mdPath)) {
+    errors.push('docs/app-map.md: file is missing');
+    return errors;
+  }
+  const md = readFileSync(mdPath, 'utf8');
+  const counts = appMap.meta?.counts ?? {};
+  const rowChecks = [
+    ['Top-level tabs', counts.tabs],
+    ['Sub-panels (total)', counts.subPanels],
+    ['URL-mapped sub-panels', counts.urlMappedSubPanels],
+    ['Local-only sub-panels', counts.localOnlySubPanels],
+    ['Overlays (total)', counts.overlays],
+    ['Global overlays', counts.globalOverlays],
+    ['Workspace-local overlays', counts.workspaceLocalOverlays],
+    ['Express API endpoints', counts.apiEndpoints],
+  ];
+  for (const [label, expected] of rowChecks) {
+    const rx = new RegExp(`\\|\\s*${label.replace(/[()]/g, '\\$&')}\\s*\\|\\s*\\*\\*(\\d+)\\*\\*`);
+    const match = md.match(rx);
+    if (!match) {
+      errors.push(`docs/app-map.md: missing Snapshot & Counts row "${label}"`);
+    } else if (Number(match[1]) !== expected) {
+      errors.push(
+        `docs/app-map.md: "${label}" count is ${match[1]}, expected ${String(expected)} (from docs/app-map.json)`,
+      );
+    }
+  }
+  const cacheBuster = appMap.meta?.cacheBuster;
+  if (typeof cacheBuster === 'string' && cacheBuster.length > 0) {
+    const pinLine = md.match(/Runtime pins at verification \([^)]+\):[^\n]*/);
+    if (!pinLine || !pinLine[0].includes(cacheBuster)) {
+      errors.push(
+        `docs/app-map.md: Runtime pins line does not match meta.cacheBuster (${cacheBuster})`,
+      );
+    }
+  }
+  return errors;
+}
+
+function checkNavigationIaConsistency(repoRoot, appMap) {
+  const errors = [];
+  const navIaPath = join(repoRoot, 'docs', 'navigation-ia.md');
+  if (!existsSync(navIaPath)) {
+    return errors;
+  }
+  const localOnlyCount = appMap.meta?.counts?.localOnlySubPanels ?? 0;
+  if (localOnlyCount === 0) {
+    const navIa = readFileSync(navIaPath, 'utf8');
+    const stalePhrases = [
+      '17 URL-mapped',
+      '7 local-only',
+      'Local-only: Match Log',
+      'Local-only: Directory',
+    ];
+    for (const phrase of stalePhrases) {
+      if (navIa.includes(phrase)) {
+        errors.push(`docs/navigation-ia.md: stale claim "${phrase}" (all panels are URL-mapped)`);
+      }
+    }
+  }
+  return errors;
+}
+
 export function checkAppMap(repoRoot = DEFAULT_REPO_ROOT) {
   const appMapPath = join(repoRoot, 'docs', 'app-map.json');
   const navPath = join(repoRoot, 'src', 'utils', 'navigationUrl.ts');
@@ -164,11 +298,18 @@ export function checkAppMap(repoRoot = DEFAULT_REPO_ROOT) {
     ...diffSets('Global overlays (AppOverlays.tsx)', liveGlobalOverlays, docGlobalOverlays),
   );
   errors.push(...diffSets('Express API endpoints', liveEndpoints, docEndpoints));
+  errors.push(...checkMetaCounts(appMap));
+  errors.push(...checkWorkspaceLocalOverlays(repoRoot, appMap));
+  errors.push(...checkAppMapMarkdownParity(repoRoot, appMap));
+  errors.push(...checkNavigationIaConsistency(repoRoot, appMap));
 
   const liveUrlPanelCount = Object.values(liveNav.urlPanelsByTab).reduce(
     (sum, list) => sum + list.length,
     0,
   );
+  const workspaceLocalOverlaysCount = Array.isArray(appMap.overlays?.workspaceLocal)
+    ? appMap.overlays.workspaceLocal.length
+    : 0;
 
   return {
     ok: errors.length === 0,
@@ -177,6 +318,7 @@ export function checkAppMap(repoRoot = DEFAULT_REPO_ROOT) {
       tabs: liveNav.tabs.length,
       urlPanels: liveUrlPanelCount,
       globalOverlays: liveGlobalOverlays.length,
+      workspaceLocalOverlays: workspaceLocalOverlaysCount,
       apiEndpoints: liveEndpoints.length,
     },
   };
@@ -193,11 +335,11 @@ if (isDirectExecution) {
       console.error(`  - ${err}`);
     }
     console.error(
-      '\nUpdate docs/app-map.json and docs/app-map.md to match live routes, overlays, and endpoints.',
+      '\nUpdate docs/app-map.json, docs/app-map.md, and docs/navigation-ia.md to match live routes, overlays, and endpoints.',
     );
     process.exit(1);
   }
   console.log(
-    `App map drift check ok — ${result.counts.tabs} tabs, ${result.counts.urlPanels} URL panels, ${result.counts.globalOverlays} global overlays, ${result.counts.apiEndpoints} API endpoints verified against docs/app-map.json.`,
+    `App map drift check ok — ${result.counts.tabs} tabs, ${result.counts.urlPanels} URL panels, ${result.counts.globalOverlays} global + ${result.counts.workspaceLocalOverlays} local overlays, ${result.counts.apiEndpoints} API endpoints verified against docs/app-map.json.`,
   );
 }

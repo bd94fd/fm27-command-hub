@@ -14,26 +14,37 @@ const REPO_ROOT = resolve(import.meta.dirname, '..');
 
 function createFixtureRepo(): string {
   const tempRoot = mkdtempSync(join(tmpdir(), 'fm27-app-map-'));
-  const files = [
+  const appMap = JSON.parse(readFileSync(join(REPO_ROOT, 'docs', 'app-map.json'), 'utf8'));
+  const files = new Set<string>([
     'docs/app-map.json',
+    'docs/app-map.md',
+    'docs/navigation-ia.md',
     'src/utils/navigationUrl.ts',
     'src/components/shell/AppOverlays.tsx',
     'server.ts',
     'server/routes/fm27Routes.ts',
     'server/routes/fmDecodeRoutes.ts',
-  ];
+  ]);
+  for (const entry of appMap.overlays.workspaceLocal ?? []) {
+    if (entry.file) files.add(entry.file);
+    if (entry.owner) files.add(entry.owner);
+    for (const extraOwner of entry.additionalOwners ?? []) {
+      files.add(extraOwner);
+    }
+  }
   for (const rel of files) {
     cpSync(join(REPO_ROOT, rel), join(tempRoot, rel), { recursive: true });
   }
   return tempRoot;
 }
 
-test('R662: checkAppMap passes on the live repository with expected counts', () => {
+test('R662/R678: checkAppMap passes on the live repository with expected counts', () => {
   const result = checkAppMap(REPO_ROOT);
   assert.equal(result.ok, true, `Expected clean app-map check, got: ${result.errors.join('; ')}`);
   assert.equal(result.counts.tabs, 6);
   assert.equal(result.counts.urlPanels, 24);
   assert.equal(result.counts.globalOverlays, 14);
+  assert.equal(result.counts.workspaceLocalOverlays, 9);
   assert.equal(result.counts.apiEndpoints, 14);
 });
 
@@ -85,6 +96,50 @@ test('R662: checkAppMap reports missing and stale tabs, URL panels, overlays, an
       joined,
       /Express API endpoints: stale entries in docs\/app-map\.json.*POST \/api\/fm27\/deleted-route/,
     );
+  } finally {
+    rmSync(fixtureRoot, { recursive: true, force: true });
+  }
+});
+
+test('R678: checkAppMap catches meta.counts mismatches, workspace-local overlay drift, app-map.md drift, and stale navigation-ia.md claims', () => {
+  const fixtureRoot = createFixtureRepo();
+  try {
+    const mapPath = join(fixtureRoot, 'docs', 'app-map.json');
+    const mdPath = join(fixtureRoot, 'docs', 'app-map.md');
+    const navIaPath = join(fixtureRoot, 'docs', 'navigation-ia.md');
+
+    const appMap = JSON.parse(readFileSync(mapPath, 'utf8'));
+    appMap.meta.counts.apiEndpoints = 99;
+    appMap.overlays.workspaceLocal.push({
+      component: 'MissingOverlaySheet',
+      file: 'src/components/MissingOverlaySheet.tsx',
+      owner: 'src/components/LeagueReportPanel.tsx',
+    });
+    writeFileSync(mapPath, JSON.stringify(appMap, null, 2));
+
+    const md = readFileSync(mdPath, 'utf8')
+      .replace('| Top-level tabs | **6** |', '| Top-level tabs | **5** |')
+      .replace(appMap.meta.cacheBuster, '?v=0');
+    writeFileSync(mdPath, md);
+
+    const navIa = `${readFileSync(navIaPath, 'utf8')}\n17 URL-mapped panels\n`;
+    writeFileSync(navIaPath, navIa);
+
+    const result = checkAppMap(fixtureRoot);
+    assert.equal(result.ok, false);
+    const joined = result.errors.join('\n');
+    assert.match(joined, /meta\.counts\.apiEndpoints: expected 14, found 99/);
+    assert.match(
+      joined,
+      /Workspace-local overlay "MissingOverlaySheet": missing file -> src\/components\/MissingOverlaySheet\.tsx/,
+    );
+    assert.match(
+      joined,
+      /Workspace-local overlay "MissingOverlaySheet": owner src\/components\/LeagueReportPanel\.tsx does not reference MissingOverlaySheet/,
+    );
+    assert.match(joined, /docs\/app-map\.md: "Top-level tabs" count is 5, expected 6/);
+    assert.match(joined, /docs\/app-map\.md: Runtime pins line does not match meta\.cacheBuster/);
+    assert.match(joined, /docs\/navigation-ia\.md: stale claim "17 URL-mapped"/);
   } finally {
     rmSync(fixtureRoot, { recursive: true, force: true });
   }

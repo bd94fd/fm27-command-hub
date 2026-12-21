@@ -10,13 +10,14 @@ not re-run them against the current tree.
 Read these first:
 
 - `AGENTS.md` — working rules, data-safety contract and verification commands.
-- `ROADMAP.md` — the active work queue and recent completed items (`R01`–`R662`).
+- `ROADMAP.md` — the active work queue and recent completed items (`R661`–`R678`).
   Older completed waves are archived in `docs/roadmap-2026-12-21.md`,
   `docs/roadmap-2026-12-20.md`, `docs/roadmap-2026-12-13.md`,
   `docs/roadmap-2026-12-06.md`, and `docs/roadmap-2026-11-28.md`.
 - `docs/app-map.md` (and `docs/app-map.json`) — single source of truth for all
-  6 tabs, 24 sub-panels, 23 overlays, 15 Express endpoints, URL params, and
-  Demo Mode gates (verified by `npm run check:app-map`).
+  6 tabs, 24 sub-panels, 23 overlays, 14 Express endpoints, URL params, nested
+  sub-views, Empty/Fast Sync/Demo Mode gates, `?share=` modes, and
+  offline/privacy contracts (verified by `npm run check:app-map`).
 - `ARCHITECTURE.md` — subsystem map and file ownership.
 - `README.md` — quick start and documentation index.
 - `docs/component-map.md`, `docs/test-coverage.md`, `docs/release-process.md` —
@@ -24,7 +25,7 @@ Read these first:
 
 ## Pick up here
 
-Roadmap status: **R01–R662 complete** (see `ROADMAP.md` and `docs/active-handover.md` for upcoming wave planning).
+Roadmap status: **R01–R678 complete** (see `ROADMAP.md` and `docs/active-handover.md` for upcoming wave planning).
 
 Before changing code in Google Antigravity (`/home/antigravity/bd94fd/fm27-command-hub`):
 
@@ -36,10 +37,10 @@ Before changing code in Google Antigravity (`/home/antigravity/bd94fd/fm27-comma
 
 ## Recent work
 
-- `R662` — Added `docs/app-map.md`, `docs/app-map.json`, automated `npm run check:app-map` drift guard in `verify:gate`, and refreshed stale architecture/navigation docs.
-- `R661` — Hardened AI route contracts, CA/PA privacy redaction, FM27 accuracy checks, response bounds, and caller abort propagation.
-- `R660` — Hardened league projections and unified wide position parsing and rating indexing.
-- `R659` — Enforced `loanSemantics` helpers and positive-age validation across squad analytics.
+- `R678` — Expanded `docs/app-map.json`/`docs/app-map.md` (nested sub-views, multi-owner overlays, Empty/Fast Sync gates, `?share=` modes, offline/privacy contracts), strengthened `scripts/check-app-map.mjs`, and reconciled `docs/navigation-ia.md`, `docs/ANTIGRAVITY_HANDOFF.md`, `docs/active-handover.md`, and `ROADMAP.md` archives.
+- `R677` — Fixed mobile action bar clipping, Demo Mode banner zoom wrapping, `ClearSavedDataModal` pinned chrome, and `AmberWarningBanner` stacking.
+- `R676` — Retired coupled `lazy-hub-cards` manual chunk, extracted narrow leaf helpers, and tightened lazy chunk closure guards.
+- `R675` — Optimized Python Full Sync decoder (`?v=93`) to eliminate redundant `game_db` decompression borrows, unscoped vacancy scans, and unfiltered staff market scans.
 
 ## Current state
 

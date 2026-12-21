@@ -2,7 +2,7 @@
   "meta": {
     "schemaVersion": 1,
     "repository": "bd94fd/fm27-command-hub",
-    "verifiedAtCommit": "3bab0b5e",
+    "verifiedAtCommit": "200f6070",
     "verifiedDate": "2026-12-21",
     "fmsaveVersion": "0.21.0",
     "pyodideVersion": "314.0.8",
@@ -50,7 +50,15 @@
     {
       "param": "tab",
       "source": "src/utils/navigationUrl.ts",
-      "values": ["sync", "squad", "tactics", "recruitment", "matches", "staff", "setpieces (alias -> tactics/setpieces)"],
+      "values": [
+        "sync",
+        "squad",
+        "tactics",
+        "recruitment",
+        "matches",
+        "staff",
+        "setpieces (alias -> tactics/setpieces)"
+      ],
       "description": "Selects the active top-level workspace tab. Invalid values are dropped and normalized."
     },
     {
@@ -439,6 +447,7 @@
         "component": "QuickCompareSheet",
         "file": "src/components/mobile/QuickCompareSheet.tsx",
         "owner": "src/components/pitch/PitchPositionCoverSheet.tsx",
+        "additionalOwners": ["src/components/recruitment/ReplacementCompareOverlay.tsx"],
         "tab": "tactics",
         "panel": "pitch",
         "kind": "sheet",
@@ -466,7 +475,9 @@
         "component": "SelectionCompareDock",
         "file": "src/components/recruitment/SelectionCompareDock.tsx",
         "owner": "src/components/SquadAnalyticsTable.tsx",
+        "additionalOwners": ["src/components/RecruitmentWorkspace.tsx"],
         "tab": "squad",
+        "additionalTabs": ["recruitment"],
         "panel": "table",
         "kind": "sheet",
         "description": "Floating multi-select comparison dock and sheet shared by Squad and Transfers shortlist views."
@@ -617,6 +628,93 @@
     {
       "surface": "Real save or scouting import",
       "behavior": "Importing a real .fm save or scouting shortlist automatically exits Demo Mode cleanly and restores/persists against real browser storage."
+    }
+  ],
+  "nestedSubViews": [
+    {
+      "parent": "sync/journey",
+      "component": "SaveSnapshotDiffPanel",
+      "file": "src/components/SaveSnapshotDiffPanel.tsx",
+      "subViews": ["summary", "stats", "risers", "fallers", "contracts", "arrivals", "departed"],
+      "extras": ["SeasonRecapAwardsCard", "SaveChroniclePanel"],
+      "description": "7 historical comparison tabs plus Season Recap awards and Save Chronicle chapters."
+    },
+    {
+      "parent": "recruitment/decisions",
+      "component": "TransferDecisionsView",
+      "file": "src/components/recruitment/TransferDecisionsView.tsx",
+      "subViews": ["expiring", "sell_high", "move_on", "loans", "gaps"],
+      "extras": ["TransferPlanSandbox"],
+      "description": "5 contract/loan/transfer decision sections plus isolated local transfer-plan sandbox."
+    },
+    {
+      "parent": "tactics/setpieces",
+      "component": "SetPiecesAndTraining",
+      "file": "src/components/SetPiecesAndTraining.tsx",
+      "subViews": ["corners", "free_kicks", "throw_ins", "penalties"],
+      "extras": ["Team Training schedule"],
+      "description": "4 routine tabs with taker assignments, FMF v8 import/export audit, and team training schedule."
+    },
+    {
+      "parent": "PlayerDetailModal",
+      "component": "PlayerDetailModal",
+      "file": "src/components/PlayerDetailModal.tsx",
+      "subViews": ["overview", "attributes", "positions", "metrics", "contract"],
+      "extras": ["PNG Player Card export"],
+      "description": "5 player dossier tabs covering overview KPIs, attributes, IP/OOP role fit, engine charts, and stats/contract."
+    },
+    {
+      "parent": "KnowledgeBasePanel",
+      "component": "PersonalPlaybookManager",
+      "file": "src/components/playbook/PersonalPlaybookManager.tsx",
+      "subViews": ["kb_search", "personal_playbook"],
+      "extras": [],
+      "description": "Embedded personal tactical playbook manager inside the FM27 Knowledge Base drawer."
+    }
+  ],
+  "shareReportModes": {
+    "source": "src/components/SharedReportView.tsx",
+    "modes": ["club", "tactics", "shortlist"],
+    "description": "Standalone read-only ?share= viewer supporting club summary, tactics pitch, and shortlist summary tokens without booting the full CommandHubApp shell."
+  },
+  "emptyAndFastSyncGates": [
+    {
+      "surface": "Awaiting .fm Save (empty state)",
+      "behavior": "Boots cleanly with zero fake/seeded clubs or players, empty tables, and -- placeholders until a real .fm save or scouting shortlist is imported (or Demo Mode is explicitly entered)."
+    },
+    {
+      "surface": "Fast Sync — playing-time promises",
+      "behavior": "Season minutes are omitted in Fast Sync; promised players remain visible with status 'unverified' and are excluded from false promise-risk alerts."
+    },
+    {
+      "surface": "Fast Sync — contract & season stats",
+      "behavior": "ContractHorizonView prints 'Unavailable (Fast Sync)' instead of 0m (0 apps), and Squad/Finances surfaces prompt Full Sync recovery."
+    },
+    {
+      "surface": "Fast Sync — Staff & Hire Targets recovery",
+      "behavior": "JobMarketPanel, HireTargetsPanel, SquadStatsNotice, HubFinancesPanel, and PlayerDetailModal ContractTab wire Full Sync recovery actions (fastSyncOverride: false, isRetry: true)."
+    }
+  ],
+  "offlineAndPrivacyContracts": [
+    {
+      "surface": "Offline Briefing fallback",
+      "source": "src/utils/offlineBriefingEngine.ts",
+      "behavior": "When offline or live AI fails, deterministic local briefings answer tactical, squad, shortlist, and playbook queries using the same shared selectors."
+    },
+    {
+      "surface": "AI opt-out propagation (R674)",
+      "source": "server/routes/fm27Routes.ts",
+      "behavior": "Client usage-signal opt-out propagates to server AI endpoints alongside session correlation IDs and HTTP 429 rate-limit alerting."
+    },
+    {
+      "surface": "HUB_ACCESS_TOKEN gate",
+      "source": "server.ts",
+      "behavior": "When configured, all /api/fm27/* routes enforce HUB_ACCESS_TOKEN before body parsing; unmatched /api/* paths return strict JSON 404."
+    },
+    {
+      "surface": "Telemetry & CA/PA privacy scrubbing",
+      "source": "src/utils/caPaPrivacy.ts",
+      "behavior": "Raw numeric CA/PA values are never emitted, persisted, or sent to Gemini, Sentry, or PostHog. Sentry performance transactions are scrubbed, and PostHog uses tab-scoped sessionStorage."
     }
   ]
 }
