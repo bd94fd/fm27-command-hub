@@ -86,7 +86,7 @@ export const FinishingDumbbellChart: React.FC<FinishingDumbbellChartProps> = ({
         >
           <button
             {...dumbbellTablist.getTabProps('goals', 0)}
-            className={`min-h-[38px] px-3 rounded-lg text-xs font-semibold transition cursor-pointer ${
+            className={`min-h-[44px] desktop-shell:min-h-[38px] px-3 rounded-lg text-xs font-semibold transition cursor-pointer ${
               mode === 'goals'
                 ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border border-emerald-500/40'
                 : 'text-slate-600 dark:text-slate-400 border border-transparent'
@@ -96,7 +96,7 @@ export const FinishingDumbbellChart: React.FC<FinishingDumbbellChartProps> = ({
           </button>
           <button
             {...dumbbellTablist.getTabProps('assists', 1)}
-            className={`min-h-[38px] px-3 rounded-lg text-xs font-semibold transition cursor-pointer ${
+            className={`min-h-[44px] desktop-shell:min-h-[38px] px-3 rounded-lg text-xs font-semibold transition cursor-pointer ${
               mode === 'assists'
                 ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border border-emerald-500/40'
                 : 'text-slate-600 dark:text-slate-400 border border-transparent'

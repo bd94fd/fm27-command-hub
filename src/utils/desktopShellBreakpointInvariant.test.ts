@@ -128,6 +128,7 @@ test('R351: core landscape layouts and useIsMobileViewport standardize on deskto
     'src/components/recruitment/SquadAdviceView.tsx',
     'src/components/StatusPillOverflow.tsx',
     'src/components/AutoSyncWorkspace.tsx',
+    'src/components/analyst/AnalystChatFeed.tsx',
   ]) {
     const src = readSrc(callerPath);
     assert.doesNotMatch(
@@ -136,4 +137,15 @@ test('R351: core landscape layouts and useIsMobileViewport standardize on deskto
       `${callerPath} must call useIsMobileViewport('compact') instead of 'sm' or 'md'`,
     );
   }
+
+  // R680: AnalystChatFeed standardizes on useIsMobileViewport('compact') and desktop-shell: source disclosure
+  const analystFeedSrc = readSrc('src/components/analyst/AnalystChatFeed.tsx');
+  assert.match(analystFeedSrc, /useIsMobileViewport\('compact'\)/);
+  assert.doesNotMatch(analystFeedSrc, /window\.matchMedia\(['"]\(max-width:\s*767px\)['"]\)/);
+  assert.match(
+    analystFeedSrc,
+    /desktop-shell:hidden inline-flex items-center gap-1\.5 min-h-\[44px\]/,
+  );
+  assert.match(analystFeedSrc, /hidden desktop-shell:flex type-label/);
+  assert.match(analystFeedSrc, /citationsExpanded \? 'flex' : 'hidden desktop-shell:flex'/);
 });

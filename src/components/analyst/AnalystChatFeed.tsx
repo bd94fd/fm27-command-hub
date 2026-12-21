@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   BookOpen,
@@ -28,6 +28,7 @@ import {
   type AnalystMarkdownRenderGroup,
 } from '../../utils/analystMarkdown';
 import { checkFm27ResponseWarnings } from '../../utils/fm27AccuracyCheck';
+import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { ScrollableTableRegion } from '../ScrollableTableRegion';
 import { StatusBanner } from '../StatusBanner';
 import { SectionHeading } from '../ui/SectionHeading';
@@ -135,7 +136,7 @@ const UserChatTurn = React.memo(function UserChatTurn({
               aria-label={isCopied ? 'Copied message' : 'Copy message'}
               onClick={() => onCopyTurn(turn)}
               title="Copy message"
-              className="inline-flex items-center gap-1 min-h-[36px] desktop-shell:min-h-[24px] px-2 rounded-md bg-emerald-900/60 hover:bg-emerald-800/70 text-emerald-200 transition cursor-pointer shrink-0"
+              className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[24px] px-2 rounded-md bg-emerald-900/60 hover:bg-emerald-800/70 text-emerald-200 transition cursor-pointer shrink-0"
             >
               {isCopied ? (
                 <>
@@ -414,7 +415,7 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
             type="button"
             aria-expanded={false}
             onClick={() => onExpand(turn.id)}
-            className="inline-flex items-center gap-1 min-h-[36px] px-3 rounded-lg type-meta font-semibold bg-slate-200/80 dark:bg-slate-800 hover:bg-emerald-500/20 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition cursor-pointer shrink-0"
+            className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[36px] px-3 rounded-lg type-meta font-semibold bg-slate-200/80 dark:bg-slate-800 hover:bg-emerald-500/20 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition cursor-pointer shrink-0"
           >
             <span>Expand</span>
             <ChevronDown className="w-3.5 h-3.5" />
@@ -433,7 +434,7 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
         <span className="text-xs font-mono font-semibold text-emerald-600 dark:text-emerald-400">
           Tactical Analyst{turn.screenDetected ? ` · ${turn.screenDetected}` : ''}
         </span>
-        <div className="flex items-center gap-1.5 sm:gap-2">
+        <div className="flex items-center gap-2">
           {turn.inGameDate && turn.inGameDate !== '--' && (
             <span className="hidden sm:inline type-meta font-mono text-slate-500">
               {turn.inGameDate}
@@ -445,7 +446,7 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
               aria-expanded={true}
               onClick={() => onCollapse(turn.id)}
               title="Collapse this reply"
-              className="inline-flex items-center gap-1 min-h-[36px] desktop-shell:min-h-[24px] px-2 rounded-md type-meta font-medium bg-slate-200/80 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition cursor-pointer"
+              className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[24px] px-2 rounded-md type-meta font-medium bg-slate-200/80 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition cursor-pointer"
             >
               <ChevronUp className="w-3 h-3" />
               <span>Collapse</span>
@@ -455,7 +456,7 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
             type="button"
             onClick={() => onCopyTurn(turn)}
             title="Copy this Analyst reply"
-            className="inline-flex items-center gap-1 min-h-[36px] desktop-shell:min-h-[24px] px-2 rounded-md type-meta font-medium bg-slate-200/80 dark:bg-slate-800 hover:bg-emerald-500/20 text-slate-700 dark:text-slate-200 hover:text-emerald-300 border border-slate-300 dark:border-slate-700 transition cursor-pointer"
+            className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[24px] px-2 rounded-md type-meta font-medium bg-slate-200/80 dark:bg-slate-800 hover:bg-emerald-500/20 text-slate-700 dark:text-slate-200 hover:text-emerald-300 border border-slate-300 dark:border-slate-700 transition cursor-pointer"
           >
             {isCopied ? (
               <>
@@ -518,7 +519,7 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
             type="button"
             aria-expanded={citationsExpanded}
             onClick={() => onToggleCitations(turn.id)}
-            className="md:hidden inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 surface-elevated type-meta font-semibold text-slate-600 dark:text-slate-300 cursor-pointer"
+            className="desktop-shell:hidden inline-flex items-center gap-1.5 min-h-[44px] px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 surface-elevated type-meta font-semibold text-slate-600 dark:text-slate-300 cursor-pointer"
           >
             <BookOpen className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
             <span>
@@ -531,12 +532,14 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
             )}
           </button>
 
-          <div className="hidden md:flex type-label font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 items-center gap-1">
+          <div className="hidden desktop-shell:flex type-label font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 items-center gap-1">
             <BookOpen className="h-3 w-3 shrink-0" />
             Grounded in
           </div>
 
-          <div className={`${citationsExpanded ? 'flex' : 'hidden md:flex'} flex-wrap gap-1`}>
+          <div
+            className={`${citationsExpanded ? 'flex' : 'hidden desktop-shell:flex'} flex-wrap gap-1`}
+          >
             {turnCitations.map((citation) => (
               <span
                 key={citation}
@@ -593,25 +596,10 @@ const AnalystChatFeedInner: React.FC<AnalystChatFeedProps> = ({
   onCancel,
 }) => {
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
-  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
-    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-      ? window.matchMedia('(max-width: 767px)').matches
-      : false,
-  );
+  const isMobileViewport = useIsMobileViewport('compact');
   const [manualExpandState, setManualExpandState] = useState<Record<string, boolean>>({});
   const [expandedCitations, setExpandedCitations] = useState<Record<string, boolean>>({});
   const [showJumpToLatest, setShowJumpToLatest] = useState(false);
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-      return;
-    }
-    const mq = window.matchMedia('(max-width: 767px)');
-    const onChange = (event: MediaQueryListEvent) => setIsMobileViewport(event.matches);
-    setIsMobileViewport(mq.matches);
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, []);
 
   const latestAssistantTurnId = useMemo(() => findLatestAssistantTurnId(turns), [turns]);
 

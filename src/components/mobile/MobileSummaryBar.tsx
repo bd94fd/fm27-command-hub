@@ -12,7 +12,7 @@ import { ChevronDown, ChevronUp } from 'lucide-react';
 
 export type MobileSummaryTone = 'neutral' | 'emerald' | 'amber' | 'rose';
 
-export type MobileSummaryHideAt = 'md' | 'lg' | 'none';
+export type MobileSummaryHideAt = 'md' | 'lg' | 'desktop-shell' | 'none';
 
 export interface MobileSummaryBarProps {
   summaryContent: React.ReactNode;
@@ -28,6 +28,7 @@ export interface MobileSummaryBarProps {
 const HIDE_AT_CLASSES: Record<MobileSummaryHideAt, string> = {
   md: 'md:hidden',
   lg: 'lg:hidden',
+  'desktop-shell': 'desktop-shell:hidden',
   none: '',
 };
 

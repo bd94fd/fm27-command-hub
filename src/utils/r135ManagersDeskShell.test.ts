@@ -238,3 +238,12 @@ test('R250: MobileSummaryBar supports hideAt="lg" and RecruitmentHeader passes h
     /<div className="lg:hidden space-y-2">[\s\S]*?<MobileSummaryBar[\s\S]*?hideAt="lg"/,
   );
 });
+
+test('R680: MobileSummaryBar supports hideAt="desktop-shell" and MatchLogArchive passes hideAt="desktop-shell"', () => {
+  const summaryBar = readSrc('src/components/mobile/MobileSummaryBar.tsx');
+  assert.match(summaryBar, /'desktop-shell':\s*'desktop-shell:hidden'/);
+  assert.match(summaryBar, /hideAt\s*=\s*'md'/);
+
+  const matchArchive = readSrc('src/components/MatchLogArchive.tsx');
+  assert.match(matchArchive, /<MobileSummaryBar[\s\S]*?hideAt="desktop-shell"/);
+});
