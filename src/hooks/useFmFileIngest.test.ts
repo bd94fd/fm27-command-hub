@@ -3757,3 +3757,163 @@ test('R652: fresh decode awaits cache + Save Library index write before applying
   await ingestFail([saveFile]);
   assert.equal(appliedKeys[1], undefined);
 });
+
+test('R656: superseded FM save drop cancels prior decode and ignores stale progress, checkpoints, and errors', async () => {
+  const captured = { errors: [] as Array<string | null>, offline: [] as Array<File | null> };
+  const stages: string[] = [];
+  const appliedClubs: string[] = [];
+  let rollbackCalls = 0;
+  let cancelCalls = 0;
+  const fmImportStateRef = { current: { latestRunId: 0, activeRunId: null as number | null } };
+  const cancelDecodeRef: { current: (() => void) | null } = {
+    current: () => {
+      cancelCalls += 1;
+    },
+  };
+  const uploadControlRef: { current: import('../services/fmSaveReader').UploadController | null } =
+    { current: null };
+
+  let resolveDecodeA!: () => void;
+  let rejectDecodeA!: (err: unknown) => void;
+  let emitProgressA!: (stage: import('../services/fmSaveReader').FmSaveProgressStage) => void;
+  let emitCheckpointA!: (cp: { stage: string; payload: unknown }) => void;
+
+  let resolveDecodeB!: (payload: DecodedFmSavePayload) => void;
+  let decodeCount = 0;
+
+  const makeDecoded = (clubName: string): DecodedFmSavePayload =>
+    ({
+      meta: {
+        game: 'FM27',
+        build: '27.1.0',
+        knownBuild: true,
+        saveName: `${clubName.toLowerCase()}.fm`,
+        gameDateIso: '2027-03-14',
+        gameDateDmy: '14/03/2027',
+        clubUid: clubName === 'ClubA' ? 10 : 20,
+        clubName,
+        managerName: 'Bobby',
+        balance: 1_000_000,
+        fmsaveVersion: '0.21.0',
+        fastSync: false,
+      },
+      players: [{ uid: 1, name: `${clubName} Striker`, position: 'ST', attributes: { pace: 15 } }],
+      staff: [],
+      playedMatches: [],
+      upcomingFixtures: [],
+      tactics: [],
+      activeInjuries: [],
+      mentoring: [],
+    }) as unknown as DecodedFmSavePayload;
+
+  const { createUploadController } = await import('../utils/uploadMetrics.ts');
+
+  const ingest = useFmFileIngest(
+    makeOptions(captured, {
+      decodeTarget: 'local',
+      cancelDecodeRef,
+      uploadControlRef,
+      fmImportStateRef,
+      onRollbackInterimSave: () => {
+        rollbackCalls += 1;
+      },
+      setFmDecodeStage: (next) => {
+        if (next && typeof next === 'object' && 'label' in next) {
+          stages.push(next.label);
+        }
+      },
+      onApplyDecodedFmSave: async (decoded) => {
+        appliedClubs.push(decoded.meta.clubName);
+        return {
+          analystPromptContext: 'ctx',
+          decodedPayload: decoded,
+          saveDateLabel: '14/03/2027',
+          updatedMatches: [],
+          updatedSquad: [],
+          updatedStaff: [],
+          balanceLabel: '--',
+          wageComplianceLabel: '--',
+          nextFixtureLabel: '--',
+          leagueStandingLabel: '--',
+        } as unknown as import('../utils/fmSaveHydrator.ts').HydratedSaveState;
+      },
+      deps: {
+        fmSaveReader: {
+          warmBrowserDecoder: () => {},
+          createUploadController,
+          cancelFmSaveDecode: () => {
+            cancelCalls += 1;
+          },
+          decodeFmSaveFile: async (_file, onProgress, opts) => {
+            decodeCount += 1;
+            if (decodeCount === 1) {
+              emitProgressA = onProgress!;
+              const decodeOpts =
+                opts && typeof opts === 'object'
+                  ? (opts as { onCheckpoint?: typeof emitCheckpointA })
+                  : undefined;
+              if (decodeOpts?.onCheckpoint) {
+                emitCheckpointA = decodeOpts.onCheckpoint;
+              }
+              return new Promise<DecodedFmSavePayload>((resolve, reject) => {
+                resolveDecodeA = () => resolve(makeDecoded('ClubA'));
+                rejectDecodeA = reject;
+              });
+            }
+            return new Promise<DecodedFmSavePayload>((resolve) => {
+              resolveDecodeB = resolve;
+            });
+          },
+        },
+        saveFileFingerprint: {
+          computeSaveFileFingerprint: async () => null,
+        },
+        fm27BuildMemory: {
+          recordFm27BuildRun: () => null as never,
+        },
+      },
+    }),
+  );
+
+  const fileA = makeFile('club_a.fm');
+  const fileB = makeFile('club_b.fm');
+
+  const runA = ingest([fileA]);
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(decodeCount, 1);
+
+  const runB = ingest([fileB]);
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(decodeCount, 2);
+  assert.equal(cancelCalls, 1, 'dropping save B must cancel active decode A');
+  const controlB = uploadControlRef.current;
+  assert.ok(controlB, 'save B must own uploadControlRef');
+
+  // Stale progress, checkpoint, and cancellation error from A must be ignored
+  const stagesBeforeStale = stages.length;
+  emitProgressA({
+    stage: 'parse',
+    step: 'Stale A',
+    progressPct: 12,
+    label: 'STALE_A_PROGRESS',
+  });
+  emitCheckpointA({ stage: 'stage_1_squad', payload: makeDecoded('ClubA') });
+  rejectDecodeA(new Error('CANCELLED_BY_USER'));
+  await runA;
+
+  assert.equal(stages.length, stagesBeforeStale, 'stale A progress must not overwrite B stage');
+  assert.equal(rollbackCalls, 0, 'superseded A cancellation must not rollback B');
+  assert.equal(
+    uploadControlRef.current,
+    controlB,
+    'superseded A must not clear B uploadControlRef',
+  );
+  assert.deepEqual(appliedClubs, [], 'superseded A checkpoint must not apply');
+  assert.equal(resolveDecodeA !== undefined, true);
+
+  // Now complete B cleanly
+  resolveDecodeB(makeDecoded('ClubB'));
+  await runB;
+  assert.deepEqual(appliedClubs, ['ClubB']);
+  assert.equal(fmImportStateRef.current.activeRunId, null);
+});

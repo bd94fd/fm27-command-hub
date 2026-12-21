@@ -691,6 +691,10 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
   const welcomeFileInputRef = useRef<HTMLInputElement | null>(null);
   const financesFileInputRef = useRef<HTMLInputElement | null>(null);
   const cancelDecodeRef = useRef<(() => void) | null>(null);
+  const fmImportStateRef = useRef<{ latestRunId: number; activeRunId: number | null }>({
+    latestRunId: 0,
+    activeRunId: null,
+  });
   const isDesktopViewport = !useIsMobileViewport('compact');
   const [dismissedFirstTasks, setDismissedFirstTasks] = useState<boolean>(() =>
     readFirstTasksDismissed(sessionStorage),
@@ -1039,6 +1043,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
 
   const processIncomingFiles = useFmFileIngest({
     cancelDecodeRef,
+    fmImportStateRef,
     decodeTarget,
     dispatchToAnalyst,
     fastSync,

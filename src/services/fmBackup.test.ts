@@ -274,3 +274,136 @@ test('R622: exportFmStateBackupJson reads real persistent tracked targets and co
     }
   }
 });
+
+test('R656: exportFmStateBackupJson exports tracked targets and companion stores when core campaign state is null', async () => {
+  const { activateDemoSessionStorage, createMemoryStorage, deactivateDemoSessionStorage } =
+    await import('../utils/browserStorage.ts');
+  const persistentStorage = createMemoryStorage();
+  persistentStorage.setItem(
+    FM27_TRACKED_TARGETS_KEY,
+    JSON.stringify([
+      {
+        uid: 88,
+        name: 'Tracked Only Target',
+        club: 'Club Brugge',
+        position: 'CM',
+        age: 20,
+      },
+    ]),
+  );
+  persistentStorage.setItem(
+    'fm27_shortlist_agent_quotes_v1',
+    JSON.stringify({
+      '88': {
+        targetUid: 88,
+        interest: 'interested',
+        dealType: 'permanent',
+        quotedWagePw: 4000,
+        quotedFee: 250000,
+        updatedAt: '2027-10-10T12:00:00.000Z',
+      },
+    }),
+  );
+
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  const prevIndexedDb = (globalThis as { indexedDB?: unknown }).indexedDB;
+  (globalThis as { window: unknown }).window = {
+    localStorage: persistentStorage,
+    indexedDB: undefined,
+  };
+  delete (globalThis as { indexedDB?: unknown }).indexedDB;
+
+  const demoToken = Symbol('r656-secondary-only-export');
+  activateDemoSessionStorage(demoToken, createMemoryStorage());
+  try {
+    const json = await exportFmStateBackupJson();
+    assert.ok(json, 'must export backup JSON when only tracked targets or companion stores exist');
+    const parsed = JSON.parse(json) as {
+      backupFormatVersion: number;
+      saveDate: string;
+      players: unknown[];
+      trackedScoutTargets: Array<{ name: string }>;
+      companionStores: { shortlistAgentQuotes?: Record<string, { targetUid: number }> };
+    };
+    assert.equal(parsed.backupFormatVersion, BACKUP_FORMAT_VERSION);
+    assert.equal(parsed.saveDate, '');
+    assert.deepEqual(parsed.players, []);
+    assert.equal(parsed.trackedScoutTargets[0]?.name, 'Tracked Only Target');
+    assert.equal(parsed.companionStores.shortlistAgentQuotes?.['88']?.targetUid, 88);
+  } finally {
+    deactivateDemoSessionStorage(demoToken);
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+    if (prevIndexedDb === undefined) {
+      delete (globalThis as { indexedDB?: unknown }).indexedDB;
+    } else {
+      (globalThis as { indexedDB?: unknown }).indexedDB = prevIndexedDb;
+    }
+  }
+});
+
+test('R656: commitFmStateBackup fails closed when localStorage is unavailable and backup carries localStorage-backed extras', async () => {
+  const { commitFmStateBackup } = await import('./fmBackup.ts');
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  const prevIndexedDb = (globalThis as { indexedDB?: unknown }).indexedDB;
+  const prevGlobalLocalStorageDescriptor = Object.getOwnPropertyDescriptor(
+    globalThis,
+    'localStorage',
+  );
+  (globalThis as { window: unknown }).window = {
+    localStorage: undefined,
+    indexedDB: undefined,
+  };
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: undefined,
+    configurable: true,
+    writable: true,
+  });
+  delete (globalThis as { indexedDB?: unknown }).indexedDB;
+
+  try {
+    const result = await commitFmStateBackup({
+      state: {
+        version: 1,
+        schemaVersion: CURRENT_SCHEMA_VERSION,
+        lastSyncedAt: '2027-11-01T00:00:00.000Z',
+        saveDate: '01/11/2027',
+        nextFixture: '--',
+        leagueStandingSub: '--',
+        wageSpend: '--',
+        balance: '--',
+        players: [],
+        matches: [],
+        hydratedFmSave: null,
+      },
+      trackedScoutTargets: [
+        { uid: 91, name: 'Must Not Drop', club: 'Antwerp', position: 'RB', age: 22 } as never,
+      ],
+      saveHistory: [],
+      chronicleChapters: [],
+      companionStores: {},
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.persisted, false);
+    assert.equal(result.error, 'storage_write_failed');
+  } finally {
+    if (prevGlobalLocalStorageDescriptor) {
+      Object.defineProperty(globalThis, 'localStorage', prevGlobalLocalStorageDescriptor);
+    } else {
+      delete (globalThis as { localStorage?: unknown }).localStorage;
+    }
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+    if (prevIndexedDb === undefined) {
+      delete (globalThis as { indexedDB?: unknown }).indexedDB;
+    } else {
+      (globalThis as { indexedDB?: unknown }).indexedDB = prevIndexedDb;
+    }
+  }
+});

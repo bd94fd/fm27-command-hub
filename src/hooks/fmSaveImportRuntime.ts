@@ -96,6 +96,7 @@ export interface ApplyDecodedSaveOptions {
   sourceFile?: File;
   benchmarkId?: string;
   deferredTelemetry?: DeferredFmSaveTelemetry;
+  expectedImportEpoch?: number;
 }
 
 export interface FmSaveImport {
@@ -261,7 +262,20 @@ export function createFmSaveImportController(
       Boolean(options?.isPartialRecovery) ||
       (!options?.isInterimCheckpoint && isPartialDecodedCheckpoint(decoded));
     const isInterim = Boolean(options?.isInterimCheckpoint) || isPartialRecovery;
-    const callEpoch = importEpochRef.current;
+    const callEpoch = options?.expectedImportEpoch ?? importEpochRef.current;
+
+    if (isInterim && importEpochRef.current !== callEpoch) {
+      const { hydrateAppFromDecodedFmSave } = await import('../utils/fmSaveHydrator');
+      const isReplacingDemo = Boolean(d.isDemoMode);
+      const isLibrarySwitch = Boolean(options?.isLibrarySwitch);
+      const shouldIsolateFromPriorClub = isReplacingDemo || isLibrarySwitch;
+      const baseline = preSyncBaselineRef.current ?? capturePreSyncBaseline(d);
+      return hydrateAppFromDecodedFmSave(
+        decoded,
+        shouldIsolateFromPriorClub ? [] : baseline.players,
+        shouldIsolateFromPriorClub ? [] : baseline.matches,
+      );
+    }
 
     if (isInterim) {
       if (!preSyncBaselineRef.current) {

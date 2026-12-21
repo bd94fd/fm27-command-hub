@@ -2951,3 +2951,122 @@ test('R638: Demo Mode backup restore detects localStorage-only persisted campaig
   assert.equal(imported.length, 1);
   assert.equal(imported[0]?.state.clubName, 'Restored Club FC');
 });
+
+test('R656: backupFileName omits trailing dash on blank date and Demo export does not leak sample saveDate', async () => {
+  assert.equal(backupFileName(''), 'fm27-hub-backup.json');
+  assert.equal(backupFileName('   '), 'fm27-hub-backup.json');
+  assert.equal(backupFileName('12/10/2027'), 'fm27-hub-backup-12-10-2027.json');
+
+  const downloaded: Array<{ json: string; fileName: string }> = [];
+  const ok = await runBackupExport({ ...emptySnapshot(), saveDate: '01/08/2027' }, () => {}, {
+    isDemoMode: true,
+    allowPersistedExportInDemoMode: true,
+    exportStoredJson: async () =>
+      JSON.stringify({
+        backupFormatVersion: 3,
+        saveDate: '',
+        trackedScoutTargets: [{ uid: 1, name: 'Real Target' }],
+      }),
+    downloadFile: (json, fileName) => {
+      downloaded.push({ json, fileName });
+      return true;
+    },
+  });
+  assert.equal(ok, true);
+  assert.equal(downloaded.length, 1);
+  assert.equal(downloaded[0]?.fileName, 'fm27-hub-backup.json');
+});
+
+test('R656: non-demo empty workspace probes persistent storage and stages confirmation before overwriting saved data', async () => {
+  const incomingState: FmHubPersistedState = {
+    ...emptySnapshot(),
+    version: 1,
+    lastSyncedAt: '2027-11-01T00:00:00.000Z',
+    saveDate: '01/11/2027',
+    clubName: 'Incoming Club FC',
+  };
+  const parsedBackup: ParsedFmStateBackup = {
+    state: incomingState,
+    trackedScoutTargets: [],
+    saveHistory: [],
+    chronicleChapters: [],
+    companionStores: {},
+    backupFormatVersion: 3,
+  };
+
+  let pending: PendingBackupRestore | null = null;
+  let commitCalls = 0;
+
+  const controller = createBackupTransferController(
+    {
+      current: {
+        snapshot: emptySnapshot(),
+        isDemoMode: false,
+        clubName: undefined,
+        trackedTargetsCount: 0,
+        pauseAutosave: () => {},
+        cancelPendingRestore: () => {},
+        resumeAutosave: () => {},
+        onImport: () => {},
+        onExported: () => {},
+        onImportFailed: () => {},
+        pendingRestore: null,
+      },
+    },
+    {
+      setIsExporting: () => {},
+      setIsImporting: () => {},
+      setPendingRestore: (next) => {
+        pending = next;
+      },
+    },
+    {
+      probeDeps: {
+        resolvePersistentStorage: () => null,
+        loadPersistedState: () => null,
+        loadPersistedStateFromIndexedDb: async () => null,
+        loadTrackedTargets: () => [
+          { uid: 7, name: 'Stored Target', club: 'Gent', position: 'ST', age: 21 } as never,
+        ],
+        readCompanionStores: () => ({}),
+        getSaveCacheRecordCounts: async () => ({
+          saveHistoryCount: 0,
+          chronicleChaptersCount: 0,
+        }),
+      },
+      importDeps: {
+        createReader: () => ({
+          onload: null,
+          onerror: null,
+          readAsText() {
+            this.onload?.({ target: { result: '{"version":1}' } });
+          },
+        }),
+        parseJson: () => ({ ok: true, backup: parsedBackup }),
+        commitBackup: async (backup) => {
+          commitCalls += 1;
+          return {
+            ok: true,
+            state: backup.state,
+            trackedScoutTargets: backup.trackedScoutTargets,
+            saveHistory: backup.saveHistory,
+            persisted: true,
+          };
+        },
+      },
+    },
+  );
+
+  controller.importBackupFile(new Blob(['{"version":1}']) as unknown as File);
+  await new Promise((resolve) => setTimeout(resolve, 10));
+
+  assert.equal(commitCalls, 0);
+  const staged = pending as PendingBackupRestore | null;
+  assert.ok(
+    staged,
+    'must stage confirmation modal when empty non-demo workspace has persisted targets',
+  );
+  assert.equal(staged.replacesSavedDeviceCampaign, undefined);
+  assert.equal(staged.currentSummary.clubName, 'Current Campaign');
+  assert.equal(staged.currentSummary.trackedTargetsCount, 1);
+});

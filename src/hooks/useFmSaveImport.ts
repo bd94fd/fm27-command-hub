@@ -82,8 +82,12 @@ export function useFmSaveImport(
       decoded: DecodedFmSavePayload,
       options?: ApplyDecodedSaveOptions,
     ): Promise<HydratedSaveState> => {
+      const callEpoch = importEpochRef.current;
       const controller = await ensureController();
-      return controller.applyDecodedSave(decoded, options);
+      return controller.applyDecodedSave(decoded, {
+        ...options,
+        expectedImportEpoch: options?.expectedImportEpoch ?? callEpoch,
+      });
     },
     [ensureController],
   );

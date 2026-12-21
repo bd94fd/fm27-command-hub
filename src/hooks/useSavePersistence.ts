@@ -688,8 +688,11 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
               knownRevisionRef.current = allowRollback
                 ? persistedRev
                 : Math.max(knownRevisionRef.current, effectiveRev);
+              autosavePausedRef.current = false;
               clearedExternallyRef.current = false;
+              persistFailureNotifiedRef.current = false;
               pendingRestoreSkipRef.current = true;
+              callbacksRef.current.onConflict?.(null);
               callbacksRef.current.onRestore(latest, REPLACE_NULLABLE_OPTIONS);
               callbacksRef.current.onExternalSync?.({
                 revision: knownRevisionRef.current,

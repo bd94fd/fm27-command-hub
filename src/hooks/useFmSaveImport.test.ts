@@ -2292,3 +2292,61 @@ test('R653: importing a real save from Demo Mode writes progression snapshots an
     }
   }
 });
+
+test('R656: stale expectedImportEpoch drops cancelled interim checkpoint before capturing baseline or pausing autosave', async () => {
+  const { state, events, preSyncBaselineRef } = makeHarness();
+  const importEpochRef = { current: 1 };
+  const depsRef = {
+    current: {
+      players: state.players,
+      staff: state.staff,
+      matches: state.matches,
+      saveDate: state.saveDate,
+      nextFixture: state.nextFixture,
+      leagueStandingSub: state.leagueStandingSub,
+      wageSpend: state.wageSpend,
+      balance: state.balance,
+      hydratedFmSave: state.hydratedFmSave,
+      setPlayers: (next: PlayerRecord[] | ((prev: PlayerRecord[]) => PlayerRecord[])) => {
+        state.players = typeof next === 'function' ? next(state.players) : next;
+      },
+      setStaff: () => {},
+      setMatches: () => {},
+      setSaveDate: () => {},
+      setNextFixture: () => {},
+      setLeagueStandingSub: () => {},
+      setWageSpend: () => {},
+      setBalance: () => {},
+      setHydratedFmSave: (
+        next:
+          HydratedSaveState | null | ((prev: HydratedSaveState | null) => HydratedSaveState | null),
+      ) => {
+        state.hydratedFmSave = typeof next === 'function' ? next(state.hydratedFmSave) : next;
+      },
+      setSnapshotResetNonce: () => {},
+      setLatestJourneyReport: () => {},
+      setBackgroundSyncStatus: () => {},
+      showGlobalToast: () => {},
+      pauseAutosave: () => events.push('pauseAutosave'),
+      resumeAutosave: () => events.push('resumeAutosave'),
+    } as FmSaveImportDeps,
+  };
+  const controller = createFmSaveImportController(
+    depsRef,
+    preSyncBaselineRef,
+    { current: null },
+    importEpochRef,
+  );
+
+  // Simulate an interim checkpoint that was dispatched when importEpochRef was 0
+  // before the lazy runtime finished loading and rollback/reset bumped epoch to 1.
+  await controller.applyDecodedSave(makeDecodedPayload('Chelsea', 'Cole Palmer', '15/03/2027'), {
+    isInterimCheckpoint: true,
+    expectedImportEpoch: 0,
+  });
+
+  assert.equal(preSyncBaselineRef.current, null, 'must not capture baseline for stale interim');
+  assert.deepEqual(events, [], 'must not pause autosave for stale interim');
+  assert.equal(state.hydratedFmSave?.decodedPayload?.meta?.clubName, 'Wrexham');
+  assert.equal(state.players[0]?.name, 'Paul Mullin');
+});

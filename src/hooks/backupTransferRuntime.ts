@@ -37,7 +37,8 @@ import { hasPersistableContent, type PersistableSnapshot } from './useSavePersis
 export type { BackupImportErrorCode, CommitFmStateBackupResult, ParsedFmStateBackup };
 
 export function backupFileName(saveDate: string): string {
-  return `fm27-hub-backup-${saveDate.replace(/\//g, '-')}.json`;
+  const trimmed = saveDate.trim();
+  return trimmed ? `fm27-hub-backup-${trimmed.replace(/\//g, '-')}.json` : 'fm27-hub-backup.json';
 }
 
 export function resolveBackupSaveDate(json: string, fallbackSaveDate: string): string {
@@ -250,7 +251,7 @@ export async function runBackupExport(
     }
     const exportSaveDate = usedInMemoryDefaultBuild
       ? current.saveDate.trim() || current.saveDate
-      : resolveBackupSaveDate(json, current.saveDate);
+      : resolveBackupSaveDate(json, isDemoMode ? '' : current.saveDate);
     const downloaded = await downloadFile(json, backupFileName(exportSaveDate));
     if (downloaded === false) {
       emitEvent('campaign_backup_export_failed', { reason: 'download_failed' });
@@ -757,23 +758,24 @@ export function createBackupTransferController(
   const importBackupFile = (file: File) => {
     void runGuardedImport(async () => {
       const d = depsRef.current;
-      let demoProbeResult: PersistentCampaignProbeResult | null = null;
+      let probeResult: PersistentCampaignProbeResult | null = null;
       await runBackupImportFile(
         file,
         {
           hasActiveCampaign: !d.isDemoMode && hasPersistableContent(d.snapshot),
-          resolveHasActiveCampaign: d.isDemoMode
-            ? async () => {
-                demoProbeResult = await probePersistentCampaign(deps.probeDeps);
-                return demoProbeResult.hasPersistedCampaign;
-              }
-            : undefined,
+          resolveHasActiveCampaign:
+            d.isDemoMode || !hasPersistableContent(d.snapshot)
+              ? async () => {
+                  probeResult = await probePersistentCampaign(deps.probeDeps);
+                  return probeResult.hasPersistedCampaign;
+                }
+              : undefined,
           pauseAutosave: d.pauseAutosave,
           cancelPendingRestore: d.cancelPendingRestore,
           resumeAutosave: d.resumeAutosave,
           onNeedsConfirmation: async (backup) => {
-            if (d.isDemoMode && demoProbeResult) {
-              const probe = demoProbeResult;
+            if (probeResult) {
+              const probe = probeResult;
               const probedSnapshot = probe.snapshot ?? EMPTY_PERSISTABLE_SNAPSHOT;
               callbacks.setPendingRestore(
                 await stagePendingBackupRestore(
@@ -784,8 +786,10 @@ export function createBackupTransferController(
                       probe.snapshot?.hydratedFmSave?.decodedPayload?.meta?.clubName ||
                       probe.snapshot?.clubName,
                     trackedTargetsCount: probe.trackedTargetsCount,
-                    fallbackClubName: 'Saved Campaign on This Device',
-                    replacesSavedDeviceCampaign: true,
+                    fallbackClubName: d.isDemoMode
+                      ? 'Saved Campaign on This Device'
+                      : 'Current Campaign',
+                    replacesSavedDeviceCampaign: Boolean(d.isDemoMode),
                   },
                   {
                     ...deps.stageDeps,

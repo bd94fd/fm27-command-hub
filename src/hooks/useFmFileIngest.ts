@@ -223,6 +223,7 @@ export interface FmFileIngestOptions {
   setOfflineServerRouteFile: React.Dispatch<React.SetStateAction<File | null>>;
   setUploadedImages: React.Dispatch<React.SetStateAction<UploadedImage[]>>;
   uploadControlRef: React.RefObject<UploadController | null>;
+  fmImportStateRef?: React.RefObject<{ latestRunId: number; activeRunId: number | null }>;
 }
 
 export interface ExternalFmFileOptions {
@@ -286,7 +287,10 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
     setOfflineServerRouteFile,
     setUploadedImages,
     uploadControlRef,
+    fmImportStateRef,
   } = options;
+
+  const importRunStateRef = fmImportStateRef ?? { current: { latestRunId: 0, activeRunId: null } };
 
   return async (
     files: File[],
@@ -349,6 +353,17 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
           });
           continue;
         }
+        const hadActiveImport = importRunStateRef.current.activeRunId !== null;
+        const runId = ++importRunStateRef.current.latestRunId;
+        importRunStateRef.current.activeRunId = runId;
+        const isSuperseded = () => importRunStateRef.current.latestRunId !== runId;
+        if (hadActiveImport) {
+          try {
+            cancelDecodeRef.current?.();
+          } catch {
+            // Best-effort cancellation of superseded decode
+          }
+        }
         const benchmarkId = startSaveLoadBenchmark({
           fileName: file.name,
           fileSizeBytes: file.size,
@@ -379,8 +394,10 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             warmBrowserDecoder,
             prevalidateFmSaveFile,
           } = deps?.fmSaveReader ?? (await import('../services/fmSaveReader'));
+          if (isSuperseded()) return;
           if (prevalidateFmSaveFile) {
             await prevalidateFmSaveFile(file);
+            if (isSuperseded()) return;
           }
           cancelDecodeRef.current = cancelFmSaveDecode;
           const uploadControl = createUploadController();
@@ -411,6 +428,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
           });
 
           const { assertValidDecodedFmSavePayload } = await import('../utils/fmSaveValidation');
+          if (isSuperseded()) return;
           let fingerprint: string | null = null;
           let fingerprintPromise: Promise<string | null> | null = null;
           let decoded: DecodedFmSavePayload | null = null;
@@ -476,6 +494,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
                 deps?.saveCache?.getCachedDecodedSavePayload ??
                 saveCacheMod!.getCachedDecodedSavePayload;
               fingerprint = await computeSaveFileFingerprint(file);
+              if (isSuperseded()) return;
               recordSaveLoadDetails(benchmarkId, {
                 fingerprintMs: performance.now() - fingerprintStartedAt,
               });
@@ -485,6 +504,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
                   importScope,
                   effectiveFastSync,
                 );
+                if (isSuperseded()) return;
                 const cachedFastSync = cached?.fastSync ?? cached?.meta?.fastSync;
                 if (
                   cached &&
@@ -527,6 +547,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
                     decoded,
                     resolvedHitFastSync,
                   );
+                  if (isSuperseded()) return;
                 }
               }
             } catch (cacheErr) {
@@ -548,6 +569,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
               await decodeFmSaveFile(
                 file,
                 (stage) => {
+                  if (isSuperseded()) return;
                   if (routeTarget === 'server' && stage.transport === 'browser_worker') {
                     fallbackLocalRan = true;
                   }
@@ -577,6 +599,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
                   benchmarkId,
                   forceBrowserWorker: routeTarget === 'local',
                   onCheckpoint: (cp) => {
+                    if (isSuperseded()) return;
                     let checkpointPayload: DecodedFmSavePayload;
                     try {
                       checkpointPayload = assertValidDecodedFmSavePayload(cp.payload, {
@@ -604,11 +627,13 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
                 },
               ),
             );
+            if (isSuperseded()) return;
             markSaveLoadStage(benchmarkId, 'decode_complete');
 
             const decodedPayload = decoded;
             if (!fingerprint && fingerprintPromise) {
               fingerprint = await fingerprintPromise;
+              if (isSuperseded()) return;
             }
             if (fingerprint && !isPartialDecodedCheckpoint(decodedPayload)) {
               const resolvedFingerprint = fingerprint;
@@ -620,18 +645,21 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
                 const putCached =
                   deps?.saveCache?.putCachedDecodedSavePayload ??
                   (await import('../services/saveCache')).putCachedDecodedSavePayload;
+                if (isSuperseded()) return;
                 const cachedOk = await putCached(
                   resolvedFingerprint,
                   importScope,
                   resolvedFastSync,
                   decodedPayload,
                 );
+                if (isSuperseded()) return;
                 if (cachedOk) {
                   resolvedSaveLibraryKey = await recordSaveLibraryIndexEntry(
                     resolvedFingerprint,
                     decodedPayload,
                     resolvedFastSync,
                   );
+                  if (isSuperseded()) return;
                 }
               } catch {
                 // Non-fatal: cache write failure must never block applying the decoded save.
@@ -639,6 +667,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             }
           }
 
+          if (isSuperseded()) return;
           uploadControlRef.current = null;
           setFmDecodeStage(null);
           setClubCoreReadyDuringDecode(false);
@@ -679,6 +708,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
                   : undefined,
               })
             : undefined;
+          if (isSuperseded()) return;
           markSaveLoadStage(benchmarkId, 'hydrate_complete');
           if (isPartialRecovery) {
             captureEvent('partial_recovery_previewed');
@@ -687,6 +717,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
               deps?.fm27BuildMemory ?? import('../utils/fm27BuildMemory'),
               import('../utils/returnSignals'),
             ]);
+            if (isSuperseded()) return;
             recordFm27BuildRun(decoded);
             trackFeatureOpen('save_import', {
               transport: effectiveTransport,
@@ -705,6 +736,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             const freshJourney = getLatestJourneyReportAsync
               ? await getLatestJourneyReportAsync()
               : latestJourneyReport;
+            if (isSuperseded()) return;
 
             const decodedEntry: AttachedFmFile = {
               id: makeAttachmentId('fm'),
@@ -733,6 +765,9 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
         } catch (err: unknown) {
           markSaveLoadStage(benchmarkId, 'failed');
           finishSaveLoadBenchmark(benchmarkId);
+          if (isSuperseded()) {
+            return;
+          }
           uploadControlRef.current = null;
           setFmDecodeStage(null);
           setClubCoreReadyDuringDecode(false);
@@ -784,8 +819,12 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             tone: 'error',
             text: resolved.message,
           });
+        } finally {
+          if (importRunStateRef.current.activeRunId === runId) {
+            importRunStateRef.current.activeRunId = null;
+          }
         }
-        if (pendingDispatch) {
+        if (pendingDispatch && !isSuperseded()) {
           try {
             await dispatchToAnalyst({
               promptText: pendingDispatch.syncPrompt,

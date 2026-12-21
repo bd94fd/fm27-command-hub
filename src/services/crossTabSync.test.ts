@@ -2187,3 +2187,72 @@ test('R654: publishCrossTabUpdate evicts a broken BroadcastChannel when postMess
     env.restore();
   }
 });
+
+test('R656: storage event fallback delivers campaign rollbacks via rollback beacon and downward revision detection', async () => {
+  const { CROSS_TAB_CAMPAIGN_ROLLBACK_BEACON_KEY } = await import('./crossTabSync.ts');
+  const env = createMockBrowserEnv({ withBroadcastChannel: false, withIdb: false });
+  try {
+    const received: CrossTabSyncMessage[] = [];
+    const unsub = subscribeCrossTabStore('campaign', (msg) => received.push(msg));
+
+    // Seed revision 5, then publish a rollback to revision 3 without BroadcastChannel
+    publishCrossTabUpdate('campaign', { revision: 5, syncedAt: '2027-10-05T10:00:00.000Z' });
+    const rollbackMsg = publishCrossTabUpdate('campaign', {
+      revision: 3,
+      syncedAt: '2027-10-03T10:00:00.000Z',
+      action: 'rollback',
+    });
+    const beaconRaw = env.localMap.get(CROSS_TAB_CAMPAIGN_ROLLBACK_BEACON_KEY);
+    assert.ok(
+      beaconRaw,
+      'expected campaign rollback beacon to be written when BroadcastChannel is unavailable',
+    );
+    const beaconParsed = JSON.parse(beaconRaw) as {
+      storeId: string;
+      action: string;
+      revision: number;
+      beaconSeq: number;
+    };
+    assert.equal(beaconParsed.storeId, 'campaign');
+    assert.equal(beaconParsed.action, 'rollback');
+    assert.equal(beaconParsed.revision, 3);
+    assert.equal(beaconParsed.beaconSeq, 1);
+
+    // Repeating rollback writes a strictly higher beaconSeq so storage events still fire
+    publishCrossTabUpdate('campaign', {
+      revision: 3,
+      syncedAt: '2027-10-03T10:00:00.000Z',
+      action: 'rollback',
+    });
+    const beaconParsed2 = JSON.parse(env.localMap.get(CROSS_TAB_CAMPAIGN_ROLLBACK_BEACON_KEY)!) as {
+      beaconSeq: number;
+    };
+    assert.equal(beaconParsed2.beaconSeq, 2);
+
+    // Sibling tab receives the rollback beacon storage event
+    env.dispatchWinEvent('storage', {
+      key: CROSS_TAB_CAMPAIGN_ROLLBACK_BEACON_KEY,
+      newValue: JSON.stringify({
+        ...rollbackMsg,
+        sourceTabId: 'tab-remote-rollback',
+        beaconSeq: 1,
+      }),
+    });
+    assert.equal(received.length, 1);
+    assert.equal(received[0]?.action, 'rollback');
+    assert.equal(received[0]?.revision, 3);
+
+    // Direct storage event with downward revision also infers action: 'rollback'
+    env.dispatchWinEvent('storage', {
+      key: 'fm27_command_hub_state_v1',
+      newValue: JSON.stringify({ syncRevision: 2, lastSyncedAt: '2027-10-02T10:00:00.000Z' }),
+    });
+    assert.equal(received.length, 2);
+    assert.equal(received[1]?.action, 'rollback');
+    assert.equal(received[1]?.revision, 2);
+
+    unsub();
+  } finally {
+    env.restore();
+  }
+});
