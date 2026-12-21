@@ -116,215 +116,237 @@ export const RivalSquadDrawer: React.FC<RivalSquadDrawerProps> = ({
         aria-labelledby="rival-squad-drawer-title"
         tabIndex={-1}
         onKeyDown={(event) => trapTabKey(event, surfaceRef.current, document.activeElement)}
-        className="relative z-10 flex h-full w-full sm:w-[760px] lg:w-[820px] max-w-[92vw] flex-col bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 shadow-2xl outline-none"
+        className="relative z-10 flex h-full w-full sm:w-[760px] lg:w-[820px] sm:max-w-[92vw] flex-col bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 shadow-2xl outline-none"
       >
-        {/* Drawer Header */}
-        <div className="px-5 py-4 pt-[calc(1rem+env(safe-area-inset-top))] border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 space-y-3 shrink-0">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0 space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <SectionHeading
-                  id="rival-squad-drawer-title"
-                  level={2}
-                  scale="section"
-                  className="text-slate-900 dark:text-white"
-                >
-                  {rival.clubName} · Rival Squad
-                </SectionHeading>
-                {standing?.isNextOpponent && (
-                  <span className="px-2 py-0.5 rounded-md text-xs font-medium bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30">
-                    Next Opponent
-                  </span>
-                )}
-              </div>
-              {summaryBits.length > 0 && (
-                <p className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-400">
-                  {summaryBits.join(' · ')}
-                </p>
-              )}
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0">
-              {onAskAnalyst && (
-                <button
-                  type="button"
-                  onClick={onAskAnalyst}
-                  className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                >
-                  <BarChart3
-                    aria-hidden="true"
-                    className="w-3.5 h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
-                  />
-                  <span>Ask Analyst</span>
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label={`Close ${rival.clubName} squad drawer`}
-                className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+        {/* Pinned Compact Top Bar: Club Title & Close Button Only */}
+        <div
+          data-testid="rival-squad-drawer-header"
+          className="px-4 sm:px-5 py-3 short-viewport:py-1 pt-[calc(0.75rem+env(safe-area-inset-top))] short-viewport:pt-[calc(0.25rem+env(safe-area-inset-top))] border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 shrink-0"
+        >
+          <div className="flex items-start sm:items-center justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <SectionHeading
+                id="rival-squad-drawer-title"
+                level={2}
+                scale="section"
+                className="text-slate-900 dark:text-white break-words"
               >
-                <X aria-hidden="true" className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-
-          {/* Position & Search Filter Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div
-              role="group"
-              aria-label="Filter rival squad by position group"
-              className="inline-flex flex-wrap max-w-full items-center rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900/70 p-0.5"
-            >
-              {POSITION_FILTERS.map((grp) => (
-                <button
-                  key={grp}
-                  type="button"
-                  aria-pressed={posFilter === grp}
-                  onClick={() => setPosFilter(grp)}
-                  className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] px-3 py-1 rounded-md text-xs font-mono font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
-                    posFilter === grp
-                      ? 'bg-white dark:bg-slate-800/70 text-slate-900 dark:text-white font-semibold'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  {grp}
-                </button>
-              ))}
+                {rival.clubName} · Rival Squad
+              </SectionHeading>
             </div>
 
-            <div className="relative flex-1 min-w-[160px] sm:max-w-xs">
-              <Search
-                aria-hidden="true"
-                className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-              />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                aria-label={`Filter ${rival.clubName} players`}
-                placeholder="Filter player..."
-                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/70 pl-8 pr-3 py-1 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-              />
-            </div>
-          </div>
-
-          {rivalAgreedDeals.length > 0 && (
-            <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-800 dark:text-emerald-300">
-              <span className="font-semibold">Agreed incoming from {rival.clubName}:</span>{' '}
-              {rivalAgreedDeals
-                .map(
-                  (d) =>
-                    `${d.playerName} (${d.dealType}${
-                      d.weeklyWage ? `, ${formatWeeklyWage(d.weeklyWage, currencySymbol)}` : ''
-                    }${d.transferDate ? `, ${d.transferDate}` : ''})`,
-                )
-                .join(' · ')}
-            </div>
-          )}
-        </div>
-
-        {/* Filterable Roster Table */}
-        <div className="flex-1 overflow-y-auto overscroll-contain">
-          {filteredRoster.length === 0 ? (
-            <p className="p-5 text-xs text-slate-600 dark:text-slate-400">
-              No visible players match the current position or search filter.
-            </p>
-          ) : (
-            <ScrollableTableRegion
-              label={`${rival.clubName} visible rival squad roster`}
-              className="overflow-x-auto px-5 py-2"
-            >
-              <table className="w-full text-left border-collapse text-xs">
-                <caption className="sr-only">{rival.clubName} visible rival squad roster</caption>
-                <thead className="sticky top-0 z-10 bg-white dark:bg-slate-900/95 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-mono uppercase">
-                  <tr>
-                    <th scope="col" className="py-2 pr-2">
-                      Pos
-                    </th>
-                    <th scope="col" className="py-2 px-2">
-                      Name
-                    </th>
-                    <th scope="col" className="py-2 px-2 text-right">
-                      Age
-                    </th>
-                    <th scope="col" className="py-2 px-2 text-center">
-                      Stars
-                    </th>
-                    <th scope="col" className="py-2 px-2 text-right">
-                      Wage
-                    </th>
-                    <th scope="col" className="py-2 px-2 text-right">
-                      Contract
-                    </th>
-                    <th scope="col" className="py-2 pl-3">
-                      Key 1-20
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800/70">
-                  {filteredRoster.map((player) => (
-                    <tr
-                      key={`${rival.clubUid ?? rival.clubName}-${player.uid}-${player.name}`}
-                      className="hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors"
-                    >
-                      <td className="py-3 pr-2 font-mono font-semibold text-sky-700 dark:text-sky-400 whitespace-nowrap">
-                        {player.position}
-                      </td>
-                      <td className="py-3 px-2 font-medium text-slate-900 dark:text-slate-100 whitespace-nowrap">
-                        {player.name}
-                      </td>
-                      <td className="py-3 px-2 text-right font-mono tabular-nums text-slate-600 dark:text-slate-400">
-                        {player.age !== null ? player.age : MISSING_VALUE}
-                      </td>
-                      <td className="py-3 px-2 text-center font-mono tabular-nums text-amber-700 dark:text-amber-300 whitespace-nowrap">
-                        {typeof player.abilityStars === 'number'
-                          ? formatStarRating(player.abilityStars)
-                          : MISSING_VALUE}
-                      </td>
-                      <td className="py-3 px-2 text-right font-mono tabular-nums text-slate-700 dark:text-slate-300 whitespace-nowrap">
-                        {player.wagePw && player.wagePw > 0
-                          ? formatWeeklyWage(player.wagePw, currencySymbol)
-                          : MISSING_VALUE}
-                      </td>
-                      <td className="py-3 px-2 text-right font-mono tabular-nums text-slate-600 dark:text-slate-400 whitespace-nowrap">
-                        {formatContractYear(player.contractEnd)}
-                      </td>
-                      <td className="py-3 pl-3 font-mono tabular-nums text-slate-700 dark:text-slate-300 whitespace-nowrap">
-                        {player.keyAttributes.length > 0
-                          ? player.keyAttributes.map((a) => `${a.label} ${a.value}`).join(' · ')
-                          : MISSING_VALUE}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </ScrollableTableRegion>
-          )}
-        </div>
-
-        {/* Footer Link to Relegated Club Raids */}
-        {onOpenRelegatedRaids && (
-          <div className="px-5 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 flex items-center justify-between gap-2 shrink-0">
             <button
               type="button"
-              onClick={onOpenRelegatedRaids}
-              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 text-xs font-medium text-sky-700 dark:text-sky-400 hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md"
+              onClick={onClose}
+              aria-label={`Close ${rival.clubName} squad drawer`}
+              className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
-              <TrendingDown aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-              <span>
-                Relegated Club Raids
-                {relegatedClubsCount > 0
-                  ? ` (${relegatedClubsCount} ${relegatedClubsCount === 1 ? 'club' : 'clubs'} detected in last save diff)`
-                  : ''}
-              </span>
+              <X aria-hidden="true" className="w-4 h-4" />
             </button>
-            <ChevronRight
-              aria-hidden="true"
-              className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0"
-            />
           </div>
-        )}
+        </div>
+
+        {/* Scrollable Body: Secondary Controls, Roster Table, and Mobile Footer */}
+        <div
+          data-scrollable-sheet-body="true"
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col"
+        >
+          {/* Secondary Controls: Next Opponent, Summary Metrics, Ask Analyst, Filters & Search */}
+          <div className="px-4 sm:px-5 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 space-y-3 shrink-0">
+            {(standing?.isNextOpponent || summaryBits.length > 0 || onAskAnalyst) && (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0 flex-1 space-y-1">
+                  {standing?.isNextOpponent && (
+                    <span className="inline-flex px-2 py-0.5 rounded-md text-xs font-medium bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30">
+                      Next Opponent
+                    </span>
+                  )}
+                  {summaryBits.length > 0 && (
+                    <p className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-400 break-words">
+                      {summaryBits.join(' · ')}
+                    </p>
+                  )}
+                </div>
+
+                {onAskAnalyst && (
+                  <button
+                    type="button"
+                    onClick={onAskAnalyst}
+                    className="min-h-[44px] desktop-shell:min-h-[36px] max-w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-lg transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                  >
+                    <BarChart3
+                      aria-hidden="true"
+                      className="w-3.5 h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
+                    />
+                    <span>Ask Analyst</span>
+                  </button>
+                )}
+              </div>
+            )}
+
+            {/* Position & Search Filter Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div
+                role="group"
+                aria-label="Filter rival squad by position group"
+                className="inline-flex flex-wrap max-w-full items-center rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900/70 p-0.5"
+              >
+                {POSITION_FILTERS.map((grp) => (
+                  <button
+                    key={grp}
+                    type="button"
+                    aria-pressed={posFilter === grp}
+                    onClick={() => setPosFilter(grp)}
+                    className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] px-3 py-1 rounded-md text-xs font-mono font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                      posFilter === grp
+                        ? 'bg-white dark:bg-slate-800/70 text-slate-900 dark:text-white font-semibold'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    {grp}
+                  </button>
+                ))}
+              </div>
+
+              <div className="relative flex-1 min-w-[160px] sm:max-w-xs">
+                <Search
+                  aria-hidden="true"
+                  className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  aria-label={`Filter ${rival.clubName} players`}
+                  placeholder="Filter player..."
+                  className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/70 pl-8 pr-3 py-1 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
+            </div>
+
+            {rivalAgreedDeals.length > 0 && (
+              <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-800 dark:text-emerald-300">
+                <span className="font-semibold">Agreed incoming from {rival.clubName}:</span>{' '}
+                {rivalAgreedDeals
+                  .map(
+                    (d) =>
+                      `${d.playerName} (${d.dealType}${
+                        d.weeklyWage ? `, ${formatWeeklyWage(d.weeklyWage, currencySymbol)}` : ''
+                      }${d.transferDate ? `, ${d.transferDate}` : ''})`,
+                  )
+                  .join(' · ')}
+              </div>
+            )}
+          </div>
+
+          {/* Filterable Roster Table */}
+          <div
+            className={
+              onOpenRelegatedRaids
+                ? 'flex-1'
+                : 'flex-1 pb-[calc(0.75rem+env(safe-area-inset-bottom))]'
+            }
+          >
+            {filteredRoster.length === 0 ? (
+              <p className="p-5 text-xs text-slate-600 dark:text-slate-400">
+                No visible players match the current position or search filter.
+              </p>
+            ) : (
+              <ScrollableTableRegion
+                label={`${rival.clubName} visible rival squad roster`}
+                className="overflow-x-auto px-4 sm:px-5 py-2"
+              >
+                <table className="w-full text-left border-collapse text-xs">
+                  <caption className="sr-only">{rival.clubName} visible rival squad roster</caption>
+                  <thead className="sticky top-0 z-10 bg-white dark:bg-slate-900/95 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-mono uppercase">
+                    <tr>
+                      <th scope="col" className="py-2 pr-2">
+                        Pos
+                      </th>
+                      <th scope="col" className="py-2 px-2">
+                        Name
+                      </th>
+                      <th scope="col" className="py-2 px-2 text-right">
+                        Age
+                      </th>
+                      <th scope="col" className="py-2 px-2 text-center">
+                        Stars
+                      </th>
+                      <th scope="col" className="py-2 px-2 text-right">
+                        Wage
+                      </th>
+                      <th scope="col" className="py-2 px-2 text-right">
+                        Contract
+                      </th>
+                      <th scope="col" className="py-2 pl-3">
+                        Key 1-20
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800/70">
+                    {filteredRoster.map((player) => (
+                      <tr
+                        key={`${rival.clubUid ?? rival.clubName}-${player.uid}-${player.name}`}
+                        className="hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors"
+                      >
+                        <td className="py-3 pr-2 font-mono font-semibold text-sky-700 dark:text-sky-400 whitespace-nowrap">
+                          {player.position}
+                        </td>
+                        <td className="py-3 px-2 font-medium text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                          {player.name}
+                        </td>
+                        <td className="py-3 px-2 text-right font-mono tabular-nums text-slate-600 dark:text-slate-400">
+                          {player.age !== null ? player.age : MISSING_VALUE}
+                        </td>
+                        <td className="py-3 px-2 text-center font-mono tabular-nums text-amber-700 dark:text-amber-300 whitespace-nowrap">
+                          {typeof player.abilityStars === 'number'
+                            ? formatStarRating(player.abilityStars)
+                            : MISSING_VALUE}
+                        </td>
+                        <td className="py-3 px-2 text-right font-mono tabular-nums text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                          {player.wagePw && player.wagePw > 0
+                            ? formatWeeklyWage(player.wagePw, currencySymbol)
+                            : MISSING_VALUE}
+                        </td>
+                        <td className="py-3 px-2 text-right font-mono tabular-nums text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                          {formatContractYear(player.contractEnd)}
+                        </td>
+                        <td className="py-3 pl-3 font-mono tabular-nums text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                          {player.keyAttributes.length > 0
+                            ? player.keyAttributes.map((a) => `${a.label} ${a.value}`).join(' · ')
+                            : MISSING_VALUE}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </ScrollableTableRegion>
+            )}
+          </div>
+
+          {/* Footer Link to Relegated Club Raids (scrolls with body on mobile, sticky on desktop-shell) */}
+          {onOpenRelegatedRaids && (
+            <div className="mt-auto desktop-shell:sticky desktop-shell:bottom-0 desktop-shell:z-10 px-4 sm:px-5 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/95 flex items-center justify-between gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={onOpenRelegatedRaids}
+                className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 text-xs font-medium text-sky-700 dark:text-sky-400 hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md"
+              >
+                <TrendingDown aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  Relegated Club Raids
+                  {relegatedClubsCount > 0
+                    ? ` (${relegatedClubsCount} ${relegatedClubsCount === 1 ? 'club' : 'clubs'} detected in last save diff)`
+                    : ''}
+                </span>
+              </button>
+              <ChevronRight
+                aria-hidden="true"
+                className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0"
+              />
+            </div>
+          )}
+        </div>
       </aside>
     </div>
   );

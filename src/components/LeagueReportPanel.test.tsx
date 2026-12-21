@@ -885,7 +885,37 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
     assert.equal(dialog.getAttribute('aria-modal'), 'true');
     assert.ok(dialog.className.includes('sm:w-[760px]'));
     assert.ok(dialog.className.includes('lg:w-[820px]'));
-    assert.ok(dialog.className.includes('max-w-[92vw]'));
+    assert.ok(dialog.className.includes('sm:max-w-[92vw]'));
+
+    // R678: Pinned top bar holds only the club heading and 44px close button; secondary controls and footer scroll with roster
+    const pinnedHeader = dialog.querySelector(
+      '[data-testid="rival-squad-drawer-header"]',
+    ) as HTMLElement | null;
+    assert.ok(pinnedHeader, 'Expected pinned rival-squad-drawer-header');
+    assert.ok(pinnedHeader.className.includes('short-viewport:py-1'));
+    assert.equal(
+      pinnedHeader.querySelectorAll('button').length,
+      1,
+      'Pinned top bar must contain only the close button',
+    );
+    const scrollBody = dialog.querySelector(
+      '[data-scrollable-sheet-body="true"]',
+    ) as HTMLElement | null;
+    assert.ok(scrollBody, 'Expected data-scrollable-sheet-body scroll container');
+    assert.ok(scrollBody.className.includes('min-h-0'));
+    assert.ok(scrollBody.className.includes('overflow-y-auto'));
+    assert.equal(
+      scrollBody.contains(
+        screen.getByRole('group', { name: 'Filter rival squad by position group' }),
+      ),
+      true,
+      'Position filters must live inside the scrollable body',
+    );
+    assert.equal(
+      scrollBody.contains(screen.getByRole('textbox')),
+      true,
+      'Search input must live inside the scrollable body',
+    );
     assert.ok(screen.getByText('Callum Ward'));
     assert.ok(screen.getByText('Samir Haddad'));
     assert.ok(screen.getByText(/Finishing 16/));

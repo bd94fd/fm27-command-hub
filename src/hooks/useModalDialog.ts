@@ -11,6 +11,8 @@ import {
   releaseBodyScrollLock,
 } from '../utils/focusTrap';
 
+export type ModalInitialFocus = 'surface' | 'first-focusable';
+
 interface UseModalDialogOptions {
   isOpen: boolean;
   onClose: () => void;
@@ -19,6 +21,7 @@ interface UseModalDialogOptions {
   /** The element that contains both the overlay and the surface. */
   rootRef: React.RefObject<HTMLElement | null>;
   disableEscape?: boolean;
+  initialFocus?: ModalInitialFocus;
 }
 
 interface ModalLayerEntry {
@@ -69,8 +72,17 @@ export interface AttachModalDialogParams {
   getRoot: () => HTMLElement | null;
   onClose: () => void;
   isEscapeDisabled: () => boolean;
+  initialFocus?: ModalInitialFocus;
   doc?: Document | null;
   win?: Window | null;
+}
+
+function focusWithoutScroll(target: HTMLElement): void {
+  try {
+    target.focus({ preventScroll: true });
+  } catch {
+    target.focus();
+  }
 }
 
 /**
@@ -84,6 +96,7 @@ export function attachModalDialogHandlers({
   getRoot,
   onClose,
   isEscapeDisabled,
+  initialFocus = 'first-focusable',
   doc,
   win = typeof window !== 'undefined' ? window : null,
 }: AttachModalDialogParams): () => void {
@@ -100,8 +113,12 @@ export function attachModalDialogHandlers({
   const focusInitial = () => {
     const surface = getSurface();
     if (!surface) return;
+    if (initialFocus === 'surface') {
+      focusWithoutScroll(surface);
+      return;
+    }
     const focusable = getFocusableElements(surface);
-    (focusable[0] ?? surface).focus();
+    focusWithoutScroll(focusable[0] ?? surface);
   };
 
   // Focus synchronously: rAF never fires while the page is hidden or
@@ -210,6 +227,7 @@ export function useModalDialog({
   surfaceRef,
   rootRef,
   disableEscape = false,
+  initialFocus = 'first-focusable',
 }: UseModalDialogOptions): void {
   // Latest callbacks in refs so a parent re-render cannot re-run the focus effect
   // and steal focus back to the first control mid-interaction.
@@ -227,6 +245,7 @@ export function useModalDialog({
       getRoot: () => rootRef.current,
       onClose: () => onCloseRef.current(),
       isEscapeDisabled: () => disableEscapeRef.current,
+      initialFocus,
     });
-  }, [isOpen, surfaceRef, rootRef]);
+  }, [isOpen, surfaceRef, rootRef, initialFocus]);
 }

@@ -19,6 +19,7 @@ import {
   setDeveloperDiagnosticsEnabled,
 } from '../../utils/developerDiagnostics';
 import { HOVER_CLOSE_DELAY_MS, MetaRatingBadge } from './MetaRatingBadge';
+import { COMPACT_SHELL_MEDIA_QUERY } from '../../utils/viewportBreakpoints';
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -183,7 +184,7 @@ describe('MetaRatingBadge hoverable popover (WCAG 2.2 SC 1.4.13)', () => {
     harness = createComponentTestHarness({
       width: 390,
       height: 844,
-      matchMedia: (query) => query === '(max-width: 639px)',
+      matchMedia: (query) => query === COMPACT_SHELL_MEDIA_QUERY,
     });
     const player = makeComponentPlayer();
     render(<MetaRatingBadge player={player} />);
@@ -194,6 +195,47 @@ describe('MetaRatingBadge hoverable popover (WCAG 2.2 SC 1.4.13)', () => {
 
     fireEvent.click(trigger);
     assert.ok(screen.getByRole('dialog', { name: 'About the Meta rating' }));
+  });
+
+  test('R678: opens MobileSheetFrame on 844x390 landscape phone, updates mode on resize, and clamps desktop popover with 44px touch-safe close button', () => {
+    let compactMatches = true;
+    harness.cleanup();
+    harness = createComponentTestHarness({
+      width: 844,
+      height: 390,
+      matchMedia: (query) => query === COMPACT_SHELL_MEDIA_QUERY && compactMatches,
+    });
+    const player = makeComponentPlayer();
+    render(<MetaRatingBadge player={player} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Meta/i }));
+    const sheetDialog = screen.getByRole('dialog', { name: 'About the Meta rating' });
+    assert.ok(
+      sheetDialog.querySelector('[data-scrollable-sheet-body="true"]'),
+      'Expected MobileSheetFrame at 844x390 landscape',
+    );
+    const sheetCloseBtn = screen.getByRole('button', { name: 'Close Meta rating explanation' });
+    assert.ok(sheetCloseBtn.className.includes('min-h-[44px]'));
+    assert.ok(sheetCloseBtn.className.includes('min-w-[44px]'));
+
+    // Crossing compact-shell boundary on resize switches open dialog to viewport-clamped popover
+    compactMatches = false;
+    Object.defineProperty(window, 'innerWidth', { value: 1280, configurable: true });
+    Object.defineProperty(window, 'innerHeight', { value: 720, configurable: true });
+    act(() => {
+      window.dispatchEvent(new window.Event('resize'));
+    });
+
+    const popoverDialog = screen.getByRole('dialog', { name: 'About the Meta rating' });
+    assert.equal(popoverDialog.querySelector('[data-scrollable-sheet-body="true"]'), null);
+    assert.ok(
+      popoverDialog.style.maxHeight && popoverDialog.style.maxHeight.endsWith('px'),
+      'Expected clamped pixel maxHeight on desktop popover',
+    );
+    const popoverCloseBtn = screen.getByRole('button', { name: 'Close Meta rating explanation' });
+    assert.ok(popoverCloseBtn.className.includes('min-h-[44px]'));
+    assert.ok(popoverCloseBtn.className.includes('min-w-[44px]'));
+    assert.ok(popoverCloseBtn.className.includes('desktop-shell:min-h-[36px]'));
   });
 
   test('R529: desktop popover renders sequential h2 -> h3 headings with no skipped levels', () => {
@@ -213,7 +255,7 @@ describe('MetaRatingBadge hoverable popover (WCAG 2.2 SC 1.4.13)', () => {
     harness = createComponentTestHarness({
       width: 390,
       height: 844,
-      matchMedia: (query) => query === '(max-width: 639px)',
+      matchMedia: (query) => query === COMPACT_SHELL_MEDIA_QUERY,
     });
     const player = makeComponentPlayer();
     render(<MetaRatingBadge player={player} />);

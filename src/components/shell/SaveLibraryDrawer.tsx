@@ -163,10 +163,10 @@ export const SaveLibraryDrawer: React.FC<SaveLibraryDrawerProps> = ({
         aria-labelledby="save-library-drawer-title"
         tabIndex={-1}
         onKeyDown={(event) => trapTabKey(event, surfaceRef.current, document.activeElement)}
-        className="relative z-10 flex w-full max-h-[88dvh] sm:h-full sm:max-h-full sm:max-w-[420px] flex-col rounded-t-2xl sm:rounded-none border-t sm:border-t-0 sm:border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl outline-none overflow-hidden"
+        className="relative z-10 flex w-full max-h-[92dvh] short-viewport:max-h-full sm:h-full sm:max-h-full sm:max-w-[420px] flex-col rounded-t-2xl sm:rounded-none border-t sm:border-t-0 sm:border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl outline-none overflow-y-auto overscroll-contain"
       >
         {/* Mobile grab handle */}
-        <div className="pt-2 pb-1 flex justify-center sm:hidden shrink-0">
+        <div className="pt-2 pb-1 flex justify-center sm:hidden short-viewport:hidden shrink-0">
           <span
             aria-hidden="true"
             className="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700"
@@ -174,7 +174,7 @@ export const SaveLibraryDrawer: React.FC<SaveLibraryDrawerProps> = ({
         </div>
 
         {/* Drawer Header */}
-        <div className="flex items-start justify-between gap-3 px-5 py-4 sm:pt-[calc(1rem+env(safe-area-inset-top,0px))] border-b border-slate-200 dark:border-slate-800 shrink-0">
+        <div className="flex items-start justify-between gap-3 px-5 py-4 short-viewport:py-2 sm:pt-[calc(1rem+env(safe-area-inset-top,0px))] border-b border-slate-200 dark:border-slate-800 shrink-0">
           <div className="min-w-0">
             <SectionHeading
               id="save-library-drawer-title"
@@ -198,40 +198,42 @@ export const SaveLibraryDrawer: React.FC<SaveLibraryDrawerProps> = ({
           </button>
         </div>
 
-        {/* Demo Mode isolation notice */}
-        {isDemoMode && (
-          <div
-            role="status"
-            data-testid="save-library-demo-notice"
-            className="mx-5 mt-4 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 flex flex-col gap-2 shrink-0"
-          >
-            <div className="flex items-start gap-2">
-              <ShieldCheck
-                aria-hidden="true"
-                className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5"
-              />
-              <p className="text-xs text-amber-900 dark:text-amber-200 leading-snug">
-                Demo Mode is active. Your saved careers are protected in read-only view until you
-                exit Demo Mode.
-              </p>
+        {/* Drawer Body: Demo Mode Notice & Stacked Career Cards */}
+        <div
+          data-scrollable-sheet-body="true"
+          className="flex-1 min-h-[11rem] overflow-y-auto overscroll-contain px-5 py-4 space-y-3"
+        >
+          {/* Demo Mode isolation notice */}
+          {isDemoMode && (
+            <div
+              role="status"
+              data-testid="save-library-demo-notice"
+              className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 flex flex-col gap-2"
+            >
+              <div className="flex items-start gap-2">
+                <ShieldCheck
+                  aria-hidden="true"
+                  className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5"
+                />
+                <p className="text-xs text-amber-900 dark:text-amber-200 leading-snug">
+                  Demo Mode is active. Your saved careers are protected in read-only view until you
+                  exit Demo Mode.
+                </p>
+              </div>
+              {onExitDemoMode && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onExitDemoMode();
+                  }}
+                  className="self-start min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-amber-500/40 bg-white dark:bg-slate-900 text-xs font-semibold text-amber-800 dark:text-amber-200 hover:bg-amber-500/15 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                >
+                  Exit Demo Mode
+                </button>
+              )}
             </div>
-            {onExitDemoMode && (
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onExitDemoMode();
-                }}
-                className="self-start min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-amber-500/40 bg-white dark:bg-slate-900 text-xs font-semibold text-amber-800 dark:text-amber-200 hover:bg-amber-500/15 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
-              >
-                Exit Demo Mode
-              </button>
-            )}
-          </div>
-        )}
-
-        {/* Drawer Body: Stacked Career Cards */}
-        <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-4 space-y-3">
+          )}
           {loading ? (
             <div
               role="status"
@@ -373,7 +375,7 @@ export const SaveLibraryDrawer: React.FC<SaveLibraryDrawerProps> = ({
 
         {/* Sticky Drawer Footer */}
         <div
-          className="px-5 py-4 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shrink-0"
+          className="px-5 py-4 short-viewport:py-2 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shrink-0"
           style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))' }}
         >
           <PrimaryButton
