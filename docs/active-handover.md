@@ -5,9 +5,9 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
 ## Live Status
 
 - **Repository:** `bd94fd/fm27-command-hub` (default branch `main`)
-- **Remaining Active Tasks:** **91** across **14 loops** (4 loops already at 0 active tasks: Ensure Web Accessibility, Strengthen CI/CD Best Practices, Synchronize linked repositories, and Harden Application Security)
-- **Next Roadmap Number:** **`Roadmap: R656`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
-- **Recommended Next Batch (`R656`):** Complete the remaining **5 tasks** in **Loop 1 — Strengthen Offline & State Reliability** (bringing Loop 1 to 0 active tasks).
+- **Remaining Active Tasks:** **86** across **14 loops** (5 loops at 0 active tasks: Strengthen Offline & State Reliability, Ensure Web Accessibility, Strengthen CI/CD Best Practices, Synchronize linked repositories, and Harden Application Security)
+- **Next Roadmap Number:** **`Roadmap: R657`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
+- **Recommended Next Batch (`R657`):** Start **Loop 2 — Protect Save Parsing & Data Accuracy** with its **4 P1 tasks** (items 1–4).
 
 ### Recent Merged PRs
 
@@ -15,6 +15,7 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
 - **PR #829 (`Roadmap: R653`)** — Loop 1 P2s 4–6: Protect actively used careers from save cache eviction, preserve real save data when importing from Demo Mode, and make `Reload View` retry transient lazy-chunk failures (also archived `R611`–`R634` into `docs/roadmap-2026-12-21.md`).
 - **PR #830 (`Roadmap: R654`)** — Additional offline reliability hardening: Save Library missing/corrupt entry recovery, PWA offline update-check cooldown & reload fallback, autosave failure alert reset after reload/sync, and `BroadcastChannel` self-healing.
 - **PR #831 (`Roadmap: R655`)** — Added this tracked `docs/active-handover.md` queue.
+- **`Roadmap: R656`** — Loop 1 final 5 tasks: backup restore & Demo export storage gaps, cross-tab sync autosave resume after partial recovery, superseded `.fm` save drop cancellation/isolation, cancelled interim checkpoints after lazy runtime load, and `storage` event fallback campaign rollback beacons (Loop 1 now at 0 active tasks).
 
 ## Workflow & Handover Rules
 
@@ -28,15 +29,10 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
 
 ---
 
-## Remaining Tasks (91 Total)
+## Remaining Tasks (86 Total)
 
-### 1. Strengthen Offline & State Reliability — 5 remaining (items 1–6 done in R652–R653)
-*Focus: Demo export/restore storage gaps, cross-tab sync, and import cancellation races.*
-1. **P2:** Backup restore and Demo export have storage gaps
-2. **P2:** Cross-tab sync leaves autosave paused after partial recovery
-3. **P2:** Superseded FM save drop corrupts active import state
-4. **P2:** Cancelled interim checkpoints apply after lazy runtime load
-5. **P3:** Storage event fallback drops cross-tab campaign rollbacks
+### 1. Strengthen Offline & State Reliability — 0 remaining (completed in R652–R656)
+*All offline, backup/restore, cross-tab sync, and import cancellation tasks are complete.*
 
 ### 2. Protect Save Parsing & Data Accuracy — 10 tasks
 *Focus: Save parser accuracy, division fixtures, mentor market, watchlist diffs, and tactical/league calculations.*

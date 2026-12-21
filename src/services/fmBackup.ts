@@ -240,7 +240,12 @@ export function buildFmStateBackupJson(
 export async function exportFmStateBackupJson(): Promise<string | null> {
   const storage = resolvePersistentBrowserStorage();
   const local = loadPersistedFmState();
-  const indexedDb = await loadPersistedFmStateFromIndexedDb();
+  let indexedDb: FmHubPersistedState | null = null;
+  try {
+    indexedDb = await loadPersistedFmStateFromIndexedDb();
+  } catch {
+    indexedDb = null;
+  }
   const state = !local
     ? indexedDb
     : !indexedDb
@@ -248,18 +253,42 @@ export async function exportFmStateBackupJson(): Promise<string | null> {
       : isIndexedDbSnapshotNewer(indexedDb, local)
         ? indexedDb
         : local;
-  if (!state) return null;
 
   const [saveHistory, chronicleChapters] = await Promise.all([
     readSaveCacheListForBackup((m) => m.listSaveHistoryPoints(), 'save history'),
     readSaveCacheListForBackup((m) => m.listAllChronicleChapters(), 'chronicle chapters'),
   ]);
+  const trackedScoutTargets = loadTrackedScoutTargets(storage);
+  const companionStores = readCompanionStoresForBackup(storage);
 
-  return buildFmStateBackupJson(state, {
-    trackedScoutTargets: loadTrackedScoutTargets(storage),
+  if (!state) {
+    const hasSecondaryData =
+      trackedScoutTargets.length > 0 ||
+      Object.keys(companionStores).length > 0 ||
+      saveHistory.length > 0 ||
+      chronicleChapters.length > 0;
+    if (!hasSecondaryData) return null;
+  }
+
+  const stateToExport: FmHubPersistedState = state ?? {
+    version: 1,
+    schemaVersion: 3,
+    lastSyncedAt: new Date().toISOString(),
+    saveDate: '',
+    nextFixture: '--',
+    leagueStandingSub: '--',
+    wageSpend: '--',
+    balance: '--',
+    players: [],
+    matches: [],
+    hydratedFmSave: null,
+  };
+
+  return buildFmStateBackupJson(stateToExport, {
+    trackedScoutTargets,
     saveHistory,
     chronicleChapters,
-    companionStores: readCompanionStoresForBackup(storage),
+    companionStores,
   });
 }
 
@@ -419,6 +448,13 @@ export async function commitFmStateBackup(
     publishRollbackInvalidations(mutatedStores);
     return makeFailedCommitResult(backup);
   };
+
+  const hasLocalStorageExtras =
+    backup.trackedScoutTargets.length > 0 ||
+    (backup.companionStores !== undefined && Object.keys(backup.companionStores).length > 0);
+  if (!storage && hasLocalStorageExtras) {
+    return failWithRollback([], ['campaign']);
+  }
 
   let persisted = false;
   try {

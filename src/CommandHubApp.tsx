@@ -768,6 +768,8 @@ export function CommandHubApp({
     },
     onConflict: setCrossTabConflict,
     onExternalSync: () => {
+      resetImportBaselineRef.current?.();
+      setBackgroundSyncStatus(null);
       setActiveSaveLibraryKey(null);
       saveLibraryControlsRef.current?.refreshIfLoaded();
       showGlobalToast('Campaign updated from another tab.', 'info');

@@ -59,6 +59,8 @@ export const CROSS_TAB_IDB_BEACON_KEYS: Readonly<Record<IndexedDbCrossTabStoreId
   chronicleChapters: 'fm27_cross_tab_beacon_chronicle_chapters_v1',
 };
 
+export const CROSS_TAB_CAMPAIGN_ROLLBACK_BEACON_KEY = 'fm27_cross_tab_beacon_campaign_rollback_v1';
+
 const CROSS_TAB_BEACON_KEY_TO_STORE_ID: Readonly<Record<string, IndexedDbCrossTabStoreId>> = {
   [CROSS_TAB_IDB_BEACON_KEYS.snapshotHistory]: 'snapshotHistory',
   [CROSS_TAB_IDB_BEACON_KEYS.chronicleChapters]: 'chronicleChapters',
@@ -93,6 +95,7 @@ let tabId: string | null = null;
 let activeChannel: BroadcastChannelLike | null = null;
 let activeChannelCtor: BroadcastChannelCtor | null = null;
 let attachedStorageWindow: Window | null = null;
+let rollbackBeaconSeq = 0;
 
 const storeListeners = new Map<CrossTabStoreId, Set<CrossTabSyncListener>>();
 const localRevisionByStore = new Map<CrossTabStoreId, number>();
@@ -300,6 +303,19 @@ function handleWindowStorageEvent(event: StorageEvent): void {
     return;
   }
 
+  if (event.key === CROSS_TAB_CAMPAIGN_ROLLBACK_BEACON_KEY) {
+    if (!event.newValue || wasRecent(lastChannelDeliveryAtByStore, 'campaign')) return;
+    try {
+      const parsed = parseSyncMessage(JSON.parse(event.newValue));
+      if (parsed && parsed.storeId === 'campaign') {
+        dispatchExternalMessage(parsed);
+      }
+    } catch {
+      // Ignore malformed beacon payloads
+    }
+    return;
+  }
+
   const beaconStoreId = CROSS_TAB_BEACON_KEY_TO_STORE_ID[event.key];
   if (beaconStoreId) {
     if (!event.newValue || wasRecent(lastChannelDeliveryAtByStore, beaconStoreId)) return;
@@ -323,7 +339,14 @@ function handleWindowStorageEvent(event: StorageEvent): void {
       return;
     }
     const meta = parseCampaignMetadataFromStorageValue(event.newValue);
-    dispatchExternalMessage({ storeId, sourceTabId: 'storage-event', ...meta });
+    const prevRev = localRevisionByStore.get('campaign') ?? 0;
+    const isDownwardRollback = meta.revision > 0 && prevRev > 0 && meta.revision < prevRev;
+    dispatchExternalMessage({
+      storeId,
+      sourceTabId: 'storage-event',
+      ...meta,
+      ...(isDownwardRollback ? { action: 'rollback' as const } : {}),
+    });
     return;
   }
 
@@ -459,17 +482,27 @@ export function publishCrossTabUpdate(
 
   if (
     !postedViaChannel &&
-    isIndexedDbStoreId(storeId) &&
     typeof window !== 'undefined' &&
     typeof window.addEventListener === 'function'
   ) {
-    try {
-      resolvePersistentBrowserStorage()?.setItem(
-        CROSS_TAB_IDB_BEACON_KEYS[storeId],
-        JSON.stringify(message),
-      );
-    } catch {
-      // Best-effort beacon write; never fail IndexedDB callers on storage errors.
+    if (isIndexedDbStoreId(storeId)) {
+      try {
+        resolvePersistentBrowserStorage()?.setItem(
+          CROSS_TAB_IDB_BEACON_KEYS[storeId],
+          JSON.stringify(message),
+        );
+      } catch {
+        // Best-effort beacon write; never fail IndexedDB callers on storage errors.
+      }
+    } else if (storeId === 'campaign' && isRollback) {
+      try {
+        resolvePersistentBrowserStorage()?.setItem(
+          CROSS_TAB_CAMPAIGN_ROLLBACK_BEACON_KEY,
+          JSON.stringify({ ...message, beaconSeq: ++rollbackBeaconSeq }),
+        );
+      } catch {
+        // Best-effort beacon write; never fail rollback callers on storage errors.
+      }
     }
   }
 
@@ -514,5 +547,6 @@ export function resetCrossTabSyncForTests(nextTabId?: string): void {
   }
   detachStorageListener();
   closeActiveChannel();
+  rollbackBeaconSeq = 0;
   tabId = nextTabId ?? null;
 }

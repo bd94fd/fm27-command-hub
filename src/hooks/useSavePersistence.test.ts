@@ -4952,3 +4952,240 @@ test('R654: syncKnownRevision resets autosave failure alert latch so a new failu
     }
   }
 });
+
+test('R656: cross-tab campaign rehydration resumes autosave when tab was paused after partial recovery', async () => {
+  const { publishCrossTabUpdate, resetCrossTabSyncForTests } =
+    await import('../services/crossTabSync.ts');
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  const prevDocument = (globalThis as { document?: unknown }).document;
+  const localMap = new Map<string, string>();
+  const storageListeners = new Set<(event: StorageEvent) => void>();
+  const scheduledTimers = new Map<number, () => void>();
+  let nextTimerId = 1;
+
+  const localStorage = {
+    getItem: (k: string) => localMap.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      localMap.set(k, v);
+    },
+    removeItem: (k: string) => {
+      localMap.delete(k);
+    },
+  };
+
+  (globalThis as { document?: unknown }).document = {
+    visibilityState: 'visible',
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+  (globalThis as { window?: unknown }).window = {
+    localStorage,
+    setTimeout: (cb: () => void) => {
+      const id = nextTimerId++;
+      scheduledTimers.set(id, cb);
+      return id;
+    },
+    clearTimeout: (id: number) => {
+      scheduledTimers.delete(id);
+    },
+    addEventListener: (type: string, fn: (e: StorageEvent) => void) => {
+      if (type === 'storage') storageListeners.add(fn);
+    },
+    removeEventListener: (type: string, fn: (e: StorageEvent) => void) => {
+      if (type === 'storage') storageListeners.delete(fn);
+    },
+  };
+
+  const flushTimers = () => {
+    for (const [id, cb] of Array.from(scheduledTimers.entries())) {
+      scheduledTimers.delete(id);
+      cb();
+    }
+  };
+
+  resetCrossTabSyncForTests('tab-r656-local');
+
+  type EffectEntry = {
+    effect: () => void | (() => void);
+    deps: readonly unknown[] | null;
+    cleanup?: (() => void) | void;
+  };
+  type HookSlot =
+    | { kind: 'state'; value: unknown }
+    | { kind: 'ref'; ref: { current: unknown } }
+    | { kind: 'callback'; fn: unknown; deps: readonly unknown[] }
+    | { kind: 'effect'; entry: EffectEntry };
+  const internals = (
+    React as unknown as {
+      __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE: { H: unknown };
+    }
+  ).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
+  const depsEqual = (a: readonly unknown[] | null, b: readonly unknown[] | null): boolean =>
+    Boolean(a && b && a.length === b.length && a.every((v, i) => Object.is(v, b[i])));
+  const hooks: HookSlot[] = [];
+  const runner = {
+    render(props: Parameters<typeof useSavePersistence>[0]) {
+      let cursor = 0;
+      const pendingEffects: Array<{ idx: number; entry: EffectEntry }> = [];
+      const prev = internals.H;
+      internals.H = {
+        useState<T>(initial: T | (() => T)): [T, (next: T | ((prev: T) => T)) => void] {
+          const idx = cursor++;
+          if (!hooks[idx]) {
+            const value = typeof initial === 'function' ? (initial as () => T)() : initial;
+            hooks[idx] = { kind: 'state', value };
+          }
+          const slot = hooks[idx] as { kind: 'state'; value: T };
+          return [
+            slot.value,
+            (next: T | ((prev: T) => T)) => {
+              slot.value = typeof next === 'function' ? (next as (prev: T) => T)(slot.value) : next;
+            },
+          ];
+        },
+        useRef<T>(initialValue: T) {
+          const idx = cursor++;
+          const existing = hooks[idx];
+          if (existing && existing.kind === 'ref') return existing.ref as { current: T };
+          const ref = { current: initialValue };
+          hooks[idx] = { kind: 'ref', ref };
+          return ref;
+        },
+        useCallback<T>(fn: T, deps: readonly unknown[]): T {
+          const idx = cursor++;
+          const existing = hooks[idx];
+          if (existing && existing.kind === 'callback' && depsEqual(existing.deps, deps)) {
+            return existing.fn as T;
+          }
+          hooks[idx] = { kind: 'callback', fn, deps };
+          return fn;
+        },
+        useEffect(effect: () => void | (() => void), deps?: readonly unknown[]): void {
+          const idx = cursor++;
+          const nextDeps = deps ? [...deps] : null;
+          const existing = hooks[idx];
+          if (
+            !existing ||
+            existing.kind !== 'effect' ||
+            !depsEqual(existing.entry.deps, nextDeps)
+          ) {
+            pendingEffects.push({ idx, entry: { effect, deps: nextDeps } });
+          }
+        },
+      };
+      try {
+        return useSavePersistence(props);
+      } finally {
+        internals.H = prev;
+        for (const { idx, entry } of pendingEffects) {
+          const prevHook = hooks[idx];
+          if (prevHook?.kind === 'effect' && typeof prevHook.entry.cleanup === 'function') {
+            prevHook.entry.cleanup();
+          }
+          entry.cleanup = entry.effect();
+          hooks[idx] = { kind: 'effect', entry };
+        }
+      }
+    },
+    unmount() {
+      for (const slot of hooks) {
+        if (slot.kind === 'effect' && typeof slot.entry.cleanup === 'function') {
+          slot.entry.cleanup();
+        }
+      }
+    },
+  };
+  try {
+    let externalSyncs = 0;
+    let persistedCount = 0;
+    let restored: FmHubPersistedState | null = null;
+    const baseState: FmHubPersistedState = {
+      ...empty(),
+      version: 1,
+      schemaVersion: 3,
+      syncRevision: 2,
+      lastSyncedAt: '2027-10-02T12:00:00.000Z',
+      saveDate: '02/10/2027',
+      nextFixture: 'vs Initial',
+      players: [{ uid: 'p1', name: 'Player One' } as unknown as PersistableSnapshot['players'][0]],
+    };
+    localMap.set(FM27_STORAGE_KEY, JSON.stringify(baseState));
+    localMap.set(
+      'fm27_command_hub_state_meta_v1',
+      JSON.stringify({
+        syncRevision: 2,
+        lastSyncedAt: baseState.lastSyncedAt,
+        payloadLength: localMap.get(FM27_STORAGE_KEY)!.length,
+      }),
+    );
+
+    const handlers = {
+      onRestore: (saved: FmHubPersistedState) => {
+        restored = saved;
+      },
+      onJourneyReport: () => {},
+      onPersisted: () => {
+        persistedCount += 1;
+      },
+      onExternalSync: () => {
+        externalSyncs += 1;
+      },
+    };
+
+    let api = runner.render({ ...handlers, snapshot: baseState });
+    await new Promise((r) => setTimeout(r, 25));
+    api = runner.render({ ...handlers, snapshot: baseState });
+
+    // Pause autosave as partial recovery does
+    api.pauseAutosave();
+
+    // Sibling tab writes revision 3 and fires storage event
+    const rev3: FmHubPersistedState = {
+      ...baseState,
+      syncRevision: 3,
+      lastSyncedAt: '2027-10-03T12:00:00.000Z',
+      nextFixture: 'vs Remote Rev 3',
+    };
+    const rev3Raw = JSON.stringify(rev3);
+    localMap.set(FM27_STORAGE_KEY, rev3Raw);
+    localMap.set(
+      'fm27_command_hub_state_meta_v1',
+      JSON.stringify({
+        syncRevision: 3,
+        lastSyncedAt: rev3.lastSyncedAt,
+        payloadLength: rev3Raw.length,
+      }),
+    );
+    const ev = { key: FM27_STORAGE_KEY, newValue: rev3Raw } as StorageEvent;
+    for (const fn of storageListeners) fn(ev);
+    await new Promise((r) => setTimeout(r, 30));
+    assert.equal(externalSyncs, 1);
+    assert.equal((restored as FmHubPersistedState | null)?.nextFixture, 'vs Remote Rev 3');
+
+    // Render restored snapshot (consumes pendingRestoreSkipRef), then edit it
+    api = runner.render({ ...handlers, snapshot: rev3 });
+    const editedAfterSync: PersistableSnapshot = {
+      ...rev3,
+      nextFixture: 'vs Local Edit After Sync',
+    };
+    api = runner.render({ ...handlers, snapshot: editedAfterSync });
+    flushTimers();
+    await new Promise((r) => setTimeout(r, 30));
+
+    assert.equal(persistedCount, 1, 'autosave must resume after cross-tab rehydration');
+    assert.equal(publishCrossTabUpdate('campaign', { revision: 4 }).revision, 4);
+  } finally {
+    runner.unmount();
+    resetCrossTabSyncForTests();
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+    if (prevDocument === undefined) {
+      delete (globalThis as { document?: unknown }).document;
+    } else {
+      (globalThis as { document?: unknown }).document = prevDocument;
+    }
+  }
+});
