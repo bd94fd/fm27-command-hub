@@ -160,9 +160,9 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  browser-audits:
+  build-browser-bundle:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -175,20 +175,86 @@ jobs:
           node-version-file: '.nvmrc'
           cache: 'npm'
 
+      - name: Cache node_modules
+        id: node-modules-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-${{ hashFiles('.nvmrc', 'package-lock.json') }}
+
       - name: Install dependencies
+        if: steps.node-modules-cache.outputs.cache-hit != 'true'
         run: npm ci
 
       - name: Build production bundle
         run: npm run build && npm run build:server
 
-      - name: Run seeded browser audits
+      - name: Upload release browser bundle artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-browser-bundle
+          path: |
+            dist
+            dist-server
+          if-no-files-found: error
+          retention-days: 1
+
+  browser-audits:
+    needs: [build-browser-bundle]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [a11y-audit, ui-audit, device-matrix]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+
+      - name: Restore cached node_modules
+        id: node-modules-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-${{ hashFiles('.nvmrc', 'package-lock.json') }}
+
+      - name: Install dependencies
+        if: steps.node-modules-cache.outputs.cache-hit != 'true'
+        run: npm ci
+
+      - name: Download release browser bundle artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-browser-bundle
+
+      - name: Run ${{ matrix.suite }}
+        env:
+          SUITE_NAME: ${{ matrix.suite }}
         run: |
-          node scripts/with-prod-server.mjs \
-            --port 12000 \
-            --ready-path /api/health \
-            --timeout 30 \
-            --log-file /tmp/fm27-release-browser-audits-server.log \
-            -- bash -euo pipefail -c 'npm run a11y:audit -- --seed=builtin && npm run ui:audit -- --seed=builtin && npm run device:matrix'
+          set -euo pipefail
+          case "$SUITE_NAME" in
+            a11y-audit)
+              node scripts/with-prod-server.mjs --port 12000 --ready-path /api/health --timeout 30 --log-file /tmp/fm27-release-browser-audits-server.log -- npm run a11y:audit -- --seed=builtin
+              ;;
+            ui-audit)
+              node scripts/with-prod-server.mjs --port 12000 --ready-path /api/health --timeout 30 --log-file /tmp/fm27-release-browser-audits-server.log -- npm run ui:audit -- --seed=builtin
+              ;;
+            device-matrix)
+              node scripts/with-prod-server.mjs --port 12000 --ready-path /api/health --timeout 30 --log-file /tmp/fm27-release-browser-audits-server.log -- npm run device:matrix
+              ;;
+            *)
+              echo "::error::Unknown release browser-audits entry: ${SUITE_NAME}"
+              exit 1
+              ;;
+          esac
 
   publish-release:
     needs: [build-and-verify, browser-audits]

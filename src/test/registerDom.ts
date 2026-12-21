@@ -4,9 +4,10 @@
  *
  * Ensures `window` and `document` exist before `react-dom/client` and
  * `@testing-library/react` evaluate module-level feature detection
- * (`canUseDOM`, `isInputEventSupported`). Only imported by isolated `.test.tsx`
+ * (`canUseDOM`, `isInputEventSupported`). Only imported by `.test.tsx`
  * component tests (via `src/test/domTestHarness.ts`), never by pure `.test.ts`
- * unit tests.
+ * unit tests. Each test mounts and tears down its own scoped `happy-dom` window
+ * via `createComponentTestHarness()` so shared worker batches stay leak-free.
  */
 
 import { Window as HappyDomWindow } from 'happy-dom';

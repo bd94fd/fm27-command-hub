@@ -14,9 +14,6 @@
       "branches": 46,
       "functions": 50
     },
-    "src/components/LastMatchTacticBlueprintCard.tsx": {
-      "branches": 53
-    },
     "src/components/MatchdayCompanionView.tsx": {
       "branches": 61
     },
@@ -69,9 +66,6 @@
     },
     "src/components/player-detail/EngineTab.tsx": {
       "branches": 43
-    },
-    "src/components/player-detail/OverviewTab.tsx": {
-      "branches": 62
     },
     "src/components/recruitment/ContractExpiryCentre.tsx": {
       "functions": 55
