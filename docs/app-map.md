@@ -145,7 +145,7 @@ Mounted under `/api` in `server.ts`. All `/api/fm27/*` routes enforce `HUB_ACCES
 ## 7. Desktop vs. Mobile Parity
 
 - **Primary navigation:** Desktop renders all 6 tabs in `AppHeader`. Mobile renders a sticky top 5-tab bar (`Hub · Tactics · Matches · Squad · Transfers`) inside `AppHeader.tsx` — there is **no** mobile bottom tab bar.
-- **Secondary access on mobile:** `Staff`, `MobileClubHome`, `SaveLibraryDrawer`, `KnowledgeBasePanel`, backup/restore, share, PWA install/update, and diagnostics are opened from the header Menu button via `MobileMoreSheet`.
+- **Secondary access & header utility parity:** On mobile, `Staff`, `MobileClubHome`, `SaveLibraryDrawer`, `KnowledgeBasePanel`, backup/restore, share, PWA install/update, local storage diagnostics, and the `Developer diagnostics` switch are opened from the header Menu button via `MobileMoreSheet`. On desktop, `#desktop-header-overflow-menu` renders in both empty and loaded states with `Share`, `Restore`, `Check for Updates` (or `Apply App Update`), and eligible `Install App` items (gating `Backup` and `Clear Saved Data` on `hasData && !isDemoMode`), while `#desktop-privacy-popover` exposes `Usage signals`, `Reset Access Token`, local storage diagnostics (`Cached Saves`, `Save Journey`, `Storage Protection`), and the `Developer diagnostics` switch.
 - **Mobile Club Home:** Mobile supports `MobileClubHome` (`src/components/shell/MobileClubHome.tsx`) for live matchday and club intelligence summaries without duplicating the top section strip.
 - **Demo banner:** `DemoModeBanner` sits inside `ClubBaselineStrip` on desktop and below the 5-tab mobile bar inside `AppHeader` on mobile.
 - **Decode default:** Both desktop and mobile default to on-device Pyodide decoding; server decode is opt-in.

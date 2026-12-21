@@ -42,11 +42,17 @@ function renderHeader(hasData: boolean): string {
   );
 }
 
-test('R180 + R187: desktop AppHeader keeps Restore inline when empty, collapses secondary utilities into an overflow menu when loaded, and emphasises Sync .fm in dark mode', () => {
+test('R180 + R187 + R669: desktop AppHeader collapses secondary utilities into More actions in both empty and loaded states, and emphasises Sync .fm in dark mode', () => {
   const emptyHtml = renderHeader(false);
-  assert.match(emptyHtml, /Restore previous campaign from a backup file/);
-  assert.match(emptyHtml, />Restore</);
-  assert.doesNotMatch(emptyHtml, /aria-label="More actions"/);
+  assert.match(emptyHtml, /aria-label="More actions"/);
+  assert.match(emptyHtml, /aria-haspopup="menu"/);
+  assert.match(emptyHtml, /aria-expanded="false"/);
+  assert.match(emptyHtml, /title="More actions: Share, Restore"/);
+  assert.doesNotMatch(
+    emptyHtml,
+    /Restore previous campaign from a backup file/,
+    'Restore should stay collapsed inside the desktop overflow menu while closed in empty state',
+  );
   assert.doesNotMatch(emptyHtml, /Export campaign snapshot as a backup file/);
   assert.match(emptyHtml, /bg-emerald-500/);
   assert.match(emptyHtml, /hover:bg-emerald-400/);
