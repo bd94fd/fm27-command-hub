@@ -584,7 +584,10 @@ export function partitionContractClausesAndBonuses(
  * Generates contract notes flagging bloated Unused Sub fees,
  * low Release Clauses, steep yearly wage rises, and appearance-based extensions.
  */
-export function getPlaybookContractNotes(player: PlayerRecord): string[] {
+export function getPlaybookContractNotes(
+  player: PlayerRecord,
+  currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL,
+): string[] {
   const notes: string[] = [];
   const { releaseClauses, otherClauses, bonuses } = partitionContractClausesAndBonuses(
     player.contractDetails,
@@ -597,7 +600,7 @@ export function getPlaybookContractNotes(player: PlayerRecord): string[] {
       (player.wagePw > 0 && bonuses.unusedSubFee >= player.wagePw * 0.1))
   ) {
     notes.push(
-      `Bloated Unused Sub Fee (£${bonuses.unusedSubFee.toLocaleString()}/match) — strip or cap unused-sub bonuses in the next renewal to protect matchday cashflow.`,
+      `Bloated Unused Sub Fee (${currencySymbol}${bonuses.unusedSubFee.toLocaleString()}/match) — strip or cap unused-sub bonuses in the next renewal to protect matchday cashflow.`,
     );
   }
 
@@ -611,7 +614,7 @@ export function getPlaybookContractNotes(player: PlayerRecord): string[] {
       rc.amount <= 250000 && (player.ability >= 3.0 || player.potential >= 3.5);
     if (belowMarket || lowForKeyAsset) {
       notes.push(
-        `Low Release Clause (${rc.type}: £${rc.amount.toLocaleString()}) — renegotiate or remove before rival bids trigger it below true value.`,
+        `Low Release Clause (${rc.type}: ${currencySymbol}${rc.amount.toLocaleString()}) — renegotiate or remove before rival bids trigger it below true value.`,
       );
     }
   }
@@ -925,7 +928,10 @@ export function buildTargetVsStarterComparison(
   };
 }
 
-export function formatTargetContractSummary(target: RecruitmentTarget): TargetContractDisplay {
+export function formatTargetContractSummary(
+  target: RecruitmentTarget,
+  currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL,
+): TargetContractDisplay {
   if (target.isFreeAgent) {
     return {
       primaryLabel: 'Unattached · Free Transfer',
@@ -939,18 +945,20 @@ export function formatTargetContractSummary(target: RecruitmentTarget): TargetCo
     const wageLabel =
       estShare > 0
         ? parentWage > estShare
-          ? `~£${estShare.toLocaleString()}/wk share (of £${parentWage.toLocaleString()})`
-          : `~£${estShare.toLocaleString()}/wk share`
-        : '£0–30% Wage Share';
+          ? `~${currencySymbol}${estShare.toLocaleString()}/wk share (of ${currencySymbol}${parentWage.toLocaleString()})`
+          : `~${currencySymbol}${estShare.toLocaleString()}/wk share`
+        : `${currencySymbol}0–30% Wage Share`;
     return {
       primaryLabel: `Loan Candidate · ${target.currentClub || 'Parent Club'}`,
       wageLabel,
-      trialBadge: '£0 Loan Fee Target',
+      trialBadge: `${currencySymbol}0 Loan Fee Target`,
     };
   }
   const months = target.contractExpiryMonths > 0 ? target.contractExpiryMonths : 6;
   const wageLabel =
-    target.demandedWageEur > 0 ? `£${target.demandedWageEur.toLocaleString()}/wk` : null;
+    target.demandedWageEur > 0
+      ? `${currencySymbol}${target.demandedWageEur.toLocaleString()}/wk`
+      : null;
   return {
     primaryLabel: `Expiring <= ${months}m`,
     wageLabel,

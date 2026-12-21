@@ -601,3 +601,88 @@ test('R616 shared AST audit helpers preserve skipNonComputedKeys divergence and 
   );
   assert.deepEqual(cyclicTypography.violations, []);
 });
+
+test('R645 static currency literal guard: zero hardcoded £, €, or $ monetary literals outside explicit allowlist', () => {
+  // Explicit allowlist restricted strictly to currency constants/validators, currency parsers/sanitizers,
+  // and formatting contract regexes.
+  const ALLOWLISTED_FILES = new Set([
+    // Currency constants, resolvers & validators
+    'src/utils/formatting.ts',
+    'src/utils/moneyFormat.ts',
+    'src/utils/fm27AccuracyCheck.ts',
+    'src/utils/shareSummary.ts',
+    'src/utils/hydrateFinances.ts',
+    // Currency parsers & input sanitizers
+    'src/utils/clubFinances.ts',
+    'src/utils/fmFileImporter.ts',
+    'src/utils/shortlistAgentQuotes.ts',
+    'src/utils/playerFilterPredicates.ts',
+    'src/components/TransferPlanSandbox.tsx',
+    // Formatting contract regexes
+    'src/utils/uiSanityChecks.ts',
+  ]);
+
+  // Allow default-parameter fallbacks like `symbol = '£'` or `input.currencySymbol || '£'`.
+  const DEFAULT_PARAM_FALLBACK_RE = /(?:currencySymbol|symbol)\s*(?:=|\|\|)\s*'£'/;
+  // Ignore regex capture-group backreferences like `'$1'`, `' $1'`, `'$1 $2'`, `'$1=<redacted>'`.
+  const REGEX_BACKREF_RE = /'\s*\$[1-9](?:[^0-9.,\n]|$)/;
+  // Detect hardcoded £, €, or $ monetary literals (amounts, interpolated currency prefixes, or quoted symbol args).
+  const HARDCODED_CURRENCY_LITERAL_RE =
+    /[£€](?:\s*\d|\$\{|[^'"`\n]*\d)|['"`][£€$]['"`]|(?<![\\/\w])\$(?=\s*\d)/;
+
+  const scanCurrencyLiterals = (relPath: string, source: string): string[] => {
+    const normalized = relPath.replace(/\\/g, '/');
+    if (ALLOWLISTED_FILES.has(normalized)) return [];
+    const violations: string[] = [];
+    const lines = source.split('\n');
+    for (let i = 0; i < lines.length; i += 1) {
+      const line = lines[i];
+      const trimmed = line.trim();
+      if (trimmed.startsWith('//') || trimmed.startsWith('*') || trimmed.startsWith('/*')) {
+        continue;
+      }
+      if (DEFAULT_PARAM_FALLBACK_RE.test(line)) continue;
+      if (REGEX_BACKREF_RE.test(line) && !/[£€]/.test(line)) continue;
+      if (HARDCODED_CURRENCY_LITERAL_RE.test(line)) {
+        violations.push(`${normalized}:${i + 1}: ${trimmed}`);
+      }
+    }
+    return violations;
+  };
+
+  const scannedFiles = sources().filter(({ file }) => {
+    const rel = file.replace(/\\/g, '/');
+    return (
+      (rel.startsWith('src/utils/') || rel.startsWith('src/components/')) && /\.(ts|tsx)$/.test(rel)
+    );
+  });
+
+  const repoViolations = scannedFiles.flatMap(({ file, text }) => scanCurrencyLiterals(file, text));
+  assert.deepEqual(repoViolations, []);
+
+  // Synthetic negative checks: hardcoded £, €, and $ monetary literals must fail.
+  assert.equal(
+    scanCurrencyLiterals('src/utils/fakeHelper.ts', 'export const tag = `+£${wage}/wk`;').length,
+    1,
+  );
+  assert.equal(
+    scanCurrencyLiterals(
+      'src/utils/fakeHelper.ts',
+      "export const label = formatWeeklyWage(wage, '€');",
+    ).length,
+    1,
+  );
+  assert.equal(
+    scanCurrencyLiterals('src/components/FakeCard.tsx', "export const fee = '$0 Loan Fee Target';")
+      .length,
+    1,
+  );
+  // Properly threaded currencySymbol passes cleanly.
+  assert.deepEqual(
+    scanCurrencyLiterals(
+      'src/utils/fakeHelper.ts',
+      'export const tag = `+${currencySymbol}${wage}/wk`;',
+    ),
+    [],
+  );
+});

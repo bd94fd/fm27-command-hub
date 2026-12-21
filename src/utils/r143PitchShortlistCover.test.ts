@@ -224,7 +224,7 @@ test('R143: PitchPositionCoverSheet renders Shortlist Fits section with VS Start
   assert.doesNotMatch(html, /\bCA\s*:\s*\d+|\bPA\s*:\s*\d+/);
 });
 
-test('R234: findShortlistCoverTargets threads currencySymbol while preserving explicit € for demandedWageEur', () => {
+test('R234/R645: findShortlistCoverTargets threads currencySymbol across agent quotes and demandedWageEur estimates', () => {
   const slot = makeSlot(makeStarter());
   const quotedTarget = makeTarget({
     uid: 301,
@@ -248,21 +248,27 @@ test('R234: findShortlistCoverTargets threads currencySymbol while preserving ex
     },
   };
 
-  const results = findShortlistCoverTargets(
+  const usdResults = findShortlistCoverTargets(
     [quotedTarget, demandedEurTarget],
     slot,
     quotes,
     3,
     '$',
   );
-  const quoted = results.find((r) => r.target.uid === 301);
-  const demanded = results.find((r) => r.target.uid === 302);
+  const quoted = usdResults.find((r) => r.target.uid === 301);
+  const demandedUsd = usdResults.find((r) => r.target.uid === 302);
 
   assert.ok(quoted);
   assert.equal(quoted.wageLabel, '$900/wk (Agent)');
   assert.equal(quoted.dealLabel, 'Permanent · $250K');
-  assert.ok(demanded);
-  assert.equal(demanded.wageLabel, '€1.20K/wk (Est.)');
+  assert.ok(demandedUsd);
+  assert.equal(demandedUsd.wageLabel, '$1.20K/wk (Est.)');
+
+  const eurResults = findShortlistCoverTargets([demandedEurTarget], slot, {}, 3, '€');
+  assert.equal(eurResults[0]?.wageLabel, '€1.20K/wk (Est.)');
+
+  const gbpResults = findShortlistCoverTargets([demandedEurTarget], slot, {}, 3, '£');
+  assert.equal(gbpResults[0]?.wageLabel, '£1.20K/wk (Est.)');
 });
 
 test('R369: mapSolvedSlotToBucketCode maps tactical slots cleanly and PitchPositionCoverSheet renders Open Full Shortlist drill-down action with zero raw CA/PA', () => {

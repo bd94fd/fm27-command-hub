@@ -285,7 +285,7 @@ export function findShortlistCoverTargets(
     } else if (target.currentWagePw && target.currentWagePw > 0) {
       wageLabel = `Now ${formatWeeklyWage(target.currentWagePw, currencySymbol)} · ask agent`;
     } else if (target.demandedWageEur && target.demandedWageEur > 0) {
-      wageLabel = `${formatWeeklyWage(target.demandedWageEur, '€')} (Est.)`;
+      wageLabel = `${formatWeeklyWage(target.demandedWageEur, currencySymbol)} (Est.)`;
     }
 
     let dealLabel = 'Check Availability';

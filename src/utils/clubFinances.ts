@@ -1,4 +1,5 @@
 import { FinancialRunway, MonthlyFinance, SponsorshipDeal } from '../types/fmSave';
+import { formatDisplayDate } from './dateFormat';
 import { MISSING_VALUE } from './displayValue';
 import { DEFAULT_CURRENCY_SYMBOL, resolveCurrencySymbol, type CurrencySymbol } from './formatting';
 import {
@@ -757,9 +758,8 @@ export function buildSponsorshipPanelRows(
       name: normalized.name || `Sponsorship ${index + 1}`,
       type: normalized.type || 'Sponsorship',
       annualValueLabel: formatClubMoney(normalized.annualValue ?? null, currencySymbol),
-      start:
-        typeof normalized.start === 'string' && normalized.start.trim() ? normalized.start : '--',
-      expires: normalized.expires || '--',
+      start: formatDisplayDate(typeof normalized.start === 'string' ? normalized.start : null),
+      expires: formatDisplayDate(normalized.expires),
       datesReordered: Boolean(normalized.dates_reordered),
     };
   });

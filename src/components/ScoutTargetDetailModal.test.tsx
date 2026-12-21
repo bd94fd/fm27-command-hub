@@ -350,4 +350,51 @@ describe('ScoutTargetDetailModal interactive DOM tests (R415)', () => {
     assert.match(analystPrompts[1], /VERIFIED/);
     assert.match(analystPrompts[1], /Wants regular starter minutes/);
   });
+
+  test('R645: renders Season Output xG/xA deltas and totals with 2 decimals', () => {
+    const target = makeTarget({
+      uid: 9030,
+      name: 'Matteo Rossi',
+      seasonStats: {
+        starts: 17,
+        subApps: 1,
+        minutes: 1520,
+        goals: 7,
+        assists: 4,
+        keyPasses: 31,
+        tacklesCompleted: 12,
+        interceptions: 7,
+        expectedGoals: 4.6,
+        expectedAssists: 2.8,
+        goalsMinusXg: 2.4,
+        assistsMinusXa: 1.2,
+        goalsPer90: 0.41,
+        xGPer90: 0.27,
+        assistsPer90: 0.24,
+        xAPer90: 0.17,
+        keyPassesPer90: 1.85,
+        tacklesIntPer90: 1.12,
+        averageRating: 7.35,
+        leaguePeerMedianRating: 6.95,
+        ratingVsLeaguePeer: 0.4,
+      },
+    });
+
+    render(
+      <ScoutTargetDetailModal
+        target={target}
+        agentQuote={null}
+        clubDnaWeights={DEFAULT_CLUB_DNA_WEIGHTS}
+        squadPlayers={makeComponentSquad()}
+        isTracked={false}
+        onToggleTrack={() => {}}
+        onAskAnalyst={() => {}}
+        onClose={() => {}}
+      />,
+    );
+
+    const bodyText = harness.document.body.textContent ?? '';
+    assert.ok(bodyText.includes('+2.40 Goals vs xG (7G / 4.60 xG)'));
+    assert.ok(bodyText.includes('+1.20 Assists vs xA (4A / 2.80 xA)'));
+  });
 });

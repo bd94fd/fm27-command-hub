@@ -337,6 +337,92 @@ test('Playbook v2.0 Section 7: evaluatePlaybookArchetype tags & scores all 6 arc
   assert.equal(expiringContract.wageLabel, '£550/wk');
 });
 
+test('R645: formatTargetContractSummary and getPlaybookContractNotes emit € and $ without stray £', () => {
+  const loanWithParent = formatTargetContractSummary(
+    {
+      uid: 201,
+      name: 'Loan Winger',
+      age: 20,
+      nationality: 'Spain',
+      primaryPosition: 'AMR',
+      currentClub: 'Sevilla',
+      isFreeAgent: false,
+      isLoanCandidate: true,
+      contractExpiryMonths: 18,
+      demandedWageEur: 1200,
+      parentClubWagePw: 3000,
+      attributes: {},
+    },
+    '€',
+  );
+  assert.equal(loanWithParent.wageLabel, '~€1,200/wk share (of €3,000)');
+  assert.equal(loanWithParent.trialBadge, '€0 Loan Fee Target');
+
+  const loanNoWage = formatTargetContractSummary(
+    {
+      uid: 202,
+      name: 'Loan CB',
+      age: 19,
+      nationality: 'USA',
+      primaryPosition: 'DC',
+      currentClub: 'NYCFC',
+      isFreeAgent: false,
+      isLoanCandidate: true,
+      contractExpiryMonths: 12,
+      demandedWageEur: 0,
+      attributes: {},
+    },
+    '$',
+  );
+  assert.equal(loanNoWage.wageLabel, '$0–30% Wage Share');
+  assert.equal(loanNoWage.trialBadge, '$0 Loan Fee Target');
+
+  const expiringUsd = formatTargetContractSummary(
+    {
+      uid: 203,
+      name: 'Expiring CM',
+      age: 25,
+      nationality: 'USA',
+      primaryPosition: 'MC',
+      isFreeAgent: false,
+      contractExpiryMonths: 5,
+      demandedWageEur: 2500,
+      attributes: {},
+    },
+    '$',
+  );
+  assert.equal(expiringUsd.wageLabel, '$2,500/wk');
+
+  const player = makePlayer({
+    wagePw: 1000,
+    marketValue: 1_000_000,
+    ability: 3.5,
+    potential: 4.0,
+    contractDetails: {
+      promisedPlayingTime: 'Regular Starter',
+      optionalExtensionYears: 0,
+      loanWageContributionPct: null,
+      bonuses: {
+        appearanceFee: null,
+        goalBonus: null,
+        assistBonus: null,
+        cleanSheetBonus: null,
+        unusedSubFee: 150,
+      },
+      releaseClauses: [{ type: 'Minimum Fee Release', amount: 200_000 }],
+    },
+  });
+  const eurNotes = getPlaybookContractNotes(player, '€');
+  assert.ok(eurNotes.some((n) => n.includes('€150/match')));
+  assert.ok(eurNotes.some((n) => n.includes('€200,000')));
+  assert.ok(eurNotes.every((n) => !n.includes('£')));
+
+  const usdNotes = getPlaybookContractNotes(player, '$');
+  assert.ok(usdNotes.some((n) => n.includes('$150/match')));
+  assert.ok(usdNotes.some((n) => n.includes('$200,000')));
+  assert.ok(usdNotes.every((n) => !n.includes('£')));
+});
+
 test('Compare vs Starter: findTopSeniorStarterForPosition pairs target with top-rated senior player at exact position and computes deltas', () => {
   const squad: PlayerRecord[] = [
     makePlayer({

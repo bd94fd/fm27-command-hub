@@ -249,7 +249,7 @@ export function ContractTab({ player, analysis, onRequestFullSync }: ContractTab
       {/* Contract Clauses, Match Bonuses & Promised Playing Time */}
       {(() => {
         const partitioned = partitionContractClausesAndBonuses(player.contractDetails);
-        const contractNotes = getPlaybookContractNotes(player);
+        const contractNotes = getPlaybookContractNotes(player, currencySymbol);
         const hasAnyBonus = Boolean(
           partitioned.bonuses.appearanceFee ||
           partitioned.bonuses.goalBonus ||

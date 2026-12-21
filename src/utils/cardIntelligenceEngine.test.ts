@@ -548,6 +548,39 @@ test('evaluateScoutTargetCard compares age and wage with the current starter', (
   );
 
   assert.equal(summary.promiseTag, '9y younger · £400/wk cheaper');
+
+  const eurSummary = evaluateScoutTargetCard(
+    makeScoutTarget({
+      isFreeAgent: false,
+      contractExpiryMonths: 4,
+      age: 21,
+      demandedWageEur: 400,
+      attributes: makeFlatAttrs(14),
+    }),
+    squad,
+    { currencySymbol: '€' },
+  );
+  assert.equal(eurSummary.promiseTag, '9y younger · €400/wk cheaper');
+  assert.ok(eurSummary.contractSummary.includes('€400/wk'));
+  assert.ok(!eurSummary.contractSummary.includes('£'));
+
+  const usdSummary = evaluateScoutTargetCard(
+    makeScoutTarget({
+      isFreeAgent: false,
+      isLoanCandidate: true,
+      currentClub: 'Ajax',
+      age: 32,
+      demandedWageEur: 1200,
+      parentClubWagePw: 2400,
+      attributes: makeFlatAttrs(14),
+    }),
+    squad,
+    { currencySymbol: '$' },
+  );
+  assert.equal(usdSummary.promiseTag, '2y older · +$400/wk');
+  assert.ok(usdSummary.contractSummary.includes('~$1,200/wk share (of $2,400)'));
+  assert.ok(usdSummary.contractSummary.includes('$0 Loan Fee Target'));
+  assert.ok(!usdSummary.contractSummary.includes('£'));
 });
 
 test('evaluateScoutTargetCard keeps unknown wages and free-agent terms explicit', () => {

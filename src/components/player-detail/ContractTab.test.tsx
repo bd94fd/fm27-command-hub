@@ -15,6 +15,7 @@ import {
 import { makeComponentPlayer } from '../../test/componentFixtures';
 import { analyzePlayerCard, type PlayerCardAnalysis } from '../../utils/playerCardAnalysis';
 import { MISSING_VALUE } from '../../utils/formatting';
+import { CurrencyProvider } from '../../context/CurrencyContext';
 import { ContractTab } from './ContractTab';
 
 function makeAnalysis(
@@ -328,5 +329,39 @@ describe('ContractTab', () => {
     assert.doesNotMatch(bodyText, /Club KPIs/i);
     fireEvent.click(screen.getByRole('button', { name: 'Run Full Sync' }));
     assert.equal(clicks, 2);
+  });
+
+  test('R645: threads active EUR currencySymbol into playbook contract notes with zero stray £', () => {
+    const player = makeComponentPlayer({
+      wagePw: 1000,
+      marketValue: 1_000_000,
+      ability: 3.5,
+      potential: 4.0,
+      contractDetails: {
+        promisedPlayingTime: 'Regular Starter',
+        optionalExtensionYears: 0,
+        loanWageContributionPct: null,
+        bonuses: {
+          appearanceFee: null,
+          goalBonus: null,
+          assistBonus: null,
+          cleanSheetBonus: null,
+          unusedSubFee: 150,
+        },
+        releaseClauses: [{ type: 'Minimum Fee Release', amount: 200_000 }],
+      },
+    });
+    const analysis = makeAnalysis(player);
+
+    render(
+      <CurrencyProvider currencySymbol="€">
+        <ContractTab player={player} analysis={analysis} />
+      </CurrencyProvider>,
+    );
+
+    const bodyText = harness.document.body.textContent ?? '';
+    assert.ok(bodyText.includes('€150/match'));
+    assert.ok(bodyText.includes('€200,000'));
+    assert.ok(!bodyText.includes('£'));
   });
 });

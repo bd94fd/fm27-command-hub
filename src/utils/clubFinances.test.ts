@@ -303,6 +303,18 @@ test('buildSponsorshipPanelRows is the shared UI/Analyst row formatter', () => {
       datesReordered: true,
     },
   ]);
+
+  const dmyRows = buildSponsorshipPanelRows([
+    {
+      name: 'Kit Sponsor',
+      type: 'Kit',
+      annualValue: 500_000,
+      start: '01/07/2026',
+      expires: '30/06/2029',
+    },
+  ]);
+  assert.equal(dmyRows[0]?.start, '2026-07-01');
+  assert.equal(dmyRows[0]?.expires, '2029-06-30');
 });
 
 test('buildClubFinancesPanel degrades to explicit gaps when the save has no finances', () => {

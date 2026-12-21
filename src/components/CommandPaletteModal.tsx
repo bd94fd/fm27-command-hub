@@ -21,6 +21,7 @@ import { RecruitmentTarget } from '../types/fmSave';
 import { FORMATION_PRESET_KEYS, type FormationPresetKey } from '../utils/formationPresetKeys';
 import { MobileSheetFrame } from './MobileSheetFrame';
 import { formatAge } from '../utils/displayValue';
+import { formatDisplayDate } from '../utils/dateFormat';
 import {
   buildPlayerSearchStatus,
   buildScoutTargetSearchKeywords,
@@ -432,12 +433,14 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
 
     scoutTargets.forEach((t, idx) => {
       const keywords = buildScoutTargetSearchKeywords(t);
+      const formattedExpiry = formatDisplayDate(t.expires);
+      const expiryLabel = formattedExpiry === '--' ? '≤6m' : formattedExpiry;
       items.push({
         id: `target-${t.uid || idx}-${t.name}`,
         category: 'Scout Target',
         title: t.name,
         subtitle: `${t.primaryPosition} · Age ${formatAge(t.age)} · ${t.nationality} · ${
-          t.isFreeAgent ? 'Free Agent' : `Expires ${t.expires || '≤6m'}`
+          t.isFreeAgent ? 'Free Agent' : `Expires ${expiryLabel}`
         }`,
         badge: t.isFreeAgent ? 'Free' : 'Scouted',
         keywords,
