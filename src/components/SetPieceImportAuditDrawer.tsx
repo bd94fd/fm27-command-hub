@@ -247,14 +247,16 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
                           onClick={() => setSelectedRoutineIndex(idx)}
                           className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                             isSelected
-                              ? 'bg-emerald-700 border-emerald-700 text-white'
+                              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
                               : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'
                           }`}
                         >
                           <span className="truncate max-w-[180px]">{entry.categoryLabel}</span>
                           <span
                             className={`font-mono type-meta tabular-nums ${
-                              isSelected ? 'text-emerald-100' : 'text-slate-600 dark:text-slate-300'
+                              isSelected
+                                ? 'text-emerald-700 dark:text-emerald-300'
+                                : 'text-slate-600 dark:text-slate-300'
                             }`}
                           >
                             {entry.matchedCount}/{entry.totalSlots}

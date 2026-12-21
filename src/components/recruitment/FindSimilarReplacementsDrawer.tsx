@@ -189,7 +189,7 @@ export const FindSimilarReplacementsDrawer: React.FC<FindSimilarReplacementsDraw
                 onClick={() => setActiveFilter(option.id)}
                 className={`min-h-11 desktop-shell:min-h-8 inline-flex items-center justify-center rounded-lg border px-3 py-1 type-meta font-semibold transition-colors cursor-pointer ${
                   isActive
-                    ? 'border-emerald-500/60 bg-emerald-700 text-white'
+                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
                     : 'border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-800'
                 }`}
               >

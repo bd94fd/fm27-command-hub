@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { PrimaryButton } from './PrimaryButton';
+import { ActionButton, PrimaryButton, getActionButtonClassName } from './PrimaryButton';
 import { createComponentTestHarness, fireEvent, render } from '../../test/domTestHarness';
 
 test('PrimaryButton renders canonical emerald fill, dark-ink polarity, rounded-lg geometry, semibold weight, and touch target classes', () => {
@@ -98,4 +98,50 @@ test('PrimaryButton forwards ref and handles click and disabled states in DOM', 
   } finally {
     harness.cleanup();
   }
+});
+
+test('ActionButton and PrimaryButton support danger, warning, and info semantic variants with locked tokens', () => {
+  assert.equal(ActionButton, PrimaryButton);
+
+  const dangerHtml = renderToStaticMarkup(
+    <ActionButton variant="danger">Clear Saved Data</ActionButton>,
+  );
+  assert.match(dangerHtml, /\bbg-rose-600\b/);
+  assert.match(dangerHtml, /\bhover:bg-rose-500\b/);
+  assert.match(dangerHtml, /\btext-white\b/);
+  assert.match(dangerHtml, /\bfocus-visible:ring-rose-400\b/);
+  assert.match(dangerHtml, /\brounded-lg\b/);
+  assert.match(dangerHtml, /\bfont-semibold\b/);
+  assert.match(dangerHtml, /\bmin-h-\[44px\]/);
+  assert.match(dangerHtml, /\bdesktop-shell:min-h-\[36px\]/);
+
+  const warningHtml = renderToStaticMarkup(
+    <ActionButton variant="warning" size="sm">
+      Retry Live AI
+    </ActionButton>,
+  );
+  assert.match(warningHtml, /\bbg-amber-400\b/);
+  assert.match(warningHtml, /\bhover:bg-amber-300\b/);
+  assert.match(warningHtml, /\btext-slate-950\b/);
+  assert.match(warningHtml, /\bfocus-visible:ring-amber-400\b/);
+  assert.match(warningHtml, /\brounded-lg\b/);
+  assert.match(warningHtml, /\bfont-semibold\b/);
+
+  const infoHtml = renderToStaticMarkup(<ActionButton variant="info">Ask Analyst</ActionButton>);
+  assert.match(infoHtml, /\bbg-sky-500\b/);
+  assert.match(infoHtml, /\bhover:bg-sky-400\b/);
+  assert.match(infoHtml, /\btext-slate-950\b/);
+  assert.match(infoHtml, /\bfocus-visible:ring-sky-400\b/);
+  assert.match(infoHtml, /\brounded-lg\b/);
+  assert.match(infoHtml, /\bfont-semibold\b/);
+
+  const labelClass = getActionButtonClassName({
+    variant: 'warning',
+    size: 'sm',
+    className: 'desktop-shell:min-h-[32px]',
+  });
+  assert.match(labelClass, /\bbg-amber-400\b/);
+  assert.match(labelClass, /\bmin-h-\[44px\]/);
+  assert.match(labelClass, /\bdesktop-shell:min-h-\[32px\]/);
+  assert.doesNotMatch(labelClass, /\bdesktop-shell:min-h-\[36px\]/);
 });

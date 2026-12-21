@@ -18,6 +18,7 @@ import {
 import { redactSensitiveText } from '../utils/errorRedaction';
 import { captureException } from '../utils/telemetry';
 import { SectionHeading } from './ui/SectionHeading';
+import { ActionButton } from './ui/PrimaryButton';
 
 const OVERLAY_FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -428,23 +429,27 @@ export function AppErrorBoundaryFallback({
           {COPY_REPORT_LABELS[copyState]}
         </button>
 
-        <button
-          type="button"
-          disabled={isResetting}
-          onClick={handleResetCacheAndReload}
-          className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl border px-4 py-2 text-xs font-semibold transition cursor-pointer disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 ${
-            confirmResetPending
-              ? 'bg-rose-600 hover:bg-rose-500 border-rose-400 text-white'
-              : 'bg-rose-500/15 hover:bg-rose-500/25 border-rose-500/35 text-rose-200'
-          }`}
-        >
-          <RotateCcw className="h-3.5 w-3.5" />
-          {isResetting
-            ? 'Resetting…'
-            : confirmResetPending
-              ? 'Tap Again to Confirm Reset'
-              : 'Reset Local Cache & Reload'}
-        </button>
+        {confirmResetPending ? (
+          <ActionButton
+            variant="danger"
+            disabled={isResetting}
+            onClick={handleResetCacheAndReload}
+            className="border border-rose-400"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            {isResetting ? 'Resetting…' : 'Tap Again to Confirm Reset'}
+          </ActionButton>
+        ) : (
+          <button
+            type="button"
+            disabled={isResetting}
+            onClick={handleResetCacheAndReload}
+            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border px-4 py-2 text-xs font-semibold transition cursor-pointer disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 bg-rose-500/15 hover:bg-rose-500/25 border-rose-500/35 text-rose-200"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            {isResetting ? 'Resetting…' : 'Reset Local Cache & Reload'}
+          </button>
+        )}
 
         {confirmResetPending && (
           <button

@@ -12,26 +12,38 @@ import {
 
 const EXEMPT_FILES = new Set(['src/components/ui/PrimaryButton.tsx']);
 
-const TOGGLE_OR_TAB_ATTRS = new Set([
-  'aria-pressed',
-  'aria-checked',
-  'aria-selected',
-  'aria-current',
-]);
-
-const TOGGLE_OR_TAB_ROLES = new Set(['tab', 'radio', 'switch', 'option']);
+const TOGGLE_TAB_RADIO_ATTRS = new Set(['aria-pressed', 'aria-selected', 'aria-checked']);
+const TOGGLE_TAB_RADIO_ROLES = new Set(['tab', 'radio', 'option']);
 
 const VARIANT_PREFIX_PATTERN =
   '(?:(?:sm|md|lg|xl|2xl|dark|focus|focus-visible|desktop-shell|compact-shell|short-viewport):)*';
 
-// Solid bg-emerald-400 or bg-emerald-700 (excluding hover: variants and translucent tints like bg-emerald-400/20)
+// Solid emerald fills (excluding hover: variants and translucent tints like bg-emerald-500/15)
 const BG_EMERALD_400_RX = new RegExp(`(?:^|\\s)${VARIANT_PREFIX_PATTERN}bg-emerald-400(?=\\s|$)`);
-const BG_EMERALD_700_RX = new RegExp(`(?:^|\\s)${VARIANT_PREFIX_PATTERN}bg-emerald-700(?=\\s|$)`);
 const BG_EMERALD_500_RX = new RegExp(`(?:^|\\s)${VARIANT_PREFIX_PATTERN}bg-emerald-500(?=\\s|$)`);
+const BG_EMERALD_600_RX = new RegExp(`(?:^|\\s)${VARIANT_PREFIX_PATTERN}bg-emerald-600(?=\\s|$)`);
+const BG_EMERALD_700_RX = new RegExp(`(?:^|\\s)${VARIANT_PREFIX_PATTERN}bg-emerald-700(?=\\s|$)`);
+const SOLID_EMERALD_RX = new RegExp(
+  `(?:^|\\s)${VARIANT_PREFIX_PATTERN}bg-emerald-(?:400|500|600|700)(?=\\s|$)`,
+);
+const SOLID_SEMANTIC_ACTION_RX = new RegExp(
+  `(?:^|\\s)${VARIANT_PREFIX_PATTERN}bg-(rose|sky|amber)-(?:400|500|600|700|800)(?=\\s|$)`,
+);
 const TEXT_WHITE_RX = new RegExp(`(?:^|\\s)${VARIANT_PREFIX_PATTERN}text-white(?=\\s|$)`);
 const DARK_TEXT_SLATE_950_RX = /(?:^|\s)(?:dark:)?text-slate-950(?=\s|$)/;
 
-function isToggleOrTabButton(openingElement) {
+const SEMANTIC_VARIANT_BY_HUE = {
+  rose: 'danger',
+  amber: 'warning',
+  sky: 'info',
+};
+
+function getButtonClassification(openingElement) {
+  let isToggleTabOrRadio = false;
+  let isSwitch = false;
+  let isNavCurrent = false;
+  let isPitchMarker = false;
+
   for (const attr of openingElement.attributes ?? []) {
     if (attr.type === 'JSXSpreadAttribute') {
       if (
@@ -39,32 +51,148 @@ function isToggleOrTabButton(openingElement) {
         attr.argument.callee?.type === 'Identifier' &&
         /getTabProps/i.test(attr.argument.callee.name)
       ) {
-        return true;
+        isToggleTabOrRadio = true;
       }
       continue;
     }
     if (attr.type !== 'JSXAttribute' || attr.name?.type !== 'JSXIdentifier') continue;
     const name = attr.name.name;
-    if (TOGGLE_OR_TAB_ATTRS.has(name)) {
-      return true;
-    }
-    if (
+    if (name === 'aria-current') {
+      isNavCurrent = true;
+    } else if (name === 'data-pitch-slot-id') {
+      isPitchMarker = true;
+    } else if (
       name === 'role' &&
       attr.value?.type === 'Literal' &&
-      typeof attr.value.value === 'string' &&
-      TOGGLE_OR_TAB_ROLES.has(attr.value.value)
+      typeof attr.value.value === 'string'
     ) {
-      return true;
+      if (attr.value.value === 'switch') {
+        isSwitch = true;
+      } else if (TOGGLE_TAB_RADIO_ROLES.has(attr.value.value)) {
+        isToggleTabOrRadio = true;
+      }
+    } else if (TOGGLE_TAB_RADIO_ATTRS.has(name)) {
+      isToggleTabOrRadio = true;
     }
+  }
+
+  return {
+    isSwitch,
+    isNavCurrent,
+    isPitchMarker,
+    isToggleTabOrRadio: isToggleTabOrRadio && !isSwitch,
+  };
+}
+
+function getPropertyKeyName(propNode) {
+  if (!propNode || propNode.computed) return null;
+  if (propNode.key?.type === 'Identifier') return propNode.key.name;
+  if (propNode.key?.type === 'Literal' && typeof propNode.key.value === 'string') {
+    return propNode.key.value;
+  }
+  return null;
+}
+
+function collectPropertyValues(node, propName, out, bindings, visited) {
+  if (!node || typeof node !== 'object') return false;
+  if (Array.isArray(node)) {
+    let matched = false;
+    for (const item of node) {
+      if (collectPropertyValues(item, propName, out, bindings, visited)) matched = true;
+    }
+    return matched;
+  }
+  if (node.type === 'Identifier' && bindings?.has(node.name) && !visited.has(node.name)) {
+    visited.add(node.name);
+    let matched = false;
+    for (const expr of bindings.get(node.name)) {
+      if (collectPropertyValues(expr, propName, out, bindings, visited)) matched = true;
+    }
+    return matched;
+  }
+  if (node.type === 'MemberExpression' && node.computed) {
+    return collectPropertyValues(node.object, propName, out, bindings, visited);
+  }
+  if (node.type === 'ObjectExpression') {
+    let matched = false;
+    for (const prop of node.properties ?? []) {
+      if (prop.type !== 'Property' && prop.type !== 'ObjectProperty') continue;
+      if (getPropertyKeyName(prop) === propName) {
+        collectStringSegments(prop.value, out, bindings, new Set(visited));
+        matched = true;
+      } else if (prop.value?.type === 'ObjectExpression') {
+        if (collectPropertyValues(prop.value, propName, out, bindings, visited)) {
+          matched = true;
+        }
+      }
+    }
+    return matched;
   }
   return false;
 }
 
+function collectButtonClassSegments(node, out, bindings, visited = new Set()) {
+  if (!node || typeof node !== 'object') return;
+  if (Array.isArray(node)) {
+    for (const item of node) collectButtonClassSegments(item, out, bindings, visited);
+    return;
+  }
+  if (
+    node.type === 'MemberExpression' &&
+    !node.computed &&
+    node.property?.type === 'Identifier' &&
+    bindings
+  ) {
+    const matched = collectPropertyValues(
+      node.object,
+      node.property.name,
+      out,
+      bindings,
+      new Set(visited),
+    );
+    if (matched) return;
+  }
+  if (node.type === 'Literal' && typeof node.value === 'string') {
+    out.push({ text: node.value, offset: node.start ?? 0 });
+    return;
+  }
+  if (node.type === 'TemplateElement') {
+    const text = node.value?.cooked ?? node.value?.raw ?? '';
+    out.push({ text, offset: node.start ?? 0 });
+    return;
+  }
+  if (
+    node.type === 'Identifier' &&
+    bindings &&
+    bindings.has(node.name) &&
+    !visited.has(node.name)
+  ) {
+    visited.add(node.name);
+    for (const expr of bindings.get(node.name)) {
+      collectButtonClassSegments(expr, out, bindings, visited);
+    }
+    return;
+  }
+  for (const key of Object.keys(node)) {
+    if (key === 'type' || key === 'start' || key === 'end' || key === 'loc') continue;
+    const value = node[key];
+    if (value && typeof value === 'object') {
+      collectButtonClassSegments(value, out, bindings, visited);
+    }
+  }
+}
+
 /**
- * Parses a single TSX file into an AST and rejects raw `<button>` elements
- * using non-canonical primary emerald styles (`bg-emerald-400`, `bg-emerald-700`,
- * or `bg-emerald-500` paired with `text-white`) outside `PrimaryButton.tsx`.
- * Toggle, tab, radio, switch, and active nav-item pills are exempt.
+ * Parses a single TSX file into an AST and enforces R539/R647 button hierarchy rules:
+ * 1. Rejects solid emerald fills (`bg-emerald-400|500|600|700`) on toggle, tab, and
+ *    radio `<button>` elements so solid emerald stays reserved for primary CTAs.
+ * 2. Rejects raw `<button>` elements using non-canonical primary emerald styles
+ *    (`bg-emerald-400`, `bg-emerald-600`, `bg-emerald-700`, or `bg-emerald-500`
+ *    paired with `text-white`) outside `PrimaryButton.tsx`.
+ * 3. Rejects raw solid `bg-rose-*`, `bg-sky-*`, and `bg-amber-*` action `<button>`
+ *    elements outside `PrimaryButton.tsx`.
+ * Toggle switches (`role="switch"`), active nav items (`aria-current`), and pitch
+ * markers (`data-pitch-slot-id`) remain exempt.
  */
 export function scanPrimaryButtons(relPath, sourceText) {
   const normalizedRel = relPath.replace(/\\/g, '/');
@@ -86,7 +214,11 @@ export function scanPrimaryButtons(relPath, sourceText) {
     if (node.type !== 'JSXOpeningElement') return;
     const tagName = node.name?.type === 'JSXIdentifier' ? node.name.name : '';
     if (tagName !== 'button') return;
-    if (isToggleOrTabButton(node)) return;
+
+    const classification = getButtonClassification(node);
+    if (classification.isSwitch || classification.isNavCurrent || classification.isPitchMarker) {
+      return;
+    }
 
     const classAttr = (node.attributes ?? []).find(
       (attr) =>
@@ -97,13 +229,28 @@ export function scanPrimaryButtons(relPath, sourceText) {
     if (!classAttr || !classAttr.value) return;
 
     const segments = [];
-    collectStringSegments(classAttr.value, segments, localBindings, new Set());
+    collectButtonClassSegments(classAttr.value, segments, localBindings, new Set());
     const combined = segments.map((segment) => segment.text).join(' ');
     const lineNo = getLineNumber(lineStarts, node.start ?? 0);
+
+    if (classification.isToggleTabOrRadio) {
+      const solidEmeraldMatch = combined.match(SOLID_EMERALD_RX);
+      if (solidEmeraldMatch) {
+        violations.push(
+          `${normalizedRel}:${lineNo}: toggle/tab/radio <button> uses solid emerald (${solidEmeraldMatch[0].trim()}); use translucent bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300 instead`,
+        );
+      }
+      return;
+    }
 
     if (BG_EMERALD_400_RX.test(combined)) {
       violations.push(
         `${normalizedRel}:${lineNo}: raw <button> uses bg-emerald-400; use <PrimaryButton> instead`,
+      );
+    }
+    if (BG_EMERALD_600_RX.test(combined)) {
+      violations.push(
+        `${normalizedRel}:${lineNo}: raw <button> uses bg-emerald-600; use <PrimaryButton> instead`,
       );
     }
     if (BG_EMERALD_700_RX.test(combined)) {
@@ -118,6 +265,15 @@ export function scanPrimaryButtons(relPath, sourceText) {
     ) {
       violations.push(
         `${normalizedRel}:${lineNo}: raw <button> uses bg-emerald-500 with text-white; use <PrimaryButton> instead`,
+      );
+    }
+
+    const semanticMatch = combined.match(SOLID_SEMANTIC_ACTION_RX);
+    if (semanticMatch) {
+      const hue = semanticMatch[1];
+      const variant = SEMANTIC_VARIANT_BY_HUE[hue];
+      violations.push(
+        `${normalizedRel}:${lineNo}: raw <button> uses solid ${semanticMatch[0].trim()}; use <ActionButton variant="${variant}"> (or <PrimaryButton variant="${variant}">) instead`,
       );
     }
   });

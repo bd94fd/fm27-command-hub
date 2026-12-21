@@ -8,6 +8,7 @@ import { AlertTriangle, Download, Loader2, ShieldCheck, Trash2 } from 'lucide-re
 import { useModalDialog } from '../hooks/useModalDialog';
 import { trapTabKey } from '../utils/focusTrap';
 import { SectionHeading } from './ui/SectionHeading';
+import { ActionButton } from './ui/PrimaryButton';
 
 export interface ClearSavedDataModalProps {
   clubName: string;
@@ -197,12 +198,12 @@ export const ClearSavedDataModal: React.FC<ClearSavedDataModalProps> = ({
               Cancel
             </button>
 
-            <button
-              type="button"
+            <ActionButton
+              variant="danger"
               onClick={onConfirm}
               disabled={isClearing}
               aria-busy={isClearing || undefined}
-              className="inline-flex min-h-11 max-w-full flex-1 sm:flex-initial items-center justify-center gap-2 rounded-lg border border-rose-500/60 bg-rose-600 px-4 py-2 text-center text-xs font-semibold text-white hover:bg-rose-500 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+              className="min-h-11 max-w-full flex-1 sm:flex-initial gap-2 border border-rose-500/60 text-center"
             >
               {isClearing ? (
                 <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
@@ -210,7 +211,7 @@ export const ClearSavedDataModal: React.FC<ClearSavedDataModalProps> = ({
                 <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               )}
               <span>{isClearing ? 'Clearing…' : 'Clear Saved Data'}</span>
-            </button>
+            </ActionButton>
           </div>
         </div>
       </div>

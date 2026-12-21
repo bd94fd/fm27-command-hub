@@ -12,7 +12,7 @@ import { ToggleButton } from './ToggleButton';
 import { VERIFIED_FM27_PATCH_LABEL } from '../data/fm27GuidanceRegistry';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
-import { PrimaryButton } from './ui/PrimaryButton';
+import { ActionButton, PrimaryButton } from './ui/PrimaryButton';
 import { ArmedConfirmButton } from './ui/ArmedConfirmButton';
 import {
   AlertTriangle,
@@ -1492,7 +1492,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                     }}
                     className={`min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-md border text-xs transition cursor-pointer whitespace-nowrap ${
                       isActive
-                        ? 'bg-emerald-700 text-white border-emerald-700 dark:bg-emerald-500 dark:text-slate-950 dark:border-emerald-500 font-semibold'
+                        ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300 font-semibold'
                         : 'bg-slate-100 dark:bg-slate-800/70 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white font-medium'
                     }`}
                   >
@@ -1575,10 +1575,10 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                       setPitchLens('roles');
                     }
                   }}
-                  className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[28px] desktop-shell:min-w-0 px-2 rounded-md text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+                  className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[28px] desktop-shell:min-w-0 px-2 rounded-md border text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
                     active
-                      ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                      : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                   }`}
                 >
                   {phase.label}
@@ -1632,7 +1632,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                     onClick={() => setShowOpponentOverlay((prev) => !prev)}
                     className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[28px] desktop-shell:min-w-0 px-2 rounded-md border text-xs font-semibold transition cursor-pointer ${
                       showOpponentOverlay
-                        ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950 border-emerald-500'
+                        ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
                         : 'bg-slate-800 text-slate-300 border-slate-700 hover:text-white'
                     }`}
                   >
@@ -1714,7 +1714,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             controlsId={fitRetrainingDrawerId}
             className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 rounded-md border px-3 text-xs font-semibold transition cursor-pointer whitespace-nowrap shrink-0 ${
               showFitRetrainingDrawer
-                ? 'bg-emerald-700 text-white border-emerald-700 dark:bg-emerald-500 dark:text-slate-950 dark:border-emerald-500'
+                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
                 : 'border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 text-slate-800 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
@@ -1804,7 +1804,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                       }}
                       className={`min-h-[44px] px-3 py-1 rounded-md border text-xs transition cursor-pointer whitespace-nowrap ${
                         isActive
-                          ? 'bg-emerald-700 text-white border-emerald-700 dark:bg-emerald-500 dark:text-slate-950 dark:border-emerald-500 font-semibold'
+                          ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300 font-semibold'
                           : 'bg-slate-100 dark:bg-slate-800/70 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-medium'
                       }`}
                     >
@@ -1864,10 +1864,10 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                 <ToggleButton
                   pressed={effectiveLineupMode === 'save'}
                   onClick={() => setLineupMode('save')}
-                  className={`min-h-[44px] desktop-shell:min-h-[34px] px-3 py-1 rounded-md text-xs font-semibold transition cursor-pointer ${
+                  className={`min-h-[44px] desktop-shell:min-h-[34px] px-3 py-1 rounded-md border text-xs font-semibold transition cursor-pointer ${
                     effectiveLineupMode === 'save'
-                      ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                      : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                   }`}
                 >
                   Last Match XI
@@ -1876,10 +1876,10 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                 <ToggleButton
                   pressed={effectiveLineupMode === 'custom'}
                   onClick={() => setLineupMode('custom')}
-                  className={`min-h-[44px] desktop-shell:min-h-[34px] px-3 py-1 rounded-md text-xs font-semibold transition cursor-pointer ${
+                  className={`min-h-[44px] desktop-shell:min-h-[34px] px-3 py-1 rounded-md border text-xs font-semibold transition cursor-pointer ${
                     effectiveLineupMode === 'custom'
-                      ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                      : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                   }`}
                 >
                   Custom XI
@@ -1888,10 +1888,10 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
               <ToggleButton
                 pressed={effectiveLineupMode === 'best'}
                 onClick={handlePreviewBestXi}
-                className={`inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[34px] px-3 py-1 rounded-md text-xs font-semibold transition cursor-pointer ${
+                className={`inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[34px] px-3 py-1 rounded-md border text-xs font-semibold transition cursor-pointer ${
                   effectiveLineupMode === 'best'
-                    ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                    : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
                 <RefreshCw className="w-3 h-3" />
@@ -1954,17 +1954,18 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
               </label>
               {isSandboxExitArmed && (
                 <>
-                  <button
+                  <ActionButton
                     ref={sandboxExitConfirmRef}
-                    type="button"
+                    variant="danger"
+                    size="sm"
                     onClick={() => {
                       completeSandboxExit();
                       onChangeApplyToAnalystOnly(false);
                     }}
-                    className="inline-flex items-center justify-center min-h-[44px] desktop-shell:min-h-[34px] rounded-lg border border-rose-500/60 bg-rose-600 hover:bg-rose-500 px-3 py-1 text-xs font-semibold text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+                    className="desktop-shell:min-h-[34px] border border-rose-500/60 py-1"
                   >
                     Discard &amp; Exit
-                  </button>
+                  </ActionButton>
                   <button
                     type="button"
                     onClick={() => cancelSandboxExit()}
@@ -2319,10 +2320,10 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                     tabIndex={active ? 0 : -1}
                     onClick={() => setPitchLens(lens.id)}
                     onKeyDown={(e) => handlePitchLensKeyDown(e, index)}
-                    className={`min-h-[44px] desktop-shell:min-h-[30px] px-3 py-1 rounded-lg text-xs font-semibold transition cursor-pointer text-center whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
+                    className={`min-h-[44px] desktop-shell:min-h-[30px] px-3 py-1 rounded-lg border text-xs font-semibold transition cursor-pointer text-center whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
                       active
-                        ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                        ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                        : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                     }`}
                   >
                     {lens.label}

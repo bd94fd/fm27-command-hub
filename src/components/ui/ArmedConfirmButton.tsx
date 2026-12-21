@@ -9,6 +9,7 @@ import {
   useArmedConfirm,
   type UseArmedConfirmOptions,
 } from '../../hooks/useArmedConfirm';
+import { ActionButton } from './PrimaryButton';
 
 export interface ArmedConfirmButtonProps extends UseArmedConfirmOptions {
   /** Label shown on the initial trigger button. */
@@ -41,8 +42,6 @@ const BTN_BASE =
   'inline-flex items-center justify-center rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2';
 
 const DEFAULT_TRIGGER_CLASSES = `${BTN_BASE} gap-1.5 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/70 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 focus-visible:ring-amber-500 disabled:opacity-45 disabled:cursor-not-allowed`;
-
-const DEFAULT_CONFIRM_CLASSES = `${BTN_BASE} gap-1.5 border-rose-500/60 bg-rose-600 hover:bg-rose-500 text-white focus-visible:ring-rose-400`;
 
 const DEFAULT_CANCEL_CLASSES = `${BTN_BASE} border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 focus-visible:ring-slate-400`;
 
@@ -110,14 +109,26 @@ export function ArmedConfirmButton({
     <span className="inline-flex flex-wrap items-center gap-1.5" data-testid={dataTestId}>
       {armed ? (
         <>
-          <button
-            ref={confirmRef}
-            type="button"
-            onClick={() => confirm(onConfirm)}
-            className={`${heightClasses} ${confirmClassName ?? DEFAULT_CONFIRM_CLASSES}`.trim()}
-          >
-            {confirmLabel}
-          </button>
+          {confirmClassName ? (
+            <button
+              ref={confirmRef}
+              type="button"
+              onClick={() => confirm(onConfirm)}
+              className={`${heightClasses} ${confirmClassName}`.trim()}
+            >
+              {confirmLabel}
+            </button>
+          ) : (
+            <ActionButton
+              ref={confirmRef}
+              variant="danger"
+              size="sm"
+              onClick={() => confirm(onConfirm)}
+              className={`border border-rose-500/60 ${heightClasses}`.trim()}
+            >
+              {confirmLabel}
+            </ActionButton>
+          )}
           <button
             type="button"
             onClick={() => cancel()}

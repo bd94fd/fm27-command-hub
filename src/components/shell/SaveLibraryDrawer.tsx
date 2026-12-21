@@ -14,7 +14,7 @@ import type { SaveLibraryEntry } from '../../services/saveCache';
 import { MISSING_VALUE } from '../../utils/formatting';
 import { useModalDialog } from '../../hooks/useModalDialog';
 import { trapTabKey } from '../../utils/focusTrap';
-import { PrimaryButton } from '../ui/PrimaryButton';
+import { ActionButton, PrimaryButton } from '../ui/PrimaryButton';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
 
@@ -300,17 +300,17 @@ export const SaveLibraryDrawer: React.FC<SaveLibraryDrawerProps> = ({
                         >
                           Cancel
                         </button>
-                        <button
-                          type="button"
+                        <ActionButton
+                          variant="danger"
+                          size="sm"
                           onClick={() => {
                             setConfirmDeleteKey(null);
                             onDeleteSave(entry);
                           }}
                           disabled={isAnyBusy || isDemoMode}
-                          className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
                         >
                           {isRowBusy ? 'Removing…' : 'Confirm Remove?'}
-                        </button>
+                        </ActionButton>
                       </div>
                     ) : (
                       <>

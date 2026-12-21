@@ -20,6 +20,7 @@ import type { FmSaveProgressStage } from '../services/fmSaveReader';
 import { isMobileUserAgent } from '../utils/decodeTarget';
 import { PLAYER_COPY, resolveSaveImportStageCopy } from '../utils/playerCopyCatalog';
 import { formatBytesMb, formatEtaSeconds, formatTransferSpeed } from '../utils/uploadMetrics';
+import { ActionButton } from './ui/PrimaryButton';
 import { StatusBadge } from './ui/StatusBadge';
 
 interface FmUploadProgressCardProps {
@@ -231,14 +232,10 @@ const FmUploadProgressCardInner: React.FC<FmUploadProgressCardProps> = ({
       <div className="flex flex-wrap items-center gap-2 pt-0.5">
         {showPauseControl &&
           (isPaused ? (
-            <button
-              type="button"
-              onClick={onResume}
-              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 py-2 text-xs font-bold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-lg transition cursor-pointer"
-            >
+            <ActionButton variant="warning" size="sm" onClick={onResume}>
               <Play className="w-3.5 h-3.5" />
               <span>Resume Upload</span>
-            </button>
+            </ActionButton>
           ) : (
             <button
               type="button"

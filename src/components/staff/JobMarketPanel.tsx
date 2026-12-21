@@ -29,7 +29,7 @@ import {
   type JobMarketSortKey,
 } from '../../utils/jobMarketAdvisor';
 import { DataTable, type DataTableColumn } from '../DataTable';
-import { PrimaryButton } from '../ui/PrimaryButton';
+import { ActionButton, PrimaryButton } from '../ui/PrimaryButton';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
 
@@ -316,16 +316,16 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
             ))}
           </select>
           {onAskAnalyst && (
-            <button
-              type="button"
+            <ActionButton
+              variant="info"
+              size="sm"
               onClick={() =>
                 onAskAnalyst(buildJobMarketAnalystPrompt(null, rows, currentClub, currencySymbol))
               }
-              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg bg-sky-700 hover:bg-sky-800 px-3 py-1 text-xs font-semibold text-white transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
             >
               <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>Ask Analyst</span>
-            </button>
+            </ActionButton>
           )}
         </div>
       </section>
@@ -540,18 +540,18 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
             </div>
 
             {onAskAnalyst && (
-              <button
-                type="button"
+              <ActionButton
+                variant="info"
                 onClick={() =>
                   onAskAnalyst(
                     buildJobMarketAnalystPrompt(selectedJob, rows, currentClub, currencySymbol),
                   )
                 }
-                className="w-full min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-2 rounded-lg bg-sky-700 hover:bg-sky-800 px-4 py-2 text-xs font-semibold text-white transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+                className="w-full gap-2"
               >
                 <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>Ask Analyst About {selectedJob.club}</span>
-              </button>
+              </ActionButton>
             )}
           </aside>
         )}

@@ -447,10 +447,10 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
                         type="button"
                         aria-pressed={!includeYouthInAudit}
                         onClick={() => setIncludeYouthInAudit(false)}
-                        className={`min-h-[44px] desktop-shell:min-h-[32px] px-2 py-1 rounded-md type-meta font-semibold transition cursor-pointer whitespace-nowrap ${
+                        className={`min-h-[44px] desktop-shell:min-h-[32px] px-2 py-1 rounded-md border type-meta font-semibold transition cursor-pointer whitespace-nowrap ${
                           !includeYouthInAudit
-                            ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
-                            : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                            ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                            : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                         }`}
                       >
                         First Team ({firstTeamPlayers.length})
@@ -459,10 +459,10 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
                         type="button"
                         aria-pressed={includeYouthInAudit}
                         onClick={() => setIncludeYouthInAudit(true)}
-                        className={`min-h-[44px] desktop-shell:min-h-[32px] px-2 py-1 rounded-md type-meta font-semibold transition cursor-pointer whitespace-nowrap ${
+                        className={`min-h-[44px] desktop-shell:min-h-[32px] px-2 py-1 rounded-md border type-meta font-semibold transition cursor-pointer whitespace-nowrap ${
                           includeYouthInAudit
-                            ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
-                            : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                            ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                            : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                         }`}
                       >
                         All Squad ({players.length})

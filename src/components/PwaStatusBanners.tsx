@@ -13,10 +13,8 @@ import type { SaveRevisionConflictReason } from '../services/fmStorage';
 import type { PartialRecoveryPreview } from '../hooks/useFmSaveImport';
 import { formatCheckpointStageLabel } from '../utils/checkpointStageLabel';
 import { StatusBanner } from './StatusBanner';
-import { PrimaryButton } from './ui/PrimaryButton';
+import { ActionButton, PrimaryButton } from './ui/PrimaryButton';
 
-const AMBER_PRIMARY_BTN_CLS =
-  'px-3 py-1.5 min-h-[44px] desktop-shell:min-h-[36px] rounded-lg bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-slate-950 text-xs font-semibold transition-colors shadow-sm cursor-pointer whitespace-nowrap';
 const AMBER_SECONDARY_BTN_CLS =
   'px-3 py-1.5 min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-amber-600/40 dark:border-amber-400/40 bg-white/80 dark:bg-slate-900/70 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-amber-950 dark:text-amber-100 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap';
 const ICON_DISMISS_BTN_CLS =
@@ -144,15 +142,16 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
               actions={
                 <>
                   {onRestorePartialRecovery && (
-                    <button
-                      type="button"
+                    <ActionButton
+                      variant="warning"
+                      size="sm"
                       onClick={onRestorePartialRecovery}
-                      className={AMBER_PRIMARY_BTN_CLS}
+                      className="shadow-sm whitespace-nowrap"
                     >
                       {recoveryPreview.previousClubName
                         ? `Restore ${recoveryPreview.previousClubName}`
                         : 'Discard Partial'}
-                    </button>
+                    </ActionButton>
                   )}
                   {onRetryPartialRecovery && (
                     <button
@@ -194,13 +193,14 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
               actions={
                 <>
                   {onLoadLatestTabState && (
-                    <button
-                      type="button"
+                    <ActionButton
+                      variant="warning"
+                      size="sm"
                       onClick={onLoadLatestTabState}
-                      className={AMBER_PRIMARY_BTN_CLS}
+                      className="shadow-sm whitespace-nowrap"
                     >
                       Load Latest
-                    </button>
+                    </ActionButton>
                   )}
                   {onKeepLocalTabState && (
                     <button
@@ -240,13 +240,14 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
               </div>
               <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
                 {onExportBackup && (
-                  <button
-                    type="button"
+                  <ActionButton
+                    variant="danger"
+                    size="sm"
                     onClick={onExportBackup}
-                    className="px-3 py-1.5 min-h-[44px] desktop-shell:min-h-[36px] rounded-lg bg-rose-600 hover:bg-rose-700 dark:bg-rose-500 dark:hover:bg-rose-400 text-white text-xs font-semibold transition-colors shadow-sm cursor-pointer whitespace-nowrap"
+                    className="shadow-sm whitespace-nowrap"
                   >
                     Export Backup
-                  </button>
+                  </ActionButton>
                 )}
                 {onDismissStorageWarning && (
                   <button
@@ -350,13 +351,14 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
 
             <div className="flex items-center gap-2 ml-auto shrink-0">
               {canPromptInstall && (
-                <button
-                  type="button"
+                <ActionButton
+                  variant="info"
+                  size="sm"
                   onClick={onPromptInstall}
-                  className="px-3 py-1.5 min-h-[44px] desktop-shell:min-h-[36px] rounded-lg bg-sky-600 dark:bg-sky-500 hover:bg-sky-500 dark:hover:bg-sky-400 text-white dark:text-slate-950 font-bold text-xs transition cursor-pointer whitespace-nowrap"
+                  className="whitespace-nowrap"
                 >
                   Install
-                </button>
+                </ActionButton>
               )}
               <button
                 type="button"
