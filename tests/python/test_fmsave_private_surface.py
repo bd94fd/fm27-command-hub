@@ -1225,6 +1225,44 @@ class TestFmsavePrivateSurface(unittest.TestCase):
         )
         self.assertEqual(lt_res, (None, None, None))
 
+        # 17. extract_agreed_incoming_deals_fast (zero fallbacks on real-shaped _context)
+        deals_res = adapter.extract_agreed_incoming_deals_fast(
+            fake_save, 50, info.game_date, record_fallback=_rec_fb
+        )
+        self.assertEqual(deals_res, [])
+
+        # 18. extract_division_fixtures_fast with @property info & slot _context
+        class _RealShapedFixtureSave:
+            __slots__ = ("_context", "_info")
+
+            def __init__(self, ctx_obj: Any, info_obj: Any) -> None:
+                self._context = ctx_obj
+                self._info = info_obj
+
+            @property
+            def info(self) -> Any:
+                return self._info
+
+            def _scored_fixtures(self, fixtures_tuple: Any, *_a: Any, **_kw: Any):
+                return fixtures_tuple, {}
+
+        state["span_kept_fixtures"] = [
+            types.SimpleNamespace(
+                home_team_id=9999,
+                away_team_id=9998,
+                stage_id=None,
+                span_offset=0,
+            )
+        ]
+        div_fix_res = adapter.extract_division_fixtures_fast(
+            _RealShapedFixtureSave(fake_ctx, info),
+            state,
+            11,
+            {50, 51},
+            record_fallback=_rec_fb,
+        )
+        self.assertEqual(div_fix_res, [])
+
         self.assertEqual(
             fallbacks,
             [],

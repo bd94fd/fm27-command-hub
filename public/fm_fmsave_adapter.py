@@ -667,6 +667,181 @@ def extract_agreed_incoming_deals(
     return [item[1] for item in deals_with_dates]
 
 
+def extract_agreed_incoming_deals_fast(
+    save: Any,
+    club_uid: int | None,
+    game_date: date | None,
+    *,
+    club_names: dict[int, str] | None = None,
+    budget_sec: float = 2.0,
+    started_at: float | None = None,
+    monotonic_fn: Callable[[], float] = time.monotonic,
+    on_game_db_open: Callable[[], None] | None = None,
+    record_fallback: Callable[[str, Exception], None] = _noop_fallback,
+) -> list[dict[str, Any]] | None:
+    """Targeted fast extractor for agreed incoming deals via `contract_layout.tag` scan.
+
+    Avoids calling `save.players()` (which eagerly decodes all 60k-250k world players)
+    by scanning `GAME_DB_SECTION` for contract chain tags referencing `club_uid`'s team IDs,
+    resolving candidate player positions via `ctx.player_records()`, skipping players
+    already at the managed club, and decoding only matching candidates within `budget_sec`.
+    """
+    ctx = getattr(save, "_context", None)
+    if ctx is None or club_uid is None:
+        return None
+    t0 = started_at if started_at is not None else monotonic_fn()
+    if budget_sec <= 0 or (monotonic_fn() - t0) >= budget_sec:
+        return []
+    try:
+        from fmsave._layouts import ContractLayout, PersonBlockLayout, find_layout
+        from fmsave._save import GAME_DB_SECTION
+        from fmsave.readers.player_scan import window_end
+        from fmsave.readers.players import build_player_decoder
+
+        save_info = getattr(save, "info", None) or ctx.info
+        clock = save_info.game_date
+        if clock is None:
+            return []
+        resolved_game_date = game_date if game_date is not None else clock
+        game_db_schema = save_info.section_schemas.get(GAME_DB_SECTION)
+        with ctx.section(GAME_DB_SECTION) as game_db:
+            if callable(on_game_db_open):
+                on_game_db_open()
+            if (monotonic_fn() - t0) >= budget_sec:
+                return []
+            ci = ctx.club_index()
+            club_team_ids: set[int] = set()
+            for tid, entry in ci.team_to_club.items():
+                if entry and entry[0] == club_uid:
+                    club_team_ids.add(tid)
+            if not club_team_ids:
+                return []
+
+            pr = ctx.player_records()
+            offsets = pr.record_offsets
+            if not offsets:
+                return []
+            ambiguous = pr.ambiguous_positions
+            layout = pr.layout
+            team_off = layout.team_id_offset
+
+            contract_layout = find_layout(
+                ContractLayout, GAME_DB_SECTION, game_db_schema, save_info.build
+            ).layout
+            tag_bytes = getattr(contract_layout, "tag", b"")
+            c_sel_off = getattr(contract_layout, "selector_offset", None)
+            c_tid_off = getattr(contract_layout, "team_id_offset", None)
+            if c_tid_off is None and isinstance(c_sel_off, int):
+                c_tid_off = c_sel_off + 4
+            if (
+                not isinstance(tag_bytes, (bytes, bytearray))
+                or len(tag_bytes) == 0
+                or not isinstance(c_sel_off, int)
+                or not isinstance(c_tid_off, int)
+            ):
+                return []
+
+            db_len = len(game_db)
+            tag = bytes(tag_bytes)
+            tag_len = len(tag)
+            u32_unpack = struct.Struct("<I").unpack_from
+            c_win_start = int(getattr(contract_layout, "chain_window_start_offset", -30))
+            player_scan_start = max(0, offsets[0] + c_win_start)
+            player_scan_end = window_end(pr, len(offsets) - 1, db_len)
+            if player_scan_start >= player_scan_end:
+                return []
+
+            existing_pindex_map = getattr(pr, "position_by_pindex", None)
+            if is_mapping(existing_pindex_map):
+                pindex_to_pos = existing_pindex_map
+            else:
+                pindex_to_pos = _resolve_pindex_to_pos(pr, ambiguous)
+
+            if c_tid_off >= tag_len:
+                tid_gap = c_tid_off - tag_len
+                tid_alt = b"|".join(
+                    re.escape(struct.pack("<I", tid)) for tid in sorted(club_team_ids)
+                )
+                gap_pat = (b".{%d}" % tid_gap) if tid_gap else b""
+                scan_pat = re.compile(
+                    re.escape(tag) + b"(?=" + gap_pat + b"(?:" + tid_alt + b"))",
+                    re.DOTALL,
+                )
+                check_tid = False
+            else:
+                scan_pat = re.compile(re.escape(tag))
+                check_tid = True
+
+            max_off = max(c_sel_off, c_tid_off) + 4
+            candidate_positions: list[int] = []
+            seen_pos: set[int] = set()
+            hits = 0
+            for m in scan_pat.finditer(game_db, player_scan_start, player_scan_end):
+                if (hits & 63) == 0 and (monotonic_fn() - t0) >= budget_sec:
+                    break
+                hits += 1
+                tag_offset = m.start()
+                if tag_offset + max_off > db_len or tag_offset + min(c_sel_off, c_tid_off) < 0:
+                    continue
+                if check_tid and u32_unpack(game_db, tag_offset + c_tid_off)[0] not in club_team_ids:
+                    continue
+                sel = u32_unpack(game_db, tag_offset + c_sel_off)[0]
+                if sel == 0:
+                    continue
+                pos = pindex_to_pos.get(sel - 1)
+                if pos is None or pos in ambiguous or pos in seen_pos:
+                    continue
+                off = offsets[pos]
+                if (
+                    off + team_off + 4 <= db_len
+                    and u32_unpack(game_db, off + team_off)[0] in club_team_ids
+                ):
+                    continue
+                seen_pos.add(pos)
+                candidate_positions.append(pos)
+
+            if not candidate_positions or (monotonic_fn() - t0) >= budget_sec:
+                return []
+
+            person_layout = find_layout(
+                PersonBlockLayout, GAME_DB_SECTION, game_db_schema, save_info.build
+            ).layout
+            np = ctx.name_pools()
+            decoder = build_player_decoder(
+                layout, ci, np, clock, person_layout, contract_layout, save_info.file_name
+            )
+            last_pos = len(offsets) - 1
+            candidates: list[Any] = []
+            for pos in candidate_positions:
+                if (monotonic_fn() - t0) >= budget_sec:
+                    break
+                off = offsets[pos]
+                p_obj, _ = decoder.decode(
+                    game_db,
+                    off,
+                    window_end(pr, pos, db_len),
+                    is_last_record=(pos == last_pos),
+                    next_record_ambiguous=(pos + 1) in ambiguous,
+                    suspension_entries=(),
+                )
+                candidates.append(p_obj)
+
+        if not candidates:
+            return []
+        remaining_budget = max(0.05, budget_sec - (monotonic_fn() - t0))
+        return extract_agreed_incoming_deals(
+            candidates,
+            club_uid,
+            resolved_game_date,
+            club_names=club_names,
+            budget_sec=remaining_budget,
+            record_fallback=record_fallback,
+        )
+    except Exception as exc:
+        record_fallback("agreed_incoming_deals_fast", exc)
+        return None
+
+
 BENCHMARK_POS_GROUPS: tuple[str, ...] = ("GK", "DEF", "MID", "FWD")
 BENCHMARK_ATTR_FIELDS: tuple[str, ...] = (
     "pace",
@@ -4557,6 +4732,9 @@ def extract_division_fixtures_fast(
     kept_fixtures = state.get("span_kept_fixtures")
     if save is None or not kept_fixtures or not division_club_uids:
         return None
+    ctx = getattr(save, "_context", None)
+    if ctx is None:
+        return None
     try:
         from datetime import date, time as dt_time
         from fmsave._frozen import FrozenMapping
@@ -4569,8 +4747,7 @@ def extract_division_fixtures_fast(
 
         date_words = struct.Struct("<HH")
 
-        save_info = save.info()
-        ctx = save._context()
+        save_info = getattr(save, "info", None) or ctx.info
         club_index = ctx.club_index()
         stage_index = state.get("prefetched_stage_index") or ctx.stage_index()
         competition_index = state.get("prefetched_competition_index") or ctx.competition_index()
@@ -4948,10 +5125,12 @@ def normalize_staff_candidate(s_obj: Any) -> dict[str, Any]:
 
     if employment == "free_agent" and not club_uids:
         is_free_agent = True
-    elif employment == "employed":
+    elif employment in ("employed", "unknown"):
         is_free_agent = False
-    else:
+    elif not employment:
         is_free_agent = resolved_cuid is None or resolved_cuid <= 0
+    else:
+        is_free_agent = False
 
     raw_club_name = (
         getattr(primary_appt, "club_name", None)
@@ -5073,6 +5252,8 @@ def extract_staff_market_scan_fast(
             if s_uid and s_uid in seen_uids:
                 continue
             norm = normalize_staff_candidate(s_obj)
+            if norm["employment"] == "unknown":
+                continue
             if club_uid is not None and (
                 norm["club_uid"] == club_uid or club_uid in norm["club_uids"]
             ):

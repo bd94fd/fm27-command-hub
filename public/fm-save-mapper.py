@@ -53,7 +53,7 @@ try:
 except (ImportError, AttributeError):
     _fmsave_adapter = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=91"
+MAPPER_CACHE_BUSTER = "?v=92"
 NEXT_OPPONENT_SCOUT_BUDGET_SEC = 2.5
 JOB_MARKET_BUDGET_SEC = 5.0
 STAFF_MARKET_SCAN_BUDGET_SEC = 4.0 if sys.platform != "emscripten" else 3.0
@@ -3142,24 +3142,41 @@ def _compute_division_benchmarks(
         )
 
     if _fmsave_adapter is not None and club_uid is not None and save is not None:
-        players_fn = getattr(save, "players", None)
-        if callable(players_fn):
-            try:
-                all_players_stream = players_fn()
-            except Exception as exc:
-                _record_fast_fallback("agreed_incoming_deals", exc)
-                all_players_stream = None
-            if all_players_stream is not None:
-                decoded_deals = _fmsave_adapter.extract_agreed_incoming_deals(
-                    all_players_stream,
-                    club_uid,
-                    _STATE.get("game_date"),
-                    club_names=club_names_map,
-                    budget_sec=AGREED_DEALS_BUDGET_SEC,
-                    record_fallback=_record_fast_fallback,
-                )
-                if decoded_deals:
-                    _STATE["agreed_deals"] = decoded_deals
+        has_context = getattr(save, "_context", None) is not None
+        fast_deals_fn = getattr(_fmsave_adapter, "extract_agreed_incoming_deals_fast", None)
+        decoded_deals: list[dict[str, Any]] | None = None
+        if has_context and callable(fast_deals_fn):
+            def _mark_deals_game_db_opened() -> None:
+                _STATE["_agreed_deals_opened_game_db"] = True
+
+            decoded_deals = fast_deals_fn(
+                save,
+                club_uid,
+                _STATE.get("game_date"),
+                club_names=club_names_map,
+                budget_sec=AGREED_DEALS_BUDGET_SEC,
+                on_game_db_open=_mark_deals_game_db_opened,
+                record_fallback=_record_fast_fallback,
+            )
+        elif not has_context:
+            players_fn = getattr(save, "players", None)
+            if callable(players_fn):
+                try:
+                    all_players_stream = players_fn()
+                except Exception as exc:
+                    _record_fast_fallback("agreed_incoming_deals", exc)
+                    all_players_stream = None
+                if all_players_stream is not None:
+                    decoded_deals = _fmsave_adapter.extract_agreed_incoming_deals(
+                        all_players_stream,
+                        club_uid,
+                        _STATE.get("game_date"),
+                        club_names=club_names_map,
+                        budget_sec=AGREED_DEALS_BUDGET_SEC,
+                        record_fallback=_record_fast_fallback,
+                    )
+        if decoded_deals:
+            _STATE["agreed_deals"] = decoded_deals
 
     by_group: dict[str, Any] = {}
     for grp in ("GK", "DEF", "MID", "FWD"):
@@ -3784,8 +3801,12 @@ def step_players() -> str:
                     goalkeeper=gk_position in (getattr(rlo, "natural_positions", None) or ()),
                 )
                 squad_season_players_by_uid[lo_uid] = sp_lo
-                if isinstance(raw_selectors, dict) and lo_uid in raw_selectors:
+                if _is_mapping(raw_selectors) and lo_uid in raw_selectors:
                     squad_history_selectors[lo_uid] = raw_selectors[lo_uid]
+                elif raw_selectors is not None and callable(getattr(raw_selectors, "get", None)):
+                    sel_v = raw_selectors.get(lo_uid)
+                    if sel_v is not None:
+                        squad_history_selectors[lo_uid] = sel_v
                 pos_idx_lo = loans_out_pos_map.get(lo_uid)
                 if pos_idx_lo is None and pos_by_uid is not None and lo_uid in pos_by_uid:
                     pos_idx_lo = pos_by_uid[lo_uid]
@@ -10027,6 +10048,7 @@ def step_league_table() -> str:
                 or "Domestic Division"
             )
             if isinstance(compact_benchmarks, dict):
+                _STATE["_agreed_deals_opened_game_db"] = False
                 _STATE["division_benchmarks"] = _compute_division_benchmarks(
                     save,
                     club_uid,
@@ -10035,6 +10057,8 @@ def step_league_table() -> str:
                     _STATE.get("import_scope", "managed_club_only"),
                     compact_index=compact_benchmarks,
                 )
+                if _STATE.pop("_agreed_deals_opened_game_db", False):
+                    evicted_player_phase = True
             else:
                 _STATE["division_benchmarks"] = _compute_division_benchmarks(
                     save,

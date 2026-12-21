@@ -1988,6 +1988,155 @@ class DomesticLeagueTableAndClubScopedStatsTests(unittest.TestCase):
         finally:
             mapper.step_close()
 
+    def test_step_players_loaned_out_history_selectors_support_frozen_mapping_and_zero(self) -> None:
+        from types import SimpleNamespace
+        from unittest import mock
+
+        try:
+            from fmsave._frozen import FrozenMapping
+        except ImportError:
+            from collections.abc import Mapping
+
+            class FrozenMapping(Mapping):  # type: ignore[no-redef]
+                def __init__(self, data: dict) -> None:
+                    self._data = dict(data)
+
+                def __getitem__(self, key):
+                    return self._data[key]
+
+                def __iter__(self):
+                    return iter(self._data)
+
+                def __len__(self):
+                    return len(self._data)
+
+        squad_player = SimpleNamespace(
+            uid=101,
+            name="Squad Midfielder",
+            club_uid=100,
+            team_club_uid=100,
+            team_id=1000,
+            club_name="My Club",
+            natural_positions=("MC",),
+            accomplished_positions=(),
+            age=24,
+            on_loan=False,
+            contract=SimpleNamespace(wage=1500, start=date(2026, 7, 1), end=date(2029, 6, 30), squad_status="FIRST_TEAM", clauses=(), chain=()),
+            attributes=SimpleNamespace(determination=14),
+            personality=None,
+        )
+        loanee_zero = SimpleNamespace(
+            uid=202,
+            name="Loanee Zero Selector",
+            club_uid=300,
+            team_club_uid=300,
+            team_id=3000,
+            club_name="Loan Partner FC",
+            natural_positions=("ST",),
+            accomplished_positions=(),
+            age=19,
+            on_loan=True,
+            loan_parent_club_name="My Club",
+            loan_parent_club_uid=100,
+            loan_start=date(2026, 8, 1),
+            loan_end=date(2027, 6, 30),
+            contract=SimpleNamespace(wage=600, start=date(2025, 7, 1), end=date(2028, 6, 30), squad_status="YOUNGSTER", clauses=(), chain=()),
+            attributes=SimpleNamespace(determination=15),
+            personality=None,
+        )
+        loanee_nonzero = SimpleNamespace(
+            uid=203,
+            name="Loanee Nonzero Selector",
+            club_uid=301,
+            team_club_uid=301,
+            team_id=3001,
+            club_name="Second Loan FC",
+            natural_positions=("DC",),
+            accomplished_positions=(),
+            age=20,
+            on_loan=True,
+            loan_parent_club_name="My Club",
+            loan_parent_club_uid=100,
+            loan_start=date(2026, 8, 1),
+            loan_end=date(2027, 6, 30),
+            contract=SimpleNamespace(wage=700, start=date(2025, 7, 1), end=date(2028, 6, 30), squad_status="YOUNGSTER", clauses=(), chain=()),
+            attributes=SimpleNamespace(determination=14),
+            personality=None,
+        )
+
+        # 1. FrozenMapping cache (as returned by fmsave==0.21.0 HISTORY_SELECTORS_CACHE_KEY)
+        frozen_selectors = FrozenMapping({101: 7, 202: 0, 203: 42})
+
+        class _GetOnlyCache:
+            def __init__(self, data: dict) -> None:
+                self._data = data
+
+            def get(self, key, default=None):
+                return self._data.get(key, default)
+
+        for label, selectors_obj, expected in (
+            ("FrozenMapping", frozen_selectors, {101: 7, 202: 0, 203: 42}),
+            ("GetOnly", _GetOnlyCache({101: 7, 202: 0, 203: 42}), {101: 7, 202: 0, 203: 42}),
+            ("None", None, {}),
+        ):
+            mapper.step_close()
+            fake_ctx = SimpleNamespace(
+                cached_value=lambda _key: None,
+                player_records=lambda: SimpleNamespace(
+                    position_by_uid={101: 0, 202: 1, 203: 2},
+                    pindexes=(10, 20, 30),
+                    record_offsets=(100, 200, 300),
+                    ambiguous_positions=frozenset(),
+                ),
+            )
+            fake_save = SimpleNamespace(
+                _context=fake_ctx,
+                players=lambda: [squad_player],
+            )
+            mapper._STATE["save"] = fake_save
+            mapper._STATE["club_uid"] = 100
+            mapper._STATE["club_name"] = "My Club"
+            mapper._STATE["game_date"] = date(2027, 2, 1)
+            mapper._STATE["raw_loans_out"] = [loanee_zero, loanee_nonzero]
+            mapper._STATE["loans_out_pos_by_uid"] = {202: 1, 203: 2}
+            def _fake_extract_club_players(_save, _cid, state, **_kw):
+                state["raw_loans_out"] = [loanee_zero, loanee_nonzero]
+                state["loans_out_pos_by_uid"] = {202: 1, 203: 2}
+                return [squad_player]
+
+            stub_mods: dict[str, object] = {}
+            try:
+                import fmsave.readers.season_stats  # noqa: F401
+            except ImportError:
+                import types as _types
+
+                _ss_mod = _types.ModuleType("fmsave.readers.season_stats")
+                _ss_mod.SeasonPlayer = SimpleNamespace  # type: ignore[attr-defined]
+                stub_mods["fmsave.readers.season_stats"] = _ss_mod
+
+            try:
+                with (
+                    mock.patch.dict(sys.modules, stub_mods),
+                    mock.patch.object(
+                        mapper._fmsave_adapter,
+                        "extract_club_players_fast",
+                        side_effect=_fake_extract_club_players,
+                    ),
+                    mock.patch.object(
+                        mapper._fmsave_adapter,
+                        "read_squad_cache_metadata",
+                        return_value=(selectors_obj, frozenset(), "GK"),
+                    ),
+                ):
+                    mapper.step_players()
+                self.assertEqual(
+                    mapper._STATE["squad_history_selectors"],
+                    expected,
+                    f"Failed for selector cache type: {label}",
+                )
+            finally:
+                mapper.step_close()
+
 
 if __name__ == "__main__":
     unittest.main()

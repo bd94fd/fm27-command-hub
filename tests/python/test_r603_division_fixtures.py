@@ -437,14 +437,16 @@ class TestR603DivisionFixtures(unittest.TestCase):
                 out.append(fx)
             return tuple(out), {}
 
+        fake_ctx = SimpleNamespace(
+            info=SimpleNamespace(build="27.2.0"),
+            club_index=lambda: club_index,
+            stage_index=lambda: stage_index,
+            competition_index=lambda: comp_index,
+            span_records=lambda: span_records,
+        )
         fake_save = SimpleNamespace(
-            info=lambda: SimpleNamespace(build="27.2.0"),
-            _context=lambda: SimpleNamespace(
-                club_index=lambda: club_index,
-                stage_index=lambda: stage_index,
-                competition_index=lambda: comp_index,
-                span_records=lambda: span_records,
-            ),
+            info=SimpleNamespace(build="27.2.0"),
+            _context=fake_ctx,
             _scored_fixtures=_scored,
         )
 
@@ -478,12 +480,66 @@ class TestR603DivisionFixtures(unittest.TestCase):
         self.assertIsNone(res[1]["homeGoals"])
         self.assertFalse(res[1]["played"])
 
-        # Empty/None guard paths
+        # Regression: real fmsave==0.21.0 Save shape (@property info + slot _context)
+        class RealShapedSave:
+            __slots__ = ("_context", "_info", "_scored_fixtures")
+
+            def __init__(self, ctx_obj: Any, info_obj: Any, scored_fn: Any) -> None:
+                self._context = ctx_obj
+                self._info = info_obj
+                self._scored_fixtures = scored_fn
+
+            @property
+            def info(self) -> Any:
+                return self._info
+
+        real_shaped = RealShapedSave(fake_ctx, SimpleNamespace(build="27.2.0"), _scored)
+        real_fallbacks: list[str] = []
+        with _patch_fmsave_modules(stubs):
+            res_real = self.adapter.extract_division_fixtures_fast(
+                real_shaped,
+                state,
+                11,
+                {101, 102},
+                record_fallback=lambda k, e: real_fallbacks.append(f"{k}:{type(e).__name__}:{e}"),
+            )
+        self.assertEqual(real_fallbacks, [])
+        assert res_real is not None
+        self.assertEqual(len(res_real), 2)
+        self.assertTrue(res_real[0]["played"])
+        self.assertFalse(res_real[1]["played"])
+
+        # Fallback to ctx.info when save.info is absent
+        no_info_save = SimpleNamespace(_context=fake_ctx, _scored_fixtures=_scored)
+        no_info_fallbacks: list[str] = []
+        with _patch_fmsave_modules(stubs):
+            res_no_info = self.adapter.extract_division_fixtures_fast(
+                no_info_save,
+                state,
+                11,
+                {101, 102},
+                record_fallback=lambda k, e: no_info_fallbacks.append(f"{k}:{type(e).__name__}:{e}"),
+            )
+        self.assertEqual(no_info_fallbacks, [])
+        assert res_no_info is not None
+        self.assertEqual(len(res_no_info), 2)
+
+        # Empty/None guard paths (including _context=None returning None with zero fallbacks)
         self.assertIsNone(
             self.adapter.extract_division_fixtures_fast(
                 None, state, 11, {101, 102}, record_fallback=lambda k, _e: fallbacks.append(k)
             )
         )
+        self.assertIsNone(
+            self.adapter.extract_division_fixtures_fast(
+                SimpleNamespace(_context=None),
+                state,
+                11,
+                {101, 102},
+                record_fallback=lambda k, _e: fallbacks.append(k),
+            )
+        )
+        self.assertEqual(fallbacks, [])
 
 
 if __name__ == "__main__":
