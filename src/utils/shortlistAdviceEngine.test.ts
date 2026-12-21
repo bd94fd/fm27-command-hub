@@ -1343,3 +1343,172 @@ test('R671: repeated buildSquadTransferAudit + evaluateInGameShortlist calls reu
     );
   }
 });
+
+test('R683: shortlistAdviceEngine guards age 0/NaN sentinels, unset valuations, and non-finite release clauses', () => {
+  // 1. Veteran CB squad creates a 28+ succession gap; targets with age 0 or NaN must NOT enter future_succession or print "At Age 0"
+  const veteranSquad = [
+    makeSquadPlayer({
+      id: 'cb-1',
+      name: 'Veteran CB One',
+      position: 'D (C)',
+      age: 31,
+      ability: 3.5,
+      potential: 3.5,
+      wagePw: 1_500,
+      expires: '30/06/2029',
+      positionRatings: { DC: 20 },
+      marketValue: 5_000_000,
+      marketValueState: 'unset',
+    }),
+    makeSquadPlayer({
+      id: 'cb-2',
+      name: 'Veteran CB Two',
+      position: 'D (C)',
+      age: 30,
+      ability: 3.5,
+      potential: 3.5,
+      wagePw: 1_500,
+      expires: '30/06/2029',
+      positionRatings: { DC: 20 },
+      marketValue: 5_000_000,
+      marketValueState: 'unset',
+    }),
+    makeSquadPlayer({
+      id: 'cb-3',
+      name: 'Veteran CB Three',
+      position: 'D (C)',
+      age: 29,
+      ability: 3.0,
+      potential: 3.0,
+      wagePw: 1_200,
+      expires: '30/06/2029',
+      positionRatings: { DC: 20 },
+    }),
+  ];
+  const audit = buildSquadTransferAudit(veteranSquad, '15/09/2027', {
+    balanceNum: 500_000,
+    wagePayrollWeekly: 4_200,
+    wageBudgetWeekly: 10_000,
+    transferBudgetRemaining: 0,
+  });
+
+  const zeroAgeTarget = makeShortlistTarget({
+    uid: 9801,
+    name: 'Zero Age CB',
+    age: 0,
+    primaryPosition: 'DC',
+    positionRatings: { DC: 20 },
+    isFreeAgent: true,
+    contractExpiryMonths: 0,
+    demandedWageEur: 900,
+    currentWagePw: 900,
+  });
+  const nanAgeTarget = makeShortlistTarget({
+    uid: 9802,
+    name: 'NaN Age CB',
+    age: Number.NaN,
+    primaryPosition: 'DC',
+    positionRatings: { DC: 20 },
+    isFreeAgent: true,
+    contractExpiryMonths: 0,
+    demandedWageEur: 900,
+    currentWagePw: 900,
+  });
+  const unsetTransferValTarget = makeShortlistTarget({
+    uid: 9803,
+    name: 'Unset Valuation CB',
+    age: 25,
+    primaryPosition: 'DC',
+    positionRatings: { DC: 20 },
+    isFreeAgent: false,
+    contractExpiryMonths: 24,
+    expires: '30/06/2029',
+    transferValue: 5_000_000,
+    transferValueState: 'unset',
+    demandedWageEur: 1_000,
+    currentWagePw: 1_000,
+  });
+  const infiniteClauseTarget = makeShortlistTarget({
+    uid: 9804,
+    name: 'Infinite Clause CB',
+    age: 25,
+    primaryPosition: 'DC',
+    positionRatings: { DC: 20 },
+    isFreeAgent: false,
+    contractExpiryMonths: 24,
+    expires: '30/06/2029',
+    transferValue: 0,
+    transferValueState: 'unset',
+    demandedWageEur: 1_000,
+    currentWagePw: 1_000,
+    contractDetails: {
+      promisedPlayingTime: 'Regular Starter',
+      optionalExtensionYears: 0,
+      bonuses: {},
+      loanWageContributionPct: null,
+      releaseClauses: [
+        { type: 'Minimum Fee Release Clause', amount: Number.POSITIVE_INFINITY },
+        { type: 'Relegation Release Clause', amount: Number.NaN },
+      ],
+    },
+  });
+  // Priced target with age 0 vs unset-market-value incumbent on £0 transfer budget must stay fee-blocked
+  const pricedZeroAgeTarget = makeShortlistTarget({
+    uid: 9805,
+    name: 'Priced Zero Age CB',
+    age: 0,
+    primaryPosition: 'DC',
+    positionRatings: { DC: 20 },
+    isFreeAgent: false,
+    contractExpiryMonths: 24,
+    expires: '30/06/2029',
+    transferValue: 1_000_000,
+    transferValueState: 'ok',
+    demandedWageEur: 1_000,
+    currentWagePw: 1_000,
+  });
+
+  const result = evaluateInGameShortlist({
+    shortlistTargets: [
+      zeroAgeTarget,
+      nanAgeTarget,
+      unsetTransferValTarget,
+      infiniteClauseTarget,
+      pricedZeroAgeTarget,
+    ],
+    squadPlayers: veteranSquad,
+    audit,
+    transferBudgetRemaining: 0,
+  });
+
+  const zeroAdvice = result.items.find((i) => i.target.uid === 9801);
+  const nanAdvice = result.items.find((i) => i.target.uid === 9802);
+  const unsetAdvice = result.items.find((i) => i.target.uid === 9803);
+  const infAdvice = result.items.find((i) => i.target.uid === 9804);
+  const pricedZeroAdvice = result.items.find((i) => i.target.uid === 9805);
+  assert.ok(zeroAdvice && nanAdvice && unsetAdvice && infAdvice && pricedZeroAdvice);
+
+  // Unknown ages never enter future_succession, never print "At Age 0", and have ageDelta: null
+  assert.notEqual(zeroAdvice.tier, 'future_succession');
+  assert.notEqual(nanAdvice.tier, 'future_succession');
+  assert.ok(!zeroAdvice.howFitsFuture.includes('At Age 0'));
+  assert.ok(!nanAdvice.howFitsFuture.includes('At Age NaN'));
+  assert.equal(zeroAdvice.comparison?.ageDelta, null);
+  assert.equal(nanAdvice.comparison?.ageDelta, null);
+
+  // Unset transfer value placeholder (5M) is ignored and does not fail the fee gate
+  assert.equal(unsetAdvice.budget.estimatedFee, null);
+  assert.equal(unsetAdvice.budget.passesBudgetGate, true);
+
+  // Infinity / NaN release clauses are ignored and never yield estimatedFee: Infinity
+  assert.equal(infAdvice.budget.estimatedFee, null);
+  assert.equal(Number.isFinite(infAdvice.budget.estimatedFee ?? 0), true);
+
+  // Incumbent with marketValueState: 'unset' contributes £0 resale funding on £0 budget,
+  // and age: 0 target does not get U23 loan-stopgap whenViableNote
+  assert.equal(pricedZeroAdvice.budget.passesBudgetGate, false);
+  assert.ok(
+    !pricedZeroAdvice.budget.whenViableNote?.includes('loan-listed'),
+    `Expected non-U23 whenViableNote for age 0, got: ${pricedZeroAdvice.budget.whenViableNote}`,
+  );
+});

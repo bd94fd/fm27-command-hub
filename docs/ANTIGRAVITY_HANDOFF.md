@@ -25,7 +25,7 @@ Read these first:
 
 ## Pick up here
 
-Roadmap status: **R01–R682, R684 complete** (R683 pending in PR #861; see `ROADMAP.md` and `docs/active-handover.md` for upcoming wave planning).
+Roadmap status: **R01–R684 complete** (see `ROADMAP.md` and `docs/active-handover.md` for upcoming wave planning).
 
 Before changing code in Google Antigravity (`/home/antigravity/bd94fd/fm27-command-hub`):
 

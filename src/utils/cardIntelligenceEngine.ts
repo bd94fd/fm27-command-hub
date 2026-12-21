@@ -19,7 +19,18 @@ import {
 import { TransferActionVerdict } from './transferAudit';
 import { classifyPositionGroup } from './positionGroup';
 import { selectPositionPeerCohort } from './percentileCohort';
+import { isAgeAtLeast, isAgeAtMost } from './ageValidity';
 import { readPlayerAttribute, readValidAttribute } from './attributeValidity';
+import {
+  resolvePlayerContractMonthsLeft,
+  resolveTargetContractExpiryMonths,
+} from './contractExpiryHelper';
+import {
+  canRenewPlayerContract,
+  isActiveClubPlayer,
+  isIncomingLoanPlayer,
+  resolveClubWeeklyWageShare,
+} from './loanSemantics';
 
 export interface PercentilePizzaSlice {
   key: string;
@@ -181,8 +192,9 @@ export function computePositionPercentilePizza(
  */
 export function computeMedianSeniorSquadWage(allPlayers: PlayerRecord[]): number {
   const seniorWages = allPlayers
-    .filter((p) => !p.onTrial && (p.teamSlot === undefined || p.teamSlot === 0) && p.wagePw > 0)
-    .map((p) => p.wagePw);
+    .filter((p) => isActiveClubPlayer(p) && (p.teamSlot === undefined || p.teamSlot === 0))
+    .map((p) => resolveClubWeeklyWageShare(p))
+    .filter((w): w is number => w !== null && w > 0);
   return seniorWages.length > 0
     ? seniorWages.sort((a, b) => a - b)[Math.floor(seniorWages.length / 2)]
     : 350;
@@ -202,6 +214,7 @@ export function evaluateSquadPlayerCard(
     clubDnaWeights?: Parameters<typeof evaluatePlayerClubDna>[2];
     includePizza?: boolean;
     medianSquadWage?: number;
+    saveDate?: string | null;
   },
 ): CardIntelligenceSummary {
   const dna = evaluatePlayerClubDna(
@@ -249,6 +262,19 @@ export function evaluateSquadPlayerCard(
     : 'Balanced profile';
 
   const decodedStamina = readPlayerAttribute(player, 'stamina');
+  const rawExpiryMonths = player.contractExpiryMonths;
+  const resolvedContractMonths = canRenewPlayerContract(player)
+    ? resolvePlayerContractMonthsLeft(player, options?.saveDate)
+    : null;
+  const contractMonthsLeft =
+    resolvedContractMonths === null
+      ? null
+      : !options?.saveDate &&
+          typeof rawExpiryMonths === 'number' &&
+          Number.isFinite(rawExpiryMonths) &&
+          rawExpiryMonths > 0
+        ? Math.round(rawExpiryMonths)
+        : resolvedContractMonths;
 
   if (promiseAudit && (promiseAudit.status === 'breached' || promiseAudit.status === 'at_risk')) {
     primaryRisk = promiseAudit.note;
@@ -260,12 +286,8 @@ export function evaluateSquadPlayerCard(
     !player.position.toUpperCase().includes('GK')
   ) {
     primaryRisk = `Stamina ${decodedStamina}/20 — Window 1 (60–63') sub candidate`;
-  } else if (
-    !player.onTrial &&
-    player.contractExpiryMonths !== undefined &&
-    player.contractExpiryMonths <= 6
-  ) {
-    primaryRisk = `Contract expires in ${player.contractExpiryMonths}m (${player.expires})`;
+  } else if (contractMonthsLeft !== null && contractMonthsLeft <= 6) {
+    primaryRisk = `Contract expires in ${Math.max(0, contractMonthsLeft)}m (${player.expires})`;
   }
 
   // Value efficiency vs division/squad median wage
@@ -278,25 +300,26 @@ export function evaluateSquadPlayerCard(
         ? options.medianSquadWage
         : computeMedianSeniorSquadWage(allPlayers);
 
+  const incomingLoan = isIncomingLoanPlayer(player);
+  const clubWage = resolveClubWeeklyWageShare(player);
   const valueTag = player.onTrial
     ? 'On Trial'
-    : !Number.isFinite(player.wagePw)
-      ? 'Wage not decoded'
-      : player.wagePw <= 0
-        ? 'Youth / Non-Contract'
-        : dna.overallDnaScore !== null &&
-            player.wagePw <= refWage * 0.75 &&
-            dna.overallDnaScore >= 58
+    : incomingLoan && clubWage === 0
+      ? 'Zero-Cost Loan'
+      : clubWage === null
+        ? !Number.isFinite(player.wagePw)
+          ? 'Wage not decoded'
+          : 'Youth / Non-Contract'
+        : dna.overallDnaScore !== null && clubWage <= refWage * 0.75 && dna.overallDnaScore >= 58
           ? 'High Wage Value'
-          : dna.overallDnaScore !== null &&
-              player.wagePw >= refWage * 1.45 &&
-              dna.overallDnaScore < 62
+          : dna.overallDnaScore !== null && clubWage >= refWage * 1.45 && dna.overallDnaScore < 62
             ? 'Expensive Wage'
             : 'Fair Market Wage';
 
   // Verdict label & tone aligned cleanly with Transfers & Youth protection
   const isYouth =
-    player.age <= 21 && (player.potential - player.ability >= 0.75 || player.teamSlot !== 0);
+    isAgeAtMost(player.age, 21) &&
+    (player.potential - player.ability >= 0.75 || player.teamSlot !== 0);
   let verdictLabel = 'Solid Squad Option';
   let tone: CardIntelligenceSummary['tone'] = 'slate';
 
@@ -324,7 +347,7 @@ export function evaluateSquadPlayerCard(
   } else if (dna.overallDnaScore !== null && dna.overallDnaScore >= 56) {
     verdictLabel = 'Rotation / Cover';
     tone = 'sky';
-  } else if (player.age >= 29) {
+  } else if (isAgeAtLeast(player.age, 29)) {
     verdictLabel = 'Succession Watch';
     tone = 'amber';
   }
@@ -416,8 +439,9 @@ export function evaluateScoutTargetCard(
   const decodedStamina =
     readValidAttribute(target.attributes?.stamina) ??
     readValidAttribute(target.attributes?.keyStamina);
+  const targetExpiryMonths = resolveTargetContractExpiryMonths(target);
 
-  if (target.age !== null && target.age >= 30) {
+  if (isAgeAtLeast(target.age, 30)) {
     primaryRisk = `Age ${target.age} — short-term bridge only, zero resale upside`;
   } else if (
     decodedStamina !== null &&
@@ -425,8 +449,8 @@ export function evaluateScoutTargetCard(
     !target.primaryPosition.toUpperCase().includes('GK')
   ) {
     primaryRisk = `Stamina ${decodedStamina}/20 — struggles in FM27 dual-phase pressing`;
-  } else if (!target.isFreeAgent && target.contractExpiryMonths > 6) {
-    primaryRisk = `Under contract (${target.contractExpiryMonths}m) — transfer fee required`;
+  } else if (!target.isFreeAgent && targetExpiryMonths !== null && targetExpiryMonths > 6) {
+    primaryRisk = `Under contract (${targetExpiryMonths}m) — transfer fee required`;
   }
 
   const starterDna = starter
@@ -457,9 +481,11 @@ export function evaluateScoutTargetCard(
 
   const valueTag = target.isFreeAgent
     ? 'Free Agent'
-    : target.contractExpiryMonths <= 6
-      ? 'Pre-Contract Eligible'
-      : 'Fee Required';
+    : targetExpiryMonths === null
+      ? 'Contract Unknown'
+      : targetExpiryMonths <= 6
+        ? 'Pre-Contract Eligible'
+        : 'Fee Required';
 
   let verdictLabel = 'Monitor / Depth';
   let tone: CardIntelligenceSummary['tone'] = 'slate';
@@ -474,11 +500,10 @@ export function evaluateScoutTargetCard(
     verdictLabel = `Upgrade (+${starterDnaDelta} DNA)`;
     tone = 'emerald';
   } else if (
-    target.age !== null &&
-    target.age <= 22 &&
+    isAgeAtMost(target.age, 22) &&
     dna.overallDnaScore !== null &&
     dna.overallDnaScore >= 56 &&
-    (target.isFreeAgent || target.contractExpiryMonths <= 6)
+    (target.isFreeAgent || (targetExpiryMonths !== null && targetExpiryMonths <= 6))
   ) {
     verdictLabel = 'High-Upside U23';
     tone = 'sky';
@@ -488,7 +513,7 @@ export function evaluateScoutTargetCard(
   } else if (isOverstocked) {
     verdictLabel = 'Low Need · Stocked';
     tone = 'amber';
-  } else if (target.isFreeAgent || target.contractExpiryMonths <= 6) {
+  } else if (target.isFreeAgent || (targetExpiryMonths !== null && targetExpiryMonths <= 6)) {
     verdictLabel = 'Value Opportunity';
     tone = 'sky';
   }

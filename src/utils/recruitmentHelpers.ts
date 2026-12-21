@@ -6,9 +6,13 @@ import {
   getRolePositionGroups,
   scorePlayerForFm27Role,
 } from './fm27RoleMatcher';
+import { readValidAge } from './ageValidity';
+import { resolveTargetContractExpiryMonths } from './contractExpiryHelper';
 import { formatNation } from './displayValue';
+import { isActiveClubPlayer, resolveClubWeeklyWageShare } from './loanSemantics';
 import { classifyPositionGroup } from './positionGroup';
 import { DEFAULT_CURRENCY_SYMBOL, type CurrencySymbol } from './formatting';
+import { readValidMarketValue } from './valuationGuards';
 
 export type ScoutPositionGroup = 'ALL' | 'GK' | 'DEF' | 'MID' | 'FWD';
 
@@ -291,6 +295,9 @@ export function buildScoutTargetPlayerRecord(target: RecruitmentTarget): PlayerR
     positionRatings.STC = 20;
   }
 
+  const trimmedExpires = typeof target.expires === 'string' ? target.expires.trim() : '';
+  const resolvedExpiryMonths = target.isFreeAgent ? 0 : resolveTargetContractExpiryMonths(target);
+
   return {
     id: `scout-${target.uid}`,
     uid: target.uid,
@@ -315,7 +322,7 @@ export function buildScoutTargetPlayerRecord(target: RecruitmentTarget): PlayerR
     intPer90: 0,
     tckPct: 0,
     personality: target.personality || 'Balanced',
-    age: target.age ?? NaN,
+    age: readValidAge(target.age) ?? NaN,
     ability: 2.5,
     potential: 3.0,
     condition: 100,
@@ -323,9 +330,13 @@ export function buildScoutTargetPlayerRecord(target: RecruitmentTarget): PlayerR
     preferredFoot: target.preferredFoot || 'Right',
     heightCm: target.heightCm ?? undefined,
     expires:
-      target.expires ||
-      (target.isFreeAgent ? 'Unattached (Free Agent)' : `<= ${target.contractExpiryMonths || 6}m`),
-    contractExpiryMonths: target.isFreeAgent ? 0 : target.contractExpiryMonths,
+      trimmedExpires ||
+      (target.isFreeAgent
+        ? 'Unattached (Free Agent)'
+        : resolvedExpiryMonths !== null
+          ? `<= ${resolvedExpiryMonths}m`
+          : '--'),
+    contractExpiryMonths: resolvedExpiryMonths ?? 0,
     contractDetails: target.contractDetails ?? undefined,
     nation: formatNation(target.nationality),
     wagePw: target.currentWagePw ?? target.demandedWageEur ?? 0,
@@ -455,6 +466,7 @@ export function evaluateTargetSquadDepth(
   const exactSlot = classifyExactPositionSlot(targetPosition);
   const count = squadPlayers.filter((p) => {
     if (
+      !isActiveClubPlayer(p) ||
       p.status === 'Youth' ||
       p.status === 'Surplus' ||
       /surplus/i.test(p.contractDetails?.promisedPlayingTime || '')
@@ -604,12 +616,10 @@ export function getPlaybookContractNotes(
     );
   }
 
+  const validMarketValue = readValidMarketValue(player, { requirePositive: true });
   for (const rc of releaseClauses) {
-    if (rc.amount <= 0) continue;
-    const belowMarket =
-      typeof player.marketValue === 'number' &&
-      player.marketValue > 0 &&
-      rc.amount < player.marketValue * 0.85;
+    if (typeof rc.amount !== 'number' || !Number.isFinite(rc.amount) || rc.amount <= 0) continue;
+    const belowMarket = validMarketValue !== null && rc.amount < validMarketValue * 0.85;
     const lowForKeyAsset =
       rc.amount <= 250000 && (player.ability >= 3.0 || player.potential >= 3.5);
     if (belowMarket || lowForKeyAsset) {
@@ -768,6 +778,7 @@ export function findTopSeniorStarterForPosition(
 ): PlayerRecord | null {
   const seniors = squadPlayers.filter(
     (p) =>
+      isActiveClubPlayer(p) &&
       p.status !== 'Youth' &&
       p.status !== 'Surplus' &&
       !/surplus/i.test(p.contractDetails?.promisedPlayingTime || ''),
@@ -915,6 +926,10 @@ export function buildTargetVsStarterComparison(
     };
   });
 
+  const validTargetAge = readValidAge(target.age);
+  const validStarterAge = readValidAge(starter.age);
+  const starterClubWage = resolveClubWeeklyWageShare(starter) ?? 0;
+
   return {
     target,
     starter,
@@ -923,8 +938,9 @@ export function buildTargetVsStarterComparison(
       evaluatePlaybookArchetype(target.primaryPosition, target.attributes),
     starterArchetype: evaluatePlaybookArchetype(target.primaryPosition, starter.attributes),
     radarAxes,
-    ageDelta: target.age !== null && starter.age !== null ? target.age - starter.age : null,
-    wageDelta: (target.demandedWageEur || 0) - (starter.wagePw || 0),
+    ageDelta:
+      validTargetAge !== null && validStarterAge !== null ? validTargetAge - validStarterAge : null,
+    wageDelta: (target.demandedWageEur || 0) - starterClubWage,
   };
 }
 
@@ -954,13 +970,13 @@ export function formatTargetContractSummary(
       trialBadge: `${currencySymbol}0 Loan Fee Target`,
     };
   }
-  const months = target.contractExpiryMonths > 0 ? target.contractExpiryMonths : 6;
+  const months = resolveTargetContractExpiryMonths(target);
   const wageLabel =
     target.demandedWageEur > 0
       ? `${currencySymbol}${target.demandedWageEur.toLocaleString()}/wk`
       : null;
   return {
-    primaryLabel: `Expiring <= ${months}m`,
+    primaryLabel: months !== null ? `Expiring <= ${months}m` : 'Contract Unknown',
     wageLabel,
     trialBadge: null,
   };

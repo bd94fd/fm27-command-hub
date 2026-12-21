@@ -1000,3 +1000,83 @@ test('R402: computePositionPercentilePizza thin outfield fallback excludes goalk
   // Striker has lowest finishing (10) among 4 outfielders -> ((0 + 0.5) / 4) * 99 = 12
   assert.equal(slicesWithGks.find((s) => s.key === 'finishing')?.percentile, 12);
 });
+
+test('R683: evaluateScoutTargetCard guards undecoded contractExpiryMonths 0 and age 0 sentinels', () => {
+  const squad = makeStrikerSquad(14, 3);
+  const undecodedTarget = makeScoutTarget({
+    uid: 9850,
+    name: 'Undecoded Striker',
+    age: 0,
+    isFreeAgent: false,
+    contractExpiryMonths: 0,
+    expires: null,
+    demandedWageEur: 500,
+    attributes: makeFlatAttrs(14),
+  });
+
+  const summary = evaluateScoutTargetCard(undecodedTarget, squad);
+  assert.equal(summary.valueTag, 'Contract Unknown');
+  assert.notEqual(summary.verdictLabel, 'High-Upside U23');
+  assert.notEqual(summary.verdictLabel, 'Value Opportunity');
+  assert.match(summary.contractSummary, /^Contract Unknown/);
+  assert.ok(!summary.contractSummary.includes('Expiring <= 6m'));
+});
+
+test('R683: computeMedianSeniorSquadWage and evaluateSquadPlayerCard guard £0-share loanees and age/expiry 0 sentinels', () => {
+  const perm1 = makePlayer({ id: 'p1', uid: 1, wagePw: 500, attributes: makeFlatAttrs(12) });
+  const perm2 = makePlayer({ id: 'p2', uid: 2, wagePw: 600, attributes: makeFlatAttrs(12) });
+  const perm3 = makePlayer({ id: 'p3', uid: 3, wagePw: 700, attributes: makeFlatAttrs(12) });
+  const zeroShareLoanee = makePlayer({
+    id: 'loan-0',
+    uid: 4,
+    onLoan: true,
+    wagePw: 15_000,
+    expires: '30/06/2027',
+    contractExpiryMonths: 3,
+    loanDetails: {
+      parentClub: 'Big Club',
+      parentClubUid: 9001,
+      loanStart: '01/07/2026',
+      loanEnd: '30/06/2027',
+      parentWagePw: 15_000,
+      borrowerWagePw: 0,
+      wageSharePct: 0,
+      loanMonthsLeft: 3,
+    },
+    attributes: makeFlatAttrs(10),
+  });
+  const pool = [perm1, perm2, perm3, zeroShareLoanee];
+
+  // £0-share incoming loanee with £15k parent wage must NOT skew median senior wage
+  assert.equal(computeMedianSeniorSquadWage(pool), 600);
+
+  // £0-share incoming loanee must get distinct Zero-Cost Loan tag, not Expensive Wage, and no club renewal risk
+  const loaneeCard = evaluateSquadPlayerCard(zeroShareLoanee, pool);
+  assert.equal(loaneeCard.valueTag, 'Zero-Cost Loan');
+  assert.notEqual(loaneeCard.valueTag, 'Expensive Wage');
+  assert.notEqual(loaneeCard.valueTag, 'Youth / Non-Contract');
+  assert.ok(
+    !loaneeCard.primaryRisk.includes('Contract expires in'),
+    `Incoming loanee must not trigger club contract expiry risk, got: ${loaneeCard.primaryRisk}`,
+  );
+
+  // Unknown age: 0 and undecoded contractExpiryMonths: 0 / expires: '--' must not trigger Protect U21 Asset or Contract expires in 0m (--)
+  const sentinelPlayer = makePlayer({
+    id: 'sent-0',
+    uid: 5,
+    age: 0,
+    ability: 2.0,
+    potential: 4.5,
+    status: 'Rotation',
+    expires: '--',
+    contractExpiryMonths: 0,
+    wagePw: 600,
+    attributes: makeFlatAttrs(12),
+  });
+  const sentinelCard = evaluateSquadPlayerCard(sentinelPlayer, pool);
+  assert.notEqual(sentinelCard.verdictLabel, 'Protect U21 Asset');
+  assert.ok(
+    !sentinelCard.primaryRisk.includes('Contract expires in 0m'),
+    `Undecoded contract must not emit 0m expiry risk, got: ${sentinelCard.primaryRisk}`,
+  );
+});

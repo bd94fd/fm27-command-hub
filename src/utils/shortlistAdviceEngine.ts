@@ -22,10 +22,12 @@ import type {
   LastMatchTacticBlueprint,
   RecruitmentTarget,
 } from '../types/fmSave';
+import { isAgeAtMost, readValidAge } from './ageValidity';
 import { readValidAttribute } from './attributeValidity';
 import { ClubDnaPillarWeights, evaluatePlayerClubDna } from './clubDnaEngine';
+import { resolveTargetContractExpiryMonths } from './contractExpiryHelper';
 import { evaluateDualPhaseRoles } from './dualPhaseRoleEngine';
-import { parseFmDate } from './fmDate';
+import { readValidMarketValue, readValidTransferValue } from './valuationGuards';
 import {
   buildScoutTargetPlayerRecord,
   buildTargetVsStarterComparison,
@@ -393,33 +395,25 @@ function evaluateBudgetGate(
   const isOverWageCap = clubProfile.isMateriallyOverWageBudget;
   const wageHeadroom = clubProfile.wageHeadroomWeekly;
   const incumbentWage = incumbent ? Math.max(0, incumbent.wagePw || 0) : 0;
-  const incumbentMarketVal =
-    incumbent &&
-    !incumbent.marketValueCapped &&
-    typeof incumbent.marketValue === 'number' &&
-    incumbent.marketValue > 0
-      ? incumbent.marketValue
-      : 0;
+  const incumbentMarketVal = incumbent
+    ? (readValidMarketValue(incumbent, { requirePositive: true }) ?? 0)
+    : 0;
 
   // Resolve release clause if lower than valuation
   const minReleaseClause = (target.contractDetails?.releaseClauses || [])
-    .filter((rc) => rc.amount > 0 && /minimum|release|relegation/i.test(rc.type || ''))
+    .filter(
+      (rc) =>
+        typeof rc.amount === 'number' &&
+        Number.isFinite(rc.amount) &&
+        rc.amount > 0 &&
+        /minimum|release|relegation/i.test(rc.type || ''),
+    )
     .map((rc) => rc.amount)
     .sort((a, b) => a - b)[0];
 
-  const rawTransferVal =
-    target.transferValueState !== 'capped' &&
-    typeof target.transferValue === 'number' &&
-    target.transferValue > 0
-      ? target.transferValue
-      : null;
+  const rawTransferVal = readValidTransferValue(target, { requirePositive: true });
 
-  const effectiveExpiryMonths =
-    target.contractExpiryMonths > 0
-      ? target.contractExpiryMonths
-      : target.contractExpiryMonths === 0 && parseFmDate(target.expires) !== null
-        ? 1
-        : 0;
+  const effectiveExpiryMonths = resolveTargetContractExpiryMonths(target) ?? 0;
 
   let estimatedFee: number | null;
   if (target.isFreeAgent || (effectiveExpiryMonths > 0 && effectiveExpiryMonths <= 6)) {
@@ -597,10 +591,9 @@ function evaluateBudgetGate(
     budgetSummary = feeBlockReason || wageBlockReason || 'Outside current club budget';
     if (!feePasses && effectiveExpiryMonths > 6) {
       const monthsToBosman = Math.max(1, effectiveExpiryMonths - 6);
-      whenViableNote =
-        target.age !== null && target.age <= 23
-          ? `Check if loan-listed for a 1-season stopgap (ask parent club for terms), or revisit in ${monthsToBosman}m near his pre-contract window.`
-          : `Revisit in ${monthsToBosman}m for a pre-contract check, or once club debt/transfer budget clears.`;
+      whenViableNote = isAgeAtMost(target.age, 23)
+        ? `Check if loan-listed for a 1-season stopgap (ask parent club for terms), or revisit in ${monthsToBosman}m near his pre-contract window.`
+        : `Revisit in ${monthsToBosman}m for a pre-contract check, or once club debt/transfer budget clears.`;
     } else if (!wagePasses) {
       whenViableNote = incumbent
         ? `Only viable after offloading ${incumbent.name} (${formatExactWeeklyWage(incumbentWage, currencySymbol)}) or clearing surplus wages first.`
@@ -967,8 +960,7 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
       (dna.overallDnaScore !== null && dna.overallDnaScore >= 56) ||
       (footballDelta ?? -99) >= -1;
     const isYoungSuccessorProfile =
-      target.age !== null &&
-      target.age <= 23 &&
+      isAgeAtMost(target.age, 23) &&
       !character.hasSeriousRedFlag &&
       ((dna.overallDnaScore !== null && dna.overallDnaScore >= 52) ||
         ipRoleFitPct >= 55 ||
@@ -1098,6 +1090,9 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
     let whyUpgradeOrHold = '';
     let dealStructureAdvice = '';
 
+    const validTargetAge = readValidAge(target.age);
+    const validIncumbentAge = targetIncumbent ? readValidAge(targetIncumbent.age) : null;
+
     if (tier === 'direct_xi_upgrade' && targetIncumbent) {
       const wagePhrase = !hasKnownTargetWage
         ? 'within budget (wage TBD)'
@@ -1114,13 +1109,13 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
       headline = `Direct First-Team Upgrade on ${targetIncumbent.name} (${bucketCode})`;
       howFitsNow = `Steps straight into your ${formationLabel} starting XI as ${bestIpRole} (IP ${ipRoleFitPct}%) / ${bestOopRole} (OOP ${oopRoleFitPct}%), directly improving on ${targetIncumbent.name}${attrEdgeText} while ${wagePhrase}.`;
       howFitsFuture =
-        target.age === null
+        validTargetAge === null
           ? `Age not decoded — verify his age curve before committing to a long contract.`
-          : target.age <= 23
-            ? `At Age ${target.age} (${character.personalityLabel}), he locks down ${bucketCode} for the next 3+ seasons with strong development and resale upside.`
-            : target.age <= 27
-              ? `Entering his peak years (Age ${target.age}, ${character.personalityLabel}) — gives immediate reliability over the next 2–3 seasons.`
-              : `Experienced bridge (Age ${target.age}) — raises your matchday floor right now while you develop a U23 successor behind him.`;
+          : validTargetAge <= 23
+            ? `At Age ${validTargetAge} (${character.personalityLabel}), he locks down ${bucketCode} for the next 3+ seasons with strong development and resale upside.`
+            : validTargetAge <= 27
+              ? `Entering his peak years (Age ${validTargetAge}, ${character.personalityLabel}) — gives immediate reliability over the next 2–3 seasons.`
+              : `Experienced bridge (Age ${validTargetAge}) — raises your matchday floor right now while you develop a U23 successor behind him.`;
       whyUpgradeOrHold = `${deltaPhrase}${attrEdgeText}${charBit}. ${budget.budgetSummary}.`;
     } else if (tier === 'fills_gap_now') {
       headline =
@@ -1129,19 +1124,19 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
           : `Plugs Immediate ${bucketCode} Depth Gap (${need?.effectiveReadyCount ?? 0}/${need?.idealMin ?? 2} Ready)`;
       howFitsNow = `Fills an open first-team ${bucketCode} slot immediately in your ${formationLabel} as ${bestIpRole} (IP ${ipRoleFitPct}%) / ${bestOopRole} (OOP ${oopRoleFitPct}%), meeting your ${audit.leagueLevelCalibration.competitionName} standard without stretching finances.`;
       howFitsFuture =
-        target.age === null
+        validTargetAge === null
           ? `Age not decoded — verify his age curve before committing to a long contract.`
-          : target.age <= 23
-            ? `Age ${target.age} (${character.personalityLabel}) — can grow from rotation cover into a multi-season starter.`
-            : `Age ${target.age} (${character.personalityLabel}) — stabilises ${bucketCode} depth this season while keeping wage commitments disciplined.`;
+          : validTargetAge <= 23
+            ? `Age ${validTargetAge} (${character.personalityLabel}) — can grow from rotation cover into a multi-season starter.`
+            : `Age ${validTargetAge} (${character.personalityLabel}) — stabilises ${bucketCode} depth this season while keeping wage commitments disciplined.`;
       whyUpgradeOrHold = `Directly resolves your ${bucketCode} shortage${attrEdgeText}${charBit}. ${budget.budgetSummary}.`;
     } else if (tier === 'cheaper_squad_upgrade' && targetIncumbent) {
       const savedPw = Math.abs(budget.netWeeklyWageDelta ?? 0);
       headline = `Cheaper ${bucketCode} Upgrade vs ${targetIncumbent.name} (Saves ${formatExactWeeklyWage(savedPw, currencySymbol)})`;
       howFitsNow = `Replaces ${targetIncumbent.name} (${formatExactWeeklyWage(targetIncumbent.wagePw, currencySymbol)}) in the ${bucketCode} rotation as ${bestIpRole} / ${bestOopRole} (${ipRoleFitPct}% IP fit) while trimming ${formatExactWeeklyWage(savedPw, currencySymbol)} off payroll.`;
       howFitsFuture =
-        target.age !== null && targetIncumbent.age !== null && target.age < targetIncumbent.age
-          ? `${targetIncumbent.age - target.age} years younger than ${targetIncumbent.name} — lowers squad age and wage bill simultaneously.`
+        validTargetAge !== null && validIncumbentAge !== null && validTargetAge < validIncumbentAge
+          ? `${validIncumbentAge - validTargetAge} years younger than ${targetIncumbent.name} — lowers squad age and wage bill simultaneously.`
           : `Keeps matchday cover intact on leaner wages so funds can go toward priority starters.`;
       whyUpgradeOrHold = `Matches or improves on ${targetIncumbent.name}${attrEdgeText} at lower weekly cost${charBit}. ${budget.budgetSummary}.`;
     } else if (tier === 'future_succession') {
@@ -1190,12 +1185,7 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
       dealStructureAdvice =
         'Offer a 2-week Free Trial first and Ask Agent About Availability in FM27 to confirm interest, wage demand, signing fee, and any U23 compensation.';
     } else if (budget.dealRoute === 'pre_contract') {
-      const adviceMonths =
-        target.contractExpiryMonths > 0
-          ? target.contractExpiryMonths
-          : target.contractExpiryMonths === 0 && parseFmDate(target.expires) !== null
-            ? 1
-            : 0;
+      const adviceMonths = resolveTargetContractExpiryMonths(target) ?? 0;
       dealStructureAdvice = `Check domestic Bosman eligibility (${adviceMonths}m left) and Ask Agent in FM27 for interest & wage demands before offering a pre-contract.`;
     } else if (budget.dealRoute === 'loan_option') {
       dealStructureAdvice = `1-season stopgap enquiry only — check Scout Report for interest & Ask Agent / ${target.currentClub || 'parent club'} in FM27 for loan listing, wage %, monthly fees, and playing-time promises.`;

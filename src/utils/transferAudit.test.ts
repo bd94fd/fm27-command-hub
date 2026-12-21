@@ -1947,3 +1947,105 @@ test('R671: buildSquadTransferAudit memoizes by players reference + scalar/ref i
   );
   assert.deepEqual(audit1AfterEviction.clubProfile, audit1.clubProfile);
 });
+
+test('R683: buildSquadTransferAudit filters match bonuses out of Release Clause tags', () => {
+  const mixedPlayer = makePlayer({
+    id: 'p-mixed-clauses',
+    name: 'Mixed Clause Midfielder',
+    position: 'M (C)',
+    age: 24,
+    ability: 3.5,
+    potential: 4.0,
+    wagePw: 2_500,
+    expires: '30/06/2029',
+    positionRatings: { MC: 20 },
+    contractDetails: {
+      promisedPlayingTime: 'Regular Starter',
+      optionalExtensionYears: 0,
+      bonuses: {},
+      loanWageContributionPct: null,
+      releaseClauses: [
+        { type: 'Goal Bonus', amount: 250 },
+        { type: 'Appearance Fee', amount: 500 },
+        { type: 'Minimum Fee Release Clause', amount: 2_500_000 },
+      ],
+    },
+  });
+  const bonusOnlyPlayer = makePlayer({
+    id: 'p-bonus-only',
+    name: 'Bonus Only Forward',
+    position: 'ST',
+    age: 25,
+    ability: 3.5,
+    potential: 3.5,
+    wagePw: 2_000,
+    expires: '30/06/2029',
+    positionRatings: { STC: 20 },
+    contractDetails: {
+      promisedPlayingTime: 'Regular Starter',
+      optionalExtensionYears: 0,
+      bonuses: {},
+      loanWageContributionPct: null,
+      releaseClauses: [
+        { type: 'Appearance Fee', amount: 500 },
+        { type: 'Goal Bonus', amount: 250 },
+        { type: 'Assist Bonus', amount: 150 },
+        { type: 'Clean Sheet Bonus', amount: 300 },
+        { type: 'Unused Sub Fee', amount: 100 },
+      ],
+    },
+  });
+  const invalidClausePlayer = makePlayer({
+    id: 'p-invalid-clause',
+    name: 'Invalid Clause Defender',
+    position: 'D (C)',
+    age: 26,
+    ability: 3.0,
+    potential: 3.0,
+    wagePw: 1_800,
+    expires: '30/06/2029',
+    positionRatings: { DC: 20 },
+    contractDetails: {
+      promisedPlayingTime: 'Regular Starter',
+      optionalExtensionYears: 0,
+      bonuses: {},
+      loanWageContributionPct: null,
+      releaseClauses: [
+        { type: 'Minimum Fee Release Clause', amount: 0 },
+        { type: 'Relegation Release Clause', amount: -50_000 },
+        { type: 'Foreign Club Release Clause', amount: Number.NaN },
+        { type: 'Domestic Release Clause', amount: Number.POSITIVE_INFINITY },
+      ],
+    },
+  });
+
+  const audit = buildSquadTransferAudit(
+    [mixedPlayer, bonusOnlyPlayer, invalidClausePlayer],
+    '15/09/2027',
+  );
+
+  const mixedAdvice = audit.playerAdvice.find((a) => a.player.id === 'p-mixed-clauses');
+  const bonusOnlyAdvice = audit.playerAdvice.find((a) => a.player.id === 'p-bonus-only');
+  const invalidClauseAdvice = audit.playerAdvice.find((a) => a.player.id === 'p-invalid-clause');
+  assert.ok(mixedAdvice && bonusOnlyAdvice && invalidClauseAdvice);
+
+  assert.ok(
+    mixedAdvice.tags.includes('Release Clause £2.50M'),
+    `Expected genuine £2.50M clause tag, got: ${mixedAdvice.tags.join(', ')}`,
+  );
+  assert.equal(
+    mixedAdvice.tags.some((t) => t.includes('£250') || t.includes('£500')),
+    false,
+    `Match bonuses must never be tagged as Release Clause, got: ${mixedAdvice.tags.join(', ')}`,
+  );
+  assert.equal(
+    bonusOnlyAdvice.tags.some((t) => t.startsWith('Release Clause')),
+    false,
+    `Bonus-only contracts must omit Release Clause tag, got: ${bonusOnlyAdvice.tags.join(', ')}`,
+  );
+  assert.equal(
+    invalidClauseAdvice.tags.some((t) => t.startsWith('Release Clause')),
+    false,
+    `Zero/negative/NaN/Infinity clauses must omit Release Clause tag, got: ${invalidClauseAdvice.tags.join(', ')}`,
+  );
+});
