@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { PlayerRecord } from '../types/fm27';
-import type { SolvedSlot } from './bestXiSolver';
+import { solveBestXi, type SolvedSlot } from './bestXiSolver';
 import {
   findCanonicalFm27Role,
   IN_POSSESSION_ROLES,
@@ -769,4 +769,41 @@ test('R613: rankFormationsForSquad excludes trialists by default, includes incom
   });
   const optInStarterIds = includeTrialistsRanked[0].result.startingXI.map((s) => s.player?.id);
   assert.equal(optInStarterIds.includes('trial-star'), true);
+});
+
+test('rankFormationsForSquad matches per-shape solveBestXi parity and omits rotatedBTeam', () => {
+  const squad: PlayerRecord[] = [
+    makePlayer('gk1', 'Keeper', 'GK', { positionRatings: { GK: 20 } }),
+    makePlayer('dr1', 'Right Back', 'D (R)', { positionRatings: { DR: 20, WBR: 16 } }),
+    makePlayer('dc1', 'Center Back 1', 'D (C)', { positionRatings: { DC: 20 } }),
+    makePlayer('dc2', 'Center Back 2', 'D (C)', { positionRatings: { DC: 19 } }),
+    makePlayer('dc3', 'Center Back 3', 'D (C)', { positionRatings: { DC: 18 } }),
+    makePlayer('dl1', 'Left Back', 'D (L)', { positionRatings: { DL: 20, WBL: 16 } }),
+    makePlayer('dm1', 'Holder', 'DM', { positionRatings: { DM: 20, MC: 16 } }),
+    makePlayer('mc1', 'Box To Box', 'M (C)', { positionRatings: { MC: 20, DM: 15 } }),
+    makePlayer('mc2', 'Deep Playmaker', 'M (C)', { positionRatings: { MC: 19, AMC: 16 } }),
+    makePlayer('amr1', 'Right Winger', 'AM (R)', { positionRatings: { AMR: 20, MR: 16 } }),
+    makePlayer('aml1', 'Left Winger', 'AM (L)', { positionRatings: { AML: 20, ML: 16 } }),
+    makePlayer('st1', 'Target Forward', 'ST (C)', { positionRatings: { ST: 20 } }),
+    makePlayer('st2', 'Poacher', 'ST (C)', { positionRatings: { ST: 18 } }),
+    makePlayer('inj1', 'Injured Star', 'ST (C)', {
+      status: 'Injured',
+      positionRatings: { ST: 20 },
+    }),
+  ];
+
+  const ranked = rankFormationsForSquad(squad, { minSharpness: 50 });
+  assert.equal(ranked.length, RANKED_FORMATION_SHAPES.length);
+
+  for (const entry of ranked) {
+    assert.deepEqual(
+      entry.result.rotatedBTeam,
+      [],
+      `Ranked entry for ${entry.shape} must skip rotatedBTeam`,
+    );
+    const single = solveBestXi(squad, { shape: entry.shape, minSharpness: 50 });
+    assert.deepEqual(entry.result.startingXI, single.startingXI);
+    assert.equal(entry.result.averageFitPct, single.averageFitPct);
+    assert.deepEqual(entry.result.excludedPlayers, single.excludedPlayers);
+  }
 });
