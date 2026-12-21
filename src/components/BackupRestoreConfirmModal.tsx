@@ -199,6 +199,7 @@ export const BackupRestoreConfirmModal: React.FC<BackupRestoreConfirmModalProps>
     surfaceRef,
     rootRef,
     disableEscape: isRestoring,
+    initialFocus: 'surface',
   });
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -237,9 +238,9 @@ export const BackupRestoreConfirmModal: React.FC<BackupRestoreConfirmModalProps>
         aria-describedby="backup-restore-dialog-description"
         tabIndex={-1}
         onKeyDown={handleKeyDown}
-        className="flex w-full max-w-2xl max-h-full flex-col overflow-y-auto overscroll-contain rounded-2xl border border-slate-800 bg-slate-950 shadow-2xl shadow-black/70 focus:outline-none"
+        className="flex w-full max-w-2xl max-h-[90dvh] short-viewport:max-h-full flex-col overflow-hidden overscroll-contain rounded-2xl border border-slate-800 bg-slate-950 shadow-2xl shadow-black/70 focus:outline-none"
       >
-        <div className="shrink-0 border-b border-slate-800 px-4 py-4 sm:px-6 sm:py-5">
+        <div className="shrink-0 border-b border-slate-800 px-4 py-4 short-viewport:py-2 sm:px-6 sm:py-5">
           <SectionHeading
             level={2}
             scale="section"
@@ -261,7 +262,10 @@ export const BackupRestoreConfirmModal: React.FC<BackupRestoreConfirmModalProps>
           </p>
         </div>
 
-        <div className="px-4 py-4 sm:px-6 sm:py-5 space-y-4">
+        <div
+          data-scrollable-sheet-body="true"
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5 space-y-4"
+        >
           <div className="grid grid-cols-1 items-stretch gap-3 md:grid-cols-[1fr_auto_1fr]">
             <ComparisonCard
               label={isSavedDeviceCampaign ? 'Saved Campaign on This Device' : 'Current Campaign'}
@@ -327,7 +331,7 @@ export const BackupRestoreConfirmModal: React.FC<BackupRestoreConfirmModalProps>
           </div>
         </div>
 
-        <div className="shrink-0 flex flex-col-reverse gap-3 border-t border-slate-800 bg-slate-900/50 px-4 py-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-6">
+        <div className="shrink-0 flex flex-col-reverse gap-3 border-t border-slate-800 bg-slate-900/50 px-4 py-4 short-viewport:py-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-6">
           <button
             type="button"
             onClick={onExportFirst}

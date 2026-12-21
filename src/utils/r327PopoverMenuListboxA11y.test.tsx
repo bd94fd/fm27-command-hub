@@ -91,6 +91,18 @@ describe('R327: Popover menu and listbox accessibility', () => {
       assert.equal(listbox.contains(searchInput), false);
       assert.equal(document.activeElement, searchInput);
 
+      // R678: Picker renders as a portalled viewport-clamped floating overlay above MobileSheetFrame (z-50) with 44px mobile controls
+      const popoverPanel = document.getElementById(trigger.getAttribute('aria-controls') ?? '');
+      assert.ok(popoverPanel, 'Expected portalled popover panel by aria-controls');
+      assert.equal(popoverPanel.parentElement, document.body);
+      assert.equal(popoverPanel.style.position, 'fixed');
+      assert.ok(popoverPanel.className.includes('z-[70]'));
+      assert.ok(searchInput.className.includes('min-h-[44px]'));
+      assert.ok(searchInput.className.includes('desktop-shell:min-h-[36px]'));
+      const firstOption = screen.getAllByRole('option')[0];
+      assert.ok(firstOption.className.includes('min-h-[44px]'));
+      assert.ok(firstOption.className.includes('desktop-shell:min-h-[38px]'));
+
       // Pressing Home inside search input does NOT hijack caret movement
       fireEvent.keyDown(window, { key: 'Home' });
       assert.equal(document.activeElement, searchInput);
