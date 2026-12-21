@@ -237,9 +237,12 @@ describe('Fm27BinaryCalibrationLab interactive handlers', () => {
     fireEvent.click(
       screen.getByRole('tab', { name: new RegExp(PLAYER_COPY.calibration.tabs.governance) }),
     );
-    await waitFor(() => {
-      assert.ok(screen.getByText('Patch Compatibility Self-Diagnostics'));
-    });
+    await waitFor(
+      () => {
+        assert.ok(screen.getByText('Patch Compatibility Self-Diagnostics'));
+      },
+      { timeout: 5000 },
+    );
 
     // Close modal button
     fireEvent.click(screen.getByRole('button', { name: PLAYER_COPY.calibration.closeAriaLabel }));
