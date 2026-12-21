@@ -616,37 +616,25 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
                 decodedPayload.fastSync ?? decodedPayload.meta?.fastSync,
                 effectiveFastSync,
               );
-              const putCached = deps?.saveCache?.putCachedDecodedSavePayload;
-              void Promise.resolve(
-                putCached
-                  ? { putCachedDecodedSavePayload: putCached }
-                  : import('../services/saveCache'),
-              )
-                .then(({ putCachedDecodedSavePayload }) =>
-                  putCachedDecodedSavePayload(
-                    resolvedFingerprint,
-                    importScope,
-                    resolvedFastSync,
-                    decodedPayload,
-                  ),
-                )
-                .then((cachedOk) => {
-                  if (cachedOk) {
-                    return recordSaveLibraryIndexEntry(
-                      resolvedFingerprint,
-                      decodedPayload,
-                      resolvedFastSync,
-                    );
-                  }
-                  return undefined;
-                })
-                .catch(() => false);
-              if (deps?.saveCache?.buildFingerprintSaveCacheKey) {
-                resolvedSaveLibraryKey = deps.saveCache.buildFingerprintSaveCacheKey(
+              try {
+                const putCached =
+                  deps?.saveCache?.putCachedDecodedSavePayload ??
+                  (await import('../services/saveCache')).putCachedDecodedSavePayload;
+                const cachedOk = await putCached(
                   resolvedFingerprint,
                   importScope,
                   resolvedFastSync,
+                  decodedPayload,
                 );
+                if (cachedOk) {
+                  resolvedSaveLibraryKey = await recordSaveLibraryIndexEntry(
+                    resolvedFingerprint,
+                    decodedPayload,
+                    resolvedFastSync,
+                  );
+                }
+              } catch {
+                // Non-fatal: cache write failure must never block applying the decoded save.
               }
             }
           }

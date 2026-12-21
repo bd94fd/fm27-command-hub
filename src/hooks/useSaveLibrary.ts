@@ -7,7 +7,7 @@
  * `./saveLibraryRuntime` and loads dynamically when the Save Library is used.
  */
 
-import { useCallback, useMemo, useState, type RefObject } from 'react';
+import { useCallback, useMemo, useRef, useState, type RefObject } from 'react';
 import type { SaveLibraryEntry } from '../services/saveCache';
 import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
 import type { ApplyDecodedSaveOptions } from './fmSaveImportRuntime';
@@ -85,6 +85,7 @@ export function useSaveLibrary({
   const [loading, setLoading] = useState<boolean>(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [uncontrolledActiveKey, setUncontrolledActiveKey] = useState<string | null>(null);
+  const hasLoadedRef = useRef(false);
   const activeKey = controlledActiveKey !== undefined ? controlledActiveKey : uncontrolledActiveKey;
   const setActiveKey = controlledSetActiveKey ?? setUncontrolledActiveKey;
 
@@ -104,15 +105,28 @@ export function useSaveLibrary({
     try {
       const deps = await resolveDeps();
       const next = await deps.listSaveLibraryEntries();
+      hasLoadedRef.current = true;
       setEntries(next);
       return next;
     } catch {
+      hasLoadedRef.current = true;
       setEntries([]);
       return [] as SaveLibraryEntry[];
     } finally {
       setLoading(false);
     }
   }, [resolveDeps]);
+
+  const refreshIfLoaded = useCallback(() => {
+    if (hasLoadedRef.current) {
+      void refreshLibrary();
+    }
+  }, [refreshLibrary]);
+
+  const clearEntries = useCallback(() => {
+    hasLoadedRef.current = false;
+    setEntries([]);
+  }, []);
 
   const setOpen = useCallback(
     (open: boolean) => {
@@ -175,6 +189,7 @@ export function useSaveLibrary({
           resetTransientWorkspaceState,
           showGlobalToast,
         });
+        hasLoadedRef.current = true;
       } finally {
         setBusyKey(null);
       }
@@ -212,6 +227,8 @@ export function useSaveLibrary({
     activeKey: effectiveActiveKey,
     setActiveKey,
     refreshLibrary,
+    refreshIfLoaded,
+    clearEntries,
     setOpen,
     openDrawer,
     openEntry,
