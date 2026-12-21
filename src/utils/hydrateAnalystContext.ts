@@ -4,7 +4,7 @@
  */
 
 import { FM27_GUIDANCE_REGISTRY } from '../data/fm27GuidanceRegistry';
-import { isSuspensionActiveForCompetition } from './bestXiSolver';
+import { isSuspensionActiveForCompetition } from './suspensionHelpers';
 import { buildSaveDataQualityReport, formatSaveDataQualityForAnalyst } from './saveDataQuality';
 import { normalizeJobVacancy, normalizePositiveClubReputation } from './jobVacancies';
 import { buildSponsorshipPanelRows, filterUsableSponsorshipDeals } from './clubFinances';
@@ -15,7 +15,7 @@ import {
   resolveCurrencySymbol,
   type CurrencySymbol,
 } from './formatting';
-import { formatAge, formatNation } from './squadViewHelpers';
+import { formatAge, formatNation } from './displayValue';
 import { formatAnalystMatchOutcomeSuffix } from './matchScopeHelpers';
 import { formatContractClauseSummary } from './recruitmentHelpers';
 import { formatClubFacilitiesSummary } from './clubGovernanceAndTactics';

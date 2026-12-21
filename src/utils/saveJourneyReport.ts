@@ -16,7 +16,7 @@ import {
   resolveCurrencySymbol,
   type CurrencySymbol,
 } from './formatting';
-import { formatAge } from './squadViewHelpers';
+import { formatAge } from './displayValue';
 import { parseSaveDateMs } from './saveJourneyTimeline';
 import {
   CompetitionBucketRecord,

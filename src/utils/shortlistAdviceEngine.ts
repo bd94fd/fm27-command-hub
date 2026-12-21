@@ -35,7 +35,7 @@ import {
   ExactPositionSlot,
   TargetVsStarterComparison,
 } from './recruitmentHelpers';
-import { formatAge } from './squadViewHelpers';
+import { formatAge } from './displayValue';
 import type {
   PlayerTransferAdvice,
   PositionBucketCode,

@@ -11,7 +11,7 @@ import {
   MAX_LIVE_ANALYST_CONTEXT_CHARS,
   buildLiveTacticalAnalystContext,
 } from './tacticalAnalystContext';
-import { isPlaceholderValue } from './squadViewHelpers';
+import { isPlaceholderValue } from './displayValue';
 import { loadFm27BinaryDictionary } from './fm27BinaryDictionary';
 import { buildClubGovernanceState } from './clubGovernanceAndTactics';
 import { detectRawCaPaTokens } from './caPaPrivacy';

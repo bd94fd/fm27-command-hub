@@ -14,7 +14,7 @@ import type { StaffJobRatings, StaffRecord } from '../../types/fm27';
 import type { StaffMarketCandidate } from '../../types/fmSave';
 import { useCurrency } from '../../context/CurrencyContext';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
-import { formatWeeklyWage } from '../../utils/squadViewHelpers';
+import { formatWeeklyWage } from '../../utils/formatting';
 import {
   formatStars,
   PREFERRED_JOB_AFFINITY_CAPTION,

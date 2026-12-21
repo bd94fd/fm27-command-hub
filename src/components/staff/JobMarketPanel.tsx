@@ -13,8 +13,7 @@ import type { JobVacancyEntry } from '../../types/fmSave';
 import type { SemanticTone } from '../../design/statusTokens';
 import { useCurrency } from '../../context/CurrencyContext';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
-import { MISSING_VALUE } from '../../utils/formatting';
-import { formatWeeklyWage } from '../../utils/squadViewHelpers';
+import { formatWeeklyWage, MISSING_VALUE } from '../../utils/formatting';
 import {
   buildJobMarketAnalystPrompt,
   computeManagedClubSquadStrength,

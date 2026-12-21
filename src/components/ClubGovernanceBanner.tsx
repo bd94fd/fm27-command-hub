@@ -17,7 +17,7 @@ import {
   formatCaptaincySummary,
   formatPendingContractRenewalsSummary,
 } from '../utils/clubGovernanceAndTactics';
-import { formatContractExpiry } from '../utils/squadViewHelpers';
+import { formatContractExpiry } from '../utils/displayValue';
 import { MISSING_VALUE, formatWeeklyWage } from '../utils/formatting';
 import { useCurrency } from '../context/CurrencyContext';
 import { PLAYER_COPY } from '../utils/playerCopyCatalog';

@@ -43,7 +43,7 @@ import {
   type BatchRoleRankingEntry,
   type RankedRoleCandidate,
 } from '../utils/fm27RoleMatcher';
-import { formatWeeklyWage } from '../utils/squadViewHelpers';
+import { formatWeeklyWage } from '../utils/formatting';
 import { useCurrency } from '../context/CurrencyContext';
 import { useModalDialog } from '../hooks/useModalDialog';
 import { trapTabKey } from '../utils/focusTrap';

@@ -2,7 +2,7 @@ import type { StaffAttributes, StaffRecord } from '../types/fm27';
 import type { StaffScoutingKnowledgeEntry } from '../types/fmSave';
 import { readValidAttribute } from './attributeValidity';
 import type { DecodedFmSavePayload } from './fmSaveHydrator';
-import { MISSING_VALUE } from './squadViewHelpers';
+import { MISSING_VALUE } from './displayValue';
 
 const STAFF_CA_PA_FORBIDDEN_KEYS = new Set(['ca', 'pa', 'current_ability', 'potential_ability']);
 

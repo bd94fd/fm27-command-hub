@@ -1,5 +1,5 @@
 import { PlayerRecord } from '../types/fm27';
-import { getPositionGroup, PositionGroupFilter } from './squadViewHelpers';
+import { classifyPositionGroup, type PositionGroupFilter } from './positionGroup';
 import { FinanceScenarioProjection, projectFinanceScenario } from './financeScenarios';
 import { isActiveClubPlayer, resolveClubWeeklyWageShare } from './loanSemantics';
 
@@ -139,7 +139,7 @@ export function buildPlanImpact(
   const depthBefore = new Map<PlanPositionGroup, number>();
   const depthAfter = new Map<PlanPositionGroup, number>();
   for (const player of activeSquad) {
-    const group = getPositionGroup(player.position);
+    const group = classifyPositionGroup(player.position);
     depthBefore.set(group, (depthBefore.get(group) ?? 0) + 1);
     depthAfter.set(group, (depthAfter.get(group) ?? 0) + 1);
   }
@@ -177,12 +177,12 @@ export function buildPlanImpact(
         moveFeeIn = resolveTransferFee(move.fee);
         detail =
           squadWage > 0 ? 'removes the wage and brings the fee in' : 'no decoded wage to remove';
-        const group = getPositionGroup(player?.position ?? move.position);
+        const group = classifyPositionGroup(player?.position ?? move.position);
         depthAfter.set(group, Math.max(0, (depthAfter.get(group) ?? 0) - 1));
       } else if (move.kind === 'release') {
         wageDelta = squadWage > 0 ? -squadWage : 0;
         detail = squadWage > 0 ? 'removes the wage with no fee' : 'no decoded wage to remove';
-        const group = getPositionGroup(player?.position ?? move.position);
+        const group = classifyPositionGroup(player?.position ?? move.position);
         depthAfter.set(group, Math.max(0, (depthAfter.get(group) ?? 0) - 1));
       } else {
         const newWage = isWage(move.wagePw) ? move.wagePw : squadWage;

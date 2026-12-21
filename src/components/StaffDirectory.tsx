@@ -32,8 +32,8 @@ import {
   type ImportCoverage,
 } from '../utils/emptyStateCopy';
 import { PlayerRecord, StaffRecord } from '../types/fm27';
-import { formatContractExpiry, formatWeeklyWage } from '../utils/squadViewHelpers';
-import { MISSING_VALUE } from '../utils/formatting';
+import { formatContractExpiry } from '../utils/displayValue';
+import { formatWeeklyWage, MISSING_VALUE } from '../utils/formatting';
 import { nextWindowLimit, takeLeadingWindow } from '../utils/listWindow';
 import { useCurrency } from '../context/CurrencyContext';
 import { JobVacancyEntry, StaffMarketCandidate } from '../types/fmSave';

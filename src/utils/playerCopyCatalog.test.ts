@@ -301,8 +301,10 @@ test('R185: audited secondary modals and archives use plain football-management 
 
   assert.doesNotMatch(mobileMore, /Export JSON Backup/);
   assert.doesNotMatch(mobileMore, /Reset Local Memory/);
-  assert.match(mobileMore, /PLAYER_COPY\.mobileMore\.exportClubBackup/);
-  assert.match(mobileMore, /PLAYER_COPY\.mobileMore\.clearSavedData/);
+  assert.match(mobileMore, /MOBILE_MORE_COPY\.exportClubBackup/);
+  assert.match(mobileMore, /MOBILE_MORE_COPY\.clearSavedData/);
+  assert.equal(PLAYER_COPY.mobileMore.exportClubBackup, 'Export Club Backup');
+  assert.equal(PLAYER_COPY.mobileMore.clearSavedData, 'Clear Saved Data');
 
   assert.doesNotMatch(staffModal, /FM27 Preferred Jobs \(fmsave\)/);
   assert.match(staffModal, /FM27 Preferred Jobs/);

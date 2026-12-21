@@ -50,7 +50,7 @@ import {
   getRealShirtNumber,
 } from '../utils/playerCardAnalysis';
 import type { ActiveInjuryLike } from '../utils/individualTrainingAudit';
-import { isSuspensionActiveForCompetition } from '../utils/bestXiSolver';
+import { isSuspensionActiveForCompetition } from '../utils/suspensionHelpers';
 import { evaluatePlayerMetaScore } from '../utils/metaScoreEngine';
 import { MetaRatingBadge } from './meta/MetaRatingBadge';
 import { StatusPillOverflow } from './StatusPillOverflow';
