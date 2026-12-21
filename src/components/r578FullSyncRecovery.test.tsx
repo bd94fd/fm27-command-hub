@@ -217,7 +217,7 @@ describe('R578 Full Sync recovery flow and partial-mode status', () => {
       onFilesSelected: () => {},
       onPasteButtonClick: () => {},
       onTextareaPaste: () => {},
-      syncStatusLabel: 'Fast Sync Active · Server Sync Ready',
+      syncStatusLabel: 'Fast Sync Active · Server Upload Ready',
       syncStatusWarning: true,
       fullSyncRecoveryNonce: 0,
       fullSyncHighlighted: false,
@@ -227,21 +227,24 @@ describe('R578 Full Sync recovery flow and partial-mode status', () => {
     const syncOptionsDrawer = container.querySelector('#analyst-composer-sync-options');
     assert.ok(syncOptionsDrawer);
     assert.match(syncOptionsDrawer.className, /\bhidden\b/);
-    assert.ok(screen.getByText('Fast Sync Active · Server Sync Ready'));
+    assert.ok(screen.getByText('Fast Sync Active · Server Upload Ready'));
+    assert.ok(
+      screen.getByText(/The file is uploaded, decoded on the server and deleted afterwards/i),
+    );
 
     // Full Sync recovery increments nonce, disables fastSync, expands drawer, and highlights status
     rerender(
       <AnalystComposer
         {...baseProps}
         fastSync={false}
-        syncStatusLabel="Full Sync Ready · Server Sync Ready"
+        syncStatusLabel="Full Sync Ready · Server Upload Ready"
         syncStatusWarning={false}
         fullSyncRecoveryNonce={1}
         fullSyncHighlighted={true}
       />,
     );
     assert.doesNotMatch(syncOptionsDrawer.className, /\bhidden\b/);
-    const statusEl = screen.getByText('Full Sync Ready · Server Sync Ready');
+    const statusEl = screen.getByText('Full Sync Ready · Server Upload Ready');
     assert.match(statusEl.className, /text-emerald-700/);
   });
 
@@ -269,7 +272,7 @@ describe('R578 Full Sync recovery flow and partial-mode status', () => {
       fullSyncHighlighted: true,
     });
     assert.deepEqual(recoveryStatus, {
-      label: 'Full Sync Ready · Server Sync Ready',
+      label: 'Full Sync Ready · Server Upload Ready',
       warning: false,
       highlighted: true,
     });
@@ -283,7 +286,7 @@ describe('R578 Full Sync recovery flow and partial-mode status', () => {
       fullSyncHighlighted: false,
     });
     assert.deepEqual(standardStatus, {
-      label: 'Server Sync Ready',
+      label: 'Server Upload Ready',
       warning: false,
       highlighted: false,
     });

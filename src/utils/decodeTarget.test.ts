@@ -14,13 +14,15 @@ import {
   writeStoredDecodeTarget,
 } from './decodeTarget.ts';
 
-test('phone decode is the default on mobile and server is opt-in', () => {
+test('R640: on-device decode is the default on both desktop and mobile while server is opt-in', () => {
   assert.equal(defaultDecodeTarget(true), 'local');
-  assert.equal(defaultDecodeTarget(false), 'server');
+  assert.equal(defaultDecodeTarget(false), 'local');
   assert.equal(resolveDecodeTarget('server', true), 'server');
+  assert.equal(resolveDecodeTarget('server', false), 'server');
   assert.equal(resolveDecodeTarget('local', false), 'local');
   assert.equal(resolveDecodeTarget('garbage', true), 'local');
-  assert.equal(resolveDecodeTarget(null, false), 'server');
+  assert.equal(resolveDecodeTarget('garbage', false), 'local');
+  assert.equal(resolveDecodeTarget(null, false), 'local');
 });
 
 test('mobile user agents are detected', () => {
@@ -90,15 +92,23 @@ test('R496: explicit decode target helpers distinguish unchosen defaults from us
   assert.equal(isExplicitDecodeTarget(null), false);
   assert.equal(isExplicitDecodeTarget('auto'), false);
 
-  // Unchosen desktop default is not explicit and does not write to storage
+  // Unchosen desktop default is local, not explicit, and does not write to storage
   assert.equal(readStoredDecodeTarget(storage), null);
   assert.deepEqual(resolveDecodeTargetState(readStoredDecodeTarget(storage), false), {
-    target: 'server',
+    target: 'local',
     isExplicit: false,
   });
   assert.equal(store.size, 0);
 
-  // Explicit selection persists and marks isExplicit: true
+  // Explicit server opt-in persists and marks isExplicit: true
+  assert.equal(writeStoredDecodeTarget('server', storage), true);
+  assert.equal(readStoredDecodeTarget(storage), 'server');
+  assert.deepEqual(resolveDecodeTargetState(readStoredDecodeTarget(storage), false), {
+    target: 'server',
+    isExplicit: true,
+  });
+
+  // Explicit local selection also persists and marks isExplicit: true
   assert.equal(writeStoredDecodeTarget('local', storage), true);
   assert.equal(readStoredDecodeTarget(storage), 'local');
   assert.deepEqual(resolveDecodeTargetState(readStoredDecodeTarget(storage), false), {

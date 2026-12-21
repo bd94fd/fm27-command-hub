@@ -77,7 +77,7 @@ export const ONBOARDING_STEPS: OnboardingStep[] = [
 
 export const DECODE_HELP = {
   local:
-    'Your browser decodes the save and the file is never uploaded. Pick this on a phone, or when you would rather not send the file.',
+    'Default on desktop and mobile. Your browser decodes the save directly on this device and the file is never uploaded.',
   server:
     'The file is uploaded, decoded on the server and deleted afterwards. This suits big saves and older devices.',
 } as const;

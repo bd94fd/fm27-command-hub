@@ -2172,4 +2172,30 @@ describe('AutoSyncWorkspace interactive component tests', () => {
       resetUsageSignalStateForTests();
     }
   });
+
+  test('R640: new desktop session defaults to on-device decode even when server decode is available and persists explicit Server backup opt-in', async () => {
+    harness.fetchStub.respondJson('/api/fm27/decode-status', { serverDecodeAvailable: true });
+
+    render(
+      <AutoSyncWorkspace matches={[]} players={[]} currentSaveDate="--" onAddMatch={() => {}} />,
+    );
+
+    await waitFor(() => {
+      assert.ok(
+        harness.fetchStub.calls.some((call) => call.url.includes('/api/fm27/decode-status')),
+      );
+    });
+
+    const localBtn = screen.getByRole('button', { name: 'On this device' });
+    assert.equal(localBtn.getAttribute('aria-pressed'), 'true');
+    assert.ok(screen.getByText('On this device (no upload) · Standard sync'));
+    assert.equal(harness.window.localStorage.getItem(DECODE_TARGET_STORAGE_KEY), null);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Server backup' }));
+    assert.equal(harness.window.localStorage.getItem(DECODE_TARGET_STORAGE_KEY), 'server');
+    assert.ok(screen.getByText('Server backup (uploads save) · Standard sync'));
+    assert.ok(
+      screen.getByText(/The file is uploaded, decoded on the server and deleted afterwards/i),
+    );
+  });
 });

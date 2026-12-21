@@ -1085,6 +1085,7 @@ describe('R590 CommandHubApp recovery, conflict, and persistence tests', () => {
   });
 
   test('partial recovery banner exercises Restore, Retry Full Decode, and Keep Partial Club', async () => {
+    harness.window.localStorage.setItem('fm27_decode_target_v1', 'server');
     seedStoredCampaign(
       harness.window.localStorage,
       makePersistedState('Baseline Club FC', { syncRevision: 1 }),
@@ -1178,6 +1179,11 @@ describe('R590 CommandHubApp recovery, conflict, and persistence tests', () => {
       );
 
       const banner1 = screen.getByTestId('partial-recovery-banner');
+      assert.ok(
+        banner1.textContent?.includes('Stage 2 (Finances, Staff, Tactics & Mentoring)'),
+        `Expected plain-English stage label in banner, got: ${banner1.textContent}`,
+      );
+      assert.equal(banner1.textContent?.includes('stage_2_club_core'), false);
       fireEvent.click(within(banner1).getByText(/^(?:Restore .+|Discard Partial)$/));
 
       await waitFor(

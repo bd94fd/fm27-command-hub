@@ -75,10 +75,34 @@ describe('HubOnboardingCard interactive component tests', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Server backup' }));
     assert.deepEqual(decodeTargets, ['server']);
+    assert.ok(screen.getByText('On this device (no upload) · Standard sync'));
 
     const fastSyncToggle = screen.getByLabelText(/Fast Sync/i);
     fireEvent.click(fastSyncToggle);
     assert.deepEqual(fastSyncChanges, [true]);
+  });
+
+  test('R640: HubOnboardingCard summary and helper copy distinguish server upload from on-device decode', () => {
+    render(
+      <HubOnboardingCard
+        mobileHubView="chat"
+        welcomeFileInputRef={createRef<HTMLInputElement>()}
+        onWelcomeImportClick={() => {}}
+        onFilesSelected={() => {}}
+        decodeTarget="server"
+        onChangeDecodeTarget={() => {}}
+        localDecodeLabel="On this device"
+        isDeviceOnline
+        serverDecodeAvailable
+        fastSync={false}
+        onToggleFastSync={() => {}}
+      />,
+    );
+
+    assert.ok(screen.getByText('Server backup (uploads save) · Standard sync'));
+    assert.ok(
+      screen.getByText(/The file is uploaded, decoded on the server and deleted afterwards/i),
+    );
   });
 
   test('shows offline decode warning and one-click switch when offline with server backup selected', () => {

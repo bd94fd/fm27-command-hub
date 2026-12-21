@@ -350,7 +350,7 @@ export function resolveComposerSyncStatus(params: {
     params.decodeTarget === 'local'
       ? 'On-device Sync Selected'
       : params.serverDecodeAvailable
-        ? 'Server Sync Ready'
+        ? 'Server Upload Ready'
         : 'Local Reader Ready';
   if (params.fastSync) return status(`Fast Sync Active · ${baseLabel}`, true);
   if (params.fullSyncHighlighted) return status(`Full Sync Ready · ${baseLabel}`, false, true);
