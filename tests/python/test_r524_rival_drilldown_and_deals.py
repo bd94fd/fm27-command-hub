@@ -626,6 +626,400 @@ class TestR524RivalDrilldownAndAgreedDeals(unittest.TestCase):
         for forbidden in ("current_ability", "potential_ability", '"ca"', '"pa"'):
             self.assertNotIn(forbidden, serialized.lower())
 
+    def test_extract_agreed_incoming_deals_fast_finds_foreign_transfers_and_zero_save_players(self) -> None:
+        import contextlib
+        import struct
+        from unittest import mock
+
+        managed_uid = 40
+        managed_tid = 400
+        foreign_uid = 999
+        foreign_tid = 9990
+        game_dt = date(2026, 11, 1)
+
+        # Synthetic game_db layout:
+        # Record 0 (pindex=0, at offset 16): managed club player (team_id=managed_tid) -> MUST be skipped
+        # Record 1 (pindex=1, at offset 64): foreign player (team_id=foreign_tid) with contract tag for managed_tid -> MUST be decoded
+        tag = b"\x01\x00\x6c\x07"
+        buf = bytearray(256)
+        # Record 0 at offset 16: team_id at +4
+        struct.pack_into("<I", buf, 16 + 4, managed_tid)
+        # Contract tag for pindex=0 (sel=1) at offset 28: tag(4) + sel(4) + tid(4)
+        buf[28:32] = tag
+        struct.pack_into("<II", buf, 32, 1, managed_tid)
+        # Record 1 at offset 64: team_id at +4
+        struct.pack_into("<I", buf, 64 + 4, foreign_tid)
+        # Contract tag for pindex=1 (sel=2) at offset 80: tag(4) + sel(4) + tid(4)
+        buf[80:84] = tag
+        struct.pack_into("<II", buf, 84, 2, managed_tid)
+        game_db_bytes = bytes(buf)
+
+        fake_pr = types.SimpleNamespace(
+            record_offsets=(16, 64),
+            pindexes=(0, 1),
+            position_by_pindex={0: 0, 1: 1},
+            ambiguous_positions=frozenset(),
+            layout=types.SimpleNamespace(team_id_offset=4),
+        )
+        fake_ci = types.SimpleNamespace(
+            team_to_club={
+                managed_tid: (managed_uid, "Coventry City"),
+                foreign_tid: (foreign_uid, "SL Benfica"),
+            }
+        )
+        fake_contract_layout = types.SimpleNamespace(
+            tag=tag,
+            selector_offset=4,
+            team_id_offset=8,
+            chain_window_start_offset=0,
+        )
+        fake_info = types.SimpleNamespace(
+            game_date=game_dt,
+            build="27.2.0",
+            file_name="test.fm",
+            section_schemas={"game_db": 4000},
+        )
+        fake_ctx = types.SimpleNamespace(
+            info=fake_info,
+            section=lambda _name: contextlib.nullcontext(game_db_bytes),
+            club_index=lambda: fake_ci,
+            player_records=lambda: fake_pr,
+            name_pools=lambda: types.SimpleNamespace(),
+        )
+
+        decoded_offsets: list[int] = []
+        foreign_player = _make_player(
+            701,
+            "Joao Neves",
+            foreign_uid,
+            "MC",
+            21,
+            22000,
+            35_000_000,
+            chain=(
+                types.SimpleNamespace(
+                    club_uid=managed_uid,
+                    wage=30000,
+                    start=date(2027, 7, 1),
+                    end=date(2031, 6, 30),
+                    has_terms=True,
+                    transfer_fee=12_000_000,
+                ),
+            ),
+        )
+
+        class FakeDecoder:
+            def decode(self, _db, off, _end, **_kw):
+                decoded_offsets.append(off)
+                return foreign_player, None
+
+        players_calls = 0
+
+        def _forbidden_players():
+            nonlocal players_calls
+            players_calls += 1
+            raise AssertionError("save.players() must never be called on a context-backed save")
+
+        fake_save = types.SimpleNamespace(
+            info=fake_info,
+            _context=fake_ctx,
+            clubs=lambda: [
+                types.SimpleNamespace(uid=managed_uid, name="Coventry City", reputation=6680),
+                types.SimpleNamespace(uid=foreign_uid, name="SL Benfica", reputation=8100),
+            ],
+            players=_forbidden_players,
+        )
+
+        # Patch fmsave modules for deterministic test independent of binary layout details
+        fake_layouts_mod = types.ModuleType("fmsave._layouts")
+        fake_layouts_mod.ContractLayout = type("ContractLayout", (), {})
+        fake_layouts_mod.PersonBlockLayout = type("PersonBlockLayout", (), {})
+        fake_layouts_mod.find_layout = lambda cls, *_a, **_kw: types.SimpleNamespace(
+            layout=fake_contract_layout if cls is fake_layouts_mod.ContractLayout else types.SimpleNamespace()
+        )
+        fake_save_mod = types.ModuleType("fmsave._save")
+        fake_save_mod.GAME_DB_SECTION = "game_db"
+        fake_pscan_mod = types.ModuleType("fmsave.readers.player_scan")
+        fake_pscan_mod.window_end = lambda pr, pos, db_len: (
+            pr.record_offsets[pos + 1] if pos + 1 < len(pr.record_offsets) else db_len
+        )
+        fake_players_mod = types.ModuleType("fmsave.readers.players")
+        fake_players_mod.build_player_decoder = lambda *_a, **_kw: FakeDecoder()
+
+        patched_mods = {
+            "fmsave._layouts": fake_layouts_mod,
+            "fmsave._save": fake_save_mod,
+            "fmsave.readers.player_scan": fake_pscan_mod,
+            "fmsave.readers.players": fake_players_mod,
+        }
+        fallbacks: list[str] = []
+        with mock.patch.dict(sys.modules, patched_mods):
+            # Direct fast extractor check
+            deals = adapter.extract_agreed_incoming_deals_fast(
+                fake_save,
+                managed_uid,
+                game_dt,
+                club_names={foreign_uid: "SL Benfica"},
+                budget_sec=4.0,
+                record_fallback=lambda k, e: fallbacks.append(f"{k}:{e}"),
+            )
+            self.assertEqual(fallbacks, [])
+            self.assertEqual(decoded_offsets, [64])  # Only foreign candidate decoded; own player skipped
+            assert deals is not None
+            self.assertEqual(len(deals), 1)
+            self.assertEqual(deals[0]["playerName"], "Joao Neves")
+            self.assertEqual(deals[0]["fromClub"], "SL Benfica")
+            self.assertEqual(deals[0]["dealType"], "transfer")
+            self.assertEqual(deals[0]["transferDate"], "01/07/2027")
+            serialized = json.dumps(deals)
+            for forbidden in ("current_ability", "potential_ability", '"ca"', '"pa"'):
+                self.assertNotIn(forbidden, serialized.lower())
+
+            # Via _compute_division_benchmarks: zero save.players() calls even with compact_index
+            mapper._STATE["agreed_deals"] = []
+            mapper._STATE["warnings"] = []
+            mapper._STATE["game_date"] = game_dt
+            decoded_offsets.clear()
+            bench = mapper._compute_division_benchmarks(
+                fake_save,
+                managed_uid,
+                {managed_uid},
+                "Championship",
+                "club_and_division",
+                compact_index={},
+            )
+            self.assertIsNotNone(bench)
+            self.assertEqual(players_calls, 0)
+            self.assertEqual(len(mapper._STATE["agreed_deals"]), 1)
+            self.assertEqual(mapper._STATE["agreed_deals"][0]["playerName"], "Joao Neves")
+
+    def test_extract_agreed_incoming_deals_fast_budget_expiry(self) -> None:
+        import contextlib
+        import struct
+        from unittest import mock
+
+        managed_uid = 40
+        managed_tid = 400
+        foreign_tid = 9990
+        game_dt = date(2026, 11, 1)
+        tag = b"\x01\x00\x6c\x07"
+        buf = bytearray(256)
+        struct.pack_into("<I", buf, 16 + 4, foreign_tid)
+        buf[28:32] = tag
+        struct.pack_into("<II", buf, 32, 1, managed_tid)
+        struct.pack_into("<I", buf, 80 + 4, foreign_tid)
+        buf[96:100] = tag
+        struct.pack_into("<II", buf, 100, 2, managed_tid)
+        game_db_bytes = bytes(buf)
+
+        fake_pr = types.SimpleNamespace(
+            record_offsets=(16, 80),
+            pindexes=(0, 1),
+            position_by_pindex={0: 0, 1: 1},
+            ambiguous_positions=frozenset(),
+            layout=types.SimpleNamespace(team_id_offset=4),
+        )
+        fake_ci = types.SimpleNamespace(team_to_club={managed_tid: (managed_uid, "Coventry City")})
+        fake_contract_layout = types.SimpleNamespace(
+            tag=tag, selector_offset=4, team_id_offset=8, chain_window_start_offset=0
+        )
+        fake_info = types.SimpleNamespace(
+            game_date=game_dt, build="27.2.0", file_name="test.fm", section_schemas={"game_db": 4000}
+        )
+        fake_ctx = types.SimpleNamespace(
+            info=fake_info,
+            section=lambda _name: contextlib.nullcontext(game_db_bytes),
+            club_index=lambda: fake_ci,
+            player_records=lambda: fake_pr,
+            name_pools=lambda: types.SimpleNamespace(),
+        )
+        fake_save = types.SimpleNamespace(info=fake_info, _context=fake_ctx)
+
+        # 1. Immediate budget expiry (budget_sec=0.0) returns [] without scanning
+        res_zero = adapter.extract_agreed_incoming_deals_fast(
+            fake_save, managed_uid, game_dt, budget_sec=0.0
+        )
+        self.assertEqual(res_zero, [])
+
+        # 2. Mid-decode budget expiry stops after 1st candidate and returns already-found deal
+        p1 = _make_player(
+            801,
+            "First Deal",
+            999,
+            "ST",
+            22,
+            10000,
+            5_000_000,
+            chain=(
+                types.SimpleNamespace(
+                    club_uid=managed_uid,
+                    wage=12000,
+                    start=date(2027, 7, 1),
+                    end=date(2030, 6, 30),
+                    has_terms=True,
+                ),
+            ),
+        )
+        p2 = _make_player(
+            802,
+            "Second Deal",
+            999,
+            "MC",
+            23,
+            11000,
+            6_000_000,
+            chain=(
+                types.SimpleNamespace(
+                    club_uid=managed_uid,
+                    wage=13000,
+                    start=date(2027, 8, 1),
+                    end=date(2030, 6, 30),
+                    has_terms=True,
+                ),
+            ),
+        )
+        decoded_count = 0
+        clock_val = [0.0]
+
+        def _fake_monotonic() -> float:
+            return clock_val[0]
+
+        class TimedDecoder:
+            def decode(self, _db, off, _end, **_kw):
+                nonlocal decoded_count
+                decoded_count += 1
+                clock_val[0] = 5.0  # Expire budget after decoding first candidate
+                return (p1 if off == 16 else p2), None
+
+        fake_layouts_mod = types.ModuleType("fmsave._layouts")
+        fake_layouts_mod.ContractLayout = type("ContractLayout", (), {})
+        fake_layouts_mod.PersonBlockLayout = type("PersonBlockLayout", (), {})
+        fake_layouts_mod.find_layout = lambda cls, *_a, **_kw: types.SimpleNamespace(
+            layout=fake_contract_layout if cls is fake_layouts_mod.ContractLayout else types.SimpleNamespace()
+        )
+        fake_save_mod = types.ModuleType("fmsave._save")
+        fake_save_mod.GAME_DB_SECTION = "game_db"
+        fake_pscan_mod = types.ModuleType("fmsave.readers.player_scan")
+        fake_pscan_mod.window_end = lambda pr, pos, db_len: (
+            pr.record_offsets[pos + 1] if pos + 1 < len(pr.record_offsets) else db_len
+        )
+        fake_players_mod = types.ModuleType("fmsave.readers.players")
+        fake_players_mod.build_player_decoder = lambda *_a, **_kw: TimedDecoder()
+
+        with mock.patch.dict(
+            sys.modules,
+            {
+                "fmsave._layouts": fake_layouts_mod,
+                "fmsave._save": fake_save_mod,
+                "fmsave.readers.player_scan": fake_pscan_mod,
+                "fmsave.readers.players": fake_players_mod,
+            },
+        ):
+            res_partial = adapter.extract_agreed_incoming_deals_fast(
+                fake_save,
+                managed_uid,
+                game_dt,
+                budget_sec=3.0,
+                monotonic_fn=_fake_monotonic,
+            )
+            self.assertEqual(decoded_count, 1)
+            assert res_partial is not None
+            self.assertEqual([d["playerName"] for d in res_partial], ["First Deal"])
+
+    def test_step_league_table_compact_index_evicts_player_phase_cache(self) -> None:
+        import contextlib
+        from unittest import mock
+
+        evicted_saves: list[object] = []
+        fake_info = types.SimpleNamespace(
+            game_date=date(2026, 11, 1),
+            build="27.2.0",
+            file_name="test.fm",
+            section_schemas={"game_db": 4000},
+        )
+        fake_ctx = types.SimpleNamespace(
+            info=fake_info,
+            section=lambda _name: contextlib.nullcontext(b"\x00" * 32),
+            club_index=lambda: types.SimpleNamespace(team_to_club={}),
+        )
+        fake_save = types.SimpleNamespace(info=fake_info, _context=fake_ctx, clubs=lambda: [])
+        fake_row = types.SimpleNamespace(
+            club_uid=40,
+            club_name="Coventry City",
+            team_slot=0,
+            team_id=400,
+            position=1,
+            played=10,
+            won=7,
+            drawn=2,
+            lost=1,
+            goals_for=20,
+            goals_against=8,
+            goal_difference=12,
+            points=23,
+        )
+        fake_lt = types.SimpleNamespace(
+            competition_id=50,
+            competition_name="Championship",
+            club_count=1,
+            rows=[fake_row],
+        )
+        mapper.step_close()
+        mapper._STATE.update(
+            {
+                "save": fake_save,
+                "club_uid": 40,
+                "club_name": "Coventry City",
+                "club_division_id": 50,
+                "game_date": date(2026, 11, 1),
+                "fast_sync": False,
+                "import_scope": "club_and_division",
+                "defer_division_benchmarks": True,
+                "compact_club_benchmarks": {40: bytearray()},
+                "competition_rules": {},
+                "comp_name_by_id": {50: "Championship"},
+                "played_matches": [],
+                "upcoming_fixtures": [],
+            }
+        )
+        fake_layouts_mod = types.ModuleType("fmsave._layouts")
+        fake_layouts_mod.ContractLayout = type("ContractLayout", (), {})
+        fake_layouts_mod.PersonBlockLayout = type("PersonBlockLayout", (), {})
+        fake_layouts_mod.find_layout = lambda *_a, **_kw: types.SimpleNamespace(layout=types.SimpleNamespace())
+        fake_save_mod = types.ModuleType("fmsave._save")
+        fake_save_mod.GAME_DB_SECTION = "game_db"
+        fake_pscan_mod = types.ModuleType("fmsave.readers.player_scan")
+        fake_pscan_mod.window_end = lambda _pr, _pos, db_len: db_len
+        fake_players_mod = types.ModuleType("fmsave.readers.players")
+        fake_players_mod.build_player_decoder = lambda *_a, **_kw: None
+        try:
+            with (
+                mock.patch.dict(
+                    sys.modules,
+                    {
+                        "fmsave._layouts": fake_layouts_mod,
+                        "fmsave._save": fake_save_mod,
+                        "fmsave.readers.player_scan": fake_pscan_mod,
+                        "fmsave.readers.players": fake_players_mod,
+                    },
+                ),
+                mock.patch.object(
+                    mapper,
+                    "_extract_club_league_table_and_rules_fast",
+                    return_value=(fake_lt, fake_row, {}),
+                ),
+                mock.patch.object(mapper, "_evict_finished_span_phase_cache", return_value=None),
+                mock.patch.object(
+                    mapper,
+                    "_evict_finished_player_phase_cache",
+                    side_effect=lambda s: evicted_saves.append(s),
+                ),
+            ):
+                mapper.step_league_table()
+            self.assertEqual(evicted_saves, [fake_save])
+        finally:
+            mapper.step_close()
+
 
 if __name__ == "__main__":
     unittest.main()

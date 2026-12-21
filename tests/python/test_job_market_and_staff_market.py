@@ -705,6 +705,86 @@ class TestJobMarketAndStaffMarket(unittest.TestCase):
         self.assertEqual(scout["marketCohort"], "scouting")
         self.assertLessEqual(scout["contractExpiryMonths"], 6)
 
+    def test_unknown_employment_not_free_agent_and_skipped_in_staff_market(self) -> None:
+        try:
+            from fmsave.models import StaffEmployment
+
+            unknown_token = StaffEmployment.UNKNOWN
+            free_token = StaffEmployment.FREE_AGENT
+        except ImportError:
+            unknown_token = "unknown"
+            free_token = "free_agent"
+
+        human_unknown = SimpleNamespace(
+            uid=901,
+            name="Alex Manager",
+            age=39,
+            employment=unknown_token,
+            is_human_manager=True,
+            appointments=(),
+            job_ratings=SimpleNamespace(manager=18, coach=15),
+            attributes=SimpleNamespace(attacking=17, tactical=16, determination=15),
+        )
+        unconfirmed_staff = SimpleNamespace(
+            uid=902,
+            name="Unconfirmed Coach",
+            age=41,
+            employment="unknown",
+            appointments=(),
+            job_ratings=SimpleNamespace(coach=17),
+            attributes=SimpleNamespace(attacking=16, defending=15),
+        )
+        real_free_agent = SimpleNamespace(
+            uid=903,
+            name="Verified Free Coach",
+            age=45,
+            employment=free_token,
+            appointments=(),
+            job_ratings=SimpleNamespace(coach=18),
+            attributes=SimpleNamespace(attacking=18, defending=17),
+        )
+        legacy_unattached = SimpleNamespace(
+            uid=904,
+            name="Legacy Free Scout",
+            age=40,
+            club_uid=None,
+            role="Scout",
+            attributes=SimpleNamespace(judging_player_ability=17, judging_player_potential=17),
+        )
+
+        # normalize_staff_candidate must never mark employment=="unknown" as free_agent
+        norm_human = ADAPTER.normalize_staff_candidate(human_unknown)
+        self.assertEqual(norm_human["employment"], "unknown")
+        self.assertFalse(norm_human["is_free_agent"])
+
+        norm_unconfirmed = ADAPTER.normalize_staff_candidate(unconfirmed_staff)
+        self.assertEqual(norm_unconfirmed["employment"], "unknown")
+        self.assertFalse(norm_unconfirmed["is_free_agent"])
+
+        # Legacy mock without employment still falls back to resolved_cuid
+        norm_legacy = ADAPTER.normalize_staff_candidate(legacy_unattached)
+        self.assertEqual(norm_legacy["employment"], "free_agent")
+        self.assertTrue(norm_legacy["is_free_agent"])
+
+        # extract_staff_market_scan_fast must skip unknown-employment staff completely
+        fake_save = SimpleNamespace(
+            staff_candidates=lambda: [human_unknown, unconfirmed_staff, real_free_agent, legacy_unattached],
+            nations=lambda: [],
+        )
+        results = MAPPER._extract_staff_market_scan(
+            fake_save,
+            club_uid=100,
+            game_date=datetime.date(2027, 3, 15),
+            time_budget_s=5.0,
+            max_targets=10,
+        )
+        _assert_no_ca_pa(results)
+        names = {r["name"] for r in results}
+        self.assertNotIn("Alex Manager", names)
+        self.assertNotIn("Unconfirmed Coach", names)
+        self.assertIn("Verified Free Coach", names)
+        self.assertIn("Legacy Free Scout", names)
+
 
 if __name__ == "__main__":
     unittest.main()
