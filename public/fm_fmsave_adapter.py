@@ -1111,6 +1111,7 @@ def build_shared_contract_index(
     fast_sync: bool = False,
     max_expiring_pre: int = 720,
     max_non_expiring_pre: int = 1440,
+    max_staff_market_pre: int = 360,
     budget_sec: float = 3.0,
     monotonic_fn: Callable[[], float] = time.monotonic,
     started_at: float | None = None,
@@ -1175,6 +1176,7 @@ def build_shared_contract_index(
     club_loan_tag_offsets: list[int] = []
     staff_contract_offsets: list[int] = []
     staff_nc_offsets: list[int] = []
+    staff_market_contract_offsets: list[int] = []
     market_expiring: dict[int, tuple[bool, int, int]] = {}
     market_non_expiring: dict[int, tuple[int, int]] = {}
     player_weekly_wages: dict[int, int] | None = None
@@ -1257,9 +1259,16 @@ def build_shared_contract_index(
             and all(isinstance(v, int) for v in tail_vals)
         )
         cutoff_12m = (clock_date + timedelta(days=366)) if isinstance(clock_date, date) else None
+        cutoff_6m = (clock_date + timedelta(days=186)) if isinstance(clock_date, date) else None
+        ambiguous_pindexes = getattr(player_records, "ambiguous_pindexes", frozenset()) or frozenset()
+        can_scan_staff_market = (
+            has_staff_scan
+            and isinstance(clock_date, date)
+            and all(isinstance(v, int) for v in tail_vals)
+        )
         pindex_to_pos = (
             _resolve_pindex_to_pos(player_records, ambiguous)
-            if (can_scan_market or can_scan_wages)
+            if (can_scan_market or can_scan_wages or can_scan_staff_market)
             else {}
         )
         team_off = getattr(getattr(player_records, "layout", None), "team_id_offset", None)
@@ -1354,6 +1363,34 @@ def build_shared_contract_index(
                 continue
 
             if (
+                can_scan_staff_market
+                and not market_budget_exhausted
+                and len(staff_market_contract_offsets) < max_staff_market_pre
+            ):
+                sm_sel_pos = tag_offset + c_sel_off
+                if 0 <= sm_sel_pos and sm_sel_pos + 4 <= db_len:
+                    sm_sel = u32_unpack(game_db, sm_sel_pos)[0]
+                    if sm_sel > 0:
+                        sm_pid = sm_sel - 1
+                        if sm_pid not in pindex_to_pos and sm_pid not in ambiguous_pindexes:
+                            sm_end_dt = _locate_contract_tail_end_date(
+                                game_db,
+                                tag_offset,
+                                db_len,
+                                tail_vals,
+                                tail_max_ev,
+                                u32_unpack,  # type: ignore[arg-type]
+                            )
+                            if (
+                                sm_end_dt is not None
+                                and clock_date is not None
+                                and cutoff_6m is not None
+                                and clock_date <= sm_end_dt <= cutoff_6m
+                            ):
+                                staff_market_contract_offsets.append(tag_offset)
+                            continue
+
+            if (
                 not can_scan_market
                 or market_budget_exhausted
                 or tag_offset < player_scan_start
@@ -1433,6 +1470,7 @@ def build_shared_contract_index(
         "club_loan_tag_offsets": club_loan_tag_offsets,
         "staff_contract_offsets": staff_contract_offsets,
         "staff_nc_offsets": staff_nc_offsets,
+        "staff_market_contract_offsets": staff_market_contract_offsets,
         "market_expiring": market_expiring,
         "market_non_expiring": market_non_expiring,
         "player_weekly_wages": player_weekly_wages,
@@ -3059,88 +3097,625 @@ def extract_club_staff_fast(
             if not rows_by_club_and_person:
                 return None
 
-            row_persons = {person_id for _c_uid, person_id in rows_by_club_and_person}
-            objects: dict[int, Any] = {}
-            hdr_reader = _header_reader(staff_layout)
-            for person_id in sorted(row_persons):
-                header = header_by_person[person_id]
-                header_values = _header_values(game_db, header, hdr_reader, staff_layout)
-                if header_values is None:
-                    continue
-                uid, kind = header_values
-                is_human_manager = kind == staff_layout.human_kind
-                block = None
-                if not is_human_manager:
-                    block, *_ = _read_ability_block(game_db, header, staff_layout)
-                next_header = _next_boundary_after(header)
-                closing = _closing_header(
-                    game_db, person_id, header, uid, next_header, staff_layout, ambiguous_player_headers
-                )
-                unique_id = None if closing is None else closing.uid
-                closing_offset = None if closing is None else closing.offset
-                human_floor = staff_layout.human_personality_floor
-                person_boundary = next_header
-                if closing_offset is not None and (
-                    layouts.person_blocks.require_unique_candidate
-                    or (is_human_manager and human_floor is not None)
-                ):
-                    person_boundary = closing_offset
-                own_records = records_by_person.get(person_id)
-                tag_offset = None if own_records is None else _latest_started(own_records)[0]
-                window_start, window_end = _person_block_window(
-                    game_db, header, tag_offset, person_boundary, staff_layout
-                )
-                person = person_decoder.decode(game_db, window_start, window_end)
-                if person is None and is_human_manager and human_floor is not None:
-                    person = person_decoder.decode(game_db, window_start, window_end, human_floor)
-                objects[person_id] = _PersonObject(
-                    header=header,
-                    uid=uid,
-                    unique_id=unique_id,
-                    is_human_manager=is_human_manager,
-                    person=person,
-                    block=block,
-                    end=min(closing_offset or len(game_db), next_header or len(game_db)),
-                    job_ratings=(
-                        None
-                        if is_human_manager
-                        else _read_job_ratings(
-                            game_db,
-                            header,
-                            tag_offset,
-                            person_decoder.last_block_start,
-                            layouts,
-                        )
-                    ),
-                    scouting_knowledge=(
-                        None
-                        if block is None or closing_offset is None or person is None
-                        else _read_scouting_knowledge(
-                            game_db,
-                            header,
-                            closing_offset,
-                            block,
-                            staff_layout,
-                        )
-                    ),
-                )
-
-            rows_by_club_and_person = {
-                k: v for k, v in rows_by_club_and_person.items() if k[1] in objects
-            }
-            roles = _row_roles(game_db, rows_by_club_and_person, no_contract_roles, layouts)
-            rows = _build_rows(
-                rows_by_club_and_person,
-                objects,
-                ci,
-                roles,
+            return _decode_staff_rows_from_membership(
                 game_db,
-                contract_decoder,
-                staff_layout,
+                rows_by_club_and_person,
+                header_by_person,
+                records_by_person,
+                no_contract_roles,
+                ci=ci,
+                pr=pr,
+                layouts=layouts,
+                contract_decoder=contract_decoder,
+                person_decoder=person_decoder,
+                include_extras=True,
+                skip_humans=False,
+                staff_boundaries=staff_boundaries,
             )
-            return list(rows)
     except Exception as exc:
         record_fallback("staff", exc)
+        return None
+
+
+def _in_closed_club_spans(closed_clubs: Any, offset: int) -> bool:
+    lo, hi = 0, len(closed_clubs)
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if closed_clubs[mid].record_end <= offset:
+            lo = mid + 1
+        else:
+            hi = mid
+    return lo < len(closed_clubs) and closed_clubs[lo].record_start <= offset
+
+
+def _decode_staff_rows_from_membership(
+    game_db: Any,
+    rows_by_club_and_person: dict[tuple[int, int], Any],
+    header_by_person: dict[int, int],
+    records_by_person: dict[int, list[tuple[int, Any]]],
+    no_contract_roles: dict[tuple[int, int], tuple[int, int, int | None]],
+    *,
+    ci: Any,
+    pr: Any,
+    layouts: Any,
+    contract_decoder: Any,
+    person_decoder: Any,
+    include_extras: bool = True,
+    skip_humans: bool = False,
+    staff_boundaries: list[int] | None = None,
+    time_budget_s: float | None = None,
+    t0: float | None = None,
+    monotonic_fn: Callable[[], float] = time.monotonic,
+) -> list[Any]:
+    """Decode bounded staff `_PersonObject`s and build staff rows from pre-merged membership."""
+    if not rows_by_club_and_person:
+        return []
+    from fmsave.readers.staff import (
+        _PersonObject,
+        _build_rows,
+        _closing_header,
+        _header_reader,
+        _header_values,
+        _latest_started,
+        _next_header_after,
+        _person_block_window,
+        _read_ability_block,
+        _read_job_ratings,
+        _read_scouting_knowledge,
+        _row_roles,
+    )
+
+    staff_layout = layouts.staff
+    db_len = len(game_db)
+    player_header_offset = pr.layout.pindex_offset
+    ambiguous_player_headers = frozenset(
+        pr.record_offsets[p_pos] + player_header_offset
+        for p_pos in pr.ambiguous_positions
+    )
+    resolved_staff_boundaries = (
+        staff_boundaries
+        if staff_boundaries is not None
+        else sorted(set(header_by_person.values()))
+    )
+
+    def _next_boundary_after(offset: int) -> int | None:
+        next_staff = _next_header_after(resolved_staff_boundaries, offset)
+        next_player_rec = _next_header_after(
+            pr.record_offsets, offset - player_header_offset
+        )
+        next_player = (
+            None if next_player_rec is None else next_player_rec + player_header_offset
+        )
+        if next_staff is None:
+            return next_player
+        if next_player is None:
+            return next_staff
+        return next_staff if next_staff < next_player else next_player
+
+    row_persons = {person_id for _c_uid, person_id in rows_by_club_and_person}
+    objects: dict[int, Any] = {}
+    hdr_reader = _header_reader(staff_layout)
+    for idx, person_id in enumerate(sorted(row_persons)):
+        if (
+            time_budget_s is not None
+            and t0 is not None
+            and (idx & 31) == 0
+            and (monotonic_fn() - t0) >= time_budget_s
+        ):
+            break
+        header = header_by_person[person_id]
+        header_values = _header_values(game_db, header, hdr_reader, staff_layout)
+        if header_values is None:
+            continue
+        uid, kind = header_values
+        is_human_manager = kind == staff_layout.human_kind
+        if skip_humans and is_human_manager:
+            continue
+        block = None
+        if not is_human_manager:
+            block, *_ = _read_ability_block(game_db, header, staff_layout)
+        next_header = _next_boundary_after(header)
+        closing = _closing_header(
+            game_db,
+            person_id,
+            header,
+            uid,
+            next_header,
+            staff_layout,
+            ambiguous_player_headers,
+        )
+        unique_id = None if closing is None else closing.uid
+        closing_offset = None if closing is None else closing.offset
+        human_floor = staff_layout.human_personality_floor
+        person_boundary = next_header
+        if closing_offset is not None and (
+            layouts.person_blocks.require_unique_candidate
+            or (is_human_manager and human_floor is not None)
+        ):
+            person_boundary = closing_offset
+        own_records = records_by_person.get(person_id)
+        tag_offset = None if own_records is None else _latest_started(own_records)[0]
+        window_start, window_end_off = _person_block_window(
+            game_db, header, tag_offset, person_boundary, staff_layout
+        )
+        person = person_decoder.decode(game_db, window_start, window_end_off)
+        if person is None and is_human_manager and human_floor is not None:
+            person = person_decoder.decode(game_db, window_start, window_end_off, human_floor)
+        objects[person_id] = _PersonObject(
+            header=header,
+            uid=uid,
+            unique_id=unique_id,
+            is_human_manager=is_human_manager,
+            person=person,
+            block=block,
+            end=min(closing_offset or db_len, next_header or db_len),
+            job_ratings=(
+                None
+                if (not include_extras or is_human_manager)
+                else _read_job_ratings(
+                    game_db,
+                    header,
+                    tag_offset,
+                    person_decoder.last_block_start,
+                    layouts,
+                )
+            ),
+            scouting_knowledge=(
+                None
+                if (not include_extras or block is None or closing_offset is None or person is None)
+                else _read_scouting_knowledge(
+                    game_db,
+                    header,
+                    closing_offset,
+                    block,
+                    staff_layout,
+                )
+            ),
+        )
+
+    filtered_rows = {
+        k: v for k, v in rows_by_club_and_person.items() if k[1] in objects
+    }
+    if not filtered_rows:
+        return []
+    roles = _row_roles(game_db, filtered_rows, no_contract_roles, layouts)
+    rows = _build_rows(
+        filtered_rows,
+        objects,
+        ci,
+        roles,
+        game_db,
+        contract_decoder,
+        staff_layout,
+    )
+    return list(rows)
+
+
+def _is_first_team_manager_staff_row(st: Any) -> bool:
+    """Return True if a decoded staff row represents an active first-team manager."""
+    st_slot = _to_int(getattr(st, "team_slot", None), None)
+    if st_slot is not None and st_slot != 0:
+        return False
+    raw_role_code = _to_int(getattr(st, "role_code", None), None)
+    if raw_role_code is None:
+        raw_unknown = getattr(st, "unknown", None)
+        if is_mapping(raw_unknown):
+            raw_role_code = _to_int(raw_unknown.get("role"), None)
+    if raw_role_code == 16:
+        return True
+    raw_role = getattr(st, "role", None) or getattr(st, "job", None)
+    role_lbl = (_extract_role_label(raw_role) or "").strip().lower()
+    return role_lbl in ("manager", "head coach", "first team manager")
+
+
+def extract_open_manager_vacancy_enrichment_fast(
+    save: Any,
+    candidate_club_uids: set[int],
+    *,
+    time_budget_s: float = 5.0,
+    started_at: float | None = None,
+    monotonic_fn: Callable[[], float] = time.monotonic,
+    record_fallback: Callable[[str, Exception], None] = _noop_fallback,
+) -> dict[str, Any] | None:
+    """Club-scoped manager vacancy enrichment inside ONE GAME_DB_SECTION borrow.
+
+    Replaces four full-table scans (`save.staff()`, `save.clubs()`, `save.finances()`,
+    `save.players()`) with direct candidate-club lookups:
+      1. Scoped staff check (listed + targeted contracts + no-contract roles + human manager)
+      2. Direct `ci.club_by_uid` reputation lookup
+      3. Scoped `read_club_finances` on open club record spans (latest row per club)
+      4. `team_id`-prefiltered `pr.record_offsets` player decode (max 25 per open club)
+    """
+    ctx = getattr(save, "_context", None)
+    if ctx is None or not candidate_club_uids or time_budget_s <= 0:
+        return None
+    t0 = started_at if started_at is not None else monotonic_fn()
+    try:
+        from fmsave._layouts import ContractLayout, PersonBlockLayout, find_layout
+        from fmsave._save import GAME_DB_SECTION, HUMANS_SECTION
+        from fmsave.readers.contracts import (
+            CHAIN_RECORD_CLUB_UID,
+            CHAIN_RECORD_HAS_TERMS,
+            build_contract_decoder,
+        )
+        from fmsave.readers.finances import find_finance_layouts, read_club_finances
+        from fmsave.readers.managed import first_human
+        from fmsave.readers.persons import build_person_block_decoder
+        from fmsave.readers.player_scan import window_end
+        from fmsave.readers.players import build_player_decoder
+        from fmsave.readers.staff import (
+            _AMBIGUOUS,
+            _ID_OFFSET,
+            _SELECTOR_TEAM,
+            _UINT32,
+            _human_records,
+            _job_code,
+            _latest_started,
+            _merge_membership,
+            _next_header_after,
+            find_staff_layouts,
+            locate_contracted_header,
+            locate_human_header,
+            locate_listed_header,
+            read_staff_lists,
+        )
+
+        save_info = getattr(save, "info", None) or ctx.info
+        clock = save_info.game_date
+        if clock is None:
+            return None
+        game_db_schema = save_info.section_schemas.get(GAME_DB_SECTION)
+        staff_layouts = find_staff_layouts(save_info.section_schemas, save_info.build)
+        staff_layout = staff_layouts.staff
+
+        with ctx.section(GAME_DB_SECTION) as game_db:
+            ci = ctx.club_index()
+            pr = ctx.player_records()
+            np = ctx.name_pools()
+            db_len = len(game_db)
+            u32_unpack = struct.Struct("<I").unpack_from
+
+            candidate_team_ids: set[int] = set()
+            for tid, entry in ci.team_to_club.items():
+                if entry and entry[0] in candidate_club_uids:
+                    candidate_team_ids.add(tid)
+
+            class _MiniClubIndex:
+                __slots__ = ("record_spans",)
+
+                def __init__(self, spans: tuple[Any, ...]) -> None:
+                    self.record_spans = spans
+
+            candidate_spans = tuple(
+                sp for sp in ci.record_spans if sp.club_uid in candidate_club_uids
+            )
+            listed_pairs, _lists_by_club, _list_counts = read_staff_lists(
+                game_db, _MiniClubIndex(candidate_spans), pr, staff_layout  # type: ignore[arg-type]
+            )
+
+            contract_decoder = build_contract_decoder(
+                staff_layouts.contracts, ci, clock, save_info.file_name
+            )
+            person_decoder = build_person_block_decoder(
+                staff_layouts.person_blocks, np, ci, clock, save_info.file_name
+            )
+            human_selector: int | None = None
+            with ctx.section(HUMANS_SECTION) as humans:
+                human_info = first_human(humans, staff_layouts.humans, save_info.file_name)
+                if human_info is not None:
+                    human_selector = human_info[1]
+
+            filled_club_uids: set[int] = set()
+            tag = bytes(staff_layouts.contracts.tag)
+            tag_len = len(tag)
+            sel_off = staff_layouts.contracts.selector_offset
+            pindex_positions = pr.position_by_pindex
+            ambiguous_pindexes = pr.ambiguous_pindexes
+            closed_clubs = ci.record_spans[:-1]
+
+            records_by_person: dict[int, list[tuple[int, Any]]] = {}
+            header_by_person: dict[int, int] = {}
+            no_contract_roles: dict[tuple[int, int], tuple[int, int, int | None]] = {}
+            offer_marker_offset = staff_layout.offer_marker_offset
+            nc_sel_off = staff_layout.no_contract_selector_offset
+            nc_lead = getattr(staff_layout, "no_contract_lead", b"")
+            nc_lead_bytes = bytes(nc_lead) if isinstance(nc_lead, (bytes, bytearray)) else b""
+
+            if candidate_team_ids and (monotonic_fn() - t0) < time_budget_s * 0.65:
+                tid_alt = b"|".join(
+                    re.escape(struct.pack("<I", tid)) for tid in sorted(candidate_team_ids)
+                )
+                tag_esc = re.escape(tag)
+                gap = sel_off - tag_len
+                has_contract = gap >= 0
+                nc_gap = (
+                    (nc_sel_off - tag_len - len(nc_lead_bytes))
+                    if isinstance(nc_sel_off, int)
+                    else -1
+                )
+                has_nc = isinstance(nc_sel_off, int) and nc_gap >= 0
+                contract_tail = (
+                    (b".{%d}" % gap if gap else b"") + b"....(?:" + tid_alt + b")"
+                    if has_contract
+                    else b""
+                )
+                nc_tail = (
+                    (b".{%d}" % nc_gap if nc_gap else b"")
+                    + re.escape(nc_lead_bytes)
+                    + b"....(?:"
+                    + tid_alt
+                    + b")"
+                    if has_nc
+                    else b""
+                )
+                combined_pat: re.Pattern[bytes] | None = None
+                if has_contract and has_nc:
+                    combined_pat = re.compile(
+                        tag_esc + b"(?=(?P<c>" + contract_tail + b")|(?P<nc>" + nc_tail + b"))",
+                        re.DOTALL,
+                    )
+                elif has_contract:
+                    combined_pat = re.compile(tag_esc + b"(?=" + contract_tail + b")", re.DOTALL)
+                elif has_nc:
+                    combined_pat = re.compile(tag_esc + b"(?=" + nc_tail + b")", re.DOTALL)
+
+                club_by_tid = contract_decoder.club_by_team_id
+                if combined_pat is not None:
+                    seen_m = 0
+                    for m in combined_pat.finditer(game_db):
+                        if (seen_m & 255) == 0 and (monotonic_fn() - t0) >= time_budget_s * 0.65:
+                            break
+                        seen_m += 1
+                        tag_offset = m.start()
+                        if _in_closed_club_spans(closed_clubs, tag_offset):
+                            continue
+                        if has_nc and (not has_contract or m.lastgroup == "nc"):
+                            assert nc_sel_off is not None
+                            selector_at = tag_offset + nc_sel_off
+                            selector, team_id = _SELECTOR_TEAM.unpack_from(game_db, selector_at)
+                            if selector == 0 or selector == human_selector:
+                                continue
+                            person_id = selector - _ID_OFFSET
+                            if person_id in pindex_positions or person_id in ambiguous_pindexes:
+                                continue
+                            r_club_uid = club_by_tid.get(team_id, (None, None))[0]
+                            if (
+                                r_club_uid not in candidate_club_uids
+                                or (r_club_uid, person_id) in no_contract_roles
+                            ):
+                                continue
+                            header = header_by_person.get(person_id)
+                            if header is None:
+                                header = locate_contracted_header(
+                                    game_db, person_id, tag_offset, staff_layout
+                                )
+                                if header is None:
+                                    continue
+                                header_by_person[person_id] = header
+                            no_contract_roles[(r_club_uid, person_id)] = (
+                                tag_offset,
+                                team_id,
+                                _job_code(game_db, selector_at, staff_layout),
+                            )
+                            continue
+                        selector = _UINT32.unpack_from(game_db, tag_offset + sel_off)[0]
+                        if selector == 0 or selector == human_selector:
+                            continue
+                        person_id = selector - _ID_OFFSET
+                        if person_id in pindex_positions or person_id in ambiguous_pindexes:
+                            continue
+                        record = contract_decoder.decode_chain_record(game_db, tag_offset)
+                        if not record[CHAIN_RECORD_HAS_TERMS]:
+                            continue
+                        if offer_marker_offset is not None and game_db.startswith(
+                            tag, tag_offset + sel_off + offer_marker_offset
+                        ):
+                            continue
+                        own_records = records_by_person.get(person_id)
+                        if own_records is None:
+                            header = locate_contracted_header(
+                                game_db, person_id, tag_offset, staff_layout
+                            )
+                            if header is None:
+                                continue
+                            header_by_person[person_id] = header
+                            own_records = records_by_person[person_id] = []
+                        own_records.append((tag_offset, record))
+
+            for _c_uid, person_id in listed_pairs:
+                if person_id in header_by_person:
+                    continue
+                located = locate_listed_header(game_db, person_id, pr, staff_layout)
+                if located is not _AMBIGUOUS and located is not None:
+                    header_by_person[person_id] = int(located)
+
+            human_person_id: int | None = None
+            if human_selector is not None:
+                human_header = locate_human_header(game_db, human_selector, staff_layout)
+                if human_header is not None:
+                    human_person_id = human_selector - _ID_OFFSET
+                    header_by_person[human_person_id] = human_header
+
+            player_header_offset = pr.layout.pindex_offset
+            ambiguous_player_headers = frozenset(
+                pr.record_offsets[p_pos] + player_header_offset
+                for p_pos in pr.ambiguous_positions
+            )
+            staff_boundaries = sorted(set(header_by_person.values()))
+
+            def _next_boundary_after(offset: int) -> int | None:
+                next_staff = _next_header_after(staff_boundaries, offset)
+                next_player_rec = _next_header_after(
+                    pr.record_offsets, offset - player_header_offset
+                )
+                next_player = (
+                    None
+                    if next_player_rec is None
+                    else next_player_rec + player_header_offset
+                )
+                if next_staff is None:
+                    return next_player
+                if next_player is None:
+                    return next_staff
+                return next_staff if next_staff < next_player else next_player
+
+            if human_person_id is not None:
+                human_header = header_by_person[human_person_id]
+                next_header = _next_boundary_after(human_header)
+                object_end = next_header or db_len
+                found_records = _human_records(
+                    game_db,
+                    human_header,
+                    object_end,
+                    human_selector,
+                    contract_decoder,
+                    staff_layouts,
+                )
+                if found_records:
+                    human_club_uid = _latest_started(found_records)[1][CHAIN_RECORD_CLUB_UID]
+                    if human_club_uid in candidate_club_uids:
+                        filled_club_uids.add(human_club_uid)
+                del header_by_person[human_person_id]
+
+            rows_by_club_and_person, _membership = _merge_membership(
+                listed_pairs, records_by_person, header_by_person, ci, no_contract_roles
+            )
+            rows_by_club_and_person = {
+                k: v
+                for k, v in rows_by_club_and_person.items()
+                if k[0] in candidate_club_uids and k[0] not in filled_club_uids
+            }
+
+            if rows_by_club_and_person:
+                staff_rows = _decode_staff_rows_from_membership(
+                    game_db,
+                    rows_by_club_and_person,
+                    header_by_person,
+                    records_by_person,
+                    no_contract_roles,
+                    ci=ci,
+                    pr=pr,
+                    layouts=staff_layouts,
+                    contract_decoder=contract_decoder,
+                    person_decoder=person_decoder,
+                    include_extras=False,
+                    staff_boundaries=staff_boundaries,
+                    time_budget_s=time_budget_s * 0.65,
+                    t0=t0,
+                    monotonic_fn=monotonic_fn,
+                )
+                for st in staff_rows:
+                    st_cuid = _to_int(getattr(st, "club_uid", None), None)
+                    if st_cuid in candidate_club_uids and _is_first_team_manager_staff_row(st):
+                        filled_club_uids.add(st_cuid)
+
+            open_club_uids = candidate_club_uids - filled_club_uids
+            if not open_club_uids:
+                return {
+                    "filled_club_uids": filled_club_uids,
+                    "club_rep_by_uid": {},
+                    "finances_by_uid": {},
+                    "open_club_players": {},
+                }
+
+            # 2. Direct club_by_uid reputation lookup (0 full-table club scans)
+            club_rep_by_uid: dict[int, int] = {}
+            club_by_uid = getattr(ci, "club_by_uid", None) or {}
+            for c_uid in open_club_uids:
+                rep = _club_reputation_int(club_by_uid.get(c_uid))
+                if rep is not None and rep > 0:
+                    club_rep_by_uid[c_uid] = rep
+
+            # 3. Scoped club finances for open club spans (latest monthly row per club)
+            finances_by_uid: dict[int, tuple[int | None, int | None, int | None]] = {}
+            open_spans = tuple(sp for sp in candidate_spans if sp.club_uid in open_club_uids)
+            if open_spans and (monotonic_fn() - t0) < time_budget_s * 0.88:
+                fin_layouts = find_finance_layouts(game_db_schema, save_info.build).for_clubs(ci)
+                month_label_clock = resolve_finance_month_label_clock(save, clock)
+                months, _sponsorships, _fin_stats = read_club_finances(
+                    game_db,
+                    ci,
+                    open_spans,
+                    clock,
+                    fin_layouts,
+                    False,
+                    month_label_clock=month_label_clock,
+                )
+                for f in months:
+                    f_cuid = _to_int(getattr(f, "club_uid", None), None)
+                    if f_cuid not in open_club_uids:
+                        continue
+                    bal_raw = getattr(f, "balance", None)
+                    if bal_raw is None:
+                        bal_raw = getattr(f, "bank_balance", None)
+                    t_raw = getattr(f, "transfer_budget_remaining", None)
+                    if t_raw is None:
+                        t_raw = getattr(f, "transfer_budget", None)
+                    w_raw = getattr(f, "wage_budget_weekly", None)
+                    if w_raw is None:
+                        w_raw = getattr(f, "wage_budget", None)
+                    bal = _to_int(bal_raw, None)
+                    t_bud = _to_int(t_raw, None)
+                    w_bud = _to_int(w_raw, None)
+                    finances_by_uid[f_cuid] = (bal, t_bud, w_bud)
+
+            # 4. Raw team_id-prefiltered player decode (max 25 per open club, early break)
+            open_club_players: dict[int, list[Any]] = {uid: [] for uid in open_club_uids}
+            open_team_to_club: dict[int, int] = {}
+            for tid, entry in ci.team_to_club.items():
+                if entry and entry[0] in open_club_uids:
+                    open_team_to_club[tid] = entry[0]
+
+            if open_team_to_club and (monotonic_fn() - t0) < time_budget_s:
+                layout = pr.layout
+                team_off = layout.team_id_offset
+                person_layout = find_layout(
+                    PersonBlockLayout, GAME_DB_SECTION, game_db_schema, save_info.build
+                ).layout
+                contract_layout = find_layout(
+                    ContractLayout, GAME_DB_SECTION, game_db_schema, save_info.build
+                ).layout
+                player_decoder = build_player_decoder(
+                    layout, ci, np, clock, person_layout, contract_layout, save_info.file_name
+                )
+                offsets = pr.record_offsets
+                ambiguous = pr.ambiguous_positions
+                last_pos = len(offsets) - 1
+                saturated_clubs: set[int] = set()
+                decoded_players = 0
+                for pos, off in enumerate(offsets):
+                    if pos in ambiguous:
+                        continue
+                    tid = u32_unpack(game_db, off + team_off)[0]
+                    c_uid = open_team_to_club.get(tid)
+                    if c_uid is None or c_uid in saturated_clubs:
+                        continue
+                    if (decoded_players & 63) == 0 and (monotonic_fn() - t0) >= time_budget_s:
+                        break
+                    p_obj, _ = player_decoder.decode(
+                        game_db,
+                        off,
+                        window_end(pr, pos, db_len),
+                        is_last_record=(pos == last_pos),
+                        next_record_ambiguous=(pos + 1) in ambiguous,
+                        suspension_entries=(),
+                    )
+                    decoded_players += 1
+                    club_list = open_club_players[c_uid]
+                    club_list.append(p_obj)
+                    if len(club_list) >= 25:
+                        saturated_clubs.add(c_uid)
+                        if len(saturated_clubs) == len(open_club_uids):
+                            break
+
+            return {
+                "filled_club_uids": filled_club_uids,
+                "club_rep_by_uid": club_rep_by_uid,
+                "finances_by_uid": finances_by_uid,
+                "open_club_players": open_club_players,
+            }
+    except Exception as exc:
+        record_fallback("job_vacancies_enrichment", exc)
         return None
 
 
@@ -5199,6 +5774,141 @@ def normalize_staff_candidate(s_obj: Any) -> dict[str, Any]:
     }
 
 
+def _decode_staff_market_from_shared_index(
+    save: Any,
+    club_uid: int | None,
+    state: dict[str, Any],
+    *,
+    time_budget_s: float,
+    t0: float,
+    monotonic_fn: Callable[[], float],
+    record_fallback: Callable[[str, Exception], None],
+) -> list[Any] | None:
+    """Decode only binary-prefiltered external expiring staff candidates using
+    `state["shared_contract_index"]["staff_market_contract_offsets"]`."""
+    ctx = getattr(save, "_context", None)
+    if ctx is None:
+        return None
+    shared_idx = state.get("shared_contract_index")
+    if not (
+        isinstance(shared_idx, dict)
+        and shared_idx.get("has_staff_scan") is True
+        and shared_idx.get("fast_sync") is False
+        and "staff_market_contract_offsets" in shared_idx
+    ):
+        return None
+    raw_offsets = shared_idx.get("staff_market_contract_offsets") or ()
+    if not raw_offsets:
+        return []
+    try:
+        from fmsave._save import GAME_DB_SECTION, HUMANS_SECTION
+        from fmsave.readers.contracts import (
+            CHAIN_RECORD_HAS_TERMS,
+            build_contract_decoder,
+        )
+        from fmsave.readers.managed import first_human
+        from fmsave.readers.persons import build_person_block_decoder
+        from fmsave.readers.staff import (
+            _ID_OFFSET,
+            _UINT32,
+            _merge_membership,
+            find_staff_layouts,
+            locate_contracted_header,
+        )
+
+        save_info = getattr(save, "info", None) or ctx.info
+        clock = save_info.game_date
+        if clock is None:
+            return None
+        layouts = find_staff_layouts(save_info.section_schemas, save_info.build)
+        staff_layout = layouts.staff
+
+        with ctx.section(GAME_DB_SECTION) as game_db:
+            ci = ctx.club_index()
+            pr = ctx.player_records()
+            np = ctx.name_pools()
+            contract_decoder = build_contract_decoder(
+                layouts.contracts, ci, clock, save_info.file_name
+            )
+            person_decoder = build_person_block_decoder(
+                layouts.person_blocks, np, ci, clock, save_info.file_name
+            )
+            human_selector: int | None = None
+            with ctx.section(HUMANS_SECTION) as humans:
+                human_info = first_human(humans, layouts.humans, save_info.file_name)
+                if human_info is not None:
+                    human_selector = human_info[1]
+
+            tag = bytes(layouts.contracts.tag)
+            sel_off = layouts.contracts.selector_offset
+            pindex_positions = pr.position_by_pindex
+            ambiguous_pindexes = pr.ambiguous_pindexes
+            offer_marker_offset = staff_layout.offer_marker_offset
+            closed_clubs = ci.record_spans[:-1]
+
+            records_by_person: dict[int, list[tuple[int, Any]]] = {}
+            header_by_person: dict[int, int] = {}
+            for idx, tag_offset in enumerate(raw_offsets):
+                if (idx & 63) == 0 and (monotonic_fn() - t0) >= time_budget_s:
+                    break
+                if _in_closed_club_spans(closed_clubs, tag_offset):
+                    continue
+                selector = _UINT32.unpack_from(game_db, tag_offset + sel_off)[0]
+                if selector == 0 or selector == human_selector:
+                    continue
+                person_id = selector - _ID_OFFSET
+                if person_id in pindex_positions or person_id in ambiguous_pindexes:
+                    continue
+                record = contract_decoder.decode_chain_record(game_db, tag_offset)
+                if not record[CHAIN_RECORD_HAS_TERMS]:
+                    continue
+                if offer_marker_offset is not None and game_db.startswith(
+                    tag, tag_offset + sel_off + offer_marker_offset
+                ):
+                    continue
+                own_records = records_by_person.get(person_id)
+                if own_records is None:
+                    header = locate_contracted_header(
+                        game_db, person_id, tag_offset, staff_layout
+                    )
+                    if header is None:
+                        continue
+                    header_by_person[person_id] = header
+                    own_records = records_by_person[person_id] = []
+                own_records.append((tag_offset, record))
+
+            if not records_by_person:
+                return []
+
+            rows_by_club_and_person, _membership = _merge_membership(
+                [], records_by_person, header_by_person, ci, {}
+            )
+            if club_uid is not None:
+                rows_by_club_and_person = {
+                    k: v for k, v in rows_by_club_and_person.items() if k[0] != club_uid
+                }
+            return _decode_staff_rows_from_membership(
+                game_db,
+                rows_by_club_and_person,
+                header_by_person,
+                records_by_person,
+                {},
+                ci=ci,
+                pr=pr,
+                layouts=layouts,
+                contract_decoder=contract_decoder,
+                person_decoder=person_decoder,
+                include_extras=True,
+                skip_humans=True,
+                time_budget_s=time_budget_s,
+                t0=t0,
+                monotonic_fn=monotonic_fn,
+            )
+    except Exception as exc:
+        record_fallback("staff_market_scan", exc)
+        return None
+
+
 def extract_staff_market_scan_fast(
     save: Any,
     club_uid: int | None,
@@ -5216,13 +5926,6 @@ def extract_staff_market_scan_fast(
     expiring within 6 months while game_db is warm in RAM. Never materializes all staff."""
     if save is None or max_targets <= 0 or time_budget_s <= 0:
         return []
-    staff_fn = getattr(save, "staff_candidates", None)
-    if not callable(staff_fn):
-        staff_fn = getattr(save, "staff", None)
-    if not callable(staff_fn):
-        staff_fn = getattr(save, "staff_market_candidates", None)
-    if not callable(staff_fn):
-        return []
 
     t0 = monotonic_fn()
     by_cohort: dict[str, list[dict[str, Any]]] = {
@@ -5239,10 +5942,44 @@ def extract_staff_market_scan_fast(
     }
     seen_uids.update(club_staff_uids)
 
-    try:
-        stream = staff_fn()
-        if stream is None:
+    # Priority: explicit `staff_market_candidates` mock hook -> binary pre-filtered
+    # `shared_contract_index` path (avoids materializing 56k+ staff) -> bounded stream fallback.
+    stream: Any = None
+    explicit_market_fn = getattr(save, "staff_market_candidates", None)
+    if callable(explicit_market_fn):
+        try:
+            stream = explicit_market_fn()
+        except Exception as exc:
+            record_fallback("staff_market_scan", exc)
             return []
+    else:
+        prefiltered = _decode_staff_market_from_shared_index(
+            save,
+            club_uid,
+            state,
+            time_budget_s=time_budget_s,
+            t0=t0,
+            monotonic_fn=monotonic_fn,
+            record_fallback=record_fallback,
+        )
+        if prefiltered is not None:
+            stream = prefiltered
+        else:
+            staff_fn = getattr(save, "staff_candidates", None)
+            if not callable(staff_fn):
+                staff_fn = getattr(save, "staff", None)
+            if not callable(staff_fn):
+                return []
+            try:
+                stream = staff_fn()
+            except Exception as exc:
+                record_fallback("staff_market_scan", exc)
+                return []
+
+    if stream is None:
+        return []
+
+    try:
         scanned = 0
         for s_obj in stream:
             scanned += 1
@@ -5258,6 +5995,16 @@ def extract_staff_market_scan_fast(
                 norm["club_uid"] == club_uid or club_uid in norm["club_uids"]
             ):
                 continue
+
+            # Reject board roles and full role cohorts BEFORE calling build_staff_candidate
+            pre_role_lbl = str(norm.get("role") or "").strip()
+            pre_role_lower = pre_role_lbl.lower()
+            if pre_role_lower in _STAFF_MARKET_BOARD_ROLES:
+                continue
+            if pre_role_lbl:
+                pre_cohort = classify_staff_market_cohort({"role": pre_role_lbl})
+                if len(by_cohort[pre_cohort]) >= collect_cap:
+                    continue
 
             is_free_agent = bool(norm["is_free_agent"])
             expiry_months: int | None = None

@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime
 import importlib.util
 from pathlib import Path
+import sys
 from types import SimpleNamespace
 import unittest
 
@@ -784,6 +785,513 @@ class TestJobMarketAndStaffMarket(unittest.TestCase):
         self.assertNotIn("Unconfirmed Coach", names)
         self.assertIn("Verified Free Coach", names)
         self.assertIn("Legacy Free Scout", names)
+
+    def test_scoped_vacancy_enrichment_fast_parity_zero_global_scans_and_fallback(self) -> None:
+        import contextlib
+        import struct
+        import types
+        from unittest import mock
+
+        TAG = b"\xAA\xBB\xCC\xDD"
+        NC_LEAD = b"\x55\x66"
+        ID_OFFSET = 1
+        buf = bytearray(2048)
+
+        # Contract at offset 200 for person_id=10, team_id=4010 (club 401 -> filled by contracted manager)
+        buf[200:204] = TAG
+        struct.pack_into("<II", buf, 204, 10 + ID_OFFSET, 4010)
+        # No-contract role at offset 300 for person_id=11, team_id=4030 (club 403 -> filled by NC manager)
+        buf[300:304] = TAG
+        buf[304:306] = NC_LEAD
+        struct.pack_into("<II", buf, 306, 11 + ID_OFFSET, 4030)
+        # Player records at offsets 800, 840 (club 400 -> open), 880 (unrelated club 999)
+        struct.pack_into("<I", buf, 800 + 8, 4000)
+        struct.pack_into("<I", buf, 840 + 8, 4000)
+        struct.pack_into("<I", buf, 880 + 8, 9990)
+        game_db_bytes = bytes(buf)
+
+        span_400 = SimpleNamespace(club_uid=400, record_start=10, record_end=20)
+        span_401 = SimpleNamespace(club_uid=401, record_start=20, record_end=30)
+        span_402 = SimpleNamespace(club_uid=402, record_start=30, record_end=40)
+        span_403 = SimpleNamespace(club_uid=403, record_start=40, record_end=50)
+        span_last = SimpleNamespace(club_uid=999, record_start=50, record_end=60)
+
+        ci = SimpleNamespace(
+            record_spans=(span_400, span_401, span_402, span_403, span_last),
+            team_to_club={
+                4000: (400, 0),
+                4010: (401, 0),
+                4020: (402, 0),
+                4030: (403, 0),
+                9990: (999, 0),
+            },
+            club_by_uid={
+                400: SimpleNamespace(uid=400, reputation=7600),
+                401: SimpleNamespace(uid=401, reputation=8200),
+                402: SimpleNamespace(uid=402, reputation=8000),
+                403: SimpleNamespace(uid=403, reputation=7100),
+            },
+        )
+        pr = SimpleNamespace(
+            layout=SimpleNamespace(team_id_offset=8, pindex_offset=4),
+            record_offsets=(800, 840, 880),
+            ambiguous_positions=frozenset(),
+            position_by_pindex={},
+            ambiguous_pindexes=frozenset(),
+        )
+
+        # Build stub fmsave modules
+        fake_layouts_mod = types.ModuleType("fmsave._layouts")
+        fake_layouts_mod.ContractLayout = type("ContractLayout", (), {})
+        fake_layouts_mod.PersonBlockLayout = type("PersonBlockLayout", (), {})
+        fake_layouts_mod.find_layout = lambda *_a, **_kw: SimpleNamespace(layout=SimpleNamespace())
+
+        fake_save_mod = types.ModuleType("fmsave._save")
+        fake_save_mod.GAME_DB_SECTION = "game_db"
+        fake_save_mod.HUMANS_SECTION = "humans"
+
+        fake_contracts_mod = types.ModuleType("fmsave.readers.contracts")
+        fake_contracts_mod.CHAIN_RECORD_CLUB_UID = 0
+        fake_contracts_mod.CHAIN_RECORD_HAS_TERMS = 1
+        fake_contracts_mod.build_contract_decoder = lambda *_a, **_kw: SimpleNamespace(
+            club_by_team_id=ci.team_to_club,
+            decode_chain_record=lambda _db, off: (401, True) if off == 200 else (403, False),
+        )
+
+        fake_finances_mod = types.ModuleType("fmsave.readers.finances")
+        fake_finances_mod.find_finance_layouts = lambda *_a, **_kw: SimpleNamespace(
+            for_clubs=lambda _ci: SimpleNamespace()
+        )
+        fake_finances_mod.read_club_finances = lambda _db, _ci, spans, *_a, **_kw: (
+            [
+                SimpleNamespace(club_uid=400, balance=1_000_000, transfer_budget_remaining=200_000, wage_budget_weekly=10_000),
+                SimpleNamespace(club_uid=400, balance=2_500_000, transfer_budget_remaining=900_000, wage_budget_weekly=35_000),
+            ]
+            if any(sp.club_uid == 400 for sp in spans)
+            else [],
+            [],
+            {},
+        )
+
+        fake_managed_mod = types.ModuleType("fmsave.readers.managed")
+        fake_managed_mod.first_human = lambda *_a, **_kw: ("Human Boss", 99 + ID_OFFSET)
+
+        fake_persons_mod = types.ModuleType("fmsave.readers.persons")
+        fake_persons_mod.build_person_block_decoder = lambda *_a, **_kw: SimpleNamespace(
+            last_block_start=0,
+            decode=lambda *_a, **_kw: SimpleNamespace(name="Staff Person"),
+        )
+
+        fake_pscan_mod = types.ModuleType("fmsave.readers.player_scan")
+        fake_pscan_mod.window_end = lambda _pr, _pos, db_len: db_len
+
+        decoded_player_offsets: list[int] = []
+        p_by_off = {
+            800: SimpleNamespace(
+                club_uid=400,
+                attributes=SimpleNamespace(pace=14, acceleration=14, stamina=14, strength=14, jumping_reach=14),
+            ),
+            840: SimpleNamespace(
+                club_uid=400,
+                attributes=SimpleNamespace(pace=16, acceleration=16, stamina=16, strength=16, jumping_reach=16),
+            ),
+        }
+
+        def _decode_player(_db, off, *_a, **_kw):
+            decoded_player_offsets.append(off)
+            return p_by_off[off], None
+
+        fake_players_mod = types.ModuleType("fmsave.readers.players")
+        fake_players_mod.build_player_decoder = lambda *_a, **_kw: SimpleNamespace(decode=_decode_player)
+
+        class _PersonObject:
+            def __init__(self, **kw):
+                self.__dict__.update(kw)
+
+        fake_staff_mod = types.ModuleType("fmsave.readers.staff")
+        fake_staff_mod._AMBIGUOUS = object()
+        fake_staff_mod._ID_OFFSET = ID_OFFSET
+        fake_staff_mod._PersonObject = _PersonObject
+        fake_staff_mod._SELECTOR_TEAM = struct.Struct("<II")
+        fake_staff_mod._UINT32 = struct.Struct("<I")
+        fake_staff_mod._header_reader = lambda _sl: None
+        fake_staff_mod._header_values = lambda _db, hdr, _r, _sl: (hdr, 1)
+        fake_staff_mod._read_ability_block = lambda *_a: (None,)
+        fake_staff_mod._closing_header = lambda *_a: SimpleNamespace(uid=1, offset=None)
+        fake_staff_mod._person_block_window = lambda _db, hdr, *_a: (hdr, hdr + 16)
+        fake_staff_mod._next_header_after = lambda _arr, _off: None
+        fake_staff_mod._latest_started = lambda recs: recs[-1]
+        fake_staff_mod._job_code = lambda *_a: 16
+        fake_staff_mod._read_job_ratings = lambda *_a: None
+        fake_staff_mod._read_scouting_knowledge = lambda *_a: None
+        fake_staff_mod.locate_contracted_header = lambda _db, pid, off, _sl: off - 20
+        fake_staff_mod.locate_listed_header = lambda _db, pid, _pr, _sl: 120
+        fake_staff_mod.locate_human_header = lambda _db, _sel, _sl: 450
+        fake_staff_mod._human_records = lambda *_a: [(460, (402, True))]
+        fake_staff_mod.read_staff_lists = lambda _db, mini_ci, _pr, _sl: ([], {}, {})
+        fake_staff_mod._merge_membership = lambda _lp, recs, _hdrs, _ci, nc: (
+            {
+                **{(401, pid): (recs[pid][-1], (), None) for pid in recs},
+                **{k: (None, (), v) for k, v in nc.items()},
+            },
+            {},
+        )
+        fake_staff_mod._row_roles = lambda *_a: {}
+        fake_staff_mod._build_rows = lambda rows_map, *_a: [
+            SimpleNamespace(club_uid=c_uid, team_slot=0, role_code=16, role="Manager")
+            for (c_uid, _pid) in rows_map
+        ]
+        fake_staff_mod.find_staff_layouts = lambda *_a, **_kw: SimpleNamespace(
+            staff=SimpleNamespace(
+                human_kind=99,
+                offer_marker_offset=None,
+                no_contract_selector_offset=6,
+                no_contract_lead=NC_LEAD,
+                human_personality_floor=None,
+            ),
+            contracts=SimpleNamespace(tag=TAG, selector_offset=4),
+            person_blocks=SimpleNamespace(require_unique_candidate=False),
+            humans=SimpleNamespace(),
+        )
+
+        fake_info = SimpleNamespace(
+            game_date=datetime.date(2027, 3, 15),
+            build="27.2.0",
+            file_name="test.fm",
+            section_schemas={"game_db": 4000},
+        )
+        fake_ctx = SimpleNamespace(
+            info=fake_info,
+            section=lambda name: contextlib.nullcontext(game_db_bytes if name == "game_db" else b""),
+            club_index=lambda: ci,
+            player_records=lambda: pr,
+            name_pools=lambda: SimpleNamespace(),
+        )
+        vacancies = [
+            SimpleNamespace(club_uid=400, club_name="Open FC", team_slot=0, role_code=16, advertised_date=datetime.date(2027, 3, 14)),
+            SimpleNamespace(club_uid=401, club_name="Filled Contract FC", team_slot=0, role_code=16, advertised_date=datetime.date(2027, 3, 14)),
+            SimpleNamespace(club_uid=402, club_name="Human Managed FC", team_slot=0, role_code=16, advertised_date=datetime.date(2027, 3, 14)),
+            SimpleNamespace(club_uid=403, club_name="Filled NC FC", team_slot=0, role_code=16, advertised_date=datetime.date(2027, 3, 14)),
+        ]
+        global_calls = {"staff": 0, "clubs": 0, "finances": 0, "players": 0}
+
+        def _forbid(name: str):
+            def _fn():
+                global_calls[name] += 1
+                raise AssertionError(f"Global save.{name}() must not be called on scoped fast path")
+            return _fn
+
+        scoped_save = SimpleNamespace(
+            info=fake_info,
+            _context=fake_ctx,
+            job_vacancies=lambda: vacancies,
+            staff=_forbid("staff"),
+            clubs=_forbid("clubs"),
+            finances=_forbid("finances"),
+            players=_forbid("players"),
+        )
+        MAPPER._STATE["club_reputation"] = 7000
+        stub_mods = {
+            "fmsave._layouts": fake_layouts_mod,
+            "fmsave._save": fake_save_mod,
+            "fmsave.readers.contracts": fake_contracts_mod,
+            "fmsave.readers.finances": fake_finances_mod,
+            "fmsave.readers.managed": fake_managed_mod,
+            "fmsave.readers.persons": fake_persons_mod,
+            "fmsave.readers.player_scan": fake_pscan_mod,
+            "fmsave.readers.players": fake_players_mod,
+            "fmsave.readers.staff": fake_staff_mod,
+        }
+        with mock.patch.dict(sys.modules, stub_mods):
+            fast_results = MAPPER._extract_open_manager_vacancies(scoped_save, club_uid=100)
+
+        self.assertEqual(global_calls, {"staff": 0, "clubs": 0, "finances": 0, "players": 0})
+        self.assertEqual(decoded_player_offsets, [800, 840])
+        self.assertEqual(len(fast_results), 1)
+        self.assertEqual(fast_results[0]["clubUid"], 400)
+        self.assertEqual(fast_results[0]["clubReputation"], 7600)
+        self.assertEqual(fast_results[0]["balance"], 2_500_000)
+        self.assertEqual(fast_results[0]["transferBudget"], 900_000)
+        self.assertEqual(fast_results[0]["wageBudgetWeekly"], 35_000)
+        self.assertEqual(fast_results[0]["visibleSquadStrength"], 15.0)
+        _assert_no_ca_pa(fast_results)
+
+        # Fallback parity + early saturation break when adapter returns None
+        legacy_save = SimpleNamespace(
+            job_vacancies=lambda: vacancies,
+            staff=lambda: [
+                SimpleNamespace(club_uid=401, team_slot=0, role_code=16),
+                SimpleNamespace(club_uid=402, team_slot=0, role="Manager"),
+                SimpleNamespace(club_uid=403, team_slot=0, role="Head Coach"),
+            ],
+            clubs=lambda: [SimpleNamespace(uid=400, reputation=7600)],
+            finances=lambda: [
+                SimpleNamespace(club_uid=400, balance=1_000_000, transfer_budget_remaining=200_000, wage_budget_weekly=10_000),
+                SimpleNamespace(club_uid=400, balance=2_500_000, transfer_budget_remaining=900_000, wage_budget_weekly=35_000),
+            ],
+            players=lambda: [p_by_off[800], p_by_off[840]],
+        )
+        with mock.patch.object(ADAPTER, "extract_open_manager_vacancy_enrichment_fast", return_value=None):
+            legacy_results = MAPPER._extract_open_manager_vacancies(legacy_save, club_uid=100)
+        self.assertEqual(fast_results, legacy_results)
+
+        # Error fallback records diagnostic cleanly
+        recorded: list[str] = []
+        bad_ctx = SimpleNamespace(info=fake_info, section=mock.Mock(side_effect=RuntimeError("boom")))
+        bad_save = SimpleNamespace(info=fake_info, _context=bad_ctx)
+        self.assertIsNone(
+            ADAPTER.extract_open_manager_vacancy_enrichment_fast(
+                bad_save, {400}, record_fallback=lambda k, _e: recorded.append(k)
+            )
+        )
+        self.assertEqual(recorded, ["job_vacancies_enrichment"])
+
+    def test_staff_market_shared_contract_index_prefilter_early_reject_and_single_scrub(self) -> None:
+        import contextlib
+        import struct
+        import types
+        from unittest import mock
+
+        # 1. Verify build_shared_contract_index collects compact staff_market_contract_offsets
+        TAG = b"\xDE\xAD\xBE\xEF"
+        buf = bytearray(1024)
+        # Offset 100: external non-player staff contract expiring in 2 months -> COLLECTED
+        buf[100:104] = TAG
+        struct.pack_into("<II", buf, 104, 50 + 1, 9001)
+        # Offset 200: managed club staff contract -> excluded (club_team_ids)
+        buf[200:204] = TAG
+        struct.pack_into("<II", buf, 204, 51 + 1, 1001)
+        # Offset 300: player contract (person_id 52 in pindex_to_pos) -> excluded from staff market
+        buf[300:304] = TAG
+        struct.pack_into("<II", buf, 304, 52 + 1, 9001)
+        # Offset 400: external staff contract expiring in 18 months -> excluded (> 6m)
+        buf[400:404] = TAG
+        struct.pack_into("<II", buf, 404, 53 + 1, 9001)
+        game_db_bytes = bytes(buf)
+
+        c_layout = SimpleNamespace(
+            tag=TAG,
+            selector_offset=4,
+            team_id_offset=8,
+            wage_offset=12,
+            chain_window_start_offset=-10,
+            chain_window_end_offset=20,
+            tail_base_offset=16,
+            tail_step_bytes=4,
+            tail_sentinel_byte_offset=0,
+            tail_sentinel_byte_value=1,
+            tail_sentinel_word_offset=2,
+            tail_sentinel_word_value=2,
+            tail_event_count_offset=4,
+            tail_end_offset=8,
+            tail_max_event_count=2,
+        )
+        s_layout = SimpleNamespace(
+            no_contract_selector_offset=None,
+            no_contract_lead=b"",
+            human_kind=99,
+            offer_marker_offset=None,
+            human_personality_floor=None,
+        )
+        pr_stub = SimpleNamespace(
+            record_offsets=(300,),
+            ambiguous_positions=frozenset(),
+            position_by_pindex={52: 0},
+            ambiguous_pindexes=frozenset(),
+            layout=SimpleNamespace(team_id_offset=8, pindex_offset=4),
+        )
+        ci_stub = SimpleNamespace(
+            record_spans=(SimpleNamespace(club_uid=900, record_start=0, record_end=10),),
+            team_to_club={1001: (100, 0), 9001: (900, 0)},
+            club_by_uid={},
+            clubs=(),
+        )
+        tail_dates = {
+            100: datetime.date(2027, 5, 15),  # 2m -> included
+            400: datetime.date(2028, 9, 15),  # 18m -> excluded
+        }
+        state_idx: dict[str, object] = {}
+        fake_pscan_mod = types.ModuleType("fmsave.readers.player_scan")
+        fake_pscan_mod.window_end = lambda _pr, _pos, db_len: 320
+        with (
+            mock.patch.dict(sys.modules, {"fmsave.readers.player_scan": fake_pscan_mod}),
+            mock.patch.object(ADAPTER, "_locate_contract_tail_end_date", side_effect=lambda _db, off, *_a: tail_dates.get(off)),
+        ):
+            idx = ADAPTER.build_shared_contract_index(
+                game_db_bytes,
+                club_uid=100,
+                club_team_ids={1001},
+                club_index=ci_stub,
+                player_records=pr_stub,
+                contract_layout=c_layout,
+                staff_layout=s_layout,
+                clock_date=datetime.date(2027, 3, 15),
+                state=state_idx,
+                fast_sync=False,
+            )
+        assert idx is not None
+        self.assertEqual(idx["staff_market_contract_offsets"], [100])
+
+        # 2. Verify extract_staff_market_scan_fast uses shared_contract_index and never calls save.staff()
+        decoded_row = SimpleNamespace(
+            uid=5001,
+            club_uid=900,
+            club_name="Rival FC",
+            name="Prefiltered Coach",
+            role="Coach",
+            age=41,
+            contract=SimpleNamespace(wage=1100, end=datetime.date(2027, 5, 15)),
+            attributes=SimpleNamespace(attacking=17, defending=16, current_ability=145),
+        )
+        class _PersonObject:
+            def __init__(self, **kw):
+                self.__dict__.update(kw)
+
+        fake_save_mod = types.ModuleType("fmsave._save")
+        fake_save_mod.GAME_DB_SECTION = "game_db"
+        fake_save_mod.HUMANS_SECTION = "humans"
+        fake_contracts_mod = types.ModuleType("fmsave.readers.contracts")
+        fake_contracts_mod.CHAIN_RECORD_HAS_TERMS = 1
+        fake_contracts_mod.build_contract_decoder = lambda *_a, **_kw: SimpleNamespace(
+            decode_chain_record=lambda _db, _off: (900, True)
+        )
+        fake_managed_mod = types.ModuleType("fmsave.readers.managed")
+        fake_managed_mod.first_human = lambda *_a, **_kw: None
+        fake_persons_mod = types.ModuleType("fmsave.readers.persons")
+        fake_persons_mod.build_person_block_decoder = lambda *_a, **_kw: SimpleNamespace(
+            last_block_start=0,
+            decode=lambda *_a, **_kw: SimpleNamespace(name="Prefiltered Coach"),
+        )
+        fake_staff_mod = types.ModuleType("fmsave.readers.staff")
+        fake_staff_mod._ID_OFFSET = 1
+        fake_staff_mod._PersonObject = _PersonObject
+        fake_staff_mod._UINT32 = struct.Struct("<I")
+        fake_staff_mod._header_reader = lambda _sl: None
+        fake_staff_mod._header_values = lambda _db, hdr, _r, _sl: (5001, 1)
+        fake_staff_mod._read_ability_block = lambda *_a: (None,)
+        fake_staff_mod._closing_header = lambda *_a: SimpleNamespace(uid=5001, offset=None)
+        fake_staff_mod._person_block_window = lambda _db, hdr, *_a: (hdr, hdr + 16)
+        fake_staff_mod._next_header_after = lambda _arr, _off: None
+        fake_staff_mod._latest_started = lambda recs: recs[-1]
+        fake_staff_mod._read_job_ratings = lambda *_a: None
+        fake_staff_mod._read_scouting_knowledge = lambda *_a: None
+        fake_staff_mod.locate_contracted_header = lambda _db, _pid, off, _sl: off - 16
+        fake_staff_mod._merge_membership = lambda _lp, recs, _hdrs, _ci, _nc: (
+            {(900, pid): (recs[pid][-1], (), None) for pid in recs},
+            {},
+        )
+        fake_staff_mod._row_roles = lambda *_a: {}
+        fake_staff_mod._build_rows = lambda *_a: [decoded_row]
+        fake_staff_mod.find_staff_layouts = lambda *_a, **_kw: SimpleNamespace(
+            staff=s_layout,
+            contracts=c_layout,
+            person_blocks=SimpleNamespace(require_unique_candidate=False),
+            humans=SimpleNamespace(),
+        )
+        fake_info = SimpleNamespace(
+            game_date=datetime.date(2027, 3, 15),
+            build="27.2.0",
+            file_name="test.fm",
+            section_schemas={"game_db": 4000},
+        )
+        fake_ctx = SimpleNamespace(
+            info=fake_info,
+            section=lambda name: contextlib.nullcontext(game_db_bytes if name == "game_db" else b""),
+            club_index=lambda: ci_stub,
+            player_records=lambda: pr_stub,
+            name_pools=lambda: SimpleNamespace(),
+        )
+        ctx_save = SimpleNamespace(
+            info=fake_info,
+            _context=fake_ctx,
+            nations=lambda: [],
+            staff_candidates=mock.Mock(side_effect=AssertionError("save.staff_candidates() must not be called")),
+            staff=mock.Mock(side_effect=AssertionError("save.staff() must not be called")),
+        )
+        MAPPER._STATE["shared_contract_index"] = state_idx["shared_contract_index"]
+        with mock.patch.dict(
+            sys.modules,
+            {
+                "fmsave._save": fake_save_mod,
+                "fmsave.readers.contracts": fake_contracts_mod,
+                "fmsave.readers.managed": fake_managed_mod,
+                "fmsave.readers.persons": fake_persons_mod,
+                "fmsave.readers.staff": fake_staff_mod,
+            },
+        ):
+            prefiltered_res = MAPPER._extract_staff_market_scan(
+                ctx_save,
+                club_uid=100,
+                game_date=datetime.date(2027, 3, 15),
+                time_budget_s=4.0,
+                max_targets=10,
+            )
+        self.assertEqual([r["name"] for r in prefiltered_res], ["Prefiltered Coach"])
+        _assert_no_ca_pa(prefiltered_res)
+
+        # 3. Regression: board roles must be rejected BEFORE build_staff_candidate, and
+        # deep_scrub_ca_pa must run ONCE per returned target (never twice).
+        built_names: list[str] = []
+        orig_builder = MAPPER._build_staff_market_candidate_dict
+        orig_scrub = MAPPER.deep_scrub_ca_pa
+        scrub_calls = 0
+        scrub_depth = 0
+
+        def _counting_builder(s_obj, availability, expiry_months, nation_lookup, game_date=None):
+            built_names.append(getattr(s_obj, "name", ""))
+            return orig_builder(s_obj, availability, expiry_months, nation_lookup, game_date=game_date)
+
+        def _counting_scrub(obj):
+            nonlocal scrub_calls, scrub_depth
+            if scrub_depth == 0:
+                scrub_calls += 1
+            scrub_depth += 1
+            try:
+                return orig_scrub(obj)
+            finally:
+                scrub_depth -= 1
+
+        mixed_stream = [
+            SimpleNamespace(uid=701, club_uid=None, name="Board Chairman", role="Chairman", age=60),
+            SimpleNamespace(uid=702, club_uid=None, name="Club Owner", role="Owner", age=55),
+            SimpleNamespace(
+                uid=703,
+                club_uid=None,
+                name="Top Coach",
+                role="Coach",
+                age=42,
+                current_ability=150,
+                attributes=SimpleNamespace(attacking=18, defending=17, potential_ability=160),
+            ),
+            SimpleNamespace(
+                uid=704,
+                club_uid=None,
+                name="Top Scout",
+                role="Scout",
+                age=38,
+                attributes=SimpleNamespace(judging_player_ability=18, judging_player_potential=18),
+            ),
+        ]
+        stream_save = SimpleNamespace(
+            staff_candidates=lambda: mixed_stream,
+            nations=lambda: [],
+        )
+        with (
+            mock.patch.object(MAPPER, "_build_staff_market_candidate_dict", side_effect=_counting_builder),
+            mock.patch.object(MAPPER, "deep_scrub_ca_pa", side_effect=_counting_scrub),
+        ):
+            scrub_res = MAPPER._extract_staff_market_scan(
+                stream_save,
+                club_uid=100,
+                game_date=datetime.date(2027, 3, 15),
+                time_budget_s=4.0,
+                max_targets=10,
+            )
+
+        self.assertEqual(built_names, ["Top Coach", "Top Scout"])
+        self.assertEqual(len(scrub_res), 2)
+        self.assertEqual(scrub_calls, len(scrub_res))
+        _assert_no_ca_pa(scrub_res)
 
 
 if __name__ == "__main__":
