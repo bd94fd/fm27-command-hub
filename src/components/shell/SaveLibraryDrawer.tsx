@@ -283,7 +283,13 @@ export const SaveLibraryDrawer: React.FC<SaveLibraryDrawerProps> = ({
                       >
                         {entry.clubName}
                       </SectionHeading>
-                      {isActive && <StatusBadge tone="positive">Active</StatusBadge>}
+                      {isActive ? (
+                        <StatusBadge tone="positive">Active</StatusBadge>
+                      ) : isDemoMode ? (
+                        <StatusBadge tone="warning">Paused (Demo)</StatusBadge>
+                      ) : (
+                        <StatusBadge tone="neutral">Cached</StatusBadge>
+                      )}
                     </div>
                     {entry.syncMode === 'fast' && (
                       <StatusBadge tone="neutral">Fast Sync</StatusBadge>
@@ -298,43 +304,52 @@ export const SaveLibraryDrawer: React.FC<SaveLibraryDrawerProps> = ({
                     {formatSaveLibraryOpenedAt(entry.lastOpenedAt)}
                   </p>
 
-                  <div className="flex items-center justify-between gap-2 mt-3 pt-3 border-t border-slate-200 dark:border-slate-700/70">
+                  <div className="flex flex-col gap-2 mt-3 pt-3 border-t border-slate-200 dark:border-slate-700/70">
                     {isArmed ? (
-                      <div className="flex items-center justify-end gap-2 w-full">
-                        <button
-                          ref={focusHandoff.registerTarget(`cancel:${entry.cacheKey}`)}
-                          type="button"
-                          onClick={() => {
-                            focusHandoff.requestFocus(`remove:${entry.cacheKey}`);
-                            setConfirmDeleteKey(null);
-                          }}
-                          disabled={isAnyBusy}
-                          className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
-                        >
-                          Cancel
-                        </button>
-                        <ActionButton
-                          variant="danger"
-                          size="sm"
-                          onClick={() => {
-                            const neighborKeys = resolveNeighborFocusKeys(
-                              entries.map((item) => item.cacheKey),
-                              entry.cacheKey,
-                            ).flatMap((key) => [`open:${key}`, `remove:${key}`]);
-                            focusHandoff.requestFocus({
-                              keys: neighborKeys,
-                              fallbackRef: importButtonRef,
-                            });
-                            setConfirmDeleteKey(null);
-                            onDeleteSave(entry);
-                          }}
-                          disabled={isAnyBusy || isDemoMode}
-                        >
-                          {isRowBusy ? 'Removing…' : 'Confirm Remove?'}
-                        </ActionButton>
-                      </div>
-                    ) : (
                       <>
+                        <p className="text-xs text-rose-700 dark:text-rose-200 leading-snug">
+                          {isActive && entries.length > 1
+                            ? 'Removing this active career deletes its cached copy and switches to your next most recent saved career.'
+                            : isActive
+                              ? 'Removing your only cached career deletes it from this browser and resets the workspace to Awaiting .fm Save.'
+                              : 'Removes this cached career from this browser only. Your active career stays untouched.'}
+                        </p>
+                        <div className="flex items-center justify-end gap-2 w-full">
+                          <button
+                            ref={focusHandoff.registerTarget(`cancel:${entry.cacheKey}`)}
+                            type="button"
+                            onClick={() => {
+                              focusHandoff.requestFocus(`remove:${entry.cacheKey}`);
+                              setConfirmDeleteKey(null);
+                            }}
+                            disabled={isAnyBusy}
+                            className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+                          >
+                            Cancel
+                          </button>
+                          <ActionButton
+                            variant="danger"
+                            size="sm"
+                            onClick={() => {
+                              const neighborKeys = resolveNeighborFocusKeys(
+                                entries.map((item) => item.cacheKey),
+                                entry.cacheKey,
+                              ).flatMap((key) => [`open:${key}`, `remove:${key}`]);
+                              focusHandoff.requestFocus({
+                                keys: neighborKeys,
+                                fallbackRef: importButtonRef,
+                              });
+                              setConfirmDeleteKey(null);
+                              onDeleteSave(entry);
+                            }}
+                            disabled={isAnyBusy || isDemoMode}
+                          >
+                            {isRowBusy ? 'Removing…' : 'Confirm Remove?'}
+                          </ActionButton>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="flex items-center justify-between gap-2 w-full">
                         {isActive ? (
                           <span className="text-xs font-medium text-slate-600 dark:text-slate-400 select-none">
                             Current Save
@@ -364,7 +379,7 @@ export const SaveLibraryDrawer: React.FC<SaveLibraryDrawerProps> = ({
                         >
                           Remove
                         </button>
-                      </>
+                      </div>
                     )}
                   </div>
                 </div>
