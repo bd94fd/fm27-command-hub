@@ -159,6 +159,7 @@ export interface AppMainContentProps {
   latestJourneyReport: DeepJourneyReport | null;
   hasUnreadJourneyDiff?: boolean;
   snapshotResetNonce: number;
+  fullSyncRecoveryNonce?: number;
   pendingAnalystPrompt: string | null;
   pendingAnalystPromptSource?: AnalystPromptSourceValue | null;
   externalFmFile: File | null;
@@ -166,6 +167,7 @@ export interface AppMainContentProps {
   externalFmFileOptions?: ExternalFmFileOptions;
   getLatestJourneyReportAsync: () => Promise<DeepJourneyReport | null>;
   onSelectTab: SelectTabHandler;
+  onRequestFullSync?: () => void;
   onOpenHome: () => void;
   onOpenMobileSection: (tab: ActiveTab, hubPanel?: HubPanel) => void;
   onQuickSync: () => void;
@@ -278,6 +280,7 @@ function AppMainContentInner(props: AppMainContentProps) {
     latestJourneyReport,
     hasUnreadJourneyDiff = false,
     snapshotResetNonce,
+    fullSyncRecoveryNonce = 0,
     pendingAnalystPrompt,
     pendingAnalystPromptSource = null,
     externalFmFile,
@@ -285,6 +288,7 @@ function AppMainContentInner(props: AppMainContentProps) {
     externalFmFileOptions,
     getLatestJourneyReportAsync,
     onSelectTab,
+    onRequestFullSync,
     onOpenHome,
     onOpenMobileSection,
     onQuickSync,
@@ -651,11 +655,7 @@ function AppMainContentInner(props: AppMainContentProps) {
   const matchDebriefPlaybookRules = loadedPlaybookRules ?? syncPlaybookSummary;
 
   const handleRequestImport = useCallback(() => onSelectTab('sync', 'analyst'), [onSelectTab]);
-  const [fullSyncRecoveryNonce, setFullSyncRecoveryNonce] = useState(0);
-  const handleRequestFullSync = useCallback(() => {
-    setFullSyncRecoveryNonce((prev) => prev + 1);
-    onSelectTab('sync', 'analyst');
-  }, [onSelectTab]);
+  const handleRequestFullSync = onRequestFullSync ?? handleRequestImport;
   const handleOpenSyncAnalyst = useCallback(
     () => onOpenMobileSection('sync', 'analyst'),
     [onOpenMobileSection],
@@ -918,6 +918,7 @@ function AppMainContentInner(props: AppMainContentProps) {
             <Suspense fallback={<TabWorkspaceSkeleton variant="squad" label="Squad Analytics" />}>
               <SquadAnalyticsTable
                 onRequestImport={handleRequestImport}
+                onRequestFullSync={handleRequestFullSync}
                 onTrySampleClub={sampleClubAction}
                 isLoadingSampleClub={isLoadingSampleClub}
                 isColdStartHydrated={isColdStartHydrated}
@@ -1040,6 +1041,7 @@ function AppMainContentInner(props: AppMainContentProps) {
             <Suspense fallback={<TabWorkspaceSkeleton variant="staff" label="Staff Directory" />}>
               <StaffDirectory
                 onRequestImport={handleRequestImport}
+                onRequestFullSync={handleRequestFullSync}
                 onTrySampleClub={sampleClubAction}
                 isLoadingSampleClub={isLoadingSampleClub}
                 isColdStartHydrated={isColdStartHydrated}
@@ -1053,7 +1055,7 @@ function AppMainContentInner(props: AppMainContentProps) {
                 jobVacancies={hydratedFmSave?.decodedPayload?.jobVacancies ?? EMPTY_ARRAY}
                 staffMarket={hydratedFmSave?.decodedPayload?.staffMarket ?? EMPTY_ARRAY}
                 players={players}
-                isFastSync={Boolean(hydratedFmSave?.decodedPayload?.fastSync)}
+                isFastSync={Boolean(hydratedFmSave?.fastSync)}
                 clubContext={staffClubContext}
                 onSelectStaff={onSelectStaff}
                 onAskAnalyst={onAskAnalystPrompt}

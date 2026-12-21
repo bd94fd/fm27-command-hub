@@ -128,6 +128,7 @@ test('R185: ClubGovernanceBanner uses plain missing-data copy and hides extracti
     boardObjectives: [],
     clubPromises: [],
     playerPromiseAudits: [],
+    seasonStatsAvailable: true,
     promisesAtRiskCount: 0,
     binaryProbedFields: [],
     unavailableNotes: [],

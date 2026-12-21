@@ -262,6 +262,9 @@ export function buildClubGovernanceState(
     decoded?.leagueStanding?.played ?? 0,
   );
   const totalPossibleTeamMinutes = Math.max(90, playedCount * 90);
+  const isFastSync = Boolean(decoded?.fastSync || decoded?.meta?.fastSync);
+  const hasDecodedSeasonMinutes = players.some((p) => (Number(p.minutes) || 0) > 0);
+  const seasonStatsAvailable = !(isFastSync && !hasDecodedSeasonMinutes);
   const playerPromiseAudits: PlayerPromiseAudit[] = [];
 
   for (const p of players) {
@@ -277,6 +280,22 @@ export function buildClubGovernanceState(
     if (!rule) continue;
     // Only audit reserve/U21/U18 players if they explicitly hold a Regular Starter+ first-team promise
     if (!isSenior && rule.minPct < 55) continue;
+
+    if (!seasonStatsAvailable) {
+      playerPromiseAudits.push({
+        playerUid: p.uid,
+        playerId: p.id,
+        playerName: p.name,
+        position: p.position,
+        promisedPlayingTime: promised,
+        expectedMinMinutesSharePct: rule.minPct,
+        actualMinutesSharePct: 0,
+        minutesPlayed: 0,
+        status: 'unverified',
+        note: `Fast Sync skipped season stats — run Full Sync to verify ${rule.label} promise`,
+      });
+      continue;
+    }
 
     const mins = Math.max(0, Number(p.minutes) || 0);
     const actualSharePct =
@@ -339,6 +358,7 @@ export function buildClubGovernanceState(
     on_track: 2,
     met: 3,
     preseason: 4,
+    unverified: 5,
   };
   playerPromiseAudits.sort(
     (a, b) =>
@@ -468,6 +488,7 @@ export function buildClubGovernanceState(
     agentContractDiscussions,
     captaincy,
     playerPromiseAudits,
+    seasonStatsAvailable,
     promisesAtRiskCount,
     binaryProbedFields: Array.isArray(rawGov?.binaryProbedFields) ? rawGov.binaryProbedFields : [],
     unavailableNotes,

@@ -72,6 +72,7 @@ export interface TransferDecisionsViewProps {
   loanWatch?: LoanWatchSummary | null;
   sellHighReport?: SellHighTimingReport | null;
   onViewSaveDiff?: () => void;
+  fastSync?: boolean;
 }
 
 export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
@@ -99,6 +100,7 @@ export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
   loanWatch = null,
   sellHighReport = null,
   onViewSaveDiff,
+  fastSync = false,
 }) => {
   const { currencySymbol } = useCurrency();
   const [sellHighFilter, setSellHighFilter] = useState<'all' | 'multi'>('all');
@@ -162,6 +164,7 @@ export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
             contractHorizonTier={contractHorizonTier}
             setContractHorizonTier={setContractHorizonTier}
             onSelectPlayer={onSelectPlayer}
+            fastSync={fastSync}
           />
         </div>
       ),

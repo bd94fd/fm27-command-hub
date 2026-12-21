@@ -139,7 +139,80 @@ test('buildClubGovernanceState never fabricates board/supporter grades and deriv
   assert.equal(gov.boardObjectives[0].status, 'on_track');
 
   assert.ok(gov.promisesAtRiskCount >= 1);
+  assert.equal(gov.seasonStatsAvailable, true);
   assert.equal(gov.playerPromiseAudits[0].status, 'breached');
+});
+
+test('R639: buildClubGovernanceState marks mid-season Fast Sync promises as unverified with zero false breaches while preserving Full Sync 0m and pre-season behavior', () => {
+  const tenMatches = Array.from({ length: 10 }, (_, idx) => ({
+    dateIso: `2027-09-${String(idx + 1).padStart(2, '0')}`,
+    dateDmy: `${String(idx + 1).padStart(2, '0')}/09/2027`,
+    competition: 'Challenger Pro League',
+    opponent: `Club ${idx + 1}`,
+    score: '2-1',
+  }));
+
+  const zeroMinuteStar = makePlayer({
+    uid: 3001,
+    id: 'p-3001',
+    name: 'Fast Sync Star',
+    apps: '0',
+    minutes: 0,
+  });
+
+  // 1. Mid-season Fast Sync save (playedCount >= 6, 0 decoded minutes)
+  const fastSyncDecoded = {
+    fastSync: true,
+    meta: { clubName: 'KVV Zelzate', gameDateDmy: '15/11/2027', fastSync: true },
+    leagueStanding: { played: 10, position: 4, totalTeams: 16 },
+    playedMatches: tenMatches,
+  } as unknown as DecodedFmSavePayload;
+
+  const fastGov = buildClubGovernanceState(
+    fastSyncDecoded,
+    [zeroMinuteStar],
+    createSeedFm27BinaryDictionary(),
+  );
+  assert.equal(fastGov.seasonStatsAvailable, false);
+  assert.equal(fastGov.promisesAtRiskCount, 0);
+  assert.equal(fastGov.clubPromises.length, 0);
+  assert.equal(fastGov.playerPromiseAudits.length, 1);
+  assert.equal(fastGov.playerPromiseAudits[0].status, 'unverified');
+  assert.match(fastGov.playerPromiseAudits[0].note, /Fast Sync skipped season stats/i);
+
+  // 2. Full Sync save with a genuine 0m player still flags breached
+  const fullSyncDecoded = {
+    fastSync: false,
+    meta: { clubName: 'KVV Zelzate', gameDateDmy: '15/11/2027', fastSync: false },
+    leagueStanding: { played: 10, position: 4, totalTeams: 16 },
+    playedMatches: tenMatches,
+  } as unknown as DecodedFmSavePayload;
+
+  const fullGov = buildClubGovernanceState(
+    fullSyncDecoded,
+    [zeroMinuteStar],
+    createSeedFm27BinaryDictionary(),
+  );
+  assert.equal(fullGov.seasonStatsAvailable, true);
+  assert.equal(fullGov.promisesAtRiskCount, 1);
+  assert.equal(fullGov.playerPromiseAudits[0].status, 'breached');
+
+  // 3. Pre-season Full Sync save (0 competitive matches) yields preseason status
+  const preseasonDecoded = {
+    fastSync: false,
+    meta: { clubName: 'KVV Zelzate', gameDateDmy: '20/07/2027', fastSync: false },
+    leagueStanding: { played: 0, position: 1, totalTeams: 16 },
+    playedMatches: [],
+  } as unknown as DecodedFmSavePayload;
+
+  const preGov = buildClubGovernanceState(
+    preseasonDecoded,
+    [zeroMinuteStar],
+    createSeedFm27BinaryDictionary(),
+  );
+  assert.equal(preGov.seasonStatsAvailable, true);
+  assert.equal(preGov.promisesAtRiskCount, 0);
+  assert.equal(preGov.playerPromiseAudits[0].status, 'preseason');
 });
 
 test('buildLastMatchTacticBlueprint returns null without tactics and never fabricates last-match ratings from older fixtures', () => {

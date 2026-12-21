@@ -504,7 +504,7 @@ export interface PlayerPromiseAudit {
   expectedMinMinutesSharePct: number;
   actualMinutesSharePct: number;
   minutesPlayed: number;
-  status: 'met' | 'on_track' | 'at_risk' | 'breached' | 'preseason';
+  status: 'met' | 'on_track' | 'at_risk' | 'breached' | 'preseason' | 'unverified';
   note: string;
 }
 
@@ -567,6 +567,7 @@ export interface ClubGovernanceState {
   agentContractDiscussions?: AgentContractDiscussionRecord[];
   captaincy?: CaptaincyAssignment | null;
   playerPromiseAudits: PlayerPromiseAudit[];
+  seasonStatsAvailable: boolean;
   promisesAtRiskCount: number;
   binaryProbedFields: string[];
   unavailableNotes: string[];

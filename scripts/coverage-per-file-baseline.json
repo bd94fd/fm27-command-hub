@@ -93,9 +93,6 @@
     "src/components/shell/AppHeader.tsx": {
       "functions": 62
     },
-    "src/components/shell/AppMainContent.tsx": {
-      "functions": 65
-    },
     "src/components/squad/SquadAnalyticsView.tsx": {
       "branches": 35,
       "functions": 55

@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import {
   createComponentTestHarness,
+  fireEvent,
   render,
   screen,
   type ComponentTestHarness,
@@ -278,5 +279,54 @@ describe('ContractTab', () => {
     rerender(<ContractTab player={player} analysis={playedZeroAnalysis} />);
     const allText = harness.document.body.textContent ?? '';
     assert.ok(allText.includes(MISSING_VALUE));
+  });
+
+  test('R639: renders Run Full Sync button on fast_sync_missing and stats_unavailable notices and replaces stale Club KPIs copy', () => {
+    const player = makeComponentPlayer({ minutes: 0, apps: '0' });
+    let clicks = 0;
+    const onRequestFullSync = () => {
+      clicks += 1;
+    };
+
+    const fastSyncAnalysis = makeAnalysis(player, {
+      seasonProduction: { mode: 'fast_sync_missing', hasPlayed: false },
+    });
+    const { rerender } = render(
+      <ContractTab
+        player={player}
+        analysis={fastSyncAnalysis}
+        onRequestFullSync={onRequestFullSync}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Run Full Sync' }));
+    assert.equal(clicks, 1);
+
+    const preseasonAnalysis = makeAnalysis(player, {
+      seasonProduction: { mode: 'preseason_no_matches', hasPlayed: false },
+    });
+    rerender(
+      <ContractTab
+        player={player}
+        analysis={preseasonAnalysis}
+        onRequestFullSync={onRequestFullSync}
+      />,
+    );
+    assert.equal(screen.queryByRole('button', { name: 'Run Full Sync' }), null);
+
+    const unavailableAnalysis = makeAnalysis(player, {
+      seasonProduction: { mode: 'stats_unavailable', hasPlayed: false },
+    });
+    rerender(
+      <ContractTab
+        player={player}
+        analysis={unavailableAnalysis}
+        onRequestFullSync={onRequestFullSync}
+      />,
+    );
+    const bodyText = harness.document.body.textContent ?? '';
+    assert.match(bodyText, /Data & Save in Hub/i);
+    assert.doesNotMatch(bodyText, /Club KPIs/i);
+    fireEvent.click(screen.getByRole('button', { name: 'Run Full Sync' }));
+    assert.equal(clicks, 2);
   });
 });

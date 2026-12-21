@@ -543,6 +543,8 @@ export function CommandHubApp({
   const handleHubPanelChange = changeHubPanel;
   const handleTacticsSubTabChange = changeTacticsSubTab;
 
+  const [fullSyncRecoveryNonce, setFullSyncRecoveryNonce] = useState(0);
+
   // Choosing a section closes the quick-switcher drawer and exits mobile Club Home.
   const handleSelectTab = useCallback<SelectTabHandler>(
     (...args: SelectTabArgs) => {
@@ -551,6 +553,11 @@ export function CommandHubApp({
     },
     [selectTab, setShowMoreSheet],
   );
+
+  const handleRequestFullSync = useCallback(() => {
+    setFullSyncRecoveryNonce((prev) => prev + 1);
+    handleSelectTab('sync', 'analyst');
+  }, [handleSelectTab]);
 
   const handleOpenMobileSection = useCallback(
     (tab: ActiveTab, panel?: HubPanel | TacticsPanel) =>
@@ -1561,6 +1568,7 @@ export function CommandHubApp({
                 latestJourneyReport={latestJourneyReport}
                 hasUnreadJourneyDiff={hasUnreadJourneyDiff}
                 snapshotResetNonce={snapshotResetNonce}
+                fullSyncRecoveryNonce={fullSyncRecoveryNonce}
                 pendingAnalystPrompt={pendingAnalystPrompt}
                 pendingAnalystPromptSource={pendingAnalystPromptSource}
                 externalFmFile={externalFmFileRequest?.file ?? pwa.launchedFmFile}
@@ -1574,6 +1582,7 @@ export function CommandHubApp({
                 externalFmFileOptions={externalFmFileRequest ?? undefined}
                 getLatestJourneyReportAsync={getLatestJourneyReportAsync}
                 onSelectTab={handleSelectTab}
+                onRequestFullSync={handleRequestFullSync}
                 onOpenHome={handleOpenMobileHome}
                 onOpenMobileSection={handleOpenMobileSection}
                 onQuickSync={handleMobileQuickSyncClick}
@@ -1720,6 +1729,7 @@ export function CommandHubApp({
                 onSetSelectedPlayer={setSelectedPlayer}
                 onSetSelectedStaff={setSelectedStaff}
                 onSelectTab={handleSelectTab}
+                onRequestFullSync={handleRequestFullSync}
                 onAskAnalyst={handleAskAnalystPrompt}
                 onOpenMobileHome={handleOpenMobileHome}
                 onOpenMobileSection={handleOpenMobileSection}

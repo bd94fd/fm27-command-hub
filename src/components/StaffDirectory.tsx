@@ -82,6 +82,7 @@ interface StaffDirectoryProps {
   isFastSync?: boolean;
   onSelectStaff: (member: StaffRecord) => void;
   onRequestImport?: () => void;
+  onRequestFullSync?: () => void;
   onTrySampleClub?: () => void;
   isLoadingSampleClub?: boolean;
   isColdStartHydrated?: boolean;
@@ -178,6 +179,7 @@ const StaffMetrics: React.FC<{ kpi: StaffKpiSummary; inline?: boolean }> = ({ kp
 
 const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
   onRequestImport,
+  onRequestFullSync,
   onTrySampleClub,
   isLoadingSampleClub = false,
   isColdStartHydrated = true,
@@ -602,6 +604,7 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
               players={players}
               isFastSync={isFastSync}
               onRequestImport={onRequestImport}
+              onRequestFullSync={onRequestFullSync}
               onAskAnalyst={handleAskAnalystWithTelemetry}
               currentClub={{
                 clubName: clubName && clubName !== '--' ? clubName : 'Current Club',
@@ -622,6 +625,7 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
               onClearDeepLink={() => setHireTargetDeepLink(null)}
               onSelectStaff={onSelectStaff}
               onRequestImport={onRequestImport}
+              onRequestFullSync={onRequestFullSync}
             />
           </Suspense>
         ) : activeView === 'directory' ? (

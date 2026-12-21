@@ -9,8 +9,9 @@ import {
 import type { ClubGovernanceState } from '../types/fmSave';
 import type { DecodedFmSavePayload, HydratedSaveState } from './fmSaveHydrator';
 
-const governance = (statuses: string[]) =>
+const governance = (statuses: string[], seasonStatsAvailable = true) =>
   ({
+    seasonStatsAvailable,
     playerPromiseAudits: statuses.map((status) => ({ status })),
   }) as unknown as ClubGovernanceState;
 
@@ -23,9 +24,11 @@ test('a league position is read from the label when the save has no table', () =
   assert.equal(parseLeaguePosition('#0'), null);
 });
 
-test('promises at risk count breaches and at-risk promises only', () => {
+test('promises at risk count breaches and at-risk promises only, returning null when Fast Sync omits season stats', () => {
   assert.equal(countPromisesAtRisk(governance(['breached', 'at_risk', 'on_track'])), 2);
   assert.equal(countPromisesAtRisk(governance(['on_track'])), 0);
+  assert.equal(countPromisesAtRisk(governance(['unverified'], false)), null);
+  assert.equal(countPromisesAtRisk(governance(['breached'], false)), null);
   assert.equal(countPromisesAtRisk(null), null);
   assert.equal(countPromisesAtRisk(undefined), null);
 });

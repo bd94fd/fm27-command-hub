@@ -5,6 +5,7 @@
 
 import { useCurrency } from '../../context/CurrencyContext';
 import { DataTable } from '../DataTable';
+import { PrimaryButton } from '../ui/PrimaryButton';
 import { SectionHeading } from '../ui/SectionHeading';
 import { formatContractExpiry } from '../../utils/squadViewHelpers';
 import {
@@ -26,19 +27,26 @@ import type { PlayerRecord } from '../../types/fm27';
 export interface ContractTabProps {
   player: PlayerRecord;
   analysis: PlayerCardAnalysis;
+  onRequestFullSync?: () => void;
 }
 
-export function ContractTab({ player, analysis }: ContractTabProps) {
+export function ContractTab({ player, analysis, onRequestFullSync }: ContractTabProps) {
   const { currencySymbol } = useCurrency();
   const seasonHistory = player.seasonHistory || [];
   return (
     <div className="space-y-4">
       {analysis.seasonProduction.mode === 'fast_sync_missing' && (
-        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
-          <strong>Fast Sync mode active:</strong> Player goals, assists, xG and match ratings were
-          skipped for speed. Uncheck <strong>Fast Sync</strong> and re-import your{' '}
-          <span className="font-mono">.fm</span> save in the <strong>Hub</strong> tab to populate
-          all player match stats.
+        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-200 flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <strong>Fast Sync mode active:</strong> Player goals, assists, xG and match ratings were
+            skipped for speed. Run <strong>Full Sync</strong> in the <strong>Hub</strong> tab to
+            populate all player match stats.
+          </div>
+          {onRequestFullSync && (
+            <PrimaryButton size="sm" onClick={onRequestFullSync} className="shrink-0">
+              Run Full Sync
+            </PrimaryButton>
+          )}
         </div>
       )}
       {analysis.seasonProduction.mode === 'preseason_no_matches' && (
@@ -48,10 +56,18 @@ export function ContractTab({ player, analysis }: ContractTabProps) {
         </div>
       )}
       {analysis.seasonProduction.mode === 'stats_unavailable' && (
-        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
-          <strong>Season match stats unavailable in this snapshot:</strong> Full Sync ran, but
-          per-player season stats were not populated (incomplete save data from this import).
-          Re-import in the <strong>Hub</strong> tab or check Save Reader Info in Club KPIs.
+        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-200 flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <strong>Season match stats unavailable in this snapshot:</strong> Full Sync ran, but
+            per-player season stats were not populated (incomplete save data from this import).
+            Re-import in the <strong>Hub</strong> tab or check <strong>Data &amp; Save</strong> in
+            Hub.
+          </div>
+          {onRequestFullSync && (
+            <PrimaryButton size="sm" onClick={onRequestFullSync} className="shrink-0">
+              Run Full Sync
+            </PrimaryButton>
+          )}
         </div>
       )}
 
