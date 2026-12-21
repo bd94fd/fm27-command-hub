@@ -765,3 +765,59 @@ test('buildSluggedCsvFileName produces safe slugged filenames', () => {
   assert.equal(buildSluggedCsvFileName('fm27-squad'), 'fm27-squad.csv');
   assert.equal(buildSluggedCsvFileName('!!!', ''), 'fm27-export.csv');
 });
+
+test('R638: Demo Mode exports include demo filename marker and sample-club notices while real saves stay unchanged', () => {
+  const realContext: ReportContext = {
+    clubName: 'KVV Zelzate',
+    saveDate: '11/08/2027',
+    players,
+    staff,
+    matches,
+    finances,
+    generatedAt: new Date('2026-12-20T12:00:00Z'),
+  };
+  const demoContext: ReportContext = {
+    ...realContext,
+    clubName: 'FC Northbridge',
+    saveDate: '14 Nov 2026',
+    isDemoMode: true,
+  };
+
+  assert.equal(
+    buildReportFileName('squad', realContext, 'png'),
+    'fm27-KVV-Zelzate-11-08-2027-squad.png',
+  );
+  assert.equal(
+    buildReportFileName('squad', demoContext, 'png'),
+    'fm27-demo-FC-Northbridge-14-Nov-2026-squad.png',
+  );
+  assert.equal(
+    buildReportFileName('squad', demoContext, 'csv'),
+    'fm27-demo-FC-Northbridge-14-Nov-2026-squad.csv',
+  );
+
+  const realModel = buildReportCardModel(realContext, 'squad');
+  assert.equal(realModel.isDemoMode, undefined);
+  assert.equal(realModel.footer, 'Made with FM27 Command Hub. Figures come from your save file.');
+  const realSvg = buildReportCardSvg(realModel);
+  assert.doesNotMatch(realSvg, /DEMO SAMPLE CLUB|Demo Mode/);
+  const realPrint = buildPrintableReportHtml(realModel, buildReportRows('squad', realContext));
+  assert.doesNotMatch(realPrint.html, /demo-notice|Demo Mode/);
+
+  const demoModel = buildReportCardModel(demoContext, 'squad');
+  assert.equal(demoModel.isDemoMode, true);
+  assert.match(demoModel.footer, /Demo Mode sample club data/);
+  assert.doesNotMatch(demoModel.footer, /Figures come from your save file/);
+
+  const demoSvg = buildReportCardSvg(demoModel);
+  assert.match(demoSvg, /FM27 COMMAND HUB · DEMO SAMPLE CLUB · SQUAD REPORT/);
+  assert.match(demoSvg, /14 Nov 2026 · Demo Mode \(sample club\)/);
+  assert.match(demoSvg, /Demo Mode sample club data/);
+  assert.doesNotMatch(demoSvg, /Figures come from your save file/);
+
+  const demoPrint = buildPrintableReportHtml(demoModel, buildReportRows('squad', demoContext));
+  assert.match(demoPrint.html, /class="demo-notice"/);
+  assert.match(demoPrint.html, /Demo Mode · Sample club data/);
+  assert.match(demoPrint.html, /Demo Mode sample club data/);
+  assert.doesNotMatch(demoPrint.html, /Figures come from your save file/);
+});

@@ -18,6 +18,7 @@ import { makeComponentPlayer, makeComponentSquad } from '../test/componentFixtur
 import type { MatchLogEntry, ShortlistRecord } from '../types/fm27';
 import type { ChronicleChapter } from '../services/saveCache';
 import { decodeSharePayload } from '../utils/shareSummary';
+import { WorkspaceSessionProvider } from '../context/WorkspaceSessionContext';
 import { ShareReportModal, type ShareReportLoaders } from './ShareReportModal';
 
 interface Deferred<T> {
@@ -1112,5 +1113,114 @@ describe('R499 ShareReportModal per-report loading guards, shortlist fallback re
       );
     });
     assert.equal(recapAttempts, 2);
+  });
+
+  test('R638: Demo Mode displays sample-club notice, labels SVG preview, and encodes demo: true in v2 club, tactics, and shortlist share links', async () => {
+    let copiedUrl = '';
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: async (text: string) => {
+          copiedUrl = text;
+        },
+      },
+    });
+    const player = makeComponentPlayer({
+      id: 'demo-p1',
+      name: 'Sam Northbridge',
+      position: 'AML',
+    });
+    const shortlists: ShortlistRecord[] = [
+      {
+        id: 'sl-demo-1',
+        name: 'Demo Wingers',
+        description: 'Bundled sample targets',
+        playerIds: ['demo-p1'],
+        createdAt: '2026-11-14',
+      },
+    ];
+
+    render(
+      <WorkspaceSessionProvider isDemoMode clubKey="fc-northbridge" sessionResetNonce={0}>
+        <ShareReportModal
+          isOpen
+          onClose={() => {}}
+          clubName="FC Northbridge"
+          saveDate="14 Nov 2026"
+          players={[player]}
+          staff={[]}
+          matches={[makeMatch()]}
+          shortlists={shortlists}
+        />
+      </WorkspaceSessionProvider>,
+    );
+
+    const notice = screen.getByTestId('share-demo-mode-notice');
+    assert.match(notice.textContent ?? '', /Demo Mode · Sample club data/);
+
+    const previewImg = screen.getByAltText(/FC Northbridge/i) as HTMLImageElement;
+    const decodedSvg = decodeURIComponent(
+      previewImg.src.replace(/^data:image\/svg\+xml;charset=utf-8,/, ''),
+    );
+    assert.match(decodedSvg, /DEMO SAMPLE CLUB/);
+    assert.match(decodedSvg, /Demo Mode sample club data/);
+    assert.doesNotMatch(decodedSvg, /Figures come from your save file/);
+
+    // Club link encodes demo: true
+    await waitFor(() => {
+      assert.equal(
+        (screen.getByRole('button', { name: /Share club summary link/i }) as HTMLButtonElement)
+          .disabled,
+        false,
+      );
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Share club summary link/i }));
+    await waitFor(() => {
+      assert.ok(copiedUrl.includes('?share='));
+    });
+    const clubToken = new URL(copiedUrl).searchParams.get('share');
+    const decodedClub = decodeSharePayload(clubToken);
+    assert.ok(decodedClub && decodedClub.v === 2 && decodedClub.mode === 'club');
+    assert.equal(decodedClub.demo, true);
+
+    // Tactics link encodes demo: true
+    copiedUrl = '';
+    fireEvent.click(screen.getByRole('button', { name: 'Tactics' }));
+    await waitFor(() => {
+      assert.equal(
+        (screen.getByRole('button', { name: /Share tactic pitch link/i }) as HTMLButtonElement)
+          .disabled,
+        false,
+      );
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Share tactic pitch link/i }));
+    await waitFor(() => {
+      assert.ok(copiedUrl.includes('?share='));
+    });
+    const tacticsToken = new URL(copiedUrl).searchParams.get('share');
+    const decodedTactics = decodeSharePayload(tacticsToken);
+    assert.ok(decodedTactics && decodedTactics.v === 2 && decodedTactics.mode === 'tactics');
+    assert.equal(decodedTactics.demo, true);
+
+    // Shortlist link encodes demo: true
+    copiedUrl = '';
+    fireEvent.click(screen.getByRole('button', { name: 'Shortlist' }));
+    await waitFor(() => {
+      assert.equal(
+        (screen.getByRole('button', { name: /Share shortlist link/i }) as HTMLButtonElement)
+          .disabled,
+        false,
+      );
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Share shortlist link/i }));
+    await waitFor(() => {
+      assert.ok(copiedUrl.includes('?share='));
+    });
+    const shortlistToken = new URL(copiedUrl).searchParams.get('share');
+    const decodedShortlist = decodeSharePayload(shortlistToken);
+    assert.ok(
+      decodedShortlist && decodedShortlist.v === 2 && decodedShortlist.mode === 'shortlist',
+    );
+    assert.equal(decodedShortlist.demo, true);
   });
 });

@@ -124,6 +124,7 @@ export interface ReportContext {
   seasonRecap?: SeasonRecapReport | null;
   chronicleChapters?: ReadonlyArray<EnrichedChronicleChapter>;
   currencySymbol?: CurrencySymbol;
+  isDemoMode?: boolean;
   generatedAt?: Date;
 }
 
@@ -545,7 +546,7 @@ export function buildSluggedCsvFileName(prefix: string, label?: string): string 
 function reportFileStem(context: ReportContext): string {
   const club = context.clubName.replace(/[^\w]+/g, '-').replace(/^-|-$/g, '') || 'fm27';
   const date = context.saveDate.replace(/[^\w]+/g, '-').replace(/^-|-$/g, '') || 'save';
-  return `fm27-${club}-${date}`;
+  return context.isDemoMode ? `fm27-demo-${club}-${date}` : `fm27-${club}-${date}`;
 }
 
 export function buildReportFileName(
@@ -570,6 +571,7 @@ export interface ReportCardModel {
     oopRole: string;
     fit: string;
   }>;
+  isDemoMode?: boolean;
   footer: string;
 }
 
@@ -807,7 +809,10 @@ export function buildReportCardModel(context: ReportContext, kind?: ReportKind):
     headline,
     topPlayers: topPlayersByRating(context.players),
     ...(tacticSlots ? { tacticSlots } : {}),
-    footer: 'Made with FM27 Command Hub. Figures come from your save file.',
+    ...(context.isDemoMode ? { isDemoMode: true } : {}),
+    footer: context.isDemoMode
+      ? 'Demo Mode sample club data (not from a personal FM27 save file).'
+      : 'Made with FM27 Command Hub. Figures come from your save file.',
   };
 }
 
@@ -843,9 +848,15 @@ export function buildReportCardSvg(model: ReportCardModel): string {
   );
   parts.push('<rect width="100%" height="100%" fill="#0f172a"/>');
   parts.push(`<rect x="0" y="0" width="100%" height="10" fill="#10b981"/>`);
+  const headerKicker = model.isDemoMode
+    ? `FM27 COMMAND HUB · DEMO SAMPLE CLUB · ${model.title.toUpperCase()}`
+    : `FM27 COMMAND HUB · ${model.title.toUpperCase()}`;
+  const subtitleText = model.isDemoMode
+    ? `${model.saveDate} · Demo Mode (sample club)`
+    : model.saveDate;
   parts.push(
     `<text x="${pad}" y="${pad + 44}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="26" letter-spacing="4" fill="#94a3b8">${escapeXml(
-      `FM27 COMMAND HUB · ${model.title.toUpperCase()}`,
+      headerKicker,
     )}</text>`,
   );
   parts.push(
@@ -855,7 +866,7 @@ export function buildReportCardSvg(model: ReportCardModel): string {
   );
   parts.push(
     `<text x="${pad}" y="${pad + 164}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="30" fill="#94a3b8">${escapeXml(
-      fit(model.saveDate, 40),
+      fit(subtitleText, 48),
     )}</text>`,
   );
 
@@ -966,6 +977,12 @@ export function buildPrintableReportHtml(
         `<div class="stat"><span class="label">${escapeHtml(stat.label)}</span><span class="value">${escapeHtml(stat.value)}</span></div>`,
     )
     .join('');
+  const demoNoticeStyle = model.isDemoMode
+    ? `\n  .demo-notice { display: inline-block; margin-bottom: 12px; padding: 4px 8px; border-radius: 6px; border: 1px solid #d97706; background: #fef3c7; color: #92400e; font-size: 10px; font-weight: 600; }`
+    : '';
+  const demoNoticeHtml = model.isDemoMode
+    ? `\n<div class="demo-notice">Demo Mode · Sample club data (not from a personal FM27 save file)</div>`
+    : '';
   return {
     title: `${model.clubName} — ${model.title}`,
     html: `<!doctype html>
@@ -978,7 +995,7 @@ export function buildPrintableReportHtml(
   * { box-sizing: border-box; }
   body { font-family: -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; color: #0f172a; margin: 0; }
   h1 { font-size: 22px; margin: 0 0 2px; }
-  .sub { color: #475569; font-size: 12px; margin-bottom: 14px; }
+  .sub { color: #475569; font-size: 12px; margin-bottom: 14px; }${demoNoticeStyle}
   .stats { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
   .stat { border: 1px solid #cbd5e1; border-radius: 8px; padding: 6px 10px; min-width: 128px; }
   .label { display: block; font-size: 9px; letter-spacing: .08em; text-transform: uppercase; color: #64748b; }
@@ -992,7 +1009,7 @@ export function buildPrintableReportHtml(
 </head>
 <body>
 <h1>${escapeHtml(model.clubName)}</h1>
-<div class="sub">${escapeHtml(model.saveDate)} · ${escapeHtml(model.generatedLabel)}</div>
+<div class="sub">${escapeHtml(model.saveDate)} · ${escapeHtml(model.generatedLabel)}</div>${demoNoticeHtml}
 <div class="stats">${stats}</div>
 <table><thead><tr>${head}</tr></thead><tbody>${trs}</tbody></table>
 <footer>${escapeHtml(model.footer)}</footer>

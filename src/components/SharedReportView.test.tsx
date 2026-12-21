@@ -13,8 +13,10 @@ import {
   type ComponentTestHarness,
 } from '../test/domTestHarness';
 import {
+  buildClubSharePayloadV2,
   buildShortlistSharePayload,
   buildTacticsSharePayload,
+  encodeSharePayloadWithBudget,
   encodeShareSummary,
   type ShareSummary,
 } from '../utils/shareSummary';
@@ -280,5 +282,80 @@ describe('SharedReportView interactive component tests', () => {
 
     assert.deepEqual(openModes, ['club', 'tactics', 'shortlist']);
     assert.deepEqual(sampleModes, ['club', 'tactics', 'shortlist']);
+  });
+
+  test('R638: renders Demo Mode sample-club badge on demo club, tactics, and shortlist views and omits it on real saves', () => {
+    const demoClubPayload = buildClubSharePayloadV2({
+      clubName: 'FC Northbridge',
+      saveDate: '14 Nov 2026',
+      players: [{ name: 'Sam Northbridge', position: 'ST', rating: 7.4 }],
+      isDemoMode: true,
+      generatedAt: new Date('2026-12-20T12:00:00Z'),
+    });
+    const demoClubToken = encodeSharePayloadWithBudget(demoClubPayload).token!;
+    const clubRender = render(
+      <SharedReportView rawToken={demoClubToken} onOpenOwnHub={() => {}} />,
+    );
+    assert.equal(screen.getByTestId('shared-demo-badge').textContent, 'Demo Mode · Sample club');
+    clubRender.unmount();
+
+    const realClubPayload = buildClubSharePayloadV2({
+      clubName: 'KVV Zelzate',
+      saveDate: '14/03/2027',
+      players: [{ name: 'Sam Peeters', position: 'ST', rating: 7.5 }],
+      generatedAt: new Date('2026-12-20T12:00:00Z'),
+    });
+    const realClubToken = encodeSharePayloadWithBudget(realClubPayload).token!;
+    const realClubRender = render(
+      <SharedReportView rawToken={realClubToken} onOpenOwnHub={() => {}} />,
+    );
+    assert.equal(screen.queryByTestId('shared-demo-badge'), null);
+    realClubRender.unmount();
+
+    const demoTacticsPayload = buildTacticsSharePayload({
+      clubName: 'FC Northbridge',
+      saveDate: '14 Nov 2026',
+      formation: '4-3-3 DM Wide',
+      slots: [
+        {
+          slotId: 'GK',
+          label: 'GK',
+          playerName: 'Alex Keeper',
+          ipRole: 'Sweeper Keeper',
+          oopRole: 'Sweeper Keeper',
+          combinedFitPct: 85,
+          abilityStars: 3.5,
+        },
+      ],
+      isDemoMode: true,
+      generatedAt: new Date('2026-12-20T12:00:00Z'),
+    });
+    const tacticsRender = render(
+      <SharedReportView
+        rawToken="demo-tactics"
+        summary={demoTacticsPayload}
+        onOpenOwnHub={() => {}}
+      />,
+    );
+    assert.equal(screen.getByTestId('shared-demo-badge').textContent, 'Demo Mode · Sample club');
+    tacticsRender.unmount();
+
+    const demoShortlistPayload = buildShortlistSharePayload({
+      clubName: 'FC Northbridge',
+      saveDate: '14 Nov 2026',
+      shortlistName: 'Demo Targets',
+      targets: [],
+      isDemoMode: true,
+      generatedAt: new Date('2026-12-20T12:00:00Z'),
+    });
+    const shortlistRender = render(
+      <SharedReportView
+        rawToken="demo-shortlist"
+        summary={demoShortlistPayload}
+        onOpenOwnHub={() => {}}
+      />,
+    );
+    assert.equal(screen.getByTestId('shared-demo-badge').textContent, 'Demo Mode · Sample club');
+    shortlistRender.unmount();
   });
 });

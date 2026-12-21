@@ -31,6 +31,7 @@ import type { ChronicleChapter, SaveHistoryPoint } from '../services/saveCache';
 import type { EnrichedChronicleChapter, enrichChronicleChapters } from '../utils/saveChronicle';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
 import { SectionHeading } from './ui/SectionHeading';
+import { StatusBadge } from './ui/StatusBadge';
 import {
   REPORT_KINDS,
   REPORT_LABELS,
@@ -797,6 +798,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
       seasonRecap: seasonRecapReport,
       chronicleChapters: enrichedChronicleChapters,
       currencySymbol: shareCurrency,
+      isDemoMode,
     }),
     [
       clubName,
@@ -810,6 +812,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
       seasonRecapReport,
       enrichedChronicleChapters,
       shareCurrency,
+      isDemoMode,
     ],
   );
 
@@ -837,6 +840,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
       payload = buildTacticsSharePayload({
         clubName: context.clubName,
         saveDate: context.saveDate,
+        isDemoMode,
         formation: tacticsReport.formation,
         presetName: tacticsReport.presetName ?? activePresetName,
         mentality: tacticsReport.mentality ?? activePresetMentality,
@@ -871,6 +875,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
       payload = buildShortlistSharePayload({
         clubName: context.clubName,
         saveDate: context.saveDate,
+        isDemoMode,
         shortlistName: activeShortlist?.name || 'Recruitment Shortlist',
         description: activeShortlist?.description,
         currency: shareCurrency,
@@ -911,6 +916,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
     activePresetMentality,
     activeShortlist,
     shareCurrency,
+    isDemoMode,
   ]);
 
   const shareContents = useMemo(
@@ -1268,6 +1274,17 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
           <p className="type-body text-slate-400">
             Pick a report below — CSV, PNG, Print and read-only links match your selection.
           </p>
+          {isDemoMode && (
+            <StatusBadge
+              tone="warning"
+              size="sm"
+              wrap
+              data-testid="share-demo-mode-notice"
+              className="mt-1.5"
+            >
+              Demo Mode · Sample club data — exports and links are labelled as demo data
+            </StatusBadge>
+          )}
         </div>
       }
     >

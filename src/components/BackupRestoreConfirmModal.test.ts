@@ -326,6 +326,7 @@ test('R622: BackupRestoreConfirmModal labels the current card as Saved Campaign 
   assert.match(fullHtml, /Replace saved campaign on this device\?/);
   assert.match(fullHtml, /Saved Campaign on This Device/);
   assert.match(fullHtml, /Saved on Device/);
+  assert.match(fullHtml, /Confirming will exit Demo Mode/);
   assert.match(fullHtml, /rather than Sample Club FC/);
   assert.match(fullHtml, /not Demo Mode \(Sample Club FC\)/);
   assert.match(fullHtml, /Export Current Backup First/);
@@ -344,5 +345,19 @@ test('R622: BackupRestoreConfirmModal labels the current card as Saved Campaign 
       onCancel: () => {},
     }),
   );
+  assert.match(legacyHtml, /Confirming will exit Demo Mode/);
   assert.match(legacyHtml, /Restoring this older backup will replace your saved squad/);
+
+  const normalHtml = renderToStaticMarkup(
+    React.createElement(BackupRestoreConfirmModal, {
+      pending: makePendingRestore(),
+      isDemoMode: false,
+      isRestoring: false,
+      isExporting: false,
+      onConfirm: () => {},
+      onExportFirst: () => {},
+      onCancel: () => {},
+    }),
+  );
+  assert.doesNotMatch(normalHtml, /Confirming will exit Demo Mode/);
 });

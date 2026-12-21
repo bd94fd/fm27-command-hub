@@ -2848,3 +2848,106 @@ test('R622: Demo Mode allows pre-overwrite persisted backup export while keeping
   assert.match(downloaded[0]!.json, /Real Persisted Club/);
   assert.equal(exportedCount, 1);
 });
+
+test('R638: Demo Mode backup restore detects localStorage-only persisted campaign when IndexedDB is empty and commits after confirmation', async () => {
+  const localOnlyState: FmHubPersistedState = {
+    ...emptySnapshot(),
+    version: 1,
+    lastSyncedAt: '2027-09-15T10:00:00.000Z',
+    saveDate: '15/09/2027',
+    clubName: 'Local Only FC',
+  };
+  const incomingState: FmHubPersistedState = {
+    ...emptySnapshot(),
+    version: 1,
+    lastSyncedAt: '2027-11-01T00:00:00.000Z',
+    saveDate: '01/11/2027',
+    clubName: 'Restored Club FC',
+  };
+  const parsedBackup: ParsedFmStateBackup = {
+    state: incomingState,
+    trackedScoutTargets: [],
+    saveHistory: [],
+    chronicleChapters: [],
+    companionStores: {},
+    backupFormatVersion: 3,
+  };
+
+  let pending: PendingBackupRestore | null = null;
+  const imported: CommitFmStateBackupResult[] = [];
+  const depsRef = {
+    current: {
+      snapshot: emptySnapshot(),
+      isDemoMode: true,
+      clubName: 'FC Northbridge',
+      trackedTargetsCount: 0,
+      pauseAutosave: () => {},
+      cancelPendingRestore: () => {},
+      resumeAutosave: () => {},
+      onImport: (result: CommitFmStateBackupResult) => imported.push(result),
+      onExported: () => {},
+      onImportFailed: () => {},
+      pendingRestore: null as PendingBackupRestore | null,
+    },
+  };
+
+  const controller = createBackupTransferController(
+    depsRef,
+    {
+      setIsExporting: () => {},
+      setIsImporting: () => {},
+      setPendingRestore: (next) => {
+        pending = next;
+        depsRef.current.pendingRestore = next;
+      },
+    },
+    {
+      probeDeps: {
+        resolvePersistentStorage: () => null,
+        loadPersistedState: () => localOnlyState,
+        loadPersistedStateFromIndexedDb: async () => null,
+        loadTrackedTargets: () => [],
+        readCompanionStores: () => ({}),
+        getSaveCacheRecordCounts: async () => ({
+          saveHistoryCount: 0,
+          chronicleChaptersCount: 0,
+        }),
+      },
+      importDeps: {
+        createReader: () => ({
+          onload: null,
+          onerror: null,
+          readAsText() {
+            this.onload?.({ target: { result: '{"version":1}' } });
+          },
+        }),
+        parseJson: () => ({ ok: true, backup: parsedBackup }),
+      },
+      confirmDeps: {
+        commitBackup: async (backup) => ({
+          ok: true,
+          state: backup.state,
+          trackedScoutTargets: backup.trackedScoutTargets,
+          saveHistory: backup.saveHistory,
+          persisted: true,
+        }),
+        scheduleResume: (fn) => fn(),
+      },
+    },
+  );
+
+  controller.importBackupFile(new Blob(['{"version":1}']) as unknown as File);
+  await new Promise((resolve) => setTimeout(resolve, 10));
+
+  const stagedPending = pending as PendingBackupRestore | null;
+  assert.ok(stagedPending, 'localStorage-only saved campaign must stage confirmation modal');
+  assert.equal(stagedPending.replacesSavedDeviceCampaign, true);
+  assert.equal(stagedPending.currentSummary.clubName, 'Local Only FC');
+  assert.equal(stagedPending.currentSummary.saveDate, '15/09/2027');
+  assert.equal(imported.length, 0);
+
+  await controller.confirmPendingRestore();
+  assert.equal(pending, null);
+  assert.equal(imported.length, 1);
+  assert.equal(imported[0]?.state.clubName, 'Restored Club FC');
+});

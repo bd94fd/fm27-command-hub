@@ -52,6 +52,7 @@ export const SharedShortlistView: React.FC<SharedShortlistViewProps> = ({
       saveDate={payload.saveDate}
       created={payload.created}
       modeLabel="Shortlist link"
+      isDemo={Boolean(payload.demo)}
       showFooterNotice
       onOpenOwnHub={onOpenOwnHub}
       onTrySampleClub={onTrySampleClub}
