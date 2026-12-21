@@ -689,3 +689,14 @@ test('R599: resolveSaveCompatibility supports injected matrix override without a
   const globalAfter = resolveSaveCompatibility({ build: '27.2.1+2536568', game: 'FM27' });
   assert.equal(globalAfter.level, 'verified');
 });
+
+test('R682: save-compatibility-matrix.md documents fmsave 0.21.0 build gates and additive capabilities', () => {
+  const doc = readFileSync(
+    new URL('../../docs/save-compatibility-matrix.md', import.meta.url),
+    'utf8',
+  );
+  assert.match(doc, /fmsave 0\.21\.0 build gates/);
+  assert.match(doc, /TeamType/);
+  assert.match(doc, /UnknownBuildWarning/);
+  assert.match(doc, /disabled on `27\.2\.1`/);
+});

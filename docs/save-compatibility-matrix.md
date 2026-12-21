@@ -39,3 +39,9 @@ The panel shows the detected build, save format version, save structure, status,
 4. Add a row to `FM27_SAVE_COMPATIBILITY_MATRIX` and the doc table.
 5. Add a test in `src/utils/fm27SaveCompatibility.test.ts` for the new status and message.
 6. Run `npx tsc --noEmit && npm run lint && npm test && npm run build && npm run ui:audit`.
+
+## fmsave 0.21.0 build gates & additive capabilities
+
+- **Build-gated fields:** `individualTrainingIntensity` and plain-integer `1..20` facility grades decode on verified `27.1.1` and `27.2.0` builds only and are disabled on `27.2.1` in `fmsave 0.21.0` to prevent misreads.
+- **Additive capabilities:** `fmsave 0.21.0` exposes `TeamType` / `TeamTableLayout` metadata, structured `UnknownBuildWarning` fields, and compact person boundary fixes across FM27 `27.0.0`–`27.3.0` build checks.
+- **CI enforcement:** `FM27_REQUIRE_FMSAVE=1` and the offline `npm run check:fmsave:sync` gate inside `npm run verify:gate` ensure pins, matrix rows, knowledge base entries, and docs stay in lockstep.

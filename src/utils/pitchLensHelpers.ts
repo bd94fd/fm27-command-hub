@@ -54,44 +54,33 @@ export interface ShortlistCoverCandidate {
   dealLabel: string;
 }
 
-const ROLE_ABBREVIATIONS: readonly { pattern: RegExp; code: string }[] = [
-  { pattern: /sweeper\s*keeper/i, code: 'SK' },
-  { pattern: /ball[- ]playing\s*goalkeeper/i, code: 'BPGK' },
-  { pattern: /goalkeeper|keeper/i, code: 'GK' },
-  { pattern: /ball[- ]playing\s*centre[- ]back/i, code: 'BPD' },
-  { pattern: /wide\s*centre[- ]back/i, code: 'WCB' },
-  { pattern: /stopping\s*centre[- ]back/i, code: 'SCB' },
-  { pattern: /covering\s*centre[- ]back/i, code: 'CCB' },
-  { pattern: /centre[- ]back|central\s*defender/i, code: 'CB' },
-  { pattern: /inverted\s*wing[- ]back/i, code: 'IWB' },
-  { pattern: /inverted\s*full[- ]back/i, code: 'IFB' },
-  { pattern: /holding\s*wing[- ]back|wing[- ]back/i, code: 'WB' },
-  { pattern: /holding\s*full[- ]back|full[- ]back/i, code: 'FB' },
-  { pattern: /deep[- ]lying\s*playmaker/i, code: 'DLP' },
-  { pattern: /advanced\s*playmaker/i, code: 'AP' },
-  { pattern: /box[- ]to[- ]box/i, code: 'BBM' },
-  { pattern: /channel\s*midfielder/i, code: 'CHM' },
-  { pattern: /defensive\s*midfielder|anchor|half[- ]back/i, code: 'DM' },
-  { pattern: /inside\s*forward/i, code: 'IF' },
-  { pattern: /inverted\s*winger/i, code: 'IW' },
-  { pattern: /wide\s*forward/i, code: 'WF' },
-  { pattern: /winger|wide\s*midfielder/i, code: 'W' },
-  { pattern: /attacking\s*midfielder|shadow\s*striker/i, code: 'AM' },
-  { pattern: /central\s*midfielder|midfielder/i, code: 'CM' },
-  { pattern: /pressing\s*(?:centre\s*)?forward/i, code: 'PF' },
-  { pattern: /advanced\s*forward/i, code: 'AF' },
-  { pattern: /deep[- ]lying\s*forward/i, code: 'DLF' },
-  { pattern: /channel\s*forward/i, code: 'CFW' },
-  { pattern: /target\s*forward/i, code: 'TF' },
-  { pattern: /poacher/i, code: 'P' },
-  { pattern: /forward|striker/i, code: 'CF' },
-];
+const ROLE_ABBREVIATIONS: readonly (readonly [string, string])[] = (
+  'sweeper keeper:SK|ball playing goalkeeper:BPGK|goalkeeper:GK|keeper:GK|' +
+  'ball playing centre back:BPD|wide centre back:WCB|stopping centre back:SCB|covering centre back:CCB|' +
+  'centre back:CB|central defender:CB|inside full back:IFB|inverted full back:IFB|' +
+  'inside wing back:IWB|inverted wing back:IWB|playmaking wing back:PWB|attacking wing back:AWB|' +
+  'stopping full back:SFB|pressing full back:PFB|wing back:WB|full back:FB|' +
+  'deep lying playmaker:DLP|advanced playmaker:AP|box to box playmaker:BBP|box to box:BBM|' +
+  'ball winning midfielder:BWM|half back:HB|holding midfielder:HM|screening central midfielder:SCM|' +
+  'pressing central midfielder:PCM|free role:FR|channel midfielder:CHM|defensive midfielder:DM|anchor:DM|' +
+  'central outlet attacking midfielder:COAM|splitting outlet attacking midfielder:SOAM|' +
+  'tracking attacking midfielder:TAM|pressing attacking midfielder:PAM|wide outlet winger:WOW|' +
+  'tracking winger:TW|inside forward:IF|inside winger:IW|inverted winger:IW|wide forward:WF|' +
+  'winger:W|wide midfielder:W|attacking midfielder:AM|shadow striker:AM|central midfielder:CM|midfielder:CM|' +
+  'target centre forward:TCF|tracking centre forward:TrCF|pressing centre forward:PCF|' +
+  'outlet centre forward:OCF|false nine:F9|pressing forward:PF|advanced forward:AF|' +
+  'deep lying forward:DLF|channel forward:CFW|target forward:TF|poacher:P|' +
+  'centre forward:CF|forward:CF|striker:CF'
+)
+  .split('|')
+  .map((entry) => entry.split(':') as [string, string]);
 
 export function abbreviatePitchRole(role: string | undefined): string {
   const cleaned = (role || '').trim();
   if (!cleaned) return '--';
-  for (const entry of ROLE_ABBREVIATIONS) {
-    if (entry.pattern.test(cleaned)) return entry.code;
+  const norm = cleaned.toLowerCase().replace(/[-\s]+/g, ' ');
+  for (const [key, code] of ROLE_ABBREVIATIONS) {
+    if (norm.includes(key)) return code;
   }
   const words = cleaned.split(/[\s-]+/).filter(Boolean);
   if (words.length >= 2) {
