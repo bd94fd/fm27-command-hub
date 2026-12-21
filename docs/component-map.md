@@ -2,7 +2,8 @@
 
 R40 is about making the biggest files safe to change. This page records who owns
 what now, so a new feature lands in one place instead of the middle of a
-three-thousand-line component.
+three-thousand-line component. For the complete, machine-checked map of tabs,
+sub-panels, overlays, and API endpoints, see [`docs/app-map.md`](./app-map.md).
 
 ## The Analyst workspace
 
@@ -17,7 +18,6 @@ and no hidden state.
 | `src/utils/analystFeedHelpers.ts` | Pure multi-turn feed helpers: latest assistant turn lookup, mobile auto-collapse rules, follow-up scoping, and collapsed plain-text previews |
 | `src/components/analyst/AnalystComposer.tsx` | The message box, attach and paste buttons, and the on-device and Fast Sync switches |
 | `src/components/analyst/HubOnboardingCard.tsx` | First-entry welcome hero, save-location guide, decode target & Fast Sync controls, and quick-start links |
-| `src/components/analyst/MobileHubTabs.tsx` | The four-tab strip that shows one panel at a time on a phone, plus the `MobileHubView` type |
 | `src/components/analyst/HubFinancesPanel.tsx` | The Club Finances panel: cash and runway, the what-if sandboxes, the payroll breakdown and the sponsorship list |
 | `src/utils/analystResponse.ts` | Parsing the model answer before anything trusts it (see `docs/type-safety.md`) |
 | `src/utils/analystPayload.ts` | Payload diagnostics and pre-flight validation: section sizes, missing core fields, the report the Data Quality tab shows |
@@ -29,31 +29,36 @@ file under `src/components/analyst/`.
 
 ## The app shell
 
-`src/App.tsx` used to hold the whole page: the header, the save receipt above
-the tabs, the sync pill, the tab panels and every overlay. The chrome now lives
-in `src/components/shell/`, so the shell component keeps state and routing.
+`src/App.tsx` is now a 103-line lazy wrapper that branches between read-only
+`SharedReportView` (`?share=`) and the full `src/CommandHubApp.tsx` shell. The
+shell chrome lives in `src/components/shell/`, while `CommandHubApp.tsx` owns
+top-level campaign state, routing, persistence, and overlay wiring.
 
 | File | Owns |
 | --- | --- |
-| `src/App.tsx` | Launch URLs, tab routing, persistence wiring, restore, the `.fm` import call and the render tree |
+| `src/App.tsx` | 103-line lazy entry wrapper branching `?share=` links to `SharedReportView` and standard sessions to `CommandHubApp.tsx` |
+| `src/CommandHubApp.tsx` | Primary React 19 shell: launch URLs, tab/panel routing, persistence wiring, restore, `.fm` import orchestration, Demo Mode, and the render tree |
 | `src/hooks/useCampaignState.ts` | The campaign bundle — squad, matches, staff, recruitment lists, header labels, the decoded save and the plan fields — and the three whole-campaign writes |
 | `src/hooks/useFmFileIngest.ts` | One drop: the `.fm` save, screenshot or export is read, decoded, cached and published to the screens and the chat |
 | `src/hooks/useAnalystDispatch.ts` | One analyst turn end to end: the prompt and its attached files, the app context, the request, the retry and Fast fallback, the parsed answer and the two turns written back |
-| `src/hooks/useOverlayState.ts` | Every surface that floats over the workspace, the three Back entries they own, the Cmd/Ctrl+K palette shortcut and the "anything open" flag |
+| `src/hooks/useOverlayState.ts` | Every surface that floats over the workspace, the Back entries they own, the Cmd/Ctrl+K palette shortcut and the "anything open" flag |
 | `src/hooks/useAnalystHandoff.ts` | The prompt raised elsewhere and the newest Journey report, held until the workspace takes them |
 | `src/hooks/useCampaignSummaries.ts` | The numbers computed from the campaign rather than read from the save: league record, payroll, manual-match count, club and manager name, and the figures the shared report is built from |
 | `src/hooks/useLiveGovernance.ts` | The governance and last-match tactic: the save's values straight away, then sharpened from the decoded payload by a deferred import |
-| `src/components/shell/AppMainContent.tsx` | The section container under the header: the executive strip, the sync pill and one lazy view per section |
-| `src/components/shell/AppOverlays.tsx` | Everything that floats over the workspace: the bottom navigation, the More sheet, the share sheet, the shared view, the toast and the five modals |
-| `src/components/shell/AppHeader.tsx` | Skip link, brand, desktop section nav, the header actions and the hidden file inputs |
-| `src/components/shell/ClubBaselineStrip.tsx` | The save receipt: date and file name, the club title, the four headline numbers, the verification card and the governance banner |
+| `src/components/shell/AppMainContent.tsx` | The section container under the header: the executive strip, the sync pill, `MobileClubHome`, and one lazy view per section |
+| `src/components/shell/AppOverlays.tsx` | All 14 lazy global overlays (More sheet, Share modal, Player/Staff/Scout detail modals, Command Palette, Knowledge Base, Save Library, Calibration Lab, Backup/Clear/Access modals, Replacement drawers) plus `FeedbackToast` |
+| `src/components/shell/AppHeader.tsx` | Skip link, brand, desktop 6-tab nav, sticky top 5-tab mobile nav (`Hub · Tactics · Matches · Squad · Transfers`), mobile `DemoModeBanner`, header actions, and hidden file inputs |
+| `src/components/shell/ClubBaselineStrip.tsx` | The save receipt: date and file name, the club title, the headline numbers, desktop `DemoModeBanner`, verification card, and governance banner |
+| `src/components/shell/MobileClubHome.tsx` | Live mobile club home dashboard surfaced from the header Menu / Home entry |
+| `src/components/shell/SaveLibraryDrawer.tsx` | Cached multi-save library drawer for switching, deleting, or importing `.fm` saves |
+| `src/components/shell/DemoModeBanner.tsx` | Persistent Sample Club Demo Mode banner rendered in `ClubBaselineStrip` (desktop) and `AppHeader` (mobile) |
 | `src/components/shell/BackgroundSyncPill.tsx` | The "still reading your save" pill shown on the other tabs |
 | `src/components/shell/backgroundSync.ts` | The `BackgroundSyncStatus` shape shared by the header button and the pill |
 | `src/components/MobileSheetFrame.tsx` | The sheet layout: overlay, surface, sticky header, body and footer. It re-exports the trap helpers so existing imports keep working |
 | `src/hooks/useModalDialog.ts` | The keyboard contract every modal surface shares: body scroll lock, first focus, Tab trap, Escape, and focus back to the opener (or the section navigation if the opener is gone) |
 | `src/utils/focusTrap.ts` | The building blocks underneath it: the focusable query, the reference-counted scroll lock, the Tab wrap and the focus-return anchor |
 
-`AppHeader.tsx` owns the 4-world mobile section strip (`Today · Matchday · Squad · Transfers`) and `MobileMoreSheet` owns the drawer behind `Menu`.
+`AppHeader.tsx` owns the sticky top 5-tab mobile section bar (`Hub · Tactics · Matches · Squad · Transfers`) and `MobileMoreSheet` owns the drawer behind `Menu` (zero bottom tab bar). See [`docs/app-map.md`](./app-map.md) for the complete overlay and sub-panel map.
 
 The same rule applies: a shell component takes props and holds no app state.
 The header does not read the save; it is told the counts and the callbacks.
@@ -77,7 +82,8 @@ row in `docs/data-parity-contract-map.md`.
 | `src/utils/tacticalAnalystContext.ts` | 2,976 | 2,033 |
 | `src/utils/analystPayload.ts` | — | 956 |
 | `src/components/analyst/*` | — | 757 across four files |
-| `src/App.tsx` | 2,296 | 540 |
+| `src/App.tsx` | 2,296 | 103 (lazy wrapper around `src/CommandHubApp.tsx` and `SharedReportView`) |
+| `src/CommandHubApp.tsx` | — | 1,823 (primary app shell) |
 | `src/components/shell/*` | — | 1,479 across six files |
 | `src/hooks/useAppNavigation.ts` | — | 208 |
 | `src/hooks/useSavePersistence.ts` | — | 163 |
@@ -123,7 +129,7 @@ row in `docs/data-parity-contract-map.md`.
 
 | File | Lines | Why it is still one file | Plan |
 | --- | --- | --- | --- |
-| `src/App.tsx` | 540 | Chrome, routing, persistence, backup, squad deltas, the `.fm` import pipeline, the tab workspace, the overlays, the recruitment domain, the campaign state, the overlay and chat state, the derived summaries, the live governance and the clear-all flow are out; what remains is the state that has to live above every tab and the props that join them | Nothing left to split cheaply; the render tree is a props bridge and the remaining state is one line per field |
+| `src/CommandHubApp.tsx` | 1,823 | Primary app shell extracted behind the 103-line `src/App.tsx` lazy wrapper; coordinates campaign state, URL/panel routing, persistence, Save Library, Demo Mode, and overlays | Kept modular via hooks in `src/hooks/` and shell chrome in `src/components/shell/` |
 | `src/components/AutoSyncWorkspace.tsx` | 1,736 | The analyst workspace: the chat feed state, the browse views per tab and the panel wiring | Nothing large left; the remaining size is the per-tab markup |
 | `src/components/PlayerDetailModal.tsx` | 608 | The sheet chrome, the derived model, the tab bar and the shortlist action | Nothing left to split; the five panels and the PNG export are out |
 | `src/utils/fmSaveHydrator.ts` | 634 | Decoder output to UI records: availability, squad merge, match log, labels, staff, finances, governance and the payload it hands on | Nothing left to split; the hydrator now delegates every build to its own module |
@@ -144,7 +150,7 @@ The others are split as they are touched, not for their own sake.
 | --- | --- |
 | Active tab, hub panel, tactics panel, recent views, URL and Back behaviour | `src/hooks/useAppNavigation.ts` |
 | The tab workspace markup, the executive strip and the per-section lazy views | `src/components/shell/AppMainContent.tsx` |
-| The bottom navigation, the More sheet, the share sheet, the toast and the five modals | `src/components/shell/AppOverlays.tsx` |
+| All 14 global overlays (More sheet, Share modal, detail modals, Command Palette, Save Library, KB, Calibration Lab, confirmation modals, replacement drawers) and toast | `src/components/shell/AppOverlays.tsx` |
 | Cold-start restore, IndexedDB recency check, debounced auto-save, reset pause/cancel | `src/hooks/useSavePersistence.ts` |
 | `?share=` token, decoded share summary, leaving the shared view | `src/hooks/useShareSummary.ts` |
 | Which two saves a Journey report compares | `src/utils/saveJourneyTimeline.ts` |

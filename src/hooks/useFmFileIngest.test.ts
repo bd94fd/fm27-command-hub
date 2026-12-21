@@ -3918,7 +3918,7 @@ test('R656: superseded FM save drop cancels prior decode and ignores stale progr
   assert.equal(fmImportStateRef.current.activeRunId, null);
 });
 
-test('R662: automatic .fm save briefing routes through runAnalystDispatch instead of dispatchToAnalyst and catches unexpected errors', async () => {
+test('R663: automatic .fm save briefing routes through runAnalystDispatch instead of dispatchToAnalyst and catches unexpected errors', async () => {
   const captured = { errors: [] as Array<string | null>, offline: [] as Array<File | null> };
   let directDispatchCalls = 0;
   let runDispatchCalls = 0;

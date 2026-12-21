@@ -2202,7 +2202,7 @@ describe('AutoSyncWorkspace interactive component tests', () => {
     );
   });
 
-  test('R662: exiting Demo Mode mid-flight aborts the request and writes zero Demo Mode turns to real localStorage', async () => {
+  test('R663: exiting Demo Mode mid-flight aborts the request and writes zero Demo Mode turns to real localStorage', async () => {
     const demoStorage = createMemoryStorage();
     let abortedSignal: AbortSignal | undefined;
     let rejectFetch: ((err: unknown) => void) | null = null;
@@ -2295,7 +2295,7 @@ describe('AutoSyncWorkspace interactive component tests', () => {
     unmount();
   });
 
-  test('R662: switching Club A to Club B mid-flight aborts Club A and leaves Club B composer, error, and retry state untouched while same-club cancel still restores draft', async () => {
+  test('R663: switching Club A to Club B mid-flight aborts Club A and leaves Club B composer, error, and retry state untouched while same-club cancel still restores draft', async () => {
     let latestSignal: AbortSignal | undefined;
 
     harness.fetchStub.setHandler((url, init) => {
@@ -2377,7 +2377,7 @@ describe('AutoSyncWorkspace interactive component tests', () => {
     unmount();
   });
 
-  test('R662: failed automatic .fm save briefing populates lastFailedDispatch and succeeds on one-click retry', async () => {
+  test('R663: failed automatic .fm save briefing populates lastFailedDispatch and succeeds on one-click retry', async () => {
     harness.window.localStorage.setItem(DECODE_TARGET_STORAGE_KEY, 'server');
     const hydratedFixture = makeComponentHydratedSave();
     let chatCalls = 0;

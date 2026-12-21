@@ -2986,7 +2986,7 @@ test('R632: routes .fm save imports to fast_lite, keeps follow-ups on deep_high,
   }
 });
 
-test('R662: Demo Mode playbook lookups use sessionStorage instead of window.localStorage and pass immutable storage snapshots to updateTurnsForClub', async () => {
+test('R663: Demo Mode playbook lookups use sessionStorage instead of window.localStorage and pass immutable storage snapshots to updateTurnsForClub', async () => {
   const originalFetch = globalThis.fetch;
   const originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   const realStorage = createMemoryStorage();
@@ -3095,7 +3095,7 @@ test('R662: Demo Mode playbook lookups use sessionStorage instead of window.loca
   }
 });
 
-test('R662: rejects HTTP 200 payload with blank analysisMarkdown, rolls back user turn, and returns retryable failure', async () => {
+test('R663: rejects HTTP 200 payload with blank analysisMarkdown, rolls back user turn, and returns retryable failure', async () => {
   const originalFetch = globalThis.fetch;
   const errors: Array<string | null> = [];
   const turns: ChatTurnPayload[] = [];
@@ -3143,7 +3143,7 @@ test('R662: rejects HTTP 200 payload with blank analysisMarkdown, rolls back use
   }
 });
 
-test('R662: aborting while appendOfflineBriefing awaits offlineBriefingEngine skips committing offline turn and rolls back user turn', async () => {
+test('R663: aborting while appendOfflineBriefing awaits offlineBriefingEngine skips committing offline turn and rolls back user turn', async () => {
   const originalFetch = globalThis.fetch;
   const analystAbortRef: { current: AbortController | null } = { current: null };
   const turns: ChatTurnPayload[] = [];
@@ -3183,7 +3183,7 @@ test('R662: aborting while appendOfflineBriefing awaits offlineBriefingEngine sk
   }
 });
 
-test('R662: rejects non-calendar inGameDate placeholders before calling onUpdateSaveDate while accepting valid dates', async () => {
+test('R663: rejects non-calendar inGameDate placeholders before calling onUpdateSaveDate while accepting valid dates', async () => {
   const originalFetch = globalThis.fetch;
   const updatedDates: string[] = [];
 

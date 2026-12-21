@@ -249,7 +249,7 @@ test('R609: parseAnalystMarkdownBlocks parses fenced code blocks preserving inde
   ]);
 });
 
-test('R662: parseAnalystInlineTokens supports emphasis wrapping inline code, inert asterisks inside code, and unclosed backticks safely', () => {
+test('R663: parseAnalystInlineTokens supports emphasis wrapping inline code, inert asterisks inside code, and unclosed backticks safely', () => {
   assert.deepEqual(parseAnalystInlineTokens('**Switch to `Pressing Full-Back` in OOP**'), [
     { type: 'bold', text: 'Switch to ' },
     { type: 'code', text: 'Pressing Full-Back' },
@@ -286,7 +286,7 @@ test('R662: parseAnalystInlineTokens supports emphasis wrapping inline code, ine
   ]);
 });
 
-test('R662: parseAnalystMarkdownBlocks preserves table columns with backticked or escaped pipes, unclosed backticks, and maps H5/H6 to h4', () => {
+test('R663: parseAnalystMarkdownBlocks preserves table columns with backticked or escaped pipes, unclosed backticks, and maps H5/H6 to h4', () => {
   const sample = [
     '##### Deep Tactical Note [Knowledge Base]',
     '###### Sub-detail Heading',

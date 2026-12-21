@@ -1,6 +1,6 @@
 # FM27 Command Hub — Antigravity Handoff
 
-Last updated: 28 November 2026. Status: current handoff. The original Phase 1–6 porting cycle is complete.
+Last updated: 21 December 2026. Status: current handoff. The original Phase 1–6 porting cycle is complete.
 
 This repository is now the production repository. The Phase 1–6 porting cycle
 described in earlier versions of this file has landed, and the old five-batch
@@ -10,8 +10,13 @@ not re-run them against the current tree.
 Read these first:
 
 - `AGENTS.md` — working rules, data-safety contract and verification commands.
-- `ROADMAP.md` — the active work queue and the current item. The closed
-  28 November roadmap is in `docs/roadmap-2026-11-28.md`.
+- `ROADMAP.md` — the active work queue and recent completed items (`R01`–`R662`).
+  Older completed waves are archived in `docs/roadmap-2026-12-21.md`,
+  `docs/roadmap-2026-12-20.md`, `docs/roadmap-2026-12-13.md`,
+  `docs/roadmap-2026-12-06.md`, and `docs/roadmap-2026-11-28.md`.
+- `docs/app-map.md` (and `docs/app-map.json`) — single source of truth for all
+  6 tabs, 24 sub-panels, 23 overlays, 15 Express endpoints, URL params, and
+  Demo Mode gates (verified by `npm run check:app-map`).
 - `ARCHITECTURE.md` — subsystem map and file ownership.
 - `README.md` — quick start and documentation index.
 - `docs/component-map.md`, `docs/test-coverage.md`, `docs/release-process.md` —
@@ -19,70 +24,53 @@ Read these first:
 
 ## Pick up here
 
-Active item: **R56 — Share and export, end to end.** Wave 1 (**R54** `fm27-mobile-ux-audit` and **R55** `fm27-bug-hunt`) is complete and merged on `main`.
+Roadmap status: **R01–R662 complete** (see `ROADMAP.md` and `docs/active-handover.md` for upcoming wave planning).
 
 Before changing code in Google Antigravity (`/home/antigravity/bd94fd/fm27-command-hub`):
 
 1. Run `git pull --ff-only` on `main`.
-2. Read `ROADMAP.md`, `AGENTS.md`, `SKILLS-MAP.md` and `TOOLING-WATCHLIST.md`.
-3. If `.agents_tmp/uploads/auto_save.fm` is not present in the VM, fetch it via `gdrive readonly download 1x9_iKKyOkJbXhQ9_eODeJyzYxRQYCMlo --out .agents_tmp/uploads/auto_save.fm` (never commit `.fm` files).
-4. Build `dist/` (`npm run build`), serve on port `12000`, and run one browser gate at a time (`npm run mobile:audit`, `npm run bug:hunt`, `npm run ui:audit`, `npm run smoke:e2e`).
+2. Read `ROADMAP.md`, `ARCHITECTURE.md`, `AGENTS.md`, and `docs/app-map.md`.
+3. For real-save browser checks, use the newest local `.fm` save available per `AGENTS.md` (never commit `.fm` files or decoded payloads).
+4. Run `npm run verify:gate` before pushing (add `-- --browser=ci` for deterministic PR browser parity, or `-- --browser=ui` / `-- --browser=save` for targeted checks; run one browser gate at a time).
 5. Open a ready-for-review PR with `Roadmap: Rxx` and merge after CI passes unless the user says otherwise.
 
 ## Recent work
 
-- `3b91329` — R55: built and proved `fm27-bug-hunt` (`npm run bug:hunt`).
-- `6ee665a` — R54: built and proved `fm27-mobile-ux-audit` (`npm run mobile:audit`).
-- `2ade9ba` — new active roadmap R54–R65. The old roadmap is archived at `docs/roadmap-2026-11-28.md`.
-
-## Roadmap at a glance
-
-| ID | Item | Status |
-| --- | --- | --- |
-| R54 | Build `fm27-mobile-ux-audit` | Done |
-| R55 | Build `fm27-bug-hunt` | Done |
-| R56 | Share and export, end to end | Next |
-| R57 | Mobile scroll depth and reachability | Queued |
-| R58 | Mobile detail views and overlays | Queued |
-| R59 | Known-bug zero pass | Queued |
-| R60 | Second-club real-save coverage | Carried from R03 |
-| R61 | Undo coverage for destructive actions | Carried from R27 |
-| R62 | Manual screen-reader pass | Carried from R30 |
-| R63 | Real-phone offline proof | Carried from R31 |
-| R64 | Mobile UX regression gate | Queued |
-| R65 | Bug queue and recurring sweep | Queued |
-
-The user-reported issues are deliberately first-class: share and export feel
-club-only (R56), and mobile has too much scrolling (R57). R59 is allowed to
-claim “no known P0/P1 bugs”, not “all bugs are impossible”.
+- `R662` — Added `docs/app-map.md`, `docs/app-map.json`, automated `npm run check:app-map` drift guard in `verify:gate`, and refreshed stale architecture/navigation docs.
+- `R661` — Hardened AI route contracts, CA/PA privacy redaction, FM27 accuracy checks, response bounds, and caller abort propagation.
+- `R660` — Hardened league projections and unified wide position parsing and rating indexing.
+- `R659` — Enforced `loanSemantics` helpers and positive-age validation across squad analytics.
 
 ## Current state
 
-- Android Chrome and the installed PWA come first. Full Sync decodes the `.fm`
-  on the phone by default with Pyodide 3.14 (`314.0.8`) and zero-copy
-  `WORKERFS`. The server upload is a user choice, not a silent default.
+- Android Chrome and the installed PWA come first. Full Sync decodes `.fm` saves
+  on-device by default on both desktop and mobile with Pyodide 3.14 (`314.0.8`)
+  and zero-copy `WORKERFS`. Server upload is an opt-in backup, not a silent default.
 - The server route accepts saves up to 1 GB in 2 MB slices (four at a time),
   with an 8 MB per-request cap, resume, retry and a `507` OOM fallback.
-- `fmsave` is pinned and tested at `0.18.0` in the Dockerfile and CI. Install it locally only in `/tmp/fmsave-venv` (passed via `FMSAVE_PYTHON`) so system `python3` remains clean for `fm27PatchDiagnostics.test.ts`.
-- The worker, mapper and hydrator share cache-buster `?v=43`. Any decoder
+- `fmsave` is pinned and tested at `0.21.0` (`config/fmsave-release.json`,
+  `requirements-fmsave.txt`, `Dockerfile`, CI, and FM27 Patch `27.2.1`). Install
+  it locally only in `/tmp/fmsave-venv` (passed via `FMSAVE_PYTHON`) so system
+  `python3` remains clean for `fm27PatchDiagnostics.test.ts`.
+- The worker, mapper and hydrator share cache-buster `?v=92`. Any decoder
   change must bump every synced reference in the same pull request, including
   `README.md`, `ARCHITECTURE.md` and `.agent/rules/fm-save-parser.md`.
 - Gemini models are `gemini-3.5-flash-lite` (Fast / Fallback) and
   `gemini-3.6-flash` (Deep), with 45 s / 60 s timeouts and automatic failover.
-- The unit suite passes all TypeScript tests plus Python tests (keeping 13 local
-  private-save cases skipped when `fmsave` is absent from system `python3`),
-  above the 92% lines / 79% branches / 89% functions coverage floors.
-- CI runs Python compile/tests, `npm run lint` (TypeScript plus `oxlint`),
-  `npm run format:check`, `npm test`, `npm run test:coverage`, `npm run build`,
-  `npm run budget:check`, `npm run verify:precache` and publishes a bundle size
-  summary.
+- `npm run verify:gate` runs all 17 offline checks (Python compile/tests, `lint`,
+  `format:check`, static typography audit, `check:formatting`, `check:peer-deps`,
+  `check:fmsave:sync`, `check:app-map`, `test:coverage:quiet` with four-tier
+  coverage floors, `build`, `build:server`, `verify:bundle`, `budget:check`,
+  `verify:precache`, `licenses:check`, and `smoke:analyst-eval`), and CI runs a
+  parallel 4-way `browser-suite` (`e2e:seeded`, `a11y:audit`, `ui:audit`,
+  `device:matrix`).
 - A `v*` tag runs `.github/workflows/release.yml`, which tests, builds and
   creates or updates the GitHub release from the commits since the last tag.
 - Vercel (`vercel.json`) provides pull-request previews and the static
   production deploy (with CSP/security headers matching `server/contentSecurityPolicy.ts`
   and `server/contentSecurityPolicy.test.ts`). The Render blueprint runs the free
   plan, so treat memory as limited and keep the `507` OOM fallback and bounded
-  25 MB global body cap intact.
+  body caps intact.
 
 ## Current guardrails
 
@@ -105,11 +93,8 @@ claim “no known P0/P1 bugs”, not “all bugs are impossible”.
 ## Environment and save data
 
 - The app starts with `npm run dev` and serves on `http://localhost:12000`.
-- Three real saves are in `.agents_tmp/uploads/`:
-  `auto_save.fm` (253 MB), `last_save_overwrite_backup.fm` (252 MB) and
-  `auto_save_v03_.fm` (243 MB). They are local only and must never be committed.
-- All three are the same club, KVV Zelzate. R60 needs a second club.
-- Install `fmsave==0.18.0` only into `/tmp/fmsave-venv` (passed via
+- Keep local `.fm` saves in `.agents_tmp/uploads/` (gitignored; never commit save files or decoded payloads) and compare SHA-256 against `tests/fixtures/real-saves/manifest.json` for regression coverage.
+- Install `fmsave==0.21.0` only into `/tmp/fmsave-venv` (passed via
   `FMSAVE_PYTHON=/tmp/fmsave-venv/bin/python3`) so system `python3` stays clean
   for `fm27PatchDiagnostics.test.ts` while Python real-save regression and
   server decode can still run locally.
@@ -118,21 +103,10 @@ claim “no known P0/P1 bugs”, not “all bugs are impossible”.
 ## Verification before handing work back
 
 ```sh
-python3 -m py_compile public/*.py
-python3 -m unittest discover -s tests/python -v
-npm run lint
-npm run format:check
-npm test
-npm run test:coverage
-npm run build
-npm run budget:check
-npm run verify:precache
+npm run verify:gate
 ```
 
-For a UI change, add `npm run ui:audit`; for save flows add `npm run
-smoke:e2e` and `npm run offline:check` with a real `.fm`; for a refactor that
-must not change the layout, run `npm run parity:snapshot` then `npm run
-parity:compare`. Run one browser gate at a time because they share Chromium.
+For full PR browser parity, run `npm run verify:gate -- --browser=ci`. For a UI change, add `npm run ui:audit`; for save flows add `npm run smoke:e2e` and `npm run offline:check` with a real `.fm`; for a refactor that must not change the layout, run `npm run parity:snapshot` then `npm run parity:compare`. Run one browser gate at a time because they share Chromium.
 
 ## Sandbox hygiene
 

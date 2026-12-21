@@ -311,7 +311,7 @@ test('R609: stripInlineCitations preserves leading and interior spacing inside f
   );
 });
 
-test('R662: extractInlineCitations ignores fenced code blocks while extracting prose citations', () => {
+test('R663: extractInlineCitations ignores fenced code blocks while extracting prose citations', () => {
   const markdown = [
     'Pressing triggers follow FM27 rules [Knowledge Base].',
     '```markdown',
@@ -324,7 +324,7 @@ test('R662: extractInlineCitations ignores fenced code blocks while extracting p
   assert.deepEqual(mergeAnalystCitations([], markdown), ['Knowledge Base', 'Hub · Finances']);
 });
 
-test('R662: stripInlineCitations cleans bare citation lists and spaces before closing emphasis markers without harming opening emphasis, bullets, or dividers', () => {
+test('R663: stripInlineCitations cleans bare citation lists and spaces before closing emphasis markers without harming opening emphasis, bullets, or dividers', () => {
   const markdown = [
     'Wage spend is £120k/wk [Hub · Finances], [Squad · Roster].',
     'Double check [Hub · Finances]; [Knowledge Base] and [Squad · Best XI]!',

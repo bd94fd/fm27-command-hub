@@ -1,0 +1,634 @@
+{
+  "meta": {
+    "schemaVersion": 1,
+    "repository": "bd94fd/fm27-command-hub",
+    "verifiedAtCommit": "3bab0b5e",
+    "verifiedDate": "2026-12-21",
+    "fmsaveVersion": "0.21.0",
+    "pyodideVersion": "314.0.8",
+    "verifiedFm27Patch": "27.2.1",
+    "cacheBuster": "?v=92",
+    "counts": {
+      "tabs": 6,
+      "subPanels": 24,
+      "urlMappedSubPanels": 17,
+      "localOnlySubPanels": 7,
+      "overlays": 23,
+      "globalOverlays": 14,
+      "workspaceLocalOverlays": 9,
+      "apiEndpoints": 15
+    }
+  },
+  "entryPoints": [
+    {
+      "id": "client-root",
+      "file": "src/App.tsx",
+      "role": "Lazy root wrapper that branches between read-only SharedReportView (?share= token) and the full CommandHubApp shell."
+    },
+    {
+      "id": "command-hub-shell",
+      "file": "src/CommandHubApp.tsx",
+      "role": "Primary React 19 application shell owning campaign state, navigation, persistence, overlays, and workspace routing."
+    },
+    {
+      "id": "shared-report",
+      "file": "src/components/SharedReportView.tsx",
+      "role": "Read-only standalone viewer for ?share= club, tactics, and shortlist summary links."
+    },
+    {
+      "id": "express-server",
+      "file": "server.ts",
+      "role": "Express 5 HTTP server mounting /api routes, Helmet CSP, HUB_ACCESS_TOKEN auth gate, JSON /api 404 guards, and Vite dev / dist/ SPA fallback."
+    },
+    {
+      "id": "pyodide-worker",
+      "file": "public/fm-save-worker.js",
+      "role": "Browser Web Worker running Pyodide 314.0.8 with native Zstd and WORKERFS zero-copy .fm save decoding."
+    }
+  ],
+  "urlQueryParams": [
+    {
+      "param": "tab",
+      "source": "src/utils/navigationUrl.ts",
+      "values": ["sync", "squad", "tactics", "recruitment", "matches", "staff", "setpieces (alias -> tactics/setpieces)"],
+      "description": "Selects the active top-level workspace tab. Invalid values are dropped and normalized."
+    },
+    {
+      "param": "panel",
+      "source": "src/utils/navigationUrl.ts",
+      "values": [
+        "sync: analyst | league | finances | journey | quality",
+        "squad: table | analytics | compare | training | progression",
+        "tactics: pitch | prep | setpieces",
+        "recruitment: decisions | shortlist | audit | raids"
+      ],
+      "description": "Selects an addressable sub-panel within a tab that supports URL panels. Invalid pairs are stripped."
+    },
+    {
+      "param": "action",
+      "source": "src/hooks/usePwaLifecycle.ts",
+      "values": ["sync", "open-fm"],
+      "description": "PWA shortcut and OS file-handler launch action that routes to Hub and prompts or opens .fm import."
+    },
+    {
+      "param": "share",
+      "source": "src/hooks/useShareSummary.ts",
+      "values": ["encoded read-only share payload token"],
+      "description": "Renders SharedReportView instead of CommandHubApp for read-only club, tactics, or shortlist summaries."
+    },
+    {
+      "param": "dev",
+      "source": "src/utils/developerDiagnostics.ts",
+      "values": ["1"],
+      "description": "Enables Developer Diagnostics for the current session (unlocks Hub quality panel, Binary Calibration Lab, and provenance badges)."
+    }
+  ],
+  "tabAliases": {
+    "setpieces": {
+      "tab": "tactics",
+      "panel": "setpieces"
+    }
+  },
+  "tabs": [
+    {
+      "id": "sync",
+      "label": "Hub",
+      "desktopLabel": "Hub & Analyst",
+      "defaultPanel": "analyst",
+      "workspaceComponent": "src/components/AutoSyncWorkspace.tsx",
+      "inMobileTopBar": true,
+      "urlPanels": [
+        {
+          "id": "analyst",
+          "label": "Analyst",
+          "internalViewId": "chat",
+          "description": "AI tactical analyst chat, file ingest dropzone, decode target controls, and quick-start onboarding."
+        },
+        {
+          "id": "league",
+          "label": "League",
+          "internalViewId": "league",
+          "description": "League table, Monte Carlo projections, season trajectory, Poisson odds, and rival squad drilldown."
+        },
+        {
+          "id": "finances",
+          "label": "Finances",
+          "internalViewId": "finances",
+          "description": "Club cash balance, runway, payroll breakdown, sponsorships, and what-if transfer/wage sandboxes."
+        },
+        {
+          "id": "journey",
+          "label": "Journey",
+          "internalViewId": "journey",
+          "description": "Save snapshot timeline, progression diffs, Season Recap awards, Chronicle chapters, and AI Journey reports."
+        },
+        {
+          "id": "quality",
+          "label": "Diagnostics",
+          "internalViewId": "data",
+          "gatedBy": "developerDiagnosticsEnabled",
+          "description": "Payload diagnostics, extraction coverage manifest, and pre-flight validation (redirects to analyst when Developer Mode is off)."
+        }
+      ],
+      "localPanels": []
+    },
+    {
+      "id": "squad",
+      "label": "Squad",
+      "desktopLabel": "Squad",
+      "defaultPanel": "table",
+      "workspaceComponent": "src/components/SquadAnalyticsTable.tsx",
+      "inMobileTopBar": true,
+      "urlPanels": [
+        {
+          "id": "table",
+          "label": "Squad List",
+          "description": "Searchable, filterable squad table and mobile card list with role fit, availability, and quick compare."
+        },
+        {
+          "id": "analytics",
+          "label": "Analytics",
+          "description": "Squad depth verdicts, scatter plots, finishing dumbbells, pressing leaders, and wage-value charts."
+        },
+        {
+          "id": "compare",
+          "label": "Compare",
+          "description": "Side-by-side head-to-head player comparison with role fit and attribute deltas."
+        },
+        {
+          "id": "training",
+          "label": "Training",
+          "description": "Individual training audit, mentoring optimizer, and mentoring market finder."
+        },
+        {
+          "id": "progression",
+          "label": "Progression",
+          "description": "Cross-save player attribute, minutes, and performance progression tracking."
+        }
+      ],
+      "localPanels": []
+    },
+    {
+      "id": "tactics",
+      "label": "Tactics",
+      "desktopLabel": "Tactics & Corners",
+      "defaultPanel": "pitch",
+      "workspaceComponent": "src/components/TacticalWarRoom.tsx",
+      "inMobileTopBar": true,
+      "urlPanels": [
+        {
+          "id": "pitch",
+          "label": "Pitch XI",
+          "description": "Interactive FM27 dual-phase IP/OOP pitch builder, Best/Rotated XI solver, rest defense, and Analyst Sandbox."
+        },
+        {
+          "id": "prep",
+          "label": "Match Prep",
+          "description": "Next-fixture matchday companion, opponent blueprint, availability alerts, and tactical adjustments."
+        },
+        {
+          "id": "setpieces",
+          "label": "Set Pieces",
+          "description": "Corners, free kicks, throw-in routines, taker assignments, and team training schedule."
+        }
+      ],
+      "localPanels": []
+    },
+    {
+      "id": "recruitment",
+      "label": "Transfers",
+      "desktopLabel": "Transfers",
+      "defaultPanel": "decisions",
+      "workspaceComponent": "src/components/RecruitmentWorkspace.tsx",
+      "inMobileTopBar": true,
+      "urlPanels": [
+        {
+          "id": "decisions",
+          "label": "Contracts & Loans",
+          "description": "Contract expiry centre, loan watch, sell-high timing, and transfer plan sandbox."
+        },
+        {
+          "id": "shortlist",
+          "label": "Shortlist",
+          "description": "Scouted target shortlists, multi-cohort market scan, FIFA eligibility, bid realism, and agent quotes."
+        },
+        {
+          "id": "audit",
+          "label": "Depth Audit",
+          "description": "Positional depth audit, squad coverage gaps, and priority recruitment briefs."
+        },
+        {
+          "id": "raids",
+          "label": "Relegated Raids",
+          "description": "Relegated club raid opportunities derived from same-club save snapshot pairs."
+        }
+      ],
+      "localPanels": []
+    },
+    {
+      "id": "matches",
+      "label": "Matches",
+      "desktopLabel": "Matches",
+      "defaultPanel": null,
+      "workspaceComponent": "src/components/MatchLogArchive.tsx",
+      "inMobileTopBar": true,
+      "urlPanels": [],
+      "localPanels": [
+        {
+          "id": "matches",
+          "label": "Match Log",
+          "owner": "src/components/MatchLogArchive.tsx",
+          "description": "Filterable match archive with competition/venue/formation splits and deterministic or AI post-match debriefs."
+        },
+        {
+          "id": "trends",
+          "label": "Trends & xG",
+          "owner": "src/components/MatchLogArchive.tsx",
+          "description": "xG momentum chart, matchday xG pulse ribbon, rolling xG trend chart, and fixture run-in strip."
+        }
+      ]
+    },
+    {
+      "id": "staff",
+      "label": "Staff",
+      "desktopLabel": "Staff",
+      "defaultPanel": null,
+      "workspaceComponent": "src/components/StaffDirectory.tsx",
+      "inMobileTopBar": false,
+      "mobileAccess": "Reached via MobileMoreSheet (Menu button in AppHeader).",
+      "urlPanels": [],
+      "localPanels": [
+        {
+          "id": "directory",
+          "label": "Directory",
+          "owner": "src/components/StaffDirectory.tsx",
+          "description": "Department-filtered club staff list with contract expiry badges and weekly payroll summary."
+        },
+        {
+          "id": "matrix",
+          "label": "Matrix",
+          "owner": "src/components/StaffDirectory.tsx",
+          "description": "Unified coaching, scouting, and medical star-rating matrix with gap action plan."
+        },
+        {
+          "id": "chart",
+          "label": "Org Chart",
+          "owner": "src/components/StaffDirectory.tsx",
+          "description": "Club backroom hierarchy grouped by board, coaching, recruitment, and medical departments."
+        },
+        {
+          "id": "jobs",
+          "label": "Job Market",
+          "owner": "src/components/StaffDirectory.tsx",
+          "description": "Club job vacancies and open managerial/backroom roles from the decoded save."
+        },
+        {
+          "id": "targets",
+          "label": "Hire Targets",
+          "owner": "src/components/StaffDirectory.tsx",
+          "description": "Free-agent and market staff candidates from Full Sync scans (prompts Full Sync if Fast Sync)."
+        }
+      ]
+    }
+  ],
+  "overlays": {
+    "global": [
+      {
+        "component": "BackupRestoreConfirmModal",
+        "file": "src/components/BackupRestoreConfirmModal.tsx",
+        "owner": "src/components/shell/AppOverlays.tsx",
+        "kind": "modal",
+        "description": "Confirms overwriting local workspace state from a JSON backup (warns when exiting Demo Mode)."
+      },
+      {
+        "component": "ClearSavedDataModal",
+        "file": "src/components/ClearSavedDataModal.tsx",
+        "owner": "src/components/shell/AppOverlays.tsx",
+        "kind": "modal",
+        "gatedBy": "!isDemoMode",
+        "description": "Two-step confirmation modal to export a backup or wipe local saved campaign, caches, and chat history."
+      },
+      {
+        "component": "HubAccessModal",
+        "file": "src/components/HubAccessModal.tsx",
+        "owner": "src/components/shell/AppOverlays.tsx",
+        "kind": "modal",
+        "description": "Prompts for HUB_ACCESS_TOKEN when calling protected /api/fm27/* endpoints."
+      },
+      {
+        "component": "MobileMoreSheet",
+        "file": "src/components/MobileMoreSheet.tsx",
+        "owner": "src/components/shell/AppOverlays.tsx",
+        "kind": "sheet",
+        "description": "Slide-up mobile quick-switcher drawer exposing Home, Staff, Save Library, FM27 KB, backup/share, PWA controls, and preferences."
+      },
+      {
+        "component": "ShareReportModal",
+        "file": "src/components/ShareReportModal.tsx",
+        "owner": "src/components/shell/AppOverlays.tsx",
+        "kind": "modal",
+        "description": "Exports CSV/SVG/printable reports and generates read-only ?share= links (tagged with Demo Mode notice when active)."
+      },
+      {
+        "component": "PlayerDetailModal",
+        "file": "src/components/PlayerDetailModal.tsx",
+        "owner": "src/components/shell/AppOverlays.tsx",
+        "kind": "modal",
+        "description": "Full player profile sheet (Overview, Attributes, Roles, Engine, Stats & Contract) plus PNG player card export."
+      },
+      {
+        "component": "StaffDetailModal",
+        "file": "src/components/StaffDetailModal.tsx",
+        "owner": "src/components/shell/AppOverlays.tsx",
+        "kind": "modal",
+        "description": "Staff member profile sheet with department ratings, contract info, and previous/next switcher."
+      },
+      {
+        "component": "KnowledgeBasePanel",
+        "file": "src/components/KnowledgeBasePanel.tsx",
+        "owner": "src/components/shell/AppOverlays.tsx",
+        "kind": "drawer",
+        "description": "Searchable FM27 tactical knowledge base covering Patch 27.2.1 IP/OOP roles and tactical principles."
+      },
+      {
+        "component": "CommandPaletteModal",
+        "file": "src/components/CommandPaletteModal.tsx",
+        "owner": "src/components/shell/AppOverlays.tsx",
+        "kind": "palette",
+        "description": "Cmd/Ctrl+K quick search across tabs, sub-views, players, staff, scout targets, formations, recent views, and settings."
+      },
+      {
+        "component": "Fm27BinaryCalibrationLab",
+        "file": "src/components/Fm27BinaryCalibrationLab.tsx",
+        "owner": "src/components/shell/AppOverlays.tsx",
+        "kind": "modal",
+        "gatedBy": "developerDiagnosticsEnabled",
+        "description": "Developer-only binary calibration and dictionary inspection workbench."
+      },
+      {
+        "component": "FindSimilarReplacementsDrawer",
+        "file": "src/components/recruitment/FindSimilarReplacementsDrawer.tsx",
+        "owner": "src/components/shell/AppOverlays.tsx",
+        "kind": "drawer",
+        "description": "Ranked shortlist replacement candidates for a departing squad player."
+      },
+      {
+        "component": "ScoutTargetDetailModal",
+        "file": "src/components/ScoutTargetDetailModal.tsx",
+        "owner": "src/components/shell/AppOverlays.tsx",
+        "kind": "modal",
+        "description": "Detailed scouted target dossier with role fit, bid realism, eligibility, agent quote, and Analyst prompt handoff."
+      },
+      {
+        "component": "ReplacementCompareOverlay",
+        "file": "src/components/recruitment/ReplacementCompareOverlay.tsx",
+        "owner": "src/components/shell/AppOverlays.tsx",
+        "kind": "modal",
+        "description": "Side-by-side comparison overlay between a shortlist target and a departing squad player."
+      },
+      {
+        "component": "SaveLibraryDrawer",
+        "file": "src/components/shell/SaveLibraryDrawer.tsx",
+        "owner": "src/components/shell/AppOverlays.tsx",
+        "kind": "drawer",
+        "description": "Cached multi-save library drawer for switching, deleting, or importing .fm saves."
+      }
+    ],
+    "workspaceLocal": [
+      {
+        "component": "RivalSquadDrawer",
+        "file": "src/components/RivalSquadDrawer.tsx",
+        "owner": "src/components/LeagueReportPanel.tsx",
+        "tab": "sync",
+        "panel": "league",
+        "kind": "drawer",
+        "description": "Rival club squad and key-player drilldown from the League table with Relegated Raids handoff."
+      },
+      {
+        "component": "SetPieceImportAuditDrawer",
+        "file": "src/components/SetPieceImportAuditDrawer.tsx",
+        "owner": "src/components/SetPiecesAndTraining.tsx",
+        "tab": "tactics",
+        "panel": "setpieces",
+        "kind": "drawer",
+        "description": "Audits imported FM27 set-piece routines and flags assignment or parsing warnings."
+      },
+      {
+        "component": "FormationFitRetrainingDrawer",
+        "file": "src/components/pitch/FormationFitRetrainingDrawer.tsx",
+        "owner": "src/components/InteractivePitchBuilder.tsx",
+        "tab": "tactics",
+        "panel": "pitch",
+        "kind": "drawer",
+        "description": "Shows positional retraining candidates and familiarity gaps for the active formation."
+      },
+      {
+        "component": "PitchPositionCoverSheet",
+        "file": "src/components/pitch/PitchPositionCoverSheet.tsx",
+        "owner": "src/components/InteractivePitchBuilder.tsx",
+        "tab": "tactics",
+        "panel": "pitch",
+        "kind": "sheet",
+        "description": "Slot-level depth and cover sheet opened from a pitch position with 1-tap shortlist drilldown and quick compare."
+      },
+      {
+        "component": "SquadFilterDrawer",
+        "file": "src/components/squad/SquadFilterDrawer.tsx",
+        "owner": "src/components/squad/SquadListView.tsx",
+        "tab": "squad",
+        "panel": "table",
+        "kind": "drawer",
+        "description": "Advanced multi-facet squad filter drawer (position, age, contract, availability, role fit)."
+      },
+      {
+        "component": "QuickCompareSheet",
+        "file": "src/components/mobile/QuickCompareSheet.tsx",
+        "owner": "src/components/pitch/PitchPositionCoverSheet.tsx",
+        "tab": "tactics",
+        "panel": "pitch",
+        "kind": "sheet",
+        "description": "Unified 1-tap head-to-head comparison sheet used from pitch cover and replacement overlays."
+      },
+      {
+        "component": "ShortlistFilterDrawer",
+        "file": "src/components/recruitment/ShortlistFilterDrawer.tsx",
+        "owner": "src/components/recruitment/ShortlistView.tsx",
+        "tab": "recruitment",
+        "panel": "shortlist",
+        "kind": "drawer",
+        "description": "Advanced shortlist filter drawer (fee, wages, age, contract, cohort, eligibility, role fit)."
+      },
+      {
+        "component": "AgentQuoteEditorModal",
+        "file": "src/components/recruitment/AgentQuoteEditorModal.tsx",
+        "owner": "src/components/RecruitmentWorkspace.tsx",
+        "tab": "recruitment",
+        "panel": "shortlist",
+        "kind": "modal",
+        "description": "Edits per-target agent fee and wage expectations stored in local recruitment companion state."
+      },
+      {
+        "component": "SelectionCompareDock",
+        "file": "src/components/recruitment/SelectionCompareDock.tsx",
+        "owner": "src/components/SquadAnalyticsTable.tsx",
+        "tab": "squad",
+        "panel": "table",
+        "kind": "sheet",
+        "description": "Floating multi-select comparison dock and sheet shared by Squad and Transfers shortlist views."
+      }
+    ],
+    "notes": [
+      "AppOverlays.tsx also mounts FeedbackToast / FeedbackToastHost for global transient notifications and undo actions.",
+      "Inline popovers/pickers (AppHeader Privacy popover, MetricInfoPopover, MetaRatingBadge popover, StatusPillOverflow, AnchoredListboxPicker, BulkSelectionBar, SquadCompareView mobile picker) are lightweight contextual controls rather than full workspace overlays."
+    ]
+  },
+  "apiEndpoints": [
+    {
+      "method": "GET",
+      "path": "/api/health",
+      "source": "server/routes/fm27Routes.ts",
+      "auth": "public",
+      "description": "Server health check returning status, active Gemini model, and runtime metadata."
+    },
+    {
+      "method": "POST",
+      "path": "/api/fm27/client-error",
+      "source": "server/routes/fm27Routes.ts",
+      "auth": "hub-token-if-configured",
+      "description": "Ingests redacted client error telemetry events with strict payload caps."
+    },
+    {
+      "method": "POST",
+      "path": "/api/fm27/usage",
+      "source": "server/routes/fm27Routes.ts",
+      "auth": "hub-token-if-configured",
+      "description": "Records 1-20 allow-listed anonymous product usage signals."
+    },
+    {
+      "method": "GET",
+      "path": "/api/fm27/usage-summary",
+      "source": "server/routes/fm27Routes.ts",
+      "auth": "hub-token-if-configured",
+      "description": "Returns aggregated usage signal counts with Cache-Control: no-store."
+    },
+    {
+      "method": "POST",
+      "path": "/api/fm27/analyze-screenshot",
+      "source": "server/routes/fm27Routes.ts",
+      "auth": "hub-token-if-configured",
+      "description": "Analyzes an uploaded FM27 match or tactical screenshot via Gemini with schema validation."
+    },
+    {
+      "method": "POST",
+      "path": "/api/fm27/tactical-chat",
+      "source": "server/routes/fm27Routes.ts",
+      "auth": "hub-token-if-configured",
+      "description": "Runs a grounded AI Analyst turn with strict user/model alternation, CA/PA scrubbing, and Fast model failover."
+    },
+    {
+      "method": "POST",
+      "path": "/api/fm27/match-debrief",
+      "source": "server/routes/fm27Routes.ts",
+      "auth": "hub-token-if-configured",
+      "description": "Generates a structured post-match tactical debrief for a selected match log entry."
+    },
+    {
+      "method": "POST",
+      "path": "/api/fm27/journey-report",
+      "source": "server/routes/fm27Routes.ts",
+      "auth": "hub-token-if-configured",
+      "description": "Generates a structured AI Save Journey report comparing two save snapshots."
+    },
+    {
+      "method": "GET",
+      "path": "/api/fm27/decode-status",
+      "source": "server/routes/fmDecodeRoutes.ts",
+      "auth": "hub-token-if-configured",
+      "description": "Reports whether optional server-side Python/fmsave decoding is available."
+    },
+    {
+      "method": "POST",
+      "path": "/api/fm27/decode-save/init",
+      "source": "server/routes/fmDecodeRoutes.ts",
+      "auth": "hub-token-if-configured",
+      "description": "Initializes a chunked opt-in server .fm upload session (up to 1 GB total)."
+    },
+    {
+      "method": "POST",
+      "path": "/api/fm27/decode-save/chunk",
+      "source": "server/routes/fmDecodeRoutes.ts",
+      "auth": "hub-token-if-configured",
+      "description": "Uploads a raw binary save slice (up to 8 MB per chunk, 2 MB default client slice)."
+    },
+    {
+      "method": "GET",
+      "path": "/api/fm27/decode-save/upload/:uploadId/status",
+      "source": "server/routes/fmDecodeRoutes.ts",
+      "auth": "hub-token-if-configured",
+      "description": "Returns received byte/chunk status for resuming an in-flight upload."
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/fm27/decode-save/upload/:uploadId",
+      "source": "server/routes/fmDecodeRoutes.ts",
+      "auth": "hub-token-if-configured",
+      "description": "Cancels an in-flight chunked upload and cleans up temporary disk buffers."
+    },
+    {
+      "method": "POST",
+      "path": "/api/fm27/decode-save/finish",
+      "source": "server/routes/fmDecodeRoutes.ts",
+      "auth": "hub-token-if-configured",
+      "description": "Finalizes a chunked upload and starts the single-job Python fmsave decode process."
+    },
+    {
+      "method": "GET",
+      "path": "/api/fm27/decode-save/job/:jobId",
+      "source": "server/routes/fmDecodeRoutes.ts",
+      "auth": "hub-token-if-configured",
+      "description": "Polls server decode job progress, returns decoded rawPayloadJson on completion, or 507 on OOM fallback."
+    }
+  ],
+  "desktopVsMobileParity": {
+    "primaryNavigation": "Desktop renders all 6 tabs in the top AppHeader bar; mobile renders a sticky top 5-tab bar (Hub, Tactics, Matches, Squad, Transfers) inside AppHeader.tsx with zero bottom tab bar.",
+    "secondaryNavigation": "On mobile, Staff, MobileClubHome, Save Library, FM27 KB, backup/restore, share, PWA install/update, and diagnostics live inside MobileMoreSheet opened from the header Menu button.",
+    "mobileClubHome": "Mobile devices can open MobileClubHome (src/components/shell/MobileClubHome.tsx), a live matchday & club intelligence dashboard with zero duplicate menu tiles.",
+    "hubLayout": "Hub sub-panels (Analyst, League, Finances, Journey, and Developer-gated Diagnostics) are URL-addressable via ?tab=sync&panel= on both viewports, with single-panel focus and MobileSubTabBar on narrow screens.",
+    "demoBannerPlacement": "DemoModeBanner renders inside ClubBaselineStrip on desktop and directly below the 5-tab mobile bar inside AppHeader on mobile.",
+    "decodeDefault": "Both desktop and mobile default to on-device Pyodide decoding (no upload); server chunked decode is opt-in backup."
+  },
+  "demoModeGates": [
+    {
+      "surface": "Storage isolation",
+      "behavior": "Demo Mode runs against isolated in-memory/session storage so real saved campaigns, IndexedDB caches, and companion stores are never overwritten."
+    },
+    {
+      "surface": "DemoModeBanner",
+      "behavior": "Persistent banner on desktop (ClubBaselineStrip) and mobile (AppHeader) displaying Sample Club status with Import Your Save and Exit Demo actions."
+    },
+    {
+      "surface": "ClearSavedDataModal",
+      "behavior": "Suppressed while isDemoMode is true so users cannot accidentally wipe persistent device data from a Demo session."
+    },
+    {
+      "surface": "SaveLibraryDrawer",
+      "behavior": "Disables active-save highlight and destructive delete/open mutations while in Demo Mode, offering Exit Demo or Import New Save."
+    },
+    {
+      "surface": "BackupRestoreConfirmModal",
+      "behavior": "Explicitly warns that restoring a backup exits Demo Mode and overwrites the persistent saved campaign on this device."
+    },
+    {
+      "surface": "ShareReportModal & SharedReportView",
+      "behavior": "Prefixes exported filenames with fm27-demo-, renders sample-club notices on printable/SVG reports, and tags ?share= payloads with demo: true."
+    },
+    {
+      "surface": "RelegatedClubRaidsTab",
+      "behavior": "Skips persistent snapshot-history raid loading while isDemoMode is true."
+    },
+    {
+      "surface": "Real save or scouting import",
+      "behavior": "Importing a real .fm save or scouting shortlist automatically exits Demo Mode cleanly and restores/persists against real browser storage."
+    }
+  ]
+}
