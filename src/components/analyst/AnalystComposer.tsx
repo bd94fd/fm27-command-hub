@@ -3,6 +3,7 @@ import { ClipboardPaste, Plus, Send, SlidersHorizontal, Upload, Zap } from 'luci
 import { getStatusTextClass } from '../../design/statusTokens';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { usePopoverDialog } from '../../hooks/usePopoverDialog';
+import { DECODE_HELP } from '../../utils/onboardingCopy';
 import { FM_IMPORT_ACCEPT } from '../../utils/sectionLabels';
 import { DisclosureButton } from '../DisclosureButton';
 import { PrimaryButton } from '../ui/PrimaryButton';
@@ -388,6 +389,11 @@ const AnalystComposerInner: React.FC<AnalystComposerProps> = ({
                 <span>Fast Sync on next .fm upload</span>
               </label>
             </div>
+            {decodeTarget === 'server' && (
+              <p className="w-full type-meta text-amber-700 dark:text-amber-300">
+                {DECODE_HELP.server}
+              </p>
+            )}
           </div>
         </div>
       )}

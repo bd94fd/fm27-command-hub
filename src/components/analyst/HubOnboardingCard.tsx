@@ -113,7 +113,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
   }, [needsOfflineWarning]);
 
   const activeDecodeSummary = `${
-    decodeTarget === 'local' ? localDecodeLabel : 'Server backup'
+    decodeTarget === 'local' ? `${localDecodeLabel} (no upload)` : 'Server backup (uploads save)'
   } · ${fastSync ? 'Fast Sync' : 'Standard sync'}`;
   const subHeadingLevel: SectionHeadingLevel = headingLevel === 1 ? 2 : 3;
 

@@ -9,6 +9,7 @@ import {
   WORKER_CACHE_BUSTER,
   shouldDefaultFastSync,
 } from '../utils/fmSaveHydrator';
+import { formatCheckpointStageLabel } from '../utils/fmSaveUiHelpers';
 import { markSaveLoadStage, recordSaveLoadDetails } from '../utils/saveLoadBenchmark';
 import { resolveFallbackFastSync } from '../utils/saveMemoryBudget';
 import { SAVE_IMPORT_ERROR_COPY, type FmSaveErrorCode } from '../utils/saveImportErrorCopy';
@@ -94,26 +95,6 @@ export function isValidSquadCheckpoint(payload: unknown): payload is DecodedFmSa
   if (!payload || typeof payload !== 'object') return false;
   const candidate = payload as { players?: unknown };
   return Array.isArray(candidate.players) && candidate.players.length > 0;
-}
-
-function formatCheckpointStageLabel(stage: string): string {
-  switch (stage) {
-    case 'stage_1_squad':
-      return 'Stage 1 (Club & Squad)';
-    case 'stage_2_club_core':
-      return 'Stage 2 (Finances, Staff, Tactics & Mentoring)';
-    case 'stage_3_club_ops':
-      return 'Stage 3 (Club Ops, Last-5 Form, Contracts & Market Scan)';
-    case 'stage_3_fixtures_league':
-    case 'stage_4_fixtures_league':
-      return 'Stage 4 (Fixtures & Full Domestic League Table)';
-    case 'stage_4_club_ops':
-      return 'Stage 4 (Club Ops, Market Scan & Match xG)';
-    case 'stage_4_player_stats':
-      return 'Stage 4 (Match xG, Player Season Stats & Last-5 Form)';
-    default:
-      return stage || 'Squad Checkpoint';
-  }
 }
 
 export function buildCheckpointRecoveryWarning(

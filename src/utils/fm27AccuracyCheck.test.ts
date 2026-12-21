@@ -15,7 +15,11 @@ import {
 } from './fm27AccuracyCheck.ts';
 import { attachServerAccuracyWarnings } from '../../server/accuracyValidator.ts';
 import assertFm27AccuracyGuardrails from '../../evals/analyst/fm27-guardrail-assert.mjs';
-import { formatStepTimingLabel, shouldDefaultFastSync } from './fmSaveUiHelpers.ts';
+import {
+  formatCheckpointStageLabel,
+  formatStepTimingLabel,
+  shouldDefaultFastSync,
+} from './fmSaveUiHelpers.ts';
 
 test('checkFm27ResponseWarnings flags all 27 retired FM24 roles, legacy duties, and raw CA/PA leaks', () => {
   const clean = checkFm27ResponseWarnings(
@@ -216,6 +220,33 @@ test('fmSaveUiHelpers defaults to Full Sync across mobile/desktop and formats st
   assert.equal(formatStepTimingLabel('step_2_players'), 'Squad (52 Attrs)');
   assert.equal(formatStepTimingLabel('totalDecodeMs'), 'Total');
   assert.equal(formatStepTimingLabel('custom_step_name'), 'custom step name');
+  assert.equal(formatCheckpointStageLabel('stage_1_squad'), 'Stage 1 (Club & Squad)');
+  assert.equal(
+    formatCheckpointStageLabel('stage_2_club_core'),
+    'Stage 2 (Finances, Staff, Tactics & Mentoring)',
+  );
+  assert.equal(
+    formatCheckpointStageLabel('stage_3_club_ops'),
+    'Stage 3 (Club Ops, Last-5 Form, Contracts & Market Scan)',
+  );
+  assert.equal(
+    formatCheckpointStageLabel('stage_3_fixtures_league'),
+    'Stage 4 (Fixtures & Full Domestic League Table)',
+  );
+  assert.equal(
+    formatCheckpointStageLabel('stage_4_fixtures_league'),
+    'Stage 4 (Fixtures & Full Domestic League Table)',
+  );
+  assert.equal(
+    formatCheckpointStageLabel('stage_4_club_ops'),
+    'Stage 4 (Club Ops, Market Scan & Match xG)',
+  );
+  assert.equal(
+    formatCheckpointStageLabel('stage_4_player_stats'),
+    'Stage 4 (Match xG, Player Season Stats & Last-5 Form)',
+  );
+  assert.equal(formatCheckpointStageLabel('partial'), 'Partial Checkpoint');
+  assert.equal(formatCheckpointStageLabel(''), 'Squad Checkpoint');
 });
 
 test('R284: checkFm27ResponseWarnings respects clause-level negative context, flags IP/OOP phase conflation, and passes KB retired-role warning fact', () => {

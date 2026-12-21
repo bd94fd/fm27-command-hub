@@ -41,6 +41,8 @@ export function formatStepTimingLabel(stepKey: string): string {
   return STEP_TIMING_LABELS[stepKey] || stepKey.replace(/_/g, ' ');
 }
 
+export { formatCheckpointStageLabel } from './checkpointStageLabel';
+
 export type ChatReasoningModeOption = 'fast_lite' | 'deep_high' | 'max_xhigh';
 
 export const DEFAULT_CHAT_REASONING_MODE: ChatReasoningModeOption = 'deep_high';

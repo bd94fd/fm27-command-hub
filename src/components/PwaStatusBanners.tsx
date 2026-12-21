@@ -11,6 +11,7 @@ import {
 } from '../hooks/useViewportScrollOffset';
 import type { SaveRevisionConflictReason } from '../services/fmStorage';
 import type { PartialRecoveryPreview } from '../hooks/useFmSaveImport';
+import { formatCheckpointStageLabel } from '../utils/checkpointStageLabel';
 import { StatusBanner } from './StatusBanner';
 import { PrimaryButton } from './ui/PrimaryButton';
 
@@ -139,7 +140,7 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
             <AmberWarningBanner
               testId="partial-recovery-banner"
               title={`Partial recovery preview — autosave paused (${clubName})`}
-              body={`Decode stopped at ${recoveryPreview.checkpointStage}. Saved club and history are unchanged until you act.`}
+              body={`Decode stopped at ${formatCheckpointStageLabel(recoveryPreview.checkpointStage)}. Saved club and history are unchanged until you act.`}
               actions={
                 <>
                   {onRestorePartialRecovery && (

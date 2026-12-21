@@ -58,6 +58,8 @@ test('the first-run copy explains the file, the privacy choice and the next tap'
   assert.match(copy, /device|browser/);
   assert.match(copy, /nothing is uploaded|never uploaded/);
   assert.match(copy, /deleted afterwards/);
+  assert.match(DECODE_HELP.local, /desktop and mobile/i);
+  assert.doesNotMatch(DECODE_HELP.local, /Pick this on a phone/i);
   assert.match(FAST_SYNC_HELP, /opponent scouting/i);
   assert.match(FAST_SYNC_HELP, /market scans/i);
   assert.match(FAST_SYNC_HELP, /season match stats/i);

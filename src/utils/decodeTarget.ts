@@ -20,8 +20,8 @@ export function isMobileUserAgent(userAgent: string | undefined | null): boolean
   return /Android|iPhone|iPad|iPod|Mobile/i.test(userAgent || '');
 }
 
-export function defaultDecodeTarget(isMobile: boolean): DecodeTarget {
-  return isMobile ? 'local' : 'server';
+export function defaultDecodeTarget(_isMobile: boolean): DecodeTarget {
+  return 'local';
 }
 
 export function isExplicitDecodeTarget(storedValue: unknown): storedValue is DecodeTarget {

@@ -400,10 +400,37 @@ test('autosave persistence failure clears memory badge, shows dismissible storag
   assert.match(recoveryHtml, /data-testid="partial-recovery-banner"/);
   assert.match(recoveryHtml, /role="alert"/);
   assert.match(recoveryHtml, /Partial recovery preview — autosave paused \(Arsenal\)/);
-  assert.match(recoveryHtml, /stage_1_squad/);
+  assert.match(recoveryHtml, /Stage 1 \(Club &amp; Squad\)/);
+  assert.doesNotMatch(recoveryHtml, /stage_1_squad/);
   assert.match(recoveryHtml, /Restore Wrexham/);
   assert.match(recoveryHtml, /Retry Full Decode/);
   assert.match(recoveryHtml, /Keep Partial Club/);
+
+  const partialFallbackHtml = renderToStaticMarkup(
+    React.createElement(PwaStatusBanners, {
+      isOnline: true,
+      clubName: 'Arsenal',
+      hasLoadedSave: true,
+      recoveryPreview: {
+        file: null,
+        checkpointStage: 'partial',
+        previousClubName: null,
+      },
+      onRestorePartialRecovery: () => {},
+      onRetryPartialRecovery: () => {},
+      onConfirmPartialRecovery: () => {},
+      showUpdateBanner: false,
+      onApplyUpdate: () => {},
+      onDismissUpdate: () => {},
+      showInstallBanner: false,
+      canPromptInstall: false,
+      isIosSafari: false,
+      onPromptInstall: () => {},
+      onDismissInstall: () => {},
+    }),
+  );
+  assert.match(partialFallbackHtml, /Decode stopped at Partial Checkpoint\./);
+  assert.doesNotMatch(partialFallbackHtml, /Decode stopped at partial\./);
 
   const offlineUpdateHtml = renderToStaticMarkup(
     React.createElement(PwaStatusBanners, {
