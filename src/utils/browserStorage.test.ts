@@ -11,14 +11,17 @@ import {
   isMemoryStorage,
   isQuotaExceededError,
   readJsonArrayStorage,
+  removeStorageKeysByPrefix,
   resolveBrowserStorage,
   resolveDevicePreferenceStorage,
   resolveEphemeralDemoStorage,
   resolveIndexedDbFactory,
   resolvePersistentBrowserStorage,
+  resolveTabSessionStorage,
   writeJsonStorage,
   writeStringStorage,
   type StorageLike,
+  type TabStorageLike,
 } from './browserStorage';
 import {
   isDeveloperDiagnosticsEnabled,
@@ -632,5 +635,84 @@ describe('R575: static browser storage boundary guard', () => {
       [],
       `Direct localStorage / indexedDB / sessionStorage access is forbidden outside src/utils/browserStorage.ts: ${violations.join(', ')}`,
     );
+  });
+
+  it('R666: resolveTabSessionStorage resolves window.sessionStorage safely, returns null on SecurityError, and removeStorageKeysByPrefix clears matching keys without throwing', () => {
+    const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+    const originalSessionStorage = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
+    try {
+      const entries = new Map<string, string>([
+        ['ph_phc_abc_posthog', '{"distinct_id":"anon-1"}'],
+        ['__ph_opt_in_out_phc_abc', '1'],
+        ['fm27_session_started_v1', '1'],
+        ['unrelated_key', 'keep'],
+      ]);
+      const fakeTabStorage: TabStorageLike = {
+        get length() {
+          return entries.size;
+        },
+        key: (index: number) => Array.from(entries.keys())[index] ?? null,
+        getItem: (key: string) => entries.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+          entries.set(key, String(value));
+        },
+        removeItem: (key: string) => {
+          entries.delete(key);
+        },
+      };
+
+      Object.defineProperty(globalThis, 'window', {
+        value: { sessionStorage: fakeTabStorage },
+        configurable: true,
+        writable: true,
+      });
+      assert.equal(resolveTabSessionStorage(), fakeTabStorage);
+
+      removeStorageKeysByPrefix(fakeTabStorage, ['ph_', '__ph_']);
+      assert.equal(entries.has('ph_phc_abc_posthog'), false);
+      assert.equal(entries.has('__ph_opt_in_out_phc_abc'), false);
+      assert.equal(entries.get('fm27_session_started_v1'), '1');
+      assert.equal(entries.get('unrelated_key'), 'keep');
+
+      // Throwing getter returns null instead of throwing
+      Object.defineProperty(globalThis, 'window', {
+        value: {
+          get sessionStorage() {
+            throw new DOMException('Blocked', 'SecurityError');
+          },
+        },
+        configurable: true,
+        writable: true,
+      });
+      Reflect.deleteProperty(globalThis, 'sessionStorage');
+      assert.equal(resolveTabSessionStorage(), null);
+
+      // Throwing removeItem / null / minimal storage never throws
+      removeStorageKeysByPrefix(null, ['ph_']);
+      removeStorageKeysByPrefix(createMemoryStorage({ ph_test: '1' }), ['ph_']);
+      removeStorageKeysByPrefix(
+        {
+          length: 1,
+          key: () => 'ph_bad',
+          getItem: () => '1',
+          setItem: () => {},
+          removeItem: () => {
+            throw new Error('blocked');
+          },
+        },
+        ['ph_'],
+      );
+    } finally {
+      if (originalWindow) {
+        Object.defineProperty(globalThis, 'window', originalWindow);
+      } else {
+        Reflect.deleteProperty(globalThis, 'window');
+      }
+      if (originalSessionStorage) {
+        Object.defineProperty(globalThis, 'sessionStorage', originalSessionStorage);
+      } else {
+        Reflect.deleteProperty(globalThis, 'sessionStorage');
+      }
+    }
   });
 });

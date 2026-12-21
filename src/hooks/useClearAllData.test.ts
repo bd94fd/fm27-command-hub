@@ -37,7 +37,7 @@ import {
   FM27_FIRST_TASKS_DISMISSED_KEY,
   persistFirstTasksDismissed,
 } from '../utils/onboardingCopy.ts';
-import { RETURN_SIGNAL_STORAGE_KEY } from '../utils/returnSignals.ts';
+import { RETURN_SIGNAL_STORAGE_KEY, SESSION_STARTED_STORAGE_KEY } from '../utils/returnSignals.ts';
 import {
   __resetFeedbackBusForTests,
   subscribeFeedback,
@@ -204,9 +204,24 @@ test('runClearAllData wipes all canonical campaign, companion, override, and dev
     },
   };
 
+  const tabStore = new Map<string, string>();
+  const mockSessionStorage = {
+    getItem: (key: string) => tabStore.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      tabStore.set(key, String(value));
+    },
+    removeItem: (key: string) => {
+      tabStore.delete(key);
+    },
+    key: (index: number) => Array.from(tabStore.keys())[index] ?? null,
+    get length() {
+      return tabStore.size;
+    },
+  };
+
   const previousWindow = globalThis.window;
   Object.defineProperty(globalThis, 'window', {
-    value: { localStorage: mockLocalStorage },
+    value: { localStorage: mockLocalStorage, sessionStorage: mockSessionStorage },
     configurable: true,
     writable: true,
   });
@@ -265,8 +280,12 @@ test('runClearAllData wipes all canonical campaign, companion, override, and dev
     assert.ok(mockLocalStorage.getItem(RECENT_VIEWS_KEY));
     assert.ok(mockLocalStorage.getItem(FM27_BUILD_MEMORY_STORAGE_KEY));
 
-    // 4b. Seed coarse return-signal, onboarding dismissal, and decode target keys (must be wiped)
+    // 4b. Seed coarse return-signal, tab analytics sessionStorage, onboarding dismissal, and decode target keys (must be wiped)
     mockLocalStorage.setItem(RETURN_SIGNAL_STORAGE_KEY, '2026-12-01|2026-12-10|3');
+    mockSessionStorage.setItem(SESSION_STARTED_STORAGE_KEY, '1');
+    mockSessionStorage.setItem('ph_phc_clear_test_posthog', '{"distinct_id":"anon-1"}');
+    mockSessionStorage.setItem('__ph_opt_in_out_phc_clear_test', '1');
+    mockSessionStorage.setItem('unrelated_tab_key', 'keep');
     persistFirstTasksDismissed(mockLocalStorage);
     mockLocalStorage.setItem(DECODE_TARGET_STORAGE_KEY, 'server');
     assert.ok(mockLocalStorage.getItem(RETURN_SIGNAL_STORAGE_KEY));
@@ -324,6 +343,10 @@ test('runClearAllData wipes all canonical campaign, companion, override, and dev
     assert.equal(mockLocalStorage.getItem(RECENT_VIEWS_KEY), null);
     assert.equal(mockLocalStorage.getItem(FM27_BUILD_MEMORY_STORAGE_KEY), null);
     assert.equal(mockLocalStorage.getItem(RETURN_SIGNAL_STORAGE_KEY), null);
+    assert.equal(mockSessionStorage.getItem(SESSION_STARTED_STORAGE_KEY), null);
+    assert.equal(mockSessionStorage.getItem('ph_phc_clear_test_posthog'), null);
+    assert.equal(mockSessionStorage.getItem('__ph_opt_in_out_phc_clear_test'), null);
+    assert.equal(mockSessionStorage.getItem('unrelated_tab_key'), 'keep');
     assert.equal(mockLocalStorage.getItem(FM27_FIRST_TASKS_DISMISSED_KEY), null);
     assert.equal(mockLocalStorage.getItem(DECODE_TARGET_STORAGE_KEY), null);
 

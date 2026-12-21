@@ -24,6 +24,38 @@ function scrubStrings(obj: Record<string, unknown>, keys: readonly string[], max
 }
 
 const BREADCRUMB_URL_DATA_KEYS = ['url', 'from', 'to'] as const;
+const SPAN_QUERY_FRAGMENT_KEYS = [
+  'http.query',
+  'http.fragment',
+  'url.query',
+  'url.fragment',
+] as const;
+const SPAN_URL_DATA_KEYS = ['url', 'http.url', 'url.full', 'from', 'to'] as const;
+
+function scrubSpansList(entries: unknown[]): void {
+  for (const entry of entries) {
+    const span = asRecord(entry);
+    if (!span) continue;
+    if (typeof span.description === 'string') {
+      span.description = sanitizeErrorPath(span.description, 300, '');
+    }
+    if (span.data && typeof span.data === 'object') {
+      const scrubbedData = redactForLog(span.data);
+      const dataRecord = asRecord(scrubbedData);
+      if (dataRecord) {
+        for (const key of SPAN_QUERY_FRAGMENT_KEYS) {
+          delete dataRecord[key];
+        }
+        for (const key of SPAN_URL_DATA_KEYS) {
+          if (typeof dataRecord[key] === 'string') {
+            dataRecord[key] = sanitizeErrorPath(dataRecord[key], 300, '');
+          }
+        }
+      }
+      span.data = scrubbedData;
+    }
+  }
+}
 
 function scrubBreadcrumbsList(entries: unknown[]): void {
   for (const entry of entries) {
@@ -47,6 +79,9 @@ function scrubBreadcrumbsList(entries: unknown[]): void {
 
 export function scrubSentryEventInPlace(record: Record<string, unknown>): void {
   scrubStrings(record, ['message'], 1200);
+  if (typeof record.transaction === 'string') {
+    record.transaction = sanitizeErrorPath(record.transaction, 300, '');
+  }
   delete record.user;
 
   const exceptionValues = asRecord(record.exception)?.values;
@@ -87,6 +122,10 @@ export function scrubSentryEventInPlace(record: Record<string, unknown>): void {
     if (Array.isArray(breadcrumbValues)) {
       scrubBreadcrumbsList(breadcrumbValues);
     }
+  }
+
+  if (Array.isArray(record.spans)) {
+    scrubSpansList(record.spans);
   }
 
   const request = asRecord(record.request);

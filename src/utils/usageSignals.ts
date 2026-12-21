@@ -9,10 +9,11 @@
  */
 
 import {
-  isDemoSessionStorageActive,
-  resolveBrowserStorage,
+  removeStorageKeysByPrefix,
   resolveDevicePreferenceStorage,
+  resolveTabSessionStorage,
   type StorageLike,
+  type TabStorageLike,
 } from './browserStorage';
 import { hubAuthFetch } from './hubAuth';
 import { createBooleanPreferenceChannel } from './preferenceChannel';
@@ -29,6 +30,8 @@ import {
 
 export const USAGE_PREFERENCE_STORAGE_KEY = 'fm27_usage_signals_v1';
 export const RETURN_SIGNAL_STORAGE_KEY = 'fm27_return_signals_v1';
+export const SESSION_STARTED_STORAGE_KEY = 'fm27_session_started_v1';
+const POSTHOG_TAB_STORAGE_PREFIXES = ['ph_', '__ph_'] as const;
 export const USAGE_ENDPOINT = '/api/fm27/usage';
 export const USAGE_QUEUE_LIMIT = 20;
 
@@ -83,9 +86,22 @@ export function hasPrivacyOptOutSignal(): boolean {
   return nav?.globalPrivacyControl === true || nav?.doNotTrack === '1' || win?.doNotTrack === '1';
 }
 
+export function clearTabAnalyticsStorage(
+  tabStorage: TabStorageLike | null = resolveTabSessionStorage(),
+): void {
+  if (!tabStorage) return;
+  try {
+    tabStorage.removeItem(SESSION_STARTED_STORAGE_KEY);
+  } catch {
+    // Blocked or throwing tab storage must never interrupt privacy cleanup.
+  }
+  removeStorageKeysByPrefix(tabStorage, POSTHOG_TAB_STORAGE_PREFIXES);
+}
+
 export function clearReturnSignals(
-  storage: UsageStorage | null = resolveBrowserStorage(),
+  storage: UsageStorage | null = resolveDevicePreferenceStorage(),
 ): boolean {
+  clearTabAnalyticsStorage();
   try {
     storage?.removeItem(RETURN_SIGNAL_STORAGE_KEY);
     return Boolean(storage);
@@ -122,9 +138,6 @@ export function setUsageSignalsEnabled(
   if (!enabled || hasPrivacyOptOutSignal()) {
     clearUsageSignalQueue();
     clearReturnSignals(storage);
-    if (isDemoSessionStorageActive() && storage === resolveDevicePreferenceStorage()) {
-      clearReturnSignals(resolveBrowserStorage());
-    }
   }
   preferenceChannel.emit(enabled);
 }

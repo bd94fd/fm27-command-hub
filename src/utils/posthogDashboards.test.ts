@@ -496,7 +496,7 @@ describe('PostHog dashboard specification (R494)', () => {
     assert.match(telemetrySource, /autocapture:\s*false/);
     assert.match(telemetrySource, /capture_pageview:\s*false/);
     assert.match(telemetrySource, /capture_pageleave:\s*false/);
-    assert.match(telemetrySource, /persistence:\s*'memory'/);
+    assert.match(telemetrySource, /persistence:\s*'sessionStorage'/);
     assert.match(telemetrySource, /person_profiles:\s*'never'/);
   });
 });

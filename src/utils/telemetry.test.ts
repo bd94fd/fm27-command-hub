@@ -38,6 +38,7 @@ import {
   clearReturnSignals,
   resetReturnSignalsStateForTests,
   RETURN_SIGNAL_STORAGE_KEY,
+  SESSION_STARTED_STORAGE_KEY,
   trackFmSaveImported,
   trackSessionStarted,
   trackSquadViewImported,
@@ -243,7 +244,7 @@ describe('telemetry', () => {
     assert.equal(call.options.capture_pageleave, false);
     assert.equal(call.options.enable_heatmaps, false);
     assert.equal(call.options.disable_session_recording, true);
-    assert.equal(call.options.persistence, 'memory');
+    assert.equal(call.options.persistence, 'sessionStorage');
     assert.equal(call.options.person_profiles, 'never');
     assert.equal(call.options.capture_exceptions, false);
     assert.equal(typeof call.options.before_send, 'function');
@@ -2874,5 +2875,225 @@ describe('telemetry', () => {
       }),
       undefined,
     );
+  });
+
+  test('R666: Sentry beforeSendTransaction scrubs transaction names, spans, URLs, query/fragment keys, request, breadcrumbs, user, suppresses ?share=, and fails closed on throwing getters', async () => {
+    let capturedOptions: SentryInitOptions | undefined;
+    const result = await initTelemetry(
+      { sentryDsn: 'https://public@o123.ingest.sentry.io/456' },
+      {
+        loadSentry: async () => ({
+          init: (options) => {
+            capturedOptions = options;
+          },
+        }),
+      },
+    );
+    assert.deepEqual(result, { sentry: true, posthog: false });
+    assert.ok(capturedOptions?.beforeSendTransaction);
+
+    const txEvent = {
+      transaction: 'https://hub.example.com/Users/alice/Kvv_Zelzate.fm?token=secret123#hash',
+      user: { id: 'user-1', email: 'alice@example.com' },
+      request: {
+        url: 'https://hub.example.com/hub?share=abc123&token=secret123#frag',
+        headers: { authorization: 'Bearer secret-token-12345' },
+        cookies: { sid: 'cookie-val' },
+        data: { players: ['Player A'] },
+        query_string: 'share=abc123',
+      },
+      breadcrumbs: [
+        {
+          message: 'Loaded Kvv_Zelzate.fm for alice@example.com',
+          data: {
+            url: 'https://hub.example.com/api/fm27/usage?token=secret123#top',
+            from: '/hub?tab=squad',
+            to: '/squad?filter=gk#row1',
+            authorization: 'Bearer secret-token-12345',
+          },
+        },
+      ],
+      spans: [
+        null,
+        'non-record-entry',
+        {
+          op: 'http.client',
+          description:
+            'GET https://hub.example.com/Users/alice/auto_save.fm?token=secret123#section',
+          data: {
+            'http.method': 'GET',
+            'http.response.status_code': 200,
+            'http.query': '?token=secret123',
+            'http.fragment': '#section',
+            'url.query': 'share=xyz',
+            'url.fragment': 'frag',
+            url: 'https://hub.example.com/api/fm27/usage?secret=12345#frag',
+            'http.url': 'https://hub.example.com/Users/alice/save.fm?token=abcd',
+            'url.full': 'https://hub.example.com/hub?share=xyz#top',
+            from: '/hub?secret=12345',
+            to: '/matches?token=abcd#tab',
+            authorization: 'Bearer secret-token-12345',
+            club: 'KVV Zelzate',
+          },
+        },
+      ],
+    };
+
+    const scrubbed = capturedOptions.beforeSendTransaction(txEvent) as Record<string, unknown>;
+    assert.ok(scrubbed);
+    assert.equal(scrubbed.transaction, 'https://hub.example.com/<user>/<save-file>');
+    assert.equal('user' in scrubbed, false);
+
+    const request = scrubbed.request as Record<string, unknown>;
+    assert.equal(request.url, 'https://hub.example.com/hub');
+    assert.equal('headers' in request, false);
+    assert.equal('cookies' in request, false);
+    assert.equal('data' in request, false);
+    assert.equal('query_string' in request, false);
+
+    const breadcrumbs = scrubbed.breadcrumbs as Array<Record<string, unknown>>;
+    assert.doesNotMatch(String(breadcrumbs[0].message), /Kvv_Zelzate\.fm|alice@example\.com/);
+    const crumbData = breadcrumbs[0].data as Record<string, unknown>;
+    assert.equal(crumbData.url, 'https://hub.example.com/api/fm27/usage');
+    assert.equal(crumbData.from, '/hub');
+    assert.equal(crumbData.to, '/squad');
+    assert.equal(crumbData.authorization, '[redacted]');
+
+    const spans = scrubbed.spans as Array<unknown>;
+    const span = spans[2] as Record<string, unknown>;
+    assert.equal(span.description, 'GET https://hub.example.com/<user>/<save-file>');
+    const spanData = span.data as Record<string, unknown>;
+    assert.equal(spanData['http.method'], 'GET');
+    assert.equal(spanData['http.response.status_code'], 200);
+    assert.equal('http.query' in spanData, false);
+    assert.equal('http.fragment' in spanData, false);
+    assert.equal('url.query' in spanData, false);
+    assert.equal('url.fragment' in spanData, false);
+    assert.equal(spanData.url, 'https://hub.example.com/api/fm27/usage');
+    assert.equal(spanData['http.url'], 'https://hub.example.com/<user>/<save-file>');
+    assert.equal(spanData['url.full'], 'https://hub.example.com/hub');
+    assert.equal(spanData.from, '/hub');
+    assert.equal(spanData.to, '/matches');
+    assert.equal(spanData.authorization, '[redacted]');
+    assert.equal(spanData.club, '[omitted]');
+
+    // Non-array spans are ignored without throwing
+    const nonArraySpansTx = { transaction: '/hub', spans: 'invalid' };
+    assert.equal(capturedOptions.beforeSendTransaction(nonArraySpansTx), nonArraySpansTx);
+
+    // Throwing getter fails closed with null
+    const poisonedTx = {};
+    Object.defineProperty(poisonedTx, 'transaction', {
+      enumerable: true,
+      get() {
+        throw new Error('poisoned getter');
+      },
+    });
+    assert.equal(capturedOptions.beforeSendTransaction(poisonedTx), null);
+
+    // ?share= link suppresses transactions completely
+    Object.defineProperty(globalThis, 'window', {
+      value: { location: { search: '?share=encoded-snapshot' }, localStorage: storage },
+      configurable: true,
+      writable: true,
+    });
+    assert.equal(capturedOptions.beforeSendTransaction({ transaction: '/hub' }), null);
+  });
+
+  test('R666: trackSessionStarted deduplicates across in-tab reloads via sessionStorage, falls back to memory when blocked, and clears tab storage on opt-out', async () => {
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    const tabEntries = new Map<string, string>();
+    const fakeTabStorage = {
+      get length() {
+        return tabEntries.size;
+      },
+      key: (index: number) => Array.from(tabEntries.keys())[index] ?? null,
+      getItem: (key: string) => tabEntries.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        tabEntries.set(key, String(value));
+      },
+      removeItem: (key: string) => {
+        tabEntries.delete(key);
+      },
+    };
+    Object.defineProperty(globalThis, 'window', {
+      value: { localStorage: storage, sessionStorage: fakeTabStorage },
+      configurable: true,
+      writable: true,
+    });
+
+    await initTelemetry(
+      { posthogKey: 'phc_r666_tab_key' },
+      {
+        loadPostHog: async () => ({
+          init: () => {
+            fakeTabStorage.setItem('ph_phc_r666_tab_key_posthog', '{"distinct_id":"anon-tab-1"}');
+          },
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+          opt_out_capturing: () => {
+            fakeTabStorage.setItem('__ph_opt_in_out_phc_r666_tab_key', '0');
+          },
+        }),
+      },
+    );
+
+    const day1 = new Date('2026-12-21T10:00:00.000Z');
+    assert.equal(trackSessionStarted({ hasExistingSave: false, now: day1, storage }), true);
+    assert.equal(fakeTabStorage.getItem(SESSION_STARTED_STORAGE_KEY), '1');
+    assert.equal(captured.length, 1);
+
+    // Simulate in-tab reload or PWA update (in-memory guard resets, tab sessionStorage persists)
+    resetReturnSignalsStateForTests({ preserveTabStorage: true });
+    assert.equal(trackSessionStarted({ hasExistingSave: false, now: day1, storage }), false);
+    assert.equal(captured.length, 1);
+
+    // Simulate new tab (fresh sessionStorage) -> emits once again
+    tabEntries.clear();
+    resetReturnSignalsStateForTests({ preserveTabStorage: true });
+    assert.equal(trackSessionStarted({ hasExistingSave: true, now: day1, storage }), true);
+    assert.equal(captured.length, 2);
+
+    // Opt-out clears both SESSION_STARTED_STORAGE_KEY and PostHog tab storage (including opt-out markers)
+    fakeTabStorage.setItem('ph_phc_r666_tab_key_posthog', '{"distinct_id":"anon-tab-2"}');
+    setUsageSignalsEnabled(false);
+    assert.equal(fakeTabStorage.getItem(SESSION_STARTED_STORAGE_KEY), null);
+    assert.equal(fakeTabStorage.getItem('ph_phc_r666_tab_key_posthog'), null);
+    assert.equal(fakeTabStorage.getItem('__ph_opt_in_out_phc_r666_tab_key'), null);
+
+    // Storage-blocked context falls back cleanly to in-memory deduplication without throwing
+    setUsageSignalsEnabled(true);
+    resetReturnSignalsStateForTests();
+    const throwingTabStorage = {
+      getItem: () => {
+        throw new DOMException('Blocked', 'SecurityError');
+      },
+      setItem: () => {
+        throw new DOMException('Blocked', 'SecurityError');
+      },
+      removeItem: () => {
+        throw new DOMException('Blocked', 'SecurityError');
+      },
+    };
+    assert.equal(
+      trackSessionStarted({
+        hasExistingSave: true,
+        now: day1,
+        storage,
+        tabStorage: throwingTabStorage,
+      }),
+      true,
+    );
+    assert.equal(
+      trackSessionStarted({
+        hasExistingSave: true,
+        now: day1,
+        storage,
+        tabStorage: throwingTabStorage,
+      }),
+      false,
+    );
+    assert.equal(captured.length, 3);
   });
 });

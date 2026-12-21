@@ -4000,3 +4000,145 @@ test('R663: automatic .fm save briefing routes through runAnalystDispatch instea
   assert.equal(runDispatchCalls, 1, 'Expected automatic briefing to call runAnalystDispatch');
   assert.equal(directDispatchCalls, 0, 'Expected direct dispatchToAnalyst to be bypassed');
 });
+
+test('R666: .fm save and managed squad view imports from Demo Mode persist fm27_return_signals_v1 to real localStorage while demo storage scope is active', async () => {
+  const { activateDemoSessionStorage, createMemoryStorage, deactivateDemoSessionStorage } =
+    await import('../utils/browserStorage.ts');
+  const { createUploadController } = await import('../services/fmSaveReader.ts');
+  const store = new Map<string, string>();
+  const persistentStorage = {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      store.set(key, String(value));
+    },
+    removeItem: (key: string) => {
+      store.delete(key);
+    },
+  };
+  const demoStorage = createMemoryStorage();
+  const demoToken = Symbol('r666-ingest-demo');
+  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: persistentStorage,
+    configurable: true,
+    writable: true,
+  });
+  Object.defineProperty(globalThis, 'window', {
+    value: { localStorage: persistentStorage, location: { search: '' } },
+    configurable: true,
+    writable: true,
+  });
+
+  resetReturnSignalsStateForTests();
+  resetTelemetryStateForTests();
+  resetUsageSignalStateForTests();
+  activateDemoSessionStorage(demoToken, demoStorage);
+
+  try {
+    const captured = { errors: [] as Array<string | null>, offline: [] as Array<File | null> };
+    const decodedPayload = {
+      meta: {
+        game: 'FM27',
+        build: '27.2.1',
+        knownBuild: true,
+        saveName: 'demo_exit_save.fm',
+        gameDateIso: '2027-03-14',
+        gameDateDmy: '14/03/2027',
+        clubUid: 4165,
+        clubName: 'KVV Zelzate',
+        managerName: 'Bobby Dean',
+        balance: 200_000,
+        fmsaveVersion: '0.21.0',
+        fastSync: false,
+      },
+      players: [{ uid: 1, name: 'Keeper', position: 'GK', attributes: { reflexes: 14 } }],
+      playedMatches: [],
+      upcomingFixtures: [],
+      tactics: [],
+      activeInjuries: [],
+      mentoring: [],
+      warnings: [],
+      extractionWarnings: [],
+    } as unknown as DecodedFmSavePayload;
+
+    // 1. Real .fm save import while Demo Mode storage scope is still active -> count 1 in persistent localStorage
+    const fmIngest = useFmFileIngest(
+      makeOptions(captured, {
+        decodeTarget: 'local',
+        isDemoMode: true,
+        deps: {
+          fmSaveReader: {
+            warmBrowserDecoder: () => {},
+            createUploadController,
+            cancelFmSaveDecode: () => {},
+            prevalidateFmSaveFile: async () => {},
+            decodeFmSaveFile: async () => decodedPayload,
+          },
+          saveFileFingerprint: {
+            computeSaveFileFingerprint: async () => 'fp-r666-demo-fm',
+          },
+          saveCache: {
+            buildFingerprintSaveCacheKey: (fp: string) => `fp:${fp}:v1`,
+            getCachedDecodedSavePayload: async () => null,
+            putCachedDecodedSavePayload: async () => true,
+            putSaveLibraryEntry: async () => true,
+          },
+          fm27BuildMemory: {
+            recordFm27BuildRun: () => null as never,
+          },
+        },
+      }),
+    );
+    await fmIngest([makeFile('demo_exit_save.fm')]);
+    assert.match(
+      store.get(RETURN_SIGNAL_STORAGE_KEY) ?? '',
+      /^\d{4}-\d{2}-\d{2}\|\d{4}-\d{2}-\d{2}\|1$/,
+      'Expected .fm import from Demo Mode to persist count 1 in real localStorage',
+    );
+    assert.equal(demoStorage.getItem(RETURN_SIGNAL_STORAGE_KEY), null);
+
+    // 2. Managed squad view import while Demo Mode storage scope is still active -> increments to count 2 in persistent localStorage
+    const squadIngest = useFmFileIngest(
+      makeOptions(captured, {
+        isDemoMode: true,
+        onBulkMergePlayers: async () => ({
+          matchedCount: 0,
+          addedCount: 1,
+          replacedCount: 0,
+          mode: 'merge' as const,
+          changedPlayers: [],
+          updatedSquad: [],
+        }),
+      }),
+    );
+    const squadCsv = new File(
+      ['Name,Position,Age,Pas,Pac,Acc,Sta\nDemo Convert,ST,22,14,15,15,14'],
+      'managed_squad.csv',
+      { type: 'text/csv' },
+    );
+    await squadIngest([squadCsv]);
+    assert.match(
+      store.get(RETURN_SIGNAL_STORAGE_KEY) ?? '',
+      /^\d{4}-\d{2}-\d{2}\|\d{4}-\d{2}-\d{2}\|2$/,
+      'Expected managed squad view import from Demo Mode to increment persistent localStorage count',
+    );
+    assert.equal(demoStorage.getItem(RETURN_SIGNAL_STORAGE_KEY), null);
+  } finally {
+    deactivateDemoSessionStorage(demoToken);
+    resetReturnSignalsStateForTests();
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    if (originalLocalStorage) {
+      Object.defineProperty(globalThis, 'localStorage', originalLocalStorage);
+    } else {
+      Reflect.deleteProperty(globalThis, 'localStorage');
+    }
+    if (originalWindow) {
+      Object.defineProperty(globalThis, 'window', originalWindow);
+    } else {
+      Reflect.deleteProperty(globalThis, 'window');
+    }
+  }
+});
