@@ -17,7 +17,10 @@ import {
 import { makeComponentPlayer } from '../../test/componentFixtures';
 import type { PlayerRecord } from '../../types/fm27';
 import { SquadTrainingView } from './SquadTrainingView';
+import { IndividualTrainingAuditPanel } from './IndividualTrainingAuditPanel';
 import { OverviewTab } from '../player-detail/OverviewTab';
+import { PlayerDetailModal } from '../PlayerDetailModal';
+import { CompareTrayProvider } from '../../context/CompareTrayContext';
 import { analyzePlayerCard } from '../../utils/playerCardAnalysis';
 
 function makeAuditSquad(): PlayerRecord[] {
@@ -181,14 +184,120 @@ describe('SquadTrainingView Individual Focus & Traits tab and OverviewTab sync (
     assert.ok(within(screen.getByRole('table')).getByText('Marcus Rashford'));
     assert.equal(within(screen.getByRole('table')).queryByText('Kobbie Mainoo'), null);
 
-    // Clicking and keyboard-activating a row invokes onSelectPlayer
-    const rashfordRow = screen.getByRole('button', {
+    // Desktop <tr> preserves native row + 6 cell semantics; Player cell button fires once and row click fires once
+    const filteredTable = screen.getByRole('table');
+    const bodyRows = within(filteredTable)
+      .getAllByRole('row')
+      .filter((tr) => tr.closest('tbody') !== null);
+    assert.equal(bodyRows.length, 1);
+    assert.equal(bodyRows[0].getAttribute('role'), null);
+    assert.equal(bodyRows[0].getAttribute('tabindex'), null);
+    assert.equal(bodyRows[0].getAttribute('aria-label'), null);
+    const cells = within(bodyRows[0]).getAllByRole('cell');
+    assert.equal(cells.length, 6);
+
+    const playerBtn = within(cells[0]).getByRole('button', {
       name: /Inspect Marcus Rashford individual training details/i,
     });
-    fireEvent.click(rashfordRow);
-    fireEvent.keyDown(rashfordRow, { key: 'Enter' });
-    assert.equal(selected.length, 2);
+    fireEvent.click(playerBtn);
+    assert.equal(selected.length, 1, 'Player button click must stop propagation and fire once');
     assert.equal(selected[0].id, 'p-rashford');
+
+    // Clicking a non-button cell background still triggers row selection once
+    fireEvent.click(cells[1]);
+    assert.equal(selected.length, 2);
+    assert.equal(selected[1].id, 'p-rashford');
+
+    // Clicking an intensity or trait popover pill inside the row does not fire row selection
+    const intensityPill = within(cells[3]).getByRole('button', {
+      name: /Explain Marcus Rashford intensity audit: Lower to Half · Injured/i,
+    });
+    assert.equal(intensityPill.getAttribute('title'), null);
+    fireEvent.click(intensityPill);
+    assert.equal(selected.length, 2, 'Opening intensity popover must not fire onSelectPlayer');
+    const intensityDialog = screen.getByRole('dialog', {
+      name: /Marcus Rashford — Lower to Half · Injured/i,
+    });
+    assert.match(intensityDialog.textContent ?? '', /injured/i);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    assert.equal(
+      screen.queryByRole('dialog', { name: /Marcus Rashford — Lower to Half · Injured/i }),
+      null,
+    );
+    assert.equal(document.activeElement, intensityPill);
+  });
+
+  test('R649: omits Player button and row click handler when onSelectPlayer is not provided', () => {
+    const players = makeAuditSquad();
+    render(<IndividualTrainingAuditPanel players={players} activeInjuries={[]} />);
+
+    const table = screen.getByRole('table');
+    const bodyRows = within(table)
+      .getAllByRole('row')
+      .filter((tr) => tr.closest('tbody') !== null);
+    assert.equal(bodyRows.length, 3);
+    const firstRowCells = within(bodyRows[0]).getAllByRole('cell');
+    assert.equal(firstRowCells.length, 6);
+    assert.equal(within(firstRowCells[0]).queryByRole('button'), null);
+    assert.ok(within(firstRowCells[0]).getByText('Marcus Rashford'));
+  });
+
+  test('R649: OverviewTab training popovers open without native title and Escape closes only the popover inside PlayerDetailModal', () => {
+    const players = makeAuditSquad();
+    const rashford = players[0];
+    let modalClosed = 0;
+
+    render(
+      <CompareTrayProvider>
+        <PlayerDetailModal
+          player={rashford}
+          squadPlayers={players}
+          activeInjuries={[
+            {
+              playerUid: 101,
+              playerName: 'Marcus Rashford',
+              typeName: 'Ankle sprain',
+            },
+          ]}
+          shortlists={[]}
+          isManagedClubPlayer
+          onClose={() => {
+            modalClosed += 1;
+          }}
+          onAddRecruitment={() => undefined}
+          onAddToShortlist={() => undefined}
+        />
+      </CompareTrayProvider>,
+    );
+
+    const modalDialog = screen.getByRole('dialog', {
+      name: 'Player profile for Marcus Rashford',
+    });
+    const mismatchBtn = within(modalDialog).getByRole('button', {
+      name: /Explain intensity mismatch: Lower to Half · Injured/i,
+    });
+    assert.equal(mismatchBtn.getAttribute('title'), null);
+    fireEvent.click(mismatchBtn);
+
+    const popoverDialog = screen.getByRole('dialog', { name: 'Lower to Half · Injured' });
+    assert.match(popoverDialog.textContent ?? '', /injured/i);
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    assert.equal(screen.queryByRole('dialog', { name: 'Lower to Half · Injured' }), null);
+    assert.equal(modalClosed, 0, 'Escape on popover must not close PlayerDetailModal');
+    assert.ok(screen.getByRole('dialog', { name: 'Player profile for Marcus Rashford' }));
+    assert.equal(document.activeElement, mismatchBtn);
+
+    const learnBtn = within(modalDialog).getByRole('button', {
+      name: /Explain learn trait Places Shots/i,
+    });
+    assert.equal(learnBtn.getAttribute('title'), null);
+    fireEvent.click(learnBtn);
+    assert.ok(screen.getByRole('dialog', { name: 'Learn: Places Shots' }));
+    fireEvent.keyDown(window, { key: 'Escape' });
+    assert.equal(screen.queryByRole('dialog', { name: 'Learn: Places Shots' }), null);
+    assert.equal(modalClosed, 0);
+    assert.equal(document.activeElement, learnBtn);
   });
 
   test('OverviewTab renders synced intensity alert and trait recommendations inside Development & Training card', () => {
@@ -306,27 +415,85 @@ describe('SquadTrainingView Individual Focus & Traits tab and OverviewTab sync (
     const traitCell = table.querySelector('tbody tr td:last-child');
     assert.ok(traitCell !== null, 'Desktop trait cell should render');
 
-    const overflowChip = within(traitCell as HTMLElement).getByText(/^\+\d+ more$/);
-    const chipTitle = overflowChip.getAttribute('title') ?? '';
-    assert.ok(chipTitle.length > 0, 'Expected +N more chip to include hidden trait tooltip');
+    const overflowBtn = within(traitCell as HTMLElement).getByRole('button', {
+      name: /Show \d+ more trait recommendations for Bukayo Saka/i,
+    });
+    assert.match(overflowBtn.textContent ?? '', /^\+\d+ more$/);
+    assert.equal(overflowBtn.getAttribute('title'), null);
 
-    // Desktop row should render exactly 2 inline trait pills + 1 overflow chip = 3 spans
-    const desktopSpans = traitCell.querySelectorAll('span');
-    assert.equal(desktopSpans.length, 3);
+    // Desktop row should render exactly 2 inline trait pill buttons + 1 overflow button = 3 buttons
+    const desktopTraitButtons = traitCell.querySelectorAll('button');
+    assert.equal(desktopTraitButtons.length, 3);
+    for (const btn of desktopTraitButtons) {
+      assert.equal(btn.getAttribute('title'), null);
+    }
 
-    // Mobile card keeps all trait pills without +N more truncation
+    // Opening +N more reveals the hidden traits and rationales in a dialog and restores focus on Escape
+    fireEvent.click(overflowBtn);
+    const overflowDialog = screen.getByRole('dialog', {
+      name: /Additional traits for Bukayo Saka/i,
+    });
+    assert.ok((overflowDialog.textContent ?? '').length > 0);
+    assert.ok(overflowDialog.querySelectorAll('li').length >= 1);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    assert.equal(
+      screen.queryByRole('dialog', { name: /Additional traits for Bukayo Saka/i }),
+      null,
+    );
+    assert.equal(document.activeElement, overflowBtn);
+
+    // Mobile card keeps all trait pills as accessible buttons without +N more truncation
     const mobileCardsContainer = container.querySelector('.md\\:hidden.space-y-3');
     assert.ok(mobileCardsContainer !== null, 'Mobile stacked cards container should render');
     assert.equal(within(mobileCardsContainer as HTMLElement).queryByText(/^\+\d+ more$/), null);
-
-    // R646: zero rounded-full semantic status pills on desktop or mobile (all traits/intensity use rounded-md StatusBadge)
-    const roundedFullBadges = Array.from(container.querySelectorAll('span.rounded-full')).filter(
-      (el) => el.textContent && el.textContent.trim().length > 0,
+    const mobileTraitButtons = Array.from(mobileCardsContainer.querySelectorAll('button')).filter(
+      (btn) => /^[+-]\s/.test(btn.textContent?.trim() ?? ''),
     );
+    assert.ok(mobileTraitButtons.length >= 3, 'Mobile card should expose all trait pill buttons');
+    for (const btn of mobileTraitButtons) {
+      assert.equal(btn.getAttribute('title'), null);
+    }
+
+    // R646: zero rounded-full semantic status pills on desktop or mobile (all traits/intensity use rounded-md)
+    const roundedFullBadges = Array.from(
+      container.querySelectorAll('span.rounded-full, button.rounded-full'),
+    ).filter((el) => el.textContent && el.textContent.trim().length > 0);
     assert.deepEqual(
       roundedFullBadges.map((el) => el.textContent?.trim()),
       [],
-      'Expected 0 rounded-full text status pills in IndividualTrainingAuditPanel; use <StatusBadge> (rounded-md)',
+      'Expected 0 rounded-full text status pills in IndividualTrainingAuditPanel; use rounded-md pills',
     );
+  });
+
+  test('R649: mobile stacked cards open intensity and trait popovers in MobileSheetFrame', () => {
+    harness.cleanup();
+    harness = createComponentTestHarness({ width: 390, height: 844 });
+
+    const players = makeAuditSquad();
+    const { container } = render(
+      <IndividualTrainingAuditPanel
+        players={[players[0]]}
+        activeInjuries={[
+          {
+            playerUid: 101,
+            playerName: 'Marcus Rashford',
+            typeName: 'Ankle sprain',
+          },
+        ]}
+      />,
+    );
+
+    const mobileCards = container.querySelector('.md\\:hidden.space-y-3') as HTMLElement | null;
+    assert.ok(mobileCards !== null);
+
+    const mobileIntensityBtn = within(mobileCards).getByRole('button', {
+      name: /Explain Marcus Rashford intensity audit: Lower to Half · Injured/i,
+    });
+    assert.equal(mobileIntensityBtn.getAttribute('title'), null);
+    fireEvent.click(mobileIntensityBtn);
+    const sheet = screen.getByRole('dialog', {
+      name: /Marcus Rashford — Lower to Half · Injured/i,
+    });
+    assert.match(sheet.textContent ?? '', /injured/i);
   });
 });

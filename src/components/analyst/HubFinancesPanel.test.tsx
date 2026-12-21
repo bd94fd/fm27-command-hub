@@ -214,4 +214,76 @@ describe('R578 HubFinancesPanel gating, neutral nulls, and sandbox baselines', (
     fireEvent.click(screen.getByRole('button', { name: 'Import .fm Save' }));
     assert.equal(clicks, 2);
   });
+
+  test('R649: Dates reordered sponsorship badge opens accessible MetricInfoPopover without title and restores focus on Escape', () => {
+    const base = makeBaseFinancesData();
+    const reorderedData: ClubFinancesPanelData = {
+      ...base,
+      sponsorships: [
+        {
+          name: 'Legacy Sleeve Sponsor',
+          type: 'Sleeve',
+          annualValueLabel: '£120K',
+          start: '2024',
+          expires: '2026',
+          datesReordered: true,
+        },
+      ],
+    };
+
+    render(<HubFinancesPanel data={reorderedData} players={makeComponentSquad()} />);
+
+    const badgeButton = screen.getByRole('button', {
+      name: 'Explain dates reordered for Legacy Sleeve Sponsor',
+    });
+    assert.equal(badgeButton.getAttribute('title'), null);
+    assert.equal(badgeButton.getAttribute('aria-haspopup'), 'dialog');
+    assert.equal(badgeButton.getAttribute('aria-expanded'), 'false');
+    assert.match(badgeButton.textContent ?? '', /Dates reordered/);
+
+    fireEvent.click(badgeButton);
+    assert.equal(badgeButton.getAttribute('aria-expanded'), 'true');
+    const dialog = screen.getByRole('dialog', { name: 'Dates reordered' });
+    assert.match(
+      dialog.textContent ?? '',
+      /The save file stored this ended contract's start and end dates in reverse order\./,
+    );
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    assert.equal(screen.queryByRole('dialog', { name: 'Dates reordered' }), null);
+    assert.equal(badgeButton.getAttribute('aria-expanded'), 'false');
+    assert.equal(document.activeElement, badgeButton);
+  });
+
+  test('R649: Dates reordered sponsorship badge opens MobileSheetFrame on narrow viewports', () => {
+    harness.cleanup();
+    harness = createComponentTestHarness({ width: 390, height: 844 });
+
+    const base = makeBaseFinancesData();
+    const reorderedData: ClubFinancesPanelData = {
+      ...base,
+      sponsorships: [
+        {
+          name: 'Legacy Sleeve Sponsor',
+          type: 'Sleeve',
+          annualValueLabel: '£120K',
+          start: '2024',
+          expires: '2026',
+          datesReordered: true,
+        },
+      ],
+    };
+
+    render(<HubFinancesPanel data={reorderedData} players={makeComponentSquad()} />);
+
+    const badgeButton = screen.getByRole('button', {
+      name: 'Explain dates reordered for Legacy Sleeve Sponsor',
+    });
+    fireEvent.click(badgeButton);
+    const sheet = screen.getByRole('dialog', { name: 'Dates reordered' });
+    assert.match(
+      sheet.textContent ?? '',
+      /The save file stored this ended contract's start and end dates in reverse order\./,
+    );
+  });
 });
