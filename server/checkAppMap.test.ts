@@ -1,0 +1,91 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { checkAppMap } from '../scripts/check-app-map.mjs';
+
+const REPO_ROOT = resolve(import.meta.dirname, '..');
+
+function createFixtureRepo(): string {
+  const tempRoot = mkdtempSync(join(tmpdir(), 'fm27-app-map-'));
+  const files = [
+    'docs/app-map.json',
+    'src/utils/navigationUrl.ts',
+    'src/components/shell/AppOverlays.tsx',
+    'server.ts',
+    'server/routes/fm27Routes.ts',
+    'server/routes/fmDecodeRoutes.ts',
+  ];
+  for (const rel of files) {
+    cpSync(join(REPO_ROOT, rel), join(tempRoot, rel), { recursive: true });
+  }
+  return tempRoot;
+}
+
+test('R662: checkAppMap passes on the live repository with expected counts', () => {
+  const result = checkAppMap(REPO_ROOT);
+  assert.equal(result.ok, true, `Expected clean app-map check, got: ${result.errors.join('; ')}`);
+  assert.equal(result.counts.tabs, 6);
+  assert.equal(result.counts.urlPanels, 17);
+  assert.equal(result.counts.globalOverlays, 14);
+  assert.equal(result.counts.apiEndpoints, 15);
+});
+
+test('R662: checkAppMap reports missing and stale tabs, URL panels, overlays, and endpoints', () => {
+  const fixtureRoot = createFixtureRepo();
+  try {
+    const mapPath = join(fixtureRoot, 'docs', 'app-map.json');
+    const appMap = JSON.parse(readFileSync(mapPath, 'utf8'));
+
+    // Introduce drift across all four checked categories:
+    // 1. Remove a tab and add a stale tab
+    appMap.tabs = appMap.tabs.filter((t: { id: string }) => t.id !== 'staff');
+    appMap.tabs.push({ id: 'legacy_tab', urlPanels: [] });
+    // 2. Drop a URL panel on sync and add a stale one
+    const syncTab = appMap.tabs.find((t: { id: string }) => t.id === 'sync');
+    syncTab.urlPanels = syncTab.urlPanels.filter((p: { id: string }) => p.id !== 'league');
+    syncTab.urlPanels.push({ id: 'playbook' });
+    // 3. Remove a global overlay
+    appMap.overlays.global = appMap.overlays.global.filter(
+      (o: { component: string }) => o.component !== 'SaveLibraryDrawer',
+    );
+    // 4. Remove an API endpoint and add a stale one
+    appMap.apiEndpoints = appMap.apiEndpoints.filter(
+      (e: { path: string }) => e.path !== '/api/health',
+    );
+    appMap.apiEndpoints.push({ method: 'POST', path: '/api/fm27/deleted-route' });
+
+    writeFileSync(mapPath, JSON.stringify(appMap, null, 2));
+
+    const result = checkAppMap(fixtureRoot);
+    assert.equal(result.ok, false);
+    const joined = result.errors.join('\n');
+    assert.match(joined, /Tabs \(NAV_TABS\): missing from docs\/app-map\.json -> staff/);
+    assert.match(joined, /Tabs \(NAV_TABS\): stale entries in docs\/app-map\.json.*legacy_tab/);
+    assert.match(joined, /URL panels for tab "sync": missing from docs\/app-map\.json -> league/);
+    assert.match(
+      joined,
+      /URL panels for tab "sync": stale entries in docs\/app-map\.json.*playbook/,
+    );
+    assert.match(
+      joined,
+      /Global overlays \(AppOverlays\.tsx\): missing from docs\/app-map\.json -> SaveLibraryDrawer/,
+    );
+    assert.match(
+      joined,
+      /Express API endpoints: missing from docs\/app-map\.json -> GET \/api\/health/,
+    );
+    assert.match(
+      joined,
+      /Express API endpoints: stale entries in docs\/app-map\.json.*POST \/api\/fm27\/deleted-route/,
+    );
+  } finally {
+    rmSync(fixtureRoot, { recursive: true, force: true });
+  }
+});

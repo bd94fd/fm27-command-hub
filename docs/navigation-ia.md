@@ -1,31 +1,35 @@
 # Navigation and information architecture
 
-R21. Where every destination lives, what the address bar says, and what Back does.
+Where every destination lives, what the address bar says, and what Back does.
+For the full machine-checked inventory of tabs, sub-panels, overlays, and endpoints, see [`docs/app-map.md`](./app-map.md) (verified by `npm run check:app-map`).
 
 ## The map
 
-Six tabs, and on phones a fifth slot that holds the two that do not fit.
+Six top-level tabs, with 17 URL-mapped sub-panels across four tabs and 7 local-only sub-panels across Matches and Staff.
 
 | Tab | URL | Panels inside it |
 | --- | --- | --- |
-| Hub & Analyst | `?tab=sync` | Analyst Chat, Finances, Save Journey, Data Quality |
-| Squad | `?tab=squad` | — |
-| Tactics & Corners | `?tab=tactics` | Pitch XI, Match Prep, Corners & Training, Playbook v2.0 |
-| Transfers | `?tab=recruitment` | — |
-| Matches | `?tab=matches` | — |
-| Staff | `?tab=staff` | — |
+| Hub & Analyst | `?tab=sync` | `analyst` (Analyst), `league` (League), `finances` (Finances), `journey` (Journey), `quality` (Diagnostics, Developer Mode only) |
+| Squad | `?tab=squad` | `table` (Squad List), `analytics` (Analytics), `compare` (Compare), `training` (Training), `progression` (Progression) |
+| Tactics & Corners | `?tab=tactics` | `pitch` (Pitch XI), `prep` (Match Prep), `setpieces` (Set Pieces) |
+| Transfers | `?tab=recruitment` | `decisions` (Contracts & Loans), `shortlist` (Shortlist), `audit` (Depth Audit), `raids` (Relegated Raids) |
+| Matches | `?tab=matches` | Local-only: Match Log, Trends & xG |
+| Staff | `?tab=staff` | Local-only: Directory, Matrix, Org Chart, Job Market, Hire Targets |
 
-On a phone the bottom bar shows Hub, Squad, Tactics, Transfers and More. Matches and Staff sit in the More sheet. The bar highlights More while either of them is open, so the bar never looks unselected.
+On a phone, `AppHeader.tsx` renders a sticky top 5-tab section bar (`Hub · Tactics · Matches · Squad · Transfers`) with zero bottom tab bar. `Staff`, `MobileClubHome`, Save Library, FM27 Knowledge Base, backup/share, and settings live inside `MobileMoreSheet` opened from the header Menu button.
 
-Panels are addressable with `?panel=`:
+Panels for `sync`, `squad`, `tactics`, and `recruitment` are addressable with `?panel=`:
 
 ```
+/?tab=sync&panel=league          Hub opens on League
 /?tab=sync&panel=finances        Hub opens on Finances
-/?tab=tactics&panel=setpieces    Tactics opens on Corners & Training
-/?tab=setpieces                  same place, kept working for old links and shortcuts
+/?tab=squad&panel=training       Squad opens on Training
+/?tab=tactics&panel=setpieces    Tactics opens on Set Pieces
+/?tab=recruitment&panel=shortlist Transfers opens on Shortlist
+/?tab=setpieces                  alias for /?tab=tactics&panel=setpieces
 ```
 
-Panel ids are checked against the tab that owns them. An id that does not belong there, or a tab that does not exist, is dropped and the URL is rewritten rather than left lying. `?tab=matches&panel=finances` becomes `?tab=matches`.
+Panel ids are checked against the tab that owns them. An id that does not belong there, or a tab that does not exist, is dropped and the URL is rewritten rather than left lying. `?tab=matches&panel=finances` becomes `?tab=matches`, and `?tab=sync&panel=quality` redirects to `analyst` when Developer Mode is off.
 
 ## What Back does
 
@@ -57,13 +61,12 @@ Measured on the phone-size viewport (390×844) against the production build, aft
 | `?tab=sync&panel=finances` | Finances selected on first paint, URL unchanged |
 | Click Save Journey | URL becomes `?tab=sync&panel=journey` |
 | Back | Returns to `?tab=sync&panel=finances` with Finances selected |
-| `?tab=setpieces` | URL becomes `?tab=tactics&panel=setpieces`, Corners & Training selected, Tactics highlighted in the bottom bar |
+| `?tab=setpieces` | URL becomes `?tab=tactics&panel=setpieces`, Set Pieces selected, Tactics highlighted in the top mobile bar |
 | `?tab=matches&panel=finances` | URL becomes `?tab=matches`, no panel claimed |
 
-Automated: `src/utils/navigationUrl.test.ts` covers parsing, the alias, invalid values, URL building and the Hub panel id mapping; `src/hooks/useHistoryNavigation.test.ts` covers the wiring between App, the Hub and the tactics room. `npm run ui:audit` still passes at both viewports.
+Automated: `src/utils/navigationUrl.test.ts` covers parsing, the alias, invalid values, URL building and the Hub panel id mapping; `src/hooks/useHistoryNavigation.test.ts` covers the wiring between App, the Hub and the tactics room. `npm run check:app-map` verifies live tabs and URL panels against `docs/app-map.json`, and `npm run ui:audit` checks both viewports.
 
 ## Limits
 
-- On a desktop viewport all four Hub panels are laid out on the page at once, so `?panel=` mostly matters on phones and for where a link lands. It is not a desktop sub-page.
 - Standing on a panel for a while and then reloading returns to that panel, but scroll position inside a long panel is not restored.
-- The More sheet is still a sheet rather than a tab, so on a phone Matches and Staff are one tap further away than the other four. That is a deliberate trade for a five-slot bar, not an oversight.
+- Staff is reached via `MobileMoreSheet` (header Menu button) rather than the 5-tab mobile bar (`Hub · Tactics · Matches · Squad · Transfers`). That is a deliberate trade for a five-slot strip, not an oversight.

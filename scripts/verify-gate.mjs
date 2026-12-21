@@ -371,7 +371,7 @@ async function main() {
   const savePath = args.browser === 'ci' ? null : findSavePath(args.save);
   const browserSteps = buildBrowserSteps(args.browser, savePath);
 
-  const totalSteps = 16 + browserSteps.length;
+  const totalSteps = 17 + browserSteps.length;
   let step = 0;
   const pythonBin = resolvePythonBin();
 
@@ -406,6 +406,9 @@ async function main() {
     lastNonEmptyLine(out),
   );
   runSyncStep(++step, totalSteps, 'check:fmsave:sync', 'npm', ['run', 'check:fmsave:sync'], (out) =>
+    lastNonEmptyLine(out),
+  );
+  runSyncStep(++step, totalSteps, 'check:app-map', 'npm', ['run', 'check:app-map'], (out) =>
     lastNonEmptyLine(out),
   );
   runSyncStep(
