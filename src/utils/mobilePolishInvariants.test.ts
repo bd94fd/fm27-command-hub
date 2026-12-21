@@ -37,6 +37,19 @@ test('PwaStatusBanners uses >= 44px mobile hitboxes and Light+Dark mode contrast
   assert.match(src, /bg-amber-50\s+dark:bg-amber-950\/60/);
   assert.match(src, /bg-emerald-50\s+dark:bg-emerald-950\/60/);
   assert.match(src, /bg-white\s+dark:bg-slate-900\/95/);
+  assert.match(
+    src,
+    /AMBER_PRIMARY_BTN_CLS\s*=\s*[\s\S]*?whitespace-normal text-center max-w-full min-w-0 break-words/,
+  );
+  assert.match(
+    src,
+    /AMBER_SECONDARY_BTN_CLS\s*=\s*[\s\S]*?whitespace-normal text-center max-w-full min-w-0 break-words/,
+  );
+  assert.match(src, /flex flex-col desktop-shell:flex-row desktop-shell:items-center/);
+  assert.match(
+    src,
+    /actionsClassName="flex flex-wrap items-center gap-2 self-stretch w-full max-w-full min-w-0 desktop-shell:w-auto desktop-shell:self-center desktop-shell:shrink-0"/,
+  );
 });
 
 test('MatchLogCard uses crisp 1px hairline framing (zero border-l-4) and >= 44px mobile AI debrief button', () => {

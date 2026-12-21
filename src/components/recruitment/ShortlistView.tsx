@@ -2769,7 +2769,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
               </>
             )}
           </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full w-full desktop-shell:w-auto desktop-shell:shrink-0">
             {onImportScoutingTargets && (
               <>
                 <input

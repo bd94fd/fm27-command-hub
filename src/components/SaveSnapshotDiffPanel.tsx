@@ -848,7 +848,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
               trajectory breakdown plus on-demand AI Journey Briefing.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full desktop-shell:shrink-0">
             <button
               ref={clearAllConfirm.triggerRef}
               type="button"

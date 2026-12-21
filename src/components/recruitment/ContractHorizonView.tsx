@@ -120,7 +120,7 @@ export const ContractHorizonView: React.FC<ContractHorizonViewProps> = ({
                         </span>
                       </div>
                     </button>
-                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    <div className="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full desktop-shell:shrink-0">
                       <StatusBadge tone={horizonTone} className="font-mono">
                         {item.monthsLeft !== null ? `${item.monthsLeft}m Horizon` : '18m+'}
                       </StatusBadge>

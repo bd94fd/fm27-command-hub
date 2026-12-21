@@ -453,3 +453,49 @@ test('R471: Tactics and Matchday Companion enforce 44px mobile touch targets acr
   );
   assert.doesNotMatch(playVsInstructionsSource, /className="min-h-\[36px\]/);
 });
+
+test('R677: wrapping horizontal action bars never combine flex-wrap with unconditional shrink-0', () => {
+  const guardedActionBarFiles = [
+    '../components/recruitment/ShortlistView.tsx',
+    '../components/MentoringOptimizerCard.tsx',
+    '../components/MatchLogCard.tsx',
+    '../components/recruitment/ContractExpiryCentre.tsx',
+    '../components/recruitment/ContractHorizonView.tsx',
+    '../components/PlayVsInstructionsCard.tsx',
+    '../components/SaveSnapshotDiffPanel.tsx',
+    '../components/playbook/PersonalPlaybookManager.tsx',
+    '../components/PwaStatusBanners.tsx',
+  ];
+
+  const violations: string[] = [];
+  const classAttrPattern = /\b(?:className|actionsClassName)=["'`]([^"'`]+)["'`]/g;
+
+  for (const relPath of guardedActionBarFiles) {
+    const source = readFileSync(new URL(relPath, import.meta.url), 'utf8');
+    for (const match of source.matchAll(classAttrPattern)) {
+      const classes = match[1];
+      if (!/\bflex-wrap\b/.test(classes)) continue;
+      // Allow vertical modal footers inside flex-col containers.
+      if (/\bflex-col(?:-reverse)?\b/.test(classes)) continue;
+      if (/(?<![a-z0-9:-])shrink-0\b/.test(classes)) {
+        violations.push(`${relPath}: ${classes}`);
+      }
+    }
+  }
+
+  assert.deepEqual(
+    violations,
+    [],
+    `Use responsive shrink-0 (e.g. desktop-shell:shrink-0) with min-w-0 max-w-full instead of unconditional flex-wrap + shrink-0:\n${violations.join('\n')}`,
+  );
+
+  // MentoringOptimizerCard member role toggle and reassign select stay bounded on narrow screens
+  assert.match(
+    mentoringOptimizerSource,
+    /aria-label=\{`\$\{sec\.toggleLabel\}: \$\{m\.name\}`\}[\s\S]*?min-w-0 max-w-full desktop-shell:shrink-0/,
+  );
+  assert.match(
+    mentoringOptimizerSource,
+    /aria-label=\{`Reassign \$\{m\.name\}`\}[\s\S]*?min-w-0 max-w-full desktop-shell:shrink-0/,
+  );
+});

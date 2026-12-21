@@ -81,7 +81,7 @@ export const PlayVsInstructionsCard: React.FC<PlayVsInstructionsCardProps> = ({
           <p className="text-xs text-slate-600 dark:text-slate-300">{report.headline}</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full desktop-shell:shrink-0">
           {onOpenKnowledgeBase && (
             <button
               type="button"
