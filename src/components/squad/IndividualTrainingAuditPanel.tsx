@@ -19,6 +19,7 @@ import {
 import { getPrimaryPositionCode } from '../../utils/playerCardAnalysis';
 import { MISSING_VALUE } from '../../utils/formatting';
 import type { SemanticTone } from '../../design/statusTokens';
+import { MetricInfoPopover } from '../MetricInfoPopover';
 import { StatusBadge } from '../ui/StatusBadge';
 
 export type AuditUnitFilter = 'all' | 'first' | 'u21';
@@ -116,13 +117,42 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
     });
   }, [rows, unitFilter, flaggedOnly, searchQuery]);
 
-  const handleRowKeyDown = (e: React.KeyboardEvent, player: PlayerRecord) => {
-    if (!onSelectPlayer) return;
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      onSelectPlayer(player);
-    }
+  const renderIntensityPopover = (row: PlayerTrainingAuditResult) => {
+    const pillStyle = intensityBadgeStyle(row.intensity.severity);
+    const { reasons, statusLabel } = row.intensity;
+    return (
+      <MetricInfoPopover
+        title={`${row.player.name} — ${statusLabel}`}
+        description={reasons.length <= 1 ? (reasons[0] ?? statusLabel) : undefined}
+        items={reasons.length > 1 ? reasons.map((reason) => ({ label: reason })) : undefined}
+        ariaLabel={`Explain ${row.player.name} intensity audit: ${statusLabel}`}
+        triggerTone={pillStyle.tone}
+        triggerContent={
+          <>
+            <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${pillStyle.dot}`} />
+            <span>{statusLabel}</span>
+          </>
+        }
+      />
+    );
   };
+
+  const renderTraitPopover = (
+    playerName: string,
+    kind: 'learn' | 'unlearn',
+    trait: string,
+    reason: string,
+    key: string,
+  ) => (
+    <MetricInfoPopover
+      key={key}
+      title={`${kind === 'learn' ? 'Learn' : 'Unlearn'}: ${trait}`}
+      description={reason}
+      ariaLabel={`Explain ${kind} trait ${trait} for ${playerName}`}
+      triggerTone={kind === 'learn' ? 'positive' : 'critical'}
+      triggerContent={kind === 'learn' ? `+ ${trait}` : `- ${trait}`}
+    />
+  );
 
   return (
     <div className="space-y-4 desktop-shell:space-y-3">
@@ -243,7 +273,6 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
                     const posCode = getPrimaryPositionCode(row.player.position);
                     const ageNatFitWarning =
                       row.intensity.isVeteran || row.intensity.isLowNaturalFitness;
-                    const pillStyle = intensityBadgeStyle(row.intensity.severity);
                     const interactive = Boolean(onSelectPlayer);
                     const allTraitActions = [
                       ...row.traitsToLearn.map((rec) => ({ kind: 'learn' as const, ...rec })),
@@ -251,39 +280,48 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
                     ];
                     const visibleTraitActions = allTraitActions.slice(0, 2);
                     const hiddenTraitActions = allTraitActions.slice(2);
+                    const playerIdentity = (
+                      <>
+                        <span className="inline-flex items-center justify-center min-w-[32px] h-5 px-1 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 type-meta font-semibold text-slate-700 dark:text-slate-200">
+                          {posCode}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="font-semibold text-slate-900 dark:text-slate-100 truncate">
+                            {row.player.name}
+                          </div>
+                          <div className="type-meta text-slate-500 dark:text-slate-400 truncate">
+                            {row.primaryRoleName}
+                          </div>
+                        </div>
+                      </>
+                    );
                     return (
                       <tr
                         key={row.player.id}
-                        tabIndex={interactive ? 0 : undefined}
-                        role={interactive ? 'button' : undefined}
-                        aria-label={
-                          interactive
-                            ? `Inspect ${row.player.name} individual training details`
-                            : undefined
-                        }
                         onClick={interactive ? () => onSelectPlayer?.(row.player) : undefined}
-                        onKeyDown={interactive ? (e) => handleRowKeyDown(e, row.player) : undefined}
                         className={`transition-colors ${
                           interactive
-                            ? 'cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-500'
+                            ? 'cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/70'
                             : ''
                         }`}
                       >
                         {/* Player */}
                         <td className="py-2 px-4">
-                          <div className="flex items-center gap-2">
-                            <span className="inline-flex items-center justify-center min-w-[32px] h-5 px-1 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 type-meta font-semibold text-slate-700 dark:text-slate-200">
-                              {posCode}
-                            </span>
-                            <div className="min-w-0">
-                              <div className="font-semibold text-slate-900 dark:text-slate-100 truncate">
-                                {row.player.name}
-                              </div>
-                              <div className="type-meta text-slate-500 dark:text-slate-400 truncate">
-                                {row.primaryRoleName}
-                              </div>
-                            </div>
-                          </div>
+                          {interactive ? (
+                            <button
+                              type="button"
+                              aria-label={`Inspect ${row.player.name} individual training details`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onSelectPlayer?.(row.player);
+                              }}
+                              className="flex items-center gap-2 text-left rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                            >
+                              {playerIdentity}
+                            </button>
+                          ) : (
+                            <div className="flex items-center gap-2">{playerIdentity}</div>
+                          )}
                         </td>
 
                         {/* Age / Nat. Fit */}
@@ -314,23 +352,7 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
 
                         {/* Intensity Audit */}
                         <td className="py-2 px-3 whitespace-nowrap">
-                          <StatusBadge
-                            tone={pillStyle.tone}
-                            size="sm"
-                            icon={
-                              <span
-                                aria-hidden="true"
-                                className={`h-1.5 w-1.5 rounded-full ${pillStyle.dot}`}
-                              />
-                            }
-                            title={
-                              row.intensity.reasons.length > 0
-                                ? row.intensity.reasons.join(' · ')
-                                : row.intensity.statusLabel
-                            }
-                          >
-                            {row.intensity.statusLabel}
-                          </StatusBadge>
+                          {renderIntensityPopover(row)}
                         </td>
 
                         {/* Recommended Focus */}
@@ -359,39 +381,26 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
                           {row.hasTraitActions ? (
                             <div className="flex flex-wrap items-center gap-1">
                               {visibleTraitActions.map((rec) =>
-                                rec.kind === 'learn' ? (
-                                  <StatusBadge
-                                    key={`learn-${rec.trait}`}
-                                    tone="positive"
-                                    size="sm"
-                                    title={`Learn (${rec.reason})`}
-                                  >
-                                    + {rec.trait}
-                                  </StatusBadge>
-                                ) : (
-                                  <StatusBadge
-                                    key={`unlearn-${rec.trait}`}
-                                    tone="critical"
-                                    size="sm"
-                                    title={`Unlearn (${rec.reason})`}
-                                  >
-                                    - {rec.trait}
-                                  </StatusBadge>
+                                renderTraitPopover(
+                                  row.player.name,
+                                  rec.kind,
+                                  rec.trait,
+                                  rec.reason,
+                                  `${rec.kind}-${rec.trait}`,
                                 ),
                               )}
                               {hiddenTraitActions.length > 0 && (
-                                <StatusBadge
-                                  tone="neutral"
-                                  size="sm"
-                                  title={hiddenTraitActions
-                                    .map(
-                                      (rec) =>
-                                        `${rec.kind === 'learn' ? '+ ' : '- '}${rec.trait} (${rec.reason})`,
-                                    )
-                                    .join(' · ')}
-                                >
-                                  +{hiddenTraitActions.length} more
-                                </StatusBadge>
+                                <MetricInfoPopover
+                                  title={`Additional traits for ${row.player.name}`}
+                                  description={`${hiddenTraitActions.length} additional recommended trait ${hiddenTraitActions.length === 1 ? 'action' : 'actions'}:`}
+                                  items={hiddenTraitActions.map((rec) => ({
+                                    label: `${rec.kind === 'learn' ? '+ ' : '- '}${rec.trait}`,
+                                    detail: rec.reason,
+                                  }))}
+                                  ariaLabel={`Show ${hiddenTraitActions.length} more trait recommendations for ${row.player.name}`}
+                                  triggerTone="neutral"
+                                  triggerContent={`+${hiddenTraitActions.length} more`}
+                                />
                               )}
                             </div>
                           ) : (
@@ -410,7 +419,6 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
           <div className="md:hidden space-y-3">
             {filteredRows.map((row) => {
               const posCode = getPrimaryPositionCode(row.player.position);
-              const pillStyle = intensityBadgeStyle(row.intensity.severity);
               const ageNatFitWarning = row.intensity.isVeteran || row.intensity.isLowNaturalFitness;
               return (
                 <div
@@ -452,18 +460,7 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
                     <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 type-meta font-medium text-slate-700 dark:text-slate-200">
                       {row.intensity.livePlanLabel ?? 'Not set'}
                     </span>
-                    <StatusBadge
-                      tone={pillStyle.tone}
-                      size="sm"
-                      icon={
-                        <span
-                          aria-hidden="true"
-                          className={`h-1.5 w-1.5 rounded-full ${pillStyle.dot}`}
-                        />
-                      }
-                    >
-                      {row.intensity.statusLabel}
-                    </StatusBadge>
+                    {renderIntensityPopover(row)}
                   </div>
 
                   {row.recommendedFocus.length > 0 && (
@@ -484,26 +481,24 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
 
                   {row.hasTraitActions && (
                     <div className="flex flex-wrap gap-1.5 pt-1 border-t border-slate-200 dark:border-slate-800">
-                      {row.traitsToLearn.map((rec) => (
-                        <StatusBadge
-                          key={`m-learn-${rec.trait}`}
-                          tone="positive"
-                          size="sm"
-                          title={`Learn (${rec.reason})`}
-                        >
-                          + {rec.trait}
-                        </StatusBadge>
-                      ))}
-                      {row.traitsToUnlearn.map((rec) => (
-                        <StatusBadge
-                          key={`m-unlearn-${rec.trait}`}
-                          tone="critical"
-                          size="sm"
-                          title={`Unlearn (${rec.reason})`}
-                        >
-                          - {rec.trait}
-                        </StatusBadge>
-                      ))}
+                      {row.traitsToLearn.map((rec) =>
+                        renderTraitPopover(
+                          row.player.name,
+                          'learn',
+                          rec.trait,
+                          rec.reason,
+                          `m-learn-${rec.trait}`,
+                        ),
+                      )}
+                      {row.traitsToUnlearn.map((rec) =>
+                        renderTraitPopover(
+                          row.player.name,
+                          'unlearn',
+                          rec.trait,
+                          rec.reason,
+                          `m-unlearn-${rec.trait}`,
+                        ),
+                      )}
                     </div>
                   )}
                 </div>

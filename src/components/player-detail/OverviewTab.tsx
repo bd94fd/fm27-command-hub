@@ -378,40 +378,58 @@ export function OverviewTab({
               ) : null;
             })()}
             {analysis.development.audit.intensity.isMismatch && (
-              <div
-                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 type-meta font-semibold ${
+              <MetricInfoPopover
+                title={analysis.development.audit.intensity.statusLabel}
+                description={
+                  analysis.development.audit.intensity.reasons.length <= 1
+                    ? (analysis.development.audit.intensity.reasons[0] ??
+                      analysis.development.audit.intensity.statusLabel)
+                    : undefined
+                }
+                items={
+                  analysis.development.audit.intensity.reasons.length > 1
+                    ? analysis.development.audit.intensity.reasons.map((reason) => ({
+                        label: reason,
+                      }))
+                    : undefined
+                }
+                ariaLabel={`Explain intensity mismatch: ${analysis.development.audit.intensity.statusLabel}`}
+                triggerTone={
                   analysis.development.audit.intensity.severity === 'critical'
-                    ? 'border-rose-500/40 bg-rose-500/15 text-rose-300'
-                    : 'border-amber-500/40 bg-amber-500/15 text-amber-300'
-                }`}
-                title={analysis.development.audit.intensity.reasons.join(' · ')}
-              >
-                <AlertTriangle aria-hidden="true" className="h-3 w-3 shrink-0" />
-                <span>{analysis.development.audit.intensity.statusLabel}</span>
-              </div>
+                    ? 'critical'
+                    : 'warning'
+                }
+                triggerClassName="type-meta"
+                triggerContent={
+                  <>
+                    <AlertTriangle aria-hidden="true" className="h-3 w-3 shrink-0" />
+                    <span>{analysis.development.audit.intensity.statusLabel}</span>
+                  </>
+                }
+              />
             )}
           </div>
           {analysis.development.audit.hasTraitActions && (
             <div className="flex flex-wrap gap-1.5">
               {analysis.development.audit.traitsToLearn.map((rec) => (
-                <StatusBadge
+                <MetricInfoPopover
                   key={`overview-learn-${rec.trait}`}
-                  tone="positive"
-                  size="sm"
-                  title={`Learn (${rec.reason})`}
-                >
-                  + {rec.trait}
-                </StatusBadge>
+                  title={`Learn: ${rec.trait}`}
+                  description={rec.reason}
+                  ariaLabel={`Explain learn trait ${rec.trait}`}
+                  triggerTone="positive"
+                  triggerContent={`+ ${rec.trait}`}
+                />
               ))}
               {analysis.development.audit.traitsToUnlearn.map((rec) => (
-                <StatusBadge
+                <MetricInfoPopover
                   key={`overview-unlearn-${rec.trait}`}
-                  tone="critical"
-                  size="sm"
-                  title={`Unlearn (${rec.reason})`}
-                >
-                  - {rec.trait}
-                </StatusBadge>
+                  title={`Unlearn: ${rec.trait}`}
+                  description={rec.reason}
+                  ariaLabel={`Explain unlearn trait ${rec.trait}`}
+                  triggerTone="critical"
+                  triggerContent={`- ${rec.trait}`}
+                />
               ))}
             </div>
           )}

@@ -658,13 +658,19 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       {deal.datesReordered && (
-                        <span
-                          title="The save file stored this ended contract's start and end dates in reverse order"
-                          className="inline-flex items-center gap-0.5 rounded-md border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 type-meta font-semibold text-amber-700 dark:text-amber-300"
-                        >
-                          <AlertTriangle className="h-2.5 w-2.5" />
-                          Dates reordered
-                        </span>
+                        <MetricInfoPopover
+                          title="Dates reordered"
+                          description="The save file stored this ended contract's start and end dates in reverse order."
+                          ariaLabel={`Explain dates reordered for ${deal.name}`}
+                          triggerTone="warning"
+                          triggerClassName="px-1.5 type-meta gap-0.5"
+                          triggerContent={
+                            <>
+                              <AlertTriangle aria-hidden="true" className="h-2.5 w-2.5 shrink-0" />
+                              <span>Dates reordered</span>
+                            </>
+                          }
+                        />
                       )}
                       <span
                         className={`font-mono font-bold tabular-nums ${

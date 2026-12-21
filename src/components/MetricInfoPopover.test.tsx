@@ -74,4 +74,70 @@ describe('R641: MetricInfoPopover QA provenance gating', () => {
     assert.match(dialog.textContent ?? '', /Community Benchmark/);
     assert.match(dialog.textContent ?? '', /Personal Heuristic/);
   });
+
+  test('R649: custom trigger renders without native title, lists structured items, and restores focus on Escape', () => {
+    render(
+      <MetricInfoPopover
+        title="Additional traits"
+        description="2 additional recommended trait actions:"
+        items={[
+          { label: '+ Cuts Inside', detail: 'High dribbling and flair' },
+          { label: '- Dwells On Ball', detail: 'Slows transition tempo' },
+        ]}
+        ariaLabel="Show 2 more trait recommendations"
+        triggerClassName="rounded-md border px-2 py-0.5 text-xs font-semibold"
+        triggerContent="+2 more"
+      />,
+    );
+
+    const trigger = screen.getByRole('button', { name: 'Show 2 more trait recommendations' });
+    assert.equal(trigger.getAttribute('title'), null);
+    assert.equal(trigger.getAttribute('aria-haspopup'), 'dialog');
+    assert.equal(trigger.getAttribute('aria-expanded'), 'false');
+    assert.equal(trigger.getAttribute('aria-controls'), null);
+    assert.equal(trigger.textContent?.trim(), '+2 more');
+
+    fireEvent.click(trigger);
+    assert.equal(trigger.getAttribute('aria-expanded'), 'true');
+    const dialogId = trigger.getAttribute('aria-controls');
+    assert.ok(dialogId, 'Expected aria-controls when popover is open');
+
+    const dialog = screen.getByRole('dialog', { name: 'Additional traits' });
+    assert.equal(dialog.id, dialogId);
+    assert.match(dialog.textContent ?? '', /2 additional recommended trait actions:/);
+    assert.match(dialog.textContent ?? '', /\+ Cuts Inside/);
+    assert.match(dialog.textContent ?? '', /High dribbling and flair/);
+    assert.match(dialog.textContent ?? '', /- Dwells On Ball/);
+    assert.match(dialog.textContent ?? '', /Slows transition tempo/);
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    assert.equal(screen.queryByRole('dialog', { name: 'Additional traits' }), null);
+    assert.equal(trigger.getAttribute('aria-expanded'), 'false');
+    assert.equal(document.activeElement, trigger);
+  });
+
+  test('R649: custom trigger opens MobileSheetFrame with structured items on narrow viewports', () => {
+    harness.cleanup();
+    harness = createComponentTestHarness({ width: 390, height: 844 });
+
+    render(
+      <MetricInfoPopover
+        title="Intensity Audit"
+        items={[{ label: 'Injured player on double load' }, { label: 'Low natural fitness (9)' }]}
+        ariaLabel="Explain intensity audit"
+        triggerClassName="rounded-md border px-2 py-0.5 text-xs font-semibold"
+        triggerContent="Lower to Half"
+      />,
+    );
+
+    const trigger = screen.getByRole('button', { name: 'Explain intensity audit' });
+    assert.equal(trigger.getAttribute('title'), null);
+    assert.match(trigger.className, /min-h-\[44px\]/);
+    assert.match(trigger.className, /min-w-\[44px\]/);
+
+    fireEvent.click(trigger);
+    const sheet = screen.getByRole('dialog', { name: 'Intensity Audit' });
+    assert.match(sheet.textContent ?? '', /Injured player on double load/);
+    assert.match(sheet.textContent ?? '', /Low natural fitness \(9\)/);
+  });
 });

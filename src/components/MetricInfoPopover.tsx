@@ -15,16 +15,26 @@ import { IconButton } from './IconButton';
 import { SectionHeading } from './ui/SectionHeading';
 import { useAnchoredPopover } from '../hooks/useAnchoredPopover';
 import { useDeveloperDiagnostics } from '../hooks/useDeveloperDiagnostics';
+import { getStatusInteractiveBadgeClass, type SemanticTone } from '../design/statusTokens';
 import {
   getMetricExplainer,
   VERIFICATION_TIER_META,
   type MetricExplainerId,
 } from '../utils/metricExplainers';
 
+export interface MetricInfoPopoverItem {
+  label: string;
+  detail?: string;
+}
+
 export interface MetricInfoPopoverBaseProps {
   className?: string;
   icon?: 'help' | 'info';
   ariaLabel?: string;
+  triggerContent?: React.ReactNode;
+  triggerClassName?: string;
+  triggerTone?: SemanticTone;
+  items?: readonly MetricInfoPopoverItem[];
 }
 
 export type MetricInfoPopoverProps =
@@ -37,19 +47,35 @@ export type MetricInfoPopoverProps =
   | (MetricInfoPopoverBaseProps & {
       metricId?: never;
       title: string;
-      description: string;
+      description?: string;
       howToRead?: string;
     });
 
 const POPOVER_MAX_WIDTH = 300;
+const DEFAULT_TRIGGER_CLASS =
+  'inline-flex items-center justify-center rounded-full min-h-[44px] min-w-[44px] lg:min-h-[28px] lg:min-w-[28px] -my-3 -mr-2 -ml-1 lg:my-0 lg:mx-0 p-1 text-slate-400 hover:text-emerald-300 hover:bg-slate-800/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors cursor-pointer shrink-0 touch-manipulation';
+const CUSTOM_TRIGGER_BASE_CLASS =
+  'inline-flex items-center justify-center min-h-[44px] min-w-[44px] lg:min-h-[24px] lg:min-w-[24px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors cursor-pointer shrink-0 touch-manipulation';
+const TONE_TRIGGER_BASE_CLASS =
+  'rounded-md border px-2 py-0.5 text-xs font-semibold gap-1 whitespace-nowrap';
 
 export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = (props) => {
-  const { className = '', icon = 'help', ariaLabel } = props;
+  const {
+    className = '',
+    icon = 'help',
+    ariaLabel,
+    triggerContent,
+    triggerClassName = '',
+    triggerTone,
+    items,
+  } = props;
   const developerDiagnosticsEnabled = useDeveloperDiagnostics();
   const entry = props.metricId !== undefined ? getMetricExplainer(props.metricId) : null;
   const title = entry ? entry.title : (props.title ?? '');
   const description = entry ? entry.short : (props.description ?? '');
   const howToRead = entry ? entry.howToRead : props.howToRead;
+  const hasCustomTrigger = triggerContent !== undefined;
+  const structuredItems = items && items.length > 0 ? items : null;
   const tierMeta =
     developerDiagnosticsEnabled && entry && entry.verificationTier
       ? VERIFICATION_TIER_META[entry.verificationTier]
@@ -74,6 +100,52 @@ export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = (props) => {
     togglePopover();
   };
 
+  const toneClass = triggerTone
+    ? `${TONE_TRIGGER_BASE_CLASS} ${getStatusInteractiveBadgeClass(triggerTone)}`
+    : '';
+  const buttonClassName = hasCustomTrigger
+    ? `${CUSTOM_TRIGGER_BASE_CLASS} ${toneClass} ${triggerClassName} ${className}`.trim()
+    : `${DEFAULT_TRIGGER_CLASS} ${triggerClassName} ${className}`.trim();
+
+  const renderBodyContent = (mobile: boolean) => (
+    <>
+      {(tierMeta || patchNote) && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {tierMeta && (
+            <span
+              className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold ${tierMeta.badgeClass}`}
+            >
+              {tierMeta.label}
+            </span>
+          )}
+          {patchNote && <span className="type-meta text-slate-400 leading-snug">{patchNote}</span>}
+        </div>
+      )}
+      {description ? (
+        <p className={`${mobile ? 'text-xs' : 'type-body'} text-slate-200 leading-relaxed`}>
+          {description}
+        </p>
+      ) : null}
+      {structuredItems ? (
+        <ul className={`space-y-1.5 ${description ? 'pt-2 border-t border-slate-800' : ''}`.trim()}>
+          {structuredItems.map((item, idx) => (
+            <li key={`${item.label}-${idx}`} className="type-body text-slate-200 leading-relaxed">
+              <span className="font-semibold text-white">{item.label}</span>
+              {item.detail ? <span className="text-slate-300"> — {item.detail}</span> : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {howToRead && (
+        <p
+          className={`type-body text-emerald-300 leading-relaxed ${mobile ? 'pt-2' : 'pt-1'} border-t border-slate-800`}
+        >
+          {howToRead}
+        </p>
+      )}
+    </>
+  );
+
   return (
     <>
       <button
@@ -84,10 +156,14 @@ export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = (props) => {
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-controls={open ? dialogId : undefined}
-        title={triggerTitle}
-        className={`inline-flex items-center justify-center rounded-full min-h-[44px] min-w-[44px] lg:min-h-[28px] lg:min-w-[28px] -my-3 -mr-2 -ml-1 lg:my-0 lg:mx-0 p-1 text-slate-400 hover:text-emerald-300 hover:bg-slate-800/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors cursor-pointer shrink-0 touch-manipulation ${className}`}
+        title={hasCustomTrigger ? undefined : triggerTitle}
+        className={buttonClassName}
       >
-        <TriggerIcon className="w-3.5 h-3.5" aria-hidden="true" />
+        {hasCustomTrigger ? (
+          triggerContent
+        ) : (
+          <TriggerIcon className="w-3.5 h-3.5" aria-hidden="true" />
+        )}
       </button>
 
       {open && typeof document !== 'undefined'
@@ -114,26 +190,7 @@ export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = (props) => {
                   </SectionHeading>
                 }
               >
-                {(tierMeta || patchNote) && (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {tierMeta && (
-                      <span
-                        className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold ${tierMeta.badgeClass}`}
-                      >
-                        {tierMeta.label}
-                      </span>
-                    )}
-                    {patchNote && (
-                      <span className="type-meta text-slate-400 leading-snug">{patchNote}</span>
-                    )}
-                  </div>
-                )}
-                <p className="text-xs text-slate-200 leading-relaxed">{description}</p>
-                {howToRead && (
-                  <p className="type-body text-emerald-300 leading-relaxed pt-2 border-t border-slate-800">
-                    {howToRead}
-                  </p>
-                )}
+                {renderBodyContent(true)}
               </MobileSheetFrame>
             ) : coords ? (
               <div
@@ -170,26 +227,7 @@ export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = (props) => {
                   </IconButton>
                 </div>
                 <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain space-y-1.5">
-                  {(tierMeta || patchNote) && (
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {tierMeta && (
-                        <span
-                          className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold ${tierMeta.badgeClass}`}
-                        >
-                          {tierMeta.label}
-                        </span>
-                      )}
-                      {patchNote && (
-                        <span className="type-meta text-slate-400 leading-snug">{patchNote}</span>
-                      )}
-                    </div>
-                  )}
-                  <p className="type-body text-slate-200 leading-relaxed">{description}</p>
-                  {howToRead && (
-                    <p className="type-body text-emerald-300 leading-relaxed pt-1 border-t border-slate-800">
-                      {howToRead}
-                    </p>
-                  )}
+                  {renderBodyContent(false)}
                 </div>
               </div>
             ) : null,
