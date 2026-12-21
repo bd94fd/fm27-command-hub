@@ -338,6 +338,9 @@ export function usePwaLifecycle(options?: {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
         return;
       }
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        return;
+      }
       const reg = registrationRef.current;
       if (!reg) return;
       const now = Date.now();
@@ -456,8 +459,14 @@ export function usePwaLifecycle(options?: {
     const waiting = waitingWorkerRef.current;
     if (waiting && waiting.state === 'installed') {
       updateRequestedRef.current = true;
-      waiting.postMessage({ type: 'SKIP_WAITING' });
-    } else if (typeof window !== 'undefined' && !reloadingRef.current) {
+      try {
+        waiting.postMessage({ type: 'SKIP_WAITING' });
+        return;
+      } catch {
+        updateRequestedRef.current = false;
+      }
+    }
+    if (typeof window !== 'undefined' && !reloadingRef.current) {
       reloadingRef.current = true;
       window.location.reload();
     }

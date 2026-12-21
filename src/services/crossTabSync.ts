@@ -447,7 +447,9 @@ export function publishCrossTabUpdate(
       channel.postMessage(message);
       postedViaChannel = true;
     } catch {
-      // BroadcastChannel closed or unavailable; native `storage` event or beacon notifies other tabs.
+      // Evict dead/closed channel so the next publish reopens a fresh BroadcastChannel.
+      closeActiveChannel();
+      // Native `storage` event or beacon notifies other tabs.
     } finally {
       if (!hadListeners) {
         closeActiveChannel();

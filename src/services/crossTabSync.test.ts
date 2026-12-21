@@ -2133,3 +2133,57 @@ test('R487: snapshotHistory and chronicleChapters support BroadcastChannel and l
     env.restore();
   }
 });
+
+test('R654: publishCrossTabUpdate evicts a broken BroadcastChannel when postMessage throws so the next publish opens a fresh channel', () => {
+  const env = createMockBrowserEnv({ withBroadcastChannel: true, withIdb: false });
+  const winRecord = (globalThis as unknown as { window: Record<string, unknown> }).window;
+  const prevCtor = winRecord.BroadcastChannel;
+  const createdChannels: Array<{
+    onmessage: ((event: MessageEvent) => void) | null;
+    closed: boolean;
+    posted: unknown[];
+  }> = [];
+
+  class FlakyBroadcastChannel {
+    onmessage: ((event: MessageEvent) => void) | null = null;
+    closed = false;
+    posted: unknown[] = [];
+    private readonly instanceIndex: number;
+    constructor(_name: string) {
+      this.instanceIndex = createdChannels.length;
+      createdChannels.push(this);
+    }
+    postMessage(message: unknown) {
+      if (this.instanceIndex === 0) {
+        throw new Error('InvalidStateError: Channel is closed');
+      }
+      this.posted.push(message);
+    }
+    close() {
+      this.closed = true;
+    }
+  }
+
+  winRecord.BroadcastChannel = FlakyBroadcastChannel;
+  resetCrossTabSyncForTests('tab-r654-channel-heal');
+
+  try {
+    const unsub = subscribeCrossTabStore('campaign', () => {});
+    assert.equal(createdChannels.length, 1);
+
+    // First publish throws on postMessage -> dead channel must be closed & evicted
+    publishCrossTabUpdate('campaign', { revision: 1 });
+    assert.equal(createdChannels[0]?.closed, true);
+
+    // Second publish must construct a fresh BroadcastChannel and post successfully
+    publishCrossTabUpdate('campaign', { revision: 2 });
+    assert.equal(createdChannels.length, 2);
+    assert.equal(createdChannels[1]?.closed, false);
+    assert.equal(createdChannels[1]?.posted.length, 1);
+
+    unsub();
+  } finally {
+    winRecord.BroadcastChannel = prevCtor;
+    env.restore();
+  }
+});
