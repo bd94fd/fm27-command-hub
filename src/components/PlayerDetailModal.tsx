@@ -11,6 +11,7 @@ import {
 import { LazyBoundary } from './LazyBoundary';
 import { ChartStackSkeleton, WorkspaceCardSkeleton } from './WorkspaceSkeletons';
 import { MobileSheetFrame } from './MobileSheetFrame';
+import { SectionHeading } from './ui/SectionHeading';
 import { DetailEntitySwitcherBar } from './DetailEntitySwitcherBar';
 import { shouldResetDetailTabOnPlayerChange } from '../utils/detailEntitySwitcher';
 import { OverviewTab } from './player-detail/OverviewTab';
@@ -705,15 +706,17 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
               {realNumber ? `#${realNumber}` : posCode}
             </div>
             <div className="min-w-0 flex-1">
-              <h2
+              <SectionHeading
+                level={2}
+                scale="section"
                 className={
                   switcherProps
-                    ? 'sr-only sm:not-sr-only short-viewport:sr-only text-base sm:text-lg font-bold text-white leading-tight truncate'
-                    : 'text-base sm:text-lg font-bold text-white leading-tight truncate'
+                    ? 'sr-only sm:not-sr-only short-viewport:sr-only text-white leading-tight truncate'
+                    : 'text-white leading-tight truncate'
                 }
               >
                 {player.name}
-              </h2>
+              </SectionHeading>
               <p
                 title={headerMetadataSummary}
                 className="type-meta sm:text-xs text-slate-400 leading-snug truncate sm:whitespace-normal short-viewport:truncate"

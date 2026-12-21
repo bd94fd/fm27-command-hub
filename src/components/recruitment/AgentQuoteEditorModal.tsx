@@ -23,6 +23,7 @@ import {
 } from '../../utils/shortlistAgentQuotes';
 import { MobileSheetFrame } from '../MobileSheetFrame';
 import { PrimaryButton } from '../ui/PrimaryButton';
+import { SectionHeading } from '../ui/SectionHeading';
 
 const DISMISS_REASON_OPTIONS: ReadonlyArray<{ id: AgentQuoteDismissReason; label: string }> = [
   { id: 'unwilling', label: AGENT_QUOTE_DISMISS_REASON_LABELS.unwilling },
@@ -174,9 +175,9 @@ export const AgentQuoteEditorModal: React.FC<AgentQuoteEditorModalProps> = ({
             <MessageSquareQuote aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
             Log FM27 Agent Quote
           </div>
-          <h3 className="text-sm font-bold text-white truncate mt-0.5">
+          <SectionHeading level={3} scale="card" className="text-white truncate mt-0.5">
             {target.name} ({target.primaryPosition})
-          </h3>
+          </SectionHeading>
         </div>
       }
     >

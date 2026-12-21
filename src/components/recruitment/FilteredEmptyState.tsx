@@ -11,6 +11,7 @@ import React from 'react';
 import { FilterX, RotateCcw, X } from 'lucide-react';
 import { StatusBadge } from '../ui/StatusBadge';
 import { PrimaryButton } from '../ui/PrimaryButton';
+import { SectionHeading } from '../ui/SectionHeading';
 import type { SemanticTone } from '../../design/statusTokens';
 
 export interface FilteredEmptyStateBadge {
@@ -62,7 +63,9 @@ export const FilteredEmptyState: React.FC<FilteredEmptyStateProps> = ({
     <div className="w-11 h-11 rounded-xl surface-recessed border border-slate-200 dark:border-slate-800 flex items-center justify-center mb-3">
       <FilterX aria-hidden="true" className="h-5 w-5 text-slate-500 dark:text-slate-400" />
     </div>
-    <h3 className="text-sm font-bold text-slate-900 dark:text-white">{title}</h3>
+    <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-white">
+      {title}
+    </SectionHeading>
     {description && (
       <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 max-w-md leading-relaxed">
         {description}

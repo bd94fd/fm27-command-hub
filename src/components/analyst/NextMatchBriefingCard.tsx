@@ -5,6 +5,7 @@ import { buildNextMatchBriefing, type NextMatchBriefing } from '../../utils/next
 import { computeNextMatchPoissonOdds } from '../../utils/leagueProjections';
 import { PoissonMatchOddsBlock } from '../PoissonMatchOddsBlock';
 import { PrimaryButton } from '../ui/PrimaryButton';
+import { SectionHeading } from '../ui/SectionHeading';
 
 interface NextMatchBriefingCardProps {
   briefing?: NextMatchBriefing | null;
@@ -56,9 +57,13 @@ const NextMatchBriefingCardInner: React.FC<NextMatchBriefingCardProps> = ({
             <span className="truncate">{briefing.competition}</span>
           </div>
           <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <h3 className="text-base font-bold text-slate-900 dark:text-white truncate">
+            <SectionHeading
+              level={3}
+              scale="card"
+              className="text-slate-900 dark:text-white truncate"
+            >
               {briefing.venueLabel === 'Home' ? 'vs' : '@'} {briefing.opponentName}
-            </h3>
+            </SectionHeading>
             <span className="text-xs font-mono text-slate-500 dark:text-slate-400">
               {briefing.venueLabel} · {briefing.dateLabel}
             </span>

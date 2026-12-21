@@ -7,6 +7,7 @@ import {
   type SaveCompatibilityResolution,
 } from '../utils/fm27SaveCompatibility';
 import { StatusBadge } from './ui/StatusBadge';
+import { SectionHeading } from './ui/SectionHeading';
 import type { SemanticTone } from '../design/statusTokens';
 
 interface SaveCompatibilityPanelProps {
@@ -59,13 +60,15 @@ export const SaveCompatibilityPanel: React.FC<SaveCompatibilityPanelProps> = ({
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h3
+          <SectionHeading
+            level={3}
+            scale="card"
             id="hub-save-compatibility-heading"
-            className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2"
+            className="text-slate-900 dark:text-white flex items-center gap-2"
           >
             <GitBranch className="h-4 w-4 text-sky-500 dark:text-sky-400 shrink-0" />
             Save Compatibility
-          </h3>
+          </SectionHeading>
           <p className="mt-0.5 text-xs text-slate-400">
             Which FM27 patches and save formats this Hub can trust.
           </p>

@@ -784,23 +784,9 @@ test('R235 unified heading scale: type-section-title and type-card-title are rem
 
 test('R235 raw-heading ratchet: no new raw h1-h4 elements outside SectionHeading.tsx and legacy allowlist', () => {
   const LEGACY_RAW_HEADING_CAPS: Record<string, number> = {
-    'src/components/KnowledgeBasePanel.tsx': 2,
-    'src/components/LastMatchTacticBlueprintCard.tsx': 1,
-    'src/components/MatchdayCompanionView.tsx': 1,
     'src/components/MobileMoreSheet.tsx': 3,
-    'src/components/PlayerDetailModal.tsx': 1,
-    'src/components/SaveCompatibilityPanel.tsx': 1,
-    'src/components/ScoutTargetDetailModal.tsx': 1,
-    'src/components/StaffDetailModal.tsx': 1,
-    'src/components/analyst/NextMatchBriefingCard.tsx': 1,
     'src/components/mobile/QuickCompareSheet.tsx': 2,
-    'src/components/pitch/PitchPositionCoverSheet.tsx': 1,
-    'src/components/recruitment/AgentQuoteEditorModal.tsx': 1,
-    'src/components/recruitment/FilteredEmptyState.tsx': 1,
-    'src/components/recruitment/SelectionCompareDock.tsx': 1,
     'src/components/shell/MobileClubHome.tsx': 2,
-    'src/components/squad/SquadCompareView.tsx': 1,
-    'src/components/staff/StaffOrgChartView.tsx': 2,
   };
 
   const violations: string[] = [];
@@ -1030,6 +1016,22 @@ test('R363/R537: populated views, StaffActionPlanPanel, PlayerDetailModal tabs, 
   const teamInstructions = read('src/components/pitch/PresetTeamInstructionsEditor.tsx');
   assert.match(teamInstructions, /<SectionHeading\s+level=\{2\}\s+scale="section"/);
   assert.doesNotMatch(teamInstructions, /<SectionHeading\s+level=\{3\}/);
+
+  // R644: StaffOrgChartView demotes reporting-lines banner to non-heading label and promotes department cards to level={2} scale="section"
+  const staffOrgChart = read('src/components/staff/StaffOrgChartView.tsx');
+  assert.match(staffOrgChart, /<SectionHeading[\s\S]*?level=\{2\}[\s\S]*?scale="section"/);
+  assert.doesNotMatch(staffOrgChart, /<h[1-4]\b/);
+
+  // R644: FormationFitRetrainingDrawer uses level={2} scale="section" for drawer title and level={3} scale="card" for Retraining Upside
+  const fitDrawer = read('src/components/pitch/FormationFitRetrainingDrawer.tsx');
+  assert.match(fitDrawer, /<SectionHeading[\s\S]*?level=\{2\}[\s\S]*?scale="section"/);
+  assert.match(fitDrawer, /<SectionHeading[\s\S]*?level=\{3\}[\s\S]*?scale="card"/);
+  assert.doesNotMatch(fitDrawer, /<SectionHeading[\s\S]*?level=\{4\}/);
+
+  // R644: LastMatchTacticBlueprintCard uses level={2} scale="section" with zero raw headings
+  const tacticBlueprint = read('src/components/LastMatchTacticBlueprintCard.tsx');
+  assert.match(tacticBlueprint, /<SectionHeading\s+level=\{2\}\s+scale="section"/);
+  assert.doesNotMatch(tacticBlueprint, /<h[1-4]\b/);
 
   // Backroom Action Plan promoted to level={2} scale="section"
   const staffPlan = read('src/components/staff/StaffActionPlanPanel.tsx');

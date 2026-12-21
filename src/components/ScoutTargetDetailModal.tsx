@@ -31,6 +31,7 @@ import { AttributeRadarChart, PercentilePizzaChart } from './charts/PlayerRadarA
 import { MobileSheetFrame } from './MobileSheetFrame';
 import { InlineMetricStrip } from './shell/InlineMetricStrip';
 import { StatusBadge } from './ui/StatusBadge';
+import { SectionHeading } from './ui/SectionHeading';
 import { formatAge, formatContractExpiry, formatNation } from '../utils/squadViewHelpers';
 
 export interface ScoutTargetDetailModalProps {
@@ -234,9 +235,13 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
       header={
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-base sm:text-lg font-bold text-white leading-tight break-words">
+            <SectionHeading
+              level={2}
+              scale="section"
+              className="text-white leading-tight break-words"
+            >
               {target.name}
-            </h2>
+            </SectionHeading>
             <StatusBadge tone="positive" size="xs" className="font-mono">
               {target.primaryPosition}
             </StatusBadge>

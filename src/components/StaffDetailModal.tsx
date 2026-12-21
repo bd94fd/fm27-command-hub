@@ -127,9 +127,13 @@ export const StaffDetailModal: React.FC<StaffDetailModalProps> = ({
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                <h2 className="text-base sm:text-lg font-bold text-white leading-tight break-words">
+                <SectionHeading
+                  level={2}
+                  scale="section"
+                  className="text-white leading-tight break-words"
+                >
                   {staff.name}
-                </h2>
+                </SectionHeading>
                 <span className="rounded-md bg-slate-800 px-2 py-0.5 text-xs font-medium text-sky-300">
                   {staff.role}
                 </span>

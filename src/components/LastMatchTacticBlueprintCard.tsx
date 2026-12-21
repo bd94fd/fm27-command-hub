@@ -20,6 +20,7 @@ import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
 import { subscribeCrossTabStore } from '../services/crossTabSync';
 import { describeFm27RoleBrief, filterMeaningfulInstructions } from '../utils/squadPlannerHelper';
 import { ToggleButton } from './ToggleButton';
+import { SectionHeading } from './ui/SectionHeading';
 import {
   buildTacticOverrideKey,
   clearTacticRoleOverrides,
@@ -264,9 +265,9 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
         <div className="space-y-1 min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <Shield className="h-4 w-4 text-emerald-400 shrink-0" />
-            <h2 className="text-sm sm:text-base font-semibold text-white">
+            <SectionHeading level={2} scale="section" className="text-white">
               Last Match &amp; Active Save Tactic: {blueprint.tacticName}
-            </h2>
+            </SectionHeading>
             <span className={`font-mono text-xs font-bold tabular-nums ${effTone}`}>
               {blueprint.tacticalEffectivenessScore}/100 Effectiveness
             </span>
