@@ -81,16 +81,16 @@ export function buildPlayerCardModel({
 
   const keyGrid: PlayerCardKeyTile[] = isGoalkeeper
     ? [
-        { label: 'Reflexes', value: readValidAttribute(a.reflexes) ?? 10 },
-        { label: 'Handling', value: readValidAttribute(a.handling) ?? 10 },
-        { label: 'Command Area', value: readValidAttribute(a.commandOfArea) ?? 10 },
-        { label: 'Aerial Reach', value: readValidAttribute(a.aerialReach) ?? 10 },
-        { label: 'One on Ones', value: readValidAttribute(a.oneOnOnes) ?? 10 },
-        { label: 'Kicking', value: readValidAttribute(a.kicking) ?? 10 },
+        { label: 'Reflexes', value: readValidAttribute(a.reflexes) },
+        { label: 'Handling', value: readValidAttribute(a.handling) },
+        { label: 'Command Area', value: readValidAttribute(a.commandOfArea) },
+        { label: 'Aerial Reach', value: readValidAttribute(a.aerialReach) },
+        { label: 'One on Ones', value: readValidAttribute(a.oneOnOnes) },
+        { label: 'Kicking', value: readValidAttribute(a.kicking) },
         { label: 'Decisions', value: readValidAttribute(a.decisions) },
-        { label: 'Positioning', value: readValidAttribute(a.positioning) ?? 10 },
+        { label: 'Positioning', value: readValidAttribute(a.positioning) },
         { label: 'Determination', value: readValidAttribute(a.determination) },
-        { label: 'Agility', value: readValidAttribute(a.agility) ?? 10 },
+        { label: 'Agility', value: readValidAttribute(a.agility) },
         { label: 'Pace', value: readValidAttribute(a.pace) },
         { label: 'Passing', value: readValidAttribute(a.passing) },
       ]
@@ -109,11 +109,14 @@ export function buildPlayerCardModel({
         { label: 'Off The Ball', value: readValidAttribute(a.offTheBall) },
       ];
 
+  const preferredFoot = typeof player.preferredFoot === 'string' ? player.preferredFoot.trim() : '';
+  const footLabel = preferredFoot ? `${preferredFoot} Foot` : `Foot ${MISSING_VALUE}`;
+
   return {
     title: 'FM27 COMMAND HUB · DUAL-PHASE PLAYER CARD',
     name: player.name,
     starLine: `${formatStarRating(player.ability)} / ${formatStarRating(player.potential)} Pot  ·  ${player.position}`,
-    metaLine: `Age ${formatAge(player.age)} · ${formatNation(player.nation)} · ${player.preferredFoot || 'Right'} Foot · ${player.personality} · ${formatWeeklyWage(player.wagePw, currencySymbol)} (exp ${formatContractExpiry(player.expires)})`,
+    metaLine: `Age ${formatAge(player.age)} · ${formatNation(player.nation)} · ${footLabel} · ${player.personality} · ${formatWeeklyWage(player.wagePw, currencySymbol)} (exp ${formatContractExpiry(player.expires)})`,
     ipLine: `IN POSSESSION (IP): ${effectiveIpRole || player.ipRole} (${ipFitScore !== null ? `${ipFitScore}% Fit` : 'Unrated'})`,
     oopLine: `OUT OF POSSESSION (OOP): ${effectiveOopRole || player.oopRole} (${oopFitScore !== null ? `${oopFitScore}% Fit` : 'Unrated'})`,
     engineSummary: `Physical ${analysis.physical.score !== null ? `${analysis.physical.score}/100` : '--'} (${analysis.physical.tier}) · Speed ${analysis.physical.speedIndex !== null ? `${analysis.physical.speedIndex}/100` : '--'} · Aerial ${analysis.physical.aerialIndex !== null ? `${analysis.physical.aerialIndex}/100` : '--'} · Durability: ${analysis.physical.durability.tier}`,

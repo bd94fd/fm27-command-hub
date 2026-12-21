@@ -4,6 +4,7 @@ import {
   PLAYER_CARD_HEIGHT,
   PLAYER_CARD_WIDTH,
   buildPlayerCardModel,
+  drawPlayerCard,
   exportPlayerCardPng,
   slugifyPlayerName,
 } from './playerCardExport.ts';
@@ -118,16 +119,121 @@ test('goalkeepers get keeper attributes, outfield players get outfield ones', ()
   assert.ok(!outfield.keyGrid.some((t) => t.label === 'Reflexes'));
 });
 
-test('missing keeper attributes fall back to 10 rather than blank', () => {
+test('missing or invalid keeper attributes stay null rather than fabricating 10', () => {
   const model = buildPlayerCardModel({
-    player: basePlayer({ attributes: { pace: 9 } as PlayerRecord['attributes'] }),
+    player: basePlayer({
+      attributes: {
+        reflexes: undefined,
+        handling: null,
+        commandOfArea: 0,
+        aerialReach: Number.NaN,
+        oneOnOnes: -3,
+        kicking: Number.POSITIVE_INFINITY,
+        positioning: 14,
+        agility: undefined,
+        pace: 9,
+      } as unknown as PlayerRecord['attributes'],
+    }),
     analysis,
     effectiveIpRole: 'Goalkeeper',
     effectiveOopRole: 'Goalkeeper',
     isGoalkeeper: true,
     scoutBadges: [],
   });
-  assert.equal(model.keyGrid[0].value, 10);
+
+  const byLabel = new Map(model.keyGrid.map((tile) => [tile.label, tile.value]));
+  assert.equal(byLabel.get('Reflexes'), null);
+  assert.equal(byLabel.get('Handling'), null);
+  assert.equal(byLabel.get('Command Area'), null);
+  assert.equal(byLabel.get('Aerial Reach'), null);
+  assert.equal(byLabel.get('One on Ones'), null);
+  assert.equal(byLabel.get('Kicking'), null);
+  assert.equal(byLabel.get('Decisions'), null);
+  assert.equal(byLabel.get('Positioning'), 14);
+  assert.equal(byLabel.get('Determination'), null);
+  assert.equal(byLabel.get('Agility'), null);
+  assert.equal(byLabel.get('Pace'), 9);
+  assert.equal(byLabel.get('Passing'), null);
+});
+
+test('metaLine renders Foot -- when preferredFoot is missing or blank, and preserves trimmed values', () => {
+  const missingFoot = buildPlayerCardModel({
+    player: basePlayer({ preferredFoot: undefined as unknown as PlayerRecord['preferredFoot'] }),
+    analysis,
+    effectiveIpRole: 'Goalkeeper',
+    effectiveOopRole: 'Goalkeeper',
+    isGoalkeeper: true,
+    scoutBadges: [],
+  });
+  assert.ok(missingFoot.metaLine.includes('· Foot -- ·'));
+  assert.ok(!missingFoot.metaLine.includes('Right Foot'));
+
+  const blankFoot = buildPlayerCardModel({
+    player: basePlayer({ preferredFoot: '   ' as unknown as PlayerRecord['preferredFoot'] }),
+    analysis,
+    effectiveIpRole: 'Goalkeeper',
+    effectiveOopRole: 'Goalkeeper',
+    isGoalkeeper: true,
+    scoutBadges: [],
+  });
+  assert.ok(blankFoot.metaLine.includes('· Foot -- ·'));
+
+  const leftFoot = buildPlayerCardModel({
+    player: basePlayer({ preferredFoot: '  Left  ' as unknown as PlayerRecord['preferredFoot'] }),
+    analysis,
+    effectiveIpRole: 'Goalkeeper',
+    effectiveOopRole: 'Goalkeeper',
+    isGoalkeeper: true,
+    scoutBadges: [],
+  });
+  assert.ok(leftFoot.metaLine.includes('· Left Foot ·'));
+});
+
+test('drawPlayerCard draws -- in muted slate #64748b for null keeper attributes', () => {
+  const fillTexts: Array<{ text: string; fillStyle: unknown }> = [];
+  let currentFillStyle: unknown = null;
+  const ctx = new Proxy(
+    {},
+    {
+      get(_t, prop: string) {
+        if (prop === 'createLinearGradient') {
+          return () => ({ addColorStop: () => undefined });
+        }
+        if (prop === 'fillText') {
+          return (text: string) => {
+            fillTexts.push({ text, fillStyle: currentFillStyle });
+          };
+        }
+        return () => undefined;
+      },
+      set(_t, prop: string, value: unknown) {
+        if (prop === 'fillStyle') {
+          currentFillStyle = value;
+        }
+        return true;
+      },
+    },
+  ) as unknown as CanvasRenderingContext2D;
+
+  const model = buildPlayerCardModel({
+    player: basePlayer({
+      preferredFoot: '' as unknown as PlayerRecord['preferredFoot'],
+      attributes: { pace: 9 } as PlayerRecord['attributes'],
+    }),
+    analysis,
+    effectiveIpRole: 'Goalkeeper',
+    effectiveOopRole: 'Goalkeeper',
+    isGoalkeeper: true,
+    scoutBadges: [],
+  });
+
+  drawPlayerCard(ctx, model);
+
+  const missingDraws = fillTexts.filter((entry) => entry.text === '--');
+  assert.equal(missingDraws.length, 11);
+  assert.ok(missingDraws.every((entry) => entry.fillStyle === '#64748b'));
+  assert.ok(!fillTexts.some((entry) => entry.text === '10'));
+  assert.ok(fillTexts.some((entry) => entry.text.includes('· Foot -- ·')));
 });
 
 test('the engine summary and role lines carry the numbers a manager reads', () => {

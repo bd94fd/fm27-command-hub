@@ -808,3 +808,103 @@ test('R590: useCampaignState restoreSnapshot, restoreBackup, clearCampaign, and 
     harness.unmount();
   }
 });
+
+test('R643: setApplyToAnalystOnly skips undo on clean exit, emits idempotent undo on dirty exit, and blocks stale club/save undo', () => {
+  const feedbackEvents: FeedbackMessage[] = [];
+  const unsubscribeFeedback = subscribeFeedback((msg) => {
+    feedbackEvents.push(msg);
+  });
+
+  const harness = createHookHarness(() => useCampaignState());
+  try {
+    const initial = harness.render();
+    initial.setClubName('KVV Zelzate');
+    const seeded = harness.render();
+    assert.equal(seeded.campaign.activeShape, '4-3-3 DM Wide');
+
+    // 1. Clean exit (0 unsaved edits) emits no undo toast
+    seeded.setApplyToAnalystOnly(true);
+    const cleanOn = harness.render();
+    assert.equal(cleanOn.campaign.applyToAnalystOnly, true);
+    assert.equal(cleanOn.sandboxDraftChangeCount, 0);
+
+    feedbackEvents.length = 0;
+    cleanOn.setApplyToAnalystOnly(false);
+    const cleanOff = harness.render();
+    assert.equal(cleanOff.campaign.applyToAnalystOnly, false);
+    assert.equal(
+      feedbackEvents.some((m) => m.action?.label === 'Undo'),
+      false,
+      'clean sandbox exit with zero edits must not emit an undo toast',
+    );
+
+    // 2. Dirty exit emits feedback.undo and restores sandbox mode + draft idempotently
+    cleanOff.setApplyToAnalystOnly(true);
+    const dirtyOn = harness.render();
+    dirtyOn.setActiveShape('4-2-3-1 DM AM Wide');
+    const edited = harness.render();
+    assert.equal(edited.sandboxDraftChangeCount, 1);
+    assert.equal(edited.campaign.activeShape, '4-2-3-1 DM AM Wide');
+
+    feedbackEvents.length = 0;
+    edited.setApplyToAnalystOnly(false);
+    const dirtyOff = harness.render();
+    assert.equal(dirtyOff.campaign.applyToAnalystOnly, false);
+    assert.equal(dirtyOff.sandboxDraftChangeCount, 0);
+    assert.equal(dirtyOff.campaign.activeShape, '4-3-3 DM Wide');
+
+    const exitUndo = [...feedbackEvents].reverse().find((m) => m.action?.label === 'Undo');
+    assert.ok(exitUndo?.action, 'dirty sandbox exit must emit a feedback.undo toast');
+
+    exitUndo.action.run();
+    exitUndo.action.run();
+    const restored = harness.render();
+    assert.equal(restored.campaign.applyToAnalystOnly, true);
+    assert.equal(restored.sandboxDraftChangeCount, 1);
+    assert.equal(restored.campaign.activeShape, '4-2-3-1 DM AM Wide');
+
+    // 3. Stale club guard: switching club before clicking Undo blocks restoration
+    feedbackEvents.length = 0;
+    restored.setApplyToAnalystOnly(false);
+    const exitedBeforeClubSwitch = harness.render();
+    const clubStaleUndo = [...feedbackEvents].reverse().find((m) => m.action?.label === 'Undo');
+    assert.ok(clubStaleUndo?.action);
+
+    exitedBeforeClubSwitch.setClubName('Club Brugge');
+    const afterClubSwitch = harness.render();
+    assert.equal(afterClubSwitch.campaign.clubName, 'Club Brugge');
+
+    clubStaleUndo.action.run();
+    const afterStaleClubUndo = harness.render();
+    assert.equal(afterStaleClubUndo.campaign.applyToAnalystOnly, false);
+    assert.equal(afterStaleClubUndo.sandboxDraftChangeCount, 0);
+    assert.equal(afterStaleClubUndo.campaign.activeShape, '4-3-3 DM Wide');
+
+    // 4. Stale save guard: loading a different hydrated save before clicking Undo blocks restoration
+    afterStaleClubUndo.setApplyToAnalystOnly(true);
+    const beforeSaveEdit = harness.render();
+    beforeSaveEdit.setActiveShape('4-2-3-1 DM AM Wide');
+    const editedBeforeSave = harness.render();
+    assert.equal(editedBeforeSave.sandboxDraftChangeCount, 1);
+
+    feedbackEvents.length = 0;
+    editedBeforeSave.setApplyToAnalystOnly(false);
+    const exitedBeforeSaveLoad = harness.render();
+    const saveStaleUndo = [...feedbackEvents].reverse().find((m) => m.action?.label === 'Undo');
+    assert.ok(saveStaleUndo?.action);
+
+    const newSave = { saveDateLabel: '12/10/2027' } as unknown as HydratedSaveState;
+    exitedBeforeSaveLoad.setHydratedFmSave(newSave);
+    const afterSaveLoad = harness.render();
+    assert.equal(afterSaveLoad.campaign.hydratedFmSave, newSave);
+
+    saveStaleUndo.action.run();
+    const afterStaleSaveUndo = harness.render();
+    assert.equal(afterStaleSaveUndo.campaign.applyToAnalystOnly, false);
+    assert.equal(afterStaleSaveUndo.sandboxDraftChangeCount, 0);
+    assert.equal(afterStaleSaveUndo.campaign.activeShape, '4-3-3 DM Wide');
+  } finally {
+    unsubscribeFeedback();
+    harness.unmount();
+  }
+});
