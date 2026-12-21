@@ -746,7 +746,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
           <p className="text-xs text-slate-600 dark:text-slate-300">{plan.headline}</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full desktop-shell:shrink-0">
           {onOpenKnowledgeBase && (
             <button
               type="button"
@@ -868,7 +868,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
             You have unsaved mentoring edits. Save your plan or discard changes before leaving edit
             mode.
           </span>
-          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full desktop-shell:shrink-0">
             <PrimaryButton size="sm" onClick={handleSaveAndExit}>
               <Save className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Save &amp; exit</span>
@@ -1102,7 +1102,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                                 </StatusBadge>
                               )}
                             </div>
-                            <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full desktop-shell:shrink-0">
                               <label className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex cursor-pointer items-center gap-1.5 type-meta font-medium text-slate-700 dark:text-slate-300">
                                 <input
                                   type="checkbox"
@@ -1171,15 +1171,15 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                                         {formatMemberLabel(m)}
                                       </span>
                                       {isEditing ? (
-                                        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                                        <div className="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full w-full sm:w-auto desktop-shell:shrink-0">
                                           <button
                                             type="button"
                                             aria-label={`${sec.toggleLabel}: ${m.name}`}
                                             onClick={() => handleToggleMemberRole(g.id, m.playerId)}
-                                            className={`min-h-[44px] desktop-shell:min-h-[36px] shrink-0 inline-flex items-center gap-1 rounded-md border bg-white dark:bg-slate-900 px-3 py-1 type-meta font-medium text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer ${sec.selectCls}`}
+                                            className={`min-h-[44px] desktop-shell:min-h-[36px] min-w-0 max-w-full desktop-shell:shrink-0 inline-flex items-center gap-1 rounded-md border bg-white dark:bg-slate-900 px-3 py-1 type-meta font-medium text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer ${sec.selectCls}`}
                                           >
                                             <ArrowLeftRight
-                                              className="w-3.5 h-3.5"
+                                              className="w-3.5 h-3.5 shrink-0"
                                               aria-hidden="true"
                                             />
                                             <span>{sec.toggleLabel}</span>
@@ -1190,7 +1190,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                                             onChange={(e) =>
                                               handleReassignPlayer(m.playerId, e.target.value)
                                             }
-                                            className={`min-h-[44px] desktop-shell:min-h-[36px] shrink-0 rounded-md border bg-white dark:bg-slate-900 px-2 py-1 type-meta font-medium text-slate-900 ${sec.selectCls}`}
+                                            className={`min-h-[44px] desktop-shell:min-h-[36px] min-w-0 max-w-full desktop-shell:shrink-0 rounded-md border bg-white dark:bg-slate-900 px-2 py-1 type-meta font-medium text-slate-900 ${sec.selectCls}`}
                                           >
                                             {resolvedGroups.map((opt, optIdx) => (
                                               <option key={opt.id} value={opt.id}>

@@ -114,7 +114,7 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
     plannedCount > 0 ? (
       confirmClear ? (
         <div
-          className="flex flex-wrap items-center gap-1.5 shrink-0"
+          className="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full desktop-shell:shrink-0"
           role="group"
           aria-label="Confirm clearing contract plan"
         >
@@ -127,14 +127,14 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
               onClearAll();
               setConfirmClear(false);
             }}
-            className="min-h-11 desktop-shell:min-h-8 shrink-0 rounded-lg border border-rose-500/50 bg-rose-500/20 px-3 md:px-2 text-xs font-semibold text-rose-200 hover:bg-rose-500/30 cursor-pointer"
+            className="min-h-11 desktop-shell:min-h-8 max-w-full desktop-shell:shrink-0 rounded-lg border border-rose-500/50 bg-rose-500/20 px-3 md:px-2 text-xs font-semibold text-rose-200 hover:bg-rose-500/30 cursor-pointer"
           >
             Confirm clear
           </button>
           <button
             type="button"
             onClick={() => setConfirmClear(false)}
-            className="min-h-11 desktop-shell:min-h-8 shrink-0 rounded-lg border border-slate-700 px-3 md:px-2 text-xs font-semibold text-slate-300 hover:bg-slate-800 cursor-pointer"
+            className="min-h-11 desktop-shell:min-h-8 max-w-full desktop-shell:shrink-0 rounded-lg border border-slate-700 px-3 md:px-2 text-xs font-semibold text-slate-300 hover:bg-slate-800 cursor-pointer"
           >
             Cancel
           </button>

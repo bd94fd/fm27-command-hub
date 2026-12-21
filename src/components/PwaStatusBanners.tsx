@@ -15,8 +15,10 @@ import { formatCheckpointStageLabel } from '../utils/checkpointStageLabel';
 import { StatusBanner } from './StatusBanner';
 import { ActionButton, PrimaryButton } from './ui/PrimaryButton';
 
+const AMBER_PRIMARY_BTN_CLS =
+  'shadow-sm whitespace-normal text-center max-w-full min-w-0 break-words';
 const AMBER_SECONDARY_BTN_CLS =
-  'px-3 py-1.5 min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-amber-600/40 dark:border-amber-400/40 bg-white/80 dark:bg-slate-900/70 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-amber-950 dark:text-amber-100 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap';
+  'px-3 py-1.5 min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-amber-600/40 dark:border-amber-400/40 bg-white/80 dark:bg-slate-900/70 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-amber-950 dark:text-amber-100 text-xs font-semibold transition-colors cursor-pointer whitespace-normal text-center max-w-full min-w-0 break-words';
 const ICON_DISMISS_BTN_CLS =
   'p-1.5 min-w-[44px] min-h-[44px] desktop-shell:min-w-[36px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg transition-colors cursor-pointer';
 
@@ -29,11 +31,11 @@ const AmberWarningBanner: React.FC<{
   <div data-testid={testId}>
     <StatusBanner
       severity="warning"
-      className="w-full rounded-xl border border-amber-500/40 bg-amber-50 dark:bg-amber-950/60 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm dark:shadow-lg dark:shadow-amber-950/20"
-      bodyClassName="flex items-start sm:items-center gap-3 min-w-0 flex-1"
-      actionsClassName="flex flex-wrap items-center gap-2 self-end sm:self-center shrink-0"
+      className="w-full rounded-xl border border-amber-500/40 bg-amber-50 dark:bg-amber-950/60 px-4 py-3 flex flex-col desktop-shell:flex-row desktop-shell:items-center justify-between gap-3 shadow-sm dark:shadow-lg dark:shadow-amber-950/20"
+      bodyClassName="flex items-start desktop-shell:items-center gap-3 min-w-0 flex-1"
+      actionsClassName="flex flex-wrap items-center gap-2 self-stretch w-full max-w-full min-w-0 desktop-shell:w-auto desktop-shell:self-center desktop-shell:shrink-0"
       icon={
-        <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5 sm:mt-0" />
+        <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5 desktop-shell:mt-0" />
       }
       message={
         <div className="text-xs leading-snug min-w-0">
@@ -146,7 +148,7 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
                       variant="warning"
                       size="sm"
                       onClick={onRestorePartialRecovery}
-                      className="shadow-sm whitespace-nowrap"
+                      className={AMBER_PRIMARY_BTN_CLS}
                     >
                       {recoveryPreview.previousClubName
                         ? `Restore ${recoveryPreview.previousClubName}`
@@ -197,7 +199,7 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
                       variant="warning"
                       size="sm"
                       onClick={onLoadLatestTabState}
-                      className="shadow-sm whitespace-nowrap"
+                      className={AMBER_PRIMARY_BTN_CLS}
                     >
                       Load Latest
                     </ActionButton>

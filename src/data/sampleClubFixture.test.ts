@@ -228,6 +228,14 @@ test('R306: EmptyStatePanel and ClubBaselineStrip render Try Sample Club and Dem
   assert.match(mobileBannerHtml, /Demo Mode · Sample Club/);
   assert.match(mobileBannerHtml, /Import Your Save/);
   assert.match(mobileBannerHtml, /Exit Demo/);
+  assert.match(mobileBannerHtml, /flex flex-wrap items-center gap-1\.5 min-w-0 max-w-full/);
+  assert.doesNotMatch(mobileBannerHtml, /gap-1\.5 shrink-0/);
+  assert.doesNotMatch(mobileBannerHtml, /\bwhitespace-nowrap\b/);
+  assert.match(
+    mobileBannerHtml,
+    /min-h-\[44px\] max-w-full[\s\S]*?text-center[\s\S]*?Import Your Save/,
+  );
+  assert.match(mobileBannerHtml, /min-h-\[44px\] max-w-full[\s\S]*?text-center[\s\S]*?Exit Demo/);
 
   const standaloneDesktopBannerHtml = renderToStaticMarkup(
     React.createElement(DemoModeBanner, {
@@ -235,6 +243,9 @@ test('R306: EmptyStatePanel and ClubBaselineStrip render Try Sample Club and Dem
     }),
   );
   assert.match(standaloneDesktopBannerHtml, /data-demo-mode-banner="desktop"/);
+  assert.match(standaloneDesktopBannerHtml, /flex flex-wrap items-center gap-2 min-w-0 max-w-full/);
+  assert.doesNotMatch(standaloneDesktopBannerHtml, /gap-2 shrink-0/);
+  assert.doesNotMatch(standaloneDesktopBannerHtml, /\bwhitespace-nowrap\b/);
   assert.doesNotMatch(standaloneDesktopBannerHtml, /Import Your Save/);
   assert.doesNotMatch(standaloneDesktopBannerHtml, /Exit Demo/);
 });

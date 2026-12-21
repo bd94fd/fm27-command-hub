@@ -288,7 +288,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
                 </span>
               )}
             </div>
-            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+            <div className="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full">
               {onUpdateMatch && (
                 <DisclosureButton
                   expanded={isEditing}
@@ -318,7 +318,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
                 expanded={isDebriefOpen}
                 controlsId={debrief ? debriefPanelId : undefined}
                 onClick={onToggleDebrief}
-                className={`min-h-[44px] inline-flex items-center justify-center gap-1 rounded-lg border px-3 py-1 type-meta font-semibold transition cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`min-h-[44px] inline-flex items-center justify-center gap-1 rounded-lg border px-3 py-1 type-meta font-semibold transition cursor-pointer whitespace-nowrap max-w-full ${
                   isDebriefOpen
                     ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
                     : 'bg-slate-100 dark:bg-slate-900/70 text-slate-800 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:border-emerald-500/40'

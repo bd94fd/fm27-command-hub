@@ -186,7 +186,7 @@ export const PersonalPlaybookManager: React.FC = () => {
             </SectionHeading>
             <p className="text-xs text-slate-300 leading-relaxed">{activePlaybook.subtitle}</p>
           </div>
-          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full desktop-shell:shrink-0">
             <button
               type="button"
               onClick={() => handleStartFromTemplate(activePlaybook)}

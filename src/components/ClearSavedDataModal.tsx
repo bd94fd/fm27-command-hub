@@ -4,7 +4,7 @@
  */
 
 import React, { useRef } from 'react';
-import { AlertTriangle, Download, Loader2, ShieldCheck, Trash2 } from 'lucide-react';
+import { AlertTriangle, Download, Loader2, ShieldCheck, Trash2, X } from 'lucide-react';
 import { useModalDialog } from '../hooks/useModalDialog';
 import { trapTabKey } from '../utils/focusTrap';
 import { SectionHeading } from './ui/SectionHeading';
@@ -102,25 +102,36 @@ export const ClearSavedDataModal: React.FC<ClearSavedDataModalProps> = ({
         aria-describedby="clear-saved-data-dialog-description"
         tabIndex={-1}
         onKeyDown={handleKeyDown}
-        className="flex w-full max-w-lg max-h-full flex-col overflow-y-auto overscroll-contain rounded-2xl border border-slate-800 bg-slate-950 shadow-2xl shadow-black/70 focus:outline-none"
+        className="flex w-full max-w-lg max-h-[90dvh] flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-950 shadow-2xl shadow-black/70 focus:outline-none"
       >
-        <div className="shrink-0 border-b border-slate-800 px-4 py-4 sm:px-6 sm:py-5">
-          <SectionHeading
-            level={2}
-            scale="section"
-            id="clear-saved-data-dialog-title"
-            className="text-white"
+        <div className="shrink-0 flex items-start justify-between gap-3 border-b border-slate-800 px-4 py-4 sm:px-6 sm:py-5">
+          <div className="min-w-0 flex-1">
+            <SectionHeading
+              level={2}
+              scale="section"
+              id="clear-saved-data-dialog-title"
+              className="text-white"
+            >
+              Clear saved data?
+            </SectionHeading>
+            <p id="clear-saved-data-dialog-description" className="mt-1 text-sm text-slate-400">
+              This removes all locally stored Command Hub data for{' '}
+              <span className="font-medium text-slate-200">{displayClubName}</span> and returns the
+              app to a clean start.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={isClearing}
+            aria-label="Close clear saved data dialog"
+            className="min-w-[44px] min-h-[44px] desktop-shell:min-w-[36px] desktop-shell:min-h-[36px] shrink-0 inline-flex items-center justify-center rounded-lg border border-slate-800 bg-slate-900/70 text-slate-300 hover:bg-slate-800 hover:text-white transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
           >
-            Clear saved data?
-          </SectionHeading>
-          <p id="clear-saved-data-dialog-description" className="mt-1 text-sm text-slate-400">
-            This removes all locally stored Command Hub data for{' '}
-            <span className="font-medium text-slate-200">{displayClubName}</span> and returns the
-            app to a clean start.
-          </p>
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
         </div>
 
-        <div className="space-y-4 px-4 py-4 sm:px-6 sm:py-5">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-4 px-4 py-4 sm:px-6 sm:py-5">
           <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
