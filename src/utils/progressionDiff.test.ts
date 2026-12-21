@@ -1371,3 +1371,167 @@ test('R614: buildPlayerProgressionSeries and selectLatestShortlistWatchlistDiff 
     originalDates,
   );
 });
+
+test('R658: computeShortlistWatchlistDiff rejects unset valuations, suppresses unset status flips, preserves legacy undefined state, and rejects reversed snapshots', () => {
+  const baseSnap = buildProgressionSnapshot(
+    '2027-07-01',
+    'KVV Zelzate',
+    [makePlayer(9501, 'Squad Mid', 24)],
+    '2027-07-01T10:00:00Z',
+    [
+      {
+        uid: 9601,
+        name: 'Ok To Unset',
+        nationality: 'Belgium',
+        primaryPosition: 'CM',
+        age: 22,
+        currentClub: 'Club A',
+        currentWagePw: 5_000,
+        transferValue: 10_000_000,
+        transferValueState: 'ok',
+        isFreeAgent: false,
+        contractExpiryMonths: 24,
+        expires: '30/06/2029',
+        demandedWageEur: 0,
+        attributes: {},
+      },
+      {
+        uid: 9602,
+        name: 'Capped To Unset',
+        nationality: 'Belgium',
+        primaryPosition: 'ST',
+        age: 22,
+        currentClub: 'Club B',
+        currentWagePw: 5_000,
+        transferValue: 2_147_483_647,
+        transferValueState: 'capped',
+        isFreeAgent: false,
+        contractExpiryMonths: 24,
+        expires: '30/06/2029',
+        demandedWageEur: 0,
+        attributes: {},
+      },
+      {
+        uid: 9603,
+        name: 'Unset To Capped',
+        nationality: 'Belgium',
+        primaryPosition: 'DC',
+        age: 22,
+        currentClub: 'Club C',
+        currentWagePw: 5_000,
+        transferValue: 0,
+        transferValueState: 'unset',
+        isFreeAgent: false,
+        contractExpiryMonths: 24,
+        expires: '30/06/2029',
+        demandedWageEur: 0,
+        attributes: {},
+      },
+      {
+        uid: 9604,
+        name: 'Legacy Undefined State',
+        nationality: 'Belgium',
+        primaryPosition: 'MC',
+        age: 22,
+        currentClub: 'Club D',
+        currentWagePw: 5_000,
+        transferValue: 4_000_000,
+        isFreeAgent: false,
+        contractExpiryMonths: 24,
+        expires: '30/06/2029',
+        demandedWageEur: 0,
+        attributes: {},
+      },
+    ],
+  );
+
+  const latestSnap = buildProgressionSnapshot(
+    '2027-08-01',
+    'KVV Zelzate',
+    [makePlayer(9501, 'Squad Mid', 24)],
+    '2027-08-01T10:00:00Z',
+    [
+      {
+        uid: 9601,
+        name: 'Ok To Unset',
+        nationality: 'Belgium',
+        primaryPosition: 'CM',
+        age: 22,
+        currentClub: 'Club A',
+        currentWagePw: 5_000,
+        transferValue: 0,
+        transferValueState: 'unset',
+        isFreeAgent: false,
+        contractExpiryMonths: 23,
+        expires: '30/06/2029',
+        demandedWageEur: 0,
+        attributes: {},
+      },
+      {
+        uid: 9602,
+        name: 'Capped To Unset',
+        nationality: 'Belgium',
+        primaryPosition: 'ST',
+        age: 22,
+        currentClub: 'Club B',
+        currentWagePw: 5_000,
+        transferValue: 0,
+        transferValueState: 'unset',
+        isFreeAgent: false,
+        contractExpiryMonths: 23,
+        expires: '30/06/2029',
+        demandedWageEur: 0,
+        attributes: {},
+      },
+      {
+        uid: 9603,
+        name: 'Unset To Capped',
+        nationality: 'Belgium',
+        primaryPosition: 'DC',
+        age: 22,
+        currentClub: 'Club C',
+        currentWagePw: 5_000,
+        transferValue: 2_147_483_647,
+        transferValueState: 'capped',
+        isFreeAgent: false,
+        contractExpiryMonths: 23,
+        expires: '30/06/2029',
+        demandedWageEur: 0,
+        attributes: {},
+      },
+      {
+        uid: 9604,
+        name: 'Legacy Undefined State',
+        nationality: 'Belgium',
+        primaryPosition: 'MC',
+        age: 22,
+        currentClub: 'Club D',
+        currentWagePw: 5_000,
+        transferValue: 2_500_000,
+        isFreeAgent: false,
+        contractExpiryMonths: 23,
+        expires: '30/06/2029',
+        demandedWageEur: 0,
+        attributes: {},
+      },
+    ],
+  );
+
+  // Strip transferValueState on legacy target to simulate legacy snapshot records
+  delete baseSnap.shortlistTargets![9604]!.transferValueState;
+  delete latestSnap.shortlistTargets![9604]!.transferValueState;
+
+  const forward = computeShortlistWatchlistDiff(baseSnap, latestSnap, '£');
+  assert.equal(forward.changesByUid[9601], undefined);
+  assert.equal(forward.changesByUid[9602], undefined);
+  assert.equal(forward.changesByUid[9603], undefined);
+  assert.deepEqual(
+    forward.changesByUid[9604]?.badges.map((b) => b.kind),
+    ['price_drop'],
+  );
+
+  // Reversed snapshots must return an empty diff report
+  const reversed = computeShortlistWatchlistDiff(latestSnap, baseSnap, '£');
+  assert.equal(reversed.changes.length, 0);
+  assert.deepEqual(reversed.changesByUid, {});
+});

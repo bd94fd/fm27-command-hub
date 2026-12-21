@@ -329,7 +329,7 @@ export function evaluateTargetEligibility(
   const effectiveAge = exactAge ?? fallbackAge;
 
   const isMinor = effectiveAge !== null && effectiveAge < ADULT_AGE;
-  const isForeignMinor = isMinor && !isDomestic;
+  const isForeignMinor = isMinor && nationalities.length > 0 && !isDomestic;
   const mayMoveAsEuMinor =
     isForeignMinor &&
     effectiveAge !== null &&
@@ -360,15 +360,14 @@ export function evaluateTargetEligibility(
       : null;
 
   let dualPassportNote: string | null = null;
-  if (mayMoveAsEuMinor && hasDualNationality && secondNat && isEuEeaNation(secondNat)) {
-    dualPassportNote = `Eligible via ${secondNat} dual passport (16+ EU rule)`;
-  } else if (
+  if (
+    mayMoveAsEuMinor &&
     hasDualNationality &&
     secondNat &&
     !isEuEeaNation(target.nationality) &&
     isEuEeaNation(secondNat)
   ) {
-    dualPassportNote = `EU/EEA dual passport (${secondNat})`;
+    dualPassportNote = `Eligible via ${secondNat} dual passport (16+ EU rule)`;
   } else if (
     hasDualNationality &&
     secondNat &&
@@ -376,6 +375,13 @@ export function evaluateTargetEligibility(
     isWorkPermitFreeForClub(secondNat, managedClubCountry)
   ) {
     dualPassportNote = `Work-permit free via ${secondNat} dual passport`;
+  } else if (
+    hasDualNationality &&
+    secondNat &&
+    !isEuEeaNation(target.nationality) &&
+    isEuEeaNation(secondNat)
+  ) {
+    dualPassportNote = `EU/EEA dual passport (${secondNat})`;
   }
 
   return {

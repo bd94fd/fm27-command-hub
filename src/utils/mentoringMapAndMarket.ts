@@ -13,6 +13,8 @@ import { readValidAttribute } from './attributeValidity';
 import {
   buildMentoringOptimizationPlan,
   classifyTacticalUnit,
+  hasIncompatibleGoalkeeperMix,
+  isEligibleMentee,
   scoreVisiblePersonality,
   type DecodedMentoringGroup,
   type MentoringOptimizationPlan,
@@ -21,6 +23,7 @@ import {
   type PersonalityTier,
   type RecommendedMentoringGroup,
 } from './mentoringOptimizer';
+import { readValidTransferValue } from './valuationGuards';
 
 export type DressingRoomInfluenceTier =
   'Team Leader' | 'Highly Influential' | 'Influential' | 'Other';
@@ -259,8 +262,8 @@ export function buildSquadInfluenceMapData(
       personality: assessment.label,
       personalityTier: assessment.tier,
       personalityScore: assessment.score,
-      determination: readValidAttribute(player.attributes.determination),
-      leadership: readValidAttribute(player.attributes.leadership),
+      determination: readValidAttribute(player.attributes?.determination),
+      leadership: readValidAttribute(player.attributes?.leadership),
       ability: player.ability,
       influence,
       influenceTier: classifyInfluenceTier(influence),
@@ -347,7 +350,7 @@ export interface MentorMarketSigningCandidate {
   age: number;
   currentClub: string;
   isFreeAgent: boolean;
-  effectiveFee: number;
+  effectiveFee: number | null;
   effectiveWageWeekly: number;
   personality: string;
   personalityTier: PersonalityTier;
@@ -370,19 +373,17 @@ export interface MentorMarketSearchResult {
   durationMs: number;
 }
 
-function resolveTargetEffectiveFee(target: RecruitmentTarget): number {
+function resolveTargetEffectiveFee(target: RecruitmentTarget): number | null {
   if (target.isFreeAgent) return 0;
-  if (
-    target.transferValueState === 'zero' ||
-    target.transferValue === 0 ||
-    target.transferValue === null ||
-    target.transferValue === undefined
-  ) {
-    return 0;
-  }
-  return Number.isFinite(target.transferValue) && target.transferValue > 0
-    ? target.transferValue
-    : 0;
+  if (target.transferValueState === 'zero') return 0;
+  return readValidTransferValue(target);
+}
+
+function compareEffectiveFees(a: number | null, b: number | null): number {
+  if (a === b) return 0;
+  if (a === null) return 1;
+  if (b === null) return -1;
+  return a - b;
 }
 
 function resolveTargetEffectiveWage(target: RecruitmentTarget): number {
@@ -417,9 +418,11 @@ function scoreRecommendedGroupForMarket(group: RecommendedMentoringGroup): numbe
   }
   menteePriority /= group.mentees.length;
 
-  const units = new Set(
-    [...group.mentors, ...group.mentees].map((m) => classifyTacticalUnit(m.position)),
+  const memberUnits = [...group.mentors, ...group.mentees].map((m) =>
+    classifyTacticalUnit(m.position),
   );
+  if (hasIncompatibleGoalkeeperMix(memberUnits)) return 0;
+  const units = new Set(memberUnits);
   const unitCohesion = units.size === 1 ? 24 : units.size === 2 ? 8 : 0;
 
   let detBonus = 0;
@@ -452,7 +455,7 @@ function buildSyntheticMentorPlayer(
   target: RecruitmentTarget,
   candidateId: string,
   effectiveWageWeekly: number,
-  effectiveFee: number,
+  effectiveFee: number | null,
 ): PlayerRecord {
   const det = readValidAttribute(target.attributes?.determination);
   const ldr = readValidAttribute(target.attributes?.leadership);
@@ -476,7 +479,7 @@ function buildSyntheticMentorPlayer(
     hdrPct: 0,
     intPer90: 0,
     tckPct: 0,
-    personality: (target.personality || '').trim() || 'Balanced',
+    personality: (target.personality || '').trim(),
     age: target.age ?? 28,
     ability: 3.5,
     potential: 3.5,
@@ -484,7 +487,7 @@ function buildSyntheticMentorPlayer(
     contractExpiryMonths: target.contractExpiryMonths,
     nation: target.nationality || '',
     wagePw: effectiveWageWeekly,
-    marketValue: effectiveFee,
+    marketValue: effectiveFee ?? 0,
     status: 'Rotation',
     squadUnit: 'First Team',
     attributes: {
@@ -553,12 +556,18 @@ export function findMentorMarketSignings(
     squadNames.add(normalizeName(p.name));
   }
 
+  const firstTeamForSim = players.filter(isFirstTeamPool);
+  const squadMutable = firstTeamForSim.length > 0 ? firstTeamForSim : [...players];
+  const hasEligibleGkMentee = squadMutable.some(
+    (p) => isEligibleMentee(p) && classifyTacticalUnit(p.position) === 'Goalkeepers',
+  );
+
   let missingAttributeCount = 0;
 
   interface PreFilteredCandidate {
     target: RecruitmentTarget;
     age: number;
-    effectiveFee: number;
+    effectiveFee: number | null;
     effectiveWageWeekly: number;
     assessment: PersonalityAssessment;
     determination: number | null;
@@ -581,20 +590,30 @@ export function findMentorMarketSignings(
       continue;
     }
 
+    if (
+      !hasEligibleGkMentee &&
+      classifyTacticalUnit(target.primaryPosition || '') === 'Goalkeepers'
+    ) {
+      continue;
+    }
+
     const age = typeof target.age === 'number' && Number.isFinite(target.age) ? target.age : null;
     if (age === null || age > maxAge) continue;
     const isSeniorEnough = age >= 24 || (age >= 22 && (ldr ?? 0) >= 13);
     if (!isSeniorEnough) continue;
 
     const assessment = scoreVisiblePersonality(target.personality, det);
-    const hasPositivePersonalityOrDet =
-      assessment.tier === 'elite' ||
-      assessment.tier === 'solid' ||
-      (assessment.tier !== 'risk' && det !== null && det >= 14);
+    const hasPositivePersonalityOrDet = assessment.tier === 'elite' || assessment.tier === 'solid';
     if (!hasPositivePersonalityOrDet) continue;
 
     const effectiveFee = resolveTargetEffectiveFee(target);
-    if (maxFee !== null && !target.isFreeAgent && effectiveFee > maxFee) continue;
+    if (
+      maxFee !== null &&
+      !target.isFreeAgent &&
+      (effectiveFee === null || effectiveFee > maxFee)
+    ) {
+      continue;
+    }
 
     const effectiveWageWeekly = resolveTargetEffectiveWage(target);
     if (maxWageWeekly !== null && effectiveWageWeekly > 0 && effectiveWageWeekly > maxWageWeekly) {
@@ -635,15 +654,13 @@ export function findMentorMarketSignings(
   preFiltered.sort(
     (a, b) =>
       b.preScore - a.preScore ||
-      a.effectiveFee - b.effectiveFee ||
+      compareEffectiveFees(a.effectiveFee, b.effectiveFee) ||
       a.effectiveWageWeekly - b.effectiveWageWeekly ||
       a.target.name.localeCompare(b.target.name),
   );
 
   const boundedPool = preFiltered.slice(0, MAX_MARKET_SIMULATION_CANDIDATES);
 
-  const firstTeamForSim = players.filter(isFirstTeamPool);
-  const squadMutable = firstTeamForSim.length > 0 ? firstTeamForSim : [...players];
   const existingMutable = [...existingGroups];
   const planOptions: MentoringPlanOptions | undefined = options.saveDate
     ? { saveDate: options.saveDate }
@@ -724,7 +741,7 @@ export function findMentorMarketSignings(
   simulatedCandidates.sort(
     (a, b) =>
       b.marginalGain - a.marginalGain ||
-      a.effectiveFee - b.effectiveFee ||
+      compareEffectiveFees(a.effectiveFee, b.effectiveFee) ||
       a.effectiveWageWeekly - b.effectiveWageWeekly ||
       b.personalityScore - a.personalityScore ||
       a.name.localeCompare(b.name),
@@ -740,12 +757,12 @@ export function findMentorMarketSignings(
     for (let i = 1; i < topCandidates.length; i += 1) {
       const candidate = topCandidates[i]!;
       if (candidate.marginalGain < minGainForBestValue - 1e-6) continue;
-      const isCheaperFee = candidate.effectiveFee < bestValueCandidate.effectiveFee;
+      const feeCmp = compareEffectiveFees(candidate.effectiveFee, bestValueCandidate.effectiveFee);
+      const isCheaperFee = feeCmp < 0;
       const isSameFeeCheaperWage =
-        candidate.effectiveFee === bestValueCandidate.effectiveFee &&
-        candidate.effectiveWageWeekly < bestValueCandidate.effectiveWageWeekly;
+        feeCmp === 0 && candidate.effectiveWageWeekly < bestValueCandidate.effectiveWageWeekly;
       const isSameCostHigherGain =
-        candidate.effectiveFee === bestValueCandidate.effectiveFee &&
+        feeCmp === 0 &&
         candidate.effectiveWageWeekly === bestValueCandidate.effectiveWageWeekly &&
         candidate.marginalGain > bestValueCandidate.marginalGain;
       if (isCheaperFee || isSameFeeCheaperWage || isSameCostHigherGain) {

@@ -289,6 +289,17 @@ export function classifyTacticalUnit(position: string): TacticalUnit {
   return 'Midfielders';
 }
 
+export function hasIncompatibleGoalkeeperMix(units: readonly TacticalUnit[]): boolean {
+  let hasGk = false;
+  let hasOutfield = false;
+  for (const unit of units) {
+    if (unit === 'Goalkeepers') hasGk = true;
+    else hasOutfield = true;
+    if (hasGk && hasOutfield) return true;
+  }
+  return false;
+}
+
 function formatNumberCompact(value: number): string {
   const fixed = Math.round(value * 10) / 10;
   return Number.isInteger(fixed) ? String(fixed) : fixed.toFixed(1);
@@ -393,6 +404,11 @@ export function evaluateGroupHealth(group: {
     }
   }
 
+  const allMembers = [...mentors, ...mentees, ...otherMembers];
+  const hasMixedGoalkeeperUnit = hasIncompatibleGoalkeeperMix(
+    allMembers.map((m) => classifyTacticalUnit(m.position)),
+  );
+
   const warnings: string[] = [];
   if (isUndersized) {
     const needed = 3 - totalPlayers;
@@ -406,6 +422,11 @@ export function evaluateGroupHealth(group: {
   if (!hasMentee) {
     warnings.push('No youngster assigned — add at least one prospect to mentor.');
   }
+  if (hasMixedGoalkeeperUnit) {
+    warnings.push(
+      'Goalkeepers cannot be grouped with outfield players — separate GK and outfield mentoring groups.',
+    );
+  }
   for (const bad of badInfluenceMembers) {
     warnings.push(
       `Bad-influence senior: ${bad.name} (${bad.personality}, Det ${bad.determination ?? MISSING_VALUE}) — remove from group.`,
@@ -415,7 +436,12 @@ export function evaluateGroupHealth(group: {
     warnings.push(slip.message);
   }
 
-  const isValid = !isUndersized && hasMentor && hasMentee && badInfluenceMembers.length === 0;
+  const isValid =
+    !isUndersized &&
+    hasMentor &&
+    hasMentee &&
+    badInfluenceMembers.length === 0 &&
+    !hasMixedGoalkeeperUnit;
   const status: MentoringGroupHealth['status'] = !isValid
     ? 'invalid'
     : determinationSlipRisks.length > 0
@@ -445,11 +471,11 @@ export function isEligibleMentor(
   player: PlayerRecord,
   assessment: PersonalityAssessment = scoreVisiblePersonality(
     player.personality,
-    player.attributes.determination,
+    player.attributes?.determination,
   ),
 ): boolean {
   const isSeniorEnough =
-    player.age >= 24 || (player.age >= 22 && (player.attributes.leadership ?? 0) >= 13);
+    player.age >= 24 || (player.age >= 22 && (player.attributes?.leadership ?? 0) >= 13);
   return isSeniorEnough && (assessment.tier === 'elite' || assessment.tier === 'solid');
 }
 
@@ -462,7 +488,7 @@ export function isEligibleMentee(
   player: PlayerRecord,
   assessment: PersonalityAssessment = scoreVisiblePersonality(
     player.personality,
-    player.attributes.determination,
+    player.attributes?.determination,
   ),
 ): boolean {
   if (isEligibleMentor(player, assessment)) return false;
@@ -478,8 +504,8 @@ export function toMemberSlot(p: PlayerRecord, role: 'mentor' | 'mentee'): Mentor
     position: p.position,
     age: p.age,
     personality: p.personality || 'Unknown',
-    determination: readValidAttribute(p.attributes.determination),
-    leadership: readValidAttribute(p.attributes.leadership),
+    determination: readValidAttribute(p.attributes?.determination),
+    leadership: readValidAttribute(p.attributes?.leadership),
     role,
     ability: p.ability,
     potential: p.potential,
@@ -520,10 +546,10 @@ interface PlayerSolverMeta {
 function buildPlayerSolverMeta(players: readonly PlayerRecord[]): Map<string, PlayerSolverMeta> {
   const map = new Map<string, PlayerSolverMeta>();
   for (const p of players) {
-    const det = readValidAttribute(p.attributes.determination);
-    const lead = readValidAttribute(p.attributes.leadership);
+    const det = readValidAttribute(p.attributes?.determination);
+    const lead = readValidAttribute(p.attributes?.leadership);
     map.set(p.id, {
-      personalityScore: scoreVisiblePersonality(p.personality, p.attributes.determination).score,
+      personalityScore: scoreVisiblePersonality(p.personality, p.attributes?.determination).score,
       det,
       leadership: lead ?? 10,
       leadershipWeight: lead !== null && lead > 0 ? lead : 10,
@@ -557,6 +583,15 @@ function isSlipSafeTrio(
 ): boolean {
   const total = mentors.length + mentees.length;
   if (total !== 3 || mentors.length === 0 || mentees.length === 0) return false;
+  const u0 = metaById.get(mentors[0]!.id)?.unit ?? classifyTacticalUnit(mentors[0]!.position);
+  const p1 = mentors.length > 1 ? mentors[1]! : mentees[0]!;
+  const p2 = mentors.length > 1 ? mentees[0]! : mentees[1]!;
+  const u1 = metaById.get(p1.id)?.unit ?? classifyTacticalUnit(p1.position);
+  const u2 = metaById.get(p2.id)?.unit ?? classifyTacticalUnit(p2.position);
+  const hasGk = u0 === 'Goalkeepers' || u1 === 'Goalkeepers' || u2 === 'Goalkeepers';
+  if (hasGk && (u0 !== 'Goalkeepers' || u1 !== 'Goalkeepers' || u2 !== 'Goalkeepers')) {
+    return false;
+  }
   const mentorDet = computeMentorWeightedDet(mentors, metaById);
   if (mentorDet === null) return true;
   for (const mentee of mentees) {
@@ -602,6 +637,7 @@ function scoreSolverTrio(
   const u0 = metaById.get(mentors[0]!.id)!.unit;
   const u1 = metaById.get(mentors.length > 1 ? mentors[1]!.id : mentees[0]!.id)!.unit;
   const u2 = metaById.get(mentors.length > 1 ? mentees[0]!.id : mentees[1]!.id)!.unit;
+  if (hasIncompatibleGoalkeeperMix([u0, u1, u2])) return Number.NEGATIVE_INFINITY;
   const unitCohesion = u0 === u1 && u1 === u2 ? 24 : u0 === u1 || u1 === u2 || u0 === u2 ? 8 : 0;
 
   let detBonus = 0;
@@ -781,7 +817,7 @@ export function buildMentoringOptimizationPlan(
   const badInfluences: BadInfluenceAlert[] = firstTeam
     .filter((p) => p.age >= 24)
     .map((p) => {
-      const assessment = scoreVisiblePersonality(p.personality, p.attributes.determination);
+      const assessment = scoreVisiblePersonality(p.personality, p.attributes?.determination);
       return { player: p, assessment };
     })
     .filter(({ assessment }) => assessment.tier === 'risk')
@@ -790,7 +826,7 @@ export function buildMentoringOptimizationPlan(
       const bActive = activeGroupByMember.has(normalizeName(b.player.name)) ? 1 : 0;
       if (bActive !== aActive) return bActive - aActive;
       return (
-        (b.player.attributes.leadership ?? 0) - (a.player.attributes.leadership ?? 0) ||
+        (b.player.attributes?.leadership ?? 0) - (a.player.attributes?.leadership ?? 0) ||
         b.player.age - a.player.age ||
         a.player.id.localeCompare(b.player.id)
       );
@@ -801,8 +837,8 @@ export function buildMentoringOptimizationPlan(
       position: player.position,
       age: player.age,
       personality: player.personality || 'Unknown',
-      determination: readValidAttribute(player.attributes.determination),
-      leadership: readValidAttribute(player.attributes.leadership),
+      determination: readValidAttribute(player.attributes?.determination),
+      leadership: readValidAttribute(player.attributes?.leadership),
       inActiveGroup: activeGroupByMember.get(normalizeName(player.name)) ?? null,
       reason: assessment.reason,
     }));
@@ -822,7 +858,7 @@ export function buildMentoringOptimizationPlan(
     const auditMentees: MentoringMemberSlot[] = [];
     const auditOtherMembers: MentoringMemberSlot[] = [];
     for (const p of resolved) {
-      const assessment = scoreVisiblePersonality(p.personality, p.attributes.determination);
+      const assessment = scoreVisiblePersonality(p.personality, p.attributes?.determination);
       const headroom = p.potential - p.ability;
       const isYouthTarget = p.age <= 21 || (p.age <= 22 && headroom >= 0.5);
       if (isEligibleMentor(p, assessment)) {
@@ -900,11 +936,11 @@ export function buildMentoringOptimizationPlan(
   const mentorCandidates = firstTeam
     .filter((p) => isEligibleMentor(p))
     .sort((a, b) => {
-      const sa = scoreVisiblePersonality(a.personality, a.attributes.determination).score;
-      const sb = scoreVisiblePersonality(b.personality, b.attributes.determination).score;
+      const sa = scoreVisiblePersonality(a.personality, a.attributes?.determination).score;
+      const sb = scoreVisiblePersonality(b.personality, b.attributes?.determination).score;
       if (sb !== sa) return sb - sa;
       return (
-        (b.attributes.leadership ?? 0) - (a.attributes.leadership ?? 0) ||
+        (b.attributes?.leadership ?? 0) - (a.attributes?.leadership ?? 0) ||
         b.age - a.age ||
         a.id.localeCompare(b.id)
       );
@@ -1110,7 +1146,7 @@ export function buildMentoringOptimizationPlan(
     const sig = trioSignature(trio.mentors, trio.mentees);
     const alreadySetUp = cleanExistingSignatures.has(sig);
     const leadMentor = trio.mentors[0]!;
-    const leadLabel = `${leadMentor.name} (${leadMentor.personality || 'Solid'}, Det ${readValidAttribute(leadMentor.attributes.determination) ?? MISSING_VALUE})`;
+    const leadLabel = `${leadMentor.name} (${leadMentor.personality || 'Solid'}, Det ${readValidAttribute(leadMentor.attributes?.determination) ?? MISSING_VALUE})`;
     const rationale = alreadySetUp
       ? `Clean 3-player trio kept intact from save around ${leadLabel}.`
       : unitLabel === 'Mixed Trio'
@@ -1277,7 +1313,7 @@ export function buildMentoringOptimizationPlan(
       ? []
       : youthPool
           .filter((p) => {
-            const assessment = scoreVisiblePersonality(p.personality, p.attributes.determination);
+            const assessment = scoreVisiblePersonality(p.personality, p.attributes?.determination);
             const headroom = p.potential - p.ability;
             return p.age <= 20 && p.potential >= 3.0 && headroom >= 1.0 && assessment.score < 75;
           })
@@ -1296,11 +1332,11 @@ export function buildMentoringOptimizationPlan(
               squadUnit: p.squadUnit || 'Youth',
               age: p.age,
               personality: p.personality || 'Unknown',
-              determination: readValidAttribute(p.attributes.determination),
+              determination: readValidAttribute(p.attributes?.determination),
               ability: p.ability,
               potential: p.potential,
               suggestedGroupLabel: matchingGroup ? matchingGroup.unitLabel : `${unit} Mentor Group`,
-              reason: `${formatStarRating(p.potential)} potential (${p.personality || 'Neutral'}, Det ${readValidAttribute(p.attributes.determination) ?? MISSING_VALUE}) — move to First Team training to join mentoring while still available for ${p.squadUnit || 'Youth'} matches.`,
+              reason: `${formatStarRating(p.potential)} potential (${p.personality || 'Neutral'}, Det ${readValidAttribute(p.attributes?.determination) ?? MISSING_VALUE}) — move to First Team training to join mentoring while still available for ${p.squadUnit || 'Youth'} matches.`,
             };
           });
 

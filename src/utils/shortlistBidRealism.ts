@@ -64,6 +64,22 @@ function isEnglandCountry(country: string | null | undefined): boolean {
   return norm === 'england' || norm === 'eng';
 }
 
+function resolveEffectiveExpiryMonths(
+  target: Pick<RecruitmentTarget, 'contractExpiryMonths' | 'expires'>,
+): number | null {
+  if (
+    typeof target.contractExpiryMonths === 'number' &&
+    Number.isFinite(target.contractExpiryMonths) &&
+    target.contractExpiryMonths > 0
+  ) {
+    return target.contractExpiryMonths;
+  }
+  if (target.contractExpiryMonths === 0 && parseFmDate(target.expires) !== null) {
+    return 1;
+  }
+  return null;
+}
+
 function getSquadStatusBidMultiplier(squadStatus: string | null | undefined): {
   multiplier: number;
   label: string | null;
@@ -104,19 +120,14 @@ export function estimateTargetBid(
     gameDateIso: options.gameDateIso ?? null,
   });
   const fifaMinorWarning = eligibility.fifaMinorWarning;
-  const effectiveExpiryMonths =
-    target.contractExpiryMonths > 0
-      ? target.contractExpiryMonths
-      : target.contractExpiryMonths === 0 && parseFmDate(target.expires) !== null
-        ? 1
-        : 0;
+  const effectiveExpiryMonths = resolveEffectiveExpiryMonths(target);
 
   const u24TribunalWarning =
     !target.isFreeAgent &&
     typeof target.age === 'number' &&
     target.age > 0 &&
     target.age < 24 &&
-    effectiveExpiryMonths > 0 &&
+    effectiveExpiryMonths !== null &&
     effectiveExpiryMonths <= 6 &&
     isEnglandCountry(target.clubCountry)
       ? `England U24 Tribunal Warning: ${target.name} is ${target.age} with ${effectiveExpiryMonths}m left at an English club — domestic pre-contract signings require a tribunal development compensation fee.`
@@ -140,7 +151,7 @@ export function estimateTargetBid(
     };
   }
 
-  if (effectiveExpiryMonths > 0 && effectiveExpiryMonths <= 6) {
+  if (effectiveExpiryMonths !== null && effectiveExpiryMonths <= 6) {
     return {
       estimatedAskingLow: 0,
       estimatedAskingHigh: 0,
@@ -210,23 +221,25 @@ export function estimateTargetBid(
 
   let contractLow = 0.95;
   let contractHigh = 1.1;
-  let contractNote = `${effectiveExpiryMonths || 18}m left`;
-  if (effectiveExpiryMonths > 0 && effectiveExpiryMonths <= 12) {
-    contractLow = 0.78;
-    contractHigh = 0.92;
-    contractNote = `expiring in ${effectiveExpiryMonths}m (buyer leverage)`;
-  } else if (effectiveExpiryMonths > 12 && effectiveExpiryMonths <= 24) {
-    contractLow = 0.95;
-    contractHigh = 1.1;
-    contractNote = `${effectiveExpiryMonths}m contract`;
-  } else if (effectiveExpiryMonths > 24 && effectiveExpiryMonths <= 36) {
-    contractLow = 1.05;
-    contractHigh = 1.22;
-    contractNote = `${effectiveExpiryMonths}m contract`;
-  } else if (effectiveExpiryMonths > 36) {
-    contractLow = 1.15;
-    contractHigh = 1.35;
-    contractNote = `long ${effectiveExpiryMonths}m contract`;
+  let contractNote = 'contract length unknown';
+  if (effectiveExpiryMonths !== null) {
+    if (effectiveExpiryMonths <= 12) {
+      contractLow = 0.78;
+      contractHigh = 0.92;
+      contractNote = `expiring in ${effectiveExpiryMonths}m (buyer leverage)`;
+    } else if (effectiveExpiryMonths <= 24) {
+      contractLow = 0.95;
+      contractHigh = 1.1;
+      contractNote = `${effectiveExpiryMonths}m contract`;
+    } else if (effectiveExpiryMonths <= 36) {
+      contractLow = 1.05;
+      contractHigh = 1.22;
+      contractNote = `${effectiveExpiryMonths}m contract`;
+    } else {
+      contractLow = 1.15;
+      contractHigh = 1.35;
+      contractNote = `long ${effectiveExpiryMonths}m contract`;
+    }
   }
 
   const { multiplier: statusMult, label: statusLabel } = getSquadStatusBidMultiplier(
@@ -361,8 +374,9 @@ export function evaluateSigningWillingness(
     statusLower.includes('important') ||
     statusLower.includes('first choice') ||
     statusLower.includes('first-choice');
+  const effectiveExpiryMonths = resolveEffectiveExpiryMonths(target);
   const expiringSoon =
-    !target.isFreeAgent && target.contractExpiryMonths > 0 && target.contractExpiryMonths <= 6;
+    !target.isFreeAgent && effectiveExpiryMonths !== null && effectiveExpiryMonths <= 6;
 
   const reasons: string[] = [];
   if (clubGap !== null) {
@@ -384,10 +398,8 @@ export function evaluateSigningWillingness(
   }
   if (target.isFreeAgent) {
     reasons.push('Unattached free agent — higher openness to offers.');
-  } else if (expiringSoon) {
-    reasons.push(
-      `Contract expiring in ${target.contractExpiryMonths}m increases willingness to listen.`,
-    );
+  } else if (expiringSoon && effectiveExpiryMonths !== null) {
+    reasons.push(`Contract expiring in ${effectiveExpiryMonths}m increases willingness to listen.`);
   }
 
   let verdict: SigningWillingnessVerdict;

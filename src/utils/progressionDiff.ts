@@ -36,6 +36,7 @@ import {
   type ShortlistTargetSnapshot,
   type ShortlistTargetValueState,
 } from './progressionArchiveSchema';
+import { readValidTransferValue } from './valuationGuards';
 
 export {
   FM27_PROGRESSION_ARCHIVE_KEY,
@@ -1237,7 +1238,7 @@ export function computeShortlistWatchlistDiff(
 
   const baseTargets = baseline.shortlistTargets;
   const latestTargets = latest.shortlistTargets;
-  if (!baseTargets || !latestTargets) {
+  if (!baseTargets || !latestTargets || compareProgressionSnapshots(baseline, latest) >= 0) {
     return {
       baselineSaveDate: baseline.saveDate,
       latestSaveDate: latest.saveDate,
@@ -1256,16 +1257,10 @@ export function computeShortlistWatchlistDiff(
     const badges: ShortlistWatchlistChangeBadge[] = [];
 
     // 1. Price drop (visible asking valuation dropped between saves)
-    if (
-      base.transferValueState !== 'capped' &&
-      curr.transferValueState !== 'capped' &&
-      typeof base.transferValue === 'number' &&
-      base.transferValue > 0 &&
-      typeof curr.transferValue === 'number' &&
-      curr.transferValue >= 0 &&
-      curr.transferValue < base.transferValue
-    ) {
-      const drop = base.transferValue - curr.transferValue;
+    const baseVal = readValidTransferValue(base, { requirePositive: true });
+    const currVal = readValidTransferValue(curr);
+    if (baseVal !== null && currVal !== null && currVal < baseVal) {
+      const drop = baseVal - currVal;
       badges.push({
         kind: 'price_drop',
         label: `Price -${formatClubMoney(drop, currencySymbol)}`,
@@ -1286,13 +1281,23 @@ export function computeShortlistWatchlistDiff(
         label: 'Signed Contract',
         tone: 'warning',
       });
-    } else if (base.transferValueState === 'capped' && curr.transferValueState !== 'capped') {
+    } else if (
+      base.transferValueState !== 'unset' &&
+      curr.transferValueState !== 'unset' &&
+      base.transferValueState === 'capped' &&
+      curr.transferValueState !== 'capped'
+    ) {
       badges.push({
         kind: 'status_flip',
         label: 'Now Available',
         tone: 'positive',
       });
-    } else if (base.transferValueState !== 'capped' && curr.transferValueState === 'capped') {
+    } else if (
+      base.transferValueState !== 'unset' &&
+      curr.transferValueState !== 'unset' &&
+      base.transferValueState !== 'capped' &&
+      curr.transferValueState === 'capped'
+    ) {
       badges.push({
         kind: 'status_flip',
         label: 'Not For Sale',
@@ -1526,7 +1531,11 @@ function resolveBaselineSnapshotForQuote(
   // 3. Legacy fallback: snapshot immediately preceding `latest`
   for (let i = clubSnapshots.length - 1; i >= 0; i -= 1) {
     const snap = clubSnapshots[i];
-    if (snap !== latest && !snapshotsRepresentSameDate(snap, latest)) {
+    if (
+      snap !== latest &&
+      !snapshotsRepresentSameDate(snap, latest) &&
+      compareProgressionSnapshots(snap, latest) < 0
+    ) {
       return snap;
     }
   }
@@ -1601,13 +1610,31 @@ export function evaluateDismissedTargetRecheck(
       continue;
     }
 
+    if (quote.dismissedSaveDate) {
+      const dismissedInfo = datesMatchOrMs(quote.dismissedSaveDate);
+      const latestInfo = datesMatchOrMs(latest.saveDate);
+      if (
+        (dismissedInfo.ms !== null &&
+          latestInfo.ms !== null &&
+          dismissedInfo.ms >= latestInfo.ms) ||
+        (dismissedInfo.key !== '' && dismissedInfo.key === latestInfo.key)
+      ) {
+        continue;
+      }
+    }
+
     const baseline = resolveBaselineSnapshotForQuote(
       quote,
       clubSnapshots,
       latest,
       baselineSnapshotOverride,
     );
-    if (!baseline || baseline === latest || snapshotsRepresentSameDate(baseline, latest)) {
+    if (
+      !baseline ||
+      baseline === latest ||
+      snapshotsRepresentSameDate(baseline, latest) ||
+      compareProgressionSnapshots(baseline, latest) >= 0
+    ) {
       continue;
     }
 
@@ -1659,18 +1686,12 @@ export function evaluateDismissedTargetRecheck(
     }
 
     // 3. Visible price drop
-    if (
-      baseTarget &&
-      currTarget &&
-      baseTarget.transferValueState !== 'capped' &&
-      currTarget.transferValueState !== 'capped' &&
-      typeof baseTarget.transferValue === 'number' &&
-      baseTarget.transferValue > 0 &&
-      typeof currTarget.transferValue === 'number' &&
-      currTarget.transferValue >= 0 &&
-      currTarget.transferValue < baseTarget.transferValue
-    ) {
-      const drop = baseTarget.transferValue - currTarget.transferValue;
+    const baseVal = baseTarget
+      ? readValidTransferValue(baseTarget, { requirePositive: true })
+      : null;
+    const currVal = currTarget ? readValidTransferValue(currTarget) : null;
+    if (baseVal !== null && currVal !== null && currVal < baseVal) {
+      const drop = baseVal - currVal;
       triggers.push({
         kind: 'price_drop',
         label: `Price -${formatClubMoney(drop, currencySymbol)}`,

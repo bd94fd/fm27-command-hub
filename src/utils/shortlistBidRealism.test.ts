@@ -164,7 +164,7 @@ test('R587: estimateTargetBid applies all getSquadStatusBidMultiplier groups and
     }
   }
 
-  // Contract-length tiers: 0m (no expires), 10m (<=12), 20m (13-24), 30m (25-36), 48m (>36)
+  // Contract-length tiers: 0m (no expires -> unknown), 10m (<=12), 20m (13-24), 30m (25-36), 48m (>36)
   const tier0 = estimateTargetBid(
     makeTarget({
       transferValue: 1_000_000,
@@ -173,8 +173,28 @@ test('R587: estimateTargetBid applies all getSquadStatusBidMultiplier groups and
       squadStatus: undefined,
     }),
   );
-  assert.ok(tier0.basisNote.includes('18m left'));
+  assert.ok(tier0.basisNote.includes('contract length unknown'));
+  assert.equal(tier0.basisNote.includes('18m left'), false);
   assert.equal(tier0.estimatedAskingLow, 950_000);
+  assert.equal(tier0.estimatedAskingHigh, 1_100_000);
+
+  // Imminent expiry (contractExpiryMonths === 0 with valid expires) yields pre-contract pricing AND Possible willingness
+  const imminentStarter = makeTarget({
+    contractExpiryMonths: 0,
+    expires: '30/06/2027',
+    squadStatus: 'Star Player',
+    clubReputation: 7000,
+    playerReputation: 6500,
+  });
+  const imminentBid = estimateTargetBid(imminentStarter, { currencySymbol: '£' });
+  assert.equal(imminentBid.askingRangeLabel, '£0 Pre-Contract (1m left)');
+  const imminentWillingness = evaluateSigningWillingness(imminentStarter, 6000);
+  assert.equal(imminentWillingness.verdict, 'Possible');
+  assert.ok(
+    imminentWillingness.reasons.some((r) =>
+      /Contract expiring in 1m increases willingness/i.test(r),
+    ),
+  );
 
   const tier10 = estimateTargetBid(
     makeTarget({ transferValue: 1_000_000, contractExpiryMonths: 10, squadStatus: undefined }),
