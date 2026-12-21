@@ -8,7 +8,7 @@
  * into 5-star visible-attribute suitability ratings.
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { Clock, Search, Star, UserPlus, X } from 'lucide-react';
 import type { StaffJobRatings, StaffRecord } from '../../types/fm27';
 import type { StaffMarketCandidate } from '../../types/fmSave';
@@ -25,10 +25,11 @@ import {
   buildFilterPresetForWeakUnit,
   countStaffMarketAvailability,
   DEFAULT_HIRE_FILTER_STATE,
+  filterPreScoredStaffCandidates,
   HIRE_AFFINITY_FILTER_OPTIONS,
   HIRE_ROLE_FILTER_OPTIONS,
   HIRE_UNIT_FILTER_OPTIONS,
-  scoreAndFilterStaffCandidates,
+  preScoreStaffCandidates,
   type HireAvailabilityFilter,
   type HireTargetFilterState,
   type ScoredStaffCandidate,
@@ -87,9 +88,28 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
 
   const counts = useMemo(() => countStaffMarketAvailability(candidates), [candidates]);
 
+  const preScoredCandidates = useMemo(() => preScoreStaffCandidates(candidates), [candidates]);
+  const deferredSearch = useDeferredValue(filters.search);
+
   const scoredRows = useMemo(
-    () => scoreAndFilterStaffCandidates(candidates, filters),
-    [candidates, filters],
+    () =>
+      filterPreScoredStaffCandidates(preScoredCandidates, {
+        availability: filters.availability,
+        roleFilter: filters.roleFilter,
+        unitFilter: filters.unitFilter,
+        minStars: filters.minStars,
+        preferredAffinityKey: filters.preferredAffinityKey,
+        search: deferredSearch,
+      }),
+    [
+      preScoredCandidates,
+      filters.availability,
+      filters.roleFilter,
+      filters.unitFilter,
+      filters.minStars,
+      filters.preferredAffinityKey,
+      deferredSearch,
+    ],
   );
 
   const columns: ReadonlyArray<DataTableColumn<ScoredStaffCandidate>> = useMemo(

@@ -500,30 +500,194 @@ function buildSyntheticMentorPlayer(
   };
 }
 
+interface PreparedMentorMarketCandidate {
+  readonly preparedIndex: number;
+  readonly target: RecruitmentTarget;
+  readonly age: number;
+  readonly effectiveFee: number | null;
+  readonly effectiveWageWeekly: number;
+  readonly targetReputation: number | null;
+  readonly assessment: PersonalityAssessment;
+  readonly determination: number | null;
+  readonly leadership: number | null;
+  readonly preScore: number;
+}
+
+export interface MentorMarketPreparedIndex {
+  readonly empty: boolean;
+  readonly totalTargetsCount: number;
+  readonly missingAttributeCount: number;
+  readonly squadMutable: readonly PlayerRecord[];
+  readonly existingMutable: readonly DecodedMentoringGroup[];
+  readonly planOptions: MentoringPlanOptions | undefined;
+  readonly baselinePlan: MentoringOptimizationPlan | null;
+  readonly baselineScore: number;
+  readonly baselineMenteeIds: ReadonlySet<string>;
+  readonly preparedCandidates: readonly PreparedMentorMarketCandidate[];
+  readonly simulationCache: Map<number, MentorMarketSigningCandidate | null>;
+}
+
 /**
- * Filters external `RecruitmentTarget` records by transfer budget, weekly wage, max age
- * (default 34), club reputation reach, and positive visible personality/Determination.
- * Simulates up to 40 pre-scored candidates into `buildMentoringOptimizationPlan` to rank
- * the top 10 mentor signings by marginal plan score gain and tags the cheapest candidate
- * reaching >= 60% of the top gain as Best Value. Strictly visible FM27 fields only.
+ * Prepares the invariant squad/target index, baseline mentoring plan, and
+ * per-candidate simulation cache once per `(players, recruitmentTargets, existingGroups, saveDate)`.
+ * Subsequent filter edits call `queryMentorMarketIndex` without re-sorting targets
+ * or re-simulating unchanged candidates.
  */
-export function findMentorMarketSignings(
+export function prepareMentorMarketIndex(
   players: readonly PlayerRecord[],
   recruitmentTargets: readonly RecruitmentTarget[],
   existingGroups: readonly DecodedMentoringGroup[] = [],
-  options: MentorMarketFilterOptions = {},
+  saveDate?: string,
+): MentorMarketPreparedIndex {
+  if (players.length === 0 || recruitmentTargets.length === 0) {
+    return {
+      empty: true,
+      totalTargetsCount: recruitmentTargets.length,
+      missingAttributeCount: 0,
+      squadMutable: [],
+      existingMutable: [],
+      planOptions: saveDate ? { saveDate } : undefined,
+      baselinePlan: null,
+      baselineScore: 0,
+      baselineMenteeIds: new Set<string>(),
+      preparedCandidates: [],
+      simulationCache: new Map<number, MentorMarketSigningCandidate | null>(),
+    };
+  }
+
+  const squadUids = new Set<number>();
+  const squadNames = new Set<string>();
+  for (const p of players) {
+    if (typeof p.uid === 'number' && p.uid > 0) squadUids.add(p.uid);
+    squadNames.add(normalizeName(p.name));
+  }
+
+  const firstTeamForSim = players.filter(isFirstTeamPool);
+  const squadMutable = firstTeamForSim.length > 0 ? firstTeamForSim : [...players];
+  const hasEligibleGkMentee = squadMutable.some(
+    (p) => isEligibleMentee(p) && classifyTacticalUnit(p.position) === 'Goalkeepers',
+  );
+
+  let missingAttributeCount = 0;
+  const preparedCandidates: PreparedMentorMarketCandidate[] = [];
+
+  for (const target of recruitmentTargets) {
+    if (target.uid > 0 && squadUids.has(target.uid)) continue;
+    if (squadNames.has(normalizeName(target.name))) continue;
+
+    const hasPersonality = Boolean(target.personality && target.personality.trim().length > 0);
+    const det = readValidAttribute(target.attributes?.determination);
+    const ldr = readValidAttribute(target.attributes?.leadership);
+
+    if (!hasPersonality && det === null) {
+      missingAttributeCount += 1;
+      continue;
+    }
+
+    if (
+      !hasEligibleGkMentee &&
+      classifyTacticalUnit(target.primaryPosition || '') === 'Goalkeepers'
+    ) {
+      continue;
+    }
+
+    const age = typeof target.age === 'number' && Number.isFinite(target.age) ? target.age : null;
+    if (age === null) continue;
+    const isSeniorEnough = age >= 24 || (age >= 22 && (ldr ?? 0) >= 13);
+    if (!isSeniorEnough) continue;
+
+    const assessment = scoreVisiblePersonality(target.personality, det);
+    const hasPositivePersonalityOrDet = assessment.tier === 'elite' || assessment.tier === 'solid';
+    if (!hasPositivePersonalityOrDet) continue;
+
+    const effectiveFee = resolveTargetEffectiveFee(target);
+    const effectiveWageWeekly = resolveTargetEffectiveWage(target);
+    const targetReputation =
+      typeof target.playerReputation === 'number' &&
+      Number.isFinite(target.playerReputation) &&
+      target.playerReputation > 0
+        ? target.playerReputation
+        : typeof target.clubReputation === 'number' &&
+            Number.isFinite(target.clubReputation) &&
+            target.clubReputation > 0
+          ? target.clubReputation
+          : null;
+
+    const preScore =
+      assessment.score * 2 + (ldr ?? 10) * 3 + (det ?? 12) * 2 + (target.isFreeAgent ? 8 : 0);
+
+    preparedCandidates.push({
+      preparedIndex: 0,
+      target,
+      age,
+      effectiveFee,
+      effectiveWageWeekly,
+      targetReputation,
+      assessment,
+      determination: det,
+      leadership: ldr,
+      preScore,
+    });
+  }
+
+  preparedCandidates.sort(
+    (a, b) =>
+      b.preScore - a.preScore ||
+      compareEffectiveFees(a.effectiveFee, b.effectiveFee) ||
+      a.effectiveWageWeekly - b.effectiveWageWeekly ||
+      a.target.name.localeCompare(b.target.name),
+  );
+
+  const indexedCandidates: PreparedMentorMarketCandidate[] = preparedCandidates.map(
+    (item, idx) => ({
+      ...item,
+      preparedIndex: idx,
+    }),
+  );
+
+  const existingMutable = [...existingGroups];
+  const planOptions: MentoringPlanOptions | undefined = saveDate ? { saveDate } : undefined;
+  const baselinePlan = buildMentoringOptimizationPlan(squadMutable, existingMutable, planOptions);
+  const baselineScore = scoreMentoringPlanTotal(baselinePlan);
+  const baselineMenteeIds = new Set<string>();
+  for (const g of baselinePlan.recommendedGroups) {
+    for (const y of g.mentees) baselineMenteeIds.add(y.playerId);
+  }
+
+  return {
+    empty: false,
+    totalTargetsCount: recruitmentTargets.length,
+    missingAttributeCount,
+    squadMutable,
+    existingMutable,
+    planOptions,
+    baselinePlan,
+    baselineScore,
+    baselineMenteeIds,
+    preparedCandidates: indexedCandidates,
+    simulationCache: new Map<number, MentorMarketSigningCandidate | null>(),
+  };
+}
+
+/**
+ * Queries a prepared mentor market index using dynamic fee, wage, age, and reputation
+ * filters without re-sorting candidates or re-simulating previously evaluated targets.
+ */
+export function queryMentorMarketIndex(
+  index: MentorMarketPreparedIndex,
+  options: Omit<MentorMarketFilterOptions, 'saveDate'> = {},
 ): MentorMarketSearchResult {
   const startMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
 
-  if (players.length === 0 || recruitmentTargets.length === 0) {
+  if (index.empty || !index.baselinePlan) {
     const endMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
     return {
       candidates: [],
       baselineScore: 0,
       evaluatedCount: 0,
       eligiblePoolCount: 0,
-      missingAttributeCount: 0,
-      totalTargetsCount: recruitmentTargets.length,
+      missingAttributeCount: index.missingAttributeCount,
+      totalTargetsCount: index.totalTargetsCount,
       durationMs: Math.max(0, Math.round((endMs - startMs) * 10) / 10),
     };
   }
@@ -549,193 +713,116 @@ export function findMentorMarketSignings(
       ? options.clubReputation
       : null;
 
-  const squadUids = new Set<number>();
-  const squadNames = new Set<string>();
-  for (const p of players) {
-    if (typeof p.uid === 'number' && p.uid > 0) squadUids.add(p.uid);
-    squadNames.add(normalizeName(p.name));
-  }
+  let eligiblePoolCount = 0;
+  const boundedPool: PreparedMentorMarketCandidate[] = [];
 
-  const firstTeamForSim = players.filter(isFirstTeamPool);
-  const squadMutable = firstTeamForSim.length > 0 ? firstTeamForSim : [...players];
-  const hasEligibleGkMentee = squadMutable.some(
-    (p) => isEligibleMentee(p) && classifyTacticalUnit(p.position) === 'Goalkeepers',
-  );
-
-  let missingAttributeCount = 0;
-
-  interface PreFilteredCandidate {
-    target: RecruitmentTarget;
-    age: number;
-    effectiveFee: number | null;
-    effectiveWageWeekly: number;
-    assessment: PersonalityAssessment;
-    determination: number | null;
-    leadership: number | null;
-    preScore: number;
-  }
-
-  const preFiltered: PreFilteredCandidate[] = [];
-
-  for (const target of recruitmentTargets) {
-    if (target.uid > 0 && squadUids.has(target.uid)) continue;
-    if (squadNames.has(normalizeName(target.name))) continue;
-
-    const hasPersonality = Boolean(target.personality && target.personality.trim().length > 0);
-    const det = readValidAttribute(target.attributes?.determination);
-    const ldr = readValidAttribute(target.attributes?.leadership);
-
-    if (!hasPersonality && det === null) {
-      missingAttributeCount += 1;
-      continue;
-    }
-
-    if (
-      !hasEligibleGkMentee &&
-      classifyTacticalUnit(target.primaryPosition || '') === 'Goalkeepers'
-    ) {
-      continue;
-    }
-
-    const age = typeof target.age === 'number' && Number.isFinite(target.age) ? target.age : null;
-    if (age === null || age > maxAge) continue;
-    const isSeniorEnough = age >= 24 || (age >= 22 && (ldr ?? 0) >= 13);
-    if (!isSeniorEnough) continue;
-
-    const assessment = scoreVisiblePersonality(target.personality, det);
-    const hasPositivePersonalityOrDet = assessment.tier === 'elite' || assessment.tier === 'solid';
-    if (!hasPositivePersonalityOrDet) continue;
-
-    const effectiveFee = resolveTargetEffectiveFee(target);
+  for (let i = 0; i < index.preparedCandidates.length; i += 1) {
+    const item = index.preparedCandidates[i]!;
+    if (item.age > maxAge) continue;
     if (
       maxFee !== null &&
-      !target.isFreeAgent &&
-      (effectiveFee === null || effectiveFee > maxFee)
+      !item.target.isFreeAgent &&
+      (item.effectiveFee === null || item.effectiveFee > maxFee)
     ) {
       continue;
     }
-
-    const effectiveWageWeekly = resolveTargetEffectiveWage(target);
-    if (maxWageWeekly !== null && effectiveWageWeekly > 0 && effectiveWageWeekly > maxWageWeekly) {
+    if (
+      maxWageWeekly !== null &&
+      item.effectiveWageWeekly > 0 &&
+      item.effectiveWageWeekly > maxWageWeekly
+    ) {
       continue;
     }
-
-    if (clubReputation !== null) {
-      const targetRep =
-        typeof target.playerReputation === 'number' &&
-        Number.isFinite(target.playerReputation) &&
-        target.playerReputation > 0
-          ? target.playerReputation
-          : typeof target.clubReputation === 'number' &&
-              Number.isFinite(target.clubReputation) &&
-              target.clubReputation > 0
-            ? target.clubReputation
-            : null;
-      if (targetRep !== null && targetRep > clubReputation + REPUTATION_REACH_MARGIN) {
-        continue;
-      }
+    if (
+      clubReputation !== null &&
+      item.targetReputation !== null &&
+      item.targetReputation > clubReputation + REPUTATION_REACH_MARGIN
+    ) {
+      continue;
     }
-
-    const preScore =
-      assessment.score * 2 + (ldr ?? 10) * 3 + (det ?? 12) * 2 + (target.isFreeAgent ? 8 : 0);
-
-    preFiltered.push({
-      target,
-      age,
-      effectiveFee,
-      effectiveWageWeekly,
-      assessment,
-      determination: det,
-      leadership: ldr,
-      preScore,
-    });
-  }
-
-  preFiltered.sort(
-    (a, b) =>
-      b.preScore - a.preScore ||
-      compareEffectiveFees(a.effectiveFee, b.effectiveFee) ||
-      a.effectiveWageWeekly - b.effectiveWageWeekly ||
-      a.target.name.localeCompare(b.target.name),
-  );
-
-  const boundedPool = preFiltered.slice(0, MAX_MARKET_SIMULATION_CANDIDATES);
-
-  const existingMutable = [...existingGroups];
-  const planOptions: MentoringPlanOptions | undefined = options.saveDate
-    ? { saveDate: options.saveDate }
-    : undefined;
-
-  const baselinePlan = buildMentoringOptimizationPlan(squadMutable, existingMutable, planOptions);
-  const baselineScore = scoreMentoringPlanTotal(baselinePlan);
-  const baselineMenteeIds = new Set<string>();
-  for (const g of baselinePlan.recommendedGroups) {
-    for (const y of g.mentees) baselineMenteeIds.add(y.playerId);
+    eligiblePoolCount += 1;
+    if (boundedPool.length < MAX_MARKET_SIMULATION_CANDIDATES) {
+      boundedPool.push(item);
+    }
   }
 
   const simulatedCandidates: MentorMarketSigningCandidate[] = [];
+  const { baselinePlan, baselineScore, baselineMenteeIds } = index;
 
   for (let idx = 0; idx < boundedPool.length; idx += 1) {
     const item = boundedPool[idx]!;
-    const candidateId = `market-mentor-${item.target.uid || idx}-${idx}`;
-    const synthetic = buildSyntheticMentorPlayer(
-      item.target,
-      candidateId,
-      item.effectiveWageWeekly,
-      item.effectiveFee,
-    );
-    const simulatedPlan = buildMentoringOptimizationPlan(
-      [...squadMutable, synthetic],
-      existingMutable,
-      planOptions,
-    );
-    const simulatedScore = scoreMentoringPlanTotal(simulatedPlan);
-    const marginalGain = Math.round((simulatedScore - baselineScore) * 10) / 10;
-    if (marginalGain <= 0) continue;
+    let simulated = index.simulationCache.get(item.preparedIndex);
+    if (simulated === undefined) {
+      const candidateId = `market-mentor-${item.target.uid || item.preparedIndex}-${item.preparedIndex}`;
+      const synthetic = buildSyntheticMentorPlayer(
+        item.target,
+        candidateId,
+        item.effectiveWageWeekly,
+        item.effectiveFee,
+      );
+      const simulatedPlan = buildMentoringOptimizationPlan(
+        [...index.squadMutable, synthetic],
+        index.existingMutable as DecodedMentoringGroup[],
+        index.planOptions,
+      );
+      const simulatedScore = scoreMentoringPlanTotal(simulatedPlan);
+      const marginalGain = Math.round((simulatedScore - baselineScore) * 10) / 10;
 
-    const assignedGroup = simulatedPlan.recommendedGroups.find((g) =>
-      g.mentors.some((m) => m.playerId === candidateId),
-    );
-    if (!assignedGroup) continue;
+      if (marginalGain <= 0) {
+        simulated = null;
+      } else {
+        const assignedGroup = simulatedPlan.recommendedGroups.find((g) =>
+          g.mentors.some((m) => m.playerId === candidateId),
+        );
+        if (!assignedGroup) {
+          simulated = null;
+        } else {
+          const newlyCoveredMentees = assignedGroup.mentees.filter(
+            (y) => !baselineMenteeIds.has(y.playerId),
+          ).length;
 
-    const newlyCoveredMentees = assignedGroup.mentees.filter(
-      (y) => !baselineMenteeIds.has(y.playerId),
-    ).length;
+          let groupImpactLabel: string;
+          if (simulatedPlan.recommendedGroups.length > baselinePlan.recommendedGroups.length) {
+            groupImpactLabel =
+              newlyCoveredMentees > 0
+                ? `Covers ${newlyCoveredMentees} U21 prospect${newlyCoveredMentees === 1 ? '' : 's'} · ${assignedGroup.unitLabel}`
+                : `Forms new Group ${assignedGroup.groupIndex} · ${assignedGroup.unitLabel}`;
+          } else if (newlyCoveredMentees > 0) {
+            groupImpactLabel = `Covers ${newlyCoveredMentees} U21 prospect${newlyCoveredMentees === 1 ? '' : 's'} in Group ${assignedGroup.groupIndex}`;
+          } else {
+            groupImpactLabel = `Upgrades Group ${assignedGroup.groupIndex} · ${assignedGroup.unitLabel}`;
+          }
 
-    let groupImpactLabel: string;
-    if (simulatedPlan.recommendedGroups.length > baselinePlan.recommendedGroups.length) {
-      groupImpactLabel =
-        newlyCoveredMentees > 0
-          ? `Covers ${newlyCoveredMentees} U21 prospect${newlyCoveredMentees === 1 ? '' : 's'} · ${assignedGroup.unitLabel}`
-          : `Forms new Group ${assignedGroup.groupIndex} · ${assignedGroup.unitLabel}`;
-    } else if (newlyCoveredMentees > 0) {
-      groupImpactLabel = `Covers ${newlyCoveredMentees} U21 prospect${newlyCoveredMentees === 1 ? '' : 's'} in Group ${assignedGroup.groupIndex}`;
-    } else {
-      groupImpactLabel = `Upgrades Group ${assignedGroup.groupIndex} · ${assignedGroup.unitLabel}`;
+          simulated = {
+            target: item.target,
+            candidateId,
+            name: item.target.name,
+            position: item.target.primaryPosition || 'MC',
+            age: item.age,
+            currentClub: item.target.isFreeAgent
+              ? 'Free Agent'
+              : item.target.currentClub?.trim() || 'External Club',
+            isFreeAgent: item.target.isFreeAgent,
+            effectiveFee: item.effectiveFee,
+            effectiveWageWeekly: item.effectiveWageWeekly,
+            personality: item.assessment.label,
+            personalityTier: item.assessment.tier,
+            personalityScore: item.assessment.score,
+            determination: item.determination,
+            leadership: item.leadership,
+            marginalGain,
+            isBestValue: false,
+            groupImpactLabel,
+            assignedGroupLabel: `Group ${assignedGroup.groupIndex} · ${assignedGroup.unitLabel}`,
+          };
+        }
+      }
+      index.simulationCache.set(item.preparedIndex, simulated);
     }
 
-    simulatedCandidates.push({
-      target: item.target,
-      candidateId,
-      name: item.target.name,
-      position: item.target.primaryPosition || 'MC',
-      age: item.age,
-      currentClub: item.target.isFreeAgent
-        ? 'Free Agent'
-        : item.target.currentClub?.trim() || 'External Club',
-      isFreeAgent: item.target.isFreeAgent,
-      effectiveFee: item.effectiveFee,
-      effectiveWageWeekly: item.effectiveWageWeekly,
-      personality: item.assessment.label,
-      personalityTier: item.assessment.tier,
-      personalityScore: item.assessment.score,
-      determination: item.determination,
-      leadership: item.leadership,
-      marginalGain,
-      isBestValue: false,
-      groupImpactLabel,
-      assignedGroupLabel: `Group ${assignedGroup.groupIndex} · ${assignedGroup.unitLabel}`,
-    });
+    if (simulated !== null) {
+      simulatedCandidates.push(simulated);
+    }
   }
 
   simulatedCandidates.sort(
@@ -778,9 +865,37 @@ export function findMentorMarketSignings(
     candidates: topCandidates,
     baselineScore,
     evaluatedCount: boundedPool.length,
-    eligiblePoolCount: preFiltered.length,
-    missingAttributeCount,
-    totalTargetsCount: recruitmentTargets.length,
+    eligiblePoolCount,
+    missingAttributeCount: index.missingAttributeCount,
+    totalTargetsCount: index.totalTargetsCount,
+    durationMs: Math.max(0, Math.round((endMs - startMs) * 10) / 10),
+  };
+}
+
+/**
+ * Filters external `RecruitmentTarget` records by transfer budget, weekly wage, max age
+ * (default 34), club reputation reach, and positive visible personality/Determination.
+ * Simulates up to 25 pre-scored candidates into `buildMentoringOptimizationPlan` to rank
+ * the top 10 mentor signings by marginal plan score gain and tags the cheapest candidate
+ * reaching >= 60% of the top gain as Best Value. Strictly visible FM27 fields only.
+ */
+export function findMentorMarketSignings(
+  players: readonly PlayerRecord[],
+  recruitmentTargets: readonly RecruitmentTarget[],
+  existingGroups: readonly DecodedMentoringGroup[] = [],
+  options: MentorMarketFilterOptions = {},
+): MentorMarketSearchResult {
+  const startMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const index = prepareMentorMarketIndex(
+    players,
+    recruitmentTargets,
+    existingGroups,
+    options.saveDate,
+  );
+  const result = queryMentorMarketIndex(index, options);
+  const endMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  return {
+    ...result,
     durationMs: Math.max(0, Math.round((endMs - startMs) * 10) / 10),
   };
 }

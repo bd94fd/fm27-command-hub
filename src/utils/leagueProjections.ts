@@ -642,6 +642,30 @@ function classifyProjectedZone(position: number, zoneConfig: ProjectionZoneConfi
   return 'none';
 }
 
+const PROJECTION_CACHE_MAX_ENTRIES = 4;
+const projectionResultCache = new Map<string, LeagueProjectionResult>();
+
+function readCachedProjection(key: string): LeagueProjectionResult | undefined {
+  const cached = projectionResultCache.get(key);
+  if (!cached) return undefined;
+  // Refresh LRU recency order
+  projectionResultCache.delete(key);
+  projectionResultCache.set(key, cached);
+  return cached;
+}
+
+function writeCachedProjection(key: string, result: LeagueProjectionResult): void {
+  if (projectionResultCache.has(key)) {
+    projectionResultCache.delete(key);
+  }
+  projectionResultCache.set(key, result);
+  while (projectionResultCache.size > PROJECTION_CACHE_MAX_ENTRIES) {
+    const oldestKey = projectionResultCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    projectionResultCache.delete(oldestKey);
+  }
+}
+
 /**
  * Runs a deterministic 4,000-iteration seeded Monte Carlo simulation of all
  * remaining domestic league fixtures, returning projected points, 10th–90th
@@ -735,6 +759,25 @@ export function simulateLeagueProjections(params: {
     }
   }
 
+  const tableSig = rows
+    .map((r) => `${r.clubUid ?? r.position}:${r.played}:${r.points}:${r.goalDifference}`)
+    .join('|');
+  const seedKey = `${saveDate ?? 'nodate'}::${leagueStanding?.competitionId ?? 0}::${totalTeams}::${remainingIndices.length}::${tableSig}`;
+  const runCount = Math.max(1, Math.trunc(iterations));
+
+  const rowsExtraSig = rows.map((r) => `${r.clubName}:${r.goalsFor}`).join('|');
+  const playedSig = playedFixtures
+    .map((fx) => `${fx.homeClubUid}-${fx.awayClubUid}:${fx.homeGoals ?? ''}x${fx.awayGoals ?? ''}`)
+    .join('|');
+  const remainingSig = remainingIndices.map((fx) => `${fx.homeIdx}-${fx.awayIdx}`).join('|');
+  const zoneSig = `${zoneConfig.topZonePlaces}:${zoneConfig.topZoneLabel}:${zoneConfig.hasPlayoffs ? 1 : 0}:${zoneConfig.playoffStart}:${zoneConfig.playoffEnd}:${zoneConfig.relegationPlaces}:${zoneConfig.relegationStart}`;
+  const cacheKey = `${seedKey}||${zoneSig}||${clubName ?? ''}||${clubUid ?? ''}||${nextOpponentName ?? ''}||${runCount}||${rowsExtraSig}||${playedSig}||${remainingSig}`;
+
+  const cached = readCachedProjection(cacheKey);
+  if (cached) {
+    return cached;
+  }
+
   const model = fitGoalModel(rows, fixtures);
   const precomputedFixtures = remainingIndices.map(({ homeIdx, awayIdx }) => {
     const { homeLambda, awayLambda } = computeFixtureLambdas(
@@ -750,10 +793,6 @@ export function simulateLeagueProjections(params: {
     };
   });
 
-  const tableSig = rows
-    .map((r) => `${r.clubUid ?? r.position}:${r.played}:${r.points}:${r.goalDifference}`)
-    .join('|');
-  const seedKey = `${saveDate ?? 'nodate'}::${leagueStanding?.competitionId ?? 0}::${totalTeams}::${remainingIndices.length}::${tableSig}`;
   let rngState = hashSeedKey(seedKey) >>> 0;
 
   const basePts = new Int32Array(totalTeams);
@@ -780,7 +819,6 @@ export function simulateLeagueProjections(params: {
     order[i] = i;
   }
   const fixtureCount = precomputedFixtures.length;
-  const runCount = Math.max(1, Math.trunc(iterations));
 
   for (let run = 0; run < runCount; run += 1) {
     simPts.set(basePts);
@@ -945,7 +983,7 @@ export function simulateLeagueProjections(params: {
       zone: classifyProjectedZone(idx + 1, zoneConfig),
     }));
 
-  return {
+  const result: LeagueProjectionResult = {
     hasFullSchedule: true,
     iterations: runCount,
     remainingFixturesCount: remainingIndices.length,
@@ -954,6 +992,8 @@ export function simulateLeagueProjections(params: {
     zoneConfig,
     rows: sortedProjectedRows,
   };
+  writeCachedProjection(cacheKey, result);
+  return result;
 }
 
 /**

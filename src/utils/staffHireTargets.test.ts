@@ -5,7 +5,10 @@ import {
   buildFilterPresetForWeakUnit,
   countStaffMarketAvailability,
   DEFAULT_HIRE_FILTER_STATE,
+  filterPreScoredStaffCandidates,
+  preScoreStaffCandidates,
   scoreAndFilterStaffCandidates,
+  type HireTargetFilterState,
 } from './staffHireTargets';
 import type { StaffAttributes } from '../types/fm27';
 import type { StaffMarketCandidate } from '../types/fmSave';
@@ -461,4 +464,84 @@ test('wage tie-break sorting places verified positive wages ahead of null or non
     ranked.map((r) => r.candidate.name),
     ['Dan LowerWage', 'Carl HigherWage', 'Aaron NullWage', 'Ben ZeroWage'],
   );
+});
+
+test('preScoreStaffCandidates + filterPreScoredStaffCandidates matches scoreAndFilterStaffCandidates and avoids rescoring', () => {
+  let attributeReads = 0;
+  const baseAttrs = makeAttrs({ set_pieces: 18, tactical: 16, attacking: 15, defending: 16 });
+  const trackedCandidate: StaffMarketCandidate = {
+    id: 'spy-1',
+    uid: 901,
+    name: 'Marco Rossi',
+    role: 'Set Piece Coach',
+    age: 42,
+    nation: 'ITA',
+    club: 'Free Agent',
+    availability: 'free_agent',
+    contractExpiryMonths: null,
+    marketCohort: 'coaching',
+    wagePw: null,
+    expires: 'Free Agent',
+    jobRatings: { set_piece_coach: 19, coach: 15 },
+    get attributes() {
+      attributeReads += 1;
+      return baseAttrs;
+    },
+  };
+
+  const nullStarsCandidate: StaffMarketCandidate = {
+    id: 'null-stars',
+    uid: 902,
+    name: 'Blank Staff',
+    role: 'Coach',
+    age: 38,
+    nation: 'ENG',
+    club: 'FC Alpha',
+    availability: 'expiring',
+    contractExpiryMonths: 2,
+    marketCohort: 'coaching',
+    wagePw: 500,
+    expires: '30/06/2027',
+    attributes: {},
+  };
+
+  const pool: StaffMarketCandidate[] = [trackedCandidate, nullStarsCandidate];
+
+  const preScored = preScoreStaffCandidates(pool);
+  assert.equal(attributeReads, 1, 'preScoreStaffCandidates reads attributes once per candidate');
+  assert.equal(preScored[1]!.bestRole, null, 'all-null stars candidate preserves bestRole = null');
+
+  const filterMatrix: HireTargetFilterState[] = [
+    DEFAULT_HIRE_FILTER_STATE,
+    { ...DEFAULT_HIRE_FILTER_STATE, availability: 'free_agent' },
+    { ...DEFAULT_HIRE_FILTER_STATE, availability: 'expiring' },
+    { ...DEFAULT_HIRE_FILTER_STATE, roleFilter: 'set_piece_coach' },
+    { ...DEFAULT_HIRE_FILTER_STATE, roleFilter: 'coaching' },
+    { ...DEFAULT_HIRE_FILTER_STATE, unitFilter: 'set_pieces', minStars: 3.0 },
+    { ...DEFAULT_HIRE_FILTER_STATE, preferredAffinityKey: 'set_piece_coach' },
+    { ...DEFAULT_HIRE_FILTER_STATE, search: 'marco' },
+    { ...DEFAULT_HIRE_FILTER_STATE, search: 'ita' },
+    // Cross-field query must NOT match across name + role boundary (\0 delimiter)
+    { ...DEFAULT_HIRE_FILTER_STATE, search: 'rossi set' },
+  ];
+
+  for (const filters of filterMatrix) {
+    const readsBefore: number = attributeReads;
+    const fromPreScored = filterPreScoredStaffCandidates(preScored, filters);
+    assert.equal(
+      attributeReads,
+      readsBefore,
+      'filterPreScoredStaffCandidates must never rescore candidate attributes',
+    );
+
+    const fromDirect = scoreAndFilterStaffCandidates(pool, filters);
+    assert.deepEqual(fromPreScored, fromDirect);
+  }
+
+  // Verify null-stars candidate has displayStars === 0
+  const allRows = filterPreScoredStaffCandidates(preScored, DEFAULT_HIRE_FILTER_STATE);
+  const blankRow = allRows.find((r) => r.candidate.id === 'null-stars');
+  assert.ok(blankRow);
+  assert.equal(blankRow.bestRole, null);
+  assert.equal(blankRow.displayStars, 0);
 });

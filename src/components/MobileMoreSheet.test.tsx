@@ -297,7 +297,7 @@ test('R651: MobileMoreSheet executes Jump To, Tools & Data, Storage & Privacy, a
   }
 });
 
-test('R670: MobileMoreSheet gates Developer Diagnostics actions and invokes Data & Save and Binary Calibration Lab when enabled', () => {
+test('R671: MobileMoreSheet gates Developer Diagnostics actions and invokes Data & Save and Binary Calibration Lab when enabled', () => {
   const harness = createComponentTestHarness({ width: 390, height: 844 });
   resetModalStackForTests();
   try {

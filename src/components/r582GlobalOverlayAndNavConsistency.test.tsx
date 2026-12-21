@@ -533,7 +533,7 @@ describe('R582: Command Palette scout targets & typed sub-tab routing', () => {
     assert.equal(typeof verifyModalProps, 'function');
   });
 
-  test('R670: CommandPaletteModal exposes all 10 new sub-panels, 3 overlay actions, and gates Data & Save and Binary Calibration Lab on developerDiagnosticsEnabled', () => {
+  test('R671: CommandPaletteModal exposes all 10 new sub-panels, 3 overlay actions, and gates Data & Save and Binary Calibration Lab on developerDiagnosticsEnabled', () => {
     const navCalls: NavigationDescriptor[] = [];
     const overlayCalls: string[] = [];
     let closedCount = 0;

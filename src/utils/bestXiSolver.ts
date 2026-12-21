@@ -968,6 +968,8 @@ export interface BestXiSolverOptions {
   /** Longer-term Match Sharpness floor (0-100) for readiness filtering */
   minSharpness?: number;
   excludePlayerIds?: string[];
+  /** Whether to solve the rotated B-Team after the Starting XI (default true). */
+  includeBTeam?: boolean;
 }
 
 export interface SolvedSlot {
@@ -1697,15 +1699,36 @@ function solveSingleLineup(
   });
 }
 
-/**
- * Deterministic positional role-fit Starting XI + rotated B-Team solver
- * using the gated scores in fm27RoleMatcher.ts.
- */
-export function solveBestXi(
+interface SharedSlotCachePool {
+  scoreCaches: Map<string, Map<PlayerRecord, SlotScore>>;
+  naturalCaches: Map<string, Map<PlayerRecord, boolean>>;
+  competentCaches: Map<string, Map<PlayerRecord, boolean>>;
+}
+
+interface PreparedSquadSolveContext {
+  suspensionLookup: ReturnType<typeof buildSuspensionLookup>;
+  eligible: PlayerRecord[];
+  excludedPlayers: ExcludedPlayerInfo[];
+  solveContext: SolveContext;
+  slotCaches: SharedSlotCachePool;
+}
+
+function getOrCreateCacheMap<V>(
+  pool: Map<string, Map<PlayerRecord, V>>,
+  key: string,
+): Map<PlayerRecord, V> {
+  let map = pool.get(key);
+  if (!map) {
+    map = new Map<PlayerRecord, V>();
+    pool.set(key, map);
+  }
+  return map;
+}
+
+function prepareSquadSolveContext(
   players: PlayerRecord[],
-  options: BestXiSolverOptions = {},
-): BestXiResult {
-  const shape: FormationPresetKey = options.shape || '4-3-3 DM Wide';
+  options: Omit<BestXiSolverOptions, 'shape' | 'customSlots' | 'includeBTeam'>,
+): PreparedSquadSolveContext {
   const excludeInjured = options.excludeInjured ?? true;
   const excludeSuspended = options.excludeSuspended ?? true;
   const excludeTrialists = options.excludeTrialists ?? true;
@@ -1717,25 +1740,6 @@ export function solveBestXi(
     options.activeSuspensions || [],
     options.nextCompetitionName,
   );
-
-  const baseTemplates = FORMATION_PRESETS[shape] || FORMATION_PRESETS['4-3-3 DM Wide'];
-  const customMap = new Map((options.customSlots || []).map((c) => [c.slotId, c]));
-
-  const templates: ResolvedSlotTemplate[] = baseTemplates.map((tpl) => {
-    const custom = customMap.get(tpl.slotId);
-    const ipRole = custom?.ipRole || tpl.defaultIpRole;
-    const oopRole = custom?.oopRole || tpl.defaultOopRole;
-    return {
-      ...tpl,
-      ipRole,
-      oopRole,
-      ipRoleItem: findIpRole(ipRole, tpl.positionGroup),
-      oopRoleItem: findOopRole(oopRole, tpl.positionGroup),
-      scoreCache: new Map<PlayerRecord, SlotScore>(),
-      naturalCache: new Map<PlayerRecord, boolean>(),
-      competentCache: new Map<PlayerRecord, boolean>(),
-    };
-  });
 
   const eligible: PlayerRecord[] = [];
   const excludedPlayers: ExcludedPlayerInfo[] = [];
@@ -1776,26 +1780,73 @@ export function solveBestXi(
     }
   }
 
-  // Ephemeral per-call solve context shared across Starting XI and B-Team passes
   const playerMeta = new Map<PlayerRecord, IndexedPlayerMeta>();
   for (let i = 0; i < eligible.length; i++) {
     const p = eligible[i];
     playerMeta.set(p, buildIndexedPlayerMeta(p));
   }
-  const solveContext: SolveContext = { playerMeta };
 
-  const startingXI = solveSingleLineup(eligible, templates, suspensionLookup, solveContext);
-  const xiIds = new Set(
-    startingXI.map((s) => s.player?.id).filter((id): id is string => Boolean(id)),
-  );
-
-  const remainingForBTeam = eligible.filter((p) => !xiIds.has(p.id));
-  const rotatedBTeam = solveSingleLineup(
-    remainingForBTeam,
-    templates,
+  return {
     suspensionLookup,
-    solveContext,
+    eligible,
+    excludedPlayers,
+    solveContext: { playerMeta },
+    slotCaches: {
+      scoreCaches: new Map<string, Map<PlayerRecord, SlotScore>>(),
+      naturalCaches: new Map<string, Map<PlayerRecord, boolean>>(),
+      competentCaches: new Map<string, Map<PlayerRecord, boolean>>(),
+    },
+  };
+}
+
+function solveShapeWithPreparedContext(
+  shape: FormationPresetKey,
+  prepared: PreparedSquadSolveContext,
+  customSlots: readonly CustomSlotOverride[] | undefined,
+  includeBTeam: boolean,
+): BestXiResult {
+  const baseTemplates = FORMATION_PRESETS[shape] || FORMATION_PRESETS['4-3-3 DM Wide'];
+  const customMap =
+    customSlots && customSlots.length > 0 ? new Map(customSlots.map((c) => [c.slotId, c])) : null;
+
+  const templates: ResolvedSlotTemplate[] = baseTemplates.map((tpl) => {
+    const custom = customMap?.get(tpl.slotId);
+    const ipRole = custom?.ipRole || tpl.defaultIpRole;
+    const oopRole = custom?.oopRole || tpl.defaultOopRole;
+    const scoreKey = `${tpl.positionGroup}|${ipRole}|${oopRole}|${tpl.flank}`;
+    const posFlankKey = `${tpl.positionGroup}|${tpl.flank}`;
+    return {
+      ...tpl,
+      ipRole,
+      oopRole,
+      ipRoleItem: findIpRole(ipRole, tpl.positionGroup),
+      oopRoleItem: findOopRole(oopRole, tpl.positionGroup),
+      scoreCache: getOrCreateCacheMap(prepared.slotCaches.scoreCaches, scoreKey),
+      naturalCache: getOrCreateCacheMap(prepared.slotCaches.naturalCaches, posFlankKey),
+      competentCache: getOrCreateCacheMap(prepared.slotCaches.competentCaches, posFlankKey),
+    };
+  });
+
+  const startingXI = solveSingleLineup(
+    prepared.eligible,
+    templates,
+    prepared.suspensionLookup,
+    prepared.solveContext,
   );
+
+  let rotatedBTeam: SolvedSlot[] = [];
+  if (includeBTeam) {
+    const xiIds = new Set(
+      startingXI.map((s) => s.player?.id).filter((id): id is string => Boolean(id)),
+    );
+    const remainingForBTeam = prepared.eligible.filter((p) => !xiIds.has(p.id));
+    rotatedBTeam = solveSingleLineup(
+      remainingForBTeam,
+      templates,
+      prepared.suspensionLookup,
+      prepared.solveContext,
+    );
+  }
 
   const filledSlots = startingXI.filter((s) => s.player !== null);
   const averageFitPct =
@@ -1807,9 +1858,41 @@ export function solveBestXi(
     shape,
     startingXI,
     rotatedBTeam,
-    excludedPlayers,
+    excludedPlayers: prepared.excludedPlayers,
     averageFitPct,
   };
+}
+
+/**
+ * Solves multiple formation presets for the same squad while sharing suspension
+ * lookup, eligible/excluded filtering, `IndexedPlayerMeta`, and per-slot caches
+ * across all shapes.
+ */
+export function solveBestXiBatch(
+  players: PlayerRecord[],
+  shapes: readonly FormationPresetKey[],
+  options: Omit<BestXiSolverOptions, 'shape' | 'customSlots'> = {},
+): BestXiResult[] {
+  if (shapes.length === 0) return [];
+  const includeBTeam = options.includeBTeam ?? true;
+  const prepared = prepareSquadSolveContext(players, options);
+  return shapes.map((shape) =>
+    solveShapeWithPreparedContext(shape, prepared, undefined, includeBTeam),
+  );
+}
+
+/**
+ * Deterministic positional role-fit Starting XI + rotated B-Team solver
+ * using the gated scores in fm27RoleMatcher.ts.
+ */
+export function solveBestXi(
+  players: PlayerRecord[],
+  options: BestXiSolverOptions = {},
+): BestXiResult {
+  const shape: FormationPresetKey = options.shape || '4-3-3 DM Wide';
+  const includeBTeam = options.includeBTeam ?? true;
+  const prepared = prepareSquadSolveContext(players, options);
+  return solveShapeWithPreparedContext(shape, prepared, options.customSlots, includeBTeam);
 }
 
 export interface ApplyCustomSlotOverridesOptions {

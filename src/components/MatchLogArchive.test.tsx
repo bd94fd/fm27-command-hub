@@ -432,7 +432,7 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
     });
   });
 
-  test('R670: syncs externalViewRequest, notifies onViewChange, and stays safe for ?tab=matches&panel=trends with < 2 matches', async () => {
+  test('R671: syncs externalViewRequest, notifies onViewChange, and stays safe for ?tab=matches&panel=trends with < 2 matches', async () => {
     const hydrated = makeComponentHydratedSave();
     const baseMatch = hydrated.updatedMatches[0];
     assert.ok(baseMatch);

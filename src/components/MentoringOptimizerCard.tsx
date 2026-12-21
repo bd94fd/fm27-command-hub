@@ -48,6 +48,7 @@ import { formatStarRating, MISSING_VALUE } from '../utils/formatting';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
 import { emitFeedback, emitStorageQuotaWarning, feedback } from '../utils/feedbackBus';
 import { useInlineConfirm } from '../hooks/useInlineConfirm';
+import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
 import {
   clearClubMentoringPlan,
   MENTORING_PLAN_MAX_GROUPS,
@@ -253,6 +254,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
     return map;
   }, [players]);
 
+  const isMobileViewport = useIsMobileViewport('md');
   const [expandedOnMobile, setExpandedOnMobile] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [showUnsavedExitPrompt, setShowUnsavedExitPrompt] = useState(false);
@@ -889,8 +891,8 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
         </div>
       )}
 
-      {hasDetails && (
-        <div className={`${expandedOnMobile ? 'space-y-4' : 'hidden md:block space-y-4'}`}>
+      {hasDetails && (!isMobileViewport || expandedOnMobile) && (
+        <div className="space-y-4">
           {/* 0. Two-Column Influence vs Personality Map + Sign a Mentor Market Finder (R605) */}
           {players.length > 0 && (
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3 sm:p-4">

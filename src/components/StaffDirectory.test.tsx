@@ -242,7 +242,7 @@ describe('StaffDirectory hook stability and state transition tests', () => {
     assert.equal(table.querySelectorAll('tbody tr').length, 1);
   });
 
-  test('R670: syncs externalViewRequest across Staff views and notifies onViewChange on sub-tab click', () => {
+  test('R671: syncs externalViewRequest across Staff views and notifies onViewChange on sub-tab click', () => {
     const viewChanges: string[] = [];
     const { rerender } = render(
       <StaffDirectory

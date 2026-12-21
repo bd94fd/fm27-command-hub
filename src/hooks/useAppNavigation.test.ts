@@ -383,7 +383,7 @@ test('R641: useAppNavigation persists recruitment and squad sub-panels across UR
   assert.equal(result.current.squadPanelRequest?.view, 'training');
 });
 
-test('R670: useAppNavigation persists matches and staff sub-panels across URL, Recent Views, and popstate', (t) => {
+test('R671: useAppNavigation persists matches and staff sub-panels across URL, Recent Views, and popstate', (t) => {
   const env = createDomTestEnv({ url: 'https://fm27.test/?tab=matches&panel=trends' });
   t.after(env.cleanup);
   env.window.scrollTo = () => {};

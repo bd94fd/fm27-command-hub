@@ -136,7 +136,7 @@ test('panels and defaults describe what each tab can show', () => {
   );
 });
 
-test('R670: all 24 sub-panels across all 6 tabs round-trip through buildSectionUrl and parseNavigationParams', () => {
+test('R671: all 24 sub-panels across all 6 tabs round-trip through buildSectionUrl and parseNavigationParams', () => {
   let totalPanels = 0;
   for (const tab of NAV_TABS) {
     const panels = panelsForTab(tab);

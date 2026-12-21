@@ -8,7 +8,7 @@
  * Strictly visible FM27 fields only — zero raw CA/PA or hidden attributes.
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { BookmarkCheck, BookmarkPlus, MessageSquare, RotateCcw, Search } from 'lucide-react';
 import type { PlayerRecord } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
@@ -16,7 +16,8 @@ import type { ClubFinancialInput } from '../utils/transferAudit';
 import type { DecodedMentoringGroup } from '../utils/mentoringOptimizer';
 import {
   DEFAULT_MENTOR_MARKET_MAX_AGE,
-  findMentorMarketSignings,
+  prepareMentorMarketIndex,
+  queryMentorMarketIndex,
   type MentorMarketSigningCandidate,
 } from '../utils/mentoringMapAndMarket';
 import { useCurrency } from '../context/CurrencyContext';
@@ -37,6 +38,13 @@ export interface MentoringMarketFinderProps {
 }
 
 const EMPTY_TRACKED_TARGETS: RecruitmentTarget[] = [];
+const FILTER_DEBOUNCE_MS = 160;
+
+interface DebouncedMarketFilters {
+  maxFee: number | null;
+  maxWageWeekly: number | null;
+  maxAge: number;
+}
 
 function parseOptionalPositiveNumber(raw: string): number | null {
   const trimmed = raw.trim();
@@ -93,23 +101,73 @@ export const MentoringMarketFinder: React.FC<MentoringMarketFinderProps> = ({
     return parsed !== null && parsed >= 22 ? Math.round(parsed) : DEFAULT_MENTOR_MARKET_MAX_AGE;
   }, [maxAgeInput]);
 
-  const searchResult = useMemo(
-    () =>
-      findMentorMarketSignings(players, recruitmentTargets, existingGroups, {
+  const [debouncedFilters, setDebouncedFilters] = useState<DebouncedMarketFilters>(() => ({
+    maxFee: parseOptionalPositiveNumber(deriveInitialMaxFeeInput(finances)),
+    maxWageWeekly: parseOptionalPositiveNumber(deriveInitialMaxWageInput(finances)),
+    maxAge: DEFAULT_MENTOR_MARKET_MAX_AGE,
+  }));
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (
+      debouncedFilters.maxFee === parsedMaxFee &&
+      debouncedFilters.maxWageWeekly === parsedMaxWage &&
+      debouncedFilters.maxAge === parsedMaxAge
+    ) {
+      return;
+    }
+    if (debounceTimerRef.current !== null) {
+      clearTimeout(debounceTimerRef.current);
+    }
+    debounceTimerRef.current = setTimeout(() => {
+      debounceTimerRef.current = null;
+      setDebouncedFilters({
         maxFee: parsedMaxFee,
         maxWageWeekly: parsedMaxWage,
         maxAge: parsedMaxAge,
-        saveDate,
+      });
+    }, FILTER_DEBOUNCE_MS);
+    return () => {
+      if (debounceTimerRef.current !== null) {
+        clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+    };
+  }, [parsedMaxFee, parsedMaxWage, parsedMaxAge, debouncedFilters]);
+
+  const flushFilterDebounce = () => {
+    if (debounceTimerRef.current !== null) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    setDebouncedFilters((prev) =>
+      prev.maxFee === parsedMaxFee &&
+      prev.maxWageWeekly === parsedMaxWage &&
+      prev.maxAge === parsedMaxAge
+        ? prev
+        : {
+            maxFee: parsedMaxFee,
+            maxWageWeekly: parsedMaxWage,
+            maxAge: parsedMaxAge,
+          },
+    );
+  };
+
+  const deferredFilters = useDeferredValue(debouncedFilters);
+
+  const marketIndex = useMemo(
+    () => prepareMentorMarketIndex(players, recruitmentTargets, existingGroups, saveDate),
+    [players, recruitmentTargets, existingGroups, saveDate],
+  );
+
+  const searchResult = useMemo(
+    () =>
+      queryMentorMarketIndex(marketIndex, {
+        maxFee: deferredFilters.maxFee,
+        maxWageWeekly: deferredFilters.maxWageWeekly,
+        maxAge: deferredFilters.maxAge,
       }),
-    [
-      players,
-      recruitmentTargets,
-      existingGroups,
-      parsedMaxFee,
-      parsedMaxWage,
-      parsedMaxAge,
-      saveDate,
-    ],
+    [marketIndex, deferredFilters.maxFee, deferredFilters.maxWageWeekly, deferredFilters.maxAge],
   );
 
   const hasCustomFilter =
@@ -118,9 +176,18 @@ export const MentoringMarketFinder: React.FC<MentoringMarketFinderProps> = ({
     maxAgeInput.trim() !== String(DEFAULT_MENTOR_MARKET_MAX_AGE);
 
   const handleResetFilters = () => {
+    if (debounceTimerRef.current !== null) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
     setMaxFeeInput('');
     setMaxWageInput('');
     setMaxAgeInput(String(DEFAULT_MENTOR_MARKET_MAX_AGE));
+    setDebouncedFilters({
+      maxFee: null,
+      maxWageWeekly: null,
+      maxAge: DEFAULT_MENTOR_MARKET_MAX_AGE,
+    });
   };
 
   const formatCostSummary = (candidate: MentorMarketSigningCandidate): string => {
@@ -177,6 +244,7 @@ export const MentoringMarketFinder: React.FC<MentoringMarketFinderProps> = ({
             step={100000}
             value={maxFeeInput}
             onChange={(e) => setMaxFeeInput(e.target.value)}
+            onBlur={flushFilterDebounce}
             placeholder="Any fee"
             className="min-h-[44px] desktop-shell:min-h-[36px] w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1 text-xs font-medium tabular-nums text-slate-900 dark:text-slate-100 placeholder:text-slate-400"
           />
@@ -198,6 +266,7 @@ export const MentoringMarketFinder: React.FC<MentoringMarketFinderProps> = ({
             step={1000}
             value={maxWageInput}
             onChange={(e) => setMaxWageInput(e.target.value)}
+            onBlur={flushFilterDebounce}
             placeholder="Any wage"
             className="min-h-[44px] desktop-shell:min-h-[36px] w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1 text-xs font-medium tabular-nums text-slate-900 dark:text-slate-100 placeholder:text-slate-400"
           />
@@ -215,6 +284,7 @@ export const MentoringMarketFinder: React.FC<MentoringMarketFinderProps> = ({
             step={1}
             value={maxAgeInput}
             onChange={(e) => setMaxAgeInput(e.target.value)}
+            onBlur={flushFilterDebounce}
             className="min-h-[44px] desktop-shell:min-h-[36px] w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1 text-xs font-medium tabular-nums text-slate-900 dark:text-slate-100"
           />
         </label>
