@@ -5,13 +5,14 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
 ## Live Status
 
 - **Repository:** `bd94fd/fm27-command-hub` (default branch `main`)
-- **Remaining Active Tasks:** **33** across **14 loops** (12 loops at 0 active tasks: Loops 1, 2, 3, 4, 6, 7, 9, 10, plus Accessibility, CI/CD, Repo Sync, and Security)
-- **Next Roadmap Number:** **`Roadmap: R682`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
-- **Recommended Next Batch (`R682`):** Start **Wave 4 — Verified FM27 Knowledge (Loop 5, 4 items)** or remaining Loop 8 desktop refinements (3 items).
+- **Remaining Active Tasks:** **29** across **14 loops** (13 loops at 0 active tasks: Loops 1, 2, 3, 4, 5, 6, 7, 9, 10, plus Accessibility, CI/CD, Repo Sync, and Security)
+- **Next Roadmap Number:** **`Roadmap: R683`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
+- **Recommended Next Batch (`R683`):** Start **Wave 5 — Test Coverage & Code Health (Loops 12–13)** (plus remaining Loop 8 desktop refinements if desired).
 
 ### Recent Merged PRs
 
-- **`Roadmap: R681`** — Wave 3: `ChartRankedListToggle` wrap, `MentoringInfluenceMap` & `LeagueTrajectoryChart` `ResponsiveChartFrame` + `12px` axis labels, `LeagueReportPanel` `All` view sticky mobile widths, `SaveLibraryDrawer` status badges & removal-impact guidance, `ShortlistView` `View Dossier` & `Apply Cap Filter`, and `AppHeader` `1280px` nav spacing (Loops 7, 9, and 10 now at 0 active tasks).
+- **`Roadmap: R682`** — Wave 4 (Loop 5 all 4 items): `fmsave 0.21.0` build gates documented, canonical FM27 instructions/roles in built-in playbooks, canonical IP/OOP role badge abbreviations & planner aliases, and intra-UK Home Nations 16+ FIFA Art. 19 rule (Loop 5 now at 0 active tasks).
+- **PR #858 (`Roadmap: R681`)** — Wave 3: `ChartRankedListToggle` wrap, `MentoringInfluenceMap` & `LeagueTrajectoryChart` `ResponsiveChartFrame` + `12px` axis labels, `LeagueReportPanel` `All` view sticky mobile widths, `SaveLibraryDrawer` status badges & removal-impact guidance, `ShortlistView` `View Dossier` & `Apply Cap Filter`, and `AppHeader` `1280px` nav spacing (Loops 7, 9, and 10 now at 0 active tasks).
 - **PR #856 (`Roadmap: R680`)** — Loop 7 Batch 3: 44px mobile touch targets and `compact-shell` / `desktop-shell` alignment across Matches and Analyst Chat.
 - **PR #855 (`Roadmap: R679`)** — Wave 1: expanded `docs/app-map.json`/`docs/app-map.md`, strengthened `scripts/check-app-map.mjs`, and reconciled `docs/navigation-ia.md`, `docs/ANTIGRAVITY_HANDOFF.md`, `docs/active-handover.md`, and `ROADMAP.md` archives (`R635`–`R660`).
 - **PR #854 (`Roadmap: R678`)** — Loop 7 Batch 2: `SaveLibraryDrawer`, `BackupRestoreConfirmModal`, `RivalSquadDrawer`, `MetaRatingBadge`, `DetailEntitySwitcherBar`, and `ScoutTargetDetailModal` mobile chrome/focus/touch-target fixes.
@@ -38,7 +39,7 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
 
 ---
 
-## Remaining Tasks (33 Total)
+## Remaining Tasks (29 Total)
 
 ### 1. Strengthen Offline & State Reliability — 0 remaining (completed in R652–R656)
 *All offline, backup/restore, cross-tab sync, and import cancellation tasks are complete.*
@@ -52,12 +53,8 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
 ### 4. Grow User Activation & Analytics — 0 remaining (completed in R667–R668, R672, R674)
 *All telemetry privacy scrubbing, return signals, import funnels, Save Library analytics, AI opt-out, and 429 alerting tasks are complete.*
 
-### 5. Maintain verified FM27 knowledge — 4 tasks
-*Focus: Canonical FM27 roles, tactical instructions, recruitment rules, and save compatibility docs.*
-1. **P2:** Save compatibility docs omit fmsave 0.21.0 gates
-2. **P2:** Tactical audit and playbooks use stale FM24 instructions
-3. **P2:** Pitch badges and planner miss canonical FM27 roles
-4. **P2:** Recruitment helpers misapply FIFA U18 and England rules
+### 5. Maintain verified FM27 knowledge — 0 remaining (completed in R682)
+*All fmsave 0.21.0 compatibility gates, built-in playbook terminology, canonical FM27 pitch/planner role mappings, and intra-UK Home Nations 16+ FIFA rules are complete.*
 
 ### 6. Optimize System Performance — 0 remaining (completed in R670, R673, R675–R676)
 *All UI main-thread stall fixes, snapshot read caching, virtualization, Python Full Sync decoder speedups, and bundle chunking optimizations are complete.*

@@ -243,3 +243,29 @@ test('passport filter normalization, labels, and matching cover all 5 modes', ()
     true,
   );
 });
+
+test('R682: UK Home Nations 16-17 players can move intra-UK while Ireland/EU/EEA U18s remain blocked for UK clubs', () => {
+  const scottish17 = evaluateTargetEligibility(
+    { age: 17, birthDate: '2009-04-01', nationality: 'Scotland' },
+    { managedClubCountry: 'England', gameDateIso: '2026-10-01' },
+  );
+  assert.equal(scottish17.isBlockedForeignU18, false);
+
+  const welsh16 = evaluateTargetEligibility(
+    { age: 16, birthDate: '2010-06-01', nationality: 'Wales' },
+    { managedClubCountry: 'England', gameDateIso: '2026-10-01' },
+  );
+  assert.equal(welsh16.isBlockedForeignU18, false);
+
+  const scottish15 = evaluateTargetEligibility(
+    { age: 15, birthDate: '2011-04-01', nationality: 'Scotland' },
+    { managedClubCountry: 'England', gameDateIso: '2026-10-01' },
+  );
+  assert.equal(scottish15.isBlockedForeignU18, true);
+
+  const irish17 = evaluateTargetEligibility(
+    { age: 17, birthDate: '2009-04-01', nationality: 'Ireland' },
+    { managedClubCountry: 'England', gameDateIso: '2026-10-01' },
+  );
+  assert.equal(irish17.isBlockedForeignU18, true);
+});

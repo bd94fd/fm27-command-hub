@@ -336,7 +336,16 @@ export function evaluateTargetEligibility(
     effectiveAge >= EU_MINOR_AGE &&
     euPassport &&
     isEuEeaNation(managedClubCountry);
-  const isBlockedForeignU18 = isForeignMinor && !mayMoveAsEuMinor;
+  const hasUkHomeNationPassport = nationalities.some((nat) =>
+    UK_HOME_NATIONS.has(normalizeNationName(nat)),
+  );
+  const mayMoveWithinUk =
+    isForeignMinor &&
+    effectiveAge !== null &&
+    effectiveAge >= EU_MINOR_AGE &&
+    hasUkHomeNationPassport &&
+    UK_HOME_NATIONS.has(normalizeNationName(managedClubCountry));
+  const isBlockedForeignU18 = isForeignMinor && !mayMoveAsEuMinor && !mayMoveWithinUk;
 
   const eligibleFromIso =
     isBlockedForeignU18 && target.birthDate ? computeEighteenthBirthdayIso(target.birthDate) : null;
