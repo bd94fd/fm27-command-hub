@@ -11,8 +11,8 @@
     "counts": {
       "tabs": 6,
       "subPanels": 24,
-      "urlMappedSubPanels": 17,
-      "localOnlySubPanels": 7,
+      "urlMappedSubPanels": 24,
+      "localOnlySubPanels": 0,
       "overlays": 23,
       "globalOverlays": 14,
       "workspaceLocalOverlays": 9,
@@ -60,9 +60,11 @@
         "sync: analyst | league | finances | journey | quality",
         "squad: table | analytics | compare | training | progression",
         "tactics: pitch | prep | setpieces",
-        "recruitment: decisions | shortlist | audit | raids"
+        "recruitment: decisions | shortlist | audit | raids",
+        "matches: matches | trends",
+        "staff: directory | matrix | chart | jobs | targets"
       ],
-      "description": "Selects an addressable sub-panel within a tab that supports URL panels. Invalid pairs are stripped."
+      "description": "Selects an addressable sub-panel across all 6 workspace tabs. Invalid pairs are stripped."
     },
     {
       "param": "action",
@@ -229,66 +231,59 @@
       "id": "matches",
       "label": "Matches",
       "desktopLabel": "Matches",
-      "defaultPanel": null,
+      "defaultPanel": "matches",
       "workspaceComponent": "src/components/MatchLogArchive.tsx",
       "inMobileTopBar": true,
-      "urlPanels": [],
-      "localPanels": [
+      "urlPanels": [
         {
           "id": "matches",
           "label": "Match Log",
-          "owner": "src/components/MatchLogArchive.tsx",
           "description": "Filterable match archive with competition/venue/formation splits and deterministic or AI post-match debriefs."
         },
         {
           "id": "trends",
           "label": "Trends & xG",
-          "owner": "src/components/MatchLogArchive.tsx",
           "description": "xG momentum chart, matchday xG pulse ribbon, rolling xG trend chart, and fixture run-in strip."
         }
-      ]
+      ],
+      "localPanels": []
     },
     {
       "id": "staff",
       "label": "Staff",
       "desktopLabel": "Staff",
-      "defaultPanel": null,
+      "defaultPanel": "directory",
       "workspaceComponent": "src/components/StaffDirectory.tsx",
       "inMobileTopBar": false,
       "mobileAccess": "Reached via MobileMoreSheet (Menu button in AppHeader).",
-      "urlPanels": [],
-      "localPanels": [
+      "urlPanels": [
         {
           "id": "directory",
           "label": "Directory",
-          "owner": "src/components/StaffDirectory.tsx",
           "description": "Department-filtered club staff list with contract expiry badges and weekly payroll summary."
         },
         {
           "id": "matrix",
           "label": "Matrix",
-          "owner": "src/components/StaffDirectory.tsx",
           "description": "Unified coaching, scouting, and medical star-rating matrix with gap action plan."
         },
         {
           "id": "chart",
           "label": "Org Chart",
-          "owner": "src/components/StaffDirectory.tsx",
           "description": "Club backroom hierarchy grouped by board, coaching, recruitment, and medical departments."
         },
         {
           "id": "jobs",
           "label": "Job Market",
-          "owner": "src/components/StaffDirectory.tsx",
           "description": "Club job vacancies and open managerial/backroom roles from the decoded save."
         },
         {
           "id": "targets",
           "label": "Hire Targets",
-          "owner": "src/components/StaffDirectory.tsx",
           "description": "Free-agent and market staff candidates from Full Sync scans (prompts Full Sync if Fast Sync)."
         }
-      ]
+      ],
+      "localPanels": []
     }
   ],
   "overlays": {
@@ -320,7 +315,7 @@
         "file": "src/components/MobileMoreSheet.tsx",
         "owner": "src/components/shell/AppOverlays.tsx",
         "kind": "sheet",
-        "description": "Slide-up mobile quick-switcher drawer exposing Home, Staff, Save Library, FM27 KB, backup/share, PWA controls, and preferences."
+        "description": "Slide-up mobile quick-switcher drawer exposing Home, Staff, Save Library, FM27 KB, backup/share, PWA controls, preferences, and dev-gated Developer Diagnostics actions (Data & Save, Binary Calibration Lab)."
       },
       {
         "component": "ShareReportModal",
@@ -355,7 +350,7 @@
         "file": "src/components/CommandPaletteModal.tsx",
         "owner": "src/components/shell/AppOverlays.tsx",
         "kind": "palette",
-        "description": "Cmd/Ctrl+K quick search across tabs, sub-views, players, staff, scout targets, formations, recent views, and settings."
+        "description": "Cmd/Ctrl+K quick search across all 6 tabs, all 24 sub-panels, utility overlays (KnowledgeBasePanel, ShareReportModal, SaveLibraryDrawer, dev-gated Fm27BinaryCalibrationLab), players, staff, scout targets, formations, recent views, and settings."
       },
       {
         "component": "Fm27BinaryCalibrationLab",
@@ -584,7 +579,7 @@
   ],
   "desktopVsMobileParity": {
     "primaryNavigation": "Desktop renders all 6 tabs in the top AppHeader bar; mobile renders a sticky top 5-tab bar (Hub, Tactics, Matches, Squad, Transfers) inside AppHeader.tsx with zero bottom tab bar.",
-    "secondaryNavigation": "On mobile, Staff, MobileClubHome, Save Library, FM27 KB, backup/restore, share, PWA install/update, and diagnostics live inside MobileMoreSheet opened from the header Menu button. On desktop, #desktop-header-overflow-menu stays available in both empty and loaded states with Share, Restore, Check for Updates (or Apply App Update), and Install App (gating Backup and Clear Saved Data on hasData && !isDemoMode), while #desktop-privacy-popover exposes Usage signals, Reset Access Token, local storage diagnostics (Cached Saves, Save Journey, Storage Protection), and the Developer diagnostics switch.",
+    "secondaryNavigation": "On mobile, Staff, MobileClubHome, Save Library, FM27 KB, backup/restore, share, PWA install/update, local storage diagnostics, and dev-gated Developer Diagnostics actions (Data & Save, Binary Calibration Lab) live inside MobileMoreSheet opened from the header Menu button. On desktop, #desktop-header-overflow-menu stays available in both empty and loaded states with Share, Restore, Check for Updates (or Apply App Update), and Install App (gating Backup and Clear Saved Data on hasData && !isDemoMode), while #desktop-privacy-popover exposes Usage signals, Reset Access Token, local storage diagnostics (Cached Saves, Save Journey, Storage Protection), and the Developer diagnostics switch.",
     "mobileClubHome": "Mobile devices can open MobileClubHome (src/components/shell/MobileClubHome.tsx), a live matchday & club intelligence dashboard with zero duplicate menu tiles.",
     "hubLayout": "Hub sub-panels (Analyst, League, Finances, Journey, and Developer-gated Diagnostics) are URL-addressable via ?tab=sync&panel= on both viewports, with single-panel focus and MobileSubTabBar on narrow screens.",
     "demoBannerPlacement": "DemoModeBanner renders inside ClubBaselineStrip on desktop and directly below the 5-tab mobile bar inside AppHeader on mobile.",

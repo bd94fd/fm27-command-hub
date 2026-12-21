@@ -431,4 +431,88 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
       await harness.flushMicrotasks(10);
     });
   });
+
+  test('R670: syncs externalViewRequest, notifies onViewChange, and stays safe for ?tab=matches&panel=trends with < 2 matches', async () => {
+    const hydrated = makeComponentHydratedSave();
+    const baseMatch = hydrated.updatedMatches[0];
+    assert.ok(baseMatch);
+    const twoMatches = [
+      baseMatch,
+      {
+        ...baseMatch,
+        id: 'match-r670-2',
+        eventNumber: (baseMatch.eventNumber ?? 1) + 1,
+        date: '21/09/2026',
+        opponent: 'Beerschot',
+        venue: 'H' as const,
+        result: 'W' as const,
+        score: '2 - 0',
+        xGFor: 1.9,
+        xGAgainst: 0.5,
+      },
+    ];
+    const viewChanges: string[] = [];
+
+    const { rerender, unmount } = render(
+      <MatchLogArchive
+        matches={twoMatches}
+        clubName="KVV Zelzate"
+        saveDate={hydrated.saveDateLabel}
+        importCoverage="full_save"
+        externalViewRequest={{ view: 'trends', requestId: 1 }}
+        onViewChange={(view) => viewChanges.push(view)}
+      />,
+    );
+
+    const trendsTab = harness.document.getElementById('matches-views-tab-trends');
+    const matchesTab = harness.document.getElementById('matches-views-tab-matches');
+    assert.ok(trendsTab);
+    assert.ok(matchesTab);
+    assert.equal(trendsTab.getAttribute('aria-selected'), 'true');
+
+    fireEvent.click(matchesTab);
+    assert.deepEqual(viewChanges, ['matches']);
+    assert.equal(matchesTab.getAttribute('aria-selected'), 'true');
+
+    // Incoming externalViewRequest with incremented requestId switches back to trends
+    rerender(
+      <MatchLogArchive
+        matches={twoMatches}
+        clubName="KVV Zelzate"
+        saveDate={hydrated.saveDateLabel}
+        importCoverage="full_save"
+        externalViewRequest={{ view: 'trends', requestId: 2 }}
+        onViewChange={(view) => viewChanges.push(view)}
+      />,
+    );
+    assert.equal(trendsTab.getAttribute('aria-selected'), 'true');
+    unmount();
+
+    // < 2 matches (0 matches and 1 match) with externalViewRequest='trends' must render safely
+    const zeroRender = render(
+      <MatchLogArchive
+        matches={[]}
+        importCoverage="none"
+        externalViewRequest={{ view: 'trends', requestId: 1 }}
+      />,
+    );
+    assert.match(zeroRender.container.textContent ?? '', /No save loaded yet/i);
+    zeroRender.unmount();
+
+    const oneRender = render(
+      <MatchLogArchive
+        matches={[baseMatch]}
+        clubName="KVV Zelzate"
+        saveDate={hydrated.saveDateLabel}
+        importCoverage="full_save"
+        externalViewRequest={{ view: 'trends', requestId: 1 }}
+      />,
+    );
+    assert.equal(harness.document.querySelector('[role="tablist"]'), null);
+    oneRender.unmount();
+
+    await act(async () => {
+      await harness.flushMicrotasks(10);
+    });
+  });
 });

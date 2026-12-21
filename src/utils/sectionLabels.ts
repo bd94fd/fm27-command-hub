@@ -65,6 +65,13 @@ export const PANEL_LABELS: Record<string, string> = {
   compare: 'Compare',
   training: 'Training',
   progression: 'Progression',
+  matches: 'Match Log',
+  trends: 'Trends & xG',
+  directory: 'Directory',
+  matrix: 'Matrix',
+  chart: 'Org Chart',
+  jobs: 'Job Market',
+  targets: 'Hire Targets',
 };
 
 /** `Tactics · Match Prep`, or just the tab name for a default panel. */

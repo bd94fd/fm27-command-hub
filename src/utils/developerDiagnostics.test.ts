@@ -109,8 +109,12 @@ test('R185: ?tab=sync&panel=quality deep links redirect to analyst when Develope
     tacticsSubTab: 'pitch',
     recruitmentPanel: 'decisions',
     squadPanel: 'table',
+    matchesPanel: 'matches',
+    staffPanel: 'directory',
     explicitRecruitmentPanel: null,
     explicitSquadPanel: null,
+    explicitMatchesPanel: null,
+    explicitStaffPanel: null,
   });
   assert.deepEqual(resolveInitialSection('?tab=sync&panel=quality&dev=1', true), {
     tab: 'sync',
@@ -118,8 +122,12 @@ test('R185: ?tab=sync&panel=quality deep links redirect to analyst when Develope
     tacticsSubTab: 'pitch',
     recruitmentPanel: 'decisions',
     squadPanel: 'table',
+    matchesPanel: 'matches',
+    staffPanel: 'directory',
     explicitRecruitmentPanel: null,
     explicitSquadPanel: null,
+    explicitMatchesPanel: null,
+    explicitStaffPanel: null,
   });
 });
 

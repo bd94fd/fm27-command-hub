@@ -37,6 +37,13 @@ test('a named panel is appended, the default one is not', () => {
   assert.equal(sectionLabel('squad', 'compare'), 'Squad · Compare');
   assert.equal(sectionLabel('squad', 'training'), 'Squad · Training');
   assert.equal(sectionLabel('squad', 'progression'), 'Squad · Progression');
+  assert.equal(sectionLabel('matches', 'matches'), 'Matches');
+  assert.equal(sectionLabel('matches', 'trends'), 'Matches · Trends & xG');
+  assert.equal(sectionLabel('staff', 'directory'), 'Staff');
+  assert.equal(sectionLabel('staff', 'matrix'), 'Staff · Matrix');
+  assert.equal(sectionLabel('staff', 'chart'), 'Staff · Org Chart');
+  assert.equal(sectionLabel('staff', 'jobs'), 'Staff · Job Market');
+  assert.equal(sectionLabel('staff', 'targets'), 'Staff · Hire Targets');
 });
 
 test('an in-app href round trips back to the same section', () => {
@@ -62,6 +69,22 @@ test('an in-app href round trips back to the same section', () => {
   });
   assert.deepEqual(parseNavigationParams(sectionHref('squad', 'pitch')), {
     tab: 'squad',
+    panel: null,
+  });
+  assert.deepEqual(parseNavigationParams(sectionHref('matches', 'trends')), {
+    tab: 'matches',
+    panel: 'trends',
+  });
+  assert.deepEqual(parseNavigationParams(sectionHref('matches', 'matches')), {
+    tab: 'matches',
+    panel: null,
+  });
+  assert.deepEqual(parseNavigationParams(sectionHref('staff', 'targets')), {
+    tab: 'staff',
+    panel: 'targets',
+  });
+  assert.deepEqual(parseNavigationParams(sectionHref('staff', 'directory')), {
+    tab: 'staff',
     panel: null,
   });
   // The Hub's analyst view is the default, so it is restored without a panel id.

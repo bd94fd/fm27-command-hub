@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRetryableLazy } from '../utils/lazyModuleCache';
+import type { MatchesPanel } from '../utils/navigationUrl';
 import { Calendar, ChevronDown, ChevronUp, Filter, Trophy } from 'lucide-react';
 import { LazyBoundary } from './LazyBoundary';
 import { ToggleButton } from './ToggleButton';
@@ -192,6 +193,8 @@ interface MatchLogArchiveProps {
   isColdStartHydrated?: boolean;
   onUpdateMatch?: (updatedMatch: MatchLogEntry) => void;
   onDeleteMatch?: (matchId: string) => void;
+  externalViewRequest?: { view: MatchesPanel; requestId: number } | null;
+  onViewChange?: (view: MatchesPanel) => void;
 }
 
 export function getFootballSeasonLabel(dateStr: string): string {
@@ -220,6 +223,8 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
   isColdStartHydrated = true,
   onUpdateMatch,
   onDeleteMatch,
+  externalViewRequest = null,
+  onViewChange,
 }) => {
   const seasons = useMemo(() => {
     const set = new Set<string>();
@@ -493,14 +498,31 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
   // A long career holds hundreds of matches. Rendering every card at once puts
   // thousands of nodes in the DOM and blocks the main thread on a phone.
   const isMobileViewport = useIsMobileViewport('compact');
-  const [mobileSection, setMobileSection] = useState<'matches' | 'trends'>('matches');
+  const [mobileSection, setMobileSection] = useState<MatchesPanel>(() =>
+    externalViewRequest && externalViewRequest.requestId > 0 ? externalViewRequest.view : 'matches',
+  );
+  const lastHandledViewRequestIdRef = useRef<number>(externalViewRequest?.requestId ?? 0);
+  useEffect(() => {
+    if (!externalViewRequest || externalViewRequest.requestId === 0) return;
+    if (externalViewRequest.requestId === lastHandledViewRequestIdRef.current) return;
+    lastHandledViewRequestIdRef.current = externalViewRequest.requestId;
+    setMobileSection(externalViewRequest.view);
+  }, [externalViewRequest]);
+  const handleSelectMobileSection = useCallback(
+    (next: MatchesPanel) => {
+      setMobileSection(next);
+      setShowMobileSummary(false);
+      onViewChange?.(next);
+    },
+    [onViewChange],
+  );
   const shouldMountTrends =
     matches.length === 0
       ? false
       : matches.length < 2
         ? !isMobileViewport
         : mobileSection === 'trends';
-  useInnerTabSwipe(['matches', 'trends'] as const, mobileSection, setMobileSection);
+  useInnerTabSwipe(['matches', 'trends'] as const, mobileSection, handleSelectMobileSection);
   useEffect(() => {
     setShowMobileSummary(false);
   }, [mobileSection]);
@@ -644,10 +666,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
             ariaLabel="Matches views"
             layout="grid2"
             activeId={mobileSection}
-            onChange={(next) => {
-              setMobileSection(next);
-              setShowMobileSummary(false);
-            }}
+            onChange={handleSelectMobileSection}
             className="w-full desktop-shell:w-auto desktop-shell:shrink-0"
             items={[
               { id: 'matches', label: `Match Log (${filteredMatches.length})` },

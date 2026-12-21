@@ -10,8 +10,12 @@ test('resolveInitialSection reads ?tab= and ?panel= before the first render', ()
     tacticsSubTab: 'pitch',
     recruitmentPanel: 'decisions',
     squadPanel: 'table',
+    matchesPanel: 'matches',
+    staffPanel: 'directory',
     explicitRecruitmentPanel: null,
     explicitSquadPanel: null,
+    explicitMatchesPanel: null,
+    explicitStaffPanel: null,
   });
 
   assert.deepEqual(resolveInitialSection('?tab=squad'), {
@@ -20,8 +24,12 @@ test('resolveInitialSection reads ?tab= and ?panel= before the first render', ()
     tacticsSubTab: 'pitch',
     recruitmentPanel: 'decisions',
     squadPanel: 'table',
+    matchesPanel: 'matches',
+    staffPanel: 'directory',
     explicitRecruitmentPanel: null,
     explicitSquadPanel: null,
+    explicitMatchesPanel: null,
+    explicitStaffPanel: null,
   });
 
   assert.deepEqual(resolveInitialSection('?tab=sync&panel=finances'), {
@@ -30,8 +38,12 @@ test('resolveInitialSection reads ?tab= and ?panel= before the first render', ()
     tacticsSubTab: 'pitch',
     recruitmentPanel: 'decisions',
     squadPanel: 'table',
+    matchesPanel: 'matches',
+    staffPanel: 'directory',
     explicitRecruitmentPanel: null,
     explicitSquadPanel: null,
+    explicitMatchesPanel: null,
+    explicitStaffPanel: null,
   });
 
   assert.deepEqual(resolveInitialSection('?tab=tactics&panel=setpieces'), {
@@ -40,8 +52,12 @@ test('resolveInitialSection reads ?tab= and ?panel= before the first render', ()
     tacticsSubTab: 'setpieces',
     recruitmentPanel: 'decisions',
     squadPanel: 'table',
+    matchesPanel: 'matches',
+    staffPanel: 'directory',
     explicitRecruitmentPanel: null,
     explicitSquadPanel: null,
+    explicitMatchesPanel: null,
+    explicitStaffPanel: null,
   });
 
   assert.deepEqual(resolveInitialSection('?tab=recruitment&panel=shortlist'), {
@@ -50,8 +66,12 @@ test('resolveInitialSection reads ?tab= and ?panel= before the first render', ()
     tacticsSubTab: 'pitch',
     recruitmentPanel: 'shortlist',
     squadPanel: 'table',
+    matchesPanel: 'matches',
+    staffPanel: 'directory',
     explicitRecruitmentPanel: 'shortlist',
     explicitSquadPanel: null,
+    explicitMatchesPanel: null,
+    explicitStaffPanel: null,
   });
 
   assert.deepEqual(resolveInitialSection('?tab=squad&panel=training'), {
@@ -60,8 +80,40 @@ test('resolveInitialSection reads ?tab= and ?panel= before the first render', ()
     tacticsSubTab: 'pitch',
     recruitmentPanel: 'decisions',
     squadPanel: 'training',
+    matchesPanel: 'matches',
+    staffPanel: 'directory',
     explicitRecruitmentPanel: null,
     explicitSquadPanel: 'training',
+    explicitMatchesPanel: null,
+    explicitStaffPanel: null,
+  });
+
+  assert.deepEqual(resolveInitialSection('?tab=matches&panel=trends'), {
+    tab: 'matches',
+    hubPanel: 'analyst',
+    tacticsSubTab: 'pitch',
+    recruitmentPanel: 'decisions',
+    squadPanel: 'table',
+    matchesPanel: 'trends',
+    staffPanel: 'directory',
+    explicitRecruitmentPanel: null,
+    explicitSquadPanel: null,
+    explicitMatchesPanel: 'trends',
+    explicitStaffPanel: null,
+  });
+
+  assert.deepEqual(resolveInitialSection('?tab=staff&panel=targets'), {
+    tab: 'staff',
+    hubPanel: 'analyst',
+    tacticsSubTab: 'pitch',
+    recruitmentPanel: 'decisions',
+    squadPanel: 'table',
+    matchesPanel: 'matches',
+    staffPanel: 'targets',
+    explicitRecruitmentPanel: null,
+    explicitSquadPanel: null,
+    explicitMatchesPanel: null,
+    explicitStaffPanel: 'targets',
   });
 });
 
@@ -72,8 +124,12 @@ test('resolveInitialSection keeps old setpieces links and PWA shortcuts working'
     tacticsSubTab: 'setpieces',
     recruitmentPanel: 'decisions',
     squadPanel: 'table',
+    matchesPanel: 'matches',
+    staffPanel: 'directory',
     explicitRecruitmentPanel: null,
     explicitSquadPanel: null,
+    explicitMatchesPanel: null,
+    explicitStaffPanel: null,
   });
 
   assert.deepEqual(resolveInitialSection('?action=sync'), {
@@ -82,8 +138,12 @@ test('resolveInitialSection keeps old setpieces links and PWA shortcuts working'
     tacticsSubTab: 'pitch',
     recruitmentPanel: 'decisions',
     squadPanel: 'table',
+    matchesPanel: 'matches',
+    staffPanel: 'directory',
     explicitRecruitmentPanel: null,
     explicitSquadPanel: null,
+    explicitMatchesPanel: null,
+    explicitStaffPanel: null,
   });
 
   assert.equal(resolveInitialSection('?tab=nowhere').tab, 'sync');
@@ -127,7 +187,16 @@ test('resolveTabTarget maps a tab to the section the address bar should show', (
     tab: 'recruitment',
     panel: 'shortlist',
   });
-  assert.deepEqual(resolveTabTarget('staff', 'journey'), { tab: 'staff', panel: null });
+  assert.deepEqual(resolveTabTarget('matches', 'journey'), { tab: 'matches', panel: 'matches' });
+  assert.deepEqual(
+    resolveTabTarget('matches', 'journey', 'pitch', 'decisions', 'table', 'trends'),
+    { tab: 'matches', panel: 'trends' },
+  );
+  assert.deepEqual(resolveTabTarget('staff', 'journey'), { tab: 'staff', panel: 'directory' });
+  assert.deepEqual(
+    resolveTabTarget('staff', 'journey', 'pitch', 'decisions', 'table', 'matches', 'targets'),
+    { tab: 'staff', panel: 'targets' },
+  );
 });
 
 test('runtime: useAppNavigation persists recentViews, handles overlay-aware selectTab, openRecentView, and popstate', (t) => {
@@ -312,4 +381,54 @@ test('R641: useAppNavigation persists recruitment and squad sub-panels across UR
   assert.equal(result.current.activeTab, 'squad');
   assert.equal(result.current.squadSubTab, 'training');
   assert.equal(result.current.squadPanelRequest?.view, 'training');
+});
+
+test('R670: useAppNavigation persists matches and staff sub-panels across URL, Recent Views, and popstate', (t) => {
+  const env = createDomTestEnv({ url: 'https://fm27.test/?tab=matches&panel=trends' });
+  t.after(env.cleanup);
+  env.window.scrollTo = () => {};
+
+  const { result, unmount, act } = renderHook(() => useAppNavigation(() => false, false), { env });
+  t.after(unmount);
+
+  assert.equal(result.current.activeTab, 'matches');
+  assert.equal(result.current.matchesSubTab, 'trends');
+  assert.equal(result.current.matchesPanelRequest?.view, 'trends');
+  assert.equal(result.current.navSection.panel, 'trends');
+  assert.equal(result.current.recentViews[0]?.href, '?tab=matches&panel=trends');
+  assert.equal(result.current.recentViews[0]?.label, 'Matches · Trends & xG');
+
+  act(() => {
+    result.current.changeMatchesSubTab('matches');
+  });
+  assert.equal(result.current.matchesSubTab, 'matches');
+  assert.equal(env.window.location.search, '?tab=matches&panel=matches');
+  assert.equal(result.current.recentViews[0]?.label, 'Matches');
+
+  act(() => {
+    result.current.selectTab({ tab: 'staff', panel: 'chart' });
+  });
+  assert.equal(result.current.activeTab, 'staff');
+  assert.equal(result.current.staffSubTab, 'chart');
+  assert.equal(result.current.staffPanelRequest?.view, 'chart');
+  assert.equal(env.window.location.search, '?tab=staff&panel=chart');
+  assert.equal(result.current.recentViews[0]?.label, 'Staff · Org Chart');
+
+  act(() => {
+    result.current.changeStaffSubTab('targets');
+  });
+  assert.equal(result.current.staffSubTab, 'targets');
+  assert.equal(env.window.location.search, '?tab=staff&panel=targets');
+  assert.equal(result.current.recentViews[0]?.label, 'Staff · Hire Targets');
+
+  act(() => {
+    env.window.dispatchEvent(
+      new env.window.PopStateEvent('popstate', {
+        state: { __fm27Tab: 'matches', __fm27Panel: 'trends', __fm27MobileHome: false },
+      }),
+    );
+  });
+  assert.equal(result.current.activeTab, 'matches');
+  assert.equal(result.current.matchesSubTab, 'trends');
+  assert.equal(result.current.matchesPanelRequest?.view, 'trends');
 });

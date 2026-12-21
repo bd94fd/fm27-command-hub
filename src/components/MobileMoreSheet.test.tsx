@@ -296,3 +296,59 @@ test('R651: MobileMoreSheet executes Jump To, Tools & Data, Storage & Privacy, a
     harness.cleanup();
   }
 });
+
+test('R670: MobileMoreSheet gates Developer Diagnostics actions and invokes Data & Save and Binary Calibration Lab when enabled', () => {
+  const harness = createComponentTestHarness({ width: 390, height: 844 });
+  resetModalStackForTests();
+  try {
+    const calls: string[] = [];
+
+    const { rerender } = render(
+      <MobileMoreSheet
+        {...makeBaseProps({
+          isOpen: true,
+          developerDiagnosticsEnabled: false,
+          onClose: () => calls.push('close'),
+          onOpenMobileSection: (tab, panel) => calls.push(`section:${tab}:${panel ?? ''}`),
+          onOpenCalibrationLab: (tab) => calls.push(`calibration:${tab ?? ''}`),
+        })}
+      />,
+    );
+
+    // Hidden when Developer Diagnostics is off
+    assert.equal(screen.queryByText('Developer Diagnostics'), null);
+    assert.equal(screen.queryByRole('button', { name: /Data & Save/i }), null);
+    assert.equal(screen.queryByRole('button', { name: /Binary Calibration Lab/i }), null);
+
+    // Visible even with Storage & Privacy details collapsed when Developer Diagnostics is on
+    rerender(
+      <MobileMoreSheet
+        {...makeBaseProps({
+          isOpen: true,
+          developerDiagnosticsEnabled: true,
+          onClose: () => calls.push('close'),
+          onOpenMobileSection: (tab, panel) => calls.push(`section:${tab}:${panel ?? ''}`),
+          onOpenCalibrationLab: (tab) => calls.push(`calibration:${tab ?? ''}`),
+        })}
+      />,
+    );
+
+    assert.ok(screen.getByText('Developer Diagnostics'));
+    const dataSaveBtn = screen.getByRole('button', { name: /Data & Save/i });
+    const calibrationBtn = screen.getByRole('button', { name: /Binary Calibration Lab/i });
+    assert.match(dataSaveBtn.className, /min-h-\[44px\]/);
+    assert.match(dataSaveBtn.className, /focus-visible:ring-2/);
+    assert.match(calibrationBtn.className, /min-h-\[44px\]/);
+    assert.match(calibrationBtn.className, /focus-visible:ring-2/);
+
+    fireEvent.click(dataSaveBtn);
+    assert.deepEqual(calls, ['section:sync:quality', 'close']);
+
+    calls.length = 0;
+    fireEvent.click(calibrationBtn);
+    assert.deepEqual(calls, ['close', 'calibration:roles']);
+  } finally {
+    resetModalStackForTests();
+    harness.cleanup();
+  }
+});

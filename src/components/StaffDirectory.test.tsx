@@ -241,4 +241,39 @@ describe('StaffDirectory hook stability and state transition tests', () => {
     });
     assert.equal(table.querySelectorAll('tbody tr').length, 1);
   });
+
+  test('R670: syncs externalViewRequest across Staff views and notifies onViewChange on sub-tab click', () => {
+    const viewChanges: string[] = [];
+    const { rerender } = render(
+      <StaffDirectory
+        staff={SAMPLE_STAFF}
+        clubName="FC Northbridge"
+        saveDate="14/03/2027"
+        onSelectStaff={() => {}}
+        externalViewRequest={{ view: 'chart', requestId: 1 }}
+        onViewChange={(view) => viewChanges.push(view)}
+      />,
+    );
+
+    const chartTab = screen.getByRole('tab', { name: /Org Chart/i });
+    assert.equal(chartTab.getAttribute('aria-selected'), 'true');
+
+    const matrixTab = screen.getByRole('tab', { name: /Training & Dept Matrix/i });
+    fireEvent.click(matrixTab);
+    assert.equal(matrixTab.getAttribute('aria-selected'), 'true');
+    assert.deepEqual(viewChanges, ['matrix']);
+
+    rerender(
+      <StaffDirectory
+        staff={SAMPLE_STAFF}
+        clubName="FC Northbridge"
+        saveDate="14/03/2027"
+        onSelectStaff={() => {}}
+        externalViewRequest={{ view: 'targets', requestId: 2 }}
+        onViewChange={(view) => viewChanges.push(view)}
+      />,
+    );
+    const targetsTab = screen.getByRole('tab', { name: /Hire Targets/i });
+    assert.equal(targetsTab.getAttribute('aria-selected'), 'true');
+  });
 });
