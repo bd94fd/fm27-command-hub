@@ -17,8 +17,15 @@ import {
 } from '../../utils/listSortHelpers';
 import { CompactListToolbar } from '../CompactListToolbar';
 import { FilteredEmptyState, type FilteredEmptyStateBadge } from './FilteredEmptyState';
+import { InlineMetricStrip, type InlineMetricItem } from '../shell/InlineMetricStrip';
+import { StatusPillOverflow } from '../StatusPillOverflow';
 import { StatusBadge } from '../ui/StatusBadge';
-import { getTransferVerdictTone } from '../../design/statusTokens';
+import {
+  getTransferVerdictTone,
+  STATUS_PRIORITY,
+  type PrioritizedStatusPill,
+  type SemanticTone,
+} from '../../design/statusTokens';
 import type { PlayerAdviceItem } from './recruitmentTypes';
 import { useCurrency } from '../../context/CurrencyContext';
 
@@ -148,7 +155,7 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
           }}
         />
       ) : (
-        <div className="space-y-2.5">
+        <div className="space-y-3">
           {visibleAdvice.map((item) => {
             const p = item.player;
             const marketValueText =
@@ -161,10 +168,90 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
                 : item.monthsLeft !== null && item.monthsLeft <= 12
                   ? 'text-amber-300'
                   : 'text-slate-200';
+            const metricItems: InlineMetricItem[] = [
+              {
+                id: 'wage',
+                label: 'Wage',
+                value: formatWeeklyWage(p.wagePw, currencySymbol),
+              },
+              {
+                id: 'contract',
+                label: 'Contract',
+                value: `${formatContractExpiry(p.expires)}${
+                  item.monthsLeft !== null ? ` (${Math.max(0, item.monthsLeft)}m)` : ''
+                }`,
+                valueClassName: contractUrgencyCls,
+              },
+              {
+                id: 'season-mins',
+                label: 'Season Mins',
+                value: `${p.apps || 0} apps · ${p.minutes}m${
+                  typeof p.rating === 'number' && p.rating > 0 ? ` · ${p.rating.toFixed(2)}` : ''
+                }`,
+              },
+              {
+                id: 'market-value',
+                label: 'Market Value',
+                value: marketValueText,
+                valueClassName: 'text-emerald-300',
+              },
+            ];
+            const readinessTone: SemanticTone =
+              item.abilityReadinessTier === 'squad_star'
+                ? 'warning'
+                : item.abilityReadinessTier === 'starter_level'
+                  ? 'positive'
+                  : item.abilityReadinessTier === 'rotation_ready' ||
+                      item.abilityReadinessTier === 'developing_prospect'
+                    ? 'info'
+                    : 'neutral';
+            const cardPills: PrioritizedStatusPill[] = [
+              {
+                id: 'readiness',
+                label: item.abilityReadinessLabel,
+                ariaLabel: item.abilityReadinessLabel,
+                tone: readinessTone,
+                priority: STATUS_PRIORITY.verdictOrFit,
+              },
+              ...item.tags.map((tag, idx): PrioritizedStatusPill => {
+                const isBannedTag = tag.startsWith('BANNED');
+                const isOptionTag = tag.startsWith('Club Option');
+                const isClauseTag = tag.startsWith('Release Clause');
+                const isPromoteTag =
+                  tag === 'Promote to First Team' ||
+                  tag.startsWith('Promote to Backup') ||
+                  tag === 'U21 · First-Team Ready';
+                const tone: SemanticTone = isBannedTag
+                  ? 'critical'
+                  : isPromoteTag
+                    ? 'positive'
+                    : isOptionTag
+                      ? 'info'
+                      : isClauseTag
+                        ? 'warning'
+                        : 'neutral';
+                const priority = isBannedTag
+                  ? STATUS_PRIORITY.availabilityCritical
+                  : isClauseTag
+                    ? STATUS_PRIORITY.contractWarning
+                    : isPromoteTag
+                      ? STATUS_PRIORITY.verdictOrFit + 5
+                      : isOptionTag
+                        ? STATUS_PRIORITY.availabilityInfo
+                        : STATUS_PRIORITY.secondaryMeta + idx;
+                return {
+                  id: `tag-${idx}`,
+                  label: tag,
+                  ariaLabel: tag,
+                  tone,
+                  priority,
+                };
+              }),
+            ];
             return (
               <div
                 key={p.id}
-                className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 sm:p-4 space-y-2 hover:border-slate-700 transition"
+                className="rounded-xl border border-slate-800 surface-elevated p-4 sm:p-5 space-y-3 hover:border-slate-700 transition"
               >
                 <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
                   <button
@@ -236,93 +323,27 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
                     <span className="text-emerald-300">{marketValueText}</span>
                   </div>
                 ) : (
-                  /* Complete 4-KPI Block (desktop/tablet sm+) */
-                  <div className="grid grid-cols-4 gap-1.5">
-                    <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-1.5 min-w-0">
-                      <div className="type-label text-slate-400">Wage</div>
-                      <div className="mt-0.5 font-mono text-xs font-bold text-slate-100 tabular-nums truncate">
-                        {formatWeeklyWage(p.wagePw, currencySymbol)}
-                      </div>
-                    </div>
-                    <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-1.5 min-w-0">
-                      <div className="type-label text-slate-400">Contract</div>
-                      <div
-                        className={`mt-0.5 font-mono text-xs font-bold tabular-nums truncate ${contractUrgencyCls}`}
-                      >
-                        {formatContractExpiry(p.expires)}
-                        {item.monthsLeft !== null ? ` (${Math.max(0, item.monthsLeft)}m)` : ''}
-                      </div>
-                    </div>
-                    <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-1.5 min-w-0">
-                      <div className="type-label text-slate-400">Season Mins</div>
-                      <div className="mt-0.5 font-mono text-xs font-bold text-slate-100 tabular-nums truncate">
-                        {p.apps || 0} apps · {p.minutes}m
-                        {typeof p.rating === 'number' && p.rating > 0
-                          ? ` · ${p.rating.toFixed(2)}`
-                          : ''}
-                      </div>
-                    </div>
-                    <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-1.5 min-w-0">
-                      <div className="type-label text-slate-400">Market Value</div>
-                      <div className="mt-0.5 font-mono text-xs font-bold text-emerald-300 tabular-nums truncate">
-                        {marketValueText}
-                      </div>
-                    </div>
-                  </div>
+                  /* Hairline-divided 4-KPI InlineMetricStrip (desktop/tablet sm+) */
+                  <InlineMetricStrip ariaLabel={`${p.name} key metrics`} items={metricItems} />
                 )}
 
-                <div className="flex flex-wrap items-center gap-1">
-                  <span
-                    className={`rounded-md border px-2 py-0.5 type-meta font-bold ${
-                      item.abilityReadinessTier === 'squad_star'
-                        ? 'bg-amber-500/20 border-amber-500/50 text-amber-200'
-                        : item.abilityReadinessTier === 'starter_level'
-                          ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                          : item.abilityReadinessTier === 'rotation_ready'
-                            ? 'bg-sky-500/15 border-sky-500/40 text-sky-300'
-                            : item.abilityReadinessTier === 'developing_prospect'
-                              ? 'bg-sky-500/10 border-sky-500/30 text-sky-300'
-                              : 'bg-slate-800 border-slate-700 text-slate-300'
-                    }`}
-                  >
-                    {item.abilityReadinessLabel}
-                  </span>
-                  {item.tags.map((tag, idx) => {
-                    const isBannedTag = tag.startsWith('BANNED');
-                    const isOptionTag = tag.startsWith('Club Option');
-                    const isClauseTag = tag.startsWith('Release Clause');
-                    const isPromoteTag =
-                      tag === 'Promote to First Team' ||
-                      tag.startsWith('Promote to Backup') ||
-                      tag === 'U21 · First-Team Ready';
-                    return (
-                      <span
-                        key={idx}
-                        className={`rounded-md border px-2 py-0.5 type-meta font-medium ${
-                          isBannedTag
-                            ? 'bg-rose-500/20 border-rose-500/50 text-rose-300 font-bold'
-                            : isPromoteTag
-                              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 font-semibold'
-                              : isOptionTag
-                                ? 'bg-sky-500/15 border-sky-500/40 text-sky-300'
-                                : isClauseTag
-                                  ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
-                                  : 'bg-slate-800/70 border-slate-700/80 text-slate-300'
-                        }`}
-                      >
-                        {tag}
-                      </span>
-                    );
-                  })}
-                </div>
+                <StatusPillOverflow
+                  pills={cardPills}
+                  maxVisible={3}
+                  mobileMaxVisible={2}
+                  size="sm"
+                  popoverAriaLabel={`${p.name} status tags`}
+                />
 
-                <div className="text-xs font-semibold text-slate-100">{item.headline}</div>
-                <p className="text-xs text-slate-400 leading-relaxed line-clamp-2 sm:line-clamp-none">
-                  <strong className="text-slate-300">Why:</strong> {item.rationale}
-                </p>
-                <div className="rounded-lg border border-slate-800/90 bg-slate-950/60 px-3 py-2 text-xs text-emerald-300 flex items-start gap-2">
+                <div className="space-y-1">
+                  <div className="text-xs font-semibold text-slate-100">{item.headline}</div>
+                  <p className="text-xs text-slate-400 leading-relaxed line-clamp-2 sm:line-clamp-none">
+                    <strong className="text-slate-300">Why:</strong> {item.rationale}
+                  </p>
+                </div>
+                <div className="border-l-2 border-emerald-500/80 pl-3 py-0.5 text-xs text-emerald-300 flex items-start gap-2">
                   <CheckCircle2 className="h-3.5 w-3.5 shrink-0 mt-0.5 text-emerald-400" />
-                  <span>
+                  <span className="leading-relaxed">
                     <strong className="text-emerald-300">Action:</strong> {item.recommendedMove}
                   </span>
                 </div>
@@ -333,7 +354,7 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
                   if (shortlistMatches.length === 0) return null;
                   const best = shortlistMatches[0];
                   return (
-                    <div className="rounded-lg border border-amber-500/35 bg-amber-950/20 px-3 py-2.5 text-xs space-y-1.5">
+                    <div className="rounded-lg border border-amber-500/35 bg-amber-950/20 px-3 py-2 text-xs space-y-1.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5 font-bold text-amber-200">
                           <Sparkles className="h-3.5 w-3.5 text-amber-300 shrink-0" />
@@ -346,9 +367,7 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
                             </span>
                           </span>
                         </div>
-                        <span className="rounded-md bg-emerald-500/20 border border-emerald-500/40 px-1.5 py-0.5 type-meta font-semibold text-emerald-200">
-                          {best.budget.feeLabel}
-                        </span>
+                        <StatusBadge tone="positive">{best.budget.feeLabel}</StatusBadge>
                       </div>
                       <p className="type-body text-slate-300 leading-snug">
                         {best.whyUpgradeOrHold}
@@ -358,7 +377,7 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
                           <button
                             type="button"
                             onClick={() => onOpenShortlistTarget(best.target)}
-                            className="target-min lg:min-h-[32px] rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-2.5 py-1 type-meta font-semibold text-emerald-200 transition cursor-pointer"
+                            className="target-min lg:min-h-[32px] rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-3 py-1 type-meta font-semibold text-emerald-200 transition cursor-pointer"
                           >
                             Open Shortlist Profile →
                           </button>
@@ -367,7 +386,7 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
                           <button
                             type="button"
                             onClick={() => onCompareShortlistTarget(best.target)}
-                            className="target-min lg:min-h-[32px] inline-flex items-center gap-1 rounded-lg border border-sky-500/35 bg-sky-500/15 hover:bg-sky-500/25 px-2.5 py-1 type-meta font-semibold text-sky-200 transition cursor-pointer"
+                            className="target-min lg:min-h-[32px] inline-flex items-center gap-1 rounded-lg border border-sky-500/35 bg-sky-500/15 hover:bg-sky-500/25 px-3 py-1 type-meta font-semibold text-sky-200 transition cursor-pointer"
                           >
                             <GitCompare className="h-3 w-3" />
                             Compare vs {p.name.split(' ').slice(-1)[0]}

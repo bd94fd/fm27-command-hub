@@ -60,21 +60,21 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
   onSelectPlayer,
 }) => {
   const minorShiftsPanelPrefix = useId();
-  const clearButtonClass = (idleDarkBg: string, padding: string) =>
+  const clearButtonClass = (idleSurface: string, padding: string) =>
     `target-min inline-flex items-center justify-center gap-1.5 rounded-lg border ${padding} text-xs font-semibold transition-colors cursor-pointer ${
       confirmClearProgression
         ? 'border-rose-500/60 bg-rose-50 text-rose-800 hover:bg-rose-100 dark:bg-rose-950/80 dark:text-rose-200 dark:hover:bg-rose-900/80'
-        : `border-slate-300 dark:border-slate-700 bg-white ${idleDarkBg} text-slate-700 dark:text-slate-300 hover:border-rose-500/40 hover:text-rose-700 dark:hover:text-rose-400`
+        : `border-slate-300 dark:border-slate-700 ${idleSurface} text-slate-700 dark:text-slate-300 hover:border-rose-500/40 hover:text-rose-700 dark:hover:text-rose-400`
     }`;
-  const cancelButtonClass = (darkBg: string, padding: string) =>
-    `target-min inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white ${darkBg} ${padding} text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer`;
+  const cancelButtonClass = (surface: string, padding: string) =>
+    `target-min inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 ${surface} ${padding} text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer`;
   return (
     <div className="pt-4 space-y-5">
       <div {...clearStatusRegionProps} className="sr-only">
         {clearStatusMessage}
       </div>
       {progressionArchive.length < 2 || !progressionDiff ? (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-6 text-center space-y-3">
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-6 text-center space-y-3">
           <TrendingUp className="w-6 h-6 text-emerald-500 mx-auto" />
           <SectionHeading level={2} scale="section" className="text-slate-900 dark:text-slate-100">
             Awaiting Multi-Save Progression Baseline
@@ -90,7 +90,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                 ref={clearTriggerRef}
                 type="button"
                 onClick={() => void handleClearProgressionSnapshots()}
-                className={clearButtonClass('dark:bg-slate-900', 'px-3 py-1.5')}
+                className={clearButtonClass('surface-elevated', 'px-3 py-1.5')}
               >
                 <Trash2 aria-hidden="true" className="w-3.5 h-3.5" />
                 {confirmClearProgression ? 'Tap Again to Clear Snapshot' : 'Clear Stored Snapshot'}
@@ -99,7 +99,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onCancelClearProgression?.()}
-                  className={cancelButtonClass('dark:bg-slate-900', 'px-3 py-1.5')}
+                  className={cancelButtonClass('surface-elevated', 'px-3 py-1.5')}
                 >
                   Cancel
                 </button>
@@ -128,7 +128,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                   aria-label="Baseline snapshot"
                   value={Math.min(baselineIdx, progressionArchive.length - 2)}
                   onChange={(e) => setBaselineIdx(Number(e.target.value))}
-                  className="target-min w-full sm:w-auto max-w-full min-w-0 flex-1 sm:flex-none px-2.5 py-1 text-xs font-mono bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
+                  className="target-min w-full sm:w-auto max-w-full min-w-0 flex-1 sm:flex-none px-3 py-1 text-xs font-mono surface-recessed border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
                 >
                   {progressionArchive.slice(0, -1).map((snap, idx) => (
                     <option key={snap.saveDate} value={idx}>
@@ -141,7 +141,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                 ref={clearTriggerRef}
                 type="button"
                 onClick={() => void handleClearProgressionSnapshots()}
-                className={clearButtonClass('dark:bg-slate-950', 'px-2.5 py-1')}
+                className={clearButtonClass('surface-recessed', 'px-3 py-1')}
               >
                 <Trash2 aria-hidden="true" className="w-3.5 h-3.5" />
                 {confirmClearProgression ? 'Confirm Clear?' : 'Clear Snapshots'}
@@ -150,7 +150,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onCancelClearProgression?.()}
-                  className={cancelButtonClass('dark:bg-slate-950', 'px-3 py-1')}
+                  className={cancelButtonClass('surface-recessed', 'px-3 py-1')}
                 >
                   Cancel
                 </button>
@@ -180,8 +180,8 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
             return (
               <div className="space-y-4">
                 {/* Compact Progression KPI Strip */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                  <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-3">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3">
                     <div className="type-meta text-slate-500 dark:text-slate-400">
                       Players Developing
                     </div>
@@ -192,7 +192,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                       Net positive attribute shift
                     </div>
                   </div>
-                  <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-3">
+                  <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3">
                     <div className="type-meta text-slate-500 dark:text-slate-400">
                       Major Shifts (|&Delta;| &ge; 2)
                     </div>
@@ -203,7 +203,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                       High-impact growth/decline
                     </div>
                   </div>
-                  <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-3">
+                  <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3">
                     <div className="type-meta text-slate-500 dark:text-slate-400">
                       Mentoring Det Jumps
                     </div>
@@ -214,7 +214,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                       Determination +2 or higher
                     </div>
                   </div>
-                  <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-3">
+                  <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3">
                     <div className="type-meta text-slate-500 dark:text-slate-400">
                       Noise Filtered Out
                     </div>
@@ -229,7 +229,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
 
                 {/* Mentoring Determination Jumps */}
                 {progressionDiff.mentoringDeterminationJumps.length > 0 && (
-                  <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3.5 space-y-2">
+                  <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 space-y-2">
                     <div className="flex items-center justify-between gap-2">
                       <SectionHeading
                         level={2}
@@ -247,7 +247,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                       {progressionDiff.mentoringDeterminationJumps.map((j) => (
                         <span
                           key={`${j.uid}-${j.attributeName}`}
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border ${STATUS_TONE_CLASSES.warning.badge}`}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium border ${STATUS_TONE_CLASSES.warning.badge}`}
                         >
                           <span>{j.playerName}</span>
                           <span className="font-mono tabular-nums font-bold">
@@ -382,7 +382,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                 )}
 
                 {/* Player-Grouped Progression Controls */}
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-3 py-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed px-3 py-2">
                   <div className="flex flex-wrap items-center gap-1.5">
                     {(
                       [
@@ -395,7 +395,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                         key={opt.id}
                         pressed={progressionDirection === opt.id}
                         onClick={() => setProgressionDirection(opt.id)}
-                        className={`target-min rounded-lg px-2.5 py-1.5 text-xs font-semibold border transition cursor-pointer ${
+                        className={`target-min rounded-lg px-3 py-1.5 text-xs font-semibold border transition cursor-pointer ${
                           progressionDirection === opt.id
                             ? 'bg-emerald-500/15 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
                             : 'bg-white dark:bg-slate-900/70 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
@@ -409,7 +409,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                   <ToggleButton
                     pressed={showMinorProgressionShifts}
                     onClick={() => setShowMinorProgressionShifts((prev) => !prev)}
-                    className={`target-min rounded-lg px-2.5 py-1.5 text-xs font-semibold border transition cursor-pointer ${
+                    className={`target-min rounded-lg px-3 py-1.5 text-xs font-semibold border transition cursor-pointer ${
                       showMinorProgressionShifts
                         ? 'bg-sky-500/15 dark:bg-sky-500/20 text-sky-800 dark:text-sky-300 border-sky-500/40'
                         : 'bg-white dark:bg-slate-900/70 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-600'
@@ -453,7 +453,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                       return (
                         <div
                           key={summary.uid}
-                          className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-3.5 space-y-2.5"
+                          className="rounded-xl border border-slate-200 dark:border-slate-800 surface-elevated p-4 space-y-3"
                         >
                           <div className="flex flex-wrap items-start justify-between gap-2">
                             <button
@@ -555,7 +555,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
           })()}
 
           {/* Youth Intake / Newgen Radar */}
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-2.5">
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <SectionHeading
@@ -589,7 +589,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                       key={n.uid}
                       type="button"
                       onClick={() => matchedPlayer && onSelectPlayer?.(matchedPlayer)}
-                      className={`text-left rounded-xl p-2.5 text-xs border transition ${
+                      className={`text-left rounded-xl p-3 text-xs border transition ${
                         n.isYouthIntakeHighlight
                           ? 'bg-sky-50 dark:bg-sky-500/10 text-sky-900 dark:text-sky-200 border-sky-300 dark:border-sky-500/40 hover:border-sky-500 dark:hover:border-sky-400'
                           : 'bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-600'
@@ -614,10 +614,10 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                         </span>
                       </div>
                       <div className="mt-1.5 flex flex-wrap items-center gap-1.5 type-meta font-mono">
-                        <span className="rounded-md bg-emerald-500/15 border border-emerald-500/35 px-1.5 py-0.5 text-emerald-800 dark:text-emerald-300 font-semibold">
+                        <StatusBadge tone="positive" className="font-mono">
                           DNA Fit {n.clubDnaFitPct !== null ? `${n.clubDnaFitPct}%` : '--'} (
                           {n.bestArchetypeShortLabel})
-                        </span>
+                        </StatusBadge>
                         <StatusBadge tone="info" className="font-mono">
                           Phys {n.physicalEngineScore}/100
                         </StatusBadge>

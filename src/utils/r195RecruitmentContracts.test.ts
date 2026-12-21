@@ -731,3 +731,74 @@ test('R455: buildShortlistActiveFilterBadges emits relax actions for all active 
   });
   assert.equal(byLabel.get('Search: "Silva"')?.relaxAction.kind, 'clear_search');
 });
+
+test('R646: SquadAdviceView renders surface-elevated, InlineMetricStrip, StatusPillOverflow cap, and borderless Action row', () => {
+  const player = {
+    id: 'p-r646',
+    name: 'Samuele Ricci',
+    position: 'DM',
+    age: 24,
+    ability: 3.5,
+    potential: 4.0,
+    wage: '£12K/wk',
+    wageNumeric: 12000,
+    value: '£8.5M',
+    contractExpires: '2028-06-30',
+    status: 'Starter',
+    squadUnit: 'First Team',
+  } as unknown as PlayerRecord;
+
+  const adviceItem = {
+    player,
+    verdict: 'Sell / Transfer List',
+    monthsLeft: 18,
+    abilityReadinessTier: 'first_team_ready',
+    abilityReadinessLabel: 'Peak Resale Window',
+    tags: ['Contract 2028', 'High Wage', 'Resale Value', 'Cup Rotation'],
+    headline: 'Market window open before final contract year',
+    rationale: 'Wage sits 30% above role median.',
+    recommendedMove: 'List at £8.5M and rotate U21 cover during cup ties.',
+    priority: 1,
+  } as unknown as PlayerAdviceItem;
+
+  const html = renderToStaticMarkup(
+    React.createElement(CurrencyProvider, {
+      currencySymbol: '£',
+      children: React.createElement(SquadAdviceView, {
+        scopedPlayerAdvice: [adviceItem],
+        scopedCountsByVerdict: {
+          'Renew Now': 0,
+          'Protect Youth Asset': 0,
+          'Sell / Transfer List': 1,
+          'Replace Before Selling': 0,
+          'Loan Out': 0,
+          'Let Expire': 0,
+          Hold: 0,
+        },
+        verdictFilter: 'ALL',
+        setVerdictFilter: () => {},
+        search: '',
+        setSearch: () => {},
+        filteredAdvice: [adviceItem],
+        onSelectPlayer: () => {},
+      }),
+    }),
+  );
+
+  // Flattened surface-elevated card with no nested dark boxes in SquadAdviceView
+  assert.match(html, /surface-elevated/);
+  assert.doesNotMatch(
+    readSrc('src/components/recruitment/SquadAdviceView.tsx'),
+    /dark:bg-slate-950/,
+  );
+  // Desktop InlineMetricStrip renders semantic <dl> KPI row
+  assert.match(html, /<dl\b/);
+  assert.match(html, /Wage/);
+  assert.match(html, /Value/);
+  assert.match(html, /Contract/);
+  // StatusPillOverflow caps 5 tags (1 readiness + 4 tags) to 3 visible + "+2 more"
+  assert.match(html, /\+2 more/);
+  // Borderless left-accented Action row
+  assert.match(html, /border-l-2 border-emerald-500\/80/);
+  assert.match(html, /Action:/);
+});

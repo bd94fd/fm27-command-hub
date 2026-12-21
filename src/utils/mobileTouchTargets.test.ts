@@ -423,7 +423,7 @@ test('R471: Tactics and Matchday Companion enforce 44px mobile touch targets acr
   // 3. Rest-Defence lane detail Close button in InteractivePitchBuilder
   assert.match(
     pitchBuilderSource,
-    /setSelectedLaneName\(null\)[\s\S]*?inline-flex items-center justify-center min-h-\[44px\] min-w-\[44px\] desktop-shell:min-h-\[30px\] desktop-shell:min-w-0 px-2\.5 rounded-md[\s\S]*?Close/,
+    /setSelectedLaneName\(null\)[\s\S]*?inline-flex items-center justify-center min-h-\[44px\] min-w-\[44px\] desktop-shell:min-h-\[30px\] desktop-shell:min-w-0 px-3 rounded-md[\s\S]*?Close/,
   );
 
   // 4. Slot editor View Card and Cover buttons in InteractivePitchBuilder
