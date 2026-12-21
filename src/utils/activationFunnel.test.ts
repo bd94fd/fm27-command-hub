@@ -9,6 +9,7 @@ import {
   hasTrackedOnboardingViewedInSession,
   resetActivationFunnelStateForTests,
   resolveImportEntryPoint,
+  trackImportFileRejected,
   trackImportStarted,
   trackOnboardingViewed,
   trackShareLinkConverted,
@@ -240,5 +241,104 @@ describe('activationFunnel (R438)', () => {
     });
     assert.equal(trackShareLinkConverted({ mode: 'club', action: 'open_hub' }), false);
     assert.equal(captured.length, 3);
+  });
+
+  test('R668: resolveImportEntryPoint and trackImportStarted accept demo_banner, save_library, and shortlist_view', () => {
+    assert.equal(resolveImportEntryPoint('demo_banner'), 'demo_banner');
+    assert.equal(resolveImportEntryPoint('save_library'), 'save_library');
+    assert.equal(resolveImportEntryPoint('shortlist_view'), 'shortlist_view');
+
+    assert.equal(
+      trackImportStarted({ fileKind: 'fm_save', entryPoint: 'demo_banner', isRetry: false }),
+      true,
+    );
+    assert.equal(
+      trackImportStarted({ fileKind: 'fm_save', entryPoint: 'save_library', isRetry: false }),
+      true,
+    );
+    assert.equal(
+      trackImportStarted({ fileKind: 'squad_view', entryPoint: 'shortlist_view', isRetry: false }),
+      true,
+    );
+
+    assert.deepEqual(captured, [
+      {
+        event: 'import_started',
+        properties: { entry_point: 'demo_banner', file_kind: 'fm_save', is_retry: false },
+      },
+      {
+        event: 'import_started',
+        properties: { entry_point: 'save_library', file_kind: 'fm_save', is_retry: false },
+      },
+      {
+        event: 'import_started',
+        properties: { entry_point: 'shortlist_view', file_kind: 'squad_view', is_retry: false },
+      },
+    ]);
+  });
+
+  test('R668: trackImportFileRejected validates file_kind, normalizes entry_point, and honours opt-out and GPC', () => {
+    assert.equal(
+      trackImportFileRejected({ fileKind: 'fmf_archive', entryPoint: 'drag_drop' }),
+      true,
+    );
+    assert.equal(
+      trackImportFileRejected({ fileKind: 'backup_json', entryPoint: 'demo_banner' }),
+      true,
+    );
+    assert.equal(trackImportFileRejected({ fileKind: 'image', entryPoint: 'paste' }), true);
+    assert.equal(
+      trackImportFileRejected({ fileKind: 'unsupported', entryPoint: 'secret_club_name.fm' }),
+      true,
+    );
+
+    // Rejects non-allow-listed or supported file kinds
+    assert.equal(trackImportFileRejected({ fileKind: 'fm_save', entryPoint: 'onboarding' }), false);
+    assert.equal(
+      trackImportFileRejected({ fileKind: 'squad_view', entryPoint: 'quick_sync' }),
+      false,
+    );
+    assert.equal(trackImportFileRejected({ fileKind: 'pdf', entryPoint: 'drag_drop' }), false);
+    assert.equal(trackImportFileRejected({ fileKind: undefined, entryPoint: 'drag_drop' }), false);
+
+    assert.deepEqual(captured, [
+      {
+        event: 'import_file_rejected',
+        properties: { file_kind: 'fmf_archive', entry_point: 'drag_drop' },
+      },
+      {
+        event: 'import_file_rejected',
+        properties: { file_kind: 'backup_json', entry_point: 'demo_banner' },
+      },
+      {
+        event: 'import_file_rejected',
+        properties: { file_kind: 'image', entry_point: 'paste' },
+      },
+      {
+        event: 'import_file_rejected',
+        properties: { file_kind: 'unsupported', entry_point: 'file_ingest' },
+      },
+    ]);
+
+    // Never fires when usage signals are disabled
+    setUsageSignalsEnabled(false);
+    assert.equal(
+      trackImportFileRejected({ fileKind: 'fmf_archive', entryPoint: 'onboarding' }),
+      false,
+    );
+    assert.equal(captured.length, 4);
+
+    // Re-enabling respects GPC
+    setUsageSignalsEnabled(true);
+    Object.defineProperty(globalThis, 'navigator', {
+      value: { globalPrivacyControl: true },
+      configurable: true,
+      writable: true,
+    });
+    assert.equal(
+      trackImportFileRejected({ fileKind: 'unsupported', entryPoint: 'drag_drop' }),
+      false,
+    );
+    assert.equal(captured.length, 4);
   });
 });

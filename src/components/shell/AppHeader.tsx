@@ -72,6 +72,7 @@ interface AppHeaderProps {
   onToggleMenu: () => void;
   onToggleUsageSignals?: () => void;
   onQuickSync: () => void;
+  onImportOwnSave?: () => void;
   onQuickFmPicked: React.ChangeEventHandler<HTMLInputElement>;
   onImportBackup: React.ChangeEventHandler<HTMLInputElement>;
   onOpenSearch: () => void;
@@ -120,6 +121,7 @@ export function AppHeader({
   onToggleMenu,
   onToggleUsageSignals,
   onQuickSync,
+  onImportOwnSave,
   onQuickFmPicked,
   onImportBackup,
   onOpenSearch,
@@ -893,7 +895,7 @@ export function AppHeader({
           >
             <DemoModeBanner
               variant="mobile"
-              onImportOwnSave={onQuickSync}
+              onImportOwnSave={onImportOwnSave ?? onQuickSync}
               onExitDemoMode={onExitDemoMode}
             />
           </Suspense>

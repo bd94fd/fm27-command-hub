@@ -10,13 +10,16 @@
  */
 
 import { createLazySubscription } from './preferenceChannel';
-import { captureEvent } from './telemetry';
+import { ANALYTICS_EVENT_CATALOG, captureEvent, type AnalyticsPropertyRule } from './telemetry';
 import { isUsageSignalsEnabled, subscribeUsageSignalsPreference } from './usageSignals';
 
 export type ImportEntryPoint =
   | 'file_ingest'
   | 'onboarding'
   | 'quick_sync'
+  | 'demo_banner'
+  | 'save_library'
+  | 'shortlist_view'
   | 'finances_empty_state'
   | 'league_empty_state'
   | 'journey_empty_state'
@@ -27,6 +30,7 @@ export type ImportEntryPoint =
   | 'partial_recovery_retry';
 
 export type SupportedImportFileKind = 'fm_save' | 'squad_view';
+export type RejectedImportFileKind = 'fmf_archive' | 'backup_json' | 'image' | 'unsupported';
 
 export type OnboardingSurface =
   | 'hub_onboarding_card'
@@ -42,38 +46,14 @@ export type OnboardingDecodeTarget = 'local' | 'server';
 export type ShareConversionMode = 'club' | 'tactics' | 'shortlist';
 export type ShareConversionAction = 'open_hub' | 'try_sample_club';
 
-const ALLOWED_SHARE_CONVERSION_MODES: ReadonlySet<ShareConversionMode> = new Set([
-  'club',
-  'tactics',
-  'shortlist',
-]);
-
-const ALLOWED_SHARE_CONVERSION_ACTIONS: ReadonlySet<ShareConversionAction> = new Set([
-  'open_hub',
-  'try_sample_club',
-]);
-
-const ALLOWED_IMPORT_ENTRY_POINTS: ReadonlySet<ImportEntryPoint> = new Set([
-  'file_ingest',
-  'onboarding',
-  'quick_sync',
-  'finances_empty_state',
-  'league_empty_state',
-  'journey_empty_state',
-  'chat_upload',
-  'drag_drop',
-  'paste',
-  'pwa_launch',
-  'partial_recovery_retry',
-]);
-
-const ALLOWED_ONBOARDING_SURFACES: ReadonlySet<OnboardingSurface> = new Set([
-  'hub_onboarding_card',
-  'mobile_club_home',
-  'mobile_onboarding_banner',
-  'mobile_onboarding_guide',
-  'non_hub_empty_state',
-]);
+const isAllowedProp = (
+  event: keyof typeof ANALYTICS_EVENT_CATALOG,
+  prop: string,
+  value: unknown,
+): boolean => {
+  const rule = (ANALYTICS_EVENT_CATALOG[event] as Record<string, AnalyticsPropertyRule>)[prop];
+  return typeof value === 'string' && Array.isArray(rule) && rule.includes(value);
+};
 
 let onboardingViewedInSession = false;
 const preferenceSubscription = createLazySubscription(() =>
@@ -85,7 +65,7 @@ const preferenceSubscription = createLazySubscription(() =>
 );
 
 export function resolveImportEntryPoint(value?: unknown): ImportEntryPoint {
-  return typeof value === 'string' && ALLOWED_IMPORT_ENTRY_POINTS.has(value as ImportEntryPoint)
+  return isAllowedProp('import_started', 'entry_point', value)
     ? (value as ImportEntryPoint)
     : 'file_ingest';
 }
@@ -102,12 +82,37 @@ export interface TrackImportStartedOptions {
  * properties only. Excludes `image` and `unsupported` files.
  */
 export function trackImportStarted(options: TrackImportStartedOptions): boolean {
-  if (!isUsageSignalsEnabled()) return false;
-  if (options.fileKind !== 'fm_save' && options.fileKind !== 'squad_view') return false;
+  if (!isUsageSignalsEnabled() || !isAllowedProp('import_started', 'file_kind', options.fileKind)) {
+    return false;
+  }
   captureEvent('import_started', {
     entry_point: resolveImportEntryPoint(options.entryPoint),
-    file_kind: options.fileKind,
+    file_kind: options.fileKind as SupportedImportFileKind,
     is_retry: Boolean(options.isRetry),
+  });
+  return true;
+}
+
+export interface TrackImportFileRejectedOptions {
+  fileKind: unknown;
+  entryPoint?: unknown;
+}
+
+/**
+ * Emits `import_file_rejected` for rejected non-FM file drops (`fmf_archive`,
+ * `backup_json`, `image`, and `unsupported`) with strictly allow-listed
+ * `file_kind` and normalized `entry_point` properties only.
+ */
+export function trackImportFileRejected(options: TrackImportFileRejectedOptions): boolean {
+  if (
+    !isUsageSignalsEnabled() ||
+    !isAllowedProp('import_file_rejected', 'file_kind', options.fileKind)
+  ) {
+    return false;
+  }
+  captureEvent('import_file_rejected', {
+    file_kind: options.fileKind as RejectedImportFileKind,
+    entry_point: resolveImportEntryPoint(options.entryPoint),
   });
   return true;
 }
@@ -129,15 +134,19 @@ export function trackOnboardingViewed(options: TrackOnboardingViewedOptions): bo
     return false;
   }
   preferenceSubscription.ensure();
-  if (onboardingViewedInSession) return false;
-  if (!ALLOWED_ONBOARDING_SURFACES.has(options.surface)) return false;
-  if (options.viewportClass !== 'mobile' && options.viewportClass !== 'desktop') return false;
+  if (
+    onboardingViewedInSession ||
+    !isAllowedProp('onboarding_viewed', 'surface', options.surface) ||
+    !isAllowedProp('onboarding_viewed', 'viewport_class', options.viewportClass)
+  ) {
+    return false;
+  }
 
   onboardingViewedInSession = true;
   captureEvent('onboarding_viewed', {
     surface: options.surface,
     viewport_class: options.viewportClass,
-    ...(options.decodeTarget === 'local' || options.decodeTarget === 'server'
+    ...(isAllowedProp('onboarding_viewed', 'decode_target', options.decodeTarget)
       ? { decode_target: options.decodeTarget }
       : {}),
   });
@@ -155,16 +164,10 @@ export interface TrackShareLinkConvertedOptions {
  * every call and never emits free text, club names, or share tokens.
  */
 export function trackShareLinkConverted(options: TrackShareLinkConvertedOptions): boolean {
-  if (!isUsageSignalsEnabled()) return false;
   if (
-    typeof options.mode !== 'string' ||
-    !ALLOWED_SHARE_CONVERSION_MODES.has(options.mode as ShareConversionMode)
-  ) {
-    return false;
-  }
-  if (
-    typeof options.action !== 'string' ||
-    !ALLOWED_SHARE_CONVERSION_ACTIONS.has(options.action as ShareConversionAction)
+    !isUsageSignalsEnabled() ||
+    !isAllowedProp('share_link_converted', 'mode', options.mode) ||
+    !isAllowedProp('share_link_converted', 'action', options.action)
   ) {
     return false;
   }

@@ -171,7 +171,8 @@ export interface AppMainContentProps {
   onRequestFullSync?: () => void;
   onOpenHome: () => void;
   onOpenMobileSection: (tab: ActiveTab, hubPanel?: HubPanel) => void;
-  onQuickSync: () => void;
+  onQuickSync: (entryPoint?: ImportEntryPoint) => void;
+  onImportOwnSave?: () => void;
   onTrySampleClub?: () => void;
   onExitDemoMode?: () => void;
   onOpenKnowledgeBase: (topicQuery?: string) => void;
@@ -295,6 +296,7 @@ function AppMainContentInner(props: AppMainContentProps) {
     onOpenHome,
     onOpenMobileSection,
     onQuickSync,
+    onImportOwnSave,
     onTrySampleClub,
     onExitDemoMode,
     onOpenKnowledgeBase,
@@ -784,7 +786,7 @@ function AppMainContentInner(props: AppMainContentProps) {
         leagueStandingSub={leagueStandingSub}
         hasManualMatches={hasManualMatches}
         isDemoMode={isDemoMode}
-        onImportOwnSave={onQuickSync}
+        onImportOwnSave={onImportOwnSave ?? onQuickSync}
         onExitDemoMode={onExitDemoMode}
         onRequestFullSync={handleRequestFullSync}
         onOpenLeagueReport={handleOpenLeagueReport}

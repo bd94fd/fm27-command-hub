@@ -786,7 +786,10 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
 
       assert.ok(
         captured.some(
-          (e) => e.event === 'import_started' && e.properties?.file_kind === 'squad_view',
+          (e) =>
+            e.event === 'import_started' &&
+            e.properties?.file_kind === 'squad_view' &&
+            e.properties?.entry_point === 'shortlist_view',
         ),
       );
       const importedEvt = captured.find((e) => e.event === 'squad_view_imported');

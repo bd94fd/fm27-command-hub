@@ -123,6 +123,56 @@ describe('PostHog dashboard specification (R494)', () => {
       'squad_view_imported',
     );
 
+    // R668: Non-onboarding import completion funnels (import_started -> fm_save_imported / squad_view_imported) broken down by entry_point
+    const assertCompletionFunnel = (
+      slug: string,
+      expectedFileKind: 'fm_save' | 'squad_view',
+      expectedCompletionEvent: 'fm_save_imported' | 'squad_view_imported',
+    ) => {
+      const tile = primary.tiles.find((t) => t.slug === slug);
+      assert.ok(tile, `Missing completion funnel tile "${slug}"`);
+      const refs = extractTileQueryReferences(tile.query);
+      assert.equal(refs.sourceKind, 'FunnelsQuery');
+      assert.deepEqual(refs.events, ['import_started', expectedCompletionEvent]);
+      assert.ok(
+        refs.breakdowns.includes('entry_point'),
+        `Completion funnel "${slug}" must break down by entry_point`,
+      );
+      const series = tile.query.source.series as Array<Record<string, unknown>>;
+      const step1Props = Array.isArray(series[0]?.properties)
+        ? (series[0].properties as Array<Record<string, unknown>>)
+        : [];
+      assert.equal(
+        step1Props.some(
+          (prop) =>
+            prop.key === 'file_kind' &&
+            prop.type === 'event' &&
+            prop.operator === 'exact' &&
+            prop.value === expectedFileKind,
+        ),
+        true,
+        `Completion funnel "${slug}" Step 1 (import_started) must filter file_kind = "${expectedFileKind}"`,
+      );
+    };
+    assertCompletionFunnel('fm27-import-completion-funnel-fm-save', 'fm_save', 'fm_save_imported');
+    assertCompletionFunnel(
+      'fm27-import-completion-funnel-squad-view',
+      'squad_view',
+      'squad_view_imported',
+    );
+
+    // R668: Rejected import files broken down by file_kind
+    assert.ok(
+      tileRefs.some(
+        (t) =>
+          t.slug === 'fm27-import-file-rejected-by-kind' &&
+          t.sourceKind === 'TrendsQuery' &&
+          t.events.includes('import_file_rejected') &&
+          t.breakdowns.includes('file_kind'),
+      ),
+      'Missing import_file_rejected by file_kind tile',
+    );
+
     // Import reliability
     assert.ok(
       tileRefs.some(

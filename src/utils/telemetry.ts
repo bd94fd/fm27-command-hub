@@ -56,6 +56,9 @@ type ImportEntryPointValue =
   | 'file_ingest'
   | 'onboarding'
   | 'quick_sync'
+  | 'demo_banner'
+  | 'save_library'
+  | 'shortlist_view'
   | 'finances_empty_state'
   | 'league_empty_state'
   | 'journey_empty_state'
@@ -66,6 +69,7 @@ type ImportEntryPointValue =
   | 'partial_recovery_retry';
 type PartialRecoveryOutcomeValue = 'confirmed' | 'restored' | 'retried';
 type ImportFileKindValue = 'fm_save' | 'squad_view';
+type RejectedImportFileKindValue = 'fmf_archive' | 'backup_json' | 'image' | 'unsupported';
 type DaysSinceVisitBucketValue =
   'first_visit' | '0d' | '1d' | '2_3d' | '4_7d' | '8_14d' | '15_30d' | '31d_plus';
 type SaveSyncCountBucketValue = '0' | '1' | '2_3' | '4_9' | '10_plus';
@@ -96,7 +100,7 @@ type BackupImportFailureReasonValue =
 type BackupExportFailureReasonValue = 'download_failed' | 'export_error' | 'runtime_load_failed';
 type ReportExportFailureStageValue = 'prepare' | 'download' | 'render' | 'print';
 type ShareLinkFailureReasonValue = 'payload_too_large' | 'copy_failed' | 'share_failed';
-type StorageWriteStoreValue = 'save_history' | 'save_chronicle';
+type StorageWriteStoreValue = 'save_history' | 'save_chronicle' | 'save_library';
 type StorageWriteOperationValue = 'put' | 'delete' | 'restore' | 'reorder' | 'clear';
 type TrainingScheduleFailureReasonValue = 'parse_error' | 'file_read_error';
 type PwaInstallPromptOutcomeValue = 'accepted' | 'dismissed' | 'unavailable';
@@ -208,16 +212,17 @@ G:manual|auto
 O:hub_onboarding_card|mobile_club_home|mobile_onboarding_banner|mobile_onboarding_guide|non_hub_empty_state
 V:mobile|desktop
 L:local|server
-P:file_ingest|onboarding|quick_sync|finances_empty_state|league_empty_state|journey_empty_state|chat_upload|drag_drop|paste|pwa_launch|partial_recovery_retry
+P:file_ingest|onboarding|quick_sync|demo_banner|save_library|shortlist_view|finances_empty_state|league_empty_state|journey_empty_state|chat_upload|drag_drop|paste|pwa_launch|partial_recovery_retry
 PR:confirmed|restored|retried
 K:fm_save|squad_view
+RK:fmf_archive|backup_json|image|unsupported
 U:not_fm_save|unsupported_game|corrupt_save|out_of_memory|memfs_limit|worker_init_failed|server_unauthorized|server_timeout|server_unreachable|unknown_error|offline_server_route|cancelled_by_user
 W:missing_columns|no_player_rows|parse_error|storage_quota|unexpected_error
 BF:file_read_error|empty_file|invalid_json|invalid_schema|storage_write_failed|runtime_load_failed
 BE:download_failed|export_error|runtime_load_failed
 RE:prepare|download|render|print
 SL:payload_too_large|copy_failed|share_failed
-ST:save_history|save_chronicle
+ST:save_history|save_chronicle|save_library
 SO:put|delete|restore|reorder|clear
 TS:parse_error|file_read_error
 D2:managed_squad|recruitment_shortlist
@@ -269,6 +274,7 @@ const CATALOG_SPEC = `section_viewed:section=S,app_version=v
 feature_opened:feature=F,transport=T,app_version=v
 onboarding_viewed:surface=O,viewport_class=V,decode_target=L
 import_started:entry_point=P,file_kind=K,is_retry=b
+import_file_rejected:file_kind=RK,entry_point=P
 session_started:is_returning_user=b,has_existing_save=b,days_since_last_visit_bucket=D,days_since_first_visit_bucket=D,save_sync_count_bucket=B,is_pwa_standalone=b
 fm_save_imported:transport=T,warning_count=i,is_repeat_sync=b,is_cache_hit=b,from_demo=b
 fm_save_import_failed:transport=T,reason=U
@@ -289,6 +295,10 @@ club_summary_link_shared:method=H,mode=C
 share_link_failed:mode=C,reason=SL
 share_link_converted:mode=C,action=SA
 storage_write_failed:store=ST,operation=SO
+save_library_opened:entry_count=i
+save_library_switched:
+save_library_switch_failed:
+save_library_deleted:
 training_schedule_imported:day_count=i
 training_schedule_import_failed:reason=TS
 hub_panel_viewed:panel=HP
@@ -364,6 +374,10 @@ export type AnalyticsEventProperties = {
     file_kind: ImportFileKindValue;
     is_retry: boolean;
   };
+  import_file_rejected: {
+    file_kind: RejectedImportFileKindValue;
+    entry_point: ImportEntryPointValue;
+  };
   session_started: {
     is_returning_user: boolean;
     has_existing_save: boolean;
@@ -419,6 +433,10 @@ export type AnalyticsEventProperties = {
   share_link_failed: { mode: ShareLinkModeValue; reason: ShareLinkFailureReasonValue };
   share_link_converted: { mode: ShareLinkModeValue; action: ShareLinkConversionActionValue };
   storage_write_failed: { store: StorageWriteStoreValue; operation: StorageWriteOperationValue };
+  save_library_opened: { entry_count: number };
+  save_library_switched: Record<string, never>;
+  save_library_switch_failed: Record<string, never>;
+  save_library_deleted: Record<string, never>;
   training_schedule_imported: { day_count: number };
   training_schedule_import_failed: { reason: TrainingScheduleFailureReasonValue };
   hub_panel_viewed: { panel: HubPanelValue };

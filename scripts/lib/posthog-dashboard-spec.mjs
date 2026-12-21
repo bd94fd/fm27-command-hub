@@ -384,9 +384,11 @@ export function validateDashboardSpecAgainstCatalog(spec, catalog) {
         }
       }
 
+      const breakdownTargetEvents =
+        refs.sourceKind === 'FunnelsQuery' ? refs.events.slice(0, 1) : refs.events;
       for (const breakdownProp of refs.breakdowns) {
-        if (refs.events.length === 0) continue;
-        for (const eventName of refs.events) {
+        if (breakdownTargetEvents.length === 0) continue;
+        for (const eventName of breakdownTargetEvents) {
           if (!Object.prototype.hasOwnProperty.call(catalog, eventName)) continue;
           const schema = catalog[eventName];
           if (!schema || !Object.prototype.hasOwnProperty.call(schema, breakdownProp)) {

@@ -552,3 +552,20 @@ test('R653: getCachedDecodedSavePayload refreshes lastOpenedAt in save_library_i
     mock.restore();
   }
 });
+
+test('R668: deleteSaveLibraryEntry returns false for blank keys or when IndexedDB is unavailable', async () => {
+  const prevIndexedDb = (globalThis as Record<string, unknown>).indexedDB;
+  try {
+    assert.equal(await deleteSaveLibraryEntry('   '), false);
+    Reflect.deleteProperty(globalThis, 'indexedDB');
+    assert.equal(await deleteSaveLibraryEntry('save-arsenal'), false);
+  } finally {
+    if (prevIndexedDb !== undefined) {
+      Object.defineProperty(globalThis, 'indexedDB', {
+        value: prevIndexedDb,
+        configurable: true,
+        writable: true,
+      });
+    }
+  }
+});
