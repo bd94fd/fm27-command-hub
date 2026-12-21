@@ -474,4 +474,138 @@ describe('R602: ShortlistView Worth Another Try banner & SaveSnapshotDiffPanel R
     assert.ok(getByText(/Tomas Araujo/));
     assert.ok(getByText('Now Free Agent'));
   });
+
+  test('R669: emits journey_reopened_targets_shown once per unique snapshot pair and does not duplicate on re-renders', async () => {
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../../utils/telemetry');
+    const { resetUsageSignalStateForTests } = await import('../../utils/usageSignals');
+
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_r669_reopened_test' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      const demoStorage = createMemoryStorage();
+      const baseProg = buildProgressionSnapshot(
+        '2027-08-01',
+        'Brighton',
+        [makePlayer(1, 'Lewis Dunk')],
+        '2027-08-01T10:00:00Z',
+        [makeTarget({ uid: 201, name: 'Tomas Araujo', isFreeAgent: false })],
+        undefined,
+        { wageBudgetWeekly: 150_000 },
+      );
+      const latestProg = buildProgressionSnapshot(
+        '2028-01-15',
+        'Brighton',
+        [makePlayer(1, 'Lewis Dunk')],
+        '2028-01-15T10:00:00Z',
+        [makeTarget({ uid: 201, name: 'Tomas Araujo', isFreeAgent: true, currentClub: '' })],
+        undefined,
+        { wageBudgetWeekly: 171_000 },
+      );
+      saveProgressionArchive([baseProg, latestProg], demoStorage);
+
+      demoStorage.setItem(
+        SHORTLIST_AGENT_QUOTES_KEY,
+        JSON.stringify({
+          '201': {
+            targetUid: 201,
+            interest: 'unsure',
+            dealType: 'permanent',
+            quotedWagePw: 22_000,
+            quotedFee: 15_000_000,
+            updatedAt: '2027-08-01',
+            dismissReason: 'too_expensive',
+            dismissedAt: '2027-08-01',
+            dismissedSaveDate: '2027-08-01',
+            dismissedWageBudgetWeekly: 150_000,
+          },
+        }),
+      );
+
+      const snap1 = createSaveHistoryPoint({
+        saveName: 'brighton-aug.fm',
+        inGameDate: '2027-08-01',
+        clubName: 'Brighton',
+        capturedAt: '2027-08-01T10:00:00Z',
+        wageBudgetWeekly: 150_000,
+        players: [makePlayer(1, 'Lewis Dunk')],
+      });
+      const snap2 = createSaveHistoryPoint({
+        saveName: 'brighton-jan.fm',
+        inGameDate: '2028-01-15',
+        clubName: 'Brighton',
+        capturedAt: '2028-01-15T10:00:00Z',
+        wageBudgetWeekly: 171_000,
+        players: [makePlayer(1, 'Lewis Dunk')],
+      });
+      demoStorage.setItem(
+        `${DEMO_SNAPSHOT_HISTORY_STORAGE_KEY}::0`,
+        JSON.stringify([snap2, snap1]),
+      );
+      harness.fetchStub.respondJson('/api/fm27/journey-report', {
+        headline: 'Journey briefing ready',
+        journeyArc: 'Window reopened a dismissed target.',
+        whatImproved: [],
+        whatWorsened: [],
+        thingsToNote: [],
+        tacticalEvolution: 'Stable tactical base.',
+        governanceAndPromisesAudit: 'No active promise risks.',
+        priorityNextActions: [],
+      });
+
+      const { findByText, rerender } = render(
+        <WorkspaceSessionProvider
+          isDemoMode={true}
+          clubKey="club:brighton"
+          storage={demoStorage}
+          sessionResetNonce={0}
+        >
+          <CurrencyProvider currencySymbol="£">
+            <SaveSnapshotDiffPanel refreshToken="r669-pass-1" initialTab="summary" />
+          </CurrencyProvider>
+        </WorkspaceSessionProvider>,
+      );
+
+      await findByText('Journey briefing ready');
+
+      // Re-render with same snapshot pair should not duplicate journey_reopened_targets_shown
+      rerender(
+        <WorkspaceSessionProvider
+          isDemoMode={true}
+          clubKey="club:brighton"
+          storage={demoStorage}
+          sessionResetNonce={0}
+        >
+          <CurrencyProvider currencySymbol="£">
+            <SaveSnapshotDiffPanel refreshToken="r669-pass-1" initialTab="summary" />
+          </CurrencyProvider>
+        </WorkspaceSessionProvider>,
+      );
+
+      const reopenedEvents = captured.filter((e) => e.event === 'journey_reopened_targets_shown');
+      assert.deepEqual(reopenedEvents, [
+        {
+          event: 'journey_reopened_targets_shown',
+          properties: { reopened_count: 1, signed_count: 0 },
+        },
+      ]);
+      assert.doesNotMatch(JSON.stringify(reopenedEvents), /Tomas Araujo|Brighton|brighton-aug/);
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });

@@ -10,6 +10,7 @@
 
 import React, { useRef, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
+import { captureEvent } from '../../utils/telemetry';
 import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useCurrency } from '../../context/CurrencyContext';
 import { resolveNeighborFocusKeys, useInlineFocusHandoff } from '../../hooks/useInlineFocusHandoff';
@@ -514,7 +515,15 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
                 key={option.value}
                 type="button"
                 aria-pressed={isActive}
-                onClick={() => setPassportFilter?.(option.value)}
+                onClick={() => {
+                  if (option.value === passportFilter || !setPassportFilter) return;
+                  setPassportFilter(option.value);
+                  captureEvent('shortlist_eligibility_filter_changed', {
+                    filter_kind: 'passport',
+                    passport_filter: option.value,
+                    hide_foreign_u18: hideForeignU18,
+                  });
+                }}
                 className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center px-3 py-1 rounded-md border text-xs transition cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
                   isActive
                     ? 'bg-emerald-500/15 border-emerald-500/60 text-emerald-800 dark:text-emerald-300 font-semibold'
@@ -532,7 +541,16 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
             type="button"
             role="switch"
             aria-checked={hideForeignU18}
-            onClick={() => setHideForeignU18?.((prev) => !prev)}
+            onClick={() => {
+              if (!setHideForeignU18) return;
+              const nextHideForeignU18 = !hideForeignU18;
+              setHideForeignU18(nextHideForeignU18);
+              captureEvent('shortlist_eligibility_filter_changed', {
+                filter_kind: 'foreign_u18',
+                passport_filter: passportFilter,
+                hide_foreign_u18: nextHideForeignU18,
+              });
+            }}
             className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-2 px-3 py-1 rounded-md border text-xs font-semibold transition cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
               hideForeignU18
                 ? 'bg-amber-500/15 border-amber-500/60 text-amber-800 dark:text-amber-200'

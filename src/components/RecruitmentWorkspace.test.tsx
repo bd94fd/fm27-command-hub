@@ -389,4 +389,60 @@ describe('R591 RecruitmentWorkspace behavioral DOM suite', () => {
     fireEvent.click(screen.getByRole('button', { name: /Open Journey History/i }));
     assert.equal(journeyClicks, 1);
   });
+
+  test('R669: emits workspace_subtab_viewed once per real Recruitment sub-tab transition and guards initial mount and no-op clicks', async () => {
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../utils/telemetry');
+    const { resetUsageSignalStateForTests } = await import('../utils/usageSignals');
+
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_r669_recruitment_test' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      renderWorkspace({ scoutedTargets: [makeScoutedTarget()] });
+
+      // Initial mount on Decisions emits nothing
+      assert.equal(captured.length, 0);
+
+      // No-op click on active Decisions tab
+      fireEvent.click(screen.getByRole('tab', { name: /Decisions/i }));
+      assert.equal(captured.length, 0);
+
+      // Real transitions across Shortlist, Squad Audit, and Relegated Raids
+      fireEvent.click(screen.getByRole('tab', { name: /Shortlist/i }));
+      fireEvent.click(screen.getByRole('tab', { name: /Shortlist/i }));
+      fireEvent.click(screen.getByRole('tab', { name: /Squad Audit/i }));
+      fireEvent.click(screen.getByRole('tab', { name: /Relegated Raids/i }));
+
+      assert.deepEqual(captured, [
+        {
+          event: 'workspace_subtab_viewed',
+          properties: { workspace: 'recruitment', subtab: 'shortlist' },
+        },
+        {
+          event: 'workspace_subtab_viewed',
+          properties: { workspace: 'recruitment', subtab: 'audit' },
+        },
+        {
+          event: 'workspace_subtab_viewed',
+          properties: { workspace: 'recruitment', subtab: 'raids' },
+        },
+      ]);
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });

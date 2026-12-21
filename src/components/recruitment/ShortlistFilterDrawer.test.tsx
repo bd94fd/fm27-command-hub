@@ -152,3 +152,119 @@ test('R651: ShortlistFilterDrawer retains keyboard focus across preset rename su
     harness.cleanup();
   }
 });
+
+test('R669: ShortlistFilterDrawer emits shortlist_eligibility_filter_changed on real passport and U18 filter changes', async () => {
+  const { initTelemetry, resetTelemetryStateForTests } = await import('../../utils/telemetry');
+  const { resetUsageSignalStateForTests } = await import('../../utils/usageSignals');
+
+  const harness = createComponentTestHarness({ width: 1280, height: 900 });
+  const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+  resetTelemetryStateForTests();
+  resetUsageSignalStateForTests();
+
+  try {
+    await initTelemetry(
+      { posthogKey: 'phc_r669_eligibility_test' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    const EligibilityHarness: React.FC = () => {
+      const [passportFilter, setPassportFilter] = useState<
+        'ALL' | 'DOMESTIC' | 'EU_EEA' | 'NON_EU' | 'NO_WORK_PERMIT'
+      >('ALL');
+      const [hideForeignU18, setHideForeignU18] = useState(false);
+
+      return (
+        <ShortlistFilterDrawer
+          filtersOpen={true}
+          numericRanges={{}}
+          setNumericRanges={() => {}}
+          preferredFoot="ALL"
+          setPreferredFoot={() => {}}
+          nationalityFilter=""
+          setNationalityFilter={() => {}}
+          hasReleaseClauseOnly={false}
+          setHasReleaseClauseOnly={() => {}}
+          ipRoleFilter="ALL"
+          setIpRoleFilter={() => {}}
+          oopRoleFilter="ALL"
+          setOopRoleFilter={() => {}}
+          roleMatchMode="fit"
+          setRoleMatchMode={() => {}}
+          roleFitMinPct={0}
+          setRoleFitMinPct={() => {}}
+          attributeRules={[]}
+          setAttributeRules={() => {}}
+          passportFilter={passportFilter}
+          setPassportFilter={setPassportFilter}
+          hideForeignU18={hideForeignU18}
+          setHideForeignU18={setHideForeignU18}
+          presets={[]}
+          activePresetId={null}
+          onApplyPreset={() => {}}
+          onSavePreset={() => {}}
+          onRenamePreset={() => {}}
+          onDeletePreset={() => {}}
+          hasAnyActiveFilter={false}
+          onResetFilters={() => {}}
+        />
+      );
+    };
+
+    render(<EligibilityHarness />);
+
+    // Initial mount emits nothing
+    assert.equal(captured.length, 0);
+
+    // Clicking already-active "All Passports" is a no-op
+    fireEvent.click(screen.getByRole('button', { name: 'All Passports' }));
+    assert.equal(captured.length, 0);
+
+    // Selecting EU / EEA emits passport change; clicking again is a no-op
+    fireEvent.click(screen.getByRole('button', { name: 'EU / EEA' }));
+    fireEvent.click(screen.getByRole('button', { name: 'EU / EEA' }));
+
+    // Toggling Hide Foreign U18 emits foreign_u18 change with current passport filter
+    const u18Switch = screen.getByRole('switch', { name: /Hide Foreign U18/i });
+    fireEvent.click(u18Switch);
+    fireEvent.click(u18Switch);
+
+    assert.deepEqual(captured, [
+      {
+        event: 'shortlist_eligibility_filter_changed',
+        properties: {
+          filter_kind: 'passport',
+          passport_filter: 'EU_EEA',
+          hide_foreign_u18: false,
+        },
+      },
+      {
+        event: 'shortlist_eligibility_filter_changed',
+        properties: {
+          filter_kind: 'foreign_u18',
+          passport_filter: 'EU_EEA',
+          hide_foreign_u18: true,
+        },
+      },
+      {
+        event: 'shortlist_eligibility_filter_changed',
+        properties: {
+          filter_kind: 'foreign_u18',
+          passport_filter: 'EU_EEA',
+          hide_foreign_u18: false,
+        },
+      },
+    ]);
+  } finally {
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    harness.cleanup();
+  }
+});

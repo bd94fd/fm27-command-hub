@@ -22,6 +22,7 @@ import {
 import { useCurrency } from '../context/CurrencyContext';
 import { formatCompactCurrency, formatCompactWeeklyWage, MISSING_VALUE } from '../utils/formatting';
 import { isScoutTargetTracked } from '../services/fmStorage';
+import { captureEvent } from '../utils/telemetry';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
 
@@ -293,11 +294,12 @@ export const MentoringMarketFinder: React.FC<MentoringMarketFinderProps> = ({
                   {onAskAnalyst && (
                     <button
                       type="button"
-                      onClick={() =>
+                      onClick={() => {
+                        captureEvent('mentoring_market_action', { action: 'analyst_handoff' });
                         onAskAnalyst(
                           `Evaluate signing ${candidate.name} (${candidate.position}, ${candidate.age}y, ${candidate.personality}, Det ${candidate.determination ?? MISSING_VALUE}, Ldr ${candidate.leadership ?? MISSING_VALUE}) as a mentoring upgrade (+${candidate.marginalGain.toFixed(1)} pts, ${candidate.groupImpactLabel}).`,
-                        )
-                      }
+                        );
+                      }}
                       className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-1.5 text-xs font-medium text-sky-900 dark:text-sky-200 hover:bg-sky-500/20 cursor-pointer"
                     >
                       <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
@@ -308,7 +310,13 @@ export const MentoringMarketFinder: React.FC<MentoringMarketFinderProps> = ({
                     <button
                       type="button"
                       aria-pressed={isTracked}
-                      onClick={() => onToggleTrackTarget(candidate.target)}
+                      onClick={() => {
+                        captureEvent('mentoring_market_action', {
+                          action: 'track_toggled',
+                          tracked: !isTracked,
+                        });
+                        onToggleTrackTarget(candidate.target);
+                      }}
                       className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                         isTracked
                           ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-900 dark:text-emerald-200 hover:bg-emerald-500/25'

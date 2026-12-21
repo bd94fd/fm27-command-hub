@@ -452,6 +452,51 @@ describe('PostHog dashboard specification (R494)', () => {
       ),
       'Missing full_sync_cta_clicked by source tile',
     );
+
+    // R669: Workspace sub-tab breakdowns and retention feature adoption
+    assert.ok(
+      tileRefs.some(
+        (t) =>
+          t.slug === 'fm27-navigation-subtabs-by-workspace' &&
+          t.sourceKind === 'TrendsQuery' &&
+          t.events.includes('workspace_subtab_viewed') &&
+          t.breakdowns.includes('workspace'),
+      ),
+      'Missing workspace_subtab_viewed by workspace tile',
+    );
+    assert.ok(
+      tileRefs.some(
+        (t) =>
+          t.slug === 'fm27-navigation-subtabs-by-subtab' &&
+          t.sourceKind === 'TrendsQuery' &&
+          t.events.includes('workspace_subtab_viewed') &&
+          t.breakdowns.includes('subtab'),
+      ),
+      'Missing workspace_subtab_viewed by subtab tile',
+    );
+    assert.ok(
+      tileRefs.some(
+        (t) =>
+          t.slug === 'fm27-retention-league-views-by-mode' &&
+          t.sourceKind === 'TrendsQuery' &&
+          t.events.includes('league_report_view_changed') &&
+          t.breakdowns.includes('view_mode'),
+      ),
+      'Missing league_report_view_changed by view_mode tile',
+    );
+    assert.ok(
+      tileRefs.some(
+        (t) =>
+          t.slug === 'fm27-retention-feature-adoption' &&
+          t.sourceKind === 'TrendsQuery' &&
+          t.events.includes('league_rival_drawer_opened') &&
+          t.events.includes('mentoring_map_interacted') &&
+          t.events.includes('mentoring_market_action') &&
+          t.events.includes('journey_reopened_targets_shown') &&
+          t.events.includes('shortlist_eligibility_filter_changed'),
+      ),
+      'Missing retention feature adoption tile',
+    );
   });
 
   test('rejects unknown events and unknown breakdown properties', () => {
@@ -613,6 +658,10 @@ describe('PostHog dashboard sync CLI & idempotency (R494)', () => {
       'fm27-workflow-league-report',
       'fm27-workflow-staff-contracts',
       'fm27-full-sync-cta-by-source',
+      'fm27-navigation-subtabs-by-workspace',
+      'fm27-navigation-subtabs-by-subtab',
+      'fm27-retention-league-views-by-mode',
+      'fm27-retention-feature-adoption',
     ]) {
       assert.ok(
         result.stdout.includes(slug),

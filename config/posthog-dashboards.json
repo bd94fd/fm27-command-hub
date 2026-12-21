@@ -1692,6 +1692,177 @@
               }
             }
           }
+        },
+        {
+          "slug": "fm27-navigation-subtabs-by-workspace",
+          "name": "Core navigation: Workspace sub-tabs by workspace",
+          "description": "Breaks down workspace_subtab_viewed by workspace (squad, training, tactics, recruitment).",
+          "tags": ["fm27-managed", "fm27-tile:fm27-navigation-subtabs-by-workspace"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "workspace_subtab_viewed",
+                  "name": "Workspace sub-tab viewed",
+                  "math": "total"
+                }
+              ],
+              "breakdownFilter": {
+                "breakdown_type": "event",
+                "breakdowns": [
+                  {
+                    "property": "workspace",
+                    "type": "event"
+                  }
+                ]
+              },
+              "trendsFilter": {
+                "display": "ActionsBarValue",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-navigation-subtabs-by-subtab",
+          "name": "Core navigation: Workspace sub-tabs by sub-tab",
+          "description": "Breaks down workspace_subtab_viewed by subtab across Squad, Training, Tactics, and Recruitment.",
+          "tags": ["fm27-managed", "fm27-tile:fm27-navigation-subtabs-by-subtab"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "workspace_subtab_viewed",
+                  "name": "Workspace sub-tab viewed",
+                  "math": "total"
+                }
+              ],
+              "breakdownFilter": {
+                "breakdown_type": "event",
+                "breakdowns": [
+                  {
+                    "property": "subtab",
+                    "type": "event"
+                  }
+                ]
+              },
+              "trendsFilter": {
+                "display": "ActionsBarValue",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-retention-league-views-by-mode",
+          "name": "Retention features: League Report view modes",
+          "description": "Breaks down league_report_view_changed by view_mode (standings, finances, all, projections, charts).",
+          "tags": ["fm27-managed", "fm27-tile:fm27-retention-league-views-by-mode"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "league_report_view_changed",
+                  "name": "League report view changed",
+                  "math": "total"
+                }
+              ],
+              "breakdownFilter": {
+                "breakdown_type": "event",
+                "breakdowns": [
+                  {
+                    "property": "view_mode",
+                    "type": "event"
+                  }
+                ]
+              },
+              "trendsFilter": {
+                "display": "ActionsBarValue",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-retention-feature-adoption",
+          "name": "Retention features: Rivals, Mentoring, Reopened Targets & Eligibility",
+          "description": "Tracks league_rival_drawer_opened, mentoring_map_interacted, mentoring_market_action, journey_reopened_targets_shown, and shortlist_eligibility_filter_changed totals.",
+          "tags": ["fm27-managed", "fm27-tile:fm27-retention-feature-adoption"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "league_rival_drawer_opened",
+                  "name": "Rival squad drawer opened",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "mentoring_map_interacted",
+                  "name": "Mentoring map interacted",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "mentoring_market_action",
+                  "name": "Mentoring market action",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "journey_reopened_targets_shown",
+                  "name": "Reopened targets shown",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "shortlist_eligibility_filter_changed",
+                  "name": "Shortlist eligibility filter changed",
+                  "math": "total"
+                }
+              ],
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
         }
       ]
     }

@@ -30,20 +30,11 @@
     "src/components/RelegatedClubRaidsTab.tsx": {
       "branches": 47
     },
-    "src/components/RivalSquadDrawer.tsx": {
-      "branches": 61
-    },
     "src/components/StatusPillOverflow.tsx": {
       "functions": 55
     },
     "src/components/analyst/AnalystComposer.tsx": {
       "functions": 68
-    },
-    "src/components/charts/AgeMinutesCurveChart.tsx": {
-      "branches": 55
-    },
-    "src/components/charts/PitchZoneHeatmap.tsx": {
-      "branches": 56
     },
     "src/components/mobile/MobilePlayerCard.tsx": {
       "branches": 48

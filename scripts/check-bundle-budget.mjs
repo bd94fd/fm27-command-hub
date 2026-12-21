@@ -177,8 +177,8 @@ if (fs.existsSync(assetsDir)) {
     commandHubChunk ? [...entryClosure, ...getClosure(commandHubChunk)] : [...entryClosure],
   );
   if (commandHubChunk) {
-    // R359/R459/R491/R494/R495/R566/R578/R580/R582/R600/R604/R641: Hub boot closure includes shared-lazy-store-schemas (via personalPlaybookMeta), R491 currency/DNA wiring, R495 telemetry/hydration gating, R566 allow-listed telemetry catalog + unread diff state, R578 partial-mode status + Full Sync recovery wiring, R580 discardSandboxDraft undo recovery, R582 shared recruitment dossier state + typed sub-tab navigation, R600 team instruction label normalization in fm27BinaryDictionarySchema, R604 header career switcher + lazy Save Library drawer shell, and R641 recruitment/squad URL sub-panel persistence.
-    const HUB_BOOT_MAX_BYTES = 172 * 1024;
+    // R359/R459/R491/R494/R495/R566/R578/R580/R582/R600/R604/R641/R669: Hub boot closure includes shared-lazy-store-schemas (via personalPlaybookMeta), R491 currency/DNA wiring, R495 telemetry/hydration gating, R566 allow-listed telemetry catalog + unread diff state, R578 partial-mode status + Full Sync recovery wiring, R580 discardSandboxDraft undo recovery, R582 shared recruitment dossier state + typed sub-tab navigation, R600 team instruction label normalization in fm27BinaryDictionarySchema, R604 header career switcher + lazy Save Library drawer shell, R641 recruitment/squad URL sub-panel persistence, and R667–R669 allow-listed telemetry catalog additions in hub-shared-storage (+0.3 KiB gz).
+    const HUB_BOOT_MAX_BYTES = 173 * 1024;
     const HUB_BOOT_FORBIDDEN = [
       /^MobileClubHome-/,
       /^SharedReportView-/,

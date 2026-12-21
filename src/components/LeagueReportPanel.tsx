@@ -528,7 +528,16 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
             {row.hasRivalDrilldown ? (
               <button
                 type="button"
-                onClick={() => setSelectedRivalKey((prev) => (prev === rowKey ? null : rowKey))}
+                onClick={() => {
+                  if (selectedRivalKey === rowKey) {
+                    setSelectedRivalKey(null);
+                  } else {
+                    setSelectedRivalKey(rowKey);
+                    captureEvent('league_rival_drawer_opened', {
+                      is_next_opponent: Boolean(row.isNextOpponent),
+                    });
+                  }
+                }}
                 aria-pressed={isSelected}
                 aria-label={`Inspect ${row.clubName} rival squad`}
                 className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center text-left hover:underline cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${nameCls}`}
@@ -974,7 +983,12 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
                   key={mode.id}
                   type="button"
                   aria-pressed={viewMode === mode.id}
-                  onClick={() => setViewMode(mode.id)}
+                  onClick={() => {
+                    if (mode.id !== viewMode) {
+                      setViewMode(mode.id);
+                      captureEvent('league_report_view_changed', { view_mode: mode.id });
+                    }
+                  }}
                   className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-medium transition-colors desktop-shell:whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                     viewMode === mode.id
                       ? 'bg-white dark:bg-slate-800/70 text-slate-900 dark:text-white shadow-xs font-semibold'

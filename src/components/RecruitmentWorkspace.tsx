@@ -236,6 +236,12 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
   useEffect(() => {
     writeViewPreference(browserViewStorage(), 'recruitmentView', view);
   }, [view]);
+  const lastTrackedViewRef = useRef<AuditView>(view);
+  useEffect(() => {
+    if (lastTrackedViewRef.current === view) return;
+    lastTrackedViewRef.current = view;
+    captureEvent('workspace_subtab_viewed', { workspace: 'recruitment', subtab: view });
+  }, [view]);
   const [shortlistDrilldown, setShortlistDrilldown] = useState<ShortlistDrilldownState>(() =>
     externalShortlistDrilldown && externalShortlistDrilldown.requestId > 0
       ? externalShortlistDrilldown
