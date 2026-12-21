@@ -32,7 +32,7 @@ A production-ready Football Manager 27 web application unifying:
 | `TRUST_PROXY` | No | Optional Express `trust proxy` setting (defaults to `false`). Set to `1` behind a single reverse proxy (Render, Cloud Run), or pass a non-negative hop count / subnet value. |
 | `PORT` | No | HTTP server port (default `3000`; `8080` in Render/Docker). |
 | `VITE_SENTRY_DSN` | No | Optional public Sentry DSN for client-side error tracking (`@sentry/react` is dynamically imported only when set and Usage signals are enabled; `sendDefaultPii: false`, scrubbed before send). |
-| `VITE_POSTHOG_KEY` | No | Optional public PostHog project API key for cookieless, memory-only usage analytics (`persistence: 'memory'`, `person_profiles: 'never'`; session replay, heatmaps, and autocapture disabled; `posthog-js` is dynamically imported only when set and Usage signals are enabled). |
+| `VITE_POSTHOG_KEY` | No | Optional public PostHog project API key for cookieless, tab-scoped `sessionStorage` usage analytics (`persistence: 'sessionStorage'`, `person_profiles: 'never'`; session replay, heatmaps, and autocapture disabled; `posthog-js` is dynamically imported only when set and Usage signals are enabled). |
 | `VITE_POSTHOG_HOST` | No | Optional PostHog ingestion host (defaults to `https://eu.i.posthog.com` when `VITE_POSTHOG_KEY` is set). |
 | `POSTHOG_API_KEY` | No | Optional PostHog project API key for server-side LLM Analytics / AI Observability (`@posthog/ai` + `posthog-node` wrapping Gemini calls; automatically falls back to `VITE_POSTHOG_KEY` if set, no-op when unset). |
 | `POSTHOG_HOST` | No | Optional PostHog ingestion host for server-side AI Observability (falls back to `VITE_POSTHOG_HOST`, defaults to `https://eu.i.posthog.com`). |

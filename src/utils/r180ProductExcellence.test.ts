@@ -42,7 +42,7 @@ function renderHeader(hasData: boolean): string {
   );
 }
 
-test('R180 + R187 + R667: desktop AppHeader collapses secondary utilities into More actions in both empty and loaded states, and emphasises Sync .fm in dark mode', () => {
+test('R180 + R187 + R668: desktop AppHeader collapses secondary utilities into More actions in both empty and loaded states, and emphasises Sync .fm in dark mode', () => {
   const emptyHtml = renderHeader(false);
   assert.match(emptyHtml, /aria-label="More actions"/);
   assert.match(emptyHtml, /aria-haspopup="menu"/);

@@ -18,6 +18,11 @@ export interface StorageLike extends WritableStorage {
   removeItem(key: string): void;
 }
 
+export interface TabStorageLike extends StorageLike {
+  readonly length?: number;
+  key?(index: number): string | null;
+}
+
 export interface StorageWriteResult {
   ok: boolean;
   quotaExceeded: boolean;
@@ -118,7 +123,7 @@ export function isDemoSessionStorageActive(): boolean {
   return activeDemoSessionStack.length > 0;
 }
 
-function resolveBrowserGlobal<T>(key: 'localStorage' | 'indexedDB'): T | null {
+function resolveBrowserGlobal<T>(key: 'localStorage' | 'indexedDB' | 'sessionStorage'): T | null {
   try {
     return ((typeof window !== 'undefined' && window[key]) ||
       (typeof globalThis !== 'undefined' && globalThis[key]) ||
@@ -141,12 +146,48 @@ export function resolvePersistentBrowserStorage(): StorageLike | null {
 
 /**
  * Resolves persistent browser `localStorage` for device-wide global preferences
- * (`fm27_usage_signals_v1`, `fm27_hub_access_token_v1`, `fm27_developer_diagnostics_v1`,
- * `fm27_pwa_install_dismissed_v1`) so they bypass Demo Mode's ephemeral storage shadow
- * while preserving the single `try/catch` guard against `SecurityError` or blocked storage.
+ * (`fm27_usage_signals_v1`, `fm27_return_signals_v1`, `fm27_hub_access_token_v1`,
+ * `fm27_developer_diagnostics_v1`, `fm27_pwa_install_dismissed_v1`) so they bypass
+ * Demo Mode's ephemeral storage shadow while preserving the single `try/catch`
+ * guard against `SecurityError` or blocked storage.
  */
 export function resolveDevicePreferenceStorage(): StorageLike | null {
   return resolvePersistentBrowserStorage();
+}
+
+/**
+ * Resolves tab-scoped browser `sessionStorage` inside a single `try/catch` guard,
+ * returning `null` when unavailable or blocked by a throwing `SecurityError` getter.
+ */
+export function resolveTabSessionStorage(): TabStorageLike | null {
+  return resolveBrowserGlobal<TabStorageLike>('sessionStorage');
+}
+
+/**
+ * Safely removes all keys matching any prefix in `prefixes` from a Web Storage
+ * instance without throwing when storage is unavailable or blocked.
+ */
+export function removeStorageKeysByPrefix(
+  storage: TabStorageLike | null,
+  prefixes: readonly string[],
+): void {
+  if (!storage || typeof storage.length !== 'number' || typeof storage.key !== 'function') {
+    return;
+  }
+  try {
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < storage.length; i += 1) {
+      const key = storage.key(i);
+      if (key && prefixes.some((prefix) => key.startsWith(prefix))) {
+        keysToRemove.push(key);
+      }
+    }
+    for (const key of keysToRemove) {
+      storage.removeItem(key);
+    }
+  } catch {
+    // Blocked or throwing storage must never interrupt privacy cleanup.
+  }
 }
 
 /**
