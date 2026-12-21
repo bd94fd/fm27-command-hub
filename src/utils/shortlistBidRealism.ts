@@ -16,7 +16,7 @@ import {
   type CurrencySymbol,
 } from './formatting';
 import { evaluateTargetEligibility } from './fifaEligibility';
-import { parseFmDate } from './fmDate';
+import { resolveTargetContractExpiryMonths } from './contractExpiryHelper';
 import {
   evaluateInGameShortlist,
   type EvaluateShortlistOptions,
@@ -64,22 +64,6 @@ function isEnglandCountry(country: string | null | undefined): boolean {
   return norm === 'england' || norm === 'eng';
 }
 
-function resolveEffectiveExpiryMonths(
-  target: Pick<RecruitmentTarget, 'contractExpiryMonths' | 'expires'>,
-): number | null {
-  if (
-    typeof target.contractExpiryMonths === 'number' &&
-    Number.isFinite(target.contractExpiryMonths) &&
-    target.contractExpiryMonths > 0
-  ) {
-    return target.contractExpiryMonths;
-  }
-  if (target.contractExpiryMonths === 0 && parseFmDate(target.expires) !== null) {
-    return 1;
-  }
-  return null;
-}
-
 function getSquadStatusBidMultiplier(squadStatus: string | null | undefined): {
   multiplier: number;
   label: string | null;
@@ -120,7 +104,7 @@ export function estimateTargetBid(
     gameDateIso: options.gameDateIso ?? null,
   });
   const fifaMinorWarning = eligibility.fifaMinorWarning;
-  const effectiveExpiryMonths = resolveEffectiveExpiryMonths(target);
+  const effectiveExpiryMonths = resolveTargetContractExpiryMonths(target);
 
   const u24TribunalWarning =
     !target.isFreeAgent &&
@@ -374,7 +358,7 @@ export function evaluateSigningWillingness(
     statusLower.includes('important') ||
     statusLower.includes('first choice') ||
     statusLower.includes('first-choice');
-  const effectiveExpiryMonths = resolveEffectiveExpiryMonths(target);
+  const effectiveExpiryMonths = resolveTargetContractExpiryMonths(target);
   const expiringSoon =
     !target.isFreeAgent && effectiveExpiryMonths !== null && effectiveExpiryMonths <= 6;
 
