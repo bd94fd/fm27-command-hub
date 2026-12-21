@@ -6,12 +6,14 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
 
 - **Repository:** `bd94fd/fm27-command-hub` (default branch `main`)
 - **Remaining Active Tasks:** **29** across **14 loops** (13 loops at 0 active tasks: Loops 1, 2, 3, 4, 5, 6, 7, 9, 10, plus Accessibility, CI/CD, Repo Sync, and Security)
-- **Next Roadmap Number:** **`Roadmap: R683`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
-- **Recommended Next Batch (`R683`):** Start **Wave 5 — Test Coverage & Code Health (Loops 12–13)** (plus remaining Loop 8 desktop refinements if desired).
+- **Next Roadmap Number:** **`Roadmap: R685`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
+- **Recommended Next Batch (`R685`):** Start **Wave 5 — Test Coverage & Code Health (Loops 12–13)** (plus remaining Loop 8 desktop refinements if desired).
 
 ### Recent Merged PRs
 
-- **`Roadmap: R682`** — Wave 4 (Loop 5 all 4 items): `fmsave 0.21.0` build gates documented, canonical FM27 instructions/roles in built-in playbooks, canonical IP/OOP role badge abbreviations & planner aliases, and intra-UK Home Nations 16+ FIFA Art. 19 rule (Loop 5 now at 0 active tasks).
+- **`Roadmap: R684`** — Wave 4 (Loop 5 all 4 items): `fmsave 0.21.0` build gates documented, canonical FM27 instructions/roles in built-in playbooks, canonical IP/OOP role badge abbreviations & planner aliases, and intra-UK Home Nations 16+ FIFA Art. 19 rule (Loop 5 now at 0 active tasks).
+- **PR #861 (`Roadmap: R683`)** — Unknown sentinel, loanee wage, trialist, and release clause guards across recruitment and player cards.
+- **PR #860 (`Roadmap: R682`)** — Fix staff market fast-path crash and restore free-agent discovery (`?v=94`).
 - **PR #858 (`Roadmap: R681`)** — Wave 3: `ChartRankedListToggle` wrap, `MentoringInfluenceMap` & `LeagueTrajectoryChart` `ResponsiveChartFrame` + `12px` axis labels, `LeagueReportPanel` `All` view sticky mobile widths, `SaveLibraryDrawer` status badges & removal-impact guidance, `ShortlistView` `View Dossier` & `Apply Cap Filter`, and `AppHeader` `1280px` nav spacing (Loops 7, 9, and 10 now at 0 active tasks).
 - **PR #856 (`Roadmap: R680`)** — Loop 7 Batch 3: 44px mobile touch targets and `compact-shell` / `desktop-shell` alignment across Matches and Analyst Chat.
 - **PR #855 (`Roadmap: R679`)** — Wave 1: expanded `docs/app-map.json`/`docs/app-map.md`, strengthened `scripts/check-app-map.mjs`, and reconciled `docs/navigation-ia.md`, `docs/ANTIGRAVITY_HANDOFF.md`, `docs/active-handover.md`, and `ROADMAP.md` archives (`R635`–`R660`).
@@ -53,7 +55,7 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
 ### 4. Grow User Activation & Analytics — 0 remaining (completed in R667–R668, R672, R674)
 *All telemetry privacy scrubbing, return signals, import funnels, Save Library analytics, AI opt-out, and 429 alerting tasks are complete.*
 
-### 5. Maintain verified FM27 knowledge — 0 remaining (completed in R682)
+### 5. Maintain verified FM27 knowledge — 0 remaining (completed in R684)
 *All fmsave 0.21.0 compatibility gates, built-in playbook terminology, canonical FM27 pitch/planner role mappings, and intra-UK Home Nations 16+ FIFA rules are complete.*
 
 ### 6. Optimize System Performance — 0 remaining (completed in R670, R673, R675–R676)

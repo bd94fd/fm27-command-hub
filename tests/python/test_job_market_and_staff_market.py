@@ -1092,11 +1092,15 @@ class TestJobMarketAndStaffMarket(unittest.TestCase):
             human_kind=99,
             offer_marker_offset=None,
             human_personality_floor=None,
+            candidate_free_agent_supported=True,
+            list_only_block_search_bytes=64,
+            contract_header_search_bytes=64,
         )
         pr_stub = SimpleNamespace(
             record_offsets=(300,),
             ambiguous_positions=frozenset(),
             position_by_pindex={52: 0},
+            position_by_uid={},
             ambiguous_pindexes=frozenset(),
             layout=SimpleNamespace(team_id_offset=8, pindex_offset=4),
         )
@@ -1132,7 +1136,10 @@ class TestJobMarketAndStaffMarket(unittest.TestCase):
         assert idx is not None
         self.assertEqual(idx["staff_market_contract_offsets"], [100])
 
-        # 2. Verify extract_staff_market_scan_fast uses shared_contract_index and never calls save.staff()
+        # 2. Verify extract_staff_market_scan_fast uses shared_contract_index + independent
+        # free-agent headers, enforces Mapping on listed_pairs, and never calls save.staff()
+        from collections.abc import Mapping
+
         decoded_row = SimpleNamespace(
             uid=5001,
             club_uid=900,
@@ -1147,6 +1154,15 @@ class TestJobMarketAndStaffMarket(unittest.TestCase):
             def __init__(self, **kw):
                 self.__dict__.update(kw)
 
+        class _FakeStaffCandidate:
+            def __init__(self, **kw):
+                self.__dict__.update(kw)
+
+        class _FakeStaffAttributes:
+            def __init__(self, adaptability, **ratings):
+                self.adaptability = adaptability
+                self.__dict__.update(ratings)
+
         fake_save_mod = types.ModuleType("fmsave._save")
         fake_save_mod.GAME_DB_SECTION = "game_db"
         fake_save_mod.HUMANS_SECTION = "humans"
@@ -1160,26 +1176,82 @@ class TestJobMarketAndStaffMarket(unittest.TestCase):
         fake_persons_mod = types.ModuleType("fmsave.readers.persons")
         fake_persons_mod.build_person_block_decoder = lambda *_a, **_kw: SimpleNamespace(
             last_block_start=0,
-            decode=lambda *_a, **_kw: SimpleNamespace(name="Prefiltered Coach"),
+            decode=lambda *_a, **_kw: (
+                "Free Agent Scout",
+                "Free",
+                "Scout",
+                None,
+                "Free Agent Scout",
+                None,
+                datetime.date(1986, 6, 1),
+                40,
+                1,
+                None,
+                None,
+                None,
+                None,
+                SimpleNamespace(adaptability=15),
+            ),
         )
         fake_staff_mod = types.ModuleType("fmsave.readers.staff")
         fake_staff_mod._ID_OFFSET = 1
+        fake_staff_mod._PERSON_NAME = 0
+        fake_staff_mod._PERSON_FIRST_NAME = 1
+        fake_staff_mod._PERSON_LAST_NAME = 2
+        fake_staff_mod._PERSON_COMMON_NAME = 3
+        fake_staff_mod._PERSON_FULL_NAME = 4
+        fake_staff_mod._PERSON_LEGAL_NAME = 5
+        fake_staff_mod._PERSON_BIRTH_DATE = 6
+        fake_staff_mod._PERSON_AGE = 7
+        fake_staff_mod._PERSON_NATION_ID = 8
+        fake_staff_mod._PERSON_PERSONALITY = 13
+        fake_staff_mod._ROLE_KEY = "r4"
         fake_staff_mod._PersonObject = _PersonObject
         fake_staff_mod._UINT32 = struct.Struct("<I")
+        fake_staff_mod.StaffCandidate = _FakeStaffCandidate
+        fake_staff_mod.StaffAttributes = _FakeStaffAttributes
+        fake_staff_mod.StaffEmployment = SimpleNamespace(FREE_AGENT="free_agent")
         fake_staff_mod._header_reader = lambda _sl: None
-        fake_staff_mod._header_values = lambda _db, hdr, _r, _sl: (5001, 1)
-        fake_staff_mod._read_ability_block = lambda *_a: (None,)
-        fake_staff_mod._closing_header = lambda *_a: SimpleNamespace(uid=5001, offset=None)
+        fake_staff_mod._header_values = lambda _db, hdr, _r, _sl: (5002 if hdr == 600 else 5001, 1)
+        fake_staff_mod._read_ability_block = lambda _db, hdr, _sl, **_kw: (
+            SimpleNamespace(
+                unknown={"r4": 1},
+                ratings={"judging_player_ability": 17, "judging_player_potential": 16},
+                preferences=None,
+            )
+            if hdr == 600
+            else None,
+            True,
+            True,
+            True,
+        )
+        fake_staff_mod._closing_header = lambda _db, _pid, hdr, uid, *_a, **_kw: SimpleNamespace(
+            uid=uid, offset=(hdr + 32) if hdr == 600 else None
+        )
         fake_staff_mod._person_block_window = lambda _db, hdr, *_a: (hdr, hdr + 16)
         fake_staff_mod._next_header_after = lambda _arr, _off: None
         fake_staff_mod._latest_started = lambda recs: recs[-1]
-        fake_staff_mod._read_job_ratings = lambda *_a: None
+        fake_staff_mod._read_job_ratings = lambda _db, hdr, *_a: (
+            SimpleNamespace(scout=18) if hdr == 600 else None
+        )
         fake_staff_mod._read_scouting_knowledge = lambda *_a: None
         fake_staff_mod.locate_contracted_header = lambda _db, _pid, off, _sl: off - 16
-        fake_staff_mod._merge_membership = lambda _lp, recs, _hdrs, _ci, _nc: (
-            {(900, pid): (recs[pid][-1], (), None) for pid in recs},
-            {},
-        )
+        fake_staff_mod.read_staff_lists = lambda *_a: ({}, {}, None)
+        fake_staff_mod._independent_headers = lambda *_a: iter([(60, 600, False)])
+        fake_staff_mod._has_candidate_role_evidence = lambda *_a: False
+
+        def _strict_merge_membership(listed_pairs, recs, _hdrs, _ci, _nc):
+            if not isinstance(listed_pairs, Mapping):
+                raise AttributeError(
+                    f"{type(listed_pairs).__name__!r} object has no attribute 'items'"
+                )
+            _ = list(listed_pairs.items())
+            return (
+                {(900, pid): (recs[pid][-1], (), None) for pid in recs},
+                {},
+            )
+
+        fake_staff_mod._merge_membership = _strict_merge_membership
         fake_staff_mod._row_roles = lambda *_a: {}
         fake_staff_mod._build_rows = lambda *_a: [decoded_row]
         fake_staff_mod.find_staff_layouts = lambda *_a, **_kw: SimpleNamespace(
@@ -1226,7 +1298,13 @@ class TestJobMarketAndStaffMarket(unittest.TestCase):
                 time_budget_s=4.0,
                 max_targets=10,
             )
-        self.assertEqual([r["name"] for r in prefiltered_res], ["Prefiltered Coach"])
+        self.assertEqual(
+            {r["name"] for r in prefiltered_res},
+            {"Prefiltered Coach", "Free Agent Scout"},
+        )
+        by_name = {r["name"]: r for r in prefiltered_res}
+        self.assertEqual(by_name["Prefiltered Coach"]["availability"], "expiring")
+        self.assertEqual(by_name["Free Agent Scout"]["availability"], "free_agent")
         _assert_no_ca_pa(prefiltered_res)
 
         # 3. Regression: board roles must be rejected BEFORE build_staff_candidate, and
@@ -1292,6 +1370,494 @@ class TestJobMarketAndStaffMarket(unittest.TestCase):
         self.assertEqual(len(scrub_res), 2)
         self.assertEqual(scrub_calls, len(scrub_res))
         _assert_no_ca_pa(scrub_res)
+
+    def test_decode_staff_market_from_shared_index_real_fmsave_merge_membership(self) -> None:
+        """Runtime regression against real fmsave._merge_membership (Roadmap: R682):
+        passing {} as listed_pairs must succeed with zero AttributeError fallbacks."""
+        import contextlib
+        import struct
+        from unittest import mock
+
+        try:
+            import fmsave.readers.contracts as real_contracts
+            import fmsave.readers.staff as real_staff
+        except ImportError:
+            if os.environ.get("FM27_REQUIRE_FMSAVE", "").strip().lower() in ("1", "true", "yes"):
+                self.fail("FM27_REQUIRE_FMSAVE=1 is set, but real fmsave is not installed")
+            self.skipTest("real fmsave wheel not installed")
+
+        TAG = b"\xDE\xAD\xBE\xEF"
+        buf = bytearray(256)
+        buf[100:104] = TAG
+        struct.pack_into("<I", buf, 104, 50 + real_staff._ID_OFFSET)
+        game_db_bytes = bytes(buf)
+
+        c_layout = SimpleNamespace(tag=TAG, selector_offset=4)
+        s_layout = SimpleNamespace(offer_marker_offset=None, human_kind=99, human_personality_floor=None)
+        ci_stub = SimpleNamespace(
+            record_spans=(SimpleNamespace(club_uid=900, record_start=0, record_end=10),),
+            clubs=(),
+        )
+        pr_stub = SimpleNamespace(position_by_pindex={}, ambiguous_pindexes=frozenset())
+        fake_info = SimpleNamespace(
+            game_date=datetime.date(2027, 3, 15),
+            build="27.2.0",
+            file_name="test.fm",
+            section_schemas={"game_db": 4000},
+        )
+        fake_ctx = SimpleNamespace(
+            info=fake_info,
+            section=lambda name: contextlib.nullcontext(game_db_bytes if name == "game_db" else b""),
+            club_index=lambda: ci_stub,
+            player_records=lambda: pr_stub,
+            name_pools=lambda: SimpleNamespace(),
+        )
+        save = SimpleNamespace(info=fake_info, _context=fake_ctx)
+        state = {
+            "shared_contract_index": {
+                "has_staff_scan": True,
+                "fast_sync": False,
+                "staff_market_contract_offsets": [100],
+            }
+        }
+        fallbacks: list[tuple[str, Exception]] = []
+
+        # Construct a ChainRecordTuple matching fmsave's indices (club_uid, has_terms, start, end)
+        chain_len = max(
+            real_contracts.CHAIN_RECORD_CLUB_UID,
+            real_contracts.CHAIN_RECORD_HAS_TERMS,
+            real_contracts.CHAIN_RECORD_START,
+            real_contracts.CHAIN_RECORD_END,
+        ) + 1
+        chain_rec = [None] * chain_len
+        chain_rec[real_contracts.CHAIN_RECORD_CLUB_UID] = 900
+        chain_rec[real_contracts.CHAIN_RECORD_HAS_TERMS] = True
+        chain_rec[real_contracts.CHAIN_RECORD_START] = datetime.date(2025, 7, 1)
+        chain_rec[real_contracts.CHAIN_RECORD_END] = datetime.date(2027, 5, 15)
+        chain_tuple = tuple(chain_rec)
+
+        decoded_sentinel = SimpleNamespace(uid=5001, club_uid=900, name="Real Merge Coach")
+        with (
+            mock.patch.object(
+                real_staff,
+                "find_staff_layouts",
+                return_value=SimpleNamespace(
+                    staff=s_layout,
+                    contracts=c_layout,
+                    person_blocks=SimpleNamespace(),
+                    humans=SimpleNamespace(),
+                ),
+            ),
+            mock.patch.object(
+                real_contracts,
+                "build_contract_decoder",
+                return_value=SimpleNamespace(decode_chain_record=lambda _db, _off: chain_tuple),
+            ),
+            mock.patch("fmsave.readers.persons.build_person_block_decoder", return_value=SimpleNamespace()),
+            mock.patch("fmsave.readers.managed.first_human", return_value=None),
+            mock.patch.object(real_staff, "locate_contracted_header", return_value=80),
+            mock.patch.object(ADAPTER, "_decode_staff_rows_from_membership", return_value=[decoded_sentinel]) as mock_decode_rows,
+        ):
+            result = ADAPTER._decode_staff_market_from_shared_index(
+                save,
+                club_uid=100,
+                state=state,
+                time_budget_s=4.0,
+                t0=0.0,
+                monotonic_fn=lambda: 0.1,
+                record_fallback=lambda name, exc: fallbacks.append((name, exc)),
+            )
+
+        self.assertEqual(fallbacks, [])
+        self.assertEqual(result, [decoded_sentinel])
+        rows_arg = mock_decode_rows.call_args[0][1]
+        self.assertIn((900, 50), rows_arg)
+
+    def test_staff_market_empty_and_non_empty_shared_offsets_with_free_agents_and_fallback(self) -> None:
+        """Roadmap R682: empty staff_market_contract_offsets must return None from
+        _decode_staff_market_from_shared_index, never drop free agents, and fall back to
+        save.staff_candidates() when independent-header decoding is unavailable or fails."""
+        from unittest import mock
+
+        free_agent_coach = SimpleNamespace(
+            uid=8001,
+            club_uid=None,
+            employment="free_agent",
+            appointments=(),
+            name="Unattached Coach",
+            role="Coach",
+            age=43,
+            current_ability=140,
+            attributes=SimpleNamespace(attacking=17, defending=16),
+        )
+        free_agent_board = SimpleNamespace(
+            uid=8002,
+            club_uid=None,
+            employment="free_agent",
+            appointments=(),
+            name="Unattached Chairman",
+            role="Chairman",
+            age=58,
+        )
+        managed_club_staff = SimpleNamespace(
+            uid=8003,
+            club_uid=100,
+            club_name="My Club",
+            name="Own Coach",
+            role="Coach",
+            age=39,
+            contract=SimpleNamespace(wage=900, end=datetime.date(2027, 5, 1)),
+        )
+        expiring_scout = SimpleNamespace(
+            uid=8004,
+            club_uid=900,
+            club_name="Rival FC",
+            name="Expiring Scout",
+            role="Scout",
+            age=37,
+            contract=SimpleNamespace(wage=800, end=datetime.date(2027, 5, 1)),
+            attributes=SimpleNamespace(judging_player_ability=17, judging_player_potential=17, potential_ability=155),
+        )
+        duplicate_expiring_scout = SimpleNamespace(
+            uid=8004,
+            club_uid=900,
+            club_name="Rival FC",
+            name="Expiring Scout Duplicate",
+            role="Scout",
+            age=37,
+            contract=SimpleNamespace(wage=800, end=datetime.date(2027, 5, 1)),
+        )
+
+        # 1. Empty staff_market_contract_offsets returns None (not [])
+        empty_state = {
+            "shared_contract_index": {
+                "has_staff_scan": True,
+                "fast_sync": False,
+                "staff_market_contract_offsets": [],
+            }
+        }
+        dummy_save = SimpleNamespace(_context=SimpleNamespace())
+        self.assertIsNone(
+            ADAPTER._decode_staff_market_from_shared_index(
+                dummy_save,
+                club_uid=100,
+                state=empty_state,
+                time_budget_s=4.0,
+                t0=0.0,
+                monotonic_fn=lambda: 0.1,
+                record_fallback=lambda *_a: None,
+            )
+        )
+
+        # 2. Empty offsets + independent-header free-agent discovery succeeds -> returns free agents
+        #    without calling save.staff_candidates()
+        MAPPER._STATE["shared_contract_index"] = empty_state["shared_contract_index"]
+        save_no_fallback = SimpleNamespace(
+            _context=SimpleNamespace(),
+            nations=lambda: [],
+            staff_candidates=mock.Mock(side_effect=AssertionError("should not call staff_candidates")),
+        )
+        with mock.patch.object(
+            MAPPER._fmsave_adapter,
+            "_decode_free_agent_staff_fast",
+            return_value=[free_agent_coach, free_agent_board],
+        ):
+            res_empty_fast = MAPPER._extract_staff_market_scan(
+                save_no_fallback,
+                club_uid=100,
+                game_date=datetime.date(2027, 3, 15),
+                time_budget_s=4.0,
+                max_targets=10,
+            )
+        self.assertEqual([r["name"] for r in res_empty_fast], ["Unattached Coach"])
+        self.assertEqual(res_empty_fast[0]["availability"], "free_agent")
+        _assert_no_ca_pa(res_empty_fast)
+
+        # 3. Empty offsets + independent-header decoding unavailable (None) -> falls back to
+        #    save.staff_candidates() and returns free agents instead of []
+        save_with_fallback = SimpleNamespace(
+            _context=SimpleNamespace(),
+            nations=lambda: [],
+            staff_candidates=mock.Mock(return_value=[free_agent_coach, managed_club_staff, free_agent_board]),
+        )
+        with mock.patch.object(MAPPER._fmsave_adapter, "_decode_free_agent_staff_fast", return_value=None):
+            res_empty_fallback = MAPPER._extract_staff_market_scan(
+                save_with_fallback,
+                club_uid=100,
+                game_date=datetime.date(2027, 3, 15),
+                time_budget_s=4.0,
+                max_targets=10,
+            )
+        save_with_fallback.staff_candidates.assert_called_once()
+        self.assertEqual([r["name"] for r in res_empty_fallback], ["Unattached Coach"])
+        _assert_no_ca_pa(res_empty_fallback)
+
+        # 4. Non-empty offsets + fallback to save.staff_candidates() when free-agent fast path
+        #    is unavailable -> merges expiring + free agents and deduplicates by uid
+        MAPPER._STATE["shared_contract_index"] = {
+            "has_staff_scan": True,
+            "fast_sync": False,
+            "staff_market_contract_offsets": [100],
+        }
+        save_non_empty_fallback = SimpleNamespace(
+            _context=SimpleNamespace(),
+            nations=lambda: [],
+            staff_candidates=mock.Mock(
+                return_value=[duplicate_expiring_scout, free_agent_coach, managed_club_staff, free_agent_board]
+            ),
+        )
+        with (
+            mock.patch.object(
+                MAPPER._fmsave_adapter,
+                "_decode_staff_market_from_shared_index",
+                return_value=[expiring_scout],
+            ),
+            mock.patch.object(MAPPER._fmsave_adapter, "_decode_free_agent_staff_fast", return_value=None),
+        ):
+            res_merged = MAPPER._extract_staff_market_scan(
+                save_non_empty_fallback,
+                club_uid=100,
+                game_date=datetime.date(2027, 3, 15),
+                time_budget_s=4.0,
+                max_targets=10,
+            )
+        self.assertEqual(
+            {r["uid"] for r in res_merged},
+            {8001, 8004},
+        )
+        self.assertEqual(len(res_merged), 2)
+        by_uid = {r["uid"]: r for r in res_merged}
+        self.assertEqual(by_uid[8001]["availability"], "free_agent")
+        self.assertEqual(by_uid[8004]["availability"], "expiring")
+        _assert_no_ca_pa(res_merged)
+
+    def test_decode_free_agent_staff_fast_filters_cap_and_error_fallback(self) -> None:
+        """Exercise _decode_free_agent_staff_fast filter branches, cap/budget stop,
+        unsupported layout, exception fallback, and empty records_by_person."""
+        import contextlib
+        import struct
+        import types
+        from unittest import mock
+
+        class _FakeCandidate:
+            def __init__(self, **kw):
+                self.__dict__.update(kw)
+
+        class _FakeAttrs:
+            def __init__(self, adaptability, **ratings):
+                self.adaptability = adaptability
+                self.__dict__.update(ratings)
+
+        s_layout = SimpleNamespace(
+            human_kind=99,
+            candidate_free_agent_supported=True,
+            list_only_block_search_bytes=64,
+            contract_header_search_bytes=64,
+            offer_marker_offset=None,
+            human_personality_floor=None,
+        )
+        c_layout = SimpleNamespace(tag=b"\xDE\xAD\xBE\xEF", selector_offset=4)
+        ci_stub = SimpleNamespace(record_spans=(), clubs=())
+        pr_stub = SimpleNamespace(
+            position_by_pindex={12: 0},
+            position_by_uid={9014: 0},
+            ambiguous_pindexes=frozenset(),
+        )
+        fake_info = SimpleNamespace(
+            game_date=datetime.date(2027, 3, 15),
+            build="27.2.0",
+            file_name="test.fm",
+            section_schemas={"game_db": 4000},
+        )
+        game_db_bytes = bytes(512)
+        fake_ctx = SimpleNamespace(
+            info=fake_info,
+            section=lambda _name: contextlib.nullcontext(game_db_bytes),
+            club_index=lambda: ci_stub,
+            player_records=lambda: pr_stub,
+            name_pools=lambda: SimpleNamespace(),
+        )
+        save = SimpleNamespace(info=fake_info, _context=fake_ctx)
+
+        # Header map exercising every filter branch plus 1 valid free agent
+        headers = [
+            (10, 100, True),   # shifted -> skip
+            (11, 110, False),  # listed in club staff list -> skip
+            (12, 120, False),  # player pindex -> skip
+            (13, 130, False),  # _header_values None -> skip
+            (14, 140, False),  # player uid -> skip
+            (15, 150, False),  # human_kind -> skip
+            (16, 160, False),  # closing None -> skip
+            (17, 170, False),  # role evidence True -> skip
+            (18, 180, False),  # ability block r4 == 0 -> skip
+            (19, 190, False),  # person decode None -> skip
+            (20, 200, False),  # valid free agent #1
+            (21, 210, False),  # valid free agent #2 (stopped by max_candidates=1)
+        ]
+
+        def _hdr_vals(_db, hdr, _r, _sl):
+            if hdr == 130:
+                return None
+            if hdr == 140:
+                return (9014, 1)
+            if hdr == 150:
+                return (9015, 99)
+            return (9000 + hdr, 1)
+
+        def _closing(_db, _pid, hdr, uid, *_a, **_kw):
+            if hdr == 160:
+                return None
+            return SimpleNamespace(uid=uid, offset=hdr + 32)
+
+        def _ability(_db, hdr, _sl, **_kw):
+            if hdr == 180:
+                return (SimpleNamespace(unknown={"r4": 0}, ratings={}, preferences=None), True, True, True)
+            return (SimpleNamespace(unknown={"r4": 2}, ratings={"attacking": 16}, preferences=None), True, True, True)
+
+        def _person_decode(_db, start, _end):
+            if start == 190:
+                return None
+            return (
+                f"FA {start}",
+                "FA",
+                str(start),
+                None,
+                f"FA {start}",
+                None,
+                datetime.date(1985, 1, 1),
+                42,
+                1,
+                None,
+                None,
+                None,
+                None,
+                SimpleNamespace(adaptability=14),
+            )
+
+        fake_save_mod = types.ModuleType("fmsave._save")
+        fake_save_mod.GAME_DB_SECTION = "game_db"
+        fake_save_mod.HUMANS_SECTION = "humans"
+        fake_persons_mod = types.ModuleType("fmsave.readers.persons")
+        fake_persons_mod.build_person_block_decoder = lambda *_a, **_kw: SimpleNamespace(
+            last_block_start=0,
+            decode=_person_decode,
+        )
+        fake_contracts_mod = types.ModuleType("fmsave.readers.contracts")
+        fake_contracts_mod.CHAIN_RECORD_HAS_TERMS = 1
+        fake_contracts_mod.build_contract_decoder = lambda *_a, **_kw: SimpleNamespace(
+            decode_chain_record=lambda _db, _off: (900, False)
+        )
+        fake_managed_mod = types.ModuleType("fmsave.readers.managed")
+        fake_managed_mod.first_human = lambda *_a, **_kw: None
+        fake_staff_mod = types.ModuleType("fmsave.readers.staff")
+        fake_staff_mod._ID_OFFSET = 1
+        fake_staff_mod._PERSON_NAME = 0
+        fake_staff_mod._PERSON_FIRST_NAME = 1
+        fake_staff_mod._PERSON_LAST_NAME = 2
+        fake_staff_mod._PERSON_COMMON_NAME = 3
+        fake_staff_mod._PERSON_FULL_NAME = 4
+        fake_staff_mod._PERSON_LEGAL_NAME = 5
+        fake_staff_mod._PERSON_BIRTH_DATE = 6
+        fake_staff_mod._PERSON_AGE = 7
+        fake_staff_mod._PERSON_NATION_ID = 8
+        fake_staff_mod._PERSON_PERSONALITY = 13
+        fake_staff_mod._ROLE_KEY = "r4"
+        fake_staff_mod._UINT32 = struct.Struct("<I")
+        fake_staff_mod.StaffCandidate = _FakeCandidate
+        fake_staff_mod.StaffAttributes = _FakeAttrs
+        fake_staff_mod.StaffEmployment = SimpleNamespace(FREE_AGENT="free_agent")
+        fake_staff_mod._header_reader = lambda _sl: None
+        fake_staff_mod._header_values = _hdr_vals
+        fake_staff_mod._closing_header = _closing
+        fake_staff_mod._has_candidate_role_evidence = lambda _db, hdr, *_a: hdr == 170
+        fake_staff_mod._read_ability_block = _ability
+        fake_staff_mod._person_block_window = lambda _db, hdr, *_a: (hdr, hdr + 16)
+        fake_staff_mod._read_job_ratings = lambda *_a: SimpleNamespace(coach=17)
+        fake_staff_mod._read_scouting_knowledge = lambda *_a: None
+        fake_staff_mod._independent_headers = lambda *_a: iter(headers)
+        fake_staff_mod.read_staff_lists = lambda *_a: ({(900, 11): (0,)}, {}, None)
+        fake_staff_mod.locate_contracted_header = lambda *_a: None
+        fake_staff_mod._merge_membership = lambda *_a: ({}, {})
+        fake_staff_mod.find_staff_layouts = lambda *_a, **_kw: SimpleNamespace(
+            staff=s_layout,
+            contracts=c_layout,
+            person_blocks=SimpleNamespace(require_unique_candidate=False),
+            humans=SimpleNamespace(),
+        )
+
+        fallbacks: list[tuple[str, Exception]] = []
+        with mock.patch.dict(
+            sys.modules,
+            {
+                "fmsave._save": fake_save_mod,
+                "fmsave.readers.contracts": fake_contracts_mod,
+                "fmsave.readers.managed": fake_managed_mod,
+                "fmsave.readers.persons": fake_persons_mod,
+                "fmsave.readers.staff": fake_staff_mod,
+            },
+        ):
+            res = ADAPTER._decode_free_agent_staff_fast(
+                save,
+                max_candidates=1,
+                time_budget_s=4.0,
+                t0=0.0,
+                monotonic_fn=lambda: 0.1,
+                record_fallback=lambda name, exc: fallbacks.append((name, exc)),
+            )
+            self.assertEqual(fallbacks, [])
+            self.assertIsNotNone(res)
+            assert res is not None
+            self.assertEqual(len(res), 1)
+            self.assertEqual(res[0].name, "FA 200")
+            self.assertIsNone(res[0].ability)
+
+            # records_by_person empty returns None from _decode_staff_market_from_shared_index
+            empty_rec_res = ADAPTER._decode_staff_market_from_shared_index(
+                save,
+                club_uid=100,
+                state={
+                    "shared_contract_index": {
+                        "has_staff_scan": True,
+                        "fast_sync": False,
+                        "staff_market_contract_offsets": [100],
+                    }
+                },
+                time_budget_s=4.0,
+                t0=0.0,
+                monotonic_fn=lambda: 0.1,
+                record_fallback=lambda name, exc: fallbacks.append((name, exc)),
+            )
+            self.assertIsNone(empty_rec_res)
+
+            # Unsupported layout returns None without recording fallback
+            s_layout.candidate_free_agent_supported = False
+            self.assertIsNone(
+                ADAPTER._decode_free_agent_staff_fast(
+                    save,
+                    max_candidates=5,
+                    time_budget_s=4.0,
+                    t0=0.0,
+                    monotonic_fn=lambda: 0.1,
+                    record_fallback=lambda name, exc: fallbacks.append((name, exc)),
+                )
+            )
+            self.assertEqual(fallbacks, [])
+
+            # Exception inside _independent_headers records fallback and returns None
+            s_layout.candidate_free_agent_supported = True
+            fake_staff_mod._independent_headers = mock.Mock(side_effect=RuntimeError("boom"))
+            self.assertIsNone(
+                ADAPTER._decode_free_agent_staff_fast(
+                    save,
+                    max_candidates=5,
+                    time_budget_s=4.0,
+                    t0=0.0,
+                    monotonic_fn=lambda: 0.1,
+                    record_fallback=lambda name, exc: fallbacks.append((name, exc)),
+                )
+            )
+            self.assertEqual(len(fallbacks), 1)
+            self.assertEqual(fallbacks[0][0], "staff_market_scan")
 
 
 if __name__ == "__main__":

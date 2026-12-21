@@ -10,7 +10,7 @@ not re-run them against the current tree.
 Read these first:
 
 - `AGENTS.md` — working rules, data-safety contract and verification commands.
-- `ROADMAP.md` — the active work queue and recent completed items (`R661`–`R682`).
+- `ROADMAP.md` — the active work queue and recent completed items (`R661`–`R684`).
   Older completed waves are archived in `docs/roadmap-2026-12-21.md`,
   `docs/roadmap-2026-12-20.md`, `docs/roadmap-2026-12-13.md`,
   `docs/roadmap-2026-12-06.md`, and `docs/roadmap-2026-11-28.md`.
@@ -25,7 +25,7 @@ Read these first:
 
 ## Pick up here
 
-Roadmap status: **R01–R682 complete** (see `ROADMAP.md` and `docs/active-handover.md` for upcoming wave planning).
+Roadmap status: **R01–R682, R684 complete** (R683 pending in PR #861; see `ROADMAP.md` and `docs/active-handover.md` for upcoming wave planning).
 
 Before changing code in Google Antigravity (`/home/antigravity/bd94fd/fm27-command-hub`):
 
@@ -37,7 +37,8 @@ Before changing code in Google Antigravity (`/home/antigravity/bd94fd/fm27-comma
 
 ## Recent work
 
-- `R682` — Completed Loop 5 verified FM27 knowledge: `fmsave 0.21.0` build gates documented, canonical FM27 instructions/roles in built-in playbooks, canonical IP/OOP role badge abbreviations & planner aliases, and intra-UK Home Nations 16+ FIFA Art. 19 rule.
+- `R682` — Fixed Stage 3.4 Staff Hire Targets fast-path crash and restored unattached free-agent staff discovery (`?v=94`, PR #860).
+- `R684` — Completed Loop 5 verified FM27 knowledge: `fmsave 0.21.0` build gates documented, canonical FM27 instructions/roles in built-in playbooks, canonical IP/OOP role badge abbreviations & planner aliases, and intra-UK Home Nations 16+ FIFA Art. 19 rule.
 - `R681` — Completed Wave 3 UI polish: `ChartRankedListToggle` wrap, `ResponsiveChartFrame` + `12px` axis labels on `LeagueTrajectoryChart` and `MentoringInfluenceMap`, `LeagueReportPanel` `All` view sticky mobile widths, `SaveLibraryDrawer` status badges & removal-impact guidance, `ShortlistView` `View Dossier` & `Apply Cap Filter`, and `AppHeader` `1280px` nav spacing.
 - `R680` — Raised mobile touch targets to 44px with `desktop-shell:` overrides and aligned Matches and Analyst Chat breakpoints to `compact-shell` / `desktop-shell`.
 - `R679` — Expanded `docs/app-map.json`/`docs/app-map.md` (nested sub-views, multi-owner overlays, Empty/Fast Sync gates, `?share=` modes, offline/privacy contracts), strengthened `scripts/check-app-map.mjs`, and reconciled `docs/navigation-ia.md`, `docs/ANTIGRAVITY_HANDOFF.md`, `docs/active-handover.md`, and `ROADMAP.md` archives.
