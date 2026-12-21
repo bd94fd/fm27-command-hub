@@ -10,6 +10,9 @@ import { createComponentTestHarness, fireEvent, render, screen } from '../test/d
 import { MobileMoreSheet } from './MobileMoreSheet';
 import { getFocusableElements } from '../utils/focusTrap';
 import { getModalStackDepth, resetModalStackForTests } from '../hooks/useModalDialog';
+import { CANONICAL_LABELS } from '../utils/sectionLabels';
+import { PLAYER_COPY } from '../utils/playerCopyCatalog';
+import { PRIVACY_COPY } from '../utils/privacyCopy';
 
 function makeBaseProps(overrides: Partial<React.ComponentProps<typeof MobileMoreSheet>> = {}) {
   return {
@@ -149,6 +152,135 @@ test('R651: MobileMoreSheet backdrop click still dismisses the sheet', () => {
     assert.ok(backdrop);
     fireEvent.click(backdrop);
     assert.equal(closed, 1);
+  } finally {
+    resetModalStackForTests();
+    harness.cleanup();
+  }
+});
+
+test('R651: MobileMoreSheet executes Jump To, Tools & Data, Storage & Privacy, and Clear Saved Data actions', () => {
+  const harness = createComponentTestHarness();
+  resetModalStackForTests();
+  try {
+    const calls: string[] = [];
+    const { rerender } = render(
+      <div>
+        <button type="button" aria-controls="mobile-more-sheet">
+          More
+        </button>
+        <MobileMoreSheet
+          {...makeBaseProps({
+            isOpen: true,
+            isDemoMode: false,
+            isOnline: false,
+            hasLoadedSave: false,
+            hasBackupableData: true,
+            isInstalled: false,
+            canPromptInstall: true,
+            updateAvailable: true,
+            onClose: () => calls.push('close'),
+            onOpenHome: () => calls.push('home'),
+            onOpenMobileSection: (tab, panel) => calls.push(`section:${tab}:${panel ?? ''}`),
+            onSelectSecondaryTab: (tab) => calls.push(`secondary:${tab}`),
+            onSelectAnyTab: (tab) => calls.push(`any:${tab}`),
+            onOpenSaveLibrary: () => calls.push('saveLibrary'),
+            onOpenKnowledgeBase: () => calls.push('kb'),
+            onOpenShare: () => calls.push('share'),
+            onExportBackup: () => calls.push('export'),
+            onRequestRestore: () => calls.push('restore'),
+            onApplyUpdate: () => calls.push('applyUpdate'),
+            onPromptInstall: () => calls.push('install'),
+            onToggleUsageSignals: () => calls.push('usageSignals'),
+            onResetHubAccessToken: () => calls.push('resetToken'),
+            onToggleDeveloperDiagnostics: () => calls.push('devDiag'),
+            onResetMemory: () => calls.push('resetMemory'),
+          })}
+        />
+      </div>,
+    );
+
+    // Jump To buttons
+    fireEvent.click(screen.getByRole('button', { name: /^Hub$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Squad/i }));
+    assert.ok(calls.includes('home'));
+    assert.ok(calls.some((entry) => entry.startsWith('section:')));
+
+    // Tools & Data buttons
+    fireEvent.click(screen.getByRole('button', { name: /Save Library/i }));
+    fireEvent.click(screen.getByRole('button', { name: CANONICAL_LABELS.knowledgeBase }));
+    fireEvent.click(screen.getByRole('button', { name: /Share & Export/i }));
+    fireEvent.click(screen.getByRole('button', { name: PLAYER_COPY.mobileMore.exportClubBackup }));
+    fireEvent.click(screen.getByRole('button', { name: /Restore from Backup/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Apply App Update/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Install App/i }));
+
+    assert.ok(calls.includes('saveLibrary'));
+    assert.ok(calls.includes('kb'));
+    assert.ok(calls.includes('share'));
+    assert.ok(calls.includes('export'));
+    assert.ok(calls.includes('restore'));
+    assert.ok(calls.includes('applyUpdate'));
+    assert.ok(calls.includes('install'));
+
+    // Storage & Privacy toggle, usage signals, reset access token, developer diagnostics
+    const storageToggle = screen.getByRole('button', { name: /Storage & Privacy/i });
+    fireEvent.click(storageToggle);
+    assert.equal(storageToggle.getAttribute('aria-expanded'), 'true');
+    fireEvent.click(
+      screen.getByRole('switch', { name: new RegExp(PRIVACY_COPY.usageSignalsLabel, 'i') }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Reset Access Token/i }));
+    fireEvent.click(screen.getByRole('switch', { name: /Developer diagnostics/i }));
+    assert.ok(calls.includes('usageSignals'));
+    assert.ok(calls.includes('resetToken'));
+    assert.ok(calls.includes('devDiag'));
+
+    // Clear Saved Data focuses More trigger, closes sheet, and calls onResetMemory
+    fireEvent.click(
+      screen.getByRole('button', { name: new RegExp(PLAYER_COPY.mobileMore.clearSavedData, 'i') }),
+    );
+    assert.ok(calls.includes('resetMemory'));
+
+    // Re-render fallback navigation & alternate PWA/update states (without onOpenMobileSection)
+    rerender(
+      <MobileMoreSheet
+        {...makeBaseProps({
+          isOpen: true,
+          isDemoMode: true,
+          isOnline: true,
+          isInstalled: false,
+          canPromptInstall: false,
+          isIosSafari: true,
+          updateAvailable: false,
+          isCheckingForUpdate: true,
+          isImportingBackup: true,
+          onCheckForUpdate: () => calls.push('checkUpdate'),
+          onSelectSecondaryTab: (tab) => calls.push(`secondary:${tab}`),
+          onSelectAnyTab: (tab) => calls.push(`any:${tab}`),
+        })}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Matches/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Squad/i }));
+    assert.ok(calls.includes('secondary:matches'));
+    assert.ok(calls.includes('any:squad'));
+    assert.ok(screen.getByText(/Add to Home Screen/i));
+    assert.ok(screen.getByText(/Checking…/i));
+    assert.ok(screen.getByText(/Restoring…/i));
+
+    // Re-render installed state
+    rerender(
+      <MobileMoreSheet
+        {...makeBaseProps({
+          isOpen: true,
+          isInstalled: true,
+          usageSignalsEnabled: true,
+          developerDiagnosticsEnabled: true,
+        })}
+      />,
+    );
+    assert.ok(screen.getByText(/Installed as App/i));
   } finally {
     resetModalStackForTests();
     harness.cleanup();

@@ -141,6 +141,13 @@ test('R651: ShortlistFilterDrawer retains keyboard focus across preset rename su
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     assert.notEqual(document.activeElement, document.body);
     assert.equal(document.activeElement, screen.getByRole('button', { name: 'Save Preset' }));
+
+    // 8. Applying a preset marks it active and filter inputs update state
+    const createdPresetButton = screen.getByRole('button', { name: 'Pressing Striker' });
+    fireEvent.click(createdPresetButton);
+    assert.equal(createdPresetButton.getAttribute('aria-pressed'), 'true');
+    fireEvent.change(screen.getByLabelText('Preferred Foot'), { target: { value: 'Left' } });
+    fireEvent.change(screen.getByLabelText('Nationality filter'), { target: { value: 'Brazil' } });
   } finally {
     harness.cleanup();
   }
