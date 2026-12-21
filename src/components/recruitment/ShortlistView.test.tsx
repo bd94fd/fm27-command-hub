@@ -1345,4 +1345,60 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
     assert.equal((screen.getByLabelText('Nationality filter') as HTMLInputElement).value, '');
     assert.ok(screen.getByText('Koen Vermeulen'));
   });
+
+  test('R645: renders shortlist goalsMinusXg pill with 2 decimal places', () => {
+    const clinicalTarget = makeTarget({
+      uid: 9101,
+      name: 'Clinical Striker',
+      primaryPosition: 'ST (C)',
+      seasonStats: {
+        starts: 13,
+        subApps: 1,
+        minutes: 1200,
+        goals: 9,
+        assists: 2,
+        keyPasses: 15,
+        tacklesCompleted: 7,
+        interceptions: 4,
+        expectedGoals: 6.6,
+        expectedAssists: 1.5,
+        goalsMinusXg: 2.4,
+        assistsMinusXa: 0.5,
+        goalsPer90: 0.68,
+        xGPer90: 0.5,
+        assistsPer90: 0.15,
+        xAPer90: 0.11,
+        keyPassesPer90: 1.1,
+        tacklesIntPer90: 0.8,
+        averageRating: 7.42,
+        leaguePeerMedianRating: 6.9,
+        ratingVsLeaguePeer: 0.52,
+      },
+    });
+
+    const clinicalAdvice = makeAdvice(clinicalTarget, {
+      bucketCode: 'ST',
+      tier: 'direct_xi_upgrade',
+    });
+
+    render(
+      <CompareTrayProvider>
+        <ShortlistView
+          shortlistAudit={makeAudit([clinicalAdvice])}
+          trackedTargets={[]}
+          clubName="KVV Zelzate"
+          handleAskAnalystCompareShortlist={() => {}}
+          handleOpenTargetCard={() => {}}
+          setCompareTarget={() => {}}
+          handleToggleTrack={() => {}}
+          handleToggleCompareTray={() => {}}
+          compareTrayTargets={[]}
+        />
+      </CompareTrayProvider>,
+    );
+
+    const bodyText = harness.document.body.textContent ?? '';
+    assert.ok(bodyText.includes('+2.40 vs xG'));
+    assert.ok(!bodyText.includes('+2.4 vs xG'));
+  });
 });

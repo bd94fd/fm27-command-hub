@@ -3022,7 +3022,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                                     }`}
                                   >
                                     {target.seasonStats.goalsMinusXg > 0 ? '+' : ''}
-                                    {target.seasonStats.goalsMinusXg.toFixed(1)} vs xG
+                                    {target.seasonStats.goalsMinusXg.toFixed(2)} vs xG
                                   </span>
                                 )}
                             </>

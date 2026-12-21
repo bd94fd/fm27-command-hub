@@ -385,7 +385,7 @@ export function evaluateScoutTargetCard(
   const depth = evaluateTargetSquadDepth(target.primaryPosition, squadPlayers);
   const starter = findTopSeniorStarterForPosition(target.primaryPosition, squadPlayers);
   const comparison = starter ? buildTargetVsStarterComparison(target, starter) : null;
-  const contractDisplay = formatTargetContractSummary(target);
+  const contractDisplay = formatTargetContractSummary(target, currencySymbol);
   const contractSummary = [
     contractDisplay.primaryLabel,
     contractDisplay.wageLabel ? `Wage ${contractDisplay.wageLabel}` : null,
@@ -506,7 +506,7 @@ export function evaluateScoutTargetCard(
     options?.governance && options.governance.promisesAtRiskCount > 0 && isOverstocked
       ? 'Watch Squad Promises'
       : comparison
-        ? `${comparison.ageDelta === null ? 'Age unknown' : comparison.ageDelta <= 0 ? `${Math.abs(comparison.ageDelta)}y younger` : `${comparison.ageDelta}y older`} · ${comparison.wageDelta <= 0 ? `£${Math.abs(comparison.wageDelta)}/wk cheaper` : `+£${comparison.wageDelta}/wk`}`
+        ? `${comparison.ageDelta === null ? 'Age unknown' : comparison.ageDelta <= 0 ? `${Math.abs(comparison.ageDelta)}y younger` : `${comparison.ageDelta}y older`} · ${comparison.wageDelta <= 0 ? `${currencySymbol}${Math.abs(comparison.wageDelta)}/wk cheaper` : `+${currencySymbol}${comparison.wageDelta}/wk`}`
         : null;
 
   const inlineRationale = `${starterBit} · ${valueTag}`;

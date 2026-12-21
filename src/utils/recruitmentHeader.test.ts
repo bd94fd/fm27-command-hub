@@ -90,6 +90,53 @@ test('loaded Transfers KPI cards keep a decoded zero', () => {
   assert.ok(html.includes('0 Senior · 0 U21/Res'));
 });
 
+test('R645: RecruitmentHeader renders compact weekly wages in Club Strategy & Finances instead of exact comma totals', () => {
+  const auditWithLargeWages = {
+    ...emptyAudit,
+    clubProfile: {
+      ...emptyAudit.clubProfile,
+      balanceLabel: '£42.5M',
+      wagePayrollWeekly: 2_182_000,
+      wageBudgetWeekly: 2_500_000,
+      wageComplianceLabel: '£2,182,000 / £2,500,000/wk (+£318,000/wk)',
+    },
+    projectedWeeklySavings: 345_000,
+    actualBankedWeeklySavings: 120_000,
+  } as unknown as SquadAudit;
+
+  const html = renderToStaticMarkup(
+    React.createElement(RecruitmentHeader, {
+      saveDate: '2026-10-01',
+      youthReservesCount: 0,
+      includeYouthInAudit: false,
+      setIncludeYouthInAudit: () => {},
+      firstTeamPlayers: [{} as unknown as PlayerRecord],
+      players: [{} as unknown as PlayerRecord],
+      transferWindows: null,
+      financialRunway: null,
+      audit: auditWithLargeWages,
+      registrationCheck: null,
+      competitionRules: null,
+      thinPositions: [],
+      successionGapPositions: [],
+      view: 'decisions',
+      setView: () => {},
+      scopedPlayerAdvice: [],
+      expiringPlayerCount: 0,
+      expiringStaffCount: 0,
+      scoutedTargets: [],
+      trackedTargets: [],
+    }),
+  );
+
+  assert.ok(html.includes('£2.18M / £2.50M/wk (+£318.0K/wk)'));
+  assert.ok(html.includes('£345.0K/wk'));
+  assert.ok(html.includes('Banked: £120.0K/wk'));
+  assert.ok(!html.includes('£2,182,000'));
+  assert.ok(!html.includes('£345,000/wk'));
+  assert.ok(!html.includes('£120,000/wk'));
+});
+
 const renderCompactHeader = (overrides: {
   players?: PlayerRecord[];
   firstTeamPlayers?: PlayerRecord[];

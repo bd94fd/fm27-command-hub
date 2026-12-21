@@ -943,6 +943,17 @@ export function CommandHubApp({
     importedClubName,
   });
 
+  const currencySymbol = useMemo(
+    () =>
+      resolveCurrencySymbol(
+        balance,
+        wageSpend,
+        hydratedFmSave?.balanceLabel,
+        hydratedFmSave?.wageComplianceLabel,
+      ),
+    [balance, wageSpend, hydratedFmSave?.balanceLabel, hydratedFmSave?.wageComplianceLabel],
+  );
+
   const exportMetadataState = { clubName: importedClubName, saveDate, wageSpend };
   const exportMetadataStateRef = useRef(exportMetadataState);
   exportMetadataStateRef.current = exportMetadataState;
@@ -970,7 +981,7 @@ export function CommandHubApp({
 
       const nextWageSpend =
         meta.weeklyWageTotal !== null && meta.weeklyWageTotal > 0
-          ? formatWeeklyWage(meta.weeklyWageTotal)
+          ? formatWeeklyWage(meta.weeklyWageTotal, currencySymbol)
           : previous.wageSpend;
       if (nextWageSpend !== previous.wageSpend) setWageSpend(nextWageSpend);
       exportMetadataStateRef.current = {
@@ -985,7 +996,7 @@ export function CommandHubApp({
         setWageSpend(previous.wageSpend);
       };
     },
-    [hydratedFmSave, isDemoMode, setClubName, setSaveDate, setWageSpend],
+    [currencySymbol, hydratedFmSave, isDemoMode, setClubName, setSaveDate, setWageSpend],
   );
 
   const {
@@ -1361,17 +1372,6 @@ export function CommandHubApp({
       }
     });
   }, [pwa, showGlobalToast]);
-
-  const currencySymbol = useMemo(
-    () =>
-      resolveCurrencySymbol(
-        balance,
-        wageSpend,
-        hydratedFmSave?.balanceLabel,
-        hydratedFmSave?.wageComplianceLabel,
-      ),
-    [balance, wageSpend, hydratedFmSave?.balanceLabel, hydratedFmSave?.wageComplianceLabel],
-  );
 
   const workspaceClubKey = useMemo(
     () => resolveClubKey(clubName, hydratedFmSave?.decodedPayload?.meta?.clubUid ?? null),

@@ -318,6 +318,7 @@ describe('MatchLogCard interactive handlers', () => {
   test('renders no-metrics fallback row and allows editing/deleting/debriefing when stats are unavailable', async () => {
     const match = makeComponentMatch({
       id: 'match-no-metrics',
+      date: '14/09/2026',
       xGFor: null,
       xGAgainst: null,
       possession: null,
@@ -349,6 +350,8 @@ describe('MatchLogCard interactive handlers', () => {
       />,
     );
 
+    assert.ok(screen.getByText('2026-09-14'));
+    assert.equal(screen.queryByText('14/09/2026'), null);
     assert.ok(screen.getByText('Scoreline recorded · Detailed stats unavailable in save'));
     fireEvent.click(screen.getAllByRole('button', { name: 'Delete' })[0]);
     assert.deepEqual(deletedIds, ['match-no-metrics']);

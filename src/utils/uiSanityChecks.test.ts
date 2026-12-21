@@ -72,7 +72,13 @@ test('assertFormattingContract passes canonical copy and flags violations', () =
     assertFormattingContract('Club Command Hub · EUR € · €248K/wk · €300M cap · Rating --').pass,
     true,
   );
+  assert.equal(
+    assertFormattingContract('Club Command Hub · USD $ · $248K/wk · $300M cap · Rating --').pass,
+    true,
+  );
   assert.equal(assertFormattingContract('Balance €12.4M · Wage bill £140K/wk').pass, false);
+  assert.equal(assertFormattingContract('Balance £12.4M · Wage bill $140K/wk').pass, false);
+  assert.equal(assertFormattingContract('Balance €12.4M · Wage bill $140K/wk').pass, false);
   assert.equal(assertFormattingContract('Payroll: £10,257 / £10,203 p/w (-£54 p/w)').pass, false);
   assert.equal(assertFormattingContract('Market value: Not for sale (£300m cap)').pass, false);
   assert.equal(assertFormattingContract('Percentile rank: N/A for this player').pass, false);

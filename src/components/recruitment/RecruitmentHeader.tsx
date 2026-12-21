@@ -8,7 +8,12 @@ import { SectionHeading } from '../ui/SectionHeading';
 import { ToggleButton } from '../ToggleButton';
 import { useCurrency } from '../../context/CurrencyContext';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
-import { MISSING_VALUE, formatExactWeeklyWage } from '../../utils/formatting';
+import {
+  MISSING_VALUE,
+  formatSignedWeeklyWageDelta,
+  formatWeeklyWage,
+  type CurrencySymbol,
+} from '../../utils/formatting';
 import type { PlayerRecord } from '../../types/fm27';
 import { formatTransferWindowCountdown } from '../../utils/transferWindowHelpers';
 import { formatActiveTransferOffersSummary } from '../../utils/activeTransferOffersSummary';
@@ -122,6 +127,44 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
   }, [view]);
   const sectionTitle = 'Transfers & Audit';
 
+  const formatCompactWeeklyWageOrZero = (amount: number, symbol: CurrencySymbol): string =>
+    amount === 0 ? `${symbol}0/wk` : formatWeeklyWage(amount, symbol);
+
+  const compactWageComplianceLabel = (() => {
+    const payroll = clubProfile.wagePayrollWeekly;
+    const budget = clubProfile.wageBudgetWeekly;
+    if (
+      typeof payroll === 'number' &&
+      Number.isFinite(payroll) &&
+      typeof budget === 'number' &&
+      Number.isFinite(budget) &&
+      budget > 0
+    ) {
+      const payrollCompact = formatCompactWeeklyWageOrZero(payroll, currencySymbol).replace(
+        /\/wk$/,
+        '',
+      );
+      const budgetCompact = formatCompactWeeklyWageOrZero(budget, currencySymbol);
+      const diffCompact = formatSignedWeeklyWageDelta(budget - payroll, currencySymbol, 'compact');
+      return `${payrollCompact} / ${budgetCompact} (${diffCompact})`;
+    }
+    if (typeof payroll === 'number' && Number.isFinite(payroll) && payroll > 0) {
+      return formatWeeklyWage(payroll, currencySymbol);
+    }
+    return clubProfile.wageComplianceLabel;
+  })();
+
+  const compactProjectedWageRoomLabel = (() => {
+    const headroom = projectedWageRoom.projectedWageRoomWeekly;
+    if (headroom === null || !Number.isFinite(headroom)) {
+      return projectedWageRoom.projectedWageRoomLabel;
+    }
+    const headroomRounded = Math.round(headroom);
+    if (headroomRounded === 0) return `${currencySymbol}0/wk on cap`;
+    const compactDelta = formatSignedWeeklyWageDelta(headroomRounded, currencySymbol, 'compact');
+    return headroomRounded > 0 ? `${compactDelta} under cap` : `${compactDelta} over cap`;
+  })();
+
   const kpiItems: InlineMetricItem[] = [
     {
       id: 'balance-wage',
@@ -130,8 +173,8 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
       valueClassName: clubProfile.isInDebt ? 'text-rose-400' : 'text-emerald-400',
       sublabel:
         projectedWageRoom.available && projectedWageRoom.expiringReliefWeekly > 0
-          ? `${clubProfile.wageComplianceLabel} · Post-≤${projectedWageRoom.maxMonths}m: ${projectedWageRoom.projectedWageRoomLabel}`
-          : clubProfile.wageComplianceLabel,
+          ? `${compactWageComplianceLabel} · Post-≤${projectedWageRoom.maxMonths}m: ${compactProjectedWageRoomLabel}`
+          : compactWageComplianceLabel,
       sublabelClassName: 'font-mono tabular-nums text-slate-300',
     },
     {
@@ -149,11 +192,11 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
       id: 'projected-savings',
       label: 'Projected Savings (Unbanked)',
       value: hasPlayers
-        ? formatExactWeeklyWage(audit.projectedWeeklySavings, currencySymbol)
+        ? formatCompactWeeklyWageOrZero(audit.projectedWeeklySavings, currencySymbol)
         : MISSING_VALUE,
       valueClassName: 'text-amber-300',
       sublabel: hasPlayers
-        ? `Banked: ${formatExactWeeklyWage(audit.actualBankedWeeklySavings, currencySymbol)} · ${
+        ? `Banked: ${formatCompactWeeklyWageOrZero(audit.actualBankedWeeklySavings, currencySymbol)} · ${
             audit.countsByVerdict['Sell / Transfer List'] +
             audit.countsByVerdict['Replace Before Selling']
           } sell · ${audit.countsByVerdict['Let Expire']} exit`

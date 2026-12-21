@@ -128,4 +128,51 @@ describe('LastMatchTacticBlueprintCard mobile touch target ergonomics (R533)', (
       assert.ok(candBtn.className.includes('desktop-shell:min-h-0'));
     }
   });
+
+  test('R645: normalizes matchDate to YYYY-MM-DD, omits empty/-- prefix, renders 2-decimal starter and bench ratings with tabular-nums', () => {
+    const bp = makeBlueprintWithCandidates();
+    bp.substitutes = [
+      {
+        slot: 1,
+        position: 'AM',
+        playerUid: 202,
+        playerName: 'Leandro Trossard',
+        lastMatchRating: 6.9,
+        lastMatchMinutes: 25,
+      },
+    ];
+
+    const { rerender } = render(
+      <LastMatchTacticBlueprintCard defaultBlueprint={bp} players={[]} onAskAnalyst={() => {}} />,
+    );
+
+    // Date normalized from 15/09/2026 -> 2026-09-15
+    assert.ok(screen.getByText(/2026-09-15 vs Liverpool/));
+    assert.equal(screen.queryByText(/15\/09\/2026/), null);
+
+    // Starter card rating renders to 2 decimals with tabular-nums
+    const starterRating = screen.getByText('7.80');
+    assert.ok(starterRating.className.includes('tabular-nums'));
+
+    // Bench rating renders to 2 decimals with tabular-nums
+    const benchRating = screen.getByText('6.90');
+    assert.ok(benchRating.className.includes('tabular-nums'));
+
+    // Expand starter detail and verify detail rating has tabular-nums and 2 decimals
+    fireEvent.click(screen.getByRole('button', { name: /Viktor Gyokeres/i }));
+    const detailRating = screen.getByText(/Last Match: 7\.80 rt/);
+    assert.ok(detailRating.className.includes('tabular-nums'));
+
+    // Empty / '--' matchDate omits prefix so header never renders '-- vs'
+    rerender(
+      <LastMatchTacticBlueprintCard
+        defaultBlueprint={{ ...bp, matchDate: '--' }}
+        players={[]}
+        onAskAnalyst={() => {}}
+      />,
+    );
+    const bodyText = harness.document.body.textContent ?? '';
+    assert.ok(bodyText.includes('vs Liverpool'));
+    assert.ok(!bodyText.includes('-- vs'));
+  });
 });

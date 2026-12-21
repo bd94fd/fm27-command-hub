@@ -26,6 +26,7 @@ import {
   normalizeMatchFormation,
 } from '../utils/matchScopeHelpers';
 import { MISSING_VALUE } from '../utils/formatting';
+import { formatDisplayDate } from '../utils/dateFormat';
 
 interface MatchLogCardProps {
   match: MatchLogEntry;
@@ -184,7 +185,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
       <div className="flex items-start justify-between gap-2">
         <div className="space-y-1 min-w-0">
           <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 type-meta text-slate-600 dark:text-slate-400">
-            <span className="font-mono tabular-nums">{m.date}</span>
+            <span className="font-mono tabular-nums">{formatDisplayDate(m.date)}</span>
             <span aria-hidden="true">·</span>
             <span className="font-mono text-slate-700 dark:text-slate-300">{seasonLabel}</span>
             <span aria-hidden="true">·</span>

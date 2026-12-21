@@ -37,6 +37,7 @@ import {
 import { createSnapshotHistoryStorageAdapter } from '../services/snapshotHistoryStorage';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
 import { formatAge } from '../utils/squadViewHelpers';
+import { formatDisplayDate } from '../utils/dateFormat';
 import {
   MISSING_VALUE,
   formatExactMoney,
@@ -480,7 +481,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
       remaining_count: Math.max(0, snapshots.length - 1),
     });
     if (removed) {
-      feedback.undo(`Snapshot from ${removed.capturedAt.slice(0, 10)} deleted`, async () => {
+      feedback.undo(`Snapshot from ${formatDisplayDate(removed.capturedAt)} deleted`, async () => {
         const restored = await putSaveHistoryPoint(removed);
         await loadSnapshots();
         if (!restored) {

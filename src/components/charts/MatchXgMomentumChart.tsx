@@ -25,6 +25,7 @@ import {
 import { ChartRankedListToggle, useCompactChartViewport } from '../ChartRankedListToggle';
 import { ToggleButton } from '../ToggleButton';
 import { doesDateRangeSpanYears, formatShortChartDate } from './chartScaleHelpers';
+import { formatDisplayDate } from '../../utils/dateFormat';
 import { ResponsiveChartFrame } from './ResponsiveChartFrame';
 
 export interface MatchXgMomentumChartProps {
@@ -459,7 +460,7 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0 flex items-center gap-1.5">
                     <span className="font-mono type-meta text-slate-400 shrink-0">
-                      {row.match.date}
+                      {formatDisplayDate(row.match.date)}
                     </span>
                     <span className="text-xs font-semibold text-white truncate">
                       vs {row.match.opponent} ({row.match.venue})
@@ -643,7 +644,7 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
                     return (
                       <g key={m.id} onClick={() => setSelectedId(m.id)} className="cursor-pointer">
                         <title>
-                          {`${m.date} vs ${m.opponent} (${m.venue}): ${resultWord} ${m.score}, xG ${(m.xGFor ?? 0).toFixed(2)} to ${(m.xGAgainst ?? 0).toFixed(2)}`}
+                          {`${formatDisplayDate(m.date)} vs ${m.opponent} (${m.venue}): ${resultWord} ${m.score}, xG ${(m.xGFor ?? 0).toFixed(2)} to ${(m.xGAgainst ?? 0).toFixed(2)}`}
                         </title>
                         {/* Full-height invisible touch strip for reliable mobile taps */}
                         <rect
@@ -846,7 +847,7 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
                         {formatCompetitionBucketTag(selBucket)}
                       </span>
                       <span className="font-mono text-slate-400 shrink-0">
-                        {selectedMatch.date}
+                        {formatDisplayDate(selectedMatch.date)}
                       </span>
                       <span className="font-semibold text-white break-words">
                         vs {selectedMatch.opponent} ({selectedMatch.venue})

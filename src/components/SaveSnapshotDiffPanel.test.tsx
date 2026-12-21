@@ -656,6 +656,7 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
       });
       const undoMsg = [...feedbackMessages].reverse().find((m) => m.action);
       assert.ok(undoMsg?.action, 'Expected undo action after snapshot delete');
+      assert.match(undoMsg.text, /^Snapshot from \d{4}-\d{2}-\d{2} deleted$/);
       await act(async () => {
         await undoMsg.action!.run();
         await harness.flushMicrotasks(12);

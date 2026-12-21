@@ -53,19 +53,24 @@ const LOWERCASE_M_CURRENCY_RE = /[£€$]\d+(?:\.\d+)?m\b/;
 const NA_PLACEHOLDER_RE = /\bN\/A\b/;
 const GBP_AMOUNT_RE = /£\d/;
 const EUR_AMOUNT_RE = /€\d/;
+const USD_AMOUNT_RE = /\$\d/;
 
 /**
  * Checks rendered screen text against the canonical formatting contract:
- * - No mixed £ and € monetary amounts on the same screen
+ * - No mixed £, €, or $ monetary amounts on the same screen
  * - No legacy `p/w` wage suffixes (must use `/wk`)
  * - No lowercase `m` currency suffix (e.g. `£300m` must be `£300M`)
  * - No `N/A` missing-value placeholders (must use `--`)
  */
 export function assertFormattingContract(text: string): { pass: boolean; reason: string } {
-  if (GBP_AMOUNT_RE.test(text) && EUR_AMOUNT_RE.test(text)) {
+  const presentCurrencies: string[] = [];
+  if (GBP_AMOUNT_RE.test(text)) presentCurrencies.push('£');
+  if (EUR_AMOUNT_RE.test(text)) presentCurrencies.push('€');
+  if (USD_AMOUNT_RE.test(text)) presentCurrencies.push('$');
+  if (presentCurrencies.length > 1) {
     return {
       pass: false,
-      reason: 'Mixed currency symbols (£ and €) rendered on the same screen.',
+      reason: `Mixed currency symbols (${presentCurrencies.join(' and ')}) rendered on the same screen.`,
     };
   }
   if (LEGACY_PW_RE.test(text)) {

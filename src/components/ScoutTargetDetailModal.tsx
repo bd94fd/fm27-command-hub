@@ -183,6 +183,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
     activeTactic: lastMatchTactic,
     governance,
     clubDnaWeights,
+    currencySymbol,
   });
 
   const incumbent = shortlistAdvice?.targetIncumbent ?? intel.starterRecord;
@@ -196,7 +197,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
     shortlistAdvice?.character.personalityLabel || target.personality || 'Balanced';
   const currentClubWage = Math.round(target.currentWagePw ?? 0);
   const knownDemandedWage = Math.round(target.demandedWageEur ?? 0);
-  const verifiedQuoteBadge = agentQuote ? formatAgentQuoteBadge(agentQuote) : null;
+  const verifiedQuoteBadge = agentQuote ? formatAgentQuoteBadge(agentQuote, currencySymbol) : null;
   const wageStatusLabel = verifiedQuoteBadge
     ? verifiedQuoteBadge.label
     : target.isFreeAgent
@@ -690,9 +691,9 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
                           }
                         >
                           {target.seasonStats.goalsMinusXg >= 0 ? '+' : ''}
-                          {target.seasonStats.goalsMinusXg.toFixed(1)} Goals vs xG (
+                          {target.seasonStats.goalsMinusXg.toFixed(2)} Goals vs xG (
                           {target.seasonStats.goals}G /{' '}
-                          {target.seasonStats.expectedGoals?.toFixed(1) ?? MISSING_VALUE} xG)
+                          {target.seasonStats.expectedGoals?.toFixed(2) ?? MISSING_VALUE} xG)
                         </span>
                       )}
                       {target.seasonStats.assistsMinusXa !== null && (
@@ -704,9 +705,9 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
                           }
                         >
                           {target.seasonStats.assistsMinusXa >= 0 ? '+' : ''}
-                          {target.seasonStats.assistsMinusXa.toFixed(1)} Assists vs xA (
+                          {target.seasonStats.assistsMinusXa.toFixed(2)} Assists vs xA (
                           {target.seasonStats.assists}A /{' '}
-                          {target.seasonStats.expectedAssists?.toFixed(1) ?? MISSING_VALUE} xA)
+                          {target.seasonStats.expectedAssists?.toFixed(2) ?? MISSING_VALUE} xA)
                         </span>
                       )}
                     </div>

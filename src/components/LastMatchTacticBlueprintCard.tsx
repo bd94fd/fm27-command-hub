@@ -33,6 +33,7 @@ import {
   TacticRoleResolutionSource,
 } from '../utils/fm27TacticRoleInference';
 import { emitStorageQuotaWarning, feedback } from '../utils/feedbackBus';
+import { formatDisplayDate } from '../utils/dateFormat';
 import {
   evaluateTacticalSynergy,
   normalizeBlueprintStartersToSynergySlots,
@@ -188,8 +189,10 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
         ? 'text-amber-300'
         : 'text-rose-400';
 
+  const formattedMatchDate = formatDisplayDate(blueprint.matchDate);
+  const matchDatePrefix = formattedMatchDate === '--' ? '' : `${formattedMatchDate} `;
   const lastMatchLabel = blueprint.opponent
-    ? `${blueprint.matchDate || ''} vs ${blueprint.opponent}${blueprint.score ? ` (${blueprint.result || ''} ${blueprint.score})` : ''}`.trim()
+    ? `${matchDatePrefix}vs ${blueprint.opponent}${blueprint.score ? ` (${blueprint.result || ''} ${blueprint.score})` : ''}`.trim()
     : null;
 
   const handleConfirmRole = (slot: TacticSlotAssignment, phase: 'ip' | 'oop', roleName: string) => {
@@ -575,7 +578,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
                       )}
                       {slot.lastMatchRating != null && (
                         <span className="font-mono type-meta font-semibold text-amber-300 tabular-nums">
-                          {slot.lastMatchRating.toFixed(1)}
+                          {slot.lastMatchRating.toFixed(2)}
                         </span>
                       )}
                     </div>
@@ -650,7 +653,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
                       </span>
                     </div>
                     {activeStarter.lastMatchRating != null && (
-                      <span className="font-mono text-amber-300">
+                      <span className="font-mono text-amber-300 tabular-nums">
                         Last Match: {activeStarter.lastMatchRating.toFixed(2)} rt
                         {activeStarter.lastMatchMinutes != null
                           ? ` · ${activeStarter.lastMatchMinutes}m`
@@ -882,7 +885,9 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
                   <span className="text-white font-sans font-medium">{sub.playerName}</span>{' '}
                   <span className="text-slate-500">({sub.position || 'Sub'})</span>
                   {sub.lastMatchRating != null && (
-                    <span className="text-amber-300 ml-1">{sub.lastMatchRating.toFixed(1)}</span>
+                    <span className="text-amber-300 ml-1 tabular-nums">
+                      {sub.lastMatchRating.toFixed(2)}
+                    </span>
                   )}
                 </span>
               ))}

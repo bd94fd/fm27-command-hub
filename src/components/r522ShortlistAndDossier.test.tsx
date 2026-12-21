@@ -147,7 +147,7 @@ describe('Roadmap R522: ShortlistView & ScoutTargetDetailModal UI', () => {
     assert.ok(screen.getByText('Rep: Likely'));
     assert.ok(screen.getByText('Rep: Unlikely'));
     assert.ok(screen.getByText('1,845m'));
-    assert.ok(screen.getByText('+1.8 vs xG'));
+    assert.ok(screen.getByText('+1.80 vs xG'));
 
     // Proven Performers quick filter narrows the matched shortlist cards to Matteo Conti only
     const provenChip = screen.getByText('Proven Performers (1)');
@@ -211,7 +211,7 @@ describe('Roadmap R522: ShortlistView & ScoutTargetDetailModal UI', () => {
     assert.ok(screen.getByText(/7\.38 Avg Rating/));
     assert.ok(screen.getByText(/7\.04 League Peer Median/));
     assert.ok(screen.getByText('0.63'));
-    assert.ok(screen.getByText(/\+1\.8 Goals vs xG/));
+    assert.ok(screen.getByText(/\+1\.80 Goals vs xG/));
 
     // Clean empty note when seasonStats is absent
     const targetWithoutStats = makeRichTarget({ uid: 9206, seasonStats: undefined });

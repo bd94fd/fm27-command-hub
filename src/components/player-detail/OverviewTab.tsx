@@ -13,6 +13,7 @@ import {
   tierBadgeClass,
 } from '../../utils/playerDetailFormat';
 import { formatAge } from '../../utils/squadViewHelpers';
+import { formatDisplayDate } from '../../utils/dateFormat';
 import { MISSING_VALUE, formatStarRating } from '../../utils/formatting';
 import { formatPlayerTrainingPlanBadge } from '../../utils/clubGovernanceAndTactics';
 import { StatusBadge } from '../ui/StatusBadge';
@@ -138,7 +139,7 @@ export function OverviewTab({
             {analysis.development.headline} — {analysis.development.note}
             {analysis.contractStanding.monthsRemaining !== null &&
             analysis.contractStanding.monthsRemaining <= 12
-              ? ` Contract expires in ${analysis.contractStanding.monthsRemaining}m (${player.expires}).`
+              ? ` Contract expires in ${analysis.contractStanding.monthsRemaining}m (${formatDisplayDate(player.expires)}).`
               : ''}
           </p>
         </div>
