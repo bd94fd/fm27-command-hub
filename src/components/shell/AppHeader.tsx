@@ -34,14 +34,90 @@ import {
 import { CANONICAL_LABELS, FM_IMPORT_ACCEPT, TAB_LABELS } from '../../utils/sectionLabels';
 import { buildVisiblePrefixAriaLabel } from '../../utils/accessibleName';
 import { PRIVACY_COPY } from '../../utils/privacyCopy';
-import { hasPrivacyOptOutSignal, isUsageSignalsEnabled } from '../../utils/usageSignals';
+import { hasPrivacyOptOutSignal } from '../../utils/usageSignals';
 import { DisclosureButton } from '../DisclosureButton';
 import { SectionHeading } from '../ui/SectionHeading';
 
 const DemoModeBanner = createRetryableLazy(() => import('./DemoModeBanner'));
+const DesktopPrivacyDiagnostics = createRetryableLazy(() => import('./DesktopPrivacyDiagnostics'));
+
+const OVERFLOW_ITEM_CLASS =
+  'w-full flex items-center gap-2.5 px-3.5 py-2 min-h-[36px] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors text-left cursor-pointer';
+const OVERFLOW_DISABLED_ITEM_CLASS = `${OVERFLOW_ITEM_CLASS} disabled:opacity-60 disabled:cursor-not-allowed`;
+
+function OverflowItem({
+  icon,
+  label,
+  className = OVERFLOW_ITEM_CLASS,
+  ...rest
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & {
+  icon: React.ReactNode;
+  label: string;
+}) {
+  return (
+    <button type="button" role="menuitem" className={className} {...rest}>
+      {icon}
+      <span>{label}</span>
+    </button>
+  );
+}
+
+function PrivacyShieldIcon({ className }: { className: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeWidth="2"
+      viewBox="0 0 24 24"
+    >
+      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+    </svg>
+  );
+}
+
+function useHeaderPopover(options: { roleMode?: 'menu'; trapFocus?: boolean }) {
+  const { roleMode, trapFocus } = options;
+  const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const openRef = useRef(open);
+  openRef.current = open;
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    let cleanup: (() => void) | undefined;
+
+    void import('../../hooks/usePopoverDialog').then(({ attachPopoverFocusManagement }) => {
+      if (cancelled) return;
+      cleanup = attachPopoverFocusManagement({
+        isNarrow: false,
+        autoFocus: true,
+        roleMode,
+        trapFocus,
+        getPanel: () => panelRef.current,
+        getTrigger: () => triggerRef.current,
+        onClose: () => setOpen(false),
+        shouldRestoreOnCleanup: () => !openRef.current,
+      });
+    });
+
+    return () => {
+      cancelled = true;
+      cleanup?.();
+    };
+  }, [open, roleMode, trapFocus]);
+
+  return { open, setOpen, triggerRef, panelRef };
+}
 
 interface AppHeaderProps {
   clubName: string;
+  saveDate?: string;
   activeTab: AppActiveTabId;
   mobileHomeOpen: boolean;
   hubPanel: HubPanel;
@@ -52,6 +128,8 @@ interface AppHeaderProps {
   staffCount: number;
   hasData: boolean;
   isDemoMode?: boolean;
+  isOnline?: boolean;
+  isRestoredFromMemory?: boolean;
   isMenuOpen: boolean;
   isSaveLibraryOpen?: boolean;
   backgroundSync: BackgroundSyncStatus | null;
@@ -60,8 +138,11 @@ interface AppHeaderProps {
   isImportingBackup?: boolean;
   isClearingMemory?: boolean;
   usageSignalsEnabled?: boolean;
+  developerDiagnosticsEnabled?: boolean;
   canPromptInstall?: boolean;
   isInstalled?: boolean;
+  updateAvailable?: boolean;
+  isCheckingForUpdate?: boolean;
   quickFmInputRef: React.RefObject<HTMLInputElement | null>;
   backupInputRef: React.RefObject<HTMLInputElement | null>;
   onSelectTab: (tab: AppActiveTabId) => void;
@@ -71,6 +152,7 @@ interface AppHeaderProps {
   onRevealHeader?: () => void;
   onToggleMenu: () => void;
   onToggleUsageSignals?: () => void;
+  onToggleDeveloperDiagnostics?: () => void;
   onQuickSync: () => void;
   onQuickFmPicked: React.ChangeEventHandler<HTMLInputElement>;
   onImportBackup: React.ChangeEventHandler<HTMLInputElement>;
@@ -79,6 +161,8 @@ interface AppHeaderProps {
   onOpenShare: () => void;
   onExportBackup: () => void;
   onPromptInstall?: () => void;
+  onApplyUpdate?: () => void;
+  onCheckForUpdate?: () => void;
   onResetMemory: () => void;
   onResetHubAccessToken?: () => void;
   onExitDemoMode?: () => void;
@@ -90,6 +174,7 @@ interface AppHeaderProps {
  */
 export function AppHeader({
   clubName,
+  saveDate,
   activeTab,
   mobileHomeOpen,
   hubPanel,
@@ -100,6 +185,8 @@ export function AppHeader({
   staffCount,
   hasData,
   isDemoMode = false,
+  isOnline,
+  isRestoredFromMemory,
   isMenuOpen,
   isSaveLibraryOpen = false,
   backgroundSync,
@@ -108,8 +195,11 @@ export function AppHeader({
   isImportingBackup = false,
   isClearingMemory = false,
   usageSignalsEnabled,
+  developerDiagnosticsEnabled,
   canPromptInstall = false,
   isInstalled = false,
+  updateAvailable = false,
+  isCheckingForUpdate = false,
   quickFmInputRef,
   backupInputRef,
   onSelectTab,
@@ -119,6 +209,7 @@ export function AppHeader({
   onRevealHeader,
   onToggleMenu,
   onToggleUsageSignals,
+  onToggleDeveloperDiagnostics,
   onQuickSync,
   onQuickFmPicked,
   onImportBackup,
@@ -127,81 +218,37 @@ export function AppHeader({
   onOpenShare,
   onExportBackup,
   onPromptInstall,
+  onApplyUpdate,
+  onCheckForUpdate,
   onResetMemory,
   onResetHubAccessToken,
   onExitDemoMode,
 }: AppHeaderProps) {
   const activeMobileSectionId = resolveActiveMobileSectionId(mobileHomeOpen, activeTab, hubPanel);
   const isSecondaryMobileSection = !isPrimaryMobileSectionId(activeMobileSectionId);
-  const [overflowOpen, setOverflowOpen] = useState(false);
-  const overflowTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const overflowMenuRef = useRef<HTMLDivElement | null>(null);
-  const overflowOpenRef = useRef(overflowOpen);
-  overflowOpenRef.current = overflowOpen;
+  const {
+    open: overflowOpen,
+    setOpen: setOverflowOpen,
+    triggerRef: overflowTriggerRef,
+    panelRef: overflowMenuRef,
+  } = useHeaderPopover({ roleMode: 'menu' });
 
-  const [privacyOpen, setPrivacyOpen] = useState(false);
-  const privacyTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const privacyPopoverRef = useRef<HTMLDivElement | null>(null);
-  const privacyOpenRef = useRef(privacyOpen);
-  privacyOpenRef.current = privacyOpen;
+  const {
+    open: privacyOpen,
+    setOpen: setPrivacyOpen,
+    triggerRef: privacyTriggerRef,
+    panelRef: privacyPopoverRef,
+  } = useHeaderPopover({ trapFocus: true });
 
   const browserPrivacyOptOut = hasPrivacyOptOutSignal();
-  const effectiveUsageSignalsEnabled =
-    !browserPrivacyOptOut && (usageSignalsEnabled ?? isUsageSignalsEnabled());
-
-  useEffect(() => {
-    if (!hasData && overflowOpen) {
-      setOverflowOpen(false);
-    }
-  }, [hasData, overflowOpen]);
-
-  useEffect(() => {
-    if (!overflowOpen) return;
-    let cancelled = false;
-    let cleanup: (() => void) | undefined;
-
-    void import('../../hooks/usePopoverDialog').then(({ attachPopoverFocusManagement }) => {
-      if (cancelled) return;
-      cleanup = attachPopoverFocusManagement({
-        isNarrow: false,
-        autoFocus: true,
-        roleMode: 'menu',
-        getPanel: () => overflowMenuRef.current,
-        getTrigger: () => overflowTriggerRef.current,
-        onClose: () => setOverflowOpen(false),
-        shouldRestoreOnCleanup: () => !overflowOpenRef.current,
-      });
-    });
-
-    return () => {
-      cancelled = true;
-      cleanup?.();
-    };
-  }, [overflowOpen]);
-
-  useEffect(() => {
-    if (!privacyOpen) return;
-    let cancelled = false;
-    let cleanup: (() => void) | undefined;
-
-    void import('../../hooks/usePopoverDialog').then(({ attachPopoverFocusManagement }) => {
-      if (cancelled) return;
-      cleanup = attachPopoverFocusManagement({
-        isNarrow: false,
-        trapFocus: true,
-        autoFocus: true,
-        getPanel: () => privacyPopoverRef.current,
-        getTrigger: () => privacyTriggerRef.current,
-        onClose: () => setPrivacyOpen(false),
-        shouldRestoreOnCleanup: () => !privacyOpenRef.current,
-      });
-    });
-
-    return () => {
-      cancelled = true;
-      cleanup?.();
-    };
-  }, [privacyOpen]);
+  const hasSavedCampaign = hasData && !isDemoMode;
+  const restoreLabel = isImportingBackup
+    ? 'Restoring campaign backup…'
+    : 'Restore previous campaign from a backup file';
+  const runOverflowAction = (action: () => void) => () => {
+    setOverflowOpen(false);
+    action();
+  };
 
   const mobileNavItems = MOBILE_PRIMARY_SECTION_ORDER.map((id) => {
     const dest = MOBILE_SECTION_DESTINATIONS[id];
@@ -463,223 +510,195 @@ export function AppHeader({
               <span>{CANONICAL_LABELS.knowledgeBase}</span>
             </button>
 
-            {!hasData ? (
+            <div className="relative hidden desktop-shell:block">
               <button
+                ref={overflowTriggerRef}
                 type="button"
-                onClick={() => backupInputRef.current?.click()}
-                disabled={isImportingBackup}
-                aria-busy={isImportingBackup || undefined}
-                aria-label={
-                  isImportingBackup
-                    ? 'Restoring campaign backup…'
-                    : 'Restore previous campaign from a backup file'
-                }
+                onClick={() => {
+                  setPrivacyOpen(false);
+                  setOverflowOpen((prev) => !prev);
+                }}
+                aria-label="More actions"
                 title={
-                  isImportingBackup
-                    ? 'Restoring campaign backup…'
-                    : 'Restore previous campaign from a backup file'
+                  hasSavedCampaign
+                    ? 'More actions: Share, Backup, Restore, Clear Saved Data'
+                    : 'More actions: Share, Restore'
                 }
-                className="hidden desktop-shell:inline-flex items-center justify-center gap-1 min-h-[38px] min-w-[38px] px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed"
+                aria-haspopup="menu"
+                aria-expanded={overflowOpen}
+                aria-controls={overflowOpen ? 'desktop-header-overflow-menu' : undefined}
+                className={`inline-flex items-center justify-center min-h-[38px] min-w-[38px] rounded-lg border transition-colors cursor-pointer ${
+                  overflowOpen
+                    ? 'bg-slate-200 dark:bg-slate-700 border-slate-400 dark:border-slate-600 text-slate-900 dark:text-white'
+                    : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
               >
-                {isImportingBackup ? (
-                  <Loader2
-                    className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400 animate-spin"
-                    aria-hidden="true"
-                  />
-                ) : (
-                  <Upload className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400" />
-                )}
-                <span>{isImportingBackup ? 'Restoring…' : 'Restore'}</span>
+                <svg aria-hidden="true" className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                  <circle cx="5" cy="12" r="1.75" />
+                  <circle cx="12" cy="12" r="1.75" />
+                  <circle cx="19" cy="12" r="1.75" />
+                </svg>
               </button>
-            ) : (
-              <div className="relative hidden desktop-shell:block">
-                <button
-                  ref={overflowTriggerRef}
-                  type="button"
-                  onClick={() => {
-                    setPrivacyOpen(false);
-                    setOverflowOpen((prev) => !prev);
-                  }}
-                  aria-label="More actions"
-                  title={
-                    isDemoMode
-                      ? 'More actions: Share, Restore'
-                      : 'More actions: Share, Backup, Restore, Clear Saved Data'
-                  }
-                  aria-haspopup="menu"
-                  aria-expanded={overflowOpen}
-                  aria-controls={overflowOpen ? 'desktop-header-overflow-menu' : undefined}
-                  className={`inline-flex items-center justify-center min-h-[38px] min-w-[38px] rounded-lg border transition-colors cursor-pointer ${
-                    overflowOpen
-                      ? 'bg-slate-200 dark:bg-slate-700 border-slate-400 dark:border-slate-600 text-slate-900 dark:text-white'
-                      : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-                  }`}
+
+              {overflowOpen && (
+                <div
+                  ref={overflowMenuRef}
+                  id="desktop-header-overflow-menu"
+                  role="menu"
+                  aria-label="More header actions"
+                  tabIndex={-1}
+                  className="absolute right-0 top-full mt-2 w-52 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 shadow-2xl shadow-black/20 dark:shadow-black/60 py-1.5 z-50"
                 >
-                  <svg
-                    aria-hidden="true"
-                    className="w-4 h-4"
-                    fill="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <circle cx="5" cy="12" r="1.75" />
-                    <circle cx="12" cy="12" r="1.75" />
-                    <circle cx="19" cy="12" r="1.75" />
-                  </svg>
-                </button>
+                  <OverflowItem
+                    onClick={runOverflowAction(onOpenShare)}
+                    aria-label="Share and export a clean report"
+                    title="Share and export: CSV, PNG card, print or PDF, read-only link"
+                    icon={
+                      <Share2
+                        className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400 shrink-0"
+                        aria-hidden="true"
+                      />
+                    }
+                    label="Share"
+                  />
 
-                {overflowOpen && (
-                  <div
-                    ref={overflowMenuRef}
-                    id="desktop-header-overflow-menu"
-                    role="menu"
-                    aria-label="More header actions"
-                    tabIndex={-1}
-                    className="absolute right-0 top-full mt-2 w-48 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 shadow-2xl shadow-black/20 dark:shadow-black/60 py-1.5 z-50"
-                  >
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setOverflowOpen(false);
-                        onOpenShare();
-                      }}
-                      aria-label="Share and export a clean report"
-                      title="Share and export: CSV, PNG card, print or PDF, read-only link"
-                      className="w-full flex items-center gap-2.5 px-3.5 py-2 min-h-[36px] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors text-left cursor-pointer"
-                    >
-                      <Share2 className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400 shrink-0" />
-                      <span>Share</span>
-                    </button>
-
-                    {!isDemoMode && (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setOverflowOpen(false);
-                          onExportBackup();
-                        }}
-                        disabled={isExportingBackup}
-                        aria-busy={isExportingBackup || undefined}
-                        aria-label={
-                          isExportingBackup
-                            ? 'Backing up… exporting campaign backup'
-                            : 'Backup: export campaign snapshot as a file'
-                        }
-                        title={
-                          isExportingBackup
-                            ? 'Exporting campaign backup…'
-                            : 'Export campaign snapshot as a backup file'
-                        }
-                        className="w-full flex items-center gap-2.5 px-3.5 py-2 min-h-[36px] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors text-left cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-                      >
-                        {isExportingBackup ? (
+                  {hasSavedCampaign && (
+                    <OverflowItem
+                      onClick={runOverflowAction(onExportBackup)}
+                      disabled={isExportingBackup}
+                      aria-busy={isExportingBackup || undefined}
+                      aria-label={
+                        isExportingBackup
+                          ? 'Backing up… exporting campaign backup'
+                          : 'Backup: export campaign snapshot as a file'
+                      }
+                      title={
+                        isExportingBackup
+                          ? 'Exporting campaign backup…'
+                          : 'Export campaign snapshot as a backup file'
+                      }
+                      className={OVERFLOW_DISABLED_ITEM_CLASS}
+                      icon={
+                        isExportingBackup ? (
                           <Loader2
                             className="w-3.5 h-3.5 text-emerald-500 dark:text-emerald-400 animate-spin shrink-0"
                             aria-hidden="true"
                           />
                         ) : (
-                          <Download className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                        )}
-                        <span>{isExportingBackup ? 'Backing up…' : 'Backup'}</span>
-                      </button>
-                    )}
+                          <Download
+                            className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0"
+                            aria-hidden="true"
+                          />
+                        )
+                      }
+                      label={isExportingBackup ? 'Backing up…' : 'Backup'}
+                    />
+                  )}
 
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setOverflowOpen(false);
-                        backupInputRef.current?.click();
-                      }}
-                      disabled={isImportingBackup}
-                      aria-busy={isImportingBackup || undefined}
-                      aria-label={
-                        isImportingBackup
-                          ? 'Restoring campaign backup…'
-                          : 'Restore previous campaign from a backup file'
-                      }
-                      title={
-                        isImportingBackup
-                          ? 'Restoring campaign backup…'
-                          : 'Restore previous campaign from a backup file'
-                      }
-                      className="w-full flex items-center gap-2.5 px-3.5 py-2 min-h-[36px] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors text-left cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-                    >
-                      {isImportingBackup ? (
+                  <OverflowItem
+                    onClick={runOverflowAction(() => backupInputRef.current?.click())}
+                    disabled={isImportingBackup}
+                    aria-busy={isImportingBackup || undefined}
+                    aria-label={restoreLabel}
+                    title={restoreLabel}
+                    className={OVERFLOW_DISABLED_ITEM_CLASS}
+                    icon={
+                      isImportingBackup ? (
                         <Loader2
                           className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400 animate-spin shrink-0"
                           aria-hidden="true"
                         />
                       ) : (
-                        <Upload className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400 shrink-0" />
-                      )}
-                      <span>{isImportingBackup ? 'Restoring…' : 'Restore'}</span>
-                    </button>
+                        <Upload
+                          className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400 shrink-0"
+                          aria-hidden="true"
+                        />
+                      )
+                    }
+                    label={isImportingBackup ? 'Restoring…' : 'Restore'}
+                  />
 
-                    {canPromptInstall && !isInstalled && onPromptInstall && (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setOverflowOpen(false);
-                          onPromptInstall();
-                        }}
-                        aria-label="Install App: install FM27 Command Hub for offline access"
-                        title="Install FM27 Command Hub as a desktop app"
-                        className="w-full flex items-center gap-2.5 px-3.5 py-2 min-h-[36px] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors text-left cursor-pointer"
-                      >
+                  {updateAvailable && onApplyUpdate ? (
+                    <OverflowItem
+                      onClick={runOverflowAction(onApplyUpdate)}
+                      title="Refresh safely to load the newest build"
+                      className="w-full flex items-center gap-2.5 px-3.5 py-2 min-h-[36px] text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-500/15 transition-colors text-left cursor-pointer"
+                      icon={<RefreshCw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
+                      label="Apply App Update"
+                    />
+                  ) : onCheckForUpdate ? (
+                    <OverflowItem
+                      disabled={isCheckingForUpdate}
+                      aria-busy={isCheckingForUpdate || undefined}
+                      onClick={runOverflowAction(onCheckForUpdate)}
+                      aria-label={isCheckingForUpdate ? 'Checking for app updates…' : undefined}
+                      className={`${OVERFLOW_ITEM_CLASS} disabled:opacity-60 disabled:cursor-wait`}
+                      icon={
+                        <RefreshCw
+                          className={`w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 ${
+                            isCheckingForUpdate ? 'animate-spin motion-reduce:animate-none' : ''
+                          }`}
+                          aria-hidden="true"
+                        />
+                      }
+                      label={isCheckingForUpdate ? 'Checking…' : 'Check for Updates'}
+                    />
+                  ) : null}
+
+                  {canPromptInstall && !isInstalled && onPromptInstall && (
+                    <OverflowItem
+                      onClick={runOverflowAction(onPromptInstall)}
+                      aria-label="Install App: install FM27 Command Hub for offline access"
+                      title="Install FM27 Command Hub as a desktop app"
+                      icon={
                         <Download
                           className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0"
                           aria-hidden="true"
                         />
-                        <span>Install App</span>
-                      </button>
-                    )}
+                      }
+                      label="Install App"
+                    />
+                  )}
 
-                    {!isDemoMode && (
-                      <>
-                        <div
-                          role="separator"
-                          className="my-1 border-t border-slate-200 dark:border-slate-700/70"
-                        />
+                  {hasSavedCampaign && (
+                    <>
+                      <div
+                        role="separator"
+                        className="my-1 border-t border-slate-200 dark:border-slate-700/70"
+                      />
 
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            overflowTriggerRef.current?.focus();
-                            setOverflowOpen(false);
-                            onResetMemory();
-                          }}
-                          disabled={isClearingMemory}
-                          aria-busy={isClearingMemory || undefined}
-                          aria-label={
-                            isClearingMemory ? 'Clearing saved data…' : 'Clear Saved Data'
-                          }
-                          title={
-                            isClearingMemory
-                              ? 'Clearing saved data…'
-                              : 'Clear saved campaign data on this device'
-                          }
-                          className="w-full flex items-center gap-2.5 px-3.5 py-2 min-h-[36px] text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors text-left cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-                        >
-                          {isClearingMemory ? (
+                      <OverflowItem
+                        onClick={() => {
+                          overflowTriggerRef.current?.focus();
+                          setOverflowOpen(false);
+                          onResetMemory();
+                        }}
+                        disabled={isClearingMemory}
+                        aria-busy={isClearingMemory || undefined}
+                        aria-label={isClearingMemory ? 'Clearing saved data…' : 'Clear Saved Data'}
+                        title={
+                          isClearingMemory
+                            ? 'Clearing saved data…'
+                            : 'Clear saved campaign data on this device'
+                        }
+                        className="w-full flex items-center gap-2.5 px-3.5 py-2 min-h-[36px] text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors text-left cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                        icon={
+                          isClearingMemory ? (
                             <Loader2
                               className="w-3.5 h-3.5 animate-spin shrink-0"
                               aria-hidden="true"
                             />
                           ) : (
                             <Trash2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                          )}
-                          <span>{isClearingMemory ? 'Clearing…' : 'Clear Saved Data'}</span>
-                        </button>
-                      </>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
+                          )
+                        }
+                        label={isClearingMemory ? 'Clearing…' : 'Clear Saved Data'}
+                      />
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
             <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
               {resetStatusMessage}
             </div>
@@ -704,18 +723,7 @@ export function AppHeader({
                     : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
-                <svg
-                  aria-hidden="true"
-                  className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth="2"
-                  viewBox="0 0 24 24"
-                >
-                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                </svg>
+                <PrivacyShieldIcon className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                 <span>Privacy</span>
               </button>
 
@@ -726,21 +734,10 @@ export function AppHeader({
                   role="dialog"
                   aria-label={PRIVACY_COPY.title}
                   tabIndex={-1}
-                  className="absolute right-0 top-full mt-2 w-84 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 shadow-2xl shadow-black/20 dark:shadow-black/60 p-4 z-50 text-left"
+                  className="absolute right-0 top-full mt-2 w-84 max-h-[calc(100dvh-5rem)] overflow-y-auto rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 shadow-2xl shadow-black/20 dark:shadow-black/60 p-4 z-50 text-left"
                 >
                   <div className="flex items-center gap-2 mb-3">
-                    <svg
-                      aria-hidden="true"
-                      className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth="2"
-                      viewBox="0 0 24 24"
-                    >
-                      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                    </svg>
+                    <PrivacyShieldIcon className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                     <SectionHeading
                       level={2}
                       scale="section"
@@ -749,58 +746,6 @@ export function AppHeader({
                       {PRIVACY_COPY.title}
                     </SectionHeading>
                   </div>
-
-                  <div className="flex items-center justify-between gap-3 py-1">
-                    <div className="min-w-0">
-                      <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 leading-snug">
-                        {PRIVACY_COPY.usageSignalsLabel}
-                      </div>
-                      <div className="text-xs text-slate-600 dark:text-slate-400 leading-snug mt-0.5">
-                        {PRIVACY_COPY.usageSignalsSubline}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={effectiveUsageSignalsEnabled}
-                      aria-label={PRIVACY_COPY.usageSignalsLabel}
-                      aria-describedby="desktop-privacy-summary"
-                      disabled={browserPrivacyOptOut || !onToggleUsageSignals}
-                      onClick={() => onToggleUsageSignals?.()}
-                      className={`relative inline-flex h-6 w-11 shrink-0 rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
-                        browserPrivacyOptOut || !onToggleUsageSignals
-                          ? 'opacity-60 cursor-not-allowed'
-                          : 'cursor-pointer'
-                      } ${
-                        effectiveUsageSignalsEnabled
-                          ? 'bg-emerald-500'
-                          : 'bg-slate-300 dark:bg-slate-600'
-                      }`}
-                    >
-                      <span
-                        aria-hidden="true"
-                        className={`pointer-events-none inline-block h-5 w-5 rounded-full shadow transition-transform ${
-                          effectiveUsageSignalsEnabled
-                            ? 'translate-x-5 bg-slate-950'
-                            : 'translate-x-0 bg-white dark:bg-slate-200'
-                        }`}
-                      />
-                    </button>
-                  </div>
-
-                  {browserPrivacyOptOut && (
-                    <p
-                      role="status"
-                      className="mt-2.5 rounded-lg border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-xs font-medium text-amber-800 dark:text-amber-200 leading-snug"
-                    >
-                      {PRIVACY_COPY.browserOptOutActiveNote}
-                    </p>
-                  )}
-
-                  <div
-                    role="separator"
-                    className="my-3 border-t border-slate-200 dark:border-slate-800"
-                  />
 
                   <div
                     id="desktop-privacy-summary"
@@ -819,12 +764,6 @@ export function AppHeader({
                       {PRIVACY_COPY.neverSentSummary}
                     </p>
                   </div>
-
-                  {!browserPrivacyOptOut && (
-                    <p className="mt-3 text-xs leading-snug text-slate-500 dark:text-slate-400">
-                      {PRIVACY_COPY.browserOptOutPassiveNote}
-                    </p>
-                  )}
 
                   {onResetHubAccessToken && (
                     <>
@@ -858,6 +797,31 @@ export function AppHeader({
                       </button>
                     </>
                   )}
+
+                  <Suspense
+                    fallback={
+                      <div className="pt-3 text-xs text-slate-600 dark:text-slate-400">
+                        Checking…
+                      </div>
+                    }
+                  >
+                    <DesktopPrivacyDiagnostics
+                      hasData={hasData}
+                      clubName={clubName}
+                      saveDate={saveDate}
+                      squadCount={squadCount}
+                      matchCount={matchCount}
+                      staffCount={staffCount}
+                      isOnline={isOnline}
+                      isRestoredFromMemory={isRestoredFromMemory}
+                      isDemoMode={isDemoMode}
+                      browserPrivacyOptOut={browserPrivacyOptOut}
+                      usageSignalsEnabled={usageSignalsEnabled}
+                      onToggleUsageSignals={onToggleUsageSignals}
+                      developerDiagnosticsEnabled={developerDiagnosticsEnabled}
+                      onToggleDeveloperDiagnostics={onToggleDeveloperDiagnostics}
+                    />
+                  </Suspense>
                 </div>
               )}
             </div>
