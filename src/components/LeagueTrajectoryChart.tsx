@@ -8,6 +8,7 @@
  */
 
 import React, { useMemo, useState } from 'react';
+import { ChartPointInspector } from './charts/ChartPointInspector';
 import {
   formatOrdinal,
   type SeasonTrajectoryResult,
@@ -35,6 +36,7 @@ export const LeagueTrajectoryChart: React.FC<LeagueTrajectoryChartProps> = ({
 }) => {
   const [mode, setMode] = useState<ChartMode>('points');
   const [hoveredMd, setHoveredMd] = useState<number | null>(null);
+  const [pinnedMd, setPinnedMd] = useState<number | null>(null);
 
   const styledSeries = useMemo(() => {
     let rivalCounter = 0;
@@ -116,7 +118,11 @@ export const LeagueTrajectoryChart: React.FC<LeagueTrajectoryChartProps> = ({
     return Array.from(new Set(raw.filter((v) => v >= 1 && v <= maxMd))).sort((a, b) => a - b);
   }, [maxMd, currentMd]);
 
-  const activeMd = hoveredMd ?? currentMd;
+  const clampMd = (md: number) => Math.min(currentMd, Math.max(1, md));
+  const effectiveHoveredMd = hoveredMd !== null ? clampMd(hoveredMd) : null;
+  const effectivePinnedMd = pinnedMd !== null ? clampMd(pinnedMd) : null;
+  const activeMd = effectiveHoveredMd ?? effectivePinnedMd ?? currentMd;
+  const crosshairMd = effectiveHoveredMd ?? effectivePinnedMd;
   const tooltipRows = useMemo(() => {
     const rows = styledSeries
       .map((s) => {
@@ -237,12 +243,12 @@ export const LeagueTrajectoryChart: React.FC<LeagueTrajectoryChartProps> = ({
             MD{currentMd}
           </text>
 
-          {/* Hovered Matchday Crosshair */}
-          {hoveredMd !== null && (
+          {/* Hovered or Pinned Matchday Crosshair */}
+          {crosshairMd !== null && (
             <line
-              x1={xForMd(hoveredMd)}
+              x1={xForMd(crosshairMd)}
               y1={padT}
-              x2={xForMd(hoveredMd)}
+              x2={xForMd(crosshairMd)}
               y2={padT + plotH}
               stroke="#10b981"
               strokeWidth={1}
@@ -332,35 +338,59 @@ export const LeagueTrajectoryChart: React.FC<LeagueTrajectoryChartProps> = ({
                 fill="transparent"
                 className="cursor-pointer"
                 onMouseEnter={() => setHoveredMd(md)}
-                onClick={() => setHoveredMd(md)}
+                onClick={() => setPinnedMd((curr) => (curr === md ? null : md))}
               />
             );
           })}
         </svg>
 
-        {/* Interactive Tooltip Summary Strip */}
-        <div
-          data-testid="trajectory-tooltip"
-          className="pt-2 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs font-mono tabular-nums"
-        >
-          <span className="font-semibold text-slate-900 dark:text-white">Matchday {activeMd}</span>
-          <div className="flex flex-wrap items-center gap-3">
-            {tooltipRows.map((row) => (
-              <span
-                key={row.clubUid}
-                className={
-                  row.isManagedClub
-                    ? 'font-semibold text-emerald-700 dark:text-emerald-400'
-                    : 'text-slate-700 dark:text-slate-300'
-                }
-              >
-                {row.clubName}:{' '}
-                {mode === 'points'
-                  ? `${row.points} pts`
-                  : `${formatOrdinal(row.position)} (${row.points} pts)`}
-              </span>
-            ))}
+        {/* Interactive Tooltip Summary Strip & Companion Keyboard Stepper */}
+        <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+          <div
+            data-testid="trajectory-tooltip"
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+            className="min-w-0 flex-1 flex flex-wrap items-center justify-between gap-2 text-xs font-mono tabular-nums"
+          >
+            <span className="font-semibold text-slate-900 dark:text-white">
+              Matchday {activeMd}
+            </span>
+            <div className="flex flex-wrap items-center gap-3">
+              {tooltipRows.map((row) => (
+                <span
+                  key={row.clubUid}
+                  className={
+                    row.isManagedClub
+                      ? 'font-semibold text-emerald-700 dark:text-emerald-400'
+                      : 'text-slate-700 dark:text-slate-300'
+                  }
+                >
+                  {row.clubName}:{' '}
+                  {mode === 'points'
+                    ? `${row.points} pts`
+                    : `${formatOrdinal(row.position)} (${row.points} pts)`}
+                </span>
+              ))}
+            </div>
           </div>
+          <ChartPointInspector
+            mode="stepper"
+            count={currentMd}
+            activeIndex={activeMd - 1}
+            onSelectIndex={(nextIndex) => {
+              setHoveredMd(null);
+              setPinnedMd(nextIndex + 1);
+            }}
+            onClearPin={() => {
+              setHoveredMd(null);
+              setPinnedMd(null);
+            }}
+            previousLabel="Previous matchday"
+            nextLabel="Next matchday"
+            groupLabel={`Step through ${competitionName} matchdays`}
+            statusLabel={`MD${activeMd}/${currentMd}`}
+          />
         </div>
       </div>
 

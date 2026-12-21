@@ -299,9 +299,12 @@ describe('R605: Influence vs Personality Map & Sign a Mentor UI', () => {
     assert.ok(screen.getByText('Sign a Mentor'));
 
     // Filters initialized from finances (2.5M transfer budget, 40k wage headroom, default age 34)
-    const maxFeeInput = screen.getByLabelText('Maximum transfer fee') as HTMLInputElement;
-    const maxWageInput = screen.getByLabelText('Maximum weekly wage') as HTMLInputElement;
-    const maxAgeInput = screen.getByLabelText('Maximum mentor age') as HTMLInputElement;
+    const maxFeeInput = screen.getByLabelText(/^Max Fee/i) as HTMLInputElement;
+    const maxWageInput = screen.getByLabelText(/^Max Wage/i) as HTMLInputElement;
+    const maxAgeInput = screen.getByLabelText(/^Max Age/i) as HTMLInputElement;
+    assert.equal(maxFeeInput.hasAttribute('aria-label'), false);
+    assert.equal(maxWageInput.hasAttribute('aria-label'), false);
+    assert.equal(maxAgeInput.hasAttribute('aria-label'), false);
     assert.equal(maxFeeInput.value, '2500000');
     assert.equal(maxWageInput.value, '40000');
     assert.equal(maxAgeInput.value, '34');
@@ -486,5 +489,57 @@ describe('R605: Influence vs Personality Map & Sign a Mentor UI', () => {
         `Expected aria-label "${ariaLabel}" to start with visible label "${visible}"`,
       );
     }
+  });
+
+  test('Influence Map player dots omit outline-none and render a dedicated focus-visible SVG ring decoupled from hover', () => {
+    const squad = makeTestSquad();
+    const { container } = render(
+      <CurrencyProvider currencySymbol="£">
+        <WorkspaceSessionProvider clubKey="club:test-fc" isDemoMode={false} sessionResetNonce={0}>
+          <MentoringOptimizerCard
+            players={squad}
+            recruitmentTargets={[]}
+            finances={SAMPLE_FINANCES}
+            trackedTargets={[]}
+          />
+        </WorkspaceSessionProvider>
+      </CurrencyProvider>,
+    );
+
+    const dots = Array.from(container.querySelectorAll('[data-player-dot]')) as SVGGElement[];
+    assert.ok(dots.length >= 2, 'Expected at least two player dots on Influence Map');
+
+    for (const dot of dots) {
+      const cls = dot.getAttribute('class') ?? '';
+      assert.equal(cls.includes('outline-none'), false, 'Player dot must not set outline-none');
+      assert.ok(cls.includes('group'), 'Player dot must include group class');
+      assert.ok(
+        cls.includes('focus-visible:opacity-100'),
+        'Player dot must keep full opacity on focus-visible',
+      );
+      const focusRing = dot.querySelector('[data-focus-ring="true"]');
+      assert.ok(focusRing, 'Expected dedicated [data-focus-ring="true"] inside player dot');
+      const ringCls = focusRing.getAttribute('class') ?? '';
+      assert.ok(ringCls.includes('pointer-events-none'));
+      assert.ok(ringCls.includes('opacity-0'));
+      assert.ok(ringCls.includes('group-focus-visible:opacity-100'));
+      assert.equal(focusRing.querySelectorAll('circle').length, 2);
+    }
+
+    // Focus first dot, then hover a different dot; first dot's focus ring stays mounted & driven by CSS
+    act(() => {
+      fireEvent.focus(dots[0]!);
+    });
+    act(() => {
+      fireEvent.mouseEnter(dots[1]!);
+    });
+    const firstDotRing = dots[0]!.querySelector('[data-focus-ring="true"]');
+    assert.ok(
+      firstDotRing,
+      'Expected focused dot ring to remain mounted when another dot is hovered',
+    );
+    assert.ok(
+      (firstDotRing.getAttribute('class') ?? '').includes('group-focus-visible:opacity-100'),
+    );
   });
 });

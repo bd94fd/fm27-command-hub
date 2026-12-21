@@ -41,6 +41,7 @@ import {
   formatScatterMetricValue,
 } from './chartScaleHelpers';
 import { ResponsiveChartFrame } from './ResponsiveChartFrame';
+import { ChartPointInspector } from './ChartPointInspector';
 import { useCurrency } from '../../context/CurrencyContext';
 import { VERIFIED_FM27_PATCH } from '../../data/fm27GuidanceRegistry';
 import { matchesPositionGroup, type PositionGroupFilter } from '../../utils/positionGroup';
@@ -353,6 +354,11 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
       ),
     [allEntries, xMetric, yMetric, effectiveMidX, effectiveMidY, activePreset],
   );
+
+  const activeRankedIndex = useMemo(() => {
+    if (!activeEntry) return -1;
+    return rankedRows.findIndex((row) => row.entry.id === activeEntry.id);
+  }, [activeEntry, rankedRows]);
 
   const quadrantSemanticTone = (tone: 'emerald' | 'sky' | 'amber' | 'rose'): SemanticTone => {
     if (tone === 'emerald') return 'positive';
@@ -946,89 +952,118 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
                 )}
               </div>
 
-              {/* Docked tap-to-inspect strip with quadrant explanation */}
-              {activeEntry ? (
-                (() => {
-                  const quad = classifyCustomScatterQuadrant(
-                    xMetric,
-                    yMetric,
-                    activeEntry.xVal,
-                    activeEntry.yVal,
-                    effectiveMidX,
-                    effectiveMidY,
-                    activePreset,
-                  );
+              {/* Companion Keyboard Stepper & Docked Inspection Strip */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div aria-live="polite" aria-atomic="true" className="min-w-0 flex-1">
+                  {activeEntry ? (
+                    (() => {
+                      const quad = classifyCustomScatterQuadrant(
+                        xMetric,
+                        yMetric,
+                        activeEntry.xVal,
+                        activeEntry.yVal,
+                        effectiveMidX,
+                        effectiveMidY,
+                        activePreset,
+                      );
 
-                  if (activeEntry.kind === 'target') {
-                    const target = activeEntry.target;
-                    const econ = formatTargetEconomics(target);
-                    return (
-                      <div className="rounded-xl border border-sky-500/45 surface-recessed px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <div className="min-w-0 space-y-0.5">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span
-                              aria-hidden="true"
-                              className="w-2.5 h-2.5 rotate-45 inline-block shrink-0"
-                              style={{ backgroundColor: '#a855f7' }}
-                            />
-                            <span className="font-semibold text-white truncate">{target.name}</span>
-                            <span className="font-mono type-meta text-sky-300">
-                              ({target.primaryPosition})
-                            </span>
-                            <StatusBadge tone="info">Shortlist Target</StatusBadge>
-                            <StatusBadge tone={quadrantSemanticTone(quad.tone)}>
-                              {quad.label}
-                            </StatusBadge>
+                      if (activeEntry.kind === 'target') {
+                        const target = activeEntry.target;
+                        const econ = formatTargetEconomics(target);
+                        return (
+                          <div className="rounded-xl border border-sky-500/45 surface-recessed px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <div className="min-w-0 space-y-0.5">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span
+                                  aria-hidden="true"
+                                  className="w-2.5 h-2.5 rotate-45 inline-block shrink-0"
+                                  style={{ backgroundColor: '#a855f7' }}
+                                />
+                                <span className="font-semibold text-white truncate">
+                                  {target.name}
+                                </span>
+                                <span className="font-mono type-meta text-sky-300">
+                                  ({target.primaryPosition})
+                                </span>
+                                <StatusBadge tone="info">Shortlist Target</StatusBadge>
+                                <StatusBadge tone={quadrantSemanticTone(quad.tone)}>
+                                  {quad.label}
+                                </StatusBadge>
+                              </div>
+                              <div className="type-meta font-mono text-slate-300 tabular-nums">
+                                {xMetric.label}: {formatAxisVal(activeEntry.xVal, 'x')} ·{' '}
+                                {yMetric.label}: {formatAxisVal(activeEntry.yVal, 'y')}
+                                {econ ? ` · ${econ}` : ''}
+                              </div>
+                            </div>
                           </div>
-                          <div className="type-meta font-mono text-slate-300 tabular-nums">
-                            {xMetric.label}: {formatAxisVal(activeEntry.xVal, 'x')} ·{' '}
-                            {yMetric.label}: {formatAxisVal(activeEntry.yVal, 'y')}
-                            {econ ? ` · ${econ}` : ''}
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  }
+                        );
+                      }
 
-                  const activePlayer = activeEntry.player;
-                  return (
-                    <div className="rounded-xl border border-emerald-500/35 surface-recessed px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <div className="min-w-0 space-y-0.5">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-semibold text-white truncate">
-                            {activePlayer.name}
-                          </span>
-                          <span className="font-mono type-meta text-emerald-300">
-                            ({activePlayer.position})
-                          </span>
-                          <StatusBadge tone={quadrantSemanticTone(quad.tone)}>
-                            {quad.label}
-                          </StatusBadge>
+                      const activePlayer = activeEntry.player;
+                      return (
+                        <div className="rounded-xl border border-emerald-500/35 surface-recessed px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-semibold text-white truncate">
+                                {activePlayer.name}
+                              </span>
+                              <span className="font-mono type-meta text-emerald-300">
+                                ({activePlayer.position})
+                              </span>
+                              <StatusBadge tone={quadrantSemanticTone(quad.tone)}>
+                                {quad.label}
+                              </StatusBadge>
+                            </div>
+                            <div className="type-meta font-mono text-slate-300 tabular-nums">
+                              {xMetric.label}: {formatAxisVal(activeEntry.xVal, 'x')} ·{' '}
+                              {yMetric.label}: {formatAxisVal(activeEntry.yVal, 'y')} ·{' '}
+                              {activePlayer.ability.toFixed(1)}★
+                            </div>
+                          </div>
+                          {onSelectPlayer && (
+                            <button
+                              type="button"
+                              onClick={() => onSelectPlayer(activePlayer)}
+                              className="min-h-[44px] desktop-shell:min-h-[32px] px-3 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-xs font-semibold text-emerald-300 cursor-pointer shrink-0 whitespace-nowrap"
+                            >
+                              Open Profile →
+                            </button>
+                          )}
                         </div>
-                        <div className="type-meta font-mono text-slate-300 tabular-nums">
-                          {xMetric.label}: {formatAxisVal(activeEntry.xVal, 'x')} · {yMetric.label}:{' '}
-                          {formatAxisVal(activeEntry.yVal, 'y')} · {activePlayer.ability.toFixed(1)}
-                          ★
-                        </div>
-                      </div>
-                      {onSelectPlayer && (
-                        <button
-                          type="button"
-                          onClick={() => onSelectPlayer(activePlayer)}
-                          className="min-h-[44px] desktop-shell:min-h-[32px] px-3 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-xs font-semibold text-emerald-300 cursor-pointer shrink-0 whitespace-nowrap"
-                        >
-                          Open Profile →
-                        </button>
-                      )}
+                      );
+                    })()
+                  ) : (
+                    <div className="rounded-lg border surface-recessed px-3 py-1.5 type-meta text-slate-400">
+                      Select any marker to inspect player or target details &amp; quadrant verdict,
+                      or switch to Ranked List.
                     </div>
-                  );
-                })()
-              ) : (
-                <div className="rounded-lg border surface-recessed px-3 py-1.5 type-meta text-slate-400">
-                  Select any marker to inspect player or target details &amp; quadrant verdict, or
-                  switch to Ranked List.
+                  )}
                 </div>
-              )}
+                <ChartPointInspector
+                  mode="stepper"
+                  count={rankedRows.length}
+                  activeIndex={activeRankedIndex}
+                  onSelectIndex={(nextIndex) => {
+                    const row = rankedRows[nextIndex];
+                    if (!row) return;
+                    setHoveredEntry(null);
+                    setPinnedEntry(row.entry);
+                  }}
+                  onClearPin={() => {
+                    setHoveredEntry(null);
+                    setPinnedEntry(null);
+                  }}
+                  previousLabel="Previous scatter entry"
+                  nextLabel="Next scatter entry"
+                  groupLabel="Step through scatter plot entries"
+                  statusLabel={
+                    activeRankedIndex >= 0
+                      ? `${activeRankedIndex + 1}/${rankedRows.length}`
+                      : `0/${rankedRows.length}`
+                  }
+                />
+              </div>
             </>
           )}
         </div>
