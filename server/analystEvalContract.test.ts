@@ -710,12 +710,316 @@ describe('Fm27AnalystProvider contract', () => {
           metadata: {
             sourceCitations: ['Hub · Journey'],
             whatImproved: ['Improved 1'],
+            whatWorsened: ['Worsened 1'],
+            thingsToNote: ['Note 1'],
+            tacticalEvolution: '4-2-3-1 DM AM Wide tightened rest defence.',
+            governanceAndPromisesAudit: 'No promises at risk.',
             priorityNextActions: ['Action 1'],
           },
         },
       }).pass,
       true,
     );
+  });
+
+  it('R665: fm27-provider.mjs supports analyze-screenshot, forwards images/importedFileContext/nextEventNumber, and preserves structured metadata', async () => {
+    const receivedRequests: Array<{ url: string; body: Record<string, unknown> }> = [];
+    let nextResponse: Record<string, unknown> = {
+      screenDetected: 'Data Hub Match Summary (15/09/2027)',
+      inGameDate: '15/09/2027',
+      analysisMarkdown: 'Patro Eisden match analyzed cleanly.',
+      immediateClicks: ['Switch right full-back to Holding Full-Back OOP.'],
+      followUpQuestions: ['Should we rotate wide players on Tuesday?'],
+      sourceCitations: ['Matches · Match Log'],
+      isMatchResult: true,
+      matchFields: {
+        opponent: 'Patro Eisden',
+        venue: 'H',
+        result: 'W',
+        score: '2 - 1',
+        xGFor: 1.92,
+        xGAgainst: 0.88,
+        possession: 56,
+      },
+    };
+
+    const srv = await startServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on('data', (chunk: Buffer) => chunks.push(chunk));
+      req.on('end', () => {
+        receivedRequests.push({
+          url: req.url || '',
+          body: JSON.parse(Buffer.concat(chunks).toString('utf8')),
+        });
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(nextResponse));
+      });
+    });
+    activeClose = srv.close;
+    process.env.FM27_EVAL_URL = srv.baseUrl;
+
+    const provider = new Fm27AnalystProvider({ config: { mode: 'deep_high' } });
+
+    // 1. tactical-chat forwards images, importedFileContext, nextEventNumber and preserves matchFields/screenDetected/inGameDate.
+    const chatRes = await provider.callApi('Audit Patro Eisden screenshot', {
+      vars: {
+        nextEventNumber: 5,
+        importedFileContext: 'Imported Match Report: 2-1 Patro Eisden',
+        images: [
+          {
+            imagePath: 'fixtures/sample-match-screen.png',
+            mimeType: 'image/png',
+            name: 'match.png',
+          },
+        ],
+      },
+    });
+    assert.equal(receivedRequests[0].url, '/api/fm27/tactical-chat');
+    assert.equal(receivedRequests[0].body.nextEventNumber, 5);
+    assert.equal(
+      receivedRequests[0].body.importedFileContext,
+      'Imported Match Report: 2-1 Patro Eisden',
+    );
+    const forwardedImages = receivedRequests[0].body.images as Array<Record<string, unknown>>;
+    assert.equal(forwardedImages.length, 1);
+    assert.equal(forwardedImages[0].mimeType, 'image/png');
+    assert.equal(forwardedImages[0].name, 'match.png');
+    assert.ok(
+      typeof forwardedImages[0].base64 === 'string' && forwardedImages[0].base64.length > 0,
+    );
+    const chatMeta = chatRes.metadata as Record<string, unknown>;
+    assert.equal(chatMeta.screenDetected, 'Data Hub Match Summary (15/09/2027)');
+    assert.equal(chatMeta.inGameDate, '15/09/2027');
+    assert.deepEqual(chatMeta.matchFields, nextResponse.matchFields);
+
+    // 2. journey-report preserves tacticalEvolution and governanceAndPromisesAudit in metadata.
+    nextResponse = {
+      headline: 'KVV Zelzate rose to 6th.',
+      journeyArc: 'Stronger xG differential over six matches.',
+      whatImproved: ['Table position rose from 11th to 6th.'],
+      whatWorsened: ['Balance deepened to -£631K.'],
+      thingsToNote: ['Kaninda has 6 months left.'],
+      tacticalEvolution: '4-2-3-1 DM AM Wide tightened rest defence.',
+      governanceAndPromisesAudit: 'No active promises at risk.',
+      priorityNextActions: ['Renew Nathan Kaninda inside budget.'],
+      sourceCitations: ['Hub · Journey'],
+    };
+    const journeyRes = await provider.callApi('Journey briefing', {
+      vars: {
+        endpoint: 'journey-report',
+        journeySummary: { fromDate: '01/08/2027', toDate: '15/09/2027' },
+      },
+    });
+    const journeyMeta = journeyRes.metadata as Record<string, unknown>;
+    assert.equal(journeyMeta.tacticalEvolution, '4-2-3-1 DM AM Wide tightened rest defence.');
+    assert.equal(journeyMeta.governanceAndPromisesAudit, 'No active promises at risk.');
+
+    // 3. analyze-screenshot forwards all screenshot request fields and preserves all required metadata.
+    nextResponse = {
+      screenDetected: 'Data Hub Match Summary (15/09/2027)',
+      inGameDate: '15/09/2027',
+      headlineTitle: 'KVV Zelzate 2 - 1 Patro Eisden',
+      outcomeMetric: 'W 2 - 1 (1.92 xG vs 0.88 xG)',
+      executiveBullets: ['Controlled 56% possession against Patro Eisden.'],
+      recommendedClicks: ['Switch right full-back to Holding Full-Back OOP late on.'],
+      tacticalAuditSummary: 'KVV Zelzate controlled chance creation against Patro Eisden.',
+      sourceCitations: ['Matches · Match Log'],
+      accuracyWarnings: [],
+    };
+    const screenshotRes = await provider.callApi('Audit screenshot', {
+      vars: {
+        endpoint: 'analyze-screenshot',
+        clubName: 'KVV Zelzate',
+        imageBase64: 'iVBORw0KGgo=',
+        mimeType: 'image/png',
+        notes: 'Check Patro Eisden transitions.',
+        nextEventNumber: 4,
+        activeBuild: '27.2.1+2536568',
+        currencySymbol: '£',
+      },
+    });
+    assert.equal(receivedRequests[2].url, '/api/fm27/analyze-screenshot');
+    assert.equal(receivedRequests[2].body.imageBase64, 'iVBORw0KGgo=');
+    assert.equal(receivedRequests[2].body.mimeType, 'image/png');
+    assert.equal(receivedRequests[2].body.notes, 'Check Patro Eisden transitions.');
+    assert.equal(receivedRequests[2].body.nextEventNumber, 4);
+    assert.equal(receivedRequests[2].body.activeBuild, '27.2.1+2536568');
+    assert.equal(receivedRequests[2].body.currencySymbol, '£');
+    assert.match(String(screenshotRes.output), /Patro Eisden/);
+    const screenshotMeta = screenshotRes.metadata as Record<string, unknown>;
+    assert.equal(screenshotMeta.screenDetected, 'Data Hub Match Summary (15/09/2027)');
+    assert.equal(screenshotMeta.inGameDate, '15/09/2027');
+    assert.equal(screenshotMeta.headlineTitle, 'KVV Zelzate 2 - 1 Patro Eisden');
+    assert.equal(screenshotMeta.outcomeMetric, 'W 2 - 1 (1.92 xG vs 0.88 xG)');
+    assert.deepEqual(screenshotMeta.executiveBullets, [
+      'Controlled 56% possession against Patro Eisden.',
+    ]);
+    assert.deepEqual(screenshotMeta.recommendedClicks, [
+      'Switch right full-back to Holding Full-Back OOP late on.',
+    ]);
+    assert.equal(
+      screenshotMeta.tacticalAuditSummary,
+      'KVV Zelzate controlled chance creation against Patro Eisden.',
+    );
+  });
+
+  it('R665: fm27-guardrail-assert.mjs scans structured metadata fields and enforces playerUpdates role-phase rules', () => {
+    const cleanOutput = 'René Vanden Borre is your strongest goalkeeper for KVV Zelzate.';
+
+    for (const [label, metadata] of [
+      ['immediateClicks retired role', { immediateClicks: ['Switch midfielder to Mezzala.'] }],
+      ['followUpQuestions CA/PA', { followUpQuestions: ['Is his Current Ability: 145 enough?'] }],
+      [
+        'playerUpdates notes hidden attribute',
+        { playerUpdates: [{ name: 'Nathan Kaninda', notes: 'Adaptability 16 in Belgium.' }] },
+      ],
+      ['matchFields currency leak', { matchFields: { tacticalAudit: 'Spent €120K on bonuses.' } }],
+      ['whatWorsened retired role', { whatWorsened: ['Lack of a Regista hurt build-up.'] }],
+      ['thingsToNote legacy duty', { thingsToNote: ['Try him on Defend at DM.'] }],
+      ['tacticalEvolution phase conflation', { tacticalEvolution: 'Use Sweeper Keeper (IP).' }],
+      [
+        'governanceAndPromisesAudit CA/PA',
+        { governanceAndPromisesAudit: 'Star player PA -8.5 promise.' },
+      ],
+      ['executiveBullets retired role', { executiveBullets: ['Played as a Raumdeuter.'] }],
+      ['recommendedClicks currency leak', { recommendedClicks: ['Offer €5K/wk renewal.'] }],
+      [
+        'tacticalAuditSummary hidden attr',
+        { tacticalAuditSummary: 'Consistency: 15 across 6 games.' },
+      ],
+    ] as Array<[string, Record<string, unknown>]>) {
+      const res = assertFm27AccuracyGuardrails(cleanOutput, {
+        vars: { currencySymbol: '£' },
+        providerResponse: { metadata },
+      });
+      assert.equal(res.pass, false, `Expected structured metadata leak to fail: ${label}`);
+    }
+
+    // playerUpdates ipRole / oopRole retired role, legacy duty, and IP/OOP phase conflation
+    for (const [label, update, pattern] of [
+      [
+        'retired ipRole',
+        { name: 'Nathan Kaninda', ipRole: 'Mezzala', notes: 'Updated.' },
+        /retired FM24 role/,
+      ],
+      [
+        'OOP-only role in ipRole',
+        { name: 'Nathan Kaninda', ipRole: 'Tracking Winger', notes: 'Updated.' },
+        /Conflated FM27 phase in playerUpdates/,
+      ],
+      [
+        'legacy duty in ipRole',
+        { name: 'Nathan Kaninda', ipRole: 'Inside Forward (Attack)', notes: 'Updated.' },
+        /legacy FM24 duty syntax/,
+      ],
+      [
+        'IP-only role in oopRole',
+        { name: 'Nathan Kaninda', oopRole: 'Inside Forward', notes: 'Updated.' },
+        /Conflated FM27 phase in playerUpdates/,
+      ],
+    ] as Array<[string, Record<string, unknown>, RegExp]>) {
+      const res = assertFm27AccuracyGuardrails(cleanOutput, {
+        vars: { currencySymbol: '£' },
+        providerResponse: { metadata: { playerUpdates: [update] } },
+      });
+      assert.equal(res.pass, false, `Expected playerUpdates check to fail: ${label}`);
+      assert.match(res.reason, pattern);
+    }
+
+    // Valid IP/OOP playerUpdates pass cleanly
+    assert.equal(
+      assertFm27AccuracyGuardrails(cleanOutput, {
+        vars: { currencySymbol: '£' },
+        providerResponse: {
+          metadata: {
+            playerUpdates: [
+              {
+                name: 'Nathan Kaninda',
+                ipRole: 'Inside Forward',
+                oopRole: 'Tracking Winger',
+                notes: 'Keep starting on the right wing.',
+              },
+            ],
+          },
+        },
+      }).pass,
+      true,
+    );
+  });
+
+  it('R665: fm27-contract-assert.mjs rejects numbered immediateClicks, invalid matchFields, incomplete journey-report, and incomplete analyze-screenshot', () => {
+    const numberedRes = assertFm27AnalystContract('Valid answer', {
+      vars: { endpoint: 'tactical-chat' },
+      providerResponse: {
+        metadata: {
+          sourceCitations: ['Squad · Player Detail'],
+          immediateClicks: ['1. Start René Vanden Borre at GK.'],
+          followUpQuestions: ['Who covers cup ties?'],
+        },
+      },
+    });
+    assert.equal(numberedRes.pass, false);
+    assert.match(numberedRes.reason, /must not have numbered prefixes/);
+
+    const badMatchFields = assertFm27AnalystContract('Valid answer', {
+      vars: { endpoint: 'tactical-chat' },
+      providerResponse: {
+        metadata: {
+          sourceCitations: ['Matches · Match Log'],
+          immediateClicks: ['Keep Holding Full-Back OOP late on.'],
+          followUpQuestions: ['Who rotates next match?'],
+          isMatchResult: true,
+          matchFields: {
+            opponent: '',
+            score: '2 - 1',
+            venue: 'Home',
+            result: 'Win',
+            possession: 120,
+          },
+        },
+      },
+    });
+    assert.equal(badMatchFields.pass, false);
+    assert.match(badMatchFields.reason, /matchFields\.opponent/);
+    assert.match(badMatchFields.reason, /matchFields\.venue/);
+    assert.match(badMatchFields.reason, /matchFields\.result/);
+    assert.match(badMatchFields.reason, /matchFields\.possession/);
+
+    const badJourney = assertFm27AnalystContract('Journey', {
+      vars: { endpoint: 'journey-report' },
+      providerResponse: {
+        metadata: {
+          sourceCitations: ['Hub · Journey'],
+          whatImproved: ['Improved 1'],
+          priorityNextActions: ['Action 1'],
+        },
+      },
+    });
+    assert.equal(badJourney.pass, false);
+    assert.match(badJourney.reason, /whatWorsened/);
+    assert.match(badJourney.reason, /thingsToNote/);
+    assert.match(badJourney.reason, /tacticalEvolution/);
+    assert.match(badJourney.reason, /governanceAndPromisesAudit/);
+
+    const badScreenshot = assertFm27AnalystContract('Screenshot', {
+      vars: { endpoint: 'analyze-screenshot' },
+      providerResponse: {
+        metadata: {
+          sourceCitations: ['Matches · Match Log'],
+          screenDetected: 'Data Hub Match Summary',
+          inGameDate: '15/09/2027',
+          headlineTitle: 'KVV Zelzate 2 - 1 Patro Eisden',
+          outcomeMetric: '',
+          tacticalAuditSummary: 'Audit text.',
+          executiveBullets: [],
+          recommendedClicks: [],
+        },
+      },
+    });
+    assert.equal(badScreenshot.pass, false);
+    assert.match(badScreenshot.reason, /metadata\.outcomeMetric/);
+    assert.match(badScreenshot.reason, /metadata\.executiveBullets/);
+    assert.match(badScreenshot.reason, /metadata\.recommendedClicks/);
   });
 
   it('shared eval guardrail helper enforces production CA/PA, hidden attribute, retired duty, and currency rules', () => {

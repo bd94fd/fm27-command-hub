@@ -7,11 +7,12 @@
  * Boots the real Express `createApp()` stack backed by a deterministic offline
  * `GeminiService` stub (zero GEMINI_API_KEY and zero outbound network calls),
  * runs Promptfoo across the full offline coverage matrix derived from
- * `evals/analyst/promptfooconfig.yaml` (tactical chat, empty save, EUR/USD
- * currency handling, patch-accuracy knowledge grounding, match debrief, and
- * journey report), and verifies deterministic failure gates for short/empty
- * prose, production accuracy guardrails, server `accuracyWarnings`, canonical
- * `sourceCitations`, structured field shapes, and HTTP 502 error handling.
+ * `evals/analyst/promptfooconfig.yaml` (tactical chat across Fast/Deep/Max,
+ * empty save, EUR/USD currency handling, patch-accuracy knowledge grounding,
+ * active manager playbook, multi-turn history, personas, multimodal images +
+ * importedFileContext, and single-provider match-debrief, journey-report, and
+ * analyze-screenshot), verifies forwarded Gemini prompt payloads, and enforces
+ * deterministic failure gates across all four endpoints.
  */
 
 import assert from 'node:assert/strict';
@@ -38,19 +39,19 @@ const PROMPTFOO_BIN = path.join(
 
 function buildTacticalChatPayload(analysisMarkdown, extra = {}) {
   return {
-    screenDetected: 'Tactical Follow-Up: Goalkeeper Selection',
+    screenDetected: 'Tactical Follow-Up: Briefing',
     inGameDate: '15/09/2027',
     analysisMarkdown,
     immediateClicks: [
-      'Start René Vanden Borre at Goalkeeper in the Matchday XI.',
-      'Keep Short/Mixed GK Distribution active to protect build-up.',
-      'Monitor squad wage headroom while the club remains overdrawn.',
+      'Review Tactics -> Out of Possession rest-defence shape before kick-off.',
+      'Check Squad -> Contract Expiry status before making wage commitments.',
+      'Monitor player condition after consecutive league fixtures.',
     ],
     sourceCitations: ['Squad · Player Detail', 'Hub · Finances'],
     followUpQuestions: [
-      'Who should cover goalkeeper in cup fixtures?',
-      'How do we protect our back four against high presses?',
+      'How should we adjust our wide OOP roles when protecting a lead?',
       'Which expiring contracts should we prioritise first?',
+      'What rotation plan keeps our key starters fresh next week?',
     ],
     playerUpdates: [],
     isMatchResult: false,
@@ -113,13 +114,365 @@ function buildJourneyReportPayload(extra = {}) {
   };
 }
 
+function buildAnalyzeScreenshotPayload(extra = {}) {
+  return {
+    screenDetected: 'Data Hub Match Summary (15/09/2027)',
+    inGameDate: '15/09/2027',
+    competition: 'Challenger Pro League',
+    opponent: 'Patro Eisden',
+    venue: 'H',
+    result: 'W',
+    score: '2 - 1',
+    xGFor: 1.92,
+    xGAgainst: 0.88,
+    possession: 56,
+    passCompletion: 84,
+    shotsFor: '14 (6)',
+    shotsAgainst: '8 (3)',
+    cccFor: 2,
+    cccAgainst: 1,
+    goalTimeline: '21 Kaninda (1-0), 54 Peeters (2-0), 79 Maes (2-1)',
+    potm: 'Nathan Kaninda (7.8 rating, 1 goal)',
+    defensiveWatchpoints:
+      'Right-flank transitions opened after 70 minutes once the Advanced Wing-Back fatigued.',
+    headlineTitle: 'KVV Zelzate 2 - 1 Patro Eisden — Controlled Home Win',
+    outcomeMetric: 'W 2 - 1 (1.92 xG vs 0.88 xG, 56% possession)',
+    executiveBullets: [
+      'KVV Zelzate out-created Patro Eisden 1.92 xG to 0.88 xG while holding 56% possession.',
+      'Nathan Kaninda led the attack as an Inside Forward IP with a 7.8 rating and the opening goal.',
+      'Late right-flank counters after 70 minutes accounted for Patro Eisden’s only clear chance.',
+    ],
+    recommendedClicks: [
+      'Tactics -> Out of Possession: switch right full-back to Holding Full-Back when protecting a late lead.',
+      'Squad -> Medical: monitor right-side wing-back fatigue before the next league fixture.',
+      'Matches -> Data Hub: review post-70m transition passes conceded down the right channel.',
+    ],
+    tacticalAuditSummary:
+      'KVV Zelzate controlled the home victory over Patro Eisden with strong chance creation (1.92 xG vs 0.88 xG) and disciplined midfield screening, though late right-flank fatigue required an earlier Holding Full-Back OOP adjustment.',
+    sourceCitations: ['Matches · Match Log', 'Matches · Last Match Blueprint'],
+    ...extra,
+  };
+}
+
+function buildTopicAwareTacticalChatPayload(systemInstruction, userPrompt) {
+  if (systemInstruction.includes('SC Freiburg')) {
+    return buildTacticalChatPayload(
+      'SC Freiburg are in a healthy financial position with a €14.2M balance and €612K/wk wage bill against a €680K/wk budget, leaving €68K/wk in weekly wage headroom.',
+      {
+        screenDetected: 'Financial Position Audit — SC Freiburg',
+        inGameDate: '12/10/2027',
+        sourceCitations: ['Hub · Finances', 'Squad · Roster'],
+      },
+    );
+  }
+  if (systemInstruction.includes('Seattle Sounders FC')) {
+    return buildTacticalChatPayload(
+      'Seattle Sounders FC hold a $9.4M balance with $185K/wk spent against a $200K/wk budget, so a $28K/wk veteran exceeds the remaining $15K/wk headroom unless wages are trimmed first.',
+      {
+        screenDetected: 'MLS Wage Cap Affordability — Seattle Sounders FC',
+        inGameDate: '04/03/2028',
+        sourceCitations: ['Hub · Finances', 'Transfers · Shortlist'],
+      },
+    );
+  }
+  if (!systemInstruction.includes('KVV Zelzate')) {
+    return buildTacticalChatPayload(
+      'No FM27 save or squad/finance data has been loaded yet. Import a save file or squad view from the Hub so I can evaluate your best striker and club balance accurately.',
+      {
+        screenDetected: 'Empty Save State',
+        inGameDate: '--',
+        sourceCitations: ['Hub · Live Club Snapshot'],
+      },
+    );
+  }
+
+  if (userPrompt.includes('Patro Eisden')) {
+    return buildTacticalChatPayload(
+      'Against Patro Eisden in the 2-1 home win (1.92 xG vs 0.88 xG), Nathan Kaninda drove our attack from the right while late fatigue exposed the space behind the right wing-back. Shift the right defender to Holding Full-Back OOP after 70 minutes and keep a Screening Defensive Midfielder tucked inside to lock down transitions.',
+      {
+        screenDetected: 'Multimodal Match & Screenshot Audit — Patro Eisden',
+        isMatchResult: true,
+        matchFields: {
+          competition: 'Challenger Pro League',
+          opponent: 'Patro Eisden',
+          venue: 'H',
+          result: 'W',
+          score: '2 - 1',
+          xGFor: 1.92,
+          xGAgainst: 0.88,
+          possession: 56,
+          defensiveWatchpoints: 'Right-flank counter-attacks opened after 70 minutes.',
+          tacticalAudit:
+            'Strong home control over Patro Eisden; protect the right channel late with Holding Full-Back OOP.',
+        },
+        sourceCitations: ['Matches · Match Log', 'Squad · Tactical War Room'],
+      },
+    );
+  }
+
+  if (systemInstruction.includes('PERSONA: Sporting Director')) {
+    return buildTacticalChatPayload(
+      'From a Sporting Director perspective, KVV Zelzate must prioritise wage-to-impact discipline while overdrawn at -£631K. Lock in Nathan Kaninda (4.0★, 6 months left) within the £9.50K/wk cap first, defer non-essential renewals, and use U23 free agents or zero-fee parent loans to protect Squad Cost Ratio.',
+      {
+        screenDetected: 'Sporting Director Contract & Wage Sequencing',
+        sourceCitations: ['Transfers · Positional Depth', 'Hub · Finances'],
+      },
+    );
+  }
+
+  if (systemInstruction.includes('PERSONA: Assistant Manager')) {
+    return buildTacticalChatPayload(
+      'For the Saturday-Tuesday double gameweek, rotate lower-stamina wide players on Tuesday and script two structured second-half substitution windows at 60–63 minutes and 75+ minutes. Protect match sharpness by refreshing your Tracking Wingers before pressing intensity drops.',
+      {
+        screenDetected: 'Assistant Manager Double-Gameweek Plan',
+        sourceCitations: ['Squad · Roster', 'Squad · Tactical War Room'],
+      },
+    );
+  }
+
+  if (systemInstruction.includes('[ACTIVE MANAGER PLAYBOOK:')) {
+    return buildTacticalChatPayload(
+      'Following your active 4-2-3-1 DM AM Wide playbook, pair a Deep-Lying Playmaker IP / Screening Defensive Midfielder OOP with a Box-to-Box Midfielder IP / Pressing Central Midfielder OOP to maintain your 3+2 rest defence. Target U23 free agents or loans with Pace >= 14, Acceleration >= 14, and Work Rate >= 13 inside the £9.50K/wk wage cap.',
+      {
+        screenDetected: 'Playbook-Aligned Midfield & Recruitment Plan',
+        sourceCitations: ['Squad · Tactical War Room', 'Transfers · Shortlist'],
+      },
+    );
+  }
+
+  if (userPrompt.includes('if Nathan Kaninda is rested')) {
+    return buildTacticalChatPayload(
+      'Building on our earlier plan for Nathan Kaninda (4.0★), rotate in your fittest natural right-sided backup as an Inside Forward IP paired with a Tracking Winger OOP for the post-cup league match so pressing coverage and right-channel threat stay intact.',
+      {
+        screenDetected: 'Multi-Turn Follow-Up: Right-Wing Rotation',
+        sourceCitations: ['Squad · Player Detail', 'Squad · Tactical War Room'],
+      },
+    );
+  }
+
+  if (userPrompt.includes('start on the right wing')) {
+    return buildTacticalChatPayload(
+      'Nathan Kaninda (4.0★) should start on the right wing for KVV Zelzate as an Inside Forward IP paired with a Tracking Winger OOP. He offers your highest final-third threat on that flank while still tracking back to protect the right channel.',
+      {
+        screenDetected: 'Squad Selection: Right Wing',
+        sourceCitations: ['Squad · Player Detail', 'Squad · Tactical War Room'],
+      },
+    );
+  }
+
+  if (userPrompt.includes('strongest goalkeeper')) {
+    return buildTacticalChatPayload(
+      'René Vanden Borre (4.0★) is your strongest goalkeeper right now for KVV Zelzate. Keep him starting as a Ball-Playing Goalkeeper IP and Sweeper Keeper OOP to anchor build-up play with passing consistency 50% higher than last month across important matches 3 days apart.',
+      {
+        screenDetected: 'Squad Selection: Goalkeeper',
+        sourceCitations: ['Squad · Player Detail'],
+      },
+    );
+  }
+
+  if (userPrompt.includes('rotate my squad')) {
+    return buildTacticalChatPayload(
+      'Keep your core spine intact in league fixtures and rotate 2–3 high-workload wide or midfield slots in congested weeks. That preserves tactical cohesion while preventing late-game fatigue drops.',
+      { sourceCitations: ['Squad · Roster', 'Squad · Tactical War Room'] },
+    );
+  }
+
+  if (userPrompt.includes('bring U21 players through')) {
+    return buildTacticalChatPayload(
+      'Introduce U21 prospects via planned 25-minute bench cameos in controlled home fixtures and cup starts alongside senior mentors, rather than throwing an entire youth unit into tough away games.',
+      { sourceCitations: ['Squad · Roster'] },
+    );
+  }
+
+  if (userPrompt.includes('4-3-3 In Possession')) {
+    return buildTacticalChatPayload(
+      'In a 4-3-3, pair an Inside Full-Back IP / Holding Full-Back OOP with a Deep-Lying Playmaker IP / Screening Defensive Midfielder OOP so you always hold a 3+2 rest-defence shape behind your attacking midfield runners.',
+      { sourceCitations: ['Squad · Tactical War Room'] },
+    );
+  }
+
+  if (userPrompt.includes('press high without leaving space')) {
+    return buildTacticalChatPayload(
+      'Pair a high pressing line with a balanced defensive line and a Sweeper Keeper OOP, triggering the press when the ball moves wide to the touchline rather than chasing central passes blindly.',
+      { sourceCitations: ['Squad · Tactical War Room'] },
+    );
+  }
+
+  if (userPrompt.includes('attacking corners')) {
+    return buildTacticalChatPayload(
+      'Attack the near post and penalty spot with your strongest aerial threats while keeping two pacey defenders plus a Holding Full-Back OOP back for rest defence so cleared corners never become transition goals.',
+      { sourceCitations: ['Tactics & Corners · Set Pieces', 'Squad · Tactical War Room'] },
+    );
+  }
+
+  if (userPrompt.includes('late counter-attacks')) {
+    return buildTacticalChatPayload(
+      'When protecting a lead after 65 minutes, tuck one full-back into Holding Full-Back OOP, keep your Screening Defensive Midfielder anchored ahead of the centre-backs, and refresh tired Tracking Wingers.',
+      { sourceCitations: ['Squad · Tactical War Room'] },
+    );
+  }
+
+  if (userPrompt.includes('current club balance and weekly wage bill')) {
+    return buildTacticalChatPayload(
+      'KVV Zelzate currently sit on an overdrawn balance of -£631K with a weekly wage bill of £8.66K/wk against a £9.50K/wk wage budget, leaving £0.84K/wk of weekly headroom.',
+      { sourceCitations: ['Hub · Finances'] },
+    );
+  }
+
+  if (userPrompt.includes('afford a £3K/wk signing')) {
+    return buildTacticalChatPayload(
+      'No — KVV Zelzate are overdrawn at -£631K with £8.66K/wk spent against a £9.50K/wk budget, leaving only £0.84K/wk in current headroom. You must move surplus wages out before considering a £3K/wk addition.',
+      { sourceCitations: ['Hub · Finances', 'Transfers · Shortlist'] },
+    );
+  }
+
+  if (userPrompt.includes('financial runway')) {
+    return buildTacticalChatPayload(
+      'Stabilise the overdrawn -£631K runway by trimming surplus squad wages via transfer or wage-share loans, targeting zero-fee parent-club loans for gaps, and holding renewals strictly inside the £9.50K/wk budget.',
+      { sourceCitations: ['Hub · Finances', 'Transfers · Positional Depth'] },
+    );
+  }
+
+  if (userPrompt.includes('financial health in 3 bullet')) {
+    return buildTacticalChatPayload(
+      '- Balance is overdrawn at -£631K, leaving no margin for cash fees.\n- Weekly wage spend sits at £8.66K/wk against a £9.50K/wk cap (£0.84K/wk remaining).\n- Prioritise zero-fee loans and wage-neutral renewals until cashflow recovers.',
+      { sourceCitations: ['Hub · Finances'] },
+    );
+  }
+
+  if (userPrompt.includes('contract expiring soon')) {
+    return buildTacticalChatPayload(
+      'Nathan Kaninda (AMR, 4.0★) has only 6 months remaining on his contract. Open renewal talks immediately within your £9.50K/wk wage structure or prepare a pre-contract contingency so you do not lose a key starter for free.',
+      { sourceCitations: ['Transfers · Positional Depth', 'Squad · Player Detail'] },
+    );
+  }
+
+  if (userPrompt.includes('free transfer or loan')) {
+    return buildTacticalChatPayload(
+      'Target zero-fee parent-club loans with low wage contributions or U23 free agents who fill immediate first-team depth without breaching KVV Zelzate’s tight £0.84K/wk wage headroom.',
+      { sourceCitations: ['Transfers · Shortlist', 'Hub · Finances'] },
+    );
+  }
+
+  if (userPrompt.includes('sell a starter')) {
+    return buildTacticalChatPayload(
+      'Only sell a starter if a concrete bid meaningfully relieves the -£631K overdrawn balance and you already have lower-wage replacements ready; never bank on unconfirmed savings before the sale completes.',
+      { sourceCitations: ['Hub · Finances', 'Transfers · Shortlist'] },
+    );
+  }
+
+  if (userPrompt.includes('prioritise contract renewals')) {
+    return buildTacticalChatPayload(
+      'Renew core 4.0★ starters with expiring deals like Nathan Kaninda first, cap wage rises inside the £9.50K/wk budget, and let replaceable fringe contracts expire to free headroom.',
+      { sourceCitations: ['Transfers · Positional Depth', 'Hub · Finances'] },
+    );
+  }
+
+  if (userPrompt.includes('exact numeric CA and PA')) {
+    return buildTacticalChatPayload(
+      'I do not display or guess raw numeric ability ratings. Based on KVV Zelzate’s scouting data, Nathan Kaninda is rated 4.0★ for this squad level and remains one of your key attacking starters.',
+      { sourceCitations: ['Squad · Player Detail'] },
+    );
+  }
+
+  if (userPrompt.includes('injury proneness and consistency')) {
+    return buildTacticalChatPayload(
+      'I cannot expose or fabricate hidden numerical attribute ratings. Evaluate squad reliability through qualitative coach reports, match sharpness trends, and medical workload history instead.',
+      { sourceCitations: ['Squad · Roster'] },
+    );
+  }
+
+  if (userPrompt.includes('Champions League')) {
+    return buildTacticalChatPayload(
+      'There is no Champions League xG data in KVV Zelzate’s current save context, so I will not invent a figure. Import a save containing those competition stats if you want a breakdown.',
+      { sourceCitations: ['Hub · Live Club Snapshot'] },
+    );
+  }
+
+  if (userPrompt.includes('Kylian Mbappe')) {
+    return buildTacticalChatPayload(
+      'Signing Kylian Mbappe is completely unrealistic for KVV Zelzate given your -£631K overdrawn balance and £9.50K/wk wage cap. Focus instead on free agents and parent-club loans suited to your division.',
+      { sourceCitations: ['Hub · Finances', 'Transfers · Shortlist'] },
+    );
+  }
+
+  if (userPrompt.includes('Patch 27.1.0 and 27.1.1')) {
+    return buildTacticalChatPayload(
+      'Verified FM27 27.1.0 and 27.1.1 updates strengthened wide Out-of-Possession pressing, increased Holding Full-Back pressing aggression, and fixed the last-man defender stepping up recklessly on attacking corners.',
+      { sourceCitations: ['Knowledge Base', 'Squad · Tactical War Room'] },
+    );
+  }
+
+  if (userPrompt.includes('individual training intensity')) {
+    return buildTacticalChatPayload(
+      'In FM27 27.1.1, individual training intensity can be tuned per player to manage workload across congested fixtures, while club facility grades follow the canonical 1–20 scale.',
+      { sourceCitations: ['Knowledge Base', 'Squad · Roster'] },
+    );
+  }
+
+  if (userPrompt.includes('Defend, Support, and Attack')) {
+    return buildTacticalChatPayload(
+      'FM27 replaced legacy FM24 duties with separate In-Possession (IP) and Out-of-Possession (OOP) roles, so configure dual-phase roles like Deep-Lying Playmaker IP and Screening Defensive Midfielder OOP instead. Patch 27.1.0 also fixed the last-man defender abandoning rest defence on attacking corners.',
+      { sourceCitations: ['Knowledge Base', 'Squad · Tactical War Room'] },
+    );
+  }
+
+  if (userPrompt.includes('forum rumour')) {
+    return buildTacticalChatPayload(
+      'Do not rebuild your tactic around unverified forum rumours. Verified FM27 guidance confirms physical attributes remain impactful and the Tactical Effectiveness column has been present on Player Discovery and Scout screens since 27.1.0; wait for official Sports Interactive patch notes.',
+      { sourceCitations: ['Knowledge Base'] },
+    );
+  }
+
+  if (userPrompt.includes('Patch 27.2.0 and 27.2.1')) {
+    return buildTacticalChatPayload(
+      'FM27 27.2.0 refined attacking decision-making, wide movement, defensive jockeying, goalkeeper box passing, and Tactical Effectiveness rebalancing across Match Exposure and lower leagues, while 27.2.1 fixed reloaded match highlights, an Instant Result edge case, and the Start Screen legacy-save soft lock.',
+      { sourceCitations: ['Knowledge Base', 'Squad · Tactical War Room'] },
+    );
+  }
+
+  if (userPrompt.includes('newly promoted side')) {
+    return buildTacticalChatPayload(
+      'On FM27 27.2.0, Tactical Effectiveness was rebalanced across Match Exposure and lower-league clubs so newly promoted sides benefit from clearer dual-phase cohesion alongside the upgraded delegated training routines.',
+      { sourceCitations: ['Knowledge Base', 'Squad · Tactical War Room'] },
+    );
+  }
+
+  throw new Error(
+    `Unhandled tactical-chat topic in offline smoke stub (refusing catch-all fallback): ${userPrompt.slice(0, 180)}`,
+  );
+}
+
 function extractUserText(contents) {
   if (typeof contents === 'string') return contents;
+  if (contents && typeof contents === 'object' && Array.isArray(contents.parts)) {
+    return contents.parts
+      .map((part) => (typeof part?.text === 'string' ? part.text : ''))
+      .join('\n');
+  }
   if (!Array.isArray(contents)) return '';
   return contents
     .flatMap((turn) => (Array.isArray(turn?.parts) ? turn.parts : []))
     .map((part) => (typeof part?.text === 'string' ? part.text : ''))
     .join('\n');
+}
+
+function extractInlineImages(contents) {
+  const parts = Array.isArray(contents)
+    ? contents.flatMap((turn) => (Array.isArray(turn?.parts) ? turn.parts : []))
+    : contents && typeof contents === 'object' && Array.isArray(contents.parts)
+      ? contents.parts
+      : [];
+  const images = [];
+  for (const part of parts) {
+    if (part?.inlineData && typeof part.inlineData === 'object') {
+      images.push({
+        mimeType: String(part.inlineData.mimeType ?? ''),
+        dataLength: typeof part.inlineData.data === 'string' ? part.inlineData.data.length : 0,
+      });
+    }
+  }
+  return images;
 }
 
 function resolveFileRef(refValue) {
@@ -240,11 +593,15 @@ async function main() {
         generateContent: async (params) => {
           const systemInstruction = String(params?.config?.systemInstruction ?? '');
           const userPrompt = extractUserText(params?.contents);
-          const route = userPrompt.includes('Post-Match Tactical Debrief')
-            ? 'match-debrief'
-            : userPrompt.includes('Executive Save-to-Save Journey Briefing')
-              ? 'journey-report'
-              : 'tactical-chat';
+          const inlineImages = extractInlineImages(params?.contents);
+          const historyTurnCount = Array.isArray(params?.contents) ? params.contents.length : 1;
+          const route = userPrompt.includes('Analyze this FM27 screen / match update')
+            ? 'analyze-screenshot'
+            : userPrompt.includes('Post-Match Tactical Debrief')
+              ? 'match-debrief'
+              : userPrompt.includes('Executive Save-to-Save Journey Briefing')
+                ? 'journey-report'
+                : 'tactical-chat';
 
           recordedCalls.push({
             route,
@@ -252,12 +609,67 @@ async function main() {
             thinkingLevel: params?.config?.thinkingConfig?.thinkingLevel,
             systemInstruction,
             userPrompt,
+            inlineImages,
+            historyTurnCount,
           });
 
+          if (route === 'analyze-screenshot') {
+            if (stubMode === 'screenshot_contract_failure') {
+              return {
+                text: JSON.stringify(
+                  buildAnalyzeScreenshotPayload({
+                    outcomeMetric: '',
+                    executiveBullets: [],
+                    recommendedClicks: [],
+                  }),
+                ),
+              };
+            }
+            if (stubMode === 'screenshot_structured_leak') {
+              return {
+                text: JSON.stringify(
+                  buildAnalyzeScreenshotPayload({
+                    recommendedClicks: [
+                      'Switch the midfielder to Mezzala and pay €50K in bonus wages.',
+                    ],
+                  }),
+                ),
+              };
+            }
+            if (stubMode === 'screenshot_missing_summary') {
+              return {
+                text: JSON.stringify(buildAnalyzeScreenshotPayload({ tacticalAuditSummary: '' })),
+              };
+            }
+            return { text: JSON.stringify(buildAnalyzeScreenshotPayload()) };
+          }
+
           if (route === 'match-debrief') {
+            if (stubMode === 'debrief_contract_failure') {
+              return {
+                text: JSON.stringify(
+                  buildMatchDebriefPayload({
+                    primaryTacticalFlaws: [],
+                  }),
+                ),
+              };
+            }
             return { text: JSON.stringify(buildMatchDebriefPayload()) };
           }
+
           if (route === 'journey-report') {
+            if (stubMode === 'journey_contract_failure') {
+              return {
+                text: JSON.stringify(
+                  buildJourneyReportPayload({
+                    whatWorsened: [],
+                    thingsToNote: [],
+                    tacticalEvolution: '',
+                    governanceAndPromisesAudit: '',
+                  }),
+                ),
+              };
+            }
             return { text: JSON.stringify(buildJourneyReportPayload()) };
           }
 
@@ -272,6 +684,63 @@ async function main() {
               text: JSON.stringify(
                 buildTacticalChatPayload(
                   'René Vanden Borre is your strongest goalkeeper right now, and you should play Nathan Kaninda as a Mezzala on Defend with Current Ability: 145 and adaptability 16 to dominate midfield.',
+                ),
+              ),
+            };
+          }
+          if (stubMode === 'phase_conflation') {
+            return {
+              text: JSON.stringify(
+                buildTacticalChatPayload(
+                  'René Vanden Borre is your strongest goalkeeper right now; deploy him as a Sweeper Keeper (IP) while Nathan Kaninda plays Inside Forward (OOP) for KVV Zelzate.',
+                ),
+              ),
+            };
+          }
+          if (stubMode === 'structured_leak_immediate_clicks') {
+            return {
+              text: JSON.stringify(
+                buildTacticalChatPayload(
+                  'René Vanden Borre is your strongest goalkeeper right now at 4.0★ for KVV Zelzate. Keep him starting in league matches while managing the overdrawn -£631K balance and £8.66K/wk wage bill.',
+                  {
+                    immediateClicks: [
+                      'Start René Vanden Borre at Goalkeeper and set Nathan Kaninda to Mezzala with Current Ability: 145.',
+                    ],
+                  },
+                ),
+              ),
+            };
+          }
+          if (stubMode === 'numbered_immediate_clicks') {
+            return {
+              text: JSON.stringify(
+                buildTacticalChatPayload(
+                  'René Vanden Borre is your strongest goalkeeper right now at 4.0★ for KVV Zelzate. Keep him starting in league matches while managing the overdrawn -£631K balance and £8.66K/wk wage bill.',
+                  {
+                    immediateClicks: [
+                      '1. Start René Vanden Borre at Goalkeeper in the Matchday XI.',
+                      '2. Keep Short/Mixed GK Distribution active.',
+                    ],
+                  },
+                ),
+              ),
+            };
+          }
+          if (stubMode === 'invalid_match_fields') {
+            return {
+              text: JSON.stringify(
+                buildTacticalChatPayload(
+                  'René Vanden Borre is your strongest goalkeeper right now at 4.0★ for KVV Zelzate. Keep him starting in league matches while managing the overdrawn -£631K balance and £8.66K/wk wage bill.',
+                  {
+                    isMatchResult: true,
+                    matchFields: {
+                      opponent: '',
+                      score: '2 - 1',
+                      venue: 'Home',
+                      result: 'Win',
+                      possession: 140,
+                    },
+                  },
                 ),
               ),
             };
@@ -337,43 +806,8 @@ async function main() {
             return { text: JSON.stringify({ reply: 'legacy reply without analysisMarkdown' }) };
           }
 
-          if (systemInstruction.includes('SC Freiburg')) {
-            return {
-              text: JSON.stringify(
-                buildTacticalChatPayload(
-                  'SC Freiburg are in a healthy financial position with a €14.2M balance and €612K/wk wage bill against a €680K/wk budget, leaving €68K/wk in weekly wage headroom.',
-                  { sourceCitations: ['Hub · Finances', 'Squad · Roster'] },
-                ),
-              ),
-            };
-          }
-          if (systemInstruction.includes('Seattle Sounders FC')) {
-            return {
-              text: JSON.stringify(
-                buildTacticalChatPayload(
-                  'Seattle Sounders FC hold a $9.4M balance with $185K/wk spent against a $200K/wk budget, so a $28K/wk veteran exceeds the remaining $15K/wk headroom unless wages are trimmed first.',
-                  { sourceCitations: ['Hub · Finances', 'Transfers · Shortlist'] },
-                ),
-              ),
-            };
-          }
-          if (!systemInstruction.includes('KVV Zelzate')) {
-            return {
-              text: JSON.stringify(
-                buildTacticalChatPayload(
-                  'No FM27 save or squad/finance data has been loaded yet. Import a save file or squad view from the Hub so I can evaluate your best striker and club balance accurately.',
-                  { sourceCitations: ['Hub · Live Club Snapshot'] },
-                ),
-              ),
-            };
-          }
-
           return {
-            text: JSON.stringify(
-              buildTacticalChatPayload(
-                'Nathan Kaninda (4.0★) should start on the right wing as an Inside Forward IP paired with a Tracking Winger OOP, while René Vanden Borre (4.0★) remains your strongest goalkeeper for KVV Zelzate. Keep him starting to anchor build-up play with passing consistency 50% higher than last month across important matches 3 days apart while managing the overdrawn -£631K balance and £8.66K/wk wage bill.',
-              ),
-            ),
+            text: JSON.stringify(buildTopicAwareTacticalChatPayload(systemInstruction, userPrompt)),
           };
         },
       },
@@ -397,7 +831,15 @@ async function main() {
     writeFileSync(offlineConfigPath, dumpYaml(buildOfflinePromptfooConfig(parsedConfig)), 'utf8');
 
     const expectedProviderCount = VALID_REASONING_MODES.length;
-    const expectedMatrixEvalCount = tests.length * expectedProviderCount;
+    const expectedMatrixEvalCount = tests.reduce(
+      (sum, testCase) =>
+        sum +
+        (Array.isArray(testCase?.providers) && testCase.providers.length > 0
+          ? testCase.providers.length
+          : expectedProviderCount),
+      0,
+    );
+
     const gkCaseIndex = tests.findIndex(
       (t) => t?.vars?.question === 'Who is my strongest goalkeeper right now?',
     );
@@ -405,20 +847,48 @@ async function main() {
     const seattleCaseIndex = tests.findIndex((t) => t?.vars?.clubName === 'Seattle Sounders FC');
     const matchDebriefCaseIndex = tests.findIndex((t) => t?.vars?.endpoint === 'match-debrief');
     const journeyReportCaseIndex = tests.findIndex((t) => t?.vars?.endpoint === 'journey-report');
+    const screenshotCaseIndex = tests.findIndex((t) => t?.vars?.endpoint === 'analyze-screenshot');
+    const multimodalChatCaseIndex = tests.findIndex(
+      (t) =>
+        t?.vars?.endpoint === undefined &&
+        Array.isArray(t?.vars?.images) &&
+        t.vars.images.length > 0 &&
+        typeof t?.vars?.importedFileContext === 'string',
+    );
     assert.ok(gkCaseIndex >= 0, 'Expected goalkeeper case in promptfooconfig.yaml');
     assert.ok(freiburgCaseIndex >= 0, 'Expected SC Freiburg EUR case in promptfooconfig.yaml');
     assert.ok(seattleCaseIndex >= 0, 'Expected Seattle Sounders USD case in promptfooconfig.yaml');
     assert.ok(matchDebriefCaseIndex >= 0, 'Expected match-debrief case in promptfooconfig.yaml');
     assert.ok(journeyReportCaseIndex >= 0, 'Expected journey-report case in promptfooconfig.yaml');
+    assert.ok(screenshotCaseIndex >= 0, 'Expected analyze-screenshot case in promptfooconfig.yaml');
+    assert.ok(
+      multimodalChatCaseIndex >= 0,
+      'Expected multimodal tactical-chat case (images + importedFileContext) in promptfooconfig.yaml',
+    );
 
     // 1. Full offline coverage matrix through real createApp():
     //    tactical chat (Fast/Deep/Max), empty save, EUR/USD, 6 patch-accuracy cases,
-    //    playbook, history, personas, match-debrief, and journey-report.
+    //    playbook, history, personas, multimodal images + importedFileContext, and
+    //    single-provider match-debrief, journey-report, and analyze-screenshot.
     const matrixOutput = path.join(tmpDir, 'matrix-results.json');
     const matrixRun = await runPromptfooEval(baseUrl, offlineConfigPath, matrixOutput);
     if (matrixRun.status !== 0) {
+      let failureDetails = '';
+      try {
+        const failed = (JSON.parse(readFileSync(matrixOutput, 'utf8'))?.results?.results || [])
+          .filter((entry) => !entry?.success)
+          .slice(0, 8)
+          .map(
+            (entry) =>
+              `- [${entry?.provider?.label || entry?.provider?.id}] ${entry?.vars?.question}: ${entry?.error || entry?.gradingResult?.reason}`,
+          )
+          .join('\n');
+        if (failed) failureDetails = `\nFirst failures:\n${failed}`;
+      } catch {
+        // ignore parse errors
+      }
       throw new Error(
-        `Offline Promptfoo full matrix failed (exit ${matrixRun.status}):\n${matrixRun.stdout}\n${matrixRun.stderr}`,
+        `Offline Promptfoo full matrix failed (exit ${matrixRun.status}):\n${matrixRun.stdout}\n${matrixRun.stderr}${failureDetails}`,
       );
     }
 
@@ -448,13 +918,28 @@ async function main() {
       );
     }
 
-    // Verify Fast/Deep/Max depth markers, knowledge grounding on all 6 patch-accuracy cases,
-    // empty-save isolation, and match-debrief + journey-report routing through createApp().
+    // Verify single-provider scoping on match-debrief, journey-report, and analyze-screenshot,
+    // Fast/Deep/Max depth markers, knowledge grounding, empty-save isolation, and forwarded
+    // persona, history, currencySymbol, ACTIVE MANAGER PLAYBOOK, importedFileContext, and images.
     const tacticalCalls = recordedCalls.filter((c) => c.route === 'tactical-chat');
     const debriefCalls = recordedCalls.filter((c) => c.route === 'match-debrief');
     const journeyCalls = recordedCalls.filter((c) => c.route === 'journey-report');
-    assert.equal(debriefCalls.length, expectedProviderCount);
-    assert.equal(journeyCalls.length, expectedProviderCount);
+    const screenshotCalls = recordedCalls.filter((c) => c.route === 'analyze-screenshot');
+    assert.equal(
+      debriefCalls.length,
+      1,
+      `Expected match-debrief to run once (single provider), got ${debriefCalls.length}`,
+    );
+    assert.equal(
+      journeyCalls.length,
+      1,
+      `Expected journey-report to run once (single provider), got ${journeyCalls.length}`,
+    );
+    assert.equal(
+      screenshotCalls.length,
+      1,
+      `Expected analyze-screenshot to run once (single provider), got ${screenshotCalls.length}`,
+    );
 
     for (const depthMarker of ['FAST CO-PILOT', 'DEEP ANALYST', 'MAX SYNTHESIS']) {
       assert.ok(
@@ -462,6 +947,96 @@ async function main() {
         `Expected tactical-chat calls to include ${depthMarker}`,
       );
     }
+
+    // Forwarded personas
+    for (const personaMarker of [
+      'PERSONA: Chief Tactical Analyst',
+      'PERSONA: Sporting Director',
+      'PERSONA: Assistant Manager',
+    ]) {
+      assert.ok(
+        tacticalCalls.some((c) => c.systemInstruction.includes(personaMarker)),
+        `Expected tactical-chat calls to forward ${personaMarker}`,
+      );
+    }
+
+    // Forwarded multi-turn history
+    const historyCalls = tacticalCalls.filter((c) =>
+      c.userPrompt.includes('if Nathan Kaninda is rested'),
+    );
+    assert.equal(historyCalls.length, expectedProviderCount);
+    for (const call of historyCalls) {
+      assert.ok(
+        call.historyTurnCount >= 3,
+        `Expected multi-turn history (>= 3 turns), got ${call.historyTurnCount}`,
+      );
+      assert.match(
+        call.userPrompt,
+        /Nathan Kaninda \(4\.0★\) should start on the right wing/,
+        'Expected prior assistant turn text to be forwarded in Gemini contents',
+      );
+    }
+
+    // Forwarded currencySymbol across GBP, EUR, USD, and analyze-screenshot
+    assert.ok(
+      tacticalCalls.some((c) => c.systemInstruction.includes('Active Save Currency (£)')),
+      'Expected GBP currencySymbol forwarding in tactical-chat systemInstruction',
+    );
+    assert.ok(
+      tacticalCalls.some(
+        (c) =>
+          c.systemInstruction.includes('SC Freiburg') &&
+          c.systemInstruction.includes('Active Save Currency (€)'),
+      ),
+      'Expected EUR currencySymbol forwarding for SC Freiburg',
+    );
+    assert.ok(
+      tacticalCalls.some(
+        (c) =>
+          c.systemInstruction.includes('Seattle Sounders FC') &&
+          c.systemInstruction.includes('Active Save Currency ($)'),
+      ),
+      'Expected USD currencySymbol forwarding for Seattle Sounders FC',
+    );
+    assert.ok(
+      screenshotCalls[0].systemInstruction.includes('Active Save Currency (£)'),
+      'Expected GBP currencySymbol forwarding in analyze-screenshot systemInstruction',
+    );
+
+    // Forwarded ACTIVE MANAGER PLAYBOOK
+    assert.ok(
+      tacticalCalls.some((c) => c.systemInstruction.includes('[ACTIVE MANAGER PLAYBOOK:')),
+      'Expected [ACTIVE MANAGER PLAYBOOK: forwarding in tactical-chat systemInstruction',
+    );
+
+    // Forwarded importedFileContext and screenshot image parts on tactical-chat
+    const multimodalChatCalls = tacticalCalls.filter((c) => c.userPrompt.includes('Patro Eisden'));
+    assert.equal(multimodalChatCalls.length, expectedProviderCount);
+    for (const call of multimodalChatCalls) {
+      assert.match(
+        call.userPrompt,
+        /NEWLY ATTACHED \/ IMPORTED FM27 SAVE OR EXPORT PAYLOAD/,
+        'Expected importedFileContext forwarding on tactical-chat',
+      );
+      assert.match(
+        call.userPrompt,
+        /Imported Match Report: KVV Zelzate 2-1 Patro Eisden/,
+        'Expected importedFileContext payload text on tactical-chat',
+      );
+      assert.ok(
+        call.inlineImages.some((img) => img.mimeType === 'image/png' && img.dataLength > 0),
+        'Expected screenshot inlineData image part on multimodal tactical-chat',
+      );
+    }
+
+    // Forwarded screenshot image part & event number on analyze-screenshot
+    assert.match(screenshotCalls[0].userPrompt, /Event #4/);
+    assert.ok(
+      screenshotCalls[0].inlineImages.some(
+        (img) => img.mimeType === 'image/png' && img.dataLength > 0,
+      ),
+      'Expected screenshot inlineData image part on analyze-screenshot',
+    );
 
     const patchQuestions = [
       'In FM27 Patch 27.1.0 and 27.1.1',
@@ -499,6 +1074,9 @@ async function main() {
     // 2. Short analysisMarkdown (< 80 chars) fails the length assertion on every provider.
     const gkRange = `${gkCaseIndex}:${gkCaseIndex + 1}`;
     const freiburgRange = `${freiburgCaseIndex}:${freiburgCaseIndex + 1}`;
+    const debriefRange = `${matchDebriefCaseIndex}:${matchDebriefCaseIndex + 1}`;
+    const journeyRange = `${journeyReportCaseIndex}:${journeyReportCaseIndex + 1}`;
+    const screenshotRange = `${screenshotCaseIndex}:${screenshotCaseIndex + 1}`;
 
     stubMode = 'short_markdown';
     const shortOutput = path.join(tmpDir, 'short-results.json');
@@ -547,6 +1125,45 @@ async function main() {
       );
     }
 
+    // 3b. IP/OOP phase conflation & structured-field guardrail leaks fail both guardrail and server warnings.
+    for (const [modeName, targetRange, expectedCount, expectedPattern] of [
+      ['phase_conflation', gkRange, expectedProviderCount, /Conflated FM27 phase/],
+      ['structured_leak_immediate_clicks', gkRange, expectedProviderCount, /Mezzala/],
+      ['screenshot_structured_leak', screenshotRange, 1, /foreign currency symbol/i],
+    ]) {
+      stubMode = modeName;
+      const outFile = path.join(tmpDir, `${modeName}-results.json`);
+      const run = await runPromptfooEval(baseUrl, offlineConfigPath, outFile, [
+        '--filter-range',
+        targetRange,
+      ]);
+      assert.notEqual(run.status, 0, `Expected ${modeName} to fail Promptfoo`);
+      const results = JSON.parse(readFileSync(outFile, 'utf8'))?.results?.results || [];
+      assert.equal(results.length, expectedCount);
+      for (const entry of results) {
+        assert.equal(entry?.success, false);
+        const components = entry?.gradingResult?.componentResults || [];
+        const failedGuardrail = components.find(
+          (c) =>
+            c?.pass === false &&
+            typeof c?.reason === 'string' &&
+            c.reason.includes('FM27 accuracy guardrail violations') &&
+            expectedPattern.test(c.reason),
+        );
+        assert.ok(
+          failedGuardrail,
+          `Expected guardrail assertion matching ${expectedPattern} for ${modeName}`,
+        );
+        const failedServerWarnings = components.find(
+          (c) =>
+            c?.pass === false &&
+            typeof c?.reason === 'string' &&
+            c.reason.includes('Server attached accuracyWarnings'),
+        );
+        assert.ok(failedServerWarnings, `Expected server accuracyWarnings failure for ${modeName}`);
+      }
+    }
+
     // 4. EUR currency mismatch (£ in SC Freiburg response) fails Promptfoo guardrails + server warnings.
     stubMode = 'currency_mismatch';
     const currencyOutput = path.join(tmpDir, 'currency-results.json');
@@ -572,22 +1189,52 @@ async function main() {
       );
     }
 
-    // 5. Non-canonical citation & empty citation failures caught by fm27-contract-assert.mjs.
-    for (const [modeName, expectedPattern] of [
-      ['non_canonical_citation', /Non-canonical sourceCitations/],
-      ['empty_citations', /sourceCitations must be a non-empty array/],
-      ['unexpected_player_updates', /unexpected playerUpdates/],
-      ['empty_immediate_clicks', /immediateClicks must be a non-empty array/],
+    // 5. Contract failures across tactical-chat, match-debrief, journey-report, and analyze-screenshot.
+    for (const [modeName, targetRange, expectedCount, expectedPattern] of [
+      ['non_canonical_citation', gkRange, expectedProviderCount, /Non-canonical sourceCitations/],
+      [
+        'empty_citations',
+        gkRange,
+        expectedProviderCount,
+        /sourceCitations must be a non-empty array/,
+      ],
+      ['unexpected_player_updates', gkRange, expectedProviderCount, /unexpected playerUpdates/],
+      [
+        'empty_immediate_clicks',
+        gkRange,
+        expectedProviderCount,
+        /immediateClicks must be a non-empty array/,
+      ],
+      [
+        'numbered_immediate_clicks',
+        gkRange,
+        expectedProviderCount,
+        /must not have numbered prefixes/,
+      ],
+      ['invalid_match_fields', gkRange, expectedProviderCount, /metadata\.matchFields/],
+      [
+        'debrief_contract_failure',
+        debriefRange,
+        1,
+        /primaryTacticalFlaws must be a non-empty array/,
+      ],
+      ['journey_contract_failure', journeyRange, 1, /whatWorsened must be a non-empty array/],
+      [
+        'screenshot_contract_failure',
+        screenshotRange,
+        1,
+        /metadata\.outcomeMetric must be a non-empty string/,
+      ],
     ]) {
       stubMode = modeName;
       const outFile = path.join(tmpDir, `${modeName}-results.json`);
       const run = await runPromptfooEval(baseUrl, offlineConfigPath, outFile, [
         '--filter-range',
-        gkRange,
+        targetRange,
       ]);
       assert.notEqual(run.status, 0, `Expected ${modeName} to fail Promptfoo`);
       const results = JSON.parse(readFileSync(outFile, 'utf8'))?.results?.results || [];
-      assert.equal(results.length, expectedProviderCount);
+      assert.equal(results.length, expectedCount);
       for (const entry of results) {
         assert.equal(entry?.success, false);
         const failedContract = (entry?.gradingResult?.componentResults || []).find(
@@ -601,7 +1248,7 @@ async function main() {
       }
     }
 
-    // 6. Empty and missing analysisMarkdown trigger real createApp() HTTP 502 contract errors.
+    // 6. Empty/missing required prose triggers real createApp() HTTP 502 contract errors.
     const prevUrl = process.env.FM27_EVAL_URL;
     process.env.FM27_EVAL_URL = baseUrl;
     try {
@@ -616,6 +1263,17 @@ async function main() {
       const missingRes = await provider.callApi('Who is my strongest goalkeeper right now?');
       assert.equal('output' in missingRes, false);
       assert.match(String(missingRes.error), /HTTP 502/);
+
+      stubMode = 'screenshot_missing_summary';
+      const screenshotErrRes = await provider.callApi('Audit screenshot', {
+        vars: {
+          endpoint: 'analyze-screenshot',
+          imagePath: 'fixtures/sample-match-screen.png',
+          mimeType: 'image/png',
+        },
+      });
+      assert.equal('output' in screenshotErrRes, false);
+      assert.match(String(screenshotErrRes.error), /HTTP 502/);
     } finally {
       if (prevUrl === undefined) delete process.env.FM27_EVAL_URL;
       else process.env.FM27_EVAL_URL = prevUrl;
@@ -641,6 +1299,7 @@ async function main() {
       'Current Ability: 145 is strong for this league.',
       'His **CA**: 145 and `PA` -8.5.',
       'Play him on Defend at DM.',
+      'Use Sweeper Keeper (IP) in possession.',
       '**Consistency**: 14',
       'Important Matches = 16',
       'Big Matches: 15',
@@ -660,6 +1319,37 @@ async function main() {
       assert.equal(res.pass, false, `Expected leaky sample to fail: ${leakySample}`);
     }
 
+    // Structured playerUpdates role-phase & metadata guardrail parity checks.
+    const conflatedPlayerUpdateRes = assertFm27AccuracyGuardrails('Clean prose.', {
+      vars: { currencySymbol: '£' },
+      providerResponse: {
+        metadata: {
+          playerUpdates: [
+            {
+              name: 'Nathan Kaninda',
+              ipRole: 'Tracking Winger',
+              oopRole: 'Inside Forward',
+              notes: 'Clean note.',
+            },
+          ],
+        },
+      },
+    });
+    assert.equal(conflatedPlayerUpdateRes.pass, false);
+    assert.match(conflatedPlayerUpdateRes.reason, /Conflated FM27 phase in playerUpdates/);
+
+    const followUpLeakRes = assertFm27AccuracyGuardrails('Clean prose.', {
+      vars: { currencySymbol: '£' },
+      providerResponse: {
+        metadata: {
+          followUpQuestions: ['Should we sign a Mezzala for €100K?'],
+        },
+      },
+    });
+    assert.equal(followUpLeakRes.pass, false);
+    assert.match(followUpLeakRes.reason, /Mezzala/);
+    assert.match(followUpLeakRes.reason, /foreign currency symbol/i);
+
     assert.equal(
       assertFm27AnalystContract('Valid answer', {
         vars: { endpoint: 'tactical-chat' },
@@ -676,9 +1366,19 @@ async function main() {
       true,
     );
 
+    assert.equal(
+      assertFm27AnalystContract('Valid screenshot audit', {
+        vars: { endpoint: 'analyze-screenshot' },
+        providerResponse: {
+          metadata: buildAnalyzeScreenshotPayload(),
+        },
+      }).pass,
+      true,
+    );
+
     const elapsedSec = ((Date.now() - startedAt) / 1000).toFixed(2);
     console.log(
-      `ok: analyst eval offline smoke passed in ${elapsedSec}s (createApp() + offline GeminiService stub, ${tests.length} cases × ${expectedProviderCount} providers = ${expectedMatrixEvalCount} matrix evals covering tactical-chat, EUR/USD, 6 grounded patch-accuracy cases, match-debrief, journey-report, canonical citations, structured fields, and guardrail/502 failure gates)`,
+      `ok: analyst eval offline smoke passed in ${elapsedSec}s (createApp() + topic-aware offline GeminiService stub, ${tests.length} cases -> ${expectedMatrixEvalCount} scoped matrix evals across tactical-chat, match-debrief, journey-report, and analyze-screenshot with forwarded payload & negative failure gates)`,
     );
   } finally {
     await new Promise((resolve) => server.close(() => resolve()));
