@@ -305,4 +305,69 @@ describe('server error reporting', () => {
       console.error = originalConsoleError;
     }
   });
+
+  it('R674: captures explicitly flagged upstream HTTP 429 quota failures in Sentry while keeping 400 and 404 excluded', () => {
+    const captured: Array<{ error: unknown; context?: ServerSentryCaptureContext }> = [];
+    const runtime = {
+      enabled: true,
+      captureException: (error: unknown, context?: ServerSentryCaptureContext) => {
+        captured.push({ error, context });
+      },
+    };
+    setServerSentryRuntime(runtime);
+
+    const originalConsoleError = console.error;
+    console.error = () => {};
+    try {
+      // Flagged upstream Gemini 429 quota failure -> captured with status: '429'
+      logServerError(
+        buildServerErrorEvent({
+          requestId: 'req-gemini-429',
+          method: 'POST',
+          path: '/api/fm27/tactical-chat',
+          status: 429,
+          error: new Error('Gemini daily quota exceeded'),
+          context: { scope: 'fm27Routes' },
+        }),
+        { captureUpstreamQuota429: true },
+      );
+
+      // Generic 400 and 404 remain excluded even if captureUpstreamQuota429 is passed
+      logServerError(
+        buildServerErrorEvent({
+          requestId: 'req-400',
+          method: 'POST',
+          path: '/api/fm27/tactical-chat',
+          status: 400,
+          error: new Error('Bad request'),
+          context: { scope: 'fm27Routes' },
+        }),
+        { captureUpstreamQuota429: true },
+      );
+      logServerError(
+        buildServerErrorEvent({
+          requestId: 'req-404',
+          method: 'POST',
+          path: '/api/fm27/unknown',
+          status: 404,
+          error: new Error('Not found'),
+          context: { scope: 'fm27Routes' },
+        }),
+        { captureUpstreamQuota429: true },
+      );
+
+      assert.equal(captured.length, 1);
+      assert.deepEqual(captured[0].context, {
+        tags: {
+          requestId: 'req-gemini-429',
+          route: '/api/fm27/tactical-chat',
+          method: 'POST',
+          status: '429',
+          scope: 'fm27Routes',
+        },
+      });
+    } finally {
+      console.error = originalConsoleError;
+    }
+  });
 });

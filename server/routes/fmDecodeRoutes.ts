@@ -5,7 +5,9 @@ import fs from 'fs';
 import crypto from 'crypto';
 import { execFile, spawn } from 'child_process';
 import { promisify } from 'util';
+import { isTelemetryOptOutRequest } from '../aiObservability.ts';
 import { buildServerErrorEvent, logServerError } from '../errorReporting.ts';
+import { emitPostHogLog, type PostHogLogAttributes } from '../posthogLogs.ts';
 import type { ServerSentrySink } from '../sentryObservability.ts';
 import { extractClientIp } from '../middleware/securityGuard.ts';
 
@@ -1306,6 +1308,31 @@ export function createFmDecodeRouter(options?: FmDecodeRouterOptions): express.R
   const createWriteStream = options?.createWriteStream ?? fs.createWriteStream;
   const createReadStream = options?.createReadStream ?? fs.createReadStream;
 
+  const emitDecodeRejectionLog = (
+    req: express.Request,
+    res: express.Response,
+    params: { route: string; status: 413 | 429 | 503; reason: string },
+  ): void => {
+    if (isTelemetryOptOutRequest(req.headers)) {
+      return;
+    }
+    const requestId =
+      typeof res.locals.requestId === 'string' && res.locals.requestId.trim()
+        ? res.locals.requestId.trim()
+        : undefined;
+    const attributes: PostHogLogAttributes = {
+      route: params.route,
+      status: params.status,
+      reason: params.reason,
+      ...(requestId ? { request_id: requestId } : {}),
+    };
+    emitPostHogLog(
+      params.status >= 500 ? 'error' : 'warn',
+      'Server save decode rejected',
+      attributes,
+    );
+  };
+
   router.get('/fm27/decode-status', async (_req, res) => {
     const runtime = await resolveRuntime();
     return res.json({
@@ -1319,6 +1346,11 @@ export function createFmDecodeRouter(options?: FmDecodeRouterOptions): express.R
     await pruneExpiredUploadsAndJobs(now());
     const runtime = await resolveRuntime();
     if (!runtime.available || !runtime.pythonBin) {
+      emitDecodeRejectionLog(req, res, {
+        route: '/api/fm27/decode-save/init',
+        status: 503,
+        reason: 'runtime_unavailable',
+      });
       return res.status(503).json({
         error:
           'Native Python fmsave is not available on this server. Falling back to local browser Pyodide decoder.',
@@ -1328,6 +1360,11 @@ export function createFmDecodeRouter(options?: FmDecodeRouterOptions): express.R
 
     const hasRunningJob = Array.from(decodeJobs.values()).some((j) => j.status === 'running');
     if (hasRunningJob) {
+      emitDecodeRejectionLog(req, res, {
+        route: '/api/fm27/decode-save/init',
+        status: 503,
+        reason: 'decode_job_busy',
+      });
       return res.status(503).json({
         error:
           'Another .fm save decode is currently in progress on the server. Falling back to local browser decoder.',
@@ -1335,6 +1372,11 @@ export function createFmDecodeRouter(options?: FmDecodeRouterOptions): express.R
     }
 
     if (pendingUploads.size >= maxPendingUploads) {
+      emitDecodeRejectionLog(req, res, {
+        route: '/api/fm27/decode-save/init',
+        status: 429,
+        reason: 'max_pending_uploads',
+      });
       return res.status(429).json({
         error: 'Too many concurrent save uploads in progress. Please try again in a moment.',
       });
@@ -1342,6 +1384,11 @@ export function createFmDecodeRouter(options?: FmDecodeRouterOptions): express.R
 
     const clientIp = extractClientIp(req);
     if (countPendingUploadsForIp(clientIp) >= maxPendingUploadsPerIp) {
+      emitDecodeRejectionLog(req, res, {
+        route: '/api/fm27/decode-save/init',
+        status: 429,
+        reason: 'max_pending_uploads_per_ip',
+      });
       return res.status(429).json({
         error:
           'Too many concurrent save uploads in progress from your connection. Please finish or cancel an existing upload before starting another.',
@@ -1357,6 +1404,11 @@ export function createFmDecodeRouter(options?: FmDecodeRouterOptions): express.R
       }
       if (parsedTotal > maxTotalUploadBytes) {
         const attemptedMb = (parsedTotal / (1024 * 1024)).toFixed(1);
+        emitDecodeRejectionLog(req, res, {
+          route: '/api/fm27/decode-save/init',
+          status: 413,
+          reason: 'save_too_large',
+        });
         return res.status(413).json({
           error: `Total .fm save size (${attemptedMb} MB) exceeded the 1024 MB (1 GB) server upload limit.`,
         });
@@ -1370,6 +1422,11 @@ export function createFmDecodeRouter(options?: FmDecodeRouterOptions): express.R
       currentPendingBytes >= maxTotalPendingUploadBytes ||
       projectedPendingBytes > maxTotalPendingUploadBytes
     ) {
+      emitDecodeRejectionLog(req, res, {
+        route: '/api/fm27/decode-save/init',
+        status: 429,
+        reason: 'pending_storage_limit',
+      });
       return res.status(429).json({
         error:
           'Temporary upload storage limit reached on the server. Please wait a moment and try again.',
@@ -1532,6 +1589,11 @@ export function createFmDecodeRouter(options?: FmDecodeRouterOptions): express.R
       if (nextTotalBytes > maxTotalUploadBytes) {
         const attemptedMb = (nextTotalBytes / (1024 * 1024)).toFixed(1);
         await disposePendingUpload(uploadId, entry, true);
+        emitDecodeRejectionLog(req, res, {
+          route: '/api/fm27/decode-save/chunk',
+          status: 413,
+          reason: 'save_too_large',
+        });
         return res.status(413).json({
           error: `Total .fm save size (${attemptedMb} MB) exceeded the 1024 MB (1 GB) server upload limit.`,
         });
@@ -1540,6 +1602,11 @@ export function createFmDecodeRouter(options?: FmDecodeRouterOptions): express.R
       const otherPendingBytes = getTotalPendingUploadBytes(uploadId);
       if (otherPendingBytes + nextTotalBytes > maxTotalPendingUploadBytes) {
         await disposePendingUpload(uploadId, entry, true);
+        emitDecodeRejectionLog(req, res, {
+          route: '/api/fm27/decode-save/chunk',
+          status: 429,
+          reason: 'pending_storage_limit',
+        });
         return res.status(429).json({
           error:
             'Temporary upload storage limit reached on the server. Partial upload cleared — please try again in a moment.',
@@ -1673,6 +1740,11 @@ export function createFmDecodeRouter(options?: FmDecodeRouterOptions): express.R
     await pruneExpiredUploadsAndJobs(now());
     const runtime = await resolveRuntime();
     if (!runtime.available || !runtime.pythonBin) {
+      emitDecodeRejectionLog(req, res, {
+        route: '/api/fm27/decode-save/finish',
+        status: 503,
+        reason: 'runtime_unavailable',
+      });
       return res.status(503).json({
         error:
           'Native Python fmsave is not available on this server. Falling back to local browser Pyodide decoder.',
@@ -1725,6 +1797,11 @@ export function createFmDecodeRouter(options?: FmDecodeRouterOptions): express.R
     const hasRunningJob = Array.from(decodeJobs.values()).some((j) => j.status === 'running');
     if (hasRunningJob) {
       await fs.promises.unlink(entry.filePath).catch(() => {});
+      emitDecodeRejectionLog(req, res, {
+        route: '/api/fm27/decode-save/finish',
+        status: 503,
+        reason: 'decode_job_busy',
+      });
       return res.status(503).json({
         error:
           'Another .fm save decode is currently in progress on the server. Falling back to local browser decoder.',
