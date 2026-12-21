@@ -1766,13 +1766,14 @@ test('R508: verify-gate.mjs parses --browser=ci, deduplicates --browser=ui, comp
   );
 });
 
-test('R508: verify-gate runs 16 offline steps, workflows deduplicate licenses:check and smoke:analyst-eval, and lint/format cover wired skill scripts', () => {
+test('R508: verify-gate runs 17 offline steps, workflows deduplicate licenses:check and smoke:analyst-eval, and lint/format cover wired skill scripts', () => {
   const verifyGate = read('scripts/verify-gate.mjs');
   assert.match(
     verifyGate,
-    /const totalSteps = 16 \+ browserSteps\.length;/,
-    'verify-gate.mjs must count 16 unconditional offline steps',
+    /const totalSteps = 17 \+ browserSteps\.length;/,
+    'verify-gate.mjs must count 17 unconditional offline steps',
   );
+  assert.match(verifyGate, /'check:app-map'/);
   assert.match(verifyGate, /'licenses:check'/);
   assert.match(verifyGate, /'smoke:analyst-eval'/);
 
@@ -2016,8 +2017,8 @@ test('R569: dist-server is excluded from static analysis/formatting and verify-g
   const verifyGate = read('scripts/verify-gate.mjs');
   assert.match(
     verifyGate,
-    /const totalSteps = 16 \+ browserSteps\.length;/,
-    'verify-gate.mjs must count 16 unconditional offline steps',
+    /const totalSteps = 17 \+ browserSteps\.length;/,
+    'verify-gate.mjs must count 17 unconditional offline steps',
   );
   const buildIdx = verifyGate.indexOf("['run', 'build']");
   const buildServerIdx = verifyGate.indexOf("['run', 'build:server']");
