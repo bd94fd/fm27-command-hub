@@ -987,7 +987,7 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
     assert.equal(screen.queryByRole('dialog', { name: /Albion Rovers · Rival Squad/ }), null);
   });
 
-  test('R671: emits league_report_view_changed on real view mode changes and league_rival_drawer_opened only when opening RivalSquadDrawer', async () => {
+  test('R672: emits league_report_view_changed on real view mode changes and league_rival_drawer_opened only when opening RivalSquadDrawer', async () => {
     const { initTelemetry, resetTelemetryStateForTests } = await import('../utils/telemetry');
     const { resetUsageSignalStateForTests } = await import('../utils/usageSignals');
 

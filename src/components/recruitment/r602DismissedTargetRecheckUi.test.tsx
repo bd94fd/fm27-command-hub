@@ -475,7 +475,7 @@ describe('R602: ShortlistView Worth Another Try banner & SaveSnapshotDiffPanel R
     assert.ok(getByText('Now Free Agent'));
   });
 
-  test('R671: emits journey_reopened_targets_shown once per unique snapshot pair and does not duplicate on re-renders', async () => {
+  test('R672: emits journey_reopened_targets_shown once per unique snapshot pair and does not duplicate on re-renders', async () => {
     const { initTelemetry, resetTelemetryStateForTests } = await import('../../utils/telemetry');
     const { resetUsageSignalStateForTests } = await import('../../utils/usageSignals');
 

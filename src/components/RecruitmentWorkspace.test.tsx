@@ -390,7 +390,7 @@ describe('R591 RecruitmentWorkspace behavioral DOM suite', () => {
     assert.equal(journeyClicks, 1);
   });
 
-  test('R671: emits workspace_subtab_viewed once per real Recruitment sub-tab transition and guards initial mount and no-op clicks', async () => {
+  test('R672: emits workspace_subtab_viewed once per real Recruitment sub-tab transition and guards initial mount and no-op clicks', async () => {
     const { initTelemetry, resetTelemetryStateForTests } = await import('../utils/telemetry');
     const { resetUsageSignalStateForTests } = await import('../utils/usageSignals');
 

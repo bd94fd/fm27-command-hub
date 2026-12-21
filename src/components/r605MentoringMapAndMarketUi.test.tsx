@@ -544,7 +544,7 @@ describe('R605: Influence vs Personality Map & Sign a Mentor UI', () => {
     );
   });
 
-  test('R671: emits mentoring_map_interacted and mentoring_market_action with zero PII and guards no-op clicks', async () => {
+  test('R672: emits mentoring_map_interacted and mentoring_market_action with zero PII and guards no-op clicks', async () => {
     const { initTelemetry, resetTelemetryStateForTests } = await import('../utils/telemetry');
     const { resetUsageSignalStateForTests } = await import('../utils/usageSignals');
 

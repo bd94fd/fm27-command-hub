@@ -241,7 +241,7 @@ describe('SquadTrainingView error reporting (R565)', () => {
     }
   });
 
-  test('R671: emits workspace_subtab_viewed once per real transition in Training and Squad workspaces', async () => {
+  test('R672: emits workspace_subtab_viewed once per real transition in Training and Squad workspaces', async () => {
     const { initTelemetry, resetTelemetryStateForTests } = await import('../../utils/telemetry');
     const { resetUsageSignalStateForTests } = await import('../../utils/usageSignals');
     const { SquadAnalyticsTable } = await import('../SquadAnalyticsTable');

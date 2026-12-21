@@ -506,11 +506,13 @@ describe('R582: Command Palette scout targets & typed sub-tab routing', () => {
       selectTab('tactics', 'pitch');
       selectTab('recruitment', 'decisions');
       selectTab('squad', 'training');
+      selectTab('matches', 'trends');
+      selectTab('staff', 'targets');
       // @ts-expect-error pitch is not a valid SquadPanel
       selectTab('squad', 'pitch');
       // @ts-expect-error training is not a valid RecruitmentPanel
       selectTab('recruitment', 'training');
-      // @ts-expect-error matches does not accept a sub-panel
+      // @ts-expect-error analyst is not a valid MatchesPanel
       selectTab('matches', 'analyst');
     };
 
@@ -529,5 +531,142 @@ describe('R582: Command Palette scout targets & typed sub-tab routing', () => {
 
     assert.equal(typeof verifySelectTab, 'function');
     assert.equal(typeof verifyModalProps, 'function');
+  });
+
+  test('R671: CommandPaletteModal exposes all 10 new sub-panels, 3 overlay actions, and gates Data & Save and Binary Calibration Lab on developerDiagnosticsEnabled', () => {
+    const navCalls: NavigationDescriptor[] = [];
+    const overlayCalls: string[] = [];
+    let closedCount = 0;
+
+    const onSelectTab: SelectTabHandler = (...args) => {
+      navCalls.push(normalizeNavigationTarget(...args));
+    };
+
+    const itemsOff = buildCommandPaletteNavItems({
+      playersCount: 25,
+      staffCount: 8,
+      scoutTargetsCount: 4,
+      onSelectTab,
+      onOpenKnowledgeBase: () => overlayCalls.push('kb'),
+      onOpenShare: () => overlayCalls.push('share'),
+      onOpenSaveLibrary: () => overlayCalls.push('saveLibrary'),
+      developerDiagnosticsEnabled: false,
+      onOpenCalibrationLab: (tab) => overlayCalls.push(`calibration:${tab ?? ''}`),
+      onClose: () => {
+        closedCount += 1;
+      },
+    });
+
+    // Dev-gated items must be absent when developerDiagnosticsEnabled is false
+    assert.equal(
+      itemsOff.find((i) => i.id === 'nav-data-save'),
+      undefined,
+    );
+    assert.equal(
+      itemsOff.find((i) => i.id === 'nav-calibration-lab'),
+      undefined,
+    );
+
+    // All 9 non-dev new sub-panels and 2 non-dev overlay actions are present and route accurately
+    const expectedRoutes: Array<[string, NavigationDescriptor]> = [
+      ['nav-relegated-raids', { tab: 'recruitment', panel: 'raids' }],
+      ['nav-squad-analytics', { tab: 'squad', panel: 'analytics' }],
+      ['nav-squad-compare', { tab: 'squad', panel: 'compare' }],
+      ['nav-squad-progression', { tab: 'squad', panel: 'progression' }],
+      ['nav-matches-trends', { tab: 'matches', panel: 'trends' }],
+      ['nav-staff-matrix', { tab: 'staff', panel: 'matrix' }],
+      ['nav-staff-chart', { tab: 'staff', panel: 'chart' }],
+      ['nav-staff-jobs', { tab: 'staff', panel: 'jobs' }],
+      ['nav-staff-targets', { tab: 'staff', panel: 'targets' }],
+    ];
+    for (const [id, expected] of expectedRoutes) {
+      const item = itemsOff.find((i) => i.id === id);
+      assert.ok(item, `Expected palette item ${id}`);
+      navCalls.length = 0;
+      item.onSelect();
+      assert.deepEqual(navCalls, [expected]);
+    }
+
+    const shareItem = itemsOff.find((i) => i.id === 'nav-share-report');
+    const saveLibItem = itemsOff.find((i) => i.id === 'nav-save-library');
+    assert.ok(shareItem);
+    assert.ok(saveLibItem);
+    shareItem.onSelect();
+    saveLibItem.onSelect();
+    assert.deepEqual(overlayCalls, ['share', 'saveLibrary']);
+
+    // When developerDiagnosticsEnabled is true, Data & Save and Binary Calibration Lab are included
+    const itemsOn = buildCommandPaletteNavItems({
+      playersCount: 25,
+      staffCount: 8,
+      scoutTargetsCount: 4,
+      onSelectTab,
+      onOpenKnowledgeBase: () => overlayCalls.push('kb'),
+      onOpenShare: () => overlayCalls.push('share'),
+      onOpenSaveLibrary: () => overlayCalls.push('saveLibrary'),
+      developerDiagnosticsEnabled: true,
+      onOpenCalibrationLab: (tab) => overlayCalls.push(`calibration:${tab ?? ''}`),
+      onClose: () => {
+        closedCount += 1;
+      },
+    });
+    const dataSaveItem = itemsOn.find((i) => i.id === 'nav-data-save');
+    const calibrationItem = itemsOn.find((i) => i.id === 'nav-calibration-lab');
+    assert.ok(dataSaveItem);
+    assert.ok(calibrationItem);
+    navCalls.length = 0;
+    overlayCalls.length = 0;
+    dataSaveItem.onSelect();
+    calibrationItem.onSelect();
+    assert.deepEqual(navCalls, [{ tab: 'sync', panel: 'quality' }]);
+    assert.deepEqual(overlayCalls, ['calibration:roles']);
+    assert.equal(closedCount, 13);
+
+    // Search integration inside CommandPaletteModal for keywords and dev gating
+    const baseProps = {
+      isOpen: true,
+      onClose: () => {},
+      players: makeComponentSquad(),
+      staff: [],
+      scoutTargets: [],
+      activeShape: FORMATION_PRESET_KEYS[0],
+      onSelectTab,
+      onSelectPlayer: () => {},
+      onSelectStaff: () => {},
+      onChangeShape: () => {},
+      onOpenKnowledgeBase: () => {},
+      onOpenShare: () => overlayCalls.push('modal-share'),
+      onOpenSaveLibrary: () => overlayCalls.push('modal-save-library'),
+      onOpenCalibrationLab: (tab?: 'roles' | 'instructions' | 'diff' | 'governance') =>
+        overlayCalls.push(`modal-calibration:${tab ?? ''}`),
+      usageSignalsEnabled: false,
+      onToggleUsageSignals: () => {},
+      onToggleDeveloperDiagnostics: () => {},
+    };
+
+    const { rerender } = render(
+      <CommandPaletteModal {...baseProps} developerDiagnosticsEnabled={false} />,
+    );
+    const searchInput = screen.getByRole('combobox');
+
+    fireEvent.change(searchInput, { target: { value: 'org chart' } });
+    assert.ok(screen.getByText('Staff Org Chart'));
+
+    fireEvent.change(searchInput, { target: { value: 'save library' } });
+    assert.ok(screen.getByText('Save Library'));
+
+    fireEvent.change(searchInput, { target: { value: 'raids' } });
+    assert.ok(screen.getByText('Relegated Club Raids'));
+
+    fireEvent.change(searchInput, { target: { value: 'calibration' } });
+    assert.equal(screen.queryByText('Binary Calibration Lab'), null);
+    assert.equal(screen.queryByText('Data & Save'), null);
+
+    rerender(<CommandPaletteModal {...baseProps} developerDiagnosticsEnabled={true} />);
+    fireEvent.change(searchInput, { target: { value: 'calibration' } });
+    assert.ok(screen.getByText('Binary Calibration Lab'));
+
+    fireEvent.change(searchInput, { target: { value: 'verification' } });
+    assert.ok(screen.getByText('Data & Save'));
   });
 });
