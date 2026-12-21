@@ -19,6 +19,7 @@ import {
   roundToOneDecimal,
   type RoleAttributeSpec,
 } from './roleAttributeFit';
+import { resolveIsGoalkeeperPlayer } from './tacticalPositionParity';
 
 export { hasPopulatedPositionRatings };
 
@@ -591,6 +592,7 @@ export function scorePlayerForFm27Role(
     indexedPositionRatings?: ReadonlyMap<string, number> | null;
     primaryPositionCodes?: ReadonlySet<CanonicalFmPositionCode>;
     combinedPositionCodes?: ReadonlySet<CanonicalFmPositionCode>;
+    isGoalkeeper?: boolean;
   },
 ): number | null {
   const spec = COMPILED_ROLE_ATTRIBUTES.get(role) ?? compileRoleAttributeSpec(role);
@@ -598,8 +600,10 @@ export function scorePlayerForFm27Role(
 
   let baseScore = computeWeightedAttributeFit(spec, player.attributes);
   if (baseScore === null) return null;
-  const isGkPlayer = (slotContext?.primaryPositionCodes ?? parseFmPositionSet(player.position)).has(
-    'GK',
+  const isGkPlayer = resolveIsGoalkeeperPlayer(
+    player,
+    slotContext?.isGoalkeeper,
+    slotContext?.indexedPositionRatings,
   );
   const effectivePosGroups = slotContext?.positionGroup
     ? [slotContext.positionGroup]
@@ -665,15 +669,15 @@ export interface PureVisibleAttributeFitResult {
  * Uses only visible 1–20 attributes; never reads CA/PA or hidden attributes.
  */
 export function scorePlayerPureVisibleAttributeFit(
-  player: Pick<PlayerRecord, 'position' | 'attributes'>,
+  player: Pick<PlayerRecord, 'position' | 'attributes'> &
+    Partial<Pick<PlayerRecord, 'positionRatings'>>,
   role: Fm27RoleItem,
   precomputed?: {
     primaryPositionCodes?: ReadonlySet<CanonicalFmPositionCode>;
+    isGoalkeeper?: boolean;
   },
 ): PureVisibleAttributeFitResult | null {
-  const isGkPlayer = (precomputed?.primaryPositionCodes ?? parseFmPositionSet(player.position)).has(
-    'GK',
-  );
+  const isGkPlayer = resolveIsGoalkeeperPlayer(player, precomputed?.isGoalkeeper);
   const isGkRole = getRolePositionGroups(role).some(isGoalkeeperPositionGroup);
   if (isGkPlayer !== isGkRole) {
     return null;

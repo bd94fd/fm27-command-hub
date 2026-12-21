@@ -12,11 +12,14 @@
 import type { PresetTeamInstructions } from '../services/fmStorage';
 import type { DeepTacticRecord, TacticSlotAssignment } from '../types/fmSave';
 import type { FormationPresetKey, SolvedSlot } from './bestXiSolver';
-import { normalizeCanonicalPositionCode, type CanonicalFmPositionCode } from './fmPositionParser';
 import {
   FM27_CANONICAL_TEAM_INSTRUCTION_GROUPS,
   type CanonicalInstructionGroupSpec,
 } from './fm27TeamInstructionCatalog';
+import {
+  inferBlueprintLineupFlanks,
+  inferBlueprintSlotPositionGroup,
+} from './tacticalPositionParity';
 
 export type InstructionPhase = keyof PresetTeamInstructions;
 
@@ -207,62 +210,20 @@ export function normalizeSolvedSlotsToSynergySlots(
   }));
 }
 
-const CANONICAL_CODE_TO_POSITION_GROUP: Readonly<Record<CanonicalFmPositionCode, string>> = {
-  GK: 'Goalkeeper',
-  DC: 'Centre-Back',
-  DL: 'Full-Back / Wing-Back',
-  DR: 'Full-Back / Wing-Back',
-  WBL: 'Full-Back / Wing-Back',
-  WBR: 'Full-Back / Wing-Back',
-  DM: 'Defensive Midfielder',
-  MC: 'Central Midfielder',
-  ML: 'Wide Midfielder / Winger',
-  MR: 'Wide Midfielder / Winger',
-  AMC: 'Attacking Midfielder',
-  AML: 'Wide Midfielder / Winger',
-  AMR: 'Wide Midfielder / Winger',
-  ST: 'Striker',
-};
-
-const CANONICAL_CODE_TO_FLANK: Readonly<Record<CanonicalFmPositionCode, 'L' | 'C' | 'R'>> = {
-  GK: 'C',
-  DC: 'C',
-  DL: 'L',
-  DR: 'R',
-  WBL: 'L',
-  WBR: 'R',
-  DM: 'C',
-  MC: 'C',
-  ML: 'L',
-  MR: 'R',
-  AMC: 'C',
-  AML: 'L',
-  AMR: 'R',
-  ST: 'C',
-};
-
-function inferPositionGroupFromCode(pos: string): string {
-  const canonical = normalizeCanonicalPositionCode(pos);
-  return canonical ? CANONICAL_CODE_TO_POSITION_GROUP[canonical] : 'Central Midfielder';
-}
-
-function inferFlankFromCode(pos: string): 'L' | 'C' | 'R' {
-  const canonical = normalizeCanonicalPositionCode(pos);
-  return canonical ? CANONICAL_CODE_TO_FLANK[canonical] : 'C';
-}
-
 export function normalizeBlueprintStartersToSynergySlots(
   starters: ReadonlyArray<TacticSlotAssignment>,
 ): SynergySlotInput[] {
-  return starters.map((slot) => {
-    const pos = slot.position || 'MC';
+  const positions = starters.map((slot) => slot.position || 'MC');
+  const flanks = inferBlueprintLineupFlanks(positions);
+  return starters.map((slot, index) => {
+    const pos = positions[index];
     const ipRole = slot.inPossessionRole || slot.ipRole || 'Standard';
     const oopRole = slot.outOfPossessionRole || slot.oopRole || ipRole;
     return {
       slotId: `${pos}-${slot.slotIndex}`,
       label: pos,
-      positionGroup: inferPositionGroupFromCode(pos),
-      flank: inferFlankFromCode(pos),
+      positionGroup: inferBlueprintSlotPositionGroup(pos),
+      flank: flanks[index],
       ipRole,
       oopRole,
     };
