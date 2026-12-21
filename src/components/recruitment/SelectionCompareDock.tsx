@@ -25,6 +25,7 @@ import { HeadToHeadPanel } from '../HeadToHeadPanel';
 import { MobileSheetFrame } from '../MobileSheetFrame';
 import { ShortlistComparisonContextCard } from '../mobile/QuickCompareSheet';
 import { PrimaryButton } from '../ui/PrimaryButton';
+import { SectionHeading } from '../ui/SectionHeading';
 import { useRovingTablist } from '../../hooks/useRovingTablist';
 import { useBottomOverlayOffset } from '../../hooks/useViewportScrollOffset';
 
@@ -295,9 +296,13 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
                 Player Comparison (Head-to-Head · Radar · Pizza % · Bars)
               </span>
             </div>
-            <h3 className="text-base font-bold text-white mt-0.5 break-words line-clamp-2 desktop-shell:line-clamp-none">
+            <SectionHeading
+              level={3}
+              scale="card"
+              className="text-white mt-0.5 break-words line-clamp-2 desktop-shell:line-clamp-none"
+            >
               {effectiveEntries.map((entry) => entry.name).join(' vs ')}
-            </h3>
+            </SectionHeading>
           </div>
         }
         footer={

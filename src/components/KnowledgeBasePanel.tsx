@@ -779,7 +779,9 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                             </div>
                           </div>
                         )}
-                        <h3 className="text-sm font-bold text-white">{entry.title}</h3>
+                        <SectionHeading level={3} scale="card" className="text-white">
+                          {entry.title}
+                        </SectionHeading>
                         <p className="text-xs text-slate-400 leading-relaxed">{entry.summary}</p>
                         <ul className="space-y-1 pt-1">
                           {entry.keyFacts.map((fact, idx) => (
@@ -974,7 +976,9 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="text-sm font-bold text-white">{role.name}</h3>
+                          <SectionHeading level={3} scale="card" className="text-white">
+                            {role.name}
+                          </SectionHeading>
                           <span className="rounded-md bg-slate-800 px-1.5 py-0.5 type-meta font-mono text-slate-300">
                             {role.positionGroup}
                           </span>

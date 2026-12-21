@@ -8,6 +8,7 @@ import type { RecruitmentTarget } from '../../types/fmSave';
 import { MultiPlayerComparisonChart } from '../charts/MultiPlayerComparisonChart';
 import { HeadToHeadPanel } from '../HeadToHeadPanel';
 import { MobileSheetFrame } from '../MobileSheetFrame';
+import { SectionHeading } from '../ui/SectionHeading';
 import { MobileViewLensPicker } from '../mobile/MobileViewLensPicker';
 import { DataTable, type DataTableColumn } from '../DataTable';
 import { COMPARE_ROWS, GK_COMPARE_ROWS } from './squadTableConfig';
@@ -659,9 +660,9 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                 <div className="type-label font-semibold uppercase tracking-wider text-emerald-400">
                   Switch Comparison Player
                 </div>
-                <h3 className="text-sm font-bold text-white">
+                <SectionHeading level={3} scale="card" className="text-white">
                   Choose Player {pickerSlot ? pickerSlot.toUpperCase() : ''}
-                </h3>
+                </SectionHeading>
               </div>
             }
           >

@@ -14,6 +14,7 @@ import {
   classifySlotRestDefenseCategory,
 } from '../utils/restDefenseEngine';
 import { feedback } from '../utils/feedbackBus';
+import { SectionHeading } from './ui/SectionHeading';
 
 interface WakeLockSentinelLike {
   released?: boolean;
@@ -259,9 +260,9 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="text-base sm:text-lg font-bold text-white">
+              <SectionHeading level={2} scale="section" className="text-white">
                 Matchday Touchline Companion
-              </h2>
+              </SectionHeading>
               <span className="rounded-md bg-emerald-500/20 border border-emerald-500/40 px-2 py-0.5 type-meta font-mono font-bold text-emerald-300">
                 {activeShape}
               </span>

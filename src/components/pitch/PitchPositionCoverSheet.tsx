@@ -19,6 +19,7 @@ import { OverlayBoundary } from '../LazyBoundary';
 import { MobileSheetFrame } from '../MobileSheetFrame';
 import { MobilePlayerCard } from '../mobile/MobilePlayerCard';
 import { StatusBadge } from '../ui/StatusBadge';
+import { SectionHeading } from '../ui/SectionHeading';
 import type { SemanticTone } from '../../design/statusTokens';
 
 const QuickCompareSheet = lazy(() =>
@@ -83,11 +84,11 @@ export const PitchPositionCoverSheet: React.FC<PitchPositionCoverSheetProps> = (
               <Shield aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
               Position Depth &amp; Cover · {slot.label}
             </div>
-            <h3 className="text-sm font-bold text-white truncate mt-0.5">
+            <SectionHeading level={3} scale="card" className="text-white truncate mt-0.5">
               {slot.player
                 ? `Cover for ${slot.player.name} (${slot.combinedFitPct}% Fit)`
                 : `Available Cover for ${slot.label}`}
-            </h3>
+            </SectionHeading>
           </div>
         }
       >

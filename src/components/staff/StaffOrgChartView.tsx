@@ -20,6 +20,7 @@ import {
   StaffOrgPerson,
   buildStaffOrgChart,
 } from '../../utils/staffOrgChart';
+import { SectionHeading } from '../ui/SectionHeading';
 
 interface StaffOrgChartViewProps {
   staff: StaffRecord[];
@@ -119,13 +120,15 @@ const DepartmentCard: React.FC<{
     >
       <div className="px-3.5 py-3 border-b border-slate-800 flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <h3
+          <SectionHeading
+            level={2}
+            scale="section"
             id={`org-dept-${department.id}`}
-            className="text-sm font-bold text-white flex items-center gap-1.5"
+            className="text-white flex items-center gap-1.5"
           >
             <Users className="h-4 w-4 text-sky-400 shrink-0" />
             {department.label}
-          </h3>
+          </SectionHeading>
           <p className="type-body text-slate-400 mt-0.5">
             {department.headcount === 0
               ? 'Nobody in this department'
@@ -271,10 +274,10 @@ export const StaffOrgChartView: React.FC<StaffOrgChartViewProps> = ({
       </div>
 
       <div className="rounded-2xl border border-sky-500/30 bg-sky-950/20 px-3.5 py-3">
-        <h2 className="heading-card text-sky-300 flex items-center gap-1.5">
+        <div className="type-label text-sky-300 flex items-center gap-1.5">
           <Network className="h-3.5 w-3.5 shrink-0" />
           How these reporting lines are worked out
-        </h2>
+        </div>
         <p className="text-xs text-slate-300 mt-1">{chart.rule}</p>
       </div>
 

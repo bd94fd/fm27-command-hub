@@ -45,8 +45,8 @@ export const FormationFitRetrainingDrawer: React.FC<FormationFitRetrainingDrawer
           <div className="flex items-center gap-2">
             <span aria-hidden="true" className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
             <SectionHeading
-              level={3}
-              scale="card"
+              level={2}
+              scale="section"
               className="text-slate-900 dark:text-slate-100 tracking-tight"
             >
               Formation Fit &amp; Retraining
@@ -209,11 +209,7 @@ export const FormationFitRetrainingDrawer: React.FC<FormationFitRetrainingDrawer
           {/* Right Compact Side Panel: Retraining Upside Preview */}
           <div className="xl:col-span-4 p-3 bg-slate-50 dark:bg-slate-950 flex flex-col gap-2 border-t xl:border-t-0 border-slate-200 dark:border-slate-800">
             <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
-              <SectionHeading
-                level={4}
-                scale="eyebrow"
-                className="text-slate-900 dark:text-slate-100"
-              >
+              <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-slate-100">
                 Retraining Upside (Visible 1–20)
               </SectionHeading>
               <span className="font-mono type-meta font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
