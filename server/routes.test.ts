@@ -8,6 +8,16 @@ import express from 'express';
 import { createApp } from '../server.ts';
 import { loadServerConfig } from './config.ts';
 import { setServerSentryRuntime } from './errorReporting.ts';
+import {
+  TELEMETRY_OPT_OUT_HEADER,
+  TELEMETRY_SESSION_HEADER,
+  type AiTraceContext,
+} from './aiObservability.ts';
+import {
+  configurePostHogLogsForTests,
+  resetPostHogLogsForTests,
+  type PostHogLogRecord,
+} from './posthogLogs.ts';
 import { AnalystOverloadError, AnalystTimeoutError, GeminiService } from './geminiService.ts';
 import type { ServerSentryCaptureContext, ServerSentryRuntime } from './sentryObservability.ts';
 import { createFm27Router } from './routes/fm27Routes.ts';
@@ -3459,7 +3469,7 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
         },
       });
 
-      // 2. 429 overload in fm27Routes -> excluded from Sentry
+      // 2. Upstream Gemini 429 quota failure in fm27Routes -> captured once in Sentry with status '429' (R673)
       nextFailure = new AnalystOverloadError('Quota exceeded', 429);
       const res429 = await fetch(`${srv.baseUrl}/api/fm27/tactical-chat`, {
         method: 'POST',
@@ -3467,7 +3477,25 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
         body: JSON.stringify({ message: 'Rate limit check' }),
       });
       assert.equal(res429.status, 429);
-      assert.equal(captured.length, 1);
+      assert.equal(captured.length, 2);
+      assert.deepEqual(captured[1].context, {
+        tags: {
+          requestId: 'req-route-sentry-1',
+          route: '/api/fm27/tactical-chat',
+          method: 'POST',
+          status: '429',
+          scope: 'fm27Routes',
+        },
+      });
+
+      // 2b. Generic 400 validation error -> excluded from Sentry
+      const res400 = await fetch(`${srv.baseUrl}/api/fm27/tactical-chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: 12345 }),
+      });
+      assert.equal(res400.status, 400);
+      assert.equal(captured.length, 2);
 
       // 3. POST /api/fm27/client-error -> excluded from server Sentry
       const resClientErr = await fetch(`${srv.baseUrl}/api/fm27/client-error`, {
@@ -3482,7 +3510,7 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
         }),
       });
       assert.equal(resClientErr.status, 202);
-      assert.equal(captured.length, 1);
+      assert.equal(captured.length, 2);
 
       // 4. 500 in fmDecodeRoutes (/init) -> captured once with allowlisted tags
       const resDecode500 = await fetch(`${srv.baseUrl}/api/fm27/decode-save/init`, {
@@ -3491,10 +3519,10 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
         body: JSON.stringify({ filename: 'auto_save.fm', totalBytes: 1024 }),
       });
       assert.equal(resDecode500.status, 500);
-      assert.equal(captured.length, 2);
-      assert.ok(captured[1].error instanceof Error);
-      assert.doesNotMatch((captured[1].error as Error).message, /auto_save\.fm/);
-      assert.deepEqual(captured[1].context, {
+      assert.equal(captured.length, 3);
+      assert.ok(captured[2].error instanceof Error);
+      assert.doesNotMatch((captured[2].error as Error).message, /auto_save\.fm/);
+      assert.deepEqual(captured[2].context, {
         tags: {
           requestId: 'req-route-sentry-1',
           route: '/api/fm27/decode-save/init',
@@ -5292,5 +5320,241 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
       const body = (await res.json()) as { error?: string };
       assert.ok(typeof body.error === 'string' && body.error.length > 0);
     }
+  });
+
+  it('R673: all three active AI routes forward validated sessionId and optOut (including Sec-GPC and DNT) in trace without accepting distinctId', async () => {
+    const config = loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv);
+    const geminiService = new GeminiService({ config });
+    const capturedTraces: Array<Omit<AiTraceContext, 'reasoningMode' | 'isFailover'> | undefined> =
+      [];
+
+    geminiService.generateContent = (async (_params, options) => {
+      capturedTraces.push(options?.trace);
+      const route = options?.trace?.route;
+      if (route === '/api/fm27/match-debrief') {
+        return {
+          text: JSON.stringify({
+            headlineVerdict: 'Solid win',
+            xgAndExecutionAudit: 'Created 2.1 xG.',
+            primaryTacticalFlaws: ['Slow rest-defence recovery'],
+            subOptimalRoleCombinations: ['None'],
+            inGameAdjustmentRecommendations: ['Drop line slightly at 75m'],
+          }),
+        } as never;
+      }
+      if (route === '/api/fm27/journey-report') {
+        return {
+          text: JSON.stringify({
+            headline: 'Steady progression',
+            journeyArc: 'Improved xG differential.',
+            whatImproved: ['Pressing efficiency'],
+            whatWorsened: ['Set-piece xGA'],
+            thingsToNote: ['Wage bill stable'],
+            priorityNextActions: ['Extend star winger'],
+          }),
+        } as never;
+      }
+      return {
+        text: JSON.stringify({
+          analysisMarkdown: 'Hold compact mid-block.',
+          followUpQuestions: ['Should we rotate at wing-back?'],
+        }),
+      } as never;
+    }) as typeof geminiService.generateContent;
+
+    const app = express();
+    app.use((_req, res, next) => {
+      res.locals.requestId = 'req-trace-r673';
+      next();
+    });
+    app.use('/api', createFm27Router({ geminiService }));
+    const srv = await startTestServer(app);
+    activeClose = srv.close;
+
+    const routes: Array<{ path: string; body: Record<string, unknown> }> = [
+      { path: '/api/fm27/tactical-chat', body: { message: 'Pressing check' } },
+      { path: '/api/fm27/match-debrief', body: { matchSummary: { score: '2-1' } } },
+      { path: '/api/fm27/journey-report', body: { journeySummary: { clubName: 'KVV Zelzate' } } },
+    ];
+
+    // 1. Valid ephemeral session header forwarded on all three active routes
+    for (const item of routes) {
+      const res = await fetch(`${srv.baseUrl}${item.path}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          [TELEMETRY_SESSION_HEADER]: 'tab-session-99a8',
+        },
+        body: JSON.stringify(item.body),
+      });
+      assert.equal(res.status, 200);
+      const trace = capturedTraces.at(-1);
+      assert.deepEqual(trace, {
+        route: item.path,
+        traceId: 'req-trace-r673',
+        sessionId: 'tab-session-99a8',
+        optOut: false,
+      });
+      assert.equal('distinctId' in (trace ?? {}), false);
+    }
+
+    // 2. Invalid/PII session header is rejected (omitted from trace)
+    const invalidSessionRes = await fetch(`${srv.baseUrl}/api/fm27/tactical-chat`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        [TELEMETRY_SESSION_HEADER]: 'manager@example.com',
+      },
+      body: JSON.stringify({ message: 'Invalid session header check' }),
+    });
+    assert.equal(invalidSessionRes.status, 200);
+    assert.deepEqual(capturedTraces.at(-1), {
+      route: '/api/fm27/tactical-chat',
+      traceId: 'req-trace-r673',
+      optOut: false,
+    });
+
+    // 3. Explicit opt-out, Sec-GPC: 1, and DNT: 1 all set optOut: true and strip sessionId
+    const optOutHeaderCases: Array<Record<string, string>> = [
+      { [TELEMETRY_OPT_OUT_HEADER]: '1', [TELEMETRY_SESSION_HEADER]: 'tab-session-ignored' },
+      { 'Sec-GPC': '1', [TELEMETRY_SESSION_HEADER]: 'tab-session-ignored' },
+      { DNT: '1', [TELEMETRY_SESSION_HEADER]: 'tab-session-ignored' },
+    ];
+    for (let i = 0; i < routes.length; i += 1) {
+      const item = routes[i];
+      const res = await fetch(`${srv.baseUrl}${item.path}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...optOutHeaderCases[i],
+        },
+        body: JSON.stringify(item.body),
+      });
+      assert.equal(res.status, 200);
+      assert.deepEqual(capturedTraces.at(-1), {
+        route: item.path,
+        traceId: 'req-trace-r673',
+        optOut: true,
+      });
+    }
+  });
+
+  it('R673: fmDecodeRoutes emits structured PostHog OTLP logs on 503/429/413 rejections with safe metadata only and respects opt-out', async () => {
+    const records: PostHogLogRecord[] = [];
+    configurePostHogLogsForTests({
+      env: {
+        POSTHOG_API_KEY: 'phc_decode_logs_key',
+        POSTHOG_HOST: 'https://eu.i.posthog.com',
+        NODE_ENV: 'test',
+      },
+      createProvider: () => ({
+        getLogger: () => ({
+          emit: (record) => {
+            records.push(record);
+          },
+        }),
+        shutdown: async () => {},
+      }),
+    });
+
+    let runtimeAvailable = false;
+    const app = express();
+    app.use((_req, res, next) => {
+      res.locals.requestId = 'req-decode-r673';
+      next();
+    });
+    app.use(
+      '/api',
+      createFmDecodeRouter({
+        detectRuntime: async () => ({
+          available: runtimeAvailable,
+          pythonBin: runtimeAvailable ? '/usr/bin/python3' : null,
+          pythonVersion: runtimeAvailable ? '3.14.0' : null,
+          fmsaveVersion: runtimeAvailable ? '0.21.0' : null,
+          checkedAtMs: Date.now(),
+        }),
+        maxTotalUploadBytes: 1024,
+        maxTotalPendingUploadBytes: 1500,
+        maxPendingUploads: 2,
+        maxPendingUploadsPerIp: 1,
+      }),
+    );
+
+    const srv = await startTestServer(app);
+    activeClose = async () => {
+      await srv.close();
+      await cleanupAllPendingUploadsAndJobs();
+      resetPostHogLogsForTests();
+    };
+
+    // 1. 503 unavailable runtime -> emits ERROR log with safe metadata
+    const res503 = await fetch(`${srv.baseUrl}/api/fm27/decode-save/init`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ filename: 'my_secret_club.fm', totalBytes: 512 }),
+    });
+    assert.equal(res503.status, 503);
+    assert.equal(records.length, 1);
+    assert.equal(records[0].severityText, 'ERROR');
+    assert.equal(records[0].body, 'Server save decode rejected');
+    assert.deepEqual(records[0].attributes, {
+      route: '/api/fm27/decode-save/init',
+      status: 503,
+      reason: 'runtime_unavailable',
+      request_id: 'req-decode-r673',
+    });
+    assert.equal(JSON.stringify(records[0]).includes('my_secret_club.fm'), false);
+
+    // 2. Opted-out 503 -> emits ZERO operational PostHog logs
+    const res503OptOut = await fetch(`${srv.baseUrl}/api/fm27/decode-save/init`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        [TELEMETRY_OPT_OUT_HEADER]: '1',
+      },
+      body: JSON.stringify({ filename: 'private.fm', totalBytes: 512 }),
+    });
+    assert.equal(res503OptOut.status, 503);
+    assert.equal(records.length, 1);
+
+    // 3. 413 oversized save -> emits WARN log
+    runtimeAvailable = true;
+    const res413 = await fetch(`${srv.baseUrl}/api/fm27/decode-save/init`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ filename: 'huge_save.fm', totalBytes: 2048 }),
+    });
+    assert.equal(res413.status, 413);
+    assert.equal(records.length, 2);
+    assert.equal(records[1].severityText, 'WARN');
+    assert.deepEqual(records[1].attributes, {
+      route: '/api/fm27/decode-save/init',
+      status: 413,
+      reason: 'save_too_large',
+      request_id: 'req-decode-r673',
+    });
+
+    // 4. 429 per-IP concurrent upload limit -> emits WARN log
+    const resOk = await fetch(`${srv.baseUrl}/api/fm27/decode-save/init`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ filename: 'first.fm', totalBytes: 800 }),
+    });
+    assert.equal(resOk.status, 200);
+    const res429PerIp = await fetch(`${srv.baseUrl}/api/fm27/decode-save/init`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ filename: 'second.fm', totalBytes: 200 }),
+    });
+    assert.equal(res429PerIp.status, 429);
+    assert.equal(records.length, 3);
+    assert.equal(records[2].severityText, 'WARN');
+    assert.deepEqual(records[2].attributes, {
+      route: '/api/fm27/decode-save/init',
+      status: 429,
+      reason: 'max_pending_uploads_per_ip',
+      request_id: 'req-decode-r673',
+    });
+    assert.equal(JSON.stringify(records[2]).includes('127.0.0.1'), false);
   });
 });

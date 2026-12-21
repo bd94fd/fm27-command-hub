@@ -13,6 +13,10 @@ import {
   resetHubAuthPromptStateForTests,
   storeHubToken,
 } from './hubAuth.ts';
+import { USAGE_PREFERENCE_STORAGE_KEY } from './usageSignals.ts';
+
+const TELEMETRY_OPT_OUT_HEADER = 'x-fm27-telemetry-opt-out';
+const TELEMETRY_SESSION_HEADER = 'x-fm27-session-id';
 
 function fakeStorage() {
   const map = new Map<string, string>();
@@ -435,5 +439,68 @@ test('R626: Hub access token survives Demo Mode activation, in-demo updates, and
     // Updated token survives Demo Mode exit
     assert.equal(readStoredHubToken(), 'updated-in-demo-token');
     assert.equal(globalThis.localStorage?.getItem(HUB_TOKEN_STORAGE_KEY), 'updated-in-demo-token');
+  });
+});
+
+test('R673: opted-in requests send a stable in-memory tab session header without persisting it, while opted-out requests send opt-out header and clear the session token', async () => {
+  await withStorage(async () => {
+    resetHubAuthPromptStateForTests();
+    const seenHeaders: Headers[] = [];
+    const fetchImpl = (async (_input: RequestInfo | URL, init: RequestInit = {}) => {
+      seenHeaders.push(new Headers(init.headers));
+      return new Response('{}', { status: 200 });
+    }) as typeof fetch;
+
+    // 1. Opted-in: two requests share one ephemeral in-memory session token and omit opt-out
+    await hubAuthFetch('/api/fm27/tactical-chat', { method: 'POST' }, { fetchImpl });
+    await hubAuthFetch('/api/fm27/match-debrief', { method: 'POST' }, { fetchImpl });
+
+    const firstSession = seenHeaders[0].get(TELEMETRY_SESSION_HEADER);
+    const secondSession = seenHeaders[1].get(TELEMETRY_SESSION_HEADER);
+    assert.ok(firstSession && /^[A-Za-z0-9_-]{8,64}$/.test(firstSession));
+    assert.equal(secondSession, firstSession);
+    assert.equal(seenHeaders[0].get(TELEMETRY_OPT_OUT_HEADER), null);
+    assert.equal(seenHeaders[1].get(TELEMETRY_OPT_OUT_HEADER), null);
+
+    // Ephemeral token is never written to localStorage
+    assert.equal(globalThis.localStorage?.getItem(TELEMETRY_SESSION_HEADER), null);
+    assert.equal(globalThis.localStorage?.getItem(USAGE_PREFERENCE_STORAGE_KEY), null);
+
+    // 2. User opts out via stored preference -> sends opt-out header, strips session header, clears token
+    globalThis.localStorage?.setItem(USAGE_PREFERENCE_STORAGE_KEY, 'off');
+    await hubAuthFetch(
+      '/api/fm27/tactical-chat',
+      { method: 'POST', headers: { [TELEMETRY_SESSION_HEADER]: 'stale-caller-session' } },
+      { fetchImpl },
+    );
+    assert.equal(seenHeaders[2].get(TELEMETRY_OPT_OUT_HEADER), '1');
+    assert.equal(seenHeaders[2].get(TELEMETRY_SESSION_HEADER), null);
+
+    // 3. Re-enabling usage signals mints a fresh session token (cannot correlate across opt-out)
+    globalThis.localStorage?.setItem(USAGE_PREFERENCE_STORAGE_KEY, 'on');
+    await hubAuthFetch('/api/fm27/journey-report', { method: 'POST' }, { fetchImpl });
+    const resumedSession = seenHeaders[3].get(TELEMETRY_SESSION_HEADER);
+    assert.ok(resumedSession && /^[A-Za-z0-9_-]{8,64}$/.test(resumedSession));
+    assert.notEqual(resumedSession, firstSession);
+    assert.equal(seenHeaders[3].get(TELEMETRY_OPT_OUT_HEADER), null);
+
+    // 4. Browser Global Privacy Control also forces opt-out header and omits session token
+    const prevNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+    Object.defineProperty(globalThis, 'navigator', {
+      value: { globalPrivacyControl: true },
+      configurable: true,
+    });
+    try {
+      await hubAuthFetch('/api/fm27/tactical-chat', { method: 'POST' }, { fetchImpl });
+      assert.equal(seenHeaders[4].get(TELEMETRY_OPT_OUT_HEADER), '1');
+      assert.equal(seenHeaders[4].get(TELEMETRY_SESSION_HEADER), null);
+    } finally {
+      if (prevNavigator) {
+        Object.defineProperty(globalThis, 'navigator', prevNavigator);
+      } else {
+        Reflect.deleteProperty(globalThis, 'navigator');
+      }
+      resetHubAuthPromptStateForTests();
+    }
   });
 });

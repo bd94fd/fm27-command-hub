@@ -40,6 +40,11 @@ import {
   createPreBodySecurityGuard,
 } from '../middleware/securityGuard.ts';
 import {
+  extractValidatedSessionId,
+  isTelemetryOptOutRequest,
+  type AiTraceContext,
+} from '../aiObservability.ts';
+import {
   buildClientErrorEvent,
   buildServerErrorEvent,
   getServerSentryRuntime,
@@ -258,13 +263,37 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
     return false;
   };
 
+  const buildAiRouteTrace = (
+    req: express.Request,
+    res: express.Response,
+    route: string,
+  ): Omit<AiTraceContext, 'reasoningMode' | 'isFailover'> => {
+    const traceId = res.locals.requestId as string | undefined;
+    if (isTelemetryOptOutRequest(req.headers)) {
+      return {
+        route,
+        traceId,
+        optOut: true,
+      };
+    }
+    const sessionId = extractValidatedSessionId(req.headers);
+    return {
+      route,
+      traceId,
+      ...(sessionId ? { sessionId } : {}),
+      optOut: false,
+    };
+  };
+
   const logFailure = (
     req: express.Request,
     res: express.Response,
     error: unknown,
     status: number,
+    failureOptions?: { captureUpstreamQuota429?: boolean },
   ): void => {
-    if (status < 500) return;
+    const isUpstreamQuota429 = status === 429 && failureOptions?.captureUpstreamQuota429 === true;
+    if (status < 500 && !isUpstreamQuota429) return;
     logServerError(
       buildServerErrorEvent({
         requestId: res.locals.requestId as string | undefined,
@@ -274,7 +303,10 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
         error,
         context: { scope: 'fm27Routes' },
       }),
-      options.sentryRuntime ? { sentryRuntime: options.sentryRuntime } : undefined,
+      {
+        ...(options.sentryRuntime ? { sentryRuntime: options.sentryRuntime } : {}),
+        ...(isUpstreamQuota429 ? { captureUpstreamQuota429: true } : {}),
+      },
     );
   };
 
@@ -297,7 +329,13 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           : isQuotaRateLimitError(error)
             ? 429
             : 503;
-      logFailure(req, res, error, status);
+      logFailure(
+        req,
+        res,
+        error,
+        status,
+        status === 429 ? { captureUpstreamQuota429: true } : undefined,
+      );
       return res.status(status).json({ error: formatFriendlyGeminiError(error) });
     }
     logFailure(req, res, error, 500);
@@ -582,10 +620,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
               reasoningMode: resolvedReasoningMode,
               ...(isDeepSaveImportTurn ? { primaryTimeoutCapMs: 19_000 } : {}),
               abortSignal: requestAbort.signal,
-              trace: {
-                route: '/api/fm27/tactical-chat',
-                traceId: res.locals.requestId as string | undefined,
-              },
+              trace: buildAiRouteTrace(req, res, '/api/fm27/tactical-chat'),
             },
           );
         } finally {
@@ -757,10 +792,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
             {
               reasoningMode: 'fast_lite',
               abortSignal: requestAbort.signal,
-              trace: {
-                route: '/api/fm27/match-debrief',
-                traceId: res.locals.requestId as string | undefined,
-              },
+              trace: buildAiRouteTrace(req, res, '/api/fm27/match-debrief'),
             },
           );
         } finally {
@@ -884,10 +916,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
             {
               reasoningMode: 'deep_high',
               abortSignal: requestAbort.signal,
-              trace: {
-                route: '/api/fm27/journey-report',
-                traceId: res.locals.requestId as string | undefined,
-              },
+              trace: buildAiRouteTrace(req, res, '/api/fm27/journey-report'),
             },
           );
         } finally {

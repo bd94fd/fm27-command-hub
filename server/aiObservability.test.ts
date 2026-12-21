@@ -5,6 +5,10 @@ import {
   buildPostHogMonitoringArgs,
   createAiObservabilityRuntime,
   DEFAULT_AI_DISTINCT_ID,
+  extractValidatedSessionId,
+  isTelemetryOptOutRequest,
+  TELEMETRY_OPT_OUT_HEADER,
+  TELEMETRY_SESSION_HEADER,
   type PostHogMonitoringArgs,
 } from './aiObservability.ts';
 import {
@@ -377,4 +381,120 @@ test('R586: default createPlainClient, createPostHog, and createObservedGemini f
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test('R673: isTelemetryOptOutRequest and extractValidatedSessionId validate headers safely', () => {
+  assert.equal(isTelemetryOptOutRequest(undefined), false);
+  assert.equal(isTelemetryOptOutRequest({}), false);
+  assert.equal(isTelemetryOptOutRequest({ [TELEMETRY_OPT_OUT_HEADER]: '1' }), true);
+  assert.equal(isTelemetryOptOutRequest({ 'X-FM27-Telemetry-Opt-Out': 'TRUE' }), true);
+  assert.equal(isTelemetryOptOutRequest({ 'sec-gpc': '1' }), true);
+  assert.equal(isTelemetryOptOutRequest({ 'Sec-GPC': ['1'] }), true);
+  assert.equal(isTelemetryOptOutRequest({ dnt: '1' }), true);
+  assert.equal(isTelemetryOptOutRequest({ dnt: '0', 'sec-gpc': '0' }), false);
+
+  assert.equal(extractValidatedSessionId(undefined), undefined);
+  assert.equal(
+    extractValidatedSessionId({ [TELEMETRY_SESSION_HEADER]: '  tab_session-0192  ' }),
+    'tab_session-0192',
+  );
+  assert.equal(extractValidatedSessionId({ [TELEMETRY_SESSION_HEADER]: 'abc' }), undefined);
+  assert.equal(
+    extractValidatedSessionId({ [TELEMETRY_SESSION_HEADER]: 'user@example.com' }),
+    undefined,
+  );
+  assert.equal(
+    extractValidatedSessionId({ [TELEMETRY_SESSION_HEADER]: 'has spaces here' }),
+    undefined,
+  );
+  assert.equal(
+    extractValidatedSessionId({ [TELEMETRY_SESSION_HEADER]: 'a'.repeat(65) }),
+    undefined,
+  );
+});
+
+test('R673: optOut: true routes generateContent to plain Gemini client with zero PostHog monitoring calls and preserves tab sessionId when opted in', async () => {
+  const observedCalls: Array<GenerateContentParameters & PostHogMonitoringArgs> = [];
+  const plainCalls: GenerateContentParameters[] = [];
+
+  const observability = createAiObservabilityRuntime(
+    { apiKey: 'phc_live_key' },
+    {
+      createPostHogClient: () => ({ shutdown: async () => {} }),
+      createPostHogGeminiClient: () => ({
+        models: {
+          generateContent: async (params) => {
+            observedCalls.push(params);
+            return { text: '{"analysisMarkdown":"observed"}' } as GenerateContentResponse;
+          },
+        },
+      }),
+      createPlainGeminiClient: () => ({
+        models: {
+          generateContent: async (params) => {
+            plainCalls.push(params);
+            return { text: '{"analysisMarkdown":"plain"}' } as GenerateContentResponse;
+          },
+        },
+      }),
+    },
+  );
+
+  const service = new GeminiService({
+    config: loadServerConfig({ GEMINI_API_KEY: 'test-gemini-key' }),
+    observability,
+  });
+
+  // 1. Opted-out call bypasses PostHog wrapper completely
+  const optedOutResult = await service.generateContent(
+    { contents: 'Private tactical prompt' },
+    {
+      reasoningMode: 'fast_lite',
+      trace: {
+        route: '/api/fm27/tactical-chat',
+        traceId: 'req-opt-out-1',
+        sessionId: 'should-not-be-sent',
+        optOut: true,
+      },
+    },
+  );
+  assert.equal(optedOutResult.text, '{"analysisMarkdown":"plain"}');
+  assert.equal(plainCalls.length, 1);
+  assert.equal(observedCalls.length, 0);
+  assert.equal('posthogTraceId' in plainCalls[0], false);
+
+  // 2. Opted-in calls correlate by caller-supplied tab sessionId with privacyMode enforced
+  await service.generateContent(
+    { contents: 'Tab A turn 1' },
+    {
+      reasoningMode: 'fast_lite',
+      trace: {
+        route: '/api/fm27/tactical-chat',
+        traceId: 'req-tab-a-1',
+        sessionId: 'tab-session-alpha',
+        optOut: false,
+      },
+    },
+  );
+  await service.generateContent(
+    { contents: 'Tab B turn 1' },
+    {
+      reasoningMode: 'fast_lite',
+      trace: {
+        route: '/api/fm27/match-debrief',
+        traceId: 'req-tab-b-1',
+        sessionId: 'tab-session-beta',
+        optOut: false,
+      },
+    },
+  );
+
+  assert.equal(plainCalls.length, 1);
+  assert.equal(observedCalls.length, 2);
+  assert.equal(observedCalls[0].posthogDistinctId, DEFAULT_AI_DISTINCT_ID);
+  assert.equal(observedCalls[0].posthogPrivacyMode, true);
+  assert.equal(observedCalls[0].posthogProperties?.$ai_session_id, 'tab-session-alpha');
+  assert.equal(observedCalls[1].posthogProperties?.$ai_session_id, 'tab-session-beta');
+
+  await service.shutdown();
 });
