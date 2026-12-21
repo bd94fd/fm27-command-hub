@@ -14,6 +14,10 @@ import {
   type ComponentTestHarness,
 } from '../../test/domTestHarness';
 import { makeComponentPlayer } from '../../test/componentFixtures';
+import {
+  resetDeveloperDiagnosticsSessionForTests,
+  setDeveloperDiagnosticsEnabled,
+} from '../../utils/developerDiagnostics';
 import { HOVER_CLOSE_DELAY_MS, MetaRatingBadge } from './MetaRatingBadge';
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -220,5 +224,36 @@ describe('MetaRatingBadge hoverable popover (WCAG 2.2 SC 1.4.13)', () => {
       dialog.querySelectorAll('h1, h2, h3, h4, h5, h6'),
     ).map((el) => Number(el.tagName.slice(1)));
     assert.deepEqual(headingLevels, [2, 3, 4, 4, 4]);
+  });
+
+  test('R641: hides QA provenance labels by default and shows them reactively when Developer Diagnostics is toggled on', () => {
+    resetDeveloperDiagnosticsSessionForTests();
+    try {
+      const player = makeComponentPlayer();
+      render(<MetaRatingBadge player={player} />);
+
+      fireEvent.click(screen.getByRole('button', { name: /Meta/i }));
+      const dialog = screen.getByRole('dialog', { name: 'About the Meta rating' });
+
+      assert.doesNotMatch(dialog.textContent ?? '', /Community Benchmark/);
+      assert.doesNotMatch(dialog.textContent ?? '', /Personal Heuristic/);
+      assert.doesNotMatch(dialog.textContent ?? '', /mavarobli\/FMSuperScout/);
+
+      act(() => {
+        setDeveloperDiagnosticsEnabled(true);
+      });
+      assert.match(dialog.textContent ?? '', /Community Benchmark/);
+      assert.match(dialog.textContent ?? '', /Personal Heuristic/);
+      assert.match(dialog.textContent ?? '', /mavarobli\/FMSuperScout/);
+
+      act(() => {
+        setDeveloperDiagnosticsEnabled(false);
+      });
+      assert.doesNotMatch(dialog.textContent ?? '', /Community Benchmark/);
+      assert.doesNotMatch(dialog.textContent ?? '', /Personal Heuristic/);
+      assert.doesNotMatch(dialog.textContent ?? '', /mavarobli\/FMSuperScout/);
+    } finally {
+      resetDeveloperDiagnosticsSessionForTests();
+    }
   });
 });

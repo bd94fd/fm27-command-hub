@@ -5047,4 +5047,48 @@ describe('offlineBriefingEngine', () => {
       true,
     );
   });
+
+  it('R641: set_pieces briefing omits verification tier and build prefixes by default and includes them when developerDiagnosticsEnabled is true', () => {
+    const baseInput = {
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: 'KAA Gent (H)',
+      leagueStandingSub: '3rd',
+      wageSpend: '£8K/wk',
+      balance: '£200K',
+      players: [
+        makePlayer({
+          id: 'sp-1',
+          name: 'Corner Taker',
+          position: 'M (C)',
+          attributes: { corners: 16, crossing: 15, jumpingReach: 11, heading: 10 },
+        }),
+        makePlayer({
+          id: 'sp-2',
+          name: 'Aerial Giant',
+          position: 'D (C)',
+          attributes: { jumpingReach: 17, heading: 16, bravery: 15, strength: 16 },
+        }),
+      ],
+      matches: [],
+      userQuery: 'Who should take our corners and set pieces?',
+    };
+
+    const defaultRes = buildOfflineTacticalBriefing(baseInput);
+    assert.equal(defaultRes.screenDetected, 'Local Briefing — Set Pieces');
+    assert.doesNotMatch(
+      defaultRes.analysisMarkdown,
+      /\*\*(?:Developer Primary|Reproducible Test|Community Benchmark|Personal Heuristic) \(v27\.\d+(?:\.\d+)?\):\*\*/,
+    );
+
+    const diagnosticsRes = buildOfflineTacticalBriefing({
+      ...baseInput,
+      developerDiagnosticsEnabled: true,
+    });
+    assert.equal(diagnosticsRes.screenDetected, 'Local Briefing — Set Pieces');
+    assert.match(
+      diagnosticsRes.analysisMarkdown,
+      /\*\*(?:Developer Primary|Reproducible Test|Community Benchmark|Personal Heuristic) \(v27\.\d+(?:\.\d+)?\):\*\*/,
+    );
+  });
 });

@@ -20,6 +20,8 @@ export interface RankableItem {
   category: string;
   /** Optional status or domain keywords (e.g. trial, expiring, surplus, injured, suspended, free). */
   keywords?: readonly string[];
+  /** When true, omit this item from the default list shown before a query is typed. */
+  hiddenWhenEmpty?: boolean;
 }
 
 export interface RankOptions {
@@ -165,7 +167,7 @@ export function rankPaletteItems<T extends RankableItem>(
 ): T[] {
   const { emptyLimit, totalLimit, perCategoryLimit } = { ...DEFAULTS, ...options };
   const q = normalise(query);
-  if (!q) return items.slice(0, emptyLimit);
+  if (!q) return items.filter((item) => !item.hiddenWhenEmpty).slice(0, emptyLimit);
 
   const scored = items
     .map((item) => ({ item, score: scorePaletteItem(item, q) }))

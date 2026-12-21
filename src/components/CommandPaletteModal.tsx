@@ -50,6 +50,7 @@ export interface CommandPaletteItem {
   subtitle: string;
   badge?: string;
   keywords?: readonly string[];
+  hiddenWhenEmpty?: boolean;
   onSelect: () => void;
 }
 
@@ -141,21 +142,41 @@ export function buildCommandPaletteNavItems({
         onClose();
       },
     },
-    ...(staffCount > 0
-      ? [
-          {
-            id: 'nav-staff',
-            category: 'Navigation' as const,
-            title: `Staff Directory (${staffCount})`,
-            subtitle: '8-department coaching, medical, and recruitment efficiency audit',
-            badge: 'Tab',
-            onSelect: () => {
-              onSelectTab('staff');
-              onClose();
-            },
-          },
-        ]
-      : []),
+    {
+      id: 'nav-staff',
+      category: 'Navigation',
+      title: staffCount > 0 ? `Staff Directory (${staffCount})` : 'Staff Directory',
+      subtitle: '8-department coaching, medical, and recruitment efficiency audit',
+      badge: 'Tab',
+      onSelect: () => {
+        onSelectTab('staff');
+        onClose();
+      },
+    },
+    {
+      id: 'nav-league',
+      category: 'Navigation',
+      title: 'League Report',
+      subtitle: 'Hub · Division standings, points gap, and recent league form',
+      badge: 'Hub',
+      keywords: ['league', 'table', 'standings', 'division', 'report'],
+      onSelect: () => {
+        onSelectTab('sync', 'league');
+        onClose();
+      },
+    },
+    {
+      id: 'nav-matchday-companion',
+      category: 'Navigation',
+      title: 'Matchday Companion',
+      subtitle: 'Tactics · Live touchline tweaks, opposition alerts, and match prep',
+      badge: 'Tactics',
+      keywords: ['matchday', 'companion', 'prep', 'touchline', 'opposition', 'live'],
+      onSelect: () => {
+        onSelectTab('tactics', 'prep');
+        onClose();
+      },
+    },
     {
       id: 'nav-setpieces',
       category: 'Navigation',
@@ -214,24 +235,38 @@ export function buildCommandPaletteNavItems({
       },
     },
     {
-      id: 'nav-contracts',
+      id: 'nav-contracts-loans',
       category: 'Navigation',
-      title: 'Contract Expiry & Renewals',
-      subtitle: 'Transfers · Expiring deals, renewal priorities, and wage savings',
+      title: 'Contracts & Loan Decisions',
+      subtitle: 'Transfers · Expiring deals, renewal priorities, and loan strategy',
       badge: 'Transfers',
+      keywords: ['contracts', 'renewals', 'expiring', 'wages', 'loans', 'loan', 'decisions'],
       onSelect: () => {
         onSelectTab({ tab: 'recruitment', panel: 'decisions' });
         onClose();
       },
     },
     {
-      id: 'nav-loans',
+      id: 'nav-shortlist',
       category: 'Navigation',
-      title: 'Loan Strategy & Positional Depth',
-      subtitle: 'Transfers · Incoming loans, U21 development loans, and squad depth gaps',
+      title: 'Shortlist',
+      subtitle: 'Transfers · Scouted targets, agent quotes, and Club DNA shortlist',
       badge: 'Transfers',
+      keywords: ['shortlist', 'targets', 'scouting', 'transfers', 'signings'],
       onSelect: () => {
-        onSelectTab({ tab: 'recruitment', panel: 'decisions' });
+        onSelectTab({ tab: 'recruitment', panel: 'shortlist' });
+        onClose();
+      },
+    },
+    {
+      id: 'nav-squad-depth-audit',
+      category: 'Navigation',
+      title: 'Squad Depth Audit',
+      subtitle: 'Transfers · Positional cover, 3-tier depth gaps, and succession plan',
+      badge: 'Transfers',
+      keywords: ['depth', 'audit', 'gaps', 'cover', 'succession', 'squad depth'],
+      onSelect: () => {
+        onSelectTab({ tab: 'recruitment', panel: 'audit' });
         onClose();
       },
     },
@@ -334,6 +369,7 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
                 : 'Show save verification, coverage, and binary calibration lab.',
               badge: 'Developer',
               keywords: ['dev', 'debug', 'diagnostics', 'calibration', 'quality', 'proof'],
+              hiddenWhenEmpty: !developerDiagnosticsEnabled,
               onSelect: () => {
                 onToggleDeveloperDiagnostics();
                 onClose();

@@ -645,13 +645,13 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                         >
                           <div className="flex flex-wrap items-center justify-between gap-1.5">
                             <div className="text-xs font-bold text-white">{item.title}</div>
-                            {item.verificationTier && itemTier && (
+                            {developerDiagnosticsEnabled && item.verificationTier && itemTier && (
                               <StatusBadge tone={getVerificationTierTone(item.verificationTier)}>
                                 {itemTier.label}
                               </StatusBadge>
                             )}
                           </div>
-                          {item.patchNote && (
+                          {developerDiagnosticsEnabled && item.patchNote && (
                             <p className="type-meta text-slate-400 leading-snug">
                               {item.patchNote}
                             </p>
@@ -734,14 +734,18 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                             <StatusBadge tone="positive" className="uppercase tracking-wider">
                               {entry.category}
                             </StatusBadge>
-                            <StatusBadge tone={getVerificationTierTone(entry.verificationTier)}>
-                              {tierInfo.label}
-                            </StatusBadge>
+                            {developerDiagnosticsEnabled && (
+                              <StatusBadge tone={getVerificationTierTone(entry.verificationTier)}>
+                                {tierInfo.label}
+                              </StatusBadge>
+                            )}
                           </div>
-                          <span className="type-meta font-mono text-slate-400">
-                            {entry.patchVerified} · v{entry.introducedInBuild}–
-                            {entry.lastVerifiedBuild} · Verified {entry.verifiedDate}
-                          </span>
+                          {developerDiagnosticsEnabled && (
+                            <span className="type-meta font-mono text-slate-400">
+                              {entry.patchVerified} · v{entry.introducedInBuild}–
+                              {entry.lastVerifiedBuild} · Verified {entry.verifiedDate}
+                            </span>
+                          )}
                         </div>
                         {isDeprecatedForBuild && (
                           <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200 flex items-start gap-2">
@@ -984,16 +988,18 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                         </StatusBadge>
                       </div>
 
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span
-                          className={`rounded-md border px-2 py-0.5 type-meta font-semibold ${tierInfo.badgeClass}`}
-                        >
-                          {tierInfo.label}
-                        </span>
-                        <span className="type-meta font-mono text-slate-400">
-                          Verified v{role.lastVerifiedBuild} · {role.patchVerified}
-                        </span>
-                      </div>
+                      {developerDiagnosticsEnabled && (
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span
+                            className={`rounded-md border px-2 py-0.5 type-meta font-semibold ${tierInfo.badgeClass}`}
+                          >
+                            {tierInfo.label}
+                          </span>
+                          <span className="type-meta font-mono text-slate-400">
+                            Verified v{role.lastVerifiedBuild} · {role.patchVerified}
+                          </span>
+                        </div>
+                      )}
 
                       <div className="space-y-1 type-meta">
                         <div className="flex flex-wrap gap-1 items-center">

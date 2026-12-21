@@ -46,15 +46,29 @@ export function resolveInitialSection(
   tab: ActiveTab;
   hubPanel: HubPanel;
   tacticsSubTab: TacticsPanel;
+  recruitmentPanel: RecruitmentPanel;
+  squadPanel: SquadPanel;
+  explicitRecruitmentPanel: RecruitmentPanel | null;
+  explicitSquadPanel: SquadPanel | null;
 } {
   const nav = parseNavigationParams(search);
   const launchTab = parsePwaLaunchParams(search).initialTab as ActiveTab | null;
   const panel = nav.panel;
   const rawHubPanel = (panel && isValidPanel('sync', panel) ? panel : 'analyst') as HubPanel;
+  const explicitRecruitmentPanel =
+    nav.tab === 'recruitment' && panel && isValidPanel('recruitment', panel)
+      ? (panel as RecruitmentPanel)
+      : null;
+  const explicitSquadPanel =
+    nav.tab === 'squad' && panel && isValidPanel('squad', panel) ? (panel as SquadPanel) : null;
   return {
     tab: (nav.tab as ActiveTab | null) ?? launchTab ?? 'sync',
     hubPanel: resolveHubPanelForDiagnostics(rawHubPanel, developerDiagnosticsEnabled),
     tacticsSubTab: (panel && isValidPanel('tactics', panel) ? panel : 'pitch') as TacticsPanel,
+    recruitmentPanel: explicitRecruitmentPanel ?? 'decisions',
+    squadPanel: explicitSquadPanel ?? 'table',
+    explicitRecruitmentPanel,
+    explicitSquadPanel,
   };
 }
 
@@ -63,21 +77,32 @@ export function resolveTabTarget(
   tab: ActiveTab,
   hubPanel: HubPanel,
   tacticsPanel?: TacticsPanel,
+  recruitmentPanel?: RecruitmentPanel,
+  squadPanel?: SquadPanel,
 ): NavSection {
   if (tab === 'setpieces') return { tab: 'tactics', panel: 'setpieces' };
-  if (tab === 'tactics') {
-    const resolvedPanel: TacticsPanel =
-      tacticsPanel && isValidPanel('tactics', tacticsPanel) ? tacticsPanel : 'pitch';
-    return { tab: 'tactics', panel: resolvedPanel };
-  }
-  if (tab === 'sync') return { tab: 'sync', panel: hubPanel };
-  return { tab, panel: defaultPanelForTab(tab) };
+  const panel =
+    tab === 'sync'
+      ? hubPanel
+      : tab === 'tactics'
+        ? tacticsPanel
+        : tab === 'recruitment'
+          ? recruitmentPanel
+          : tab === 'squad'
+            ? squadPanel
+            : null;
+  return {
+    tab,
+    panel: panel && isValidPanel(tab, panel) ? panel : defaultPanelForTab(tab),
+  };
 }
 
 export interface AppNavigation {
   activeTab: ActiveTab;
   hubPanel: HubPanel;
   tacticsSubTab: TacticsPanel;
+  recruitmentSubTab: RecruitmentPanel;
+  squadSubTab: SquadPanel;
   recruitmentPanelRequest: { view: RecruitmentPanel; requestId: number } | null;
   squadPanelRequest: { view: SquadPanel; requestId: number } | null;
   mobileHomeOpen: boolean;
@@ -89,6 +114,8 @@ export interface AppNavigation {
   selectTab: SelectTabHandler;
   changeHubPanel: (panel: HubPanel) => void;
   changeTacticsSubTab: (panel: TacticsPanel) => void;
+  changeRecruitmentSubTab: (panel: RecruitmentPanel) => void;
+  changeSquadSubTab: (panel: SquadPanel) => void;
   openRecentView: (href: string) => void;
   scrollToTop: () => void;
 }
@@ -111,11 +138,25 @@ export function useAppNavigation(
   const [activeTab, setActiveTab] = useState<ActiveTab>(initial.tab);
   const [hubPanel, setHubPanelState] = useState<HubPanel>(initial.hubPanel);
   const [tacticsSubTab, setTacticsSubTabState] = useState<TacticsPanel>(initial.tacticsSubTab);
+  const [recruitmentSubTab, setRecruitmentSubTabState] = useState<RecruitmentPanel>(
+    initial.recruitmentPanel,
+  );
+  const [squadSubTab, setSquadSubTabState] = useState<SquadPanel>(initial.squadPanel);
+  const recruitmentSubTabRef = useRef<RecruitmentPanel>(initial.recruitmentPanel);
+  recruitmentSubTabRef.current = recruitmentSubTab;
+  const squadSubTabRef = useRef<SquadPanel>(initial.squadPanel);
+  squadSubTabRef.current = squadSubTab;
   const [subPanelRequest, setSubPanelRequest] = useState<
     | { tab: 'recruitment'; view: RecruitmentPanel; requestId: number }
     | { tab: 'squad'; view: SquadPanel; requestId: number }
     | null
-  >(null);
+  >(() =>
+    initial.explicitRecruitmentPanel
+      ? { tab: 'recruitment', view: initial.explicitRecruitmentPanel, requestId: 1 }
+      : initial.explicitSquadPanel
+        ? { tab: 'squad', view: initial.explicitSquadPanel, requestId: 1 }
+        : null,
+  );
   const recruitmentPanelRequest =
     subPanelRequest?.tab === 'recruitment'
       ? { view: subPanelRequest.view, requestId: subPanelRequest.requestId }
@@ -148,10 +189,14 @@ export function useAppNavigation(
           ? hubPanel
           : activeTab === 'tactics'
             ? tacticsSubTab
-            : defaultPanelForTab(activeTab),
+            : activeTab === 'recruitment'
+              ? recruitmentSubTab
+              : activeTab === 'squad'
+                ? squadSubTab
+                : defaultPanelForTab(activeTab),
       mobileHome: mobileHomeOpen,
     }),
-    [activeTab, hubPanel, mobileHomeOpen, tacticsSubTab],
+    [activeTab, hubPanel, mobileHomeOpen, recruitmentSubTab, squadSubTab, tacticsSubTab],
   );
 
   useEffect(() => {
@@ -167,6 +212,27 @@ export function useAppNavigation(
     });
   }, [navSection.tab, navSection.panel]);
 
+  const syncSubPanel = useCallback((tab: 'recruitment' | 'squad', panel: string | null) => {
+    const view = panel && isValidPanel(tab, panel) ? panel : defaultPanelForTab(tab)!;
+    if (tab === 'recruitment') {
+      recruitmentSubTabRef.current = view as RecruitmentPanel;
+      setRecruitmentSubTabState(view as RecruitmentPanel);
+    } else {
+      squadSubTabRef.current = view as SquadPanel;
+      setSquadSubTabState(view as SquadPanel);
+    }
+    setSubPanelRequest(
+      (prev) =>
+        ({
+          tab,
+          view,
+          requestId: (prev?.requestId ?? 0) + 1,
+        }) as
+          | { tab: 'recruitment'; view: RecruitmentPanel; requestId: number }
+          | { tab: 'squad'; view: SquadPanel; requestId: number },
+    );
+  }, []);
+
   const applySection = useCallback(
     (tab: ActiveTab, panel: string | null, mobileHome?: boolean) => {
       setActiveTab(tab);
@@ -175,10 +241,11 @@ export function useAppNavigation(
           resolveHubPanelForDiagnostics(panel as HubPanel, developerDiagnosticsEnabled),
         );
       if (tab === 'tactics' && panel) setTacticsSubTabState(panel as TacticsPanel);
+      if (tab === 'recruitment' || tab === 'squad') syncSubPanel(tab, panel);
       if (typeof mobileHome === 'boolean') setMobileHomeOpen(mobileHome);
       scrollToTop();
     },
-    [developerDiagnosticsEnabled, scrollToTop],
+    [developerDiagnosticsEnabled, scrollToTop, syncSubPanel],
   );
 
   const { pushSection, replaceSection } = useSectionHistory(navSection, (next) =>
@@ -216,24 +283,16 @@ export function useAppNavigation(
           ? overrideTacticsPanel
           : 'pitch';
       if ((descriptor.tab === 'recruitment' || descriptor.tab === 'squad') && descriptor.panel) {
-        const nextTab = descriptor.tab;
-        const nextView = descriptor.panel;
-        setSubPanelRequest((prev) =>
-          nextTab === 'recruitment'
-            ? {
-                tab: 'recruitment',
-                view: nextView as RecruitmentPanel,
-                requestId: (prev?.requestId ?? 0) + 1,
-              }
-            : {
-                tab: 'squad',
-                view: nextView as SquadPanel,
-                requestId: (prev?.requestId ?? 0) + 1,
-              },
-        );
+        syncSubPanel(descriptor.tab, descriptor.panel);
       }
       const target: NavSection = {
-        ...resolveTabTarget(tab, nextHubPanel, nextTacticsPanel),
+        ...resolveTabTarget(
+          tab,
+          nextHubPanel,
+          nextTacticsPanel,
+          recruitmentSubTabRef.current,
+          squadSubTabRef.current,
+        ),
         mobileHome: false,
       };
       if (tab === 'setpieces') {
@@ -252,7 +311,7 @@ export function useAppNavigation(
       setActiveTab(target.tab as ActiveTab);
       scrollToTop();
     },
-    [developerDiagnosticsEnabled, hubPanel, pushSection, replaceSection, scrollToTop],
+    [developerDiagnosticsEnabled, hubPanel, pushSection, replaceSection, scrollToTop, syncSubPanel],
   );
 
   const openMobileHome = useCallback(() => {
@@ -274,20 +333,14 @@ export function useAppNavigation(
         nextTab === 'sync' && panel
           ? resolveHubPanelForDiagnostics(panel as HubPanel, developerDiagnosticsEnabled)
           : panel;
-      setMobileHomeOpen(false);
-      setActiveTab(nextTab);
-      if (nextTab === 'sync' && resolvedPanel) setHubPanelState(resolvedPanel as HubPanel);
-      if (nextTab === 'tactics' && resolvedPanel) {
-        setTacticsSubTabState(resolvedPanel as TacticsPanel);
-      }
+      applySection(nextTab, resolvedPanel, false);
       pushSection({
         tab: nextTab,
         panel: resolvedPanel ?? defaultPanelForTab(nextTab),
         mobileHome: false,
       });
-      scrollToTop();
     },
-    [developerDiagnosticsEnabled, pushSection, scrollToTop],
+    [applySection, developerDiagnosticsEnabled, pushSection],
   );
 
   const changeHubPanel = useCallback(
@@ -309,10 +362,34 @@ export function useAppNavigation(
     [pushSection],
   );
 
+  const changeRecruitmentSubTab = useCallback(
+    (panel: RecruitmentPanel) => {
+      if (!isValidPanel('recruitment', panel) || recruitmentSubTabRef.current === panel) return;
+      recruitmentSubTabRef.current = panel;
+      setMobileHomeOpen(false);
+      setRecruitmentSubTabState(panel);
+      pushSection({ tab: 'recruitment', panel, mobileHome: false });
+    },
+    [pushSection],
+  );
+
+  const changeSquadSubTab = useCallback(
+    (panel: SquadPanel) => {
+      if (!isValidPanel('squad', panel) || squadSubTabRef.current === panel) return;
+      squadSubTabRef.current = panel;
+      setMobileHomeOpen(false);
+      setSquadSubTabState(panel);
+      pushSection({ tab: 'squad', panel, mobileHome: false });
+    },
+    [pushSection],
+  );
+
   return {
     activeTab,
     hubPanel,
     tacticsSubTab,
+    recruitmentSubTab,
+    squadSubTab,
     recruitmentPanelRequest,
     squadPanelRequest,
     mobileHomeOpen,
@@ -324,6 +401,8 @@ export function useAppNavigation(
     selectTab,
     changeHubPanel,
     changeTacticsSubTab,
+    changeRecruitmentSubTab,
+    changeSquadSubTab,
     openRecentView,
     scrollToTop,
   };

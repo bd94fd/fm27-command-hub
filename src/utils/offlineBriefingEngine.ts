@@ -122,6 +122,8 @@ export interface OfflineBriefingInput {
   priorTurnsForHistory?: readonly ChatTurnPayload[];
   /** Optional session-scoped storage adapter (e.g. Demo Mode memory storage). */
   storage?: StorageLike | null;
+  /** When true, include KB verification tier labels and build numbers in set-piece tips. */
+  developerDiagnosticsEnabled?: boolean;
 }
 
 export interface OfflineBriefingResponse {
@@ -1806,7 +1808,9 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
       if (kbSetPieces) {
         for (const fact of extractSafePlaybookFacts(kbSetPieces).slice(0, 2)) {
           lines.push(
-            `- **${VERIFICATION_TIER_META[kbSetPieces.verificationTier].label} (v${kbSetPieces.lastVerifiedBuild}):** ${fact}`,
+            input.developerDiagnosticsEnabled
+              ? `- **${VERIFICATION_TIER_META[kbSetPieces.verificationTier].label} (v${kbSetPieces.lastVerifiedBuild}):** ${fact}`
+              : `- ${fact}`,
           );
         }
       }

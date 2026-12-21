@@ -8,24 +8,60 @@ test('resolveInitialSection reads ?tab= and ?panel= before the first render', ()
     tab: 'sync',
     hubPanel: 'analyst',
     tacticsSubTab: 'pitch',
+    recruitmentPanel: 'decisions',
+    squadPanel: 'table',
+    explicitRecruitmentPanel: null,
+    explicitSquadPanel: null,
   });
 
   assert.deepEqual(resolveInitialSection('?tab=squad'), {
     tab: 'squad',
     hubPanel: 'analyst',
     tacticsSubTab: 'pitch',
+    recruitmentPanel: 'decisions',
+    squadPanel: 'table',
+    explicitRecruitmentPanel: null,
+    explicitSquadPanel: null,
   });
 
   assert.deepEqual(resolveInitialSection('?tab=sync&panel=finances'), {
     tab: 'sync',
     hubPanel: 'finances',
     tacticsSubTab: 'pitch',
+    recruitmentPanel: 'decisions',
+    squadPanel: 'table',
+    explicitRecruitmentPanel: null,
+    explicitSquadPanel: null,
   });
 
   assert.deepEqual(resolveInitialSection('?tab=tactics&panel=setpieces'), {
     tab: 'tactics',
     hubPanel: 'analyst',
     tacticsSubTab: 'setpieces',
+    recruitmentPanel: 'decisions',
+    squadPanel: 'table',
+    explicitRecruitmentPanel: null,
+    explicitSquadPanel: null,
+  });
+
+  assert.deepEqual(resolveInitialSection('?tab=recruitment&panel=shortlist'), {
+    tab: 'recruitment',
+    hubPanel: 'analyst',
+    tacticsSubTab: 'pitch',
+    recruitmentPanel: 'shortlist',
+    squadPanel: 'table',
+    explicitRecruitmentPanel: 'shortlist',
+    explicitSquadPanel: null,
+  });
+
+  assert.deepEqual(resolveInitialSection('?tab=squad&panel=training'), {
+    tab: 'squad',
+    hubPanel: 'analyst',
+    tacticsSubTab: 'pitch',
+    recruitmentPanel: 'decisions',
+    squadPanel: 'training',
+    explicitRecruitmentPanel: null,
+    explicitSquadPanel: 'training',
   });
 });
 
@@ -34,12 +70,20 @@ test('resolveInitialSection keeps old setpieces links and PWA shortcuts working'
     tab: 'tactics',
     hubPanel: 'analyst',
     tacticsSubTab: 'setpieces',
+    recruitmentPanel: 'decisions',
+    squadPanel: 'table',
+    explicitRecruitmentPanel: null,
+    explicitSquadPanel: null,
   });
 
   assert.deepEqual(resolveInitialSection('?action=sync'), {
     tab: 'sync',
     hubPanel: 'analyst',
     tacticsSubTab: 'pitch',
+    recruitmentPanel: 'decisions',
+    squadPanel: 'table',
+    explicitRecruitmentPanel: null,
+    explicitSquadPanel: null,
   });
 
   assert.equal(resolveInitialSection('?tab=nowhere').tab, 'sync');
@@ -74,7 +118,15 @@ test('resolveTabTarget maps a tab to the section the address bar should show', (
     panel: 'pitch',
   });
   assert.deepEqual(resolveTabTarget('sync', 'journey'), { tab: 'sync', panel: 'journey' });
-  assert.deepEqual(resolveTabTarget('squad', 'journey'), { tab: 'squad', panel: null });
+  assert.deepEqual(resolveTabTarget('squad', 'journey'), { tab: 'squad', panel: 'table' });
+  assert.deepEqual(resolveTabTarget('squad', 'journey', 'pitch', 'decisions', 'training'), {
+    tab: 'squad',
+    panel: 'training',
+  });
+  assert.deepEqual(resolveTabTarget('recruitment', 'journey', 'pitch', 'shortlist'), {
+    tab: 'recruitment',
+    panel: 'shortlist',
+  });
   assert.deepEqual(resolveTabTarget('staff', 'journey'), { tab: 'staff', panel: null });
 });
 
@@ -205,4 +257,59 @@ test('runtime: useAppNavigation redirects quality panel to analyst when develope
     result.current.openRecentView('?tab=sync&panel=quality');
   });
   assert.equal(result.current.hubPanel, 'analyst');
+});
+
+test('R641: useAppNavigation persists recruitment and squad sub-panels across URL, Recent Views, and popstate', (t) => {
+  const env = createDomTestEnv({ url: 'https://fm27.test/?tab=recruitment&panel=shortlist' });
+  t.after(env.cleanup);
+  env.window.scrollTo = () => {};
+
+  const { result, unmount, act } = renderHook(() => useAppNavigation(() => false, false), { env });
+  t.after(unmount);
+
+  assert.equal(result.current.activeTab, 'recruitment');
+  assert.equal(result.current.recruitmentSubTab, 'shortlist');
+  assert.equal(result.current.recruitmentPanelRequest?.view, 'shortlist');
+  assert.equal(result.current.navSection.panel, 'shortlist');
+  assert.equal(result.current.recentViews[0]?.href, '?tab=recruitment&panel=shortlist');
+  assert.equal(result.current.recentViews[0]?.label, 'Transfers · Shortlist');
+
+  act(() => {
+    result.current.changeRecruitmentSubTab('audit');
+  });
+  assert.equal(result.current.recruitmentSubTab, 'audit');
+  assert.equal(env.window.location.search, '?tab=recruitment&panel=audit');
+  assert.equal(result.current.recentViews[0]?.label, 'Transfers · Depth Audit');
+
+  act(() => {
+    result.current.selectTab({ tab: 'squad', panel: 'training' });
+  });
+  assert.equal(result.current.activeTab, 'squad');
+  assert.equal(result.current.squadSubTab, 'training');
+  assert.equal(env.window.location.search, '?tab=squad&panel=training');
+  assert.equal(result.current.recentViews[0]?.label, 'Squad · Training');
+
+  act(() => {
+    result.current.changeSquadSubTab('progression');
+  });
+  assert.equal(result.current.squadSubTab, 'progression');
+  assert.equal(env.window.location.search, '?tab=squad&panel=progression');
+
+  act(() => {
+    result.current.openRecentView('?tab=recruitment&panel=shortlist');
+  });
+  assert.equal(result.current.activeTab, 'recruitment');
+  assert.equal(result.current.recruitmentSubTab, 'shortlist');
+  assert.equal(result.current.recruitmentPanelRequest?.view, 'shortlist');
+
+  act(() => {
+    env.window.dispatchEvent(
+      new env.window.PopStateEvent('popstate', {
+        state: { __fm27Tab: 'squad', __fm27Panel: 'training', __fm27MobileHome: false },
+      }),
+    );
+  });
+  assert.equal(result.current.activeTab, 'squad');
+  assert.equal(result.current.squadSubTab, 'training');
+  assert.equal(result.current.squadPanelRequest?.view, 'training');
 });

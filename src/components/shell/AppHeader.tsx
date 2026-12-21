@@ -635,34 +635,6 @@ export function AppHeader({
                       </button>
                     )}
 
-                    {onResetHubAccessToken && (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setOverflowOpen(false);
-                          onResetHubAccessToken();
-                        }}
-                        title="Clear the saved Hub access token on this device"
-                        className="w-full flex items-center gap-2 px-3 py-2 min-h-[36px] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors text-left cursor-pointer"
-                      >
-                        <svg
-                          aria-hidden="true"
-                          className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth="2"
-                          viewBox="0 0 24 24"
-                        >
-                          <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
-                          <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                        </svg>
-                        <span>Reset Access Token</span>
-                      </button>
-                    )}
-
                     {!isDemoMode && (
                       <>
                         <div

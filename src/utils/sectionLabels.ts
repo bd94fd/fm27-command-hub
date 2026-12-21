@@ -56,6 +56,14 @@ export const PANEL_LABELS: Record<string, string> = {
   prep: 'Match Prep',
   setpieces: 'Set Pieces',
   playbook: CANONICAL_LABELS.knowledgeBase,
+  decisions: 'Contracts & Loans',
+  shortlist: 'Shortlist',
+  audit: 'Depth Audit',
+  table: 'Squad List',
+  analytics: 'Analytics',
+  compare: 'Compare',
+  training: 'Training',
+  progression: 'Progression',
 };
 
 /** `Tactics · Match Prep`, or just the tab name for a default panel. */

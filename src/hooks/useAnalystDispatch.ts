@@ -25,6 +25,7 @@ import type {
 } from '../types/fmSave';
 import type { HydratedSaveState } from '../utils/fmSaveHydrator';
 import type { StorageLike } from '../utils/browserStorage';
+import { isDeveloperDiagnosticsEnabled } from '../utils/developerDiagnostics';
 import { mergeAnalystCitations } from '../utils/analystCitations';
 import type { PreFlightPayloadValidationResult } from '../utils/analystPayload';
 import type { AnalystChatResponse } from '../utils/analystResponse';
@@ -466,6 +467,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         attachedImageCount: imagesToSend.length,
         priorTurnsForHistory,
         storage: sessionStorage,
+        developerDiagnosticsEnabled: isDeveloperDiagnosticsEnabled(),
       });
       const candidateOfflineId = `assistant-offline-${nextUniqueTurnTimestamp()}`;
       const offlineTurnId =

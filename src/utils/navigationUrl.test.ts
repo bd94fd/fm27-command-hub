@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {
   HUB_PANEL_TO_VIEW,
   HUB_PANELS,
+  RECRUITMENT_PANELS,
+  SQUAD_PANELS,
   TACTICS_PANELS,
   VIEW_TO_HUB_PANEL,
   buildSectionHistoryState,
@@ -78,12 +80,34 @@ test('buildSectionUrl refuses a panel that belongs to another tab', () => {
 test('panels and defaults describe what each tab can show', () => {
   assert.deepEqual(panelsForTab('sync'), HUB_PANELS);
   assert.deepEqual(panelsForTab('tactics'), TACTICS_PANELS);
-  assert.deepEqual(panelsForTab('squad'), []);
+  assert.deepEqual(panelsForTab('recruitment'), RECRUITMENT_PANELS);
+  assert.deepEqual(panelsForTab('squad'), SQUAD_PANELS);
+  assert.deepEqual(panelsForTab('matches'), []);
   assert.equal(defaultPanelForTab('sync'), 'analyst');
   assert.equal(defaultPanelForTab('tactics'), 'pitch');
+  assert.equal(defaultPanelForTab('recruitment'), 'decisions');
+  assert.equal(defaultPanelForTab('squad'), 'table');
   assert.equal(defaultPanelForTab('matches'), null);
   assert.equal(isValidPanel('tactics', 'setpieces'), true);
+  assert.equal(isValidPanel('recruitment', 'shortlist'), true);
+  assert.equal(isValidPanel('squad', 'training'), true);
   assert.equal(isValidPanel('sync', 'setpieces'), false);
+  assert.deepEqual(parseNavigationParams('?tab=recruitment&panel=shortlist'), {
+    tab: 'recruitment',
+    panel: 'shortlist',
+  });
+  assert.deepEqual(parseNavigationParams('?tab=squad&panel=training'), {
+    tab: 'squad',
+    panel: 'training',
+  });
+  assert.equal(
+    buildSectionUrl('https://example.test/', 'recruitment', 'audit'),
+    '/?tab=recruitment&panel=audit',
+  );
+  assert.equal(
+    buildSectionUrl('https://example.test/', 'squad', 'progression'),
+    '/?tab=squad&panel=progression',
+  );
 });
 
 test('the Hub panel ids used in URLs map to the ones the Hub renders', () => {

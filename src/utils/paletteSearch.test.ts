@@ -86,3 +86,39 @@ test('the palette keeps recent shortcuts out of typed results', () => {
   assert.match(src, /onOpenRecentView\?\.\(view\.href\)/);
   assert.match(src, /recentViews\?: RecentView\[\]/);
 });
+
+test('R641: hiddenWhenEmpty items are omitted on empty queries and returned when searched', () => {
+  const items = [
+    item('Squad Analytics', 'Navigation'),
+    {
+      title: 'Developer diagnostics: Off',
+      category: 'Settings',
+      subtitle: 'Show save verification, coverage, and binary calibration lab.',
+      keywords: ['dev', 'debug', 'diagnostics', 'calibration'],
+      hiddenWhenEmpty: true,
+    },
+    {
+      title: 'Usage signals: On',
+      category: 'Settings',
+      hiddenWhenEmpty: false,
+    },
+  ];
+
+  const emptyResults = rankPaletteItems(items, '');
+  assert.deepEqual(
+    emptyResults.map((entry) => entry.title),
+    ['Squad Analytics', 'Usage signals: On'],
+  );
+
+  const diagnosticsResults = rankPaletteItems(items, 'diagnostics');
+  assert.deepEqual(
+    diagnosticsResults.map((entry) => entry.title),
+    ['Developer diagnostics: Off'],
+  );
+
+  const calibrationResults = rankPaletteItems(items, 'calibration');
+  assert.deepEqual(
+    calibrationResults.map((entry) => entry.title),
+    ['Developer diagnostics: Off'],
+  );
+});
