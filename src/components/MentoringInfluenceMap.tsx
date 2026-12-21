@@ -399,11 +399,34 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
                         setInspectedPlayerId(pt.playerId);
                       }
                     }}
-                    className="cursor-pointer outline-none"
+                    className="cursor-pointer group focus-visible:opacity-100"
                     opacity={isDimmed ? 0.22 : 1}
                   >
                     {/* Invisible 18px radius touch/click target for comfortable selection */}
                     <circle cx={cx} cy={cy} r={18} fill="transparent" />
+                    {/* Dedicated two-color circular focus-visible ring (WCAG 2.4.7 / C40 / G195) */}
+                    <g
+                      data-focus-ring="true"
+                      aria-hidden="true"
+                      className="pointer-events-none opacity-0 group-focus-visible:opacity-100"
+                    >
+                      <circle
+                        cx={cx}
+                        cy={cy}
+                        r={radius + 7}
+                        fill="none"
+                        strokeWidth={4}
+                        className="stroke-white dark:stroke-slate-900"
+                      />
+                      <circle
+                        cx={cx}
+                        cy={cy}
+                        r={radius + 7}
+                        fill="none"
+                        strokeWidth={2}
+                        className="stroke-emerald-600 dark:stroke-emerald-400"
+                      />
+                    </g>
                     {isInspected && (
                       <circle
                         cx={cx}

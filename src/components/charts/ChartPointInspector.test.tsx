@@ -19,7 +19,9 @@ import {
   type ComponentTestHarness,
 } from '../../test/domTestHarness';
 import type { PlayerRecord } from '../../types/fm27';
+import type { RecruitmentTarget } from '../../types/fmSave';
 import type { PercentilePizzaSlice } from '../../utils/cardIntelligenceEngine';
+import { CurrencyProvider } from '../../context/CurrencyContext';
 import {
   buildMultiPlayerComparison,
   type MultiPlayerComparisonDataset,
@@ -33,6 +35,7 @@ import {
   PlayerProgressionSparkline,
   RolePercentilePizzaChart,
 } from './PlayerRadarAndPizzaCharts';
+import { InteractiveScatterExplorer } from './SquadScatterAndPlannerCharts';
 
 function makePlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
   return {
@@ -516,6 +519,144 @@ describe('ChartPointInspector & accessible SVG charts (R317)', () => {
     fireEvent.click(axisGroups[0]);
     assert.equal(buttons[0].getAttribute('aria-pressed'), 'true');
     assert.match(liveRegion.textContent ?? '', /Pace.*Triest: 16.*Ackx: 13/);
+
+    await assertAxeClean(container);
+  });
+
+  test('InteractiveScatterExplorer supports keyboard stepping across squad players and shortlist targets, live readout, Open Profile, and passes axe-core', async () => {
+    const p1 = makePlayer({
+      id: 'p-1',
+      name: 'Joran Triest',
+      position: 'STC',
+      age: 22,
+      wagePw: 1200,
+      rating: 7.45,
+      ability: 3.5,
+      status: 'Starter',
+    });
+    const p2 = makePlayer({
+      id: 'p-2',
+      name: 'Wolf Ackx',
+      position: 'MC',
+      age: 27,
+      wagePw: 2400,
+      rating: 7.12,
+      ability: 3.0,
+      status: 'Rotation',
+    });
+    const target: RecruitmentTarget = {
+      uid: 9001,
+      name: 'Luka Target',
+      primaryPosition: 'STC',
+      age: 20,
+      nationality: 'Belgium',
+      isFreeAgent: false,
+      contractExpiryMonths: 24,
+      demandedWageEur: 900,
+      currentClub: 'KRC Genk',
+      currentWagePw: 900,
+      transferValue: 500_000,
+      personality: 'Model Citizen',
+      attributes: { pace: 15, stamina: 15 },
+    };
+
+    const selectedPlayers: PlayerRecord[] = [];
+    const { container } = render(
+      <CurrencyProvider currencySymbol="£">
+        <InteractiveScatterExplorer
+          players={[p1, p2]}
+          recruitmentTargets={[target]}
+          onSelectPlayer={(player) => selectedPlayers.push(player)}
+          scatterState={{
+            xAxisId: 'age',
+            yAxisId: 'wagePw',
+            posGroup: 'ALL',
+            showTargetOverlay: true,
+            benchmarkMode: 'squad',
+          }}
+        />
+      </CurrencyProvider>,
+    );
+
+    const svg = assertSvgHasNoFocusableDescendants(container);
+    const liveRegion = container.querySelector('[aria-live="polite"][aria-atomic="true"]');
+    assert.ok(liveRegion, 'Expected polite atomic live region in InteractiveScatterExplorer');
+    assert.match(
+      liveRegion.textContent ?? '',
+      /Select any marker to inspect player or target details/i,
+    );
+
+    const group = screen.getByRole('group', { name: 'Step through scatter plot entries' });
+    assert.equal(
+      liveRegion.contains(group),
+      false,
+      'ChartPointInspector must live outside the polite live region',
+    );
+    const prevBtn = screen.getByRole('button', { name: 'Previous scatter entry' });
+    const nextBtn = screen.getByRole('button', { name: 'Next scatter entry' });
+    assert.equal(prevBtn.hasAttribute('disabled'), true);
+    assert.equal(nextBtn.hasAttribute('disabled'), false);
+
+    // Step to first ranked entry via Next
+    fireEvent.click(nextBtn);
+    assert.match(liveRegion.textContent ?? '', /Age:/);
+    assert.ok(
+      svg.querySelector('circle[stroke="#ffffff"], polygon[stroke="#ffffff"]'),
+      'Expected active scatter marker to be highlighted on SVG',
+    );
+
+    // Step through remaining entries via ArrowRight and verify shortlist target + squad player
+    const seenTexts: string[] = [liveRegion.textContent ?? ''];
+    fireEvent.keyDown(group, { key: 'ArrowRight' });
+    seenTexts.push(liveRegion.textContent ?? '');
+    fireEvent.keyDown(group, { key: 'ArrowRight' });
+    seenTexts.push(liveRegion.textContent ?? '');
+    assert.equal(nextBtn.hasAttribute('disabled'), true);
+
+    const combined = seenTexts.join('\n');
+    assert.match(combined, /Joran Triest/);
+    assert.match(combined, /Wolf Ackx/);
+    assert.match(combined, /Luka Target/);
+
+    // Home jumps to #1, End jumps to #3, ArrowLeft steps back to #2
+    fireEvent.keyDown(group, { key: 'Home' });
+    const firstText = liveRegion.textContent ?? '';
+    assert.equal(prevBtn.hasAttribute('disabled'), true);
+    fireEvent.keyDown(group, { key: 'End' });
+    assert.equal(nextBtn.hasAttribute('disabled'), true);
+    fireEvent.keyDown(group, { key: 'ArrowLeft' });
+    assert.equal(prevBtn.hasAttribute('disabled'), false);
+    assert.equal(nextBtn.hasAttribute('disabled'), false);
+
+    // Navigate until a squad player is pinned and activate Open Profile
+    fireEvent.keyDown(group, { key: 'Home' });
+    let openProfileBtn = screen.queryByRole('button', { name: /Open Profile/i });
+    let steps = 0;
+    while (!openProfileBtn && steps < 3) {
+      fireEvent.click(nextBtn);
+      openProfileBtn = screen.queryByRole('button', { name: /Open Profile/i });
+      steps += 1;
+    }
+    assert.ok(openProfileBtn, 'Expected Open Profile button when a squad player is pinned');
+    fireEvent.click(openProfileBtn);
+    assert.equal(selectedPlayers.length, 1);
+    assert.ok(
+      selectedPlayers[0]?.id === 'p-1' || selectedPlayers[0]?.id === 'p-2',
+      'Expected onSelectPlayer to be invoked with the pinned squad player',
+    );
+
+    // Escape clears pinned selection back to default prompt
+    fireEvent.keyDown(group, { key: 'Escape' });
+    assert.match(
+      liveRegion.textContent ?? '',
+      /Select any marker to inspect player or target details/i,
+    );
+    assert.equal(prevBtn.hasAttribute('disabled'), true);
+    assert.equal(nextBtn.hasAttribute('disabled'), false);
+
+    // Home selects first ranked entry again cleanly after Escape
+    fireEvent.keyDown(group, { key: 'Home' });
+    assert.equal(liveRegion.textContent ?? '', firstText);
 
     await assertAxeClean(container);
   });

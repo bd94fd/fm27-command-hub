@@ -583,7 +583,7 @@ test('R232 WCAG 2.2: RollingXgTrendChart and OutputPercentilePizzaChart keep SVG
   assert.match(pizza, /aria-atomic="true"/);
 });
 
-test('R317 WCAG 2.2: PlayerRadarAndPizzaCharts and MultiPlayerComparisonChart keep SVG images non-interactive with ChartPointInspector controls and live readouts', () => {
+test('R317 WCAG 2.2: PlayerRadarAndPizzaCharts, MultiPlayerComparisonChart, LeagueTrajectoryChart, and SquadScatterAndPlannerCharts keep SVG images non-interactive with ChartPointInspector controls and live readouts', () => {
   const inspector = read('src/components/charts/ChartPointInspector.tsx');
   assert.match(inspector, /aria-pressed=\{isPinned\}/);
   assert.match(inspector, /resolveRovingTabIndex/);
@@ -592,6 +592,8 @@ test('R317 WCAG 2.2: PlayerRadarAndPizzaCharts and MultiPlayerComparisonChart ke
   for (const file of [
     'src/components/charts/PlayerRadarAndPizzaCharts.tsx',
     'src/components/charts/MultiPlayerComparisonChart.tsx',
+    'src/components/LeagueTrajectoryChart.tsx',
+    'src/components/charts/SquadScatterAndPlannerCharts.tsx',
   ]) {
     const src = read(file);
     const svgBlocks = src.match(/<svg[\s\S]*?<\/svg>/g) ?? [];
@@ -1140,6 +1142,11 @@ test('R379: WCAG 2.2 SC 2.5.3 Label in Name contract across ChartPointInspector,
   assert.match(compareView, /<span className="sr-only">, change Player A<\/span>/);
   assert.match(compareView, /<span className="sr-only">, change Player B<\/span>/);
   assert.match(compareView, /<span className="sr-only">, change Player C<\/span>/);
+
+  const mentoringMarket = read('src/components/MentoringMarketFinder.tsx');
+  assert.doesNotMatch(mentoringMarket, /aria-label="Maximum transfer fee"/);
+  assert.doesNotMatch(mentoringMarket, /aria-label="Maximum weekly wage"/);
+  assert.doesNotMatch(mentoringMarket, /aria-label="Maximum mentor age"/);
 
   const a11yAudit = read('scripts/a11y-audit.mjs');
   assert.match(a11yAudit, /async function runLabelInNameChecks\(/);

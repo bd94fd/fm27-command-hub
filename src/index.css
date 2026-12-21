@@ -307,6 +307,14 @@
 }
 
 /*
+ * SVG player dots render a dedicated two-color circular SVG focus ring
+ * ([data-focus-ring="true"]) so browsers do not draw a duplicate square box.
+ */
+[data-player-dot]:focus-visible {
+  outline: none;
+}
+
+/*
  * slate-500 lands at ~4.1:1 on the slate-950 surfaces used across the app,
  * below the 4.5:1 AA minimum for small text. In dark mode it resolves to
  * slate-400 (~6.5:1) so every small label stays compliant without editing
@@ -330,7 +338,8 @@
 }
 
 @media (forced-colors: active) {
-  :focus-visible {
+  :focus-visible,
+  [data-player-dot]:focus-visible {
     outline: 3px solid Highlight;
   }
 }

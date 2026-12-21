@@ -211,9 +211,11 @@ const StepperInspector: React.FC<StepperChartPointInspectorProps> = ({
   className = '',
 }) => {
   const safeMax = Math.max(0, count - 1);
-  const clampedIndex = Math.min(safeMax, Math.max(0, activeIndex));
-  const canStepBack = clampedIndex > 0;
-  const canStepForward = clampedIndex < safeMax;
+  const hasSelection = count > 0 && activeIndex >= 0;
+  const clampedIndex = hasSelection ? Math.min(safeMax, activeIndex) : -1;
+  const canStepBack = hasSelection && clampedIndex > 0;
+  const canStepForward = count > 0 && (!hasSelection || clampedIndex < safeMax);
+  const nextTargetIndex = hasSelection ? clampedIndex + 1 : 0;
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'ArrowLeft' && canStepBack) {
@@ -221,11 +223,11 @@ const StepperInspector: React.FC<StepperChartPointInspectorProps> = ({
       onSelectIndex(clampedIndex - 1);
     } else if (event.key === 'ArrowRight' && canStepForward) {
       event.preventDefault();
-      onSelectIndex(clampedIndex + 1);
-    } else if (event.key === 'Home' && clampedIndex !== 0) {
+      onSelectIndex(nextTargetIndex);
+    } else if (event.key === 'Home' && count > 0 && clampedIndex !== 0) {
       event.preventDefault();
       onSelectIndex(0);
-    } else if (event.key === 'End' && clampedIndex !== safeMax) {
+    } else if (event.key === 'End' && count > 0 && clampedIndex !== safeMax) {
       event.preventDefault();
       onSelectIndex(safeMax);
     } else if (event.key === 'Escape' && onClearPin) {
@@ -271,7 +273,7 @@ const StepperInspector: React.FC<StepperChartPointInspectorProps> = ({
         aria-label={nextLabel}
         disabled={!canStepForward}
         onClick={() => {
-          if (canStepForward) onSelectIndex(clampedIndex + 1);
+          if (canStepForward) onSelectIndex(nextTargetIndex);
         }}
         className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[30px] desktop-shell:min-w-[30px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-200 hover:border-emerald-500/60 hover:text-white disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-1 focus-visible:ring-offset-slate-950"
       >

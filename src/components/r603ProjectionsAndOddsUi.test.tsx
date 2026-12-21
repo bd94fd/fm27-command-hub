@@ -375,6 +375,69 @@ describe('R603 Poisson Match Odds, Projections & Season Charts UI', () => {
     fireEvent.click(positionBtn);
     assert.equal(positionBtn.getAttribute('aria-pressed'), 'true');
     assert.equal(pointsBtn.getAttribute('aria-pressed'), 'false');
+
+    // R648: Live region attributes and sibling ChartPointInspector keyboard stepper
+    assert.equal(tooltip.getAttribute('role'), 'status');
+    assert.equal(tooltip.getAttribute('aria-live'), 'polite');
+    assert.equal(tooltip.getAttribute('aria-atomic'), 'true');
+
+    const chartRoot = screen.getByTestId('league-trajectory-chart');
+    const svg = chartRoot.querySelector('svg[role="img"]');
+    assert.ok(svg, 'Expected <svg role="img"> in LeagueTrajectoryChart');
+    assert.equal(
+      svg.querySelectorAll('[tabindex], [role="button"], button').length,
+      0,
+      'Expected zero focusable descendants inside <svg role="img">',
+    );
+
+    const stepperGroup = screen.getByRole('group', {
+      name: /Step through .* matchdays/i,
+    });
+    assert.equal(
+      tooltip.contains(stepperGroup),
+      false,
+      'ChartPointInspector must live outside the trajectory-tooltip live region',
+    );
+    const prevBtn = screen.getByRole('button', { name: 'Previous matchday' });
+    const nextBtn = screen.getByRole('button', { name: 'Next matchday' });
+
+    // Clear hover state by leaving chart surface so activeMd defaults to currentMd
+    const chartSurface = svg.parentElement!;
+    fireEvent.mouseLeave(chartSurface);
+    const totalMds = hitboxes.length;
+    assert.ok(totalMds >= 2, 'Expected at least 2 matchdays for stepper testing');
+    assert.ok(tooltip.textContent?.includes(`Matchday ${totalMds}`));
+    assert.equal(nextBtn.hasAttribute('disabled'), true);
+    assert.equal(prevBtn.hasAttribute('disabled'), false);
+
+    // Step backward with Previous button, then forward with Next button
+    fireEvent.click(prevBtn);
+    assert.ok(tooltip.textContent?.includes(`Matchday ${totalMds - 1}`));
+    assert.equal(nextBtn.hasAttribute('disabled'), false);
+    fireEvent.click(nextBtn);
+    assert.ok(tooltip.textContent?.includes(`Matchday ${totalMds}`));
+
+    // Keyboard Home, ArrowRight, ArrowLeft, End, and Escape
+    fireEvent.keyDown(stepperGroup, { key: 'Home' });
+    assert.ok(tooltip.textContent?.includes('Matchday 1'));
+    assert.equal(prevBtn.hasAttribute('disabled'), true);
+    fireEvent.keyDown(stepperGroup, { key: 'ArrowRight' });
+    assert.ok(tooltip.textContent?.includes('Matchday 2'));
+    fireEvent.keyDown(stepperGroup, { key: 'ArrowLeft' });
+    assert.ok(tooltip.textContent?.includes('Matchday 1'));
+    fireEvent.keyDown(stepperGroup, { key: 'End' });
+    assert.ok(tooltip.textContent?.includes(`Matchday ${totalMds}`));
+    fireEvent.keyDown(stepperGroup, { key: 'Home' });
+    assert.ok(tooltip.textContent?.includes('Matchday 1'));
+    fireEvent.keyDown(stepperGroup, { key: 'Escape' });
+    assert.ok(tooltip.textContent?.includes(`Matchday ${totalMds}`));
+
+    // Clicking a hit column pins that matchday across mouseLeave, clicking again unpins
+    fireEvent.click(hitboxes[0]);
+    fireEvent.mouseLeave(chartSurface);
+    assert.ok(tooltip.textContent?.includes('Matchday 1'));
+    fireEvent.click(hitboxes[0]);
+    assert.ok(tooltip.textContent?.includes(`Matchday ${totalMds}`));
   });
 
   test('LeagueReportPanel shows graceful fallback cards when division fixtures are absent (Fast Sync)', () => {

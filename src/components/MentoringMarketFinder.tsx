@@ -178,7 +178,6 @@ export const MentoringMarketFinder: React.FC<MentoringMarketFinderProps> = ({
             value={maxFeeInput}
             onChange={(e) => setMaxFeeInput(e.target.value)}
             placeholder="Any fee"
-            aria-label="Maximum transfer fee"
             className="min-h-[44px] desktop-shell:min-h-[36px] w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1 text-xs font-medium tabular-nums text-slate-900 dark:text-slate-100 placeholder:text-slate-400"
           />
         </label>
@@ -200,7 +199,6 @@ export const MentoringMarketFinder: React.FC<MentoringMarketFinderProps> = ({
             value={maxWageInput}
             onChange={(e) => setMaxWageInput(e.target.value)}
             placeholder="Any wage"
-            aria-label="Maximum weekly wage"
             className="min-h-[44px] desktop-shell:min-h-[36px] w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1 text-xs font-medium tabular-nums text-slate-900 dark:text-slate-100 placeholder:text-slate-400"
           />
         </label>
@@ -217,7 +215,6 @@ export const MentoringMarketFinder: React.FC<MentoringMarketFinderProps> = ({
             step={1}
             value={maxAgeInput}
             onChange={(e) => setMaxAgeInput(e.target.value)}
-            aria-label="Maximum mentor age"
             className="min-h-[44px] desktop-shell:min-h-[36px] w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1 text-xs font-medium tabular-nums text-slate-900 dark:text-slate-100"
           />
         </label>
