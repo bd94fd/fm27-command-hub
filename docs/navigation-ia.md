@@ -5,7 +5,7 @@ For the full machine-checked inventory of tabs, sub-panels, overlays, and endpoi
 
 ## The map
 
-Six top-level tabs, with 17 URL-mapped sub-panels across four tabs and 7 local-only sub-panels across Matches and Staff.
+Six top-level tabs, with 24 URL-mapped sub-panels across all six tabs (0 local-only).
 
 | Tab | URL | Panels inside it |
 | --- | --- | --- |
@@ -13,12 +13,12 @@ Six top-level tabs, with 17 URL-mapped sub-panels across four tabs and 7 local-o
 | Squad | `?tab=squad` | `table` (Squad List), `analytics` (Analytics), `compare` (Compare), `training` (Training), `progression` (Progression) |
 | Tactics & Corners | `?tab=tactics` | `pitch` (Pitch XI), `prep` (Match Prep), `setpieces` (Set Pieces) |
 | Transfers | `?tab=recruitment` | `decisions` (Contracts & Loans), `shortlist` (Shortlist), `audit` (Depth Audit), `raids` (Relegated Raids) |
-| Matches | `?tab=matches` | Local-only: Match Log, Trends & xG |
-| Staff | `?tab=staff` | Local-only: Directory, Matrix, Org Chart, Job Market, Hire Targets |
+| Matches | `?tab=matches` | `matches` (Match Log), `trends` (Trends & xG) |
+| Staff | `?tab=staff` | `directory` (Directory), `matrix` (Matrix), `chart` (Org Chart), `jobs` (Job Market), `targets` (Hire Targets) |
 
 On a phone, `AppHeader.tsx` renders a sticky top 5-tab section bar (`Hub · Tactics · Matches · Squad · Transfers`) with zero bottom tab bar. `Staff`, `MobileClubHome`, Save Library, FM27 Knowledge Base, backup/share, and settings live inside `MobileMoreSheet` opened from the header Menu button.
 
-Panels for `sync`, `squad`, `tactics`, and `recruitment` are addressable with `?panel=`:
+Panels for all six tabs (`sync`, `squad`, `tactics`, `recruitment`, `matches`, and `staff`) are addressable with `?panel=`:
 
 ```
 /?tab=sync&panel=league          Hub opens on League
@@ -26,6 +26,8 @@ Panels for `sync`, `squad`, `tactics`, and `recruitment` are addressable with `?
 /?tab=squad&panel=training       Squad opens on Training
 /?tab=tactics&panel=setpieces    Tactics opens on Set Pieces
 /?tab=recruitment&panel=shortlist Transfers opens on Shortlist
+/?tab=matches&panel=trends       Matches opens on Trends & xG
+/?tab=staff&panel=targets        Staff opens on Hire Targets
 /?tab=setpieces                  alias for /?tab=tactics&panel=setpieces
 ```
 

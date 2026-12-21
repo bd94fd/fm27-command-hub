@@ -288,7 +288,7 @@ test('R531: AutoSyncWorkspace aligns Hub secondary banners, Analyst chat scroll 
   }
 });
 
-test('R679: AnalystChatFeed turn buttons and AutoSyncWorkspace export guide Hide enforce 44px mobile targets and compact-shell alignment', () => {
+test('R680: AnalystChatFeed turn buttons and AutoSyncWorkspace export guide Hide enforce 44px mobile targets and compact-shell alignment', () => {
   const feed = readSrc('src/components/analyst/AnalystChatFeed.tsx');
   assert.match(feed, /useIsMobileViewport\('compact'\)/);
   assert.doesNotMatch(feed, /(?<![a-z0-9:-])min-h-\[36px\]/);

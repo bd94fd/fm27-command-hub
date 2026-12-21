@@ -505,7 +505,7 @@ test('R677: wrapping horizontal action bars never combine flex-wrap with uncondi
   );
 });
 
-test('R679: Recruitment, Staff, Analytics charts, and SharedTacticsPitchView enforce 44px mobile targets with desktop-shell overrides and clean wrapping', () => {
+test('R680: Recruitment, Staff, Analytics charts, and SharedTacticsPitchView enforce 44px mobile targets with desktop-shell overrides and clean wrapping', () => {
   const finishingDumbbellSource = readFileSync(
     new URL('../components/charts/FinishingDumbbellChart.tsx', import.meta.url),
     'utf8',

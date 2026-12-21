@@ -138,7 +138,7 @@ test('R351: core landscape layouts and useIsMobileViewport standardize on deskto
     );
   }
 
-  // R679: AnalystChatFeed standardizes on useIsMobileViewport('compact') and desktop-shell: source disclosure
+  // R680: AnalystChatFeed standardizes on useIsMobileViewport('compact') and desktop-shell: source disclosure
   const analystFeedSrc = readSrc('src/components/analyst/AnalystChatFeed.tsx');
   assert.match(analystFeedSrc, /useIsMobileViewport\('compact'\)/);
   assert.doesNotMatch(analystFeedSrc, /window\.matchMedia\(['"]\(max-width:\s*767px\)['"]\)/);
