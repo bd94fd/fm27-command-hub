@@ -1246,3 +1246,309 @@ test('R529 WCAG 2.2 SC 2.1.1 & SC 1.3.1: ShortlistView uses keyboard-accessible 
   const metricPopover = read('src/components/MetricInfoPopover.tsx');
   assert.match(metricPopover, /<SectionHeading[\s\S]*level=\{2\}/);
 });
+
+test('R650 WCAG 2.2 SC 2.1.1 & SC 1.3.1: AST contract enforces ScrollableTableRegion wrappers, table captions/names, and thead th scope across src/components', async () => {
+  const { parseSync } = await import('oxc-parser');
+
+  const getJsxElementName = (opening: Record<string, unknown> | undefined): string | null => {
+    const nameNode = opening?.name as Record<string, unknown> | undefined;
+    if (nameNode?.type === 'JSXIdentifier' && typeof nameNode.name === 'string') {
+      return nameNode.name;
+    }
+    return null;
+  };
+
+  const getJsxAttrs = (opening: Record<string, unknown> | undefined) =>
+    (opening?.attributes as Array<Record<string, unknown>> | undefined) ?? [];
+
+  const getAttrByName = (opening: Record<string, unknown> | undefined, propName: string) =>
+    getJsxAttrs(opening).find(
+      (attr) =>
+        attr.type === 'JSXAttribute' &&
+        (attr.name as Record<string, unknown> | undefined)?.name === propName,
+    );
+
+  const extractStringLiterals = (node: unknown, out: string[]) => {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) {
+      for (const item of node) extractStringLiterals(item, out);
+      return;
+    }
+    const rec = node as Record<string, unknown>;
+    if (rec.type === 'Literal' && typeof rec.value === 'string') {
+      out.push(rec.value);
+    } else if (rec.type === 'TemplateElement') {
+      const val = rec.value as { cooked?: string; raw?: string } | undefined;
+      out.push(val?.cooked ?? val?.raw ?? '');
+    }
+    for (const key of Object.keys(rec)) {
+      if (key === 'type' || key === 'start' || key === 'end' || key === 'loc') continue;
+      if (rec[key] && typeof rec[key] === 'object') extractStringLiterals(rec[key], out);
+    }
+  };
+
+  const scanTableViolations = (rel: string, src: string): string[] => {
+    const violations: string[] = [];
+    const parsed = parseSync(rel, src);
+
+    const hasCaptionDescendant = (node: unknown): boolean => {
+      if (!node || typeof node !== 'object') return false;
+      if (Array.isArray(node)) return node.some((item) => hasCaptionDescendant(item));
+      const rec = node as Record<string, unknown>;
+      if (rec.type === 'JSXElement') {
+        const tag = getJsxElementName(rec.openingElement as Record<string, unknown> | undefined);
+        if (tag === 'caption') return true;
+      }
+      for (const key of Object.keys(rec)) {
+        if (key === 'type' || key === 'start' || key === 'end' || key === 'loc') continue;
+        if (rec[key] && typeof rec[key] === 'object' && hasCaptionDescendant(rec[key])) {
+          return true;
+        }
+      }
+      return false;
+    };
+
+    const collectTheadThMissingScope = (node: unknown, insideThead: boolean) => {
+      if (!node || typeof node !== 'object') return;
+      if (Array.isArray(node)) {
+        for (const item of node) collectTheadThMissingScope(item, insideThead);
+        return;
+      }
+      const rec = node as Record<string, unknown>;
+      let nextInsideThead = insideThead;
+      if (rec.type === 'JSXElement') {
+        const opening = rec.openingElement as Record<string, unknown> | undefined;
+        const tag = getJsxElementName(opening);
+        if (tag === 'thead') {
+          nextInsideThead = true;
+        } else if (tag === 'th' && insideThead) {
+          const scopeAttr = getAttrByName(opening, 'scope');
+          if (!scopeAttr) {
+            const start = typeof opening?.start === 'number' ? opening.start : 0;
+            const line = src.slice(0, start).split('\n').length;
+            violations.push(`${rel}:${line}: <thead> <th> is missing a scope attribute`);
+          }
+        }
+      }
+      for (const key of Object.keys(rec)) {
+        if (key === 'type' || key === 'start' || key === 'end' || key === 'loc') continue;
+        if (rec[key] && typeof rec[key] === 'object') {
+          collectTheadThMissingScope(rec[key], nextInsideThead);
+        }
+      }
+    };
+
+    const walk = (node: unknown, jsxAncestors: Array<Record<string, unknown>>) => {
+      if (!node || typeof node !== 'object') return;
+      if (Array.isArray(node)) {
+        for (const item of node) walk(item, jsxAncestors);
+        return;
+      }
+      const rec = node as Record<string, unknown>;
+      let nextAncestors = jsxAncestors;
+      if (rec.type === 'JSXElement') {
+        const opening = rec.openingElement as Record<string, unknown> | undefined;
+        const tag = getJsxElementName(opening);
+        if (tag === 'table') {
+          const start = typeof opening?.start === 'number' ? opening.start : 0;
+          const line = src.slice(0, start).split('\n').length;
+
+          // 1. Reject raw overflow-x-auto / overflow-auto container without ScrollableTableRegion
+          for (let i = jsxAncestors.length - 1; i >= 0; i -= 1) {
+            const ancOpening = jsxAncestors[i].openingElement as
+              Record<string, unknown> | undefined;
+            const ancTag = getJsxElementName(ancOpening);
+            if (ancTag === 'ScrollableTableRegion') break;
+            const classAttr = getAttrByName(ancOpening, 'className');
+            if (classAttr?.value) {
+              const literals: string[] = [];
+              extractStringLiterals(classAttr.value, literals);
+              const tokens = literals.join(' ').split(/\s+/).filter(Boolean);
+              if (tokens.includes('overflow-x-auto') || tokens.includes('overflow-auto')) {
+                violations.push(
+                  `${rel}:${line}: <table> is wrapped in a raw <${ancTag ?? 'unknown'}> overflow container instead of ScrollableTableRegion`,
+                );
+                break;
+              }
+            }
+          }
+
+          // 2. Require <caption> or aria-label / aria-labelledby on <table>
+          const hasNameAttr = Boolean(
+            getAttrByName(opening, 'aria-label') || getAttrByName(opening, 'aria-labelledby'),
+          );
+          if (!hasNameAttr && !hasCaptionDescendant(rec.children)) {
+            violations.push(
+              `${rel}:${line}: <table> must declare a <caption>, aria-label, or aria-labelledby`,
+            );
+          }
+
+          // 3. Require scope attribute on every <th> inside <thead>
+          collectTheadThMissingScope(rec.children, false);
+        }
+        nextAncestors = [...jsxAncestors, rec];
+      }
+      for (const key of Object.keys(rec)) {
+        if (key === 'type' || key === 'start' || key === 'end' || key === 'loc') continue;
+        if (rec[key] && typeof rec[key] === 'object') walk(rec[key], nextAncestors);
+      }
+    };
+
+    walk(parsed.program, []);
+    return violations;
+  };
+
+  // Self-check that synthetic violations are caught
+  const syntheticViolations = scanTableViolations(
+    'synthetic.tsx',
+    `export const Bad = () => (
+      <div className="overflow-x-auto">
+        <table>
+          <thead><tr><th>Col</th></tr></thead>
+          <tbody><tr><td>Val</td></tr></tbody>
+        </table>
+      </div>
+    );`,
+  );
+  assert.equal(syntheticViolations.length, 3);
+
+  const repoViolations: string[] = [];
+  const scanDir = (dir: string) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        scanDir(full);
+        continue;
+      }
+      if (!entry.name.endsWith('.tsx') || entry.name.includes('.test.')) continue;
+      const rel = full.replace(/\\/g, '/');
+      const src = read(rel);
+      if (!src.includes('<table')) continue;
+      repoViolations.push(...scanTableViolations(rel, src));
+    }
+  };
+  scanDir('src/components');
+  assert.deepEqual(repoViolations, []);
+
+  // Verify the 5 migrated components adopt ScrollableTableRegion
+  for (const file of [
+    'src/components/pitch/FormationFitRetrainingDrawer.tsx',
+    'src/components/squad/IndividualTrainingAuditPanel.tsx',
+    'src/components/staff/JobMarketPanel.tsx',
+    'src/components/RelegatedClubRaidsTab.tsx',
+    'src/components/MentoringInfluenceMap.tsx',
+  ]) {
+    assert.match(read(file), /<ScrollableTableRegion\b/, `${file} must use ScrollableTableRegion`);
+  }
+});
+
+test('R650 WCAG 2.2 SC 4.1.2 & SC 1.4.1: AST contract rejects roleless div/span aria-label across src and verifies ARIA fixes', async () => {
+  const { parseSync } = await import('oxc-parser');
+
+  const scanRolelessLabeledGenerics = (rel: string, src: string): string[] => {
+    const violations: string[] = [];
+    const parsed = parseSync(rel, src);
+
+    const walk = (node: unknown) => {
+      if (!node || typeof node !== 'object') return;
+      if (Array.isArray(node)) {
+        for (const item of node) walk(item);
+        return;
+      }
+      const rec = node as Record<string, unknown>;
+      if (rec.type === 'JSXOpeningElement') {
+        const nameNode = rec.name as Record<string, unknown> | undefined;
+        if (
+          nameNode?.type === 'JSXIdentifier' &&
+          (nameNode.name === 'div' || nameNode.name === 'span')
+        ) {
+          const attrs = (rec.attributes as Array<Record<string, unknown>> | undefined) ?? [];
+          const hasSpread = attrs.some((attr) => attr.type === 'JSXSpreadAttribute');
+          if (!hasSpread) {
+            const hasAriaName = attrs.some(
+              (attr) =>
+                attr.type === 'JSXAttribute' &&
+                ((attr.name as Record<string, unknown> | undefined)?.name === 'aria-label' ||
+                  (attr.name as Record<string, unknown> | undefined)?.name === 'aria-labelledby'),
+            );
+            const hasRole = attrs.some(
+              (attr) =>
+                attr.type === 'JSXAttribute' &&
+                (attr.name as Record<string, unknown> | undefined)?.name === 'role',
+            );
+            if (hasAriaName && !hasRole) {
+              const start = typeof rec.start === 'number' ? rec.start : 0;
+              const line = src.slice(0, start).split('\n').length;
+              violations.push(
+                `${rel}:${line}: <${nameNode.name}> uses aria-label/aria-labelledby without an explicit semantic role`,
+              );
+            }
+          }
+        }
+      }
+      for (const key of Object.keys(rec)) {
+        if (key === 'type' || key === 'start' || key === 'end' || key === 'loc') continue;
+        if (rec[key] && typeof rec[key] === 'object') walk(rec[key]);
+      }
+    };
+
+    walk(parsed.program);
+    return violations;
+  };
+
+  // Self-check that synthetic violations are caught and valid cases pass
+  const syntheticCheck = scanRolelessLabeledGenerics(
+    'synthetic.tsx',
+    `export const C = (props: Record<string, unknown>) => (
+      <>
+        <div aria-label="Bad div" />
+        <span aria-labelledby="bad-id" />
+        <div role="region" aria-label="Good div" />
+        <div {...props} aria-label="Spread div" />
+      </>
+    );`,
+  );
+  assert.equal(syntheticCheck.length, 2);
+
+  const repoViolations: string[] = [];
+  const scanDir = (dir: string) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        scanDir(full);
+        continue;
+      }
+      if (!entry.name.endsWith('.tsx') || entry.name.includes('.test.')) continue;
+      const rel = full.replace(/\\/g, '/');
+      const src = read(rel);
+      if (!src.includes('aria-label')) continue;
+      repoViolations.push(...scanRolelessLabeledGenerics(rel, src));
+    }
+  };
+  scanDir('src');
+  assert.deepEqual(repoViolations, []);
+
+  // Component wiring checks across the five fixed components and DataTable
+  const hireTargets = read('src/components/staff/HireTargetsPanel.tsx');
+  assert.match(hireTargets, /<section\b[^>]*aria-label="Backroom Staff Hire Targets"/);
+
+  const jobMarket = read('src/components/staff/JobMarketPanel.tsx');
+  assert.match(jobMarket, /<section\b[^>]*aria-label="Career Job Market Advisor"/);
+  assert.match(jobMarket, /aria-pressed=\{Boolean\(isSelected\)\}/);
+  assert.match(jobMarket, /rowAriaCurrent=/);
+
+  const dataTable = read('src/components/DataTable.tsx');
+  assert.match(dataTable, /rowAriaCurrent\?:/);
+  assert.match(dataTable, /aria-current=\{resolvedRowAriaCurrent\}/);
+
+  const shortlist = read('src/components/recruitment/ShortlistView.tsx');
+  assert.match(shortlist, /<aside[\s\S]{0,80}aria-label="Adaptive wage ceiling hint"/);
+
+  const toolbar = read('src/components/squad/SquadListToolbar.tsx');
+  assert.match(toolbar, /<Columns3\s+aria-hidden="true"/);
+  assert.match(toolbar, /Choose table columns \(custom columns active\)/);
+  assert.match(toolbar, />\s*Custom\s*</);
+
+  const statusOverflow = read('src/components/StatusPillOverflow.tsx');
+  assert.match(statusOverflow, /<MobileSheetFrame[\s\S]{0,80}id=\{popoverId\}/);
+});

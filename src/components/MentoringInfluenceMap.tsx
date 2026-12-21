@@ -9,6 +9,7 @@
 import React, { useMemo, useState } from 'react';
 import { ShieldAlert, Sparkles } from 'lucide-react';
 import { ChartRankedListToggle } from './ChartRankedListToggle';
+import { ScrollableTableRegion } from './ScrollableTableRegion';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
 import type { ChartViewMode } from '../utils/mobileChartHelpers';
@@ -545,8 +546,12 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
           aria-labelledby="mentoring-influence-map-tab-list"
           className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed overflow-hidden"
         >
-          <div className="overflow-x-auto max-h-[380px] overflow-y-auto">
+          <ScrollableTableRegion
+            label="Mentoring influence ranked list"
+            className="overflow-x-auto max-h-[380px] overflow-y-auto"
+          >
             <table className="w-full text-left border-collapse text-xs">
+              <caption className="sr-only">Mentoring influence ranked list</caption>
               <thead className="sticky top-0 bg-slate-100 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 type-label text-slate-600 dark:text-slate-300">
                 <tr>
                   <th scope="col" className="py-2 px-3">
@@ -605,7 +610,7 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollableTableRegion>
         </div>
       )}
     </div>

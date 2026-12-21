@@ -29,6 +29,7 @@ import {
   type JobMarketSortKey,
 } from '../../utils/jobMarketAdvisor';
 import { DataTable, type DataTableColumn } from '../DataTable';
+import { ScrollableTableRegion } from '../ScrollableTableRegion';
 import { ActionButton, PrimaryButton } from '../ui/PrimaryButton';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
@@ -258,7 +259,7 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
   ];
 
   return (
-    <div className="space-y-3" aria-label="Career Job Market Advisor">
+    <section className="space-y-3" aria-label="Career Job Market Advisor">
       {/* Compact Filter Toolbar */}
       <section className="rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2 min-w-0">
@@ -364,6 +365,7 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
                   <button
                     key={key}
                     type="button"
+                    aria-pressed={Boolean(isSelected)}
                     onClick={() => setSelectedKey(key)}
                     className={`w-full min-h-[44px] text-left rounded-xl border px-3 py-2 space-y-1 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                       isSelected
@@ -416,6 +418,9 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
               rows={rows}
               getRowKey={rowKeyOf}
               rowTabIndex={0}
+              rowAriaCurrent={(job) =>
+                selectedJob && rowKeyOf(selectedJob) === rowKeyOf(job) ? 'true' : undefined
+              }
               onRowClick={(job) => setSelectedKey(rowKeyOf(job))}
               onRowKeyDown={(e, job) => {
                 if (e.key === 'Enter' || e.key === ' ') {
@@ -444,15 +449,24 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
               </SectionHeading>
             </div>
 
-            <div className="overflow-x-auto">
+            <ScrollableTableRegion
+              label={`Club comparison: ${selectedJob.club} vs ${currentClub.clubName}`}
+            >
               <table className="w-full text-left border-collapse text-xs">
+                <caption className="sr-only">
+                  Club comparison: {selectedJob.club} vs {currentClub.clubName}
+                </caption>
                 <thead>
                   <tr className="border-b border-slate-800">
-                    <th className="pb-2 font-semibold text-slate-400">Metric</th>
-                    <th className="pb-2 font-semibold text-emerald-300 text-right">
+                    <th scope="col" className="pb-2 font-semibold text-slate-400">
+                      Metric
+                    </th>
+                    <th scope="col" className="pb-2 font-semibold text-emerald-300 text-right">
                       {selectedJob.club}
                     </th>
-                    <th className="pb-2 font-semibold text-slate-400 text-right">Current Club</th>
+                    <th scope="col" className="pb-2 font-semibold text-slate-400 text-right">
+                      Current Club
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/70 font-mono tabular-nums">
@@ -527,7 +541,7 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
                   </tr>
                 </tbody>
               </table>
-            </div>
+            </ScrollableTableRegion>
 
             <div className="rounded-lg border border-slate-800 surface-recessed px-3 py-2 flex items-start gap-2">
               <CheckCircle2
@@ -556,7 +570,7 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
           </aside>
         )}
       </div>
-    </div>
+    </section>
   );
 };
 

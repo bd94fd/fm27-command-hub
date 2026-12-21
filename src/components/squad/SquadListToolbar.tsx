@@ -258,7 +258,11 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
               setFiltersOpen(false);
             }}
             aria-expanded={columnsOpen}
-            aria-label="Choose table columns"
+            aria-label={
+              hasCustomColumnsForPreset
+                ? 'Choose table columns (custom columns active)'
+                : 'Choose table columns'
+            }
             className={`${
               displayMode === 'cards' ? 'hidden sm:inline-flex' : 'inline-flex'
             } min-h-11 min-w-11 desktop-shell:min-h-[34px] desktop-shell:min-w-0 items-center justify-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-lg border transition cursor-pointer whitespace-nowrap shrink-0 ${
@@ -267,10 +271,18 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
                 : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
             }`}
           >
-            <Columns3 className="w-3.5 h-3.5 shrink-0" />
+            <Columns3 aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
             <span className="hidden sm:inline">Columns</span>
             {hasCustomColumnsForPreset && (
-              <span className="w-1.5 h-1.5 rounded-full bg-sky-500 dark:bg-sky-400" />
+              <>
+                <span
+                  aria-hidden="true"
+                  className="w-1.5 h-1.5 rounded-full bg-sky-500 dark:bg-sky-400"
+                />
+                <span className="rounded-md bg-sky-500/20 px-1.5 type-meta font-semibold text-sky-700 dark:text-sky-300">
+                  Custom
+                </span>
+              </>
             )}
           </button>
 

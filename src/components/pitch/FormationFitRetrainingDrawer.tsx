@@ -9,6 +9,7 @@ import type { FormationPresetKey } from '../../utils/formationPresetKeys';
 import type { RankedFormationEntry, RetrainingAuditCandidate } from '../../utils/formationRanker';
 import { SectionHeading } from '../ui/SectionHeading';
 import { PrimaryButton } from '../ui/PrimaryButton';
+import { ScrollableTableRegion } from '../ScrollableTableRegion';
 
 export type FitRetrainingDrawerView = 'ranker' | 'retraining';
 
@@ -107,103 +108,119 @@ export const FormationFitRetrainingDrawer: React.FC<FormationFitRetrainingDrawer
       {/* View 1: Formation Ranker (+ compact Retraining Upside preview on xl desktop) */}
       {activeView === 'ranker' ? (
         <div className="grid grid-cols-1 xl:grid-cols-12 xl:divide-x divide-slate-200 dark:divide-slate-800">
-          <div className="xl:col-span-8 overflow-x-auto bg-white dark:bg-slate-900">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 type-meta font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">
-                  <th className="py-2 px-3 w-14">Rank</th>
-                  <th className="py-2 px-2">Formation</th>
-                  <th className="py-2 px-2 text-right">Avg Fit</th>
-                  <th className="py-2 px-2 text-right">Natural</th>
-                  <th className="py-2 px-2">Weakest Link</th>
-                  <th className="py-2 px-3 text-right w-24">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200/80 dark:divide-slate-800/80 text-xs">
-                {rankedFormations.map((entry) => {
-                  const isActive = entry.shape === activeShape;
-                  const isTop = entry.rank === 1;
-                  const weakestLabel = entry.weakestSlot
-                    ? `Weakest: ${entry.weakestSlot.label} ${entry.weakestSlot.fitPct}%`
-                    : 'No starters';
-                  const isWeakSlotLow = entry.weakestSlot !== null && entry.weakestSlot.fitPct < 72;
+          <div className="xl:col-span-8 bg-white dark:bg-slate-900">
+            <ScrollableTableRegion label="Formation fit ranker">
+              <table className="w-full text-left border-collapse">
+                <caption className="sr-only">Formation fit ranker</caption>
+                <thead>
+                  <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 type-meta font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">
+                    <th scope="col" className="py-2 px-3 w-14">
+                      Rank
+                    </th>
+                    <th scope="col" className="py-2 px-2">
+                      Formation
+                    </th>
+                    <th scope="col" className="py-2 px-2 text-right">
+                      Avg Fit
+                    </th>
+                    <th scope="col" className="py-2 px-2 text-right">
+                      Natural
+                    </th>
+                    <th scope="col" className="py-2 px-2">
+                      Weakest Link
+                    </th>
+                    <th scope="col" className="py-2 px-3 text-right w-24">
+                      Action
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200/80 dark:divide-slate-800/80 text-xs">
+                  {rankedFormations.map((entry) => {
+                    const isActive = entry.shape === activeShape;
+                    const isTop = entry.rank === 1;
+                    const weakestLabel = entry.weakestSlot
+                      ? `Weakest: ${entry.weakestSlot.label} ${entry.weakestSlot.fitPct}%`
+                      : 'No starters';
+                    const isWeakSlotLow =
+                      entry.weakestSlot !== null && entry.weakestSlot.fitPct < 72;
 
-                  return (
-                    <tr
-                      key={entry.shape}
-                      className={`transition-colors ${
-                        isActive
-                          ? 'bg-emerald-500/10'
-                          : 'hover:bg-slate-100 dark:hover:bg-slate-800'
-                      }`}
-                    >
-                      <td className="py-2 px-3 font-mono font-semibold tabular-nums">
-                        <span
-                          className={
-                            isTop
-                              ? 'text-emerald-700 dark:text-emerald-400'
-                              : isActive
-                                ? 'text-slate-900 dark:text-slate-100'
-                                : 'text-slate-500 dark:text-slate-400'
-                          }
-                        >
-                          #{entry.rank}
-                        </span>
-                      </td>
-                      <td className="py-2 px-2 font-medium text-slate-900 dark:text-slate-100 whitespace-nowrap">
-                        {entry.shape}
-                      </td>
-                      <td
-                        className={`py-2 px-2 text-right font-mono font-semibold tabular-nums ${
-                          isTop || isActive
-                            ? 'text-emerald-700 dark:text-emerald-400'
-                            : 'text-slate-800 dark:text-slate-200'
+                    return (
+                      <tr
+                        key={entry.shape}
+                        className={`transition-colors ${
+                          isActive
+                            ? 'bg-emerald-500/10'
+                            : 'hover:bg-slate-100 dark:hover:bg-slate-800'
                         }`}
                       >
-                        {entry.averageFitPct}%
-                      </td>
-                      <td className="py-2 px-2 text-right font-mono tabular-nums text-slate-700 dark:text-slate-300">
-                        {entry.naturalStarterCount}/{entry.starterCount || 11}
-                      </td>
-                      <td
-                        className={`py-2 px-2 font-mono type-meta tabular-nums whitespace-nowrap ${
-                          isWeakSlotLow
-                            ? 'text-amber-700 dark:text-amber-300'
-                            : 'text-slate-600 dark:text-slate-400'
-                        }`}
-                      >
-                        {weakestLabel}
-                      </td>
-                      <td className="py-2 px-3 text-right">
-                        {isActive ? (
-                          <span className="inline-flex items-center justify-center min-h-[26px] px-3 rounded-md bg-emerald-500/15 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300 type-meta font-semibold">
-                            Active
+                        <td className="py-2 px-3 font-mono font-semibold tabular-nums">
+                          <span
+                            className={
+                              isTop
+                                ? 'text-emerald-700 dark:text-emerald-400'
+                                : isActive
+                                  ? 'text-slate-900 dark:text-slate-100'
+                                  : 'text-slate-500 dark:text-slate-400'
+                            }
+                          >
+                            #{entry.rank}
                           </span>
-                        ) : isTop ? (
-                          <PrimaryButton
-                            size="sm"
-                            aria-label={`Apply ${entry.shape}`}
-                            onClick={() => onApplyShape(entry.shape)}
-                            className="min-w-[44px] desktop-shell:min-w-0"
-                          >
-                            Apply
-                          </PrimaryButton>
-                        ) : (
-                          <button
-                            type="button"
-                            aria-label={`Apply ${entry.shape}`}
-                            onClick={() => onApplyShape(entry.shape)}
-                            className="min-h-[44px] desktop-shell:min-h-[36px] min-w-[44px] desktop-shell:min-w-0 px-3 rounded-lg type-meta font-semibold transition cursor-pointer bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700"
-                          >
-                            Apply
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                        </td>
+                        <td className="py-2 px-2 font-medium text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                          {entry.shape}
+                        </td>
+                        <td
+                          className={`py-2 px-2 text-right font-mono font-semibold tabular-nums ${
+                            isTop || isActive
+                              ? 'text-emerald-700 dark:text-emerald-400'
+                              : 'text-slate-800 dark:text-slate-200'
+                          }`}
+                        >
+                          {entry.averageFitPct}%
+                        </td>
+                        <td className="py-2 px-2 text-right font-mono tabular-nums text-slate-700 dark:text-slate-300">
+                          {entry.naturalStarterCount}/{entry.starterCount || 11}
+                        </td>
+                        <td
+                          className={`py-2 px-2 font-mono type-meta tabular-nums whitespace-nowrap ${
+                            isWeakSlotLow
+                              ? 'text-amber-700 dark:text-amber-300'
+                              : 'text-slate-600 dark:text-slate-400'
+                          }`}
+                        >
+                          {weakestLabel}
+                        </td>
+                        <td className="py-2 px-3 text-right">
+                          {isActive ? (
+                            <span className="inline-flex items-center justify-center min-h-[26px] px-3 rounded-md bg-emerald-500/15 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300 type-meta font-semibold">
+                              Active
+                            </span>
+                          ) : isTop ? (
+                            <PrimaryButton
+                              size="sm"
+                              aria-label={`Apply ${entry.shape}`}
+                              onClick={() => onApplyShape(entry.shape)}
+                              className="min-w-[44px] desktop-shell:min-w-0"
+                            >
+                              Apply
+                            </PrimaryButton>
+                          ) : (
+                            <button
+                              type="button"
+                              aria-label={`Apply ${entry.shape}`}
+                              onClick={() => onApplyShape(entry.shape)}
+                              className="min-h-[44px] desktop-shell:min-h-[36px] min-w-[44px] desktop-shell:min-w-0 px-3 rounded-lg type-meta font-semibold transition cursor-pointer bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700"
+                            >
+                              Apply
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </ScrollableTableRegion>
           </div>
 
           {/* Right Compact Side Panel: Retraining Upside Preview */}
@@ -292,15 +309,26 @@ export const FormationFitRetrainingDrawer: React.FC<FormationFitRetrainingDrawer
               </p>
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <ScrollableTableRegion label="Starter retraining upside audit">
               <table className="w-full text-left border-collapse">
+                <caption className="sr-only">Starter retraining upside audit</caption>
                 <thead>
                   <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 type-meta font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">
-                    <th className="py-2 px-3">Player</th>
-                    <th className="py-2 px-2">Current Slot &amp; Fit</th>
-                    <th className="py-2 px-2">Target Role &amp; Position</th>
-                    <th className="py-2 px-2 text-right">Attr Gain</th>
-                    <th className="py-2 px-3">Top 3 Supporting Attributes</th>
+                    <th scope="col" className="py-2 px-3">
+                      Player
+                    </th>
+                    <th scope="col" className="py-2 px-2">
+                      Current Slot &amp; Fit
+                    </th>
+                    <th scope="col" className="py-2 px-2">
+                      Target Role &amp; Position
+                    </th>
+                    <th scope="col" className="py-2 px-2 text-right">
+                      Attr Gain
+                    </th>
+                    <th scope="col" className="py-2 px-3">
+                      Top 3 Supporting Attributes
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200/80 dark:divide-slate-800/80 text-xs">
@@ -345,7 +373,7 @@ export const FormationFitRetrainingDrawer: React.FC<FormationFitRetrainingDrawer
                   ))}
                 </tbody>
               </table>
-            </div>
+            </ScrollableTableRegion>
           )}
         </div>
       )}

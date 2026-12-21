@@ -211,6 +211,7 @@ export const StatusPillOverflow: React.FC<StatusPillOverflowProps> = ({
           ? createPortal(
               <div className="relative z-[80]" onClick={(event) => event.stopPropagation()}>
                 <MobileSheetFrame
+                  id={popoverId}
                   isOpen
                   onClose={() => closePopover({ restoreFocus: true })}
                   ariaLabel={popoverAriaLabel}

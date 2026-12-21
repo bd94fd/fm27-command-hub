@@ -1235,7 +1235,6 @@ test('R530 static guard: migrated views use ToggleButton and no new raw stateles
     'src/components/squad/SquadCompareView.tsx': 1,
     'src/components/squad/SquadFilterDrawer.tsx': 3,
     'src/components/squad/SquadTrainingView.tsx': 1,
-    'src/components/staff/JobMarketPanel.tsx': 1,
   };
 
   const countsByFile = new Map<string, number>();

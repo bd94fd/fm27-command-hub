@@ -10,6 +10,7 @@
 import React from 'react';
 import { BarChart3, TrendingDown } from 'lucide-react';
 import { PrimaryButton } from './ui/PrimaryButton';
+import { ScrollableTableRegion } from './ScrollableTableRegion';
 import type { RelegatedClubRaidEntry, RelegatedClubRaidsReport } from '../utils/relegatedClubRaids';
 import {
   formatStarRating,
@@ -109,7 +110,7 @@ export const RelegatedClubRaidsTab: React.FC<RelegatedClubRaidsTabProps> = ({
               No cached rival roster stored for {club.clubName} in the earlier snapshot.
             </p>
           ) : (
-            <div className="overflow-x-auto">
+            <ScrollableTableRegion label={`${club.clubName} visible bargain transfer targets`}>
               <table className="w-full text-left border-collapse text-xs">
                 <caption className="sr-only">
                   {club.clubName} visible bargain transfer targets
@@ -173,7 +174,7 @@ export const RelegatedClubRaidsTab: React.FC<RelegatedClubRaidsTabProps> = ({
                   ))}
                 </tbody>
               </table>
-            </div>
+            </ScrollableTableRegion>
           )}
         </div>
       ))}

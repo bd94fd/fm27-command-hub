@@ -115,3 +115,15 @@ test('R250: squadBadges roles cell exposes full dual-phase role in title attribu
   assert.match(html, /title="Inside Forward \/ Tracking Winger"/);
   assert.match(html, /lg:max-w-72/);
 });
+
+test('R650: SquadListToolbar Columns button exposes non-color Custom cue, aria-hidden decorations, and custom-state aria-label', () => {
+  const defaultHtml = renderToolbar({ hasCustomColumnsForPreset: false });
+  assert.match(defaultHtml, /aria-label="Choose table columns"/);
+  assert.doesNotMatch(defaultHtml, />Custom<\/span>/);
+  assert.match(defaultHtml, /<svg[^>]*aria-hidden="true"[^>]*>/);
+
+  const customHtml = renderToolbar({ hasCustomColumnsForPreset: true });
+  assert.match(customHtml, /aria-label="Choose table columns \(custom columns active\)"/);
+  assert.match(customHtml, /aria-hidden="true" class="w-1\.5 h-1\.5 rounded-full/);
+  assert.match(customHtml, />Custom<\/span>/);
+});
