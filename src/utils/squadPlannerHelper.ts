@@ -102,6 +102,10 @@ export function normalizeTacticPositionToPlannerCode(pos: string | null | undefi
   if (clean === 'CM') return 'MC';
   if (clean === 'RWB') return 'WBR';
   if (clean === 'LWB') return 'WBL';
+  if (clean === 'CAM' || clean === 'AM') return 'AMC';
+  if (clean === 'CDM') return 'DM';
+  if (clean === 'RM') return 'MR';
+  if (clean === 'LM') return 'ML';
   return clean;
 }
 

@@ -1498,7 +1498,7 @@ test('solveBestXiBatch and includeBTeam: false match single-shape solveBestXi wi
   }
 });
 
-test('R684: buildLineupFromSavedTactic fills vacant AML slot via vacant-only fallback and preserves custom role overrides', () => {
+test('R685: buildLineupFromSavedTactic fills vacant AML slot via vacant-only fallback and preserves custom role overrides', () => {
   const squad = buildFullSquad();
   const hybridForward = makePlayer('hybrid-fwd', 'Hybrid Forward', 'ST (C), AM (L)', {
     ability: 4.4,
@@ -1569,7 +1569,7 @@ test('R684: buildLineupFromSavedTactic fills vacant AML slot via vacant-only fal
   assert.equal(result.slots.find((s) => s.slotId === 'ST')?.player?.name, 'ST One');
 });
 
-test('R684: buildLineupFromSavedTactic resolves standard canonical aliases and preserves side-specific preferences', () => {
+test('R685: buildLineupFromSavedTactic resolves standard canonical aliases and preserves side-specific preferences', () => {
   const squad = [
     makePlayer('p-gk', 'Keeper', 'GK'),
     makePlayer('p-rwb', 'Right Wingback', 'D/WB (R)'),
@@ -1646,7 +1646,7 @@ test('R684: buildLineupFromSavedTactic resolves standard canonical aliases and p
   assert.equal(sidedResult.slots.find((s) => s.slotId === 'MCR')?.player?.name, 'CM One');
 });
 
-test('R684: applyCustomSlotOverrides refreshes rotatedBTeam without duplicates and preserves empty rotatedBTeam', () => {
+test('R685: applyCustomSlotOverrides refreshes rotatedBTeam without duplicates and preserves empty rotatedBTeam', () => {
   const squad = buildFullSquad();
   const baseWithB = solveBestXi(squad, { shape: '4-3-3 DM Wide', includeBTeam: true });
   const originalStarterSt = baseWithB.startingXI.find((s) => s.slotId === 'ST')?.player;

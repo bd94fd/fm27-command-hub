@@ -122,7 +122,7 @@ function makeTestPlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
   };
 }
 
-test('R684: blueprint flank inference matches FORMATION_PRESETS for 3-4-2-1, 4-2-2-2, and 4-3-3 DM Wide', () => {
+test('R685: blueprint flank inference matches FORMATION_PRESETS for 3-4-2-1, 4-2-2-2, and 4-3-3 DM Wide', () => {
   const blueprint3421 = normalizeBlueprintStartersToSynergySlots(
     makeBlueprintSlots([
       'GK',
@@ -197,7 +197,7 @@ test('R684: blueprint flank inference matches FORMATION_PRESETS for 3-4-2-1, 4-2
   assert.deepEqual(inferBlueprintLineupFlanks(['UNKNOWN_CODE']), ['C']);
 });
 
-test('R684: ratings-only goalkeepers have cross-engine parity across fm27RoleMatcher, formationRanker, and bestXiSolver', () => {
+test('R685: ratings-only goalkeepers have cross-engine parity across fm27RoleMatcher, formationRanker, and bestXiSolver', () => {
   const gkIpRole = IN_POSSESSION_ROLES.find((r) => r.positionGroup === 'Goalkeeper')!;
   const gkOopRole = OUT_OF_POSSESSION_ROLES.find((r) => r.positionGroup === 'Goalkeeper')!;
   const cbIpRole = IN_POSSESSION_ROLES.find((r) => r.positionGroup === 'Centre-Back')!;
@@ -275,7 +275,7 @@ test('R684: ratings-only goalkeepers have cross-engine parity across fm27RoleMat
   assert.deepEqual(candidates, []);
 });
 
-test('R684: legacy partial-rating strikers receive ST/STC fallback in dualPhaseRoleEngine without fabricating non-striker positions', () => {
+test('R685: legacy partial-rating strikers receive ST/STC fallback in dualPhaseRoleEngine without fabricating non-striker positions', () => {
   const legacyStriker = makeTestPlayer({
     id: 'st-legacy',
     name: 'Legacy Striker',
