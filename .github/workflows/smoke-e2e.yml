@@ -25,6 +25,9 @@ jobs:
     if: ${{ vars.FM27_REAL_SAVE_RUNNER != '' && vars.FM27_REAL_SAVE_DIR != '' }}
     runs-on: ${{ vars.FM27_REAL_SAVE_RUNNER }}
     timeout-minutes: 45
+    env:
+      PYTHONPYCACHEPREFIX: /tmp/fm27-pycache
+      FMSAVE_PYTHON: /tmp/fmsave-venv/bin/python3
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -44,36 +47,30 @@ jobs:
           cache: 'pip'
           cache-dependency-path: 'requirements-fmsave.txt'
 
-      - name: Install pinned fmsave so the server can decode
-        run: python -m pip install --disable-pip-version-check -r requirements-fmsave.txt
+      - name: Install pinned fmsave in isolated venv
+        run: |
+          python -m venv /tmp/fmsave-venv
+          /tmp/fmsave-venv/bin/python -m pip install --disable-pip-version-check -r requirements-fmsave.txt
 
       - name: Install dependencies
         run: npm ci
 
       - name: Build production bundle
-        run: npm run build
+        run: npm run build && npm run build:server
 
-      - name: Start the production server
-        run: |
-          set -u
-          NODE_ENV=production PORT=12000 npm start > smoke-server.log 2>&1 &
-          for attempt in $(seq 1 60); do
-            if curl -fsS http://localhost:12000/api/fm27/decode-status > /dev/null; then
-              echo "Server ready after ${attempt}s"
-              exit 0
-            fi
-            sleep 1
-          done
-          echo "Server did not answer in 60s"
-          cat smoke-server.log
-          exit 1
-
-      - name: Run the smoke test
+      - name: Run the smoke test against the production server
         env:
           FM27_REAL_SAVE_DIR: ${{ vars.FM27_REAL_SAVE_DIR }}
+          INPUT_PROFILES: ${{ inputs.profiles || 'both' }}
         run: |
+          set -euo pipefail
           SAVE="$(ls -t "$FM27_REAL_SAVE_DIR"/*.fm | head -1)"
-          node scripts/e2e-smoke.mjs --save="$SAVE" --profile=${{ inputs.profiles || 'both' }}
+          node scripts/with-prod-server.mjs \
+            --port 12000 \
+            --ready-path /api/fm27/decode-status \
+            --timeout 60 \
+            --log-file smoke-server.log \
+            -- node scripts/e2e-smoke.mjs --save="$SAVE" --profile="$INPUT_PROFILES"
 
       - name: Upload artifacts
         if: always()
@@ -85,7 +82,3 @@ jobs:
             smoke-server.log
           retention-days: 7
           if-no-files-found: ignore
-
-      - name: Stop the server
-        if: always()
-        run: pkill -f "node --import tsx server.ts" || true

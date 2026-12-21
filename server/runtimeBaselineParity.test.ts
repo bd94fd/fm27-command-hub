@@ -2049,8 +2049,8 @@ test('R569: dist-server is excluded from static analysis/formatting and verify-g
   );
   assert.match(
     browserSuiteJob,
-    /NODE_ENV=production PORT=12000 node dist-server\/server\.mjs/,
-    'ci.yml browser-suite must boot node dist-server/server.mjs',
+    /node scripts\/with-prod-server\.mjs/,
+    'ci.yml browser-suite must boot production server via scripts/with-prod-server.mjs',
   );
   assert.doesNotMatch(
     browserSuiteJob,
@@ -2068,13 +2068,25 @@ test('R569: dist-server is excluded from static analysis/formatting and verify-g
   );
   assert.match(
     browserAuditsJob,
-    /NODE_ENV=production PORT=12000 node dist-server\/server\.mjs/,
-    'release.yml browser-audits must boot node dist-server/server.mjs',
+    /node scripts\/with-prod-server\.mjs/,
+    'release.yml browser-audits must boot production server via scripts/with-prod-server.mjs',
   );
   assert.doesNotMatch(
     browserAuditsJob,
     /\btsx\b/,
     'release.yml browser-audits must not reference tsx when booting production server',
+  );
+
+  const withProdServer = read('scripts/with-prod-server.mjs');
+  assert.match(
+    withProdServer,
+    /DEFAULT_SERVER_ENTRY\s*=\s*'dist-server\/server\.mjs'/,
+    'scripts/with-prod-server.mjs must default to dist-server/server.mjs',
+  );
+  assert.match(
+    withProdServer,
+    /NODE_ENV:\s*'production'/,
+    'scripts/with-prod-server.mjs must boot server with NODE_ENV=production',
   );
 
   const agentsDoc = read('AGENTS.md');
@@ -2086,6 +2098,95 @@ test('R569: dist-server is excluded from static analysis/formatting and verify-g
   assert.match(releaseDoc, /all 16 non-browser checks/);
   assert.match(releaseDoc, /npm run build:server/);
   assert.match(releaseDoc, /node dist-server\/server\.mjs/);
+});
+
+test('R636: all four server-backed workflows build dist-server/server.mjs and use scripts/with-prod-server.mjs with isolated smoke fmsave venv', () => {
+  const smoke = read('.github/workflows/smoke-e2e.yml');
+  assert.match(
+    smoke,
+    /PYTHONPYCACHEPREFIX:\s*\/tmp\/fm27-pycache/,
+    'smoke-e2e.yml must set PYTHONPYCACHEPREFIX=/tmp/fm27-pycache',
+  );
+  assert.match(
+    smoke,
+    /FMSAVE_PYTHON:\s*\/tmp\/fmsave-venv\/bin\/python3/,
+    'smoke-e2e.yml must set FMSAVE_PYTHON=/tmp/fmsave-venv/bin/python3',
+  );
+  assert.match(
+    smoke,
+    /python -m venv \/tmp\/fmsave-venv/,
+    'smoke-e2e.yml must isolate fmsave in /tmp/fmsave-venv',
+  );
+  assert.match(
+    smoke,
+    /\/tmp\/fmsave-venv\/bin\/python -m pip install --disable-pip-version-check -r requirements-fmsave\.txt/,
+    'smoke-e2e.yml must install pinned requirements-fmsave.txt into /tmp/fmsave-venv',
+  );
+  assert.match(
+    smoke,
+    /run:\s*npm run build && npm run build:server/m,
+    'smoke-e2e.yml must run npm run build && npm run build:server',
+  );
+  assert.match(
+    smoke,
+    /node scripts\/with-prod-server\.mjs[\s\S]*--ready-path \/api\/fm27\/decode-status[\s\S]*--log-file smoke-server\.log[\s\S]*-- node scripts\/e2e-smoke\.mjs/,
+    'smoke-e2e.yml must run e2e-smoke.mjs via scripts/with-prod-server.mjs preserving smoke-server.log',
+  );
+  assert.doesNotMatch(
+    smoke,
+    /\bpkill\s+-f\b/,
+    'smoke-e2e.yml must not use brittle pkill -f server cleanup',
+  );
+  assert.doesNotMatch(
+    smoke,
+    /\bnpm start\b/,
+    'smoke-e2e.yml must not boot dev npm start (tsx server.ts)',
+  );
+
+  const analystEval = read('.github/workflows/analyst-eval.yml');
+  assert.match(
+    analystEval,
+    /run:\s*npm run build && npm run build:server/m,
+    'analyst-eval.yml must run npm run build && npm run build:server',
+  );
+  assert.match(
+    analystEval,
+    /node scripts\/with-prod-server\.mjs[\s\S]*--ready-path \/api\/health[\s\S]*-- npx --no-install promptfoo eval/,
+    'analyst-eval.yml must wrap promptfoo eval with scripts/with-prod-server.mjs',
+  );
+  assert.doesNotMatch(
+    analystEval,
+    /\bnpm start\b/,
+    'analyst-eval.yml must not boot dev npm start (tsx server.ts)',
+  );
+
+  const ci = read('.github/workflows/ci.yml');
+  const [, afterBrowserSuite = ''] = ci.split(/^  browser-suite:\s*$/m);
+  const browserSuiteJob = afterBrowserSuite.split(/^  [a-z0-9-]+:\s*$/m)[0];
+  assert.match(
+    browserSuiteJob,
+    /node scripts\/with-prod-server\.mjs/,
+    'ci.yml browser-suite must use scripts/with-prod-server.mjs',
+  );
+  assert.doesNotMatch(
+    browserSuiteJob,
+    /SERVER_PID=\$!/,
+    'ci.yml browser-suite must not duplicate inline bash server-boot loops',
+  );
+
+  const release = read('.github/workflows/release.yml');
+  const [, afterBrowserAudits = ''] = release.split(/^  browser-audits:\s*$/m);
+  const browserAuditsJob = afterBrowserAudits.split(/^  [a-z0-9-]+:\s*$/m)[0];
+  assert.match(
+    browserAuditsJob,
+    /node scripts\/with-prod-server\.mjs/,
+    'release.yml browser-audits must use scripts/with-prod-server.mjs',
+  );
+  assert.doesNotMatch(
+    browserAuditsJob,
+    /SERVER_PID=\$!/,
+    'release.yml browser-audits must not duplicate inline bash server-boot loops',
+  );
 });
 
 test('R570: check-ruleset-parity.mjs verifies Ruleset 27718811 enforcement, required checks, and active merge_queue', async () => {

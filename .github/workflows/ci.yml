@@ -145,42 +145,19 @@ jobs:
           SUITE_NAME: ${{ matrix.suite }}
         run: |
           set -euo pipefail
-          SERVER_LOG="/tmp/fm27-browser-suite-server.log"
-          NODE_ENV=production PORT=12000 node dist-server/server.mjs > "$SERVER_LOG" 2>&1 &
-          SERVER_PID=$!
-          cleanup() {
-            if kill -0 "$SERVER_PID" 2>/dev/null; then
-              kill "$SERVER_PID" 2>/dev/null || true
-              wait "$SERVER_PID" 2>/dev/null || true
-            fi
-          }
-          trap cleanup EXIT
-
-          ready=0
-          for _ in $(seq 1 60); do
-            if ! kill -0 "$SERVER_PID" 2>/dev/null; then
-              echo "Production server exited early:"
-              cat "$SERVER_LOG"
-              exit 1
-            fi
-            if [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:12000/api/health || true)" = "200" ]; then
-              ready=1
-              break
-            fi
-            sleep 0.5
-          done
-
-          if [ "$ready" -ne 1 ]; then
-            echo "Timed out waiting for http://127.0.0.1:12000/api/health to return HTTP 200:"
-            cat "$SERVER_LOG"
-            exit 1
-          fi
-
           case "$SUITE_NAME" in
-            e2e-seeded) npm run e2e:seeded ;;
-            a11y-audit) npm run a11y:audit -- --seed=builtin ;;
-            ui-audit) npm run ui:audit -- --seed=builtin ;;
-            device-matrix) npm run device:matrix ;;
+            e2e-seeded)
+              node scripts/with-prod-server.mjs --port 12000 --ready-path /api/health --timeout 30 --log-file /tmp/fm27-browser-suite-server.log -- npm run e2e:seeded
+              ;;
+            a11y-audit)
+              node scripts/with-prod-server.mjs --port 12000 --ready-path /api/health --timeout 30 --log-file /tmp/fm27-browser-suite-server.log -- npm run a11y:audit -- --seed=builtin
+              ;;
+            ui-audit)
+              node scripts/with-prod-server.mjs --port 12000 --ready-path /api/health --timeout 30 --log-file /tmp/fm27-browser-suite-server.log -- npm run ui:audit -- --seed=builtin
+              ;;
+            device-matrix)
+              node scripts/with-prod-server.mjs --port 12000 --ready-path /api/health --timeout 30 --log-file /tmp/fm27-browser-suite-server.log -- npm run device:matrix
+              ;;
             *)
               echo "::error::Unknown browser-suite entry: ${SUITE_NAME}"
               exit 1

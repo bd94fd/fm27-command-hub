@@ -264,9 +264,8 @@ test('R432 / R505: ci.yml runs 4-way parallel browser-suite matrix with browser-
   assert.match(browserSuiteJob, /node-version-file:\s*['"]?\.nvmrc['"]?/);
   assert.match(browserSuiteJob, /npm ci/);
   assert.match(browserSuiteJob, /npm run build && npm run build:server/);
-  assert.match(browserSuiteJob, /NODE_ENV=production PORT=12000 node dist-server\/server\.mjs/);
-  assert.match(browserSuiteJob, /http:\/\/127\.0\.0\.1:12000\/api\/health/);
-  assert.match(browserSuiteJob, /trap\s+cleanup\s+EXIT/);
+  assert.match(browserSuiteJob, /node scripts\/with-prod-server\.mjs/);
+  assert.match(browserSuiteJob, /--ready-path \/api\/health/);
   assert.match(browserSuiteJob, /npm run e2e:seeded/);
   assert.match(browserSuiteJob, /npm run a11y:audit -- --seed=builtin/);
   assert.match(browserSuiteJob, /npm run ui:audit -- --seed=builtin/);
