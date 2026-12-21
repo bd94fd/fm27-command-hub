@@ -2,10 +2,12 @@ import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   RETURN_SIGNAL_STORAGE_KEY,
+  SESSION_STARTED_STORAGE_KEY,
   USAGE_PREFERENCE_STORAGE_KEY,
   USAGE_QUEUE_LIMIT,
   buildUsageSignal,
   clearReturnSignals,
+  clearTabAnalyticsStorage,
   flushUsageSignals,
   hasPrivacyOptOutSignal,
   installUsageSignalLifecycle,
@@ -553,7 +555,7 @@ describe('usage signals', () => {
       assert.equal(demoStorage.getItem(RETURN_SIGNAL_STORAGE_KEY), null);
       assert.equal(storage.getItem(RETURN_SIGNAL_STORAGE_KEY), '2026-12-01|2026-12-15|2');
 
-      // Enabling usage signals during Demo Mode persists to real storage while return signals stay session-scoped
+      // Enabling usage signals during Demo Mode persists to real storage and return signals also route to persistent storage
       setUsageSignalsEnabled(true);
       assert.equal(storage.getItem(USAGE_PREFERENCE_STORAGE_KEY), 'on');
       assert.equal(demoStorage.getItem(USAGE_PREFERENCE_STORAGE_KEY), null);
@@ -562,13 +564,47 @@ describe('usage signals', () => {
       resetReturnSignalsStateForTests();
       const demoDay = new Date('2026-12-20T10:00:00.000Z');
       assert.equal(trackSessionStarted({ hasExistingSave: false, now: demoDay }), true);
-      assert.equal(demoStorage.getItem(RETURN_SIGNAL_STORAGE_KEY), '2026-12-20|2026-12-20|0');
-      assert.equal(storage.getItem(RETURN_SIGNAL_STORAGE_KEY), '2026-12-01|2026-12-15|2');
+      assert.equal(demoStorage.getItem(RETURN_SIGNAL_STORAGE_KEY), null);
+      assert.equal(storage.getItem(RETURN_SIGNAL_STORAGE_KEY), '2026-12-01|2026-12-20|2');
 
-      // Cross-tab storage event opting out during Demo Mode reads persistent storage and clears queue/session return signals
+      // Real import during Demo Mode increments persistent save-sync count (never lost to ephemeral demo memory)
+      assert.equal(
+        trackFmSaveImported({
+          transport: 'phone',
+          warningCount: 0,
+          isCacheHit: false,
+          fromDemo: true,
+          now: demoDay,
+        }),
+        true,
+      );
+      assert.equal(demoStorage.getItem(RETURN_SIGNAL_STORAGE_KEY), null);
+      assert.equal(storage.getItem(RETURN_SIGNAL_STORAGE_KEY), '2026-12-01|2026-12-20|3');
+
+      // Cross-tab storage event opting out during Demo Mode reads persistent storage and clears queue, persistent return signals, and tab analytics storage
+      const tabEntries = new Map<string, string>([
+        [SESSION_STARTED_STORAGE_KEY, '1'],
+        ['ph_phc_demo_posthog', '{"distinct_id":"tab-1"}'],
+        ['__ph_opt_in_out_phc_demo', '1'],
+        ['keep_tab_key', 'ok'],
+      ]);
+      const fakeTabStorage = {
+        get length() {
+          return tabEntries.size;
+        },
+        key: (index: number) => Array.from(tabEntries.keys())[index] ?? null,
+        getItem: (key: string) => tabEntries.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+          tabEntries.set(key, String(value));
+        },
+        removeItem: (key: string) => {
+          tabEntries.delete(key);
+        },
+      };
       Object.defineProperty(globalThis, 'window', {
         value: {
           localStorage: storage,
+          sessionStorage: fakeTabStorage,
           addEventListener: (type: string, fn: (event: unknown) => void) => {
             const set = windowListeners.get(type) ?? new Set();
             set.add(fn);
@@ -606,18 +642,35 @@ describe('usage signals', () => {
       }
       assert.equal(isUsageSignalsEnabled(), false);
       assert.equal(takeQueuedUsageSignals().length, 0);
-      assert.equal(demoStorage.getItem(RETURN_SIGNAL_STORAGE_KEY), null);
+      assert.equal(storage.getItem(RETURN_SIGNAL_STORAGE_KEY), null);
+      assert.equal(tabEntries.has(SESSION_STARTED_STORAGE_KEY), false);
+      assert.equal(tabEntries.has('ph_phc_demo_posthog'), false);
+      assert.equal(tabEntries.has('__ph_opt_in_out_phc_demo'), false);
+      assert.equal(tabEntries.get('keep_tab_key'), 'ok');
       assert.equal(notifications, 1);
       unsubscribe();
       uninstall();
 
-      // Toggling back on then off during Demo Mode persists final state to real storage
+      // Toggling back on then off during Demo Mode persists final state to real storage and clears persistent return signals + tab storage
       setUsageSignalsEnabled(true);
-      demoStorage.setItem(RETURN_SIGNAL_STORAGE_KEY, '2026-12-20|2026-12-20|1');
+      storage.setItem(RETURN_SIGNAL_STORAGE_KEY, '2026-12-20|2026-12-20|1');
+      tabEntries.set(SESSION_STARTED_STORAGE_KEY, '1');
+      tabEntries.set('ph_phc_demo_posthog', '{"distinct_id":"tab-2"}');
       setUsageSignalsEnabled(false);
       assert.equal(storage.getItem(USAGE_PREFERENCE_STORAGE_KEY), 'off');
       assert.equal(storage.getItem(RETURN_SIGNAL_STORAGE_KEY), null);
-      assert.equal(demoStorage.getItem(RETURN_SIGNAL_STORAGE_KEY), null);
+      assert.equal(tabEntries.has(SESSION_STARTED_STORAGE_KEY), false);
+      assert.equal(tabEntries.has('ph_phc_demo_posthog'), false);
+
+      // clearTabAnalyticsStorage handles null and throwing tab storage cleanly
+      clearTabAnalyticsStorage(null);
+      clearTabAnalyticsStorage({
+        getItem: () => '1',
+        setItem: () => {},
+        removeItem: () => {
+          throw new Error('blocked');
+        },
+      });
     } finally {
       deactivateDemoSessionStorage(demoToken);
       resetReturnSignalsStateForTests();

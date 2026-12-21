@@ -1412,4 +1412,52 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
     assert.ok(bodyText.includes('+2.40 vs xG'));
     assert.ok(!bodyText.includes('+2.4 vs xG'));
   });
+
+  test('R667: scouting shortlist import from Demo Mode persists fm27_return_signals_v1 to real localStorage while demo storage scope is active', async () => {
+    const { activateDemoSessionStorage, createMemoryStorage, deactivateDemoSessionStorage } =
+      await import('../../utils/browserStorage.ts');
+    const demoStorage = createMemoryStorage();
+    const demoToken = Symbol('r667-shortlist-demo');
+    harness.window.localStorage.removeItem(RETURN_SIGNAL_STORAGE_KEY);
+    activateDemoSessionStorage(demoToken, demoStorage);
+
+    try {
+      const { container } = render(
+        <CompareTrayProvider>
+          <ShortlistView
+            shortlistAudit={makeAudit([])}
+            trackedTargets={[]}
+            clubName="Sample Club FC"
+            isDemoMode
+            handleAskAnalystCompareShortlist={() => {}}
+            handleOpenTargetCard={() => {}}
+            setCompareTarget={() => {}}
+            handleToggleTrack={() => {}}
+            handleToggleCompareTray={() => {}}
+            compareTrayTargets={[]}
+            onImportScoutingTargets={() => ({ ok: true, count: 1 })}
+          />
+        </CompareTrayProvider>,
+      );
+
+      const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement | null;
+      assert.ok(fileInput);
+      const validScoutingCsv = new harness.window.File(
+        ['Name,Position,Age,Pas,Pac,Acc,Sta\nDemo Scout Target,ST,21,14,15,15,14'],
+        'demo-shortlist.csv',
+        { type: 'text/csv' },
+      );
+      fireEvent.change(fileInput, { target: { files: [validScoutingCsv] } });
+
+      await waitFor(() => {
+        assert.match(
+          harness.window.localStorage.getItem(RETURN_SIGNAL_STORAGE_KEY) ?? '',
+          /^\d{4}-\d{2}-\d{2}\|\d{4}-\d{2}-\d{2}\|0$/,
+        );
+      });
+      assert.equal(demoStorage.getItem(RETURN_SIGNAL_STORAGE_KEY), null);
+    } finally {
+      deactivateDemoSessionStorage(demoToken);
+    }
+  });
 });

@@ -84,7 +84,7 @@ test('R231: privacy disclosure copy is centralized and shared across AppHeader, 
     assert.match(src, /hasPrivacyOptOutSignal/);
   }
 
-  assert.match(docsSrc, /persistence: 'memory'/);
+  assert.match(docsSrc, /persistence: 'sessionStorage'/);
   assert.match(docsSrc, /person_profiles: 'never'/);
   assert.match(docsSrc, /disable_session_recording: true/);
   assert.match(docsSrc, /isUsageSignalsEnabled\(\)/);
@@ -112,7 +112,8 @@ test('R231: privacy disclosure copy is centralized and shared across AppHeader, 
   // R504: README, error-reporting docs, privacy docs, and PRIVACY_COPY agree on runtime defaults
   const readmeSrc = readSrc('README.md');
   const errorDocSrc = readSrc('docs/error-reporting.md');
-  assert.match(readmeSrc, /cookieless, memory-only usage analytics/i);
+  assert.match(readmeSrc, /cookieless, tab-scoped `sessionStorage` usage analytics/i);
+  assert.match(readmeSrc, /persistence: 'sessionStorage'/);
   assert.match(readmeSrc, /session replay, heatmaps, and autocapture disabled/i);
   assert.match(readmeSrc, /https:\/\/eu\.i\.posthog\.com/);
   assert.doesNotMatch(readmeSrc, /https:\/\/us\.i\.posthog\.com/);

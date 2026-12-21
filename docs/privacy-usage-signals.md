@@ -51,26 +51,31 @@ Builds that configure `VITE_POSTHOG_KEY` or `VITE_SENTRY_DSN` dynamically load
 optional third-party telemetry in `src/utils/telemetry.ts` only while
 `isUsageSignalsEnabled()` is `true`:
 
-- **PostHog (`VITE_POSTHOG_KEY`):** initialized strictly cookieless and
-  memory-only (`persistence: 'memory'`, `person_profiles: 'never'`,
-  `autocapture: false`, `capture_pageview: false`, `capture_pageleave: false`,
-  `enable_heatmaps: false`, `disable_session_recording: true`) via the
-  no-external bundle (`posthog-js/dist/module.no-external`). Only explicit
-  allowlisted events passed to `captureEvent()` are sent (including a single
-  cold-start `session_started` event with coarse on-device return buckets —
-  `is_returning_user`, `has_existing_save`, `days_since_last_visit_bucket`,
+- **PostHog (`VITE_POSTHOG_KEY`):** initialized strictly cookieless with
+  tab-scoped `sessionStorage` persistence (`persistence: 'sessionStorage'`,
+  `person_profiles: 'never'`, `autocapture: false`, `capture_pageview: false`,
+  `capture_pageleave: false`, `enable_heatmaps: false`,
+  `disable_session_recording: true`) via the no-external bundle
+  (`posthog-js/dist/module.no-external`) so in-tab reloads and PWA updates
+  preserve a single anonymous tab `distinct_id` without cookies, `localStorage`
+  identity, or cross-tab/cross-session tracking. Only explicit allowlisted
+  events passed to `captureEvent()` are sent (including a single tab-scoped
+  `session_started` event deduplicated via `fm27_session_started_v1` in
+  `sessionStorage` with coarse on-device return buckets — `is_returning_user`,
+  `has_existing_save`, `days_since_last_visit_bucket`,
   `days_since_first_visit_bucket`, and `save_sync_count_bucket` — plus
   `is_repeat_sync`, `is_cache_hit`, and `from_demo` booleans on
   `fm_save_imported`), and toggling Usage signals off immediately calls
-  `posthog.opt_out_capturing()`. To compute those coarse buckets without
-  cookies or identifiers, `src/utils/returnSignals.ts` stores only coarse UTC
-  calendar dates (first visit day, last visit day) and an integer save-sync
-  count in `localStorage` under `fm27_return_signals_v1` while
-  `isUsageSignalsEnabled()` is `true` and outside `?share=` sessions; raw
+  `posthog.opt_out_capturing()` and clears tab-scoped PostHog and
+  `fm27_session_started_v1` `sessionStorage` state. To compute those coarse
+  buckets without cookies or identifiers, `src/utils/returnSignals.ts` stores
+  only coarse UTC calendar dates (first visit day, last visit day) and an
+  integer save-sync count in `localStorage` under `fm27_return_signals_v1`
+  while `isUsageSignalsEnabled()` is `true` and outside `?share=` sessions; raw
   dates and counts never leave the browser, and turning Usage signals off,
   active browser DNT/GPC opt-out, or **Clear all data** immediately deletes
-  `fm27_return_signals_v1` without touching save data, tactical plans, or
-  other settings.
+  `fm27_return_signals_v1` and clears tab `sessionStorage` analytics keys
+  without touching save data, tactical plans, or other settings.
 - **Sentry (`VITE_SENTRY_DSN`):** initialized with `sendDefaultPii: false` and
   gated on `isUsageSignalsEnabled()`. When Usage signals are off or browser
   DNT/GPC is active, Sentry is never loaded or initialized.
@@ -252,8 +257,8 @@ on unless the browser also sends a privacy signal.
 - `src/utils/usageSignals.ts` — the queue, sender, preference and lifecycle.
 - `src/utils/usageSignals.test.ts` — allow list, opt-out, DNT/GPC, batching,
   queue clearing and subscriber notification.
-- `src/utils/telemetry.ts` — cookieless memory-only PostHog initialization and
-  opt-out-gated Sentry initialization.
+- `src/utils/telemetry.ts` — cookieless tab-scoped `sessionStorage` PostHog
+  initialization and opt-out-gated Sentry initialization.
 - `src/utils/telemetry.test.ts` — PostHog cookieless options and Sentry opt-out
   gating tests.
 - `config/posthog-dashboards.json` — version-controlled PostHog EU dashboard

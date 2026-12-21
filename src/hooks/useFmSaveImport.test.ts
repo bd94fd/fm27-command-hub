@@ -1885,6 +1885,37 @@ test('R631: fmSaveImportRuntime defers sync metrics until confirmPartialRecovery
     assert.equal(controller.rollbackInterimSave('restore'), true);
     assert.equal(posthogEvents.length, 0);
     assert.equal(store.get(RETURN_SIGNAL_STORAGE_KEY) ?? null, null);
+
+    // 6. R667: confirmPartialRecovery during Demo Mode persists fm27_return_signals_v1 to real localStorage while demo storage scope is active
+    const { activateDemoSessionStorage, createMemoryStorage, deactivateDemoSessionStorage } =
+      await import('../utils/browserStorage.ts');
+    const demoStorage = createMemoryStorage();
+    const demoToken = Symbol('r667-partial-recovery-demo');
+    Object.defineProperty(globalThis, 'window', {
+      value: { localStorage: fakeStorage, location: { search: '' } },
+      configurable: true,
+      writable: true,
+    });
+    store.delete(RETURN_SIGNAL_STORAGE_KEY);
+    activateDemoSessionStorage(demoToken, demoStorage);
+    try {
+      await controller.applyDecodedSave(partialPayload, {
+        isInterimCheckpoint: true,
+        isPartialRecovery: true,
+        deferredTelemetry: {
+          transport: 'phone',
+          warningCount: 1,
+          isCacheHit: false,
+          fromDemo: true,
+          decoded: partialPayload,
+        },
+      });
+      assert.equal(controller.confirmPartialRecovery(), true);
+      assert.match(store.get(RETURN_SIGNAL_STORAGE_KEY) ?? '', /\|1$/);
+      assert.equal(demoStorage.getItem(RETURN_SIGNAL_STORAGE_KEY), null);
+    } finally {
+      deactivateDemoSessionStorage(demoToken);
+    }
   } finally {
     resetReturnSignalsStateForTests();
     resetTelemetryStateForTests();

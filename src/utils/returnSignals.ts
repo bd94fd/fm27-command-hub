@@ -9,8 +9,8 @@
  */
 
 import {
-  resolveBrowserStorage,
   resolveDevicePreferenceStorage,
+  resolveTabSessionStorage,
   type StorageLike,
 } from './browserStorage';
 import { captureEvent } from './telemetry';
@@ -18,9 +18,10 @@ import {
   clearReturnSignals,
   isUsageSignalsEnabled,
   RETURN_SIGNAL_STORAGE_KEY,
+  SESSION_STARTED_STORAGE_KEY,
 } from './usageSignals';
 
-export { clearReturnSignals, RETURN_SIGNAL_STORAGE_KEY };
+export { clearReturnSignals, RETURN_SIGNAL_STORAGE_KEY, SESSION_STARTED_STORAGE_KEY };
 
 export type DaysSinceVisitBucket =
   'first_visit' | '0d' | '1d' | '2_3d' | '4_7d' | '8_14d' | '15_30d' | '31d_plus';
@@ -63,12 +64,11 @@ function touchReturnSignals(
   now?: Date,
   storage?: StorageLike | null,
 ): [string, string | null, string | null, number] | null {
-  const preferenceStorage = storage === undefined ? resolveDevicePreferenceStorage() : storage;
-  const sessionStorage = storage === undefined ? resolveBrowserStorage() : storage;
+  const targetStorage = storage === undefined ? resolveDevicePreferenceStorage() : storage;
   if (
     (typeof window !== 'undefined' &&
       Boolean(new URLSearchParams(window.location?.search).get('share')?.trim())) ||
-    !isUsageSignalsEnabled(preferenceStorage)
+    !isUsageSignalsEnabled(targetStorage)
   ) {
     return null;
   }
@@ -77,7 +77,7 @@ function touchReturnSignals(
   let last: string | null = null;
   let count = 0;
   try {
-    const m = DAY_RECORD_RE.exec(sessionStorage?.getItem(RETURN_SIGNAL_STORAGE_KEY) ?? '');
+    const m = DAY_RECORD_RE.exec(targetStorage?.getItem(RETURN_SIGNAL_STORAGE_KEY) ?? '');
     if (m && Number.isFinite(Date.parse(m[1])) && Number.isFinite(Date.parse(m[2]))) {
       first = m[1];
       last = m[2];
@@ -87,7 +87,7 @@ function touchReturnSignals(
     // Ignore malformed or blocked storage entries.
   }
   try {
-    sessionStorage?.setItem(
+    targetStorage?.setItem(
       RETURN_SIGNAL_STORAGE_KEY,
       `${first ?? today}|${today}|${count + (inc ? 1 : 0)}`,
     );
@@ -124,14 +124,30 @@ export function trackSessionStarted(options: {
   isPwaStandalone?: boolean;
   now?: Date;
   storage?: StorageLike | null;
+  tabStorage?: StorageLike | null;
 }): boolean {
   if (sessionStartedTracked) return false;
+  const tabStore =
+    options.tabStorage === undefined ? resolveTabSessionStorage() : options.tabStorage;
+  try {
+    if (tabStore?.getItem(SESSION_STARTED_STORAGE_KEY) === '1') {
+      sessionStartedTracked = true;
+      return false;
+    }
+  } catch {
+    // Fall back to the in-memory guard when tab sessionStorage is blocked.
+  }
   const t = touchReturnSignals(false, options.now, options.storage);
   if (!t) return false;
   const [today, first, last, count] = t;
   const isPwaStandalone =
     typeof options.isPwaStandalone === 'boolean' ? options.isPwaStandalone : detectPwaStandalone();
   sessionStartedTracked = true;
+  try {
+    tabStore?.setItem(SESSION_STARTED_STORAGE_KEY, '1');
+  } catch {
+    // Blocked or full tab storage must never interrupt cold-start flow.
+  }
   captureEvent('session_started', {
     is_returning_user: first !== null,
     has_existing_save: Boolean(options.hasExistingSave),
@@ -191,6 +207,13 @@ export function trackSquadViewImported(options: {
   return true;
 }
 
-export function resetReturnSignalsStateForTests(): void {
+export function resetReturnSignalsStateForTests(options?: { preserveTabStorage?: boolean }): void {
   sessionStartedTracked = false;
+  if (!options?.preserveTabStorage) {
+    try {
+      resolveTabSessionStorage()?.removeItem(SESSION_STARTED_STORAGE_KEY);
+    } catch {
+      // Ignore blocked storage in tests.
+    }
+  }
 }

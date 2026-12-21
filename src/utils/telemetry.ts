@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * Optional third-party client telemetry (Sentry error tracking & cookieless,
- * memory-only PostHog analytics). Both SDKs are dynamically imported only when
+ * tab-scoped sessionStorage PostHog analytics). Both SDKs are dynamically imported only when
  * their public VITE_* environment variables are configured and usage signals
  * are enabled, keeping unconfigured or opted-out sessions at zero runtime
  * overhead and zero network calls.
@@ -28,6 +28,7 @@ import { createLazySubscription } from './preferenceChannel';
 import { RESIZE_OBSERVER_LOOP_ERROR_PATTERNS } from './resizeObserverNoise';
 import { normalizeSentryRelease, SAFE_SENTRY_RELEASE_RE } from './sentryRelease';
 import {
+  clearTabAnalyticsStorage,
   isUsageSignalsEnabled,
   registerUsageSignalTelemetrySink,
   subscribeUsageSignalsPreference,
@@ -681,7 +682,7 @@ export interface PostHogInitOptions {
   capture_pageleave: boolean;
   enable_heatmaps: boolean;
   disable_session_recording: boolean;
-  persistence: 'memory';
+  persistence: 'sessionStorage';
   person_profiles: 'never';
   capture_exceptions: boolean;
   before_send?: <T extends PostHogEventLike>(event: T) => T | null;
@@ -739,10 +740,6 @@ function isShareLinkSession(): boolean {
 
 function isTelemetryBlocked(): boolean {
   return !isUsageSignalsEnabled() || isShareLinkSession();
-}
-
-function filterSentryEventByPrivacy<T>(event: T): T | null {
-  return isTelemetryBlocked() ? null : event;
 }
 
 const POSTHOG_URL_PROPERTY_KEYS = new Set([
@@ -865,6 +862,7 @@ function syncPrivacyPreference(): void {
     } catch {
       // Opt-out sync must never interrupt the user's preference change.
     }
+    clearTabAnalyticsStorage();
     return;
   }
 
@@ -1060,7 +1058,7 @@ async function initSentryIfConfigured(
       sendDefaultPii: false,
       ignoreErrors: [...RESIZE_OBSERVER_LOOP_ERROR_PATTERNS],
       beforeSend: scrubSentryEventForPrivacy,
-      beforeSendTransaction: filterSentryEventByPrivacy,
+      beforeSendTransaction: scrubSentryEventForPrivacy,
     });
     sentryClient = sentry;
     sentryInitialized = true;
@@ -1090,6 +1088,7 @@ async function initPostHogIfConfigured(
   preferenceSubscription.ensure();
   const defer = () => {
     queuedEvents = [];
+    clearTabAnalyticsStorage();
     pendingPostHogInit = () => void initPostHogIfConfigured(config, loadPostHog);
     return false;
   };
@@ -1106,7 +1105,7 @@ async function initPostHogIfConfigured(
       capture_pageleave: false,
       enable_heatmaps: false,
       disable_session_recording: true,
-      persistence: 'memory',
+      persistence: 'sessionStorage',
       person_profiles: 'never',
       capture_exceptions: false,
       before_send: filterPostHogEventForPrivacy,
