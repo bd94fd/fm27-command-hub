@@ -21,6 +21,7 @@ import {
   waitFor,
   type ComponentTestHarness,
 } from '../test/domTestHarness';
+import { resetSampleClubFixtureCacheForTests } from '../data/sampleClubFixture';
 import { useAppNavigation } from '../hooks/useAppNavigation';
 import { resetActivationFunnelStateForTests } from './activationFunnel';
 import { initTelemetry, resetTelemetryStateForTests } from './telemetry';
@@ -112,6 +113,7 @@ describe('R564 shell, onboarding, and Demo Mode regression tests', () => {
     >;
 
     // 1. Failure recovery: if loadSampleClubFixture rejects, pending flag clears and onboarding_viewed fires once
+    resetSampleClubFixtureCacheForTests();
     resetUsageSignalStateForTests();
     resetTelemetryStateForTests();
     resetActivationFunnelStateForTests();

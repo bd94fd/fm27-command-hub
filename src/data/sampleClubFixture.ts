@@ -47,6 +47,10 @@ export function campaignFromSampleClub(fixture: SampleClubFixture): CampaignStat
 
 let cachedFixture: SampleClubFixture | null = null;
 
+export function resetSampleClubFixtureCacheForTests(): void {
+  cachedFixture = null;
+}
+
 export async function loadSampleClubFixture(): Promise<SampleClubFixture> {
   if (cachedFixture) return cachedFixture;
   const response = await fetch(SAMPLE_CLUB_FIXTURE_URL);

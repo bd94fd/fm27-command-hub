@@ -413,10 +413,13 @@ export function createComponentTestHarness(
     },
   };
 
-  // 4b. Track both window.setTimeout and globalThis.setTimeout so component timers never leak past teardown
+  // 4b. Track window/globalThis timers (timeouts & intervals) so component timers never leak past teardown
   const pendingWinTimeouts = new Set<ReturnType<typeof setTimeout>>();
+  const pendingWinIntervals = new Set<ReturnType<typeof setInterval>>();
   const nativeSetTimeout = globalThis.setTimeout.bind(globalThis);
   const nativeClearTimeout = globalThis.clearTimeout.bind(globalThis);
+  const nativeSetInterval = globalThis.setInterval.bind(globalThis);
+  const nativeClearInterval = globalThis.clearInterval.bind(globalThis);
   const trackedSetTimeout = ((
     handler: TimerHandler,
     timeout?: number,
@@ -437,6 +440,25 @@ export function createComponentTestHarness(
       nativeClearTimeout(id);
     }
   }) as typeof window.clearTimeout;
+  const trackedSetInterval = ((
+    handler: TimerHandler,
+    timeout?: number,
+    ...args: unknown[]
+  ): ReturnType<typeof setInterval> => {
+    const id = nativeSetInterval(() => {
+      if (typeof handler === 'function') {
+        (handler as (...fnArgs: unknown[]) => void)(...args);
+      }
+    }, timeout);
+    pendingWinIntervals.add(id);
+    return id;
+  }) as unknown as typeof window.setInterval;
+  const trackedClearInterval = ((id?: ReturnType<typeof setInterval>) => {
+    if (id !== undefined) {
+      pendingWinIntervals.delete(id);
+      nativeClearInterval(id);
+    }
+  }) as typeof window.clearInterval;
 
   Object.defineProperty(win, 'setTimeout', {
     value: trackedSetTimeout,
@@ -448,8 +470,20 @@ export function createComponentTestHarness(
     configurable: true,
     writable: true,
   });
+  Object.defineProperty(win, 'setInterval', {
+    value: trackedSetInterval,
+    configurable: true,
+    writable: true,
+  });
+  Object.defineProperty(win, 'clearInterval', {
+    value: trackedClearInterval,
+    configurable: true,
+    writable: true,
+  });
   setGlobal('setTimeout', trackedSetTimeout);
   setGlobal('clearTimeout', trackedClearTimeout);
+  setGlobal('setInterval', trackedSetInterval);
+  setGlobal('clearInterval', trackedClearInterval);
 
   // 5. Deterministic offline fetch stub
   const fetchCalls: FetchStubCall[] = [];
@@ -577,19 +611,30 @@ export function createComponentTestHarness(
   };
 
   let cleaned = false;
-  const cleanup = () => {
-    if (cleaned) return;
-    cleaned = true;
+  const clearTrackedTimers = () => {
     rafQueue.clear();
     for (const id of pendingWinTimeouts) {
       nativeClearTimeout(id);
     }
     pendingWinTimeouts.clear();
+    for (const id of pendingWinIntervals) {
+      nativeClearInterval(id);
+    }
+    pendingWinIntervals.clear();
+  };
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    clearTrackedTimers();
     if (origCreateObjectURL) {
       Object.defineProperty(URL, 'createObjectURL', origCreateObjectURL);
+    } else {
+      delete (URL as unknown as GlobalRecord).createObjectURL;
     }
     if (origRevokeObjectURL) {
       Object.defineProperty(URL, 'revokeObjectURL', origRevokeObjectURL);
+    } else {
+      delete (URL as unknown as GlobalRecord).revokeObjectURL;
     }
     Object.defineProperty(anchorProto, 'click', {
       value: origAnchorClick,
@@ -602,7 +647,16 @@ export function createComponentTestHarness(
     } catch {
       // ensure global teardown still runs even if RTL cleanup throws
     }
-    env.cleanup();
+    clearTrackedTimers();
+    try {
+      win.localStorage?.clear();
+      win.sessionStorage?.clear();
+    } catch {
+      // ignore storage teardown errors on restricted or closed windows
+    }
+    // Restore harness-level globals BEFORE env.cleanup() (LIFO order) so globals
+    // also synced by hookTestHarness (e.g. requestAnimationFrame) revert to their
+    // true pre-test descriptors instead of closed happy-dom methods.
     for (const [key, descriptor] of savedGlobals.entries()) {
       if (descriptor) {
         Object.defineProperty(globalThis, key, descriptor);
@@ -611,6 +665,7 @@ export function createComponentTestHarness(
       }
     }
     savedGlobals.clear();
+    env.cleanup();
     if (!allowActWarnings) {
       console.error = origConsoleError;
       if (actWarnings.length > 0) {

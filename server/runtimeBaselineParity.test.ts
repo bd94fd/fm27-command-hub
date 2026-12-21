@@ -2040,12 +2040,19 @@ test('R569: dist-server is excluded from static analysis/formatting and verify-g
   );
 
   const ci = read('.github/workflows/ci.yml');
+  const [, afterCiBuildBundle = ''] = ci.split(/^  build-browser-bundle:\s*$/m);
+  const ciBuildBundleJob = afterCiBuildBundle.split(/^  [a-z0-9-]+:\s*$/m)[0];
+  assert.match(
+    ciBuildBundleJob,
+    /run:\s*npm run build && npm run build:server/m,
+    'ci.yml build-browser-bundle must run npm run build && npm run build:server once',
+  );
   const [, afterBrowserSuite = ''] = ci.split(/^  browser-suite:\s*$/m);
   const browserSuiteJob = afterBrowserSuite.split(/^  [a-z0-9-]+:\s*$/m)[0];
-  assert.match(
+  assert.doesNotMatch(
     browserSuiteJob,
     /run:\s*npm run build && npm run build:server/m,
-    'ci.yml browser-suite must run npm run build && npm run build:server',
+    'ci.yml browser-suite must reuse shared build-browser-bundle artifact instead of rebuilding per leg',
   );
   assert.match(
     browserSuiteJob,
@@ -2059,12 +2066,19 @@ test('R569: dist-server is excluded from static analysis/formatting and verify-g
   );
 
   const release = read('.github/workflows/release.yml');
+  const [, afterReleaseBuildBundle = ''] = release.split(/^  build-browser-bundle:\s*$/m);
+  const releaseBuildBundleJob = afterReleaseBuildBundle.split(/^  [a-z0-9-]+:\s*$/m)[0];
+  assert.match(
+    releaseBuildBundleJob,
+    /run:\s*npm run build && npm run build:server/m,
+    'release.yml build-browser-bundle must run npm run build && npm run build:server once',
+  );
   const [, afterBrowserAudits = ''] = release.split(/^  browser-audits:\s*$/m);
   const browserAuditsJob = afterBrowserAudits.split(/^  [a-z0-9-]+:\s*$/m)[0];
-  assert.match(
+  assert.doesNotMatch(
     browserAuditsJob,
     /run:\s*npm run build && npm run build:server/m,
-    'release.yml browser-audits must run npm run build && npm run build:server',
+    'release.yml browser-audits must reuse shared build-browser-bundle artifact instead of rebuilding per leg',
   );
   assert.match(
     browserAuditsJob,
@@ -2766,4 +2780,159 @@ test('R619: real-save browser scripts use shared FM_FILE_INPUT_SELECTOR and R604
       `${scriptPath} must not use stale exact selector input[accept=".fm"] (app inputs use FM_IMPORT_ACCEPT)`,
     );
   }
+});
+
+test('R637: run-tests.mjs batches component tests across 2-4 bounded shared workers and preserves isolated allowlists', async () => {
+  const {
+    ISOLATED_TESTS,
+    ISOLATED_COMPONENT_TESTS,
+    resolveComponentWorkerCount,
+    partitionTestFiles,
+  } = await import('../scripts/run-tests.mjs');
+
+  assert.ok(
+    ISOLATED_TESTS.has('server/fmDecodeStress.test.ts'),
+    'ISOLATED_TESTS must keep server/fmDecodeStress.test.ts isolated',
+  );
+  assert.ok(
+    ISOLATED_COMPONENT_TESTS instanceof Set,
+    'ISOLATED_COMPONENT_TESTS must be exported as an explicit Set allowlist',
+  );
+
+  assert.equal(resolveComponentWorkerCount(0, 4), 0);
+  assert.equal(resolveComponentWorkerCount(1, 4), 1);
+  assert.equal(resolveComponentWorkerCount(2, 4), 2);
+  assert.equal(resolveComponentWorkerCount(100, 1), 2);
+  assert.equal(resolveComponentWorkerCount(100, 2), 2);
+  assert.equal(resolveComponentWorkerCount(100, 3), 3);
+  assert.equal(resolveComponentWorkerCount(100, 4), 4);
+  assert.equal(resolveComponentWorkerCount(100, 16), 4);
+
+  const sampleFiles = Array.from({ length: 11 }, (_, i) => `src/components/Comp${i}.test.tsx`);
+  const batches = partitionTestFiles(sampleFiles, 4);
+  assert.equal(batches.length, 4);
+  assert.deepEqual(
+    batches.map((b) => b.length),
+    [3, 3, 3, 2],
+  );
+  assert.deepEqual(batches.flat().sort(), [...sampleFiles].sort());
+
+  const runnerSrc = read('scripts/run-tests.mjs');
+  assert.match(
+    runnerSrc,
+    /buildRunArgs\(batchEntryFiles,\s*\[`--test-concurrency=\$\{workerCount\}`\]\)/,
+    'run-tests.mjs must run bounded component batch entry workers with --test-concurrency',
+  );
+});
+
+test('R637: ci.yml and release.yml build browser bundles once with cached node_modules and parallelize release browser-audits', () => {
+  const ci = loadYaml(read('.github/workflows/ci.yml')) as {
+    jobs?: Record<
+      string,
+      {
+        needs?: string[];
+        strategy?: { 'fail-fast'?: boolean; matrix?: { suite?: string[] } };
+        steps?: Array<{
+          name?: string;
+          id?: string;
+          if?: string;
+          uses?: string;
+          with?: Record<string, unknown>;
+          run?: string;
+        }>;
+      }
+    >;
+  };
+
+  const ciBuild = ci.jobs?.['build-browser-bundle'];
+  const ciSuite = ci.jobs?.['browser-suite'];
+  const ciAudits = ci.jobs?.['browser-audits'];
+  assert.ok(ciBuild, 'ci.yml must define build-browser-bundle');
+  assert.ok(ciSuite, 'ci.yml must define browser-suite');
+  assert.ok(ciAudits, 'ci.yml must define browser-audits');
+  assert.equal(
+    ciBuild.needs,
+    undefined,
+    'ci.yml build-browser-bundle must run in parallel with verify (no needs)',
+  );
+  assert.deepEqual(
+    ciSuite.needs,
+    ['build-browser-bundle'],
+    'ci.yml browser-suite must depend only on build-browser-bundle (not verify)',
+  );
+  assert.deepEqual(ciAudits.needs, ['browser-suite']);
+
+  const ciBuildCache = ciBuild.steps?.find((s) => s.uses?.startsWith('actions/cache@'));
+  assert.ok(ciBuildCache, 'ci.yml build-browser-bundle must cache node_modules');
+  assert.equal(ciBuildCache.with?.path, 'node_modules');
+  assert.match(
+    String(ciBuildCache.with?.key ?? ''),
+    /hashFiles\('\.nvmrc',\s*'package-lock\.json'\)/,
+  );
+  const ciBuildInstall = ciBuild.steps?.find((s) => s.run === 'npm ci');
+  assert.match(String(ciBuildInstall?.if ?? ''), /cache-hit\s*!=\s*'true'/);
+  const ciBuildUpload = ciBuild.steps?.find((s) => s.uses?.startsWith('actions/upload-artifact@'));
+  assert.ok(ciBuildUpload, 'ci.yml build-browser-bundle must upload browser-bundle artifact');
+  assert.equal(ciBuildUpload.with?.name, 'browser-bundle');
+  assert.equal(ciBuildUpload.with?.['retention-days'], 1);
+  assert.match(String(ciBuildUpload.with?.path ?? ''), /\bdist\b[\s\S]*\bdist-server\b/);
+
+  const ciSuiteCache = ciSuite.steps?.find((s) => s.uses?.startsWith('actions/cache@'));
+  assert.ok(ciSuiteCache, 'ci.yml browser-suite must restore cached node_modules');
+  assert.equal(ciSuiteCache.with?.key, ciBuildCache.with?.key);
+  const ciSuiteInstall = ciSuite.steps?.find((s) => s.run === 'npm ci');
+  assert.match(String(ciSuiteInstall?.if ?? ''), /cache-hit\s*!=\s*'true'/);
+  const ciSuiteDownload = ciSuite.steps?.find((s) =>
+    s.uses?.startsWith('actions/download-artifact@'),
+  );
+  assert.ok(ciSuiteDownload, 'ci.yml browser-suite must download browser-bundle artifact');
+  assert.equal(ciSuiteDownload.with?.name, 'browser-bundle');
+
+  const release = loadYaml(read('.github/workflows/release.yml')) as {
+    jobs?: Record<
+      string,
+      {
+        needs?: string[];
+        strategy?: { 'fail-fast'?: boolean; matrix?: { suite?: string[] } };
+        steps?: Array<{
+          name?: string;
+          id?: string;
+          if?: string;
+          uses?: string;
+          with?: Record<string, unknown>;
+          run?: string;
+        }>;
+      }
+    >;
+  };
+
+  const relBuild = release.jobs?.['build-browser-bundle'];
+  const relAudits = release.jobs?.['browser-audits'];
+  const relPublish = release.jobs?.['publish-release'];
+  assert.ok(relBuild, 'release.yml must define build-browser-bundle');
+  assert.ok(relAudits, 'release.yml must define browser-audits');
+  assert.ok(relPublish, 'release.yml must define publish-release');
+  assert.equal(
+    relBuild.needs,
+    undefined,
+    'release.yml build-browser-bundle must run in parallel with build-and-verify',
+  );
+  assert.deepEqual(relAudits.needs, ['build-browser-bundle']);
+  assert.equal(relAudits.strategy?.['fail-fast'], false);
+  assert.deepEqual(relAudits.strategy?.matrix?.suite, ['a11y-audit', 'ui-audit', 'device-matrix']);
+  assert.deepEqual(relPublish.needs, ['build-and-verify', 'browser-audits']);
+
+  const relBuildCache = relBuild.steps?.find((s) => s.uses?.startsWith('actions/cache@'));
+  const relAuditsCache = relAudits.steps?.find((s) => s.uses?.startsWith('actions/cache@'));
+  assert.ok(relBuildCache && relAuditsCache, 'release.yml must share node_modules cache key');
+  assert.equal(relAuditsCache.with?.key, relBuildCache.with?.key);
+  const relBuildUpload = relBuild.steps?.find((s) =>
+    s.uses?.startsWith('actions/upload-artifact@'),
+  );
+  const relAuditsDownload = relAudits.steps?.find((s) =>
+    s.uses?.startsWith('actions/download-artifact@'),
+  );
+  assert.equal(relBuildUpload?.with?.name, 'release-browser-bundle');
+  assert.equal(relBuildUpload?.with?.['retention-days'], 1);
+  assert.equal(relAuditsDownload?.with?.name, 'release-browser-bundle');
 });

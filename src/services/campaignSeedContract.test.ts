@@ -244,7 +244,18 @@ test('R432 / R505: ci.yml runs 4-way parallel browser-suite matrix with browser-
   );
   assert.match(roadmapJob, /github\.event_name == 'merge_group'/);
 
-  // Parallel 4-way browser-suite matrix
+  // Parallel build-browser-bundle + 4-way browser-suite matrix
+  const [, afterBuildBundle = ''] = ciWorkflow.split(/^  build-browser-bundle:\s*$/m);
+  assert.ok(afterBuildBundle.length > 0, 'ci.yml must define the build-browser-bundle job');
+  const buildBundleJob = afterBuildBundle.split(/^  [a-z0-9-]+:\s*$/m)[0];
+  assert.doesNotMatch(
+    buildBundleJob,
+    /^\s+needs:/m,
+    'build-browser-bundle must run in parallel with verify',
+  );
+  assert.match(buildBundleJob, /npm run build && npm run build:server/);
+  assert.match(buildBundleJob, /actions\/upload-artifact@[0-9a-f]{40}\s+#\s+v7\b/);
+
   const [, afterBrowserSuite = ''] = ciWorkflow.split(/^  browser-suite:\s*$/m);
   assert.ok(afterBrowserSuite.length > 0, 'ci.yml must define the browser-suite job');
   const browserSuiteJob = afterBrowserSuite.split(/^  [a-z0-9-]+:\s*$/m)[0];
@@ -252,7 +263,11 @@ test('R432 / R505: ci.yml runs 4-way parallel browser-suite matrix with browser-
   assert.match(browserSuiteJob, /^\s+runs-on:\s*ubuntu-latest\s*$/m);
   assert.match(browserSuiteJob, /^\s+timeout-minutes:\s*15\s*$/m);
   assert.match(browserSuiteJob, /^\s+fail-fast:\s*false\s*$/m);
-  assert.doesNotMatch(browserSuiteJob, /^\s+needs:/m, 'browser-suite must run in parallel');
+  assert.match(
+    browserSuiteJob,
+    /^\s+needs:\s*\[build-browser-bundle\]\s*$/m,
+    'browser-suite must depend only on build-browser-bundle (not verify)',
+  );
   assert.doesNotMatch(
     browserSuiteJob,
     /setup-python|fmsave/i,
@@ -262,8 +277,9 @@ test('R432 / R505: ci.yml runs 4-way parallel browser-suite matrix with browser-
   assert.match(browserSuiteJob, /persist-credentials:\s*false/);
   assert.match(browserSuiteJob, /actions\/setup-node@[0-9a-f]{40}\s+#\s+v7\b/);
   assert.match(browserSuiteJob, /node-version-file:\s*['"]?\.nvmrc['"]?/);
+  assert.match(browserSuiteJob, /actions\/cache@[0-9a-f]{40}\s+#\s+v6\b/);
   assert.match(browserSuiteJob, /npm ci/);
-  assert.match(browserSuiteJob, /npm run build && npm run build:server/);
+  assert.match(browserSuiteJob, /actions\/download-artifact@[0-9a-f]{40}\s+#\s+v8\b/);
   assert.match(browserSuiteJob, /node scripts\/with-prod-server\.mjs/);
   assert.match(browserSuiteJob, /--ready-path \/api\/health/);
   assert.match(browserSuiteJob, /npm run e2e:seeded/);
