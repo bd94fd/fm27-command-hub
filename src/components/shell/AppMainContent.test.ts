@@ -46,6 +46,9 @@ interface CallbackHookRecord {
 interface EffectHookRecord {
   kind: 'effect';
   deps: readonly unknown[] | null;
+  effect: () => void | (() => void);
+  cleanup?: (() => void) | void;
+  dirty: boolean;
 }
 
 type HookRecord =
@@ -154,13 +157,31 @@ function createComponentHarness<P, R>(
           hooks[idx] = { kind: 'callback', fn, deps: nextDeps };
           return fn;
         },
-        useEffect(_effect: () => void, deps?: readonly unknown[]): void {
+        useEffect(effect: () => void | (() => void), deps?: readonly unknown[]): void {
           const idx = cursor++;
-          hooks[idx] = { kind: 'effect', deps: deps ? [...deps] : null };
+          const nextDeps = deps ? [...deps] : null;
+          const existing = hooks[idx] as EffectHookRecord | undefined;
+          const dirty = !existing || !areDepsEqual(nextDeps, existing.deps);
+          hooks[idx] = {
+            kind: 'effect',
+            deps: nextDeps,
+            effect,
+            cleanup: existing?.cleanup,
+            dirty,
+          };
         },
-        useLayoutEffect(_effect: () => void, deps?: readonly unknown[]): void {
+        useLayoutEffect(effect: () => void | (() => void), deps?: readonly unknown[]): void {
           const idx = cursor++;
-          hooks[idx] = { kind: 'effect', deps: deps ? [...deps] : null };
+          const nextDeps = deps ? [...deps] : null;
+          const existing = hooks[idx] as EffectHookRecord | undefined;
+          const dirty = !existing || !areDepsEqual(nextDeps, existing.deps);
+          hooks[idx] = {
+            kind: 'effect',
+            deps: nextDeps,
+            effect,
+            cleanup: existing?.cleanup,
+            dirty,
+          };
         },
         useRef<T>(initial: T): { current: T } {
           const idx = cursor++;
@@ -199,6 +220,17 @@ function createComponentHarness<P, R>(
         return invoke(props);
       } finally {
         internals.H = prevDispatcher;
+      }
+    },
+    flushEffects(): void {
+      for (const hook of hooks) {
+        if (hook && hook.kind === 'effect' && hook.dirty) {
+          if (typeof hook.cleanup === 'function') {
+            hook.cleanup();
+          }
+          hook.dirty = false;
+          hook.cleanup = hook.effect();
+        }
       }
     },
     findMemo(predicate: (value: unknown) => boolean): MemoHookRecord | undefined {
@@ -998,14 +1030,14 @@ test('AppMainContent memoizes SquadAnalyticsTable props and gates hidden-view me
   );
 });
 
-function withMockLocalStorage<T>(
+async function withMockLocalStorage<T>(
   mockStorage: {
     getItem(key: string): string | null;
     setItem(key: string, value: string): void;
     removeItem(key: string): void;
   },
-  fn: () => T,
-): T {
+  fn: () => T | Promise<T>,
+): Promise<T> {
   const g = globalThis as Record<string, unknown>;
   const hasWindow = typeof window !== 'undefined' && window !== null;
   const winRecord = hasWindow ? (window as unknown as Record<string, unknown>) : null;
@@ -1018,7 +1050,7 @@ function withMockLocalStorage<T>(
   }
 
   try {
-    return fn();
+    return await fn();
   } finally {
     if (originalGlobalStorage === undefined) {
       delete g.localStorage;
@@ -1035,7 +1067,7 @@ function withMockLocalStorage<T>(
   }
 }
 
-test('SquadAnalyticsTable gates progression archive, transfer audit, and sort score maps until requested', () => {
+test('SquadAnalyticsTable gates progression archive, transfer audit, and sort score maps until requested', async () => {
   const storageMap = new Map<string, string>();
   let progressionReads = 0;
   const mockStorage = {
@@ -1069,7 +1101,7 @@ test('SquadAnalyticsTable gates progression archive, transfer audit, and sort sc
   );
   storageMap.set(FM27_PROGRESSION_ARCHIVE_KEY, JSON.stringify([snap1, snap2]));
 
-  withMockLocalStorage(mockStorage, () => {
+  await withMockLocalStorage(mockStorage, async () => {
     const squadHarness = createComponentHarness(SquadAnalyticsTable);
     const props: ComponentProps<typeof SquadAnalyticsTable> = {
       players: [p1, p2],
@@ -1130,12 +1162,16 @@ test('SquadAnalyticsTable gates progression archive, transfer audit, and sort sc
     assert.ok((cardsListProps.transferVerdictById as Map<string, unknown>).size > 0);
     assert.equal(progressionReads, 0, 'cards mode must still skip progression archive');
 
-    // 4. Switching viewMode to progression loads archive & computes progressionDiff
+    // 4. Switching viewMode to progression defers archive load past paint, then computes progressionDiff
     const setViewMode = findSubTabBarOnChange(cardsTree);
     assert.ok(setViewMode);
     setViewMode('progression');
+    squadHarness.render(props);
+    assert.equal(progressionReads, 0, 'progression view must defer archive load past render');
+    squadHarness.flushEffects();
+    await Promise.resolve();
     const progTree = squadHarness.render(props);
-    assert.equal(progressionReads, 1, 'progression view must load progression archive');
+    assert.equal(progressionReads, 1, 'progression view must load progression archive after paint');
     const progViewProps = findElementProps(
       progTree,
       (el) => 'progressionArchive' in el.props && 'progressionDiff' in el.props,
@@ -1146,7 +1182,7 @@ test('SquadAnalyticsTable gates progression archive, transfer audit, and sort sc
   });
 });
 
-test('EngineTab memoizes progression series by player.uid across comparePlayerId and showMoreVisuals re-renders', () => {
+test('EngineTab memoizes progression series by player.uid across comparePlayerId and showMoreVisuals re-renders', async () => {
   const originalParse = JSON.parse;
   const storageMap = new Map<string, string>();
   let parseCount = 0;
@@ -1182,7 +1218,7 @@ test('EngineTab memoizes progression series by player.uid across comparePlayerId
   }) as typeof JSON.parse;
 
   try {
-    withMockLocalStorage(mockStorage, () => {
+    await withMockLocalStorage(mockStorage, async () => {
       const engineHarness = createComponentHarness((props: ComponentProps<typeof EngineTab>) =>
         EngineTab(props),
       );
@@ -1201,6 +1237,10 @@ test('EngineTab memoizes progression series by player.uid across comparePlayerId
         resolvedComparePlayer: null,
       };
 
+      engineHarness.render(baseEngineProps);
+      assert.equal(parseCount, 0, 'EngineTab must defer progression archive parse past render');
+      engineHarness.flushEffects();
+      await Promise.resolve();
       const tree1 = engineHarness.render(baseEngineProps);
       const spark1 = findElementProps(
         tree1,

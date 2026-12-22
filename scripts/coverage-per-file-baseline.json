@@ -68,9 +68,6 @@
       "branches": 44,
       "functions": 55
     },
-    "src/components/recruitment/TransferDecisionsView.tsx": {
-      "functions": 61
-    },
     "src/components/squad/SquadAnalyticsView.tsx": {
       "branches": 35,
       "functions": 55

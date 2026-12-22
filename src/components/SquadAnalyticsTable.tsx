@@ -36,12 +36,8 @@ import {
   type ClubFinancialInput,
   type TransferActionVerdict,
 } from '../utils/transferAudit';
-import {
-  clearProgressionArchive,
-  computeProgressionDiff,
-  loadProgressionArchive,
-  type ProgressionSnapshot,
-} from '../utils/progressionDiff';
+import { clearProgressionArchive, computeProgressionDiff } from '../utils/progressionDiff';
+import { useDeferredProgressionArchive } from '../hooks/useDeferredProgressionArchive';
 import { subscribeCrossTabStore } from '../services/crossTabSync';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
 import { useOptionalCompareTray } from '../context/CompareTrayContext';
@@ -115,7 +111,6 @@ const SquadProgressionView = createRetryableLazy(() =>
   })),
 );
 
-const EMPTY_PROGRESSION_ARCHIVE: ProgressionSnapshot[] = [];
 const EMPTY_TRANSFER_VERDICT_MAP = new Map<string, TransferActionVerdict>();
 const EMPTY_RECRUITMENT_TARGETS: RecruitmentTarget[] = [];
 
@@ -588,31 +583,24 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
 
   useEffect(() => {
     if (isDemoMode) return;
-    const unsubProgression = subscribeCrossTabStore('progressionArchive', () => {
-      setProgressionRefreshNonce((n) => n + 1);
-    });
     const unsubColumns = subscribeCrossTabStore('squadCustomColumns', () => {
       setCustomColumnsMap(loadPersistedSquadColumns(sessionStorage));
     });
     return () => {
-      unsubProgression();
       unsubColumns();
     };
   }, [isDemoMode, sessionStorage]);
 
-  const progressionArchive = useMemo(() => {
-    void isDemoMode;
-    void sessionResetNonce;
-    return needsProgression ? loadProgressionArchive(sessionStorage) : EMPTY_PROGRESSION_ARCHIVE;
-  }, [
-    needsProgression,
-    players,
-    progressionRefreshNonce,
-    snapshotResetNonce,
+  const progressionArchive = useDeferredProgressionArchive({
+    storage: sessionStorage,
+    enabled: needsProgression,
     isDemoMode,
+    subscribeCrossTab: true,
     sessionResetNonce,
-    sessionStorage,
-  ]);
+    snapshotResetNonce,
+    refreshNonce: progressionRefreshNonce,
+    refreshToken: players,
+  });
 
   useEffect(() => {
     if (viewMode !== 'progression' || progressionArchive.length === 0) {

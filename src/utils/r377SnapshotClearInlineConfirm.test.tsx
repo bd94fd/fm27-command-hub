@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import {
+  act,
   createComponentTestHarness,
   fireEvent,
   render,
@@ -301,6 +302,10 @@ describe('R377: snapshot clear controls migrated to untimed useInlineConfirm', (
     );
 
     fireEvent.click(screen.getByRole('tab', { name: /Progress/i }));
+    await act(async () => {
+      harness.animationFrame.flush();
+      await harness.flushMicrotasks(4);
+    });
     const clearBtn = await screen.findByRole('button', { name: 'Clear Stored Snapshot' });
     const status = screen.getByRole('status');
     assert.equal(status.getAttribute('aria-live'), 'polite');
@@ -334,6 +339,10 @@ describe('R377: snapshot clear controls migrated to untimed useInlineConfirm', (
     // Re-arm and confirm clear
     fireEvent.click(triggerAfterEscape);
     fireEvent.click(screen.getByRole('button', { name: 'Tap Again to Clear Snapshot' }));
+    await act(async () => {
+      harness.animationFrame.flush();
+      await harness.flushMicrotasks(4);
+    });
     assert.equal(loadProgressionArchive().length, 0);
     assert.equal(screen.queryByRole('button', { name: 'Clear Stored Snapshot' }), null);
     assert.match(screen.getByRole('status').textContent ?? '', /Progression archive cleared/i);
@@ -362,6 +371,10 @@ describe('R377: snapshot clear controls migrated to untimed useInlineConfirm', (
     );
 
     fireEvent.click(screen.getByRole('tab', { name: /Progress/i }));
+    await act(async () => {
+      harness.animationFrame.flush();
+      await harness.flushMicrotasks(4);
+    });
     const clearBtn = await screen.findByRole('button', { name: 'Clear Snapshots' });
     const status = screen.getByRole('status');
     assert.equal(status.getAttribute('aria-live'), 'polite');
@@ -389,6 +402,10 @@ describe('R377: snapshot clear controls migrated to untimed useInlineConfirm', (
 
     // Returning to Progress shows disarmed trigger (and no cancelled announcement)
     fireEvent.click(screen.getByRole('tab', { name: /Progress/i }));
+    await act(async () => {
+      harness.animationFrame.flush();
+      await harness.flushMicrotasks(4);
+    });
     const returnedTrigger = await screen.findByRole('button', { name: 'Clear Snapshots' });
     assert.equal(screen.queryByRole('button', { name: 'Cancel' }), null);
     assert.doesNotMatch(screen.getByRole('status').textContent ?? '', /cancelled/i);

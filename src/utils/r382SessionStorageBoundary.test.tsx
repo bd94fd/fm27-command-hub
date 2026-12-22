@@ -1227,10 +1227,18 @@ describe('R382: session-scoped storage boundary and unified transition reset', (
 
     // Switch to Progress sub-tab and clear snapshots -> must only clear demoStorage
     fireEvent.click(view.getByRole('tab', { name: /Progress/i }));
+    await act(async () => {
+      harness.animationFrame.flush();
+      await harness.flushMicrotasks(4);
+    });
     const clearBtn = await view.findByRole('button', { name: 'Clear Stored Snapshot' });
     fireEvent.click(clearBtn);
     const confirmBtn = view.getByRole('button', { name: 'Tap Again to Clear Snapshot' });
     fireEvent.click(confirmBtn);
+    await act(async () => {
+      harness.animationFrame.flush();
+      await harness.flushMicrotasks(4);
+    });
 
     assert.equal(loadProgressionArchive(demoStorage).length, 0);
     assert.equal(realStorage.getItem(FM27_PROGRESSION_ARCHIVE_KEY), preDemoArchive);
@@ -1255,6 +1263,10 @@ describe('R382: session-scoped storage boundary and unified transition reset', (
         </WorkspaceSessionProvider>
       </CurrencyProvider>,
     );
+    await act(async () => {
+      harness.animationFrame.flush();
+      await harness.flushMicrotasks(4);
+    });
     assert.ok(await view.findByRole('button', { name: 'Clear Stored Snapshot' }));
   });
 
@@ -1480,7 +1492,7 @@ describe('R382: session-scoped storage boundary and unified transition reset', (
     );
   });
 
-  test('R455: ShortlistView isolates watchlist progression archive reads in Demo Mode', () => {
+  test('R455: ShortlistView isolates watchlist progression archive reads in Demo Mode', async () => {
     const realStorage = resolveBrowserStorage();
     assert.ok(realStorage);
 
@@ -1642,11 +1654,15 @@ describe('R382: session-scoped storage boundary and unified transition reset', (
       </CurrencyProvider>,
     );
 
+    await act(async () => {
+      harness.animationFrame.flush();
+      await harness.flushMicrotasks(4);
+    });
     assert.ok(view.getByText(/Price -£200K/));
     assert.ok(view.getByText('Moved → KV Mechelen'));
   });
 
-  test('R455: EngineTab isolates player progression archive reads in Demo Mode', () => {
+  test('R455: EngineTab isolates player progression archive reads in Demo Mode', async () => {
     const realStorage = resolveBrowserStorage();
     assert.ok(realStorage);
 
@@ -1745,6 +1761,10 @@ describe('R382: session-scoped storage boundary and unified transition reset', (
       </WorkspaceSessionProvider>,
     );
 
+    await act(async () => {
+      harness.animationFrame.flush();
+      await harness.flushMicrotasks(4);
+    });
     assert.ok(view.getAllByText(/01 Sep/).length > 0);
     assert.ok(view.getAllByText(/01 Dec/).length > 0);
     assert.ok(view.getAllByText(/2026-12-01/).length > 0);
@@ -3205,5 +3225,230 @@ describe('R382: session-scoped storage boundary and unified transition reset', (
       [],
       `Direct localStorage / indexedDB / sessionStorage access is forbidden outside src/utils/browserStorage.ts: ${violations.join(', ')}`,
     );
+  });
+
+  test('R698: ShortlistView, EngineTab, SquadAnalyticsTable, and useDeferredProgressionArchive defer archive reads past paint and handle microtask fallback, cancellation, and cross-tab updates', async () => {
+    const { useDeferredProgressionArchive } =
+      await import('../hooks/useDeferredProgressionArchive');
+    const player = makePlayerRecord({
+      id: 'p-698',
+      uid: 698,
+      name: 'Deferred Midfielder',
+      age: 22,
+      attributes: { passing: 16, determination: 15, pace: 14, stamina: 15 },
+    });
+    const backing = createMemoryStorage();
+    saveProgressionArchive(
+      [
+        {
+          saveDate: '01/09/2026',
+          clubName: 'Real FC',
+          capturedAt: '2026-09-01T12:00:00.000Z',
+          players: {
+            '698': {
+              uid: 698,
+              name: 'Deferred Midfielder',
+              position: 'MC',
+              age: 22,
+              attributes: { passing: 14, determination: 14, pace: 13, stamina: 14 },
+            },
+          },
+        },
+        {
+          saveDate: '01/12/2026',
+          clubName: 'Real FC',
+          capturedAt: '2026-12-01T12:00:00.000Z',
+          players: {
+            '698': {
+              uid: 698,
+              name: 'Deferred Midfielder',
+              position: 'MC',
+              age: 22,
+              attributes: { passing: 16, determination: 15, pace: 14, stamina: 15 },
+            },
+          },
+        },
+      ],
+      backing,
+    );
+
+    let archiveGets = 0;
+    const spiedStorage = {
+      getItem: (key: string) => {
+        if (key === FM27_PROGRESSION_ARCHIVE_KEY) archiveGets += 1;
+        return backing.getItem(key);
+      },
+      setItem: (key: string, value: string) => backing.setItem(key, value),
+      removeItem: (key: string) => backing.removeItem(key),
+    };
+
+    // 1. EngineTab defers archive read until rAF flushes
+    const analysis = analyzePlayerCard(player, [player]);
+    const engineView = render(
+      <WorkspaceSessionProvider
+        isDemoMode={false}
+        clubKey="club:real-fc"
+        sessionResetNonce={1}
+        storage={spiedStorage}
+      >
+        <EngineTab
+          player={player}
+          analysis={analysis}
+          squadPlayers={[player]}
+          effectiveIpRole="Central Midfielder"
+          effectiveOopRole="Central Midfielder"
+          highlightedPrimaryKeys={new Set(['passing'])}
+          compareCandidates={[]}
+          comparePlayerId="__NONE__"
+          onComparePlayerChange={() => {}}
+          resolvedComparePlayer={null}
+        />
+      </WorkspaceSessionProvider>,
+    );
+    assert.equal(archiveGets, 0, 'EngineTab must not read progression archive before paint');
+    assert.ok(harness.animationFrame.pendingCount() > 0);
+    await act(async () => {
+      harness.animationFrame.flush();
+      await harness.flushMicrotasks(4);
+    });
+    assert.ok(archiveGets >= 1);
+    assert.ok(engineView.getAllByText(/01 Sep/).length > 0);
+    engineView.unmount();
+
+    // 2. SquadAnalyticsTable skips archive reads on default view, defers on Progress tab
+    archiveGets = 0;
+    const squadView = render(
+      <CurrencyProvider currencySymbol="£">
+        <WorkspaceSessionProvider
+          isDemoMode={false}
+          clubKey="club:real-fc"
+          sessionResetNonce={1}
+          storage={spiedStorage}
+        >
+          <CompareTrayProvider>
+            <SquadAnalyticsTable players={[player]} clubName="Real FC" saveDate="01/12/2026" />
+          </CompareTrayProvider>
+        </WorkspaceSessionProvider>
+      </CurrencyProvider>,
+    );
+    await act(async () => {
+      harness.animationFrame.flush();
+      await harness.flushMicrotasks(4);
+    });
+    assert.equal(archiveGets, 0, 'SquadAnalyticsTable table view must skip progression archive');
+
+    fireEvent.click(squadView.getByRole('tab', { name: /Progress/i }));
+    assert.equal(
+      archiveGets,
+      0,
+      'SquadAnalyticsTable Progress tab must defer archive read past paint',
+    );
+    await act(async () => {
+      harness.animationFrame.flush();
+      await harness.flushMicrotasks(4);
+    });
+    assert.ok(archiveGets >= 1);
+    squadView.unmount();
+
+    // 3. ShortlistView defers archive read on mount and on cross-tab progressionArchive updates
+    archiveGets = 0;
+    const emptyAudit: ShortlistAuditSummary = {
+      items: [],
+      byBucketCode: { GK: [], RB: [], CB: [], LB: [], DM: [], CM: [], AM: [], W: [], ST: [] },
+      bySquadPlayerId: {},
+      directUpgrades: [],
+      gapFillersNow: [],
+      cheaperBackups: [],
+      futureSuccessors: [],
+      budgetBlocked: [],
+      belowLevel: [],
+      actionableCount: 0,
+      loanViableTargets: [],
+    };
+    const shortlistView = render(
+      <CurrencyProvider currencySymbol="£">
+        <WorkspaceSessionProvider
+          isDemoMode={false}
+          clubKey="club:real-fc"
+          sessionResetNonce={1}
+          storage={spiedStorage}
+        >
+          <ShortlistView
+            shortlistAudit={emptyAudit}
+            trackedTargets={[]}
+            clubName="Real FC"
+            handleAskAnalystCompareShortlist={() => {}}
+            handleOpenTargetCard={() => {}}
+            setCompareTarget={() => {}}
+            handleToggleTrack={() => {}}
+            handleToggleCompareTray={() => {}}
+            compareTrayTargets={[]}
+          />
+        </WorkspaceSessionProvider>
+      </CurrencyProvider>,
+    );
+    assert.equal(archiveGets, 0, 'ShortlistView must not read progression archive before paint');
+    await act(async () => {
+      harness.animationFrame.flush();
+      await harness.flushMicrotasks(4);
+    });
+    const readsAfterMount = archiveGets;
+    assert.ok(readsAfterMount >= 1);
+
+    // Cross-tab update schedules deferred read instead of reading synchronously
+    act(() => {
+      harness.window.dispatchEvent(
+        new harness.window.StorageEvent('storage', {
+          key: FM27_PROGRESSION_ARCHIVE_KEY,
+          newValue: backing.getItem(FM27_PROGRESSION_ARCHIVE_KEY),
+        }),
+      );
+    });
+    assert.equal(
+      archiveGets,
+      readsAfterMount,
+      'Cross-tab progressionArchive event must defer reload past paint',
+    );
+    await act(async () => {
+      harness.animationFrame.flush();
+      await harness.flushMicrotasks(4);
+    });
+    assert.ok(archiveGets > readsAfterMount);
+    shortlistView.unmount();
+
+    // 4. Direct hook coverage: unmount cancellation + queueMicrotask fallback when rAF is absent
+    archiveGets = 0;
+    const HookProbe: React.FC<{ enabled: boolean }> = ({ enabled }) => {
+      const archive = useDeferredProgressionArchive({ storage: spiedStorage, enabled });
+      return <span data-testid="probe-count">{archive.length}</span>;
+    };
+    const cancelView = render(<HookProbe enabled={true} />);
+    cancelView.unmount();
+    await act(async () => {
+      harness.animationFrame.flush();
+      await harness.flushMicrotasks(4);
+    });
+    assert.equal(archiveGets, 0, 'Unmounting before rAF fires must cancel pending archive read');
+
+    const origRaf = globalThis.requestAnimationFrame;
+    const origCancelRaf = globalThis.cancelAnimationFrame;
+    try {
+      (globalThis as unknown as { requestAnimationFrame?: unknown }).requestAnimationFrame =
+        undefined;
+      (globalThis as unknown as { cancelAnimationFrame?: unknown }).cancelAnimationFrame =
+        undefined;
+      const microView = render(<HookProbe enabled={true} />);
+      assert.equal(microView.getByTestId('probe-count').textContent, '0');
+      await act(async () => {
+        await harness.flushMicrotasks(4);
+      });
+      assert.equal(microView.getByTestId('probe-count').textContent, '2');
+      microView.rerender(<HookProbe enabled={false} />);
+      assert.equal(microView.getByTestId('probe-count').textContent, '0');
+      microView.unmount();
+    } finally {
+      globalThis.requestAnimationFrame = origRaf;
+      globalThis.cancelAnimationFrame = origCancelRaf;
+    }
   });
 });

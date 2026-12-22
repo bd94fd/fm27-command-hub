@@ -13,7 +13,8 @@ import {
   RolePercentilePizzaChart,
 } from '../charts/PlayerRadarAndPizzaCharts';
 import { OutputPercentilePizzaChart } from '../charts/OutputPercentilePizzaChart';
-import { buildPlayerProgressionSeries, loadProgressionArchive } from '../../utils/progressionDiff';
+import { buildPlayerProgressionSeries } from '../../utils/progressionDiff';
+import { useDeferredProgressionArchive } from '../../hooks/useDeferredProgressionArchive';
 import { useWorkspaceSession } from '../../context/WorkspaceSessionContext';
 import { durabilityBadgeClass } from '../../utils/playerDetailFormat';
 import { buildPlayerRoleChartProfile } from '../../utils/playerRoleChartProfile';
@@ -66,9 +67,15 @@ export function EngineTab({
     [player, squadPlayers, divisionBenchmarks, effectiveIpRole, effectiveOopRole],
   );
 
+  const progressionArchive = useDeferredProgressionArchive({
+    storage: sessionStorage,
+    enabled: true,
+    sessionResetNonce,
+  });
+
   const progressionSeries = useMemo(
-    () => buildPlayerProgressionSeries(player.uid, loadProgressionArchive(sessionStorage)),
-    [player.uid, sessionStorage, sessionResetNonce],
+    () => buildPlayerProgressionSeries(player.uid, progressionArchive),
+    [player.uid, progressionArchive],
   );
 
   return (

@@ -370,6 +370,131 @@ test('R131: sortShortlistItems sorts by upgrade score, role fit, wage, age, and 
   );
 });
 
+test('R698: listSortHelpers uses cached Intl.Collator with case- and diacritic-insensitive sorting and tie-breaking in both directions across all four helpers', () => {
+  const src = readSrc('src/utils/listSortHelpers.ts');
+  assert.match(
+    src,
+    /new Intl\.Collator\(\s*undefined\s*,\s*\{\s*sensitivity:\s*'base'\s*\}\s*\)/,
+    'listSortHelpers.ts must reuse a cached base-sensitivity Intl.Collator',
+  );
+  assert.doesNotMatch(
+    src,
+    /\.localeCompare\s*\([^)]*\{/,
+    'listSortHelpers.ts must not call localeCompare with an options object per comparison',
+  );
+
+  // 1. sortStaffDirectory: primary name asc/desc + tie-breaker on equal age
+  const staff = [
+    makeStaff({ id: 's1', name: 'Óscar', age: 40 }),
+    makeStaff({ id: 's2', name: 'alvaro', age: 40 }),
+    makeStaff({ id: 's3', name: 'Émile', age: 40 }),
+    makeStaff({ id: 's4', name: 'Bram', age: 40 }),
+  ];
+  assert.deepEqual(
+    sortStaffDirectory(staff, 'name', 'asc').map((s) => s.name),
+    ['alvaro', 'Bram', 'Émile', 'Óscar'],
+  );
+  assert.deepEqual(
+    sortStaffDirectory(staff, 'name', 'desc').map((s) => s.name),
+    ['Óscar', 'Émile', 'Bram', 'alvaro'],
+  );
+  assert.deepEqual(
+    sortStaffDirectory(staff, 'age', 'asc').map((s) => s.name),
+    ['alvaro', 'Bram', 'Émile', 'Óscar'],
+  );
+
+  // 2. sortSquadAdviceItems: tie-breaking on equal age in both asc and desc
+  const makeAdvice = (id: string, name: string): PlayerTransferAdvice =>
+    ({
+      player: makePlayer({ id, name, age: 23, wagePw: 500 }),
+      verdict: 'KEEP_CORE',
+      priorityRank: 5,
+      expiryMonths: 18,
+    }) as unknown as PlayerTransferAdvice;
+  const adviceItems = [
+    makeAdvice('p1', 'Óscar'),
+    makeAdvice('p2', 'alvaro'),
+    makeAdvice('p3', 'Émile'),
+    makeAdvice('p4', 'Bram'),
+  ];
+  assert.deepEqual(
+    sortSquadAdviceItems(adviceItems, 'age', 'asc').map((a) => a.player.name),
+    ['alvaro', 'Bram', 'Émile', 'Óscar'],
+  );
+  assert.deepEqual(
+    sortSquadAdviceItems(adviceItems, 'age', 'desc').map((a) => a.player.name),
+    ['alvaro', 'Bram', 'Émile', 'Óscar'],
+  );
+
+  // 3. filterAndSortContractExpiryRows: name asc/desc + tie-breaking on equal wage
+  const makeRow = (key: string, name: string): ContractCentreRow => ({
+    key,
+    kind: 'player',
+    id: key,
+    name,
+    roleLabel: 'CM',
+    age: 23,
+    expiresLabel: '30/06/2027',
+    monthsLeft: 4,
+    daysLeft: 120,
+    urgency: 'critical',
+    weeklyWage: 600,
+    marketValue: 100000,
+    marketValueCapped: false,
+    recommendation: 'Renew',
+    suggestedDecision: 'renew',
+    decision: null,
+  });
+  const rows = [
+    makeRow('r1', 'Óscar'),
+    makeRow('r2', 'alvaro'),
+    makeRow('r3', 'Émile'),
+    makeRow('r4', 'Bram'),
+  ];
+  assert.deepEqual(
+    filterAndSortContractExpiryRows(rows, 'all', '', 'name', 'asc').map((r) => r.name),
+    ['alvaro', 'Bram', 'Émile', 'Óscar'],
+  );
+  assert.deepEqual(
+    filterAndSortContractExpiryRows(rows, 'all', '', 'name', 'desc').map((r) => r.name),
+    ['Óscar', 'Émile', 'Bram', 'alvaro'],
+  );
+  assert.deepEqual(
+    filterAndSortContractExpiryRows(rows, 'all', '', 'wage', 'asc').map((r) => r.name),
+    ['alvaro', 'Bram', 'Émile', 'Óscar'],
+  );
+
+  // 4. sortShortlistItems: name asc/desc + tie-breaking on equal age
+  const makeShortlist = (name: string): ShortlistTargetAdvice =>
+    ({
+      target: { name, age: 22 } as RecruitmentTarget,
+      priorityScore: 75,
+      footballDelta: 10,
+      ipRoleFitPct: 80,
+      oopRoleFitPct: 78,
+      dnaFitPct: 72,
+      budget: { expectedWagePw: 500 },
+    }) as unknown as ShortlistTargetAdvice;
+  const shortlist = [
+    makeShortlist('Óscar'),
+    makeShortlist('alvaro'),
+    makeShortlist('Émile'),
+    makeShortlist('Bram'),
+  ];
+  assert.deepEqual(
+    sortShortlistItems(shortlist, 'name', 'asc').map((i) => i.target.name),
+    ['alvaro', 'Bram', 'Émile', 'Óscar'],
+  );
+  assert.deepEqual(
+    sortShortlistItems(shortlist, 'name', 'desc').map((i) => i.target.name),
+    ['Óscar', 'Émile', 'Bram', 'alvaro'],
+  );
+  assert.deepEqual(
+    sortShortlistItems(shortlist, 'age', 'asc').map((i) => i.target.name),
+    ['alvaro', 'Bram', 'Émile', 'Óscar'],
+  );
+});
+
 test('R131: Quick Search indexes status keywords (trial, expiring, surplus, injured, suspended, free)', () => {
   const saveDate = '01/03/2027';
   const trialPlayer = makePlayer({

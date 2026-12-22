@@ -624,7 +624,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/]utils[\\/](?:cardIntelligenceEngine|progressionDiff|seasonRecapAwards)\.ts$/.test(
+                    /[\\/]src[\\/](?:utils[\\/](?:cardIntelligenceEngine|progressionDiff|seasonRecapAwards)|hooks[\\/]useDeferredProgressionArchive)\.ts$/.test(
                       moduleId,
                     )
                   ) {

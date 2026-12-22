@@ -307,11 +307,11 @@ import {
 } from '../../utils/shortlistAgentQuotes';
 import {
   evaluateDismissedTargetRecheck,
-  loadProgressionArchive,
   selectLatestShortlistWatchlistDiff,
   type DismissedTargetRecheckItem,
   type ShortlistWatchlistChangeBadge,
 } from '../../utils/progressionDiff';
+import { useDeferredProgressionArchive } from '../../hooks/useDeferredProgressionArchive';
 import {
   buildShortlistCsv,
   buildSluggedCsvFileName,
@@ -1364,7 +1364,6 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
   const [isImportingScouting, setIsImportingScouting] = useState<boolean>(false);
   const [showUnavailableTargets, setShowUnavailableTargets] = useState<boolean>(false);
   const [dismissMenuTargetUid, setDismissMenuTargetUid] = useState<number | null>(null);
-  const [archiveVersion, setArchiveVersion] = useState<number>(0);
   const [recheckBannerExpanded, setRecheckBannerExpanded] = useState<boolean>(false);
   const [autoClearedNames, setAutoClearedNames] = useState<string[]>([]);
   const autoClearedUidsRef = useRef<Set<number>>(new Set());
@@ -1382,12 +1381,8 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
       setPresets(loadShortlistFilterPresets(sessionStorage));
       setActivePresetId(null);
     });
-    const unsubArchive = subscribeCrossTabStore('progressionArchive', () => {
-      setArchiveVersion((v) => v + 1);
-    });
     return () => {
       unsubPresets();
-      unsubArchive();
     };
   }, [isDemoMode, sessionStorage]);
 
@@ -1396,10 +1391,14 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     return candidate && candidate !== '--' ? candidate : undefined;
   }, [gameDateIso, saveDate]);
 
-  const progressionArchive = useMemo(
-    () => loadProgressionArchive(sessionStorage),
-    [sessionStorage, sessionResetNonce, snapshotResetNonce, archiveVersion],
-  );
+  const progressionArchive = useDeferredProgressionArchive({
+    storage: sessionStorage,
+    enabled: true,
+    isDemoMode,
+    subscribeCrossTab: true,
+    sessionResetNonce,
+    snapshotResetNonce,
+  });
 
   const watchlistDiff = useMemo(
     () => selectLatestShortlistWatchlistDiff(progressionArchive, clubName, currencySymbol),
