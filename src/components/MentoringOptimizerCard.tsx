@@ -44,6 +44,8 @@ import {
 import { buildSquadInfluenceMapData } from '../utils/mentoringMapAndMarket';
 import { MentoringInfluenceMap } from './MentoringInfluenceMap';
 import { MentoringMarketFinder } from './MentoringMarketFinder';
+import { CaptaincyAuditPanel } from './CaptaincyAuditPanel';
+import { buildCaptaincyAudit } from '../utils/captaincyAudit';
 import { DisclosureButton } from './DisclosureButton';
 import { formatStarRating, MISSING_VALUE } from '../utils/formatting';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
@@ -359,6 +361,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
       ),
     [players, draftGroups],
   );
+  const captaincyAudit = useMemo(() => buildCaptaincyAudit(players, saveDate), [players, saveDate]);
 
   const unassignedEligiblePlayers = useMemo(() => {
     const assignedIds = new Set<string>();
@@ -935,8 +938,11 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                   id="mentoring-explorer-panel"
                   className="grid grid-cols-1 xl:grid-cols-12 gap-4 p-3"
                 >
-                  <div className="xl:col-span-7 min-w-0">
+                  <div className="xl:col-span-7 min-w-0 space-y-4">
                     <MentoringInfluenceMap data={influenceMapData} />
+                    {captaincyAudit && (
+                      <CaptaincyAuditPanel report={captaincyAudit} onAskAnalyst={onAskAnalyst} />
+                    )}
                   </div>
                   <div className="xl:col-span-5 min-w-0 xl:border-l xl:border-slate-200 dark:xl:border-slate-800 xl:pl-4 pt-3 xl:pt-0 border-t xl:border-t-0 border-slate-200 dark:border-slate-800">
                     <MentoringMarketFinder

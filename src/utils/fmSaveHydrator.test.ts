@@ -582,8 +582,8 @@ test('an undecoded staff wage stays null so the payroll total reads -- instead o
   assert.equal(formatWeeklyStaffPayroll(payroll), '£1.25K/wk known (1 of 2 without wage)');
 });
 
-test('Worker cache-buster is bumped to ?v=96 and FmImportScope supports club_and_division with clamping', () => {
-  assert.equal(WORKER_CACHE_BUSTER, '?v=96');
+test('Worker cache-buster is bumped to ?v=97 and FmImportScope supports club_and_division with clamping', () => {
+  assert.equal(WORKER_CACHE_BUSTER, '?v=97');
 
   const scope: FmImportScope = 'club_and_division';
   assert.equal(scope, 'club_and_division');
@@ -1343,11 +1343,11 @@ test('Single-Pass game_db 4-Stage Pipeline & ?v=30 Static Guardrails: all game_d
     'utf8',
   );
 
-  // Worker, mapper, and reader cache-buster synced to ?v=96
-  assert.equal(WORKER_CACHE_BUSTER, '?v=96');
-  assert.match(workerSrc, /\/fm_fmsave_adapter\.py\?v=96/);
-  assert.match(workerSrc, /\/fm-save-mapper\.py\?v=96/);
-  assert.match(mapperSrc, /MAPPER_CACHE_BUSTER\s*=\s*"\?v=96"/);
+  // Worker, mapper, and reader cache-buster synced to ?v=97
+  assert.equal(WORKER_CACHE_BUSTER, '?v=97');
+  assert.match(workerSrc, /\/fm_fmsave_adapter\.py\?v=97/);
+  assert.match(workerSrc, /\/fm-save-mapper\.py\?v=97/);
+  assert.match(mapperSrc, /MAPPER_CACHE_BUSTER\s*=\s*"\?v=97"/);
   assert.match(workerSrc, /step_4_5_binary_forensics/);
   assert.ok(
     workerSrc.indexOf('step_4_5_binary_forensics') >

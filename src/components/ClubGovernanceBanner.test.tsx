@@ -396,4 +396,94 @@ describe('ClubGovernanceBanner interactive disclosures and variants', () => {
     assert.equal(screen.queryByText('All tracked squad promises currently on track'), null);
     await harness.flushMicrotasks(5);
   });
+
+  test('R716: renders captaincy succession risk badge and top recommended successor in Club Leadership', async () => {
+    const governance = makeGovernance();
+    const players = [
+      {
+        id: 'p-cap',
+        uid: 2003,
+        number: 4,
+        name: 'Bram Maes',
+        age: 34,
+        position: 'D (C)',
+        ability: 3.5,
+        potential: 3.5,
+        wagePw: 5000,
+        expires: '30/06/2027',
+        contractExpiryMonths: 4,
+        marketValue: 500000,
+        nation: 'Belgium',
+        personality: 'Resolute',
+        status: 'Starter' as const,
+        ipRole: 'Ball Playing Defender',
+        oopRole: 'Centre-Back',
+        condition: 95,
+        morale: 'Good',
+        apps: '28',
+        minutes: 2400,
+        goals: 1,
+        xG: 0.8,
+        xGPer90: 0.03,
+        assists: 1,
+        xA: 0.5,
+        xAPer90: 0.02,
+        drbPer90: 0.2,
+        prPassesPer90: 3.0,
+        hdrPct: 75,
+        intPer90: 2.0,
+        tckPct: 80,
+        rating: 7.1,
+        notes: '',
+        isCaptain: true,
+        attributes: { leadership: 16, determination: 15, teamwork: 15 },
+      },
+      {
+        id: 'p-next',
+        uid: 2010,
+        number: 8,
+        name: 'Jonas De Vries',
+        age: 26,
+        position: 'M (C)',
+        ability: 4.0,
+        potential: 4.0,
+        wagePw: 6000,
+        expires: '30/06/2030',
+        contractExpiryMonths: 36,
+        marketValue: 2000000,
+        nation: 'Belgium',
+        personality: 'Model Professional',
+        status: 'Starter' as const,
+        ipRole: 'Central Midfielder',
+        oopRole: 'Central Midfielder',
+        condition: 96,
+        morale: 'Superb',
+        apps: '30',
+        minutes: 2500,
+        goals: 5,
+        xG: 4.0,
+        xGPer90: 0.14,
+        assists: 6,
+        xA: 5.0,
+        xAPer90: 0.18,
+        drbPer90: 1.0,
+        prPassesPer90: 5.5,
+        hdrPct: 60,
+        intPer90: 1.5,
+        tckPct: 74,
+        rating: 7.35,
+        notes: '',
+        attributes: { leadership: 18, determination: 17, teamwork: 16 },
+      },
+    ];
+
+    render(
+      <ClubGovernanceBanner governance={governance} players={players} saveDate="15/02/2027" />,
+    );
+
+    assert.ok(screen.getByTestId('governance-club-leadership-card'));
+    assert.ok(screen.getByText(/succession alert/i));
+    assert.ok(screen.getByText(/Jonas De Vries/));
+    await harness.flushMicrotasks(5);
+  });
 });

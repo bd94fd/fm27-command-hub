@@ -386,6 +386,7 @@ export function createFmSaveImportController(
           wageBudgetWeekly: decoded.finances?.wageBudgetWeekly ?? null,
           transferBudget: decoded.finances?.transferBudgetRemaining ?? null,
         },
+        decoded.formerPlayers,
       );
       if (postSyncProgression.writeAttempted && !postSyncProgression.saved) {
         emitStorageQuotaWarning({

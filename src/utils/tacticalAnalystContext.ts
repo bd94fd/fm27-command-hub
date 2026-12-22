@@ -29,6 +29,7 @@ import {
   buildMentoringOptimizationPlan,
   formatMentoringPlanForAnalyst,
 } from './mentoringOptimizer';
+import { buildCaptaincyAudit, formatCaptaincyAuditForAnalyst } from './captaincyAudit';
 import { buildSeasonRecapReport, formatSeasonRecapForAnalyst } from './seasonRecapAwards';
 import {
   buildProjectedWageRoomSummary,
@@ -919,6 +920,14 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
     const captaincyLine = formatCaptaincySummary(gov.captaincy);
     if (captaincyLine) {
       govLines.push(`Captaincy: ${captaincyLine}`);
+    }
+    if (players.length > 0) {
+      const captaincyAuditText = formatCaptaincyAuditForAnalyst(
+        buildCaptaincyAudit(players, hydratedFmSave?.saveDateLabel || saveDate),
+      );
+      if (captaincyAuditText) {
+        govLines.push(captaincyAuditText);
+      }
     }
     const pendingRenewalsLine = formatPendingContractRenewalsSummary(
       gov.pendingContractRenewals,
@@ -1919,6 +1928,22 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
         fullText: `=== ${formatMentoringPlanForAnalyst(mentoringPlan)}`,
         compactText: `Mentoring: ${mentoringPlan.headline}`,
       });
+    }
+
+    if (!gov && players.length > 0) {
+      const captaincyAudit = buildCaptaincyAudit(
+        players,
+        hydratedFmSave?.saveDateLabel || saveDate,
+      );
+      const captaincyAuditText = formatCaptaincyAuditForAnalyst(captaincyAudit);
+      if (captaincyAuditText) {
+        blocks.push({
+          id: 'captaincy_audit',
+          tier: 'P3',
+          fullText: `=== CAPTAINCY & SUCCESSION AUDIT ===\n${captaincyAuditText}`,
+          compactText: `Captaincy: ${captaincyAudit.headline}`,
+        });
+      }
     }
 
     const seasonRecap = buildSeasonRecapReport({

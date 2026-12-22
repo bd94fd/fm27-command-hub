@@ -20,6 +20,7 @@ import {
   buildSeasonRecapReport,
   type SeasonRecapLeagueSnapshot,
 } from '../utils/seasonRecapAwards';
+import { BestXiPitchCard } from './BestXiPitchCard';
 
 export interface SeasonRecapAwardsCardProps {
   clubName: string;
@@ -29,6 +30,7 @@ export interface SeasonRecapAwardsCardProps {
   leagueStanding?: SeasonRecapLeagueSnapshot | null;
   bankBalance?: number | null;
   runwayLabel?: string | null;
+  tacticFormation?: string | null;
   onAskAnalyst?: (prompt: string) => void;
 }
 
@@ -40,6 +42,7 @@ export const SeasonRecapAwardsCard: React.FC<SeasonRecapAwardsCardProps> = ({
   leagueStanding,
   bankBalance,
   runwayLabel,
+  tacticFormation,
   onAskAnalyst,
 }) => {
   const { currencySymbol } = useCurrency();
@@ -53,6 +56,7 @@ export const SeasonRecapAwardsCard: React.FC<SeasonRecapAwardsCardProps> = ({
         leagueStanding,
         bankBalance,
         runwayLabel,
+        tacticFormation,
         currencySymbol,
       }),
     [
@@ -63,6 +67,7 @@ export const SeasonRecapAwardsCard: React.FC<SeasonRecapAwardsCardProps> = ({
       leagueStanding,
       bankBalance,
       runwayLabel,
+      tacticFormation,
       currencySymbol,
     ],
   );
@@ -188,6 +193,15 @@ export const SeasonRecapAwardsCard: React.FC<SeasonRecapAwardsCardProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {/* Season Best XI Pitch */}
+      {report.bestXi && (
+        <BestXiPitchCard
+          lineup={report.bestXi}
+          title="Season Best XI"
+          testId="season-recap-best-xi-pitch"
+        />
       )}
 
       {/* Magazine Awards Grid */}

@@ -4,7 +4,11 @@
  */
 
 import type { CompactBinaryDiffSnapshot } from './fm27BinaryDictionary';
-import type { ClubGovernanceState, CompactDivisionClubSnapshot } from '../types/fmSave';
+import type {
+  ClubGovernanceState,
+  CompactDivisionClubSnapshot,
+  FormerPlayerRecord,
+} from '../types/fmSave';
 import type { DecodedFmSavePayload, HydratedSaveState } from './fmSaveHydrator';
 
 /** The part of a save history point that comes from the save itself. */
@@ -39,6 +43,7 @@ export interface SaveHistoryPointDraft {
   binaryDiffSnapshot: CompactBinaryDiffSnapshot | null;
   divisionName?: string | null;
   divisionClubs?: CompactDivisionClubSnapshot[];
+  formerPlayers?: FormerPlayerRecord[];
 }
 
 /** `#3 · 12 GP` and `3` both read as 3; anything else is no position at all. */
@@ -163,5 +168,8 @@ export function buildSaveHistoryPointDraft(
     binaryDiffSnapshot: buildBinaryDiffSnapshot(hydrated, decoded),
     divisionName,
     ...(divisionClubs.length > 0 ? { divisionClubs } : {}),
+    ...(Array.isArray(decoded.formerPlayers) && decoded.formerPlayers.length > 0
+      ? { formerPlayers: decoded.formerPlayers }
+      : {}),
   };
 }

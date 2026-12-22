@@ -142,6 +142,43 @@ export interface DecodedLoanedOutPlayer {
   last5Ratings?: PlayerMatchRating[];
 }
 
+export type FormerPlayerStatus = 'at_new_club' | 'on_loan' | 'free_agent' | 'retired_or_removed';
+
+export interface FormerPlayerSeasonStats {
+  minutes: number;
+  starts: number;
+  subApps: number;
+  appearances?: number;
+  averageRating: number | null;
+  goals: number;
+  assists: number;
+}
+
+/**
+ * R716: Bounded "Where Are They Now?" lookup record for a player who appeared
+ * in an earlier cached snapshot for the active club. Strictly visible FM27
+ * fields only (zero raw CA, raw PA, or hidden attributes).
+ */
+export interface FormerPlayerRecord {
+  uid: number;
+  status: FormerPlayerStatus;
+  name?: string | null;
+  position?: string | null;
+  age?: number | null;
+  currentClub?: string | null;
+  currentClubUid?: number | null;
+  onLoan?: boolean;
+  parentClub?: string | null;
+  parentClubUid?: number | null;
+  isFreeAgent?: boolean;
+  ability?: number | null;
+  marketValue?: number | null;
+  marketValueState?: 'ok' | 'capped' | 'unset' | 'zero' | null;
+  wagePw?: number | null;
+  attributes?: Record<string, number> | null;
+  seasonStats?: FormerPlayerSeasonStats | null;
+}
+
 export interface ActiveSuspensionRecord {
   playerUid: number;
   playerName?: string | null;

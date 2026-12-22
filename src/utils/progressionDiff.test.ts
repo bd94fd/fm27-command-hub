@@ -1664,3 +1664,49 @@ test('R686: computeProgressionDiff excludes newly arrived teenage loanees from n
     diff.risers.some((d) => d.uid === 9801 && d.attributeName === 'passing' && d.delta === 2),
   );
 });
+
+test('R716: computeProgressionDiff tracks departedPlayerSummaries from latest.formerPlayers with visible attribute deltas only', () => {
+  const stayingBase = makePlayer(9901, 'Core Mid', 24, { passing: 14, vision: 13 });
+  const soldBase = makePlayer(9902, 'Sold Forward', 21, { finishing: 12, pace: 14, dribbling: 13 });
+
+  const baseSnap = buildProgressionSnapshot(
+    '2027-08-01',
+    'KVV Zelzate',
+    [stayingBase, soldBase],
+    '2027-08-01T10:00:00Z',
+  );
+  const latestSnap = buildProgressionSnapshot(
+    '2028-02-01',
+    'KVV Zelzate',
+    [makePlayer(9901, 'Core Mid', 24, { passing: 15, vision: 13 })],
+    '2028-02-01T10:00:00Z',
+    undefined,
+    undefined,
+    undefined,
+    [
+      {
+        uid: 9902,
+        status: 'at_new_club',
+        name: 'Sold Forward',
+        position: 'ST (C)',
+        age: 22,
+        currentClub: 'Club Brugge',
+        onLoan: false,
+        isFreeAgent: false,
+        ability: 3.5,
+        attributes: { finishing: 15, pace: 15, dribbling: 13 },
+      },
+    ],
+  );
+
+  const diff = computeProgressionDiff(baseSnap, latestSnap);
+  assert.equal(diff.departedPlayerSummaries.length, 1);
+  const dep = diff.departedPlayerSummaries[0];
+  assert.equal(dep.uid, 9902);
+  assert.equal(dep.isDeparted, true);
+  assert.equal(dep.currentClub, 'Club Brugge');
+  assert.equal(dep.formerStatus, 'at_new_club');
+  assert.equal(dep.netDelta, 4);
+  assert.ok(dep.deltas.some((d) => d.attributeName === 'finishing' && d.delta === 3));
+  assert.ok(dep.deltas.some((d) => d.attributeName === 'pace' && d.delta === 1));
+});

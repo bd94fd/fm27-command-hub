@@ -888,7 +888,7 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'panel: lazy-analyst-panels',
       prefix: 'lazy-analyst-panels-',
-      maxIncrementalGzipBytes: 272 * 1024,
+      maxIncrementalGzipBytes: 275 * 1024,
       forbidden: [
         /^shared-lazy-save-runtime-/,
         /^shared-lazy-save-cache-/,

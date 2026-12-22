@@ -157,6 +157,7 @@ export interface FmFileIngestDeps {
       | 'putCachedDecodedSavePayload'
       | 'putSaveLibraryEntry'
       | 'buildFingerprintSaveCacheKey'
+      | 'collectHistoricalClubPlayerUids'
     >
   >;
   saveFileFingerprint?: Pick<
@@ -576,6 +577,21 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
 
           if (!decoded) {
             ingestStage = 'decode';
+            let historicalPlayerUids: number[] | undefined;
+            if (!isDemoMode) {
+              try {
+                const collectUids =
+                  deps?.saveCache?.collectHistoricalClubPlayerUids ??
+                  (await import('../services/saveCache')).collectHistoricalClubPlayerUids;
+                const collected = await collectUids(latestJourneyReport?.clubName || undefined);
+                if (Array.isArray(collected) && collected.length > 0) {
+                  historicalPlayerUids = collected;
+                }
+              } catch {
+                // Non-fatal: former-player lookup is opportunistic when history cache is unavailable
+              }
+            }
+            if (isSuperseded()) return;
             decoded = assertValidDecodedFmSavePayload(
               await decodeFmSaveFile(
                 file,
@@ -609,6 +625,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
                   uploadControl,
                   benchmarkId,
                   forceBrowserWorker: routeTarget === 'local',
+                  ...(historicalPlayerUids ? { historicalPlayerUids } : {}),
                   onCheckpoint: (cp) => {
                     if (isSuperseded()) return;
                     let checkpointPayload: DecodedFmSavePayload;

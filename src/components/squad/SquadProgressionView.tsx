@@ -1,4 +1,4 @@
-import React, { useId } from 'react';
+import React, { useId, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { Sparkles, Trash2, TrendingUp } from 'lucide-react';
 import { DisclosureButton } from '../DisclosureButton';
@@ -60,6 +60,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
   onSelectPlayer,
 }) => {
   const minorShiftsPanelPrefix = useId();
+  const [includeDeparted, setIncludeDeparted] = useState(false);
   const clearButtonClass = (idleSurface: string, padding: string) =>
     `target-min inline-flex items-center justify-center gap-1.5 rounded-lg border ${padding} text-xs font-semibold transition-colors cursor-pointer ${
       confirmClearProgression
@@ -160,20 +161,22 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
 
           {/* Progression Signal Summary & Filter Controls */}
           {(() => {
-            const totalPlayersChanged = progressionDiff.playerSummaries.length;
-            const netPositivePlayers = progressionDiff.playerSummaries.filter(
-              (s) => s.netDelta > 0,
-            ).length;
-            const filteredSummaries = progressionDiff.playerSummaries.filter((s) => {
+            const departedSummaries = progressionDiff.departedPlayerSummaries ?? [];
+            const activeSummaries = includeDeparted
+              ? [...progressionDiff.playerSummaries, ...departedSummaries]
+              : progressionDiff.playerSummaries;
+            const totalPlayersChanged = activeSummaries.length;
+            const netPositivePlayers = activeSummaries.filter((s) => s.netDelta > 0).length;
+            const filteredSummaries = activeSummaries.filter((s) => {
               if (progressionDirection === 'RISERS' && s.netDelta <= 0) return false;
               if (progressionDirection === 'FALLERS' && s.netDelta >= 0) return false;
-              if (!showMinorProgressionShifts && s.meaningfulDeltas.length === 0) {
+              if (!showMinorProgressionShifts && s.meaningfulDeltas.length === 0 && !s.isDeparted) {
                 return false;
               }
               return true;
             });
             const hiddenMinorOnlyPlayers = !showMinorProgressionShifts
-              ? progressionDiff.playerSummaries.filter((s) => s.meaningfulDeltas.length === 0)
+              ? activeSummaries.filter((s) => s.meaningfulDeltas.length === 0 && !s.isDeparted)
                   .length
               : 0;
 
@@ -409,19 +412,34 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                     ))}
                   </div>
 
-                  <ToggleButton
-                    pressed={showMinorProgressionShifts}
-                    onClick={() => setShowMinorProgressionShifts((prev) => !prev)}
-                    className={`target-min rounded-lg px-3 py-1.5 text-xs font-semibold border transition cursor-pointer ${
-                      showMinorProgressionShifts
-                        ? 'bg-sky-500/15 dark:bg-sky-500/20 text-sky-800 dark:text-sky-300 border-sky-500/40'
-                        : 'bg-white dark:bg-slate-900/70 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-600'
-                    }`}
-                  >
-                    {showMinorProgressionShifts
-                      ? 'Showing All Relevant Shifts (incl. minor ±1)'
-                      : `Meaningful Shifts First${hiddenMinorOnlyPlayers > 0 ? ` (+${hiddenMinorOnlyPlayers} minor-only hidden)` : ''}`}
-                  </ToggleButton>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {departedSummaries.length > 0 && (
+                      <ToggleButton
+                        pressed={includeDeparted}
+                        onClick={() => setIncludeDeparted((prev) => !prev)}
+                        className={`target-min rounded-lg px-3 py-1.5 text-xs font-semibold border transition cursor-pointer ${
+                          includeDeparted
+                            ? 'bg-amber-500/15 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 border-amber-500/40'
+                            : 'bg-white dark:bg-slate-900/70 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-600'
+                        }`}
+                      >
+                        Include Departed ({departedSummaries.length})
+                      </ToggleButton>
+                    )}
+                    <ToggleButton
+                      pressed={showMinorProgressionShifts}
+                      onClick={() => setShowMinorProgressionShifts((prev) => !prev)}
+                      className={`target-min rounded-lg px-3 py-1.5 text-xs font-semibold border transition cursor-pointer ${
+                        showMinorProgressionShifts
+                          ? 'bg-sky-500/15 dark:bg-sky-500/20 text-sky-800 dark:text-sky-300 border-sky-500/40'
+                          : 'bg-white dark:bg-slate-900/70 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-600'
+                      }`}
+                    >
+                      {showMinorProgressionShifts
+                        ? 'Showing All Relevant Shifts (incl. minor ±1)'
+                        : `Meaningful Shifts First${hiddenMinorOnlyPlayers > 0 ? ` (+${hiddenMinorOnlyPlayers} minor-only hidden)` : ''}`}
+                    </ToggleButton>
+                  </div>
                 </div>
 
                 {/* Player-Grouped Impact Cards */}
@@ -466,11 +484,29 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                                 matchedPlayer && onSelectPlayer ? 'cursor-pointer group' : ''
                               }`}
                             >
-                              <div className="text-sm font-bold text-slate-900 dark:text-white group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition break-words">
-                                {summary.playerName}
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="text-sm font-bold text-slate-900 dark:text-white group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition break-words">
+                                  {summary.playerName}
+                                </span>
+                                {summary.isDeparted && (
+                                  <StatusBadge tone="warning" size="sm">
+                                    Left
+                                  </StatusBadge>
+                                )}
                               </div>
                               <div className="type-meta font-mono text-slate-500 dark:text-slate-400 mt-0.5">
                                 {summary.position} · Age {formatAge(summary.age)}
+                                {summary.isDeparted
+                                  ? ` · ${
+                                      summary.formerStatus === 'on_loan'
+                                        ? `On Loan at ${summary.currentClub || 'Loan Club'}`
+                                        : summary.formerStatus === 'free_agent'
+                                          ? 'Free Agent'
+                                          : summary.formerStatus === 'retired_or_removed'
+                                            ? 'Retired / Removed'
+                                            : `Now at ${summary.currentClub || 'New Club'}`
+                                    }`
+                                  : ''}
                                 {summary.majorCount > 0
                                   ? ` · ${summary.majorCount} major shift${summary.majorCount === 1 ? '' : 's'}`
                                   : ''}
@@ -495,23 +531,29 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
 
                           {/* Humanized Attribute Delta Chips */}
                           <div id={deltasPanelId} className="flex flex-wrap gap-1.5">
-                            {visibleDeltas.map((d) => {
-                              const isMajor = d.impactTier === 'major';
-                              const isRise = d.delta > 0;
-                              return (
-                                <StatusBadge
-                                  key={`${summary.uid}-${d.attributeName}`}
-                                  tone={isRise ? 'positive' : 'critical'}
-                                  className={`gap-1.5 ${isMajor ? 'font-semibold' : ''}`}
-                                >
-                                  <span>{d.attributeLabel}</span>
-                                  <span className="font-mono tabular-nums font-bold">
-                                    {d.fromValue}&rarr;{d.toValue} (
-                                    {d.delta > 0 ? `+${d.delta}` : d.delta})
-                                  </span>
-                                </StatusBadge>
-                              );
-                            })}
+                            {visibleDeltas.length === 0 && summary.isDeparted ? (
+                              <span className="type-meta text-slate-600 dark:text-slate-400">
+                                No visible attribute changes recorded since departure.
+                              </span>
+                            ) : (
+                              visibleDeltas.map((d) => {
+                                const isMajor = d.impactTier === 'major';
+                                const isRise = d.delta > 0;
+                                return (
+                                  <StatusBadge
+                                    key={`${summary.uid}-${d.attributeName}`}
+                                    tone={isRise ? 'positive' : 'critical'}
+                                    className={`gap-1.5 ${isMajor ? 'font-semibold' : ''}`}
+                                  >
+                                    <span>{d.attributeLabel}</span>
+                                    <span className="font-mono tabular-nums font-bold">
+                                      {d.fromValue}&rarr;{d.toValue} (
+                                      {d.delta > 0 ? `+${d.delta}` : d.delta})
+                                    </span>
+                                  </StatusBadge>
+                                );
+                              })
+                            )}
                           </div>
 
                           {!showMinorProgressionShifts && summary.minorDeltas.length > 0 && (

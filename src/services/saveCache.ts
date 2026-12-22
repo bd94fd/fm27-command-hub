@@ -6,7 +6,7 @@
  * Inspired by aitester2025tgl-collab/fm27-explorer (MIT) and mavarobli/FMSuperScout (MIT).
  */
 import { MatchLogEntry, PlayerRecord } from '../types/fm27';
-import type { CompactDivisionClubSnapshot } from '../types/fmSave';
+import type { CompactDivisionClubSnapshot, FormerPlayerRecord } from '../types/fmSave';
 import type { CompactBinaryDiffSnapshot } from '../utils/fm27BinaryDictionary';
 import {
   CompetitionScopeBreakdown,
@@ -121,6 +121,8 @@ export interface SaveHistoryPoint {
   binaryDiffSnapshot?: CompactBinaryDiffSnapshot | null;
   divisionName?: string | null;
   divisionClubs?: CompactDivisionClubSnapshot[];
+  /** R716: bounded visible-only post-exit lookup records for former club players. */
+  formerPlayers?: FormerPlayerRecord[];
   players: CompactPlayerSnapshot[];
 }
 
@@ -142,6 +144,7 @@ export { buildDeepJourneyReport, diffSaveHistoryPoints } from '../utils/saveJour
 export type {
   ContractChangeDelta,
   DeepJourneyReport,
+  DepartedFormerPlayerEntry,
   JourneyFindingItem,
   JourneyTimelinePoint,
   PlayerGrowthDelta,
@@ -231,6 +234,7 @@ export function createSaveHistoryPoint(params: {
   binaryDiffSnapshot?: CompactBinaryDiffSnapshot | null;
   divisionName?: string | null;
   divisionClubs?: CompactDivisionClubSnapshot[];
+  formerPlayers?: FormerPlayerRecord[];
   capturedAt?: string;
 }): SaveHistoryPoint {
   const resolvedSeason = params.seasonLabel || deriveFootballSeasonLabel(params.inGameDate);
@@ -327,6 +331,9 @@ export function createSaveHistoryPoint(params: {
     ...(params.divisionName ? { divisionName: params.divisionName } : {}),
     ...(Array.isArray(params.divisionClubs) && params.divisionClubs.length > 0
       ? { divisionClubs: params.divisionClubs }
+      : {}),
+    ...(Array.isArray(params.formerPlayers) && params.formerPlayers.length > 0
+      ? { formerPlayers: params.formerPlayers }
       : {}),
     players,
   };
@@ -741,6 +748,42 @@ export async function listLatestSaveHistoryPoints(
   const all = await listSaveHistoryPoints();
   const matched = clubFilter ? all.filter((item) => matchesClubNameFilter(item, clubFilter)) : all;
   return matched.slice(0, normalizedLimit);
+}
+
+/**
+ * R716: Collects unique positive player UIDs seen across cached SaveHistoryPoint
+ * snapshots (optionally filtered to `clubName`), bounded to `limit` (default 150)
+ * so the decoder can perform a bounded post-exit lookup for departed players.
+ */
+export async function collectHistoricalClubPlayerUids(
+  clubName?: string,
+  limit = 150,
+): Promise<number[]> {
+  const maxUids = Math.max(0, Math.floor(limit));
+  if (maxUids === 0) return [];
+  const clubFilter = typeof clubName === 'string' ? clubName.trim().toLowerCase() : '';
+  const snapshots = await listSaveHistoryPoints();
+  const seen = new Set<number>();
+  const ordered: number[] = [];
+  for (const snap of snapshots) {
+    if (clubFilter && !matchesClubNameFilter(snap, clubFilter)) {
+      continue;
+    }
+    for (const player of snap.players || []) {
+      if (player.onTrial) continue;
+      if (typeof player.uid !== 'number' || !Number.isFinite(player.uid) || player.uid <= 0) {
+        continue;
+      }
+      const cleanUid = Math.round(player.uid);
+      if (seen.has(cleanUid)) continue;
+      seen.add(cleanUid);
+      ordered.push(cleanUid);
+      if (ordered.length >= maxUids) {
+        return ordered;
+      }
+    }
+  }
+  return ordered;
 }
 
 function runBoolWriteTx(

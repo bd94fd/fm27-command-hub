@@ -11,6 +11,7 @@
 import { readValidAttribute } from './attributeValidity';
 import { parseFmDate } from './fmDate';
 import { isRecord } from './storeSchemaGuards';
+import type { FormerPlayerStatus } from '../types/fmSave';
 
 export const FM27_PROGRESSION_ARCHIVE_KEY = 'fm27_command_hub_progression_archive_v1';
 export const MAX_PROGRESSION_SNAPSHOTS = 120;
@@ -55,11 +56,30 @@ export interface ShortlistTargetSnapshot {
   minReleaseClause: number | null;
 }
 
+/**
+ * R716: Compact visible-only snapshot for a former club player tracked across saves
+ * so SquadProgressionView can diff visible attributes after exit.
+ */
+export interface FormerPlayerProgressionSnapshot {
+  uid: number;
+  name: string;
+  position: string;
+  age: number;
+  status: FormerPlayerStatus;
+  currentClub?: string | null;
+  onLoan?: boolean;
+  parentClub?: string | null;
+  isFreeAgent?: boolean;
+  abilityStars?: number;
+  attributes: Record<string, number>;
+}
+
 export interface ProgressionSnapshot {
   saveDate: string;
   clubName: string;
   capturedAt: string;
   players: Record<number, PlayerProgressionSnapshot>;
+  formerPlayers?: Record<number, FormerPlayerProgressionSnapshot>;
   shortlistTargets?: Record<number, ShortlistTargetSnapshot>;
   mentoringGroups?: ProgressionMentoringGroupSnapshot[];
   /** Optional visible club weekly wage budget at snapshot capture (zero raw CA/PA). */
@@ -69,6 +89,12 @@ export interface ProgressionSnapshot {
 }
 
 const VALID_VALUE_STATES = new Set<ShortlistTargetValueState>(['ok', 'capped', 'unset', 'zero']);
+const VALID_FORMER_STATUSES = new Set<FormerPlayerStatus>([
+  'at_new_club',
+  'on_loan',
+  'free_agent',
+  'retired_or_removed',
+]);
 
 function parseNullableFiniteNumber(value: unknown): number | null {
   if (typeof value !== 'number' || !Number.isFinite(value)) return null;
@@ -225,6 +251,64 @@ function normalizePlayersMap(
   return result;
 }
 
+function normalizeFormerPlayersMap(
+  raw: unknown,
+): Record<number, FormerPlayerProgressionSnapshot> | undefined {
+  if (!isRecord(raw)) return undefined;
+  const result: Record<number, FormerPlayerProgressionSnapshot> = {};
+  let count = 0;
+
+  for (const [key, entry] of Object.entries(raw)) {
+    if (!isRecord(entry)) continue;
+    const rawUid =
+      typeof entry.uid === 'number' && Number.isFinite(entry.uid) ? entry.uid : Number(key);
+    if (!Number.isFinite(rawUid) || rawUid <= 0) continue;
+    const cleanUid = Math.round(rawUid);
+    const rawStatus = entry.status;
+    const status: FormerPlayerStatus =
+      typeof rawStatus === 'string' && VALID_FORMER_STATUSES.has(rawStatus as FormerPlayerStatus)
+        ? (rawStatus as FormerPlayerStatus)
+        : 'retired_or_removed';
+    const name = typeof entry.name === 'string' && entry.name.trim() ? entry.name.trim() : '';
+    const position =
+      typeof entry.position === 'string' && entry.position.trim() ? entry.position.trim() : '';
+    const age =
+      typeof entry.age === 'number' && Number.isFinite(entry.age) ? Math.round(entry.age) : 0;
+    const currentClub =
+      typeof entry.currentClub === 'string' && entry.currentClub.trim()
+        ? entry.currentClub.trim()
+        : null;
+    const parentClub =
+      typeof entry.parentClub === 'string' && entry.parentClub.trim()
+        ? entry.parentClub.trim()
+        : null;
+    const abilityStars =
+      typeof entry.abilityStars === 'number' &&
+      Number.isFinite(entry.abilityStars) &&
+      entry.abilityStars > 0
+        ? Math.min(5, entry.abilityStars)
+        : undefined;
+
+    result[cleanUid] = {
+      uid: cleanUid,
+      name,
+      position,
+      age,
+      status,
+      ...(currentClub ? { currentClub } : {}),
+      ...(entry.onLoan === true ? { onLoan: true } : {}),
+      ...(parentClub ? { parentClub } : {}),
+      ...(entry.isFreeAgent === true ? { isFreeAgent: true } : {}),
+      ...(abilityStars !== undefined ? { abilityStars } : {}),
+      attributes: sanitizePlayerAttributes(entry.attributes),
+    };
+    count += 1;
+    if (count >= 150) break;
+  }
+
+  return count > 0 ? result : undefined;
+}
+
 export function normalizeProgressionArchive(raw: unknown): ProgressionSnapshot[] {
   if (!Array.isArray(raw)) return [];
   const normalized: ProgressionSnapshot[] = [];
@@ -232,6 +316,7 @@ export function normalizeProgressionArchive(raw: unknown): ProgressionSnapshot[]
     if (!isRecord(item) || typeof item.saveDate !== 'string' || !isRecord(item.players)) {
       continue;
     }
+    const formerPlayers = normalizeFormerPlayersMap(item.formerPlayers);
     const shortlistTargets = normalizeShortlistTargetsMap(item.shortlistTargets);
     const mentoringGroups = normalizeMentoringGroups(item.mentoringGroups);
     const clubWageBudgetWeekly =
@@ -251,6 +336,7 @@ export function normalizeProgressionArchive(raw: unknown): ProgressionSnapshot[]
       clubName: typeof item.clubName === 'string' ? item.clubName : 'Managed Club',
       capturedAt: typeof item.capturedAt === 'string' ? item.capturedAt : '',
       players: normalizePlayersMap(item.players),
+      ...(formerPlayers ? { formerPlayers } : {}),
       ...(shortlistTargets ? { shortlistTargets } : {}),
       ...(mentoringGroups ? { mentoringGroups } : {}),
       ...(clubWageBudgetWeekly !== undefined ? { clubWageBudgetWeekly } : {}),
