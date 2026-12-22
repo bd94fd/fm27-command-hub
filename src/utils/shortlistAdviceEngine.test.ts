@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { performance } from 'node:perf_hooks';
+import { measureWithGuardrail } from '../testUtils/timingGuardrail';
 import type { PlayerRecord } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
 import { buildSquadTransferAudit } from './transferAudit';
@@ -647,15 +647,12 @@ test('Shortlist Engine benchmark: evaluates 25-player squad against 120 shortlis
   // Warm up
   evaluateInGameShortlist({ shortlistTargets, squadPlayers: squad, audit });
 
-  const start = performance.now();
-  const result = evaluateInGameShortlist({ shortlistTargets, squadPlayers: squad, audit });
-  const elapsedMs = performance.now() - start;
+  const { result } = measureWithGuardrail({
+    label: '120-target shortlist evaluation',
+    run: () => evaluateInGameShortlist({ shortlistTargets, squadPlayers: squad, audit }),
+  });
 
   assert.equal(result.items.length, 120);
-  assert.ok(
-    elapsedMs < 500,
-    `Expected 120-target shortlist evaluation to complete under 500ms, took ${elapsedMs.toFixed(2)}ms`,
-  );
 });
 
 test('evaluateInGameShortlist preserves exact parity across multiple posRefs in the same bucket and runs fast on large shortlists', () => {
@@ -702,20 +699,18 @@ test('evaluateInGameShortlist preserves exact parity across multiple posRefs in 
     }),
   );
 
-  const start = performance.now();
-  const batchResult = evaluateInGameShortlist({
-    shortlistTargets: targets,
-    squadPlayers: squad,
-    audit,
-    transferBudgetRemaining: 250_000,
+  const { result: batchResult } = measureWithGuardrail({
+    label: '42-target shortlist evaluation',
+    run: () =>
+      evaluateInGameShortlist({
+        shortlistTargets: targets,
+        squadPlayers: squad,
+        audit,
+        transferBudgetRemaining: 250_000,
+      }),
   });
-  const elapsedMs = performance.now() - start;
 
   assert.equal(batchResult.items.length, targets.length);
-  assert.ok(
-    elapsedMs < 500,
-    `Expected 42-target shortlist evaluation in <500ms, took ${elapsedMs.toFixed(1)}ms`,
-  );
 
   // Verify exact parity between batched multi-posRef evaluation and isolated single-target evaluation
   for (const sampleIdx of [0, 1, 2, 3, 4]) {
@@ -847,19 +842,17 @@ test('R229: evaluateInGameShortlist preserves sparse-attribute archetype parity,
     }),
   );
 
-  const start = performance.now();
-  const largeResult = evaluateInGameShortlist({
-    shortlistTargets: fullTargets,
-    squadPlayers: squad,
-    audit,
-    transferBudgetRemaining: 250_000,
+  const { result: largeResult } = measureWithGuardrail({
+    label: '300-target shortlist evaluation',
+    run: () =>
+      evaluateInGameShortlist({
+        shortlistTargets: fullTargets,
+        squadPlayers: squad,
+        audit,
+        transferBudgetRemaining: 250_000,
+      }),
   });
-  const elapsedMs = performance.now() - start;
   assert.equal(largeResult.items.length, 300);
-  assert.ok(
-    elapsedMs < 1000,
-    `Expected 300-target shortlist eval <1000ms, got ${elapsedMs.toFixed(1)}ms`,
-  );
 });
 
 test('R399: shortlistAdviceEngine classifies 1m imminent and legacy 0m targets with valid expires as pre_contract with £0 fee while keeping unknown expiry as cash_fee', () => {

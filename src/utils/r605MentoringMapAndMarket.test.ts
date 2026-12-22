@@ -6,8 +6,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { performance } from 'node:perf_hooks';
 import { describe, test } from 'node:test';
+import { measureWithGuardrail } from '../testUtils/timingGuardrail';
 import type { PlayerRecord } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
 import {
@@ -551,12 +551,20 @@ describe('R605: findMentorMarketSignings', () => {
       }),
     );
 
-    const t0 = performance.now();
-    const result = findMentorMarketSignings(squad, targets, [], {
-      maxFee: 5_000_000,
-      maxWageWeekly: 100_000,
+    const { result } = measureWithGuardrail({
+      label: 'findMentorMarketSignings on 60-player squad + 500 targets',
+      warmup: () => {
+        findMentorMarketSignings(squad.slice(0, 10), targets.slice(0, 20), [], {
+          maxFee: 5_000_000,
+          maxWageWeekly: 100_000,
+        });
+      },
+      run: () =>
+        findMentorMarketSignings(squad, targets, [], {
+          maxFee: 5_000_000,
+          maxWageWeekly: 100_000,
+        }),
     });
-    const elapsedMs = performance.now() - t0;
 
     assert.equal(result.totalTargetsCount, 500);
     assert.ok(
@@ -575,10 +583,6 @@ describe('R605: findMentorMarketSignings', () => {
       );
     }
     assert.equal(result.candidates.filter((c) => c.isBestValue).length, 1);
-    assert.ok(
-      elapsedMs < 200,
-      `expected < 200ms on 60-player squad + 500 targets, got ${elapsedMs.toFixed(1)}ms`,
-    );
   });
 
   test('returns empty candidates gracefully when targets or squad are empty', () => {

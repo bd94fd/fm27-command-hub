@@ -779,6 +779,7 @@ function createWorkerHarness(options: {
   loadPyodideDelayMs?: number;
   loadPyodideError?: Error;
   loadPackageDelayMs?: number;
+  onFetchStart?: (url: string) => Promise<void> | void;
   onLoadPyodide?: () => Promise<void> | void;
   onLoadPackage?: (pkg: string) => Promise<void> | void;
 }) {
@@ -800,6 +801,27 @@ function createWorkerHarness(options: {
   const installedPackages: string[] = [];
   const stepOpenCalls: unknown[][] = [];
   const fetchCalls: Array<{ url: string; init?: RequestInit }> = [];
+  const activeFetches = new Set<string>();
+  const completedFetches = new Set<string>();
+  const activeStages = new Set<string>();
+  const stageOverlaps = new Map<string, Set<string>>();
+  let peakConcurrentFetches = 0;
+
+  function enterStage(stage: string): void {
+    const existing = stageOverlaps.get(stage) ?? new Set<string>();
+    for (const active of activeStages) {
+      existing.add(active);
+      const other = stageOverlaps.get(active) ?? new Set<string>();
+      other.add(stage);
+      stageOverlaps.set(active, other);
+    }
+    stageOverlaps.set(stage, existing);
+    activeStages.add(stage);
+  }
+
+  function exitStage(stage: string): void {
+    activeStages.delete(stage);
+  }
 
   const mockMapper = {
     step_open: (...args: unknown[]) => {
@@ -841,10 +863,16 @@ function createWorkerHarness(options: {
       unmount: () => undefined,
     },
     loadPackage: async (pkg: string) => {
-      if (options.loadPackageDelayMs) {
-        await sleepMs(options.loadPackageDelayMs);
+      const stageKey = `load_package:${pkg}`;
+      enterStage(stageKey);
+      try {
+        if (options.loadPackageDelayMs) {
+          await sleepMs(options.loadPackageDelayMs);
+        }
+        await options.onLoadPackage?.(pkg);
+      } finally {
+        exitStage(stageKey);
       }
-      await options.onLoadPackage?.(pkg);
     },
     pyimport: (name: string) => {
       if (name === 'micropip') {
@@ -877,35 +905,46 @@ function createWorkerHarness(options: {
   const mockFetch = async (input: string | URL, init?: RequestInit) => {
     const url = String(input);
     fetchCalls.push({ url, init });
-    if (url.includes('files.pythonhosted.org')) {
-      if (options.wheelResponse?.delayMs) {
-        await sleepMs(options.wheelResponse.delayMs);
+    const stageKey = `fetch:${url}`;
+    activeFetches.add(url);
+    peakConcurrentFetches = Math.max(peakConcurrentFetches, activeFetches.size);
+    enterStage(stageKey);
+    try {
+      await options.onFetchStart?.(url);
+      if (url.includes('files.pythonhosted.org')) {
+        if (options.wheelResponse?.delayMs) {
+          await sleepMs(options.wheelResponse.delayMs);
+        }
+        if (options.wheelResponse?.throwError) {
+          throw options.wheelResponse.throwError;
+        }
+        return new Response(options.wheelBytes, { status: options.wheelResponse?.status ?? 200 });
       }
-      if (options.wheelResponse?.throwError) {
-        throw options.wheelResponse.throwError;
-      }
-      return new Response(options.wheelBytes, { status: options.wheelResponse?.status ?? 200 });
-    }
-    if (options.scriptResponses) {
-      for (const [scriptName, config] of Object.entries(options.scriptResponses)) {
-        if (url.includes(scriptName)) {
-          if (config.delayMs) {
-            await sleepMs(config.delayMs);
+      if (options.scriptResponses) {
+        for (const [scriptName, config] of Object.entries(options.scriptResponses)) {
+          if (url.includes(scriptName)) {
+            if (config.delayMs) {
+              await sleepMs(config.delayMs);
+            }
+            if (config.throwError) {
+              throw config.throwError;
+            }
+            return new Response(config.body ?? '# mock python script', {
+              status: config.status ?? 200,
+              headers: config.headers,
+            });
           }
-          if (config.throwError) {
-            throw config.throwError;
-          }
-          return new Response(config.body ?? '# mock python script', {
-            status: config.status ?? 200,
-            headers: config.headers,
-          });
         }
       }
+      return new Response('# mock python script', {
+        status: 200,
+        headers: { 'Content-Type': 'text/x-python; charset=utf-8' },
+      });
+    } finally {
+      activeFetches.delete(url);
+      completedFetches.add(url);
+      exitStage(stageKey);
     }
-    return new Response('# mock python script', {
-      status: 200,
-      headers: { 'Content-Type': 'text/x-python; charset=utf-8' },
-    });
   };
 
   const context = vm.createContext({
@@ -929,14 +968,19 @@ function createWorkerHarness(options: {
       }
       return {
         loadPyodide: async () => {
-          if (options.loadPyodideDelayMs) {
-            await sleepMs(options.loadPyodideDelayMs);
+          enterStage('load_pyodide');
+          try {
+            if (options.loadPyodideDelayMs) {
+              await sleepMs(options.loadPyodideDelayMs);
+            }
+            await options.onLoadPyodide?.();
+            if (options.loadPyodideError) {
+              throw options.loadPyodideError;
+            }
+            return mockPyodideInstance;
+          } finally {
+            exitStage('load_pyodide');
           }
-          await options.onLoadPyodide?.();
-          if (options.loadPyodideError) {
-            throw options.loadPyodideError;
-          }
-          return mockPyodideInstance;
         },
       };
     },
@@ -954,6 +998,10 @@ function createWorkerHarness(options: {
     installedPackages,
     stepOpenCalls,
     fetchCalls,
+    activeFetches,
+    completedFetches,
+    stageOverlaps,
+    getPeakConcurrentFetches: () => peakConcurrentFetches,
   };
 }
 
@@ -1257,93 +1305,97 @@ test('R484: vite.config.ts serves fm-save-worker.js and versioned Python scripts
   );
 });
 
-test('R356: simulated mobile-latency benchmark confirms parallel cold-boot and cached warm-boot speedup', async () => {
+test('R356: deterministic in-flight overlap confirms parallel cold-boot and non-blocking cached warm-boot', async () => {
   const verifiedBytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x35, 0x60]);
   const expectedSha256 = createHash('sha256').update(verifiedBytes).digest('hex');
+  const expectedAssets = [
+    'files.pythonhosted.org',
+    'fm_layout_patcher.py?v=',
+    'fm_fmsave_adapter.py?v=',
+    'fm-save-mapper.py?v=',
+  ];
 
-  const stageLatencies = {
-    pyodideImportMs: 15,
-    loadPyodideMs: 40,
-    micropipMs: 25,
-    wheelMs: 35,
-    patcherMs: 20,
-    adapterMs: 25,
-    mapperMs: 30,
-  };
-
-  // Sequential baseline: every stage awaits the previous stage in strict series
-  const sequentialColdBaselineMs =
-    stageLatencies.pyodideImportMs +
-    stageLatencies.loadPyodideMs +
-    stageLatencies.micropipMs +
-    stageLatencies.wheelMs +
-    stageLatencies.patcherMs +
-    stageLatencies.adapterMs +
-    stageLatencies.mapperMs;
+  // Cold boot: hold asset fetches on a deterministic barrier until loadPyodide runs so
+  // concurrent in-flight overlap is proven without wall-clock setTimeout ratios.
+  let releaseColdFetches!: () => void;
+  const coldFetchGate = new Promise<void>((resolve) => {
+    releaseColdFetches = resolve;
+  });
+  let coldFetchesActiveDuringLoadPyodide: string[] = [];
 
   const coldHarness = createWorkerHarness({
     wheelBytes: verifiedBytes,
     overrideExpectedSha256: expectedSha256,
-    pyodideImportDelayMs: stageLatencies.pyodideImportMs,
-    loadPyodideDelayMs: stageLatencies.loadPyodideMs,
-    loadPackageDelayMs: stageLatencies.micropipMs,
-    wheelResponse: { delayMs: stageLatencies.wheelMs },
-    scriptResponses: {
-      'fm_layout_patcher.py': { delayMs: stageLatencies.patcherMs },
-      'fm_fmsave_adapter.py': { delayMs: stageLatencies.adapterMs },
-      'fm-save-mapper.py': { delayMs: stageLatencies.mapperMs },
+    onFetchStart: async () => {
+      await coldFetchGate;
+    },
+    onLoadPyodide: async () => {
+      // Flush microtasks so all parallel fetches launched alongside Pyodide enter mockFetch
+      await Promise.resolve();
+      coldFetchesActiveDuringLoadPyodide = Array.from(coldHarness.activeFetches);
+      releaseColdFetches();
     },
   });
 
-  const coldStart = performance.now();
   await coldHarness.send({
     type: 'warmup',
     requestId: 359,
     origin: 'https://fm27.test',
   });
-  const parallelColdMs = performance.now() - coldStart;
   assert.ok(coldHarness.posted.some((m) => m.type === 'ready'));
+  assert.equal(
+    coldHarness.getPeakConcurrentFetches(),
+    expectedAssets.length,
+    'Expected all 4 worker assets to be fetched concurrently during cold boot',
+  );
+  const loadPyodideOverlaps = coldHarness.stageOverlaps.get('load_pyodide') ?? new Set<string>();
+  for (const needle of expectedAssets) {
+    assert.ok(
+      coldFetchesActiveDuringLoadPyodide.some((url) => url.includes(needle)),
+      `Expected ${needle} fetch to be in-flight while loadPyodide executes`,
+    );
+    assert.ok(
+      Array.from(loadPyodideOverlaps).some(
+        (stage) => stage.startsWith('fetch:') && stage.includes(needle),
+      ),
+      `Expected stage overlap between load_pyodide and fetch for ${needle}`,
+    );
+  }
 
-  // Warm-boot with CacheFirst hits: wheel and 3 versioned Python scripts resolve from cache (~0ms)
-  const warmSequentialRevalidationBaselineMs =
-    stageLatencies.pyodideImportMs +
-    stageLatencies.loadPyodideMs +
-    stageLatencies.micropipMs +
-    stageLatencies.patcherMs +
-    stageLatencies.adapterMs +
-    stageLatencies.mapperMs;
+  // Warm boot (CacheFirst hits): wheel + 3 versioned scripts settle immediately while
+  // loadPyodide and loadPackage('micropip') execute, with zero pending fetches left by micropip.
+  let warmCompletedBeforeMicropip: string[] = [];
+  let warmActiveDuringMicropip: string[] = [];
 
   const warmHarness = createWorkerHarness({
     wheelBytes: verifiedBytes,
     overrideExpectedSha256: expectedSha256,
-    pyodideImportDelayMs: stageLatencies.pyodideImportMs,
-    loadPyodideDelayMs: stageLatencies.loadPyodideMs,
-    loadPackageDelayMs: stageLatencies.micropipMs,
-    wheelResponse: { delayMs: 0 },
-    scriptResponses: {
-      'fm_layout_patcher.py': { delayMs: 0 },
-      'fm_fmsave_adapter.py': { delayMs: 0 },
-      'fm-save-mapper.py': { delayMs: 0 },
+    onLoadPackage: async (pkg) => {
+      if (pkg === 'micropip') {
+        await Promise.resolve();
+        warmCompletedBeforeMicropip = Array.from(warmHarness.completedFetches);
+        warmActiveDuringMicropip = Array.from(warmHarness.activeFetches);
+      }
     },
   });
 
-  const warmStart = performance.now();
   await warmHarness.send({
     type: 'warmup',
     requestId: 360,
     origin: 'https://fm27.test',
   });
-  const parallelWarmMs = performance.now() - warmStart;
   assert.ok(warmHarness.posted.some((m) => m.type === 'ready'));
-
-  assert.ok(
-    parallelColdMs < sequentialColdBaselineMs * 0.75,
-    `Expected parallel cold boot (${parallelColdMs.toFixed(1)}ms) to beat sequential baseline (${sequentialColdBaselineMs}ms) by >25%`,
+  assert.deepEqual(
+    warmActiveDuringMicropip,
+    [],
+    'Expected cached warm-boot fetches to complete before micropip load finishes',
   );
-  assert.ok(
-    parallelWarmMs < warmSequentialRevalidationBaselineMs * 0.75,
-    `Expected cached warm boot (${parallelWarmMs.toFixed(1)}ms) to beat sequential revalidation baseline (${warmSequentialRevalidationBaselineMs}ms) by >25%`,
-  );
+  for (const needle of expectedAssets) {
+    assert.ok(
+      warmCompletedBeforeMicropip.some((url) => url.includes(needle)),
+      `Expected cached ${needle} fetch to resolve before loadPackage('micropip') finishes`,
+    );
+  }
 });
 
 test('R388: hasValidFmSaveHeader accepts FM26/FM27 FMF, FMS, Zstd, Gzip, and Zlib containers and rejects malformed headers', () => {
