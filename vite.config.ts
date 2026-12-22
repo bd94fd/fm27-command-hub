@@ -421,7 +421,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:utils[\\/](?:attributeValidity|progressionArchiveSchema|matchdayCompanionState|analystCitations|analystFeedHelpers|shortlistFilterPresetsSchema|squadCustomColumnsSchema|tacticRoleOverridesSchema|fm27BinaryDictionarySchema)|services[\\/](?:chatStorage|transferPlan|contractPlan|mentoringPlan))\.ts$/.test(
+                    /[\\/]src[\\/](?:utils[\\/](?:attributeValidity|progressionArchiveSchema|matchdayCompanionState|analystCitations|analystFeedHelpers|shortlistFilterPresetsSchema|squadCustomColumnsSchema|tacticRoleOverridesSchema|fm27BinaryDictionarySchema|roleWeightProfilesSchema)|services[\\/](?:chatStorage|transferPlan|contractPlan|mentoringPlan))\.ts$/.test(
                       moduleId,
                     )
                   ) {

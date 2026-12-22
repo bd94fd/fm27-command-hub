@@ -4,6 +4,7 @@
  */
 
 import { scorePlayerForFm27Role, type Fm27RoleItem } from '../../utils/fm27RoleMatcher';
+import { buildRoleWeightKey, type RoleWeightOverridesMap } from '../../utils/roleAttributeFit';
 import { attrColorClass, normalizeAttrKey, type AttrRowItem } from '../../utils/playerDetailFormat';
 import { summarizeRecentMatchPositions } from '../../utils/pressingAndPositionInsights';
 import type { PlayerRecord } from '../../types/fm27';
@@ -36,6 +37,7 @@ export interface AttributesTabProps {
   onMobileAttrGroupChange: (group: MobileAttrGroup) => void;
   onSelectIpRole: (role: string) => void;
   onSelectOopRole: (role: string) => void;
+  customRoleWeights?: RoleWeightOverridesMap | null;
 }
 
 function AttributeRow({
@@ -100,6 +102,7 @@ export function AttributesTab({
   onMobileAttrGroupChange,
   onSelectIpRole,
   onSelectOopRole,
+  customRoleWeights,
 }: AttributesTabProps) {
   const renderAttrRow = (item: AttrRowItem) => (
     <AttributeRow key={item.label} item={item} highlightedKeys={highlightedKeys} />
@@ -216,12 +219,15 @@ export function AttributesTab({
           className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-200"
         >
           {scopedIpRoles.map((r) => {
-            const pct = scorePlayerForFm27Role(player, r);
+            const pct = scorePlayerForFm27Role(player, r, {
+              customRoleWeights: customRoleWeights ?? undefined,
+            });
             const isAssigned = r.name === naturalDefaults.ipRole;
+            const isCustom = Boolean(customRoleWeights?.[buildRoleWeightKey('in', r.name)]);
             return (
               <option key={`ip-${r.name}`} value={r.name}>
-                {r.name} ({pct !== null ? `${pct}% Fit` : 'Unrated'})
-                {isAssigned ? ' · Assigned' : ''}
+                {r.name} ({pct !== null ? `${pct}% Fit` : 'Unrated'}
+                {isCustom ? ' · Custom' : ''}){isAssigned ? ' · Assigned' : ''}
               </option>
             );
           })}
@@ -235,12 +241,15 @@ export function AttributesTab({
           className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-200"
         >
           {scopedOopRoles.map((r) => {
-            const pct = scorePlayerForFm27Role(player, r);
+            const pct = scorePlayerForFm27Role(player, r, {
+              customRoleWeights: customRoleWeights ?? undefined,
+            });
             const isAssigned = r.name === naturalDefaults.oopRole;
+            const isCustom = Boolean(customRoleWeights?.[buildRoleWeightKey('out', r.name)]);
             return (
               <option key={`oop-${r.name}`} value={r.name}>
-                {r.name} ({pct !== null ? `${pct}% Fit` : 'Unrated'})
-                {isAssigned ? ' · Assigned' : ''}
+                {r.name} ({pct !== null ? `${pct}% Fit` : 'Unrated'}
+                {isCustom ? ' · Custom' : ''}){isAssigned ? ' · Assigned' : ''}
               </option>
             );
           })}

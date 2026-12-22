@@ -957,11 +957,29 @@ test('R238: v3 backups bundle all eight companion stores, replace them atomicall
         playerInstructionMappings: {},
         governanceOffsetRules: {},
       },
+      roleWeightProfiles: {
+        version: 1,
+        clubs: {
+          'bristol city': {
+            activeProfileId: 'profile-1',
+            profiles: [
+              {
+                id: 'profile-1',
+                name: 'Bristol Press',
+                updatedAt: '2027-02-14T12:00:00.000Z',
+                roles: {
+                  'in::Centre Forward': { pace: 5, acceleration: 4.5 },
+                },
+              },
+            ],
+          },
+        },
+      },
     },
     mockLocalStorage,
   );
 
-  // 1. Export produces v3 JSON containing all 14 companion stores
+  // 1. Export produces v3 JSON containing all 15 companion stores
   const exportedV3 = await exportFmStateBackupJson();
   assert.ok(exportedV3);
   const rawV3 = JSON.parse(exportedV3) as {
@@ -969,7 +987,7 @@ test('R238: v3 backups bundle all eight companion stores, replace them atomicall
     companionStores: Record<string, unknown>;
   };
   assert.equal(rawV3.backupFormatVersion, 3);
-  assert.equal(Object.keys(rawV3.companionStores).length, 14);
+  assert.equal(Object.keys(rawV3.companionStores).length, 15);
 
   // 2. Restore into a completely different active campaign
   mockLocalStorage.clear();

@@ -18,7 +18,13 @@ import {
   resolveCanonicalAttributeKey,
   type PlayerAttributeKey,
 } from './fm27AttributeRegistry';
-import { ROLE_PRIMARY_WEIGHT, ROLE_SECONDARY_WEIGHT } from './roleAttributeFit';
+import {
+  clampRoleAttributeWeight,
+  resolveRoleWeightOverride,
+  ROLE_PRIMARY_WEIGHT,
+  ROLE_SECONDARY_WEIGHT,
+  type RoleWeightOverridesMap,
+} from './roleAttributeFit';
 import { classifyPositionSlot } from './recruitmentHelpers';
 import { classifyPositionGroup } from './positionGroup';
 import { computeFm27EngineMetrics } from './fmSyncEngine';
@@ -91,6 +97,8 @@ export interface RankedRoleFit {
   keyThresholds: RoleFitThreshold[];
   /** The next-best role, so a miss has a practical alternative. */
   nearestAlternative: RoleFitAlternative | null;
+  /** True when active custom per-role attribute weights were applied to this role. */
+  hasCustomWeights?: boolean;
 }
 
 export interface DurabilityAssessment {
@@ -420,6 +428,7 @@ export function rankRolesForPlayer(
     indexedPositionRatings?: ReadonlyMap<string, number> | null;
     primaryPositionCodes?: ReadonlySet<CanonicalFmPositionCode>;
     combinedPositionCodes?: ReadonlySet<CanonicalFmPositionCode>;
+    customRoleWeights?: RoleWeightOverridesMap | null;
   },
 ): RankedRoleFit[] {
   const indexedPositionRatings =
@@ -446,43 +455,61 @@ export function rankRolesForPlayer(
     indexedPositionRatings,
     primaryPositionCodes,
     combinedPositionCodes,
+    customRoleWeights: precomputed?.customRoleWeights,
   };
+  const phaseKey = phase === 'Out of Possession' ? 'out' : 'in';
 
   return pool
     .map((role) => {
       const fitPct = scorePlayerForFm27Role(player, role, slotContext) ?? 0;
       const tier: RankedRoleFit['tier'] =
         fitPct >= 68 ? 'Natural Fit' : fitPct >= 54 ? 'Solid' : 'Makeshift';
+      const customOverride = resolveRoleWeightOverride(
+        precomputed?.customRoleWeights,
+        phaseKey,
+        role.name,
+      );
 
       const priorityValues: Array<{
         key: string;
         label: string;
         value: number | null;
+        weight: number;
         isPrimary: boolean;
         missing: boolean;
       }> = [];
-      const pushAttr = (camelKey: PlayerAttributeKey, isPrimary: boolean) => {
+      const pushAttr = (camelKey: PlayerAttributeKey, weight: number, isPrimary: boolean) => {
         const rawVal = readRawAttr(player, camelKey);
         priorityValues.push({
           key: camelKey,
           label: getCanonicalAttributeLabel(camelKey),
           value: rawVal,
+          weight,
           isPrimary,
           missing: rawVal === null,
         });
       };
-      if (role.attributes) {
+      if (customOverride) {
+        for (const [rawKey, rawWeight] of Object.entries(customOverride)) {
+          const camelKey = resolveCanonicalAttributeKey(rawKey);
+          if (!camelKey) continue;
+          const w = clampRoleAttributeWeight(rawWeight as number);
+          if (w <= 0) continue;
+          pushAttr(camelKey, w, w >= 3);
+        }
+      } else if (role.attributes) {
         for (const camelKey of role.attributes.primary) {
-          pushAttr(camelKey, true);
+          pushAttr(camelKey, ROLE_PRIMARY_WEIGHT, true);
         }
         for (const camelKey of role.attributes.secondary) {
-          pushAttr(camelKey, false);
+          pushAttr(camelKey, ROLE_SECONDARY_WEIGHT, false);
         }
       } else {
         for (const [rawKey, pTier] of Object.entries(role.priorities || {})) {
           const camelKey = resolveCanonicalAttributeKey(rawKey);
           if (!camelKey) continue;
-          pushAttr(camelKey, pTier === 'primary');
+          const isPrimary = pTier === 'primary';
+          pushAttr(camelKey, isPrimary ? ROLE_PRIMARY_WEIGHT : ROLE_SECONDARY_WEIGHT, isPrimary);
         }
       }
 
@@ -493,19 +520,17 @@ export function rankRolesForPlayer(
           key: string;
           label: string;
           value: number;
+          weight: number;
           isPrimary: boolean;
           missing: boolean;
         } => x.value !== null,
       );
       const sortedDesc = [...presentValues].sort((a, b) => b.value - a.value);
       const sortedAsc = [...presentValues].sort((a, b) => a.value - b.value);
-      const totalWeight = priorityValues.reduce(
-        (sum, item) => sum + (item.isPrimary ? ROLE_PRIMARY_WEIGHT : ROLE_SECONDARY_WEIGHT),
-        0,
-      );
+      const totalWeight = priorityValues.reduce((sum, item) => sum + item.weight, 0);
       const attributeWeights: RoleAttributeWeight[] = priorityValues
         .map((item) => {
-          const weight = item.isPrimary ? ROLE_PRIMARY_WEIGHT : ROLE_SECONDARY_WEIGHT;
+          const weight = item.weight;
           return {
             key: item.key,
             label: item.label,
@@ -594,6 +619,7 @@ export function rankRolesForPlayer(
         attributeWeights,
         keyThresholds,
         nearestAlternative: null,
+        ...(customOverride ? { hasCustomWeights: true } : {}),
       };
     })
     .sort((a, b) => b.fitPct - a.fitPct)
@@ -1012,6 +1038,7 @@ export function analyzePlayerCard(
   seasonStatsContext?: SeasonStatsContextOptions,
   saveDate?: string | null,
   activeInjuries?: readonly ActiveInjuryLike[] | null,
+  customRoleWeights?: RoleWeightOverridesMap | null,
 ): PlayerCardAnalysis {
   const indexedPositionRatings = indexPositionRatingsUpper(player.positionRatings);
   const primaryPositionCodes = parseFmPositionSet(player.position);
@@ -1035,12 +1062,14 @@ export function analyzePlayerCard(
     indexedPositionRatings,
     primaryPositionCodes,
     combinedPositionCodes,
+    customRoleWeights,
   });
   const topOopRoles = rankRolesForPlayer(player, 'Out of Possession', {
     naturalRoles: oopNaturalRoles,
     indexedPositionRatings,
     primaryPositionCodes,
     combinedPositionCodes,
+    customRoleWeights,
   });
   const defaults = resolveNaturalDefaultRoles(player, {
     ipNaturalRoles,

@@ -63,6 +63,7 @@ import {
 import { evaluateDualPhaseRoles } from '../utils/dualPhaseRoleEngine';
 import { useRovingTablist } from '../hooks/useRovingTablist';
 import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
+import { useRoleWeightProfiles } from '../hooks/useRoleWeightProfiles';
 
 const AttributesTab = createRetryableLazy(() =>
   import('./player-detail/AttributesTab').then((m) => ({
@@ -153,6 +154,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
   onRequestFullSync,
 }) => {
   const { currencySymbol } = useCurrency();
+  const { activeRoleWeights } = useRoleWeightProfiles();
   const isCompactViewport = useIsMobileViewport('compact');
   const [activeTab, setActiveTab] = useState<DetailTab>('overview');
   const detailTablist = useRovingTablist<DetailTab>({
@@ -234,6 +236,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
             },
             saveDate,
             activeInjuries,
+            activeRoleWeights,
           )
         : null,
     [
@@ -244,6 +247,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
       playedMatchesCount,
       saveDate,
       activeInjuries,
+      activeRoleWeights,
     ],
   );
 
@@ -446,7 +450,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
       });
   };
 
-  const dual = evaluateDualPhaseRoles(player, 1);
+  const dual = evaluateDualPhaseRoles(player, 1, activeRoleWeights);
   const headerPills: PrioritizedStatusPill[] = [];
 
   if (player.activeSuspensions && player.activeSuspensions.length > 0) {
@@ -928,6 +932,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
               player={player}
               scoutBadges={scoutBadges}
               traits={traits}
+              customRoleWeights={activeRoleWeights}
               formTrend={formTrend}
               isGoalkeeper={isGoalkeeper}
               gkAttrs={gkAttrs}

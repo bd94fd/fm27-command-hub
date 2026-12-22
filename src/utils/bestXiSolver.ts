@@ -19,6 +19,7 @@ import {
 import { FORMATION_PRESET_KEYS, type FormationPresetKey } from './formationPresetKeys';
 import { normalizeCanonicalPositionCode, parseFmPositionSet } from './fmPositionParser';
 import { isActiveClubPlayer } from './loanSemantics';
+import type { RoleWeightOverridesMap } from './roleAttributeFit';
 import { classifyCompetitionKind, isSuspensionActiveForCompetition } from './suspensionHelpers';
 import { resolveIsGoalkeeperFromIndexedRatings } from './tacticalPositionParity';
 
@@ -976,6 +977,8 @@ export interface BestXiSolverOptions {
   excludePlayerIds?: string[];
   /** Whether to solve the rotated B-Team after the Starting XI (default true). */
   includeBTeam?: boolean;
+  /** Optional per-role custom visible attribute weight overrides (R717). */
+  customRoleWeights?: RoleWeightOverridesMap | null;
 }
 
 export interface SolvedSlot {
@@ -1249,6 +1252,7 @@ interface ResolvedSlotTemplate extends FormationSlotTemplate {
 
 interface SolveContext {
   readonly playerMeta: Map<PlayerRecord, IndexedPlayerMeta>;
+  readonly customRoleWeights?: RoleWeightOverridesMap | null;
 }
 
 function buildIndexedPlayerMeta(player: PlayerRecord): IndexedPlayerMeta {
@@ -1271,12 +1275,14 @@ function evaluatePlayerForSlotCore(
   indexedRatings: ReadonlyMap<string, number> | null,
   surplus: boolean,
   isGoalkeeper: boolean,
+  customRoleWeights?: RoleWeightOverridesMap | null,
 ): SlotScore {
   const slotContext = {
     positionGroup,
     flank,
     indexedPositionRatings: indexedRatings,
     isGoalkeeper,
+    customRoleWeights,
   };
   const ipFitPct = scorePlayerForFm27Role(player, ipRole, slotContext) ?? 0;
   const oopFitPct = scorePlayerForFm27Role(player, oopRole, slotContext) ?? 0;
@@ -1309,6 +1315,7 @@ export function evaluatePlayerForSlot(
   ipRoleName: string,
   oopRoleName: string,
   flank?: 'L' | 'C' | 'R',
+  customRoleWeights?: RoleWeightOverridesMap | null,
 ): SlotScore {
   const ipRole = findIpRole(ipRoleName, positionGroup);
   const oopRole = findOopRole(oopRoleName, positionGroup);
@@ -1323,6 +1330,7 @@ export function evaluatePlayerForSlot(
     upperRatings,
     isSurplusPlayer(player),
     isGk,
+    customRoleWeights,
   );
 }
 
@@ -1374,6 +1382,7 @@ function solveSingleLineup(
       meta.upperRatings,
       meta.isSurplus,
       meta.isGk,
+      ctx.customRoleWeights,
     );
     slot.scoreCache.set(p, score);
     if (!slot.naturalCache.has(p)) {
@@ -1746,7 +1755,7 @@ function prepareSquadSolveContext(
     suspensionLookup,
     eligible,
     excludedPlayers,
-    solveContext: { playerMeta },
+    solveContext: { playerMeta, customRoleWeights: options.customRoleWeights },
     slotCaches: {
       scoreCaches: new Map<string, Map<PlayerRecord, SlotScore>>(),
       naturalCaches: new Map<string, Map<PlayerRecord, boolean>>(),
@@ -1858,6 +1867,7 @@ export interface ApplyCustomSlotOverridesOptions {
   excludeTrialists?: boolean;
   activeSuspensions?: readonly ActiveSuspensionRecord[];
   nextCompetitionName?: string | null;
+  customRoleWeights?: RoleWeightOverridesMap | null;
 }
 
 /**
@@ -1964,6 +1974,7 @@ export function applyCustomSlotOverrides(
     const displacedTemplates = buildTemplatesFromSlots(displacedSlots);
     const refilled = solveSingleLineup(remainingEligible, displacedTemplates, suspensionLookup, {
       playerMeta,
+      customRoleWeights: options.customRoleWeights,
     });
     for (const refilledSlot of refilled) {
       displacedBySlotId.set(refilledSlot.slotId, refilledSlot);
@@ -1985,6 +1996,7 @@ export function applyCustomSlotOverrides(
         meta.upperRatings,
         meta.isSurplus,
         meta.isGk,
+        options.customRoleWeights,
       );
       const warnings = buildSlotWarnings(locked.player, slot.label, score.isNaturalPosition, {
         suspensionLookup,

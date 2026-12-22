@@ -8,7 +8,23 @@ import {
   recommendTrainingFromEffectiveness,
   scoreTouchlineRole,
 } from './dualPhaseRoleEngine.ts';
-import { roundToOneDecimal } from './roleAttributeFit.ts';
+import {
+  buildRoleWeightKey,
+  clampRoleAttributeWeight,
+  computeWeightedAttributeFit,
+  roundToOneDecimal,
+  type RoleWeightOverridesMap,
+} from './roleAttributeFit.ts';
+import { FM27_ATTRIBUTE_LABELS } from './fm27AttributeRegistry.ts';
+import {
+  exportRoleWeightProfileJson,
+  normalizeRoleWeightProfilesStore,
+  parseImportedRoleWeightProfileJson,
+  VISIBLE_ROLE_WEIGHT_ATTRIBUTE_KEYS,
+} from './roleWeightProfilesSchema.ts';
+import { IN_POSSESSION_ROLES, scorePlayerForFm27Role } from './fm27RoleMatcher.ts';
+import { analyzePlayerCard } from './playerCardAnalysis.ts';
+import { solveBestXi } from './bestXiSolver.ts';
 
 const RETIRED_FM24_ROLE_RE =
   /\b(mezzala|enganche|trequartista|carrilero|raumdeuter|segundo volante)\b/i;
@@ -526,4 +542,188 @@ test('R660: dualPhaseRoleEngine shares normalized ratings (trim + Math.max) and 
   const mlIfScore = scoreTouchlineRole(ifRole, pureMl);
   assert.equal(mlIfScore?.eligible, false);
   assert.equal(mlIfScore?.overall, null);
+});
+
+test('R717: computeWeightedAttributeFit custom weights clamp 0-5 step 0.5 and fall back identically to 3:1 when omitted or 0 total', () => {
+  const striker = makeStriker({
+    attributes: {
+      pace: 20,
+      acceleration: 20,
+      finishing: 6,
+      offTheBall: 6,
+      composure: 6,
+      anticipation: 6,
+      firstTouch: 6,
+    },
+  });
+  const spec = {
+    primary: ['finishing', 'offTheBall', 'composure'] as const,
+    secondary: ['pace', 'acceleration'] as const,
+  };
+
+  assert.equal(clampRoleAttributeWeight(-2), 0);
+  assert.equal(clampRoleAttributeWeight(9.7), 5);
+  assert.equal(clampRoleAttributeWeight(2.3), 2.5);
+  assert.equal(clampRoleAttributeWeight(Number.NaN), 0);
+
+  const defaultFit = computeWeightedAttributeFit(spec, striker.attributes);
+  const zeroWeightFallback = computeWeightedAttributeFit(spec, striker.attributes, {
+    customWeights: { pace: 0, finishing: 0 },
+  });
+  assert.equal(zeroWeightFallback, defaultFit, 'All-zero custom weights must fall back to 3:1');
+
+  const paceHeavyFit = computeWeightedAttributeFit(spec, striker.attributes, {
+    customWeights: { pace: 5, acceleration: 5, finishing: 0.5 },
+  });
+  assert.ok(
+    paceHeavyFit !== null && defaultFit !== null && paceHeavyFit > defaultFit + 25,
+    `Expected pace-heavy custom fit (${paceHeavyFit}) >> default (${defaultFit})`,
+  );
+});
+
+test('R717: roleWeightProfilesSchema parity with FM27_ATTRIBUTE_LABELS (47 visible keys), hidden/CA/PA rejection, and JSON import/export', () => {
+  // Exact 47-key allowlist parity with canonical FM27_ATTRIBUTE_LABELS
+  const expectedKeys = Object.keys(FM27_ATTRIBUTE_LABELS).sort();
+  const schemaKeys = [...VISIBLE_ROLE_WEIGHT_ATTRIBUTE_KEYS].sort();
+  assert.deepEqual(schemaKeys, expectedKeys);
+  assert.equal(schemaKeys.length, 47);
+
+  // Normalization rejects hidden/CA/PA keys and clamps valid weights
+  const normalized = normalizeRoleWeightProfilesStore({
+    version: 1,
+    clubs: {
+      'club:test': {
+        activeProfileId: 'p1',
+        profiles: [
+          {
+            id: 'p1',
+            name: 'High-Press Meta',
+            updatedAt: '2027-02-14T12:00:00.000Z',
+            roles: {
+              'in::Centre Forward': {
+                pace: 5.7,
+                acceleration: 4.3,
+                currentAbility: 5,
+                potentialAbility: 5,
+                consistency: 5,
+                dirtiness: 5,
+              },
+            },
+          },
+        ],
+      },
+    },
+  });
+  const savedRole = normalized.clubs['club:test'].profiles[0].roles['in::Centre Forward'];
+  assert.deepEqual(savedRole, { pace: 5, acceleration: 4.5 });
+
+  // Export -> Import round-trip
+  const exported = exportRoleWeightProfileJson(normalized.clubs['club:test'].profiles[0]);
+  const imported = parseImportedRoleWeightProfileJson(exported);
+  assert.equal(imported.ok, true);
+  if (imported.ok) {
+    assert.equal(imported.profile.name, 'High-Press Meta');
+    assert.deepEqual(imported.profile.roles['in::Centre Forward'], { pace: 5, acceleration: 4.5 });
+  }
+
+  // Malformed JSON rejected cleanly
+  const badImport = parseImportedRoleWeightProfileJson('not-json');
+  assert.equal(badImport.ok, false);
+});
+
+test('R717: custom role weights propagate through fm27RoleMatcher, dualPhaseRoleEngine, playerCardAnalysis, and solveBestXi', () => {
+  const cfRole = IN_POSSESSION_ROLES.find((r) => r.name === 'Centre Forward');
+  assert.ok(cfRole);
+  const speedStriker = makeStriker({
+    id: 'speed-st',
+    name: 'Speed Striker',
+    position: 'ST (C)',
+    positionRatings: { ST: 20, STC: 20 },
+    attributes: {
+      pace: 20,
+      acceleration: 20,
+      stamina: 18,
+      finishing: 9,
+      offTheBall: 10,
+      composure: 9,
+      anticipation: 10,
+      firstTouch: 10,
+      dribbling: 11,
+      strength: 10,
+      jumpingReach: 10,
+      decisions: 10,
+      workRate: 14,
+      determination: 14,
+    },
+  });
+
+  const overrides: RoleWeightOverridesMap = {
+    [buildRoleWeightKey('in', 'Centre Forward')]: {
+      pace: 5,
+      acceleration: 5,
+      finishing: 0.5,
+      composure: 0.5,
+    },
+  };
+
+  const baseMatcherFit = scorePlayerForFm27Role(speedStriker, cfRole);
+  const customMatcherFit = scorePlayerForFm27Role(speedStriker, cfRole, {
+    customRoleWeights: overrides,
+  });
+  assert.ok(
+    customMatcherFit !== null && baseMatcherFit !== null && customMatcherFit > baseMatcherFit + 15,
+    `Expected custom fm27RoleMatcher fit (${customMatcherFit}) > baseline (${baseMatcherFit})`,
+  );
+
+  const baseDual = evaluateDualPhaseRoles(speedStriker, 20);
+  const customDual = evaluateDualPhaseRoles(speedStriker, 20, overrides);
+  const baseCf = baseDual.topInPossession.find((r) => r.name === 'Centre Forward');
+  const customCf = customDual.topInPossession.find((r) => r.name === 'Centre Forward');
+  assert.ok(baseCf && customCf && customCf.fit > baseCf.fit + 15);
+
+  const customCard = analyzePlayerCard(
+    speedStriker,
+    [speedStriker],
+    null,
+    undefined,
+    null,
+    null,
+    overrides,
+  );
+  const rankedCf = customCard.topIpRoles.find((r) => r.role.name === 'Centre Forward');
+  assert.ok(rankedCf, 'Expected Centre Forward in topIpRoles');
+  assert.equal(rankedCf.hasCustomWeights, true);
+
+  const fillerSquad: PlayerRecord[] = [
+    makeStriker({ id: 'gk1', name: 'Keeper', position: 'GK', positionRatings: { GK: 20 } }),
+    makeStriker({ id: 'dr1', name: 'RB', position: 'D (R)', positionRatings: { DR: 20 } }),
+    makeStriker({ id: 'dc1', name: 'RCB', position: 'D (C)', positionRatings: { DC: 20 } }),
+    makeStriker({ id: 'dc2', name: 'LCB', position: 'D (C)', positionRatings: { DC: 20 } }),
+    makeStriker({ id: 'dl1', name: 'LB', position: 'D (L)', positionRatings: { DL: 20 } }),
+    makeStriker({ id: 'dm1', name: 'DM', position: 'DM', positionRatings: { DM: 20 } }),
+    makeStriker({ id: 'mc1', name: 'RCM', position: 'M (C)', positionRatings: { MC: 20 } }),
+    makeStriker({ id: 'mc2', name: 'LCM', position: 'M (C)', positionRatings: { MC: 20 } }),
+    makeStriker({ id: 'amr1', name: 'RW', position: 'AM (R)', positionRatings: { AMR: 20 } }),
+    makeStriker({ id: 'aml1', name: 'LW', position: 'AM (L)', positionRatings: { AML: 20 } }),
+    speedStriker,
+  ];
+  const baseXi = solveBestXi(fillerSquad, {
+    shape: '4-3-3 DM Wide',
+    customSlots: [{ slotId: 'ST', ipRole: 'Centre Forward' }],
+  });
+  const customXi = solveBestXi(fillerSquad, {
+    shape: '4-3-3 DM Wide',
+    customSlots: [{ slotId: 'ST', ipRole: 'Centre Forward' }],
+    customRoleWeights: overrides,
+  });
+  const baseStSlot = baseXi.startingXI.find((s) => s.slotId === 'ST');
+  const customStSlot = customXi.startingXI.find((s) => s.slotId === 'ST');
+  assert.ok(
+    baseStSlot &&
+      customStSlot &&
+      baseStSlot.player?.id === speedStriker.id &&
+      customStSlot.player?.id === speedStriker.id &&
+      customStSlot.ipFitPct > baseStSlot.ipFitPct,
+    `Expected custom ST ipFitPct (${customStSlot?.ipFitPct}) > base (${baseStSlot?.ipFitPct})`,
+  );
 });

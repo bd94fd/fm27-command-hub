@@ -13,9 +13,111 @@
 
 import type { SolvedSlot } from './bestXiSolver';
 import { abbreviatePitchRole } from './pitchLensHelpers';
-import type { HorizontalLaneRisk, RestDefenseSlotNode } from './restDefenseEngine';
+import type { HorizontalLaneRisk, PitchPhaseMode, RestDefenseSlotNode } from './restDefenseEngine';
+import type { PresetTeamInstructions } from '../services/fmStorage';
 
 export type GamePhaseStage = 'build-up' | 'midfield' | 'final-third';
+
+export interface BallPosition {
+  x: number;
+  y: number;
+}
+
+export type PressingLineOfEngagement = 'high-press' | 'mid-block' | 'low-block';
+export type PressingIntensityLevel = 'much-less' | 'less' | 'standard' | 'more' | 'much-more';
+
+export interface BallSimulationOptions {
+  ball: BallPosition;
+  mode: PitchPhaseMode;
+  lineOfEngagement?: PressingLineOfEngagement;
+  pressingIntensity?: PressingIntensityLevel;
+}
+
+export interface PassingLane {
+  fromSlotId: string;
+  toSlotId: string;
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  blocked: boolean;
+  blockerId: string | null;
+}
+
+export interface PitchZoneOverload {
+  zoneIndex: number;
+  row: number;
+  col: number;
+  xStart: number;
+  xEnd: number;
+  yStart: number;
+  yEnd: number;
+  teamCount: number;
+  oppCount: number;
+  diff: number;
+  label: string;
+}
+
+export interface FreeOpponentAlert {
+  opponentId: string;
+  label: string;
+  x: number;
+  y: number;
+  nearestMarkerDistanceMeters: number;
+}
+
+export interface PresserStepOut {
+  slotId: string;
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  engageLineY: number;
+  active: boolean;
+}
+
+export interface BallSimulationScene {
+  adjustedCoords: PhaseAdjustedSlotCoords[];
+  ballCarrierSlotId: string | null;
+  presserStepOut: PresserStepOut | null;
+  engageLineY: number;
+  opponentMarkers: OpponentMarker[];
+  passingLanes: PassingLane[];
+  zoneOverloads: PitchZoneOverload[];
+  freeOpponents: FreeOpponentAlert[];
+  activeZoneLabel: string;
+}
+
+export const DEFAULT_BALL_POSITION: BallPosition = { x: 50, y: 50 };
+
+export const ENGAGE_LINE_Y: Readonly<Record<PressingLineOfEngagement, number>> = {
+  'high-press': 32,
+  'mid-block': 52,
+  'low-block': 68,
+};
+
+const PRESSING_STEP_SCALE: Readonly<Record<PressingIntensityLevel, number>> = {
+  'much-less': 0.22,
+  less: 0.34,
+  standard: 0.48,
+  more: 0.62,
+  'much-more': 0.76,
+};
+
+const GAME_PHASE_BALL_PRESET_Y: Readonly<Record<GamePhaseStage, number>> = {
+  'build-up': 78,
+  midfield: 50,
+  'final-third': 22,
+};
+
+const ZONE_COL_LABELS = [
+  'Left Flank',
+  'Left Half-Space',
+  'Centre',
+  'Right Half-Space',
+  'Right Flank',
+] as const;
+const ZONE_ROW_LABELS = ['Final Third', 'Midfield', 'Build-Up'] as const;
 
 export const GAME_PHASE_STAGES: readonly { id: GamePhaseStage; label: string }[] = [
   { id: 'build-up', label: 'Build-Up' },
@@ -388,5 +490,380 @@ export function countOpponentsInLane(
     formationLabel: formation,
     blockLabel,
     summaryLabel: `${opponentCount} ${unit} (${formation} ${blockLabel})`,
+  };
+}
+
+/**
+ * Returns the canonical ball Y coordinate (0 = opp goal, 100 = own goal) for a quick stage preset.
+ */
+export function getBallPresetYForStage(stage: GamePhaseStage): number {
+  return GAME_PHASE_BALL_PRESET_Y[stage];
+}
+
+/**
+ * Maps a continuous ball Y coordinate (0–100) to the nearest 3-stage vertical third.
+ */
+export function resolveStageFromBallY(ballY: number): GamePhaseStage {
+  if (ballY < 33.33) return 'final-third';
+  if (ballY > 66.67) return 'build-up';
+  return 'midfield';
+}
+
+/**
+ * Resolves the active Line of Engagement from preset team instructions or decoded FM27 tactic.
+ */
+export function resolveLineOfEngagementFromInstructions(
+  instructions?: PresetTeamInstructions | null,
+  savedTactic?: { lineOfEngagement?: string | null } | null,
+): PressingLineOfEngagement {
+  const oopList = instructions?.outOfPossession ?? [];
+  const joined = `${oopList.join(' ')} ${savedTactic?.lineOfEngagement ?? ''}`.toLowerCase();
+  if (joined.includes('high press')) return 'high-press';
+  if (joined.includes('low block')) return 'low-block';
+  return 'mid-block';
+}
+
+/**
+ * Resolves the active Pressing Intensity from preset team instructions or decoded FM27 tactic.
+ */
+export function resolvePressingIntensityFromInstructions(
+  instructions?: PresetTeamInstructions | null,
+  savedTactic?: { pressingIntensity?: string | null } | null,
+): PressingIntensityLevel {
+  const oopList = instructions?.outOfPossession ?? [];
+  const joined = `${oopList.join(' ')} ${savedTactic?.pressingIntensity ?? ''}`.toLowerCase();
+  if (joined.includes('much more often')) return 'much-more';
+  if (joined.includes('more often')) return 'more';
+  if (joined.includes('much less often')) return 'much-less';
+  if (joined.includes('less often')) return 'less';
+  return 'standard';
+}
+
+/**
+ * Continuously interpolates vertical phase shift from ball Y (0 = opp goal, 100 = own goal)
+ * between Final Third (y=20), Midfield (y=50), and Build-Up (y=80) using the canonical
+ * role-aware vertical shift endpoints.
+ */
+export function computeContinuousPhaseShift(
+  slot: Pick<SolvedSlot, 'positionGroup' | 'ipRole' | 'oopRole'>,
+  ballY: number,
+): number {
+  const clampedY = Math.max(0, Math.min(100, ballY));
+  if (clampedY === 50) return 0;
+  if (clampedY < 50) {
+    const t = Math.min(1, (50 - clampedY) / 30);
+    return roundToTenth(computeGamePhaseVerticalShift(slot, 'final-third') * t);
+  }
+  const t = Math.min(1, (clampedY - 50) / 30);
+  return roundToTenth(computeGamePhaseVerticalShift(slot, 'build-up') * t);
+}
+
+/**
+ * Computes horizontal ball-side shifted X coordinate for a slot.
+ * - In possession: shifts toward the ball while far-side wingers/wide midfielders hold width.
+ * - Out of possession: compacts horizontally around center by 0.88 and shifts toward the ball.
+ */
+export function computeHorizontalBallShift(
+  baseX: number,
+  node: Pick<RestDefenseSlotNode, 'positionGroup' | 'flank'>,
+  ballX: number,
+  isOutOfPossession: boolean,
+): number {
+  const clampedBallX = Math.max(0, Math.min(100, ballX));
+  const dx = clampedBallX - 50;
+  const grp = (node.positionGroup || '').toLowerCase();
+
+  if (grp.includes('goalkeeper')) {
+    return clampPitchCoord(baseX + dx * 0.12, 34, 66);
+  }
+
+  if (isOutOfPossession) {
+    const compacted = 50 + (baseX - 50) * 0.88;
+    return clampPitchCoord(compacted + dx * 0.34, 8, 92);
+  }
+
+  const isWideAttacker = grp.includes('winger') || grp.includes('wide midfielder');
+  const isFarSideWinger =
+    isWideAttacker && ((dx > 4 && node.flank === 'L') || (dx < -4 && node.flank === 'R'));
+  const shiftFactor = isFarSideWinger ? 0.08 : 0.28;
+  return clampPitchCoord(baseX + dx * shiftFactor, 8, 92);
+}
+
+function pointToSegmentDistance(
+  px: number,
+  py: number,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+): number {
+  const abx = bx - ax;
+  const aby = by - ay;
+  const lenSq = abx * abx + aby * aby;
+  if (lenSq <= 1e-6) return Math.hypot(px - ax, py - ay);
+  const t = Math.max(0, Math.min(1, ((px - ax) * abx + (py - ay) * aby) / lenSq));
+  const projX = ax + t * abx;
+  const projY = ay + t * aby;
+  return Math.hypot(px - projX, py - projY);
+}
+
+function resolveZoneIndices(x: number, y: number): { col: number; row: number; zoneIndex: number } {
+  const col = Math.max(0, Math.min(4, Math.floor(Math.max(0, Math.min(99.99, x)) / 20)));
+  const row = Math.max(0, Math.min(2, Math.floor(Math.max(0, Math.min(99.99, y)) / (100 / 3))));
+  return { col, row, zoneIndex: row * 5 + col };
+}
+
+/**
+ * Simulates a complete continuous ball-zone tactical scene:
+ * - Continuous vertical phase interpolation + horizontal ball-side shifting
+ * - Ball-responsive opponent markers (when Opposition overlay is active)
+ * - Nearest IP outfield ball carrier assignment
+ * - OOP Line of Engagement presser step-out scaled by Pressing Intensity
+ * - Open vs opponent-blocked passing lanes from the ball carrier
+ * - 5×3 (15-zone) team-vs-opponent overload counts
+ * - Free-opponent (>10m from nearest marker) alerts
+ */
+export function simulateBallPhaseScene(
+  nodes: readonly RestDefenseSlotNode[],
+  baseOpponents: readonly OpponentMarker[],
+  options: BallSimulationOptions,
+): BallSimulationScene {
+  const ballX = clampPitchCoord(options.ball.x, 4, 96);
+  const ballY = clampPitchCoord(options.ball.y, 4, 96);
+  const lineOfEngagement = options.lineOfEngagement ?? 'mid-block';
+  const pressingIntensity = options.pressingIntensity ?? 'standard';
+  const engageLineY = ENGAGE_LINE_Y[lineOfEngagement];
+  const isOop = options.mode === 'oop';
+
+  const nodeById = new Map(nodes.map((n) => [n.slotId, n]));
+
+  // 1. Shift team nodes continuously in Y and X
+  const adjustedCoords: PhaseAdjustedSlotCoords[] = nodes.map((node) => {
+    const shiftY = computeContinuousPhaseShift(node, ballY);
+    const ipX = computeHorizontalBallShift(node.ipX, node, ballX, false);
+    const oopX = computeHorizontalBallShift(node.oopX, node, ballX, true);
+    const restX = computeHorizontalBallShift(node.restX, node, ballX, false);
+    return {
+      slotId: node.slotId,
+      ipX,
+      ipY: clampPitchCoord(node.ipY + shiftY, 8, 92),
+      oopX,
+      oopY: clampPitchCoord(node.oopY + shiftY, 8, 92),
+      restX,
+      restY: clampPitchCoord(node.restY + shiftY, 8, 92),
+      shiftY,
+    };
+  });
+
+  // 2. Shift opponent markers responsively to ball side & vertical compression
+  const ballDx = ballX - 50;
+  const ballDy = ballY - 50;
+  const opponentMarkers: OpponentMarker[] = baseOpponents.map((marker) => {
+    if (marker.line === 'GK') {
+      return {
+        ...marker,
+        x: clampPitchCoord(marker.x + ballDx * 0.1, 36, 64),
+        y: clampPitchCoord(marker.y + ballDy * 0.05, 5, 16),
+      };
+    }
+    const compactX = 50 + (marker.x - 50) * (isOop ? 0.96 : 0.88);
+    const shiftedX = clampPitchCoord(compactX + ballDx * 0.3, 8, 92);
+    const shiftedY = clampPitchCoord(marker.y + ballDy * 0.24, 10, 86);
+    return {
+      ...marker,
+      x: shiftedX,
+      y: shiftedY,
+    };
+  });
+
+  const getActiveXY = (adj: PhaseAdjustedSlotCoords): { x: number; y: number } => {
+    if (options.mode === 'oop') return { x: adj.oopX, y: adj.oopY };
+    if (options.mode === 'rest-defense') return { x: adj.restX, y: adj.restY };
+    return { x: adj.ipX, y: adj.ipY };
+  };
+
+  // 3. Nearest outfield player: IP ball carrier OR OOP presser step-out
+  let ballCarrierSlotId: string | null = null;
+  let presserStepOut: PresserStepOut | null = null;
+
+  const outfieldCoords = adjustedCoords.filter((adj) => {
+    const n = nodeById.get(adj.slotId);
+    return n ? !n.positionGroup.toLowerCase().includes('goalkeeper') : true;
+  });
+
+  if (outfieldCoords.length > 0) {
+    let nearest = outfieldCoords[0];
+    let bestDist = Infinity;
+    for (const adj of outfieldCoords) {
+      const pos = getActiveXY(adj);
+      const dist = Math.hypot(pos.x - ballX, pos.y - ballY);
+      if (dist < bestDist) {
+        bestDist = dist;
+        nearest = adj;
+      }
+    }
+
+    if (!isOop) {
+      ballCarrierSlotId = nearest.slotId;
+      // Nudge carrier toward the ball so visual possession looks anchored
+      const curPos = getActiveXY(nearest);
+      const stepFactor = Math.min(0.68, bestDist > 0 ? 10 / Math.max(10, bestDist) : 0);
+      const nextX = clampPitchCoord(curPos.x + (ballX - curPos.x) * stepFactor, 8, 92);
+      const nextY = clampPitchCoord(curPos.y + (ballY - curPos.y) * stepFactor, 8, 92);
+      if (options.mode === 'rest-defense') {
+        nearest.restX = nextX;
+        nearest.restY = nextY;
+      } else {
+        nearest.ipX = nextX;
+        nearest.ipY = nextY;
+      }
+    } else {
+      const pressActive = ballY >= engageLineY;
+      const fromX = nearest.oopX;
+      const fromY = nearest.oopY;
+      const scale = PRESSING_STEP_SCALE[pressingIntensity];
+      const toX = pressActive ? clampPitchCoord(fromX + (ballX - fromX) * scale, 8, 92) : fromX;
+      const toY = pressActive ? clampPitchCoord(fromY + (ballY - fromY) * scale, 8, 92) : fromY;
+      if (pressActive) {
+        nearest.oopX = toX;
+        nearest.oopY = toY;
+      }
+      presserStepOut = {
+        slotId: nearest.slotId,
+        fromX,
+        fromY,
+        toX,
+        toY,
+        engageLineY,
+        active: pressActive,
+      };
+    }
+  }
+
+  // 4. Open vs opponent-blocked passing lanes from ball carrier (IP / Combined / Rest-Defense)
+  const passingLanes: PassingLane[] = [];
+  if (!isOop && ballCarrierSlotId) {
+    const carrier = adjustedCoords.find((c) => c.slotId === ballCarrierSlotId);
+    if (carrier) {
+      const from = getActiveXY(carrier);
+      const oppOutfield = opponentMarkers.filter((m) => m.line !== 'GK');
+      const teammates = adjustedCoords
+        .filter((c) => c.slotId !== ballCarrierSlotId)
+        .map((c) => ({ slotId: c.slotId, pos: getActiveXY(c) }))
+        .filter((t) => {
+          const dist = Math.hypot(t.pos.x - from.x, t.pos.y - from.y);
+          return dist >= 6 && dist <= 52;
+        })
+        .sort(
+          (a, b) =>
+            Math.hypot(a.pos.x - from.x, a.pos.y - from.y) -
+            Math.hypot(b.pos.x - from.x, b.pos.y - from.y),
+        )
+        .slice(0, 6);
+
+      for (const mate of teammates) {
+        let blockerId: string | null = null;
+        for (const opp of oppOutfield) {
+          // Ensure opponent lies roughly between carrier and receiver
+          const distToSeg = pointToSegmentDistance(
+            opp.x,
+            opp.y,
+            from.x,
+            from.y,
+            mate.pos.x,
+            mate.pos.y,
+          );
+          if (distToSeg <= 5.5) {
+            blockerId = opp.id;
+            break;
+          }
+        }
+        passingLanes.push({
+          fromSlotId: ballCarrierSlotId,
+          toSlotId: mate.slotId,
+          fromX: from.x,
+          fromY: from.y,
+          toX: mate.pos.x,
+          toY: mate.pos.y,
+          blocked: blockerId !== null,
+          blockerId,
+        });
+      }
+    }
+  }
+
+  // 5. 5×3 (15-zone) overload grid
+  const zoneOverloads: PitchZoneOverload[] = [];
+  for (let row = 0; row < 3; row++) {
+    for (let col = 0; col < 5; col++) {
+      const zoneIndex = row * 5 + col;
+      zoneOverloads.push({
+        zoneIndex,
+        row,
+        col,
+        xStart: col * 20,
+        xEnd: (col + 1) * 20,
+        yStart: roundToTenth((row * 100) / 3),
+        yEnd: roundToTenth(((row + 1) * 100) / 3),
+        teamCount: 0,
+        oppCount: 0,
+        diff: 0,
+        label: `${ZONE_ROW_LABELS[row]} ${ZONE_COL_LABELS[col]}`,
+      });
+    }
+  }
+
+  for (const adj of outfieldCoords) {
+    const pos = getActiveXY(adj);
+    const { zoneIndex } = resolveZoneIndices(pos.x, pos.y);
+    zoneOverloads[zoneIndex].teamCount += 1;
+  }
+  for (const opp of opponentMarkers) {
+    if (opp.line === 'GK') continue;
+    const { zoneIndex } = resolveZoneIndices(opp.x, opp.y);
+    zoneOverloads[zoneIndex].oppCount += 1;
+  }
+  for (const zone of zoneOverloads) {
+    zone.diff = zone.teamCount - zone.oppCount;
+  }
+
+  // 6. Free opponents (>10m from nearest outfield marker)
+  const freeOpponents: FreeOpponentAlert[] = [];
+  if (opponentMarkers.length > 0 && outfieldCoords.length > 0) {
+    for (const opp of opponentMarkers) {
+      if (opp.line === 'GK') continue;
+      let minDistUnits = Infinity;
+      for (const adj of outfieldCoords) {
+        const pos = getActiveXY(adj);
+        const d = Math.hypot(opp.x - pos.x, opp.y - pos.y);
+        if (d < minDistUnits) minDistUnits = d;
+      }
+      const distMeters = roundToTenth(minDistUnits * 1.05);
+      if (distMeters > 10) {
+        freeOpponents.push({
+          opponentId: opp.id,
+          label: opp.label,
+          x: opp.x,
+          y: opp.y,
+          nearestMarkerDistanceMeters: distMeters,
+        });
+      }
+    }
+  }
+
+  const activeBallZone = resolveZoneIndices(ballX, ballY);
+  const activeZone = zoneOverloads[activeBallZone.zoneIndex];
+  const activeZoneLabel = activeZone ? activeZone.label : 'Midfield Centre';
+
+  return {
+    adjustedCoords,
+    ballCarrierSlotId,
+    presserStepOut,
+    engageLineY,
+    opponentMarkers,
+    passingLanes,
+    zoneOverloads,
+    freeOpponents,
+    activeZoneLabel,
   };
 }

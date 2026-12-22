@@ -19,6 +19,7 @@ import {
   getRestDefenseRoleExplanation,
   type RestDefenseSlotNode,
 } from '../utils/restDefenseEngine';
+import { StatusBadge } from './ui/StatusBadge';
 
 interface PitchInspectStripProps {
   slot: SolvedSlot | undefined;
@@ -26,9 +27,11 @@ interface PitchInspectStripProps {
   coverCount?: number;
   transitionShiftLabel?: string;
   opposingLaneLabel?: string;
+  hasCustomRoleWeights?: boolean;
   onViewCard?: () => void;
   onOpenCover?: () => void;
   onJumpToEditor?: () => void;
+  onOpenRoleWeights?: () => void;
 }
 
 /**
@@ -44,9 +47,11 @@ export const PitchInspectStrip: React.FC<PitchInspectStripProps> = ({
   coverCount = 0,
   transitionShiftLabel,
   opposingLaneLabel,
+  hasCustomRoleWeights = false,
   onViewCard,
   onOpenCover,
   onJumpToEditor,
+  onOpenRoleWeights,
 }) => {
   const [isMobileExpanded, setIsMobileExpanded] = useState(false);
   const detailsId = useId();
@@ -105,13 +110,16 @@ export const PitchInspectStrip: React.FC<PitchInspectStripProps> = ({
               {player ? player.name : 'Unassigned Slot'}
             </span>
           </div>
-          {player && (
-            <span
-              className={`rounded-md px-1.5 py-0.5 font-mono type-meta font-bold tabular-nums border shrink-0 whitespace-nowrap ${fitToneClass}`}
-            >
-              {slot.combinedFitPct}% Fit
-            </span>
-          )}
+          <div className="flex items-center gap-1 shrink-0">
+            {hasCustomRoleWeights && <StatusBadge tone="warning">Custom</StatusBadge>}
+            {player && (
+              <span
+                className={`rounded-md px-1.5 py-0.5 font-mono type-meta font-bold tabular-nums border shrink-0 whitespace-nowrap ${fitToneClass}`}
+              >
+                {slot.combinedFitPct}% Fit
+              </span>
+            )}
+          </div>
         </div>
 
         <div className="flex items-center justify-between gap-2 min-w-0">
@@ -313,8 +321,8 @@ export const PitchInspectStrip: React.FC<PitchInspectStripProps> = ({
           </div>
         )}
 
-        {/* 1-Tap Drill-Down Actions (View Card & Position Cover) */}
-        {(onViewCard || onOpenCover) && (
+        {/* 1-Tap Drill-Down Actions (View Card, Position Cover, & Role Weights) */}
+        {(onViewCard || onOpenCover || onOpenRoleWeights) && (
           <div className="grid grid-cols-2 gap-2 pt-1">
             {player && onViewCard && (
               <button
@@ -336,6 +344,19 @@ export const PitchInspectStrip: React.FC<PitchInspectStripProps> = ({
               >
                 <Users aria-hidden="true" className="w-3.5 h-3.5 text-sky-300 shrink-0" />
                 <span>Cover ({coverCount})</span>
+              </button>
+            )}
+            {onOpenRoleWeights && (
+              <button
+                type="button"
+                onClick={onOpenRoleWeights}
+                className="col-span-2 min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-amber-400/40 bg-amber-400/10 hover:bg-amber-400/20 px-3 text-xs font-semibold text-amber-200 transition cursor-pointer"
+              >
+                <SlidersHorizontal
+                  aria-hidden="true"
+                  className="w-3.5 h-3.5 text-amber-300 shrink-0"
+                />
+                <span>{hasCustomRoleWeights ? 'Edit Custom Role Weights' : 'Role Weights'}</span>
               </button>
             )}
           </div>

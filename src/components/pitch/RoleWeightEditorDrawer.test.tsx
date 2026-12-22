@@ -1,0 +1,404 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, test } from 'node:test';
+import {
+  act,
+  createComponentTestHarness,
+  fireEvent,
+  render,
+  screen,
+  type ComponentTestHarness,
+} from '../../test/domTestHarness';
+import { makeComponentSquad } from '../../test/componentFixtures';
+import {
+  DEFAULT_ROLE_WEIGHT_PROFILE_ID,
+  ROLE_WEIGHT_PROFILES_STORAGE_KEY,
+  exportRoleWeightProfileJson,
+  getActiveRoleWeightMapForClub,
+  getClubRoleWeightState,
+  normalizeRoleWeightProfilesStore,
+  parseImportedRoleWeightProfileJson,
+  readRoleWeightProfilesStore,
+  writeRoleWeightProfilesStore,
+  type RoleWeightProfile,
+} from '../../utils/roleWeightProfilesSchema';
+import {
+  useRoleWeightProfiles,
+  type UseRoleWeightProfilesResult,
+} from '../../hooks/useRoleWeightProfiles';
+import type { StorageLike } from '../../utils/browserStorage';
+import { RoleWeightEditorDrawer } from './RoleWeightEditorDrawer';
+
+function createMemoryStorage(initial: Record<string, string> = {}): StorageLike & {
+  dump: () => Record<string, string>;
+} {
+  const map = new Map<string, string>(Object.entries(initial));
+  return {
+    getItem: (key) => map.get(key) ?? null,
+    setItem: (key, value) => {
+      map.set(key, value);
+    },
+    removeItem: (key) => {
+      map.delete(key);
+    },
+    dump: () => Object.fromEntries(map.entries()),
+  };
+}
+
+describe('R717: RoleWeightEditorDrawer, useRoleWeightProfiles & roleWeightProfilesSchema', () => {
+  let harness: ComponentTestHarness;
+
+  beforeEach(() => {
+    harness = createComponentTestHarness({ width: 1280, height: 800 });
+  });
+
+  afterEach(() => {
+    harness.cleanup();
+  });
+
+  test('roleWeightProfilesSchema covers normalization, storage I/O error branches, and JSON import/export', () => {
+    const emptyStore = { version: 1, clubs: {} };
+    // Empty / non-object inputs
+    assert.deepEqual(normalizeRoleWeightProfilesStore(null), emptyStore);
+    assert.deepEqual(normalizeRoleWeightProfilesStore({ clubs: 'invalid' }), emptyStore);
+
+    // Sanitizes malformed club entries, caps profiles, strips invalid keys and empty roles
+    const manyProfiles = Array.from({ length: 15 }, (_, idx) => ({
+      id: idx === 0 ? '' : `prof-${idx}`,
+      name: idx === 1 ? '   ' : `Profile ${idx}`,
+      updatedAt: idx === 2 ? '' : '2027-02-14T12:00:00.000Z',
+      roles: {
+        'invalid-key-without-phase': { pace: 5 },
+        'in::': { pace: 5 },
+        'in::Centre Forward':
+          idx === 3
+            ? { currentAbility: 5, potentialAbility: 5, pace: 0 }
+            : { pace: 5.8, acceleration: -1, finishing: 2.3, dirtiness: 5 },
+        'out::Pressing Centre Forward': 'not-an-object',
+      },
+    }));
+
+    const normalized = normalizeRoleWeightProfilesStore({
+      version: 99,
+      clubs: {
+        '': { activeProfileId: 'x', profiles: [] },
+        'club:bad': null,
+        'club:test': {
+          activeProfileId: 'non-existent-id',
+          profiles: ['bad-profile', ...manyProfiles],
+        },
+      },
+    });
+
+    assert.equal(Object.keys(normalized.clubs).length, 1);
+    const clubState = getClubRoleWeightState(normalized, 'club:test');
+    assert.equal(clubState.activeProfileId, DEFAULT_ROLE_WEIGHT_PROFILE_ID);
+    assert.ok(clubState.profiles.length > 0 && clubState.profiles.length <= 12);
+    assert.deepEqual(getActiveRoleWeightMapForClub(normalized, 'club:test'), {});
+
+    // Missing club falls back to default state
+    const missingClub = getClubRoleWeightState(normalized, 'club:missing');
+    assert.equal(missingClub.activeProfileId, DEFAULT_ROLE_WEIGHT_PROFILE_ID);
+    assert.deepEqual(missingClub.profiles, []);
+
+    // Storage read/write edge branches (null, corrupt JSON, throwing storage, quota error)
+    assert.deepEqual(readRoleWeightProfilesStore(null), emptyStore);
+    const corruptStorage = createMemoryStorage({
+      [ROLE_WEIGHT_PROFILES_STORAGE_KEY]: '{broken-json',
+    });
+    assert.deepEqual(readRoleWeightProfilesStore(corruptStorage), emptyStore);
+
+    const throwingReadStorage: StorageLike = {
+      getItem: () => {
+        throw new Error('SecurityError');
+      },
+      setItem: () => {},
+      removeItem: () => {},
+    };
+    assert.deepEqual(readRoleWeightProfilesStore(throwingReadStorage), emptyStore);
+
+    assert.equal(writeRoleWeightProfilesStore(normalized, null).ok, false);
+    const mem = createMemoryStorage();
+    assert.equal(writeRoleWeightProfilesStore(normalized, mem).ok, true);
+    assert.equal(
+      getClubRoleWeightState(readRoleWeightProfilesStore(mem), 'club:test').profiles.length,
+      clubState.profiles.length,
+    );
+
+    const quotaStorage: StorageLike = {
+      getItem: () => null,
+      setItem: () => {
+        const err = new Error('QuotaExceededError');
+        err.name = 'QuotaExceededError';
+        throw err;
+      },
+      removeItem: () => {},
+    };
+    const quotaResult = writeRoleWeightProfilesStore(normalized, quotaStorage);
+    assert.equal(quotaResult.ok, false);
+    assert.equal(quotaResult.quotaExceeded, true);
+
+    // Import JSON validation branches
+    assert.equal(parseImportedRoleWeightProfileJson('').ok, false);
+    assert.equal(parseImportedRoleWeightProfileJson('[]').ok, false);
+    assert.equal(parseImportedRoleWeightProfileJson('{"schema":"wrong"}').ok, false);
+    assert.equal(
+      parseImportedRoleWeightProfileJson(
+        JSON.stringify({ schema: 'fm27_role_weight_profile_v1', name: 'Bad', roles: 'nope' }),
+      ).ok,
+      false,
+    );
+    const validProfile: RoleWeightProfile = {
+      id: 'p-export',
+      name: 'Direct Counter',
+      updatedAt: '2027-02-14T12:00:00.000Z',
+      roles: { 'in::Centre Forward': { pace: 5, acceleration: 4.5 } },
+    };
+    const exported = exportRoleWeightProfileJson(validProfile);
+    const parsed = parseImportedRoleWeightProfileJson(exported);
+    assert.equal(parsed.ok, true);
+    if (parsed.ok) {
+      assert.equal(parsed.profile.name, 'Direct Counter');
+      assert.deepEqual(parsed.profile.roles['in::Centre Forward'], { pace: 5, acceleration: 4.5 });
+    }
+  });
+
+  test('useRoleWeightProfiles manages profile CRUD, role weights, reset, and JSON import', () => {
+    const storage = createMemoryStorage();
+    const latestRef: { current: UseRoleWeightProfilesResult | null } = { current: null };
+
+    function HookHost() {
+      latestRef.current = useRoleWeightProfiles('club:zelzate', storage);
+      return null;
+    }
+
+    render(<HookHost />);
+    assert.ok(latestRef.current);
+    assert.equal(latestRef.current.activeProfileId, DEFAULT_ROLE_WEIGHT_PROFILE_ID);
+    assert.equal(latestRef.current.hasAnyCustomWeights, false);
+
+    // Saving weights while on default auto-creates a custom profile
+    act(() => {
+      latestRef.current!.saveRoleWeights('in', 'Centre Forward', { pace: 5, acceleration: 4.5 });
+    });
+    assert.equal(latestRef.current!.profiles.length, 1);
+    assert.equal(latestRef.current!.hasAnyCustomWeights, true);
+    assert.deepEqual(latestRef.current!.activeRoleWeights['in::Centre Forward'], {
+      pace: 5,
+      acceleration: 4.5,
+    });
+
+    // Create a second named profile and switch between them
+    let secondId = '';
+    act(() => {
+      const created = latestRef.current!.createProfile('Gegenpress Meta');
+      secondId = created.id;
+    });
+    assert.equal(latestRef.current!.profiles.length, 2);
+    assert.equal(latestRef.current!.activeProfileId, secondId);
+
+    act(() => {
+      latestRef.current!.saveRoleWeights('out', 'Pressing Centre Forward', {
+        workRate: 5,
+        stamina: 4.5,
+      });
+    });
+    assert.deepEqual(latestRef.current!.activeRoleWeights['out::Pressing Centre Forward'], {
+      workRate: 5,
+      stamina: 4.5,
+    });
+
+    // Reset single role weights
+    act(() => {
+      latestRef.current!.resetRoleWeights('out', 'Pressing Centre Forward');
+    });
+    assert.equal(latestRef.current!.activeRoleWeights['out::Pressing Centre Forward'], undefined);
+
+    // Save again then resetAllRoles
+    act(() => {
+      latestRef.current!.saveRoleWeights('in', 'Centre Forward', { finishing: 5 });
+    });
+    act(() => {
+      latestRef.current!.resetAllRoles();
+    });
+    assert.equal(latestRef.current!.hasAnyCustomWeights, false);
+
+    // Import valid & invalid JSON
+    const badRes = latestRef.current!.importProfileJson('not-json');
+    assert.equal(badRes.ok, false);
+
+    const validJson = exportRoleWeightProfileJson({
+      name: 'Imported Press',
+      roles: { 'in::Centre Forward': { pace: 5, offTheBall: 4 } },
+    });
+    const goodResRef: {
+      current: ReturnType<UseRoleWeightProfilesResult['importProfileJson']> | null;
+    } = { current: null };
+    act(() => {
+      goodResRef.current = latestRef.current!.importProfileJson(validJson);
+    });
+    assert.equal(goodResRef.current?.ok, true);
+    assert.equal(latestRef.current!.activeProfile?.name, 'Imported Press');
+
+    // Select default and delete a profile
+    const toDelete = latestRef.current!.activeProfileId;
+    act(() => {
+      latestRef.current!.selectProfile(DEFAULT_ROLE_WEIGHT_PROFILE_ID);
+    });
+    assert.equal(latestRef.current!.activeProfileId, DEFAULT_ROLE_WEIGHT_PROFILE_ID);
+
+    act(() => {
+      latestRef.current!.deleteProfile(toDelete);
+    });
+    assert.ok(!latestRef.current!.profiles.some((p) => p.id === toDelete));
+  });
+
+  test('RoleWeightEditorDrawer renders interactive tabs, sliders, profile CRUD, and JSON import/export', () => {
+    const squad = makeComponentSquad();
+    const profile: RoleWeightProfile = {
+      id: 'p1',
+      name: 'High-Press Meta',
+      updatedAt: '2027-02-14T12:00:00.000Z',
+      roles: { 'in::Centre Forward': { pace: 5, acceleration: 4.5 } },
+    };
+
+    const calls = {
+      closed: 0,
+      selectedProfile: '',
+      createdProfile: '',
+      deletedProfile: '',
+      saved: 0,
+      resetRole: 0,
+      resetAll: 0,
+    };
+
+    // Closed state renders nothing
+    const closedView = render(
+      <RoleWeightEditorDrawer
+        isOpen={false}
+        onClose={() => {
+          calls.closed += 1;
+        }}
+        slotLabel="ST"
+        ipRoleName="Centre Forward"
+        oopRoleName="Pressing Centre Forward"
+        players={squad}
+        profiles={[profile]}
+        activeProfileId={profile.id}
+        activeProfile={profile}
+        activeRoleWeights={profile.roles}
+        onSelectProfile={(id) => {
+          calls.selectedProfile = id;
+        }}
+        onCreateProfile={(name) => {
+          calls.createdProfile = name;
+          return { ...profile, id: 'p-new', name };
+        }}
+        onDeleteProfile={(id) => {
+          calls.deletedProfile = id;
+        }}
+        onSaveRoleWeights={() => {
+          calls.saved += 1;
+        }}
+        onResetRoleWeights={() => {
+          calls.resetRole += 1;
+        }}
+        onResetAllWeights={() => {
+          calls.resetAll += 1;
+        }}
+        onImportProfileJson={(raw) => parseImportedRoleWeightProfileJson(raw)}
+      />,
+    );
+    assert.equal(closedView.container.innerHTML, '');
+    closedView.unmount();
+
+    // Open state exercises phase switch, category tabs, slider change, save/reset, profile actions, import/export
+    render(
+      <RoleWeightEditorDrawer
+        isOpen
+        onClose={() => {
+          calls.closed += 1;
+        }}
+        slotLabel="ST"
+        ipRoleName="Centre Forward"
+        oopRoleName="Pressing Centre Forward"
+        players={squad}
+        profiles={[profile]}
+        activeProfileId={profile.id}
+        activeProfile={profile}
+        activeRoleWeights={profile.roles}
+        onSelectProfile={(id) => {
+          calls.selectedProfile = id;
+        }}
+        onCreateProfile={(name) => {
+          calls.createdProfile = name;
+          return { ...profile, id: 'p-new', name };
+        }}
+        onDeleteProfile={(id) => {
+          calls.deletedProfile = id;
+        }}
+        onSaveRoleWeights={() => {
+          calls.saved += 1;
+        }}
+        onResetRoleWeights={() => {
+          calls.resetRole += 1;
+        }}
+        onResetAllWeights={() => {
+          calls.resetAll += 1;
+        }}
+        onImportProfileJson={(raw) => parseImportedRoleWeightProfileJson(raw)}
+      />,
+    );
+
+    // Switch category tabs (Physical -> Mental -> Technical -> Goalkeeping)
+    fireEvent.click(screen.getByRole('tab', { name: /Mental/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /Technical/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /Goalkeeping/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /Physical/i }));
+
+    // Adjust a slider and save
+    const sliders = screen.getAllByRole('slider');
+    assert.ok(sliders.length > 0);
+    fireEvent.change(sliders[0], { target: { value: '4.5' } });
+    fireEvent.click(screen.getByTestId('save-role-weights-btn'));
+    assert.equal(calls.saved, 1);
+
+    // Click Reset Role on IP phase (has persisted weights), switch to OOP, and click Reset All
+    fireEvent.click(screen.getByRole('button', { name: /Reset Role/i }));
+    assert.equal(calls.resetRole, 1);
+    fireEvent.click(screen.getByRole('button', { name: /OOP: Pressing Centre Forward/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Reset All/i }));
+    assert.equal(calls.resetAll, 1);
+
+    // Profile selector, New profile form, Delete profile
+    fireEvent.change(screen.getByRole('combobox'), {
+      target: { value: DEFAULT_ROLE_WEIGHT_PROFILE_ID },
+    });
+    assert.equal(calls.selectedProfile, DEFAULT_ROLE_WEIGHT_PROFILE_ID);
+
+    fireEvent.click(screen.getByRole('button', { name: /New/i }));
+    const nameInput = screen.getByLabelText(/New profile name/i);
+    fireEvent.change(nameInput, { target: { value: 'Direct 4-4-2' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Create$/i }));
+    assert.equal(calls.createdProfile, 'Direct 4-4-2');
+
+    fireEvent.click(screen.getByRole('button', { name: /Delete profile High-Press Meta/i }));
+    assert.equal(calls.deletedProfile, 'p1');
+
+    // Import JSON (invalid then valid) & Export JSON
+    fireEvent.click(screen.getByRole('button', { name: /Import JSON/i }));
+    const textarea = screen.getByLabelText(/Paste role weight profile JSON/i);
+    fireEvent.change(textarea, { target: { value: '{bad-json' } });
+    fireEvent.click(screen.getByRole('button', { name: /Apply Import/i }));
+    assert.ok(screen.getByRole('status'));
+
+    fireEvent.change(textarea, { target: { value: exportRoleWeightProfileJson(profile) } });
+    fireEvent.click(screen.getByRole('button', { name: /Apply Import/i }));
+
+    fireEvent.click(screen.getByRole('button', { name: /Export JSON/i }));
+  });
+});

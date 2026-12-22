@@ -20,7 +20,9 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  CircleDot,
   Copy,
+  Grid3X3,
   HelpCircle,
   Pencil,
   RefreshCw,
@@ -77,13 +79,25 @@ import {
   buildCombinedTransitionVectors,
   buildOpponentMarkers,
   countOpponentsInLane,
+  DEFAULT_BALL_POSITION,
+  ENGAGE_LINE_Y,
   GAME_PHASE_STAGES,
+  getBallPresetYForStage,
   OPPONENT_BLOCK_HEIGHTS,
   OPPONENT_FORMATION_PRESETS,
+  resolveLineOfEngagementFromInstructions,
+  resolvePressingIntensityFromInstructions,
+  resolveStageFromBallY,
+  simulateBallPhaseScene,
+  type BallPosition,
   type GamePhaseStage,
   type OpponentBlockHeight,
   type OpponentFormationKey,
 } from '../utils/pitchOverlayEngine';
+import { buildRoleWeightKey } from '../utils/roleAttributeFit';
+import { useRoleWeightProfiles } from '../hooks/useRoleWeightProfiles';
+import { createRetryableLazy } from '../utils/lazyModuleCache';
+import { OverlayBoundary } from './LazyBoundary';
 import {
   buildBenchRailPlayers,
   formatMobileSurname,
@@ -105,6 +119,12 @@ import { PitchPositionCoverSheet } from './pitch/PitchPositionCoverSheet';
 import { FormationFitRetrainingDrawer } from './pitch/FormationFitRetrainingDrawer';
 import { PresetTeamInstructionsEditor } from './pitch/PresetTeamInstructionsEditor';
 import { PreMatchDiagnosticsPanel } from './pitch/PreMatchDiagnosticsPanel';
+
+const RoleWeightEditorDrawer = createRetryableLazy(() =>
+  import('./pitch/RoleWeightEditorDrawer').then((m) => ({
+    default: m.RoleWeightEditorDrawer,
+  })),
+);
 import {
   DEFAULT_PRESET_MENTALITY,
   EMPTY_PRESET_TEAM_INSTRUCTIONS,
@@ -575,12 +595,19 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
   const showSetup = activeDrawer === 'setup';
   const showFitRetrainingDrawer = activeDrawer === 'fit-retraining';
   const [showCoverSheet, setShowCoverSheet] = useState(false);
+  const [showRoleWeightsDrawer, setShowRoleWeightsDrawer] = useState(false);
+  const [ballSimEnabled, setBallSimEnabled] = useState(false);
+  const [ballPos, setBallPos] = useState<BallPosition>(DEFAULT_BALL_POSITION);
+  const [showZoneOverloadGrid, setShowZoneOverloadGrid] = useState(false);
+  const [isDraggingBall, setIsDraggingBall] = useState(false);
+  const roleWeightStore = useRoleWeightProfiles();
   const [showRestDefenseGuide, setShowRestDefenseGuide] = useState(false);
   const disclosureIdPrefix = useId();
   const setupDrawerId = `${disclosureIdPrefix}-setup-drawer`;
   const fitRetrainingDrawerId = `${disclosureIdPrefix}-fit-retraining-drawer`;
   const opponentPopoverId = `${disclosureIdPrefix}-opponent-popover`;
   const oopArrowMarkerId = `${disclosureIdPrefix}-oop-arrow`;
+  const ballPresserArrowId = `${disclosureIdPrefix}-presser-arrow`;
   const restDefenseGuideId = `${disclosureIdPrefix}-rest-defense-guide`;
   const laneDetailPanelId = `${disclosureIdPrefix}-lane-detail`;
   const [selectedLaneName, setSelectedLaneName] = useState<string | null>(null);
@@ -638,6 +665,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
       activeSuspensions,
       nextCompetitionName,
       minSharpness: sharpnessFilter ? 70 : undefined,
+      customRoleWeights: roleWeightStore.activeRoleWeights,
     });
   }, [
     players,
@@ -647,6 +675,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
     nextCompetitionName,
     sharpnessFilter,
     preSolvedResult,
+    roleWeightStore.activeRoleWeights,
   ]);
 
   // Merge manual player overrides from customSlots onto Custom / Last Match XI.
@@ -676,6 +705,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
         slot.ipRole,
         slot.oopRole,
         slot.flank,
+        roleWeightStore.activeRoleWeights,
       );
       return {
         ...slot,
@@ -686,7 +716,14 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
         isNaturalPosition: score.isNaturalPosition,
       };
     });
-  }, [solved, effectiveLineupMode, savedTacticLineup, players, customSlots]);
+  }, [
+    solved,
+    effectiveLineupMode,
+    savedTacticLineup,
+    players,
+    customSlots,
+    roleWeightStore.activeRoleWeights,
+  ]);
 
   const rankedFormations = useMemo(() => {
     if (!showFitRetrainingDrawer) return [];
@@ -935,9 +972,45 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
     [restDefenseMatrix],
   );
 
+  const ballLineOfEngagement = useMemo(
+    () => resolveLineOfEngagementFromInstructions(effectiveTeamInstructions),
+    [effectiveTeamInstructions],
+  );
+
+  const ballPressingIntensity = useMemo(
+    () => resolvePressingIntensityFromInstructions(effectiveTeamInstructions),
+    [effectiveTeamInstructions],
+  );
+
+  const baseOpponentMarkers = useMemo(
+    () => buildOpponentMarkers(opponentFormation, opponentBlockHeight),
+    [opponentFormation, opponentBlockHeight],
+  );
+
+  const ballSimScene = useMemo(() => {
+    if (!ballSimEnabled) return null;
+    return simulateBallPhaseScene(restDefenseMatrix.nodes, baseOpponentMarkers, {
+      ball: ballPos,
+      mode: pitchPhaseMode,
+      lineOfEngagement: ballLineOfEngagement,
+      pressingIntensity: ballPressingIntensity,
+    });
+  }, [
+    ballSimEnabled,
+    restDefenseMatrix.nodes,
+    baseOpponentMarkers,
+    ballPos,
+    pitchPhaseMode,
+    ballLineOfEngagement,
+    ballPressingIntensity,
+  ]);
+
   const phaseAdjustedCoords = useMemo(
-    () => applyGamePhaseToNodes(restDefenseMatrix.nodes, gamePhaseStage),
-    [restDefenseMatrix.nodes, gamePhaseStage],
+    () =>
+      ballSimScene
+        ? ballSimScene.adjustedCoords
+        : applyGamePhaseToNodes(restDefenseMatrix.nodes, gamePhaseStage),
+    [ballSimScene, restDefenseMatrix.nodes, gamePhaseStage],
   );
 
   const phaseCoordsMap = useMemo(
@@ -956,8 +1029,68 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
   );
 
   const opponentMarkers = useMemo(
-    () => buildOpponentMarkers(opponentFormation, opponentBlockHeight),
-    [opponentFormation, opponentBlockHeight],
+    () => (ballSimScene ? ballSimScene.opponentMarkers : baseOpponentMarkers),
+    [ballSimScene, baseOpponentMarkers],
+  );
+
+  const freeOpponentIdSet = useMemo(
+    () => new Set((ballSimScene?.freeOpponents ?? []).map((fo) => fo.opponentId)),
+    [ballSimScene],
+  );
+
+  const updateBallPosition = useCallback((nextX: number, nextY: number) => {
+    const clampedX = Math.max(6, Math.min(94, Math.round(nextX)));
+    const clampedY = Math.max(6, Math.min(94, Math.round(nextY)));
+    setBallPos({ x: clampedX, y: clampedY });
+    setGamePhaseStage(resolveStageFromBallY(clampedY));
+  }, []);
+
+  const updateBallFromClientPoint = useCallback(
+    (clientX: number, clientY: number) => {
+      const canvas = pitchCanvasRef.current;
+      if (!canvas) return;
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const pctX = ((clientX - rect.left) / rect.width) * 100;
+      const pctY = ((clientY - rect.top) / rect.height) * 100;
+      updateBallPosition(pctX, pctY);
+    },
+    [updateBallPosition],
+  );
+
+  const handleBallKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLButtonElement>) => {
+      if (swapMode) return;
+      const step = event.shiftKey ? 10 : 5;
+      if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        updateBallPosition(ballPos.x, ballPos.y - step);
+      } else if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        updateBallPosition(ballPos.x, ballPos.y + step);
+      } else if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        updateBallPosition(ballPos.x - step, ballPos.y);
+      } else if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        updateBallPosition(ballPos.x + step, ballPos.y);
+      } else if (event.key === 'Home' || event.key === '0') {
+        event.preventDefault();
+        updateBallPosition(DEFAULT_BALL_POSITION.x, DEFAULT_BALL_POSITION.y);
+      }
+    },
+    [swapMode, ballPos, updateBallPosition],
+  );
+
+  const slotHasCustomWeights = useCallback(
+    (slot: SolvedSlot | undefined): boolean => {
+      if (!slot) return false;
+      return Boolean(
+        roleWeightStore.activeRoleWeights[buildRoleWeightKey('in', slot.ipRole)] ||
+        roleWeightStore.activeRoleWeights[buildRoleWeightKey('out', slot.oopRole)],
+      );
+    },
+    [roleWeightStore.activeRoleWeights],
   );
 
   const slotEditorRef = useRef<HTMLDivElement | null>(null);
@@ -2354,7 +2487,15 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                   <ToggleButton
                     key={stage.id}
                     pressed={active}
-                    onClick={() => setGamePhaseStage(stage.id)}
+                    onClick={() => {
+                      setGamePhaseStage(stage.id);
+                      if (ballSimEnabled) {
+                        setBallPos((prev) => ({
+                          x: prev.x,
+                          y: getBallPresetYForStage(stage.id),
+                        }));
+                      }
+                    }}
                     className={`flex-1 md:flex-none min-w-[5.5rem] md:min-w-0 min-h-[44px] desktop-shell:min-h-[28px] px-2 py-1 rounded-lg text-xs font-semibold transition cursor-pointer text-center whitespace-normal md:whitespace-nowrap leading-tight ${
                       active
                         ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/45'
@@ -2367,6 +2508,53 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
               })}
             </div>
 
+            {/* Interactive Ball-Zone Simulator Controls */}
+            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+              <ToggleButton
+                pressed={ballSimEnabled}
+                onClick={() => setBallSimEnabled((prev) => !prev)}
+                data-testid="ball-sim-toggle"
+                className={`inline-flex items-center gap-1.5 min-h-[44px] desktop-shell:min-h-[30px] px-3 py-1 rounded-lg border text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+                  ballSimEnabled
+                    ? 'bg-amber-400/20 border-amber-400/60 text-amber-800 dark:text-amber-200'
+                    : 'bg-slate-100 dark:bg-slate-800/70 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-amber-400/50'
+                }`}
+              >
+                <CircleDot aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+                <span>Ball Sim</span>
+              </ToggleButton>
+
+              {ballSimEnabled && (
+                <>
+                  <ToggleButton
+                    pressed={showZoneOverloadGrid}
+                    onClick={() => setShowZoneOverloadGrid((prev) => !prev)}
+                    data-testid="zone-overload-grid-toggle"
+                    className={`inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[30px] px-3 py-1 rounded-lg border text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+                      showZoneOverloadGrid
+                        ? 'bg-sky-500/20 border-sky-400/60 text-sky-800 dark:text-sky-200'
+                        : 'bg-slate-100 dark:bg-slate-800/70 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                    }`}
+                  >
+                    <Grid3X3 aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+                    <span>15-Zone Grid</span>
+                  </ToggleButton>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateBallPosition(DEFAULT_BALL_POSITION.x, DEFAULT_BALL_POSITION.y)
+                    }
+                    aria-label="Reset ball position to centre circle"
+                    className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[30px] px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200 hover:text-white text-xs font-semibold transition cursor-pointer whitespace-nowrap"
+                  >
+                    <RotateCcw aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+                    <span>Reset Ball</span>
+                  </button>
+                </>
+              )}
+            </div>
+
             <span className="type-meta font-mono text-slate-500 dark:text-slate-400 tabular-nums shrink-0 md:ml-auto">
               Avg XI Fit:{' '}
               <strong className="text-emerald-600 dark:text-emerald-400">{activeAvgFit}%</strong>
@@ -2377,7 +2565,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
           {swapMode && (
             <div
               role="status"
-              className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-400/35 text-amber-800 dark:text-amber-200 text-xs"
+              className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-400/35 text-amber-800 dark:text-amber-200 text-xs"
             >
               <div className="flex items-center gap-2">
                 <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" aria-hidden="true" />
@@ -2415,6 +2603,14 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
           <div
             ref={pitchCanvasRef}
             data-swipe-ignore="true"
+            onClick={(event) => {
+              if (!ballSimEnabled || swapMode) return;
+              const target = event.target as HTMLElement | null;
+              if (target?.closest('[data-pitch-slot-id],[data-testid="pitch-ball-token"]')) {
+                return;
+              }
+              updateBallFromClientPoint(event.clientX, event.clientY);
+            }}
             className="relative rounded-xl overflow-hidden border border-emerald-700/40 bg-gradient-to-b from-emerald-950 via-emerald-900 to-emerald-950 min-h-[30rem] select-none"
           >
             {/* Floating Touch Drag-and-Swap Status Pill (zero layout shift during drag) */}
@@ -2527,6 +2723,106 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
               </svg>
             )}
 
+            {/* 5x3 (15-Zone) Ball-Sim Overload Grid Overlay */}
+            {ballSimEnabled && showZoneOverloadGrid && ballSimScene && (
+              <div
+                data-testid="pitch-zone-overload-grid"
+                aria-hidden="true"
+                className="absolute inset-0 pointer-events-none z-0 grid grid-cols-5 grid-rows-3"
+              >
+                {ballSimScene.zoneOverloads.map((zone) => {
+                  const toneClass =
+                    zone.diff > 0
+                      ? 'bg-emerald-500/15 border-emerald-400/25 text-emerald-200'
+                      : zone.diff < 0
+                        ? 'bg-rose-500/15 border-rose-400/25 text-rose-200'
+                        : 'bg-transparent border-emerald-400/15 text-slate-300';
+                  return (
+                    <div
+                      key={zone.zoneIndex}
+                      data-zone-id={`z-${zone.zoneIndex}`}
+                      className={`border flex items-start justify-end p-1 ${toneClass}`}
+                    >
+                      <span className="rounded-md px-1 py-px bg-slate-900 font-mono type-pitch-chip font-bold tabular-nums">
+                        {zone.teamCount}-{zone.oppCount}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Ball-Sim Passing Lanes, OOP Line of Engagement & Presser Step-Out SVG */}
+            {ballSimEnabled && ballSimScene && (
+              <svg
+                viewBox="0 0 100 100"
+                preserveAspectRatio="none"
+                data-testid="ball-sim-svg"
+                className="absolute inset-0 w-full h-full pointer-events-none z-[4]"
+              >
+                <defs>
+                  <marker
+                    id={ballPresserArrowId}
+                    viewBox="0 0 10 10"
+                    refX="7"
+                    refY="5"
+                    markerWidth="4.5"
+                    markerHeight="4.5"
+                    orient="auto-start-reverse"
+                  >
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b" />
+                  </marker>
+                </defs>
+
+                {/* Open vs Blocked Passing Lanes in IP / Combined */}
+                {pitchPhaseMode !== 'oop' &&
+                  ballSimScene.passingLanes.map((lane) => (
+                    <line
+                      key={`lane-${lane.fromSlotId}-${lane.toSlotId}`}
+                      data-passing-lane-status={lane.blocked ? 'blocked' : 'open'}
+                      x1={lane.fromX}
+                      y1={lane.fromY}
+                      x2={lane.toX}
+                      y2={lane.toY}
+                      stroke={lane.blocked ? '#fb7185' : '#34d399'}
+                      strokeWidth={lane.blocked ? 0.55 : 0.75}
+                      strokeDasharray={lane.blocked ? '1.2 1.2' : '2.2 1.2'}
+                      opacity={lane.blocked ? 0.65 : 0.85}
+                    />
+                  ))}
+
+                {/* OOP Line of Engagement & Presser Step-Out */}
+                {pitchPhaseMode === 'oop' && (
+                  <>
+                    <line
+                      data-testid="ball-sim-loe-line"
+                      x1={2}
+                      y1={ENGAGE_LINE_Y[ballLineOfEngagement]}
+                      x2={98}
+                      y2={ENGAGE_LINE_Y[ballLineOfEngagement]}
+                      stroke="#38bdf8"
+                      strokeWidth={0.55}
+                      strokeDasharray="2.5 1.5"
+                      opacity={0.75}
+                    />
+                    {ballSimScene.presserStepOut && (
+                      <line
+                        data-testid="ball-sim-presser-vector"
+                        x1={ballSimScene.presserStepOut.fromX}
+                        y1={ballSimScene.presserStepOut.fromY}
+                        x2={ballSimScene.presserStepOut.toX}
+                        y2={ballSimScene.presserStepOut.toY}
+                        stroke="#f59e0b"
+                        strokeWidth={0.85}
+                        strokeDasharray="1.8 1.2"
+                        markerEnd={`url(#${ballPresserArrowId})`}
+                      />
+                    )}
+                  </>
+                )}
+              </svg>
+            )}
+
             {/* Inverted Opponent Block Markers (non-interactive layer beneath user tiles) */}
             {showOpponentOverlay && (
               <div
@@ -2534,16 +2830,24 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                 aria-hidden="true"
                 className="absolute inset-0 pointer-events-none z-0"
               >
-                {opponentMarkers.map((marker) => (
-                  <div
-                    key={marker.id}
-                    data-opponent-marker={marker.id}
-                    style={{ left: `${marker.x}%`, top: `${marker.y}%` }}
-                    className="absolute -translate-x-1/2 -translate-y-1/2 w-6 h-6 rounded-full border border-rose-400 bg-rose-950/35 text-rose-200 flex items-center justify-center type-pitch-chip font-mono font-bold"
-                  >
-                    {marker.label}
-                  </div>
-                ))}
+                {opponentMarkers.map((marker) => {
+                  const isFreeOpponent = ballSimEnabled && freeOpponentIdSet.has(marker.id);
+                  return (
+                    <div
+                      key={marker.id}
+                      data-opponent-marker={marker.id}
+                      data-free-opponent={isFreeOpponent ? 'true' : undefined}
+                      style={{ left: `${marker.x}%`, top: `${marker.y}%` }}
+                      className={`absolute -translate-x-1/2 -translate-y-1/2 w-6 h-6 rounded-full border flex items-center justify-center type-pitch-chip font-mono font-bold ${
+                        isFreeOpponent
+                          ? 'border-amber-400 bg-rose-950/75 text-amber-200 ring-4 ring-amber-400/45 shadow-lg'
+                          : 'border-rose-400 bg-rose-950/35 text-rose-200'
+                      }`}
+                    >
+                      {marker.label}
+                    </div>
+                  );
+                })}
               </div>
             )}
 
@@ -2655,20 +2959,28 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
               const displayX = compactCoord?.x ?? rawX;
               const displayY = compactCoord?.y ?? rawY;
 
+              const isBallCarrier =
+                ballSimEnabled &&
+                pitchPhaseMode !== 'oop' &&
+                ballSimScene?.ballCarrierSlotId === slot.slotId;
+              const isSlotCustomWeighted = slotHasCustomWeights(slot);
+
               const categoryRing =
                 isSwapSource || isSwapTarget
                   ? 'ring-2 ring-emerald-400 shadow-lg'
                   : isSwapCandidate
                     ? 'ring-1 ring-amber-400/70'
-                    : pitchPhaseMode === 'rest-defense' && restNode
-                      ? restNode.category === 'BASE_ANCHOR'
-                        ? 'ring-2 ring-emerald-400/80'
-                        : restNode.category === 'TRANSITION_SHUTTLE'
-                          ? 'ring-1 ring-sky-400/70'
-                          : restNode.category === 'ATTACKING_OUTLET'
-                            ? 'ring-1 ring-amber-400/70'
-                            : ''
-                      : '';
+                    : isBallCarrier
+                      ? 'ring-2 ring-amber-300 shadow-lg'
+                      : pitchPhaseMode === 'rest-defense' && restNode
+                        ? restNode.category === 'BASE_ANCHOR'
+                          ? 'ring-2 ring-emerald-400/80'
+                          : restNode.category === 'TRANSITION_SHUTTLE'
+                            ? 'ring-1 ring-sky-400/70'
+                            : restNode.category === 'ATTACKING_OUTLET'
+                              ? 'ring-1 ring-amber-400/70'
+                              : ''
+                        : '';
 
               const rawNodeRole =
                 pitchPhaseMode === 'oop'
@@ -2782,9 +3094,19 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                             : 'bg-slate-900/95 text-slate-100 border-emerald-400/40 hover:border-emerald-300 z-10'
                   }`}
                 >
-                  <div className="type-pitch-chip sm:text-2xs font-bold leading-tight whitespace-nowrap truncate">
-                    {slot.label}
-                    {slot.player ? ` ${slot.combinedFitPct}%` : ' --'}
+                  <div className="type-pitch-chip sm:text-2xs font-bold leading-tight whitespace-nowrap truncate flex items-center justify-center gap-1">
+                    {isSlotCustomWeighted && (
+                      <span
+                        aria-hidden="true"
+                        title="Custom role weights active"
+                        data-testid={`custom-weight-dot-${slot.slotId}`}
+                        className="inline-block h-1.5 w-1.5 rounded-full bg-amber-400 shrink-0"
+                      />
+                    )}
+                    <span>
+                      {slot.label}
+                      {slot.player ? ` ${slot.combinedFitPct}%` : ' --'}
+                    </span>
                   </div>
                   <div
                     title={slot.player ? slot.player.name : 'Empty'}
@@ -2818,6 +3140,67 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
               );
             })}
 
+            {/* Interactive Ball Token (draggable, clickable pitch, arrow-key nudgeable, paused in swap mode) */}
+            {ballSimEnabled && ballSimScene && (
+              <>
+                <button
+                  type="button"
+                  data-testid="pitch-ball-token"
+                  disabled={swapMode}
+                  aria-label={`Simulation ball at ${ballSimScene.activeZoneLabel} (X ${ballPos.x}%, Y ${ballPos.y}%). Use arrow keys to nudge or drag on pitch.`}
+                  onKeyDown={handleBallKeyDown}
+                  onPointerDown={(event) => {
+                    if (swapMode) return;
+                    event.stopPropagation();
+                    event.currentTarget.setPointerCapture?.(event.pointerId);
+                    setIsDraggingBall(true);
+                  }}
+                  onPointerMove={(event) => {
+                    if (!isDraggingBall || swapMode) return;
+                    event.stopPropagation();
+                    updateBallFromClientPoint(event.clientX, event.clientY);
+                  }}
+                  onPointerUp={(event) => {
+                    if (!isDraggingBall) return;
+                    event.stopPropagation();
+                    event.currentTarget.releasePointerCapture?.(event.pointerId);
+                    setIsDraggingBall(false);
+                  }}
+                  onPointerCancel={() => setIsDraggingBall(false)}
+                  style={{ left: `${ballPos.x}%`, top: `${ballPos.y}%` }}
+                  className={`absolute -translate-x-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 z-30 touch-none ${
+                    swapMode
+                      ? 'opacity-45 cursor-not-allowed'
+                      : isDraggingBall
+                        ? 'cursor-grabbing scale-110'
+                        : 'cursor-grab'
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="w-6 h-6 rounded-full bg-amber-300 border-2 border-slate-950 shadow-lg flex items-center justify-center text-slate-950"
+                  >
+                    <CircleDot className="w-3.5 h-3.5" />
+                  </span>
+                </button>
+                <div
+                  role="status"
+                  aria-live="polite"
+                  data-testid="ball-sim-status"
+                  className="pointer-events-none absolute bottom-2 left-2 z-20 rounded-lg border border-amber-400/40 bg-slate-900 px-3 py-1 text-xs font-mono text-amber-200 shadow-md"
+                >
+                  Ball: {ballSimScene.activeZoneLabel}
+                  {pitchPhaseMode === 'oop'
+                    ? ` · ${ballLineOfEngagement}`
+                    : ` · ${ballSimScene.passingLanes.filter((l) => !l.blocked).length} open lanes`}
+                  {showOpponentOverlay && ballSimScene.freeOpponents.length > 0
+                    ? ` · ${ballSimScene.freeOpponents.length} free opp`
+                    : ''}
+                  {swapMode ? ' (Paused in Swap)' : ''}
+                </div>
+              </>
+            )}
+
             {/* Floating Lifted Preview Tile during Active Touch Pointer Drag */}
             {pointerDragPreview &&
               (() => {
@@ -2845,13 +3228,14 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
               })()}
           </div>
 
-          {/* Docked Tap-to-Inspect IP/OOP Strip with View Card & Position Cover */}
+          {/* Docked Tap-to-Inspect IP/OOP Strip with View Card, Position Cover, & Role Weights */}
           <PitchInspectStrip
             slot={selectedSlot}
             restNode={selectedSlot ? restNodeMap.get(selectedSlot.slotId) : undefined}
             coverCount={selectedSlotCoverCandidates.length}
             transitionShiftLabel={selectedTransitionVector?.shiftLabel}
             opposingLaneLabel={selectedOpposingLaneLabel}
+            hasCustomRoleWeights={slotHasCustomWeights(selectedSlot)}
             onViewCard={
               selectedSlot?.player && onSelectPlayer
                 ? () => {
@@ -2860,6 +3244,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                 : undefined
             }
             onOpenCover={() => setShowCoverSheet(true)}
+            onOpenRoleWeights={() => setShowRoleWeightsDrawer(true)}
             onJumpToEditor={() => {
               setShowMobileSlotEditor(true);
               const scroll = () =>
@@ -2890,6 +3275,34 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             onAskAnalyst={onAskAnalyst}
             onOpenFullShortlistForSlot={onOpenFullShortlistForSlot}
           />
+
+          {showRoleWeightsDrawer && selectedSlot && (
+            <OverlayBoundary
+              scopeLabel="Role Weight Editor"
+              onClose={() => setShowRoleWeightsDrawer(false)}
+            >
+              <RoleWeightEditorDrawer
+                isOpen={showRoleWeightsDrawer}
+                onClose={() => setShowRoleWeightsDrawer(false)}
+                slotLabel={selectedSlot.label}
+                ipRoleName={selectedSlot.ipRole}
+                oopRoleName={selectedSlot.oopRole}
+                initialPhase={pitchPhaseMode === 'oop' ? 'out' : 'in'}
+                players={players}
+                profiles={roleWeightStore.profiles}
+                activeProfileId={roleWeightStore.activeProfileId}
+                activeProfile={roleWeightStore.activeProfile}
+                activeRoleWeights={roleWeightStore.activeRoleWeights}
+                onSelectProfile={roleWeightStore.selectProfile}
+                onCreateProfile={roleWeightStore.createProfile}
+                onDeleteProfile={roleWeightStore.deleteProfile}
+                onSaveRoleWeights={roleWeightStore.saveRoleWeights}
+                onResetRoleWeights={roleWeightStore.resetRoleWeights}
+                onResetAllWeights={roleWeightStore.resetAllRoles}
+                onImportProfileJson={roleWeightStore.importProfileJson}
+              />
+            </OverlayBoundary>
+          )}
 
           {/* Swipeable 2-Row Matchday Bench Rail */}
           <PitchBenchRail
@@ -3182,6 +3595,21 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                     >
                       Cover ({selectedSlotCoverCandidates.length})
                     </button>
+                    <button
+                      type="button"
+                      data-testid="open-role-weights-btn"
+                      onClick={() => setShowRoleWeightsDrawer(true)}
+                      className={`inline-flex items-center gap-1.5 min-h-[44px] desktop-shell:min-h-[30px] px-3 py-1 rounded-md border text-xs font-medium transition cursor-pointer ${
+                        slotHasCustomWeights(selectedSlot)
+                          ? 'border-amber-400/60 bg-amber-400/15 text-amber-800 dark:text-amber-200'
+                          : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200'
+                      }`}
+                    >
+                      <SlidersHorizontal aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        {slotHasCustomWeights(selectedSlot) ? 'Weights (Custom)' : 'Role Weights'}
+                      </span>
+                    </button>
                     {selectedSlot.player && (
                       <StatusBadge tone="positive" className="font-mono shrink-0">
                         Fit {selectedSlot.combinedFitPct}% (IP {selectedSlot.ipFitPct}% / OOP{' '}
@@ -3277,6 +3705,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                         selectedSlot.ipRole,
                         selectedSlot.oopRole,
                         selectedSlot.flank,
+                        roleWeightStore.activeRoleWeights,
                       );
                       const dur = computeDurabilityProfile(p);
                       const activeNextBan = (p.activeSuspensions || []).find((b) =>

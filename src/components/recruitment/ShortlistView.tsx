@@ -325,6 +325,7 @@ import { downloadTextFile } from '../../utils/reportDelivery';
 import { emitStorageQuotaWarning, feedback } from '../../utils/feedbackBus';
 import { subscribeCrossTabStore } from '../../services/crossTabSync';
 import { useWorkspaceSession } from '../../context/WorkspaceSessionContext';
+import { useRoleWeightProfiles } from '../../hooks/useRoleWeightProfiles';
 import type { StorageWriteResult } from '../../utils/browserStorage';
 import { useRowSelection } from '../../hooks/useRowSelection';
 import {
@@ -1412,6 +1413,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     drilldown?.slotLabel ?? null,
   );
   const { isDemoMode, sessionResetNonce, storage: sessionStorage } = useWorkspaceSession();
+  const { activeRoleWeights, hasAnyCustomWeights: hasCustomRoleWeights } = useRoleWeightProfiles();
   const [presets, setPresets] = useState<ShortlistFilterPreset[]>(() =>
     loadShortlistFilterPresets(sessionStorage),
   );
@@ -2036,12 +2038,24 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
   const roleFitCustomPlayers = activeCustomShortlist ? players : EMPTY_PLAYERS;
   const roleFitMaps = useMemo(
     () =>
-      computeShortlistRoleFitMaps(shortlistAudit.items, roleFitCustomPlayers, {
-        roleMatchMode,
-        ipRole: ipRoleFilter,
-        oopRole: oopRoleFilter,
-      }),
-    [shortlistAudit.items, roleFitCustomPlayers, roleMatchMode, ipRoleFilter, oopRoleFilter],
+      computeShortlistRoleFitMaps(
+        shortlistAudit.items,
+        roleFitCustomPlayers,
+        {
+          roleMatchMode,
+          ipRole: ipRoleFilter,
+          oopRole: oopRoleFilter,
+        },
+        activeRoleWeights,
+      ),
+    [
+      shortlistAudit.items,
+      roleFitCustomPlayers,
+      roleMatchMode,
+      ipRoleFilter,
+      oopRoleFilter,
+      activeRoleWeights,
+    ],
   );
 
   const handleSelectList = (nextListId: string) => {
@@ -3408,6 +3422,20 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                   >
                     Clear Slot Filter
                   </button>
+                </div>
+              )}
+              {hasCustomRoleWeights && (
+                <div
+                  data-testid="shortlist-custom-role-weights-badge"
+                  className="mt-2 flex items-center gap-2 rounded-lg border border-amber-400/35 bg-amber-400/10 px-3 py-1.5 text-xs text-amber-800 dark:text-amber-200"
+                >
+                  <StatusBadge tone="warning" size="xs">
+                    Custom weights
+                  </StatusBadge>
+                  <span>
+                    Shortlist FM27 role-fit rankings are scored using your active custom role weight
+                    profile.
+                  </span>
                 </div>
               )}
             </div>

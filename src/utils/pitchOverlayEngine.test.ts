@@ -16,14 +16,25 @@ import {
   applyGamePhaseToNodes,
   buildCombinedTransitionVectors,
   buildOpponentMarkers,
+  computeContinuousPhaseShift,
   computeGamePhaseVerticalShift,
+  computeHorizontalBallShift,
   countOpponentsInLane,
+  DEFAULT_BALL_POSITION,
+  ENGAGE_LINE_Y,
   GAME_PHASE_STAGES,
+  getBallPresetYForStage,
   getOpponentBlockLabel,
   OPPONENT_BLOCK_HEIGHTS,
   OPPONENT_FORMATION_PRESETS,
   resolveHorizontalLaneForX,
+  resolveLineOfEngagementFromInstructions,
+  resolvePressingIntensityFromInstructions,
+  resolveStageFromBallY,
+  simulateBallPhaseScene,
 } from './pitchOverlayEngine.ts';
+import { RoleWeightEditorDrawer } from '../components/pitch/RoleWeightEditorDrawer.tsx';
+import { DEFAULT_ROLE_WEIGHT_PROFILE_ID } from './roleWeightProfilesSchema.ts';
 import { InteractivePitchBuilder } from '../components/InteractivePitchBuilder.tsx';
 import { PitchInspectStrip } from '../components/PitchInspectStrip.tsx';
 import type { PlayerRecord } from '../types/fm27.ts';
@@ -410,4 +421,161 @@ test('R372: InteractivePitchBuilder and PitchInspectStrip render Combined phase 
   assert.match(stripHtml, /Transition &amp; Matchup/);
   assert.match(stripHtml, /High \(19m recovery\)/);
   assert.match(stripHtml, /2 opponents \(4-4-2 Mid Block\)/);
+});
+
+test('R717: continuous vertical shift, horizontal ball-side shifting, far-side winger hold, and 0.88 OOP compaction', () => {
+  const solved = solveBestXi(TEST_SQUAD, { shape: '4-3-3 DM Wide' });
+  const matrix = analyzeRestDefenseMatrix(solved.startingXI, '4-3-3 DM Wide');
+
+  // Continuous interpolation matches discrete endpoints at y=20 (final-third), y=50 (midfield), y=80 (build-up)
+  const st = matrix.nodes.find((n) => n.positionGroup === 'Striker')!;
+  assert.ok(st);
+  const sFinal = computeContinuousPhaseShift(st, 20);
+  const sMid = computeContinuousPhaseShift(st, 50);
+  const sBuild = computeContinuousPhaseShift(st, 80);
+  const sBetween = computeContinuousPhaseShift(st, 35);
+  assert.equal(sFinal, computeGamePhaseVerticalShift(st, 'final-third'));
+  assert.equal(sMid, computeGamePhaseVerticalShift(st, 'midfield'));
+  assert.equal(sBuild, computeGamePhaseVerticalShift(st, 'build-up'));
+  assert.equal(sBetween, (sFinal + sMid) / 2);
+
+  // Far-side winger holds width in possession when ball is on opposite touchline
+  const rightWinger = matrix.nodes.find(
+    (n) => n.positionGroup === 'Wide Midfielder / Winger' && n.ipX > 70,
+  )!;
+  assert.ok(rightWinger);
+  const ipShiftFarBall = computeHorizontalBallShift(rightWinger.ipX, rightWinger, 10, false);
+  const oopShiftFarBall = computeHorizontalBallShift(rightWinger.oopX, rightWinger, 10, true);
+  assert.ok(
+    ipShiftFarBall > oopShiftFarBall,
+    `Far-side winger in IP (${ipShiftFarBall}) should hold wider than OOP compact (${oopShiftFarBall})`,
+  );
+
+  // Quick preset Y mapping & stage resolution round-trip
+  assert.equal(resolveStageFromBallY(getBallPresetYForStage('build-up')), 'build-up');
+  assert.equal(resolveStageFromBallY(getBallPresetYForStage('midfield')), 'midfield');
+  assert.equal(resolveStageFromBallY(getBallPresetYForStage('final-third')), 'final-third');
+});
+
+test('R717: simulateBallPhaseScene computes carrier, OOP presser step-out by LoE & pressingIntensity, passing lanes, 15-zone grid, and free opponents', () => {
+  const solved = solveBestXi(TEST_SQUAD, { shape: '4-3-3 DM Wide' });
+  const matrix = analyzeRestDefenseMatrix(solved.startingXI, '4-3-3 DM Wide');
+  const opps = buildOpponentMarkers('4-4-2', 'mid-block');
+
+  // IP mode assigns nearest outfield carrier and produces 15 zones + passing lanes
+  const ipScene = simulateBallPhaseScene(matrix.nodes, opps, {
+    ball: DEFAULT_BALL_POSITION,
+    mode: 'ip',
+  });
+  assert.ok(ipScene.ballCarrierSlotId, 'Expected nearest outfield ball carrier in IP mode');
+  assert.equal(ipScene.presserStepOut, null);
+  assert.equal(ipScene.zoneOverloads.length, 15);
+  assert.ok(ipScene.passingLanes.length > 0, 'Expected passing lanes from carrier');
+  assert.ok(
+    ipScene.passingLanes.every((l) => l.fromSlotId === ipScene.ballCarrierSlotId),
+    'All passing lanes originate from ball carrier',
+  );
+  // Sum of outfield counts across all 15 zones equals 10 outfield players per side (GK excluded)
+  const totalTeam = ipScene.zoneOverloads.reduce((acc, z) => acc + z.teamCount, 0);
+  const totalOpp = ipScene.zoneOverloads.reduce((acc, z) => acc + z.oppCount, 0);
+  assert.equal(totalTeam, 10);
+  assert.equal(totalOpp, 10);
+
+  // OOP mode: High Press engages at y >= 32; Low Block does NOT engage at y = 40
+  assert.equal(
+    resolveLineOfEngagementFromInstructions({
+      inPossession: [],
+      inTransition: [],
+      outOfPossession: ['High Press'],
+    }),
+    'high-press',
+  );
+  assert.equal(
+    resolvePressingIntensityFromInstructions({
+      inPossession: [],
+      inTransition: [],
+      outOfPossession: ['Trigger Press: Much More Often'],
+    }),
+    'much-more',
+  );
+
+  const highPressScene = simulateBallPhaseScene(matrix.nodes, opps, {
+    ball: { x: 50, y: 40 },
+    mode: 'oop',
+    lineOfEngagement: 'high-press',
+    pressingIntensity: 'much-more',
+  });
+  const lowBlockScene = simulateBallPhaseScene(matrix.nodes, opps, {
+    ball: { x: 50, y: 40 },
+    mode: 'oop',
+    lineOfEngagement: 'low-block',
+    pressingIntensity: 'less',
+  });
+  assert.equal(highPressScene.engageLineY, ENGAGE_LINE_Y['high-press']);
+  assert.equal(highPressScene.presserStepOut?.active, true);
+  assert.equal(lowBlockScene.presserStepOut?.active, false);
+
+  // Free opponent (>10m) detection fires when an opponent is isolated far from all defenders
+  const isolatedOpps = [
+    ...opps.slice(0, 10),
+    { id: 'opp-free-test', label: 'RW', line: 'ATT' as const, x: 94, y: 8 },
+  ];
+  const freeScene = simulateBallPhaseScene(matrix.nodes, isolatedOpps, {
+    ball: { x: 15, y: 82 },
+    mode: 'oop',
+  });
+  assert.ok(
+    freeScene.freeOpponents.some((fo) => fo.opponentId === 'opp-free-test'),
+    'Expected isolated opponent >10m from nearest defender to trigger freeOpponent alert',
+  );
+});
+
+test('R717: InteractivePitchBuilder renders Ball Sim toggle and RoleWeightEditorDrawer renders tabs and live Top-3 preview', () => {
+  const html = renderToStaticMarkup(
+    React.createElement(InteractivePitchBuilder, {
+      players: TEST_SQUAD,
+      activeShape: '4-3-3 DM Wide',
+      customSlots: [],
+      applyToAnalystOnly: false,
+      onChangeShape: () => undefined,
+      onChangeCustomSlots: () => undefined,
+      onChangeApplyToAnalystOnly: () => undefined,
+    }),
+  );
+  assert.match(html, /Ball Sim/);
+  assert.match(html, /Role Weights/);
+
+  const drawerHtml = renderToStaticMarkup(
+    React.createElement(RoleWeightEditorDrawer, {
+      isOpen: true,
+      onClose: () => undefined,
+      slotLabel: 'ST',
+      ipRoleName: 'Centre Forward',
+      oopRoleName: 'Pressing Forward',
+      players: TEST_SQUAD,
+      profiles: [],
+      activeProfileId: DEFAULT_ROLE_WEIGHT_PROFILE_ID,
+      activeProfile: null,
+      activeRoleWeights: {},
+      onSelectProfile: () => undefined,
+      onCreateProfile: () => ({
+        id: 'p1',
+        name: 'Custom',
+        updatedAt: '2027-02-14T12:00:00.000Z',
+        roles: {},
+      }),
+      onDeleteProfile: () => undefined,
+      onSaveRoleWeights: () => undefined,
+      onResetRoleWeights: () => undefined,
+      onResetAllWeights: () => undefined,
+      onImportProfileJson: () => ({ ok: false as const, error: 'noop' }),
+    }),
+  );
+  assert.match(drawerHtml, /Role Weight Editor/);
+  assert.match(drawerHtml, /Live Impact Preview \(Top 3 Squad Fits\)/);
+  assert.match(drawerHtml, /Physical/);
+  assert.match(drawerHtml, /Mental/);
+  assert.match(drawerHtml, /Technical/);
+  assert.match(drawerHtml, /Goalkeeping/);
+  assert.match(drawerHtml, /Visible 1-20 attributes only/);
 });

@@ -12,6 +12,7 @@ import type { ContractDetails, RecruitmentTarget } from '../types/fmSave';
 import { isScoutTargetTracked } from '../services/fmStorage';
 import { readStrictTargetAttribute } from './attributeValidity';
 import { computeTouchlineAttributeFit } from './dualPhaseRoleEngine';
+import type { RoleWeightOverridesMap } from './roleAttributeFit';
 import {
   evaluateTargetEligibility,
   formatPassportFilterLabel,
@@ -381,6 +382,7 @@ export function computeShortlistRoleFitMaps(
   items: readonly ShortlistTargetAdvice[],
   customPlayers: readonly PlayerRecord[],
   filters: ShortlistRoleFitFilters,
+  customRoleWeights?: RoleWeightOverridesMap | null,
 ): ShortlistRoleFitMaps {
   const ipRoleFitByKey = new Map<string, number>();
   const oopRoleFitByKey = new Map<string, number>();
@@ -403,11 +405,11 @@ export function computeShortlistRoleFitMaps(
     const key = getShortlistItemFitKey(item);
     const attrs = item.syntheticPlayer.attributes;
     if (ipRoleDef) {
-      const fit = computeTouchlineAttributeFit(ipRoleDef, attrs);
+      const fit = computeTouchlineAttributeFit(ipRoleDef, attrs, customRoleWeights);
       if (fit !== null && Number.isFinite(fit)) ipRoleFitByKey.set(key, fit);
     }
     if (oopRoleDef) {
-      const fit = computeTouchlineAttributeFit(oopRoleDef, attrs);
+      const fit = computeTouchlineAttributeFit(oopRoleDef, attrs, customRoleWeights);
       if (fit !== null && Number.isFinite(fit)) oopRoleFitByKey.set(key, fit);
     }
   }
@@ -415,11 +417,11 @@ export function computeShortlistRoleFitMaps(
   for (const player of customPlayers) {
     const attrs = player.attributes;
     if (ipRoleDef) {
-      const fit = computeTouchlineAttributeFit(ipRoleDef, attrs);
+      const fit = computeTouchlineAttributeFit(ipRoleDef, attrs, customRoleWeights);
       if (fit !== null && Number.isFinite(fit)) ipRoleFitByKey.set(`player:${player.id}`, fit);
     }
     if (oopRoleDef) {
-      const fit = computeTouchlineAttributeFit(oopRoleDef, attrs);
+      const fit = computeTouchlineAttributeFit(oopRoleDef, attrs, customRoleWeights);
       if (fit !== null && Number.isFinite(fit)) oopRoleFitByKey.set(`player:${player.id}`, fit);
     }
   }

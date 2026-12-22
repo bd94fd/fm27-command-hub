@@ -30,6 +30,7 @@ import {
   resolveTargetContractExpiryMonths,
 } from './contractExpiryHelper';
 import { evaluateDualPhaseRoles } from './dualPhaseRoleEngine';
+import type { RoleWeightOverridesMap } from './roleAttributeFit';
 import { readValidMarketValue, readValidTransferValue } from './valuationGuards';
 import {
   buildScoutTargetPlayerRecord,
@@ -148,6 +149,7 @@ export interface EvaluateShortlistOptions {
   managedClubReputation?: number | null;
   managedClubCountry?: string | null;
   gameDateIso?: string | null;
+  customRoleWeights?: RoleWeightOverridesMap | null;
 }
 
 export function mapExactSlotToBucketCode(slot: ExactPositionSlot): PositionBucketCode {
@@ -676,6 +678,7 @@ interface ShortlistContextCacheEntry {
   readonly divisionBenchmarks: DivisionBenchmarks | null;
   readonly lastMatchTactic: LastMatchTacticBlueprint | null;
   readonly clubDnaWeightsKey: string;
+  readonly customRoleWeightsKey: string;
   readonly transferBudgetRemaining: number | null;
   readonly managedClubCountry: string | null;
   readonly gameDateIso: string | null;
@@ -701,17 +704,26 @@ function serializeClubDnaWeightsKey(weights: ClubDnaPillarWeights | undefined): 
   return `${weights.physicalIntensity}|${weights.technicalSecurity}|${weights.tacticalDiscipline}|${weights.aerialDominance}`;
 }
 
+function serializeCustomRoleWeightsKey(weights: RoleWeightOverridesMap | null | undefined): string {
+  if (!weights) return '';
+  const keys = Object.keys(weights);
+  if (keys.length === 0) return '';
+  return JSON.stringify(weights);
+}
+
 function getOrCreateShortlistContextCache(
   audit: SquadTransferAuditSummary,
   divisionBenchmarks: DivisionBenchmarks | null,
   lastMatchTactic: LastMatchTacticBlueprint | null,
   clubDnaWeights: ClubDnaPillarWeights | undefined,
+  customRoleWeights: RoleWeightOverridesMap | null | undefined,
   transferBudgetRemaining: number | null,
   managedClubCountry: string | null,
   gameDateIso: string | null,
   squadPlayers: readonly PlayerRecord[],
 ): ShortlistContextCacheEntry {
   const clubDnaWeightsKey = serializeClubDnaWeightsKey(clubDnaWeights);
+  const customRoleWeightsKey = serializeCustomRoleWeightsKey(customRoleWeights);
   let entries = SHORTLIST_EVAL_CACHE.get(audit);
   if (entries) {
     for (let i = 0; i < entries.length; i++) {
@@ -720,6 +732,7 @@ function getOrCreateShortlistContextCache(
         entry.divisionBenchmarks === divisionBenchmarks &&
         entry.lastMatchTactic === lastMatchTactic &&
         entry.clubDnaWeightsKey === clubDnaWeightsKey &&
+        entry.customRoleWeightsKey === customRoleWeightsKey &&
         Object.is(entry.transferBudgetRemaining, transferBudgetRemaining) &&
         entry.managedClubCountry === managedClubCountry &&
         entry.gameDateIso === gameDateIso &&
@@ -737,6 +750,7 @@ function getOrCreateShortlistContextCache(
     divisionBenchmarks,
     lastMatchTactic,
     clubDnaWeightsKey,
+    customRoleWeightsKey,
     transferBudgetRemaining,
     managedClubCountry,
     gameDateIso,
@@ -770,6 +784,7 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
     divisionBenchmarks = null,
     lastMatchTactic = null,
     clubDnaWeights,
+    customRoleWeights = null,
     transferBudgetRemaining = null,
     managedClubCountry = null,
     gameDateIso = null,
@@ -808,6 +823,7 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
     divisionBenchmarks,
     lastMatchTactic,
     clubDnaWeights,
+    customRoleWeights,
     transferBudgetRemaining,
     managedClubCountry,
     gameDateIso,
@@ -828,7 +844,7 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
         clubDnaWeights,
         divisionBenchmarks,
       ).overallDnaScore;
-      const dual = evaluateDualPhaseRoles(p, 1);
+      const dual = evaluateDualPhaseRoles(p, 1, customRoleWeights);
       const ipFit = dual.bestInPossession?.fit ?? 55;
       const oopFit = dual.bestOutOfPossession?.fit ?? ipFit;
       const charMod = scorePlayerCharacterSimple(p);
@@ -855,7 +871,7 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
     const exactSlot = classifyExactPositionSlot(target.primaryPosition);
     const bucketCode = mapExactSlotToBucketCode(exactSlot);
 
-    const dual = evaluateDualPhaseRoles(synthetic, 2);
+    const dual = evaluateDualPhaseRoles(synthetic, 2, customRoleWeights);
     const needsFallbackRole =
       !dual.bestInPossession || !dual.bestInPossession.name || dual.bestInPossession.fit == null;
     const fallbackRole = needsFallbackRole ? computeTargetBestRoleFit(target) : null;

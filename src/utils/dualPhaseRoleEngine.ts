@@ -18,8 +18,10 @@ import {
 } from './fm27AttributeRegistry';
 import {
   computeWeightedAttributeFit,
+  resolveRoleWeightOverride,
   roundToOneDecimal,
   type RoleAttributeSpec,
+  type RoleWeightOverridesMap,
 } from './roleAttributeFit';
 import { resolveRolePositionCodes } from './fm27RoleMatcher';
 import { resolvePlayerPositionRatingsWithLegacyStrikerFallback } from './tacticalPositionParity';
@@ -118,8 +120,14 @@ function resolveTouchlineRoleSpec(role: TouchlineRoleDefinition): RoleAttributeS
 export function computeTouchlineAttributeFit(
   role: TouchlineRoleDefinition,
   attrs: PlayerRecord['attributes'],
+  customRoleWeights?: RoleWeightOverridesMap | null,
 ): number | null {
-  return computeWeightedAttributeFit(resolveTouchlineRoleSpec(role), attrs);
+  const customWeights = resolveRoleWeightOverride(customRoleWeights, role.phase, role.name);
+  return computeWeightedAttributeFit(
+    resolveTouchlineRoleSpec(role),
+    attrs,
+    customWeights ? { customWeights } : undefined,
+  );
 }
 
 function inferPositionRatings(player: PlayerRecord): Record<string, number> {
@@ -179,8 +187,9 @@ function buildDualPhaseRoleScore(
 export function scoreTouchlineRole(
   role: TouchlineRoleDefinition,
   player: PlayerRecord,
+  customRoleWeights?: RoleWeightOverridesMap | null,
 ): DualPhaseRoleScore | null {
-  const fit = computeTouchlineAttributeFit(role, player.attributes);
+  const fit = computeTouchlineAttributeFit(role, player.attributes, customRoleWeights);
   if (fit == null) return null;
 
   const posRatings = inferPositionRatings(player);
@@ -193,7 +202,11 @@ export function scoreTouchlineRole(
  * Ranks a player's best In-Possession and Out-of-Possession roles independently
  * so neither phase crowds out the other.
  */
-export function evaluateDualPhaseRoles(player: PlayerRecord, topN = 3): DualPhasePlayerProfile {
+export function evaluateDualPhaseRoles(
+  player: PlayerRecord,
+  topN = 3,
+  customRoleWeights?: RoleWeightOverridesMap | null,
+): DualPhasePlayerProfile {
   const posRatings = inferPositionRatings(player);
   const inRoles: DualPhaseRoleScore[] = [];
   const outRoles: DualPhaseRoleScore[] = [];
@@ -202,7 +215,7 @@ export function evaluateDualPhaseRoles(player: PlayerRecord, topN = 3): DualPhas
     const { role, codes } = PRECOMPUTED_TOUCHLINE_ROLES[i];
     if (!hasEligiblePosition(posRatings, codes)) continue;
 
-    const fit = computeTouchlineAttributeFit(role, player.attributes);
+    const fit = computeTouchlineAttributeFit(role, player.attributes, customRoleWeights);
     if (fit == null) continue;
 
     const scored = buildDualPhaseRoleScore(role, fit, posRatings, codes);
