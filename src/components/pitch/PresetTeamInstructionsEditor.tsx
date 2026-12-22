@@ -16,6 +16,7 @@ import {
 } from '../../utils/tacticalSynergyEngine';
 import { DisclosureButton } from '../DisclosureButton';
 import { SectionHeading } from '../ui/SectionHeading';
+import { StatusBadge } from '../ui/StatusBadge';
 import { PrimaryButton } from '../ui/PrimaryButton';
 
 export interface PresetTeamInstructionsEditorProps {
@@ -118,12 +119,9 @@ export const PresetTeamInstructionsEditor: React.FC<PresetTeamInstructionsEditor
           </div>
 
           {readOnly ? (
-            <span
-              data-testid="save-mode-mentality-pill"
-              className="inline-flex items-center rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
-            >
+            <StatusBadge data-testid="save-mode-mentality-pill" tone="positive" size="sm">
               Mentality: {activeMentality}
-            </span>
+            </StatusBadge>
           ) : (
             <div className="inline-flex items-center gap-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-0 desktop-shell:py-1">
               <label

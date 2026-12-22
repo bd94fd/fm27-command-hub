@@ -48,7 +48,7 @@ const Stat: React.FC<{ label: string; value: string; hint?: string; tone?: strin
   hint,
   tone,
 }) => (
-  <div className="rounded-xl border border-slate-300 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-2.5 min-w-0">
+  <div className="rounded-xl border border-slate-300 dark:border-slate-800 surface-recessed p-3 min-w-0">
     <div className="type-label font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 leading-tight">
       {label}
     </div>
@@ -83,7 +83,7 @@ const Field: React.FC<{
 );
 
 const inputClass =
-  'w-full min-h-11 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-2 text-base sm:text-sm text-slate-900 dark:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500';
+  'w-full min-h-11 rounded-lg border border-slate-300 dark:border-slate-700 surface-recessed px-3 py-2 text-base sm:text-sm text-slate-900 dark:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500';
 
 /**
  * A planning board for transfers, sales, releases and wage changes. It stacks any number of
@@ -273,7 +273,7 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
   const money = (amount: number | null) => formatClubMoney(amount, finance.currencySymbol);
 
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <SectionHeading
@@ -326,7 +326,7 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
         ))}
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {kind === 'sign' ? (
           <>
             <Field id="plan-name" label="Player name">
@@ -446,17 +446,17 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
       />
 
       {moves.length === 0 ? (
-        <p className="rounded-lg border border-slate-300 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-2.5 py-2 text-xs text-slate-500 dark:text-slate-400">
+        <p className="rounded-lg border border-slate-300 dark:border-slate-800 surface-recessed px-3 py-2 text-xs text-slate-500 dark:text-slate-400">
           No moves planned yet. Add one above and the combined effect appears here.
         </p>
       ) : (
         <div className="rounded-xl border border-slate-300 dark:border-slate-800 overflow-hidden">
-          <div className="px-2.5 py-1.5 bg-slate-100 dark:bg-slate-950/60 type-label font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          <div className="px-3 py-1.5 surface-recessed type-label font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
             Planned moves ({moves.length})
           </div>
           <ul className="divide-y divide-slate-200 dark:divide-slate-800">
             {impact.moves.map((row) => (
-              <li key={row.moveId} className="flex items-start justify-between gap-2 px-2.5 py-2">
+              <li key={row.moveId} className="flex items-start justify-between gap-2 px-3 py-2">
                 <div className="min-w-0">
                   <div className="text-xs font-semibold text-slate-900 dark:text-white break-words">
                     {row.label}
@@ -486,7 +486,7 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
 
       {impact.hasMoves && (
         <div className="space-y-2">
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-2 gap-3">
             <Stat
               label="Squad contracts"
               value={`${formatWeeklyWage(impact.squadWageAfter, currencySymbol)}`}
@@ -538,7 +538,7 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
           <p
             role="status"
             aria-live="polite"
-            className="rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950/60 px-2.5 py-2 text-xs text-slate-700 dark:text-slate-200"
+            className="rounded-lg border border-slate-300 dark:border-slate-700 surface-recessed px-3 py-2 text-xs text-slate-700 dark:text-slate-200"
           >
             {impact.verdict}
             {!impact.finance.available && impact.finance.unavailableReason
@@ -553,7 +553,7 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
                 className={`rounded-lg border px-2 py-1.5 min-w-0 ${
                   row.warning
                     ? 'border-amber-500/45 bg-amber-50 dark:bg-amber-950/30'
-                    : 'border-slate-300 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60'
+                    : 'border-slate-300 dark:border-slate-800 surface-recessed'
                 }`}
               >
                 <div className="type-label uppercase tracking-wider text-slate-500 dark:text-slate-400">

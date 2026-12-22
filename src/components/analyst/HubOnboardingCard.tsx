@@ -159,7 +159,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
         </div>
 
         <div className="space-y-1.5">
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3">
             <PrimaryButton
               onClick={onWelcomeImportClick}
               className="w-full sm:w-auto sm:flex-1 min-h-[46px] gap-2 px-5 text-sm shadow-lg shadow-emerald-500/20 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950"
@@ -199,11 +199,11 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
 
         <div className="space-y-2">
           <details className="group text-left rounded-xl border border-slate-700 bg-slate-900/70">
-            <summary className="flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-3.5 text-xs font-semibold text-slate-200 [&::-webkit-details-marker]:hidden">
+            <summary className="flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-4 text-xs font-semibold text-slate-200 [&::-webkit-details-marker]:hidden">
               <span>Where is my save file?</span>
               <ChevronDown className="w-4 h-4 shrink-0 text-slate-400 transition-transform group-open:rotate-180" />
             </summary>
-            <div className="space-y-2 px-3.5 pb-3 type-body text-slate-400">
+            <div className="space-y-2 px-4 pb-3 type-body text-slate-400">
               <ul className="space-y-1.5">
                 {SAVE_FILE_LOCATIONS.map((location) => (
                   <li key={location.platform}>
@@ -220,11 +220,11 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
             id="squad-view-export-guide"
             className="group text-left rounded-xl border border-slate-700 bg-slate-900/70"
           >
-            <summary className="flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-3.5 text-xs font-semibold text-slate-200 [&::-webkit-details-marker]:hidden">
+            <summary className="flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-4 text-xs font-semibold text-slate-200 [&::-webkit-details-marker]:hidden">
               <span>How to export a squad view</span>
               <ChevronDown className="w-4 h-4 shrink-0 text-slate-400 transition-transform group-open:rotate-180" />
             </summary>
-            <div className="space-y-2.5 px-4 pb-4 type-body text-slate-400">
+            <div className="space-y-3 px-4 pb-4 type-body text-slate-400">
               <ol className="list-decimal pl-4 space-y-1.5">
                 {SQUAD_VIEW_EXPORT_STEPS.map((step) => (
                   <li key={step}>{step}</li>
@@ -253,7 +253,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
             {ONBOARDING_STEPS.map((step, index) => (
               <li
                 key={step.id}
-                className="flex gap-2.5 rounded-xl border border-slate-800 bg-slate-900/70 p-2.5"
+                className="flex gap-3 rounded-xl border border-slate-800 bg-slate-900/70 p-3"
               >
                 <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 type-meta font-bold text-emerald-300">
                   {index + 1}
@@ -276,18 +276,18 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
           onToggle={(e) => setIsOptionsOpen(e.currentTarget.open)}
           className="group text-left rounded-xl border border-slate-700 bg-slate-900/70"
         >
-          <summary className="flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-3.5 text-xs font-semibold text-slate-200 [&::-webkit-details-marker]:hidden">
+          <summary className="flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-4 text-xs font-semibold text-slate-200 [&::-webkit-details-marker]:hidden">
             <span>Import &amp; privacy options</span>
             <span className="flex items-center gap-2 min-w-0 type-meta font-medium text-slate-400">
               <span className="truncate">{activeDecodeSummary}</span>
               <ChevronDown className="w-4 h-4 shrink-0 text-slate-400 transition-transform group-open:rotate-180" />
             </span>
           </summary>
-          <div className="space-y-2.5 px-3.5 pb-3.5 pt-1">
+          <div className="space-y-3 px-4 pb-4 pt-1">
             <div
               role="group"
               aria-label="Where to decode the save"
-              className="grid grid-cols-2 gap-1.5 rounded-xl border border-slate-700 bg-slate-950/60 p-1"
+              className="grid grid-cols-2 gap-1.5 rounded-xl border border-slate-700 surface-recessed p-1"
             >
               <button
                 type="button"
@@ -322,7 +322,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
             {needsServerWarning && (
               <div
                 role="status"
-                className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2.5 space-y-2 type-body leading-relaxed text-amber-800 dark:text-amber-200"
+                className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 space-y-2 type-body leading-relaxed text-amber-800 dark:text-amber-200"
               >
                 <p>
                   {needsOfflineWarning
@@ -337,10 +337,10 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
 
             <label
               htmlFor="fm-fast-sync-welcome-toggle"
-              className={`flex min-h-[44px] items-start gap-2.5 rounded-xl border p-3 cursor-pointer transition select-none ${
+              className={`flex min-h-[44px] items-start gap-3 rounded-xl border p-3 cursor-pointer transition select-none ${
                 fastSync
                   ? 'bg-amber-500/10 border-amber-500/40'
-                  : 'bg-slate-950/60 border-slate-800 hover:border-slate-600'
+                  : 'surface-recessed border-slate-800 hover:border-slate-600'
               }`}
             >
               <input

@@ -15,6 +15,7 @@ import { formatWeeklyWage } from '../../utils/formatting';
 import { formatStars } from '../../utils/staffRatings';
 import { useCurrency } from '../../context/CurrencyContext';
 import { SectionHeading } from '../ui/SectionHeading';
+import { StatusBadge } from '../ui/StatusBadge';
 
 export interface StaffActionPlanPanelProps {
   plan: StaffActionPlan;
@@ -129,13 +130,15 @@ export const StaffActionPlanPanel: React.FC<StaffActionPlanPanelProps> = ({
                         <span className="type-meta text-slate-400">({item.department})</span>
                       </button>
                     ) : (
-                      <span
+                      <StatusBadge
                         key={`${item.department}-${item.role}`}
-                        className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-2 py-1 text-xs font-medium text-amber-200"
+                        tone="warning"
+                        size="sm"
+                        className="font-medium"
                       >
                         {item.role}{' '}
                         <span className="type-meta text-slate-400">({item.department})</span>
-                      </span>
+                      </StatusBadge>
                     ),
                   )}
                 </div>
@@ -183,12 +186,9 @@ export const StaffActionPlanPanel: React.FC<StaffActionPlanPanelProps> = ({
                             {unit.label} · {formatStars(unit.stars)}
                           </button>
                         ) : (
-                          <span
-                            key={unit.key}
-                            className="rounded-lg border border-rose-500/35 bg-rose-500/10 px-2 py-0.5 type-meta font-semibold text-rose-200"
-                          >
+                          <StatusBadge key={unit.key} tone="critical" className="font-semibold">
                             {unit.label} · {formatStars(unit.stars)}
-                          </span>
+                          </StatusBadge>
                         ),
                       )}
                     </div>

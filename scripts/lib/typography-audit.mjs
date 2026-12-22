@@ -12,13 +12,20 @@ import {
 
 export const PITCH_ALLOWED_FILES = new Set(['InteractivePitchBuilder.tsx', 'PitchBenchRail.tsx']);
 export const SVG_CHART_FILES = new Set([
-  'OutputPercentilePizzaChart.tsx',
-  'RollingXgTrendChart.tsx',
+  'AgeMinutesCurveChart.tsx',
+  'FinishingDumbbellChart.tsx',
+  'LeagueTrajectoryChart.tsx',
   'MatchXgMomentumChart.tsx',
+  'MentoringInfluenceMap.tsx',
   'MultiPlayerComparisonChart.tsx',
+  'OutputPercentilePizzaChart.tsx',
+  'PitchZoneHeatmap.tsx',
   'PlayerRadarAndPizzaCharts.tsx',
-  'SquadScatterAndPlannerCharts.tsx',
+  'PressingLeadersCard.tsx',
+  'RollingXgTrendChart.tsx',
   'SaveSnapshotDiffPanel.tsx',
+  'SquadScatterAndPlannerCharts.tsx',
+  'WageValueAndPulseCharts.tsx',
 ]);
 
 const STRICT_TEXT_TAGS = new Set(['h1', 'h2', 'h3', 'h4', 'p', 'td']);
@@ -95,7 +102,9 @@ export function scanSourceTypography(relPath, sourceText) {
   const normalizedRel = relPath.replace(/\\/g, '/');
   const fileName = basename(normalizedRel);
   const isPitchFile = PITCH_ALLOWED_FILES.has(fileName);
-  const isSvgChartFile = SVG_CHART_FILES.has(fileName);
+  const isSvgChartFile =
+    !isPitchFile &&
+    (SVG_CHART_FILES.has(fileName) || normalizedRel.startsWith('src/components/charts/'));
   const lineStarts = buildLineStarts(sourceText);
 
   const parsed = parseSync(normalizedRel, sourceText);
@@ -199,10 +208,10 @@ export function scanSourceTypography(relPath, sourceText) {
           ) {
             numericValue = attr.value.expression.value;
           }
-          if (numericValue !== null && numericValue < 10) {
+          if (numericValue !== null && numericValue < 12) {
             const lineNo = getLineNumber(lineStarts, attr.start ?? 0);
             violations.push(
-              `${normalizedRel}:${lineNo}: SVG fontSize={${numericValue}} is below 10px`,
+              `${normalizedRel}:${lineNo}: SVG fontSize={${numericValue}} is below 12px`,
             );
           }
         }

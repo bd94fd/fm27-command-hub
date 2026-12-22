@@ -8,6 +8,7 @@ import { ArrowRight, CheckCircle2, Sparkles } from 'lucide-react';
 import type { FormationPresetKey } from '../../utils/formationPresetKeys';
 import type { RankedFormationEntry, RetrainingAuditCandidate } from '../../utils/formationRanker';
 import { SectionHeading } from '../ui/SectionHeading';
+import { StatusBadge } from '../ui/StatusBadge';
 import { PrimaryButton } from '../ui/PrimaryButton';
 import { ScrollableTableRegion } from '../ScrollableTableRegion';
 
@@ -259,9 +260,12 @@ export const FormationFitRetrainingDrawer: React.FC<FormationFitRetrainingDrawer
                         <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
                           {candidate.playerName}
                         </span>
-                        <span className="font-mono type-meta font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-500/15 border border-emerald-500/30 px-2 py-1 rounded-md tabular-nums shrink-0">
+                        <StatusBadge
+                          tone="positive"
+                          className="font-mono font-semibold tabular-nums shrink-0"
+                        >
                           +{candidate.attributeGainDelta.toFixed(1)} avg
-                        </span>
+                        </StatusBadge>
                       </div>
                       <div className="type-meta font-semibold text-amber-700 dark:text-amber-300 flex items-center gap-1 flex-wrap">
                         <span>{candidate.currentSlotLabel}</span>
@@ -360,9 +364,12 @@ export const FormationFitRetrainingDrawer: React.FC<FormationFitRetrainingDrawer
                         </span>
                       </td>
                       <td className="py-2 px-2 text-right whitespace-nowrap">
-                        <span className="inline-flex items-center font-mono type-meta font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-500/15 border border-emerald-500/30 px-2 py-1 rounded-md tabular-nums">
+                        <StatusBadge
+                          tone="positive"
+                          className="font-mono font-semibold tabular-nums"
+                        >
                           +{candidate.attributeGainDelta.toFixed(1)} avg
-                        </span>
+                        </StatusBadge>
                       </td>
                       <td className="py-2 px-3 font-mono type-meta text-slate-600 dark:text-slate-400 tabular-nums whitespace-nowrap">
                         {candidate.topSupportingAttributes

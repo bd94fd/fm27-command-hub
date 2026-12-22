@@ -15,6 +15,8 @@ import {
 } from '../utils/restDefenseEngine';
 import { feedback } from '../utils/feedbackBus';
 import { SectionHeading } from './ui/SectionHeading';
+import { StatusBadge } from './ui/StatusBadge';
+import type { SemanticTone } from '../design/statusTokens';
 
 interface WakeLockSentinelLike {
   released?: boolean;
@@ -251,10 +253,10 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
   const benchCount = Math.max(0, allPlayers.length - starters.length);
 
   return (
-    <div className="rounded-2xl border-2 border-emerald-500/40 bg-slate-950 p-4 sm:p-5 space-y-5 text-slate-100 shadow-xl">
+    <div className="rounded-2xl border-2 border-emerald-500/40 surface-recessed p-4 sm:p-5 space-y-5 text-slate-100 shadow-xl">
       {/* Header Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800">
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-3">
           <div className="p-2 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300">
             <Smartphone className="w-5 h-5" />
           </div>
@@ -263,9 +265,9 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
               <SectionHeading level={2} scale="section" className="text-white">
                 Matchday Touchline Companion
               </SectionHeading>
-              <span className="rounded-md bg-emerald-500/20 border border-emerald-500/40 px-2 py-0.5 type-meta font-mono font-bold text-emerald-300">
+              <StatusBadge tone="positive" size="sm" className="font-mono font-bold">
                 {activeShape}
-              </span>
+              </StatusBadge>
             </div>
             <p className="text-xs text-slate-400">
               {clubName && clubName !== '--' ? clubName : 'Managed Club'} · Next:{' '}
@@ -334,7 +336,7 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
       </div>
 
       {/* Section 1: Active Starting XI High-Contrast Dual-Phase Strip */}
-      <div className="space-y-2.5">
+      <div className="space-y-3">
         <div className="flex items-center justify-between text-xs">
           <span className="font-bold uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
             <Shield className="w-4 h-4" />
@@ -345,19 +347,19 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
           </span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {slots.map((slot) => {
             const p = slot.player;
             const restCat = classifySlotRestDefenseCategory(slot);
             const stamina = p?.attributes.stamina ?? 0;
             const natFit = p?.attributes.naturalFitness ?? null;
             const isInjuryProne = Boolean(p?.scoutBadges?.includes('Injury-Prone'));
-            const durCls =
+            const durTone: SemanticTone =
               isInjuryProne || stamina < 10
-                ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+                ? 'critical'
                 : stamina >= 13 && (natFit === null || natFit >= 12)
-                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                  : 'bg-amber-500/20 text-amber-300 border-amber-500/40';
+                  ? 'positive'
+                  : 'warning';
 
             return (
               <div
@@ -374,28 +376,29 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
                     </span>
                   </div>
                   {p && (
-                    <span
+                    <StatusBadge
+                      tone={durTone}
                       title={
                         isInjuryProne
                           ? 'Injury-Prone — manage workload and sub early'
                           : 'Stamina & Natural Fitness (Durability)'
                       }
-                      className={`rounded-md border px-1.5 py-0.5 font-mono type-meta font-bold shrink-0 ${durCls}`}
+                      className="font-mono shrink-0"
                     >
                       Sta {stamina}
                       {natFit !== null ? ` · NF ${natFit}` : ''}
                       {isInjuryProne ? ' · Risk' : ''}
-                    </span>
+                    </StatusBadge>
                   )}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-1 type-meta">
-                  <span className="rounded-md bg-emerald-500/15 border border-emerald-500/35 px-1.5 py-0.5 text-emerald-300 font-semibold">
+                <div className="flex flex-wrap items-center gap-1">
+                  <StatusBadge tone="positive" className="font-semibold">
                     IP: {slot.ipRole}
-                  </span>
-                  <span className="rounded-md bg-sky-500/15 border border-sky-500/35 px-1.5 py-0.5 text-sky-300 font-semibold">
+                  </StatusBadge>
+                  <StatusBadge tone="info" className="font-semibold">
                     OOP: {slot.oopRole}
-                  </span>
+                  </StatusBadge>
                 </div>
 
                 <div className="flex items-center justify-between type-meta font-mono text-slate-400 pt-0.5">
@@ -418,7 +421,7 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
           </div>
 
           <div className="space-y-2 text-xs">
-            <div className="flex items-center justify-between rounded-lg bg-slate-950/85 border border-slate-800 px-3 py-2">
+            <div className="flex items-center justify-between rounded-lg surface-recessed border border-slate-800 px-3 py-2">
               <span className="text-slate-400">Near-Post Aerial Flick:</span>
               <strong className="font-mono text-emerald-300">
                 {setPieceAssignments.nearPostTarget
@@ -426,7 +429,7 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
                   : '--'}
               </strong>
             </div>
-            <div className="flex items-center justify-between rounded-lg bg-slate-950/85 border border-slate-800 px-3 py-2">
+            <div className="flex items-center justify-between rounded-lg surface-recessed border border-slate-800 px-3 py-2">
               <span className="text-slate-400">Far-Post Attacking Runner:</span>
               <strong className="font-mono text-sky-300">
                 {setPieceAssignments.farPostRunner
@@ -434,7 +437,7 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
                   : '--'}
               </strong>
             </div>
-            <div className="flex items-center justify-between rounded-lg bg-slate-950/85 border border-slate-800 px-3 py-2">
+            <div className="flex items-center justify-between rounded-lg surface-recessed border border-slate-800 px-3 py-2">
               <span className="text-slate-400">Edge Counter-Recovery Guard:</span>
               <strong className="font-mono text-amber-300">
                 {setPieceAssignments.edgeRecoveryGuard
@@ -442,7 +445,7 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
                   : '--'}
               </strong>
             </div>
-            <div className="flex items-center justify-between rounded-lg bg-slate-950/85 border border-slate-800 px-3 py-2">
+            <div className="flex items-center justify-between rounded-lg surface-recessed border border-slate-800 px-3 py-2">
               <span className="text-slate-400">Corner / Penalty Takers:</span>
               <strong className="font-mono text-slate-200">
                 {setPieceAssignments.cornerTaker?.name || '--'} /{' '}
@@ -453,7 +456,7 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
         </div>
 
         {/* Interactive 62'/75' Matchday Touchline Checklist */}
-        <div className="lg:col-span-7 rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-2.5">
+        <div className="lg:col-span-7 rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-300">
               <Timer className="w-4 h-4" />
@@ -472,10 +475,10 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
                   role="checkbox"
                   aria-checked={done}
                   onClick={() => toggleCheck(step.id)}
-                  className={`w-full text-left rounded-xl border p-3 transition flex items-start gap-2.5 cursor-pointer ${
+                  className={`w-full text-left rounded-xl border p-3 transition flex items-start gap-3 cursor-pointer ${
                     done
                       ? 'border-emerald-500/40 bg-emerald-950/25 text-slate-300'
-                      : 'border-slate-800 bg-slate-950/85 hover:border-slate-700 text-slate-100'
+                      : 'border-slate-800 surface-recessed hover:border-slate-700 text-slate-100'
                   }`}
                 >
                   {done ? (

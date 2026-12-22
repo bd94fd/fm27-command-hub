@@ -12,6 +12,7 @@ import type {
 import type { PlaybookGuardrailAlert } from '../InteractivePitchBuilder';
 import { ScrollableTableRegion } from '../ScrollableTableRegion';
 import { SectionHeading } from '../ui/SectionHeading';
+import { StatusBadge } from '../ui/StatusBadge';
 
 export interface PreMatchDiagnosticsPanelProps {
   synergyReport: TacticalSynergyReport;
@@ -57,17 +58,14 @@ export const PreMatchDiagnosticsPanel: React.FC<PreMatchDiagnosticsPanelProps> =
           <span className="type-meta font-mono text-slate-500 dark:text-slate-400">
             Fit {avgFitPct}%
           </span>
-          <span
-            className={`px-2 py-1 rounded-md border font-mono type-meta font-bold tabular-nums ${
-              totalAlerts === 0
-                ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                : 'border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-300'
-            }`}
+          <StatusBadge
+            tone={totalAlerts === 0 ? 'positive' : 'neutral'}
+            className="font-mono font-bold tabular-nums"
           >
             {totalAlerts === 0
               ? 'ALL CLEAR'
               : `${totalAlerts} ALERT${totalAlerts === 1 ? '' : 'S'}`}
-          </span>
+          </StatusBadge>
         </div>
       </div>
 
