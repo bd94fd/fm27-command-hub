@@ -7,8 +7,9 @@
  * Runs oxlint, Prettier (`--check`), Python `py_compile` (with
  * `PYTHONPYCACHEPREFIX=/tmp/fm27-pycache`), the formatting contract check
  * (`src/components/` and `src/utils/`), the offline fmsave / FM27 release
- * sync check, the peer-deps contract check, and the production license check
- * on matching staged files without mutating the working tree or Git index.
+ * sync check, the peer-deps contract check, the app-map drift check, and the
+ * production license check on matching staged files without mutating the
+ * working tree or Git index.
  *
  * When any staged file also has unstaged working-tree modifications, the staged
  * index snapshot is materialized into a temporary directory via
@@ -80,6 +81,15 @@ const PEER_DEPS_CONTRACT_FILES = new Set([
   'scripts/check-peer-deps-contract.mjs',
 ]);
 const LICENSE_CHECK_FILES = new Set(['package-lock.json', 'scripts/check-licenses.mjs']);
+const APP_MAP_CHECK_FILES = new Set([
+  'scripts/check-app-map.mjs',
+  'docs/app-map.json',
+  'src/utils/navigationUrl.ts',
+  'src/components/shell/AppOverlays.tsx',
+  'server.ts',
+  'server/routes/fm27Routes.ts',
+  'server/routes/fmDecodeRoutes.ts',
+]);
 
 function parseNullDelimitedPaths(output) {
   return (output || '')
@@ -183,6 +193,10 @@ export function isLicenseCheckFile(file) {
   return LICENSE_CHECK_FILES.has(file);
 }
 
+export function isAppMapCheckFile(file) {
+  return APP_MAP_CHECK_FILES.has(file);
+}
+
 function resolveToolCommand(toolName, repoRoot, toolsRoot) {
   const binName = process.platform === 'win32' ? `${toolName}.cmd` : toolName;
   const candidates = [path.join(repoRoot, 'node_modules', '.bin', binName)];
@@ -268,6 +282,7 @@ export function runPreCommit(options = {}) {
   const needsFmsaveSync = stagedFiles.some(isFmsaveSyncFile);
   const needsPeerDepsContract = stagedFiles.some(isPeerDepsContractFile);
   const needsLicenseCheck = stagedFiles.some(isLicenseCheckFile);
+  const needsAppMapCheck = stagedFiles.some(isAppMapCheckFile);
 
   if (
     oxlintFiles.length === 0 &&
@@ -276,7 +291,8 @@ export function runPreCommit(options = {}) {
     !needsFormattingContract &&
     !needsFmsaveSync &&
     !needsPeerDepsContract &&
-    !needsLicenseCheck
+    !needsLicenseCheck &&
+    !needsAppMapCheck
   ) {
     return {
       ok: true,
@@ -293,7 +309,11 @@ export function runPreCommit(options = {}) {
   const overlappingFiles = getOverlappingStagedFiles(stagedFiles, unstagedFiles);
   const useTempDir = overlappingFiles.length > 0;
   const needsContractCheck =
-    needsFormattingContract || needsFmsaveSync || needsPeerDepsContract || needsLicenseCheck;
+    needsFormattingContract ||
+    needsFmsaveSync ||
+    needsPeerDepsContract ||
+    needsLicenseCheck ||
+    needsAppMapCheck;
 
   let tempDir = null;
   let ok = true;
@@ -383,6 +403,11 @@ export function runPreCommit(options = {}) {
     if (needsLicenseCheck) {
       log('pre-commit: check-licenses');
       executeCheck('check-licenses', process.execPath, ['scripts/check-licenses.mjs']);
+    }
+
+    if (needsAppMapCheck) {
+      log('pre-commit: check-app-map');
+      executeCheck('check-app-map', process.execPath, ['scripts/check-app-map.mjs']);
     }
   } finally {
     if (tempDir) {
