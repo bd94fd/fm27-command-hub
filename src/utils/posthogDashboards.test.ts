@@ -188,15 +188,18 @@ describe('PostHog dashboard specification (R494)', () => {
       'Missing Squad view import reliability tile',
     );
 
-    // Demo club conversion + exit reason
+    // Demo club conversion + exit reason (R714 adds sample_club_load_failed)
     assert.ok(
       tileRefs.some(
         (t) =>
+          t.slug === 'fm27-demo-club-lifecycle' &&
+          t.sourceKind === 'TrendsQuery' &&
           t.events.includes('sample_club_load_started') &&
           t.events.includes('sample_club_loaded') &&
+          t.events.includes('sample_club_load_failed') &&
           t.events.includes('sample_club_exited'),
       ),
-      'Missing demo club lifecycle tile',
+      'Missing demo club lifecycle tile with sample_club_load_failed',
     );
     assert.ok(
       tileRefs.some(
@@ -497,6 +500,77 @@ describe('PostHog dashboard specification (R494)', () => {
       ),
       'Missing retention feature adoption tile',
     );
+
+    // R714: Save Library, partial recovery, campaign backup, report export, storage failure, and compare tray tiles
+    const assertR714TrendsTile = (
+      slug: string,
+      expectedEvents: string[],
+      expectedBreakdowns: string[] = [],
+    ) => {
+      const tile = primary.tiles.find((t) => t.slug === slug);
+      assert.ok(tile, `Missing R714 tile "${slug}"`);
+      assert.deepEqual(
+        tile.tags,
+        ['fm27-managed', `fm27-tile:${slug}`],
+        `Tile "${slug}" must carry managed and slug tags`,
+      );
+      assert.equal(tile.query.kind, 'InsightVizNode');
+      const source = tile.query.source as {
+        kind?: string;
+        dateRange?: { date_from?: string };
+        filterTestAccounts?: boolean;
+      };
+      assert.equal(source.kind, 'TrendsQuery');
+      assert.equal(source.dateRange?.date_from, '-30d');
+      assert.equal(source.filterTestAccounts, false);
+      const refs = extractTileQueryReferences(tile.query);
+      assert.equal(refs.sourceKind, 'TrendsQuery');
+      assert.deepEqual(refs.events, expectedEvents);
+      assert.deepEqual(refs.breakdowns, expectedBreakdowns);
+    };
+
+    assertR714TrendsTile('fm27-demo-club-lifecycle', [
+      'sample_club_load_started',
+      'sample_club_loaded',
+      'sample_club_load_failed',
+      'sample_club_exited',
+    ]);
+    assertR714TrendsTile('fm27-save-library-lifecycle', [
+      'save_library_opened',
+      'save_library_switched',
+      'save_library_switch_failed',
+      'save_library_deleted',
+    ]);
+    assertR714TrendsTile('fm27-partial-recovery-lifecycle', [
+      'partial_recovery_previewed',
+      'partial_recovery_resolved',
+    ]);
+    assertR714TrendsTile(
+      'fm27-partial-recovery-outcomes',
+      ['partial_recovery_resolved'],
+      ['outcome'],
+    );
+    assertR714TrendsTile('fm27-campaign-backup-lifecycle', [
+      'campaign_backup_exported',
+      'campaign_backup_export_failed',
+      'campaign_backup_restored',
+      'campaign_backup_restore_failed',
+    ]);
+    assertR714TrendsTile('fm27-report-export-lifecycle', [
+      'report_exported',
+      'report_export_failed',
+    ]);
+    assertR714TrendsTile(
+      'fm27-storage-write-failures-by-store',
+      ['storage_write_failed'],
+      ['store'],
+    );
+    assertR714TrendsTile('fm27-compare-tray-adoption', [
+      'compare_tray_player_added',
+      'compare_tray_player_removed',
+      'compare_tray_full_rejected',
+      'compare_tray_cleared',
+    ]);
   });
 
   test('rejects unknown events and unknown breakdown properties', () => {
@@ -662,6 +736,13 @@ describe('PostHog dashboard sync CLI & idempotency (R494)', () => {
       'fm27-navigation-subtabs-by-subtab',
       'fm27-retention-league-views-by-mode',
       'fm27-retention-feature-adoption',
+      'fm27-save-library-lifecycle',
+      'fm27-partial-recovery-lifecycle',
+      'fm27-partial-recovery-outcomes',
+      'fm27-campaign-backup-lifecycle',
+      'fm27-report-export-lifecycle',
+      'fm27-storage-write-failures-by-store',
+      'fm27-compare-tray-adoption',
     ]) {
       assert.ok(
         result.stdout.includes(slug),
