@@ -871,6 +871,178 @@ def _resolve_pindex_to_pos(player_records: Any, ambiguous: Any) -> dict[int, int
     }
 
 
+MIN_CROSS_LEAGUE_PRICED_PLAYERS = 30
+_TRANSFER_VALUE_CAPPED_THRESHOLD = 300_000_000
+
+_FIRST_TEAM_TYPE_TOKENS = frozenset({"first_team", "senior", "first"})
+
+
+def _extract_team_type_int(raw_team_type: Any) -> int | None:
+    """Extract integer TeamType code from fmsave CodedValue, IntEnum, or int."""
+    if raw_team_type is None or isinstance(raw_team_type, bool):
+        return None
+    if isinstance(raw_team_type, int):
+        return raw_team_type if raw_team_type >= 0 else None
+    code = getattr(raw_team_type, "code", None)
+    if isinstance(code, int) and not isinstance(code, bool):
+        return code if code >= 0 else None
+    val = getattr(raw_team_type, "value", None)
+    if isinstance(val, int) and not isinstance(val, bool):
+        return val if val >= 0 else None
+    return None
+
+
+def _classify_team_is_first_team(team: Any, idx_t: int = 0) -> bool:
+    """Classify whether a Club.teams entry is a First Team, prioritizing team.team_type."""
+    raw_type = getattr(team, "team_type", None)
+    if raw_type is not None:
+        code = _extract_team_type_int(raw_type)
+        if code is not None:
+            return code == 0
+        raw_val = getattr(raw_type, "value", raw_type)
+        token = str(getattr(raw_val, "name", raw_val) or "").strip().lower()
+        if token and token != "unknown":
+            return token in _FIRST_TEAM_TYPE_TOKENS
+    t_is_affiliate = getattr(team, "is_affiliate", None)
+    if t_is_affiliate is True:
+        return False
+    t_slot = _to_int(getattr(team, "slot", None), None)
+    if t_slot is not None:
+        return t_slot == 0
+    is_first = getattr(team, "is_first_team", None)
+    if isinstance(is_first, bool):
+        return is_first
+    return idx_t == 0
+
+
+def _median_float(values: list[float]) -> float:
+    if not values:
+        return 0.0
+    s = sorted(values)
+    n = len(s)
+    mid = n // 2
+    if n % 2 == 1:
+        return float(s[mid])
+    return float(s[mid - 1] + s[mid]) / 2.0
+
+
+def build_cross_league_value_index(
+    records: list[tuple[int, str, str, bool, str, int, int, int]],
+    *,
+    min_priced_players: int = MIN_CROSS_LEAGUE_PRICED_PLAYERS,
+    managed_competition_id: int | None = None,
+) -> dict[str, Any] | None:
+    """Aggregate cross-league transfer value ratios from strictly visible 1-20 attribute tiers.
+
+    Each record is:
+    `(comp_id, comp_name, nation_name, is_managed, pos_group, transfer_value, weekly_wage, attr_tier)`.
+    ZERO raw CA, raw PA, or hidden attributes are ever read or emitted.
+    """
+    if not records:
+        return None
+
+    # Save-wide peer median transfer value per (pos_group, attr_tier) and per pos_group fallback
+    tier_values: dict[tuple[str, int], list[float]] = {}
+    group_values: dict[str, list[float]] = {}
+    for _cid, _cname, _nname, _is_m, pos_group, tv, _wage, tier in records:
+        if tv <= 0:
+            continue
+        tier_values.setdefault((pos_group, tier), []).append(float(tv))
+        group_values.setdefault(pos_group, []).append(float(tv))
+
+    group_medians: dict[str, float] = {
+        g: _median_float(vals) for g, vals in group_values.items() if vals
+    }
+    tier_medians: dict[tuple[str, int], float] = {
+        k: _median_float(vals) for k, vals in tier_values.items() if len(vals) >= 3
+    }
+
+    # Group player ratios by competition
+    by_comp: dict[int, dict[str, Any]] = {}
+    for cid, cname, nname, is_managed, pos_group, tv, wage, tier in records:
+        if tv <= 0:
+            continue
+        peer_median = tier_medians.get((pos_group, tier)) or group_medians.get(pos_group) or 0.0
+        if peer_median <= 0:
+            continue
+        ratio = float(tv) / peer_median
+        bucket = by_comp.get(cid)
+        if bucket is None:
+            bucket = {
+                "competitionId": cid,
+                "competitionName": cname,
+                "nationName": nname,
+                "isManagedLeague": bool(is_managed),
+                "ratios": [],
+                "values": [],
+                "wages": [],
+                "byPos": {},
+            }
+            by_comp[cid] = bucket
+        elif is_managed:
+            bucket["isManagedLeague"] = True
+        bucket["ratios"].append(ratio)
+        bucket["values"].append(float(tv))
+        if wage > 0:
+            bucket["wages"].append(float(wage))
+        pos_bucket = bucket["byPos"].setdefault(pos_group, {"ratios": [], "values": [], "wages": []})
+        pos_bucket["ratios"].append(ratio)
+        pos_bucket["values"].append(float(tv))
+        if wage > 0:
+            pos_bucket["wages"].append(float(wage))
+
+    leagues_out: list[dict[str, Any]] = []
+    total_priced = 0
+    resolved_managed_comp = managed_competition_id
+    for cid, b in by_comp.items():
+        count = len(b["ratios"])
+        if count < min_priced_players:
+            continue
+        total_priced += count
+        if b["isManagedLeague"] and resolved_managed_comp is None:
+            resolved_managed_comp = cid
+        by_pos_out: dict[str, dict[str, Any]] = {}
+        for pg in BENCHMARK_POS_GROUPS:
+            pb = b["byPos"].get(pg)
+            if not pb or not pb["ratios"]:
+                continue
+            by_pos_out[pg] = {
+                "pricedPlayers": len(pb["ratios"]),
+                "medianValueRatio": round(_median_float(pb["ratios"]), 2),
+                "medianTransferValue": int(round(_median_float(pb["values"]))),
+                "medianWeeklyWage": int(round(_median_float(pb["wages"]))) if pb["wages"] else 0,
+            }
+        leagues_out.append({
+            "competitionId": cid,
+            "competitionName": b["competitionName"],
+            "nationName": b["nationName"],
+            "isManagedLeague": bool(b["isManagedLeague"]),
+            "pricedPlayers": count,
+            "medianValueRatio": round(_median_float(b["ratios"]), 2),
+            "medianTransferValue": int(round(_median_float(b["values"]))),
+            "medianWeeklyWage": int(round(_median_float(b["wages"]))) if b["wages"] else 0,
+            "byPositionGroup": by_pos_out,
+        })
+
+    if not leagues_out:
+        return None
+
+    leagues_out.sort(
+        key=lambda row: (
+            row["medianValueRatio"],
+            row["medianTransferValue"],
+            row["competitionName"],
+        )
+    )
+    return {
+        "minPricedPlayers": min_priced_players,
+        "totalQualifyingLeagues": len(leagues_out),
+        "totalPricedPlayers": total_priced,
+        "managedCompetitionId": resolved_managed_comp,
+        "leagues": leagues_out,
+    }
+
+
 def extract_compact_club_benchmarks_fast(
     save: Any,
     *,
@@ -879,10 +1051,17 @@ def extract_compact_club_benchmarks_fast(
     budget_sec: float = 8.0,
     started_at: float | None = None,
     record_fallback: Callable[[str, Exception], None] = _noop_fallback,
+    state: dict[str, Any] | None = None,
+    managed_club_uid: int | None = None,
+    comp_name_by_id: dict[int, str] | None = None,
+    nation_lookup: dict[int, str] | None = None,
 ) -> dict[int, bytearray] | None:
     """Single-pass Stage 3 extractor building a compact per-club benchmark index while
     `game_db` is warm in memory. Stores 15 bytes per club player (`<BI10B`: position group
-    code, weekly wage, and 10 clamped visible attributes) keyed by `club_uid`."""
+    code, weekly wage, and 10 clamped visible attributes) keyed by `club_uid`.
+    When `state` is provided, also populates `state['cross_league_value_index']` using
+    strictly validated transfer values (`transfer_value_state == 'ok'`) and visible 1-20
+    attribute tiers across loaded competitions with >= 30 priced first-team players."""
     ctx = getattr(save, "_context", None)
     if ctx is None:
         return None
@@ -925,6 +1104,57 @@ def extract_compact_club_benchmarks_fast(
                     team_to_club_uid[tid] = int(entry[0])
             if not team_to_club_uid:
                 return None
+
+            # Optional cross-league bargain markets index (zero extra GAME_DB_SECTION scans)
+            collect_cross_league = isinstance(state, dict)
+            tv_off = getattr(layout, "transfer_value_offset", None)
+            tv_placeholder = getattr(layout, "transfer_value_placeholder", None)
+            can_read_tv = (
+                collect_cross_league
+                and isinstance(tv_off, int)
+                and tv_off >= 0
+            )
+            first_team_ids: set[int] = set()
+            club_comp_meta: dict[int, tuple[int, str, str, bool]] = {}
+            managed_comp_id: int | None = None
+            if can_read_tv:
+                club_by_uid_map = getattr(ci, "club_by_uid", None) or {}
+                comp_names = comp_name_by_id or {}
+                nations = nation_lookup or {}
+                our_club_obj = (
+                    club_by_uid_map.get(managed_club_uid)
+                    if managed_club_uid is not None
+                    else None
+                )
+                our_div_ref = _club_division_ref(our_club_obj) if our_club_obj is not None else None
+                if isinstance(our_div_ref, int):
+                    managed_comp_id = our_div_ref
+                for c_uid_raw, c_obj in club_by_uid_map.items():
+                    c_uid_int = _to_int(c_uid_raw, None)
+                    if c_uid_int is None:
+                        continue
+                    for idx_t, tm in enumerate(getattr(c_obj, "teams", None) or ()):
+                        t_id = _to_int(getattr(tm, "team_id", None), None)
+                        if t_id is not None and _classify_team_is_first_team(tm, idx_t):
+                            first_team_ids.add(t_id)
+                    div_ref = _club_division_ref(c_obj)
+                    if isinstance(div_ref, int):
+                        c_nid = _to_int(
+                            getattr(c_obj, "fa_nation_id", None)
+                            or getattr(c_obj, "nation_id", None),
+                            None,
+                        )
+                        n_name = nations.get(c_nid, "") if c_nid is not None else ""
+                        c_name = (
+                            comp_names.get(div_ref)
+                            or str(getattr(c_obj, "division_name", None) or "").strip()
+                            or f"League {div_ref}"
+                        )
+                        is_managed_div = (
+                            managed_comp_id is not None and div_ref == managed_comp_id
+                        )
+                        club_comp_meta[c_uid_int] = (div_ref, c_name, n_name, is_managed_div)
+            cross_league_records: list[tuple[int, str, str, bool, str, int, int, int]] = []
 
             team_off = layout.team_id_offset
             ratings_off = layout.ratings_offset
@@ -1071,6 +1301,17 @@ def extract_compact_club_benchmarks_fast(
                                             break
                         wage = matched_club_wage or fallback_wage
 
+                v0 = scale_table[game_db[off + a0]]
+                v1 = scale_table[game_db[off + a1]]
+                v2 = scale_table[game_db[off + a2]]
+                v3 = scale_table[game_db[off + a3]]
+                v4 = scale_table[game_db[off + a4]]
+                v5 = scale_table[game_db[off + a5]]
+                v6 = scale_table[game_db[off + a6]]
+                v7 = scale_table[game_db[off + a7]]
+                v8 = scale_table[game_db[off + a8]]
+                v9 = scale_table[game_db[off + a9]]
+
                 buf = per_club.get(c_uid)
                 if buf is None:
                     buf = bytearray()
@@ -1079,17 +1320,49 @@ def extract_compact_club_benchmarks_fast(
                     pack_rec(
                         grp_idx,
                         wage,
-                        scale_table[game_db[off + a0]],
-                        scale_table[game_db[off + a1]],
-                        scale_table[game_db[off + a2]],
-                        scale_table[game_db[off + a3]],
-                        scale_table[game_db[off + a4]],
-                        scale_table[game_db[off + a5]],
-                        scale_table[game_db[off + a6]],
-                        scale_table[game_db[off + a7]],
-                        scale_table[game_db[off + a8]],
-                        scale_table[game_db[off + a9]],
+                        v0,
+                        v1,
+                        v2,
+                        v3,
+                        v4,
+                        v5,
+                        v6,
+                        v7,
+                        v8,
+                        v9,
                     )
+                )
+
+                if (
+                    can_read_tv
+                    and c_uid in club_comp_meta
+                    and (not first_team_ids or team_id in first_team_ids)
+                ):
+                    tv_pos = off + tv_off
+                    if tv_pos + 4 <= db_len:
+                        raw_tv = u32_unpack(game_db, tv_pos)[0]
+                        if (
+                            0 < raw_tv < _TRANSFER_VALUE_CAPPED_THRESHOLD
+                            and raw_tv != 0xFFFFFFFF
+                            and (tv_placeholder is None or raw_tv != tv_placeholder)
+                        ):
+                            cid, cname, nname, is_managed_div = club_comp_meta[c_uid]
+                            attr_tier = (v0 + v1 + v2 + v3 + v4 + v5 + v6 + v7 + v8 + v9 + 5) // 10
+                            cross_league_records.append((
+                                cid,
+                                cname,
+                                nname,
+                                is_managed_div,
+                                BENCHMARK_POS_GROUPS[grp_idx],
+                                int(raw_tv),
+                                int(wage),
+                                attr_tier,
+                            ))
+
+            if collect_cross_league and isinstance(state, dict):
+                state["cross_league_value_index"] = build_cross_league_value_index(
+                    cross_league_records,
+                    managed_competition_id=managed_comp_id,
                 )
 
             return per_club
@@ -2030,7 +2303,9 @@ def extract_manager_shortlist_fast(
 
                 cand = build_shortlist_target(p_obj, clock, nation_lookup, entry_dt)
                 if cand is not None:
-                    _enrich_target_from_club_index(cand, p_obj, club_by_uid, nation_lookup)
+                    _enrich_target_from_club_index(
+                        cand, p_obj, club_by_uid, nation_lookup, managed_club_uid=club_uid
+                    )
                     pidx = (
                         int(pindexes[pos])
                         if pindexes is not None and pos < len(pindexes)
@@ -2416,8 +2691,22 @@ def _enrich_target_from_club_index(
     p_obj: Any,
     club_by_uid: dict[int, Any],
     nation_lookup: dict[int, str],
+    managed_club_uid: int | None = None,
 ) -> None:
-    """Attach clubReputation and clubCountry from warm club_index when not already present."""
+    """Attach clubReputation, clubCountry, and agreedTransferClub from warm club_index."""
+    agreed_dest_uid = _to_int(cand.pop("_agreedTransferClubUid", None), None)
+    if agreed_dest_uid is not None:
+        if managed_club_uid is not None and agreed_dest_uid == managed_club_uid:
+            cand.pop("hasAgreedFutureTransfer", None)
+            cand.pop("agreedTransferClub", None)
+            cand.pop("agreedTransferDate", None)
+            cand.pop("agreedTransferType", None)
+        elif not cand.get("agreedTransferClub"):
+            dest_club = club_by_uid.get(agreed_dest_uid)
+            dest_name = str(getattr(dest_club, "name", None) or "").strip() if dest_club is not None else ""
+            if dest_name:
+                cand["agreedTransferClub"] = dest_name
+
     if cand.get("isFreeAgent"):
         return
     p_club_uid = getattr(p_obj, "club_uid", None)
@@ -2480,20 +2769,8 @@ def _build_market_club_pools(
             t_id = _to_int(getattr(team, "team_id", None), None)
             if t_id is None:
                 continue
-            t_slot = _to_int(getattr(team, "slot", None), None)
-            t_is_affiliate = getattr(team, "is_affiliate", None)
-            if t_slot is not None or t_is_affiliate is not None:
-                if bool(t_is_affiliate) or (t_slot is not None and t_slot > 0):
-                    reserve_team_ids.add(t_id)
-            else:
-                is_first = getattr(team, "is_first_team", None)
-                t_type = str(getattr(team, "team_type", "") or "").lower()
-                if (
-                    is_first is False
-                    or (t_type and t_type not in ("first_team", "senior", "first"))
-                    or (is_first is None and not t_type and idx_t > 0)
-                ):
-                    reserve_team_ids.add(t_id)
+            if not _classify_team_is_first_team(team, idx_t):
+                reserve_team_ids.add(t_id)
 
     return reserve_team_ids, bigger_club_uids, league_pool_club_uids
 
@@ -2745,7 +3022,9 @@ def extract_expiring_market_scan_fast(
                 cand = build_shortlist_target(p_obj, clock_date, nation_lookup, None)
                 if cand is None:
                     continue
-                _enrich_target_from_club_index(cand, p_obj, club_by_uid, nation_lookup)
+                _enrich_target_from_club_index(
+                    cand, p_obj, club_by_uid, nation_lookup, managed_club_uid=club_uid
+                )
                 cohort = classify_market_scan_cohort(
                     p_obj,
                     cand,

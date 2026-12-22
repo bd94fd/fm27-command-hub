@@ -10,6 +10,18 @@ import {
   StaffScoutingKnowledgeEntry,
 } from './fmSave';
 
+export type SquadUnitLabel =
+  | 'First Team'
+  | 'Reserves'
+  | 'B-Team / II'
+  | 'U23'
+  | 'U21'
+  | 'U20'
+  | 'U19'
+  | 'U18'
+  | 'C-Team'
+  | 'Amateur';
+
 export interface PlayerRecord {
   id: string;
   uid?: number;
@@ -57,7 +69,11 @@ export interface PlayerRecord {
   rawMorale?: number | null;
   status: 'Starter' | 'Rotation' | 'Injured' | 'Surplus' | 'Youth';
   teamSlot?: number;
-  squadUnit?: 'First Team' | 'Reserves' | 'U21' | 'U18';
+  teamType?: number | null;
+  ownerTeamType?: number | null;
+  teamName?: string | null;
+  teamMaxAge?: number | null;
+  squadUnit?: SquadUnitLabel;
   onLoan?: boolean;
   loanDetails?: PlayerLoanDetails | null;
   onTrial?: boolean;

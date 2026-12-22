@@ -101,6 +101,7 @@ export interface ShortlistAdvancedFilters {
   nationality?: string;
   passportFilter?: ShortlistPassportFilter;
   hideForeignU18?: boolean;
+  hideAgreedFutureTransfers?: boolean;
   hasReleaseClause?: boolean;
   signingRealism?: ShortlistSigningRealismFilter;
 }
@@ -127,6 +128,7 @@ export const EMPTY_SHORTLIST_ADVANCED_FILTERS: ShortlistAdvancedFilters = {
   nationality: '',
   passportFilter: 'ALL',
   hideForeignU18: false,
+  hideAgreedFutureTransfers: true,
   hasReleaseClause: false,
   signingRealism: 'ALL',
 };
@@ -142,6 +144,7 @@ export type ShortlistRelaxAction =
   | { kind: 'clear_nationality'; label: string }
   | { kind: 'clear_passport_filter'; label: string }
   | { kind: 'clear_hide_foreign_u18'; label: string }
+  | { kind: 'clear_hide_agreed_transfers'; label: string }
   | { kind: 'clear_has_release_clause'; label: string }
   | { kind: 'clear_signing_realism'; label: string }
   | { kind: 'clear_attribute_rule'; ruleId: string; label: string };
@@ -525,6 +528,9 @@ export function matchesShortlistAdvancedFilters(
       return false;
     }
   }
+  if (filters.hideAgreedFutureTransfers !== false && item.target.hasAgreedFutureTransfer === true) {
+    return false;
+  }
   if (!matchesSigningRealismFilter(item, filters.signingRealism)) {
     return false;
   }
@@ -789,6 +795,57 @@ export function isScoutTargetTrackedInSet(
     return true;
   }
   return trackedKeys.has(`name:${target.name.trim().toLowerCase()}`);
+}
+
+export interface HiddenSearchMatchSummary {
+  totalHiddenMatches: number;
+  agreedTransferMatches: number;
+  unavailableOrDismissedMatches: number;
+}
+
+/**
+ * Count shortlist items matching a non-empty search query that are currently hidden by
+ * agreed-future-transfer or availability/dismissed filters so the results bar can offer
+ * one-click search recovery ("Show them").
+ */
+export function countHiddenSearchMatches(
+  allItems: readonly ShortlistTargetAdvice[],
+  search: string,
+  options: {
+    hideAgreedFutureTransfers: boolean;
+    hideUnavailableOrDismissed: boolean;
+    isUnavailableOrDismissed: (item: ShortlistTargetAdvice) => boolean;
+  },
+): HiddenSearchMatchSummary {
+  const normalized = normalizeShortlistSearchQuery(search);
+  if (!normalized) {
+    return {
+      totalHiddenMatches: 0,
+      agreedTransferMatches: 0,
+      unavailableOrDismissedMatches: 0,
+    };
+  }
+  let totalHiddenMatches = 0;
+  let agreedTransferMatches = 0;
+  let unavailableOrDismissedMatches = 0;
+
+  for (const item of allItems) {
+    if (!matchesShortlistSearch(item, search, normalized)) continue;
+    const hiddenByAgreed =
+      options.hideAgreedFutureTransfers && item.target.hasAgreedFutureTransfer === true;
+    const hiddenByAvailability =
+      options.hideUnavailableOrDismissed && options.isUnavailableOrDismissed(item);
+    if (!hiddenByAgreed && !hiddenByAvailability) continue;
+    totalHiddenMatches += 1;
+    if (hiddenByAgreed) agreedTransferMatches += 1;
+    if (hiddenByAvailability) unavailableOrDismissedMatches += 1;
+  }
+
+  return {
+    totalHiddenMatches,
+    agreedTransferMatches,
+    unavailableOrDismissedMatches,
+  };
 }
 
 export function normalizeShortlistSearchQuery(search: string): string {

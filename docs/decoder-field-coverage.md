@@ -559,6 +559,7 @@ Re-running `npm run audit:decoder` on `auto_save.fm` decoded with `fmsave 0.17.0
 | Recruitment | Vacancy weekly wage budget | `jobVacancies[].wageBudgetWeekly` | decoder-optional | 1/1 | partial | Decoded vacancy club weekly wage budget (R599). |
 | Recruitment | Vacancy visible squad strength | `jobVacancies[].visibleSquadStrength` | decoder-optional | 1/1 | partial | Visible squad strength summary for the vacancy club (R599). |
 | Governance | Benchmark club summaries | `divisionBenchmarks.clubSummaries` | decoder-optional | 1/1 | supplied | Per-club division benchmark summaries (R599). |
+| Governance | Cross-league bargain markets index | `crossLeagueValueIndex` | decoder-optional | 1/1 | supplied | Full Sync cross-league transfer value and weekly wage per visible 1..20 attribute tier index across qualifying divisions (>=30 priced first-team players) (R715). |
 | Diagnostics | Board request count | `extractionManifest.boardRequestsCount` | decoder-optional | 1/1 | supplied | Count of decoded board requests (R599). |
 | Diagnostics | Pending contract renewal count | `extractionManifest.pendingContractRenewalsCount` | decoder-optional | 1/1 | supplied | Count of decoded pending contract renewals (R599). |
 | Diagnostics | Agent contract discussion count | `extractionManifest.agentContractDiscussionsCount` | decoder-optional | 1/1 | supplied | Count of decoded agent contract discussions (R599). |

@@ -2,6 +2,7 @@ import React, { useId, useState } from 'react';
 import { DisclosureButton } from './DisclosureButton';
 import { CheckCircle2, ChevronDown, ChevronUp, Database, AlertTriangle, Clock } from 'lucide-react';
 import type { HydratedSaveState } from '../utils/fmSaveHydrator';
+import { isFirstTeamPlayer } from '../utils/squadPoolSummary';
 import { formatStepTimingLabel } from '../utils/fmSaveUiHelpers';
 import { sanitizeReaderNotes } from '../utils/apiResponse';
 import { formatLeagueHomeAwaySplit } from '../utils/matchScopeHelpers';
@@ -34,7 +35,7 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({ hydrat
 
   const staffCount = (d.staff || []).length;
   const targetsCount = (hydrated.recruitmentTargets || d.recruitmentTargets || []).length;
-  const firstTeamCount = d.players.filter((p) => !p.teamSlot || p.teamSlot === 0).length;
+  const firstTeamCount = d.players.filter((p) => isFirstTeamPlayer(p)).length;
   const youthCount = d.players.length - firstTeamCount;
   const playersWithSeasonStats = hydrated.updatedSquad.filter((p) => (p.minutes || 0) > 0).length;
   const matchesWithXg = d.playedMatches.filter(

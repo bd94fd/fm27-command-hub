@@ -265,6 +265,7 @@ import {
   buildTrackedTargetKeySet,
   computeShortlistRoleFitMaps,
   countActiveShortlistAdvancedFilters,
+  countHiddenSearchMatches,
   countShortlistBosman6m,
   countShortlistProvenPerformers,
   countShortlistQuickFilters,
@@ -510,6 +511,18 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
             </StatusBadge>
             {target.transferValueState === 'capped' && (
               <StatusBadge tone="warning">Not For Sale</StatusBadge>
+            )}
+            {target.hasAgreedFutureTransfer === true && (
+              <StatusBadge tone="warning">
+                {(() => {
+                  const dest = target.agreedTransferClub?.trim();
+                  const dt = target.agreedTransferDate?.trim();
+                  if (dest && dt) return `Deal Agreed · ${dest} (${dt})`;
+                  if (dest) return `Deal Agreed · ${dest}`;
+                  if (dt) return `Deal Agreed (${dt})`;
+                  return 'Deal Agreed';
+                })()}
+              </StatusBadge>
             )}
             {eligibility.shortBadgeLabel && (
               <StatusBadge tone="warning">{eligibility.shortBadgeLabel}</StatusBadge>
@@ -921,6 +934,20 @@ const CustomShortlistEntryCard: React.FC<CustomShortlistEntryCardProps> = memo(
               </StatusBadge>
               {target.transferValueState === 'capped' && (
                 <StatusBadge tone="warning">Not For Sale</StatusBadge>
+              )}
+              {target.hasAgreedFutureTransfer === true && (
+                <StatusBadge
+                  tone="warning"
+                  title={
+                    target.agreedTransferClub
+                      ? `Agreed ${target.agreedTransferType === 'loan' ? 'loan' : 'transfer'} to ${target.agreedTransferClub}${target.agreedTransferDate ? ` on ${target.agreedTransferDate}` : ''}`
+                      : 'Player has an agreed future transfer'
+                  }
+                >
+                  {target.agreedTransferClub
+                    ? `Deal Agreed · ${target.agreedTransferClub}`
+                    : 'Deal Agreed'}
+                </StatusBadge>
               )}
               {diffBadges.map((badge, idx) => (
                 <StatusBadge key={`${badge.kind}-${idx}`} tone={badge.tone}>
@@ -1372,6 +1399,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
   const [nationalityFilter, setNationalityFilter] = useState<string>('');
   const [passportFilter, setPassportFilter] = useState<ShortlistPassportFilter>('ALL');
   const [hideForeignU18, setHideForeignU18] = useState<boolean>(false);
+  const [hideAgreedFutureTransfers, setHideAgreedFutureTransfers] = useState<boolean>(true);
   const [hasReleaseClauseOnly, setHasReleaseClauseOnly] = useState<boolean>(false);
   const [signingRealismFilter, setSigningRealismFilter] =
     useState<ShortlistSigningRealismFilter>('ALL');
@@ -1573,6 +1601,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
       nationality: nationalityFilter,
       passportFilter,
       hideForeignU18,
+      hideAgreedFutureTransfers: showUnavailableTargets ? false : hideAgreedFutureTransfers,
       hasReleaseClause: hasReleaseClauseOnly,
       signingRealism: signingRealismFilter,
       ipRole: ipRoleFilter,
@@ -1587,6 +1616,8 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
       nationalityFilter,
       passportFilter,
       hideForeignU18,
+      hideAgreedFutureTransfers,
+      showUnavailableTargets,
       hasReleaseClauseOnly,
       signingRealismFilter,
       ipRoleFilter,
@@ -1617,6 +1648,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     setNationalityFilter('');
     setPassportFilter('ALL');
     setHideForeignU18(false);
+    setHideAgreedFutureTransfers(true);
     setHasReleaseClauseOnly(false);
     setSigningRealismFilter('ALL');
     setIpRoleFilter('ALL');
@@ -1660,6 +1692,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     setNationalityFilter(preset.nationality ?? '');
     setPassportFilter(preset.passportFilter ?? 'ALL');
     setHideForeignU18(preset.hideForeignU18 === true);
+    setHideAgreedFutureTransfers(preset.hideAgreedFutureTransfers !== false);
     setHasReleaseClauseOnly(preset.hasReleaseClause === true);
     setSigningRealismFilter(preset.signingRealism ?? 'ALL');
     setIpRoleFilter(preset.ipRole);
@@ -1682,6 +1715,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
       nationality: nationalityFilter,
       passportFilter,
       hideForeignU18,
+      hideAgreedFutureTransfers,
       hasReleaseClause: hasReleaseClauseOnly,
       signingRealism: signingRealismFilter,
       ipRole: ipRoleFilter,
@@ -2065,12 +2099,15 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
       const advice = adviceByKey.get(entryId);
       if (!advice) continue;
       const quote = agentQuotes[String(advice.target.uid)] ?? null;
-      if (isShortlistTargetUnavailableOrDismissed(advice.target, quote)) {
+      if (
+        isShortlistTargetUnavailableOrDismissed(advice.target, quote) ||
+        (hideAgreedFutureTransfers && advice.target.hasAgreedFutureTransfer === true)
+      ) {
         count += 1;
       }
     }
     return count;
-  }, [activeCustomShortlist, adviceByKey, agentQuotes]);
+  }, [activeCustomShortlist, adviceByKey, agentQuotes, hideAgreedFutureTransfers]);
 
   const customListEntries = useMemo(() => {
     if (!activeCustomShortlist) return [];
@@ -2156,12 +2193,62 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     let count = 0;
     for (const item of activeSourceItems) {
       const quote = agentQuotes[String(item.target.uid)] ?? null;
-      if (isShortlistTargetUnavailableOrDismissed(item.target, quote)) {
+      if (
+        isShortlistTargetUnavailableOrDismissed(item.target, quote) ||
+        (hideAgreedFutureTransfers && item.target.hasAgreedFutureTransfer === true)
+      ) {
         count += 1;
       }
     }
     return count;
-  }, [activeSourceItems, agentQuotes]);
+  }, [activeSourceItems, agentQuotes, hideAgreedFutureTransfers]);
+
+  const hiddenInGameSearchMatches = useMemo(
+    () =>
+      countHiddenSearchMatches(activeSourceItems, deferredSearch, {
+        hideAgreedFutureTransfers: !showUnavailableTargets && hideAgreedFutureTransfers,
+        hideUnavailableOrDismissed: !showUnavailableTargets,
+        isUnavailableOrDismissed: (item) =>
+          isShortlistTargetUnavailableOrDismissed(
+            item.target,
+            agentQuotes[String(item.target.uid)] ?? null,
+          ),
+      }),
+    [
+      activeSourceItems,
+      deferredSearch,
+      showUnavailableTargets,
+      hideAgreedFutureTransfers,
+      agentQuotes,
+    ],
+  );
+
+  const hiddenCustomSearchMatches = useMemo(() => {
+    if (!activeCustomShortlist) {
+      return { totalHiddenMatches: 0, agreedTransferMatches: 0, unavailableOrDismissedMatches: 0 };
+    }
+    const customAdviceItems: ShortlistTargetAdvice[] = [];
+    for (const entryId of activeCustomShortlist.playerIds) {
+      const advice = adviceByKey.get(entryId);
+      if (advice) customAdviceItems.push(advice);
+    }
+    return countHiddenSearchMatches(customAdviceItems, deferredSearch, {
+      hideAgreedFutureTransfers: !showUnavailableTargets && hideAgreedFutureTransfers,
+      hideUnavailableOrDismissed: !showUnavailableTargets,
+      isUnavailableOrDismissed: (item) =>
+        isShortlistTargetUnavailableOrDismissed(
+          item.target,
+          agentQuotes[String(item.target.uid)] ?? null,
+        ),
+    });
+  }, [
+    activeCustomShortlist,
+    adviceByKey,
+    deferredSearch,
+    showUnavailableTargets,
+    hideAgreedFutureTransfers,
+    agentQuotes,
+  ]);
 
   const visibleSourceItems = useMemo(() => {
     if (showUnavailableTargets) return activeSourceItems;
@@ -2264,6 +2351,9 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
       setActivePresetId(null);
     } else if (action.kind === 'clear_hide_foreign_u18') {
       setHideForeignU18(false);
+      setActivePresetId(null);
+    } else if (action.kind === 'clear_hide_agreed_transfers') {
+      setHideAgreedFutureTransfers(false);
       setActivePresetId(null);
     } else if (action.kind === 'clear_has_release_clause') {
       setHasReleaseClauseOnly(false);
@@ -2642,6 +2732,8 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
         setPassportFilter={withPresetReset(setPassportFilter)}
         hideForeignU18={hideForeignU18}
         setHideForeignU18={withPresetReset(setHideForeignU18)}
+        hideAgreedFutureTransfers={hideAgreedFutureTransfers}
+        setHideAgreedFutureTransfers={withPresetReset(setHideAgreedFutureTransfers)}
         managedClubCountry={managedClubCountry}
         hasReleaseClauseOnly={hasReleaseClauseOnly}
         setHasReleaseClauseOnly={withPresetReset(setHasReleaseClauseOnly)}
@@ -2668,6 +2760,48 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
       />
     ) : null;
 
+  const renderHiddenSearchRecoveryBar = (summary: {
+    totalHiddenMatches: number;
+    agreedTransferMatches: number;
+    unavailableOrDismissedMatches: number;
+  }) => {
+    if (summary.totalHiddenMatches <= 0 || !search.trim()) return null;
+    const reasons: string[] = [];
+    if (summary.agreedTransferMatches > 0) {
+      reasons.push(
+        summary.agreedTransferMatches === summary.totalHiddenMatches
+          ? 'agreed future transfers'
+          : `${summary.agreedTransferMatches} agreed future ${summary.agreedTransferMatches === 1 ? 'transfer' : 'transfers'}`,
+      );
+    }
+    if (summary.unavailableOrDismissedMatches > 0) {
+      reasons.push('availability or dismissed filters');
+    }
+    const reasonText = reasons.length > 0 ? reasons.join(' and ') : 'active hidden filters';
+    return (
+      <div
+        role="status"
+        data-testid="shortlist-hidden-search-recovery"
+        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200"
+      >
+        <span>
+          <strong>{summary.totalHiddenMatches}</strong> matching{' '}
+          {summary.totalHiddenMatches === 1 ? 'player is' : 'players are'} hidden by {reasonText}.
+        </span>
+        <button
+          type="button"
+          onClick={() => {
+            setShowUnavailableTargets(true);
+            setHideAgreedFutureTransfers(false);
+          }}
+          className="min-h-[44px] desktop-shell:min-h-[30px] inline-flex items-center rounded-md border border-amber-500/50 bg-amber-500/20 hover:bg-amber-500/30 px-3 py-1 text-xs font-semibold text-amber-900 dark:text-amber-100 transition cursor-pointer shrink-0"
+        >
+          Show them
+        </button>
+      </div>
+    );
+  };
+
   const renderHiddenTargetsEmptyState = ({
     hiddenCount,
     title,
@@ -2677,10 +2811,13 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
   }) => (
     <FilteredEmptyState
       title={title}
-      description="Unwilling, not-for-sale, and dismissed targets are hidden by default to keep your active shortlist focused."
+      description="Players with agreed future transfers, unwilling, not-for-sale, and dismissed targets are hidden by default to keep your active shortlist focused."
       activeFilters={[{ label: `${hiddenCount} Hidden`, tone: 'amber' }]}
       resetLabel={`Reveal ${hiddenCount} Hidden ${hiddenCount === 1 ? 'Target' : 'Targets'}`}
-      onReset={() => setShowUnavailableTargets(true)}
+      onReset={() => {
+        setShowUnavailableTargets(true);
+        setHideAgreedFutureTransfers(false);
+      }}
     />
   );
 
@@ -3088,6 +3225,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                 })}
               />
               {renderFilterDrawer()}
+              {renderHiddenSearchRecoveryBar(hiddenCustomSearchMatches)}
             </div>
 
             {customListEntries.length === 0 ? (
@@ -3254,6 +3392,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                 })}
               />
               {renderFilterDrawer()}
+              {renderHiddenSearchRecoveryBar(hiddenInGameSearchMatches)}
               {activeDrilldownSlotLabel && (
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sky-500/35 bg-sky-500/10 px-3 py-2 text-xs text-sky-800 dark:text-sky-200">
                   <span>

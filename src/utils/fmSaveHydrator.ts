@@ -9,6 +9,7 @@ import {
   ClubGovernanceState,
   CompetitionRegistrationRules,
   ContractDetails,
+  CrossLeagueValueIndex,
   DeepTacticRecord,
   DivisionBenchmarks,
   DivisionFixture,
@@ -111,6 +112,10 @@ export interface DecodedFmSavePlayer {
   homeGrownClub?: boolean;
   homeGrownNation?: boolean;
   teamSlot: number;
+  teamType?: number | null;
+  ownerTeamType?: number | null;
+  teamName?: string | null;
+  teamMaxAge?: number | null;
   apps: string;
   subApps?: number;
   minutes: number;
@@ -294,6 +299,7 @@ export interface DecodedFmSavePayload {
   }>;
   activeSuspensions?: ActiveSuspensionRecord[];
   divisionBenchmarks?: DivisionBenchmarks | null;
+  crossLeagueValueIndex?: CrossLeagueValueIndex | null;
   tactics: Array<
     DeepTacticRecord & {
       index: number;
@@ -367,6 +373,7 @@ export interface HydratedSaveState {
   activeSuspensions: ActiveSuspensionRecord[];
   competitionRules: CompetitionRegistrationRules | null;
   divisionBenchmarks: DivisionBenchmarks | null;
+  crossLeagueValueIndex?: CrossLeagueValueIndex | null;
   governance?: ClubGovernanceState | null;
   lastMatchTactic?: LastMatchTacticBlueprint | null;
   squadPlanner?: SquadPlannerSlot[];
@@ -517,6 +524,7 @@ export function hydrateAppFromDecodedFmSave(
     activeSuspensions: activeSuspensionsList,
     competitionRules: typedRules,
     divisionBenchmarks,
+    crossLeagueValueIndex: decoded.crossLeagueValueIndex ?? null,
     governance,
     lastMatchTactic,
     squadPlanner,

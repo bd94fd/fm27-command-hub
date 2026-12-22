@@ -6,6 +6,7 @@ import {
   MISSING_VALUE,
   SQUAD_COLUMNS,
   SQUAD_VIEW_PRESETS,
+  buildDynamicSquadUnitOptions,
   buildEnrichedSquadRows,
   cleanPlayerNote,
   computeSquadSummary,
@@ -25,6 +26,7 @@ import {
   isFirstTeamPlayer,
   isPlaceholderValue,
   isSquadMissingMatchStats,
+  resolveSquadUnitFromPlayer,
 } from './squadViewHelpers';
 
 function makePlayer(
@@ -62,6 +64,11 @@ function makePlayer(
     marketValue: overrides.marketValue ?? 250000,
     status: overrides.status || 'Starter',
     teamSlot: overrides.teamSlot ?? 0,
+    teamType: overrides.teamType,
+    ownerTeamType: overrides.ownerTeamType,
+    teamName: overrides.teamName,
+    teamMaxAge: overrides.teamMaxAge,
+    squadUnit: overrides.squadUnit,
     ipRole: overrides.ipRole || 'Central Midfielder',
     oopRole: overrides.oopRole || 'Central Midfielder',
     notes: overrides.notes ?? 'Synced directly from .fm save',
@@ -837,5 +844,69 @@ test('R686: computeSquadSummary and wage sort use resolveClubWeeklyWageShare for
   assert.deepEqual(
     sortedByWageDesc.map((r) => r.player.id),
     ['loan-partial', 'loan-zero', 'trial-wage'],
+  );
+});
+
+test('R715: decoded TeamType and ownerTeamType drive dynamic squad units and keep loaned-out youth out of First Team', () => {
+  const senior = makePlayer({ id: 'senior', name: 'Senior', teamSlot: 0, teamType: 0 });
+  const bTeam = makePlayer({ id: 'b-team', name: 'B-Team Mid', teamSlot: 1, teamType: 3 });
+  const u19 = makePlayer({ id: 'u19', name: 'U19 Winger', teamSlot: 2, teamType: 11 });
+  const loanedOutYouth = makePlayer({
+    id: 'loaned-u19',
+    name: 'Loaned U19',
+    teamSlot: 0, // loan club first team slot
+    teamType: 0,
+    ownerTeamType: 11, // parent club U19
+    onLoan: true,
+  });
+  const legacyReserve = makePlayer({ id: 'legacy-res', name: 'Legacy Reserve', teamSlot: 1 });
+
+  assert.equal(resolveSquadUnitFromPlayer(senior), 'First Team');
+  assert.equal(resolveSquadUnitFromPlayer(bTeam), 'B-Team / II');
+  assert.equal(resolveSquadUnitFromPlayer(u19), 'U19');
+  assert.equal(resolveSquadUnitFromPlayer(loanedOutYouth), 'U19');
+  assert.equal(resolveSquadUnitFromPlayer(legacyReserve), 'Reserves');
+
+  assert.equal(isFirstTeamPlayer(senior), true);
+  assert.equal(isFirstTeamPlayer(bTeam), false);
+  assert.equal(isFirstTeamPlayer(loanedOutYouth), false);
+
+  const squad = [senior, bTeam, u19, loanedOutYouth];
+  const options = buildDynamicSquadUnitOptions(squad);
+  assert.deepEqual(
+    options.map((o) => o.id),
+    ['FIRST_TEAM', 'UNIT:B-Team / II', 'UNIT:U19', 'LOANED_OUT', 'ALL'],
+  );
+  assert.equal(options.find((o) => o.id === 'LOANED_OUT')?.tone, 'amber');
+
+  const rows = buildEnrichedSquadRows(squad);
+  const bTeamRows = filterAndSortSquadRows(rows, {
+    unit: 'UNIT:B-Team / II',
+    search: '',
+    posGroup: 'ALL',
+    status: 'ALL',
+    expiryYear: 'ALL',
+    availability: 'ALL',
+    sortKey: 'name',
+    sortDir: 'asc',
+  });
+  assert.deepEqual(
+    bTeamRows.map((r) => r.player.id),
+    ['b-team'],
+  );
+
+  const loanedRows = filterAndSortSquadRows(rows, {
+    unit: 'LOANED_OUT',
+    search: '',
+    posGroup: 'ALL',
+    status: 'ALL',
+    expiryYear: 'ALL',
+    availability: 'ALL',
+    sortKey: 'name',
+    sortDir: 'asc',
+  });
+  assert.deepEqual(
+    loanedRows.map((r) => r.player.id),
+    ['loaned-u19'],
   );
 });

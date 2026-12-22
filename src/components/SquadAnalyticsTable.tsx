@@ -63,6 +63,7 @@ import {
   SquadViewPresetId,
   buildEnrichedSquadRows,
   computeSquadSummary,
+  isLoanedOutSquadPlayer,
   countActiveSecondaryFilters,
   countSquadPool,
   extractExpiryYear,
@@ -373,8 +374,14 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
   const squadPoolCounts = useMemo(() => countSquadPool(players), [players]);
   const firstTeamCount = squadPoolCounts.firstTeam;
   const youthReservesCount = squadPoolCounts.youthReserves;
+  const hasLoanedOutPlayers = useMemo(
+    () => players.some((p) => isLoanedOutSquadPlayer(p)),
+    [players],
+  );
   const effectiveUnitFilter: SquadUnitFilter =
-    youthReservesCount === 0 || firstTeamCount === 0 ? 'ALL' : squadUnitFilter;
+    !hasLoanedOutPlayers && (youthReservesCount === 0 || firstTeamCount === 0)
+      ? 'ALL'
+      : squadUnitFilter;
 
   const missingMatchStats = useMemo(() => isSquadMissingMatchStats(players), [players]);
 

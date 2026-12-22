@@ -54,7 +54,7 @@ try:
 except (ImportError, AttributeError):
     _fmsave_adapter = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=95"
+MAPPER_CACHE_BUSTER = "?v=96"
 NEXT_OPPONENT_SCOUT_BUDGET_SEC = 2.5
 JOB_MARKET_BUDGET_SEC = 5.0
 STAFF_MARKET_SCAN_BUDGET_SEC = 4.0 if sys.platform != "emscripten" else 3.0
@@ -1394,6 +1394,7 @@ def step_close() -> None:
     _STATE["defer_competition_rules"] = False
     _STATE["defer_division_benchmarks"] = False
     _STATE["compact_club_benchmarks"] = None
+    _STATE["cross_league_value_index"] = None
     _STATE["shared_contract_index"] = None
     _STATE["stage2_mgr_contract_probes"] = []
     _STATE["include_deep_forensics"] = False
@@ -2992,6 +2993,10 @@ def _extract_compact_club_benchmarks_fast(save: Any) -> dict[int, bytearray] | N
         shared_contract_index=_STATE.get("shared_contract_index"),
         budget_sec=DIVISION_BENCHMARK_BUDGET_SEC,
         record_fallback=_record_fast_fallback,
+        state=_STATE,
+        managed_club_uid=_STATE.get("club_uid"),
+        comp_name_by_id=_STATE.get("comp_name_by_id"),
+        nation_lookup=_STATE.get("nation_lookup"),
     )
 
 
@@ -3383,6 +3388,104 @@ def _extract_club_players_fast(save: Any, club_uid: int | None) -> list[Any] | N
     )
 
 
+_TEAM_TYPE_NAME_TO_CODE: dict[str, int] = {
+    "first_team": 0,
+    "senior": 0,
+    "first": 0,
+    "reserves": 1,
+    "b_team": 3,
+    "u23": 9,
+    "u21": 10,
+    "u19": 11,
+    "u18": 12,
+    "c_team": 13,
+    "amateur": 14,
+    "team_ii": 15,
+    "team_2": 16,
+    "team_iii": 17,
+    "u20": 18,
+}
+
+
+def _extract_team_type_code(raw_team_type: Any) -> int | None:
+    """Extract non-negative integer TeamType code from fmsave CodedValue, IntEnum, int, or name."""
+    if raw_team_type is None or isinstance(raw_team_type, bool):
+        return None
+    if isinstance(raw_team_type, int):
+        return raw_team_type if raw_team_type >= 0 else None
+    code = getattr(raw_team_type, "code", None)
+    if isinstance(code, int) and not isinstance(code, bool):
+        return code if code >= 0 else None
+    val = getattr(raw_team_type, "value", None)
+    if isinstance(val, int) and not isinstance(val, bool):
+        return val if val >= 0 else None
+    raw_label = getattr(val, "name", None) if val is not None else getattr(raw_team_type, "name", raw_team_type)
+    token = str(raw_label or "").strip().lower()
+    if token in _TEAM_TYPE_NAME_TO_CODE:
+        return _TEAM_TYPE_NAME_TO_CODE[token]
+    return None
+
+
+def _build_managed_club_teams_lookup(
+    save: Any, club_uid: int | None
+) -> tuple[dict[int, dict[str, Any]], dict[int, dict[str, Any]]]:
+    """Build team_id -> meta and slot -> meta lookups from the managed club's Club.teams."""
+    by_id: dict[int, dict[str, Any]] = {}
+    by_slot: dict[int, dict[str, Any]] = {}
+    if club_uid is None:
+        return by_id, by_slot
+    club_obj = None
+    ctx = getattr(save, "_context", None)
+    if ctx is not None:
+        try:
+            ci = ctx.club_index()
+            club_by_uid = getattr(ci, "club_by_uid", None) or {}
+            club_obj = club_by_uid.get(club_uid)
+        except (AttributeError, KeyError, RuntimeError, ValueError) as exc:
+            _record_fast_fallback("club_teams_lookup", exc)
+            club_obj = None
+    if club_obj is None:
+        clubs_fn = getattr(save, "clubs", None)
+        if callable(clubs_fn):
+            try:
+                clubs_table = clubs_fn()
+                if hasattr(clubs_table, "where"):
+                    for c in clubs_table.where(uid=club_uid):
+                        club_obj = c
+                        break
+                elif isinstance(clubs_table, (list, tuple)):
+                    for c in clubs_table:
+                        if _int(getattr(c, "uid", None), None) == club_uid:
+                            club_obj = c
+                            break
+            except (AttributeError, TypeError, ValueError, RuntimeError) as exc:
+                _record_fast_fallback("club_teams_fallback", exc)
+    if club_obj is None:
+        return by_id, by_slot
+    for tm in getattr(club_obj, "teams", None) or ():
+        t_id = _int(getattr(tm, "team_id", None), None)
+        t_slot = _int(getattr(tm, "slot", None), None)
+        t_type = _extract_team_type_code(getattr(tm, "team_type", None))
+        t_name_raw = getattr(tm, "short_name", None) or getattr(tm, "name", None)
+        t_name = str(t_name_raw).strip() if isinstance(t_name_raw, str) and t_name_raw.strip() else None
+        raw_max_age = getattr(tm, "max_age", None)
+        t_max_age = _int(raw_max_age, None)
+        if t_max_age in (0, 100, 255):
+            t_max_age = None
+        meta = {
+            "teamType": t_type,
+            "teamName": t_name,
+            "teamMaxAge": t_max_age,
+            "slot": t_slot,
+            "isAffiliate": bool(getattr(tm, "is_affiliate", False)),
+        }
+        if t_id is not None:
+            by_id[t_id] = meta
+        if t_slot is not None and t_slot not in by_slot:
+            by_slot[t_slot] = meta
+    return by_id, by_slot
+
+
 def step_players() -> str:
     """Group 1: Club-scoped players with all 52 attributes, readable traits,
     qualitative Scout Report Badges, and relative star ratings (ZERO raw CA/PA)."""
@@ -3449,6 +3552,8 @@ def step_players() -> str:
                 _record_warning(f"players_loans_out_fallback: {type(exc).__name__}")
         if fallback_loans_out:
             _STATE["raw_loans_out"] = fallback_loans_out[:40]
+
+    club_teams_by_id, club_teams_by_slot = _build_managed_club_teams_lookup(save, club_uid)
 
     # Compute internal squad median solely for relative 1.0–5.0 star scaling (never emitted raw)
     internal_ca_values: list[int] = []
@@ -3628,6 +3733,50 @@ def step_players() -> str:
         else:
             market_value_state = "ok"
 
+        raw_team_slot = _int(getattr(p, "team_slot", None), 0)
+        p_team_id = _int(getattr(p, "team_id", None), None)
+        team_meta = (
+            club_teams_by_id.get(p_team_id)
+            if p_team_id is not None and p_team_id in club_teams_by_id
+            else (
+                club_teams_by_slot.get(raw_team_slot)
+                if raw_team_slot is not None and raw_team_slot in club_teams_by_slot
+                else None
+            )
+        )
+        p_team_type = _extract_team_type_code(getattr(p, "team_type", None))
+        if p_team_type is None and team_meta is not None:
+            p_team_type = team_meta.get("teamType")
+        p_team_name = (
+            str(getattr(p, "team_name", None)).strip()
+            if isinstance(getattr(p, "team_name", None), str)
+            and str(getattr(p, "team_name", None)).strip()
+            else (team_meta.get("teamName") if team_meta is not None else None)
+        )
+        p_team_max_age = _int(getattr(p, "team_max_age", None), None)
+        if p_team_max_age is None and team_meta is not None:
+            p_team_max_age = team_meta.get("teamMaxAge")
+
+        # Parent-club ownerTeamType: preserves parent-club squad unit for loaned-out players
+        owner_team_type = _extract_team_type_code(
+            getattr(p, "owner_team_type", None) or getattr(p, "parent_team_type", None)
+        )
+        if owner_team_type is None:
+            owner_tid = _int(
+                getattr(p, "owner_team_id", None) or getattr(p, "loan_parent_team_id", None),
+                None,
+            )
+            if owner_tid is not None and owner_tid in club_teams_by_id:
+                owner_team_type = club_teams_by_id[owner_tid].get("teamType")
+        if owner_team_type is None:
+            is_loaned_out_row = bool(
+                is_on_loan
+                and club_uid is not None
+                and _int(getattr(p, "club_uid", None), None) not in (None, club_uid)
+            )
+            if not is_loaned_out_row:
+                owner_team_type = p_team_type
+
         players_out.append({
             "uid": uid,
             "name": p.name,
@@ -3671,7 +3820,11 @@ def step_players() -> str:
                 and club_uid in (getattr(p, "home_grown_club_uids", None) or ())
             ),
             "homeGrownNation": bool(getattr(p, "home_grown_nation_ids", None) or ()),
-            "teamSlot": _int(getattr(p, "team_slot", None), 0),
+            "teamSlot": raw_team_slot,
+            "teamType": p_team_type,
+            "ownerTeamType": owner_team_type,
+            "teamName": p_team_name,
+            "teamMaxAge": p_team_max_age,
             "apps": "0",
             "minutes": 0,
             "rating": None,
@@ -4192,12 +4345,106 @@ def _scan_shortlist_entries_from_humans_bytes(
     return collected
 
 
+def _coerce_date(val: Any) -> date | None:
+    if val is None:
+        return None
+    date_fn = getattr(val, "date", None)
+    if callable(date_fn):
+        res = date_fn()
+        if isinstance(res, date):
+            return res
+    if isinstance(val, date):
+        return val
+    if isinstance(val, str):
+        s = val.strip()[:10]
+        if len(s) == 10 and s[4] == "-" and s[7] == "-":
+            try:
+                return date.fromisoformat(s)
+            except ValueError:
+                return None
+    return None
+
+
+def _extract_agreed_future_transfer(
+    contract: Any,
+    game_date: Any,
+    *,
+    is_free_agent: bool,
+    current_club_uid: int | None,
+    managed_club_uid: int | None = None,
+) -> tuple[bool, int | None, str | None, str | None, str | None]:
+    """Inspect visible `contract.chain` entries for a pending agreed transfer to a third-party club.
+
+    Returns `(has_agreed, dest_club_uid, dest_club_name, transfer_date_str, transfer_type)`.
+    Excludes entries whose destination `club_uid` matches `managed_club_uid`.
+    """
+    if contract is None:
+        return False, None, None, None, None
+    chain = getattr(contract, "chain", None)
+    if chain is None or isinstance(chain, (str, bytes, bytearray)):
+        return False, None, None, None, None
+    try:
+        entries = list(chain)
+    except TypeError:
+        return False, None, None, None, None
+    if not entries:
+        return False, None, None, None, None
+
+    gd = _coerce_date(game_date)
+    best_sort_date: date | None = None
+    best_result: tuple[bool, int | None, str | None, str | None, str | None] | None = None
+
+    for entry in entries:
+        if entry is None:
+            continue
+        dest_uid = _int(getattr(entry, "club_uid", None), None)
+        if dest_uid is not None and managed_club_uid is not None and dest_uid == managed_club_uid:
+            continue
+        raw_dt = getattr(entry, "transfer_date", None) or getattr(entry, "start", None)
+        entry_dt = _coerce_date(raw_dt)
+
+        if is_free_agent:
+            # Free agents with any pending chain entry (not to our club) have an agreed future deal
+            matched = dest_uid is not None or entry_dt is not None
+        else:
+            # Contracted players require a future start/transfer date strictly after game_date
+            # and a destination club distinct from their current club.
+            matched = bool(
+                entry_dt is not None
+                and gd is not None
+                and entry_dt > gd
+                and dest_uid is not None
+                and (current_club_uid is None or dest_uid != current_club_uid)
+            )
+        if not matched:
+            continue
+
+        raw_kind = str(getattr(entry, "kind", None) or "").strip().lower()
+        is_loan_deal = bool(getattr(entry, "is_loan", False)) or ("loan" in raw_kind)
+        deal_type = "loan" if is_loan_deal else "permanent"
+        raw_dest_name = getattr(entry, "club_name", None)
+        dest_name = (
+            str(raw_dest_name).strip()
+            if isinstance(raw_dest_name, str) and raw_dest_name.strip()
+            else None
+        )
+        dt_str = _dmy(entry_dt) if entry_dt is not None else (_dmy(raw_dt) if raw_dt is not None else None)
+        if best_result is None or (
+            entry_dt is not None and (best_sort_date is None or entry_dt < best_sort_date)
+        ):
+            best_sort_date = entry_dt
+            best_result = (True, dest_uid, dest_name, dt_str, deal_type)
+
+    return best_result if best_result is not None else (False, None, None, None, None)
+
+
 def _build_shortlist_target_dict(
     p: Any,
     game_date: Any,
     nation_lookup: dict[int, str],
     shortlist_dt: Any = None,
     shortlist_origin: str = "in_game_shortlist",
+    managed_club_uid: int | None = None,
 ) -> dict[str, Any] | None:
     """Convert a decoded Player object from the manager's in-game shortlist into a sanitized
     `RecruitmentTarget` dict with full personality, traits, transfer value, contract details,
@@ -4416,10 +4663,37 @@ def _build_shortlist_target_dict(
         "traits": _extract_traits(p),
         "attributes": attr_dict,
     }
+    effective_managed_uid = (
+        managed_club_uid if managed_club_uid is not None else _STATE.get("club_uid")
+    )
+    (
+        has_agreed_transfer,
+        agreed_dest_uid,
+        agreed_dest_club,
+        agreed_transfer_date,
+        agreed_transfer_type,
+    ) = _extract_agreed_future_transfer(
+        contract,
+        game_date,
+        is_free_agent=is_free_agent,
+        current_club_uid=_int(p_club_uid, None),
+        managed_club_uid=_int(effective_managed_uid, None),
+    )
+
     if birth_date_iso:
         target_payload["birthDate"] = birth_date_iso
     if second_nationality:
         target_payload["secondNationality"] = second_nationality
+    if has_agreed_transfer:
+        target_payload["hasAgreedFutureTransfer"] = True
+        if agreed_dest_club:
+            target_payload["agreedTransferClub"] = agreed_dest_club
+        if agreed_dest_uid is not None:
+            target_payload["_agreedTransferClubUid"] = agreed_dest_uid
+        if agreed_transfer_date:
+            target_payload["agreedTransferDate"] = agreed_transfer_date
+        if agreed_transfer_type:
+            target_payload["agreedTransferType"] = agreed_transfer_type
     return target_payload
 
 
@@ -9774,6 +10048,7 @@ def _build_current_payload() -> dict[str, Any]:
         "activeInjuries": _scrub_state_section("active_injuries", []),
         "activeSuspensions": _scrub_state_section("active_suspensions", []),
         "divisionBenchmarks": _scrub_state_section("division_benchmarks", None),
+        "crossLeagueValueIndex": _scrub_state_section("cross_league_value_index", None),
         "tactics": _scrub_state_section("tactics", []),
         "governance": _scrub_state_section("governance", None, force=True),
         "binaryForensics": _scrub_state_section("binary_forensics", None),

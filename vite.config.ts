@@ -654,7 +654,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:types[\\/]fmSave\.ts|utils[\\/](?:staffScoutingKnowledge|staffContractHelpers|staffStandardRoles|contractExpiryHelper|formationPresetKeys|playerShirtNumber|playerBadgeFormatters|nextMatchBriefing|metricExplainers|metaScoreMetadata|fm27AttributeRegistry|fm27TeamInstructionCatalog|loanSemantics|ageValidity|analystContextGuards|positionGroup|squadCardColumns|activeTransferOffersSummary|valuationGuards|suspensionHelpers|saveImportErrorCopy)\.ts|components[\\/]squad[\\/]squadTableConfig\.ts)$/.test(
+                    /[\\/]src[\\/](?:types[\\/]fmSave\.ts|utils[\\/](?:staffScoutingKnowledge|staffContractHelpers|staffStandardRoles|contractExpiryHelper|formationPresetKeys|playerShirtNumber|playerBadgeFormatters|nextMatchBriefing|metricExplainers|metaScoreMetadata|fm27AttributeRegistry|fm27TeamInstructionCatalog|loanSemantics|ageValidity|analystContextGuards|positionGroup|squadCardColumns|squadPoolSummary|activeTransferOffersSummary|valuationGuards|suspensionHelpers|saveImportErrorCopy)\.ts|components[\\/]squad[\\/]squadTableConfig\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -682,7 +682,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:AnchoredListboxPicker|EmptyStatePanel|MetricInfoPopover|ChartRankedListToggle|CompactListToolbar|BulkSelectionBar|KpiTile|DataTable|StatusPillOverflow|IconButton|ToggleButton|InlineAiErrorBanner|FixtureRunInStrip)\.tsx|components[\\/]form[\\/]FormField\.tsx|components[\\/]shell[\\/](?:WorkspaceViewShell|InlineMetricStrip)\.tsx|components[\\/]mobile[\\/](?:MobileSubTabBar|MobileSummaryBar|MobileViewLensPicker)\.tsx|components[\\/]charts[\\/](?:chartScaleHelpers\.ts|ChartPointInspector\.tsx|ResponsiveChartFrame\.tsx)|hooks[\\/](?:useAnchoredPopover|useDeveloperDiagnostics|useInlineFocusHandoff|useRelegatedClubRaids|useRowSelection|useSubtabTelemetry)\.ts|utils[\\/](?:mobileChartHelpers|emptyStateCopy|onboardingCopy|listWindow|playerCopyCatalog|squadPoolSummary)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:AnchoredListboxPicker|EmptyStatePanel|MetricInfoPopover|ChartRankedListToggle|CompactListToolbar|BulkSelectionBar|KpiTile|DataTable|StatusPillOverflow|IconButton|ToggleButton|InlineAiErrorBanner|FixtureRunInStrip)\.tsx|components[\\/]form[\\/]FormField\.tsx|components[\\/]shell[\\/](?:WorkspaceViewShell|InlineMetricStrip)\.tsx|components[\\/]mobile[\\/](?:MobileSubTabBar|MobileSummaryBar|MobileViewLensPicker)\.tsx|components[\\/]charts[\\/](?:chartScaleHelpers\.ts|ChartPointInspector\.tsx|ResponsiveChartFrame\.tsx)|hooks[\\/](?:useAnchoredPopover|useDeveloperDiagnostics|useInlineFocusHandoff|useRelegatedClubRaids|useRowSelection|useSubtabTelemetry)\.ts|utils[\\/](?:mobileChartHelpers|emptyStateCopy|onboardingCopy|listWindow|playerCopyCatalog)\.ts)$/.test(
                       moduleId,
                     )
                   ) {

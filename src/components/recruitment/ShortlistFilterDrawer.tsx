@@ -49,6 +49,8 @@ export interface ShortlistFilterDrawerProps {
   setPassportFilter?: Dispatch<SetStateAction<ShortlistPassportFilter>>;
   hideForeignU18?: boolean;
   setHideForeignU18?: Dispatch<SetStateAction<boolean>>;
+  hideAgreedFutureTransfers?: boolean;
+  setHideAgreedFutureTransfers?: Dispatch<SetStateAction<boolean>>;
   managedClubCountry?: string | null;
   hasReleaseClauseOnly: boolean;
   setHasReleaseClauseOnly: Dispatch<SetStateAction<boolean>>;
@@ -88,6 +90,8 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
   setPassportFilter,
   hideForeignU18 = false,
   setHideForeignU18,
+  hideAgreedFutureTransfers = true,
+  setHideAgreedFutureTransfers,
   managedClubCountry = null,
   hasReleaseClauseOnly,
   setHasReleaseClauseOnly,
@@ -654,6 +658,37 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
                   />
                 </span>
               </button>
+              {setHideAgreedFutureTransfers && (
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={hideAgreedFutureTransfers}
+                  onClick={() => setHideAgreedFutureTransfers((prev) => !prev)}
+                  className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-2 px-3 py-1 rounded-md border text-xs font-semibold transition cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
+                    hideAgreedFutureTransfers
+                      ? 'bg-amber-500/15 border-amber-500/60 text-amber-800 dark:text-amber-200'
+                      : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-emerald-500/50'
+                  }`}
+                >
+                  <span>Hide Agreed Transfers</span>
+                  <span
+                    aria-hidden="true"
+                    className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors ${
+                      hideAgreedFutureTransfers
+                        ? 'border-amber-500/60 bg-amber-500/30'
+                        : 'border-slate-300 dark:border-slate-600 bg-slate-200 dark:bg-slate-800'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-3.5 w-3.5 rounded-full transition-transform ${
+                        hideAgreedFutureTransfers
+                          ? 'translate-x-4 bg-amber-600 dark:bg-amber-300'
+                          : 'translate-x-0.5 bg-slate-500 dark:bg-slate-400'
+                      }`}
+                    />
+                  </span>
+                </button>
+              )}
               {managedClubCountry && (
                 <span className="type-meta text-slate-600 dark:text-slate-400 border-l border-slate-200 dark:border-slate-800 pl-3">
                   Club Nation:{' '}

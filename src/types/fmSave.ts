@@ -233,6 +233,33 @@ export interface CompactDivisionClubSnapshot {
   roster?: RivalPlayerSummary[];
 }
 
+export interface CrossLeagueValuePositionSummary {
+  pricedPlayers: number;
+  medianValueRatio: number;
+  medianTransferValue: number;
+  medianWeeklyWage: number;
+}
+
+export interface CrossLeagueValueEntry {
+  competitionId: number;
+  competitionName: string;
+  nationName: string;
+  isManagedLeague: boolean;
+  pricedPlayers: number;
+  medianValueRatio: number;
+  medianTransferValue: number;
+  medianWeeklyWage: number;
+  byPositionGroup: Partial<Record<'GK' | 'DEF' | 'MID' | 'FWD', CrossLeagueValuePositionSummary>>;
+}
+
+export interface CrossLeagueValueIndex {
+  minPricedPlayers: number;
+  totalQualifyingLeagues: number;
+  totalPricedPlayers: number;
+  managedCompetitionId?: number | null;
+  leagues: CrossLeagueValueEntry[];
+}
+
 export interface DivisionBenchmarks {
   competitionName: string;
   scope: string;
@@ -724,6 +751,11 @@ export interface RecruitmentTarget {
   clubReputation?: number | null;
   squadStatus?: string | null;
   clubCountry?: string | null;
+  /** R715: decoded external contract.chain pending transfer to a third-party club. */
+  hasAgreedFutureTransfer?: boolean;
+  agreedTransferClub?: string | null;
+  agreedTransferDate?: string | null;
+  agreedTransferType?: 'permanent' | 'loan' | null;
   seasonStats?: RecruitmentTargetSeasonStats | null;
   scoutBadges?: ScoutBadge[];
   traits?: string[];

@@ -2917,6 +2917,11 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                 players={players}
                 leagueStanding={hydratedFmSave?.decodedPayload?.leagueStanding ?? null}
                 divisionBenchmarks={hydratedFmSave?.divisionBenchmarks ?? null}
+                crossLeagueValueIndex={
+                  hydratedFmSave?.crossLeagueValueIndex ??
+                  hydratedFmSave?.decodedPayload?.crossLeagueValueIndex ??
+                  null
+                }
                 upcomingFixtures={hydratedFmSave?.decodedPayload?.upcomingFixtures ?? null}
                 competitionRules={hydratedFmSave?.competitionRules ?? null}
                 startingXiIds={customSlots

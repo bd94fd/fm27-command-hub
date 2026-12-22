@@ -1497,6 +1497,14 @@ export const DECODER_FIELD_EXPECTATIONS: DecoderFieldExpectation[] = [
     false,
     'decoder-optional',
   ),
+  row(
+    'Governance',
+    'crossLeagueValueIndex',
+    'Cross-league bargain markets index',
+    false,
+    'decoder-optional',
+    'Full Sync cross-league transfer value and weekly wage per visible 1..20 attribute tier index across qualifying divisions (>=30 priced first-team players).',
+  ),
   row('Governance', 'facilities', 'Facilities block', false, 'decoder-optional'),
   row(
     'Governance',

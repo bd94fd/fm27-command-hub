@@ -1,4 +1,5 @@
-import type { PlayerRecord } from '../types/fm27';
+import type { PlayerRecord, SquadUnitLabel } from '../types/fm27';
+import { resolveSquadUnitFromPlayer, type SquadUnitPlayerLike } from './squadPoolSummary';
 import {
   FormTrend,
   IndividualTrainingIntensity,
@@ -377,7 +378,32 @@ export function mergeSquadWithSave({
     }
     if (typeof dp.teamSlot === 'number') {
       next.teamSlot = dp.teamSlot;
-      next.squadUnit = resolveSquadUnit(dp.teamSlot);
+    }
+    if (typeof dp.teamType === 'number' && Number.isFinite(dp.teamType)) {
+      next.teamType = dp.teamType;
+    }
+    if (typeof dp.ownerTeamType === 'number' && Number.isFinite(dp.ownerTeamType)) {
+      next.ownerTeamType = dp.ownerTeamType;
+    }
+    if (typeof dp.teamName === 'string' && dp.teamName.trim()) {
+      next.teamName = dp.teamName.trim();
+    }
+    if (typeof dp.teamMaxAge === 'number' && Number.isFinite(dp.teamMaxAge)) {
+      next.teamMaxAge = dp.teamMaxAge;
+    }
+    if (
+      typeof dp.teamSlot === 'number' ||
+      typeof dp.teamType === 'number' ||
+      typeof dp.ownerTeamType === 'number'
+    ) {
+      next.squadUnit = resolveSquadUnit(dp.teamSlot, {
+        teamType: dp.teamType,
+        ownerTeamType: dp.ownerTeamType,
+        teamName: dp.teamName,
+        teamMaxAge: dp.teamMaxAge,
+        onLoan: dp.onLoan,
+        loanDetails: dp.loanDetails,
+      });
     }
     if (typeof dp.onLoan === 'boolean') {
       next.onLoan = dp.onLoan;
@@ -647,7 +673,26 @@ export function mergeSquadWithSave({
         typeof dp.subApps === 'number' && Number.isFinite(dp.subApps) ? dp.subApps : undefined,
       status: assignedStatus,
       teamSlot: typeof dp.teamSlot === 'number' ? dp.teamSlot : 0,
-      squadUnit: resolveSquadUnit(dp.teamSlot),
+      teamType:
+        typeof dp.teamType === 'number' && Number.isFinite(dp.teamType) ? dp.teamType : undefined,
+      ownerTeamType:
+        typeof dp.ownerTeamType === 'number' && Number.isFinite(dp.ownerTeamType)
+          ? dp.ownerTeamType
+          : undefined,
+      teamName:
+        typeof dp.teamName === 'string' && dp.teamName.trim() ? dp.teamName.trim() : undefined,
+      teamMaxAge:
+        typeof dp.teamMaxAge === 'number' && Number.isFinite(dp.teamMaxAge)
+          ? dp.teamMaxAge
+          : undefined,
+      squadUnit: resolveSquadUnit(dp.teamSlot, {
+        teamType: dp.teamType,
+        ownerTeamType: dp.ownerTeamType,
+        teamName: dp.teamName,
+        teamMaxAge: dp.teamMaxAge,
+        onLoan: dp.onLoan,
+        loanDetails: dp.loanDetails,
+      }),
       onLoan: Boolean(dp.onLoan),
       onTrial: Boolean(dp.onTrial),
       loanDetails: dp.onLoan && !dp.onTrial ? (dp.loanDetails ?? null) : null,
@@ -684,12 +729,18 @@ export function mergeSquadWithSave({
 
 export function resolveSquadUnit(
   teamSlot?: number | null,
-): 'First Team' | 'Reserves' | 'U21' | 'U18' {
-  const slot = typeof teamSlot === 'number' && Number.isFinite(teamSlot) ? teamSlot : 0;
-  if (slot <= 0) return 'First Team';
-  if (slot === 1) return 'Reserves';
-  if (slot === 2) return 'U21';
-  return 'U18';
+  meta?: Omit<SquadUnitPlayerLike, 'teamSlot'> | null,
+): SquadUnitLabel {
+  return resolveSquadUnitFromPlayer({
+    teamSlot,
+    teamType: meta?.teamType,
+    ownerTeamType: meta?.ownerTeamType,
+    teamName: meta?.teamName,
+    teamMaxAge: meta?.teamMaxAge,
+    squadUnit: meta?.squadUnit,
+    onLoan: meta?.onLoan,
+    loanDetails: meta?.loanDetails,
+  });
 }
 
 export function deriveQualitativeScoutBadges(flags: InternalReliabilityFlags): ScoutBadge[] {
