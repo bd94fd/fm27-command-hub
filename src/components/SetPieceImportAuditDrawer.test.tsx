@@ -298,4 +298,26 @@ describe('R534 SetPieceImportAuditDrawer mobile layout & layering', () => {
     );
     assert.ok(screen.getByText('No active role slots were found in this routine file.'));
   });
+
+  test('R718: renders Load into Editor action when onLoadIntoEditor is provided and invokes it with active entry index', () => {
+    let loadedIndex: number | null = null;
+    const audit = makeAuditFixture();
+    render(
+      <SetPieceImportAuditDrawer
+        open={true}
+        audit={audit}
+        error={null}
+        clubName="Brighton"
+        onClose={() => {}}
+        onImportAnother={() => {}}
+        onLoadIntoEditor={(idx) => {
+          loadedIndex = idx;
+        }}
+      />,
+    );
+
+    const loadBtn = screen.getByRole('button', { name: /Load into Editor/i });
+    fireEvent.click(loadBtn);
+    assert.equal(loadedIndex, 0);
+  });
 });

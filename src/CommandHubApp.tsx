@@ -326,6 +326,7 @@ export function CommandHubApp({
     renameTacticPreset,
     duplicateTacticPreset,
     updateTacticPresetInstructions,
+    setCustomSetPieceRoutines,
     setImportedTrainingSchedule,
     setApplyToAnalystOnly,
   } = campaignOwner;
@@ -348,6 +349,7 @@ export function CommandHubApp({
     customSlotsByShape,
     customTacticPresets,
     activeTacticPresetId,
+    customSetPieceRoutines,
     importedTrainingSchedule,
     applyToAnalystOnly,
     isDemoMode,
@@ -1681,6 +1683,7 @@ export function CommandHubApp({
                 customTacticPresets={customTacticPresets}
                 activeTacticPresetId={activeTacticPresetId}
                 selectedSavedTacticIndex={selectedSavedTacticIndex}
+                customSetPieceRoutines={customSetPieceRoutines}
                 importedTrainingSchedule={importedTrainingSchedule}
                 applyToAnalystOnly={applyToAnalystOnly}
                 sandboxDraftChangeCount={sandboxDraftChangeCount}
@@ -1744,6 +1747,7 @@ export function CommandHubApp({
                 onDuplicateTacticPreset={duplicateTacticPreset}
                 onUpdateTacticPresetInstructions={updateTacticPresetInstructions}
                 onOpenShareTactics={handleOpenShareTactics}
+                onChangeCustomSetPieceRoutines={setCustomSetPieceRoutines}
                 onChangeImportedTrainingSchedule={setImportedTrainingSchedule}
                 onChangeApplyToAnalystOnly={setApplyToAnalystOnly}
                 onCommitSandboxDraft={commitSandboxDraft}

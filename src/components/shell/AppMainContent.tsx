@@ -40,6 +40,7 @@ import type {
   RecruitmentTarget,
 } from '../../types/fmSave';
 import type {
+  CustomSetPieceRoutinesByCategory,
   MatchLogEntry,
   PlayerRecord,
   RecruitmentCase,
@@ -151,6 +152,7 @@ export interface AppMainContentProps {
   customTacticPresets?: CustomTacticPreset[];
   activeTacticPresetId?: string;
   selectedSavedTacticIndex?: number;
+  customSetPieceRoutines?: CustomSetPieceRoutinesByCategory;
   importedTrainingSchedule?: PersistedImportedTrainingSchedule | null;
   applyToAnalystOnly: boolean;
   sandboxDraftChangeCount?: number;
@@ -213,6 +215,7 @@ export interface AppMainContentProps {
     update: { mentality?: string; teamInstructions?: PresetTeamInstructions },
   ) => void;
   onOpenShareTactics?: () => void;
+  onChangeCustomSetPieceRoutines?: (next: CustomSetPieceRoutinesByCategory | undefined) => void;
   onChangeImportedTrainingSchedule?: (schedule: PersistedImportedTrainingSchedule | null) => void;
   onChangeApplyToAnalystOnly: (value: boolean) => void;
   onCommitSandboxDraft?: () => void;
@@ -279,6 +282,7 @@ function AppMainContentInner(props: AppMainContentProps) {
     customTacticPresets,
     activeTacticPresetId,
     selectedSavedTacticIndex,
+    customSetPieceRoutines,
     importedTrainingSchedule,
     applyToAnalystOnly,
     sandboxDraftChangeCount = 0,
@@ -334,6 +338,7 @@ function AppMainContentInner(props: AppMainContentProps) {
     onDuplicateTacticPreset,
     onUpdateTacticPresetInstructions,
     onOpenShareTactics,
+    onChangeCustomSetPieceRoutines,
     onChangeImportedTrainingSchedule,
     onChangeApplyToAnalystOnly,
     onCommitSandboxDraft,
@@ -920,6 +925,8 @@ function AppMainContentInner(props: AppMainContentProps) {
                 onDuplicateTacticPreset={onDuplicateTacticPreset}
                 onUpdateTacticPresetInstructions={onUpdateTacticPresetInstructions}
                 onOpenShareTactics={onOpenShareTactics}
+                customSetPieceRoutines={customSetPieceRoutines}
+                onChangeCustomSetPieceRoutines={onChangeCustomSetPieceRoutines}
                 applyToAnalystOnly={applyToAnalystOnly}
                 sandboxDraftChangeCount={sandboxDraftChangeCount}
                 onCommitSandboxDraft={onCommitSandboxDraft}

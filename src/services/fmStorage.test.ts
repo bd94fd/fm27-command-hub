@@ -2743,3 +2743,108 @@ test('R624: overlapping useCompactShellOnly hydrated writes finalize superseded 
     }
   }
 });
+
+test('R718: fmStorage migrates, validates, and persists customSetPieceRoutines including throw-in 3-third styles', async () => {
+  mockLocalStorage.clear();
+
+  const validCustomRoutines = {
+    attacking_corners: [
+      {
+        id: 'attacking-corners-v1',
+        name: 'Near Post Blitz',
+        delivery: 'Inswinger · Near Post · More Often',
+        leftTaker: 'Berghuis',
+        rightTaker: 'Berghuis',
+        category: 'attacking_corners' as const,
+        hubGroup: 'corners' as const,
+        phase: 'attacking' as const,
+        auditNote: 'Visible 1–20 only',
+        frequencyWeight: 8 as const,
+        swing: 0,
+        strategy: 1,
+        roleGroupPriority: [0, 1, 2, 3, 4, 5, 6, 7],
+        isCustom: true,
+        assignments: [
+          {
+            code: 'A1',
+            role: 'Aerial Threat #1',
+            player: 'Sutalo',
+            instruction: 'Attack Near Post',
+            groupId: 0,
+            taskId: 4,
+            backupTaskId: 6,
+            backupInstruction: 'Attack Penalty Spot',
+          },
+        ],
+      },
+    ],
+    attacking_throw_ins: [
+      {
+        id: 'attacking-throw-v1',
+        name: 'Long Box Bombardment',
+        delivery: 'Long · Normal',
+        leftTaker: 'Hato',
+        rightTaker: 'Rensch',
+        category: 'attacking_throw_ins' as const,
+        hubGroup: 'throw_ins' as const,
+        phase: 'attacking' as const,
+        auditNote: '3-third throw-in styles',
+        frequencyWeight: 5 as const,
+        throwInStyles: {
+          defensiveThird: 'short' as const,
+          middleThird: 'mixed' as const,
+          attackingThird: 'long' as const,
+        },
+        isCustom: true,
+        assignments: [
+          {
+            code: 'T1',
+            role: 'Throw-in Taker',
+            player: 'Hato',
+            instruction: 'Long Flat Throw',
+            groupId: 5,
+            taskId: 1,
+          },
+        ],
+      },
+    ],
+  };
+
+  const baseState = migratePersistedState({
+    schemaVersion: CURRENT_SCHEMA_VERSION,
+    lastSyncedAt: '2027-09-18T12:00:00.000Z',
+    saveDate: '18/09/2027',
+    nextFixture: 'Dessel Sport',
+    leagueStandingSub: '#3',
+    wageSpend: '£9.7K',
+    balance: '£-710K',
+    players: [samplePlayer],
+    matches: [sampleMatch],
+    hydratedFmSave: null,
+    customSetPieceRoutines: validCustomRoutines,
+  });
+
+  assert.ok(baseState);
+  assert.deepEqual(baseState.customSetPieceRoutines, validCustomRoutines);
+
+  await savePersistedFmState(baseState);
+  const loaded = await loadPersistedFmState();
+  assert.ok(loaded);
+  assert.deepEqual(loaded.customSetPieceRoutines, validCustomRoutines);
+
+  // Invalid customSetPieceRoutines entries are rejected cleanly during migration without failing the whole state
+  const sanitized = migratePersistedState({
+    ...baseState,
+    customSetPieceRoutines: {
+      attacking_corners: [
+        ...validCustomRoutines.attacking_corners,
+        { id: 'bad', title: 'Missing fields' }, // invalid
+      ],
+      unknown_category: [{ id: 'nope' }],
+      defending_corners: 'not-an-array',
+    },
+  });
+  assert.ok(sanitized);
+  assert.equal(sanitized.customSetPieceRoutines?.attacking_corners?.length, 1);
+  assert.equal('unknown_category' in (sanitized.customSetPieceRoutines ?? {}), false);
+});

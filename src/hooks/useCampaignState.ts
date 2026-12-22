@@ -15,6 +15,7 @@ import {
 import { loadTrackedScoutTargets, type FmHubPersistedState } from '../services/fmStorage';
 import { feedback } from '../utils/feedbackBus';
 import type {
+  CustomSetPieceRoutinesByCategory,
   MatchLogEntry,
   PlayerRecord,
   RecruitmentCase,
@@ -94,6 +95,7 @@ export interface CampaignStateOwner {
     presetId: string,
     update: { mentality?: string; teamInstructions?: PresetTeamInstructions },
   ) => void;
+  setCustomSetPieceRoutines: Dispatch<SetStateAction<CustomSetPieceRoutinesByCategory | undefined>>;
   setImportedTrainingSchedule: Dispatch<SetStateAction<PersistedImportedTrainingSchedule | null>>;
   setApplyToAnalystOnly: Dispatch<SetStateAction<boolean>>;
 }
@@ -159,6 +161,9 @@ export function useCampaignState(): CampaignStateOwner {
   const [activeTacticPresetId, setActiveTacticPresetIdRaw] = useState<string>(
     opening.activeTacticPresetId,
   );
+  const [customSetPieceRoutines, setCustomSetPieceRoutines] = useState<
+    CustomSetPieceRoutinesByCategory | undefined
+  >(opening.customSetPieceRoutines);
   const [importedTrainingSchedule, setImportedTrainingSchedule] =
     useState<PersistedImportedTrainingSchedule | null>(opening.importedTrainingSchedule);
   const [applyToAnalystOnly, setApplyToAnalystOnlyRaw] = useState<boolean>(
@@ -201,6 +206,7 @@ export function useCampaignState(): CampaignStateOwner {
       customSlotsByShape: effectiveCustomSlotsByShape,
       customTacticPresets: effectiveCustomTacticPresets,
       activeTacticPresetId: effectiveActiveTacticPresetId,
+      ...(customSetPieceRoutines ? { customSetPieceRoutines } : {}),
       importedTrainingSchedule,
       applyToAnalystOnly,
       isDemoMode,
@@ -224,6 +230,7 @@ export function useCampaignState(): CampaignStateOwner {
       effectiveCustomSlotsByShape,
       effectiveCustomTacticPresets,
       effectiveActiveTacticPresetId,
+      customSetPieceRoutines,
       importedTrainingSchedule,
       applyToAnalystOnly,
       isDemoMode,
@@ -597,6 +604,7 @@ export function useCampaignState(): CampaignStateOwner {
       setClubNameRaw(next.clubName);
       setHydratedFmSaveRaw(next.hydratedFmSave);
       applyTactics(next);
+      setCustomSetPieceRoutines(next.customSetPieceRoutines);
       setImportedTrainingSchedule(next.importedTrainingSchedule);
       setApplyToAnalystOnlyRaw(next.applyToAnalystOnly);
       setSandboxDraft(null);
@@ -647,6 +655,7 @@ export function useCampaignState(): CampaignStateOwner {
         customSlotsByShape,
         customTacticPresets,
         activeTacticPresetId,
+        customSetPieceRoutines,
         importedTrainingSchedule,
         applyToAnalystOnly: false,
       }),
@@ -668,6 +677,7 @@ export function useCampaignState(): CampaignStateOwner {
       customSlotsByShape,
       customTacticPresets,
       activeTacticPresetId,
+      customSetPieceRoutines,
       importedTrainingSchedule,
     ],
   );
@@ -704,6 +714,7 @@ export function useCampaignState(): CampaignStateOwner {
     renameTacticPreset,
     duplicateTacticPreset,
     updateTacticPresetInstructions,
+    setCustomSetPieceRoutines,
     setImportedTrainingSchedule,
     setApplyToAnalystOnly,
   };

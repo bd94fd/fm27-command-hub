@@ -645,8 +645,172 @@ describe('R371: SetPiecesAndTraining 10-category hub and FMF v8 export', () => {
 
     const table = screen.getByRole('table', { name: /Set-piece assignments/i });
     const firstRowCells = table.querySelectorAll('tbody tr:first-child td');
-    assert.equal(firstRowCells.length, 4);
+    assert.equal(firstRowCells.length, 5);
     assert.match(firstRowCells[1].className, /\btabular-nums\b/);
     assert.match(firstRowCells[2].className, /\btabular-nums\b/);
+  });
+
+  test('R718: supports cloning up to 3 variants, renaming, deleting down to 1, resetting defaults, and editing frequency/swing/strategy/priority/tasks', () => {
+    let latestCustomRoutines: Record<string, unknown> | undefined;
+    function ControlledSetPieces() {
+      const [custom, setCustom] = useState<
+        import('../types/fm27').CustomSetPieceRoutinesByCategory | undefined
+      >(undefined);
+      return (
+        <SetPiecesAndTraining
+          players={SAMPLE_SQUAD}
+          saveDate="17/12/2026"
+          upcomingFixtures={[]}
+          clubName="AFC Ajax"
+          customSetPieceRoutines={custom}
+          onChangeCustomSetPieceRoutines={(next) => {
+            latestCustomRoutines = next;
+            setCustom(next);
+          }}
+        />
+      );
+    }
+
+    render(<ControlledSetPieces />);
+
+    // Default attacking corners starts with 2 routines (2/3); clone once -> 3/3 and clone disables
+    const cloneBtn = screen.getByRole('button', { name: /\+ Clone/i }) as HTMLButtonElement;
+    assert.equal(cloneBtn.disabled, false);
+    assert.match(cloneBtn.textContent ?? '', /2\/3/);
+    fireEvent.click(cloneBtn);
+    assert.match(cloneBtn.textContent ?? '', /3\/3/);
+    assert.equal(cloneBtn.disabled, true);
+
+    // Rename active variant
+    const nameInput = screen.getByLabelText(/Variant Name/i) as HTMLInputElement;
+    fireEvent.change(nameInput, { target: { value: 'Near Post Overload' } });
+    assert.equal(nameInput.value, 'Near Post Overload');
+
+    // Change Frequency Weight to More Often (8), Delivery Swing to Outswinger, Strategy to Far Post
+    const moreOftenBtn = screen.getByRole('button', { name: /More Often/i });
+    fireEvent.click(moreOftenBtn);
+    assert.equal(moreOftenBtn.getAttribute('aria-pressed'), 'true');
+
+    const outswingerBtn = screen.getByRole('button', { name: /Outswinger/i });
+    fireEvent.click(outswingerBtn);
+    assert.equal(outswingerBtn.getAttribute('aria-pressed'), 'true');
+
+    const farPostBtn = screen.getByRole('button', { name: /^Far Post$/i });
+    fireEvent.click(farPostBtn);
+    assert.equal(farPostBtn.getAttribute('aria-pressed'), 'true');
+
+    // Reorder role-group priority: move first group down
+    const moveDownFirst = screen.getByRole('button', { name: /Move Aerial Threats down/i });
+    fireEvent.click(moveDownFirst);
+
+    // Change Main Task and Backup Task on first slot
+    const mainSelects = screen.getAllByLabelText(/^Main task for /i) as HTMLSelectElement[];
+    const backupSelects = screen.getAllByLabelText(/^Backup task for /i) as HTMLSelectElement[];
+    fireEvent.change(mainSelects[0], { target: { value: '6' } });
+    fireEvent.change(backupSelects[0], { target: { value: '8' } });
+    assert.equal(mainSelects[0].value, '6');
+    assert.equal(backupSelects[0].value, '8');
+
+    // Delete variant down to 2, then down to 1, then Delete disables at 1
+    const deleteBtn = screen.getByRole('button', { name: /Delete variant/i }) as HTMLButtonElement;
+    assert.equal(deleteBtn.disabled, false);
+    fireEvent.click(deleteBtn);
+    assert.match(cloneBtn.textContent ?? '', /2\/3/);
+    fireEvent.click(deleteBtn);
+    assert.match(cloneBtn.textContent ?? '', /1\/3/);
+    assert.equal(deleteBtn.disabled, true);
+
+    // Reset Defaults restores auto-generated baseline and clears custom entry for this category
+    const resetBtn = screen.getByRole('button', { name: /Reset Defaults/i });
+    fireEvent.click(resetBtn);
+    assert.equal(latestCustomRoutines, undefined);
+
+    // Zero raw CA, raw PA, or hidden attributes in DOM
+    const rootText = document.body.textContent ?? '';
+    assert.doesNotMatch(rootText, /\brawCA\b|\brawPA\b|Current Ability|Potential Ability/i);
+  });
+
+  test('R718: Throw-ins category exposes 3-third style controls that persist across tab switches', () => {
+    render(
+      <SetPiecesAndTraining
+        players={SAMPLE_SQUAD}
+        saveDate="17/12/2026"
+        upcomingFixtures={[]}
+        clubName="AFC Ajax"
+      />,
+    );
+
+    // Switch to Throw-ins
+    fireEvent.click(screen.getByRole('button', { name: /^Throw-ins$/i }));
+    const defGroup = screen.getByRole('group', { name: /Defensive Third throw-in style/i });
+    const midGroup = screen.getByRole('group', { name: /Middle Third throw-in style/i });
+    const atkGroup = screen.getByRole('group', { name: /Attacking Third throw-in style/i });
+
+    const findBtn = (group: HTMLElement, pattern: RegExp) =>
+      (Array.from(group.querySelectorAll('button')) as HTMLButtonElement[]).find((b) =>
+        pattern.test(b.textContent ?? ''),
+      )!;
+
+    const defMixed = findBtn(defGroup, /Mixed/i);
+    const midLong = findBtn(midGroup, /Long/i);
+    const atkShort = findBtn(atkGroup, /Short/i);
+
+    fireEvent.click(defMixed);
+    fireEvent.click(midLong);
+    fireEvent.click(atkShort);
+
+    // Switch away to Corners and back to Throw-ins -> styles persist
+    fireEvent.click(screen.getByRole('button', { name: /^Corners$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Throw-ins$/i }));
+
+    const defGroupAfter = screen.getByRole('group', { name: /Defensive Third throw-in style/i });
+    const midGroupAfter = screen.getByRole('group', { name: /Middle Third throw-in style/i });
+    const atkGroupAfter = screen.getByRole('group', { name: /Attacking Third throw-in style/i });
+
+    assert.equal(findBtn(defGroupAfter, /Mixed/i).getAttribute('aria-pressed'), 'true');
+    assert.equal(findBtn(midGroupAfter, /Long/i).getAttribute('aria-pressed'), 'true');
+    assert.equal(findBtn(atkGroupAfter, /Short/i).getAttribute('aria-pressed'), 'true');
+  });
+
+  test('R718: Load into Editor in SetPieceImportAuditDrawer imports decoded FMF routine into a variant slot', async () => {
+    const { serializeSetPieceRoutineFmf } = await import('../utils/fmfSetPieceExporter');
+    const { buildDynamicSetPieceRoutines } = await import('../utils/fmSyncEngine');
+    const summary = buildDynamicSetPieceRoutines(SAMPLE_SQUAD);
+    const corner = summary.routines.find((r) => r.category === 'attacking_corners')!;
+    const exported = serializeSetPieceRoutineFmf(
+      {
+        ...corner,
+        name: 'Imported Ajax Corner',
+        frequencyWeight: 8,
+        swing: 1,
+        strategy: 2,
+      },
+      'AFC Ajax',
+    );
+
+    render(
+      <SetPiecesAndTraining
+        players={SAMPLE_SQUAD}
+        saveDate="17/12/2026"
+        upcomingFixtures={[]}
+        clubName="AFC Ajax"
+      />,
+    );
+
+    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+    const fmfFile = new File([exported.bytes.buffer as ArrayBuffer], exported.filename, {
+      type: 'application/octet-stream',
+    });
+    fireEvent.change(fileInput, { target: { files: [fmfFile] } });
+
+    const loadBtn = await screen.findByRole('button', { name: /Load into Editor/i });
+    fireEvent.click(loadBtn);
+
+    // Drawer closes and variant count increases from 2/3 -> 3/3 with imported settings loaded
+    assert.equal(screen.queryByRole('dialog', { name: /Imported Routine Audit/i }), null);
+    const cloneBtn = screen.getByRole('button', { name: /\+ Clone/i });
+    assert.match(cloneBtn.textContent ?? '', /3\/3/);
+    const moreOftenBtn = screen.getByRole('button', { name: /More Often/i });
+    assert.equal(moreOftenBtn.getAttribute('aria-pressed'), 'true');
   });
 });
