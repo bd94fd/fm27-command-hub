@@ -1,5 +1,6 @@
 import { PlayerRecord } from '../types/fm27';
 import { VERIFIED_FM27_PATCH_LABEL } from '../data/fm27GuidanceRegistry';
+import type { SemanticTone } from '../design/statusTokens';
 import {
   AgentContractDiscussionRecord,
   BoardObjectiveRecord,
@@ -47,6 +48,51 @@ import {
 } from './fm27RoleMatcher';
 import { parseFmDate } from './fmDate';
 import { normalizeCanonicalPositionCode, type CanonicalFmPositionCode } from './fmPositionParser';
+
+export interface PromiseAuditStatusDisplay {
+  label: string;
+  tone: SemanticTone;
+  textClassName: string;
+}
+
+const PROMISE_AUDIT_STATUS_MAP: Record<PlayerPromiseAudit['status'], PromiseAuditStatusDisplay> = {
+  met: {
+    label: 'Met',
+    tone: 'positive',
+    textClassName: 'text-emerald-400',
+  },
+  on_track: {
+    label: 'On Track',
+    tone: 'positive',
+    textClassName: 'text-emerald-400',
+  },
+  at_risk: {
+    label: 'At Risk',
+    tone: 'warning',
+    textClassName: 'text-amber-300 font-semibold',
+  },
+  breached: {
+    label: 'Breached',
+    tone: 'critical',
+    textClassName: 'text-rose-400 font-semibold',
+  },
+  preseason: {
+    label: 'Pre-season',
+    tone: 'info',
+    textClassName: 'text-sky-300',
+  },
+  unverified: {
+    label: 'Unverified',
+    tone: 'neutral',
+    textClassName: 'text-slate-400',
+  },
+};
+
+export function formatPromiseAuditStatus(
+  status: PlayerPromiseAudit['status'],
+): PromiseAuditStatusDisplay {
+  return PROMISE_AUDIT_STATUS_MAP[status];
+}
 
 const PROMISED_MINUTES_SHARE_MIN: Array<{
   pattern: RegExp;

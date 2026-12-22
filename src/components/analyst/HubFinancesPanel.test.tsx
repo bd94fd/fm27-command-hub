@@ -341,4 +341,37 @@ describe('R578 HubFinancesPanel gating, neutral nulls, and sandbox baselines', (
     const freshWageDeltaInput = screen.getByLabelText(/Weekly wage change/i) as HTMLInputElement;
     assert.equal(freshWageDeltaInput.value, '');
   });
+
+  test('R696: wires PartialSaveNotice CTA to onRequestFullSync when finances are partial or empty', () => {
+    let importCalls = 0;
+    const base = makeBaseFinancesData();
+    const sponsorshipOnlyData: ClubFinancesPanelData = {
+      ...base,
+      sponsorships: [
+        {
+          name: 'Main Kit Sponsor',
+          type: 'Kit',
+          annualValueLabel: '£250K',
+          start: '2026',
+          expires: '2028',
+          datesReordered: false,
+        },
+      ],
+    };
+    render(
+      <HubFinancesPanel
+        data={sponsorshipOnlyData}
+        players={makeComponentSquad()}
+        isFastSync
+        onRequestFullSync={() => {
+          importCalls += 1;
+        }}
+      />,
+    );
+
+    const buttons = screen.getAllByRole('button', { name: 'Run Full Sync' });
+    assert.ok(buttons.length >= 1);
+    fireEvent.click(buttons[0]);
+    assert.equal(importCalls, 1);
+  });
 });

@@ -693,7 +693,7 @@ export const PlayerProgressionSparkline: React.FC<PlayerProgressionSparklineProp
   if (points.length < 2) {
     return (
       <div className="surface-recessed border rounded-xl p-3 text-xs text-slate-400">
-        Save at least 2 `.fm` snapshots over time to unlock {playerName}&apos;s progression timeline
+        Save at least 2 .fm snapshots over time to unlock {playerName}&apos;s progression timeline
         (star rating &amp; attribute delta).
       </div>
     );

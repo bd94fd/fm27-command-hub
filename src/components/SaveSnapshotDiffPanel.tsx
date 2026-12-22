@@ -49,13 +49,17 @@ import {
 import {
   evaluateDismissedTargetRecheck,
   loadProgressionArchive,
+  type DismissedTargetRecheckItem,
   type DismissedTargetRecheckReport,
   type ProgressionSnapshot,
 } from '../utils/progressionDiff';
 import {
   AGENT_QUOTE_DISMISS_REASON_LABELS,
+  keepDismissedAgentQuoteHidden,
   readShortlistAgentQuotes,
-} from '../utils/shortlistAgentQuotesSchema';
+  restoreDismissedAgentQuote,
+  writeShortlistAgentQuotes,
+} from '../utils/shortlistAgentQuotes';
 import { parseFmDate } from '../utils/fmDate';
 import { isAbortError, useCancellableAiRequest } from '../hooks/useCancellableAiRequest';
 import { useInlineConfirm } from '../hooks/useInlineConfirm';
@@ -82,6 +86,8 @@ interface SaveSnapshotDiffPanelProps {
   onJourneyReportChange?: (report: DeepJourneyReport | null) => void;
   /** Optional 1-tap handoff to discuss the Save-to-Save Journey directly in Tactical Analyst Chat */
   onAskAnalyst?: (prompt: string) => void;
+  /** Optional navigation callback to open the Transfers Shortlist view */
+  onOpenShortlist?: () => void;
   /** Optional callback to trigger .fm save import from the zero-snapshot empty state */
   onRequestImport?: () => void;
   /** Optional callback to load the opt-in sample club directly from the empty state */
@@ -106,6 +112,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
   activeBuild = null,
   onJourneyReportChange,
   onAskAnalyst,
+  onOpenShortlist,
   onRequestImport,
   onTrySampleClub,
   isLoadingSampleClub = false,
@@ -258,6 +265,47 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
 
   const [reopenedTargetsReport, setReopenedTargetsReport] =
     useState<DismissedTargetRecheckReport | null>(null);
+  const [reopenedRefreshNonce, setReopenedRefreshNonce] = useState(0);
+
+  const handleRestoreReopenedTarget = useCallback(
+    (item: DismissedTargetRecheckItem) => {
+      const currentQuotes = readShortlistAgentQuotes(sessionStorage);
+      const { nextQuotes, action } = restoreDismissedAgentQuote(currentQuotes, item.uid);
+      if (action === 'noop') return;
+      writeShortlistAgentQuotes(nextQuotes, sessionStorage);
+      setReopenedTargetsReport((prev) => {
+        if (!prev) return null;
+        const remaining = prev.items.filter((entry) => entry.uid !== item.uid);
+        if (remaining.length === 0 && prev.signedIntoSquad.length === 0) return null;
+        return { ...prev, items: remaining };
+      });
+      setReopenedRefreshNonce((n) => n + 1);
+    },
+    [sessionStorage],
+  );
+
+  const handleKeepReopenedTargetHidden = useCallback(
+    (item: DismissedTargetRecheckItem) => {
+      const currentQuotes = readShortlistAgentQuotes(sessionStorage);
+      const { nextQuotes, updatedQuote } = keepDismissedAgentQuoteHidden(currentQuotes, {
+        uid: item.uid,
+        dismissReason: item.dismissReason,
+        latestSaveDate: item.latestSaveDate || toSnapshot?.inGameDate || null,
+        clubName: toSnapshot?.clubName ?? null,
+        wageBudgetWeekly: toSnapshot?.wageBudgetWeekly ?? null,
+      });
+      if (!updatedQuote) return;
+      writeShortlistAgentQuotes(nextQuotes, sessionStorage);
+      setReopenedTargetsReport((prev) => {
+        if (!prev) return null;
+        const remaining = prev.items.filter((entry) => entry.uid !== item.uid);
+        if (remaining.length === 0 && prev.signedIntoSquad.length === 0) return null;
+        return { ...prev, items: remaining };
+      });
+      setReopenedRefreshNonce((n) => n + 1);
+    },
+    [sessionStorage, toSnapshot],
+  );
 
   useEffect(() => {
     if (!fromSnapshot || !toSnapshot || fromSnapshot.cacheKey === toSnapshot.cacheKey) {
@@ -335,7 +383,15 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [fromSnapshot, toSnapshot, sessionStorage, sessionResetNonce, refreshToken, currencySymbol]);
+  }, [
+    fromSnapshot,
+    toSnapshot,
+    sessionStorage,
+    sessionResetNonce,
+    refreshToken,
+    currencySymbol,
+    reopenedRefreshNonce,
+  ]);
 
   useEffect(() => {
     onJourneyReportChange?.(journey);
@@ -1320,6 +1376,31 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                                   {trigger.label}
                                 </StatusBadge>
                               ))}
+                              <button
+                                type="button"
+                                aria-label={`Restore ${item.name}`}
+                                onClick={() => handleRestoreReopenedTarget(item)}
+                                className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center rounded-lg border border-emerald-500/45 bg-emerald-500/15 px-2 py-1 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                              >
+                                Restore
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={`Keep ${item.name} hidden`}
+                                onClick={() => handleKeepReopenedTargetHidden(item)}
+                                className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center rounded-lg border border-slate-700 bg-slate-900/70 px-2 py-1 text-xs font-semibold text-slate-200 hover:border-slate-500 hover:text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                              >
+                                Keep Hidden
+                              </button>
+                              {onOpenShortlist && (
+                                <button
+                                  type="button"
+                                  onClick={onOpenShortlist}
+                                  className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center rounded-lg border border-sky-500/40 bg-sky-500/10 px-2 py-1 text-xs font-semibold text-sky-200 hover:bg-sky-500/20 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                                >
+                                  Open Shortlist
+                                </button>
+                              )}
                             </div>
                           </div>
                         ))}

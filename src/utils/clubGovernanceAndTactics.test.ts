@@ -6,6 +6,7 @@ import { createSeedFm27BinaryDictionary } from './fm27BinaryDictionary.ts';
 import {
   buildClubGovernanceState,
   buildLastMatchTacticBlueprint,
+  formatPromiseAuditStatus,
 } from './clubGovernanceAndTactics.ts';
 
 function makePlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
@@ -771,4 +772,19 @@ test('R687: buildLastMatchTacticBlueprint normalizes standard position aliases t
   );
   assert.ok(customBp);
   assert.equal(Number.isFinite(customBp.tacticalEffectivenessScore), true);
+});
+
+test('R696: formatPromiseAuditStatus maps all 6 PlayerPromiseAudit statuses to Title Case labels and tones', () => {
+  assert.equal(formatPromiseAuditStatus('met').label, 'Met');
+  assert.equal(formatPromiseAuditStatus('met').tone, 'positive');
+  assert.equal(formatPromiseAuditStatus('on_track').label, 'On Track');
+  assert.equal(formatPromiseAuditStatus('on_track').tone, 'positive');
+  assert.equal(formatPromiseAuditStatus('at_risk').label, 'At Risk');
+  assert.equal(formatPromiseAuditStatus('at_risk').tone, 'warning');
+  assert.equal(formatPromiseAuditStatus('breached').label, 'Breached');
+  assert.equal(formatPromiseAuditStatus('breached').tone, 'critical');
+  assert.equal(formatPromiseAuditStatus('preseason').label, 'Pre-season');
+  assert.equal(formatPromiseAuditStatus('preseason').tone, 'info');
+  assert.equal(formatPromiseAuditStatus('unverified').label, 'Unverified');
+  assert.equal(formatPromiseAuditStatus('unverified').tone, 'neutral');
 });

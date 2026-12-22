@@ -934,6 +934,8 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
                 onTrySampleClub={onTrySampleClub}
                 isLoadingSampleClub={isLoadingSampleClub}
                 isColdStartHydrated={isColdStartHydrated}
+                onSelectPlayer={onSelectPlayer}
+                onJumpToPitch={() => handleSubTabChange('pitch')}
               />
             </LazyBoundary>
           )}

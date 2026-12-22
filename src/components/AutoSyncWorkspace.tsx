@@ -252,6 +252,10 @@ interface AutoSyncWorkspaceProps {
   staff?: StaffRecord[];
   recruitmentCases?: RecruitmentCase[];
   trackedTargets?: RecruitmentTarget[];
+  shortlistOverlayTargets?: RecruitmentTarget[];
+  onToggleTrackTarget?: (target: RecruitmentTarget) => boolean | void;
+  onOpenShortlistTarget?: (target: RecruitmentTarget) => void;
+  onSelectPlayer?: (player: PlayerRecord) => void;
   latestJourneyReport?: DeepJourneyReport | null;
   hasUnreadJourneyDiff?: boolean;
   onJourneyReportChange?: (report: DeepJourneyReport | null) => void;
@@ -264,6 +268,8 @@ interface AutoSyncWorkspaceProps {
   onNavigate?: (tab: 'sync' | 'squad' | 'tactics' | 'recruitment' | 'matches' | 'staff') => void;
   /** Opens the Relegated Club Raids destination inside the Transfers workspace. */
   onOpenRelegatedRaids?: () => void;
+  /** Opens the Shortlist destination inside the Transfers workspace. */
+  onOpenShortlist?: () => void;
   currentSaveDate: string;
   clubName?: string;
   managerName?: string;
@@ -404,6 +410,10 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
   staff = [],
   recruitmentCases = [],
   trackedTargets = [],
+  shortlistOverlayTargets = [],
+  onToggleTrackTarget,
+  onOpenShortlistTarget,
+  onSelectPlayer,
   latestJourneyReport = null,
   hasUnreadJourneyDiff = false,
   onJourneyReportChange,
@@ -413,6 +423,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
   onPanelChange,
   onNavigate,
   onOpenRelegatedRaids,
+  onOpenShortlist,
   currentSaveDate: saveDateProp,
   clubName,
   managerName,
@@ -2928,6 +2939,10 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                 onRequestImport={() => handleHubEmptyStateImportClick('league_empty_state')}
                 onTrySampleClub={hasLoadedSave ? undefined : onTrySampleClub}
                 isLoadingSampleClub={isLoadingSampleClub}
+                trackedTargets={trackedTargets}
+                shortlistOverlayTargets={shortlistOverlayTargets}
+                onToggleTrackTarget={onToggleTrackTarget}
+                onOpenShortlistTarget={onOpenShortlistTarget}
               />
             </LazyBoundary>
           </div>
@@ -2955,6 +2970,15 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                     void handleSendToAnalyst(undefined, prompt, 'other');
                   }}
                   onOpenCalibrationLab={onOpenCalibrationLab}
+                  onRequestFullSync={onRequestFullSync}
+                  onSelectPlayer={
+                    onSelectPlayer
+                      ? (playerId) => {
+                          const found = players.find((p) => p.id === playerId);
+                          if (found) onSelectPlayer(found);
+                        }
+                      : undefined
+                  }
                 />
               </LazyBoundary>
             )}
@@ -3203,6 +3227,9 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                     promptSource: 'journey_handoff',
                   });
                 }}
+                onOpenShortlist={
+                  onOpenShortlist ?? (onNavigate ? () => onNavigate('recruitment') : undefined)
+                }
                 onRequestImport={() => handleHubEmptyStateImportClick('journey_empty_state')}
                 onTrySampleClub={onTrySampleClub}
                 isLoadingSampleClub={isLoadingSampleClub}

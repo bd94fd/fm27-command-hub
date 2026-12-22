@@ -318,6 +318,22 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
   );
 
   const trackedTargets = controlledTrackedTargets ?? localTrackedTargets;
+  const trackedTargetUids = useMemo(
+    () => new Set(trackedTargets.map((target) => target.uid)),
+    [trackedTargets],
+  );
+  const raidsOverlayTargets = useMemo<RecruitmentTarget[]>(() => {
+    const seen = new Set<number>();
+    const combined: RecruitmentTarget[] = [];
+    for (const list of [trackedTargets, scoutedTargets ?? []]) {
+      for (const target of list) {
+        if (seen.has(target.uid)) continue;
+        seen.add(target.uid);
+        combined.push(target);
+      }
+    }
+    return combined;
+  }, [trackedTargets, scoutedTargets]);
 
   const handleToggleTrack = (target: RecruitmentTarget) => {
     if (onToggleTrackTarget) {
@@ -1117,6 +1133,12 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
                           fromDate={relegatedRaidsState.fromDate}
                           toDate={relegatedRaidsState.toDate}
                           currencySymbol={currencySymbol}
+                          trackedTargetUids={trackedTargetUids}
+                          shortlistOverlayTargets={raidsOverlayTargets}
+                          onToggleTrackTarget={handleToggleTrack}
+                          onOpenShortlistTarget={
+                            onOpenShortlistTarget ? handleOpenTargetCard : undefined
+                          }
                           onAskAnalystClub={
                             onAskAnalyst ? handleAskAnalystRelegatedClub : undefined
                           }

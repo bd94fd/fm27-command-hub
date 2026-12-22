@@ -16,12 +16,14 @@ import {
   formatBoardRequestsSummary,
   formatCaptaincySummary,
   formatPendingContractRenewalsSummary,
+  formatPromiseAuditStatus,
 } from '../utils/clubGovernanceAndTactics';
 import { formatContractExpiry } from '../utils/displayValue';
 import { MISSING_VALUE, formatWeeklyWage } from '../utils/formatting';
 import { useCurrency } from '../context/CurrencyContext';
 import { PLAYER_COPY } from '../utils/playerCopyCatalog';
 import { InlineMetricStrip } from './shell/InlineMetricStrip';
+import { PartialSaveNotice } from './ui/PartialSaveNotice';
 import { SectionHeading } from './ui/SectionHeading';
 
 interface ClubGovernanceBannerProps {
@@ -30,6 +32,8 @@ interface ClubGovernanceBannerProps {
   developerDiagnosticsEnabled?: boolean;
   onOpenCalibrationLab?: (tab?: 'roles' | 'instructions' | 'diff' | 'governance') => void;
   onAskAnalyst?: (prompt: string) => void;
+  onRequestFullSync?: () => void;
+  onSelectPlayer?: (playerId: string) => void;
 }
 
 export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
@@ -37,6 +41,8 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
   extractionManifest = null,
   developerDiagnosticsEnabled = false,
   onAskAnalyst,
+  onRequestFullSync,
+  onSelectPlayer,
 }) => {
   const { currencySymbol } = useCurrency();
   const [showPromises, setShowPromises] = useState(false);
@@ -225,7 +231,7 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
               </>
             ),
             sublabel: isFastSyncUnverified
-              ? 'Season minutes skipped by Fast Sync — run Full Sync to verify promises'
+              ? 'Season minutes skipped by Fast Sync'
               : atRiskAudits.length > 0
                 ? `Flagged: ${atRiskAudits
                     .slice(0, 2)
@@ -237,6 +243,17 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
           },
         ]}
       />
+
+      {isFastSyncUnverified && (
+        <PartialSaveNotice
+          title="Fast Sync skipped season minutes"
+          description="Playing-time promise audits require full season minutes from your .fm save. Run Full Sync to verify every squad promise."
+          actionLabel="Run Full Sync"
+          onAction={onRequestFullSync}
+          tone="amber"
+          testId="governance-fast-sync-notice"
+        />
+      )}
 
       {/* Board Objectives + Club Promises + Board Requests + Contract Talks + Captaincy row (only rendered when extracted from save) */}
       {(boardObjectives.length > 0 ||
@@ -376,39 +393,38 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
           id={promisesPanelId}
           className="rounded-lg border surface-recessed divide-y divide-slate-800/70 max-h-56 overflow-y-auto text-xs"
         >
-          {playerPromiseAudits.map((a) => (
-            <div
-              key={a.playerId}
-              className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
-            >
-              <div className="min-w-0">
-                <span className="font-semibold text-white">{a.playerName}</span>
-                <span className="ml-2 text-slate-400">Promised: {a.promisedPlayingTime}</span>
+          {playerPromiseAudits.map((a) => {
+            const statusDisplay = formatPromiseAuditStatus(a.status);
+            return (
+              <div
+                key={a.playerId}
+                className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
+              >
+                <div className="min-w-0 flex flex-wrap items-center gap-2">
+                  {onSelectPlayer ? (
+                    <button
+                      type="button"
+                      onClick={() => onSelectPlayer(a.playerId)}
+                      className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center text-left font-semibold text-white hover:text-emerald-300 hover:underline transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md"
+                    >
+                      {a.playerName}
+                    </button>
+                  ) : (
+                    <span className="font-semibold text-white">{a.playerName}</span>
+                  )}
+                  <span className="text-slate-400">Promised: {a.promisedPlayingTime}</span>
+                </div>
+                <div className="flex items-center gap-3 font-mono type-meta tabular-nums">
+                  <span className="text-slate-300">
+                    {a.status === 'unverified'
+                      ? 'Full Sync required'
+                      : `${a.minutesPlayed}m (${a.actualMinutesSharePct}% share)`}
+                  </span>
+                  <span className={statusDisplay.textClassName}>{statusDisplay.label}</span>
+                </div>
               </div>
-              <div className="flex items-center gap-3 font-mono type-meta tabular-nums">
-                <span className="text-slate-300">
-                  {a.status === 'unverified'
-                    ? 'Full Sync required'
-                    : `${a.minutesPlayed}m (${a.actualMinutesSharePct}% share)`}
-                </span>
-                <span
-                  className={
-                    a.status === 'breached'
-                      ? 'text-rose-400 font-semibold'
-                      : a.status === 'at_risk'
-                        ? 'text-amber-300 font-semibold'
-                        : a.status === 'unverified'
-                          ? 'text-slate-400'
-                          : a.status === 'preseason'
-                            ? 'text-sky-300'
-                            : 'text-emerald-400'
-                  }
-                >
-                  {a.status.replace('_', ' ')}
-                </span>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 

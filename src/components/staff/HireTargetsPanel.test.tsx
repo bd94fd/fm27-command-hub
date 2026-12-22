@@ -160,10 +160,23 @@ describe('HireTargetsPanel and StaffDirectory deep-links', () => {
     assert.equal(requested, true);
     fastView.unmount();
 
+    let emptyImportCalls = 0;
     const emptyView = render(
-      <HireTargetsPanel candidates={[]} isFastSync={false} onSelectStaff={() => {}} />,
+      <HireTargetsPanel
+        candidates={[]}
+        isFastSync={false}
+        onSelectStaff={() => {}}
+        onRequestImport={() => {
+          emptyImportCalls += 1;
+        }}
+      />,
     );
     assert.ok(emptyView.getByText('No Staff Market Candidates Cached'));
+    assert.equal(emptyView.queryByText(/`\.fm`/), null);
+    await act(async () => {
+      fireEvent.click(emptyView.getByRole('button', { name: 'Run Full Sync' }));
+    });
+    assert.equal(emptyImportCalls, 1);
   });
 
   test('clicking a Missing Role in StaffActionPlanPanel switches StaffDirectory to Hire Targets with filter applied', async () => {

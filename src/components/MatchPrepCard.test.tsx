@@ -1172,4 +1172,55 @@ describe('R448 MatchPrepCard fixture run-in & opponent scouting', () => {
     assert.match(standingContainer.className, /\btabular-nums\b/);
     assert.match(opponentStandingTile.className, /\bsurface-recessed\b/);
   });
+
+  test('R696: makes Active XI warning rows clickable for player inspection and pitch navigation', () => {
+    const base = makeComponentHydratedSave();
+    const tiredPlayer = makeComponentPlayer({
+      id: 'p-tired',
+      name: 'Liam Exhausted',
+      status: 'Injured',
+      condition: 62,
+    });
+    const activeXi: SolvedSlot[] = [
+      {
+        slotId: 'slot-st',
+        label: 'ST',
+        positionGroup: 'ST',
+        flank: 'C',
+        x: 50,
+        y: 12,
+        ipRole: 'Centre Forward',
+        oopRole: 'Centre Forward',
+        player: tiredPlayer,
+        combinedFitPct: 86,
+        ipFitPct: 86,
+        oopFitPct: 85,
+        isNaturalPosition: true,
+        warnings: [],
+      },
+    ];
+    const selectedIds: string[] = [];
+    let pitchJumps = 0;
+
+    render(
+      <MatchPrepCard
+        players={[tiredPlayer, ...base.updatedSquad]}
+        hydratedFmSave={base}
+        clubName="Brighton"
+        activeSlots={activeXi}
+        onSelectPlayer={(player) => selectedIds.push(player.id)}
+        onJumpToPitch={() => {
+          pitchJumps += 1;
+        }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /^Liam Exhausted/i }));
+    assert.deepEqual(selectedIds, ['p-tired']);
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Jump to pitch lineup for Liam Exhausted' }),
+    );
+    assert.equal(pitchJumps, 1);
+  });
 });

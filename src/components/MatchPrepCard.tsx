@@ -43,6 +43,8 @@ export interface MatchPrepCardProps {
   onTrySampleClub?: () => void;
   isLoadingSampleClub?: boolean;
   isColdStartHydrated?: boolean;
+  onSelectPlayer?: (player: PlayerRecord) => void;
+  onJumpToPitch?: () => void;
 }
 
 interface SetPieceTakers {
@@ -84,6 +86,8 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
   onTrySampleClub,
   isLoadingSampleClub = false,
   isColdStartHydrated = true,
+  onSelectPlayer,
+  onJumpToPitch,
 }) => {
   const decoded = hydratedFmSave?.decodedPayload ?? null;
   const hasLiveSave = Boolean(decoded) || players.length > 0;
@@ -158,6 +162,8 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
   // Active XI injury / ban / sharpness & durability warnings
   const xiWarnings = useMemo(() => {
     const items: Array<{
+      playerId: string;
+      playerRecord: PlayerRecord;
       player: string;
       badge: string;
       detail: string;
@@ -166,6 +172,8 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
     for (const p of activeXiPlayers) {
       if (p.status === 'Injured') {
         items.push({
+          playerId: p.id,
+          playerRecord: p,
           player: p.name,
           badge: 'INJURED',
           detail: 'Flagged injured in save',
@@ -175,6 +183,8 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
       const ban = getPlayerSuspension(p, suspensionLookup);
       if (ban) {
         items.push({
+          playerId: p.id,
+          playerRecord: p,
           player: p.name,
           badge: `BANNED (${ban.matchesRemaining}m)`,
           detail: `${ban.competitionName} · ${ban.reason}`,
@@ -183,6 +193,8 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
       }
       if (typeof p.sharpness === 'number' && p.sharpness < 65) {
         items.push({
+          playerId: p.id,
+          playerRecord: p,
           player: p.name,
           badge: `SHARP ${p.sharpness}%`,
           detail: 'Low match sharpness — build rhythm via bench cameo or reserves',
@@ -194,6 +206,8 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
         (p.attributes.stamina || 10) <= 11
       ) {
         items.push({
+          playerId: p.id,
+          playerRecord: p,
           player: p.name,
           badge: `LOAD RISK`,
           detail: `Injury-Prone · Stamina ${p.attributes.stamina} — plan 62' sub`,
@@ -803,15 +817,38 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
             <ul className="space-y-1.5 text-xs">
               {xiWarnings.map((w, idx) => (
                 <li
-                  key={`${w.player}-${idx}`}
-                  className={`p-2 rounded-md border ${
+                  key={`${w.playerId}-${w.badge}-${idx}`}
+                  className={`p-2 rounded-md border flex flex-wrap items-center justify-between gap-2 ${
                     w.severity === 'error'
                       ? 'bg-rose-500/10 border-rose-500/40 text-rose-800 dark:text-rose-200'
                       : 'bg-amber-500/10 border-amber-500/40 text-amber-900 dark:text-amber-200'
                   }`}
                 >
-                  <strong>{w.player}</strong>{' '}
-                  <span className="font-mono font-bold">[{w.badge}]</span> — {w.detail}
+                  {onSelectPlayer ? (
+                    <button
+                      type="button"
+                      onClick={() => onSelectPlayer(w.playerRecord)}
+                      className="min-h-[44px] desktop-shell:min-h-[36px] flex-1 min-w-0 text-left hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md"
+                    >
+                      <strong>{w.player}</strong>{' '}
+                      <span className="font-mono font-bold">[{w.badge}]</span> — {w.detail}
+                    </button>
+                  ) : (
+                    <div className="flex-1 min-w-0">
+                      <strong>{w.player}</strong>{' '}
+                      <span className="font-mono font-bold">[{w.badge}]</span> — {w.detail}
+                    </div>
+                  )}
+                  {onJumpToPitch && (
+                    <button
+                      type="button"
+                      onClick={onJumpToPitch}
+                      aria-label={`Jump to pitch lineup for ${w.player}`}
+                      className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center rounded-lg border border-current/30 bg-white/40 dark:bg-slate-900/50 px-2 py-1 text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                    >
+                      Pitch
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>

@@ -20,9 +20,6 @@
     "src/components/PlayerModalMobileStrip.tsx": {
       "branches": 43
     },
-    "src/components/RelegatedClubRaidsTab.tsx": {
-      "branches": 47
-    },
     "src/components/StatusPillOverflow.tsx": {
       "functions": 55
     },

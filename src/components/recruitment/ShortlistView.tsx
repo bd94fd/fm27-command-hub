@@ -299,6 +299,8 @@ import {
   computeAdaptiveWageCeiling,
   findDismissedTargetsInSquad,
   formatAgentQuoteBadge,
+  keepDismissedAgentQuoteHidden,
+  restoreDismissedAgentQuote,
   type AgentQuoteDismissReason,
   type ShortlistAgentQuote,
   type ShortlistAgentQuoteMap,
@@ -1495,24 +1497,12 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
 
   const handleRestoreDismissedTargetByUid = useCallback(
     (uid: number, name: string) => {
-      const existing = agentQuotes[String(uid)] ?? null;
-      if (!existing) return;
-      const hasQuoteData =
-        (existing.quotedWagePw !== null && existing.quotedWagePw > 0) ||
-        (existing.quotedFee !== null && existing.quotedFee > 0) ||
-        Boolean(existing.notes);
-      if (!hasQuoteData && onClearAgentQuote) {
+      const result = restoreDismissedAgentQuote(agentQuotes, uid);
+      if (result.action === 'noop') return;
+      if (result.action === 'removed' && onClearAgentQuote) {
         onClearAgentQuote(uid);
-      } else if (onSaveAgentQuote) {
-        onSaveAgentQuote({
-          targetUid: existing.targetUid,
-          interest: existing.interest === 'not_interested' ? 'unsure' : existing.interest,
-          dealType: existing.dealType,
-          quotedWagePw: existing.quotedWagePw,
-          quotedFee: existing.quotedFee,
-          notes: existing.notes,
-          updatedAt: new Date().toISOString().slice(0, 10),
-        });
+      } else if (result.action === 'updated' && result.updatedQuote && onSaveAgentQuote) {
+        onSaveAgentQuote(result.updatedQuote);
       }
       setDismissMenuTargetUid(null);
       feedback.success(`Restored ${name} to active shortlist`);
@@ -1529,19 +1519,16 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
 
   const handleKeepDismissedHidden = (item: DismissedTargetRecheckItem) => {
     if (!onSaveAgentQuote) return;
-    const existing = agentQuotes[String(item.uid)] ?? null;
-    if (!existing) return;
-    const today = new Date().toISOString().slice(0, 10);
-    const nextBaselineDate = item.latestSaveDate || activeSaveDate || existing.dismissedSaveDate;
-    onSaveAgentQuote({
-      ...existing,
-      updatedAt: today,
-      dismissReason: existing.dismissReason ?? item.dismissReason,
-      dismissedAt: existing.dismissedAt || today,
-      dismissedSaveDate: nextBaselineDate,
-      dismissedClubName: clubName?.trim() || existing.dismissedClubName,
-      dismissedWageBudgetWeekly: wageBudgetWeekly ?? existing.dismissedWageBudgetWeekly ?? null,
+    const { updatedQuote } = keepDismissedAgentQuoteHidden(agentQuotes, {
+      uid: item.uid,
+      dismissReason: item.dismissReason,
+      latestSaveDate: item.latestSaveDate,
+      activeSaveDate,
+      clubName,
+      wageBudgetWeekly,
     });
+    if (!updatedQuote) return;
+    onSaveAgentQuote(updatedQuote);
     feedback.info(`Kept ${item.name} hidden until a newer save changes`);
   };
 
