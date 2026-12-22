@@ -146,6 +146,7 @@ interface AppHeaderProps {
   matchCount: number;
   staffCount: number;
   hasData: boolean;
+  hasLocalData?: boolean;
   isDemoMode?: boolean;
   isOnline?: boolean;
   isRestoredFromMemory?: boolean;
@@ -204,6 +205,7 @@ export function AppHeader({
   matchCount,
   staffCount,
   hasData,
+  hasLocalData = false,
   isDemoMode = false,
   isOnline,
   isRestoredFromMemory,
@@ -263,6 +265,7 @@ export function AppHeader({
 
   const browserPrivacyOptOut = hasPrivacyOptOutSignal();
   const hasSavedCampaign = hasData && !isDemoMode;
+  const canClearSavedData = !isDemoMode && (hasData || hasLocalData);
   const restoreLabel = isImportingBackup
     ? 'Restoring campaign backup…'
     : 'Restore previous campaign from a backup file';
@@ -543,7 +546,9 @@ export function AppHeader({
                 title={
                   hasSavedCampaign
                     ? 'More actions: Share, Backup, Restore, Clear Saved Data'
-                    : 'More actions: Share, Restore'
+                    : canClearSavedData
+                      ? 'More actions: Share, Restore, Clear Saved Data'
+                      : 'More actions: Share, Restore'
                 }
                 aria-haspopup="menu"
                 aria-expanded={overflowOpen}
@@ -681,7 +686,7 @@ export function AppHeader({
                     />
                   )}
 
-                  {hasSavedCampaign && (
+                  {canClearSavedData && (
                     <>
                       <div
                         role="separator"
@@ -832,6 +837,12 @@ export function AppHeader({
                       onToggleUsageSignals={onToggleUsageSignals}
                       developerDiagnosticsEnabled={developerDiagnosticsEnabled}
                       onToggleDeveloperDiagnostics={onToggleDeveloperDiagnostics}
+                      isClearingMemory={isClearingMemory}
+                      onResetMemory={() => {
+                        privacyTriggerRef.current?.focus();
+                        setPrivacyOpen(false);
+                        onResetMemory();
+                      }}
                     />
                   </Suspense>
                 </div>

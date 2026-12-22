@@ -12,9 +12,12 @@ import {
   screen,
   type ComponentTestHarness,
 } from '../test/domTestHarness';
-import { makeComponentSquad } from '../test/componentFixtures';
+import { makeComponentPlayer, makeComponentSquad } from '../test/componentFixtures';
 import { computeCompetitiveSummary } from '../utils/competitiveSummary';
 import type { HydratedSaveState } from '../utils/fmSaveHydrator';
+import { analyzePlayerCard } from '../utils/playerCardAnalysis';
+import type { ClubGovernanceState } from '../types/fmSave';
+import { OverviewTab } from './player-detail/OverviewTab';
 import { ClubBaselineStrip } from './shell/ClubBaselineStrip';
 import { MobileClubHome } from './shell/MobileClubHome';
 import { HubFinancesPanel } from './analyst/HubFinancesPanel';
@@ -29,7 +32,10 @@ import { resolveComposerSyncStatus } from './AutoSyncWorkspace';
 import { CompareTrayProvider } from '../context/CompareTrayContext';
 import type { ShortlistAuditSummary } from '../utils/shortlistAdviceEngine';
 import { buildClubGovernanceState } from '../utils/clubGovernanceAndTactics';
-import { evaluateSquadPlayerCard } from '../utils/cardIntelligenceEngine';
+import {
+  evaluateSquadPlayerCard,
+  type CardIntelligenceSummary,
+} from '../utils/cardIntelligenceEngine';
 import { buildLiveTacticalAnalystContext } from '../utils/tacticalAnalystContext';
 import { buildOfflineTacticalBriefing } from '../utils/offlineBriefingEngine';
 import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
@@ -696,8 +702,11 @@ describe('R578 Full Sync recovery flow and partial-mode status', () => {
     assert.equal(gov.seasonStatsAvailable, false);
     assert.equal(gov.playerPromiseAudits[0]?.status, 'unverified');
 
-    const intel = evaluateSquadPlayerCard(squad[0], squad, { governance: gov });
+    const intel = evaluateSquadPlayerCard(squad[0], squad, { governance: gov, isFastSync: true });
     assert.equal(intel.promiseTag, null);
+    assert.equal(intel.promiseAlignment?.status, 'unverified');
+    assert.equal(intel.promiseAlignment?.tone, 'neutral');
+    assert.doesNotMatch(intel.promiseAlignment?.label ?? '', /currently aligned with minutes/i);
     assert.doesNotMatch(intel.primaryRisk, /High morale\/promise risk/i);
 
     const hydrated = {
@@ -745,5 +754,154 @@ describe('R578 Full Sync recovery flow and partial-mode status', () => {
     });
     assert.match(briefing.analysisMarkdown, /Season minutes were skipped by Fast Sync/i);
     assert.doesNotMatch(briefing.analysisMarkdown, /Priority Promise Risks/i);
+  });
+
+  test('R694: OverviewTab renders explicit promise alignment status with semantic tones across Fast Sync, pre-season, healthy, at-risk, breached, and fallback states', () => {
+    const player = makeComponentPlayer({ id: 'p-1', uid: 101, name: 'Sam Peeters' });
+    const analysis = analyzePlayerCard(player, [player], null, undefined, '14/03/2027');
+    const makeGov = (
+      status: ClubGovernanceState['playerPromiseAudits'][number]['status'],
+      note: string,
+      seasonStatsAvailable = true,
+    ): ClubGovernanceState =>
+      ({
+        seasonStatsAvailable,
+        playerPromiseAudits: [
+          {
+            playerId: 'p-1',
+            playerUid: 101,
+            playerName: 'Sam Peeters',
+            position: 'MC',
+            promisedPlayingTime: 'Star Player',
+            expectedMinMinutesSharePct: 60,
+            actualMinutesSharePct: status === 'breached' ? 15 : 65,
+            minutesPlayed: status === 'unverified' || status === 'preseason' ? 0 : 1200,
+            status,
+            note,
+          },
+        ],
+      }) as unknown as ClubGovernanceState;
+
+    const fastSyncIntel = evaluateSquadPlayerCard(player, [player], {
+      governance: makeGov(
+        'unverified',
+        'Fast Sync skips season minutes — run Full Sync to audit playing-time promises.',
+        false,
+      ),
+      isFastSync: true,
+    });
+    const { rerender } = render(
+      <OverviewTab
+        player={player}
+        analysis={analysis}
+        cardIntel={fastSyncIntel}
+        shortlistUpgrades={[]}
+        isFastSync={true}
+        onClose={() => {}}
+      />,
+    );
+    const fastSyncLine = screen.getByText(/Fast Sync skips season minutes/i);
+    assert.match(fastSyncLine.className, /text-slate-400/);
+    assert.doesNotMatch(fastSyncLine.className, /text-amber-300/);
+    assert.equal(screen.queryByText(/Playing-time promise currently aligned with minutes/i), null);
+
+    const preseasonIntel = evaluateSquadPlayerCard(player, [player], {
+      governance: makeGov(
+        'preseason',
+        'Pre-season. Tracked promise awaits competitive matches',
+        true,
+      ),
+    });
+    rerender(
+      <OverviewTab
+        player={player}
+        analysis={analysis}
+        cardIntel={preseasonIntel}
+        shortlistUpgrades={[]}
+        onClose={() => {}}
+      />,
+    );
+    const preseasonLine = screen.getByText(/Pre-season\. Tracked promise awaits/i);
+    assert.match(preseasonLine.className, /text-sky-300/);
+    assert.equal(screen.queryByText(/Playing-time promise currently aligned with minutes/i), null);
+
+    const onTrackIntel = evaluateSquadPlayerCard(player, [player], {
+      governance: makeGov('on_track', 'Playing-time promise currently aligned with minutes', true),
+    });
+    rerender(
+      <OverviewTab
+        player={player}
+        analysis={analysis}
+        cardIntel={onTrackIntel}
+        shortlistUpgrades={[]}
+        onClose={() => {}}
+      />,
+    );
+    const onTrackLine = screen.getByText(/Playing-time promise currently aligned with minutes/i);
+    assert.match(onTrackLine.className, /text-emerald-300/);
+    assert.doesNotMatch(onTrackLine.className, /text-amber-300/);
+
+    const atRiskIntel = evaluateSquadPlayerCard(player, [player], {
+      governance: makeGov('at_risk', 'Minutes lagging', true),
+    });
+    rerender(
+      <OverviewTab
+        player={player}
+        analysis={analysis}
+        cardIntel={atRiskIntel}
+        shortlistUpgrades={[]}
+        onClose={() => {}}
+      />,
+    );
+    assert.match(screen.getByText('Monitor: Star Player').className, /text-amber-300/);
+
+    const breachedIntel = evaluateSquadPlayerCard(player, [player], {
+      governance: makeGov('breached', 'Promise breached', true),
+    });
+    rerender(
+      <OverviewTab
+        player={player}
+        analysis={analysis}
+        cardIntel={breachedIntel}
+        shortlistUpgrades={[]}
+        onClose={() => {}}
+      />,
+    );
+    assert.match(screen.getByText('Promise Risk: Star Player').className, /text-rose-300/);
+
+    const legacyIntel: CardIntelligenceSummary = {
+      ...onTrackIntel,
+      promiseTag: null,
+      promiseAlignment: undefined,
+    };
+    rerender(
+      <OverviewTab
+        player={player}
+        analysis={analysis}
+        cardIntel={legacyIntel}
+        shortlistUpgrades={[]}
+        isFastSync={true}
+        onClose={() => {}}
+      />,
+    );
+    assert.match(
+      screen.getByText(/Season minutes skipped by Fast Sync/i).className,
+      /text-slate-400/,
+    );
+
+    rerender(
+      <OverviewTab
+        player={player}
+        analysis={analysis}
+        cardIntel={legacyIntel}
+        shortlistUpgrades={[]}
+        isFastSync={false}
+        onClose={() => {}}
+      />,
+    );
+    assert.match(
+      screen.getByText(/No active playing-time promise tracked/i).className,
+      /text-slate-400/,
+    );
   });
 });

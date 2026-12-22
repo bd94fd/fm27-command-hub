@@ -523,3 +523,44 @@ test('R389: resolveSaveImportErrorCopy maps HTTP 401 and unauthorized errors to 
   assert.equal(byCode.code, 'server_unauthorized');
   assert.equal(byCode.message, SAVE_IMPORT_ERROR_COPY.server_unauthorized);
 });
+
+test('R694: FmUploadProgressCard stall tips are device-aware and contain zero prohibited engineering jargon', () => {
+  const desktopStallHtml = renderToStaticMarkup(
+    React.createElement(FmUploadProgressCard, {
+      stage: {
+        stage: 'parse',
+        label: 'Uploading save to server',
+        stallTipVisible: true,
+        transport: 'server_upload',
+      },
+      elapsedSec: 9,
+      clubCoreReady: false,
+      wakeLockActive: false,
+      isMobileDevice: false,
+      onCancel: () => {},
+    }),
+  );
+  assert.match(desktopStallHtml, /Slow file read tip:/);
+  assert.match(desktopStallHtml, /local folder on this device/);
+  assert.doesNotMatch(desktopStallHtml, /Google Drive tip:/);
+  assert.deepEqual(findProhibitedPlayerCopyTerms(desktopStallHtml), []);
+
+  const mobileStallHtml = renderToStaticMarkup(
+    React.createElement(FmUploadProgressCard, {
+      stage: {
+        stage: 'parse',
+        label: 'Uploading save to server',
+        stallTipVisible: true,
+        transport: 'server_upload',
+      },
+      elapsedSec: 9,
+      clubCoreReady: false,
+      wakeLockActive: false,
+      isMobileDevice: true,
+      onCancel: () => {},
+    }),
+  );
+  assert.match(mobileStallHtml, /Google Drive tip:/);
+  assert.doesNotMatch(mobileStallHtml, /Slow file read tip:/);
+  assert.deepEqual(findProhibitedPlayerCopyTerms(mobileStallHtml), []);
+});

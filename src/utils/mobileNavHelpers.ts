@@ -127,7 +127,7 @@ export function buildLocalCacheStatusSummary(
 
   const subline = hasLoadedSave
     ? `${playersCount} players · ${matchesCount} matches · ${staffCount} staff stored locally`
-    : 'No club loaded yet — upload a .fm save or restore a backup to save data on this phone.';
+    : 'No club loaded yet — upload a .fm save or restore a backup to save data on this device.';
 
   const savesLabel =
     cacheStats.cachedSavesCount === 1
@@ -161,11 +161,11 @@ export function buildLocalCacheStatusSummary(
 
   const offlineNote = isOnline
     ? hasLoadedSave
-      ? 'Ready for offline use — your squad, tactics, and journey snapshots stay saved on this phone.'
+      ? 'Ready for offline use — your squad, tactics, and journey snapshots stay saved on this device.'
       : 'App shell is cached for offline use. Once you sync a .fm save, it stays available offline.'
     : hasLoadedSave
-      ? 'You are offline — reading your locally cached save data directly from this phone.'
-      : 'You are offline — cached screens still open, and you can decode a local .fm save on your phone.';
+      ? 'You are offline — reading your locally cached save data directly from this device.'
+      : 'You are offline — cached screens still open, and you can decode a local .fm save on this device.';
 
   return {
     headline,

@@ -1515,6 +1515,32 @@ export function CommandHubApp({
   };
 
   const visibleRecoveryPreview = isBackgroundSyncActive ? null : recoveryPreview;
+  const hasHeaderData = players.length > 0 || recruitmentCases.length > 0;
+  const [hasLocalData, setHasLocalData] = useState(false);
+
+  useEffect(() => {
+    if (isDemoMode) {
+      setHasLocalData(false);
+      return;
+    }
+    let cancelled = false;
+    void import('./utils/mobileNavHelpers')
+      .then(({ readLocalCacheDiagnostics }) => readLocalCacheDiagnostics({ isDemoMode }))
+      .then((diag) => {
+        if (cancelled) return;
+        setHasLocalData(
+          diag.cacheStats.cachedSavesCount > 0 || diag.cacheStats.snapshotPointsCount > 0,
+        );
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setHasLocalData(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isDemoMode, hasHeaderData, snapshotResetNonce, saveLibrary.entries.length]);
 
   return (
     <CurrencyProvider currencySymbol={currencySymbol}>
@@ -1540,6 +1566,7 @@ export function CommandHubApp({
                 matchCount={matches.length}
                 staffCount={staff.length}
                 hasData={players.length > 0 || recruitmentCases.length > 0}
+                hasLocalData={hasLocalData}
                 isDemoMode={isDemoMode}
                 isMenuOpen={showMoreSheet}
                 isSaveLibraryOpen={showSaveLibrary}

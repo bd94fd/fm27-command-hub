@@ -190,16 +190,27 @@ const FmUploadProgressCardInner: React.FC<FmUploadProgressCardProps> = ({
         )}
       </div>
 
-      {/* Google Drive Android Stall Tip */}
+      {/* Device-aware slow file read / stall tip */}
       {stage.stallTipVisible && (
         <div className="p-2.5 rounded-lg bg-amber-950/50 border border-amber-500/35 flex items-start gap-2 type-meta text-amber-100 leading-snug">
           <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
           <p className="min-w-0">
-            <strong className="font-semibold text-amber-200">Google Drive tip: </strong>
-            Reading a `.fm` save directly from Google Drive on Android can stall. For the fastest
-            upload, download it to your phone&apos;s{' '}
-            <strong className="text-white">Downloads</strong> folder first, then pick it from
-            Downloads.
+            {isMobile ? (
+              <>
+                <strong className="font-semibold text-amber-200">Google Drive tip: </strong>
+                Reading a `.fm` save directly from Google Drive on Android can stall. For the
+                fastest upload, download it to your phone&apos;s{' '}
+                <strong className="text-white">Downloads</strong> folder first, then pick it from
+                Downloads.
+              </>
+            ) : (
+              <>
+                <strong className="font-semibold text-amber-200">Slow file read tip: </strong>
+                Reading a `.fm` save directly from a cloud-synced or network folder can stall. For
+                the fastest upload, copy it to a local folder on this device first, then pick the
+                local copy.
+              </>
+            )}
           </p>
         </div>
       )}
