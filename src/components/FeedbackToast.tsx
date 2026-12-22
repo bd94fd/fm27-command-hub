@@ -119,7 +119,7 @@ export const FeedbackToast: React.FC<FeedbackToastProps> = ({ message, onDismiss
   const Icon = toneStyle?.Icon;
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-[calc(max(var(--app-header-offset,7.25rem),env(safe-area-inset-top,0px))+0.5rem)] bottom-auto z-[70] flex justify-center px-3 transition-[top] duration-200 desktop-shell:top-auto desktop-shell:bottom-[calc(var(--bottom-dock-offset,0px)+3.75rem)] desktop-shell:justify-end desktop-shell:px-6 short-viewport:top-auto short-viewport:bottom-[calc(max(var(--bottom-dock-offset,0px),env(safe-area-inset-bottom,0px))+0.75rem)] short-viewport:justify-end short-viewport:px-4">
+    <div className="pointer-events-none fixed inset-x-0 top-auto bottom-[calc(max(var(--bottom-dock-offset,0px),env(safe-area-inset-bottom,0px))+0.75rem)] z-[70] flex justify-center px-3 transition-[bottom] duration-200 desktop-shell:top-auto desktop-shell:bottom-[calc(var(--bottom-dock-offset,0px)+3.75rem)] desktop-shell:justify-end desktop-shell:px-6 short-viewport:top-auto short-viewport:bottom-[calc(max(var(--bottom-dock-offset,0px),env(safe-area-inset-bottom,0px))+0.75rem)] short-viewport:justify-end short-viewport:px-4">
       <div
         role={isError ? 'alert' : 'status'}
         aria-live={isError ? 'assertive' : 'polite'}

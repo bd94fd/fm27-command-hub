@@ -199,7 +199,7 @@ describe('FeedbackToast persistent undo and dismissal behavior (R465)', () => {
     }
   });
 
-  test('R531: rendered wrapper includes short-viewport bottom-right anchor classes alongside desktop-shell classes and compact card padding', () => {
+  test('R531/R707: rendered wrapper anchors mobile portrait toasts at bottom above --bottom-dock-offset alongside short-viewport and desktop-shell classes', () => {
     const undoMessage = feedback.undo('Removed preset "U23 Midfielders"', () => {});
     render(<FeedbackToast message={undoMessage} onDismiss={() => {}} />);
 
@@ -207,6 +207,13 @@ describe('FeedbackToast persistent undo and dismissal behavior (R465)', () => {
     const wrapper = toastCard.parentElement;
     assert.ok(wrapper);
 
+    assert.ok(wrapper.classList.contains('top-auto'));
+    assert.ok(
+      wrapper.classList.contains(
+        'bottom-[calc(max(var(--bottom-dock-offset,0px),env(safe-area-inset-bottom,0px))+0.75rem)]',
+      ),
+    );
+    assert.ok(wrapper.classList.contains('transition-[bottom]'));
     assert.ok(wrapper.classList.contains('desktop-shell:top-auto'));
     assert.ok(
       wrapper.classList.contains(

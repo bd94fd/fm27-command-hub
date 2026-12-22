@@ -346,7 +346,7 @@ test('R347: Tactics mobile controls enforce 44px touch targets with desktop-shel
   );
   assert.match(
     tacticalWarRoomSource,
-    /md:hidden w-full min-h-\[44px\][^"]*[\s\S]*?Active Suspension/,
+    /desktop-shell:hidden w-full min-h-\[44px\][^"]*[\s\S]*?Active Suspension/,
   );
   assert.doesNotMatch(tacticalWarRoomSource, /min-h-\[44px\] sm:min-h-\[36px\]/);
 });

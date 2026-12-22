@@ -1960,7 +1960,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
         onDrop={handleDropFiles}
         className={`rounded-2xl border surface-elevated overflow-hidden transition-colors ${
           mobileHubView === 'chat'
-            ? 'flex flex-col h-[calc(100dvh-var(--app-header-offset,6.75rem)-1.75rem-env(safe-area-inset-bottom,0px))] min-h-[320px] desktop-shell:h-auto desktop-shell:min-h-0 desktop-shell:block'
+            ? 'flex flex-col h-[calc(100dvh-var(--app-header-offset,6.75rem)-1.75rem-max(var(--bottom-dock-offset,0px),env(safe-area-inset-bottom,0px)))] min-h-[200px] short-viewport:min-h-[160px] desktop-shell:h-auto desktop-shell:min-h-0 desktop-shell:block'
             : ''
         } ${isDraggingFile ? 'border-emerald-500 ring-2 ring-emerald-500/30' : ''}`}
       >
@@ -2672,7 +2672,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
             {/* Quick-Prompt Chips (wrapped cleanly without horizontal scrollbar; hidden on mobile once chat starts) */}
             <div
               className={`${
-                turns.length > 0 ? 'hidden md:flex' : 'flex'
+                turns.length > 0 ? 'hidden desktop-shell:flex' : 'flex'
               } flex-wrap items-center gap-2`}
             >
               {[
@@ -2854,7 +2854,11 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
             {/* NEXT-MATCH OPPONENT BRIEFING CARD (R75) — hidden on mobile during active chat */}
             {Boolean(hydratedFmSave?.decodedPayload?.upcomingFixtures?.[0]?.opponent?.trim()) && (
               <div
-                className={turns.length === 0 ? 'block pt-1 md:pt-0' : 'hidden md:block md:pt-0'}
+                className={
+                  turns.length === 0
+                    ? 'block pt-1 desktop-shell:pt-0'
+                    : 'hidden desktop-shell:block desktop-shell:pt-0'
+                }
               >
                 <LazyBoundary
                   scopeLabel="Next Match Briefing"
@@ -2876,7 +2880,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
           </div>
 
           {/* Docked Composer Bar (stays above the fold on mobile 100dvh flex shell) */}
-          <div className="shrink-0 px-2 pb-2 pt-1.5 sm:px-5 sm:pb-5 sm:pt-0 border-t border-slate-200/80 dark:border-slate-800/80 md:border-t-0">
+          <div className="shrink-0 px-2 pb-2 pt-1.5 sm:px-5 sm:pb-5 sm:pt-0 border-t border-slate-200/80 dark:border-slate-800/80 desktop-shell:border-t-0">
             <AnalystComposer
               composerRef={composerRef}
               onSubmit={handleComposerSubmit}

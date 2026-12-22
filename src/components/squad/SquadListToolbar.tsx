@@ -153,20 +153,20 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
         <div className="flex flex-wrap items-center gap-1.5 min-w-0 sm:contents">
           {youthReservesCount > 0 && firstTeamCount > 0 && (
             <>
-              {/* Compact Unit select on < sm phones */}
+              {/* Compact Unit select on compact-shell */}
               <select
                 aria-label="Filter squad unit"
                 value={squadUnitFilter}
                 onChange={(e) => setSquadUnitFilter(e.target.value as SquadUnitFilter)}
-                className="sm:hidden min-h-11 max-w-[144px] px-2.5 py-1 text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg shrink-0"
+                className="desktop-shell:hidden min-h-11 max-w-[144px] px-2.5 py-1 text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg shrink-0"
               >
                 <option value="FIRST_TEAM">1st Team ({firstTeamCount})</option>
                 <option value="YOUTH_RESERVES">Youth ({youthReservesCount})</option>
                 <option value="ALL">All ({players.length})</option>
               </select>
 
-              {/* Full 3-pill Unit switcher on sm+ */}
-              <div className="hidden sm:inline-flex items-center gap-0.5 p-0.5 bg-slate-100 dark:bg-slate-800 rounded-lg shrink-0">
+              {/* Full 3-pill Unit switcher on desktop-shell */}
+              <div className="hidden desktop-shell:inline-flex items-center gap-0.5 p-0.5 bg-slate-100 dark:bg-slate-800 rounded-lg shrink-0">
                 {(
                   [
                     { id: 'FIRST_TEAM', label: `1st Team (${firstTeamCount})` },

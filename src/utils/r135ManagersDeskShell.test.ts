@@ -226,7 +226,7 @@ test('R135: Training moves to Squad, Playbook moves to KnowledgeBase, and sub-ta
   assert.match(recHeader, /MobileSummaryBar/);
 });
 
-test('R250: MobileSummaryBar supports hideAt="lg" and RecruitmentHeader passes hideAt="lg" for tablet parity', () => {
+test('R250/R707: MobileSummaryBar supports hideAt="lg" and "desktop-shell" and RecruitmentHeader passes hideAt="desktop-shell" for landscape parity', () => {
   const summaryBar = readSrc('src/components/mobile/MobileSummaryBar.tsx');
   assert.match(summaryBar, /hideAt\?: MobileSummaryHideAt/);
   assert.match(summaryBar, /lg:\s*'lg:hidden'/);
@@ -235,7 +235,7 @@ test('R250: MobileSummaryBar supports hideAt="lg" and RecruitmentHeader passes h
   const recHeader = readSrc('src/components/recruitment/RecruitmentHeader.tsx');
   assert.match(
     recHeader,
-    /<div className="lg:hidden space-y-2">[\s\S]*?<MobileSummaryBar[\s\S]*?hideAt="lg"/,
+    /<div className="desktop-shell:hidden space-y-2">[\s\S]*?<MobileSummaryBar[\s\S]*?hideAt="desktop-shell"/,
   );
 });
 

@@ -262,20 +262,26 @@ test('R151: Tactics & Corners collapses LastMatchTacticBlueprint and PlayVsInstr
   );
 
   // Pitch builder remains first on mobile above the fold
-  assert.match(warRoom, /className="order-1 md:order-2">\s*<InteractivePitchBuilder/);
+  assert.match(warRoom, /className="order-1 desktop-shell:order-2">\s*<InteractivePitchBuilder/);
 
-  // Mobile drawer toggles use >= 40px height, aria-expanded, and Lucide ChevronDown/ChevronUp
+  // Mobile drawer toggles use >= 44px height, aria-expanded, and Lucide ChevronDown/ChevronUp
   assert.match(
     warRoom,
-    /<button[^>]*aria-expanded=\{showMobileLastMatch\}[^>]*md:hidden[^>]*min-h-\[40px\]/,
+    /<button[^>]*aria-expanded=\{showMobileLastMatch\}[^>]*desktop-shell:hidden[^>]*min-h-\[44px\]/,
   );
   assert.match(
     warRoom,
-    /<button[^>]*aria-expanded=\{showMobilePlayCheck\}[^>]*md:hidden[^>]*min-h-\[40px\]/,
+    /<button[^>]*aria-expanded=\{showMobilePlayCheck\}[^>]*desktop-shell:hidden[^>]*min-h-\[44px\]/,
   );
   assert.match(warRoom, /import \{[^}]*ChevronDown[^}]*ChevronUp[^}]*\} from 'lucide-react'/s);
 
-  // Desktop renders inline transparently via hidden md:block
-  assert.match(warRoom, /className=\{showMobileLastMatch \? 'block' : 'hidden md:block'\}/);
-  assert.match(warRoom, /className=\{showMobilePlayCheck \? 'block' : 'hidden md:block'\}/);
+  // Desktop renders inline transparently via hidden desktop-shell:block
+  assert.match(
+    warRoom,
+    /className=\{showMobileLastMatch \? 'block' : 'hidden desktop-shell:block'\}/,
+  );
+  assert.match(
+    warRoom,
+    /className=\{showMobilePlayCheck \? 'block' : 'hidden desktop-shell:block'\}/,
+  );
 });

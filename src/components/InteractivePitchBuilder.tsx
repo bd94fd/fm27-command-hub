@@ -3036,7 +3036,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
           </div>
 
           {/* Editable Preset Team Instructions Card (or Read-Only Save Tactic Instructions) */}
-          <div className="space-y-2 md:space-y-0">
+          <div className="space-y-2 desktop-shell:space-y-0">
             {(() => {
               const activeInstructionCount =
                 (effectiveTeamInstructions?.inPossession?.length ?? 0) +
@@ -3047,7 +3047,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                   expanded={showMobileTeamInstructions}
                   controlsId={mobileTeamInstructionsId}
                   onClick={() => setShowMobileTeamInstructions((prev) => !prev)}
-                  className="md:hidden w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-left flex items-center justify-between gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors"
+                  className="desktop-shell:hidden w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-left flex items-center justify-between gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors"
                 >
                   <div className="min-w-0 flex-1 flex items-center gap-3">
                     <SlidersHorizontal
@@ -3079,7 +3079,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             })()}
             <div
               id={mobileTeamInstructionsId}
-              className={showMobileTeamInstructions ? 'block' : 'hidden md:block'}
+              className={showMobileTeamInstructions ? 'block' : 'hidden desktop-shell:block'}
             >
               <PresetTeamInstructionsEditor
                 presetName={activePreset?.name ?? 'Home'}
@@ -3103,14 +3103,17 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
         </div>
 
         {/* Slot Role & Player Editor */}
-        <div ref={slotEditorRef} className="lg:col-span-5 space-y-2 md:space-y-4 scroll-mt-20">
+        <div
+          ref={slotEditorRef}
+          className="lg:col-span-5 space-y-2 desktop-shell:space-y-4 scroll-mt-20"
+        >
           {selectedSlot && (
-            <div className="space-y-2 md:space-y-0">
+            <div className="space-y-2 desktop-shell:space-y-0">
               <DisclosureButton
                 expanded={showMobileSlotEditor}
                 controlsId={mobileSlotEditorId}
                 onClick={() => setShowMobileSlotEditor((prev) => !prev)}
-                className="md:hidden w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-left flex items-center justify-between gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors"
+                className="desktop-shell:hidden w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-left flex items-center justify-between gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors"
               >
                 <div className="min-w-0 flex-1 flex items-center gap-3">
                   <Pencil className="w-4 h-4 text-sky-500 shrink-0" aria-hidden="true" />
@@ -3136,7 +3139,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
               </DisclosureButton>
               <div
                 id={mobileSlotEditorId}
-                className={`${showMobileSlotEditor ? 'block' : 'hidden md:block'} p-4 rounded-xl surface-recessed space-y-3`}
+                className={`${showMobileSlotEditor ? 'block' : 'hidden desktop-shell:block'} p-4 rounded-xl surface-recessed space-y-3`}
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -3360,7 +3363,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
           )}
 
           {/* Live Tactical Guardrails & Pre-Match Diagnostics Panel */}
-          <div className="space-y-2 md:space-y-0">
+          <div className="space-y-2 desktop-shell:space-y-0">
             {(() => {
               const totalGuardrailAlerts = synergyReport.alerts.length + guardrails.length;
               return (
@@ -3368,7 +3371,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                   expanded={showMobileDiagnostics}
                   controlsId={mobileDiagnosticsId}
                   onClick={() => setShowMobileDiagnostics((prev) => !prev)}
-                  className="md:hidden w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-left flex items-center justify-between gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors"
+                  className="desktop-shell:hidden w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-left flex items-center justify-between gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors"
                 >
                   <div className="min-w-0 flex-1 flex items-center gap-3">
                     <Shield className="w-4 h-4 text-emerald-500 shrink-0" aria-hidden="true" />
@@ -3397,7 +3400,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             })()}
             <div
               id={mobileDiagnosticsId}
-              className={showMobileDiagnostics ? 'block' : 'hidden md:block'}
+              className={showMobileDiagnostics ? 'block' : 'hidden desktop-shell:block'}
             >
               <PreMatchDiagnosticsPanel
                 synergyReport={synergyReport}

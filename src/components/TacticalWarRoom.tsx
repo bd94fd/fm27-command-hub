@@ -622,7 +622,7 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
                         type="button"
                         onClick={() => setShowMobileSuspensions((prev) => !prev)}
                         aria-expanded={showMobileSuspensions}
-                        className="md:hidden w-full min-h-[44px] flex items-center justify-between gap-2 text-left text-xs font-bold text-amber-900 dark:text-amber-300 cursor-pointer"
+                        className="desktop-shell:hidden w-full min-h-[44px] flex items-center justify-between gap-2 text-left text-xs font-bold text-amber-900 dark:text-amber-300 cursor-pointer"
                       >
                         <span className="flex items-center gap-1.5 truncate">
                           <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
@@ -635,7 +635,7 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
                           {showMobileSuspensions ? 'Hide ▲' : 'View ▼'}
                         </span>
                       </button>
-                      <div className="hidden md:flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-900 dark:text-amber-300">
+                      <div className="hidden desktop-shell:flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-900 dark:text-amber-300">
                         <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
                         <span>Active Suspensions ({combinedSuspensions.length})</span>
                       </div>
@@ -643,7 +643,7 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
                         className={
                           showMobileSuspensions
                             ? 'flex flex-wrap gap-1.5'
-                            : 'hidden md:flex md:flex-wrap gap-1.5'
+                            : 'hidden desktop-shell:flex desktop-shell:flex-wrap gap-1.5'
                         }
                       >
                         {combinedSuspensions.map((ban, idx) => {
@@ -717,11 +717,11 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
                           : fallbackTac?.name || 'Active Save Tactic';
 
                     return (
-                      <div className="order-2 md:order-1 space-y-2 md:space-y-0">
+                      <div className="order-2 desktop-shell:order-1 space-y-2 desktop-shell:space-y-0">
                         <button
                           type="button"
                           aria-expanded={showMobileLastMatch}
-                          className="md:hidden w-full min-h-[40px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-left flex items-center justify-between gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors"
+                          className="desktop-shell:hidden w-full min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-left flex items-center justify-between gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors"
                           onClick={() => setShowMobileLastMatch((prev) => !prev)}
                         >
                           <div className="min-w-0 flex-1 flex items-center gap-3">
@@ -747,7 +747,9 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
                             )}
                           </span>
                         </button>
-                        <div className={showMobileLastMatch ? 'block' : 'hidden md:block'}>
+                        <div
+                          className={showMobileLastMatch ? 'block' : 'hidden desktop-shell:block'}
+                        >
                           <LazyBoundary
                             scopeLabel="Last Match Blueprint"
                             fallback={
@@ -777,7 +779,7 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
                     );
                   })()}
 
-                <div className="order-1 md:order-2">
+                <div className="order-1 desktop-shell:order-2">
                   <InteractivePitchBuilder
                     players={scopedPlayers}
                     recruitmentTargets={hydratedFmSave?.decodedPayload?.recruitmentTargets}
@@ -814,11 +816,11 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
                 </div>
               </div>
 
-              <div className="space-y-2 md:space-y-0">
+              <div className="space-y-2 desktop-shell:space-y-0">
                 <button
                   type="button"
                   aria-expanded={showMobilePlayCheck}
-                  className="md:hidden w-full min-h-[40px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-left flex items-center justify-between gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors"
+                  className="desktop-shell:hidden w-full min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-left flex items-center justify-between gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors"
                   onClick={() => setShowMobilePlayCheck((prev) => !prev)}
                 >
                   <div className="min-w-0 flex-1 flex items-center gap-3">
@@ -843,7 +845,7 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
                     )}
                   </span>
                 </button>
-                <div className={showMobilePlayCheck ? 'block' : 'hidden md:block'}>
+                <div className={showMobilePlayCheck ? 'block' : 'hidden desktop-shell:block'}>
                   <LazyBoundary
                     scopeLabel="Play vs Instructions"
                     fallback={

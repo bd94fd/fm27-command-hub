@@ -99,14 +99,14 @@ test('the toast host announces errors assertively and everything else politely',
   assert.match(toast, /onDismiss\(id\);[\s\S]{0,120}await message\.action\.run\(\)/);
 });
 
-test('the toast anchors below --app-header-offset on mobile with a 44px dismiss target and bottom-right on desktop', () => {
+test('the toast anchors at the bottom above --bottom-dock-offset on mobile with a 44px dismiss target and bottom-right on desktop', () => {
   const toast = read('src/components/FeedbackToast.tsx');
   assert.match(
     toast,
-    /top-\[calc\(max\(var\(--app-header-offset,7\.25rem\),env\(safe-area-inset-top,0px\)\)\+0\.5rem\)\]/,
+    /top-auto\s+bottom-\[calc\(max\(var\(--bottom-dock-offset,0px\),env\(safe-area-inset-bottom,0px\)\)\+0\.75rem\)\]/,
   );
-  assert.match(toast, /transition-\[top\]\s+duration-200/);
-  assert.match(toast, /bottom-auto/);
+  assert.match(toast, /transition-\[bottom\]\s+duration-200/);
+  assert.doesNotMatch(toast, /top-\[calc\(max\(var\(--app-header-offset/);
   assert.match(
     toast,
     /desktop-shell:top-auto\s+desktop-shell:bottom-\[calc\(var\(--bottom-dock-offset,0px\)\+3\.75rem\)\]\s+desktop-shell:justify-end\s+desktop-shell:px-6/,
