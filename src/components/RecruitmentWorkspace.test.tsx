@@ -455,6 +455,59 @@ describe('R591 RecruitmentWorkspace behavioral DOM suite', () => {
     }
   });
 
+  test('R713: emits workspace_subtab_viewed once on mount for externalViewRequest and externalShortlistDrilldown', async () => {
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../utils/telemetry');
+    const { resetUsageSignalStateForTests } = await import('../utils/usageSignals');
+
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_r713_recruitment_deeplink_test' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      const first = renderWorkspace({
+        scoutedTargets: [makeScoutedTarget()],
+        externalViewRequest: { view: 'raids', requestId: 1 },
+      });
+      assert.deepEqual(captured, [
+        {
+          event: 'workspace_subtab_viewed',
+          properties: { workspace: 'recruitment', subtab: 'raids' },
+        },
+      ]);
+      first.unmount();
+
+      renderWorkspace({
+        scoutedTargets: [makeScoutedTarget()],
+        externalShortlistDrilldown: { tier: 'ALL', position: 'ST', requestId: 1 },
+      });
+      assert.deepEqual(captured, [
+        {
+          event: 'workspace_subtab_viewed',
+          properties: { workspace: 'recruitment', subtab: 'raids' },
+        },
+        {
+          event: 'workspace_subtab_viewed',
+          properties: { workspace: 'recruitment', subtab: 'shortlist' },
+        },
+      ]);
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
+
   test('R698: RecruitmentWorkspace defers progression archive load past paint and zero migrated views call loadProgressionArchive synchronously', async () => {
     for (const relPath of [
       'src/components/RecruitmentWorkspace.tsx',

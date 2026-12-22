@@ -1,5 +1,5 @@
 import { feedback } from '../utils/feedbackBus';
-import { captureEvent } from '../utils/telemetry';
+import { useSubtabTelemetry } from '../hooks/useSubtabTelemetry';
 import React, {
   Suspense,
   useCallback,
@@ -219,12 +219,11 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
   useEffect(() => {
     writeViewPreference(browserViewStorage(), 'squadView', viewMode);
   }, [viewMode]);
-  const lastTrackedViewModeRef = useRef<SquadViewMode>(viewMode);
-  useEffect(() => {
-    if (lastTrackedViewModeRef.current === viewMode) return;
-    lastTrackedViewModeRef.current = viewMode;
-    captureEvent('workspace_subtab_viewed', { workspace: 'squad', subtab: viewMode });
-  }, [viewMode]);
+  useSubtabTelemetry({
+    workspace: 'squad',
+    activeSubtab: viewMode,
+    emitOnMount: Boolean(externalViewRequest && externalViewRequest.requestId > 0),
+  });
   const { isDemoMode, sessionResetNonce, storage: sessionStorage } = useWorkspaceSession();
   const [activePresetId, setActivePresetId] = useState<SquadViewPresetId>('overview');
   const [customColumnsMap, setCustomColumnsMap] = useState<PersistedColumnMap>(() =>

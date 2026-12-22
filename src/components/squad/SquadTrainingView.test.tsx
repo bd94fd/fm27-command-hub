@@ -330,4 +330,83 @@ describe('SquadTrainingView error reporting (R565)', () => {
       resetUsageSignalStateForTests();
     }
   });
+
+  test('R713: SquadAnalyticsTable emits workspace_subtab_viewed on explicit externalViewRequest mount and update', async () => {
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../../utils/telemetry');
+    const { resetUsageSignalStateForTests } = await import('../../utils/usageSignals');
+    const { SquadAnalyticsTable } = await import('../SquadAnalyticsTable');
+    const { CompareTrayProvider } = await import('../../context/CompareTrayContext');
+    const { CurrencyProvider } = await import('../../context/CurrencyContext');
+    const { WorkspaceSessionProvider } = await import('../../context/WorkspaceSessionContext');
+
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_r713_squad_deeplink_test' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      const squad = [makeComponentPlayer({ id: 'p-1', name: 'Test Player', position: 'MC' })];
+      const { rerender } = render(
+        <CurrencyProvider currencySymbol="£">
+          <WorkspaceSessionProvider clubKey="club:test-fc" isDemoMode={false} sessionResetNonce={0}>
+            <CompareTrayProvider>
+              <SquadAnalyticsTable
+                players={squad}
+                clubName="Test FC"
+                saveDate="15/02/2027"
+                externalViewRequest={{ view: 'analytics', requestId: 1 }}
+              />
+            </CompareTrayProvider>
+          </WorkspaceSessionProvider>
+        </CurrencyProvider>,
+      );
+
+      assert.deepEqual(captured, [
+        {
+          event: 'workspace_subtab_viewed',
+          properties: { workspace: 'squad', subtab: 'analytics' },
+        },
+      ]);
+
+      rerender(
+        <CurrencyProvider currencySymbol="£">
+          <WorkspaceSessionProvider clubKey="club:test-fc" isDemoMode={false} sessionResetNonce={0}>
+            <CompareTrayProvider>
+              <SquadAnalyticsTable
+                players={squad}
+                clubName="Test FC"
+                saveDate="15/02/2027"
+                externalViewRequest={{ view: 'compare', requestId: 2 }}
+              />
+            </CompareTrayProvider>
+          </WorkspaceSessionProvider>
+        </CurrencyProvider>,
+      );
+
+      assert.deepEqual(captured, [
+        {
+          event: 'workspace_subtab_viewed',
+          properties: { workspace: 'squad', subtab: 'analytics' },
+        },
+        {
+          event: 'workspace_subtab_viewed',
+          properties: { workspace: 'squad', subtab: 'compare' },
+        },
+      ]);
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });

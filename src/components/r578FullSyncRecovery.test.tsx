@@ -18,6 +18,8 @@ import type { HydratedSaveState } from '../utils/fmSaveHydrator';
 import { analyzePlayerCard } from '../utils/playerCardAnalysis';
 import type { ClubGovernanceState } from '../types/fmSave';
 import { OverviewTab } from './player-detail/OverviewTab';
+import { ContractTab } from './player-detail/ContractTab';
+import { SquadStatsNotice } from './squad/SquadStatsNotice';
 import { ClubBaselineStrip } from './shell/ClubBaselineStrip';
 import { MobileClubHome } from './shell/MobileClubHome';
 import { HubFinancesPanel } from './analyst/HubFinancesPanel';
@@ -903,5 +905,207 @@ describe('R578 Full Sync recovery flow and partial-mode status', () => {
       screen.getByText(/No active playing-time promise tracked/i).className,
       /text-slate-400/,
     );
+  });
+
+  test('R713: emits full_sync_cta_clicked with distinct source across all six newly instrumented upgrade surfaces', async () => {
+    const posthogCalls: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r713_full_sync_cta_test' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            posthogCalls.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    let fullSyncCalls = 0;
+    let importFallbackCalls = 0;
+
+    // 1. MatchPrepCard (match_prep) — also verifies onRequestImport fallback
+    const fastSyncHydrated = {
+      fastSync: true,
+      decodedPayload: {
+        fastSync: true,
+        meta: { clubName: 'KVV Zelzate', fastSync: true },
+        upcomingFixtures: [
+          {
+            date: '21/03/2027',
+            opponent: 'Lommel SK',
+            home: true,
+            competition: 'League',
+          },
+        ],
+      },
+    } as unknown as HydratedSaveState;
+
+    const matchPrep = render(
+      <MatchPrepCard
+        players={makeComponentSquad()}
+        hydratedFmSave={fastSyncHydrated}
+        clubName="KVV Zelzate"
+        onRequestImport={() => {
+          importFallbackCalls += 1;
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Run Full Sync' }));
+    assert.equal(importFallbackCalls, 1);
+    matchPrep.unmount();
+
+    // 2. ShortlistView Market Scan (market_scan)
+    const emptyAudit: ShortlistAuditSummary = {
+      items: [],
+      directUpgrades: [],
+      gapFillersNow: [],
+      cheaperBackups: [],
+      futureSuccessors: [],
+      budgetBlocked: [],
+      belowLevel: [],
+      actionableCount: 0,
+      bySquadPlayerId: {},
+      byBucketCode: {
+        GK: [],
+        RB: [],
+        CB: [],
+        LB: [],
+        DM: [],
+        CM: [],
+        AM: [],
+        W: [],
+        ST: [],
+      },
+      loanViableTargets: [],
+    };
+    const shortlist = render(
+      <CompareTrayProvider>
+        <ShortlistView
+          shortlistAudit={emptyAudit}
+          trackedTargets={[]}
+          players={makeComponentSquad()}
+          clubName="KVV Zelzate"
+          fastSync={true}
+          onRequestFullSync={() => {
+            fullSyncCalls += 1;
+          }}
+          handleAskAnalystCompareShortlist={() => {}}
+          handleOpenTargetCard={() => {}}
+          setCompareTarget={() => {}}
+          handleToggleTrack={() => {}}
+          handleToggleCompareTray={() => {}}
+          compareTrayTargets={[]}
+        />
+      </CompareTrayProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Expiring/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Import Save with Full Sync/i }));
+    assert.equal(fullSyncCalls, 1);
+    shortlist.unmount();
+
+    // 3. HireTargetsPanel (staff_hire_targets)
+    const hireTargets = render(
+      <HireTargetsPanel
+        candidates={[]}
+        isFastSync={true}
+        onSelectStaff={() => {}}
+        onRequestFullSync={() => {
+          fullSyncCalls += 1;
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Run Full Sync/i }));
+    assert.equal(fullSyncCalls, 2);
+    hireTargets.unmount();
+
+    // 4. JobMarketPanel (career_job_market)
+    const jobMarket = render(
+      <JobMarketPanel
+        jobVacancies={[]}
+        currentClub={{
+          clubName: 'KVV Zelzate',
+          reputation: 4500,
+          balance: 100_000,
+          transferBudget: 50_000,
+          wageBudgetWeekly: 12_000,
+          leaguePosition: 4,
+        }}
+        isFastSync={true}
+        onRequestFullSync={() => {
+          fullSyncCalls += 1;
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Run Full Sync/i }));
+    assert.equal(fullSyncCalls, 3);
+    jobMarket.unmount();
+
+    // 5. SquadStatsNotice (squad_stats_notice)
+    const statsNotice = render(
+      <SquadStatsNotice
+        showStatsNotice={true}
+        statsNoticeMode="fast_sync"
+        onRequestFullSync={() => {
+          fullSyncCalls += 1;
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Run Full Sync' }));
+    assert.equal(fullSyncCalls, 4);
+    statsNotice.unmount();
+
+    // 6. ContractTab — both fast_sync_missing and stats_unavailable banners (player_contract_tab)
+    const zeroStatPlayer = {
+      ...makeComponentPlayer({ id: 'p-contract-cta', name: 'Contract Player', position: 'MC' }),
+      minutes: 0,
+      apps: '0',
+      goals: 0,
+      assists: 0,
+      rating: null,
+    };
+    const fastSyncAnalysis = analyzePlayerCard(zeroStatPlayer, [zeroStatPlayer], null, {
+      isFastSync: true,
+      playedMatchesCount: 10,
+    });
+    const unavailableAnalysis = analyzePlayerCard(zeroStatPlayer, [zeroStatPlayer], null, {
+      isFastSync: false,
+      playedMatchesCount: 10,
+    });
+    const contractFast = render(
+      <ContractTab
+        player={zeroStatPlayer}
+        analysis={fastSyncAnalysis}
+        onRequestFullSync={() => {
+          fullSyncCalls += 1;
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Run Full Sync' }));
+    assert.equal(fullSyncCalls, 5);
+    contractFast.unmount();
+
+    const contractUnavailable = render(
+      <ContractTab
+        player={zeroStatPlayer}
+        analysis={unavailableAnalysis}
+        onRequestFullSync={() => {
+          fullSyncCalls += 1;
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Run Full Sync' }));
+    assert.equal(fullSyncCalls, 6);
+    contractUnavailable.unmount();
+
+    assert.deepEqual(posthogCalls, [
+      { event: 'full_sync_cta_clicked', properties: { source: 'match_prep' } },
+      { event: 'full_sync_cta_clicked', properties: { source: 'market_scan' } },
+      { event: 'full_sync_cta_clicked', properties: { source: 'staff_hire_targets' } },
+      { event: 'full_sync_cta_clicked', properties: { source: 'career_job_market' } },
+      { event: 'full_sync_cta_clicked', properties: { source: 'squad_stats_notice' } },
+      { event: 'full_sync_cta_clicked', properties: { source: 'player_contract_tab' } },
+      { event: 'full_sync_cta_clicked', properties: { source: 'player_contract_tab' } },
+    ]);
   });
 });

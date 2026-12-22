@@ -137,7 +137,16 @@ type InterestStatusValue =
   'Extremely Interested' | 'Very Interested' | 'Interested' | 'Unsure' | 'Dubious' | 'No Interest';
 export type HubPanelValue = 'analyst' | 'league' | 'finances' | 'journey' | 'quality';
 export type JourneyDiffCtaSourceValue = 'toast' | 'hub_tab' | 'mobile_home_tile';
-export type FullSyncCtaSourceValue = 'finances_panel' | 'mobile_club_home' | 'baseline_strip';
+export type FullSyncCtaSourceValue =
+  | 'finances_panel'
+  | 'mobile_club_home'
+  | 'baseline_strip'
+  | 'match_prep'
+  | 'market_scan'
+  | 'staff_hire_targets'
+  | 'career_job_market'
+  | 'squad_stats_notice'
+  | 'player_contract_tab';
 export type AnalystPromptSourceValue =
   | 'manual'
   | 'follow_up_chip'
@@ -183,8 +192,9 @@ type StaffDirectoryViewValue = 'directory' | 'matrix' | 'chart' | 'jobs' | 'targ
 type StaffDirectoryFilterValue = 'all' | 'coaching' | 'scouting' | 'medical' | 'board' | 'expiring';
 type ContractDecisionTelemetryValue = 'renew' | 'sell' | 'release' | 'cleared';
 type ContractTargetKindValue = 'player' | 'staff';
-type WorkspaceSubtabWorkspaceValue = 'squad' | 'training' | 'tactics' | 'recruitment';
-type WorkspaceSubtabValue =
+export type WorkspaceSubtabWorkspaceValue =
+  'squad' | 'training' | 'tactics' | 'recruitment' | 'matches';
+export type WorkspaceSubtabValue =
   | 'table'
   | 'analytics'
   | 'compare'
@@ -198,7 +208,18 @@ type WorkspaceSubtabValue =
   | 'decisions'
   | 'shortlist'
   | 'audit'
-  | 'raids';
+  | 'raids'
+  | 'matches'
+  | 'trends';
+export type CommandPaletteCategoryValue =
+  | 'navigation'
+  | 'formation_preset'
+  | 'squad_player'
+  | 'staff'
+  | 'scout_target'
+  | 'recent'
+  | 'settings';
+export type CommandPaletteInputMethodValue = 'keyboard' | 'pointer';
 type LeagueReportViewModeValue = 'standings' | 'finances' | 'all' | 'projections' | 'charts';
 type MentoringMapActionValue = 'view_mode_changed' | 'group_filter_changed';
 type MentoringMapViewModeValue = 'chart' | 'list';
@@ -264,7 +285,7 @@ I:Scouted|Shortlisted|Agent Enquiry|Bid Submitted|Contract Talks|Agreed|Rejected
 U2:Extremely Interested|Very Interested|Interested|Unsure|Dubious|No Interest
 HP:analyst|league|finances|journey|quality
 JD:toast|hub_tab|mobile_home_tile
-FS:finances_panel|mobile_club_home|baseline_strip
+FS:finances_panel|mobile_club_home|baseline_strip|match_prep|market_scan|staff_hire_targets|career_job_market|squad_stats_notice|player_contract_tab
 PS:manual|follow_up_chip|journey_handoff|league_report|staff_audit|mobile_home|other
 JS:from|to
 JM:avgAbility|totalWagePw|xgDiff|leaguePosition
@@ -279,8 +300,10 @@ SV:directory|matrix|chart|jobs|targets
 SF:all|coaching|scouting|medical|board|expiring
 CE:renew|sell|release|cleared
 CK:player|staff
-WS:squad|training|tactics|recruitment
-WT:table|analytics|compare|training|progression|team|individual|pitch|prep|setpieces|decisions|shortlist|audit|raids
+WS:squad|training|tactics|recruitment|matches
+WT:table|analytics|compare|training|progression|team|individual|pitch|prep|setpieces|decisions|shortlist|audit|raids|matches|trends
+CPC:navigation|formation_preset|squad_player|staff|scout_target|recent|settings
+CPI:keyboard|pointer
 LV:standings|finances|all|projections|charts
 MA:view_mode_changed|group_filter_changed
 MV:chart|list
@@ -335,6 +358,7 @@ training_schedule_imported:day_count=i
 training_schedule_import_failed:reason=TS
 hub_panel_viewed:panel=HP
 workspace_subtab_viewed:workspace=WS,subtab=WT
+command_palette_item_selected:category=CPC,input_method=CPI,used_search=b,result_index=i
 journey_diff_cta_shown:source=JD
 journey_diff_cta_clicked:source=JD
 journey_snapshot_pair_changed:selector=JS,snapshot_count=i
@@ -482,6 +506,12 @@ export type AnalyticsEventProperties = {
   workspace_subtab_viewed: {
     workspace: WorkspaceSubtabWorkspaceValue;
     subtab: WorkspaceSubtabValue;
+  };
+  command_palette_item_selected: {
+    category: CommandPaletteCategoryValue;
+    input_method: CommandPaletteInputMethodValue;
+    used_search: boolean;
+    result_index: number;
   };
   journey_diff_cta_shown: { source: JourneyDiffCtaSourceValue };
   journey_diff_cta_clicked: { source: JourneyDiffCtaSourceValue };

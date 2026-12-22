@@ -4,6 +4,7 @@
  */
 
 import assert from 'node:assert/strict';
+import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import {
   createComponentTestHarness,
@@ -337,5 +338,83 @@ describe('StaffDirectory hook stability and state transition tests', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
     assert.equal(screen.queryByTestId('filtered-empty-state'), null);
     assert.ok(screen.getByText('Graham Bell'));
+  });
+
+  test('R713: emits staff_view_changed once per switch and on externalViewRequest mount/update under React StrictMode', async () => {
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../utils/telemetry');
+    const { resetUsageSignalStateForTests } = await import('../utils/usageSignals');
+
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_r713_staff_strictmode_test' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      // 1. Default mount stays silent; manual switch fires once under StrictMode; repeat click is a no-op
+      const first = render(
+        <StrictMode>
+          <StaffDirectory
+            staff={SAMPLE_STAFF}
+            clubName="FC Northbridge"
+            saveDate="14/03/2027"
+            onSelectStaff={() => {}}
+          />
+        </StrictMode>,
+      );
+      assert.equal(captured.length, 0);
+
+      fireEvent.click(screen.getByRole('tab', { name: /Org Chart/i }));
+      fireEvent.click(screen.getByRole('tab', { name: /Org Chart/i }));
+      assert.deepEqual(captured, [{ event: 'staff_view_changed', properties: { view: 'chart' } }]);
+      first.unmount();
+
+      // 2. Explicit externalViewRequest mount and subsequent update each emit once under StrictMode
+      const { rerender } = render(
+        <StrictMode>
+          <StaffDirectory
+            staff={SAMPLE_STAFF}
+            clubName="FC Northbridge"
+            saveDate="14/03/2027"
+            onSelectStaff={() => {}}
+            externalViewRequest={{ view: 'matrix', requestId: 1 }}
+          />
+        </StrictMode>,
+      );
+      assert.deepEqual(captured, [
+        { event: 'staff_view_changed', properties: { view: 'chart' } },
+        { event: 'staff_view_changed', properties: { view: 'matrix' } },
+      ]);
+
+      rerender(
+        <StrictMode>
+          <StaffDirectory
+            staff={SAMPLE_STAFF}
+            clubName="FC Northbridge"
+            saveDate="14/03/2027"
+            onSelectStaff={() => {}}
+            externalViewRequest={{ view: 'targets', requestId: 2 }}
+          />
+        </StrictMode>,
+      );
+      assert.deepEqual(captured, [
+        { event: 'staff_view_changed', properties: { view: 'chart' } },
+        { event: 'staff_view_changed', properties: { view: 'matrix' } },
+        { event: 'staff_view_changed', properties: { view: 'targets' } },
+      ]);
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
   });
 });

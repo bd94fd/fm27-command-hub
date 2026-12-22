@@ -44,6 +44,7 @@ import { StaffActionPlanPanel } from './staff/StaffActionPlanPanel';
 import type { HireTargetDeepLink } from './staff/HireTargetsPanel';
 import { buildStaffActionPlan } from '../utils/staffActionPlan';
 import { captureEvent, type AnalystPromptSourceValue } from '../utils/telemetry';
+import { useSubtabTelemetry } from '../hooks/useSubtabTelemetry';
 import {
   getDefaultSortDir,
   SortDirection,
@@ -232,15 +233,15 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
     lastHandledViewRequestIdRef.current = externalViewRequest.requestId;
     setActiveView(externalViewRequest.view);
   }, [externalViewRequest]);
+  useSubtabTelemetry({
+    activeSubtab: activeView,
+    emitOnMount: Boolean(externalViewRequest && externalViewRequest.requestId > 0),
+    emit: (view) => captureEvent('staff_view_changed', { view }),
+  });
   const [hireTargetDeepLink, setHireTargetDeepLink] = useState<HireTargetDeepLink | null>(null);
   const handleSelectView = useCallback(
     (nextView: StaffDirectoryView) => {
-      setActiveView((prev) => {
-        if (prev !== nextView) {
-          captureEvent('staff_view_changed', { view: nextView });
-        }
-        return nextView;
-      });
+      setActiveView(nextView);
       onViewChange?.(nextView);
     },
     [onViewChange],
