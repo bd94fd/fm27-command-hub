@@ -42,6 +42,17 @@ export interface PercentilePizzaSlice {
   benchmarkValue?: number;
 }
 
+export type PromiseAlignmentStatus =
+  'unverified' | 'preseason' | 'breached' | 'at_risk' | 'met' | 'on_track' | 'none';
+
+export type PromiseAlignmentTone = 'critical' | 'warning' | 'positive' | 'info' | 'neutral';
+
+export interface PromiseAlignmentSummary {
+  status: PromiseAlignmentStatus;
+  label: string;
+  tone: PromiseAlignmentTone;
+}
+
 export interface CardIntelligenceSummary {
   verdictLabel: string;
   tone: 'emerald' | 'sky' | 'amber' | 'rose' | 'slate';
@@ -51,6 +62,7 @@ export interface CardIntelligenceSummary {
   dnaFitPct: number | null;
   valueTag: string;
   promiseTag: string | null;
+  promiseAlignment?: PromiseAlignmentSummary;
   tacticalFitNote: string;
   pizzaSlices: PercentilePizzaSlice[];
 }
@@ -215,6 +227,7 @@ export function evaluateSquadPlayerCard(
     includePizza?: boolean;
     medianSquadWage?: number;
     saveDate?: string | null;
+    isFastSync?: boolean;
   },
 ): CardIntelligenceSummary {
   const dna = evaluatePlayerClubDna(
@@ -256,6 +269,52 @@ export function evaluateSquadPlayerCard(
           ? `Promise Met`
           : null
     : null;
+
+  const isFastSyncUnverified =
+    promiseAudit?.status === 'unverified' ||
+    options?.governance?.seasonStatsAvailable === false ||
+    (Boolean(options?.isFastSync) && options?.governance?.seasonStatsAvailable !== true);
+
+  let promiseAlignment: PromiseAlignmentSummary;
+  if (isFastSyncUnverified) {
+    promiseAlignment = {
+      status: 'unverified',
+      label:
+        promiseAudit?.note ||
+        'Season minutes skipped by Fast Sync. Run Full Sync to verify promises',
+      tone: 'neutral',
+    };
+  } else if (promiseAudit?.status === 'preseason') {
+    promiseAlignment = {
+      status: 'preseason',
+      label: promiseAudit.note || 'Pre-season. Tracked promise awaits competitive matches',
+      tone: 'info',
+    };
+  } else if (promiseAudit?.status === 'breached') {
+    promiseAlignment = {
+      status: 'breached',
+      label: promiseTag || promiseAudit.note,
+      tone: 'critical',
+    };
+  } else if (promiseAudit?.status === 'at_risk') {
+    promiseAlignment = {
+      status: 'at_risk',
+      label: promiseTag || promiseAudit.note,
+      tone: 'warning',
+    };
+  } else if (promiseAudit?.status === 'met' || promiseAudit?.status === 'on_track') {
+    promiseAlignment = {
+      status: promiseAudit.status,
+      label: promiseAudit.note || 'Playing-time promise currently aligned with minutes',
+      tone: 'positive',
+    };
+  } else {
+    promiseAlignment = {
+      status: 'none',
+      label: 'No active playing-time promise tracked',
+      tone: 'neutral',
+    };
+  }
 
   let primaryRisk = weakSlice
     ? `${weakSlice.label} ${weakSlice.value}/20 (${weakSlice.percentile}th pct)`
@@ -374,6 +433,7 @@ export function evaluateSquadPlayerCard(
     dnaFitPct: dna.overallDnaScore,
     valueTag,
     promiseTag,
+    promiseAlignment,
     tacticalFitNote,
     pizzaSlices,
   };

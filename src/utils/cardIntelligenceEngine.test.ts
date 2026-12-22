@@ -294,7 +294,7 @@ test('computePositionPercentilePizza blends division medians and reports the ben
 });
 
 function promiseGovernance(
-  status: 'met' | 'on_track' | 'at_risk' | 'breached' | 'preseason',
+  status: 'met' | 'on_track' | 'at_risk' | 'breached' | 'preseason' | 'unverified',
 ): ClubGovernanceState {
   return {
     playerPromiseAudits: [
@@ -331,6 +331,94 @@ test('evaluateSquadPlayerCard labels met, at-risk and on-track promises differen
     governance: promiseGovernance('on_track'),
   });
   assert.equal(onTrack.promiseTag, null);
+  assert.deepEqual(onTrack.promiseAlignment, {
+    status: 'on_track',
+    label: 'Promise note for test',
+    tone: 'positive',
+  });
+});
+
+test('R694: evaluateSquadPlayerCard populates explicit promiseAlignment across unverified, preseason, breached, at_risk, met, on_track, and none while preserving promiseTag', () => {
+  const pool = [makePlayer({ id: 'p1', uid: 1001 })];
+  const player = makePlayer({ id: 'p1', uid: 1001 });
+
+  const unverifiedAudit = evaluateSquadPlayerCard(player, pool, {
+    governance: {
+      ...promiseGovernance('unverified'),
+      seasonStatsAvailable: false,
+    },
+  });
+  assert.equal(unverifiedAudit.promiseTag, null);
+  assert.deepEqual(unverifiedAudit.promiseAlignment, {
+    status: 'unverified',
+    label: 'Promise note for test',
+    tone: 'neutral',
+  });
+
+  const fastSyncNoGovernance = evaluateSquadPlayerCard(player, pool, {
+    governance: null,
+    isFastSync: true,
+  });
+  assert.equal(fastSyncNoGovernance.promiseTag, null);
+  assert.deepEqual(fastSyncNoGovernance.promiseAlignment, {
+    status: 'unverified',
+    label: 'Season minutes skipped by Fast Sync. Run Full Sync to verify promises',
+    tone: 'neutral',
+  });
+
+  const preseason = evaluateSquadPlayerCard(player, pool, {
+    governance: promiseGovernance('preseason'),
+  });
+  assert.equal(preseason.promiseTag, null);
+  assert.deepEqual(preseason.promiseAlignment, {
+    status: 'preseason',
+    label: 'Promise note for test',
+    tone: 'info',
+  });
+
+  const breached = evaluateSquadPlayerCard(player, pool, {
+    governance: promiseGovernance('breached'),
+  });
+  assert.equal(breached.promiseTag, 'Promise Risk: Star Player');
+  assert.deepEqual(breached.promiseAlignment, {
+    status: 'breached',
+    label: 'Promise Risk: Star Player',
+    tone: 'critical',
+  });
+
+  const atRisk = evaluateSquadPlayerCard(player, pool, {
+    governance: promiseGovernance('at_risk'),
+  });
+  assert.equal(atRisk.promiseTag, 'Monitor: Star Player');
+  assert.deepEqual(atRisk.promiseAlignment, {
+    status: 'at_risk',
+    label: 'Monitor: Star Player',
+    tone: 'warning',
+  });
+
+  const met = evaluateSquadPlayerCard(player, pool, {
+    governance: promiseGovernance('met'),
+  });
+  assert.equal(met.promiseTag, 'Promise Met');
+  assert.deepEqual(met.promiseAlignment, {
+    status: 'met',
+    label: 'Promise note for test',
+    tone: 'positive',
+  });
+
+  const noAudit = evaluateSquadPlayerCard(player, pool, {
+    governance: {
+      ...promiseGovernance('on_track'),
+      seasonStatsAvailable: true,
+      playerPromiseAudits: [],
+    },
+  });
+  assert.equal(noAudit.promiseTag, null);
+  assert.deepEqual(noAudit.promiseAlignment, {
+    status: 'none',
+    label: 'No active playing-time promise tracked',
+    tone: 'neutral',
+  });
 });
 
 test('evaluateSquadPlayerCard puts injury and contract expiry ahead of the weakest attribute', () => {

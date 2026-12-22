@@ -4,6 +4,7 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
+import { Loader2, Trash2 } from 'lucide-react';
 import {
   buildLocalCacheStatusSummary,
   readLocalCacheDiagnostics,
@@ -74,6 +75,8 @@ export interface DesktopPrivacyDiagnosticsProps {
   onToggleUsageSignals?: () => void;
   developerDiagnosticsEnabled?: boolean;
   onToggleDeveloperDiagnostics?: () => void;
+  isClearingMemory?: boolean;
+  onResetMemory?: () => void;
 }
 
 export default function DesktopPrivacyDiagnostics({
@@ -91,6 +94,8 @@ export default function DesktopPrivacyDiagnostics({
   onToggleUsageSignals,
   developerDiagnosticsEnabled = false,
   onToggleDeveloperDiagnostics,
+  isClearingMemory = false,
+  onResetMemory,
 }: DesktopPrivacyDiagnosticsProps) {
   const effectiveUsageSignalsEnabled =
     !browserPrivacyOptOut && (usageSignalsEnabled ?? isUsageSignalsEnabled());
@@ -235,6 +240,26 @@ export default function DesktopPrivacyDiagnostics({
         <p className="text-xs leading-snug text-slate-600 dark:text-slate-400">
           {cacheSummary.offlineNote}
         </p>
+        {!isDemoMode && cacheSummary.hasLocalData && onResetMemory && (
+          <button
+            type="button"
+            onClick={onResetMemory}
+            disabled={isClearingMemory}
+            aria-busy={isClearingMemory || undefined}
+            aria-label={isClearingMemory ? 'Clearing saved data…' : 'Clear Saved Data'}
+            title={
+              isClearingMemory ? 'Clearing saved data…' : 'Clear saved campaign data on this device'
+            }
+            className="w-full min-h-[36px] px-3 py-2 rounded-lg border border-rose-300 dark:border-rose-500/35 bg-rose-50 dark:bg-rose-500/10 hover:bg-rose-100 dark:hover:bg-rose-500/20 flex items-center justify-center gap-2 text-xs font-semibold text-rose-700 dark:text-rose-300 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+          >
+            {isClearingMemory ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" aria-hidden="true" />
+            ) : (
+              <Trash2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            )}
+            <span>{isClearingMemory ? 'Clearing…' : 'Clear Saved Data'}</span>
+          </button>
+        )}
       </div>
 
       {onToggleDeveloperDiagnostics && (

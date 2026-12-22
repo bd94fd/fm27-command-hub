@@ -254,9 +254,10 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
             divisionBenchmarks,
             activeTactic: lastMatchTactic,
             governance,
+            isFastSync,
           })
         : null,
-    [player, squadPlayers, divisionBenchmarks, lastMatchTactic, governance],
+    [player, squadPlayers, divisionBenchmarks, lastMatchTactic, governance, isFastSync],
   );
 
   const naturalDefaults = useMemo(
@@ -905,6 +906,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
             analysis={analysis}
             cardIntel={cardIntel}
             shortlistUpgrades={shortlistUpgrades}
+            isFastSync={isFastSync}
             onOpenShortlistTarget={onOpenShortlistTarget}
             onClose={onClose}
           />

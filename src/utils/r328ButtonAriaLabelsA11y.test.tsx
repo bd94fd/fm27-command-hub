@@ -132,17 +132,21 @@ function renderAppHeader(
   isExportingBackup: boolean,
   backgroundSync: BackgroundSyncStatus | null = null,
   isDemoMode = false,
+  options?: { hasData?: boolean; hasLocalData?: boolean },
 ) {
+  const hasData = options?.hasData ?? true;
+  const hasLocalData = options?.hasLocalData ?? false;
   return render(
     <AppHeader
       clubName="Arsenal FC"
       activeTab="squad"
       mobileHomeOpen={false}
       hubPanel="analyst"
-      squadCount={25}
-      matchCount={12}
-      staffCount={10}
-      hasData={true}
+      squadCount={hasData ? 25 : 0}
+      matchCount={hasData ? 12 : 0}
+      staffCount={hasData ? 10 : 0}
+      hasData={hasData}
+      hasLocalData={hasLocalData}
       isDemoMode={isDemoMode}
       isMenuOpen={false}
       backgroundSync={backgroundSync}
@@ -286,6 +290,33 @@ describe('R328: WCAG 2.2 SC 2.5.3 Label in Name button aria-label alignment', ()
         name: /^Restore/i,
       }),
     );
+  });
+
+  test('R694: AppHeader shows Clear Saved Data (without Backup) when hasData is false and hasLocalData is true, and hides it in Demo Mode', async () => {
+    renderAppHeader(false, null, false, { hasData: false, hasLocalData: true });
+    const moreActionsButton = screen.getByRole('button', { name: 'More actions' });
+    assert.equal(
+      moreActionsButton.getAttribute('title'),
+      'More actions: Share, Restore, Clear Saved Data',
+    );
+    fireEvent.click(moreActionsButton);
+
+    assert.equal(screen.queryByRole('menuitem', { name: /^Backup/i }), null);
+    assert.ok(screen.getByRole('separator'));
+    assert.ok(screen.getByRole('menuitem', { name: 'Clear Saved Data' }));
+
+    harness.cleanup();
+    harness = createComponentTestHarness({ width: 1280, height: 800 });
+
+    await act(async () => {
+      renderAppHeader(false, null, true, { hasData: false, hasLocalData: true });
+      await import('../components/shell/DemoModeBanner');
+    });
+    const demoMoreButton = screen.getByRole('button', { name: 'More actions' });
+    assert.equal(demoMoreButton.getAttribute('title'), 'More actions: Share, Restore');
+    fireEvent.click(demoMoreButton);
+    assert.equal(screen.queryByRole('menuitem', { name: 'Clear Saved Data' }), null);
+    assert.equal(screen.queryByRole('separator'), null);
   });
 
   test('R379: buildVisiblePrefixAriaLabel prefixes visible text without duplicating matching prefixes (G208)', () => {

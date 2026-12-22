@@ -192,4 +192,37 @@ describe('R591 FmUploadProgressCard behavioral DOM suite', () => {
     fireEvent.click(screen.getByRole('button', { name: /Decode on this device/i }));
     assert.equal(fallbackCalls, 2);
   });
+
+  test('R694: renders desktop slow-read tip when isMobileDevice is false and Android Google Drive tip when true', () => {
+    const { rerender } = render(
+      <FmUploadProgressCard
+        stage={makeStage({ stallTipVisible: true })}
+        elapsedSec={10}
+        clubCoreReady={false}
+        wakeLockActive={false}
+        isMobileDevice={false}
+        onCancel={() => {}}
+      />,
+    );
+
+    assert.ok(screen.getByText(/Slow file read tip:/i));
+    assert.ok(screen.getByText(/local folder on this device/i));
+    assert.equal(screen.queryByText(/Google Drive tip:/i), null);
+    assert.equal(screen.queryByText(/phone/i), null);
+
+    rerender(
+      <FmUploadProgressCard
+        stage={makeStage({ stallTipVisible: true })}
+        elapsedSec={10}
+        clubCoreReady={false}
+        wakeLockActive={false}
+        isMobileDevice={true}
+        onCancel={() => {}}
+      />,
+    );
+
+    assert.ok(screen.getByText(/Google Drive tip:/i));
+    assert.ok(screen.getByText(/Google Drive on Android/i));
+    assert.equal(screen.queryByText(/Slow file read tip:/i), null);
+  });
 });

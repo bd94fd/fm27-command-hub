@@ -13,6 +13,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   type ComponentTestHarness,
 } from '../test/domTestHarness';
 import { PersonalPlaybookManager } from '../components/playbook/PersonalPlaybookManager';
@@ -26,10 +27,19 @@ import {
   writePersonalPlaybookStore,
 } from './personalPlaybook';
 import { groupAnalystMarkdownBlocks, parseAnalystMarkdownBlocks } from './analystMarkdown';
+import { PRIVACY_COPY } from './privacyCopy';
 
 const readSrc = (relPath: string) => fs.readFileSync(path.join(process.cwd(), relPath), 'utf8');
 
-function ClearAllDataHeaderHarness() {
+function ClearAllDataHeaderHarness({
+  hasData = true,
+  hasLocalData = false,
+  isDemoMode = false,
+}: {
+  hasData?: boolean;
+  hasLocalData?: boolean;
+  isDemoMode?: boolean;
+} = {}) {
   const {
     confirmResetPending,
     isClearing,
@@ -53,10 +63,12 @@ function ClearAllDataHeaderHarness() {
         activeTab="sync"
         mobileHomeOpen={false}
         hubPanel="analyst"
-        squadCount={24}
-        matchCount={12}
-        staffCount={8}
-        hasData
+        squadCount={hasData ? 24 : 0}
+        matchCount={hasData ? 12 : 0}
+        staffCount={hasData ? 8 : 0}
+        hasData={hasData}
+        hasLocalData={hasLocalData}
+        isDemoMode={isDemoMode}
         isMenuOpen={false}
         backgroundSync={null}
         resetStatusMessage={resetStatusMessage}
@@ -81,7 +93,7 @@ function ClearAllDataHeaderHarness() {
       {confirmResetPending && (
         <ClearSavedDataModal
           clubName="KVV Zelzate"
-          hasBackupableData
+          hasBackupableData={hasData}
           isClearing={isClearing}
           isExporting={false}
           onConfirm={() => {
@@ -305,6 +317,45 @@ describe('R320: untimed inline confirmations, live regions, and semantic chat li
     fireEvent.keyDown(harness.window, { key: 'Escape' });
     assert.equal(screen.queryByRole('dialog', { name: /Clear saved data\?/i }), null);
     assert.match(status.textContent ?? '', /Clear saved data cancelled/i);
+  });
+
+  test('R694: AppHeader exposes Clear Saved Data when hasData is false but hasLocalData is true, hides Backup, and omits Export Backup First in the modal', () => {
+    render(<ClearAllDataHeaderHarness hasData={false} hasLocalData={true} />);
+
+    const moreActionsButton = screen.getByRole('button', { name: 'More actions' });
+    assert.equal(
+      moreActionsButton.getAttribute('title'),
+      'More actions: Share, Restore, Clear Saved Data',
+    );
+    fireEvent.click(moreActionsButton);
+
+    assert.equal(screen.queryByRole('menuitem', { name: /^Backup/i }), null);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Clear Saved Data' }));
+
+    assert.ok(screen.getByRole('dialog', { name: /Clear saved data\?/i }));
+    assert.equal(screen.queryByRole('button', { name: 'Export Backup First' }), null);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    assert.equal(screen.queryByRole('dialog', { name: /Clear saved data\?/i }), null);
+    assert.equal(harness.document.activeElement, moreActionsButton);
+  });
+
+  test('R694: Desktop Privacy popover renders Clear Saved Data when local data exists, closes popover, focuses Privacy trigger, and opens confirmation modal', async () => {
+    await import('../components/shell/DesktopPrivacyDiagnostics');
+    render(<ClearAllDataHeaderHarness hasData={true} hasLocalData={true} />);
+
+    const privacyButton = screen.getByRole('button', { name: PRIVACY_COPY.title });
+    fireEvent.click(privacyButton);
+
+    const clearBtn = await waitFor(() => screen.getByRole('button', { name: 'Clear Saved Data' }));
+    fireEvent.click(clearBtn);
+
+    assert.equal(screen.queryByRole('dialog', { name: PRIVACY_COPY.title }), null);
+    assert.ok(screen.getByRole('dialog', { name: /Clear saved data\?/i }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    assert.equal(screen.queryByRole('dialog', { name: /Clear saved data\?/i }), null);
+    assert.equal(harness.document.activeElement, privacyButton);
   });
 
   test('AutoSyncWorkspace Clear Chat uses useInlineConfirm without 5-second auto-cancel timeout', () => {

@@ -298,6 +298,7 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
   // Set before calling onRestore(...) so the restored commit is skipped
   // once React applies the snapshot instead of scheduling a redundant writeback.
   const pendingRestoreSkipRef = useRef(false);
+  const pendingRestoreSeenSnapshotRef = useRef<PersistableSnapshot | null>(null);
   const pendingHydrationEditRef = useRef(false);
   const fallbackHydratedSaveRef = useRef<HydratedSaveState | null>(null);
   const preserveExistingHydratedSaveRef = useRef(false);
@@ -314,6 +315,17 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
   const pendingTimerRef = useRef<number | null>(null);
   const latestSnapshotRef = useRef(snapshot);
   latestSnapshotRef.current = snapshot;
+  if (pendingRestoreSkipRef.current && snapshot !== prevSnapshotRef.current) {
+    if (pendingRestoreSeenSnapshotRef.current === null) {
+      pendingRestoreSeenSnapshotRef.current = snapshot;
+    } else if (pendingRestoreSeenSnapshotRef.current !== snapshot) {
+      // A subsequent local edit rendered before passive effects flushed the
+      // restore skip — clear the skip flag so the edit is neither swallowed
+      // nor silently overwritten by a competing cross-tab sync event.
+      pendingRestoreSkipRef.current = false;
+      pendingRestoreSeenSnapshotRef.current = null;
+    }
+  }
 
   const callbacksRef = useRef(options);
   callbacksRef.current = options;
@@ -340,6 +352,7 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
   const cancelPendingRestore = useCallback(() => {
     restoreRequestIdRef.current += 1;
     pendingRestoreSkipRef.current = false;
+    pendingRestoreSeenSnapshotRef.current = null;
     fallbackHydratedSaveRef.current = null;
     preserveExistingHydratedSaveRef.current = false;
     pendingCrossTabMessageRef.current = null;
@@ -392,23 +405,34 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
     [clearPendingTimer],
   );
 
+  const hasPendingUnsavedEdits = useCallback((): boolean => {
+    if (hasUnsavedEditsRef.current) return true;
+    return (
+      !isDemoModeRef.current &&
+      !pendingRestoreSkipRef.current &&
+      !autosavePausedRef.current &&
+      latestSnapshotRef.current !== prevSnapshotRef.current &&
+      hasPersistableContent(latestSnapshotRef.current)
+    );
+  }, []);
+
   const isIdleWithEmptyLocalStorage = useCallback(
     () =>
       !isDemoModeRef.current &&
-      !hasUnsavedEditsRef.current &&
+      !hasPendingUnsavedEdits() &&
       !clearedExternallyRef.current &&
       !hasPersistedContent(loadPersistedFmState()),
-    [],
+    [hasPendingUnsavedEdits],
   );
 
   const reconcileExternalClear = useCallback(
     (isActive: () => boolean) => {
       void readLatestPersistedCampaign().then((latest) => {
-        if (!isActive() || isDemoModeRef.current || hasUnsavedEditsRef.current) return;
+        if (!isActive() || isDemoModeRef.current || hasPendingUnsavedEdits()) return;
         if (!latest) applyExternalClear();
       });
     },
-    [applyExternalClear],
+    [applyExternalClear, hasPendingUnsavedEdits],
   );
 
   const loadLatestFromStorage = useCallback(
@@ -437,6 +461,7 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
           readStoredCampaignRevision().revision,
         );
         pendingRestoreSkipRef.current = true;
+        pendingRestoreSeenSnapshotRef.current = null;
       }
       hasUnsavedEditsRef.current = false;
       autosavePausedRef.current = false;
@@ -484,6 +509,7 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
       reason: SaveRevisionConflictReason = 'newer_revision',
     ) => {
       autosavePausedRef.current = true;
+      hasUnsavedEditsRef.current = true;
       clearPendingTimer();
       callbacksRef.current.onConflict?.({
         expectedRevision: knownRevisionRef.current,
@@ -546,6 +572,7 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
     if (saved && hasLocalSaved) {
       knownRevisionRef.current = readSyncRevision(saved);
       pendingRestoreSkipRef.current = true;
+      pendingRestoreSeenSnapshotRef.current = null;
       callbacksRef.current.onRestore(saved);
     }
 
@@ -584,6 +611,7 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
         preserveExistingHydratedSaveRef.current = false;
         knownRevisionRef.current = Math.max(knownRevisionRef.current, readSyncRevision(idbSaved));
         pendingRestoreSkipRef.current = true;
+        pendingRestoreSeenSnapshotRef.current = null;
         callbacksRef.current.onRestore(idbSaved, REPLACE_NULLABLE_OPTIONS);
         return idbSaved;
       })
@@ -654,7 +682,7 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
 
         // Protect dirty tabs synchronously so pending debounce timers cannot
         // fire while IndexedDB revision verification is in flight.
-        if (hasUnsavedEditsRef.current) {
+        if (hasPendingUnsavedEdits()) {
           if (isClearedRev(localStored.revision)) {
             if (localStored.revision === 0) pauseCleared();
           } else {
@@ -675,7 +703,7 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
             void readLatestPersistedCampaign().then((latest) => {
               if (isRequestStale()) return;
               if (!latest) {
-                if (hasUnsavedEditsRef.current) pauseCleared();
+                if (hasPendingUnsavedEdits()) pauseCleared();
                 else applyExternalClear();
                 return;
               }
@@ -690,7 +718,7 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
               if (!allowRollback && effectiveRev > 0 && effectiveRev <= knownRevisionRef.current) {
                 return;
               }
-              if (hasUnsavedEditsRef.current) {
+              if (hasPendingUnsavedEdits()) {
                 pauseForConflict(effectiveRev, latest.lastSyncedAt, 'newer_revision');
                 return;
               }
@@ -701,6 +729,7 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
               clearedExternallyRef.current = false;
               persistFailureNotifiedRef.current = false;
               pendingRestoreSkipRef.current = true;
+              pendingRestoreSeenSnapshotRef.current = null;
               callbacksRef.current.onConflict?.(null);
               callbacksRef.current.onRestore(latest, REPLACE_NULLABLE_OPTIONS);
               callbacksRef.current.onExternalSync?.({
@@ -712,7 +741,7 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
 
           if (isClearedRev(storedMeta.revision)) {
             if (storedMeta.revision === 0) {
-              if (hasUnsavedEditsRef.current) {
+              if (hasPendingUnsavedEdits()) {
                 pauseCleared();
                 return;
               }
@@ -720,7 +749,7 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
                 applyExternalClear();
                 return;
               }
-            } else if (hasUnsavedEditsRef.current) {
+            } else if (hasPendingUnsavedEdits()) {
               // IndexedDB still has a committed campaign record, so storage was
               // not cleared across both stores.
               if (storedMeta.revision > knownRevisionRef.current) {
@@ -740,7 +769,7 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
           if (!isRollback && incomingRevision > 0 && incomingRevision <= knownRevisionRef.current) {
             return;
           }
-          if (hasUnsavedEditsRef.current) {
+          if (hasPendingUnsavedEdits()) {
             pauseNewer(incomingRevision, storedMeta.syncedAt);
             return;
           }
@@ -788,6 +817,7 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
   }, [
     applyExternalClear,
     clearPendingTimer,
+    hasPendingUnsavedEdits,
     isIdleWithEmptyLocalStorage,
     pauseForConflict,
     reconcileExternalClear,
@@ -805,6 +835,7 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
       prevSnapshotRef.current = snapshot;
       if (pendingRestoreSkipRef.current) {
         pendingRestoreSkipRef.current = false;
+        pendingRestoreSeenSnapshotRef.current = null;
         pendingHydrationEditRef.current = false;
         hasUnsavedEditsRef.current = false;
         return;

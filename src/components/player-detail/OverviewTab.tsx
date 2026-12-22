@@ -19,7 +19,10 @@ import { formatPlayerTrainingPlanBadge } from '../../utils/clubGovernanceAndTact
 import { StatusBadge } from '../ui/StatusBadge';
 import { SectionHeading } from '../ui/SectionHeading';
 import type { PlayerCardAnalysis, RankedRoleFit } from '../../utils/playerCardAnalysis';
-import type { CardIntelligenceSummary } from '../../utils/cardIntelligenceEngine';
+import type {
+  CardIntelligenceSummary,
+  PromiseAlignmentTone,
+} from '../../utils/cardIntelligenceEngine';
 import type { ShortlistTargetAdvice } from '../../utils/shortlistAdviceEngine';
 import type { PlayerRecord } from '../../types/fm27';
 import type { RecruitmentTarget } from '../../types/fmSave';
@@ -29,8 +32,54 @@ export interface OverviewTabProps {
   analysis: PlayerCardAnalysis;
   cardIntel: CardIntelligenceSummary | null;
   shortlistUpgrades: ShortlistTargetAdvice[];
+  isFastSync?: boolean;
   onOpenShortlistTarget?: (target: RecruitmentTarget) => void;
   onClose: () => void;
+}
+
+const PROMISE_ALIGNMENT_TONE_CLASS: Record<PromiseAlignmentTone, string> = {
+  critical: 'text-rose-300',
+  warning: 'text-amber-300',
+  positive: 'text-emerald-300',
+  info: 'text-sky-300',
+  neutral: 'text-slate-400',
+};
+
+const FAST_SYNC_UNVERIFIED_PROMISE_LABEL =
+  'Season minutes skipped by Fast Sync. Run Full Sync to verify promises';
+const NO_ACTIVE_PROMISE_LABEL = 'No active playing-time promise tracked';
+
+function resolvePromiseAlignmentDisplay(
+  cardIntel: CardIntelligenceSummary,
+  isFastSync: boolean,
+): { label: string; className: string } {
+  if (cardIntel.promiseAlignment) {
+    return {
+      label: cardIntel.promiseAlignment.label,
+      className: PROMISE_ALIGNMENT_TONE_CLASS[cardIntel.promiseAlignment.tone],
+    };
+  }
+  if (isFastSync) {
+    return {
+      label: FAST_SYNC_UNVERIFIED_PROMISE_LABEL,
+      className: PROMISE_ALIGNMENT_TONE_CLASS.neutral,
+    };
+  }
+  if (cardIntel.promiseTag) {
+    const tone: PromiseAlignmentTone = cardIntel.promiseTag.startsWith('Promise Risk')
+      ? 'critical'
+      : cardIntel.promiseTag === 'Promise Met'
+        ? 'positive'
+        : 'warning';
+    return {
+      label: cardIntel.promiseTag,
+      className: PROMISE_ALIGNMENT_TONE_CLASS[tone],
+    };
+  }
+  return {
+    label: NO_ACTIVE_PROMISE_LABEL,
+    className: PROMISE_ALIGNMENT_TONE_CLASS.neutral,
+  };
 }
 
 const RoleFitExplainability = ({ fit }: { fit: RankedRoleFit }) => (
@@ -80,9 +129,13 @@ export function OverviewTab({
   analysis,
   cardIntel,
   shortlistUpgrades,
+  isFastSync = false,
   onOpenShortlistTarget,
   onClose,
 }: OverviewTabProps) {
+  const promiseAlignmentDisplay = cardIntel
+    ? resolvePromiseAlignmentDisplay(cardIntel, isFastSync)
+    : null;
   return (
     <div className="space-y-4">
       {/* Instant 4-Tile Snapshot Bar */}
@@ -210,9 +263,11 @@ export function OverviewTab({
             <div className="border-t border-slate-800/80 pt-3 space-y-1">
               <div className="type-label text-sky-400">Active Tactic &amp; Promise Alignment</div>
               <p className="type-body text-slate-200">{cardIntel.tacticalFitNote}</p>
-              <p className="type-body text-amber-300">
-                {cardIntel.promiseTag || 'Playing-time promise currently aligned with minutes'}
-              </p>
+              {promiseAlignmentDisplay && (
+                <p className={`type-body ${promiseAlignmentDisplay.className}`}>
+                  {promiseAlignmentDisplay.label}
+                </p>
+              )}
             </div>
           </div>
         </div>
