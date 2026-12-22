@@ -113,6 +113,7 @@ export interface AnalystDispatchOptions {
   customTacticPresets?: CustomTacticPreset[];
   hydratedFmSave?: HydratedSaveState | null;
   isDemoMode?: boolean;
+  isDemoModeRef?: React.RefObject<boolean>;
   latestJourneyReport?: DeepJourneyReport | null;
   leagueStandingSub?: string;
   liveGovernance?: ClubGovernanceState | null;
@@ -134,6 +135,7 @@ export interface AnalystDispatchOptions {
   recruitmentCases?: RecruitmentCase[];
   selectedSavedTacticIndex?: number;
   sessionStorage?: StorageLike | null;
+  sessionStorageRef?: React.RefObject<StorageLike | null | undefined>;
   setChatError: React.Dispatch<React.SetStateAction<string | null>>;
   setChatFallbackNotice: React.Dispatch<React.SetStateAction<string | null>>;
   setDismissedPreFlightSignature: React.Dispatch<React.SetStateAction<string | null>>;
@@ -190,6 +192,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
     customTacticPresets,
     hydratedFmSave = null,
     isDemoMode = false,
+    isDemoModeRef,
     latestJourneyReport,
     leagueStandingSub,
     liveGovernance,
@@ -207,6 +210,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
     recruitmentCases,
     selectedSavedTacticIndex,
     sessionStorage,
+    sessionStorageRef,
     setChatError,
     setChatFallbackNotice,
     setDismissedPreFlightSignature,
@@ -322,7 +326,14 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
       ...imagesToSend.map((img) => img.name),
     ];
 
-    const activePlaybookName = getActivePlaybook(readPersonalPlaybookStore(sessionStorage)).name;
+    const liveSessionStorage = sessionStorageRef ? sessionStorageRef.current : sessionStorage;
+    const liveIsDemoMode = Boolean(isDemoModeRef ? isDemoModeRef.current : isDemoMode);
+    const sessionChangedSinceRender =
+      liveSessionStorage !== sessionStorage || liveIsDemoMode !== Boolean(isDemoMode);
+
+    const activePlaybookName = getActivePlaybook(
+      readPersonalPlaybookStore(liveSessionStorage),
+    ).name;
 
     const finalPrompt =
       promptText ||
@@ -390,9 +401,9 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
       latestHydratedSave?.decodedPayload?.meta?.clubUid ?? null,
     );
     const rawPriorTurns =
-      targetClubKey === chatClubKeyRef.current
+      !sessionChangedSinceRender && targetClubKey === chatClubKeyRef.current
         ? turns
-        : loadClubChatHistory(targetClubKey, sessionStorage);
+        : loadClubChatHistory(targetClubKey, liveSessionStorage);
     const isReplacingExistingUserTurn = Boolean(
       replaceTurnIds?.userTurnId &&
       rawPriorTurns.some((turn) => turn.id === replaceTurnIds.userTurnId),
@@ -422,8 +433,8 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
 
     const dispatchContextSnapshot: AnalystTurnStorageSnapshot = Object.freeze({
       targetClubKey,
-      storage: sessionStorage,
-      isDemoMode: Boolean(isDemoMode),
+      storage: liveSessionStorage,
+      isDemoMode: liveIsDemoMode,
     });
 
     const isCurrentRequest = () => analystAbortRef.current === requestAbort;
@@ -593,7 +604,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         applyToAnalystOnly,
         liveGovernance,
         liveLastMatchTactic,
-        storage: sessionStorage,
+        storage: liveSessionStorage,
       };
       const liveAppContext = buildLiveTacticalAnalystContext(contextInput);
 
@@ -962,7 +973,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
           tacticalAudit:
             mf.tacticalAudit ||
             data.chronicleOutcomeMetric ||
-            `Audited against ${getActivePlaybook(readPersonalPlaybookStore(sessionStorage)).name}`,
+            `Audited against ${activePlaybookName}`,
           source: 'CHAT',
         };
         onAddMatch(newMatch);
@@ -1042,18 +1053,24 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         return handleAbortedTurn('initial');
       }
       const classified = classifyAiFailure(err);
-      if (err instanceof ApiResponseError && !isRecoverableAnalystFailure(err)) {
+      const failDispatch = (
+        errorLike: unknown,
+        reason: typeof classified.reason | 'fallback_error',
+      ): AnalystDispatchOutcome => {
         captureEvent('analyst_request_failed', {
           reasoning_mode: activeReasoningMode,
-          reason: classified.reason,
+          reason,
           http_status: classified.httpStatus,
           after_fast_retry: false,
         });
-        const errorMessage = formatAiErrorMessage(err, { surface: 'analyst' });
+        const errorMessage = formatAiErrorMessage(errorLike, { surface: 'analyst' });
         rollbackAppendedUserTurn();
         setActiveChatFallbackNotice(null);
         setActiveChatError(errorMessage);
         return { status: 'failed', errorMessage, fmFiles: resolvedFmFiles, targetClubKey };
+      };
+      if (err instanceof ApiResponseError && !isRecoverableAnalystFailure(err)) {
+        return failDispatch(err, classified.reason);
       }
       try {
         captureEvent('analyst_offline_fallback', {
@@ -1085,17 +1102,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         if (requestAbort?.signal.aborted) {
           return handleAbortedTurn('initial');
         }
-        captureEvent('analyst_request_failed', {
-          reasoning_mode: activeReasoningMode,
-          reason: 'fallback_error',
-          http_status: classified.httpStatus,
-          after_fast_retry: false,
-        });
-        const errorMessage = formatAiErrorMessage(fallbackErr ?? err, { surface: 'analyst' });
-        rollbackAppendedUserTurn();
-        setActiveChatFallbackNotice(null);
-        setActiveChatError(errorMessage);
-        return { status: 'failed', errorMessage, fmFiles: resolvedFmFiles, targetClubKey };
+        return failDispatch(fallbackErr ?? err, 'fallback_error');
       }
     } finally {
       if (analystAbortRef.current === requestAbort) {

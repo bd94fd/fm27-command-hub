@@ -3237,3 +3237,128 @@ test('R663: rejects non-calendar inGameDate placeholders before calling onUpdate
     globalThis.fetch = originalFetch;
   }
 });
+
+test('R693: useAnalystDispatch resolves live sessionStorageRef and isDemoModeRef when Demo Mode exits before dispatch', async () => {
+  const { createMemoryStorage } = await import('../utils/browserStorage.ts');
+  const { PERSONAL_PLAYBOOK_STORAGE_KEY } = await import('../utils/personalPlaybookMeta.ts');
+  const { saveClubChatHistory, resolveChatClubKey } = await import('../services/chatStorage.ts');
+
+  const originalFetch = globalThis.fetch;
+  const demoStorage = createMemoryStorage();
+  const realStorage = createMemoryStorage();
+
+  demoStorage.setItem(
+    PERSONAL_PLAYBOOK_STORAGE_KEY,
+    JSON.stringify({ activePlaybookId: 'high-press-youth', customPlaybooks: [] }),
+  );
+  realStorage.setItem(
+    PERSONAL_PLAYBOOK_STORAGE_KEY,
+    JSON.stringify({ activePlaybookId: 'pragmatic-counter', customPlaybooks: [] }),
+  );
+
+  const clubKey = resolveChatClubKey('KVV Zelzate', null);
+  saveClubChatHistory(
+    clubKey,
+    [
+      {
+        id: 'real-prior-1',
+        role: 'user',
+        userText: 'Prior real-career tactical question',
+        imageNames: [],
+      },
+    ],
+    realStorage,
+  );
+
+  const capturedSnapshots: Array<{ storage: unknown; isDemoMode: boolean }> = [];
+  const capturedBodies: Array<Record<string, unknown>> = [];
+
+  try {
+    globalThis.fetch = (async (_input: unknown, init?: RequestInit) => {
+      capturedBodies.push(JSON.parse(String(init?.body ?? '{}')));
+      return new Response(
+        JSON.stringify({
+          screenDetected: 'Tactical Audit',
+          inGameDate: '14/03/2027',
+          analysisMarkdown: 'Real career briefing committed cleanly.',
+          immediateClicks: [],
+          followUpQuestions: [],
+          isMatchResult: false,
+          sourceCitations: ['Hub · Live Club Snapshot'],
+          playerUpdates: [],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }) as typeof fetch;
+
+    const sessionStorageRef: { current: typeof demoStorage } = { current: demoStorage };
+    const isDemoModeRef = { current: true };
+    const demoRenderTurns: ChatTurnPayload[] = [
+      { id: 'demo-turn-1', role: 'user', userText: 'Demo turn that must not leak', imageNames: [] },
+    ];
+    const committedTurns: ChatTurnPayload[] = [];
+
+    // Create dispatch closure while still in Demo Mode
+    const dispatch = useAnalystDispatch(
+      makeOptions(committedTurns, {
+        clubName: 'KVV Zelzate',
+        isDemoMode: true,
+        isDemoModeRef,
+        sessionStorage: demoStorage,
+        sessionStorageRef,
+        turns: demoRenderTurns,
+        updateTurnsForClub: (_key, action, snapshot) => {
+          if (snapshot) {
+            capturedSnapshots.push({
+              storage: snapshot.storage,
+              isDemoMode: snapshot.isDemoMode,
+            });
+          }
+          const next = typeof action === 'function' ? action(committedTurns) : action;
+          committedTurns.splice(0, committedTurns.length, ...next);
+        },
+      }),
+    );
+
+    // Simulate Demo Mode exiting before the post-import dispatch fires
+    sessionStorageRef.current = realStorage;
+    isDemoModeRef.current = false;
+
+    const outcome = await dispatch({
+      promptText: '',
+      imagesToSend: [],
+      fmFilesToSend: [
+        {
+          id: 'fm-1',
+          name: 'zelzate.fm',
+          kind: 'FM_SAVE_DECODED',
+          badgeLabel: 'zelzate.fm',
+          promptContext: 'decoded',
+        },
+      ],
+    });
+
+    assert.equal(outcome.status, 'completed');
+    assert.ok(capturedSnapshots.length >= 2);
+    for (const snap of capturedSnapshots) {
+      assert.equal(snap.storage, realStorage, 'snapshot must use live real storage');
+      assert.equal(snap.isDemoMode, false, 'snapshot must reflect live isDemoMode=false');
+    }
+    assert.match(
+      String(capturedBodies[0]?.message ?? ''),
+      /Pragmatic Low-Block Counter/,
+      'auto prompt must read playbook from live real storage',
+    );
+    assert.match(
+      JSON.stringify(capturedBodies[0]?.history ?? []),
+      /Prior real-career tactical question/,
+      'prior history must reload from live real storage instead of render-captured Demo turns',
+    );
+    assert.doesNotMatch(
+      JSON.stringify(capturedBodies[0]?.history ?? []),
+      /Demo turn that must not leak/,
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

@@ -78,6 +78,9 @@ export interface OpenSaveLibraryEntryParams {
   setShowSaveLibrary: (open: boolean) => void;
   refreshLibrary: () => Promise<SaveLibraryEntry[]>;
   showGlobalToast: (msg: string, tone?: FeedbackTone) => void;
+  expectedImportEpoch?: number;
+  isStale?: () => boolean;
+  isPostApplyStale?: () => boolean;
 }
 
 export async function openSaveLibraryEntryRuntime({
@@ -87,16 +90,24 @@ export async function openSaveLibraryEntryRuntime({
   setShowSaveLibrary,
   refreshLibrary,
   showGlobalToast,
+  expectedImportEpoch,
+  isStale,
+  isPostApplyStale,
 }: OpenSaveLibraryEntryParams): Promise<void> {
+  const checkPreApplyStale = () => Boolean(isStale?.());
+  const checkPostApplyStale = () => Boolean((isPostApplyStale ?? isStale)?.());
   try {
     const deps = await loadDeps();
+    if (checkPreApplyStale()) return;
     const cachedPayload = await deps.loadCachedSaveByKey(entry.cacheKey);
+    if (checkPreApplyStale()) return;
     if (!cachedPayload) {
       try {
         await deps.deleteSaveLibraryEntry(entry.cacheKey);
       } catch {
         // best-effort orphan cleanup
       }
+      if (checkPreApplyStale()) return;
       reportWorkflowFailure({
         scope: 'save_library.switch',
         stage: 'missing_cached_payload',
@@ -117,11 +128,15 @@ export async function openSaveLibraryEntryRuntime({
     await applyDecodedSave(validated, {
       isLibrarySwitch: true,
       saveLibraryKey: entry.cacheKey,
+      ...(expectedImportEpoch !== undefined ? { expectedImportEpoch } : {}),
     });
+    if (checkPostApplyStale()) return;
     setShowSaveLibrary(false);
     await refreshLibrary();
+    if (checkPostApplyStale()) return;
     captureEvent('save_library_switched');
   } catch (err) {
+    if (checkPostApplyStale()) return;
     console.warn('Failed to switch cached save:', err);
     reportWorkflowFailure({
       scope: 'save_library.switch',
@@ -156,6 +171,9 @@ export interface DeleteSaveLibraryEntryParams {
   resetWorkspaceForClear: () => void;
   resetTransientWorkspaceState: () => void;
   showGlobalToast: (msg: string, tone?: FeedbackTone) => void;
+  expectedImportEpoch?: number;
+  isStale?: () => boolean;
+  isPostApplyStale?: () => boolean;
 }
 
 export async function deleteSaveLibraryEntryRuntime({
@@ -172,10 +190,17 @@ export async function deleteSaveLibraryEntryRuntime({
   resetWorkspaceForClear,
   resetTransientWorkspaceState,
   showGlobalToast,
+  expectedImportEpoch,
+  isStale,
+  isPostApplyStale,
 }: DeleteSaveLibraryEntryParams): Promise<void> {
+  const checkPreApplyStale = () => Boolean(isStale?.());
+  const checkPostApplyStale = () => Boolean((isPostApplyStale ?? isStale)?.());
   try {
     const deps = await loadDeps();
+    if (checkPreApplyStale()) return;
     const deleted = await deps.deleteSaveLibraryEntry(entry.cacheKey);
+    if (checkPreApplyStale()) return;
     if (!deleted) {
       reportWorkflowFailure({
         scope: 'save_library.storage',
@@ -190,14 +215,18 @@ export async function deleteSaveLibraryEntryRuntime({
         },
       });
       try {
-        setEntries(await deps.listSaveLibraryEntries());
+        const refreshed = await deps.listSaveLibraryEntries();
+        if (checkPreApplyStale()) return;
+        setEntries(refreshed);
       } catch {
         // best-effort list refresh after delete failure
       }
+      if (checkPreApplyStale()) return;
       showGlobalToast(`Could not remove ${entry.clubName} from Save Library.`, 'error');
       return;
     }
     const remaining = await deps.listSaveLibraryEntries();
+    if (checkPreApplyStale()) return;
     setEntries(remaining);
 
     if (!wasActive) {
@@ -209,13 +238,16 @@ export async function deleteSaveLibraryEntryRuntime({
     if (remaining.length > 0) {
       let prunedAny = false;
       for (const nextEntry of remaining) {
+        if (checkPreApplyStale()) return;
         const nextPayload = await deps.loadCachedSaveByKey(nextEntry.cacheKey);
+        if (checkPreApplyStale()) return;
         if (!nextPayload) {
           try {
             await deps.deleteSaveLibraryEntry(nextEntry.cacheKey);
           } catch {
             // best-effort orphan cleanup
           }
+          if (checkPreApplyStale()) return;
           prunedAny = true;
           continue;
         }
@@ -224,13 +256,17 @@ export async function deleteSaveLibraryEntryRuntime({
           await applyDecodedSave(validated, {
             isLibrarySwitch: true,
             saveLibraryKey: nextEntry.cacheKey,
+            ...(expectedImportEpoch !== undefined ? { expectedImportEpoch } : {}),
           });
+          if (checkPostApplyStale()) return;
           const updatedList = await deps.listSaveLibraryEntries();
+          if (checkPostApplyStale()) return;
           setEntries(updatedList);
           captureEvent('save_library_deleted');
           showGlobalToast(`Removed ${entry.clubName} and switched to ${nextEntry.clubName}.`);
           return;
         } catch (switchErr) {
+          if (checkPreApplyStale()) return;
           console.warn('Failed to switch to next cached save after deletion:', switchErr);
           reportWorkflowFailure({
             scope: 'save_library.delete',
@@ -241,14 +277,18 @@ export async function deleteSaveLibraryEntryRuntime({
         }
       }
       if (prunedAny) {
-        setEntries(await deps.listSaveLibraryEntries());
+        const prunedList = await deps.listSaveLibraryEntries();
+        if (checkPreApplyStale()) return;
+        setEntries(prunedList);
       }
     }
 
+    if (checkPreApplyStale()) return;
     pauseAutosave();
     cancelPendingRestore();
     try {
       await deps.clearPersistedFmState();
+      if (checkPreApplyStale()) return;
       resetWorkspaceForClear();
       resetTransientWorkspaceState();
       setActiveKey(null);
@@ -256,9 +296,11 @@ export async function deleteSaveLibraryEntryRuntime({
     } finally {
       resumeAutosave();
     }
+    if (checkPreApplyStale()) return;
     captureEvent('save_library_deleted');
     showGlobalToast(`Removed ${entry.clubName} — workspace ready for a new save.`);
   } catch (err) {
+    if (checkPostApplyStale()) return;
     console.warn('Failed to remove save from library:', err);
     reportWorkflowFailure({
       scope: 'save_library.delete',

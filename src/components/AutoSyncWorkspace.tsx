@@ -16,6 +16,7 @@ import { getTabPanelProps } from '../hooks/useRovingTablist';
 import { MobileSubTabBar } from './mobile/MobileSubTabBar';
 import { WorkspaceHeaderRow, WorkspaceViewShell } from './shell/WorkspaceViewShell';
 import type {
+  AnalystDispatch,
   AnalystDispatchOutcome,
   AnalystDispatchParams,
   AnalystTurnStorageSnapshot,
@@ -476,6 +477,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
   isDemoModeRef.current = effectiveIsDemoMode;
   const sessionStorageRef = useRef(sessionStorage);
   sessionStorageRef.current = sessionStorage;
+  const runAnalystDispatchRef = useRef<AnalystDispatch | null>(null);
   const sessionResetNonceRef = useRef<number>(sessionResetNonce);
   sessionResetNonceRef.current = sessionResetNonce;
   const analystAbortRef = useRef<AbortController | null>(null);
@@ -1054,6 +1056,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     customTacticPresets,
     hydratedFmSave,
     isDemoMode: effectiveIsDemoMode,
+    isDemoModeRef,
     latestJourneyReport,
     leagueStandingSub,
     liveGovernance,
@@ -1071,6 +1074,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     recruitmentCases,
     selectedSavedTacticIndex,
     sessionStorage,
+    sessionStorageRef,
     setChatError,
     setChatFallbackNotice,
     setDismissedPreFlightSignature,
@@ -1180,13 +1184,17 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     setLastFailedDispatch(null);
     return outcome;
   };
+  runAnalystDispatchRef.current = runAnalystDispatch;
+
+  const forwardRunAnalystDispatch: AnalystDispatch = (payload) =>
+    runAnalystDispatchRef.current!(payload);
 
   const processIncomingFiles = useFmFileIngest({
     cancelDecodeRef,
     fmImportStateRef,
     decodeTarget,
-    dispatchToAnalyst: runAnalystDispatch,
-    runAnalystDispatch,
+    dispatchToAnalyst: forwardRunAnalystDispatch,
+    runAnalystDispatch: forwardRunAnalystDispatch,
     fastSync,
     getLatestJourneyReportAsync,
     importScope,

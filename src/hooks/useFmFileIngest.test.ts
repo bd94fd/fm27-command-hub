@@ -4342,3 +4342,119 @@ test('R668: useFmFileIngest emits import_file_rejected on every non-FM rejection
     }
   }
 });
+
+test('R693: useFmFileIngest passes persistent browser storage to recordFm27BuildRun during Demo-to-real imports', async () => {
+  const { activateDemoSessionStorage, createMemoryStorage, deactivateDemoSessionStorage } =
+    await import('../utils/browserStorage.ts');
+  const { FM27_BUILD_MEMORY_STORAGE_KEY, loadFm27BuildMemory } =
+    await import('../utils/fm27BuildMemory.ts');
+
+  const originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const persistentMap = new Map<string, string>();
+  const persistentStorage = {
+    getItem: (key: string) => persistentMap.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      persistentMap.set(key, value);
+    },
+    removeItem: (key: string) => {
+      persistentMap.delete(key);
+    },
+    clear: () => persistentMap.clear(),
+  };
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: persistentStorage,
+    configurable: true,
+    writable: true,
+  });
+  Reflect.deleteProperty(globalThis, 'window');
+  const demoMemory = createMemoryStorage();
+  const demoToken = Symbol('r693-demo-ingest');
+  activateDemoSessionStorage(demoToken, demoMemory);
+
+  try {
+    const decodedPayload = {
+      meta: {
+        game: 'FM27',
+        build: '27.2.1',
+        knownBuild: true,
+        saveName: 'demo_exit.fm',
+        clubUid: 4165,
+        clubName: 'KVV Zelzate',
+        managerName: 'Coach Test',
+        balance: 250_000,
+        gameDateDmy: '18/12/2026',
+        gameDateIso: '2026-12-18',
+        fmsaveVersion: '0.21.0',
+        fastSync: false,
+        patchCompatibility: {
+          detectedBuild: '27.2.1',
+          layoutStatus: 'known',
+          layoutBase: '27.2.0',
+          sections: [],
+        },
+      },
+      players: [{ uid: 1, name: 'Alex Mercer', position: 'ST (C)', attributes: { finishing: 15 } }],
+      playedMatches: [],
+      upcomingFixtures: [],
+      tactics: [],
+      activeInjuries: [],
+      mentoring: [],
+      warnings: [],
+      extractionWarnings: [],
+    } as unknown as DecodedFmSavePayload;
+
+    const { createUploadController } = await import('../services/fmSaveReader.ts');
+    const captured = { errors: [] as Array<string | null>, offline: [] as Array<File | null> };
+    const ingest = useFmFileIngest(
+      makeOptions(captured, {
+        isDemoMode: true,
+        messageInput: 'hold auto dispatch',
+        onApplyDecodedFmSave: async () =>
+          ({ analystPromptContext: 'ctx' }) as unknown as Awaited<
+            ReturnType<NonNullable<FmFileIngestOptions['onApplyDecodedFmSave']>>
+          >,
+        deps: {
+          fmSaveReader: {
+            decodeFmSaveFile: async () => decodedPayload,
+            cancelFmSaveDecode: () => {},
+            createUploadController,
+            warmBrowserDecoder: () => {},
+            prevalidateFmSaveFile: async () => {},
+          },
+          saveFileFingerprint: {
+            computeSaveFileFingerprint: async () => 'fp-r693-demo-exit',
+          },
+          saveCache: {
+            getCachedDecodedSavePayload: async () => null,
+            putCachedDecodedSavePayload: async () => true,
+          },
+        },
+      }),
+    );
+
+    await ingest([makeFile('demo_exit.fm')]);
+
+    assert.equal(
+      demoMemory.getItem(FM27_BUILD_MEMORY_STORAGE_KEY),
+      null,
+      'build memory must not be written to ephemeral Demo MemoryStorage',
+    );
+    const persisted = loadFm27BuildMemory(persistentStorage);
+    const profiles = Object.values(persisted.profiles);
+    assert.ok(profiles.length >= 1, 'build memory must persist to real localStorage');
+    assert.equal(profiles[0]?.build, '27.2.1');
+  } finally {
+    deactivateDemoSessionStorage(demoToken);
+    if (originalLocalStorage) {
+      Object.defineProperty(globalThis, 'localStorage', originalLocalStorage);
+    } else {
+      Reflect.deleteProperty(globalThis, 'localStorage');
+    }
+    if (originalWindow) {
+      Object.defineProperty(globalThis, 'window', originalWindow);
+    } else {
+      Reflect.deleteProperty(globalThis, 'window');
+    }
+  }
+});

@@ -5,6 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
+import { useState } from 'react';
 import {
   act,
   createComponentTestHarness,
@@ -2497,6 +2498,151 @@ describe('AutoSyncWorkspace interactive component tests', () => {
         assert.ok(screen.getByText(/Retry briefing succeeded cleanly\./i));
       },
       { timeout: 5000 },
+    );
+    unmount();
+  });
+
+  test('R693: Demo-to-real .fm import commits initial AI Analyst briefing to live state and persistent storage via live refs', async () => {
+    const { WorkspaceSessionProvider } = await import('../context/WorkspaceSessionContext');
+    const { createMemoryStorage } = await import('../utils/browserStorage');
+    const { loadClubChatHistory, resolveChatClubKey } = await import('../services/chatStorage');
+
+    const demoStorage = createMemoryStorage();
+    const realStorage = createMemoryStorage();
+    const hydratedFixture = makeComponentHydratedSave();
+    const realClubName = hydratedFixture.decodedPayload?.meta.clubName || 'KVV Zelzate';
+    const realClubKey = resolveChatClubKey(
+      realClubName,
+      hydratedFixture.decodedPayload?.meta.clubUid ?? null,
+    );
+
+    demoStorage.setItem(DECODE_TARGET_STORAGE_KEY, 'server');
+    realStorage.setItem(DECODE_TARGET_STORAGE_KEY, 'server');
+    harness.window.localStorage.setItem(DECODE_TARGET_STORAGE_KEY, 'server');
+    let chatCalls = 0;
+    harness.fetchStub.setHandler((url) => {
+      if (url.includes('/api/fm27/decode-status')) {
+        return new Response(JSON.stringify({ serverDecodeAvailable: true }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/fm27/decode-save/init')) {
+        return new Response(
+          JSON.stringify({ uploadId: 'u-r693', chunkSizeBytes: 2_097_152, receivedChunks: [] }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url.includes('/api/fm27/decode-save/chunk')) {
+        return new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/fm27/decode-save/finish')) {
+        return new Response(JSON.stringify({ jobId: 'j-r693' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/fm27/decode-save/job/j-r693')) {
+        return new Response(
+          JSON.stringify({
+            status: 'done',
+            payload: {
+              ...hydratedFixture.decodedPayload,
+              players: [{ uid: 1, name: 'Test Striker', position: 'ST', attributes: null }],
+              staff: [],
+              tactics: [],
+              activeInjuries: [],
+              mentoring: [],
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url.includes('/api/fm27/tactical-chat')) {
+        chatCalls += 1;
+        return new Response(
+          JSON.stringify({
+            screenDetected: 'Tactical Audit',
+            inGameDate: '14/03/2027',
+            analysisMarkdown: 'First real-save AI Analyst briefing persisted cleanly.',
+            immediateClicks: [],
+            followUpQuestions: [],
+            isMatchResult: false,
+            sourceCitations: ['Hub · Live Club Snapshot'],
+            playerUpdates: [],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      return undefined;
+    });
+
+    const fmFile = new harness.window.File(
+      [new Uint8Array([0x02, 0x01, 0x66, 0x6d, 0x66, 0x2e, 0x08, 0x00])],
+      'r693-demo-exit.fm',
+      { type: 'application/octet-stream' },
+    );
+
+    function DemoToRealShell({ file }: { file?: File | null }) {
+      const [isDemo, setIsDemo] = useState(true);
+      return (
+        <WorkspaceSessionProvider
+          isDemoMode={isDemo}
+          clubKey={isDemo ? 'demo-club' : realClubKey}
+          sessionResetNonce={isDemo ? 0 : 1}
+          storage={isDemo ? demoStorage : realStorage}
+        >
+          <AutoSyncWorkspace
+            isDemoMode={isDemo}
+            matches={hydratedFixture.updatedMatches}
+            players={hydratedFixture.updatedSquad}
+            hydratedFmSave={hydratedFixture}
+            currentSaveDate={hydratedFixture.saveDateLabel}
+            clubName={isDemo ? 'Demo FC' : realClubName}
+            panel="analyst"
+            externalFmFile={file}
+            externalFmFileEntryPoint="demo_banner"
+            getLatestJourneyReportAsync={async () => {
+              await new Promise((resolve) => setTimeout(resolve, 25));
+              return null;
+            }}
+            onApplyDecodedFmSave={async () => {
+              setIsDemo(false);
+              return hydratedFixture;
+            }}
+            onAddMatch={() => {}}
+          />
+        </WorkspaceSessionProvider>
+      );
+    }
+
+    const { rerender, unmount } = render(<DemoToRealShell file={null} />);
+    rerender(<DemoToRealShell file={fmFile} />);
+
+    await waitFor(
+      () => {
+        assert.equal(chatCalls, 1, 'Expected post-import briefing to dispatch');
+        assert.ok(
+          screen.getByText(/First real-save AI Analyst briefing persisted cleanly\./i),
+          'Initial real-save briefing must commit to live chat UI',
+        );
+      },
+      { timeout: 5000 },
+    );
+
+    assert.equal(
+      loadClubChatHistory(realClubKey, demoStorage).length,
+      0,
+      'Demo storage must not receive real-save briefing turns',
+    );
+    const persistedTurns = loadClubChatHistory(realClubKey, realStorage);
+    assert.equal(
+      persistedTurns.length,
+      2,
+      'Both user prompt and AI Analyst briefing must persist to real storage',
     );
     unmount();
   });

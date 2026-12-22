@@ -64,8 +64,12 @@ function mountUseSaveLibrary(options: UseSaveLibraryOptions) {
 test('R604: matchActiveSaveLibraryKey resolves exact key, club+date, club fallback, and empty default', () => {
   const entries = [ARSENAL_ENTRY, WREXHAM_ENTRY];
   assert.equal(
-    matchActiveSaveLibraryKey(entries, 'save-wrexham', 'Arsenal FC', '14 Mar 2027'),
+    matchActiveSaveLibraryKey(entries, 'save-wrexham', 'Wrexham AFC', '02 Nov 2026'),
     'save-wrexham',
+  );
+  assert.equal(
+    matchActiveSaveLibraryKey(entries, 'save-wrexham', 'Arsenal FC', '14 Mar 2027'),
+    'save-arsenal',
   );
   assert.equal(
     matchActiveSaveLibraryKey(entries, null, 'Arsenal FC', '14 Mar 2027'),
@@ -805,4 +809,460 @@ test('R668: Save Library emits allow-listed telemetry, reports failures via Sent
     resetUsageSignalStateForTests();
     harness.cleanup();
   }
+});
+
+test('R693: matchActiveSaveLibraryKey rejects stale club/date keys and deleteEntry protects uncached active careers', async () => {
+  const entries = [ARSENAL_ENTRY, WREXHAM_ENTRY];
+  assert.equal(
+    matchActiveSaveLibraryKey(entries, 'save-arsenal', 'Liverpool FC', '20 Mar 2027'),
+    null,
+    'stale activeSaveKey for a different club must return null',
+  );
+  assert.equal(
+    matchActiveSaveLibraryKey(entries, 'save-arsenal', 'Arsenal FC', '28 Mar 2027'),
+    null,
+    'stale activeSaveKey for a different non-placeholder save date must return null',
+  );
+  assert.equal(
+    matchActiveSaveLibraryKey(entries, 'save-arsenal', 'Arsenal FC', '--'),
+    'save-arsenal',
+    'placeholder save date still matches same club activeSaveKey',
+  );
+
+  const harness = createComponentTestHarness();
+  try {
+    let libraryEntries = [ARSENAL_ENTRY, WREXHAM_ENTRY];
+    let clearedPersisted = 0;
+    let resetWorkspace = 0;
+    let appliedCalls = 0;
+    const toasts: Array<{ msg: string; tone?: string }> = [];
+
+    const deps: SaveLibraryRuntimeDeps = {
+      listSaveLibraryEntries: async () => [...libraryEntries],
+      loadCachedSaveByKey: async () => ({ meta: { clubName: 'Wrexham AFC' }, players: [] }),
+      deleteSaveLibraryEntry: async (key) => {
+        libraryEntries = libraryEntries.filter((e) => e.cacheKey !== key);
+        return true;
+      },
+      assertValidDecodedFmSavePayload: (raw) => raw as DecodedFmSavePayload,
+      clearPersistedFmState: async () => {
+        clearedPersisted += 1;
+      },
+    };
+
+    const hook = mountUseSaveLibrary({
+      clubName: 'Liverpool FC',
+      saveDate: '28 Mar 2027',
+      isDemoMode: false,
+      activeKey: 'save-arsenal',
+      setShowSaveLibrary: () => {},
+      applyDecodedSave: async () => {
+        appliedCalls += 1;
+      },
+      pauseAutosave: () => {},
+      cancelPendingRestore: () => {},
+      resumeAutosave: () => {},
+      syncKnownRevision: () => {},
+      resetWorkspaceForClear: () => {
+        resetWorkspace += 1;
+      },
+      resetTransientWorkspaceState: () => {},
+      showGlobalToast: (msg, tone) => toasts.push({ msg, tone }),
+      loadDeps: async () => deps,
+    });
+
+    await act(async () => {
+      await hook.current.refreshLibrary();
+    });
+    assert.equal(hook.current.activeKey, null);
+
+    await act(async () => {
+      await hook.current.deleteEntry(ARSENAL_ENTRY);
+    });
+
+    assert.equal(clearedPersisted, 0, 'deleting stale cached entry must not clear persisted state');
+    assert.equal(resetWorkspace, 0, 'deleting stale cached entry must not reset workspace');
+    assert.equal(appliedCalls, 0, 'deleting stale cached entry must not switch careers');
+    assert.equal(hook.current.entries.length, 1);
+    assert.match(toasts.at(-1)?.msg ?? '', /Removed Arsenal FC from Save Library/);
+  } finally {
+    harness.cleanup();
+  }
+});
+
+test('R693: useSaveLibrary sequence and import-epoch guards abort overlapping opens, deletes, and workspace clears', async () => {
+  const harness = createComponentTestHarness();
+  try {
+    let importEpoch = 1;
+    let drawerOpen = true;
+    const applied: Array<{ key?: string; expectedImportEpoch?: number }> = [];
+    const toasts: Array<{ msg: string; tone?: string }> = [];
+    let libraryEntries = [ARSENAL_ENTRY, WREXHAM_ENTRY];
+
+    const resolvers = new Map<string, (value: unknown | null) => void>();
+    const deps: SaveLibraryRuntimeDeps = {
+      listSaveLibraryEntries: async () => [...libraryEntries],
+      loadCachedSaveByKey: (key) =>
+        new Promise((resolve) => {
+          resolvers.set(key, resolve);
+        }),
+      deleteSaveLibraryEntry: async (key) => {
+        libraryEntries = libraryEntries.filter((e) => e.cacheKey !== key);
+        return true;
+      },
+      assertValidDecodedFmSavePayload: (raw) => raw as DecodedFmSavePayload,
+      clearPersistedFmState: async () => {},
+    };
+
+    const hook = mountUseSaveLibrary({
+      clubName: 'Arsenal FC',
+      saveDate: '14 Mar 2027',
+      isDemoMode: false,
+      getImportEpoch: () => importEpoch,
+      setShowSaveLibrary: (open) => {
+        drawerOpen = open;
+      },
+      applyDecodedSave: async (_payload, opts) => {
+        applied.push({
+          key: opts?.saveLibraryKey,
+          expectedImportEpoch: opts?.expectedImportEpoch,
+        });
+        // Real applyDecodedSave increments importEpochRef on commit.
+        importEpoch += 1;
+      },
+      pauseAutosave: () => {},
+      cancelPendingRestore: () => {},
+      resumeAutosave: () => {},
+      syncKnownRevision: () => {},
+      resetWorkspaceForClear: () => {},
+      resetTransientWorkspaceState: () => {},
+      showGlobalToast: (msg, tone) => toasts.push({ msg, tone }),
+      loadDeps: async () => deps,
+    });
+
+    // 1. Overlapping openEntry(Arsenal) superseded by openEntry(Wrexham)
+    let firstOpen!: Promise<void>;
+    let secondOpen!: Promise<void>;
+    await act(async () => {
+      firstOpen = hook.current.openEntry(ARSENAL_ENTRY);
+      await Promise.resolve();
+      await Promise.resolve();
+      secondOpen = hook.current.openEntry(WREXHAM_ENTRY);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    assert.equal(hook.current.busyKey, 'save-wrexham');
+
+    await act(async () => {
+      resolvers.get('save-wrexham')?.({ meta: { clubName: 'Wrexham AFC' }, players: [] });
+      await secondOpen;
+    });
+    assert.equal(applied.length, 1);
+    assert.deepEqual(applied[0], { key: 'save-wrexham', expectedImportEpoch: 1 });
+    assert.equal(drawerOpen, false, 'valid switch closes drawer despite post-apply epoch bump');
+    assert.equal(hook.current.busyKey, null);
+
+    // Resolving the superseded first open must be a complete no-op
+    drawerOpen = true;
+    await act(async () => {
+      resolvers.get('save-arsenal')?.({ meta: { clubName: 'Arsenal FC' }, players: [] });
+      await firstOpen;
+    });
+    assert.equal(applied.length, 1, 'stale open must not call applyDecodedSave');
+    assert.equal(drawerOpen, true, 'stale open must not close drawer');
+
+    // 2. deleteEntry supersedes an in-flight openEntry
+    resolvers.clear();
+    let openBeforeDelete!: Promise<void>;
+    await act(async () => {
+      openBeforeDelete = hook.current.openEntry(ARSENAL_ENTRY);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await hook.current.deleteEntry(WREXHAM_ENTRY);
+    });
+    await act(async () => {
+      resolvers.get('save-arsenal')?.({ meta: { clubName: 'Arsenal FC' }, players: [] });
+      await openBeforeDelete;
+    });
+    assert.equal(applied.length, 1, 'open superseded by deleteEntry must not apply');
+
+    // 3. clearEntries during an in-flight IndexedDB read aborts openEntry
+    resolvers.clear();
+    libraryEntries = [ARSENAL_ENTRY];
+    let openBeforeClear!: Promise<void>;
+    await act(async () => {
+      openBeforeClear = hook.current.openEntry(ARSENAL_ENTRY);
+      await Promise.resolve();
+      await Promise.resolve();
+      hook.current.clearEntries();
+    });
+    assert.equal(hook.current.busyKey, null);
+    await act(async () => {
+      resolvers.get('save-arsenal')?.({ meta: { clubName: 'Arsenal FC' }, players: [] });
+      await openBeforeClear;
+    });
+    assert.equal(applied.length, 1, 'open superseded by clearEntries must not apply');
+
+    // 4. External import epoch bump during IndexedDB read aborts openEntry
+    resolvers.clear();
+    let openBeforeExternalReset!: Promise<void>;
+    await act(async () => {
+      openBeforeExternalReset = hook.current.openEntry(ARSENAL_ENTRY);
+      await Promise.resolve();
+      await Promise.resolve();
+      importEpoch += 1;
+      resolvers.get('save-arsenal')?.({ meta: { clubName: 'Arsenal FC' }, players: [] });
+      await openBeforeExternalReset;
+    });
+    assert.equal(applied.length, 1, 'open superseded by external import epoch bump must not apply');
+  } finally {
+    harness.cleanup();
+  }
+});
+
+test('R693: saveLibraryRuntime aborts cleanly when stale across async boundaries', async () => {
+  const { openSaveLibraryEntryRuntime, deleteSaveLibraryEntryRuntime } =
+    await import('./saveLibraryRuntime');
+  const toasts: string[] = [];
+  let drawerChanges = 0;
+  let appliedCount = 0;
+  let entriesUpdates = 0;
+  let workspaceResets = 0;
+
+  const baseDeps = (overrides?: Partial<SaveLibraryRuntimeDeps>): SaveLibraryRuntimeDeps => ({
+    listSaveLibraryEntries: async () => [WREXHAM_ENTRY],
+    loadCachedSaveByKey: async () => ({ meta: { clubName: 'Arsenal FC' }, players: [] }),
+    deleteSaveLibraryEntry: async () => true,
+    assertValidDecodedFmSavePayload: (raw) => raw as DecodedFmSavePayload,
+    clearPersistedFmState: async () => {},
+    ...overrides,
+  });
+
+  // 1. openSaveLibraryEntryRuntime: stale after loadDeps, missing payload cleanup, post-apply, post-refresh, and catch
+  await openSaveLibraryEntryRuntime({
+    entry: ARSENAL_ENTRY,
+    loadDeps: async () => baseDeps(),
+    applyDecodedSave: async () => {
+      appliedCount += 1;
+    },
+    setShowSaveLibrary: () => {
+      drawerChanges += 1;
+    },
+    refreshLibrary: async () => [],
+    showGlobalToast: (msg) => toasts.push(msg),
+    isStale: () => true,
+  });
+
+  let staleNow = false;
+  await openSaveLibraryEntryRuntime({
+    entry: ARSENAL_ENTRY,
+    loadDeps: async () =>
+      baseDeps({
+        loadCachedSaveByKey: async () => null,
+        deleteSaveLibraryEntry: async () => {
+          staleNow = true;
+          return true;
+        },
+      }),
+    applyDecodedSave: async () => {
+      appliedCount += 1;
+    },
+    setShowSaveLibrary: () => {
+      drawerChanges += 1;
+    },
+    refreshLibrary: async () => [],
+    showGlobalToast: (msg) => toasts.push(msg),
+    isStale: () => staleNow,
+  });
+
+  staleNow = false;
+  await openSaveLibraryEntryRuntime({
+    entry: ARSENAL_ENTRY,
+    loadDeps: async () => baseDeps(),
+    applyDecodedSave: async () => {
+      staleNow = true;
+    },
+    setShowSaveLibrary: () => {
+      drawerChanges += 1;
+    },
+    refreshLibrary: async () => [],
+    showGlobalToast: (msg) => toasts.push(msg),
+    isStale: () => false,
+    isPostApplyStale: () => staleNow,
+  });
+
+  staleNow = false;
+  await openSaveLibraryEntryRuntime({
+    entry: ARSENAL_ENTRY,
+    loadDeps: async () => baseDeps(),
+    applyDecodedSave: async () => {},
+    setShowSaveLibrary: () => {},
+    refreshLibrary: async () => {
+      staleNow = true;
+      return [];
+    },
+    showGlobalToast: (msg) => toasts.push(msg),
+    isStale: () => false,
+    isPostApplyStale: () => staleNow,
+  });
+
+  await openSaveLibraryEntryRuntime({
+    entry: ARSENAL_ENTRY,
+    loadDeps: async () => {
+      throw new Error('boom');
+    },
+    applyDecodedSave: async () => {},
+    setShowSaveLibrary: () => {},
+    refreshLibrary: async () => [],
+    showGlobalToast: (msg) => toasts.push(msg),
+    isPostApplyStale: () => true,
+  });
+
+  // 2. deleteSaveLibraryEntryRuntime: stale across loadDeps, delete, false-delete refresh, list, fallback switch, clearPersistedFmState, and catch
+  const deleteBase = (
+    deps: SaveLibraryRuntimeDeps,
+    overrides: Partial<Parameters<typeof deleteSaveLibraryEntryRuntime>[0]>,
+  ) =>
+    deleteSaveLibraryEntryRuntime({
+      entry: ARSENAL_ENTRY,
+      wasActive: true,
+      loadDeps: async () => deps,
+      setEntries: () => {
+        entriesUpdates += 1;
+      },
+      setActiveKey: () => {},
+      applyDecodedSave: async () => {
+        appliedCount += 1;
+      },
+      pauseAutosave: () => {},
+      cancelPendingRestore: () => {},
+      resumeAutosave: () => {},
+      syncKnownRevision: () => {},
+      resetWorkspaceForClear: () => {
+        workspaceResets += 1;
+      },
+      resetTransientWorkspaceState: () => {},
+      showGlobalToast: (msg) => toasts.push(msg),
+      ...overrides,
+    });
+
+  await deleteBase(baseDeps(), { isStale: () => true });
+
+  staleNow = false;
+  await deleteBase(
+    baseDeps({
+      deleteSaveLibraryEntry: async () => {
+        staleNow = true;
+        return true;
+      },
+    }),
+    { isStale: () => staleNow },
+  );
+
+  staleNow = false;
+  await deleteBase(
+    baseDeps({
+      deleteSaveLibraryEntry: async () => false,
+      listSaveLibraryEntries: async () => {
+        staleNow = true;
+        return [];
+      },
+    }),
+    { isStale: () => staleNow },
+  );
+
+  staleNow = false;
+  await deleteBase(
+    baseDeps({
+      listSaveLibraryEntries: async () => {
+        staleNow = true;
+        return [WREXHAM_ENTRY];
+      },
+    }),
+    { isStale: () => staleNow },
+  );
+
+  staleNow = false;
+  await deleteBase(
+    baseDeps({
+      loadCachedSaveByKey: async () => {
+        staleNow = true;
+        return { meta: { clubName: 'Wrexham AFC' }, players: [] };
+      },
+    }),
+    { isStale: () => staleNow },
+  );
+
+  staleNow = false;
+  await deleteBase(
+    baseDeps({
+      loadCachedSaveByKey: async () => null,
+      deleteSaveLibraryEntry: async (key) => {
+        if (key === WREXHAM_ENTRY.cacheKey) staleNow = true;
+        return true;
+      },
+    }),
+    { isStale: () => staleNow },
+  );
+
+  staleNow = false;
+  await deleteBase(baseDeps(), {
+    applyDecodedSave: async () => {
+      staleNow = true;
+    },
+    isStale: () => false,
+    isPostApplyStale: () => staleNow,
+  });
+
+  staleNow = false;
+  let listCalls = 0;
+  await deleteBase(
+    baseDeps({
+      listSaveLibraryEntries: async () => {
+        listCalls += 1;
+        if (listCalls >= 2) staleNow = true;
+        return [WREXHAM_ENTRY];
+      },
+    }),
+    {
+      applyDecodedSave: async () => {},
+      isStale: () => false,
+      isPostApplyStale: () => staleNow,
+    },
+  );
+
+  staleNow = false;
+  await deleteBase(baseDeps(), {
+    applyDecodedSave: async () => {
+      staleNow = true;
+      throw new Error('switch fail');
+    },
+    isStale: () => staleNow,
+  });
+
+  staleNow = false;
+  await deleteBase(
+    baseDeps({
+      listSaveLibraryEntries: async () => [],
+      clearPersistedFmState: async () => {
+        staleNow = true;
+      },
+    }),
+    { isStale: () => staleNow },
+  );
+
+  await deleteBase(baseDeps(), {
+    loadDeps: async () => {
+      throw new Error('delete boom');
+    },
+    isPostApplyStale: () => true,
+  });
+
+  assert.equal(appliedCount, 0);
+  assert.equal(drawerChanges, 0);
+  assert.equal(workspaceResets, 0);
+  assert.deepEqual(toasts, []);
+  assert.ok(entriesUpdates >= 1);
 });

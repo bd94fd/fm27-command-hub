@@ -110,6 +110,8 @@ export interface FmSaveImport {
   confirmPartialRecovery: () => boolean;
   /** Clears any pending pre-sync baseline, invalidates in-flight imports, and clears recovery preview. */
   resetImportBaseline: () => void;
+  /** Returns the current monotonic import epoch counter. */
+  getImportEpoch: () => number;
   /** The save that was on screen when a background sync started, kept until it finishes. */
   preSyncBaselineRef: RefObject<PreSyncBaseline | null>;
   /** The Journey report write for the last import, so a request can wait for it. */
@@ -232,10 +234,14 @@ export function createFmSaveImportController(
     } else {
       d.onResetTransientState?.();
     }
+    d.onActiveSaveLibraryKeyChange?.(null);
     clearSyncUi(d);
     d.resumeAutosave?.({ flush: true });
     if (deferred) {
-      recordFm27BuildRun(deferred.decoded);
+      recordFm27BuildRun(
+        deferred.decoded,
+        kept || deferred.fromDemo ? resolvePersistentBrowserStorage() : undefined,
+      );
       trackFeatureOpen('save_import', {
         transport: deferred.transport,
       });
@@ -264,7 +270,7 @@ export function createFmSaveImportController(
     const isInterim = Boolean(options?.isInterimCheckpoint) || isPartialRecovery;
     const callEpoch = options?.expectedImportEpoch ?? importEpochRef.current;
 
-    if (isInterim && importEpochRef.current !== callEpoch) {
+    if (importEpochRef.current !== callEpoch) {
       const { hydrateAppFromDecodedFmSave } = await import('../utils/fmSaveHydrator');
       const isReplacingDemo = Boolean(d.isDemoMode);
       const isLibrarySwitch = Boolean(options?.isLibrarySwitch);
@@ -310,9 +316,9 @@ export function createFmSaveImportController(
       shouldIsolateFromPriorClub ? [] : baseline.matches,
     );
 
-    // If a rollback or final hydration superseded this in-flight interim checkpoint,
-    // abort before mutating state so stale partial data cannot overwrite the baseline.
-    if (isInterim && importEpochRef.current !== callEpoch) {
+    // If a reset, rollback, or newer import superseded this in-flight hydration,
+    // abort before mutating state, writing history, or flushing autosave.
+    if (importEpochRef.current !== callEpoch) {
       return hydrated;
     }
 
@@ -419,6 +425,9 @@ export function createFmSaveImportController(
         import('../utils/saveJourneyTimeline'),
       ])
         .then(([items, { selectJourneyPair }]) => {
+          if (importEpochRef.current !== completedEpoch) {
+            return null;
+          }
           d.setSnapshotResetNonce((n) => n + 1);
           const pair = selectJourneyPair(items, snapshotPoint.clubName);
           if (pair) {
@@ -429,21 +438,19 @@ export function createFmSaveImportController(
               hydrated.updatedMatches,
             );
             d.setLatestJourneyReport(report);
-            if (importEpochRef.current === completedEpoch) {
-              d.setHasUnreadJourneyDiff?.(true);
-              captureEvent('journey_diff_cta_shown', { source: 'toast' });
-              emitFeedback({
-                text: `Synced ${clubLabel} (${syncedPlayerCount} players · ${syncedDateLabel}) — Save diff ready (${report.fromDate} → ${report.toDate})`,
-                tone: 'success',
-                action: {
-                  label: 'View Save Diff',
-                  run: () => {
-                    captureEvent('journey_diff_cta_clicked', { source: 'toast' });
-                    d.onOpenJourneyDiff?.();
-                  },
+            d.setHasUnreadJourneyDiff?.(true);
+            captureEvent('journey_diff_cta_shown', { source: 'toast' });
+            emitFeedback({
+              text: `Synced ${clubLabel} (${syncedPlayerCount} players · ${syncedDateLabel}) — Save diff ready (${report.fromDate} → ${report.toDate})`,
+              tone: 'success',
+              action: {
+                label: 'View Save Diff',
+                run: () => {
+                  captureEvent('journey_diff_cta_clicked', { source: 'toast' });
+                  d.onOpenJourneyDiff?.();
                 },
-              });
-            }
+              },
+            });
             return report;
           }
           d.setLatestJourneyReport(null);
@@ -476,9 +483,7 @@ export function createFmSaveImportController(
       } else {
         d.onResetTransientState?.();
       }
-      if (options?.saveLibraryKey !== undefined) {
-        d.onActiveSaveLibraryKeyChange?.(options.saveLibraryKey);
-      }
+      d.onActiveSaveLibraryKeyChange?.(options?.saveLibraryKey ?? null);
     }
 
     d.setHydratedFmSave(hydrated);
@@ -560,11 +565,14 @@ export function createFmSaveImportController(
     return hydrated;
   };
 
+  const getImportEpoch = () => importEpochRef.current;
+
   return {
     applyDecodedSave,
     rollbackInterimSave,
     confirmPartialRecovery,
     resetImportBaseline,
+    getImportEpoch,
     preSyncBaselineRef,
     latestJourneyPromiseRef,
   };

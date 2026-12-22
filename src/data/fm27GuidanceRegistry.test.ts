@@ -331,7 +331,8 @@ test('R286: analyst system prompts and secondary prompt builders use neutral act
     },
     {
       relPath: 'src/hooks/useAnalystDispatch.ts',
-      expectedPattern: /getActivePlaybook\(readPersonalPlaybookStore\(sessionStorage\)\)\.name/,
+      expectedPattern:
+        /getActivePlaybook\(\s*readPersonalPlaybookStore\(liveSessionStorage\)\s*,?\s*\)\.name/,
     },
   ] as const;
 

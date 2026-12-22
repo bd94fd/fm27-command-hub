@@ -2381,3 +2381,317 @@ test('R656: stale expectedImportEpoch drops cancelled interim checkpoint before 
   assert.equal(state.hydratedFmSave?.decodedPayload?.meta?.clubName, 'Wrexham');
   assert.equal(state.players[0]?.name, 'Paul Mullin');
 });
+
+test('R693: applyDecodedSave and confirmPartialRecovery clear stale activeSaveLibraryKey while interim rollback preserves it', async () => {
+  const { state, preSyncBaselineRef } = makeHarness();
+  const activeKeyChanges: Array<string | null> = [];
+  const depsRef: { current: FmSaveImportDeps } = {
+    current: {
+      players: state.players,
+      staff: state.staff,
+      matches: state.matches,
+      saveDate: state.saveDate,
+      nextFixture: state.nextFixture,
+      leagueStandingSub: state.leagueStandingSub,
+      wageSpend: state.wageSpend,
+      balance: state.balance,
+      hydratedFmSave: state.hydratedFmSave,
+      setPlayers: (next) => {
+        state.players = typeof next === 'function' ? next(state.players) : next;
+        depsRef.current.players = state.players;
+      },
+      setStaff: () => {},
+      setMatches: () => {},
+      setSaveDate: (next) => {
+        state.saveDate = typeof next === 'function' ? next(state.saveDate) : next;
+        depsRef.current.saveDate = state.saveDate;
+      },
+      setNextFixture: () => {},
+      setLeagueStandingSub: () => {},
+      setWageSpend: () => {},
+      setBalance: () => {},
+      setHydratedFmSave: (next) => {
+        state.hydratedFmSave = typeof next === 'function' ? next(state.hydratedFmSave) : next;
+        depsRef.current.hydratedFmSave = state.hydratedFmSave;
+      },
+      setSnapshotResetNonce: () => {},
+      setLatestJourneyReport: () => {},
+      setBackgroundSyncStatus: () => {},
+      onActiveSaveLibraryKeyChange: (key) => {
+        activeKeyChanges.push(key);
+      },
+      showGlobalToast: () => {},
+      pauseAutosave: () => {},
+      resumeAutosave: () => {},
+    },
+  };
+  const importEpochRef = { current: 0 };
+  const ctrl = createFmSaveImportController(
+    depsRef,
+    preSyncBaselineRef,
+    { current: null },
+    importEpochRef,
+  );
+
+  // 1. Cached commit sets explicit key
+  await ctrl.applyDecodedSave(makeDecodedPayload('Arsenal', 'Bukayo Saka', '14/03/2027'), {
+    saveLibraryKey: 'save-arsenal',
+  });
+  assert.deepEqual(activeKeyChanges, ['save-arsenal']);
+
+  // 2. Interim checkpoint + rollback leaves activeSaveLibraryKey untouched
+  await ctrl.applyDecodedSave(makeDecodedPayload('Chelsea', 'Cole Palmer', '15/03/2027'), {
+    isInterimCheckpoint: true,
+  });
+  assert.equal(activeKeyChanges.length, 1);
+  assert.equal(ctrl.rollbackInterimSave('cancel'), true);
+  assert.equal(activeKeyChanges.length, 1);
+
+  // 3. Uncached full commit (saveLibraryKey omitted) clears active key to null
+  await ctrl.applyDecodedSave(makeDecodedPayload('Liverpool', 'Mohamed Salah', '16/03/2027'));
+  assert.deepEqual(activeKeyChanges, ['save-arsenal', null]);
+
+  // 4. Partial recovery preview does not clear until confirmPartialRecovery commits
+  await ctrl.applyDecodedSave(
+    {
+      ...makeDecodedPayload('Everton', 'Jordan Pickford', '17/03/2027'),
+      checkpointStage: 'stage_2_staff_tactics',
+    },
+    { isPartialRecovery: true },
+  );
+  assert.equal(activeKeyChanges.length, 2);
+  assert.equal(ctrl.confirmPartialRecovery(), true);
+  assert.deepEqual(activeKeyChanges, ['save-arsenal', null, null]);
+});
+
+test('R693: resetImportBaseline aborts in-flight non-interim applyDecodedSave and stale async journey callbacks', async () => {
+  const { state, events, preSyncBaselineRef } = makeHarness();
+  const journeyReports: unknown[] = [];
+  let snapshotResetCount = 0;
+  let resolveHistoryPut!: (items: []) => void;
+
+  const depsRef: { current: FmSaveImportDeps } = {
+    current: {
+      players: state.players,
+      staff: state.staff,
+      matches: state.matches,
+      saveDate: state.saveDate,
+      nextFixture: state.nextFixture,
+      leagueStandingSub: state.leagueStandingSub,
+      wageSpend: state.wageSpend,
+      balance: state.balance,
+      hydratedFmSave: state.hydratedFmSave,
+      setPlayers: (next) => {
+        state.players = typeof next === 'function' ? next(state.players) : next;
+        depsRef.current.players = state.players;
+      },
+      setStaff: () => {},
+      setMatches: () => {},
+      setSaveDate: () => {},
+      setNextFixture: () => {},
+      setLeagueStandingSub: () => {},
+      setWageSpend: () => {},
+      setBalance: () => {},
+      setHydratedFmSave: (next) => {
+        state.hydratedFmSave = typeof next === 'function' ? next(state.hydratedFmSave) : next;
+        depsRef.current.hydratedFmSave = state.hydratedFmSave;
+      },
+      setSnapshotResetNonce: () => {
+        snapshotResetCount += 1;
+      },
+      setLatestJourneyReport: (report) => {
+        journeyReports.push(report);
+      },
+      setBackgroundSyncStatus: () => {},
+      showGlobalToast: () => {},
+      pauseAutosave: () => events.push('pauseAutosave'),
+      resumeAutosave: (opts) =>
+        events.push(opts?.flush ? 'resumeAutosave:flush' : 'resumeAutosave'),
+    },
+  };
+  const { createSaveHistoryPoint } = await import('../services/saveCache.ts');
+  const importEpochRef = { current: 2 };
+  const latestJourneyPromiseRef: { current: Promise<unknown> | null } = { current: null };
+  const ctrl = createFmSaveImportController(
+    depsRef,
+    preSyncBaselineRef,
+    latestJourneyPromiseRef as never,
+    importEpochRef,
+    {
+      saveCache: {
+        createSaveHistoryPoint,
+        putSaveHistoryPoint: async () => true,
+        listSaveHistoryPoints: async () => [],
+        putSaveHistoryPointAndList: () =>
+          new Promise((resolve) => {
+            resolveHistoryPut = resolve;
+          }),
+        buildDeepJourneyReport: () => null as never,
+      },
+    },
+  );
+  assert.equal(ctrl.getImportEpoch(), 2);
+
+  // 1. Stale expectedImportEpoch aborts non-interim applyDecodedSave before state mutation or resumeAutosave
+  await ctrl.applyDecodedSave(makeDecodedPayload('Chelsea', 'Cole Palmer', '15/03/2027'), {
+    isLibrarySwitch: true,
+    saveLibraryKey: 'save-chelsea',
+    expectedImportEpoch: 1,
+  });
+  assert.equal(state.hydratedFmSave?.decodedPayload?.meta?.clubName, 'Wrexham');
+  assert.deepEqual(events, []);
+
+  // 2. resetImportBaseline while non-interim applyDecodedSave is awaiting dynamic imports aborts commit
+  const inflightCommit = ctrl.applyDecodedSave(
+    makeDecodedPayload('Arsenal', 'Bukayo Saka', '16/03/2027'),
+    { isLibrarySwitch: true, saveLibraryKey: 'save-arsenal' },
+  );
+  ctrl.resetImportBaseline();
+  await inflightCommit;
+  assert.equal(state.hydratedFmSave?.decodedPayload?.meta?.clubName, 'Wrexham');
+  assert.deepEqual(events, []);
+
+  // 3. Valid commit whose async journey callback finishes after a subsequent resetImportBaseline skips state writes
+  await ctrl.applyDecodedSave(makeDecodedPayload('Liverpool', 'Mohamed Salah', '18/03/2027'));
+  assert.equal(state.hydratedFmSave?.decodedPayload?.meta?.clubName, 'Liverpool');
+  ctrl.resetImportBaseline();
+  resolveHistoryPut([]);
+  await latestJourneyPromiseRef.current;
+  assert.equal(snapshotResetCount, 0, 'stale journey callback must not bump snapshotResetNonce');
+  assert.equal(journeyReports.length, 0, 'stale journey callback must not setLatestJourneyReport');
+});
+
+test('R693: confirmPartialRecovery persists FM27 build memory to persistent localStorage on Demo exit', async () => {
+  const { activateDemoSessionStorage, createMemoryStorage, deactivateDemoSessionStorage } =
+    await import('../utils/browserStorage.ts');
+  const { FM27_BUILD_MEMORY_STORAGE_KEY, loadFm27BuildMemory } =
+    await import('../utils/fm27BuildMemory.ts');
+  const persistentMap = new Map<string, string>();
+  const persistent = {
+    getItem: (k: string) => persistentMap.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      persistentMap.set(k, v);
+    },
+    removeItem: (k: string) => {
+      persistentMap.delete(k);
+    },
+    clear: () => persistentMap.clear(),
+  };
+  const demoMemory = createMemoryStorage();
+  const prevDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const win = (globalThis as { window?: { localStorage?: unknown } }).window;
+  const prevWinDescriptor = win ? Object.getOwnPropertyDescriptor(win, 'localStorage') : undefined;
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: persistent,
+    configurable: true,
+    writable: true,
+  });
+  if (win) {
+    Object.defineProperty(win, 'localStorage', {
+      value: persistent,
+      configurable: true,
+      writable: true,
+    });
+  }
+  const demoToken = Symbol('r693-demo-partial');
+  activateDemoSessionStorage(demoToken, demoMemory);
+
+  try {
+    const { state, preSyncBaselineRef } = makeHarness();
+    const depsRef: { current: FmSaveImportDeps } = {
+      current: {
+        players: state.players,
+        staff: state.staff,
+        matches: state.matches,
+        saveDate: state.saveDate,
+        nextFixture: state.nextFixture,
+        leagueStandingSub: state.leagueStandingSub,
+        wageSpend: state.wageSpend,
+        balance: state.balance,
+        hydratedFmSave: state.hydratedFmSave,
+        isDemoMode: true,
+        onExitDemoForRealImport: () => {
+          depsRef.current.isDemoMode = false;
+        },
+        setPlayers: (next) => {
+          state.players = typeof next === 'function' ? next(state.players) : next;
+          depsRef.current.players = state.players;
+        },
+        setStaff: () => {},
+        setMatches: () => {},
+        setSaveDate: () => {},
+        setNextFixture: () => {},
+        setLeagueStandingSub: () => {},
+        setWageSpend: () => {},
+        setBalance: () => {},
+        setHydratedFmSave: (next) => {
+          state.hydratedFmSave = typeof next === 'function' ? next(state.hydratedFmSave) : next;
+          depsRef.current.hydratedFmSave = state.hydratedFmSave;
+        },
+        setSnapshotResetNonce: () => {},
+        setLatestJourneyReport: () => {},
+        setBackgroundSyncStatus: () => {},
+        showGlobalToast: () => {},
+        pauseAutosave: () => {},
+        resumeAutosave: () => {},
+      },
+    };
+    const ctrl = createFmSaveImportController(
+      depsRef,
+      preSyncBaselineRef,
+      { current: null },
+      { current: 0 },
+    );
+    const basePartial = makeDecodedPayload('Real Club FC', 'Signed Striker', '18/03/2027');
+    const partialDecoded = {
+      ...basePartial,
+      meta: {
+        ...basePartial.meta,
+        fmsaveVersion: '0.21.0',
+        patchCompatibility: {
+          detectedBuild: '27.2.1',
+          isFm27: true,
+          isUntestedBuild: false,
+          layoutStatus: 'known' as const,
+          layoutBase: '27.2.0',
+          runtimePatchesApplied: false,
+          dynamicBuildRegistered: false,
+          summary: 'Verified FM27 27.2.1 layout',
+          sections: [],
+        },
+      },
+      checkpointStage: 'stage_2_staff_tactics',
+    };
+    await ctrl.applyDecodedSave(partialDecoded, {
+      isPartialRecovery: true,
+      deferredTelemetry: {
+        transport: 'phone',
+        warningCount: 0,
+        isCacheHit: false,
+        fromDemo: true,
+        decoded: partialDecoded,
+      },
+    });
+    assert.equal(ctrl.confirmPartialRecovery(), true);
+    assert.equal(demoMemory.getItem(FM27_BUILD_MEMORY_STORAGE_KEY), null);
+    const persistedMemory = loadFm27BuildMemory(persistent);
+    assert.ok(
+      Object.keys(persistedMemory.profiles).length >= 1,
+      'build memory must persist to real localStorage',
+    );
+  } finally {
+    deactivateDemoSessionStorage(demoToken);
+    if (prevDescriptor) {
+      Object.defineProperty(globalThis, 'localStorage', prevDescriptor);
+    } else {
+      Reflect.deleteProperty(globalThis, 'localStorage');
+    }
+    if (win) {
+      if (prevWinDescriptor) {
+        Object.defineProperty(win, 'localStorage', prevWinDescriptor);
+      } else {
+        delete win.localStorage;
+      }
+    }
+  }
+});
