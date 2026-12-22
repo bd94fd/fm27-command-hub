@@ -54,34 +54,144 @@ export interface ShortlistCoverCandidate {
   dealLabel: string;
 }
 
-const ROLE_ABBREVIATIONS: readonly (readonly [string, string])[] = (
-  'sweeper keeper:SK|ball playing goalkeeper:BPGK|goalkeeper:GK|keeper:GK|' +
-  'ball playing centre back:BPD|wide centre back:WCB|stopping centre back:SCB|covering centre back:CCB|' +
-  'centre back:CB|central defender:CB|inside full back:IFB|inverted full back:IFB|' +
-  'inside wing back:IWB|inverted wing back:IWB|playmaking wing back:PWB|attacking wing back:AWB|' +
-  'stopping full back:SFB|pressing full back:PFB|wing back:WB|full back:FB|' +
-  'deep lying playmaker:DLP|advanced playmaker:AP|box to box playmaker:BBP|box to box:BBM|' +
-  'ball winning midfielder:BWM|half back:HB|holding midfielder:HM|screening central midfielder:SCM|' +
-  'pressing central midfielder:PCM|free role:FR|channel midfielder:CHM|defensive midfielder:DM|anchor:DM|' +
-  'central outlet attacking midfielder:COAM|splitting outlet attacking midfielder:SOAM|' +
-  'tracking attacking midfielder:TAM|pressing attacking midfielder:PAM|wide outlet winger:WOW|' +
-  'tracking winger:TW|inside forward:IF|inside winger:IW|inverted winger:IW|wide forward:WF|' +
-  'winger:W|wide midfielder:W|attacking midfielder:AM|shadow striker:AM|central midfielder:CM|midfielder:CM|' +
-  'target centre forward:TCF|tracking centre forward:TrCF|pressing centre forward:PCF|' +
-  'outlet centre forward:OCF|false nine:F9|pressing forward:PF|advanced forward:AF|' +
-  'deep lying forward:DLF|channel forward:CFW|target forward:TF|poacher:P|' +
-  'centre forward:CF|forward:CF|striker:CF'
-)
-  .split('|')
-  .map((entry) => entry.split(':') as [string, string]);
+export type PitchRoleAbbrevPhase = 'ip' | 'oop';
 
-export function abbreviatePitchRole(role: string | undefined): string {
+const FM27_IP_ROLE_BADGES: Readonly<Record<string, string>> = {
+  // Goalkeepers (IP)
+  goalkeeper: 'GK',
+  'ball playing goalkeeper': 'BPGK',
+  'no nonsense goalkeeper': 'NNGK',
+  // Centre-Backs (IP)
+  'centre back': 'CB',
+  'ball playing centre back': 'BPCB',
+  'no nonsense centre back': 'NNCB',
+  'wide centre back': 'WCB',
+  'advanced centre back': 'ACB',
+  'overlapping centre back': 'OCB',
+  // Full-Backs & Wing-Backs (IP)
+  'full back': 'FB',
+  'inside full back': 'IFB',
+  'inside wing back': 'IWB',
+  'playmaking wing back': 'PWB',
+  'wing back': 'WB',
+  'advanced wing back': 'AWB',
+  // Defensive Midfielders (IP)
+  'defensive midfielder': 'DM',
+  'box to box midfielder': 'BBM',
+  'box to box playmaker': 'BBP',
+  'deep lying playmaker': 'DLP',
+  'half back': 'HB',
+  // Central Midfielders (IP)
+  'central midfielder': 'CM',
+  'advanced playmaker': 'AP',
+  'midfield playmaker': 'MP',
+  'wide central midfielder': 'WCM',
+  'channel midfielder': 'CHM',
+  // Wide Midfielders & Wingers (IP)
+  'wide midfielder': 'WM',
+  'inside winger': 'IW',
+  'playmaking winger': 'PW',
+  winger: 'WG',
+  'wide forward': 'WF',
+  'inside forward': 'IF',
+  // Attacking Midfielders (IP)
+  'attacking midfielder': 'AM',
+  'free role': 'FR',
+  'second striker': 'SS',
+  // Strikers (IP)
+  'centre forward': 'CF',
+  'channel forward': 'CFW',
+  'deep lying forward': 'DLF',
+  'false nine': 'F9',
+  poacher: 'PO',
+  'target forward': 'TF',
+};
+
+const FM27_OOP_ROLE_BADGES: Readonly<Record<string, string>> = {
+  // Shared base roles (OOP)
+  goalkeeper: 'GK',
+  'centre back': 'CB',
+  'wide centre back': 'WCB',
+  'full back': 'FB',
+  'wing back': 'WB',
+  'defensive midfielder': 'DM',
+  'central midfielder': 'CM',
+  'wide midfielder': 'WM',
+  'attacking midfielder': 'AM',
+  winger: 'WG',
+  'centre forward': 'CF',
+  // Goalkeepers (OOP)
+  'line holding keeper': 'LHK',
+  'sweeper keeper': 'SK',
+  // Centre-Backs (OOP)
+  'covering centre back': 'CCB',
+  'stopping centre back': 'SCB',
+  'covering wide centre back': 'CWCB',
+  'stopping wide centre back': 'SWCB',
+  // Full-Backs & Wing-Backs (OOP)
+  'holding full back': 'HFB',
+  'pressing full back': 'PFB',
+  'holding wing back': 'HWB',
+  'pressing wing back': 'PrWB',
+  // Defensive Midfielders (OOP)
+  'dropping defensive midfielder': 'DDM',
+  'pressing defensive midfielder': 'PDM',
+  'screening defensive midfielder': 'SDM',
+  'wide covering defensive midfielder': 'WCDM',
+  // Central Midfielders (OOP)
+  'pressing central midfielder': 'PCM',
+  'screening central midfielder': 'SCM',
+  'wide covering central midfielder': 'WCCM',
+  // Wide Midfielders & Wingers (OOP)
+  'tracking wide midfielder': 'TWM',
+  'wide outlet wide midfielder': 'WOWM',
+  'inside outlet winger': 'IOW',
+  'tracking winger': 'TW',
+  'wide outlet winger': 'WOW',
+  // Attacking Midfielders (OOP)
+  'central outlet attacking midfielder': 'COAM',
+  'splitting outlet attacking midfielder': 'SOAM',
+  'tracking attacking midfielder': 'TAM',
+  // Strikers (OOP)
+  'central outlet centre forward': 'COCF',
+  'splitting outlet centre forward': 'SOCF',
+  'tracking centre forward': 'TrCF',
+};
+
+const LEGACY_ROLE_BADGES: Readonly<Record<string, string>> = {
+  'central defender': 'CB',
+  'inverted full back': 'IFB',
+  'inverted wing back': 'IWB',
+  'attacking wing back': 'AWB',
+  'ball winning midfielder': 'BWM',
+  'holding midfielder': 'HM',
+  anchor: 'DM',
+  'inverted winger': 'IW',
+  'shadow striker': 'SS',
+  'target centre forward': 'TCF',
+  'pressing centre forward': 'PCF',
+  'outlet centre forward': 'OCF',
+  'pressing forward': 'PF',
+  'advanced forward': 'AF',
+};
+
+export function abbreviatePitchRole(
+  role: string | undefined,
+  phase?: PitchRoleAbbrevPhase,
+): string {
   const cleaned = (role || '').trim();
   if (!cleaned) return '--';
   const norm = cleaned.toLowerCase().replace(/[-\s]+/g, ' ');
-  for (const [key, code] of ROLE_ABBREVIATIONS) {
-    if (norm.includes(key)) return code;
+  if (phase === 'oop') {
+    const oopHit = FM27_OOP_ROLE_BADGES[norm] ?? FM27_IP_ROLE_BADGES[norm];
+    if (oopHit) return oopHit;
+  } else {
+    const ipHit = FM27_IP_ROLE_BADGES[norm] ?? FM27_OOP_ROLE_BADGES[norm];
+    if (ipHit) return ipHit;
   }
+  const legacyHit = LEGACY_ROLE_BADGES[norm];
+  if (legacyHit) return legacyHit;
+
   const words = cleaned.split(/[\s-]+/).filter(Boolean);
   if (words.length >= 2) {
     return words
@@ -111,7 +221,7 @@ export function buildPitchTileLensBadge(
   if (lens === 'roles') {
     const role = phase === 'oop' ? slot.oopRole : slot.ipRole;
     const fit = phase === 'oop' ? slot.oopFitPct : slot.ipFitPct;
-    const code = abbreviatePitchRole(role);
+    const code = abbreviatePitchRole(role, phase === 'oop' ? 'oop' : 'ip');
     const ariaLabel =
       phase === 'combined'
         ? `Combined IP ${slot.ipRole || 'unassigned'} / OOP ${slot.oopRole || 'unassigned'}`

@@ -667,7 +667,7 @@ test('R225: FM27_KNOWLEDGE_BASE and BUILT_IN_PLAYBOOK_TEMPLATES pass checkFm27Re
   const buildUpRule = possessionTemplate?.rules.find((r) => r.id === 'pos-32-buildup');
   assert.equal(
     buildUpRule?.inGameSetting,
-    'In Possession -> Play Through Press + Shorter Passing + Patient Build-Up.',
+    'In Possession -> Play Through Press + Shorter Passing + Work Ball Into Box.',
   );
 
   const pressingCheck = verifyFm27Accuracy('Assign him as a Pressing Forward to lead the press.');

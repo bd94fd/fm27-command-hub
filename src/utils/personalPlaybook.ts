@@ -108,7 +108,7 @@ export const BUILT_IN_PLAYBOOK_TEMPLATES: readonly PersonalPlaybook[] = [
         summary:
           'Pin opposition build-up early using a Tracking Centre Forward and energetic attacking midfielders with Work Rate and Stamina >= 13.',
         inGameSetting:
-          'Out of Possession -> Higher Defensive Line + Trigger Press More Often + Press Goalkeeper.',
+          'Out of Possession -> Higher Defensive Line + Trigger Press More Often + Prevent Short GK Distribution.',
       },
       {
         id: 'hp-youth-pathway',
@@ -149,7 +149,7 @@ export const BUILT_IN_PLAYBOOK_TEMPLATES: readonly PersonalPlaybook[] = [
         title: 'Protect Central Zones & Force Opposition Wide',
         summary:
           'Keep two compact banks of four with narrow defensive spacing so opponents are forced into low-percentage wide crosses.',
-        inGameSetting: 'Out of Possession -> Mid/Low Block + Lower Defensive Line + Trap Outside.',
+        inGameSetting: 'Out of Possession -> Mid/Low Block + Drop Off More + Trap Outside.',
       },
       {
         id: 'pc-direct-counter',
@@ -157,9 +157,9 @@ export const BUILT_IN_PLAYBOOK_TEMPLATES: readonly PersonalPlaybook[] = [
         tag: 'DIRECT BREAK',
         title: 'Exploit Space Behind High Lines Immediately',
         summary:
-          'Distribute quickly to fast wide outlets or a physical Target Centre Forward as soon as possession is won.',
+          'Distribute quickly to fast wide outlets or a physical Target Forward as soon as possession is won.',
         inGameSetting:
-          'In Transition -> Counter + Quick GK Distribution to Flanks / Target Centre Forward.',
+          'In Transition -> Counter-Attack + Distribute Quickly + Distribute to Flanks / Target Forward.',
       },
     ],
     updatedAt: '2026-12-01',
@@ -190,7 +190,8 @@ export const BUILT_IN_PLAYBOOK_TEMPLATES: readonly PersonalPlaybook[] = [
         title: 'Build in a 3-2 Structure to Beat the First Press',
         summary:
           'Tuck one full-back inside beside the holding DM to create central numerical superiority and clean progression.',
-        inGameSetting: 'In Possession -> Play Through Press + Shorter Passing + Patient Build-Up.',
+        inGameSetting:
+          'In Possession -> Play Through Press + Shorter Passing + Work Ball Into Box.',
       },
     ],
     updatedAt: '2026-12-01',

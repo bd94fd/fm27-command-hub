@@ -245,7 +245,7 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
         minute: "82' Game State",
         title: 'Late Lead Protection / Chasing Protocol',
         detail:
-          'Leading: Balanced Mentality + Time Wasting Sometimes. Chasing: Keep 3 midfielders on pitch + Play With More Urgency + Swap Wings.',
+          'Leading: Balanced Mentality + Waste Time More Often. Chasing: Keep 3 midfielders on pitch + Play With More Urgency + Swap Wings.',
       },
     ];
   }, [lowestStaminaOutfield, restMatrix]);

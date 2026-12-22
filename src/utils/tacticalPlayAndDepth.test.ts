@@ -333,3 +333,160 @@ test('R332: buildPlayVsInstructionsReport parses numeric shotsFor and shotsAgain
   assert.equal(report.avgShotsFor, 14);
   assert.equal(report.avgShotsAgainst, 3);
 });
+
+test('R705: buildPlayVsInstructionsReport classifies Trigger Press Less/Much Less Often as low press without false high-press mismatches', () => {
+  const matches = [mkMatch(), mkMatch(), mkMatch()];
+  const lowPressSquad = [
+    mkPlayer({
+      id: 'lp1',
+      name: 'Low Presser 1',
+      minutes: 540,
+      pressuresAttempted: 10,
+      pressuresCompleted: 4,
+      pressuresPer90: 1.6,
+      pressureSuccessPct: 40,
+    }),
+    mkPlayer({
+      id: 'lp2',
+      name: 'Low Presser 2',
+      minutes: 540,
+      pressuresAttempted: 10,
+      pressuresCompleted: 4,
+      pressuresPer90: 1.6,
+      pressureSuccessPct: 40,
+    }),
+    mkPlayer({
+      id: 'lp3',
+      name: 'Low Presser 3',
+      minutes: 540,
+      pressuresAttempted: 10,
+      pressuresCompleted: 4,
+      pressuresPer90: 1.6,
+      pressureSuccessPct: 40,
+    }),
+  ];
+
+  for (const pressingIntensity of ['Trigger Press Less Often', 'Trigger Press Much Less Often']) {
+    const tactic = mkTactic({
+      mentality: 'Balanced',
+      teamInstructions: {
+        inPossession: [],
+        inTransition: [],
+        outOfPossession: [pressingIntensity],
+        mentality: 'Balanced',
+        passingDirectness: '',
+        pressingIntensity,
+      },
+    });
+    const report = buildPlayVsInstructionsReport(matches, tactic, lowPressSquad);
+    const pressingCheck = report.checks.find((c) => c.id === 'pressing');
+    assert.ok(pressingCheck, `Expected pressing check for ${pressingIntensity}`);
+    assert.equal(
+      pressingCheck.status,
+      'aligned',
+      `Expected aligned (not mismatch) for ${pressingIntensity} with 1.6/90 squad pressing`,
+    );
+    assert.doesNotMatch(pressingCheck.verdict, /asked for a high press/i);
+  }
+});
+
+test('R705: buildPlayVsInstructionsReport reads inTransition Counter-Press/Regroup and inPossession Play Through Press', () => {
+  const lowPressSquad = [
+    mkPlayer({
+      id: 't1',
+      name: 'Trans 1',
+      minutes: 540,
+      pressuresAttempted: 10,
+      pressuresCompleted: 4,
+      pressuresPer90: 1.6,
+      pressureSuccessPct: 40,
+    }),
+    mkPlayer({
+      id: 't2',
+      name: 'Trans 2',
+      minutes: 540,
+      pressuresAttempted: 10,
+      pressuresCompleted: 4,
+      pressuresPer90: 1.6,
+      pressureSuccessPct: 40,
+    }),
+    mkPlayer({
+      id: 't3',
+      name: 'Trans 3',
+      minutes: 540,
+      pressuresAttempted: 10,
+      pressuresCompleted: 4,
+      pressuresPer90: 1.6,
+      pressureSuccessPct: 40,
+    }),
+  ];
+  const highPressSquad = lowPressSquad.map((p) => ({
+    ...p,
+    pressuresAttempted: 45,
+    pressuresCompleted: 20,
+    pressuresPer90: 7.5,
+    pressureSuccessPct: 44,
+  }));
+
+  const matches = [mkMatch(), mkMatch(), mkMatch()];
+
+  // Counter-Press in inTransition activates high-press check even without pressingIntensity
+  const cpTactic = mkTactic({
+    mentality: 'Balanced',
+    teamInstructions: {
+      inPossession: [],
+      inTransition: ['Counter-Press'],
+      outOfPossession: [],
+      mentality: 'Balanced',
+      passingDirectness: '',
+      pressingIntensity: '',
+    },
+  });
+  const cpReport = buildPlayVsInstructionsReport(matches, cpTactic, lowPressSquad);
+  const cpPressCheck = cpReport.checks.find((c) => c.id === 'pressing');
+  assert.ok(cpPressCheck);
+  assert.equal(cpPressCheck.status, 'mismatch');
+  assert.match(cpPressCheck.verdict, /asked for a high press/i);
+
+  // Regroup in inTransition activates low-press check
+  const regroupTactic = mkTactic({
+    mentality: 'Balanced',
+    teamInstructions: {
+      inPossession: [],
+      inTransition: ['Regroup'],
+      outOfPossession: [],
+      mentality: 'Balanced',
+      passingDirectness: '',
+      pressingIntensity: '',
+    },
+  });
+  const regroupReport = buildPlayVsInstructionsReport(matches, regroupTactic, highPressSquad);
+  const regroupPressCheck = regroupReport.checks.find((c) => c.id === 'pressing');
+  assert.ok(regroupPressCheck);
+  assert.equal(regroupPressCheck.status, 'drifting');
+  assert.match(regroupPressCheck.verdict, /conservative press/i);
+
+  // Play Through Press in inPossession activates short build-up control check
+  const ptpTactic = mkTactic({
+    mentality: 'Balanced',
+    teamInstructions: {
+      inPossession: ['Play Through Press'],
+      inTransition: [],
+      outOfPossession: [],
+      mentality: 'Balanced',
+      passingDirectness: '',
+      pressingIntensity: '',
+    },
+  });
+  const lowPossMatches = [
+    mkMatch({ possession: 42, passCompletion: 74 }),
+    mkMatch({ possession: 43, passCompletion: 75 }),
+    mkMatch({ possession: 41, passCompletion: 73 }),
+  ];
+  const ptpReport = buildPlayVsInstructionsReport(lowPossMatches, ptpTactic);
+  const possCheck = ptpReport.checks.find((c) => c.id === 'possession');
+  assert.ok(possCheck);
+  assert.equal(possCheck.instructionLabel, 'Control / Short build-up');
+  assert.equal(possCheck.status, 'mismatch');
+  assert.match(possCheck.verdict, /shorter control/i);
+});

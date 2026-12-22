@@ -274,8 +274,8 @@ test('evaluateTacticalSynergy detects instruction contradictions with zero match
 test('evaluateTacticalSynergy detects role-vs-instruction conflicts across all phases', () => {
   const slots = makeBalanced433Slots({
     GK: { ipRole: 'No-Nonsense Goalkeeper', oopRole: 'Line-Holding Keeper' },
-    DL: { ipRole: 'Inside Full-Back' },
-    DR: { ipRole: 'Holding Full-Back' },
+    DL: { ipRole: 'Inside Full-Back', oopRole: 'Full-Back' },
+    DR: { ipRole: 'Full-Back', oopRole: 'Holding Full-Back' },
     ST: { ipRole: 'Target Forward' },
   });
 
@@ -294,6 +294,31 @@ test('evaluateTacticalSynergy detects role-vs-instruction conflicts across all p
   assert.ok(ids.has('role-conflict-low-crosses-tf'));
   assert.ok(ids.has('role-conflict-overlap-left-fb'));
   assert.ok(ids.has('role-conflict-overlap-right-fb'));
+
+  const leftOverlap = report.alerts.find((a) => a.id === 'role-conflict-overlap-left-fb');
+  const rightOverlap = report.alerts.find((a) => a.id === 'role-conflict-overlap-right-fb');
+  assert.match(leftOverlap?.detail ?? '', /in possession and tucks inside/i);
+  assert.match(rightOverlap?.title ?? '', /Holding Full-Back \(OOP\)/);
+  assert.match(rightOverlap?.detail ?? '', /out of possession/i);
+
+  // R705: Verify OOP Holding Wing-Back on Left + IP Inside Wing-Back on Right both fire with phase-accurate copy
+  const wbSlots = makeBalanced433Slots({
+    DL: { ipRole: 'Wing-Back', oopRole: 'Holding Wing-Back' },
+    DR: { ipRole: 'Inside Wing-Back', oopRole: 'Holding Full-Back' },
+  });
+  const wbReport = evaluateTacticalSynergy({
+    slots: wbSlots,
+    teamInstructions: {
+      inPossession: ['Overlap Both Flanks'],
+      inTransition: [],
+      outOfPossession: [],
+    },
+  });
+  const wbLeft = wbReport.alerts.find((a) => a.id === 'role-conflict-overlap-left-fb');
+  const wbRight = wbReport.alerts.find((a) => a.id === 'role-conflict-overlap-right-fb');
+  assert.ok(wbLeft && wbRight);
+  assert.match(wbLeft.title, /Holding Wing-Back \(OOP\)/);
+  assert.match(wbRight.title, /Inside Wing-Back \(IP\) \/ Holding Full-Back \(OOP\)/);
 
   // Floated Crosses with agile non-aerial striker + Focus Play Through Middle with thin midfield
   const agileSlots = makeBalanced433Slots({
