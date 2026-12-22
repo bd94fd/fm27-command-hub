@@ -402,11 +402,26 @@ for arg in sys.argv[1:]:
                 },
               },
               {
+                debugName: 'hub-boot-schemas',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/](?:utils[\\/](?:storeSchemaGuards|personalPlaybookSchema|personalPlaybookMeta|shortlistAgentQuotesSchema|clubDnaWeightsSchema)|services[\\/]crossTabSync)\.ts$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'hub-boot-schemas';
+                  }
+                  return null;
+                },
+              },
+              {
                 debugName: 'shared-lazy-store-schemas',
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:utils[\\/](?:attributeValidity|storeSchemaGuards|personalPlaybookSchema|personalPlaybookMeta|shortlistAgentQuotesSchema|clubDnaWeightsSchema|progressionArchiveSchema|matchdayCompanionState|analystCitations|shortlistFilterPresetsSchema|squadCustomColumnsSchema|tacticRoleOverridesSchema|fm27BinaryDictionarySchema)|services[\\/](?:chatStorage|transferPlan|contractPlan|mentoringPlan|crossTabSync))\.ts$/.test(
+                    /[\\/]src[\\/](?:utils[\\/](?:attributeValidity|progressionArchiveSchema|matchdayCompanionState|analystCitations|analystFeedHelpers|shortlistFilterPresetsSchema|squadCustomColumnsSchema|tacticRoleOverridesSchema|fm27BinaryDictionarySchema)|services[\\/](?:chatStorage|transferPlan|contractPlan|mentoringPlan))\.ts$/.test(
                       moduleId,
                     )
                   ) {
@@ -416,11 +431,74 @@ for arg in sys.argv[1:]:
                 },
               },
               {
+                debugName: 'shared-lazy-mentoring-engine',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (/[\\/]src[\\/]utils[\\/]mentoringOptimizer\.ts$/.test(moduleId)) {
+                    return 'shared-lazy-mentoring-engine';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'shared-lazy-knowledge-base',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (/[\\/]src[\\/]data[\\/]fm27KnowledgeBase\.ts$/.test(moduleId)) {
+                    return 'shared-lazy-knowledge-base';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'shared-lazy-training-planner',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (/[\\/]src[\\/]utils[\\/]trainingPlanner\.ts$/.test(moduleId)) {
+                    return 'shared-lazy-training-planner';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'shared-lazy-tactical-depth',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/]utils[\\/](?:tacticalPlayAndDepth|pressingAndPositionInsights)\.ts$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'shared-lazy-tactical-depth';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'shared-lazy-playbook',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/](?:utils[\\/]personalPlaybook|data[\\/]matchAndTacticsData)\.ts$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'shared-lazy-playbook';
+                  }
+                  return null;
+                },
+              },
+              {
                 debugName: 'shared-lazy-core-utils',
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:utils[\\/](?:fmPositionParser|fm27AccuracyCheck|roleAttributeFit|goalkeeperHelpers|tacticalPositionParity|percentileCohort|metaScoreEngine|rollingXgTrend|pressingAndPositionInsights|tacticalPlayAndDepth|mentoringOptimizer|trainingPlanner|squadPlannerHelper|fm27RoleMatcher|dualPhaseRoleEngine|jobVacancies|personalPlaybook|playerFilterPredicates|nextMatchBriefing)\.ts|data[\\/](?:fm27KnowledgeBase|matchAndTacticsData|fm27GuidanceRegistry)\.ts)$/.test(
+                    /[\\/]src[\\/](?:utils[\\/](?:fmPositionParser|fm27AccuracyCheck|roleAttributeFit|goalkeeperHelpers|tacticalPositionParity|percentileCohort|metaScoreEngine|rollingXgTrend|squadPlannerHelper|fm27RoleMatcher|dualPhaseRoleEngine|jobVacancies|playerFilterPredicates)\.ts|data[\\/]fm27GuidanceRegistry\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -434,7 +512,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/]utils[\\/](?:staffRatings|staffOrgChart|staffActionPlan|staffStandardRoles|clubFinances|financeScenarios|projectedWageRoom|listSortHelpers)\.ts$/.test(
+                    /[\\/]src[\\/]utils[\\/](?:staffRatings|staffOrgChart|staffActionPlan|hydrateStaff|clubFinances|financeScenarios|projectedWageRoom|listSortHelpers)\.ts$/.test(
                       moduleId,
                     )
                   ) {
@@ -472,11 +550,26 @@ for arg in sys.argv[1:]:
                 },
               },
               {
+                debugName: 'shared-lazy-save-cache',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/](?:services[\\/]saveCache\.ts|utils[\\/](?:decoderVersion|saveJourneyReport|saveJourneyTimeline)\.ts)$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'shared-lazy-save-cache';
+                  }
+                  return null;
+                },
+              },
+              {
                 debugName: 'shared-lazy-save-runtime',
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:services[\\/](?:fmSaveReader|saveCache)\.ts|utils[\\/](?:decoderVersion|saveJourneyReport|saveJourneyTimeline|fmFileImporter|fmSaveHydrator|hydrateStaff|hydratePlayerMerge|hydrateAvailability|hydrateMatchLog|hydrateFinances|hydrateExecutiveLabels|hydrateAnalystContext|fmSave)\.ts)$/.test(
+                    /[\\/]src[\\/](?:services[\\/]fmSaveReader\.ts|utils[\\/](?:fmFileImporter|fmSaveHydrator|hydratePlayerMerge|hydrateAvailability|hydrateMatchLog|hydrateFinances|hydrateExecutiveLabels|hydrateAnalystContext|fmSave)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -561,7 +654,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:types[\\/]fmSave\.ts|utils[\\/](?:staffScoutingKnowledge|staffContractHelpers|contractExpiryHelper|formationPresetKeys|playerShirtNumber|analystFeedHelpers|metricExplainers|metaScoreMetadata|fm27AttributeRegistry|loanSemantics|ageValidity|analystContextGuards|positionGroup|squadCardColumns|activeTransferOffersSummary|valuationGuards|suspensionHelpers|saveImportErrorCopy)\.ts|components[\\/]squad[\\/]squadTableConfig\.ts)$/.test(
+                    /[\\/]src[\\/](?:types[\\/]fmSave\.ts|utils[\\/](?:staffScoutingKnowledge|staffContractHelpers|staffStandardRoles|contractExpiryHelper|formationPresetKeys|playerShirtNumber|playerBadgeFormatters|nextMatchBriefing|metricExplainers|metaScoreMetadata|fm27AttributeRegistry|loanSemantics|ageValidity|analystContextGuards|positionGroup|squadCardColumns|activeTransferOffersSummary|valuationGuards|suspensionHelpers|saveImportErrorCopy)\.ts|components[\\/]squad[\\/]squadTableConfig\.ts)$/.test(
                       moduleId,
                     )
                   ) {
