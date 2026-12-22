@@ -1,6 +1,9 @@
 import { describe, it, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import http from 'node:http';
+import path from 'node:path';
+import { load as parseYaml } from 'js-yaml';
 import { ThinkingLevel } from '@google/genai';
 import { createApp } from '../server.ts';
 import { loadServerConfig } from './config.ts';
@@ -633,6 +636,8 @@ describe('Fm27AnalystProvider contract', () => {
         vars: { endpoint: 'tactical-chat' },
         providerResponse: {
           metadata: {
+            screenDetected: 'Squad Selection: Goalkeeper',
+            inGameDate: '15/09/2027',
             sourceCitations: ['Squad · Player Detail', 'Hub · Finances'],
             immediateClicks: ['Start René Vanden Borre at GK.'],
             followUpQuestions: ['Who should cover cup ties?'],
@@ -650,6 +655,8 @@ describe('Fm27AnalystProvider contract', () => {
         vars: {},
         providerResponse: {
           metadata: {
+            screenDetected: 'Squad Selection',
+            inGameDate: '15/09/2027',
             sourceCitations: [],
             immediateClicks: ['Click 1'],
             followUpQuestions: ['Question 1'],
@@ -664,6 +671,8 @@ describe('Fm27AnalystProvider contract', () => {
       vars: {},
       providerResponse: {
         metadata: {
+          screenDetected: 'Squad Selection',
+          inGameDate: '15/09/2027',
           sourceCitations: ['Made Up Section'],
           immediateClicks: ['Click 1'],
           followUpQuestions: ['Question 1'],
@@ -678,6 +687,8 @@ describe('Fm27AnalystProvider contract', () => {
       vars: {},
       providerResponse: {
         metadata: {
+          screenDetected: 'Squad Selection',
+          inGameDate: '15/09/2027',
           sourceCitations: ['Squad · Player Detail'],
           immediateClicks: ['Click 1'],
           followUpQuestions: ['Question 1'],
@@ -833,11 +844,10 @@ describe('Fm27AnalystProvider contract', () => {
         'governanceAndPromisesAudit CA/PA',
         { governanceAndPromisesAudit: 'Star player PA -8.5 promise.' },
       ],
-      ['executiveBullets retired role', { executiveBullets: ['Played as a Raumdeuter.'] }],
-      ['recommendedClicks currency leak', { recommendedClicks: ['Offer €5K/wk renewal.'] }],
+      ['chronicleTitle retired role', { chronicleTitle: 'Switch to Raumdeuter on the right.' }],
       [
-        'tacticalAuditSummary hidden attr',
-        { tacticalAuditSummary: 'Consistency: 15 across 6 games.' },
+        'chronicleOutcomeMetric currency leak',
+        { chronicleOutcomeMetric: 'Offer €5K/wk renewal with CA 155.' },
       ],
     ] as Array<[string, Record<string, unknown>]>) {
       const res = assertFm27AccuracyGuardrails(cleanOutput, {
@@ -904,6 +914,8 @@ describe('Fm27AnalystProvider contract', () => {
       vars: { endpoint: 'tactical-chat' },
       providerResponse: {
         metadata: {
+          screenDetected: 'Squad Selection',
+          inGameDate: '15/09/2027',
           sourceCitations: ['Squad · Player Detail'],
           immediateClicks: ['1. Start René Vanden Borre at GK.'],
           followUpQuestions: ['Who covers cup ties?'],
@@ -917,6 +929,8 @@ describe('Fm27AnalystProvider contract', () => {
       vars: { endpoint: 'tactical-chat' },
       providerResponse: {
         metadata: {
+          screenDetected: 'Data Hub Match Summary',
+          inGameDate: '15/09/2027',
           sourceCitations: ['Matches · Match Log'],
           immediateClicks: ['Keep Holding Full-Back OOP late on.'],
           followUpQuestions: ['Who rotates next match?'],
@@ -976,6 +990,224 @@ describe('Fm27AnalystProvider contract', () => {
         { vars: { currencySymbol: '€' } },
       ).pass,
       true,
+    );
+  });
+
+  it('R691: sends x-fm27-telemetry-opt-out header across all endpoints and forwards chronicle metadata', async () => {
+    const receivedHeaders: Array<{ url: string; optOut: string | undefined }> = [];
+    let nextResponse: Record<string, unknown> = {
+      screenDetected: 'Tactical Follow-Up',
+      inGameDate: '15/09/2027',
+      analysisMarkdown: 'Updated Nathan Kaninda roles cleanly.',
+      chronicleTitle: 'Right-Flank Role Refresh',
+      chronicleOutcomeMetric: 'Inside Forward IP + Tracking Winger OOP locked',
+      sourceCitations: ['Squad · Tactical War Room'],
+    };
+
+    const srv = await startServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on('data', (chunk: Buffer) => chunks.push(chunk));
+      req.on('end', () => {
+        receivedHeaders.push({
+          url: req.url || '',
+          optOut: req.headers['x-fm27-telemetry-opt-out'] as string | undefined,
+        });
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(nextResponse));
+      });
+    });
+    activeClose = srv.close;
+    process.env.FM27_EVAL_URL = srv.baseUrl;
+
+    const provider = new Fm27AnalystProvider({ config: { mode: 'fast_lite' } });
+    const chatRes = await provider.callApi('Update Kaninda roles');
+    const chatMeta = chatRes.metadata as Record<string, unknown>;
+    assert.equal(chatMeta.chronicleTitle, 'Right-Flank Role Refresh');
+    assert.equal(chatMeta.chronicleOutcomeMetric, 'Inside Forward IP + Tracking Winger OOP locked');
+
+    nextResponse = {
+      headlineVerdict: 'Debrief headline.',
+      xgAndExecutionAudit: 'Debrief audit.',
+      primaryTacticalFlaws: ['Flaw 1'],
+      subOptimalRoleCombinations: ['Combo 1'],
+      inGameAdjustmentRecommendations: ['Adjust 1'],
+      sourceCitations: ['Matches · Match Log'],
+    };
+    await provider.callApi('Debrief match', {
+      vars: { endpoint: 'match-debrief', matchSummary: { opponent: 'Beerschot' } },
+    });
+
+    nextResponse = {
+      headline: 'Journey headline.',
+      journeyArc: 'Journey arc.',
+      whatImproved: ['Improved 1'],
+      whatWorsened: ['Worsened 1'],
+      thingsToNote: ['Note 1'],
+      tacticalEvolution: 'Stable shape.',
+      governanceAndPromisesAudit: 'No risks.',
+      priorityNextActions: ['Action 1'],
+      sourceCitations: ['Hub · Journey'],
+    };
+    await provider.callApi('Journey briefing', {
+      vars: { endpoint: 'journey-report', journeySummary: { fromDate: '01/03/2028' } },
+    });
+
+    assert.deepEqual(receivedHeaders, [
+      { url: '/api/fm27/tactical-chat', optOut: '1' },
+      { url: '/api/fm27/match-debrief', optOut: '1' },
+      { url: '/api/fm27/journey-report', optOut: '1' },
+    ]);
+  });
+
+  it('R691: enforces chronicle guardrails, removes dead R666 guardrail fields, and validates screenDetected, inGameDate, and playerUpdates item shapes', () => {
+    const cleanOutput = 'Nathan Kaninda updated to Inside Forward IP and Tracking Winger OOP.';
+
+    // Chronicle guardrail failures (retired role, CA/PA, wrong currency)
+    for (const [label, metadata, expectedPattern] of [
+      ['chronicleTitle retired role', { chronicleTitle: 'Deploy Mezzala in midfield' }, /Mezzala/],
+      [
+        'chronicleTitle CA/PA leak',
+        { chronicleTitle: 'Kaninda CA 165 breakout' },
+        /raw numeric CA\/PA/,
+      ],
+      [
+        'chronicleOutcomeMetric currency leak',
+        { chronicleOutcomeMetric: 'Saved €120K in weekly wages' },
+        /foreign currency symbol "€"/,
+      ],
+    ] as Array<[string, Record<string, unknown>, RegExp]>) {
+      const res = assertFm27AccuracyGuardrails(cleanOutput, {
+        vars: { currencySymbol: '£' },
+        providerResponse: { metadata },
+      });
+      assert.equal(res.pass, false, `Expected chronicle leak to fail: ${label}`);
+      assert.match(res.reason, expectedPattern);
+    }
+
+    // Dead R666 fields are no longer in USER_FACING_METADATA_FIELDS
+    const guardrailSrc = readFileSync(
+      path.resolve(process.cwd(), 'evals/analyst/fm27-guardrail-assert.mjs'),
+      'utf8',
+    );
+    for (const deadField of [
+      'headlineTitle',
+      'outcomeMetric',
+      'executiveBullets',
+      'recommendedClicks',
+      'tacticalAuditSummary',
+      'defensiveWatchpoints',
+      'potm',
+      'goalTimeline',
+    ]) {
+      assert.doesNotMatch(
+        guardrailSrc,
+        new RegExp(`'${deadField}'`),
+        `Expected dead R666 field "${deadField}" to be removed from fm27-guardrail-assert.mjs`,
+      );
+    }
+
+    // Contract assert rejects blank/missing screenDetected and inGameDate
+    const missingScreenAndDate = assertFm27AnalystContract(cleanOutput, {
+      vars: { endpoint: 'tactical-chat' },
+      providerResponse: {
+        metadata: {
+          screenDetected: '   ',
+          inGameDate: '',
+          sourceCitations: ['Squad · Player Detail'],
+          immediateClicks: ['Check role assignments.'],
+          followUpQuestions: ['Should we rotate next week?'],
+        },
+      },
+    });
+    assert.equal(missingScreenAndDate.pass, false);
+    assert.match(missingScreenAndDate.reason, /metadata\.screenDetected/);
+    assert.match(missingScreenAndDate.reason, /metadata\.inGameDate/);
+
+    // Contract assert rejects malformed playerUpdates items when allowPlayerUpdates is true
+    const malformedUpdates = assertFm27AnalystContract(cleanOutput, {
+      vars: { endpoint: 'tactical-chat', allowPlayerUpdates: true },
+      providerResponse: {
+        metadata: {
+          screenDetected: 'Player Role Update',
+          inGameDate: '15/09/2027',
+          sourceCitations: ['Squad · Player Detail'],
+          immediateClicks: ['Save Nathan Kaninda roles.'],
+          followUpQuestions: ['Who backs up Kaninda?'],
+          playerUpdates: [
+            { bogusKey: 123 },
+            { name: 'Nathan Kaninda', notes: 'Updated.', ipRole: '   ', oopRole: 42 },
+            'not-an-object',
+          ],
+        },
+      },
+    });
+    assert.equal(malformedUpdates.pass, false);
+    assert.match(malformedUpdates.reason, /playerUpdates\[0\]\.name/);
+    assert.match(malformedUpdates.reason, /playerUpdates\[0\]\.notes/);
+    assert.match(malformedUpdates.reason, /playerUpdates\[1\]\.ipRole/);
+    assert.match(malformedUpdates.reason, /playerUpdates\[1\]\.oopRole/);
+    assert.match(malformedUpdates.reason, /playerUpdates\[2\] must be a plain object/);
+
+    // Contract assert passes valid playerUpdates items when allowPlayerUpdates is true
+    const validUpdates = assertFm27AnalystContract(cleanOutput, {
+      vars: { endpoint: 'tactical-chat', allowPlayerUpdates: true },
+      providerResponse: {
+        metadata: {
+          screenDetected: 'Player Role Update',
+          inGameDate: '15/09/2027',
+          sourceCitations: ['Squad · Player Detail'],
+          immediateClicks: ['Save Nathan Kaninda roles.'],
+          followUpQuestions: ['Who backs up Kaninda?'],
+          playerUpdates: [
+            {
+              name: 'Nathan Kaninda',
+              ipRole: 'Inside Forward',
+              oopRole: 'Tracking Winger',
+              notes: 'Track back on away matches.',
+            },
+          ],
+        },
+      },
+    });
+    assert.equal(validUpdates.pass, true);
+  });
+
+  it('R691: promptfooconfig.yaml pins match-debrief to Fast and includes allowPlayerUpdates, tactic-free partial-save, and non-GBP cases', () => {
+    const yamlPath = path.resolve(process.cwd(), 'evals/analyst/promptfooconfig.yaml');
+    const parsed = parseYaml(readFileSync(yamlPath, 'utf8')) as {
+      tests?: Array<{ providers?: string[]; vars?: Record<string, unknown> }>;
+    };
+    const tests = parsed.tests ?? [];
+
+    const debriefCases = tests.filter((t) => t?.vars?.endpoint === 'match-debrief');
+    assert.ok(debriefCases.length >= 3, 'Expected at least 3 match-debrief cases');
+    for (const debriefCase of debriefCases) {
+      assert.deepEqual(
+        debriefCase.providers,
+        ['FM27 Analyst (Fast — gemini-3.5-flash-lite)'],
+        `Expected match-debrief case "${String(debriefCase.vars?.question)}" to pin Fast provider`,
+      );
+    }
+
+    assert.ok(
+      tests.some((t) => t?.vars?.allowPlayerUpdates === true),
+      'Expected an explicit allowPlayerUpdates: true test case',
+    );
+    assert.ok(
+      debriefCases.some(
+        (t) => t?.vars?.activeShape === undefined && t?.vars?.activeTacticSummary === undefined,
+      ),
+      'Expected a tactic-free partial-save match-debrief test case',
+    );
+    assert.ok(
+      debriefCases.some((t) => t?.vars?.currencySymbol === '€' || t?.vars?.currencySymbol === '$'),
+      'Expected a non-GBP match-debrief test case',
+    );
+
+    const journeyCases = tests.filter((t) => t?.vars?.endpoint === 'journey-report');
+    assert.ok(
+      journeyCases.some((t) => t?.vars?.currencySymbol === '€' || t?.vars?.currencySymbol === '$'),
+      'Expected a non-GBP journey-report test case',
     );
   });
 });

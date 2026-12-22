@@ -158,6 +158,12 @@ function extractTacticalChatResponse(data) {
   if (data.inGameDate !== undefined) {
     metadata.inGameDate = data.inGameDate;
   }
+  if (data.chronicleTitle !== undefined) {
+    metadata.chronicleTitle = data.chronicleTitle;
+  }
+  if (data.chronicleOutcomeMetric !== undefined) {
+    metadata.chronicleOutcomeMetric = data.chronicleOutcomeMetric;
+  }
 
   return Object.keys(metadata).length > 0
     ? { output: data.analysisMarkdown, metadata }
@@ -365,7 +371,10 @@ export default class Fm27AnalystProvider {
       }
     }
 
-    const headers = { 'Content-Type': 'application/json' };
+    const headers = {
+      'Content-Type': 'application/json',
+      'x-fm27-telemetry-opt-out': '1',
+    };
     if (process.env.HUB_ACCESS_TOKEN) {
       headers['x-hub-access-token'] = process.env.HUB_ACCESS_TOKEN;
     }

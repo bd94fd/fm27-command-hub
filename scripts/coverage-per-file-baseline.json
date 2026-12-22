@@ -1,9 +1,6 @@
 {
   "description": "R513/R592 per-file line, branch, and function coverage ratchet manifest. Legacy files below their tier perFileMinLines/perFileMinBranches/perFileMinFunctions floor are pinned to their recorded integer baseline; regressions below baseline fail, and metrics reaching their tier floor must be removed to lock in the improvement.",
   "files": {
-    "server/accuracyValidator.ts": {
-      "branches": 81
-    },
     "src/CommandHubApp.tsx": {
       "functions": 64
     },

@@ -5,6 +5,7 @@ import test from 'node:test';
 import { load as parseYaml } from 'js-yaml';
 import {
   checkFm27ResponseWarnings,
+  collectPlayerUpdateRoleWarnings,
   findRetiredFm24RolesInProse,
   hasRetiredFm24Duty,
   HIDDEN_ATTRIBUTE_LEAK_PATTERNS,
@@ -883,5 +884,127 @@ test('R689: checkFm27ResponseWarnings preserves /5 star ratings and catches comp
       check.warnings.some((w) => w.includes('raw numeric CA/PA')),
       `Expected raw numeric CA/PA warning for "${leak}", got: ${JSON.stringify(check.warnings)}`,
     );
+  }
+});
+
+test('R691: shared collectPlayerUpdateRoleWarnings catches CA/PA, hidden attribute, and currency leaks in role fields and prose regexes eliminate Counter-Attack and stat-unit false positives', () => {
+  // 1. Server and eval validators share collectPlayerUpdateRoleWarnings from fm27AccuracyCheck.ts with no duplicate definition
+  const serverValidatorSrc = readFileSync(
+    path.resolve(process.cwd(), 'server/accuracyValidator.ts'),
+    'utf8',
+  );
+  const evalGuardrailSrc = readFileSync(
+    path.resolve(process.cwd(), 'evals/analyst/fm27-guardrail-assert.mjs'),
+    'utf8',
+  );
+  assert.doesNotMatch(serverValidatorSrc, /function\s+collectPlayerUpdateRoleWarnings\b/);
+  assert.doesNotMatch(evalGuardrailSrc, /function\s+collectPlayerUpdateRoleWarnings\b/);
+  assert.match(serverValidatorSrc, /collectPlayerUpdateRoleWarnings/);
+  assert.match(evalGuardrailSrc, /collectPlayerUpdateRoleWarnings/);
+
+  // 2. Role-field CA/PA, hidden attribute, and foreign currency leaks are caught by shared helper, server validator, and eval guardrail
+  const leakyPlayerUpdates = [
+    {
+      name: 'Nathan Kaninda',
+      ipRole: 'Inside Forward (CA 172 / PA 180, Consistency 16)',
+      oopRole: 'Tracking Winger (€250K/w)',
+      notes: 'Clean tactical note.',
+    },
+  ];
+
+  const directWarnings = collectPlayerUpdateRoleWarnings(leakyPlayerUpdates, {
+    expectedCurrencySymbol: '£',
+  });
+  assert.ok(directWarnings.some((w) => w.includes('raw numeric CA/PA')));
+  assert.ok(directWarnings.some((w) => w.includes('hidden attribute')));
+  assert.ok(directWarnings.some((w) => w.includes('foreign currency symbol "€"')));
+
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  try {
+    const serverPayload: Record<string, unknown> = {
+      analysisMarkdown: 'Updated tactical roles cleanly.',
+      playerUpdates: leakyPlayerUpdates,
+    };
+    const serverWarnings = attachServerAccuracyWarnings(serverPayload, {
+      route: '/api/fm27/tactical-chat',
+      expectedCurrencySymbol: '£',
+    });
+    assert.ok(serverWarnings.some((w) => w.includes('raw numeric CA/PA')));
+    assert.ok(serverWarnings.some((w) => w.includes('hidden attribute')));
+    assert.ok(serverWarnings.some((w) => w.includes('foreign currency symbol "€"')));
+    assert.deepEqual(serverPayload.accuracyWarnings, serverWarnings);
+  } finally {
+    console.warn = originalWarn;
+  }
+
+  const evalRes = assertFm27AccuracyGuardrails('Updated tactical roles cleanly.', {
+    vars: { currencySymbol: '£' },
+    providerResponse: {
+      metadata: {
+        playerUpdates: leakyPlayerUpdates,
+      },
+    },
+  });
+  assert.equal(evalRes.pass, false);
+  assert.match(evalRes.reason, /raw numeric CA\/PA/);
+  assert.match(evalRes.reason, /hidden attribute/);
+  assert.match(evalRes.reason, /foreign currency symbol "€"/);
+
+  // 3. Single-warning deduplication for retired/phase/duty is preserved alongside sensitive leaks in the same role string
+  const combinedWarnings = collectPlayerUpdateRoleWarnings(
+    [
+      {
+        name: 'Nathan Kaninda',
+        ipRole: 'Mezzala (Attack) CA 160 €10K/wk',
+        notes: 'Clean note.',
+      },
+    ],
+    { expectedCurrencySymbol: '£' },
+  );
+  assert.equal(
+    combinedWarnings.filter((w) => w.includes('Structured playerUpdates ipRole')).length,
+    1,
+    `Expected single role-level warning, got: ${JSON.stringify(combinedWarnings)}`,
+  );
+  assert.ok(combinedWarnings.some((w) => w.includes('raw numeric CA/PA')));
+  assert.ok(combinedWarnings.some((w) => w.includes('foreign currency symbol "€"')));
+
+  // 4. Spaced Counter-Attack and football stat unit prose pass with zero warnings
+  for (const cleanProse of [
+    'Our Counter - Attack transition worked well.',
+    'Switch to Counter – Attack against high lines.',
+    'Fluid Counter — Attack broke their press.',
+    'He showed consistency 4 wins in a row.',
+    'Under high pressure 5 tackles were completed in midfield.',
+    'Consistency 3 draws and 2 losses across the winter spell.',
+    'Pressure 4 defeats in six away games tested morale.',
+    'Defensive consistency 6 interceptions and 8 clearances stood out.',
+    'High pressure 3 blocks, 7 duels, and 2 fouls in the first half.',
+    'Under pressure 2 cards and 5 saves kept the score level.',
+    'Attacking consistency 4 assists, 6 crosses, and 5 dribbles per 90.',
+    'Pressure 3 chances, 4 corners, and 9 recoveries in the final third.',
+    'Goalkeeping consistency 4 clean sheets in a row.',
+  ]) {
+    const check = checkFm27ResponseWarnings(cleanProse);
+    assert.equal(
+      check.passed,
+      true,
+      `Expected R691 clean prose to pass: "${cleanProse}" -> ${JSON.stringify(check.warnings)}`,
+    );
+    assert.deepEqual(check.warnings, []);
+  }
+
+  // 5. Genuine legacy duties and explicit hidden attributes still fail
+  for (const legacyDuty of ['Inside Forward – Attack', 'Wing-Back - Support']) {
+    const check = checkFm27ResponseWarnings(`Deploy him as an ${legacyDuty}.`);
+    assert.equal(check.passed, false, `Expected legacy duty to fail: "${legacyDuty}"`);
+    assert.ok(check.warnings.some((w) => w.includes('legacy FM24 duty')));
+  }
+
+  for (const hiddenLeak of ['Consistency: 16', 'Pressure 16/20', 'Injury Proneness (14/20)']) {
+    const check = checkFm27ResponseWarnings(`Scout report notes ${hiddenLeak}.`);
+    assert.equal(check.passed, false, `Expected hidden attribute leak to fail: "${hiddenLeak}"`);
+    assert.ok(check.warnings.some((w) => w.includes('hidden attribute')));
   }
 });
