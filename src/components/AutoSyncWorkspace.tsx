@@ -2882,7 +2882,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                   void handleSendToAnalyst(undefined, prompt, 'league_report');
                 }}
                 onRequestImport={() => handleHubEmptyStateImportClick('league_empty_state')}
-                onTrySampleClub={onTrySampleClub}
+                onTrySampleClub={hasLoadedSave ? undefined : onTrySampleClub}
                 isLoadingSampleClub={isLoadingSampleClub}
               />
             </LazyBoundary>

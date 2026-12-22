@@ -364,8 +364,9 @@ function AppMainContentInner(props: AppMainContentProps) {
     playerCount: players.length,
     isDemoMode,
   });
+  const sampleClubAction = isDemoMode ? undefined : onTrySampleClub;
+
   const hasSave = Boolean(hydratedFmSave || players.length > 0);
-  const sampleClubAction = isDemoMode || hasSave ? undefined : onTrySampleClub;
   const needsSyncMount =
     activeTab === 'sync' || Boolean(pendingAnalystPrompt) || Boolean(externalFmFile);
   const [hasMountedSync, setHasMountedSync] = useState(needsSyncMount);
