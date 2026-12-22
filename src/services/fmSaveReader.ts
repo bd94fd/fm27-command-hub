@@ -1864,7 +1864,6 @@ export async function decodeFmSaveWithServerFirst(
     signal?: AbortSignal;
   } = {},
 ): Promise<DecodedFmSavePayload> {
-  const fetchImpl = deps.fetchImpl ?? fetch;
   const browserFallback =
     deps.browserFallback ?? ((f, cb, opts) => decodeFmSaveInBrowserWorker(f as File, cb, opts));
 
@@ -1932,7 +1931,7 @@ export async function decodeFmSaveWithServerFirst(
           benchmarkId: options.benchmarkId,
         },
         onProgress,
-        fetchImpl,
+        deps.fetchImpl,
         deps.signal,
       );
     } catch (err: unknown) {

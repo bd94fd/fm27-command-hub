@@ -504,3 +504,96 @@ test('R674: opted-in requests send a stable in-memory tab session header without
     }
   });
 });
+
+test('R712: x-fm27-session-id is scoped strictly to the three AI Analyst routes and stripped on non-AI routes across string, URL, and Request inputs', async () => {
+  await withStorage(async () => {
+    resetHubAuthPromptStateForTests();
+    const seenHeaders: Headers[] = [];
+    const fetchImpl = (async (_input: RequestInfo | URL, init: RequestInit = {}) => {
+      seenHeaders.push(new Headers(init.headers));
+      return new Response('{}', { status: 200 });
+    }) as typeof fetch;
+
+    const origRandomUuid = crypto.randomUUID.bind(crypto);
+    let uuidMintCount = 0;
+    const prevRandomUuid = Object.getOwnPropertyDescriptor(crypto, 'randomUUID');
+    Object.defineProperty(crypto, 'randomUUID', {
+      value: () => {
+        uuidMintCount += 1;
+        return origRandomUuid();
+      },
+      configurable: true,
+    });
+
+    try {
+      // 1. Non-AI routes omit and strip caller-supplied session IDs without minting ephemeralTabSessionId
+      await hubAuthFetch(
+        '/api/fm27/usage',
+        { method: 'POST', headers: { [TELEMETRY_SESSION_HEADER]: 'caller-usage-session' } },
+        { fetchImpl },
+      );
+      await hubAuthFetch(
+        new URL('https://hub.example.com/api/fm27/client-error?source=client'),
+        { method: 'POST', headers: { [TELEMETRY_SESSION_HEADER]: 'caller-error-session' } },
+        { fetchImpl },
+      );
+      await hubAuthFetch(
+        new Request('https://hub.example.com/api/fm27/decode-save/init', {
+          method: 'POST',
+          headers: {
+            [TELEMETRY_SESSION_HEADER]: 'caller-decode-session',
+            'x-custom-keep': 'yes',
+          },
+        }),
+        {},
+        { fetchImpl },
+      );
+      await hubAuthFetch('/api/health', { method: 'GET' }, { fetchImpl });
+      // Malformed URL fails closed (no session header, no throw)
+      await hubAuthFetch(
+        'http://[::1',
+        { method: 'POST', headers: { [TELEMETRY_SESSION_HEADER]: 'caller-bad-url' } },
+        { fetchImpl },
+      );
+
+      for (let i = 0; i < 5; i++) {
+        assert.equal(seenHeaders[i].get(TELEMETRY_SESSION_HEADER), null);
+        assert.equal(seenHeaders[i].get(TELEMETRY_OPT_OUT_HEADER), null);
+      }
+      assert.equal(seenHeaders[2].get('x-custom-keep'), 'yes');
+      assert.equal(uuidMintCount, 0, 'non-AI routes must not mint ephemeralTabSessionId');
+
+      // 2. All three AI Analyst routes share one ephemeral session ID across string, URL, and Request inputs
+      await hubAuthFetch('/api/fm27/tactical-chat?mode=deep', { method: 'POST' }, { fetchImpl });
+      await hubAuthFetch(
+        new URL('https://hub.example.com/api/fm27/match-debrief?round=3'),
+        { method: 'POST' },
+        { fetchImpl },
+      );
+      await hubAuthFetch(
+        new Request('https://hub.example.com/api/fm27/journey-report', { method: 'POST' }),
+        {},
+        { fetchImpl },
+      );
+
+      const chatSession = seenHeaders[5].get(TELEMETRY_SESSION_HEADER);
+      const debriefSession = seenHeaders[6].get(TELEMETRY_SESSION_HEADER);
+      const journeySession = seenHeaders[7].get(TELEMETRY_SESSION_HEADER);
+      assert.ok(chatSession && /^[A-Za-z0-9_-]{8,64}$/.test(chatSession));
+      assert.equal(debriefSession, chatSession);
+      assert.equal(journeySession, chatSession);
+      assert.equal(uuidMintCount, 1);
+
+      // 3. Subsequent non-AI route still omits session ID even after ephemeralTabSessionId is minted
+      await hubAuthFetch('/api/fm27/usage', { method: 'POST' }, { fetchImpl });
+      assert.equal(seenHeaders[8].get(TELEMETRY_SESSION_HEADER), null);
+    } finally {
+      if (prevRandomUuid) {
+        Object.defineProperty(crypto, 'randomUUID', prevRandomUuid);
+      } else {
+        Reflect.deleteProperty(crypto, 'randomUUID');
+      }
+      resetHubAuthPromptStateForTests();
+    }
+  });
+});

@@ -1778,7 +1778,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
           mapParsedPlayersToRecruitmentTargets,
           mergeRecruitmentTargetsByName,
         },
-        { trackImportStarted },
+        { classifyImportFileKind, trackImportFileRejected, trackImportStarted },
         { trackFeatureOpen },
         { captureEvent, reportWorkflowFailure },
         { resolveSquadViewFileFormat, trackSquadViewImported },
@@ -1799,6 +1799,26 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
         hasWages: boolean;
       }> = [];
       for (const file of files) {
+        const fileKind = classifyImportFileKind(file);
+        if (fileKind !== 'squad_view') {
+          const rejectedKind = fileKind === 'fm_save' ? 'unsupported' : fileKind;
+          trackImportFileRejected({
+            fileKind: rejectedKind,
+            entryPoint: 'shortlist_view',
+          });
+          const reason =
+            fileKind === 'fmf_archive'
+              ? 'FM archive (.fmf) — export a CSV/HTML/RTF/TXT view instead'
+              : fileKind === 'fm_save'
+                ? 'FM save (.fm) — use Full Sync instead'
+                : fileKind === 'backup_json'
+                  ? 'backup JSON — use Restore Backup instead'
+                  : fileKind === 'image'
+                    ? 'image file — export a CSV/HTML/RTF/TXT view instead'
+                    : 'unsupported file type — export a CSV/HTML/RTF/TXT view instead';
+          failedFiles.push({ name: file.name, reason });
+          continue;
+        }
         const fileFormat = resolveSquadViewFileFormat(file.name);
         outerFileFormat = fileFormat;
         trackImportStarted({

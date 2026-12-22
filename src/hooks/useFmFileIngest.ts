@@ -31,9 +31,11 @@ import {
 import { trackFeatureOpen } from '../utils/usageSignals';
 import { captureEvent, captureException } from '../utils/telemetry';
 import {
+  classifyImportFileKind,
   trackImportFileRejected,
   trackImportStarted,
   type ImportEntryPoint,
+  type ImportFileKind,
 } from '../utils/activationFunnel';
 import type { DecodeTarget } from '../utils/decodeTarget';
 import { resolveSaveImportErrorCopy, type FmSaveErrorCode } from '../utils/playerCopyCatalog';
@@ -49,8 +51,7 @@ import type { ApplyDecodedSaveOptions, InterimRollbackReason } from './useFmSave
 
 export type FmImportFallbackMode = 'local' | 'fast_sync';
 export type StructuredExportDestination = 'managed_squad' | 'recruitment_shortlist';
-export type ImportFileKind =
-  'fm_save' | 'squad_view' | 'image' | 'backup_json' | 'fmf_archive' | 'unsupported';
+export { classifyImportFileKind, type ImportFileKind };
 export type SquadViewFileFormat = 'csv' | 'html' | 'htm' | 'rtf' | 'txt';
 export type SquadViewFailureReason =
   'missing_columns' | 'no_player_rows' | 'parse_error' | 'storage_quota';
@@ -71,15 +72,6 @@ export interface FailedNonFmImportState {
 }
 
 const SQUAD_VIEW_EXT_RE = /\.(csv|html|htm|rtf|txt)$/;
-
-export function classifyImportFileKind(file: Pick<File, 'name' | 'type'>): ImportFileKind {
-  const lower = file.name.toLowerCase();
-  if (lower.endsWith('.fm')) return 'fm_save';
-  if (lower.endsWith('.json')) return 'backup_json';
-  if (lower.endsWith('.fmf')) return 'fmf_archive';
-  if (SQUAD_VIEW_EXT_RE.test(lower)) return 'squad_view';
-  return file.type.startsWith('image/') ? 'image' : 'unsupported';
-}
 
 async function readTextFromFile(file: File): Promise<string> {
   if (typeof file.text === 'function') {

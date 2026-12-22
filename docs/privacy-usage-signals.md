@@ -12,7 +12,7 @@ The browser and server share one allow list in `src/types/usageSignals.ts`:
 | --- | --- |
 | `name` | `section_view`, `feature_open` |
 | `section` | `hub`, `squad`, `tactics`, `transfers`, `matches`, `staff`, `setpieces` |
-| `feature` | `analyst_prompt`, `save_import`, `backup_export`, `backup_restore`, `share_open`, `shared_view_open`, `knowledge_base_open`, `command_palette_open`, `calibration_open`, `player_detail_open`, `staff_detail_open` |
+| `feature` | `analyst_prompt`, `save_import`, `squad_view_import`, `backup_export`, `backup_restore`, `share_open`, `shared_view_open`, `knowledge_base_open`, `command_palette_open`, `calibration_open`, `player_detail_open`, `staff_detail_open` |
 | `transport` | `phone`, `server` (only with `save_import`) |
 | `appVersion` | a short version string such as `1.0.0` |
 | `receivedAtIso` | set by the server, never trusted from the browser |
@@ -63,7 +63,8 @@ optional third-party telemetry in `src/utils/telemetry.ts` only while
   `session_started` event deduplicated via `fm27_session_started_v1` in
   `sessionStorage` with coarse on-device return buckets — `is_returning_user`,
   `has_existing_save`, `days_since_last_visit_bucket`,
-  `days_since_first_visit_bucket`, and `save_sync_count_bucket` — plus
+  `days_since_first_visit_bucket`, `save_sync_count_bucket`, and
+  `is_pwa_standalone` — plus
   `is_repeat_sync`, `is_cache_hit`, and `from_demo` booleans on
   `fm_save_imported`), and toggling Usage signals off immediately calls
   `posthog.opt_out_capturing()` and clears tab-scoped PostHog and
@@ -88,6 +89,46 @@ optional third-party telemetry in `src/utils/telemetry.ts` only while
 Unconfigured builds (when `VITE_*` variables are unset) and opted-out or
 `?share=` read-only sessions perform zero third-party telemetry imports and zero
 background network requests.
+
+## Opt-out & AI session headers and server observability
+
+All API requests sent through `hubAuthFetch()` (`src/utils/hubAuth.ts`) enforce
+the unified privacy preference on the wire:
+
+- **`x-fm27-telemetry-opt-out: 1`:** attached whenever `isUsageSignalsEnabled()`
+  is `false` (including when browser DNT or GPC is active), and resets any
+  in-memory ephemeral tab session token to `null`. Server routes honor
+  `x-fm27-telemetry-opt-out: 1`, `Sec-GPC: 1`, and `DNT: 1` via
+  `isTelemetryOptOutRequest()` (`server/aiObservability.ts`).
+- **`x-fm27-session-id` (AI Analyst routes only):** when Usage signals are
+  enabled, `hubAuthFetch()` generates one random in-memory-only per-tab UUID
+  (never written to cookies, `localStorage`, or `sessionStorage`) and attaches
+  it **only** to the three AI Analyst endpoints (`/api/fm27/tactical-chat`,
+  `/api/fm27/match-debrief`, and `/api/fm27/journey-report`). All non-AI
+  endpoints — including background `POST /api/fm27/usage`, automatic
+  `POST /api/fm27/client-error`, `/api/fm27/decode-save/*`, and `/api/health` —
+  never mint or transmit `x-fm27-session-id` (and any caller-supplied
+  `x-fm27-session-id` header is stripped before sending).
+
+Optional server-side observability modules reuse the same opt-out and privacy
+guardrails when configured on the host:
+
+- **PostHog AI Observability (`server/aiObservability.ts`):** wraps Gemini calls
+  with `PostHogGoogleGenAI` using forced `privacyMode: true` (prompt and
+  response bodies are never sent to PostHog), fixed server-level
+  `DEFAULT_AI_DISTINCT_ID`, and validated `$ai_session_id` from
+  `extractValidatedSessionId()` on the three AI Analyst routes. When a request
+  is opted out, the server bypasses `PostHogGoogleGenAI` and invokes a plain
+  `GoogleGenAI` client directly.
+- **PostHog OTLP Logs (`server/posthogLogs.ts`):** uses a dedicated, lazy
+  OpenTelemetry `LoggerProvider` (not attached to `console`) to emit structured
+  operational logs (such as AI model failover events and server save decode
+  rejections) with safe metadata only, suppressing logs for opted-out requests.
+- **Server Sentry (`server/sentryObservability.ts`):** initializes `@sentry/node`
+  with `sendDefaultPii: false`, scrubs events, transactions, and spans via
+  `scrubSentryEvent` / `scrubSentrySpan` (failing closed on scrubber errors),
+  and alerts on server 5xx failures plus explicitly flagged upstream Gemini HTTP
+  429 quota failures while excluding generic 4xx client errors.
 
 ### Managed PostHog dashboards (EU project `401618`)
 
@@ -273,6 +314,19 @@ on unless the browser also sends a privacy signal.
   cookieless events or person-based `RetentionQuery` definitions.
 - `src/utils/privacyCopy.ts` — centralized plain-language privacy disclosure
   copy shared across desktop and mobile surfaces.
+- `src/utils/hubAuth.ts` — attaches `x-hub-access-token`, propagates
+  `x-fm27-telemetry-opt-out: 1` when opted out, and scopes ephemeral
+  `x-fm27-session-id` strictly to the three AI Analyst routes.
+- `src/utils/hubAuth.test.ts` — opt-out header, AI-route-only session header
+  scoping, and non-AI header stripping tests.
+- `server/aiObservability.ts` — PostHog AI Observability wrapper with forced
+  `privacyMode: true`, validated `$ai_session_id`, and per-request opt-out
+  bypass.
+- `server/posthogLogs.ts` — dedicated PostHog OTLP operational log emitter
+  suppressed for opted-out sessions.
+- `server/sentryObservability.ts` — server-side Sentry initialization with
+  `sendDefaultPii: false` and fail-closed privacy scrubbing for events,
+  transactions, and spans.
 - `server/usageSignals.ts` — server validation, redaction by omission, logging
   and aggregate counters.
 - `server/usageSignals.test.ts` — unknown fields and values are rejected.

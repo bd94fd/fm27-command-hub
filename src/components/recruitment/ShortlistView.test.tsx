@@ -868,6 +868,185 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
     }
   });
 
+  test('R712: handleScoutingFilesSelected classifies non-squad-view files before import_started, emits import_file_rejected, and handles mixed batches', async () => {
+    resetUsageSignalStateForTests();
+    resetTelemetryStateForTests();
+    resetReturnSignalsStateForTests();
+    resetActivationFunnelStateForTests();
+    __resetFeedbackBusForTests();
+
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    const messages: FeedbackMessage[] = [];
+    const unsubscribe = subscribeFeedback((msg) => messages.push(msg));
+    await initTelemetry(
+      { posthogKey: 'phc_r712_shortlist_key' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    const importedBatches: Array<{ count: number; fileName?: string }> = [];
+    const fx = buildFixtures();
+
+    try {
+      const { container } = render(
+        <CompareTrayProvider>
+          <ShortlistView
+            shortlistAudit={fx.audit}
+            trackedTargets={[]}
+            clubName="KVV Zelzate"
+            onImportScoutingTargets={(targets, meta) => {
+              importedBatches.push({ count: targets.length, fileName: meta?.fileName });
+              return true;
+            }}
+            handleAskAnalystCompareShortlist={() => {}}
+            handleOpenTargetCard={() => {}}
+            setCompareTarget={() => {}}
+            handleToggleTrack={() => {}}
+            handleToggleCompareTray={() => {}}
+            compareTrayTargets={[]}
+          />
+        </CompareTrayProvider>,
+      );
+
+      const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement | null;
+      assert.ok(fileInput, 'Expected hidden scouting view file input');
+
+      // 1. Rejected-only uploads (.fmf, .fm, .json, image, unsupported) emit import_file_rejected and skip import_started / squad_view_import_failed
+      const rejectedCases: Array<{
+        file: File;
+        expectedKind: 'fmf_archive' | 'backup_json' | 'image' | 'unsupported';
+      }> = [
+        {
+          file: new harness.window.File(['binary'], 'wonderkids.fmf', {
+            type: 'application/octet-stream',
+          }),
+          expectedKind: 'fmf_archive',
+        },
+        {
+          file: new harness.window.File(['binary'], 'career.fm', {
+            type: 'application/octet-stream',
+          }),
+          expectedKind: 'unsupported',
+        },
+        {
+          file: new harness.window.File(['{}'], 'hub-backup.json', {
+            type: 'application/json',
+          }),
+          expectedKind: 'backup_json',
+        },
+        {
+          file: new harness.window.File(['png'], 'screenshot.png', {
+            type: 'image/png',
+          }),
+          expectedKind: 'image',
+        },
+        {
+          file: new harness.window.File(['pdf'], 'scout-report.pdf', {
+            type: 'application/pdf',
+          }),
+          expectedKind: 'unsupported',
+        },
+      ];
+
+      for (const { file, expectedKind } of rejectedCases) {
+        captured.length = 0;
+        messages.length = 0;
+        fireEvent.change(fileInput, { target: { files: [file] } });
+
+        await waitFor(() => {
+          assert.ok(messages.some((m) => m.tone === 'error'));
+        });
+
+        assert.deepEqual(
+          captured.filter((e) => e.event === 'import_file_rejected'),
+          [
+            {
+              event: 'import_file_rejected',
+              properties: {
+                file_kind: expectedKind,
+                entry_point: 'shortlist_view',
+              },
+            },
+          ],
+          `expected import_file_rejected (${expectedKind}) for ${file.name}`,
+        );
+        assert.equal(
+          captured.some((e) => e.event === 'import_started'),
+          false,
+          `must not emit import_started for rejected ${file.name}`,
+        );
+        assert.equal(
+          captured.some((e) => e.event === 'squad_view_import_failed'),
+          false,
+          `must not emit squad_view_import_failed for rejected ${file.name}`,
+        );
+        assert.equal(importedBatches.length, 0);
+      }
+
+      // 2. Mixed batch (valid .csv + rejected .fmf) imports valid CSV, emits import_file_rejected for .fmf, and lists skipped file in success toast
+      captured.length = 0;
+      messages.length = 0;
+      const validCsv = new harness.window.File(
+        ['Name,Pos,Club,Pac,Sta,Pas,Fin\nLuka Modric,M (C),AC Milan,11,13,18,12'],
+        'valid-targets.csv',
+        { type: 'text/csv' },
+      );
+      const rejectedFmf = new harness.window.File(['binary'], 'shortlist.fmf', {
+        type: 'application/octet-stream',
+      });
+      fireEvent.change(fileInput, { target: { files: [validCsv, rejectedFmf] } });
+
+      await waitFor(() => {
+        assert.ok(messages.some((m) => m.tone === 'success'));
+      });
+
+      assert.equal(importedBatches.length, 1);
+      assert.equal(importedBatches[0].count, 1);
+      assert.equal(
+        captured.filter((e) => e.event === 'import_started').length,
+        1,
+        'only the valid CSV should emit import_started',
+      );
+      assert.equal(
+        captured.filter((e) => e.event === 'squad_view_imported').length,
+        1,
+        'valid CSV should emit squad_view_imported',
+      );
+      assert.deepEqual(
+        captured.filter((e) => e.event === 'import_file_rejected'),
+        [
+          {
+            event: 'import_file_rejected',
+            properties: {
+              file_kind: 'fmf_archive',
+              entry_point: 'shortlist_view',
+            },
+          },
+        ],
+      );
+      assert.equal(
+        captured.some((e) => e.event === 'squad_view_import_failed'),
+        false,
+      );
+      const successMsg = messages.find((m) => m.tone === 'success');
+      assert.match(successMsg?.text ?? '', /Imported 1 target into Recruitment Shortlist\./);
+      assert.match(successMsg?.text ?? '', /Skipped: shortlist\.fmf/);
+    } finally {
+      unsubscribe();
+      resetActivationFunnelStateForTests();
+      resetReturnSignalsStateForTests();
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+      __resetFeedbackBusForTests();
+    }
+  });
+
   test('R529: desktop shortlist header info triggers use keyboard-accessible MetricInfoPopover dialogs and restore focus on Escape', async () => {
     const fx = buildFixtures();
 
