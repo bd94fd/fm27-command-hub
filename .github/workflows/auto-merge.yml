@@ -2,7 +2,7 @@ name: Auto-merge
 
 on:
   workflow_run:
-    workflows: [CI]
+    workflows: [CI, Roadmap Check]
     types: [completed]
 
 permissions:
@@ -132,6 +132,26 @@ jobs:
 
           if [ -z "$PR_NUMBER" ]; then
             echo "No matching open non-draft same-repo PR targeting main for ${HEAD_SHA}; skipping."
+            exit 0
+          fi
+
+          CI_RUN_JSON="$(
+            gh api "repos/${REPO}/actions/workflows/ci.yml/runs?head_sha=${HEAD_SHA}&event=pull_request" \
+              | jq -c '(.workflow_runs // []) | sort_by(.run_number // 0, .created_at // "", .id // 0) | last // {}'
+          )"
+          CI_RUN_STATUS="$(printf '%s' "$CI_RUN_JSON" | jq -r '.status // "missing"')"
+          CI_RUN_CONCLUSION="$(printf '%s' "$CI_RUN_JSON" | jq -r '.conclusion // "none"')"
+
+          if [ "$CI_RUN_STATUS" != "completed" ] || [ "$CI_RUN_CONCLUSION" != "success" ]; then
+            msg="Skipping auto-merge for PR #${PR_NUMBER}: latest CI pull_request run for ${HEAD_SHA} is not completed/success (status=${CI_RUN_STATUS}, conclusion=${CI_RUN_CONCLUSION})."
+            echo "::notice::${msg}"
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              {
+                echo "### Auto-merge skipped for PR #${PR_NUMBER}"
+                echo ""
+                echo "- Reason: latest \`CI\` \`pull_request\` run for \`${HEAD_SHA}\` has \`status=${CI_RUN_STATUS}\`, \`conclusion=${CI_RUN_CONCLUSION}\` (requires \`completed\`/\`success\`)."
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
             exit 0
           fi
 

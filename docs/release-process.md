@@ -150,14 +150,17 @@ Pyodide `.fm` decoding works cleanly in production too):
   requests and temporary GitHub Merge Queue branches
   (`gh-readonly-queue/main/*`) do not trigger Vercel preview builds or exhaust
   the daily build quota; pull requests and merge groups are verified by GitHub
-  Actions CI (`roadmap`, `verify`, and `browser-audits`, which aggregates the
-  4-way `browser-suite` matrix). `.github/workflows/ci.yml` listens on
-  `merge_group` (with `cancel-in-progress` scoped to `pull_request` only and a
-  pass-through `roadmap` step on `merge_group`), and
-  `.github/workflows/auto-merge.yml` enqueues verified PRs via
-  `gh pr merge --auto --squash` when repository `allow_auto_merge` is enabled
-  (and falls back safely to direct squash merge + `ci.yml` dispatch before Merge
-  Queue / auto-merge settings are enabled on ruleset `27718811`).
+  Actions (`roadmap` in `.github/workflows/roadmap-check.yml`, plus `verify` and
+  `browser-audits` — which aggregates the 4-way `browser-suite` matrix — in
+  `.github/workflows/ci.yml`). Both `.github/workflows/roadmap-check.yml` (with
+  a pass-through `roadmap` step on `merge_group`) and `.github/workflows/ci.yml`
+  listen on `merge_group` with `cancel-in-progress` scoped to `pull_request`
+  only, and `.github/workflows/auto-merge.yml` listens on `[CI, Roadmap Check]`
+  (verifying that `CI` completed with `success` on `HEAD_SHA` before merging) to
+  enqueue verified PRs via `gh pr merge --auto --squash` when repository
+  `allow_auto_merge` is enabled (and falls back safely to direct squash merge +
+  `ci.yml` dispatch before Merge Queue / auto-merge settings are enabled on
+  ruleset `27718811`).
 
 ### Manual Vercel dashboard alignment (`prj_6VPjJ6YrN8CGiyNsD3kFnmnE9EmZ`)
 
@@ -204,16 +207,17 @@ and maintains these settings in **Settings -> Rules -> Rulesets** and
 **Settings -> General -> Pull Requests**:
 
 1. **Enforcement:** `active` on `~DEFAULT_BRANCH` (`main`).
-2. **Required status checks (`required_status_checks`):** require `roadmap`,
-   `verify`, and `browser-audits` (the aggregator job in
-   `.github/workflows/ci.yml` covering `e2e-seeded`, `a11y-audit`, `ui-audit`,
-   and `device-matrix`).
+2. **Required status checks (`required_status_checks`):** require `roadmap`
+   (reported by `.github/workflows/roadmap-check.yml`), `verify`, and
+   `browser-audits` (both reported by `.github/workflows/ci.yml`, where
+   `browser-audits` aggregates `e2e-seeded`, `a11y-audit`, `ui-audit`, and
+   `device-matrix`).
 3. **Merge Queue (`merge_queue`):** enable the Merge Queue rule using the
    `SQUASH` merge method (matching `allow_squash_merge: true`) so concurrent PRs
-   run `.github/workflows/ci.yml` on `merge_group` against the latest `main`
-   without manual rebasing. Keep `vercel.json` `git.deploymentEnabled`
-   restricted to `main` so temporary `gh-readonly-queue/main/*` branches never
-   trigger Vercel preview builds.
+   run `.github/workflows/roadmap-check.yml` and `.github/workflows/ci.yml` on
+   `merge_group` against the latest `main` without manual rebasing. Keep
+   `vercel.json` `git.deploymentEnabled` restricted to `main` so temporary
+   `gh-readonly-queue/main/*` branches never trigger Vercel preview builds.
 4. **Repository auto-merge (`allow_auto_merge`):** enable **Allow auto-merge**
    in repository settings so `.github/workflows/auto-merge.yml` enqueues
    verified PRs with `gh pr merge --auto --squash --match-head-commit`.

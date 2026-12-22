@@ -222,6 +222,10 @@ test('R432 / R505: ci.yml runs 4-way parallel browser-suite matrix with browser-
   const repoRoot = resolve(process.cwd());
   const verifyGate = readFileSync(resolve(repoRoot, 'scripts/verify-gate.mjs'), 'utf8');
   const ciWorkflow = readFileSync(resolve(repoRoot, '.github/workflows/ci.yml'), 'utf8');
+  const roadmapCheckWorkflow = readFileSync(
+    resolve(repoRoot, '.github/workflows/roadmap-check.yml'),
+    'utf8',
+  );
   const autoMergeWorkflow = readFileSync(
     resolve(repoRoot, '.github/workflows/auto-merge.yml'),
     'utf8',
@@ -238,7 +242,13 @@ test('R432 / R505: ci.yml runs 4-way parallel browser-suite matrix with browser-
     ciWorkflow,
     /cancel-in-progress:\s*\$\{\{\s*github\.event_name == 'pull_request'\s*\}\}/,
   );
-  const [, afterRoadmap = ''] = ciWorkflow.split(/^  roadmap:\s*$/m);
+  assert.doesNotMatch(ciWorkflow, /^  roadmap:\s*$/m);
+  assert.match(roadmapCheckWorkflow, /^\s*merge_group:\s*$/m);
+  assert.match(
+    roadmapCheckWorkflow,
+    /cancel-in-progress:\s*\$\{\{\s*github\.event_name == 'pull_request'\s*\}\}/,
+  );
+  const [, afterRoadmap = ''] = roadmapCheckWorkflow.split(/^  roadmap:\s*$/m);
   const roadmapJob = afterRoadmap.split(/^  [a-z0-9-]+:\s*$/m)[0];
   assert.match(
     roadmapJob,
