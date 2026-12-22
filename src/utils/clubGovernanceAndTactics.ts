@@ -46,20 +46,56 @@ import {
   hasPopulatedPositionRatings,
 } from './fm27RoleMatcher';
 import { parseFmDate } from './fmDate';
+import { normalizeCanonicalPositionCode, type CanonicalFmPositionCode } from './fmPositionParser';
 
-const PROMISED_MINUTES_SHARE_MIN: Array<{ pattern: RegExp; minPct: number; label: string }> = [
-  { pattern: /star\s*player|key\s*player/i, minPct: 68, label: 'Star Player' },
-  { pattern: /important\s*player/i, minPct: 54, label: 'Important Player' },
-  { pattern: /regular\s*starter|first[\s-]*team/i, minPct: 40, label: 'Regular Starter' },
-  { pattern: /squad\s*player|rotation/i, minPct: 20, label: 'Squad Player' },
-  { pattern: /impact\s*sub/i, minPct: 12, label: 'Impact Sub' },
-  { pattern: /fringe|emergency|backup|back[\s-]*up/i, minPct: 5, label: 'Fringe / Backup' },
+const PROMISED_MINUTES_SHARE_MIN: Array<{
+  pattern: RegExp;
+  minPct: number;
+  label: string;
+  isCoreStarter: boolean;
+}> = [
+  { pattern: /star\s*player|key\s*player/i, minPct: 68, label: 'Star Player', isCoreStarter: true },
+  { pattern: /important\s*player/i, minPct: 54, label: 'Important Player', isCoreStarter: true },
+  {
+    pattern: /regular\s*starter|first[\s-]*team/i,
+    minPct: 40,
+    label: 'Regular Starter',
+    isCoreStarter: true,
+  },
+  { pattern: /squad\s*player|rotation/i, minPct: 20, label: 'Squad Player', isCoreStarter: false },
+  { pattern: /impact\s*sub/i, minPct: 12, label: 'Impact Sub', isCoreStarter: false },
+  {
+    pattern: /fringe|emergency|backup|back[\s-]*up/i,
+    minPct: 5,
+    label: 'Fringe / Backup',
+    isCoreStarter: false,
+  },
   {
     pattern: /breakthrough|future\s*prospect|hot\s*prospect|youngster/i,
     minPct: 8,
     label: 'Breakthrough Prospect',
+    isCoreStarter: false,
   },
 ];
+
+const CANONICAL_SLOT_GROUP_AND_FLANK: Readonly<
+  Record<CanonicalFmPositionCode, { group: string; flank: 'L' | 'C' | 'R' }>
+> = {
+  GK: { group: 'GK', flank: 'C' },
+  DL: { group: 'DL/DR', flank: 'L' },
+  DC: { group: 'DC', flank: 'C' },
+  DR: { group: 'DL/DR', flank: 'R' },
+  WBL: { group: 'WBL/WBR', flank: 'L' },
+  WBR: { group: 'WBL/WBR', flank: 'R' },
+  DM: { group: 'DM', flank: 'C' },
+  ML: { group: 'ML/MR', flank: 'L' },
+  MC: { group: 'MC', flank: 'C' },
+  MR: { group: 'ML/MR', flank: 'R' },
+  AML: { group: 'AML/AMR', flank: 'L' },
+  AMC: { group: 'AMC', flank: 'C' },
+  AMR: { group: 'AML/AMR', flank: 'R' },
+  ST: { group: 'ST', flank: 'C' },
+};
 
 function computeMonthsBetween(fromDate?: string | null, toDate?: string | null): number | null {
   const fromParsed = parseFmDate(fromDate, { allowBareYear: false });
@@ -280,7 +316,7 @@ export function buildClubGovernanceState(
     const rule = PROMISED_MINUTES_SHARE_MIN.find((r) => r.pattern.test(promised));
     if (!rule) continue;
     // Only audit reserve/U21/U18 players if they explicitly hold a Regular Starter+ first-team promise
-    if (!isSenior && rule.minPct < 55) continue;
+    if (!isSenior && !rule.isCoreStarter) continue;
 
     if (!seasonStatsAvailable) {
       playerPromiseAudits.push({
@@ -330,7 +366,7 @@ export function buildClubGovernanceState(
       } else if (actualSharePct >= Math.round(rule.minPct * 0.5)) {
         status = 'on_track';
         note = `Early season (${playedCount} comp GP, ${mins}m played) — tracking on ${rule.label}`;
-      } else if (playedCount >= 4 && rule.minPct >= 55 && actualSharePct < 20) {
+      } else if (playedCount >= 4 && rule.isCoreStarter && actualSharePct < 20) {
         status = 'at_risk';
         note = `Early-season watch (${playedCount} comp GP, ${mins}m played) on ${rule.label} promise`;
       } else {
@@ -1092,30 +1128,19 @@ export function buildLastMatchTacticBlueprint(
     }
 
     if (p) {
-      const posKey = (sl.position || '').toUpperCase().replace(/[^A-Z]/g, '');
-      const resolveSlotGroupAndFlank = (
-        code: string,
-      ): { group: string; flank?: 'L' | 'C' | 'R' } => {
-        if (code === 'GK') return { group: 'GK', flank: 'C' };
-        if (code === 'DL') return { group: 'DL/DR', flank: 'L' };
-        if (code === 'DR') return { group: 'DL/DR', flank: 'R' };
-        if (code === 'WBL') return { group: 'WBL/WBR', flank: 'L' };
-        if (code === 'WBR') return { group: 'WBL/WBR', flank: 'R' };
-        if (code.startsWith('DC') || code === 'CB') return { group: 'DC', flank: 'C' };
-        if (code.startsWith('DM')) return { group: 'DM', flank: 'C' };
-        if (code === 'ML') return { group: 'ML/MR', flank: 'L' };
-        if (code === 'MR') return { group: 'ML/MR', flank: 'R' };
-        if (code.startsWith('MC') || code === 'CM') return { group: 'MC', flank: 'C' };
-        if (code === 'AML') return { group: 'AML/AMR', flank: 'L' };
-        if (code === 'AMR') return { group: 'AML/AMR', flank: 'R' };
-        if (code.startsWith('AMC')) return { group: 'AMC', flank: 'C' };
-        if (code.startsWith('ST') || code === 'CF') return { group: 'ST', flank: 'C' };
-        return { group: code };
-      };
-      const { group, flank } = resolveSlotGroupAndFlank(posKey);
+      const rawPos = sl.position || '';
+      const posKey = rawPos.toUpperCase().replace(/[^A-Z]/g, '');
+      const canonicalCode =
+        normalizeCanonicalPositionCode(rawPos) ?? normalizeCanonicalPositionCode(posKey);
+      const { group, flank }: { group: string; flank?: 'L' | 'C' | 'R' } = canonicalCode
+        ? CANONICAL_SLOT_GROUP_AND_FLANK[canonicalCode]
+        : { group: posKey };
       const roleFam = getRolePositionFamiliarity(p, group, flank);
       const fallbackSlotRating = hasPopulatedPositionRatings(p.positionRatings)
-        ? readValidAttribute(p.positionRatings?.[posKey])
+        ? readValidAttribute(
+            (canonicalCode ? p.positionRatings?.[canonicalCode] : undefined) ??
+              p.positionRatings?.[posKey],
+          )
         : null;
       const fam =
         roleFam ??
