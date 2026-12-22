@@ -1847,7 +1847,8 @@ test('R508: verify-gate runs 17 offline steps, workflows deduplicate licenses:ch
 
   // docs/release-process.md parity
   const releaseDoc = read('docs/release-process.md');
-  assert.match(releaseDoc, /all 16 non-browser checks/);
+  assert.match(releaseDoc, /all 17 non-browser checks/);
+  assert.match(releaseDoc, /check:app-map/);
   assert.match(releaseDoc, /--browser=ci/);
   assert.match(releaseDoc, /browser-audits/);
   assert.match(releaseDoc, /public\/fm-save-worker\.js/);
@@ -2105,12 +2106,14 @@ test('R569: dist-server is excluded from static analysis/formatting and verify-g
   );
 
   const agentsDoc = read('AGENTS.md');
-  assert.match(agentsDoc, /all 16 non-browser checks/);
+  assert.match(agentsDoc, /all 17 non-browser checks/);
+  assert.match(agentsDoc, /check:app-map/);
   assert.match(agentsDoc, /build:server/);
   assert.match(agentsDoc, /dist-server\/server\.mjs/);
 
   const releaseDoc = read('docs/release-process.md');
-  assert.match(releaseDoc, /all 16 non-browser checks/);
+  assert.match(releaseDoc, /all 17 non-browser checks/);
+  assert.match(releaseDoc, /check:app-map/);
   assert.match(releaseDoc, /npm run build:server/);
   assert.match(releaseDoc, /node dist-server\/server\.mjs/);
 });
@@ -2326,9 +2329,15 @@ test('R570: check-vercel-live-config.mjs detects drift without leaking secrets a
     DEFAULT_VERCEL_PROJECT_ID,
     EXPECTED_IGNORED_BUILD_STEP,
     evaluateVercelLiveConfig,
+    readExpectedIgnoredBuildStep,
     readExpectedNodeMajor,
     runVercelLiveConfigCheck,
   } = await import('../scripts/check-vercel-live-config.mjs');
+
+  const vercelConfig = JSON.parse(read('vercel.json')) as { ignoreCommand?: string };
+  assert.equal(vercelConfig.ignoreCommand, 'node scripts/vercel-ignore-build.mjs');
+  assert.equal(EXPECTED_IGNORED_BUILD_STEP, vercelConfig.ignoreCommand);
+  assert.equal(readExpectedIgnoredBuildStep(REPO_ROOT), vercelConfig.ignoreCommand);
 
   assert.equal(DEFAULT_VERCEL_PROJECT_ID, 'prj_6VPjJ6YrN8CGiyNsD3kFnmnE9EmZ');
   assert.equal(readExpectedNodeMajor(REPO_ROOT), '26');
@@ -2336,7 +2345,7 @@ test('R570: check-vercel-live-config.mjs detects drift without leaking secrets a
   const alignedProject = {
     id: DEFAULT_VERCEL_PROJECT_ID,
     installCommand: null,
-    commandForIgnoringBuildStep: EXPECTED_IGNORED_BUILD_STEP,
+    commandForIgnoringBuildStep: vercelConfig.ignoreCommand,
     nodeVersion: '26.x',
     env: [{ key: 'VITE_POSTHOG_HOST', value: 'https://eu.i.posthog.com', target: ['production'] }],
   };
@@ -2344,6 +2353,37 @@ test('R570: check-vercel-live-config.mjs detects drift without leaking secrets a
   const passEval = evaluateVercelLiveConfig(alignedProject, { expectedNodeMajor: '26' });
   assert.equal(passEval.ok, true);
   assert.deepEqual(passEval.violations, []);
+
+  // Legacy hardcoded shell guard must trigger a drift violation against vercel.json ignoreCommand
+  const legacyShellGuardEval = evaluateVercelLiveConfig(
+    {
+      ...alignedProject,
+      commandForIgnoringBuildStep: '[ "$VERCEL_GIT_COMMIT_REF" != "main" ]',
+    },
+    { expectedNodeMajor: '26' },
+  );
+  assert.equal(legacyShellGuardEval.ok, false);
+  assert.equal(legacyShellGuardEval.violations.length, 1);
+  assert.match(legacyShellGuardEval.violations[0], /commandForIgnoringBuildStep drifted/);
+
+  // Edge cases: missing, invalid JSON, or empty ignoreCommand in vercel.json throw clear errors
+  const badRoot = mkdtempSync(path.join(tmpdir(), 'fm27-vercel-config-'));
+  try {
+    assert.throws(() => readExpectedIgnoredBuildStep(badRoot), /Unable to read vercel\.json/);
+    writeFileSync(path.join(badRoot, 'vercel.json'), '{not-valid-json', 'utf8');
+    assert.throws(() => readExpectedIgnoredBuildStep(badRoot), /Unable to parse vercel\.json/);
+    writeFileSync(
+      path.join(badRoot, 'vercel.json'),
+      JSON.stringify({ ignoreCommand: '   ' }),
+      'utf8',
+    );
+    assert.throws(
+      () => readExpectedIgnoredBuildStep(badRoot),
+      /must define a non-empty string "ignoreCommand"/,
+    );
+  } finally {
+    rmSync(badRoot, { recursive: true, force: true });
+  }
 
   const secretValue = 'super-secret-do-not-print-12345';
   const driftedProject = {

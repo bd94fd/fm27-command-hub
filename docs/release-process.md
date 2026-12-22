@@ -1,6 +1,6 @@
 # Linting, formatting and releases
 
-Last updated: 19 December 2026. Roadmap: R570.
+Last updated: 22 December 2026. Roadmap: R719.
 
 ## The local gate
 
@@ -17,6 +17,7 @@ Running `npm install` in a local clone automatically executes the `prepare` scri
 - `node scripts/check-fmsave-sync.mjs` when staged files include fmsave release pin or sync files (`config/fmsave-release.json`, `Dockerfile`, `requirements-fmsave.txt`, `public/fm-save-worker.js`, `public/fm_layout_patcher.py`, `.github/workflows/*.yml`, `src/utils/fm27SaveCompatibility.ts`, `src/data/fm27KnowledgeBase.ts`, `src/data/fm27PatchVersion.ts`, `src/data/fm27GuidanceRegistry.ts`, `src/data/fm27Roles.json`, `docs/save-compatibility-matrix.md`, `docs/upstream-fmsave-watch.md`, `docs/release-process.md`, or `AGENTS.md`)
 - `node scripts/check-peer-deps-contract.mjs` when staged files include active build, container, workflow, or setup files (`Dockerfile`, `.devcontainer/devcontainer.json`, `README.md`, `docs/github-repository-health.md`, `package.json`, `vercel.json`, `scripts/check-peer-deps-contract.mjs`, or `.github/workflows/*.yml`)
 - `node scripts/check-licenses.mjs` when staged files include `package-lock.json` or `scripts/check-licenses.mjs`
+- `node scripts/check-app-map.mjs` when staged files include app-map files (`scripts/check-app-map.mjs`, `docs/app-map.json`, `src/utils/navigationUrl.ts`, `src/components/shell/AppOverlays.tsx`, `server.ts`, `server/routes/fm27Routes.ts`, or `server/routes/fmDecodeRoutes.ts`)
 
 Slow checks (`tsc --noEmit`, `test:coverage:quiet`, `vite build`, and browser audits) are deliberately omitted from pre-commit to keep commits fast. **`npm run verify:gate` remains required before pushing.**
 
@@ -30,7 +31,7 @@ Troubleshooting and local bypass:
 
 Run `npm run verify:gate` on the Node version pinned in `.nvmrc` (Node 26, matching `package.json` `engines.node`) before pushing. In CI (`.github/workflows/ci.yml`), `verify` runs `npm run verify:gate` (which includes `build:server`, `licenses:check`, and `smoke:analyst-eval`) alongside `npm run audit:security` and `npm run check:fmsave`, while a parallel 4-way `browser-suite` matrix (`fail-fast: false`, without Python/`fmsave`) builds `dist/` and `dist-server/server.mjs` (`npm run build && npm run build:server`) and runs `npm run e2e:seeded`, `npm run a11y:audit -- --seed=builtin`, `npm run ui:audit -- --seed=builtin`, and `npm run device:matrix` concurrently against the bundled production server (`node dist-server/server.mjs`) on port `12000`, aggregated by the `browser-audits` job (`needs: [browser-suite]`, `if: always()`). In releases (`.github/workflows/release.yml`), `build-and-verify` invokes `npm run audit:security` and `npm run verify:gate -- --browser=browser-e2e` (which already includes `build:server`, `licenses:check`, and `smoke:analyst-eval`, booting `node dist-server/server.mjs`) in parallel with a `browser-audits` job (`a11y:audit`, `ui:audit`, `device:matrix`, also booting `node dist-server/server.mjs`). Workflows install `fmsave==0.22.0` from `requirements-fmsave.txt` with `actions/setup-python@v7` pip caching keyed on `requirements-fmsave.txt`, and `.github/workflows/cache-cleanup.yml` prunes stale `refs/pull/<number>/merge` Actions caches on PR close for same-repository pull requests.
 
-`npm run verify:gate` runs all 16 non-browser checks in order:
+`npm run verify:gate` runs all 17 non-browser checks in order:
 
 ```sh
 python -m py_compile public/*.py scripts/*.py   # 1. Python syntax check (with PYTHONPYCACHEPREFIX=/tmp/fm27-pycache)
@@ -41,17 +42,18 @@ npm run format:check                            # 4. Prettier on src, scripts, s
 npm run check:formatting                        # 6. UI and utils formatting contract check
 npm run check:peer-deps                         # 7. No --legacy-peer-deps contract check
 npm run check:fmsave:sync                       # 8. Offline fmsave / FM27 release sync check
-npm run test:coverage:quiet                     # 9. Unit tests and tiered coverage floors
-npm run build                                   # 10. Production frontend bundle (dist/)
-npm run build:server                            # 11. Production server bundle (dist-server/server.mjs)
-npm run verify:bundle                           # 12. Strict post-build dist/ integrity (REQUIRE_DIST_BUNDLE_CHECKS=1)
-npm run budget:check                            # 13. Bundle, first-load weight and memory budgets
-npm run verify:precache                         # 14. Service worker precache verification
-npm run licenses:check                          # 15. Production licence allow list (offline)
-npm run smoke:analyst-eval                      # 16. Offline AI Analyst eval smoke check
+npm run check:app-map                           # 9. Static app-map drift check
+npm run test:coverage:quiet                     # 10. Unit tests and tiered coverage floors
+npm run build                                   # 11. Production frontend bundle (dist/)
+npm run build:server                            # 12. Production server bundle (dist-server/server.mjs)
+npm run verify:bundle                           # 13. Strict post-build dist/ integrity (REQUIRE_DIST_BUNDLE_CHECKS=1)
+npm run budget:check                            # 14. Bundle, first-load weight and memory budgets
+npm run verify:precache                         # 15. Service worker precache verification
+npm run licenses:check                          # 16. Production licence allow list (offline)
+npm run smoke:analyst-eval                      # 17. Offline AI Analyst eval smoke check
 ```
 
-For full local PR CI parity (all 16 offline checks plus the 4 deterministic PR browser checks — `e2e:seeded`, `a11y:audit -- --seed=builtin`, `ui:audit -- --seed=builtin`, and `device:matrix` against `node dist-server/server.mjs`, ignoring any local `.fm` save — alongside wheel-dependent Python tests), run:
+For full local PR CI parity (all 17 offline checks plus the 4 deterministic PR browser checks — `e2e:seeded`, `a11y:audit -- --seed=builtin`, `ui:audit -- --seed=builtin`, and `device:matrix` against `node dist-server/server.mjs`, ignoring any local `.fm` save — alongside wheel-dependent Python tests), run:
 
 ```sh
 npm run verify:gate -- --browser=ci
@@ -172,14 +174,12 @@ Vercel project dashboard overrides take precedence over `vercel.json` (for
    Variables**, delete any `NPM_CONFIG_LEGACY_PEER_DEPS` variable (Production,
    Preview, and Development) so npm peer-dependency resolution is never
    weakened.
-3. **Set project-level `Ignored Build Step` (defense in depth):** In **Settings
-   -> Git -> Ignored Build Step**, keep the command set to
-   `[ "$VERCEL_GIT_COMMIT_REF" != "main" ]`. `vercel.json`'s `ignoreCommand`
-   overrides this setting on branches that include it, while the project-level
-   guard continues to block preview builds on any unpatched or diverged
-   non-`main` branch (such as `stitch/pr-assets`). Every long-lived non-`main`
-   branch should also retain `git.deploymentEnabled` (`"**": false`,
-   `"main": true`) in its own `vercel.json`.
+3. **Set project-level `Ignored Build Step` (aligned with `vercel.json`):** In
+   **Settings -> Git -> Ignored Build Step**, keep the command set to
+   `node scripts/vercel-ignore-build.mjs` (matching `ignoreCommand` in
+   `vercel.json` and audited by `npm run check:vercel:config`). Every
+   long-lived non-`main` branch should also retain `git.deploymentEnabled`
+   (`"**": false`, `"main": true`) in its own `vercel.json`.
 4. **Keep Node.js Version aligned with `.nvmrc`:** In **Settings -> General ->
    Node.js Version**, keep `26.x` selected to match `.nvmrc` (`26`).
 

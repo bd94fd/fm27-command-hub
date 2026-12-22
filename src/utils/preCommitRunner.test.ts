@@ -18,6 +18,7 @@ import {
   getOverlappingStagedFiles,
   getStagedFiles,
   getUnstagedFiles,
+  isAppMapCheckFile,
   isFmsaveSyncFile,
   isFormattingContractFile,
   isLicenseCheckFile,
@@ -283,6 +284,34 @@ test('R508: isLicenseCheckFile matches package-lock.json and scripts/check-licen
       false,
       `Expected ${file} to be skipped by license check`,
     );
+  }
+});
+
+test('R719: isAppMapCheckFile matches scripts/check-app-map.mjs and the 6 app-map source files only', () => {
+  const matched = [
+    'scripts/check-app-map.mjs',
+    'docs/app-map.json',
+    'src/utils/navigationUrl.ts',
+    'src/components/shell/AppOverlays.tsx',
+    'server.ts',
+    'server/routes/fm27Routes.ts',
+    'server/routes/fmDecodeRoutes.ts',
+  ];
+  for (const file of matched) {
+    assert.equal(isAppMapCheckFile(file), true, `Expected ${file} to match app-map check`);
+  }
+
+  const skipped = [
+    'docs/app-map.md',
+    'docs/navigation-ia.md',
+    'docs/release-process.md',
+    'src/utils/formatting.ts',
+    'src/components/AppHeader.tsx',
+    'server/routes.test.ts',
+    'scripts/run-pre-commit.mjs',
+  ];
+  for (const file of skipped) {
+    assert.equal(isAppMapCheckFile(file), false, `Expected ${file} to be skipped by app-map check`);
   }
 });
 
@@ -587,6 +616,169 @@ test('R568: temporary directory is always removed in finally even if a check thr
     assert.ok(observedTempDir !== null);
     assert.equal(existsSync(observedTempDir), false);
     assert.deepEqual(readdirSync(workspace.tempDirParent), []);
+  } finally {
+    workspace.cleanup();
+  }
+});
+
+function seedMinimalAppMapWorkspace(repoRoot: string): {
+  cleanAppMapJson: string;
+  driftedAppMapJson: string;
+} {
+  mkdirSync(path.join(repoRoot, 'scripts'), { recursive: true });
+  copyFileSync(
+    path.join(PROJECT_ROOT, 'scripts/check-app-map.mjs'),
+    path.join(repoRoot, 'scripts/check-app-map.mjs'),
+  );
+
+  writeRepoFile(
+    repoRoot,
+    'src/utils/navigationUrl.ts',
+    [
+      "export const NAV_TABS = ['hub'] as const;",
+      "export const HUB_PANELS = ['overview'] as const;",
+      'const PANELS_BY_TAB = {',
+      '  hub: HUB_PANELS,',
+      '};',
+      'export { PANELS_BY_TAB };',
+      '',
+    ].join('\n'),
+  );
+  writeRepoFile(
+    repoRoot,
+    'src/components/shell/AppOverlays.tsx',
+    "import { lazy } from 'react';\nconst DemoOverlay = lazy(() => Promise.resolve({ default: () => null }));\nexport { DemoOverlay };\n",
+  );
+  writeRepoFile(
+    repoRoot,
+    'server.ts',
+    "export function mount(app: { use: (p: string, r: unknown) => void }, createFm27Router: () => unknown, createFmDecodeRouter: () => unknown) {\n  app.use('/api', createFm27Router());\n  app.use('/api', createFmDecodeRouter());\n}\n",
+  );
+  writeRepoFile(
+    repoRoot,
+    'server/routes/fm27Routes.ts',
+    "export function bind(router: { get: (p: string) => void }) {\n  router.get('/health');\n}\n",
+  );
+  writeRepoFile(
+    repoRoot,
+    'server/routes/fmDecodeRoutes.ts',
+    'export function bind() {\n  return null;\n}\n',
+  );
+  writeRepoFile(
+    repoRoot,
+    'docs/app-map.md',
+    [
+      '# App Map',
+      '',
+      '| Surface | Count |',
+      '| --- | --- |',
+      '| Top-level tabs | **1** |',
+      '| Sub-panels (total) | **1** |',
+      '| URL-mapped sub-panels | **1** |',
+      '| Local-only sub-panels | **0** |',
+      '| Overlays (total) | **1** |',
+      '| Global overlays | **1** |',
+      '| Workspace-local overlays | **0** |',
+      '| Express API endpoints | **1** |',
+      '',
+    ].join('\n'),
+  );
+
+  const cleanAppMap = {
+    meta: {
+      counts: {
+        tabs: 1,
+        subPanels: 1,
+        urlMappedSubPanels: 1,
+        localOnlySubPanels: 0,
+        overlays: 1,
+        globalOverlays: 1,
+        workspaceLocalOverlays: 0,
+        apiEndpoints: 1,
+      },
+    },
+    tabs: [{ id: 'hub', urlPanels: [{ id: 'overview' }], localPanels: [] }],
+    overlays: {
+      global: [{ component: 'DemoOverlay' }],
+      workspaceLocal: [],
+    },
+    apiEndpoints: [{ method: 'GET', path: '/api/health' }],
+  };
+  const driftedAppMap = {
+    ...cleanAppMap,
+    apiEndpoints: [{ method: 'GET', path: '/api/stale-endpoint' }],
+  };
+
+  const cleanAppMapJson = `${JSON.stringify(cleanAppMap, null, 2)}\n`;
+  const driftedAppMapJson = `${JSON.stringify(driftedAppMap, null, 2)}\n`;
+  writeRepoFile(repoRoot, 'docs/app-map.json', cleanAppMapJson);
+
+  runGit(repoRoot, ['add', '.']);
+  runGit(repoRoot, ['commit', '-m', 'Seed minimal app-map workspace']);
+
+  return { cleanAppMapJson, driftedAppMapJson };
+}
+
+test('R719: check-app-map runs with staged-index temp-dir isolation (drifted staged fails; clean staged passes)', () => {
+  const workspace = createTempGitWorkspace();
+  try {
+    const { cleanAppMapJson, driftedAppMapJson } = seedMinimalAppMapWorkspace(workspace.repoRoot);
+
+    // 1. Drifted staged docs/app-map.json fails even when working tree is restored to clean.
+    writeRepoFile(workspace.repoRoot, 'docs/app-map.json', driftedAppMapJson);
+    runGit(workspace.repoRoot, ['add', 'docs/app-map.json']);
+    writeRepoFile(workspace.repoRoot, 'docs/app-map.json', cleanAppMapJson);
+
+    const statusBeforeFail = runGit(workspace.repoRoot, ['status', '--porcelain']);
+    const failResult = runPreCommit({
+      repoRoot: workspace.repoRoot,
+      toolsRoot: PROJECT_ROOT,
+      tempDirParent: workspace.tempDirParent,
+      stdio: 'pipe',
+      quiet: true,
+    });
+
+    assert.equal(failResult.ok, false);
+    assert.equal(failResult.usedTempDir, true);
+    assert.ok(failResult.tempDir !== null);
+    assert.equal(existsSync(failResult.tempDir), false);
+    assert.deepEqual(readdirSync(workspace.tempDirParent), []);
+    assert.ok(failResult.failedChecks.includes('check-app-map'));
+    assert.equal(
+      readFileSync(path.join(workspace.repoRoot, 'docs/app-map.json'), 'utf8'),
+      cleanAppMapJson,
+    );
+    assert.equal(runGit(workspace.repoRoot, ['status', '--porcelain']), statusBeforeFail);
+
+    // 2. Clean staged docs/app-map.json passes even when working tree is drifted.
+    writeRepoFile(workspace.repoRoot, 'docs/app-map.json', cleanAppMapJson);
+    // Stage a harmless formatting/whitespace change on docs/app-map.json so it stays staged.
+    const cleanStagedJson = `${cleanAppMapJson}\n`;
+    writeRepoFile(workspace.repoRoot, 'docs/app-map.json', cleanStagedJson);
+    runGit(workspace.repoRoot, ['add', 'docs/app-map.json']);
+    writeRepoFile(workspace.repoRoot, 'docs/app-map.json', driftedAppMapJson);
+
+    const statusBeforePass = runGit(workspace.repoRoot, ['status', '--porcelain']);
+    const passResult = runPreCommit({
+      repoRoot: workspace.repoRoot,
+      toolsRoot: PROJECT_ROOT,
+      tempDirParent: workspace.tempDirParent,
+      stdio: 'pipe',
+      quiet: true,
+    });
+
+    assert.equal(passResult.ok, true);
+    assert.equal(passResult.usedTempDir, true);
+    assert.ok(passResult.tempDir !== null);
+    assert.equal(existsSync(passResult.tempDir), false);
+    assert.deepEqual(readdirSync(workspace.tempDirParent), []);
+    assert.deepEqual(passResult.failedChecks, []);
+    assert.ok(passResult.checksRun.includes('check-app-map'));
+    assert.equal(
+      readFileSync(path.join(workspace.repoRoot, 'docs/app-map.json'), 'utf8'),
+      driftedAppMapJson,
+    );
+    assert.equal(runGit(workspace.repoRoot, ['status', '--porcelain']), statusBeforePass);
   } finally {
     workspace.cleanup();
   }

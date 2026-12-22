@@ -11,18 +11,19 @@
  * Checks:
  *   1. `installCommand` is unset (null / empty) so `vercel.json` ("npm ci") applies
  *   2. `NPM_CONFIG_LEGACY_PEER_DEPS` is absent from project environment variables
- *   3. `commandForIgnoringBuildStep` is configured to `[ "$VERCEL_GIT_COMMIT_REF" != "main" ]`
+ *   3. `commandForIgnoringBuildStep` matches `ignoreCommand` in `vercel.json` (e.g. `node scripts/vercel-ignore-build.mjs`)
  *   4. `nodeVersion` matches the Node major version pinned in `.nvmrc` (e.g. `26.x`)
  *
  * Security guardrail: never prints `VERCEL_TOKEN` or any environment variable values.
  */
 
 import { readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+const DEFAULT_REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
 export const DEFAULT_VERCEL_PROJECT_ID = 'prj_6VPjJ6YrN8CGiyNsD3kFnmnE9EmZ';
-export const EXPECTED_IGNORED_BUILD_STEP = '[ "$VERCEL_GIT_COMMIT_REF" != "main" ]';
 export const FORBIDDEN_ENV_KEY = 'NPM_CONFIG_LEGACY_PEER_DEPS';
 
 const VERCEL_API_BASE = 'https://api.vercel.com/v9/projects';
@@ -40,6 +41,46 @@ export function readExpectedNodeMajor(repoRoot = process.cwd()) {
   }
   return match[1];
 }
+
+/**
+ * Reads the expected Vercel Ignored Build Step command from `vercel.json` (`ignoreCommand`).
+ *
+ * @param {string} [repoRoot]
+ */
+export function readExpectedIgnoredBuildStep(repoRoot = process.cwd()) {
+  const vercelJsonPath = join(repoRoot, 'vercel.json');
+  let raw;
+  try {
+    raw = readFileSync(vercelJsonPath, 'utf8');
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    throw new Error(`Unable to read vercel.json at ${vercelJsonPath}: ${detail}`);
+  }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    throw new Error(`Unable to parse vercel.json at ${vercelJsonPath}: ${detail}`);
+  }
+
+  if (
+    !parsed ||
+    typeof parsed !== 'object' ||
+    Array.isArray(parsed) ||
+    typeof parsed.ignoreCommand !== 'string' ||
+    parsed.ignoreCommand.trim().length === 0
+  ) {
+    throw new Error(
+      `vercel.json at ${vercelJsonPath} must define a non-empty string "ignoreCommand".`,
+    );
+  }
+
+  return parsed.ignoreCommand.trim();
+}
+
+export const EXPECTED_IGNORED_BUILD_STEP = readExpectedIgnoredBuildStep(DEFAULT_REPO_ROOT);
 
 /**
  * Evaluates a Vercel project REST API response against repository guardrails.
@@ -97,7 +138,7 @@ export function evaluateVercelLiveConfig(
     );
   }
 
-  // 3. commandForIgnoringBuildStep must be configured to the expected branch guard
+  // 3. commandForIgnoringBuildStep must match ignoreCommand from vercel.json
   const rawIgnoredBuildStep =
     typeof record.commandForIgnoringBuildStep === 'string'
       ? record.commandForIgnoringBuildStep.trim()
@@ -158,6 +199,7 @@ export async function runVercelLiveConfigCheck({
   }
 
   const expectedNodeMajor = readExpectedNodeMajor(repoRoot);
+  const expectedIgnoredBuildStep = readExpectedIgnoredBuildStep(repoRoot);
   const query = teamId ? `?teamId=${encodeURIComponent(teamId)}` : '';
   const url = `${VERCEL_API_BASE}/${encodeURIComponent(projectId)}${query}`;
 
@@ -225,7 +267,10 @@ export async function runVercelLiveConfigCheck({
     };
   }
 
-  const evaluation = evaluateVercelLiveConfig(project, { expectedNodeMajor });
+  const evaluation = evaluateVercelLiveConfig(project, {
+    expectedNodeMajor,
+    expectedIgnoredBuildStep,
+  });
   if (!evaluation.ok) {
     return {
       status: 'drift',
