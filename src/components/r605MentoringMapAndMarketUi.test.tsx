@@ -975,4 +975,77 @@ describe('R605: Influence vs Personality Map & Sign a Mentor UI', () => {
     fireEvent.click(screen.getByLabelText('Expand influence map and mentor market explorer'));
     assert.ok(screen.getByText('Influence vs Personality Map'));
   });
+
+  test('R695: remounts MentoringMarketFinder on snapshotResetNonce so fee and wage ceilings re-sync to the new club finances', () => {
+    const squad = makeTestSquad();
+    const expensiveMentor = makeTarget({
+      uid: 9201,
+      name: 'Wealthy Club Mentor',
+      transferValue: 1_500_000,
+      demandedWageEur: 25_000,
+    });
+    const budgetMentor = makeTarget({
+      uid: 9202,
+      name: 'Budget Club Mentor',
+      transferValue: 80_000,
+      demandedWageEur: 1_500,
+    });
+
+    const wealthyFinances: ClubFinancialInput = {
+      transferBudgetRemaining: 2_500_000,
+      wageBudgetWeekly: 120_000,
+      wagePayrollWeekly: 80_000,
+    };
+    const lowerBudgetFinances: ClubFinancialInput = {
+      transferBudgetRemaining: 150_000,
+      wageBudgetWeekly: 12_000,
+      wagePayrollWeekly: 9_000,
+    };
+
+    const { rerender } = render(
+      <CurrencyProvider currencySymbol="£">
+        <WorkspaceSessionProvider
+          clubKey="club:wealthy-fc"
+          isDemoMode={false}
+          sessionResetNonce={0}
+        >
+          <MentoringOptimizerCard
+            players={squad}
+            recruitmentTargets={[expensiveMentor, budgetMentor]}
+            finances={wealthyFinances}
+            trackedTargets={[]}
+            snapshotResetNonce={0}
+          />
+        </WorkspaceSessionProvider>
+      </CurrencyProvider>,
+    );
+
+    const feeInput = screen.getByLabelText(/Max Fee/i) as HTMLInputElement;
+    const wageInput = screen.getByLabelText(/Max Wage/i) as HTMLInputElement;
+    assert.equal(feeInput.value, '2500000');
+    assert.equal(wageInput.value, '40000');
+    assert.ok(screen.getByText('Wealthy Club Mentor'));
+
+    // Switch to lower-budget club with incremented snapshotResetNonce
+    rerender(
+      <CurrencyProvider currencySymbol="£">
+        <WorkspaceSessionProvider clubKey="club:budget-fc" isDemoMode={false} sessionResetNonce={1}>
+          <MentoringOptimizerCard
+            players={squad}
+            recruitmentTargets={[expensiveMentor, budgetMentor]}
+            finances={lowerBudgetFinances}
+            trackedTargets={[]}
+            snapshotResetNonce={1}
+          />
+        </WorkspaceSessionProvider>
+      </CurrencyProvider>,
+    );
+
+    const updatedFeeInput = screen.getByLabelText(/Max Fee/i) as HTMLInputElement;
+    const updatedWageInput = screen.getByLabelText(/Max Wage/i) as HTMLInputElement;
+    assert.equal(updatedFeeInput.value, '150000');
+    assert.equal(updatedWageInput.value, '3000');
+    assert.equal(screen.queryByText('Wealthy Club Mentor'), null);
+    assert.ok(screen.getByText('Budget Club Mentor'));
+  });
 });

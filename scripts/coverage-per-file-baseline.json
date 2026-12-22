@@ -7,10 +7,6 @@
     "src/components/BulkSelectionBar.tsx": {
       "functions": 46
     },
-    "src/components/FinanceScenarioPanel.tsx": {
-      "branches": 46,
-      "functions": 50
-    },
     "src/components/MatchdayCompanionView.tsx": {
       "branches": 61
     },
@@ -89,7 +85,6 @@
       "functions": 35
     },
     "src/components/squad/SquadListView.tsx": {
-      "branches": 63,
       "functions": 50
     },
     "src/components/staff/StaffActionPlanPanel.tsx": {

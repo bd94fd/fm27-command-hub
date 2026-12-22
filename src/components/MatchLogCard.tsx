@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useId, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   Sparkles,
@@ -14,7 +14,9 @@ import {
   Trash2,
 } from 'lucide-react';
 import { DisclosureButton } from './DisclosureButton';
-import { PrimaryButton } from './ui/PrimaryButton';
+import { ActionButton, PrimaryButton } from './ui/PrimaryButton';
+import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
+import { useInlineConfirm } from '../hooks/useInlineConfirm';
 import type { MatchLogEntry } from '../types/fm27';
 import type { PostMatchDebriefData } from './MatchLogArchive';
 import { InlineAiErrorBanner } from './InlineAiErrorBanner';
@@ -75,6 +77,22 @@ function createDraftFromMatch(m: MatchLogEntry): MatchEditDraft {
   };
 }
 
+function isMatchDraftDirty(draft: MatchEditDraft, initial: MatchEditDraft): boolean {
+  return (
+    draft.opponent !== initial.opponent ||
+    draft.venue !== initial.venue ||
+    draft.result !== initial.result ||
+    draft.score !== initial.score ||
+    draft.formation !== initial.formation ||
+    draft.xGFor !== initial.xGFor ||
+    draft.xGAgainst !== initial.xGAgainst ||
+    draft.possession !== initial.possession ||
+    draft.passCompletion !== initial.passCompletion ||
+    draft.shotsFor !== initial.shotsFor ||
+    draft.shotsAgainst !== initial.shotsAgainst
+  );
+}
+
 function parseOptionalNumber(raw: string): number | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
@@ -106,8 +124,22 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
   const debriefPanelId = useId();
   const editPanelId = useId();
   const formationListId = useId();
+  const { isDemoMode, sessionResetNonce } = useWorkspaceSession();
   const [isEditing, setIsEditing] = useState(false);
   const [draft, setDraft] = useState<MatchEditDraft>(() => createDraftFromMatch(m));
+  const initialDraft = useMemo(() => createDraftFromMatch(m), [m]);
+  const isDraftDirty = useMemo(() => isMatchDraftDirty(draft, initialDraft), [draft, initialDraft]);
+  const discardConfirm = useInlineConfirm<boolean>({
+    armedMessage:
+      'You have unsaved match edits. Activate Discard Changes to close without saving, or press Escape or Keep Editing.',
+    cancelledMessage: 'Discard cancelled. Keeping your match edits.',
+    confirmedMessage: 'Unsaved match edits discarded.',
+    focusConfirmOnArm: true,
+    restoreFocusOnCancel: true,
+    escapeEnabled: true,
+  });
+  const cancelDiscardConfirm = discardConfirm.cancel;
+  const lastSessionKeyRef = useRef<string>(`${isDemoMode}::${sessionResetNonce}`);
 
   useEffect(() => {
     if (!isEditing) {
@@ -115,14 +147,55 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
     }
   }, [m, isEditing]);
 
+  useEffect(() => {
+    if ((!isEditing || !isDraftDirty) && discardConfirm.armed) {
+      cancelDiscardConfirm({ restoreFocus: false, silent: true });
+    }
+  }, [isEditing, isDraftDirty, discardConfirm.armed, cancelDiscardConfirm]);
+
+  useEffect(() => {
+    const nextSessionKey = `${isDemoMode}::${sessionResetNonce}`;
+    if (lastSessionKeyRef.current !== nextSessionKey) {
+      lastSessionKeyRef.current = nextSessionKey;
+      cancelDiscardConfirm({ restoreFocus: false, silent: true });
+      setIsEditing(false);
+      setDraft(createDraftFromMatch(m));
+    }
+  }, [isDemoMode, sessionResetNonce, m, cancelDiscardConfirm]);
+
   const handleOpenEdit = () => {
+    if (isEditing) {
+      if (isDraftDirty) {
+        discardConfirm.arm(true);
+        return;
+      }
+      discardConfirm.cancel({ restoreFocus: false, silent: true });
+      setDraft(createDraftFromMatch(m));
+      setIsEditing(false);
+      return;
+    }
     setDraft(createDraftFromMatch(m));
-    setIsEditing((prev) => !prev);
+    setIsEditing(true);
   };
 
   const handleCancelEdit = () => {
+    if (isEditing && isDraftDirty) {
+      discardConfirm.arm(true);
+      return;
+    }
+    discardConfirm.cancel({ restoreFocus: false, silent: true });
     setDraft(createDraftFromMatch(m));
     setIsEditing(false);
+  };
+
+  const handleConfirmDiscard = () => {
+    discardConfirm.complete('Unsaved match edits discarded.');
+    setDraft(createDraftFromMatch(m));
+    setIsEditing(false);
+  };
+
+  const handleKeepEditing = () => {
+    discardConfirm.cancel({ restoreFocus: true });
   };
 
   const handleSaveEdit = (event: React.SubmitEvent<HTMLFormElement>) => {
@@ -149,6 +222,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
     } else {
       delete nextMatch.formation;
     }
+    discardConfirm.cancel({ restoreFocus: false, silent: true });
     onUpdateMatch(nextMatch);
     setIsEditing(false);
   };
@@ -181,6 +255,9 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
       title={compactMatchStats || undefined}
       className={`rounded-xl border ${resultHairlineBorder} surface-elevated p-3 sm:p-4 space-y-2`}
     >
+      <div {...discardConfirm.statusRegionProps} className="sr-only">
+        {discardConfirm.statusMessage}
+      </div>
       {/* Top Row: Clean unboxed metadata + crisp scoreline badge */}
       <div className="flex items-start justify-between gap-2">
         <div className="space-y-1 min-w-0">
@@ -640,8 +717,35 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
             </label>
           </div>
 
-          <div className="flex items-center justify-end gap-2 pt-1">
+          {discardConfirm.armed && (
+            <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 flex flex-wrap items-center justify-between gap-2 min-w-0 max-w-full">
+              <p className="text-xs font-medium text-amber-800 dark:text-amber-200 min-w-0">
+                You have unsaved match edits. Discard them?
+              </p>
+              <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full desktop-shell:shrink-0">
+                <ActionButton
+                  ref={discardConfirm.confirmRef}
+                  variant="danger"
+                  size="sm"
+                  onClick={handleConfirmDiscard}
+                  className="border border-rose-400"
+                >
+                  Discard Changes
+                </ActionButton>
+                <button
+                  type="button"
+                  onClick={handleKeepEditing}
+                  className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-800 transition cursor-pointer"
+                >
+                  Keep Editing
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-end gap-2 pt-1 min-w-0 max-w-full">
             <button
+              ref={discardConfirm.triggerRef}
               type="button"
               onClick={handleCancelEdit}
               className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-800 transition cursor-pointer"

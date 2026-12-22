@@ -18,6 +18,7 @@ import type { MatchLogEntry } from '../types/fm27';
 import type { PostMatchDebriefData } from './MatchLogArchive';
 import { MatchLogCard } from './MatchLogCard';
 import { MISSING_VALUE } from '../utils/formatting';
+import { WorkspaceSessionProvider } from '../context/WorkspaceSessionContext';
 
 function makeDebrief(overrides: Partial<PostMatchDebriefData> = {}): PostMatchDebriefData {
   return {
@@ -44,7 +45,7 @@ describe('MatchLogCard interactive handlers', () => {
     harness.cleanup();
   });
 
-  test('opens inline editor, cancels edits, and resets draft values', async () => {
+  test('opens inline editor, guards dirty cancel with Discard Changes, and resets draft values', async () => {
     const match = makeComponentMatch({
       opponent: 'RWDM',
       score: '2-1',
@@ -72,10 +73,18 @@ describe('MatchLogCard interactive handlers', () => {
     assert.ok(editButtons.length > 0);
     assert.equal(editButtons[0].getAttribute('aria-expanded'), 'false');
 
+    // Clean cancel closes immediately in one click
+    fireEvent.click(editButtons[0]);
+    const cleanForm = harness.document.querySelector('form[data-purpose="inline-edit-panel"]');
+    assert.ok(cleanForm, 'Expected inline edit form to open');
+    assert.equal(editButtons[0].getAttribute('aria-expanded'), 'true');
+    fireEvent.click(within(cleanForm as HTMLElement).getByRole('button', { name: 'Cancel' }));
+    assert.equal(harness.document.querySelector('form[data-purpose="inline-edit-panel"]'), null);
+
+    // Reopen, dirty the draft, then verify Cancel arms inline confirmation
     fireEvent.click(editButtons[0]);
     const form = harness.document.querySelector('form[data-purpose="inline-edit-panel"]');
-    assert.ok(form, 'Expected inline edit form to open');
-    assert.equal(editButtons[0].getAttribute('aria-expanded'), 'true');
+    assert.ok(form, 'Expected inline edit form to reopen');
 
     const opponentInput = within(form as HTMLElement).getByLabelText(
       'Opponent',
@@ -85,6 +94,15 @@ describe('MatchLogCard interactive handlers', () => {
 
     const cancelBtn = within(form as HTMLElement).getByRole('button', { name: 'Cancel' });
     fireEvent.click(cancelBtn);
+    assert.ok(
+      harness.document.querySelector('form[data-purpose="inline-edit-panel"]'),
+      'Dirty form must stay open until discard is confirmed',
+    );
+    assert.ok(within(form as HTMLElement).getByRole('button', { name: 'Discard Changes' }));
+    assert.ok(within(form as HTMLElement).getByRole('button', { name: 'Keep Editing' }));
+
+    // Confirm discard closes form and drops edits
+    fireEvent.click(within(form as HTMLElement).getByRole('button', { name: 'Discard Changes' }));
     assert.equal(harness.document.querySelector('form[data-purpose="inline-edit-panel"]'), null);
     assert.equal(updates.length, 0);
 
@@ -96,6 +114,85 @@ describe('MatchLogCard interactive handlers', () => {
       'Opponent',
     ) as HTMLInputElement;
     assert.equal(reopenedOpponent.value, 'RWDM');
+    await harness.flushMicrotasks(5);
+  });
+
+  test('R695: guards Close Edit, supports Keep Editing and Escape, disarms on revert-to-clean, and resets on session reset', async () => {
+    const match = makeComponentMatch({
+      opponent: 'RWDM',
+      score: '2-1',
+      formation: '4-3-3 DM Wide',
+    });
+
+    const { rerender } = render(
+      <WorkspaceSessionProvider clubKey="club:kvv-zelzate" isDemoMode={false} sessionResetNonce={0}>
+        <MatchLogCard
+          match={match}
+          seasonLabel="2026/27"
+          compBucket="league"
+          isDebriefOpen={false}
+          onToggleDebrief={() => {}}
+          debrief={null}
+          hasAiDebrief={false}
+          isLoadingAi={false}
+          onRequestAiDebrief={() => {}}
+          onUpdateMatch={() => {}}
+        />
+      </WorkspaceSessionProvider>,
+    );
+
+    const editBtn = screen.getAllByRole('button', { name: /^Edit$/i })[0];
+    fireEvent.click(editBtn);
+    const form = harness.document.querySelector(
+      'form[data-purpose="inline-edit-panel"]',
+    ) as HTMLElement;
+    assert.ok(form);
+
+    // Mutate score and click Close Edit -> arms inline confirm
+    fireEvent.change(within(form).getByLabelText('Score'), { target: { value: '3-0' } });
+    fireEvent.click(screen.getByRole('button', { name: /Close Edit/i }));
+    assert.ok(within(form).getByRole('button', { name: 'Discard Changes' }));
+
+    // Keep Editing disarms without losing edits
+    fireEvent.click(within(form).getByRole('button', { name: 'Keep Editing' }));
+    assert.equal(within(form).queryByRole('button', { name: 'Discard Changes' }), null);
+    assert.equal((within(form).getByLabelText('Score') as HTMLInputElement).value, '3-0');
+
+    // Escape disarms without losing edits
+    fireEvent.click(within(form).getByRole('button', { name: 'Cancel' }));
+    assert.ok(within(form).getByRole('button', { name: 'Discard Changes' }));
+    fireEvent.keyDown(harness.window, { key: 'Escape' });
+    assert.equal(within(form).queryByRole('button', { name: 'Discard Changes' }), null);
+    assert.equal((within(form).getByLabelText('Score') as HTMLInputElement).value, '3-0');
+
+    // Reverting back to clean disarms silently
+    fireEvent.click(within(form).getByRole('button', { name: 'Cancel' }));
+    assert.ok(within(form).getByRole('button', { name: 'Discard Changes' }));
+    fireEvent.change(within(form).getByLabelText('Score'), { target: { value: '2-1' } });
+    assert.equal(within(form).queryByRole('button', { name: 'Discard Changes' }), null);
+
+    // Dirty again, arm confirm, then trigger sessionResetNonce -> closes and disarms silently
+    fireEvent.change(within(form).getByLabelText('Shots For'), { target: { value: '20 (9)' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Cancel' }));
+    assert.ok(within(form).getByRole('button', { name: 'Discard Changes' }));
+
+    rerender(
+      <WorkspaceSessionProvider clubKey="club:kvv-zelzate" isDemoMode={false} sessionResetNonce={1}>
+        <MatchLogCard
+          match={match}
+          seasonLabel="2026/27"
+          compBucket="league"
+          isDebriefOpen={false}
+          onToggleDebrief={() => {}}
+          debrief={null}
+          hasAiDebrief={false}
+          isLoadingAi={false}
+          onRequestAiDebrief={() => {}}
+          onUpdateMatch={() => {}}
+        />
+      </WorkspaceSessionProvider>,
+    );
+    assert.equal(harness.document.querySelector('form[data-purpose="inline-edit-panel"]'), null);
     await harness.flushMicrotasks(5);
   });
 

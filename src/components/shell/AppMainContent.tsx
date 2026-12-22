@@ -935,6 +935,7 @@ function AppMainContentInner(props: AppMainContentProps) {
           <AppErrorBoundary scopeLabel="Squad Analytics" headingLevel={1}>
             <Suspense fallback={<TabWorkspaceSkeleton variant="squad" label="Squad Analytics" />}>
               <SquadAnalyticsTable
+                key={snapshotResetNonce}
                 onRequestImport={handleRequestImport}
                 onRequestFullSync={handleRequestFullSync}
                 onTrySampleClub={sampleClubAction}
@@ -1060,6 +1061,7 @@ function AppMainContentInner(props: AppMainContentProps) {
             <MobileSectionBanner title="Backroom Staff" headingLevel={2} onBack={onOpenHome} />
             <Suspense fallback={<TabWorkspaceSkeleton variant="staff" label="Staff Directory" />}>
               <StaffDirectory
+                key={snapshotResetNonce}
                 onRequestImport={handleRequestImport}
                 onRequestFullSync={handleRequestFullSync}
                 onTrySampleClub={sampleClubAction}
@@ -1092,6 +1094,7 @@ function AppMainContentInner(props: AppMainContentProps) {
               fallback={<TabWorkspaceSkeleton variant="matches" label="Match Log Archive" />}
             >
               <MatchLogArchive
+                key={snapshotResetNonce}
                 onRequestImport={handleRequestImport}
                 onTrySampleClub={sampleClubAction}
                 isLoadingSampleClub={isLoadingSampleClub}
