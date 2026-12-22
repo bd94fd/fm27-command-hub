@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import datetime
 import importlib.util
+import os
 from pathlib import Path
 import sys
 from types import SimpleNamespace
 import unittest
+from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PUBLIC_DIR = REPO_ROOT / "public"
@@ -1375,9 +1377,7 @@ class TestJobMarketAndStaffMarket(unittest.TestCase):
         """Runtime regression against real fmsave._merge_membership (Roadmap: R682):
         passing {} as listed_pairs must succeed with zero AttributeError fallbacks."""
         import contextlib
-        import os
         import struct
-        from unittest import mock
 
         try:
             import fmsave.readers.contracts as real_contracts
@@ -1473,6 +1473,26 @@ class TestJobMarketAndStaffMarket(unittest.TestCase):
         self.assertEqual(result, [decoded_sentinel])
         rows_arg = mock_decode_rows.call_args[0][1]
         self.assertIn((900, 50), rows_arg)
+
+    def test_decode_staff_market_from_shared_index_missing_wheel_skip_and_strict_fail(self) -> None:
+        """Missing fmsave wheel must skip cleanly locally and fail loudly when FM27_REQUIRE_FMSAVE is set."""
+        missing_modules = {
+            "fmsave": None,
+            "fmsave.readers": None,
+            "fmsave.readers.contracts": None,
+            "fmsave.readers.staff": None,
+        }
+        with mock.patch.dict(sys.modules, missing_modules):
+            with mock.patch.dict(os.environ, {"FM27_REQUIRE_FMSAVE": ""}, clear=False):
+                with self.assertRaises(unittest.SkipTest) as skip_ctx:
+                    self.test_decode_staff_market_from_shared_index_real_fmsave_merge_membership()
+                self.assertIn("not installed", str(skip_ctx.exception))
+
+            for strict_val in ("1", "true", "yes"):
+                with mock.patch.dict(os.environ, {"FM27_REQUIRE_FMSAVE": strict_val}, clear=False):
+                    with self.assertRaises(AssertionError) as fail_ctx:
+                        self.test_decode_staff_market_from_shared_index_real_fmsave_merge_membership()
+                    self.assertIn("FM27_REQUIRE_FMSAVE=1 is set", str(fail_ctx.exception))
 
     def test_staff_market_empty_and_non_empty_shared_offsets_with_free_agents_and_fallback(self) -> None:
         """Roadmap R682: empty staff_market_contract_offsets must return None from

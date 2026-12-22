@@ -34,38 +34,46 @@ TARGET_FILES: tuple[str, ...] = (
 # Floors leave ~2-3 percentage points of headroom below measured numbers
 # so minor cross-version `sys.settrace` + `co_lines()` differences do not flake.
 BASE_FLOORS: dict[str, float] = {
-    "combined": 85.0,
-    "public/fm-save-mapper.py": 83.5,
+    "combined": 87.0,
+    "public/fm-save-mapper.py": 87.5,
     "public/fm_layout_patcher.py": 88.5,
     "public/fm_fmsave_adapter.py": 88.0,
 }
 
 STRICT_FMSAVE_FLOORS: dict[str, float] = {
-    "combined": 85.5,
-    "public/fm-save-mapper.py": 84.0,
+    "combined": 87.5,
+    "public/fm-save-mapper.py": 88.0,
     "public/fm_layout_patcher.py": 89.5,
     "public/fm_fmsave_adapter.py": 88.5,
 }
 
 # Per-function executable line coverage floors (%) for high-risk save extractors
-# and decoding helpers (Roadmap: R584). Enforced in both local and strict CI runs
-# unless `--no-fail-under` is passed.
+# and decoding helpers (Roadmap: R584, R722). Enforced in both local and strict CI
+# runs unless `--no-fail-under` is passed.
 CRITICAL_FUNCTION_FLOORS: dict[str, dict[str, float]] = {
     "public/fm_fmsave_adapter.py": {
-        "iter_division_players_fast": 75.0,
-        "extract_club_finances_fast": 75.0,
-        "prefetch_fixture_gamedb_indexes": 75.0,
-        "read_season_stats_records_for_keys": 75.0,
-        "extract_club_season_stats_fast": 75.0,
-        "read_section_prefix": 75.0,
-        "read_history_index_for_selectors": 75.0,
-        "extract_club_season_history_fast": 75.0,
+        "iter_division_players_fast": 90.0,
+        "extract_club_finances_fast": 90.0,
+        "prefetch_fixture_gamedb_indexes": 90.0,
+        "read_season_stats_records_for_keys": 90.0,
+        "extract_club_season_stats_fast": 90.0,
+        "read_section_prefix": 90.0,
+        "read_history_index_for_selectors": 90.0,
+        "extract_club_season_history_fast": 90.0,
+        "read_squad_cache_metadata": 95.0,
     },
     "public/fm-save-mapper.py": {
-        "step_3_2_staff": 75.0,
-        "_resolve_staff_role_label": 75.0,
-        "_extract_club_scoped_capped": 75.0,
-        "_decode_tactic_slot_position": 75.0,
+        "step_3_2_staff": 90.0,
+        "_resolve_staff_role_label": 90.0,
+        "_extract_club_scoped_capped": 90.0,
+        "_decode_tactic_slot_position": 90.0,
+        "step_players": 93.0,
+        "_safe_call": 97.0,
+        "_extract_contract_details": 97.0,
+        "_extract_typed_team_training": 97.0,
+        "_extract_squad_planner": 96.0,
+        "_extract_next_opponent_scout": 96.5,
+        "_build_current_payload": 96.5,
     },
 }
 

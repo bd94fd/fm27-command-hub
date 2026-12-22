@@ -6,8 +6,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { performance } from 'node:perf_hooks';
 import { describe, test } from 'node:test';
+import { measureWithGuardrail } from '../testUtils/timingGuardrail';
 import type {
   CompetitionRegistrationRules,
   DivisionFixture,
@@ -294,18 +294,20 @@ describe('R603 Poisson Goal Model, Monte Carlo Projections & Season Trajectory',
     assert.equal(cupOdds, null);
   });
 
-  test('simulateLeagueProjections is deterministic across repeated 4,000-run executions and meets <150ms budget', () => {
+  test('simulateLeagueProjections is deterministic across repeated 4,000-run executions within CI-safe guardrail', () => {
     const { standing } = make20ClubLeague();
-    const t0 = performance.now();
-    const run1 = simulateLeagueProjections({
-      leagueStanding: standing,
-      clubName: 'Arsenal',
-      clubUid: 1002,
-      nextOpponentName: 'Aston Villa',
-      saveDate: '2027-01-20',
-      iterations: 4000,
+    const { result: run1 } = measureWithGuardrail({
+      label: '4,000-run league projection simulation',
+      run: () =>
+        simulateLeagueProjections({
+          leagueStanding: standing,
+          clubName: 'Arsenal',
+          clubUid: 1002,
+          nextOpponentName: 'Aston Villa',
+          saveDate: '2027-01-20',
+          iterations: 4000,
+        }),
     });
-    const elapsedMs = performance.now() - t0;
 
     const run2 = simulateLeagueProjections({
       leagueStanding: standing,
@@ -320,14 +322,6 @@ describe('R603 Poisson Goal Model, Monte Carlo Projections & Season Trajectory',
     assert.equal(run1.iterations, 4000);
     assert.equal(run1.rows.length, 20);
     assert.deepEqual(run1.rows, run2.rows, 'Seeded Monte Carlo results must be deterministic');
-    const isCoverageRun =
-      Boolean(process.env.NODE_V8_COVERAGE) ||
-      process.execArgv.some((arg) => arg.includes('coverage'));
-    const budgetMs = isCoverageRun ? 500 : 150;
-    assert.ok(
-      elapsedMs < budgetMs,
-      `Expected 4,000-run simulation under ${budgetMs}ms, took ${elapsedMs.toFixed(1)}ms`,
-    );
 
     // Managed club & next opponent flags
     assert.equal(run1.rows.filter((r) => r.isManagedClub).length, 1);

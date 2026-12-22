@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import React, { Profiler, useCallback, useRef, useState } from 'react';
+import { measureWithGuardrail } from '../testUtils/timingGuardrail';
 import {
   act,
   createComponentTestHarness,
@@ -379,23 +380,22 @@ describe('R544: Analyst composer isolation, timer isolation, and memoized chat t
 
     const phrase = 'Press high vs 4-2-3-1';
     let current = '';
-    const startMs = performance.now();
-    for (const ch of phrase) {
-      current += ch;
-      act(() => {
-        fireEvent.change(textarea, { target: { value: current } });
-      });
-    }
-    const elapsedMs = performance.now() - startMs;
+    measureWithGuardrail({
+      label: '20 sequential AnalystComposer keystrokes',
+      run: () => {
+        for (const ch of phrase) {
+          current += ch;
+          act(() => {
+            fireEvent.change(textarea, { target: { value: current } });
+          });
+        }
+      },
+    });
 
     assert.equal(textarea.value, phrase);
     assert.equal(parentRenders, 1, 'keystrokes must not re-render parent workspace');
     assert.equal(feedRenders, 1, 'keystrokes must not re-render 40-turn AnalystChatFeed');
     assert.equal(briefingRenders, 1, 'keystrokes must not re-render NextMatchBriefingCard');
-    assert.ok(
-      elapsedMs < 500,
-      `20 sequential keystrokes should stay fast (took ${elapsedMs.toFixed(1)}ms)`,
-    );
 
     // Submit form and verify submitted text matches current composer value
     const form = textarea.closest('form');

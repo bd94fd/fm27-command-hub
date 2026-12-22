@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { measureAsyncWithGuardrail } from '../src/testUtils/timingGuardrail.ts';
 import { loadServerConfig } from './config.ts';
 import {
   configurePostHogLogsForTests,
@@ -1604,22 +1605,20 @@ describe('server/geminiService', () => {
     });
 
     const controller = new AbortController();
-    const startMs = Date.now();
     const abortTimer = setTimeout(() => controller.abort(), 30);
     try {
-      await assert.rejects(
-        () =>
-          service.generateContent(
-            { contents: 'Match debrief prompt' },
-            { reasoningMode: 'deep_high', abortSignal: controller.signal },
+      await measureAsyncWithGuardrail({
+        label: 'abort during retry backoff',
+        run: () =>
+          assert.rejects(
+            () =>
+              service.generateContent(
+                { contents: 'Match debrief prompt' },
+                { reasoningMode: 'deep_high', abortSignal: controller.signal },
+              ),
+            AnalystAbortedError,
           ),
-        AnalystAbortedError,
-      );
-      const elapsedMs = Date.now() - startMs;
-      assert.ok(
-        elapsedMs < 150,
-        `Expected abort during backoff to settle rapidly (<150ms), took ${elapsedMs}ms`,
-      );
+      });
       assert.deepEqual(
         calledModels,
         [DEEP_MODEL_ID],
