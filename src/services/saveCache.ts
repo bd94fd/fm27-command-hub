@@ -478,7 +478,6 @@ let snapshotHistoryCache: SaveHistoryPoint[] | null = null;
 let snapshotHistoryCacheFactory: IDBFactory | null = null;
 let snapshotHistoryInFlight: Promise<SaveHistoryPoint[]> | null = null;
 let snapshotHistoryGeneration = 0;
-let snapshotHistoryCrossTabUnsub: (() => void) | null = null;
 
 /**
  * Invalidates the in-memory `snapshot_history` read cache and any in-flight
@@ -494,13 +493,9 @@ onSnapshotHistoryStoreMutated(invalidateSaveHistoryPointsCache);
 
 function ensureSnapshotHistoryCrossTabInvalidation(): void {
   if (typeof window === 'undefined') return;
-  if (snapshotHistoryCrossTabUnsub) {
-    snapshotHistoryCrossTabUnsub();
-  }
-  snapshotHistoryCrossTabUnsub = subscribeCrossTabStore(
-    'snapshotHistory',
-    invalidateSaveHistoryPointsCache,
-  );
+  subscribeCrossTabStore('snapshotHistory', invalidateSaveHistoryPointsCache, {
+    phase: 'pre-dispatch',
+  });
 }
 
 function syncSnapshotHistoryCacheFactory(): IDBFactory | null {
@@ -1119,6 +1114,7 @@ export async function replaceSaveHistoryAndChronicleChapters(
   chapters: ReadonlyArray<ChronicleChapter>,
   options?: { silentCrossTab?: boolean },
 ): Promise<boolean> {
+  invalidateSaveHistoryPointsCache();
   const initialDb = await openSaveCacheDb();
   if (!initialDb) {
     return points.length === 0 && chapters.length === 0;

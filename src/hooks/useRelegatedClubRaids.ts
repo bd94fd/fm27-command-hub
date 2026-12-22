@@ -82,10 +82,7 @@ export function useRelegatedClubRaids({
       });
       const trimmedClub =
         typeof clubName === 'string' && clubName.trim() ? clubName.trim() : undefined;
-      let items = await adapter.listLatestSaveHistoryPoints(2, trimmedClub);
-      if (trimmedClub && items.length < 2) {
-        items = await adapter.listLatestSaveHistoryPoints(2);
-      }
+      const items = await adapter.listSaveHistoryPoints();
       if (!isMountedRef.current || requestId !== requestIdRef.current) return;
       const pair = selectJourneyPair(items, trimmedClub) ?? selectJourneyPair(items);
       if (!pair) {

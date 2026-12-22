@@ -2256,3 +2256,272 @@ test('R656: storage event fallback delivers campaign rollbacks via rollback beac
     env.restore();
   }
 });
+
+test('R692: pre-dispatch invalidators run before regular subscribers regardless of registration order, isolate errors, and track transport lifecycle', () => {
+  const env = createMockBrowserEnv({ withBroadcastChannel: true, withIdb: false });
+  const prevWarn = console.warn;
+  const warnings: unknown[][] = [];
+  console.warn = (...args: unknown[]) => {
+    warnings.push(args);
+  };
+  try {
+    const order: string[] = [];
+    // Register regular UI subscriber FIRST, then pre-dispatch invalidators AFTER
+    const unsubUi = subscribeCrossTabStore('snapshotHistory', () => {
+      order.push('ui');
+    });
+    const unsubThrowingPre = subscribeCrossTabStore(
+      'snapshotHistory',
+      () => {
+        order.push('pre-throw');
+        throw new Error('pre-dispatch boom');
+      },
+      { phase: 'pre-dispatch' },
+    );
+    const unsubPre = subscribeCrossTabStore(
+      'snapshotHistory',
+      () => {
+        order.push('pre-invalidate');
+      },
+      { phase: 'pre-dispatch' },
+    );
+
+    env.bcHub.broadcastFromPeer({
+      storeId: 'snapshotHistory',
+      revision: 1,
+      sourceTabId: 'tab-remote-pre',
+      syncedAt: '2027-10-10T10:00:00.000Z',
+    });
+
+    assert.deepEqual(order, ['pre-throw', 'pre-invalidate', 'ui']);
+    assert.equal(warnings.length, 1);
+
+    // Pre-dispatch-only subscriber keeps transport attached and receives localStorage.clear() (key === null)
+    unsubUi();
+    unsubThrowingPre();
+    unsubPre();
+
+    const clearedStores: string[] = [];
+    const unsubCampaignPre = subscribeCrossTabStore(
+      'campaign',
+      (msg) => {
+        if (msg.action === 'clear') clearedStores.push(msg.storeId);
+      },
+      { phase: 'pre-dispatch' },
+    );
+    env.dispatchWinEvent('storage', { key: null, newValue: null });
+    assert.deepEqual(clearedStores, ['campaign']);
+
+    // Unsubscribing last pre-dispatch listener tears down transport cleanly
+    unsubCampaignPre();
+    env.dispatchWinEvent('storage', { key: null, newValue: null });
+    assert.deepEqual(clearedStores, ['campaign']);
+  } finally {
+    console.warn = prevWarn;
+    env.restore();
+  }
+});
+
+test('R692: dual-transport campaign rollback deduplicates trailing storage echoes while preserving rollback after normal delivery', async () => {
+  const { CROSS_TAB_CAMPAIGN_ROLLBACK_BEACON_KEY } = await import('./crossTabSync.ts');
+  const env = createMockBrowserEnv({ withBroadcastChannel: true, withIdb: false });
+  const prevDateNow = Date.now;
+  let fakeNow = 1_700_000_000_000;
+  Date.now = () => fakeNow;
+  try {
+    const received: CrossTabSyncMessage[] = [];
+    const unsub = subscribeCrossTabStore('campaign', (msg) => received.push(msg));
+
+    // 1. BroadcastChannel rollback + immediate FM27_STORAGE_KEY storage event -> single rollback delivery
+    const rollbackTs = '2027-10-03T10:00:00.000Z';
+    env.bcHub.broadcastFromPeer({
+      storeId: 'campaign',
+      revision: 3,
+      sourceTabId: 'tab-remote-restore-fail',
+      syncedAt: rollbackTs,
+      action: 'rollback',
+    });
+    env.dispatchWinEvent('storage', {
+      key: 'fm27_command_hub_state_v1',
+      newValue: JSON.stringify({ syncRevision: 3, lastSyncedAt: rollbackTs }),
+    });
+    assert.equal(received.length, 1);
+    assert.equal(received[0]?.action, 'rollback');
+    assert.equal(received[0]?.revision, 3);
+
+    // 2. Trailing storage event arriving >100ms later with the same revision/syncedAt is still deduped
+    fakeNow += 250;
+    env.dispatchWinEvent('storage', {
+      key: 'fm27_command_hub_state_v1',
+      newValue: JSON.stringify({ syncRevision: 3, lastSyncedAt: rollbackTs }),
+    });
+    assert.equal(
+      received.length,
+      1,
+      'delayed non-rollback storage echo matching rollback:<dedupeKey> must be dropped',
+    );
+
+    // 3. Rollback beacon + trailing storage event -> single rollback delivery
+    fakeNow += 250;
+    const beaconRollbackTs = '2027-10-02T10:00:00.000Z';
+    env.dispatchWinEvent('storage', {
+      key: CROSS_TAB_CAMPAIGN_ROLLBACK_BEACON_KEY,
+      newValue: JSON.stringify({
+        storeId: 'campaign',
+        revision: 2,
+        sourceTabId: 'tab-remote-beacon',
+        syncedAt: beaconRollbackTs,
+        action: 'rollback',
+        beaconSeq: 1,
+      }),
+    });
+    env.dispatchWinEvent('storage', {
+      key: 'fm27_command_hub_state_v1',
+      newValue: JSON.stringify({ syncRevision: 2, lastSyncedAt: beaconRollbackTs }),
+    });
+    assert.equal(received.length, 2);
+    assert.equal(received[1]?.action, 'rollback');
+    assert.equal(received[1]?.revision, 2);
+
+    // 4. A rollback arriving AFTER a normal message with the same revision/syncedAt IS still delivered
+    fakeNow += 250;
+    const sameTs = '2027-10-06T10:00:00.000Z';
+    env.bcHub.broadcastFromPeer({
+      storeId: 'campaign',
+      revision: 6,
+      sourceTabId: 'tab-remote-normal',
+      syncedAt: sameTs,
+    });
+    env.bcHub.broadcastFromPeer({
+      storeId: 'campaign',
+      revision: 6,
+      sourceTabId: 'tab-remote-rollback',
+      syncedAt: sameTs,
+      action: 'rollback',
+    });
+    assert.equal(received.length, 4);
+    assert.equal(received[2]?.action, undefined);
+    assert.equal(received[3]?.action, 'rollback');
+    assert.equal(received[3]?.revision, 6);
+
+    unsub();
+  } finally {
+    Date.now = prevDateNow;
+    env.restore();
+  }
+});
+
+test('R692: publishCrossTabUpdate reopens BroadcastChannel after postMessage error when listeners exist, tears down when publish-only, and degrades on throwing constructor', async () => {
+  const { CROSS_TAB_IDB_BEACON_KEYS } = await import('./crossTabSync.ts');
+  const env = createMockBrowserEnv({ withBroadcastChannel: true, withIdb: false });
+  const winRecord = (globalThis as unknown as { window: Record<string, unknown> }).window;
+  const prevCtor = winRecord.BroadcastChannel;
+  let throwOnConstruct = false;
+  const createdChannels: Array<{
+    onmessage: ((event: MessageEvent) => void) | null;
+    closed: boolean;
+    posted: unknown[];
+  }> = [];
+
+  class FlakyBroadcastChannel {
+    onmessage: ((event: MessageEvent) => void) | null = null;
+    closed = false;
+    posted: unknown[] = [];
+    private readonly instanceIndex: number;
+    constructor(_name: string) {
+      if (throwOnConstruct) {
+        throw new Error('SecurityError: BroadcastChannel blocked');
+      }
+      this.instanceIndex = createdChannels.length;
+      createdChannels.push(this);
+    }
+    postMessage(message: unknown) {
+      if (this.instanceIndex === 0 || this.instanceIndex === 2) {
+        throw new Error('InvalidStateError: Channel is closed');
+      }
+      this.posted.push(message);
+    }
+    close() {
+      this.closed = true;
+    }
+  }
+
+  winRecord.BroadcastChannel = FlakyBroadcastChannel;
+  resetCrossTabSyncForTests('tab-r692-reopen');
+
+  try {
+    const receivedSnapshots: CrossTabSyncMessage[] = [];
+    const receivedCampaigns: CrossTabSyncMessage[] = [];
+    const unsubSnap = subscribeCrossTabStore('snapshotHistory', (m) => receivedSnapshots.push(m));
+    const unsubCamp = subscribeCrossTabStore('campaign', (m) => receivedCampaigns.push(m));
+    assert.equal(createdChannels.length, 1);
+
+    // First publish throws on postMessage -> channel 0 closed, channel 1 immediately reopened for listeners,
+    // and fallback beacon still fires without retrying postMessage on channel 1.
+    publishCrossTabUpdate('snapshotHistory', { revision: 1 });
+    assert.equal(createdChannels[0]?.closed, true);
+    assert.equal(createdChannels.length, 2, 'must immediately reopen channel for active listeners');
+    assert.equal(createdChannels[1]?.closed, false);
+    assert.equal(
+      createdChannels[1]?.posted.length,
+      0,
+      'must not retry postMessage on reopened channel',
+    );
+    assert.ok(
+      env.localMap.get(CROSS_TAB_IDB_BEACON_KEYS.snapshotHistory),
+      'fallback beacon must still fire when postMessage throws',
+    );
+
+    // Peer tabs deliver snapshotHistory and campaign rollback over BroadcastChannel WITHOUT a second local publish
+    createdChannels[1]?.onmessage?.({
+      data: {
+        storeId: 'snapshotHistory',
+        revision: 2,
+        sourceTabId: 'tab-peer-healthy',
+        syncedAt: '2027-10-12T10:00:00.000Z',
+      },
+    } as MessageEvent);
+    createdChannels[1]?.onmessage?.({
+      data: {
+        storeId: 'campaign',
+        revision: 4,
+        sourceTabId: 'tab-peer-healthy',
+        syncedAt: '2027-10-12T10:01:00.000Z',
+        action: 'rollback',
+      },
+    } as MessageEvent);
+    assert.equal(receivedSnapshots.length, 1);
+    assert.equal(receivedSnapshots[0]?.revision, 2);
+    assert.equal(receivedCampaigns.length, 1);
+    assert.equal(receivedCampaigns[0]?.action, 'rollback');
+    assert.equal(receivedCampaigns[0]?.revision, 4);
+
+    // Publish-only tab (no active listeners) leaves zero open channels after a postMessage error
+    unsubSnap();
+    unsubCamp();
+    assert.equal(createdChannels[1]?.closed, true);
+    publishCrossTabUpdate('campaign', { revision: 5 });
+    assert.equal(createdChannels.length, 3);
+    assert.equal(
+      createdChannels[2]?.closed,
+      true,
+      'publish-only tab must close channel and not reopen after postMessage error',
+    );
+
+    // Throwing BroadcastChannel constructor during reopen degrades cleanly without throwing
+    resetCrossTabSyncForTests('tab-r692-reopen-throw');
+    createdChannels.length = 0;
+    const unsubThrowCase = subscribeCrossTabStore('campaign', () => {});
+    assert.equal(createdChannels.length, 1);
+    throwOnConstruct = true;
+    assert.doesNotThrow(() => {
+      publishCrossTabUpdate('campaign', { revision: 1 });
+    });
+    assert.equal(createdChannels[0]?.closed, true);
+    assert.equal(createdChannels.length, 1);
+    unsubThrowCase();
+  } finally {
+    winRecord.BroadcastChannel = prevCtor;
+    env.restore();
+  }
+});

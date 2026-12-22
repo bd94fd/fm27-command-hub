@@ -5384,3 +5384,602 @@ test('R671: cold-start hydration performs zero snapshot_history IndexedDB reads 
     }
   }
 });
+
+test('R692: stale non-rollback campaign message does not cancel in-flight rollback rehydration', async () => {
+  const { FM27_STORAGE_KEY, FM27_STORAGE_META_KEY, readStoredCampaignRevision } =
+    await import('../services/fmStorage.ts');
+  const { resetCrossTabSyncForTests } = await import('../services/crossTabSync.ts');
+  const { useSavePersistence } = await import('./useSavePersistence.ts');
+  const React = await import('react');
+
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  const prevDocument = (globalThis as { document?: unknown }).document;
+  const prevIndexedDb = (globalThis as { indexedDB?: unknown }).indexedDB;
+
+  const localMap = new Map<string, string>();
+  const idbStore = new Map<string, unknown>();
+  const channels: Array<{ onmessage: ((ev: { data: unknown }) => void) | null }> = [];
+  let deferStateGetCountdown = 0;
+  let deferredGetRelease: (() => void) | null = null;
+
+  const makeTestPlayer = (name: string) => ({
+    uid: 101,
+    name,
+    age: 24,
+    position: 'AM (R)',
+    wage: '£180K/wk',
+    contractEnd: '2029-06-30',
+    attributes: {},
+  });
+
+  const makePersisted = (syncRevision: number, nextFixture: string) => ({
+    version: 3,
+    syncRevision,
+    lastSyncedAt: `2027-10-0${syncRevision}T10:00:00.000Z`,
+    clubName: 'KVV Zelzate',
+    saveDate: '01/10/2027',
+    nextFixture,
+    players: [makeTestPlayer('Starter')],
+    matches: [],
+    tactics: [],
+    squadOverrides: {},
+  });
+
+  const writePersisted = (record: ReturnType<typeof makePersisted>) => {
+    const raw = JSON.stringify(record);
+    localMap.set(FM27_STORAGE_KEY, raw);
+    localMap.set(
+      FM27_STORAGE_META_KEY,
+      JSON.stringify({
+        syncRevision: record.syncRevision,
+        lastSyncedAt: record.lastSyncedAt,
+        payloadLength: raw.length,
+      }),
+    );
+    idbStore.set(FM27_STORAGE_KEY, record);
+  };
+
+  class MockBC {
+    onmessage: ((ev: { data: unknown }) => void) | null = null;
+    constructor(_name: string) {
+      channels.push(this);
+    }
+    postMessage(_msg: unknown) {}
+    close() {}
+  }
+
+  const mockIndexedDb = {
+    open: () => {
+      const dbObj = {
+        objectStoreNames: { contains: () => true },
+        close: () => {},
+        transaction: () => ({
+          objectStore: () => ({
+            get: (key: string) => {
+              const req: Record<string, unknown> = { result: undefined, onsuccess: null };
+              const finish = () => {
+                req.result = idbStore.get(key);
+                (req.onsuccess as (() => void) | null)?.();
+              };
+              if (key === FM27_STORAGE_KEY && deferStateGetCountdown > 0) {
+                deferStateGetCountdown -= 1;
+                if (deferStateGetCountdown === 0) {
+                  deferredGetRelease = finish;
+                  return req;
+                }
+              }
+              queueMicrotask(finish);
+              return req;
+            },
+          }),
+        }),
+      };
+      const req: Record<string, unknown> = { result: dbObj, onsuccess: null };
+      queueMicrotask(() => (req.onsuccess as (() => void) | null)?.());
+      return req;
+    },
+  };
+
+  (globalThis as { document?: unknown }).document = {
+    visibilityState: 'visible',
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+  (globalThis as { indexedDB?: unknown }).indexedDB = mockIndexedDb;
+  (globalThis as { window?: unknown }).window = {
+    BroadcastChannel: MockBC,
+    setTimeout,
+    clearTimeout,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    localStorage: {
+      getItem: (k: string) => localMap.get(k) ?? null,
+      setItem: (k: string, v: string) => localMap.set(k, v),
+      removeItem: (k: string) => localMap.delete(k),
+    },
+    indexedDB: mockIndexedDb,
+  };
+
+  const internals = (
+    React as unknown as {
+      __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE: { H: unknown };
+    }
+  ).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
+  const hooks: Array<
+    | { kind: 'ref'; current: unknown }
+    | { kind: 'state'; value: unknown }
+    | { kind: 'memo'; value: unknown; deps?: unknown[] }
+    | {
+        kind: 'effect';
+        entry: {
+          effect: () => void | (() => void);
+          deps?: unknown[];
+          cleanup?: void | (() => void);
+        };
+      }
+  > = [];
+
+  const renderHook = (props: Parameters<typeof useSavePersistence>[0]) => {
+    let cursor = 0;
+    const pendingEffects: Array<{
+      idx: number;
+      entry: { effect: () => void | (() => void); deps?: unknown[]; cleanup?: void | (() => void) };
+    }> = [];
+    const dispatcher = {
+      useRef: (initial: unknown) => {
+        const idx = cursor++;
+        if (!hooks[idx]) hooks[idx] = { kind: 'ref', current: initial };
+        return hooks[idx];
+      },
+      useState: (initial: unknown) => {
+        const idx = cursor++;
+        if (!hooks[idx]) {
+          hooks[idx] = {
+            kind: 'state',
+            value: typeof initial === 'function' ? (initial as () => unknown)() : initial,
+          };
+        }
+        const setState = (next: unknown) => {
+          const slot = hooks[idx] as { kind: 'state'; value: unknown };
+          slot.value =
+            typeof next === 'function' ? (next as (v: unknown) => unknown)(slot.value) : next;
+        };
+        return [(hooks[idx] as { kind: 'state'; value: unknown }).value, setState];
+      },
+      useCallback: (fn: unknown, deps?: unknown[]) => {
+        const idx = cursor++;
+        const prev = hooks[idx];
+        if (
+          !prev ||
+          prev.kind !== 'memo' ||
+          !deps ||
+          !prev.deps ||
+          deps.some((d, i) => !Object.is(d, prev.deps![i]))
+        ) {
+          hooks[idx] = { kind: 'memo', value: fn, deps };
+        }
+        return (hooks[idx] as { kind: 'memo'; value: unknown }).value;
+      },
+      useMemo: (factory: () => unknown, deps?: unknown[]) => {
+        const idx = cursor++;
+        const prev = hooks[idx];
+        if (
+          !prev ||
+          prev.kind !== 'memo' ||
+          !deps ||
+          !prev.deps ||
+          deps.some((d, i) => !Object.is(d, prev.deps![i]))
+        ) {
+          hooks[idx] = { kind: 'memo', value: factory(), deps };
+        }
+        return (hooks[idx] as { kind: 'memo'; value: unknown }).value;
+      },
+      useEffect: (effect: () => void | (() => void), deps?: unknown[]) => {
+        const idx = cursor++;
+        const prev = hooks[idx];
+        if (
+          !prev ||
+          prev.kind !== 'effect' ||
+          !deps ||
+          !prev.entry.deps ||
+          deps.some((d, i) => !Object.is(d, prev.entry.deps![i]))
+        ) {
+          pendingEffects.push({ idx, entry: { effect, deps } });
+        }
+      },
+    };
+    const prev = internals.H;
+    internals.H = dispatcher;
+    try {
+      return useSavePersistence(props);
+    } finally {
+      internals.H = prev;
+      for (const { idx, entry } of pendingEffects) {
+        const prevHook = hooks[idx];
+        if (prevHook?.kind === 'effect' && typeof prevHook.entry.cleanup === 'function') {
+          prevHook.entry.cleanup();
+        }
+        entry.cleanup = entry.effect();
+        hooks[idx] = { kind: 'effect', entry };
+      }
+    }
+  };
+
+  try {
+    resetCrossTabSyncForTests('tab-peer-r692');
+    // Peer tab starts hydrated at rev 5
+    writePersisted(makePersisted(5, 'vs Rev 5'));
+    const restoredFixtures: string[] = [];
+    const externalSyncRevisions: number[] = [];
+
+    renderHook({
+      snapshot: {
+        ...empty(),
+        clubName: 'KVV Zelzate',
+        nextFixture: 'vs Rev 5',
+        players: [makeTestPlayer('Starter') as never],
+      },
+      onRestore: (state) => {
+        restoredFixtures.push(state.nextFixture);
+      },
+      onJourneyReport: () => {},
+      onPersisted: () => {},
+      onExternalSync: (info) => {
+        externalSyncRevisions.push(info.revision);
+      },
+    });
+    await new Promise((r) => setTimeout(r, 30));
+    assert.equal(readStoredCampaignRevision().revision, 5);
+
+    // Other tab rolls back to rev 3; defer the rollback IndexedDB lookup in flight
+    const rolledBack = makePersisted(3, 'vs Rolled Back Rev 3');
+    writePersisted(rolledBack);
+    deferStateGetCountdown = 1;
+    for (const ch of channels) {
+      ch.onmessage?.({
+        data: {
+          sourceTabId: 'tab-restoring',
+          storeId: 'campaign',
+          action: 'rollback',
+          revision: 3,
+          syncedAt: rolledBack.lastSyncedAt,
+        },
+      });
+    }
+    await new Promise((r) => setTimeout(r, 15));
+    assert.ok(deferredGetRelease, 'rollback lookup must be in flight');
+
+    // A stale non-rollback message at rev 3 (different syncedAt to bypass dedupe) arrives while rollback is in flight
+    for (const ch of channels) {
+      ch.onmessage?.({
+        data: {
+          sourceTabId: 'tab-restoring',
+          storeId: 'campaign',
+          revision: 3,
+          syncedAt: '2027-10-03T10:00:05.000Z',
+        },
+      });
+    }
+
+    // Release the in-flight rollback lookup -> must STILL complete and rehydrate rev 3!
+    (deferredGetRelease as () => void)();
+    await new Promise((r) => setTimeout(r, 30));
+
+    assert.ok(
+      restoredFixtures.includes('vs Rolled Back Rev 3'),
+      'stale non-rollback message must not cancel in-flight rollback rehydration',
+    );
+    assert.deepEqual(externalSyncRevisions, [3]);
+  } finally {
+    resetCrossTabSyncForTests();
+    for (const hook of hooks) {
+      if (hook?.kind === 'effect' && typeof hook.entry.cleanup === 'function') {
+        hook.entry.cleanup();
+      }
+    }
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+    if (prevDocument === undefined) {
+      delete (globalThis as { document?: unknown }).document;
+    } else {
+      (globalThis as { document?: unknown }).document = prevDocument;
+    }
+    if (prevIndexedDb === undefined) {
+      delete (globalThis as { indexedDB?: unknown }).indexedDB;
+    } else {
+      (globalThis as { indexedDB?: unknown }).indexedDB = prevIndexedDb;
+    }
+  }
+});
+
+test('R692: cross-tab snapshotHistory Journey refresh uses full cached history for interleaved multi-career, 4-point timelines, and older re-imports', async () => {
+  const { createSaveHistoryPoint, invalidateSaveHistoryPointsCache, SNAPSHOT_HISTORY_STORE } =
+    await import('../services/saveCache.ts');
+  const { CROSS_TAB_IDB_BEACON_KEYS, resetCrossTabSyncForTests } =
+    await import('../services/crossTabSync.ts');
+  const { useSavePersistence } = await import('./useSavePersistence.ts');
+  const React = await import('react');
+
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  const prevDocument = (globalThis as { document?: unknown }).document;
+  const prevIndexedDb = (globalThis as { indexedDB?: unknown }).indexedDB;
+
+  let seededSnapshots: Array<ReturnType<typeof createSaveHistoryPoint>> = [];
+  const storageListeners = new Set<(ev: StorageEvent) => void>();
+
+  const mockIndexedDb = {
+    open: () => {
+      const dbObj = {
+        objectStoreNames: { contains: (name: string) => name === SNAPSHOT_HISTORY_STORE },
+        close: () => {},
+        transaction: () => ({
+          objectStore: () => ({
+            get: () => {
+              const req: Record<string, unknown> = { result: undefined, onsuccess: null };
+              queueMicrotask(() => (req.onsuccess as (() => void) | null)?.());
+              return req;
+            },
+            getAll: () => {
+              const req: Record<string, unknown> = {
+                result: [...seededSnapshots],
+                onsuccess: null,
+              };
+              queueMicrotask(() => (req.onsuccess as (() => void) | null)?.());
+              return req;
+            },
+          }),
+        }),
+      };
+      const req: Record<string, unknown> = { result: dbObj, onsuccess: null };
+      queueMicrotask(() => (req.onsuccess as (() => void) | null)?.());
+      return req;
+    },
+  };
+
+  (globalThis as { document?: unknown }).document = {
+    visibilityState: 'visible',
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+  (globalThis as { indexedDB?: unknown }).indexedDB = mockIndexedDb;
+  (globalThis as { window?: unknown }).window = {
+    setTimeout,
+    clearTimeout,
+    addEventListener: (type: string, fn: (ev: StorageEvent) => void) => {
+      if (type === 'storage') storageListeners.add(fn);
+    },
+    removeEventListener: (type: string, fn: (ev: StorageEvent) => void) => {
+      if (type === 'storage') storageListeners.delete(fn);
+    },
+    localStorage: {
+      getItem: () => null,
+      setItem: () => {},
+      removeItem: () => {},
+    },
+    indexedDB: mockIndexedDb,
+  };
+
+  const internals = (
+    React as unknown as {
+      __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE: { H: unknown };
+    }
+  ).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
+  const hooks: Array<
+    | { kind: 'ref'; current: unknown }
+    | { kind: 'state'; value: unknown }
+    | { kind: 'memo'; value: unknown; deps?: unknown[] }
+    | {
+        kind: 'effect';
+        entry: {
+          effect: () => void | (() => void);
+          deps?: unknown[];
+          cleanup?: void | (() => void);
+        };
+      }
+  > = [];
+
+  const renderHook = (props: Parameters<typeof useSavePersistence>[0]) => {
+    let cursor = 0;
+    const pendingEffects: Array<{
+      idx: number;
+      entry: { effect: () => void | (() => void); deps?: unknown[]; cleanup?: void | (() => void) };
+    }> = [];
+    const dispatcher = {
+      useRef: (initial: unknown) => {
+        const idx = cursor++;
+        if (!hooks[idx]) hooks[idx] = { kind: 'ref', current: initial };
+        return hooks[idx];
+      },
+      useState: (initial: unknown) => {
+        const idx = cursor++;
+        if (!hooks[idx]) {
+          hooks[idx] = {
+            kind: 'state',
+            value: typeof initial === 'function' ? (initial as () => unknown)() : initial,
+          };
+        }
+        const setState = (next: unknown) => {
+          const slot = hooks[idx] as { kind: 'state'; value: unknown };
+          slot.value =
+            typeof next === 'function' ? (next as (v: unknown) => unknown)(slot.value) : next;
+        };
+        return [(hooks[idx] as { kind: 'state'; value: unknown }).value, setState];
+      },
+      useCallback: (fn: unknown, deps?: unknown[]) => {
+        const idx = cursor++;
+        const prev = hooks[idx];
+        if (
+          !prev ||
+          prev.kind !== 'memo' ||
+          !deps ||
+          !prev.deps ||
+          deps.some((d, i) => !Object.is(d, prev.deps![i]))
+        ) {
+          hooks[idx] = { kind: 'memo', value: fn, deps };
+        }
+        return (hooks[idx] as { kind: 'memo'; value: unknown }).value;
+      },
+      useMemo: (factory: () => unknown, deps?: unknown[]) => {
+        const idx = cursor++;
+        const prev = hooks[idx];
+        if (
+          !prev ||
+          prev.kind !== 'memo' ||
+          !deps ||
+          !prev.deps ||
+          deps.some((d, i) => !Object.is(d, prev.deps![i]))
+        ) {
+          hooks[idx] = { kind: 'memo', value: factory(), deps };
+        }
+        return (hooks[idx] as { kind: 'memo'; value: unknown }).value;
+      },
+      useEffect: (effect: () => void | (() => void), deps?: unknown[]) => {
+        const idx = cursor++;
+        const prev = hooks[idx];
+        if (
+          !prev ||
+          prev.kind !== 'effect' ||
+          !deps ||
+          !prev.entry.deps ||
+          deps.some((d, i) => !Object.is(d, prev.entry.deps![i]))
+        ) {
+          pendingEffects.push({ idx, entry: { effect, deps } });
+        }
+      },
+    };
+    const prev = internals.H;
+    internals.H = dispatcher;
+    try {
+      return useSavePersistence(props);
+    } finally {
+      internals.H = prev;
+      for (const { idx, entry } of pendingEffects) {
+        const prevHook = hooks[idx];
+        if (prevHook?.kind === 'effect' && typeof prevHook.entry.cleanup === 'function') {
+          prevHook.entry.cleanup();
+        }
+        entry.cleanup = entry.effect();
+        hooks[idx] = { kind: 'effect', entry };
+      }
+    }
+  };
+
+  const makeTestPlayer = (name: string) =>
+    ({
+      uid: 101,
+      name,
+      age: 24,
+      position: 'AM (R)',
+      wage: '£180K/wk',
+      contractEnd: '2029-06-30',
+      attributes: {},
+    }) as never;
+
+  const makeSnap = (clubName: string, inGameDate: string, capturedAt: string, saveName: string) =>
+    createSaveHistoryPoint({
+      saveName,
+      clubName,
+      inGameDate,
+      capturedAt,
+      players: [makeTestPlayer('Bukayo Saka')],
+    });
+
+  const emitSnapshotRefresh = (rev: number) => {
+    for (const listener of [...storageListeners]) {
+      listener({
+        key: CROSS_TAB_IDB_BEACON_KEYS.snapshotHistory,
+        newValue: JSON.stringify({
+          storeId: 'snapshotHistory',
+          revision: rev,
+          sourceTabId: 'tab-remote-journey',
+          syncedAt: new Date(Date.now() + rev * 1000).toISOString(),
+        }),
+      } as StorageEvent);
+    }
+  };
+
+  try {
+    resetCrossTabSyncForTests('tab-local-journey');
+    invalidateSaveHistoryPointsCache();
+
+    const reports: Array<{ fromDate?: string; toDate?: string; timeline: unknown[] } | null> = [];
+    renderHook({
+      snapshot: { ...empty(), clubName: 'Arsenal', players: [makeTestPlayer('Bukayo Saka')] },
+      onRestore: () => {},
+      onJourneyReport: (r) => {
+        reports.push(r);
+      },
+      onPersisted: () => {},
+    });
+    await new Promise((r) => setTimeout(r, 30));
+
+    // 1. Interleaved multi-career history (Arsenal Sep, Barcelona Aug, Arsenal Aug)
+    seededSnapshots = [
+      makeSnap('Arsenal', '01/09/2026', '2026-09-01T10:00:00.000Z', 'ars-sep.fm'),
+      makeSnap('Barcelona', '15/08/2026', '2026-08-20T10:00:00.000Z', 'barca-aug.fm'),
+      makeSnap('Arsenal', '01/08/2026', '2026-08-01T10:00:00.000Z', 'ars-aug.fm'),
+    ];
+    emitSnapshotRefresh(1);
+    await new Promise((r) => setTimeout(r, 30));
+    assert.equal(reports.length, 1);
+    assert.ok(reports[0], 'Interleaved multi-career history must resolve Arsenal Journey report');
+    assert.equal(reports[0]?.fromDate, '01/08/2026');
+    assert.equal(reports[0]?.toDate, '01/09/2026');
+
+    // 2. Four-save single career keeps all 4 points in report.timeline
+    seededSnapshots = [
+      makeSnap('Arsenal', '01/11/2026', '2026-11-01T10:00:00.000Z', 'ars-nov.fm'),
+      makeSnap('Arsenal', '01/10/2026', '2026-10-01T10:00:00.000Z', 'ars-oct.fm'),
+      makeSnap('Arsenal', '01/09/2026', '2026-09-01T10:00:00.000Z', 'ars-sep.fm'),
+      makeSnap('Arsenal', '01/08/2026', '2026-08-01T10:00:00.000Z', 'ars-aug.fm'),
+    ];
+    emitSnapshotRefresh(2);
+    await new Promise((r) => setTimeout(r, 30));
+    assert.equal(reports.length, 2);
+    assert.equal(
+      reports[1]?.timeline.length,
+      4,
+      'Four-save single career must retain all 4 timeline points',
+    );
+    assert.equal(reports[1]?.fromDate, '01/10/2026');
+    assert.equal(reports[1]?.toDate, '01/11/2026');
+
+    // 3. Re-imported older save (01/08/2026 captured AFTER 01/10/2026) pairs 01/09/2026 with 01/10/2026
+    seededSnapshots = [
+      makeSnap('Arsenal', '01/08/2026', '2026-10-05T10:00:00.000Z', 'ars-aug-reimport.fm'),
+      makeSnap('Arsenal', '01/10/2026', '2026-10-01T10:00:00.000Z', 'ars-oct.fm'),
+      makeSnap('Arsenal', '01/09/2026', '2026-09-01T10:00:00.000Z', 'ars-sep.fm'),
+    ];
+    emitSnapshotRefresh(3);
+    await new Promise((r) => setTimeout(r, 30));
+    assert.equal(reports.length, 3);
+    assert.equal(reports[2]?.fromDate, '01/09/2026');
+    assert.equal(reports[2]?.toDate, '01/10/2026');
+  } finally {
+    invalidateSaveHistoryPointsCache();
+    resetCrossTabSyncForTests();
+    for (const hook of hooks) {
+      if (hook?.kind === 'effect' && typeof hook.entry.cleanup === 'function') {
+        hook.entry.cleanup();
+      }
+    }
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+    if (prevDocument === undefined) {
+      delete (globalThis as { document?: unknown }).document;
+    } else {
+      (globalThis as { document?: unknown }).document = prevDocument;
+    }
+    if (prevIndexedDb === undefined) {
+      delete (globalThis as { indexedDB?: unknown }).indexedDB;
+    } else {
+      (globalThis as { indexedDB?: unknown }).indexedDB = prevIndexedDb;
+    }
+  }
+});

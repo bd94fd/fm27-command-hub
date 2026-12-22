@@ -164,18 +164,15 @@ export interface ColdStartJourneyLoadDeps {
   }>;
   isCancelled: () => boolean;
   matches: PersistableSnapshot['matches'];
+  clubName?: string | null;
   onJourneyReport: (report: DeepJourneyReport) => void;
   reportException?: typeof captureException;
 }
 
 const loadJourneyModules = () =>
   Promise.all([import('../services/saveCache'), import('../utils/saveJourneyTimeline')]).then(
-    ([
-      { listSaveHistoryPoints, listLatestSaveHistoryPoints, buildDeepJourneyReport },
-      { selectJourneyPair },
-    ]) => ({
+    ([{ listSaveHistoryPoints, buildDeepJourneyReport }, { selectJourneyPair }]) => ({
       listSaveHistoryPoints,
-      listLatestSaveHistoryPoints,
       buildDeepJourneyReport,
       selectJourneyPair,
     }),
@@ -185,37 +182,31 @@ const resolveJourneyReport = (
   loadModules: NonNullable<ColdStartJourneyLoadDeps['loadModules']>,
   isCancelled: () => boolean,
   matches: PersistableSnapshot['matches'],
+  clubName?: string | null,
 ): Promise<DeepJourneyReport | null | undefined> =>
   Promise.resolve()
     .then(() => loadModules())
-    .then(
-      ({
-        listSaveHistoryPoints,
-        listLatestSaveHistoryPoints,
-        buildDeepJourneyReport,
-        selectJourneyPair,
-      }) => {
-        const readSnapshots = listLatestSaveHistoryPoints
-          ? listLatestSaveHistoryPoints(2)
-          : listSaveHistoryPoints();
-        return readSnapshots.then((items: SaveHistoryPoint[]) => {
-          if (isCancelled()) return undefined;
-          const pair = selectJourneyPair(items);
-          return pair
-            ? (buildDeepJourneyReport(pair.previous, pair.latest, pair.sameClub, matches) ?? null)
-            : null;
-        });
-      },
+    .then(({ listSaveHistoryPoints, buildDeepJourneyReport, selectJourneyPair }) =>
+      listSaveHistoryPoints().then((items: SaveHistoryPoint[]) => {
+        if (isCancelled()) return undefined;
+        const trimmedClub =
+          typeof clubName === 'string' && clubName.trim() ? clubName.trim() : undefined;
+        const pair = selectJourneyPair(items, trimmedClub) ?? selectJourneyPair(items);
+        return pair
+          ? (buildDeepJourneyReport(pair.previous, pair.latest, pair.sameClub, matches) ?? null)
+          : null;
+      }),
     );
 
 export function loadColdStartJourneyReport({
   loadModules = loadJourneyModules,
   isCancelled,
   matches,
+  clubName,
   onJourneyReport,
   reportException = captureException,
 }: ColdStartJourneyLoadDeps): Promise<void> {
-  return resolveJourneyReport(loadModules, isCancelled, matches)
+  return resolveJourneyReport(loadModules, isCancelled, matches, clubName)
     .then((report) => {
       if (report) onJourneyReport(report);
     })
@@ -640,11 +631,20 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
           pendingCrossTabMessageRef.current = message;
           return;
         }
-        const requestId = ++campaignMessageRequestIdRef.current;
-        const isRequestStale = () => isStale() || requestId !== campaignMessageRequestIdRef.current;
         const localStored = readStoredCampaignRevision();
         const isExplicitClear = message.action === 'clear';
         const isRollback = message.action === 'rollback';
+        if (
+          !isExplicitClear &&
+          !isRollback &&
+          message.revision > 0 &&
+          message.revision <= knownRevisionRef.current &&
+          localStored.revision <= knownRevisionRef.current
+        ) {
+          return;
+        }
+        const requestId = ++campaignMessageRequestIdRef.current;
+        const isRequestStale = () => isStale() || requestId !== campaignMessageRequestIdRef.current;
         const isClearedRev = (rev: number) =>
           isExplicitClear || (!isRollback && message.revision === 0 && rev === 0);
         const pauseNewer = (rev: number, syncedAt: string | null) =>
@@ -769,6 +769,7 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
           loadJourneyModules,
           () => isStale() || requestId !== journeyRefreshRequestId,
           latestSnapshotRef.current.matches ?? [],
+          latestSnapshotRef.current.clubName,
         )
           .then((report) => {
             if (report !== undefined) callbacksRef.current.onJourneyReport(report);

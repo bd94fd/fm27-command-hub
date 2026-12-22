@@ -2922,3 +2922,269 @@ test('R671: listLatestSaveHistoryPoints walks by_captured_at in reverse, stops a
     }
   }
 });
+
+test('R692: pre-dispatch invalidation guarantees UI snapshotHistory subscribers read fresh IndexedDB state after repeated reads and resets', async () => {
+  const { CROSS_TAB_IDB_BEACON_KEYS, resetCrossTabSyncForTests, subscribeCrossTabStore } =
+    await import('./crossTabSync.ts');
+  const originalIndexedDb = (globalThis as { indexedDB?: unknown }).indexedDB;
+  const originalWindow = (globalThis as { window?: unknown }).window;
+
+  const snap1 = createSaveHistoryPoint({
+    saveName: 'snap-1.fm',
+    clubName: 'Arsenal',
+    inGameDate: '01/08/2026',
+    capturedAt: '2026-08-01T10:00:00.000Z',
+    players: [makePlayer({ uid: 1, name: 'Bukayo Saka' })],
+  });
+  const snap2 = createSaveHistoryPoint({
+    saveName: 'snap-2.fm',
+    clubName: 'Arsenal',
+    inGameDate: '01/09/2026',
+    capturedAt: '2026-09-01T10:00:00.000Z',
+    players: [makePlayer({ uid: 1, name: 'Bukayo Saka' })],
+  });
+
+  const historyStore = new Map<string, SaveHistoryPoint>([[snap1.cacheKey, snap1]]);
+  const storageListeners = new Set<(ev: StorageEvent) => void>();
+
+  (globalThis as { window?: unknown }).window = {
+    addEventListener: (type: string, fn: (ev: StorageEvent) => void) => {
+      if (type === 'storage') storageListeners.add(fn);
+    },
+    removeEventListener: (type: string, fn: (ev: StorageEvent) => void) => {
+      if (type === 'storage') storageListeners.delete(fn);
+    },
+    localStorage: {
+      getItem: () => null,
+      setItem: () => {},
+      removeItem: () => {},
+    },
+  };
+
+  (globalThis as { indexedDB?: unknown }).indexedDB = {
+    open: () => {
+      const dbObj = {
+        objectStoreNames: { contains: (name: string) => name === SNAPSHOT_HISTORY_STORE },
+        close: () => {},
+        transaction: () => ({
+          objectStore: () => ({
+            getAll: () => {
+              const req: Record<string, unknown> = {
+                result: [...historyStore.values()],
+                onsuccess: null as (() => void) | null,
+                onerror: null as (() => void) | null,
+              };
+              queueMicrotask(() => (req.onsuccess as (() => void) | null)?.());
+              return req;
+            },
+          }),
+        }),
+      };
+      const req: Record<string, unknown> = {
+        result: dbObj,
+        onsuccess: null as (() => void) | null,
+        onerror: null as (() => void) | null,
+        onupgradeneeded: null as (() => void) | null,
+        onblocked: null as (() => void) | null,
+      };
+      queueMicrotask(() => (req.onsuccess as (() => void) | null)?.());
+      return req;
+    },
+  };
+
+  const emitRemoteSnapshotEvent = (revision: number) => {
+    for (const listener of [...storageListeners]) {
+      listener({
+        key: CROSS_TAB_IDB_BEACON_KEYS.snapshotHistory,
+        newValue: JSON.stringify({
+          storeId: 'snapshotHistory',
+          revision,
+          sourceTabId: 'tab-remote-r692',
+          syncedAt: new Date(Date.now() + revision * 1000).toISOString(),
+        }),
+      } as StorageEvent);
+    }
+  };
+
+  try {
+    resetCrossTabSyncForTests('tab-local-r692');
+    invalidateSaveHistoryPointsCache();
+
+    // 1. Warm cache with snap-1
+    const firstRead = await listSaveHistoryPoints();
+    assert.deepEqual(
+      firstRead.map((p) => p.saveName),
+      ['snap-1.fm'],
+    );
+
+    // 2. Register UI subscriber (synchronously triggers listSaveHistoryPoints inside callback)
+    const observedPromises: Array<Promise<SaveHistoryPoint[]>> = [];
+    const unsubUi = subscribeCrossTabStore('snapshotHistory', () => {
+      observedPromises.push(listSaveHistoryPoints());
+    });
+
+    // 3. Second read must NOT push cache invalidator behind the UI subscriber
+    const secondRead = await listSaveHistoryPoints();
+    assert.deepEqual(
+      secondRead.map((p) => p.saveName),
+      ['snap-1.fm'],
+    );
+
+    // 4. Remote tab replaces IndexedDB directly with snap-2 and fires cross-tab event
+    historyStore.clear();
+    historyStore.set(snap2.cacheKey, snap2);
+    emitRemoteSnapshotEvent(1);
+
+    assert.equal(
+      observedPromises.length,
+      1,
+      'UI subscriber must have triggered listSaveHistoryPoints',
+    );
+    const refreshed = await observedPromises[0];
+    assert.deepEqual(
+      refreshed.map((p) => p.saveName),
+      ['snap-2.fm'],
+      'UI subscriber must receive fresh IndexedDB state instead of stale warm cache',
+    );
+    unsubUi();
+
+    // 5. After resetCrossTabSyncForTests, subsequent reads cleanly re-attach pre-dispatch invalidation
+    resetCrossTabSyncForTests('tab-local-r692-after-reset');
+    await listSaveHistoryPoints();
+    const observedAfterReset: Array<Promise<SaveHistoryPoint[]>> = [];
+    const unsubAfterReset = subscribeCrossTabStore('snapshotHistory', () => {
+      observedAfterReset.push(listSaveHistoryPoints());
+    });
+    await listSaveHistoryPoints();
+    historyStore.clear();
+    historyStore.set(snap1.cacheKey, snap1);
+    emitRemoteSnapshotEvent(2);
+    assert.equal(observedAfterReset.length, 1);
+    assert.deepEqual(
+      (await observedAfterReset[0]).map((p) => p.saveName),
+      ['snap-1.fm'],
+    );
+    unsubAfterReset();
+  } finally {
+    invalidateSaveHistoryPointsCache();
+    resetCrossTabSyncForTests();
+    if (originalIndexedDb === undefined) {
+      delete (globalThis as { indexedDB?: unknown }).indexedDB;
+    } else {
+      (globalThis as { indexedDB?: unknown }).indexedDB = originalIndexedDb;
+    }
+    if (originalWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = originalWindow;
+    }
+  }
+});
+
+test('R692: replaceSaveHistoryAndChronicleChapters invalidates snapshotHistoryCache before IndexedDB transaction resolves', async () => {
+  const originalIndexedDb = (globalThis as { indexedDB?: unknown }).indexedDB;
+  const snap1 = createSaveHistoryPoint({
+    saveName: 'before-restore.fm',
+    clubName: 'Arsenal',
+    inGameDate: '01/08/2026',
+    capturedAt: '2026-08-01T10:00:00.000Z',
+    players: [makePlayer({ uid: 1, name: 'Bukayo Saka' })],
+  });
+  const snap2 = createSaveHistoryPoint({
+    saveName: 'after-restore.fm',
+    clubName: 'Arsenal',
+    inGameDate: '01/09/2026',
+    capturedAt: '2026-09-01T10:00:00.000Z',
+    players: [makePlayer({ uid: 1, name: 'Bukayo Saka' })],
+  });
+
+  const historyStore = new Map<string, SaveHistoryPoint>([[snap1.cacheKey, snap1]]);
+  let getAllCount = 0;
+  let releaseWriteTx: (() => void) | null = null;
+
+  (globalThis as { indexedDB?: unknown }).indexedDB = {
+    open: () => {
+      const dbObj = {
+        objectStoreNames: { contains: (name: string) => name === SNAPSHOT_HISTORY_STORE },
+        close: () => {},
+        transaction: (_stores: string | string[], mode?: string) => {
+          const tx: Record<string, unknown> = {
+            oncomplete: null as (() => void) | null,
+            onerror: null as (() => void) | null,
+            onabort: null as (() => void) | null,
+            objectStore: () => ({
+              getAll: () => {
+                getAllCount += 1;
+                const req: Record<string, unknown> = {
+                  result: [...historyStore.values()],
+                  onsuccess: null as (() => void) | null,
+                  onerror: null as (() => void) | null,
+                };
+                queueMicrotask(() => (req.onsuccess as (() => void) | null)?.());
+                return req;
+              },
+              clear: () => {
+                historyStore.clear();
+              },
+              put: (val: SaveHistoryPoint, key?: string) => {
+                historyStore.set(key ?? val.cacheKey, val);
+              },
+            }),
+          };
+          if (mode === 'readwrite') {
+            releaseWriteTx = () => (tx.oncomplete as (() => void) | null)?.();
+          }
+          return tx;
+        },
+      };
+      const req: Record<string, unknown> = {
+        result: dbObj,
+        onsuccess: null as (() => void) | null,
+        onerror: null as (() => void) | null,
+        onupgradeneeded: null as (() => void) | null,
+        onblocked: null as (() => void) | null,
+      };
+      queueMicrotask(() => (req.onsuccess as (() => void) | null)?.());
+      return req;
+    },
+  };
+
+  try {
+    invalidateSaveHistoryPointsCache();
+    const warm = await listSaveHistoryPoints();
+    assert.equal(getAllCount, 1);
+    assert.deepEqual(
+      warm.map((p) => p.saveName),
+      ['before-restore.fm'],
+    );
+
+    // Start atomic restore (write transaction stays pending until releaseWriteTx is called)
+    const replacePromise = replaceSaveHistoryAndChronicleChapters([snap2], [], {
+      silentCrossTab: true,
+    });
+    await new Promise((r) => setTimeout(r, 10));
+    assert.ok(releaseWriteTx, 'Expected write transaction to be in flight');
+
+    // Reading while restore is in flight must NOT serve stale cached snap1
+    const midRestoreRead = await listSaveHistoryPoints();
+    assert.equal(
+      getAllCount,
+      2,
+      'Cache must already be invalidated before replaceSaveHistoryAndChronicleChapters resolves',
+    );
+    assert.deepEqual(
+      midRestoreRead.map((p) => p.saveName),
+      ['after-restore.fm'],
+    );
+
+    (releaseWriteTx as () => void)();
+    assert.equal(await replacePromise, true);
+  } finally {
+    invalidateSaveHistoryPointsCache();
+    if (originalIndexedDb === undefined) {
+      delete (globalThis as { indexedDB?: unknown }).indexedDB;
+    } else {
+      (globalThis as { indexedDB?: unknown }).indexedDB = originalIndexedDb;
+    }
+  }
+});

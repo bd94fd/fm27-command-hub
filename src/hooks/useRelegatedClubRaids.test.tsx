@@ -261,12 +261,9 @@ describe('useRelegatedClubRaids (R642)', () => {
     unmount();
   });
 
-  test('R671: non-demo mode uses bounded reverse cursor (zero getAll) and falls back across clubs when active club has < 2 snapshots', async () => {
-    const {
-      SNAPSHOT_HISTORY_STORE,
-      SNAPSHOT_HISTORY_CAPTURED_AT_INDEX,
-      invalidateSaveHistoryPointsCache,
-    } = await import('../services/saveCache');
+  test('R692: non-demo mode reads shared cached full history once and reuses warm cache on club fallback', async () => {
+    const { SNAPSHOT_HISTORY_STORE, invalidateSaveHistoryPointsCache } =
+      await import('../services/saveCache');
     const [older, newer] = makeDivisionPair();
     const oldestExtra = createSaveHistoryPoint({
       saveName: 'season0.fm',
@@ -279,8 +276,6 @@ describe('useRelegatedClubRaids (R642)', () => {
 
     const originalIndexedDb = (globalThis as { indexedDB?: unknown }).indexedDB;
     let getAllCalls = 0;
-    let cursorOpens = 0;
-    let cursorSteps = 0;
 
     (globalThis as { indexedDB?: unknown }).indexedDB = {
       open: () => {
@@ -289,37 +284,6 @@ describe('useRelegatedClubRaids (R642)', () => {
           close: () => {},
           transaction: () => ({
             objectStore: () => ({
-              indexNames: {
-                contains: (idxName: string) => idxName === SNAPSHOT_HISTORY_CAPTURED_AT_INDEX,
-              },
-              index: () => ({
-                openCursor: (_range: unknown, direction?: string) => {
-                  cursorOpens += 1;
-                  const sorted = [...seeded].sort((a, b) =>
-                    direction === 'prev'
-                      ? b.capturedAt.localeCompare(a.capturedAt)
-                      : a.capturedAt.localeCompare(b.capturedAt),
-                  );
-                  let i = 0;
-                  const req: Record<string, unknown> = {
-                    result: null,
-                    onsuccess: null as (() => void) | null,
-                    onerror: null as (() => void) | null,
-                  };
-                  const step = () => {
-                    if (i < sorted.length) {
-                      cursorSteps += 1;
-                      const value = sorted[i++];
-                      req.result = { value, continue: () => queueMicrotask(step) };
-                    } else {
-                      req.result = null;
-                    }
-                    (req.onsuccess as (() => void) | null)?.();
-                  };
-                  queueMicrotask(step);
-                  return req;
-                },
-              }),
               getAll: () => {
                 getAllCalls += 1;
                 const req: Record<string, unknown> = {
@@ -355,7 +319,7 @@ describe('useRelegatedClubRaids (R642)', () => {
           sessionResetNonce={0}
         >
           <HookHarness
-            options={{ enabled: true, clubName: 'KVV Zelzate', refreshKey: 'cursor-1' }}
+            options={{ enabled: true, clubName: 'KVV Zelzate', refreshKey: 'cache-1' }}
             onResult={(r) => {
               latestRef.current = r;
             }}
@@ -368,15 +332,17 @@ describe('useRelegatedClubRaids (R642)', () => {
         assert.equal(latestRef.current?.hasSnapshotPair, true);
         assert.equal(latestRef.current?.relegatedClubsCount, 1);
       });
-      assert.equal(getAllCalls, 0, 'useRelegatedClubRaids must not call getAll()');
-      assert.equal(cursorOpens, 1);
-      assert.equal(cursorSteps, 2, 'Reverse cursor must stop after reading 2 matching snapshots');
+      assert.equal(
+        getAllCalls,
+        1,
+        'Initial load should populate shared snapshot history cache once',
+      );
 
-      // Active club with 0 matching snapshots falls back to latest 2 across all clubs
+      // Active club with 0 matching snapshots falls back across clubs using the warm cache (0 extra IDB reads)
       rerender(
         <WorkspaceSessionProvider isDemoMode={false} clubKey="club:other-fc" sessionResetNonce={0}>
           <HookHarness
-            options={{ enabled: true, clubName: 'Unmatched Club', refreshKey: 'cursor-2' }}
+            options={{ enabled: true, clubName: 'Unmatched Club', refreshKey: 'cache-2' }}
             onResult={(r) => {
               latestRef.current = r;
             }}
@@ -389,7 +355,7 @@ describe('useRelegatedClubRaids (R642)', () => {
         assert.equal(latestRef.current?.hasSnapshotPair, true);
         assert.equal(latestRef.current?.relegatedClubsCount, 1);
       });
-      assert.equal(getAllCalls, 0, 'Fallback across clubs must still avoid getAll()');
+      assert.equal(getAllCalls, 1, 'Warm cache fallback across clubs must reuse cached history');
       unmount();
     } finally {
       invalidateSaveHistoryPointsCache();
@@ -399,5 +365,126 @@ describe('useRelegatedClubRaids (R642)', () => {
         (globalThis as { indexedDB?: unknown }).indexedDB = originalIndexedDb;
       }
     }
+  });
+
+  test('R692: resolves interleaved multi-career history, 4-point timelines, and older save re-imports accurately', async () => {
+    const [older, newer] = makeDivisionPair();
+    const arsenalAug: SaveHistoryPoint = {
+      ...older,
+      cacheKey: 'arsenal-aug',
+      clubName: 'Arsenal',
+      inGameDate: '01/08/2026',
+      capturedAt: '2026-08-01T10:00:00.000Z',
+    };
+    const barcaAug: SaveHistoryPoint = {
+      ...older,
+      cacheKey: 'barca-aug',
+      clubName: 'Barcelona',
+      inGameDate: '15/08/2026',
+      capturedAt: '2026-08-20T10:00:00.000Z',
+    };
+    const arsenalSep: SaveHistoryPoint = {
+      ...newer,
+      cacheKey: 'arsenal-sep',
+      clubName: 'Arsenal',
+      inGameDate: '01/09/2026',
+      capturedAt: '2026-09-01T10:00:00.000Z',
+    };
+    const arsenalOct: SaveHistoryPoint = {
+      ...newer,
+      cacheKey: 'arsenal-oct',
+      clubName: 'Arsenal',
+      inGameDate: '01/10/2026',
+      capturedAt: '2026-10-01T10:00:00.000Z',
+    };
+    const arsenalNov: SaveHistoryPoint = {
+      ...newer,
+      cacheKey: 'arsenal-nov',
+      clubName: 'Arsenal',
+      inGameDate: '01/11/2026',
+      capturedAt: '2026-11-01T10:00:00.000Z',
+    };
+
+    const storage = createMemoryStorage();
+    const key = `${DEMO_SNAPSHOT_HISTORY_STORAGE_KEY}::0`;
+    const latestRef: { current: UseRelegatedClubRaidsResult | null } = { current: null };
+
+    // 1. Interleaved multi-career history: Arsenal Sep, Barcelona Aug, Arsenal Aug
+    storage.setItem(key, JSON.stringify([arsenalSep, barcaAug, arsenalAug]));
+    const { rerender, unmount } = render(
+      <WorkspaceSessionProvider
+        isDemoMode={true}
+        clubKey="club:arsenal"
+        storage={storage}
+        sessionResetNonce={0}
+      >
+        <HookHarness
+          options={{ enabled: true, clubName: 'Arsenal', refreshKey: 'interleaved' }}
+          onResult={(r) => {
+            latestRef.current = r;
+          }}
+        />
+      </WorkspaceSessionProvider>,
+    );
+
+    await waitFor(() => {
+      assert.equal(latestRef.current?.loading, false);
+      assert.equal(latestRef.current?.hasSnapshotPair, true);
+      assert.equal(latestRef.current?.fromDate, '01/08/2026');
+      assert.equal(latestRef.current?.toDate, '01/09/2026');
+      assert.equal(latestRef.current?.toClubName, 'Arsenal');
+    });
+
+    // 2. Four-point single-career timeline picks newest chronological pair (Oct -> Nov)
+    storage.setItem(key, JSON.stringify([arsenalNov, arsenalOct, arsenalSep, arsenalAug]));
+    rerender(
+      <WorkspaceSessionProvider
+        isDemoMode={true}
+        clubKey="club:arsenal"
+        storage={storage}
+        sessionResetNonce={0}
+      >
+        <HookHarness
+          options={{ enabled: true, clubName: 'Arsenal', refreshKey: 'four-point' }}
+          onResult={(r) => {
+            latestRef.current = r;
+          }}
+        />
+      </WorkspaceSessionProvider>,
+    );
+    await waitFor(() => {
+      assert.equal(latestRef.current?.loading, false);
+      assert.equal(latestRef.current?.fromDate, '01/10/2026');
+      assert.equal(latestRef.current?.toDate, '01/11/2026');
+    });
+
+    // 3. Re-imported older save (01/08/2026 captured AFTER 01/10/2026) pairs 01/09/2026 with 01/10/2026
+    const reimportedAug: SaveHistoryPoint = {
+      ...arsenalAug,
+      cacheKey: 'arsenal-aug-reimport',
+      capturedAt: '2026-10-05T10:00:00.000Z',
+    };
+    storage.setItem(key, JSON.stringify([reimportedAug, arsenalOct, arsenalSep]));
+    rerender(
+      <WorkspaceSessionProvider
+        isDemoMode={true}
+        clubKey="club:arsenal"
+        storage={storage}
+        sessionResetNonce={0}
+      >
+        <HookHarness
+          options={{ enabled: true, clubName: 'Arsenal', refreshKey: 'reimport' }}
+          onResult={(r) => {
+            latestRef.current = r;
+          }}
+        />
+      </WorkspaceSessionProvider>,
+    );
+    await waitFor(() => {
+      assert.equal(latestRef.current?.loading, false);
+      assert.equal(latestRef.current?.fromDate, '01/09/2026');
+      assert.equal(latestRef.current?.toDate, '01/10/2026');
+    });
+    unmount();
   });
 });
