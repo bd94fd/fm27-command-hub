@@ -8,10 +8,10 @@ The code is `src/utils/fm27SaveCompatibility.ts`. The Hub Data tab and the Analy
 
 | Build family | Status | Layout | Tested fmsave versions | Fields that changed |
 | --- | --- | --- | --- | --- |
-| FM27 27.1.1 (`27.1.1`, `27.1.1+2511875`) | Verified | 27.1 | 0.18.0 – 0.21.0 | Player `individualTrainingIntensity` (verified `27.1.1` and `27.2.0` builds only; disabled on `27.2.1` in `fmsave 0.21.0`), Player `weakerFootTraining`, Staff `scoutingKnowledge`, club `captaincy`, `boardObjectives` (`competition_objectives`), and plain-integer `1..20` facility grades (verified `27.1.1` and `27.2.0` builds only; disabled on `27.2.1` in `fmsave 0.21.0`) |
-| FM27 27.1.x (`27.1.0`, `27.1.0+2505117`) | Verified | 27.1 | 0.14.1 – 0.21.0 | Staff Preferred Jobs (`job_ratings`), staff secondary job, sponsorship `dates_reordered`, ClubTable 5-byte finance tail, tactics set-piece markers |
-| FM27 27.0.x (`27.0`, `27.0.1`) | Supported | 27.0 | 0.14.0 – 0.21.0 | ClubTable 0-byte finance tail, no staff Preferred Jobs, older tactics set-piece layout |
-| FM27 27.2.0 / 27.2.1 (`27.2.0+2531741`, `27.2.1+2536568`) | Verified | 27.2 native | 0.18.6 – 0.21.0 | Native 27.2 `STADIUM_TABLE`, `TRAINING`, `COMPETITION_ID_PAIRS`, 63-marker `TACTICS` patching, 27.2 captaincy schema `(24, 27)`, governance build-gate unlocks (including `boardObjectives`), and counted contract terms for `agent_contract_discussions` and `pending_contract_renewals`; `individualTrainingIntensity` and plain-integer `1..20` facility grades decode on `27.2.0` and are disabled on `27.2.1` in `fmsave 0.21.0`; later `27.2.2+` builds inherit `27.2` as Untested |
+| FM27 27.1.1 (`27.1.1`, `27.1.1+2511875`) | Verified | 27.1 | 0.18.0 – 0.22.0 | Player `individualTrainingIntensity` (verified `27.1.1` and `27.2.0` builds only; disabled on `27.2.1` in `fmsave 0.22.0`), Player `weakerFootTraining`, Staff `scoutingKnowledge`, club `captaincy`, `boardObjectives` (`competition_objectives`), and plain-integer `1..20` facility grades (verified `27.1.1` and `27.2.0` builds only; disabled on `27.2.1` in `fmsave 0.22.0`) |
+| FM27 27.1.x (`27.1.0`, `27.1.0+2505117`) | Verified | 27.1 | 0.14.1 – 0.22.0 | Staff Preferred Jobs (`job_ratings`), staff secondary job, sponsorship `dates_reordered`, ClubTable 5-byte finance tail, tactics set-piece markers |
+| FM27 27.0.x (`27.0`, `27.0.1`) | Supported | 27.0 | 0.14.0 – 0.22.0 | ClubTable 0-byte finance tail, no staff Preferred Jobs, older tactics set-piece layout |
+| FM27 27.2.0 / 27.2.1 (`27.2.0+2531741`, `27.2.1+2536568`) | Verified | 27.2 native | 0.18.6 – 0.22.0 | Native 27.2 `STADIUM_TABLE`, `TRAINING`, `COMPETITION_ID_PAIRS`, 63-marker `TACTICS` patching, 27.2 captaincy schema `(24, 27)`, governance build-gate unlocks (including `boardObjectives`), verified `27.2.1` `PlayerSeasonStats.{average_rating,clearances}` (including goalkeeper `clearances`), and counted contract terms for `agent_contract_discussions` and `pending_contract_renewals`; `individualTrainingIntensity` and plain-integer `1..20` facility grades decode on `27.2.0` and are disabled on `27.2.1` in `fmsave 0.22.0`; later `27.2.2+` builds inherit `27.2` as Untested |
 | Any other build | Unsupported | none | unknown | none trusted |
 
 ## What happens by status
@@ -40,8 +40,8 @@ The panel shows the detected build, save format version, save structure, status,
 5. Add a test in `src/utils/fm27SaveCompatibility.test.ts` for the new status and message.
 6. Run `npx tsc --noEmit && npm run lint && npm test && npm run build && npm run ui:audit`.
 
-## fmsave 0.21.0 build gates & additive capabilities
+## fmsave 0.22.0 build gates & additive capabilities
 
-- **Build-gated fields:** `individualTrainingIntensity` and plain-integer `1..20` facility grades decode on verified `27.1.1` and `27.2.0` builds only and are disabled on `27.2.1` in `fmsave 0.21.0` to prevent misreads.
-- **Additive capabilities:** `fmsave 0.21.0` exposes `TeamType` / `TeamTableLayout` metadata, structured `UnknownBuildWarning` fields, and compact person boundary fixes across FM27 `27.0.0`–`27.3.0` build checks.
+- **Build-gated fields:** `individualTrainingIntensity` and plain-integer `1..20` facility grades decode on verified `27.1.1` and `27.2.0` builds only and are disabled on `27.2.1` in `fmsave 0.22.0` to prevent misreads.
+- **Additive capabilities:** `fmsave 0.22.0` adds `Save.reader_availability()`, fixes FM27 current-season goalkeeper `clearances`, and marks `Team.{raw_max_age,max_age,name,short_name}` and `27.2.1` `PlayerSeasonStats.{average_rating,clearances}` as verified, building on `TeamType` / `TeamTableLayout` metadata, structured `UnknownBuildWarning` fields, and compact person boundary fixes across FM27 `27.0.0`–`27.3.0` build checks.
 - **CI enforcement:** `FM27_REQUIRE_FMSAVE=1` and the offline `npm run check:fmsave:sync` gate inside `npm run verify:gate` ensure pins, matrix rows, knowledge base entries, and docs stay in lockstep.
