@@ -10,9 +10,9 @@ import { useCurrency } from '../../context/CurrencyContext';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import {
   MISSING_VALUE,
+  formatCompactWeeklyWageOrZero,
   formatSignedWeeklyWageDelta,
   formatWeeklyWage,
-  type CurrencySymbol,
 } from '../../utils/formatting';
 import type { PlayerRecord } from '../../types/fm27';
 import { formatTransferWindowCountdown } from '../../utils/transferWindowHelpers';
@@ -126,9 +126,6 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
     setShowMobileStrategy(false);
   }, [view]);
   const sectionTitle = 'Transfers & Audit';
-
-  const formatCompactWeeklyWageOrZero = (amount: number, symbol: CurrencySymbol): string =>
-    amount === 0 ? `${symbol}0/wk` : formatWeeklyWage(amount, symbol);
 
   const compactWageComplianceLabel = (() => {
     const payroll = clubProfile.wagePayrollWeekly;
@@ -313,6 +310,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
       <InlineMetricStrip
         ariaLabel="Club financial and squad depth summary"
         layout={layoutMode === 'rail' ? 'stacked' : 'horizontal'}
+        size="summary"
         items={kpiItems}
       />
 

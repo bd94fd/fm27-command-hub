@@ -24,10 +24,16 @@ export interface InlineMetricItem {
 export interface InlineMetricStripProps {
   items: readonly InlineMetricItem[];
   layout?: 'horizontal' | 'stacked';
+  size?: 'summary' | 'compact';
   ariaLabel?: string;
   className?: string;
   gridClassName?: string;
 }
+
+const VALUE_SIZE_CLASSES: Record<'summary' | 'compact', string> = {
+  summary: 'type-kpi-value',
+  compact: 'font-mono text-sm sm:text-base font-bold tabular-nums leading-tight',
+};
 
 function hasSublabel(sublabel: React.ReactNode): boolean {
   return (
@@ -45,11 +51,14 @@ function resolveAutoTitle(content: React.ReactNode, override?: string): string |
 export const InlineMetricStrip: React.FC<InlineMetricStripProps> = ({
   items,
   layout = 'horizontal',
+  size = 'compact',
   ariaLabel,
   className = '',
   gridClassName = 'grid-cols-2 sm:grid-cols-4',
 }) => {
   if (items.length === 0) return null;
+
+  const valueScaleClass = VALUE_SIZE_CLASSES[size];
 
   if (layout === 'stacked') {
     return (
@@ -64,7 +73,8 @@ export const InlineMetricStrip: React.FC<InlineMetricStripProps> = ({
           >
             <dt className="type-label text-slate-500 dark:text-slate-400">{item.label}</dt>
             <dd
-              className={`mt-0.5 font-mono text-sm font-bold tabular-nums leading-tight break-words ${
+              title={resolveAutoTitle(item.value, item.valueTitle)}
+              className={`mt-0.5 ${valueScaleClass} break-words ${
                 item.valueClassName ?? 'text-slate-900 dark:text-white'
               }`}
             >
@@ -72,6 +82,7 @@ export const InlineMetricStrip: React.FC<InlineMetricStripProps> = ({
             </dd>
             {hasSublabel(item.sublabel) && (
               <dd
+                title={resolveAutoTitle(item.sublabel, item.sublabelTitle)}
                 className={`mt-0.5 type-meta leading-snug break-words ${
                   item.sublabelClassName ?? 'text-slate-500 dark:text-slate-400'
                 }`}
@@ -100,7 +111,7 @@ export const InlineMetricStrip: React.FC<InlineMetricStripProps> = ({
           </dt>
           <dd
             title={resolveAutoTitle(item.value, item.valueTitle)}
-            className={`mt-0.5 font-mono text-xs sm:text-sm font-bold tabular-nums leading-tight truncate ${
+            className={`mt-0.5 ${valueScaleClass} truncate ${
               item.valueClassName ?? 'text-slate-900 dark:text-white'
             }`}
           >

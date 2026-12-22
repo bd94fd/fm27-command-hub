@@ -1,5 +1,6 @@
 import { StaffAttributes, StaffJobRatings, StaffRecord } from '../types/fm27';
 import { readStaffAttribute, readValidAttribute } from './attributeValidity';
+import { DEFAULT_CURRENCY_SYMBOL, formatWeeklyWage, type CurrencySymbol } from './formatting';
 import {
   isBoardExecutiveRole,
   isStaffContractExpiringSoon,
@@ -630,6 +631,7 @@ export function buildUnifiedStaffMatrix(staffList: StaffRecord[]): UnifiedStaffM
 export interface StaffKpiSummary {
   totalStaff: number;
   weeklyPayrollLabel: string;
+  weeklyPayrollKnownWeekly?: number | null;
   excludedBoardCount: number;
   expiringSoonCount: number;
   averageHeadlineStars: number | null;
@@ -665,6 +667,7 @@ export function computeStaffKpiSummary(
   return {
     totalStaff: list.length,
     weeklyPayrollLabel: formatWeeklyStaffPayroll(payroll, currencySymbol),
+    weeklyPayrollKnownWeekly: payroll.knownWeekly > 0 ? payroll.knownWeekly : null,
     excludedBoardCount: payroll.excludedWithoutContractCount,
     expiringSoonCount,
     averageHeadlineStars,
@@ -731,13 +734,15 @@ export function computeWeeklyStaffPayroll(
  */
 export function formatWeeklyStaffPayroll(
   payroll: WeeklyStaffPayroll,
-  currencySymbol = '£',
+  currencySymbol: string = DEFAULT_CURRENCY_SYMBOL,
 ): string {
   if (payroll.staffCount === 0 || payroll.knownWeekly <= 0) return '--';
+  const sym = (currencySymbol || DEFAULT_CURRENCY_SYMBOL) as CurrencySymbol;
+  const compactKnown = formatWeeklyWage(payroll.knownWeekly, sym);
   if (payroll.missingWageCount === 0) {
-    return `${currencySymbol}${payroll.knownWeekly.toLocaleString()}/wk`;
+    return compactKnown;
   }
-  return `${currencySymbol}${payroll.knownWeekly.toLocaleString()}/wk known (${payroll.missingWageCount} of ${payroll.staffCount} without wage)`;
+  return `${compactKnown} known (${payroll.missingWageCount} of ${payroll.staffCount} without wage)`;
 }
 
 /**

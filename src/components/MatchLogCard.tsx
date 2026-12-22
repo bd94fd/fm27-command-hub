@@ -416,14 +416,14 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
           <div className="hidden desktop-shell:grid desktop-shell:grid-cols-4 gap-1.5">
             <div className="rounded-lg border surface-recessed px-3 py-1.5 min-w-0">
               <div className="type-label text-slate-500 dark:text-slate-400">xG Battle</div>
-              <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-slate-900 dark:text-slate-100 truncate">
+              <div className="mt-0.5 font-mono text-base font-bold tabular-nums text-slate-900 dark:text-white truncate">
                 {hasXg ? `${m.xGFor?.toFixed(2)} – ${m.xGAgainst?.toFixed(2)}` : MISSING_VALUE}
               </div>
             </div>
 
             <div className="rounded-lg border surface-recessed px-3 py-1.5 min-w-0">
               <div className="type-label text-slate-500 dark:text-slate-400">Shots</div>
-              <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-slate-900 dark:text-slate-100 truncate">
+              <div className="mt-0.5 font-mono text-base font-bold tabular-nums text-slate-900 dark:text-white truncate">
                 {hasShots
                   ? `${m.shotsFor}${
                       m.shotsAgainst && m.shotsAgainst !== '—' ? ` vs ${m.shotsAgainst}` : ''
@@ -434,7 +434,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
 
             <div className="rounded-lg border surface-recessed px-3 py-1.5 min-w-0">
               <div className="type-label text-slate-500 dark:text-slate-400">Possession</div>
-              <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-slate-900 dark:text-slate-100 truncate">
+              <div className="mt-0.5 font-mono text-base font-bold tabular-nums text-slate-900 dark:text-white truncate">
                 {m.possession !== null
                   ? `${Number(m.possession).toFixed(Number.isInteger(m.possession) ? 0 : 1)}%`
                   : MISSING_VALUE}
@@ -443,7 +443,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
 
             <div className="rounded-lg border surface-recessed px-3 py-1.5 min-w-0">
               <div className="type-label text-slate-500 dark:text-slate-400">Pass Acc.</div>
-              <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-slate-900 dark:text-slate-100 truncate">
+              <div className="mt-0.5 font-mono text-base font-bold tabular-nums text-slate-900 dark:text-white truncate">
                 {m.passCompletion !== null ? `${m.passCompletion}%` : MISSING_VALUE}
               </div>
             </div>

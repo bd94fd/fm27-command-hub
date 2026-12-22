@@ -134,6 +134,24 @@ export function formatCompactWeeklyWage(
 export const formatWeeklyWage = formatCompactWeeklyWage;
 
 /**
+ * Zero-safe compact weekly wage formatter (`£3.25M/wk`, `£656.0K/wk`, `£0/wk`).
+ * Returns `${currencySymbol}0/wk` for explicit zero totals and `MISSING_VALUE` for
+ * null, undefined, non-finite, or negative inputs.
+ */
+export function formatCompactWeeklyWageOrZero(
+  wagePw?: number | null,
+  currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL,
+): string {
+  if (typeof wagePw !== 'number' || !Number.isFinite(wagePw) || wagePw < 0) {
+    return MISSING_VALUE;
+  }
+  if (wagePw === 0) {
+    return `${currencySymbol}0/wk`;
+  }
+  return formatCompactWeeklyWage(wagePw, currencySymbol);
+}
+
+/**
  * Exact weekly wage formatter (`£1,234/wk`, `€0/wk`, or `MISSING_VALUE`).
  * Preserves explicit zero for aggregate savings/totals where `0` is meaningful.
  */

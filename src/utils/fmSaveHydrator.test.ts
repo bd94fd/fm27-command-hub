@@ -299,7 +299,7 @@ test('hydrateAppFromDecodedFmSave updates squad stats/attributes, logs new match
   assert.match(hydrated.leagueStandingLabel || '', /#3 of 16 .* \+3 GD/);
   assert.match(hydrated.squadOutputLabel || '', /5 Gls \(5\.57 xG\)/);
   assert.match(hydrated.tacticHeadlineLabel || '', /4-3-3 Counter Positive/);
-  assert.match(hydrated.wageComplianceLabel || '', /£9,707 \/ £10,203\/wk/);
+  assert.match(hydrated.wageComplianceLabel || '', /£9\.71K \/ £10\.2K\/wk/);
 
   // Squad stats & attributes updated, relative stars computed, and raw CA/PA NEVER exposed
   const epolo = hydrated.updatedSquad.find((p) => p.name === 'Mbey Epolo');
@@ -579,7 +579,7 @@ test('an undecoded staff wage stays null so the payroll total reads -- instead o
   const payroll = computeWeeklyStaffPayroll(staff);
   assert.equal(payroll.totalWeekly, null);
   assert.equal(payroll.missingWageCount, 1);
-  assert.equal(formatWeeklyStaffPayroll(payroll), '£1,250/wk known (1 of 2 without wage)');
+  assert.equal(formatWeeklyStaffPayroll(payroll), '£1.25K/wk known (1 of 2 without wage)');
 });
 
 test('Worker cache-buster is bumped to ?v=95 and FmImportScope supports club_and_division with clamping', () => {

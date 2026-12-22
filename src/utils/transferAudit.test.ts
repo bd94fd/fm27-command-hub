@@ -1076,7 +1076,7 @@ test('R407: buildSquadTransferAudit produces zero £ characters for EUR and USD 
     );
     assert.ok(allStrings.includes(`est. burn ${symbol}40,000/mo`));
     assert.ok(allStrings.includes(`${symbol}0 loan fee`));
-    assert.ok(allStrings.includes(`${symbol}2,000/wk headroom`));
+    assert.ok(allStrings.includes(`${symbol}2.00K/wk headroom`));
   }
 });
 

@@ -4,6 +4,8 @@ import { buildFinancesPanelFromSave, type ClubFinancesPanelData } from '../../ut
 import { useCurrency } from '../../context/CurrencyContext';
 import {
   DEFAULT_CURRENCY_SYMBOL,
+  formatExactWeeklyWage,
+  formatSignedWeeklyWageDelta,
   resolveCurrencySymbol,
   type CurrencySymbol,
 } from '../../utils/formatting';
@@ -26,14 +28,16 @@ const FinancesStat: React.FC<{
   label: string;
   value: string;
   hint?: string;
+  valueTitle?: string;
   valueClassName?: string;
   className?: string;
-}> = ({ label, value, hint, valueClassName, className }) => (
+}> = ({ label, value, hint, valueTitle, valueClassName, className }) => (
   <KpiTile
     size="primary"
     label={label}
     value={value}
     sublabel={hint}
+    valueTitle={valueTitle}
     valueClassName={valueClassName || 'text-slate-900 dark:text-white'}
     className={className}
   />
@@ -187,6 +191,25 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
   const runwaySpansMobileRow = !hasAvgNetTile && !hasScoutingBudgetTile;
   const scoutingSpansMobileRow = hasAvgNetTile && hasScoutingBudgetTile;
 
+  const payrollCurrency = (financesPanel.currencySymbol ||
+    DEFAULT_CURRENCY_SYMBOL) as CurrencySymbol;
+  const exactComplianceTitle = (() => {
+    const payroll = financesPanel.payroll.wagePayrollWeekly;
+    const budget = financesPanel.payroll.wageBudgetWeekly;
+    if (payroll !== null && budget !== null) {
+      const deltaExact = formatSignedWeeklyWageDelta(
+        Math.round(budget - payroll),
+        payrollCurrency,
+        'exact',
+      );
+      return `Exact: ${formatExactWeeklyWage(payroll, payrollCurrency).replace(/\/wk$/, '')} / ${formatExactWeeklyWage(budget, payrollCurrency)} (${deltaExact})`;
+    }
+    if (payroll !== null) {
+      return `Exact: ${formatExactWeeklyWage(payroll, payrollCurrency)}`;
+    }
+    return undefined;
+  })();
+
   return (
     <section
       aria-label="Club Finances"
@@ -211,6 +234,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
           </p>
         </div>
         <span
+          title={exactComplianceTitle}
           className={`rounded-md border px-2 py-0.5 font-mono type-meta font-semibold tabular-nums ${
             financesPanel.payroll.wageSeverity === 'over'
               ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/40'
@@ -551,7 +575,10 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
             <span className="type-meta font-semibold text-slate-700 dark:text-slate-300">
               Combined Weekly Wages (Players + Known Staff)
             </span>
-            <span className="font-mono text-sm font-bold text-slate-950 dark:text-white tabular-nums">
+            <span
+              title={`Exact: ${formatExactWeeklyWage(financesPanel.payroll.combinedKnownWeeklyPayroll, payrollCurrency)}`}
+              className="font-mono text-sm font-bold text-slate-950 dark:text-white tabular-nums"
+            >
               ~{financesPanel.payroll.combinedKnownWeeklyPayrollLabel}
             </span>
             <span className="w-full type-meta text-slate-500 dark:text-slate-400">
@@ -566,21 +593,41 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
           <FinancesStat
             label="Player Wage Bill"
             value={financesPanel.payroll.clubPayrollLabel}
+            valueTitle={
+              financesPanel.payroll.wagePayrollWeekly !== null
+                ? `Exact: ${formatExactWeeklyWage(financesPanel.payroll.wagePayrollWeekly, payrollCurrency)}`
+                : undefined
+            }
             hint="Official player spend counted against your FM27 wage budget — staff wages are separate and not included"
           />
           <FinancesStat
             label="Player Wage Budget"
             value={financesPanel.payroll.wageBudgetLabel}
+            valueTitle={
+              financesPanel.payroll.wageBudgetWeekly !== null
+                ? `Exact: ${formatExactWeeklyWage(financesPanel.payroll.wageBudgetWeekly, payrollCurrency)}`
+                : undefined
+            }
             hint={financesPanel.payroll.wageHeadroomLabel}
           />
           <FinancesStat
             label="Weekly Staff Payroll"
             value={financesPanel.payroll.staffPayrollLabel}
+            valueTitle={
+              financesPanel.payroll.staffPayrollWeekly !== null
+                ? `Exact: ${formatExactWeeklyWage(financesPanel.payroll.staffPayrollWeekly, payrollCurrency)}`
+                : undefined
+            }
             hint="Paid on top of player wages — separate from the player wage bill; board/executives without contracts excluded"
           />
           <FinancesStat
             label="Squad Wage Subtotal"
             value={financesPanel.payroll.squadWageSubtotalLabel}
+            valueTitle={
+              typeof financesPanel.payroll.squadWageSubtotalWeekly === 'number'
+                ? `Exact: ${formatExactWeeklyWage(financesPanel.payroll.squadWageSubtotalWeekly, payrollCurrency)}`
+                : undefined
+            }
             hint="Included inside the Player Wage Bill above (not extra). Sum of individual player contracts — a subset of the player wage bill, lower because youth, loan, and bonus commitments are separate"
           />
         </div>

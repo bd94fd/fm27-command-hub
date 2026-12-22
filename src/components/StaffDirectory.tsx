@@ -34,7 +34,7 @@ import {
 } from '../utils/emptyStateCopy';
 import { PlayerRecord, StaffRecord } from '../types/fm27';
 import { formatContractExpiry } from '../utils/displayValue';
-import { formatWeeklyWage, MISSING_VALUE } from '../utils/formatting';
+import { formatExactWeeklyWage, formatWeeklyWage, MISSING_VALUE } from '../utils/formatting';
 import { nextWindowLimit, takeLeadingWindow } from '../utils/listWindow';
 import { useCurrency } from '../context/CurrencyContext';
 import { JobVacancyEntry, StaffMarketCandidate } from '../types/fmSave';
@@ -109,6 +109,11 @@ const FILTER_ORDER: StaffDirectoryFilter[] = [
 ];
 
 const StaffMetrics: React.FC<{ kpi: StaffKpiSummary; inline?: boolean }> = ({ kpi, inline }) => {
+  const { currencySymbol } = useCurrency();
+  const payrollExactTitle =
+    typeof kpi.weeklyPayrollKnownWeekly === 'number' && kpi.weeklyPayrollKnownWeekly > 0
+      ? `Exact: ${formatExactWeeklyWage(kpi.weeklyPayrollKnownWeekly, currencySymbol)}`
+      : undefined;
   const items = [
     {
       label: 'Total Staff',
@@ -124,6 +129,7 @@ const StaffMetrics: React.FC<{ kpi: StaffKpiSummary; inline?: boolean }> = ({ kp
       Icon: Wallet,
       iconCls: 'text-emerald-400',
       value: kpi.weeklyPayrollLabel,
+      valueTitle: payrollExactTitle,
       cls: 'text-emerald-300',
       sub:
         kpi.excludedBoardCount > 0
@@ -151,14 +157,16 @@ const StaffMetrics: React.FC<{ kpi: StaffKpiSummary; inline?: boolean }> = ({ kp
   if (inline) {
     return (
       <div className="flex flex-wrap items-center gap-y-1 text-xs divide-x divide-slate-800">
-        {items.map(({ label, short, Icon, iconCls, value, cls, sub }) => (
+        {items.map(({ label, short, Icon, iconCls, value, valueTitle, cls, sub }) => (
           <div
             key={label}
             className="flex items-center gap-1.5 px-3 first:pl-0 last:pr-0 text-slate-300"
             title={sub}
           >
             <Icon className={`h-3.5 w-3.5 shrink-0 ${iconCls}`} />
-            <span className={`font-mono font-bold tabular-nums ${cls}`}>{value}</span>
+            <span title={valueTitle} className={`font-mono font-bold tabular-nums ${cls}`}>
+              {value}
+            </span>
             <span className="text-slate-400">{short}</span>
           </div>
         ))}
@@ -167,12 +175,13 @@ const StaffMetrics: React.FC<{ kpi: StaffKpiSummary; inline?: boolean }> = ({ kp
   }
   return (
     <KpiStrip columns={4} className="grid grid-cols-2 sm:grid-cols-4">
-      {items.map(({ label, Icon, iconCls, value, cls, sub }) => (
+      {items.map(({ label, Icon, iconCls, value, valueTitle, cls, sub }) => (
         <KpiTile
           key={label}
           label={label}
           icon={<Icon className={`h-3.5 w-3.5 ${iconCls}`} />}
           value={value}
+          valueTitle={valueTitle}
           valueClassName={cls}
           sublabel={sub}
           className="bg-slate-900/70"
@@ -438,7 +447,17 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
         align: 'right',
         numeric: true,
         cellClassName: 'text-slate-300 whitespace-nowrap',
-        render: (s) => formatWeeklyWage(s.wagePw, currencySymbol),
+        render: (s) => (
+          <span
+            title={
+              typeof s.wagePw === 'number' && s.wagePw > 0
+                ? `Exact: ${formatExactWeeklyWage(s.wagePw, currencySymbol)}`
+                : undefined
+            }
+          >
+            {formatWeeklyWage(s.wagePw, currencySymbol)}
+          </span>
+        ),
       },
       {
         id: 'expiry',

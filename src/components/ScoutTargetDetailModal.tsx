@@ -380,6 +380,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
           {/* Deal Economics & Strict Budget Gate Strip */}
           <InlineMetricStrip
             ariaLabel="Deal economics and role fit summary"
+            size="summary"
             className="grid-cols-1 sm:grid-cols-3 py-2"
             items={[
               {

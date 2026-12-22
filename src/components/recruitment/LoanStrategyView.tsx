@@ -84,6 +84,7 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
 
         <InlineMetricStrip
           ariaLabel="Loan strategy calibration summary"
+          size="summary"
           items={[
             {
               id: 'starter-floor',

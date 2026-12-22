@@ -265,7 +265,7 @@ test('Staff tab ratings, payroll and expiry match the Analyst context', () => {
   const kpi = computeStaffKpiSummary(staffList, SAVE_DATE);
 
   assert.equal(kpi.totalStaff, staffList.length);
-  assert.equal(kpi.weeklyPayrollLabel, '£1,550/wk');
+  assert.equal(kpi.weeklyPayrollLabel, '£1.55K/wk');
   assert.equal(kpi.expiringSoonCount, 1);
   assert.ok(context.includes(`=== BACKROOM STAFF (${staffList.length}) ===`));
   assert.ok(context.includes(`Weekly Staff Payroll: ${kpi.weeklyPayrollLabel}`));
@@ -302,7 +302,8 @@ test('Staff tab server render carries the same KPI numbers and headlines', () =>
     }),
   );
 
-  assert.ok(html.includes('£1,550/wk'));
+  assert.ok(html.includes('£1.55K/wk'));
+  assert.ok(html.includes('Exact: £1,550/wk'));
   assert.ok(html.includes('Expiring Soon (1)'));
   for (const member of staffList) {
     const headline = getStaffHeadlineDisplay(member);
@@ -319,11 +320,11 @@ test('Hub finances, squad wage subtotal and Analyst quote the same totals', () =
   assert.equal(payroll.cash.balanceLabel, '-£749K');
   assert.equal(payroll.cash.monthlyNetLabel, '-£25K/mo');
   assert.equal(payroll.cash.runwayLabel, 'Warning · 8 months');
-  assert.equal(payroll.payroll.clubPayrollLabel, '£10,257/wk');
-  assert.equal(payroll.payroll.wageBudgetLabel, '£10,203/wk');
-  assert.equal(payroll.payroll.wageComplianceLabel, '£10,257 / £10,203/wk (-£54/wk)');
-  assert.equal(payroll.payroll.staffPayrollLabel, '£1,550/wk');
-  assert.equal(payroll.payroll.squadWageSubtotalLabel, '£1,140/wk');
+  assert.equal(payroll.payroll.clubPayrollLabel, '£10.3K/wk');
+  assert.equal(payroll.payroll.wageBudgetLabel, '£10.2K/wk');
+  assert.equal(payroll.payroll.wageComplianceLabel, '£10.3K / £10.2K/wk (-£54/wk)');
+  assert.equal(payroll.payroll.staffPayrollLabel, '£1.55K/wk');
+  assert.equal(payroll.payroll.squadWageSubtotalLabel, '£1.14K/wk');
   assert.equal(payroll.sponsorships[0].annualValueLabel, '£1.50M');
 
   const subtotal = computeSquadWageSubtotal(players.map((p) => p.wagePw));

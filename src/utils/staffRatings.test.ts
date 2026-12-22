@@ -597,19 +597,19 @@ test('R258: staffContractDaysRemaining and isStaffContractExpiringSoon never fal
 
 test('R258: formatWeeklyStaffPayroll and computeStaffKpiSummary respect custom currencySymbol', () => {
   const payroll = computeWeeklyStaffPayroll([{ wagePw: 1000, role: 'Coach' }]);
-  assert.equal(formatWeeklyStaffPayroll(payroll), '£1,000/wk');
-  assert.equal(formatWeeklyStaffPayroll(payroll, '€'), '€1,000/wk');
-  assert.equal(formatWeeklyStaffPayroll(payroll, '$'), '$1,000/wk');
+  assert.equal(formatWeeklyStaffPayroll(payroll), '£1.00K/wk');
+  assert.equal(formatWeeklyStaffPayroll(payroll, '€'), '€1.00K/wk');
+  assert.equal(formatWeeklyStaffPayroll(payroll, '$'), '$1.00K/wk');
 
   const partial = computeWeeklyStaffPayroll([
     { wagePw: 1000, role: 'Coach' },
     { wagePw: null, role: 'Scout' },
   ]);
-  assert.equal(formatWeeklyStaffPayroll(partial, '€'), '€1,000/wk known (1 of 2 without wage)');
+  assert.equal(formatWeeklyStaffPayroll(partial, '€'), '€1.00K/wk known (1 of 2 without wage)');
 
   const coach = makeStaff('Coach', { wagePw: 1000, expires: '30/06/2028' });
   const kpiEur = computeStaffKpiSummary([coach], '15/02/2028', '€');
-  assert.equal(kpiEur.weeklyPayrollLabel, '€1,000/wk');
+  assert.equal(kpiEur.weeklyPayrollLabel, '€1.00K/wk');
 });
 
 test('R260: staff with missing attributes return unrated ratings and never leak NaN★ into computeStaffKpiSummary', () => {
