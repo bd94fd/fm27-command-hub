@@ -773,3 +773,69 @@ test('R659: buildEnrichedSquadRows and computeSquadSummary exclude incoming loan
     ['perm-exp'],
   );
 });
+
+test('R686: computeSquadSummary and wage sort use resolveClubWeeklyWageShare for incoming loanees and trialists', () => {
+  const zeroShareLoanee = makePlayer({
+    id: 'loan-zero',
+    name: 'Zero Share Loanee',
+    onLoan: true,
+    wagePw: 18_000,
+    loanDetails: {
+      parentClub: 'Parent FC',
+      parentClubUid: 1001,
+      loanStart: '01/07/2026',
+      loanEnd: '30/06/2027',
+      loanMonthsLeft: 4,
+      parentWagePw: 18_000,
+      borrowerWagePw: 0,
+      wageSharePct: 0,
+    },
+  });
+  const partialShareLoanee = makePlayer({
+    id: 'loan-partial',
+    name: 'Partial Share Loanee',
+    onLoan: true,
+    wagePw: 10_000,
+    loanDetails: {
+      parentClub: 'Parent FC',
+      parentClubUid: 1002,
+      loanStart: '01/07/2026',
+      loanEnd: '31/08/2027',
+      loanMonthsLeft: 6,
+      parentWagePw: 10_000,
+      borrowerWagePw: 2_200,
+      wageSharePct: 22,
+    },
+  });
+  const trialist = makePlayer({
+    id: 'trial-wage',
+    name: 'Trialist Player',
+    onTrial: true,
+    wagePw: 1_500,
+  });
+
+  const rows = buildEnrichedSquadRows(
+    [zeroShareLoanee, partialShareLoanee, trialist],
+    undefined,
+    '15/02/2027',
+  );
+
+  // £0-share loanee (£18k parent wage) + partial-share loanee (£2.2k share) + trialist (£0) = £2,200/wk
+  const summary = computeSquadSummary(rows);
+  assert.equal(summary.totalWagePw, 2_200);
+
+  const sortedByWageDesc = filterAndSortSquadRows(rows, {
+    unit: 'ALL',
+    search: '',
+    posGroup: 'ALL',
+    status: 'ALL',
+    expiryYear: 'ALL',
+    availability: 'ALL',
+    sortKey: 'wage',
+    sortDir: 'desc',
+  });
+  assert.deepEqual(
+    sortedByWageDesc.map((r) => r.player.id),
+    ['loan-partial', 'loan-zero', 'trial-wage'],
+  );
+});

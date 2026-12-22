@@ -1612,3 +1612,55 @@ test('R659: computeProgressionDiff excludes NaN, null, 0, and negative ages from
   assert.equal(teenEntry.isYouthIntakeHighlight, true);
   assert.equal(Number((teenEntry.potentialStars - teenEntry.abilityStars).toFixed(1)), 1.5);
 });
+
+test('R686: computeProgressionDiff excludes newly arrived teenage loanees from newgenRadar and youthIntakeHighlights while keeping retained loanees tracked', () => {
+  const retainedLoaneeBase: PlayerRecord = {
+    ...makePlayer(9801, 'Retained Loanee', 19, { passing: 12, determination: 13 }),
+    onLoan: true,
+  };
+  const retainedLoaneeLatest: PlayerRecord = {
+    ...makePlayer(9801, 'Retained Loanee', 19, { passing: 14, determination: 15 }),
+    onLoan: true,
+  };
+  const incomingTeenLoanee: PlayerRecord = {
+    ...makePlayer(9802, 'Incoming Teen Loanee', 18, { pace: 15, determination: 14 }),
+    onLoan: true,
+  };
+  const permanentYouthIntake: PlayerRecord = makePlayer(9803, 'Academy Graduate', 18, {
+    pace: 14,
+    determination: 15,
+  });
+
+  const baseSnap = buildProgressionSnapshot('KVV Zelzate', '2027-08-01', [retainedLoaneeBase]);
+  const latestSnap = buildProgressionSnapshot('KVV Zelzate', '2027-10-01', [
+    retainedLoaneeLatest,
+    incomingTeenLoanee,
+    permanentYouthIntake,
+  ]);
+
+  const diff = computeProgressionDiff(baseSnap, latestSnap);
+
+  // Incoming teenage loanee must not appear in newgenRadar or youthIntakeHighlights
+  assert.equal(
+    diff.newgenRadar.some((entry) => entry.uid === 9802),
+    false,
+  );
+  assert.equal(
+    diff.youthIntakeHighlights.some((entry) => entry.uid === 9802),
+    false,
+  );
+
+  // Permanent 18-year-old intake player remains highlighted
+  const intakeEntry = diff.newgenRadar.find((entry) => entry.uid === 9803);
+  assert.ok(intakeEntry);
+  assert.equal(intakeEntry.isYouthIntakeHighlight, true);
+  assert.ok(diff.youthIntakeHighlights.some((entry) => entry.uid === 9803));
+
+  // Retained loanee present in both snapshots still tracks attribute progression deltas
+  const retainedSummary = diff.playerSummaries.find((s) => s.uid === 9801);
+  assert.ok(retainedSummary);
+  assert.ok(retainedSummary.netDelta > 0);
+  assert.ok(
+    diff.risers.some((d) => d.uid === 9801 && d.attributeName === 'passing' && d.delta === 2),
+  );
+});

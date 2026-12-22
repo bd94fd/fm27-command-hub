@@ -462,6 +462,7 @@ describe('R373: MentoringOptimizerCard inline editor & SquadProgressionView ment
         name: 'L. Modric',
         position: 'MC',
         age: 34,
+        expires: '',
         contractExpiryMonths: 4,
         minutes: 1400,
         personality: 'Model Citizen',

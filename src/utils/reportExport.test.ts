@@ -48,7 +48,7 @@ const makePlayer = (
     ability: 3.5,
     potential: 4.2,
     wagePw: 625,
-    expires: '30/06/2028',
+    expires: '30/06/2029',
     contractExpiryMonths: 20,
     nation: 'Belgium',
     status: 'Starter',
@@ -64,6 +64,7 @@ const players: PlayerRecord[] = [
     name: 'Nathan Kaninda',
     position: 'AMR',
     rating: 7.42,
+    expires: '11/02/2028',
     contractExpiryMonths: 6,
   }),
   makePlayer({
@@ -72,6 +73,7 @@ const players: PlayerRecord[] = [
     position: 'ST',
     rating: null,
     wagePw: 1200,
+    expires: '--',
     contractExpiryMonths: undefined,
   }),
 ];
@@ -820,4 +822,100 @@ test('R638: Demo Mode exports include demo filename marker and sample-club notic
   assert.match(demoPrint.html, /Demo Mode · Sample club data/);
   assert.match(demoPrint.html, /Demo Mode sample club data/);
   assert.doesNotMatch(demoPrint.html, /Figures come from your save file/);
+});
+
+test('R686: reportExport uses club weekly wage shares and excludes incoming loanees, trialists, and 0-month unknown expiries from club contract counts and rows', () => {
+  const zeroShareLoanee = makePlayer({
+    id: 'r686-loan-zero',
+    name: 'Zero Share Loanee',
+    position: 'MC',
+    onLoan: true,
+    wagePw: 18_000,
+    expires: '30/06/2029',
+    contractExpiryMonths: 4,
+    loanDetails: {
+      parentClub: 'Parent FC',
+      parentClubUid: 1001,
+      loanStart: '01/07/2027',
+      loanEnd: '31/12/2027',
+      loanMonthsLeft: 4,
+      parentWagePw: 18_000,
+      borrowerWagePw: 0,
+      wageSharePct: 0,
+    },
+  });
+  const partialShareLoanee = makePlayer({
+    id: 'r686-loan-partial',
+    name: 'Partial Share Loanee',
+    position: 'AMR',
+    onLoan: true,
+    wagePw: 10_000,
+    expires: '30/06/2029',
+    contractExpiryMonths: 5,
+    loanDetails: {
+      parentClub: 'Parent FC',
+      parentClubUid: 1002,
+      loanStart: '01/07/2027',
+      loanEnd: '31/01/2028',
+      loanMonthsLeft: 5,
+      parentWagePw: 10_000,
+      borrowerWagePw: 2_200,
+      wageSharePct: 22,
+    },
+  });
+  const trialist = makePlayer({
+    id: 'r686-trial',
+    name: 'Trialist Midfielder',
+    position: 'DM',
+    onTrial: true,
+    wagePw: 900,
+    expires: '30/09/2027',
+    contractExpiryMonths: 1,
+  });
+  const unknownExpiryPermanent = makePlayer({
+    id: 'r686-unknown',
+    name: 'Unknown Expiry Defender',
+    position: 'DC',
+    wagePw: 1_500,
+    expires: '--',
+    contractExpiryMonths: 0,
+  });
+
+  const nonExpiringContext: ReportContext = {
+    clubName: 'KVV Zelzate',
+    saveDate: '11/08/2027',
+    players: [zeroShareLoanee, partialShareLoanee, trialist, unknownExpiryPermanent],
+    staff,
+  };
+
+  // Report card reports 0 expiring club contracts when only loanees, trialists, and unknown-expiry sentinels exist
+  const contractsCard = buildReportCardModel(nonExpiringContext, 'contracts');
+  const contractsStats = Object.fromEntries(contractsCard.headline.map((h) => [h.label, h.value]));
+  assert.equal(contractsStats['Expiring <= 12m'], '0');
+  assert.equal(contractsStats['Expiring <= 6m'], '0');
+
+  const defaultCard = buildReportCardModel(nonExpiringContext);
+  const defaultStats = Object.fromEntries(defaultCard.headline.map((h) => [h.label, h.value]));
+  assert.equal(defaultStats['Expiring in 12 months'], '0');
+
+  // Contract CSV excludes incoming loanees, trialists, and unknown-expiry sentinels while preserving staff rows
+  const contractRows = buildReportRows('contracts', nonExpiringContext);
+  assert.equal(contractRows.filter((row) => row[0] === 'Player').length, 0);
+  assert.equal(contractRows.filter((row) => row[0] === 'Staff').length, 1);
+
+  // Squad CSV uses club wage share (blank for £0-share loanee & trialist, 2200 for partial-share) and omits 0-month unknown expiry
+  const squadRows = buildReportRows('squad', nonExpiringContext);
+  const header = squadRows[0];
+  const wageIdx = header.indexOf('Wage/wk');
+  const monthsIdx = header.indexOf('Months left');
+  const byName = Object.fromEntries(squadRows.slice(1).map((row) => [String(row[1]), row]));
+
+  assert.equal(byName['Zero Share Loanee'][wageIdx], '');
+  assert.equal(byName['Zero Share Loanee'][monthsIdx], '4');
+  assert.equal(byName['Partial Share Loanee'][wageIdx], 2_200);
+  assert.equal(byName['Partial Share Loanee'][monthsIdx], '5');
+  assert.equal(byName['Trialist Midfielder'][wageIdx], '');
+  assert.equal(byName['Trialist Midfielder'][monthsIdx], '');
+  assert.equal(byName['Unknown Expiry Defender'][wageIdx], 1_500);
+  assert.equal(byName['Unknown Expiry Defender'][monthsIdx], '');
 });

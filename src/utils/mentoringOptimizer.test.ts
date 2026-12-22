@@ -596,6 +596,7 @@ test('R449: computes Mentor Succession, Low Minutes, and Dropped From Group life
       name: 'L. Modric',
       position: 'MC',
       age: 34,
+      expires: '',
       contractExpiryMonths: 4,
       minutes: 1380,
       personality: 'Model Citizen',
@@ -1562,4 +1563,264 @@ test('R658: blocks mixed GK-outfield groups in evaluateGroupHealth and buildMent
   assert.equal(sparsePlan.recommendedGroups.length, 1);
   assert.equal(sparsePlan.recommendedGroups[0]?.mentors[0]?.determination, null);
   assert.equal(sparsePlan.recommendedGroups[0]?.mentors[0]?.leadership, null);
+});
+
+test('R686: mentoringOptimizer rejects undecoded 0/negative/NaN ages across eligibility, groups, promotions, and lifecycle alerts', () => {
+  const zeroAgeFirstTeam = mkPlayer({
+    id: 'r686-age-0',
+    name: 'Undecoded Zero',
+    position: 'DC',
+    age: 0,
+    ability: 2.0,
+    potential: 4.5,
+    minutes: 0,
+    personality: 'Balanced',
+    attributes: { ...mkPlayer().attributes, determination: 10 },
+  });
+  const nanAgeFirstTeam = mkPlayer({
+    id: 'r686-age-nan',
+    name: 'Undecoded NaN',
+    position: 'DC',
+    age: Number.NaN,
+    ability: 2.0,
+    potential: 4.5,
+    minutes: 0,
+    personality: 'Balanced',
+    attributes: { ...mkPlayer().attributes, determination: 10 },
+  });
+  const negativeAgeYouth = mkPlayer({
+    id: 'r686-age-neg',
+    name: 'Undecoded Youth',
+    position: 'DC',
+    age: -1,
+    squadUnit: 'U18',
+    ability: 1.5,
+    potential: 4.5,
+    personality: 'Balanced',
+    attributes: { ...mkPlayer().attributes, determination: 10 },
+  });
+  const seniorMentor = mkPlayer({
+    id: 'r686-mentor',
+    name: 'Solid Captain',
+    position: 'DC',
+    age: 29,
+    minutes: 1200,
+    personality: 'Model Professional',
+    attributes: { ...mkPlayer().attributes, determination: 17, leadership: 16 },
+  });
+  const validYouthA = mkPlayer({
+    id: 'r686-y1',
+    name: 'Valid Youth A',
+    position: 'DC',
+    age: 19,
+    ability: 2.0,
+    potential: 4.0,
+    minutes: 600,
+    personality: 'Balanced',
+    attributes: { ...mkPlayer().attributes, determination: 11 },
+  });
+  const validYouthB = mkPlayer({
+    id: 'r686-y2',
+    name: 'Valid Youth B',
+    position: 'DC',
+    age: 18,
+    ability: 2.0,
+    potential: 4.0,
+    minutes: 600,
+    personality: 'Balanced',
+    attributes: { ...mkPlayer().attributes, determination: 12 },
+  });
+
+  assert.equal(isEligibleMentee(zeroAgeFirstTeam), false);
+  assert.equal(isEligibleMentee(nanAgeFirstTeam), false);
+  assert.equal(isEligibleMentee(negativeAgeYouth), false);
+  assert.equal(isEligibleMentor(zeroAgeFirstTeam), false);
+  assert.equal(isEligibleMentor(nanAgeFirstTeam), false);
+
+  const plan = buildMentoringOptimizationPlan(
+    [seniorMentor, validYouthA, validYouthB, zeroAgeFirstTeam, nanAgeFirstTeam, negativeAgeYouth],
+    [{ groupNumber: 1, label: 'Group 1', members: ['Solid Captain', 'Undecoded Zero'] }],
+    {
+      saveDate: '2027-09-15',
+      previousActiveGroups: [{ groupNumber: 2, label: 'Group 2', members: ['Undecoded NaN'] }],
+    },
+  );
+
+  const recommendedIds = plan.recommendedGroups.flatMap((g) =>
+    [...g.mentors, ...g.mentees].map((m) => m.playerId),
+  );
+  assert.equal(recommendedIds.includes('r686-age-0'), false);
+  assert.equal(recommendedIds.includes('r686-age-nan'), false);
+  assert.equal(
+    plan.worthPromoting.some((y) => y.playerId === 'r686-age-neg'),
+    false,
+  );
+  assert.equal(
+    plan.lifecycleAlerts.some(
+      (a) =>
+        (a.kind === 'low_minutes' || a.kind === 'dropped_from_group') &&
+        (a.playerId === 'r686-age-0' || a.playerId === 'r686-age-nan'),
+    ),
+    false,
+  );
+});
+
+test('R686: mentoringOptimizer suppresses 0-month unknown contract alerts, emits loan-specific succession alerts, and sorts by resolved months', () => {
+  const unknownContractMentor = mkPlayer({
+    id: 'r686-unknown-contract',
+    name: 'Unknown Contract Mentor',
+    position: 'DC',
+    age: 29,
+    expires: '--',
+    contractExpiryMonths: 0,
+    personality: 'Model Professional',
+    attributes: { ...mkPlayer().attributes, determination: 17, leadership: 16 },
+  });
+  const agingUnknownMentor = mkPlayer({
+    id: 'r686-aging-unknown',
+    name: 'Aging Unknown Mentor',
+    position: 'DC',
+    age: 34,
+    expires: '--',
+    contractExpiryMonths: 0,
+    personality: 'Model Professional',
+    attributes: { ...mkPlayer().attributes, determination: 17, leadership: 16 },
+  });
+  const expiringLoanMentor = mkPlayer({
+    id: 'r686-loan-expiring',
+    name: 'Loanee Mentor',
+    position: 'MC',
+    age: 28,
+    onLoan: true,
+    expires: '2030-06-30',
+    contractExpiryMonths: 36,
+    loanDetails: {
+      parentClub: 'Parent FC',
+      parentClubUid: 2001,
+      loanStart: '2027-07-01',
+      loanEnd: '2027-12-15',
+      loanMonthsLeft: 3,
+      parentWagePw: 8_000,
+      borrowerWagePw: 2_000,
+      wageSharePct: 25,
+    },
+    personality: 'Model Citizen',
+    attributes: { ...mkPlayer().attributes, determination: 17, leadership: 15 },
+  });
+  const loanEndDateMentor = mkPlayer({
+    id: 'r686-loan-end-date',
+    name: 'Loan End Date Mentor',
+    position: 'MC',
+    age: 27,
+    onLoan: true,
+    expires: '2030-06-30',
+    contractExpiryMonths: 36,
+    loanDetails: {
+      parentClub: 'Parent FC',
+      parentClubUid: 2002,
+      loanStart: '2027-07-01',
+      loanEnd: '2027-12-15',
+      loanMonthsLeft: null,
+      parentWagePw: 8_000,
+      borrowerWagePw: 2_000,
+      wageSharePct: 25,
+    },
+    personality: 'Resolute',
+    attributes: { ...mkPlayer().attributes, determination: 16, leadership: 15 },
+  });
+  const loanNoDatesMentor = mkPlayer({
+    id: 'r686-loan-nodates',
+    name: 'Loanee Missing End',
+    position: 'MC',
+    age: 27,
+    onLoan: true,
+    expires: '2027-11-01',
+    contractExpiryMonths: 2,
+    loanDetails: {
+      parentClub: 'Parent FC',
+      parentClubUid: 2003,
+      loanStart: null,
+      loanEnd: null,
+      loanMonthsLeft: null,
+      parentWagePw: null,
+      borrowerWagePw: null,
+      wageSharePct: null,
+    },
+    personality: 'Resolute',
+    attributes: { ...mkPlayer().attributes, determination: 16, leadership: 15 },
+  });
+  const youthA = mkPlayer({
+    id: 'r686-succ-y1',
+    name: 'Succ Youth A',
+    position: 'MC',
+    age: 19,
+    ability: 2.0,
+    potential: 4.0,
+    personality: 'Balanced',
+    attributes: { ...mkPlayer().attributes, determination: 11 },
+  });
+
+  const plan = buildMentoringOptimizationPlan(
+    [
+      unknownContractMentor,
+      agingUnknownMentor,
+      expiringLoanMentor,
+      loanEndDateMentor,
+      loanNoDatesMentor,
+      youthA,
+    ],
+    [
+      {
+        groupNumber: 1,
+        label: 'Group 1',
+        members: [
+          'Unknown Contract Mentor',
+          'Aging Unknown Mentor',
+          'Loanee Mentor',
+          'Loan End Date Mentor',
+          'Loanee Missing End',
+          'Succ Youth A',
+        ],
+      },
+    ],
+    { saveDate: '2027-09-15' },
+  );
+
+  const succession = plan.lifecycleAlerts.filter((a) => a.kind === 'mentor_succession');
+
+  // Permanent mentor with contractExpiryMonths: 0 & expires: '--' emits no alert
+  assert.equal(
+    succession.some((a) => a.playerId === 'r686-unknown-contract'),
+    false,
+  );
+
+  // Incoming loanee with missing loanMonthsLeft & loanEnd never falls back to parent contract
+  assert.equal(
+    succession.some((a) => a.playerId === 'r686-loan-nodates'),
+    false,
+  );
+
+  // Incoming loanee with loanMonthsLeft: 3 emits loan-specific wording
+  const loanAlert = succession.find((a) => a.playerId === 'r686-loan-expiring');
+  assert.ok(loanAlert);
+  assert.equal(loanAlert.tag, '<6m loan');
+  assert.equal(loanAlert.contractMonthsLeft, 3);
+  assert.match(loanAlert.summary, /Loan 3m/);
+  assert.match(loanAlert.detail, /loan expires/i);
+
+  // Incoming loanee with loanEnd date resolves 3m against saveDate
+  const loanDateAlert = succession.find((a) => a.playerId === 'r686-loan-end-date');
+  assert.ok(loanDateAlert);
+  assert.equal(loanDateAlert.tag, '<6m loan');
+  assert.equal(loanDateAlert.contractMonthsLeft, 3);
+
+  // Aging mentor with unknown contract gets Age 33+ only (null months) and sorts AFTER expiring mentors
+  const agingAlert = succession.find((a) => a.playerId === 'r686-aging-unknown');
+  assert.ok(agingAlert);
+  assert.equal(agingAlert.tag, 'Age 33+');
+  assert.equal(agingAlert.contractMonthsLeft, null);
+  assert.ok(
+    succession.findIndex((a) => a.playerId === 'r686-loan-expiring') <
+      succession.findIndex((a) => a.playerId === 'r686-aging-unknown'),
+  );
 });

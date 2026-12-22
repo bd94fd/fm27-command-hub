@@ -10,10 +10,16 @@
  */
 
 import type { PlayerRecord } from '../types/fm27';
+import { isAgeAtLeast, isAgeAtMost, readValidAge } from './ageValidity';
 import { readValidAttribute } from './attributeValidity';
-import { parseFmDate, type ParseFmDateOptions } from './fmDate';
+import {
+  monthsBetweenDates,
+  parseContractDate,
+  resolvePlayerContractMonthsLeft,
+} from './contractExpiryHelper';
 import { parseFmPositions } from './fmPositionParser';
 import { formatStarRating, MISSING_VALUE } from './formatting';
+import { isIncomingLoanPlayer, resolveIncomingLoanMonthsLeft } from './loanSemantics';
 
 export interface DecodedMentoringGroup {
   groupNumber: number;
@@ -475,7 +481,8 @@ export function isEligibleMentor(
   ),
 ): boolean {
   const isSeniorEnough =
-    player.age >= 24 || (player.age >= 22 && (player.attributes?.leadership ?? 0) >= 13);
+    isAgeAtLeast(player.age, 24) ||
+    (isAgeAtLeast(player.age, 22) && (player.attributes?.leadership ?? 0) >= 13);
   return isSeniorEnough && (assessment.tier === 'elite' || assessment.tier === 'solid');
 }
 
@@ -493,7 +500,8 @@ export function isEligibleMentee(
 ): boolean {
   if (isEligibleMentor(player, assessment)) return false;
   const headroom = player.potential - player.ability;
-  const isYouthTarget = player.age <= 21 || (player.age <= 22 && headroom >= 0.5);
+  const isYouthTarget =
+    isAgeAtMost(player.age, 21) || (isAgeAtMost(player.age, 22) && headroom >= 0.5);
   return isYouthTarget && assessment.score < 85;
 }
 
@@ -525,7 +533,6 @@ const KEEP_EXISTING_TRIO_BONUS = 60;
 const LOW_MINUTES_SQUAD_MAX_FLOOR = 450;
 const LOW_MINUTES_RATIO_THRESHOLD = 0.15;
 const MENTOR_SUCCESSION_MAX_MONTHS = 6;
-const MENTOR_SUCCESSION_MAX_DAYS = 183;
 const MENTOR_SUCCESSION_MIN_AGE = 33;
 
 interface SolverTrio {
@@ -672,9 +679,26 @@ function resolveTrioUnitLabel(
   return 'Mixed Trio';
 }
 
-function parseVisibleDateMs(raw: string | undefined, options?: ParseFmDateOptions): number | null {
-  const parsed = parseFmDate(raw, options);
-  return parsed ? parsed.getTime() : null;
+function resolveMentorRemainingMonths(
+  mentor: PlayerRecord,
+  saveDate?: string,
+): { monthsLeft: number | null; isLoan: boolean } {
+  if (isIncomingLoanPlayer(mentor)) {
+    const loanMonthsLeft = resolveIncomingLoanMonthsLeft(mentor);
+    if (loanMonthsLeft !== null) {
+      return { monthsLeft: loanMonthsLeft, isLoan: true };
+    }
+    const loanEndDate = parseContractDate(mentor.loanDetails?.loanEnd);
+    if (loanEndDate) {
+      const refDate = parseContractDate(saveDate) || new Date(Date.UTC(2027, 8, 15));
+      return { monthsLeft: monthsBetweenDates(refDate, loanEndDate), isLoan: true };
+    }
+    return { monthsLeft: null, isLoan: true };
+  }
+  return {
+    monthsLeft: resolvePlayerContractMonthsLeft(mentor, saveDate),
+    isLoan: false,
+  };
 }
 
 function buildShortlist(
@@ -815,7 +839,7 @@ export function buildMentoringOptimizationPlan(
 
   // 1. Bad influences among senior First Team players
   const badInfluences: BadInfluenceAlert[] = firstTeam
-    .filter((p) => p.age >= 24)
+    .filter((p) => isAgeAtLeast(p.age, 24))
     .map((p) => {
       const assessment = scoreVisiblePersonality(p.personality, p.attributes?.determination);
       return { player: p, assessment };
@@ -860,7 +884,7 @@ export function buildMentoringOptimizationPlan(
     for (const p of resolved) {
       const assessment = scoreVisiblePersonality(p.personality, p.attributes?.determination);
       const headroom = p.potential - p.ability;
-      const isYouthTarget = p.age <= 21 || (p.age <= 22 && headroom >= 0.5);
+      const isYouthTarget = isAgeAtMost(p.age, 21) || (isAgeAtMost(p.age, 22) && headroom >= 0.5);
       if (isEligibleMentor(p, assessment)) {
         auditMentors.push(toMemberSlot(p, 'mentor'));
       } else if (isEligibleMentee(p, assessment) || isYouthTarget) {
@@ -1167,11 +1191,8 @@ export function buildMentoringOptimizationPlan(
 
   // 4. Visible-data Lifecycle Alerts (Mentor Succession, Low Minutes, Dropped From Group)
   const lifecycleAlerts: MentoringLifecycleAlert[] = [];
-  const referenceDateMs =
-    parseVisibleDateMs(options?.saveDate, { allowBareYear: false }) ?? Date.now();
-  const MS_PER_DAY = 86_400_000;
 
-  // 4a. Mentor Succession (<6m contract or expires within 183 days, or age >= 33)
+  // 4a. Mentor Succession (<6m contract or loan remaining, or age >= 33)
   const activeMentorsById = new Map<string, PlayerRecord>();
   for (const trio of trios) {
     for (const m of trio.mentors) activeMentorsById.set(m.id, m);
@@ -1184,38 +1205,40 @@ export function buildMentoringOptimizationPlan(
       }
     }
   }
-  const successionMentors = [...activeMentorsById.values()].sort(
-    (a, b) =>
-      (a.contractExpiryMonths ?? 999) - (b.contractExpiryMonths ?? 999) ||
-      b.age - a.age ||
-      a.name.localeCompare(b.name),
-  );
-  for (const mentor of successionMentors) {
-    const monthsLeft =
-      typeof mentor.contractExpiryMonths === 'number' &&
-      Number.isFinite(mentor.contractExpiryMonths)
-        ? mentor.contractExpiryMonths
-        : null;
-    const expiryMs = monthsLeft === null ? parseVisibleDateMs(mentor.expires) : null;
-    const daysLeft =
-      expiryMs !== null ? Math.round((expiryMs - referenceDateMs) / MS_PER_DAY) : null;
-    const isExpiringSoon =
-      (monthsLeft !== null && monthsLeft < MENTOR_SUCCESSION_MAX_MONTHS) ||
-      (daysLeft !== null && daysLeft <= MENTOR_SUCCESSION_MAX_DAYS);
-    const isAging = mentor.age >= MENTOR_SUCCESSION_MIN_AGE;
+  const successionMentors = [...activeMentorsById.values()]
+    .map((mentor) => ({
+      mentor,
+      ...resolveMentorRemainingMonths(mentor, options?.saveDate),
+    }))
+    .sort(
+      (a, b) =>
+        (a.monthsLeft ?? 999) - (b.monthsLeft ?? 999) ||
+        (readValidAge(b.mentor.age) ?? 0) - (readValidAge(a.mentor.age) ?? 0) ||
+        a.mentor.name.localeCompare(b.mentor.name),
+    );
+  for (const { mentor, monthsLeft, isLoan } of successionMentors) {
+    const isExpiringSoon = monthsLeft !== null && monthsLeft < MENTOR_SUCCESSION_MAX_MONTHS;
+    const isAging = isAgeAtLeast(mentor.age, MENTOR_SUCCESSION_MIN_AGE);
 
     if (!isExpiringSoon && !isAging) continue;
 
-    const effectiveMonths =
-      monthsLeft !== null
-        ? Math.max(0, Math.round(monthsLeft))
-        : daysLeft !== null
-          ? Math.max(0, Math.round(daysLeft / 30))
-          : null;
+    const effectiveMonths = monthsLeft !== null ? Math.max(0, Math.round(monthsLeft)) : null;
     const tag =
-      isAging && isExpiringSoon ? 'Age 33+ · <6m' : isExpiringSoon ? '<6m contract' : 'Age 33+';
+      isAging && isExpiringSoon
+        ? isLoan
+          ? 'Age 33+ · <6m loan'
+          : 'Age 33+ · <6m'
+        : isExpiringSoon
+          ? isLoan
+            ? '<6m loan'
+            : '<6m contract'
+          : 'Age 33+';
     const contractSuffix =
-      isExpiringSoon && effectiveMonths !== null ? ` · Contract ${effectiveMonths}m` : '';
+      isExpiringSoon && effectiveMonths !== null
+        ? isLoan
+          ? ` · Loan ${effectiveMonths}m`
+          : ` · Contract ${effectiveMonths}m`
+        : '';
     lifecycleAlerts.push({
       id: `succession-${mentor.id}`,
       kind: 'mentor_succession',
@@ -1226,7 +1249,9 @@ export function buildMentoringOptimizationPlan(
       tag,
       summary: `${mentor.name} (${mentor.position}, ${mentor.age}y${contractSuffix})`,
       detail: isExpiringSoon
-        ? 'Line up successor mentor before contract expires'
+        ? isLoan
+          ? 'Line up successor mentor before loan expires'
+          : 'Line up successor mentor before contract expires'
         : 'Plan successor mentor for veteran role model',
       contractMonthsLeft: effectiveMonths,
     });
@@ -1245,7 +1270,12 @@ export function buildMentoringOptimizationPlan(
     for (const g of existingGroups) {
       for (const memberName of g.members || []) {
         const p = byNormName.get(normalizeName(memberName));
-        if (p && !p.onTrial && !mentorIdSet.has(p.id) && (menteeIdSet.has(p.id) || p.age <= 22)) {
+        if (
+          p &&
+          !p.onTrial &&
+          !mentorIdSet.has(p.id) &&
+          (menteeIdSet.has(p.id) || isAgeAtMost(p.age, 22))
+        ) {
           activeMenteesById.set(p.id, p);
         }
       }
@@ -1289,7 +1319,7 @@ export function buildMentoringOptimizationPlan(
         const player = byNormName.get(norm);
         if (!player || player.onTrial || seenDroppedIds.has(player.id)) continue;
         if (mentorIdSet.has(player.id)) continue;
-        if (!menteeIdSet.has(player.id) && player.age > 22) continue;
+        if (!menteeIdSet.has(player.id) && !isAgeAtMost(player.age, 22)) continue;
         seenDroppedIds.add(player.id);
         lifecycleAlerts.push({
           id: `dropped-${player.id}`,
@@ -1315,9 +1345,18 @@ export function buildMentoringOptimizationPlan(
           .filter((p) => {
             const assessment = scoreVisiblePersonality(p.personality, p.attributes?.determination);
             const headroom = p.potential - p.ability;
-            return p.age <= 20 && p.potential >= 3.0 && headroom >= 1.0 && assessment.score < 75;
+            return (
+              isAgeAtMost(p.age, 20) &&
+              p.potential >= 3.0 &&
+              headroom >= 1.0 &&
+              assessment.score < 75
+            );
           })
-          .sort((a, b) => b.potential - a.potential || a.age - b.age)
+          .sort(
+            (a, b) =>
+              b.potential - a.potential ||
+              (readValidAge(a.age) ?? 99) - (readValidAge(b.age) ?? 99),
+          )
           .slice(0, 5)
           .map((p) => {
             const unit = classifyTacticalUnit(p.position);

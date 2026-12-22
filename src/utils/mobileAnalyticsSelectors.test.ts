@@ -412,3 +412,68 @@ test('R396: buildMatchdayXgPulse sorts newest-first D Mon YYYY fixtures chronolo
     originalOrder,
   );
 });
+
+test('R686: buildWageValueRows excludes £0-share incoming loanees and scores partial-share loanees on borrowerWagePw', () => {
+  const zeroShareLoanee = makePlayer({
+    id: 'loan-zero',
+    name: 'Zero Cost Loanee',
+    onLoan: true,
+    wagePw: 18_000,
+    rating: 7.2,
+    loanDetails: {
+      parentClub: 'Parent FC',
+      parentClubUid: 1001,
+      loanStart: '01/07/2027',
+      loanEnd: '31/12/2027',
+      loanMonthsLeft: 5,
+      parentWagePw: 18_000,
+      borrowerWagePw: 0,
+      wageSharePct: 0,
+    },
+  });
+  const partialShareLoanee = makePlayer({
+    id: 'loan-partial',
+    name: 'Partial Share Loanee',
+    onLoan: true,
+    wagePw: 10_000,
+    rating: 7.4,
+    loanDetails: {
+      parentClub: 'Parent FC',
+      parentClubUid: 1002,
+      loanStart: '01/07/2027',
+      loanEnd: '31/12/2027',
+      loanMonthsLeft: 5,
+      parentWagePw: 10_000,
+      borrowerWagePw: 2_200,
+      wageSharePct: 22,
+    },
+  });
+  const permanentStarter = makePlayer({
+    id: 'perm-1',
+    name: 'Permanent Starter',
+    wagePw: 2_200,
+    rating: 7.0,
+  });
+  const trialist = makePlayer({
+    id: 'trial-1',
+    name: 'Trialist Forward',
+    onTrial: true,
+    wagePw: 500,
+    rating: 7.5,
+  });
+
+  const rows = buildWageValueRows([
+    zeroShareLoanee,
+    partialShareLoanee,
+    permanentStarter,
+    trialist,
+  ]);
+  const ids = rows.map((r) => r.player.id);
+  assert.equal(ids.includes('loan-zero'), false);
+  assert.equal(ids.includes('trial-1'), false);
+
+  const partialRow = rows.find((r) => r.player.id === 'loan-partial');
+  assert.ok(partialRow);
+  assert.equal(partialRow.wagePw, 2_200);
+  assert.equal(partialRow.valueScore, Number((7.4 / (2_200 / 100)).toFixed(2)));
+});

@@ -42,6 +42,11 @@ import {
 } from './formatting';
 import { classifyStaffDepartment } from './staffRatings';
 import { staffContractDaysRemaining } from './staffContractHelpers';
+import { canRenewPlayerContract, resolveClubWeeklyWageShare } from './loanSemantics';
+import {
+  countExpiringPlayerContracts,
+  resolvePlayerContractMonthsLeft,
+} from './contractExpiryHelper';
 
 export type ReportKind =
   | 'squad'
@@ -170,10 +175,9 @@ function wageCell(value: unknown): number | string {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : '';
 }
 
-function contractMonthsLeft(player: PlayerRecord): string {
-  const months = player.contractExpiryMonths;
-  if (typeof months === 'number' && Number.isFinite(months)) return String(months);
-  return MISSING;
+function contractMonthsLeft(player: PlayerRecord, saveDate?: string): string {
+  const months = resolvePlayerContractMonthsLeft(player, saveDate);
+  return months === null ? MISSING : String(months);
 }
 
 function staffDaysLeft(member: StaffRecord, saveDate: string): string {
@@ -183,6 +187,7 @@ function staffDaysLeft(member: StaffRecord, saveDate: string): string {
 
 export function buildSquadRows(
   players: ReadonlyArray<PlayerRecord>,
+  saveDate?: string,
 ): Array<Array<string | number>> {
   const header = [
     'No',
@@ -221,9 +226,9 @@ export function buildSquadRows(
     num(player.xA, 2),
     num(player.ability, 1),
     num(player.potential, 1),
-    wageCell(player.wagePw),
+    wageCell(resolveClubWeeklyWageShare(player)),
     player.expires,
-    contractMonthsLeft(player),
+    contractMonthsLeft(player, saveDate),
     player.nation,
   ]);
   return [header, ...rows] as Array<Array<string | number>>;
@@ -326,17 +331,18 @@ export function buildContractRows(
 ): Array<Array<string | number>> {
   const header = ['Type', 'Name', 'Position or role', 'Wage/wk', 'Contract expires', 'Time left'];
   const playerRows = players
+    .filter((player) => canRenewPlayerContract(player))
     .map((player) => ({
       player,
-      months: player.contractExpiryMonths,
+      months: resolvePlayerContractMonthsLeft(player, saveDate),
     }))
-    .filter((row) => typeof row.months === 'number' && Number.isFinite(row.months))
-    .sort((a, b) => (a.months as number) - (b.months as number))
+    .filter((row): row is { player: PlayerRecord; months: number } => row.months !== null)
+    .sort((a, b) => a.months - b.months)
     .map(({ player, months }) => [
       'Player',
       player.name,
       player.position,
-      wageCell(player.wagePw),
+      wageCell(resolveClubWeeklyWageShare(player)),
       player.expires,
       `${months} months`,
     ]);
@@ -442,7 +448,7 @@ export function buildReportRows(
 ): Array<Array<string | number>> {
   switch (kind) {
     case 'squad':
-      return buildSquadRows(context.players);
+      return buildSquadRows(context.players, context.saveDate);
     case 'staff':
       return buildStaffRows(context.staff ?? [], context.saveDate);
     case 'matches':
@@ -530,8 +536,11 @@ export function buildShortlistCsv(items: ReadonlyArray<ShortlistCsvRowInput>): s
   return withBom(toCsv(buildShortlistCsvRows(items)));
 }
 
-export function buildFilteredSquadCsv(players: ReadonlyArray<PlayerRecord>): string {
-  return withBom(toCsv(buildSquadRows(players)));
+export function buildFilteredSquadCsv(
+  players: ReadonlyArray<PlayerRecord>,
+  saveDate?: string,
+): string {
+  return withBom(toCsv(buildSquadRows(players, saveDate)));
 }
 
 export function buildSluggedCsvFileName(prefix: string, label?: string): string {
@@ -579,18 +588,16 @@ export function buildReportCardModel(context: ReportContext, kind?: ReportKind):
   const finances = context.finances ?? null;
   const staff = context.staff ?? [];
   const matches = context.matches ?? [];
-  const expiringPlayers12m = context.players.filter(
-    (player) =>
-      typeof player.contractExpiryMonths === 'number' &&
-      Number.isFinite(player.contractExpiryMonths) &&
-      player.contractExpiryMonths <= 12,
-  ).length;
-  const expiringPlayers6m = context.players.filter(
-    (player) =>
-      typeof player.contractExpiryMonths === 'number' &&
-      Number.isFinite(player.contractExpiryMonths) &&
-      player.contractExpiryMonths <= 6,
-  ).length;
+  const expiringPlayers12m = countExpiringPlayerContracts(
+    context.players,
+    context.saveDate,
+    12,
+  ).allClubCount;
+  const expiringPlayers6m = countExpiringPlayerContracts(
+    context.players,
+    context.saveDate,
+    6,
+  ).allClubCount;
   const currencySymbol =
     context.currencySymbol ??
     resolveCurrencySymbol(finances?.cash.balanceLabel, finances?.payroll.staffPayrollLabel) ??
