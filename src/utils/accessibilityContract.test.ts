@@ -1151,6 +1151,34 @@ test('R379: WCAG 2.2 SC 2.5.3 Label in Name contract across ChartPointInspector,
   const a11yAudit = read('scripts/a11y-audit.mjs');
   assert.match(a11yAudit, /async function runLabelInNameChecks\(/);
   assert.match(a11yAudit, /await runLabelInNameChecks\(client, label, results\)/);
+
+  const shortlistView = read('src/components/recruitment/ShortlistView.tsx');
+  const trayLabelMatches =
+    shortlistView.match(/buildVisiblePrefixAriaLabel\(\s*inCompareTray \? 'In Tray' : 'Tray',/g) ??
+    [];
+  assert.equal(
+    trayLabelMatches.length,
+    3,
+    'Expected all 3 ShortlistView Compare Tray ToggleButtons to use In Tray / Tray prefix aria-label (SC 2.5.3)',
+  );
+  assert.match(
+    shortlistView,
+    /buildVisiblePrefixAriaLabel\(isPinned \? 'Pinned' : 'Pin',\s*target\.name,\s*' '\)/,
+  );
+  assert.match(shortlistView, /aria-haspopup=\{isMobileViewport \? undefined : 'dialog'\}/);
+
+  const filterDrawer = read('src/components/recruitment/ShortlistFilterDrawer.tsx');
+  assert.match(filterDrawer, /useIsMobileViewport\('compact'\)/);
+  assert.match(filterDrawer, /useModalDialog\(\{/);
+  assert.match(
+    filterDrawer,
+    /trapTabKey\(event,\s*surfaceRef\.current,\s*document\.activeElement\)/,
+  );
+  assert.match(filterDrawer, /tabIndex=\{-1\}/);
+  assert.match(filterDrawer, /role=\{isDesktopModal \? 'dialog' : undefined\}/);
+  assert.match(filterDrawer, /aria-modal=\{isDesktopModal \? 'true' : undefined\}/);
+  assert.match(filterDrawer, /aria-labelledby=\{isDesktopModal \? titleId : undefined\}/);
+  assert.match(filterDrawer, /<SectionHeading id=\{titleId\} level=\{2\} scale="section">/);
 });
 
 test('R525: FindSimilarReplacementsDrawer and SetPieceImportAuditDrawer wire useModalDialog, tabIndex={-1}, and 3-arg trapTabKey, and all production trapTabKey calls pass activeElement', () => {

@@ -1170,6 +1170,8 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
       name: new RegExp(`^More scouting rationale for ${fx.cmTarget.name}$`, 'i'),
     });
     assert.equal(moreBtn.getAttribute('aria-expanded'), 'false');
+    assert.ok(moreBtn.className.includes('target-min'));
+    assert.ok(moreBtn.className.includes('py-1'));
     assert.ok(moreBtn.className.includes('relative'));
     assert.ok(moreBtn.className.includes('z-10'));
 

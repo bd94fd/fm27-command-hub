@@ -252,7 +252,7 @@ describe('R591 RecruitmentWorkspace behavioral DOM suite', () => {
       assert.ok(messages.some((m) => /Pinned Matteo Rossi/i.test(m.text)));
 
       // Unpin target
-      fireEvent.click(screen.getByRole('button', { name: 'Pin Matteo Rossi' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Pinned Matteo Rossi' }));
       assert.ok(messages.some((m) => /Unpinned Matteo Rossi/i.test(m.text)));
 
       // Add target to Compare Tray -> SelectionCompareDock renders dock bar

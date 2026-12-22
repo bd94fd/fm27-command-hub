@@ -28,19 +28,30 @@ export interface DisclosureButtonProps extends Omit<
   ref?: React.Ref<HTMLButtonElement>;
 }
 
+const BASE_MIN_HEIGHT_RE = /(?:^|\s)(?:target-min|min-h-)/;
+
 export function DisclosureButton({
   expanded,
   controlsId,
   alwaysMounted = false,
   type = 'button',
+  className,
   ref,
   children,
   ...rest
 }: DisclosureButtonProps) {
+  const resolvedClassName =
+    className && BASE_MIN_HEIGHT_RE.test(className)
+      ? className
+      : className
+        ? `target-min ${className}`
+        : 'target-min';
+
   return (
     <button
       ref={ref}
       type={type}
+      className={resolvedClassName}
       aria-expanded={expanded}
       aria-controls={expanded || alwaysMounted ? controlsId : undefined}
       {...rest}

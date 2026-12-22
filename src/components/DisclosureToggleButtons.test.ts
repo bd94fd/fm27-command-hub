@@ -111,6 +111,19 @@ test('DisclosureButton sets aria-expanded, conditional aria-controls (with alway
     extractAttr(collapsedAlwaysMountedHtml, 'button', 'aria-controls'),
     'panel-sync-status',
   );
+  assert.equal(extractAttr(collapsedAlwaysMountedHtml, 'button', 'class'), 'target-min');
+
+  const withoutMinHeightHtml = renderToStaticMarkup(
+    React.createElement(
+      DisclosureButton,
+      {
+        expanded: false,
+        className: 'px-2 text-xs',
+      },
+      'Details',
+    ),
+  );
+  assert.equal(extractAttr(withoutMinHeightHtml, 'button', 'class'), 'target-min px-2 text-xs');
 
   const expandedWithControlsHtml = renderToStaticMarkup(
     React.createElement(
@@ -480,11 +493,12 @@ test('R464 ARIA contract: ShortlistView omits aria-controls when collapsed and r
   assertNoDanglingAriaControls(expandedHtml, 'ShortlistView (expanded)');
   assertNoRolelessLabeledDivs(expandedHtml, 'ShortlistView (expanded)');
   assert.ok(expandedHtml.includes('aria-controls="shortlist-filter-drawer"'));
+  assert.ok(expandedHtml.includes('aria-haspopup="dialog"'));
   assert.ok(
-    /<section\b[^>]*id="shortlist-filter-drawer"[^>]*aria-label="Shortlist filter drawer"/.test(
+    /<section\b[^>]*id="shortlist-filter-drawer"[^>]*role="dialog"[^>]*aria-modal="true"[^>]*aria-labelledby="shortlist-filter-drawer-title"/.test(
       expandedHtml,
     ),
-    'Expected <section id="shortlist-filter-drawer" aria-label="Shortlist filter drawer">',
+    'Expected desktop SSR <section id="shortlist-filter-drawer" role="dialog" aria-modal="true" aria-labelledby="shortlist-filter-drawer-title">',
   );
 });
 
@@ -862,16 +876,14 @@ test('R530: SquadListToolbar, SquadColumnsPicker, RecruitmentHeader, and Shortli
   const shortlistOff = renderShortlistState(false);
   const shortlistOn = renderShortlistState(true);
   const [trayOff] = findButtonsByLabel(shortlistOff, (n) => n === 'Tray for Lucas Bergvall');
-  const [trayOn] = findButtonsByLabel(shortlistOn, (n) => n === 'Tray for Lucas Bergvall');
+  const [trayOn] = findButtonsByLabel(shortlistOn, (n) => n === 'In Tray for Lucas Bergvall');
   const [pinOff] = findButtonsByLabel(shortlistOff, (n) => n === 'Pin Lucas Bergvall');
-  const [pinOn] = findButtonsByLabel(shortlistOn, (n) => n === 'Pin Lucas Bergvall');
+  const [pinOn] = findButtonsByLabel(shortlistOn, (n) => n === 'Pinned Lucas Bergvall');
   assert.ok(trayOff && trayOn && pinOff && pinOn);
   assert.match(trayOff.attrs, /\baria-pressed="false"/);
   assert.match(trayOn.attrs, /\baria-pressed="true"/);
-  assert.equal(trayOff.name, trayOn.name);
   assert.match(pinOff.attrs, /\baria-pressed="false"/);
   assert.match(pinOn.attrs, /\baria-pressed="true"/);
-  assert.equal(pinOff.name, pinOn.name);
 });
 
 test('R530: MatchdayCompanionView checklist exposes role="checkbox", aria-checked, and aria-hidden icons', () => {

@@ -8,13 +8,17 @@
  * static cross-imports from src/components/squad/.
  */
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { captureEvent } from '../../utils/telemetry';
 import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useCurrency } from '../../context/CurrencyContext';
 import { resolveNeighborFocusKeys, useInlineFocusHandoff } from '../../hooks/useInlineFocusHandoff';
+import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
+import { useModalDialog } from '../../hooks/useModalDialog';
+import { trapTabKey } from '../../utils/focusTrap';
 import { PrimaryButton } from '../ui/PrimaryButton';
+import { SectionHeading } from '../ui/SectionHeading';
 import type { AttributeFilterRule, RoleMatchMode } from '../../utils/playerFilterPredicates';
 import type {
   ShortlistNumericRangeFilters,
@@ -113,23 +117,42 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
   const [draftPresetName, setDraftPresetName] = useState('');
   const [renamingPresetId, setRenamingPresetId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
+  const isCompactViewport = useIsMobileViewport('compact');
+  const isDesktopModal = filtersOpen && Boolean(onClose) && !isCompactViewport;
+  const titleId = `${id}-title`;
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const surfaceRef = useRef<HTMLElement | null>(null);
   const savePresetButtonRef = useRef<HTMLButtonElement | null>(null);
   const focusHandoff = useInlineFocusHandoff({
     enabled: filtersOpen,
     fallbackRef: savePresetButtonRef,
   });
 
-  useEffect(() => {
-    if (!filtersOpen || !onClose) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [filtersOpen, onClose]);
+  const cancelActiveInlineForm = (): boolean => {
+    if (renamingPresetId) {
+      focusHandoff.requestFocus(`preset:${renamingPresetId}`);
+      setRenamingPresetId(null);
+      setRenameDraft('');
+      return true;
+    }
+    if (isSavingPreset) {
+      focusHandoff.requestFocus('save-preset');
+      setIsSavingPreset(false);
+      setDraftPresetName('');
+      return true;
+    }
+    return false;
+  };
+
+  useModalDialog({
+    isOpen: isDesktopModal,
+    onClose: () => {
+      if (cancelActiveInlineForm()) return;
+      onClose?.();
+    },
+    surfaceRef,
+    rootRef,
+  });
 
   if (!filtersOpen) return null;
 
@@ -265,7 +288,7 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
   };
 
   return (
-    <>
+    <div ref={rootRef}>
       {onClose && (
         <div
           aria-hidden="true"
@@ -275,14 +298,29 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
         />
       )}
       <section
+        ref={surfaceRef}
         id={id}
-        aria-label="Shortlist filter drawer"
+        role={isDesktopModal ? 'dialog' : undefined}
+        aria-modal={isDesktopModal ? 'true' : undefined}
+        aria-labelledby={isDesktopModal ? titleId : undefined}
+        aria-label={isDesktopModal ? undefined : 'Shortlist filter drawer'}
+        tabIndex={-1}
+        onKeyDown={(event) => {
+          if (isDesktopModal) {
+            trapTabKey(event, surfaceRef.current, document.activeElement);
+            return;
+          }
+          if (event.key === 'Escape' && cancelActiveInlineForm()) {
+            event.preventDefault();
+            event.stopPropagation();
+          }
+        }}
         className="mt-2.5 pt-2.5 border-t border-slate-200 dark:border-slate-800 space-y-3 desktop-shell:fixed desktop-shell:inset-y-0 desktop-shell:right-0 desktop-shell:z-50 desktop-shell:mt-0 desktop-shell:pt-0 desktop-shell:w-[460px] desktop-shell:max-w-[92vw] desktop-shell:border-t-0 desktop-shell:border-l desktop-shell:border-slate-200 dark:desktop-shell:border-slate-800 desktop-shell:bg-white dark:desktop-shell:bg-slate-900 desktop-shell:shadow-2xl desktop-shell:flex desktop-shell:flex-col desktop-shell:space-y-0 desktop-shell:overflow-hidden"
       >
         <div className="hidden desktop-shell:flex items-center justify-between gap-2 px-4 py-3 border-b border-slate-200 dark:border-slate-800 shrink-0">
-          <span className="text-sm font-semibold text-slate-900 dark:text-white">
+          <SectionHeading id={titleId} level={2} scale="section">
             Shortlist Filters
-          </span>
+          </SectionHeading>
           {onClose && (
             <button
               type="button"
@@ -652,6 +690,6 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
           </div>
         </div>
       </section>
-    </>
+    </div>
   );
 };
