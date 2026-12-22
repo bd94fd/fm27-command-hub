@@ -20,7 +20,7 @@ import { useRovingTablist } from '../hooks/useRovingTablist';
 import { EmptyStatePanel } from './EmptyStatePanel';
 import { SectionHeading } from './ui/SectionHeading';
 import { EMPTY_STATES, type ImportCoverage } from '../utils/emptyStateCopy';
-import { MatchLogEntry, PlayerRecord } from '../types/fm27';
+import { CustomSetPieceRoutinesByCategory, MatchLogEntry, PlayerRecord } from '../types/fm27';
 import { isFirstTeamPlayer } from '../utils/squadPoolSummary';
 import { ActiveSuspensionRecord, CompetitionRegistrationRules } from '../types/fmSave';
 import { HydratedSaveState } from '../utils/fmSaveHydrator';
@@ -122,6 +122,8 @@ interface TacticalWarRoomProps {
   onSubTabChange?: (tab: TacticsSubTab) => void;
   onChangeShape?: (shape: FormationPresetKey) => void;
   onChangeCustomSlots?: (slots: PersistedCustomSlot[]) => void;
+  customSetPieceRoutines?: CustomSetPieceRoutinesByCategory;
+  onChangeCustomSetPieceRoutines?: (next: CustomSetPieceRoutinesByCategory | undefined) => void;
   onChangeApplyToAnalystOnly?: (val: boolean) => void;
   onSolvedLineupChange?: (slots: SolvedSlot[]) => void;
   onOpenShareTactics?: () => void;
@@ -173,6 +175,8 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
   onSubTabChange,
   onChangeShape,
   onChangeCustomSlots,
+  customSetPieceRoutines,
+  onChangeCustomSetPieceRoutines,
   onChangeApplyToAnalystOnly,
   onSolvedLineupChange,
   onOpenShareTactics,
@@ -958,6 +962,8 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
                 allPlayers={players}
                 mentoringGroups={hydratedFmSave?.decodedPayload?.mentoring || []}
                 setPieces={hydratedFmSave?.decodedPayload?.setPieces ?? null}
+                customSetPieceRoutines={customSetPieceRoutines}
+                onChangeCustomSetPieceRoutines={onChangeCustomSetPieceRoutines}
                 saveDate={saveDate}
                 upcomingFixtures={hydratedFmSave?.decodedPayload?.upcomingFixtures || []}
                 clubName={clubName}

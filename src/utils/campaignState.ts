@@ -18,6 +18,7 @@ import {
   type FmHubPersistedState,
 } from '../services/fmStorage';
 import type {
+  CustomSetPieceRoutinesByCategory,
   MatchLogEntry,
   PlayerRecord,
   RecruitmentCase,
@@ -53,6 +54,7 @@ export interface CampaignState {
   customSlotsByShape: PersistedCustomSlotsByShape;
   customTacticPresets: CustomTacticPreset[];
   activeTacticPresetId: string;
+  customSetPieceRoutines?: CustomSetPieceRoutinesByCategory;
   importedTrainingSchedule: PersistedImportedTrainingSchedule | null;
   applyToAnalystOnly: boolean;
   isDemoMode: boolean;
@@ -388,6 +390,13 @@ export function restorePersistedCampaign(
     customSlotsByShape: nextCustomSlotsByShape,
     customTacticPresets: nextPresets,
     activeTacticPresetId: nextActivePresetId,
+    ...(saved.customSetPieceRoutines !== undefined
+      ? { customSetPieceRoutines: saved.customSetPieceRoutines }
+      : replaceNullable
+        ? {}
+        : current.customSetPieceRoutines
+          ? { customSetPieceRoutines: current.customSetPieceRoutines }
+          : {}),
     importedTrainingSchedule:
       replaceNullable || saved.importedTrainingSchedule !== undefined
         ? (saved.importedTrainingSchedule ?? null)
@@ -450,6 +459,9 @@ export function campaignFromBackup(
     customSlotsByShape: nextCustomSlotsByShape,
     customTacticPresets: nextCustomTacticPresets,
     activeTacticPresetId: nextActiveTacticPresetId,
+    ...(imported.customSetPieceRoutines && Object.keys(imported.customSetPieceRoutines).length > 0
+      ? { customSetPieceRoutines: imported.customSetPieceRoutines }
+      : {}),
     importedTrainingSchedule: imported.importedTrainingSchedule ?? null,
     applyToAnalystOnly: Boolean(imported.applyToAnalystOnly),
     isDemoMode: false,
@@ -493,6 +505,9 @@ export function campaignPersistSnapshot(
     customSlotsByShape,
     customTacticPresets,
     activeTacticPresetId,
+    ...(state.customSetPieceRoutines && Object.keys(state.customSetPieceRoutines).length > 0
+      ? { customSetPieceRoutines: state.customSetPieceRoutines }
+      : {}),
     importedTrainingSchedule: state.importedTrainingSchedule,
     applyToAnalystOnly: state.applyToAnalystOnly,
   };

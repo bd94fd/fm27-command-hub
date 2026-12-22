@@ -793,7 +793,11 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 minSize: 0,
                 name(moduleId) {
-                  if (/[\\/]src[\\/]components[\\/]SetPiecesAndTraining\.tsx$/.test(moduleId)) {
+                  if (
+                    /[\\/]src[\\/](?:components[\\/]SetPiecesAndTraining\.tsx|utils[\\/]setPieceEditor\.ts)$/.test(
+                      moduleId,
+                    )
+                  ) {
                     return 'lazy-tactics-set-pieces';
                   }
                   return null;

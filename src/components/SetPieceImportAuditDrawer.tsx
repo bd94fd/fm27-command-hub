@@ -6,7 +6,7 @@
  */
 
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, FileWarning, Shield, Upload, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, FileWarning, Pencil, Shield, Upload, X } from 'lucide-react';
 import { useModalDialog } from '../hooks/useModalDialog';
 import { trapTabKey } from '../utils/focusTrap';
 import { SectionHeading } from './ui/SectionHeading';
@@ -29,6 +29,7 @@ export interface SetPieceImportAuditDrawerProps {
   clubName: string;
   onClose: () => void;
   onImportAnother: () => void;
+  onLoadIntoEditor?: (entryIndex: number) => void;
 }
 
 export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps> = ({
@@ -38,6 +39,7 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
   clubName,
   onClose,
   onImportAnother,
+  onLoadIntoEditor,
 }) => {
   const [selectedRoutineIndex, setSelectedRoutineIndex] = useState(0);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -390,6 +392,16 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
             <Upload className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Import Another File</span>
           </button>
+          {audit && activeRoutine && !error && onLoadIntoEditor && (
+            <PrimaryButton
+              size="sm"
+              onClick={() => onLoadIntoEditor(safeRoutineIndex)}
+              className="flex-1 gap-1.5"
+            >
+              <Pencil className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>Load into Editor</span>
+            </PrimaryButton>
+          )}
           <PrimaryButton size="sm" onClick={onClose} className="flex-1">
             Close Audit
           </PrimaryButton>

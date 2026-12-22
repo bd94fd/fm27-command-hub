@@ -28,7 +28,7 @@ import {
   triggerFmfDownload,
 } from './fmfSetPieceExporter';
 import { buildDynamicSetPieceRoutines } from './fmSyncEngine';
-import type { PlayerRecord, SetPieceCategoryKey } from '../types/fm27';
+import type { PlayerRecord, SetPieceCategoryKey, SetPieceRoutine } from '../types/fm27';
 
 function makeTestPlayer(
   id: string,
@@ -1636,4 +1636,91 @@ test('R589: auditImportedFmfRoutine covers defensive-marker exhaustion, long-thr
     ),
     'Expected defensive marker pool exhaustion',
   );
+});
+
+test('R718: buildRev60RoutineData and encodeRev60RoutineStream round-trip custom frequencyWeight, swing, strategy, roleGroupPriority, and non-zero backup triples', () => {
+  const { routines } = buildDynamicSetPieceRoutines(SAMPLE_SQUAD);
+  const baseCorner = routines.find((r) => r.category === 'attacking_corners')!;
+
+  const customCorner: SetPieceRoutine = {
+    ...baseCorner,
+    id: 'attacking-corners-custom-v2',
+    name: 'Near Post Overload v2',
+    frequencyWeight: 8, // More Often -> Rev-60 byte 2
+    swing: 1, // Outswinger
+    strategy: 2, // Far Post
+    roleGroupPriority: [1, 0, 2, 3, 4, 5, 6, 7],
+    assignments: [
+      {
+        code: 'A1',
+        role: 'Aerial Threat #1',
+        player: 'Josip Sutalo',
+        instruction: 'Attack Near Post',
+        groupId: 0,
+        taskId: 4,
+        backupTaskId: 6,
+        backupInstruction: 'Attack Penalty Spot',
+      },
+      {
+        code: 'A2',
+        role: 'Aerial Threat #2',
+        player: 'Youri Baas',
+        instruction: 'Attack Far Post',
+        groupId: 0,
+        taskId: 5,
+        backupTaskId: 0,
+        backupInstruction: 'None (use main)',
+      },
+      {
+        code: 'B1',
+        role: 'Box Threat #1',
+        player: 'Brian Brobbey',
+        instruction: 'Lurk Outside Area',
+        groupId: 1,
+        taskId: 8,
+        backupTaskId: 12,
+        backupInstruction: 'Stay Back',
+      },
+    ],
+  };
+
+  // Direct Rev-60 stream round-trip
+  const rev60 = buildRev60RoutineData(customCorner);
+  assert.equal(rev60.frequency, 2);
+  assert.equal(rev60.swing, 1);
+  assert.equal(rev60.strategy, 2);
+  assert.deepEqual(rev60.priority, [1, 0, 2, 3, 4, 5, 6, 7]);
+  assert.deepEqual(rev60.groups[0], [4, 5]);
+  assert.deepEqual(rev60.groups[1], [8]);
+  assert.deepEqual(rev60.backups, [[6, 0], [12], [], [], [], [], [], []]);
+
+  const encodedStream = encodeRev60RoutineStream(rev60);
+  const decodedStream = decodeRev60RoutineStream(encodedStream, 'attacking_corners');
+  assert.equal(decodedStream.frequency, 2);
+  assert.equal(decodedStream.swing, 1);
+  assert.equal(decodedStream.strategy, 2);
+  assert.deepEqual(decodedStream.priority, [1, 0, 2, 3, 4, 5, 6, 7]);
+  assert.deepEqual(decodedStream.groups[0], [4, 5]);
+  assert.deepEqual(decodedStream.groups[1], [8]);
+  assert.deepEqual(decodedStream.backups, [[6, 0], [12], [], [], [], [], [], []]);
+
+  // Full FMF v8 archive round-trip (Less Often = 2 -> Rev-60 byte 0)
+  const lessOftenRoutine: SetPieceRoutine = {
+    ...customCorner,
+    frequencyWeight: 2,
+    swing: 0,
+    strategy: 1,
+  };
+  const exported = serializeSetPieceRoutineFmf(lessOftenRoutine, 'AFC Ajax');
+  const parsed = parseFmfV8Archive(exported.bytes);
+  assert.equal(parsed.routines.length, 1);
+  assert.equal(parsed.routines[0].routine.frequency, 0);
+  assert.equal(parsed.routines[0].routine.swing, 0);
+  assert.equal(parsed.routines[0].routine.strategy, 1);
+  assert.deepEqual(parsed.routines[0].routine.priority, [1, 0, 2, 3, 4, 5, 6, 7]);
+  assert.deepEqual(parsed.routines[0].routine.backups, [[6, 0], [12], [], [], [], [], [], []]);
+
+  // Zero CA/PA or hidden attributes in exported FMF binary
+  const decodedText = new TextDecoder('latin1').decode(exported.bytes);
+  assert.doesNotMatch(decodedText, /currentAbility|potentialAbility|\brawCA\b|\brawPA\b/i);
 });

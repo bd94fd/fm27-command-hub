@@ -325,6 +325,27 @@ export type SetPiecePhase = 'attacking' | 'defending';
 
 export type SetPieceFmfExtension = '.acspr' | '.dcspr' | '.afkspr' | '.dfkspr' | '.tispr';
 
+export type SetPieceFrequencyWeight = 2 | 5 | 8;
+
+export type SetPieceThrowInStyle = 'short' | 'mixed' | 'long';
+
+export interface SetPieceThrowInThirdStyles {
+  defensiveThird: SetPieceThrowInStyle;
+  middleThird: SetPieceThrowInStyle;
+  attackingThird: SetPieceThrowInStyle;
+}
+
+export interface SetPieceAssignment {
+  code: string;
+  role: string;
+  player: string;
+  instruction: string;
+  groupId?: number;
+  taskId?: number;
+  backupTaskId?: number;
+  backupInstruction?: string;
+}
+
 export interface SetPieceRoutine {
   id: string;
   name: string;
@@ -336,14 +357,19 @@ export interface SetPieceRoutine {
   phase?: SetPiecePhase;
   subType?: string;
   fmfExtension?: SetPieceFmfExtension;
-  assignments: {
-    code: string;
-    role: string;
-    player: string;
-    instruction: string;
-  }[];
+  frequencyWeight?: SetPieceFrequencyWeight;
+  swing?: number;
+  strategy?: number;
+  roleGroupPriority?: number[];
+  throwInStyles?: SetPieceThrowInThirdStyles;
+  isCustom?: boolean;
+  assignments: SetPieceAssignment[];
   auditNote: string;
 }
+
+export type CustomSetPieceRoutinesByCategory = Partial<
+  Record<SetPieceCategoryKey, SetPieceRoutine[]>
+>;
 
 export interface ChronicleEvent {
   eventNumber: number;

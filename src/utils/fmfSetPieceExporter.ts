@@ -749,20 +749,82 @@ export function buildRev60RoutineData(
   const category = categoryOverride ?? resolveRoutineCategory(routine);
   const spec = SP_CATEGORY_SPECS[category];
   const groups: number[][] = Array.from({ length: REV60_GROUP_COUNT }, () => []);
-  const priority: number[] = [];
+  const backups: number[][] = Array.from({ length: REV60_GROUP_COUNT }, () => []);
+  const seenPriority: number[] = [];
 
   for (const assignment of routine.assignments) {
-    const groupId = inferRoleGroupIndex(assignment.code, assignment.role, assignment.instruction);
-    const taskId = inferTaskId(assignment.instruction);
+    const groupId =
+      typeof assignment.groupId === 'number' &&
+      Number.isInteger(assignment.groupId) &&
+      assignment.groupId >= 0 &&
+      assignment.groupId < REV60_GROUP_COUNT
+        ? assignment.groupId
+        : inferRoleGroupIndex(assignment.code, assignment.role, assignment.instruction);
+    const taskId =
+      typeof assignment.taskId === 'number' &&
+      Number.isInteger(assignment.taskId) &&
+      assignment.taskId >= 0 &&
+      assignment.taskId <= 255
+        ? assignment.taskId
+        : inferTaskId(assignment.instruction);
+    const backupTaskId =
+      typeof assignment.backupTaskId === 'number' &&
+      Number.isInteger(assignment.backupTaskId) &&
+      assignment.backupTaskId > 0 &&
+      assignment.backupTaskId <= 255
+        ? assignment.backupTaskId
+        : assignment.backupInstruction &&
+            assignment.backupInstruction.trim() !== '' &&
+            assignment.backupInstruction.trim().toLowerCase() !== 'none'
+          ? inferTaskId(assignment.backupInstruction)
+          : 0;
+
     if (groups[groupId].length < 10) {
       groups[groupId].push(taskId);
+      backups[groupId].push(backupTaskId);
     }
-    if (!priority.includes(groupId)) {
-      priority.push(groupId);
+    if (!seenPriority.includes(groupId)) {
+      seenPriority.push(groupId);
     }
   }
 
-  const backups = groups.map((groupTasks) => groupTasks.map(() => 0));
+  let priority: number[];
+  if (Array.isArray(routine.roleGroupPriority) && routine.roleGroupPriority.length > 0) {
+    const seen = new Set<number>();
+    priority = [];
+    for (const gid of routine.roleGroupPriority) {
+      if (Number.isInteger(gid) && gid >= 0 && gid < REV60_GROUP_COUNT && !seen.has(gid)) {
+        seen.add(gid);
+        priority.push(gid);
+      }
+    }
+    for (const gid of seenPriority) {
+      if (!seen.has(gid)) {
+        seen.add(gid);
+        priority.push(gid);
+      }
+    }
+  } else {
+    priority = seenPriority;
+  }
+
+  const swing = spec.hasSwing
+    ? routine.swing === 0 || routine.swing === 1
+      ? routine.swing
+      : inferSwingValue(spec, routine)
+    : 255;
+
+  const strategy = spec.hasStrategy
+    ? typeof routine.strategy === 'number' &&
+      Number.isInteger(routine.strategy) &&
+      routine.strategy >= 0 &&
+      routine.strategy <= 3
+      ? routine.strategy
+      : inferStrategyValue(spec, routine)
+    : 255;
+
+  const frequency = routine.frequencyWeight === 2 ? 0 : routine.frequencyWeight === 8 ? 2 : 1;
+
   const title = routine.name.slice(0, 64) || spec.label;
 
   return {
@@ -770,12 +832,12 @@ export function buildRev60RoutineData(
     handler: spec.handler,
     kind: spec.kind,
     name: title,
-    swing: inferSwingValue(spec, routine),
-    strategy: inferStrategyValue(spec, routine),
+    swing,
+    strategy,
     groups,
     priority,
     backups,
-    frequency: 1, // Normal
+    frequency,
     opaqueFlags: 0,
   };
 }

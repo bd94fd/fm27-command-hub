@@ -499,3 +499,57 @@ test('R576: restorePersistedCampaign with replaceNullableFields clears hydratedF
   assert.equal(compacted.hydratedFmSave, current.hydratedFmSave);
   assert.equal(compacted.importedTrainingSchedule, null);
 });
+
+test('R718: customSetPieceRoutines round-trips through campaignPersistSnapshot, restorePersistedCampaign, and campaignFromBackup', () => {
+  const customSetPieceRoutines = {
+    attacking_corners: [
+      {
+        id: 'atk-corner-custom-1',
+        category: 'attacking_corners' as const,
+        phase: 'attacking' as const,
+        hubGroup: 'corners' as const,
+        name: 'Custom Corner Variant',
+        delivery: 'Inswinger · Near Post · More Often',
+        leftTaker: 'Taker L',
+        rightTaker: 'Taker R',
+        auditNote: 'Visible 1–20 only',
+        frequencyWeight: 8 as const,
+        assignments: [
+          {
+            code: 'A1',
+            role: 'Aerial Threat #1',
+            player: 'Target',
+            instruction: 'Attack Near Post',
+            groupId: 0,
+            taskId: 4,
+            backupTaskId: 6,
+            backupInstruction: 'Attack Penalty Spot',
+          },
+        ],
+      },
+    ],
+  };
+
+  const withCustom = campaign({ customSetPieceRoutines });
+  const persisted = campaignPersistSnapshot(withCustom);
+  assert.deepEqual(persisted.customSetPieceRoutines, customSetPieceRoutines);
+
+  const persistedSnapshot = snapshot({ customSetPieceRoutines: persisted.customSetPieceRoutines });
+  const restored = restorePersistedCampaign(campaign(), persistedSnapshot, {
+    replaceNullableFields: true,
+  });
+  assert.deepEqual(restored.customSetPieceRoutines, customSetPieceRoutines);
+
+  const fromBackup = campaignFromBackup(persistedSnapshot, campaign());
+  assert.deepEqual(fromBackup.customSetPieceRoutines, customSetPieceRoutines);
+
+  // Authoritative replace clears customSetPieceRoutines when absent in persisted snapshot
+  const cleared = restorePersistedCampaign(
+    withCustom,
+    snapshot({ customSetPieceRoutines: undefined }),
+    {
+      replaceNullableFields: true,
+    },
+  );
+  assert.equal(cleared.customSetPieceRoutines, undefined);
+});

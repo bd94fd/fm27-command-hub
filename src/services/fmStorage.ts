@@ -4,9 +4,16 @@
  */
 
 import {
+  CustomSetPieceRoutinesByCategory,
   MatchLogEntry,
   PlayerRecord,
   RecruitmentCase,
+  SetPieceAssignment,
+  SetPieceCategoryKey,
+  SetPieceFrequencyWeight,
+  SetPieceRoutine,
+  SetPieceThrowInStyle,
+  SetPieceThrowInThirdStyles,
   ShortlistRecord,
   StaffRecord,
 } from '../types/fm27';
@@ -162,6 +169,7 @@ export interface FmHubPersistedState {
   // Pass 3 (v3) additive named tactic presets
   customTacticPresets?: CustomTacticPreset[];
   activeTacticPresetId?: string;
+  customSetPieceRoutines?: CustomSetPieceRoutinesByCategory;
   importedTrainingSchedule?: PersistedImportedTrainingSchedule | null;
   applyToAnalystOnly?: boolean;
   archivedSaveSnapshots?: ArchivedSaveSnapshot[];
@@ -452,6 +460,139 @@ export function normalizeCustomSlotsByShape(raw: unknown): PersistedCustomSlotsB
   return result;
 }
 
+const VALID_SET_PIECE_CATEGORIES = new Set<string>([
+  'attacking_corners',
+  'defending_corners',
+  'attacking_fk_direct',
+  'attacking_fk_wide',
+  'attacking_fk_indirect',
+  'defending_fk_direct',
+  'defending_fk_wide',
+  'defending_fk_indirect',
+  'attacking_throw_ins',
+  'defending_throw_ins',
+]);
+const VALID_THROW_IN_STYLES = new Set<string>(['short', 'mixed', 'long']);
+const VALID_FREQ_WEIGHTS = new Set<number>([2, 5, 8]);
+
+function isValidSetPieceAssignment(v: unknown): v is SetPieceAssignment {
+  return (
+    isPlainObject(v) &&
+    isNonEmptyStr(v.code) &&
+    isStr(v.role) &&
+    isStr(v.player) &&
+    isStr(v.instruction)
+  );
+}
+
+function isValidSetPieceRoutine(v: unknown): v is SetPieceRoutine {
+  return (
+    isPlainObject(v) &&
+    isNonEmptyStr(v.id) &&
+    isNonEmptyStr(v.name) &&
+    isStr(v.delivery) &&
+    isStr(v.leftTaker) &&
+    isStr(v.rightTaker) &&
+    Array.isArray(v.assignments) &&
+    v.assignments.every(isValidSetPieceAssignment)
+  );
+}
+
+function isValidCustomSetPieceRoutines(v: unknown): v is CustomSetPieceRoutinesByCategory {
+  if (!isPlainObject(v)) return false;
+  for (const [key, list] of Object.entries(v)) {
+    if (!VALID_SET_PIECE_CATEGORIES.has(key)) return false;
+    if (!Array.isArray(list) || list.length < 1 || list.length > 3) return false;
+    if (!list.every(isValidSetPieceRoutine)) return false;
+  }
+  return true;
+}
+
+function sanitizeThrowInStyles(raw: unknown): SetPieceThrowInThirdStyles | undefined {
+  if (!isPlainObject(raw)) return undefined;
+  const pick = (k: keyof SetPieceThrowInThirdStyles, fb: SetPieceThrowInStyle) =>
+    isStr(raw[k]) && VALID_THROW_IN_STYLES.has(raw[k]) ? (raw[k] as SetPieceThrowInStyle) : fb;
+  return {
+    defensiveThird: pick('defensiveThird', 'short'),
+    middleThird: pick('middleThird', 'mixed'),
+    attackingThird: pick('attackingThird', 'long'),
+  };
+}
+
+export function normalizeCustomSetPieceRoutines(
+  raw: unknown,
+): CustomSetPieceRoutinesByCategory | undefined {
+  if (!isPlainObject(raw)) return undefined;
+  const out: CustomSetPieceRoutinesByCategory = {};
+  for (const [key, list] of Object.entries(raw)) {
+    if (!VALID_SET_PIECE_CATEGORIES.has(key) || !Array.isArray(list)) continue;
+    const category = key as SetPieceCategoryKey;
+    const cleaned = list
+      .filter(isValidSetPieceRoutine)
+      .slice(0, 3)
+      .map((r): SetPieceRoutine => {
+        const freq =
+          typeof r.frequencyWeight === 'number' && VALID_FREQ_WEIGHTS.has(r.frequencyWeight)
+            ? (r.frequencyWeight as SetPieceFrequencyWeight)
+            : 5;
+        const priority = Array.isArray(r.roleGroupPriority)
+          ? Array.from(
+              new Set(
+                r.roleGroupPriority.filter(
+                  (g): g is number =>
+                    typeof g === 'number' && Number.isInteger(g) && g >= 0 && g < 8,
+                ),
+              ),
+            )
+          : undefined;
+        const throwInStyles = sanitizeThrowInStyles(r.throwInStyles);
+        return {
+          id: r.id.slice(0, 80),
+          name: r.name.slice(0, 64),
+          delivery: r.delivery.slice(0, 120),
+          leftTaker: r.leftTaker.slice(0, 120),
+          rightTaker: r.rightTaker.slice(0, 120),
+          category,
+          ...(r.hubGroup ? { hubGroup: r.hubGroup } : {}),
+          ...(r.phase ? { phase: r.phase } : {}),
+          ...(isStr(r.subType) ? { subType: r.subType.slice(0, 64) } : {}),
+          ...(r.fmfExtension ? { fmfExtension: r.fmfExtension } : {}),
+          frequencyWeight: freq,
+          ...(typeof r.swing === 'number' && Number.isInteger(r.swing) ? { swing: r.swing } : {}),
+          ...(typeof r.strategy === 'number' && Number.isInteger(r.strategy)
+            ? { strategy: r.strategy }
+            : {}),
+          ...(priority && priority.length > 0 ? { roleGroupPriority: priority } : {}),
+          ...(throwInStyles ? { throwInStyles } : {}),
+          isCustom: true,
+          assignments: r.assignments.slice(0, 20).map((a) => ({
+            code: a.code.slice(0, 16),
+            role: a.role.slice(0, 64),
+            player: a.player.slice(0, 120),
+            instruction: a.instruction.slice(0, 120),
+            ...(typeof a.groupId === 'number' && Number.isInteger(a.groupId)
+              ? { groupId: a.groupId }
+              : {}),
+            ...(typeof a.taskId === 'number' && Number.isInteger(a.taskId)
+              ? { taskId: a.taskId }
+              : {}),
+            ...(typeof a.backupTaskId === 'number' && Number.isInteger(a.backupTaskId)
+              ? { backupTaskId: a.backupTaskId }
+              : {}),
+            ...(isStr(a.backupInstruction)
+              ? { backupInstruction: a.backupInstruction.slice(0, 120) }
+              : {}),
+          })),
+          auditNote: isStr(r.auditNote) ? r.auditNote.slice(0, 300) : '',
+        };
+      });
+    if (cleaned.length > 0) {
+      out[category] = cleaned;
+    }
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 export function normalizeImportedTrainingSchedule(
   raw: unknown,
 ): PersistedImportedTrainingSchedule | null {
@@ -540,6 +681,11 @@ export function validateStateSchema(raw: unknown): StateSchemaValidationResult {
   check(
     obj.activeTacticPresetId !== undefined && !isNonEmptyStr(obj.activeTacticPresetId),
     'activeTacticPresetId',
+  );
+  check(
+    obj.customSetPieceRoutines !== undefined &&
+      !isValidCustomSetPieceRoutines(obj.customSetPieceRoutines),
+    'customSetPieceRoutines',
   );
   if (obj.importedTrainingSchedule !== undefined && obj.importedTrainingSchedule !== null) {
     if (!isPlainObject(obj.importedTrainingSchedule)) {
@@ -652,6 +798,7 @@ export function migratePersistedState(raw: unknown): FmHubPersistedState | null 
   const importedTrainingSchedule = normalizeImportedTrainingSchedule(
     parsed.importedTrainingSchedule,
   );
+  const customSetPieceRoutines = normalizeCustomSetPieceRoutines(parsed.customSetPieceRoutines);
 
   const archivedSaveSnapshots: ArchivedSaveSnapshot[] = Array.isArray(parsed.archivedSaveSnapshots)
     ? parsed.archivedSaveSnapshots.filter(
@@ -688,6 +835,7 @@ export function migratePersistedState(raw: unknown): FmHubPersistedState | null 
     ...(Object.keys(customSlotsByShape).length > 0 ? { customSlotsByShape } : {}),
     customTacticPresets,
     activeTacticPresetId,
+    ...(customSetPieceRoutines ? { customSetPieceRoutines } : {}),
     ...(importedTrainingSchedule || parsed.importedTrainingSchedule === null
       ? { importedTrainingSchedule }
       : {}),
@@ -827,7 +975,12 @@ export async function savePersistedFmState(
     state.activeTacticPresetId,
   );
   const normalizedTraining = normalizeImportedTrainingSchedule(state.importedTrainingSchedule);
-  const { customSlotsByShape: _ignoredByShape, ...restState } = state;
+  const normalizedSetPieces = normalizeCustomSetPieceRoutines(state.customSetPieceRoutines);
+  const {
+    customSlotsByShape: _ignoredByShape,
+    customSetPieceRoutines: _ignoredSetPieces,
+    ...restState
+  } = state;
   const basePayload: Omit<FmHubPersistedState, 'hydratedFmSave'> = {
     ...restState,
     version: 1,
@@ -839,6 +992,7 @@ export async function savePersistedFmState(
     ...(Object.keys(normalizedByShape).length > 0 ? { customSlotsByShape: normalizedByShape } : {}),
     customTacticPresets: normalizedPresets,
     activeTacticPresetId: resolvedActivePresetId,
+    ...(normalizedSetPieces ? { customSetPieceRoutines: normalizedSetPieces } : {}),
     importedTrainingSchedule: normalizedTraining ?? null,
     applyToAnalystOnly: Boolean(state.applyToAnalystOnly),
     archivedSaveSnapshots: Array.isArray(state.archivedSaveSnapshots)
