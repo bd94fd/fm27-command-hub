@@ -20,6 +20,7 @@
  * test; the manual checklist in docs/accessibility.md still applies.
  */
 
+import { readFileSync } from 'node:fs';
 import {
   applyProfileEmulation,
   connect,
@@ -29,6 +30,7 @@ import {
   startBrowser,
   TAB_TARGETS,
 } from './lib/browser.mjs';
+import { buildBuiltinCampaignSeed } from './lib/campaign-seed.mjs';
 
 const TABS = Object.keys(TAB_TARGETS);
 
@@ -57,6 +59,7 @@ function parseArgs(argv) {
     url: process.env.KEYBOARD_URL || 'http://localhost:12000',
     cdp: process.env.CDP_URL || 'http://127.0.0.1:9222',
     save: null,
+    seed: null,
     profiles: ['desktop', 'mobile'],
     out: '.playwright-mcp/r25-keyboard',
     json: false,
@@ -69,6 +72,7 @@ function parseArgs(argv) {
     if (key === '--url') args.url = value;
     else if (key === '--cdp') args.cdp = value;
     else if (key === '--save') args.save = value;
+    else if (key === '--seed') args.seed = value || 'builtin';
     else if (key === '--profile')
       args.profiles = value === 'both' ? ['desktop', 'mobile'] : [value];
     else if (key === '--out') args.out = value;
@@ -749,6 +753,21 @@ async function checkAnalystLevelPicker(client, profile, check) {
     return false;
   })()`);
   await sleep(1000);
+  await client.evaluate(`(() => {
+    const existing = [...document.querySelectorAll('button[aria-label^="Analyst Reasoning Depth:"]')].find(
+      (b) => b.getClientRects().length > 0,
+    );
+    if (existing) return true;
+    const analystTab = [...document.querySelectorAll('main [role="tab"], main button')].find(
+      (b) => b.getClientRects().length > 0 && /^(AI Analyst|Analyst|Overview)$/i.test((b.innerText || b.textContent || '').trim()),
+    );
+    if (analystTab) {
+      analystTab.click();
+      return true;
+    }
+    return false;
+  })()`);
+  await sleep(500);
 
   const trigger = await client.evaluate(`(() => {
     const btn = [...document.querySelectorAll('button[aria-label^="Analyst Reasoning Depth:"]')].find(
@@ -910,19 +929,35 @@ async function runProfile(client, browserSend, profile, args, savePath, results)
     await client.navigate(args.url, 2500);
   }
 
-  if (!savePath) {
+  if (!savePath && !args.seed) {
     console.log(
-      `  section sweeps skipped (no --save); ${Math.round((Date.now() - started) / 1000)}s`,
+      `  section sweeps skipped (no --save or --seed); ${Math.round((Date.now() - started) / 1000)}s`,
     );
     return;
   }
 
-  await client.waitFor(`!!document.querySelector(${JSON.stringify(FM_FILE_INPUT_SELECTOR)})`, {
-    timeout: 30000,
-    interval: 500,
-    label: 'the import input',
-  });
-  await client.setFileInput(FM_FILE_INPUT_SELECTOR, savePath);
+  if (args.seed) {
+    const seedPayload =
+      args.seed === 'builtin' ? buildBuiltinCampaignSeed() : readFileSync(args.seed, 'utf8');
+    await client.evaluate(`(() => {
+      localStorage.removeItem('fm27_developer_diagnostics_v1');
+      localStorage.setItem('fm27_command_hub_state_v1', ${JSON.stringify(seedPayload)});
+      return true;
+    })()`);
+    await client.send('Page.reload', { ignoreCache: true });
+    await sleep(2200);
+  } else {
+    await client.evaluate(`(() => {
+      localStorage.removeItem('fm27_developer_diagnostics_v1');
+      return true;
+    })()`);
+    await client.waitFor(`!!document.querySelector(${JSON.stringify(FM_FILE_INPUT_SELECTOR)})`, {
+      timeout: 30000,
+      interval: 500,
+      label: 'the import input',
+    });
+    await client.setFileInput(FM_FILE_INPUT_SELECTOR, savePath);
+  }
   await client
     .waitFor(SAVE_HYDRATED_MARKER_EXPR, {
       timeout: args.timeout,
@@ -953,6 +988,13 @@ async function runProfile(client, browserSend, profile, args, savePath, results)
     return Boolean(button);
   })()`);
   await sleep(1000);
+  await client.evaluate(`(() => {
+    const btn = [...document.querySelectorAll('main button[role="tab"], main button')].find(
+      (b) => b.getClientRects().length > 0 && /^(Players|Roster)$/i.test((b.innerText || b.textContent || '').trim()),
+    );
+    if (btn) btn.click();
+  })()`);
+  await sleep(500);
   const opener = await client.evaluate(`(() => {
     const row = document.querySelector('main table tbody tr[tabindex]');
     if (row) {
@@ -1004,12 +1046,16 @@ async function runProfile(client, browserSend, profile, args, savePath, results)
   }
 
   // On mobile these live behind the More sheet, which closes as the sheet opens.
-  const openFromMore = (matcher) => `(() => {
+  const openFromMore = (matcher) => `(async () => {
+    const menuBtn = document.querySelector('button[aria-label="Open navigation menu"]');
     const nav = document.querySelector('nav[aria-label="Mobile navigation"]');
-    const more = nav ? [...nav.querySelectorAll('button')].find((b) => b.textContent.trim() === 'More') : null;
+    const more =
+      (menuBtn && menuBtn.getClientRects().length > 0 ? menuBtn : null) ||
+      (nav ? [...nav.querySelectorAll('button')].find((b) => b.textContent.trim() === 'More') : null);
     if (more) {
       more.focus();
       more.click();
+      await new Promise((r) => setTimeout(r, 400));
     }
     const scope = document.getElementById('mobile-more-sheet') || document;
     const button = [...scope.querySelectorAll('button')].find((b) =>
@@ -1026,13 +1072,29 @@ async function runProfile(client, browserSend, profile, args, savePath, results)
     'share sheet',
     profile.mobile
       ? openFromMore(
-          `/Share and export|Share & Export/i.test((b.textContent || '') + (b.getAttribute('aria-label') || ''))`,
+          `/Share and export|Share & Export|Share/i.test((b.textContent || '') + (b.getAttribute('aria-label') || ''))`,
         )
-      : `(() => {
-      const button = [...document.querySelectorAll('button')].find((b) => b.getClientRects().length > 0 && /Share and export/i.test(b.getAttribute('aria-label') || ''));
-      if (!button) return false;
-      button.focus();
-      button.click();
+      : `(async () => {
+      const direct = [...document.querySelectorAll('button')].find((b) => b.getClientRects().length > 0 && /Share and export/i.test(b.getAttribute('aria-label') || ''));
+      if (direct) {
+        direct.focus();
+        direct.click();
+        return true;
+      }
+      const overflowBtn = [...document.querySelectorAll('header button')].find(
+        (b) => b.getClientRects().length > 0 && /More actions/i.test(b.getAttribute('aria-label') || ''),
+      );
+      if (!overflowBtn) return false;
+      overflowBtn.focus();
+      overflowBtn.click();
+      await new Promise((r) => setTimeout(r, 250));
+      const menu = document.getElementById('desktop-header-overflow-menu') || document;
+      const item = [...menu.querySelectorAll('[role="menuitem"], button')].find(
+        (b) => b.getClientRects().length > 0 && /Share/i.test((b.textContent || '') + (b.getAttribute('aria-label') || '')),
+      );
+      if (!item) return false;
+      item.focus();
+      item.click();
       return true;
     })()`,
     check,
@@ -1085,6 +1147,12 @@ async function runProfile(client, browserSend, profile, args, savePath, results)
       client,
       'mobile More sheet',
       `(() => {
+        const menuBtn = document.querySelector('button[aria-label="Open navigation menu"]');
+        if (menuBtn && menuBtn.getClientRects().length > 0) {
+          menuBtn.focus();
+          menuBtn.click();
+          return true;
+        }
         const nav = document.querySelector('nav[aria-label="Mobile navigation"]');
         const more = nav ? [...nav.querySelectorAll('button')].find((b) => b.textContent.trim() === 'More') : null;
         if (!more) return false;
@@ -1098,7 +1166,7 @@ async function runProfile(client, browserSend, profile, args, savePath, results)
 
   await checkAnalystLevelPicker(client, profile, check);
 
-  // Navigate to Hub (desktop) or Save Diagnostics / data view (mobile) to reach Calibration Lab.
+  // Enable Developer Diagnostics via the real UI switch before auditing Calibration Lab.
   if (profile.mobile) {
     await client.evaluate(`(() => {
       const menuBtn = document.querySelector('button[aria-label="Open navigation menu"]');
@@ -1115,18 +1183,168 @@ async function runProfile(client, browserSend, profile, args, savePath, results)
       return true;
     })()`);
     await sleep(600);
-    await client.evaluate(`(() => {
-      const sheet = document.getElementById('mobile-more-sheet') || document;
-      const button = [...sheet.querySelectorAll('button')].find((b) =>
-        b.getClientRects().length > 0 && /Diagnostics/i.test(b.textContent || '')
+
+    const storageExpanded = await client.evaluate(`(() => {
+      const sheet = document.getElementById('mobile-more-sheet');
+      if (!sheet) return false;
+      const btn = [...sheet.querySelectorAll('button')].find(
+        (b) => b.getClientRects().length > 0 && /Storage & Privacy/i.test(b.textContent || ''),
       );
-      if (!button) return false;
-      button.focus();
-      button.click();
+      if (!btn) return false;
+      if (btn.getAttribute('aria-expanded') !== 'true') {
+        btn.focus();
+        btn.click();
+      }
       return true;
     })()`);
-    await sleep(1000);
+    check('mobile More sheet: Storage & Privacy expands', Boolean(storageExpanded));
+    await sleep(400);
+
+    const mobileDiagnosticsEnabled = await client.evaluate(`(() => {
+      const sheet = document.getElementById('mobile-more-sheet');
+      if (!sheet) return false;
+      const toggle = [...sheet.querySelectorAll('button[role="switch"]')].find(
+        (b) => b.getClientRects().length > 0 && /Developer diagnostics/i.test(b.textContent || ''),
+      );
+      if (!toggle) return false;
+      if (toggle.getAttribute('aria-checked') !== 'true') {
+        toggle.focus();
+        toggle.click();
+      }
+      return toggle.getAttribute('aria-checked') === 'true';
+    })()`);
+    await sleep(300);
+    const mobileDiagnosticsChecked = await client.evaluate(`(() => {
+      const sheet = document.getElementById('mobile-more-sheet');
+      const toggle = sheet
+        ? [...sheet.querySelectorAll('button[role="switch"]')].find(
+            (b) => b.getClientRects().length > 0 && /Developer diagnostics/i.test(b.textContent || ''),
+          )
+        : null;
+      return Boolean(toggle && toggle.getAttribute('aria-checked') === 'true');
+    })()`);
+    check(
+      'mobile More sheet: Developer diagnostics switch toggles on',
+      Boolean(mobileDiagnosticsEnabled || mobileDiagnosticsChecked),
+    );
+
+    await checkDialog(
+      client,
+      'calibration lab',
+      `(() => {
+        const sheet = document.getElementById('mobile-more-sheet') || document;
+        const button = [...sheet.querySelectorAll('button')].find(
+          (b) => b.getClientRects().length > 0 && /Binary Calibration Lab/i.test(b.textContent || ''),
+        );
+        if (!button) return false;
+        button.scrollIntoView({ block: 'center' });
+        button.focus();
+        button.click();
+        return true;
+      })()`,
+      check,
+    );
   } else {
+    // Desktop: open #desktop-privacy-popover, audit keyboard focus & Escape, then enable Developer diagnostics.
+    const openPrivacy = `(() => {
+      const btn = document.querySelector('button[aria-label="Privacy & usage signals"]');
+      if (!btn || btn.getClientRects().length === 0) return false;
+      btn.focus();
+      btn.click();
+      return true;
+    })()`;
+    await client.evaluate(openPrivacy);
+    const popoverReady = await client
+      .waitFor(
+        `Boolean(document.querySelector('#desktop-privacy-popover[role="dialog"] button[role="switch"][aria-label="Developer diagnostics"]'))`,
+        { timeout: 8000, interval: 150, label: 'desktop Privacy popover diagnostics switch' },
+      )
+      .catch(() => false);
+    const popoverState = await client.evaluate(`(() => {
+      const pop = document.getElementById('desktop-privacy-popover');
+      if (!pop) return { open: false, name: '', focusInside: false };
+      return {
+        open: pop.getAttribute('role') === 'dialog' && pop.getClientRects().length > 0,
+        name: (pop.getAttribute('aria-label') || '').trim(),
+        focusInside: pop.contains(document.activeElement),
+      };
+    })()`);
+    check(
+      'desktop Privacy popover: opens and is a named dialog',
+      Boolean(popoverReady && popoverState.open && popoverState.name.length > 0),
+      popoverState.name || 'no #desktop-privacy-popover dialog',
+    );
+    check('desktop Privacy popover: focus moves inside', Boolean(popoverState.focusInside));
+
+    if (popoverState.open) {
+      let escaped = -1;
+      for (let i = 0; i < 20; i += 1) {
+        await client.pressTab();
+        await sleep(25);
+        const inside = await client.evaluate(`(() => {
+          const pop = document.getElementById('desktop-privacy-popover');
+          return Boolean(pop && pop.contains(document.activeElement));
+        })()`);
+        if (!inside) {
+          escaped = i;
+          break;
+        }
+      }
+      check(
+        'desktop Privacy popover: Tab stays inside',
+        escaped === -1,
+        escaped === -1 ? '20 presses' : `left at press ${escaped}`,
+      );
+
+      await client.pressEscape();
+      await sleep(400);
+      const afterPrivacyEsc = await client.evaluate(`(() => {
+        const pop = document.getElementById('desktop-privacy-popover');
+        const active = document.activeElement;
+        return {
+          closed: !pop,
+          returnedToTrigger: active?.getAttribute?.('aria-label') === 'Privacy & usage signals',
+          activeTag: active?.tagName || 'none',
+          activeLabel: active?.getAttribute?.('aria-label') || active?.textContent?.trim()?.slice(0, 30) || '',
+        };
+      })()`);
+      check('desktop Privacy popover: Escape closes it', afterPrivacyEsc.closed);
+      check(
+        'desktop Privacy popover: focus returns to the Privacy button',
+        afterPrivacyEsc.returnedToTrigger,
+        `${afterPrivacyEsc.activeTag} "${afterPrivacyEsc.activeLabel}"`,
+      );
+    }
+
+    // Re-open #desktop-privacy-popover and enable Developer diagnostics switch.
+    await client.evaluate(openPrivacy);
+    await client
+      .waitFor(
+        `Boolean(document.querySelector('#desktop-privacy-popover button[role="switch"][aria-label="Developer diagnostics"]'))`,
+        { timeout: 8000, interval: 150, label: 'Developer diagnostics switch' },
+      )
+      .catch(() => false);
+    await client.evaluate(`(() => {
+      const toggle = document.querySelector('#desktop-privacy-popover button[role="switch"][aria-label="Developer diagnostics"]');
+      if (!toggle) return false;
+      if (toggle.getAttribute('aria-checked') !== 'true') {
+        toggle.focus();
+        toggle.click();
+      }
+      return true;
+    })()`);
+    await sleep(300);
+    const desktopDiagnosticsChecked = await client.evaluate(`(() => {
+      const toggle = document.querySelector('#desktop-privacy-popover button[role="switch"][aria-label="Developer diagnostics"]');
+      return Boolean(toggle && toggle.getAttribute('aria-checked') === 'true');
+    })()`);
+    check(
+      'desktop Privacy popover: Developer diagnostics switch toggles on',
+      desktopDiagnosticsChecked,
+    );
+    await client.pressEscape();
+    await sleep(350);
+
     await client.evaluate(`(() => {
       const nav = document.querySelector('nav[aria-label="Primary sections"]');
       const button = nav ? [...nav.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith('Hub')) : null;
@@ -1135,24 +1353,36 @@ async function runProfile(client, browserSend, profile, args, savePath, results)
       button.click();
       return true;
     })()`);
-    await sleep(1000);
-  }
-
-  await checkDialog(
-    client,
-    'calibration lab',
-    `(() => {
-      const button = [...document.querySelectorAll('button')].find((b) =>
-        b.getClientRects().length > 0 && /Open Binary Calibration Lab/i.test(b.textContent || '')
+    await sleep(800);
+    await client.evaluate(`(() => {
+      const dataBtn = [...document.querySelectorAll('main button')].find(
+        (b) => b.getClientRects().length > 0 && /^(Data|Data & Save)$/i.test((b.textContent || '').trim()),
       );
-      if (!button) return false;
-      button.scrollIntoView({ block: 'center' });
-      button.focus();
-      button.click();
-      return true;
-    })()`,
-    check,
-  );
+      if (dataBtn) {
+        dataBtn.focus();
+        dataBtn.click();
+        return true;
+      }
+      return false;
+    })()`);
+    await sleep(600);
+
+    await checkDialog(
+      client,
+      'calibration lab',
+      `(() => {
+        const button = [...document.querySelectorAll('button')].find(
+          (b) => b.getClientRects().length > 0 && /Open Binary Calibration Lab/i.test(b.textContent || ''),
+        );
+        if (!button) return false;
+        button.scrollIntoView({ block: 'center' });
+        button.focus();
+        button.click();
+        return true;
+      })()`,
+      check,
+    );
+  }
 
   console.log(`  ${profile.name} finished in ${Math.round((Date.now() - started) / 1000)}s`);
 }
@@ -1161,7 +1391,7 @@ async function main() {
   const args = parseArgs(process.argv);
   if (args.help) {
     console.log(
-      'Usage: npm run keyboard:audit -- [--save=path] [--profile=desktop|mobile|both] [--max-stops=80] [--views=6] [--json]',
+      'Usage: npm run keyboard:audit -- [--save=path] [--seed=builtin|path] [--profile=desktop|mobile|both] [--max-stops=80] [--views=6] [--json]',
     );
     console.log(
       'Start the production build on the target port first: NODE_ENV=production PORT=12000 npm start',

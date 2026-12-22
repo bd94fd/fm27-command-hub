@@ -692,12 +692,20 @@ async function auditCalibrationLab(client, audit, check, { required = true } = {
     let trigger = findTrigger();
     if (!trigger) {
       const dataBtn = [...document.querySelectorAll('main button')].find(
-        (b) => b.getClientRects().length > 0 && /^Data$/i.test((b.textContent || '').trim()),
+        (b) => b.getClientRects().length > 0 && /^(Data|Data & Save)$/i.test((b.textContent || '').trim()),
       );
       if (dataBtn) {
         dataBtn.click();
         await new Promise((r) => setTimeout(r, 400));
         trigger = findTrigger();
+      }
+    }
+    if (!trigger) {
+      const sheet = document.getElementById('mobile-more-sheet');
+      if (sheet) {
+        trigger = [...sheet.querySelectorAll('button')].find(
+          (b) => b.getClientRects().length > 0 && /Binary Calibration Lab/i.test(b.textContent || ''),
+        );
       }
     }
     if (!trigger) return false;
@@ -712,8 +720,10 @@ async function auditCalibrationLab(client, audit, check, { required = true } = {
     return;
   }
 
+  const closeSelector =
+    'button[aria-label="Close Tactic Role Calibration"], button[aria-label="Close Calibration Lab"]';
   const mounted = await client
-    .waitFor(`Boolean(document.querySelector('button[aria-label="Close Calibration Lab"]'))`, {
+    .waitFor(`Boolean(document.querySelector(${JSON.stringify(closeSelector)}))`, {
       timeout: 8000,
       interval: 200,
       label: 'Calibration Lab modal',
@@ -724,15 +734,15 @@ async function auditCalibrationLab(client, audit, check, { required = true } = {
   if (!mounted) return;
 
   const subTabs = [
-    { id: 'instructions', label: 'Team & Player Instr' },
-    { id: 'diff', label: 'Save Diff Lab (.fm)' },
-    { id: 'governance', label: 'Governance & JSON' },
+    { id: 'instructions', label: 'Team & Player Instructions' },
+    { id: 'diff', label: 'Compare Saves' },
+    { id: 'governance', label: 'Club Rules' },
   ];
 
   for (const subTab of subTabs) {
     const clicked = await client.evaluate(`(() => {
-      const closeBtn = document.querySelector('button[aria-label="Close Calibration Lab"]');
-      const modal = closeBtn?.closest('div.fixed') || document;
+      const closeBtn = document.querySelector(${JSON.stringify(closeSelector)});
+      const modal = closeBtn?.closest('[role="dialog"]') || closeBtn?.closest('div.fixed') || document;
       const btn = [...modal.querySelectorAll('button')].find((b) =>
         (b.textContent || '').includes(${JSON.stringify(subTab.label)}),
       );
@@ -748,7 +758,7 @@ async function auditCalibrationLab(client, audit, check, { required = true } = {
   }
 
   await client.evaluate(`(() => {
-    const closeBtn = document.querySelector('button[aria-label="Close Calibration Lab"]');
+    const closeBtn = document.querySelector(${JSON.stringify(closeSelector)});
     if (closeBtn) closeBtn.click();
     return Boolean(closeBtn);
   })()`);
@@ -810,12 +820,17 @@ async function runLoadedSaveChecks(
       const seedPayload =
         args.seed === 'builtin' ? buildBuiltinCampaignSeed() : readFileSync(args.seed, 'utf8');
       await client.evaluate(`(() => {
+        localStorage.removeItem('fm27_developer_diagnostics_v1');
         localStorage.setItem('fm27_command_hub_state_v1', ${JSON.stringify(seedPayload)});
         return true;
       })()`);
       await client.send('Page.reload', { ignoreCache: true });
       await sleep(2200);
     } else {
+      await client.evaluate(`(() => {
+        localStorage.removeItem('fm27_developer_diagnostics_v1');
+        return true;
+      })()`);
       await client.setFileInput(FM_FILE_INPUT_SELECTOR, savePath);
     }
     await client
@@ -834,6 +849,12 @@ async function runLoadedSaveChecks(
       await sleep(200);
     }
   } else {
+    await client.evaluate(`(() => {
+      localStorage.removeItem('fm27_developer_diagnostics_v1');
+      return true;
+    })()`);
+    await client.send('Page.reload', { ignoreCache: true });
+    await sleep(1800);
     await client
       .waitFor(SAVE_HYDRATED_MARKER_EXPR, {
         timeout: 20000,
@@ -1104,8 +1125,99 @@ async function runLoadedSaveChecks(
   }
 
   await auditKnowledgeBaseDrawer(client, audit, check);
-  await clickTab(client.evaluate, sleep, 'Hub & Analyst');
-  await auditCalibrationLab(client, audit, check, { required: false });
+
+  if (profile.name === 'desktop') {
+    const privacyOpened = await client.evaluate(`(() => {
+      const btn = document.querySelector('button[aria-label="Privacy & usage signals"]');
+      if (!btn || btn.getClientRects().length === 0) return false;
+      btn.focus();
+      btn.click();
+      return true;
+    })()`);
+    const privacyReady = privacyOpened
+      ? await client
+          .waitFor(
+            `Boolean(document.querySelector('#desktop-privacy-popover[role="dialog"] button[role="switch"][aria-label="Developer diagnostics"]'))`,
+            { timeout: 8000, interval: 150, label: 'desktop Privacy popover' },
+          )
+          .catch(() => false)
+      : false;
+    check('desktop Privacy popover opens', Boolean(privacyReady));
+    if (privacyReady) {
+      await audit('desktop Privacy popover');
+      await client.evaluate(`(() => {
+        const toggle = document.querySelector('#desktop-privacy-popover button[role="switch"][aria-label="Developer diagnostics"]');
+        if (!toggle) return false;
+        if (toggle.getAttribute('aria-checked') !== 'true') {
+          toggle.click();
+        }
+        return true;
+      })()`);
+      await sleep(300);
+      const desktopDiagOn = await client.evaluate(`(() => {
+        const toggle = document.querySelector('#desktop-privacy-popover button[role="switch"][aria-label="Developer diagnostics"]');
+        return Boolean(toggle && toggle.getAttribute('aria-checked') === 'true');
+      })()`);
+      check('desktop Developer diagnostics enables via Privacy popover', desktopDiagOn);
+      await client.pressEscape();
+      await sleep(350);
+    }
+    await clickTab(client.evaluate, sleep, 'Hub & Analyst');
+  } else {
+    const moreOpened = await client.evaluate(`(() => {
+      const menuBtn = document.querySelector('button[aria-label="Open navigation menu"]');
+      if (menuBtn && menuBtn.getClientRects().length > 0) {
+        menuBtn.focus();
+        menuBtn.click();
+        return true;
+      }
+      const nav = document.querySelector('nav[aria-label="Mobile navigation"]');
+      const more = nav ? [...nav.querySelectorAll('button')].find((b) => b.textContent.trim() === 'More') : null;
+      if (!more) return false;
+      more.focus();
+      more.click();
+      return true;
+    })()`);
+    await sleep(600);
+    if (moreOpened) {
+      await client.evaluate(`(() => {
+        const sheet = document.getElementById('mobile-more-sheet');
+        if (!sheet) return false;
+        const btn = [...sheet.querySelectorAll('button')].find(
+          (b) => b.getClientRects().length > 0 && /Storage & Privacy/i.test(b.textContent || ''),
+        );
+        if (btn && btn.getAttribute('aria-expanded') !== 'true') {
+          btn.click();
+        }
+        return Boolean(btn);
+      })()`);
+      await sleep(350);
+      await client.evaluate(`(() => {
+        const sheet = document.getElementById('mobile-more-sheet');
+        if (!sheet) return false;
+        const toggle = [...sheet.querySelectorAll('button[role="switch"]')].find(
+          (b) => b.getClientRects().length > 0 && /Developer diagnostics/i.test(b.textContent || ''),
+        );
+        if (toggle && toggle.getAttribute('aria-checked') !== 'true') {
+          toggle.click();
+        }
+        return Boolean(toggle);
+      })()`);
+      await sleep(350);
+      const mobileDiagOn = await client.evaluate(`(() => {
+        const sheet = document.getElementById('mobile-more-sheet');
+        const toggle = sheet
+          ? [...sheet.querySelectorAll('button[role="switch"]')].find(
+              (b) => b.getClientRects().length > 0 && /Developer diagnostics/i.test(b.textContent || ''),
+            )
+          : null;
+        return Boolean(toggle && toggle.getAttribute('aria-checked') === 'true');
+      })()`);
+      check('mobile Developer diagnostics enables via More sheet', mobileDiagOn);
+    }
+  }
+
+  await auditCalibrationLab(client, audit, check, { required: true });
 
   console.log(`  ${profile.name} done in ${Math.round((Date.now() - started) / 1000)}s`);
 }
