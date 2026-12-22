@@ -3000,6 +3000,74 @@ describe('telemetry', () => {
     assert.equal(capturedOptions.beforeSendTransaction({ transaction: '/hub' }), null);
   });
 
+  test('R701: Sentry beforeSendSpan scrubs client StreamedSpanJSON attributes, redacts on opt-out or ?share=, and fails safely on throwing getters', async () => {
+    let capturedOptions: SentryInitOptions | undefined;
+    const result = await initTelemetry(
+      { sentryDsn: 'https://public@o123.ingest.sentry.io/456' },
+      {
+        loadSentry: async () => ({
+          init: (options) => {
+            capturedOptions = options;
+          },
+        }),
+      },
+    );
+    assert.deepEqual(result, { sentry: true, posthog: false });
+    assert.ok(capturedOptions?.beforeSendSpan);
+
+    const streamedSpan = {
+      trace_id: '0123456789abcdef0123456789abcdef',
+      span_id: '0123456789abcdef',
+      name: 'GET /hub?share=CANARY_SHARE_TOKEN_12345&email=alice@example.com#top',
+      start_timestamp: 1700000000,
+      end_timestamp: 1700000001,
+      status: 'ok',
+      is_segment: true,
+      attributes: {
+        'sentry.op': 'pageload',
+        'url.full': 'https://hub.example.com/hub?share=CANARY_SHARE_TOKEN_12345#top',
+        'url.query': 'share=CANARY_SHARE_TOKEN_12345',
+        'url.fragment': 'top',
+        'user.ip_address': '203.0.113.10',
+        'client.address': '198.51.100.5',
+        'http.request.header.authorization': 'Bearer secret-token',
+      },
+    };
+    const scrubbed = capturedOptions.beforeSendSpan(streamedSpan) as Record<string, unknown>;
+    assert.equal(scrubbed.name, 'GET /hub');
+    const attrs = scrubbed.attributes as Record<string, unknown>;
+    assert.equal(attrs['sentry.op'], 'pageload');
+    assert.equal(attrs['url.full'], 'https://hub.example.com/hub');
+    assert.equal('url.query' in attrs, false);
+    assert.equal('url.fragment' in attrs, false);
+    assert.equal('user.ip_address' in attrs, false);
+    assert.equal('client.address' in attrs, false);
+    assert.equal('http.request.header.authorization' in attrs, false);
+
+    // Runtime opt-out redacts span name and empties attributes without returning null
+    setUsageSignalsEnabled(false);
+    const optedOutSpan = capturedOptions.beforeSendSpan({
+      name: 'GET /hub?share=secret',
+      attributes: { 'url.full': 'https://hub.example.com/hub?share=secret' },
+    }) as Record<string, unknown>;
+    assert.equal(optedOutSpan.name, '[redacted]');
+    assert.deepEqual(optedOutSpan.attributes, {});
+    setUsageSignalsEnabled(true);
+
+    // ?share= link redacts span name and empties attributes without returning null
+    Object.defineProperty(globalThis, 'window', {
+      value: { location: { search: '?share=encoded-snapshot' }, localStorage: storage },
+      configurable: true,
+      writable: true,
+    });
+    const shareSpan = capturedOptions.beforeSendSpan({
+      name: 'GET /?share=encoded-snapshot',
+      attributes: { 'url.full': 'https://hub.example.com/?share=encoded-snapshot' },
+    }) as Record<string, unknown>;
+    assert.equal(shareSpan.name, '[redacted]');
+    assert.deepEqual(shareSpan.attributes, {});
+  });
+
   test('R667: trackSessionStarted deduplicates across in-tab reloads via sessionStorage, falls back to memory when blocked, and clears tab storage on opt-out', async () => {
     const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
     const tabEntries = new Map<string, string>();

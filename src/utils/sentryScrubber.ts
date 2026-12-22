@@ -7,7 +7,11 @@
  */
 
 import { parseShareToken } from '../hooks/useShareSummary.ts';
-import { scrubSentryEvent } from './sentryEventScrubber.ts';
+import {
+  redactFallbackSentrySpan,
+  scrubSentryEvent,
+  scrubSentrySpan,
+} from './sentryEventScrubber.ts';
 import { isUsageSignalsEnabled } from './usageSignals';
 
 function isShareLinkSession(): boolean {
@@ -20,5 +24,16 @@ export function scrubSentryEventForPrivacy<T>(event: T): T | null {
     return scrubSentryEvent(event);
   } catch {
     return null;
+  }
+}
+
+export function scrubSentrySpanForPrivacy<T>(span: T): T {
+  try {
+    if (!isUsageSignalsEnabled() || isShareLinkSession()) {
+      return redactFallbackSentrySpan(span);
+    }
+    return scrubSentrySpan(span);
+  } catch {
+    return redactFallbackSentrySpan(span);
   }
 }

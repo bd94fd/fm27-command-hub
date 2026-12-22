@@ -7,7 +7,13 @@
  * observability module (`server/sentryObservability.ts`).
  */
 
-import { redactForLog, redactSensitiveText, sanitizeErrorPath } from './errorRedaction.ts';
+import {
+  isSensitiveKey,
+  redactForLog,
+  redactSensitiveText,
+  sanitizeErrorPath,
+  shouldOmitKey,
+} from './errorRedaction.ts';
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value)
@@ -24,13 +30,73 @@ function scrubStrings(obj: Record<string, unknown>, keys: readonly string[], max
 }
 
 const BREADCRUMB_URL_DATA_KEYS = ['url', 'from', 'to'] as const;
-const SPAN_QUERY_FRAGMENT_KEYS = [
+const SPAN_STRIPPED_ATTRIBUTE_KEYS: ReadonlySet<string> = new Set([
   'http.query',
   'http.fragment',
   'url.query',
   'url.fragment',
+  'user.ip_address',
+  'client.address',
+]);
+const SPAN_STRIPPED_ATTRIBUTE_PREFIX = 'http.request.header.';
+const SPAN_URL_DATA_KEYS: ReadonlySet<string> = new Set([
+  'url',
+  'http.url',
+  'url.full',
+  'http.target',
+  'from',
+  'to',
+]);
+const SAFE_SPAN_FALLBACK_KEYS = [
+  'trace_id',
+  'parent_span_id',
+  'span_id',
+  'start_timestamp',
+  'end_timestamp',
+  'status',
+  'is_segment',
 ] as const;
-const SPAN_URL_DATA_KEYS = ['url', 'http.url', 'url.full', 'from', 'to'] as const;
+
+function shouldStripSpanAttributeKey(key: string): boolean {
+  const normalized = key.toLowerCase();
+  return (
+    SPAN_STRIPPED_ATTRIBUTE_KEYS.has(normalized) ||
+    normalized.startsWith(SPAN_STRIPPED_ATTRIBUTE_PREFIX)
+  );
+}
+
+function scrubSpanUrlAttributeValue(value: unknown): unknown {
+  if (typeof value === 'string') {
+    return sanitizeErrorPath(value, 300, '');
+  }
+  const attrObject = asRecord(value);
+  if (attrObject && typeof attrObject.value === 'string') {
+    const scrubbed = redactForLog(attrObject);
+    const scrubbedRecord = asRecord(scrubbed);
+    if (scrubbedRecord) {
+      scrubbedRecord.value = sanitizeErrorPath(attrObject.value, 300, '');
+      return scrubbedRecord;
+    }
+  }
+  return redactForLog(value);
+}
+
+function scrubSpanAttributesRecord(raw: Record<string, unknown>): Record<string, unknown> {
+  const scrubbed: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (shouldStripSpanAttributeKey(key)) continue;
+    if (SPAN_URL_DATA_KEYS.has(key.toLowerCase())) {
+      scrubbed[key] = scrubSpanUrlAttributeValue(value);
+    } else if (shouldOmitKey(key)) {
+      scrubbed[key] = '[omitted]';
+    } else if (isSensitiveKey(key)) {
+      scrubbed[key] = '[redacted]';
+    } else {
+      scrubbed[key] = redactForLog(value);
+    }
+  }
+  return scrubbed;
+}
 
 function scrubSpansList(entries: unknown[]): void {
   for (const entry of entries) {
@@ -39,20 +105,11 @@ function scrubSpansList(entries: unknown[]): void {
     if (typeof span.description === 'string') {
       span.description = sanitizeErrorPath(span.description, 300, '');
     }
-    if (span.data && typeof span.data === 'object') {
-      const scrubbedData = redactForLog(span.data);
-      const dataRecord = asRecord(scrubbedData);
-      if (dataRecord) {
-        for (const key of SPAN_QUERY_FRAGMENT_KEYS) {
-          delete dataRecord[key];
-        }
-        for (const key of SPAN_URL_DATA_KEYS) {
-          if (typeof dataRecord[key] === 'string') {
-            dataRecord[key] = sanitizeErrorPath(dataRecord[key], 300, '');
-          }
-        }
-      }
-      span.data = scrubbedData;
+    const dataRecord = asRecord(span.data);
+    if (dataRecord) {
+      span.data = scrubSpanAttributesRecord(dataRecord);
+    } else if (span.data && typeof span.data === 'object') {
+      span.data = redactForLog(span.data);
     }
   }
 }
@@ -128,6 +185,16 @@ export function scrubSentryEventInPlace(record: Record<string, unknown>): void {
     scrubSpansList(record.spans);
   }
 
+  const traceContext = asRecord(asRecord(record.contexts)?.trace);
+  if (traceContext) {
+    const traceData = asRecord(traceContext.data);
+    if (traceData) {
+      traceContext.data = scrubSpanAttributesRecord(traceData);
+    } else if (traceContext.data && typeof traceContext.data === 'object') {
+      traceContext.data = redactForLog(traceContext.data);
+    }
+  }
+
   const request = asRecord(record.request);
   if (request) {
     if (typeof request.url === 'string') {
@@ -152,5 +219,74 @@ export function scrubSentryEvent<T>(event: T): T | null {
     return event;
   } catch {
     return null;
+  }
+}
+
+/**
+ * Fail-safe fallback for Sentry v11 `beforeSendSpan` callbacks, which must
+ * return a valid `StreamedSpanJSON` object rather than `null` (returning `null`
+ * or throwing causes `@sentry/core` to send the unmodified raw span).
+ */
+export function redactFallbackSentrySpan<T>(span: T): T {
+  const record = asRecord(span);
+  if (!record) return span;
+  try {
+    record.name = '[redacted]';
+    record.attributes = {};
+    if ('links' in record) {
+      delete record.links;
+    }
+    return span;
+  } catch {
+    const safeCopy: Record<string, unknown> = {
+      name: '[redacted]',
+      attributes: {},
+    };
+    for (const key of SAFE_SPAN_FALLBACK_KEYS) {
+      try {
+        const value = record[key];
+        if (value !== undefined) {
+          safeCopy[key] = value;
+        }
+      } catch {
+        // Ignore poisoned getters on metadata fields
+      }
+    }
+    return safeCopy as T;
+  }
+}
+
+/**
+ * Scrubs a Sentry v11 `StreamedSpanJSON` object in place: sanitizes `name` and
+ * URL attributes, strips query/fragment/IP/request-header attributes, redacts
+ * remaining attribute values and link attributes, and falls back to clearing
+ * `attributes` and redacting `name` if scrubbing throws.
+ */
+export function scrubSentrySpan<T>(span: T): T {
+  const record = asRecord(span);
+  if (!record) return span;
+  try {
+    if (typeof record.name === 'string') {
+      record.name = sanitizeErrorPath(record.name, 300, '');
+    }
+    const attributes = asRecord(record.attributes);
+    if (attributes) {
+      record.attributes = scrubSpanAttributesRecord(attributes);
+    } else if (record.attributes && typeof record.attributes === 'object') {
+      record.attributes = {};
+    }
+    if (Array.isArray(record.links)) {
+      for (const entry of record.links) {
+        const link = asRecord(entry);
+        if (!link) continue;
+        const linkAttrs = asRecord(link.attributes);
+        if (linkAttrs) {
+          link.attributes = scrubSpanAttributesRecord(linkAttrs);
+        }
+      }
+    }
+    return span;
+  } catch {
+    return redactFallbackSentrySpan(span);
   }
 }

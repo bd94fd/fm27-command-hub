@@ -1,6 +1,10 @@
 import * as Sentry from '@sentry/node';
 import type express from 'express';
-import { scrubSentryEvent } from '../src/utils/sentryEventScrubber.ts';
+import {
+  redactFallbackSentrySpan,
+  scrubSentryEvent,
+  scrubSentrySpan,
+} from '../src/utils/sentryEventScrubber.ts';
 
 export interface ServerSentryConfig {
   dsn?: string | null;
@@ -21,6 +25,8 @@ export interface ServerSentryModuleLike {
     tracesSampleRate: number;
     sendDefaultPii: boolean;
     beforeSend?: (event: Sentry.ErrorEvent, hint: Sentry.EventHint) => Sentry.ErrorEvent | null;
+    beforeSendTransaction?: Sentry.NodeOptions['beforeSendTransaction'];
+    beforeSendSpan?: Sentry.NodeOptions['beforeSendSpan'];
   }) => unknown;
   setupExpressErrorHandler: (app: express.Express) => unknown;
   captureException: (error: unknown, context?: ServerSentryCaptureContext) => unknown;
@@ -43,12 +49,27 @@ function normalizeNonEmpty(value: string | null | undefined): string | null {
 }
 
 /**
- * Defense-in-depth server Sentry `beforeSend` privacy scrubber.
- * Strips user and sensitive HTTP request payloads, redacts secrets/PII/save
- * filenames across event fields, and fails closed (`null`) if scrubbing throws.
+ * Defense-in-depth server Sentry `beforeSend` / `beforeSendTransaction` privacy
+ * scrubber. Strips user and sensitive HTTP request payloads, redacts
+ * secrets/PII/save filenames across event fields, and fails closed (`null`) if
+ * scrubbing throws.
  */
 export function scrubServerSentryEventForPrivacy<T>(event: T): T | null {
   return scrubSentryEvent(event);
+}
+
+/**
+ * Defense-in-depth server Sentry `beforeSendSpan` privacy scrubber for
+ * `@sentry/node` v11 `StreamedSpanJSON` spans. Strips query/fragment/IP/header
+ * attributes, sanitizes URLs and span names, and falls back to clearing
+ * `attributes` and redacting `name` on error (never returning `null`).
+ */
+export function scrubServerSentrySpanForPrivacy<T>(span: T): T {
+  try {
+    return scrubSentrySpan(span);
+  } catch {
+    return redactFallbackSentrySpan(span);
+  }
 }
 
 export function createServerSentryRuntime(
@@ -84,6 +105,8 @@ export function createServerSentryRuntime(
     tracesSampleRate,
     sendDefaultPii: false,
     beforeSend: (event) => scrubServerSentryEventForPrivacy(event),
+    beforeSendTransaction: (event) => scrubServerSentryEventForPrivacy(event),
+    beforeSendSpan: (span) => scrubServerSentrySpanForPrivacy(span),
   });
 
   return {
