@@ -44,6 +44,7 @@ export interface ShortlistFilterPreset {
   nationality?: string;
   passportFilter?: ShortlistPassportFilter;
   hideForeignU18?: boolean;
+  hideAgreedFutureTransfers?: boolean;
   hasReleaseClause?: boolean;
   signingRealism?: ShortlistSigningRealismFilter;
   ipRole: string;
@@ -156,6 +157,7 @@ export function normalizeShortlistFilterPresets(
       nationality: normalizeShortlistNationality(entry.nationality),
       passportFilter: normalizeShortlistPassportFilter(entry.passportFilter),
       hideForeignU18: entry.hideForeignU18 === true,
+      hideAgreedFutureTransfers: entry.hideAgreedFutureTransfers !== false,
       hasReleaseClause: entry.hasReleaseClause === true,
       signingRealism: normalizeShortlistSigningRealism(entry.signingRealism),
       ipRole: readCleanString(entry.ipRole, 'ALL', MAX_SHORTLIST_PRESET_ROLE_LENGTH),

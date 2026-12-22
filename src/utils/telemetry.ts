@@ -187,7 +187,7 @@ type LeagueReportSortKeyValue =
   | 'weeklyWageBill'
   | 'avgAge';
 type SortDirectionValue = 'asc' | 'desc';
-type LeagueReportAnalystHandoffKindValue = 'benchmark' | 'rival';
+type LeagueReportAnalystHandoffKindValue = 'benchmark' | 'rival' | 'bargain_market';
 type StaffDirectoryViewValue = 'directory' | 'matrix' | 'chart' | 'jobs' | 'targets';
 type StaffDirectoryFilterValue = 'all' | 'coaching' | 'scouting' | 'medical' | 'board' | 'expiring';
 type ContractDecisionTelemetryValue = 'renew' | 'sell' | 'release' | 'cleared';
@@ -220,7 +220,8 @@ export type CommandPaletteCategoryValue =
   | 'recent'
   | 'settings';
 export type CommandPaletteInputMethodValue = 'keyboard' | 'pointer';
-type LeagueReportViewModeValue = 'standings' | 'finances' | 'all' | 'projections' | 'charts';
+type LeagueReportViewModeValue =
+  'standings' | 'finances' | 'all' | 'projections' | 'charts' | 'bargain_markets';
 type MentoringMapActionValue = 'view_mode_changed' | 'group_filter_changed';
 type MentoringMapViewModeValue = 'chart' | 'list';
 type MentoringMapGroupScopeValue = 'all' | 'group';
@@ -295,7 +296,7 @@ CD:up|down
 LS:firstTeam|startingXI
 LK:position|clubName|played|won|drawn|lost|goalsFor|goalsAgainst|goalDifference|points|ppg|reputation|squadValue|weeklyWageBill|avgAge
 SD:asc|desc
-LH:benchmark|rival
+LH:benchmark|rival|bargain_market
 SV:directory|matrix|chart|jobs|targets
 SF:all|coaching|scouting|medical|board|expiring
 CE:renew|sell|release|cleared
@@ -304,7 +305,7 @@ WS:squad|training|tactics|recruitment|matches
 WT:table|analytics|compare|training|progression|team|individual|pitch|prep|setpieces|decisions|shortlist|audit|raids|matches|trends
 CPC:navigation|formation_preset|squad_player|staff|scout_target|recent|settings
 CPI:keyboard|pointer
-LV:standings|finances|all|projections|charts
+LV:standings|finances|all|projections|charts|bargain_markets
 MA:view_mode_changed|group_filter_changed
 MV:chart|list
 MG:all|group

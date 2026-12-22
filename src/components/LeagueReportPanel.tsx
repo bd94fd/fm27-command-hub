@@ -14,6 +14,8 @@ import {
   ArrowUp,
   BarChart3,
   FileSignature,
+  Globe,
+  Search,
   Sparkles,
   Trophy,
   Upload,
@@ -23,6 +25,8 @@ import { PrimaryButton } from './ui/PrimaryButton';
 import type {
   AgreedIncomingDeal,
   CompetitionRegistrationRules,
+  CrossLeagueValueEntry,
+  CrossLeagueValueIndex,
   DivisionBenchmarks,
   RecruitmentTarget,
 } from '../types/fmSave';
@@ -54,6 +58,7 @@ import { useCurrency } from '../context/CurrencyContext';
 import { DataTable, type DataTableColumn } from './DataTable';
 import { LeagueTrajectoryChart } from './LeagueTrajectoryChart';
 import { SectionHeading } from './ui/SectionHeading';
+import { StatusBadge } from './ui/StatusBadge';
 
 const RivalSquadDrawer = createRetryableLazy(() =>
   import('./RivalSquadDrawer').then((m) => ({ default: m.RivalSquadDrawer })),
@@ -65,6 +70,7 @@ export interface LeagueReportPanelProps {
   players: readonly PlayerRecord[];
   leagueStanding: DecodedFmSavePayload['leagueStanding'] | null | undefined;
   divisionBenchmarks: DivisionBenchmarks | null | undefined;
+  crossLeagueValueIndex?: CrossLeagueValueIndex | null;
   upcomingFixtures?: DecodedFmSavePayload['upcomingFixtures'] | null;
   competitionRules?: CompetitionRegistrationRules | null;
   startingXiIds?: ReadonlySet<string> | readonly string[] | null;
@@ -84,7 +90,8 @@ export interface LeagueReportPanelProps {
   onOpenShortlistTarget?: (target: RecruitmentTarget) => void;
 }
 
-type StandingsViewMode = 'standings' | 'finances' | 'all' | 'projections' | 'charts';
+type StandingsViewMode =
+  'standings' | 'finances' | 'all' | 'projections' | 'charts' | 'bargain_markets';
 
 const STANDINGS_VIEW_MODES: ReadonlyArray<{
   readonly id: StandingsViewMode;
@@ -95,7 +102,47 @@ const STANDINGS_VIEW_MODES: ReadonlyArray<{
   { id: 'all', label: 'All' },
   { id: 'projections', label: 'Projections' },
   { id: 'charts', label: 'Season Charts' },
+  { id: 'bargain_markets', label: 'Bargain Markets' },
 ];
+
+type BargainPositionFilter = 'ALL' | 'GK' | 'DEF' | 'MID' | 'FWD';
+type BargainSortKey =
+  | 'medianValueRatio'
+  | 'medianTransferValue'
+  | 'medianWeeklyWage'
+  | 'pricedPlayers'
+  | 'competitionName';
+
+interface BargainMarketRow {
+  readonly entry: CrossLeagueValueEntry;
+  readonly pricedPlayers: number;
+  readonly medianValueRatio: number;
+  readonly medianTransferValue: number;
+  readonly medianWeeklyWage: number;
+  readonly vsManagedRatioPct: number | null;
+}
+
+const BARGAIN_POSITION_OPTIONS: ReadonlyArray<{
+  readonly id: BargainPositionFilter;
+  readonly label: string;
+}> = [
+  { id: 'ALL', label: 'All' },
+  { id: 'GK', label: 'GK' },
+  { id: 'DEF', label: 'DEF' },
+  { id: 'MID', label: 'MID' },
+  { id: 'FWD', label: 'FWD' },
+];
+
+function computePctDiff(value: number, baseline: number): number | null {
+  if (!Number.isFinite(value) || !Number.isFinite(baseline) || baseline <= 0) return null;
+  return Math.round(((value - baseline) / baseline) * 100);
+}
+
+function formatSignedPct(pct: number | null): string {
+  if (pct === null || !Number.isFinite(pct)) return MISSING_VALUE;
+  if (pct === 0) return '0%';
+  return pct > 0 ? `+${pct}%` : `${pct}%`;
+}
 
 type ProjectionSortKey =
   | 'currentPosition'
@@ -222,6 +269,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
   players,
   leagueStanding,
   divisionBenchmarks,
+  crossLeagueValueIndex = null,
   upcomingFixtures,
   competitionRules = null,
   startingXiIds = null,
@@ -248,6 +296,11 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
   const [projSortKey, setProjSortKey] = useState<ProjectionSortKey>('projectedPoints');
   const [projSortAsc, setProjSortAsc] = useState<boolean>(false);
   const [selectedRivalKey, setSelectedRivalKey] = useState<string | null>(null);
+  const [bargainPosFilter, setBargainPosFilter] = useState<BargainPositionFilter>('ALL');
+  const [bargainQuery, setBargainQuery] = useState<string>('');
+  const [bargainSortKey, setBargainSortKey] = useState<BargainSortKey>('medianValueRatio');
+  const [bargainSortAsc, setBargainSortAsc] = useState<boolean>(true);
+  const [selectedBargainCompId, setSelectedBargainCompId] = useState<number | null>(null);
 
   const nextOpponentName =
     upcomingFixtures?.[0]?.opponent ?? leagueStanding?.nextOpponentStanding?.clubName ?? null;
@@ -987,6 +1040,284 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
     competitionRules?.competitionName ||
     'Domestic League';
 
+  const hasQualifyingBargainMarkets =
+    Boolean(crossLeagueValueIndex) && (crossLeagueValueIndex?.leagues?.length ?? 0) >= 2;
+
+  const managedBargainBaseline = useMemo(() => {
+    if (!crossLeagueValueIndex?.leagues?.length) return null;
+    const managedEntry =
+      crossLeagueValueIndex.leagues.find(
+        (entry) =>
+          entry.isManagedLeague ||
+          (crossLeagueValueIndex.managedCompetitionId != null &&
+            entry.competitionId === crossLeagueValueIndex.managedCompetitionId),
+      ) ?? null;
+    if (!managedEntry) return null;
+    if (bargainPosFilter !== 'ALL') {
+      const slice = managedEntry.byPositionGroup?.[bargainPosFilter];
+      if (slice && slice.pricedPlayers > 0) {
+        return {
+          entry: managedEntry,
+          pricedPlayers: slice.pricedPlayers,
+          medianValueRatio: slice.medianValueRatio,
+          medianTransferValue: slice.medianTransferValue,
+          medianWeeklyWage: slice.medianWeeklyWage,
+        };
+      }
+    }
+    return {
+      entry: managedEntry,
+      pricedPlayers: managedEntry.pricedPlayers,
+      medianValueRatio: managedEntry.medianValueRatio,
+      medianTransferValue: managedEntry.medianTransferValue,
+      medianWeeklyWage: managedEntry.medianWeeklyWage,
+    };
+  }, [crossLeagueValueIndex, bargainPosFilter]);
+
+  const bargainRows = useMemo<BargainMarketRow[]>(() => {
+    if (!crossLeagueValueIndex?.leagues?.length) return [];
+    const query = bargainQuery.trim().toLowerCase();
+    const mapped: BargainMarketRow[] = [];
+    for (const entry of crossLeagueValueIndex.leagues) {
+      if (query) {
+        const hay = `${entry.competitionName} ${entry.nationName}`.toLowerCase();
+        if (!hay.includes(query)) continue;
+      }
+      if (bargainPosFilter === 'ALL') {
+        mapped.push({
+          entry,
+          pricedPlayers: entry.pricedPlayers,
+          medianValueRatio: entry.medianValueRatio,
+          medianTransferValue: entry.medianTransferValue,
+          medianWeeklyWage: entry.medianWeeklyWage,
+          vsManagedRatioPct: managedBargainBaseline
+            ? computePctDiff(entry.medianValueRatio, managedBargainBaseline.medianValueRatio)
+            : null,
+        });
+      } else {
+        const slice = entry.byPositionGroup?.[bargainPosFilter];
+        if (!slice || slice.pricedPlayers <= 0) continue;
+        mapped.push({
+          entry,
+          pricedPlayers: slice.pricedPlayers,
+          medianValueRatio: slice.medianValueRatio,
+          medianTransferValue: slice.medianTransferValue,
+          medianWeeklyWage: slice.medianWeeklyWage,
+          vsManagedRatioPct: managedBargainBaseline
+            ? computePctDiff(slice.medianValueRatio, managedBargainBaseline.medianValueRatio)
+            : null,
+        });
+      }
+    }
+    const dir = bargainSortAsc ? 1 : -1;
+    mapped.sort((a, b) => {
+      if (bargainSortKey === 'competitionName') {
+        return a.entry.competitionName.localeCompare(b.entry.competitionName) * dir;
+      }
+      const delta = (a[bargainSortKey] - b[bargainSortKey]) * dir;
+      if (delta !== 0) return delta;
+      return a.entry.competitionName.localeCompare(b.entry.competitionName);
+    });
+    return mapped;
+  }, [
+    crossLeagueValueIndex,
+    bargainPosFilter,
+    bargainQuery,
+    bargainSortKey,
+    bargainSortAsc,
+    managedBargainBaseline,
+  ]);
+
+  const selectedBargainRow = useMemo(() => {
+    if (bargainRows.length === 0) return null;
+    if (selectedBargainCompId !== null) {
+      const exact = bargainRows.find((r) => r.entry.competitionId === selectedBargainCompId);
+      if (exact) return exact;
+    }
+    return bargainRows.find((r) => !r.entry.isManagedLeague) ?? bargainRows[0] ?? null;
+  }, [bargainRows, selectedBargainCompId]);
+
+  const handleBargainSort = (key: BargainSortKey) => {
+    if (bargainSortKey === key) {
+      setBargainSortAsc((prev) => !prev);
+    } else {
+      setBargainSortKey(key);
+      setBargainSortAsc(key === 'medianValueRatio' || key === 'competitionName');
+    }
+  };
+
+  const bargainColumns = useMemo<readonly DataTableColumn<BargainMarketRow>[]>(() => {
+    const renderBargainSortHeader = (
+      key: BargainSortKey,
+      label: string,
+      alignRight = false,
+    ): React.ReactNode => {
+      const isActive = bargainSortKey === key;
+      return (
+        <button
+          type="button"
+          onClick={() => handleBargainSort(key)}
+          className={`inline-flex items-center gap-1 font-medium hover:text-slate-900 dark:hover:text-white cursor-pointer ${
+            alignRight ? 'justify-end w-full' : ''
+          }`}
+        >
+          <span>{label}</span>
+          {isActive &&
+            (bargainSortAsc ? (
+              <ArrowUp aria-hidden="true" className="w-3 h-3 shrink-0" />
+            ) : (
+              <ArrowDown aria-hidden="true" className="w-3 h-3 shrink-0" />
+            ))}
+        </button>
+      );
+    };
+
+    return [
+      {
+        id: 'rank',
+        header: '#',
+        align: 'right',
+        headerClassName: '!pl-2 !pr-2 !py-2 w-8',
+        cellClassName: '!pl-2 !pr-2 font-mono tabular-nums text-slate-500 dark:text-slate-400',
+        render: (_row, index) => index + 1,
+      },
+      {
+        id: 'competitionName',
+        header: renderBargainSortHeader('competitionName', 'League'),
+        ariaSort:
+          bargainSortKey === 'competitionName'
+            ? bargainSortAsc
+              ? 'ascending'
+              : 'descending'
+            : 'none',
+        render: (row) => {
+          const isSelected = selectedBargainRow?.entry.competitionId === row.entry.competitionId;
+          return (
+            <button
+              type="button"
+              onClick={() => setSelectedBargainCompId(row.entry.competitionId)}
+              className="w-full text-left py-0.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md"
+            >
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span
+                  className={`font-semibold ${
+                    isSelected
+                      ? 'text-emerald-700 dark:text-emerald-300'
+                      : 'text-slate-900 dark:text-white'
+                  }`}
+                >
+                  {row.entry.competitionName}
+                </span>
+                {row.entry.isManagedLeague && (
+                  <StatusBadge tone="positive">Your League</StatusBadge>
+                )}
+              </div>
+              <div className="text-xs text-slate-500 dark:text-slate-400">
+                {row.entry.nationName}
+              </div>
+            </button>
+          );
+        },
+      },
+      {
+        id: 'medianValueRatio',
+        header: renderBargainSortHeader('medianValueRatio', 'Value Index', true),
+        align: 'right',
+        cellClassName: 'font-mono tabular-nums',
+        ariaSort:
+          bargainSortKey === 'medianValueRatio'
+            ? bargainSortAsc
+              ? 'ascending'
+              : 'descending'
+            : 'none',
+        render: (row) => (
+          <div className="inline-flex flex-col items-end">
+            <span className="font-semibold text-slate-900 dark:text-white">
+              {formatClubMoney(Math.round(row.medianValueRatio), currencySymbol)}/pt
+            </span>
+            {!row.entry.isManagedLeague && row.vsManagedRatioPct !== null && (
+              <span
+                className={`text-xs font-semibold ${
+                  row.vsManagedRatioPct < 0
+                    ? 'text-emerald-700 dark:text-emerald-400'
+                    : row.vsManagedRatioPct > 0
+                      ? 'text-amber-700 dark:text-amber-400'
+                      : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                {formatSignedPct(row.vsManagedRatioPct)} vs yours
+              </span>
+            )}
+          </div>
+        ),
+      },
+      {
+        id: 'medianTransferValue',
+        header: renderBargainSortHeader('medianTransferValue', 'Med Fee', true),
+        align: 'right',
+        cellClassName: 'font-mono tabular-nums text-slate-800 dark:text-slate-200',
+        ariaSort:
+          bargainSortKey === 'medianTransferValue'
+            ? bargainSortAsc
+              ? 'ascending'
+              : 'descending'
+            : 'none',
+        render: (row) => formatClubMoney(Math.round(row.medianTransferValue), currencySymbol),
+      },
+      {
+        id: 'medianWeeklyWage',
+        header: renderBargainSortHeader('medianWeeklyWage', 'Med Wage', true),
+        align: 'right',
+        cellClassName: 'font-mono tabular-nums text-slate-800 dark:text-slate-200',
+        ariaSort:
+          bargainSortKey === 'medianWeeklyWage'
+            ? bargainSortAsc
+              ? 'ascending'
+              : 'descending'
+            : 'none',
+        render: (row) => formatWeeklyWage(Math.round(row.medianWeeklyWage), currencySymbol),
+      },
+      {
+        id: 'pricedPlayers',
+        header: renderBargainSortHeader('pricedPlayers', 'Sample', true),
+        align: 'right',
+        cellClassName: 'font-mono tabular-nums text-slate-600 dark:text-slate-400',
+        ariaSort:
+          bargainSortKey === 'pricedPlayers'
+            ? bargainSortAsc
+              ? 'ascending'
+              : 'descending'
+            : 'none',
+        render: (row) => row.pricedPlayers,
+      },
+    ];
+  }, [bargainSortKey, bargainSortAsc, currencySymbol, selectedBargainRow]);
+
+  const handleAskAnalystBargainMarket = () => {
+    if (!onAskAnalyst || !selectedBargainRow) return;
+    captureEvent('league_report_analyst_handoff', { kind: 'bargain_market' });
+    const posScopeLabel =
+      bargainPosFilter === 'ALL' ? 'all positions' : `${bargainPosFilter} position group`;
+    const feeStr = formatClubMoney(
+      Math.round(selectedBargainRow.medianTransferValue),
+      currencySymbol,
+    );
+    const wageStr = formatWeeklyWage(
+      Math.round(selectedBargainRow.medianWeeklyWage),
+      currencySymbol,
+    );
+    const ratioStr = formatClubMoney(
+      Math.round(selectedBargainRow.medianValueRatio),
+      currencySymbol,
+    );
+    const vsLine =
+      managedBargainBaseline && !selectedBargainRow.entry.isManagedLeague
+        ? ` Compared to ${managedBargainBaseline.entry.competitionName} (${formatClubMoney(Math.round(managedBargainBaseline.medianValueRatio), currencySymbol)}/pt, median fee ${formatClubMoney(Math.round(managedBargainBaseline.medianTransferValue), currencySymbol)}, median wage ${formatWeeklyWage(Math.round(managedBargainBaseline.medianWeeklyWage), currencySymbol)}), this market is ${formatSignedPct(selectedBargainRow.vsManagedRatioPct)} on value index.`
+        : '';
+    const prompt = `Scout ${selectedBargainRow.entry.competitionName} (${selectedBargainRow.entry.nationName}) as a bargain recruitment market for ${clubName} across ${posScopeLabel}. Using only visible FM27 attributes, transfer fees, and wages (${selectedBargainRow.pricedPlayers} priced first-team players; value index ${ratioStr}/pt, median fee ${feeStr}, median wage ${wageStr}),${vsLine} Which squad gaps at ${clubName} are best targeted in ${selectedBargainRow.entry.competitionName}, and what recruitment assignment criteria (age, visible attributes, contract length, and wage cap) should I set?`;
+    onAskAnalyst(prompt);
+  };
+
   const promoPlaces =
     typeof competitionRules?.promotionPlaces === 'number' && competitionRules.promotionPlaces > 0
       ? competitionRules.promotionPlaces
@@ -1043,7 +1374,9 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
                   ? 'Projections'
                   : viewMode === 'charts'
                     ? 'Season Trajectory'
-                    : competitionName}
+                    : viewMode === 'bargain_markets'
+                      ? 'Bargain Markets'
+                      : competitionName}
               </SectionHeading>
               {viewMode === 'projections' ? (
                 <p className="type-meta font-mono tabular-nums text-slate-600 dark:text-slate-400 mt-0.5 truncate">
@@ -1057,6 +1390,12 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
               ) : viewMode === 'charts' ? (
                 <p className="type-meta text-slate-600 dark:text-slate-400 mt-0.5 truncate">
                   {competitionName}
+                </p>
+              ) : viewMode === 'bargain_markets' ? (
+                <p className="type-meta font-mono tabular-nums text-slate-600 dark:text-slate-400 mt-0.5 truncate">
+                  {hasQualifyingBargainMarkets && crossLeagueValueIndex
+                    ? `${crossLeagueValueIndex.totalQualifyingLeagues} qualifying leagues · ${crossLeagueValueIndex.totalPricedPlayers.toLocaleString()} priced players`
+                    : 'Cross-league fee & wage efficiency index'}
                 </p>
               ) : normalizedStandings.totalTeams > 0 ? (
                 <p className="type-meta font-mono tabular-nums text-slate-600 dark:text-slate-400 mt-0.5">
@@ -1303,6 +1642,107 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
                 {emptyStateActions}
               </div>
             )
+          ) : viewMode === 'bargain_markets' ? (
+            hasQualifyingBargainMarkets ? (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div
+                    role="group"
+                    aria-label="Bargain Markets position filter"
+                    className="inline-flex flex-wrap rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900/70 p-0.5"
+                  >
+                    {BARGAIN_POSITION_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        aria-pressed={bargainPosFilter === opt.id}
+                        onClick={() => setBargainPosFilter(opt.id)}
+                        className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                          bargainPosFilter === opt.id
+                            ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 font-semibold'
+                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="relative flex-1 min-w-[180px] max-w-xs">
+                    <Search
+                      aria-hidden="true"
+                      className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                    />
+                    <input
+                      type="search"
+                      value={bargainQuery}
+                      onChange={(e) => setBargainQuery(e.target.value)}
+                      placeholder="Filter league or nation…"
+                      aria-label="Filter leagues or nations"
+                      className="w-full min-h-[44px] desktop-shell:min-h-[36px] pl-8 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/70 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                    />
+                  </div>
+                </div>
+
+                {bargainRows.length > 0 ? (
+                  <div
+                    data-surface="elevated"
+                    data-testid="bargain-markets-table"
+                    className="surface-elevated border rounded-xl overflow-hidden"
+                  >
+                    <DataTable
+                      label="Cross-league bargain markets index"
+                      caption="Qualifying leagues ranked by median transfer value per visible attribute tier"
+                      columns={bargainColumns}
+                      rows={bargainRows}
+                      dense
+                      getRowKey={(row) => `bargain-${row.entry.competitionId}`}
+                      containerClassName="overflow-x-auto"
+                      rowClassName={(row) => {
+                        if (row.entry.isManagedLeague) {
+                          return 'border-l-2 border-l-emerald-500 bg-emerald-500/15 dark:bg-emerald-500/15 transition-colors';
+                        }
+                        if (selectedBargainRow?.entry.competitionId === row.entry.competitionId) {
+                          return 'border-l-2 border-l-sky-500 bg-sky-500/10 dark:bg-sky-500/10 transition-colors';
+                        }
+                        return 'border-l-2 border-l-transparent hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors';
+                      }}
+                    />
+                  </div>
+                ) : (
+                  <div
+                    data-surface="elevated"
+                    className="surface-elevated border rounded-xl p-6 text-center space-y-2"
+                  >
+                    <p className="text-xs text-slate-600 dark:text-slate-400">
+                      No qualifying leagues match &ldquo;{bargainQuery}&rdquo; for{' '}
+                      {bargainPosFilter === 'ALL' ? 'all positions' : bargainPosFilter}.
+                    </p>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div
+                data-surface="elevated"
+                data-testid="bargain-markets-fallback"
+                className="surface-elevated border rounded-xl p-6 text-center space-y-2"
+              >
+                <Globe
+                  aria-hidden="true"
+                  className="w-6 h-6 mx-auto text-slate-400 dark:text-slate-400"
+                />
+                <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-white">
+                  Multi-league database required for Bargain Markets
+                </SectionHeading>
+                <p className="text-xs text-slate-600 dark:text-slate-400 max-w-md mx-auto">
+                  Bargain Markets compares median transfer values and weekly wages per visible
+                  attribute tier across loaded divisions with at least 30 priced first-team players.
+                  Run a Full Sync on a save with 2 or more loaded leagues to unlock cross-league
+                  value rankings.
+                </p>
+                {emptyStateActions}
+              </div>
+            )
           ) : sortedRows.length > 0 ? (
             <div
               data-surface="elevated"
@@ -1349,238 +1789,406 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
           )}
         </section>
 
-        {/* Right Column: Squad vs. Division Benchmarks */}
+        {/* Right Column: Market Comparison (Bargain Markets) or Squad Benchmarks */}
         <div className="lg:col-span-4 space-y-4">
-          <section
-            aria-label="Squad versus division benchmarks"
-            data-surface="recessed"
-            className="surface-recessed border rounded-xl p-4 space-y-3.5"
-          >
-            <div className="space-y-2">
-              <div className="min-w-0">
-                <SectionHeading
-                  level={2}
-                  scale="section"
-                  className="text-slate-900 dark:text-white truncate"
-                >
-                  Squad Benchmarks
-                </SectionHeading>
-                <p className="type-meta text-slate-600 dark:text-slate-400 truncate">
-                  {competitionName}
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <div
-                  role="group"
-                  aria-label="Squad comparison scope"
-                  className="inline-flex flex-wrap max-w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900/70 p-0.5"
-                >
-                  <button
-                    type="button"
-                    aria-pressed={scope === 'firstTeam'}
-                    disabled={!comparison}
-                    title={
-                      !comparison
-                        ? 'Import a .fm save with division benchmarks to switch squad scope'
-                        : undefined
-                    }
-                    onClick={() => {
-                      if (scope !== 'firstTeam') {
-                        setScope('firstTeam');
-                        captureEvent('league_report_scope_changed', { scope: 'firstTeam' });
-                      }
-                    }}
-                    className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-medium transition-colors desktop-shell:whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed ${
-                      !comparison ? 'cursor-not-allowed' : 'cursor-pointer'
-                    } ${
-                      scope === 'firstTeam'
-                        ? 'bg-white dark:bg-slate-800/70 text-slate-900 dark:text-white shadow-xs font-semibold'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                    }`}
-                  >
-                    First Team
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={scope === 'startingXI'}
-                    disabled={!comparison}
-                    title={
-                      !comparison
-                        ? 'Import a .fm save with division benchmarks to switch squad scope'
-                        : undefined
-                    }
-                    onClick={() => {
-                      if (scope !== 'startingXI') {
-                        setScope('startingXI');
-                        captureEvent('league_report_scope_changed', { scope: 'startingXI' });
-                      }
-                    }}
-                    className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-medium transition-colors desktop-shell:whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed ${
-                      !comparison ? 'cursor-not-allowed' : 'cursor-pointer'
-                    } ${
-                      scope === 'startingXI'
-                        ? 'bg-white dark:bg-slate-800/70 text-slate-900 dark:text-white shadow-xs font-semibold'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                    }`}
-                  >
-                    Starting XI
-                  </button>
-                </div>
-
-                {onAskAnalyst &&
-                  (hasAnalystContext ? (
+          {viewMode === 'bargain_markets' && hasQualifyingBargainMarkets && selectedBargainRow ? (
+            <section
+              aria-label="Selected market comparison"
+              data-surface="recessed"
+              data-testid="bargain-market-comparison"
+              className="surface-recessed border rounded-xl p-4 space-y-3"
+            >
+              <div className="space-y-1.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <SectionHeading
+                      level={2}
+                      scale="section"
+                      className="text-slate-900 dark:text-white truncate"
+                    >
+                      {selectedBargainRow.entry.competitionName}
+                    </SectionHeading>
+                    <p className="type-meta text-slate-600 dark:text-slate-400 truncate">
+                      {selectedBargainRow.entry.nationName} · {selectedBargainRow.pricedPlayers}{' '}
+                      priced players ·{' '}
+                      {bargainPosFilter === 'ALL' ? 'All Positions' : bargainPosFilter}
+                    </p>
+                  </div>
+                  {onAskAnalyst && (
                     <PrimaryButton
                       size="sm"
-                      onClick={handleAskAnalyst}
-                      className="whitespace-nowrap"
+                      onClick={handleAskAnalystBargainMarket}
+                      className="whitespace-nowrap shrink-0"
                     >
                       <BarChart3 aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
                       <span>Ask Analyst</span>
                     </PrimaryButton>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled
-                      title="Import a full .fm save with division benchmarks to ask the Analyst"
-                      className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 text-xs font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap opacity-60 cursor-not-allowed"
-                    >
-                      <BarChart3 aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-                      <span>Ask Analyst</span>
-                    </button>
-                  ))}
+                  )}
+                </div>
               </div>
-            </div>
 
-            {comparison ? (
-              <div className="space-y-3">
-                {comparison.groups.map((grp) => {
-                  const clubWageStr = formatWeeklyWage(grp.clubMedianWeeklyWage, currencySymbol);
-                  const divWageStr = formatWeeklyWage(grp.divisionMedianWeeklyWage, currencySymbol);
-                  const wageDeltaStr =
-                    grp.wageDelta !== null
-                      ? formatSignedWeeklyWageDelta(grp.wageDelta, currencySymbol, 'compact')
-                      : null;
+              <div className="space-y-2">
+                {(() => {
+                  const feeDiffPct = managedBargainBaseline
+                    ? computePctDiff(
+                        selectedBargainRow.medianTransferValue,
+                        managedBargainBaseline.medianTransferValue,
+                      )
+                    : null;
+                  const wageDiffPct = managedBargainBaseline
+                    ? computePctDiff(
+                        selectedBargainRow.medianWeeklyWage,
+                        managedBargainBaseline.medianWeeklyWage,
+                      )
+                    : null;
+                  const metrics = [
+                    {
+                      label: 'Value Index (Fee / Attr Tier)',
+                      value: `${formatClubMoney(Math.round(selectedBargainRow.medianValueRatio), currencySymbol)}/pt`,
+                      baseline: managedBargainBaseline
+                        ? `${formatClubMoney(Math.round(managedBargainBaseline.medianValueRatio), currencySymbol)}/pt`
+                        : null,
+                      diffPct: selectedBargainRow.entry.isManagedLeague
+                        ? null
+                        : selectedBargainRow.vsManagedRatioPct,
+                    },
+                    {
+                      label: 'Median Transfer Value',
+                      value: formatClubMoney(
+                        Math.round(selectedBargainRow.medianTransferValue),
+                        currencySymbol,
+                      ),
+                      baseline: managedBargainBaseline
+                        ? formatClubMoney(
+                            Math.round(managedBargainBaseline.medianTransferValue),
+                            currencySymbol,
+                          )
+                        : null,
+                      diffPct: selectedBargainRow.entry.isManagedLeague ? null : feeDiffPct,
+                    },
+                    {
+                      label: 'Median Weekly Wage',
+                      value: formatWeeklyWage(
+                        Math.round(selectedBargainRow.medianWeeklyWage),
+                        currencySymbol,
+                      ),
+                      baseline: managedBargainBaseline
+                        ? formatWeeklyWage(
+                            Math.round(managedBargainBaseline.medianWeeklyWage),
+                            currencySymbol,
+                          )
+                        : null,
+                      diffPct: selectedBargainRow.entry.isManagedLeague ? null : wageDiffPct,
+                    },
+                  ];
 
-                  return (
+                  return metrics.map((metric) => (
                     <div
-                      key={grp.group}
+                      key={metric.label}
                       data-surface="elevated"
-                      className="surface-elevated border rounded-xl p-3 space-y-2.5"
+                      className="surface-elevated border rounded-xl p-3 space-y-1"
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
-                        <div className="flex items-center gap-2">
-                          <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800/70 text-slate-900 dark:text-white font-mono text-xs font-semibold">
-                            {grp.group}
-                          </span>
-                          <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                            {grp.title}
-                          </span>
-                          <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                            ({grp.clubSampleSize} vs {grp.divisionSampleSize} players)
-                          </span>
-                        </div>
-
-                        <div className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-400">
-                          Wage:{' '}
-                          <strong className="text-slate-900 dark:text-white font-semibold">
-                            {clubWageStr}
-                          </strong>{' '}
-                          vs {divWageStr}
-                          {wageDeltaStr && (
-                            <span
-                              className={`ml-1.5 ${
-                                (grp.wageDelta ?? 0) <= 0
-                                  ? 'text-emerald-700 dark:text-emerald-400'
-                                  : 'text-amber-700 dark:text-amber-400'
-                              }`}
-                            >
-                              ({wageDeltaStr})
-                            </span>
-                          )}
-                        </div>
+                      <div className="type-label text-slate-600 dark:text-slate-400">
+                        {metric.label}
                       </div>
-
-                      {grp.attributes.length > 0 ? (
-                        <div className="space-y-2.5">
-                          {grp.attributes.map((attr) => {
-                            const isPositive = (attr.delta ?? 0) >= 0;
-                            const barWidthPct =
-                              attr.clubAvg !== null
-                                ? Math.min(100, Math.max(0, (attr.clubAvg / 20) * 100))
-                                : 0;
-                            return (
-                              <div key={attr.key} className="space-y-1">
-                                <div className="flex items-center justify-between gap-2 text-xs">
-                                  <span className="text-slate-800 dark:text-slate-200">
-                                    {attr.label}
-                                  </span>
-                                  <div className="flex items-center gap-2 font-mono tabular-nums">
-                                    <span className="font-semibold text-slate-900 dark:text-white">
-                                      {attr.clubAvg !== null
-                                        ? attr.clubAvg.toFixed(1)
-                                        : MISSING_VALUE}
-                                    </span>
-                                    <span className="text-slate-500 dark:text-slate-400">
-                                      vs {attr.divisionMedian.toFixed(1)}
-                                    </span>
-                                    <span
-                                      className={`w-11 text-right font-semibold ${
-                                        attr.delta === null
-                                          ? 'text-slate-500 dark:text-slate-400'
-                                          : isPositive
-                                            ? 'text-emerald-700 dark:text-emerald-400'
-                                            : 'text-amber-700 dark:text-amber-400'
-                                      }`}
-                                    >
-                                      {formatSignedDelta(attr.delta)}
-                                    </span>
-                                  </div>
-                                </div>
-                                <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-800/70 overflow-hidden">
-                                  <div
-                                    className={`h-full rounded-full ${
-                                      attr.delta === null
-                                        ? 'bg-slate-400 dark:bg-slate-600'
-                                        : isPositive
-                                          ? 'bg-emerald-500'
-                                          : 'bg-amber-500'
-                                    }`}
-                                    style={{ width: `${barWidthPct}%` }}
-                                  />
-                                </div>
-                              </div>
-                            );
-                          })}
+                      <div className="flex items-baseline justify-between gap-2 font-mono tabular-nums">
+                        <span className="text-sm font-semibold text-slate-900 dark:text-white">
+                          {metric.value}
+                        </span>
+                        {metric.diffPct !== null && (
+                          <span
+                            className={`text-xs font-semibold ${
+                              metric.diffPct < 0
+                                ? 'text-emerald-700 dark:text-emerald-400'
+                                : metric.diffPct > 0
+                                  ? 'text-amber-700 dark:text-amber-400'
+                                  : 'text-slate-500 dark:text-slate-400'
+                            }`}
+                          >
+                            {formatSignedPct(metric.diffPct)} vs your division
+                          </span>
+                        )}
+                      </div>
+                      {metric.baseline && !selectedBargainRow.entry.isManagedLeague && (
+                        <div className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                          {managedBargainBaseline?.entry.competitionName}: {metric.baseline}
                         </div>
-                      ) : (
-                        <p className="text-xs text-slate-500 dark:text-slate-400">
-                          No visible attribute benchmarks available for this position group.
-                        </p>
                       )}
                     </div>
-                  );
-                })}
+                  ));
+                })()}
               </div>
-            ) : (
+
               <div
                 data-surface="elevated"
-                className="surface-elevated border rounded-xl p-6 text-center space-y-2"
+                className="surface-elevated border rounded-xl p-3 space-y-2"
               >
-                <BarChart3
-                  aria-hidden="true"
-                  className="w-6 h-6 mx-auto text-slate-400 dark:text-slate-400"
-                />
-                <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-white">
-                  Division benchmarks unavailable
-                </SectionHeading>
-                <p className="text-xs text-slate-600 dark:text-slate-400 max-w-md mx-auto">
-                  Import a full .fm save to compare your First Team and Starting XI visible
-                  attributes and weekly wages against division medians across GK, DEF, MID, and FWD.
-                </p>
-                {emptyStateActions}
+                <div className="type-label text-slate-600 dark:text-slate-400">
+                  Position-Group Value Breakdown
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {(['GK', 'DEF', 'MID', 'FWD'] as const).map((pos) => {
+                    const slice = selectedBargainRow.entry.byPositionGroup?.[pos];
+                    return (
+                      <div
+                        key={pos}
+                        className="rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-2 space-y-0.5"
+                      >
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-mono font-semibold text-slate-900 dark:text-white">
+                            {pos}
+                          </span>
+                          <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                            {slice ? `${slice.pricedPlayers}p` : MISSING_VALUE}
+                          </span>
+                        </div>
+                        <div className="font-mono text-xs tabular-nums text-emerald-700 dark:text-emerald-400 font-semibold">
+                          {slice
+                            ? `${formatClubMoney(Math.round(slice.medianValueRatio), currencySymbol)}/pt`
+                            : MISSING_VALUE}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
-            )}
-          </section>
+            </section>
+          ) : (
+            <section
+              aria-label="Squad versus division benchmarks"
+              data-surface="recessed"
+              className="surface-recessed border rounded-xl p-4 space-y-3.5"
+            >
+              <div className="space-y-2">
+                <div className="min-w-0">
+                  <SectionHeading
+                    level={2}
+                    scale="section"
+                    className="text-slate-900 dark:text-white truncate"
+                  >
+                    Squad Benchmarks
+                  </SectionHeading>
+                  <p className="type-meta text-slate-600 dark:text-slate-400 truncate">
+                    {competitionName}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div
+                    role="group"
+                    aria-label="Squad comparison scope"
+                    className="inline-flex flex-wrap max-w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900/70 p-0.5"
+                  >
+                    <button
+                      type="button"
+                      aria-pressed={scope === 'firstTeam'}
+                      disabled={!comparison}
+                      title={
+                        !comparison
+                          ? 'Import a .fm save with division benchmarks to switch squad scope'
+                          : undefined
+                      }
+                      onClick={() => {
+                        if (scope !== 'firstTeam') {
+                          setScope('firstTeam');
+                          captureEvent('league_report_scope_changed', { scope: 'firstTeam' });
+                        }
+                      }}
+                      className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-medium transition-colors desktop-shell:whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed ${
+                        !comparison ? 'cursor-not-allowed' : 'cursor-pointer'
+                      } ${
+                        scope === 'firstTeam'
+                          ? 'bg-white dark:bg-slate-800/70 text-slate-900 dark:text-white shadow-xs font-semibold'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      First Team
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={scope === 'startingXI'}
+                      disabled={!comparison}
+                      title={
+                        !comparison
+                          ? 'Import a .fm save with division benchmarks to switch squad scope'
+                          : undefined
+                      }
+                      onClick={() => {
+                        if (scope !== 'startingXI') {
+                          setScope('startingXI');
+                          captureEvent('league_report_scope_changed', { scope: 'startingXI' });
+                        }
+                      }}
+                      className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-medium transition-colors desktop-shell:whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed ${
+                        !comparison ? 'cursor-not-allowed' : 'cursor-pointer'
+                      } ${
+                        scope === 'startingXI'
+                          ? 'bg-white dark:bg-slate-800/70 text-slate-900 dark:text-white shadow-xs font-semibold'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      Starting XI
+                    </button>
+                  </div>
+
+                  {onAskAnalyst &&
+                    (hasAnalystContext ? (
+                      <PrimaryButton
+                        size="sm"
+                        onClick={handleAskAnalyst}
+                        className="whitespace-nowrap"
+                      >
+                        <BarChart3 aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+                        <span>Ask Analyst</span>
+                      </PrimaryButton>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled
+                        title="Import a full .fm save with division benchmarks to ask the Analyst"
+                        className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 text-xs font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap opacity-60 cursor-not-allowed"
+                      >
+                        <BarChart3 aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+                        <span>Ask Analyst</span>
+                      </button>
+                    ))}
+                </div>
+              </div>
+
+              {comparison ? (
+                <div className="space-y-3">
+                  {comparison.groups.map((grp) => {
+                    const clubWageStr = formatWeeklyWage(grp.clubMedianWeeklyWage, currencySymbol);
+                    const divWageStr = formatWeeklyWage(
+                      grp.divisionMedianWeeklyWage,
+                      currencySymbol,
+                    );
+                    const wageDeltaStr =
+                      grp.wageDelta !== null
+                        ? formatSignedWeeklyWageDelta(grp.wageDelta, currencySymbol, 'compact')
+                        : null;
+
+                    return (
+                      <div
+                        key={grp.group}
+                        data-surface="elevated"
+                        className="surface-elevated border rounded-xl p-3 space-y-2.5"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
+                          <div className="flex items-center gap-2">
+                            <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800/70 text-slate-900 dark:text-white font-mono text-xs font-semibold">
+                              {grp.group}
+                            </span>
+                            <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                              {grp.title}
+                            </span>
+                            <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                              ({grp.clubSampleSize} vs {grp.divisionSampleSize} players)
+                            </span>
+                          </div>
+
+                          <div className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-400">
+                            Wage:{' '}
+                            <strong className="text-slate-900 dark:text-white font-semibold">
+                              {clubWageStr}
+                            </strong>{' '}
+                            vs {divWageStr}
+                            {wageDeltaStr && (
+                              <span
+                                className={`ml-1.5 ${
+                                  (grp.wageDelta ?? 0) <= 0
+                                    ? 'text-emerald-700 dark:text-emerald-400'
+                                    : 'text-amber-700 dark:text-amber-400'
+                                }`}
+                              >
+                                ({wageDeltaStr})
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        {grp.attributes.length > 0 ? (
+                          <div className="space-y-2.5">
+                            {grp.attributes.map((attr) => {
+                              const isPositive = (attr.delta ?? 0) >= 0;
+                              const barWidthPct =
+                                attr.clubAvg !== null
+                                  ? Math.min(100, Math.max(0, (attr.clubAvg / 20) * 100))
+                                  : 0;
+                              return (
+                                <div key={attr.key} className="space-y-1">
+                                  <div className="flex items-center justify-between gap-2 text-xs">
+                                    <span className="text-slate-800 dark:text-slate-200">
+                                      {attr.label}
+                                    </span>
+                                    <div className="flex items-center gap-2 font-mono tabular-nums">
+                                      <span className="font-semibold text-slate-900 dark:text-white">
+                                        {attr.clubAvg !== null
+                                          ? attr.clubAvg.toFixed(1)
+                                          : MISSING_VALUE}
+                                      </span>
+                                      <span className="text-slate-500 dark:text-slate-400">
+                                        vs {attr.divisionMedian.toFixed(1)}
+                                      </span>
+                                      <span
+                                        className={`w-11 text-right font-semibold ${
+                                          attr.delta === null
+                                            ? 'text-slate-500 dark:text-slate-400'
+                                            : isPositive
+                                              ? 'text-emerald-700 dark:text-emerald-400'
+                                              : 'text-amber-700 dark:text-amber-400'
+                                        }`}
+                                      >
+                                        {formatSignedDelta(attr.delta)}
+                                      </span>
+                                    </div>
+                                  </div>
+                                  <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-800/70 overflow-hidden">
+                                    <div
+                                      className={`h-full rounded-full ${
+                                        attr.delta === null
+                                          ? 'bg-slate-400 dark:bg-slate-600'
+                                          : isPositive
+                                            ? 'bg-emerald-500'
+                                            : 'bg-amber-500'
+                                      }`}
+                                      style={{ width: `${barWidthPct}%` }}
+                                    />
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <p className="text-xs text-slate-500 dark:text-slate-400">
+                            No visible attribute benchmarks available for this position group.
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div
+                  data-surface="elevated"
+                  className="surface-elevated border rounded-xl p-6 text-center space-y-2"
+                >
+                  <BarChart3
+                    aria-hidden="true"
+                    className="w-6 h-6 mx-auto text-slate-400 dark:text-slate-400"
+                  />
+                  <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-white">
+                    Division benchmarks unavailable
+                  </SectionHeading>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 max-w-md mx-auto">
+                    Import a full .fm save to compare your First Team and Starting XI visible
+                    attributes and weekly wages against division medians across GK, DEF, MID, and
+                    FWD.
+                  </p>
+                  {emptyStateActions}
+                </div>
+              )}
+            </section>
+          )}
         </div>
       </div>
 

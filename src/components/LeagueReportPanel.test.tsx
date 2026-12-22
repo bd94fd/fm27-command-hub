@@ -1372,4 +1372,141 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
     assert.ok(screen.getByText('Promotion (1–2)'));
     assert.ok(screen.getByText(/Agreed Incoming Deals:/));
   });
+
+  test('R715: Bargain Markets mode ranks leagues cheapest first, filters by position & nation, and hands off visible-only prompt to Analyst', () => {
+    const analystPrompts: string[] = [];
+    const crossLeagueValueIndex = {
+      minPricedPlayers: 30,
+      totalQualifyingLeagues: 3,
+      totalPricedPlayers: 165,
+      managedCompetitionId: 100,
+      leagues: [
+        {
+          competitionId: 200,
+          competitionName: 'Superliga',
+          nationName: 'Denmark',
+          isManagedLeague: false,
+          pricedPlayers: 55,
+          medianValueRatio: 75_000,
+          medianTransferValue: 900_000,
+          medianWeeklyWage: 4_500,
+          byPositionGroup: {
+            GK: {
+              pricedPlayers: 6,
+              medianValueRatio: 60_000,
+              medianTransferValue: 720_000,
+              medianWeeklyWage: 3_500,
+            },
+            DEF: {
+              pricedPlayers: 18,
+              medianValueRatio: 70_000,
+              medianTransferValue: 840_000,
+              medianWeeklyWage: 4_200,
+            },
+            MID: {
+              pricedPlayers: 20,
+              medianValueRatio: 78_000,
+              medianTransferValue: 950_000,
+              medianWeeklyWage: 4_800,
+            },
+            FWD: {
+              pricedPlayers: 11,
+              medianValueRatio: 92_000,
+              medianTransferValue: 1_150_000,
+              medianWeeklyWage: 5_200,
+            },
+          },
+        },
+        {
+          competitionId: 300,
+          competitionName: 'Eredivisie',
+          nationName: 'Netherlands',
+          isManagedLeague: false,
+          pricedPlayers: 60,
+          medianValueRatio: 160_000,
+          medianTransferValue: 2_100_000,
+          medianWeeklyWage: 11_000,
+          byPositionGroup: {
+            MID: {
+              pricedPlayers: 22,
+              medianValueRatio: 155_000,
+              medianTransferValue: 2_000_000,
+              medianWeeklyWage: 10_500,
+            },
+          },
+        },
+        {
+          competitionId: 100,
+          competitionName: 'Premier Division',
+          nationName: 'England',
+          isManagedLeague: true,
+          pricedPlayers: 50,
+          medianValueRatio: 300_000,
+          medianTransferValue: 4_500_000,
+          medianWeeklyWage: 30_000,
+          byPositionGroup: {
+            MID: {
+              pricedPlayers: 18,
+              medianValueRatio: 310_000,
+              medianTransferValue: 4_600_000,
+              medianWeeklyWage: 31_000,
+            },
+          },
+        },
+      ],
+    };
+
+    const { rerender } = render(
+      <CurrencyProvider currencySymbol="£">
+        <LeagueReportPanel
+          clubName="FC Northbridge"
+          players={[]}
+          leagueStanding={null}
+          divisionBenchmarks={null}
+          crossLeagueValueIndex={crossLeagueValueIndex}
+          onAskAnalyst={(prompt) => analystPrompts.push(prompt)}
+        />
+      </CurrencyProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bargain Markets' }));
+    assert.ok(screen.getByTestId('bargain-markets-table'));
+    assert.ok(screen.getByText('Your League'));
+    assert.ok(screen.getByTestId('bargain-market-comparison'));
+
+    // Superliga is cheapest and auto-selected in comparison card
+    assert.ok(screen.getAllByText('Superliga').length >= 2);
+    assert.ok(screen.getByText(/-75% vs your division/));
+
+    // Position filter narrows to MID
+    fireEvent.click(screen.getByRole('button', { name: 'MID' }));
+    assert.ok(screen.getAllByText('MID').length >= 1);
+
+    // Nation search filters to Netherlands
+    const searchInput = screen.getByRole('searchbox', { name: 'Filter leagues or nations' });
+    fireEvent.change(searchInput, { target: { value: 'Netherlands' } });
+    assert.ok(screen.getAllByText('Eredivisie').length >= 1);
+    assert.equal(screen.queryByText('Denmark'), null);
+
+    // Ask Analyst handoff produces a visible-attribute scouting prompt without raw CA/PA
+    fireEvent.click(screen.getByRole('button', { name: 'Ask Analyst' }));
+    assert.equal(analystPrompts.length, 1);
+    assert.match(analystPrompts[0], /Eredivisie/);
+    assert.match(analystPrompts[0], /visible FM27 attributes/i);
+    assert.doesNotMatch(analystPrompts[0], /\bCA\b|\bPA\b/);
+
+    // Single-league / missing index renders graceful fallback
+    rerender(
+      <CurrencyProvider currencySymbol="£">
+        <LeagueReportPanel
+          clubName="FC Northbridge"
+          players={[]}
+          leagueStanding={null}
+          divisionBenchmarks={null}
+          crossLeagueValueIndex={null}
+        />
+      </CurrencyProvider>,
+    );
+    assert.ok(screen.getByTestId('bargain-markets-fallback'));
+  });
 });

@@ -467,3 +467,203 @@ test('R710: ShortlistFilterDrawer keeps inline region semantics on compact viewp
     harness.cleanup();
   }
 });
+
+test('R715: Hide Agreed Transfers defaults on, toggles cleanly in ShortlistFilterDrawer, and supports hidden search match recovery', async () => {
+  const {
+    countHiddenSearchMatches,
+    EMPTY_SHORTLIST_ADVANCED_FILTERS,
+    matchesShortlistAdvancedFilters,
+  } = await import('../../utils/shortlistFilterEngine');
+  const { loadShortlistFilterPresets } = await import('../../utils/shortlistFilterPresets');
+
+  // 1. Default filter state hides agreed future transfers
+  assert.equal(EMPTY_SHORTLIST_ADVANCED_FILTERS.hideAgreedFutureTransfers, true);
+
+  const makeAdvice = (
+    overrides: Partial<import('../../types/fmSave').RecruitmentTarget>,
+  ): import('../../utils/shortlistAdviceEngine').ShortlistTargetAdvice =>
+    ({
+      target: {
+        uid: 1,
+        name: 'Player',
+        age: 20,
+        primaryPosition: 'MC',
+        positions: ['MC'],
+        currentClub: 'Club',
+        nationality: 'Croatia',
+        ...overrides,
+      },
+      tier: 'fills_gap_now',
+      tierLabel: 'Fills Gap',
+      badgeTone: 'emerald',
+      ipRoleFitPct: 80,
+      oopRoleFitPct: 75,
+      bestIpRole: 'Central Midfielder',
+      bestOopRole: 'Central Midfielder',
+      character: { personalityLabel: 'Balanced' },
+      headline: 'Midfield prospect',
+      budget: { dealRoute: 'transfer', feeLabel: '£1M' },
+    }) as unknown as import('../../utils/shortlistAdviceEngine').ShortlistTargetAdvice;
+
+  const agreedItem = makeAdvice({
+    uid: 101,
+    name: 'Luka Modric Jr',
+    currentClub: 'Dinamo Zagreb',
+    hasAgreedFutureTransfer: true,
+    agreedTransferClub: 'Real Madrid',
+    agreedTransferDate: '2027-07-01',
+    agreedTransferType: 'permanent',
+  });
+  const openItem = makeAdvice({
+    uid: 102,
+    name: 'Luka Open',
+    currentClub: 'Hajduk Split',
+    hasAgreedFutureTransfer: false,
+  });
+
+  assert.equal(
+    matchesShortlistAdvancedFilters(agreedItem, {
+      ...EMPTY_SHORTLIST_ADVANCED_FILTERS,
+      hideAgreedFutureTransfers: true,
+    }),
+    false,
+  );
+  assert.equal(
+    matchesShortlistAdvancedFilters(agreedItem, {
+      ...EMPTY_SHORTLIST_ADVANCED_FILTERS,
+      hideAgreedFutureTransfers: false,
+    }),
+    true,
+  );
+  assert.equal(
+    matchesShortlistAdvancedFilters(openItem, {
+      ...EMPTY_SHORTLIST_ADVANCED_FILTERS,
+      hideAgreedFutureTransfers: true,
+    }),
+    true,
+  );
+
+  // Hidden search match recovery counts agreed-transfer targets matching the user's query
+  const hiddenSummary = countHiddenSearchMatches([agreedItem, openItem], 'Modric', {
+    hideAgreedFutureTransfers: true,
+    hideUnavailableOrDismissed: false,
+    isUnavailableOrDismissed: () => false,
+  });
+  assert.equal(hiddenSummary.totalHiddenMatches, 1);
+  assert.equal(hiddenSummary.agreedTransferMatches, 1);
+  const emptyQuerySummary = countHiddenSearchMatches([agreedItem, openItem], '', {
+    hideAgreedFutureTransfers: true,
+    hideUnavailableOrDismissed: false,
+    isUnavailableOrDismissed: () => false,
+  });
+  assert.equal(emptyQuerySummary.totalHiddenMatches, 0);
+
+  // Legacy preset JSON omitting hideAgreedFutureTransfers defaults to true
+  const legacyRaw = JSON.stringify([
+    {
+      id: 'legacy-1',
+      name: 'Legacy Preset',
+      tierFilter: 'ALL',
+      posFilter: 'ALL',
+      ranges: {},
+      ipRole: 'ALL',
+      oopRole: 'ALL',
+      roleMatchMode: 'fit',
+      roleFitMinPct: 0,
+      attributeRules: [],
+      createdAt: '2026-01-01T00:00:00.000Z',
+    },
+  ]);
+  const legacyParsed = loadShortlistFilterPresets({
+    getItem: () => legacyRaw,
+  } as unknown as Storage);
+  assert.equal(legacyParsed.length, 1);
+  assert.equal(legacyParsed[0].hideAgreedFutureTransfers, true);
+
+  // 2. Drawer switch toggles Hide Agreed Transfers
+  const harness = createComponentTestHarness({ width: 1280, height: 900 });
+  try {
+    let hideAgreed = true;
+    const setHideAgreed: React.Dispatch<React.SetStateAction<boolean>> = (next) => {
+      hideAgreed = typeof next === 'function' ? next(hideAgreed) : next;
+    };
+    const { rerender } = render(
+      <ShortlistFilterDrawer
+        filtersOpen={true}
+        numericRanges={{}}
+        setNumericRanges={() => {}}
+        preferredFoot="ALL"
+        setPreferredFoot={() => {}}
+        nationalityFilter=""
+        setNationalityFilter={() => {}}
+        hasReleaseClauseOnly={false}
+        setHasReleaseClauseOnly={() => {}}
+        hideAgreedFutureTransfers={hideAgreed}
+        setHideAgreedFutureTransfers={setHideAgreed}
+        ipRoleFilter="ALL"
+        setIpRoleFilter={() => {}}
+        oopRoleFilter="ALL"
+        setOopRoleFilter={() => {}}
+        roleMatchMode="fit"
+        setRoleMatchMode={() => {}}
+        roleFitMinPct={0}
+        setRoleFitMinPct={() => {}}
+        attributeRules={[]}
+        setAttributeRules={() => {}}
+        presets={[]}
+        activePresetId={null}
+        onApplyPreset={() => {}}
+        onSavePreset={() => {}}
+        onRenamePreset={() => {}}
+        onDeletePreset={() => {}}
+        hasAnyActiveFilter={false}
+        onResetFilters={() => {}}
+      />,
+    );
+
+    const agreedSwitch = screen.getByRole('switch', { name: /Hide Agreed Transfers/i });
+    assert.equal(agreedSwitch.getAttribute('aria-checked'), 'true');
+    fireEvent.click(agreedSwitch);
+    assert.equal(hideAgreed, false);
+
+    rerender(
+      <ShortlistFilterDrawer
+        filtersOpen={true}
+        numericRanges={{}}
+        setNumericRanges={() => {}}
+        preferredFoot="ALL"
+        setPreferredFoot={() => {}}
+        nationalityFilter=""
+        setNationalityFilter={() => {}}
+        hasReleaseClauseOnly={false}
+        setHasReleaseClauseOnly={() => {}}
+        hideAgreedFutureTransfers={hideAgreed}
+        setHideAgreedFutureTransfers={setHideAgreed}
+        ipRoleFilter="ALL"
+        setIpRoleFilter={() => {}}
+        oopRoleFilter="ALL"
+        setOopRoleFilter={() => {}}
+        roleMatchMode="fit"
+        setRoleMatchMode={() => {}}
+        roleFitMinPct={0}
+        setRoleFitMinPct={() => {}}
+        attributeRules={[]}
+        setAttributeRules={() => {}}
+        presets={[]}
+        activePresetId={null}
+        onApplyPreset={() => {}}
+        onSavePreset={() => {}}
+        onRenamePreset={() => {}}
+        onDeletePreset={() => {}}
+        hasAnyActiveFilter={false}
+        onResetFilters={() => {}}
+      />,
+    );
+    assert.equal(
+      screen.getByRole('switch', { name: /Hide Agreed Transfers/i }).getAttribute('aria-checked'),
+      'false',
+    );
+  } finally {
+    harness.cleanup();
+  }
+});

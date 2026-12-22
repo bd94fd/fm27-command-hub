@@ -1,4 +1,11 @@
-import { PlayerRecord } from '../types/fm27';
+import { PlayerRecord, SquadUnitLabel } from '../types/fm27';
+import {
+  buildDynamicSquadUnitOptions,
+  isFirstTeamPlayer,
+  isLoanedOutSquadPlayer,
+  resolveSquadUnitFromPlayer,
+  type DynamicSquadUnitOption,
+} from './squadPoolSummary';
 import { hasRecordedAppearances } from './attributeValidity';
 import {
   isMemoryStorage,
@@ -73,8 +80,16 @@ export {
 };
 
 export type PositionGroupFilter = 'ALL' | 'GK' | 'DEF' | 'MID' | 'FWD';
-export type SquadUnitFilter = 'FIRST_TEAM' | 'YOUTH_RESERVES' | 'ALL';
+export type SquadUnitFilter =
+  'FIRST_TEAM' | 'YOUTH_RESERVES' | 'LOANED_OUT' | 'ALL' | `UNIT:${SquadUnitLabel}`;
 export type AvailabilityFilter = 'ALL' | 'AVAILABLE' | 'UNAVAILABLE' | 'EXPIRING';
+export {
+  buildDynamicSquadUnitOptions,
+  isFirstTeamPlayer,
+  isLoanedOutSquadPlayer,
+  resolveSquadUnitFromPlayer,
+  type DynamicSquadUnitOption,
+};
 
 export type SquadAttributeSortKey = PlayerAttributeFilterKey;
 
@@ -557,12 +572,7 @@ export function hasPlayerMatchStats(player: PlayerRecord): boolean {
   );
 }
 
-export {
-  isFirstTeamPlayer,
-  countSquadPool,
-  describeSquadPool,
-  type SquadPoolCounts,
-} from './squadPoolSummary';
+export { countSquadPool, describeSquadPool, type SquadPoolCounts } from './squadPoolSummary';
 
 export function isSquadMissingMatchStats(players: PlayerRecord[]): boolean {
   return players.length > 0 && players.every((p) => !hasPlayerMatchStats(p));
@@ -895,9 +905,18 @@ export function filterAndSortSquadRows(
 
   const filtered = rows.filter((row) => {
     const p = row.player;
-    const isFirstTeam = p.teamSlot === undefined || p.teamSlot === 0;
-    const matchesUnit =
-      opts.unit === 'ALL' || (opts.unit === 'FIRST_TEAM' ? isFirstTeam : !isFirstTeam);
+    const isFirstTeam = isFirstTeamPlayer(p);
+    let matchesUnit = true;
+    if (opts.unit === 'FIRST_TEAM') {
+      matchesUnit = isFirstTeam;
+    } else if (opts.unit === 'YOUTH_RESERVES') {
+      matchesUnit = !isFirstTeam;
+    } else if (opts.unit === 'LOANED_OUT') {
+      matchesUnit = isLoanedOutSquadPlayer(p);
+    } else if (opts.unit.startsWith('UNIT:')) {
+      const targetUnit = opts.unit.slice('UNIT:'.length);
+      matchesUnit = resolveSquadUnitFromPlayer(p) === targetUnit;
+    }
     if (!matchesUnit) return false;
 
     if (opts.posGroup !== 'ALL' && row.posGroup !== opts.posGroup) return false;

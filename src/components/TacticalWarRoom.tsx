@@ -21,6 +21,7 @@ import { EmptyStatePanel } from './EmptyStatePanel';
 import { SectionHeading } from './ui/SectionHeading';
 import { EMPTY_STATES, type ImportCoverage } from '../utils/emptyStateCopy';
 import { MatchLogEntry, PlayerRecord } from '../types/fm27';
+import { isFirstTeamPlayer } from '../utils/squadPoolSummary';
 import { ActiveSuspensionRecord, CompetitionRegistrationRules } from '../types/fmSave';
 import { HydratedSaveState } from '../utils/fmSaveHydrator';
 import {
@@ -417,10 +418,7 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
     [onSolvedLineupChange],
   );
 
-  const firstTeamPlayers = useMemo(
-    () => players.filter((p) => p.teamSlot === undefined || p.teamSlot === 0),
-    [players],
-  );
+  const firstTeamPlayers = useMemo(() => players.filter((p) => isFirstTeamPlayer(p)), [players]);
   const youthReservesCount = players.length - firstTeamPlayers.length;
   const scopedPlayers = useMemo(
     () => (includeYouthInWarRoom || firstTeamPlayers.length === 0 ? players : firstTeamPlayers),

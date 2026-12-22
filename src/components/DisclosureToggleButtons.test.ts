@@ -773,7 +773,7 @@ test('R530: SquadListToolbar, SquadColumnsPicker, RecruitmentHeader, and Shortli
   assert.match(cardsBtn.attrs, /\baria-pressed="true"/);
   assert.match(tableBtn.attrs, /\baria-pressed="false"/);
 
-  const [firstTeamUnit] = findButtonsByLabel(toolbarHtml, (n) => n.startsWith('1st Team ('));
+  const [firstTeamUnit] = findButtonsByLabel(toolbarHtml, (n) => n.startsWith('First Team ('));
   const [youthUnit] = findButtonsByLabel(toolbarHtml, (n) => n.startsWith('Youth ('));
   const [allUnit] = findButtonsByLabel(toolbarHtml, (n) => n.startsWith('All ('));
   assert.ok(firstTeamUnit && youthUnit && allUnit);

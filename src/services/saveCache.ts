@@ -78,6 +78,10 @@ export interface CompactPlayerSnapshot {
   ipRole?: string;
   oopRole?: string;
   teamSlot?: number;
+  teamType?: number | null;
+  ownerTeamType?: number | null;
+  teamName?: string | null;
+  teamMaxAge?: number | null;
   onTrial?: boolean;
   onLoan?: boolean;
 }
@@ -279,6 +283,10 @@ export function createSaveHistoryPoint(params: {
       ipRole: p.ipRole || undefined,
       oopRole: p.oopRole || undefined,
       teamSlot: p.teamSlot ?? 0,
+      ...(typeof p.teamType === 'number' ? { teamType: p.teamType } : {}),
+      ...(typeof p.ownerTeamType === 'number' ? { ownerTeamType: p.ownerTeamType } : {}),
+      ...(p.teamName ? { teamName: p.teamName } : {}),
+      ...(typeof p.teamMaxAge === 'number' ? { teamMaxAge: p.teamMaxAge } : {}),
       onTrial: Boolean(p.onTrial),
       ...(p.onLoan ? { onLoan: true } : {}),
     }));

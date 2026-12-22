@@ -17,6 +17,7 @@ import {
   SquadSortKey,
   SquadUnitFilter,
   SquadViewPresetId,
+  buildDynamicSquadUnitOptions,
 } from '../../utils/squadViewHelpers';
 import { SQUAD_SORT_CATEGORIES, getSortOptionsForCategory } from '../../utils/squadSortCatalog';
 import type { ListDisplayMode } from './squadTableConfig';
@@ -151,45 +152,71 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
 
         {/* Mobile Row 2: Grouped Sort + Direction + Filters + optional Unit + Table Columns + Export */}
         <div className="flex flex-wrap items-center gap-1.5 min-w-0 sm:contents">
-          {youthReservesCount > 0 && firstTeamCount > 0 && (
-            <>
-              {/* Compact Unit select on compact-shell */}
-              <select
-                aria-label="Filter squad unit"
-                value={squadUnitFilter}
-                onChange={(e) => setSquadUnitFilter(e.target.value as SquadUnitFilter)}
-                className="desktop-shell:hidden min-h-11 max-w-[144px] px-2.5 py-1 text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg shrink-0"
-              >
-                <option value="FIRST_TEAM">1st Team ({firstTeamCount})</option>
-                <option value="YOUTH_RESERVES">Youth ({youthReservesCount})</option>
-                <option value="ALL">All ({players.length})</option>
-              </select>
+          {(() => {
+            const rawDynamicOptions = buildDynamicSquadUnitOptions(players);
+            const hasDistinctDynamicUnits = rawDynamicOptions.length > 2;
+            const showUnitSwitcher =
+              hasDistinctDynamicUnits || (youthReservesCount > 0 && firstTeamCount > 0);
+            if (!showUnitSwitcher) return null;
+            const unitOptions: ReadonlyArray<{
+              id: SquadUnitFilter;
+              label: string;
+              tone?: 'default' | 'amber';
+            }> = hasDistinctDynamicUnits
+              ? rawDynamicOptions
+              : [
+                  { id: 'FIRST_TEAM', label: `First Team (${firstTeamCount})`, tone: 'default' },
+                  { id: 'YOUTH_RESERVES', label: `Youth (${youthReservesCount})`, tone: 'default' },
+                  {
+                    id: 'ALL',
+                    label: `All (${firstTeamCount + youthReservesCount})`,
+                    tone: 'default',
+                  },
+                ];
+            return (
+              <>
+                {/* Compact Unit select on compact-shell */}
+                <select
+                  aria-label="Filter squad unit"
+                  value={squadUnitFilter}
+                  onChange={(e) => setSquadUnitFilter(e.target.value as SquadUnitFilter)}
+                  className="desktop-shell:hidden min-h-11 max-w-[168px] px-2.5 py-1 text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg shrink-0"
+                >
+                  {unitOptions.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
 
-              {/* Full 3-pill Unit switcher on desktop-shell */}
-              <div className="hidden desktop-shell:inline-flex items-center gap-0.5 p-0.5 bg-slate-100 dark:bg-slate-800 rounded-lg shrink-0">
-                {(
-                  [
-                    { id: 'FIRST_TEAM', label: `1st Team (${firstTeamCount})` },
-                    { id: 'YOUTH_RESERVES', label: `Youth (${youthReservesCount})` },
-                    { id: 'ALL', label: `All (${players.length})` },
-                  ] as const
-                ).map((opt) => (
-                  <ToggleButton
-                    key={opt.id}
-                    pressed={squadUnitFilter === opt.id}
-                    onClick={() => setSquadUnitFilter(opt.id)}
-                    className={`min-h-[36px] desktop-shell:min-h-[30px] px-2 py-1 type-meta font-semibold rounded-md transition whitespace-nowrap cursor-pointer ${
-                      squadUnitFilter === opt.id
-                        ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
-                        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-                    }`}
-                  >
-                    {opt.label}
-                  </ToggleButton>
-                ))}
-              </div>
-            </>
-          )}
+                {/* Dynamic decoded squad-unit chip strip on desktop-shell */}
+                <div
+                  role="group"
+                  aria-label="Squad unit filter"
+                  className="hidden desktop-shell:inline-flex items-center gap-0.5 flex-wrap shrink-0"
+                >
+                  {unitOptions.map((opt) => {
+                    const isSelected = squadUnitFilter === opt.id;
+                    const toneClasses = isSelected
+                      ? 'bg-emerald-700 text-white border-emerald-700 dark:bg-emerald-500 dark:text-slate-950 dark:border-emerald-500'
+                      : opt.tone === 'amber'
+                        ? 'bg-amber-500/10 border-amber-500/40 text-amber-800 dark:text-amber-300 hover:bg-amber-500/20'
+                        : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white';
+                    return (
+                      <ToggleButton
+                        key={opt.id}
+                        pressed={isSelected}
+                        onClick={() => setSquadUnitFilter(opt.id)}
+                        className={`min-h-[36px] desktop-shell:min-h-[30px] px-3 py-1 type-meta font-semibold rounded-full border transition whitespace-nowrap cursor-pointer tabular-nums ${toneClasses}`}
+                      >
+                        {opt.label}
+                      </ToggleButton>
+                    );
+                  })}
+                </div>
+              </>
+            );
+          })()}
 
           {/* Grouped Metric Sort Select */}
           <div className="inline-flex items-center flex-1 sm:flex-initial min-w-[148px] sm:min-w-0">

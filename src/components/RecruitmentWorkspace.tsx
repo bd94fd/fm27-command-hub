@@ -49,6 +49,7 @@ import { useDeferredProgressionArchive } from '../hooks/useDeferredProgressionAr
 import { resolveCompareTrayComparable } from '../utils/headToHeadComparison';
 import { isPlayerRecord } from '../utils/comparisonPlayerNormalizer';
 import { isActiveClubPlayer } from '../utils/loanSemantics';
+import { isFirstTeamPlayer } from '../utils/squadPoolSummary';
 import { buildContractExpiryCentre, ContractDecision } from '../utils/contractExpiryCentre';
 import {
   CONTRACT_PLAN_STORAGE_KEY,
@@ -341,12 +342,7 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
 
   const firstTeamPlayers = useMemo(
     () =>
-      players.filter(
-        (p) =>
-          (p.teamSlot === undefined || p.teamSlot === 0) &&
-          isActiveClubPlayer(p) &&
-          p.status !== 'Youth',
-      ),
+      players.filter((p) => isFirstTeamPlayer(p) && isActiveClubPlayer(p) && p.status !== 'Youth'),
     [players],
   );
   const youthReservesCount = players.length - firstTeamPlayers.length;
