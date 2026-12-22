@@ -1,0 +1,102 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, test } from 'node:test';
+import { createElement } from 'react';
+import {
+  act,
+  createComponentTestHarness,
+  render,
+  type ComponentTestHarness,
+} from '../test/domTestHarness';
+import { CurrencyProvider } from '../context/CurrencyContext';
+import {
+  isAbortError,
+  useCancellableAiRequest,
+  type UseCancellableAiRequestResult,
+} from './useCancellableAiRequest';
+
+describe('useCancellableAiRequest (R689)', () => {
+  let harness: ComponentTestHarness;
+
+  beforeEach(() => {
+    harness = createComponentTestHarness({ width: 1024, height: 768 });
+  });
+
+  afterEach(() => {
+    harness.cleanup();
+  });
+
+  test('identifies AbortError instances and plain objects while ignoring other errors', () => {
+    const domAbort = new Error('aborted');
+    domAbort.name = 'AbortError';
+    assert.equal(isAbortError(domAbort), true);
+    assert.equal(isAbortError({ name: 'AbortError' }), true);
+    assert.equal(isAbortError(new Error('network failure')), false);
+    assert.equal(isAbortError(null), false);
+    assert.equal(isAbortError(undefined), false);
+    assert.equal(isAbortError('AbortError'), false);
+  });
+
+  test('provides currencySymbol, aborts superseded requests, resets on contextKey change, and aborts on unmount', async () => {
+    let latest: UseCancellableAiRequestResult | null = null;
+    let resetCount = 0;
+
+    function Probe({ contextKey }: { contextKey: string }) {
+      latest = useCancellableAiRequest({
+        contextKey,
+        onContextReset: () => {
+          resetCount += 1;
+        },
+      });
+      return null;
+    }
+
+    const { rerender, unmount } = render(
+      createElement(CurrencyProvider, {
+        currencySymbol: '€',
+        children: createElement(Probe, { contextKey: 'club-a' }),
+      }),
+    );
+
+    assert.ok(latest);
+    assert.equal((latest as UseCancellableAiRequestResult).currencySymbol, '€');
+    assert.equal(resetCount, 0);
+
+    // 1. Superseding beginRequest aborts the prior signal and invalidates its epoch
+    const req1 = (latest as UseCancellableAiRequestResult).beginRequest();
+    assert.equal(req1.signal.aborted, false);
+    assert.equal(req1.isCurrent(), true);
+
+    const req2 = (latest as UseCancellableAiRequestResult).beginRequest();
+    assert.equal(req1.signal.aborted, true);
+    assert.equal(req1.isCurrent(), false);
+    assert.equal(req2.signal.aborted, false);
+    assert.equal(req2.isCurrent(), true);
+
+    // 2. contextKey change aborts active request and calls onContextReset
+    await act(async () => {
+      rerender(
+        createElement(CurrencyProvider, {
+          currencySymbol: '$',
+          children: createElement(Probe, { contextKey: 'club-b' }),
+        }),
+      );
+    });
+    assert.equal(req2.signal.aborted, true);
+    assert.equal(req2.isCurrent(), false);
+    assert.equal(resetCount, 1);
+    assert.equal((latest as UseCancellableAiRequestResult).currencySymbol, '$');
+
+    // 3. Unmount aborts active request
+    const req3 = (latest as UseCancellableAiRequestResult).beginRequest();
+    assert.equal(req3.signal.aborted, false);
+    assert.equal(req3.isCurrent(), true);
+    unmount();
+    assert.equal(req3.signal.aborted, true);
+    assert.equal(req3.isCurrent(), false);
+  });
+});

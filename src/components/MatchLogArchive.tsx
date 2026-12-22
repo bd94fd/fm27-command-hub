@@ -10,6 +10,7 @@ import { formatAiErrorMessage, parseJsonApiResponse } from '../utils/apiResponse
 import { useInnerTabSwipe } from '../hooks/useMobileSwipeNav';
 import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
 import { getTabPanelProps } from '../hooks/useRovingTablist';
+import { isAbortError, useCancellableAiRequest } from '../hooks/useCancellableAiRequest';
 import { EmptyStatePanel } from './EmptyStatePanel';
 import { KpiStrip, KpiTile } from './KpiTile';
 import { SectionHeading } from './ui/SectionHeading';
@@ -262,6 +263,15 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
     {},
   );
   const [loadingAiMatchId, setLoadingAiMatchId] = useState<string | null>(null);
+  const debriefContextKey = `${clubName ?? ''}::${liveSaveFileName ?? ''}::${saveDate ?? ''}::${isDemoMode ? 'demo' : 'real'}`;
+  const { currencySymbol, beginRequest: beginDebriefRequest } = useCancellableAiRequest({
+    contextKey: debriefContextKey,
+    onContextReset: () => {
+      setAiDebriefByMatchId({});
+      setAiDebriefErrorByMatchId({});
+      setLoadingAiMatchId(null);
+    },
+  });
   const [showMobileSummary, setShowMobileSummary] = useState(false);
   const [showDesktopAnalytics, setShowDesktopAnalytics] = useState<boolean>(
     () => readViewPreference(browserViewStorage(), 'matchesDesktopAnalytics') === 'expanded',
@@ -289,6 +299,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
   };
 
   const handleRequestAiDebrief = async (m: MatchLogEntry) => {
+    const { signal, isCurrent } = beginDebriefRequest();
     setLoadingAiMatchId(m.id);
     handleDismissAiDebriefError(m.id);
     captureEvent('ai_match_debrief_requested', {
@@ -313,8 +324,10 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
       const res = await hubAuthFetch('/api/fm27/match-debrief', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal,
         body: JSON.stringify({
           clubName: clubName || 'Managed Club',
+          currencySymbol,
           ...(normalizedShape ? { activeShape: normalizedShape } : {}),
           ...(normalizedTacticSummary ? { activeTacticSummary: normalizedTacticSummary } : {}),
           ...(normalizedBuild ? { activeBuild: normalizedBuild } : {}),
@@ -339,6 +352,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
           },
         }),
       });
+      if (!isCurrent()) return;
       if (res.status === 404) {
         captureEvent('ai_match_debrief_failed', {
           reason: 'endpoint_not_found',
@@ -354,6 +368,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
         res,
         'Live AI Match Debrief could not complete this request.',
       );
+      if (!isCurrent()) return;
       if (data.headlineVerdict && Array.isArray(data.primaryTacticalFlaws)) {
         const debriefProse = [
           data.headlineVerdict,
@@ -398,6 +413,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
         }));
       }
     } catch (err) {
+      if (signal.aborted || isAbortError(err) || !isCurrent()) return;
       const classified = classifyAiFailure(err);
       captureEvent('ai_match_debrief_failed', {
         reason: classified.reason,
@@ -408,7 +424,9 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
         [m.id]: formatAiErrorMessage(err, { surface: 'match-debrief' }),
       }));
     } finally {
-      setLoadingAiMatchId(null);
+      if (isCurrent()) {
+        setLoadingAiMatchId(null);
+      }
     }
   };
 

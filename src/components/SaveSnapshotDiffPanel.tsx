@@ -57,7 +57,7 @@ import {
   readShortlistAgentQuotes,
 } from '../utils/shortlistAgentQuotesSchema';
 import { parseFmDate } from '../utils/fmDate';
-import { useCurrency } from '../context/CurrencyContext';
+import { isAbortError, useCancellableAiRequest } from '../hooks/useCancellableAiRequest';
 import { useInlineConfirm } from '../hooks/useInlineConfirm';
 import { deriveFootballSeasonLabel } from '../utils/matchScopeHelpers';
 import { selectJourneyPair } from '../utils/saveJourneyTimeline';
@@ -112,7 +112,6 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
   initialSnapshots,
   initialTab = 'summary',
 }) => {
-  const { currencySymbol } = useCurrency();
   const { isDemoMode, sessionResetNonce, storage: sessionStorage } = useWorkspaceSession();
   const {
     listSaveHistoryPoints,
@@ -161,7 +160,6 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
 
   const isMountedRef = useRef<boolean>(true);
   const loadRequestIdRef = useRef<number>(0);
-  const aiBriefingRequestIdRef = useRef<number>(0);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -244,6 +242,19 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
     }
     return buildDeepJourneyReport(fromSnapshot, toSnapshot, snapshots, liveMatches);
   }, [fromSnapshot, toSnapshot, snapshots, liveMatches]);
+
+  const briefingContextKey = `${isDemoMode ? 'demo' : 'real'}::${sessionResetNonce}::${fromSnapshot?.cacheKey ?? ''}::${toSnapshot?.cacheKey ?? ''}::${journey?.clubName ?? ''}`;
+  const {
+    currencySymbol,
+    beginRequest: beginBriefingRequest,
+    cancel: cancelBriefingRequest,
+  } = useCancellableAiRequest({
+    contextKey: briefingContextKey,
+    onContextReset: () => {
+      setAiError(null);
+      setAiLoading(false);
+    },
+  });
 
   const [reopenedTargetsReport, setReopenedTargetsReport] =
     useState<DismissedTargetRecheckReport | null>(null);
@@ -347,7 +358,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
     async (forceRefresh = false, silentOnFailure = false) => {
       if (!journey || !fromSnapshot || !toSnapshot) return;
       if (!forceRefresh && aiBriefingRef.current) return;
-      const requestId = ++aiBriefingRequestIdRef.current;
+      const { signal, isCurrent } = beginBriefingRequest();
       const trigger: 'auto' | 'manual' = silentOnFailure ? 'auto' : 'manual';
       setAiLoading(true);
       setAiError(null);
@@ -365,6 +376,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
         const res = await hubAuthFetch('/api/fm27/journey-report', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          signal,
           body: JSON.stringify({
             clubName: journey.clubName,
             journeySummary: journey.aiPayload,
@@ -372,6 +384,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
             ...(normalizedActiveBuild ? { activeBuild: normalizedActiveBuild } : {}),
           }),
         });
+        if (!isCurrent()) return;
         const parsed = await parseJsonApiResponse<{
           briefing?: AiJourneyBriefingResult;
           headline?: string;
@@ -438,7 +451,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
             : {}),
           generatedAtIso: new Date().toISOString(),
         };
-        if (!isMountedRef.current || requestId !== aiBriefingRequestIdRef.current) return;
+        if (!isCurrent()) return;
         setAiBriefing(withTime);
         captureEvent('ai_journey_briefing_completed', {
           trigger,
@@ -449,7 +462,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
           await putCachedJourneyBriefing(fromSnapshot.cacheKey, toSnapshot.cacheKey, withTime);
         }
       } catch (err) {
-        if (!isMountedRef.current || requestId !== aiBriefingRequestIdRef.current) return;
+        if (signal.aborted || isAbortError(err) || !isCurrent()) return;
         const classified = classifyAiFailure(err);
         captureEvent('ai_journey_briefing_failed', {
           trigger,
@@ -460,12 +473,20 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
           setAiError(formatAiErrorMessage(err, { surface: 'journey' }));
         }
       } finally {
-        if (isMountedRef.current && requestId === aiBriefingRequestIdRef.current) {
+        if (isCurrent()) {
           setAiLoading(false);
         }
       }
     },
-    [journey, fromSnapshot, toSnapshot, currencySymbol, activeBuild, isDemoMode],
+    [
+      journey,
+      fromSnapshot,
+      toSnapshot,
+      currencySymbol,
+      activeBuild,
+      isDemoMode,
+      beginBriefingRequest,
+    ],
   );
 
   // Load cached AI briefing when pair changes — and auto-trigger once for newly synced uncached pairs
@@ -494,9 +515,16 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
     });
     return () => {
       active = false;
-      aiBriefingRequestIdRef.current += 1;
+      cancelBriefingRequest();
     };
-  }, [fromSnapshot, toSnapshot, journey, handleGenerateAiBriefing, isDemoMode]);
+  }, [
+    fromSnapshot,
+    toSnapshot,
+    journey,
+    handleGenerateAiBriefing,
+    isDemoMode,
+    cancelBriefingRequest,
+  ]);
 
   const reportSnapshotStorageFailure = (stage: string, operation: 'delete' | 'restore' | 'clear') =>
     reportWorkflowFailure({

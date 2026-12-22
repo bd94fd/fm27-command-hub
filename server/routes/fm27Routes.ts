@@ -106,6 +106,8 @@ function stripBase64DataUriPrefix(raw: string): string {
   return raw.replace(/^data:[^;]+;base64,/i, '').trim();
 }
 
+const FORBIDDEN_CA_PA_KEY_RE = /^(?:raw_?)?(?:ca|pa|ca_?pa|current_?ability|potential_?ability)$/i;
+
 function scrubCaPaInUnknown(value: unknown): unknown {
   if (typeof value === 'string') {
     return scrubRawCaPaTokens(value);
@@ -116,6 +118,9 @@ function scrubCaPaInUnknown(value: unknown): unknown {
   if (isPlainObject(value)) {
     const next: Record<string, unknown> = {};
     for (const [key, entry] of Object.entries(value)) {
+      if (FORBIDDEN_CA_PA_KEY_RE.test(key.trim())) {
+        continue;
+      }
       next[key] = scrubCaPaInUnknown(entry);
     }
     return next;
@@ -584,9 +589,12 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           }
         }
 
+        const sanitizedMessage =
+          typeof message === 'string' ? scrubRawCaPaTokens(message) : message;
+
         currentTurnParts.push({
           text: `Manager's Current Message / Tactical Question / Submission (Current In-Game Date: ${currentSaveDate || '--'} | Next Chronicle Event #${eventNum}):\n${
-            message ||
+            sanitizedMessage ||
             "Analyze the attached FM27 save / file(s) / screenshot(s) against the club's active tactic and any active manager playbook, update everything possible, and produce a complete tactical & squad plan from the current in-game date."
           }`,
         });
@@ -751,8 +759,9 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           string,
           unknown
         >;
-        const compactPayload = scrubRawCaPaTokens(
-          compactMatchDebriefPayload(scrubbedDebriefPayload, MAX_MATCH_DEBRIEF_PAYLOAD_CHARS),
+        const compactPayload = compactMatchDebriefPayload(
+          scrubbedDebriefPayload,
+          MAX_MATCH_DEBRIEF_PAYLOAD_CHARS,
         );
 
         const debriefPromptLead = hasTacticContext
@@ -882,8 +891,9 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           string,
           unknown
         >;
-        const compactPayload = scrubRawCaPaTokens(
-          compactJourneySummaryPayload(scrubbedJourneySummary, MAX_JOURNEY_REPORT_PAYLOAD_CHARS),
+        const compactPayload = compactJourneySummaryPayload(
+          scrubbedJourneySummary,
+          MAX_JOURNEY_REPORT_PAYLOAD_CHARS,
         );
 
         const journeyContents: PromptTurn[] = [

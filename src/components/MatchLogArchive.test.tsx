@@ -17,6 +17,7 @@ import {
 import { makeComponentHydratedSave } from '../test/componentFixtures';
 import { initTelemetry, resetTelemetryStateForTests } from '../utils/telemetry';
 import { resetUsageSignalStateForTests } from '../utils/usageSignals';
+import { CurrencyProvider } from '../context/CurrencyContext';
 import { MatchLogArchive } from './MatchLogArchive';
 
 describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
@@ -517,5 +518,155 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
     await act(async () => {
       await harness.flushMicrotasks(10);
     });
+  });
+
+  test('R689: sends active currencySymbol and AbortSignal to /api/fm27/match-debrief, aborts and clears verdicts on club switch without error telemetry, and preserves user filters', async () => {
+    const events: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    await initTelemetry(
+      { posthogKey: 'phc_r689_debrief' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            events.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    try {
+      const hydrated = makeComponentHydratedSave();
+      const matchA = {
+        ...hydrated.updatedMatches[0],
+        id: 'shared-match-1',
+        opponent: 'Club A Rival',
+        date: '14/09/2026',
+      };
+      const matchA2 = {
+        ...hydrated.updatedMatches[0],
+        id: 'shared-match-2',
+        opponent: 'Club A Second Rival',
+        date: '21/09/2026',
+      };
+      const matchB = {
+        ...hydrated.updatedMatches[0],
+        id: 'shared-match-1',
+        opponent: 'Club B Rival',
+        date: '14/09/2026',
+      };
+
+      const capturedSignals: AbortSignal[] = [];
+      const capturedBodies: Array<Record<string, unknown>> = [];
+      let resolveFirstFetch: ((res: Response) => void) | null = null;
+      let rejectSecondFetch: ((err: Error) => void) | null = null;
+      let fetchCallCount = 0;
+
+      harness.fetchStub.setHandler((url, init) => {
+        if (!url.includes('/api/fm27/match-debrief')) return undefined;
+        fetchCallCount += 1;
+        if (init?.signal) {
+          capturedSignals.push(init.signal);
+        }
+        capturedBodies.push(JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>);
+        if (fetchCallCount === 1) {
+          return new Promise<Response>((resolve) => {
+            resolveFirstFetch = resolve;
+          });
+        }
+        return new Promise<Response>((_resolve, reject) => {
+          rejectSecondFetch = reject;
+          init?.signal?.addEventListener('abort', () => {
+            const abortErr = new Error('The operation was aborted.');
+            abortErr.name = 'AbortError';
+            reject(abortErr);
+          });
+        });
+      });
+
+      const { rerender } = render(
+        <CurrencyProvider currencySymbol="€">
+          <MatchLogArchive
+            matches={[matchA, matchA2]}
+            clubName="Club Alpha"
+            saveDate={hydrated.saveDateLabel}
+            importCoverage="full_save"
+          />
+        </CurrencyProvider>,
+      );
+
+      // Open debrief drawer on match 1 and request AI debrief for Club Alpha
+      fireEvent.click(screen.getAllByRole('button', { name: /Debrief/i })[0]);
+      fireEvent.click(screen.getByRole('button', { name: /Deep AI Debrief/i }));
+
+      await waitFor(() => {
+        assert.equal(fetchCallCount, 1);
+      });
+      assert.equal(capturedBodies[0].currencySymbol, '€');
+      assert.equal(capturedSignals.length, 1);
+      assert.equal(capturedSignals[0].aborted, false);
+
+      // Complete first debrief so Club Alpha verdict is displayed
+      await act(async () => {
+        resolveFirstFetch?.(
+          new Response(
+            JSON.stringify({
+              headlineVerdict: 'Club Alpha dominant central press',
+              xgAndExecutionAudit: 'Solid 2.1 xG.',
+              primaryTacticalFlaws: ['Transition gap'],
+              subOptimalRoleCombinations: [],
+              inGameAdjustmentRecommendations: ['Hold line'],
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+        );
+        await harness.flushMicrotasks(10);
+      });
+      await screen.findByText('Club Alpha dominant central press');
+
+      // Open match 2 debrief and start an in-flight request, then switch clubName -> must abort & clear stale verdict
+      const debriefButtons = screen.getAllByRole('button', { name: /Debrief/i });
+      fireEvent.click(debriefButtons[debriefButtons.length - 1]);
+      fireEvent.click(screen.getByRole('button', { name: /Deep AI Debrief/i }));
+      await waitFor(() => {
+        assert.equal(fetchCallCount, 2);
+      });
+      assert.equal(capturedSignals[1].aborted, false);
+
+      await act(async () => {
+        rerender(
+          <CurrencyProvider currencySymbol="£">
+            <MatchLogArchive
+              matches={[matchB]}
+              clubName="Club Beta"
+              saveDate={hydrated.saveDateLabel}
+              importCoverage="full_save"
+            />
+          </CurrencyProvider>,
+        );
+        await harness.flushMicrotasks(10);
+      });
+
+      assert.equal(capturedSignals[1].aborted, true, 'Club switch must abort in-flight debrief');
+      assert.equal(
+        Boolean(screen.queryByText('Club Alpha dominant central press')),
+        false,
+        'Stale Club Alpha verdict must be cleared after switching to Club Beta',
+      );
+      assert.equal(
+        events.some((e) => e.event === 'ai_match_debrief_failed'),
+        false,
+        'Client-initiated abort must not emit ai_match_debrief_failed telemetry',
+      );
+      assert.equal(
+        Boolean(rejectSecondFetch),
+        true,
+        'Second fetch handler should have been registered',
+      );
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
   });
 });
