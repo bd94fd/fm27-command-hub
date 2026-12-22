@@ -19,6 +19,7 @@ import type { PlayerRecord } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
 import type { ClubFinancialInput } from '../utils/transferAudit';
 import { MentoringOptimizerCard } from './MentoringOptimizerCard';
+import { computeInfluenceMapLabelLayouts } from './MentoringInfluenceMap';
 import { SquadTrainingView } from './squad/SquadTrainingView';
 
 function makePlayer(
@@ -831,5 +832,147 @@ describe('R605: Influence vs Personality Map & Sign a Mentor UI', () => {
       await new Promise((resolve) => setTimeout(resolve, 220));
     });
     assert.equal(screen.getAllByTestId('mentor-market-card').length, 2);
+  });
+
+  test('R688: computeInfluenceMapLabelLayouts avoids bounding-box overlaps for clustered players', () => {
+    const clusteredPoints = [
+      {
+        playerId: 'p1',
+        name: 'Alpha Mentor',
+        age: 30,
+        position: 'DC',
+        status: 'Starter' as const,
+        personality: 'Model Citizen',
+        personalityTier: 'elite' as const,
+        ability: 4.0,
+        influence: 60,
+        influenceTier: 'Highly Influential' as const,
+        personalityScore: 70,
+        determination: 18,
+        leadership: 16,
+        quadrant: 'good_mentor' as const,
+        groupId: 'g1',
+        groupLabel: 'Group 1',
+        groupRole: 'mentor' as const,
+        isCaptain: true,
+        isViceCaptain: false,
+      },
+      {
+        playerId: 'p2',
+        name: 'Beta Prospect',
+        age: 18,
+        position: 'DC',
+        status: 'Youth' as const,
+        personality: 'Driven',
+        personalityTier: 'solid' as const,
+        ability: 2.5,
+        influence: 61,
+        influenceTier: 'Influential' as const,
+        personalityScore: 70,
+        determination: 14,
+        leadership: 8,
+        quadrant: 'good_mentor' as const,
+        groupId: 'g1',
+        groupLabel: 'Group 1',
+        groupRole: 'mentee' as const,
+        isCaptain: false,
+        isViceCaptain: false,
+      },
+      {
+        playerId: 'p3',
+        name: 'Gamma Prospect',
+        age: 19,
+        position: 'MC',
+        status: 'Youth' as const,
+        personality: 'Resolute',
+        personalityTier: 'solid' as const,
+        ability: 2.5,
+        influence: 60,
+        influenceTier: 'Influential' as const,
+        personalityScore: 69,
+        determination: 13,
+        leadership: 7,
+        quadrant: 'good_mentor' as const,
+        groupId: 'g1',
+        groupLabel: 'Group 1',
+        groupRole: 'mentee' as const,
+        isCaptain: false,
+        isViceCaptain: false,
+      },
+    ];
+
+    const layouts = computeInfluenceMapLabelLayouts(clusteredPoints, clusteredPoints);
+    assert.equal(layouts.length, 3);
+    for (let i = 0; i < layouts.length; i++) {
+      for (let j = i + 1; j < layouts.length; j++) {
+        const a = layouts[i]!.box;
+        const b = layouts[j]!.box;
+        const overlaps = !(
+          a.right <= b.left ||
+          a.left >= b.right ||
+          a.bottom <= b.top ||
+          a.top >= b.bottom
+        );
+        assert.equal(
+          overlaps,
+          false,
+          `Labels ${layouts[i]!.playerId} and ${layouts[j]!.playerId} should not overlap`,
+        );
+      }
+    }
+  });
+
+  test('R688: explorer panel collapses/expands, market finder paginates top-3 candidates without nested scroll, and SVG labels render paint-order halos', () => {
+    const squad = makeTestSquad();
+    const targets = [
+      makeTarget({ uid: 9101, name: 'Mentor One', transferValue: 200_000, demandedWageEur: 8_000 }),
+      makeTarget({ uid: 9102, name: 'Mentor Two', transferValue: 300_000, demandedWageEur: 9_000 }),
+      makeTarget({
+        uid: 9103,
+        name: 'Mentor Three',
+        transferValue: 400_000,
+        demandedWageEur: 10_000,
+      }),
+      makeTarget({
+        uid: 9104,
+        name: 'Mentor Four',
+        transferValue: 500_000,
+        demandedWageEur: 11_000,
+      }),
+    ];
+
+    const { container } = render(
+      <CurrencyProvider currencySymbol="£">
+        <WorkspaceSessionProvider clubKey="club:test-fc" isDemoMode={false} sessionResetNonce={0}>
+          <MentoringOptimizerCard
+            players={squad}
+            recruitmentTargets={targets}
+            finances={SAMPLE_FINANCES}
+            trackedTargets={[]}
+          />
+        </WorkspaceSessionProvider>
+      </CurrencyProvider>,
+    );
+
+    // SVG inline labels include paint-order halo styling
+    const inlineLabel = container.querySelector('[data-player-label]') as SVGTextElement | null;
+    assert.ok(inlineLabel, 'Expected at least one inline SVG player label');
+    assert.equal(inlineLabel.style.paintOrder, 'stroke');
+
+    // Market finder shows top 3 candidates initially without a nested max-h scroll box
+    assert.equal(container.querySelector('.max-h-\\[430px\\]'), null);
+    assert.equal(screen.getAllByTestId('mentor-market-card').length, 3);
+    const showAllBtn = screen.getByRole('button', { name: 'Show all (4)' });
+    fireEvent.click(showAllBtn);
+    assert.equal(screen.getAllByTestId('mentor-market-card').length, 4);
+    fireEvent.click(screen.getByRole('button', { name: 'Show fewer' }));
+    assert.equal(screen.getAllByTestId('mentor-market-card').length, 3);
+
+    // Explorer panel collapses and expands cleanly
+    const collapseBtn = screen.getByLabelText('Collapse influence map and mentor market explorer');
+    fireEvent.click(collapseBtn);
+    assert.equal(screen.queryByText('Influence vs Personality Map'), null);
+    fireEvent.click(screen.getByLabelText('Expand influence map and mentor market explorer'));
+    assert.ok(screen.getByText('Influence vs Personality Map'));
   });
 });

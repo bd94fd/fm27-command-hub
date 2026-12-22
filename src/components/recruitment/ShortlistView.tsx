@@ -412,7 +412,7 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
 
     return (
       <article
-        className={`relative rounded-xl border p-3 sm:p-4 space-y-2 sm:space-y-2.5 text-left transition hover:border-emerald-400/60 ${
+        className={`relative rounded-xl border p-3 sm:p-4 desktop-shell:p-3 space-y-2 sm:space-y-2.5 desktop-shell:space-y-2 text-left transition hover:border-emerald-400/60 ${
           unavailableReason ? 'opacity-65 ' : ''
         }${
           isCardSelected
@@ -611,7 +611,7 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
         {/* Desktop 4-KPI Grid & 4 Position-Relevant Attributes (desktop-shell) */}
         {!isMobileViewport && (
           <>
-            <div className="hidden desktop-shell:grid desktop-shell:grid-cols-2 gap-x-3 gap-y-2 surface-recessed rounded-lg p-3 text-xs">
+            <div className="hidden desktop-shell:grid desktop-shell:grid-cols-2 gap-x-3 gap-y-2 desktop-shell:gap-y-1.5 surface-recessed rounded-lg p-3 desktop-shell:p-2 text-xs">
               <div className="min-w-0">
                 <div className="type-label text-slate-400 truncate">FM27 Role Fit</div>
                 <div
@@ -650,7 +650,7 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
               </div>
             </div>
 
-            <div className="hidden desktop-shell:flex desktop-shell:flex-wrap desktop-shell:items-center desktop-shell:justify-between gap-2 surface-recessed rounded-lg px-3 py-2 type-meta font-mono tabular-nums">
+            <div className="hidden desktop-shell:flex desktop-shell:flex-wrap desktop-shell:items-center desktop-shell:justify-between gap-2 surface-recessed rounded-lg px-3 py-2 desktop-shell:py-1.5 type-meta font-mono tabular-nums">
               {target.seasonStats ? (
                 <>
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-slate-200">
@@ -710,7 +710,7 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
 
             <div className="hidden sm:grid sm:grid-cols-4 divide-x divide-slate-800/80 surface-strip text-center font-mono">
               {relevantAttributes.map((attrChip) => (
-                <div key={attrChip.label} className="px-2 py-1.5 min-w-0">
+                <div key={attrChip.label} className="px-2 py-1.5 desktop-shell:py-1 min-w-0">
                   <div className="type-meta uppercase tracking-wider text-slate-400 truncate">
                     {attrChip.label}
                   </div>
@@ -732,7 +732,7 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
         )}
 
         {/* Line 3: Concise Headline (compact 1-line on mobile, full Now/Why on sm+) */}
-        <div className="type-meta space-y-1 sm:border-t sm:border-slate-800/70 sm:pt-2">
+        <div className="type-meta space-y-1 sm:border-t sm:border-slate-800/70 sm:pt-2 desktop-shell:pt-1.5">
           <div className="font-semibold text-slate-100 flex items-center gap-1">
             <Sparkles className="h-3 w-3 text-emerald-400 shrink-0" />
             <span className="truncate" title={item.headline}>
@@ -754,7 +754,7 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
             pressed={inCompareTray}
             aria-label={`Tray for ${target.name}`}
             onClick={() => onToggleCompareTray(target)}
-            className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center justify-center rounded-lg border px-2 py-1 type-meta font-semibold transition cursor-pointer ${
+            className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center justify-center rounded-lg border px-2 py-1 type-meta font-semibold whitespace-nowrap transition cursor-pointer ${
               inCompareTray
                 ? 'bg-amber-500/25 border-amber-400/60 text-amber-200'
                 : 'bg-slate-800/70 hover:bg-slate-700/80 border-slate-700 text-slate-300'
@@ -765,7 +765,7 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
           <button
             type="button"
             onClick={() => onCompareTarget(target)}
-            className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 px-2 py-1 type-meta font-semibold text-sky-300 transition cursor-pointer"
+            className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 px-2 py-1 type-meta font-semibold text-sky-300 whitespace-nowrap transition cursor-pointer"
           >
             <GitCompare className="h-3 w-3 shrink-0" />
             <span>Compare</span>
@@ -773,21 +773,24 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
           {onLogAgentQuote && (
             <button
               type="button"
+              aria-label={
+                quote ? `Edit Quote for ${target.name}` : `Log agent quote for ${target.name}`
+              }
               onClick={() => onLogAgentQuote(target)}
-              className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-1 type-meta font-semibold transition cursor-pointer ${
+              className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-1 type-meta font-semibold whitespace-nowrap transition cursor-pointer ${
                 quote
                   ? 'bg-emerald-500/20 border-emerald-500/45 text-emerald-200'
                   : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'
               }`}
             >
-              <span>{quote ? 'Edit Quote' : 'Agent Quote'}</span>
+              <span>{quote ? 'Edit Quote' : 'Quote'}</span>
             </button>
           )}
           <ToggleButton
             pressed={isPinned}
             aria-label={`Pin ${target.name}`}
             onClick={() => onToggleTrack(target)}
-            className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-1 type-meta font-semibold transition cursor-pointer ${
+            className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-1 type-meta font-semibold whitespace-nowrap transition cursor-pointer ${
               isPinned
                 ? 'bg-amber-500/20 border-amber-400/50 text-amber-200'
                 : 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/35 text-emerald-300'
@@ -1360,7 +1363,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
   const [showUnavailableTargets, setShowUnavailableTargets] = useState<boolean>(false);
   const [dismissMenuTargetUid, setDismissMenuTargetUid] = useState<number | null>(null);
   const [archiveVersion, setArchiveVersion] = useState<number>(0);
-  const [recheckBannerExpanded, setRecheckBannerExpanded] = useState<boolean>(true);
+  const [recheckBannerExpanded, setRecheckBannerExpanded] = useState<boolean>(false);
   const [autoClearedNames, setAutoClearedNames] = useState<string[]>([]);
   const autoClearedUidsRef = useRef<Set<number>>(new Set());
   const scoutingImportInputRef = useRef<HTMLInputElement | null>(null);
@@ -2594,6 +2597,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     filtersOpen ? (
       <ShortlistFilterDrawer
         filtersOpen={filtersOpen}
+        onClose={() => setFiltersOpen(false)}
         numericRanges={numericRanges}
         setNumericRanges={withPresetReset(setNumericRanges)}
         preferredFoot={preferredFootFilter}
@@ -2841,8 +2845,8 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
           className="surface-elevated border-emerald-500/40 rounded-xl overflow-hidden"
         >
           <div
-            className={`flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-emerald-500/10 ${
-              recheckBannerExpanded ? 'border-b border-slate-800' : ''
+            className={`flex flex-wrap items-center justify-between gap-2 bg-emerald-500/10 ${
+              recheckBannerExpanded ? 'px-4 py-3 border-b border-slate-800' : 'px-3 py-2'
             }`}
           >
             <div className="min-w-0 flex-1 space-y-0.5">
@@ -2850,14 +2854,16 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                 <RotateCcw className="h-4 w-4 text-emerald-400 shrink-0" aria-hidden="true" />
                 <span>Worth Another Try ({recheckReport.items.length})</span>
               </SectionHeading>
-              <p className="type-meta text-slate-300">
-                Re-evaluated against dismissal save date
-                {autoClearedNames.length > 0
-                  ? ` · ${autoClearedNames.length} signed ${
-                      autoClearedNames.length === 1 ? 'target' : 'targets'
-                    } auto-cleared (${autoClearedNames.join(', ')})`
-                  : ''}
-              </p>
+              {recheckBannerExpanded && (
+                <p className="type-meta text-slate-300">
+                  Re-evaluated against dismissal save date
+                  {autoClearedNames.length > 0
+                    ? ` · ${autoClearedNames.length} signed ${
+                        autoClearedNames.length === 1 ? 'target' : 'targets'
+                      } auto-cleared (${autoClearedNames.join(', ')})`
+                    : ''}
+                </p>
+              )}
             </div>
             <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
               {adaptiveWageCeiling && (
@@ -3199,7 +3205,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                 activeChip={tierFilter}
                 onChipChange={setTierFilter}
                 chipsAriaLabel="Filter shortlist by recommendation tier"
-                chipLayout="single-row"
+                chipLayout="scroll"
                 extraControl={renderToolbarFilterControls({
                   positionAriaLabel: 'Filter shortlist by position',
                   hiddenCount: hiddenInGameCount,

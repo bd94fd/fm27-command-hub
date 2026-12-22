@@ -337,7 +337,10 @@ test('ShortlistView renders primary and near-miss cards as semantic articles wit
   assert.match(primaryArticle, /class="relative z-10 grid grid-cols-2 sm:grid-cols-4\b/);
   assert.match(primaryArticle, />\+ Tray<\/button>/);
   assert.match(primaryArticle, />Compare<\/span><\/button>/);
-  assert.match(primaryArticle, />Agent Quote<\/span><\/button>/);
+  assert.match(
+    primaryArticle,
+    /aria-label="Log agent quote for Callum Vance"[^>]*>[\s\S]*?>Quote<\/span><\/button>/,
+  );
   assert.match(primaryArticle, />★ Pin<\/button>/);
 
   // Near-miss card: native stretched button for player name with focus-visible ring
@@ -640,7 +643,10 @@ test('R248: ShortlistView uses balanced 2x2 mobile / 4-col desktop action grid w
   );
   assert.match(withQuoteHtml, /grid grid-cols-2 sm:grid-cols-4 gap-1\.5/);
   assert.match(withQuoteHtml, /min-h-\[44px\] desktop-shell:min-h-\[32px\][^>]*>\+ Tray<\/button>/);
-  assert.match(withQuoteHtml, /Agent Quote/);
+  assert.match(
+    withQuoteHtml,
+    /aria-label="Log agent quote for Luka Novak"[^>]*>[\s\S]*?>Quote<\/span><\/button>/,
+  );
 
   // Without onLogAgentQuote: grid-cols-2 sm:grid-cols-3
   const withoutQuoteHtml = renderToStaticMarkup(React.createElement(ShortlistView, baseProps));

@@ -268,3 +268,60 @@ test('R672: ShortlistFilterDrawer emits shortlist_eligibility_filter_changed on 
     harness.cleanup();
   }
 });
+
+test('R688: ShortlistFilterDrawer supports desktop slide-over close via Escape, backdrop click, and close button', () => {
+  const harness = createComponentTestHarness({ width: 1280, height: 800 });
+  let closeCalls = 0;
+
+  try {
+    render(
+      <ShortlistFilterDrawer
+        filtersOpen={true}
+        onClose={() => {
+          closeCalls += 1;
+        }}
+        numericRanges={{}}
+        setNumericRanges={() => {}}
+        preferredFoot="ALL"
+        setPreferredFoot={() => {}}
+        nationalityFilter=""
+        setNationalityFilter={() => {}}
+        hasReleaseClauseOnly={false}
+        setHasReleaseClauseOnly={() => {}}
+        ipRoleFilter="ALL"
+        setIpRoleFilter={() => {}}
+        oopRoleFilter="ALL"
+        setOopRoleFilter={() => {}}
+        roleMatchMode="fit"
+        setRoleMatchMode={() => {}}
+        roleFitMinPct={0}
+        setRoleFitMinPct={() => {}}
+        attributeRules={[]}
+        setAttributeRules={() => {}}
+        presets={[]}
+        activePresetId={null}
+        onApplyPreset={() => {}}
+        onSavePreset={() => {}}
+        onRenamePreset={() => {}}
+        onDeletePreset={() => {}}
+        hasAnyActiveFilter={false}
+        onResetFilters={() => {}}
+      />,
+    );
+
+    const drawer = screen.getByRole('region', { name: 'Shortlist filter drawer' });
+    assert.equal(drawer.id, 'shortlist-filter-drawer');
+    assert.match(drawer.className, /desktop-shell:fixed/);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close filter drawer' }));
+    assert.equal(closeCalls, 1);
+
+    fireEvent.click(screen.getByTestId('shortlist-filter-drawer-backdrop'));
+    assert.equal(closeCalls, 2);
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    assert.equal(closeCalls, 3);
+  } finally {
+    harness.cleanup();
+  }
+});

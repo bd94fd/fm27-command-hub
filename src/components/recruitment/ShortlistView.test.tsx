@@ -704,14 +704,14 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
       </CompareTrayProvider>,
     );
 
-    // Single-row tier chip group without sm:flex-wrap
+    // R688: tier chip group scrolls horizontally on mobile and wraps cleanly on sm+
     const tierGroup = screen.getByRole('group', {
       name: 'Filter shortlist by recommendation tier',
     });
     assert.ok(tierGroup.className.includes('flex-nowrap'));
     assert.ok(tierGroup.className.includes('overflow-x-auto'));
     assert.ok(tierGroup.className.includes('mobile-strip-fade'));
-    assert.equal(tierGroup.className.includes('sm:flex-wrap'), false);
+    assert.equal(tierGroup.className.includes('sm:flex-wrap'), true);
 
     // Split Deal / Fee cell with primary value, muted qualifier, and full title attribute
     const feeCell = container.querySelector('[title="Val £49.00M (asking price unverified)"]');

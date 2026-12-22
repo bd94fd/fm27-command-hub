@@ -121,6 +121,11 @@ test('R391: resolveImportCoverage ignores Demo Mode and StaffDirectory hides Try
   const appMainContent = readSrc('src/components/shell/AppMainContent.tsx');
   assert.match(appMainContent, /resolveImportCoverage\(\{[\s\S]*?isDemoMode/);
   assert.match(appMainContent, /isDemoMode \? undefined : onTrySampleClub/);
+  const autoSyncWorkspace = readSrc('src/components/AutoSyncWorkspace.tsx');
+  assert.match(
+    autoSyncWorkspace,
+    /onTrySampleClub=\{hasLoadedSave \? undefined : onTrySampleClub\}/,
+  );
 });
 
 test('every tab renders the shared panel instead of its own wording', () => {

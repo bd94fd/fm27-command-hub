@@ -44,6 +44,7 @@ import {
 import { buildSquadInfluenceMapData } from '../utils/mentoringMapAndMarket';
 import { MentoringInfluenceMap } from './MentoringInfluenceMap';
 import { MentoringMarketFinder } from './MentoringMarketFinder';
+import { DisclosureButton } from './DisclosureButton';
 import { formatStarRating, MISSING_VALUE } from '../utils/formatting';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
 import { emitFeedback, emitStorageQuotaWarning, feedback } from '../utils/feedbackBus';
@@ -256,6 +257,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
 
   const isMobileViewport = useIsMobileViewport('md');
   const [expandedOnMobile, setExpandedOnMobile] = useState(false);
+  const [explorerExpanded, setExplorerExpanded] = useState(true);
   const [isEditing, setIsEditing] = useState(false);
   const [showUnsavedExitPrompt, setShowUnsavedExitPrompt] = useState(false);
   const [hasSavedCustomPlan, setHasSavedCustomPlan] = useState(false);
@@ -895,22 +897,61 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
         <div className="space-y-4">
           {/* 0. Two-Column Influence vs Personality Map + Sign a Mentor Market Finder (R605) */}
           {players.length > 0 && (
-            <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3 sm:p-4">
-              <div className="xl:col-span-7 min-w-0">
-                <MentoringInfluenceMap data={influenceMapData} />
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed overflow-hidden">
+              <div
+                className={`flex items-center justify-between gap-2 px-3 py-2 ${
+                  explorerExpanded ? 'border-b border-slate-200 dark:border-slate-800' : ''
+                }`}
+              >
+                <span className="type-label font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                  Influence Map &amp; Mentor Market
+                </span>
+                <DisclosureButton
+                  expanded={explorerExpanded}
+                  controlsId="mentoring-explorer-panel"
+                  onClick={() => setExplorerExpanded((prev) => !prev)}
+                  aria-label={
+                    explorerExpanded
+                      ? 'Collapse influence map and mentor market explorer'
+                      : 'Expand influence map and mentor market explorer'
+                  }
+                  className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/70 px-3 py-1 type-meta font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                >
+                  {explorerExpanded ? (
+                    <>
+                      <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Collapse</span>
+                    </>
+                  ) : (
+                    <>
+                      <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Expand</span>
+                    </>
+                  )}
+                </DisclosureButton>
               </div>
-              <div className="xl:col-span-5 min-w-0 xl:border-l xl:border-slate-200 dark:xl:border-slate-800 xl:pl-4 pt-3 xl:pt-0 border-t xl:border-t-0 border-slate-200 dark:border-slate-800">
-                <MentoringMarketFinder
-                  players={players}
-                  recruitmentTargets={recruitmentTargets}
-                  existingGroups={existingGroups}
-                  finances={finances}
-                  saveDate={saveDate}
-                  trackedTargets={trackedTargets}
-                  onToggleTrackTarget={onToggleTrackTarget}
-                  onAskAnalyst={onAskAnalyst}
-                />
-              </div>
+              {explorerExpanded && (
+                <div
+                  id="mentoring-explorer-panel"
+                  className="grid grid-cols-1 xl:grid-cols-12 gap-4 p-3"
+                >
+                  <div className="xl:col-span-7 min-w-0">
+                    <MentoringInfluenceMap data={influenceMapData} />
+                  </div>
+                  <div className="xl:col-span-5 min-w-0 xl:border-l xl:border-slate-200 dark:xl:border-slate-800 xl:pl-4 pt-3 xl:pt-0 border-t xl:border-t-0 border-slate-200 dark:border-slate-800">
+                    <MentoringMarketFinder
+                      players={players}
+                      recruitmentTargets={recruitmentTargets}
+                      existingGroups={existingGroups}
+                      finances={finances}
+                      saveDate={saveDate}
+                      trackedTargets={trackedTargets}
+                      onToggleTrackTarget={onToggleTrackTarget}
+                      onAskAnalyst={onAskAnalyst}
+                    />
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
