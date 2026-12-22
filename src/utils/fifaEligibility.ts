@@ -310,12 +310,16 @@ export function formatJoinDateLabel(isoDate?: string | null): string | null {
 }
 
 export function evaluateTargetEligibility(
-  target: Pick<RecruitmentTarget, 'age' | 'birthDate' | 'nationality' | 'secondNationality'>,
+  target: Pick<
+    RecruitmentTarget,
+    'age' | 'birthDate' | 'nationality' | 'secondNationality' | 'clubCountry'
+  >,
   context: FifaEligibilityContext = {},
 ): TargetEligibilityResult {
   const { managedClubCountry = null, gameDateIso = null } = context;
   const nationalities = getTargetNationalities(target);
   const hasDualNationality = nationalities.length > 1;
+  // Passport-based domestic status (preserved for DOMESTIC/EU_EEA/NON_EU/NO_WORK_PERMIT filters)
   const isDomestic = isDomesticTarget(target, managedClubCountry);
   const euPassport = hasEuEeaPassport(target);
   const isNonEu = nationalities.length > 0 && !euPassport;
@@ -328,22 +332,28 @@ export function evaluateTargetEligibility(
       : null;
   const effectiveAge = exactAge ?? fallbackAge;
 
+  const normOriginClub = normalizeNationName(target.clubCountry);
+  const hasOriginClubCountry = normOriginClub.length > 0;
+  const isDomesticTransfer = hasOriginClubCountry
+    ? isSameNation(target.clubCountry, managedClubCountry)
+    : isDomestic;
+
   const isMinor = effectiveAge !== null && effectiveAge < ADULT_AGE;
-  const isForeignMinor = isMinor && nationalities.length > 0 && !isDomestic;
+  const isForeignMinor =
+    isMinor &&
+    (hasOriginClubCountry ? !isDomesticTransfer : nationalities.length > 0 && !isDomestic);
   const mayMoveAsEuMinor =
     isForeignMinor &&
     effectiveAge !== null &&
     effectiveAge >= EU_MINOR_AGE &&
     euPassport &&
+    isEuEeaNation(target.clubCountry) &&
     isEuEeaNation(managedClubCountry);
-  const hasUkHomeNationPassport = nationalities.some((nat) =>
-    UK_HOME_NATIONS.has(normalizeNationName(nat)),
-  );
   const mayMoveWithinUk =
     isForeignMinor &&
     effectiveAge !== null &&
     effectiveAge >= EU_MINOR_AGE &&
-    hasUkHomeNationPassport &&
+    UK_HOME_NATIONS.has(normOriginClub) &&
     UK_HOME_NATIONS.has(normalizeNationName(managedClubCountry));
   const isBlockedForeignU18 = isForeignMinor && !mayMoveAsEuMinor && !mayMoveWithinUk;
 

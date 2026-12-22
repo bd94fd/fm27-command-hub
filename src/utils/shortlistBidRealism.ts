@@ -16,7 +16,11 @@ import {
   type CurrencySymbol,
 } from './formatting';
 import { evaluateTargetEligibility } from './fifaEligibility';
-import { resolveTargetContractExpiryMonths } from './contractExpiryHelper';
+import {
+  getPreContractWindowMonths,
+  isEnglandDomesticTransfer,
+  resolveTargetContractExpiryMonths,
+} from './contractExpiryHelper';
 import {
   evaluateInGameShortlist,
   type EvaluateShortlistOptions,
@@ -56,12 +60,6 @@ function roundBidAmount(amount: number): number {
   if (amount >= 100_000) return Math.round(amount / 10_000) * 10_000;
   if (amount >= 10_000) return Math.round(amount / 1_000) * 1_000;
   return Math.round(amount / 500) * 500;
-}
-
-function isEnglandCountry(country: string | null | undefined): boolean {
-  if (!country) return false;
-  const norm = country.trim().toLowerCase();
-  return norm === 'england' || norm === 'eng';
 }
 
 function getSquadStatusBidMultiplier(squadStatus: string | null | undefined): {
@@ -105,15 +103,24 @@ export function estimateTargetBid(
   });
   const fifaMinorWarning = eligibility.fifaMinorWarning;
   const effectiveExpiryMonths = resolveTargetContractExpiryMonths(target);
+  const isEnglandDomestic = isEnglandDomesticTransfer(
+    target.clubCountry,
+    options.managedClubCountry,
+  );
+  const preContractWindowMonths = getPreContractWindowMonths(
+    target.clubCountry,
+    options.managedClubCountry,
+  );
+  const isPreContractEligible =
+    effectiveExpiryMonths !== null && effectiveExpiryMonths <= preContractWindowMonths;
 
   const u24TribunalWarning =
     !target.isFreeAgent &&
     typeof target.age === 'number' &&
     target.age > 0 &&
     target.age < 24 &&
-    effectiveExpiryMonths !== null &&
-    effectiveExpiryMonths <= 6 &&
-    isEnglandCountry(target.clubCountry)
+    isPreContractEligible &&
+    isEnglandDomestic
       ? `England U24 Tribunal Warning: ${target.name} is ${target.age} with ${effectiveExpiryMonths}m left at an English club — domestic pre-contract signings require a tribunal development compensation fee.`
       : null;
 
@@ -135,7 +142,7 @@ export function estimateTargetBid(
     };
   }
 
-  if (effectiveExpiryMonths !== null && effectiveExpiryMonths <= 6) {
+  if (isPreContractEligible) {
     return {
       estimatedAskingLow: 0,
       estimatedAskingHigh: 0,
@@ -145,8 +152,10 @@ export function estimateTargetBid(
       openingBidLabel: null,
       walkAwayLabel: null,
       basisNote: u24TribunalWarning
-        ? 'Contract expiring within 6 months — domestic England U24 compensation may apply.'
-        : 'Contract expiring within 6 months — eligible for pre-contract approach without a transfer fee.',
+        ? `Contract expiring within ${preContractWindowMonths === 1 ? '1 month' : '6 months'} — domestic England U24 compensation may apply.`
+        : isEnglandDomestic
+          ? 'Contract expiring within 1 month — eligible for domestic England pre-contract approach without a transfer fee.'
+          : 'Contract expiring within 6 months — eligible for pre-contract approach without a transfer fee.',
       instalmentTip: null,
       sellOnTip: null,
       u24TribunalWarning,
@@ -591,5 +600,7 @@ export function evaluateShortlistWithBidRealism(
     audit: options.audit,
     transferBudgetRemaining: options.transferBudgetRemaining,
     managedClubReputation: options.managedClubReputation,
+    managedClubCountry: options.managedClubCountry,
+    gameDateIso: options.gameDateIso,
   });
 }

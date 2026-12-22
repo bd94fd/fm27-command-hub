@@ -866,6 +866,8 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
         lastMatchTactic,
         clubDnaWeights,
         transferBudgetRemaining: normalizedFinances.transferBudgetRemaining ?? null,
+        managedClubCountry: clubCountry,
+        gameDateIso,
       }),
       {
         audit,

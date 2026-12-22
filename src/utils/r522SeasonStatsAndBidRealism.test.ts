@@ -126,24 +126,39 @@ test('R522: estimateTargetBid computes deterministic asking range, opening bid, 
   assert.equal(advice.budget.feeLabel.toLowerCase().includes('asking price unverified'), false);
 });
 
-test('R522: estimateTargetBid flags England U24 tribunal warning only for age < 24, <= 6m, England club', () => {
+test('R522: estimateTargetBid flags England U24 tribunal warning only for age < 24, <= 1m England domestic, both clubs in England', () => {
   const engU24 = makeTarget({
     uid: 8010,
     name: 'Liam Brooks',
     age: 21,
-    contractExpiryMonths: 4,
+    contractExpiryMonths: 1,
     expires: '30/06/2027',
     clubCountry: 'England',
   });
-  const bidEng = estimateTargetBid(engU24, { currencySymbol: '£' });
+  const bidEng = estimateTargetBid(engU24, { currencySymbol: '£', managedClubCountry: 'England' });
   assert.ok(bidEng.u24TribunalWarning);
   assert.ok(bidEng.u24TribunalWarning.includes('England U24 Tribunal Warning'));
 
+  // Non-English buyer does not trigger England domestic tribunal warning
+  assert.equal(
+    estimateTargetBid(engU24, { currencySymbol: '€', managedClubCountry: 'Spain' })
+      .u24TribunalWarning,
+    null,
+  );
+
   const engOlder = makeTarget({ ...engU24, age: 25 });
-  assert.equal(estimateTargetBid(engOlder, { currencySymbol: '£' }).u24TribunalWarning, null);
+  assert.equal(
+    estimateTargetBid(engOlder, { currencySymbol: '£', managedClubCountry: 'England' })
+      .u24TribunalWarning,
+    null,
+  );
 
   const nonEngU24 = makeTarget({ ...engU24, clubCountry: 'Spain' });
-  assert.equal(estimateTargetBid(nonEngU24, { currencySymbol: '€' }).u24TribunalWarning, null);
+  assert.equal(
+    estimateTargetBid(nonEngU24, { currencySymbol: '€', managedClubCountry: 'England' })
+      .u24TribunalWarning,
+    null,
+  );
 });
 
 test('R522: evaluateSigningWillingness applies 500/1500 thresholds, Unknown fallback, and respects manual dismissal override', () => {

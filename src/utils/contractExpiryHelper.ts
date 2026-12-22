@@ -8,6 +8,30 @@ import { parseFmDate } from './fmDate';
 import { isIncomingLoanPlayer, resolveIncomingLoanMonthsLeft } from './loanSemantics';
 
 export const EXPIRING_CONTRACT_WINDOW_MONTHS = 12;
+export const DEFAULT_PRE_CONTRACT_WINDOW_MONTHS = 6;
+export const ENGLAND_DOMESTIC_PRE_CONTRACT_WINDOW_MONTHS = 1;
+
+export function isEnglandCountry(country?: string | null): boolean {
+  if (typeof country !== 'string') return false;
+  const norm = country.trim().toLowerCase();
+  return norm === 'england' || norm === 'eng';
+}
+
+export function isEnglandDomesticTransfer(
+  targetClubCountry?: string | null,
+  managedClubCountry?: string | null,
+): boolean {
+  return isEnglandCountry(targetClubCountry) && isEnglandCountry(managedClubCountry);
+}
+
+export function getPreContractWindowMonths(
+  targetClubCountry?: string | null,
+  managedClubCountry?: string | null,
+): number {
+  return isEnglandDomesticTransfer(targetClubCountry, managedClubCountry)
+    ? ENGLAND_DOMESTIC_PRE_CONTRACT_WINDOW_MONTHS
+    : DEFAULT_PRE_CONTRACT_WINDOW_MONTHS;
+}
 
 /**
  * Parses FM27 contract or save dates (`DD/MM/YYYY`, `DD-MM-YYYY`, `YYYY-MM-DD`,

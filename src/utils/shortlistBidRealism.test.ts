@@ -241,7 +241,7 @@ test('R587: estimateTargetBid handles free agents, pre-contracts, England U24 tr
       expires: '30/06/2027',
       clubCountry: 'ENG',
     }),
-    { currencySymbol: '£' },
+    { currencySymbol: '£', managedClubCountry: 'England' },
   );
   assert.equal(engPreContract.askingRangeLabel, '£0 Pre-Contract (1m left)');
   assert.ok(engPreContract.u24TribunalWarning?.includes('England U24 Tribunal Warning'));
@@ -471,7 +471,7 @@ test('R587: attachBidRealismToShortlistAudit formats loan_option, pre_contract U
     uid: 9202,
     name: 'Young English PreContract',
     age: 21,
-    contractExpiryMonths: 4,
+    contractExpiryMonths: 1,
     expires: '30/06/2027',
     clubCountry: 'England',
     transferValue: 4_000_000,
@@ -528,6 +528,7 @@ test('R587: attachBidRealismToShortlistAudit formats loan_option, pre_contract U
     audit: debtAudit,
     transferBudgetRemaining: null,
     managedClubReputation: 7200,
+    managedClubCountry: 'England',
   });
 
   const enrichedLoan = enriched.items.find((i) => i.target.uid === 9201);
@@ -686,4 +687,123 @@ test('R671: attachBidRealismToShortlistAudit caches summaries and per-item enric
     gameDateIso: '2027-01-15',
   });
   assert.notEqual(diffDate, enriched1);
+});
+
+test('R706: estimateTargetBid and evaluateShortlistWithBidRealism enforce England domestic tribunal and 1-month pre-contract rules', () => {
+  // Scenario 6: Spanish club evaluating 21yo at English club with 4m left -> pre-contract, u24TribunalWarning: null
+  const u24EngTarget4m = makeTarget({
+    uid: 9901,
+    name: 'Liam Brooks',
+    age: 21,
+    contractExpiryMonths: 4,
+    expires: '30/06/2027',
+    clubCountry: 'England',
+    transferValue: 2_000_000,
+  });
+  const spanishBuyerBid = estimateTargetBid(u24EngTarget4m, {
+    currencySymbol: '€',
+    managedClubCountry: 'Spain',
+  });
+  assert.equal(spanishBuyerBid.askingRangeLabel, '€0 Pre-Contract (4m left)');
+  assert.equal(spanishBuyerBid.u24TribunalWarning, null);
+
+  // Missing managedClubCountry fallback: no England tribunal warning when buyer country is unknown
+  const unknownBuyerBid = estimateTargetBid(u24EngTarget4m, { currencySymbol: '£' });
+  assert.equal(unknownBuyerBid.u24TribunalWarning, null);
+
+  // Scenario 7: English club evaluating 25yo at English club with 5m left -> NOT a free pre-contract
+  const eng25Target5m = makeTarget({
+    uid: 9902,
+    name: 'Jack Turner',
+    age: 25,
+    contractExpiryMonths: 5,
+    expires: '30/06/2027',
+    clubCountry: 'England',
+    transferValue: 3_000_000,
+  });
+  const engDomestic5m = estimateTargetBid(eng25Target5m, {
+    currencySymbol: '£',
+    managedClubCountry: 'England',
+  });
+  assert.notEqual(engDomestic5m.estimatedAskingLow, 0);
+  assert.equal(engDomestic5m.askingRangeLabel?.includes('Pre-Contract'), false);
+  assert.equal(engDomestic5m.u24TribunalWarning, null);
+
+  // Scenario 8: English club evaluating 25yo at English club with 1m left -> free pre-contract
+  const eng25Target1m = makeTarget({
+    ...eng25Target5m,
+    uid: 9903,
+    contractExpiryMonths: 1,
+  });
+  const engDomestic1m = estimateTargetBid(eng25Target1m, {
+    currencySymbol: '£',
+    managedClubCountry: 'England',
+  });
+  assert.equal(engDomestic1m.estimatedAskingLow, 0);
+  assert.equal(engDomestic1m.askingRangeLabel, '£0 Pre-Contract (1m left)');
+  assert.match(engDomestic1m.basisNote, /within 1 month/i);
+  assert.equal(engDomestic1m.u24TribunalWarning, null);
+
+  // English club evaluating U24 at English club with 1m left -> free pre-contract + England U24 tribunal warning
+  const engU24Target1m = makeTarget({
+    ...u24EngTarget4m,
+    uid: 9904,
+    contractExpiryMonths: 1,
+  });
+  const engU24Domestic1m = estimateTargetBid(engU24Target1m, {
+    currencySymbol: '£',
+    managedClubCountry: 'England',
+  });
+  assert.equal(engU24Domestic1m.askingRangeLabel, '£0 Pre-Contract (1m left)');
+  assert.ok(engU24Domestic1m.u24TribunalWarning?.includes('England U24 Tribunal Warning'));
+
+  // Non-English domestic 5m deal keeps 6-month pre-contract window
+  const spainDomestic5m = estimateTargetBid(
+    makeTarget({
+      uid: 9905,
+      age: 25,
+      contractExpiryMonths: 5,
+      clubCountry: 'Spain',
+      transferValue: 3_000_000,
+    }),
+    { currencySymbol: '€', managedClubCountry: 'Spain' },
+  );
+  assert.equal(spainDomestic5m.estimatedAskingLow, 0);
+  assert.equal(spainDomestic5m.askingRangeLabel, '€0 Pre-Contract (5m left)');
+
+  // Scenario 9: evaluateShortlistWithBidRealism forwards managedClubCountry and gameDateIso
+  const squad = makeComponentSquad();
+  const audit = buildSquadTransferAudit(squad, '2026-08-15', {
+    balanceNum: 10_000_000,
+    wageBudgetWeekly: 500_000,
+    wagePayrollWeekly: 300_000,
+    transferBudgetRemaining: 5_000_000,
+  });
+  const foreignU18EngClub = makeTarget({
+    uid: 9906,
+    name: 'Hugo Silva',
+    age: 16,
+    birthDate: '2010-01-10',
+    nationality: 'England',
+    clubCountry: 'France',
+    contractExpiryMonths: 24,
+  });
+  const viaWrapper = evaluateShortlistWithBidRealism({
+    shortlistTargets: [eng25Target5m, eng25Target1m, foreignU18EngClub],
+    squadPlayers: squad,
+    audit,
+    transferBudgetRemaining: 5_000_000,
+    managedClubReputation: 7000,
+    managedClubCountry: 'England',
+    gameDateIso: '2026-08-15',
+  });
+  const item5m = viaWrapper.items.find((i) => i.target.uid === 9902);
+  const item1m = viaWrapper.items.find((i) => i.target.uid === 9903);
+  const itemU18 = viaWrapper.items.find((i) => i.target.uid === 9906);
+  assert.ok(item5m && item1m && itemU18);
+  assert.notEqual(item5m.budget.dealRoute, 'pre_contract');
+  assert.notEqual(item5m.bidEstimate?.estimatedAskingLow, 0);
+  assert.equal(item1m.budget.dealRoute, 'pre_contract');
+  assert.equal(item1m.bidEstimate?.estimatedAskingLow, 0);
+  assert.match(itemU18.bidEstimate?.fifaMinorWarning ?? '', /FIFA Art\. 19.*10 Jan 2028/);
 });

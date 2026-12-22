@@ -95,6 +95,9 @@ export function useOverlayShortlistAudit({
         lastMatchTactic: liveLastMatchTactic ?? hydratedFmSave?.lastMatchTactic ?? null,
         clubDnaWeights: clubDnaWeights ?? dnaMod.loadPersistedClubDnaWeights(storage),
         transferBudgetRemaining: finances?.transferBudgetRemaining ?? null,
+        managedClubCountry:
+          hydratedFmSave?.clubCountry ?? hydratedFmSave?.decodedPayload?.meta?.clubCountry ?? null,
+        gameDateIso: hydratedFmSave?.decodedPayload?.meta?.gameDateIso ?? null,
       });
       setAuditSummary(summary);
     });

@@ -176,7 +176,7 @@ describe('Roadmap R522: ShortlistView & ScoutTargetDetailModal UI', () => {
       uid: 9205,
       name: 'Liam Brooks',
       age: 21,
-      contractExpiryMonths: 4,
+      contractExpiryMonths: 1,
       expires: '30/06/2027',
       clubCountry: 'England',
     });
@@ -187,6 +187,7 @@ describe('Roadmap R522: ShortlistView & ScoutTargetDetailModal UI', () => {
       audit,
       transferBudgetRemaining: 45_000_000,
       managedClubReputation: 7500,
+      managedClubCountry: 'England',
     }).items;
 
     const { rerender } = render(

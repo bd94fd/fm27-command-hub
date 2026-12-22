@@ -20,6 +20,62 @@ export interface SaveCompatibilityMatrixRow {
   note: string;
 }
 
+export interface SaveCompatibilityBuildGate {
+  readonly id: string;
+  readonly field: string;
+  readonly label: string;
+  readonly verifiedBuilds: readonly string[];
+  readonly disabledBuilds: readonly string[];
+  readonly note: string;
+}
+
+/**
+ * Active upstream fmsave 0.22.0 FM27 build gates not unlocked by runtime patching.
+ * Both fmsave 0.21.0 and 0.22.0 ship five FM27 layouts (27.0.0 through 27.2.1) with zero 27.3 layouts.
+ */
+export const FM27_FMSAVE_BUILD_GATES: readonly SaveCompatibilityBuildGate[] = [
+  {
+    id: 'individualTrainingIntensity',
+    field: 'players[].individualTrainingIntensity',
+    label: 'Player individualTrainingIntensity',
+    verifiedBuilds: ['27.1.1', '27.2.0'],
+    disabledBuilds: ['27.2.1'],
+    note: 'Decodes on verified 27.1.1 and 27.2.0 builds only; disabled on 27.2.1 in fmsave 0.22.0.',
+  },
+  {
+    id: 'facilityGrades',
+    field: 'facilities.training / facilities.youth',
+    label: 'Plain-integer 1..20 facility grades',
+    verifiedBuilds: ['27.1.1', '27.2.0'],
+    disabledBuilds: ['27.2.1'],
+    note: 'Decodes on verified 27.1.1 and 27.2.0 builds only; disabled on 27.2.1 in fmsave 0.22.0.',
+  },
+  {
+    id: 'loanWageShares',
+    field: 'activeTransferOffers[].playingWagePercent / unusedWagePercent',
+    label: 'Loan offer wage share percentages (playingWagePercent / unusedWagePercent)',
+    verifiedBuilds: ['27.1.1', '27.2.0'],
+    disabledBuilds: ['27.2.1'],
+    note: 'Decodes on verified 27.1.1 and 27.2.0 builds (schema 36 only); disabled on 27.2.1 in fmsave 0.22.0.',
+  },
+  {
+    id: 'promisePositionRoleLabels',
+    field: 'governance.clubPromises[].position / role',
+    label: 'Promise preferred-position and role labels',
+    verifiedBuilds: ['27.1.1'],
+    disabledBuilds: ['27.2.0', '27.2.1'],
+    note: 'Decodes on verified 27.1.1 only; returns empty on 27.2.0 and 27.2.1 in fmsave 0.22.0.',
+  },
+  {
+    id: 'boardRejectionNews',
+    field: 'governance.boardRequests[].rejectionReason',
+    label: 'Board rejection news',
+    verifiedBuilds: ['27.1.1'],
+    disabledBuilds: ['27.2.0', '27.2.1'],
+    note: 'Decodes on verified 27.1.1 only; returns empty on 27.2.0 and 27.2.1 in fmsave 0.22.0.',
+  },
+];
+
 /**
  * Known FM27 patches and the save-format fields they changed. 27.2.1 is the latest
  * verified baseline (fmsave 0.22.0), with 27.2.0 and 27.2.1 verified on the native
@@ -41,8 +97,11 @@ export const FM27_SAVE_COMPATIBILITY_MATRIX: SaveCompatibilityMatrixRow[] = [
       'Club captaincy (captain / vice-captain)',
       'Club boardObjectives (competition_objectives)',
       'Plain-integer 1..20 facility grades (verified 27.1.1 and 27.2.0 builds only; disabled on 27.2.1 in fmsave 0.22.0)',
+      'Loan offer wage share percentages playingWagePercent / unusedWagePercent (verified 27.1.1 and 27.2.0 builds, schema 36 only; disabled on 27.2.1 in fmsave 0.22.0)',
+      'Promise preferred-position and role labels (verified 27.1.1 only; empty on 27.2.0 and 27.2.1 in fmsave 0.22.0)',
+      'Board rejection news (verified 27.1.1 only; empty on 27.2.0 and 27.2.1 in fmsave 0.22.0)',
     ],
-    note: 'Verified on fmsave 0.22.0. Individual training intensity and plain-integer 1..20 facility grades decode on verified 27.1.1 and 27.2.0 builds only (disabled on 27.2.1).',
+    note: 'Verified on fmsave 0.22.0. Individual training intensity, plain-integer 1..20 facility grades, and loan offer wage share percentages (schema 36 only) decode on verified 27.1.1 and 27.2.0 builds (disabled on 27.2.1); promise preferred-position/role labels and board rejection news decode on 27.1.1 only (empty on 27.2.0 and 27.2.1).',
   },
   {
     id: '27.1',
@@ -86,8 +145,10 @@ export const FM27_SAVE_COMPATIBILITY_MATRIX: SaveCompatibilityMatrixRow[] = [
       'Club captaincy 27.2 schema (24, 27)',
       'Governance build-gate unlocks (27.2)',
       'Counted contract terms for agent_contract_discussions and pending_contract_renewals (27.2)',
+      'Loan offer wage share percentages playingWagePercent / unusedWagePercent (27.2.0 schema 36 only; disabled on 27.2.1 in fmsave 0.22.0)',
+      'Promise preferred-position/role labels and board rejection news remain 27.1.1-only (empty on 27.2.0 and 27.2.1 in fmsave 0.22.0)',
     ],
-    note: 'Verified on fmsave 0.22.0 using the native 27.2 layout. Individual training intensity and plain-integer 1..20 facility grades decode on 27.2.0 but are disabled on 27.2.1. Later 27.2.2+ builds inherit 27.2 and are treated as untested.',
+    note: 'Verified on fmsave 0.22.0 using the native 27.2 layout. Individual training intensity, plain-integer 1..20 facility grades, and loan offer wage share percentages (schema 36 only) decode on 27.2.0 but are disabled on 27.2.1; promise preferred-position/role labels and board rejection news decode on 27.1.1 only (empty on 27.2.0 and 27.2.1). Later 27.2.2+ builds inherit 27.2 and are treated as untested.',
   },
 ];
 

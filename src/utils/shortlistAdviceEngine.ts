@@ -25,7 +25,10 @@ import type {
 import { isAgeAtMost, readValidAge } from './ageValidity';
 import { readValidAttribute } from './attributeValidity';
 import { ClubDnaPillarWeights, evaluatePlayerClubDna } from './clubDnaEngine';
-import { resolveTargetContractExpiryMonths } from './contractExpiryHelper';
+import {
+  getPreContractWindowMonths,
+  resolveTargetContractExpiryMonths,
+} from './contractExpiryHelper';
 import { evaluateDualPhaseRoles } from './dualPhaseRoleEngine';
 import { readValidMarketValue, readValidTransferValue } from './valuationGuards';
 import {
@@ -143,6 +146,8 @@ export interface EvaluateShortlistOptions {
   clubDnaWeights?: ClubDnaPillarWeights;
   transferBudgetRemaining?: number | null;
   managedClubReputation?: number | null;
+  managedClubCountry?: string | null;
+  gameDateIso?: string | null;
 }
 
 export function mapExactSlotToBucketCode(slot: ExactPositionSlot): PositionBucketCode {
@@ -386,6 +391,7 @@ function evaluateBudgetGate(
   incumbent: PlayerRecord | null,
   audit: SquadTransferAuditSummary,
   transferBudgetRemaining: number | null | undefined,
+  managedClubCountry?: string | null,
 ): ShortlistBudgetEvaluation {
   const { clubProfile, leagueLevelCalibration, loanAdvice, tierBenchmarks } = audit;
   const currencySymbol =
@@ -414,9 +420,16 @@ function evaluateBudgetGate(
   const rawTransferVal = readValidTransferValue(target, { requirePositive: true });
 
   const effectiveExpiryMonths = resolveTargetContractExpiryMonths(target) ?? 0;
+  const preContractWindowMonths = getPreContractWindowMonths(
+    target.clubCountry,
+    managedClubCountry,
+  );
 
   let estimatedFee: number | null;
-  if (target.isFreeAgent || (effectiveExpiryMonths > 0 && effectiveExpiryMonths <= 6)) {
+  if (
+    target.isFreeAgent ||
+    (effectiveExpiryMonths > 0 && effectiveExpiryMonths <= preContractWindowMonths)
+  ) {
     estimatedFee = 0;
   } else if (minReleaseClause && (!rawTransferVal || minReleaseClause < rawTransferVal)) {
     estimatedFee = minReleaseClause;
@@ -461,7 +474,7 @@ function evaluateBudgetGate(
       ),
     );
     feeLabel = `${zeroFeeLabel} Free Transfer`;
-  } else if (effectiveExpiryMonths > 0 && effectiveExpiryMonths <= 6) {
+  } else if (effectiveExpiryMonths > 0 && effectiveExpiryMonths <= preContractWindowMonths) {
     dealRoute = 'pre_contract';
     expectedWagePw = knownDemandedWage > 0 ? knownDemandedWage : currentClubWage;
     feeLabel = `${zeroFeeLabel} Pre-Contract (${effectiveExpiryMonths}m left)`;
@@ -664,6 +677,8 @@ interface ShortlistContextCacheEntry {
   readonly lastMatchTactic: LastMatchTacticBlueprint | null;
   readonly clubDnaWeightsKey: string;
   readonly transferBudgetRemaining: number | null;
+  readonly managedClubCountry: string | null;
+  readonly gameDateIso: string | null;
   readonly squadPlayers: readonly PlayerRecord[];
   readonly bucketPlayersIndex: ReturnType<typeof buildBucketPlayersIndex>;
   readonly currencySymbol: ReturnType<typeof resolveCurrencySymbol>;
@@ -692,6 +707,8 @@ function getOrCreateShortlistContextCache(
   lastMatchTactic: LastMatchTacticBlueprint | null,
   clubDnaWeights: ClubDnaPillarWeights | undefined,
   transferBudgetRemaining: number | null,
+  managedClubCountry: string | null,
+  gameDateIso: string | null,
   squadPlayers: readonly PlayerRecord[],
 ): ShortlistContextCacheEntry {
   const clubDnaWeightsKey = serializeClubDnaWeightsKey(clubDnaWeights);
@@ -704,6 +721,8 @@ function getOrCreateShortlistContextCache(
         entry.lastMatchTactic === lastMatchTactic &&
         entry.clubDnaWeightsKey === clubDnaWeightsKey &&
         Object.is(entry.transferBudgetRemaining, transferBudgetRemaining) &&
+        entry.managedClubCountry === managedClubCountry &&
+        entry.gameDateIso === gameDateIso &&
         entry.squadPlayers === squadPlayers
       ) {
         return entry;
@@ -719,6 +738,8 @@ function getOrCreateShortlistContextCache(
     lastMatchTactic,
     clubDnaWeightsKey,
     transferBudgetRemaining,
+    managedClubCountry,
+    gameDateIso,
     squadPlayers,
     bucketPlayersIndex: buildBucketPlayersIndex(audit),
     currencySymbol: resolveCurrencySymbol(
@@ -750,6 +771,8 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
     lastMatchTactic = null,
     clubDnaWeights,
     transferBudgetRemaining = null,
+    managedClubCountry = null,
+    gameDateIso = null,
   } = options;
 
   const emptyByBucket: Record<PositionBucketCode, ShortlistTargetAdvice[]> = {
@@ -786,6 +809,8 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
     lastMatchTactic,
     clubDnaWeights,
     transferBudgetRemaining,
+    managedClubCountry,
+    gameDateIso,
     squadPlayers,
   );
   const { bucketPlayersIndex, currencySymbol, squadBaseCache, squadScoreCache, targetAdviceCache } =
@@ -952,7 +977,13 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
       ? buildTargetVsStarterComparison(target, targetIncumbent, comparisonPrecomputed)
       : null;
 
-    let budget = evaluateBudgetGate(target, targetIncumbent, audit, transferBudgetRemaining);
+    let budget = evaluateBudgetGate(
+      target,
+      targetIncumbent,
+      audit,
+      transferBudgetRemaining,
+      managedClubCountry,
+    );
 
     // Determine whether target meets division/squad baseline quality
     const meetsStarterBaseline =
@@ -980,7 +1011,13 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
 
     const starterBudget =
       bestStarterToUpgrade && targetIncumbent?.id !== bestStarterToUpgrade.player.id
-        ? evaluateBudgetGate(target, bestStarterToUpgrade.player, audit, transferBudgetRemaining)
+        ? evaluateBudgetGate(
+            target,
+            bestStarterToUpgrade.player,
+            audit,
+            transferBudgetRemaining,
+            managedClubCountry,
+          )
         : budget;
 
     const cheaperThanStarterSameLevel =
@@ -1045,7 +1082,13 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
       footballDelta = bestExitOrBackup.delta;
       if (switchedIncumbent) {
         comparison = buildTargetVsStarterComparison(target, targetIncumbent, comparisonPrecomputed);
-        budget = evaluateBudgetGate(target, targetIncumbent, audit, transferBudgetRemaining);
+        budget = evaluateBudgetGate(
+          target,
+          targetIncumbent,
+          audit,
+          transferBudgetRemaining,
+          managedClubCountry,
+        );
       }
       tier = 'cheaper_squad_upgrade';
       tierLabel = 'Cheaper Squad Upgrade';

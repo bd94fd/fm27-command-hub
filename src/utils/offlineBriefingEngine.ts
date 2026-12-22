@@ -1224,6 +1224,8 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
         lastMatchTactic: getLastTactic(),
         clubDnaWeights,
         transferBudgetRemaining: decoded?.finances?.transferBudgetRemaining ?? null,
+        managedClubCountry: hydrated?.clubCountry ?? decoded?.meta?.clubCountry ?? null,
+        gameDateIso: decoded?.meta?.gameDateIso ?? null,
       });
       const isExcludedTarget = (item: (typeof items)[number]): boolean => {
         const reason = getShortlistUnavailableReason(

@@ -7,6 +7,7 @@ import { SaveCompatibilityPanel } from '../components/SaveCompatibilityPanel';
 import {
   compareFm27Builds,
   deriveVerifiedBaselinesFromMatrix,
+  FM27_FMSAVE_BUILD_GATES,
   FM27_SAVE_COMPATIBILITY_MATRIX,
   formatSaveCompatibilityForAnalyst,
   isBuildAtOrAfter,
@@ -18,6 +19,7 @@ import {
   VERIFIED_FM27_PATCH_BASELINE_LABEL,
   VERIFIED_FMSAVE_BASELINE,
 } from './fm27SaveCompatibility';
+import { FM27_KNOWLEDGE_BASE } from '../data/fm27KnowledgeBase';
 import { buildLiveTacticalAnalystContext } from './tacticalAnalystContext';
 import type { PatchCompatibilitySummary } from '../types/fmSave';
 
@@ -700,4 +702,104 @@ test('R682 / R700: save-compatibility-matrix.md documents fmsave 0.22.0 build ga
   assert.match(doc, /TeamType/);
   assert.match(doc, /UnknownBuildWarning/);
   assert.match(doc, /disabled on `27\.2\.1`/);
+});
+
+test('R706: all five FM27 save compatibility surfaces document every declared fmsave build gate and contain zero unverified 27.3 layout claims', () => {
+  assert.equal(FM27_FMSAVE_BUILD_GATES.length, 5);
+  assert.deepEqual(
+    FM27_FMSAVE_BUILD_GATES.map((g) => g.id),
+    [
+      'individualTrainingIntensity',
+      'facilityGrades',
+      'loanWageShares',
+      'promisePositionRoleLabels',
+      'boardRejectionNews',
+    ],
+  );
+
+  const row2711 = FM27_SAVE_COMPATIBILITY_MATRIX.find((r) => r.id === '27.1.1');
+  const row272 = FM27_SAVE_COMPATIBILITY_MATRIX.find((r) => r.id === '27.2');
+  assert.ok(row2711 && row272, 'Expected 27.1.1 and 27.2 matrix rows');
+
+  const matrixText2711 = [...row2711.fieldsChanged, row2711.note].join('\n');
+  const matrixText272 = [...row272.fieldsChanged, row272.note].join('\n');
+  const matrixAllText = FM27_SAVE_COMPATIBILITY_MATRIX.flatMap((r) => [
+    r.id,
+    r.label,
+    ...r.buildPrefixes,
+    ...r.fieldsChanged,
+    r.note,
+  ]).join('\n');
+
+  const compatDoc = readFileSync(
+    new URL('../../docs/save-compatibility-matrix.md', import.meta.url),
+    'utf8',
+  );
+  const decoderCoverageSrc = readFileSync(
+    new URL('./decoderFieldCoverage.ts', import.meta.url),
+    'utf8',
+  );
+  const parityMapDoc = readFileSync(
+    new URL('../../docs/data-parity-contract-map.md', import.meta.url),
+    'utf8',
+  );
+  const kbEntry = FM27_KNOWLEDGE_BASE.find((e) => e.id === 'patch-27-1-1-save-and-training');
+  assert.ok(kbEntry, 'Expected patch-27-1-1-save-and-training KB entry');
+  const kbEntryText = [kbEntry.title, kbEntry.summary, ...kbEntry.keyFacts].join('\n');
+
+  const gatePatterns: Record<string, RegExp> = {
+    individualTrainingIntensity: /individualTrainingIntensity|individual training intensity/i,
+    facilityGrades: /1\.\.20|1–20|facility grades|facilities\.training/i,
+    loanWageShares: /playingWagePercent|unusedWagePercent|loan (?:offer )?wage share/i,
+    promisePositionRoleLabels: /preferred-position(?:\s+and\s+|\/)role/i,
+    boardRejectionNews: /board rejection news/i,
+  };
+
+  const surfaces: Array<{ name: string; text: string }> = [
+    { name: 'FM27_SAVE_COMPATIBILITY_MATRIX[27.1.1]', text: matrixText2711 },
+    { name: 'FM27_SAVE_COMPATIBILITY_MATRIX[27.2]', text: matrixText272 },
+    { name: 'docs/save-compatibility-matrix.md', text: compatDoc },
+    { name: 'src/utils/decoderFieldCoverage.ts', text: decoderCoverageSrc },
+    { name: 'docs/data-parity-contract-map.md', text: parityMapDoc },
+    { name: 'src/data/fm27KnowledgeBase.ts (patch-27-1-1-save-and-training)', text: kbEntryText },
+  ];
+
+  for (const gate of FM27_FMSAVE_BUILD_GATES) {
+    const pattern = gatePatterns[gate.id];
+    assert.ok(pattern, `Missing contract regex for declared build gate "${gate.id}"`);
+    assert.ok(gate.verifiedBuilds.length > 0, `Gate "${gate.id}" must declare verifiedBuilds`);
+    assert.ok(gate.disabledBuilds.length > 0, `Gate "${gate.id}" must declare disabledBuilds`);
+
+    for (const surface of surfaces) {
+      assert.match(
+        surface.text,
+        pattern,
+        `${surface.name} must document build gate "${gate.id}" (${gate.field})`,
+      );
+      for (const disabledBuild of gate.disabledBuilds) {
+        assert.ok(
+          surface.text.includes(disabledBuild),
+          `${surface.name} must reference disabled build "${disabledBuild}" for gate "${gate.id}"`,
+        );
+      }
+    }
+  }
+
+  // Verify zero unverified 27.3 layout/build-check claims across all five surfaces
+  const unverified273Pattern = /\b27\.3(?:\.\d+)?\b/;
+  const surfacesFor273Check: Array<{ name: string; text: string }> = [
+    { name: 'FM27_SAVE_COMPATIBILITY_MATRIX', text: matrixAllText },
+    { name: 'docs/save-compatibility-matrix.md', text: compatDoc },
+    { name: 'src/utils/decoderFieldCoverage.ts', text: decoderCoverageSrc },
+    { name: 'docs/data-parity-contract-map.md', text: parityMapDoc },
+    { name: 'src/data/fm27KnowledgeBase.ts (patch-27-1-1-save-and-training)', text: kbEntryText },
+  ];
+  for (const surface of surfacesFor273Check) {
+    assert.doesNotMatch(
+      surface.text,
+      unverified273Pattern,
+      `${surface.name} must not contain unverified 27.3 layout claims`,
+    );
+  }
+  assert.match(compatDoc, /27\.0\.0.*27\.2\.1/);
 });

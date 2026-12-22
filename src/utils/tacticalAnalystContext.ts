@@ -1735,6 +1735,8 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
         : effectiveShortlistTargets;
     const clubDnaWeights =
       effectiveShortlistTargets.length > 0 ? loadPersistedClubDnaWeights(state.storage) : undefined;
+    const managedClubCountry = hydratedFmSave?.clubCountry ?? decoded?.meta?.clubCountry ?? null;
+    const gameDateIso = decoded?.meta?.gameDateIso ?? null;
     const shortlistAudit = evaluateInGameShortlist({
       shortlistTargets: quotedShortlistTargets,
       squadPlayers: players,
@@ -1743,6 +1745,8 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
       lastMatchTactic: lastTactic ?? null,
       clubDnaWeights,
       transferBudgetRemaining: decoded?.finances?.transferBudgetRemaining ?? null,
+      managedClubCountry,
+      gameDateIso,
     });
     const shortlistBlock = buildShortlistAnalystBlock({
       shortlistAudit,
@@ -1751,8 +1755,8 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
       recentHistory: state.recentHistory,
       currencySymbol,
       agentQuotes: storedAgentQuotes,
-      managedClubCountry: hydratedFmSave?.clubCountry ?? decoded?.meta?.clubCountry ?? null,
-      gameDateIso: decoded?.meta?.gameDateIso ?? null,
+      managedClubCountry,
+      gameDateIso,
     });
     const offersSuffix = activeOffersLine ? `\nActive Transfer Bids: ${activeOffersLine}` : '';
     blocks.push({
