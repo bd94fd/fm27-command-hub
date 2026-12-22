@@ -724,19 +724,16 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
     ? getOptionId(filteredItems[activeIndex].id)
     : undefined;
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      onClose();
-      return;
-    }
-    const nextIndex = getNextListboxIndex(activeIndex, filteredItems.length, e.key);
+  const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    const nextIndex = getNextListboxIndex(activeIndex, filteredItems.length, e.key, {
+      includeHomeEnd: false,
+    });
     if (nextIndex !== null) {
       e.preventDefault();
       setActiveIndex(nextIndex);
       return;
     }
-    if (e.key === 'Enter' && filteredItems[activeIndex]) {
+    if (e.key === 'Enter' && !e.nativeEvent?.isComposing && filteredItems[activeIndex]) {
       e.preventDefault();
       filteredItems[activeIndex].onSelect();
     }
@@ -768,7 +765,6 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
       ariaLabel="Quick-Jump Command Palette"
       maxWidthClass="sm:max-w-2xl"
       alignTopDesktop
-      onKeyDown={handleKeyDown}
       bodyClassName="p-2"
       customHeader={
         <div className="flex items-center gap-2.5 px-4 py-2.5">
@@ -786,6 +782,7 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
             aria-activedescendant={activeOptionId}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={handleInputKeyDown}
             placeholder="Search player, staff, tab, or status (trial, expiring, free…)"
             className="w-full min-h-[44px] desktop-shell:min-h-[38px] bg-transparent text-base sm:text-sm text-white placeholder:text-slate-400 focus:outline-none"
           />
@@ -846,6 +843,7 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
                 id={getOptionId(item.id)}
                 type="button"
                 role="option"
+                tabIndex={-1}
                 aria-selected={isSelected}
                 onMouseEnter={() => setActiveIndex(idx)}
                 onClick={item.onSelect}

@@ -138,16 +138,23 @@ describe('R327: Popover menu and listbox accessibility', () => {
     }
   });
 
-  test('CommandPaletteModal removes role="listbox" and clears aria-controls on empty search, renders sibling role="status", and supports Home/End', () => {
+  test('CommandPaletteModal scopes combobox keys to input, preserves Home/End caret navigation, sets tabIndex=-1 on options, and handles empty search', () => {
+    let selectTabCalls = 0;
+    let closeCount = 0;
+
     render(
       <CommandPaletteModal
         isOpen={true}
-        onClose={() => {}}
+        onClose={() => {
+          closeCount += 1;
+        }}
         players={[]}
         staff={[]}
         scoutTargets={[]}
         activeShape="4-3-3 DM Wide"
-        onSelectTab={() => {}}
+        onSelectTab={() => {
+          selectTabCalls += 1;
+        }}
         onSelectPlayer={() => {}}
         onSelectStaff={() => {}}
         onChangeShape={() => {}}
@@ -165,20 +172,56 @@ describe('R327: Popover menu and listbox accessibility', () => {
     const initialOptions = screen.getAllByRole('option');
     assert.ok(initialOptions.length > 2);
 
-    // End jumps to last option, Home jumps back to first option
-    fireEvent.keyDown(combobox, { key: 'End' });
+    // Every option button must stay out of sequential Tab order under aria-activedescendant
+    for (const option of initialOptions) {
+      assert.equal(option.tabIndex, -1);
+    }
+
+    // ArrowDown and ArrowUp move aria-activedescendant and wrap cleanly
+    assert.equal(combobox.getAttribute('aria-activedescendant'), initialOptions[0].id);
+    fireEvent.keyDown(combobox, { key: 'ArrowDown' });
+    assert.equal(combobox.getAttribute('aria-activedescendant'), initialOptions[1].id);
+    fireEvent.keyDown(combobox, { key: 'ArrowUp' });
+    assert.equal(combobox.getAttribute('aria-activedescendant'), initialOptions[0].id);
+    fireEvent.keyDown(combobox, { key: 'ArrowUp' });
     assert.equal(
       combobox.getAttribute('aria-activedescendant'),
       initialOptions[initialOptions.length - 1].id,
     );
+
+    // Home and End must NOT hijack option selection so text caret navigation works in the input
+    const activeBeforeHomeEnd = combobox.getAttribute('aria-activedescendant');
     fireEvent.keyDown(combobox, { key: 'Home' });
-    assert.equal(combobox.getAttribute('aria-activedescendant'), initialOptions[0].id);
+    assert.equal(combobox.getAttribute('aria-activedescendant'), activeBeforeHomeEnd);
+    fireEvent.keyDown(combobox, { key: 'End' });
+    assert.equal(combobox.getAttribute('aria-activedescendant'), activeBeforeHomeEnd);
+
+    // Pressing Enter on the Close button must not bubble into combobox option selection
+    const closeBtn = screen.getByRole('button', { name: 'Close Command Palette' });
+    fireEvent.keyDown(closeBtn, { key: 'Enter' });
+    assert.equal(selectTabCalls, 0);
+    fireEvent.click(closeBtn);
+    assert.equal(closeCount, 1);
+
+    // IME composition Enter must not trigger option selection
+    fireEvent.keyDown(combobox, { key: 'ArrowDown' }); // wraps back to index 0
+    const composingEvent = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      bubbles: true,
+      cancelable: true,
+    });
+    Object.defineProperty(composingEvent, 'isComposing', { value: true });
+    combobox.dispatchEvent(composingEvent);
+    assert.equal(selectTabCalls, 0);
 
     // Unmatched query removes role="listbox", clears aria-controls, sets aria-expanded="false", and renders role="status"
     fireEvent.change(combobox, { target: { value: 'xyznomatch999' } });
     assert.equal(screen.queryByRole('listbox'), null);
     assert.equal(combobox.getAttribute('aria-expanded'), 'false');
     assert.equal(combobox.getAttribute('aria-controls'), null);
+    assert.equal(combobox.getAttribute('aria-activedescendant'), null);
+    fireEvent.keyDown(combobox, { key: 'Enter' });
+    assert.equal(selectTabCalls, 0);
     const status = screen.getByRole('status');
     assert.match(status.textContent ?? '', /No matching players, staff, formations, or tabs/);
   });

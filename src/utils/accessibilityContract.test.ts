@@ -227,7 +227,12 @@ test('WCAG 2.2: CommandPaletteModal exposes combobox/listbox/option semantics an
   assert.match(palette, /id="command-palette-listbox"/);
   assert.match(palette, /role="listbox"/);
   assert.match(palette, /role="option"/);
+  assert.match(palette, /role="option"[\s\S]{0,60}tabIndex=\{-1\}/);
   assert.match(palette, /aria-selected=\{isSelected\}/);
+  assert.match(palette, /role="combobox"[\s\S]{0,450}onKeyDown=\{handleInputKeyDown\}/);
+  assert.doesNotMatch(palette, /<MobileSheetFrame[\s\S]{0,300}\bonKeyDown=/);
+  assert.match(palette, /includeHomeEnd:\s*false/);
+  assert.match(palette, /isComposing/);
 
   const table = read('src/components/squad/SquadDataTable.tsx');
   const dataTable = read('src/components/DataTable.tsx');
@@ -988,7 +993,10 @@ test('R327: DetailEntitySwitcherBar, CommandPaletteModal, AppHeader, and Analyst
   );
 
   const palette = read('src/components/CommandPaletteModal.tsx');
-  assert.match(palette, /getNextListboxIndex\(/);
+  assert.match(palette, /getNextListboxIndex\([\s\S]{0,120}includeHomeEnd:\s*false/);
+  assert.match(palette, /onKeyDown=\{handleInputKeyDown\}/);
+  assert.doesNotMatch(palette, /<MobileSheetFrame[\s\S]{0,300}\bonKeyDown=/);
+  assert.match(palette, /role="option"[\s\S]{0,60}tabIndex=\{-1\}/);
   assert.match(palette, /role="status"/);
   assert.match(
     palette,

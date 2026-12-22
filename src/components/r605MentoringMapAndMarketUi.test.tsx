@@ -1048,4 +1048,102 @@ describe('R605: Influence vs Personality Map & Sign a Mentor UI', () => {
     assert.equal(screen.queryByText('Wealthy Club Mentor'), null);
     assert.ok(screen.getByText('Budget Club Mentor'));
   });
+
+  test('R711: MentoringMarketFinder stays quiet on initial mount, announces settled filter counts/empty/missing-attribute states, and exposes DisclosureButton aria-expanded + aria-controls', () => {
+    const squad = makeTestSquad();
+    const targets: RecruitmentTarget[] = [1, 2, 3, 4].map((idx) =>
+      makeTarget({
+        uid: 9300 + idx,
+        name: `Live Mentor ${idx}`,
+        age: 30,
+        isFreeAgent: true,
+        transferValue: 0,
+        demandedWageEur: 4_000,
+        attributes: { determination: 19, leadership: 18 },
+      }),
+    );
+
+    const { rerender } = render(
+      <CurrencyProvider currencySymbol="£">
+        <WorkspaceSessionProvider clubKey="club:test-fc" isDemoMode={false} sessionResetNonce={0}>
+          <MentoringOptimizerCard
+            players={squad}
+            recruitmentTargets={targets}
+            finances={SAMPLE_FINANCES}
+            trackedTargets={[]}
+          />
+        </WorkspaceSessionProvider>
+      </CurrencyProvider>,
+    );
+
+    const statusRegion = screen.getByTestId('mentor-market-filter-status');
+    assert.equal(statusRegion.getAttribute('role'), 'status');
+    assert.equal(statusRegion.getAttribute('aria-live'), 'polite');
+    assert.equal(statusRegion.getAttribute('aria-atomic'), 'true');
+    assert.equal(statusRegion.textContent, '');
+
+    // Show all / Show fewer uses DisclosureButton with valid mounted aria-controls target
+    const showAllBtn = screen.getByRole('button', { name: 'Show all (4)' });
+    assert.equal(showAllBtn.getAttribute('aria-expanded'), 'false');
+    const controlsId = showAllBtn.getAttribute('aria-controls');
+    assert.ok(controlsId, 'Expected Show all DisclosureButton to expose aria-controls');
+    assert.ok(
+      document.getElementById(controlsId),
+      'Expected aria-controls target element to remain mounted while collapsed',
+    );
+    act(() => {
+      fireEvent.click(showAllBtn);
+    });
+    const showFewerBtn = screen.getByRole('button', { name: 'Show fewer' });
+    assert.equal(showFewerBtn.getAttribute('aria-expanded'), 'true');
+    assert.equal(showFewerBtn.getAttribute('aria-controls'), controlsId);
+    act(() => {
+      fireEvent.click(showFewerBtn);
+    });
+    assert.equal(
+      screen.getByRole('button', { name: 'Show all (4)' }).getAttribute('aria-expanded'),
+      'false',
+    );
+
+    // Narrowing Max Age to 25 announces zero-results state without wrapping Reset filters inside status region
+    const maxAgeInput = screen.getByLabelText(/^Max Age/i) as HTMLInputElement;
+    act(() => {
+      fireEvent.change(maxAgeInput, { target: { value: '25' } });
+      fireEvent.blur(maxAgeInput);
+    });
+    assert.equal(statusRegion.textContent, '0 external mentors match the current filters.');
+    const resetBtn = screen.getByRole('button', { name: /Reset filters/i });
+    assert.equal(statusRegion.contains(resetBtn), false);
+
+    // Resetting filters announces the restored candidate count
+    act(() => {
+      fireEvent.click(resetBtn);
+    });
+    assert.equal(statusRegion.textContent, '4 external mentors match the current filters.');
+
+    // Missing-attribute targets announce the missing-attribute notice
+    rerender(
+      <CurrencyProvider currencySymbol="£">
+        <WorkspaceSessionProvider clubKey="club:test-fc" isDemoMode={false} sessionResetNonce={0}>
+          <MentoringOptimizerCard
+            players={squad}
+            recruitmentTargets={[
+              makeTarget({
+                uid: 9399,
+                name: 'Unscouted Mentor',
+                personality: '',
+                attributes: {},
+              }),
+            ]}
+            finances={SAMPLE_FINANCES}
+            trackedTargets={[]}
+          />
+        </WorkspaceSessionProvider>
+      </CurrencyProvider>,
+    );
+    assert.equal(
+      statusRegion.textContent,
+      'Imported targets are missing visible personality and Determination.',
+    );
+  });
 });
