@@ -84,57 +84,100 @@ function parseStatus(value: unknown): PlayerRecord['status'] | undefined {
   return ANALYST_SQUAD_STATUSES.find((status) => status.toLowerCase() === raw.toLowerCase());
 }
 
-function parsePlayerUpdate(value: unknown, issues: string[]): AnalystPlayerUpdate | null {
+/**
+ * Shared lightweight validator/normalizer for structured Analyst player updates.
+ * Reused by both `parseAnalystChatResponse` and `applyAnalystPlayerUpdates` so
+ * role/duty checks, numeric clamping, and note-less partial updates stay identical.
+ */
+export function sanitizeAnalystPlayerUpdate(
+  value: unknown,
+  issues?: string[],
+): AnalystPlayerUpdate | null {
   if (!isRecord(value)) return null;
   const name = text(value.name);
   if (!name) return null;
-  if (typeof value.notes !== 'string') return null;
 
-  const update: AnalystPlayerUpdate = { name, notes: value.notes };
+  const hasStringNotes = typeof value.notes === 'string';
+  const notesOmittedOrNull = value.notes === undefined || value.notes === null;
+  if (!hasStringNotes && !notesOmittedOrNull) return null;
+
+  const update: AnalystPlayerUpdate = {
+    name,
+    notes: hasStringNotes ? (value.notes as string) : '',
+  };
+  let hasValidNonNoteField = false;
+
   const ipRole = text(value.ipRole);
   const oopRole = text(value.oopRole);
   const status = parseStatus(value.status);
   if (ipRole) {
     if (isRetiredFm24Role(ipRole)) {
-      issues.push(`dropped retired FM24 ipRole "${ipRole}" for ${name}`);
+      issues?.push(`dropped retired FM24 ipRole "${ipRole}" for ${name}`);
     } else if (isOopOnlyFm27Role(ipRole)) {
-      issues.push(`dropped OOP-only ipRole "${ipRole}" for ${name}`);
+      issues?.push(`dropped OOP-only ipRole "${ipRole}" for ${name}`);
     } else if (hasRetiredFm24Duty(ipRole)) {
-      issues.push(`dropped legacy FM24 duty ipRole "${ipRole}" for ${name}`);
+      issues?.push(`dropped legacy FM24 duty ipRole "${ipRole}" for ${name}`);
     } else {
       update.ipRole = ipRole;
+      hasValidNonNoteField = true;
     }
   }
   if (oopRole) {
     if (isRetiredFm24Role(oopRole)) {
-      issues.push(`dropped retired FM24 oopRole "${oopRole}" for ${name}`);
+      issues?.push(`dropped retired FM24 oopRole "${oopRole}" for ${name}`);
     } else if (isIpOnlyFm27Role(oopRole)) {
-      issues.push(`dropped IP-only oopRole "${oopRole}" for ${name}`);
+      issues?.push(`dropped IP-only oopRole "${oopRole}" for ${name}`);
     } else if (hasRetiredFm24Duty(oopRole)) {
-      issues.push(`dropped legacy FM24 duty oopRole "${oopRole}" for ${name}`);
+      issues?.push(`dropped legacy FM24 duty oopRole "${oopRole}" for ${name}`);
     } else {
       update.oopRole = oopRole;
+      hasValidNonNoteField = true;
     }
   }
-  if (status) update.status = status;
+  if (status) {
+    update.status = status;
+    hasValidNonNoteField = true;
+  }
 
   const condition = finite(value.condition);
-  if (condition !== null) update.condition = Math.max(1, Math.min(100, Math.round(condition)));
+  if (condition !== null) {
+    update.condition = Math.max(1, Math.min(100, Math.round(condition)));
+    hasValidNonNoteField = true;
+  }
   const rating = finite(value.rating);
   if (rating !== null) {
     if (rating >= 0 && rating <= 10) {
       update.rating = rating;
+      hasValidNonNoteField = true;
     } else {
-      issues.push(`dropped out-of-range rating ${rating} for ${name}`);
+      issues?.push(`dropped out-of-range rating ${rating} for ${name}`);
     }
   }
   const goalsAdded = finite(value.goalsAdded);
-  if (goalsAdded !== null) update.goalsAdded = Math.max(0, Math.round(goalsAdded));
+  if (goalsAdded !== null) {
+    update.goalsAdded = Math.max(0, Math.round(goalsAdded));
+    hasValidNonNoteField = true;
+  }
   const assistsAdded = finite(value.assistsAdded);
-  if (assistsAdded !== null) update.assistsAdded = Math.max(0, Math.round(assistsAdded));
+  if (assistsAdded !== null) {
+    update.assistsAdded = Math.max(0, Math.round(assistsAdded));
+    hasValidNonNoteField = true;
+  }
   const minutesAdded = finite(value.minutesAdded);
-  if (minutesAdded !== null) update.minutesAdded = Math.max(0, Math.round(minutesAdded));
+  if (minutesAdded !== null) {
+    update.minutesAdded = Math.max(0, Math.round(minutesAdded));
+    hasValidNonNoteField = true;
+  }
+
+  if (!hasStringNotes && !hasValidNonNoteField) {
+    return null;
+  }
+
   return update;
+}
+
+function parsePlayerUpdate(value: unknown, issues: string[]): AnalystPlayerUpdate | null {
+  return sanitizeAnalystPlayerUpdate(value, issues);
 }
 
 const MATCH_VENUE_SYNONYMS: Record<string, 'H' | 'A'> = {

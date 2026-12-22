@@ -405,25 +405,42 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
               .filter((w): w is string => typeof w === 'string' && w.trim().length > 0)
               .map((w) => w.trim())
           : [];
-        const resolved: AiJourneyBriefingResult | null =
-          parsed.briefing ??
-          (parsed.headline
+        const asString = (value: unknown): string => (typeof value === 'string' ? value : '');
+        const asStringArray = (value: unknown): string[] =>
+          Array.isArray(value)
+            ? value.filter((item): item is string => typeof item === 'string')
+            : [];
+        const rawBriefing = parsed.briefing;
+        const resolved: AiJourneyBriefingResult | null = rawBriefing
+          ? {
+              ...rawBriefing,
+              headline: asString(rawBriefing.headline),
+              journeyArc: asString(rawBriefing.journeyArc),
+              whatImproved: asStringArray(rawBriefing.whatImproved),
+              whatWorsened: asStringArray(rawBriefing.whatWorsened),
+              thingsToNote: asStringArray(rawBriefing.thingsToNote),
+              tacticalEvolution: asString(rawBriefing.tacticalEvolution),
+              governanceAndPromisesAudit: asString(rawBriefing.governanceAndPromisesAudit),
+              priorityNextActions: asStringArray(rawBriefing.priorityNextActions),
+              sourceCitations: Array.isArray(rawBriefing.sourceCitations)
+                ? asStringArray(rawBriefing.sourceCitations)
+                : undefined,
+            }
+          : typeof parsed.headline === 'string' && parsed.headline.length > 0
             ? {
                 headline: parsed.headline,
-                journeyArc: parsed.journeyArc || '',
-                whatImproved: Array.isArray(parsed.whatImproved) ? parsed.whatImproved : [],
-                whatWorsened: Array.isArray(parsed.whatWorsened) ? parsed.whatWorsened : [],
-                thingsToNote: Array.isArray(parsed.thingsToNote) ? parsed.thingsToNote : [],
-                tacticalEvolution: parsed.tacticalEvolution || '',
-                governanceAndPromisesAudit: parsed.governanceAndPromisesAudit || '',
-                priorityNextActions: Array.isArray(parsed.priorityNextActions)
-                  ? parsed.priorityNextActions
-                  : [],
+                journeyArc: asString(parsed.journeyArc),
+                whatImproved: asStringArray(parsed.whatImproved),
+                whatWorsened: asStringArray(parsed.whatWorsened),
+                thingsToNote: asStringArray(parsed.thingsToNote),
+                tacticalEvolution: asString(parsed.tacticalEvolution),
+                governanceAndPromisesAudit: asString(parsed.governanceAndPromisesAudit),
+                priorityNextActions: asStringArray(parsed.priorityNextActions),
                 sourceCitations: Array.isArray(parsed.sourceCitations)
-                  ? parsed.sourceCitations
+                  ? asStringArray(parsed.sourceCitations)
                   : undefined,
               }
-            : null);
+            : null;
         if (!resolved) {
           throw new Error(parsed.error || 'No journey briefing returned.');
         }

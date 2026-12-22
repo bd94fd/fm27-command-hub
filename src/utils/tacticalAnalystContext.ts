@@ -5,7 +5,7 @@ import {
   isMatchPrepQuery,
 } from './fixtureRunIn';
 import { loadPersistedClubDnaWeights } from './clubDnaEngine';
-import { isIpOnlyFm27Role, isOopOnlyFm27Role, isRetiredFm24Role } from './fm27AccuracyCheck';
+import { sanitizeAnalystPlayerUpdate, type AnalystPlayerUpdate } from './analystResponse';
 import { isSurplusPlayer } from './fm27RoleMatcher';
 import { buildDynamicSetPieceRoutines, computeCompetitiveSummary } from './fmSyncEngine';
 import { ClubGovernanceState, LastMatchTacticBlueprint, RecruitmentTarget } from '../types/fmSave';
@@ -213,7 +213,7 @@ export interface ExtendedPlayerAutoUpdate {
   oopRole?: string;
   status?: PlayerRecord['status'];
   condition?: number;
-  notes: string;
+  notes?: string;
 }
 
 export interface ActiveLineupOverrideSlot {
@@ -2449,9 +2449,10 @@ export function applyAnalystPlayerUpdates(
       .toLowerCase();
 
   // Resolve each update to at most ONE best-matching squad player so shared surnames never collide
-  const updateByPlayerId = new Map<string, ExtendedPlayerAutoUpdate>();
-  for (const u of updates) {
-    if (!u.name) continue;
+  const updateByPlayerId = new Map<string, AnalystPlayerUpdate>();
+  for (const rawUpdate of updates) {
+    const u = sanitizeAnalystPlayerUpdate(rawUpdate);
+    if (!u) continue;
     const target = normName(u.name);
     if (!target) continue;
 
@@ -2490,6 +2491,9 @@ export function applyAnalystPlayerUpdates(
     }
   }
 
+  const finiteStat = (value: unknown): number =>
+    typeof value === 'number' && Number.isFinite(value) ? value : 0;
+
   const updatedPlayers = players.map((player) => {
     const match = updateByPlayerId.get(player.id);
     if (!match) return player;
@@ -2498,59 +2502,23 @@ export function applyAnalystPlayerUpdates(
       matchedNames.push(player.name);
     }
 
-    const addGoals =
-      typeof match.goalsAdded === 'number' && !Number.isNaN(match.goalsAdded)
-        ? match.goalsAdded
-        : 0;
-    const addAssists =
-      typeof match.assistsAdded === 'number' && !Number.isNaN(match.assistsAdded)
-        ? match.assistsAdded
-        : 0;
-    const addMinutes =
-      typeof match.minutesAdded === 'number' && !Number.isNaN(match.minutesAdded)
-        ? match.minutesAdded
-        : 0;
-
-    const validStatuses: Array<PlayerRecord['status']> = [
-      'Starter',
-      'Rotation',
-      'Youth',
-      'Surplus',
-      'Injured',
-    ];
-    const nextStatus =
-      match.status && validStatuses.includes(match.status) ? match.status : player.status;
+    const addGoals = match.goalsAdded ?? 0;
+    const addAssists = match.assistsAdded ?? 0;
+    const addMinutes = match.minutesAdded ?? 0;
+    const trimmedNotes = match.notes.trim();
 
     return {
       ...player,
-      rating:
-        typeof match.rating === 'number' && !Number.isNaN(match.rating) && match.rating > 0
-          ? match.rating
-          : player.rating,
-      goals: player.goals + addGoals,
-      assists: player.assists + addAssists,
-      minutes: player.minutes + addMinutes,
+      rating: typeof match.rating === 'number' && match.rating > 0 ? match.rating : player.rating,
+      goals: finiteStat(player.goals) + addGoals,
+      assists: finiteStat(player.assists) + addAssists,
+      minutes: finiteStat(player.minutes) + addMinutes,
       apps: addMinutes > 0 ? incrementPlayerApps(player.apps) : player.apps,
-      ipRole:
-        match.ipRole &&
-        match.ipRole.trim().length > 0 &&
-        !isRetiredFm24Role(match.ipRole) &&
-        !isOopOnlyFm27Role(match.ipRole)
-          ? match.ipRole.trim()
-          : player.ipRole,
-      oopRole:
-        match.oopRole &&
-        match.oopRole.trim().length > 0 &&
-        !isRetiredFm24Role(match.oopRole) &&
-        !isIpOnlyFm27Role(match.oopRole)
-          ? match.oopRole.trim()
-          : player.oopRole,
-      status: nextStatus,
-      condition:
-        typeof match.condition === 'number' && match.condition >= 1 && match.condition <= 100
-          ? match.condition
-          : player.condition,
-      notes: match.notes && match.notes.trim().length > 0 ? match.notes.trim() : player.notes,
+      ipRole: match.ipRole ?? player.ipRole,
+      oopRole: match.oopRole ?? player.oopRole,
+      status: match.status ?? player.status,
+      condition: match.condition ?? player.condition,
+      notes: trimmedNotes.length > 0 ? trimmedNotes : player.notes,
     };
   });
 

@@ -93,7 +93,7 @@ export function normalizeAnalystCitations(raw: unknown, limit = 10): string[] {
 }
 
 export function extractInlineCitations(markdown?: string | null): string[] {
-  if (!markdown) return [];
+  if (typeof markdown !== 'string' || markdown.length === 0) return [];
   const found: string[] = [];
   let inCodeFence = false;
   for (const line of markdown.split('\n')) {
@@ -122,7 +122,7 @@ export function extractInlineCitations(markdown?: string | null): string[] {
  * remain visible in the structured "Grounded in" footer chips.
  */
 export function stripInlineCitations(markdown?: string | null): string {
-  if (!markdown) return '';
+  if (typeof markdown !== 'string' || markdown.length === 0) return '';
   let inCodeFence = false;
   return markdown
     .split('\n')

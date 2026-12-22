@@ -36,7 +36,12 @@ const AI_ROUTE_RESPONSE_CONTRACTS: Record<AiRouteContractKey, AiRouteResponseCon
   },
   'journey-report': {
     routeLabel: 'Journey Briefing',
-    requiredNonEmptyStrings: ['headline', 'journeyArc'],
+    requiredNonEmptyStrings: [
+      'headline',
+      'journeyArc',
+      'tacticalEvolution',
+      'governanceAndPromisesAudit',
+    ],
     requiredStringArrays: ['whatImproved', 'whatWorsened', 'thingsToNote', 'priorityNextActions'],
     optionalStringArrays: [],
   },

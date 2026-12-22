@@ -369,7 +369,7 @@ describe('Phase 5: Live route JSON unwrapping & Deep -> Fast timeout failover', 
 
     // 3. /journey-report with fenced JSON -> HTTP 200
     nextReply =
-      '```json\n{"headline":"Upward trajectory","journeyArc":"Improved xG","whatImproved":[],"whatWorsened":[],"thingsToNote":[],"priorityNextActions":[]}\n```';
+      '```json\n{"headline":"Upward trajectory","journeyArc":"Improved xG","tacticalEvolution":"Cleaner dual-phase rest defence","governanceAndPromisesAudit":"Board satisfied with promises","whatImproved":[],"whatWorsened":[],"thingsToNote":[],"priorityNextActions":[]}\n```';
     const journeyOk = await fetch(`${srv.baseUrl}/api/fm27/journey-report`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

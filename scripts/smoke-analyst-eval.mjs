@@ -591,8 +591,6 @@ async function main() {
                   buildJourneyReportPayload({
                     whatWorsened: [],
                     thingsToNote: [],
-                    tacticalEvolution: '',
-                    governanceAndPromisesAudit: '',
                   }),
                 ),
               };
