@@ -62,6 +62,10 @@ import {
   normalizeFm27BinaryDictionary as normalizeFm27BinaryDictionaryStore,
   type Fm27BinaryDictionary,
 } from '../utils/fm27BinaryDictionarySchema';
+import {
+  normalizeRoleWeightProfilesStore,
+  type StoredRoleWeightProfiles,
+} from '../utils/roleWeightProfilesSchema';
 
 export interface PersistedChatHistoryPayload {
   version: 1;
@@ -90,6 +94,7 @@ export interface CompanionStoresBackup {
   tacticRoleOverrides?: StoredTacticRoleOverrides;
   squadCustomColumns?: PersistedColumnMap;
   binaryDictionary?: Fm27BinaryDictionary;
+  roleWeightProfiles?: StoredRoleWeightProfiles;
 }
 
 export type CompanionStoreId = keyof CompanionStoresBackup;
@@ -175,6 +180,11 @@ export const COMPANION_STORE_REGISTRY: readonly CompanionStoreEntry[] = [
     storageKey: 'fm27_binary_dictionary_v1',
     label: 'Binary calibration dictionary',
   },
+  {
+    id: 'roleWeightProfiles',
+    storageKey: 'fm27_role_weight_profiles_v1',
+    label: 'Role attribute weight profiles',
+  },
 ] as const;
 
 export interface CompanionStoresSummary {
@@ -192,6 +202,7 @@ export interface CompanionStoresSummary {
   tacticRoleOverrides: number;
   squadCustomColumns: number;
   binaryDictionaryMappings: number;
+  roleWeightProfiles?: number;
 }
 
 const EPOCH_ISO = new Date(0).toISOString();
@@ -254,6 +265,7 @@ const COMPANION_NORMALIZERS: {
     });
     return DICT_MAP_KEYS.some((key) => Object.keys(n[key]).length > 0) ? n : undefined;
   },
+  roleWeightProfiles: (raw) => nonEmptyClubs(normalizeRoleWeightProfilesStore(raw)),
 };
 
 /**
@@ -337,6 +349,7 @@ export function summarizeCompanionStores(
     binaryDictionaryMappings: stores.binaryDictionary
       ? DICT_MAP_KEYS.reduce((sum, key) => sum + keyCount(stores.binaryDictionary![key]), 0)
       : 0,
+    roleWeightProfiles: sumValues(stores.roleWeightProfiles?.clubs, (club) => club.profiles.length),
   };
 }
 

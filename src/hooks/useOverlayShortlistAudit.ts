@@ -63,7 +63,8 @@ export function useOverlayShortlistAudit({
       import('../utils/shortlistAdviceEngine'),
       import('../utils/clubDnaEngine'),
       import('../utils/shortlistAgentQuotes'),
-    ]).then(([transferAuditMod, shortlistMod, dnaMod, quotesMod]) => {
+      import('../utils/roleWeightProfilesSchema'),
+    ]).then(([transferAuditMod, shortlistMod, dnaMod, quotesMod, roleWeightsMod]) => {
       if (cancelled) return;
       const decodedFinances = hydratedFmSave?.decodedPayload?.finances;
       const finances =
@@ -87,6 +88,13 @@ export function useOverlayShortlistAudit({
         finances,
         hydratedFmSave?.divisionBenchmarks ?? null,
       );
+      const roleWeightStore = roleWeightsMod.readRoleWeightProfilesStore(storage);
+      const roleWeightClubKey =
+        hydratedFmSave?.decodedPayload?.meta?.clubName?.trim().toLowerCase() || 'general';
+      const activeRoleWeights = roleWeightsMod.getActiveRoleWeightMapForClub(
+        roleWeightStore,
+        roleWeightClubKey,
+      );
       const summary = shortlistMod.evaluateInGameShortlist({
         shortlistTargets: effectiveTargets,
         squadPlayers: players,
@@ -94,6 +102,7 @@ export function useOverlayShortlistAudit({
         divisionBenchmarks: hydratedFmSave?.divisionBenchmarks ?? null,
         lastMatchTactic: liveLastMatchTactic ?? hydratedFmSave?.lastMatchTactic ?? null,
         clubDnaWeights: clubDnaWeights ?? dnaMod.loadPersistedClubDnaWeights(storage),
+        customRoleWeights: activeRoleWeights,
         transferBudgetRemaining: finances?.transferBudgetRemaining ?? null,
         managedClubCountry:
           hydratedFmSave?.clubCountry ?? hydratedFmSave?.decodedPayload?.meta?.clubCountry ?? null,

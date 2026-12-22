@@ -52,6 +52,7 @@ export const CROSS_TAB_STORAGE_KEY_TO_STORE_ID: Readonly<Record<string, CrossTab
   fm27_tactic_role_overrides_v1: 'tacticRoleOverrides',
   fm27_squad_custom_columns_v1: 'squadCustomColumns',
   fm27_binary_dictionary_v1: 'binaryDictionary',
+  fm27_role_weight_profiles_v1: 'roleWeightProfiles',
 };
 
 export const CROSS_TAB_IDB_BEACON_KEYS: Readonly<Record<IndexedDbCrossTabStoreId, string>> = {

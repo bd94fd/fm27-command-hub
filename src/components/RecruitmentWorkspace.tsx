@@ -46,6 +46,7 @@ import {
 import { buildLoanWatchSummary } from '../utils/loanWatch';
 import { evaluateSellHighTiming } from '../utils/sellHighTiming';
 import { useDeferredProgressionArchive } from '../hooks/useDeferredProgressionArchive';
+import { useRoleWeightProfiles } from '../hooks/useRoleWeightProfiles';
 import { resolveCompareTrayComparable } from '../utils/headToHeadComparison';
 import { isPlayerRecord } from '../utils/comparisonPlayerNormalizer';
 import { isActiveClubPlayer } from '../utils/loanSemantics';
@@ -247,6 +248,7 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
   snapshotResetNonce = 0,
 }) => {
   const { currencySymbol } = useCurrency();
+  const { activeRoleWeights } = useRoleWeightProfiles();
   const [view, setView] = useState<AuditView>(() =>
     externalShortlistDrilldown && externalShortlistDrilldown.requestId > 0
       ? 'shortlist'
@@ -864,6 +866,7 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
         divisionBenchmarks,
         lastMatchTactic,
         clubDnaWeights,
+        customRoleWeights: activeRoleWeights,
         transferBudgetRemaining: normalizedFinances.transferBudgetRemaining ?? null,
         managedClubCountry: clubCountry,
         gameDateIso,
@@ -884,6 +887,7 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
     divisionBenchmarks,
     lastMatchTactic,
     clubDnaWeights,
+    activeRoleWeights,
     normalizedFinances.transferBudgetRemaining,
     clubReputation,
     clubCountry,

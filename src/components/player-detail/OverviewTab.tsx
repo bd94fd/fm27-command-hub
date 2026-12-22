@@ -85,6 +85,13 @@ function resolvePromiseAlignmentDisplay(
 const RoleFitExplainability = ({ fit }: { fit: RankedRoleFit }) => (
   <div className="space-y-2 rounded-lg surface-elevated p-3">
     <div className="type-label text-slate-400">Why this score</div>
+    {fit.hasCustomWeights && (
+      <div>
+        <StatusBadge tone="warning" size="xs" title="Scored with custom role weights">
+          Custom weights
+        </StatusBadge>
+      </div>
+    )}
     <div className="grid grid-cols-1 gap-y-1">
       {fit.attributeWeights.map((attr) => {
         const labelText = `${attr.label}${attr.missing ? ' (missing)' : ''}`;

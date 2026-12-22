@@ -45,6 +45,7 @@ import {
   createSeedFm27BinaryDictionary,
   loadFm27BinaryDictionary,
 } from '../utils/fm27BinaryDictionary.ts';
+import { ROLE_WEIGHT_PROFILES_STORAGE_KEY } from '../utils/roleWeightProfilesSchema.ts';
 import type { StorageLike } from '../utils/browserStorage.ts';
 
 function createMemoryStorage(initial: Record<string, string> = {}): StorageLike & {
@@ -251,11 +252,29 @@ function makeFullCompanionPayload(): CompanionStoresBackup {
       playerInstructionMappings: {},
       governanceOffsetRules: {},
     },
+    roleWeightProfiles: {
+      version: 1,
+      clubs: {
+        'club:bristol-city': {
+          activeProfileId: 'high-press-1',
+          profiles: [
+            {
+              id: 'high-press-1',
+              name: 'High-Press Meta',
+              updatedAt: '2027-02-14T12:00:00.000Z',
+              roles: {
+                'in::Centre Forward': { pace: 5, acceleration: 4.5, finishing: 3 },
+              },
+            },
+          ],
+        },
+      },
+    },
   };
 }
 
-test('COMPANION_STORE_REGISTRY matches all fourteen canonical localStorage keys', () => {
-  assert.equal(COMPANION_STORE_REGISTRY.length, 14);
+test('COMPANION_STORE_REGISTRY matches all fifteen canonical localStorage keys', () => {
+  assert.equal(COMPANION_STORE_REGISTRY.length, 15);
   const byId = Object.fromEntries(COMPANION_STORE_REGISTRY.map((e) => [e.id, e.storageKey]));
   assert.equal(byId.chatHistory, FM27_CHAT_STORAGE_KEY);
   assert.equal(byId.personalPlaybook, PERSONAL_PLAYBOOK_STORAGE_KEY);
@@ -271,6 +290,7 @@ test('COMPANION_STORE_REGISTRY matches all fourteen canonical localStorage keys'
   assert.equal(byId.tacticRoleOverrides, TACTIC_ROLE_OVERRIDES_STORAGE_KEY);
   assert.equal(byId.squadCustomColumns, COLUMN_PREFS_STORAGE_KEY);
   assert.equal(byId.binaryDictionary, FM27_DICTIONARY_STORAGE_KEY);
+  assert.equal(byId.roleWeightProfiles, ROLE_WEIGHT_PROFILES_STORAGE_KEY);
 });
 
 test('normalizeCompanionStoresBackup validates all eight stores and strips malformed records', () => {
@@ -328,6 +348,7 @@ test('readCompanionStoresForBackup and summarizeCompanionStores compute accurate
     'mentoringPlan',
     'personalPlaybook',
     'progressionArchive',
+    'roleWeightProfiles',
     'shortlistAgentQuotes',
     'shortlistFilterPresets',
     'squadCustomColumns',
@@ -351,17 +372,18 @@ test('readCompanionStoresForBackup and summarizeCompanionStores compute accurate
     tacticRoleOverrides: 2,
     squadCustomColumns: 1,
     binaryDictionaryMappings: 1,
+    roleWeightProfiles: 1,
   });
   assert.deepEqual(readCurrentCompanionStoresSummary(storage), summary);
   assert.equal(summarizeCompanionStores(undefined), undefined);
 });
 
-test('replaceCompanionStores clears all fourteen keys on undefined (legacy restore) and rolls back on mid-restore write failure', () => {
+test('replaceCompanionStores clears all fifteen keys on undefined (legacy restore) and rolls back on mid-restore write failure', () => {
   const storage = createMemoryStorage();
   const initialPayload = makeFullCompanionPayload();
   assert.equal(replaceCompanionStores(initialPayload, storage), true);
   const beforeDump = storage.dump();
-  assert.equal(Object.keys(beforeDump).length, 14);
+  assert.equal(Object.keys(beforeDump).length, 15);
 
   // Inject a mid-restore failure on the 4th key write
   let writeCount = 0;
@@ -414,7 +436,7 @@ test('clearAllCompanionStores removes every registered companion key while prese
   };
   const storage = createMemoryStorage(devicePrefs);
   assert.equal(replaceCompanionStores(makeFullCompanionPayload(), storage), true);
-  assert.equal(Object.keys(storage.dump()).length, 22);
+  assert.equal(Object.keys(storage.dump()).length, 23);
 
   assert.equal(clearAllCompanionStores(storage), true);
 
@@ -555,6 +577,7 @@ test('R310: normalizeCompanionStoresBackup sanitizes malformed records and edge 
     tacticRoleOverrides: 0,
     squadCustomColumns: 0,
     binaryDictionaryMappings: 0,
+    roleWeightProfiles: 0,
   });
 
   // 1. chatHistory: non-record, invalid turns, all optional turn fields, >8 clubs cap, missing updatedAt

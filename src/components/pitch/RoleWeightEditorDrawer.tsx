@@ -1,0 +1,812 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Per-role custom attribute weight editor drawer (R717).
+ * Allows managers to customize visible 1-20 attribute weights (0.0-5.0, step 0.5)
+ * per FM27 role and phase, manage saved profiles, import/export JSON, and preview
+ * live Top-3 squad fit impact against the default 3:1 weighting.
+ */
+
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Download,
+  Plus,
+  RotateCcw,
+  SlidersHorizontal,
+  Sparkles,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import type { PlayerRecord } from '../../types/fm27';
+import { FM27_ATTRIBUTE_LABELS, type PlayerAttributeKey } from '../../utils/fm27AttributeRegistry';
+import {
+  IN_POSSESSION_ROLES,
+  OUT_OF_POSSESSION_ROLES,
+  scorePlayerForFm27Role,
+  type Fm27RoleItem,
+} from '../../utils/fm27RoleMatcher';
+import {
+  ROLE_WEIGHT_MAX,
+  ROLE_WEIGHT_MIN,
+  ROLE_WEIGHT_STEP,
+  buildDefaultRoleWeightMap,
+  buildRoleWeightKey,
+  clampRoleAttributeWeight,
+  type RoleAttributeWeightMap,
+  type RoleWeightOverridesMap,
+  type RoleWeightPhaseKey,
+} from '../../utils/roleAttributeFit';
+import {
+  DEFAULT_ROLE_WEIGHT_PROFILE_ID,
+  exportRoleWeightProfileJson,
+  type RoleWeightImportResult,
+  type RoleWeightProfile,
+} from '../../utils/roleWeightProfilesSchema';
+import { useRovingTablist } from '../../hooks/useRovingTablist';
+import { MobileSheetFrame } from '../MobileSheetFrame';
+import { SectionHeading } from '../ui/SectionHeading';
+import { StatusBadge } from '../ui/StatusBadge';
+import { PrimaryButton } from '../ui/PrimaryButton';
+import { ToggleButton } from '../ToggleButton';
+
+export type WeightCategoryTab = 'physical' | 'mental' | 'technical' | 'goalkeeping';
+
+const WEIGHT_CATEGORY_TABS: readonly { id: WeightCategoryTab; label: string }[] = [
+  { id: 'physical', label: 'Physical' },
+  { id: 'mental', label: 'Mental' },
+  { id: 'technical', label: 'Technical' },
+  { id: 'goalkeeping', label: 'Goalkeeping' },
+];
+
+const WEIGHT_CATEGORY_TAB_IDS: readonly WeightCategoryTab[] = WEIGHT_CATEGORY_TABS.map((t) => t.id);
+
+const CATEGORY_ATTRIBUTE_KEYS: Readonly<Record<WeightCategoryTab, readonly PlayerAttributeKey[]>> =
+  {
+    physical: [
+      'acceleration',
+      'agility',
+      'balance',
+      'jumpingReach',
+      'naturalFitness',
+      'pace',
+      'stamina',
+      'strength',
+    ],
+    mental: [
+      'aggression',
+      'anticipation',
+      'bravery',
+      'composure',
+      'concentration',
+      'decisions',
+      'determination',
+      'flair',
+      'leadership',
+      'offTheBall',
+      'positioning',
+      'teamwork',
+      'vision',
+      'workRate',
+    ],
+    technical: [
+      'corners',
+      'crossing',
+      'dribbling',
+      'finishing',
+      'firstTouch',
+      'freeKicks',
+      'heading',
+      'longShots',
+      'longThrows',
+      'marking',
+      'passing',
+      'penalties',
+      'tackling',
+      'technique',
+    ],
+    goalkeeping: [
+      'aerialReach',
+      'commandOfArea',
+      'communication',
+      'eccentricity',
+      'handling',
+      'kicking',
+      'oneOnOnes',
+      'punching',
+      'reflexes',
+      'rushingOut',
+      'throwing',
+    ],
+  };
+
+function findFm27RoleItem(roleName: string, phase: RoleWeightPhaseKey): Fm27RoleItem | undefined {
+  const catalog = phase === 'in' ? IN_POSSESSION_ROLES : OUT_OF_POSSESSION_ROLES;
+  const exact = catalog.find((r) => r.name === roleName);
+  if (exact) return exact;
+  const lower = roleName.trim().toLowerCase();
+  return catalog.find((r) => r.name.toLowerCase() === lower);
+}
+
+function isGoalkeeperRole(roleItem: Fm27RoleItem | undefined, roleName: string): boolean {
+  if (roleItem?.positionGroup === 'Goalkeeper') return true;
+  return /goalkeeper|keeper/i.test(roleName);
+}
+
+export interface RoleWeightEditorDrawerProps {
+  isOpen: boolean;
+  onClose: () => void;
+  slotLabel: string;
+  ipRoleName: string;
+  oopRoleName: string;
+  initialPhase?: RoleWeightPhaseKey;
+  players: PlayerRecord[];
+  profiles: readonly RoleWeightProfile[];
+  activeProfileId: string;
+  activeProfile: RoleWeightProfile | null;
+  activeRoleWeights: RoleWeightOverridesMap;
+  onSelectProfile: (profileId: string) => void;
+  onCreateProfile: (name: string) => RoleWeightProfile;
+  onDeleteProfile: (profileId: string) => void;
+  onSaveRoleWeights: (
+    phase: RoleWeightPhaseKey,
+    roleName: string,
+    weights: RoleAttributeWeightMap,
+  ) => void;
+  onResetRoleWeights: (phase: RoleWeightPhaseKey, roleName: string) => void;
+  onResetAllWeights: () => void;
+  onImportProfileJson: (rawJson: string) => RoleWeightImportResult;
+}
+
+export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
+  isOpen,
+  onClose,
+  slotLabel,
+  ipRoleName,
+  oopRoleName,
+  initialPhase = 'in',
+  players,
+  profiles,
+  activeProfileId,
+  activeProfile,
+  activeRoleWeights,
+  onSelectProfile,
+  onCreateProfile,
+  onDeleteProfile,
+  onSaveRoleWeights,
+  onResetRoleWeights,
+  onResetAllWeights,
+  onImportProfileJson,
+}) => {
+  const [selectedPhase, setSelectedPhase] = useState<RoleWeightPhaseKey>(initialPhase);
+  const activeRoleName = selectedPhase === 'in' ? ipRoleName : oopRoleName;
+  const activeRoleItem = useMemo(
+    () => findFm27RoleItem(activeRoleName, selectedPhase),
+    [activeRoleName, selectedPhase],
+  );
+  const activeRoleKey = buildRoleWeightKey(selectedPhase, activeRoleName);
+
+  const defaultWeights = useMemo<RoleAttributeWeightMap>(() => {
+    if (!activeRoleItem?.attributes) return {};
+    return buildDefaultRoleWeightMap(activeRoleItem.attributes);
+  }, [activeRoleItem]);
+
+  const persistedWeights = activeRoleWeights[activeRoleKey];
+  const [draftWeights, setDraftWeights] = useState<RoleAttributeWeightMap>(() => ({
+    ...defaultWeights,
+    ...(persistedWeights ?? {}),
+  }));
+
+  const [activeCategory, setActiveCategory] = useState<WeightCategoryTab>(() =>
+    isGoalkeeperRole(activeRoleItem, activeRoleName) ? 'goalkeeping' : 'physical',
+  );
+  const [showNewProfileForm, setShowNewProfileForm] = useState(false);
+  const [newProfileName, setNewProfileName] = useState('');
+  const [showImportPanel, setShowImportPanel] = useState(false);
+  const [importJsonText, setImportJsonText] = useState('');
+  const [importStatus, setImportStatus] = useState<{
+    tone: 'positive' | 'critical';
+    message: string;
+  } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setSelectedPhase(initialPhase);
+  }, [isOpen, initialPhase]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setDraftWeights({
+      ...defaultWeights,
+      ...(persistedWeights ?? {}),
+    });
+    setActiveCategory(
+      isGoalkeeperRole(activeRoleItem, activeRoleName) ? 'goalkeeping' : 'physical',
+    );
+  }, [isOpen, activeRoleKey, defaultWeights, persistedWeights, activeRoleItem, activeRoleName]);
+
+  const categoryTablist = useRovingTablist<WeightCategoryTab>({
+    items: WEIGHT_CATEGORY_TAB_IDS,
+    activeId: activeCategory,
+    onChange: setActiveCategory,
+    ariaLabel: 'Attribute categories',
+  });
+
+  const modifiedKeys = useMemo(() => {
+    const changed = new Set<PlayerAttributeKey>();
+    const allKeys = Object.keys(FM27_ATTRIBUTE_LABELS) as PlayerAttributeKey[];
+    for (const key of allKeys) {
+      const defVal = defaultWeights[key] ?? 0;
+      const curVal = draftWeights[key] ?? 0;
+      if (Math.abs(curVal - defVal) > 1e-6) {
+        changed.add(key);
+      }
+    }
+    return changed;
+  }, [defaultWeights, draftWeights]);
+
+  const hasUnsavedChanges = useMemo(() => {
+    const baseline = persistedWeights ?? defaultWeights;
+    const allKeys = Object.keys(FM27_ATTRIBUTE_LABELS) as PlayerAttributeKey[];
+    for (const key of allKeys) {
+      const baseVal = baseline[key] ?? 0;
+      const curVal = draftWeights[key] ?? 0;
+      if (Math.abs(curVal - baseVal) > 1e-6) {
+        return true;
+      }
+    }
+    return false;
+  }, [persistedWeights, defaultWeights, draftWeights]);
+
+  const categoryModifiedCounts = useMemo(() => {
+    const counts: Record<WeightCategoryTab, number> = {
+      physical: 0,
+      mental: 0,
+      technical: 0,
+      goalkeeping: 0,
+    };
+    for (const tab of WEIGHT_CATEGORY_TAB_IDS) {
+      for (const key of CATEGORY_ATTRIBUTE_KEYS[tab]) {
+        if (modifiedKeys.has(key)) counts[tab] += 1;
+      }
+    }
+    return counts;
+  }, [modifiedKeys]);
+
+  // Live Top-3 squad impact preview against default 3:1 formula
+  const topSquadFits = useMemo(() => {
+    if (!isOpen || players.length === 0 || !activeRoleItem) return [];
+    const previewOverride: RoleWeightOverridesMap = {
+      ...activeRoleWeights,
+      [activeRoleKey]: draftWeights,
+    };
+    const isGk = isGoalkeeperRole(activeRoleItem, activeRoleName);
+    const pool = players.filter((p) => {
+      const posIsGk = /\bGK\b/i.test(p.position);
+      return isGk ? posIsGk : !posIsGk;
+    });
+    const candidates = pool.length > 0 ? pool : players;
+
+    return candidates
+      .map((player) => {
+        const customFit =
+          scorePlayerForFm27Role(player, activeRoleItem, {
+            customRoleWeights: previewOverride,
+          }) ?? 0;
+        const baselineFit = scorePlayerForFm27Role(player, activeRoleItem) ?? 0;
+        return {
+          player,
+          fitPct: customFit,
+          baselineFitPct: baselineFit,
+          delta: customFit - baselineFit,
+        };
+      })
+      .sort((a, b) => b.fitPct - a.fitPct || b.delta - a.delta)
+      .slice(0, 3);
+  }, [
+    isOpen,
+    players,
+    activeRoleItem,
+    activeRoleWeights,
+    activeRoleKey,
+    draftWeights,
+    activeRoleName,
+  ]);
+
+  const handleSliderChange = (key: PlayerAttributeKey, rawValue: number) => {
+    const next = clampRoleAttributeWeight(rawValue);
+    setDraftWeights((prev) => ({
+      ...prev,
+      [key]: next,
+    }));
+  };
+
+  const handleResetCurrentRole = () => {
+    setDraftWeights({ ...defaultWeights });
+    onResetRoleWeights(selectedPhase, activeRoleName);
+  };
+
+  const handleSave = () => {
+    if (modifiedKeys.size === 0) {
+      onResetRoleWeights(selectedPhase, activeRoleName);
+    } else {
+      const pruned: RoleAttributeWeightMap = {};
+      for (const key of Object.keys(FM27_ATTRIBUTE_LABELS) as PlayerAttributeKey[]) {
+        const val = draftWeights[key] ?? 0;
+        if (val > 0 || (defaultWeights[key] ?? 0) > 0) {
+          pruned[key] = clampRoleAttributeWeight(val);
+        }
+      }
+      onSaveRoleWeights(selectedPhase, activeRoleName, pruned);
+    }
+    onClose();
+  };
+
+  const handleCreateProfileSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = newProfileName.trim();
+    if (!trimmed) return;
+    onCreateProfile(trimmed);
+    setNewProfileName('');
+    setShowNewProfileForm(false);
+  };
+
+  const handleExportJson = () => {
+    const exportTarget: RoleWeightProfile = activeProfile ?? {
+      id: DEFAULT_ROLE_WEIGHT_PROFILE_ID,
+      name: 'FM27 Default 3:1',
+      updatedAt: new Date().toISOString(),
+      roles: {},
+    };
+    const json = exportRoleWeightProfileJson(exportTarget);
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    const safeName = exportTarget.name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '');
+    link.download = `fm27-role-weights-${safeName || 'profile'}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportSubmit = () => {
+    const res = onImportProfileJson(importJsonText);
+    if (res.ok) {
+      setImportStatus({
+        tone: 'positive',
+        message: `Imported profile "${res.profile.name}".`,
+      });
+      setImportJsonText('');
+      setShowImportPanel(false);
+    } else {
+      setImportStatus({
+        tone: 'critical',
+        message: res.error,
+      });
+    }
+  };
+
+  const handleImportFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = typeof reader.result === 'string' ? reader.result : '';
+      const res = onImportProfileJson(text);
+      if (res.ok) {
+        setImportStatus({
+          tone: 'positive',
+          message: `Imported profile "${res.profile.name}".`,
+        });
+        setShowImportPanel(false);
+      } else {
+        setImportStatus({
+          tone: 'critical',
+          message: res.error,
+        });
+      }
+    };
+    reader.readAsText(file);
+    event.target.value = '';
+  };
+
+  if (!isOpen) return null;
+
+  const activeCategoryKeys = CATEGORY_ATTRIBUTE_KEYS[activeCategory];
+
+  return (
+    <MobileSheetFrame
+      isOpen={isOpen}
+      onClose={onClose}
+      ariaLabel={`Role weight editor for ${activeRoleName}`}
+      closeAriaLabel="Close role weight editor"
+      maxWidthClass="sm:max-w-xl"
+      hideMobileDoneFooter
+      bodyClassName="p-4 space-y-4"
+      header={
+        <div className="min-w-0">
+          <div className="type-label text-emerald-400 flex items-center gap-1.5">
+            <SlidersHorizontal aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+            <span>Role Weight Editor · {slotLabel}</span>
+          </div>
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <SectionHeading level={3} scale="card" className="text-white truncate">
+              {activeRoleName}
+            </SectionHeading>
+            <StatusBadge tone={selectedPhase === 'in' ? 'positive' : 'info'}>
+              {selectedPhase === 'in' ? 'In Possession' : 'Out of Possession'}
+            </StatusBadge>
+            {modifiedKeys.size > 0 && (
+              <StatusBadge tone="warning">{modifiedKeys.size} Modified</StatusBadge>
+            )}
+          </div>
+        </div>
+      }
+      footer={
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              onResetAllWeights();
+              setDraftWeights({ ...defaultWeights });
+            }}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 min-h-[44px] desktop-shell:min-h-[36px] text-xs font-semibold text-slate-200 transition cursor-pointer"
+          >
+            <RotateCcw aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+            <span>Reset All</span>
+          </button>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleResetCurrentRole}
+              disabled={modifiedKeys.size === 0 && !persistedWeights}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 disabled:opacity-45 disabled:cursor-not-allowed px-3 min-h-[44px] desktop-shell:min-h-[36px] text-xs font-semibold text-slate-200 transition cursor-pointer"
+            >
+              <span>Reset Role</span>
+            </button>
+            <PrimaryButton
+              type="button"
+              variant="primary"
+              onClick={handleSave}
+              data-testid="save-role-weights-btn"
+            >
+              <span>{hasUnsavedChanges ? 'Save Role Weights' : 'Done'}</span>
+            </PrimaryButton>
+          </div>
+        </div>
+      }
+    >
+      {/* Phase Switcher (IP / OOP) */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-700/80 bg-slate-800 p-3">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <ToggleButton
+            pressed={selectedPhase === 'in'}
+            onClick={() => setSelectedPhase('in')}
+            className={`min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border text-xs font-semibold transition cursor-pointer ${
+              selectedPhase === 'in'
+                ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-200'
+                : 'border-slate-700 bg-slate-900 text-slate-300 hover:text-white'
+            }`}
+          >
+            IP: {ipRoleName}
+          </ToggleButton>
+          <ToggleButton
+            pressed={selectedPhase === 'out'}
+            onClick={() => setSelectedPhase('out')}
+            className={`min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border text-xs font-semibold transition cursor-pointer ${
+              selectedPhase === 'out'
+                ? 'bg-sky-500/20 border-sky-500/50 text-sky-200'
+                : 'border-slate-700 bg-slate-900 text-slate-300 hover:text-white'
+            }`}
+          >
+            OOP: {oopRoleName}
+          </ToggleButton>
+        </div>
+        <span className="type-meta text-slate-400">Visible 1-20 attributes only · Default 3:1</span>
+      </div>
+
+      {/* Profile Management Bar */}
+      <div className="rounded-xl border border-slate-700/80 bg-slate-800 p-3 space-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <label
+            htmlFor="role-weight-profile-select"
+            className="type-label text-slate-300 shrink-0"
+          >
+            Profile
+          </label>
+          <select
+            id="role-weight-profile-select"
+            value={activeProfileId}
+            onChange={(e) => onSelectProfile(e.target.value)}
+            className="flex-1 min-w-[140px] rounded-lg border border-slate-700 bg-slate-900 px-3 min-h-[44px] desktop-shell:min-h-[36px] text-xs font-medium text-white focus:outline-none focus:ring-2 focus:ring-emerald-400"
+          >
+            <option value={DEFAULT_ROLE_WEIGHT_PROFILE_ID}>FM27 Default (3:1)</option>
+            {profiles.map((profile) => {
+              const roleCount = Object.keys(profile.roles).length;
+              return (
+                <option key={profile.id} value={profile.id}>
+                  {profile.name} ({roleCount} {roleCount === 1 ? 'role' : 'roles'})
+                </option>
+              );
+            })}
+          </select>
+
+          <button
+            type="button"
+            onClick={() => setShowNewProfileForm((prev) => !prev)}
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 px-3 min-h-[44px] desktop-shell:min-h-[36px] text-xs font-semibold text-slate-200 transition cursor-pointer"
+          >
+            <Plus aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+            <span>New</span>
+          </button>
+
+          {activeProfile && (
+            <button
+              type="button"
+              onClick={() => onDeleteProfile(activeProfile.id)}
+              aria-label={`Delete profile ${activeProfile.name}`}
+              className="inline-flex items-center justify-center rounded-lg border border-rose-500/40 bg-rose-950/30 hover:bg-rose-900/40 px-3 min-h-[44px] desktop-shell:min-h-[36px] text-xs font-semibold text-rose-300 transition cursor-pointer"
+            >
+              <Trash2 aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+            </button>
+          )}
+        </div>
+
+        {showNewProfileForm && (
+          <form onSubmit={handleCreateProfileSubmit} className="flex items-center gap-2 pt-1">
+            <input
+              type="text"
+              value={newProfileName}
+              onChange={(e) => setNewProfileName(e.target.value)}
+              placeholder="e.g. High-Press Meta"
+              maxLength={60}
+              aria-label="New profile name"
+              className="flex-1 rounded-lg border border-slate-700 bg-slate-900 px-3 min-h-[44px] desktop-shell:min-h-[36px] text-xs text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-400"
+            />
+            <PrimaryButton
+              type="submit"
+              size="sm"
+              variant="primary"
+              disabled={!newProfileName.trim()}
+            >
+              Create
+            </PrimaryButton>
+          </form>
+        )}
+
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <button
+            type="button"
+            onClick={() => setShowImportPanel((prev) => !prev)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 px-3 min-h-[44px] desktop-shell:min-h-[36px] text-xs font-semibold text-slate-200 transition cursor-pointer"
+          >
+            <Upload aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+            <span>Import JSON</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleExportJson}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 px-3 min-h-[44px] desktop-shell:min-h-[36px] text-xs font-semibold text-slate-200 transition cursor-pointer"
+          >
+            <Download aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+            <span>Export JSON</span>
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="application/json,.json"
+            onChange={handleImportFileChange}
+            className="hidden"
+            aria-label="Upload role weight profile JSON file"
+          />
+        </div>
+
+        {showImportPanel && (
+          <div className="space-y-2 rounded-lg border border-slate-700 bg-slate-900 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="type-meta text-slate-300">
+                Paste exported JSON or choose a .json file
+              </span>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="text-xs font-semibold text-emerald-400 hover:text-emerald-300 underline cursor-pointer"
+              >
+                Choose File
+              </button>
+            </div>
+            <textarea
+              value={importJsonText}
+              onChange={(e) => setImportJsonText(e.target.value)}
+              rows={3}
+              placeholder='{"schema":"fm27_role_weight_profile_v1", ...}'
+              aria-label="Paste role weight profile JSON"
+              className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-400"
+            />
+            <div className="flex justify-end">
+              <PrimaryButton
+                type="button"
+                size="sm"
+                variant="primary"
+                onClick={handleImportSubmit}
+                disabled={!importJsonText.trim()}
+              >
+                Apply Import
+              </PrimaryButton>
+            </div>
+          </div>
+        )}
+
+        {importStatus && (
+          <div
+            role="status"
+            className={`rounded-lg border px-3 py-2 text-xs ${
+              importStatus.tone === 'positive'
+                ? 'border-emerald-500/40 bg-emerald-950/30 text-emerald-200'
+                : 'border-rose-500/40 bg-rose-950/30 text-rose-200'
+            }`}
+          >
+            {importStatus.message}
+          </div>
+        )}
+      </div>
+
+      {/* Live Impact Preview (Top 3 Squad Fits) */}
+      <div
+        data-testid="role-weight-live-preview"
+        className="rounded-xl border border-emerald-500/30 bg-slate-800 p-3 space-y-2"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="type-label text-emerald-400 flex items-center gap-1.5">
+            <Sparkles aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+            <span>Live Impact Preview (Top 3 Squad Fits)</span>
+          </div>
+          <span className="type-meta text-slate-400">vs Default 3:1</span>
+        </div>
+
+        {topSquadFits.length === 0 ? (
+          <p className="text-xs text-slate-400">No squad players loaded for preview.</p>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            {topSquadFits.map((item, idx) => {
+              const deltaLabel =
+                item.delta > 0 ? `+${item.delta}%` : item.delta < 0 ? `${item.delta}%` : '0%';
+              const deltaTone =
+                item.delta > 0
+                  ? 'text-emerald-300'
+                  : item.delta < 0
+                    ? 'text-rose-300'
+                    : 'text-slate-400';
+              return (
+                <div
+                  key={item.player.id}
+                  className="rounded-lg border border-slate-700/80 bg-slate-900 px-3 py-2 flex flex-col justify-between gap-1"
+                >
+                  <div className="flex items-center justify-between gap-1 min-w-0">
+                    <span className="text-xs font-semibold text-white truncate">
+                      {idx + 1}. {item.player.name}
+                    </span>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-2 font-mono tabular-nums">
+                    <span className="text-sm font-bold text-emerald-300">{item.fitPct}%</span>
+                    <span className={`type-meta font-semibold ${deltaTone}`}>{deltaLabel}</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Category Tabs (Physical / Mental / Technical / Goalkeeping) */}
+      <div className="space-y-3">
+        <div
+          {...categoryTablist.getTablistProps()}
+          className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 rounded-xl border border-slate-700/80 bg-slate-800 p-2"
+        >
+          {WEIGHT_CATEGORY_TABS.map((tab, index) => {
+            const isActive = activeCategory === tab.id;
+            const modCount = categoryModifiedCounts[tab.id];
+            return (
+              <button
+                key={tab.id}
+                {...categoryTablist.getTabProps(tab.id, index)}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 min-h-[44px] desktop-shell:min-h-[34px] text-xs font-semibold transition cursor-pointer ${
+                  isActive
+                    ? 'bg-emerald-500/20 border border-emerald-500/50 text-emerald-200'
+                    : 'border border-transparent text-slate-300 hover:bg-slate-800 hover:text-white'
+                }`}
+              >
+                <span>{tab.label}</span>
+                {modCount > 0 && <StatusBadge tone="warning">{modCount}</StatusBadge>}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Sliders Panel */}
+        <div
+          {...categoryTablist.getPanelProps(activeCategory)}
+          className="space-y-2 rounded-xl border border-slate-700/80 bg-slate-800 p-3"
+        >
+          {activeCategoryKeys.map((attrKey) => {
+            const label = FM27_ATTRIBUTE_LABELS[attrKey];
+            const defVal = defaultWeights[attrKey] ?? 0;
+            const curVal = draftWeights[attrKey] ?? 0;
+            const isModified = Math.abs(curVal - defVal) > 1e-6;
+            const tierLabel = defVal >= 3 ? 'Key' : defVal >= 1 ? 'Pref' : 'Extra';
+            const sliderId = `role-weight-slider-${attrKey}`;
+
+            return (
+              <div
+                key={attrKey}
+                className={`rounded-lg border px-3 py-2 transition ${
+                  isModified
+                    ? 'border-amber-400/50 bg-slate-900'
+                    : 'border-slate-700/60 bg-slate-900'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <div className="flex items-center gap-2 min-w-0">
+                    {isModified && (
+                      <span
+                        aria-hidden="true"
+                        className="h-2 w-2 rounded-full bg-amber-400 shrink-0"
+                      />
+                    )}
+                    <label
+                      htmlFor={sliderId}
+                      className="text-xs font-semibold text-slate-100 truncate cursor-pointer"
+                    >
+                      {label}
+                    </label>
+                    <span
+                      className={`rounded-md px-2 py-px type-meta font-mono ${
+                        tierLabel === 'Key'
+                          ? 'bg-emerald-500/15 text-emerald-300'
+                          : tierLabel === 'Pref'
+                            ? 'bg-sky-500/15 text-sky-300'
+                            : 'bg-slate-800 text-slate-400'
+                      }`}
+                    >
+                      {tierLabel} ({defVal.toFixed(1)})
+                    </span>
+                  </div>
+
+                  <span
+                    className={`font-mono text-xs font-bold tabular-nums shrink-0 ${
+                      isModified
+                        ? 'text-amber-300'
+                        : curVal > 0
+                          ? 'text-emerald-300'
+                          : 'text-slate-500'
+                    }`}
+                  >
+                    {curVal.toFixed(1)}x
+                  </span>
+                </div>
+
+                <input
+                  id={sliderId}
+                  type="range"
+                  min={ROLE_WEIGHT_MIN}
+                  max={ROLE_WEIGHT_MAX}
+                  step={ROLE_WEIGHT_STEP}
+                  value={curVal}
+                  aria-label={`${label} weight for ${activeRoleName}`}
+                  onChange={(e) => handleSliderChange(attrKey, Number(e.target.value))}
+                  className="w-full accent-emerald-400 cursor-pointer h-2 rounded-lg bg-slate-700"
+                />
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </MobileSheetFrame>
+  );
+};

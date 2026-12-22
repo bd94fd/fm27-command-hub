@@ -16,8 +16,10 @@ import { hasPopulatedPositionRatings } from './goalkeeperHelpers';
 import { isActiveClubPlayer } from './loanSemantics';
 import {
   computeWeightedAttributeFit,
+  resolveRoleWeightOverride,
   roundToOneDecimal,
   type RoleAttributeSpec,
+  type RoleWeightOverridesMap,
 } from './roleAttributeFit';
 import { resolveIsGoalkeeperPlayer } from './tacticalPositionParity';
 
@@ -593,12 +595,22 @@ export function scorePlayerForFm27Role(
     primaryPositionCodes?: ReadonlySet<CanonicalFmPositionCode>;
     combinedPositionCodes?: ReadonlySet<CanonicalFmPositionCode>;
     isGoalkeeper?: boolean;
+    customRoleWeights?: RoleWeightOverridesMap | null;
   },
 ): number | null {
   const spec = COMPILED_ROLE_ATTRIBUTES.get(role) ?? compileRoleAttributeSpec(role);
   if (spec.primary.length === 0 && spec.secondary.length === 0) return null;
 
-  let baseScore = computeWeightedAttributeFit(spec, player.attributes);
+  const customWeights = resolveRoleWeightOverride(
+    slotContext?.customRoleWeights,
+    role.phase === 'Out of Possession' ? 'out' : 'in',
+    role.name,
+  );
+  let baseScore = computeWeightedAttributeFit(
+    spec,
+    player.attributes,
+    customWeights ? { customWeights } : undefined,
+  );
   if (baseScore === null) return null;
   const isGkPlayer = resolveIsGoalkeeperPlayer(
     player,

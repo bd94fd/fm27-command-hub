@@ -44,6 +44,7 @@ import { setCustomSlotsForShape } from '../utils/campaignState';
 import { emitFeedback, emitStorageQuotaWarning, feedback } from '../utils/feedbackBus';
 import { subscribeCrossTabStore } from '../services/crossTabSync';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
+import { useRoleWeightProfiles } from '../hooks/useRoleWeightProfiles';
 import {
   FM27_MATCHDAY_COMPANION_KEY,
   buildMatchdayFixtureKey,
@@ -194,6 +195,7 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
     emitOnMount: initialSubTab !== 'pitch',
   });
   const { isDemoMode, sessionResetNonce, storage: sessionStorage } = useWorkspaceSession();
+  const { activeRoleWeights } = useRoleWeightProfiles();
   const [companionMode, setCompanionMode] = useState<boolean>(false);
   const [companionState, setCompanionState] = useState<PersistedMatchdayCompanionState>(() =>
     loadMatchdayCompanionState(sessionStorage),
@@ -453,6 +455,7 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
       excludeSuspended: true,
       activeSuspensions: combinedSuspensions,
       nextCompetitionName: nextComp,
+      customRoleWeights: activeRoleWeights,
     });
   }, [
     hasSquad,
@@ -461,6 +464,7 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
     activeShape,
     roleOnlyCustomSlots,
     combinedSuspensions,
+    activeRoleWeights,
   ]);
 
   const effectiveSolvedSlots = useMemo(

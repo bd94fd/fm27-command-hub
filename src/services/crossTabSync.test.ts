@@ -396,7 +396,7 @@ test('R272: coordinator key registry covers primary campaign, tracked targets, a
       `missing coordinator key mapping for companion store ${entry.id}`,
     );
   }
-  assert.equal(Object.keys(CROSS_TAB_STORAGE_KEY_TO_STORE_ID).length, 16);
+  assert.equal(Object.keys(CROSS_TAB_STORAGE_KEY_TO_STORE_ID).length, 17);
 });
 
 test('R272: missing syncRevision in legacy v1/v2/v3 backups defaults to 0 and schema rejects invalid revisions', () => {

@@ -187,7 +187,7 @@ if (fs.existsSync(assetsDir)) {
   );
   if (commandHubChunk) {
     // R359/R459/R491/R494/R495/R566/R578/R580/R582/R600/R604/R641/R668/R669/R671/R672/R697: Hub boot closure uses dedicated hub-boot-schemas (6 boot modules) while keeping 12 feature schemas in shared-lazy-store-schemas off the boot path.
-    const HUB_BOOT_MAX_BYTES = 168 * 1024;
+    const HUB_BOOT_MAX_BYTES = 170 * 1024;
     const HUB_BOOT_FORBIDDEN = [
       /^MobileClubHome-/,
       /^SharedReportView-/,
@@ -550,7 +550,7 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'tab: RecruitmentWorkspace',
       prefix: 'RecruitmentWorkspace-',
-      maxIncrementalGzipBytes: 222 * 1024,
+      maxIncrementalGzipBytes: 226 * 1024,
       forbidden: [
         /^offlineBriefingEngine-/,
         /^shared-lazy-tactics-data-/,
@@ -746,8 +746,8 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'hub-card: LeagueReportPanel',
       prefix: 'LeagueReportPanel-',
-      // R697: shared-lazy-store-schemas moved out of Hub boot into incremental closure for shared-lazy-finances-staff consumers.
-      maxIncrementalGzipBytes: 94 * 1024,
+      // R697/R717: shared-lazy-store-schemas moved out of Hub boot into incremental closure for shared-lazy-finances-staff consumers.
+      maxIncrementalGzipBytes: 96 * 1024,
       forbidden: [
         /^lazy-hub-cards-/,
         /^shared-lazy-save-runtime-/,
@@ -888,7 +888,7 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'panel: lazy-analyst-panels',
       prefix: 'lazy-analyst-panels-',
-      maxIncrementalGzipBytes: 275 * 1024,
+      maxIncrementalGzipBytes: 277 * 1024,
       forbidden: [
         /^shared-lazy-save-runtime-/,
         /^shared-lazy-save-cache-/,
@@ -910,7 +910,7 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'panel: lazy-hub-journey',
       prefix: 'lazy-hub-journey-',
-      maxIncrementalGzipBytes: 202 * 1024,
+      maxIncrementalGzipBytes: 205 * 1024,
       forbidden: [
         /^shared-lazy-save-runtime-/,
         /^offlineBriefingEngine-/,
