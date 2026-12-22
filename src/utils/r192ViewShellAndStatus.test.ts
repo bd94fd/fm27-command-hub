@@ -235,6 +235,48 @@ describe('R192 unified status tokens, pill caps, and shared view shell', () => {
       'Stacked strip should render 4 value <dd> + 2 non-empty sublabel <dd> (omitting "" and false)',
     );
     assertValidDefinitionListGroups(stackedHtml);
+
+    // R702: custom gridClassName, per-item className, automatic title tooltips, and ReactNode overrides
+    const proportionalHtml = renderToStaticMarkup(
+      React.createElement(InlineMetricStrip, {
+        ariaLabel: 'Proportional player metrics',
+        gridClassName: 'grid-cols-2 md:grid-cols-12',
+        items: [
+          {
+            id: 'wage',
+            label: 'Wage',
+            value: '£4.2K/wk',
+            className: 'md:col-span-2',
+          },
+          {
+            id: 'mins',
+            label: 'Season Mins',
+            value: '2 (2) apps · 210m · 6.74',
+            sublabel: 210,
+            className: 'md:col-span-4',
+          },
+          {
+            id: 'custom-node',
+            label: 'Status',
+            value: React.createElement('span', null, 'Key Starter'),
+            sublabel: React.createElement('span', null, 'Peak'),
+            valueTitle: 'Key Starter (Squad Leader)',
+            sublabelTitle: 'Peak readiness',
+            className: 'md:col-span-6',
+          },
+        ],
+      }),
+    );
+    assert.ok(proportionalHtml.includes('grid-cols-2 md:grid-cols-12'));
+    assert.ok(proportionalHtml.includes('md:col-span-2'));
+    assert.ok(proportionalHtml.includes('md:col-span-4'));
+    assert.ok(proportionalHtml.includes('md:col-span-6'));
+    assert.ok(proportionalHtml.includes('title="Season Mins"'));
+    assert.ok(proportionalHtml.includes('title="2 (2) apps · 210m · 6.74"'));
+    assert.ok(proportionalHtml.includes('title="210"'));
+    assert.ok(proportionalHtml.includes('title="Key Starter (Squad Leader)"'));
+    assert.ok(proportionalHtml.includes('title="Peak readiness"'));
+    assertValidDefinitionListGroups(proportionalHtml);
   });
 
   it('caps visible pills at 2 (card) and 3 (modal header) and renders an accessible +N more trigger', () => {

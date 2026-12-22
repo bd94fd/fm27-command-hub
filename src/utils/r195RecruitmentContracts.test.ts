@@ -740,6 +740,9 @@ test('R646: SquadAdviceView renders surface-elevated, InlineMetricStrip, StatusP
     age: 24,
     ability: 3.5,
     potential: 4.0,
+    apps: '2 (2)',
+    minutes: 210,
+    rating: 6.74,
     wage: '£12K/wk',
     wageNumeric: 12000,
     value: '£8.5M',
@@ -791,8 +794,12 @@ test('R646: SquadAdviceView renders surface-elevated, InlineMetricStrip, StatusP
     readSrc('src/components/recruitment/SquadAdviceView.tsx'),
     /dark:bg-slate-950/,
   );
-  // Desktop InlineMetricStrip renders semantic <dl> KPI row
-  assert.match(html, /<dl\b/);
+  // Desktop InlineMetricStrip renders semantic <dl> KPI row with R702 proportional 12-track spans & title tooltips
+  assert.match(html, /<dl\b[^>]*grid-cols-2 md:grid-cols-12/);
+  assert.match(html, /md:col-span-2/);
+  assert.match(html, /md:col-span-3/);
+  assert.match(html, /md:col-span-4/);
+  assert.match(html, /title="2 \(2\) apps · 210m · 6\.74"/);
   assert.match(html, /Wage/);
   assert.match(html, /Value/);
   assert.match(html, /Contract/);

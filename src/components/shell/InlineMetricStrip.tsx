@@ -14,8 +14,11 @@ export interface InlineMetricItem {
   readonly label: React.ReactNode;
   readonly value: React.ReactNode;
   readonly sublabel?: React.ReactNode;
+  readonly className?: string;
   readonly valueClassName?: string;
   readonly sublabelClassName?: string;
+  readonly valueTitle?: string;
+  readonly sublabelTitle?: string;
 }
 
 export interface InlineMetricStripProps {
@@ -23,6 +26,7 @@ export interface InlineMetricStripProps {
   layout?: 'horizontal' | 'stacked';
   ariaLabel?: string;
   className?: string;
+  gridClassName?: string;
 }
 
 function hasSublabel(sublabel: React.ReactNode): boolean {
@@ -31,11 +35,19 @@ function hasSublabel(sublabel: React.ReactNode): boolean {
   );
 }
 
+function resolveAutoTitle(content: React.ReactNode, override?: string): string | undefined {
+  if (override !== undefined) return override;
+  if (typeof content === 'string') return content.length > 0 ? content : undefined;
+  if (typeof content === 'number') return String(content);
+  return undefined;
+}
+
 export const InlineMetricStrip: React.FC<InlineMetricStripProps> = ({
   items,
   layout = 'horizontal',
   ariaLabel,
   className = '',
+  gridClassName = 'grid-cols-2 sm:grid-cols-4',
 }) => {
   if (items.length === 0) return null;
 
@@ -46,7 +58,10 @@ export const InlineMetricStrip: React.FC<InlineMetricStripProps> = ({
         className={`divide-y divide-slate-200/80 dark:divide-slate-800/80 ${className}`.trim()}
       >
         {items.map((item) => (
-          <div key={item.id} className="py-2 first:pt-0 last:pb-0 min-w-0">
+          <div
+            key={item.id}
+            className={`py-2 first:pt-0 last:pb-0 min-w-0 ${item.className ?? ''}`.trim()}
+          >
             <dt className="type-label text-slate-500 dark:text-slate-400">{item.label}</dt>
             <dd
               className={`mt-0.5 font-mono text-sm font-bold tabular-nums leading-tight break-words ${
@@ -73,12 +88,18 @@ export const InlineMetricStrip: React.FC<InlineMetricStripProps> = ({
   return (
     <dl
       aria-label={ariaLabel}
-      className={`grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-2 py-1.5 border-y border-slate-200/80 dark:border-slate-800/80 ${className}`.trim()}
+      className={`grid ${gridClassName} gap-x-4 gap-y-2 py-1.5 border-y border-slate-200/80 dark:border-slate-800/80 ${className}`.trim()}
     >
       {items.map((item) => (
-        <div key={item.id} className="min-w-0">
-          <dt className="type-label text-slate-500 dark:text-slate-400 truncate">{item.label}</dt>
+        <div key={item.id} className={`min-w-0 ${item.className ?? ''}`.trim()}>
+          <dt
+            title={resolveAutoTitle(item.label)}
+            className="type-label text-slate-500 dark:text-slate-400 truncate"
+          >
+            {item.label}
+          </dt>
           <dd
+            title={resolveAutoTitle(item.value, item.valueTitle)}
             className={`mt-0.5 font-mono text-xs sm:text-sm font-bold tabular-nums leading-tight truncate ${
               item.valueClassName ?? 'text-slate-900 dark:text-white'
             }`}
@@ -87,6 +108,7 @@ export const InlineMetricStrip: React.FC<InlineMetricStripProps> = ({
           </dd>
           {hasSublabel(item.sublabel) && (
             <dd
+              title={resolveAutoTitle(item.sublabel, item.sublabelTitle)}
               className={`mt-0.5 type-meta leading-snug truncate ${
                 item.sublabelClassName ?? 'text-slate-500 dark:text-slate-400'
               }`}
