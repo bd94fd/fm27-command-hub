@@ -193,6 +193,8 @@ export interface DecodeFmSaveOptions {
   fastSync?: boolean;
   /** Opt-in deep forensics scan (50-pass squad UID sweep on large humans sections for Calibration Lab) */
   includeDeepForensics?: boolean;
+  /** R716: Optional historical club player UIDs for bounded "Where Are They Now?" former-player lookup */
+  historicalPlayerUids?: number[];
   /** Optional remembered layout base hint ('27.0' | '27.1' | '27.2') for fast server decode routing */
   layoutBase?: '27.0' | '27.1' | '27.2';
   /** Internal/testing override: skip server probe and go straight to browser Pyodide */
@@ -1547,6 +1549,7 @@ export function decodeFmSaveInBrowserWorker(
     scope?: FmImportScope;
     fastSync?: boolean;
     includeDeepForensics?: boolean;
+    historicalPlayerUids?: number[];
     layoutBase?: '27.0' | '27.1' | '27.2';
     onCheckpoint?: (checkpoint: { stage: string; payload: DecodedFmSavePayload }) => void;
     benchmarkId?: string;
@@ -1569,6 +1572,9 @@ export function decodeFmSaveInBrowserWorker(
   const scope: FmImportScope = options.scope || 'managed_club_only';
   const fastSync = Boolean(options.fastSync);
   const includeDeepForensics = Boolean(options.includeDeepForensics);
+  const historicalPlayerUids = Array.isArray(options.historicalPlayerUids)
+    ? options.historicalPlayerUids
+    : undefined;
   const layoutBase = options.layoutBase;
   const usesCustomWorker = typeof options.workerFactory === 'function';
   const getNow = options.now ?? Date.now;
@@ -1817,6 +1823,7 @@ export function decodeFmSaveInBrowserWorker(
       scope,
       fastSync,
       includeDeepForensics,
+      ...(historicalPlayerUids && historicalPlayerUids.length > 0 ? { historicalPlayerUids } : {}),
       layoutBase,
     });
   });
@@ -1856,6 +1863,7 @@ export async function decodeFmSaveWithServerFirst(
         scope?: FmImportScope;
         fastSync?: boolean;
         includeDeepForensics?: boolean;
+        historicalPlayerUids?: number[];
         layoutBase?: '27.0' | '27.1' | '27.2';
         onCheckpoint?: (checkpoint: { stage: string; payload: DecodedFmSavePayload }) => void;
         benchmarkId?: string;
@@ -1972,6 +1980,7 @@ export async function decodeFmSaveWithServerFirst(
     scope,
     fastSync: fallbackFastSync,
     includeDeepForensics: options.includeDeepForensics,
+    historicalPlayerUids: options.historicalPlayerUids,
     layoutBase: options.layoutBase,
     onCheckpoint: options.onCheckpoint,
     benchmarkId: options.benchmarkId,

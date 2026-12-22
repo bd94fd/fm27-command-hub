@@ -42,6 +42,7 @@ import {
   MISSING_VALUE,
   formatExactMoney,
   formatExactWeeklyWage,
+  formatSignedClubMoney,
   formatSignedWeeklyWageDelta,
   formatStarRating,
   formatWeeklyWage,
@@ -102,6 +103,7 @@ interface SaveSnapshotDiffPanelProps {
 
 export type DiffTab =
   'summary' | 'risers' | 'fallers' | 'stats' | 'contracts' | 'arrivals' | 'departed';
+type FormerPlayerFilter = 'all' | 'at_new_club' | 'on_loan' | 'free_agent' | 'retired_or_removed';
 type TimelineMetric = 'avgAbility' | 'totalWagePw' | 'xgDiff' | 'leaguePosition';
 
 const EMPTY_LIVE_MATCHES: MatchLogEntry[] = [];
@@ -145,6 +147,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
     () => initialPair?.latest.cacheKey ?? initialSnapshots?.[0]?.cacheKey ?? '',
   );
   const [activeTab, setActiveTab] = useState<DiffTab>(initialTab);
+  const [formerFilter, setFormerFilter] = useState<FormerPlayerFilter>('all');
   const [timelineMetric, setTimelineMetric] = useState<TimelineMetric>('avgAbility');
 
   // AI Journey Briefing state (cached locally + auto-triggered once per uncached save pair)
@@ -1619,7 +1622,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                       },
                       {
                         id: 'departed',
-                        label: `Departed (${diff.departed.length})`,
+                        label: `Former Players (${diff.formerPlayers.length})`,
                         icon: UserMinus,
                       },
                     ] as const
@@ -1900,25 +1903,186 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                       ))}
 
                     {activeTab === 'departed' &&
-                      (diff.departed.length === 0 ? (
+                      (diff.formerPlayers.length === 0 ? (
                         <div className="p-4 text-slate-400">No squad departures detected.</div>
                       ) : (
-                        diff.departed.map((p) => (
-                          <div
-                            key={p.uid}
-                            className="flex items-center justify-between gap-2 px-4 py-3"
-                          >
+                        (() => {
+                          const counts = {
+                            all: diff.formerPlayers.length,
+                            at_new_club: diff.formerPlayers.filter(
+                              (p) => p.status === 'at_new_club',
+                            ).length,
+                            on_loan: diff.formerPlayers.filter((p) => p.status === 'on_loan')
+                              .length,
+                            free_agent: diff.formerPlayers.filter((p) => p.status === 'free_agent')
+                              .length,
+                            retired_or_removed: diff.formerPlayers.filter(
+                              (p) => p.status === 'retired_or_removed',
+                            ).length,
+                          };
+                          const visibleFormer =
+                            formerFilter === 'all'
+                              ? diff.formerPlayers
+                              : diff.formerPlayers.filter((p) => p.status === formerFilter);
+
+                          return (
                             <div>
-                              <span className="font-semibold text-white">{p.name}</span>
-                              <span className="ml-2 text-slate-400">
-                                {p.position} · Age {formatAge(p.age)}
-                              </span>
+                              <div className="flex flex-wrap items-center gap-2 px-4 py-2 border-b border-slate-800/70">
+                                {(
+                                  [
+                                    { id: 'all', label: `All (${counts.all})` },
+                                    {
+                                      id: 'at_new_club',
+                                      label: `At New Club (${counts.at_new_club})`,
+                                    },
+                                    { id: 'on_loan', label: `On Loan (${counts.on_loan})` },
+                                    {
+                                      id: 'free_agent',
+                                      label: `Free Agent (${counts.free_agent})`,
+                                    },
+                                    {
+                                      id: 'retired_or_removed',
+                                      label: `Retired (${counts.retired_or_removed})`,
+                                    },
+                                  ] as const
+                                ).map((chip) => {
+                                  const active = formerFilter === chip.id;
+                                  return (
+                                    <ToggleButton
+                                      key={chip.id}
+                                      pressed={active}
+                                      onClick={() => setFormerFilter(chip.id)}
+                                      className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center rounded-lg px-3 text-xs font-medium transition cursor-pointer whitespace-nowrap ${
+                                        active
+                                          ? 'bg-sky-500/20 text-sky-300 border border-sky-500/40'
+                                          : 'bg-slate-900/70 text-slate-400 border border-slate-800 hover:text-slate-200'
+                                      }`}
+                                    >
+                                      {chip.label}
+                                    </ToggleButton>
+                                  );
+                                })}
+                              </div>
+
+                              {visibleFormer.length === 0 ? (
+                                <div className="p-4 text-slate-400">
+                                  No former players match this status filter.
+                                </div>
+                              ) : (
+                                visibleFormer.map((p) => {
+                                  const badgeTone =
+                                    p.status === 'at_new_club'
+                                      ? 'info'
+                                      : p.status === 'on_loan'
+                                        ? 'warning'
+                                        : p.status === 'free_agent'
+                                          ? 'neutral'
+                                          : 'critical';
+                                  const badgeLabel =
+                                    p.status === 'at_new_club'
+                                      ? `At ${p.currentClub || 'New Club'}`
+                                      : p.status === 'on_loan'
+                                        ? `On Loan · ${p.currentClub || 'Loan Club'}${p.parentClub ? ` (${p.parentClub})` : ''}`
+                                        : p.status === 'free_agent'
+                                          ? 'Free Agent'
+                                          : p.hasPostExitRecord
+                                            ? 'Retired / Removed'
+                                            : 'Departed';
+                                  const appsCount = p.seasonStats
+                                    ? (p.seasonStats.appearances ??
+                                      p.seasonStats.starts + p.seasonStats.subApps)
+                                    : null;
+
+                                  return (
+                                    <div
+                                      key={p.uid}
+                                      className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 px-4 py-3 border-t border-slate-800/70 first:border-t-0"
+                                    >
+                                      <div className="min-w-0 space-y-1">
+                                        <div className="flex flex-wrap items-center gap-2">
+                                          <span className="font-semibold text-white">{p.name}</span>
+                                          <span className="text-slate-400">
+                                            {p.position} · Age{' '}
+                                            {formatAge(p.currentAge ?? p.ageAtExit)}
+                                          </span>
+                                          <StatusBadge tone={badgeTone} size="sm">
+                                            {badgeLabel}
+                                          </StatusBadge>
+                                        </div>
+                                        {p.seasonStats && appsCount !== null && appsCount > 0 && (
+                                          <div className="flex flex-wrap items-center gap-3 font-mono type-meta text-slate-400 tabular-nums">
+                                            <span>{appsCount} apps</span>
+                                            <span>{p.seasonStats.goals}G</span>
+                                            <span>{p.seasonStats.assists}A</span>
+                                            {p.seasonStats.averageRating !== null && (
+                                              <span className="text-sky-300">
+                                                {p.seasonStats.averageRating.toFixed(2)} avg
+                                              </span>
+                                            )}
+                                          </div>
+                                        )}
+                                      </div>
+
+                                      <div className="flex flex-wrap items-center gap-3 font-mono type-meta tabular-nums min-w-0 max-w-full desktop-shell:shrink-0">
+                                        <span className="text-slate-300">
+                                          {p.currentStars !== null ? (
+                                            <>
+                                              {formatStarRating(p.abilityAtExit)} &rarr;{' '}
+                                              {formatStarRating(p.currentStars)}
+                                              {p.abilityDelta !== null && p.abilityDelta !== 0 && (
+                                                <span
+                                                  className={`ml-1 ${
+                                                    p.abilityDelta > 0
+                                                      ? 'text-emerald-400'
+                                                      : 'text-rose-400'
+                                                  }`}
+                                                >
+                                                  ({p.abilityDelta > 0 ? '+' : ''}
+                                                  {p.abilityDelta.toFixed(1)}★)
+                                                </span>
+                                              )}
+                                            </>
+                                          ) : (
+                                            formatStarRating(p.abilityAtExit)
+                                          )}
+                                        </span>
+                                        {p.currentMarketValue !== null ? (
+                                          <span className="text-slate-300">
+                                            {formatExactMoney(p.currentMarketValue, currencySymbol)}
+                                            {p.marketValueDelta !== null &&
+                                              p.marketValueDelta !== 0 && (
+                                                <span
+                                                  className={`ml-1 ${
+                                                    p.marketValueDelta > 0
+                                                      ? 'text-emerald-400'
+                                                      : 'text-rose-400'
+                                                  }`}
+                                                >
+                                                  (
+                                                  {formatSignedClubMoney(
+                                                    p.marketValueDelta,
+                                                    currencySymbol,
+                                                  )}
+                                                  )
+                                                </span>
+                                              )}
+                                          </span>
+                                        ) : (
+                                          <span className="text-slate-400">
+                                            {formatWeeklyWage(
+                                              p.currentWagePw ?? p.wagePwAtExit,
+                                              currencySymbol,
+                                            )}
+                                          </span>
+                                        )}
+                                      </div>
+                                    </div>
+                                  );
+                                })
+                              )}
                             </div>
-                            <span className="font-mono text-slate-400 tabular-nums">
-                              {p.ability.toFixed(1)}★ · {formatWeeklyWage(p.wagePw, currencySymbol)}
-                            </span>
-                          </div>
-                        ))
+                          );
+                        })()
                       ))}
                   </div>
                 )}

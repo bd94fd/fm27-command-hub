@@ -578,7 +578,7 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
     assert.ok(screen.getByRole('button', { name: /Star Fallers/ }));
     assert.ok(screen.getByRole('button', { name: /Contracts/ }));
     assert.ok(screen.getByRole('button', { name: /Arrivals/ }));
-    assert.ok(screen.getByRole('button', { name: /Departed/ }));
+    assert.ok(screen.getByRole('button', { name: /Former Players/ }));
     assert.equal(screen.queryByRole('button', { name: /Sell-High Timing/ }), null);
     assert.equal(screen.queryByRole('button', { name: /Relegated Club Raids/ }), null);
   });
@@ -913,5 +913,190 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
       resetTelemetryStateForTests();
       resetUsageSignalStateForTests();
     }
+  });
+
+  test('R716: Former Players tab renders destination/loan/free-agent/retired badges, star/value deltas, season stats, and status filters', async () => {
+    const [olderBase, newerBase] = makeComponentSaveHistoryPoints();
+    const older: SaveHistoryPoint = {
+      ...olderBase,
+      cacheKey: 'r716-older',
+      inGameDate: '01/09/2026',
+      players: [
+        {
+          uid: 101,
+          name: 'Stayed Mid',
+          position: 'M (C)',
+          age: 24,
+          ability: 3.5,
+          potential: 4.0,
+          marketValue: 2_000_000,
+          marketValueState: 'ok',
+          wagePw: 8_000,
+          expires: '30/06/2029',
+        },
+        {
+          uid: 201,
+          name: 'Sold Striker',
+          position: 'ST (C)',
+          age: 23,
+          ability: 3.5,
+          potential: 4.0,
+          marketValue: 3_000_000,
+          marketValueState: 'ok',
+          wagePw: 10_000,
+          expires: '30/06/2028',
+        },
+        {
+          uid: 202,
+          name: 'Loaned Winger',
+          position: 'AM (R)',
+          age: 21,
+          ability: 3.0,
+          potential: 4.5,
+          marketValue: 1_500_000,
+          marketValueState: 'ok',
+          wagePw: 5_000,
+          expires: '30/06/2029',
+        },
+        {
+          uid: 203,
+          name: 'Released Keeper',
+          position: 'GK',
+          age: 32,
+          ability: 2.5,
+          potential: 2.5,
+          marketValue: 250_000,
+          marketValueState: 'ok',
+          wagePw: 4_000,
+          expires: '30/06/2027',
+        },
+        {
+          uid: 204,
+          name: 'Retired Veteran',
+          position: 'D (C)',
+          age: 36,
+          ability: 2.5,
+          potential: 2.5,
+          marketValue: 100_000,
+          marketValueState: 'ok',
+          wagePw: 3_500,
+          expires: '30/06/2027',
+        },
+      ],
+    };
+    const newer: SaveHistoryPoint = {
+      ...newerBase,
+      cacheKey: 'r716-newer',
+      inGameDate: '01/03/2027',
+      players: [
+        {
+          uid: 101,
+          name: 'Stayed Mid',
+          position: 'M (C)',
+          age: 24,
+          ability: 3.5,
+          potential: 4.0,
+          marketValue: 2_200_000,
+          marketValueState: 'ok',
+          wagePw: 8_000,
+          expires: '30/06/2029',
+        },
+      ],
+      formerPlayers: [
+        {
+          uid: 201,
+          status: 'at_new_club',
+          name: 'Sold Striker',
+          position: 'ST (C)',
+          age: 24,
+          currentClub: 'Club Brugge',
+          onLoan: false,
+          isFreeAgent: false,
+          ability: 4.0,
+          marketValue: 5_000_000,
+          marketValueState: 'ok',
+          wagePw: 18_000,
+          seasonStats: {
+            minutes: 1800,
+            starts: 20,
+            subApps: 2,
+            appearances: 22,
+            averageRating: 7.35,
+            goals: 14,
+            assists: 4,
+          },
+        },
+        {
+          uid: 202,
+          status: 'on_loan',
+          name: 'Loaned Winger',
+          position: 'AM (R)',
+          age: 21,
+          currentClub: 'Westerlo',
+          onLoan: true,
+          parentClub: 'KRC Genk',
+          isFreeAgent: false,
+          ability: 3.5,
+          marketValue: 2_000_000,
+          marketValueState: 'ok',
+          wagePw: 7_000,
+        },
+        {
+          uid: 203,
+          status: 'free_agent',
+          name: 'Released Keeper',
+          position: 'GK',
+          age: 32,
+          currentClub: null,
+          onLoan: false,
+          isFreeAgent: true,
+          ability: 2.5,
+          marketValue: null,
+          marketValueState: 'unset',
+          wagePw: 0,
+        },
+        {
+          uid: 204,
+          status: 'retired_or_removed',
+          currentClub: null,
+          onLoan: false,
+          isFreeAgent: false,
+        },
+      ],
+    };
+
+    restoreIdb = installInMemoryIndexedDb([newer, older]);
+
+    render(
+      <CurrencyProvider currencySymbol="£">
+        <SaveSnapshotDiffPanel refreshToken="r716-former" />
+      </CurrencyProvider>,
+    );
+
+    await screen.findByLabelText('Baseline snapshot');
+
+    const formerTab = screen.getByRole('button', { name: /Former Players \(4\)/ });
+    fireEvent.click(formerTab);
+
+    assert.ok(screen.getByText('At Club Brugge'));
+    assert.ok(screen.getByText(/On Loan · Westerlo/));
+    assert.ok(screen.getByText('Free Agent'));
+    assert.ok(screen.getByText('Retired / Removed'));
+    assert.ok(screen.getByText('22 apps'));
+    assert.ok(screen.getByText('14G'));
+    assert.ok(screen.getByText('7.35 avg'));
+
+    // Filter to On Loan only
+    fireEvent.click(screen.getByRole('button', { name: 'On Loan (1)' }));
+    assert.ok(screen.getByText('Loaned Winger'));
+    assert.equal(screen.queryByText('Sold Striker'), null);
+    assert.equal(screen.queryByText('Released Keeper'), null);
+
+    // Filter to Retired
+    fireEvent.click(screen.getByRole('button', { name: 'Retired (1)' }));
+    assert.ok(screen.getByText('Retired Veteran'));
+    assert.equal(screen.queryByText('Loaned Winger'), null);
+
+    await harness.flushMicrotasks(5);
   });
 });

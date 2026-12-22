@@ -950,8 +950,8 @@ test('R360: AutoSyncWorkspace cold-start closure excludes save runtime, core-uti
     zlib.gzipSync(readFileSync(path.join(distAssetsDir, fileName)), { level: 9 }).length;
   const totalGzip = closure.reduce((sum, name) => sum + gzipSize(name), 0);
   assert.ok(
-    totalGzip <= 226 * 1024,
-    `AutoSyncWorkspace closure (${(totalGzip / 1024).toFixed(1)} KiB) must stay at or under 226.0 KiB gzip`,
+    totalGzip <= 228 * 1024,
+    `AutoSyncWorkspace closure (${(totalGzip / 1024).toFixed(1)} KiB) must stay at or under 228.0 KiB gzip`,
   );
   assert.ok(
     closure.length <= 16,

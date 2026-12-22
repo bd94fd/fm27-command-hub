@@ -2973,6 +2973,8 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
               >
                 <ClubGovernanceBanner
                   governance={liveGovernance}
+                  players={players}
+                  saveDate={currentSaveDate}
                   extractionManifest={hydratedFmSave?.decodedPayload?.extractionManifest ?? null}
                   onAskAnalyst={(prompt) => {
                     setMobileHubView('chat');
@@ -3189,6 +3191,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                     ? `Runway: ${hydratedFmSave.financialRunway.status}`
                     : null
                 }
+                tacticFormation={hydratedFmSave?.lastMatchTactic?.inPossessionFormation ?? null}
                 onAskAnalyst={(prompt) => {
                   setMobileHubView('chat');
                   void runAnalystDispatch({

@@ -20,6 +20,8 @@ import type { RecruitmentTarget } from '../types/fmSave';
 import type { ClubFinancialInput } from '../utils/transferAudit';
 import { MentoringOptimizerCard } from './MentoringOptimizerCard';
 import { computeInfluenceMapLabelLayouts } from './MentoringInfluenceMap';
+import { CaptaincyAuditPanel } from './CaptaincyAuditPanel';
+import { buildCaptaincyAudit } from '../utils/captaincyAudit';
 import { SquadTrainingView } from './squad/SquadTrainingView';
 
 function makePlayer(
@@ -1145,5 +1147,89 @@ describe('R605: Influence vs Personality Map & Sign a Mentor UI', () => {
       statusRegion.textContent,
       'Imported targets are missing visible personality and Determination.',
     );
+  });
+
+  test('R716: CaptaincyAuditPanel renders holders, top 3, concerns, excluded disclosure toggle, empty state, and Analyst CTA', () => {
+    const players: PlayerRecord[] = [
+      makePlayer({
+        id: 'cap-1',
+        uid: 9401,
+        name: 'Aging Captain',
+        position: 'D (C)',
+        age: 34,
+        isCaptain: true,
+        expires: '30/06/2027',
+        contractExpiryMonths: 4,
+        personality: 'Temperamental',
+        status: 'Starter',
+        attributes: { leadership: 16, determination: 14, teamwork: 13 },
+      }),
+      makePlayer({
+        id: 'vc-1',
+        uid: 9402,
+        name: 'Loanee Vice',
+        position: 'M (C)',
+        age: 26,
+        isViceCaptain: true,
+        onLoan: true,
+        personality: 'Resolute',
+        status: 'Starter',
+        attributes: { leadership: 14, determination: 15, teamwork: 14 },
+      }),
+      makePlayer({
+        id: 'succ-1',
+        uid: 9403,
+        name: 'Future Captain',
+        position: 'M (C)',
+        age: 25,
+        expires: '30/06/2030',
+        contractExpiryMonths: 36,
+        personality: 'Model Professional',
+        status: 'Starter',
+        attributes: { leadership: 18, determination: 17, teamwork: 16 },
+      }),
+      makePlayer({
+        id: 'youth-1',
+        uid: 9404,
+        name: 'Young Prospect',
+        position: 'ST (C)',
+        age: 19,
+        expires: '30/06/2030',
+        contractExpiryMonths: 36,
+        personality: 'Model Citizen',
+        status: 'Rotation',
+        attributes: { leadership: 15, determination: 17, teamwork: 15 },
+      }),
+    ];
+
+    const report = buildCaptaincyAudit(players, '15/02/2027');
+    const prompts: string[] = [];
+
+    const { rerender } = render(
+      <CaptaincyAuditPanel report={report} onAskAnalyst={(p) => prompts.push(p)} />,
+    );
+
+    assert.ok(screen.getByTestId('captaincy-audit-panel'));
+    assert.ok(screen.getAllByText('Aging Captain').length >= 1);
+    assert.ok(screen.getAllByText('Loanee Vice').length >= 1);
+    assert.ok(screen.getAllByText('Future Captain').length >= 1);
+    assert.ok(screen.getAllByText(/On Loan/).length >= 1);
+    assert.ok(screen.getByText(/5m left/));
+
+    fireEvent.click(screen.getByRole('button', { name: /Audit Captaincy in Analyst/i }));
+    assert.equal(prompts.length, 1);
+    assert.match(prompts[0], /Audit our FM27 club captaincy/);
+
+    const excludedBtn = screen.getByRole('button', { name: /Excluded Players/i });
+    fireEvent.click(excludedBtn);
+    assert.ok(screen.getByText('Young Prospect'));
+    fireEvent.click(excludedBtn);
+    assert.equal(screen.queryByText('Young Prospect'), null);
+
+    // Empty state
+    const emptyReport = buildCaptaincyAudit([], '15/02/2027');
+    rerender(<CaptaincyAuditPanel report={emptyReport} />);
+    assert.equal(screen.getAllByText('Not assigned in save').length, 2);
+    assert.ok(screen.getByText(/No permanent senior players meet the 23\+ age/i));
   });
 });

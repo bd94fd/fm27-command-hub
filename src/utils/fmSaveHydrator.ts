@@ -15,6 +15,7 @@ import {
   DivisionFixture,
   FinancialRunway,
   FmExtractionManifest,
+  FormerPlayerRecord,
   IndividualTrainingIntensity,
   InternalReliabilityFlags,
   JobVacancyEntry,
@@ -330,6 +331,8 @@ export interface DecodedFmSavePayload {
   training?: Record<string, unknown>;
   /** R158: club-owned players currently away on loan (never in `players`). */
   loansOut?: DecodedLoanedOutPlayer[];
+  /** R716: bounded "Where Are They Now?" records for former squad players (visible fields only). */
+  formerPlayers?: FormerPlayerRecord[];
   squadPlanner?: Array<{
     seasonOffset: number;
     slot: number;

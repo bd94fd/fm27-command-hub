@@ -17,6 +17,7 @@ import type {
 } from '../services/saveCache';
 import { normalizeChronicleClubScope } from '../services/saveCache';
 import type { SeasonRecapReport } from './seasonRecapAwards';
+import { selectBestXiLineup, type BestXiLineup } from './bestXiPitch';
 import { parseSaveDateMs } from './saveJourneyTimeline';
 import { formatDisplayDate } from './dateFormat';
 import { aggregateCompetitiveMatchRecord, classifyMatchEntryBucket } from './matchScopeHelpers';
@@ -91,6 +92,7 @@ export interface EnrichedChronicleChapter {
   departures: ChronicleTransferHighlight[];
   balanceChange: ChronicleBalanceChange | null;
   milestones: ChronicleMilestone[];
+  bestXi?: BestXiLineup | null;
 }
 
 export interface EnrichChronicleInput {
@@ -252,6 +254,7 @@ function buildEnrichedChronicleChapter(
   let leaguePositionSwing: ChronicleLeagueSwing | null = null;
   const arrivals: ChronicleTransferHighlight[] = [];
   const departures: ChronicleTransferHighlight[] = [];
+  const arrivalUids = new Set<number>();
   let balanceChange: ChronicleBalanceChange | null = null;
 
   if (earliestSnap && latestSnap && earliestSnap.cacheKey !== latestSnap.cacheKey) {
@@ -267,7 +270,10 @@ function buildEnrichedChronicleChapter(
     const byStars = (a: ChronicleTransferHighlight, b: ChronicleTransferHighlight) =>
       Number.parseFloat(b.abilityStars) - Number.parseFloat(a.abilityStars);
     for (const p of latestSnap.players) {
-      if (!earlyUids.has(p.uid)) arrivals.push(toTransferHighlight(p, currencySymbol));
+      if (!earlyUids.has(p.uid)) {
+        arrivalUids.add(p.uid);
+        arrivals.push(toTransferHighlight(p, currencySymbol));
+      }
     }
     for (const p of earliestSnap.players) {
       if (!lateUids.has(p.uid)) departures.push(toTransferHighlight(p, currencySymbol));
@@ -355,6 +361,13 @@ function buildEnrichedChronicleChapter(
   const latestSnapshotDate =
     formattedLatestSnapshot && formattedLatestSnapshot !== '--' ? formattedLatestSnapshot : null;
 
+  const bestXi = latestSnap
+    ? selectBestXiLineup(latestSnap.players, {
+        tacticFormation: latestSnap.tacticFormation,
+        arrivalUids,
+      })
+    : null;
+
   return {
     chapter,
     dateRangeLabel: formatChapterDateRange(chapter.startDate, chapter.endDate),
@@ -378,6 +391,7 @@ function buildEnrichedChronicleChapter(
     departures,
     balanceChange,
     milestones,
+    bestXi,
   };
 }
 

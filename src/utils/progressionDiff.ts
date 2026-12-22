@@ -4,7 +4,7 @@
  */
 
 import { PlayerRecord } from '../types/fm27';
-import type { RecruitmentTarget } from '../types/fmSave';
+import type { FormerPlayerRecord, FormerPlayerStatus, RecruitmentTarget } from '../types/fmSave';
 import { publishCrossTabUpdate } from '../services/crossTabSync';
 import { isValidAttribute, readValidAttribute } from './attributeValidity';
 import { isAgeAtMost } from './ageValidity';
@@ -31,6 +31,7 @@ import {
   MAX_PROGRESSION_SNAPSHOTS,
   normalizeProgressionArchive,
   sortProgressionArchiveChronologically,
+  type FormerPlayerProgressionSnapshot,
   type PlayerProgressionSnapshot,
   type ProgressionMentoringGroupSnapshot,
   type ProgressionSnapshot,
@@ -44,6 +45,7 @@ export {
   isGoalkeeperPosition,
   MAX_PROGRESSION_SNAPSHOTS,
   sortProgressionArchiveChronologically,
+  type FormerPlayerProgressionSnapshot,
   type PlayerProgressionSnapshot,
   type ProgressionMentoringGroupSnapshot,
   type ProgressionSnapshot,
@@ -224,6 +226,11 @@ export interface PlayerProgressionSummary {
   meaningfulDeltas: AttributeDeltaEntry[];
   minorDeltas: AttributeDeltaEntry[];
   deltas: AttributeDeltaEntry[];
+  /** R716: True when the player left the club between baseline and latest save. */
+  isDeparted?: boolean;
+  formerStatus?: FormerPlayerStatus;
+  currentClub?: string | null;
+  parentClub?: string | null;
 }
 
 export interface YouthIntakeFlag {
@@ -283,6 +290,8 @@ export interface ProgressionDiffReport {
   majorShiftsCount: number;
   filteredIrrelevantCount: number;
   playerSummaries: PlayerProgressionSummary[];
+  /** R716: Former club players who left between baseline and latest save with visible post-exit attribute diffs. */
+  departedPlayerSummaries: PlayerProgressionSummary[];
   mentoringDeterminationJumps: AttributeDeltaEntry[];
   mentoringProgress: MentoringProgressComparison;
   newgenRadar: YouthIntakeFlag[];
@@ -463,6 +472,40 @@ export interface ProgressionClubBudgets {
  * optionally including visible-only shortlist target market snapshots,
  * active mentoring groups, and club budget baselines (zero raw CA/PA).
  */
+function buildFormerPlayerSnapshots(
+  formerPlayers?: readonly FormerPlayerRecord[],
+): Record<number, FormerPlayerProgressionSnapshot> | undefined {
+  if (!Array.isArray(formerPlayers) || formerPlayers.length === 0) return undefined;
+  const out: Record<number, FormerPlayerProgressionSnapshot> = {};
+  let count = 0;
+  for (const fp of formerPlayers) {
+    if (typeof fp.uid !== 'number' || !Number.isFinite(fp.uid) || fp.uid <= 0) continue;
+    const cleanUid = Math.round(fp.uid);
+    const abilityStars =
+      typeof fp.ability === 'number' && Number.isFinite(fp.ability) && fp.ability > 0
+        ? Math.min(5, fp.ability)
+        : undefined;
+    out[cleanUid] = {
+      uid: cleanUid,
+      name: (fp.name || '').trim(),
+      position: (fp.position || '').trim(),
+      age: typeof fp.age === 'number' && Number.isFinite(fp.age) ? Math.round(fp.age) : 0,
+      status: fp.status,
+      ...(fp.currentClub ? { currentClub: fp.currentClub } : {}),
+      ...(fp.onLoan === true ? { onLoan: true } : {}),
+      ...(fp.parentClub ? { parentClub: fp.parentClub } : {}),
+      ...(fp.isFreeAgent === true ? { isFreeAgent: true } : {}),
+      ...(abilityStars !== undefined ? { abilityStars } : {}),
+      attributes: extractNumericCamelCaseAttributes(
+        fp.attributes as PlayerRecord['attributes'] | undefined,
+      ),
+    };
+    count += 1;
+    if (count >= 150) break;
+  }
+  return count > 0 ? out : undefined;
+}
+
 export function buildProgressionSnapshot(
   saveDate: string,
   clubName: string,
@@ -471,6 +514,7 @@ export function buildProgressionSnapshot(
   recruitmentTargets?: readonly RecruitmentTarget[],
   mentoringGroups?: readonly ProgressionMentoringGroupSnapshot[],
   clubBudgets?: ProgressionClubBudgets | null,
+  formerPlayers?: readonly FormerPlayerRecord[],
 ): ProgressionSnapshot {
   const playersByUid: Record<number, PlayerProgressionSnapshot> = {};
 
@@ -521,6 +565,7 @@ export function buildProgressionSnapshot(
     };
   }
 
+  const formerPlayerSnapshots = buildFormerPlayerSnapshots(formerPlayers);
   const shortlistTargets = buildShortlistTargetSnapshots(recruitmentTargets);
   const normalizedMentoringGroups = buildMentoringGroupSnapshots(mentoringGroups);
   const clubWageBudgetWeekly =
@@ -541,6 +586,7 @@ export function buildProgressionSnapshot(
     clubName: clubName.trim() || 'Managed Club',
     capturedAt,
     players: playersByUid,
+    ...(formerPlayerSnapshots ? { formerPlayers: formerPlayerSnapshots } : {}),
     ...(shortlistTargets ? { shortlistTargets } : {}),
     ...(normalizedMentoringGroups ? { mentoringGroups: normalizedMentoringGroups } : {}),
     ...(clubWageBudgetWeekly !== undefined ? { clubWageBudgetWeekly } : {}),
@@ -688,6 +734,7 @@ export function captureProgressionSnapshot(
   recruitmentTargets?: readonly RecruitmentTarget[],
   mentoringGroups?: readonly ProgressionMentoringGroupSnapshot[],
   clubBudgets?: ProgressionClubBudgets | null,
+  formerPlayers?: readonly FormerPlayerRecord[],
 ): {
   archive: ProgressionSnapshot[];
   saved: boolean;
@@ -704,6 +751,7 @@ export function captureProgressionSnapshot(
     recruitmentTargets,
     mentoringGroups,
     clubBudgets,
+    formerPlayers,
   );
   if (Object.keys(snapshot.players).length === 0) {
     const existing = loadProgressionArchive(storage);
@@ -781,6 +829,7 @@ export function computeProgressionDiff(
   const fallers: AttributeDeltaEntry[] = [];
   const mentoringDeterminationJumps: AttributeDeltaEntry[] = [];
   const playerSummaries: PlayerProgressionSummary[] = [];
+  const departedPlayerSummaries: PlayerProgressionSummary[] = [];
   const newgenRadar: YouthIntakeFlag[] = [];
   let filteredIrrelevantCount = 0;
   let majorShiftsCount = 0;
@@ -1011,6 +1060,99 @@ export function computeProgressionDiff(
     }
   }
 
+  // R716: Compute visible post-exit attribute deltas for players who left the club
+  const latestFormerPlayers = latest.formerPlayers || {};
+  for (const basePlayer of Object.values(baselinePlayers)) {
+    if (basePlayer.onTrial) continue;
+    const uid = basePlayer.uid;
+    if (latestPlayers[uid]) continue;
+    const former = latestFormerPlayers[uid];
+    if (!former) continue;
+
+    const resolvedPosition = former.position || basePlayer.position;
+    const resolvedName = former.name || basePlayer.name;
+    const resolvedAge = former.age > 0 ? former.age : basePlayer.age;
+    const formerDeltas: AttributeDeltaEntry[] = [];
+    let fRises = 0;
+    let fFalls = 0;
+    let fMajor = 0;
+    let fKey = 0;
+    let fMinor = 0;
+
+    for (const [attrName, toVal] of Object.entries(former.attributes || {})) {
+      const fromVal = basePlayer.attributes[attrName];
+      if (!isValidAttribute(fromVal) || !isValidAttribute(toVal)) continue;
+      const delta = toVal - fromVal;
+      if (delta === 0) continue;
+      if (!isAttributeRelevantForPosition(attrName, resolvedPosition)) continue;
+
+      const isKeyStat = isKeyRoleAttribute(attrName, resolvedPosition);
+      const impactTier: ProgressionImpactTier =
+        Math.abs(delta) >= 2 ? 'major' : isKeyStat ? 'key' : 'minor';
+      if (impactTier === 'major') fMajor += 1;
+      else if (impactTier === 'key') fKey += 1;
+      else fMinor += 1;
+
+      if (delta > 0) fRises += delta;
+      else fFalls += Math.abs(delta);
+
+      formerDeltas.push({
+        uid,
+        playerName: resolvedName,
+        position: resolvedPosition,
+        age: resolvedAge,
+        attributeName: attrName,
+        attributeLabel: formatAttributeLabel(attrName),
+        isKeyStat,
+        impactTier,
+        fromValue: fromVal,
+        toValue: toVal,
+        delta,
+      });
+    }
+
+    formerDeltas.sort(
+      (a, b) =>
+        tierRank(a.impactTier) - tierRank(b.impactTier) ||
+        Math.abs(b.delta) - Math.abs(a.delta) ||
+        b.delta - a.delta ||
+        a.attributeLabel.localeCompare(b.attributeLabel),
+    );
+    const meaningfulDeltas = formerDeltas.filter(
+      (d) => d.impactTier === 'major' || d.impactTier === 'key',
+    );
+    const minorDeltas = formerDeltas.filter((d) => d.impactTier === 'minor');
+    const impactScore = fMajor * 10 + fKey * 3 + Math.abs(fRises - fFalls) + fMinor * 0.5;
+
+    departedPlayerSummaries.push({
+      uid,
+      playerName: resolvedName,
+      position: resolvedPosition,
+      age: resolvedAge,
+      netDelta: fRises - fFalls,
+      totalRises: fRises,
+      totalFalls: fFalls,
+      majorCount: fMajor,
+      keyCount: fKey,
+      minorCount: fMinor,
+      impactScore,
+      meaningfulDeltas,
+      minorDeltas,
+      deltas: formerDeltas,
+      isDeparted: true,
+      formerStatus: former.status,
+      currentClub: former.currentClub ?? null,
+      parentClub: former.parentClub ?? null,
+    });
+  }
+
+  departedPlayerSummaries.sort(
+    (a, b) =>
+      b.impactScore - a.impactScore ||
+      b.netDelta - a.netDelta ||
+      a.playerName.localeCompare(b.playerName),
+  );
+
   risers.sort(
     (a, b) =>
       b.delta - a.delta ||
@@ -1102,6 +1244,7 @@ export function computeProgressionDiff(
     majorShiftsCount,
     filteredIrrelevantCount,
     playerSummaries,
+    departedPlayerSummaries,
     mentoringDeterminationJumps,
     mentoringProgress,
     newgenRadar,

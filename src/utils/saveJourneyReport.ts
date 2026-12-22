@@ -26,6 +26,11 @@ import {
   summarizeMatchesByScope,
 } from './matchScopeHelpers';
 import type { MatchLogEntry } from '../types/fm27';
+import type {
+  FormerPlayerRecord,
+  FormerPlayerSeasonStats,
+  FormerPlayerStatus,
+} from '../types/fmSave';
 import type { CompactPlayerSnapshot, SaveHistoryPoint } from '../services/saveCache';
 
 export interface JourneyTimelinePoint {
@@ -160,6 +165,29 @@ export interface SnapshotKpiDeltas {
   toLeaguePosition?: number | null;
 }
 
+export interface DepartedFormerPlayerEntry {
+  uid: number;
+  name: string;
+  position: string;
+  ageAtExit: number;
+  abilityAtExit: number;
+  marketValueAtExit: number | null;
+  wagePwAtExit: number;
+  status: FormerPlayerStatus;
+  hasPostExitRecord: boolean;
+  currentClub: string | null;
+  onLoan: boolean;
+  parentClub: string | null;
+  isFreeAgent: boolean;
+  currentAge: number | null;
+  currentStars: number | null;
+  abilityDelta: number | null;
+  currentMarketValue: number | null;
+  marketValueDelta: number | null;
+  currentWagePw: number | null;
+  seasonStats: FormerPlayerSeasonStats | null;
+}
+
 export interface SnapshotDiffSummary {
   fromDate: string;
   toDate: string;
@@ -169,6 +197,8 @@ export interface SnapshotDiffSummary {
   valueChanges: PlayerValueDelta[];
   newgens: PlayerGrowthDelta[];
   departed: CompactPlayerSnapshot[];
+  /** R716: Departed players enriched with bounded visible-only post-exit club/loan/free-agent/retired records. */
+  formerPlayers: DepartedFormerPlayerEntry[];
   contractChanges: ContractChangeDelta[];
   kpiDeltas: SnapshotKpiDeltas;
 }
@@ -197,11 +227,77 @@ export function diffSaveHistoryPoints(
   const valueChanges: PlayerValueDelta[] = [];
   const newgens: PlayerGrowthDelta[] = [];
   const departed: CompactPlayerSnapshot[] = [];
+  const formerPlayers: DepartedFormerPlayerEntry[] = [];
   const contractChanges: ContractChangeDelta[] = [];
+
+  const formerByUid = new Map<number, FormerPlayerRecord>();
+  for (const fp of current.formerPlayers ?? []) {
+    if (typeof fp.uid === 'number' && Number.isFinite(fp.uid)) {
+      formerByUid.set(fp.uid, fp);
+    }
+  }
 
   for (const prev of prevPermanent) {
     if (!currByUid.has(prev.uid)) {
       departed.push(prev);
+      const matched = formerByUid.get(prev.uid);
+      const currentStars =
+        matched && typeof matched.ability === 'number' && Number.isFinite(matched.ability)
+          ? Number(matched.ability.toFixed(2))
+          : null;
+      const abilityDelta =
+        currentStars !== null && Number.isFinite(prev.ability)
+          ? Number((currentStars - prev.ability).toFixed(2))
+          : null;
+      const prevValUsable =
+        prev.marketValue != null &&
+        Number.isFinite(prev.marketValue) &&
+        prev.marketValue > 0 &&
+        prev.marketValueState !== 'capped' &&
+        prev.marketValueState !== 'unset' &&
+        prev.marketValueState !== 'zero';
+      const currValUsable =
+        matched?.marketValue != null &&
+        Number.isFinite(matched.marketValue) &&
+        matched.marketValue > 0 &&
+        matched.marketValueState !== 'capped' &&
+        matched.marketValueState !== 'unset' &&
+        matched.marketValueState !== 'zero';
+      const currentMarketValue = currValUsable ? Math.round(matched!.marketValue!) : null;
+      const marketValueDelta =
+        prevValUsable && currentMarketValue !== null
+          ? Math.round(currentMarketValue - prev.marketValue!)
+          : null;
+      const status: FormerPlayerStatus = matched?.status ?? 'retired_or_removed';
+
+      formerPlayers.push({
+        uid: prev.uid,
+        name: prev.name,
+        position: matched?.position || prev.position,
+        ageAtExit: prev.age,
+        abilityAtExit: prev.ability,
+        marketValueAtExit: prevValUsable ? Math.round(prev.marketValue!) : null,
+        wagePwAtExit: prev.wagePw,
+        status,
+        hasPostExitRecord: Boolean(matched),
+        currentClub: matched?.currentClub ?? null,
+        onLoan: Boolean(matched?.onLoan || status === 'on_loan'),
+        parentClub: matched?.parentClub ?? null,
+        isFreeAgent: Boolean(matched?.isFreeAgent || status === 'free_agent'),
+        currentAge:
+          matched && typeof matched.age === 'number' && Number.isFinite(matched.age)
+            ? matched.age
+            : null,
+        currentStars,
+        abilityDelta,
+        currentMarketValue,
+        marketValueDelta,
+        currentWagePw:
+          matched && typeof matched.wagePw === 'number' && Number.isFinite(matched.wagePw)
+            ? matched.wagePw
+            : null,
+        seasonStats: matched?.seasonStats ?? null,
+      });
     }
   }
 
@@ -313,6 +409,11 @@ export function diffSaveHistoryPoints(
   valueChanges.sort((a, b) => Math.abs(b.valueDelta) - Math.abs(a.valueDelta));
   newgens.sort((a, b) => a.age - b.age || b.uid - a.uid);
   departed.sort((a, b) => b.ability - a.ability);
+  formerPlayers.sort((a, b) => {
+    const aScore = a.currentStars ?? a.abilityAtExit;
+    const bScore = b.currentStars ?? b.abilityAtExit;
+    return bScore - aScore || a.name.localeCompare(b.name);
+  });
   contractChanges.sort((a, b) => Math.abs(b.wageDeltaPw) - Math.abs(a.wageDeltaPw));
 
   const fromAvgAbility =
@@ -353,6 +454,7 @@ export function diffSaveHistoryPoints(
     valueChanges,
     newgens,
     departed,
+    formerPlayers,
     contractChanges,
     kpiDeltas: {
       squadCountDelta: currPermanent.length - prevPermanent.length,

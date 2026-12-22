@@ -51,6 +51,7 @@ import { captureEvent, reportWorkflowFailure } from '../utils/telemetry';
 import { MISSING_VALUE } from '../utils/formatting';
 import { parseSaveDateMs } from '../utils/saveJourneyTimeline';
 import { SectionHeading } from './ui/SectionHeading';
+import { BestXiPitchCard } from './BestXiPitchCard';
 import { StatusBadge } from './ui/StatusBadge';
 
 export interface SaveChroniclePanelProps {
@@ -958,6 +959,15 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
                     </div>
                   ))}
                 </div>
+
+                {/* Chapter Best XI Pitch (gold markers for new arrivals) */}
+                {selectedEnriched.bestXi && (
+                  <BestXiPitchCard
+                    lineup={selectedEnriched.bestXi}
+                    title="Chapter Best XI"
+                    testId="chronicle-chapter-best-xi-pitch"
+                  />
+                )}
 
                 {/* Key Arrivals & Departures (Star ratings only, zero raw CA/PA) */}
                 {selectedEnriched.arrivals.length > 0 || selectedEnriched.departures.length > 0 ? (

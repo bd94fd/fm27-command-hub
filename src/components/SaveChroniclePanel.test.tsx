@@ -28,6 +28,8 @@ import {
 import { WorkspaceSessionProvider } from '../context/WorkspaceSessionContext';
 import { SaveChroniclePanel } from './SaveChroniclePanel';
 import { SeasonRecapAwardsCard } from './SeasonRecapAwardsCard';
+import { BestXiPitchCard } from './BestXiPitchCard';
+import { selectBestXiLineup } from '../utils/bestXiPitch';
 import { REPORT_HINTS, ShareReportModal } from './ShareReportModal';
 import { initTelemetry, resetTelemetryStateForTests } from '../utils/telemetry';
 import { resetUsageSignalStateForTests } from '../utils/usageSignals';
@@ -1739,5 +1741,139 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
       resetTelemetryStateForTests();
       resetUsageSignalStateForTests();
     }
+  });
+
+  test('R716: BestXiPitchCard renders null when empty and renders SVG pitch, legend, and ratings when populated', () => {
+    const { container, rerender } = render(<BestXiPitchCard lineup={null} />);
+    assert.equal(container.innerHTML, '');
+
+    const squad = [
+      {
+        uid: 1,
+        name: 'Koen Casteels',
+        position: 'GK',
+        rating: 7.3,
+        minutes: 2700,
+        goals: 0,
+        assists: 0,
+        ability: 3.5,
+      },
+      {
+        uid: 2,
+        name: 'Timothy Castagne',
+        position: 'D (R)',
+        rating: 7.2,
+        minutes: 2400,
+        goals: 1,
+        assists: 4,
+        ability: 3.5,
+      },
+      {
+        uid: 3,
+        name: 'Jan Vertonghen',
+        position: 'D (C)',
+        rating: 7.4,
+        minutes: 2600,
+        goals: 2,
+        assists: 1,
+        ability: 3.5,
+      },
+      {
+        uid: 4,
+        name: 'Wout Faes',
+        position: 'D (C)',
+        rating: 7.1,
+        minutes: 2500,
+        goals: 1,
+        assists: 0,
+        ability: 3.5,
+      },
+      {
+        uid: 5,
+        name: 'Maxim De Cuyper',
+        position: 'D (L)',
+        rating: 7.35,
+        minutes: 2450,
+        goals: 3,
+        assists: 6,
+        ability: 3.5,
+      },
+      {
+        uid: 6,
+        name: 'Amadou Onana',
+        position: 'DM',
+        rating: 7.3,
+        minutes: 2550,
+        goals: 2,
+        assists: 2,
+        ability: 3.5,
+      },
+      {
+        uid: 7,
+        name: 'Youri Tielemans',
+        position: 'M (C)',
+        rating: 7.5,
+        minutes: 2600,
+        goals: 6,
+        assists: 7,
+        ability: 4.0,
+      },
+      {
+        uid: 8,
+        name: 'Kevin De Bruyne',
+        position: 'AM (C)',
+        rating: 7.8,
+        minutes: 2300,
+        goals: 9,
+        assists: 14,
+        ability: 4.5,
+      },
+      {
+        uid: 9,
+        name: 'Jeremy Doku',
+        position: 'AM (R)',
+        rating: 7.45,
+        minutes: 2200,
+        goals: 7,
+        assists: 9,
+        ability: 4.0,
+      },
+      {
+        uid: 10,
+        name: 'Leandro Trossard',
+        position: 'AM (L)',
+        rating: 7.4,
+        minutes: 2150,
+        goals: 10,
+        assists: 6,
+        ability: 4.0,
+      },
+      {
+        uid: 11,
+        name: 'Romelu Lukaku',
+        position: 'ST (C)',
+        rating: 0,
+        minutes: 2400,
+        goals: 22,
+        assists: 3,
+        ability: 4.0,
+      },
+    ];
+
+    const lineup = selectBestXiLineup(squad, {
+      tacticFormation: '4-3-3 DM Wide',
+      arrivalUids: new Set([11]),
+    });
+    assert.ok(lineup);
+
+    rerender(<BestXiPitchCard lineup={lineup} title="Chapter Best XI" showLegend={true} />);
+    assert.ok(screen.getByTestId('best-xi-pitch-card'));
+    assert.ok(screen.getByText('Chapter Best XI'));
+    assert.ok(screen.getByText('4-3-3 DM Wide'));
+    assert.ok(screen.getByText(/New arrival \(1\)/));
+    assert.ok(screen.getByRole('img', { name: 'Chapter Best XI (4-3-3 DM Wide)' }));
+
+    rerender(<BestXiPitchCard lineup={lineup} title="Season Best XI" showLegend={false} />);
+    assert.equal(screen.queryByText(/New arrival/), null);
   });
 });

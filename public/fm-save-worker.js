@@ -81,9 +81,9 @@ async function ensureBooted(reply, origin) {
       });
 
       const resolvedOrigin = origin || self.location.origin;
-      const patcherUrl = new URL('/fm_layout_patcher.py?v=96', resolvedOrigin).href;
-      const adapterUrl = new URL('/fm_fmsave_adapter.py?v=96', resolvedOrigin).href;
-      const mapperUrl = new URL('/fm-save-mapper.py?v=96', resolvedOrigin).href;
+      const patcherUrl = new URL('/fm_layout_patcher.py?v=97', resolvedOrigin).href;
+      const adapterUrl = new URL('/fm_fmsave_adapter.py?v=97', resolvedOrigin).href;
+      const mapperUrl = new URL('/fm-save-mapper.py?v=97', resolvedOrigin).href;
 
       // Kick off independent asset fetches (wheel + SHA-256 verification and the
       // three versioned Python scripts) immediately so they run in parallel with
@@ -251,6 +251,7 @@ self.onmessage = async (event) => {
     origin,
     fastSync,
     layoutBase,
+    historicalPlayerUids,
     includeDeepForensics,
   } = event.data || {};
   const useFastSync = Boolean(fastSync);
@@ -391,6 +392,9 @@ self.onmessage = async (event) => {
         scope || 'managed_club_only',
         useFastSync,
         layoutBase || null,
+        Array.isArray(historicalPlayerUids) && historicalPlayerUids.length > 0
+          ? JSON.stringify(historicalPlayerUids)
+          : null,
       );
       const meta = JSON.parse(metaJson);
 

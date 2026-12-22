@@ -24,6 +24,7 @@ import {
 } from './matchScopeHelpers';
 import { isAgeAtMost, readValidAge } from './ageValidity';
 import { isActiveClubPlayer, resolveClubWeeklyWageShare } from './loanSemantics';
+import { selectBestXiLineup, type BestXiLineup } from './bestXiPitch';
 
 export interface SeasonRecapLeagueSnapshot {
   competitionName: string;
@@ -41,6 +42,7 @@ export interface SeasonRecapInput {
   leagueStanding?: SeasonRecapLeagueSnapshot | null;
   bankBalance?: number | null;
   runwayLabel?: string | null;
+  tacticFormation?: string | null;
   currencySymbol?: CurrencySymbol;
 }
 
@@ -74,6 +76,7 @@ export interface SeasonRecapReport {
   financeLine: string | null;
   headline: string;
   awards: SeasonAwardCard[];
+  bestXi?: BestXiLineup | null;
 }
 
 export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapReport {
@@ -230,7 +233,23 @@ export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapRepo
   }
   const financeLine = financeParts.length > 0 ? financeParts.join(' · ') : null;
 
-  const hasData = played > 0 || awards.length > 0;
+  const bestXi = selectBestXiLineup(
+    activePlayers.map((p, idx) => ({
+      uid: typeof p.uid === 'number' && Number.isFinite(p.uid) && p.uid > 0 ? p.uid : idx + 1,
+      name: p.name,
+      position: p.position,
+      rating: p.rating,
+      minutes: p.minutes,
+      goals: p.goals,
+      assists: p.assists,
+      ability: p.ability,
+      onLoan: p.onLoan,
+      onTrial: p.onTrial,
+    })),
+    { tacticFormation: input.tacticFormation },
+  );
+
+  const hasData = played > 0 || awards.length > 0 || bestXi !== null;
   const headline = !hasData
     ? 'Import a .fm save with competitive matches played to generate your Season Recap & Awards.'
     : leagueLine
@@ -255,6 +274,7 @@ export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapRepo
     financeLine,
     headline,
     awards,
+    bestXi,
   };
 }
 

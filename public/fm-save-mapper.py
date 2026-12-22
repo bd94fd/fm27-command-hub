@@ -54,7 +54,7 @@ try:
 except (ImportError, AttributeError):
     _fmsave_adapter = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=96"
+MAPPER_CACHE_BUSTER = "?v=97"
 NEXT_OPPONENT_SCOUT_BUDGET_SEC = 2.5
 JOB_MARKET_BUDGET_SEC = 5.0
 STAFF_MARKET_SCAN_BUDGET_SEC = 4.0 if sys.platform != "emscripten" else 3.0
@@ -1409,6 +1409,9 @@ def step_close() -> None:
     _STATE["loans_out_uids"] = set()
     _STATE["squad_pindex_map"] = {}
     _STATE["target_pindex_map"] = {}
+    _STATE["former_pindex_map"] = {}
+    _STATE["historical_player_uids"] = []
+    _STATE["former_players"] = []
     _STATE["target_league_by_uid"] = {}
     _STATE["squad_season_players_by_uid"] = {}
     _STATE["squad_history_selectors"] = {}
@@ -1764,6 +1767,7 @@ def step_open(
     import_scope: str = "managed_club_only",
     fast_sync: bool = False,
     layout_base_override: str | None = None,
+    historical_player_uids: Any = None,
 ) -> str:
     t0 = time.monotonic()
     step_close()
@@ -1771,6 +1775,7 @@ def step_open(
     _STATE["save"] = save
     _STATE["import_scope"] = (import_scope or "managed_club_only").strip()
     _STATE["fast_sync"] = bool(fast_sync)
+    _STATE["historical_player_uids"] = _normalize_historical_player_uids(historical_player_uids)
     _STATE["layout_base_override"] = (
         _layout_patcher.normalize_layout_base(layout_base_override)
         if _layout_patcher is not None
@@ -4755,6 +4760,255 @@ def _extract_manager_shortlist(
 
 _MARKET_SCAN_BUDGET_SECONDS = 4.0 if _IS_PYODIDE else 6.0
 _MARKET_SCAN_MAX_TARGETS = 360
+_MAX_FORMER_PLAYER_UIDS = 150
+_FORMER_PLAYER_LOOKUP_BUDGET_SECONDS = 0.85
+
+
+def _normalize_historical_player_uids(raw_uids: Any) -> list[int]:
+    """Normalize and cap unique positive historical club player UIDs."""
+    if raw_uids is None:
+        return []
+    if isinstance(raw_uids, str):
+        stripped = raw_uids.strip()
+        if not stripped:
+            return []
+        try:
+            parsed = json.loads(stripped)
+            raw_iter = parsed if isinstance(parsed, (list, tuple, set)) else [
+                tok.strip() for tok in stripped.split(",") if tok.strip()
+            ]
+        except (ValueError, TypeError):
+            raw_iter = [tok.strip() for tok in stripped.split(",") if tok.strip()]
+    elif isinstance(raw_uids, (list, tuple, set)):
+        raw_iter = raw_uids
+    else:
+        return []
+    out: list[int] = []
+    seen: set[int] = set()
+    for item in raw_iter:
+        uid_val = _int(item, None)
+        if uid_val is not None and uid_val > 0 and uid_val not in seen:
+            seen.add(uid_val)
+            out.append(uid_val)
+            if len(out) >= _MAX_FORMER_PLAYER_UIDS:
+                break
+    return out
+
+
+def _estimate_former_player_visible_stars(attr_dict: dict[str, int], position: str) -> float:
+    """Estimate visible 0.5-5.0 star rating strictly from visible 1-20 attributes (zero raw CA/PA)."""
+    is_gk = "GK" in (position or "").upper()
+    keys = (
+        ("reflexes", "handling", "oneOnOnes", "aerialReach", "commandOfArea", "positioning", "agility", "decisions")
+        if is_gk
+        else ("pace", "acceleration", "stamina", "decisions", "anticipation", "composure", "passing", "firstTouch", "technique", "workRate")
+    )
+    vals = [int(attr_dict[k]) for k in keys if isinstance(attr_dict.get(k), (int, float)) and 1 <= attr_dict[k] <= 20]
+    if not vals:
+        return 2.5
+    avg = sum(vals) / len(vals)
+    # Map visible 1-20 attribute average cleanly into 0.5 - 5.0 stars in 0.5 increments
+    raw_stars = max(0.5, min(5.0, ((avg - 4.0) / 13.0) * 4.5 + 0.5))
+    return round(raw_stars * 2.0) / 2.0
+
+
+def _build_former_player_dict(
+    p: Any,
+    game_date: Any,
+    club_by_uid: dict[int, Any] | None = None,
+) -> dict[str, Any] | None:
+    """Serialize a matched former player with strictly visible FM27 fields (zero raw CA/PA)."""
+    uid = _int(getattr(p, "uid", None), None)
+    if uid is None or uid <= 0:
+        return None
+    name = str(getattr(p, "name", None) or "").strip()
+    if not name:
+        return None
+
+    age = _int(getattr(p, "age", None), None)
+    attrs = getattr(p, "attributes", None)
+    attr_dict = _extract_52_attributes(p, attrs)
+
+    nat_pos = [str(x) for x in (getattr(p, "natural_positions", None) or []) if x]
+    acc_pos = [str(x) for x in (getattr(p, "accomplished_positions", None) or []) if x]
+    fallback_pos = str(getattr(p, "position", None) or "MC")
+    primary_pos = nat_pos[0] if nat_pos else (acc_pos[0] if acc_pos else fallback_pos)
+
+    p_club_uid = _int(getattr(p, "club_uid", None), None)
+    club_name_raw = str(getattr(p, "club_name", None) or "").strip()
+    if not club_name_raw and p_club_uid and isinstance(club_by_uid, dict):
+        c_entry = club_by_uid.get(p_club_uid)
+        club_name_raw = str(getattr(c_entry, "name", None) or (c_entry.get("name") if isinstance(c_entry, dict) else "") or "").strip()
+
+    contract = getattr(p, "contract", None)
+    is_on_loan = bool(getattr(p, "on_loan", False) or getattr(p, "is_on_loan", False))
+    parent_club_raw = str(
+        _first_attr(p, ("parent_club_name", "parent_club", "owner_club_name", "contract_club_name")) or ""
+    ).strip()
+    if not parent_club_raw and contract is not None:
+        parent_club_raw = str(
+            _first_attr(contract, ("parent_club_name", "club_name", "owner_club_name")) or ""
+        ).strip()
+    if not parent_club_raw and is_on_loan:
+        parent_cuid = _int(
+            _first_attr(p, ("parent_club_uid", "owner_club_uid"))
+            or (_first_attr(contract, ("club_uid", "parent_club_uid")) if contract is not None else None),
+            None,
+        )
+        if parent_cuid and isinstance(club_by_uid, dict):
+            pc_entry = club_by_uid.get(parent_cuid)
+            parent_club_raw = str(
+                getattr(pc_entry, "name", None)
+                or (pc_entry.get("name") if isinstance(pc_entry, dict) else "")
+                or ""
+            ).strip()
+
+    is_free_agent = bool(
+        (not is_on_loan)
+        and ((p_club_uid in (None, 0)) and not club_name_raw)
+    )
+    if is_on_loan:
+        status = "on_loan"
+    elif is_free_agent:
+        status = "free_agent"
+    else:
+        status = "at_new_club"
+
+    wage_pw = _int(
+        (getattr(contract, "wage", None) if contract is not None else None)
+        or getattr(p, "wage", None),
+        0,
+    ) or 0
+
+    raw_tv = getattr(p, "transfer_value", None)
+    raw_tv_state = _enum_token(getattr(p, "transfer_value_state", None))
+    if isinstance(raw_tv, (int, float)) and raw_tv > 0:
+        market_value: int | None = int(round(raw_tv))
+    elif raw_tv_state == "zero":
+        market_value = 0
+    else:
+        market_value = None
+
+    if market_value is None:
+        mv_state = "unset"
+    elif raw_tv_state in {"placeholder", "capped", "max"} or market_value >= 300_000_000:
+        mv_state = "capped"
+    elif raw_tv_state == "zero" or market_value == 0:
+        mv_state = "zero"
+    else:
+        mv_state = "ok"
+
+    visible_stars = _estimate_former_player_visible_stars(attr_dict, primary_pos)
+    season_stats: dict[str, Any] | None = None
+    raw_apps = _int(_first_attr(p, ("appearances", "apps")), None)
+    raw_goals = _int(getattr(p, "goals", None), None)
+    raw_assists = _int(getattr(p, "assists", None), None)
+    raw_rating = _first_attr(p, ("average_rating", "rating"))
+    if any(x is not None for x in (raw_apps, raw_goals, raw_assists, raw_rating)):
+        season_stats = {
+            "appearances": raw_apps or 0,
+            "goals": raw_goals or 0,
+            "assists": raw_assists or 0,
+            "rating": round(float(raw_rating), 2) if isinstance(raw_rating, (int, float)) and raw_rating > 0 else None,
+        }
+
+    return {
+        "uid": uid,
+        "name": name,
+        "position": primary_pos,
+        "age": age,
+        "status": status,
+        "currentClub": None if is_free_agent else (club_name_raw or None),
+        "onLoan": is_on_loan,
+        "parentClub": parent_club_raw or None,
+        "isFreeAgent": is_free_agent,
+        "ability": visible_stars,
+        "marketValue": market_value,
+        "marketValueState": mv_state,
+        "wagePw": wage_pw,
+        "attributes": attr_dict,
+        "seasonStats": season_stats,
+    }
+
+
+def _extract_former_players_lookup(
+    save: Any,
+    game_date: Any,
+    historical_uids: list[int],
+    current_squad_uids: set[int],
+) -> list[dict[str, Any]]:
+    """Bounded 'Where Are They Now?' lookup for departed historical club UIDs.
+    Reuses the single warm `game_db` borrow; marks unmatched UIDs explicitly as
+    `retired_or_removed`. Strictly visible fields only (zero raw CA/PA)."""
+    departed_uids = [
+        uid for uid in historical_uids[:_MAX_FORMER_PLAYER_UIDS]
+        if uid > 0 and uid not in current_squad_uids
+    ]
+    if not departed_uids or save is None:
+        return []
+
+    target_uid_set = set(departed_uids)
+    matched_list: list[dict[str, Any]] | None = None
+    ctx = getattr(save, "_context", None)
+
+    if ctx is not None and _fmsave_adapter is not None:
+        fast_fn = getattr(_fmsave_adapter, "extract_former_players_fast", None)
+        if callable(fast_fn):
+            matched_list = fast_fn(
+                save,
+                game_date,
+                _STATE,
+                target_uids=target_uid_set,
+                build_former_player=_build_former_player_dict,
+                time_budget_s=_FORMER_PLAYER_LOOKUP_BUDGET_SECONDS,
+                record_fallback=_record_fast_fallback,
+            )
+
+    if matched_list is None:
+        # Lightweight test-double / fallback path using save.players()
+        matched_list = []
+        players_fn = getattr(save, "players", None)
+        if callable(players_fn):
+            club_meta = _STATE.get("club_meta_by_uid") if isinstance(_STATE.get("club_meta_by_uid"), dict) else {}
+            seen_found: set[int] = set()
+            try:
+                for raw_p in players_fn() or ():
+                    p_uid = _int(getattr(raw_p, "uid", None), None)
+                    if p_uid in target_uid_set and p_uid not in seen_found:
+                        seen_found.add(p_uid)
+                        built = _build_former_player_dict(raw_p, game_date, club_meta)
+                        if built is not None:
+                            matched_list.append(built)
+                        if len(seen_found) >= len(target_uid_set):
+                            break
+            except Exception as exc:
+                _record_warning(f"former_players_lookup: {type(exc).__name__}")
+
+    by_uid = {int(item["uid"]): item for item in matched_list if isinstance(item, dict) and item.get("uid")}
+    ordered_out: list[dict[str, Any]] = []
+    for uid in departed_uids:
+        found = by_uid.get(uid)
+        if found is not None:
+            ordered_out.append(found)
+        else:
+            ordered_out.append({
+                "uid": uid,
+                "name": None,
+                "position": None,
+                "age": None,
+                "status": "retired_or_removed",
+                "currentClub": None,
+                "onLoan": False,
+                "parentClub": None,
+                "isFreeAgent": False,
+                "ability": None,
+                "marketValue": None,
+                "marketValueState": "unset",
+                "wagePw": None,
+                "attributes": {},
+                "seasonStats": None,
+            })
+    return ordered_out
 
 
 def _estimate_club_wage_cap_pw() -> int:
@@ -7856,6 +8110,20 @@ def step_3_4_market_scan_and_release_gamedb(fast_sync: bool | None = None) -> st
     _STATE["recruitment_targets"] = recruitment_targets
     _STATE["staff_market"] = staff_market_targets
 
+    # Bounded former-player post-exit lookup while game_db is STILL warm in RAM
+    historical_uids = _STATE.get("historical_player_uids") or []
+    if save is not None and historical_uids:
+        current_squad_uids = {
+            int(p["uid"])
+            for p in (_STATE.get("players_out") or [])
+            if isinstance(p, dict) and p.get("uid") is not None
+        }
+        _STATE["former_players"] = _extract_former_players_lookup(
+            save, game_date, historical_uids, current_squad_uids
+        )
+    else:
+        _STATE["former_players"] = []
+
     # Capture stage/stadium/summary indexes while game_db is STILL warm in RAM
     if save is not None:
         _prefetch_fixture_gamedb_indexes(save)
@@ -8083,7 +8351,15 @@ def step_4_1_season_stats(fast_sync: bool | None = None) -> str:
         for t in recruitment_targets
         if isinstance(t, dict) and t.get("uid") is not None
     }
-    all_stat_uids = set(squad_uids or ()) | set(loans_out_uids) | target_uids
+    former_players = _STATE.get("former_players") or []
+    former_uids = {
+        int(fp["uid"])
+        for fp in former_players
+        if isinstance(fp, dict)
+        and fp.get("uid") is not None
+        and fp.get("status") != "retired_or_removed"
+    }
+    all_stat_uids = set(squad_uids or ()) | set(loans_out_uids) | target_uids | former_uids
     loan_club_uid_by_uid = {
         int(lo["uid"]): lo.get("loanClubUid")
         for lo in loans_out
@@ -8499,12 +8775,43 @@ def step_4_1_season_stats(fast_sync: bool | None = None) -> str:
     if targets_matched > 0:
         _mark_section_dirty("recruitment_targets")
 
+    former_matched = 0
+    for fp in _STATE.get("former_players") or []:
+        fuid = fp.get("uid")
+        st = stats_by_uid.get(fuid) if isinstance(fuid, int) else None
+        if not st:
+            continue
+        former_matched += 1
+        mins = int(st.get("minutes") or 0)
+        starts = int(st.get("starts") or 0)
+        subs = int(st.get("subs") or 0)
+        goals = int(st.get("goals") or 0)
+        assists = int(st.get("assists") or 0)
+        raw_rating = st.get("average_rating")
+        avg_rating = (
+            round(float(raw_rating), 2)
+            if isinstance(raw_rating, (int, float)) and raw_rating > 0
+            else None
+        )
+        fp["seasonStats"] = {
+            "minutes": mins,
+            "starts": starts,
+            "subApps": subs,
+            "appearances": starts + subs,
+            "averageRating": avg_rating,
+            "goals": goals,
+            "assists": assists,
+        }
+    if former_matched > 0:
+        _mark_section_dirty("former_players")
+
     players_out.sort(
         key=lambda x: (x["teamSlot"] or 0, -(x["minutes"] or 0), -(x.get("abilityStars") or 0))
     )
     _reconcile_player_match_stats_with_season_stats()
     _STATE["squad_pindex_map"] = {}
     _STATE["target_pindex_map"] = {}
+    _STATE["former_pindex_map"] = {}
     _STATE["target_league_by_uid"] = {}
     del best_by_uid, best_loan_by_uid, stats_by_uid, league_matched_uids
     gc.collect()
@@ -10070,6 +10377,7 @@ def _build_current_payload() -> dict[str, Any]:
         "jobVacancies": _scrub_state_section("job_vacancies", []),
         "staffMarket": _scrub_state_section("staff_market", []),
         "recruitmentTargets": _scrub_state_section("recruitment_targets", []),
+        "formerPlayers": _scrub_state_section("former_players", []),
         "extractionManifest": deep_scrub_ca_pa_in_place(extraction_manifest),
         "fastSync": bool(_STATE.get("fast_sync", False)),
         "warnings": warnings_out,
@@ -10614,6 +10922,7 @@ def extract_fm_save_payload(
     checkpoint_cb: Any = None,
     layout_base: str | None = None,
     include_deep_forensics: bool = False,
+    historical_player_uids: Any = None,
 ) -> dict[str, Any]:
     """Single-call extractor executing the reordered 4-stage Pass 0/1 pipeline:
     Stage 1: Open save + Club & Squad (52 attributes, traits, badges, direct contract/bans/injuries)
@@ -10643,6 +10952,7 @@ def extract_fm_save_payload(
         import_scope,
         fast_sync,
         layout_base_override=layout_base,
+        historical_player_uids=historical_player_uids,
     )
 
     _emit("Stage 1/4", "Extracting squad & 52 attributes...")

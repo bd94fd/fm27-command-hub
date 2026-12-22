@@ -294,7 +294,10 @@ test('R513: Full Sync (fastSync: false) runs Stage 3 and Stage 4 steps in exact 
   assert.deepEqual(
     fullHarness.mapperCalls.map((c) => [c.method, c.args]),
     [
-      ['step_open', ['/mnt_save/full_career.fm', 'KVV Zelzate', 'managed_club_only', false, null]],
+      [
+        'step_open',
+        ['/mnt_save/full_career.fm', 'KVV Zelzate', 'managed_club_only', false, null, null],
+      ],
       ['step_players', []],
       ['step_snapshot_payload', ['stage_1_squad']],
       ['step_3_1_finances', []],
@@ -337,7 +340,7 @@ test('R513: Full Sync (fastSync: false) runs Stage 3 and Stage 4 steps in exact 
   assert.deepEqual(
     fastHarness.mapperCalls.map((c) => [c.method, c.args]),
     [
-      ['step_open', ['/mnt_save/fast_career.fm', '', 'managed_club_only', true, null]],
+      ['step_open', ['/mnt_save/fast_career.fm', '', 'managed_club_only', true, null, null]],
       ['step_players', []],
       ['step_snapshot_payload', ['stage_1_squad']],
       ['step_3_1_finances', []],

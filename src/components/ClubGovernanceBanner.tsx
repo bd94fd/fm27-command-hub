@@ -1,4 +1,4 @@
-import React, { useId, useState } from 'react';
+import React, { useId, useMemo, useState } from 'react';
 import { DisclosureButton } from './DisclosureButton';
 import {
   AlertTriangle,
@@ -11,6 +11,9 @@ import {
   Users,
 } from 'lucide-react';
 import { ClubGovernanceState, FmExtractionManifest } from '../types/fmSave';
+import type { PlayerRecord } from '../types/fm27';
+import { buildCaptaincyAudit } from '../utils/captaincyAudit';
+import { StatusBadge } from './ui/StatusBadge';
 import {
   formatAgentContractDiscussionsSummary,
   formatBoardRequestsSummary,
@@ -28,6 +31,8 @@ import { SectionHeading } from './ui/SectionHeading';
 
 interface ClubGovernanceBannerProps {
   governance: ClubGovernanceState | null | undefined;
+  players?: PlayerRecord[];
+  saveDate?: string | null;
   extractionManifest?: FmExtractionManifest | null;
   developerDiagnosticsEnabled?: boolean;
   onOpenCalibrationLab?: (tab?: 'roles' | 'instructions' | 'diff' | 'governance') => void;
@@ -38,6 +43,8 @@ interface ClubGovernanceBannerProps {
 
 export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
   governance,
+  players = [],
+  saveDate = null,
   extractionManifest = null,
   developerDiagnosticsEnabled = false,
   onAskAnalyst,
@@ -50,6 +57,10 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
   const panelIdPrefix = useId();
   const promisesPanelId = `${panelIdPrefix}-promises`;
   const auditPanelId = `${panelIdPrefix}-extraction-coverage`;
+  const captaincyAudit = useMemo(
+    () => (players.length > 0 ? buildCaptaincyAudit(players, saveDate) : null),
+    [players, saveDate],
+  );
 
   if (!governance) return null;
 
@@ -262,14 +273,64 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
         boardRequestsSummary ||
         pendingRenewalsSummary ||
         agentDiscussionsSummary ||
-        captaincySummary) && (
+        captaincySummary ||
+        (captaincyAudit && captaincyAudit.topCandidates.length > 0)) && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
-          {captaincySummary && (
-            <div className="rounded-lg border surface-recessed p-3 space-y-1.5">
-              <div className="type-label uppercase tracking-wider text-slate-400 font-semibold">
-                Club Leadership
+          {(captaincySummary || (captaincyAudit && captaincyAudit.topCandidates.length > 0)) && (
+            <div
+              data-testid="governance-club-leadership-card"
+              className="rounded-lg border surface-recessed p-3 space-y-2"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <div className="type-label uppercase tracking-wider text-slate-400 font-semibold">
+                  Club Leadership
+                </div>
+                {captaincyAudit && captaincyAudit.concerns.length > 0 && (
+                  <StatusBadge
+                    tone={
+                      captaincyAudit.concerns.some((c) => c.severity === 'high')
+                        ? 'critical'
+                        : 'warning'
+                    }
+                  >
+                    {captaincyAudit.concerns.length} succession{' '}
+                    {captaincyAudit.concerns.length === 1 ? 'alert' : 'alerts'}
+                  </StatusBadge>
+                )}
               </div>
-              <p className="text-slate-200 leading-snug break-words">{captaincySummary}</p>
+              {captaincySummary && (
+                <p className="text-slate-200 leading-snug break-words">{captaincySummary}</p>
+              )}
+              {captaincyAudit && (
+                <div className="space-y-1.5 pt-1 border-t border-slate-800/80">
+                  {captaincyAudit.concerns
+                    .filter((c) => c.severity === 'high')
+                    .slice(0, 2)
+                    .map((concern) => (
+                      <div
+                        key={concern.id}
+                        className="flex flex-wrap items-center gap-1.5 type-meta text-rose-300"
+                      >
+                        <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>
+                          {concern.title} ({concern.playerName})
+                        </span>
+                      </div>
+                    ))}
+                  {captaincyAudit.topRecommendedSuccessor && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 type-meta text-slate-300">
+                      <span>
+                        Top successor:{' '}
+                        <strong className="text-emerald-300">
+                          {captaincyAudit.topRecommendedSuccessor.name}
+                        </strong>{' '}
+                        ({captaincyAudit.topRecommendedSuccessor.position} ·{' '}
+                        {captaincyAudit.topRecommendedSuccessor.score}/100)
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
 

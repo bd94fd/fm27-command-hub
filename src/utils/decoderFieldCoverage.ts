@@ -1707,6 +1707,14 @@ export const DECODER_FIELD_EXPECTATIONS: DecoderFieldExpectation[] = [
   ),
   row('Diagnostics', 'stepTimingsMs', 'Step timings', true, 'decoder'),
   row(
+    'Squad',
+    'formerPlayers',
+    'Former players ("Where Are They Now?")',
+    false,
+    'decoder-optional',
+    'R716 bounded post-exit lookup for departed historical club UIDs (strictly visible fields; empty on first import or when no historical club UIDs have departed).',
+  ),
+  row(
     'Diagnostics',
     'binaryForensics',
     'Binary forensics',

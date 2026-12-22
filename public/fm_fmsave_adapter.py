@@ -6545,3 +6545,103 @@ def extract_staff_market_scan_fast(
         return select_bounded_staff_market_cohorts(by_cohort, max_targets)
 
     return select_bounded_staff_market_cohorts(by_cohort, max_targets)
+
+
+def extract_former_players_fast(
+    save: Any,
+    game_date: Any,
+    state: dict[str, Any],
+    *,
+    target_uids: set[int],
+    build_former_player: Callable[[Any, Any, dict[int, Any]], dict[str, Any] | None],
+    time_budget_s: float = 0.85,
+    record_fallback: Callable[[str, Exception], None] = _noop_fallback,
+) -> list[dict[str, Any]] | None:
+    """Bounded former-player lookup reusing the active `game_db` borrow.
+    Matches departed historical UIDs against `player_records.record_offsets` via
+    `uid_offset` and decodes ONLY the matched records (zero full-world decode).
+    """
+    if not target_uids:
+        return []
+    ctx = getattr(save, "_context", None)
+    if ctx is None:
+        return None
+    try:
+        from fmsave._layouts import ContractLayout, PersonBlockLayout, find_layout
+        from fmsave._save import GAME_DB_SECTION
+        from fmsave.readers.player_scan import window_end
+        from fmsave.readers.players import build_player_decoder
+
+        save_info = ctx.info
+        clock = game_date or save_info.game_date
+        if clock is None:
+            return None
+
+        game_db_schema = save_info.section_schemas.get(GAME_DB_SECTION)
+        t0 = time.monotonic()
+        with ctx.section(GAME_DB_SECTION) as game_db:
+            ci = ctx.club_index()
+            pr = ctx.player_records()
+            np = ctx.name_pools()
+            layout = pr.layout
+            uid_off = getattr(layout, "uid_offset", None)
+            if not isinstance(uid_off, int):
+                return None
+
+            offsets = pr.record_offsets
+            ambiguous = pr.ambiguous_positions
+            db_len = len(game_db)
+            last_pos = len(offsets) - 1
+            u32_unpack = struct.Struct("<I").unpack_from
+
+            matched_positions: list[tuple[int, int]] = []
+            found_uids: set[int] = set()
+            for pos, off in enumerate(offsets):
+                if pos in ambiguous:
+                    continue
+                if off + uid_off + 4 > db_len:
+                    continue
+                p_uid = u32_unpack(game_db, off + uid_off)[0]
+                if p_uid in target_uids and p_uid not in found_uids:
+                    found_uids.add(p_uid)
+                    matched_positions.append((pos, p_uid))
+                    if len(found_uids) >= len(target_uids):
+                        break
+                if (pos & 0x3FFF) == 0 and (time.monotonic() - t0) > time_budget_s:
+                    break
+
+            if not matched_positions:
+                return []
+
+            person_layout = find_layout(
+                PersonBlockLayout, GAME_DB_SECTION, game_db_schema, save_info.build
+            ).layout
+            contract_layout = find_layout(
+                ContractLayout, GAME_DB_SECTION, game_db_schema, save_info.build
+            ).layout
+            decoder = build_player_decoder(
+                layout, ci, np, clock, person_layout, contract_layout, save_info.file_name
+            )
+            club_by_uid = getattr(ci, "club_by_uid", None) or {}
+            former_pindex_map = state.setdefault("former_pindex_map", {})
+            results: list[dict[str, Any]] = []
+
+            for pos, p_uid in matched_positions:
+                if (time.monotonic() - t0) > time_budget_s:
+                    break
+                rec_off = offsets[pos]
+                rec_end = window_end(pr, pos, db_len) if pos < last_pos else db_len
+                decoded_p = decoder(game_db, rec_off, rec_end)
+                if decoded_p is None:
+                    continue
+                pindex_val = getattr(decoded_p, "pindex", None)
+                if isinstance(pindex_val, int):
+                    former_pindex_map[p_uid] = pindex_val
+                built = build_former_player(decoded_p, clock, club_by_uid)
+                if built is not None:
+                    results.append(built)
+
+            return results
+    except Exception as exc:
+        record_fallback("former_players_lookup", exc)
+        return None
