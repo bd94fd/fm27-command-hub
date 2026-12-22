@@ -13,8 +13,9 @@ import { useCurrency } from '../../context/CurrencyContext';
 import { formatDisplayDate } from '../../utils/dateFormat';
 import {
   MISSING_VALUE,
-  formatExactMoney,
   formatExactWeeklyWage,
+  formatSignedWeeklyWageDelta,
+  formatWeeklyWage,
   type CurrencySymbol,
 } from '../../utils/formatting';
 import {
@@ -398,12 +399,20 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
     const relevantAttributes = isMobileViewport ? [] : getPositionRelevantAttributes(target);
     const wageLabel =
       item.budget.expectedWagePw > 0
-        ? `${formatExactWeeklyWage(item.budget.expectedWagePw, currencySymbol)}${
+        ? `${formatWeeklyWage(item.budget.expectedWagePw, currencySymbol)}${
             item.budget.netWeeklyWageDelta !== null
-              ? ` (${item.budget.netWeeklyWageDelta > 0 ? '+' : ''}${formatExactMoney(item.budget.netWeeklyWageDelta, currencySymbol)})`
+              ? ` (${formatSignedWeeklyWageDelta(item.budget.netWeeklyWageDelta, currencySymbol, 'compact').replace(/\/wk$/, '')})`
               : ''
           }`
         : MISSING_VALUE;
+    const wageExactTitle =
+      item.budget.expectedWagePw > 0
+        ? `Exact: ${formatExactWeeklyWage(item.budget.expectedWagePw, currencySymbol)}${
+            item.budget.netWeeklyWageDelta !== null
+              ? ` (${formatSignedWeeklyWageDelta(item.budget.netWeeklyWageDelta, currencySymbol, 'exact')})`
+              : ''
+          }`
+        : undefined;
     const { primary: feePrimary, qualifier: feeQualifier } = splitFeeLabel(item.budget.feeLabel);
     const roleFitSummary = `${item.ipRoleFitPct}% · ${item.bestIpRole}`;
     const quoteBadge = quote ? formatAgentQuoteBadge(quote, currencySymbol) : null;
@@ -645,7 +654,7 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
                 <div className="type-label text-slate-400 truncate">Wage vs Squad</div>
                 <div
                   className="mt-0.5 font-mono text-xs font-semibold text-amber-300 truncate"
-                  title={wageLabel}
+                  title={wageExactTitle}
                 >
                   {wageLabel}
                 </div>
@@ -1057,9 +1066,16 @@ const CustomShortlistEntryCard: React.FC<CustomShortlistEntryCardProps> = memo(
             </div>
             <div className="px-3 py-2 min-w-0">
               <div className="type-label text-slate-400 truncate">Wage / Contract</div>
-              <div className="mt-0.5 font-mono text-xs font-semibold tabular-nums text-amber-300 truncate">
+              <div
+                title={
+                  player.wagePw > 0
+                    ? `Exact: ${formatExactWeeklyWage(player.wagePw, currencySymbol)}`
+                    : undefined
+                }
+                className="mt-0.5 font-mono text-xs font-semibold tabular-nums text-amber-300 truncate"
+              >
                 {player.wagePw > 0
-                  ? formatExactWeeklyWage(player.wagePw, currencySymbol)
+                  ? formatWeeklyWage(player.wagePw, currencySymbol)
                   : MISSING_VALUE}{' '}
                 · {formatDisplayDate(player.expires)}
               </div>
@@ -2857,9 +2873,13 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                   tone="warning"
                   className="font-mono tabular-nums !whitespace-normal text-left max-w-full"
                 >
-                  Suggested Wage Cap:{' '}
-                  {formatExactWeeklyWage(adaptiveWageCeiling.suggestedMaxWagePw, currencySymbol)}{' '}
-                  (tightened after {adaptiveWageCeiling.refusalCount} wage refusals)
+                  <span
+                    title={`Exact: ${formatExactWeeklyWage(adaptiveWageCeiling.suggestedMaxWagePw, currencySymbol)}`}
+                  >
+                    Suggested Wage Cap:{' '}
+                    {formatWeeklyWage(adaptiveWageCeiling.suggestedMaxWagePw, currencySymbol)}{' '}
+                    (tightened after {adaptiveWageCeiling.refusalCount} wage refusals)
+                  </span>
                 </StatusBadge>
               )}
               <DisclosureButton
@@ -2970,9 +2990,13 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
             tone="warning"
             className="font-mono tabular-nums !whitespace-normal text-left max-w-full"
           >
-            Suggested Wage Cap:{' '}
-            {formatExactWeeklyWage(adaptiveWageCeiling.suggestedMaxWagePw, currencySymbol)}{' '}
-            (tightened after {adaptiveWageCeiling.refusalCount} wage refusals)
+            <span
+              title={`Exact: ${formatExactWeeklyWage(adaptiveWageCeiling.suggestedMaxWagePw, currencySymbol)}`}
+            >
+              Suggested Wage Cap:{' '}
+              {formatWeeklyWage(adaptiveWageCeiling.suggestedMaxWagePw, currencySymbol)} (tightened
+              after {adaptiveWageCeiling.refusalCount} wage refusals)
+            </span>
           </StatusBadge>
           <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
             <span className="type-meta text-slate-300">

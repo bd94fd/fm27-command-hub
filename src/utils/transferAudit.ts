@@ -9,8 +9,8 @@ import {
   MISSING_VALUE,
   formatAnnualMoney,
   formatClubMoney,
+  formatCompactWeeklyWageOrZero,
   formatExactMoney,
-  formatExactWeeklyWage,
   formatMonthlyMoney,
   formatStarRating,
   formatWeeklyWage,
@@ -1268,7 +1268,7 @@ function computeSquadTransferAudit(
             : Math.round(((resolvedPlayerWage ?? 120) * 1.15) / 10) * 10;
         headline = `Key First-Team Starter (Age ${formatAge(p.age)}, ${formatStarRating(p.ability)}) expiring in ${monthsLeft}m — lock down immediately`;
         rationale = `Already #${clubWidePositionRank} ${bestBucket?.code || p.position} in the entire club (${formatStarRating(p.ability)} current vs ${tierBenchmarks.firstTeamStarterFloor.toFixed(1)}★ starter floor, ${formatStarRating(p.potential)} ceiling). Treat as a core First-Team Starter, not raw youth.`;
-        recommendedMove = `Offer a long-term deal (+ optional club extension) around ${formatExactWeeklyWage(wageTarget, resolvedCurrency)} immediately and start him in your First XI.`;
+        recommendedMove = `Offer a long-term deal (+ optional club extension) around ${formatCompactWeeklyWageOrZero(wageTarget, resolvedCurrency)} immediately and start him in your First XI.`;
       } else {
         verdict = 'Hold';
         priority = squadTier === 'youth_reserve' ? 'High' : 'Low';
@@ -1293,7 +1293,7 @@ function computeSquadTransferAudit(
           : Math.round(((resolvedPlayerWage ?? 100) * 1.1) / 10) * 10;
       headline = `Lock down ${abilityReadinessTier === 'rotation_ready' ? 'First-Team Ready U21' : 'U21 prospect'} before Bosman window (${monthsLeft}m left)`;
       rationale = `Age ${formatAge(p.age)}, ${formatStarRating(p.ability)} → ${formatStarRating(p.potential)} (${abilityReadinessLabel} vs ${tierBenchmarks.firstTeamRotationFloor.toFixed(1)}★ first-team floor; ${p.personality}, Det ${detDisplay}). High resale & first-team value for a ${clubTierLabel.toLowerCase()}.`;
-      recommendedMove = `Offer a 3-year deal (+ 1-yr optional club extension) around ${formatExactWeeklyWage(wageTarget, resolvedCurrency)} and ${abilityReadinessTier === 'rotation_ready' ? 'integrate into senior rotation' : 'put in a 3-player mentoring group'}.`;
+      recommendedMove = `Offer a 3-year deal (+ 1-yr optional club extension) around ${formatCompactWeeklyWageOrZero(wageTarget, resolvedCurrency)} and ${abilityReadinessTier === 'rotation_ready' ? 'integrate into senior rotation' : 'put in a 3-player mentoring group'}.`;
     }
     // 2. First-Team Ready U21 / Reserve Players (e.g. 22yo 3.5★ or 19yo 3.0★) covering a senior gap -> Promote Now!
     else if (
@@ -1392,7 +1392,7 @@ function computeSquadTransferAudit(
           dynamicsReasons.length > 0 ? ` Protected for ${dynamicsReasons.join(' + ')}.` : '';
         headline = `Core #${clubWidePositionRank} ${bestBucket?.code || p.position} expiring in ${monthsLeft}m — renew on disciplined terms`;
         rationale = `${formatStarRating(p.ability)}/${formatStarRating(p.potential)} (${abilityReadinessLabel} for ${resolvedLeagueName}, ${p.personality}, Det ${detDisplay}).${dynamicsNote} ${isInDebt ? 'Because the club is in debt, hold wages flat.' : 'Prevent a free Bosman exit.'}`;
-        recommendedMove = `Offer a ${p.age >= 29 ? '1-year' : '2-year'} extension capped at ≤ ${formatExactWeeklyWage(wageCap, resolvedCurrency)} (no automatic yearly wage-rise clause).`;
+        recommendedMove = `Offer a ${p.age >= 29 ? '1-year' : '2-year'} extension capped at ≤ ${formatCompactWeeklyWageOrZero(wageCap, resolvedCurrency)} (no automatic yearly wage-rise clause).`;
       } else {
         verdict = 'Let Expire';
         priority =
@@ -1627,9 +1627,9 @@ function computeSquadTransferAudit(
   const recommendedWageSplitLabel =
     isInDebt || isOverWageBudget
       ? maxLoanWageSharePw > 0
-        ? `${zeroFeeLabel} loan fee · 0%–30% wage share (≤ ${formatExactWeeklyWage(maxLoanWageSharePw, resolvedCurrency)})`
+        ? `${zeroFeeLabel} loan fee · 0%–30% wage share (≤ ${formatCompactWeeklyWageOrZero(maxLoanWageSharePw, resolvedCurrency)})`
         : `${zeroFeeLabel} loan fee · 0% wage share (parent club pays 100%)`
-      : `${zeroFeeLabel} loan fee · ≤ 50% wage share (≤ ${formatExactWeeklyWage(Math.max(100, maxLoanWageSharePw), resolvedCurrency)})`;
+      : `${zeroFeeLabel} loan fee · ≤ 50% wage share (≤ ${formatCompactWeeklyWageOrZero(Math.max(100, maxLoanWageSharePw), resolvedCurrency)})`;
 
   const recruitmentApproachSummary = isInDebt
     ? `At ${clubTierLabel} level in ${resolvedLeagueName} with ${balanceLabel} debt, avoid cash transfer fees completely — use 2-week Free Agent trials, ${recommendedWageSplitLabel} U23 loans from higher-tier clubs, and internal U21 promotions (target starter attributes ≥ ${starterAttrBaseline}/20).`
@@ -1674,7 +1674,7 @@ function computeSquadTransferAudit(
           Math.max(0, Math.round((resolveClubWeeklyWageShare(replaceItem.player) ?? 0) * 0.45)),
         ),
         recommendedWageSplitLabel,
-        rationale: `Securing a low-cost loan at ${need.code} unlocks selling ${replaceItem.player.name} (${formatExactWeeklyWage(replaceItem.player.wagePw, resolvedCurrency)}) without leaving your ${resolvedLeagueName} matchday squad short.`,
+        rationale: `Securing a low-cost loan at ${need.code} unlocks selling ${replaceItem.player.name} (${formatWeeklyWage(replaceItem.player.wagePw, resolvedCurrency)}) without leaving your ${resolvedLeagueName} matchday squad short.`,
       });
     } else if (
       need.effectiveReadyCount === need.idealMin &&
@@ -1765,7 +1765,7 @@ function computeSquadTransferAudit(
         .map((w) => w.player.name)
         .join(
           ', ',
-        )} via TransferRoom on 50%–100% wage-share loans (up to ${formatExactWeeklyWage(fallbackSum, resolvedCurrency)} payroll relief).`,
+        )} via TransferRoom on 50%–100% wage-share loans (up to ${formatCompactWeeklyWageOrZero(fallbackSum, resolvedCurrency)} payroll relief).`,
     );
   }
   if (doNotLoanGuardrails.length > 0) {
@@ -1808,7 +1808,7 @@ function computeSquadTransferAudit(
 
   if (wageComplianceSeverity === 'over' && wageHeadroomWeekly !== null) {
     strategyBullets.push(
-      `Materially over weekly wage cap by ${formatExactWeeklyWage(Math.abs(wageHeadroomWeekly), resolvedCurrency)} (${wageVariancePct ?? 0}% over ${canonicalFinances.wageComplianceLabel}) — moving 1–2 surplus earners (sale or 100%-wage loan) fixes compliance.`,
+      `Materially over weekly wage cap by ${formatCompactWeeklyWageOrZero(Math.abs(wageHeadroomWeekly), resolvedCurrency)} (${wageVariancePct ?? 0}% over ${canonicalFinances.wageComplianceLabel}) — moving 1–2 surplus earners (sale or 100%-wage loan) fixes compliance.`,
     );
   } else if (wageComplianceSeverity === 'minor_over' && wageHeadroomWeekly !== null) {
     strategyBullets.push(
@@ -1816,7 +1816,7 @@ function computeSquadTransferAudit(
     );
   } else if (wageComplianceSeverity === 'under' && wageHeadroomWeekly !== null) {
     strategyBullets.push(
-      `Weekly wages have ${formatExactWeeklyWage(wageHeadroomWeekly, resolvedCurrency)} headroom (${canonicalFinances.wageComplianceLabel}).`,
+      `Weekly wages have ${formatCompactWeeklyWageOrZero(wageHeadroomWeekly, resolvedCurrency)} headroom (${canonicalFinances.wageComplianceLabel}).`,
     );
   }
 

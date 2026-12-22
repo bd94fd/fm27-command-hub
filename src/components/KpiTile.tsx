@@ -32,6 +32,7 @@ export interface KpiTileProps {
   icon?: React.ReactNode;
   badge?: React.ReactNode;
   size?: KpiTileSize;
+  valueTitle?: string;
   valueClassName?: string;
   sublabelClassName?: string;
   className?: string;
@@ -49,6 +50,7 @@ export const KpiTile: React.FC<KpiTileProps> = ({
   icon,
   badge,
   size = 'primary',
+  valueTitle,
   valueClassName = 'text-slate-900 dark:text-white',
   sublabelClassName = 'text-slate-500 dark:text-slate-400',
   className = '',
@@ -69,6 +71,7 @@ export const KpiTile: React.FC<KpiTileProps> = ({
       {badge && <div className="shrink-0 flex items-center">{badge}</div>}
     </div>
     <div
+      title={valueTitle}
       className={`mt-1 font-mono tabular-nums font-bold leading-tight break-words ${VALUE_SCALE[size]} ${valueClassName}`.trim()}
     >
       {value}

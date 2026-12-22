@@ -121,6 +121,7 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
       {/* 4-column flat governance KPI strip */}
       <InlineMetricStrip
         ariaLabel="Club governance summary"
+        size="summary"
         className="grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 py-2"
         items={[
           {

@@ -1304,6 +1304,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                 {/* At-a-Glance Journey Change Summary Strip */}
                 <InlineMetricStrip
                   ariaLabel="Journey change summary"
+                  size="summary"
                   items={[
                     {
                       id: 'improved',

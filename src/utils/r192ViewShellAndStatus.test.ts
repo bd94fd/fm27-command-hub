@@ -279,6 +279,89 @@ describe('R192 unified status tokens, pill caps, and shared view shell', () => {
     assertValidDefinitionListGroups(proportionalHtml);
   });
 
+  it('R703: InlineMetricStrip applies density-aware KPI scale for size="summary" and size="compact" in both layouts', () => {
+    const sampleItems = [
+      {
+        id: 'wage-at-risk',
+        label: 'Wage at risk',
+        value: '£656.0K/wk',
+        valueTitle: 'Exact: £656,000/wk',
+        valueClassName: 'text-amber-600 dark:text-amber-300',
+      },
+    ];
+
+    const compactHorizontal = renderToStaticMarkup(
+      React.createElement(InlineMetricStrip, { items: sampleItems }),
+    );
+    assert.ok(
+      compactHorizontal.includes(
+        'font-mono text-sm sm:text-base font-bold tabular-nums leading-tight truncate text-amber-600 dark:text-amber-300',
+      ),
+    );
+    assert.ok(!compactHorizontal.includes('type-kpi-value'));
+    assert.ok(compactHorizontal.includes('title="Exact: £656,000/wk"'));
+
+    const compactStacked = renderToStaticMarkup(
+      React.createElement(InlineMetricStrip, { layout: 'stacked', items: sampleItems }),
+    );
+    assert.ok(
+      compactStacked.includes(
+        'font-mono text-sm sm:text-base font-bold tabular-nums leading-tight break-words text-amber-600 dark:text-amber-300',
+      ),
+    );
+    assert.ok(!compactStacked.includes('type-kpi-value'));
+    assert.ok(compactStacked.includes('title="Exact: £656,000/wk"'));
+
+    const summaryHorizontal = renderToStaticMarkup(
+      React.createElement(InlineMetricStrip, { size: 'summary', items: sampleItems }),
+    );
+    assert.ok(
+      summaryHorizontal.includes('type-kpi-value truncate text-amber-600 dark:text-amber-300'),
+    );
+    assert.ok(!summaryHorizontal.includes('text-sm sm:text-base'));
+
+    const summaryStacked = renderToStaticMarkup(
+      React.createElement(InlineMetricStrip, {
+        layout: 'stacked',
+        size: 'summary',
+        items: sampleItems,
+      }),
+    );
+    assert.ok(
+      summaryStacked.includes('type-kpi-value break-words text-amber-600 dark:text-amber-300'),
+    );
+
+    const summaryCallers = [
+      'src/components/recruitment/ContractExpiryCentre.tsx',
+      'src/components/recruitment/RecruitmentHeader.tsx',
+      'src/components/ClubGovernanceBanner.tsx',
+      'src/components/SaveSnapshotDiffPanel.tsx',
+      'src/components/recruitment/LoanStrategyView.tsx',
+      'src/components/ScoutTargetDetailModal.tsx',
+    ];
+    for (const rel of summaryCallers) {
+      const src = fs.readFileSync(path.join(process.cwd(), rel), 'utf8');
+      assert.match(
+        src,
+        /<InlineMetricStrip[\s\S]*?size="summary"/,
+        `Expected top-level summary caller ${rel} to pass size="summary" to InlineMetricStrip`,
+      );
+    }
+
+    const compactCallers = [
+      'src/components/recruitment/SquadAdviceView.tsx',
+      'src/components/recruitment/ContractHorizonView.tsx',
+    ];
+    for (const rel of compactCallers) {
+      const src = fs.readFileSync(path.join(process.cwd(), rel), 'utf8');
+      assert.doesNotMatch(
+        src,
+        /<InlineMetricStrip[\s\S]*?size="summary"/,
+        `Expected dense per-row caller ${rel} to remain on size="compact"`,
+      );
+    }
+  });
+
   it('caps visible pills at 2 (card) and 3 (modal header) and renders an accessible +N more trigger', () => {
     const pills: PrioritizedStatusPill[] = [
       {

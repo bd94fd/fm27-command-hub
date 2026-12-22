@@ -152,4 +152,38 @@ describe('ContractExpiryCentre staff action controls (R331)', () => {
     fireEvent.click(renewButton);
     assert.deepEqual(calls, [{ rowKey: 'staff:s1', decision: null }]);
   });
+
+  test('R703: renders summary KPI strip with type-kpi-value, canonical compact weekly wages, and exact tooltips', () => {
+    const summary = buildContractExpiryCentre({
+      players: [makePlayerAdvice({ wagePw: 3200 })],
+      staff: [makeStaff({ wagePw: 1100 })],
+      saveDate: '01/07/2026',
+      decisions: {},
+    });
+
+    const { container } = render(
+      <CurrencyProvider currencySymbol="£">
+        <ContractExpiryCentre summary={summary} onSetDecision={() => {}} onClearAll={() => {}} />
+      </CurrencyProvider>,
+    );
+
+    const metricValueDds = Array.from(container.querySelectorAll('dl > div')).map((item) =>
+      item.querySelector('dd'),
+    );
+    assert.ok(metricValueDds.length >= 4, 'expected 4 summary KPI tiles');
+    assert.ok(
+      metricValueDds.every((dd) => dd !== null && dd.className.includes('type-kpi-value')),
+      'ContractExpiryCentre summary KPIs must render with type-kpi-value scale',
+    );
+
+    const wageAtRisk = screen.getByText('£4.30K/wk');
+    assert.equal(wageAtRisk.getAttribute('title'), 'Exact: £4,300/wk');
+    assert.ok(screen.getAllByText('£0/wk').length >= 1, 'zero aggregate weekly KPI renders £0/wk');
+
+    // Exercise audience filter chip to verify interactive filtering alongside R703 strip
+    const playersChip = screen.getByRole('button', { name: /Players/i });
+    fireEvent.click(playersChip);
+    assert.ok(screen.getByText('Sam Peeters'));
+    assert.equal(screen.queryByText('Dirk De Vries'), null);
+  });
 });

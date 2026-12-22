@@ -50,7 +50,7 @@ test('the wage summary appears only when both payroll and budget are known', () 
     decodedWith({ finances: { balance: 1, wagePayrollWeekly: 24500, wageBudgetWeekly: 30000 } }),
   );
   assert.ok(both.wageComplianceLabel);
-  assert.match(both.wageComplianceLabel ?? '', /24,500|24500/);
+  assert.match(both.wageComplianceLabel ?? '', /24\.5K \/ £30\.0K\/wk/);
 
   const onlyPayroll = buildFinanceSnapshot(
     decodedWith({ finances: { balance: 1, wagePayrollWeekly: 24500, wageBudgetWeekly: null } }),

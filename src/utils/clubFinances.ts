@@ -1,7 +1,13 @@
 import { FinancialRunway, MonthlyFinance, SponsorshipDeal } from '../types/fmSave';
 import { formatDisplayDate } from './dateFormat';
 import { MISSING_VALUE } from './displayValue';
-import { DEFAULT_CURRENCY_SYMBOL, resolveCurrencySymbol, type CurrencySymbol } from './formatting';
+import {
+  DEFAULT_CURRENCY_SYMBOL,
+  formatCompactWeeklyWageOrZero,
+  formatSignedWeeklyWageDelta,
+  resolveCurrencySymbol,
+  type CurrencySymbol,
+} from './formatting';
 import {
   isActiveClubPlayer,
   resolveClubWeeklyWageShare,
@@ -204,21 +210,27 @@ export function formatWageComplianceSummary(
   wageBudgetWeekly: number | null,
   currencySymbol: string = DEFAULT_CURRENCY_SYMBOL,
 ): string {
+  const sym = (currencySymbol || DEFAULT_CURRENCY_SYMBOL) as CurrencySymbol;
   if (
     typeof wagePayrollWeekly === 'number' &&
     Number.isFinite(wagePayrollWeekly) &&
     typeof wageBudgetWeekly === 'number' &&
     Number.isFinite(wageBudgetWeekly)
   ) {
-    const diff = Math.round(wageBudgetWeekly - wagePayrollWeekly);
-    const diffStr =
-      diff >= 0
-        ? `+${currencySymbol}${diff.toLocaleString()}/wk`
-        : `-${currencySymbol}${Math.abs(diff).toLocaleString()}/wk`;
-    return `${currencySymbol}${Math.round(wagePayrollWeekly).toLocaleString()} / ${currencySymbol}${Math.round(wageBudgetWeekly).toLocaleString()}/wk (${diffStr})`;
+    const payrollCompact = formatCompactWeeklyWageOrZero(wagePayrollWeekly, sym).replace(
+      /\/wk$/,
+      '',
+    );
+    const budgetCompact = formatCompactWeeklyWageOrZero(wageBudgetWeekly, sym);
+    const diffStr = formatSignedWeeklyWageDelta(
+      Math.round(wageBudgetWeekly - wagePayrollWeekly),
+      sym,
+      'compact',
+    );
+    return `${payrollCompact} / ${budgetCompact} (${diffStr})`;
   }
   if (typeof wagePayrollWeekly === 'number' && Number.isFinite(wagePayrollWeekly)) {
-    return `${currencySymbol}${Math.round(wagePayrollWeekly).toLocaleString()}/wk`;
+    return formatCompactWeeklyWageOrZero(wagePayrollWeekly, sym);
   }
   return MISSING_VALUE;
 }
@@ -318,12 +330,14 @@ export function computeSquadWageSubtotal(
       missingWageCount += 1;
     }
   }
+  const sym = (currencySymbol || DEFAULT_CURRENCY_SYMBOL) as CurrencySymbol;
+  const compactKnown = formatCompactWeeklyWageOrZero(knownWeekly, sym);
   const label =
     list.length === 0
       ? MISSING_VALUE
       : missingWageCount > 0
-        ? `${currencySymbol}${knownWeekly.toLocaleString()}/wk known (${missingWageCount} of ${list.length} with no weekly wage — youth/amateur/loan)`
-        : `${currencySymbol}${knownWeekly.toLocaleString()}/wk`;
+        ? `${compactKnown} known (${missingWageCount} of ${list.length} with no weekly wage — youth/amateur/loan)`
+        : compactKnown;
   return { count: list.length, knownWeekly, missingWageCount, label };
 }
 
@@ -423,6 +437,7 @@ export interface ClubFinancesPanelData {
     staffPayrollWeekly: number | null;
     staffMissingWageCount: number;
     squadWageSubtotalLabel: string;
+    squadWageSubtotalWeekly?: number | null;
     squadWageMissingCount: number;
     combinedKnownWeeklyPayroll: number | null;
     combinedKnownWeeklyPayrollLabel: string;
@@ -898,17 +913,18 @@ export function buildClubFinancesPanel(input: ClubFinancesPanelInput): ClubFinan
     canonical.wagePayrollWeekly !== null && staffPayroll.knownWeekly > 0
       ? Math.round(canonical.wagePayrollWeekly + staffPayroll.knownWeekly)
       : null;
-  const combinedKnownWeeklyPayrollLabel = formatWeeklyAmount(
+  const sym = (currencySymbol || DEFAULT_CURRENCY_SYMBOL) as CurrencySymbol;
+  const combinedKnownWeeklyPayrollLabel = formatCompactWeeklyWageOrZero(
     combinedKnownWeeklyPayroll,
-    currencySymbol,
+    sym,
   );
 
   const wageHeadroomLabel =
     canonical.wageHeadroomWeekly === null
       ? '--'
       : canonical.wageHeadroomWeekly >= 0
-        ? `${currencySymbol}${canonical.wageHeadroomWeekly.toLocaleString()}/wk under cap`
-        : `${currencySymbol}${Math.abs(canonical.wageHeadroomWeekly).toLocaleString()}/wk over cap`;
+        ? `${formatCompactWeeklyWageOrZero(canonical.wageHeadroomWeekly, sym)} under cap`
+        : `${formatCompactWeeklyWageOrZero(Math.abs(canonical.wageHeadroomWeekly), sym)} over cap`;
 
   const sponsorships = buildSponsorshipPanelRows(input.sponsorships, currencySymbol);
   const scoutingBudgetRemaining =
@@ -942,9 +958,9 @@ export function buildClubFinancesPanel(input: ClubFinancesPanelInput): ClubFinan
     },
     cashflowLedger,
     payroll: {
-      clubPayrollLabel: formatWeeklyAmount(canonical.wagePayrollWeekly, currencySymbol),
+      clubPayrollLabel: formatCompactWeeklyWageOrZero(canonical.wagePayrollWeekly, sym),
       wagePayrollWeekly: canonical.wagePayrollWeekly,
-      wageBudgetLabel: formatWeeklyAmount(canonical.wageBudgetWeekly, currencySymbol),
+      wageBudgetLabel: formatCompactWeeklyWageOrZero(canonical.wageBudgetWeekly, sym),
       wageBudgetWeekly: canonical.wageBudgetWeekly,
       wageComplianceLabel: canonical.wageComplianceLabel,
       wageHeadroomLabel,
@@ -954,6 +970,7 @@ export function buildClubFinancesPanel(input: ClubFinancesPanelInput): ClubFinan
       staffPayrollWeekly: staffPayroll.knownWeekly > 0 ? staffPayroll.knownWeekly : null,
       staffMissingWageCount: staffPayroll.missingWageCount,
       squadWageSubtotalLabel: squadWages.label,
+      squadWageSubtotalWeekly: squadWages.count > 0 ? squadWages.knownWeekly : null,
       squadWageMissingCount: squadWages.missingWageCount,
       combinedKnownWeeklyPayroll,
       combinedKnownWeeklyPayrollLabel,

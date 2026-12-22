@@ -11,8 +11,9 @@ import {
   CAPPED_MARKET_VALUE_MILLIONS,
   MISSING_VALUE,
   formatCompactCurrency,
+  formatCompactWeeklyWageOrZero,
+  formatExactWeeklyWage,
   formatWeeklyWage,
-  type CurrencySymbol,
 } from '../../utils/formatting';
 import {
   CONTRACT_EXPIRY_SORT_OPTIONS,
@@ -44,9 +45,6 @@ const DECISION_LABELS: Array<{ id: ContractDecision; label: string; active: stri
   { id: 'sell', label: 'Sell', active: 'bg-sky-500/25 text-sky-200 border-sky-400/60' },
   { id: 'release', label: 'Release', active: 'bg-rose-500/25 text-rose-200 border-rose-400/60' },
 ];
-
-const money = (value: number, currencySymbol: CurrencySymbol): string =>
-  `${formatCompactCurrency(value, currencySymbol)}/wk`;
 
 /** A phone should not scroll past thirty rows to reach the rest of the Contracts view. */
 const COLLAPSED_ROW_COUNT = 6;
@@ -100,7 +98,7 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
   const undecidedSublabel =
     summary.undecidedCount === 0
       ? 'All planned'
-      : `${summary.undecidedCount} undecided (${money(summary.undecidedWeeklyWage, currencySymbol)})`;
+      : `${summary.undecidedCount} undecided (${formatCompactWeeklyWageOrZero(summary.undecidedWeeklyWage, currencySymbol)})`;
   const wageAtRiskSublabel =
     summary.wageUnknownCount > 0
       ? `${undecidedSublabel} · ${summary.wageUnknownCount} wage unknown`
@@ -182,25 +180,35 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
           <div className="flex flex-col md:flex-row md:items-center gap-2">
             <InlineMetricStrip
               ariaLabel="Expiring contract wage summary"
+              size="summary"
               className="flex-1 min-w-0"
               items={[
                 {
                   id: 'wage-at-risk',
                   label: 'Wage at risk',
-                  value: money(summary.weeklyWageAtRisk, currencySymbol),
+                  value: formatCompactWeeklyWageOrZero(summary.weeklyWageAtRisk, currencySymbol),
+                  valueTitle: `Exact: ${formatExactWeeklyWage(summary.weeklyWageAtRisk, currencySymbol)}`,
                   sublabel: wageAtRiskSublabel,
                   valueClassName: 'text-amber-600 dark:text-amber-300',
                 },
                 {
                   id: 'kept-renewed',
                   label: 'Kept if renewed',
-                  value: money(summary.renewedWeeklyWage, currencySymbol),
+                  value: formatCompactWeeklyWageOrZero(summary.renewedWeeklyWage, currencySymbol),
+                  valueTitle: `Exact: ${formatExactWeeklyWage(summary.renewedWeeklyWage, currencySymbol)}`,
                   valueClassName: 'text-slate-800 dark:text-slate-100',
                 },
                 {
                   id: 'freed-sold',
                   label: 'Freed if sold or released',
-                  value: money(summary.soldWeeklyWage + summary.releasedWeeklyWage, currencySymbol),
+                  value: formatCompactWeeklyWageOrZero(
+                    summary.soldWeeklyWage + summary.releasedWeeklyWage,
+                    currencySymbol,
+                  ),
+                  valueTitle: `Exact: ${formatExactWeeklyWage(
+                    summary.soldWeeklyWage + summary.releasedWeeklyWage,
+                    currencySymbol,
+                  )}`,
                   valueClassName: 'text-emerald-600 dark:text-emerald-300',
                 },
                 {
@@ -318,7 +326,14 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
                       </div>
 
                       <div className="shrink-0 text-right desktop-shell:w-24">
-                        <div className="font-mono text-xs font-bold text-slate-800 dark:text-slate-100 tabular-nums">
+                        <div
+                          title={
+                            row.weeklyWage !== null && row.weeklyWage > 0
+                              ? `Exact: ${formatExactWeeklyWage(row.weeklyWage, currencySymbol)}`
+                              : undefined
+                          }
+                          className="font-mono text-xs font-bold text-slate-800 dark:text-slate-100 tabular-nums"
+                        >
                           {formatWeeklyWage(row.weeklyWage, currencySymbol)}
                         </div>
                         {row.marketValue !== null && (

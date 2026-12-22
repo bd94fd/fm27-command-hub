@@ -460,4 +460,53 @@ describe('MatchLogCard interactive handlers', () => {
     assert.ok(harness.document.querySelector('form[data-purpose="inline-edit-panel"]'));
     await harness.flushMicrotasks(5);
   });
+
+  test('R703: desktop stat tile values (xG Battle, Shots, Possession, Pass Acc.) render at text-base with strong ink and never text-xs', async () => {
+    const match = makeComponentMatch({
+      opponent: 'Nottingham Forest',
+      score: '2-0',
+      xGFor: 2.15,
+      xGAgainst: 0.64,
+      shotsFor: '18 (7)',
+      shotsAgainst: '6 (2)',
+      possession: 61,
+      passCompletion: 88,
+    });
+
+    render(
+      <MatchLogCard
+        match={match}
+        seasonLabel="2026/27"
+        compBucket="league"
+        isDebriefOpen={false}
+        onToggleDebrief={() => {}}
+        debrief={null}
+        hasAiDebrief={false}
+        isLoadingAi={false}
+        onRequestAiDebrief={() => {}}
+      />,
+    );
+
+    for (const label of ['xG Battle', 'Shots', 'Possession', 'Pass Acc.']) {
+      const labelEl = screen.getByText(label);
+      const tile = labelEl.parentElement as HTMLElement | null;
+      assert.ok(tile, `Expected parent tile for ${label}`);
+      const valueEl = labelEl.nextElementSibling as HTMLElement | null;
+      assert.ok(valueEl, `Expected value element next to ${label}`);
+      const cls = valueEl.className;
+      assert.ok(
+        /\b(?:text-sm|text-base)\b/.test(cls),
+        `Expected ${label} value to use text-sm or text-base, got: ${cls}`,
+      );
+      assert.ok(
+        !/\btext-xs\b/.test(cls),
+        `Expected ${label} value not to use text-xs, got: ${cls}`,
+      );
+      assert.ok(
+        cls.includes('text-slate-900') && cls.includes('dark:text-white'),
+        `Expected ${label} value to use strong value ink (text-slate-900 dark:text-white), got: ${cls}`,
+      );
+    }
+    await harness.flushMicrotasks(5);
+  });
 });

@@ -10,6 +10,7 @@ import {
   formatCompactCurrency,
   formatCompactMoney,
   formatCompactWeeklyWage,
+  formatCompactWeeklyWageOrZero,
   formatCurrencyBadge,
   formatDisplayValue,
   formatExactMoney,
@@ -73,6 +74,21 @@ test('formatCompactWeeklyWage / formatWeeklyWage formats weekly wages with /wk a
   assert.equal(formatWeeklyWage(-50, '£'), MISSING_VALUE);
   assert.equal(formatWeeklyWage(null, '£'), MISSING_VALUE);
   assert.equal(formatWeeklyWage(undefined), MISSING_VALUE);
+});
+
+test('R703: formatCompactWeeklyWageOrZero renders explicit zero as <currency>0/wk and compacts positive wages', () => {
+  assert.equal(formatCompactWeeklyWageOrZero(0, '£'), '£0/wk');
+  assert.equal(formatCompactWeeklyWageOrZero(0, '€'), '€0/wk');
+  assert.equal(formatCompactWeeklyWageOrZero(0, '$'), '$0/wk');
+  assert.equal(formatCompactWeeklyWageOrZero(-0, '£'), '£0/wk');
+  assert.equal(formatCompactWeeklyWageOrZero(3_250_000, '£'), '£3.25M/wk');
+  assert.equal(formatCompactWeeklyWageOrZero(656_000, '£'), '£656.0K/wk');
+  assert.equal(formatCompactWeeklyWageOrZero(4_500, '€'), '€4.50K/wk');
+  assert.equal(formatCompactWeeklyWageOrZero(450, '$'), '$450/wk');
+  assert.equal(formatCompactWeeklyWageOrZero(-1, '£'), MISSING_VALUE);
+  assert.equal(formatCompactWeeklyWageOrZero(null, '£'), MISSING_VALUE);
+  assert.equal(formatCompactWeeklyWageOrZero(undefined), MISSING_VALUE);
+  assert.equal(formatCompactWeeklyWageOrZero(Number.NaN, '€'), MISSING_VALUE);
 });
 
 test('formatStarRating formats canonical 1dp star ratings, signed deltas, and missing values', () => {
@@ -224,6 +240,68 @@ test('R407: financial and advisory modules contain zero hardcoded £ literals ou
       hits,
       [],
       `Expected zero hardcoded £ literals in ${rel}, found: ${JSON.stringify(hits)}`,
+    );
+  }
+});
+
+function findUnapprovedExactWeeklyWageCalls(source: string): Array<{ line: number; text: string }> {
+  const withoutBlockComments = source.replace(/\/\*[\s\S]*?\*\//g, (match) =>
+    match.replace(/[^\n]/g, ' '),
+  );
+  const lines = withoutBlockComments.split('\n');
+  const violations: Array<{ line: number; text: string }> = [];
+  const exactCallRe = /\b(?:formatExactWeeklyWage|formatWeeklyAmount)\s*\(/;
+  for (let i = 0; i < lines.length; i += 1) {
+    const codeOnly = lines[i].replace(/\/\/.*$/, '');
+    if (!exactCallRe.test(codeOnly)) continue;
+    // Allow exact weekly formatters strictly inside hover tooltip expressions (`title` / `valueTitle` / `Exact:`)
+    // within the same statement (stop scanning backward at statement terminators `;`).
+    const contextLines: string[] = [codeOnly];
+    for (let j = i - 1; j >= Math.max(0, i - 4); j -= 1) {
+      const prev = lines[j].replace(/\/\/.*$/, '').trim();
+      if (!prev || prev.endsWith(';')) break;
+      contextLines.unshift(prev);
+    }
+    const contextWindow = contextLines.join(' ');
+    const isApprovedTooltip =
+      /\b(?:title|valueTitle|exactComplianceTitle|payrollExactTitle|wageExactTitle)\s*[:=]/.test(
+        contextWindow,
+      ) || contextWindow.includes('Exact:');
+    if (!isApprovedTooltip) {
+      violations.push({ line: i + 1, text: lines[i].trim() });
+    }
+  }
+  return violations;
+}
+
+test('R703: primary desktop views do not mix exact weekly wage formatters outside approved hover tooltips', () => {
+  const synthetic = [
+    "const tooltip = `Exact: ${formatExactWeeklyWage(260_000, '£')}`;",
+    "const okTitle = <span title={`Exact: ${formatExactWeeklyWage(12_000, '€')}`}>€12.0K/wk</span>;",
+    "const badDisplay = <span>{formatExactWeeklyWage(260_000, '£')}</span>;",
+    "const badAmount = formatWeeklyAmount(10_000, '£');",
+  ].join('\n');
+  assert.deepEqual(
+    findUnapprovedExactWeeklyWageCalls(synthetic).map((hit) => hit.line),
+    [3, 4],
+  );
+
+  const guardedDesktopViews = [
+    '../components/analyst/HubFinancesPanel.tsx',
+    '../components/StaffDirectory.tsx',
+    '../components/recruitment/ShortlistView.tsx',
+    '../components/recruitment/ContractExpiryCentre.tsx',
+    './clubFinances.ts',
+    './staffRatings.ts',
+    './transferAudit.ts',
+  ];
+  for (const rel of guardedDesktopViews) {
+    const src = readFileSync(new URL(rel, import.meta.url), 'utf8');
+    const hits = findUnapprovedExactWeeklyWageCalls(src);
+    assert.deepEqual(
+      hits,
+      [],
+      `Expected zero unapproved formatExactWeeklyWage/formatWeeklyAmount calls in ${rel}, found: ${JSON.stringify(hits)}`,
     );
   }
 });

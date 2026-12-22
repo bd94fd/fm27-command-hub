@@ -145,16 +145,16 @@ test('computeSquadWageSubtotal labels a partial sum and never claims club payrol
   assert.equal(complete.count, 3);
   assert.equal(complete.knownWeekly, 2500);
   assert.equal(complete.missingWageCount, 0);
-  assert.equal(complete.label, '£2,500/wk');
+  assert.equal(complete.label, '£2.50K/wk');
 
   const partial = computeSquadWageSubtotal([1200, null, undefined]);
   assert.equal(partial.knownWeekly, 1200);
   assert.equal(partial.missingWageCount, 2);
-  assert.equal(partial.label, '£1,200/wk known (2 of 3 with no weekly wage — youth/amateur/loan)');
+  assert.equal(partial.label, '£1.20K/wk known (2 of 3 with no weekly wage — youth/amateur/loan)');
 
   assert.equal(computeSquadWageSubtotal([]).label, '--');
   assert.equal(computeSquadWageSubtotal(null).label, '--');
-  assert.equal(computeSquadWageSubtotal([1200, 800], '€').label, '€2,000/wk');
+  assert.equal(computeSquadWageSubtotal([1200, 800], '€').label, '€2.00K/wk');
 });
 
 test('parseWageSpendTriple scales K/M suffixes and supports both /wk and legacy p/w', () => {
@@ -176,9 +176,9 @@ test('parseWageSpendTriple scales K/M suffixes and supports both /wk and legacy 
 
   assert.equal(
     formatWageComplianceSummary(248_000, 273_800, '€'),
-    '€248,000 / €273,800/wk (+€25,800/wk)',
+    '€248.0K / €273.8K/wk (+€25.8K/wk)',
   );
-  assert.equal(formatWageComplianceSummary(10_257, 10_203, '£'), '£10,257 / £10,203/wk (-£54/wk)');
+  assert.equal(formatWageComplianceSummary(10_257, 10_203, '£'), '£10.3K / £10.2K/wk (-£54/wk)');
   assert.equal(formatWageComplianceSummary(null, null, '€'), '--');
 });
 
@@ -224,14 +224,14 @@ test('buildClubFinancesPanel assembles cash, payroll, and sponsorship rows', () 
   assert.equal(panel.cash.runwayStatus, 'Critical');
   assert.match(panel.cash.runwayWarning ?? '', /Critical runway/);
 
-  assert.equal(panel.payroll.clubPayrollLabel, '£10,257/wk');
-  assert.equal(panel.payroll.wageBudgetLabel, '£10,203/wk');
+  assert.equal(panel.payroll.clubPayrollLabel, '£10.3K/wk');
+  assert.equal(panel.payroll.wageBudgetLabel, '£10.2K/wk');
   assert.equal(panel.payroll.wageSeverity, 'minor_over');
   assert.equal(panel.payroll.staffPayrollLabel, '£400/wk known (1 of 2 without wage)');
   assert.equal(panel.payroll.staffMissingWageCount, 1);
   assert.equal(
     panel.payroll.squadWageSubtotalLabel,
-    '£2,000/wk known (1 of 3 with no weekly wage — youth/amateur/loan)',
+    '£2.00K/wk known (1 of 3 with no weekly wage — youth/amateur/loan)',
   );
   assert.equal(panel.payroll.squadWageMissingCount, 1);
 
@@ -547,7 +547,7 @@ test('buildClubFinancesPanel computes combinedKnownWeeklyPayroll when both playe
     playerWages: [4_000, 3_975, null],
   });
   assert.equal(panel.payroll.combinedKnownWeeklyPayroll, 21_428);
-  assert.equal(panel.payroll.combinedKnownWeeklyPayrollLabel, '£21,428/wk');
+  assert.equal(panel.payroll.combinedKnownWeeklyPayrollLabel, '£21.4K/wk');
   assert.equal(panel.payroll.staffMissingWageCount, 1);
 
   const missingStaff = buildClubFinancesPanel({
@@ -568,7 +568,7 @@ test('R258: buildClubFinancesPanel formats staffPayrollLabel with active currenc
     staff: [{ wagePw: 1_000 }],
     playerWages: [9_000],
   });
-  assert.equal(panel.payroll.staffPayrollLabel, '€1,000/wk');
+  assert.equal(panel.payroll.staffPayrollLabel, '€1.00K/wk');
 });
 
 test('R407: buildFinancesPanelFromSave infers EUR/USD from labels and forwards explicit currencySymbol', () => {
@@ -612,8 +612,8 @@ test('R407: buildFinancesPanelFromSave infers EUR/USD from labels and forwards e
   assert.equal(eurInferred.currencySymbol, '€');
   assert.equal(eurInferred.cash.balanceLabel, '€1.20M');
   assert.equal(eurInferred.cash.monthlyNetLabel, '-€40K/mo');
-  assert.equal(eurInferred.payroll.clubPayrollLabel, '€10,000/wk');
-  assert.equal(eurInferred.payroll.staffPayrollLabel, '€1,200/wk');
+  assert.equal(eurInferred.payroll.clubPayrollLabel, '€10.0K/wk');
+  assert.equal(eurInferred.payroll.staffPayrollLabel, '€1.20K/wk');
   assert.equal(eurInferred.sponsorships[0]?.annualValueLabel, '€350K');
   assert.equal(JSON.stringify(eurInferred).includes('£'), false);
 
@@ -626,8 +626,8 @@ test('R407: buildFinancesPanelFromSave infers EUR/USD from labels and forwards e
   assert.equal(usdExplicit.currencySymbol, '$');
   assert.equal(usdExplicit.cash.balanceLabel, '$1.20M');
   assert.equal(usdExplicit.cash.monthlyNetLabel, '-$40K/mo');
-  assert.equal(usdExplicit.payroll.clubPayrollLabel, '$10,000/wk');
-  assert.equal(usdExplicit.payroll.staffPayrollLabel, '$1,200/wk');
+  assert.equal(usdExplicit.payroll.clubPayrollLabel, '$10.0K/wk');
+  assert.equal(usdExplicit.payroll.staffPayrollLabel, '$1.20K/wk');
   assert.equal(usdExplicit.sponsorships[0]?.annualValueLabel, '$350K');
   assert.equal(JSON.stringify(usdExplicit).includes('£'), false);
 
@@ -666,7 +666,7 @@ test('R480: buildFinancesPanelFromSave resolves incoming loan wage shares, exclu
     ],
   });
 
-  assert.equal(reproPanel.payroll.squadWageSubtotalLabel, '£9,000/wk');
+  assert.equal(reproPanel.payroll.squadWageSubtotalLabel, '£9.00K/wk');
   assert.equal(reproPanel.payroll.squadWageMissingCount, 0);
 
   // Zero-cost incoming loan and NaN player wage stay finite and do not inflate subtotal
@@ -694,7 +694,7 @@ test('R480: buildFinancesPanelFromSave resolves incoming loan wage shares, exclu
 
   assert.equal(
     zeroAndNanPanel.payroll.squadWageSubtotalLabel,
-    '£5,000/wk known (2 of 3 with no weekly wage — youth/amateur/loan)',
+    '£5.00K/wk known (2 of 3 with no weekly wage — youth/amateur/loan)',
   );
   assert.equal(zeroAndNanPanel.payroll.squadWageMissingCount, 2);
 
