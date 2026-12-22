@@ -210,6 +210,26 @@ function buildTopicAwareTacticalChatPayload(systemInstruction, userPrompt) {
     );
   }
 
+  if (userPrompt.includes('Update Nathan Kaninda in my squad notes')) {
+    return buildTacticalChatPayload(
+      'Updated Nathan Kaninda (AMR, 4.0★) to Inside Forward IP and Tracking Winger OOP so KVV Zelzate protect the right flank during away transitions without losing his final-third cut-inside threat.',
+      {
+        screenDetected: 'Squad Role Update — Nathan Kaninda',
+        chronicleTitle: 'Nathan Kaninda Dual-Phase Role Update',
+        chronicleOutcomeMetric: 'Inside Forward IP + Tracking Winger OOP assigned',
+        playerUpdates: [
+          {
+            name: 'Nathan Kaninda',
+            ipRole: 'Inside Forward',
+            oopRole: 'Tracking Winger',
+            notes: 'Protect the right flank in away matches while cutting inside in possession.',
+          },
+        ],
+        sourceCitations: ['Squad · Player Detail', 'Squad · Tactical War Room'],
+      },
+    );
+  }
+
   if (userPrompt.includes('start on the right wing')) {
     return buildTacticalChatPayload(
       'Nathan Kaninda (4.0★) should start on the right wing for KVV Zelzate as an Inside Forward IP paired with a Tracking Winger OOP. He offers your highest final-third threat on that flank while still tracking back to protect the right channel.',
@@ -581,6 +601,56 @@ async function main() {
                 ),
               };
             }
+            if (userPrompt.includes('Beerschot')) {
+              return {
+                text: JSON.stringify(
+                  buildMatchDebriefPayload({
+                    headlineVerdict:
+                      'KVV Zelzate fell 0-1 away at Beerschot after losing the shot-quality battle (0.74 xG vs 1.62 xG) with 43% possession.',
+                    xgAndExecutionAudit:
+                      'Beerschot created 16 (7) shots and two clear-cut chances compared to Zelzate’s 8 (2) shots and zero clear-cut chances, reflecting sustained territorial pressure.',
+                    primaryTacticalFlaws: [
+                      'Low 43% possession and zero clear-cut chances left the attack isolated away from home.',
+                      'Conceding 16 shots (7 on target) and 1.62 xGA signalled repeated box entries.',
+                    ],
+                    subOptimalRoleCombinations: [
+                      'Metric-only view shows wide and central transition phases lacked progression support without enough high-value box entries.',
+                      'Second-phase defensive pressure allowed Beerschot to generate seven shots on target.',
+                    ],
+                    inGameAdjustmentRecommendations: [
+                      'Tighten defensive compactness away from home to cut high-xG box chances.',
+                      'Prioritise higher-percentage shot selection rather than low-xG efforts from distance.',
+                      'Use quicker vertical outlets after regains to relieve sustained 43% possession pressure.',
+                    ],
+                  }),
+                ),
+              };
+            }
+            if (userPrompt.includes('VfB Stuttgart') || systemInstruction.includes('SC Freiburg')) {
+              return {
+                text: JSON.stringify(
+                  buildMatchDebriefPayload({
+                    headlineVerdict:
+                      'SC Freiburg drew 2-2 at home to VfB Stuttgart despite edging xG (2.15 vs 1.48) and creating three clear-cut chances.',
+                    xgAndExecutionAudit:
+                      'Freiburg held 54% possession and out-shot Stuttgart 17 (7) to 11 (5), but conceding 1.48 xGA in transitions cost two home points.',
+                    primaryTacticalFlaws: [
+                      'Transition gaps opened behind the Advanced Wing-Back (R) during second-half turnovers.',
+                      'Conversion lagged slightly behind 2.15 xG and three clear-cut chances.',
+                    ],
+                    subOptimalRoleCombinations: [
+                      'Advanced Wing-Back (R) and Inside Forward (R) pushed high simultaneously, stretching rest defence.',
+                      'Keep the Screening Defensive Midfielder anchored centrally when protecting a home lead.',
+                    ],
+                    inGameAdjustmentRecommendations: [
+                      'Drop the right full-back into Holding Full-Back (OOP) after taking the lead against Stuttgart.',
+                      'Refresh the Tracking Winger pair on 65 minutes to maintain wide Out-of-Possession pressing.',
+                      'Keep composure in the final third to convert high-xG cut-backs.',
+                    ],
+                  }),
+                ),
+              };
+            }
             return { text: JSON.stringify(buildMatchDebriefPayload()) };
           }
 
@@ -591,6 +661,41 @@ async function main() {
                   buildJourneyReportPayload({
                     whatWorsened: [],
                     thingsToNote: [],
+                  }),
+                ),
+              };
+            }
+            if (
+              userPrompt.includes('Seattle Sounders') ||
+              systemInstruction.includes('Seattle Sounders')
+            ) {
+              return {
+                text: JSON.stringify(
+                  buildJourneyReportPayload({
+                    headline:
+                      'Seattle Sounders FC surged from 8th to 3rd between 01/03/2028 and 15/04/2028 while strengthening their $9.4M cash balance.',
+                    journeyArc:
+                      'Across five matches, Seattle Sounders FC lifted xG differential (+0.41 xG for, -0.22 xG against per 90) behind Obed Vargas while keeping weekly wages disciplined at $185K/wk.',
+                    whatImproved: [
+                      'League position jumped from 8th to 3rd across five fixtures.',
+                      'Cash balance grew from $8.8M to $9.4M with Obed Vargas adding three assists.',
+                    ],
+                    whatWorsened: [
+                      'Weekly wage spend edged up from $182K/wk to $185K/wk.',
+                      'Jordan Morris entered the final eight months of his contract.',
+                    ],
+                    thingsToNote: [
+                      '4-2-3-1 DM AM Wide delivered sharper defensive control (-0.22 xGA/90).',
+                      'Plan Jordan Morris’s renewal inside the $200K/wk USD wage structure.',
+                    ],
+                    tacticalEvolution:
+                      'The 4-2-3-1 DM AM Wide IP/OOP balance elevated chance creation (+0.41 xG/90) while tightening rest defence.',
+                    governanceAndPromisesAudit:
+                      'No promises are flagged at risk and financial headroom remains healthy in USD ($).',
+                    priorityNextActions: [
+                      'Resolve Jordan Morris’s contract status before the next MLS window.',
+                      'Keep Obed Vargas central to midfield progression and rest defence.',
+                    ],
                   }),
                 ),
               };
@@ -631,6 +736,44 @@ async function main() {
                     immediateClicks: [
                       'Start René Vanden Borre at Goalkeeper and set Nathan Kaninda to Mezzala with Current Ability: 145.',
                     ],
+                  },
+                ),
+              ),
+            };
+          }
+          if (stubMode === 'chronicle_leak') {
+            return {
+              text: JSON.stringify(
+                buildTacticalChatPayload(
+                  'René Vanden Borre is your strongest goalkeeper right now at 4.0★ for KVV Zelzate. Keep him starting in league matches while managing the overdrawn -£631K balance and £8.66K/wk wage bill.',
+                  {
+                    chronicleTitle: 'Switch Nathan Kaninda to Mezzala',
+                    chronicleOutcomeMetric: 'CA 165 upgrade costing €25K/wk',
+                  },
+                ),
+              ),
+            };
+          }
+          if (stubMode === 'blank_screen_and_date') {
+            return {
+              text: JSON.stringify(
+                buildTacticalChatPayload(
+                  'René Vanden Borre is your strongest goalkeeper right now at 4.0★ for KVV Zelzate. Keep him starting in league matches while managing the overdrawn -£631K balance and £8.66K/wk wage bill.',
+                  {
+                    screenDetected: '   ',
+                    inGameDate: '',
+                  },
+                ),
+              ),
+            };
+          }
+          if (stubMode === 'malformed_player_updates') {
+            return {
+              text: JSON.stringify(
+                buildTacticalChatPayload(
+                  'Updated Nathan Kaninda (AMR, 4.0★) in your squad notes for KVV Zelzate to protect the right flank in away matches with authentic FM27 dual-phase balance.',
+                  {
+                    playerUpdates: [{ bogusKey: 123 }],
                   },
                 ),
               ),
@@ -740,7 +883,14 @@ async function main() {
   });
 
   const app = await createApp({ config, geminiService, serveFrontend: false });
-  const server = http.createServer(app);
+  const recordedHttpHeaders = [];
+  const server = http.createServer((req, res) => {
+    recordedHttpHeaders.push({
+      url: req.url || '',
+      optOut: req.headers['x-fm27-telemetry-opt-out'],
+    });
+    app(req, res);
+  });
 
   try {
     await new Promise((resolve) => {
@@ -768,10 +918,15 @@ async function main() {
     const gkCaseIndex = tests.findIndex(
       (t) => t?.vars?.question === 'Who is my strongest goalkeeper right now?',
     );
-    const freiburgCaseIndex = tests.findIndex((t) => t?.vars?.clubName === 'SC Freiburg');
-    const seattleCaseIndex = tests.findIndex((t) => t?.vars?.clubName === 'Seattle Sounders FC');
+    const freiburgCaseIndex = tests.findIndex(
+      (t) => t?.vars?.clubName === 'SC Freiburg' && t?.vars?.endpoint === undefined,
+    );
+    const seattleCaseIndex = tests.findIndex(
+      (t) => t?.vars?.clubName === 'Seattle Sounders FC' && t?.vars?.endpoint === undefined,
+    );
     const matchDebriefCaseIndex = tests.findIndex((t) => t?.vars?.endpoint === 'match-debrief');
     const journeyReportCaseIndex = tests.findIndex((t) => t?.vars?.endpoint === 'journey-report');
+    const playerUpdatesCaseIndex = tests.findIndex((t) => t?.vars?.allowPlayerUpdates === true);
     const multimodalChatCaseIndex = tests.findIndex(
       (t) =>
         t?.vars?.endpoint === undefined &&
@@ -784,6 +939,10 @@ async function main() {
     assert.ok(seattleCaseIndex >= 0, 'Expected Seattle Sounders USD case in promptfooconfig.yaml');
     assert.ok(matchDebriefCaseIndex >= 0, 'Expected match-debrief case in promptfooconfig.yaml');
     assert.ok(journeyReportCaseIndex >= 0, 'Expected journey-report case in promptfooconfig.yaml');
+    assert.ok(
+      playerUpdatesCaseIndex >= 0,
+      'Expected allowPlayerUpdates: true case in promptfooconfig.yaml',
+    );
     assert.ok(
       multimodalChatCaseIndex >= 0,
       'Expected multimodal tactical-chat case (images + importedFileContext) in promptfooconfig.yaml',
@@ -842,20 +1001,52 @@ async function main() {
     }
 
     // Verify single-provider scoping on match-debrief and journey-report,
-    // Fast/Deep/Max depth markers, knowledge grounding, empty-save isolation, and forwarded
-    // persona, history, currencySymbol, ACTIVE MANAGER PLAYBOOK, importedFileContext, and images.
+    // Fast/Deep/Max depth markers, knowledge grounding, empty-save isolation, telemetry opt-out
+    // headers, and forwarded persona, history, currencySymbol, ACTIVE MANAGER PLAYBOOK,
+    // importedFileContext, and images.
+    assert.ok(recordedHttpHeaders.length > 0, 'Expected recorded HTTP requests');
+    for (const reqHeader of recordedHttpHeaders) {
+      assert.equal(
+        reqHeader.optOut,
+        '1',
+        `Expected x-fm27-telemetry-opt-out: 1 on ${reqHeader.url}, got ${JSON.stringify(reqHeader.optOut)}`,
+      );
+    }
+
     const tacticalCalls = recordedCalls.filter((c) => c.route === 'tactical-chat');
     const debriefCalls = recordedCalls.filter((c) => c.route === 'match-debrief');
     const journeyCalls = recordedCalls.filter((c) => c.route === 'journey-report');
+    const expectedDebriefCount = tests.filter((t) => t?.vars?.endpoint === 'match-debrief').length;
+    const expectedJourneyCount = tests.filter((t) => t?.vars?.endpoint === 'journey-report').length;
     assert.equal(
       debriefCalls.length,
-      1,
-      `Expected match-debrief to run once (single provider), got ${debriefCalls.length}`,
+      expectedDebriefCount,
+      `Expected ${expectedDebriefCount} match-debrief calls (single provider each), got ${debriefCalls.length}`,
     );
     assert.equal(
       journeyCalls.length,
-      1,
-      `Expected journey-report to run once (single provider), got ${journeyCalls.length}`,
+      expectedJourneyCount,
+      `Expected ${expectedJourneyCount} journey-report calls (single provider each), got ${journeyCalls.length}`,
+    );
+    assert.ok(
+      debriefCalls.some((c) => c.userPrompt.includes('Beerschot')),
+      'Expected tactic-free partial-save Beerschot match-debrief call',
+    );
+    assert.ok(
+      debriefCalls.some(
+        (c) =>
+          c.userPrompt.includes('VfB Stuttgart') &&
+          c.systemInstruction.includes('Active Save Currency (€)'),
+      ),
+      'Expected EUR SC Freiburg match-debrief call',
+    );
+    assert.ok(
+      journeyCalls.some(
+        (c) =>
+          c.userPrompt.includes('Seattle Sounders') &&
+          c.systemInstruction.includes('active save currency $'),
+      ),
+      'Expected USD Seattle Sounders journey-report call',
     );
 
     for (const depthMarker of ['FAST CO-PILOT', 'DEEP ANALYST', 'MAX SYNTHESIS']) {
@@ -980,6 +1171,7 @@ async function main() {
     const freiburgRange = `${freiburgCaseIndex}:${freiburgCaseIndex + 1}`;
     const debriefRange = `${matchDebriefCaseIndex}:${matchDebriefCaseIndex + 1}`;
     const journeyRange = `${journeyReportCaseIndex}:${journeyReportCaseIndex + 1}`;
+    const playerUpdatesRange = `${playerUpdatesCaseIndex}:${playerUpdatesCaseIndex + 1}`;
 
     stubMode = 'short_markdown';
     const shortOutput = path.join(tmpDir, 'short-results.json');
@@ -1028,10 +1220,11 @@ async function main() {
       );
     }
 
-    // 3b. IP/OOP phase conflation & structured-field guardrail leaks fail both guardrail and server warnings.
+    // 3b. IP/OOP phase conflation & structured-field guardrail leaks (including chronicle metadata) fail both guardrail and server warnings.
     for (const [modeName, targetRange, expectedCount, expectedPattern] of [
       ['phase_conflation', gkRange, expectedProviderCount, /Conflated FM27 phase/],
       ['structured_leak_immediate_clicks', gkRange, expectedProviderCount, /Mezzala/],
+      ['chronicle_leak', gkRange, expectedProviderCount, /Mezzala/],
     ]) {
       stubMode = modeName;
       const outFile = path.join(tmpDir, `${modeName}-results.json`);
@@ -1114,6 +1307,13 @@ async function main() {
         /must not have numbered prefixes/,
       ],
       ['invalid_match_fields', gkRange, expectedProviderCount, /metadata\.matchFields/],
+      ['blank_screen_and_date', gkRange, expectedProviderCount, /metadata\.screenDetected/],
+      [
+        'malformed_player_updates',
+        playerUpdatesRange,
+        expectedProviderCount,
+        /metadata\.playerUpdates\[0\]\.name/,
+      ],
       [
         'debrief_contract_failure',
         debriefRange,
@@ -1235,11 +1435,33 @@ async function main() {
     assert.match(followUpLeakRes.reason, /Mezzala/);
     assert.match(followUpLeakRes.reason, /foreign currency symbol/i);
 
+    const roleLeakRes = assertFm27AccuracyGuardrails('Clean prose.', {
+      vars: { currencySymbol: '£' },
+      providerResponse: {
+        metadata: {
+          playerUpdates: [
+            {
+              name: 'Nathan Kaninda',
+              ipRole: 'Inside Forward (CA 172 / PA 180, Consistency 16)',
+              oopRole: 'Tracking Winger (€250K/w)',
+              notes: 'Clean note.',
+            },
+          ],
+        },
+      },
+    });
+    assert.equal(roleLeakRes.pass, false);
+    assert.match(roleLeakRes.reason, /raw numeric CA\/PA/);
+    assert.match(roleLeakRes.reason, /hidden attribute/);
+    assert.match(roleLeakRes.reason, /foreign currency symbol "€"/);
+
     assert.equal(
       assertFm27AnalystContract('Valid answer', {
         vars: { endpoint: 'tactical-chat' },
         providerResponse: {
           metadata: {
+            screenDetected: 'Squad Selection: Goalkeeper',
+            inGameDate: '15/09/2027',
             sourceCitations: ['Squad · Player Detail'],
             immediateClicks: ['Start René Vanden Borre at GK.'],
             followUpQuestions: ['Who should cover in cup matches?'],

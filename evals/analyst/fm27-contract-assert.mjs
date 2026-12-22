@@ -44,27 +44,18 @@ function validateNumericBound(value, fieldPath, min, max, violations) {
   }
 }
 
-function validateMatchMetricFields(record, prefix, violations, requireCore) {
-  if (requireCore) {
-    if (!isNonEmptyString(record.opponent)) {
-      violations.push(`${prefix}.opponent must be a non-empty string.`);
-    }
-    if (!isNonEmptyString(record.score)) {
-      violations.push(`${prefix}.score must be a non-empty string.`);
-    }
-    if (typeof record.venue !== 'string' || !VALID_MATCH_VENUES.has(record.venue)) {
-      violations.push(`${prefix}.venue must be "H" or "A".`);
-    }
-    if (typeof record.result !== 'string' || !VALID_MATCH_RESULTS.has(record.result)) {
-      violations.push(`${prefix}.result must be "W", "D", or "L".`);
-    }
-  } else {
-    if (record.venue !== undefined && !VALID_MATCH_VENUES.has(record.venue)) {
-      violations.push(`${prefix}.venue must be "H" or "A" when provided.`);
-    }
-    if (record.result !== undefined && !VALID_MATCH_RESULTS.has(record.result)) {
-      violations.push(`${prefix}.result must be "W", "D", or "L" when provided.`);
-    }
+function validateMatchMetricFields(record, prefix, violations) {
+  if (!isNonEmptyString(record.opponent)) {
+    violations.push(`${prefix}.opponent must be a non-empty string.`);
+  }
+  if (!isNonEmptyString(record.score)) {
+    violations.push(`${prefix}.score must be a non-empty string.`);
+  }
+  if (typeof record.venue !== 'string' || !VALID_MATCH_VENUES.has(record.venue)) {
+    violations.push(`${prefix}.venue must be "H" or "A".`);
+  }
+  if (typeof record.result !== 'string' || !VALID_MATCH_RESULTS.has(record.result)) {
+    violations.push(`${prefix}.result must be "W", "D", or "L".`);
   }
 
   validateNumericBound(record.xGFor, `${prefix}.xGFor`, 0, undefined, violations);
@@ -73,6 +64,29 @@ function validateMatchMetricFields(record, prefix, violations, requireCore) {
   validateNumericBound(record.cccAgainst, `${prefix}.cccAgainst`, 0, undefined, violations);
   validateNumericBound(record.possession, `${prefix}.possession`, 0, 100, violations);
   validateNumericBound(record.passCompletion, `${prefix}.passCompletion`, 0, 100, violations);
+}
+
+function validatePlayerUpdates(playerUpdates, violations) {
+  for (let i = 0; i < playerUpdates.length; i += 1) {
+    const item = playerUpdates[i];
+    const itemPath = `metadata.playerUpdates[${i}]`;
+    if (!isPlainObject(item)) {
+      violations.push(`${itemPath} must be a plain object.`);
+      continue;
+    }
+    if (!isNonEmptyString(item.name)) {
+      violations.push(`${itemPath}.name must be a non-empty string.`);
+    }
+    if (!isNonEmptyString(item.notes)) {
+      violations.push(`${itemPath}.notes must be a non-empty string.`);
+    }
+    if (item.ipRole !== undefined && !isNonEmptyString(item.ipRole)) {
+      violations.push(`${itemPath}.ipRole must be a non-empty string when provided.`);
+    }
+    if (item.oopRole !== undefined && !isNonEmptyString(item.oopRole)) {
+      violations.push(`${itemPath}.oopRole must be a non-empty string when provided.`);
+    }
+  }
 }
 
 /**
@@ -100,6 +114,12 @@ export default function assertFm27AnalystContract(_output, context) {
   }
 
   if (endpoint === 'tactical-chat') {
+    if (!isNonEmptyString(metadata.screenDetected)) {
+      violations.push('metadata.screenDetected must be a non-empty string.');
+    }
+    if (!isNonEmptyString(metadata.inGameDate)) {
+      violations.push('metadata.inGameDate must be a non-empty string.');
+    }
     if (!isNonEmptyStringArray(metadata.immediateClicks)) {
       violations.push('metadata.immediateClicks must be a non-empty array of strings.');
     } else {
@@ -124,7 +144,7 @@ export default function assertFm27AnalystContract(_output, context) {
           'metadata.matchFields must be a valid object when metadata.isMatchResult is true.',
         );
       } else {
-        validateMatchMetricFields(metadata.matchFields, 'metadata.matchFields', violations, true);
+        validateMatchMetricFields(metadata.matchFields, 'metadata.matchFields', violations);
       }
     }
     if (metadata.playerUpdates !== undefined) {
@@ -134,6 +154,8 @@ export default function assertFm27AnalystContract(_output, context) {
         violations.push(
           `Pure Q&A turn emitted unexpected playerUpdates (${metadata.playerUpdates.length} item(s)).`,
         );
+      } else if (vars.allowPlayerUpdates === true) {
+        validatePlayerUpdates(metadata.playerUpdates, violations);
       }
     }
   } else if (endpoint === 'match-debrief') {

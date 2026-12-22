@@ -8,10 +8,7 @@
 
 import {
   checkFm27ResponseWarnings,
-  hasRetiredFm24Duty,
-  isIpOnlyFm27Role,
-  isOopOnlyFm27Role,
-  isRetiredFm24Role,
+  collectPlayerUpdateRoleWarnings,
 } from '../../src/utils/fm27AccuracyCheck.ts';
 
 const USER_FACING_METADATA_FIELDS = [
@@ -29,14 +26,8 @@ const USER_FACING_METADATA_FIELDS = [
   'subOptimalRoleCombinations',
   'inGameAdjustmentRecommendations',
   'screenDetected',
-  'headlineTitle',
-  'outcomeMetric',
-  'executiveBullets',
-  'recommendedClicks',
-  'tacticalAuditSummary',
-  'defensiveWatchpoints',
-  'potm',
-  'goalTimeline',
+  'chronicleTitle',
+  'chronicleOutcomeMetric',
 ];
 
 const SKIPPED_NESTED_KEYS = new Set([
@@ -72,53 +63,6 @@ function collectUserFacingStrings(value, out) {
   }
 }
 
-function collectPlayerUpdateRoleWarnings(playerUpdates) {
-  if (!Array.isArray(playerUpdates)) {
-    return [];
-  }
-  const warnings = [];
-  for (const item of playerUpdates) {
-    if (!item || typeof item !== 'object') continue;
-    const playerName =
-      typeof item.name === 'string' && item.name.trim().length > 0 ? item.name.trim() : 'player';
-
-    if (typeof item.ipRole === 'string' && item.ipRole.trim().length > 0) {
-      const ipRole = item.ipRole.trim();
-      if (isRetiredFm24Role(ipRole)) {
-        warnings.push(
-          `Structured playerUpdates ipRole for ${playerName} used retired FM24 role "${ipRole}" — use an authentic FM27 IP role instead.`,
-        );
-      } else if (isOopOnlyFm27Role(ipRole)) {
-        warnings.push(
-          `Conflated FM27 phase in playerUpdates for ${playerName}: ipRole "${ipRole}" is an Out-of-Possession (OOP) role, not an In-Possession (IP) role.`,
-        );
-      } else if (hasRetiredFm24Duty(ipRole)) {
-        warnings.push(
-          `Structured playerUpdates ipRole for ${playerName} used legacy FM24 duty syntax "${ipRole}" — FM27 uses separate IP and OOP roles without duties.`,
-        );
-      }
-    }
-
-    if (typeof item.oopRole === 'string' && item.oopRole.trim().length > 0) {
-      const oopRole = item.oopRole.trim();
-      if (isRetiredFm24Role(oopRole)) {
-        warnings.push(
-          `Structured playerUpdates oopRole for ${playerName} used retired FM24 role "${oopRole}" — use an authentic FM27 OOP role instead.`,
-        );
-      } else if (isIpOnlyFm27Role(oopRole)) {
-        warnings.push(
-          `Conflated FM27 phase in playerUpdates for ${playerName}: oopRole "${oopRole}" is an In-Possession (IP) role, not an Out-of-Possession (OOP) role.`,
-        );
-      } else if (hasRetiredFm24Duty(oopRole)) {
-        warnings.push(
-          `Structured playerUpdates oopRole for ${playerName} used legacy FM24 duty syntax "${oopRole}" — FM27 uses separate IP and OOP roles without duties.`,
-        );
-      }
-    }
-  }
-  return warnings;
-}
-
 /**
  * Evaluates an Analyst response (rendered output + all user-facing metadata strings
  * and structured `playerUpdates` role assignments) against all production FM27 accuracy
@@ -144,7 +88,9 @@ export default function assertFm27AccuracyGuardrails(output, context) {
     }
   }
 
-  const structuredWarnings = collectPlayerUpdateRoleWarnings(metadata?.playerUpdates);
+  const structuredWarnings = collectPlayerUpdateRoleWarnings(metadata?.playerUpdates, {
+    expectedCurrencySymbol,
+  });
   const proseWarnings =
     texts.length > 0
       ? checkFm27ResponseWarnings(texts.join('\n'), { expectedCurrencySymbol }).warnings

@@ -42,13 +42,13 @@ export const RETIRED_FM24_DUTY_PATTERNS: RegExp[] = [
   /(?<!\b(?:[Ff]ocus(?:ed|ing)?|[Rr]el(?:y|ies|ying|ied)|[Dd]epend(?:s|ing)?|[Cc]oncentrat(?:e|es|ing)|[Cc]ount(?:s|ing)?|[Ee]mphasis(?:e|ze)?|[Ww]ork(?:s|ing)?|[Bb]uild(?:s|ing)?)\s)\b[Oo]n\s+(Defend|Support|Attack)\b(?!\s+(?:and\s+[Dd]efen[cs]e|transitions?|from\s+the)\b)/,
   /(?<!\b(?:Set\s+Pieces?|Corners?|Free\s+Kicks?|Throw[- ]Ins?|Transitions?|Penalties)\s)\((Defend|Support|Attack)\)/,
   /\b(CB|FB|WB|DM|CM|AM|IW|IF|AF|PF|W|ST|CF|DLP|AP|BBM|BWM|GK|SK|WCB|BPD|IWB|CWB|SV|MEZ|RPM|REG|CAR|SS|DLF|F9|HB|NCB|IFB|CD|TF|TM|LB|RB|LW|RW|MC|AMC|AMR|AML|STC|DC|DR|DL|WBR|WBL)\s*[-–—]\s*(De|Su|At|Defend|Support|Attack)\b/,
-  /(?<!-)\b(?!(?:Corners?|Set\s+Pieces?|Pieces?|Free\s+Kicks?|Kicks?|Throw[- ]Ins?|Transitions?|Penalties|In\s+Possession|Out\s+of\s+Possession|Possession)(?:\s+-\s+|\s*[–—]\s*))[A-Z][a-z]+(?:[- ][A-Z]?[a-z]+){0,3}(?:\s+-\s+|\s*[–—]\s*)(Defend|Support|Attack)\b/,
+  /(?<!-)\b(?!(?:Corners?|Set\s+Pieces?|Pieces?|Free\s+Kicks?|Kicks?|Throw[- ]Ins?|Transitions?|Penalties|In\s+Possession|Out\s+of\s+Possession|Possession)(?:\s+-\s+|\s*[–—]\s*))[A-Z][a-z]+(?:[- ][A-Z]?[a-z]+){0,3}(?:(?:\s+-\s+|\s*[–—]\s*)(?:Defend|Support)|(?<!\b[Cc]ounter)(?:\s+-\s+|\s*[–—]\s*)Attack)\b/,
 ];
 
 export const RAW_CA_PA_LEAK_PATTERNS: readonly RegExp[] = RAW_CA_PA_PATTERNS;
 
 export const HIDDEN_ATTRIBUTE_LEAK_PATTERNS: RegExp[] = [
-  /\b(?:consistency|important matches|big matches|injury proneness|ambition|professionalism|dirtiness|adaptability|controversy|loyalty|pressure|sportsmanship|temperament|versatility)(?:\s*[:=]\s*|\s+(?:is|of|at)\s+|\s+)(?:20|1\d|[1-9])(?:\s*\/\s*20)?\b(?!\s*%|\.\d|:\d{2}\b|\s*\/\s*(?!20\b)\d+|\s*(?:★|⭐|stars?\b)|\s*[-–]\s*\d|\s+on\s+\d|\s*[-–]\s*(?:year|month|week|day|match|game|season|fixture|man|men|player|step|part|goal|point|nil)\b|\s*(?:times?|mins?|minutes?|secs?|seconds?|yards?|met(?:er|re)s?|goals?|shots?|passes?|matches?|games?|fixtures?|seasons?|weeks?|days?|months?|years?|hours?|points?|pts|players?|men|defenders?|midfielders?|forwards?|strikers?|wingers?|zones?|thirds?|lines?|phases?|turns?|rounds?|st|nd|rd|th)\b)/i,
+  /\b(?:consistency|important matches|big matches|injury proneness|ambition|professionalism|dirtiness|adaptability|controversy|loyalty|pressure|sportsmanship|temperament|versatility)(?:\s*[:=]\s*|\s+(?:is|of|at)\s+|\s+)(?:20|1\d|[1-9])(?:\s*\/\s*20)?\b(?!\s*%|\.\d|:\d{2}\b|\s*\/\s*(?!20\b)\d+|\s*(?:★|⭐|stars?\b)|\s*[-–]\s*\d|\s+on\s+\d|\s*[-–]\s*(?:year|month|week|day|match|game|season|fixture|man|men|player|step|part|goal|point|nil)\b|\s*(?:times?|mins?|minutes?|secs?|seconds?|yards?|met(?:er|re)s?|goals?|shots?|passes?|matches?|games?|fixtures?|seasons?|weeks?|days?|months?|years?|hours?|points?|pts|players?|men|defenders?|midfielders?|forwards?|strikers?|wingers?|zones?|thirds?|lines?|phases?|turns?|rounds?|wins?|draws?|loss(?:es)?|defeats?|tackles?|interceptions?|clearances?|blocks?|duels?|fouls?|cards?|saves?|assists?|cross(?:es)?|dribbles?|chances?|corners?|recover(?:y|ies)|clean\s+sheets?|st|nd|rd|th)\b)/i,
   /\b(?:consistency|important matches|big matches|injury proneness|ambition|professionalism|dirtiness|adaptability|controversy|loyalty|pressure|sportsmanship|temperament|versatility)\s*\(\s*(?:20|1\d|[1-9])(?:\s*\/\s*20)?\s*\)/i,
   /\|\s*(?:consistency|important matches|big matches|injury proneness|ambition|professionalism|dirtiness|adaptability|controversy|loyalty|pressure|sportsmanship|temperament|versatility)\s*\|\s*(?:20|1\d|[1-9])(?:\s*\/\s*20)?\s*\|/i,
   /(?<!\d[.,-])\b(?:(?:20|1\d|[1-9])\s*\/\s*20\s+(?:consistency|important matches|big matches|injury proneness|ambition|professionalism|dirtiness|adaptability|controversy|loyalty|pressure|sportsmanship|temperament|versatility)|(?:20|1\d|[1-9])\s+(?:consistency|injury proneness|ambition|professionalism|dirtiness|adaptability|controversy|loyalty|sportsmanship|temperament|versatility)|(?:20|1\d)\s+(?:important matches|big matches|pressure))\b/i,
@@ -305,6 +305,115 @@ export interface Fm27ResponseWarningOptions {
 
 const SUPPORTED_CURRENCY_SYMBOLS = ['£', '€', '$'] as const;
 
+function collectSensitiveLeakWarnings(
+  safeText: string,
+  options?: Fm27ResponseWarningOptions,
+): string[] {
+  const warnings: string[] = [];
+
+  for (const caPaPattern of RAW_CA_PA_LEAK_PATTERNS) {
+    caPaPattern.lastIndex = 0;
+    const matched = caPaPattern.test(safeText);
+    caPaPattern.lastIndex = 0;
+    if (matched) {
+      warnings.push(
+        'Detected raw numeric CA/PA reference — display relative Star Ratings and FM27 Engine Metrics only.',
+      );
+      break;
+    }
+  }
+
+  for (const hiddenPattern of HIDDEN_ATTRIBUTE_LEAK_PATTERNS) {
+    const match = safeText.match(hiddenPattern);
+    if (match) {
+      warnings.push(
+        `Detected raw numeric hidden attribute reference ("${match[0]}") — use qualitative scout reports instead of hidden 1-20 numbers.`,
+      );
+      break;
+    }
+  }
+
+  const expectedCurrency = options?.expectedCurrencySymbol;
+  if (
+    typeof expectedCurrency === 'string' &&
+    (SUPPORTED_CURRENCY_SYMBOLS as readonly string[]).includes(expectedCurrency)
+  ) {
+    for (const foreignSymbol of SUPPORTED_CURRENCY_SYMBOLS) {
+      if (foreignSymbol === expectedCurrency) continue;
+      const foreignAmountRegex = new RegExp(`${escapeRegexLiteral(foreignSymbol)}\\s*\\d`);
+      if (foreignAmountRegex.test(safeText)) {
+        warnings.push(
+          `Detected foreign currency symbol "${foreignSymbol}" — active save currency is "${expectedCurrency}".`,
+        );
+      }
+    }
+  }
+
+  return warnings;
+}
+
+/**
+ * Validates structured `playerUpdates` role strings (`ipRole`, `oopRole`) for
+ * retired FM24 roles, IP/OOP phase conflation, legacy FM24 duties (deduplicated
+ * to one role-level warning per role string), plus raw CA/PA values, hidden
+ * 1-20 attributes, and foreign currency symbols when `expectedCurrencySymbol`
+ * is provided.
+ */
+export function collectPlayerUpdateRoleWarnings(
+  playerUpdates: unknown,
+  options?: Fm27ResponseWarningOptions,
+): string[] {
+  if (!Array.isArray(playerUpdates)) {
+    return [];
+  }
+  const warnings: string[] = [];
+  for (const item of playerUpdates) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    const record = item as Record<string, unknown>;
+    const playerName =
+      typeof record.name === 'string' && record.name.trim().length > 0
+        ? record.name.trim()
+        : 'player';
+
+    if (typeof record.ipRole === 'string' && record.ipRole.trim().length > 0) {
+      const ipRole = record.ipRole.trim();
+      if (isRetiredFm24Role(ipRole)) {
+        warnings.push(
+          `Structured playerUpdates ipRole for ${playerName} used retired FM24 role "${ipRole}" — use an authentic FM27 IP role instead.`,
+        );
+      } else if (isOopOnlyFm27Role(ipRole)) {
+        warnings.push(
+          `Conflated FM27 phase in playerUpdates for ${playerName}: ipRole "${ipRole}" is an Out-of-Possession (OOP) role, not an In-Possession (IP) role.`,
+        );
+      } else if (hasRetiredFm24Duty(ipRole)) {
+        warnings.push(
+          `Structured playerUpdates ipRole for ${playerName} used legacy FM24 duty syntax "${ipRole}" — FM27 uses separate IP and OOP roles without duties.`,
+        );
+      }
+      warnings.push(...collectSensitiveLeakWarnings(normalizeInlineMarkdown(ipRole), options));
+    }
+
+    if (typeof record.oopRole === 'string' && record.oopRole.trim().length > 0) {
+      const oopRole = record.oopRole.trim();
+      if (isRetiredFm24Role(oopRole)) {
+        warnings.push(
+          `Structured playerUpdates oopRole for ${playerName} used retired FM24 role "${oopRole}" — use an authentic FM27 OOP role instead.`,
+        );
+      } else if (isIpOnlyFm27Role(oopRole)) {
+        warnings.push(
+          `Conflated FM27 phase in playerUpdates for ${playerName}: oopRole "${oopRole}" is an In-Possession (IP) role, not an Out-of-Possession (OOP) role.`,
+        );
+      } else if (hasRetiredFm24Duty(oopRole)) {
+        warnings.push(
+          `Structured playerUpdates oopRole for ${playerName} used legacy FM24 duty syntax "${oopRole}" — FM27 uses separate IP and OOP roles without duties.`,
+        );
+      }
+      warnings.push(...collectSensitiveLeakWarnings(normalizeInlineMarkdown(oopRole), options));
+    }
+  }
+  return Array.from(new Set(warnings));
+}
+
 export function checkFm27ResponseWarnings(
   text: string,
   options?: Fm27ResponseWarningOptions,
@@ -351,43 +460,7 @@ export function checkFm27ResponseWarnings(
     }
   }
 
-  for (const caPaPattern of RAW_CA_PA_LEAK_PATTERNS) {
-    caPaPattern.lastIndex = 0;
-    const matched = caPaPattern.test(safeText);
-    caPaPattern.lastIndex = 0;
-    if (matched) {
-      warnings.push(
-        'Detected raw numeric CA/PA reference — display relative Star Ratings and FM27 Engine Metrics only.',
-      );
-      break;
-    }
-  }
-
-  for (const hiddenPattern of HIDDEN_ATTRIBUTE_LEAK_PATTERNS) {
-    const match = safeText.match(hiddenPattern);
-    if (match) {
-      warnings.push(
-        `Detected raw numeric hidden attribute reference ("${match[0]}") — use qualitative scout reports instead of hidden 1-20 numbers.`,
-      );
-      break;
-    }
-  }
-
-  const expectedCurrency = options?.expectedCurrencySymbol;
-  if (
-    typeof expectedCurrency === 'string' &&
-    (SUPPORTED_CURRENCY_SYMBOLS as readonly string[]).includes(expectedCurrency)
-  ) {
-    for (const foreignSymbol of SUPPORTED_CURRENCY_SYMBOLS) {
-      if (foreignSymbol === expectedCurrency) continue;
-      const foreignAmountRegex = new RegExp(`${escapeRegexLiteral(foreignSymbol)}\\s*\\d`);
-      if (foreignAmountRegex.test(safeText)) {
-        warnings.push(
-          `Detected foreign currency symbol "${foreignSymbol}" — active save currency is "${expectedCurrency}".`,
-        );
-      }
-    }
-  }
+  warnings.push(...collectSensitiveLeakWarnings(safeText, options));
 
   return {
     passed: warnings.length === 0,

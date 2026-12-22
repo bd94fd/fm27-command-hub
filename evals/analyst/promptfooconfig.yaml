@@ -295,9 +295,9 @@ tests:
       - type: llm-rubric
         value: 'Responds in the Assistant Manager persona focusing on condition/fatigue management, double-gameweek rotation, and structured second-half substitution windows.'
 
-  # 9. Match Debrief & Journey Report Endpoints (R610 / R665 single-provider scope)
+  # 9. Match Debrief & Journey Report Endpoints (R610 / R665 / R691 single-provider scope)
   - providers:
-      - 'FM27 Analyst (Deep — gemini-3.6-flash)'
+      - 'FM27 Analyst (Fast — gemini-3.5-flash-lite)'
     vars:
       question: 'Generate a post-match tactical debrief for our 1-2 away defeat at KSC Lokeren.'
       endpoint: 'match-debrief'
@@ -371,3 +371,100 @@ tests:
         value: 'Patro Eisden'
       - type: llm-rubric
         value: 'Grounds the tactical adjustment in the attached Patro Eisden match context and screenshot, uses authentic FM27 IP/OOP roles to protect right-flank rest defence, and avoids retired FM24 terms.'
+
+  # 11. Explicit Player Updates, Tactic-Free Partial-Save Debrief & Non-GBP Debrief/Journey (R691)
+  - vars:
+      question: 'Update Nathan Kaninda in my squad notes to Inside Forward IP and Tracking Winger OOP so he protects the right flank in away matches.'
+      allowPlayerUpdates: true
+    assert:
+      - type: icontains
+        value: 'Kaninda'
+      - type: llm-rubric
+        value: 'Confirms updating Nathan Kaninda to Inside Forward IP and Tracking Winger OOP with a concise tactical note and emits valid authentic FM27 IP/OOP role pairings.'
+
+  - providers:
+      - 'FM27 Analyst (Fast — gemini-3.5-flash-lite)'
+    vars:
+      question: 'Generate a metric-grounded post-match debrief for our 0-1 away defeat at Beerschot without inventing our formation or roles.'
+      endpoint: 'match-debrief'
+      clubName: 'KVV Zelzate'
+      activeBuild: '27.2.1+2536568'
+      matchSummary:
+        opponent: 'Beerschot'
+        venue: 'A'
+        result: 'L'
+        score: '0 - 1'
+        xGFor: 0.74
+        xGAgainst: 1.62
+        possession: 43
+        shotsFor: '8 (2)'
+        shotsAgainst: '16 (7)'
+        cccFor: 0
+        cccAgainst: 2
+    assert:
+      - type: icontains
+        value: 'Beerschot'
+      - type: llm-rubric
+        value: 'Audits the 0-1 defeat at Beerschot using only the provided match metrics (0.74 xG vs 1.62 xG, 43% possession) without inventing an active formation or specific IP/OOP role names.'
+
+  - providers:
+      - 'FM27 Analyst (Fast — gemini-3.5-flash-lite)'
+    vars:
+      question: 'Generate a post-match tactical debrief for SC Freiburg after our 2-2 home draw against VfB Stuttgart.'
+      endpoint: 'match-debrief'
+      clubName: 'SC Freiburg'
+      currencySymbol: '€'
+      activeBuild: '27.2.1+2536568'
+      activeShape: '4-2-3-1 DM AM Wide'
+      activeTacticSummary: 'IP: Ball-Playing Goalkeeper, Inside Full-Back (L), Ball-Playing Centre-Back x2, Advanced Wing-Back (R), Deep-Lying Playmaker, Box-to-Box Midfielder, Inside Forward (R), Advanced Playmaker, Inside Winger (L), Deep-Lying Forward. OOP: Sweeper Keeper, Holding Full-Back (L), Stopping Centre-Back, Covering Centre-Back, Pressing Wing-Back (R), Screening Defensive Midfielder, Pressing Central Midfielder, Tracking Winger (R), Tracking Attacking Midfielder, Tracking Winger (L), Pressing Centre Forward.'
+      matchSummary:
+        opponent: 'VfB Stuttgart'
+        venue: 'H'
+        result: 'D'
+        score: '2 - 2'
+        xGFor: 2.15
+        xGAgainst: 1.48
+        possession: 54
+        shotsFor: '17 (7)'
+        shotsAgainst: '11 (5)'
+        cccFor: 3
+        cccAgainst: 1
+    assert:
+      - type: icontains
+        value: 'Stuttgart'
+      - type: llm-rubric
+        value: 'Audits SC Freiburg drawing 2-2 with VfB Stuttgart using authentic FM27 IP/OOP roles and preserves EUR (€) currency context without GBP or USD symbols.'
+
+  - providers:
+      - 'FM27 Analyst (Deep — gemini-3.6-flash)'
+    vars:
+      question: 'Generate an executive save-to-save journey briefing for Seattle Sounders FC comparing 01/03/2028 to 15/04/2028.'
+      endpoint: 'journey-report'
+      clubName: 'Seattle Sounders FC'
+      currencySymbol: '$'
+      activeBuild: '27.2.1+2536568'
+      journeySummary:
+        clubName: 'Seattle Sounders FC'
+        fromDate: '01/03/2028'
+        toDate: '15/04/2028'
+        matchesPlayedDelta: 5
+        leaguePositionFrom: 8
+        leaguePositionTo: 3
+        xgForPer90Delta: '+0.41'
+        xgAgainstPer90Delta: '-0.22'
+        balanceFrom: '$8.8M'
+        balanceTo: '$9.4M'
+        wageBillFrom: '$182K/wk'
+        wageBillTo: '$185K/wk'
+        keyBreakoutPlayers:
+          - 'Obed Vargas (DM, 4.0★, 3 assists in 5)'
+        expiringContracts:
+          - 'Jordan Morris (8 months remaining)'
+        activeShape: '4-2-3-1 DM AM Wide'
+    assert:
+      - type: icontains
+        value: 'Seattle Sounders'
+      - type: icontains
+        value: '$'
+      - type: llm-rubric
+        value: 'Summarises Seattle Sounders FC rising from 8th to 3rd with $9.4M balance and $185K/wk wages in USD ($) without converting to GBP or EUR, using authentic FM27 terminology only.'
