@@ -15,7 +15,7 @@ import {
 import { formatAge } from '../../utils/squadViewHelpers';
 import { formatDisplayDate } from '../../utils/dateFormat';
 import { MISSING_VALUE, formatStarRating } from '../../utils/formatting';
-import { formatPlayerTrainingPlanBadge } from '../../utils/clubGovernanceAndTactics';
+import { formatPlayerTrainingPlanBadge } from '../../utils/playerBadgeFormatters';
 import { StatusBadge } from '../ui/StatusBadge';
 import { SectionHeading } from '../ui/SectionHeading';
 import type { PlayerCardAnalysis, RankedRoleFit } from '../../utils/playerCardAnalysis';

@@ -6,8 +6,14 @@ import { createSeedFm27BinaryDictionary } from './fm27BinaryDictionary.ts';
 import {
   buildClubGovernanceState,
   buildLastMatchTacticBlueprint,
+  formatPlayerPressingSummary as reExportedFormatPlayerPressingSummary,
+  formatPlayerTrainingPlanBadge as reExportedFormatPlayerTrainingPlanBadge,
   formatPromiseAuditStatus,
 } from './clubGovernanceAndTactics.ts';
+import {
+  formatPlayerPressingSummary,
+  formatPlayerTrainingPlanBadge,
+} from './playerBadgeFormatters.ts';
 
 function makePlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
   return {
@@ -787,4 +793,80 @@ test('R696: formatPromiseAuditStatus maps all 6 PlayerPromiseAudit statuses to T
   assert.equal(formatPromiseAuditStatus('preseason').tone, 'info');
   assert.equal(formatPromiseAuditStatus('unverified').label, 'Unverified');
   assert.equal(formatPromiseAuditStatus('unverified').tone, 'neutral');
+});
+
+test('R697: playerBadgeFormatters leaf module formats training plan and pressing badges and matches clubGovernanceAndTactics re-exports', () => {
+  assert.equal(formatPlayerPressingSummary, reExportedFormatPlayerPressingSummary);
+  assert.equal(formatPlayerTrainingPlanBadge, reExportedFormatPlayerTrainingPlanBadge);
+
+  assert.equal(formatPlayerTrainingPlanBadge({}), null);
+  assert.equal(
+    formatPlayerTrainingPlanBadge({
+      individualTrainingIntensity: 'half',
+      weakerFootTraining: false,
+    }),
+    'Half intensity',
+  );
+  assert.equal(
+    formatPlayerTrainingPlanBadge({
+      individualTrainingIntensity: ' NORMAL ',
+      weakerFootTraining: true,
+    }),
+    'Normal intensity · Weaker foot',
+  );
+  assert.equal(
+    formatPlayerTrainingPlanBadge({
+      individualTrainingIntensity: 'double',
+      weakerFootTraining: null,
+    }),
+    'Double intensity',
+  );
+  assert.equal(
+    formatPlayerTrainingPlanBadge({
+      individualTrainingIntensity: 'automatic',
+      weakerFootTraining: true,
+    }),
+    'Auto intensity · Weaker foot',
+  );
+  assert.equal(
+    formatPlayerTrainingPlanBadge({
+      individualTrainingIntensity: 'unknown',
+      weakerFootTraining: true,
+    }),
+    'Weaker foot',
+  );
+
+  assert.equal(formatPlayerPressingSummary({}), null);
+  assert.equal(
+    formatPlayerPressingSummary({
+      pressuresAttempted: 0,
+      pressuresPer90: 12.4,
+      pressureSuccessPct: 35,
+    }),
+    null,
+  );
+  assert.equal(
+    formatPlayerPressingSummary({
+      pressuresAttempted: 15,
+      pressuresPer90: 0,
+      pressureSuccessPct: 35,
+    }),
+    null,
+  );
+  assert.equal(
+    formatPlayerPressingSummary({
+      pressuresAttempted: 24,
+      pressuresPer90: 14.26,
+      pressureSuccessPct: 38.6,
+    }),
+    '14.3/90 (39%)',
+  );
+  assert.equal(
+    formatPlayerPressingSummary({
+      pressuresAttempted: 18,
+      pressuresPer90: 9.5,
+      pressureSuccessPct: null,
+    }),
+    '9.5/90',
+  );
 });

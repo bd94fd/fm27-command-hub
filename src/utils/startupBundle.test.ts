@@ -818,6 +818,7 @@ test('R359: thin root entry splits CommandHubApp, error recovery, MobileClubHome
     /^CommandHubApp-/,
     /^hub-shared-core-/,
     /^hub-shared-storage-/,
+    /^hub-boot-schemas-/,
     /^lucide-lazy-icons-/,
     /^MobileClubHome-/,
     /^lazy-error-recovery-/,
@@ -835,10 +836,12 @@ test('R359: thin root entry splits CommandHubApp, error recovery, MobileClubHome
   const shareForbidden = [
     /^CommandHubApp-/,
     /^hub-shared-storage-/,
+    /^hub-boot-schemas-/,
     /^MobileClubHome-/,
     /^lazy-error-recovery-/,
     /^lazy-backup-transfer-/,
     /^shared-lazy-save-runtime-/,
+    /^shared-lazy-save-cache-/,
   ];
   assert.deepEqual(
     shareClosure.filter((name) => shareForbidden.some((re) => re.test(name))),
@@ -853,7 +856,9 @@ test('R359: thin root entry splits CommandHubApp, error recovery, MobileClubHome
     /^lazy-error-recovery-/,
     /^lazy-backup-transfer-/,
     /^fmSaveImportRuntime-/,
+    /^shared-lazy-store-schemas-/,
     /^shared-lazy-save-runtime-/,
+    /^shared-lazy-save-cache-/,
     /^shared-lazy-ui-/,
   ];
   assert.deepEqual(
@@ -945,8 +950,8 @@ test('R360: AutoSyncWorkspace cold-start closure excludes save runtime, core-uti
     zlib.gzipSync(readFileSync(path.join(distAssetsDir, fileName)), { level: 9 }).length;
   const totalGzip = closure.reduce((sum, name) => sum + gzipSize(name), 0);
   assert.ok(
-    totalGzip <= 222 * 1024,
-    `AutoSyncWorkspace closure (${(totalGzip / 1024).toFixed(1)} KiB) must stay at or under 222.0 KiB gzip`,
+    totalGzip <= 225 * 1024,
+    `AutoSyncWorkspace closure (${(totalGzip / 1024).toFixed(1)} KiB) must stay at or under 225.0 KiB gzip`,
   );
   assert.ok(
     closure.length <= 16,

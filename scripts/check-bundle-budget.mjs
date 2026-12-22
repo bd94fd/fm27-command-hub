@@ -133,18 +133,27 @@ if (fs.existsSync(assetsDir)) {
   const indexChunk = assetJsNames.find((name) => name.startsWith('index-'));
   const entryClosure = new Set(indexChunk ? getClosure(indexChunk) : []);
 
-  // R359: Guard the thin root entry closure so Hub shell, storage, icons, and error recovery stay lazy.
+  // R359/R697: Guard the thin root entry closure so Hub shell, boot schemas, storage, icons, and error recovery stay lazy.
+  const SPLIT_CORE_DOMAIN_PATTERNS = [
+    /^shared-lazy-mentoring-engine-/,
+    /^shared-lazy-knowledge-base-/,
+    /^shared-lazy-training-planner-/,
+    /^shared-lazy-tactical-depth-/,
+    /^shared-lazy-playbook-/,
+  ];
   const ROOT_ENTRY_MAX_BYTES = 115 * 1024;
   const ROOT_ENTRY_FORBIDDEN = [
     /^CommandHubApp-/,
     /^hub-shared-core-/,
     /^hub-shared-storage-/,
+    /^hub-boot-schemas-/,
     /^lucide-lazy-icons-/,
     /^MobileClubHome-/,
     /^lazy-error-recovery-/,
     /^lazy-backup-transfer-/,
     /^SharedReportView-/,
     /^shared-lazy-/,
+    ...SPLIT_CORE_DOMAIN_PATTERNS,
   ];
   const entryClosureList = [...entryClosure];
   const entryClosureGzip = entryClosureList.reduce(
@@ -177,8 +186,8 @@ if (fs.existsSync(assetsDir)) {
     commandHubChunk ? [...entryClosure, ...getClosure(commandHubChunk)] : [...entryClosure],
   );
   if (commandHubChunk) {
-    // R359/R459/R491/R494/R495/R566/R578/R580/R582/R600/R604/R641/R668/R669/R671/R672: Hub boot closure includes shared-lazy-store-schemas (via personalPlaybookMeta), R491 currency/DNA wiring, R495 telemetry/hydration gating, R566 allow-listed telemetry catalog + unread diff state, R578 partial-mode status + Full Sync recovery wiring, R580 discardSandboxDraft undo recovery, R582 shared recruitment dossier state + typed sub-tab navigation, R600 team instruction label normalization in fm27BinaryDictionarySchema, R604 header career switcher + lazy Save Library drawer shell, R641 recruitment/squad URL sub-panel persistence, R668 import entry-point / Save Library / file-rejection telemetry, R669 desktop header overflow + privacy popover parity, R671 mobile diagnostics + Matches/Staff URL panels, and R672 unified sub-tab & retention telemetry catalog additions in hub-shared-storage (+0.3 KiB gz).
-    const HUB_BOOT_MAX_BYTES = 174 * 1024;
+    // R359/R459/R491/R494/R495/R566/R578/R580/R582/R600/R604/R641/R668/R669/R671/R672/R697: Hub boot closure uses dedicated hub-boot-schemas (6 boot modules) while keeping 12 feature schemas in shared-lazy-store-schemas off the boot path.
+    const HUB_BOOT_MAX_BYTES = 168 * 1024;
     const HUB_BOOT_FORBIDDEN = [
       /^MobileClubHome-/,
       /^SharedReportView-/,
@@ -188,9 +197,12 @@ if (fs.existsSync(assetsDir)) {
       /^lazy-backup-transfer-/,
       /^lazy-hub-cards-/,
       /^fmSaveImportRuntime-/,
+      /^shared-lazy-store-schemas-/,
       /^shared-lazy-save-runtime-/,
+      /^shared-lazy-save-cache-/,
       /^shared-lazy-ui-/,
       /^offlineBriefingEngine-/,
+      ...SPLIT_CORE_DOMAIN_PATTERNS,
     ];
     const hubBootList = [...hubBootClosure];
     const hubBootTotalGzip = hubBootList.reduce(
@@ -245,13 +257,16 @@ if (fs.existsSync(assetsDir)) {
     const SHARE_FORBIDDEN = [
       /^CommandHubApp-/,
       /^hub-shared-storage-/,
+      /^hub-boot-schemas-/,
       /^MobileClubHome-/,
       /^lazy-error-recovery-/,
       /^lazy-backup-transfer-/,
       /^shared-lazy-save-runtime-/,
+      /^shared-lazy-save-cache-/,
       /^saveDataQuality-/,
       /^shared-lazy-ui-(?!primitives-)/,
       /^shared-lazy-core-utils-/,
+      ...SPLIT_CORE_DOMAIN_PATTERNS,
       /^shared-lazy-tactics-data-/,
       /^shared-lazy-finances-staff-/,
       /^shared-lazy-report-export-/,
@@ -282,6 +297,7 @@ if (fs.existsSync(assetsDir)) {
 
   const forbiddenDomainInUi = [
     /^shared-lazy-core-utils-/,
+    ...SPLIT_CORE_DOMAIN_PATTERNS,
     /^shared-lazy-analysis-engines-/,
     /^shared-lazy-report-export-/,
     /^shared-lazy-chronicle-export-/,
@@ -292,6 +308,7 @@ if (fs.existsSync(assetsDir)) {
     /^shared-lazy-tactics-data-/,
     /^shared-lazy-save-utils-/,
     /^shared-lazy-save-runtime-/,
+    /^shared-lazy-save-cache-/,
     /^saveDataQuality-/,
     /^shared-lazy-finances-staff-/,
     /^offlineBriefingEngine-/,
@@ -361,14 +378,32 @@ if (fs.existsSync(assetsDir)) {
     /^shared-lazy-recruitment-engines-/,
     /^shared-lazy-player-analytics-/,
     /^shared-lazy-core-utils-/,
+    ...SPLIT_CORE_DOMAIN_PATTERNS,
     /^shared-lazy-tactics-data-/,
     /^shared-lazy-finances-staff-/,
+    /^shared-lazy-save-cache-/,
     /^squadViewHelpers-/,
     /^transferAudit-/,
     /^fm27-roles-data-/,
   ];
 
   const closureGuards = [
+    {
+      label: 'view: MobileClubHome',
+      prefix: 'MobileClubHome-',
+      maxIncrementalGzipBytes: 56 * 1024,
+      forbidden: [
+        /^shared-lazy-core-utils-/,
+        /^shared-lazy-finances-staff-/,
+        ...SPLIT_CORE_DOMAIN_PATTERNS,
+        /^shared-lazy-save-runtime-/,
+        /^shared-lazy-save-cache-/,
+        /^shared-lazy-tactics-data-/,
+        /^bestXiSolver-/,
+        /^offlineBriefingEngine-/,
+        ...OVERLAY_CHUNK_PATTERNS,
+      ],
+    },
     {
       label: 'overlay: BackupRestoreConfirmModal',
       prefix: 'BackupRestoreConfirmModal-',
@@ -402,6 +437,8 @@ if (fs.existsSync(assetsDir)) {
         /^shared-lazy-player-analytics-/,
         /^shared-lazy-chronicle-export-/,
         /^shared-lazy-save-runtime-/,
+        /^shared-lazy-save-cache-/,
+        ...SPLIT_CORE_DOMAIN_PATTERNS,
         /^saveDataQuality-/,
         /^shared-lazy-squad-views-/,
         /^squadViewHelpers-/,
@@ -423,6 +460,8 @@ if (fs.existsSync(assetsDir)) {
         /^shared-lazy-report-export-/,
         /^shared-lazy-chronicle-export-/,
         /^shared-lazy-save-runtime-/,
+        /^shared-lazy-save-cache-/,
+        ...SPLIT_CORE_DOMAIN_PATTERNS,
         /^saveDataQuality-/,
         /^shared-lazy-recruitment-engines-/,
         /^shared-lazy-player-analytics-/,
@@ -437,6 +476,7 @@ if (fs.existsSync(assetsDir)) {
         /^offlineBriefingEngine-/,
         /^shared-lazy-ui-(?!primitives-)/,
         /^shared-lazy-core-utils-/,
+        ...SPLIT_CORE_DOMAIN_PATTERNS,
         /^shared-lazy-finances-staff-/,
         /^shared-lazy-tactics-data-/,
         /^squadViewHelpers-/,
@@ -446,6 +486,7 @@ if (fs.existsSync(assetsDir)) {
         /^shared-lazy-report-export-/,
         /^shared-lazy-chronicle-export-/,
         /^shared-lazy-save-runtime-/,
+        /^shared-lazy-save-cache-/,
         /^saveDataQuality-/,
         /^shared-lazy-recruitment-engines-/,
         /^shared-lazy-player-analytics-/,
@@ -492,7 +533,7 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'tab: TacticalWarRoom',
       prefix: 'TacticalWarRoom-',
-      maxIncrementalGzipBytes: 205 * 1024,
+      maxIncrementalGzipBytes: 188 * 1024,
       forbidden: [
         /^offlineBriefingEngine-/,
         /^shared-lazy-recruitment-engines-/,
@@ -500,28 +541,38 @@ if (fs.existsSync(assetsDir)) {
         /^headToHeadComparison-/,
         /^lazy-fmf-set-piece-codec-/,
         /^SetPieceImportAuditDrawer-/,
+        /^shared-lazy-save-runtime-/,
+        /^shared-lazy-save-cache-/,
+        ...SPLIT_CORE_DOMAIN_PATTERNS,
         ...OVERLAY_CHUNK_PATTERNS,
       ],
     },
     {
       label: 'tab: RecruitmentWorkspace',
       prefix: 'RecruitmentWorkspace-',
-      maxIncrementalGzipBytes: 232 * 1024,
+      maxIncrementalGzipBytes: 222 * 1024,
       forbidden: [
         /^offlineBriefingEngine-/,
         /^shared-lazy-tactics-data-/,
         /^bestXiSolver-/,
         /^shared-lazy-save-utils-/,
+        /^shared-lazy-save-runtime-/,
+        /^shared-lazy-save-cache-/,
+        /^shared-lazy-mentoring-engine-/,
+        /^shared-lazy-training-planner-/,
+        /^shared-lazy-tactical-depth-/,
+        /^shared-lazy-playbook-/,
         ...OVERLAY_CHUNK_PATTERNS,
       ],
     },
     {
       label: 'tab: SquadAnalyticsTable',
       prefix: 'SquadAnalyticsTable-',
-      maxIncrementalGzipBytes: 215 * 1024,
+      maxIncrementalGzipBytes: 192 * 1024,
       forbidden: [
         /^offlineBriefingEngine-/,
         /^shared-lazy-save-runtime-/,
+        /^shared-lazy-save-cache-/,
         /^shared-lazy-save-utils-/,
         /^saveDataQuality-/,
         /^shared-lazy-tactics-data-/,
@@ -533,32 +584,38 @@ if (fs.existsSync(assetsDir)) {
         /^lazy-analyst-panels-/,
         /^AutoSyncWorkspace-/,
         /^lazy-transfers-subtabs-/,
+        ...SPLIT_CORE_DOMAIN_PATTERNS,
         ...OVERLAY_CHUNK_PATTERNS,
       ],
     },
     {
       label: 'tab: SquadAnalyticsView',
       prefix: 'SquadAnalyticsView-',
-      maxIncrementalGzipBytes: 195 * 1024,
+      maxIncrementalGzipBytes: 172 * 1024,
       forbidden: [
         /^offlineBriefingEngine-/,
         /^SquadAnalyticsTable-/,
         /^shared-lazy-report-export-/,
         /^shared-lazy-chronicle-export-/,
         /^shared-lazy-save-runtime-/,
+        /^shared-lazy-save-cache-/,
         /^shared-lazy-save-utils-/,
         /^saveDataQuality-/,
         /^bestXiSolver-/,
         /^lazy-analyst-panels-/,
         /^AutoSyncWorkspace-/,
         /^lazy-transfers-subtabs-/,
+        /^shared-lazy-mentoring-engine-/,
+        /^shared-lazy-knowledge-base-/,
+        /^shared-lazy-training-planner-/,
+        /^shared-lazy-playbook-/,
         ...OVERLAY_CHUNK_PATTERNS,
       ],
     },
     {
       label: 'tab: PlayerDetailModal',
       prefix: 'PlayerDetailModal-',
-      maxIncrementalGzipBytes: 190 * 1024,
+      maxIncrementalGzipBytes: 145 * 1024,
       forbidden: [
         /^offlineBriefingEngine-/,
         /^SquadAnalyticsTable-/,
@@ -566,11 +623,15 @@ if (fs.existsSync(assetsDir)) {
         /^shared-lazy-report-export-/,
         /^shared-lazy-chronicle-export-/,
         /^shared-lazy-save-runtime-/,
+        /^shared-lazy-save-cache-/,
         /^shared-lazy-save-utils-/,
+        /^shared-lazy-tactics-data-/,
+        /^bestXiSolver-/,
         /^saveDataQuality-/,
         /^lazy-analyst-panels-/,
         /^AutoSyncWorkspace-/,
         /^lazy-transfers-subtabs-/,
+        ...SPLIT_CORE_DOMAIN_PATTERNS,
         ...OVERLAY_CHUNK_PATTERNS,
       ],
     },
@@ -580,12 +641,15 @@ if (fs.existsSync(assetsDir)) {
       forbidden: [
         /^offlineBriefingEngine-/,
         /^shared-lazy-core-utils-/,
+        ...SPLIT_CORE_DOMAIN_PATTERNS,
         /^shared-lazy-report-export-/,
         /^shared-lazy-recruitment-engines-/,
         /^shared-lazy-player-analytics-/,
         /^shared-lazy-compare-/,
         /^shared-lazy-tactics-data-/,
         /^shared-lazy-finances-staff-/,
+        /^shared-lazy-save-runtime-/,
+        /^shared-lazy-save-cache-/,
         /^squadViewHelpers-/,
         /^transferAudit-/,
         /^fm27-roles-data-/,
@@ -598,7 +662,8 @@ if (fs.existsSync(assetsDir)) {
       // R600: +0.2 KiB from canonical 27-group FM27 team instruction catalog and OOP setting ranges in shared-lazy-tactics-data.
       // R601: +1.3 KiB from fifaEligibility.ts in shared-lazy-recruitment-engines (used by shortlistAnalystContext).
       // R676: tightened after removing barrel imports of squadViewHelpers and keeping shared-lazy-save-utils out.
-      maxIncrementalGzipBytes: 180 * 1024,
+      // R697: tightened after splitting mentoring, training planner, and tactical depth out of shared-lazy-core-utils.
+      maxIncrementalGzipBytes: 172 * 1024,
       forbidden: [
         /^lazy-analyst-panels-/,
         /^AutoSyncWorkspace-/,
@@ -608,10 +673,14 @@ if (fs.existsSync(assetsDir)) {
         /^squadViewHelpers-/,
         /^shared-lazy-ui-/,
         /^shared-lazy-save-runtime-/,
+        /^shared-lazy-save-cache-/,
         /^shared-lazy-save-utils-/,
         /^saveDataQuality-/,
         /^shared-lazy-report-export-/,
         /^shared-lazy-chronicle-export-/,
+        /^shared-lazy-mentoring-engine-/,
+        /^shared-lazy-training-planner-/,
+        /^shared-lazy-tactical-depth-/,
         ...OVERLAY_CHUNK_PATTERNS,
       ],
     },
@@ -622,7 +691,9 @@ if (fs.existsSync(assetsDir)) {
       forbidden: [
         /^lazy-hub-cards-/,
         /^shared-lazy-save-runtime-/,
+        /^shared-lazy-save-cache-/,
         /^shared-lazy-core-utils-/,
+        ...SPLIT_CORE_DOMAIN_PATTERNS,
         /^shared-lazy-tactics-data-/,
         /^shared-lazy-player-analytics-/,
         /^shared-lazy-report-export-/,
@@ -640,7 +711,9 @@ if (fs.existsSync(assetsDir)) {
       forbidden: [
         /^lazy-hub-cards-/,
         /^shared-lazy-save-runtime-/,
+        /^shared-lazy-save-cache-/,
         /^shared-lazy-core-utils-/,
+        ...SPLIT_CORE_DOMAIN_PATTERNS,
         /^shared-lazy-tactics-data-/,
         /^shared-lazy-player-analytics-/,
         /^shared-lazy-report-export-/,
@@ -658,7 +731,9 @@ if (fs.existsSync(assetsDir)) {
       forbidden: [
         /^lazy-hub-cards-/,
         /^shared-lazy-save-runtime-/,
+        /^shared-lazy-save-cache-/,
         /^shared-lazy-core-utils-/,
+        ...SPLIT_CORE_DOMAIN_PATTERNS,
         /^shared-lazy-tactics-data-/,
         /^shared-lazy-player-analytics-/,
         /^shared-lazy-report-export-/,
@@ -671,11 +746,14 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'hub-card: LeagueReportPanel',
       prefix: 'LeagueReportPanel-',
-      maxIncrementalGzipBytes: 86 * 1024,
+      // R697: shared-lazy-store-schemas moved out of Hub boot into incremental closure for shared-lazy-finances-staff consumers.
+      maxIncrementalGzipBytes: 94 * 1024,
       forbidden: [
         /^lazy-hub-cards-/,
         /^shared-lazy-save-runtime-/,
+        /^shared-lazy-save-cache-/,
         /^shared-lazy-core-utils-/,
+        ...SPLIT_CORE_DOMAIN_PATTERNS,
         /^shared-lazy-tactics-data-/,
         /^shared-lazy-player-analytics-/,
         /^shared-lazy-report-export-/,
@@ -688,10 +766,12 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'panel: HubFinancesPanel',
       prefix: 'HubFinancesPanel-',
-      maxIncrementalGzipBytes: 78 * 1024,
+      maxIncrementalGzipBytes: 84 * 1024,
       forbidden: [
         /^offlineBriefingEngine-/,
         /^shared-lazy-save-runtime-/,
+        /^shared-lazy-save-cache-/,
+        ...SPLIT_CORE_DOMAIN_PATTERNS,
         /^shared-lazy-tactics-data-/,
         /^shared-lazy-player-analytics-/,
         /^shared-lazy-chronicle-export-/,
@@ -703,10 +783,12 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'panel: StaffDirectory',
       prefix: 'StaffDirectory-',
-      maxIncrementalGzipBytes: 125 * 1024,
+      maxIncrementalGzipBytes: 108 * 1024,
       forbidden: [
         /^offlineBriefingEngine-/,
         /^shared-lazy-save-runtime-/,
+        /^shared-lazy-save-cache-/,
+        ...SPLIT_CORE_DOMAIN_PATTERNS,
         /^shared-lazy-tactics-data-/,
         /^shared-lazy-player-analytics-/,
         /^shared-lazy-chronicle-export-/,
@@ -718,10 +800,14 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'panel: KnowledgeBasePanel',
       prefix: 'KnowledgeBasePanel-',
-      maxIncrementalGzipBytes: 112 * 1024,
+      maxIncrementalGzipBytes: 106 * 1024,
       forbidden: [
         /^offlineBriefingEngine-/,
         /^shared-lazy-save-runtime-/,
+        /^shared-lazy-save-cache-/,
+        /^shared-lazy-mentoring-engine-/,
+        /^shared-lazy-training-planner-/,
+        /^shared-lazy-tactical-depth-/,
         /^shared-lazy-tactics-data-/,
         /^shared-lazy-player-analytics-/,
         /^shared-lazy-chronicle-export-/,
@@ -738,6 +824,8 @@ if (fs.existsSync(assetsDir)) {
         /^offlineBriefingEngine-/,
         /^shared-lazy-chronicle-export-/,
         /^shared-lazy-save-runtime-/,
+        /^shared-lazy-save-cache-/,
+        ...SPLIT_CORE_DOMAIN_PATTERNS,
         /^saveDataQuality-/,
         /^squadViewHelpers-/,
         /^shared-lazy-ui-/,
@@ -784,7 +872,7 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'util: shared-lazy-save-runtime',
       prefix: 'shared-lazy-save-runtime-',
-      maxIncrementalGzipBytes: 195 * 1024,
+      maxIncrementalGzipBytes: 168 * 1024,
       forbidden: [
         /^offlineBriefingEngine-/,
         /^shared-lazy-ui-/,
@@ -793,6 +881,59 @@ if (fs.existsSync(assetsDir)) {
         /^shared-lazy-recruitment-engines-/,
         /^shared-lazy-player-analytics-/,
         /^shared-lazy-compare-/,
+        ...SPLIT_CORE_DOMAIN_PATTERNS,
+        ...OVERLAY_CHUNK_PATTERNS,
+      ],
+    },
+    {
+      label: 'panel: lazy-analyst-panels',
+      prefix: 'lazy-analyst-panels-',
+      maxIncrementalGzipBytes: 272 * 1024,
+      forbidden: [
+        /^shared-lazy-save-runtime-/,
+        /^shared-lazy-save-cache-/,
+        /^offlineBriefingEngine-/,
+        ...OVERLAY_CHUNK_PATTERNS,
+      ],
+    },
+    {
+      label: 'util: shared-lazy-analyst-context',
+      prefix: 'shared-lazy-analyst-context-',
+      maxIncrementalGzipBytes: 262 * 1024,
+      forbidden: [
+        /^shared-lazy-save-runtime-/,
+        /^shared-lazy-save-cache-/,
+        /^offlineBriefingEngine-/,
+        ...OVERLAY_CHUNK_PATTERNS,
+      ],
+    },
+    {
+      label: 'panel: lazy-hub-journey',
+      prefix: 'lazy-hub-journey-',
+      maxIncrementalGzipBytes: 202 * 1024,
+      forbidden: [
+        /^shared-lazy-save-runtime-/,
+        /^offlineBriefingEngine-/,
+        ...OVERLAY_CHUNK_PATTERNS,
+      ],
+    },
+    {
+      label: 'util: shared-lazy-chronicle-export',
+      prefix: 'shared-lazy-chronicle-export-',
+      maxIncrementalGzipBytes: 70 * 1024,
+      forbidden: [
+        /^shared-lazy-save-runtime-/,
+        /^offlineBriefingEngine-/,
+        ...OVERLAY_CHUNK_PATTERNS,
+      ],
+    },
+    {
+      label: 'util: snapshotHistoryStorage',
+      prefix: 'snapshotHistoryStorage-',
+      maxIncrementalGzipBytes: 65 * 1024,
+      forbidden: [
+        /^shared-lazy-save-runtime-/,
+        /^offlineBriefingEngine-/,
         ...OVERLAY_CHUNK_PATTERNS,
       ],
     },

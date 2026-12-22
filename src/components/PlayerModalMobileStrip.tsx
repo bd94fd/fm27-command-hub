@@ -4,7 +4,7 @@ import { CompareTrayToggle } from './CompareTrayToggle';
 import { MetricInfoPopover } from './MetricInfoPopover';
 import { KpiStrip, KpiTile } from './KpiTile';
 import { PrimaryButton } from './ui/PrimaryButton';
-import { formatPlayerPressingSummary } from '../utils/clubGovernanceAndTactics';
+import { formatPlayerPressingSummary } from '../utils/playerBadgeFormatters';
 import { MISSING_VALUE } from '../utils/formatting';
 import type { PlayerRecord, ShortlistRecord } from '../types/fm27';
 import type { PlayerCardAnalysis } from '../utils/playerCardAnalysis';
