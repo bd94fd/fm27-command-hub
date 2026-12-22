@@ -241,12 +241,9 @@ const CUTTING_INSIDE_WIDE_ROLES = new Set([
 
 const OVERLAPPING_FB_ROLES = new Set(['wing-back', 'advanced wing-back', 'playmaking wing-back']);
 
-const INVERTED_OR_HOLDING_FB_ROLES = new Set([
-  'inside full-back',
-  'inside wing-back',
-  'holding full-back',
-  'holding wing-back',
-]);
+export const INVERTED_IP_FB_ROLES = new Set(['inside full-back', 'inside wing-back']);
+
+export const HOLDING_OOP_FB_ROLES = new Set(['holding full-back', 'holding wing-back']);
 
 const PENETRATING_ROLES = new Set([
   'centre forward',
@@ -595,35 +592,73 @@ export function evaluateTacticalSynergy(input: {
     rightFb && OVERLAPPING_FB_ROLES.has(rightFb.ipRole.toLowerCase()),
   );
 
+  const leftFbInverted = Boolean(leftFb && INVERTED_IP_FB_ROLES.has(leftFb.ipRole.toLowerCase()));
+  const leftFbHolding = Boolean(leftFb && HOLDING_OOP_FB_ROLES.has(leftFb.oopRole.toLowerCase()));
   if (
     hasInstr(ipSet, 'Overlap Left', 'Overlap Both Flanks') &&
     leftFb &&
-    INVERTED_OR_HOLDING_FB_ROLES.has(leftFb.ipRole.toLowerCase())
+    (leftFbInverted || leftFbHolding)
   ) {
+    const roleLabel =
+      leftFbInverted && leftFbHolding
+        ? `${leftFb.ipRole} (IP) / ${leftFb.oopRole} (OOP)`
+        : leftFbInverted
+          ? leftFb.ipRole
+          : `${leftFb.oopRole} (OOP)`;
+    const detail =
+      leftFbInverted && leftFbHolding
+        ? `Overlap Left tells wide players to wait for an outside run, but ${leftFb.label} tucks inside as ${leftFb.ipRole} in possession and holds conservatively as ${leftFb.oopRole} out of possession.`
+        : leftFbInverted
+          ? `Overlap Left tells wide players to wait for an outside run, but ${leftFb.label} is set to ${leftFb.ipRole} in possession and tucks inside.`
+          : `Overlap Left asks the flank to push high for outside runs, but ${leftFb.label} is set to ${leftFb.oopRole} out of possession and holds a conservative defensive shape.`;
+    const recommendation = leftFbInverted
+      ? `Change ${leftFb.label} to Wing-Back / Advanced Wing-Back in possession, or disable Overlap Left.`
+      : `Pair ${leftFb.label} with a Full-Back / Pressing Full-Back out of possession, or disable Overlap Left.`;
     alerts.push({
       id: 'role-conflict-overlap-left-fb',
       kind: 'role-conflict',
       severity: 'warning',
       scope: 'Left Flank',
-      title: `Overlap Left clashes with ${leftFb.ipRole}`,
-      detail: `Overlap Left tells wide players to wait for an outside run, but ${leftFb.label} is set to ${leftFb.ipRole} and tucks inside or holds.`,
-      recommendation: `Change ${leftFb.label} to Wing-Back / Advanced Wing-Back, or disable Overlap Left.`,
+      title: `Overlap Left clashes with ${roleLabel}`,
+      detail,
+      recommendation,
     });
   }
 
+  const rightFbInverted = Boolean(
+    rightFb && INVERTED_IP_FB_ROLES.has(rightFb.ipRole.toLowerCase()),
+  );
+  const rightFbHolding = Boolean(
+    rightFb && HOLDING_OOP_FB_ROLES.has(rightFb.oopRole.toLowerCase()),
+  );
   if (
     hasInstr(ipSet, 'Overlap Right', 'Overlap Both Flanks') &&
     rightFb &&
-    INVERTED_OR_HOLDING_FB_ROLES.has(rightFb.ipRole.toLowerCase())
+    (rightFbInverted || rightFbHolding)
   ) {
+    const roleLabel =
+      rightFbInverted && rightFbHolding
+        ? `${rightFb.ipRole} (IP) / ${rightFb.oopRole} (OOP)`
+        : rightFbInverted
+          ? rightFb.ipRole
+          : `${rightFb.oopRole} (OOP)`;
+    const detail =
+      rightFbInverted && rightFbHolding
+        ? `Overlap Right tells wide players to wait for an outside run, but ${rightFb.label} tucks inside as ${rightFb.ipRole} in possession and holds conservatively as ${rightFb.oopRole} out of possession.`
+        : rightFbInverted
+          ? `Overlap Right tells wide players to wait for an outside run, but ${rightFb.label} is set to ${rightFb.ipRole} in possession and tucks inside.`
+          : `Overlap Right asks the flank to push high for outside runs, but ${rightFb.label} is set to ${rightFb.oopRole} out of possession and holds a conservative defensive shape.`;
+    const recommendation = rightFbInverted
+      ? `Change ${rightFb.label} to Wing-Back / Advanced Wing-Back in possession, or disable Overlap Right.`
+      : `Pair ${rightFb.label} with a Full-Back / Pressing Full-Back out of possession, or disable Overlap Right.`;
     alerts.push({
       id: 'role-conflict-overlap-right-fb',
       kind: 'role-conflict',
       severity: 'warning',
       scope: 'Right Flank',
-      title: `Overlap Right clashes with ${rightFb.ipRole}`,
-      detail: `Overlap Right tells wide players to wait for an outside run, but ${rightFb.label} is set to ${rightFb.ipRole} and tucks inside or holds.`,
-      recommendation: `Change ${rightFb.label} to Wing-Back / Advanced Wing-Back, or disable Overlap Right.`,
+      title: `Overlap Right clashes with ${roleLabel}`,
+      detail,
+      recommendation,
     });
   }
 

@@ -17,7 +17,75 @@ import { type CanonicalFmPositionCode, parseFmPositions } from './fmPositionPars
 import { classifyMatchEntryBucket } from './matchScopeHelpers';
 import { buildSquadPressingLeaderboard } from './pressingAndPositionInsights';
 import { formatStarRating } from './formatting';
+import { FM27_CANONICAL_TEAM_INSTRUCTION_GROUPS } from './fm27TeamInstructionCatalog';
 import { isActiveClubPlayer } from './loanSemantics';
+
+function catalogOptions(groupId: string): readonly string[] {
+  const group = FM27_CANONICAL_TEAM_INSTRUCTION_GROUPS.find((g) => g.id === groupId);
+  return group ? group.options : [];
+}
+
+function normInstr(value: string): string {
+  return value.trim().toLowerCase();
+}
+
+const CANONICAL_SHORT_PASSING_SET = new Set(
+  catalogOptions('passing-directness')
+    .filter((opt) => /shorter/i.test(opt))
+    .map(normInstr),
+);
+const CANONICAL_DIRECT_PASSING_SET = new Set(
+  catalogOptions('passing-directness')
+    .filter((opt) => /direct/i.test(opt))
+    .map(normInstr),
+);
+const CANONICAL_SHORT_BUILDUP_IP_SET = new Set([
+  ...CANONICAL_SHORT_PASSING_SET,
+  ...catalogOptions('build-up')
+    .filter((opt) => /play through press/i.test(opt))
+    .map(normInstr),
+  ...catalogOptions('patience')
+    .filter((opt) => /work ball into box/i.test(opt))
+    .map(normInstr),
+]);
+const CANONICAL_DIRECT_IP_SET = new Set([
+  ...CANONICAL_DIRECT_PASSING_SET,
+  ...catalogOptions('pass-reception')
+    .filter((opt) => /pass into space/i.test(opt))
+    .map(normInstr),
+]);
+const CANONICAL_HIGH_TRIGGER_PRESS_SET = new Set(
+  catalogOptions('trigger-press')
+    .filter((opt) => /more often/i.test(opt))
+    .map(normInstr),
+);
+const CANONICAL_LOW_TRIGGER_PRESS_SET = new Set(
+  catalogOptions('trigger-press')
+    .filter((opt) => /less often/i.test(opt))
+    .map(normInstr),
+);
+const CANONICAL_HIGH_PRESS_OOP_SET = new Set([
+  ...CANONICAL_HIGH_TRIGGER_PRESS_SET,
+  ...catalogOptions('line-of-engagement')
+    .filter((opt) => /high press/i.test(opt))
+    .map(normInstr),
+]);
+const CANONICAL_LOW_PRESS_OOP_SET = new Set([
+  ...CANONICAL_LOW_TRIGGER_PRESS_SET,
+  ...catalogOptions('line-of-engagement')
+    .filter((opt) => /low block/i.test(opt))
+    .map(normInstr),
+]);
+const CANONICAL_HIGH_PRESS_TRANSITION_SET = new Set(
+  catalogOptions('defensive-transition')
+    .filter((opt) => /counter-press/i.test(opt))
+    .map(normInstr),
+);
+const CANONICAL_LOW_PRESS_TRANSITION_SET = new Set(
+  catalogOptions('defensive-transition')
+    .filter((opt) => /regroup/i.test(opt))
+    .map(normInstr),
+);
 
 export type InstructionCheckStatus = 'aligned' | 'drifting' | 'mismatch';
 
@@ -139,18 +207,53 @@ export function buildPlayVsInstructionsReport(
   const passing = (ti?.passingDirectness || '').trim();
   const pressing = (ti?.pressingIntensity || '').trim();
   const ipList = ti?.inPossession || [];
+  const transList = ti?.inTransition || [];
   const oopList = ti?.outOfPossession || [];
 
+  const passingNorm = normInstr(passing);
+  const pressingNorm = normInstr(pressing);
+
   const isShortControl =
+    CANONICAL_SHORT_PASSING_SET.has(passingNorm) ||
     /short|patient/i.test(passing) ||
-    ipList.some((x) => /short|work ball|play out of defence/i.test(x));
+    ipList.some((x) => {
+      const n = normInstr(x);
+      return (
+        CANONICAL_SHORT_BUILDUP_IP_SET.has(n) || /short|work ball|play out of defen[cs]e/i.test(x)
+      );
+    });
   const isDirect =
-    /direct|long/i.test(passing) || ipList.some((x) => /direct|pass into space/i.test(x));
+    CANONICAL_DIRECT_PASSING_SET.has(passingNorm) ||
+    /direct|long/i.test(passing) ||
+    ipList.some(
+      (x) => CANONICAL_DIRECT_IP_SET.has(normInstr(x)) || /direct|pass into space/i.test(x),
+    );
   const isAttackingMentality = /attacking|positive|very attacking/i.test(mentality);
   const isCautiousMentality = /cautious|defensive|very defensive/i.test(mentality);
+  const isLowPress =
+    CANONICAL_LOW_TRIGGER_PRESS_SET.has(pressingNorm) ||
+    /^(?:much\s+)?less often$|\blow block\b/i.test(pressing) ||
+    oopList.some((x) => {
+      const n = normInstr(x);
+      return (
+        CANONICAL_LOW_PRESS_OOP_SET.has(n) ||
+        CANONICAL_LOW_PRESS_TRANSITION_SET.has(n) ||
+        /less often|regroup|low block/i.test(x)
+      );
+    }) ||
+    transList.some((x) => CANONICAL_LOW_PRESS_TRANSITION_SET.has(normInstr(x)));
   const isHighPress =
-    /much more often|more often|high|trigger press/i.test(pressing) ||
-    oopList.some((x) => /counter-press|high press|much more often|more often/i.test(x));
+    CANONICAL_HIGH_TRIGGER_PRESS_SET.has(pressingNorm) ||
+    /^(?:much\s+)?more often$|\bhigh(?:\s+press)?\b/i.test(pressing) ||
+    oopList.some((x) => {
+      const n = normInstr(x);
+      return (
+        CANONICAL_HIGH_PRESS_OOP_SET.has(n) ||
+        CANONICAL_HIGH_PRESS_TRANSITION_SET.has(n) ||
+        /counter-press|high press|(?:^|\s)(?:much\s+)?more often$/i.test(x)
+      );
+    }) ||
+    transList.some((x) => CANONICAL_HIGH_PRESS_TRANSITION_SET.has(normInstr(x)));
 
   const checks: PlayVsInstructionCheck[] = [];
 
@@ -330,9 +433,6 @@ export function buildPlayVsInstructionsReport(
   if (Array.isArray(players) && players.length > 0) {
     const pressingBoard = buildSquadPressingLeaderboard(players, 5);
     if (pressingBoard.totalPlayersWithData >= 3 && pressingBoard.teamAvgPressuresPer90 !== null) {
-      const isLowPress =
-        /less often|much less often|low block/i.test(pressing) ||
-        oopList.some((x) => /less often|regroup|low block/i.test(x));
       const avgP90 = pressingBoard.teamAvgPressuresPer90;
       const winPct = pressingBoard.teamAvgSuccessPct;
       const topLabel = pressingBoard.topPresser

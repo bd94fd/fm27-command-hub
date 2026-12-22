@@ -243,7 +243,7 @@ test('R372: buildCombinedTransitionVectors computes shift distance, severity, an
   assert.equal(lb.hasShift, true);
   assert.equal(lb.severity, 'High');
   assert.match(lb.shiftLabel, /^High \(\d+m recovery\)$/);
-  assert.equal(lb.oopRoleCode, 'FB');
+  assert.equal(lb.oopRoleCode, 'HFB');
 
   assert.equal(lw.hasShift, true);
   assert.equal(lw.severity, 'High');

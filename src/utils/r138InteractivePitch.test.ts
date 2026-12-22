@@ -82,7 +82,7 @@ function makeSlot(player: PlayerRecord | null): SolvedSlot {
 }
 
 test('R138: abbreviatePitchRole and buildPitchTileLensBadge cover all 4 pitch lenses accurately', () => {
-  assert.equal(abbreviatePitchRole('Ball-Playing Centre-Back'), 'BPD');
+  assert.equal(abbreviatePitchRole('Ball-Playing Centre-Back'), 'BPCB');
   assert.equal(abbreviatePitchRole('Inside Forward'), 'IF');
   assert.equal(abbreviatePitchRole('Deep-Lying Playmaker'), 'DLP');
   assert.equal(abbreviatePitchRole('Sweeper Keeper'), 'SK');

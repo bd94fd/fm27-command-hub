@@ -626,8 +626,8 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
               const oopDecoded = filterMeaningfulInstructions(
                 activeStarter.outOfPossessionInstructions,
               );
-              const ipBrief = describeFm27RoleBrief(ipRole);
-              const oopBrief = describeFm27RoleBrief(oopRole);
+              const ipBrief = describeFm27RoleBrief(ipRole, 'ip');
+              const oopBrief = describeFm27RoleBrief(oopRole, 'oop');
               const ipTendencies = getFm27RoleTendencies(ipRole);
               const oopTendencies = getFm27RoleTendencies(oopRole);
               const ipFlagCount = activeStarter.settingCountIp ?? ipDecoded.length;

@@ -540,7 +540,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/]utils[\\/](?:fm27TeamInstructionCatalog|fm27NativeBinaryDecoder|fm27BinaryDictionary|fm27TacticRoleInference|clubGovernanceAndTactics|pitchTacticHelpers|mobilePitchLayout|restDefenseEngine)\.ts$/.test(
+                    /[\\/]src[\\/]utils[\\/](?:fm27NativeBinaryDecoder|fm27BinaryDictionary|fm27TacticRoleInference|clubGovernanceAndTactics|pitchTacticHelpers|mobilePitchLayout|restDefenseEngine)\.ts$/.test(
                       moduleId,
                     )
                   ) {
@@ -654,7 +654,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:types[\\/]fmSave\.ts|utils[\\/](?:staffScoutingKnowledge|staffContractHelpers|staffStandardRoles|contractExpiryHelper|formationPresetKeys|playerShirtNumber|playerBadgeFormatters|nextMatchBriefing|metricExplainers|metaScoreMetadata|fm27AttributeRegistry|loanSemantics|ageValidity|analystContextGuards|positionGroup|squadCardColumns|activeTransferOffersSummary|valuationGuards|suspensionHelpers|saveImportErrorCopy)\.ts|components[\\/]squad[\\/]squadTableConfig\.ts)$/.test(
+                    /[\\/]src[\\/](?:types[\\/]fmSave\.ts|utils[\\/](?:staffScoutingKnowledge|staffContractHelpers|staffStandardRoles|contractExpiryHelper|formationPresetKeys|playerShirtNumber|playerBadgeFormatters|nextMatchBriefing|metricExplainers|metaScoreMetadata|fm27AttributeRegistry|fm27TeamInstructionCatalog|loanSemantics|ageValidity|analystContextGuards|positionGroup|squadCardColumns|activeTransferOffersSummary|valuationGuards|suspensionHelpers|saveImportErrorCopy)\.ts|components[\\/]squad[\\/]squadTableConfig\.ts)$/.test(
                       moduleId,
                     )
                   ) {

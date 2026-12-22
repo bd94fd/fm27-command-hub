@@ -230,7 +230,7 @@ export function buildCombinedTransitionVectors(
       slotId: adj.slotId,
       label: raw?.label ?? adj.slotId,
       oopRole,
-      oopRoleCode: abbreviatePitchRole(oopRole),
+      oopRoleCode: abbreviatePitchRole(oopRole, 'oop'),
       fromX: adj.ipX,
       fromY: adj.ipY,
       toX: adj.oopX,
