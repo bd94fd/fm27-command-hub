@@ -14,6 +14,8 @@ export interface DataTableColumn<T> {
   numeric?: boolean;
   /** Pins this column to the left edge during horizontal scroll (corner cell gets z-30). */
   stickyLeft?: boolean;
+  /** Optional breakpoint at which left-pinning activates (defaults to 'always'). */
+  stickyLeftBreakpoint?: 'always' | 'sm';
   /** Optional Tailwind left-offset class when multiple columns are sticky-left (defaults to 'left-0'). */
   stickyLeftClassName?: string;
   headerTitle?: string;
@@ -129,9 +131,11 @@ export function DataTable<T>({
           {columns.map((col) => {
             const isRight = col.align === 'right';
             const stickyCls = col.stickyLeft
-              ? col.stickyLeftClassName
-                ? `sticky top-0 ${col.stickyLeftClassName} z-30 bg-slate-100/95 dark:bg-slate-900/95`
-                : 'sticky top-0 left-0 z-30 bg-slate-100/95 dark:bg-slate-900/95'
+              ? col.stickyLeftBreakpoint === 'sm'
+                ? `sticky top-0 ${col.stickyLeftClassName ?? 'sm:left-0'} z-20 sm:z-30 bg-slate-100/95 dark:bg-slate-900/95`
+                : col.stickyLeftClassName
+                  ? `sticky top-0 ${col.stickyLeftClassName} z-30 bg-slate-100/95 dark:bg-slate-900/95`
+                  : 'sticky top-0 left-0 z-30 bg-slate-100/95 dark:bg-slate-900/95'
               : 'sticky top-0 z-20 bg-slate-100/95 dark:bg-slate-900/95';
             return (
               <th
@@ -173,7 +177,9 @@ export function DataTable<T>({
                     ? col.cellClassName(row, rowIndex)
                     : (col.cellClassName ?? '');
                 const stickyCellCls = col.stickyLeft
-                  ? `sticky ${col.stickyLeftClassName ?? 'left-0'} z-10`
+                  ? col.stickyLeftBreakpoint === 'sm'
+                    ? `sm:sticky ${col.stickyLeftClassName ?? 'sm:left-0'} sm:z-10`
+                    : `sticky ${col.stickyLeftClassName ?? 'left-0'} z-10`
                   : '';
                 return (
                   <td

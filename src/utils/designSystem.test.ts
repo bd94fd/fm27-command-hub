@@ -627,9 +627,9 @@ test('R236/R364/R538/R646/R704 surface, spacing & status-pill ratchet: zero half
 
   const HALF_STEP_CAP = 203;
   const DIRECTIONAL_HALF_STEP_CAP = 28;
-  const HALF_STEP_GAP_SPACE_CAP = 144;
+  const HALF_STEP_GAP_SPACE_CAP = 142;
   const DARK_BOX_CAP = 133;
-  const BARE_SLATE_950_CAP = 46;
+  const BARE_SLATE_950_CAP = 45;
   const INLINE_PILL_CAP = 33;
 
   assert.ok(

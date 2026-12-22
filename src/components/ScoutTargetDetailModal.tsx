@@ -234,60 +234,28 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
       zIndexClass={zIndexClass}
       bodyClassName="p-4 sm:p-6 space-y-4"
       header={
-        <div className="min-w-0 space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <SectionHeading
-              level={2}
-              scale="section"
-              className="text-white leading-tight break-words"
-            >
-              {target.name}
-            </SectionHeading>
-            <StatusBadge tone="positive" size="xs" className="font-mono">
-              {target.primaryPosition}
-            </StatusBadge>
-            {target.shortlistOrigin === 'in_game_shortlist' && (
-              <StatusBadge tone="info" size="sm" className="uppercase tracking-wide font-bold">
-                In-Game Shortlist
-              </StatusBadge>
-            )}
-            {target.shortlistOrigin === 'save_market_scan' && (
-              <StatusBadge tone="positive" size="sm" className="uppercase tracking-wide font-bold">
-                {target.marketCohort === 'release_clause'
-                  ? 'Release Clauses'
-                  : target.marketCohort === 'surplus_pool'
-                    ? 'Surplus / League Pool'
-                    : 'Expiring Market'}
-              </StatusBadge>
-            )}
-            <span className="text-xs text-slate-400">
-              Age {formatAge(target.age)} · {formatNation(target.nationality)}
-              {target.secondNationality
-                ? ` / ${formatNation(target.secondNationality)} (Dual)`
-                : ''}{' '}
-              · {clubLabel}
-            </span>
-          </div>
-          <p className="text-xs text-slate-400">
-            {personality}
-            {target.preferredFoot ? ` · ${target.preferredFoot} Foot` : ''}
-            {target.heightCm ? ` · ${target.heightCm}cm` : ''} ·{' '}
-            <span className="font-mono text-slate-200">
-              {shortlistAdvice?.budget.feeLabel || intel.valueTag}
-            </span>{' '}
-            · <span className="font-mono text-slate-200">{wageStatusLabel}</span>
-          </p>
+        <div className="min-w-0 flex flex-wrap items-center gap-2">
+          <SectionHeading
+            level={2}
+            scale="section"
+            className="text-white leading-tight break-words"
+          >
+            {target.name}
+          </SectionHeading>
+          <StatusBadge tone="positive" size="xs" className="font-mono">
+            {target.primaryPosition}
+          </StatusBadge>
         </div>
       }
       footer={
-        <div className="flex flex-wrap items-center justify-end gap-2.5">
+        <div className="flex flex-wrap items-center justify-end gap-2">
           <button
             type="button"
             onClick={() => onToggleTrack(target)}
             className={`min-h-[44px] inline-flex items-center gap-2 rounded-xl px-4 text-xs font-semibold border transition-colors cursor-pointer ${
               isTracked
                 ? 'border-amber-400/50 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
-                : 'border-slate-700 bg-slate-950 text-slate-200 hover:border-amber-400/40'
+                : 'border-slate-700 surface-recessed text-slate-200 hover:border-amber-400/40'
             }`}
           >
             {isTracked ? (
@@ -308,6 +276,42 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
         </div>
       }
     >
+      {/* Secondary Metadata & Summary (scrolls with dossier body on mobile/short viewports) */}
+      <div data-testid="scout-dossier-metadata" className="min-w-0 space-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {target.shortlistOrigin === 'in_game_shortlist' && (
+            <StatusBadge tone="info" size="sm" className="uppercase tracking-wide font-bold">
+              In-Game Shortlist
+            </StatusBadge>
+          )}
+          {target.shortlistOrigin === 'save_market_scan' && (
+            <StatusBadge tone="positive" size="sm" className="uppercase tracking-wide font-bold">
+              {target.marketCohort === 'release_clause'
+                ? 'Release Clauses'
+                : target.marketCohort === 'surplus_pool'
+                  ? 'Surplus / League Pool'
+                  : 'Expiring Market'}
+            </StatusBadge>
+          )}
+          <span className="text-xs text-slate-400">
+            Age {formatAge(target.age)} · {formatNation(target.nationality)}
+            {target.secondNationality
+              ? ` / ${formatNation(target.secondNationality)} (Dual)`
+              : ''}{' '}
+            · {clubLabel}
+          </span>
+        </div>
+        <p className="text-xs text-slate-400">
+          {personality}
+          {target.preferredFoot ? ` · ${target.preferredFoot} Foot` : ''}
+          {target.heightCm ? ` · ${target.heightCm}cm` : ''} ·{' '}
+          <span className="font-mono text-slate-200">
+            {shortlistAdvice?.budget.feeLabel || intel.valueTag}
+          </span>{' '}
+          · <span className="font-mono text-slate-200">{wageStatusLabel}</span>
+        </p>
+      </div>
+
       {/* 3-Tab Dossier Switcher */}
       <div
         data-testid="scout-dossier-tab-bar"

@@ -239,11 +239,6 @@
 }
 
 @layer base {
-  html,
-  body {
-    overflow-x: clip;
-  }
-
   /* The app is always dark. Without this, native controls paint light: the squad
      role select, date pickers, checkboxes and scrollbars all came out white on iOS. */
   html {
