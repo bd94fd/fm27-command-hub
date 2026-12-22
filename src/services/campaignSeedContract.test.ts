@@ -213,7 +213,9 @@ test('R315: verify-gate and CI/release workflows wire the deterministic browser-
   assert.match(verifyGate, /scripts\/run-python-tests\.py/);
   assert.match(ciWorkflow, /run:\s*npm run verify:gate\s*$/m);
   assert.match(ciWorkflow, /npm run e2e:seeded/);
-  assert.match(releaseWorkflow, /npm run verify:gate -- --browser=browser-e2e/);
+  assert.match(releaseWorkflow, /run:\s*npm run verify:gate\s*$/m);
+  assert.doesNotMatch(releaseWorkflow, /--browser=browser-e2e/);
+  assert.match(releaseWorkflow, /npm run e2e:seeded/);
 });
 
 test('R432 / R505: ci.yml runs 4-way parallel browser-suite matrix with browser-audits aggregator and merge_group readiness', () => {
@@ -273,12 +275,17 @@ test('R432 / R505: ci.yml runs 4-way parallel browser-suite matrix with browser-
     /setup-python|fmsave/i,
     'browser-suite must not install Python or fmsave',
   );
+  const setupNodeDepsAction = readFileSync(
+    resolve(repoRoot, '.github/actions/setup-node-deps/action.yml'),
+    'utf8',
+  );
   assert.match(browserSuiteJob, /actions\/checkout@[0-9a-f]{40}\s+#\s+v7\b/);
   assert.match(browserSuiteJob, /persist-credentials:\s*false/);
-  assert.match(browserSuiteJob, /actions\/setup-node@[0-9a-f]{40}\s+#\s+v7\b/);
-  assert.match(browserSuiteJob, /node-version-file:\s*['"]?\.nvmrc['"]?/);
-  assert.match(browserSuiteJob, /actions\/cache@[0-9a-f]{40}\s+#\s+v6\b/);
-  assert.match(browserSuiteJob, /npm ci/);
+  assert.match(browserSuiteJob, /uses:\s*\.\/\.github\/actions\/setup-node-deps/);
+  assert.match(setupNodeDepsAction, /actions\/setup-node@[0-9a-f]{40}\s+#\s+v7\b/);
+  assert.match(setupNodeDepsAction, /node-version-file:\s*['"]?\.nvmrc['"]?/);
+  assert.match(setupNodeDepsAction, /actions\/cache@[0-9a-f]{40}\s+#\s+v6\b/);
+  assert.match(setupNodeDepsAction, /npm ci/);
   assert.match(browserSuiteJob, /actions\/download-artifact@[0-9a-f]{40}\s+#\s+v8\b/);
   assert.match(browserSuiteJob, /node scripts\/with-prod-server\.mjs/);
   assert.match(browserSuiteJob, /--ready-path \/api\/health/);
@@ -317,7 +324,8 @@ test('R432 / R505: ci.yml runs 4-way parallel browser-suite matrix with browser-
   assert.match(releaseWorkflow, /^\s*workflow_dispatch:\s*$/m);
   assert.match(releaseWorkflow, /dry_run_tag:/);
   assert.match(releaseWorkflow, /git merge-base --is-ancestor HEAD origin\/main/);
-  assert.match(releaseWorkflow, /npm run verify:gate -- --browser=browser-e2e/);
+  assert.match(releaseWorkflow, /run:\s*npm run verify:gate\s*$/m);
+  assert.match(releaseWorkflow, /npm run e2e:seeded/);
   assert.match(verifyGate, /'licenses:check'/);
   assert.match(verifyGate, /'smoke:analyst-eval'/);
   assert.match(releaseWorkflow, /^  browser-audits:\s*$/m);

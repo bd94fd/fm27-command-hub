@@ -43,7 +43,12 @@ test('Node.js 26 baseline matches across Dockerfile, .nvmrc, package.json, devco
 
   for (const file of workflowFiles) {
     const content = read(path.join('.github', 'workflows', file));
-    if (!content.includes('actions/setup-node')) continue;
+    assert.doesNotMatch(
+      content,
+      /^\s*cache:\s*['"]?npm['"]?\s*$/m,
+      `.github/workflows/${file} must not enable actions/setup-node cache: 'npm'`,
+    );
+    if (!/(?<![./])actions\/setup-node(?:@|\s|$)/.test(content)) continue;
     const usesNvmrc = /node-version-file:\s*['"]?\.nvmrc['"]?/.test(content);
     const usesNode26 = /node-version:\s*['"]?26['"]?/.test(content);
     assert.ok(
@@ -56,6 +61,23 @@ test('Node.js 26 baseline matches across Dockerfile, .nvmrc, package.json, devco
       `.github/workflows/${file} must not pin stale Node.js 22`,
     );
   }
+
+  const setupNodeDepsAction = read('.github/actions/setup-node-deps/action.yml');
+  assert.match(
+    setupNodeDepsAction,
+    /actions\/setup-node@[0-9a-f]{40}\s+#\s+v\d+(?:\.\d+)*/,
+    '.github/actions/setup-node-deps/action.yml must invoke SHA-pinned actions/setup-node',
+  );
+  assert.match(
+    setupNodeDepsAction,
+    /node-version-file:\s*['"]?\.nvmrc['"]?/,
+    '.github/actions/setup-node-deps/action.yml must use node-version-file: .nvmrc',
+  );
+  assert.doesNotMatch(
+    setupNodeDepsAction,
+    /^\s*cache:\s*['"]?npm['"]?\s*$/m,
+    '.github/actions/setup-node-deps/action.yml must omit cache: npm',
+  );
 });
 
 test('Python 3.14 baseline matches across Dockerfile, Pyodide worker, and all Python CI workflows', () => {
@@ -1537,6 +1559,7 @@ test('check-peer-deps-contract passes on the repository and fails when --legacy-
   const tempRoot = mkdtempSync(path.join(tmpdir(), 'fm27-peer-deps-check-'));
   try {
     mkdirSync(path.join(tempRoot, '.github', 'workflows'), { recursive: true });
+    mkdirSync(path.join(tempRoot, '.github', 'actions', 'setup-node-deps'), { recursive: true });
     mkdirSync(path.join(tempRoot, '.devcontainer'), { recursive: true });
     mkdirSync(path.join(tempRoot, '.agent', 'rules'), { recursive: true });
     mkdirSync(path.join(tempRoot, 'docs'), { recursive: true });
@@ -1556,6 +1579,12 @@ test('check-peer-deps-contract passes on the repository and fails when --legacy-
         rel: '.github/workflows/ci.yml',
         content: 'steps:\n  - name: Install\n    run: npm ci --legacy-peer-deps\n',
         expectedLine: 3,
+      },
+      {
+        rel: '.github/actions/setup-node-deps/action.yml',
+        content:
+          'runs:\n  using: composite\n  steps:\n    - shell: bash\n      run: npm ci --legacy-peer-deps\n',
+        expectedLine: 5,
       },
       {
         rel: 'Dockerfile',
@@ -1796,7 +1825,12 @@ test('R508: verify-gate runs 17 offline steps, workflows deduplicate licenses:ch
   const release = read('.github/workflows/release.yml');
   const [, afterBuildVerify = ''] = release.split(/^  build-and-verify:\s*$/m);
   const buildVerifyJob = afterBuildVerify.split(/^  [a-z0-9-]+:\s*$/m)[0];
-  assert.match(buildVerifyJob, /npm run verify:gate -- --browser=browser-e2e/);
+  assert.match(buildVerifyJob, /run:\s*npm run verify:gate\s*$/m);
+  assert.doesNotMatch(
+    buildVerifyJob,
+    /--browser=browser-e2e/,
+    'release.yml build-and-verify must run offline verify:gate (e2e-seeded runs in parallel browser-audits)',
+  );
   assert.match(buildVerifyJob, /npm run audit:security/);
   assert.doesNotMatch(
     buildVerifyJob,
@@ -2694,6 +2728,24 @@ test('all external GitHub Actions uses: directives pin to 40-char commit SHAs wi
       }
     }
 
+    if (parsed && typeof parsed === 'object' && 'runs' in parsed) {
+      const runs = (parsed as { runs?: { steps?: unknown } }).runs;
+      if (runs && typeof runs === 'object' && Array.isArray(runs.steps)) {
+        for (const step of runs.steps) {
+          if (!step || typeof step !== 'object') continue;
+          const uses = (step as { uses?: unknown }).uses;
+          if (typeof uses === 'string' && !uses.startsWith('./')) {
+            parsedExternalUses.push(uses);
+            if (!/@[0-9a-f]{40}$/.test(uses)) {
+              violations.push(
+                `${fileLabel} (composite action): unpinned uses "${uses}" (expected @<40-hex-sha>)`,
+              );
+            }
+          }
+        }
+      }
+    }
+
     const lines = content.split(/\r?\n/);
     let commentedExternalCount = 0;
     for (let i = 0; i < lines.length; i += 1) {
@@ -2748,18 +2800,44 @@ test('all external GitHub Actions uses: directives pin to 40-char commit SHAs wi
     'Local ./ composite action must be exempted',
   );
 
-  // Validate all repository workflows
+  // Validate all repository workflows and local composite actions
   const workflowDir = path.join(REPO_ROOT, '.github', 'workflows');
   const workflowFiles = readdirSync(workflowDir)
     .filter((file) => file.endsWith('.yml') || file.endsWith('.yaml'))
     .sort();
   assert.equal(workflowFiles.length, 8, 'Expected all 8 GitHub Actions workflows');
 
+  const actionFiles: string[] = [];
+  const actionsDir = path.join(REPO_ROOT, '.github', 'actions');
+  for (const entry of readdirSync(actionsDir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    for (const candidate of ['action.yml', 'action.yaml']) {
+      const fullPath = path.join(actionsDir, entry.name, candidate);
+      try {
+        readFileSync(fullPath, 'utf8');
+        actionFiles.push(`.github/actions/${entry.name}/${candidate}`);
+      } catch {
+        // ignore missing variant
+      }
+    }
+  }
+  actionFiles.sort();
+  assert.ok(
+    actionFiles.includes('.github/actions/setup-node-deps/action.yml'),
+    'Expected .github/actions/setup-node-deps/action.yml',
+  );
+
   let totalExternalUses = 0;
   const allViolations: string[] = [];
   for (const file of workflowFiles) {
     const content = read(path.join('.github', 'workflows', file));
     const result = findUnpinnedActionUses(content, `.github/workflows/${file}`);
+    totalExternalUses += result.totalExternalUses;
+    allViolations.push(...result.violations);
+  }
+  for (const actionFile of actionFiles) {
+    const content = read(actionFile);
+    const result = findUnpinnedActionUses(content, actionFile);
     totalExternalUses += result.totalExternalUses;
     allViolations.push(...result.violations);
   }
@@ -2770,8 +2848,8 @@ test('all external GitHub Actions uses: directives pin to 40-char commit SHAs wi
     `Found unpinned GitHub Actions uses: directives:\n${allViolations.join('\n')}`,
   );
   assert.ok(
-    totalExternalUses >= 34,
-    `Expected at least 34 SHA-pinned external uses: directives across workflows, found ${totalExternalUses}`,
+    totalExternalUses >= 22,
+    `Expected at least 22 SHA-pinned external uses: directives across workflows and composite actions, found ${totalExternalUses}`,
   );
 
   // Confirm Dependabot continues auto-updating SHA-pinned github-actions
@@ -2866,25 +2944,116 @@ test('R637: run-tests.mjs batches component tests across 2-4 bounded shared work
   );
 });
 
-test('R637: ci.yml and release.yml build browser bundles once with cached node_modules and parallelize release browser-audits', () => {
-  const ci = loadYaml(read('.github/workflows/ci.yml')) as {
+test('R637 / R720: shared setup-node-deps composite action caches node_modules across all Node workflows and release.yml runs 4-way browser-audits matrix', () => {
+  type WorkflowStep = {
+    name?: string;
+    id?: string;
+    if?: string;
+    uses?: string;
+    shell?: string;
+    with?: Record<string, unknown>;
+    run?: string;
+  };
+  type WorkflowDoc = {
     jobs?: Record<
       string,
       {
         needs?: string[];
         strategy?: { 'fail-fast'?: boolean; matrix?: { suite?: string[] } };
-        steps?: Array<{
-          name?: string;
-          id?: string;
-          if?: string;
-          uses?: string;
-          with?: Record<string, unknown>;
-          run?: string;
-        }>;
+        steps?: WorkflowStep[];
       }
     >;
   };
 
+  // Validate shared composite action .github/actions/setup-node-deps/action.yml
+  const compositeAction = loadYaml(read('.github/actions/setup-node-deps/action.yml')) as {
+    runs?: { using?: string; steps?: WorkflowStep[] };
+  };
+  assert.equal(compositeAction.runs?.using, 'composite');
+  const actionSteps = compositeAction.runs?.steps ?? [];
+  const actionSetupNode = actionSteps.find((s) => s.uses?.startsWith('actions/setup-node@'));
+  assert.ok(actionSetupNode, 'setup-node-deps must invoke actions/setup-node');
+  assert.equal(actionSetupNode.with?.['node-version-file'], '.nvmrc');
+  assert.equal(
+    actionSetupNode.with?.cache,
+    undefined,
+    'setup-node-deps must omit cache: npm on actions/setup-node',
+  );
+  const actionCache = actionSteps.find((s) => s.uses?.startsWith('actions/cache@'));
+  assert.ok(actionCache, 'setup-node-deps must invoke actions/cache');
+  assert.equal(actionCache.id, 'node-modules-cache');
+  assert.equal(actionCache.with?.path, 'node_modules');
+  assert.equal(
+    actionCache.with?.key,
+    "node-modules-${{ runner.os }}-${{ hashFiles('.nvmrc', 'package-lock.json') }}",
+  );
+  const actionInstall = actionSteps.find((s) => s.run === 'npm ci');
+  assert.ok(actionInstall, 'setup-node-deps must run npm ci on cache miss');
+  assert.equal(actionInstall.shell, 'bash');
+  assert.equal(actionInstall.if, "steps.node-modules-cache.outputs.cache-hit != 'true'");
+
+  // Validate all 5 Node.js dependency-installing workflows wire ./.github/actions/setup-node-deps
+  const wiredJobsByWorkflow: Record<string, string[]> = {
+    'ci.yml': ['verify', 'build-browser-bundle', 'browser-suite', 'sentry-sourcemaps'],
+    'release.yml': ['build-and-verify', 'build-browser-bundle', 'browser-audits'],
+    'weekly-upstream-check.yml': ['upstream-check'],
+    'analyst-eval.yml': ['eval'],
+    'smoke-e2e.yml': ['smoke'],
+  };
+
+  const parsedWorkflows: Record<string, WorkflowDoc> = {};
+  for (const [wfFile, jobNames] of Object.entries(wiredJobsByWorkflow)) {
+    const raw = read(`.github/workflows/${wfFile}`);
+    assert.doesNotMatch(
+      raw,
+      /^\s*cache:\s*['"]?npm['"]?\s*$/m,
+      `${wfFile} must not configure cache: npm`,
+    );
+    const parsed = loadYaml(raw) as WorkflowDoc;
+    parsedWorkflows[wfFile] = parsed;
+    for (const jobName of jobNames) {
+      const job = parsed.jobs?.[jobName];
+      assert.ok(job, `${wfFile} must define job ${jobName}`);
+      const compositeStep = job.steps?.find((s) => s.uses === './.github/actions/setup-node-deps');
+      assert.ok(compositeStep, `${wfFile}:${jobName} must use ./.github/actions/setup-node-deps`);
+      assert.equal(
+        job.steps?.some((s) => s.uses?.startsWith('actions/setup-node@')),
+        false,
+        `${wfFile}:${jobName} must not inline actions/setup-node`,
+      );
+      assert.equal(
+        job.steps?.some((s) => s.uses?.startsWith('actions/cache@')),
+        false,
+        `${wfFile}:${jobName} must not inline actions/cache`,
+      );
+      assert.equal(
+        job.steps?.some((s) => s.run?.trim() === 'npm ci'),
+        false,
+        `${wfFile}:${jobName} must not inline npm ci`,
+      );
+    }
+  }
+
+  // sentry-sourcemaps must preserve its conditional gate on the composite action step
+  const sentrySteps = parsedWorkflows['ci.yml'].jobs?.['sentry-sourcemaps']?.steps ?? [];
+  const sentryCompositeStep = sentrySteps.find(
+    (s) => s.uses === './.github/actions/setup-node-deps',
+  );
+  assert.match(
+    String(sentryCompositeStep?.if ?? ''),
+    /steps\.sentry-config\.outputs\.enabled\s*==\s*'true'/,
+    'ci.yml sentry-sourcemaps must preserve enabled guard on setup-node-deps',
+  );
+
+  // analyst-eval must keep GEMINI_API_KEY check before setup-node-deps so missing secrets fail fast
+  const evalSteps = parsedWorkflows['analyst-eval.yml'].jobs?.['eval']?.steps ?? [];
+  const secretCheckIdx = evalSteps.findIndex((s) => s.name === 'Check GEMINI_API_KEY secret');
+  const evalCompositeIdx = evalSteps.findIndex(
+    (s) => s.uses === './.github/actions/setup-node-deps',
+  );
+  assert.ok(secretCheckIdx >= 0 && evalCompositeIdx > secretCheckIdx);
+
+  const ci = parsedWorkflows['ci.yml'];
   const ciBuild = ci.jobs?.['build-browser-bundle'];
   const ciSuite = ci.jobs?.['browser-suite'];
   const ciAudits = ci.jobs?.['browser-audits'];
@@ -2903,53 +3072,24 @@ test('R637: ci.yml and release.yml build browser bundles once with cached node_m
   );
   assert.deepEqual(ciAudits.needs, ['browser-suite']);
 
-  const ciBuildCache = ciBuild.steps?.find((s) => s.uses?.startsWith('actions/cache@'));
-  assert.ok(ciBuildCache, 'ci.yml build-browser-bundle must cache node_modules');
-  assert.equal(ciBuildCache.with?.path, 'node_modules');
-  assert.match(
-    String(ciBuildCache.with?.key ?? ''),
-    /hashFiles\('\.nvmrc',\s*'package-lock\.json'\)/,
-  );
-  const ciBuildInstall = ciBuild.steps?.find((s) => s.run === 'npm ci');
-  assert.match(String(ciBuildInstall?.if ?? ''), /cache-hit\s*!=\s*'true'/);
   const ciBuildUpload = ciBuild.steps?.find((s) => s.uses?.startsWith('actions/upload-artifact@'));
   assert.ok(ciBuildUpload, 'ci.yml build-browser-bundle must upload browser-bundle artifact');
   assert.equal(ciBuildUpload.with?.name, 'browser-bundle');
   assert.equal(ciBuildUpload.with?.['retention-days'], 1);
   assert.match(String(ciBuildUpload.with?.path ?? ''), /\bdist\b[\s\S]*\bdist-server\b/);
 
-  const ciSuiteCache = ciSuite.steps?.find((s) => s.uses?.startsWith('actions/cache@'));
-  assert.ok(ciSuiteCache, 'ci.yml browser-suite must restore cached node_modules');
-  assert.equal(ciSuiteCache.with?.key, ciBuildCache.with?.key);
-  const ciSuiteInstall = ciSuite.steps?.find((s) => s.run === 'npm ci');
-  assert.match(String(ciSuiteInstall?.if ?? ''), /cache-hit\s*!=\s*'true'/);
   const ciSuiteDownload = ciSuite.steps?.find((s) =>
     s.uses?.startsWith('actions/download-artifact@'),
   );
   assert.ok(ciSuiteDownload, 'ci.yml browser-suite must download browser-bundle artifact');
   assert.equal(ciSuiteDownload.with?.name, 'browser-bundle');
 
-  const release = loadYaml(read('.github/workflows/release.yml')) as {
-    jobs?: Record<
-      string,
-      {
-        needs?: string[];
-        strategy?: { 'fail-fast'?: boolean; matrix?: { suite?: string[] } };
-        steps?: Array<{
-          name?: string;
-          id?: string;
-          if?: string;
-          uses?: string;
-          with?: Record<string, unknown>;
-          run?: string;
-        }>;
-      }
-    >;
-  };
-
+  const release = parsedWorkflows['release.yml'];
+  const relVerify = release.jobs?.['build-and-verify'];
   const relBuild = release.jobs?.['build-browser-bundle'];
   const relAudits = release.jobs?.['browser-audits'];
   const relPublish = release.jobs?.['publish-release'];
+  assert.ok(relVerify, 'release.yml must define build-and-verify');
   assert.ok(relBuild, 'release.yml must define build-browser-bundle');
   assert.ok(relAudits, 'release.yml must define browser-audits');
   assert.ok(relPublish, 'release.yml must define publish-release');
@@ -2960,13 +3100,20 @@ test('R637: ci.yml and release.yml build browser bundles once with cached node_m
   );
   assert.deepEqual(relAudits.needs, ['build-browser-bundle']);
   assert.equal(relAudits.strategy?.['fail-fast'], false);
-  assert.deepEqual(relAudits.strategy?.matrix?.suite, ['a11y-audit', 'ui-audit', 'device-matrix']);
+  assert.deepEqual(relAudits.strategy?.matrix?.suite, [
+    'e2e-seeded',
+    'a11y-audit',
+    'ui-audit',
+    'device-matrix',
+  ]);
+  const relAuditsRunStep = relAudits.steps?.find((s) => s.run?.includes('with-prod-server.mjs'));
+  assert.match(
+    String(relAuditsRunStep?.run ?? ''),
+    /e2e-seeded\)[\s\S]*npm run e2e:seeded/,
+    'release.yml browser-audits must run npm run e2e:seeded via scripts/with-prod-server.mjs',
+  );
   assert.deepEqual(relPublish.needs, ['build-and-verify', 'browser-audits']);
 
-  const relBuildCache = relBuild.steps?.find((s) => s.uses?.startsWith('actions/cache@'));
-  const relAuditsCache = relAudits.steps?.find((s) => s.uses?.startsWith('actions/cache@'));
-  assert.ok(relBuildCache && relAuditsCache, 'release.yml must share node_modules cache key');
-  assert.equal(relAuditsCache.with?.key, relBuildCache.with?.key);
   const relBuildUpload = relBuild.steps?.find((s) =>
     s.uses?.startsWith('actions/upload-artifact@'),
   );
