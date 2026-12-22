@@ -482,6 +482,11 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
   sessionResetNonceRef.current = sessionResetNonce;
   const analystAbortRef = useRef<AbortController | null>(null);
   const activeDispatchClubKeyRef = useRef<string | null>(null);
+  const activeDispatchSessionRef = useRef<{
+    sessionKey: string;
+    storage: typeof sessionStorage;
+    clubKey: string;
+  } | null>(null);
 
   const [activePlaybookName, setActivePlaybookName] = useState<string>(
     () => getActivePlaybook(readPersonalPlaybookStore(sessionStorage)).name,
@@ -742,6 +747,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
       if (!controller) return;
       analystAbortRef.current = null;
       activeDispatchClubKeyRef.current = null;
+      activeDispatchSessionRef.current = null;
       setIsSending(false);
       controller.abort();
     };
@@ -765,7 +771,11 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
       lastSessionStorageRef.current = sessionStorage;
       lastDemoModeRef.current = effectiveIsDemoMode;
       if (nextState) {
-        setChatState(nextState);
+        const targetClubKey = nextState.clubKey;
+        setChatState(() => ({
+          clubKey: targetClubKey,
+          turns: loadClubChatHistory(targetClubKey, sessionStorage),
+        }));
       }
       setActivePlaybookName(getActivePlaybook(readPersonalPlaybookStore(sessionStorage)).name);
       setChatError(null);
@@ -782,14 +792,23 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
       return;
     }
     if (didSessionChange) {
-      abortActiveDispatchForContextSwitch();
+      const activeDispatchSession = activeDispatchSessionRef.current;
+      const isDispatchAlreadyForNextSession =
+        activeDispatchSession !== null &&
+        activeDispatchSession.sessionKey === nextSessionKey &&
+        activeDispatchSession.storage === sessionStorage &&
+        (activeDispatchClubKeyRef.current === chatClubKey ||
+          activeDispatchSession.clubKey === chatClubKey);
+      if (!isDispatchAlreadyForNextSession) {
+        abortActiveDispatchForContextSwitch();
+      }
       lastSessionHydrationKeyRef.current = nextSessionKey;
       lastSessionStorageRef.current = sessionStorage;
       lastDemoModeRef.current = effectiveIsDemoMode;
-      setChatState({
+      setChatState(() => ({
         clubKey: chatClubKey,
         turns: loadClubChatHistory(chatClubKey, sessionStorage),
-      });
+      }));
       setActivePlaybookName(getActivePlaybook(readPersonalPlaybookStore(sessionStorage)).name);
       setDismissedFirstTasks(readFirstTasksDismissed(sessionStorage));
       setChatError(null);
@@ -809,7 +828,11 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
       if (activeDispatchClubKeyRef.current !== chatClubKey) {
         abortActiveDispatchForContextSwitch();
       }
-      setChatState(nextState);
+      const targetClubKey = nextState.clubKey;
+      setChatState(() => ({
+        clubKey: targetClubKey,
+        turns: loadClubChatHistory(targetClubKey, sessionStorage),
+      }));
       setChatError(null);
       setChatFallbackNotice(null);
       setLastFailedDispatch(null);
@@ -1124,9 +1147,22 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     const startStorage = sessionStorageRef.current;
     const startIsDemoMode = isDemoModeRef.current;
     const startSessionResetNonce = sessionResetNonceRef.current;
+    const dispatchSession = {
+      sessionKey: `${startIsDemoMode}::${startSessionResetNonce}`,
+      storage: startStorage,
+      clubKey: startClubKey,
+    };
+    activeDispatchSessionRef.current = dispatchSession;
     setFailedFmImport(null);
     setFailedNonFmImport(null);
-    const outcome = await dispatchToAnalyst(payload);
+    let outcome: AnalystDispatchOutcome;
+    try {
+      outcome = await dispatchToAnalyst(payload);
+    } finally {
+      if (activeDispatchSessionRef.current === dispatchSession) {
+        activeDispatchSessionRef.current = null;
+      }
+    }
     const outcomeClubKey = outcome.targetClubKey ?? startClubKey;
     const isSameActiveSession =
       sessionStorageRef.current === startStorage &&
