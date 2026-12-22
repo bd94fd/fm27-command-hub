@@ -254,4 +254,51 @@ describe('HireTargetsPanel and StaffDirectory deep-links', () => {
     assert.ok(view.getByText('Marco Setpiece'));
     assert.ok(view.getByText('Elena Scout'));
   });
+
+  test('R711: persistent FilterResultsStatus stays quiet on initial mount, announces settled counts and zero-match states across desktop and mobile without wrapping Reset Filters', async () => {
+    const view = render(<HireTargetsPanel candidates={candidates} onSelectStaff={() => {}} />);
+
+    const statusRegion = view.getByTestId('hire-targets-filter-status');
+    assert.equal(statusRegion.getAttribute('role'), 'status');
+    assert.equal(statusRegion.getAttribute('aria-live'), 'polite');
+    assert.equal(statusRegion.getAttribute('aria-atomic'), 'true');
+    assert.equal(statusRegion.textContent, '');
+
+    // Availability filter update announces settled count
+    await act(async () => {
+      fireEvent.click(view.getByText('Free Agent (1)'));
+    });
+    assert.equal(statusRegion.textContent, '1 staff target shown.');
+
+    // Deferred search yielding zero matches announces zero-match notice and keeps Reset Filters outside live region
+    const searchInput = view.getByLabelText('Search staff hire targets') as HTMLInputElement;
+    await act(async () => {
+      fireEvent.change(searchInput, { target: { value: 'NobodyMatches' } });
+    });
+    assert.equal(statusRegion.textContent, 'No staff targets match these filters.');
+    const resetBtn = view.getByRole('button', { name: 'Reset Filters' });
+    assert.equal(statusRegion.contains(resetBtn), false);
+
+    // Resetting filters announces restored count
+    await act(async () => {
+      fireEvent.click(resetBtn);
+    });
+    assert.equal(statusRegion.textContent, '2 staff targets shown.');
+    view.unmount();
+
+    // Mobile card layout keeps the same quiet-on-mount persistent live region
+    harness.matchMedia.setMatches(() => true);
+    const mobileView = render(
+      <HireTargetsPanel candidates={candidates} onSelectStaff={() => {}} />,
+    );
+    const mobileStatus = mobileView.getByTestId('hire-targets-filter-status');
+    assert.equal(mobileStatus.getAttribute('role'), 'status');
+    assert.equal(mobileStatus.textContent, '');
+    await act(async () => {
+      fireEvent.change(mobileView.getByLabelText('Search staff hire targets'), {
+        target: { value: 'elena' },
+      });
+    });
+    assert.equal(mobileStatus.textContent, '1 staff target shown.');
+  });
 });

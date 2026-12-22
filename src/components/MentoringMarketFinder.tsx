@@ -8,7 +8,7 @@
  * Strictly visible FM27 fields only — zero raw CA/PA or hidden attributes.
  */
 
-import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { BookmarkCheck, BookmarkPlus, MessageSquare, RotateCcw, Search } from 'lucide-react';
 import type { PlayerRecord } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
@@ -24,6 +24,8 @@ import { useCurrency } from '../context/CurrencyContext';
 import { formatCompactCurrency, formatCompactWeeklyWage, MISSING_VALUE } from '../utils/formatting';
 import { isScoutTargetTracked } from '../services/fmStorage';
 import { captureEvent } from '../utils/telemetry';
+import { DisclosureButton } from './DisclosureButton';
+import { FilterResultsStatus } from './ui/FilterResultsStatus';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
 
@@ -90,6 +92,7 @@ export const MentoringMarketFinder: React.FC<MentoringMarketFinderProps> = ({
   onAskAnalyst,
 }) => {
   const { currencySymbol } = useCurrency();
+  const candidateListId = useId();
   const [maxFeeInput, setMaxFeeInput] = useState<string>(() => deriveInitialMaxFeeInput(finances));
   const [maxWageInput, setMaxWageInput] = useState<string>(() =>
     deriveInitialMaxWageInput(finances),
@@ -193,6 +196,19 @@ export const MentoringMarketFinder: React.FC<MentoringMarketFinderProps> = ({
     });
   };
 
+  const filterStatusMessage =
+    recruitmentTargets.length === 0
+      ? '0 external targets loaded.'
+      : searchResult.candidates.length === 0
+        ? searchResult.missingAttributeCount === searchResult.totalTargetsCount
+          ? 'Imported targets are missing visible personality and Determination.'
+          : '0 external mentors match the current filters.'
+        : `${searchResult.candidates.length} external ${
+            searchResult.candidates.length === 1 ? 'mentor' : 'mentors'
+          } match the current filters.`;
+
+  const filterStatusKey = `${recruitmentTargets.length}|${searchResult.candidates.length}|${searchResult.missingAttributeCount}|${deferredFilters.maxFee ?? 'any'}|${deferredFilters.maxWageWeekly ?? 'any'}|${deferredFilters.maxAge}`;
+
   const formatCostSummary = (candidate: MentorMarketSigningCandidate): string => {
     const feePart = candidate.isFreeAgent
       ? 'Free Agent'
@@ -293,6 +309,13 @@ export const MentoringMarketFinder: React.FC<MentoringMarketFinderProps> = ({
         </label>
       </div>
 
+      {/* Persistent polite live region for settled deferred filter updates */}
+      <FilterResultsStatus
+        message={filterStatusMessage}
+        changeKey={filterStatusKey}
+        testId="mentor-market-filter-status"
+      />
+
       {/* Results or Empty States */}
       {recruitmentTargets.length === 0 ? (
         <div className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-4 text-xs space-y-1.5 text-slate-600 dark:text-slate-300">
@@ -330,99 +353,103 @@ export const MentoringMarketFinder: React.FC<MentoringMarketFinderProps> = ({
         </div>
       ) : (
         <div className="space-y-2">
-          {(showAllCandidates
-            ? searchResult.candidates
-            : searchResult.candidates.slice(0, DEFAULT_VISIBLE_CANDIDATES)
-          ).map((candidate) => {
-            const isTracked = isScoutTargetTracked(trackedTargets, candidate.target);
-            return (
-              <article
-                key={candidate.candidateId}
-                data-testid="mentor-market-card"
-                className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-3 space-y-2 text-xs"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                    <span className="font-semibold text-slate-900 dark:text-slate-100">
-                      {candidate.name}
-                    </span>
-                    <span className="type-meta tabular-nums text-slate-600 dark:text-slate-400">
-                      ({candidate.position}, {candidate.age}y · {formatCostSummary(candidate)})
-                    </span>
-                    {candidate.isBestValue && (
-                      <StatusBadge tone="info" size="xs">
-                        Best Value
-                      </StatusBadge>
+          <div id={candidateListId} className="space-y-2">
+            {(showAllCandidates
+              ? searchResult.candidates
+              : searchResult.candidates.slice(0, DEFAULT_VISIBLE_CANDIDATES)
+            ).map((candidate) => {
+              const isTracked = isScoutTargetTracked(trackedTargets, candidate.target);
+              return (
+                <article
+                  key={candidate.candidateId}
+                  data-testid="mentor-market-card"
+                  className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-3 space-y-2 text-xs"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                      <span className="font-semibold text-slate-900 dark:text-slate-100">
+                        {candidate.name}
+                      </span>
+                      <span className="type-meta tabular-nums text-slate-600 dark:text-slate-400">
+                        ({candidate.position}, {candidate.age}y · {formatCostSummary(candidate)})
+                      </span>
+                      {candidate.isBestValue && (
+                        <StatusBadge tone="info" size="xs">
+                          Best Value
+                        </StatusBadge>
+                      )}
+                    </div>
+                    <StatusBadge tone="positive" size="xs" className="shrink-0 tabular-nums">
+                      +{candidate.marginalGain.toFixed(1)} pts
+                    </StatusBadge>
+                  </div>
+
+                  <p className="type-meta tabular-nums text-slate-700 dark:text-slate-300">
+                    {candidate.personality} · Det {candidate.determination ?? MISSING_VALUE} · Ldr{' '}
+                    {candidate.leadership ?? MISSING_VALUE} · {candidate.groupImpactLabel}
+                  </p>
+
+                  <div className="flex flex-wrap items-center justify-end gap-1.5 pt-0.5">
+                    {onAskAnalyst && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          captureEvent('mentoring_market_action', { action: 'analyst_handoff' });
+                          onAskAnalyst(
+                            `Evaluate signing ${candidate.name} (${candidate.position}, ${candidate.age}y, ${candidate.personality}, Det ${candidate.determination ?? MISSING_VALUE}, Ldr ${candidate.leadership ?? MISSING_VALUE}) as a mentoring upgrade (+${candidate.marginalGain.toFixed(1)} pts, ${candidate.groupImpactLabel}).`,
+                          );
+                        }}
+                        className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-1.5 text-xs font-medium text-sky-900 dark:text-sky-200 hover:bg-sky-500/20 cursor-pointer"
+                      >
+                        <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Ask Analyst</span>
+                      </button>
+                    )}
+                    {onToggleTrackTarget && (
+                      <button
+                        type="button"
+                        aria-pressed={isTracked}
+                        onClick={() => {
+                          captureEvent('mentoring_market_action', {
+                            action: 'track_toggled',
+                            tracked: !isTracked,
+                          });
+                          onToggleTrackTarget(candidate.target);
+                        }}
+                        className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                          isTracked
+                            ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-900 dark:text-emerald-200 hover:bg-emerald-500/25'
+                            : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/70 text-slate-800 dark:text-slate-200 hover:border-sky-500/50 hover:text-sky-800 dark:hover:text-sky-300'
+                        }`}
+                      >
+                        {isTracked ? (
+                          <>
+                            <BookmarkCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Tracking</span>
+                          </>
+                        ) : (
+                          <>
+                            <BookmarkPlus className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Track Target</span>
+                          </>
+                        )}
+                      </button>
                     )}
                   </div>
-                  <StatusBadge tone="positive" size="xs" className="shrink-0 tabular-nums">
-                    +{candidate.marginalGain.toFixed(1)} pts
-                  </StatusBadge>
-                </div>
-
-                <p className="type-meta tabular-nums text-slate-700 dark:text-slate-300">
-                  {candidate.personality} · Det {candidate.determination ?? MISSING_VALUE} · Ldr{' '}
-                  {candidate.leadership ?? MISSING_VALUE} · {candidate.groupImpactLabel}
-                </p>
-
-                <div className="flex flex-wrap items-center justify-end gap-1.5 pt-0.5">
-                  {onAskAnalyst && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        captureEvent('mentoring_market_action', { action: 'analyst_handoff' });
-                        onAskAnalyst(
-                          `Evaluate signing ${candidate.name} (${candidate.position}, ${candidate.age}y, ${candidate.personality}, Det ${candidate.determination ?? MISSING_VALUE}, Ldr ${candidate.leadership ?? MISSING_VALUE}) as a mentoring upgrade (+${candidate.marginalGain.toFixed(1)} pts, ${candidate.groupImpactLabel}).`,
-                        );
-                      }}
-                      className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-1.5 text-xs font-medium text-sky-900 dark:text-sky-200 hover:bg-sky-500/20 cursor-pointer"
-                    >
-                      <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Ask Analyst</span>
-                    </button>
-                  )}
-                  {onToggleTrackTarget && (
-                    <button
-                      type="button"
-                      aria-pressed={isTracked}
-                      onClick={() => {
-                        captureEvent('mentoring_market_action', {
-                          action: 'track_toggled',
-                          tracked: !isTracked,
-                        });
-                        onToggleTrackTarget(candidate.target);
-                      }}
-                      className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                        isTracked
-                          ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-900 dark:text-emerald-200 hover:bg-emerald-500/25'
-                          : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/70 text-slate-800 dark:text-slate-200 hover:border-sky-500/50 hover:text-sky-800 dark:hover:text-sky-300'
-                      }`}
-                    >
-                      {isTracked ? (
-                        <>
-                          <BookmarkCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>Tracking</span>
-                        </>
-                      ) : (
-                        <>
-                          <BookmarkPlus className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>Track Target</span>
-                        </>
-                      )}
-                    </button>
-                  )}
-                </div>
-              </article>
-            );
-          })}
+                </article>
+              );
+            })}
+          </div>
           {searchResult.candidates.length > DEFAULT_VISIBLE_CANDIDATES && (
-            <button
-              type="button"
+            <DisclosureButton
+              expanded={showAllCandidates}
+              controlsId={candidateListId}
+              alwaysMounted={true}
               onClick={() => setShowAllCandidates((prev) => !prev)}
               className="w-full min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/70 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
               {showAllCandidates ? 'Show fewer' : `Show all (${searchResult.candidates.length})`}
-            </button>
+            </DisclosureButton>
           )}
         </div>
       )}

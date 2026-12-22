@@ -36,6 +36,14 @@ test('getNextListboxIndex handles ArrowDown, ArrowUp, Home, End, wrap-around, an
 
   assert.equal(getNextListboxIndex(2, 3, 'Home'), 0);
   assert.equal(getNextListboxIndex(0, 3, 'End'), 2);
+  assert.equal(getNextListboxIndex(2, 3, 'Home', { includeHomeEnd: true }), 0);
+  assert.equal(getNextListboxIndex(0, 3, 'End', { includeHomeEnd: true }), 2);
+
+  // Editable combobox opt-out preserves Home/End for text caret movement while keeping Arrow navigation
+  assert.equal(getNextListboxIndex(2, 3, 'Home', { includeHomeEnd: false }), null);
+  assert.equal(getNextListboxIndex(0, 3, 'End', { includeHomeEnd: false }), null);
+  assert.equal(getNextListboxIndex(0, 3, 'ArrowDown', { includeHomeEnd: false }), 1);
+  assert.equal(getNextListboxIndex(0, 3, 'ArrowUp', { includeHomeEnd: false }), 2);
 
   assert.equal(getNextListboxIndex(0, 0, 'ArrowDown'), null);
   assert.equal(getNextListboxIndex(1, 3, 'Tab'), null);

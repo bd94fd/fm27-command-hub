@@ -35,6 +35,7 @@ import {
   type ScoredStaffCandidate,
 } from '../../utils/staffHireTargets';
 import { DataTable, type DataTableColumn } from '../DataTable';
+import { FilterResultsStatus } from '../ui/FilterResultsStatus';
 import { PartialSaveNotice } from '../ui/PartialSaveNotice';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
@@ -233,6 +234,13 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
     onClearDeepLink?.();
   };
 
+  const filterStatusMessage =
+    scoredRows.length === 0
+      ? 'No staff targets match these filters.'
+      : `${scoredRows.length} staff ${scoredRows.length === 1 ? 'target' : 'targets'} shown.`;
+
+  const filterStatusKey = `${scoredRows.length}|${filters.availability}|${filters.roleFilter}|${filters.unitFilter}|${filters.minStars}|${filters.preferredAffinityKey}|${deferredSearch}`;
+
   return (
     <section className="space-y-3" aria-label="Backroom Staff Hire Targets">
       {deepLink && (
@@ -364,6 +372,11 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
 
       {/* Candidate Table / Mobile Cards */}
       <section className="rounded-xl border border-slate-800 bg-slate-900/70 overflow-hidden">
+        <FilterResultsStatus
+          message={filterStatusMessage}
+          changeKey={filterStatusKey}
+          testId="hire-targets-filter-status"
+        />
         <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <SectionHeading level={2} scale="section" className="text-white truncate">

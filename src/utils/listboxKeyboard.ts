@@ -198,13 +198,17 @@ export function handleVerticalNavKeyDown({
 /**
  * Computes the next option index for ArrowDown, ArrowUp, Home, and End keys,
  * wrapping cleanly at list boundaries. Returns `null` for other keys or empty lists.
+ * Pass `{ includeHomeEnd: false }` for editable combobox inputs so Home/End keep
+ * native text-caret movement.
  */
 export function getNextListboxIndex(
   currentIndex: number,
   count: number,
   key: string,
+  options?: { includeHomeEnd?: boolean },
 ): number | null {
   if (count <= 0) return null;
+  const includeHomeEnd = options?.includeHomeEnd ?? true;
   if (key === 'ArrowDown') {
     return currentIndex < 0 ? 0 : (currentIndex + 1) % count;
   }
@@ -212,10 +216,10 @@ export function getNextListboxIndex(
     return currentIndex < 0 ? count - 1 : (currentIndex - 1 + count) % count;
   }
   if (key === 'Home') {
-    return 0;
+    return includeHomeEnd ? 0 : null;
   }
   if (key === 'End') {
-    return count - 1;
+    return includeHomeEnd ? count - 1 : null;
   }
   return null;
 }

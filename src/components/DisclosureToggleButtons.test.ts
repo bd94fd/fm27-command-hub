@@ -7,7 +7,9 @@ import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createDomTestEnv } from '../testUtils/hookTestHarness.ts';
 import { DisclosureButton } from './DisclosureButton.tsx';
+import { FilterResultsStatus } from './ui/FilterResultsStatus.tsx';
 import { IconButton } from './IconButton.tsx';
+import { MentoringMarketFinder } from './MentoringMarketFinder.tsx';
 import { ToggleButton } from './ToggleButton.tsx';
 import { AppHeader } from './shell/AppHeader.tsx';
 import { MatchLogCard } from './MatchLogCard.tsx';
@@ -1308,4 +1310,137 @@ test('R530 static guard: migrated views use ToggleButton and no new raw stateles
       `${rel}: legacy stateless toggle cap ${cap} does not match actual ${actual}; tighten LEGACY_STATELESS_TOGGLE_CAPS`,
     );
   }
+});
+
+test('R711: FilterResultsStatus renders quiet persistent polite live region and MentoringMarketFinder wires DisclosureButton without dangling aria-controls', () => {
+  const statusHtml = renderToStaticMarkup(
+    React.createElement(FilterResultsStatus, {
+      message: '4 external mentors match the current filters.',
+      changeKey: 'initial',
+    }),
+  );
+  assert.equal(extractAttr(statusHtml, 'div', 'role'), 'status');
+  assert.equal(extractAttr(statusHtml, 'div', 'aria-live'), 'polite');
+  assert.equal(extractAttr(statusHtml, 'div', 'aria-atomic'), 'true');
+  assert.match(statusHtml, /><\/div>$/, 'Initial render must stay quiet (empty live region)');
+
+  const players: PlayerRecord[] = [
+    {
+      id: 'm-1',
+      uid: 101,
+      number: 4,
+      name: 'Captain Leader',
+      position: 'DC',
+      age: 31,
+      ability: 4.0,
+      potential: 4.0,
+      wagePw: 12_000,
+      expires: '2028-06-30',
+      nation: 'England',
+      personality: 'Model Citizen',
+      status: 'Starter',
+      squadUnit: 'First Team',
+      isCaptain: true,
+      rating: 7.1,
+      apps: '14',
+      minutes: 1200,
+      goals: 1,
+      assists: 0,
+      xG: 0.4,
+      xGPer90: 0.03,
+      xA: 0.2,
+      xAPer90: 0.02,
+      drbPer90: 0.5,
+      prPassesPer90: 4.0,
+      hdrPct: 70,
+      intPer90: 1.8,
+      tckPct: 80,
+      attributes: { determination: 18, leadership: 18 },
+      ipRole: 'Centre-Back',
+      oopRole: 'Centre-Back',
+      notes: '',
+    },
+    {
+      id: 'y-1',
+      uid: 102,
+      number: 32,
+      name: 'Youth Prospect',
+      position: 'MC',
+      age: 18,
+      ability: 2.0,
+      potential: 4.5,
+      wagePw: 1_500,
+      expires: '2029-06-30',
+      nation: 'England',
+      personality: 'Fickle',
+      status: 'Youth',
+      squadUnit: 'First Team',
+      rating: 6.7,
+      apps: '4',
+      minutes: 250,
+      goals: 0,
+      assists: 1,
+      xG: 0.1,
+      xGPer90: 0.04,
+      xA: 0.3,
+      xAPer90: 0.1,
+      drbPer90: 1.1,
+      prPassesPer90: 3.1,
+      hdrPct: 45,
+      intPer90: 0.9,
+      tckPct: 68,
+      attributes: { determination: 8, leadership: 5 },
+      ipRole: 'Central Midfielder',
+      oopRole: 'Central Midfielder',
+      notes: '',
+    },
+  ];
+  const targets: RecruitmentTarget[] = [1, 2, 3, 4].map((idx) => ({
+    uid: 9000 + idx,
+    name: `Mentor Target ${idx}`,
+    primaryPosition: 'MC',
+    age: 30,
+    currentClub: 'Mentor Club',
+    isFreeAgent: true,
+    nationality: 'England',
+    personality: 'Model Citizen',
+    transferValue: 0,
+    demandedWageEur: 5_000,
+    currentWagePw: 5_000,
+    expires: '2027-06-30',
+    contractExpiryMonths: 12,
+    attributes: { determination: 19, leadership: 18 },
+  }));
+
+  const finderHtml = renderToStaticMarkup(
+    React.createElement(CurrencyProvider, {
+      currencySymbol: '£',
+      children: React.createElement(MentoringMarketFinder, {
+        players,
+        recruitmentTargets: targets,
+        existingGroups: [],
+      }),
+    }),
+  );
+  assertNoDanglingAriaControls(finderHtml, 'MentoringMarketFinder collapsed');
+  assertNoRolelessLabeledDivs(finderHtml, 'MentoringMarketFinder collapsed');
+  assert.match(finderHtml, /role="status"[^>]*aria-live="polite"[^>]*aria-atomic="true"/);
+  assert.match(
+    finderHtml,
+    /<button[^>]*aria-expanded="false"[^>]*aria-controls="[^"]+"[^>]*>Show all \(4\)<\/button>/,
+  );
+
+  // Source contract: both deferred-filter panels import shared FilterResultsStatus
+  const mentoringSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src/components/MentoringMarketFinder.tsx'),
+    'utf8',
+  );
+  assert.match(mentoringSrc, /<FilterResultsStatus\b/);
+  assert.match(mentoringSrc, /<DisclosureButton\b[\s\S]*?alwaysMounted=\{true\}/);
+
+  const hireTargetsSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src/components/staff/HireTargetsPanel.tsx'),
+    'utf8',
+  );
+  assert.match(hireTargetsSrc, /<FilterResultsStatus\b/);
 });
