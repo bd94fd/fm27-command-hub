@@ -241,7 +241,7 @@ const ShortlistDesktopRationale: React.FC<ShortlistDesktopRationaleProps> = memo
               event.stopPropagation();
               setExpanded((prev) => !prev);
             }}
-            className="relative z-10 mt-0.5 inline-flex items-center rounded-md type-meta font-semibold text-emerald-400 hover:text-emerald-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+            className="target-min py-1 relative z-10 mt-0.5 inline-flex items-center rounded-md type-meta font-semibold text-emerald-400 hover:text-emerald-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
           >
             {expanded ? 'Less' : 'More'}
           </DisclosureButton>
@@ -295,6 +295,7 @@ import {
   type ShortlistFilterPreset,
 } from '../../utils/shortlistFilterPresets';
 import { ShortlistFilterDrawer } from './ShortlistFilterDrawer';
+import { buildVisiblePrefixAriaLabel } from '../../utils/accessibleName';
 import {
   AGENT_QUOTE_DISMISS_REASON_LABELS,
   computeAdaptiveWageCeiling,
@@ -760,7 +761,11 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
         >
           <ToggleButton
             pressed={inCompareTray}
-            aria-label={`Tray for ${target.name}`}
+            aria-label={buildVisiblePrefixAriaLabel(
+              inCompareTray ? 'In Tray' : 'Tray',
+              `for ${target.name}`,
+              ' ',
+            )}
             onClick={() => onToggleCompareTray(target)}
             className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center justify-center rounded-lg border px-2 py-1 type-meta font-semibold whitespace-nowrap transition cursor-pointer ${
               inCompareTray
@@ -796,7 +801,7 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
           )}
           <ToggleButton
             pressed={isPinned}
-            aria-label={`Pin ${target.name}`}
+            aria-label={buildVisiblePrefixAriaLabel(isPinned ? 'Pinned' : 'Pin', target.name, ' ')}
             onClick={() => onToggleTrack(target)}
             className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-1 type-meta font-semibold whitespace-nowrap transition cursor-pointer ${
               isPinned
@@ -974,7 +979,11 @@ const CustomShortlistEntryCard: React.FC<CustomShortlistEntryCardProps> = memo(
           <div className="relative z-10 grid grid-cols-3 gap-1.5 pt-1 border-t border-slate-800/80">
             <ToggleButton
               pressed={inCompareTray}
-              aria-label={`Tray for ${target.name}`}
+              aria-label={buildVisiblePrefixAriaLabel(
+                inCompareTray ? 'In Tray' : 'Tray',
+                `for ${target.name}`,
+                ' ',
+              )}
               onClick={() => onToggleCompareTray(target)}
               className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg border px-2 py-1 text-xs font-semibold transition cursor-pointer ${
                 inCompareTray
@@ -1082,7 +1091,11 @@ const CustomShortlistEntryCard: React.FC<CustomShortlistEntryCardProps> = memo(
           <div className="relative z-10 grid grid-cols-2 gap-1.5 pt-1 border-t border-slate-800/80">
             <ToggleButton
               pressed={inCompareTray}
-              aria-label={`Tray for ${player.name}`}
+              aria-label={buildVisiblePrefixAriaLabel(
+                inCompareTray ? 'In Tray' : 'Tray',
+                `for ${player.name}`,
+                ' ',
+              )}
               onClick={() => onToggleCompareTray(compareTarget)}
               className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg border px-2 py-1 text-xs font-semibold transition cursor-pointer ${
                 inCompareTray
@@ -2555,6 +2568,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
       <DisclosureButton
         expanded={filtersOpen}
         controlsId="shortlist-filter-drawer"
+        aria-haspopup={isMobileViewport ? undefined : 'dialog'}
         onClick={() => setFiltersOpen((open) => !open)}
         className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border px-3 py-1 text-xs font-semibold transition cursor-pointer shrink-0 ${
           filtersOpen || activeAdvancedFilterCount > 0

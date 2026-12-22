@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { useState } from 'react';
 import { createComponentTestHarness, fireEvent, render, screen } from '../../test/domTestHarness';
+import { COMPACT_SHELL_MEDIA_QUERY } from '../../utils/viewportBreakpoints';
 import { ShortlistFilterDrawer } from './ShortlistFilterDrawer';
 import type { ShortlistFilterPreset } from '../../utils/shortlistFilterPresets';
 import type {
@@ -269,8 +270,148 @@ test('R672: ShortlistFilterDrawer emits shortlist_eligibility_filter_changed on 
   }
 });
 
-test('R688: ShortlistFilterDrawer supports desktop slide-over close via Escape, backdrop click, and close button', () => {
+test('R688/R710: ShortlistFilterDrawer enforces desktop modal semantics, focus trap, scoped Escape, and trigger focus restoration', () => {
   const harness = createComponentTestHarness({ width: 1280, height: 800 });
+
+  function ModalTriggerHarness() {
+    const [open, setOpen] = useState(false);
+    const [presets, setPresets] = useState<ShortlistFilterPreset[]>([
+      makePreset('p-1', 'U23 Wingbacks'),
+    ]);
+    return (
+      <div>
+        <button type="button" onClick={() => setOpen(true)}>
+          Open Shortlist Filters
+        </button>
+        <ShortlistFilterDrawer
+          filtersOpen={open}
+          onClose={() => setOpen(false)}
+          numericRanges={{}}
+          setNumericRanges={() => {}}
+          preferredFoot="ALL"
+          setPreferredFoot={() => {}}
+          nationalityFilter=""
+          setNationalityFilter={() => {}}
+          hasReleaseClauseOnly={false}
+          setHasReleaseClauseOnly={() => {}}
+          ipRoleFilter="ALL"
+          setIpRoleFilter={() => {}}
+          oopRoleFilter="ALL"
+          setOopRoleFilter={() => {}}
+          roleMatchMode="fit"
+          setRoleMatchMode={() => {}}
+          roleFitMinPct={0}
+          setRoleFitMinPct={() => {}}
+          attributeRules={[]}
+          setAttributeRules={() => {}}
+          presets={presets}
+          activePresetId={null}
+          onApplyPreset={() => {}}
+          onSavePreset={(name) =>
+            setPresets((prev) => [...prev, makePreset(`p-${prev.length + 1}`, name)])
+          }
+          onRenamePreset={() => {}}
+          onDeletePreset={() => {}}
+          hasAnyActiveFilter={false}
+          onResetFilters={() => {}}
+        />
+      </div>
+    );
+  }
+
+  try {
+    render(<ModalTriggerHarness />);
+    const trigger = screen.getByRole('button', { name: 'Open Shortlist Filters' });
+    trigger.focus();
+    fireEvent.click(trigger);
+
+    const dialog = screen.getByRole('dialog', { name: 'Shortlist Filters' });
+    assert.equal(dialog.id, 'shortlist-filter-drawer');
+    assert.equal(dialog.getAttribute('aria-modal'), 'true');
+    assert.equal(dialog.getAttribute('aria-labelledby'), 'shortlist-filter-drawer-title');
+    assert.equal(dialog.getAttribute('tabindex'), '-1');
+    assert.match(dialog.className, /desktop-shell:fixed/);
+
+    const closeBtn = screen.getByRole('button', { name: 'Close filter drawer' });
+    assert.equal(
+      document.activeElement,
+      closeBtn,
+      'Opening the desktop drawer must move focus to the first focusable control',
+    );
+
+    // Shift+Tab from first control wraps to last focusable control inside the dialog
+    fireEvent.keyDown(dialog, { key: 'Tab', shiftKey: true });
+    assert.ok(
+      dialog.contains(document.activeElement) && document.activeElement !== closeBtn,
+      'Shift+Tab on first focusable control must wrap to last control inside dialog',
+    );
+
+    // Tab from last control wraps back to first focusable control
+    fireEvent.keyDown(dialog, { key: 'Tab' });
+    assert.equal(
+      document.activeElement,
+      closeBtn,
+      'Tab on last focusable control must wrap to first control inside dialog',
+    );
+
+    // Escape cancels inline rename form first and restores focus to preset pill
+    fireEvent.click(screen.getByRole('button', { name: 'Rename preset U23 Wingbacks' }));
+    assert.ok(screen.getByRole('textbox', { name: 'Rename filter preset' }));
+    fireEvent.keyDown(window, { key: 'Escape' });
+    assert.ok(
+      screen.getByRole('dialog', { name: 'Shortlist Filters' }),
+      'Escape during inline rename must keep drawer open',
+    );
+    assert.equal(
+      document.activeElement,
+      screen.getByRole('button', { name: 'U23 Wingbacks' }),
+      'Canceling inline rename via Escape must restore focus to preset pill',
+    );
+
+    // Escape cancels inline save preset form first and restores focus to Save Preset button
+    fireEvent.click(screen.getByRole('button', { name: 'Save Preset' }));
+    assert.ok(screen.getByRole('textbox', { name: 'New filter preset name' }));
+    fireEvent.keyDown(window, { key: 'Escape' });
+    assert.ok(
+      screen.getByRole('dialog', { name: 'Shortlist Filters' }),
+      'Escape during inline save must keep drawer open',
+    );
+    assert.equal(
+      document.activeElement,
+      screen.getByRole('button', { name: 'Save Preset' }),
+      'Canceling inline save via Escape must restore focus to Save Preset button',
+    );
+
+    // Subsequent Escape closes the dialog and restores focus to trigger
+    fireEvent.keyDown(window, { key: 'Escape' });
+    assert.equal(screen.queryByRole('dialog', { name: 'Shortlist Filters' }), null);
+    assert.equal(
+      document.activeElement,
+      trigger,
+      'Closing the desktop drawer via Escape must restore focus to the trigger',
+    );
+
+    // Close button and backdrop click close directly
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole('button', { name: 'Close filter drawer' }));
+    assert.equal(screen.queryByRole('dialog', { name: 'Shortlist Filters' }), null);
+    assert.equal(document.activeElement, trigger);
+
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByTestId('shortlist-filter-drawer-backdrop'));
+    assert.equal(screen.queryByRole('dialog', { name: 'Shortlist Filters' }), null);
+    assert.equal(document.activeElement, trigger);
+  } finally {
+    harness.cleanup();
+  }
+});
+
+test('R710: ShortlistFilterDrawer keeps inline region semantics on compact viewports and cancels inline forms on Escape', () => {
+  const harness = createComponentTestHarness({
+    width: 390,
+    height: 844,
+    matchMedia: (query) => query === COMPACT_SHELL_MEDIA_QUERY,
+  });
   let closeCalls = 0;
 
   try {
@@ -298,7 +439,7 @@ test('R688: ShortlistFilterDrawer supports desktop slide-over close via Escape, 
         setRoleFitMinPct={() => {}}
         attributeRules={[]}
         setAttributeRules={() => {}}
-        presets={[]}
+        presets={[makePreset('p-1', 'Compact Preset')]}
         activePresetId={null}
         onApplyPreset={() => {}}
         onSavePreset={() => {}}
@@ -309,18 +450,19 @@ test('R688: ShortlistFilterDrawer supports desktop slide-over close via Escape, 
       />,
     );
 
-    const drawer = screen.getByRole('region', { name: 'Shortlist filter drawer' });
-    assert.equal(drawer.id, 'shortlist-filter-drawer');
-    assert.match(drawer.className, /desktop-shell:fixed/);
+    const region = screen.getByRole('region', { name: 'Shortlist filter drawer' });
+    assert.equal(region.id, 'shortlist-filter-drawer');
+    assert.equal(region.getAttribute('role'), null);
+    assert.equal(region.getAttribute('aria-modal'), null);
+    assert.equal(screen.queryByRole('dialog'), null);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Close filter drawer' }));
-    assert.equal(closeCalls, 1);
-
-    fireEvent.click(screen.getByTestId('shortlist-filter-drawer-backdrop'));
-    assert.equal(closeCalls, 2);
-
-    fireEvent.keyDown(window, { key: 'Escape' });
-    assert.equal(closeCalls, 3);
+    // Escape inside inline save form cancels the form without calling onClose
+    fireEvent.click(screen.getByRole('button', { name: 'Save Preset' }));
+    const saveInput = screen.getByRole('textbox', { name: 'New filter preset name' });
+    fireEvent.keyDown(saveInput, { key: 'Escape' });
+    assert.equal(closeCalls, 0);
+    assert.equal(screen.queryByRole('textbox', { name: 'New filter preset name' }), null);
+    assert.equal(document.activeElement, screen.getByRole('button', { name: 'Save Preset' }));
   } finally {
     harness.cleanup();
   }
