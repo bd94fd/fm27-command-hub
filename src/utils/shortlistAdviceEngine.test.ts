@@ -1512,3 +1512,100 @@ test('R683: shortlistAdviceEngine guards age 0/NaN sentinels, unset valuations, 
     `Expected non-U23 whenViableNote for age 0, got: ${pricedZeroAdvice.budget.whenViableNote}`,
   );
 });
+
+test('R706: evaluateInGameShortlist enforces England 1-month domestic pre-contract window, preserves 6-month cross-border/fallback window, and invalidates cache on managedClubCountry', () => {
+  const squad = [
+    makeSquadPlayer({ id: 'p-st-1', name: 'Starter ST', position: 'STC', wagePw: 5_000 }),
+    makeSquadPlayer({ id: 'p-gk-1', name: 'Starter GK', position: 'GK', wagePw: 3_000 }),
+  ];
+  const audit = buildSquadTransferAudit(squad, '2026-08-15', {
+    balanceNum: 10_000_000,
+    wageBudgetWeekly: 50_000,
+    wagePayrollWeekly: 20_000,
+    transferBudgetRemaining: 2_000_000,
+  });
+
+  const engTarget5m = makeShortlistTarget({
+    uid: 9951,
+    name: 'Jack Turner',
+    age: 25,
+    primaryPosition: 'STC',
+    positionRatings: { STC: 20 },
+    isFreeAgent: false,
+    contractExpiryMonths: 5,
+    expires: '30/06/2027',
+    clubCountry: 'England',
+    transferValue: 1_500_000,
+    transferValueState: 'ok',
+    currentWagePw: 3_000,
+    demandedWageEur: 3_500,
+  });
+  const engTarget1m = makeShortlistTarget({
+    ...engTarget5m,
+    uid: 9952,
+    name: 'Sam Cole',
+    contractExpiryMonths: 1,
+  });
+  const franceTarget5m = makeShortlistTarget({
+    ...engTarget5m,
+    uid: 9953,
+    name: 'Lucas Moreau',
+    clubCountry: 'France',
+  });
+  const missingClubCountry5m = makeShortlistTarget({
+    ...engTarget5m,
+    uid: 9954,
+    name: 'Unknown Club Target',
+    clubCountry: null,
+  });
+
+  const targets = [engTarget5m, engTarget1m, franceTarget5m, missingClubCountry5m];
+
+  // English buyer: 5m English domestic target requires a transfer fee; 1m English domestic, 5m French, and missing-clubCountry fallback remain pre-contract
+  const engResult = evaluateInGameShortlist({
+    shortlistTargets: targets,
+    squadPlayers: squad,
+    audit,
+    transferBudgetRemaining: 2_000_000,
+    managedClubCountry: 'England',
+    gameDateIso: '2026-08-15',
+  });
+  const eng5mAdvice = engResult.items.find((i) => i.target.uid === 9951);
+  const eng1mAdvice = engResult.items.find((i) => i.target.uid === 9952);
+  const fra5mAdvice = engResult.items.find((i) => i.target.uid === 9953);
+  const missing5mAdvice = engResult.items.find((i) => i.target.uid === 9954);
+  assert.ok(eng5mAdvice && eng1mAdvice && fra5mAdvice && missing5mAdvice);
+
+  assert.equal(eng5mAdvice.budget.dealRoute, 'cash_fee');
+  assert.equal(eng5mAdvice.budget.estimatedFee, 1_500_000);
+  assert.equal(eng1mAdvice.budget.dealRoute, 'pre_contract');
+  assert.equal(eng1mAdvice.budget.estimatedFee, 0);
+  assert.equal(fra5mAdvice.budget.dealRoute, 'pre_contract');
+  assert.equal(fra5mAdvice.budget.estimatedFee, 0);
+  assert.equal(missing5mAdvice.budget.dealRoute, 'pre_contract');
+  assert.equal(missing5mAdvice.budget.estimatedFee, 0);
+
+  // Spanish buyer (same audit & target objects): cache must invalidate on managedClubCountry and grant 6-month cross-border pre-contract
+  const spainResult = evaluateInGameShortlist({
+    shortlistTargets: [engTarget5m],
+    squadPlayers: squad,
+    audit,
+    transferBudgetRemaining: 2_000_000,
+    managedClubCountry: 'Spain',
+    gameDateIso: '2026-08-15',
+  });
+  const spain5mAdvice = spainResult.items.find((i) => i.target.uid === 9951);
+  assert.ok(spain5mAdvice);
+  assert.equal(spain5mAdvice.budget.dealRoute, 'pre_contract');
+  assert.equal(spain5mAdvice.budget.estimatedFee, 0);
+
+  // Backward compatibility when managedClubCountry is omitted
+  const omittedResult = evaluateInGameShortlist({
+    shortlistTargets: [engTarget5m],
+    squadPlayers: squad,
+    audit,
+    transferBudgetRemaining: 2_000_000,
+  });
+  assert.equal(omittedResult.items[0]?.budget.dealRoute, 'pre_contract');
+  assert.equal(omittedResult.items[0]?.budget.estimatedFee, 0);
+});
