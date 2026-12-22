@@ -130,7 +130,7 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
         <button
           type="button"
           onClick={() => handleHeaderSortClick('name')}
-          className="target-min inline-flex items-center gap-1 min-h-8 lg:min-h-8 px-1 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+          className="target-min inline-flex items-center gap-1 desktop-shell:min-h-8 px-1 hover:text-slate-900 dark:hover:text-white cursor-pointer"
         >
           <span>Player</span>
           {sortBy === 'name' && (
@@ -242,7 +242,7 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
           <button
             type="button"
             onClick={() => handleHeaderSortClick(meta.sortKey!)}
-            className={`target-min inline-flex items-center gap-1 min-h-8 lg:min-h-8 px-1 hover:text-slate-900 dark:hover:text-white cursor-pointer ${
+            className={`target-min inline-flex items-center gap-1 desktop-shell:min-h-8 px-1 hover:text-slate-900 dark:hover:text-white cursor-pointer ${
               meta.align === 'right' ? 'justify-end' : ''
             }`}
           >

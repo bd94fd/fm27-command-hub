@@ -234,7 +234,7 @@ function buildPhaseRoleColumns(params: {
           value={resolvedRoleName}
           onChange={(e) => onBindRole(sl, phase, e.target.value)}
           disabled={!coreKey}
-          className={`w-full min-h-[34px] rounded-md border border-slate-700 bg-slate-900 px-2 text-xs text-slate-100 ${config.selectFocusClassName} focus:outline-none disabled:opacity-40`}
+          className={`w-full min-h-[44px] desktop-shell:min-h-[34px] rounded-md border border-slate-700 bg-slate-900 px-2 text-xs text-slate-100 ${config.selectFocusClassName} focus:outline-none disabled:opacity-40`}
         >
           <option value="">
             {resolvedRoleName ? resolvedRoleName : `Select FM27 ${config.phaseTag} Role…`}
@@ -742,13 +742,13 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
             </div>
 
             {tactics.length > 1 && (activeTab === 'roles' || activeTab === 'instructions') && (
-              <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-900 border border-slate-800 text-xs">
+              <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-900 border border-slate-800 text-xs">
                 {tactics.slice(0, 3).map((tac, idx) => (
                   <ToggleButton
                     key={`${tac.name}-${idx}`}
                     pressed={selectedTacticIdx === idx}
                     onClick={() => setSelectedTacticIdx(idx)}
-                    className={`min-h-[32px] px-3 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+                    className={`min-h-[44px] desktop-shell:min-h-[32px] px-3 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
                       selectedTacticIdx === idx
                         ? 'bg-slate-800 text-white'
                         : 'text-slate-400 hover:text-slate-200'
@@ -782,7 +782,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
               <button
                 type="button"
                 onClick={handleCopyPatchDiagnosticReport}
-                className="min-h-[26px] inline-flex items-center gap-1 rounded-md border border-sky-500/40 bg-sky-500/10 px-2 type-meta font-medium text-sky-100 hover:border-sky-400/60 hover:bg-sky-500/20"
+                className="min-h-[44px] desktop-shell:min-h-[26px] inline-flex items-center gap-1 rounded-md border border-sky-500/40 bg-sky-500/10 px-2 type-meta font-medium text-sky-100 hover:border-sky-400/60 hover:bg-sky-500/20"
               >
                 <Copy className="h-3 w-3" /> Copy Patch Diagnostic Report
               </button>
@@ -895,7 +895,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                             `Mapped styleCode ${activeTactic.teamInstructions!.styleCode} → ${e.target.value}`,
                           );
                         }}
-                        className="min-h-[34px] rounded-md border border-slate-700 bg-slate-900 px-3 text-xs text-slate-100"
+                        className="min-h-[44px] desktop-shell:min-h-[34px] rounded-md border border-slate-700 bg-slate-900 px-3 text-xs text-slate-100"
                       >
                         <option value="">Select FM27 Style…</option>
                         {FM27_PRESET_STYLES.map((st) => (
@@ -973,7 +973,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                           <button
                             type="button"
                             onClick={() => setSelectedTiByteIdx(null)}
-                            className="text-slate-400 hover:text-white"
+                            className="min-h-[44px] desktop-shell:min-h-[28px] inline-flex items-center px-2 text-slate-400 hover:text-white"
                           >
                             Close editor
                           </button>
@@ -994,7 +994,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                                 setTiBindLabel(firstCat.options[0] || '');
                               }
                             }}
-                            className="w-full min-h-[36px] rounded-md border border-slate-700 surface-recessed px-3 text-slate-100"
+                            className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-700 surface-recessed px-3 text-slate-100"
                           >
                             <option value="in_possession">In Possession</option>
                             <option value="in_transition">In Transition</option>
@@ -1012,7 +1012,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                               );
                               if (found) setTiBindLabel(found.options[0] || '');
                             }}
-                            className="w-full min-h-[36px] rounded-md border border-slate-700 surface-recessed px-3 text-slate-100"
+                            className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-700 surface-recessed px-3 text-slate-100"
                           >
                             {categoryItemsForPhase.map((c) => (
                               <option key={c.category} value={c.category}>
@@ -1025,7 +1025,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                             label="Instruction"
                             value={tiBindLabel}
                             onChange={(e) => setTiBindLabel(e.target.value)}
-                            className="w-full min-h-[36px] rounded-md border border-slate-700 surface-recessed px-3 text-slate-100"
+                            className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-700 surface-recessed px-3 text-slate-100"
                           >
                             {activeCatalogOptions.map((opt) => (
                               <option key={opt} value={opt}>
@@ -1042,7 +1042,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                               onChange={(e) =>
                                 setTiBindMatchType(e.target.value as 'exact_value' | 'bitmask')
                               }
-                              className="w-full min-h-[36px] rounded-md border border-slate-700 surface-recessed px-2 text-slate-200"
+                              className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-700 surface-recessed px-2 text-slate-200"
                             >
                               <option value="exact_value">Exact value</option>
                               <option value="bitmask">Bitmask</option>
@@ -1094,7 +1094,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                           srOnlyLabel
                           value={selectedPiSlotIdx}
                           onChange={(e) => setSelectedPiSlotIdx(Number(e.target.value))}
-                          className="min-h-[34px] rounded-md border border-slate-700 bg-slate-900 px-3 text-slate-100"
+                          className="min-h-[44px] desktop-shell:min-h-[34px] rounded-md border border-slate-700 bg-slate-900 px-3 text-slate-100"
                         >
                           {activeTactic.slots.map((sl, idx) => (
                             <option key={idx} value={idx}>
@@ -1106,7 +1106,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                           <ToggleButton
                             pressed={selectedPiPhase === 'ip'}
                             onClick={() => setSelectedPiPhase('ip')}
-                            className={`px-3 py-1 rounded-md text-xs font-medium ${
+                            className={`min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-md text-xs font-medium ${
                               selectedPiPhase === 'ip'
                                 ? 'bg-emerald-500/20 text-emerald-300'
                                 : 'text-slate-400'
@@ -1117,7 +1117,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                           <ToggleButton
                             pressed={selectedPiPhase === 'oop'}
                             onClick={() => setSelectedPiPhase('oop')}
-                            className={`px-3 py-1 rounded-md text-xs font-medium ${
+                            className={`min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-md text-xs font-medium ${
                               selectedPiPhase === 'oop'
                                 ? 'bg-sky-500/20 text-sky-300'
                                 : 'text-slate-400'
@@ -1193,7 +1193,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                                   onChange={(e) =>
                                     handleBindPiUnit(selectedPiPhase, u, e.target.value)
                                   }
-                                  className="w-full max-w-xs min-h-[32px] rounded-md border border-slate-700 bg-slate-900 px-2 text-xs text-slate-100"
+                                  className="w-full max-w-xs min-h-[44px] desktop-shell:min-h-[32px] rounded-md border border-slate-700 bg-slate-900 px-2 text-xs text-slate-100"
                                 >
                                   <option value="">Unmapped — select FM27 PI…</option>
                                   {hasLegacyCurrentLabel && (
@@ -1278,7 +1278,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                     <select
                       value={diffSourceAKey}
                       onChange={(e) => setDiffSourceAKey(e.target.value)}
-                      className="w-full min-h-[38px] rounded-lg border border-slate-700 bg-slate-900 px-3 text-slate-100"
+                      className="w-full min-h-[44px] desktop-shell:min-h-[38px] rounded-lg border border-slate-700 bg-slate-900 px-3 text-slate-100"
                     >
                       {availableDiffSnapshots.map((opt) => (
                         <option key={opt.key} value={opt.key}>
@@ -1293,7 +1293,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                     <select
                       value={diffSourceBKey}
                       onChange={(e) => setDiffSourceBKey(e.target.value)}
-                      className="w-full min-h-[38px] rounded-lg border border-slate-700 bg-slate-900 px-3 text-slate-100"
+                      className="w-full min-h-[44px] desktop-shell:min-h-[38px] rounded-lg border border-slate-700 bg-slate-900 px-3 text-slate-100"
                     >
                       {availableDiffSnapshots.map((opt) => (
                         <option key={opt.key} value={opt.key}>
@@ -1371,7 +1371,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                                     `Diff-calibrated ${d.position} ${d.phase.toUpperCase()} (${d.afterCoreSig}) → ${e.target.value}`,
                                   );
                                 }}
-                                className="min-h-[34px] rounded-md border border-slate-700 bg-slate-900 px-3 text-xs text-slate-100"
+                                className="min-h-[44px] desktop-shell:min-h-[34px] rounded-md border border-slate-700 bg-slate-900 px-3 text-xs text-slate-100"
                               >
                                 <option value="">
                                   Bind new FM27 {d.phase.toUpperCase()} role…
@@ -1421,7 +1421,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                                 onChange={(e) =>
                                   handleBindPiUnit(uDiff.phase, uDiff.unit, e.target.value)
                                 }
-                                className="min-h-[34px] rounded-md border border-slate-700 bg-slate-900 px-3 text-xs text-slate-100"
+                                className="min-h-[44px] desktop-shell:min-h-[34px] rounded-md border border-slate-700 bg-slate-900 px-3 text-xs text-slate-100"
                               >
                                 <option value="">Bind Player Instruction…</option>
                                 {FM27_PLAYER_INSTRUCTION_CATALOG[uDiff.phase].map((pi) => (
@@ -1466,7 +1466,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                                   setSelectedTiByteIdx(td.byteIndex);
                                   setActiveTab('instructions');
                                 }}
-                                className="min-h-[32px] rounded-md border border-slate-700 bg-slate-900 px-3 text-xs text-emerald-300 hover:border-emerald-500/50"
+                                className="min-h-[44px] desktop-shell:min-h-[32px] rounded-md border border-slate-700 bg-slate-900 px-3 text-xs text-emerald-300 hover:border-emerald-500/50"
                               >
                                 Bind TI[{String(td.byteIndex).padStart(2, '0')}] →
                               </button>
@@ -1491,7 +1491,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                             onChange={(e) =>
                               setGovBindTarget(e.target.value as GovernanceTargetField)
                             }
-                            className="min-h-[30px] rounded-md border border-slate-700 bg-slate-900 px-2 text-xs text-slate-200"
+                            className="min-h-[44px] desktop-shell:min-h-[30px] rounded-md border border-slate-700 bg-slate-900 px-2 text-xs text-slate-200"
                           >
                             <option value="board_confidence">Board Confidence</option>
                             <option value="supporter_confidence">Supporter Confidence</option>
@@ -1505,7 +1505,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                             onChange={(e) =>
                               setGovBindEncoding(e.target.value as GovernanceValueEncoding)
                             }
-                            className="min-h-[30px] rounded-md border border-slate-700 bg-slate-900 px-2 text-xs text-slate-200"
+                            className="min-h-[44px] desktop-shell:min-h-[30px] rounded-md border border-slate-700 bg-slate-900 px-2 text-xs text-slate-200"
                           >
                             <option value="u8_percent_0_100">u8 (0–100%)</option>
                             <option value="u8_grade_0_12">u8 (F..A+ grade)</option>
@@ -1581,7 +1581,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                                         govBindEncoding,
                                       )
                                     }
-                                    className="min-h-[28px] rounded-md border border-slate-700 bg-slate-900 px-3 type-meta font-medium text-emerald-300 hover:border-emerald-500/50"
+                                    className="min-h-[44px] desktop-shell:min-h-[28px] rounded-md border border-slate-700 bg-slate-900 px-3 type-meta font-medium text-emerald-300 hover:border-emerald-500/50"
                                   >
                                     Bind Offset
                                   </button>
@@ -1641,7 +1641,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                 type="button"
                 aria-expanded={showTechnicalDetails}
                 onClick={() => setShowTechnicalDetails((prev) => !prev)}
-                className="w-full min-h-[40px] flex items-center justify-between gap-4 px-4 py-2 rounded-lg border border-slate-800/80 bg-slate-900/50 hover:bg-slate-900/70 hover:border-slate-700/80 transition-colors text-left focus:outline-none focus:ring-2 focus:ring-slate-600/40 cursor-pointer"
+                className="w-full min-h-[44px] desktop-shell:min-h-[40px] flex items-center justify-between gap-4 px-4 py-2 rounded-lg border border-slate-800/80 bg-slate-900/50 hover:bg-slate-900/70 hover:border-slate-700/80 transition-colors text-left focus:outline-none focus:ring-2 focus:ring-slate-600/40 cursor-pointer"
               >
                 <span className="inline-flex items-center gap-2 text-xs font-medium text-slate-300">
                   {showTechnicalDetails ? (
@@ -1673,7 +1673,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                       disabled={!decodedPayload}
                       title="Copy a compact patch diagnostic summary for adapting the layout to a new FM27 build"
                       aria-label={PLAYER_COPY.calibration.copyPatchReport}
-                      className="min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700 surface-recessed px-3 text-xs font-medium text-slate-200 hover:border-sky-500/50 hover:text-white transition-colors whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                      className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700 surface-recessed px-3 text-xs font-medium text-slate-200 hover:border-sky-500/50 hover:text-white transition-colors whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
                     >
                       <Copy className="h-3.5 w-3.5 text-sky-400" />
                       <span>{PLAYER_COPY.calibration.copyPatchReport}</span>
@@ -1687,7 +1687,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                           'application/json',
                         )
                       }
-                      className="min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700 surface-recessed px-3 text-xs font-medium text-slate-200 hover:border-emerald-500/50 hover:text-white transition-colors whitespace-nowrap cursor-pointer"
+                      className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700 surface-recessed px-3 text-xs font-medium text-slate-200 hover:border-emerald-500/50 hover:text-white transition-colors whitespace-nowrap cursor-pointer"
                     >
                       <Download className="h-3.5 w-3.5 text-emerald-400" />
                       <span>{PLAYER_COPY.calibration.exportRawJson}</span>

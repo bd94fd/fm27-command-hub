@@ -105,7 +105,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
               type="button"
               onClick={onCopyPatchDiagnosticReport}
               disabled={!decodedPayload}
-              className="min-h-[32px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-2.5 type-meta font-medium text-slate-200 hover:border-sky-500/50 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+              className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-2.5 type-meta font-medium text-slate-200 hover:border-sky-500/50 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Copy className="h-3.5 w-3.5 text-sky-400" /> Copy Patch Diagnostic Report
             </button>
@@ -114,7 +114,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
               onClick={onCopyAgentHandoff}
               disabled={!decodedPayload}
               title="Copy a Markdown packet to paste into an agent that can investigate the decode failure"
-              className="min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 type-meta font-medium text-amber-100 hover:border-amber-400/60 hover:bg-amber-500/15 disabled:cursor-not-allowed disabled:opacity-40"
+              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 type-meta font-medium text-amber-100 hover:border-amber-400/60 hover:bg-amber-500/15 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Copy className="h-3.5 w-3.5 text-amber-300" /> Copy Agent Handoff
             </button>
@@ -195,7 +195,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
             <button
               type="button"
               onClick={() => jsonFileInputRef.current?.click()}
-              className="min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 text-xs font-medium text-slate-200 hover:text-white"
+              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 text-xs font-medium text-slate-200 hover:text-white"
             >
               <Upload className="h-3.5 w-3.5 text-sky-400" /> Import JSON File
             </button>
@@ -213,7 +213,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                     }),
                   )
                 }
-                className="min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 text-xs font-medium text-slate-300 hover:text-white"
+                className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 text-xs font-medium text-slate-300 hover:text-white"
               >
                 <Layers className="h-3.5 w-3.5 text-amber-400" /> Export Anonymized Probe
               </button>
@@ -227,7 +227,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                 );
                 onNotifySaved(cleared, 'Reset FM27 Binary Dictionary to clean baseline.');
               }}
-              className="min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950 px-3 text-xs font-medium text-slate-400 hover:text-rose-300"
+              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950 px-3 text-xs font-medium text-slate-400 hover:text-rose-300"
             >
               <RotateCcw className="h-3.5 w-3.5" /> Reset
             </button>

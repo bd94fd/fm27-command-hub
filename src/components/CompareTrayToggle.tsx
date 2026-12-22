@@ -65,7 +65,7 @@ export const CompareTrayToggle: React.FC<CompareTrayToggleProps> = ({
       aria-pressed={inTray}
       aria-label={iconOnly ? iconOnlyAriaLabel : undefined}
       title={inTray ? 'Remove from compare tray' : 'Add to compare tray (3 players maximum)'}
-      className={`inline-flex min-h-[44px] desktop-shell:min-h-[30px] items-center justify-center gap-1 rounded-lg border px-2 py-1 type-meta font-semibold transition cursor-pointer shrink-0 ${
+      className={`inline-flex min-h-[44px] desktop-shell:min-h-[30px] min-w-[44px] desktop-shell:min-w-0 items-center justify-center gap-1 rounded-lg border px-2 py-1 type-meta font-semibold transition cursor-pointer shrink-0 ${
         inTray
           ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-300 hover:bg-emerald-500/25'
           : 'bg-slate-100/80 dark:bg-slate-800/70 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-emerald-500/45 hover:text-emerald-600 dark:hover:text-emerald-300'

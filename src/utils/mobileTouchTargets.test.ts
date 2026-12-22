@@ -620,3 +620,92 @@ test('R681: Wave 3 preserves ChartRankedListToggle wrap, ResponsiveChartFrame pa
   assert.match(shortlist, /Apply Cap Filter/);
   assert.match(appHeader, /gap-2 xl:gap-4/);
 });
+
+test('R709: secondary drawers, squad tables, and diagnostics enforce 44x44px mobile touch targets with desktop-shell overrides', () => {
+  const squadDataTable = readFileSync(
+    new URL('../components/squad/SquadDataTable.tsx', import.meta.url),
+    'utf8',
+  );
+  const compareTrayToggle = readFileSync(
+    new URL('../components/CompareTrayToggle.tsx', import.meta.url),
+    'utf8',
+  );
+  const leaguePanel = readFileSync(
+    new URL('../components/LeagueReportPanel.tsx', import.meta.url),
+    'utf8',
+  );
+  const calibrationLab = readFileSync(
+    new URL('../components/Fm27BinaryCalibrationLab.tsx', import.meta.url),
+    'utf8',
+  );
+  const governanceTab = readFileSync(
+    new URL('../components/calibration/CalibrationGovernanceTab.tsx', import.meta.url),
+    'utf8',
+  );
+  const playbookManager = readFileSync(
+    new URL('../components/playbook/PersonalPlaybookManager.tsx', import.meta.url),
+    'utf8',
+  );
+  const recruitmentHeader = readFileSync(
+    new URL('../components/recruitment/RecruitmentHeader.tsx', import.meta.url),
+    'utf8',
+  );
+  const clubGovernanceBanner = readFileSync(
+    new URL('../components/ClubGovernanceBanner.tsx', import.meta.url),
+    'utf8',
+  );
+  const statusPillOverflow = readFileSync(
+    new URL('../components/StatusPillOverflow.tsx', import.meta.url),
+    'utf8',
+  );
+  const loanWatchSection = readFileSync(
+    new URL('../components/recruitment/LoanWatchSection.tsx', import.meta.url),
+    'utf8',
+  );
+
+  // SquadDataTable: no bare min-h-8 overriding target-min on mobile; scoped to desktop-shell:min-h-8
+  assert.doesNotMatch(squadDataTable, /target-min inline-flex items-center gap-1 min-h-8/);
+  assert.equal(
+    (squadDataTable.match(/target-min inline-flex items-center gap-1 desktop-shell:min-h-8/g) ?? [])
+      .length,
+    2,
+  );
+
+  // CompareTrayToggle & LeagueReportPanel: 44px mobile min-width with desktop-shell:min-w-0
+  assert.match(
+    compareTrayToggle,
+    /min-h-\[44px\] desktop-shell:min-h-\[30px\] min-w-\[44px\] desktop-shell:min-w-0/,
+  );
+  assert.match(
+    leaguePanel,
+    /min-h-\[44px\] min-w-\[44px\] desktop-shell:min-h-\[36px\] desktop-shell:min-w-0/,
+  );
+
+  // Hardcoded mobile sub-44px controls upgraded with desktop-shell compact overrides
+  assert.doesNotMatch(
+    calibrationLab,
+    /(?<![:\w-])min-h-\[(?:26|28|30|32|34|36|38|40)px\]/,
+    'Fm27BinaryCalibrationLab should not have unprefixed sub-44px mobile min-h classes',
+  );
+  assert.doesNotMatch(
+    governanceTab,
+    /(?<![:\w-])min-h-\[(?:32|36)px\]/,
+    'CalibrationGovernanceTab should not have unprefixed sub-44px mobile min-h classes',
+  );
+  assert.match(
+    knowledgeBaseSource,
+    /onClick=\{handleResetFilters\}[\s\S]*?min-h-\[44px\] desktop-shell:min-h-\[30px\][\s\S]*?Reset filters/,
+  );
+  assert.match(
+    knowledgeBaseSource,
+    /value=\{roleSearch\}[\s\S]*?min-h-\[44px\] desktop-shell:min-h-\[38px\]/,
+  );
+  assert.doesNotMatch(playbookManager, /(?<![:\w-])min-h-\[40px\]/);
+  assert.doesNotMatch(recruitmentHeader, /(?<![:\w-])min-h-\[38px\]/);
+  assert.doesNotMatch(clubGovernanceBanner, /(?<![:\w-])min-h-\[36px\]/);
+  assert.match(
+    statusPillOverflow,
+    /min-h-\[44px\] min-w-\[44px\] desktop-shell:min-h-\[28px\] desktop-shell:min-w-\[28px\]/,
+  );
+  assert.doesNotMatch(loanWatchSection, /(?<![:\w-])min-h-\[40px\]/);
+});
