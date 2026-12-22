@@ -23,6 +23,7 @@ import {
 } from '../../utils/recruitmentHelpers';
 import type { PlayerCardAnalysis } from '../../utils/playerCardAnalysis';
 import type { PlayerRecord } from '../../types/fm27';
+import { captureEvent } from '../../utils/telemetry';
 
 export interface ContractTabProps {
   player: PlayerRecord;
@@ -33,6 +34,12 @@ export interface ContractTabProps {
 export function ContractTab({ player, analysis, onRequestFullSync }: ContractTabProps) {
   const { currencySymbol } = useCurrency();
   const seasonHistory = player.seasonHistory || [];
+  const handleRequestFullSync = onRequestFullSync
+    ? () => {
+        captureEvent('full_sync_cta_clicked', { source: 'player_contract_tab' });
+        onRequestFullSync();
+      }
+    : undefined;
   return (
     <div className="space-y-4">
       {analysis.seasonProduction.mode === 'fast_sync_missing' && (
@@ -42,8 +49,8 @@ export function ContractTab({ player, analysis, onRequestFullSync }: ContractTab
             skipped for speed. Run <strong>Full Sync</strong> in the <strong>Hub</strong> tab to
             populate all player match stats.
           </div>
-          {onRequestFullSync && (
-            <PrimaryButton size="sm" onClick={onRequestFullSync} className="shrink-0">
+          {handleRequestFullSync && (
+            <PrimaryButton size="sm" onClick={handleRequestFullSync} className="shrink-0">
               Run Full Sync
             </PrimaryButton>
           )}
@@ -63,8 +70,8 @@ export function ContractTab({ player, analysis, onRequestFullSync }: ContractTab
             Re-import in the <strong>Hub</strong> tab or check <strong>Data &amp; Save</strong> in
             Hub.
           </div>
-          {onRequestFullSync && (
-            <PrimaryButton size="sm" onClick={onRequestFullSync} className="shrink-0">
+          {handleRequestFullSync && (
+            <PrimaryButton size="sm" onClick={handleRequestFullSync} className="shrink-0">
               Run Full Sync
             </PrimaryButton>
           )}

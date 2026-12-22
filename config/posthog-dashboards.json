@@ -1657,7 +1657,7 @@
         {
           "slug": "fm27-full-sync-cta-by-source",
           "name": "Full Sync recovery: Upgrade CTA clicks by surface",
-          "description": "Breaks down full_sync_cta_clicked by source (finances_panel, mobile_club_home, baseline_strip).",
+          "description": "Breaks down full_sync_cta_clicked by source (finances_panel, mobile_club_home, baseline_strip, match_prep, market_scan, staff_hire_targets, career_job_market, squad_stats_notice, player_contract_tab).",
           "tags": ["fm27-managed", "fm27-tile:fm27-full-sync-cta-by-source"],
           "query": {
             "kind": "InsightVizNode",
@@ -1696,7 +1696,7 @@
         {
           "slug": "fm27-navigation-subtabs-by-workspace",
           "name": "Core navigation: Workspace sub-tabs by workspace",
-          "description": "Breaks down workspace_subtab_viewed by workspace (squad, training, tactics, recruitment).",
+          "description": "Breaks down workspace_subtab_viewed by workspace (squad, training, tactics, recruitment, matches).",
           "tags": ["fm27-managed", "fm27-tile:fm27-navigation-subtabs-by-workspace"],
           "query": {
             "kind": "InsightVizNode",
@@ -1735,7 +1735,7 @@
         {
           "slug": "fm27-navigation-subtabs-by-subtab",
           "name": "Core navigation: Workspace sub-tabs by sub-tab",
-          "description": "Breaks down workspace_subtab_viewed by subtab across Squad, Training, Tactics, and Recruitment.",
+          "description": "Breaks down workspace_subtab_viewed by subtab across Squad, Training, Tactics, Recruitment, and Matches.",
           "tags": ["fm27-managed", "fm27-tile:fm27-navigation-subtabs-by-subtab"],
           "query": {
             "kind": "InsightVizNode",

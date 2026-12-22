@@ -3473,4 +3473,137 @@ describe('telemetry', () => {
     });
     assert.equal(captured.length, 7);
   });
+
+  test('R713: allow-lists Matches sub-tabs, all 9 Full Sync CTA sources, and privacy-safe command_palette_item_selected', async () => {
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r713_test' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    // 1. workspace_subtab_viewed supports matches workspace and matches/trends subtabs
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('workspace_subtab_viewed', {
+        workspace: 'matches',
+        subtab: 'trends',
+        clubName: 'KVV Zelzate',
+      }),
+      { workspace: 'matches', subtab: 'trends' },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('workspace_subtab_viewed', {
+        workspace: 'matches',
+        subtab: 'matches',
+      }),
+      { workspace: 'matches', subtab: 'matches' },
+    );
+
+    // 2. full_sync_cta_clicked supports all 9 sources and rejects unknown
+    const allSources = [
+      'finances_panel',
+      'mobile_club_home',
+      'baseline_strip',
+      'match_prep',
+      'market_scan',
+      'staff_hire_targets',
+      'career_job_market',
+      'squad_stats_notice',
+      'player_contract_tab',
+    ] as const;
+    for (const source of allSources) {
+      assert.deepEqual(
+        sanitizeAnalyticsProperties('full_sync_cta_clicked', {
+          source,
+          playerName: 'Secret Player',
+        }),
+        { source },
+      );
+    }
+    assert.equal(
+      sanitizeAnalyticsProperties('full_sync_cta_clicked', { source: 'invalid_cta' }),
+      undefined,
+    );
+
+    // 3. command_palette_item_selected allowlist & strict sanitization
+    assert.equal(isAllowListedAnalyticsEvent('command_palette_item_selected'), true);
+    assert.ok(ANALYTICS_EVENT_CATALOG.command_palette_item_selected);
+    const categories = [
+      'navigation',
+      'formation_preset',
+      'squad_player',
+      'staff',
+      'scout_target',
+      'recent',
+      'settings',
+    ] as const;
+    for (const [idx, category] of categories.entries()) {
+      assert.deepEqual(
+        sanitizeAnalyticsProperties('command_palette_item_selected', {
+          category,
+          input_method: idx % 2 === 0 ? 'keyboard' : 'pointer',
+          used_search: idx % 2 === 0,
+          result_index: idx,
+          query: 'Jan Peeters',
+          title: 'Jan Peeters',
+          subtitle: 'KVV Zelzate',
+          id: 'player-123',
+        }),
+        {
+          category,
+          input_method: idx % 2 === 0 ? 'keyboard' : 'pointer',
+          used_search: idx % 2 === 0,
+          result_index: idx,
+        },
+      );
+    }
+    assert.equal(
+      sanitizeAnalyticsProperties('command_palette_item_selected', {
+        category: 'Squad Player',
+        input_method: 'touch',
+        used_search: 'yes',
+        result_index: -1,
+      }),
+      undefined,
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('command_palette_item_selected', {
+        category: 'navigation',
+        input_method: 'keyboard',
+        used_search: true,
+        result_index: 1.5,
+      }),
+      {
+        category: 'navigation',
+        input_method: 'keyboard',
+        used_search: true,
+      },
+    );
+
+    // Emit and verify capture + opt-out gate
+    captureEvent('workspace_subtab_viewed', { workspace: 'matches', subtab: 'trends' });
+    captureEvent('full_sync_cta_clicked', { source: 'match_prep' });
+    captureEvent('command_palette_item_selected', {
+      category: 'squad_player',
+      input_method: 'keyboard',
+      used_search: true,
+      result_index: 0,
+    });
+    assert.equal(captured.length, 3);
+
+    setUsageSignalsEnabled(false);
+    captureEvent('command_palette_item_selected', {
+      category: 'navigation',
+      input_method: 'pointer',
+      used_search: false,
+      result_index: 2,
+    });
+    assert.equal(captured.length, 3);
+  });
 });

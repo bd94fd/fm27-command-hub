@@ -57,6 +57,7 @@ import {
 } from '../../utils/listSortHelpers';
 import { CompactListToolbar } from '../CompactListToolbar';
 import { DisclosureButton } from '../DisclosureButton';
+import { captureEvent } from '../../utils/telemetry';
 
 const RATIONALE_FALLBACK_CLAMP_CHARS = 115;
 const SHORTLIST_VIRTUALIZE_THRESHOLD = 30;
@@ -3295,7 +3296,12 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                   </p>
                   <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
                     {(onRequestFullSync || onRequestImport) && (
-                      <PrimaryButton onClick={onRequestFullSync ?? onRequestImport}>
+                      <PrimaryButton
+                        onClick={() => {
+                          captureEvent('full_sync_cta_clicked', { source: 'market_scan' });
+                          (onRequestFullSync ?? onRequestImport)?.();
+                        }}
+                      >
                         <Upload className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                         <span>Import Save with Full Sync</span>
                       </PrimaryButton>

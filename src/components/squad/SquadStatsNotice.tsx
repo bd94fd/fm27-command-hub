@@ -1,5 +1,6 @@
 import React from 'react';
 import { PrimaryButton } from '../ui/PrimaryButton';
+import { captureEvent } from '../../utils/telemetry';
 
 interface SquadStatsNoticeProps {
   showStatsNotice: boolean;
@@ -50,7 +51,14 @@ export const SquadStatsNotice: React.FC<SquadStatsNoticeProps> = ({
             )}
           </div>
           {showRecoveryButton && onRequestFullSync && (
-            <PrimaryButton size="sm" onClick={onRequestFullSync} className="shrink-0">
+            <PrimaryButton
+              size="sm"
+              onClick={() => {
+                captureEvent('full_sync_cta_clicked', { source: 'squad_stats_notice' });
+                onRequestFullSync();
+              }}
+              className="shrink-0"
+            >
               Run Full Sync
             </PrimaryButton>
           )}

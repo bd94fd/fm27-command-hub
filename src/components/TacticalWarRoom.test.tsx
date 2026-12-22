@@ -348,4 +348,63 @@ describe('TacticalWarRoom interactive component tests', () => {
       resetUsageSignalStateForTests();
     }
   });
+
+  test('R713: emits workspace_subtab_viewed once on mount when TacticalWarRoom opens on non-default initialSubTab', async () => {
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../utils/telemetry');
+    const { resetUsageSignalStateForTests } = await import('../utils/usageSignals');
+
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_r713_tactics_deeplink_test' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      const first = render(
+        <TacticalWarRoom
+          players={makeComponentSquad()}
+          saveDate="14/03/2027"
+          nextFixture="vs Lommel SK (H)"
+          clubName="KVV Zelzate"
+          initialSubTab="prep"
+        />,
+      );
+
+      assert.deepEqual(captured, [
+        { event: 'workspace_subtab_viewed', properties: { workspace: 'tactics', subtab: 'prep' } },
+      ]);
+      first.unmount();
+
+      render(
+        <TacticalWarRoom
+          players={makeComponentSquad()}
+          saveDate="14/03/2027"
+          nextFixture="vs Lommel SK (H)"
+          clubName="KVV Zelzate"
+          initialSubTab="setpieces"
+        />,
+      );
+
+      assert.deepEqual(captured, [
+        { event: 'workspace_subtab_viewed', properties: { workspace: 'tactics', subtab: 'prep' } },
+        {
+          event: 'workspace_subtab_viewed',
+          properties: { workspace: 'tactics', subtab: 'setpieces' },
+        },
+      ]);
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });

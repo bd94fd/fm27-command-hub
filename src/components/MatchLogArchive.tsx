@@ -50,6 +50,7 @@ import { WorkspaceHeaderRow, WorkspaceViewShell } from './shell/WorkspaceViewShe
 import { MISSING_VALUE } from '../utils/formatting';
 import { mergeAnalystCitations } from '../utils/analystCitations';
 import { captureEvent, classifyAiFailure } from '../utils/telemetry';
+import { useSubtabTelemetry } from '../hooks/useSubtabTelemetry';
 
 const MatchXgMomentumChart = createRetryableLazy(() =>
   import('./charts/MatchXgMomentumChart').then((m) => ({
@@ -530,6 +531,11 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
     lastHandledViewRequestIdRef.current = externalViewRequest.requestId;
     setMobileSection(externalViewRequest.view);
   }, [externalViewRequest]);
+  useSubtabTelemetry({
+    workspace: 'matches',
+    activeSubtab: mobileSection,
+    emitOnMount: Boolean(externalViewRequest && externalViewRequest.requestId > 0),
+  });
   const handleSelectMobileSection = useCallback(
     (next: MatchesPanel) => {
       setMobileSection(next);

@@ -29,6 +29,11 @@ import {
   rankPaletteItems,
 } from '../utils/paletteSearch';
 import { hasPrivacyOptOutSignal, trackFeatureOpen } from '../utils/usageSignals';
+import {
+  captureEvent,
+  type CommandPaletteCategoryValue,
+  type CommandPaletteInputMethodValue,
+} from '../utils/telemetry';
 import { getNextListboxIndex } from '../utils/listboxKeyboard';
 import { PRIVACY_COPY } from '../utils/privacyCopy';
 import type { RecentView } from '../utils/viewPreferences';
@@ -54,6 +59,19 @@ export interface CommandPaletteItem {
   hiddenWhenEmpty?: boolean;
   onSelect: () => void;
 }
+
+const COMMAND_PALETTE_CATEGORY_MAP: Record<
+  CommandPaletteItem['category'],
+  CommandPaletteCategoryValue
+> = {
+  Navigation: 'navigation',
+  'Formation Preset': 'formation_preset',
+  'Squad Player': 'squad_player',
+  Staff: 'staff',
+  'Scout Target': 'scout_target',
+  Recent: 'recent',
+  Settings: 'settings',
+};
 
 export interface CommandPaletteModalProps {
   isOpen: boolean;
@@ -724,6 +742,24 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
     ? getOptionId(filteredItems[activeIndex].id)
     : undefined;
 
+  const handleSelectItem = (
+    item: CommandPaletteItem,
+    resultIndex: number,
+    inputMethod: CommandPaletteInputMethodValue,
+  ) => {
+    const isDisablingUsageSignals =
+      item.id === 'settings-usage-signals' && usageSignalsEnabled && !hasPrivacyOptOutSignal();
+    if (!isDisablingUsageSignals) {
+      captureEvent('command_palette_item_selected', {
+        category: COMMAND_PALETTE_CATEGORY_MAP[item.category],
+        input_method: inputMethod,
+        used_search: query.trim().length > 0,
+        result_index: resultIndex,
+      });
+    }
+    item.onSelect();
+  };
+
   const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     const nextIndex = getNextListboxIndex(activeIndex, filteredItems.length, e.key, {
       includeHomeEnd: false,
@@ -735,7 +771,7 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
     }
     if (e.key === 'Enter' && !e.nativeEvent?.isComposing && filteredItems[activeIndex]) {
       e.preventDefault();
-      filteredItems[activeIndex].onSelect();
+      handleSelectItem(filteredItems[activeIndex], activeIndex, 'keyboard');
     }
   };
 
@@ -846,7 +882,7 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
                 tabIndex={-1}
                 aria-selected={isSelected}
                 onMouseEnter={() => setActiveIndex(idx)}
-                onClick={item.onSelect}
+                onClick={() => handleSelectItem(item, idx, 'pointer')}
                 className={`w-full min-h-[44px] flex items-start justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition cursor-pointer ${
                   isSelected
                     ? 'bg-emerald-500/20 border border-emerald-500/40 text-white'

@@ -23,7 +23,7 @@ import {
   screen,
   type ComponentTestHarness,
 } from '../test/domTestHarness';
-import { makeComponentSquad } from '../test/componentFixtures';
+import { makeComponentPlayer, makeComponentSquad } from '../test/componentFixtures';
 import { CurrencyProvider } from '../context/CurrencyContext';
 import { CompareTrayProvider } from '../context/CompareTrayContext';
 import { WorkspaceSessionProvider } from '../context/WorkspaceSessionContext';
@@ -668,5 +668,125 @@ describe('R582: Command Palette scout targets & typed sub-tab routing', () => {
 
     fireEvent.change(searchInput, { target: { value: 'verification' } });
     assert.ok(screen.getByText('Data & Save'));
+  });
+
+  test('R713: CommandPaletteModal emits privacy-safe command_palette_item_selected for keyboard and pointer selections and skips when disabling Usage signals', async () => {
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../utils/telemetry');
+    const { resetUsageSignalStateForTests } = await import('../utils/usageSignals');
+
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_r713_command_palette_test' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      const selectedPlayers: string[] = [];
+      let selectedTabCalls = 0;
+      let usageToggleCalls = 0;
+
+      const squadPlayer = makeComponentPlayer({
+        id: 'p-secret-99',
+        name: 'Jan Peeters',
+        position: 'ST',
+      });
+
+      const baseProps = {
+        isOpen: true,
+        onClose: () => {},
+        players: [squadPlayer],
+        staff: [],
+        scoutTargets: [],
+        activeShape: FORMATION_PRESET_KEYS[0],
+        onSelectTab: () => {
+          selectedTabCalls += 1;
+        },
+        onSelectPlayer: (player: { name: string }) => {
+          selectedPlayers.push(player.name);
+        },
+        onSelectStaff: () => {},
+        onChangeShape: () => {},
+        onOpenKnowledgeBase: () => {},
+        usageSignalsEnabled: true,
+        onToggleUsageSignals: () => {
+          usageToggleCalls += 1;
+        },
+      };
+
+      const { unmount } = render(<CommandPaletteModal {...baseProps} />);
+      const searchInput = screen.getByRole('combobox');
+
+      // 1. Pointer selection from default list (empty query -> used_search: false)
+      const options = screen.getAllByRole('option');
+      assert.ok(options.length > 0);
+      fireEvent.click(options[0]);
+      assert.equal(selectedTabCalls, 1);
+
+      // 2. Whitespace-only query keeps used_search: false
+      fireEvent.change(searchInput, { target: { value: '   ' } });
+      fireEvent.keyDown(searchInput, { key: 'Enter' });
+
+      // 3. Search query + keyboard Enter selection on a Squad Player
+      fireEvent.change(searchInput, { target: { value: 'Jan Peeters' } });
+      fireEvent.keyDown(searchInput, { key: 'Enter' });
+      assert.deepEqual(selectedPlayers, ['Jan Peeters']);
+
+      // 4. Selecting settings-usage-signals while enabled disables Usage signals without emitting
+      fireEvent.change(searchInput, { target: { value: 'Usage signals' } });
+      fireEvent.keyDown(searchInput, { key: 'Enter' });
+      assert.equal(usageToggleCalls, 1);
+
+      unmount();
+
+      const selectionEvents = captured.filter((c) => c.event === 'command_palette_item_selected');
+      assert.deepEqual(selectionEvents, [
+        {
+          event: 'command_palette_item_selected',
+          properties: {
+            category: 'navigation',
+            input_method: 'pointer',
+            used_search: false,
+            result_index: 0,
+          },
+        },
+        {
+          event: 'command_palette_item_selected',
+          properties: {
+            category: 'navigation',
+            input_method: 'keyboard',
+            used_search: false,
+            result_index: 0,
+          },
+        },
+        {
+          event: 'command_palette_item_selected',
+          properties: {
+            category: 'squad_player',
+            input_method: 'keyboard',
+            used_search: true,
+            result_index: 0,
+          },
+        },
+      ]);
+
+      // Confirm zero leakage of query strings, player names, or IDs
+      const serialized = JSON.stringify(selectionEvents);
+      assert.equal(serialized.includes('Jan Peeters'), false);
+      assert.equal(serialized.includes('p-secret-99'), false);
+      assert.equal(serialized.includes('Usage signals'), false);
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
   });
 });

@@ -744,4 +744,135 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
       await harness.flushMicrotasks(10);
     });
   });
+
+  test('R713: emits workspace_subtab_viewed for Matches and Trends transitions and deep links while staying silent on default mount', async () => {
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../utils/telemetry');
+    const { resetUsageSignalStateForTests } = await import('../utils/usageSignals');
+
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_r713_matches_subtab_test' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      const hydrated = makeComponentHydratedSave();
+      const baseMatch = hydrated.updatedMatches[0];
+      assert.ok(baseMatch);
+      const twoMatches = [
+        baseMatch,
+        {
+          ...baseMatch,
+          id: 'm-r713-2',
+          eventNumber: (baseMatch.eventNumber ?? 1) + 1,
+          date: '21/09/2026',
+          opponent: 'Lommel SK',
+        },
+      ];
+
+      // 1. Default mount emits nothing; manual switches emit once per real change
+      const first = render(
+        <MatchLogArchive
+          matches={twoMatches}
+          clubName="KVV Zelzate"
+          saveDate={hydrated.saveDateLabel}
+          importCoverage="full_save"
+        />,
+      );
+      assert.equal(captured.length, 0);
+
+      const trendsTab = harness.document.getElementById('matches-views-tab-trends');
+      const matchesTab = harness.document.getElementById('matches-views-tab-matches');
+      assert.ok(trendsTab);
+      assert.ok(matchesTab);
+
+      fireEvent.click(matchesTab);
+      assert.equal(captured.length, 0);
+
+      fireEvent.click(trendsTab);
+      fireEvent.click(trendsTab);
+      fireEvent.click(matchesTab);
+      assert.deepEqual(captured, [
+        {
+          event: 'workspace_subtab_viewed',
+          properties: { workspace: 'matches', subtab: 'trends' },
+        },
+        {
+          event: 'workspace_subtab_viewed',
+          properties: { workspace: 'matches', subtab: 'matches' },
+        },
+      ]);
+      first.unmount();
+
+      // 2. Explicit externalViewRequest deep link emits once on mount and on update
+      const { rerender } = render(
+        <MatchLogArchive
+          matches={twoMatches}
+          clubName="KVV Zelzate"
+          saveDate={hydrated.saveDateLabel}
+          importCoverage="full_save"
+          externalViewRequest={{ view: 'trends', requestId: 1 }}
+        />,
+      );
+      assert.deepEqual(captured, [
+        {
+          event: 'workspace_subtab_viewed',
+          properties: { workspace: 'matches', subtab: 'trends' },
+        },
+        {
+          event: 'workspace_subtab_viewed',
+          properties: { workspace: 'matches', subtab: 'matches' },
+        },
+        {
+          event: 'workspace_subtab_viewed',
+          properties: { workspace: 'matches', subtab: 'trends' },
+        },
+      ]);
+
+      rerender(
+        <MatchLogArchive
+          matches={twoMatches}
+          clubName="KVV Zelzate"
+          saveDate={hydrated.saveDateLabel}
+          importCoverage="full_save"
+          externalViewRequest={{ view: 'matches', requestId: 2 }}
+        />,
+      );
+      assert.deepEqual(captured, [
+        {
+          event: 'workspace_subtab_viewed',
+          properties: { workspace: 'matches', subtab: 'trends' },
+        },
+        {
+          event: 'workspace_subtab_viewed',
+          properties: { workspace: 'matches', subtab: 'matches' },
+        },
+        {
+          event: 'workspace_subtab_viewed',
+          properties: { workspace: 'matches', subtab: 'trends' },
+        },
+        {
+          event: 'workspace_subtab_viewed',
+          properties: { workspace: 'matches', subtab: 'matches' },
+        },
+      ]);
+
+      await act(async () => {
+        await harness.flushMicrotasks(10);
+      });
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });

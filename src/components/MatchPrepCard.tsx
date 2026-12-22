@@ -24,6 +24,7 @@ import { buildFixtureRunInSummary, computeManagedXiOutfieldProfile } from '../ut
 import { computeNextMatchPoissonOdds } from '../utils/leagueProjections';
 import { formatDisplayDate } from '../utils/dateFormat';
 import { MISSING_VALUE } from '../utils/formatting';
+import { captureEvent } from '../utils/telemetry';
 import {
   buildSuspensionLookup,
   evaluatePlayerForSlot,
@@ -554,7 +555,13 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
               </p>
               {(onRequestFullSync || onRequestImport) && (
                 <div className="pt-1.5">
-                  <PrimaryButton size="sm" onClick={onRequestFullSync ?? onRequestImport}>
+                  <PrimaryButton
+                    size="sm"
+                    onClick={() => {
+                      captureEvent('full_sync_cta_clicked', { source: 'match_prep' });
+                      (onRequestFullSync ?? onRequestImport)?.();
+                    }}
+                  >
                     Run Full Sync
                   </PrimaryButton>
                 </div>

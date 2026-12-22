@@ -38,6 +38,7 @@ import { DataTable, type DataTableColumn } from '../DataTable';
 import { FilterResultsStatus } from '../ui/FilterResultsStatus';
 import { PartialSaveNotice } from '../ui/PartialSaveNotice';
 import { SectionHeading } from '../ui/SectionHeading';
+import { captureEvent } from '../../utils/telemetry';
 import { StatusBadge } from '../ui/StatusBadge';
 
 export type HireTargetDeepLink =
@@ -189,7 +190,13 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
     [currencySymbol],
   );
 
-  const fullSyncAction = onRequestFullSync ?? onRequestImport;
+  const rawFullSyncAction = onRequestFullSync ?? onRequestImport;
+  const fullSyncAction = rawFullSyncAction
+    ? () => {
+        captureEvent('full_sync_cta_clicked', { source: 'staff_hire_targets' });
+        rawFullSyncAction();
+      }
+    : undefined;
 
   if (isFastSync && candidates.length === 0) {
     return (

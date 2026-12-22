@@ -61,6 +61,7 @@ import { subscribeCrossTabStore } from '../services/crossTabSync';
 import type { StorageWriteResult } from '../utils/browserStorage';
 import { emitFeedback } from '../utils/feedbackBus';
 import { captureEvent } from '../utils/telemetry';
+import { useSubtabTelemetry } from '../hooks/useSubtabTelemetry';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
 import { useWorkspaceRecruitmentDossier } from '../context/RecruitmentDossierContext';
 import { useRelegatedClubRaids } from '../hooks/useRelegatedClubRaids';
@@ -271,12 +272,14 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
   useEffect(() => {
     writeViewPreference(browserViewStorage(), 'recruitmentView', view);
   }, [view]);
-  const lastTrackedViewRef = useRef<AuditView>(view);
-  useEffect(() => {
-    if (lastTrackedViewRef.current === view) return;
-    lastTrackedViewRef.current = view;
-    captureEvent('workspace_subtab_viewed', { workspace: 'recruitment', subtab: view });
-  }, [view]);
+  useSubtabTelemetry({
+    workspace: 'recruitment',
+    activeSubtab: view,
+    emitOnMount: Boolean(
+      (externalShortlistDrilldown && externalShortlistDrilldown.requestId > 0) ||
+      (externalViewRequest && externalViewRequest.requestId > 0),
+    ),
+  });
   const [shortlistDrilldown, setShortlistDrilldown] = useState<ShortlistDrilldownState>(() =>
     externalShortlistDrilldown && externalShortlistDrilldown.requestId > 0
       ? externalShortlistDrilldown

@@ -32,6 +32,7 @@ import { ScrollableTableRegion } from '../ScrollableTableRegion';
 import { ActionButton, PrimaryButton } from '../ui/PrimaryButton';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
+import { captureEvent } from '../../utils/telemetry';
 
 export interface JobMarketPanelProps {
   jobVacancies: readonly JobVacancyEntry[];
@@ -198,7 +199,13 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
     [currencySymbol],
   );
 
-  const fullSyncAction = onRequestFullSync ?? onRequestImport;
+  const rawFullSyncAction = onRequestFullSync ?? onRequestImport;
+  const fullSyncAction = rawFullSyncAction
+    ? () => {
+        captureEvent('full_sync_cta_clicked', { source: 'career_job_market' });
+        rawFullSyncAction();
+      }
+    : undefined;
 
   if (isFastSync && verifiedJobs.length === 0) {
     return (
