@@ -29,6 +29,18 @@ const STATIC_TARGETS = [
   'vercel.json',
 ];
 
+function collectActionFiles(dir, files) {
+  if (!existsSync(dir)) return;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      collectActionFiles(full, files);
+    } else if (entry.isFile() && (entry.name === 'action.yml' || entry.name === 'action.yaml')) {
+      files.push(full);
+    }
+  }
+}
+
 function collectActiveFiles(repoRoot) {
   const files = [];
   const workflowsDir = join(repoRoot, '.github', 'workflows');
@@ -39,6 +51,7 @@ function collectActiveFiles(repoRoot) {
       }
     }
   }
+  collectActionFiles(join(repoRoot, '.github', 'actions'), files);
   for (const rel of STATIC_TARGETS) {
     const full = join(repoRoot, rel);
     if (existsSync(full)) {

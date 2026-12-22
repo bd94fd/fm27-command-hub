@@ -211,7 +211,7 @@ export function runConfigBaselinesProbe(rootDir = defaultRepoRoot) {
 
     for (const wfName of workflowFiles) {
       const content = safeReadText(path.join(workflowDir, wfName)) ?? '';
-      if (!content.includes('actions/setup-node')) continue;
+      if (!/(?<![./])actions\/setup-node(?:@|\s|$)/.test(content)) continue;
 
       const explicitMajors = [
         ...content.matchAll(/node-version:\s*['"]?v?(\d+)(?:\.\d+)*['"]?/g),

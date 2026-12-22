@@ -1,6 +1,6 @@
 # Linting, formatting and releases
 
-Last updated: 22 December 2026. Roadmap: R719.
+Last updated: 22 December 2026. Roadmap: R720.
 
 ## The local gate
 
@@ -29,7 +29,7 @@ Troubleshooting and local bypass:
 
 ### Full pre-push gate
 
-Run `npm run verify:gate` on the Node version pinned in `.nvmrc` (Node 26, matching `package.json` `engines.node`) before pushing. In CI (`.github/workflows/ci.yml`), `verify` runs `npm run verify:gate` (which includes `build:server`, `licenses:check`, and `smoke:analyst-eval`) alongside `npm run audit:security` and `npm run check:fmsave`, while a parallel 4-way `browser-suite` matrix (`fail-fast: false`, without Python/`fmsave`) builds `dist/` and `dist-server/server.mjs` (`npm run build && npm run build:server`) and runs `npm run e2e:seeded`, `npm run a11y:audit -- --seed=builtin`, `npm run ui:audit -- --seed=builtin`, and `npm run device:matrix` concurrently against the bundled production server (`node dist-server/server.mjs`) on port `12000`, aggregated by the `browser-audits` job (`needs: [browser-suite]`, `if: always()`). In releases (`.github/workflows/release.yml`), `build-and-verify` invokes `npm run audit:security` and `npm run verify:gate -- --browser=browser-e2e` (which already includes `build:server`, `licenses:check`, and `smoke:analyst-eval`, booting `node dist-server/server.mjs`) in parallel with a `browser-audits` job (`a11y:audit`, `ui:audit`, `device:matrix`, also booting `node dist-server/server.mjs`). Workflows install `fmsave==0.22.0` from `requirements-fmsave.txt` with `actions/setup-python@v7` pip caching keyed on `requirements-fmsave.txt`, and `.github/workflows/cache-cleanup.yml` prunes stale `refs/pull/<number>/merge` Actions caches on PR close for same-repository pull requests.
+Run `npm run verify:gate` on the Node version pinned in `.nvmrc` (Node 26, matching `package.json` `engines.node`) before pushing. All five Node.js dependency-installing workflows (`ci.yml`, `release.yml`, `weekly-upstream-check.yml`, `analyst-eval.yml`, and `smoke-e2e.yml`) provision Node 26 and `node_modules` through the shared local composite action `.github/actions/setup-node-deps/action.yml`, which pins `actions/setup-node` (without `cache: 'npm'`) and `actions/cache` keyed on `node-modules-${{ runner.os }}-${{ hashFiles('.nvmrc', 'package-lock.json') }}`, running `npm ci` only on cache misses. In CI (`.github/workflows/ci.yml`), `verify` runs `npm run verify:gate` (which includes `build:server`, `licenses:check`, and `smoke:analyst-eval`) alongside `npm run audit:security` and `npm run check:fmsave`, while a parallel `build-browser-bundle` job + 4-way `browser-suite` matrix (`fail-fast: false`, without Python/`fmsave`) builds `dist/` and `dist-server/server.mjs` (`npm run build && npm run build:server`) and runs `npm run e2e:seeded`, `npm run a11y:audit -- --seed=builtin`, `npm run ui:audit -- --seed=builtin`, and `npm run device:matrix` concurrently against the bundled production server (`node dist-server/server.mjs`) on port `12000`, aggregated by the `browser-audits` job (`needs: [browser-suite]`, `if: always()`). In releases (`.github/workflows/release.yml`), `build-and-verify` invokes `npm run audit:security` and offline `npm run verify:gate` (which already includes `build:server`, `licenses:check`, and `smoke:analyst-eval`) in parallel with `build-browser-bundle` and a 4-way `browser-audits` matrix (`e2e-seeded`, `a11y-audit`, `ui-audit`, `device-matrix`, booting `node dist-server/server.mjs` via `scripts/with-prod-server.mjs`). Workflows install `fmsave==0.22.0` from `requirements-fmsave.txt` with `actions/setup-python@v7` pip caching keyed on `requirements-fmsave.txt`, and `.github/workflows/cache-cleanup.yml` prunes stale `refs/pull/<number>/merge` Actions caches on PR close for same-repository pull requests.
 
 `npm run verify:gate` runs all 17 non-browser checks in order:
 
@@ -243,20 +243,22 @@ git push origin v1.2.3
 
 To rehearse the full build, verification, browser audits, release notes, and archive packaging pipeline without publishing a GitHub Release or provenance attestation, trigger `.github/workflows/release.yml` manually via **Actions -> Release -> Run workflow** (with an optional `dry_run_tag` input such as `v1.0.0-dryrun`; defaults to `v<package.json version>-dryrun`).
 
-`.github/workflows/release.yml` enforces least-privilege permissions (`contents: read` at workflow level) and splits release verification and publishing into three jobs:
+`.github/workflows/release.yml` enforces least-privilege permissions (`contents: read` at workflow level), shares `.github/actions/setup-node-deps` across its Node.js jobs (Node 26 from `.nvmrc` with `node_modules` caching and no `cache: 'npm'`), and splits release verification and publishing into four jobs:
 
 1. **`build-and-verify` (read-only):**
    - checks out the full history (`fetch-depth: 0`) so the previous tag and `origin/main` are visible,
+   - provisions Node from `.nvmrc` (Node 26) and cached `node_modules` via `./.github/actions/setup-node-deps`, and Python 3.14 with pip cache keyed on `requirements-fmsave.txt` (`fmsave==0.22.0`),
    - validates tag pushes against `package.json` (`github.ref_name == "v" + version`) and `git merge-base --is-ancestor HEAD origin/main` (or validates/defaults `dry_run_tag` on `workflow_dispatch`),
-   - provisions Node from `.nvmrc` (Node 26) and Python 3.14 with pip cache keyed on `requirements-fmsave.txt` (`fmsave==0.22.0`),
-   - runs `npm run audit:security` and `npm run verify:gate -- --browser=browser-e2e` (which includes `build:server`, `licenses:check`, and `smoke:analyst-eval`, booting `node dist-server/server.mjs` with `PYTHONPYCACHEPREFIX=/tmp/fm27-pycache`),
+   - runs `npm run audit:security` and offline `npm run verify:gate` (which includes `build:server`, `licenses:check`, and `smoke:analyst-eval` with `PYTHONPYCACHEPREFIX=/tmp/fm27-pycache`),
    - uploads hidden source maps to Sentry on tag pushes (when configured) and strips `.map` files before packaging,
    - builds `RELEASE_NOTES.md` from the commits since the previous `v*` tag,
    - packages `dist/` into a deterministic gzipped tarball `fm27-command-hub-<tag>-dist.tar.gz` (sorted entries, tagged commit timestamp, `0:0` numeric ownership, `gzip -n -9`) and generates `SHA256SUMS.txt`,
    - uploads `RELEASE_NOTES.md`, the tarball, and `SHA256SUMS.txt` as a short-lived workflow artifact.
-2. **`browser-audits` (read-only, parallel with `build-and-verify`):**
-   - builds `dist/` and `dist-server/server.mjs` (`npm run build && npm run build:server`), boots the bundled production server (`node dist-server/server.mjs`) on port `12000` with health check and `EXIT` trap cleanup, and runs `npm run a11y:audit -- --seed=builtin`, `npm run ui:audit -- --seed=builtin`, and `npm run device:matrix`.
-3. **`publish-release` (`needs: [build-and-verify, browser-audits]`, gated on `github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')`, `contents: write`, `id-token: write`, `attestations: write`, no checkout):**
+2. **`build-browser-bundle` (read-only, parallel with `build-and-verify`):**
+   - restores Node 26 and cached `node_modules` via `./.github/actions/setup-node-deps`, builds `dist/` and `dist-server/server.mjs` (`npm run build && npm run build:server`), and uploads the short-lived `release-browser-bundle` artifact.
+3. **`browser-audits` (`needs: [build-browser-bundle]`, read-only 4-way matrix with `fail-fast: false`, parallel with `build-and-verify`):**
+   - restores Node 26 and cached `node_modules` via `./.github/actions/setup-node-deps`, downloads `release-browser-bundle`, and runs `e2e-seeded` (`npm run e2e:seeded`), `a11y-audit` (`npm run a11y:audit -- --seed=builtin`), `ui-audit` (`npm run ui:audit -- --seed=builtin`), and `device-matrix` (`npm run device:matrix`) in parallel against `node dist-server/server.mjs` on port `12000` via `scripts/with-prod-server.mjs`.
+4. **`publish-release` (`needs: [build-and-verify, browser-audits]`, gated on `github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')`, `contents: write`, `id-token: write`, `attestations: write`, no checkout):**
    - downloads the build artifacts,
    - generates GitHub SLSA build provenance attestations for `fm27-command-hub-<tag>-dist.tar.gz` and `SHA256SUMS.txt` via `actions/attest-build-provenance`,
    - creates the GitHub Release attaching both assets, or updates the release notes and replaces assets with `gh release upload --clobber` if the tag is re-run.
