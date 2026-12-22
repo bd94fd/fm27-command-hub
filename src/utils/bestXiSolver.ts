@@ -16,11 +16,11 @@ import {
   OUT_OF_POSSESSION_ROLES,
   scorePlayerForFm27Role,
 } from './fm27RoleMatcher';
-import { isGoalkeeperPosition } from './goalkeeperHelpers';
 import { FORMATION_PRESET_KEYS, type FormationPresetKey } from './formationPresetKeys';
-import { parseFmPositionSet } from './fmPositionParser';
+import { normalizeCanonicalPositionCode, parseFmPositionSet } from './fmPositionParser';
 import { isActiveClubPlayer } from './loanSemantics';
 import { classifyCompetitionKind, isSuspensionActiveForCompetition } from './suspensionHelpers';
+import { resolveIsGoalkeeperFromIndexedRatings } from './tacticalPositionParity';
 
 export {
   FORMATION_PRESET_KEYS,
@@ -1253,19 +1253,7 @@ interface SolveContext {
 
 function buildIndexedPlayerMeta(player: PlayerRecord): IndexedPlayerMeta {
   const upperRatings = indexPositionRatingsUpper(player.positionRatings);
-  let isGk: boolean;
-
-  if (upperRatings !== null) {
-    let gkRating: number | null = null;
-    for (const [upperKey, v] of upperRatings) {
-      if (upperKey.trim() === 'GK') {
-        gkRating = gkRating === null ? v : Math.max(gkRating, v);
-      }
-    }
-    isGk = gkRating !== null && gkRating >= 15;
-  } else {
-    isGk = isGoalkeeperPosition(player.position);
-  }
+  const isGk = resolveIsGoalkeeperFromIndexedRatings(player.position, upperRatings);
 
   return {
     upperRatings,
@@ -1282,8 +1270,14 @@ function evaluatePlayerForSlotCore(
   flank: 'L' | 'C' | 'R' | undefined,
   indexedRatings: ReadonlyMap<string, number> | null,
   surplus: boolean,
+  isGoalkeeper: boolean,
 ): SlotScore {
-  const slotContext = { positionGroup, flank, indexedPositionRatings: indexedRatings };
+  const slotContext = {
+    positionGroup,
+    flank,
+    indexedPositionRatings: indexedRatings,
+    isGoalkeeper,
+  };
   const ipFitPct = scorePlayerForFm27Role(player, ipRole, slotContext) ?? 0;
   const oopFitPct = scorePlayerForFm27Role(player, oopRole, slotContext) ?? 0;
   const fam = getFlankAwareFamiliarity(player, positionGroup, flank, indexedRatings);
@@ -1319,6 +1313,7 @@ export function evaluatePlayerForSlot(
   const ipRole = findIpRole(ipRoleName, positionGroup);
   const oopRole = findOopRole(oopRoleName, positionGroup);
   const upperRatings = indexPositionRatingsUpper(player.positionRatings);
+  const isGk = resolveIsGoalkeeperFromIndexedRatings(player.position, upperRatings);
   return evaluatePlayerForSlotCore(
     player,
     positionGroup,
@@ -1327,6 +1322,7 @@ export function evaluatePlayerForSlot(
     flank,
     upperRatings,
     isSurplusPlayer(player),
+    isGk,
   );
 }
 
@@ -1377,6 +1373,7 @@ function solveSingleLineup(
       slot.flank,
       meta.upperRatings,
       meta.isSurplus,
+      meta.isGk,
     );
     slot.scoreCache.set(p, score);
     if (!slot.naturalCache.has(p)) {
@@ -1936,16 +1933,8 @@ export function applyCustomSlotOverrides(
     }
   }
 
-  const displacedBySlotId = new Map<string, SolvedSlot>();
-  if (displacedSlots.length > 0) {
-    const remainingEligible = playerList.filter(
-      (p) => !lockedPlayerIds.has(p.id) && !keptPlayerIds.has(p.id) && isPlayerEligible(p),
-    );
-    const playerMeta = new Map<PlayerRecord, IndexedPlayerMeta>();
-    for (const p of remainingEligible) {
-      playerMeta.set(p, buildIndexedPlayerMeta(p));
-    }
-    const displacedTemplates: ResolvedSlotTemplate[] = displacedSlots.map((slot) => ({
+  const buildTemplatesFromSlots = (slots: readonly SolvedSlot[]): ResolvedSlotTemplate[] =>
+    slots.map((slot) => ({
       slotId: slot.slotId,
       label: slot.label,
       positionGroup: slot.positionGroup,
@@ -1962,6 +1951,17 @@ export function applyCustomSlotOverrides(
       naturalCache: new Map<PlayerRecord, boolean>(),
       competentCache: new Map<PlayerRecord, boolean>(),
     }));
+
+  const displacedBySlotId = new Map<string, SolvedSlot>();
+  if (displacedSlots.length > 0) {
+    const remainingEligible = playerList.filter(
+      (p) => !lockedPlayerIds.has(p.id) && !keptPlayerIds.has(p.id) && isPlayerEligible(p),
+    );
+    const playerMeta = new Map<PlayerRecord, IndexedPlayerMeta>();
+    for (const p of remainingEligible) {
+      playerMeta.set(p, buildIndexedPlayerMeta(p));
+    }
+    const displacedTemplates = buildTemplatesFromSlots(displacedSlots);
     const refilled = solveSingleLineup(remainingEligible, displacedTemplates, suspensionLookup, {
       playerMeta,
     });
@@ -1984,6 +1984,7 @@ export function applyCustomSlotOverrides(
         slot.flank,
         meta.upperRatings,
         meta.isSurplus,
+        meta.isGk,
       );
       const warnings = buildSlotWarnings(locked.player, slot.label, score.isNaturalPosition, {
         suspensionLookup,
@@ -2012,9 +2013,28 @@ export function applyCustomSlotOverrides(
       ? Math.round(filledSlots.reduce((sum, s) => sum + s.combinedFitPct, 0) / filledSlots.length)
       : 0;
 
+  let rotatedBTeam = bestXi.rotatedBTeam;
+  if (bestXi.rotatedBTeam.length > 0) {
+    const startingXiIds = new Set(
+      startingXI.map((s) => s.player?.id).filter((id): id is string => Boolean(id)),
+    );
+    const remainingForBTeam = playerList.filter(
+      (p) => !startingXiIds.has(p.id) && isPlayerEligible(p),
+    );
+    const bTeamPlayerMeta = new Map<PlayerRecord, IndexedPlayerMeta>();
+    for (const p of remainingForBTeam) {
+      bTeamPlayerMeta.set(p, buildIndexedPlayerMeta(p));
+    }
+    const bTeamTemplates = buildTemplatesFromSlots(startingXI);
+    rotatedBTeam = solveSingleLineup(remainingForBTeam, bTeamTemplates, suspensionLookup, {
+      playerMeta: bTeamPlayerMeta,
+    });
+  }
+
   return {
     ...bestXi,
     startingXI,
+    rotatedBTeam,
     averageFitPct,
   };
 }
@@ -2123,7 +2143,10 @@ export function buildLineupFromSavedTactic(
     if (!matchedPlayer || usedPlayerIds.has(matchedPlayer.id)) continue;
 
     const posKey = (sl.position || '').trim().toUpperCase();
-    const candidateSlotIds = SAVE_POS_TO_SLOT_IDS[posKey] || [posKey];
+    const directCandidateIds = SAVE_POS_TO_SLOT_IDS[posKey];
+    const canonicalPos = directCandidateIds ? null : normalizeCanonicalPositionCode(posKey);
+    const candidateSlotIds = directCandidateIds ??
+      (canonicalPos ? SAVE_POS_TO_SLOT_IDS[canonicalPos] : undefined) ?? [posKey];
     const targetSlot = candidateSlotIds.find(
       (sid) => baseTemplates.some((t) => t.slotId === sid) && !assignedBySlotId.has(sid),
     );
@@ -2141,19 +2164,45 @@ export function buildLineupFromSavedTactic(
     return null;
   }
 
-  // Fill any remaining unmatched slots via the Best XI solver only when needed
+  // Fill only vacant unmatched slots via solveSingleLineup when needed
   let fallbackBySlot: Map<string, SolvedSlot>;
   if (assignedBySlotId.size < baseTemplates.length) {
-    const fallbackSolved = solveBestXi(players, {
-      shape,
-      customSlots: options.customSlots,
+    const preparedFallback = prepareSquadSolveContext(players, {
       excludeInjured: false,
       excludeSuspended: false,
       activeSuspensions: options.activeSuspensions,
       nextCompetitionName: options.nextCompetitionName,
       excludePlayerIds: Array.from(usedPlayerIds),
     });
-    fallbackBySlot = new Map(fallbackSolved.startingXI.map((s) => [s.slotId, s]));
+    const vacantTemplates: ResolvedSlotTemplate[] = baseTemplates
+      .filter((tpl) => !assignedBySlotId.has(tpl.slotId))
+      .map((tpl) => {
+        const custom = customMap.get(tpl.slotId);
+        const ipRole = custom?.ipRole || tpl.defaultIpRole;
+        const oopRole = custom?.oopRole || tpl.defaultOopRole;
+        const scoreKey = `${tpl.positionGroup}|${ipRole}|${oopRole}|${tpl.flank}`;
+        const posFlankKey = `${tpl.positionGroup}|${tpl.flank}`;
+        return {
+          ...tpl,
+          ipRole,
+          oopRole,
+          ipRoleItem: findIpRole(ipRole, tpl.positionGroup),
+          oopRoleItem: findOopRole(oopRole, tpl.positionGroup),
+          scoreCache: getOrCreateCacheMap(preparedFallback.slotCaches.scoreCaches, scoreKey),
+          naturalCache: getOrCreateCacheMap(preparedFallback.slotCaches.naturalCaches, posFlankKey),
+          competentCache: getOrCreateCacheMap(
+            preparedFallback.slotCaches.competentCaches,
+            posFlankKey,
+          ),
+        };
+      });
+    const fallbackSolved = solveSingleLineup(
+      preparedFallback.eligible,
+      vacantTemplates,
+      preparedFallback.suspensionLookup,
+      preparedFallback.solveContext,
+    );
+    fallbackBySlot = new Map(fallbackSolved.map((s) => [s.slotId, s]));
   } else {
     fallbackBySlot = new Map();
   }

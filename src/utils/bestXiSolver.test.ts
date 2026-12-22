@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  applyCustomSlotOverrides,
   solveBestXi,
   solveBestXiBatch,
   evaluatePlayerForSlot,
@@ -1495,4 +1496,191 @@ test('solveBestXiBatch and includeBTeam: false match single-shape solveBestXi wi
     assert.deepEqual(batchWithB[i]!.rotatedBTeam, expected.rotatedBTeam);
     assert.equal(batchWithB[i]!.averageFitPct, expected.averageFitPct);
   }
+});
+
+test('R685: buildLineupFromSavedTactic fills vacant AML slot via vacant-only fallback and preserves custom role overrides', () => {
+  const squad = buildFullSquad();
+  const hybridForward = makePlayer('hybrid-fwd', 'Hybrid Forward', 'ST (C), AM (L)', {
+    ability: 4.4,
+    positionRatings: { ST: 20, STC: 20, AML: 18 },
+    attributes: {
+      finishing: 17,
+      composure: 16,
+      offTheBall: 17,
+      dribbling: 16,
+      pace: 17,
+      acceleration: 17,
+      crossing: 15,
+      technique: 16,
+      passing: 14,
+      decisions: 15,
+      workRate: 15,
+    },
+  });
+  // Only 10 starters + Hybrid Forward (no other eligible winger) so full-formation fallback
+  // would place Hybrid Forward at ST and leave AML vacant.
+  const tenStarterNames = new Set([
+    'GK One',
+    'RB One',
+    'CB One',
+    'CB Two',
+    'LB One',
+    'DM One',
+    'CM One',
+    'CM Two',
+    'RW One',
+    'ST One',
+  ]);
+  const tenStarters = squad.filter((p) => tenStarterNames.has(p.name));
+  const minimalSquad = [...tenStarters, hybridForward];
+
+  const savedTactic = {
+    index: 0,
+    name: '10 Matched + Vacant AML',
+    styleName: 'Balanced',
+    mentality: 'Positive',
+    inPossessionFormation: '4-3-3 DM Wide',
+    outOfPossessionFormation: '4-3-3 DM Wide',
+    slots: [
+      { slotIndex: 0, position: 'GK', playerName: 'GK One' },
+      { slotIndex: 1, position: 'DR', playerName: 'RB One' },
+      { slotIndex: 2, position: 'DCR', playerName: 'CB One' },
+      { slotIndex: 3, position: 'DCL', playerName: 'CB Two' },
+      { slotIndex: 4, position: 'DL', playerName: 'LB One' },
+      { slotIndex: 5, position: 'DM', playerName: 'DM One' },
+      { slotIndex: 6, position: 'MCR', playerName: 'CM One' },
+      { slotIndex: 7, position: 'MCL', playerName: 'CM Two' },
+      { slotIndex: 8, position: 'AMR', playerName: 'RW One' },
+      { slotIndex: 9, position: 'AML', playerName: 'Missing Winger' },
+      { slotIndex: 10, position: 'ST', playerName: 'ST One' },
+    ],
+  };
+
+  const result = buildLineupFromSavedTactic(savedTactic, minimalSquad, '4-3-3 DM Wide', {
+    customSlots: [{ slotId: 'AML', ipRole: 'Inside Forward', oopRole: 'Tracking Winger' }],
+  });
+  assert.ok(result);
+  assert.equal(result.matchedCount, 10);
+  const amlSlot = result.slots.find((s) => s.slotId === 'AML');
+  assert.ok(amlSlot);
+  assert.equal(amlSlot.player?.id, 'hybrid-fwd');
+  assert.equal(amlSlot.ipRole, 'Inside Forward');
+  assert.equal(amlSlot.oopRole, 'Tracking Winger');
+  assert.equal(result.slots.find((s) => s.slotId === 'ST')?.player?.name, 'ST One');
+});
+
+test('R685: buildLineupFromSavedTactic resolves standard canonical aliases and preserves side-specific preferences', () => {
+  const squad = [
+    makePlayer('p-gk', 'Keeper', 'GK'),
+    makePlayer('p-rwb', 'Right Wingback', 'D/WB (R)'),
+    makePlayer('p-cb1', 'Centre Back One', 'D (C)'),
+    makePlayer('p-cb2', 'Centre Back Two', 'D (C)'),
+    makePlayer('p-lwb', 'Left Wingback', 'D/WB (L)'),
+    makePlayer('p-cdm1', 'Anchor One', 'DM'),
+    makePlayer('p-cdm2', 'Anchor Two', 'DM'),
+    makePlayer('p-rw', 'Right Winger', 'AM (R)'),
+    makePlayer('p-cam', 'Number Ten', 'AM (C)'),
+    makePlayer('p-lw', 'Left Winger', 'AM (L)'),
+    makePlayer('p-cf', 'Center Forward', 'ST (C)'),
+  ];
+
+  const aliasTactic = {
+    index: 0,
+    name: '4-2-3-1 Aliases',
+    styleName: 'Balanced',
+    mentality: 'Positive',
+    inPossessionFormation: '4-2-3-1 DM AM Wide',
+    outOfPossessionFormation: '4-2-3-1 DM AM Wide',
+    slots: [
+      { slotIndex: 0, position: 'GK', playerName: 'Keeper' },
+      { slotIndex: 1, position: 'RWB', playerName: 'Right Wingback' },
+      { slotIndex: 2, position: 'CB', playerName: 'Centre Back One' },
+      { slotIndex: 3, position: 'CB', playerName: 'Centre Back Two' },
+      { slotIndex: 4, position: 'LWB', playerName: 'Left Wingback' },
+      { slotIndex: 5, position: 'CDM', playerName: 'Anchor One' },
+      { slotIndex: 6, position: 'CDM', playerName: 'Anchor Two' },
+      { slotIndex: 7, position: 'RW', playerName: 'Right Winger' },
+      { slotIndex: 8, position: 'CAM', playerName: 'Number Ten' },
+      { slotIndex: 9, position: 'LW', playerName: 'Left Winger' },
+      { slotIndex: 10, position: 'CF', playerName: 'Center Forward' },
+    ],
+  };
+
+  const aliasResult = buildLineupFromSavedTactic(aliasTactic, squad, '4-2-3-1 DM AM Wide');
+  assert.ok(aliasResult);
+  assert.equal(aliasResult.matchedCount, 11);
+  assert.equal(aliasResult.slots.filter((s) => s.player !== null).length, 11);
+
+  // Side-specific codes (RCB, LCB, RCM, LCM) must still map to their preferred side slots first
+  const sidedSquad = buildFullSquad();
+  const sidedResult = buildLineupFromSavedTactic(
+    {
+      index: 1,
+      name: 'Sided 4-3-3',
+      styleName: 'Balanced',
+      mentality: 'Positive',
+      inPossessionFormation: '4-3-3 DM Wide',
+      outOfPossessionFormation: '4-3-3 DM Wide',
+      slots: [
+        { slotIndex: 0, position: 'GK', playerName: 'GK One' },
+        { slotIndex: 1, position: 'DR', playerName: 'RB One' },
+        { slotIndex: 2, position: 'LCB', playerName: 'CB Two' },
+        { slotIndex: 3, position: 'RCB', playerName: 'CB One' },
+        { slotIndex: 4, position: 'DL', playerName: 'LB One' },
+        { slotIndex: 5, position: 'DM', playerName: 'DM One' },
+        { slotIndex: 6, position: 'LCM', playerName: 'CM Two' },
+        { slotIndex: 7, position: 'RCM', playerName: 'CM One' },
+        { slotIndex: 8, position: 'AMR', playerName: 'RW One' },
+        { slotIndex: 9, position: 'AML', playerName: 'LW One' },
+        { slotIndex: 10, position: 'ST', playerName: 'ST One' },
+      ],
+    },
+    sidedSquad,
+    '4-3-3 DM Wide',
+  );
+  assert.ok(sidedResult);
+  assert.equal(sidedResult.matchedCount, 11);
+  assert.equal(sidedResult.slots.find((s) => s.slotId === 'DCL')?.player?.name, 'CB Two');
+  assert.equal(sidedResult.slots.find((s) => s.slotId === 'DCR')?.player?.name, 'CB One');
+  assert.equal(sidedResult.slots.find((s) => s.slotId === 'MCL')?.player?.name, 'CM Two');
+  assert.equal(sidedResult.slots.find((s) => s.slotId === 'MCR')?.player?.name, 'CM One');
+});
+
+test('R685: applyCustomSlotOverrides refreshes rotatedBTeam without duplicates and preserves empty rotatedBTeam', () => {
+  const squad = buildFullSquad();
+  const baseWithB = solveBestXi(squad, { shape: '4-3-3 DM Wide', includeBTeam: true });
+  const originalStarterSt = baseWithB.startingXI.find((s) => s.slotId === 'ST')?.player;
+  const backupSt = baseWithB.rotatedBTeam.find((s) => s.slotId === 'ST')?.player;
+  assert.ok(originalStarterSt);
+  assert.ok(backupSt);
+  assert.notEqual(originalStarterSt.id, backupSt.id);
+
+  const promoted = applyCustomSlotOverrides(baseWithB, squad, {
+    customSlots: [{ slotId: 'ST', playerId: backupSt.id }],
+  });
+
+  const xiIds = new Set(
+    promoted.startingXI.map((s) => s.player?.id).filter((id): id is string => Boolean(id)),
+  );
+  const bIds = new Set(
+    promoted.rotatedBTeam.map((s) => s.player?.id).filter((id): id is string => Boolean(id)),
+  );
+  assert.ok(xiIds.has(backupSt.id), 'Promoted backup striker must be in startingXI');
+  assert.ok(!bIds.has(backupSt.id), 'Promoted backup striker must be removed from rotatedBTeam');
+  for (const id of xiIds) {
+    assert.ok(!bIds.has(id), `Player ${id} must not be duplicated in startingXI and rotatedBTeam`);
+  }
+  assert.ok(
+    bIds.has(originalStarterSt.id),
+    'Displaced starter must become eligible and appear in rotatedBTeam',
+  );
+
+  // When rotatedBTeam is empty (includeBTeam: false), keep it empty
+  const baseNoB = solveBestXi(squad, { shape: '4-3-3 DM Wide', includeBTeam: false });
+  assert.deepEqual(baseNoB.rotatedBTeam, []);
+  const overriddenNoB = applyCustomSlotOverrides(baseNoB, squad, {
+    customSlots: [{ slotId: 'ST', playerId: backupSt.id }],
+  });
+  assert.deepEqual(overriddenNoB.rotatedBTeam, []);
+  assert.equal(overriddenNoB.startingXI.find((s) => s.slotId === 'ST')?.player?.id, backupSt.id);
 });

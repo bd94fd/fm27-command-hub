@@ -11,7 +11,6 @@
 
 import fm27RolesJson from '../data/fm27Roles.json';
 import { PlayerRecord } from '../types/fm27';
-import { normalizePositionRatingsMap, parseFmPositions } from './fmPositionParser';
 import {
   getCanonicalAttributeLabel,
   resolveCanonicalAttributeKey,
@@ -23,6 +22,7 @@ import {
   type RoleAttributeSpec,
 } from './roleAttributeFit';
 import { resolveRolePositionCodes } from './fm27RoleMatcher';
+import { resolvePlayerPositionRatingsWithLegacyStrikerFallback } from './tacticalPositionParity';
 
 export type PossessionPhase = 'in' | 'out';
 
@@ -123,30 +123,7 @@ export function computeTouchlineAttributeFit(
 }
 
 function inferPositionRatings(player: PlayerRecord): Record<string, number> {
-  const normalized = normalizePositionRatingsMap(player.positionRatings);
-  if (normalized) {
-    return Object.fromEntries(normalized);
-  }
-  const map: Record<string, number> = {};
-  for (const code of parseFmPositions(player.position)) {
-    if (code === 'ST') {
-      map['STC'] = 20;
-      map['ST'] = 20;
-    } else {
-      map[code] = 20;
-    }
-  }
-  for (const sec of player.secondaryPositions ?? []) {
-    for (const code of parseFmPositions(sec)) {
-      if (code === 'ST') {
-        if (!('STC' in map)) map['STC'] = 15;
-        if (!('ST' in map)) map['ST'] = 15;
-      } else if (!(code in map)) {
-        map[code] = 15;
-      }
-    }
-  }
-  return map;
+  return resolvePlayerPositionRatingsWithLegacyStrikerFallback(player);
 }
 
 function hasEligiblePosition(

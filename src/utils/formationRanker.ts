@@ -27,9 +27,8 @@ import {
   scorePlayerPureVisibleAttributeFit,
   type VisibleAttributeHighlight,
 } from './fm27RoleMatcher';
-import { parseFmPositionSet } from './fmPositionParser';
-import { isGoalkeeperPosition } from './goalkeeperHelpers';
 import { roundToOneDecimal } from './roleAttributeFit';
+import { resolveIsGoalkeeperPlayer } from './tacticalPositionParity';
 
 export const RANKED_FORMATION_SHAPES: readonly FormationPresetKey[] = FORMATION_PRESET_KEYS;
 
@@ -189,12 +188,8 @@ export function auditStartersForRetraining(
     const player = slot.player;
     if (!player) continue;
 
-    // Strict goalkeeper isolation (slot & player position)
-    if (isGoalkeeperRoleGroup(slot.positionGroup) || isGoalkeeperPosition(player.position)) {
-      continue;
-    }
-    const primaryPositionCodes = parseFmPositionSet(player.position);
-    if (primaryPositionCodes.has('GK')) {
+    // Strict goalkeeper isolation (slot & player ratings/position via shared parity helper)
+    if (isGoalkeeperRoleGroup(slot.positionGroup) || resolveIsGoalkeeperPlayer(player)) {
       continue;
     }
 
@@ -202,7 +197,7 @@ export function auditStartersForRetraining(
     if (!currentRoleItem) continue;
 
     const currentPureFit = scorePlayerPureVisibleAttributeFit(player, currentRoleItem, {
-      primaryPositionCodes,
+      isGoalkeeper: false,
     });
     if (!currentPureFit) continue;
 
@@ -245,7 +240,7 @@ export function auditStartersForRetraining(
       }
 
       const pureFit = scorePlayerPureVisibleAttributeFit(player, candidateRole, {
-        primaryPositionCodes,
+        isGoalkeeper: false,
       });
       if (!pureFit) continue;
 

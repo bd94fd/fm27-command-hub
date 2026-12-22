@@ -45,7 +45,9 @@ export function isGoalkeeperPlayer(
   const ratings = player.positionRatings;
   if (hasPopulatedPositionRatings(ratings) && ratings) {
     let gkRating: number | null = null;
-    for (const [key, value] of Object.entries(ratings)) {
+    for (const key in ratings) {
+      if (!Object.prototype.hasOwnProperty.call(ratings, key)) continue;
+      const value = ratings[key];
       if (typeof value !== 'number' || !Number.isFinite(value)) continue;
       if (key.trim().toLowerCase() === 'gk') {
         gkRating = gkRating === null ? value : Math.max(gkRating, value);
