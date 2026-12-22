@@ -194,7 +194,7 @@ export const StatusPillOverflow: React.FC<StatusPillOverflowProps> = ({
                     type="button"
                     onClick={() => closePopover({ restoreFocus: true })}
                     aria-label={`Close ${popoverAriaLabel}`}
-                    className="min-h-[36px] min-w-[36px] desktop-shell:min-h-[28px] desktop-shell:min-w-[28px] inline-flex items-center justify-center rounded-md text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                    className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[28px] desktop-shell:min-w-[28px] inline-flex items-center justify-center rounded-md text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
                   >
                     ✕
                   </button>

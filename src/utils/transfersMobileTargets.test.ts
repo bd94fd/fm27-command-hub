@@ -5,7 +5,7 @@
  * R473: Regression assertions for Transfers mobile layout wrapping and 44x44px
  * touch targets across ShortlistFilterDrawer, PlayerFilterControls,
  * ContractExpiryCentre, PositionalDepthView, LoanStrategyView, and ShortlistView,
- * while keeping @utility target-min in src/index.css unchanged at 2.25rem.
+ * plus R709's 2.75rem (44px) mobile floor on @utility target-min in src/index.css.
  */
 
 import test from 'node:test';
@@ -133,9 +133,9 @@ test('R473: ShortlistView toolbar controls enforce 44px mobile height with min-w
   );
 });
 
-test('R473: src/index.css leaves @utility target-min unchanged at 2.25rem so non-Transfers views do not shift', () => {
+test('R709: src/index.css enforces 2.75rem (44px) mobile/coarse-pointer floor on @utility target-min', () => {
   assert.match(
     indexCssSource,
-    /@utility\s+target-min\s*\{[\s\S]*?@media\s*\(max-width:\s*1023px\),\s*\(pointer:\s*coarse\)\s*\{\s*min-width:\s*2\.25rem;\s*min-height:\s*2\.25rem;\s*\}/,
+    /@utility\s+target-min\s*\{[\s\S]*?@media\s*\(max-width:\s*1023px\),\s*\(pointer:\s*coarse\)\s*\{\s*min-width:\s*2\.75rem;\s*min-height:\s*2\.75rem;\s*\}/,
   );
 });

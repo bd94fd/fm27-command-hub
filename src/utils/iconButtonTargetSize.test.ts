@@ -40,13 +40,13 @@ const a11yAuditSource = readFileSync(
   'utf8',
 );
 
-test('src/index.css defines @utility target-min with 24px desktop and 36px touch/mobile minimums', () => {
+test('src/index.css defines @utility target-min with 24px desktop and 44px touch/mobile minimums', () => {
   assert.match(indexCss, /@utility\s+target-min\s*\{/);
   assert.match(indexCss, /min-width:\s*1\.5rem;/);
   assert.match(indexCss, /min-height:\s*1\.5rem;/);
   assert.match(indexCss, /@media\s*\(max-width:\s*1023px\),\s*\(pointer:\s*coarse\)/);
-  assert.match(indexCss, /min-width:\s*2\.25rem;/);
-  assert.match(indexCss, /min-height:\s*2\.25rem;/);
+  assert.match(indexCss, /min-width:\s*2\.75rem;/);
+  assert.match(indexCss, /min-height:\s*2\.75rem;/);
   // Global focus-visible outline must remain intact.
   assert.match(indexCss, /:focus-visible\s*\{/);
 });

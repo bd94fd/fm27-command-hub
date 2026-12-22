@@ -361,7 +361,7 @@ export const PersonalPlaybookManager: React.FC = () => {
             <button
               type="button"
               onClick={() => handleStartFromTemplate(activePlaybook)}
-              className="min-h-[40px] desktop-shell:min-h-[34px] inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-3 text-xs font-semibold text-emerald-200 transition cursor-pointer"
+              className="min-h-[44px] desktop-shell:min-h-[34px] inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-3 text-xs font-semibold text-emerald-200 transition cursor-pointer"
             >
               <Copy aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
               Use as Template
@@ -369,7 +369,7 @@ export const PersonalPlaybookManager: React.FC = () => {
             <button
               type="button"
               onClick={handleStartBlank}
-              className="min-h-[40px] desktop-shell:min-h-[34px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 text-xs font-semibold text-slate-100 transition cursor-pointer"
+              className="min-h-[44px] desktop-shell:min-h-[34px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 text-xs font-semibold text-slate-100 transition cursor-pointer"
             >
               <Plus aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
               New Custom
@@ -391,7 +391,7 @@ export const PersonalPlaybookManager: React.FC = () => {
                   type="button"
                   aria-pressed={isActive}
                   onClick={() => handleActivate(pb.id)}
-                  className={`min-h-[40px] desktop-shell:min-h-[34px] inline-flex items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition cursor-pointer ${
+                  className={`min-h-[44px] desktop-shell:min-h-[34px] inline-flex items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition cursor-pointer ${
                     isActive
                       ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
                       : 'border-slate-700 surface-recessed text-slate-300 hover:bg-slate-800 hover:text-white'
