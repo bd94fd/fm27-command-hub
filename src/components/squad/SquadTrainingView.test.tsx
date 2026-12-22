@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import {
+  act,
   createComponentTestHarness,
   fireEvent,
   render,
@@ -245,6 +246,8 @@ describe('SquadTrainingView error reporting (R565)', () => {
     const { initTelemetry, resetTelemetryStateForTests } = await import('../../utils/telemetry');
     const { resetUsageSignalStateForTests } = await import('../../utils/usageSignals');
     const { SquadAnalyticsTable } = await import('../SquadAnalyticsTable');
+    await import('./SquadAnalyticsView');
+    await import('./SquadProgressionView');
     const { CompareTrayProvider } = await import('../../context/CompareTrayContext');
     const { CurrencyProvider } = await import('../../context/CurrencyContext');
     const { WorkspaceSessionProvider } = await import('../../context/WorkspaceSessionContext');
@@ -303,9 +306,15 @@ describe('SquadTrainingView error reporting (R565)', () => {
       assert.equal(captured.length, 2);
 
       // Real transitions to Analytics and Progress
-      fireEvent.click(screen.getByRole('tab', { name: 'Analytics' }));
-      fireEvent.click(screen.getByRole('tab', { name: 'Analytics' }));
-      fireEvent.click(screen.getByRole('tab', { name: 'Progress' }));
+      await act(async () => {
+        fireEvent.click(screen.getByRole('tab', { name: 'Analytics' }));
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('tab', { name: 'Analytics' }));
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('tab', { name: 'Progress' }));
+      });
 
       assert.deepEqual(captured, [
         {
@@ -335,6 +344,8 @@ describe('SquadTrainingView error reporting (R565)', () => {
     const { initTelemetry, resetTelemetryStateForTests } = await import('../../utils/telemetry');
     const { resetUsageSignalStateForTests } = await import('../../utils/usageSignals');
     const { SquadAnalyticsTable } = await import('../SquadAnalyticsTable');
+    await import('./SquadAnalyticsView');
+    await import('./SquadCompareView');
     const { CompareTrayProvider } = await import('../../context/CompareTrayContext');
     const { CurrencyProvider } = await import('../../context/CurrencyContext');
     const { WorkspaceSessionProvider } = await import('../../context/WorkspaceSessionContext');
@@ -357,20 +368,27 @@ describe('SquadTrainingView error reporting (R565)', () => {
       );
 
       const squad = [makeComponentPlayer({ id: 'p-1', name: 'Test Player', position: 'MC' })];
-      const { rerender } = render(
-        <CurrencyProvider currencySymbol="£">
-          <WorkspaceSessionProvider clubKey="club:test-fc" isDemoMode={false} sessionResetNonce={0}>
-            <CompareTrayProvider>
-              <SquadAnalyticsTable
-                players={squad}
-                clubName="Test FC"
-                saveDate="15/02/2027"
-                externalViewRequest={{ view: 'analytics', requestId: 1 }}
-              />
-            </CompareTrayProvider>
-          </WorkspaceSessionProvider>
-        </CurrencyProvider>,
-      );
+      let rendered!: ReturnType<typeof render>;
+      await act(async () => {
+        rendered = render(
+          <CurrencyProvider currencySymbol="£">
+            <WorkspaceSessionProvider
+              clubKey="club:test-fc"
+              isDemoMode={false}
+              sessionResetNonce={0}
+            >
+              <CompareTrayProvider>
+                <SquadAnalyticsTable
+                  players={squad}
+                  clubName="Test FC"
+                  saveDate="15/02/2027"
+                  externalViewRequest={{ view: 'analytics', requestId: 1 }}
+                />
+              </CompareTrayProvider>
+            </WorkspaceSessionProvider>
+          </CurrencyProvider>,
+        );
+      });
 
       assert.deepEqual(captured, [
         {
@@ -379,20 +397,26 @@ describe('SquadTrainingView error reporting (R565)', () => {
         },
       ]);
 
-      rerender(
-        <CurrencyProvider currencySymbol="£">
-          <WorkspaceSessionProvider clubKey="club:test-fc" isDemoMode={false} sessionResetNonce={0}>
-            <CompareTrayProvider>
-              <SquadAnalyticsTable
-                players={squad}
-                clubName="Test FC"
-                saveDate="15/02/2027"
-                externalViewRequest={{ view: 'compare', requestId: 2 }}
-              />
-            </CompareTrayProvider>
-          </WorkspaceSessionProvider>
-        </CurrencyProvider>,
-      );
+      await act(async () => {
+        rendered.rerender(
+          <CurrencyProvider currencySymbol="£">
+            <WorkspaceSessionProvider
+              clubKey="club:test-fc"
+              isDemoMode={false}
+              sessionResetNonce={0}
+            >
+              <CompareTrayProvider>
+                <SquadAnalyticsTable
+                  players={squad}
+                  clubName="Test FC"
+                  saveDate="15/02/2027"
+                  externalViewRequest={{ view: 'compare', requestId: 2 }}
+                />
+              </CompareTrayProvider>
+            </WorkspaceSessionProvider>
+          </CurrencyProvider>,
+        );
+      });
 
       assert.deepEqual(captured, [
         {
@@ -404,6 +428,8 @@ describe('SquadTrainingView error reporting (R565)', () => {
           properties: { workspace: 'squad', subtab: 'compare' },
         },
       ]);
+
+      rendered.unmount();
     } finally {
       resetTelemetryStateForTests();
       resetUsageSignalStateForTests();

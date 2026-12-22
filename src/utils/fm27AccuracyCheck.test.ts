@@ -1008,3 +1008,55 @@ test('R691: shared collectPlayerUpdateRoleWarnings catches CA/PA, hidden attribu
     assert.ok(check.warnings.some((w) => w.includes('hidden attribute')));
   }
 });
+
+test('R723: attachServerAccuracyWarnings covers empty payloads, non-object playerUpdates, blank player name fallback, retired FM24 oopRole, and requestId structured warning logs', () => {
+  const originalWarn = console.warn;
+  const logged: Array<unknown[]> = [];
+  console.warn = (...args: unknown[]) => {
+    logged.push(args);
+  };
+
+  try {
+    // 1. Empty payload returns [] early without logging or mutating payload
+    const emptyPayload: Record<string, unknown> = {
+      analysisMarkdown: '   ',
+      sourceCitations: ['skipped'],
+      playerUpdates: [],
+    };
+    assert.deepEqual(
+      attachServerAccuracyWarnings(emptyPayload, { route: '/api/fm27/tactical-chat' }),
+      [],
+    );
+    assert.equal('accuracyWarnings' in emptyPayload, false);
+    assert.equal(logged.length, 0);
+
+    // 2. Non-object playerUpdates entries skipped; blank player name falls back to 'player'; retired FM24 oopRole detected; requestId included in structured log
+    const payload: Record<string, unknown> = {
+      analysisMarkdown: '   ',
+      playerUpdates: [
+        null,
+        'not-an-object',
+        42,
+        {
+          name: '   ',
+          oopRole: 'Mezzala',
+        },
+      ],
+    };
+    const warnings = attachServerAccuracyWarnings(payload, {
+      route: '/api/fm27/tactical-chat',
+      requestId: 'req-r723-1',
+    });
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0]!, /oopRole for player used retired FM24 role "Mezzala"/);
+    assert.deepEqual(payload.accuracyWarnings, warnings);
+    assert.equal(logged.length, 1);
+    const parsedLog = JSON.parse(String(logged[0]![1])) as Record<string, unknown>;
+    assert.equal(parsedLog.type, 'accuracy_warning');
+    assert.equal(parsedLog.route, '/api/fm27/tactical-chat');
+    assert.equal(parsedLog.requestId, 'req-r723-1');
+    assert.equal(parsedLog.warningCount, 1);
+  } finally {
+    console.warn = originalWarn;
+  }
+});

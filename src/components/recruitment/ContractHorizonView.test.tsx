@@ -1,0 +1,146 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, test } from 'node:test';
+import { useState } from 'react';
+import {
+  createComponentTestHarness,
+  fireEvent,
+  render,
+  screen,
+  type ComponentTestHarness,
+} from '../../test/domTestHarness';
+import { makeComponentPlayer } from '../../test/componentFixtures';
+import type { PlayerRecord } from '../../types/fm27';
+import type {
+  ContractHorizonSummary,
+  ContractHorizonTier,
+  PlayerAdviceItem,
+} from './recruitmentTypes';
+import { ContractHorizonView } from './ContractHorizonView';
+
+function makeHorizonItem(
+  id: string,
+  name: string,
+  monthsLeft: number | null,
+  playerOverrides: Partial<PlayerRecord> = {},
+): PlayerAdviceItem {
+  return {
+    player: makeComponentPlayer({ id, name, ...playerOverrides }),
+    verdict: 'Hold',
+    priority: 5,
+    monthsLeft,
+    abilityReadinessTier: 'starter_level',
+    abilityReadinessLabel: 'Starter',
+    tags: [],
+    headline: 'Contract secure',
+    rationale: 'Adequate coverage',
+    recommendedMove: `Keep ${name} under review.`,
+  } as unknown as PlayerAdviceItem;
+}
+
+describe('R723 ContractHorizonView interactions', () => {
+  let harness: ComponentTestHarness;
+
+  beforeEach(() => {
+    harness = createComponentTestHarness({ width: 1280, height: 800 });
+  });
+
+  afterEach(() => {
+    harness.cleanup();
+  });
+
+  test('returns null when both longer-term tiers are empty', () => {
+    const emptySummary: ContractHorizonSummary = {
+      urgent6m: [],
+      expiring12m: [],
+      watch18m: [],
+      secure18mPlus: [],
+    } as unknown as ContractHorizonSummary;
+
+    const { container } = render(
+      <ContractHorizonView
+        contractHorizonSummary={emptySummary}
+        contractHorizonTier="ALL"
+        setContractHorizonTier={() => {}}
+        onSelectPlayer={() => {}}
+      />,
+    );
+    assert.equal(container.innerHTML, '');
+  });
+
+  test('toggles WATCH_18M and SECURE_18M_PLUS tiers, handles empty tier, fastSync minutes fallback, and player selection', () => {
+    const watchItem = makeHorizonItem('p-watch', 'Jonas Peeters', 15, {
+      minutes: 0,
+      apps: '0',
+      personality: '',
+    });
+    const secureItem = makeHorizonItem('p-secure', 'Lukas Maes', null, {
+      minutes: 950,
+      apps: '11',
+      personality: 'Resolute',
+    });
+
+    const summary: ContractHorizonSummary = {
+      urgent6m: [],
+      expiring12m: [],
+      watch18m: [watchItem],
+      secure18mPlus: [secureItem],
+    } as unknown as ContractHorizonSummary;
+
+    const selected: PlayerRecord[] = [];
+
+    function Harness({ customSummary = summary }: { customSummary?: ContractHorizonSummary }) {
+      const [tier, setTier] = useState<ContractHorizonTier>('ALL');
+      return (
+        <ContractHorizonView
+          contractHorizonSummary={customSummary}
+          contractHorizonTier={tier}
+          setContractHorizonTier={setTier}
+          onSelectPlayer={(p) => selected.push(p)}
+          fastSync={true}
+        />
+      );
+    }
+
+    const view = render(<Harness />);
+    assert.ok(screen.getByText('Jonas Peeters'));
+    assert.ok(screen.getByText('Lukas Maes'));
+    assert.ok(screen.getByText('Unavailable (Fast Sync)'));
+    assert.ok(screen.getByText('15m Horizon'));
+    assert.ok(screen.getByText('18m+'));
+
+    // Toggle WATCH_18M on -> only watch player visible
+    fireEvent.click(screen.getByRole('button', { name: /Watch \(12–18 Months\)/i }));
+    assert.ok(screen.getByText('Jonas Peeters'));
+    assert.equal(screen.queryByText('Lukas Maes'), null);
+
+    // Clicking WATCH_18M again toggles back to ALL
+    fireEvent.click(screen.getByRole('button', { name: /Watch \(12–18 Months\)/i }));
+    assert.ok(screen.getByText('Lukas Maes'));
+
+    // Toggle SECURE_18M_PLUS on -> only secure player visible
+    fireEvent.click(screen.getByRole('button', { name: /Secure \(18\+ Months\)/i }));
+    assert.equal(screen.queryByText('Jonas Peeters'), null);
+    assert.ok(screen.getByText('Lukas Maes'));
+
+    // Click player row -> invokes onSelectPlayer
+    fireEvent.click(screen.getByText('Lukas Maes'));
+    assert.equal(selected.length, 1);
+    assert.equal(selected[0]!.id, 'p-secure');
+
+    // Empty selected tier message when secure18mPlus is empty and SECURE_18M_PLUS is active
+    view.rerender(
+      <Harness
+        customSummary={{
+          ...summary,
+          secure18mPlus: [],
+        }}
+      />,
+    );
+    assert.ok(screen.getByText('No players in the selected contract horizon tier.'));
+  });
+});

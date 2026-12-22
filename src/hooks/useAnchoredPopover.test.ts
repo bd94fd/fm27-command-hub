@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import React from 'react';
 import {
   attachAnchoredPopoverHandlers,
   computeAnchoredPopoverCoords,
   findAdjacentFocusable,
   isCompactPopoverViewport,
   isNarrowViewport,
+  useAnchoredPopover,
 } from './useAnchoredPopover.ts';
+import { createComponentTestHarness, fireEvent, render, screen } from '../test/domTestHarness.ts';
 import { COMPACT_SHELL_MEDIA_QUERY } from '../utils/viewportBreakpoints.ts';
 import {
   attachModalDialogHandlers,
@@ -372,4 +375,196 @@ test('attachAnchoredPopoverHandlers moves initial focus, handles Escape/Tab/outs
   assert.equal(getModalStackDepth(), 1);
   detachModal();
   assert.equal(getModalStackDepth(), 0);
+});
+
+test('R723: attachAnchoredPopoverHandlers covers default focus fallback, rAF focus recovery, non-top layer guard, and trigger Tab fallback', (t) => {
+  resetModalStackForTests();
+  resetBodyScrollLockForTests();
+
+  const origRaf = Object.getOwnPropertyDescriptor(globalThis, 'requestAnimationFrame');
+  const origCancelRaf = Object.getOwnPropertyDescriptor(globalThis, 'cancelAnimationFrame');
+  const rafCallbacks: FrameRequestCallback[] = [];
+  let cancelledId: number | null = null;
+  Object.defineProperty(globalThis, 'requestAnimationFrame', {
+    configurable: true,
+    writable: true,
+    value: (cb: FrameRequestCallback) => {
+      rafCallbacks.push(cb);
+      return rafCallbacks.length;
+    },
+  });
+  Object.defineProperty(globalThis, 'cancelAnimationFrame', {
+    configurable: true,
+    writable: true,
+    value: (id: number) => {
+      cancelledId = id;
+    },
+  });
+  t.after(() => {
+    if (origRaf) {
+      Object.defineProperty(globalThis, 'requestAnimationFrame', origRaf);
+    } else {
+      Reflect.deleteProperty(globalThis, 'requestAnimationFrame');
+    }
+    if (origCancelRaf) {
+      Object.defineProperty(globalThis, 'cancelAnimationFrame', origCancelRaf);
+    } else {
+      Reflect.deleteProperty(globalThis, 'cancelAnimationFrame');
+    }
+    resetModalStackForTests();
+    resetBodyScrollLockForTests();
+  });
+
+  const { doc, win, makeNode } = createFakePopoverEnv();
+  const trigger = makeNode('only-trigger');
+  const outside = makeNode('outside-el');
+  // trigger is the last focusable in body so findAdjacentFocusable(trigger, 'next') returns null
+  doc.body.children = [trigger];
+
+  // Panel with NO focusable children -> falls back to focusing panel itself
+  const emptyPanel = makeNode('empty-panel', { tabIndex: -1, children: [] });
+  let closedCount = 0;
+
+  const detach = attachAnchoredPopoverHandlers({
+    layerId: Symbol('popover-a'),
+    getTrigger: () => trigger as unknown as HTMLElement,
+    getPanel: () => emptyPanel as unknown as HTMLElement,
+    onClose: () => {
+      closedCount += 1;
+    },
+    onUpdatePosition: () => {},
+    doc: doc as unknown as Document,
+    win: win as unknown as Window,
+  });
+
+  assert.equal(doc.activeElement, emptyPanel);
+
+  // Move focus outside panel, then run rAF callback -> restores focus to panel
+  outside.focus();
+  assert.equal(doc.activeElement, outside);
+  assert.equal(rafCallbacks.length, 1);
+  rafCallbacks[0]!(16);
+  assert.equal(doc.activeElement, emptyPanel);
+
+  // Tab from panel when trigger has no next sibling -> closes and falls back to focusing trigger
+  win.dispatch('keydown', {
+    key: 'Tab',
+    shiftKey: false,
+    preventDefault: () => {},
+  });
+  assert.equal(closedCount, 1);
+  assert.equal(doc.activeElement, trigger);
+
+  // Non-top modal layer guard: push a higher layer, Escape and rAF must be ignored
+  const upperLayer = Symbol('upper-modal');
+  const detachUpper = attachModalDialogHandlers({
+    layerId: upperLayer,
+    getSurface: () => outside as unknown as HTMLElement,
+    getRoot: () => outside as unknown as HTMLElement,
+    onClose: () => {},
+    isEscapeDisabled: () => false,
+    doc: doc as unknown as Document,
+    win: win as unknown as Window,
+  });
+
+  win.dispatch('keydown', {
+    key: 'Escape',
+    preventDefault: () => {},
+    stopPropagation: () => {},
+  });
+  assert.equal(closedCount, 1);
+  rafCallbacks[0]!(32);
+  assert.equal(doc.activeElement, outside);
+
+  // Null target on pointerdown is ignored
+  doc.dispatch('mousedown', { target: null });
+  assert.equal(closedCount, 1);
+
+  detachUpper();
+  detach();
+  assert.equal(cancelledId, 1);
+});
+
+test('R723: useAnchoredPopover hook manages desktop coords, narrow viewport mode, togglePopover, and closePopover focus restore', () => {
+  const harness = createComponentTestHarness({ width: 1280, height: 800 });
+  try {
+    function PopoverDemo() {
+      const pop = useAnchoredPopover({ maxWidth: 280, align: 'right', estimatedHeight: 160 });
+      return React.createElement(
+        'div',
+        null,
+        React.createElement(
+          'button',
+          {
+            ref: pop.triggerRef,
+            type: 'button',
+            onClick: pop.togglePopover,
+          },
+          'Toggle Popover',
+        ),
+        React.createElement('span', { 'data-testid': 'is-open' }, String(pop.open)),
+        React.createElement('span', { 'data-testid': 'is-narrow' }, String(pop.isNarrow)),
+        React.createElement('span', { 'data-testid': 'has-coords' }, String(Boolean(pop.coords))),
+        pop.open
+          ? React.createElement(
+              'div',
+              { ref: pop.panelRef, tabIndex: -1, 'data-testid': 'popover-panel' },
+              React.createElement(
+                'button',
+                {
+                  type: 'button',
+                  onClick: () => pop.closePopover({ restoreFocus: true }),
+                },
+                'Close Popover',
+              ),
+            )
+          : null,
+      );
+    }
+
+    const view = render(React.createElement(PopoverDemo));
+    const trigger = screen.getByRole('button', { name: 'Toggle Popover' });
+    trigger.getBoundingClientRect = () =>
+      ({
+        top: 100,
+        bottom: 132,
+        left: 600,
+        right: 720,
+        width: 120,
+        height: 32,
+        x: 600,
+        y: 100,
+        toJSON: () => ({}),
+      }) as DOMRect;
+
+    // Open on desktop -> coords computed, panel rendered
+    fireEvent.click(trigger);
+    assert.equal(screen.getByTestId('is-open').textContent, 'true');
+    assert.equal(screen.getByTestId('is-narrow').textContent, 'false');
+    assert.equal(screen.getByTestId('has-coords').textContent, 'true');
+    assert.ok(screen.getByTestId('popover-panel'));
+
+    // Close via button restores focus to trigger
+    fireEvent.click(screen.getByRole('button', { name: 'Close Popover' }));
+    assert.equal(screen.getByTestId('is-open').textContent, 'false');
+    assert.equal(harness.document.activeElement, trigger);
+
+    // Toggle open and then toggle closed via trigger
+    fireEvent.click(trigger);
+    assert.equal(screen.getByTestId('is-open').textContent, 'true');
+    fireEvent.click(trigger);
+    assert.equal(screen.getByTestId('is-open').textContent, 'false');
+
+    // Narrow viewport sets isNarrow=true and coords=null
+    Object.defineProperty(harness.window, 'innerWidth', { value: 390, configurable: true });
+    harness.matchMedia.setMatches((q) => q.includes('max-width: 1023px'));
+    fireEvent.click(trigger);
+    assert.equal(screen.getByTestId('is-open').textContent, 'true');
+    assert.equal(screen.getByTestId('is-narrow').textContent, 'true');
+    assert.equal(screen.getByTestId('has-coords').textContent, 'false');
+
+    view.unmount();
+  } finally {
+    harness.cleanup();
+  }
 });

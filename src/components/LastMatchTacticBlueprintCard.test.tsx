@@ -175,4 +175,70 @@ describe('LastMatchTacticBlueprintCard mobile touch target ergonomics (R533)', (
     assert.ok(bodyText.includes('vs Liverpool'));
     assert.ok(!bodyText.includes('-- vs'));
   });
+
+  test('R723: handles null blueprint, role source badges, effectiveness tones, IP/OOP phase toggle, role confirm, and Audit Tactic', () => {
+    const prompts: string[] = [];
+    const bp = makeBlueprintWithCandidates();
+    bp.tacticalEffectivenessScore = 48;
+    bp.starters = [
+      { ...bp.starters[0]!, ipRoleSource: 'dictionary_decoded', oopRoleSource: 'save_decoded' },
+      {
+        ...bp.starters[0]!,
+        slotIndex: 1,
+        position: 'MC',
+        outOfPossessionPosition: 'MC',
+        playerUid: 102,
+        playerName: 'Declan Rice',
+        ipRoleSource: 'fingerprint_matched',
+        oopRoleSource: 'inferred',
+        oopRoleConfidence: 82,
+        lastMatchRating: undefined,
+      },
+    ];
+
+    const view = render(
+      <LastMatchTacticBlueprintCard
+        defaultBlueprint={null}
+        players={[]}
+        onAskAnalyst={(p) => prompts.push(p)}
+      />,
+    );
+    assert.equal(view.container.textContent, '');
+
+    view.rerender(
+      <LastMatchTacticBlueprintCard
+        defaultBlueprint={bp}
+        players={[]}
+        onAskAnalyst={(p) => prompts.push(p)}
+      />,
+    );
+    assert.ok(screen.getByText(/48\/100 Effectiveness/));
+
+    // Toggle to Out of Possession phase and back
+    const oopBtn = screen.getByRole('button', { name: /OOP Roles/i });
+    fireEvent.click(oopBtn);
+    const ipBtn = screen.getByRole('button', { name: /IP Roles/i });
+    fireEvent.click(ipBtn);
+
+    // Click Audit Tactic in Analyst
+    fireEvent.click(screen.getByRole('button', { name: /Audit Tactic in Analyst/i }));
+    assert.equal(prompts.length, 1);
+    assert.match(prompts[0]!, /4-3-3 High Press/);
+
+    // Expand starter and confirm an IP and OOP candidate role
+    fireEvent.click(screen.getByRole('button', { name: /Viktor Gyokeres/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Poacher/i }));
+    fireEvent.change(screen.getByLabelText('Select Out-of-Possession role for Viktor Gyokeres'), {
+      target: { value: 'Channel Forward' },
+    });
+
+    // Medium effectiveness tone (amber)
+    view.rerender(
+      <LastMatchTacticBlueprintCard
+        defaultBlueprint={{ ...bp, tacticalEffectivenessScore: 62 }}
+        players={[]}
+      />,
+    );
+    assert.ok(screen.getByText(/62\/100 Effectiveness/));
+  });
 });

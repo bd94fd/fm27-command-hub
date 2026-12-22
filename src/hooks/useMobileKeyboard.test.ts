@@ -210,3 +210,76 @@ test('runtime: useMobileKeyboard reacts to visualViewport resize, orientationcha
   unmount();
   assert.equal(timers.size, 0);
 });
+
+test('R723: useMobileKeyboard covers tagName/type fallbacks, invalid widths, missing visualViewport, width-change baseline resets, and overlapping focusout timer cancellation', (t) => {
+  // 1. tagName and type fallbacks in isEditableInputElement
+  assert.equal(isEditableInputElement({}), false);
+  assert.equal(isEditableInputElement({ tagName: 'INPUT' }), true);
+
+  // 2. invalid-width guards in isMobileViewportWidth
+  assert.equal(isMobileViewportWidth(0), false);
+  assert.equal(isMobileViewportWidth(-100), false);
+  assert.equal(isMobileViewportWidth(Number.NaN), false);
+
+  // 3. invalid visualViewportHeight fallback in computeMobileKeyboardState
+  const invalidVv = computeMobileKeyboardState({
+    viewportWidth: 390,
+    innerHeight: 500,
+    visualViewportHeight: 0,
+    baselineHeight: 844,
+    isEditableFocused: true,
+  });
+  assert.equal(invalidVv.isKeyboardOpen, true);
+  assert.equal(invalidVv.keyboardHeight, 344);
+
+  // 4. Missing window.visualViewport, width-change baseline reset (>60px), and overlapping focusout cancellation
+  const env = createDomTestEnv({ width: 390, height: 844 });
+  t.after(env.cleanup);
+  env.stubMatchMedia((query) => query.includes('max-width: 1023px'));
+
+  // Explicitly ensure window.visualViewport is undefined
+  Object.defineProperty(env.window, 'visualViewport', {
+    value: undefined,
+    configurable: true,
+    writable: true,
+  });
+
+  let nextTimerId = 1;
+  const timers = new Map<number, () => void>();
+  let clearedCount = 0;
+  env.window.setTimeout = ((fn: TimerHandler) => {
+    const id = nextTimerId++;
+    if (typeof fn === 'function') {
+      timers.set(id, fn as () => void);
+    }
+    return id;
+  }) as typeof env.window.setTimeout;
+  env.window.clearTimeout = ((id?: number) => {
+    if (typeof id === 'number' && timers.delete(id)) {
+      clearedCount += 1;
+    }
+  }) as typeof env.window.clearTimeout;
+
+  const { result, unmount, act } = renderHook(() => useMobileKeyboard(), { env });
+  t.after(unmount);
+
+  assert.deepEqual(result.current, { isKeyboardOpen: false, keyboardHeight: 0 });
+
+  // Material width change (>60px) resets baselineHeightRef without needing orientationchange
+  Object.defineProperty(env.window, 'innerWidth', { value: 520, configurable: true });
+  Object.defineProperty(env.window, 'innerHeight', { value: 600, configurable: true });
+  act(() => {
+    env.window.dispatchEvent(new env.window.Event('resize'));
+  });
+  assert.equal(result.current.isKeyboardOpen, false);
+
+  // Overlapping focusout cancels the first blurTimer before scheduling the second
+  act(() => {
+    env.document.dispatchEvent(new env.window.Event('focusout'));
+    env.document.dispatchEvent(new env.window.Event('focusout'));
+  });
+  assert.equal(clearedCount, 1);
+  assert.equal(timers.size, 1);
+
+  unmount();
+});

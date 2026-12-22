@@ -16,6 +16,8 @@ function setupImageCompressionMocks(
     readerShouldError?: boolean;
     imageWidth?: number;
     imageHeight?: number;
+    imageNaturalWidth?: number;
+    imageNaturalHeight?: number;
     imageShouldError?: boolean;
     canvas?: FakeCanvasConfig;
   },
@@ -49,8 +51,8 @@ function setupImageCompressionMocks(
   }
 
   class MockImage {
-    naturalWidth = options.imageWidth ?? 800;
-    naturalHeight = options.imageHeight ?? 600;
+    naturalWidth = options.imageNaturalWidth ?? options.imageWidth ?? 800;
+    naturalHeight = options.imageNaturalHeight ?? options.imageHeight ?? 600;
     width = options.imageWidth ?? 800;
     height = options.imageHeight ?? 600;
     onload: (() => void) | null = null;
@@ -209,5 +211,64 @@ test('compressImageFile falls back to raw base64 on missing 2D context, draw exc
     base64: 'SU1HRVJS',
     mimeType: 'image/png',
     name: 'imgerr.png',
+  });
+});
+
+test('R723: compressImageFile covers img.width/height fallbacks, empty dataUrl splits, and default image/png MIME fallbacks', async (t) => {
+  const env = createDomTestEnv();
+  t.after(env.cleanup);
+
+  // 1. naturalWidth/naturalHeight == 0 falls back to img.width/img.height; empty toDataURL split falls back to ''
+  const recorded = setupImageCompressionMocks(env, {
+    imageNaturalWidth: 0,
+    imageNaturalHeight: 0,
+    imageWidth: 900,
+    imageHeight: 450,
+    canvas: { toDataUrlOutput: 'no-comma-data-url' },
+  });
+  const fileFallbackDims = new env.window.File(['img'], 'dims.png', { type: 'image/png' });
+  const dimsResult = await compressImageFile(fileFallbackDims, 1600, 0.8);
+  assert.equal(recorded.width, 900);
+  assert.equal(recorded.height, 450);
+  assert.deepEqual(dimsResult, {
+    base64: '',
+    mimeType: 'image/jpeg',
+    name: 'dims.png',
+  });
+
+  // 2. Null 2D context with empty file.type and comma-less dataUrl
+  setupImageCompressionMocks(env, {
+    readerDataUrl: 'malformed-no-comma',
+    canvas: { returnNullCtx: true },
+  });
+  const fileNoCtxBlankType = new env.window.File(['img'], 'noctx-blank.png', { type: '' });
+  assert.deepEqual(await compressImageFile(fileNoCtxBlankType), {
+    base64: '',
+    mimeType: 'image/png',
+    name: 'noctx-blank.png',
+  });
+
+  // 3. drawImage throws with comma-less dataUrl and explicit MIME
+  setupImageCompressionMocks(env, {
+    readerDataUrl: 'malformed-draw-err',
+    canvas: { throwOnDraw: true },
+  });
+  const fileDrawErr = new env.window.File(['img'], 'drawerr.webp', { type: 'image/webp' });
+  assert.deepEqual(await compressImageFile(fileDrawErr), {
+    base64: '',
+    mimeType: 'image/webp',
+    name: 'drawerr.webp',
+  });
+
+  // 4. Image decode error with empty file.type and comma-less dataUrl
+  setupImageCompressionMocks(env, {
+    readerDataUrl: 'malformed-img-err',
+    imageShouldError: true,
+  });
+  const fileImgErrBlankType = new env.window.File(['img'], 'imgerr-blank.png', { type: '' });
+  assert.deepEqual(await compressImageFile(fileImgErrBlankType), {
+    base64: '',
+    mimeType: 'image/png',
+    name: 'imgerr-blank.png',
   });
 });

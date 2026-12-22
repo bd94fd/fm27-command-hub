@@ -1,0 +1,227 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, test } from 'node:test';
+import {
+  createComponentTestHarness,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  type ComponentTestHarness,
+} from '../../test/domTestHarness';
+import { makeComponentPlayer } from '../../test/componentFixtures';
+import type { PlayerRecord } from '../../types/fm27';
+import type { RecruitmentTarget } from '../../types/fmSave';
+import type { SolvedSlot } from '../../utils/bestXiSolver';
+import type { PositionCoverCandidate, ShortlistCoverCandidate } from '../../utils/pitchLensHelpers';
+import { PitchPositionCoverSheet } from './PitchPositionCoverSheet';
+
+function makeSlot(withPlayer = true): SolvedSlot {
+  const starter = makeComponentPlayer({
+    id: 'st-1',
+    uid: 3001,
+    name: 'Sam Peeters',
+    position: 'ST (C)',
+    ipRole: 'Channel Forward',
+    oopRole: 'Pressing Centre Forward',
+  });
+  return {
+    slotId: 'ST',
+    label: 'ST',
+    positionGroup: 'FWD',
+    flank: 'C',
+    ipRole: 'Channel Forward',
+    oopRole: 'Pressing Centre Forward',
+    player: withPlayer ? starter : null,
+    ipFitPct: 84,
+    oopFitPct: 80,
+    combinedFitPct: 82,
+    isNaturalPosition: true,
+    warnings: [],
+    x: 50,
+    y: 16,
+  } as SolvedSlot;
+}
+
+function makeShortlistCandidate(
+  uid: number,
+  name: string,
+  tone: 'emerald' | 'amber' | 'rose',
+  isNaturalPosition: boolean,
+): ShortlistCoverCandidate {
+  const target: RecruitmentTarget = {
+    uid,
+    name,
+    age: 21,
+    nationality: 'BEL',
+    primaryPosition: 'ST (C)',
+    currentClub: tone === 'emerald' ? 'KSC Lokeren' : '',
+    shortlistOrigin: 'in_game_shortlist',
+    currentWagePw: 1400,
+    transferValue: 350000,
+    isFreeAgent: tone !== 'emerald',
+    contractExpiryMonths: 10,
+    demandedWageEur: 1500,
+    attributes: { pace: 16, finishing: 15, offTheBall: 15 },
+  };
+  return {
+    target,
+    isNaturalPosition,
+    combinedFitPct: isNaturalPosition ? 86 : 74,
+    fitDeltaVsStarter: isNaturalPosition ? 4 : -8,
+    dealLabel: '£350K',
+    wageLabel: '£1.5K/wk',
+    quoteBadge: { label: `${tone} quote`, tone },
+  } as unknown as ShortlistCoverCandidate;
+}
+
+describe('R723 PitchPositionCoverSheet interactions', () => {
+  let harness: ComponentTestHarness;
+
+  beforeEach(() => {
+    harness = createComponentTestHarness({ width: 1280, height: 800 });
+  });
+
+  afterEach(() => {
+    harness.cleanup();
+  });
+
+  test('returns null when closed or slot is undefined, and renders empty-cover state', () => {
+    const view = render(
+      <PitchPositionCoverSheet
+        isOpen={false}
+        onClose={() => {}}
+        slot={makeSlot()}
+        candidates={[]}
+      />,
+    );
+    assert.equal(screen.queryByRole('dialog'), null);
+
+    view.rerender(
+      <PitchPositionCoverSheet
+        isOpen={true}
+        onClose={() => {}}
+        slot={makeSlot(false)}
+        candidates={[]}
+      />,
+    );
+    assert.ok(screen.getByText(/Available Cover for ST/i));
+    assert.ok(screen.getByText(/No additional squad cover found/i));
+  });
+
+  test('supports slot swaps with readOnly gating, player selection, shortlist navigation, and lazy QuickCompareSheet overlays', async () => {
+    const coverPlayer = makeComponentPlayer({
+      id: 'st-2',
+      uid: 3002,
+      name: 'Bram Verhoeven',
+      position: 'ST (C)',
+    });
+    const outOfPosCover = makeComponentPlayer({
+      id: 'am-2',
+      uid: 3003,
+      name: 'Niels Claeys',
+      position: 'AM (C)',
+    });
+
+    const candidates: PositionCoverCandidate[] = [
+      {
+        player: coverPlayer,
+        isNaturalPosition: true,
+        combinedFitPct: 79,
+      } as PositionCoverCandidate,
+      {
+        player: outOfPosCover,
+        isNaturalPosition: false,
+        combinedFitPct: 70,
+      } as PositionCoverCandidate,
+    ];
+
+    const shortlistCandidates = [
+      makeShortlistCandidate(9001, 'Kobe De Smet', 'emerald', true),
+      makeShortlistCandidate(9002, 'Lucas Maes', 'amber', false),
+      makeShortlistCandidate(9003, 'Daan Willems', 'rose', false),
+    ];
+
+    const swapped: string[] = [];
+    const selected: PlayerRecord[] = [];
+    const openedShortlistFor: SolvedSlot[] = [];
+    let closedCount = 0;
+
+    const slot = makeSlot(true);
+
+    // 1. readOnly=true hides Swap buttons
+    const view = render(
+      <PitchPositionCoverSheet
+        isOpen={true}
+        onClose={() => {
+          closedCount += 1;
+        }}
+        slot={slot}
+        candidates={candidates}
+        shortlistCandidates={shortlistCandidates}
+        readOnly={true}
+        onSwapIntoSlot={(id) => swapped.push(id)}
+        onSelectPlayer={(p) => selected.push(p)}
+        onOpenFullShortlistForSlot={(s) => openedShortlistFor.push(s)}
+      />,
+    );
+    assert.equal(screen.queryByRole('button', { name: /Swap into ST/i }), null);
+    assert.ok(screen.getByText(/\+4% vs Starter/));
+    assert.ok(screen.getAllByText(/Free Agent/).length >= 1);
+
+    // 2. readOnly=false exposes Swap buttons and triggers onSwapIntoSlot + onClose
+    view.rerender(
+      <PitchPositionCoverSheet
+        isOpen={true}
+        onClose={() => {
+          closedCount += 1;
+        }}
+        slot={slot}
+        candidates={candidates}
+        shortlistCandidates={shortlistCandidates}
+        readOnly={false}
+        onSwapIntoSlot={(id) => swapped.push(id)}
+        onSelectPlayer={(p) => selected.push(p)}
+        onOpenFullShortlistForSlot={(s) => openedShortlistFor.push(s)}
+      />,
+    );
+
+    const swapButtons = screen.getAllByRole('button', { name: /Swap into ST/i });
+    assert.equal(swapButtons.length, 2);
+    fireEvent.click(swapButtons[0]!);
+    assert.deepEqual(swapped, ['st-2']);
+    assert.equal(closedCount, 1);
+
+    // 3. Clicking a squad cover card invokes onSelectPlayer + onClose
+    fireEvent.click(screen.getByText('Bram Verhoeven'));
+    assert.equal(selected.length, 1);
+    assert.equal(selected[0]!.id, 'st-2');
+
+    // 4. Open squad QuickCompareSheet via MobilePlayerCard VS button
+    const vsButtons = screen.getAllByRole('button', { name: /Compare/i });
+    fireEvent.click(vsButtons[0]!);
+    await waitFor(() => {
+      assert.ok(screen.getByRole('dialog', { name: /Compare Sam Peeters versus Bram Verhoeven/i }));
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Close comparison' }));
+
+    // 5. Open shortlist QuickCompareSheet via VS Starter button
+    fireEvent.click(
+      screen.getByRole('button', { name: /VS Starter: compare Kobe De Smet with Sam Peeters/i }),
+    );
+    await waitFor(() => {
+      assert.ok(screen.getByRole('dialog', { name: /Compare Kobe De Smet/i }));
+    });
+    const closeShortlistCompareBtns = screen.getAllByRole('button', { name: /Close/i });
+    fireEvent.click(closeShortlistCompareBtns[closeShortlistCompareBtns.length - 1]!);
+
+    // 6. Open Full Shortlist for slot button invokes callback + onClose
+    fireEvent.click(screen.getByRole('button', { name: /Open Full Shortlist for ST/i }));
+    assert.equal(openedShortlistFor.length, 1);
+    assert.equal(openedShortlistFor[0]!.slotId, 'ST');
+  });
+});

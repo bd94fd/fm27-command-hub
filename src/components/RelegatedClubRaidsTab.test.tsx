@@ -135,4 +135,111 @@ describe('R696 RelegatedClubRaidsTab player actions and expand toggle', () => {
     fireEvent.click(collapseBtn);
     assert.equal(screen.queryByText('Raid Player 9'), null);
   });
+
+  test('renders unavailable, zero-clubs, empty-roster states and triggers Scout Raid Targets', () => {
+    const view = render(
+      <RelegatedClubRaidsTab
+        report={{
+          available: false,
+          sameDivision: false,
+          unavailableReason: 'Snapshots are from different divisions.',
+          fromDivisionName: null,
+          toDivisionName: null,
+          relegatedClubs: [],
+          totalTargets: 0,
+        }}
+        fromDate="01/05/2026"
+        toDate="15/08/2026"
+        currencySymbol="£"
+      />,
+    );
+    assert.ok(screen.getByText('Relegated Club Raids unavailable for this pair'));
+    assert.ok(screen.getByText('Snapshots are from different divisions.'));
+
+    view.rerender(
+      <RelegatedClubRaidsTab
+        report={{
+          available: true,
+          sameDivision: true,
+          unavailableReason: null,
+          fromDivisionName: 'Challenger Pro League',
+          toDivisionName: 'Challenger Pro League',
+          relegatedClubs: [],
+          totalTargets: 0,
+        }}
+        fromDate="01/05/2026"
+        toDate="15/08/2026"
+        currencySymbol="£"
+      />,
+    );
+    assert.ok(
+      screen.getByText(/No relegated clubs detected between 01\/05\/2026 and 15\/08\/2026/),
+    );
+
+    const scoutedClubs: RelegatedClubRaidEntry[] = [];
+    const inspected: RecruitmentTarget[] = [];
+    const emptyAndBareReport: RelegatedClubRaidsReport = {
+      available: true,
+      sameDivision: false,
+      unavailableReason: null,
+      fromDivisionName: 'Challenger Pro League',
+      toDivisionName: 'Challenger Pro League',
+      relegatedClubs: [
+        {
+          clubUid: 78,
+          clubName: 'KFC Dessel',
+          previousPosition: 15,
+          reputation: 4100,
+          weeklyWageBill: 9000,
+          targets: [],
+        },
+        {
+          clubUid: 79,
+          clubName: 'SK Deinze',
+          previousPosition: 16,
+          reputation: 4500,
+          weeklyWageBill: 12000,
+          targets: [
+            {
+              uid: 5999,
+              name: 'Bare Raid Target',
+              age: null,
+              position: 'GK',
+              positionGroup: 'GK',
+              abilityStars: 3,
+              wagePw: 0,
+              marketValue: 0,
+              contractEnd: null,
+              keyAttributes: [],
+            },
+          ],
+        },
+      ],
+      totalTargets: 1,
+    };
+
+    view.rerender(
+      <RelegatedClubRaidsTab
+        report={emptyAndBareReport}
+        fromDate="01/05/2026"
+        toDate="15/08/2026"
+        currencySymbol="£"
+        onAskAnalystClub={(club) => scoutedClubs.push(club)}
+        onOpenShortlistTarget={(t) => inspected.push(t)}
+      />,
+    );
+
+    assert.ok(
+      screen.getByText('No cached rival roster stored for KFC Dessel in the earlier snapshot.'),
+    );
+    const scoutBtns = screen.getAllByRole('button', { name: /Scout Raid Targets/i });
+    assert.equal(scoutBtns.length, 2);
+    fireEvent.click(scoutBtns[0]!);
+    assert.equal(scoutedClubs.length, 1);
+    assert.equal(scoutedClubs[0]!.clubName, 'KFC Dessel');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bare Raid Target' }));
+    assert.equal(inspected.length, 1);
+    assert.equal(inspected[0]!.uid, 5999);
+  });
 });
