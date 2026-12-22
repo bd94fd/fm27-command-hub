@@ -725,6 +725,7 @@ export interface SentryInitOptions {
   ignoreErrors?: Array<string | RegExp>;
   beforeSend?: <T>(event: T) => T | null;
   beforeSendTransaction?: <T>(event: T) => T | null;
+  beforeSendSpan?: <T>(span: T) => T;
 }
 
 export interface SentryCaptureContext {
@@ -1121,7 +1122,7 @@ async function initSentryIfConfigured(
   if (!isUsageSignalsEnabled()) return defer();
   sentryInitializing = true;
   try {
-    const [{ scrubSentryEventForPrivacy }, sentry] = await Promise.all([
+    const [{ scrubSentryEventForPrivacy, scrubSentrySpanForPrivacy }, sentry] = await Promise.all([
       import('./sentryScrubber'),
       loadSentry(),
     ]);
@@ -1137,6 +1138,7 @@ async function initSentryIfConfigured(
       ignoreErrors: [...RESIZE_OBSERVER_LOOP_ERROR_PATTERNS],
       beforeSend: scrubSentryEventForPrivacy,
       beforeSendTransaction: scrubSentryEventForPrivacy,
+      beforeSendSpan: scrubSentrySpanForPrivacy,
     });
     sentryClient = sentry;
     sentryInitialized = true;

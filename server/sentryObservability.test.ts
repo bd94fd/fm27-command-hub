@@ -11,6 +11,7 @@ import { loadServerConfig, parseBooleanEnvFlag } from './config.ts';
 import {
   createServerSentryRuntime,
   scrubServerSentryEventForPrivacy,
+  scrubServerSentrySpanForPrivacy,
   type ServerSentryCaptureContext,
   type ServerSentryModuleLike,
 } from './sentryObservability.ts';
@@ -154,6 +155,8 @@ test('createServerSentryRuntime initializes @sentry/node with beforeSend, attach
   assert.equal(initArgs[0].tracesSampleRate, 0.1);
   assert.equal(initArgs[0].sendDefaultPii, false);
   assert.equal(typeof initArgs[0].beforeSend, 'function');
+  assert.equal(typeof initArgs[0].beforeSendTransaction, 'function');
+  assert.equal(typeof initArgs[0].beforeSendSpan, 'function');
 
   const fakeApp = {} as express.Express;
   runtime.setupExpressErrorHandler(fakeApp);
@@ -332,6 +335,226 @@ test('scrubServerSentryEventForPrivacy fails closed by returning null if scrubbi
     },
   });
   assert.equal(scrubServerSentryEventForPrivacy(poisonedEvent), null);
+});
+
+test('R701: server Sentry beforeSendSpan scrubs StreamedSpanJSON query/fragment/IP/header attributes, URLs, and links while preserving safe HTTP route metadata', () => {
+  let registeredBeforeSendSpan: Parameters<ServerSentryModuleLike['init']>[0]['beforeSendSpan'];
+  let registeredBeforeSendTransaction: Parameters<
+    ServerSentryModuleLike['init']
+  >[0]['beforeSendTransaction'];
+
+  const mockSentry: ServerSentryModuleLike = {
+    init: (options) => {
+      registeredBeforeSendSpan = options.beforeSendSpan;
+      registeredBeforeSendTransaction = options.beforeSendTransaction;
+    },
+    setupExpressErrorHandler: () => {},
+    captureException: () => {},
+    flush: async () => true,
+  };
+
+  createServerSentryRuntime(
+    {
+      dsn: 'https://key@o1.ingest.de.sentry.io/2',
+      environment: 'production',
+    },
+    mockSentry,
+  );
+
+  assert.equal(typeof registeredBeforeSendSpan, 'function');
+  assert.equal(typeof registeredBeforeSendTransaction, 'function');
+
+  const rawSpan = {
+    trace_id: '0123456789abcdef0123456789abcdef',
+    span_id: '0123456789abcdef',
+    name: 'GET /api/fm27/usage?share=CANARY_SHARE_TOKEN_12345&email=canary@example.com#section',
+    start_timestamp: 1700000000,
+    end_timestamp: 1700000001,
+    status: 'ok',
+    is_segment: true,
+    attributes: {
+      'sentry.op': 'http.server',
+      'sentry.origin': 'auto.http.otel.http',
+      'http.request.method': 'GET',
+      'http.route': '/api/fm27/usage',
+      'http.response.status_code': 200,
+      'url.full':
+        'https://hub.example.com/api/fm27/usage?share=CANARY_SHARE_TOKEN_12345&email=canary@example.com#frag',
+      'http.url': 'https://hub.example.com/Users/alice/auto_save.fm?token=secret123',
+      url: {
+        value: 'https://hub.example.com/?share=CANARY_SHARE_TOKEN_12345',
+        unit: 'none',
+      },
+      'http.target': '/?share=CANARY_SHARE_TOKEN_12345&email=canary@example.com',
+      'url.query': 'share=CANARY_SHARE_TOKEN_12345&email=canary@example.com',
+      'url.fragment': 'frag',
+      'http.query': '?share=CANARY_SHARE_TOKEN_12345',
+      'http.fragment': '#frag',
+      'user.ip_address': '203.0.113.42',
+      'client.address': '198.51.100.7',
+      'http.request.header.authorization': 'Bearer top-secret-token',
+      'http.request.header.cookie': 'session=secret-cookie',
+      'HTTP.REQUEST.HEADER.X-Hub-Access-Token': 'super-secret-hub-token',
+      'custom.note': 'Contact canary@example.com about career_save.fm',
+      apiKey: 'AIzaSySecretKeyValue1234567890',
+      players: ['John Smith'],
+    },
+    links: [
+      null,
+      {
+        trace_id: 'abcdef0123456789abcdef0123456789',
+        span_id: 'abcdef0123456789',
+        attributes: {
+          'url.query': 'share=CANARY_SHARE_TOKEN_12345',
+          'user.ip_address': '203.0.113.42',
+          'url.full': 'https://hub.example.com/?share=CANARY_SHARE_TOKEN_12345',
+          'sentry.op': 'http.client',
+        },
+      },
+    ],
+  } as unknown as Parameters<NonNullable<Sentry.NodeOptions['beforeSendSpan']>>[0];
+
+  const scrubbed = registeredBeforeSendSpan!(rawSpan) as unknown as Record<string, unknown>;
+  assert.ok(scrubbed);
+  assert.equal(scrubbed.name, 'GET /api/fm27/usage');
+
+  const attrs = scrubbed.attributes as Record<string, unknown>;
+  // Safe HTTP route metadata is preserved
+  assert.equal(attrs['sentry.op'], 'http.server');
+  assert.equal(attrs['sentry.origin'], 'auto.http.otel.http');
+  assert.equal(attrs['http.request.method'], 'GET');
+  assert.equal(attrs['http.route'], '/api/fm27/usage');
+  assert.equal(attrs['http.response.status_code'], 200);
+
+  // URL attributes are sanitized
+  assert.equal(attrs['url.full'], 'https://hub.example.com/api/fm27/usage');
+  assert.equal(attrs['http.url'], 'https://hub.example.com/<user>/<save-file>');
+  assert.deepEqual(attrs.url, { value: 'https://hub.example.com/', unit: 'none' });
+  assert.equal(attrs['http.target'], '/');
+
+  // Stripped keys and request headers are removed completely
+  assert.equal('url.query' in attrs, false);
+  assert.equal('url.fragment' in attrs, false);
+  assert.equal('http.query' in attrs, false);
+  assert.equal('http.fragment' in attrs, false);
+  assert.equal('user.ip_address' in attrs, false);
+  assert.equal('client.address' in attrs, false);
+  assert.equal('http.request.header.authorization' in attrs, false);
+  assert.equal('http.request.header.cookie' in attrs, false);
+  assert.equal('HTTP.REQUEST.HEADER.X-Hub-Access-Token' in attrs, false);
+
+  // Sensitive and omitted keys are redacted
+  assert.equal(attrs.apiKey, '[redacted]');
+  assert.equal(attrs.players, '[omitted]');
+
+  // Serialized span contains zero canary/PII/header/IP strings
+  const serialized = JSON.stringify(scrubbed);
+  assert.equal(serialized.includes('CANARY_SHARE_TOKEN_12345'), false);
+  assert.equal(serialized.includes('canary@example.com'), false);
+  assert.equal(serialized.includes('203.0.113.42'), false);
+  assert.equal(serialized.includes('198.51.100.7'), false);
+  assert.equal(serialized.includes('top-secret-token'), false);
+  assert.equal(serialized.includes('secret-cookie'), false);
+  assert.equal(serialized.includes('super-secret-hub-token'), false);
+  assert.equal(serialized.includes('career_save.fm'), false);
+  assert.equal(serialized.includes('auto_save.fm'), false);
+  assert.equal(serialized.includes('John Smith'), false);
+
+  // Link attributes are also scrubbed
+  const links = scrubbed.links as Array<Record<string, unknown> | null>;
+  const linkAttrs = links[1]?.attributes as Record<string, unknown>;
+  assert.equal('url.query' in linkAttrs, false);
+  assert.equal('user.ip_address' in linkAttrs, false);
+  assert.equal(linkAttrs['url.full'], 'https://hub.example.com/');
+  assert.equal(linkAttrs['sentry.op'], 'http.client');
+
+  // beforeSendTransaction scrubs contexts.trace.data on static transactions
+  const rawTx = {
+    transaction: 'GET /?share=CANARY_SHARE_TOKEN_12345',
+    contexts: {
+      trace: {
+        op: 'http.server',
+        data: {
+          'http.route': '/',
+          'url.full': 'https://hub.example.com/?share=CANARY_SHARE_TOKEN_12345',
+          'url.query': 'share=CANARY_SHARE_TOKEN_12345',
+          'user.ip_address': '203.0.113.42',
+          'http.request.header.cookie': 'sid=123',
+        },
+      },
+    },
+  } as unknown as Parameters<NonNullable<Sentry.NodeOptions['beforeSendTransaction']>>[0];
+  const scrubbedTx = registeredBeforeSendTransaction!(rawTx, {}) as unknown as Record<
+    string,
+    unknown
+  >;
+  assert.ok(scrubbedTx);
+  assert.equal(scrubbedTx.transaction, 'GET /');
+  const traceData = (
+    (scrubbedTx.contexts as Record<string, unknown>).trace as Record<string, unknown>
+  ).data as Record<string, unknown>;
+  assert.equal(traceData['http.route'], '/');
+  assert.equal(traceData['url.full'], 'https://hub.example.com/');
+  assert.equal('url.query' in traceData, false);
+  assert.equal('user.ip_address' in traceData, false);
+  assert.equal('http.request.header.cookie' in traceData, false);
+});
+
+test('R701: scrubServerSentrySpanForPrivacy fails safely by clearing attributes and redacting name without returning null', () => {
+  // Non-record values pass through unchanged
+  assert.equal(scrubServerSentrySpanForPrivacy(null as unknown as Record<string, unknown>), null);
+
+  // Array attributes are cleared to {}
+  const arrayAttrsSpan = {
+    name: 'GET /?share=secret',
+    attributes: ['unexpected'],
+  };
+  const scrubbedArrayAttrs = scrubServerSentrySpanForPrivacy(arrayAttrsSpan);
+  assert.equal(scrubbedArrayAttrs.name, 'GET /');
+  assert.deepEqual(scrubbedArrayAttrs.attributes, {});
+
+  // Mutable span whose attribute getter throws: clears attributes and redacts name in place
+  const throwingAttrObj: Record<string, unknown> = {};
+  Object.defineProperty(throwingAttrObj, 'boom', {
+    enumerable: true,
+    get() {
+      throw new Error('poisoned attribute getter');
+    },
+  });
+  const mutablePoisonedSpan: Record<string, unknown> = {
+    trace_id: 'trace-1',
+    span_id: 'span-1',
+    name: 'GET /?share=CANARY_SHARE_TOKEN_12345',
+    attributes: throwingAttrObj,
+    links: [{ trace_id: 't', span_id: 's' }],
+  };
+  const fallbackMutable = scrubServerSentrySpanForPrivacy(mutablePoisonedSpan);
+  assert.ok(fallbackMutable);
+  assert.equal(fallbackMutable.name, '[redacted]');
+  assert.deepEqual(fallbackMutable.attributes, {});
+  assert.equal('links' in fallbackMutable, false);
+
+  // Non-writable/getter-only attributes on span: returns fresh safe copy rather than throwing or returning null
+  const getterOnlySpan: Record<string, unknown> = {
+    trace_id: 'trace-2',
+    span_id: 'span-2',
+    start_timestamp: 1700000000,
+    status: 'ok',
+    is_segment: true,
+  };
+  Object.defineProperty(getterOnlySpan, 'attributes', {
+    enumerable: true,
+    get() {
+      throw new Error('poisoned top-level attributes getter');
+    },
+  });
+  const fallbackCopy = scrubServerSentrySpanForPrivacy(getterOnlySpan);
+  assert.ok(fallbackCopy);
+  assert.equal(fallbackCopy.name, '[redacted]');
+  assert.deepEqual(fallbackCopy.attributes, {});
+  assert.equal(fallbackCopy.trace_id, 'trace-2');
+  assert.equal(fallbackCopy.span_id, 'span-2');
+  assert.equal(fallbackCopy.status, 'ok');
 });
 
 test('createServerSentryRuntime tolerates captureException and flush failures', async () => {
