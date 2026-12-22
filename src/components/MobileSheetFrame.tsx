@@ -54,7 +54,7 @@ export function getMobileSheetFrameClasses(options: MobileSheetFrameClassOptions
 
   return {
     overlayClass: `fixed inset-0 ${zIndexClass} flex items-end justify-center bg-slate-950/85 backdrop-blur-sm p-0 sm:p-4 ${desktopAlignClass}`,
-    surfaceClass: `relative z-10 w-full ${maxWidthClass} max-h-[92dvh] sm:max-h-[90dvh] short-viewport:max-h-full rounded-t-2xl sm:rounded-2xl border-t sm:border border-slate-700/90 bg-slate-900 text-slate-100 shadow-2xl flex flex-col overflow-hidden`,
+    surfaceClass: `relative z-10 w-full ${maxWidthClass} max-h-[92dvh] sm:max-h-[90dvh] short-viewport:max-h-full rounded-t-2xl sm:rounded-2xl border-t sm:border border-slate-700/90 bg-slate-900 text-slate-100 shadow-2xl flex flex-col overflow-y-auto overscroll-contain`,
     closeButtonClass:
       'min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl bg-slate-800/70 hover:bg-slate-700 border border-slate-700 text-slate-200 hover:text-white transition-colors cursor-pointer shrink-0',
   };
@@ -172,17 +172,17 @@ export const MobileSheetFrame: React.FC<MobileSheetFrameProps> = ({
         onKeyDown={handleSurfaceKeyDown}
       >
         {/* Mobile bottom-sheet grab handle */}
-        <div className="sm:hidden pt-2 pb-0.5 flex justify-center shrink-0 bg-slate-900">
+        <div className="sm:hidden short-viewport:hidden pt-2 pb-0.5 flex justify-center shrink-0 bg-slate-900">
           <span aria-hidden="true" className="w-10 h-1 rounded-full bg-slate-700" />
         </div>
 
         {/* Sticky 44px+ Header / Close Bar */}
         {customHeader ? (
-          <div className="shrink-0 border-b border-slate-800 bg-slate-900/95 backdrop-blur">
+          <div className="shrink-0 sticky top-0 z-10 sm:static short-viewport:sticky border-b border-slate-800 bg-slate-900/95 backdrop-blur">
             {customHeader}
           </div>
         ) : (
-          <div className="shrink-0 border-b border-slate-800 bg-slate-900/95 px-3.5 sm:px-5 py-2 sm:py-2 short-viewport:py-1.5 backdrop-blur space-y-2 short-viewport:space-y-1">
+          <div className="shrink-0 sticky top-0 z-10 sm:static short-viewport:sticky border-b border-slate-800 bg-slate-900/95 px-3.5 sm:px-5 py-2 sm:py-2 short-viewport:py-1.5 backdrop-blur space-y-2 short-viewport:space-y-1">
             <div className="flex items-start sm:items-center justify-between gap-2 sm:gap-3">
               <div className="min-w-0 flex-1">{header}</div>
               <div className="flex items-center gap-2 shrink-0">
@@ -208,7 +208,7 @@ export const MobileSheetFrame: React.FC<MobileSheetFrameProps> = ({
         <div
           ref={bodyRef}
           data-scrollable-sheet-body="true"
-          className="flex-1 min-h-0 overflow-y-auto overscroll-contain"
+          className="flex-1 min-h-[11rem] desktop-shell:min-h-0 short-viewport:min-h-[11rem] overflow-y-auto overscroll-contain"
           {...bodyAttributes}
         >
           <div
@@ -228,7 +228,7 @@ export const MobileSheetFrame: React.FC<MobileSheetFrameProps> = ({
         {/* Sticky footer: custom footer when provided, or built-in one-thumb Close bar on mobile */}
         {footer ? (
           <div
-            className={`shrink-0 border-t border-slate-800 bg-slate-900/95 px-4 sm:px-5 pt-3 backdrop-blur ${footerClassName}`}
+            className={`shrink-0 border-t border-slate-800 bg-slate-900/95 px-4 sm:px-5 pt-3 short-viewport:pt-2 backdrop-blur ${footerClassName}`}
             style={{
               paddingBottom: 'calc(0.75rem + env(safe-area-inset-bottom, 0px))',
             }}

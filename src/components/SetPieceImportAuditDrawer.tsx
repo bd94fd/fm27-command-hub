@@ -109,10 +109,10 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
         aria-labelledby="fmf-import-audit-title"
         tabIndex={-1}
         onKeyDown={(event) => trapTabKey(event, surfaceRef.current, document.activeElement)}
-        className="relative z-10 flex h-full w-full sm:w-[460px] flex-col bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 shadow-2xl outline-none"
+        className="relative z-10 flex h-full max-h-full short-viewport:max-h-full w-full sm:w-[460px] flex-col overflow-y-auto overscroll-contain bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 shadow-2xl outline-none"
       >
         {/* Drawer Header */}
-        <div className="px-5 py-4 pt-[calc(1rem+env(safe-area-inset-top))] border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 flex items-start justify-between gap-3 shrink-0">
+        <div className="px-5 py-4 short-viewport:py-2 pt-[calc(1rem+env(safe-area-inset-top))] short-viewport:pt-[calc(0.5rem+env(safe-area-inset-top))] border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 flex items-start justify-between gap-3 shrink-0">
           <div className="min-w-0 space-y-1.5">
             <SectionHeading
               id="fmf-import-audit-title"
@@ -157,7 +157,7 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
         </div>
 
         {/* Drawer Body */}
-        <div className="flex-1 overflow-y-auto overscroll-contain p-5 space-y-4">
+        <div className="flex-1 min-h-[11rem] desktop-shell:min-h-0 short-viewport:min-h-[11rem] overflow-y-auto overscroll-contain p-5 short-viewport:py-2 space-y-4">
           {error ? (
             <div
               role="alert"
@@ -381,7 +381,7 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
         </div>
 
         {/* Drawer Footer */}
-        <div className="px-5 py-4 pb-[calc(1rem+env(safe-area-inset-bottom))] border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="px-5 py-4 short-viewport:py-2 pb-[calc(1rem+env(safe-area-inset-bottom))] short-viewport:pb-[calc(0.5rem+env(safe-area-inset-bottom))] border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <button
             type="button"
             onClick={onImportAnother}

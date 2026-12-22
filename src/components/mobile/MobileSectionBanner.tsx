@@ -41,7 +41,7 @@ export function MobileSectionBanner({
       data-mobile-section-banner="true"
       className={`desktop-shell:hidden flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 ${surfaceCls} ${className}`.trim()}
     >
-      <div className="flex items-center gap-2 min-w-0">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0 flex-1 max-w-full">
         <button
           type="button"
           onClick={onBack}
@@ -54,7 +54,7 @@ export function MobileSectionBanner({
         <SectionHeading
           level={headingLevel}
           scale="page"
-          className="text-slate-900 dark:text-white whitespace-nowrap"
+          className="text-slate-900 dark:text-white min-w-0 break-words"
         >
           {title}
         </SectionHeading>

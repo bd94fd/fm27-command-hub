@@ -49,12 +49,15 @@ describe('R581: ClearSavedDataModal', () => {
     const dialog = screen.getByRole('dialog', { name: /Clear saved data\?/i });
     assert.equal(dialog.getAttribute('aria-modal'), 'true');
     assert.match(dialog.className, /\bmax-h-\[90dvh\]/);
-    assert.match(dialog.className, /\boverflow-hidden\b/);
-    assert.doesNotMatch(dialog.className, /\boverflow-y-auto\b/);
+    assert.match(dialog.className, /\bshort-viewport:max-h-full\b/);
+    assert.match(dialog.className, /\boverflow-y-auto\b/);
+    assert.match(dialog.className, /\boverscroll-contain\b/);
+    assert.doesNotMatch(dialog.className, /\boverflow-hidden\b/);
 
     const scrollBody = dialog.children[1] as HTMLElement;
     assert.match(scrollBody.className, /\bflex-1\b/);
-    assert.match(scrollBody.className, /\bmin-h-0\b/);
+    assert.match(scrollBody.className, /\bmin-h-\[11rem\]/);
+    assert.match(scrollBody.className, /\bdesktop-shell:min-h-0\b/);
     assert.match(scrollBody.className, /\boverflow-y-auto\b/);
     assert.match(scrollBody.className, /\boverscroll-contain\b/);
 

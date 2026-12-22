@@ -513,13 +513,14 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
       header: renderSortHeader('position', 'Pos'),
       numeric: true,
       stickyLeft: isAllView,
-      stickyLeftClassName: 'left-0',
+      stickyLeftBreakpoint: 'sm',
+      stickyLeftClassName: 'sm:left-0',
       headerClassName: isAllView
-        ? '!pl-2 !pr-1 !py-1 w-11 min-w-[44px] max-w-[44px] sm:w-16 sm:min-w-[64px] sm:max-w-[64px]'
+        ? 'hidden sm:table-cell !pl-2 !pr-1 !py-1 sm:w-16 sm:min-w-16 sm:max-w-16'
         : '!pl-2 !pr-1 !py-1',
       cellClassName: isAllView
         ? (row) =>
-            `!pl-2 !pr-1 w-11 min-w-[44px] max-w-[44px] sm:w-16 sm:min-w-[64px] sm:max-w-[64px] ${getStickyCellBg(row)}`
+            `hidden sm:table-cell !pl-2 !pr-1 sm:w-16 sm:min-w-16 sm:max-w-16 ${getStickyCellBg(row)}`
         : '!pl-2 !pr-1',
       ariaSort: sortKey === 'position' ? (sortAsc ? 'ascending' : 'descending') : 'none',
       render: (row) => {
@@ -546,14 +547,14 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
       id: 'clubName',
       header: renderSortHeader('clubName', 'Club'),
       stickyLeft: isAllView,
-      stickyLeftClassName: 'left-11 sm:left-16',
+      stickyLeftClassName: 'left-0 sm:left-16',
       headerClassName: isAllView
-        ? '!px-1.5 !py-1 max-w-[116px] sm:max-w-[190px] md:max-w-none overflow-hidden border-r border-slate-200 dark:border-slate-800'
+        ? '!px-1.5 !py-1 w-[132px] min-w-[132px] max-w-[132px] sm:w-auto sm:min-w-0 sm:max-w-[190px] md:max-w-none overflow-hidden border-r border-slate-200 dark:border-slate-800'
         : '!px-1.5 !py-1',
       ariaSort: sortKey === 'clubName' ? (sortAsc ? 'ascending' : 'descending') : 'none',
       cellClassName: isAllView
         ? (row) =>
-            `whitespace-nowrap !px-2 max-w-[116px] sm:max-w-[190px] md:max-w-none overflow-hidden border-r border-slate-200 dark:border-slate-800 ${getStickyCellBg(row)}`
+            `whitespace-nowrap !px-2 w-[132px] min-w-[132px] max-w-[132px] sm:w-auto sm:min-w-0 sm:max-w-[190px] md:max-w-none overflow-hidden border-r border-slate-200 dark:border-slate-800 ${getStickyCellBg(row)}`
         : 'whitespace-nowrap !px-2',
       render: (row) => {
         const rowKey = `${row.clubUid ?? row.clubName}`;
@@ -563,10 +564,22 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
           : 'font-medium text-slate-900 dark:text-slate-100';
         return (
           <div
-            className={`inline-flex items-center gap-1.5 ${
-              isAllView ? 'max-w-[100px] sm:max-w-[170px] md:max-w-none overflow-hidden' : ''
+            className={`flex items-center gap-1.5 min-w-0 ${
+              isAllView ? 'w-full max-w-[116px] sm:max-w-[174px] md:max-w-none' : ''
             }`}
           >
+            {isAllView && (
+              <span
+                aria-hidden="true"
+                className={`sm:hidden w-4 shrink-0 text-right font-mono tabular-nums text-xs ${
+                  row.isManagedClub
+                    ? 'font-semibold text-emerald-700 dark:text-emerald-400'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                {row.position}
+              </span>
+            )}
             {row.hasRivalDrilldown ? (
               <button
                 type="button"
@@ -582,26 +595,41 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
                 }}
                 aria-pressed={isSelected}
                 aria-label={`Inspect ${row.clubName} rival squad`}
-                className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center text-left hover:underline cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${nameCls}`}
+                title={row.clubName}
+                className={`min-h-[44px] desktop-shell:min-h-[36px] min-w-0 flex-1 inline-flex items-center text-left hover:underline cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${nameCls}`}
               >
-                {row.clubName}
+                <span className="truncate">{row.clubName}</span>
               </button>
             ) : (
               <span
-                className={nameCls}
-                title="Re-sync with division scope to inspect this club's visible roster"
+                className={`truncate min-w-0 flex-1 ${nameCls}`}
+                title={
+                  row.isManagedClub
+                    ? row.clubName
+                    : `${row.clubName} — Re-sync with division scope to inspect this club's visible roster`
+                }
               >
                 {row.clubName}
               </span>
             )}
             {row.isManagedClub && (
-              <span className="px-1.5 py-0.5 rounded-md text-xs font-medium whitespace-nowrap bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30">
-                Your Club
+              <span className="shrink-0 px-1.5 py-0.5 rounded-md text-xs font-medium whitespace-nowrap bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30">
+                <span className={isAllView ? 'hidden sm:inline' : ''}>Your Club</span>
+                {isAllView && (
+                  <span className="sm:hidden" aria-hidden="true">
+                    You
+                  </span>
+                )}
               </span>
             )}
             {row.isNextOpponent && (
-              <span className="px-1.5 py-0.5 rounded-md text-xs font-medium whitespace-nowrap bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30">
-                Next Opponent
+              <span className="shrink-0 px-1.5 py-0.5 rounded-md text-xs font-medium whitespace-nowrap bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30">
+                <span className={isAllView ? 'hidden sm:inline' : ''}>Next Opponent</span>
+                {isAllView && (
+                  <span className="sm:hidden" aria-hidden="true">
+                    Next
+                  </span>
+                )}
               </span>
             )}
           </div>

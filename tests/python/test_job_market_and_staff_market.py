@@ -1375,6 +1375,7 @@ class TestJobMarketAndStaffMarket(unittest.TestCase):
         """Runtime regression against real fmsave._merge_membership (Roadmap: R682):
         passing {} as listed_pairs must succeed with zero AttributeError fallbacks."""
         import contextlib
+        import os
         import struct
         from unittest import mock
 

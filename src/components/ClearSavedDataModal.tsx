@@ -81,13 +81,7 @@ export const ClearSavedDataModal: React.FC<ClearSavedDataModalProps> = ({
   return (
     <div
       ref={rootRef}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm"
-      style={{
-        paddingTop: 'calc(1rem + env(safe-area-inset-top, 0px))',
-        paddingRight: 'calc(1rem + env(safe-area-inset-right, 0px))',
-        paddingBottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))',
-        paddingLeft: 'calc(1rem + env(safe-area-inset-left, 0px))',
-      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm pt-[calc(1rem+env(safe-area-inset-top,0px))] pr-[calc(1rem+env(safe-area-inset-right,0px))] pb-[calc(1rem+env(safe-area-inset-bottom,0px))] pl-[calc(1rem+env(safe-area-inset-left,0px))] short-viewport:py-2"
       onClick={(event) => {
         if (event.target === event.currentTarget && !isClearing) {
           onCancel();
@@ -102,9 +96,9 @@ export const ClearSavedDataModal: React.FC<ClearSavedDataModalProps> = ({
         aria-describedby="clear-saved-data-dialog-description"
         tabIndex={-1}
         onKeyDown={handleKeyDown}
-        className="flex w-full max-w-lg max-h-[90dvh] flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-950 shadow-2xl shadow-black/70 focus:outline-none"
+        className="flex w-full max-w-lg max-h-[90dvh] short-viewport:max-h-full flex-col overflow-y-auto overscroll-contain rounded-2xl border border-slate-800 bg-slate-950 shadow-2xl shadow-black/70 focus:outline-none"
       >
-        <div className="shrink-0 flex items-start justify-between gap-3 border-b border-slate-800 px-4 py-4 sm:px-6 sm:py-5">
+        <div className="shrink-0 flex items-start justify-between gap-3 border-b border-slate-800 px-4 py-4 short-viewport:py-2 sm:px-6 sm:py-5">
           <div className="min-w-0 flex-1">
             <SectionHeading
               level={2}
@@ -131,7 +125,7 @@ export const ClearSavedDataModal: React.FC<ClearSavedDataModalProps> = ({
           </button>
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-4 px-4 py-4 sm:px-6 sm:py-5">
+        <div className="flex-1 min-h-[11rem] desktop-shell:min-h-0 short-viewport:min-h-[11rem] overflow-y-auto overscroll-contain space-y-4 px-4 py-4 short-viewport:py-2 sm:px-6 sm:py-5">
           <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
@@ -176,7 +170,7 @@ export const ClearSavedDataModal: React.FC<ClearSavedDataModalProps> = ({
           </div>
         </div>
 
-        <div className="shrink-0 flex flex-col-reverse gap-3 border-t border-slate-800 bg-slate-900/50 px-4 py-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-6">
+        <div className="shrink-0 flex flex-col-reverse gap-3 border-t border-slate-800 bg-slate-900/50 px-4 py-4 short-viewport:py-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-6">
           {showExportBackupFirst ? (
             <button
               type="button"

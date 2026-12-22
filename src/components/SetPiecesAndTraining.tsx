@@ -751,7 +751,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
 
                 <PrimaryButton
                   onClick={() => handleExportRoutine(activeRoutine)}
-                  className="gap-2 whitespace-nowrap"
+                  className="gap-2 flex-wrap max-w-full whitespace-normal sm:whitespace-nowrap text-center"
                 >
                   <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>Export Routine</span>

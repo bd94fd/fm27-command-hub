@@ -356,47 +356,50 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
       <div
         ref={surfaceRef}
         tabIndex={-1}
-        className="h-full w-full max-w-2xl overflow-y-auto border-l border-slate-800 bg-slate-900 shadow-2xl flex flex-col"
+        className="h-full w-full max-w-2xl overflow-y-auto overscroll-contain border-l border-slate-800 bg-slate-900 shadow-2xl flex flex-col"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => trapTabKey(e, surfaceRef.current, document.activeElement)}
       >
-        {/* Header */}
+        {/* Pinned Compact Top Bar: Title & Close Only */}
         <div
-          className="sticky top-0 z-10 border-b border-slate-800 bg-slate-900/95 px-5 pb-3 backdrop-blur space-y-3"
+          data-testid="kb-sticky-header"
+          className="sticky top-0 z-10 shrink-0 border-b border-slate-800 bg-slate-900/95 px-4 sm:px-5 pb-3 short-viewport:py-2 backdrop-blur"
           style={{ paddingTop: 'calc(1rem + env(safe-area-inset-top, 0px))' }}
         >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300">
                 <BookOpen className="h-4 w-4" />
               </div>
-              <div>
-                <SectionHeading level={2} scale="section" className="text-white">
-                  FM27 Knowledge Hub &amp; Dual-Phase Encyclopedia
-                </SectionHeading>
-                <p className="text-xs text-slate-400">
-                  {developerDiagnosticsEnabled
-                    ? activeCompatibility
-                      ? `Active save build: ${activeCompatibility.build} (${activeCompatibility.level}) · Pure IP/OOP role catalogue`
-                      : `Verified through FM27 ${VERIFIED_FM27_PATCH} · Pure IP/OOP role catalogue (zero legacy duties)`
-                    : `FM27 ${VERIFIED_FM27_PATCH} tactical roles, match engine guides, and playbook`}
-                </p>
-              </div>
+              <SectionHeading level={2} scale="section" className="min-w-0 text-white break-words">
+                FM27 Knowledge Hub &amp; Dual-Phase Encyclopedia
+              </SectionHeading>
             </div>
             <IconButton
               onClick={onClose}
-              className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-[32px] rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white"
+              className="shrink-0 min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-[32px] rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white"
               aria-label="Close knowledge base"
             >
               <X aria-hidden="true" className="h-5 w-5" />
             </IconButton>
           </div>
+        </div>
+
+        {/* Scrollable Subtitle & 3-Tab Switcher */}
+        <div className="shrink-0 border-b border-slate-800 bg-slate-900/95 px-4 sm:px-5 py-3 short-viewport:py-2 space-y-3 short-viewport:space-y-2">
+          <p className="text-xs text-slate-400">
+            {developerDiagnosticsEnabled
+              ? activeCompatibility
+                ? `Active save build: ${activeCompatibility.build} (${activeCompatibility.level}) · Pure IP/OOP role catalogue`
+                : `Verified through FM27 ${VERIFIED_FM27_PATCH} · Pure IP/OOP role catalogue (zero legacy duties)`
+              : `FM27 ${VERIFIED_FM27_PATCH} tactical roles, match engine guides, and playbook`}
+          </p>
 
           {/* Drawer Tab Switcher */}
-          <div {...drawerTablist.getTablistProps()} className="grid grid-cols-3 gap-1.5">
+          <div {...drawerTablist.getTablistProps()} className="grid grid-cols-3 gap-2">
             <button
               {...drawerTablist.getTabProps('mechanics', 0)}
-              className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold border transition cursor-pointer ${
+              className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold border transition cursor-pointer ${
                 drawerTab === 'mechanics'
                   ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
                   : 'surface-recessed text-slate-400 hover:text-slate-200'
@@ -407,7 +410,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
             </button>
             <button
               {...drawerTablist.getTabProps('roles', 1)}
-              className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold border transition cursor-pointer ${
+              className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold border transition cursor-pointer ${
                 drawerTab === 'roles'
                   ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
                   : 'surface-recessed text-slate-400 hover:text-slate-200'
@@ -418,7 +421,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
             </button>
             <button
               {...drawerTablist.getTabProps('playbook', 2)}
-              className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold border transition cursor-pointer ${
+              className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold border transition cursor-pointer ${
                 drawerTab === 'playbook'
                   ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
                   : 'surface-recessed text-slate-400 hover:text-slate-200'

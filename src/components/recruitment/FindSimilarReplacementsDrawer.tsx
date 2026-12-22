@@ -146,62 +146,65 @@ export const FindSimilarReplacementsDrawer: React.FC<FindSimilarReplacementsDraw
         aria-labelledby={titleId}
         tabIndex={-1}
         onKeyDown={(event) => trapTabKey(event, drawerRef.current, document.activeElement)}
-        className="relative flex h-full w-full max-w-[440px] flex-col border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl outline-none pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
+        className="relative flex h-full max-h-full short-viewport:max-h-full w-full max-w-[440px] flex-col overflow-y-auto overscroll-contain border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl outline-none pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
         data-testid="find-similar-drawer"
       >
-        {/* Drawer Header */}
-        <div className="flex items-start justify-between gap-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/95 p-4">
-          <div className="min-w-0">
-            <SectionHeading
-              level={2}
-              scale="section"
-              id={titleId}
-              className="text-slate-900 dark:text-white truncate"
-            >
-              Similar to {departingPlayer.name}
-            </SectionHeading>
-            <p className="mt-1 type-meta font-mono text-slate-600 dark:text-slate-400">
-              Visible Attributes Only · {departingPlayer.position} · {attrPoolLabel}
-            </p>
-          </div>
+        {/* Pinned Compact Header: Title & Close Button Only */}
+        <div
+          data-testid="find-similar-header"
+          className="shrink-0 sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/95 px-4 py-3 short-viewport:py-2"
+        >
+          <SectionHeading
+            level={2}
+            scale="section"
+            id={titleId}
+            className="min-w-0 flex-1 text-slate-900 dark:text-white truncate"
+          >
+            Similar to {departingPlayer.name}
+          </SectionHeading>
           <IconButton
             aria-label="Close similar replacements drawer"
             onClick={onClose}
-            className="min-h-11 min-w-11 desktop-shell:min-h-8 desktop-shell:min-w-8 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition-colors"
+            className="shrink-0 min-h-11 min-w-11 desktop-shell:min-h-8 desktop-shell:min-w-8 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition-colors"
           >
             <X aria-hidden="true" className="h-4 w-4" />
           </IconButton>
         </div>
 
-        {/* Filter Chips */}
-        <div
-          role="group"
-          aria-label="Filter replacement candidates"
-          className="flex flex-wrap items-center gap-2 border-b border-slate-200 dark:border-slate-800 px-4 py-3"
-        >
-          {FILTER_OPTIONS.map((option) => {
-            const isActive = activeFilter === option.id;
-            return (
-              <button
-                key={option.id}
-                type="button"
-                aria-pressed={isActive}
-                onClick={() => setActiveFilter(option.id)}
-                className={`min-h-11 desktop-shell:min-h-8 inline-flex items-center justify-center rounded-lg border px-3 py-1 type-meta font-semibold transition-colors cursor-pointer ${
-                  isActive
-                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
-                    : 'border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-800'
-                }`}
-              >
-                {option.label}
-              </button>
-            );
-          })}
+        {/* Scrollable Subtitle & Filter Chips Strip */}
+        <div className="shrink-0 border-b border-slate-200 dark:border-slate-800 px-4 py-2 space-y-2">
+          <p className="type-meta font-mono text-slate-600 dark:text-slate-400">
+            Visible Attributes Only · {departingPlayer.position} · {attrPoolLabel}
+          </p>
+          <div
+            role="group"
+            aria-label="Filter replacement candidates"
+            className="flex flex-wrap items-center gap-2"
+          >
+            {FILTER_OPTIONS.map((option) => {
+              const isActive = activeFilter === option.id;
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  aria-pressed={isActive}
+                  onClick={() => setActiveFilter(option.id)}
+                  className={`min-h-11 desktop-shell:min-h-8 inline-flex items-center justify-center rounded-lg border px-3 py-1 type-meta font-semibold transition-colors cursor-pointer ${
+                    isActive
+                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                      : 'border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* Ranked Candidate List */}
         {rankedCandidates.length === 0 ? (
-          <div className="flex-1 overflow-y-auto overscroll-contain p-4">
+          <div className="flex-1 min-h-[11rem] desktop-shell:min-h-0 short-viewport:min-h-[11rem] overflow-y-auto overscroll-contain p-4">
             <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-4 text-center space-y-2">
               <Search aria-hidden="true" className="mx-auto h-5 w-5 text-slate-400" />
               <p className="text-xs font-semibold text-slate-900 dark:text-white">
@@ -214,7 +217,7 @@ export const FindSimilarReplacementsDrawer: React.FC<FindSimilarReplacementsDraw
             </div>
           </div>
         ) : filteredCandidates.length === 0 ? (
-          <div className="flex-1 overflow-y-auto overscroll-contain p-4">
+          <div className="flex-1 min-h-[11rem] desktop-shell:min-h-0 short-viewport:min-h-[11rem] overflow-y-auto overscroll-contain p-4">
             <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-4 text-center space-y-3">
               <p className="text-xs font-semibold text-slate-900 dark:text-white">
                 No candidates match this filter
@@ -233,7 +236,10 @@ export const FindSimilarReplacementsDrawer: React.FC<FindSimilarReplacementsDraw
             </div>
           </div>
         ) : (
-          <div ref={listWrapperRef} className="flex-1 min-h-0">
+          <div
+            ref={listWrapperRef}
+            className="flex-1 min-h-[11rem] desktop-shell:min-h-0 short-viewport:min-h-[11rem]"
+          >
             <VList
               ref={listRef}
               className="h-full overscroll-contain p-4"
