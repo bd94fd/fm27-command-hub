@@ -4376,7 +4376,7 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
     assert.equal(generateCalls, 1);
   });
 
-  it('R553: POST /api/fm27/tactical-chat scrubs raw CA/PA tokens from liveAppContext and importedFileContext while leaving user message unredacted', async () => {
+  it('R553/R689: POST /api/fm27/tactical-chat scrubs raw CA/PA tokens from liveAppContext, importedFileContext, and current-turn user message', async () => {
     let capturedSystemInstruction = '';
     let capturedUserPartsText: string[] = [];
 
@@ -4464,9 +4464,14 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
         t.includes("Manager's Current Message"),
       );
       assert.ok(userMessagePart, 'Expected manager message part in Gemini turn');
+      assert.equal(
+        userMessagePart.includes('CA 160'),
+        false,
+        'R689: current-turn user message must scrub raw CA/PA tokens',
+      );
       assert.ok(
-        userMessagePart.includes('My question mentions CA 160 in user prose'),
-        'User-typed chat message must remain unredacted',
+        userMessagePart.includes('My question mentions [redacted] in user prose'),
+        `Expected scrubbed user message, got: ${userMessagePart}`,
       );
     } finally {
       await chatSrv.close();
@@ -4959,9 +4964,14 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
         );
       }
       assert.ok(historyModelText.includes('[redacted]'));
+      assert.equal(
+        currentMsgText.includes('CA 160'),
+        false,
+        'R689: current-turn user message must scrub raw CA/PA tokens',
+      );
       assert.ok(
-        currentMsgText.includes('Follow-up mentioning CA 160 in current user question'),
-        'Current user message must remain unredacted',
+        currentMsgText.includes('Follow-up mentioning [redacted] in current user question'),
+        `Expected scrubbed current user message, got: ${currentMsgText}`,
       );
     } finally {
       console.error = originalError;
@@ -5556,5 +5566,176 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
       request_id: 'req-decode-r674',
     });
     assert.equal(JSON.stringify(records[2]).includes('127.0.0.1'), false);
+  });
+
+  it('R689: match-debrief and journey-report scrub structured CA/PA keys into valid JSON while preserving caStars/paStars, and tactical-chat scrubs current-turn message', async () => {
+    let lastContents: Array<{ role?: string; parts?: Array<{ text?: string }> }> = [];
+    let nextReply = '{}';
+    const config = loadServerConfig({
+      PORT: '0',
+      GEMINI_API_KEY: 'test-key-r689',
+    } as NodeJS.ProcessEnv);
+    const app = await createApp({
+      config,
+      serveFrontend: false,
+      geminiService: new GeminiService({
+        config,
+        clientFactory: () => ({
+          models: {
+            generateContent: (async (params: { contents?: unknown }) => {
+              lastContents = Array.isArray(params.contents)
+                ? (params.contents as Array<{ role?: string; parts?: Array<{ text?: string }> }>)
+                : [];
+              return { text: nextReply };
+            }) as never,
+          },
+        }),
+      }),
+    });
+    const srv = await startTestServer(app);
+
+    try {
+      // 1. match-debrief structured object scrubbing -> valid JSON with zero raw CA/PA keys/values
+      nextReply = JSON.stringify({
+        headlineVerdict: 'Strong press won the midfield battle.',
+        xgAndExecutionAudit: 'Created 2.1 xG.',
+        primaryTacticalFlaws: ['Right flank left open'],
+        subOptimalRoleCombinations: ['None'],
+        inGameAdjustmentRecommendations: ['Drop line slightly'],
+        sourceCitations: ['Matches · Debrief'],
+      });
+      const debriefRes = await fetch(`${srv.baseUrl}/api/fm27/match-debrief`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clubName: 'KVV Zelzate',
+          currencySymbol: '€',
+          matchSummary: {
+            score: '2 - 1',
+            CA: 145,
+            PA: 175,
+            ca: 138,
+            pa: 170,
+            currentAbility: 142,
+            potentialAbility: -9,
+            current_ability: 140,
+            potential_ability: 180,
+            caPa: '145/175',
+            rawCa: 145,
+            rawPa: 175,
+            caStars: 3.5,
+            paStars: 4.5,
+            notes: 'Rated Current Ability: 4/5 stars with CA145 and | **CA** | **145** |',
+          },
+        }),
+      });
+      assert.equal(debriefRes.status, 200);
+      const debriefPromptText = lastContents[0]?.parts?.[0]?.text ?? '';
+      const debriefJsonStart = debriefPromptText.indexOf('{');
+      assert.ok(debriefJsonStart >= 0, 'Expected JSON payload in match-debrief prompt');
+      const parsedDebrief = JSON.parse(debriefPromptText.slice(debriefJsonStart)) as {
+        match: Record<string, unknown>;
+      };
+      assert.equal(parsedDebrief.match.caStars, 3.5);
+      assert.equal(parsedDebrief.match.paStars, 4.5);
+      assert.equal(
+        parsedDebrief.match.notes,
+        'Rated Current Ability: 4/5 stars with [redacted] and [redacted]',
+      );
+      for (const forbiddenKey of [
+        'CA',
+        'PA',
+        'ca',
+        'pa',
+        'currentAbility',
+        'potentialAbility',
+        'current_ability',
+        'potential_ability',
+        'caPa',
+        'rawCa',
+        'rawPa',
+      ]) {
+        assert.equal(
+          forbiddenKey in parsedDebrief.match,
+          false,
+          `Expected forbidden key "${forbiddenKey}" omitted from match-debrief payload`,
+        );
+      }
+
+      // 2. journey-report structured object scrubbing -> valid JSON with zero raw CA/PA keys/values
+      nextReply = JSON.stringify({
+        headline: 'Steady progression.',
+        journeyArc: 'Midfield matured.',
+        whatImproved: ['Pressing'],
+        whatWorsened: ['None'],
+        thingsToNote: ['Good depth'],
+        tacticalEvolution: 'Cleaner build-up.',
+        governanceAndPromisesAudit: 'Board pleased.',
+        priorityNextActions: ['Renew GK'],
+        sourceCitations: ['Hub · Journey'],
+      });
+      const journeyRes = await fetch(`${srv.baseUrl}/api/fm27/journey-report`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clubName: 'KVV Zelzate',
+          currencySymbol: '€',
+          journeySummary: {
+            from: 'Sep',
+            to: 'Nov',
+            topRiser: {
+              name: 'Wonderkid',
+              CA: 145,
+              PA: 175,
+              ca: 138,
+              currentAbility: 142,
+              potentialAbility: -9,
+              caStars: 3.5,
+              paStars: 5,
+              note: 'CA: 3/5★ and **PA** (175)',
+            },
+          },
+        }),
+      });
+      assert.equal(journeyRes.status, 200);
+      const journeyPromptText = lastContents[0]?.parts?.[0]?.text ?? '';
+      const journeyJsonStart = journeyPromptText.indexOf('{');
+      assert.ok(journeyJsonStart >= 0, 'Expected JSON payload in journey-report prompt');
+      const parsedJourney = JSON.parse(journeyPromptText.slice(journeyJsonStart)) as {
+        topRiser: Record<string, unknown>;
+      };
+      assert.equal(parsedJourney.topRiser.caStars, 3.5);
+      assert.equal(parsedJourney.topRiser.paStars, 5);
+      assert.equal(parsedJourney.topRiser.note, 'CA: 3/5★ and [redacted]');
+      for (const forbiddenKey of ['CA', 'PA', 'ca', 'currentAbility', 'potentialAbility']) {
+        assert.equal(forbiddenKey in parsedJourney.topRiser, false);
+      }
+
+      // 3. tactical-chat scrubs current-turn message while preserving /5 star ratings
+      nextReply = JSON.stringify({
+        screenDetected: 'Tactical Question',
+        inGameDate: '15/10/2027',
+        analysisMarkdown: 'Use him as an Inside Forward.',
+        immediateClicks: ['Start him on the left'],
+        followUpQuestions: ['Check stamina?'],
+        sourceCitations: ['Squad · Player Detail'],
+      });
+      const chatRes = await fetch(`${srv.baseUrl}/api/fm27/tactical-chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clubName: 'KVV Zelzate',
+          message: 'Scout says Current Ability: 4/5 stars, PA-9, and **CA** (145)',
+        }),
+      });
+      assert.equal(chatRes.status, 200);
+      const chatUserText = lastContents[0]?.parts?.[0]?.text ?? '';
+      assert.ok(chatUserText.includes('Current Ability: 4/5 stars'));
+      assert.equal(chatUserText.includes('PA-9'), false);
+      assert.equal(chatUserText.includes('145'), false);
+      assert.ok(chatUserText.includes('[redacted]'));
+    } finally {
+      await srv.close();
+    }
   });
 });

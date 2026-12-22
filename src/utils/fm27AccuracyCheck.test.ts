@@ -849,3 +849,39 @@ test('R661: eliminates prose false positives, catches plural roles/legacy codes/
     console.warn = originalWarn;
   }
 });
+
+test('R689: checkFm27ResponseWarnings preserves /5 star ratings and catches compact uppercase, Markdown table, and bold parenthesized CA/PA tokens', () => {
+  for (const clean of [
+    'Current Ability: 4/5 stars in this division.',
+    'Scout summary: CA: 3/5★ right now.',
+    'Potential Ability: 4/5 stars if he plays weekly.',
+    'Youth report: PA: 4/5★ upside.',
+    'Attributes Pa=14 and ca=12 look strong; ca 145 prose.',
+  ]) {
+    const check = checkFm27ResponseWarnings(clean);
+    assert.equal(
+      check.passed,
+      true,
+      `Expected R689 clean sample to pass: "${clean}" -> ${JSON.stringify(check.warnings)}`,
+    );
+    assert.deepEqual(check.warnings, []);
+  }
+
+  for (const leak of [
+    'Player sits at CA145 today.',
+    'Ceiling reaches PA175 at peak.',
+    'Wonderkid range is PA-9.',
+    'Dynamic potential is PA-8.5.',
+    '| **CA** | **145** |',
+    '| **Current Ability** | 145 |',
+    'Scout estimate **CA** (145) is solid.',
+    'Projected peak **PA** (175) is elite.',
+  ]) {
+    const check = checkFm27ResponseWarnings(leak);
+    assert.equal(check.passed, false, `Expected R689 leak to fail: "${leak}"`);
+    assert.ok(
+      check.warnings.some((w) => w.includes('raw numeric CA/PA')),
+      `Expected raw numeric CA/PA warning for "${leak}", got: ${JSON.stringify(check.warnings)}`,
+    );
+  }
+});

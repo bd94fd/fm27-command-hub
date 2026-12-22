@@ -35,11 +35,17 @@ import {
   formatProjectedWageRoomForAnalyst,
 } from './projectedWageRoom';
 import {
+  applyCustomSlotOverrides,
   CustomSlotOverride,
   FormationPresetKey,
   isSuspensionActiveForCompetition,
   solveBestXi,
 } from './bestXiSolver';
+import {
+  isIncomingLoanPlayer,
+  resolveClubWeeklyWageShare,
+  resolveIncomingLoanMonthsLeft,
+} from './loanSemantics';
 import { buildAiResearchContextBlock } from './fmfShortlistExporter';
 import type { DeepJourneyReport } from '../services/saveCache';
 import type { CustomTacticPreset } from '../services/fmStorage';
@@ -121,6 +127,7 @@ import {
   formatStarRating,
   formatWeeklyWage,
   resolveCurrencySymbol,
+  type CurrencySymbol,
 } from './formatting';
 import {
   countSquadPool,
@@ -508,6 +515,29 @@ function buildKnowledgeGroundingContextBlock(options: {
     fullText: knowledgeBlock,
     compactText: compactKnowledgeBlock,
   };
+}
+
+function formatPlayerClubWeeklyWage(player: PlayerRecord, currencySymbol: CurrencySymbol): string {
+  const clubWage = resolveClubWeeklyWageShare(player);
+  if (clubWage === null) return MISSING_VALUE;
+  if (clubWage === 0) return `${currencySymbol}0/wk`;
+  return formatWeeklyWage(clubWage, currencySymbol);
+}
+
+function formatPlayerSquadProfileExpiry(player: PlayerRecord): string {
+  if (isIncomingLoanPlayer(player)) {
+    const loanEnd = player.loanDetails?.loanEnd?.trim();
+    const monthsLeft = resolveIncomingLoanMonthsLeft(player);
+    if (loanEnd) {
+      const shortEnd = formatShortContractExpiry(loanEnd);
+      return monthsLeft !== null ? `Loan ${shortEnd}(${monthsLeft}m)` : `Loan ${shortEnd}`;
+    }
+    if (monthsLeft !== null) {
+      return `Loan ${monthsLeft}m`;
+    }
+    return `Loan ${MISSING_VALUE}`;
+  }
+  return formatShortContractExpiry(player.expires);
 }
 
 export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): string {
@@ -1089,19 +1119,16 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
     excludeSuspended: false,
   });
 
-  // Apply manual Pitch Builder playerId swaps on top of warRoomSolved.startingXI
-  const effectiveWarRoomXi = warRoomSolved.startingXI.map((slot) => {
-    const override = customSlots?.find((c) => c.slotId === slot.slotId);
-    if (!override?.playerId) return slot;
-    const manualPlayer = players.find((p) => p.id === override.playerId);
-    if (!manualPlayer) return slot;
-    return {
-      ...slot,
-      player: manualPlayer,
-      ipRole: override.ipRole || slot.ipRole,
-      oopRole: override.oopRole || slot.oopRole,
-    };
+  // Apply manual Pitch Builder playerId swaps on top of warRoomSolved using the canonical override solver
+  const effectiveWarRoomSolved = applyCustomSlotOverrides(warRoomSolved, players, {
+    customSlots,
+    excludeInjured: true,
+    excludeSuspended: true,
+    excludeTrialists: true,
+    activeSuspensions,
+    nextCompetitionName,
   });
+  const effectiveWarRoomXi = effectiveWarRoomSolved.startingXI;
 
   const activeCustomPreset =
     state.customTacticPresets && state.customTacticPresets.length > 0
@@ -1157,7 +1184,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
         : `=== WAR ROOM COMPUTED ${activeShape} STARTING XI ===`;
     const xiLines = [
       header,
-      `AvgFit:${warRoomSolved.averageFitPct}% | CB Lock: ${cbNames || MISSING_VALUE}`,
+      `AvgFit:${effectiveWarRoomSolved.averageFitPct}% | CB Lock: ${cbNames || MISSING_VALUE}`,
       ...(activePresetSummaryLine ? [activePresetSummaryLine] : []),
       xiCompact,
     ];
@@ -1245,7 +1272,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
       .slice(0, 3)
       .map(
         (w) =>
-          `${w.player.name}(${w.player.position},${formatWeeklyWage(w.player.wagePw, currencySymbol)})`,
+          `${w.player.name}(${w.player.position},${formatPlayerClubWeeklyWage(w.player, currencySymbol)})`,
       )
       .join(', ') || 'None';
   const hasDecodedCaptaincy = Boolean(
@@ -1403,7 +1430,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
       `IN-GAME SURPLUS TO REQUIREMENTS (Active Sale Targets — Listed in FM27, DO NOT PICK ON BENCH/XI IF COVER EXISTS): ${surplusPlayers
         .map(
           (p) =>
-            `${p.name}(${p.position},${formatWeeklyWage(p.wagePw, currencySymbol)},${fmtStat(p.minutes, 'm')},${fmtStat(p.goals, 'G')}/${fmtStat(p.xG, 'xG', 2)},${fmtStat(p.assists, 'A')})`,
+            `${p.name}(${p.position},${formatPlayerClubWeeklyWage(p, currencySymbol)},${fmtStat(p.minutes, 'm')},${fmtStat(p.goals, 'G')}/${fmtStat(p.xG, 'xG', 2)},${fmtStat(p.assists, 'A')})`,
         )
         .join(' | ')}`,
     );
@@ -1416,7 +1443,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
       `APP ADVICE — Recommended to Sell (NOT Listed In-Game Yet): ${appRecommendedOnlySales
         .map((a) => {
           const succPart = formatYouthSuccessorPart(a.tags);
-          return `${a.player.name}(${a.player.position},${formatWeeklyWage(a.player.wagePw, currencySymbol)},InGame:${a.player.status}${succPart})`;
+          return `${a.player.name}(${a.player.position},${formatPlayerClubWeeklyWage(a.player, currencySymbol)},InGame:${a.player.status}${succPart})`;
         })
         .join(' | ')}`,
     );
@@ -1427,7 +1454,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
       `Sell / Transfer List (Already Surplus In-Game): ${inGameListedWithYouth
         .map((a) => {
           const succPart = formatYouthSuccessorPart(a.tags);
-          return `${a.player.name}(${a.player.position},${formatWeeklyWage(a.player.wagePw, currencySymbol)},IN-GAME SURPLUS${succPart})`;
+          return `${a.player.name}(${a.player.position},${formatPlayerClubWeeklyWage(a.player, currencySymbol)},IN-GAME SURPLUS${succPart})`;
         })
         .join(' | ')}`,
     );
@@ -1441,7 +1468,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
       `Replace Before Selling: ${replaceList
         .map(
           (a) =>
-            `${a.player.name}(${a.player.position},${formatWeeklyWage(a.player.wagePw, currencySymbol)})`,
+            `${a.player.name}(${a.player.position},${formatPlayerClubWeeklyWage(a.player, currencySymbol)})`,
         )
         .join(' | ')}`,
     );
@@ -1455,7 +1482,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
       `Promote to Backup (DO NOT LOAN OUT): ${promoteYouthList
         .map((a) => {
           const tag = a.tags.find((t) => t.startsWith('Promote to Backup'))!;
-          return `${a.player.name}(${a.player.position},${formatStarRating(a.player.ability)}/${formatStarRating(a.player.potential)},${formatWeeklyWage(a.player.wagePw, currencySymbol)},${tag})`;
+          return `${a.player.name}(${a.player.position},${formatStarRating(a.player.ability)}/${formatStarRating(a.player.potential)},${formatPlayerClubWeeklyWage(a.player, currencySymbol)},${tag})`;
         })
         .join(' | ')}`,
     );
@@ -1479,7 +1506,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
       `Renew Now: ${renewList
         .map(
           (a) =>
-            `${a.player.name}(${a.player.position},${formatWeeklyWage(a.player.wagePw, currencySymbol)},exp ${formatContractExpiry(a.player.expires)})`,
+            `${a.player.name}(${a.player.position},${formatPlayerClubWeeklyWage(a.player, currencySymbol)},exp ${formatContractExpiry(a.player.expires)})`,
         )
         .join(' | ')}`,
     );
@@ -1491,7 +1518,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
       `Let Expire: ${letExpireList
         .map(
           (a) =>
-            `${a.player.name}(${a.player.position},${formatWeeklyWage(a.player.wagePw, currencySymbol)},exp ${formatContractExpiry(a.player.expires)})`,
+            `${a.player.name}(${a.player.position},${formatPlayerClubWeeklyWage(a.player, currencySymbol)},exp ${formatContractExpiry(a.player.expires)})`,
         )
         .join(' | ')}`,
     );
@@ -2083,6 +2110,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
     const blocksNext = pBans.some((b) => isSuspensionActiveForCompetition(b, nextCompetitionName));
     const banTag = blocksNext ? ' [BANNED]' : pBans.length > 0 ? ' [CUP-BAN]' : '';
     const injTag = p.status === 'Injured' ? ' [INJ]' : '';
+    const loanTag = isIncomingLoanPlayer(p) ? ' [LOAN]' : '';
     const trialTag = p.onTrial ? ' [ON TRIAL]' : '';
     const unitTag =
       p.teamSlot && p.teamSlot > 0
@@ -2150,7 +2178,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
       const val = readValidAttribute(raw);
       return val !== null ? String(val) : MISSING_VALUE;
     };
-    return `${p.name}${unitTag}|${p.position}|${formatAge(p.age)}y|${formatStarRating(p.ability)}/${formatStarRating(p.potential)}|${standing}|${formatWeeklyWage(p.wagePw, currencySymbol)}|${formatShortContractExpiry(p.expires)}|C${p.condition ?? '?'}%|${bestFitStr}|${posFamStr ? `${posFamStr}|` : ''}${statsStr}${gkXgpStr}${pressingStr}${trainingStr}|P${fmtAttr(a.pace)}S${fmtAttr(a.stamina)}J${fmtAttr(a.jumpingReach)}Pa${fmtAttr(a.passing)}F${fmtAttr(a.finishing)}T${fmtAttr(a.tackling)}D${fmtAttr(a.decisions)}W${fmtAttr(a.workRate)}${badgeStr}${traitStr}${formStr}${hgStr}${shortVerdict}${captainTag}${trialTag}${banTag}${injTag}`;
+    return `${p.name}${unitTag}|${p.position}|${formatAge(p.age)}y|${formatStarRating(p.ability)}/${formatStarRating(p.potential)}|${standing}|${formatPlayerClubWeeklyWage(p, currencySymbol)}|${formatPlayerSquadProfileExpiry(p)}|C${p.condition ?? '?'}%|${bestFitStr}|${posFamStr ? `${posFamStr}|` : ''}${statsStr}${gkXgpStr}${pressingStr}${trainingStr}|P${fmtAttr(a.pace)}S${fmtAttr(a.stamina)}J${fmtAttr(a.jumpingReach)}Pa${fmtAttr(a.passing)}F${fmtAttr(a.finishing)}T${fmtAttr(a.tackling)}D${fmtAttr(a.decisions)}W${fmtAttr(a.workRate)}${badgeStr}${traitStr}${formStr}${hgStr}${shortVerdict}${captainTag}${loanTag}${trialTag}${banTag}${injTag}`;
   });
 
   const hasTrialistsInPool = profiledSquad.some((p) => p.onTrial);

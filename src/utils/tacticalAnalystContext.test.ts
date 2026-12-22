@@ -5610,3 +5610,313 @@ test('R664: diagnoseTacticalAnalystPayload uses boundary-anchored standing check
     'Trialists must not trigger false War Room XI slot warnings',
   );
 });
+
+test('R689: live context uses loanSemantics (club wage share, [LOAN], loan expiry), suppresses trialist wages, and routes customSlots through applyCustomSlotOverrides while preserving R470', () => {
+  const originalLocalStorage = (globalThis as Record<string, unknown>).localStorage;
+  let clubDnaReadCount = 0;
+  (globalThis as Record<string, unknown>).localStorage = {
+    getItem(key: string) {
+      if (key.includes('club_dna')) clubDnaReadCount += 1;
+      return null;
+    },
+    setItem() {},
+    removeItem() {},
+    clear() {},
+    key() {
+      return null;
+    },
+    length: 0,
+  };
+
+  try {
+    const baseAttrs = {
+      pace: 14,
+      acceleration: 14,
+      stamina: 14,
+      jumpingReach: 13,
+      passing: 14,
+      finishing: 13,
+      tackling: 13,
+      decisions: 14,
+      workRate: 14,
+      positioning: 13,
+      composure: 13,
+      firstTouch: 14,
+      vision: 13,
+      marking: 13,
+      crossing: 13,
+      dribbling: 13,
+      offTheBall: 13,
+      reflexes: 14,
+      handling: 14,
+      oneOnOnes: 14,
+      aerialReach: 14,
+    };
+    const mk = (
+      id: string,
+      name: string,
+      position: string,
+      overrides: Partial<PlayerRecord> = {},
+    ): PlayerRecord => ({
+      ...samplePlayers[0],
+      id,
+      name,
+      number: 10,
+      position,
+      age: 24,
+      ability: 3.5,
+      potential: 4.0,
+      status: 'Starter',
+      wagePw: 18_000,
+      expires: '30/06/2028',
+      condition: 96,
+      ipRole: position === 'GK' ? 'Goalkeeper' : 'Central Midfielder',
+      oopRole: position === 'GK' ? 'Goalkeeper' : 'Central Midfielder',
+      apps: '10',
+      minutes: 900,
+      goals: 1,
+      assists: 2,
+      xG: 1.1,
+      xA: 1.5,
+      rating: 7.1,
+      attributes: baseAttrs,
+      ...overrides,
+    });
+
+    const players: PlayerRecord[] = [
+      mk('gk-1', 'Starter Keeper', 'GK', {
+        positionRatings: { GK: 20 },
+        attributes: {
+          ...baseAttrs,
+          finishing: 3,
+          dribbling: 3,
+          offTheBall: 3,
+          passing: 6,
+          firstTouch: 6,
+          reflexes: 17,
+          handling: 17,
+          oneOnOnes: 17,
+          aerialReach: 17,
+        },
+      }),
+      mk('gk-2', 'Backup Keeper', 'GK', {
+        ability: 2.5,
+        status: 'Rotation',
+        wagePw: 6_000,
+        positionRatings: { GK: 18 },
+      }),
+      mk('dc-1', 'Solid CB One', 'D (C)'),
+      mk('dc-2', 'Solid CB Two', 'D (C)'),
+      mk('dr-1', 'Right Back', 'D (R)'),
+      mk('dl-1', 'Left Back', 'D (L)'),
+      mk('dm-1', 'Anchor Six', 'DM'),
+      mk('mc-1', 'Box Mid One', 'M (C)'),
+      mk('mc-2', 'Zero Loanee', 'M (C)', {
+        onLoan: true,
+        wagePw: 65_000,
+        expires: '30/06/2031',
+        loanDetails: {
+          parentClub: 'Giant FC',
+          parentClubUid: 5001,
+          loanStart: '01/07/2027',
+          parentWagePw: 65_000,
+          borrowerWagePw: 0,
+          wageSharePct: 0,
+          loanEnd: '30/06/2028',
+          loanMonthsLeft: 8,
+        },
+      }),
+      mk('amr-1', 'Partial Loanee', 'AM (R)', {
+        onLoan: true,
+        wagePw: 65_000,
+        expires: '30/06/2030',
+        loanDetails: {
+          parentClub: 'Parent FC',
+          parentClubUid: 5002,
+          loanStart: '01/07/2027',
+          parentWagePw: 65_000,
+          borrowerWagePw: 20_000,
+          wageSharePct: 31,
+          loanEnd: '31/05/2028',
+          loanMonthsLeft: 7,
+        },
+      }),
+      mk('aml-1', 'Left Winger', 'AM (L)'),
+      mk('st-1', 'Main Striker', 'ST (C)', {
+        positionRatings: { ST: 20 },
+        attributes: { ...baseAttrs, finishing: 17, offTheBall: 17, composure: 17 },
+      }),
+      mk('st-2', 'Bench Striker', 'ST (C)', { ability: 3.0, status: 'Rotation', wagePw: 9_000 }),
+      mk('inj-1', 'Injured Star', 'ST (C)', {
+        ability: 4.5,
+        status: 'Injured',
+        wagePw: 35_000,
+      }),
+      mk('ban-1', 'Banned Mid', 'M (C)', {
+        uid: 9991,
+        ability: 4.0,
+        wagePw: 25_000,
+      }),
+      mk('tri-1', 'Trialist Mid', 'M (C)', {
+        onTrial: true,
+        status: 'Surplus',
+        wagePw: 12_000,
+      }),
+    ];
+
+    const baseState = {
+      clubName: 'KVV Zelzate',
+      managerName: 'Bobby Dean',
+      saveDate: '15/10/2027',
+      nextFixture: 'KVK Tienen (H) · League',
+      leagueStandingSub: '1st · 24 pts',
+      wageSpend: '£150,000/wk',
+      balance: '£4.0M',
+      players,
+      matches: [],
+      hydratedFmSave: {
+        activeSuspensions: [
+          {
+            playerUid: 9991,
+            playerName: 'Banned Mid',
+            competition: 'League',
+            matchesRemaining: 1,
+            scope: 'league',
+          },
+        ],
+        decodedPayload: {
+          meta: { clubName: 'KVV Zelzate', managerName: 'Bobby Dean', gameDateDmy: '15/10/2027' },
+          leagueStanding: {
+            competitionName: 'League',
+            position: 1,
+            points: 24,
+            played: 10,
+            totalTeams: 16,
+            rows: [],
+          },
+        },
+      } as never,
+    };
+
+    const baselineCtx = buildLiveTacticalAnalystContext(baseState);
+
+    // Trigger manual overrides:
+    // - Try to place Starter Keeper into ST (duplicate of GK -> GK slot must be refilled!)
+    // - Try to place Injured Star, Banned Mid, and Trialist Mid into XI (all must be rejected!)
+    const overriddenCtx = buildLiveTacticalAnalystContext({
+      ...baseState,
+      customSlots: [
+        { slotId: 'ST', playerId: 'gk-1' },
+        { slotId: 'MCL', playerId: 'inj-1' },
+        { slotId: 'MCR', playerId: 'ban-1' },
+        { slotId: 'DM', playerId: 'tri-1' },
+      ],
+    });
+
+    assert.equal(clubDnaReadCount, 0, 'R470: must not read Club DNA localStorage without targets');
+
+    // 1. Incoming zero-cost loanee: £0/wk (never £65.0K/wk), [LOAN] tag, loan expiry (never parent 2031)
+    const zeroLoaneeLine = overriddenCtx
+      .split('\n')
+      .find((line) => line.startsWith('Zero Loanee|'));
+    assert.ok(zeroLoaneeLine, 'Expected Zero Loanee line in P0 squad profiles');
+    assert.ok(zeroLoaneeLine.includes('|£0/wk|'), `Expected £0/wk in line: ${zeroLoaneeLine}`);
+    assert.equal(zeroLoaneeLine.includes('£65.0K/wk'), false);
+    assert.ok(zeroLoaneeLine.includes('[LOAN]'), `Expected [LOAN] tag in line: ${zeroLoaneeLine}`);
+    assert.ok(
+      zeroLoaneeLine.includes('Loan 06/28(8m)'),
+      `Expected loan expiry in line: ${zeroLoaneeLine}`,
+    );
+    assert.equal(zeroLoaneeLine.includes('31'), false, 'Must not show parent-club 2031 expiry');
+
+    // 2. Partial-share loanee: £20.0K/wk (never parent £65.0K/wk), [LOAN] tag, loan expiry
+    const partialLoaneeLine = overriddenCtx
+      .split('\n')
+      .find((line) => line.startsWith('Partial Loanee|'));
+    assert.ok(partialLoaneeLine, 'Expected Partial Loanee line in P0 squad profiles');
+    assert.ok(
+      partialLoaneeLine.includes('|£20.0K/wk|'),
+      `Expected £20.0K/wk in line: ${partialLoaneeLine}`,
+    );
+    assert.equal(partialLoaneeLine.includes('£65.0K/wk'), false);
+    assert.ok(partialLoaneeLine.includes('[LOAN]'));
+    assert.ok(partialLoaneeLine.includes('Loan 05/28(7m)'));
+
+    // 3. Trialist wage suppressed (--) across P0 squad profiles and Transfer Action Plan
+    assert.equal(
+      overriddenCtx.includes('£12.0K/wk'),
+      false,
+      'Trialist wage must never appear anywhere in live context',
+    );
+    const trialistLine = overriddenCtx.split('\n').find((line) => line.startsWith('Trialist Mid|'));
+    assert.ok(trialistLine, 'Expected Trialist Mid line in P0 squad profiles');
+    assert.ok(trialistLine.includes('|--|'), `Expected -- wage for trialist: ${trialistLine}`);
+
+    // 4. Manual overrides: rejected injured/suspended/trialist, unique starters, refilled GK, updated AvgFit
+    const xiBlockMatch = overriddenCtx.match(
+      /=== WAR ROOM COMPUTED[\s\S]*?\n(AvgFit:\d+%[^\n]*)\n([^\n]+)/,
+    );
+    assert.ok(xiBlockMatch, 'Expected War Room XI block');
+    const avgFitLine = xiBlockMatch[1];
+    const xiLine = xiBlockMatch[2];
+    const baselineAvgFitMatch = baselineCtx.match(/AvgFit:(\d+)%/);
+    const overriddenAvgFitMatch = avgFitLine.match(/AvgFit:(\d+)%/);
+    assert.ok(baselineAvgFitMatch && overriddenAvgFitMatch);
+    assert.notEqual(
+      overriddenAvgFitMatch[1],
+      baselineAvgFitMatch[1],
+      'Putting GK at ST must recompute AvgFit',
+    );
+    assert.equal(xiLine.includes('Injured Star'), false, 'Injured override must be rejected');
+    assert.equal(xiLine.includes('Banned Mid'), false, 'Suspended override must be rejected');
+    assert.equal(xiLine.includes('Trialist Mid'), false, 'Trialist override must be rejected');
+    assert.ok(xiLine.includes('ST:Starter Keeper('), 'Eligible override must be applied');
+    assert.ok(xiLine.includes('GK:Backup Keeper('), 'Displaced GK slot must be refilled');
+    const starterNames = xiLine
+      .split(' | ')
+      .map((entry) => entry.replace(/^[^:]+:/, '').replace(/\(.+$/, ''));
+    assert.equal(starterNames.length, 11, 'Expected 11 starters');
+    assert.equal(new Set(starterNames).size, 11, 'All 11 starters must be unique');
+  } finally {
+    if (originalLocalStorage === undefined) {
+      delete (globalThis as Record<string, unknown>).localStorage;
+    } else {
+      (globalThis as Record<string, unknown>).localStorage = originalLocalStorage;
+    }
+  }
+});
+
+test('R689: scrubRawCaPaTokens and detectRawCaPaTokens preserve /5 star ratings and catch compact, Markdown table, and bold parenthesized tokens', async () => {
+  const { scrubRawCaPaTokens, detectRawCaPaTokens } = await import('./caPaPrivacy.ts');
+  const preserved = [
+    'Current Ability: 4/5 stars',
+    'CA: 3/5★',
+    'Potential Ability: 4/5 stars',
+    'PA: 4/5★',
+    'Pa=14',
+    'ca=12',
+    'ca 145',
+    'Current Ability: 3.5★',
+    'PA 85%',
+  ];
+  for (const safe of preserved) {
+    assert.equal(scrubRawCaPaTokens(safe), safe, `Expected safe string untouched: "${safe}"`);
+    assert.deepEqual(detectRawCaPaTokens(safe), [], `Expected zero detections for: "${safe}"`);
+  }
+
+  const leaks = [
+    'CA145',
+    'PA175',
+    'PA-9',
+    'PA-8.5',
+    '| **CA** | **145** |',
+    '| **Current Ability** | 145 |',
+    '**CA** (145)',
+    '**PA** (175)',
+  ];
+  for (const leak of leaks) {
+    const scrubbed = scrubRawCaPaTokens(leak);
+    assert.equal(scrubbed.includes('[redacted]'), true, `Expected redaction for: "${leak}"`);
+    assert.ok(detectRawCaPaTokens(leak).length > 0, `Expected detection for: "${leak}"`);
+  }
+});

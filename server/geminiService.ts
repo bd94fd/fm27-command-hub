@@ -294,7 +294,7 @@ export class GeminiService {
   private readonly observability: AiObservabilityRuntime | null;
   private readonly clientFactory: (apiKey: string) => GeminiClientLike;
   private readonly now: () => number;
-  private readonly sleep: (ms: number) => Promise<void>;
+  private readonly customSleep: ((ms: number) => Promise<void>) | null;
   private discoveryCache: DiscoveryCacheEntry | null = null;
   private lastUpstreamFailure: UpstreamFailureDiagnostic | null = null;
   // One server run is one AI session unless a caller supplies a session id.
@@ -318,8 +318,60 @@ export class GeminiService {
           ? this.observability.createGeminiClient(apiKey, { httpOptions: GEMINI_HTTP_OPTIONS })
           : createGeminiClient(apiKey));
     this.now = options.now ?? (() => Date.now());
-    this.sleep =
-      options.sleep ?? ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms)));
+    this.customSleep = options.sleep ?? null;
+  }
+
+  private sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
+    if (signal?.aborted) {
+      return Promise.reject(new AnalystAbortedError());
+    }
+    if (this.customSleep) {
+      if (!signal) {
+        return this.customSleep(ms);
+      }
+      return new Promise<void>((resolve, reject) => {
+        const onAbort = () => reject(new AnalystAbortedError());
+        signal.addEventListener('abort', onAbort, { once: true });
+        this.customSleep!(ms).then(
+          () => {
+            signal.removeEventListener('abort', onAbort);
+            if (signal.aborted) {
+              reject(new AnalystAbortedError());
+            } else {
+              resolve();
+            }
+          },
+          (err: unknown) => {
+            signal.removeEventListener('abort', onAbort);
+            reject(err);
+          },
+        );
+      });
+    }
+    return new Promise<void>((resolve, reject) => {
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      const onAbort = () => {
+        if (timer !== null) {
+          clearTimeout(timer);
+          timer = null;
+        }
+        reject(new AnalystAbortedError());
+      };
+      if (signal) {
+        signal.addEventListener('abort', onAbort, { once: true });
+      }
+      timer = setTimeout(() => {
+        timer = null;
+        if (signal) {
+          signal.removeEventListener('abort', onAbort);
+        }
+        if (signal?.aborted) {
+          reject(new AnalystAbortedError());
+        } else {
+          resolve();
+        }
+      }, ms);
+    });
   }
 
   getConfig(): ServerConfig {
@@ -661,9 +713,15 @@ export class GeminiService {
         : OVERLOAD_RETRY_DELAYS_MS;
       let lastErr: unknown;
       for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
+        if (callerAbortSignal?.aborted) {
+          throw new AnalystAbortedError();
+        }
         try {
           return await invoke(model, capDeadline, isFailover);
         } catch (err: unknown) {
+          if (err instanceof AnalystAbortedError || callerAbortSignal?.aborted) {
+            throw err instanceof AnalystAbortedError ? err : new AnalystAbortedError();
+          }
           lastErr = err;
           if (!isTransientOverloadError(err)) {
             throw err;
@@ -679,7 +737,7 @@ export class GeminiService {
             if (remainingMs <= delayMs + 500) {
               break;
             }
-            await this.sleep(delayMs);
+            await this.sleepWithAbort(delayMs, callerAbortSignal);
           }
         }
       }
@@ -767,6 +825,9 @@ export class GeminiService {
 
       const attemptedFailoverModels: string[] = [];
       for (const failoverModel of failoverChain) {
+        if (callerAbortSignal?.aborted) {
+          throw new AnalystAbortedError();
+        }
         if (deadline - this.now() <= 500) {
           break;
         }
@@ -774,6 +835,11 @@ export class GeminiService {
         try {
           return await invokeWithOverloadRetry(failoverModel, deadline, true);
         } catch (failoverErr: unknown) {
+          if (failoverErr instanceof AnalystAbortedError || callerAbortSignal?.aborted) {
+            throw failoverErr instanceof AnalystAbortedError
+              ? failoverErr
+              : new AnalystAbortedError();
+          }
           if (isNotFoundError(failoverErr)) {
             this.clearDiscoveryCache();
             recordFailure(failoverErr);

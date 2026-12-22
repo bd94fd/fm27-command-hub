@@ -1586,4 +1586,77 @@ describe('server/geminiService', () => {
       resetPostHogLogsForTests();
     }
   });
+
+  it('R689: aborts immediately (<100ms) during 503 overload backoff sleep and skips failover models', async () => {
+    const calledModels: string[] = [];
+    const service = new GeminiService({
+      config: loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv),
+      clientFactory: () => ({
+        models: {
+          generateContent: (async (params: { model: string }) => {
+            calledModels.push(params.model);
+            const err = new Error('503 Service Unavailable') as Error & { status?: number };
+            err.status = 503;
+            throw err;
+          }) as never,
+        },
+      }),
+    });
+
+    const controller = new AbortController();
+    const startMs = Date.now();
+    const abortTimer = setTimeout(() => controller.abort(), 30);
+    try {
+      await assert.rejects(
+        () =>
+          service.generateContent(
+            { contents: 'Match debrief prompt' },
+            { reasoningMode: 'deep_high', abortSignal: controller.signal },
+          ),
+        AnalystAbortedError,
+      );
+      const elapsedMs = Date.now() - startMs;
+      assert.ok(
+        elapsedMs < 150,
+        `Expected abort during backoff to settle rapidly (<150ms), took ${elapsedMs}ms`,
+      );
+      assert.deepEqual(
+        calledModels,
+        [DEEP_MODEL_ID],
+        'Expected zero retry or failover attempts after abort during backoff',
+      );
+    } finally {
+      clearTimeout(abortTimer);
+    }
+
+    // Also verify custom sleep option remains abort-aware and backwards-compatible
+    const customCalledModels: string[] = [];
+    const customController = new AbortController();
+    const customSleepService = new GeminiService({
+      config: loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv),
+      sleep: async () => {
+        customController.abort();
+      },
+      clientFactory: () => ({
+        models: {
+          generateContent: (async (params: { model: string }) => {
+            customCalledModels.push(params.model);
+            const err = new Error('503 Service Unavailable') as Error & { status?: number };
+            err.status = 503;
+            throw err;
+          }) as never,
+        },
+      }),
+    });
+
+    await assert.rejects(
+      () =>
+        customSleepService.generateContent(
+          { contents: 'Custom sleep abort check' },
+          { reasoningMode: 'deep_high', abortSignal: customController.signal },
+        ),
+      AnalystAbortedError,
+    );
+    assert.deepEqual(customCalledModels, [DEEP_MODEL_ID]);
+  });
 });

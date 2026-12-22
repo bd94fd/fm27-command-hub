@@ -810,4 +810,100 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
       'loadProgressionArchive should run once the post-paint frame executes',
     );
   });
+
+  test('R689: passes AbortSignal to /api/fm27/journey-report and aborts cleanly on pair switch and unmount without error banners or failure telemetry', async () => {
+    const events: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    await initTelemetry(
+      { posthogKey: 'phc_r689_journey' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            events.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    try {
+      const [older, newer] = makeComponentSaveHistoryPoints();
+      const middle: SaveHistoryPoint = {
+        ...older,
+        cacheKey: 'zelzate-oct',
+        inGameDate: '15/10/2027',
+        capturedAt: '2027-10-15T10:00:00.000Z',
+      };
+      restoreIdb = installInMemoryIndexedDb([newer, middle, older]);
+
+      const capturedSignals: AbortSignal[] = [];
+      harness.fetchStub.reset();
+      harness.fetchStub.setHandler((url, init) => {
+        if (!url.includes('/api/fm27/journey-report')) return undefined;
+        if (init?.signal) {
+          capturedSignals.push(init.signal);
+        }
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            const abortErr = new Error('The operation was aborted.');
+            abortErr.name = 'AbortError';
+            reject(abortErr);
+          });
+        });
+      });
+
+      const { unmount } = render(
+        <CurrencyProvider currencySymbol="€">
+          <SaveSnapshotDiffPanel refreshToken="r689-abort-journey" />
+        </CurrencyProvider>,
+      );
+
+      // Auto-triggered briefing starts with an AbortSignal
+      await waitFor(() => {
+        assert.equal(capturedSignals.length, 1);
+      });
+      assert.equal(capturedSignals[0].aborted, false);
+
+      // Switching the baseline snapshot pair aborts the first in-flight request
+      const baselineSelect = (await screen.findByLabelText(
+        'Baseline snapshot',
+      )) as HTMLSelectElement;
+      const nextBaselineKey =
+        baselineSelect.value === older.cacheKey ? middle.cacheKey : older.cacheKey;
+      await act(async () => {
+        fireEvent.change(baselineSelect, { target: { value: nextBaselineKey } });
+        await harness.flushMicrotasks(10);
+      });
+      assert.equal(
+        capturedSignals[0].aborted,
+        true,
+        'Switching snapshot pair must abort the previous /api/fm27/journey-report request',
+      );
+
+      await waitFor(() => {
+        assert.equal(capturedSignals.length, 2);
+      });
+      assert.equal(capturedSignals[1].aborted, false);
+
+      // Unmounting while the second request is in-flight aborts it cleanly
+      unmount();
+      await act(async () => {
+        await harness.flushMicrotasks(10);
+      });
+      assert.equal(
+        capturedSignals[1].aborted,
+        true,
+        'Unmounting SaveSnapshotDiffPanel must abort in-flight /api/fm27/journey-report request',
+      );
+      assert.equal(
+        events.some((e) => e.event === 'ai_journey_briefing_failed'),
+        false,
+        'Benign abort must not emit ai_journey_briefing_failed telemetry',
+      );
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });
