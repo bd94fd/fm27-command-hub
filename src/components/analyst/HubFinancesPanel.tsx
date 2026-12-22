@@ -16,6 +16,7 @@ import { MetricInfoPopover } from '../MetricInfoPopover';
 import { DataTable, type DataTableColumn } from '../DataTable';
 import { KpiStrip, KpiTile } from '../KpiTile';
 import { PrimaryButton } from '../ui/PrimaryButton';
+import { PartialSaveNotice } from '../ui/PartialSaveNotice';
 import { SectionHeading } from '../ui/SectionHeading';
 import { captureEvent } from '../../utils/telemetry';
 
@@ -387,9 +388,15 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
               )}
             </>
           ) : (
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Re-sync your .fm save to unlock the full Money In vs Money Out monthly breakdown.
-            </p>
+            <PartialSaveNotice
+              description="Re-sync your .fm save to unlock the full Money In vs Money Out monthly breakdown."
+              actionLabel={resolvedIsFastSync ? 'Run Full Sync' : 'Import .fm Save'}
+              onAction={onRequestFullSync}
+              telemetryEventName="full_sync_cta_clicked"
+              telemetrySource="finances_panel"
+              tone="slate"
+              testId="finances-cashflow-partial-notice"
+            />
           )}
 
           {showFullLedger &&
@@ -517,10 +524,15 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
             </div>
           </>
         ) : (
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Import a full .fm save with decoded cash or payroll baselines to unlock financial
-            modeling and transfer planning.
-          </p>
+          <PartialSaveNotice
+            description="Import a full .fm save with decoded cash or payroll baselines to unlock financial modeling and transfer planning."
+            actionLabel={resolvedIsFastSync ? 'Run Full Sync' : 'Import .fm Save'}
+            onAction={onRequestFullSync}
+            telemetryEventName="full_sync_cta_clicked"
+            telemetrySource="finances_panel"
+            tone="slate"
+            testId="finances-baselines-partial-notice"
+          />
         )}
       </div>
 

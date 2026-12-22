@@ -206,13 +206,13 @@ describe('ClubGovernanceBanner interactive disclosures and variants', () => {
     // Toggle Squad Playing-Time Audits (showPromises)
     const promisesBtn = screen.getByRole('button', { name: /Squad Playing-Time Audits \(3\)/ });
     assert.equal(promisesBtn.getAttribute('aria-expanded'), 'false');
-    assert.equal(screen.queryByText('breached'), null);
+    assert.equal(screen.queryByText('Breached'), null);
 
     fireEvent.click(promisesBtn);
     assert.equal(promisesBtn.getAttribute('aria-expanded'), 'true');
-    assert.ok(screen.getByText('breached'));
-    assert.ok(screen.getByText('at risk'));
-    assert.ok(screen.getByText('on track'));
+    assert.ok(screen.getByText('Breached'));
+    assert.ok(screen.getByText('At Risk'));
+    assert.ok(screen.getByText('On Track'));
     assert.ok(screen.getByText(/180m \(14% share\)/));
 
     fireEvent.click(promisesBtn);
@@ -324,8 +324,48 @@ describe('ClubGovernanceBanner interactive disclosures and variants', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Squad Playing-Time Audits \(1\)/ }));
     assert.ok(screen.getByText('Sam Peeters'));
-    assert.ok(screen.getByText('unverified'));
+    assert.ok(screen.getByText('Unverified'));
     assert.ok(screen.getByText('Full Sync required'));
+    await harness.flushMicrotasks(5);
+  });
+
+  test('R696: wires PartialSaveNotice Full Sync CTA and clickable promise audit rows', async () => {
+    let fullSyncCalls = 0;
+    const selectedIds: string[] = [];
+    const governance = makeGovernance({
+      seasonStatsAvailable: false,
+      promisesAtRiskCount: 0,
+      playerPromiseAudits: [
+        {
+          playerId: 'p-1',
+          playerName: 'Sam Peeters',
+          position: 'ST (C)',
+          promisedPlayingTime: 'Star Player',
+          expectedMinMinutesSharePct: 68,
+          minutesPlayed: 0,
+          actualMinutesSharePct: 0,
+          status: 'unverified',
+          note: 'Fast Sync skipped season stats — run Full Sync to verify Star Player promise',
+        },
+      ],
+    });
+
+    render(
+      <ClubGovernanceBanner
+        governance={governance}
+        onRequestFullSync={() => {
+          fullSyncCalls += 1;
+        }}
+        onSelectPlayer={(id) => selectedIds.push(id)}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Run Full Sync' }));
+    assert.equal(fullSyncCalls, 1);
+
+    fireEvent.click(screen.getByRole('button', { name: /Squad Playing-Time Audits \(1\)/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Sam Peeters' }));
+    assert.deepEqual(selectedIds, ['p-1']);
     await harness.flushMicrotasks(5);
   });
 

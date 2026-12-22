@@ -686,6 +686,10 @@ function AppMainContentInner(props: AppMainContentProps) {
     () => onSelectTab('recruitment', 'raids'),
     [onSelectTab],
   );
+  const handleOpenShortlist = useCallback(
+    () => onSelectTab('recruitment', 'shortlist'),
+    [onSelectTab],
+  );
 
   const staffClubReputation =
     hydratedFmSave?.clubReputation ?? hydratedFmSave?.decodedPayload?.meta?.clubReputation ?? null;
@@ -819,11 +823,16 @@ function AppMainContentInner(props: AppMainContentProps) {
                   onPanelChange={onPanelChange}
                   onNavigate={onSelectTab}
                   onOpenRelegatedRaids={handleOpenRelegatedRaids}
+                  onOpenShortlist={handleOpenShortlist}
                   matches={matches}
                   players={players}
                   staff={staff}
                   recruitmentCases={recruitmentCases}
                   trackedTargets={trackedTargets}
+                  shortlistOverlayTargets={shortlistOverlayTargets}
+                  onToggleTrackTarget={onToggleTrackTarget}
+                  onOpenShortlistTarget={onOpenShortlistTarget}
+                  onSelectPlayer={onSelectPlayer}
                   latestJourneyReport={latestJourneyReport}
                   hasUnreadJourneyDiff={hasUnreadJourneyDiff}
                   onJourneyReportChange={onJourneyReportChange}

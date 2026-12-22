@@ -209,6 +209,7 @@ describe('R591 FmUploadProgressCard behavioral DOM suite', () => {
     assert.ok(screen.getByText(/local folder on this device/i));
     assert.equal(screen.queryByText(/Google Drive tip:/i), null);
     assert.equal(screen.queryByText(/phone/i), null);
+    assert.equal(screen.queryByText(/`\.fm`/), null);
 
     rerender(
       <FmUploadProgressCard
@@ -224,5 +225,6 @@ describe('R591 FmUploadProgressCard behavioral DOM suite', () => {
     assert.ok(screen.getByText(/Google Drive tip:/i));
     assert.ok(screen.getByText(/Google Drive on Android/i));
     assert.equal(screen.queryByText(/Slow file read tip:/i), null);
+    assert.equal(screen.queryByText(/`\.fm`/), null);
   });
 });

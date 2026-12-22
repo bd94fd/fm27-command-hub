@@ -35,7 +35,7 @@ import {
   type ScoredStaffCandidate,
 } from '../../utils/staffHireTargets';
 import { DataTable, type DataTableColumn } from '../DataTable';
-import { PrimaryButton } from '../ui/PrimaryButton';
+import { PartialSaveNotice } from '../ui/PartialSaveNotice';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
 
@@ -192,49 +192,33 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
 
   if (isFastSync && candidates.length === 0) {
     return (
-      <section
-        aria-label="Backroom Staff Hire Targets"
-        className="rounded-xl border border-slate-800 bg-slate-900/70 p-6 text-center space-y-3"
-      >
-        <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-300">
-          <UserPlus className="h-5 w-5" aria-hidden="true" />
-        </div>
-        <SectionHeading level={2} scale="section" className="text-white">
-          Full Sync Unlocks Free-Agent &amp; Expiring Staff Targets
-        </SectionHeading>
-        <p className="text-xs text-slate-400 max-w-md mx-auto leading-relaxed">
-          Fast Sync skips free-agent and expiring staff listings. Run Full Sync to search available
-          coaches, scouts, and medical staff using visible 1–20 attributes and 5-star suitability.
-        </p>
-        {fullSyncAction && (
-          <div className="pt-1">
-            <PrimaryButton onClick={fullSyncAction} className="gap-2">
-              <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Run Full Sync</span>
-            </PrimaryButton>
-          </div>
-        )}
-      </section>
+      <PartialSaveNotice
+        variant="card"
+        tone="amber"
+        ariaLabel="Backroom Staff Hire Targets"
+        title="Full Sync Unlocks Free-Agent & Expiring Staff Targets"
+        description="Fast Sync skips free-agent and expiring staff listings. Run Full Sync to search available coaches, scouts, and medical staff using visible 1–20 attributes and 5-star suitability."
+        actionLabel="Run Full Sync"
+        onAction={fullSyncAction}
+        icon={<UserPlus className="h-5 w-5" aria-hidden="true" />}
+        testId="hire-targets-fast-sync-notice"
+      />
     );
   }
 
   if (candidates.length === 0) {
     return (
-      <section
-        aria-label="Backroom Staff Hire Targets"
-        className="rounded-xl border border-slate-800 bg-slate-900/70 p-6 text-center space-y-2"
-      >
-        <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-slate-800 border border-slate-700 text-slate-300">
-          <UserPlus className="h-5 w-5" aria-hidden="true" />
-        </div>
-        <SectionHeading level={2} scale="section" className="text-white">
-          No Staff Market Candidates Cached
-        </SectionHeading>
-        <p className="text-xs text-slate-400 max-w-md mx-auto leading-relaxed">
-          Re-import your `.fm` save with Full Sync to populate free-agent and expiring staff targets
-          with visible 1–20 attributes and preferred job ratings.
-        </p>
-      </section>
+      <PartialSaveNotice
+        variant="card"
+        tone="slate"
+        ariaLabel="Backroom Staff Hire Targets"
+        title="No Staff Market Candidates Cached"
+        description="Re-import your .fm save with Full Sync to populate free-agent and expiring staff targets with visible 1–20 attributes and preferred job ratings."
+        actionLabel="Run Full Sync"
+        onAction={fullSyncAction}
+        icon={<UserPlus className="h-5 w-5" aria-hidden="true" />}
+        testId="hire-targets-empty-notice"
+      />
     );
   }
 

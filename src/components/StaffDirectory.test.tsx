@@ -316,4 +316,26 @@ describe('StaffDirectory hook stability and state transition tests', () => {
     assert.ok(screen.getByText('Graham Bell'));
     assert.ok(screen.getByText('Elena Costa'));
   });
+
+  test('R696: renders FilteredEmptyState with removable active badges and Reset Filters in StaffDirectory', () => {
+    render(
+      <StaffDirectory
+        staff={SAMPLE_STAFF}
+        clubName="FC Northbridge"
+        saveDate="14/03/2027"
+        onSelectStaff={() => {}}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText('Filter staff name or role'), {
+      target: { value: 'NoSuchCoach' },
+    });
+
+    assert.ok(screen.getByTestId('filtered-empty-state'));
+    assert.ok(screen.getByRole('button', { name: /Remove Search: "NoSuchCoach" filter/i }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+    assert.equal(screen.queryByTestId('filtered-empty-state'), null);
+    assert.ok(screen.getByText('Graham Bell'));
+  });
 });

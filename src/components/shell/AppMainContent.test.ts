@@ -1704,3 +1704,44 @@ test('R695: AppMainContent keys SquadAnalyticsTable, StaffDirectory, and MatchLo
     assert.equal(el.key, '7', `Expected key="7" on ${tab} workspace element`);
   }
 });
+
+test('R696: AppMainContent threads shortlist/rival/player callbacks and handleOpenShortlist to AutoSyncWorkspace', () => {
+  const findElement = (
+    node: ReactNode,
+    predicate: (el: ReactElement<Record<string, unknown>>) => boolean,
+  ): ReactElement<Record<string, unknown>> | null => {
+    if (!node || typeof node !== 'object') return null;
+    if (Array.isArray(node)) {
+      for (const child of node) {
+        const hit = findElement(child, predicate);
+        if (hit) return hit;
+      }
+      return null;
+    }
+    const el = node as ReactElement<Record<string, unknown>>;
+    if (el.props && typeof el.props === 'object') {
+      if (predicate(el)) return el;
+      if ('children' in el.props) {
+        return findElement(el.props.children as ReactNode, predicate);
+      }
+    }
+    return null;
+  };
+
+  const tabCalls: unknown[][] = [];
+  const shellHarness = createComponentHarness(AppMainContent);
+  const tree = shellHarness.render(
+    makeAppMainProps({
+      activeTab: 'sync',
+      hydratedFmSave: makeMinimalHydratedSave(),
+      onSelectTab: (...args) => {
+        tabCalls.push(args);
+      },
+    }),
+  );
+  const ws = findElement(tree, (candidate) => 'onOpenShortlist' in candidate.props);
+  assert.ok(ws, 'Expected AutoSyncWorkspace element with onOpenShortlist prop');
+  assert.equal(typeof ws.props.onOpenShortlist, 'function');
+  (ws.props.onOpenShortlist as () => void)();
+  assert.deepEqual(tabCalls, [['recruitment', 'shortlist']]);
+});

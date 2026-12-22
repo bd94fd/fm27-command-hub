@@ -24,6 +24,7 @@ import type {
   AgreedIncomingDeal,
   CompetitionRegistrationRules,
   DivisionBenchmarks,
+  RecruitmentTarget,
 } from '../types/fmSave';
 import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
 import { captureEvent } from '../utils/telemetry';
@@ -77,6 +78,10 @@ export interface LeagueReportPanelProps {
   onRequestImport?: () => void;
   onTrySampleClub?: () => void;
   isLoadingSampleClub?: boolean;
+  trackedTargets?: readonly RecruitmentTarget[];
+  shortlistOverlayTargets?: readonly RecruitmentTarget[];
+  onToggleTrackTarget?: (target: RecruitmentTarget) => void;
+  onOpenShortlistTarget?: (target: RecruitmentTarget) => void;
 }
 
 type StandingsViewMode = 'standings' | 'finances' | 'all' | 'projections' | 'charts';
@@ -230,6 +235,10 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
   onRequestImport,
   onTrySampleClub,
   isLoadingSampleClub = false,
+  trackedTargets,
+  shortlistOverlayTargets,
+  onToggleTrackTarget,
+  onOpenShortlistTarget,
 }) => {
   const { currencySymbol } = useCurrency();
   const [scope, setScope] = useState<LeagueComparisonScope>('firstTeam');
@@ -1591,6 +1600,10 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
                 : undefined
             }
             relegatedClubsCount={relegatedClubsCount}
+            trackedTargets={trackedTargets}
+            shortlistOverlayTargets={shortlistOverlayTargets}
+            onToggleTrackTarget={onToggleTrackTarget}
+            onOpenShortlistTarget={onOpenShortlistTarget}
           />
         </Suspense>
       )}

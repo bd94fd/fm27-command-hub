@@ -461,7 +461,8 @@ describe('R602: ShortlistView Worth Another Try banner & SaveSnapshotDiffPanel R
       priorityNextActions: [],
     });
 
-    const { findByText, getByText } = render(
+    let openedShortlistCount = 0;
+    const { findByText, getByText, queryByText, getByRole, rerender } = render(
       <WorkspaceSessionProvider
         isDemoMode={true}
         clubKey="club:brighton"
@@ -469,7 +470,13 @@ describe('R602: ShortlistView Worth Another Try banner & SaveSnapshotDiffPanel R
         sessionResetNonce={0}
       >
         <CurrencyProvider currencySymbol="£">
-          <SaveSnapshotDiffPanel refreshToken="r602-test" initialTab="summary" />
+          <SaveSnapshotDiffPanel
+            refreshToken="r602-test"
+            initialTab="summary"
+            onOpenShortlist={() => {
+              openedShortlistCount += 1;
+            }}
+          />
         </CurrencyProvider>
       </WorkspaceSessionProvider>,
     );
@@ -482,6 +489,69 @@ describe('R602: ShortlistView Worth Another Try banner & SaveSnapshotDiffPanel R
     assert.ok(getByText('Reopened Targets (1)'));
     assert.ok(getByText(/Tomas Araujo/));
     assert.ok(getByText('Now Free Agent'));
+
+    // R696: Open Shortlist button + Restore & Keep Hidden actions
+    fireEvent.click(getByRole('button', { name: /Open Shortlist/i }));
+    assert.equal(openedShortlistCount, 1);
+
+    fireEvent.click(getByRole('button', { name: 'Restore Tomas Araujo' }));
+    await act(async () => {
+      harness.animationFrame.flush();
+      await harness.flushMicrotasks(6);
+    });
+    assert.equal(queryByText('Reopened Targets (1)'), null);
+    const persistedAfterRestore = JSON.parse(
+      demoStorage.getItem(SHORTLIST_AGENT_QUOTES_KEY) ?? '{}',
+    );
+    assert.equal(persistedAfterRestore['201']?.dismissReason, undefined);
+
+    // Re-seed dismissed quote and test Keep Hidden
+    demoStorage.setItem(
+      SHORTLIST_AGENT_QUOTES_KEY,
+      JSON.stringify({
+        '201': {
+          targetUid: 201,
+          interest: 'unsure',
+          dealType: 'permanent',
+          quotedWagePw: 22_000,
+          quotedFee: 15_000_000,
+          updatedAt: '2027-08-01',
+          dismissReason: 'too_expensive',
+          dismissedAt: '2027-08-01',
+          dismissedSaveDate: '2027-08-01',
+          dismissedWageBudgetWeekly: 150_000,
+        },
+      }),
+    );
+    rerender(
+      <WorkspaceSessionProvider
+        isDemoMode={true}
+        clubKey="club:brighton"
+        storage={demoStorage}
+        sessionResetNonce={0}
+      >
+        <CurrencyProvider currencySymbol="£">
+          <SaveSnapshotDiffPanel
+            refreshToken="r696-keep-hidden"
+            initialTab="summary"
+            onOpenShortlist={() => {
+              openedShortlistCount += 1;
+            }}
+          />
+        </CurrencyProvider>
+      </WorkspaceSessionProvider>,
+    );
+    await act(async () => {
+      harness.animationFrame.flush();
+      await harness.flushMicrotasks(6);
+    });
+    fireEvent.click(getByRole('button', { name: 'Keep Tomas Araujo hidden' }));
+    await act(async () => {
+      harness.animationFrame.flush();
+      await harness.flushMicrotasks(6);
+    });
+    const persistedAfterHide = JSON.parse(demoStorage.getItem(SHORTLIST_AGENT_QUOTES_KEY) ?? '{}');
+    assert.equal(persistedAfterHide['201']?.dismissedSaveDate, '2028-01-15');
   });
 
   test('R672: emits journey_reopened_targets_shown once per unique snapshot pair and does not duplicate on re-renders', async () => {

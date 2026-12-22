@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { CompactListToolbar } from './CompactListToolbar';
 import { DataTable, type DataTableColumn } from './DataTable';
+import { FilteredEmptyState, type FilteredEmptyStateBadge } from './ui/FilteredEmptyState';
 import { EmptyStatePanel } from './EmptyStatePanel';
 import { KpiStrip, KpiTile } from './KpiTile';
 import { SectionHeading } from './ui/SectionHeading';
@@ -681,14 +682,35 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
 
             <div className="md:rounded-2xl md:border md:border-slate-800 md:bg-slate-900/70 overflow-hidden">
               {filtered.length === 0 ? (
-                <div className="p-10 text-center space-y-1 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
-                  <div className="text-sm font-semibold text-slate-700 dark:text-slate-300">
-                    No matching staff found
-                  </div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Try clearing your search or department filter.
-                  </p>
-                </div>
+                <FilteredEmptyState
+                  title="No matching staff found"
+                  description="No backroom staff match your current search or department filter."
+                  activeFilters={[
+                    ...(directoryFilter !== 'all'
+                      ? [
+                          {
+                            label: `Filter: ${filterLabels[directoryFilter]}`,
+                            tone: (directoryFilter === 'expiring' ? 'amber' : 'emerald') as
+                              'amber' | 'emerald',
+                            onRemove: () => handleSelectDirectoryFilter('all'),
+                          } satisfies FilteredEmptyStateBadge,
+                        ]
+                      : []),
+                    ...(search.trim()
+                      ? [
+                          {
+                            label: `Search: "${search.trim()}"`,
+                            tone: 'slate' as const,
+                            onRemove: () => setSearch(''),
+                          } satisfies FilteredEmptyStateBadge,
+                        ]
+                      : []),
+                  ]}
+                  onReset={() => {
+                    setSearch('');
+                    handleSelectDirectoryFilter('all');
+                  }}
+                />
               ) : isMobileViewport ? (
                 /* Mobile staff cards (< md) — individual rounded-xl cards matching Player Cards (R135) */
                 <div className="space-y-2">

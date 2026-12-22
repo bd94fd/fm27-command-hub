@@ -571,11 +571,25 @@ for arg in sys.argv[1:]:
                 },
               },
               {
+                debugName: 'shared-lazy-recovery-ui',
+                includeDependenciesRecursively: false,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/](?:components[\\/]ui[\\/](?:FilteredEmptyState|PartialSaveNotice)\.tsx|components[\\/]recruitment[\\/]FilteredEmptyState\.tsx)$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'shared-lazy-recovery-ui';
+                  }
+                  return null;
+                },
+              },
+              {
                 debugName: 'shared-lazy-ui',
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:AnchoredListboxPicker|EmptyStatePanel|MetricInfoPopover|ChartRankedListToggle|CompactListToolbar|BulkSelectionBar|KpiTile|DataTable|StatusPillOverflow|IconButton|ToggleButton|InlineAiErrorBanner|FixtureRunInStrip)\.tsx|components[\\/]recruitment[\\/]FilteredEmptyState\.tsx|components[\\/]form[\\/]FormField\.tsx|components[\\/]shell[\\/](?:WorkspaceViewShell|InlineMetricStrip)\.tsx|components[\\/]mobile[\\/](?:MobileSubTabBar|MobileSummaryBar|MobileViewLensPicker)\.tsx|components[\\/]charts[\\/](?:chartScaleHelpers\.ts|ChartPointInspector\.tsx|ResponsiveChartFrame\.tsx)|hooks[\\/](?:useAnchoredPopover|useDeveloperDiagnostics|useInlineFocusHandoff|useRelegatedClubRaids|useRowSelection)\.ts|utils[\\/](?:mobileChartHelpers|emptyStateCopy|onboardingCopy|listWindow|playerCopyCatalog|squadPoolSummary)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:AnchoredListboxPicker|EmptyStatePanel|MetricInfoPopover|ChartRankedListToggle|CompactListToolbar|BulkSelectionBar|KpiTile|DataTable|StatusPillOverflow|IconButton|ToggleButton|InlineAiErrorBanner|FixtureRunInStrip)\.tsx|components[\\/]form[\\/]FormField\.tsx|components[\\/]shell[\\/](?:WorkspaceViewShell|InlineMetricStrip)\.tsx|components[\\/]mobile[\\/](?:MobileSubTabBar|MobileSummaryBar|MobileViewLensPicker)\.tsx|components[\\/]charts[\\/](?:chartScaleHelpers\.ts|ChartPointInspector\.tsx|ResponsiveChartFrame\.tsx)|hooks[\\/](?:useAnchoredPopover|useDeveloperDiagnostics|useInlineFocusHandoff|useRelegatedClubRaids|useRowSelection)\.ts|utils[\\/](?:mobileChartHelpers|emptyStateCopy|onboardingCopy|listWindow|playerCopyCatalog|squadPoolSummary)\.ts)$/.test(
                       moduleId,
                     )
                   ) {

@@ -198,17 +198,17 @@ const FmUploadProgressCardInner: React.FC<FmUploadProgressCardProps> = ({
             {isMobile ? (
               <>
                 <strong className="font-semibold text-amber-200">Google Drive tip: </strong>
-                Reading a `.fm` save directly from Google Drive on Android can stall. For the
-                fastest upload, download it to your phone&apos;s{' '}
+                Reading a .fm save directly from Google Drive on Android can stall. For the fastest
+                upload, download it to your phone&apos;s{' '}
                 <strong className="text-white">Downloads</strong> folder first, then pick it from
                 Downloads.
               </>
             ) : (
               <>
                 <strong className="font-semibold text-amber-200">Slow file read tip: </strong>
-                Reading a `.fm` save directly from a cloud-synced or network folder can stall. For
-                the fastest upload, copy it to a local folder on this device first, then pick the
-                local copy.
+                Reading a .fm save directly from a cloud-synced or network folder can stall. For the
+                fastest upload, copy it to a local folder on this device first, then pick the local
+                copy.
               </>
             )}
           </p>
