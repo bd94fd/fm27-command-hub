@@ -263,8 +263,10 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
       </CurrencyProvider>,
     );
 
-    // Table heading, splits, and zone legend
-    assert.ok(screen.getByText('Premier Division Table (16 Teams)'));
+    // Table heading, splits, and zone legend (R688: compact heading + subtitle)
+    assert.ok(screen.getByRole('heading', { name: 'Premier Division' }));
+    assert.ok(screen.getByText('16 Teams'));
+    assert.ok(screen.getByRole('heading', { name: 'Squad Benchmarks' }));
     assert.ok(screen.getByText('Home Split'));
     assert.ok(screen.getByText('Away Split'));
     assert.ok(screen.getByText('Promotion (1–2)'));
@@ -475,7 +477,7 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
     fireEvent.click(askAnalystBtn);
     assert.equal(analystPrompts.length, 0);
 
-    // When top-5 standings exist without benchmarks, scope toggle stays disabled but Ask Analyst is enabled
+    // R688: When top-5 standings exist without benchmarks, scope toggle AND Ask Analyst stay disabled with secondary styling
     rerender(
       <CurrencyProvider currencySymbol="£">
         <LeagueReportPanel
@@ -513,10 +515,11 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
       (screen.getByRole('button', { name: 'Starting XI' }) as HTMLButtonElement).disabled,
       true,
     );
-    const enabledAskBtn = screen.getByRole('button', { name: 'Ask Analyst' }) as HTMLButtonElement;
-    assert.equal(enabledAskBtn.disabled, false);
-    fireEvent.click(enabledAskBtn);
-    assert.equal(analystPrompts.length, 1);
+    const disabledAskBtn = screen.getByRole('button', { name: 'Ask Analyst' }) as HTMLButtonElement;
+    assert.equal(disabledAskBtn.disabled, true);
+    assert.doesNotMatch(disabledAskBtn.className, /bg-emerald-/);
+    fireEvent.click(disabledAskBtn);
+    assert.equal(analystPrompts.length, 0);
   });
 
   test('R437: renders Import and Try Sample Club CTAs in both empty cards and omits Sample Club when undefined', () => {
@@ -1251,5 +1254,122 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
       'charts view must compute season trajectory',
     );
     assert.ok(screen.getByTestId('league-trajectory-chart'));
+  });
+
+  test('R688: scopes zone legend, Home/Away splits, and Agreed Incoming Deals strip to table modes and uses neutral secondary fallback Import CTAs', () => {
+    const standing: NonNullable<DecodedFmSavePayload['leagueStanding']> = {
+      competitionName: 'Premier Division',
+      position: 3,
+      totalTeams: 16,
+      played: 12,
+      won: 8,
+      drawn: 1,
+      lost: 3,
+      goalsFor: 23,
+      goalsAgainst: 12,
+      goalDiff: 11,
+      points: 25,
+      homeSplit: {
+        played: 6,
+        won: 5,
+        drawn: 1,
+        lost: 0,
+        goalsFor: 14,
+        goalsAgainst: 4,
+        points: 16,
+      },
+      awaySplit: { played: 6, won: 3, drawn: 0, lost: 3, goalsFor: 9, goalsAgainst: 8, points: 9 },
+      nextOpponentStanding: null,
+      top5: [],
+      rows: [
+        {
+          position: 1,
+          clubUid: 101,
+          clubName: 'Albion Rovers',
+          played: 12,
+          won: 9,
+          drawn: 2,
+          lost: 1,
+          goalsFor: 26,
+          goalsAgainst: 10,
+          goalDifference: 16,
+          points: 29,
+          form: ['W', 'W', 'D', 'W', 'W'],
+        },
+        {
+          position: 3,
+          clubUid: 103,
+          clubName: 'FC Northbridge',
+          played: 12,
+          won: 8,
+          drawn: 1,
+          lost: 3,
+          goalsFor: 23,
+          goalsAgainst: 12,
+          goalDifference: 11,
+          points: 25,
+          form: ['W', 'L', 'W', 'D', 'W'],
+        },
+      ],
+    };
+
+    render(
+      <CurrencyProvider currencySymbol="£">
+        <LeagueReportPanel
+          clubName="FC Northbridge"
+          players={[makePlayer({ id: 'gk1', name: 'First GK', position: 'GK', wagePw: 22_000 })]}
+          leagueStanding={standing}
+          divisionBenchmarks={null}
+          competitionRules={SAMPLE_RULES}
+          agreedDeals={[
+            {
+              playerUid: 901,
+              playerName: 'Incoming Striker',
+              position: 'ST',
+              age: 22,
+              fromClub: 'Rival FC',
+              transferDate: '2027-07-01',
+              weeklyWage: 5_000,
+              transferFee: 1_000_000,
+              dealType: 'transfer',
+            },
+          ]}
+          wageBudgetWeekly={100_000}
+          wagePayrollWeekly={80_000}
+          onRequestImport={() => {}}
+          onAskAnalyst={() => {}}
+        />
+      </CurrencyProvider>,
+    );
+
+    // Table mode ('standings'): zone legend, Home/Away splits, and Agreed Incoming Deals bar render
+    assert.ok(screen.getByText('Home Split'));
+    assert.ok(screen.getByText('Promotion (1–2)'));
+    assert.ok(screen.getByText(/Agreed Incoming Deals:/));
+
+    // Fallback Import .fm Save button in benchmark card uses neutral secondary styling (not solid emerald)
+    const importButtons = screen.getAllByRole('button', { name: 'Import .fm Save' });
+    assert.ok(importButtons.length >= 1);
+    for (const btn of importButtons) {
+      assert.doesNotMatch(btn.className, /bg-emerald-/);
+    }
+
+    // Switching to 'projections' hides table-only strips
+    fireEvent.click(screen.getByRole('button', { name: 'Projections' }));
+    assert.equal(screen.queryByText('Home Split'), null);
+    assert.equal(screen.queryByText('Promotion (1–2)'), null);
+    assert.equal(screen.queryByText(/Agreed Incoming Deals:/), null);
+
+    // Switching to 'charts' also hides table-only strips
+    fireEvent.click(screen.getByRole('button', { name: 'Season Charts' }));
+    assert.equal(screen.queryByText('Home Split'), null);
+    assert.equal(screen.queryByText('Promotion (1–2)'), null);
+    assert.equal(screen.queryByText(/Agreed Incoming Deals:/), null);
+
+    // Switching back to 'finances' restores table-only strips
+    fireEvent.click(screen.getByRole('button', { name: 'Finances' }));
+    assert.ok(screen.getByText('Home Split'));
+    assert.ok(screen.getByText('Promotion (1–2)'));
+    assert.ok(screen.getByText(/Agreed Incoming Deals:/));
   });
 });

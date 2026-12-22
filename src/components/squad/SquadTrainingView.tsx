@@ -267,7 +267,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
                 onClick={() => setActiveSubTab(tab.id)}
                 className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center px-3 py-1 rounded-md border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                   isActive
-                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                    ? 'bg-white dark:bg-slate-800/70 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white shadow-xs'
                     : 'border-transparent text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-800/70'
                 }`}
               >

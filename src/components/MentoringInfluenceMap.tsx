@@ -28,13 +28,142 @@ export interface MentoringInfluenceMapProps {
 }
 
 const SVG_WIDTH = 560;
-const SVG_HEIGHT = 360;
+const SVG_HEIGHT = 280;
 const PLOT_LEFT = 54;
 const PLOT_RIGHT = 538;
-const PLOT_TOP = 20;
-const PLOT_BOTTOM = 304;
+const PLOT_TOP = 16;
+const PLOT_BOTTOM = 232;
 const PLOT_WIDTH = PLOT_RIGHT - PLOT_LEFT;
 const PLOT_HEIGHT = PLOT_BOTTOM - PLOT_TOP;
+
+export interface InfluenceMapLabelLayout {
+  playerId: string;
+  text: string;
+  x: number;
+  y: number;
+  textAnchor: 'start' | 'end';
+  box: { left: number; right: number; top: number; bottom: number };
+}
+
+interface RectBox {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+function rectsOverlap(a: RectBox, b: RectBox, pad = 2): boolean {
+  return !(
+    a.right + pad <= b.left ||
+    a.left >= b.right + pad ||
+    a.bottom + pad <= b.top ||
+    a.top >= b.bottom + pad
+  );
+}
+
+function rectOverlapArea(a: RectBox, b: RectBox, pad = 2): number {
+  const ox = Math.max(0, Math.min(a.right + pad, b.right + pad) - Math.max(a.left, b.left));
+  const oy = Math.max(0, Math.min(a.bottom + pad, b.bottom + pad) - Math.max(a.top, b.top));
+  return ox * oy;
+}
+
+export function computeInfluenceMapLabelLayouts(
+  allPoints: readonly SquadInfluenceMapPoint[],
+  labeledPoints: readonly SquadInfluenceMapPoint[],
+): InfluenceMapLabelLayout[] {
+  const dotBoxes: Array<{ playerId: string; box: RectBox }> = allPoints.map((pt) => {
+    const cx = toSvgX(pt.influence);
+    const cy = toSvgY(pt.personalityScore);
+    const { radius } = getDotColors(pt);
+    const r = radius + 2;
+    return {
+      playerId: pt.playerId,
+      box: { left: cx - r, right: cx + r, top: cy - r, bottom: cy + r },
+    };
+  });
+
+  // Sort deterministically (top-to-bottom, then left-to-right) so placements are stable.
+  const ordered = [...labeledPoints].sort((a, b) => {
+    const dy = toSvgY(a.personalityScore) - toSvgY(b.personalityScore);
+    if (Math.abs(dy) > 0.1) return dy;
+    const dx = toSvgX(a.influence) - toSvgX(b.influence);
+    if (Math.abs(dx) > 0.1) return dx;
+    return a.playerId.localeCompare(b.playerId);
+  });
+
+  const placed: InfluenceMapLabelLayout[] = [];
+  const labelHeight = 14;
+  const minX = PLOT_LEFT + 4;
+  const maxX = PLOT_RIGHT - 4;
+  const minBaselineY = PLOT_TOP + 13;
+  const maxBaselineY = PLOT_BOTTOM - 4;
+
+  for (const pt of ordered) {
+    const cx = toSvgX(pt.influence);
+    const cy = toSvgY(pt.personalityScore);
+    const text = `${pt.name} (${pt.age}y)`;
+    const estWidth = Math.max(44, Math.ceil(text.length * 6.5) + 6);
+    const preferLeft = cx > PLOT_RIGHT - estWidth - 18;
+
+    const sideOrder: ReadonlyArray<'start' | 'end'> = preferLeft
+      ? ['end', 'start']
+      : ['start', 'end'];
+    const dyOffsets = [4, -12, 18, -26, 32, -40, 46, -54, 60];
+
+    let bestCandidate: InfluenceMapLabelLayout | null = null;
+    let bestPenalty = Infinity;
+
+    for (const dy of dyOffsets) {
+      for (const anchor of sideOrder) {
+        const rawX = anchor === 'start' ? cx + 10 : cx - 10;
+        const clampedX =
+          anchor === 'start'
+            ? Math.max(minX, Math.min(maxX - estWidth, rawX))
+            : Math.max(minX + estWidth, Math.min(maxX, rawX));
+        const clampedY = Math.max(minBaselineY, Math.min(maxBaselineY, cy + dy));
+        const left = anchor === 'start' ? clampedX : clampedX - estWidth;
+        const right = anchor === 'start' ? clampedX + estWidth : clampedX;
+        const top = clampedY - labelHeight + 3;
+        const bottom = clampedY + 3;
+        const box: RectBox = { left, right, top, bottom };
+
+        let penalty = 0;
+        for (const prior of placed) {
+          if (rectsOverlap(box, prior.box, 3)) {
+            penalty += 10_000 + rectOverlapArea(box, prior.box, 3);
+          }
+        }
+        for (const dot of dotBoxes) {
+          if (rectsOverlap(box, dot.box, 2)) {
+            penalty += 2_000 + rectOverlapArea(box, dot.box, 2);
+          }
+        }
+        // Small preference for staying close to the anchor point and not clamping away
+        penalty += Math.abs(dy - 4) * 0.5 + Math.abs(clampedX - rawX) * 0.25;
+
+        if (penalty < bestPenalty) {
+          bestPenalty = penalty;
+          bestCandidate = {
+            playerId: pt.playerId,
+            text,
+            x: Math.round(clampedX * 10) / 10,
+            y: Math.round(clampedY * 10) / 10,
+            textAnchor: anchor,
+            box,
+          };
+        }
+        if (penalty <= 2) break;
+      }
+      if (bestPenalty <= 2) break;
+    }
+
+    if (bestCandidate) {
+      placed.push(bestCandidate);
+    }
+  }
+
+  return placed;
+}
 
 function toSvgX(influence: number): number {
   const clamped = Math.max(0, Math.min(100, influence));
@@ -143,6 +272,22 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
     });
   };
 
+  const inlineLabelLayouts = useMemo(() => {
+    const visibleLabeledPoints = data.points.filter((pt) => {
+      const isDimmed = activeGroupMemberIds !== null && !activeGroupMemberIds.has(pt.playerId);
+      const isInspected = inspectedPoint?.playerId === pt.playerId;
+      const showInlineLabel =
+        isInspected || (activeGroupMemberIds !== null && activeGroupMemberIds.has(pt.playerId));
+      return showInlineLabel && !isDimmed;
+    });
+    if (visibleLabeledPoints.length === 0) return [];
+    const activeDots =
+      activeGroupMemberIds !== null
+        ? data.points.filter((pt) => activeGroupMemberIds.has(pt.playerId))
+        : data.points;
+    return computeInfluenceMapLabelLayouts(activeDots, visibleLabeledPoints);
+  }, [data.points, activeGroupMemberIds, inspectedPoint]);
+
   if (data.points.length === 0) {
     return (
       <div className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-4 text-xs text-slate-600 dark:text-slate-300">
@@ -155,7 +300,7 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
   const midY = toSvgY(INFLUENCE_MAP_MIDPOINT);
 
   return (
-    <div className="space-y-3 min-w-0">
+    <div className="space-y-2 min-w-0">
       {/* Header & Summary */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
@@ -190,7 +335,7 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
           type="button"
           aria-pressed={effectiveGroupId === 'all'}
           onClick={() => handleSelectGroup('all')}
-          className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
+          className={`min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
             effectiveGroupId === 'all'
               ? 'border-sky-500/50 bg-sky-500/15 text-sky-900 dark:text-sky-200'
               : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/70 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -207,7 +352,7 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
               aria-pressed={isSelected}
               title={group.label}
               onClick={() => handleSelectGroup(group.id)}
-              className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer ${
+              className={`min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border text-xs font-medium transition-colors cursor-pointer ${
                 isSelected
                   ? 'border-sky-500/50 bg-sky-500/15 text-sky-900 dark:text-sky-200 font-semibold'
                   : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/70 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -226,7 +371,7 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
           aria-labelledby="mentoring-influence-map-tab-chart"
           className="space-y-2.5"
         >
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-elevated p-3 overflow-hidden">
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-elevated p-2 overflow-hidden">
             <ResponsiveChartFrame
               fallbackWidth={SVG_WIDTH}
               minWidth={280}
@@ -487,33 +632,21 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
 
                   {/* Inline Player Labels (non-interactive layer drawn above all dots) */}
                   <g aria-hidden="true" className="pointer-events-none">
-                    {data.points.map((pt) => {
-                      const isDimmed =
-                        activeGroupMemberIds !== null && !activeGroupMemberIds.has(pt.playerId);
-                      const isInspected = inspectedPoint?.playerId === pt.playerId;
-                      const showInlineLabel =
-                        isInspected ||
-                        (activeGroupMemberIds !== null && activeGroupMemberIds.has(pt.playerId));
-                      if (!showInlineLabel || isDimmed) return null;
-
-                      const cx = toSvgX(pt.influence);
-                      const cy = toSvgY(pt.personalityScore);
-                      const labelOffsetX = cx > PLOT_RIGHT - 110 ? -10 : 10;
-                      const labelAnchor = cx > PLOT_RIGHT - 110 ? 'end' : 'start';
-
-                      return (
-                        <text
-                          key={`label-${pt.playerId}`}
-                          data-player-label={pt.playerId}
-                          x={cx + labelOffsetX}
-                          y={cy < PLOT_TOP + 34 ? cy + 18 : cy + 4}
-                          textAnchor={labelAnchor}
-                          className="fill-slate-900 dark:fill-slate-100 text-xs font-semibold"
-                        >
-                          {`${pt.name} (${pt.age}y)`}
-                        </text>
-                      );
-                    })}
+                    {inlineLabelLayouts.map((layout) => (
+                      <text
+                        key={`label-${layout.playerId}`}
+                        data-player-label={layout.playerId}
+                        x={layout.x}
+                        y={layout.y}
+                        textAnchor={layout.textAnchor}
+                        strokeWidth={3.5}
+                        strokeLinejoin="round"
+                        style={{ paintOrder: 'stroke' }}
+                        className="fill-slate-900 dark:fill-slate-100 stroke-white dark:stroke-slate-900 text-xs font-semibold"
+                      >
+                        {layout.text}
+                      </text>
+                    ))}
                   </g>
                 </svg>
               )}

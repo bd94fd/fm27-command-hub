@@ -289,10 +289,14 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
     onRequestImport || onTrySampleClub ? (
       <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
         {onRequestImport && (
-          <PrimaryButton onClick={onRequestImport} className="whitespace-nowrap">
+          <button
+            type="button"
+            onClick={onRequestImport}
+            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-xl transition cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+          >
             <Upload aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
             <span>Import .fm Save</span>
-          </PrimaryButton>
+          </button>
         )}
         {onTrySampleClub && (
           <button
@@ -961,7 +965,14 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
   const hasZoneLegend =
     normalizedStandings.totalTeams > 0 && (promoPlaces > 0 || playoffPlaces > 0 || relegPlaces > 0);
 
-  const hasAnalystContext = Boolean(comparison || leagueStanding);
+  const hasAnalystContext = Boolean(comparison);
+  const isTableView = viewMode === 'standings' || viewMode === 'finances' || viewMode === 'all';
+  const hasWageRoomAlert =
+    projectedWageRoom.available &&
+    projectedWageRoom.projectedWageRoomWeekly !== null &&
+    projectedWageRoom.projectedWageRoomWeekly < 0;
+  const showAgreedDealsBar =
+    isTableView && sortedRows.length > 0 && (resolvedAgreedDeals.length > 0 || hasWageRoomAlert);
 
   const handleAskAnalyst = () => {
     if (!onAskAnalyst || !hasAnalystContext) return;
@@ -985,24 +996,36 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
           className="lg:col-span-8 surface-recessed border rounded-xl p-4 space-y-3"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <SectionHeading level={2} scale="section" className="text-slate-900 dark:text-white">
+            <div className="min-w-0 flex-1">
+              <SectionHeading
+                level={2}
+                scale="section"
+                className="text-slate-900 dark:text-white truncate"
+              >
                 {viewMode === 'projections'
-                  ? normalizedStandings.totalTeams > 0
-                    ? `${competitionName} Projections (${normalizedStandings.totalTeams} Teams)`
-                    : `${competitionName} Projections`
+                  ? 'Projections'
                   : viewMode === 'charts'
-                    ? `${competitionName} Season Trajectory`
-                    : normalizedStandings.totalTeams > 0
-                      ? `${competitionName} Table (${normalizedStandings.totalTeams} Teams)`
-                      : `${competitionName} Table`}
+                    ? 'Season Trajectory'
+                    : competitionName}
               </SectionHeading>
-              {viewMode === 'projections' && projection?.hasFullSchedule && (
-                <p className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-400 mt-0.5">
-                  {projection.iterations.toLocaleString()} Monte Carlo runs ·{' '}
-                  {projection.remainingFixturesCount} remaining fixtures
+              {viewMode === 'projections' ? (
+                <p className="type-meta font-mono tabular-nums text-slate-600 dark:text-slate-400 mt-0.5 truncate">
+                  {competitionName}
+                  {projection?.hasFullSchedule
+                    ? ` · ${projection.iterations.toLocaleString()} Monte Carlo runs · ${projection.remainingFixturesCount} remaining fixtures`
+                    : normalizedStandings.totalTeams > 0
+                      ? ` · ${normalizedStandings.totalTeams} Teams`
+                      : ''}
                 </p>
-              )}
+              ) : viewMode === 'charts' ? (
+                <p className="type-meta text-slate-600 dark:text-slate-400 mt-0.5 truncate">
+                  {competitionName}
+                </p>
+              ) : normalizedStandings.totalTeams > 0 ? (
+                <p className="type-meta font-mono tabular-nums text-slate-600 dark:text-slate-400 mt-0.5">
+                  {normalizedStandings.totalTeams} Teams
+                </p>
+              ) : null}
             </div>
 
             <div
@@ -1033,7 +1056,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
             </div>
           </div>
 
-          {hasZoneLegend && (
+          {isTableView && hasZoneLegend && (
             <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600 dark:text-slate-400 tabular-nums">
               {promoPlaces > 0 && (
                 <span className="inline-flex items-center gap-1.5">
@@ -1077,7 +1100,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
           )}
 
           {/* Home & Away Split Summary Pills */}
-          {(leagueStanding?.homeSplit || leagueStanding?.awaySplit) && (
+          {isTableView && (leagueStanding?.homeSplit || leagueStanding?.awaySplit) && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {leagueStanding.homeSplit && (
                 <div
@@ -1123,7 +1146,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
             </div>
           )}
 
-          {(resolvedAgreedDeals.length > 0 || projectedWageRoom.available) && (
+          {showAgreedDealsBar && (
             <div
               data-surface="elevated"
               className="surface-elevated border rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700 dark:text-slate-300"
@@ -1296,10 +1319,19 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
             data-surface="recessed"
             className="surface-recessed border rounded-xl p-4 space-y-3.5"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <SectionHeading level={2} scale="section" className="text-slate-900 dark:text-white">
-                Squad vs. {competitionName} Benchmarks
-              </SectionHeading>
+            <div className="space-y-2">
+              <div className="min-w-0">
+                <SectionHeading
+                  level={2}
+                  scale="section"
+                  className="text-slate-900 dark:text-white truncate"
+                >
+                  Squad Benchmarks
+                </SectionHeading>
+                <p className="type-meta text-slate-600 dark:text-slate-400 truncate">
+                  {competitionName}
+                </p>
+              </div>
               <div className="flex flex-wrap items-center gap-2">
                 <div
                   role="group"
@@ -1358,22 +1390,27 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
                   </button>
                 </div>
 
-                {onAskAnalyst && (
-                  <PrimaryButton
-                    size="sm"
-                    disabled={!hasAnalystContext}
-                    title={
-                      !hasAnalystContext
-                        ? 'Import a .fm save with standings or division benchmarks to ask the Analyst'
-                        : undefined
-                    }
-                    onClick={handleAskAnalyst}
-                    className="whitespace-nowrap"
-                  >
-                    <BarChart3 aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-                    <span>Ask Analyst</span>
-                  </PrimaryButton>
-                )}
+                {onAskAnalyst &&
+                  (hasAnalystContext ? (
+                    <PrimaryButton
+                      size="sm"
+                      onClick={handleAskAnalyst}
+                      className="whitespace-nowrap"
+                    >
+                      <BarChart3 aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+                      <span>Ask Analyst</span>
+                    </PrimaryButton>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled
+                      title="Import a full .fm save with division benchmarks to ask the Analyst"
+                      className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 text-xs font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap opacity-60 cursor-not-allowed"
+                    >
+                      <BarChart3 aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+                      <span>Ask Analyst</span>
+                    </button>
+                  ))}
               </div>
             </div>
 

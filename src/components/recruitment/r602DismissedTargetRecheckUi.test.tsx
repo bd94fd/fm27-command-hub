@@ -273,13 +273,17 @@ describe('R602: ShortlistView Worth Another Try banner & SaveSnapshotDiffPanel R
 
     render(<Wrapper />);
 
-    // Banner is visible with 2 reopened targets and adaptive wage ceiling pill
+    // R688: Banner renders collapsed by default as a compact summary strip with count and wage cap badge
     assert.ok(screen.getByText('Worth Another Try (2)'));
     assert.ok(screen.getByText(/Suggested Wage Cap:/));
+    assert.equal(screen.queryByText('Now Free Agent'), null);
+    assert.equal(screen.queryByText('Bosman ≤6m'), null);
+
+    // Expand reveals rows, Collapse hides them again, Expand restores them
+    fireEvent.click(screen.getByLabelText('Expand Worth Another Try banner'));
     assert.ok(screen.getByText('Now Free Agent'));
     assert.ok(screen.getByText('Bosman ≤6m'));
 
-    // Collapse hides rows, Expand restores them
     const toggleBtn = screen.getByLabelText('Collapse Worth Another Try banner');
     fireEvent.click(toggleBtn);
     assert.equal(screen.queryByText('Now Free Agent'), null);

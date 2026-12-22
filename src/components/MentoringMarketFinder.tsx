@@ -40,6 +40,7 @@ export interface MentoringMarketFinderProps {
 
 const EMPTY_TRACKED_TARGETS: RecruitmentTarget[] = [];
 const FILTER_DEBOUNCE_MS = 160;
+const DEFAULT_VISIBLE_CANDIDATES = 3;
 
 interface DebouncedMarketFilters {
   maxFee: number | null;
@@ -94,6 +95,7 @@ export const MentoringMarketFinder: React.FC<MentoringMarketFinderProps> = ({
     deriveInitialMaxWageInput(finances),
   );
   const [maxAgeInput, setMaxAgeInput] = useState<string>(String(DEFAULT_MENTOR_MARKET_MAX_AGE));
+  const [showAllCandidates, setShowAllCandidates] = useState<boolean>(false);
 
   const parsedMaxFee = useMemo(() => parseOptionalPositiveNumber(maxFeeInput), [maxFeeInput]);
   const parsedMaxWage = useMemo(() => parseOptionalPositiveNumber(maxWageInput), [maxWageInput]);
@@ -228,12 +230,12 @@ export const MentoringMarketFinder: React.FC<MentoringMarketFinderProps> = ({
       </div>
 
       {/* Compact Budget, Wage, and Max Age Filter Bar */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-3">
+      <div className="grid grid-cols-1 sm:grid-cols-3 items-end gap-2 rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-3">
         <label className="flex flex-col gap-1 min-w-0">
-          <span className="type-label uppercase tracking-wider text-slate-600 dark:text-slate-400">
-            Max Fee{' '}
+          <span className="flex items-center gap-1 type-label uppercase tracking-wider text-slate-600 dark:text-slate-400 whitespace-nowrap overflow-hidden">
+            <span className="shrink-0">Max Fee</span>
             {parsedMaxFee !== null && (
-              <span className="font-mono text-slate-900 dark:text-slate-200">
+              <span className="font-mono text-slate-900 dark:text-slate-200 truncate">
                 ({formatCompactCurrency(parsedMaxFee, currencySymbol)})
               </span>
             )}
@@ -252,10 +254,10 @@ export const MentoringMarketFinder: React.FC<MentoringMarketFinderProps> = ({
         </label>
 
         <label className="flex flex-col gap-1 min-w-0">
-          <span className="type-label uppercase tracking-wider text-slate-600 dark:text-slate-400">
-            Max Wage{' '}
+          <span className="flex items-center gap-1 type-label uppercase tracking-wider text-slate-600 dark:text-slate-400 whitespace-nowrap overflow-hidden">
+            <span className="shrink-0">Max Wage</span>
             {parsedMaxWage !== null && (
-              <span className="font-mono text-slate-900 dark:text-slate-200">
+              <span className="font-mono text-slate-900 dark:text-slate-200 truncate">
                 ({formatCompactWeeklyWage(parsedMaxWage, currencySymbol)})
               </span>
             )}
@@ -274,7 +276,7 @@ export const MentoringMarketFinder: React.FC<MentoringMarketFinderProps> = ({
         </label>
 
         <label className="flex flex-col gap-1 min-w-0">
-          <span className="type-label uppercase tracking-wider text-slate-600 dark:text-slate-400">
+          <span className="type-label uppercase tracking-wider text-slate-600 dark:text-slate-400 whitespace-nowrap truncate">
             Max Age
           </span>
           <input
@@ -327,8 +329,11 @@ export const MentoringMarketFinder: React.FC<MentoringMarketFinderProps> = ({
           )}
         </div>
       ) : (
-        <div className="space-y-2 max-h-[430px] overflow-y-auto pr-0.5">
-          {searchResult.candidates.map((candidate) => {
+        <div className="space-y-2">
+          {(showAllCandidates
+            ? searchResult.candidates
+            : searchResult.candidates.slice(0, DEFAULT_VISIBLE_CANDIDATES)
+          ).map((candidate) => {
             const isTracked = isScoutTargetTracked(trackedTargets, candidate.target);
             return (
               <article
@@ -410,6 +415,15 @@ export const MentoringMarketFinder: React.FC<MentoringMarketFinderProps> = ({
               </article>
             );
           })}
+          {searchResult.candidates.length > DEFAULT_VISIBLE_CANDIDATES && (
+            <button
+              type="button"
+              onClick={() => setShowAllCandidates((prev) => !prev)}
+              className="w-full min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/70 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+            >
+              {showAllCandidates ? 'Show fewer' : `Show all (${searchResult.candidates.length})`}
+            </button>
+          )}
         </div>
       )}
     </div>

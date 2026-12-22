@@ -226,4 +226,38 @@ describe('CompactListToolbar R595 single-row desktop chip scroll controls', () =
     assert.equal(screen.queryByRole('button', { name: 'Scroll filter chips right' }), null);
     assert.equal(group.style.maskImage, 'none');
   });
+
+  test('R688: chipLayout="scroll" wraps all tier chips on sm+ without unlabeled overflow chevrons or mask', () => {
+    render(
+      <CompactListToolbar
+        search=""
+        onSearchChange={() => {}}
+        searchPlaceholder="Search..."
+        searchAriaLabel="Search targets"
+        sortBy="score"
+        sortDir="desc"
+        sortOptions={SORT_OPTIONS}
+        sortAriaLabel="Sort targets"
+        onSortChange={() => {}}
+        onToggleSortDir={() => {}}
+        chips={CHIPS}
+        activeChip="all"
+        onChipChange={() => {}}
+        chipsAriaLabel="Filter shortlist by recommendation tier"
+        chipLayout="scroll"
+      />,
+    );
+
+    const group = screen.getByRole('group', {
+      name: 'Filter shortlist by recommendation tier',
+    }) as HTMLDivElement;
+
+    assert.match(group.className, /\bsm:flex-wrap\b/);
+    assert.equal(group.style.maskImage, '');
+    assert.equal(screen.queryByRole('button', { name: 'Scroll filter chips left' }), null);
+    assert.equal(screen.queryByRole('button', { name: 'Scroll filter chips right' }), null);
+    for (const chip of CHIPS) {
+      assert.ok(screen.getByRole('button', { name: chip.label }));
+    }
+  });
 });
