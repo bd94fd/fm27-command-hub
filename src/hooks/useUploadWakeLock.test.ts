@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createDomTestEnv, renderHook } from '../testUtils/hookTestHarness.ts';
 import {
   attachBeforeUnloadGuard,
   createWakeLockManager,
+  useUploadWakeLock,
   type BeforeUnloadWindowLike,
   type VisibilityDocumentLike,
   type WakeLockNavigatorLike,
@@ -120,4 +122,152 @@ test('attachBeforeUnloadGuard registers only when active, prevents unload, and c
 
   cleanup();
   assert.equal(state.registered, null);
+});
+
+test('R723: createWakeLockManager handles listener errors, hidden/active guards, pending request cancellation, rejection recovery, and release error catches', async () => {
+  const doc: VisibilityDocumentLike = {
+    visibilityState: 'hidden',
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+
+  let requestCount = 0;
+  let resolvePending: ((s: WakeLockSentinelLike) => void) | null = null;
+  let rejectNext = false;
+  let throwOnRelease = false;
+  let cancelledReleaseCount = 0;
+
+  const nav: WakeLockNavigatorLike = {
+    wakeLock: {
+      request: () => {
+        requestCount += 1;
+        if (rejectNext) {
+          rejectNext = false;
+          return Promise.reject(new Error('NotAllowedError'));
+        }
+        return new Promise<WakeLockSentinelLike>((resolve) => {
+          resolvePending = resolve;
+        });
+      },
+    },
+  };
+
+  const activeCalls: boolean[] = [];
+  const manager = createWakeLockManager({
+    nav,
+    doc,
+    onActiveChange: (active) => {
+      activeCalls.push(active);
+      throw new Error('listener failure');
+    },
+  });
+
+  // 1. Hidden tab early return
+  assert.equal(await manager.acquire(), false);
+  assert.equal(requestCount, 0);
+
+  // 2. Request rejection recovery
+  doc.visibilityState = 'visible';
+  rejectNext = true;
+  assert.equal(await manager.acquire(), false);
+  assert.equal(activeCalls[activeCalls.length - 1], false);
+
+  const triggerPending = (sentinel: WakeLockSentinelLike) => {
+    const fn = resolvePending;
+    resolvePending = null;
+    if (!fn) throw new Error('Expected pending wake lock resolver');
+    fn(sentinel);
+  };
+
+  // 3. Pending request cancelled by release() before resolution
+  const pendingPromise = manager.acquire();
+  assert.ok(resolvePending);
+  await manager.release();
+  triggerPending({
+    released: false,
+    release: async () => {
+      cancelledReleaseCount += 1;
+      throw new Error('already released');
+    },
+  });
+  assert.equal(await pendingPromise, false);
+  assert.equal(cancelledReleaseCount, 1);
+
+  // 4. Already-active guard + release error catch
+  const acquireActive = manager.acquire();
+  triggerPending({
+    released: false,
+    release: async () => {
+      if (throwOnRelease) throw new Error('OS released');
+    },
+  });
+  assert.equal(await acquireActive, true);
+  const countBefore = requestCount;
+  assert.equal(await manager.acquire(), true);
+  assert.equal(requestCount, countBefore);
+
+  throwOnRelease = true;
+  await manager.release();
+
+  // 5. Idempotent dispose
+  await manager.dispose();
+  await manager.dispose();
+});
+
+test('R723: useUploadWakeLock acquires wake lock when keepAwake is true, toggles off cleanly, and attaches beforeunload guard', async (t) => {
+  const env = createDomTestEnv();
+  t.after(env.cleanup);
+
+  let releaseCalls = 0;
+  const origNav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: {
+      wakeLock: {
+        request: async (): Promise<WakeLockSentinelLike> => ({
+          released: false,
+          release: async () => {
+            releaseCalls += 1;
+          },
+        }),
+      },
+    },
+  });
+  t.after(() => {
+    if (origNav) {
+      Object.defineProperty(globalThis, 'navigator', origNav);
+    } else {
+      Reflect.deleteProperty(globalThis, 'navigator');
+    }
+  });
+
+  Object.defineProperty(env.document, 'visibilityState', {
+    configurable: true,
+    value: 'visible',
+  });
+
+  const { result, rerender, unmount, act } = renderHook(
+    (props: { keepAwake: boolean; warnBeforeUnload: boolean }) => useUploadWakeLock(props),
+    {
+      env,
+      initialProps: { keepAwake: false, warnBeforeUnload: false },
+    },
+  );
+  t.after(unmount);
+
+  assert.equal(result.current.wakeLockSupported, true);
+  assert.equal(result.current.wakeLockActive, false);
+
+  await act(async () => {
+    rerender({ keepAwake: true, warnBeforeUnload: true });
+    await env.flushMicrotasks(4);
+  });
+  assert.equal(result.current.wakeLockActive, true);
+
+  await act(async () => {
+    rerender({ keepAwake: false, warnBeforeUnload: false });
+    await env.flushMicrotasks(4);
+  });
+  assert.equal(result.current.wakeLockActive, false);
+  assert.equal(releaseCalls, 1);
 });

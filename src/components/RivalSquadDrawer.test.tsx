@@ -13,6 +13,7 @@ import {
   type ComponentTestHarness,
 } from '../test/domTestHarness';
 import type { DivisionClubSummary, RecruitmentTarget } from '../types/fmSave';
+import type { NormalizedStandingRow } from '../utils/divisionComparison';
 import { RivalSquadDrawer } from './RivalSquadDrawer';
 
 const RIVAL_CLUB: DivisionClubSummary = {
@@ -122,5 +123,102 @@ describe('R696 RivalSquadDrawer player actions and FilteredEmptyState', () => {
     assert.equal(screen.queryByTestId('filtered-empty-state'), null);
     assert.ok(screen.getByText('Joris Peeters'));
     assert.ok(screen.getByText('Niels Vermeer'));
+  });
+
+  test('renders Next Opponent, agreed deals banner, Ask Analyst, Relegated Raids footer, and close paths', () => {
+    let closeCount = 0;
+    let analystCalls = 0;
+    let raidsCalls = 0;
+    const inspected: RecruitmentTarget[] = [];
+
+    const rivalWithMissingFields: DivisionClubSummary = {
+      ...RIVAL_CLUB,
+      roster: [
+        ...RIVAL_CLUB.roster,
+        {
+          uid: 7003,
+          name: 'Tom Bare',
+          age: null,
+          position: 'GK',
+          positionGroup: 'GK',
+          abilityStars: 3.5,
+          wagePw: 0,
+          marketValue: 0,
+          contractEnd: null,
+          keyAttributes: [],
+        },
+      ],
+    };
+
+    const { container } = render(
+      <RivalSquadDrawer
+        rival={rivalWithMissingFields}
+        standing={
+          {
+            position: 2,
+            clubName: 'KSC Lokeren',
+            played: 10,
+            won: 7,
+            drawn: 2,
+            lost: 1,
+            goalsFor: 20,
+            goalsAgainst: 8,
+            goalDifference: 12,
+            points: 23,
+            isNextOpponent: true,
+          } as NormalizedStandingRow
+        }
+        agreedDeals={[
+          {
+            playerUid: 9001,
+            playerName: 'Lukas Transfer',
+            fromClub: 'KSC Lokeren',
+            dealType: 'transfer',
+            weeklyWage: 1900,
+            transferDate: '01/07/2027',
+          },
+        ]}
+        currencySymbol="£"
+        onClose={() => {
+          closeCount += 1;
+        }}
+        onAskAnalyst={() => {
+          analystCalls += 1;
+        }}
+        onOpenRelegatedRaids={() => {
+          raidsCalls += 1;
+        }}
+        relegatedClubsCount={2}
+        onOpenShortlistTarget={(t) => inspected.push(t)}
+      />,
+    );
+
+    assert.ok(screen.getByText('Next Opponent'));
+    assert.ok(screen.getByText(/Agreed incoming from KSC Lokeren:/));
+    assert.ok(screen.getByText(/Lukas Transfer \(transfer/));
+
+    // Clicking player name link opens shortlist target
+    fireEvent.click(screen.getByRole('button', { name: 'Joris Peeters' }));
+    assert.equal(inspected.length, 1);
+
+    // Ask Analyst handoff
+    fireEvent.click(screen.getByRole('button', { name: /Ask Analyst/i }));
+    assert.equal(analystCalls, 1);
+
+    // Relegated Club Raids footer
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: /Relegated Club Raids \(2 clubs detected in last save diff\)/i,
+      }),
+    );
+    assert.equal(raidsCalls, 1);
+
+    // Close button + backdrop click + Escape key
+    fireEvent.click(screen.getByRole('button', { name: 'Close KSC Lokeren squad drawer' }));
+    const backdrop = container.querySelector('[aria-hidden="true"]');
+    assert.ok(backdrop);
+    fireEvent.click(backdrop);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    assert.ok(closeCount >= 3);
   });
 });

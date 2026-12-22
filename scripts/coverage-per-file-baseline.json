@@ -4,18 +4,11 @@
     "src/CommandHubApp.tsx": {
       "functions": 64
     },
-    "src/components/BulkSelectionBar.tsx": {
-      "functions": 46
-    },
     "src/components/MatchdayCompanionView.tsx": {
       "branches": 61
     },
     "src/components/MetricInfoPopover.tsx": {
       "functions": 50
-    },
-    "src/components/PitchInspectStrip.tsx": {
-      "branches": 56,
-      "functions": 66
     },
     "src/components/PlayerModalMobileStrip.tsx": {
       "branches": 43
@@ -29,15 +22,8 @@
     "src/components/mobile/MobilePlayerCard.tsx": {
       "branches": 48
     },
-    "src/components/mobile/MobileSummaryBar.tsx": {
-      "branches": 59
-    },
     "src/components/mobile/QuickCompareSheet.tsx": {
       "functions": 66
-    },
-    "src/components/pitch/PitchPositionCoverSheet.tsx": {
-      "branches": 49,
-      "functions": 33
     },
     "src/components/pitch/PresetTeamInstructionsEditor.tsx": {
       "functions": 54
@@ -45,32 +31,14 @@
     "src/components/player-detail/AttributesTab.tsx": {
       "functions": 57
     },
-    "src/components/player-detail/EngineTab.tsx": {
-      "branches": 43
-    },
     "src/components/recruitment/ContractExpiryCentre.tsx": {
       "functions": 55
-    },
-    "src/components/recruitment/ContractHorizonView.tsx": {
-      "branches": 37,
-      "functions": 66
-    },
-    "src/components/recruitment/RecruitmentHeader.tsx": {
-      "functions": 33
     },
     "src/components/recruitment/SelectionCompareDock.tsx": {
       "functions": 64
     },
     "src/components/recruitment/ShortlistSwitcherStrip.tsx": {
       "functions": 57
-    },
-    "src/components/recruitment/SquadAdviceView.tsx": {
-      "branches": 44,
-      "functions": 55
-    },
-    "src/components/squad/SquadAnalyticsView.tsx": {
-      "branches": 35,
-      "functions": 55
     },
     "src/components/squad/SquadDataTable.tsx": {
       "functions": 68
@@ -84,38 +52,14 @@
     "src/components/staff/StaffActionPlanPanel.tsx": {
       "functions": 61
     },
-    "src/components/staff/StaffOrgChartView.tsx": {
-      "branches": 52
-    },
-    "src/hooks/useAnchoredPopover.ts": {
-      "branches": 69
-    },
-    "src/hooks/useClearAllData.ts": {
-      "branches": 55
-    },
-    "src/hooks/useMobileKeyboard.ts": {
-      "branches": 65
-    },
-    "src/hooks/useRecruitmentState.ts": {
-      "functions": 73
-    },
-    "src/hooks/useUploadWakeLock.ts": {
-      "branches": 69
-    },
     "src/types/fmSave.ts": {
       "branches": 66
-    },
-    "src/utils/imageCompression.ts": {
-      "branches": 63
     },
     "src/utils/pitchTacticHelpers.ts": {
       "branches": 64
     },
     "src/utils/playerRoleChartProfile.ts": {
       "branches": 64
-    },
-    "src/utils/reportDelivery.ts": {
-      "functions": 68
     },
     "src/utils/staffActionPlan.ts": {
       "functions": 75

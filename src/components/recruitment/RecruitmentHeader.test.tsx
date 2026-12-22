@@ -1,0 +1,117 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, test } from 'node:test';
+import {
+  createComponentTestHarness,
+  fireEvent,
+  render,
+  screen,
+  type ComponentTestHarness,
+} from '../../test/domTestHarness';
+import { makeComponentSquad } from '../../test/componentFixtures';
+import type { RecruitmentTarget } from '../../types/fmSave';
+import { buildSquadTransferAudit } from '../../utils/transferAudit';
+import type { AuditView } from './recruitmentTypes';
+import { RecruitmentHeader } from './RecruitmentHeader';
+
+describe('R723 RecruitmentHeader interactions', () => {
+  let harness: ComponentTestHarness;
+
+  beforeEach(() => {
+    harness = createComponentTestHarness({ width: 1280, height: 800 });
+  });
+
+  afterEach(() => {
+    harness.cleanup();
+  });
+
+  test('supports squad scope toggles, Knowledge Base launch, sub-tab switches, and layout modes (header, rail, full)', () => {
+    const players = makeComponentSquad();
+    const audit = buildSquadTransferAudit(players, '15/08/2026', undefined, undefined);
+    const scopeChanges: boolean[] = [];
+    const kbQueries: Array<string | undefined> = [];
+    const viewChanges: AuditView[] = [];
+
+    const scoutedTargets: RecruitmentTarget[] = [
+      {
+        uid: 8001,
+        name: 'Target One',
+        age: 21,
+        nationality: 'BEL',
+        primaryPosition: 'ST (C)',
+        currentClub: 'KSC Lokeren',
+        shortlistOrigin: 'in_game_shortlist',
+        currentWagePw: 1200,
+        transferValue: 250_000,
+        isFreeAgent: false,
+        contractExpiryMonths: 14,
+        demandedWageEur: 1300,
+        attributes: {},
+      },
+    ];
+
+    const baseProps = {
+      clubName: 'KVV Zelzate',
+      saveDate: '15/08/2026',
+      youthReservesCount: 3,
+      includeYouthInAudit: false,
+      setIncludeYouthInAudit: (v: boolean) => scopeChanges.push(v),
+      firstTeamPlayers: players.slice(0, 11),
+      players,
+      transferWindows: null,
+      financialRunway: null,
+      audit,
+      registrationCheck: null,
+      competitionRules: null,
+      thinPositions: [],
+      successionGapPositions: [],
+      view: 'decisions' as AuditView,
+      setView: (v: AuditView) => viewChanges.push(v),
+      scopedPlayerAdvice: audit.playerAdvice,
+      expiringPlayerCount: 2,
+      expiringStaffCount: 1,
+      scoutedTargets,
+      trackedTargets: scoutedTargets,
+      relegatedClubsCount: 2,
+      onOpenKnowledgeBase: (q?: string) => kbQueries.push(q),
+    };
+
+    // 1. Header layout mode
+    const view = render(<RecruitmentHeader {...baseProps} layoutMode="header" />);
+    fireEvent.click(screen.getByRole('button', { name: /All Squad/i }));
+    fireEvent.click(screen.getByRole('button', { name: /First Team/i }));
+    assert.deepEqual(scopeChanges, [true, false]);
+
+    fireEvent.click(screen.getByRole('button', { name: /FM27 Why/i }));
+    assert.deepEqual(kbQueries, ['recruitment SCR contracts']);
+
+    fireEvent.click(screen.getByRole('tab', { name: /Shortlist/i }));
+    assert.deepEqual(viewChanges, ['shortlist']);
+
+    // Expand mobile strategy summary bar in header mode
+    const summaryToggle = screen.getByRole('button', { name: /players ≤12m/i });
+    fireEvent.click(summaryToggle);
+    assert.equal(summaryToggle.getAttribute('aria-expanded'), 'true');
+
+    // 2. Rail layout mode
+    view.rerender(<RecruitmentHeader {...baseProps} layoutMode="rail" />);
+    assert.ok(screen.getAllByText(/Club Strategy/i).length >= 1);
+
+    // 3. Full layout mode (mobile viewport) — state persists as expanded, clicking collapses it
+    harness.matchMedia.setMatches((q) => q.includes('max-width: 767px'));
+    view.rerender(
+      <RecruitmentHeader {...baseProps} layoutMode="full" includeYouthInAudit={true} />,
+    );
+    const fullSummaryToggle = screen.getByRole('button', { name: /players ≤12m/i });
+    assert.equal(fullSummaryToggle.getAttribute('aria-expanded'), 'true');
+    fireEvent.click(fullSummaryToggle);
+    assert.equal(fullSummaryToggle.getAttribute('aria-expanded'), 'false');
+
+    fireEvent.click(screen.getByRole('button', { name: /FM27 Why/i }));
+    assert.equal(kbQueries.length, 2);
+  });
+});

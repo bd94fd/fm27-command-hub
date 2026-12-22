@@ -4,6 +4,7 @@ import React from 'react';
 import { clearAllBrowserStorage, runClearAllData } from './clearAllDataRuntime.ts';
 import { useClearAllData } from './useClearAllData.ts';
 import {
+  act,
   createComponentTestHarness,
   fireEvent,
   render,
@@ -840,6 +841,120 @@ test('R581: useClearAllData defers completion announcement until after runClearA
     await waitFor(() => {
       assert.equal(status.textContent, 'Could not clear saved data. Please try again.');
     });
+
+    view.unmount();
+  } finally {
+    harness.cleanup();
+  }
+});
+
+test('R723: useClearAllData guards re-entrancy, cancels armed state in Demo Mode, and supports default dynamic runtime import', async () => {
+  const harness = createComponentTestHarness();
+  try {
+    let resolveRun: ((ok: boolean) => void) | null = null;
+    let loadCalls = 0;
+    let hookRef: ReturnType<typeof useClearAllData> | null = null;
+
+    function ClearHarness({
+      isDemoMode = false,
+      useDefaultImport = false,
+    }: {
+      isDemoMode?: boolean;
+      useDefaultImport?: boolean;
+    }) {
+      const clear = useClearAllData({
+        isDemoMode,
+        pauseAutosave: () => {},
+        cancelPendingRestore: () => {},
+        resumeAutosave: () => {},
+        onCleared: () => {},
+        onResetNonce: () => {},
+        showToast: () => {},
+        ...(useDefaultImport
+          ? {}
+          : {
+              loadClearRuntime: async () => {
+                loadCalls += 1;
+                return {
+                  runClearAllData: () =>
+                    new Promise<boolean>((resolve) => {
+                      resolveRun = resolve;
+                    }),
+                };
+              },
+            }),
+      });
+      hookRef = clear;
+      return React.createElement(
+        'div',
+        null,
+        React.createElement('span', { 'data-testid': 'armed' }, String(clear.confirmResetPending)),
+        React.createElement('span', { 'data-testid': 'clearing' }, String(clear.isClearing)),
+      );
+    }
+
+    const view = render(React.createElement(ClearHarness));
+    assert.ok(hookRef);
+
+    // 1. Re-entrancy guard on both confirmClear (executeClear) and requestClear while clear is in flight
+    await act(async () => {
+      await hookRef!.requestClear();
+    });
+    assert.equal(screen.getByTestId('armed').textContent, 'true');
+
+    let firstClear!: Promise<void>;
+    await act(async () => {
+      firstClear = hookRef!.confirmClear();
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      assert.equal(loadCalls, 1);
+      assert.equal(typeof resolveRun, 'function');
+    });
+
+    // Overlapping confirmClear and requestClear must be ignored while clearingRef.current is true
+    await act(async () => {
+      await hookRef!.confirmClear();
+      await hookRef!.requestClear();
+    });
+    assert.equal(loadCalls, 1);
+
+    await act(async () => {
+      resolveRun!(true);
+      await firstClear;
+    });
+    assert.equal(screen.getByTestId('clearing').textContent, 'false');
+
+    // 2. Demo Mode armed-cancel guard on requestClear and confirmClear
+    await act(async () => {
+      await hookRef!.requestClear();
+    });
+    assert.equal(screen.getByTestId('armed').textContent, 'true');
+    view.rerender(React.createElement(ClearHarness, { isDemoMode: true }));
+    await act(async () => {
+      await hookRef!.requestClear();
+    });
+    assert.equal(screen.getByTestId('armed').textContent, 'false');
+
+    // Re-arm outside Demo Mode, then flip to Demo Mode and invoke confirmClear
+    view.rerender(React.createElement(ClearHarness, { isDemoMode: false }));
+    await act(async () => {
+      await hookRef!.requestClear();
+    });
+    assert.equal(screen.getByTestId('armed').textContent, 'true');
+    view.rerender(React.createElement(ClearHarness, { isDemoMode: true }));
+    await act(async () => {
+      await hookRef!.confirmClear();
+    });
+    assert.equal(screen.getByTestId('armed').textContent, 'false');
+    assert.equal(loadCalls, 1);
+
+    // 3. Default dynamic import path (omitting loadClearRuntime)
+    view.rerender(React.createElement(ClearHarness, { isDemoMode: false, useDefaultImport: true }));
+    await act(async () => {
+      await hookRef!.confirmClear();
+    });
+    assert.equal(screen.getByTestId('clearing').textContent, 'false');
 
     view.unmount();
   } finally {

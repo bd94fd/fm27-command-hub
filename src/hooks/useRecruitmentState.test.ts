@@ -500,3 +500,155 @@ test('R440: recruitment actions emit safe telemetry for cases, shortlists, targe
     harness.cleanup();
   }
 });
+
+test('R723: useRecruitmentState hook wrappers cover case/shortlist/target actions, undo callbacks, modal tracking, and trackPlayer', () => {
+  const harness = createComponentTestHarness();
+  __resetFeedbackBusForTests();
+  const received: FeedbackMessage[] = [];
+  const off = subscribeFeedback((msg) => {
+    received.push(msg);
+  });
+
+  try {
+    let cases: RecruitmentCase[] = [makeCase('c1', 'Sam Peeters')];
+    let shortlists: ShortlistRecord[] = [];
+    let tracked: RecruitmentTarget[] = [];
+    const selectedTabs: string[] = [];
+    const selectedPlayers: Array<unknown> = [];
+
+    const setCases: React.Dispatch<React.SetStateAction<RecruitmentCase[]>> = (updater) => {
+      cases = typeof updater === 'function' ? updater(cases) : updater;
+    };
+    const setShortlists: React.Dispatch<React.SetStateAction<ShortlistRecord[]>> = (updater) => {
+      shortlists = typeof updater === 'function' ? updater(shortlists) : updater;
+    };
+    const setTracked: React.Dispatch<React.SetStateAction<RecruitmentTarget[]>> = (updater) => {
+      tracked = typeof updater === 'function' ? updater(tracked) : updater;
+    };
+
+    const storageMap = new Map<string, string>();
+    const customStorage = {
+      getItem: (k: string) => storageMap.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        storageMap.set(k, v);
+      },
+      removeItem: (k: string) => {
+        storageMap.delete(k);
+      },
+    };
+
+    const target1 = makeTarget('Joris De Vries', 101);
+    const target2 = makeTarget('Milan Peeters', 202);
+    let actions!: ReturnType<typeof useRecruitmentState>;
+
+    function WrapperHarness({ withStorage = true }: { withStorage?: boolean }) {
+      actions = useRecruitmentState({
+        recruitmentCases: cases,
+        setRecruitmentCases: setCases,
+        shortlists,
+        setShortlists,
+        trackedTargets: tracked,
+        setTrackedTargets: setTracked,
+        hydratedFmSave: {
+          recruitmentTargets: [target1],
+          decodedPayload: { meta: { clubName: 'KVV Zelzate' } },
+        } as unknown as Parameters<typeof useRecruitmentState>[0]['hydratedFmSave'],
+        storage: withStorage ? customStorage : undefined,
+        onSelectTab: (tab) => selectedTabs.push(tab),
+        onSelectPlayer: (p) => selectedPlayers.push(p),
+      });
+      return null;
+    }
+
+    const view = render(React.createElement(WrapperHarness, { withStorage: true }));
+
+    // 1. deleteCase wrapper
+    actions.deleteCase('c1');
+    assert.equal(cases.length, 0);
+    view.rerender(React.createElement(WrapperHarness, { withStorage: true }));
+
+    // 2. createShortlist (blank guard, empty initial, and with initial IDs), addPlayerToShortlist, addPlayersToShortlist, removePlayerFromShortlist, removePlayersFromShortlist, deleteShortlist
+    actions.createShortlist('   ', 'ignored');
+    assert.equal(shortlists.length, 0);
+    actions.createShortlist('Empty List', 'No initial players');
+    assert.equal(shortlists.length, 1);
+    const listId = shortlists[0]!.id;
+    view.rerender(React.createElement(WrapperHarness, { withStorage: true }));
+
+    actions.addPlayerToShortlist(listId, 'p-1');
+    assert.deepEqual(shortlists[0]!.playerIds, ['p-1']);
+    view.rerender(React.createElement(WrapperHarness, { withStorage: true }));
+
+    actions.addPlayersToShortlist(listId, ['p-2', 'p-3']);
+    assert.deepEqual(shortlists[0]!.playerIds, ['p-1', 'p-2', 'p-3']);
+    view.rerender(React.createElement(WrapperHarness, { withStorage: true }));
+
+    actions.removePlayerFromShortlist(listId, 'p-2');
+    assert.deepEqual(shortlists[0]!.playerIds, ['p-1', 'p-3']);
+    view.rerender(React.createElement(WrapperHarness, { withStorage: true }));
+
+    actions.removePlayersFromShortlist(listId, ['p-1', 'p-3']);
+    assert.deepEqual(shortlists[0]!.playerIds, []);
+    view.rerender(React.createElement(WrapperHarness, { withStorage: true }));
+
+    actions.deleteShortlist(listId);
+    assert.equal(shortlists.length, 0);
+    view.rerender(React.createElement(WrapperHarness, { withStorage: true }));
+
+    // 3. toggleTrackTarget add + remove + undo callback (triggers saveTargetsToSession)
+    assert.equal(actions.toggleTrackTarget(target1), true);
+    assert.equal(tracked.length, 1);
+    view.rerender(React.createElement(WrapperHarness, { withStorage: true }));
+
+    assert.equal(actions.toggleTrackTarget(target1), false);
+    assert.equal(tracked.length, 0);
+    const undoMsg = [...received].reverse().find((m) => m.action?.label === 'Undo');
+    assert.ok(undoMsg?.action?.run);
+    undoMsg.action.run();
+    assert.equal(tracked.length, 1);
+    view.rerender(React.createElement(WrapperHarness, { withStorage: true }));
+
+    // 4. setTargetsTrackedBulk wrapper (add & untrack)
+    actions.setTargetsTrackedBulk([target1, target2], true);
+    assert.equal(tracked.length, 2);
+    view.rerender(React.createElement(WrapperHarness, { withStorage: true }));
+
+    // 5. toggleTrackPlayerFromModal wrapper
+    const samplePlayer = {
+      id: 'p-101',
+      uid: 101,
+      name: 'Joris De Vries',
+      age: 22,
+      position: 'CM',
+      wagePw: 1200,
+      expires: '30/06/2028',
+      ipRole: 'Playmaker',
+      oopRole: 'Pressing Central Midfielder',
+      notes: 'Key target',
+    } as unknown as Parameters<typeof actions.toggleTrackPlayerFromModal>[0];
+    actions.toggleTrackPlayerFromModal(samplePlayer);
+    assert.equal(tracked.length, 1);
+    view.rerender(React.createElement(WrapperHarness, { withStorage: false }));
+
+    // Exercise default-storage branch of saveTargetsToSession and toggleTrackTarget
+    actions.setTargetsTrackedBulk([target2], false);
+    assert.equal(tracked.length, 0);
+
+    // 6. trackPlayer creates case when absent and skips duplicate when already present
+    actions.trackPlayer(samplePlayer);
+    assert.equal(cases.length, 1);
+    assert.equal(cases[0]!.currentClub, 'KVV Zelzate');
+    assert.deepEqual(selectedPlayers, [null]);
+    assert.deepEqual(selectedTabs, ['recruitment']);
+    view.rerender(React.createElement(WrapperHarness, { withStorage: false }));
+
+    actions.trackPlayer(samplePlayer);
+    assert.equal(cases.length, 1);
+
+    view.unmount();
+  } finally {
+    off();
+    __resetFeedbackBusForTests();
+    harness.cleanup();
+  }
+});
