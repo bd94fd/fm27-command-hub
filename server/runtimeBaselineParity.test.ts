@@ -39,7 +39,7 @@ test('Node.js 26 baseline matches across Dockerfile, .nvmrc, package.json, devco
   const workflowFiles = readdirSync(workflowDir)
     .filter((file) => file.endsWith('.yml') || file.endsWith('.yaml'))
     .sort();
-  assert.equal(workflowFiles.length, 8, 'Expected all 8 GitHub Actions workflows');
+  assert.equal(workflowFiles.length, 9, 'Expected all 9 GitHub Actions workflows');
 
   for (const file of workflowFiles) {
     const content = read(path.join('.github', 'workflows', file));
@@ -131,23 +131,108 @@ test('Python 3.14 baseline matches across Dockerfile, Pyodide worker, and all Py
   );
 });
 
-test('ci.yml supports workflow_dispatch, scopes concurrency cancellation to PRs, and restricts real-save-regression to main', () => {
+test('ci.yml supports workflow_dispatch, excludes edited PR triggers, scopes concurrency cancellation to PRs, and restricts real-save-regression to main; roadmap-check.yml owns the roadmap job', () => {
   const ci = read('.github/workflows/ci.yml');
+  const parsedCi = loadYaml(ci) as {
+    on?: { pull_request?: { branches?: string[]; types?: string[] } };
+    jobs?: Record<string, unknown>;
+  };
   assert.match(ci, /^\s+workflow_dispatch:\s*$/m, 'ci.yml must support workflow_dispatch');
   assert.match(
     ci,
     /^\s+cancel-in-progress:\s*\$\{\{\s*github\.event_name\s*==\s*'pull_request'\s*\}\}\s*$/m,
     'ci.yml must scope concurrency cancel-in-progress to pull_request events so main runs queue',
   );
+  const ciPrTypes = parsedCi.on?.pull_request?.types ?? [];
+  assert.ok(
+    !ciPrTypes.includes('edited'),
+    'ci.yml pull_request.types must exclude edited so PR title/body edits do not cancel active CI runs',
+  );
+  assert.deepEqual(
+    ciPrTypes,
+    ['opened', 'synchronize', 'reopened', 'ready_for_review'],
+    'ci.yml pull_request.types must remain [opened, synchronize, reopened, ready_for_review]',
+  );
+  assert.ok(
+    !('roadmap' in (parsedCi.jobs ?? {})),
+    'ci.yml must not define a duplicate roadmap job after extraction to roadmap-check.yml',
+  );
 
-  const [, roadmapJob = ''] = ci.split(/^  roadmap:\s*$/m);
-  assert.ok(roadmapJob.length > 0, 'ci.yml must define the roadmap job');
+  const roadmapWorkflow = read('.github/workflows/roadmap-check.yml');
+  const parsedRoadmap = loadYaml(roadmapWorkflow) as {
+    name?: string;
+    on?: {
+      pull_request?: { branches?: string[]; types?: string[] };
+      merge_group?: unknown;
+    };
+    permissions?: Record<string, string>;
+    concurrency?: { group?: string; 'cancel-in-progress'?: string };
+    jobs?: Record<string, unknown>;
+  };
+  assert.equal(
+    parsedRoadmap.name,
+    'Roadmap Check',
+    'roadmap-check.yml must keep exact workflow name Roadmap Check',
+  );
+  assert.deepEqual(
+    parsedRoadmap.permissions,
+    { contents: 'read' },
+    'roadmap-check.yml must request only read-only contents: read permission',
+  );
+  assert.doesNotMatch(
+    roadmapWorkflow,
+    /actions\/checkout/,
+    'roadmap-check.yml must not check out repository code',
+  );
+  assert.deepEqual(
+    parsedRoadmap.on?.pull_request?.branches,
+    ['main'],
+    'roadmap-check.yml must target pull_request on main',
+  );
+  assert.deepEqual(
+    parsedRoadmap.on?.pull_request?.types,
+    ['opened', 'edited', 'synchronize', 'reopened', 'ready_for_review'],
+    'roadmap-check.yml must run on opened, edited, synchronize, reopened, and ready_for_review',
+  );
+  assert.ok(
+    parsedRoadmap.on && 'merge_group' in parsedRoadmap.on,
+    'roadmap-check.yml must listen on merge_group',
+  );
+  assert.equal(
+    parsedRoadmap.concurrency?.group,
+    '${{ github.workflow }}-${{ github.ref }}',
+    'roadmap-check.yml must scope concurrency to workflow + ref',
+  );
+  assert.equal(
+    parsedRoadmap.concurrency?.['cancel-in-progress'],
+    "${{ github.event_name == 'pull_request' }}",
+    'roadmap-check.yml must scope cancel-in-progress to pull_request events',
+  );
+  assert.deepEqual(
+    Object.keys(parsedRoadmap.jobs ?? {}),
+    ['roadmap'],
+    'roadmap-check.yml must define a single job with exact job ID roadmap',
+  );
+
+  const [, roadmapJob = ''] = roadmapWorkflow.split(/^  roadmap:\s*$/m);
+  assert.ok(roadmapJob.length > 0, 'roadmap-check.yml must define the roadmap job');
   const roadmapIfMatch = roadmapJob.match(/^\s+if:\s*(.+)$/m);
   assert.ok(roadmapIfMatch, 'roadmap job must declare an if condition');
   assert.match(
     roadmapIfMatch[1],
-    /github\.event_name\s*==\s*'pull_request'/,
-    "roadmap job must remain restricted to github.event_name == 'pull_request'",
+    /github\.event_name\s*==\s*'pull_request'\s*\|\|\s*github\.event_name\s*==\s*'merge_group'/,
+    'roadmap job must run on pull_request and merge_group',
+  );
+  assert.match(
+    roadmapJob,
+    /Roadmap:\[\[:space:\]\]\*R\[0-9\]\{2,3\}/,
+    'roadmap job must validate Roadmap: R[0-9]{2,3}',
+  );
+  assert.match(roadmapJob, /dependabot\[bot\]/, 'roadmap job must preserve Dependabot exemption');
+  assert.match(
+    roadmapJob,
+    /github\.event_name\s*==\s*'merge_group'/,
+    'roadmap job must preserve merge_group pass-through step',
   );
 
   const [, realSaveJob = ''] = ci.split(/^  real-save-regression:\s*$/m);
@@ -187,11 +272,21 @@ test('auto-merge workflow safely squash-merges verified non-draft same-repo PRs 
     /types:\s*\[[^\]]*\bready_for_review\b[^\]]*\]/,
     'ci.yml pull_request trigger must include ready_for_review so draft PRs re-run CI when marked ready',
   );
+  const roadmapWorkflow = read('.github/workflows/roadmap-check.yml');
+  assert.match(
+    roadmapWorkflow,
+    /^name:\s*Roadmap Check\s*$/m,
+    'roadmap-check.yml must keep exact workflow name Roadmap Check',
+  );
 
   const workflow = read('.github/workflows/auto-merge.yml');
 
   assert.match(workflow, /workflow_run:/, 'auto-merge.yml must trigger on workflow_run');
-  assert.match(workflow, /workflows:\s*\[CI\]/, 'auto-merge.yml must target the CI workflow');
+  assert.match(
+    workflow,
+    /workflows:\s*\[CI,\s*Roadmap Check\]/,
+    'auto-merge.yml must target both CI and Roadmap Check workflows',
+  );
   assert.match(workflow, /types:\s*\[completed\]/, 'auto-merge.yml must trigger on completed');
   assert.doesNotMatch(
     workflow,
@@ -276,6 +371,8 @@ test('auto-merge workflow safely squash-merges verified non-draft same-repo PRs 
     /if\s*\[\s*-z\s*"\$PR_NUMBER"\s*\];\s*then[\s\S]*exit 0/,
     'auto-merge.yml must exit 0 cleanly when no matching open non-draft PR is found',
   );
+  const ciRunsApiCmd =
+    'gh api "repos/${REPO}/actions/workflows/ci.yml/runs?head_sha=${HEAD_SHA}&event=pull_request"';
   const viewCmd =
     'gh pr view "$PR_NUMBER" --repo "$REPO" --json mergeable,mergeStateStatus,headRefOid';
   const autoMergeCmd =
@@ -290,12 +387,22 @@ test('auto-merge workflow safely squash-merges verified non-draft same-repo PRs 
     'gh workflow run posthog-dashboard-sync.yml --repo "$REPO" --ref main -f dry_run=false';
   const cacheCleanupDispatchCmd =
     'gh workflow run cache-cleanup.yml --repo "$REPO" --ref main -f pr_number="$PR_NUMBER"';
+  const ciRunsApiIndex = runBlock.indexOf(ciRunsApiCmd);
   const viewIndex = runBlock.indexOf(viewCmd);
   const autoMergeIndex = runBlock.indexOf(autoMergeCmd);
   const mergeIndex = runBlock.indexOf(mergeCmd);
   const helperDefIndex = runBlock.indexOf(helperDef);
   const firstHelperCallIndex = runBlock.indexOf(helperCall);
   const lastHelperCallIndex = runBlock.lastIndexOf(helperCall);
+  assert.ok(
+    ciRunsApiIndex !== -1,
+    'auto-merge.yml must query ci.yml pull_request runs for HEAD_SHA before merging',
+  );
+  assert.match(
+    runBlock,
+    /"\$CI_RUN_STATUS"\s*!=\s*"completed"\s*\]\s*\|\|\s*\[\s*"\$CI_RUN_CONCLUSION"\s*!=\s*"success"/,
+    'auto-merge.yml must require latest CI run status == completed and conclusion == success',
+  );
   assert.ok(
     viewIndex !== -1,
     'auto-merge.yml must inspect mergeable, mergeStateStatus, and headRefOid via gh pr view',
@@ -309,8 +416,8 @@ test('auto-merge workflow safely squash-merges verified non-draft same-repo PRs 
     'auto-merge.yml must keep direct squash-merge fallback with --match-head-commit',
   );
   assert.ok(
-    viewIndex < autoMergeIndex && autoMergeIndex < mergeIndex,
-    'auto-merge.yml must check mergeability before attempting --auto merge and direct fallback',
+    ciRunsApiIndex < viewIndex && viewIndex < autoMergeIndex && autoMergeIndex < mergeIndex,
+    'auto-merge.yml must verify CI completion before checking mergeability and attempting merge',
   );
   assert.ok(
     helperDefIndex !== -1,
@@ -373,6 +480,13 @@ test('auto-merge workflow script handles mergeability polling, conflicts, Merge 
 
   function runScenario(options: {
     views: Array<{ mergeable: string; mergeStateStatus: string; headRefOid: string }>;
+    ciRuns?: Array<{
+      status: string;
+      conclusion: string | null;
+      run_number?: number;
+      created_at?: string;
+      id?: number;
+    }>;
     allowAutoMerge?: boolean;
     autoMergeExitCode?: number;
     postAutoMergeState?: string;
@@ -390,11 +504,26 @@ test('auto-merge workflow script handles mergeability polling, conflicts, Merge 
       const counterFile = path.join(tempRoot, 'view-count');
       const viewsFile = path.join(tempRoot, 'views.json');
       const filesFile = path.join(tempRoot, 'pr-files.json');
+      const ciRunsFile = path.join(tempRoot, 'ci-runs.json');
       writeFileSync(counterFile, '0');
       writeFileSync(viewsFile, JSON.stringify(options.views));
       writeFileSync(
         filesFile,
         JSON.stringify((options.changedFiles ?? ['src/App.tsx']).map((filename) => ({ filename }))),
+      );
+      writeFileSync(
+        ciRunsFile,
+        JSON.stringify({
+          workflow_runs: options.ciRuns ?? [
+            {
+              id: 100,
+              run_number: 1,
+              created_at: '2026-12-22T00:00:00Z',
+              status: 'completed',
+              conclusion: 'success',
+            },
+          ],
+        }),
       );
       writeFileSync(summaryFile, '');
       writeFileSync(logFile, '');
@@ -404,6 +533,10 @@ set -euo pipefail
 printf '%s\\n' "$*" >> "${logFile}"
 if [ "$1" = "api" ] && [ "\${2:-}" = "repos/${REPO}" ]; then
   echo "${options.allowAutoMerge ? 'true' : 'false'}"
+  exit 0
+fi
+if [ "$1" = "api" ] && [ "\${2:-}" = "repos/${REPO}/actions/workflows/ci.yml/runs?head_sha=${HEAD_SHA}&event=pull_request" ]; then
+  cat "${ciRunsFile}"
   exit 0
 fi
 if [ "$1" = "api" ] && [[ " $* " == *" repos/${REPO}/pulls/605/files"* ]]; then
@@ -764,6 +897,97 @@ exit 0
     );
     assert.match(cacheCleanupFailed.summary, /failed to dispatch .*cache-cleanup\.yml/);
   }
+
+  // 12. CI still in progress (e.g. Roadmap Check completed while browser-suite is running) skips cleanly without merging
+  const ciInProgress = runScenario({
+    allowAutoMerge: true,
+    ciRuns: [
+      {
+        id: 201,
+        run_number: 2,
+        created_at: '2026-12-22T01:00:00Z',
+        status: 'in_progress',
+        conclusion: null,
+      },
+    ],
+    views: [{ mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', headRefOid: HEAD_SHA }],
+  });
+  assert.equal(ciInProgress.result.status, 0, ciInProgress.result.stderr);
+  assert.match(ciInProgress.result.stdout, /::notice::.*not completed\/success/);
+  assert.match(ciInProgress.summary, /status=in_progress/);
+  assert.equal(ciInProgress.viewCount, 0, 'in-progress CI must exit before polling gh pr view');
+  assert.ok(
+    !ciInProgress.ghCalls.some((call) => call.startsWith('pr merge')),
+    'in-progress CI must not call gh pr merge',
+  );
+  assert.ok(
+    !ciInProgress.ghCalls.some((call) => call.startsWith('workflow run')),
+    'in-progress CI must not dispatch post-merge workflows',
+  );
+
+  // 13. Latest CI run failed skips cleanly without merging
+  const ciFailed = runScenario({
+    allowAutoMerge: true,
+    ciRuns: [
+      {
+        id: 202,
+        run_number: 2,
+        created_at: '2026-12-22T01:00:00Z',
+        status: 'completed',
+        conclusion: 'failure',
+      },
+    ],
+    views: [{ mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', headRefOid: HEAD_SHA }],
+  });
+  assert.equal(ciFailed.result.status, 0, ciFailed.result.stderr);
+  assert.match(ciFailed.result.stdout, /::notice::.*not completed\/success/);
+  assert.match(ciFailed.summary, /conclusion=failure/);
+  assert.ok(
+    !ciFailed.ghCalls.some((call) => call.startsWith('pr merge')),
+    'failed CI must not call gh pr merge',
+  );
+
+  // 14. Missing CI run for HEAD_SHA skips cleanly without merging
+  const ciMissing = runScenario({
+    allowAutoMerge: true,
+    ciRuns: [],
+    views: [{ mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', headRefOid: HEAD_SHA }],
+  });
+  assert.equal(ciMissing.result.status, 0, ciMissing.result.stderr);
+  assert.match(ciMissing.summary, /status=missing/);
+  assert.ok(
+    !ciMissing.ghCalls.some((call) => call.startsWith('pr merge')),
+    'missing CI run must not call gh pr merge',
+  );
+
+  // 15. Older failed CI run superseded by a newer successful CI run proceeds to merge
+  const ciRecovered = runScenario({
+    allowAutoMerge: false,
+    ciRuns: [
+      {
+        id: 210,
+        run_number: 2,
+        created_at: '2026-12-22T01:10:00Z',
+        status: 'completed',
+        conclusion: 'success',
+      },
+      {
+        id: 205,
+        run_number: 1,
+        created_at: '2026-12-22T01:00:00Z',
+        status: 'completed',
+        conclusion: 'failure',
+      },
+    ],
+    views: [{ mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', headRefOid: HEAD_SHA }],
+  });
+  assert.equal(ciRecovered.result.status, 0, ciRecovered.result.stderr);
+  assert.ok(
+    ciRecovered.ghCalls.includes(
+      `pr merge 605 --repo ${REPO} --squash --match-head-commit ${HEAD_SHA}`,
+    ),
+    'latest successful CI run must allow merge even if an earlier run on HEAD_SHA failed',
+  );
 });
 
 test('cache-cleanup workflow validates targeted pr_number dispatches and preserves daily sweep guardrails', () => {
@@ -2805,7 +3029,7 @@ test('all external GitHub Actions uses: directives pin to 40-char commit SHAs wi
   const workflowFiles = readdirSync(workflowDir)
     .filter((file) => file.endsWith('.yml') || file.endsWith('.yaml'))
     .sort();
-  assert.equal(workflowFiles.length, 8, 'Expected all 8 GitHub Actions workflows');
+  assert.equal(workflowFiles.length, 9, 'Expected all 9 GitHub Actions workflows');
 
   const actionFiles: string[] = [];
   const actionsDir = path.join(REPO_ROOT, '.github', 'actions');

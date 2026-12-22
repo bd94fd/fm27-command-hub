@@ -5,7 +5,8 @@
  *
  * Read-only GitHub branch ruleset parity audit (`npm run check:ruleset:parity`).
  * Inspects live GitHub Ruleset `27718811` on `bd94fd/fm27-command-hub` via `gh api`
- * and verifies that branch protection stays aligned with `.github/workflows/ci.yml`:
+ * and verifies that branch protection stays aligned with `.github/workflows/roadmap-check.yml` (`roadmap`)
+ * and `.github/workflows/ci.yml` (`verify`, `browser-audits`):
  *   - enforcement is "active"
  *   - required_status_checks includes "roadmap", "verify", and "browser-audits"
  *   - an active merge_queue rule is present (with SQUASH merge method if specified)
