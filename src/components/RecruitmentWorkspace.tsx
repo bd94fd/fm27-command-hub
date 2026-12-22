@@ -27,7 +27,11 @@ import {
   ClubLeagueContextInput,
   TransferActionVerdict,
 } from '../utils/transferAudit';
-import { evaluateInGameShortlist } from '../utils/shortlistAdviceEngine';
+import {
+  evaluateInGameShortlist,
+  type ShortlistAuditSummary,
+  type ShortlistTargetAdvice,
+} from '../utils/shortlistAdviceEngine';
 import { attachBidRealismToShortlistAudit } from '../utils/shortlistBidRealism';
 import { formatWeeklyWage } from '../utils/squadViewHelpers';
 import { computeTargetBestRoleFit } from '../utils/recruitmentHelpers';
@@ -35,10 +39,15 @@ import { loadTrackedScoutTargets, toggleTrackedScoutTarget } from '../services/f
 import { RecruitmentHeader } from './recruitment/RecruitmentHeader';
 import { WorkspaceViewShell } from './shell/WorkspaceViewShell';
 import { TransferDecisionsView } from './recruitment/TransferDecisionsView';
-import { buildTransferDecisionsSummary } from '../utils/transferDecisionsQueues';
+import {
+  buildTransferDecisionsSummary,
+  type DecisionQueueId,
+} from '../utils/transferDecisionsQueues';
 import { buildLoanWatchSummary } from '../utils/loanWatch';
 import { evaluateSellHighTiming } from '../utils/sellHighTiming';
-import { loadProgressionArchive } from '../utils/progressionDiff';
+import { useDeferredProgressionArchive } from '../hooks/useDeferredProgressionArchive';
+import { resolveCompareTrayComparable } from '../utils/headToHeadComparison';
+import { isPlayerRecord } from '../utils/comparisonPlayerNormalizer';
 import { isActiveClubPlayer } from '../utils/loanSemantics';
 import { buildContractExpiryCentre, ContractDecision } from '../utils/contractExpiryCentre';
 import {
@@ -86,6 +95,32 @@ import type { AuditView, ShortlistDrilldownState } from './recruitment/recruitme
 import { AUDIT_VIEWS, coerceAuditView } from './recruitment/recruitmentTypes';
 
 export type { ShortlistDrilldownState };
+
+const EMPTY_SHORTLIST_AUDIT_SUMMARY: ShortlistAuditSummary = {
+  items: [],
+  directUpgrades: [],
+  gapFillersNow: [],
+  cheaperBackups: [],
+  futureSuccessors: [],
+  budgetBlocked: [],
+  belowLevel: [],
+  actionableCount: 0,
+  bySquadPlayerId: {},
+  byBucketCode: {
+    GK: [],
+    RB: [],
+    CB: [],
+    LB: [],
+    DM: [],
+    CM: [],
+    AM: [],
+    W: [],
+    ST: [],
+  },
+  loanViableTargets: [],
+};
+
+const EMPTY_SHORTLIST_ADVICE_BY_UID: ReadonlyMap<number, ShortlistTargetAdvice> = new Map();
 import {
   browserViewStorage,
   readViewPreference,
@@ -737,76 +772,28 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
     return next;
   }, [scoutedTargets, agentQuotes]);
 
-  const shortlistAudit = useMemo(
-    () =>
-      attachBidRealismToShortlistAudit(
-        evaluateInGameShortlist({
-          shortlistTargets: targetsWithQuotes,
-          squadPlayers: players,
-          audit,
-          divisionBenchmarks,
-          lastMatchTactic,
-          clubDnaWeights,
-          transferBudgetRemaining: normalizedFinances.transferBudgetRemaining ?? null,
-        }),
-        {
-          audit,
-          transferBudgetRemaining: normalizedFinances.transferBudgetRemaining ?? null,
-          managedClubReputation: clubReputation,
-          managedClubCountry: clubCountry,
-          gameDateIso,
-        },
-      ),
-    [
-      targetsWithQuotes,
-      players,
-      audit,
-      divisionBenchmarks,
-      lastMatchTactic,
-      clubDnaWeights,
-      normalizedFinances.transferBudgetRemaining,
-      clubReputation,
-      clubCountry,
-      gameDateIso,
-    ],
-  );
-
-  const shortlistAdviceByUid = useMemo(() => {
-    const map = new Map<number, (typeof shortlistAudit.items)[number]>();
-    for (const item of shortlistAudit.items) {
-      map.set(item.target.uid, item);
-    }
-    return map;
-  }, [shortlistAudit.items]);
-
-  const handleAskAnalystCompareShortlist = () => {
-    if (!onAskAnalyst || shortlistAudit.items.length === 0) return;
-    const summaryLines = shortlistAudit.items.slice(0, 10).map((item) => {
-      const t = item.target;
-      const inc = item.targetIncumbent
-        ? `${item.targetIncumbent.name} (${item.targetIncumbent.ability.toFixed(1)}★, ${formatWeeklyWage(item.targetIncumbent.wagePw, currencySymbol)})`
-        : 'Open Gap';
-      return `- ${t.name} (${t.primaryPosition}, Age ${formatAge(t.age)}, ${t.currentClub || 'Free Agent'}) | ${item.tierLabel} | ${item.bestIpRole}/${item.bestOopRole} (${item.ipRoleFitPct}%) | ${item.budget.feeLabel} · ${formatWeeklyWage(item.budget.expectedWagePw, currencySymbol)} | ${item.character.personalityLabel} | vs ${inc}`;
-    });
-    const prompt = `Review my In-Game FM27 Shortlist (${shortlistAudit.items.length} players, ${shortlistAudit.actionableCount} passing our Strict Club Budget Gate). Rank the top moves to sign or loan first — covering Direct First-Team Upgrades, Immediate Gap Fillers, and Future U23 Successors — and tell me who to remove from my shortlist:\n${summaryLines.join('\n')}`;
-    onAskAnalyst(prompt);
-  };
-
   const loanWatch = useMemo(
     () => buildLoanWatchSummary({ players, loansOut, saveDate, fastSync }),
     [players, loansOut, saveDate, fastSync],
   );
 
-  const sellHighReport = useMemo(() => {
-    void snapshotResetNonce;
-    const archive = loadProgressionArchive(sessionStorage);
-    return evaluateSellHighTiming({
-      players,
-      saveDate,
-      progressionArchive: archive,
-      clubName,
-    });
-  }, [players, saveDate, clubName, sessionStorage, snapshotResetNonce]);
+  const progressionArchive = useDeferredProgressionArchive({
+    storage: sessionStorage,
+    enabled: players.length > 0,
+    sessionResetNonce,
+    snapshotResetNonce,
+  });
+
+  const sellHighReport = useMemo(
+    () =>
+      evaluateSellHighTiming({
+        players,
+        saveDate,
+        progressionArchive,
+        clubName,
+      }),
+    [players, saveDate, progressionArchive, clubName],
+  );
 
   const decisionsSummary = useMemo(
     () =>
@@ -831,6 +818,100 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
       successionGapPositions,
     ],
   );
+
+  const [gapsQueueOpenOverride, setGapsQueueOpenOverride] = useState<{
+    defaultOpenQueue: DecisionQueueId;
+    snapshotResetNonce: number;
+    isOpen: boolean;
+  } | null>(null);
+
+  const isGapsQueueOpen =
+    gapsQueueOpenOverride !== null &&
+    gapsQueueOpenOverride.defaultOpenQueue === decisionsSummary.defaultOpenQueue &&
+    gapsQueueOpenOverride.snapshotResetNonce === snapshotResetNonce
+      ? gapsQueueOpenOverride.isOpen
+      : decisionsSummary.defaultOpenQueue === 'gaps';
+
+  const handleGapsQueueOpenChange = useCallback(
+    (nextOpen: boolean) => {
+      setGapsQueueOpenOverride({
+        defaultOpenQueue: decisionsSummary.defaultOpenQueue,
+        snapshotResetNonce,
+        isOpen: nextOpen,
+      });
+    },
+    [decisionsSummary.defaultOpenQueue, snapshotResetNonce],
+  );
+
+  const hasSingleShortlistCompareTarget = useMemo(() => {
+    if (compareTray.targets.length !== 1) return false;
+    const only = compareTray.targets[0];
+    return !isPlayerRecord(resolveCompareTrayComparable(only, auditPlayers));
+  }, [compareTray.targets, auditPlayers]);
+
+  const needsShortlistAudit =
+    view === 'shortlist' ||
+    view === 'audit' ||
+    (view === 'decisions' && isGapsQueueOpen) ||
+    hasSingleShortlistCompareTarget;
+
+  const shortlistAudit = useMemo(() => {
+    if (!needsShortlistAudit) return EMPTY_SHORTLIST_AUDIT_SUMMARY;
+    return attachBidRealismToShortlistAudit(
+      evaluateInGameShortlist({
+        shortlistTargets: targetsWithQuotes,
+        squadPlayers: players,
+        audit,
+        divisionBenchmarks,
+        lastMatchTactic,
+        clubDnaWeights,
+        transferBudgetRemaining: normalizedFinances.transferBudgetRemaining ?? null,
+      }),
+      {
+        audit,
+        transferBudgetRemaining: normalizedFinances.transferBudgetRemaining ?? null,
+        managedClubReputation: clubReputation,
+        managedClubCountry: clubCountry,
+        gameDateIso,
+      },
+    );
+  }, [
+    needsShortlistAudit,
+    targetsWithQuotes,
+    players,
+    audit,
+    divisionBenchmarks,
+    lastMatchTactic,
+    clubDnaWeights,
+    normalizedFinances.transferBudgetRemaining,
+    clubReputation,
+    clubCountry,
+    gameDateIso,
+  ]);
+
+  const shortlistAdviceByUid = useMemo<ReadonlyMap<number, ShortlistTargetAdvice>>(() => {
+    if (!needsShortlistAudit || shortlistAudit.items.length === 0) {
+      return EMPTY_SHORTLIST_ADVICE_BY_UID;
+    }
+    const map = new Map<number, ShortlistTargetAdvice>();
+    for (const item of shortlistAudit.items) {
+      map.set(item.target.uid, item);
+    }
+    return map;
+  }, [needsShortlistAudit, shortlistAudit.items]);
+
+  const handleAskAnalystCompareShortlist = () => {
+    if (!onAskAnalyst || shortlistAudit.items.length === 0) return;
+    const summaryLines = shortlistAudit.items.slice(0, 10).map((item) => {
+      const t = item.target;
+      const inc = item.targetIncumbent
+        ? `${item.targetIncumbent.name} (${item.targetIncumbent.ability.toFixed(1)}★, ${formatWeeklyWage(item.targetIncumbent.wagePw, currencySymbol)})`
+        : 'Open Gap';
+      return `- ${t.name} (${t.primaryPosition}, Age ${formatAge(t.age)}, ${t.currentClub || 'Free Agent'}) | ${item.tierLabel} | ${item.bestIpRole}/${item.bestOopRole} (${item.ipRoleFitPct}%) | ${item.budget.feeLabel} · ${formatWeeklyWage(item.budget.expectedWagePw, currencySymbol)} | ${item.character.personalityLabel} | vs ${inc}`;
+    });
+    const prompt = `Review my In-Game FM27 Shortlist (${shortlistAudit.items.length} players, ${shortlistAudit.actionableCount} passing our Strict Club Budget Gate). Rank the top moves to sign or loan first — covering Direct First-Team Upgrades, Immediate Gap Fillers, and Future U23 Successors — and tell me who to remove from my shortlist:\n${summaryLines.join('\n')}`;
+    onAskAnalyst(prompt);
+  };
 
   const relegatedRaidsState = useRelegatedClubRaids({
     enabled: true,
@@ -970,6 +1051,8 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
                   sellHighReport={sellHighReport}
                   onViewSaveDiff={onViewSaveDiff}
                   fastSync={fastSync}
+                  gapsQueueOpen={isGapsQueueOpen}
+                  onGapsQueueOpenChange={handleGapsQueueOpenChange}
                 />
               )}
 

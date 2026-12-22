@@ -46,8 +46,10 @@ function comparePositiveNumber(
   return compareNullableNumber(aVal, bVal, dir);
 }
 
+const NAME_COLLATOR = new Intl.Collator(undefined, { sensitivity: 'base' });
+
 function compareName(a: string, b: string, dir: SortDirection): number {
-  const cmp = a.localeCompare(b, undefined, { sensitivity: 'base' });
+  const cmp = NAME_COLLATOR.compare(a, b);
   return dir === 'asc' ? cmp : -cmp;
 }
 

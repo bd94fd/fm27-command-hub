@@ -171,7 +171,7 @@ describe('R602: ShortlistView Worth Another Try banner & SaveSnapshotDiffPanel R
     await harness.cleanup();
   });
 
-  test('ShortlistView hides banner when zero dismissed targets qualify and renders collapsible banner with Restore and Keep Hidden actions when reopened', () => {
+  test('ShortlistView hides banner when zero dismissed targets qualify and renders collapsible banner with Restore and Keep Hidden actions when reopened', async () => {
     const t1 = makeTarget({ uid: 201, name: 'Tomas Araujo', isFreeAgent: true, currentClub: '' });
     const t2 = makeTarget({
       uid: 202,
@@ -272,6 +272,10 @@ describe('R602: ShortlistView Worth Another Try banner & SaveSnapshotDiffPanel R
     };
 
     render(<Wrapper />);
+    await act(async () => {
+      harness.animationFrame.flush();
+      await harness.flushMicrotasks(4);
+    });
 
     // R688: Banner renders collapsed by default as a compact summary strip with count and wage cap badge
     assert.ok(screen.getByText('Worth Another Try (2)'));

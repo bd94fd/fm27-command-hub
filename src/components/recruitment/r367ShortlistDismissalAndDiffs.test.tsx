@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import {
+  act,
   createComponentTestHarness,
   fireEvent,
   render,
@@ -410,7 +411,7 @@ describe('R367: shortlist dismissal schema, default exclusion, quick actions, an
     assert.ok(screen.getByText('Only Capped Target'));
   });
 
-  test('ShortlistView renders compact watchlist diff badges from progression archive snapshots', () => {
+  test('ShortlistView renders compact watchlist diff badges from progression archive snapshots', async () => {
     const squad = [makePlayer(5001, 'Squad Player')];
     const baseTarget = makeTarget({
       uid: 501,
@@ -459,6 +460,10 @@ describe('R367: shortlist dismissal schema, default exclusion, quick actions, an
       </CurrencyProvider>,
     );
 
+    await act(async () => {
+      harness.animationFrame.flush();
+      await harness.flushMicrotasks(4);
+    });
     assert.ok(screen.getByText(/Price -£200K/));
     assert.ok(screen.getByText('Expiring ≤12m'));
     assert.ok(screen.getByText('Moved → KV Mechelen'));

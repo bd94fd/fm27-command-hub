@@ -8,7 +8,7 @@
  * the first non-empty urgent queue expanded by default.
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowRight,
   CalendarClock,
@@ -73,6 +73,8 @@ export interface TransferDecisionsViewProps {
   sellHighReport?: SellHighTimingReport | null;
   onViewSaveDiff?: () => void;
   fastSync?: boolean;
+  gapsQueueOpen?: boolean;
+  onGapsQueueOpenChange?: (isOpen: boolean) => void;
 }
 
 export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
@@ -101,6 +103,8 @@ export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
   sellHighReport = null,
   onViewSaveDiff,
   fastSync = false,
+  gapsQueueOpen,
+  onGapsQueueOpenChange,
 }) => {
   const { currencySymbol } = useCurrency();
   const [sellHighFilter, setSellHighFilter] = useState<'all' | 'multi'>('all');
@@ -112,8 +116,30 @@ export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
     gaps: decisions.defaultOpenQueue === 'gaps',
   }));
 
+  useEffect(() => {
+    setOpenQueues({
+      expiring: decisions.defaultOpenQueue === 'expiring',
+      sell_high: decisions.defaultOpenQueue === 'sell_high',
+      move_on: decisions.defaultOpenQueue === 'move_on',
+      loans: decisions.defaultOpenQueue === 'loans',
+      gaps: decisions.defaultOpenQueue === 'gaps',
+    });
+  }, [decisions.defaultOpenQueue]);
+
   const toggleQueue = (id: DecisionQueueId) => {
-    setOpenQueues((prev) => ({ ...prev, [id]: !prev[id] }));
+    if (id === 'gaps' && gapsQueueOpen !== undefined) {
+      const nextOpen = !gapsQueueOpen;
+      setOpenQueues((prev) => ({ ...prev, gaps: nextOpen }));
+      onGapsQueueOpenChange?.(nextOpen);
+      return;
+    }
+    setOpenQueues((prev) => {
+      const nextOpen = !prev[id];
+      if (id === 'gaps') {
+        onGapsQueueOpenChange?.(nextOpen);
+      }
+      return { ...prev, [id]: nextOpen };
+    });
   };
 
   const sellHighAllCandidates = sellHighReport?.candidates ?? [];
@@ -431,7 +457,8 @@ export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
       data-testid="transfer-decisions-view"
     >
       {queues.map((queue) => {
-        const isOpen = openQueues[queue.id];
+        const isOpen =
+          queue.id === 'gaps' && gapsQueueOpen !== undefined ? gapsQueueOpen : openQueues[queue.id];
         return (
           <section key={queue.id} className="overflow-hidden">
             <SectionHeading level={2} scale="section" className="m-0">

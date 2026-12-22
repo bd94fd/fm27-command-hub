@@ -4,9 +4,12 @@
  */
 
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import React from 'react';
 import {
+  act,
   createComponentTestHarness,
   fireEvent,
   render,
@@ -17,8 +20,14 @@ import {
 import { makeComponentPlayer, makeComponentSquad } from '../test/componentFixtures';
 import { CurrencyProvider } from '../context/CurrencyContext';
 import { WorkspaceSessionProvider } from '../context/WorkspaceSessionContext';
-import { CompareTrayProvider } from '../context/CompareTrayContext';
+import { CompareTrayProvider, useCompareTray } from '../context/CompareTrayContext';
 import { createMemoryStorage, type StorageLike } from '../utils/browserStorage';
+import {
+  FM27_PROGRESSION_ARCHIVE_KEY,
+  buildProgressionSnapshot,
+  saveProgressionArchive,
+} from '../utils/progressionDiff';
+import { buildCompareTargetFromSquadPlayer } from '../utils/recruitmentHelpers';
 import { DEMO_SNAPSHOT_HISTORY_STORAGE_KEY } from '../services/snapshotHistoryStorage';
 import { createSaveHistoryPoint } from '../services/saveCache';
 import {
@@ -444,5 +453,289 @@ describe('R591 RecruitmentWorkspace behavioral DOM suite', () => {
       resetTelemetryStateForTests();
       resetUsageSignalStateForTests();
     }
+  });
+
+  test('R698: RecruitmentWorkspace defers progression archive load past paint and zero migrated views call loadProgressionArchive synchronously', async () => {
+    for (const relPath of [
+      'src/components/RecruitmentWorkspace.tsx',
+      'src/components/recruitment/ShortlistView.tsx',
+      'src/components/player-detail/EngineTab.tsx',
+      'src/components/SquadAnalyticsTable.tsx',
+    ]) {
+      const src = fs.readFileSync(path.join(process.cwd(), relPath), 'utf8');
+      assert.doesNotMatch(
+        src,
+        /\bloadProgressionArchive\s*\(/,
+        `${relPath} must use useDeferredProgressionArchive instead of calling loadProgressionArchive directly`,
+      );
+    }
+
+    const players = makeComponentSquad();
+    const backing = createMemoryStorage();
+    saveProgressionArchive(
+      [
+        buildProgressionSnapshot('01/09/2026', 'KVV Zelzate', players, '2026-09-01T10:00:00Z'),
+        buildProgressionSnapshot('01/03/2027', 'KVV Zelzate', players, '2027-03-01T10:00:00Z'),
+      ],
+      backing,
+    );
+
+    let progressionArchiveGets = 0;
+    const spiedStorage: StorageLike = {
+      getItem: (key) => {
+        if (key === FM27_PROGRESSION_ARCHIVE_KEY) {
+          progressionArchiveGets += 1;
+        }
+        return backing.getItem(key);
+      },
+      setItem: (key, value) => backing.setItem(key, value),
+      removeItem: (key) => backing.removeItem(key),
+    };
+
+    renderWorkspace({ players, storage: spiedStorage });
+
+    assert.equal(
+      progressionArchiveGets,
+      0,
+      'RecruitmentWorkspace must not read progression archive synchronously before first paint',
+    );
+    assert.ok(
+      harness.animationFrame.pendingCount() > 0,
+      'Expected post-paint requestAnimationFrame callback for progression archive load',
+    );
+
+    await act(async () => {
+      harness.animationFrame.flush();
+      await harness.flushMicrotasks(4);
+    });
+
+    assert.ok(
+      progressionArchiveGets >= 1,
+      'RecruitmentWorkspace should load progression archive after the post-paint frame flushes',
+    );
+  });
+
+  test('R698: gates shortlistAudit on active consumer visibility across decisions, raids, gaps, subtabs, and CompareTray', async () => {
+    const players = makeComponentSquad();
+    let shortlistEvalReads = 0;
+    const baseTarget = makeScoutedTarget({ uid: 9901, name: 'Gated Target' });
+    const trackedAttributes = baseTarget.attributes;
+    const spiedTarget: RecruitmentTarget = { ...baseTarget };
+    Object.defineProperty(spiedTarget, 'attributes', {
+      enumerable: true,
+      configurable: true,
+      get() {
+        shortlistEvalReads += 1;
+        return trackedAttributes;
+      },
+    });
+
+    const storage = createMemoryStorage();
+
+    // 1. Cold Decisions mount with gaps collapsed -> 0 shortlist evaluations
+    const view = render(
+      <CurrencyProvider currencySymbol="£">
+        <WorkspaceSessionProvider
+          isDemoMode={false}
+          clubKey="club:kvv-zelzate"
+          sessionResetNonce={0}
+          storage={storage}
+        >
+          <CompareTrayProvider>
+            <RecruitmentWorkspace
+              players={players}
+              cases={[]}
+              shortlists={[]}
+              saveDate="14/03/2027"
+              clubName="KVV Zelzate"
+              scoutedTargets={[spiedTarget]}
+              finances={{
+                balanceNum: 2_000_000,
+                wagePayrollWeekly: 12_000,
+                wageBudgetWeekly: 18_000,
+                transferBudgetRemaining: 500_000,
+              }}
+              onAddCase={() => {}}
+              onUpdateCase={() => {}}
+              onDeleteCase={() => {}}
+              onCreateShortlist={() => {}}
+              onDeleteShortlist={() => {}}
+              onRemoveFromShortlist={() => {}}
+              onSelectPlayer={() => {}}
+            />
+          </CompareTrayProvider>
+        </WorkspaceSessionProvider>
+      </CurrencyProvider>,
+    );
+
+    assert.equal(
+      shortlistEvalReads,
+      0,
+      'Cold Decisions mount with gaps collapsed must not run evaluateInGameShortlist',
+    );
+
+    // 2. Updating transferBudgetRemaining / lastMatchTactic while gated -> still 0 evaluations
+    view.rerender(
+      <CurrencyProvider currencySymbol="£">
+        <WorkspaceSessionProvider
+          isDemoMode={false}
+          clubKey="club:kvv-zelzate"
+          sessionResetNonce={0}
+          storage={storage}
+        >
+          <CompareTrayProvider>
+            <RecruitmentWorkspace
+              players={players}
+              cases={[]}
+              shortlists={[]}
+              saveDate="14/03/2027"
+              clubName="KVV Zelzate"
+              scoutedTargets={[spiedTarget]}
+              finances={{
+                balanceNum: 2_000_000,
+                wagePayrollWeekly: 12_000,
+                wageBudgetWeekly: 18_000,
+                transferBudgetRemaining: 950_000,
+              }}
+              lastMatchTactic={{
+                source: 'active_save_tactic',
+                tacticName: 'Control 4-2-3-1',
+                styleName: 'Control Possession',
+                mentality: 'Positive',
+                inPossessionFormation: '4-2-3-1',
+                outOfPossessionFormation: '4-4-2',
+                teamInstructions: {
+                  inPossession: [],
+                  inTransition: [],
+                  outOfPossession: [],
+                },
+                starters: [],
+                substitutes: [],
+                hasDecodedInstructions: false,
+                tacticalEffectivenessScore: 75,
+                tacticalEffectivenessNotes: [],
+              }}
+              onAddCase={() => {}}
+              onUpdateCase={() => {}}
+              onDeleteCase={() => {}}
+              onCreateShortlist={() => {}}
+              onDeleteShortlist={() => {}}
+              onRemoveFromShortlist={() => {}}
+              onSelectPlayer={() => {}}
+            />
+          </CompareTrayProvider>
+        </WorkspaceSessionProvider>
+      </CurrencyProvider>,
+    );
+
+    assert.equal(
+      shortlistEvalReads,
+      0,
+      'Updating budget or tactic while shortlist consumers are hidden must not evaluate shortlist',
+    );
+
+    // 3. Expanding the Position Gaps & Succession queue triggers shortlist evaluation
+    fireEvent.click(screen.getByRole('button', { name: /Position Gaps & Succession/i }));
+    assert.ok(
+      shortlistEvalReads > 0,
+      'Opening the gaps queue in TransferDecisionsView must trigger shortlist evaluation',
+    );
+
+    view.unmount();
+
+    // 4. Cold Raids mount with empty tray or single squad player stays gated;
+    //    adding a single shortlist target to CompareTray activates shortlist evaluation
+    shortlistEvalReads = 0;
+    const squadCompareTarget = buildCompareTargetFromSquadPlayer(players[0]!);
+
+    const TrayDriver: React.FC = () => {
+      const tray = useCompareTray();
+      return (
+        <div>
+          <button type="button" onClick={() => tray.toggle(squadCompareTarget)}>
+            Add Squad Player To Tray
+          </button>
+          <button type="button" onClick={() => tray.clear()}>
+            Clear Tray
+          </button>
+          <button type="button" onClick={() => tray.toggle(spiedTarget)}>
+            Add Shortlist Target To Tray
+          </button>
+        </div>
+      );
+    };
+
+    const raidsView = render(
+      <CurrencyProvider currencySymbol="£">
+        <WorkspaceSessionProvider
+          isDemoMode={false}
+          clubKey="club:kvv-zelzate"
+          sessionResetNonce={0}
+          storage={storage}
+        >
+          <CompareTrayProvider>
+            <TrayDriver />
+            <RecruitmentWorkspace
+              players={players}
+              cases={[]}
+              shortlists={[]}
+              saveDate="14/03/2027"
+              clubName="KVV Zelzate"
+              scoutedTargets={[spiedTarget]}
+              externalViewRequest={{ view: 'raids', requestId: 1 }}
+              onAddCase={() => {}}
+              onUpdateCase={() => {}}
+              onDeleteCase={() => {}}
+              onCreateShortlist={() => {}}
+              onDeleteShortlist={() => {}}
+              onRemoveFromShortlist={() => {}}
+              onSelectPlayer={() => {}}
+            />
+          </CompareTrayProvider>
+        </WorkspaceSessionProvider>
+      </CurrencyProvider>,
+    );
+
+    assert.equal(shortlistEvalReads, 0, 'Cold Raids mount must not run evaluateInGameShortlist');
+
+    // Adding a squad player as sole compare tray item does not need shortlist audit
+    fireEvent.click(screen.getByRole('button', { name: 'Add Squad Player To Tray' }));
+    assert.equal(
+      shortlistEvalReads,
+      0,
+      'Single squad player in compare tray must keep shortlist audit gated',
+    );
+
+    // Replacing with a single shortlist target activates shortlist audit
+    fireEvent.click(screen.getByRole('button', { name: 'Clear Tray' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add Shortlist Target To Tray' }));
+    assert.ok(
+      shortlistEvalReads > 0,
+      'Single shortlist target in compare tray must enable shortlist evaluation',
+    );
+
+    // Switching to Shortlist and Squad Audit subviews also renders evaluated shortlist data
+    fireEvent.click(screen.getByRole('button', { name: 'Clear Tray' }));
+    shortlistEvalReads = 0;
+    fireEvent.click(screen.getByRole('tab', { name: /Shortlist/i }));
+    assert.ok(await screen.findByText('Gated Target'));
+    assert.ok(shortlistEvalReads > 0, 'Switching to Shortlist tab must evaluate shortlist');
+
+    raidsView.unmount();
+
+    // 5. Cold Decisions -> Squad Audit tab triggers shortlist evaluation
+    shortlistEvalReads = 0;
+    renderWorkspace({
+      players,
+      scoutedTargets: [spiedTarget],
+      storage,
+      externalViewRequest: { view: 'decisions', requestId: 2 },
+    });
+    assert.equal(shortlistEvalReads, 0);
+    fireEvent.click(screen.getByRole('tab', { name: /Squad Audit/i }));
+    assert.ok(
+      shortlistEvalReads > 0,
+      'Switching to Squad Audit tab must trigger shortlist evaluation',
+    );
   });
 });
