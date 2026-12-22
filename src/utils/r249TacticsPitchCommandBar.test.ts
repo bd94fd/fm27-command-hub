@@ -207,16 +207,16 @@ test('R623: InteractivePitchBuilder collapses secondary below-pitch panels behin
 
   assert.match(pitchSrc, /expanded=\{showMobileTeamInstructions\}/);
   assert.match(pitchSrc, /controlsId=\{mobileTeamInstructionsId\}/);
-  assert.match(pitchSrc, /showMobileTeamInstructions \? 'block' : 'hidden md:block'/);
+  assert.match(pitchSrc, /showMobileTeamInstructions \? 'block' : 'hidden desktop-shell:block'/);
 
   assert.match(pitchSrc, /expanded=\{showMobileSlotEditor\}/);
   assert.match(pitchSrc, /controlsId=\{mobileSlotEditorId\}/);
-  assert.match(pitchSrc, /showMobileSlotEditor \? 'block' : 'hidden md:block'/);
+  assert.match(pitchSrc, /showMobileSlotEditor \? 'block' : 'hidden desktop-shell:block'/);
   assert.match(pitchSrc, /setShowMobileSlotEditor\(true\)/);
 
   assert.match(pitchSrc, /expanded=\{showMobileDiagnostics\}/);
   assert.match(pitchSrc, /controlsId=\{mobileDiagnosticsId\}/);
-  assert.match(pitchSrc, /showMobileDiagnostics \? 'block' : 'hidden md:block'/);
+  assert.match(pitchSrc, /showMobileDiagnostics \? 'block' : 'hidden desktop-shell:block'/);
 });
 
 test('R702: InteractivePitchBuilder uses compact Rest Def pill with full tooltip, mutually exclusive drawers, Setup DisclosureButton active styling, and Escape dismissal', () => {

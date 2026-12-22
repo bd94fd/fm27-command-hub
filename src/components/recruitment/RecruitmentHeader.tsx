@@ -486,11 +486,11 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
           trailing={shouldShowSubTabs ? subTabsBar : undefined}
         />
 
-        {/* Mobile/tablet (< lg) collapsible 1-line summary bar */}
+        {/* Compact-shell collapsible 1-line summary bar */}
         {hasPlayers && (
-          <div className="lg:hidden space-y-2">
+          <div className="desktop-shell:hidden space-y-2">
             <MobileSummaryBar
-              hideAt="lg"
+              hideAt="desktop-shell"
               expanded={showMobileStrategy}
               onToggle={() => setShowMobileStrategy((prev) => !prev)}
               tone={
@@ -538,6 +538,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
       )}
       {hasPlayers && (
         <MobileSummaryBar
+          hideAt="desktop-shell"
           className="order-2"
           expanded={showMobileStrategy}
           onToggle={() => setShowMobileStrategy((prev) => !prev)}
@@ -567,8 +568,8 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
       <div
         className={
           showMobileStrategy
-            ? 'order-3 md:order-1 space-y-2.5 sm:space-y-4'
-            : 'hidden md:block md:order-1 space-y-2.5 sm:space-y-4'
+            ? 'order-3 desktop-shell:order-1 space-y-2.5 sm:space-y-4'
+            : 'hidden desktop-shell:block desktop-shell:order-1 space-y-2.5 sm:space-y-4'
         }
       >
         <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
@@ -630,7 +631,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
         {strategyAndMetricsBlock}
       </div>
 
-      {shouldShowSubTabs && <div className="order-1 md:order-2">{subTabsBar}</div>}
+      {shouldShowSubTabs && <div className="order-1 desktop-shell:order-2">{subTabsBar}</div>}
     </div>
   );
 };

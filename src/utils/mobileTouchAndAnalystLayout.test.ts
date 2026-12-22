@@ -96,16 +96,16 @@ test('R189: AnalystComposer renders a 44x44px mobile attach menu button beside 1
 
   // Textarea preserves 16px mobile font size to prevent iOS Safari focus zoom
   assert.match(html, /id="analyst-chat-input"/);
-  assert.match(html, /text-base md:text-xs/);
+  assert.match(html, /text-base desktop-shell:text-xs/);
 
-  // Desktop (sm+) keeps inline Import and Paste buttons
+  // Desktop shell keeps inline Import and Paste buttons
   assert.match(
     html,
-    /hidden sm:inline-flex[^>]*aria-label="Import \.fm \/ View \/ Image"|aria-label="Import \.fm \/ View \/ Image"[^>]*hidden sm:inline-flex/,
+    /hidden desktop-shell:inline-flex[^>]*aria-label="Import \.fm \/ View \/ Image"|aria-label="Import \.fm \/ View \/ Image"[^>]*hidden desktop-shell:inline-flex/,
   );
   assert.match(
     html,
-    /hidden sm:inline-flex[^>]*aria-label="Paste text or screenshot"|aria-label="Paste text or screenshot"[^>]*hidden sm:inline-flex/,
+    /hidden desktop-shell:inline-flex[^>]*aria-label="Paste text or screenshot"|aria-label="Paste text or screenshot"[^>]*hidden desktop-shell:inline-flex/,
   );
 
   // Shared popover/menu keyboard, Escape, focus restoration, and outside-pointer dismissal wired in source

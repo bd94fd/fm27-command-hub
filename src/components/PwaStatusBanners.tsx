@@ -324,34 +324,34 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
       {showEffectiveInstallBanner && (
         <div
           ref={installBannerRef}
-          className="desktop-shell:hidden fixed bottom-[calc(12px+env(safe-area-inset-bottom,0px))] left-3 right-3 sm:left-auto sm:right-6 sm:max-w-md z-40 pointer-events-none"
+          className="desktop-shell:hidden fixed bottom-[calc(12px+env(safe-area-inset-bottom,0px))] short-viewport:bottom-[calc(6px+env(safe-area-inset-bottom,0px))] left-3 right-3 sm:left-auto sm:right-6 sm:max-w-md z-40 pointer-events-none"
         >
           <div
             role="region"
             aria-label="Install FM27 Command Hub"
-            className="pointer-events-auto max-h-[38dvh] overflow-y-auto rounded-xl border border-sky-500/35 bg-white dark:bg-slate-900/95 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-800 dark:text-slate-200 shadow-lg backdrop-blur-sm"
+            className="pointer-events-auto max-h-[22dvh] short-viewport:max-h-[60px] overflow-y-auto rounded-xl border border-sky-500/35 bg-white dark:bg-slate-900/95 px-3 py-2 short-viewport:py-1 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-800 dark:text-slate-200 shadow-lg backdrop-blur-sm"
           >
-            <div className="flex items-start gap-2 min-w-[160px] flex-1">
+            <div className="flex items-center gap-2 min-w-0 flex-1">
               {canPromptInstall ? (
-                <Download className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0 mt-0.5" />
+                <Download className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
               ) : (
-                <Share className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0 mt-0.5" />
+                <Share className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
               )}
-              <div className="min-w-0 leading-snug">
-                <div className="font-semibold text-slate-900 dark:text-white">
+              <div className="min-w-0 flex-1 leading-snug">
+                <div className="font-semibold text-slate-900 dark:text-white truncate">
                   Install FM27 Hub on your phone
                 </div>
-                <p className="text-xs leading-snug text-slate-600 dark:text-slate-400 mt-0.5">
+                <p className="short-viewport:hidden text-xs leading-snug text-slate-600 dark:text-slate-400 mt-0.5 line-clamp-1">
                   {canPromptInstall
-                    ? 'Opens full-screen like a native app with instant offline access and home-screen shortcuts.'
+                    ? 'Full-screen offline access and home-screen shortcuts.'
                     : isIosSafari
-                      ? 'Tap Share in Safari, then choose "Add to Home Screen" for full-screen offline access.'
-                      : 'Add to your home screen for instant full-screen offline access.'}
+                      ? 'Tap Share in Safari → "Add to Home Screen"'
+                      : 'Add to your home screen for offline access.'}
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-2 ml-auto shrink-0">
+            <div className="flex items-center gap-2 shrink-0">
               {canPromptInstall && (
                 <ActionButton
                   variant="info"

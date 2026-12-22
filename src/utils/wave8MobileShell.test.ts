@@ -127,8 +127,8 @@ test('Wave 20 (R124) & Wave 24 (R135): Content-First mobile layout puts MobileSu
   const squad = readSrc('src/components/SquadAnalyticsTable.tsx');
   const tactics = readSrc('src/components/TacticalWarRoom.tsx');
 
-  // Transfers: MobileSubTabBar first (order-1 md:order-2), KPIs + strategy tucked into MobileSummaryBar
-  assert.match(recruitmentHeader, /<MobileSubTabBar[\s\S]*?order-1 md:order-2/);
+  // Transfers: MobileSubTabBar first (order-1 desktop-shell:order-2), KPIs + strategy tucked into MobileSummaryBar
+  assert.match(recruitmentHeader, /<MobileSubTabBar[\s\S]*?order-1 desktop-shell:order-2/);
   assert.match(recruitmentHeader, /<MobileSummaryBar[\s\S]*?expanded=\{showMobileStrategy\}/);
 
   // Matches: 1-line MobileSummaryBar tucks scope cards + 4-card KPI strip

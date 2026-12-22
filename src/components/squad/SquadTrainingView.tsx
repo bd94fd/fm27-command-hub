@@ -251,7 +251,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
   return (
     <div className="mt-3 sm:mt-4 desktop-shell:mt-2 space-y-4 desktop-shell:space-y-3">
       {/* Desktop Segmented Sub-View Switcher + Inline Audit Summary */}
-      <div className="hidden md:flex flex-wrap items-center justify-between gap-3">
+      <div className="hidden desktop-shell:flex flex-wrap items-center justify-between gap-3">
         <div
           role="group"
           aria-label="Squad Training Views"
@@ -301,8 +301,8 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
         </div>
       </div>
 
-      {/* Mobile Sub-View Picker (avoids stacked tablist rows on < md) */}
-      <div className="md:hidden space-y-2">
+      {/* Mobile Sub-View Picker (avoids stacked tablist rows on compact-shell) */}
+      <div className="desktop-shell:hidden space-y-2">
         <MobileViewLensPicker
           options={TRAINING_SUB_TABS}
           activeId={activeSubTab}
@@ -489,7 +489,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
               </div>
 
               {/* Mobile-Friendly Day-by-Day View */}
-              <div className="md:hidden space-y-3">
+              <div className="desktop-shell:hidden space-y-3">
                 <div className="flex overflow-x-auto no-scrollbar mobile-strip-fade gap-1.5">
                   {activeWeeklyDays.map((day, idx) => (
                     <button
@@ -575,7 +575,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
               </div>
 
               {/* Desktop 7-Column Mon-Sun Planner Grid */}
-              <div className="hidden md:grid md:grid-cols-7 gap-3">
+              <div className="hidden desktop-shell:grid desktop-shell:grid-cols-7 gap-3">
                 {activeWeeklyDays.map((day) => (
                   <div
                     key={day.dayShort}

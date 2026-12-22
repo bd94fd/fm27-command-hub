@@ -196,7 +196,8 @@ describe('R472: mobile touch targets, desktop-shell breakpoints, and modal chrom
     const region = view.container.querySelector('[aria-label="Install FM27 Command Hub"]');
     assert.ok(region);
     assert.match(region.className, /\bflex-wrap\b/);
-    assert.match(region.className, /(?:^|\s)max-h-\[38dvh\](?:\s|$)/);
+    assert.match(region.className, /(?:^|\s)max-h-\[22dvh\](?:\s|$)/);
+    assert.match(region.className, /(?:^|\s)short-viewport:max-h-\[60px\](?:\s|$)/);
     assert.match(region.className, /\boverflow-y-auto\b/);
 
     const wrapper = region.parentElement;

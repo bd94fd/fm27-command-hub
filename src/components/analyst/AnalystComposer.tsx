@@ -94,7 +94,7 @@ const AnalystComposerInner: React.FC<AnalystComposerProps> = ({
   fullSyncRecoveryNonce = 0,
   fullSyncHighlighted = false,
 }) => {
-  const isMobileViewport = useIsMobileViewport('md');
+  const isMobileViewport = useIsMobileViewport('compact');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const attachMenuRef = useRef<HTMLDivElement | null>(null);
@@ -193,7 +193,7 @@ const AnalystComposerInner: React.FC<AnalystComposerProps> = ({
   return (
     <form
       onSubmit={onSubmit}
-      className="sticky bottom-0 z-10 md:static bg-white/95 dark:bg-slate-900/95 md:bg-transparent md:dark:bg-transparent backdrop-blur md:backdrop-blur-none pt-1.5 pb-[max(0.25rem,env(safe-area-inset-bottom,0px))] md:p-0 space-y-1.5 md:space-y-2"
+      className="sticky bottom-0 z-10 desktop-shell:static bg-white/95 dark:bg-slate-900/95 desktop-shell:bg-transparent desktop-shell:dark:bg-transparent backdrop-blur desktop-shell:backdrop-blur-none pt-1.5 pb-[max(0.25rem,env(safe-area-inset-bottom,0px))] desktop-shell:p-0 space-y-1.5 desktop-shell:space-y-2"
     >
       <div className="flex items-end gap-1.5 sm:gap-2">
         <input
@@ -208,8 +208,8 @@ const AnalystComposerInner: React.FC<AnalystComposerProps> = ({
           className="hidden"
         />
 
-        {/* Mobile (< sm): single 44x44px attach menu collapsing Import .fm / View / Image + Paste */}
-        <div className="relative sm:hidden shrink-0">
+        {/* Compact shell: single 44x44px attach menu collapsing Import .fm / View / Image + Paste */}
+        <div className="relative desktop-shell:hidden shrink-0">
           <DisclosureButton
             ref={attachTriggerRef}
             onClick={() => setAttachMenuOpen((prev) => !prev)}
@@ -279,13 +279,13 @@ const AnalystComposerInner: React.FC<AnalystComposerProps> = ({
           )}
         </div>
 
-        {/* Tablet & Desktop (sm+): inline Import .fm / View / Image + Paste buttons */}
+        {/* Desktop shell: inline Import .fm / View / Image + Paste buttons */}
         <button
           type="button"
           onClick={handleImportClick}
           aria-label="Import .fm / View / Image"
           title="Import .fm save, exported squad view (.html, .rtf, .csv), or screenshot"
-          className="hidden sm:inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-xl cursor-pointer transition shrink-0"
+          className="hidden desktop-shell:inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-xl cursor-pointer transition shrink-0"
         >
           <Upload className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
           <span>Import .fm / View / Image</span>
@@ -296,10 +296,10 @@ const AnalystComposerInner: React.FC<AnalystComposerProps> = ({
           onClick={onPasteButtonClick}
           aria-label="Paste text or screenshot"
           title="Paste text or a screenshot from your clipboard"
-          className="hidden sm:inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 px-2.5 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-xl cursor-pointer transition shrink-0"
+          className="hidden desktop-shell:inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 px-2.5 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-xl cursor-pointer transition shrink-0"
         >
           <ClipboardPaste className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-          <span className="hidden md:inline">Paste</span>
+          <span className="hidden desktop-shell:inline">Paste</span>
         </button>
 
         <textarea
@@ -313,7 +313,7 @@ const AnalystComposerInner: React.FC<AnalystComposerProps> = ({
           onChange={(e) => updateMessageInput(e.target.value)}
           onKeyDown={handleTextareaKeyDown}
           onPaste={onTextareaPaste}
-          className="flex-1 min-w-0 min-h-[62px] md:min-h-[48px] max-h-32 overflow-y-auto px-3 py-2 text-base md:text-xs leading-snug bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
+          className="flex-1 min-w-0 min-h-[62px] desktop-shell:min-h-[48px] max-h-32 overflow-y-auto px-3 py-2 text-base desktop-shell:text-xs leading-snug bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
         />
 
         <PrimaryButton
