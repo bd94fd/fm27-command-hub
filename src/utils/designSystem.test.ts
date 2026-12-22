@@ -7,6 +7,7 @@ import {
   scanPrimaryButtons,
 } from '../../scripts/lib/primary-button-audit.mjs';
 import { scanSourceTypography } from '../../scripts/lib/typography-audit.mjs';
+import { CANONICAL_CHART_HEX_ALLOWLIST, isCanonicalChartHex } from '../design/chartTokens';
 
 const read = (rel: string) => fs.readFileSync(path.join(process.cwd(), rel), 'utf8');
 
@@ -232,6 +233,33 @@ test('R235/R366 AST typography ratchet: 0 non-pitch text-3xs, 0 non-pitch sub-12
     `Expected desktop-shell:text-3xs violation, got: ${JSON.stringify(customVariants.violations)}`,
   );
 
+  // R704: SVG chart fontSize floor raised to 12px across all non-pitch chart files (including LeagueTrajectoryChart.tsx)
+  const sub12ChartText = scanSourceTypography(
+    'src/components/charts/MatchXgMomentumChart.tsx',
+    'export const Chart = () => <svg><text fontSize={10}>W</text></svg>;',
+  );
+  assert.equal(sub12ChartText.violations.length, 1);
+  assert.match(sub12ChartText.violations[0], /SVG fontSize=\{10\} is below 12px/);
+
+  const sub12TrajectoryText = scanSourceTypography(
+    'src/components/LeagueTrajectoryChart.tsx',
+    'export const Chart = () => <svg><text fontSize="11">Pts</text></svg>;',
+  );
+  assert.equal(sub12TrajectoryText.violations.length, 1);
+  assert.match(sub12TrajectoryText.violations[0], /SVG fontSize=\{11\} is below 12px/);
+
+  const valid12ChartText = scanSourceTypography(
+    'src/components/charts/MatchXgMomentumChart.tsx',
+    'export const Chart = () => <svg><text fontSize={12}>W</text></svg>;',
+  );
+  assert.deepEqual(valid12ChartText.violations, []);
+
+  const pitchSvgText = scanSourceTypography(
+    'src/components/InteractivePitchBuilder.tsx',
+    'export const Pitch = () => <svg><text fontSize={10}>ST</text></svg>;',
+  );
+  assert.deepEqual(pitchSvgText.violations, []);
+
   // Verify baseline-freshness check fails when a baseline cap exceeds actual count or references a missing file
   const baseline = JSON.parse(read('scripts/typography-baseline.json')) as {
     files: Record<string, number>;
@@ -363,10 +391,36 @@ test('R235/R366 AST typography ratchet: 0 non-pitch text-3xs, 0 non-pitch sub-12
   }
 });
 
-test('R236/R365 status palette gate: zero non-canonical hue classes in components or utils', () => {
+test('R236/R365/R704 status palette gate: zero non-canonical hue classes or SVG/chart hex literals in components or utils', () => {
   const nonCanonicalHueRe =
     /\b(?:bg|text|border|ring|from|to|via)-(?:purple|teal|indigo|cyan|orange|violet|red|blue|lime)-\d+/g;
   const offenders: string[] = [];
+
+  // R704: validate SVG fill/stroke, inline style hex literals, and chart palette arrays
+  // against CANONICAL_CHART_HEX_ALLOWLIST from src/design/chartTokens.ts.
+  const hexLiteralRe = /#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b/g;
+  const scanNonCanonicalHex = (relPath: string, source: string): string[] => {
+    const bad: string[] = [];
+    const lines = source.split('\n');
+    for (let i = 0; i < lines.length; i += 1) {
+      const line = lines[i];
+      const trimmed = line.trim();
+      if (trimmed.startsWith('//') || trimmed.startsWith('*') || trimmed.startsWith('/*')) {
+        continue;
+      }
+      // Ignore anchor hrefs like href="#abc"
+      const withoutHrefs = line.replace(/\bhref=(?:"[^"]*"|'[^']*')/g, '');
+      for (const match of withoutHrefs.matchAll(hexLiteralRe)) {
+        const hex = match[0];
+        if (!isCanonicalChartHex(hex)) {
+          bad.push(`${relPath}:${i + 1}: ${hex}`);
+        }
+      }
+    }
+    return bad;
+  };
+
+  const hexOffenders: string[] = [];
 
   for (const { file, text } of sources()) {
     const rel = file.replace(/\\/g, '/');
@@ -377,6 +431,9 @@ test('R236/R365 status palette gate: zero non-canonical hue classes in component
     if (matches) {
       offenders.push(`${rel}: ${[...new Set(matches)].join(', ')}`);
     }
+    if (isComponent) {
+      hexOffenders.push(...scanNonCanonicalHex(rel, text));
+    }
   }
 
   assert.deepEqual(
@@ -384,9 +441,45 @@ test('R236/R365 status palette gate: zero non-canonical hue classes in component
     [],
     'Use canonical semantic tones (emerald, sky, amber, rose, slate) or <StatusBadge> instead of purple/teal/indigo/cyan/orange/violet/red/blue/lime',
   );
+  assert.deepEqual(
+    hexOffenders,
+    [],
+    'Use canonical chart hex tokens from src/design/chartTokens.ts instead of non-canonical hex literals',
+  );
+
+  // Synthetic positive/negative checks for R704 SVG/chart hex palette gate
+  assert.ok(
+    CANONICAL_CHART_HEX_ALLOWLIST.has('#082f49'),
+    'Canonical sky-950 must stay allowlisted',
+  );
+  assert.equal(isCanonicalChartHex('#082f49'), true);
+  assert.equal(isCanonicalChartHex('#38bdf8'), true);
+  assert.equal(isCanonicalChartHex('#a855f7'), false);
+  assert.equal(isCanonicalChartHex('#3b82f6'), false);
+  assert.equal(
+    scanNonCanonicalHex(
+      'src/components/charts/FakeChart.tsx',
+      '<polygon fill="#a855f7" /><span style={{ backgroundColor: "#a855f7" }} />',
+    ).length,
+    2,
+  );
+  assert.equal(
+    scanNonCanonicalHex(
+      'src/components/FakeTrajectory.tsx',
+      "const RIVAL_PALETTE = ['#3b82f6', '#38bdf8'];",
+    ).length,
+    1,
+  );
+  assert.deepEqual(
+    scanNonCanonicalHex(
+      'src/components/charts/FakeRadar.tsx',
+      '<polygon fill="#082f49" stroke="#38bdf8" />',
+    ),
+    [],
+  );
 });
 
-test('R236/R364/R538/R646 surface, spacing & status-pill ratchet: zero half-step paddings, non-scrim dark boxes, or inline status pills in the 30 flattened hotspots and zero-slack capped repo-wide', () => {
+test('R236/R364/R538/R646/R704 surface, spacing & status-pill ratchet: zero half-step paddings, non-scrim dark boxes, or inline status pills in the 40 flattened hotspots and zero-slack capped repo-wide', () => {
   const R646_HOTSPOTS = new Set([
     'src/components/recruitment/SquadAdviceView.tsx',
     'src/components/squad/IndividualTrainingAuditPanel.tsx',
@@ -395,6 +488,19 @@ test('R236/R364/R538/R646 surface, spacing & status-pill ratchet: zero half-step
     'src/components/analyst/AnalystChatFeed.tsx',
     'src/components/squad/SquadTrainingView.tsx',
   ]);
+  const R704_HOTSPOTS = new Set([
+    'src/components/Fm27BinaryCalibrationLab.tsx',
+    'src/components/playbook/PersonalPlaybookManager.tsx',
+    'src/components/charts/MatchXgMomentumChart.tsx',
+    'src/components/HeadToHeadPanel.tsx',
+    'src/components/TransferPlanSandbox.tsx',
+    'src/components/analyst/HubOnboardingCard.tsx',
+    'src/components/MatchdayCompanionView.tsx',
+    'src/components/TacticalWarRoom.tsx',
+    'src/components/StaffDetailModal.tsx',
+    'src/components/charts/PitchZoneHeatmap.tsx',
+  ]);
+  const FULL_GUARD_HOTSPOTS = new Set([...R646_HOTSPOTS, ...R704_HOTSPOTS]);
   const FLATTENED_HOTSPOTS = new Set([
     'src/components/recruitment/TransferDecisionsView.tsx',
     'src/components/recruitment/ContractHorizonView.tsx',
@@ -423,6 +529,8 @@ test('R236/R364/R538/R646 surface, spacing & status-pill ratchet: zero half-step
     'src/components/SetPieceImportAuditDrawer.tsx',
     // R646: 6 newly flattened desktop views
     ...R646_HOTSPOTS,
+    // R704: 10 newly flattened desktop hotspots
+    ...R704_HOTSPOTS,
   ]);
   const halfStepPaddingRe = /\b(?:sm:|md:|lg:|xl:)?(?:p|px|py)-(?:2\.5|3\.5)\b/g;
   // R646 expanded spacing guards: directional half-step paddings and half-step gap/space utilities.
@@ -442,10 +550,10 @@ test('R236/R364/R538/R646 surface, spacing & status-pill ratchet: zero half-step
     for (const match of text.matchAll(spanTagRe)) {
       const tag = match[0];
       if (
-        /\brounded-(?:md|full)\b/.test(tag) &&
+        /\brounded-(?:md|lg|full)\b/.test(tag) &&
         /\bborder\b/.test(tag) &&
         /\bbg-(?:emerald|sky|amber|rose)-/.test(tag) &&
-        /\bpy-0\.5\b/.test(tag)
+        /\bpy-(?:0\.5|1)\b/.test(tag)
       ) {
         count += 1;
       }
@@ -493,7 +601,7 @@ test('R236/R364/R538/R646 surface, spacing & status-pill ratchet: zero half-step
         );
       }
     }
-    if (R646_HOTSPOTS.has(rel)) {
+    if (FULL_GUARD_HOTSPOTS.has(rel)) {
       if (bareSlate950 > 0) {
         hotspotViolations.push(`${rel}: ${bareSlate950} bare bg-slate-950 container token(s)`);
       }
@@ -510,19 +618,19 @@ test('R236/R364/R538/R646 surface, spacing & status-pill ratchet: zero half-step
     }
   }
 
-  assert.equal(FLATTENED_HOTSPOTS.size, 30, 'Expected 30 flattened hotspot files');
+  assert.equal(FLATTENED_HOTSPOTS.size, 40, 'Expected 40 flattened hotspot files');
   assert.deepEqual(
     hotspotViolations,
     [],
-    'Flattened R236/R364/R538/R646 hotspot files must stay at 0 half-step paddings, 0 non-scrim dark boxes, and 0 ad-hoc inline status pills (plus 0 bare bg-slate-950, directional half-steps, and half-step gap/space in R646 hotspots)',
+    'Flattened R236/R364/R538/R646/R704 hotspot files must stay at 0 half-step paddings, 0 non-scrim dark boxes, and 0 ad-hoc inline status pills (plus 0 bare bg-slate-950, directional half-steps, and half-step gap/space in R646/R704 hotspots)',
   );
 
-  const HALF_STEP_CAP = 277;
-  const DIRECTIONAL_HALF_STEP_CAP = 29;
-  const HALF_STEP_GAP_SPACE_CAP = 169;
-  const DARK_BOX_CAP = 169;
-  const BARE_SLATE_950_CAP = 66;
-  const INLINE_PILL_CAP = 43;
+  const HALF_STEP_CAP = 203;
+  const DIRECTIONAL_HALF_STEP_CAP = 28;
+  const HALF_STEP_GAP_SPACE_CAP = 144;
+  const DARK_BOX_CAP = 133;
+  const BARE_SLATE_950_CAP = 46;
+  const INLINE_PILL_CAP = 33;
 
   assert.ok(
     totalHalfStepPaddings <= HALF_STEP_CAP,
@@ -595,6 +703,32 @@ test('R236/R364/R538/R646 surface, spacing & status-pill ratchet: zero half-step
     3,
   );
   assert.equal(('className="gap-3 space-y-4 space-x-2"'.match(halfStepGapSpaceRe) ?? []).length, 0);
+
+  // Synthetic positive/negative checks for R704 expanded countInlineStatusPills regex
+  assert.equal(
+    countInlineStatusPills(
+      '<span className="rounded-lg border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5">Demo</span>',
+    ),
+    1,
+  );
+  assert.equal(
+    countInlineStatusPills(
+      '<span className="rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-1">Warn</span>',
+    ),
+    1,
+  );
+  assert.equal(
+    countInlineStatusPills(
+      '<span className="rounded-lg border border-sky-500/35 bg-sky-500/10 px-3 py-1">Info</span>',
+    ),
+    1,
+  );
+  assert.equal(
+    countInlineStatusPills(
+      '<StatusBadge tone="positive">Canonical</StatusBadge><span className="rounded-md border border-slate-700 bg-slate-900 px-2 py-1">Neutral</span>',
+    ),
+    0,
+  );
 });
 
 test('R539/R647 primary & semantic action button guard: zero raw emerald/rose/sky/amber action buttons and zero solid emerald toggle/tab/radio buttons', () => {

@@ -490,11 +490,11 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
             {tacticsSectionTitle}
           </SectionHeading>
           {hasSquad && youthReservesCount > 0 && (
-            <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+            <div className="flex items-center gap-0.5 p-0.5 rounded-lg surface-recessed border border-slate-200 dark:border-slate-800">
               <ToggleButton
                 pressed={!includeYouthInWarRoom}
                 onClick={() => setIncludeYouthInWarRoom(false)}
-                className={`min-h-[44px] desktop-shell:min-h-[34px] px-2.5 rounded-md type-meta font-semibold transition cursor-pointer inline-flex items-center whitespace-nowrap ${
+                className={`min-h-[44px] desktop-shell:min-h-[34px] px-3 rounded-md type-meta font-semibold transition cursor-pointer inline-flex items-center whitespace-nowrap ${
                   !includeYouthInWarRoom
                     ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -505,7 +505,7 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
               <ToggleButton
                 pressed={includeYouthInWarRoom}
                 onClick={() => setIncludeYouthInWarRoom(true)}
-                className={`min-h-[44px] desktop-shell:min-h-[34px] px-2.5 rounded-md type-meta font-semibold transition cursor-pointer inline-flex items-center whitespace-nowrap ${
+                className={`min-h-[44px] desktop-shell:min-h-[34px] px-3 rounded-md type-meta font-semibold transition cursor-pointer inline-flex items-center whitespace-nowrap ${
                   includeYouthInWarRoom
                     ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -593,7 +593,7 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
   );
 
   return (
-    <div className="space-y-2.5 sm:space-y-3">
+    <div className="space-y-3">
       <WorkspaceViewShell header={tacticsShellHeader} bareContent>
         {/* SUB-TAB 1: INTERACTIVE PITCH XI */}
         <div
@@ -617,7 +617,7 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
                   const nextComp =
                     hydratedFmSave?.decodedPayload?.upcomingFixtures?.[0]?.competition ?? null;
                   return (
-                    <div className="p-2.5 sm:p-3.5 rounded-xl border border-amber-300 dark:border-amber-500/40 bg-amber-50/80 dark:bg-slate-900/70 space-y-2">
+                    <div className="p-3 sm:p-4 rounded-xl border border-amber-300 dark:border-amber-500/40 bg-amber-50/80 dark:bg-slate-900/70 space-y-2">
                       <button
                         type="button"
                         onClick={() => setShowMobileSuspensions((prev) => !prev)}
@@ -651,7 +651,7 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
                           return (
                             <div
                               key={`${ban.playerUid}-${ban.competitionName}-${idx}`}
-                              className={`rounded-lg border px-2.5 py-1 text-xs ${
+                              className={`rounded-lg border px-3 py-1 text-xs ${
                                 appliesNext
                                   ? 'border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-500/45 dark:bg-rose-950/40 dark:text-rose-200'
                                   : 'border-amber-300 bg-amber-100/70 text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/30 dark:text-amber-200'
@@ -721,10 +721,10 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
                         <button
                           type="button"
                           aria-expanded={showMobileLastMatch}
-                          className="md:hidden w-full min-h-[40px] px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-left flex items-center justify-between gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors"
+                          className="md:hidden w-full min-h-[40px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-left flex items-center justify-between gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors"
                           onClick={() => setShowMobileLastMatch((prev) => !prev)}
                         >
-                          <div className="min-w-0 flex-1 flex items-center gap-2.5">
+                          <div className="min-w-0 flex-1 flex items-center gap-3">
                             <Shield
                               className="w-4 h-4 text-emerald-500 shrink-0"
                               aria-hidden="true"
@@ -818,10 +818,10 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
                 <button
                   type="button"
                   aria-expanded={showMobilePlayCheck}
-                  className="md:hidden w-full min-h-[40px] px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-left flex items-center justify-between gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors"
+                  className="md:hidden w-full min-h-[40px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-left flex items-center justify-between gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors"
                   onClick={() => setShowMobilePlayCheck((prev) => !prev)}
                 >
-                  <div className="min-w-0 flex-1 flex items-center gap-2.5">
+                  <div className="min-w-0 flex-1 flex items-center gap-3">
                     <ClipboardList className="w-4 h-4 text-sky-400 shrink-0" aria-hidden="true" />
                     <div className="min-w-0 flex-1">
                       <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
@@ -866,7 +866,7 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
               </div>
 
               {competitionRules?.matchdaySubsLimit && (
-                <div className="px-4 py-2.5 rounded-xl border border-sky-300 dark:border-sky-500/30 bg-sky-50 dark:bg-sky-950/20 text-xs text-sky-900 dark:text-sky-200 flex flex-wrap items-center justify-between gap-2">
+                <div className="px-4 py-2 rounded-xl border border-sky-300 dark:border-sky-500/30 bg-sky-50 dark:bg-sky-950/20 text-xs text-sky-900 dark:text-sky-200 flex flex-wrap items-center justify-between gap-2">
                   <span>
                     <strong>Competition Rule:</strong> Max {competitionRules.matchdaySubsLimit}{' '}
                     matchday substitutions

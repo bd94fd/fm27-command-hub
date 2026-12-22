@@ -353,9 +353,12 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                         </div>
                         <div className="flex flex-wrap gap-2">
                           {progressionDiff.mentoringProgress.personalityTransitions.map((t) => (
-                            <span
+                            <StatusBadge
                               key={`personality-${t.uid}`}
-                              className="inline-flex flex-wrap items-center gap-1.5 rounded-lg border border-sky-500/35 bg-sky-500/10 px-3 py-1 text-xs text-sky-900 dark:text-sky-200"
+                              tone="info"
+                              size="sm"
+                              wrap
+                              className="flex-wrap gap-1.5 px-3 py-1"
                             >
                               <span className="font-semibold">{t.playerName}</span>
                               <span>
@@ -373,7 +376,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                                     : t.determinationDelta}
                                 </span>
                               )}
-                            </span>
+                            </StatusBadge>
                           ))}
                         </div>
                       </div>
@@ -496,24 +499,17 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                               const isMajor = d.impactTier === 'major';
                               const isRise = d.delta > 0;
                               return (
-                                <span
+                                <StatusBadge
                                   key={`${summary.uid}-${d.attributeName}`}
-                                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 type-meta ${
-                                    isRise
-                                      ? isMajor
-                                        ? 'bg-emerald-500/15 dark:bg-emerald-500/20 border-emerald-500/50 dark:border-emerald-400/50 text-emerald-900 dark:text-emerald-200 font-semibold'
-                                        : 'bg-emerald-500/10 border-emerald-500/35 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-300'
-                                      : isMajor
-                                        ? 'bg-rose-500/15 dark:bg-rose-500/20 border-rose-500/50 dark:border-rose-400/50 text-rose-900 dark:text-rose-200 font-semibold'
-                                        : 'bg-rose-500/10 border-rose-500/35 dark:border-rose-500/30 text-rose-800 dark:text-rose-300'
-                                  }`}
+                                  tone={isRise ? 'positive' : 'critical'}
+                                  className={`gap-1.5 ${isMajor ? 'font-semibold' : ''}`}
                                 >
                                   <span>{d.attributeLabel}</span>
                                   <span className="font-mono tabular-nums font-bold">
                                     {d.fromValue}&rarr;{d.toValue} (
                                     {d.delta > 0 ? `+${d.delta}` : d.delta})
                                   </span>
-                                </span>
+                                </StatusBadge>
                               );
                             })}
                           </div>

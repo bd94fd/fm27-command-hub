@@ -700,16 +700,13 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
                   {target.seasonStats.minutes >= 450 &&
                     target.seasonStats.goalsMinusXg !== null &&
                     Math.abs(target.seasonStats.goalsMinusXg) >= 0.5 && (
-                      <span
-                        className={`rounded-md border px-2 py-1 font-semibold ${
-                          target.seasonStats.goalsMinusXg > 0
-                            ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                            : 'border-amber-500/40 bg-amber-500/15 text-amber-300'
-                        }`}
+                      <StatusBadge
+                        tone={target.seasonStats.goalsMinusXg > 0 ? 'positive' : 'warning'}
+                        className="font-semibold"
                       >
                         {target.seasonStats.goalsMinusXg > 0 ? '+' : ''}
                         {target.seasonStats.goalsMinusXg.toFixed(2)} vs xG
-                      </span>
+                      </StatusBadge>
                     )}
                 </>
               ) : (

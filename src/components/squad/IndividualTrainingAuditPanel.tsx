@@ -446,16 +446,13 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
                         </div>
                       </div>
                     </button>
-                    <span
-                      className={`shrink-0 font-mono tabular-nums px-2 py-1 rounded-md border type-meta font-medium ${
-                        ageNatFitWarning
-                          ? 'border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300'
-                          : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
-                      }`}
+                    <StatusBadge
+                      tone={ageNatFitWarning ? 'warning' : 'neutral'}
+                      className="shrink-0 font-mono tabular-nums font-medium"
                     >
                       {Number.isFinite(row.player.age) ? row.player.age : MISSING_VALUE} /{' '}
                       {row.naturalFitness ?? MISSING_VALUE}
-                    </span>
+                    </StatusBadge>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5">

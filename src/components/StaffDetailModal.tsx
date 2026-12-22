@@ -16,6 +16,7 @@ import { formatWeeklyWage } from '../utils/formatting';
 import { formatStaffScoutingKnowledgeSummary } from '../utils/staffScoutingKnowledge';
 import { useCurrency } from '../context/CurrencyContext';
 import { SectionHeading } from './ui/SectionHeading';
+import { StatusBadge } from './ui/StatusBadge';
 
 interface StaffDetailModalProps {
   staff: StaffRecord | null;
@@ -143,14 +144,13 @@ export const StaffDetailModal: React.FC<StaffDetailModalProps> = ({
                   </span>
                 )}
                 {headline.stars === null ? (
-                  <span className="rounded-md bg-slate-800 border border-slate-700 px-2 py-0.5 text-xs font-semibold text-slate-300">
+                  <StatusBadge tone="neutral" size="sm">
                     Dept: {headline.label}
-                  </span>
+                  </StatusBadge>
                 ) : (
-                  <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 text-xs font-semibold text-amber-300">
-                    <Star className="h-3 w-3" />
+                  <StatusBadge tone="warning" size="sm" icon={<Star className="h-3 w-3" />}>
                     Dept: {headline.label} ({formatStars(headline.stars)})
-                  </span>
+                  </StatusBadge>
                 )}
               </div>
               <p className="text-xs text-slate-400 mt-0.5">
@@ -165,76 +165,79 @@ export const StaffDetailModal: React.FC<StaffDetailModalProps> = ({
     >
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         {/* Coaching Attributes */}
-        <div className="space-y-1.5">
-          <SectionHeading level={3} scale="card" className="text-slate-400 mb-2">
+        <div className="rounded-xl border border-slate-800 surface-recessed p-3 space-y-2">
+          <SectionHeading level={3} scale="card" className="text-slate-400">
             Coaching
           </SectionHeading>
-          {COACHING_KEYS.map((key) => {
-            const val = readValidAttribute(staff.attributes[key]);
-            return (
-              <div
-                key={key}
-                className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-1.5 text-xs"
-              >
-                <span className="text-slate-300">{STAFF_ATTRIBUTE_LABELS[key]}</span>
-                <span className={`font-mono ${val !== null ? attrColor(val) : 'text-slate-500'}`}>
-                  {val ?? '--'}
-                </span>
-              </div>
-            );
-          })}
+          <div className="divide-y divide-slate-800/80">
+            {COACHING_KEYS.map((key) => {
+              const val = readValidAttribute(staff.attributes[key]);
+              return (
+                <div
+                  key={key}
+                  className="flex items-center justify-between py-1.5 first:pt-0 last:pb-0 text-xs"
+                >
+                  <span className="text-slate-300">{STAFF_ATTRIBUTE_LABELS[key]}</span>
+                  <span className={`font-mono ${val !== null ? attrColor(val) : 'text-slate-500'}`}>
+                    {val ?? '--'}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
         </div>
 
         {/* Mental, Scouting & Medical */}
-        <div className="space-y-1.5">
-          <SectionHeading level={3} scale="card" className="text-slate-400 mb-2">
+        <div className="rounded-xl border border-slate-800 surface-recessed p-3 space-y-2">
+          <SectionHeading level={3} scale="card" className="text-slate-400">
             Mental, Scouting &amp; Medical
           </SectionHeading>
-          {MENTAL_SCOUTING_KEYS.map((key) => {
-            const val = readValidAttribute(staff.attributes[key]);
-            return (
-              <div
-                key={key}
-                className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-1.5 text-xs"
-              >
-                <span className="text-slate-300">{STAFF_ATTRIBUTE_LABELS[key]}</span>
-                <span className={`font-mono ${val !== null ? attrColor(val) : 'text-slate-500'}`}>
-                  {val ?? '--'}
-                </span>
-              </div>
-            );
-          })}
+          <div className="divide-y divide-slate-800/80">
+            {MENTAL_SCOUTING_KEYS.map((key) => {
+              const val = readValidAttribute(staff.attributes[key]);
+              return (
+                <div
+                  key={key}
+                  className="flex items-center justify-between py-1.5 first:pt-0 last:pb-0 text-xs"
+                >
+                  <span className="text-slate-300">{STAFF_ATTRIBUTE_LABELS[key]}</span>
+                  <span className={`font-mono ${val !== null ? attrColor(val) : 'text-slate-500'}`}>
+                    {val ?? '--'}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
         </div>
 
         {/* Calculated FM27 Star Ratings */}
-        <div className="space-y-2">
-          <SectionHeading level={3} scale="card" className="text-slate-400 mb-2">
+        <div className="rounded-xl border border-slate-800 surface-recessed p-3 space-y-2">
+          <SectionHeading level={3} scale="card" className="text-slate-400">
             FM27 Specialty Star Ratings
           </SectionHeading>
-          {allRatings.map((r) => (
-            <div
-              key={r.key}
-              className="rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs"
-            >
-              <div className="flex items-center justify-between">
-                <span className="font-medium text-slate-200">{r.label}</span>
-                <span className="font-mono font-bold text-amber-300">
-                  {r.stars !== null ? formatStars(r.stars) : '--'}
-                </span>
+          <div className="divide-y divide-slate-800/80">
+            {allRatings.map((r) => (
+              <div key={r.key} className="py-2 first:pt-0 last:pb-0 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="font-medium text-slate-200">{r.label}</span>
+                  <span className="font-mono font-bold text-amber-300">
+                    {r.stars !== null ? formatStars(r.stars) : '--'}
+                  </span>
+                </div>
+                <div className="mt-1.5 h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-amber-400"
+                    style={{ width: `${r.score ?? 0}%` }}
+                  />
+                </div>
               </div>
-              <div className="mt-1.5 h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-amber-400"
-                  style={{ width: `${r.score ?? 0}%` }}
-                />
-              </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
       </div>
 
       {staff.jobRatings && (
-        <div className="mt-5 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+        <div className="mt-5 rounded-xl border border-slate-800 surface-recessed p-3">
           <SectionHeading level={3} scale="card" className="text-slate-400 mb-2">
             FM27 Preferred Jobs
           </SectionHeading>
@@ -245,7 +248,7 @@ export const StaffDetailModal: React.FC<StaffDetailModalProps> = ({
               return (
                 <div
                   key={key}
-                  className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-900/70 px-2.5 py-1.5"
+                  className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-1.5"
                 >
                   <span className="text-slate-300">{label}</span>
                   <span
@@ -266,7 +269,7 @@ export const StaffDetailModal: React.FC<StaffDetailModalProps> = ({
         const knowledgeSummary = formatStaffScoutingKnowledgeSummary(staff.scoutingKnowledge, 5);
         if (!knowledgeSummary || !staff.scoutingKnowledge?.length) return null;
         return (
-          <div className="mt-5 rounded-xl border border-slate-800 bg-slate-950/60 p-3 space-y-2">
+          <div className="mt-5 rounded-xl border border-slate-800 surface-recessed p-3 space-y-2">
             <SectionHeading level={3} scale="card" className="text-slate-400">
               Scouting Knowledge
             </SectionHeading>
@@ -275,7 +278,7 @@ export const StaffDetailModal: React.FC<StaffDetailModalProps> = ({
               {staff.scoutingKnowledge.slice(0, 5).map((entry) => (
                 <span
                   key={`${entry.nation}-${entry.nationId ?? 'x'}`}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900/70 px-2.5 py-1 text-xs"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-1 text-xs"
                 >
                   <span className="text-slate-200">{entry.nation}</span>
                   <span className="font-mono font-semibold text-emerald-300 tabular-nums">

@@ -9,6 +9,8 @@
 
 import React, { useMemo, useState } from 'react';
 import { SectionHeading } from '../ui/SectionHeading';
+import { StatusBadge } from '../ui/StatusBadge';
+import type { SemanticTone } from '../../design/statusTokens';
 import type { PlayerRecord } from '../../types/fm27';
 import {
   buildPitchZoneHeatmap,
@@ -24,25 +26,25 @@ interface PitchZoneHeatmapProps {
   onSelectPlayer?: (player: PlayerRecord) => void;
 }
 
-const HEALTH_STYLE: Record<PitchZoneHealth, { card: string; badge: string; label: string }> = {
+const HEALTH_STYLE: Record<PitchZoneHealth, { card: string; tone: SemanticTone; label: string }> = {
   strong: {
     card: 'bg-emerald-500/20 border-emerald-500/50 text-emerald-100',
-    badge: 'bg-emerald-500/25 text-emerald-300 border-emerald-500/40',
+    tone: 'positive',
     label: 'Strong',
   },
   adequate: {
     card: 'bg-sky-500/15 border-sky-500/40 text-sky-100',
-    badge: 'bg-sky-500/20 text-sky-300 border-sky-500/40',
+    tone: 'info',
     label: 'Covered',
   },
   thin: {
     card: 'bg-amber-500/20 border-amber-500/50 text-amber-100',
-    badge: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
+    tone: 'warning',
     label: 'Thin',
   },
   gap: {
     card: 'bg-rose-500/20 border-rose-500/50 text-rose-100',
-    badge: 'bg-rose-500/20 text-rose-300 border-rose-500/40',
+    tone: 'critical',
     label: 'Gap',
   },
 };
@@ -83,7 +85,7 @@ export const PitchZoneHeatmap: React.FC<PitchZoneHeatmapProps> = ({ players, onS
   };
 
   return (
-    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 sm:p-4 space-y-3.5">
+    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 sm:p-4 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <SectionHeading level={2} scale="section" className="text-slate-900 dark:text-white">
@@ -93,25 +95,17 @@ export const PitchZoneHeatmap: React.FC<PitchZoneHeatmapProps> = ({ players, onS
             Select any zone to inspect real squad cover &amp; top star rating
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5 type-meta font-semibold">
-          <span className="rounded-md border border-emerald-500/40 bg-emerald-500/20 px-1.5 py-0.5 text-emerald-300">
-            Strong
-          </span>
-          <span className="rounded-md border border-sky-500/40 bg-sky-500/15 px-1.5 py-0.5 text-sky-300">
-            Covered
-          </span>
-          <span className="rounded-md border border-amber-500/40 bg-amber-500/20 px-1.5 py-0.5 text-amber-300">
-            Thin
-          </span>
-          <span className="rounded-md border border-rose-500/40 bg-rose-500/20 px-1.5 py-0.5 text-rose-300">
-            Gap
-          </span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <StatusBadge tone="positive">Strong</StatusBadge>
+          <StatusBadge tone="info">Covered</StatusBadge>
+          <StatusBadge tone="warning">Thin</StatusBadge>
+          <StatusBadge tone="critical">Gap</StatusBadge>
         </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
         {/* Vertical Football Pitch Heatmap (All 14 FM27 Tactical Zones) */}
-        <div className="rounded-2xl border border-emerald-500/30 bg-slate-950 p-3 space-y-2">
+        <div className="rounded-2xl border border-emerald-500/30 surface-recessed p-3 space-y-2">
           <div className="grid grid-cols-3 gap-2">
             <div />
             {renderZoneButton('ST')}
@@ -146,7 +140,7 @@ export const PitchZoneHeatmap: React.FC<PitchZoneHeatmapProps> = ({ players, onS
 
         {/* Selected Zone Drill-Down */}
         {activeZone && (
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3 space-y-2.5">
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div>
                 <div className="text-sm font-bold text-slate-900 dark:text-white">
@@ -157,11 +151,9 @@ export const PitchZoneHeatmap: React.FC<PitchZoneHeatmapProps> = ({ players, onS
                   {activeZone.avgStars !== null ? ` · Avg ${activeZone.avgStars.toFixed(1)}★` : ''}
                 </div>
               </div>
-              <span
-                className={`rounded-md border px-2 py-0.5 type-meta font-semibold ${HEALTH_STYLE[activeZone.health].badge}`}
-              >
+              <StatusBadge tone={HEALTH_STYLE[activeZone.health].tone} size="sm">
                 {HEALTH_STYLE[activeZone.health].label}
-              </span>
+              </StatusBadge>
             </div>
 
             {activeZone.players.length === 0 ? (

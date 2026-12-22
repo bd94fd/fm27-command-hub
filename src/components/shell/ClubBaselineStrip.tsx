@@ -14,6 +14,7 @@ import type { ImportCoverage } from '../../utils/sectionLabels';
 import { VERIFIED_FM27_PATCH_LABEL } from '../../data/fm27PatchVersion';
 import { captureEvent } from '../../utils/telemetry';
 import { SectionHeading } from '../ui/SectionHeading';
+import { StatusBadge } from '../ui/StatusBadge';
 
 const StripDivider = () => (
   <span
@@ -136,14 +137,14 @@ export function ClubBaselineStrip({
               {clubTitle}
             </span>
             {isDemoMode && (
-              <span className="inline-flex items-center shrink-0 rounded-lg border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 type-meta font-semibold text-emerald-800 dark:text-emerald-300 whitespace-nowrap">
+              <StatusBadge tone="positive" className="shrink-0 font-semibold whitespace-nowrap">
                 Demo Mode
-              </span>
+              </StatusBadge>
             )}
             {partialKind && (
-              <span className="inline-flex items-center shrink-0 rounded-lg border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 type-meta font-semibold text-amber-800 dark:text-amber-300 whitespace-nowrap">
+              <StatusBadge tone="warning" className="shrink-0 font-semibold whitespace-nowrap">
                 {partialKind} · Partial
-              </span>
+              </StatusBadge>
             )}
           </div>
 

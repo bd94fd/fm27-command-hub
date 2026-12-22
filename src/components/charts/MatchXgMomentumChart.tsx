@@ -1,5 +1,8 @@
 import React, { useEffect, useId, useMemo, useState } from 'react';
 import { SectionHeading } from '../ui/SectionHeading';
+import { StatusBadge } from '../ui/StatusBadge';
+import { CHART_COLORS } from '../../design/chartTokens';
+import type { SemanticTone } from '../../design/statusTokens';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { MatchLogEntry } from '../../types/fm27';
 import { getTabPanelProps } from '../../hooks/useRovingTablist';
@@ -205,11 +208,11 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
     { id: 'all', label: 'All', count: scopeCounts.all },
   ];
 
-  const verdictToneClass = (tone: 'emerald' | 'sky' | 'amber' | 'rose') => {
-    if (tone === 'emerald') return 'text-emerald-300 bg-emerald-500/15 border-emerald-500/30';
-    if (tone === 'sky') return 'text-sky-300 bg-sky-500/15 border-sky-500/30';
-    if (tone === 'amber') return 'text-amber-300 bg-amber-500/15 border-amber-500/30';
-    return 'text-rose-300 bg-rose-500/15 border-rose-500/30';
+  const verdictSemanticTone = (tone: 'emerald' | 'sky' | 'amber' | 'rose'): SemanticTone => {
+    if (tone === 'emerald') return 'positive';
+    if (tone === 'sky') return 'info';
+    if (tone === 'amber') return 'warning';
+    return 'critical';
   };
 
   const activeVenueLabel =
@@ -225,7 +228,7 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
     .join(' · ');
 
   return (
-    <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3.5 sm:p-4 space-y-3 min-w-0">
+    <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 sm:p-4 space-y-3 min-w-0">
       <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">
@@ -234,19 +237,19 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
                 {title}
               </SectionHeading>
               {activeSeason && activeSeason !== 'ALL' && (
-                <span className="rounded-md border border-slate-700 bg-slate-950 px-1.5 py-0.5 font-mono type-meta font-semibold text-emerald-300">
+                <span className="rounded-md border border-slate-700 surface-recessed px-1.5 py-0.5 font-mono type-meta font-semibold text-emerald-300">
                   {activeSeason}
                 </span>
               )}
               {activeVenueLabel && (
-                <span className="rounded-md border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 font-mono text-xs font-semibold text-emerald-300">
+                <StatusBadge tone="positive" size="sm" className="font-mono">
                   {activeVenueLabel}
-                </span>
+                </StatusBadge>
               )}
               {activeFormationLabel && (
-                <span className="rounded-md border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 font-mono text-xs font-semibold text-emerald-300">
+                <StatusBadge tone="positive" size="sm" className="font-mono">
                   {activeFormationLabel}
-                </span>
+                </StatusBadge>
               )}
             </div>
             <p className="type-body text-slate-400 mt-0.5">
@@ -292,10 +295,10 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
                 key={s}
                 pressed={activeSeason === s}
                 onClick={() => setSelectedSeason(s)}
-                className={`min-h-[44px] desktop-shell:min-h-[30px] px-2.5 rounded-md border font-mono font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                className={`min-h-[44px] desktop-shell:min-h-[30px] px-3 rounded-md border font-mono font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   activeSeason === s
                     ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                    : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-slate-200'
+                    : 'surface-recessed text-slate-400 border-slate-800 hover:text-slate-200'
                 }`}
               >
                 {s}
@@ -304,10 +307,10 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
             <ToggleButton
               pressed={activeSeason === 'ALL'}
               onClick={() => setSelectedSeason('ALL')}
-              className={`min-h-[44px] desktop-shell:min-h-[30px] px-2.5 rounded-md border font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`min-h-[44px] desktop-shell:min-h-[30px] px-3 rounded-md border font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                 activeSeason === 'ALL'
                   ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                  : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-slate-200'
+                  : 'surface-recessed text-slate-400 border-slate-800 hover:text-slate-200'
               }`}
             >
               All Seasons
@@ -323,10 +326,10 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
                 key={tab.id}
                 pressed={activeScope === tab.id}
                 onClick={() => setScope(tab.id)}
-                className={`min-h-[44px] desktop-shell:min-h-[32px] px-2.5 rounded-lg border font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                className={`min-h-[44px] desktop-shell:min-h-[32px] px-3 rounded-lg border font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   activeScope === tab.id
                     ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                    : 'bg-slate-950/60 text-slate-400 border-slate-800 hover:text-slate-200'
+                    : 'surface-recessed text-slate-400 border-slate-800 hover:text-slate-200'
                 }`}
               >
                 {tab.label} <span className="font-mono type-meta">({tab.count})</span>
@@ -342,22 +345,29 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
                 <span className="h-0.5 w-3.5 border-t-2 border-dashed border-rose-400 inline-block" />{' '}
                 xG Against
               </span>
-              <span className="inline-flex items-center gap-1" data-testid="legend-result-W">
+              <span className="inline-flex items-center gap-1.5" data-testid="legend-result-W">
                 <svg
-                  width={16}
-                  height={16}
-                  viewBox="0 0 18 18"
+                  width={22}
+                  height={22}
+                  viewBox="0 0 22 22"
                   aria-hidden="true"
                   className="shrink-0"
                 >
-                  <circle cx={9} cy={9} r={7.5} fill="#064e3b" stroke="#10b981" strokeWidth={1.3} />
+                  <circle
+                    cx={11}
+                    cy={11}
+                    r={9.5}
+                    fill={CHART_COLORS.emerald[900]}
+                    stroke={CHART_COLORS.emerald[500]}
+                    strokeWidth={1.4}
+                  />
                   <text
-                    x={9}
-                    y={9.5}
+                    x={11}
+                    y={11.5}
                     textAnchor="middle"
                     dominantBaseline="central"
-                    fill="#6ee7b7"
-                    fontSize={10}
+                    fill={CHART_COLORS.emerald[300]}
+                    fontSize={12}
                     fontWeight={700}
                     fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
                   >
@@ -366,31 +376,31 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
                 </svg>
                 <span>Win</span>
               </span>
-              <span className="inline-flex items-center gap-1" data-testid="legend-result-D">
+              <span className="inline-flex items-center gap-1.5" data-testid="legend-result-D">
                 <svg
-                  width={16}
-                  height={16}
-                  viewBox="0 0 18 18"
+                  width={22}
+                  height={22}
+                  viewBox="0 0 22 22"
                   aria-hidden="true"
                   className="shrink-0"
                 >
                   <rect
                     x={1.5}
                     y={1.5}
-                    width={15}
-                    height={15}
-                    rx={2}
-                    fill="#78350f"
-                    stroke="#f59e0b"
-                    strokeWidth={1.3}
+                    width={19}
+                    height={19}
+                    rx={3}
+                    fill={CHART_COLORS.amber[900]}
+                    stroke={CHART_COLORS.amber[500]}
+                    strokeWidth={1.4}
                   />
                   <text
-                    x={9}
-                    y={9.5}
+                    x={11}
+                    y={11.5}
                     textAnchor="middle"
                     dominantBaseline="central"
-                    fill="#fcd34d"
-                    fontSize={10}
+                    fill={CHART_COLORS.amber[300]}
+                    fontSize={12}
                     fontWeight={700}
                     fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
                   >
@@ -399,28 +409,28 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
                 </svg>
                 <span>Draw</span>
               </span>
-              <span className="inline-flex items-center gap-1" data-testid="legend-result-L">
+              <span className="inline-flex items-center gap-1.5" data-testid="legend-result-L">
                 <svg
-                  width={16}
-                  height={16}
-                  viewBox="0 0 18 18"
+                  width={22}
+                  height={22}
+                  viewBox="0 0 22 22"
                   aria-hidden="true"
                   className="shrink-0"
                 >
                   <polygon
-                    points="9,1 17,16.5 1,16.5"
-                    fill="#881337"
-                    stroke="#f43f5e"
-                    strokeWidth={1.3}
+                    points="11,1.5 21,20 1,20"
+                    fill={CHART_COLORS.rose[900]}
+                    stroke={CHART_COLORS.rose[500]}
+                    strokeWidth={1.4}
                     strokeLinejoin="round"
                   />
                   <text
-                    x={9}
-                    y={11.5}
+                    x={11}
+                    y={14}
                     textAnchor="middle"
                     dominantBaseline="central"
-                    fill="#fda4af"
-                    fontSize={10}
+                    fill={CHART_COLORS.rose[300]}
+                    fontSize={12}
                     fontWeight={700}
                     fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
                   >
@@ -435,7 +445,7 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
       </div>
 
       {xgMatches.length < 2 ? (
-        <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 text-xs text-slate-400">
+        <div className="rounded-lg border border-slate-800 surface-recessed p-3 text-xs text-slate-400">
           Need at least 2 played matches with xG in this scope ({xgMatches.length} currently
           available in {emptyScopeSummary}).
         </div>
@@ -446,16 +456,16 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
         >
           {visibleRankedRows.map((row) => {
             const bucket = classifyMatchEntryBucket(row.match, matches);
-            const resClass =
+            const resTone: SemanticTone =
               row.match.result === 'W'
-                ? 'text-emerald-400 bg-emerald-500/15 border-emerald-500/35'
+                ? 'positive'
                 : row.match.result === 'D'
-                  ? 'text-amber-300 bg-amber-500/15 border-amber-500/35'
-                  : 'text-rose-400 bg-rose-500/15 border-rose-500/35';
+                  ? 'warning'
+                  : 'critical';
             return (
               <div
                 key={row.match.id}
-                className="rounded-xl border border-slate-800 bg-slate-950/60 p-2.5 space-y-1.5"
+                className="rounded-xl border border-slate-800 surface-recessed p-3 space-y-1.5"
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0 flex items-center gap-1.5">
@@ -466,11 +476,13 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
                       vs {row.match.opponent} ({row.match.venue})
                     </span>
                   </div>
-                  <span
-                    className={`rounded-md border px-2 py-0.5 font-mono type-meta font-bold shrink-0 tabular-nums ${resClass}`}
+                  <StatusBadge
+                    tone={resTone}
+                    size="sm"
+                    className="font-mono font-bold shrink-0 tabular-nums"
                   >
                     {row.match.result} {row.match.score}
-                  </span>
+                  </StatusBadge>
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-1.5 type-meta">
                   <div className="flex flex-wrap items-center gap-1.5 font-mono tabular-nums">
@@ -485,13 +497,12 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
                       <span className="text-slate-400">{row.match.possession}%</span>
                     )}
                   </div>
-                  <span
-                    className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold ${verdictToneClass(
-                      row.verdictTone,
-                    )}`}
+                  <StatusBadge
+                    tone={verdictSemanticTone(row.verdictTone)}
+                    className="font-semibold"
                   >
                     {row.verdict}
-                  </span>
+                  </StatusBadge>
                 </div>
               </div>
             );
@@ -507,14 +518,14 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
                   onClick={() =>
                     setVisibleRowLimit((prev) => nextWindowLimit(prev, 30, rankedRows.length))
                   }
-                  className="min-h-[44px] desktop-shell:min-h-[30px] px-2.5 py-1 rounded-lg type-meta font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer transition"
+                  className="min-h-[44px] desktop-shell:min-h-[30px] px-3 py-1 rounded-lg type-meta font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer transition"
                 >
                   Show 30 More
                 </button>
                 <button
                   type="button"
                   onClick={() => setVisibleRowLimit(rankedRows.length)}
-                  className="min-h-[44px] desktop-shell:min-h-[30px] px-2.5 py-1 rounded-lg type-meta font-semibold bg-emerald-600/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-600/25 cursor-pointer transition"
+                  className="min-h-[44px] desktop-shell:min-h-[30px] px-3 py-1 rounded-lg type-meta font-semibold bg-emerald-600/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-600/25 cursor-pointer transition"
                 >
                   Show All ({rankedRows.length})
                 </button>
@@ -531,8 +542,8 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
             {({ width, height }) => {
               const padL = isMobile ? 40 : 48;
               const padR = isMobile ? 16 : 24;
-              const padT = 20;
-              const padB = 46;
+              const padT = 18;
+              const padB = 52;
               const plotW = width - padL - padR;
               const plotH = height - padT - padB;
 
@@ -556,8 +567,8 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
 
               const rawStep = plotMatches.length > 1 ? plotW / (plotMatches.length - 1) : plotW;
               const hitColWidth = plotMatches.length > 1 ? Math.max(18, rawStep) : plotW;
-              const showResultGlyph = rawStep >= 24;
-              const resultY = height - 26;
+              const showResultGlyph = rawStep >= 28;
+              const resultY = height - 29;
               const minTickSpacing = spansMultipleYears ? 92 : 72;
               const maxDateTicks = Math.max(2, Math.floor(plotW / minTickSpacing));
               const labelStep =
@@ -572,7 +583,7 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
                   viewBox={`0 0 ${width} ${height}`}
                   role="img"
                   aria-label="Match xG For vs xG Against trend line chart"
-                  className="block w-full rounded-lg bg-slate-950/60 border border-slate-800 select-none"
+                  className="block w-full rounded-lg surface-recessed border border-slate-800 select-none"
                 >
                   {[0, 0.25, 0.5, 0.75, 1].map((f) => {
                     const tick = yCeiling * f;
@@ -651,7 +662,7 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
                           x={x - hitColWidth / 2}
                           y={padT}
                           width={hitColWidth}
-                          height={plotH + 34}
+                          height={plotH + 40}
                           fill="transparent"
                         />
                         {isSel && (
@@ -686,10 +697,10 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
                               <circle
                                 cx={x}
                                 cy={resultY}
-                                r={isSel ? 8.5 : 7.5}
-                                fill="#064e3b"
-                                stroke={isSel ? '#ffffff' : '#10b981'}
-                                strokeWidth={isSel ? 1.8 : 1.2}
+                                r={isSel ? 10.5 : 9.5}
+                                fill={CHART_COLORS.emerald[900]}
+                                stroke={isSel ? CHART_COLORS.white : CHART_COLORS.emerald[500]}
+                                strokeWidth={isSel ? 1.8 : 1.3}
                                 data-result-marker="W"
                                 data-result-shape="circle"
                               />
@@ -698,8 +709,8 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
                                 y={resultY + 0.5}
                                 textAnchor="middle"
                                 dominantBaseline="central"
-                                fill="#6ee7b7"
-                                fontSize={10}
+                                fill={CHART_COLORS.emerald[300]}
+                                fontSize={12}
                                 fontWeight={700}
                                 fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
                                 aria-hidden="true"
@@ -712,8 +723,8 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
                               cx={x}
                               cy={resultY}
                               r={isSel ? 4.8 : 4}
-                              fill="#10b981"
-                              stroke={isSel ? '#ffffff' : '#022c22'}
+                              fill={CHART_COLORS.emerald[500]}
+                              stroke={isSel ? CHART_COLORS.white : CHART_COLORS.emerald[950]}
                               strokeWidth={isSel ? 1.5 : 0.8}
                               data-result-marker="W"
                               data-result-shape="circle"
@@ -723,14 +734,14 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
                           showResultGlyph ? (
                             <>
                               <rect
-                                x={x - (isSel ? 8 : 7)}
-                                y={resultY - (isSel ? 8 : 7)}
-                                width={isSel ? 16 : 14}
-                                height={isSel ? 16 : 14}
-                                rx={2}
-                                fill="#78350f"
-                                stroke={isSel ? '#ffffff' : '#f59e0b'}
-                                strokeWidth={isSel ? 1.8 : 1.2}
+                                x={x - (isSel ? 10 : 9)}
+                                y={resultY - (isSel ? 10 : 9)}
+                                width={isSel ? 20 : 18}
+                                height={isSel ? 20 : 18}
+                                rx={3}
+                                fill={CHART_COLORS.amber[900]}
+                                stroke={isSel ? CHART_COLORS.white : CHART_COLORS.amber[500]}
+                                strokeWidth={isSel ? 1.8 : 1.3}
                                 data-result-marker="D"
                                 data-result-shape="square"
                               />
@@ -739,8 +750,8 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
                                 y={resultY + 0.5}
                                 textAnchor="middle"
                                 dominantBaseline="central"
-                                fill="#fcd34d"
-                                fontSize={10}
+                                fill={CHART_COLORS.amber[300]}
+                                fontSize={12}
                                 fontWeight={700}
                                 fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
                                 aria-hidden="true"
@@ -755,8 +766,8 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
                               width={isSel ? 8.4 : 7}
                               height={isSel ? 8.4 : 7}
                               rx={1}
-                              fill="#f59e0b"
-                              stroke={isSel ? '#ffffff' : '#451a03'}
+                              fill={CHART_COLORS.amber[500]}
+                              stroke={isSel ? CHART_COLORS.white : CHART_COLORS.amber[950]}
                               strokeWidth={isSel ? 1.5 : 0.8}
                               data-result-marker="D"
                               data-result-shape="square"
@@ -765,21 +776,21 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
                         ) : showResultGlyph ? (
                           <>
                             <polygon
-                              points={`${x},${resultY - (isSel ? 9 : 8)} ${x + (isSel ? 9 : 8)},${resultY + (isSel ? 7.5 : 7)} ${x - (isSel ? 9 : 8)},${resultY + (isSel ? 7.5 : 7)}`}
-                              fill="#881337"
-                              stroke={isSel ? '#ffffff' : '#f43f5e'}
-                              strokeWidth={isSel ? 1.8 : 1.2}
+                              points={`${x},${resultY - (isSel ? 11.5 : 10.5)} ${x + (isSel ? 11 : 10)},${resultY + (isSel ? 9 : 8)} ${x - (isSel ? 11 : 10)},${resultY + (isSel ? 9 : 8)}`}
+                              fill={CHART_COLORS.rose[900]}
+                              stroke={isSel ? CHART_COLORS.white : CHART_COLORS.rose[500]}
+                              strokeWidth={isSel ? 1.8 : 1.3}
                               strokeLinejoin="round"
                               data-result-marker="L"
                               data-result-shape="triangle"
                             />
                             <text
                               x={x}
-                              y={resultY + 2}
+                              y={resultY + 2.5}
                               textAnchor="middle"
                               dominantBaseline="central"
-                              fill="#fda4af"
-                              fontSize={10}
+                              fill={CHART_COLORS.rose[300]}
+                              fontSize={12}
                               fontWeight={700}
                               fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
                               aria-hidden="true"
@@ -790,8 +801,8 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
                         ) : (
                           <polygon
                             points={`${x},${resultY - (isSel ? 5 : 4.2)} ${x + (isSel ? 5 : 4.2)},${resultY + (isSel ? 4.5 : 3.8)} ${x - (isSel ? 5 : 4.2)},${resultY + (isSel ? 4.5 : 3.8)}`}
-                            fill="#f43f5e"
-                            stroke={isSel ? '#ffffff' : '#4c0519'}
+                            fill={CHART_COLORS.rose[500]}
+                            stroke={isSel ? CHART_COLORS.white : CHART_COLORS.rose[950]}
                             strokeWidth={isSel ? 1.5 : 0.8}
                             strokeLinejoin="round"
                             data-result-marker="L"
@@ -826,26 +837,20 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
           {selectedMatch &&
             (() => {
               const selBucket = classifyMatchEntryBucket(selectedMatch, matches);
-              const bucketBadgeClass =
-                selBucket === 'league'
-                  ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
-                  : selBucket === 'cup'
-                    ? 'bg-sky-500/15 text-sky-300 border-sky-500/35'
-                    : 'bg-amber-500/15 text-amber-300 border-amber-500/35';
+              const bucketTone: SemanticTone =
+                selBucket === 'league' ? 'positive' : selBucket === 'cup' ? 'info' : 'warning';
               const [gf] = parseScoreGoals(selectedMatch.score);
               const xgF = selectedMatch.xGFor ?? 0;
               const xgA = selectedMatch.xGAgainst ?? 0;
               const verdict = describeMatchXgVerdict(xgF - xgA, gf - xgF);
 
               return (
-                <div className="rounded-xl border border-slate-800 bg-slate-950/85 px-3 py-2.5 space-y-2 text-xs">
+                <div className="rounded-xl border border-slate-800 surface-recessed px-3 py-2 space-y-2 text-xs">
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-1.5 text-slate-200 min-w-0">
-                      <span
-                        className={`rounded-md border px-1.5 py-0.5 font-mono type-meta font-bold shrink-0 ${bucketBadgeClass}`}
-                      >
+                      <StatusBadge tone={bucketTone} className="font-mono shrink-0">
                         {formatCompetitionBucketTag(selBucket)}
-                      </span>
+                      </StatusBadge>
                       <span className="font-mono text-slate-400 shrink-0">
                         {formatDisplayDate(selectedMatch.date)}
                       </span>
@@ -881,7 +886,7 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2.5 font-mono tabular-nums type-meta">
+                    <div className="flex flex-wrap items-center gap-3 font-mono tabular-nums type-meta">
                       <span
                         className={
                           selectedMatch.result === 'W'
@@ -900,13 +905,13 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
                         <span className="text-slate-400">{selectedMatch.possession}% poss</span>
                       )}
                     </div>
-                    <span
-                      className={`rounded-md border px-2 py-0.5 type-meta font-semibold ${verdictToneClass(
-                        verdict.tone,
-                      )}`}
+                    <StatusBadge
+                      tone={verdictSemanticTone(verdict.tone)}
+                      size="sm"
+                      className="font-semibold"
                     >
                       {verdict.verdict}
-                    </span>
+                    </StatusBadge>
                   </div>
                 </div>
               );

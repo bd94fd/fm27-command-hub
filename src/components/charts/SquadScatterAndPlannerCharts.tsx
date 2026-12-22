@@ -3,6 +3,7 @@ import { ArrowLeftRight } from 'lucide-react';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
 import { ToggleButton } from '../ToggleButton';
+import { CHART_COLORS } from '../../design/chartTokens';
 import type { SemanticTone } from '../../design/statusTokens';
 import type { PlayerRecord } from '../../types/fm27';
 import { getTabPanelProps } from '../../hooks/useRovingTablist';
@@ -556,8 +557,7 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
           >
             <span
               aria-hidden="true"
-              className="w-2.5 h-2.5 rotate-45 inline-block shrink-0"
-              style={{ backgroundColor: '#a855f7' }}
+              className="w-2.5 h-2.5 rotate-45 inline-block shrink-0 bg-sky-400"
             />
             <span>
               Overlay Shortlist Targets
@@ -643,8 +643,7 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
                         <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                           <span
                             aria-hidden="true"
-                            className="w-2 h-2 rotate-45 inline-block shrink-0"
-                            style={{ backgroundColor: '#a855f7' }}
+                            className="w-2 h-2 rotate-45 inline-block shrink-0 bg-sky-400"
                           />
                           <span className="text-xs font-semibold text-white truncate">
                             {target.name}
@@ -910,9 +909,9 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
                             <circle cx={x} cy={y} r={hitR} fill="transparent" />
                             <polygon
                               points={points}
-                              fill="#a855f7"
+                              fill={CHART_COLORS.sky[400]}
                               fillOpacity={isSel ? 0.98 : 0.9}
-                              stroke={isSel ? '#ffffff' : '#0f172a'}
+                              stroke={isSel ? CHART_COLORS.white : CHART_COLORS.slate[900]}
                               strokeWidth={isSel ? 2 : 1}
                             />
                           </g>
@@ -943,10 +942,7 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
                 </span>
                 {showTargetOverlay && targetsSupportedOnAxes && (
                   <span className="inline-flex items-center gap-1.5 text-sky-200 font-semibold">
-                    <span
-                      className="w-2.5 h-2.5 rotate-45 inline-block"
-                      style={{ backgroundColor: '#a855f7' }}
-                    />
+                    <span className="w-2.5 h-2.5 rotate-45 inline-block bg-sky-400" />
                     Shortlist Target
                   </span>
                 )}
@@ -976,8 +972,7 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
                               <div className="flex flex-wrap items-center gap-1.5">
                                 <span
                                   aria-hidden="true"
-                                  className="w-2.5 h-2.5 rotate-45 inline-block shrink-0"
-                                  style={{ backgroundColor: '#a855f7' }}
+                                  className="w-2.5 h-2.5 rotate-45 inline-block shrink-0 bg-sky-400"
                                 />
                                 <span className="font-semibold text-white truncate">
                                   {target.name}

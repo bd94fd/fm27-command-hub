@@ -9,6 +9,7 @@
 import React, { useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, Sparkles } from 'lucide-react';
 import { SectionHeading } from './ui/SectionHeading';
+import { StatusBadge } from './ui/StatusBadge';
 import {
   buildHeadToHeadAnalystPrompt,
   type HeadToHeadComparisonModel,
@@ -82,11 +83,11 @@ export const HeadToHeadPanel: React.FC<HeadToHeadPanelProps> = ({
       : ({ level: 3, scale: 'card' } as const);
 
   return (
-    <div className="space-y-3.5">
+    <div className="space-y-3">
       {/* Optional 2-Player Snapshot Cards (omitted when parent renders sticky VS header) */}
       {!hideSnapshotCards && (
-        <div className="grid grid-cols-2 gap-2 sm:gap-2.5">
-          <div className="rounded-xl border border-emerald-500/35 bg-slate-950/60 p-2.5 sm:p-3 space-y-1 min-w-0">
+        <div className="grid grid-cols-2 gap-2 sm:gap-3">
+          <div className="rounded-xl border border-emerald-500/35 surface-recessed p-3 space-y-1 min-w-0">
             <div className="text-xs font-bold text-emerald-300 truncate">{model.left.name}</div>
             <div className="type-meta text-slate-300 font-mono leading-snug">
               {model.left.position} · {model.left.age ?? '--'}y · {model.left.starsLabel}
@@ -102,7 +103,7 @@ export const HeadToHeadPanel: React.FC<HeadToHeadPanelProps> = ({
             </div>
           </div>
 
-          <div className="rounded-xl border border-sky-500/35 bg-slate-950/60 p-2.5 sm:p-3 space-y-1 min-w-0">
+          <div className="rounded-xl border border-sky-500/35 surface-recessed p-3 space-y-1 min-w-0">
             <div className="text-xs font-bold text-sky-300 truncate">{model.right.name}</div>
             <div className="type-meta text-slate-300 font-mono leading-snug">
               {model.right.position} · {model.right.age ?? '--'}y · {model.right.starsLabel}
@@ -121,7 +122,7 @@ export const HeadToHeadPanel: React.FC<HeadToHeadPanelProps> = ({
       )}
 
       {/* Scannable Verdict & Compact Edge Chips */}
-      <div className="rounded-xl border border-slate-800 bg-slate-900 p-3.5 space-y-2.5">
+      <div className="rounded-xl border border-slate-800 bg-slate-900 p-3 space-y-3">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 space-y-0.5">
             <SectionHeading {...headingProps} className="text-amber-300">
@@ -134,7 +135,7 @@ export const HeadToHeadPanel: React.FC<HeadToHeadPanelProps> = ({
               type="button"
               onClick={() => setShowEdgeDetails((prev) => !prev)}
               aria-expanded={showEdgeDetails}
-              className="min-h-[44px] desktop-shell:min-h-[36px] shrink-0 inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 type-meta font-semibold text-slate-300 hover:text-white cursor-pointer"
+              className="min-h-[44px] desktop-shell:min-h-[36px] shrink-0 inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-3 type-meta font-semibold text-slate-300 hover:text-white cursor-pointer"
             >
               Why
               {showEdgeDetails ? (
@@ -149,29 +150,27 @@ export const HeadToHeadPanel: React.FC<HeadToHeadPanelProps> = ({
         {edgeChips.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
             {edgeChips.map((chip) => (
-              <span
+              <StatusBadge
                 key={chip.key}
                 title={chip.detail}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 type-meta font-semibold ${
-                  chip.winner === 'left'
-                    ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200'
-                    : chip.winner === 'right'
-                      ? 'border-sky-500/40 bg-sky-500/15 text-sky-200'
-                      : 'border-slate-700 bg-slate-800 text-slate-300'
-                }`}
+                size="sm"
+                tone={
+                  chip.winner === 'left' ? 'positive' : chip.winner === 'right' ? 'info' : 'neutral'
+                }
+                icon={
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      chip.winner === 'left'
+                        ? 'bg-emerald-400'
+                        : chip.winner === 'right'
+                          ? 'bg-sky-400'
+                          : 'bg-slate-400'
+                    }`}
+                  />
+                }
               >
-                <span
-                  aria-hidden="true"
-                  className={`h-1.5 w-1.5 rounded-full shrink-0 ${
-                    chip.winner === 'left'
-                      ? 'bg-emerald-400'
-                      : chip.winner === 'right'
-                        ? 'bg-sky-400'
-                        : 'bg-slate-400'
-                  }`}
-                />
                 {chip.shortLabel}
-              </span>
+              </StatusBadge>
             ))}
           </div>
         )}
@@ -203,11 +202,11 @@ export const HeadToHeadPanel: React.FC<HeadToHeadPanelProps> = ({
       </div>
 
       {/* Role & Profile Bars */}
-      <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 space-y-3">
+      <div className="rounded-xl border border-slate-800 surface-recessed p-3 space-y-3">
         <SectionHeading {...headingProps} className="text-slate-300">
           Visible Role Profile &amp; Contract
         </SectionHeading>
-        <div className="space-y-2.5">
+        <div className="space-y-3">
           {model.profileRows.map((row) => (
             <MetricBarRow key={row.key} row={row} />
           ))}
@@ -215,14 +214,14 @@ export const HeadToHeadPanel: React.FC<HeadToHeadPanelProps> = ({
       </div>
 
       {/* Real Per-90 Output Bars */}
-      <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 space-y-3">
+      <div className="rounded-xl border border-slate-800 surface-recessed p-3 space-y-3">
         <SectionHeading {...headingProps} className="text-slate-300">
           {model.isGoalkeeperMatchup
             ? 'Real Season Goalkeeping Output'
             : 'Real Season Per-90 Output'}
         </SectionHeading>
         {model.outputRows.length > 0 ? (
-          <div className="space-y-2.5">
+          <div className="space-y-3">
             {model.outputRows.map((row) => (
               <MetricBarRow key={row.key} row={row} />
             ))}

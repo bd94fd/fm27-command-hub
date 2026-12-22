@@ -10,6 +10,7 @@
 import React, { useMemo, useState } from 'react';
 import { ChartPointInspector } from './charts/ChartPointInspector';
 import { ResponsiveChartFrame } from './charts/ResponsiveChartFrame';
+import { CHART_COLORS } from '../design/chartTokens';
 import {
   formatOrdinal,
   type SeasonTrajectoryResult,
@@ -23,11 +24,16 @@ export interface LeagueTrajectoryChartProps {
 
 type ChartMode = 'points' | 'position';
 
-const RIVAL_PALETTE = ['#3b82f6', '#94a3b8', '#64748b', '#0ea5e9'] as const;
+const RIVAL_PALETTE = [
+  CHART_COLORS.sky[400],
+  CHART_COLORS.slate[400],
+  CHART_COLORS.slate[500],
+  CHART_COLORS.sky[500],
+] as const;
 
 function getSeriesColor(series: TrajectoryClubSeries, rivalIdx: number): string {
-  if (series.isManagedClub) return '#10b981';
-  if (series.isNextOpponent) return '#f59e0b';
+  if (series.isManagedClub) return CHART_COLORS.emerald[500];
+  if (series.isNextOpponent) return CHART_COLORS.amber[500];
   return RIVAL_PALETTE[rivalIdx % RIVAL_PALETTE.length];
 }
 

@@ -345,7 +345,7 @@ export const PersonalPlaybookManager: React.FC = () => {
         {liveStatusMessageRef.current}
       </div>
       {/* Active Playbook Selector & Actions */}
-      <div className="rounded-xl border border-emerald-500/35 bg-slate-900 p-3.5 space-y-3">
+      <div className="rounded-xl border border-emerald-500/35 bg-slate-900 p-4 space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0 space-y-0.5">
             <div className="inline-flex items-center gap-1.5 type-label font-bold text-emerald-400">
@@ -394,7 +394,7 @@ export const PersonalPlaybookManager: React.FC = () => {
                   className={`min-h-[40px] desktop-shell:min-h-[34px] inline-flex items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition cursor-pointer ${
                     isActive
                       ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
-                      : 'border-slate-700 bg-slate-950/60 text-slate-300 hover:bg-slate-800 hover:text-white'
+                      : 'border-slate-700 surface-recessed text-slate-300 hover:bg-slate-800 hover:text-white'
                   }`}
                 >
                   {isActive && <Check aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />}
@@ -472,7 +472,7 @@ export const PersonalPlaybookManager: React.FC = () => {
                 value={editingDraft.name}
                 onChange={(e) => setEditingDraft({ ...editingDraft, name: e.target.value })}
                 placeholder="e.g. Zelzate Promotion Blueprint"
-                className="w-full min-h-[44px] rounded-lg border border-slate-700 bg-slate-950 px-3 text-base sm:text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="w-full min-h-[44px] rounded-lg border border-slate-700 surface-recessed px-3 text-base sm:text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
             </label>
 
@@ -488,7 +488,7 @@ export const PersonalPlaybookManager: React.FC = () => {
                   })
                 }
                 placeholder="e.g. 4-3-3 DM Wide or 3-4-2-1"
-                className="w-full min-h-[44px] rounded-lg border border-slate-700 bg-slate-950 px-3 text-base sm:text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="w-full min-h-[44px] rounded-lg border border-slate-700 surface-recessed px-3 text-base sm:text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
             </label>
           </div>
@@ -500,7 +500,7 @@ export const PersonalPlaybookManager: React.FC = () => {
               value={editingDraft.playingStyle}
               onChange={(e) => setEditingDraft({ ...editingDraft, playingStyle: e.target.value })}
               placeholder="How do you want your team to build up, press, and defend?"
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-base sm:text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="w-full rounded-lg border border-slate-700 surface-recessed p-3 text-base sm:text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
           </label>
 
@@ -511,7 +511,7 @@ export const PersonalPlaybookManager: React.FC = () => {
               value={editingDraft.clubAims}
               onChange={(e) => setEditingDraft({ ...editingDraft, clubAims: e.target.value })}
               placeholder="e.g. Avoid relegation while cutting wage bill by 15% and developing U21 starters"
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-base sm:text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="w-full rounded-lg border border-slate-700 surface-recessed p-3 text-base sm:text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
           </label>
 
@@ -527,7 +527,7 @@ export const PersonalPlaybookManager: React.FC = () => {
                 })
               }
               placeholder="e.g. Free transfers and U23 loans only; high Work Rate and Determination"
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-base sm:text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="w-full rounded-lg border border-slate-700 surface-recessed p-3 text-base sm:text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
           </label>
 
@@ -538,7 +538,7 @@ export const PersonalPlaybookManager: React.FC = () => {
               value={nonNegotiablesText}
               onChange={(e) => setNonNegotiablesText(e.target.value)}
               placeholder="One key rule per line..."
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-base sm:text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="w-full rounded-lg border border-slate-700 surface-recessed p-3 text-base sm:text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
           </label>
 
@@ -584,7 +584,7 @@ export const PersonalPlaybookManager: React.FC = () => {
 
       {/* Active Playbook Philosophy Summary */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 space-y-1.5">
+        <div className="rounded-xl border border-slate-800 surface-recessed p-3 space-y-1.5">
           <div className="type-label font-bold text-emerald-400">Preferred Shape &amp; Style</div>
           <div className="text-xs font-mono font-bold text-white">
             {activePlaybook.preferredShape}
@@ -594,7 +594,7 @@ export const PersonalPlaybookManager: React.FC = () => {
           </p>
         </div>
 
-        <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 space-y-1.5">
+        <div className="rounded-xl border border-slate-800 surface-recessed p-3 space-y-1.5">
           <div className="type-label font-bold text-sky-400">Club Aims &amp; Recruitment</div>
           <p className="text-xs text-slate-200 leading-relaxed">
             {activePlaybook.clubAims || 'No club aims set yet.'}
@@ -609,7 +609,7 @@ export const PersonalPlaybookManager: React.FC = () => {
 
       {/* Non-Negotiables */}
       {activePlaybook.nonNegotiables.length > 0 && (
-        <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 space-y-2">
+        <div className="rounded-xl border border-slate-800 surface-recessed p-3 space-y-2">
           <div className="type-label font-bold text-amber-300">
             Non-Negotiable Rules Sent to AI Analyst
           </div>
@@ -630,7 +630,7 @@ export const PersonalPlaybookManager: React.FC = () => {
           {activePlaybook.rules.map((rule) => (
             <div
               key={rule.id}
-              className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 space-y-2"
+              className="rounded-xl border border-slate-800 surface-recessed p-3 space-y-2"
             >
               <div className="flex items-center justify-between gap-2 type-meta text-slate-400">
                 <span>{rule.section || 'Playbook Law'}</span>
