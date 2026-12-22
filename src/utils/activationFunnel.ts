@@ -31,6 +31,18 @@ export type ImportEntryPoint =
 
 export type SupportedImportFileKind = 'fm_save' | 'squad_view';
 export type RejectedImportFileKind = 'fmf_archive' | 'backup_json' | 'image' | 'unsupported';
+export type ImportFileKind = SupportedImportFileKind | RejectedImportFileKind;
+
+const SQUAD_VIEW_EXT_RE = /\.(csv|html|htm|rtf|txt)$/;
+
+export function classifyImportFileKind(file: Pick<File, 'name' | 'type'>): ImportFileKind {
+  const lower = file.name.toLowerCase();
+  if (lower.endsWith('.fm')) return 'fm_save';
+  if (lower.endsWith('.json')) return 'backup_json';
+  if (lower.endsWith('.fmf')) return 'fmf_archive';
+  if (SQUAD_VIEW_EXT_RE.test(lower)) return 'squad_view';
+  return file.type.startsWith('image/') ? 'image' : 'unsupported';
+}
 
 export type OnboardingSurface =
   | 'hub_onboarding_card'

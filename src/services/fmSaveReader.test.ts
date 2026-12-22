@@ -20,6 +20,8 @@ import {
   purgeStaleDecoderRuntimeCache,
   WORKER_CACHE_BUSTER,
 } from '../utils/decoderVersion.ts';
+import { HUB_TOKEN_STORAGE_KEY, resetHubAuthPromptStateForTests } from '../utils/hubAuth.ts';
+import { USAGE_PREFERENCE_STORAGE_KEY } from '../utils/usageSignals.ts';
 
 const VALID_FMF_HEADER = new Uint8Array([0x02, 0x01, 0x66, 0x6d, 0x66, 0x2e, 0x08, 0x00]);
 
@@ -556,6 +558,102 @@ test('R228: decodeFmSaveWithServerFirst posts directly to /decode-save/init with
       false,
       `${scenario.name}: must not emit upload progress before init succeeds`,
     );
+  }
+});
+
+test('R712: decodeFmSaveWithServerFirst defaults to hubAuthFetch, sending opt-out and auth headers while omitting session ID on /api/fm27/decode-save', async () => {
+  const prevFetch = globalThis.fetch;
+  const prevStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const prevWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const store = new Map<string, string>();
+  const memoryStorage = {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      store.set(key, String(value));
+    },
+    removeItem: (key: string) => {
+      store.delete(key);
+    },
+    clear: () => {
+      store.clear();
+    },
+  };
+  Reflect.deleteProperty(globalThis, 'window');
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: memoryStorage,
+    configurable: true,
+  });
+
+  const capturedHeaders: Array<{ url: string; headers: Headers }> = [];
+  globalThis.fetch = (async (input: RequestInfo | URL, init: RequestInit = {}) => {
+    capturedHeaders.push({ url: String(input), headers: new Headers(init.headers) });
+    return new Response(JSON.stringify({ error: 'Unavailable' }), { status: 503 });
+  }) as typeof fetch;
+
+  try {
+    // 1. Opted out + stored token -> sends x-fm27-telemetry-opt-out: 1 and x-hub-access-token, omits x-fm27-session-id
+    resetHubAuthPromptStateForTests();
+    store.set(USAGE_PREFERENCE_STORAGE_KEY, 'off');
+    store.set(HUB_TOKEN_STORAGE_KEY, 'secret-hub-token-r712');
+
+    const resOptOut = await decodeFmSaveWithServerFirst(
+      makeValidFmBlob(16),
+      undefined,
+      {
+        fileName: 'optout-save.fm',
+        chunkSizeBytes: 16,
+        pollIntervalMs: 10,
+        retryBaseDelayMs: 10,
+        enableOfflineAutoPause: false,
+      },
+      {
+        browserFallback: async () => makeDecodedPayload('Fallback OptOut'),
+      },
+    );
+    assert.equal(resOptOut.meta.clubName, 'Fallback OptOut');
+    assert.equal(capturedHeaders.length, 1);
+    assert.equal(capturedHeaders[0].url, '/api/fm27/decode-save/init');
+    assert.equal(capturedHeaders[0].headers.get('x-fm27-telemetry-opt-out'), '1');
+    assert.equal(capturedHeaders[0].headers.get('x-hub-access-token'), 'secret-hub-token-r712');
+    assert.equal(capturedHeaders[0].headers.get('x-fm27-session-id'), null);
+
+    // 2. Opted in + stored token -> omits opt-out AND omits x-fm27-session-id (AI routes only), preserves x-hub-access-token
+    resetHubAuthPromptStateForTests();
+    store.set(USAGE_PREFERENCE_STORAGE_KEY, 'on');
+
+    const resOptIn = await decodeFmSaveWithServerFirst(
+      makeValidFmBlob(16),
+      undefined,
+      {
+        fileName: 'optin-save.fm',
+        chunkSizeBytes: 16,
+        pollIntervalMs: 10,
+        retryBaseDelayMs: 10,
+        enableOfflineAutoPause: false,
+      },
+      {
+        browserFallback: async () => makeDecodedPayload('Fallback OptIn'),
+      },
+    );
+    assert.equal(resOptIn.meta.clubName, 'Fallback OptIn');
+    assert.equal(capturedHeaders.length, 2);
+    assert.equal(capturedHeaders[1].url, '/api/fm27/decode-save/init');
+    assert.equal(capturedHeaders[1].headers.get('x-fm27-telemetry-opt-out'), null);
+    assert.equal(capturedHeaders[1].headers.get('x-hub-access-token'), 'secret-hub-token-r712');
+    assert.equal(capturedHeaders[1].headers.get('x-fm27-session-id'), null);
+  } finally {
+    globalThis.fetch = prevFetch;
+    if (prevStorage) {
+      Object.defineProperty(globalThis, 'localStorage', prevStorage);
+    } else {
+      Reflect.deleteProperty(globalThis, 'localStorage');
+    }
+    if (prevWindow) {
+      Object.defineProperty(globalThis, 'window', prevWindow);
+    } else {
+      Reflect.deleteProperty(globalThis, 'window');
+    }
+    resetHubAuthPromptStateForTests();
   }
 });
 
