@@ -18,26 +18,50 @@ export type { SaveLibraryRuntimeDeps } from './saveLibraryRuntime';
 
 const loadSaveLibraryRuntime = () => import('./saveLibraryRuntime');
 
+const PLACEHOLDER_SAVE_DATES = new Set(['', '--', '—', 'unknown', 'unknown date', 'n/a']);
+
+function isPlaceholderSaveDate(normalizedDate: string): boolean {
+  return PLACEHOLDER_SAVE_DATES.has(normalizedDate);
+}
+
 export function matchActiveSaveLibraryKey(
   entries: readonly SaveLibraryEntry[],
   activeSaveKey: string | null,
   clubName: string,
   saveDate: string,
 ): string | null {
-  if (activeSaveKey && entries.some((entry) => entry.cacheKey === activeSaveKey)) {
-    return activeSaveKey;
-  }
   const normalizedClub = clubName.trim().toLowerCase();
   const normalizedDate = saveDate.trim().toLowerCase();
   if (!normalizedClub || normalizedClub === 'fm27 command hub') return null;
+
+  if (activeSaveKey) {
+    const activeEntry = entries.find((entry) => entry.cacheKey === activeSaveKey);
+    if (activeEntry) {
+      const entryClub = activeEntry.clubName.trim().toLowerCase();
+      const entryDate = activeEntry.inGameDate.trim().toLowerCase();
+      const datesCompatible =
+        isPlaceholderSaveDate(normalizedDate) ||
+        isPlaceholderSaveDate(entryDate) ||
+        entryDate === normalizedDate;
+      if (entryClub === normalizedClub && datesCompatible) {
+        return activeEntry.cacheKey;
+      }
+    }
+  }
+
   const exactMatch = entries.find(
     (entry) =>
       entry.clubName.trim().toLowerCase() === normalizedClub &&
-      normalizedDate.length > 0 &&
+      !isPlaceholderSaveDate(normalizedDate) &&
       entry.inGameDate.trim().toLowerCase() === normalizedDate,
   );
   if (exactMatch) return exactMatch.cacheKey;
-  const clubMatch = entries.find((entry) => entry.clubName.trim().toLowerCase() === normalizedClub);
+  const clubMatch = entries.find(
+    (entry) =>
+      entry.clubName.trim().toLowerCase() === normalizedClub &&
+      (isPlaceholderSaveDate(normalizedDate) ||
+        isPlaceholderSaveDate(entry.inGameDate.trim().toLowerCase())),
+  );
   return clubMatch ? clubMatch.cacheKey : null;
 }
 
@@ -60,6 +84,7 @@ export interface UseSaveLibraryOptions {
   fileInputRef?: RefObject<HTMLInputElement | null>;
   activeKey?: string | null;
   setActiveKey?: (key: string | null) => void;
+  getImportEpoch?: () => number;
   showGlobalToast: (msg: string, tone?: FeedbackTone) => void;
   loadDeps?: () => Promise<SaveLibraryRuntimeDeps>;
 }
@@ -82,6 +107,7 @@ export function useSaveLibrary(options: UseSaveLibraryOptions) {
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [uncontrolledActiveKey, setUncontrolledActiveKey] = useState<string | null>(null);
   const hasLoadedRef = useRef(false);
+  const actionSeqRef = useRef(0);
   const activeKey = controlledActiveKey !== undefined ? controlledActiveKey : uncontrolledActiveKey;
   const setActiveKey = controlledSetActiveKey ?? setUncontrolledActiveKey;
 
@@ -125,7 +151,9 @@ export function useSaveLibrary(options: UseSaveLibraryOptions) {
   }, [refreshLibrary]);
 
   const clearEntries = useCallback(() => {
+    actionSeqRef.current += 1;
     hasLoadedRef.current = false;
+    setBusyKey(null);
     setEntries([]);
   }, []);
 
@@ -144,17 +172,30 @@ export function useSaveLibrary(options: UseSaveLibraryOptions) {
   const openEntry = useCallback(
     async (entry: SaveLibraryEntry) => {
       if (optsRef.current.isDemoMode) return;
+      const seq = (actionSeqRef.current += 1);
+      const expectedImportEpoch = optsRef.current.getImportEpoch?.();
+      const isSeqStale = () => actionSeqRef.current !== seq;
+      const isPreApplyStale = () =>
+        isSeqStale() ||
+        (expectedImportEpoch !== undefined &&
+          optsRef.current.getImportEpoch?.() !== expectedImportEpoch);
       setBusyKey(entry.cacheKey);
       try {
         const runtime = await loadSaveLibraryRuntime();
+        if (isPreApplyStale()) return;
         await runtime.openSaveLibraryEntryRuntime({
           ...optsRef.current,
           entry,
           loadDeps: resolveDeps,
           refreshLibrary,
+          expectedImportEpoch,
+          isStale: isPreApplyStale,
+          isPostApplyStale: isSeqStale,
         });
       } finally {
-        setBusyKey(null);
+        if (actionSeqRef.current === seq) {
+          setBusyKey(null);
+        }
       }
     },
     [refreshLibrary, resolveDeps],
@@ -163,23 +204,38 @@ export function useSaveLibrary(options: UseSaveLibraryOptions) {
   const deleteEntry = useCallback(
     async (entry: SaveLibraryEntry) => {
       if (optsRef.current.isDemoMode) return;
+      const seq = (actionSeqRef.current += 1);
+      const expectedImportEpoch = optsRef.current.getImportEpoch?.();
+      const isSeqStale = () => actionSeqRef.current !== seq;
+      const isPreApplyStale = () =>
+        isSeqStale() ||
+        (expectedImportEpoch !== undefined &&
+          optsRef.current.getImportEpoch?.() !== expectedImportEpoch);
       setBusyKey(entry.cacheKey);
       try {
         const runtime = await loadSaveLibraryRuntime();
+        if (isPreApplyStale()) return;
         await runtime.deleteSaveLibraryEntryRuntime({
           ...optsRef.current,
           entry,
-          wasActive: effectiveActiveKey === entry.cacheKey || activeKey === entry.cacheKey,
+          wasActive: effectiveActiveKey === entry.cacheKey,
           loadDeps: resolveDeps,
           setEntries,
           setActiveKey,
+          expectedImportEpoch,
+          isStale: isPreApplyStale,
+          isPostApplyStale: isSeqStale,
         });
-        hasLoadedRef.current = true;
+        if (!isSeqStale()) {
+          hasLoadedRef.current = true;
+        }
       } finally {
-        setBusyKey(null);
+        if (actionSeqRef.current === seq) {
+          setBusyKey(null);
+        }
       }
     },
-    [activeKey, effectiveActiveKey, resolveDeps, setActiveKey],
+    [effectiveActiveKey, resolveDeps, setActiveKey],
   );
 
   const importNewSave = useCallback(() => {

@@ -892,45 +892,50 @@ export function CommandHubApp({
     });
   }, [clearDemoModeWorkspace, clearStatusBanners, persistence, showGlobalToast]);
 
-  const { applyDecodedSave, rollbackInterimSave, confirmPartialRecovery, resetImportBaseline } =
-    useFmSaveImport({
-      players,
-      staff,
-      matches,
-      saveDate,
-      nextFixture,
-      leagueStandingSub,
-      wageSpend,
-      balance,
-      hydratedFmSave,
-      isDemoMode,
-      onExitDemoForRealImport: handleExitDemoForRealImport,
-      onResetTransientState: resetTransientWorkspaceState,
-      setPlayers,
-      setStaff,
-      setMatches,
-      setSaveDate,
-      setNextFixture,
-      setLeagueStandingSub,
-      setWageSpend,
-      setBalance,
-      setHydratedFmSave,
-      setSnapshotResetNonce,
-      setLatestJourneyReport,
-      setHasUnreadJourneyDiff,
-      onOpenJourneyDiff: handleOpenJourneyDiffFromToast,
-      setBackgroundSyncStatus,
-      onRecoveryPreviewChange: setRecoveryPreview,
-      showGlobalToast,
-      pauseAutosave: persistence.pauseAutosave,
-      resumeAutosave: persistence.resumeAutosave,
-      cancelPendingRestore: persistence.cancelPendingRestore,
-      onActiveSaveLibraryKeyChange: (nextKey) => {
-        setActiveSaveLibraryKey(nextKey);
-        if (nextKey) saveLibraryControlsRef.current?.refreshIfLoaded();
-      },
-      journeyPromiseRef,
-    });
+  const {
+    applyDecodedSave,
+    rollbackInterimSave,
+    confirmPartialRecovery,
+    resetImportBaseline,
+    getImportEpoch,
+  } = useFmSaveImport({
+    players,
+    staff,
+    matches,
+    saveDate,
+    nextFixture,
+    leagueStandingSub,
+    wageSpend,
+    balance,
+    hydratedFmSave,
+    isDemoMode,
+    onExitDemoForRealImport: handleExitDemoForRealImport,
+    onResetTransientState: resetTransientWorkspaceState,
+    setPlayers,
+    setStaff,
+    setMatches,
+    setSaveDate,
+    setNextFixture,
+    setLeagueStandingSub,
+    setWageSpend,
+    setBalance,
+    setHydratedFmSave,
+    setSnapshotResetNonce,
+    setLatestJourneyReport,
+    setHasUnreadJourneyDiff,
+    onOpenJourneyDiff: handleOpenJourneyDiffFromToast,
+    setBackgroundSyncStatus,
+    onRecoveryPreviewChange: setRecoveryPreview,
+    showGlobalToast,
+    pauseAutosave: persistence.pauseAutosave,
+    resumeAutosave: persistence.resumeAutosave,
+    cancelPendingRestore: persistence.cancelPendingRestore,
+    onActiveSaveLibraryKeyChange: (nextKey) => {
+      setActiveSaveLibraryKey(nextKey);
+      if (nextKey) saveLibraryControlsRef.current?.refreshIfLoaded();
+    },
+    journeyPromiseRef,
+  });
   resetImportBaselineRef.current = resetImportBaseline;
 
   const handleLoadLatestTabState = useCallback(() => {
@@ -1501,6 +1506,7 @@ export function CommandHubApp({
     onImportNewSaveRequested: handleSaveLibraryImportNewSave,
     activeKey: activeSaveLibraryKey,
     setActiveKey: setActiveSaveLibraryKey,
+    getImportEpoch,
     showGlobalToast,
   });
   saveLibraryControlsRef.current = {

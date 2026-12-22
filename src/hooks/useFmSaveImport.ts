@@ -118,11 +118,14 @@ export function useFmSaveImport(
     depsRef.current.onRecoveryPreviewChange?.(null);
   }, []);
 
+  const getImportEpoch = useCallback(() => importEpochRef.current, []);
+
   return {
     applyDecodedSave,
     rollbackInterimSave,
     confirmPartialRecovery,
     resetImportBaseline,
+    getImportEpoch,
     preSyncBaselineRef,
     latestJourneyPromiseRef,
   };

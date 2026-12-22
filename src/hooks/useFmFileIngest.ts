@@ -38,7 +38,7 @@ import {
 import type { DecodeTarget } from '../utils/decodeTarget';
 import { resolveSaveImportErrorCopy, type FmSaveErrorCode } from '../utils/playerCopyCatalog';
 import { emitFeedback, feedback } from '../utils/feedbackBus';
-import type { StorageWriteResult } from '../utils/browserStorage';
+import { resolvePersistentBrowserStorage, type StorageWriteResult } from '../utils/browserStorage';
 import type {
   FmImportScope,
   FmSaveProgressStage,
@@ -737,7 +737,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
               import('../utils/returnSignals'),
             ]);
             if (isSuperseded()) return;
-            recordFm27BuildRun(decoded);
+            recordFm27BuildRun(decoded, fromDemo ? resolvePersistentBrowserStorage() : undefined);
             trackFeatureOpen('save_import', {
               transport: effectiveTransport,
             });
