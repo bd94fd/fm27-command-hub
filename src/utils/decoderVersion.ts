@@ -9,7 +9,7 @@
  * fingerprint decode cache without pulling `fmSaveHydrator.ts` into the
  * initial app bundle.
  */
-export const WORKER_CACHE_BUSTER = '?v=94';
+export const WORKER_CACHE_BUSTER = '?v=95';
 
 /**
  * Normalises `WORKER_CACHE_BUSTER` (e.g. `'?v=71'`) into a compact cache key
@@ -34,7 +34,7 @@ export const FM_RUNTIME_ASSETS_CACHE_NAME = 'fm-runtime-assets';
 export const FM_PYODIDE_CACHE_NAME = 'fm-pyodide';
 export const FM_PYTHON_WHEELS_CACHE_NAME = 'fm-python-wheels';
 export const PINNED_PYODIDE_VERSION = '314.0.8';
-export const PINNED_FMSAVE_VERSION = '0.21.0';
+export const PINNED_FMSAVE_VERSION = '0.22.0';
 
 const DECODER_RUNTIME_SCRIPT_RE =
   /\/(fm-save-worker\.js|fm-save-mapper\.py|fm_fmsave_adapter\.py|fm_layout_patcher\.py)$/i;

@@ -5,7 +5,7 @@
  *
  * Unified upstream check for FM27 Command Hub (R69 / R227 / R282 / R395).
  * Checks:
- *  1. Pinned fmsave decoder version across all 6 pin sites vs PyPI
+ *  1. Pinned fmsave decoder version across all 7 pin sites vs PyPI
  *  2. All watched FM27 ecosystem & tooling GitHub repos parsed from TOOLING-WATCHLIST.md
  *  3. npm outdated summary (read-only report)
  *  4. Official FM27 Steam News patch announcements (appid 4530370) vs config/fmsave-release.json

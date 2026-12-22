@@ -22,7 +22,7 @@ export interface SaveCompatibilityMatrixRow {
 
 /**
  * Known FM27 patches and the save-format fields they changed. 27.2.1 is the latest
- * verified baseline (fmsave 0.21.0), with 27.2.0 and 27.2.1 verified on the native
+ * verified baseline (fmsave 0.22.0), with 27.2.0 and 27.2.1 verified on the native
  * 27.2 layout; 27.1.1 and 27.1.0 remain verified on the 27.1 layout; 27.0 is accepted
  * on its own layout; later 27.2.2+ and unseen 27.x builds inherit the closest layout
  * and must be treated as untested until their sections decode cleanly.
@@ -35,14 +35,14 @@ export const FM27_SAVE_COMPATIBILITY_MATRIX: SaveCompatibilityMatrixRow[] = [
     layoutBase: '27.1',
     level: 'verified',
     fieldsChanged: [
-      'Player individualTrainingIntensity (verified 27.1.1 and 27.2.0 builds only; disabled on 27.2.1 in fmsave 0.21.0)',
+      'Player individualTrainingIntensity (verified 27.1.1 and 27.2.0 builds only; disabled on 27.2.1 in fmsave 0.22.0)',
       'Player weakerFootTraining (fmsave 0.18.0+)',
       'Staff scoutingKnowledge (fmsave 0.18.0+)',
       'Club captaincy (captain / vice-captain)',
       'Club boardObjectives (competition_objectives)',
-      'Plain-integer 1..20 facility grades (verified 27.1.1 and 27.2.0 builds only; disabled on 27.2.1 in fmsave 0.21.0)',
+      'Plain-integer 1..20 facility grades (verified 27.1.1 and 27.2.0 builds only; disabled on 27.2.1 in fmsave 0.22.0)',
     ],
-    note: 'Verified on fmsave 0.21.0. Individual training intensity and plain-integer 1..20 facility grades decode on verified 27.1.1 and 27.2.0 builds only (disabled on 27.2.1).',
+    note: 'Verified on fmsave 0.22.0. Individual training intensity and plain-integer 1..20 facility grades decode on verified 27.1.1 and 27.2.0 builds only (disabled on 27.2.1).',
   },
   {
     id: '27.1',
@@ -87,7 +87,7 @@ export const FM27_SAVE_COMPATIBILITY_MATRIX: SaveCompatibilityMatrixRow[] = [
       'Governance build-gate unlocks (27.2)',
       'Counted contract terms for agent_contract_discussions and pending_contract_renewals (27.2)',
     ],
-    note: 'Verified on fmsave 0.21.0 using the native 27.2 layout. Individual training intensity and plain-integer 1..20 facility grades decode on 27.2.0 but are disabled on 27.2.1. Later 27.2.2+ builds inherit 27.2 and are treated as untested.',
+    note: 'Verified on fmsave 0.22.0 using the native 27.2 layout. Individual training intensity and plain-integer 1..20 facility grades decode on 27.2.0 but are disabled on 27.2.1. Later 27.2.2+ builds inherit 27.2 and are treated as untested.',
   },
 ];
 
@@ -166,7 +166,7 @@ export function deriveVerifiedBaselinesFromMatrix(
   const winningNoteFmsave = latestPatchNote?.match(FMSAVE_NOTE_VERSION_RE)?.[1] ?? null;
   return {
     patch: latestPatch ?? '27.2.1',
-    fmsaveVersion: winningNoteFmsave ?? fallbackFmsave ?? '0.21.0',
+    fmsaveVersion: winningNoteFmsave ?? fallbackFmsave ?? '0.22.0',
   };
 }
 
