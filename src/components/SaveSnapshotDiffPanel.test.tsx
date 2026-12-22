@@ -36,6 +36,7 @@ function installInMemoryIndexedDb(
     failPut?: () => boolean;
     failDelete?: () => boolean;
     failClear?: () => boolean;
+    onSnapshotStoreReady?: (snapshotStore: Map<string, unknown>) => void;
   } = {},
 ): () => void {
   const stores = new Map<string, Map<string, unknown>>([
@@ -46,6 +47,7 @@ function installInMemoryIndexedDb(
   for (const snap of initialSnapshots) {
     snapshotStore.set(snap.cacheKey, structuredClone(snap));
   }
+  options.onSnapshotStoreReady?.(snapshotStore);
 
   function makeRequest<T>(executor: () => T): IDBRequest<T> {
     const req = {
@@ -485,12 +487,16 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
   test('R487: SaveSnapshotDiffPanel reloads on external snapshotHistory invalidation and stays isolated in Demo Mode', async () => {
     const { CROSS_TAB_IDB_BEACON_KEYS, resetCrossTabSyncForTests } =
       await import('../services/crossTabSync');
-    const { deleteSaveHistoryPoint } = await import('../services/saveCache');
     const { WorkspaceSessionProvider } = await import('../context/WorkspaceSessionContext');
     resetCrossTabSyncForTests('tab-diff-panel-b');
 
     const [older, newer] = makeComponentSaveHistoryPoints();
-    restoreIdb = installInMemoryIndexedDb([newer, older]);
+    let backingSnapshotStore: Map<string, unknown> | null = null;
+    restoreIdb = installInMemoryIndexedDb([newer, older], {
+      onSnapshotStoreReady: (store) => {
+        backingSnapshotStore = store;
+      },
+    });
 
     const emitExternalSnapshotUpdate = (revision: number) => {
       const StorageEventCtor = harness.window.StorageEvent;
@@ -516,8 +522,10 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
 
       await screen.findByLabelText('Baseline snapshot');
 
-      // Sibling tab deletes the older snapshot and emits snapshotHistory invalidation
-      await deleteSaveHistoryPoint(older.cacheKey);
+      // Sibling tab mutates backing IndexedDB directly (without in-process deleteSaveHistoryPoint)
+      // and emits snapshotHistory invalidation so pre-dispatch cache invalidation is exercised.
+      assert.ok(backingSnapshotStore, 'expected backing snapshot store reference');
+      (backingSnapshotStore as Map<string, unknown>).delete(older.cacheKey);
       await act(async () => {
         emitExternalSnapshotUpdate(1);
         await harness.flushMicrotasks(8);

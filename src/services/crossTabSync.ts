@@ -80,6 +80,8 @@ function isIndexedDbStoreId(storeId: CrossTabStoreId): storeId is IndexedDbCross
 
 export type CrossTabSyncListener = (message: CrossTabSyncMessage) => void;
 
+export type CrossTabSyncPhase = 'pre-dispatch' | 'default';
+
 interface BroadcastChannelLike {
   postMessage(message: unknown): void;
   close(): void;
@@ -97,6 +99,7 @@ let activeChannelCtor: BroadcastChannelCtor | null = null;
 let attachedStorageWindow: Window | null = null;
 let rollbackBeaconSeq = 0;
 
+const preDispatchListeners = new Map<CrossTabStoreId, Set<CrossTabSyncListener>>();
 const storeListeners = new Map<CrossTabStoreId, Set<CrossTabSyncListener>>();
 const localRevisionByStore = new Map<CrossTabStoreId, number>();
 const lastDeliveredKeyByStore = new Map<CrossTabStoreId, string>();
@@ -171,6 +174,9 @@ function parseSyncMessage(raw: unknown): CrossTabSyncMessage | null {
 }
 
 function hasAnyListeners(): boolean {
+  for (const set of preDispatchListeners.values()) {
+    if (set.size > 0) return true;
+  }
   for (const set of storeListeners.values()) {
     if (set.size > 0) return true;
   }
@@ -198,8 +204,25 @@ function dispatchExternalMessage(message: CrossTabSyncMessage): void {
         ? `${message.revision}:${message.syncedAt}`
         : null;
   if (dedupeKey) {
-    if (lastDeliveredKeyByStore.get(message.storeId) === dedupeKey) return;
+    const lastDeliveredKey = lastDeliveredKeyByStore.get(message.storeId);
+    if (
+      lastDeliveredKey === dedupeKey ||
+      (message.action !== 'rollback' && lastDeliveredKey === `rollback:${dedupeKey}`)
+    ) {
+      return;
+    }
     lastDeliveredKeyByStore.set(message.storeId, dedupeKey);
+  }
+
+  const preListeners = preDispatchListeners.get(message.storeId);
+  if (preListeners) {
+    for (const listener of [...preListeners]) {
+      try {
+        listener(message);
+      } catch (err) {
+        console.warn(`Cross-tab pre-dispatch listener failed for "${message.storeId}":`, err);
+      }
+    }
   }
 
   const listeners = storeListeners.get(message.storeId);
@@ -295,7 +318,11 @@ function handleWindowStorageEvent(event: StorageEvent): void {
     });
 
   if (event.key === null) {
-    for (const storeId of [...storeListeners.keys()]) {
+    const activeStoreIds = new Set<CrossTabStoreId>([
+      ...preDispatchListeners.keys(),
+      ...storeListeners.keys(),
+    ]);
+    for (const storeId of activeStoreIds) {
       if (LOCAL_STORAGE_STORE_IDS.has(storeId) && !wasRecent(lastChannelClearAtByStore, storeId)) {
         dispatchClear(storeId);
       }
@@ -338,6 +365,7 @@ function handleWindowStorageEvent(event: StorageEvent): void {
       if (!wasRecent(lastChannelClearAtByStore, storeId)) dispatchClear(storeId);
       return;
     }
+    if (wasRecent(lastChannelDeliveryAtByStore, storeId)) return;
     const meta = parseCampaignMetadataFromStorageValue(event.newValue);
     const prevRev = localRevisionByStore.get('campaign') ?? 0;
     const isDownwardRollback = meta.revision > 0 && prevRev > 0 && meta.revision < prevRev;
@@ -470,8 +498,11 @@ export function publishCrossTabUpdate(
       channel.postMessage(message);
       postedViaChannel = true;
     } catch {
-      // Evict dead/closed channel so the next publish reopens a fresh BroadcastChannel.
+      // Evict dead/closed channel and immediately reopen for active subscribers.
       closeActiveChannel();
+      if (hasAnyListeners()) {
+        ensureChannel();
+      }
       // Native `storage` event or beacon notifies other tabs.
     } finally {
       if (!hadListeners) {
@@ -516,11 +547,13 @@ export function publishCrossTabUpdate(
 export function subscribeCrossTabStore(
   storeId: CrossTabStoreId,
   listener: CrossTabSyncListener,
+  options?: { phase?: CrossTabSyncPhase },
 ): () => void {
-  let set = storeListeners.get(storeId);
+  const registry = options?.phase === 'pre-dispatch' ? preDispatchListeners : storeListeners;
+  let set = registry.get(storeId);
   if (!set) {
     set = new Set<CrossTabSyncListener>();
-    storeListeners.set(storeId, set);
+    registry.set(storeId, set);
   }
   set.add(listener);
   ensureTransportAttached();
@@ -528,7 +561,7 @@ export function subscribeCrossTabStore(
   return () => {
     set?.delete(listener);
     if (set && set.size === 0) {
-      storeListeners.delete(storeId);
+      registry.delete(storeId);
     }
     maybeTeardownTransport();
   };
@@ -537,6 +570,7 @@ export function subscribeCrossTabStore(
 /** Resets coordinator state and detaches listeners/channels for deterministic unit tests. */
 export function resetCrossTabSyncForTests(nextTabId?: string): void {
   for (const collection of [
+    preDispatchListeners,
     storeListeners,
     localRevisionByStore,
     lastDeliveredKeyByStore,
