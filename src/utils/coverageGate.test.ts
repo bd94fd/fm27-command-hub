@@ -9,9 +9,11 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
+  applyPerFileBaselineRatchet,
   classifyCoverageTier,
   COVERAGE_TIERS,
   DEFAULT_BASELINE_MANIFEST_PATH,
+  DEFAULT_PER_FILE_DRIFT_MARGIN,
   DEFAULT_PER_FILE_MANIFEST_PATH,
   discoverRuntimeSourceFiles,
   discoverTestFiles,
@@ -140,9 +142,9 @@ test('isTypeOnlySourceFile and discoverRuntimeSourceFiles exclude type-only file
 
 test('evaluateTieredCoverage enforces each tier independently and fails if any single tier drops below floor', () => {
   const baseFiles = [
-    makeFile('src/utils/a.ts', 98, 86, 96),
+    makeFile('src/utils/a.ts', 98, 89, 97),
     makeFile('server.ts', 98, 93, 95),
-    makeFile('src/components/Card.tsx', 93, 80, 80),
+    makeFile('src/components/Card.tsx', 95, 83, 83),
     makeFile('public/fm-save-worker.js', 99, 92, 99),
   ];
   const runtimeFiles = [
@@ -162,13 +164,13 @@ test('evaluateTieredCoverage enforces each tier independently and fails if any s
   assert.equal(passing.passed, true);
   assert.equal(passing.failures.length, 0);
 
-  // Drop Core TS lines below 97% while Server, React, and Worker pass
+  // Drop Core TS lines below 98% while Server, React, and Worker pass
   const coreFail = evaluateTieredCoverage({
     mergedSummary: {
       files: [
-        makeFile('src/utils/a.ts', 96, 86, 96),
+        makeFile('src/utils/a.ts', 97, 89, 97),
         makeFile('server.ts', 98, 93, 95),
-        makeFile('src/components/Card.tsx', 93, 80, 80),
+        makeFile('src/components/Card.tsx', 95, 83, 83),
         makeFile('public/fm-save-worker.js', 99, 92, 99),
       ],
     },
@@ -178,15 +180,15 @@ test('evaluateTieredCoverage enforces each tier independently and fails if any s
     runtimeFiles,
   });
   assert.equal(coreFail.passed, false);
-  assert.match(coreFail.failures[0], /\[Core TS\] Line coverage 96\.00% is below threshold 97%/);
+  assert.match(coreFail.failures[0], /\[Core TS\] Line coverage 97\.00% is below threshold 98%/);
 
   // Drop Server branches below 91% while others pass
   const serverFail = evaluateTieredCoverage({
     mergedSummary: {
       files: [
-        makeFile('src/utils/a.ts', 98, 86, 96),
+        makeFile('src/utils/a.ts', 98, 89, 97),
         makeFile('server.ts', 98, 90, 95),
-        makeFile('src/components/Card.tsx', 93, 80, 80),
+        makeFile('src/components/Card.tsx', 95, 83, 83),
         makeFile('public/fm-save-worker.js', 99, 92, 99),
       ],
     },
@@ -198,13 +200,13 @@ test('evaluateTieredCoverage enforces each tier independently and fails if any s
   assert.equal(serverFail.passed, false);
   assert.match(serverFail.failures[0], /\[Server\] Branch coverage 90\.00% is below threshold 91%/);
 
-  // Drop React UI functions below 78% while others pass
+  // Drop React UI functions below 82% while others pass
   const reactFail = evaluateTieredCoverage({
     mergedSummary: {
       files: [
-        makeFile('src/utils/a.ts', 98, 86, 96),
+        makeFile('src/utils/a.ts', 98, 89, 97),
         makeFile('server.ts', 98, 93, 95),
-        makeFile('src/components/Card.tsx', 93, 80, 77),
+        makeFile('src/components/Card.tsx', 95, 83, 81),
         makeFile('public/fm-save-worker.js', 99, 92, 99),
       ],
     },
@@ -216,16 +218,16 @@ test('evaluateTieredCoverage enforces each tier independently and fails if any s
   assert.equal(reactFail.passed, false);
   assert.match(
     reactFail.failures[0],
-    /\[React UI\] Function coverage 77\.00% is below threshold 78%/,
+    /\[React UI\] Function coverage 81\.00% is below threshold 82%/,
   );
 
   // Drop Worker branches below 91% while others pass
   const workerFail = evaluateTieredCoverage({
     mergedSummary: {
       files: [
-        makeFile('src/utils/a.ts', 98, 86, 96),
+        makeFile('src/utils/a.ts', 98, 89, 97),
         makeFile('server.ts', 98, 93, 95),
-        makeFile('src/components/Card.tsx', 93, 80, 80),
+        makeFile('src/components/Card.tsx', 95, 83, 83),
         makeFile('public/fm-save-worker.js', 99, 90, 99),
       ],
     },
@@ -242,10 +244,10 @@ test('evaluateTieredCoverage fails on unlisted unloaded/0%-coverage files and fa
   const evaluation = evaluateTieredCoverage({
     mergedSummary: {
       files: [
-        makeFile('src/utils/covered.ts', 98, 86, 96),
+        makeFile('src/utils/covered.ts', 98, 89, 97),
         makeFile('src/utils/zeroLoaded.ts', 0, 0, 0),
         makeFile('server.ts', 98, 93, 95),
-        makeFile('src/components/NewlyCovered.tsx', 93, 80, 80),
+        makeFile('src/components/NewlyCovered.tsx', 95, 83, 83),
         makeFile('public/fm-save-worker.js', 99, 92, 99),
       ],
     },
@@ -316,7 +318,7 @@ test('evaluateTieredCoverage fails when only staleBaseline entries are present e
       files: [
         makeFile('src/utils/covered.ts', 98, 90, 96),
         makeFile('server.ts', 98, 93, 95),
-        makeFile('src/components/Covered.tsx', 93, 80, 80),
+        makeFile('src/components/Covered.tsx', 95, 83, 83),
         makeFile('public/fm-save-worker.js', 99, 94, 100),
       ],
     },
@@ -349,7 +351,7 @@ test('R513: evaluateTieredCoverage enforces per-file line floors, detects ratche
         makeFile('src/utils/strong.ts', 99, 95, 99),
         makeFile('src/utils/unlistedLow.ts', 55, 85, 95),
         makeFile('server.ts', 98, 93, 95),
-        makeFile('src/components/LegacyOk.tsx', 58, 75, 75),
+        makeFile('src/components/LegacyOk.tsx', 56, 75, 75),
         makeFile('src/components/LegacyRegressed.tsx', 48, 75, 75),
         makeFile('src/components/Improved.tsx', 82, 80, 80),
         makeFile('src/components/StrongA.tsx', 99, 95, 95),
@@ -462,8 +464,8 @@ test('R592: loadPerFileBaseline supports per-metric objects alongside legacy num
         makeFile('src/utils/lowBranch.ts', 98, 60, 95),
         // Baselined Core TS function regression (< baseline 74%)
         makeFile('src/utils/regressedFn.ts', 98, 90, 70),
-        // Baselined Server branch tracked ok (>= baseline 80%, < floor 85%)
-        makeFile('server/tracked.ts', 98, 82, 95),
+        // Baselined Server branch tracked ok (>= baseline 80%, < floor 85%, within 2-point drift margin)
+        makeFile('server/tracked.ts', 98, 81, 95),
         makeFile('server.ts', 99, 98, 98),
         // Baselined React UI branch now stale (>= floor 65%)
         makeFile('src/components/ImprovedBranch.tsx', 95, 70, 85),
@@ -628,11 +630,11 @@ test('R316/R415/R513/R592 unloaded and per-file ratchet manifests are valid, sor
     }
   }
 
-  // Verify default aggregate and per-file tier thresholds meet R592 floors
+  // Verify default aggregate and per-file tier thresholds meet R724 floors
   const byId = new Map(COVERAGE_TIERS.map((t) => [t.id, t.thresholds]));
-  assert.deepEqual(byId.get('core'), { lines: 97, branches: 85, functions: 95 });
-  assert.deepEqual(byId.get('server'), { lines: 97, branches: 91, functions: 93 });
-  assert.deepEqual(byId.get('react'), { lines: 92, branches: 78, functions: 78 });
+  assert.deepEqual(byId.get('core'), { lines: 98, branches: 88, functions: 96 });
+  assert.deepEqual(byId.get('server'), { lines: 98, branches: 91, functions: 94 });
+  assert.deepEqual(byId.get('react'), { lines: 94, branches: 82, functions: 82 });
   assert.deepEqual(byId.get('worker'), { lines: 98, branches: 91, functions: 98 });
 
   const perFileById = new Map(
@@ -649,4 +651,249 @@ test('R316/R415/R513/R592 unloaded and per-file ratchet manifests are valid, sor
   assert.deepEqual(perFileById.get('server'), { lines: 85, branches: 85, functions: 80 });
   assert.deepEqual(perFileById.get('react'), { lines: 70, branches: 65, functions: 70 });
   assert.deepEqual(perFileById.get('worker'), { lines: 95, branches: 90, functions: 95 });
+});
+
+test('R724: evaluateTieredCoverage flags drifted per-file baselines at >= 2 integer points, passes below margin, and formats actionable output', () => {
+  assert.equal(DEFAULT_PER_FILE_DRIFT_MARGIN, 2);
+
+  const makeStrongReact = (path: string): MockFileCoverage => ({
+    path,
+    totalLineCount: 10000,
+    coveredLineCount: 9900,
+    totalBranchCount: 10000,
+    coveredBranchCount: 9500,
+    totalFunctionCount: 1000,
+    coveredFunctionCount: 950,
+  });
+
+  // Boundary check: 0-point (60.9% vs 60) and 1-point (61.9% vs 60) integer deltas pass cleanly
+  const withinMargin = evaluateTieredCoverage({
+    mergedSummary: {
+      files: [
+        makeFile('src/utils/strong.ts', 99, 95, 99),
+        makeFile('server.ts', 99, 95, 97),
+        {
+          path: 'src/components/ZeroDelta.tsx',
+          totalLineCount: 1000,
+          coveredLineCount: 950,
+          totalBranchCount: 1000,
+          coveredBranchCount: 609, // 60.90% -> floor 60, delta 0
+          totalFunctionCount: 100,
+          coveredFunctionCount: 90,
+        },
+        {
+          path: 'src/components/OneDelta.tsx',
+          totalLineCount: 1000,
+          coveredLineCount: 950,
+          totalBranchCount: 1000,
+          coveredBranchCount: 619, // 61.90% -> floor 61, delta 1
+          totalFunctionCount: 100,
+          coveredFunctionCount: 90,
+        },
+        makeStrongReact('src/components/StrongA.tsx'),
+        makeFile('public/fm-save-worker.js', 99, 95, 99),
+      ],
+    },
+    repoRoot: '/repo',
+    baseline: { ts: [], tsx: [] },
+    perFileBaseline: {
+      'src/components/ZeroDelta.tsx': { branches: 60 },
+      'src/components/OneDelta.tsx': { branches: 60 },
+    },
+    runtimeFiles: [
+      'public/fm-save-worker.js',
+      'server.ts',
+      'src/components/OneDelta.tsx',
+      'src/components/StrongA.tsx',
+      'src/components/ZeroDelta.tsx',
+      'src/utils/strong.ts',
+    ],
+  });
+
+  assert.equal(withinMargin.passed, true);
+  assert.equal(withinMargin.perFile.stale.length, 0);
+  assert.equal(withinMargin.perFile.trackedCount, 2);
+
+  // Drifted check: 62.7% vs 60 -> Math.floor(62.7) = 62, delta 2 >= 2 (still < 65% floor)
+  const driftedEval = evaluateTieredCoverage({
+    mergedSummary: {
+      files: [
+        makeFile('src/utils/strong.ts', 99, 95, 99),
+        makeFile('server.ts', 99, 95, 97),
+        {
+          path: 'src/components/DriftedWidget.tsx',
+          totalLineCount: 1000,
+          coveredLineCount: 950,
+          totalBranchCount: 1000,
+          coveredBranchCount: 627, // 62.70% -> recommendedBaseline 62
+          totalFunctionCount: 100,
+          coveredFunctionCount: 90,
+        },
+        makeStrongReact('src/components/StrongA.tsx'),
+        makeFile('public/fm-save-worker.js', 99, 95, 99),
+      ],
+    },
+    repoRoot: '/repo',
+    baseline: { ts: [], tsx: [] },
+    perFileBaseline: {
+      'src/components/DriftedWidget.tsx': { branches: 60 },
+    },
+    runtimeFiles: [
+      'public/fm-save-worker.js',
+      'server.ts',
+      'src/components/DriftedWidget.tsx',
+      'src/components/StrongA.tsx',
+      'src/utils/strong.ts',
+    ],
+  });
+
+  assert.equal(driftedEval.passed, false);
+  assert.equal(driftedEval.perFile.stale.length, 1);
+  assert.deepEqual(driftedEval.perFile.stale[0], {
+    path: 'src/components/DriftedWidget.tsx',
+    metric: 'branches',
+    reason: 'drifted',
+    tierId: 'react',
+    tierLabel: 'React UI',
+    percent: 62.7,
+    baseline: 60,
+    recommendedBaseline: 62,
+    floor: 65,
+  });
+
+  const cliOutput = formatTieredCoverageOutput(driftedEval, { quiet: true });
+  assert.match(cliOutput, /drifted above baseline: src\/components\/DriftedWidget\.tsx/);
+  assert.match(cliOutput, /baseline 60% -> 62%/);
+  assert.match(cliOutput, /node scripts\/run-tests\.mjs --coverage --update-baseline/);
+
+  const mdOutput = formatCoverageStepSummaryMarkdown(driftedEval);
+  assert.match(
+    mdOutput,
+    /`src\/components\/DriftedWidget\.tsx` \(62\.70% branches \(baseline 60% -> 62%, React UI floor 65%\) — run `node scripts\/run-tests\.mjs --coverage --update-baseline`\)/,
+  );
+
+  // Custom perFileDriftMargin override (margin 3 allows delta 2)
+  const customMarginEval = evaluateTieredCoverage({
+    mergedSummary: {
+      files: [
+        makeFile('src/utils/strong.ts', 99, 95, 99),
+        makeFile('server.ts', 99, 95, 97),
+        {
+          path: 'src/components/DriftedWidget.tsx',
+          totalLineCount: 1000,
+          coveredLineCount: 950,
+          totalBranchCount: 1000,
+          coveredBranchCount: 627,
+          totalFunctionCount: 100,
+          coveredFunctionCount: 90,
+        },
+        makeStrongReact('src/components/StrongA.tsx'),
+        makeFile('public/fm-save-worker.js', 99, 95, 99),
+      ],
+    },
+    repoRoot: '/repo',
+    baseline: { ts: [], tsx: [] },
+    perFileBaseline: {
+      'src/components/DriftedWidget.tsx': { branches: 60 },
+    },
+    perFileDriftMargin: 3,
+    runtimeFiles: [
+      'public/fm-save-worker.js',
+      'server.ts',
+      'src/components/DriftedWidget.tsx',
+      'src/components/StrongA.tsx',
+      'src/utils/strong.ts',
+    ],
+  });
+  assert.equal(customMarginEval.passed, true);
+  assert.equal(customMarginEval.perFile.stale.length, 0);
+});
+
+test('R724: applyPerFileBaselineRatchet ratchets drifted entries upward only, removes cleared/removed entries, keeps keys sorted, and never adds unlisted files', () => {
+  const currentManifest = {
+    description: 'Test ratchet manifest',
+    files: {
+      'src/utils/zeta.ts': { branches: 64 },
+      'src/components/Alpha.tsx': { branches: 43, functions: 60 },
+      'src/components/Cleared.tsx': { functions: 68 },
+      'src/components/Removed.tsx': { lines: 50 },
+      'src/components/Regressed.tsx': { branches: 58 },
+    },
+  };
+
+  const result = applyPerFileBaselineRatchet(currentManifest, {
+    perFile: {
+      stale: [
+        // Drifted upward -> should raise 43 -> 60
+        {
+          path: 'src/components/Alpha.tsx',
+          metric: 'branches',
+          reason: 'drifted',
+          baseline: 43,
+          recommendedBaseline: 60,
+          floor: 65,
+        },
+        // Meets floor on Alpha functions -> remove only functions, keep Alpha branches
+        {
+          path: 'src/components/Alpha.tsx',
+          metric: 'functions',
+          reason: 'meets_floor',
+          baseline: 60,
+          floor: 70,
+        },
+        // Meets floor on sole metric -> remove Cleared.tsx completely
+        {
+          path: 'src/components/Cleared.tsx',
+          metric: 'functions',
+          reason: 'meets_floor',
+          baseline: 68,
+          floor: 70,
+        },
+        // Removed file -> delete entry
+        {
+          path: 'src/components/Removed.tsx',
+          reason: 'removed',
+        },
+        // Defensive: lower recommendedBaseline must NEVER lower existing baseline (58)
+        {
+          path: 'src/components/Regressed.tsx',
+          metric: 'branches',
+          reason: 'drifted',
+          baseline: 58,
+          recommendedBaseline: 52,
+          floor: 65,
+        },
+        // Defensive: unlisted file must NEVER be added
+        {
+          path: 'src/components/Unlisted.tsx',
+          metric: 'branches',
+          reason: 'drifted',
+          baseline: 40,
+          recommendedBaseline: 55,
+          floor: 65,
+        },
+      ],
+    },
+  });
+
+  assert.equal(result.changed, true);
+  assert.equal(result.updatedCount, 1);
+  assert.equal(result.removedCount, 3);
+  assert.equal(result.manifest.description, 'Test ratchet manifest');
+  assert.deepEqual(Object.keys(result.manifest.files), [
+    'src/components/Alpha.tsx',
+    'src/components/Regressed.tsx',
+    'src/utils/zeta.ts',
+  ]);
+  assert.deepEqual(result.manifest.files, {
+    'src/components/Alpha.tsx': { branches: 60 },
+    'src/components/Regressed.tsx': { branches: 58 },
+    'src/utils/zeta.ts': { branches: 64 },
+  });
+
+  // No-op when there are no stale entries
+  const noOp = applyPerFileBaselineRatchet(result.manifest, { perFile: { stale: [] } });
+  assert.equal(noOp.changed, false);
+  assert.equal(noOp.updatedCount, 0);
+  assert.equal(noOp.removedCount, 0);
 });

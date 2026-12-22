@@ -22,6 +22,7 @@ import {
 } from './squadSortCatalog';
 import { buildHeadToHeadComparison, resolveCompareTrayComparable } from './headToHeadComparison';
 import { PitchZoneHeatmap } from '../components/charts/PitchZoneHeatmap';
+import { AgeMinutesCurveChart } from '../components/charts/AgeMinutesCurveChart';
 import { SquadCompareView } from '../components/squad/SquadCompareView';
 import { HeadToHeadPanel } from '../components/HeadToHeadPanel';
 
@@ -559,4 +560,52 @@ test('R133 & R134: Unified SquadCompareView, HeadToHeadPanel, and 14-zone PitchZ
   ]) {
     assert.ok(pitchHtml.includes(`>${zone}<`), `PitchZoneHeatmap renders ${zone}`);
   }
+});
+
+test('R724: PitchZoneHeatmap populated ST drill-down and AgeMinutesCurveChart minutes/overflow states render cleanly', () => {
+  const striker = makePlayer({
+    id: 'st-1',
+    name: 'Kylian',
+    position: 'ST (C)',
+    age: 24,
+    ability: 4.5,
+    potential: 4.5,
+    wagePw: 1200,
+    minutes: 1800,
+  });
+
+  // Populated default ST zone renders single-player count, avgStars, and drill-down button
+  const populatedPitchHtml = renderToStaticMarkup(
+    React.createElement(PitchZoneHeatmap, { players: [striker] }),
+  );
+  assert.match(populatedPitchHtml, /1 player/);
+  assert.match(populatedPitchHtml, /Avg 4\.5★/);
+  assert.match(populatedPitchHtml, /Kylian/);
+
+  // AgeMinutesCurveChart zero-minutes branch
+  const preSeasonHtml = renderToStaticMarkup(
+    React.createElement(AgeMinutesCurveChart, {
+      players: [makePlayer({ id: 'pre-1', name: 'Pele', age: 21, minutes: 0 })],
+    }),
+  );
+  assert.match(preSeasonHtml, /minutes share updates once matches are played/);
+  assert.match(preSeasonHtml, /Pele/);
+
+  // AgeMinutesCurveChart active-minutes branch with heavy regular, light rotation, and >8 overflow
+  const activeSquad = [
+    striker,
+    ...Array.from({ length: 9 }, (_, idx) =>
+      makePlayer({
+        id: `peak-${idx}`,
+        name: `Squad Member ${idx + 1}`,
+        age: 25,
+        minutes: idx === 0 ? 1500 : 120,
+      }),
+    ),
+  ];
+  const activeAgeHtml = renderToStaticMarkup(
+    React.createElement(AgeMinutesCurveChart, { players: activeSquad }),
+  );
+  assert.match(activeAgeHtml, /Share of real season minutes/);
+  assert.match(activeAgeHtml, /\+1 more/);
 });

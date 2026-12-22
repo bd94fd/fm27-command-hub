@@ -20,6 +20,8 @@ import { availableParallelism, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
+  applyPerFileBaselineRatchet,
+  DEFAULT_PER_FILE_MANIFEST_PATH,
   discoverTestFiles,
   evaluateTieredCoverage,
   formatTieredCoverageOutput,
@@ -65,6 +67,7 @@ async function runCli() {
   const args = new Set(process.argv.slice(2));
   const quiet = args.has('--quiet');
   const coverage = args.has('--coverage');
+  const updateBaseline = args.has('--update-baseline');
 
   const allTests = discoverTestFiles(REPO_ROOT);
   const componentTests = allTests.filter((file) => file.endsWith('.test.tsx'));
@@ -205,10 +208,28 @@ async function runCli() {
     if (coverage) {
       const summaries = coverageDumpFiles.map(readCoverageDump).filter(Boolean);
       const merged = mergeCoverageSummaries(summaries);
-      const evaluation = evaluateTieredCoverage({
+      let evaluation = evaluateTieredCoverage({
         mergedSummary: merged,
         repoRoot: REPO_ROOT,
       });
+
+      if (updateBaseline) {
+        const manifestPath = join(REPO_ROOT, DEFAULT_PER_FILE_MANIFEST_PATH);
+        const currentManifest = existsSync(manifestPath)
+          ? JSON.parse(readFileSync(manifestPath, 'utf8'))
+          : { files: {} };
+        const ratcheted = applyPerFileBaselineRatchet(currentManifest, evaluation);
+        if (ratcheted.changed) {
+          writeFileSync(manifestPath, `${JSON.stringify(ratcheted.manifest, null, 2)}\n`, 'utf8');
+          process.stdout.write(
+            `Updated ${DEFAULT_PER_FILE_MANIFEST_PATH}: ${ratcheted.updatedCount} ratcheted, ${ratcheted.removedCount} removed.\n`,
+          );
+          evaluation = evaluateTieredCoverage({
+            mergedSummary: merged,
+            repoRoot: REPO_ROOT,
+          });
+        }
+      }
 
       const summaryPath = (process.env.FM27_COVERAGE_SUMMARY_PATH || '').trim();
       if (summaryPath) {

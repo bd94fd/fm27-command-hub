@@ -3,11 +3,11 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * Tiered Node coverage evaluator, unloaded-file ratchet, and per-file
- * line/branch/function floor ratchet (R316/R415/R513/R592).
+ * line/branch/function floor ratchet (R316/R415/R513/R592/R724).
  * Partitions merged V8 coverage summaries into four independent tiers:
- *   - Core TS (src .ts): 97% lines / 85% branches / 95% functions (per-file 80% / 75% / 80%)
- *   - Server (server .ts + server.ts): 97% lines / 91% branches / 93% functions (per-file 85% / 85% / 80%)
- *   - React UI (src .tsx): 92% lines / 78% branches / 78% functions (per-file 70% / 65% / 70%)
+ *   - Core TS (src .ts): 98% lines / 88% branches / 96% functions (per-file 80% / 75% / 80%)
+ *   - Server (server .ts + server.ts): 98% lines / 91% branches / 94% functions (per-file 85% / 85% / 80%)
+ *   - React UI (src .tsx): 94% lines / 82% branches / 82% functions (per-file 70% / 65% / 70%)
  *   - Worker (public/fm-save-worker.js): 98% lines / 91% branches / 98% functions (per-file 95% / 90% / 95%)
  *
  * Scans the filesystem for all runtime `.ts`, `.tsx`, and worker `.js` source
@@ -22,13 +22,14 @@ import { checkCoverageThresholds } from './coverage-merge.mjs';
 
 export const DEFAULT_BASELINE_MANIFEST_PATH = 'scripts/coverage-unloaded-baseline.json';
 export const DEFAULT_PER_FILE_MANIFEST_PATH = 'scripts/coverage-per-file-baseline.json';
+export const DEFAULT_PER_FILE_DRIFT_MARGIN = 2;
 
 export const COVERAGE_TIERS = [
   {
     id: 'core',
     label: 'Core TS',
     scope: 'src/**/*.ts',
-    thresholds: { lines: 97, branches: 85, functions: 95 },
+    thresholds: { lines: 98, branches: 88, functions: 96 },
     perFileMinLines: 80,
     perFileMinBranches: 75,
     perFileMinFunctions: 80,
@@ -37,7 +38,7 @@ export const COVERAGE_TIERS = [
     id: 'server',
     label: 'Server',
     scope: 'server/**/*.ts, server.ts',
-    thresholds: { lines: 97, branches: 91, functions: 93 },
+    thresholds: { lines: 98, branches: 91, functions: 94 },
     perFileMinLines: 85,
     perFileMinBranches: 85,
     perFileMinFunctions: 80,
@@ -46,7 +47,7 @@ export const COVERAGE_TIERS = [
     id: 'react',
     label: 'React UI',
     scope: 'src/**/*.tsx',
-    thresholds: { lines: 92, branches: 78, functions: 78 },
+    thresholds: { lines: 94, branches: 82, functions: 82 },
     perFileMinLines: 70,
     perFileMinBranches: 65,
     perFileMinFunctions: 70,
@@ -347,6 +348,7 @@ function aggregateTierFiles(files) {
  *     | Map<string, number | { lines?: number, branches?: number, functions?: number }>
  *     | null,
  *   perFileBaselinePath?: string,
+ *   perFileDriftMargin?: number,
  *   runtimeFiles?: string[] | null,
  *   tiers?: typeof COVERAGE_TIERS,
  * }} options
@@ -358,6 +360,7 @@ export function evaluateTieredCoverage({
   baselinePath = join(repoRoot, DEFAULT_BASELINE_MANIFEST_PATH),
   perFileBaseline = undefined,
   perFileBaselinePath = join(repoRoot, DEFAULT_PER_FILE_MANIFEST_PATH),
+  perFileDriftMargin = DEFAULT_PER_FILE_DRIFT_MARGIN,
   runtimeFiles = undefined,
   tiers = COVERAGE_TIERS,
 }) {
@@ -578,6 +581,32 @@ export function evaluateTieredCoverage({
         perFileFailures.push(
           `Stale per-file baseline entry now meets ${tier.label} ${metric.label} floor (${floor}%): ${rel} (${percent.toFixed(2)}% ${metric.plural}) — remove ${metric.key} from ${DEFAULT_PER_FILE_MANIFEST_PATH} to lock in the improvement.`,
         );
+      } else if (
+        typeof perFileDriftMargin === 'number' &&
+        Number.isFinite(perFileDriftMargin) &&
+        perFileDriftMargin > 0
+      ) {
+        const recommendedBaseline = Math.floor(percent);
+        if (
+          recommendedBaseline < floor &&
+          recommendedBaseline - baselinePct >= perFileDriftMargin
+        ) {
+          stalePerFile.push({
+            path: rel,
+            metric: metric.key,
+            reason: 'drifted',
+            tierId: tier.id,
+            tierLabel: tier.label,
+            percent,
+            ...(metric.key === 'lines' ? { linePercent: percent } : {}),
+            baseline: baselinePct,
+            recommendedBaseline,
+            floor,
+          });
+          perFileFailures.push(
+            `Stale per-file baseline entry drifted above baseline: ${rel} (${percent.toFixed(2)}% ${metric.plural}, baseline ${baselinePct}% -> ${recommendedBaseline}%, ${tier.label} floor ${floor}%) — run \`node scripts/run-tests.mjs --coverage --update-baseline\` to ratchet up.`,
+          );
+        }
       }
     }
   }
@@ -733,11 +762,95 @@ export function formatCoverageStepSummaryMarkdown(evaluation) {
         const detail =
           item.reason === 'removed'
             ? 'removed or non-runtime'
-            : `${percent.toFixed(2)}% ${metricName} >= ${item.floor}% floor`;
+            : item.reason === 'drifted'
+              ? `${percent.toFixed(2)}% ${metricName} (baseline ${item.baseline}% -> ${item.recommendedBaseline}%, ${item.tierLabel} floor ${item.floor}%) — run \`node scripts/run-tests.mjs --coverage --update-baseline\``
+              : `${percent.toFixed(2)}% ${metricName} >= ${item.floor}% floor`;
         lines.push(`- ${mdCode(item.path)} (${detail})`);
       }
     }
   }
 
   return `${lines.join('\n')}\n`;
+}
+
+/**
+ * Pure manifest-update helper for the per-file coverage ratchet (R724).
+ * Raises `drifted` baselines upward to `recommendedBaseline` (never lowering an
+ * existing baseline and never adding unlisted files), removes `meets_floor`
+ * metrics and `removed` file entries, and returns sorted keys.
+ */
+export function applyPerFileBaselineRatchet(currentManifest, evaluation) {
+  const normalizedFiles = normalizePerFileBaselineInput(currentManifest);
+  const nextFiles = new Map();
+  for (const [rel, metrics] of Object.entries(normalizedFiles)) {
+    nextFiles.set(rel, { ...metrics });
+  }
+
+  let updatedCount = 0;
+  let removedCount = 0;
+
+  for (const item of evaluation?.perFile?.stale ?? []) {
+    if (!item?.path) continue;
+    const rel = String(item.path).replace(/\\/g, '/').replace(/^\.\//, '');
+    if (!nextFiles.has(rel)) continue;
+
+    if (item.reason === 'removed') {
+      nextFiles.delete(rel);
+      removedCount += 1;
+      continue;
+    }
+
+    const entry = nextFiles.get(rel);
+    if (!entry || !item.metric) continue;
+
+    if (item.reason === 'meets_floor') {
+      if (Object.prototype.hasOwnProperty.call(entry, item.metric)) {
+        delete entry[item.metric];
+        removedCount += 1;
+        if (Object.keys(entry).length === 0) {
+          nextFiles.delete(rel);
+        }
+      }
+      continue;
+    }
+
+    if (item.reason === 'drifted') {
+      if (!Object.prototype.hasOwnProperty.call(entry, item.metric)) continue;
+      const currentVal = entry[item.metric];
+      const targetVal =
+        typeof item.recommendedBaseline === 'number' && Number.isFinite(item.recommendedBaseline)
+          ? Math.floor(item.recommendedBaseline)
+          : null;
+      if (targetVal === null || targetVal <= currentVal) continue;
+      if (typeof item.floor === 'number' && targetVal >= item.floor) continue;
+      entry[item.metric] = targetVal;
+      updatedCount += 1;
+    }
+  }
+
+  const sortedEntries = Array.from(nextFiles.entries())
+    .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+    .map(([rel, metrics]) => {
+      const ordered = {};
+      for (const metric of PER_FILE_METRICS) {
+        if (Object.prototype.hasOwnProperty.call(metrics, metric.key)) {
+          ordered[metric.key] = metrics[metric.key];
+        }
+      }
+      return [rel, ordered];
+    });
+
+  const manifest = {
+    ...(typeof currentManifest?.description === 'string'
+      ? { description: currentManifest.description }
+      : {}),
+    files: Object.fromEntries(sortedEntries),
+  };
+
+  return {
+    manifest,
+    updatedCount,
+    removedCount,
+    changed: updatedCount > 0 || removedCount > 0,
+  };
 }
