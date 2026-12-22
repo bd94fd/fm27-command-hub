@@ -1559,6 +1559,8 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
                   xgAndExecutionAudit: 'OK',
                   headline: 'OK',
                   journeyArc: 'OK',
+                  tacticalEvolution: 'OK',
+                  governanceAndPromisesAudit: 'OK',
                   screenDetected: 'Data Hub',
                 });
               },
@@ -5046,6 +5048,8 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
       const validJourney: Record<string, unknown> = {
         headline: 'Upward trajectory.',
         journeyArc: 'Improved xG differential.',
+        tacticalEvolution: 'Cleaner rest defence.',
+        governanceAndPromisesAudit: 'Board satisfied.',
         whatImproved: ['Better xG'],
         whatWorsened: ['Higher wage bill'],
         thingsToNote: ['Two expiring contracts'],
@@ -5357,6 +5361,8 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
           text: JSON.stringify({
             headline: 'Steady progression',
             journeyArc: 'Improved xG differential.',
+            tacticalEvolution: 'Cleaner dual-phase shape.',
+            governanceAndPromisesAudit: 'Board pleased.',
             whatImproved: ['Pressing efficiency'],
             whatWorsened: ['Set-piece xGA'],
             thingsToNote: ['Wage bill stable'],
@@ -5734,6 +5740,82 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
       assert.equal(chatUserText.includes('PA-9'), false);
       assert.equal(chatUserText.includes('145'), false);
       assert.ok(chatUserText.includes('[redacted]'));
+    } finally {
+      await srv.close();
+    }
+  });
+
+  it('R690: journey-report contract rejects missing, blank, or non-string tacticalEvolution and governanceAndPromisesAudit with HTTP 502', async () => {
+    const { validateAiRouteResponseContract } = await import('./responseContract.ts');
+    const baseValidJourney: Record<string, unknown> = {
+      headline: 'Upward trajectory.',
+      journeyArc: 'Improved xG differential.',
+      tacticalEvolution: 'Cleaner rest defence in 4-3-3.',
+      governanceAndPromisesAudit: 'Board pleased with playing-time promises.',
+      whatImproved: ['Better xG'],
+      whatWorsened: ['Bench depth'],
+      thingsToNote: ['Two renewals due'],
+      priorityNextActions: ['Extend goalkeeper'],
+    };
+
+    assert.equal(validateAiRouteResponseContract('journey-report', baseValidJourney).ok, true);
+
+    for (const field of ['tacticalEvolution', 'governanceAndPromisesAudit'] as const) {
+      const missingPayload = { ...baseValidJourney };
+      delete missingPayload[field];
+      const missingRes = validateAiRouteResponseContract('journey-report', missingPayload);
+      assert.equal(missingRes.ok, false, `Expected missing ${field} to fail`);
+      if (!missingRes.ok) {
+        assert.ok(missingRes.missingOrInvalidFields.includes(field));
+      }
+
+      const blankRes = validateAiRouteResponseContract('journey-report', {
+        ...baseValidJourney,
+        [field]: '   ',
+      });
+      assert.equal(blankRes.ok, false, `Expected blank ${field} to fail`);
+
+      const nonStringRes = validateAiRouteResponseContract('journey-report', {
+        ...baseValidJourney,
+        [field]: { summary: 'not a string' },
+      });
+      assert.equal(nonStringRes.ok, false, `Expected non-string ${field} to fail`);
+    }
+
+    const config = loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv);
+    let nextReply = '';
+    const geminiService = new GeminiService({
+      config,
+      clientFactory: () => ({
+        models: {
+          generateContent: (async () => ({
+            get text() {
+              return nextReply;
+            },
+          })) as never,
+        },
+      }),
+    });
+
+    const app = await createApp({ config, geminiService, serveFrontend: false });
+    const srv = await startTestServer(app);
+    try {
+      for (const badPayload of [
+        { ...baseValidJourney, tacticalEvolution: undefined },
+        { ...baseValidJourney, governanceAndPromisesAudit: '   ' },
+        { ...baseValidJourney, tacticalEvolution: ['not', 'a', 'string'] },
+      ]) {
+        nextReply = JSON.stringify(badPayload);
+        const res = await fetch(`${srv.baseUrl}/api/fm27/journey-report`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            clubName: 'KVV Zelzate',
+            journeySummary: { from: 'Sep', to: 'Nov' },
+          }),
+        });
+        assert.equal(res.status, 502);
+      }
     } finally {
       await srv.close();
     }

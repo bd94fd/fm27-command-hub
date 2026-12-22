@@ -5363,4 +5363,81 @@ describe('offlineBriefingEngine', () => {
     assert.equal(trialEval.analysisMarkdown.includes('£1.2K/wk'), false);
     assert.equal(trialEval.analysisMarkdown.includes('30/06/2029'), false);
   });
+
+  it('R690: routes named-player set-piece, injury/suspension, opponent-absence, and loaded-squad mechanics queries accurately', () => {
+    const squad: PlayerRecord[] = [
+      makePlayer({
+        id: 'p-ackx',
+        name: 'Wolf Ackx',
+        position: 'ST (C)',
+      }),
+      makePlayer({
+        id: 'p-karinda',
+        name: 'Nathan Karinda',
+        position: 'AM (RL)',
+      }),
+    ];
+
+    // 1. Named-player set-piece queries route to set_pieces instead of player_evaluation
+    assert.equal(
+      classifyOfflineBriefingIntent('Should Wolf Ackx take corners or penalties?', null, squad),
+      'set_pieces',
+    );
+    assert.equal(
+      classifyOfflineBriefingIntent(
+        'Is Nathan Karinda a good near post corner threat?',
+        null,
+        squad,
+      ),
+      'set_pieces',
+    );
+
+    // 2. Named-player injury/suspension queries route to injuries_and_availability
+    assert.equal(
+      classifyOfflineBriefingIntent('Is Wolf Ackx injured or suspended for Sunday?', null, squad),
+      'injuries_and_availability',
+    );
+    assert.equal(
+      classifyOfflineBriefingIntent('Check Nathan Karinda fitness and fatigue status', null, squad),
+      'injuries_and_availability',
+    );
+
+    // 3. Opponent absence mentioning a matching squad surname routes to fixture_run_in_and_opponent
+    assert.equal(
+      classifyOfflineBriefingIntent(
+        "Are the opponent's injured striker Ackx and suspended winger out?",
+        null,
+        squad,
+      ),
+      'fixture_run_in_and_opponent',
+    );
+
+    // 4. Explicit playbook_guide stays ahead of injuries_and_availability even with a named player
+    assert.equal(
+      classifyOfflineBriefingIntent(
+        'Explain how to manage double-gameweek fatigue and substitutions for Wolf Ackx',
+        null,
+        squad,
+      ),
+      'playbook_guide',
+    );
+
+    // 5. General FM27 mechanics queries with a loaded squad route to playbook_guide via KB fallback
+    assert.equal(
+      classifyOfflineBriefingIntent('How does pressing work in FM27?', null, squad),
+      'playbook_guide',
+    );
+
+    // 6. Vague club-specific queries with a loaded squad stay on full_briefing
+    assert.equal(
+      classifyOfflineBriefingIntent('How do we look right now?', null, squad),
+      'full_briefing',
+    );
+
+    // 7. Plain named-player evaluation still routes to player_evaluation
+    assert.equal(
+      classifyOfflineBriefingIntent('Evaluate Wolf Ackx for us', null, squad),
+      'player_evaluation',
+    );
+  });
 });

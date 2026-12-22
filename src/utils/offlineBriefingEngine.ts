@@ -289,11 +289,7 @@ const EMPTY_SAVE_PLAYBOOK_MECHANICS_PATTERN =
 const EXPLICIT_SHORTLIST_AFFORDABILITY_PATTERN =
   /\b(shortlist(?:ed|s)?|transfer\s*targets?|recruitment|scouted|free\s*agents?|loan\s*targets?|who\s+(?:should|can|could)\s+(?:i|we)\s+sign|bring\s+in|targets?\s+(?:on|in|for))\b/i;
 
-const POST_PLAYER_INTENT_RULES: ReadonlyArray<readonly [RegExp, OfflineBriefingIntent]> = [
-  [
-    /\b(best\s*xi|starting\s*xi|strongest\s+(?:ip\/oop\s+)?xi|who\s+should\s+start|line-?up)\b/,
-    'tactics_and_xi',
-  ],
+const PRE_PLAYER_INTENT_RULES: ReadonlyArray<readonly [RegExp, OfflineBriefingIntent]> = [
   [OPPONENT_ABSENCE_PATTERN, 'fixture_run_in_and_opponent'],
   [
     /\b(playbook|bobby\s+dean|62m|75m|sub(?:stitution)?s?\s*(?:script|window)|double[- ]?gameweek[\s\S]*\bsub(?:stitution)?s?|patch\s*27|tactical\s+effectiveness|mentoring|counter(?:ing)?\s+(?:a\s+)?\d-\d-\d|explain\s+how\b|fm27\s+(?:rule|guide|mechanic|meta|attribute))\b/,
@@ -303,6 +299,9 @@ const POST_PLAYER_INTENT_RULES: ReadonlyArray<readonly [RegExp, OfflineBriefingI
     /\b(injur(?:y|ies|ed)|suspend(?:ed|s)?|suspensions?|ban(?:s|ned)?|availab(?:le|ility)|fitness|medical|fatigue|concussion|recovery|double[- ]?gw|rotat(?:e|ing|ion))\b/,
     'injuries_and_availability',
   ],
+];
+
+const POST_PLAYER_INTENT_RULES: ReadonlyArray<readonly [RegExp, OfflineBriefingIntent]> = [
   [OPPONENT_SCOUTING_PATTERN, 'fixture_run_in_and_opponent'],
   [
     /\b(weekly\s+training|training\s+(?:focus|schedule|plan|calendar|sessions?|intensity|load|priorit(?:y|ies))|what\s+should\s+(?:we|i)\s+train|how\s+should\s+(?:we|i)\s+set\s+(?:up\s+)?training|training\s+this\s+week)\b/,
@@ -355,11 +354,6 @@ function classifyOfflineBriefingIntentWithMatches(
     return ['form_and_finances'];
   }
 
-  const matchedSquadPlayers = matchNamedSquadPlayers(userQuery, players);
-  if (matchedSquadPlayers.length > 0 && !isShortlist) {
-    return ['player_evaluation', matchedSquadPlayers];
-  }
-
   if (
     isShortlist ||
     (/\b(?:scout(?:ing)?|find|recruit)\s+(?:(?:an?|new|some)\s+)?(?:[\w-]+\s+){0,3}(?:strikers?|forwards?|wingers?|midfielders?|defenders?|keepers?|goalkeepers?|(?:right|left|cent(?:re|er)|wing|full)[- ]?backs?|targets?|players?)\b/.test(
@@ -379,6 +373,19 @@ function classifyOfflineBriefingIntentWithMatches(
     return ['set_pieces'];
   }
 
+  const matchedSquadPlayers = matchNamedSquadPlayers(userQuery, players);
+  if (
+    matchedSquadPlayers.length === 0 &&
+    /\b(best\s*xi|starting\s*xi|strongest\s+(?:ip\/oop\s+)?xi|who\s+should\s+start|line-?up)\b/.test(
+      q,
+    )
+  ) {
+    return ['tactics_and_xi'];
+  }
+
+  const prePlayerMatch = PRE_PLAYER_INTENT_RULES.find(([re]) => re.test(q));
+  if (prePlayerMatch) return [prePlayerMatch[1]];
+
   if (matchedSquadPlayers.length > 0) {
     return ['player_evaluation', matchedSquadPlayers];
   }
@@ -387,7 +394,7 @@ function classifyOfflineBriefingIntentWithMatches(
   if (ruleMatch) return [ruleMatch[1]];
 
   if (
-    !players?.length &&
+    !CLUB_SPECIFIC_SAVE_QUERY_PATTERN.test(q) &&
     /\b(how\s+(?:does|do)\b|explain\b|what\s+(?:is|are)\b|guide\b|rules?\b|mechanics?\b|fm27\b)/.test(
       q,
     ) &&

@@ -493,3 +493,41 @@ test('R661: drops out-of-range rating, possession, passCompletion, xG, and CCC v
   assert.ok(parsed.issues.some((issue) => issue.includes('matchFields.cccFor (-1)')));
   assert.ok(parsed.issues.some((issue) => issue.includes('matchFields.cccAgainst (-3)')));
 });
+
+test('R690: parseAnalystChatResponse accepts omitted or null notes when another valid field is present while still dropping bare or invalid-only updates', () => {
+  const parsed = parseAnalystChatResponse({
+    playerUpdates: [
+      { name: 'Kyle Striker', ipRole: 'Poacher', condition: 88 },
+      {
+        name: 'Null Note Midfielder',
+        notes: null,
+        oopRole: 'Pressing Central Midfielder',
+        rating: 7.4,
+      },
+      { name: 'No Notes' },
+      { name: 'Retired Duty Only', ipRole: 'Winger - Attack' },
+      { name: 'Non-String Notes', notes: 123, condition: 90 },
+    ],
+  });
+
+  assert.deepEqual(parsed.playerUpdates, [
+    {
+      name: 'Kyle Striker',
+      notes: '',
+      ipRole: 'Poacher',
+      condition: 88,
+    },
+    {
+      name: 'Null Note Midfielder',
+      notes: '',
+      oopRole: 'Pressing Central Midfielder',
+      rating: 7.4,
+    },
+  ]);
+  assert.ok(
+    parsed.issues.some((issue) =>
+      issue.includes('dropped legacy FM24 duty ipRole "Winger - Attack" for Retired Duty Only'),
+    ),
+  );
+  assert.ok(parsed.issues.some((issue) => issue.includes('dropped 3 player updates')));
+});

@@ -348,3 +348,11 @@ test('R663: stripInlineCitations cleans bare citation lists and spaces before cl
     ].join('\n'),
   );
 });
+
+test('R690: stripInlineCitations and extractInlineCitations return empty values for non-string inputs', () => {
+  const nonStrings: unknown[] = [undefined, null, '', 42, true, {}, ['Hub · Finances']];
+  for (const input of nonStrings) {
+    assert.equal(stripInlineCitations(input as string), '');
+    assert.deepEqual(extractInlineCitations(input as string), []);
+  }
+});

@@ -5920,3 +5920,68 @@ test('R689: scrubRawCaPaTokens and detectRawCaPaTokens preserve /5 star ratings 
     assert.ok(detectRawCaPaTokens(leak).length > 0, `Expected detection for: "${leak}"`);
   }
 });
+
+test('R690: applyAnalystPlayerUpdates coalesces undefined/NaN stats, rejects retired FM24 duties, and preserves notes on note-less partial updates', () => {
+  const baseKarinda = samplePlayers.find((p) => p.name === 'Nathan Karinda')!;
+  const sparsePlayer: PlayerRecord = {
+    ...baseKarinda,
+    id: 'p-sparse',
+    name: 'Kyle Striker',
+    goals: undefined as unknown as number,
+    assists: Number.NaN,
+    minutes: Number.POSITIVE_INFINITY,
+    apps: '--',
+    ipRole: 'Channel Forward',
+    oopRole: 'Tracking Centre Forward',
+    notes: 'Existing scout note',
+  };
+
+  // 1. Sparse stats coalesce to 0 before adding finite deltas; retired FM24 duties are rejected; omitted notes preserve existing notes
+  const res = applyAnalystPlayerUpdates(
+    [sparsePlayer],
+    [
+      {
+        name: 'Kyle Striker',
+        ipRole: 'Winger - Attack',
+        oopRole: 'Central Defender (Defend)',
+        goalsAdded: 2,
+        assistsAdded: 1,
+        minutesAdded: 90,
+        condition: 88,
+      },
+    ],
+  );
+
+  assert.deepEqual(res.matchedNames, ['Kyle Striker']);
+  const updated = res.updatedPlayers[0];
+  assert.equal(updated.goals, 2);
+  assert.equal(updated.assists, 1);
+  assert.equal(updated.minutes, 90);
+  assert.equal(updated.apps, '1');
+  assert.equal(updated.condition, 88);
+  assert.equal(updated.ipRole, 'Channel Forward');
+  assert.equal(updated.oopRole, 'Tracking Centre Forward');
+  assert.equal(updated.notes, 'Existing scout note');
+
+  // 2. Negative or non-finite deltas are clamped/ignored and valid FM27 roles apply when notes is empty
+  const res2 = applyAnalystPlayerUpdates(
+    [updated],
+    [
+      {
+        name: 'Kyle Striker',
+        ipRole: 'Poacher',
+        goalsAdded: -5,
+        assistsAdded: Number.NaN,
+        minutesAdded: Number.POSITIVE_INFINITY,
+        notes: '   ',
+      },
+    ],
+  );
+
+  const updated2 = res2.updatedPlayers[0];
+  assert.equal(updated2.ipRole, 'Poacher');
+  assert.equal(updated2.goals, 2);
+  assert.equal(updated2.assists, 1);
+  assert.equal(updated2.minutes, 90);
+  assert.equal(updated2.notes, 'Existing scout note');
+});
