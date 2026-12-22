@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { Suspense, useEffect, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { createRetryableLazy } from '../../utils/lazyModuleCache';
 import {
   BookOpen,
@@ -34,7 +35,7 @@ import {
 import { CANONICAL_LABELS, FM_IMPORT_ACCEPT, TAB_LABELS } from '../../utils/sectionLabels';
 import { buildVisiblePrefixAriaLabel } from '../../utils/accessibleName';
 import { PRIVACY_COPY } from '../../utils/privacyCopy';
-import { hasPrivacyOptOutSignal } from '../../utils/usageSignals';
+import { hasPrivacyOptOutSignal, isUsageSignalsEnabled } from '../../utils/usageSignals';
 import { DisclosureButton } from '../DisclosureButton';
 import { SectionHeading } from '../ui/SectionHeading';
 
@@ -263,7 +264,35 @@ export function AppHeader({
     panelRef: privacyPopoverRef,
   } = useHeaderPopover({ trapFocus: true });
 
+  const [privacyPopoverPos, setPrivacyPopoverPos] = useState<{ top: number; right: number }>({
+    top: 64,
+    right: 16,
+  });
+
+  const updatePrivacyPopoverPos = useCallback(() => {
+    const trigger = privacyTriggerRef.current;
+    if (!trigger || typeof window === 'undefined') return;
+    const rect = trigger.getBoundingClientRect();
+    const viewportWidth = window.innerWidth || 1280;
+    const top = Math.max(8, Math.round(rect.bottom + 8));
+    const right = Math.max(16, Math.round(viewportWidth - rect.right));
+    setPrivacyPopoverPos({ top, right });
+  }, [privacyTriggerRef]);
+
+  useEffect(() => {
+    if (!privacyOpen || typeof window === 'undefined') return;
+    updatePrivacyPopoverPos();
+    window.addEventListener('resize', updatePrivacyPopoverPos);
+    window.addEventListener('scroll', updatePrivacyPopoverPos, true);
+    return () => {
+      window.removeEventListener('resize', updatePrivacyPopoverPos);
+      window.removeEventListener('scroll', updatePrivacyPopoverPos, true);
+    };
+  }, [privacyOpen, updatePrivacyPopoverPos]);
+
   const browserPrivacyOptOut = hasPrivacyOptOutSignal();
+  const effectiveUsageSignalsEnabled =
+    !browserPrivacyOptOut && (usageSignalsEnabled ?? isUsageSignalsEnabled());
   const hasSavedCampaign = hasData && !isDemoMode;
   const canClearSavedData = !isDemoMode && (hasData || hasLocalData);
   const restoreLabel = isImportingBackup
@@ -753,100 +782,170 @@ export function AppHeader({
                 <span>Privacy</span>
               </button>
 
-              {privacyOpen && (
-                <div
-                  ref={privacyPopoverRef}
-                  id="desktop-privacy-popover"
-                  role="dialog"
-                  aria-label={PRIVACY_COPY.title}
-                  tabIndex={-1}
-                  className={`${POPOVER_SURFACE_CLASS} w-84 max-h-[calc(100dvh-5rem)] overflow-y-auto p-4 text-left`}
-                >
-                  <div className="flex items-center gap-2 mb-3">
-                    <PrivacyShieldIcon className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                    <SectionHeading
-                      level={2}
-                      scale="section"
-                      className="text-slate-900 dark:text-white"
-                    >
-                      {PRIVACY_COPY.title}
-                    </SectionHeading>
-                  </div>
-
+              {privacyOpen &&
+                typeof document !== 'undefined' &&
+                createPortal(
                   <div
-                    id="desktop-privacy-summary"
-                    className="space-y-2 text-xs leading-relaxed text-slate-700 dark:text-slate-300"
+                    ref={privacyPopoverRef}
+                    id="desktop-privacy-popover"
+                    role="dialog"
+                    aria-label={PRIVACY_COPY.title}
+                    tabIndex={-1}
+                    style={{
+                      top: `${privacyPopoverPos.top}px`,
+                      right: `${privacyPopoverPos.right}px`,
+                    }}
+                    className="fixed z-[80] w-[min(42rem,calc(100vw-2rem))] max-w-2xl max-h-[calc(100dvh-5rem)] overflow-y-auto rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 shadow-2xl shadow-black/20 dark:shadow-black/60 p-4 text-left"
                   >
-                    <p>
-                      <span className="font-semibold text-slate-900 dark:text-slate-100">
-                        {PRIVACY_COPY.sentLabel}
-                      </span>{' '}
-                      {PRIVACY_COPY.sentSummary}
-                    </p>
-                    <p>
-                      <span className="font-semibold text-slate-900 dark:text-slate-100">
-                        {PRIVACY_COPY.neverSentLabel}
-                      </span>{' '}
-                      {PRIVACY_COPY.neverSentSummary}
-                    </p>
-                  </div>
-
-                  {onResetHubAccessToken && (
-                    <>
-                      <div
-                        role="separator"
-                        className="my-3 border-t border-slate-200 dark:border-slate-800"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPrivacyOpen(false);
-                          onResetHubAccessToken();
-                        }}
-                        title="Clear the saved Hub access token on this device"
-                        className="w-full min-h-[36px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 hover:bg-slate-200 dark:hover:bg-slate-800 flex items-center justify-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-100 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                    <div className="flex items-center gap-2 mb-3 pb-2 border-b border-slate-200 dark:border-slate-800">
+                      <PrivacyShieldIcon className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      <SectionHeading
+                        level={2}
+                        scale="section"
+                        className="text-slate-900 dark:text-white"
                       >
-                        <InlineStrokeSvg className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0">
-                          <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
-                          <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                        </InlineStrokeSvg>
-                        <span>Reset Access Token</span>
-                      </button>
-                    </>
-                  )}
+                        {PRIVACY_COPY.title}
+                      </SectionHeading>
+                    </div>
 
-                  <Suspense
-                    fallback={
-                      <div className="pt-3 text-xs text-slate-600 dark:text-slate-400">
-                        Checking…
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+                      {/* Left column: disclosures, usage signals toggle, browser opt-out note, Reset Access Token */}
+                      <div className="space-y-3 min-w-0">
+                        <div
+                          id="desktop-privacy-summary"
+                          className="space-y-2 text-xs leading-relaxed text-slate-700 dark:text-slate-300"
+                        >
+                          <p>
+                            <span className="font-semibold text-slate-900 dark:text-slate-100">
+                              {PRIVACY_COPY.sentLabel}
+                            </span>{' '}
+                            {PRIVACY_COPY.sentSummary}
+                          </p>
+                          <p>
+                            <span className="font-semibold text-slate-900 dark:text-slate-100">
+                              {PRIVACY_COPY.neverSentLabel}
+                            </span>{' '}
+                            {PRIVACY_COPY.neverSentSummary}
+                          </p>
+                        </div>
+
+                        <div
+                          role="separator"
+                          className="border-t border-slate-200 dark:border-slate-800"
+                        />
+
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between gap-3 py-1">
+                            <div className="min-w-0">
+                              <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 leading-snug">
+                                {PRIVACY_COPY.usageSignalsLabel}
+                              </div>
+                              <div className="text-xs text-slate-600 dark:text-slate-400 leading-snug mt-1">
+                                {PRIVACY_COPY.usageSignalsSubline}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={effectiveUsageSignalsEnabled}
+                              aria-label={PRIVACY_COPY.usageSignalsLabel}
+                              aria-describedby="desktop-privacy-summary"
+                              disabled={browserPrivacyOptOut || !onToggleUsageSignals}
+                              onClick={() => onToggleUsageSignals?.()}
+                              className={`relative inline-flex h-6 w-11 shrink-0 rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                                browserPrivacyOptOut || !onToggleUsageSignals
+                                  ? 'opacity-60 cursor-not-allowed'
+                                  : 'cursor-pointer'
+                              } ${
+                                effectiveUsageSignalsEnabled
+                                  ? 'bg-emerald-500'
+                                  : 'bg-slate-300 dark:bg-slate-600'
+                              }`}
+                            >
+                              <span
+                                aria-hidden="true"
+                                className={`pointer-events-none inline-block h-5 w-5 rounded-full shadow transition-transform ${
+                                  effectiveUsageSignalsEnabled
+                                    ? 'translate-x-5 bg-slate-900'
+                                    : 'translate-x-0 bg-white dark:bg-slate-200'
+                                }`}
+                              />
+                            </button>
+                          </div>
+
+                          {browserPrivacyOptOut ? (
+                            <p
+                              role="status"
+                              className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-800 dark:text-amber-200 leading-snug"
+                            >
+                              {PRIVACY_COPY.browserOptOutActiveNote}
+                            </p>
+                          ) : (
+                            <p className="text-xs leading-snug text-slate-500 dark:text-slate-400">
+                              {PRIVACY_COPY.browserOptOutPassiveNote}
+                            </p>
+                          )}
+                        </div>
+
+                        {onResetHubAccessToken && (
+                          <>
+                            <div
+                              role="separator"
+                              className="border-t border-slate-200 dark:border-slate-800"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPrivacyOpen(false);
+                                onResetHubAccessToken();
+                              }}
+                              title="Clear the saved Hub access token on this device"
+                              className="w-full min-h-[36px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 hover:bg-slate-200 dark:hover:bg-slate-800 flex items-center justify-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-100 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                            >
+                              <InlineStrokeSvg className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0">
+                                <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+                                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                              </InlineStrokeSvg>
+                              <span>Reset Access Token</span>
+                            </button>
+                          </>
+                        )}
                       </div>
-                    }
-                  >
-                    <DesktopPrivacyDiagnostics
-                      hasData={hasData}
-                      clubName={clubName}
-                      saveDate={saveDate}
-                      squadCount={squadCount}
-                      matchCount={matchCount}
-                      staffCount={staffCount}
-                      isOnline={isOnline}
-                      isRestoredFromMemory={isRestoredFromMemory}
-                      isDemoMode={isDemoMode}
-                      browserPrivacyOptOut={browserPrivacyOptOut}
-                      usageSignalsEnabled={usageSignalsEnabled}
-                      onToggleUsageSignals={onToggleUsageSignals}
-                      developerDiagnosticsEnabled={developerDiagnosticsEnabled}
-                      onToggleDeveloperDiagnostics={onToggleDeveloperDiagnostics}
-                      isClearingMemory={isClearingMemory}
-                      onResetMemory={() => {
-                        privacyTriggerRef.current?.focus();
-                        setPrivacyOpen(false);
-                        onResetMemory();
-                      }}
-                    />
-                  </Suspense>
-                </div>
-              )}
+
+                      {/* Right column: Local Storage diagnostics and Developer diagnostics switch */}
+                      <div className="min-w-0 md:border-l md:border-slate-200 md:dark:border-slate-800 md:pl-4">
+                        <Suspense
+                          fallback={
+                            <div className="py-2 text-xs text-slate-600 dark:text-slate-400">
+                              Checking…
+                            </div>
+                          }
+                        >
+                          <DesktopPrivacyDiagnostics
+                            hasData={hasData}
+                            clubName={clubName}
+                            saveDate={saveDate}
+                            squadCount={squadCount}
+                            matchCount={matchCount}
+                            staffCount={staffCount}
+                            isOnline={isOnline}
+                            isRestoredFromMemory={isRestoredFromMemory}
+                            isDemoMode={isDemoMode}
+                            developerDiagnosticsEnabled={developerDiagnosticsEnabled}
+                            onToggleDeveloperDiagnostics={onToggleDeveloperDiagnostics}
+                            isClearingMemory={isClearingMemory}
+                            onResetMemory={() => {
+                              privacyTriggerRef.current?.focus();
+                              setPrivacyOpen(false);
+                              onResetMemory();
+                            }}
+                          />
+                        </Suspense>
+                      </div>
+                    </div>
+                  </div>,
+                  document.body,
+                )}
             </div>
           </div>
         </div>

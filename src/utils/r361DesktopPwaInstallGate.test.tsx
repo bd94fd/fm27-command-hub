@@ -321,6 +321,14 @@ describe('R361/R669: desktop PWA install gate, overflow menu parity, and privacy
 
     const popover = document.getElementById('desktop-privacy-popover');
     assert.ok(popover, 'Expected #desktop-privacy-popover to open');
+    assert.equal(
+      popover.parentElement,
+      document.body,
+      'Expected #desktop-privacy-popover to render via React portal directly in document.body',
+    );
+    assert.match(popover.className, /\bfixed\b/);
+    assert.match(popover.className, /(?:^|\s)z-\[80\](?:\s|$)/);
+    assert.match(popover.className, /\bmax-w-2xl\b/);
     assert.match(popover.className, /\boverflow-y-auto\b/);
 
     await waitFor(() => {
@@ -373,8 +381,12 @@ describe('R361/R669: desktop PWA install gate, overflow menu parity, and privacy
     );
 
     await waitFor(() => {
-      assert.ok(screen.getByText(/Demo Mode — real saves untouched/i));
-      assert.ok(screen.getByText(/0 demo snapshots/i));
+      const demoSavesEl = screen.getByText(/Demo Mode — real saves untouched/i);
+      assert.equal(demoSavesEl.getAttribute('title'), 'Demo Mode — real saves untouched');
+      assert.doesNotMatch(demoSavesEl.className, /\btruncate\b/);
+      const demoSnapshotsEl = screen.getByText(/0 demo snapshots/i);
+      assert.equal(demoSnapshotsEl.getAttribute('title'), '0 demo snapshots');
+      assert.doesNotMatch(demoSnapshotsEl.className, /\btruncate\b/);
       assert.ok(screen.getByText('Temporary session'));
     });
     assert.equal(

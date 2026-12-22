@@ -173,6 +173,7 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
                 id: 'wage',
                 label: 'Wage',
                 value: formatWeeklyWage(p.wagePw, currencySymbol),
+                className: 'md:col-span-2',
               },
               {
                 id: 'contract',
@@ -180,6 +181,7 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
                 value: `${formatContractExpiry(p.expires)}${
                   item.monthsLeft !== null ? ` (${Math.max(0, item.monthsLeft)}m)` : ''
                 }`,
+                className: 'md:col-span-3',
                 valueClassName: contractUrgencyCls,
               },
               {
@@ -188,11 +190,13 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
                 value: `${p.apps || 0} apps · ${p.minutes}m${
                   typeof p.rating === 'number' && p.rating > 0 ? ` · ${p.rating.toFixed(2)}` : ''
                 }`,
+                className: 'md:col-span-4',
               },
               {
                 id: 'market-value',
                 label: 'Market Value',
                 value: marketValueText,
+                className: 'md:col-span-3',
                 valueClassName: 'text-emerald-300',
               },
             ];
@@ -323,8 +327,12 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
                     <span className="text-emerald-300">{marketValueText}</span>
                   </div>
                 ) : (
-                  /* Hairline-divided 4-KPI InlineMetricStrip (desktop/tablet sm+) */
-                  <InlineMetricStrip ariaLabel={`${p.name} key metrics`} items={metricItems} />
+                  /* Hairline-divided 4-KPI InlineMetricStrip (desktop/tablet md+ proportional 12-track grid) */
+                  <InlineMetricStrip
+                    ariaLabel={`${p.name} key metrics`}
+                    items={metricItems}
+                    gridClassName="grid-cols-2 md:grid-cols-12"
+                  />
                 )}
 
                 <StatusPillOverflow

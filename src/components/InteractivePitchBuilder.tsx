@@ -571,8 +571,9 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
   const [showOpponentPopover, setShowOpponentPopover] = useState(false);
   const opponentTriggerRef = useRef<HTMLButtonElement | null>(null);
   const opponentPanelRef = useRef<HTMLDivElement | null>(null);
-  const [showSetup, setShowSetup] = useState(false);
-  const [showFitRetrainingDrawer, setShowFitRetrainingDrawer] = useState(false);
+  const [activeDrawer, setActiveDrawer] = useState<'none' | 'setup' | 'fit-retraining'>('none');
+  const showSetup = activeDrawer === 'setup';
+  const showFitRetrainingDrawer = activeDrawer === 'fit-retraining';
   const [showCoverSheet, setShowCoverSheet] = useState(false);
   const [showRestDefenseGuide, setShowRestDefenseGuide] = useState(false);
   const disclosureIdPrefix = useId();
@@ -592,15 +593,15 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
     panelRef: opponentPanelRef,
   });
   useEffect(() => {
-    if (!showSetup) return;
+    if (activeDrawer === 'none') return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !renamingPresetId) {
-        setShowSetup(false);
+        setActiveDrawer('none');
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [showSetup, renamingPresetId]);
+  }, [activeDrawer, renamingPresetId]);
   const pitchPhaseMode: PitchPhaseMode =
     pitchLens === 'rest-defense' ? 'rest-defense' : phaseToggle;
 
@@ -1490,7 +1491,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                       }
                       setRenamingPresetId(null);
                     }}
-                    className={`min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-md border text-xs transition cursor-pointer whitespace-nowrap ${
+                    className={`min-h-[44px] desktop-shell:min-h-[32px] px-3 desktop-shell:px-2 py-1 rounded-md border text-xs transition cursor-pointer whitespace-nowrap ${
                       isActive
                         ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300 font-semibold'
                         : 'bg-slate-100 dark:bg-slate-800/70 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white font-medium'
@@ -1503,7 +1504,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             </div>
           )}
 
-          {/* Compact Rest Defence Score Pill */}
+          {/* Compact Rest Defence Score Pill (full structure label preserved in title tooltip) */}
           <StatusBadge
             tone={
               restDefenseMatrix.stabilityScore >= 75
@@ -1512,11 +1513,15 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                   ? 'warning'
                   : 'critical'
             }
-            wrap
-            className="hidden sm:inline-flex font-mono max-w-full text-left"
+            title={`${restDefenseMatrix.structureLabel} · ${restDefenseMatrix.stabilityScore}`}
+            className="hidden sm:inline-flex font-mono max-w-full text-left shrink-0"
           >
-            {restDefenseMatrix.structureLabel.replace('Rest-Defense', 'Rest Def')} ·{' '}
-            {restDefenseMatrix.stabilityScore}
+            {restDefenseMatrix.structureLabel
+              .replace(/\s*\([^)]*\)\s*$/, '')
+              .replace('Rest-Defense Base', 'Rest Def')
+              .replace('Rest-Defense', 'Rest Def')
+              .trim()}{' '}
+            · {restDefenseMatrix.stabilityScore}
           </StatusBadge>
 
           {guardrails.length > 0 && (
@@ -1541,7 +1546,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                 return next;
               });
             }}
-            className={`inline-flex items-center gap-1.5 min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-md text-xs font-semibold border transition cursor-pointer whitespace-nowrap disabled:opacity-45 disabled:cursor-not-allowed ${
+            className={`inline-flex items-center gap-1.5 min-h-[44px] desktop-shell:min-h-[32px] px-3 desktop-shell:px-2 py-1 rounded-md text-xs font-semibold border transition cursor-pointer whitespace-nowrap disabled:opacity-45 disabled:cursor-not-allowed ${
               swapMode
                 ? 'bg-amber-500/15 border-amber-400/60 text-amber-700 dark:text-amber-300'
                 : 'bg-slate-100 dark:bg-slate-800/70 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-amber-400/50'
@@ -1707,12 +1712,14 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             className="md:hidden"
           />
 
-          {/* Formation Fit & Retraining Drawer Toggle (collapsed by default) */}
+          {/* Formation Fit & Retraining Drawer Toggle (collapsed by default, mutually exclusive with Setup) */}
           <DisclosureButton
-            onClick={() => setShowFitRetrainingDrawer((v) => !v)}
+            onClick={() =>
+              setActiveDrawer((prev) => (prev === 'fit-retraining' ? 'none' : 'fit-retraining'))
+            }
             expanded={showFitRetrainingDrawer}
             controlsId={fitRetrainingDrawerId}
-            className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 rounded-md border px-3 text-xs font-semibold transition cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 rounded-md border px-3 desktop-shell:px-2 text-xs font-semibold transition cursor-pointer whitespace-nowrap shrink-0 ${
               showFitRetrainingDrawer
                 ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
                 : 'border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 text-slate-800 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white'
@@ -1732,17 +1739,21 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             )}
           </DisclosureButton>
 
-          {/* Setup Drawer Toggle (collapsed by default on all viewports) */}
-          <button
-            type="button"
-            onClick={() => setShowSetup((v) => !v)}
-            aria-expanded={showSetup}
-            aria-controls={setupDrawerId}
-            className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 rounded-md border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 px-3 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white transition cursor-pointer whitespace-nowrap shrink-0"
+          {/* Setup Drawer Toggle (collapsed by default, mutually exclusive with Fit & Retraining) */}
+          <DisclosureButton
+            alwaysMounted
+            onClick={() => setActiveDrawer((prev) => (prev === 'setup' ? 'none' : 'setup'))}
+            expanded={showSetup}
+            controlsId={setupDrawerId}
+            className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 rounded-md border px-3 desktop-shell:px-2 text-xs font-semibold transition cursor-pointer whitespace-nowrap shrink-0 ${
+              showSetup
+                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                : 'border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 text-slate-800 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white'
+            }`}
           >
             <SlidersHorizontal
               aria-hidden="true"
-              className="w-3.5 h-3.5 text-emerald-500 shrink-0"
+              className={`w-3.5 h-3.5 shrink-0 ${showSetup ? 'text-current' : 'text-emerald-500'}`}
             />
             <span>Setup</span>
             {showSetup ? (
@@ -1750,7 +1761,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             ) : (
               <ChevronDown aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
             )}
-          </button>
+          </DisclosureButton>
         </div>
       </div>
 
@@ -2300,7 +2311,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
         {/* Visual Pitch */}
         <div className="lg:col-span-7 space-y-2">
           {/* Merged Pitch View Lens Radiogroup + 3-Stage Game-Phase Bar + Avg XI Fit (single row on md+; mobile uses toolbar MobileViewLensPicker for lens) */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
             <div
               role="radiogroup"
               aria-label="Pitch view lens"
@@ -2320,7 +2331,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                     tabIndex={active ? 0 : -1}
                     onClick={() => setPitchLens(lens.id)}
                     onKeyDown={(e) => handlePitchLensKeyDown(e, index)}
-                    className={`min-h-[44px] desktop-shell:min-h-[30px] px-3 py-1 rounded-lg border text-xs font-semibold transition cursor-pointer text-center whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
+                    className={`min-h-[44px] desktop-shell:min-h-[30px] px-2 py-1 rounded-lg border text-xs font-semibold transition cursor-pointer text-center whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
                       active
                         ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
                         : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -2344,7 +2355,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                     key={stage.id}
                     pressed={active}
                     onClick={() => setGamePhaseStage(stage.id)}
-                    className={`flex-1 min-w-[5.5rem] min-h-[44px] desktop-shell:min-h-[28px] px-2 py-1 rounded-lg text-xs font-semibold transition cursor-pointer text-center whitespace-normal leading-tight ${
+                    className={`flex-1 md:flex-none min-w-[5.5rem] md:min-w-0 min-h-[44px] desktop-shell:min-h-[28px] px-2 py-1 rounded-lg text-xs font-semibold transition cursor-pointer text-center whitespace-normal md:whitespace-nowrap leading-tight ${
                       active
                         ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/45'
                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 border border-transparent'

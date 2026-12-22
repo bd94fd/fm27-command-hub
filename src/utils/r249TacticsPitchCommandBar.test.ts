@@ -218,3 +218,48 @@ test('R623: InteractivePitchBuilder collapses secondary below-pitch panels behin
   assert.match(pitchSrc, /controlsId=\{mobileDiagnosticsId\}/);
   assert.match(pitchSrc, /showMobileDiagnostics \? 'block' : 'hidden md:block'/);
 });
+
+test('R702: InteractivePitchBuilder uses compact Rest Def pill with full tooltip, mutually exclusive drawers, Setup DisclosureButton active styling, and Escape dismissal', () => {
+  const html = renderToStaticMarkup(
+    React.createElement(InteractivePitchBuilder, {
+      players: makeSquad(),
+      activeShape: '4-3-3 DM Wide',
+      customSlots: [],
+      customTacticPresets: [
+        { id: 'home', name: 'Home', shape: '4-3-3 DM Wide', slots: [] },
+        { id: 'away', name: 'Away', shape: '4-3-3 DM Wide', slots: [] },
+        { id: 'hold', name: 'Hold Lead', shape: '4-3-3 DM Wide', slots: [] },
+      ],
+      activeTacticPresetId: 'home',
+      onSelectTacticPreset: () => undefined,
+      onRenameTacticPreset: () => undefined,
+      onDuplicateTacticPreset: () => undefined,
+      applyToAnalystOnly: false,
+      onChangeShape: () => undefined,
+      onChangeCustomSlots: () => undefined,
+      onChangeApplyToAnalystOnly: () => undefined,
+    }),
+  );
+
+  // Desktop Rest Defence pill omits duplicated formation name while preserving full label in title tooltip
+  assert.match(html, /title="[^"]*Rest-Defense Base \(4-3-3 DM Wide\) · \d+"/);
+  assert.match(html, />\d+-\d+ Rest Def · \d+</);
+
+  const pitchSrc = readFileSync(
+    new URL('../components/InteractivePitchBuilder.tsx', import.meta.url),
+    'utf8',
+  );
+  // Single mutually exclusive drawer state replaces independent booleans
+  assert.match(pitchSrc, /useState<'none' \| 'setup' \| 'fit-retraining'>\('none'\)/);
+  // Escape closes whichever drawer is open while preserving !renamingPresetId
+  assert.match(pitchSrc, /if \(activeDrawer === 'none'\) return;/);
+  assert.match(
+    pitchSrc,
+    /if \(event\.key === 'Escape' && !renamingPresetId\)\s*\{\s*setActiveDrawer\('none'\);/,
+  );
+  // Setup uses DisclosureButton with R647 translucent emerald active styling
+  assert.match(
+    pitchSrc,
+    /<DisclosureButton\s+alwaysMounted[\s\S]*?expanded=\{showSetup\}[\s\S]*?controlsId=\{setupDrawerId\}[\s\S]*?bg-emerald-500\/15 border-emerald-500\/40/,
+  );
+});
