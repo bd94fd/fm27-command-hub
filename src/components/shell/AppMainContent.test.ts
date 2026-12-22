@@ -1662,3 +1662,45 @@ test('R642: AppMainContent passes onOpenRelegatedRaids to AutoSyncWorkspace and 
   (autoSyncProps.onOpenRelegatedRaids as () => void)();
   assert.deepEqual(calls, [['recruitment', 'raids']]);
 });
+
+test('R695: AppMainContent keys SquadAnalyticsTable, StaffDirectory, and MatchLogArchive on snapshotResetNonce', () => {
+  const findElement = (
+    node: ReactNode,
+    predicate: (el: ReactElement<Record<string, unknown>>) => boolean,
+  ): ReactElement<Record<string, unknown>> | null => {
+    if (!node || typeof node !== 'object') return null;
+    if (Array.isArray(node)) {
+      for (const child of node) {
+        const hit = findElement(child, predicate);
+        if (hit) return hit;
+      }
+      return null;
+    }
+    const el = node as ReactElement<Record<string, unknown>>;
+    if (el.props && typeof el.props === 'object') {
+      if (predicate(el)) return el;
+      if ('children' in el.props) {
+        return findElement(el.props.children as ReactNode, predicate);
+      }
+    }
+    return null;
+  };
+
+  for (const [tab, propMarker] of [
+    ['squad', 'onAddPlayersToShortlist'],
+    ['staff', 'onSelectStaff'],
+    ['matches', 'onUpdateMatch'],
+  ] as const) {
+    const shellHarness = createComponentHarness(AppMainContent);
+    const tree = shellHarness.render(
+      makeAppMainProps({
+        activeTab: tab,
+        snapshotResetNonce: 7,
+        hydratedFmSave: makeMinimalHydratedSave(),
+      }),
+    );
+    const el = findElement(tree, (candidate) => propMarker in candidate.props);
+    assert.ok(el, `Expected element with ${propMarker} on tab ${tab}`);
+    assert.equal(el.key, '7', `Expected key="7" on ${tab} workspace element`);
+  }
+});

@@ -276,4 +276,44 @@ describe('StaffDirectory hook stability and state transition tests', () => {
     const targetsTab = screen.getByRole('tab', { name: /Hire Targets/i });
     assert.equal(targetsTab.getAttribute('aria-selected'), 'true');
   });
+
+  test('R695: remounting StaffDirectory with a new key resets search, department filter, and sort state', () => {
+    const { rerender } = render(
+      <StaffDirectory
+        key={0}
+        staff={SAMPLE_STAFF}
+        clubName="Club Alpha"
+        saveDate="14/03/2027"
+        onSelectStaff={() => {}}
+      />,
+    );
+
+    const searchInput = screen.getByLabelText('Filter staff name or role') as HTMLInputElement;
+    fireEvent.change(searchInput, { target: { value: 'Elena' } });
+    assert.equal(searchInput.value, 'Elena');
+    assert.equal(screen.queryByText('Graham Bell'), null);
+    assert.ok(screen.getByText('Elena Costa'));
+
+    const sortSelect = screen.getByLabelText('Sort staff directory') as HTMLSelectElement;
+    fireEvent.change(sortSelect, { target: { value: 'wage' } });
+    assert.equal(sortSelect.value, 'wage');
+
+    // Remount with incremented key (matching AppMainContent key={snapshotResetNonce})
+    rerender(
+      <StaffDirectory
+        key={1}
+        staff={SAMPLE_STAFF}
+        clubName="Club Beta"
+        saveDate="14/03/2027"
+        onSelectStaff={() => {}}
+      />,
+    );
+
+    const resetSearch = screen.getByLabelText('Filter staff name or role') as HTMLInputElement;
+    const resetSort = screen.getByLabelText('Sort staff directory') as HTMLSelectElement;
+    assert.equal(resetSearch.value, '');
+    assert.notEqual(resetSort.value, 'wage');
+    assert.ok(screen.getByText('Graham Bell'));
+    assert.ok(screen.getByText('Elena Costa'));
+  });
 });

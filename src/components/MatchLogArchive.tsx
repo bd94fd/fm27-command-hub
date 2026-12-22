@@ -247,11 +247,12 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
     () => readViewPreference(browserViewStorage(), 'matchesSeason') ?? '',
   );
 
-  useEffect(() => {
-    if (selectedSeason) {
-      writeViewPreference(browserViewStorage(), 'matchesSeason', selectedSeason);
+  const handleSelectSeason = (season: string) => {
+    setSelectedSeason(season);
+    if (season) {
+      writeViewPreference(browserViewStorage(), 'matchesSeason', season);
     }
-  }, [selectedSeason]);
+  };
   const [compFilter, setCompFilter] = useState<MatchCompetitionFilter | null>(null);
   const [venueFilter, setVenueFilter] = useState<MatchVenueFilter>('all');
   const [formationFilter, setFormationFilter] = useState<MatchFormationFilter>('all');
@@ -430,7 +431,10 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
     }
   };
 
-  const activeSeason = selectedSeason || currentSeason;
+  const activeSeason =
+    selectedSeason === 'ALL' || (selectedSeason && seasons.includes(selectedSeason))
+      ? selectedSeason
+      : currentSeason;
 
   const upcomingRunInSummary = useMemo(
     () => buildFixtureRunInSummary(upcomingFixtures, leagueStanding),
@@ -996,7 +1000,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                   saveDate={saveDate}
                   title="Match xG Momentum & Finishing Trends"
                   controlledSeason={activeSeason}
-                  onSeasonChange={setSelectedSeason}
+                  onSeasonChange={handleSelectSeason}
                   controlledScope={activeCompFilter}
                   onScopeChange={setCompFilter}
                   controlledVenue={venueFilter}
@@ -1185,7 +1189,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                   <ToggleButton
                     key={s}
                     pressed={activeSeason === s}
-                    onClick={() => setSelectedSeason(s)}
+                    onClick={() => handleSelectSeason(s)}
                     className={`min-h-[44px] desktop-shell:min-h-[30px] rounded-lg px-3 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
                       activeSeason === s
                         ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
@@ -1199,7 +1203,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                 {seasons.length > 1 && (
                   <ToggleButton
                     pressed={activeSeason === 'ALL'}
-                    onClick={() => setSelectedSeason('ALL')}
+                    onClick={() => handleSelectSeason('ALL')}
                     className={`min-h-[44px] desktop-shell:min-h-[30px] rounded-lg px-3 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
                       activeSeason === 'ALL'
                         ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'

@@ -940,6 +940,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                   </div>
                   <div className="xl:col-span-5 min-w-0 xl:border-l xl:border-slate-200 dark:xl:border-slate-800 xl:pl-4 pt-3 xl:pt-0 border-t xl:border-t-0 border-slate-200 dark:border-slate-800">
                     <MentoringMarketFinder
+                      key={snapshotResetNonce}
                       players={players}
                       recruitmentTargets={recruitmentTargets}
                       existingGroups={existingGroups}

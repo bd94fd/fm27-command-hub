@@ -286,4 +286,59 @@ describe('R578 HubFinancesPanel gating, neutral nulls, and sandbox baselines', (
       /The save file stored this ended contract's start and end dates in reverse order\./,
     );
   });
+
+  test('R695: remounts FinanceScenarioPanel when snapshotResetNonce increments so scenario deltas clear', () => {
+    const base = makeBaseFinancesData();
+    const clubAData: ClubFinancesPanelData = {
+      ...base,
+      cash: {
+        ...base.cash,
+        balanceAmount: 2_000_000,
+        monthlyNetAmount: -50_000,
+        monthlyBurnRate: 50_000,
+        runwayMonths: 40,
+        runwayLabel: '40 months',
+      },
+      payroll: {
+        ...base.payroll,
+        wagePayrollWeekly: 20_000,
+        wageBudgetWeekly: 25_000,
+        wageHeadroomWeekly: 5_000,
+      },
+    };
+    const clubBData: ClubFinancesPanelData = {
+      ...base,
+      cash: {
+        ...base.cash,
+        balanceAmount: 500_000,
+        monthlyNetAmount: -25_000,
+        monthlyBurnRate: 25_000,
+        runwayMonths: 20,
+        runwayLabel: '20 months',
+      },
+      payroll: {
+        ...base.payroll,
+        wagePayrollWeekly: 8_000,
+        wageBudgetWeekly: 10_000,
+        wageHeadroomWeekly: 2_000,
+      },
+    };
+
+    const { rerender } = render(
+      <HubFinancesPanel data={clubAData} players={makeComponentSquad()} snapshotResetNonce={0} />,
+    );
+
+    // Enter a wage delta in FinanceScenarioPanel
+    const wageDeltaInput = screen.getByLabelText(/Weekly wage change/i) as HTMLInputElement;
+    fireEvent.change(wageDeltaInput, { target: { value: '5000' } });
+    assert.equal(wageDeltaInput.value, '5000');
+
+    // Switch saves (increment snapshotResetNonce) -> FinanceScenarioPanel remounts cleanly
+    rerender(
+      <HubFinancesPanel data={clubBData} players={makeComponentSquad()} snapshotResetNonce={1} />,
+    );
+
+    const freshWageDeltaInput = screen.getByLabelText(/Weekly wage change/i) as HTMLInputElement;
+    assert.equal(freshWageDeltaInput.value, '');
+  });
 });

@@ -489,6 +489,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
         {hasScenarioBaselines ? (
           <>
             <FinanceScenarioPanel
+              key={snapshotResetNonce}
               balance={financesPanel.cash.balanceAmount}
               monthlyNet={financesPanel.cash.monthlyNetAmount}
               monthlyBurnRate={financesPanel.cash.monthlyBurnRate}

@@ -18,6 +18,11 @@ import { makeComponentHydratedSave } from '../test/componentFixtures';
 import { initTelemetry, resetTelemetryStateForTests } from '../utils/telemetry';
 import { resetUsageSignalStateForTests } from '../utils/usageSignals';
 import { CurrencyProvider } from '../context/CurrencyContext';
+import {
+  browserViewStorage,
+  readViewPreference,
+  writeViewPreference,
+} from '../utils/viewPreferences';
 import { MatchLogArchive } from './MatchLogArchive';
 
 describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
@@ -668,5 +673,75 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
       resetTelemetryStateForTests();
       resetUsageSignalStateForTests();
     }
+  });
+
+  test('R695: falls back to currentSeason when persisted matchesSeason is absent without overwriting browserViewStorage on mount, and resets filters on remount', async () => {
+    harness.cleanup();
+    harness = createComponentTestHarness({ width: 1280, height: 900 });
+
+    const hydrated = makeComponentHydratedSave();
+    const baseMatch = hydrated.updatedMatches[0];
+    assert.ok(baseMatch);
+    const clubBMatch = {
+      ...baseMatch,
+      id: 'club-b-match-1',
+      date: '14/09/2026',
+      opponent: 'Club B Opponent',
+      venue: 'H' as const,
+      competition: 'League',
+    };
+    const clubBMatch2 = {
+      ...baseMatch,
+      id: 'club-b-match-2',
+      date: '21/09/2026',
+      opponent: 'Club B Away Opponent',
+      venue: 'A' as const,
+      competition: 'League',
+    };
+
+    // Persist an invalid season from another save and an expanded desktop analytics preference
+    writeViewPreference(browserViewStorage(), 'matchesSeason', '2029/30');
+    writeViewPreference(browserViewStorage(), 'matchesDesktopAnalytics', 'expanded');
+
+    const { rerender } = render(
+      <MatchLogArchive
+        key={0}
+        matches={[clubBMatch, clubBMatch2]}
+        clubName="Club B"
+        saveDate="25/09/2026"
+        importCoverage="full_save"
+      />,
+    );
+
+    // Must fall back to Club B's currentSeason (2026/27) and show matches instead of empty list
+    assert.ok(screen.getByText(/Club B Opponent/));
+    assert.ok(screen.getByText(/Club B Away Opponent/));
+
+    // Must NOT overwrite the stored matchesSeason during mount hydration
+    assert.equal(readViewPreference(browserViewStorage(), 'matchesSeason'), '2029/30');
+    assert.equal(readViewPreference(browserViewStorage(), 'matchesDesktopAnalytics'), 'expanded');
+
+    // Apply a venue filter ('Home'), then remount with a new key (simulating snapshotResetNonce)
+    fireEvent.click(screen.getAllByRole('button', { name: /^Home/i })[0]);
+    assert.equal(screen.queryByText(/Club B Away Opponent/), null);
+    assert.ok(screen.getByText(/Club B Opponent/));
+
+    rerender(
+      <MatchLogArchive
+        key={1}
+        matches={[clubBMatch, clubBMatch2]}
+        clubName="Club C"
+        saveDate="25/09/2026"
+        importCoverage="full_save"
+      />,
+    );
+
+    // Venue filter is reset to 'all' and durable matchesDesktopAnalytics preference is preserved
+    assert.ok(screen.getByText(/Club B Opponent/));
+    assert.ok(screen.getByText(/Club B Away Opponent/));
+    assert.ok(screen.getByRole('button', { name: /Hide Analytics/i }));
+    await act(async () => {
+      await harness.flushMicrotasks(10);
+    });
   });
 });

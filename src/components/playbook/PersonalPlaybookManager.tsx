@@ -30,13 +30,48 @@ import {
   type PersonalPlaybookStore,
 } from '../../utils/personalPlaybook';
 
+interface PlaybookDraftSnapshot {
+  name: string;
+  preferredShape: string;
+  playingStyle: string;
+  clubAims: string;
+  recruitmentPhilosophy: string;
+  nonNegotiablesText: string;
+}
+
+type PendingPlaybookDiscardKey = 'cancel' | 'activate' | 'template' | 'blank';
+
+type PendingPlaybookDiscardAction =
+  | { kind: 'cancel' }
+  | { kind: 'activate'; id: string }
+  | { kind: 'template'; template: PersonalPlaybook }
+  | { kind: 'blank' };
+
+function createPlaybookDraftSnapshot(
+  draft: PersonalPlaybook,
+  nonNegotiablesText: string,
+): PlaybookDraftSnapshot {
+  return {
+    name: draft.name,
+    preferredShape: draft.preferredShape,
+    playingStyle: draft.playingStyle,
+    clubAims: draft.clubAims,
+    recruitmentPhilosophy: draft.recruitmentPhilosophy,
+    nonNegotiablesText,
+  };
+}
+
 export const PersonalPlaybookManager: React.FC = () => {
   const { isDemoMode, sessionResetNonce, storage: sessionStorage } = useWorkspaceSession();
   const [store, setStore] = useState<PersonalPlaybookStore>(() =>
     readPersonalPlaybookStore(sessionStorage),
   );
   const [editingDraft, setEditingDraft] = useState<PersonalPlaybook | null>(null);
+  const [initialDraftSnapshot, setInitialDraftSnapshot] = useState<PlaybookDraftSnapshot | null>(
+    null,
+  );
   const [nonNegotiablesText, setNonNegotiablesText] = useState<string>('');
+  const pendingDiscardActionRef = useRef<PendingPlaybookDiscardAction | null>(null);
   const deleteConfirm = useInlineConfirm<string>({
     armedMessage:
       'Confirm deleting custom playbook. Activate Tap Again to Delete to remove it, or press Escape or Cancel.',
@@ -45,10 +80,55 @@ export const PersonalPlaybookManager: React.FC = () => {
     focusConfirmOnArm: false,
     restoreFocusOnCancel: true,
   });
+  const discardConfirm = useInlineConfirm<PendingPlaybookDiscardKey>({
+    armedMessage:
+      'You have unsaved playbook edits. Activate Discard Changes to continue, or press Escape or Keep Editing.',
+    cancelledMessage: 'Discard cancelled. Keeping your playbook edits.',
+    confirmedMessage: 'Unsaved playbook changes discarded.',
+    focusConfirmOnArm: true,
+    restoreFocusOnCancel: true,
+    escapeEnabled: true,
+  });
   const confirmDeleteId = deleteConfirm.armedKey;
   const cancelDeleteConfirm = deleteConfirm.cancel;
+  const cancelDiscardConfirm = discardConfirm.cancel;
   const lastSessionKeyRef = useRef<string>(`${isDemoMode}::${sessionResetNonce}`);
   const lastStorageRef = useRef(sessionStorage);
+  const prevDeleteStatusRef = useRef(deleteConfirm.statusMessage);
+  const prevDiscardStatusRef = useRef(discardConfirm.statusMessage);
+  const liveStatusMessageRef = useRef('');
+
+  if (deleteConfirm.statusMessage !== prevDeleteStatusRef.current) {
+    prevDeleteStatusRef.current = deleteConfirm.statusMessage;
+    if (deleteConfirm.statusMessage) {
+      liveStatusMessageRef.current = deleteConfirm.statusMessage;
+    }
+  }
+  if (discardConfirm.statusMessage !== prevDiscardStatusRef.current) {
+    prevDiscardStatusRef.current = discardConfirm.statusMessage;
+    if (discardConfirm.statusMessage) {
+      liveStatusMessageRef.current = discardConfirm.statusMessage;
+    }
+  }
+
+  const isDraftDirty = useMemo(() => {
+    if (!editingDraft || !initialDraftSnapshot) return false;
+    return (
+      editingDraft.name !== initialDraftSnapshot.name ||
+      editingDraft.preferredShape !== initialDraftSnapshot.preferredShape ||
+      editingDraft.playingStyle !== initialDraftSnapshot.playingStyle ||
+      editingDraft.clubAims !== initialDraftSnapshot.clubAims ||
+      editingDraft.recruitmentPhilosophy !== initialDraftSnapshot.recruitmentPhilosophy ||
+      nonNegotiablesText !== initialDraftSnapshot.nonNegotiablesText
+    );
+  }, [editingDraft, initialDraftSnapshot, nonNegotiablesText]);
+
+  useEffect(() => {
+    if ((!editingDraft || !isDraftDirty) && discardConfirm.armed) {
+      pendingDiscardActionRef.current = null;
+      cancelDiscardConfirm({ restoreFocus: false, silent: true });
+    }
+  }, [editingDraft, isDraftDirty, discardConfirm.armed, cancelDiscardConfirm]);
 
   useEffect(() => {
     const nextSessionKey = `${isDemoMode}::${sessionResetNonce}`;
@@ -57,10 +137,13 @@ export const PersonalPlaybookManager: React.FC = () => {
       lastStorageRef.current = sessionStorage;
       setStore(readPersonalPlaybookStore(sessionStorage));
       setEditingDraft(null);
+      setInitialDraftSnapshot(null);
       setNonNegotiablesText('');
+      pendingDiscardActionRef.current = null;
       cancelDeleteConfirm({ restoreFocus: false, silent: true });
+      cancelDiscardConfirm({ restoreFocus: false, silent: true });
     }
-  }, [isDemoMode, sessionResetNonce, sessionStorage, cancelDeleteConfirm]);
+  }, [isDemoMode, sessionResetNonce, sessionStorage, cancelDeleteConfirm, cancelDiscardConfirm]);
 
   useEffect(() => {
     if (isDemoMode) return;
@@ -85,30 +168,114 @@ export const PersonalPlaybookManager: React.FC = () => {
     }
   };
 
-  const handleActivate = (id: string) => {
-    deleteConfirm.cancel({ restoreFocus: false, silent: true });
+  const closeEditor = () => {
     setEditingDraft(null);
+    setInitialDraftSnapshot(null);
+    setNonNegotiablesText('');
+  };
+
+  const openDraftEditor = (draft: PersonalPlaybook, nextNonNegotiablesText: string) => {
+    setEditingDraft(draft);
+    setNonNegotiablesText(nextNonNegotiablesText);
+    setInitialDraftSnapshot(createPlaybookDraftSnapshot(draft, nextNonNegotiablesText));
+  };
+
+  const executeActivate = (id: string) => {
+    deleteConfirm.cancel({ restoreFocus: false, silent: true });
+    closeEditor();
     persistStore({ ...store, activePlaybookId: id });
   };
 
-  const handleStartFromTemplate = (template: PersonalPlaybook) => {
+  const executeStartFromTemplate = (template: PersonalPlaybook) => {
     deleteConfirm.cancel({ restoreFocus: false, silent: true });
     const cloned = cloneTemplateToCustomPlaybook(template);
-    setEditingDraft(cloned);
-    setNonNegotiablesText(cloned.nonNegotiables.join('\n'));
+    openDraftEditor(cloned, cloned.nonNegotiables.join('\n'));
+  };
+
+  const executeStartBlank = () => {
+    deleteConfirm.cancel({ restoreFocus: false, silent: true });
+    const blank = createBlankCustomPlaybook();
+    openDraftEditor(blank, '');
+  };
+
+  const armDiscardConfirm = (action: PendingPlaybookDiscardAction) => {
+    deleteConfirm.cancel({ restoreFocus: false, silent: true });
+    pendingDiscardActionRef.current = action;
+    discardConfirm.arm(action.kind);
+  };
+
+  const handleActivate = (id: string) => {
+    if (editingDraft && isDraftDirty) {
+      armDiscardConfirm({ kind: 'activate', id });
+      return;
+    }
+    pendingDiscardActionRef.current = null;
+    discardConfirm.cancel({ restoreFocus: false, silent: true });
+    executeActivate(id);
+  };
+
+  const handleStartFromTemplate = (template: PersonalPlaybook) => {
+    if (editingDraft && isDraftDirty) {
+      armDiscardConfirm({ kind: 'template', template });
+      return;
+    }
+    pendingDiscardActionRef.current = null;
+    discardConfirm.cancel({ restoreFocus: false, silent: true });
+    executeStartFromTemplate(template);
   };
 
   const handleStartBlank = () => {
-    deleteConfirm.cancel({ restoreFocus: false, silent: true });
-    const blank = createBlankCustomPlaybook();
-    setEditingDraft(blank);
-    setNonNegotiablesText('');
+    if (editingDraft && isDraftDirty) {
+      armDiscardConfirm({ kind: 'blank' });
+      return;
+    }
+    pendingDiscardActionRef.current = null;
+    discardConfirm.cancel({ restoreFocus: false, silent: true });
+    executeStartBlank();
   };
 
   const handleEditCustom = (playbook: PersonalPlaybook) => {
     deleteConfirm.cancel({ restoreFocus: false, silent: true });
-    setEditingDraft({ ...playbook, nonNegotiables: [...playbook.nonNegotiables] });
-    setNonNegotiablesText(playbook.nonNegotiables.join('\n'));
+    pendingDiscardActionRef.current = null;
+    discardConfirm.cancel({ restoreFocus: false, silent: true });
+    openDraftEditor(
+      { ...playbook, nonNegotiables: [...playbook.nonNegotiables] },
+      playbook.nonNegotiables.join('\n'),
+    );
+  };
+
+  const handleCancelEdit = () => {
+    if (editingDraft && isDraftDirty) {
+      armDiscardConfirm({ kind: 'cancel' });
+      return;
+    }
+    pendingDiscardActionRef.current = null;
+    discardConfirm.cancel({ restoreFocus: false, silent: true });
+    closeEditor();
+  };
+
+  const handleConfirmDiscard = () => {
+    const pending = pendingDiscardActionRef.current;
+    pendingDiscardActionRef.current = null;
+    discardConfirm.complete('Unsaved playbook changes discarded.');
+    if (!pending || pending.kind === 'cancel') {
+      closeEditor();
+      return;
+    }
+    if (pending.kind === 'activate') {
+      executeActivate(pending.id);
+      return;
+    }
+    if (pending.kind === 'template') {
+      executeStartFromTemplate(pending.template);
+      return;
+    }
+    executeStartBlank();
+  };
+
+  const handleKeepEditing = () => {
+    pendingDiscardActionRef.current = null;
+    discardConfirm.cancel({ restoreFocus: true });
   };
 
   const handleSaveDraft = (e: React.SubmitEvent<HTMLFormElement>) => {
@@ -135,11 +302,13 @@ export const PersonalPlaybookManager: React.FC = () => {
       ? store.customPlaybooks.map((p) => (p.id === saved.id ? saved : p))
       : [...store.customPlaybooks, saved];
 
+    pendingDiscardActionRef.current = null;
+    discardConfirm.cancel({ restoreFocus: false, silent: true });
     persistStore({
       activePlaybookId: saved.id,
       customPlaybooks: nextCustom,
     });
-    setEditingDraft(null);
+    closeEditor();
   };
 
   const handleCancelDelete = () => {
@@ -147,6 +316,8 @@ export const PersonalPlaybookManager: React.FC = () => {
   };
 
   const handleRequestDeleteCustom = (id: string) => {
+    pendingDiscardActionRef.current = null;
+    discardConfirm.cancel({ restoreFocus: false, silent: true });
     if (!deleteConfirm.isArmed(id)) {
       deleteConfirm.arm(id);
       return;
@@ -164,14 +335,14 @@ export const PersonalPlaybookManager: React.FC = () => {
       customPlaybooks: nextCustom,
     });
     if (editingDraft?.id === id) {
-      setEditingDraft(null);
+      closeEditor();
     }
   };
 
   return (
     <div className="space-y-4" data-testid="personal-playbook-manager">
       <div {...deleteConfirm.statusRegionProps} className="sr-only">
-        {deleteConfirm.statusMessage}
+        {liveStatusMessageRef.current}
       </div>
       {/* Active Playbook Selector & Actions */}
       <div className="rounded-xl border border-emerald-500/35 bg-slate-900 p-3.5 space-y-3">
@@ -371,10 +542,37 @@ export const PersonalPlaybookManager: React.FC = () => {
             />
           </label>
 
+          {discardConfirm.armed && (
+            <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 flex flex-wrap items-center justify-between gap-2 min-w-0 max-w-full">
+              <p className="text-xs font-medium text-amber-200 min-w-0">
+                You have unsaved playbook changes. Discard them?
+              </p>
+              <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full desktop-shell:shrink-0">
+                <ActionButton
+                  ref={discardConfirm.confirmRef}
+                  variant="danger"
+                  size="sm"
+                  onClick={handleConfirmDiscard}
+                  className="border border-rose-400"
+                >
+                  Discard Changes
+                </ActionButton>
+                <button
+                  type="button"
+                  onClick={handleKeepEditing}
+                  className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 text-xs font-semibold text-slate-200 cursor-pointer"
+                >
+                  Keep Editing
+                </button>
+              </div>
+            </div>
+          )}
+
           <div className="flex flex-wrap justify-end gap-2 pt-1">
             <button
+              ref={discardConfirm.triggerRef}
               type="button"
-              onClick={() => setEditingDraft(null)}
+              onClick={handleCancelEdit}
               className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-4 text-xs font-semibold text-slate-200 cursor-pointer"
             >
               Cancel

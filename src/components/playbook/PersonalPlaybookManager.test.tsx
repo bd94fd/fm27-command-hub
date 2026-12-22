@@ -259,4 +259,102 @@ describe('R591 PersonalPlaybookManager behavioral DOM suite', () => {
       unsub();
     }
   });
+
+  test('R695: guards dirty playbook drafts with inline Discard Changes / Keep Editing across Cancel, Escape, template, blank, and switcher actions', () => {
+    const storage = createMemoryStorage();
+    const { rerender } = renderManager({ storage, sessionResetNonce: 0 });
+    const secondTemplate = BUILT_IN_PLAYBOOK_TEMPLATES[1];
+    assert.ok(secondTemplate);
+
+    // Clean draft closes in one click without confirmation
+    fireEvent.click(screen.getByRole('button', { name: /New Custom/i }));
+    assert.ok(screen.getByText(/Customise Your Playbook/i));
+    fireEvent.click(screen.getByRole('button', { name: /^Cancel$/i }));
+    assert.equal(screen.queryByText(/Customise Your Playbook/i), null);
+
+    // Dirty draft arms inline confirm on Cancel; Keep Editing and Escape keep edits intact
+    fireEvent.click(screen.getByRole('button', { name: /New Custom/i }));
+    const nameInput = screen.getByLabelText(/Playbook Name/i) as HTMLInputElement;
+    fireEvent.change(nameInput, { target: { value: 'Unsaved Blueprint' } });
+
+    fireEvent.click(screen.getByRole('button', { name: /^Cancel$/i }));
+    assert.ok(screen.getByRole('button', { name: 'Discard Changes' }));
+    assert.ok(screen.getByRole('button', { name: 'Keep Editing' }));
+    assert.ok(screen.getByText(/Customise Your Playbook/i));
+
+    // Keep Editing disarms without losing text
+    fireEvent.click(screen.getByRole('button', { name: 'Keep Editing' }));
+    assert.equal(screen.queryByRole('button', { name: 'Discard Changes' }), null);
+    assert.equal(
+      (screen.getByLabelText(/Playbook Name/i) as HTMLInputElement).value,
+      'Unsaved Blueprint',
+    );
+
+    // Escape disarms without losing text
+    fireEvent.click(screen.getByRole('button', { name: /^Cancel$/i }));
+    assert.ok(screen.getByRole('button', { name: 'Discard Changes' }));
+    fireEvent.keyDown(harness.window, { key: 'Escape' });
+    assert.equal(screen.queryByRole('button', { name: 'Discard Changes' }), null);
+    assert.equal(
+      (screen.getByLabelText(/Playbook Name/i) as HTMLInputElement).value,
+      'Unsaved Blueprint',
+    );
+
+    // Reverting field back to clean disarms silently
+    fireEvent.click(screen.getByRole('button', { name: /^Cancel$/i }));
+    assert.ok(screen.getByRole('button', { name: 'Discard Changes' }));
+    fireEvent.change(screen.getByLabelText(/Playbook Name/i), {
+      target: { value: 'My Custom Playbook' },
+    });
+    assert.equal(screen.queryByRole('button', { name: 'Discard Changes' }), null);
+
+    // Dirty draft guards switching active playbook and completes switch on Discard Changes
+    fireEvent.change(screen.getByLabelText(/Non-Negotiable Rules/i), {
+      target: { value: 'Never sell U21 starters' },
+    });
+    const secondBtn = screen.getByRole('button', {
+      name: new RegExp(secondTemplate.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')),
+    });
+    fireEvent.click(secondBtn);
+    assert.ok(screen.getByRole('button', { name: 'Discard Changes' }));
+    assert.equal(
+      readPersonalPlaybookStore(storage).activePlaybookId,
+      BUILT_IN_PLAYBOOK_TEMPLATES[0].id,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Discard Changes' }));
+    assert.equal(screen.queryByText(/Customise Your Playbook/i), null);
+    assert.equal(readPersonalPlaybookStore(storage).activePlaybookId, secondTemplate.id);
+
+    // Dirty draft guards Use as Template and New Custom
+    fireEvent.click(screen.getByRole('button', { name: /New Custom/i }));
+    fireEvent.change(screen.getByLabelText(/Playing Style/i), {
+      target: { value: 'High press draft' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Use as Template/i }));
+    assert.ok(screen.getByRole('button', { name: 'Discard Changes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Discard Changes' }));
+    assert.ok(screen.getByText(/Customise Your Playbook/i));
+    assert.notEqual(
+      (screen.getByLabelText(/Playing Style/i) as HTMLTextAreaElement).value,
+      'High press draft',
+    );
+
+    // Session reset disarms and closes editor silently
+    fireEvent.change(screen.getByLabelText(/Club Aims/i), { target: { value: 'Win the title' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Cancel$/i }));
+    assert.ok(screen.getByRole('button', { name: 'Discard Changes' }));
+    rerender(
+      <WorkspaceSessionProvider
+        isDemoMode={false}
+        clubKey="club:kvv-zelzate"
+        sessionResetNonce={1}
+        storage={storage}
+      >
+        <PersonalPlaybookManager />
+      </WorkspaceSessionProvider>,
+    );
+    assert.equal(screen.queryByText(/Customise Your Playbook/i), null);
+    assert.equal(screen.queryByRole('button', { name: 'Discard Changes' }), null);
+  });
 });

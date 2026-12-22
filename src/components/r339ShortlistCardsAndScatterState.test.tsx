@@ -385,4 +385,63 @@ describe('R339: 2-column stacked shortlist cards and unified scatter state', () 
     );
     assert.ok(screen.getByRole('button', { name: 'ALL' }).className.includes('bg-emerald-500/20'));
   });
+
+  test('R695: remounting SquadAnalyticsTable on key={snapshotResetNonce} resets search and filters while preserving saved squadView preference', async () => {
+    const squad = makeComponentSquad();
+    const target = makeTarget({ uid: 778, name: 'Overlay Target 2', primaryPosition: 'ST' });
+
+    const { rerender } = render(
+      <CurrencyProvider currencySymbol="£">
+        <CompareTrayProvider>
+          <SquadAnalyticsTable
+            key={0}
+            players={squad}
+            recruitmentTargets={[target]}
+            snapshotResetNonce={0}
+          />
+        </CompareTrayProvider>
+      </CurrencyProvider>,
+    );
+
+    // Enter search text on Players tab
+    const searchInput = screen.getByPlaceholderText(/Search player/i) as HTMLInputElement;
+    fireEvent.change(searchInput, { target: { value: 'ZZZ-NO-MATCH' } });
+    assert.equal(searchInput.value, 'ZZZ-NO-MATCH');
+
+    // Switch to Analytics tab (persists squadView='analytics' in browserViewStorage)
+    fireEvent.click(screen.getByRole('tab', { name: /Analytics/i }));
+    await waitFor(() => {
+      assert.ok(screen.getByLabelText('Select X axis metric'));
+    });
+    fireEvent.change(screen.getByLabelText('Select X axis metric'), {
+      target: { value: 'passing' },
+    });
+
+    // Remount with incremented key (simulating AppMainContent key={snapshotResetNonce})
+    rerender(
+      <CurrencyProvider currencySymbol="£">
+        <CompareTrayProvider>
+          <SquadAnalyticsTable
+            key={1}
+            players={squad}
+            recruitmentTargets={[target]}
+            snapshotResetNonce={1}
+          />
+        </CompareTrayProvider>
+      </CurrencyProvider>,
+    );
+
+    // Durable squadView ('analytics') is preserved while scatterState resets to default
+    await waitFor(() => {
+      assert.equal(
+        (screen.getByLabelText('Select X axis metric') as HTMLSelectElement).value,
+        'pace',
+      );
+    });
+
+    // Switch back to Players tab and confirm search input was reset
+    fireEvent.click(screen.getByRole('tab', { name: /Players/i }));
+    const resetSearch = screen.getByPlaceholderText(/Search player/i) as HTMLInputElement;
+    assert.equal(resetSearch.value, '');
+  });
 });
