@@ -7,6 +7,7 @@
  */
 
 import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
+import { resolveClubWeeklyWageShare } from './loanSemantics';
 import { classifyMatchEntryBucket, sortMatchesChronologically } from './matchScopeHelpers';
 
 export type AnalyticsDeckTabId = 'pitch' | 'finishing' | 'pressing' | 'age' | 'depth';
@@ -424,8 +425,8 @@ export function buildWageValueRows(players: readonly PlayerRecord[]): WageValueR
 
   for (const player of players) {
     if (player.onTrial) continue;
-    const wagePw = player.wagePw;
-    if (typeof wagePw !== 'number' || !Number.isFinite(wagePw) || wagePw <= 0) {
+    const wagePw = resolveClubWeeklyWageShare(player);
+    if (wagePw === null || wagePw <= 0) {
       continue;
     }
 

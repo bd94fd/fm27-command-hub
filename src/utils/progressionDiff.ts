@@ -824,6 +824,7 @@ export function computeProgressionDiff(
     const basePlayer = baselinePlayers[uid];
 
     if (!basePlayer) {
+      if (latestPlayer.onLoan === true) continue;
       const dnaEval = evaluatePlayerClubDna(
         latestPlayer.position,
         latestPlayer.attributes as Partial<PlayerRecord['attributes']>,

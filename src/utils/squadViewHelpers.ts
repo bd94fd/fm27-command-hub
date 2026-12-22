@@ -10,7 +10,7 @@ import {
 import { emitStorageQuotaWarning } from './feedbackBus';
 import { publishCrossTabUpdate } from '../services/crossTabSync';
 import { isPlaceholderValue } from './displayValue';
-import { canRenewPlayerContract } from './loanSemantics';
+import { canRenewPlayerContract, resolveClubWeeklyWageShare } from './loanSemantics';
 import { classifyPositionGroup } from './positionGroup';
 
 import { isSuspensionActiveForCompetition } from './suspensionHelpers';
@@ -852,7 +852,7 @@ export function readSquadSortNumericValue(
     case 'heightCm':
       return isValidFiniteNumber(p.heightCm) && p.heightCm > 0 ? p.heightCm : null;
     case 'wage':
-      return isValidFiniteNumber(p.wagePw) && p.wagePw > 0 ? p.wagePw : null;
+      return resolveClubWeeklyWageShare(p);
     case 'value':
       if (p.marketValueCapped || p.marketValueState === 'capped') return null;
       return isValidFiniteNumber(p.marketValue) && p.marketValue > 0 ? p.marketValue : null;
@@ -1066,7 +1066,7 @@ export function computeSquadSummary(rows: EnrichedSquadRow[]): SquadSummaryStats
       ageSum += r.player.age;
       ageCount += 1;
     }
-    totalWagePw += r.player.wagePw || 0;
+    totalWagePw += resolveClubWeeklyWageShare(r.player) ?? 0;
     if (r.isBanned) bannedCount += 1;
     if (r.isInjured) injuredCount += 1;
     if (r.isExpiringSoon) expiringSoonCount += 1;
