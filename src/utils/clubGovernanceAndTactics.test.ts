@@ -553,3 +553,222 @@ test('R664: buildClubGovernanceState excludes trialist players from playerPromis
     'Permanent player promise audit must remain active',
   );
 });
+
+test('R687: buildClubGovernanceState audits core-starter reserve/U21 and early-season promises while keeping Squad Player excluded', () => {
+  const makeMatches = (count: number) =>
+    Array.from({ length: count }, (_, idx) => ({
+      dateIso: `2027-09-${String(idx + 1).padStart(2, '0')}`,
+      dateDmy: `${String(idx + 1).padStart(2, '0')}/09/2027`,
+      competition: 'Challenger Pro League',
+      opponent: `Opp ${idx + 1}`,
+      score: '2-0',
+    }));
+
+  const makePromisePlayer = (
+    id: string,
+    uid: number,
+    promisedPlayingTime: string,
+    teamSlot?: number,
+  ): PlayerRecord =>
+    makePlayer({
+      id,
+      uid,
+      name: id,
+      minutes: 0,
+      apps: '0',
+      teamSlot,
+      contractDetails: {
+        promisedPlayingTime,
+        releaseClauses: [],
+        optionalExtensionYears: 0,
+        bonuses: {},
+        loanWageContributionPct: null,
+      },
+    });
+
+  // 1. Reserve/U21 (teamSlot: 1) across 10 competitive matches:
+  //    Star Player, Important Player, and Regular Starter must breach; Squad Player must stay excluded.
+  const tenMatchDecoded = {
+    meta: { clubName: 'KVV Zelzate', managerName: 'Bobby Dean', gameDateDmy: '15/11/2027' },
+    leagueStanding: { played: 10, position: 3, totalTeams: 16 },
+    playedMatches: makeMatches(10),
+  } as unknown as DecodedFmSavePayload;
+
+  const reservePlayers = [
+    makePromisePlayer('res-star', 501, 'Star Player', 1),
+    makePromisePlayer('res-important', 502, 'Important Player', 1),
+    makePromisePlayer('res-regular', 503, 'Regular Starter', 1),
+    makePromisePlayer('res-squad', 504, 'Squad Player', 1),
+    makePromisePlayer('res-impact', 505, 'Impact Sub', 1),
+  ];
+
+  const reserveGov = buildClubGovernanceState(
+    tenMatchDecoded,
+    reservePlayers,
+    createSeedFm27BinaryDictionary(),
+  );
+  assert.equal(reserveGov.promisesAtRiskCount, 3);
+  for (const expectedId of ['res-star', 'res-important', 'res-regular']) {
+    const audit = reserveGov.playerPromiseAudits.find((a) => a.playerId === expectedId);
+    assert.ok(audit, `Expected reserve core starter ${expectedId} to be audited`);
+    assert.equal(audit.status, 'breached');
+  }
+  assert.equal(
+    reserveGov.playerPromiseAudits.some((a) => a.playerId === 'res-squad'),
+    false,
+    'Reserve Squad Player must remain excluded',
+  );
+  assert.equal(
+    reserveGov.playerPromiseAudits.some((a) => a.playerId === 'res-impact'),
+    false,
+    'Reserve Impact Sub must remain excluded',
+  );
+
+  // 2. Senior early-season grace (4 competitive matches):
+  //    Star Player, Important Player, and Regular Starter with 0m -> at_risk; Squad Player -> preseason.
+  const fourMatchDecoded = {
+    meta: { clubName: 'KVV Zelzate', managerName: 'Bobby Dean', gameDateDmy: '20/09/2027' },
+    leagueStanding: { played: 4, position: 5, totalTeams: 16 },
+    playedMatches: makeMatches(4),
+  } as unknown as DecodedFmSavePayload;
+
+  const seniorPlayers = [
+    makePromisePlayer('sen-star', 601, 'Star Player', 0),
+    makePromisePlayer('sen-important', 602, 'Important Player', 0),
+    makePromisePlayer('sen-regular', 603, 'Regular Starter', 0),
+    makePromisePlayer('sen-squad', 604, 'Squad Player', 0),
+  ];
+
+  const earlyGov = buildClubGovernanceState(
+    fourMatchDecoded,
+    seniorPlayers,
+    createSeedFm27BinaryDictionary(),
+  );
+  assert.equal(earlyGov.promisesAtRiskCount, 3);
+  for (const expectedId of ['sen-star', 'sen-important', 'sen-regular']) {
+    const audit = earlyGov.playerPromiseAudits.find((a) => a.playerId === expectedId);
+    assert.ok(audit, `Expected senior core starter ${expectedId} to be audited`);
+    assert.equal(audit.status, 'at_risk');
+  }
+  const squadAudit = earlyGov.playerPromiseAudits.find((a) => a.playerId === 'sen-squad');
+  assert.ok(squadAudit);
+  assert.equal(squadAudit.status, 'preseason');
+});
+
+test('R687: buildLastMatchTacticBlueprint normalizes standard position aliases to match canonical tacticalEffectivenessScore', () => {
+  const xiSpecs: Array<{
+    uid: number;
+    canonicalSlot: string;
+    aliasSlot: string;
+    ratingKey: string;
+    positionText: string;
+  }> = [
+    { uid: 701, canonicalSlot: 'DL', aliasSlot: 'LB', ratingKey: 'DL', positionText: 'D (L)' },
+    { uid: 702, canonicalSlot: 'DCL', aliasSlot: 'LCB', ratingKey: 'DC', positionText: 'D (C)' },
+    { uid: 703, canonicalSlot: 'DCR', aliasSlot: 'RCB', ratingKey: 'DC', positionText: 'D (C)' },
+    { uid: 704, canonicalSlot: 'DR', aliasSlot: 'RB', ratingKey: 'DR', positionText: 'D (R)' },
+    { uid: 705, canonicalSlot: 'DM', aliasSlot: 'CDM', ratingKey: 'DM', positionText: 'DM' },
+    { uid: 706, canonicalSlot: 'MCL', aliasSlot: 'LCM', ratingKey: 'MC', positionText: 'M (C)' },
+    { uid: 707, canonicalSlot: 'MCR', aliasSlot: 'RCM', ratingKey: 'MC', positionText: 'M (C)' },
+    { uid: 708, canonicalSlot: 'AML', aliasSlot: 'LW', ratingKey: 'AML', positionText: 'AM (L)' },
+    { uid: 709, canonicalSlot: 'AMC', aliasSlot: 'CAM', ratingKey: 'AMC', positionText: 'AM (C)' },
+    { uid: 710, canonicalSlot: 'AMR', aliasSlot: 'RW', ratingKey: 'AMR', positionText: 'AM (R)' },
+    { uid: 711, canonicalSlot: 'ST', aliasSlot: 'CF', ratingKey: 'ST', positionText: 'ST (C)' },
+  ];
+
+  const players: PlayerRecord[] = xiSpecs.map((spec) =>
+    makePlayer({
+      id: `p-${spec.uid}`,
+      uid: spec.uid,
+      name: `Player ${spec.uid}`,
+      position: spec.positionText,
+      positionRatings: { [spec.ratingKey]: 20 },
+      attributes: {
+        pace: 16,
+        acceleration: 16,
+        stamina: 16,
+        jumpingReach: 14,
+        determination: 15,
+        passing: 15,
+        finishing: 15,
+        tackling: 15,
+        firstTouch: 15,
+        decisions: 16,
+        workRate: 15,
+        offTheBall: 15,
+      },
+    }),
+  );
+
+  const buildDecodedWithSlots = (useAlias: boolean) =>
+    ({
+      meta: { clubName: 'KVV Zelzate', gameDateDmy: '15/11/2027' },
+      tactics: [
+        {
+          name: '4-1-2-3 Test',
+          formation: '4-1-2-3',
+          mentality: 'Positive',
+          slots: xiSpecs.map((spec, idx) => ({
+            slotIndex: idx,
+            position: useAlias ? spec.aliasSlot : spec.canonicalSlot,
+            outOfPossessionPosition: useAlias ? spec.aliasSlot : spec.canonicalSlot,
+            inPossessionRole: 'Role',
+            outOfPossessionRole: 'Role',
+            playerUid: spec.uid,
+            playerName: `Player ${spec.uid}`,
+          })),
+        },
+      ],
+    }) as unknown as DecodedFmSavePayload;
+
+  const canonicalBp = buildLastMatchTacticBlueprint(
+    buildDecodedWithSlots(false),
+    players,
+    0,
+    { bySlot: {}, byFingerprint: {} },
+    createSeedFm27BinaryDictionary(),
+  );
+  const aliasedBp = buildLastMatchTacticBlueprint(
+    buildDecodedWithSlots(true),
+    players,
+    0,
+    { bySlot: {}, byFingerprint: {} },
+    createSeedFm27BinaryDictionary(),
+  );
+
+  assert.ok(canonicalBp && aliasedBp);
+  assert.equal(canonicalBp.tacticalEffectivenessScore, 98);
+  assert.equal(aliasedBp.tacticalEffectivenessScore, canonicalBp.tacticalEffectivenessScore);
+
+  // Safe fallback for unrecognized custom slot codes without throwing or NaN
+  const customDecoded = {
+    meta: { clubName: 'KVV Zelzate', gameDateDmy: '15/11/2027' },
+    tactics: [
+      {
+        name: 'Custom Slot Test',
+        formation: 'Custom',
+        mentality: 'Balanced',
+        slots: [
+          {
+            slotIndex: 0,
+            position: 'CUSTOM_XYZ',
+            outOfPossessionPosition: 'CUSTOM_XYZ',
+            inPossessionRole: 'Role',
+            outOfPossessionRole: 'Role',
+            playerUid: 701,
+            playerName: 'Player 701',
+          },
+        ],
+      },
+    ],
+  } as unknown as DecodedFmSavePayload;
+  const customBp = buildLastMatchTacticBlueprint(
+    customDecoded,
+    [players[0]],
+    0,
+    { bySlot: {}, byFingerprint: {} },
+    createSeedFm27BinaryDictionary(),
+  );
+  assert.ok(customBp);
+  assert.equal(Number.isFinite(customBp.tacticalEffectivenessScore), true);
+});

@@ -27,7 +27,10 @@ export function isSuspensionActiveForCompetition(
   ban: ActiveSuspensionRecord,
   nextCompetitionName?: string | null,
 ): boolean {
-  if (ban.matchesRemaining !== undefined && ban.matchesRemaining <= 0) {
+  if (
+    ban.matchesRemaining !== undefined &&
+    (!Number.isFinite(ban.matchesRemaining) || ban.matchesRemaining <= 0)
+  ) {
     return false;
   }
   const scope = (ban.scope || 'league').toLowerCase();
@@ -36,11 +39,7 @@ export function isSuspensionActiveForCompetition(
 
   const nextNorm = nextCompetitionName.trim().toLowerCase();
   const banCompNorm = (ban.competitionName || '').trim().toLowerCase();
-  if (
-    banCompNorm &&
-    nextNorm &&
-    (nextNorm.includes(banCompNorm) || banCompNorm.includes(nextNorm))
-  ) {
+  if (banCompNorm && nextNorm && banCompNorm === nextNorm) {
     return true;
   }
 

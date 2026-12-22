@@ -68,3 +68,78 @@ test('isSuspensionActiveForCompetition evaluates remaining matches, scope, and c
     true,
   );
 });
+
+test('R687: isSuspensionActiveForCompetition rejects NaN, non-finite, and non-positive matchesRemaining while preserving undefined', () => {
+  assert.equal(
+    isSuspensionActiveForCompetition(makeBan({ matchesRemaining: Number.NaN }), 'Premier League'),
+    false,
+  );
+  assert.equal(
+    isSuspensionActiveForCompetition(
+      makeBan({ matchesRemaining: Number.POSITIVE_INFINITY }),
+      'Premier League',
+    ),
+    false,
+  );
+  assert.equal(
+    isSuspensionActiveForCompetition(
+      makeBan({ matchesRemaining: Number.NEGATIVE_INFINITY }),
+      'Premier League',
+    ),
+    false,
+  );
+  assert.equal(
+    isSuspensionActiveForCompetition(makeBan({ matchesRemaining: -2 }), 'Premier League'),
+    false,
+  );
+  assert.equal(
+    isSuspensionActiveForCompetition(makeBan({ matchesRemaining: 0 }), 'Premier League'),
+    false,
+  );
+  assert.equal(
+    isSuspensionActiveForCompetition(makeBan({ matchesRemaining: undefined }), 'Premier League'),
+    true,
+  );
+});
+
+test('R687: isSuspensionActiveForCompetition uses exact normalized competition matching without substring cross-blocking', () => {
+  // Overlapping competition names must NOT cross-block in either direction
+  assert.equal(
+    isSuspensionActiveForCompetition(
+      makeBan({ scope: 'league', competitionName: 'Premier League' }),
+      'Premier League Cup',
+    ),
+    false,
+  );
+  assert.equal(
+    isSuspensionActiveForCompetition(
+      makeBan({ scope: 'cup', competitionName: 'Premier League Cup' }),
+      'Premier League',
+    ),
+    false,
+  );
+  // Exact normalized match (case/whitespace insensitive) still applies even when scope disagrees
+  assert.equal(
+    isSuspensionActiveForCompetition(
+      makeBan({ scope: 'league', competitionName: '  Premier League Cup  ' }),
+      'premier league cup',
+    ),
+    true,
+  );
+  // Exact match for league competition applies
+  assert.equal(
+    isSuspensionActiveForCompetition(
+      makeBan({ scope: 'league', competitionName: 'Premier League' }),
+      'Premier League',
+    ),
+    true,
+  );
+  // Unknown/omitted next competition preserves conservative exclusion
+  assert.equal(
+    isSuspensionActiveForCompetition(
+      makeBan({ scope: 'league', competitionName: 'Premier League' }),
+      '',
+    ),
+    true,
+  );
+});
