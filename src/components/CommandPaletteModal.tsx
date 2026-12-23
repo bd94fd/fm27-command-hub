@@ -143,7 +143,7 @@ export function buildCommandPaletteNavItems({
       subtitle: 'Inspect player attributes, role fit scores, and season output',
       badge: 'Tab',
       onSelect: () => {
-        onSelectTab('squad');
+        onSelectTab('squad', 'table');
         onClose();
       },
     },
@@ -153,8 +153,9 @@ export function buildCommandPaletteNavItems({
       title: 'Tactical War Room & Matchday Companion',
       subtitle: 'Dual-Phase IP/OOP Best XI, Rest Defence Matrix, and Touchline Companion',
       badge: 'Tab',
+      keywords: ['role weights', 'ball sim', 'phase simulator'],
       onSelect: () => {
-        onSelectTab('tactics');
+        onSelectTab('tactics', 'pitch');
         onClose();
       },
     },
@@ -168,7 +169,7 @@ export function buildCommandPaletteNavItems({
       subtitle: 'Club DNA scouting, contract horizon monitor, and squad depth audit',
       badge: 'Tab',
       onSelect: () => {
-        onSelectTab('recruitment');
+        onSelectTab('recruitment', 'decisions');
         onClose();
       },
     },
@@ -179,7 +180,7 @@ export function buildCommandPaletteNavItems({
       subtitle: '8-department coaching, medical, and recruitment efficiency audit',
       badge: 'Tab',
       onSelect: () => {
-        onSelectTab('staff');
+        onSelectTab('staff', 'directory');
         onClose();
       },
     },
@@ -189,7 +190,7 @@ export function buildCommandPaletteNavItems({
       title: 'League Report',
       subtitle: 'Hub · Division standings, points gap, and recent league form',
       badge: 'Hub',
-      keywords: ['league', 'table', 'standings', 'division', 'report'],
+      keywords: ['league', 'table', 'standings', 'division', 'report', 'bargain markets'],
       onSelect: () => {
         onSelectTab('sync', 'league');
         onClose();
@@ -213,7 +214,15 @@ export function buildCommandPaletteNavItems({
       title: 'Set Pieces',
       subtitle: 'Tactics · Aerial corner routines, free kicks, and penalty takers',
       badge: 'Tactics',
-      keywords: ['corners', 'free kicks', 'penalties', 'set pieces', 'routines'],
+      keywords: [
+        'corners',
+        'free kicks',
+        'penalties',
+        'set pieces',
+        'routines',
+        'rev-60',
+        'variants',
+      ],
       onSelect: () => {
         onSelectTab({ tab: 'tactics', panel: 'setpieces' });
         onClose();
@@ -225,7 +234,7 @@ export function buildCommandPaletteNavItems({
       title: 'Squad Training & Mentoring',
       subtitle: 'Squad · 7-day training planner, individual focus, and mentoring groups',
       badge: 'Squad',
-      keywords: ['training', 'mentoring', 'schedule', 'intensity', 'development'],
+      keywords: ['training', 'mentoring', 'schedule', 'intensity', 'development', 'captaincy'],
       onSelect: () => {
         onSelectTab({ tab: 'squad', panel: 'training' });
         onClose();
@@ -238,7 +247,7 @@ export function buildCommandPaletteNavItems({
       subtitle: 'Review fixtures, xG trends, and post-match tactical audits',
       badge: 'Tab',
       onSelect: () => {
-        onSelectTab('matches');
+        onSelectTab('matches', 'matches');
         onClose();
       },
     },
@@ -259,6 +268,7 @@ export function buildCommandPaletteNavItems({
       title: 'Save-to-Save Journey & AI Briefing',
       subtitle: 'Hub · Compare career saves, stat risers/fallers, and season narrative',
       badge: 'Hub',
+      keywords: ['best xi', 'former players'],
       onSelect: () => {
         onSelectTab('sync', 'journey');
         onClose();
@@ -345,7 +355,7 @@ export function buildCommandPaletteNavItems({
       title: 'Squad Progression Tracker',
       subtitle: 'Squad · Cross-save attribute, minutes, and performance progression',
       badge: 'Squad',
-      keywords: ['progression', 'development', 'growth', 'attributes', 'squad'],
+      keywords: ['progression', 'development', 'growth', 'attributes', 'squad', 'former players'],
       hiddenWhenEmpty: true,
       onSelect: () => {
         onSelectTab({ tab: 'squad', panel: 'progression' });

@@ -84,6 +84,10 @@ const LICENSE_CHECK_FILES = new Set(['package-lock.json', 'scripts/check-license
 const APP_MAP_CHECK_FILES = new Set([
   'scripts/check-app-map.mjs',
   'docs/app-map.json',
+  'docs/app-map.md',
+  'config/fmsave-release.json',
+  'src/utils/decoderVersion.ts',
+  'src/data/fm27PatchVersion.ts',
   'src/utils/navigationUrl.ts',
   'src/components/shell/AppOverlays.tsx',
   'server.ts',

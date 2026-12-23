@@ -287,10 +287,14 @@ test('R508: isLicenseCheckFile matches package-lock.json and scripts/check-licen
   }
 });
 
-test('R719: isAppMapCheckFile matches scripts/check-app-map.mjs and the 6 app-map source files only', () => {
+test('R719/R731: isAppMapCheckFile matches scripts/check-app-map.mjs and the 10 app-map source/pin/doc files only', () => {
   const matched = [
     'scripts/check-app-map.mjs',
     'docs/app-map.json',
+    'docs/app-map.md',
+    'config/fmsave-release.json',
+    'src/utils/decoderVersion.ts',
+    'src/data/fm27PatchVersion.ts',
     'src/utils/navigationUrl.ts',
     'src/components/shell/AppOverlays.tsx',
     'server.ts',
@@ -302,7 +306,6 @@ test('R719: isAppMapCheckFile matches scripts/check-app-map.mjs and the 6 app-ma
   }
 
   const skipped = [
-    'docs/app-map.md',
     'docs/navigation-ia.md',
     'docs/release-process.md',
     'src/utils/formatting.ts',
@@ -666,6 +669,29 @@ function seedMinimalAppMapWorkspace(repoRoot: string): {
   );
   writeRepoFile(
     repoRoot,
+    'config/fmsave-release.json',
+    `${JSON.stringify(
+      {
+        fmsaveVersion: '0.22.0',
+        pyodideVersion: '314.0.8',
+        verifiedFm27Patch: '27.2.1',
+      },
+      null,
+      2,
+    )}\n`,
+  );
+  writeRepoFile(
+    repoRoot,
+    'src/data/fm27PatchVersion.ts',
+    "export const VERIFIED_FM27_PATCH = '27.2.1' as const;\n",
+  );
+  writeRepoFile(
+    repoRoot,
+    'src/utils/decoderVersion.ts',
+    "export const WORKER_CACHE_BUSTER = '?v=97';\n",
+  );
+  writeRepoFile(
+    repoRoot,
     'docs/app-map.md',
     [
       '# App Map',
@@ -681,11 +707,36 @@ function seedMinimalAppMapWorkspace(repoRoot: string): {
       '| Workspace-local overlays | **0** |',
       '| Express API endpoints | **1** |',
       '',
+      'Runtime pins at verification (`deadbeef`, 22 December 2026): `fmsave==0.22.0`, Pyodide `314.0.8`, FM27 Patch `27.2.1`, cache-buster `?v=97`.',
+      '',
+      '### Global Overlays (1)',
+      '',
+      '| # | Component | File |',
+      '| ---: | --- | --- |',
+      '| 1 | `DemoOverlay` | `src/components/DemoOverlay.tsx` |',
+      '',
+      '### Workspace-Local Overlays (0)',
+      '',
+      '| # | Component | File |',
+      '| ---: | --- | --- |',
+      '',
+      '---',
+      '',
+      '## 6. Express API Endpoints (1)',
+      '',
+      '| Method | Path |',
+      '| --- | --- |',
+      '| `GET` | `/api/health` |',
+      '',
     ].join('\n'),
   );
 
   const cleanAppMap = {
     meta: {
+      fmsaveVersion: '0.22.0',
+      pyodideVersion: '314.0.8',
+      verifiedFm27Patch: '27.2.1',
+      cacheBuster: '?v=97',
       counts: {
         tabs: 1,
         subPanels: 1,
@@ -703,6 +754,7 @@ function seedMinimalAppMapWorkspace(repoRoot: string): {
       workspaceLocal: [],
     },
     apiEndpoints: [{ method: 'GET', path: '/api/health' }],
+    nestedSubViews: [],
   };
   const driftedAppMap = {
     ...cleanAppMap,

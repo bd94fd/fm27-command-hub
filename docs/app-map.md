@@ -12,12 +12,12 @@ Machine-readable companion: [`docs/app-map.json`](./app-map.json) — verified a
 | Sub-panels (total) | **24** | 24 URL-mapped + 0 local-only |
 | URL-mapped sub-panels | **24** | `src/utils/navigationUrl.ts` (`HUB_PANELS`, `SQUAD_PANELS`, `TACTICS_PANELS`, `RECRUITMENT_PANELS`, `MATCHES_PANELS`, `STAFF_PANELS`) |
 | Local-only sub-panels | **0** | All 6 tabs support `?panel=` deep links |
-| Overlays (total) | **23** | 14 global + 9 workspace-local |
+| Overlays (total) | **24** | 14 global + 10 workspace-local |
 | Global overlays | **14** | `src/components/shell/AppOverlays.tsx` |
-| Workspace-local overlays | **9** | Mounted inside feature workspaces |
+| Workspace-local overlays | **10** | Mounted inside feature workspaces |
 | Express API endpoints | **14** | `server/routes/fm27Routes.ts` (7) + `server/routes/fmDecodeRoutes.ts` (7) |
 
-Runtime pins at verification (`aecab2ca`, 21 December 2026): `fmsave==0.21.0`, Pyodide `314.0.8`, FM27 Patch `27.2.1`, cache-buster `?v=97`.
+Runtime pins at verification (`452f4141`, 22 December 2026): `fmsave==0.22.0`, Pyodide `314.0.8`, FM27 Patch `27.2.1`, cache-buster `?v=97`.
 
 ---
 
@@ -29,7 +29,7 @@ Runtime pins at verification (`aecab2ca`, 21 December 2026): `fmsave==0.21.0`, P
 | Primary app shell | `src/CommandHubApp.tsx` | Full React 19 shell owning campaign state, URL/history navigation, persistence, overlays, and workspace wiring. |
 | Read-only share viewer | `src/components/SharedReportView.tsx` | Standalone viewer for `?share=` club, tactics, and shortlist summary links. |
 | Express 5 server | `server.ts` | Mounts `/api` routers, Helmet CSP, pre-body `HUB_ACCESS_TOKEN` gate, JSON `/api` 404 guards, and Vite dev / `dist/` SPA fallback. |
-| Pyodide Web Worker | `public/fm-save-worker.js` | Browser worker running Pyodide `314.0.8` with native Zstd and `WORKERFS` zero-copy `.fm` save decoding (`?v=94`). |
+| Pyodide Web Worker | `public/fm-save-worker.js` | Browser worker running Pyodide `314.0.8` with native Zstd and `WORKERFS` zero-copy `.fm` save decoding (`?v=97`). |
 
 ---
 
@@ -60,7 +60,7 @@ Runtime pins at verification (`aecab2ca`, 21 December 2026): `fmsave==0.21.0`, P
 
 ---
 
-## 4. Overlays (23 Total)
+## 4. Overlays (24 Total)
 
 ### Global Overlays (14 in `src/components/shell/AppOverlays.tsx`)
 
@@ -81,9 +81,9 @@ Runtime pins at verification (`aecab2ca`, 21 December 2026): `fmsave==0.21.0`, P
 | 13 | `ReplacementCompareOverlay` | `src/components/recruitment/ReplacementCompareOverlay.tsx` | Modal | Side-by-side target vs. departing player comparison. |
 | 14 | `SaveLibraryDrawer` | `src/components/shell/SaveLibraryDrawer.tsx` | Drawer | Multi-save cache switcher, deleter, and import trigger. |
 
-> `AppOverlays.tsx` also renders `FeedbackToast` / `FeedbackToastHost` for transient status and undo toasts. Lightweight contextual popovers (`AppHeader` Privacy popover, `MetricInfoPopover`, `MetaRatingBadge`, `StatusPillOverflow`, `AnchoredListboxPicker`, `BulkSelectionBar`) are inline controls rather than full overlays.
+> `AppOverlays.tsx` also renders `FeedbackToast` / `FeedbackToastHost` for transient status and undo toasts. Shared dialog primitives (`MobileSheetFrame`, `DestructiveConfirmModalShell`, `AppErrorBoundary`, `AppErrorBoundaryFallback`) and lightweight contextual popovers (`AppHeader` Privacy popover, `DetailEntitySwitcherBar`, `MetricInfoPopover`, `MetaRatingBadge`, `StatusPillOverflow`, `AnchoredListboxPicker`, `BulkSelectionBar`, `MobileViewLensPicker`, `SquadCompareView` mobile picker) are inline controls rather than full overlays.
 
-### Workspace-Local Overlays (9)
+### Workspace-Local Overlays (10)
 
 | # | Component | File | Mounted In | Tab / Panel | Kind |
 | ---: | --- | --- | --- | --- | --- |
@@ -91,17 +91,18 @@ Runtime pins at verification (`aecab2ca`, 21 December 2026): `fmsave==0.21.0`, P
 | 2 | `SetPieceImportAuditDrawer` | `src/components/SetPieceImportAuditDrawer.tsx` | `SetPiecesAndTraining.tsx` | `tactics` / `setpieces` | Drawer |
 | 3 | `FormationFitRetrainingDrawer` | `src/components/pitch/FormationFitRetrainingDrawer.tsx` | `InteractivePitchBuilder.tsx` | `tactics` / `pitch` | Drawer |
 | 4 | `PitchPositionCoverSheet` | `src/components/pitch/PitchPositionCoverSheet.tsx` | `InteractivePitchBuilder.tsx` | `tactics` / `pitch` | Sheet |
-| 5 | `SquadFilterDrawer` | `src/components/squad/SquadFilterDrawer.tsx` | `SquadListView.tsx` | `squad` / `table` | Drawer |
-| 6 | `QuickCompareSheet` | `src/components/mobile/QuickCompareSheet.tsx` | `PitchPositionCoverSheet.tsx` & `ReplacementCompareOverlay.tsx` | `tactics` / `pitch` | Sheet |
-| 7 | `ShortlistFilterDrawer` | `src/components/recruitment/ShortlistFilterDrawer.tsx` | `ShortlistView.tsx` | `recruitment` / `shortlist` | Drawer |
-| 8 | `AgentQuoteEditorModal` | `src/components/recruitment/AgentQuoteEditorModal.tsx` | `RecruitmentWorkspace.tsx` | `recruitment` / `shortlist` | Modal |
-| 9 | `SelectionCompareDock` | `src/components/recruitment/SelectionCompareDock.tsx` | `SquadAnalyticsTable.tsx` & `RecruitmentWorkspace.tsx` | `squad` / `recruitment` | Sheet |
+| 5 | `RoleWeightEditorDrawer` | `src/components/pitch/RoleWeightEditorDrawer.tsx` | `InteractivePitchBuilder.tsx` | `tactics` / `pitch` | Drawer |
+| 6 | `SquadFilterDrawer` | `src/components/squad/SquadFilterDrawer.tsx` | `SquadListView.tsx` | `squad` / `table` | Drawer |
+| 7 | `QuickCompareSheet` | `src/components/mobile/QuickCompareSheet.tsx` | `PitchPositionCoverSheet.tsx` & `ReplacementCompareOverlay.tsx` | `tactics` / `pitch` | Sheet |
+| 8 | `ShortlistFilterDrawer` | `src/components/recruitment/ShortlistFilterDrawer.tsx` | `ShortlistView.tsx` | `recruitment` / `shortlist` | Drawer |
+| 9 | `AgentQuoteEditorModal` | `src/components/recruitment/AgentQuoteEditorModal.tsx` | `RecruitmentWorkspace.tsx` | `recruitment` / `shortlist` | Modal |
+| 10 | `SelectionCompareDock` | `src/components/recruitment/SelectionCompareDock.tsx` | `SquadAnalyticsTable.tsx` & `RecruitmentWorkspace.tsx` | `squad` / `recruitment` | Sheet |
 
 ---
 
 ## 5. Data Sources & Decoding Pipeline
 
-- **On-device Pyodide (default on desktop & mobile):** `src/services/fmSaveReader.ts` spawns `public/fm-save-worker.js?v=94` (Pyodide `314.0.8`, `fmsave==0.21.0`, zero-copy `WORKERFS`) executing `public/fm-save-mapper.py`, `public/fm_fmsave_adapter.py`, and `public/fm_layout_patcher.py`.
+- **On-device Pyodide (default on desktop & mobile):** `src/services/fmSaveReader.ts` spawns `public/fm-save-worker.js?v=97` (Pyodide `314.0.8`, `fmsave==0.22.0`, zero-copy `WORKERFS`) executing `public/fm-save-mapper.py`, `public/fm_fmsave_adapter.py`, and `public/fm_layout_patcher.py`.
 - **Opt-in server decode backup:** Chunked upload (2 MB client slices, 8 MB request cap, 1 GB total cap) via `/api/fm27/decode-save/*` with single-job `503` guard and `507` OOM fallback back to Pyodide.
 - **Local persistence:** `localStorage` + IndexedDB (`fmStorage.ts`, `saveCache.ts`, `saveCacheDb.ts`) with per-club chat (`chatStorage.ts`) and isolated user plans (`transferPlan.ts`, `contractPlan.ts`). Zero raw numeric CA/PA values are emitted or persisted.
 
@@ -162,13 +163,14 @@ Mounted under `/api` in `server.ts`. All `/api/fm27/*` routes enforce `HUB_ACCES
 
 ## 9. Nested Sub-Views
 
-Inside the 24 URL-mapped panels and global drawers, five high-density surfaces expose local sub-views:
+Inside the 24 URL-mapped panels and global drawers, six high-density surfaces expose local sub-views (alongside R715 `TeamType` squad units & agreed transfers filter, R716 `CaptaincyAuditPanel` & Former Players tracker, and R717 Ball-Zone Phase Simulator):
 
 | Parent | Component | Nested Sub-Views | Extras |
 | --- | --- | --- | --- |
-| `sync/journey` | `SaveSnapshotDiffPanel` (`src/components/SaveSnapshotDiffPanel.tsx`) | `summary`, `stats`, `risers`, `fallers`, `contracts`, `arrivals`, `departed` | `SeasonRecapAwardsCard`, `SaveChroniclePanel` |
+| `sync/league` | `LeagueReportPanel` (`src/components/LeagueReportPanel.tsx`) | `standings`, `finances`, `all`, `projections`, `charts`, `bargain_markets` | `RivalSquadDrawer`, Season Trajectory & Poisson odds |
+| `sync/journey` | `SaveSnapshotDiffPanel` (`src/components/SaveSnapshotDiffPanel.tsx`) | `summary`, `stats`, `risers`, `fallers`, `contracts`, `arrivals`, `departed` | `SeasonRecapAwardsCard`, `BestXiPitchCard`, `SaveChroniclePanel` |
 | `recruitment/decisions` | `TransferDecisionsView` (`src/components/recruitment/TransferDecisionsView.tsx`) | `expiring`, `sell_high`, `move_on`, `loans`, `gaps` | `TransferPlanSandbox` |
-| `tactics/setpieces` | `SetPiecesAndTraining` (`src/components/SetPiecesAndTraining.tsx`) | `corners`, `free_kicks`, `throw_ins`, `penalties` | Team Training schedule |
+| `tactics/setpieces` | `SetPiecesAndTraining` (`src/components/SetPiecesAndTraining.tsx`) | `corners`, `free_kicks`, `throw_ins`, `penalties` | Multi-variant Rev-60 routine editor (R718), Team Training schedule |
 | `PlayerDetailModal` | `PlayerDetailModal` (`src/components/PlayerDetailModal.tsx`) | `overview`, `attributes`, `positions`, `metrics`, `contract` | PNG Player Card export |
 | `KnowledgeBasePanel` | `PersonalPlaybookManager` (`src/components/playbook/PersonalPlaybookManager.tsx`) | `kb_search`, `personal_playbook` | — |
 
@@ -179,7 +181,7 @@ Inside the 24 URL-mapped panels and global drawers, five high-density surfaces e
 - **Awaiting `.fm` Save (empty state):** Boots cleanly with zero fake/seeded clubs or players, empty tables, and `--` placeholders until a real `.fm` save or scouting shortlist is imported (or Demo Mode is explicitly entered).
 - **Fast Sync — playing-time promises:** Season minutes are omitted in Fast Sync; promised players remain visible with status `unverified` and are excluded from false promise-risk alerts.
 - **Fast Sync — contract & season stats:** `ContractHorizonView` prints `Unavailable (Fast Sync)` instead of `0m (0 apps)`, and Squad/Finances surfaces prompt Full Sync recovery.
-- **Fast Sync — Staff & Hire Targets recovery:** `JobMarketPanel`, `HireTargetsPanel`, `SquadStatsNotice`, `HubFinancesPanel`, and `PlayerDetailModal` `ContractTab` wire Full Sync recovery actions (`fastSyncOverride: false`, `isRetry: true`).
+- **Fast Sync — Full Sync recovery actions:** `JobMarketPanel`, `HireTargetsPanel`, `SquadStatsNotice`, `HubFinancesPanel`, `PlayerDetailModal` `ContractTab`, and R713 recovery surfaces (`SquadTrainingView`, `MatchPrepCard`, `ShortlistView`) wire Full Sync recovery actions (`fastSyncOverride: false`, `isRetry: true`).
 
 ---
 
@@ -206,4 +208,4 @@ Run locally or as part of `npm run verify:gate`:
 npm run check:app-map
 ```
 
-`scripts/check-app-map.mjs` extracts live tabs and URL panels from `src/utils/navigationUrl.ts`, global overlays from `src/components/shell/AppOverlays.tsx`, and Express endpoints from `server.ts`, `server/routes/fm27Routes.ts`, and `server/routes/fmDecodeRoutes.ts`. It also validates `meta.counts` internal consistency, workspace-local overlay files and owner references (including `additionalOwners`), `docs/app-map.md` count and cache-buster parity, and guards `docs/navigation-ia.md` against stale local-only panel claims.
+`scripts/check-app-map.mjs` extracts live tabs and URL panels from `src/utils/navigationUrl.ts`, global overlays from `src/components/shell/AppOverlays.tsx`, workspace-local overlays by recursively scanning `src/components/`, Express endpoints from `server.ts`, `server/routes/fm27Routes.ts`, and `server/routes/fmDecodeRoutes.ts`, and canonical runtime pins from `config/fmsave-release.json`, `src/data/fm27PatchVersion.ts`, and `src/utils/decoderVersion.ts`. It also validates `meta.counts` internal consistency, workspace-local overlay files and owner references (including `additionalOwners`), `nestedSubViews` file existence, full-document `docs/app-map.md` count/pin/table parity (global overlays, workspace-local overlays, API endpoints, nested sub-views, and every `fmsave==` / `?v=` occurrence), and guards `docs/navigation-ia.md` against stale local-only panel claims.
