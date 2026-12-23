@@ -202,7 +202,6 @@ test('R306: EmptyStatePanel and ClubBaselineStrip render Try Sample Club and Dem
       leagueStandingSub: '3rd · 12 GP · 25 Pts',
       hasManualMatches: false,
       isDemoMode: true,
-      onImportOwnSave: () => {},
       onExitDemoMode: () => {},
       onOpenDataAndSave: () => {},
     }),

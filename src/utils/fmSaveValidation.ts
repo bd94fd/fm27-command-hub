@@ -310,15 +310,3 @@ export function assertValidDecodedFmSavePayload(
 
   return payload as unknown as DecodedFmSavePayload;
 }
-
-export function isValidDecodedFmSavePayload(
-  payload: unknown,
-  options: { mode?: FmSaveValidationMode; allowPartialCheckpoint?: boolean } = {},
-): boolean {
-  try {
-    assertValidDecodedFmSavePayload(payload, options);
-    return true;
-  } catch {
-    return false;
-  }
-}

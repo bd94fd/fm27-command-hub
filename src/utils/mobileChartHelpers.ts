@@ -537,29 +537,6 @@ export function getResponsiveChartBox(
   };
 }
 
-export interface PaddedRadialViewBox {
-  minX: number;
-  minY: number;
-  fullSize: number;
-  viewBox: string;
-}
-
-/**
- * Pads radial SVG viewBoxes symmetrically so outer axis/slice labels never clip
- * or overflow horizontally on 360px phones (eliminating `overflow-visible` leaks).
- */
-export function getPaddedRadialViewBox(size: number, pad = 28): PaddedRadialViewBox {
-  const safeSize = Math.max(120, Math.round(size));
-  const safePad = Math.max(0, Math.round(pad));
-  const fullSize = safeSize + safePad * 2;
-  return {
-    minX: -safePad,
-    minY: -safePad,
-    fullSize,
-    viewBox: `${-safePad} ${-safePad} ${fullSize} ${fullSize}`,
-  };
-}
-
 /**
  * Deterministic tooltip/inspect selection:
  * - On touch devices, tapping pins an item (`pinned`).

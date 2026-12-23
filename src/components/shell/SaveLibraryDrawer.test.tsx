@@ -12,7 +12,6 @@ import {
   SaveLibraryDrawer,
   formatSaveFileSize,
   formatSaveLibraryOpenedAt,
-  resolveActiveSaveLibraryKey,
 } from './SaveLibraryDrawer';
 import { AppHeader } from './AppHeader';
 import type { SaveLibraryEntry } from '../../services/saveCache';
@@ -56,7 +55,7 @@ const SAMPLE_ENTRIES: SaveLibraryEntry[] = [
   },
 ];
 
-test('R604: SaveLibraryDrawer formatting and active-key resolution helpers', () => {
+test('R604: SaveLibraryDrawer formatting helpers', () => {
   assert.equal(formatSaveFileSize(0), 'Size unavailable');
   assert.equal(formatSaveFileSize(512), '512 B');
   assert.equal(formatSaveFileSize(2048), '2 KB');
@@ -68,20 +67,6 @@ test('R604: SaveLibraryDrawer formatting and active-key resolution helpers', () 
   assert.equal(formatSaveLibraryOpenedAt('2027-03-14T11:45:00.000Z', now), 'Opened 15m ago');
   assert.equal(formatSaveLibraryOpenedAt('2027-03-14T09:00:00.000Z', now), 'Opened 3h ago');
   assert.equal(formatSaveLibraryOpenedAt('2027-03-10T12:00:00.000Z', now), 'Opened 4d ago');
-
-  assert.equal(
-    resolveActiveSaveLibraryKey(SAMPLE_ENTRIES, 'key-wrexham', 'Arsenal FC', '14 Mar 2027'),
-    'key-wrexham',
-  );
-  assert.equal(
-    resolveActiveSaveLibraryKey(SAMPLE_ENTRIES, null, 'Arsenal FC', '14 Mar 2027'),
-    'key-arsenal',
-  );
-  assert.equal(
-    resolveActiveSaveLibraryKey(SAMPLE_ENTRIES, null, 'Como 1907', '99 Unknown'),
-    'key-como',
-  );
-  assert.equal(resolveActiveSaveLibraryKey(SAMPLE_ENTRIES, null, 'FM27 Command Hub', '--'), null);
 });
 
 test('R604: SaveLibraryDrawer renders careers, switches saves, enforces two-step inline Remove, and triggers import', () => {

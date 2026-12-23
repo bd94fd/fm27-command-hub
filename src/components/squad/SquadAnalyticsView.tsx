@@ -3,13 +3,11 @@ import type { Dispatch, SetStateAction } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { MatchLogEntry, PlayerRecord } from '../../types/fm27';
 import type {
-  ClubGovernanceState,
-  DivisionBenchmarks,
   LastMatchTacticBlueprint,
   RecruitmentTarget,
   SquadPlannerSlot,
 } from '../../types/fmSave';
-import type { SquadTransferAuditSummary, TransferActionVerdict } from '../../utils/transferAudit';
+import type { SquadTransferAuditSummary } from '../../utils/transferAudit';
 import {
   ANALYTICS_DECK_TABS,
   type AnalyticsDeckTabId,
@@ -32,16 +30,12 @@ import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 interface SquadAnalyticsViewProps {
   players: PlayerRecord[];
   matches: MatchLogEntry[];
-  saveDate: string;
-  divisionBenchmarks: DivisionBenchmarks | null;
-  governance: ClubGovernanceState | null;
   lastMatchTactic: LastMatchTacticBlueprint | null;
   squadPlanner: SquadPlannerSlot[] | null;
   onSelectPlayer?: (player: PlayerRecord) => void;
   activeRadarPlayer: PlayerRecord | null;
   setRadarPlayerId: Dispatch<SetStateAction<string>>;
   squadTransferAudit: SquadTransferAuditSummary;
-  transferVerdictById: Map<string, TransferActionVerdict>;
   recruitmentTargets?: RecruitmentTarget[];
   scatterState?: ScatterExplorerState;
   onChangeScatterState?: Dispatch<SetStateAction<ScatterExplorerState>>;

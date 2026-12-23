@@ -8,7 +8,6 @@ import {
   buildVenueSplits,
   classifyMatchCompetitionBucket,
   classifyMatchEntryBucket,
-  compareMatchesChronologically,
   deriveFootballSeasonLabel,
   extractMatchFormations,
   extractMatchSeasons,
@@ -760,7 +759,7 @@ test('R396: deriveFootballSeasonLabel and isPreSeasonCalendarWindow parse D Mon 
   assert.equal(classifyMatchEntryBucket(textDatePreSeasonCup[0], textDatePreSeasonCup), 'friendly');
 });
 
-test('R396: compareMatchesChronologically and sortMatchesChronologically order mixed FM dates stably without mutation', () => {
+test('R396: sortMatchesChronologically orders mixed FM dates stably without mutation', () => {
   const input: MatchLogEntry[] = [
     makeMatch({ id: 'nov', eventNumber: 5, date: '5 Nov 2026' }),
     makeMatch({ id: 'oct-b', eventNumber: 3, date: '15/10/2026' }),
@@ -780,27 +779,6 @@ test('R396: compareMatchesChronologically and sortMatchesChronologically order m
   assert.deepEqual(
     input.map((m) => m.id),
     originalOrder,
-  );
-
-  assert.ok(
-    compareMatchesChronologically(
-      { date: '1 Oct 2026', eventNumber: 1 },
-      { date: '5 Nov 2026', eventNumber: 2 },
-    ) < 0,
-  );
-  assert.ok(
-    compareMatchesChronologically(
-      { date: '15 Oct 2026', eventNumber: 1 },
-      { date: '15/10/2026', eventNumber: 2 },
-    ) < 0,
-  );
-  assert.ok(
-    compareMatchesChronologically(
-      { date: '15 Oct 2026', eventNumber: 1 },
-      { date: '15 Oct 2026', eventNumber: 1 },
-      0,
-      1,
-    ) < 0,
   );
 });
 

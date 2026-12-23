@@ -13,10 +13,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { RecruitmentTarget } from '../types/fmSave';
 import { makeComponentPlayer, makeComponentSquad } from '../test/componentFixtures';
-import type { ShortlistTargetAdvice } from './shortlistAdviceEngine';
+import { evaluateInGameShortlist, type ShortlistTargetAdvice } from './shortlistAdviceEngine';
 import {
+  attachBidRealismToShortlistAudit,
   estimateTargetBid,
-  evaluateShortlistWithBidRealism,
   evaluateSigningWillingness,
 } from './shortlistBidRealism';
 import {
@@ -89,9 +89,14 @@ function evaluateTargets(
     wageBudgetWeekly: 1_500_000,
     wagePayrollWeekly: 1_100_000,
   });
-  return evaluateShortlistWithBidRealism({
+  const baseSummary = evaluateInGameShortlist({
     shortlistTargets: targets,
     squadPlayers: squad,
+    audit,
+    transferBudgetRemaining: 45_000_000,
+    managedClubReputation,
+  });
+  return attachBidRealismToShortlistAudit(baseSummary, {
     audit,
     transferBudgetRemaining: 45_000_000,
     managedClubReputation,

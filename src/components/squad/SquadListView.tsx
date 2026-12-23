@@ -393,9 +393,6 @@ export const SquadListView: React.FC<SquadListViewProps> = ({
             sortBy={sortBy}
             selectedIds={selection.selectedIds}
             onToggleSelect={selection.toggle}
-            onToggleSelectAll={selection.toggleAll}
-            allSelected={selection.isAllSelected(visibleRowIds)}
-            someSelected={selection.isIndeterminate(visibleRowIds)}
           />
         ) : (
           <SquadDataTable

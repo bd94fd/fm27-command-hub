@@ -35,7 +35,6 @@ interface ClubGovernanceBannerProps {
   saveDate?: string | null;
   extractionManifest?: FmExtractionManifest | null;
   developerDiagnosticsEnabled?: boolean;
-  onOpenCalibrationLab?: (tab?: 'roles' | 'instructions' | 'diff' | 'governance') => void;
   onAskAnalyst?: (prompt: string) => void;
   onRequestFullSync?: () => void;
   onSelectPlayer?: (playerId: string) => void;

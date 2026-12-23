@@ -132,6 +132,20 @@ test('buildSaveCacheKey produces deterministic lowercase cache keys', () => {
   assert.equal(buildSaveCacheKey('   ', ''), 'save::unknown');
 });
 
+test('createSaveHistoryPoint persists onLoan for borrowed players and omits it for permanent players', () => {
+  const point = createSaveHistoryPoint({
+    saveName: 'aug.fm',
+    inGameDate: '2026-08-01',
+    clubName: 'Test FC',
+    players: [
+      makePlayer({ uid: 8101, name: 'Borrowed Loanee', onLoan: true }),
+      makePlayer({ uid: 8102, name: 'Permanent Player' }),
+    ],
+  });
+  assert.equal(point.players.find((p) => p.uid === 8101)?.onLoan, true);
+  assert.equal('onLoan' in (point.players.find((p) => p.uid === 8102) ?? {}), false);
+});
+
 test('createSaveHistoryPoint and diffSaveHistoryPoints detect risers, fallers, newgens, departures, and contract changes', () => {
   const prevPoint = createSaveHistoryPoint({
     saveName: 'zelzate.fm',

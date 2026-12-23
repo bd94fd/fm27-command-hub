@@ -53,9 +53,6 @@ interface SquadCardsListProps {
   sortBy?: SquadSortKey;
   selectedIds?: ReadonlySet<string>;
   onToggleSelect?: (id: string) => void;
-  onToggleSelectAll?: (ids: readonly string[]) => void;
-  allSelected?: boolean;
-  someSelected?: boolean;
 }
 
 export const SquadCardsList: React.FC<SquadCardsListProps> = ({

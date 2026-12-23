@@ -39,9 +39,6 @@ describe('R723 SquadAnalyticsView interactions', () => {
       <SquadAnalyticsView
         players={players}
         matches={[]}
-        saveDate="15/08/2026"
-        divisionBenchmarks={null}
-        governance={null}
         lastMatchTactic={null}
         squadPlanner={null}
         onSelectPlayer={(p) => selectedPlayers.push(p)}
@@ -51,7 +48,6 @@ describe('R723 SquadAnalyticsView interactions', () => {
           radarIds.push(next);
         }}
         squadTransferAudit={audit}
-        transferVerdictById={new Map()}
       />,
     );
 
@@ -93,15 +89,11 @@ describe('R723 SquadAnalyticsView interactions', () => {
       <SquadAnalyticsView
         players={players}
         matches={[]}
-        saveDate="15/08/2026"
-        divisionBenchmarks={null}
-        governance={null}
         lastMatchTactic={null}
         squadPlanner={null}
         activeRadarPlayer={players[0] ?? null}
         setRadarPlayerId={() => {}}
         squadTransferAudit={audit}
-        transferVerdictById={new Map()}
       />,
     );
 

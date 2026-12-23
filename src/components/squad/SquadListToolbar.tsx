@@ -47,7 +47,6 @@ interface SquadListToolbarProps {
   displayMode: ListDisplayMode;
   setDisplayMode: Dispatch<SetStateAction<ListDisplayMode>>;
   setDisplayManuallySet: Dispatch<SetStateAction<boolean>>;
-  presetTabIdPrefix?: string;
   onExportCsv?: () => void;
   filteredCount?: number;
   activeColumnCount?: number;

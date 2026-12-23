@@ -20,7 +20,8 @@ import {
 import { makeComponentSquad } from '../test/componentFixtures';
 import type { RecruitmentTarget } from '../types/fmSave';
 import { DEFAULT_CLUB_DNA_WEIGHTS } from '../utils/clubDnaWeightsSchema';
-import { evaluateShortlistWithBidRealism } from '../utils/shortlistBidRealism';
+import { evaluateInGameShortlist } from '../utils/shortlistAdviceEngine';
+import { attachBidRealismToShortlistAudit } from '../utils/shortlistBidRealism';
 import { buildSquadTransferAudit } from '../utils/transferAudit';
 import { ScoutTargetDetailModal } from './ScoutTargetDetailModal';
 import { ShortlistView } from './recruitment/ShortlistView';
@@ -116,9 +117,14 @@ describe('Roadmap R522: ShortlistView & ScoutTargetDetailModal UI', () => {
       squadStatus: 'Star Player',
     });
 
-    const shortlistAudit = evaluateShortlistWithBidRealism({
+    const baseShortlistAudit = evaluateInGameShortlist({
       shortlistTargets: [provenTarget, noStatsTarget],
       squadPlayers: squad,
+      audit,
+      transferBudgetRemaining: 45_000_000,
+      managedClubReputation: 7500,
+    });
+    const shortlistAudit = attachBidRealismToShortlistAudit(baseShortlistAudit, {
       audit,
       transferBudgetRemaining: 45_000_000,
       managedClubReputation: 7500,
@@ -181,9 +187,15 @@ describe('Roadmap R522: ShortlistView & ScoutTargetDetailModal UI', () => {
       clubCountry: 'England',
     });
 
-    const [advice] = evaluateShortlistWithBidRealism({
+    const baseAdviceSummary = evaluateInGameShortlist({
       shortlistTargets: [target],
       squadPlayers: squad,
+      audit,
+      transferBudgetRemaining: 45_000_000,
+      managedClubReputation: 7500,
+      managedClubCountry: 'England',
+    });
+    const [advice] = attachBidRealismToShortlistAudit(baseAdviceSummary, {
       audit,
       transferBudgetRemaining: 45_000_000,
       managedClubReputation: 7500,

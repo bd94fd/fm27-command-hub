@@ -32,7 +32,6 @@ import {
   SetPieceThrowInStyle,
   SetPieceThrowInThirdStyles,
 } from '../types/fm27';
-import { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
 import { buildDynamicSetPieceRoutines } from '../utils/fmSyncEngine';
 import { MISSING_VALUE } from '../utils/formatting';
 import {
@@ -69,7 +68,6 @@ import {
 } from '../utils/setPieceEditor';
 import type { ImportedRoutineAuditResult } from '../utils/fmfSetPieceExporter';
 import { feedback } from '../utils/feedbackBus';
-import type { DecodedMentoringGroup } from '../utils/mentoringOptimizer';
 
 const MAX_FMF_ARCHIVE_BYTES = 2 * 1024 * 1024;
 
@@ -79,20 +77,14 @@ const SetPieceImportAuditDrawer = createRetryableLazy(() =>
 
 interface SetPiecesAndTrainingProps {
   players: PlayerRecord[];
-  allPlayers?: PlayerRecord[];
-  mentoringGroups?: DecodedMentoringGroup[];
   setPieces?: Record<string, unknown> | null;
   customSetPieceRoutines?: CustomSetPieceRoutinesByCategory;
   onChangeCustomSetPieceRoutines?: (next: CustomSetPieceRoutinesByCategory | undefined) => void;
-  saveDate: string;
-  upcomingFixtures: DecodedFmSavePayload['upcomingFixtures'];
   clubName: string;
   onRequestImport?: () => void;
   onTrySampleClub?: () => void;
   isLoadingSampleClub?: boolean;
   isColdStartHydrated?: boolean;
-  onAskAnalyst?: (prompt: string) => void;
-  onOpenKnowledgeBase?: (topicQuery?: string) => void;
 }
 
 const CATEGORY_OPTIONS: readonly MobileViewLensOption<SetPieceHubGroup>[] = [

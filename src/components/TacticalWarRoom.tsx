@@ -128,8 +128,6 @@ interface TacticalWarRoomProps {
   onSolvedLineupChange?: (slots: SolvedSlot[]) => void;
   onOpenShareTactics?: () => void;
   dictionaryVersion?: number;
-  developerDiagnosticsEnabled?: boolean;
-  onOpenCalibrationLab?: (tab?: 'roles' | 'instructions' | 'diff' | 'governance') => void;
   onAskAnalyst?: (prompt: string) => void;
   onSelectPlayer?: (player: PlayerRecord) => void;
   onOpenKnowledgeBase?: (topicQuery?: string) => void;
@@ -181,8 +179,6 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
   onSolvedLineupChange,
   onOpenShareTactics,
   dictionaryVersion = 0,
-  developerDiagnosticsEnabled = false,
-  onOpenCalibrationLab,
   onAskAnalyst,
   onSelectPlayer,
   onOpenKnowledgeBase,
@@ -772,10 +768,6 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
                               selectedTacticIdx={activeSavedTacticIndex}
                               onSelectTacticIdx={handleSelectSavedTacticIndex}
                               dictionaryVersion={dictionaryVersion}
-                              developerDiagnosticsEnabled={developerDiagnosticsEnabled}
-                              onOpenCalibrationLab={
-                                developerDiagnosticsEnabled ? onOpenCalibrationLab : undefined
-                              }
                               onAskAnalyst={onAskAnalyst}
                             />
                           </LazyBoundary>
@@ -959,20 +951,14 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
             >
               <SetPiecesAndTraining
                 players={scopedPlayers}
-                allPlayers={players}
-                mentoringGroups={hydratedFmSave?.decodedPayload?.mentoring || []}
                 setPieces={hydratedFmSave?.decodedPayload?.setPieces ?? null}
                 customSetPieceRoutines={customSetPieceRoutines}
                 onChangeCustomSetPieceRoutines={onChangeCustomSetPieceRoutines}
-                saveDate={saveDate}
-                upcomingFixtures={hydratedFmSave?.decodedPayload?.upcomingFixtures || []}
                 clubName={clubName}
                 onRequestImport={onRequestImport}
                 onTrySampleClub={onTrySampleClub}
                 isLoadingSampleClub={isLoadingSampleClub}
                 isColdStartHydrated={isColdStartHydrated}
-                onAskAnalyst={onAskAnalyst}
-                onOpenKnowledgeBase={onOpenKnowledgeBase}
               />
             </LazyBoundary>
           </div>

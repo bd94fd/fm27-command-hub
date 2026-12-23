@@ -47,8 +47,6 @@ interface LastMatchTacticBlueprintCardProps {
   selectedTacticIdx?: number;
   onSelectTacticIdx?: (idx: number) => void;
   dictionaryVersion?: number;
-  developerDiagnosticsEnabled?: boolean;
-  onOpenCalibrationLab?: (tab?: 'roles' | 'instructions' | 'diff' | 'governance') => void;
   onAskAnalyst?: (prompt: string) => void;
 }
 

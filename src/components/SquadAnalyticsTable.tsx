@@ -798,16 +798,12 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
               <SquadAnalyticsView
                 players={players}
                 matches={matches}
-                saveDate={saveDate}
-                divisionBenchmarks={divisionBenchmarks}
-                governance={governance}
                 lastMatchTactic={lastMatchTactic}
                 squadPlanner={squadPlanner}
                 onSelectPlayer={onSelectPlayer}
                 activeRadarPlayer={activeRadarPlayer}
                 setRadarPlayerId={setRadarPlayerId}
                 squadTransferAudit={squadTransferAudit}
-                transferVerdictById={transferVerdictById}
                 recruitmentTargets={recruitmentTargets}
                 scatterState={scatterState}
                 onChangeScatterState={setScatterState}

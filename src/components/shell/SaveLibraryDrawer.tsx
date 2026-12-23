@@ -65,29 +65,6 @@ export function formatSaveLibraryOpenedAt(iso: string, nowMs: number = Date.now(
   })}`;
 }
 
-export function resolveActiveSaveLibraryKey(
-  entries: readonly SaveLibraryEntry[],
-  activeSaveKey: string | null,
-  clubName: string,
-  saveDate: string,
-): string | null {
-  if (activeSaveKey && entries.some((entry) => entry.cacheKey === activeSaveKey)) {
-    return activeSaveKey;
-  }
-  const normalizedClub = clubName.trim().toLowerCase();
-  const normalizedDate = saveDate.trim().toLowerCase();
-  if (!normalizedClub || normalizedClub === 'fm27 command hub') return null;
-  const exactMatch = entries.find(
-    (entry) =>
-      entry.clubName.trim().toLowerCase() === normalizedClub &&
-      normalizedDate.length > 0 &&
-      entry.inGameDate.trim().toLowerCase() === normalizedDate,
-  );
-  if (exactMatch) return exactMatch.cacheKey;
-  const clubMatch = entries.find((entry) => entry.clubName.trim().toLowerCase() === normalizedClub);
-  return clubMatch ? clubMatch.cacheKey : null;
-}
-
 export const SaveLibraryDrawer: React.FC<SaveLibraryDrawerProps> = ({
   isOpen,
   entries,

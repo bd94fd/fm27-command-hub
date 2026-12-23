@@ -14,7 +14,6 @@ import {
   extractPlayerScatterValue,
   extractTargetScatterValue,
   getCustomQuadrantCornerLabels,
-  getPaddedRadialViewBox,
   getResponsiveChartBox,
   getScatterMetricDefinition,
   rankScatterExplorerEntries,
@@ -122,14 +121,6 @@ test('getResponsiveChartBox narrows viewBox and enlarges touch hit targets on mo
   const mobileSpark = getResponsiveChartBox('sparkline', true);
   assert.equal(mobileSpark.width, 320);
   assert.ok(mobileSpark.hitRadius >= 15);
-});
-
-test('getPaddedRadialViewBox expands symmetrically so labels never clip or overflow', () => {
-  const box = getPaddedRadialViewBox(280, 28);
-  assert.equal(box.minX, -28);
-  assert.equal(box.minY, -28);
-  assert.equal(box.fullSize, 336);
-  assert.equal(box.viewBox, '-28 -28 336 336');
 });
 
 test('resolveTouchTooltipSelection prefers active hover, then pinned tap, then fallback', () => {
