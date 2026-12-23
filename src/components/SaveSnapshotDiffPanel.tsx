@@ -565,18 +565,27 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
     ],
   );
 
-  // Load cached AI briefing when pair changes — and auto-trigger once for newly synced uncached pairs
+  const handleGenerateAiBriefingRef = useRef(handleGenerateAiBriefing);
+  handleGenerateAiBriefingRef.current = handleGenerateAiBriefing;
+
+  const fromCacheKey = fromSnapshot?.cacheKey ?? '';
+  const toCacheKey = toSnapshot?.cacheKey ?? '';
+  const hasJourneyReport = Boolean(journey);
+
+  // Load cached AI briefing when pair changes — and auto-trigger once for newly synced uncached pairs.
+  // Keyed on primitive pair identity rather than object references so background refreshToken or
+  // liveMatches updates do not abort an in-flight briefing for the same pair or leave aiLoading stuck.
   useEffect(() => {
     let active = true;
     setAiError(null);
-    if (!fromSnapshot || !toSnapshot || fromSnapshot.cacheKey === toSnapshot.cacheKey || !journey) {
+    if (!fromCacheKey || !toCacheKey || fromCacheKey === toCacheKey || !hasJourneyReport) {
       setAiBriefing(null);
       return;
     }
-    const pairKey = `${fromSnapshot.cacheKey}::${toSnapshot.cacheKey}`;
+    const pairKey = `${fromCacheKey}::${toCacheKey}`;
     const cachedPromise = isDemoMode
       ? Promise.resolve<AiJourneyBriefingResult | null>(null)
-      : getCachedJourneyBriefing(fromSnapshot.cacheKey, toSnapshot.cacheKey);
+      : getCachedJourneyBriefing(fromCacheKey, toCacheKey);
     void cachedPromise.then((cached) => {
       if (!active) return;
       if (cached) {
@@ -586,21 +595,17 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
       setAiBriefing(null);
       if (!autoTriggeredPairsRef.current.has(pairKey)) {
         autoTriggeredPairsRef.current.add(pairKey);
-        void handleGenerateAiBriefing(true, true);
+        void handleGenerateAiBriefingRef.current(true, true);
       }
     });
     return () => {
       active = false;
       cancelBriefingRequest();
+      if (isMountedRef.current) {
+        setAiLoading(false);
+      }
     };
-  }, [
-    fromSnapshot,
-    toSnapshot,
-    journey,
-    handleGenerateAiBriefing,
-    isDemoMode,
-    cancelBriefingRequest,
-  ]);
+  }, [fromCacheKey, toCacheKey, hasJourneyReport, isDemoMode, cancelBriefingRequest]);
 
   const reportSnapshotStorageFailure = (stage: string, operation: 'delete' | 'restore' | 'clear') =>
     reportWorkflowFailure({

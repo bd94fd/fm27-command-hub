@@ -915,6 +915,77 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
     }
   });
 
+  test('in-flight auto-briefing survives refreshToken update for the same snapshot pair and renders HTTP 200', async () => {
+    const [older, newer] = makeComponentSaveHistoryPoints();
+    restoreIdb = installInMemoryIndexedDb([newer, older]);
+
+    let capturedSignal: AbortSignal | undefined;
+    let resolveFetch: ((res: Response) => void) | null = null;
+    harness.fetchStub.reset();
+    harness.fetchStub.setHandler((url, init) => {
+      if (!url.includes('/api/fm27/journey-report')) return undefined;
+      capturedSignal = init?.signal ?? undefined;
+      return new Promise<Response>((resolve, reject) => {
+        resolveFetch = resolve;
+        init?.signal?.addEventListener('abort', () => {
+          const abortErr = new Error('The operation was aborted.');
+          abortErr.name = 'AbortError';
+          reject(abortErr);
+        });
+      });
+    });
+
+    const { rerender, unmount } = render(
+      <CurrencyProvider currencySymbol="£">
+        <SaveSnapshotDiffPanel refreshToken="refresh-v1" liveMatches={[]} />
+      </CurrencyProvider>,
+    );
+
+    await waitFor(() => {
+      assert.ok(resolveFetch, 'Expected auto-triggered /api/fm27/journey-report request');
+    });
+    assert.equal(capturedSignal?.aborted, false);
+
+    // Simulate post-hydration parent refreshToken & liveMatches update while the request is in-flight
+    rerender(
+      <CurrencyProvider currencySymbol="£">
+        <SaveSnapshotDiffPanel refreshToken="refresh-v2" liveMatches={[]} />
+      </CurrencyProvider>,
+    );
+    await act(async () => {
+      await harness.flushMicrotasks(10);
+    });
+    assert.equal(
+      capturedSignal?.aborted,
+      false,
+      'Same-pair refreshToken/liveMatches update must not abort in-flight journey briefing',
+    );
+
+    await act(async () => {
+      resolveFetch?.(
+        new Response(
+          JSON.stringify({
+            briefing: {
+              headline: 'Journey briefing survived refreshToken update',
+              journeyArc: 'Steady climb across both checkpoints.',
+              whatImproved: ['Points per game rose sharply.'],
+              whatWorsened: [],
+              thingsToNote: [],
+              tacticalEvolution: '4-3-3 remained cohesive.',
+              governanceAndPromisesAudit: 'No promises at risk.',
+              priorityNextActions: ['Rotate wingers.'],
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+      await harness.flushMicrotasks(10);
+    });
+
+    await screen.findByText('Journey briefing survived refreshToken update');
+    unmount();
+  });
+
   test('R716: Former Players tab renders destination/loan/free-agent/retired badges, star/value deltas, season stats, and status filters', async () => {
     const [olderBase, newerBase] = makeComponentSaveHistoryPoints();
     const older: SaveHistoryPoint = {
