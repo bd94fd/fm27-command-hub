@@ -43,6 +43,7 @@ import {
   type NavigationDescriptor,
   type SelectTabHandler,
 } from '../utils/navigationUrl';
+import { rankPaletteItems } from '../utils/paletteSearch';
 import type { ShortlistAgentQuote } from '../utils/shortlistAgentQuotes';
 import { buildCommandPaletteNavItems, CommandPaletteModal } from './CommandPaletteModal';
 import { ScoutTargetDetailModal } from './ScoutTargetDetailModal';
@@ -308,7 +309,7 @@ describe('R582: Command Palette scout targets & typed sub-tab routing', () => {
       { tab: 'recruitment', panel: 'audit' },
       { tab: 'sync', panel: 'league' },
       { tab: 'tactics', panel: 'prep' },
-      { tab: 'staff' },
+      { tab: 'staff', panel: 'directory' },
       { tab: 'tactics', panel: 'setpieces' },
       { tab: 'squad', panel: 'training' },
     ]);
@@ -787,6 +788,74 @@ describe('R582: Command Palette scout targets & typed sub-tab routing', () => {
     } finally {
       resetTelemetryStateForTests();
       resetUsageSignalStateForTests();
+    }
+  });
+
+  test('R731: all 6 primary CommandPaletteModal tab items emit explicit default panels and match R715-R718 keywords', () => {
+    const calls: NavigationDescriptor[] = [];
+    let closedCount = 0;
+
+    const onSelectTab: SelectTabHandler = (...args) => {
+      calls.push(normalizeNavigationTarget(...args));
+    };
+
+    const items = buildCommandPaletteNavItems({
+      playersCount: 25,
+      staffCount: 8,
+      scoutTargetsCount: 4,
+      onSelectTab,
+      onOpenKnowledgeBase: () => {},
+      onClose: () => {
+        closedCount += 1;
+      },
+    });
+
+    const primaryExpectations: Array<[string, NavigationDescriptor]> = [
+      ['nav-sync', { tab: 'sync', panel: 'analyst' }],
+      ['nav-squad', { tab: 'squad', panel: 'table' }],
+      ['nav-tactics', { tab: 'tactics', panel: 'pitch' }],
+      ['nav-recruitment', { tab: 'recruitment', panel: 'decisions' }],
+      ['nav-staff', { tab: 'staff', panel: 'directory' }],
+      ['nav-matches', { tab: 'matches', panel: 'matches' }],
+    ];
+
+    for (const [id, expected] of primaryExpectations) {
+      const item = items.find((entry) => entry.id === id);
+      assert.ok(item, `Expected primary palette item ${id}`);
+      calls.length = 0;
+      item.onSelect();
+      assert.deepEqual(calls, [expected], `Expected ${id} to emit explicit default panel`);
+    }
+    assert.equal(closedCount, primaryExpectations.length);
+
+    // Preserve hiddenWhenEmpty on nav-squad-progression
+    const progressionItem = items.find((entry) => entry.id === 'nav-squad-progression');
+    assert.ok(progressionItem);
+    assert.equal(progressionItem.hiddenWhenEmpty, true);
+    const emptyQueryIds = rankPaletteItems(items, '').map((entry) => entry.id);
+    assert.equal(emptyQueryIds.includes('nav-squad-progression'), false);
+
+    // Verify every R715-R718 keyword query surfaces the expected navigation item(s)
+    const keywordExpectations: Array<[string, string[]]> = [
+      ['bargain markets', ['nav-league']],
+      ['best xi', ['nav-journey']],
+      ['former players', ['nav-journey', 'nav-squad-progression']],
+      ['captaincy', ['nav-training']],
+      ['role weights', ['nav-tactics']],
+      ['ball sim', ['nav-tactics']],
+      ['phase simulator', ['nav-tactics']],
+      ['rev-60', ['nav-setpieces']],
+      ['variants', ['nav-setpieces']],
+    ];
+
+    for (const [query, expectedIds] of keywordExpectations) {
+      const matchedIds = rankPaletteItems(items, query).map((entry) => entry.id);
+      for (const expectedId of expectedIds) {
+        assert.ok(
+          matchedIds.includes(expectedId),
+          `Expected query "${query}" to match "${expectedId}", got [${matchedIds.join(', ')}]`,
+        );
+      }
     }
   });
 });

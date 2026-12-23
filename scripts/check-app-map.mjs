@@ -10,11 +10,36 @@
  * `server/routes/fmDecodeRoutes.ts`, and verifies they match `docs/app-map.json`.
  */
 
-import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const DEFAULT_REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+/**
+ * Shared dialog/modal primitives, root error boundaries, and lightweight inline
+ * popovers/pickers that intentionally use `MobileSheetFrame`, `role="dialog"`,
+ * or `aria-modal` without being standalone workspace-local overlays.
+ */
+export const WORKSPACE_OVERLAY_ALLOWLIST = new Set([
+  'src/components/MobileSheetFrame.tsx',
+  'src/components/DestructiveConfirmModalShell.tsx',
+  'src/components/AppErrorBoundary.tsx',
+  'src/components/AppErrorBoundaryFallback.tsx',
+  'src/components/DetailEntitySwitcherBar.tsx',
+  'src/components/AnchoredListboxPicker.tsx',
+  'src/components/BulkSelectionBar.tsx',
+  'src/components/MetricInfoPopover.tsx',
+  'src/components/StatusPillOverflow.tsx',
+  'src/components/meta/MetaRatingBadge.tsx',
+  'src/components/mobile/MobileViewLensPicker.tsx',
+  'src/components/shell/AppHeader.tsx',
+  'src/components/squad/SquadCompareView.tsx',
+]);
+
+const OVERLAY_FILENAME_RE = /(?:Modal|Drawer|Sheet|Overlay|Dialog|Dock)$/;
+const ROLE_DIALOG_RE = /\brole\s*=\s*['"]dialog['"]/;
+const ARIA_MODAL_RE = /\baria-modal\b/;
 
 function parseConstStringArray(source, constName) {
   const rx = new RegExp(
@@ -149,12 +174,74 @@ function checkMetaCounts(appMap) {
   return errors;
 }
 
+function walkTsxFiles(dir) {
+  const results = [];
+  if (!existsSync(dir)) {
+    return results;
+  }
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...walkTsxFiles(fullPath));
+    } else if (entry.name.endsWith('.tsx') && !entry.name.endsWith('.test.tsx')) {
+      results.push(fullPath);
+    }
+  }
+  return results;
+}
+
+export function discoverLiveWorkspaceLocalOverlays(repoRoot, appMap) {
+  const componentsDir = join(repoRoot, 'src', 'components');
+  const globalFiles = new Set(
+    (Array.isArray(appMap.overlays?.global) ? appMap.overlays.global : [])
+      .map((entry) => (typeof entry?.file === 'string' ? entry.file.replace(/\\/g, '/') : null))
+      .filter(Boolean),
+  );
+  const globalComponents = new Set(
+    (Array.isArray(appMap.overlays?.global) ? appMap.overlays.global : [])
+      .map((entry) => entry?.component)
+      .filter(Boolean),
+  );
+
+  const discovered = [];
+  for (const fullPath of walkTsxFiles(componentsDir)) {
+    const relPath = relative(repoRoot, fullPath).replace(/\\/g, '/');
+    if (relPath === 'src/components/shell/AppOverlays.tsx') {
+      continue;
+    }
+    const componentName = basename(relPath, '.tsx');
+    if (
+      globalFiles.has(relPath) ||
+      globalComponents.has(componentName) ||
+      WORKSPACE_OVERLAY_ALLOWLIST.has(relPath)
+    ) {
+      continue;
+    }
+    const source = readFileSync(fullPath, 'utf8');
+    const isOverlay =
+      source.includes('MobileSheetFrame') ||
+      ROLE_DIALOG_RE.test(source) ||
+      ARIA_MODAL_RE.test(source) ||
+      OVERLAY_FILENAME_RE.test(componentName);
+    if (isOverlay) {
+      discovered.push({ component: componentName, file: relPath });
+    }
+  }
+  return discovered.sort((a, b) => a.file.localeCompare(b.file));
+}
+
 function checkWorkspaceLocalOverlays(repoRoot, appMap) {
   const errors = [];
   const list = Array.isArray(appMap.overlays?.workspaceLocal) ? appMap.overlays.workspaceLocal : [];
+  const documentedFiles = new Set();
+
   for (const entry of list) {
     const label = entry?.component || '<unknown>';
-    if (!entry?.file || !existsSync(join(repoRoot, entry.file))) {
+    const normalizedFile = typeof entry?.file === 'string' ? entry.file.replace(/\\/g, '/') : '';
+    if (normalizedFile) {
+      documentedFiles.add(normalizedFile);
+    }
+    if (!normalizedFile || !existsSync(join(repoRoot, normalizedFile))) {
       errors.push(`Workspace-local overlay "${label}": missing file -> ${String(entry?.file)}`);
     }
     const owners = [
@@ -178,6 +265,119 @@ function checkWorkspaceLocalOverlays(repoRoot, appMap) {
         );
       }
     }
+  }
+
+  for (const discovered of discoverLiveWorkspaceLocalOverlays(repoRoot, appMap)) {
+    if (!documentedFiles.has(discovered.file)) {
+      errors.push(
+        `Workspace-local overlay "${discovered.component}" (${discovered.file}): missing from docs/app-map.json overlays.workspaceLocal (document it there or add to WORKSPACE_OVERLAY_ALLOWLIST if it is a shared primitive/inline popover)`,
+      );
+    }
+  }
+
+  return errors;
+}
+
+function checkRuntimePins(repoRoot, appMap) {
+  const errors = [];
+  const meta = appMap.meta ?? {};
+
+  const releasePath = join(repoRoot, 'config', 'fmsave-release.json');
+  if (!existsSync(releasePath)) {
+    errors.push('config/fmsave-release.json: file is missing');
+  } else {
+    const release = JSON.parse(readFileSync(releasePath, 'utf8'));
+    if (meta.fmsaveVersion !== release.fmsaveVersion) {
+      errors.push(
+        `meta.fmsaveVersion: expected "${String(release.fmsaveVersion)}" (from config/fmsave-release.json), found "${String(meta.fmsaveVersion)}"`,
+      );
+    }
+    if (meta.pyodideVersion !== release.pyodideVersion) {
+      errors.push(
+        `meta.pyodideVersion: expected "${String(release.pyodideVersion)}" (from config/fmsave-release.json), found "${String(meta.pyodideVersion)}"`,
+      );
+    }
+    if (meta.verifiedFm27Patch !== release.verifiedFm27Patch) {
+      errors.push(
+        `meta.verifiedFm27Patch: expected "${String(release.verifiedFm27Patch)}" (from config/fmsave-release.json), found "${String(meta.verifiedFm27Patch)}"`,
+      );
+    }
+  }
+
+  const patchVersionPath = join(repoRoot, 'src', 'data', 'fm27PatchVersion.ts');
+  if (!existsSync(patchVersionPath)) {
+    errors.push('src/data/fm27PatchVersion.ts: file is missing');
+  } else {
+    const patchSource = readFileSync(patchVersionPath, 'utf8');
+    const patchMatch = patchSource.match(
+      /export\s+const\s+VERIFIED_FM27_PATCH\s*=\s*['"]([^'"]+)['"]/,
+    );
+    if (!patchMatch) {
+      errors.push('src/data/fm27PatchVersion.ts: could not parse VERIFIED_FM27_PATCH');
+    } else if (meta.verifiedFm27Patch !== patchMatch[1]) {
+      errors.push(
+        `meta.verifiedFm27Patch: expected "${patchMatch[1]}" (from src/data/fm27PatchVersion.ts), found "${String(meta.verifiedFm27Patch)}"`,
+      );
+    }
+  }
+
+  const decoderVersionPath = join(repoRoot, 'src', 'utils', 'decoderVersion.ts');
+  if (!existsSync(decoderVersionPath)) {
+    errors.push('src/utils/decoderVersion.ts: file is missing');
+  } else {
+    const decoderSource = readFileSync(decoderVersionPath, 'utf8');
+    const busterMatch = decoderSource.match(
+      /export\s+const\s+WORKER_CACHE_BUSTER\s*=\s*['"]([^'"]+)['"]/,
+    );
+    if (!busterMatch) {
+      errors.push('src/utils/decoderVersion.ts: could not parse WORKER_CACHE_BUSTER');
+    } else if (meta.cacheBuster !== busterMatch[1]) {
+      errors.push(
+        `meta.cacheBuster: expected "${busterMatch[1]}" (from src/utils/decoderVersion.ts), found "${String(meta.cacheBuster)}"`,
+      );
+    }
+  }
+
+  return errors;
+}
+
+function checkNestedSubViews(repoRoot, appMap) {
+  const errors = [];
+  const list = Array.isArray(appMap.nestedSubViews) ? appMap.nestedSubViews : [];
+  for (const entry of list) {
+    const label = entry?.component || '<unknown>';
+    const file = typeof entry?.file === 'string' ? entry.file.replace(/\\/g, '/') : '';
+    if (!file || !existsSync(join(repoRoot, file))) {
+      errors.push(`nestedSubViews "${label}": missing file -> ${String(entry?.file)}`);
+    }
+  }
+  return errors;
+}
+
+function extractMarkdownSection(md, startHeadingRe, endBoundaryRe) {
+  const startMatch = startHeadingRe.exec(md);
+  if (!startMatch) {
+    return null;
+  }
+  const rest = md.slice(startMatch.index + startMatch[0].length);
+  const endMatch = endBoundaryRe.exec(rest);
+  return endMatch ? rest.slice(0, endMatch.index) : rest;
+}
+
+function diffMarkdownTableSet(label, jsonItems, mdItems) {
+  const jsonSet = new Set(jsonItems);
+  const mdSet = new Set(mdItems);
+  const missingFromMd = [...jsonSet].filter((item) => !mdSet.has(item));
+  const extraInMd = [...mdSet].filter((item) => !jsonSet.has(item));
+  const errors = [];
+
+  if (missingFromMd.length > 0) {
+    errors.push(`docs/app-map.md ${label}: missing rows -> ${missingFromMd.join(', ')}`);
+  }
+  if (extraInMd.length > 0) {
+    errors.push(
+      `docs/app-map.md ${label}: extra rows not in docs/app-map.json -> ${extraInMd.join(', ')}`,
+    );
   }
   return errors;
 }
@@ -212,15 +412,172 @@ function checkAppMapMarkdownParity(repoRoot, appMap) {
       );
     }
   }
+
+  const fmsaveVersion = appMap.meta?.fmsaveVersion;
+  const pyodideVersion = appMap.meta?.pyodideVersion;
+  const verifiedFm27Patch = appMap.meta?.verifiedFm27Patch;
   const cacheBuster = appMap.meta?.cacheBuster;
+
+  const pinLine = md.match(/Runtime pins at verification \([^)]+\):[^\n]*/);
   if (typeof cacheBuster === 'string' && cacheBuster.length > 0) {
-    const pinLine = md.match(/Runtime pins at verification \([^)]+\):[^\n]*/);
     if (!pinLine || !pinLine[0].includes(cacheBuster)) {
       errors.push(
         `docs/app-map.md: Runtime pins line does not match meta.cacheBuster (${cacheBuster})`,
       );
     }
   }
+  if (typeof fmsaveVersion === 'string' && fmsaveVersion.length > 0) {
+    if (!pinLine || !pinLine[0].includes(`fmsave==${fmsaveVersion}`)) {
+      errors.push(
+        `docs/app-map.md: Runtime pins line does not match meta.fmsaveVersion (fmsave==${fmsaveVersion})`,
+      );
+    }
+  }
+  if (typeof pyodideVersion === 'string' && pyodideVersion.length > 0) {
+    if (!pinLine || !pinLine[0].includes(pyodideVersion)) {
+      errors.push(
+        `docs/app-map.md: Runtime pins line does not match meta.pyodideVersion (${pyodideVersion})`,
+      );
+    }
+  }
+  if (typeof verifiedFm27Patch === 'string' && verifiedFm27Patch.length > 0) {
+    if (!pinLine || !pinLine[0].includes(verifiedFm27Patch)) {
+      errors.push(
+        `docs/app-map.md: Runtime pins line does not match meta.verifiedFm27Patch (${verifiedFm27Patch})`,
+      );
+    }
+  }
+
+  // Scan ALL occurrences of `fmsave==` and `?v=` across the entire markdown document.
+  const lines = md.split('\n');
+  let sawFmsavePin = false;
+  let sawCacheBuster = false;
+  for (let idx = 0; idx < lines.length; idx += 1) {
+    const lineNum = idx + 1;
+    const line = lines[idx];
+    if (typeof fmsaveVersion === 'string' && fmsaveVersion.length > 0) {
+      for (const match of line.matchAll(/fmsave==([0-9]+\.[0-9]+\.[0-9]+)/g)) {
+        sawFmsavePin = true;
+        if (match[1] !== fmsaveVersion) {
+          errors.push(
+            `docs/app-map.md:${lineNum}: stale fmsave pin "fmsave==${match[1]}", expected "fmsave==${fmsaveVersion}"`,
+          );
+        }
+      }
+    }
+    if (typeof cacheBuster === 'string' && cacheBuster.length > 0) {
+      for (const match of line.matchAll(/(\?v=\d+)/g)) {
+        sawCacheBuster = true;
+        if (match[1] !== cacheBuster) {
+          errors.push(
+            `docs/app-map.md:${lineNum}: stale cache-buster "${match[1]}", expected "${cacheBuster}"`,
+          );
+        }
+      }
+    }
+  }
+  if (typeof fmsaveVersion === 'string' && fmsaveVersion.length > 0 && !sawFmsavePin) {
+    errors.push(`docs/app-map.md: missing any fmsave==${fmsaveVersion} reference`);
+  }
+  if (typeof cacheBuster === 'string' && cacheBuster.length > 0 && !sawCacheBuster) {
+    errors.push(`docs/app-map.md: missing any ${cacheBuster} cache-buster reference`);
+  }
+
+  // Table parity: Global overlays
+  const docGlobalOverlays = (
+    Array.isArray(appMap.overlays?.global) ? appMap.overlays.global : []
+  ).map((o) => o.component);
+  const globalSection = extractMarkdownSection(md, /^### Global Overlays[^\n]*/m, /^### |\n---/m);
+  if (globalSection === null) {
+    errors.push('docs/app-map.md: missing "### Global Overlays" section');
+  } else {
+    const mdGlobalOverlays = [...globalSection.matchAll(/^\|\s*\d+\s*\|\s*`([^`]+)`/gm)].map(
+      (m) => m[1],
+    );
+    errors.push(
+      ...diffMarkdownTableSet('Global overlays table', docGlobalOverlays, mdGlobalOverlays),
+    );
+  }
+
+  // Table parity: Workspace-local overlays
+  const docWorkspaceOverlays = (
+    Array.isArray(appMap.overlays?.workspaceLocal) ? appMap.overlays.workspaceLocal : []
+  ).map((o) => o.component);
+  const workspaceSection = extractMarkdownSection(
+    md,
+    /^### Workspace-Local Overlays[^\n]*/m,
+    /^## |\n---/m,
+  );
+  if (workspaceSection === null) {
+    errors.push('docs/app-map.md: missing "### Workspace-Local Overlays" section');
+  } else {
+    const mdWorkspaceOverlays = [...workspaceSection.matchAll(/^\|\s*\d+\s*\|\s*`([^`]+)`/gm)].map(
+      (m) => m[1],
+    );
+    errors.push(
+      ...diffMarkdownTableSet(
+        'Workspace-local overlays table',
+        docWorkspaceOverlays,
+        mdWorkspaceOverlays,
+      ),
+    );
+  }
+
+  // Table parity: Express API endpoints
+  const docEndpoints = (Array.isArray(appMap.apiEndpoints) ? appMap.apiEndpoints : []).map(
+    (e) => `${String(e.method).toUpperCase()} ${e.path}`,
+  );
+  const apiSection = extractMarkdownSection(
+    md,
+    /^## 6\. Express API Endpoints[^\n]*/m,
+    /^## |\n---/m,
+  );
+  if (apiSection === null) {
+    errors.push('docs/app-map.md: missing "## 6. Express API Endpoints" section');
+  } else {
+    const mdEndpoints = [
+      ...apiSection.matchAll(/^\|\s*`(GET|POST|PUT|PATCH|DELETE)`\s*\|\s*`([^`]+)`/gm),
+    ].map((m) => `${m[1]} ${m[2]}`);
+    errors.push(...diffMarkdownTableSet('Express API endpoints table', docEndpoints, mdEndpoints));
+  }
+
+  // Table parity: Nested sub-views
+  const docNested = Array.isArray(appMap.nestedSubViews) ? appMap.nestedSubViews : [];
+  const nestedSection = extractMarkdownSection(
+    md,
+    /^## 9\. Nested Sub-Views[^\n]*/m,
+    /^## |\n---/m,
+  );
+  if (docNested.length > 0 && nestedSection === null) {
+    errors.push('docs/app-map.md: missing "## 9. Nested Sub-Views" section');
+  } else if (nestedSection !== null) {
+    const mdNestedRows = [
+      ...nestedSection.matchAll(
+        /^\|\s*`([^`]+)`\s*\|\s*`([^`]+)`\s*\(`([^`]+)`\)\s*\|\s*([^|]+)\|/gm,
+      ),
+    ].map((m) => ({
+      key: `${m[1]}::${m[2]}::${m[3]}`,
+      subViewsCell: m[4],
+    }));
+    const docNestedKeys = docNested.map((n) => `${n.parent}::${n.component}::${n.file}`);
+    const mdNestedKeys = mdNestedRows.map((r) => r.key);
+    errors.push(...diffMarkdownTableSet('Nested Sub-Views table', docNestedKeys, mdNestedKeys));
+
+    const mdNestedByKey = new Map(mdNestedRows.map((r) => [r.key, r.subViewsCell]));
+    for (const entry of docNested) {
+      const key = `${entry.parent}::${entry.component}::${entry.file}`;
+      const cell = mdNestedByKey.get(key);
+      if (!cell) continue;
+      for (const subView of Array.isArray(entry.subViews) ? entry.subViews : []) {
+        if (!cell.includes(`\`${subView}\``)) {
+          errors.push(
+            `docs/app-map.md Nested Sub-Views table: row "${entry.component}" missing sub-view \`${subView}\``,
+          );
+        }
+      }
+    }
+  }
+
   return errors;
 }
 
@@ -299,7 +656,9 @@ export function checkAppMap(repoRoot = DEFAULT_REPO_ROOT) {
   );
   errors.push(...diffSets('Express API endpoints', liveEndpoints, docEndpoints));
   errors.push(...checkMetaCounts(appMap));
+  errors.push(...checkRuntimePins(repoRoot, appMap));
   errors.push(...checkWorkspaceLocalOverlays(repoRoot, appMap));
+  errors.push(...checkNestedSubViews(repoRoot, appMap));
   errors.push(...checkAppMapMarkdownParity(repoRoot, appMap));
   errors.push(...checkNavigationIaConsistency(repoRoot, appMap));
 

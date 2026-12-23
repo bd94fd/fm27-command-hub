@@ -5,9 +5,9 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { checkAppMap } from '../scripts/check-app-map.mjs';
 
 const REPO_ROOT = resolve(import.meta.dirname, '..');
@@ -19,6 +19,9 @@ function createFixtureRepo(): string {
     'docs/app-map.json',
     'docs/app-map.md',
     'docs/navigation-ia.md',
+    'config/fmsave-release.json',
+    'src/data/fm27PatchVersion.ts',
+    'src/utils/decoderVersion.ts',
     'src/utils/navigationUrl.ts',
     'src/components/shell/AppOverlays.tsx',
     'server.ts',
@@ -32,19 +35,22 @@ function createFixtureRepo(): string {
       files.add(extraOwner);
     }
   }
+  for (const entry of appMap.nestedSubViews ?? []) {
+    if (entry.file) files.add(entry.file);
+  }
   for (const rel of files) {
     cpSync(join(REPO_ROOT, rel), join(tempRoot, rel), { recursive: true });
   }
   return tempRoot;
 }
 
-test('R662/R679: checkAppMap passes on the live repository with expected counts', () => {
+test('R662/R679/R731: checkAppMap passes on the live repository with expected counts', () => {
   const result = checkAppMap(REPO_ROOT);
   assert.equal(result.ok, true, `Expected clean app-map check, got: ${result.errors.join('; ')}`);
   assert.equal(result.counts.tabs, 6);
   assert.equal(result.counts.urlPanels, 24);
   assert.equal(result.counts.globalOverlays, 14);
-  assert.equal(result.counts.workspaceLocalOverlays, 9);
+  assert.equal(result.counts.workspaceLocalOverlays, 10);
   assert.equal(result.counts.apiEndpoints, 14);
 });
 
@@ -140,6 +146,90 @@ test('R679: checkAppMap catches meta.counts mismatches, workspace-local overlay 
     assert.match(joined, /docs\/app-map\.md: "Top-level tabs" count is 5, expected 6/);
     assert.match(joined, /docs\/app-map\.md: Runtime pins line does not match meta\.cacheBuster/);
     assert.match(joined, /docs\/navigation-ia\.md: stale claim "17 URL-mapped"/);
+  } finally {
+    rmSync(fixtureRoot, { recursive: true, force: true });
+  }
+});
+
+test('R731: checkAppMap catches unlisted workspace-local overlays, runtime pin drift, full-doc fmsave/?v= drift, markdown table omissions, and missing nestedSubViews files', () => {
+  const fixtureRoot = createFixtureRepo();
+  try {
+    const mapPath = join(fixtureRoot, 'docs', 'app-map.json');
+    const mdPath = join(fixtureRoot, 'docs', 'app-map.md');
+
+    // 1. Add an undocumented workspace-local overlay under src/components/
+    const rogueOverlayPath = join(
+      fixtureRoot,
+      'src',
+      'components',
+      'pitch',
+      'UndocumentedTacticsDrawer.tsx',
+    );
+    mkdirSync(dirname(rogueOverlayPath), { recursive: true });
+    writeFileSync(
+      rogueOverlayPath,
+      'import { MobileSheetFrame } from \'../MobileSheetFrame\';\nexport const UndocumentedTacticsDrawer = () => <MobileSheetFrame open onClose={() => {}} title="Test" />;\n',
+    );
+
+    // 2. Introduce stale runtime pins and a missing nestedSubViews file in docs/app-map.json
+    const appMap = JSON.parse(readFileSync(mapPath, 'utf8'));
+    appMap.meta.fmsaveVersion = '0.21.0';
+    appMap.meta.pyodideVersion = '0.0.0';
+    appMap.meta.verifiedFm27Patch = '27.0.0';
+    appMap.meta.cacheBuster = '?v=94';
+    appMap.nestedSubViews.push({
+      parent: 'sync/league',
+      component: 'MissingNestedPanel',
+      file: 'src/components/MissingNestedPanel.tsx',
+      subViews: ['overview'],
+      extras: [],
+      description: 'Test missing file',
+    });
+    writeFileSync(mapPath, JSON.stringify(appMap, null, 2));
+
+    // 3. Introduce stale ?v= and fmsave== in Section 5 (not just line 20) and drop overlay/endpoint/nested rows in docs/app-map.md
+    const md = readFileSync(mdPath, 'utf8')
+      .replace('public/fm-save-worker.js?v=97', 'public/fm-save-worker.js?v=90')
+      .replace(/\| 14 \| `SaveLibraryDrawer`[^\n]*\n/, '')
+      .replace(/\| 5 \| `RoleWeightEditorDrawer`[^\n]*\n/, '')
+      .replace(/\| `GET` \| `\/api\/health`[^\n]*\n/, '')
+      .replace(/\| `sync\/league` \| `LeagueReportPanel`[^\n]*\n/, '');
+    writeFileSync(mdPath, md);
+
+    const result = checkAppMap(fixtureRoot);
+    assert.equal(result.ok, false);
+    const joined = result.errors.join('\n');
+
+    assert.match(
+      joined,
+      /Workspace-local overlay "UndocumentedTacticsDrawer" \(src\/components\/pitch\/UndocumentedTacticsDrawer\.tsx\): missing from docs\/app-map\.json/,
+    );
+    assert.match(joined, /meta\.fmsaveVersion: expected "0\.22\.0"/);
+    assert.match(joined, /meta\.pyodideVersion: expected "314\.0\.8"/);
+    assert.match(joined, /meta\.verifiedFm27Patch: expected "27\.2\.1"/);
+    assert.match(joined, /meta\.cacheBuster: expected "\?v=97"/);
+    assert.match(
+      joined,
+      /nestedSubViews "MissingNestedPanel": missing file -> src\/components\/MissingNestedPanel\.tsx/,
+    );
+    assert.match(joined, /docs\/app-map\.md:\d+: stale cache-buster "\?v=90"/);
+    assert.match(joined, /docs\/app-map\.md:\d+: stale fmsave pin "fmsave==0\.22\.0"/);
+    assert.match(
+      joined,
+      /docs\/app-map\.md Global overlays table: missing rows -> SaveLibraryDrawer/,
+    );
+    assert.match(
+      joined,
+      /docs\/app-map\.md Workspace-local overlays table: missing rows -> RoleWeightEditorDrawer/,
+    );
+    assert.match(
+      joined,
+      /docs\/app-map\.md Express API endpoints table: missing rows -> GET \/api\/health/,
+    );
+    assert.match(
+      joined,
+      /docs\/app-map\.md Nested Sub-Views table: missing rows -> .*LeagueReportPanel/,
+    );
   } finally {
     rmSync(fixtureRoot, { recursive: true, force: true });
   }

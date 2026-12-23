@@ -2,9 +2,9 @@
   "meta": {
     "schemaVersion": 1,
     "repository": "bd94fd/fm27-command-hub",
-    "verifiedAtCommit": "aecab2ca",
-    "verifiedDate": "2026-12-21",
-    "fmsaveVersion": "0.21.0",
+    "verifiedAtCommit": "452f4141",
+    "verifiedDate": "2026-12-22",
+    "fmsaveVersion": "0.22.0",
     "pyodideVersion": "314.0.8",
     "verifiedFm27Patch": "27.2.1",
     "cacheBuster": "?v=97",
@@ -13,9 +13,9 @@
       "subPanels": 24,
       "urlMappedSubPanels": 24,
       "localOnlySubPanels": 0,
-      "overlays": 23,
+      "overlays": 24,
       "globalOverlays": 14,
-      "workspaceLocalOverlays": 9,
+      "workspaceLocalOverlays": 10,
       "apiEndpoints": 14
     }
   },
@@ -118,7 +118,7 @@
           "id": "league",
           "label": "League",
           "internalViewId": "league",
-          "description": "League table, Monte Carlo projections, season trajectory, Poisson odds, and rival squad drilldown."
+          "description": "League table, finances, all-stats table, Monte Carlo projections, season trajectory charts, cross-league Bargain Markets (R715), Poisson odds, and rival squad drilldown."
         },
         {
           "id": "finances",
@@ -130,7 +130,7 @@
           "id": "journey",
           "label": "Journey",
           "internalViewId": "journey",
-          "description": "Save snapshot timeline, progression diffs, Season Recap awards, Chronicle chapters, and AI Journey reports."
+          "description": "Save snapshot timeline, progression diffs, Season Recap awards, Best XI pitch & export (R716), Former Players tracker (R716), Chronicle chapters, and AI Journey reports."
         },
         {
           "id": "quality",
@@ -153,7 +153,7 @@
         {
           "id": "table",
           "label": "Squad List",
-          "description": "Searchable, filterable squad table and mobile card list with role fit, availability, and quick compare."
+          "description": "Searchable, filterable squad table and mobile card list with TeamType squad units (R715), role fit, availability, and quick compare."
         },
         {
           "id": "analytics",
@@ -168,12 +168,12 @@
         {
           "id": "training",
           "label": "Training",
-          "description": "Individual training audit, mentoring optimizer, and mentoring market finder."
+          "description": "Individual training audit, Captaincy Audit panel (R716), mentoring optimizer, and mentoring market finder."
         },
         {
           "id": "progression",
           "label": "Progression",
-          "description": "Cross-save player attribute, minutes, and performance progression tracking."
+          "description": "Cross-save player attribute, minutes, performance progression, and Former Players tracker (R716)."
         }
       ],
       "localPanels": []
@@ -189,7 +189,7 @@
         {
           "id": "pitch",
           "label": "Pitch XI",
-          "description": "Interactive FM27 dual-phase IP/OOP pitch builder, Best/Rotated XI solver, rest defense, and Analyst Sandbox."
+          "description": "Interactive FM27 dual-phase IP/OOP pitch builder, Best/Rotated XI solver, Ball-Zone Phase Simulator & custom role weight profiles (R717), rest defense, and Analyst Sandbox."
         },
         {
           "id": "prep",
@@ -199,7 +199,7 @@
         {
           "id": "setpieces",
           "label": "Set Pieces",
-          "description": "Corners, free kicks, throw-in routines, taker assignments, and team training schedule."
+          "description": "Multi-variant Rev-60 set-piece editor (R718) for corners, free kicks, and throw-in routines, taker assignments, and team training schedule."
         }
       ],
       "localPanels": []
@@ -220,7 +220,7 @@
         {
           "id": "shortlist",
           "label": "Shortlist",
-          "description": "Scouted target shortlists, multi-cohort market scan, FIFA eligibility, bid realism, and agent quotes."
+          "description": "Scouted target shortlists, multi-cohort market scan, agreed transfers filter (R715), FIFA eligibility, bid realism, and agent quotes."
         },
         {
           "id": "audit",
@@ -435,6 +435,15 @@
         "description": "Slot-level depth and cover sheet opened from a pitch position with 1-tap shortlist drilldown and quick compare."
       },
       {
+        "component": "RoleWeightEditorDrawer",
+        "file": "src/components/pitch/RoleWeightEditorDrawer.tsx",
+        "owner": "src/components/InteractivePitchBuilder.tsx",
+        "tab": "tactics",
+        "panel": "pitch",
+        "kind": "drawer",
+        "description": "Per-role custom attribute weight profile editor (R717) with JSON import/export and live Top-3 squad fit preview."
+      },
+      {
         "component": "SquadFilterDrawer",
         "file": "src/components/squad/SquadFilterDrawer.tsx",
         "owner": "src/components/squad/SquadListView.tsx",
@@ -485,7 +494,7 @@
     ],
     "notes": [
       "AppOverlays.tsx also mounts FeedbackToast / FeedbackToastHost for global transient notifications and undo actions.",
-      "Inline popovers/pickers (AppHeader Privacy popover, MetricInfoPopover, MetaRatingBadge popover, StatusPillOverflow, AnchoredListboxPicker, BulkSelectionBar, SquadCompareView mobile picker) are lightweight contextual controls rather than full workspace overlays."
+      "Shared dialog/modal primitives (MobileSheetFrame, DestructiveConfirmModalShell, AppErrorBoundary, AppErrorBoundaryFallback) and inline popovers/pickers (AppHeader Privacy popover, DetailEntitySwitcherBar, MetricInfoPopover, MetaRatingBadge popover, StatusPillOverflow, AnchoredListboxPicker, BulkSelectionBar, MobileViewLensPicker, SquadCompareView mobile picker) are lightweight contextual controls rather than full workspace overlays."
     ]
   },
   "apiEndpoints": [
@@ -632,12 +641,20 @@
   ],
   "nestedSubViews": [
     {
+      "parent": "sync/league",
+      "component": "LeagueReportPanel",
+      "file": "src/components/LeagueReportPanel.tsx",
+      "subViews": ["standings", "finances", "all", "projections", "charts", "bargain_markets"],
+      "extras": ["RivalSquadDrawer", "Season Trajectory & Poisson odds"],
+      "description": "6 StandingsViewMode sub-views covering league standings, finances, all-stats, Monte Carlo projections, season charts, and cross-league Bargain Markets (R715)."
+    },
+    {
       "parent": "sync/journey",
       "component": "SaveSnapshotDiffPanel",
       "file": "src/components/SaveSnapshotDiffPanel.tsx",
       "subViews": ["summary", "stats", "risers", "fallers", "contracts", "arrivals", "departed"],
-      "extras": ["SeasonRecapAwardsCard", "SaveChroniclePanel"],
-      "description": "7 historical comparison tabs plus Season Recap awards and Save Chronicle chapters."
+      "extras": ["SeasonRecapAwardsCard", "BestXiPitchCard", "SaveChroniclePanel"],
+      "description": "7 historical comparison tabs plus Season Recap awards, Best XI pitch & export (R716), Former Players tracking, and Save Chronicle chapters."
     },
     {
       "parent": "recruitment/decisions",
@@ -652,8 +669,8 @@
       "component": "SetPiecesAndTraining",
       "file": "src/components/SetPiecesAndTraining.tsx",
       "subViews": ["corners", "free_kicks", "throw_ins", "penalties"],
-      "extras": ["Team Training schedule"],
-      "description": "4 routine tabs with taker assignments, FMF v8 import/export audit, and team training schedule."
+      "extras": ["Multi-variant Rev-60 routine editor (R718)", "Team Training schedule"],
+      "description": "4 routine tabs with multi-variant Rev-60 set-piece editing & FMF v8 round-trip export (R718), taker assignments, import audit, and team training schedule."
     },
     {
       "parent": "PlayerDetailModal",
@@ -691,8 +708,8 @@
       "behavior": "ContractHorizonView prints 'Unavailable (Fast Sync)' instead of 0m (0 apps), and Squad/Finances surfaces prompt Full Sync recovery."
     },
     {
-      "surface": "Fast Sync — Staff & Hire Targets recovery",
-      "behavior": "JobMarketPanel, HireTargetsPanel, SquadStatsNotice, HubFinancesPanel, and PlayerDetailModal ContractTab wire Full Sync recovery actions (fastSyncOverride: false, isRetry: true)."
+      "surface": "Fast Sync — Full Sync recovery actions",
+      "behavior": "JobMarketPanel, HireTargetsPanel, SquadStatsNotice, HubFinancesPanel, PlayerDetailModal ContractTab, and R713 recovery surfaces (SquadTrainingView, MatchPrepCard, ShortlistView) wire Full Sync recovery actions (fastSyncOverride: false, isRetry: true)."
     }
   ],
   "offlineAndPrivacyContracts": [
