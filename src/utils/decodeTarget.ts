@@ -63,10 +63,6 @@ export function resolveDecodeTargetState(
   return { target: defaultDecodeTarget(isMobile), isExplicit: false };
 }
 
-export function resolveDecodeTarget(storedValue: unknown, isMobile: boolean): DecodeTarget {
-  return resolveDecodeTargetState(storedValue, isMobile).target;
-}
-
 export type DecoderPrewarmMode = 'none' | 'cache_only' | 'resident';
 
 export function resolveDecoderPrewarmMode(params: {
@@ -87,14 +83,4 @@ export function resolveDecoderPrewarmMode(params: {
     return 'cache_only';
   }
   return 'resident';
-}
-
-export function shouldPrewarmLocalDecoder(params: {
-  target: DecodeTarget;
-  online: boolean;
-  saveData?: boolean;
-  effectiveType?: string;
-  deviceMemoryGb?: number;
-}): boolean {
-  return resolveDecoderPrewarmMode(params) !== 'none';
 }

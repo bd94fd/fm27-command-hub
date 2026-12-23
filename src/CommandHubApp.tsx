@@ -1715,7 +1715,6 @@ export function CommandHubApp({
                 onOpenHome={handleOpenMobileHome}
                 onOpenMobileSection={handleOpenMobileSection}
                 onQuickSync={handleMobileQuickSyncClick}
-                onImportOwnSave={handleDemoBannerImport}
                 onTrySampleClub={handleTrySampleClub}
                 onExitDemoMode={handleExitDemoMode}
                 onOpenKnowledgeBase={handleOpenKnowledgeBase}

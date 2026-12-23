@@ -223,18 +223,6 @@ export function readPlayerAttributeValue(
   return typeof raw === 'number' && Number.isFinite(raw) && raw > 0 ? raw : null;
 }
 
-export function matchesAttributeRules(
-  attributes: Partial<PlayerRecord['attributes']> | undefined,
-  rules: readonly AttributeFilterRule[],
-): boolean {
-  for (const rule of rules) {
-    if (!hasActiveNumericRange(rule)) continue;
-    const val = readPlayerAttributeValue(attributes, rule.key);
-    if (!matchesNumericRange(val, rule)) return false;
-  }
-  return true;
-}
-
 function buildTouchlineRoleMap(phase: 'in' | 'out'): ReadonlyMap<string, TouchlineRoleDefinition> {
   const map = new Map<string, TouchlineRoleDefinition>();
   for (const role of FM27_TOUCHLINE_ROLES) {

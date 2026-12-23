@@ -43,33 +43,6 @@ function compareMatchTimestamps(timeA: number | null, timeB: number | null): num
 }
 
 /**
- * Shared chronological comparator for FM27 match entries (R396).
- * Parses `match.date` via `parseFmDate` with `allowBareYear: false`, breaking ties
- * by ascending finite `eventNumber` and then optional original array index.
- */
-export function compareMatchesChronologically(
-  a: ChronologicalMatchInput,
-  b: ChronologicalMatchInput,
-  indexA = 0,
-  indexB = 0,
-): number {
-  const timeA = parseFmDate(a.date, { allowBareYear: false })?.getTime() ?? null;
-  const timeB = parseFmDate(b.date, { allowBareYear: false })?.getTime() ?? null;
-  const dateDiff = compareMatchTimestamps(timeA, timeB);
-  if (dateDiff !== 0) return dateDiff;
-
-  const evA =
-    typeof a.eventNumber === 'number' && Number.isFinite(a.eventNumber) ? a.eventNumber : null;
-  const evB =
-    typeof b.eventNumber === 'number' && Number.isFinite(b.eventNumber) ? b.eventNumber : null;
-  if (evA !== null && evB !== null && evA !== evB) {
-    return evA - evB;
-  }
-
-  return indexA - indexB;
-}
-
-/**
  * Returns a new match array sorted chronologically (oldest -> newest) without mutating
  * the input array. Ties on date break by ascending `eventNumber`, then original array index.
  */

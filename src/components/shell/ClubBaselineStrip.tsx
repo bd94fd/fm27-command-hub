@@ -40,7 +40,6 @@ export interface ClubBaselineStripProps {
   leagueStandingSub: string;
   hasManualMatches: boolean;
   isDemoMode?: boolean;
-  onImportOwnSave?: () => void;
   onExitDemoMode?: () => void;
   onRequestFullSync?: () => void;
   onOpenLeagueReport?: () => void;

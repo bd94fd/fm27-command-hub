@@ -7,22 +7,38 @@ import {
   isExplicitDecodeTarget,
   isMobileUserAgent,
   readStoredDecodeTarget,
-  resolveDecodeTarget,
   resolveDecodeTargetState,
   resolveDecoderPrewarmMode,
-  shouldPrewarmLocalDecoder,
   writeStoredDecodeTarget,
 } from './decodeTarget.ts';
 
 test('R640: on-device decode is the default on both desktop and mobile while server is opt-in', () => {
   assert.equal(defaultDecodeTarget(true), 'local');
   assert.equal(defaultDecodeTarget(false), 'local');
-  assert.equal(resolveDecodeTarget('server', true), 'server');
-  assert.equal(resolveDecodeTarget('server', false), 'server');
-  assert.equal(resolveDecodeTarget('local', false), 'local');
-  assert.equal(resolveDecodeTarget('garbage', true), 'local');
-  assert.equal(resolveDecodeTarget('garbage', false), 'local');
-  assert.equal(resolveDecodeTarget(null, false), 'local');
+  assert.deepEqual(resolveDecodeTargetState('server', true), {
+    target: 'server',
+    isExplicit: true,
+  });
+  assert.deepEqual(resolveDecodeTargetState('server', false), {
+    target: 'server',
+    isExplicit: true,
+  });
+  assert.deepEqual(resolveDecodeTargetState('local', false), {
+    target: 'local',
+    isExplicit: true,
+  });
+  assert.deepEqual(resolveDecodeTargetState('garbage', true), {
+    target: 'local',
+    isExplicit: false,
+  });
+  assert.deepEqual(resolveDecodeTargetState('garbage', false), {
+    target: 'local',
+    isExplicit: false,
+  });
+  assert.deepEqual(resolveDecodeTargetState(null, false), {
+    target: 'local',
+    isExplicit: false,
+  });
 });
 
 test('mobile user agents are detected', () => {
@@ -33,15 +49,6 @@ test('mobile user agents are detected', () => {
 
 test('R572: local prewarm allows online desktop and low-RAM cache-only warming while skipping offline/data-saver/2g', () => {
   const base = { target: 'local' as const, online: true };
-  assert.equal(shouldPrewarmLocalDecoder(base), true);
-  assert.equal(shouldPrewarmLocalDecoder({ ...base, target: 'server' }), true);
-  assert.equal(shouldPrewarmLocalDecoder({ ...base, online: false }), false);
-  assert.equal(shouldPrewarmLocalDecoder({ ...base, saveData: true }), false);
-  assert.equal(shouldPrewarmLocalDecoder({ ...base, effectiveType: '2g' }), false);
-  assert.equal(shouldPrewarmLocalDecoder({ ...base, effectiveType: 'slow-2g' }), false);
-  assert.equal(shouldPrewarmLocalDecoder({ ...base, deviceMemoryGb: 2 }), true);
-  assert.equal(shouldPrewarmLocalDecoder({ ...base, deviceMemoryGb: 8 }), true);
-
   assert.equal(resolveDecoderPrewarmMode(base), 'resident');
   assert.equal(resolveDecoderPrewarmMode({ ...base, deviceMemoryGb: 8 }), 'resident');
   assert.equal(resolveDecoderPrewarmMode({ ...base, target: 'server' }), 'cache_only');

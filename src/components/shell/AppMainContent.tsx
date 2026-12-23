@@ -178,7 +178,6 @@ export interface AppMainContentProps {
   onOpenHome: () => void;
   onOpenMobileSection: (tab: ActiveTab, hubPanel?: HubPanel) => void;
   onQuickSync: (entryPoint?: ImportEntryPoint) => void;
-  onImportOwnSave?: () => void;
   onTrySampleClub?: () => void;
   onExitDemoMode?: () => void;
   onOpenKnowledgeBase: (topicQuery?: string) => void;
@@ -306,7 +305,6 @@ function AppMainContentInner(props: AppMainContentProps) {
     onOpenHome,
     onOpenMobileSection,
     onQuickSync,
-    onImportOwnSave,
     onTrySampleClub,
     onExitDemoMode,
     onOpenKnowledgeBase,
@@ -803,7 +801,6 @@ function AppMainContentInner(props: AppMainContentProps) {
         leagueStandingSub={leagueStandingSub}
         hasManualMatches={hasManualMatches}
         isDemoMode={isDemoMode}
-        onImportOwnSave={onImportOwnSave ?? onQuickSync}
         onExitDemoMode={onExitDemoMode}
         onRequestFullSync={handleRequestFullSync}
         onOpenLeagueReport={handleOpenLeagueReport}
@@ -942,8 +939,6 @@ function AppMainContentInner(props: AppMainContentProps) {
                 onOpenFullShortlistForSlot={handleOpenFullShortlistForSlot}
                 snapshotResetNonce={snapshotResetNonce}
                 dictionaryVersion={dictionaryVersion}
-                developerDiagnosticsEnabled={developerDiagnosticsEnabled}
-                onOpenCalibrationLab={gatedOpenCalibrationLab}
               />
             </Suspense>
           </AppErrorBoundary>

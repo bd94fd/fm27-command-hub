@@ -1,11 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import {
-  FmSaveValidationError,
-  assertValidDecodedFmSavePayload,
-  isValidDecodedFmSavePayload,
-} from './fmSaveValidation.ts';
+import { FmSaveValidationError, assertValidDecodedFmSavePayload } from './fmSaveValidation.ts';
 
 function validPayload() {
   return {
@@ -41,7 +37,6 @@ function validPayload() {
 test('accepts a structurally valid decoded save', () => {
   const payload = validPayload();
   assert.equal(assertValidDecodedFmSavePayload(payload), payload);
-  assert.equal(isValidDecodedFmSavePayload(payload), true);
 });
 
 test('rejects a non-object payload with a clear path', () => {
@@ -193,7 +188,6 @@ test('R266: allowPartialCheckpoint defaults to true, rejects non-empty checkpoin
   // Default (allowPartialCheckpoint = true) and checkpoint mode accept partial snapshots for live recovery.
   assert.equal(assertValidDecodedFmSavePayload(partial), partial);
   assert.equal(assertValidDecodedFmSavePayload(partial, { mode: 'checkpoint' }), partial);
-  assert.equal(isValidDecodedFmSavePayload(partial), true);
 
   // Strict mode rejects non-empty checkpointStage values with path 'checkpointStage'.
   for (const stage of [
@@ -209,7 +203,6 @@ test('R266: allowPartialCheckpoint defaults to true, rejects non-empty checkpoin
         error instanceof FmSaveValidationError &&
         error.issues.some((issue) => issue.path === 'checkpointStage'),
     );
-    assert.equal(isValidDecodedFmSavePayload(staged, { allowPartialCheckpoint: false }), false);
   }
 
   // Undefined or whitespace-only checkpointStage is treated as complete even in strict mode.
@@ -218,9 +211,10 @@ test('R266: allowPartialCheckpoint defaults to true, rejects non-empty checkpoin
     assertValidDecodedFmSavePayload(blankStage, { allowPartialCheckpoint: false }),
     blankStage,
   );
+  const completePayload = validPayload();
   assert.equal(
-    isValidDecodedFmSavePayload(validPayload(), { allowPartialCheckpoint: false }),
-    true,
+    assertValidDecodedFmSavePayload(completePayload, { allowPartialCheckpoint: false }),
+    completePayload,
   );
 
   // Non-string checkpointStage fails optional collection validation regardless of allowPartialCheckpoint.

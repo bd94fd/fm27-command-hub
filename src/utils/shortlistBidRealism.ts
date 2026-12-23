@@ -21,12 +21,7 @@ import {
   isEnglandDomesticTransfer,
   resolveTargetContractExpiryMonths,
 } from './contractExpiryHelper';
-import {
-  evaluateInGameShortlist,
-  type EvaluateShortlistOptions,
-  type ShortlistAuditSummary,
-  type ShortlistTargetAdvice,
-} from './shortlistAdviceEngine';
+import type { ShortlistAuditSummary, ShortlistTargetAdvice } from './shortlistAdviceEngine';
 import type { PositionBucketCode, SquadTransferAuditSummary } from './transferAudit';
 import { readValidTransferValue } from './valuationGuards';
 
@@ -590,17 +585,4 @@ export function attachBidRealismToShortlistAudit(
   };
   setCachedBidRealismEntry(BID_REALISM_SUMMARY_CACHE, summary, contextKey, enrichedSummary);
   return enrichedSummary;
-}
-
-export function evaluateShortlistWithBidRealism(
-  options: EvaluateShortlistOptions,
-): ShortlistAuditSummary {
-  const baseSummary = evaluateInGameShortlist(options);
-  return attachBidRealismToShortlistAudit(baseSummary, {
-    audit: options.audit,
-    transferBudgetRemaining: options.transferBudgetRemaining,
-    managedClubReputation: options.managedClubReputation,
-    managedClubCountry: options.managedClubCountry,
-    gameDateIso: options.gameDateIso,
-  });
 }

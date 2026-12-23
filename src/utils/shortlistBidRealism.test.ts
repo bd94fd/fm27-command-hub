@@ -8,7 +8,7 @@
  * - Release-clause filtering, sorting, fallback valuation, and capping
  * - Contract-length tiers, instalment tips, and cash-tight sell-on tips
  * - Signing willingness thresholds, override rules, and reason deduplication
- * - `attachBidRealismToShortlistAudit` and `evaluateShortlistWithBidRealism`
+ * - `attachBidRealismToShortlistAudit`
  */
 
 import assert from 'node:assert/strict';
@@ -23,7 +23,6 @@ import {
 import {
   attachBidRealismToShortlistAudit,
   estimateTargetBid,
-  evaluateShortlistWithBidRealism,
   evaluateSigningWillingness,
 } from './shortlistBidRealism';
 import { buildSquadTransferAudit } from './transferAudit';
@@ -548,10 +547,14 @@ test('R587: attachBidRealismToShortlistAudit formats loan_option, pre_contract U
   assert.match(enrichedClause.dealStructureAdvice, /^Est\. opening bid .* walk-away cap .*\./);
   assert.equal(enrichedClause.dealStructureAdvice.includes('instalment'), false);
 
-  // Also test evaluateShortlistWithBidRealism when transferBudgetRemaining is omitted and club is not in debt
-  const fullEval = evaluateShortlistWithBidRealism({
+  // Also test attachBidRealismToShortlistAudit when transferBudgetRemaining is omitted and club is not in debt
+  const fullEvalBase = evaluateInGameShortlist({
     shortlistTargets: [loanTarget],
     squadPlayers: squad,
+    audit: richAudit,
+    managedClubReputation: 7400,
+  });
+  const fullEval = attachBidRealismToShortlistAudit(fullEvalBase, {
     audit: richAudit,
     managedClubReputation: 7400,
   });
@@ -689,7 +692,7 @@ test('R671: attachBidRealismToShortlistAudit caches summaries and per-item enric
   assert.notEqual(diffDate, enriched1);
 });
 
-test('R706: estimateTargetBid and evaluateShortlistWithBidRealism enforce England domestic tribunal and 1-month pre-contract rules', () => {
+test('R706: estimateTargetBid and attachBidRealismToShortlistAudit enforce England domestic tribunal and 1-month pre-contract rules', () => {
   // Scenario 6: Spanish club evaluating 21yo at English club with 4m left -> pre-contract, u24TribunalWarning: null
   const u24EngTarget4m = makeTarget({
     uid: 9901,
@@ -771,7 +774,7 @@ test('R706: estimateTargetBid and evaluateShortlistWithBidRealism enforce Englan
   assert.equal(spainDomestic5m.estimatedAskingLow, 0);
   assert.equal(spainDomestic5m.askingRangeLabel, '€0 Pre-Contract (5m left)');
 
-  // Scenario 9: evaluateShortlistWithBidRealism forwards managedClubCountry and gameDateIso
+  // Scenario 9: evaluateInGameShortlist + attachBidRealismToShortlistAudit forward managedClubCountry and gameDateIso
   const squad = makeComponentSquad();
   const audit = buildSquadTransferAudit(squad, '2026-08-15', {
     balanceNum: 10_000_000,
@@ -788,9 +791,16 @@ test('R706: estimateTargetBid and evaluateShortlistWithBidRealism enforce Englan
     clubCountry: 'France',
     contractExpiryMonths: 24,
   });
-  const viaWrapper = evaluateShortlistWithBidRealism({
+  const baseEval = evaluateInGameShortlist({
     shortlistTargets: [eng25Target5m, eng25Target1m, foreignU18EngClub],
     squadPlayers: squad,
+    audit,
+    transferBudgetRemaining: 5_000_000,
+    managedClubReputation: 7000,
+    managedClubCountry: 'England',
+    gameDateIso: '2026-08-15',
+  });
+  const viaWrapper = attachBidRealismToShortlistAudit(baseEval, {
     audit,
     transferBudgetRemaining: 5_000_000,
     managedClubReputation: 7000,

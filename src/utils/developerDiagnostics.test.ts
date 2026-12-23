@@ -313,7 +313,6 @@ test('R185: diagnostic surfaces and calibration lab remain strictly gated behind
   const mainContent = readSrc('src/components/shell/AppMainContent.tsx');
   const overlays = readSrc('src/components/shell/AppOverlays.tsx');
   const autoSync = readSrc('src/components/AutoSyncWorkspace.tsx');
-  const warRoom = readSrc('src/components/TacticalWarRoom.tsx');
   const moreSheet = readSrc('src/components/MobileMoreSheet.tsx');
 
   assert.match(mainContent, /onOpenDataAndSave=\{\s*developerDiagnosticsEnabled\s*\?/);
@@ -323,7 +322,6 @@ test('R185: diagnostic surfaces and calibration lab remain strictly gated behind
     /const showSyncStatusControl =\s*\(developerDiagnosticsEnabled \|\| hasPreFlightFailure\)/,
   );
   assert.match(autoSync, /\{developerDiagnosticsEnabled && mobileHubView === 'data' && \(/);
-  assert.match(warRoom, /developerDiagnosticsEnabled \? onOpenCalibrationLab : undefined/);
   assert.match(moreSheet, /Developer diagnostics/);
   assert.match(moreSheet, /Show save verification cards and calibration lab/);
 });

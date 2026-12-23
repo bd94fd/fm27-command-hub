@@ -2980,7 +2980,6 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                     setMobileHubView('chat');
                     void handleSendToAnalyst(undefined, prompt, 'other');
                   }}
-                  onOpenCalibrationLab={onOpenCalibrationLab}
                   onRequestFullSync={onRequestFullSync}
                   onSelectPlayer={
                     onSelectPlayer

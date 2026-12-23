@@ -14,7 +14,6 @@ import {
   formatCompactFeeInput,
   formatInputNumber,
   hasActiveNumericRange,
-  matchesAttributeRules,
   matchesNumericRange,
   parseCompactMoneyInput,
   parseOptionalNumericInput,
@@ -234,16 +233,6 @@ test('R305: playerFilterPredicates covers 47 attributes, compact money, and nume
 
   const player = makePlayer();
   assert.equal(readPlayerAttributeValue(player.attributes, 'attr_passing'), 16);
-  assert.equal(
-    matchesAttributeRules(player.attributes, [{ id: 'r1', key: 'attr_passing', min: 15, max: 18 }]),
-    true,
-  );
-  assert.equal(
-    matchesAttributeRules(player.attributes, [
-      { id: 'r1', key: 'attr_finishing', min: 15, max: null },
-    ]),
-    false,
-  );
 
   const dlpFit = scorePlayerRoleFit(player, 'Deep-Lying Playmaker', 'in');
   assert.ok(dlpFit !== null && dlpFit >= 60);

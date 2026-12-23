@@ -157,14 +157,7 @@ describe('R371: SetPiecesAndTraining 10-category hub and FMF v8 export', () => {
   });
 
   test('renders EmptyStatePanel when players array is empty', () => {
-    render(
-      <SetPiecesAndTraining
-        players={[]}
-        saveDate="--"
-        upcomingFixtures={[]}
-        clubName="Awaiting .fm Save"
-      />,
-    );
+    render(<SetPiecesAndTraining players={[]} clubName="Awaiting .fm Save" />);
     assert.ok(screen.getByText(/Import your \.fm save|No Squad Data|Set-Piece/i));
   });
 
@@ -180,8 +173,6 @@ describe('R371: SetPiecesAndTraining 10-category hub and FMF v8 export', () => {
           ],
           totalSlots: 20,
         }}
-        saveDate="17/12/2026"
-        upcomingFixtures={[]}
         clubName="AFC Ajax"
       />,
     );
@@ -236,14 +227,7 @@ describe('R371: SetPiecesAndTraining 10-category hub and FMF v8 export', () => {
   });
 
   test('R447: imports a valid FMF v8 routine and renders the slide-over Squad Audit drawer with Match/Gap badges', async () => {
-    render(
-      <SetPiecesAndTraining
-        players={SAMPLE_SQUAD}
-        saveDate="17/12/2026"
-        upcomingFixtures={[]}
-        clubName="AFC Ajax"
-      />,
-    );
+    render(<SetPiecesAndTraining players={SAMPLE_SQUAD} clubName="AFC Ajax" />);
 
     // Import Routine (.fmf) button is rendered alongside Export All Pack (.fmf)
     assert.ok(screen.getByRole('button', { name: /Import Routine \(\.fmf\)/i }));
@@ -294,14 +278,7 @@ describe('R371: SetPiecesAndTraining 10-category hub and FMF v8 export', () => {
   });
 
   test('R447: shows a clear inline error state in the audit drawer when an invalid/corrupted FMF file is imported', async () => {
-    render(
-      <SetPiecesAndTraining
-        players={SAMPLE_SQUAD}
-        saveDate="17/12/2026"
-        upcomingFixtures={[]}
-        clubName="AFC Ajax"
-      />,
-    );
+    render(<SetPiecesAndTraining players={SAMPLE_SQUAD} clubName="AFC Ajax" />);
 
     const fileInput = screen.getByLabelText(
       /Import FM27 set-piece routine file/i,
@@ -336,14 +313,7 @@ describe('R371: SetPiecesAndTraining 10-category hub and FMF v8 export', () => {
     });
 
     try {
-      render(
-        <SetPiecesAndTraining
-          players={SAMPLE_SQUAD}
-          saveDate="17/12/2026"
-          upcomingFixtures={[]}
-          clubName="AFC Ajax"
-        />,
-      );
+      render(<SetPiecesAndTraining players={SAMPLE_SQUAD} clubName="AFC Ajax" />);
 
       const summary = buildDynamicSetPieceRoutines(SAMPLE_SQUAD);
       const pack = serializeSetPiecePackFmf(summary.routines, 'AFC Ajax');
@@ -529,14 +499,7 @@ describe('R371: SetPiecesAndTraining 10-category hub and FMF v8 export', () => {
     URL.revokeObjectURL = () => {};
 
     try {
-      render(
-        <SetPiecesAndTraining
-          players={SAMPLE_SQUAD}
-          saveDate="17/12/2026"
-          upcomingFixtures={[]}
-          clubName="AFC Ajax"
-        />,
-      );
+      render(<SetPiecesAndTraining players={SAMPLE_SQUAD} clubName="AFC Ajax" />);
 
       // Single-routine export button uses "Export Routine" + extension badge, not "Export .fmf"
       const singleExportBtn = screen.getByRole('button', { name: /Export Routine/i });
@@ -634,14 +597,7 @@ describe('R371: SetPiecesAndTraining 10-category hub and FMF v8 export', () => {
   });
 
   test('R538: applies tabular-nums to Role Group and Assigned Specialist table cells', () => {
-    render(
-      <SetPiecesAndTraining
-        players={SAMPLE_SQUAD}
-        saveDate="17/12/2026"
-        upcomingFixtures={[]}
-        clubName="AFC Ajax"
-      />,
-    );
+    render(<SetPiecesAndTraining players={SAMPLE_SQUAD} clubName="AFC Ajax" />);
 
     const table = screen.getByRole('table', { name: /Set-piece assignments/i });
     const firstRowCells = table.querySelectorAll('tbody tr:first-child td');
@@ -659,8 +615,6 @@ describe('R371: SetPiecesAndTraining 10-category hub and FMF v8 export', () => {
       return (
         <SetPiecesAndTraining
           players={SAMPLE_SQUAD}
-          saveDate="17/12/2026"
-          upcomingFixtures={[]}
           clubName="AFC Ajax"
           customSetPieceRoutines={custom}
           onChangeCustomSetPieceRoutines={(next) => {
@@ -731,14 +685,7 @@ describe('R371: SetPiecesAndTraining 10-category hub and FMF v8 export', () => {
   });
 
   test('R718: Throw-ins category exposes 3-third style controls that persist across tab switches', () => {
-    render(
-      <SetPiecesAndTraining
-        players={SAMPLE_SQUAD}
-        saveDate="17/12/2026"
-        upcomingFixtures={[]}
-        clubName="AFC Ajax"
-      />,
-    );
+    render(<SetPiecesAndTraining players={SAMPLE_SQUAD} clubName="AFC Ajax" />);
 
     // Switch to Throw-ins
     fireEvent.click(screen.getByRole('button', { name: /^Throw-ins$/i }));
@@ -788,14 +735,7 @@ describe('R371: SetPiecesAndTraining 10-category hub and FMF v8 export', () => {
       'AFC Ajax',
     );
 
-    render(
-      <SetPiecesAndTraining
-        players={SAMPLE_SQUAD}
-        saveDate="17/12/2026"
-        upcomingFixtures={[]}
-        clubName="AFC Ajax"
-      />,
-    );
+    render(<SetPiecesAndTraining players={SAMPLE_SQUAD} clubName="AFC Ajax" />);
 
     const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
     const fmfFile = new File([exported.bytes.buffer as ArrayBuffer], exported.filename, {
