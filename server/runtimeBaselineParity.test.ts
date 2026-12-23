@@ -2465,10 +2465,11 @@ test('R636: all four server-backed workflows build dist-server/server.mjs and us
   );
 });
 
-test('R570: check-ruleset-parity.mjs verifies Ruleset 27718811 enforcement, required checks, and active merge_queue', async () => {
+test('R570/R735: check-ruleset-parity.mjs verifies live Ruleset 27718811 enforcement, deletion, non_fast_forward, and roadmap/verify checks', async () => {
   const {
     EXPECTED_REPO,
     EXPECTED_REQUIRED_CHECKS,
+    EXPECTED_REQUIRED_RULES,
     EXPECTED_RULESET_ID,
     evaluateRulesetParity,
     runRulesetParityCheck,
@@ -2476,26 +2477,21 @@ test('R570: check-ruleset-parity.mjs verifies Ruleset 27718811 enforcement, requ
 
   assert.equal(EXPECTED_REPO, 'bd94fd/fm27-command-hub');
   assert.equal(EXPECTED_RULESET_ID, 27718811);
-  assert.deepEqual(EXPECTED_REQUIRED_CHECKS, ['roadmap', 'verify', 'browser-audits']);
+  assert.deepEqual(EXPECTED_REQUIRED_CHECKS, ['roadmap', 'verify']);
+  assert.deepEqual(EXPECTED_REQUIRED_RULES, ['deletion', 'non_fast_forward']);
 
+  // Live GitHub Ruleset 27718811 shape (no merge_queue, no browser-audits required check)
   const alignedRuleset = {
     id: 27718811,
     enforcement: 'active',
     rules: [
+      { type: 'deletion' },
+      { type: 'non_fast_forward' },
       {
         type: 'required_status_checks',
         parameters: {
-          required_status_checks: [
-            { context: 'roadmap' },
-            { context: 'verify' },
-            { context: 'browser-audits' },
-          ],
-        },
-      },
-      {
-        type: 'merge_queue',
-        parameters: {
-          merge_method: 'SQUASH',
+          strict_required_status_checks_policy: false,
+          required_status_checks: [{ context: 'roadmap' }, { context: 'verify' }],
         },
       },
     ],
@@ -2504,10 +2500,13 @@ test('R570: check-ruleset-parity.mjs verifies Ruleset 27718811 enforcement, requ
   const passResult = evaluateRulesetParity(alignedRuleset);
   assert.equal(passResult.ok, true);
   assert.deepEqual(passResult.violations, []);
-  assert.equal(passResult.summary.hasMergeQueue, true);
-  assert.equal(passResult.summary.mergeMethod, 'SQUASH');
+  assert.deepEqual(passResult.summary.presentRules, ['deletion', 'non_fast_forward']);
+  assert.deepEqual(passResult.summary.missingRules, []);
+  assert.deepEqual(passResult.summary.requiredChecks, ['roadmap', 'verify']);
+  assert.equal(passResult.summary.hasMergeQueue, false);
+  assert.equal(passResult.summary.mergeMethod, null);
 
-  // Missing browser-audits and merge_queue must fail
+  // Dropping required checks or branch protection rules must fail
   const driftedRuleset = {
     id: 27718811,
     enforcement: 'active',
@@ -2515,28 +2514,42 @@ test('R570: check-ruleset-parity.mjs verifies Ruleset 27718811 enforcement, requ
       {
         type: 'required_status_checks',
         parameters: {
-          required_status_checks: [{ context: 'roadmap' }, { context: 'verify' }],
+          required_status_checks: [{ context: 'roadmap' }],
         },
       },
     ],
   };
   const driftResult = evaluateRulesetParity(driftedRuleset);
   assert.equal(driftResult.ok, false);
-  assert.ok(driftResult.violations.some((v) => v.includes('browser-audits')));
-  assert.ok(driftResult.violations.some((v) => v.includes('merge_queue')));
+  assert.ok(driftResult.violations.some((v) => v.includes('verify')));
+  assert.ok(driftResult.violations.some((v) => v.includes('deletion')));
+  assert.ok(driftResult.violations.some((v) => v.includes('non_fast_forward')));
 
-  // Disabled enforcement and non-squash merge_method must fail
+  // Optional merge_queue with SQUASH passes cleanly
+  const withSquashMergeQueue = evaluateRulesetParity({
+    ...alignedRuleset,
+    rules: [
+      ...alignedRuleset.rules,
+      {
+        type: 'merge_queue',
+        parameters: { merge_method: 'SQUASH' },
+      },
+    ],
+  });
+  assert.equal(withSquashMergeQueue.ok, true);
+  assert.equal(withSquashMergeQueue.summary.hasMergeQueue, true);
+  assert.equal(withSquashMergeQueue.summary.mergeMethod, 'SQUASH');
+
+  // Disabled enforcement and non-squash optional merge_method must fail
   const badEnforcement = evaluateRulesetParity({
     enforcement: 'evaluate',
     rules: [
+      { type: 'deletion' },
+      { type: 'non_fast_forward' },
       {
         type: 'required_status_checks',
         parameters: {
-          required_status_checks: [
-            { context: 'roadmap' },
-            { context: 'verify' },
-            { context: 'browser-audits' },
-          ],
+          required_status_checks: [{ context: 'roadmap' }, { context: 'verify' }],
         },
       },
       {

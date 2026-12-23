@@ -1,6 +1,6 @@
 # Linting, formatting and releases
 
-Last updated: 22 December 2026. Roadmap: R720.
+Last updated: 23 December 2026. Roadmap: R735.
 
 ## The local gate
 
@@ -159,8 +159,8 @@ Pyodide `.fm` decoding works cleanly in production too):
   (verifying that `CI` completed with `success` on `HEAD_SHA` before merging) to
   enqueue verified PRs via `gh pr merge --auto --squash` when repository
   `allow_auto_merge` is enabled (and falls back safely to direct squash merge +
-  `ci.yml` dispatch before Merge Queue / auto-merge settings are enabled on
-  ruleset `27718811`).
+  `ci.yml` dispatch when Merge Queue / auto-merge are not enabled on ruleset
+  `27718811`).
 
 ### Manual Vercel dashboard alignment (`prj_6VPjJ6YrN8CGiyNsD3kFnmnE9EmZ`)
 
@@ -200,27 +200,24 @@ cleanly with exit `0` when absent).
 
 ## GitHub branch ruleset parity (`27718811`)
 
-Main-branch protection is enforced by GitHub Ruleset `27718811` on
-`~DEFAULT_BRANCH` (`main`). Because automation tokens lack ruleset write
-permissions (`docs/github-repository-health.md`), the repository owner applies
-and maintains these settings in **Settings -> Rules -> Rulesets** and
-**Settings -> General -> Pull Requests**:
+Main-branch protection is enforced by live GitHub Ruleset `27718811` on
+`~DEFAULT_BRANCH` (`main`) with the following baseline contract:
 
 1. **Enforcement:** `active` on `~DEFAULT_BRANCH` (`main`).
-2. **Required status checks (`required_status_checks`):** require `roadmap`
-   (reported by `.github/workflows/roadmap-check.yml`), `verify`, and
-   `browser-audits` (both reported by `.github/workflows/ci.yml`, where
-   `browser-audits` aggregates `e2e-seeded`, `a11y-audit`, `ui-audit`, and
-   `device-matrix`).
-3. **Merge Queue (`merge_queue`):** enable the Merge Queue rule using the
-   `SQUASH` merge method (matching `allow_squash_merge: true`) so concurrent PRs
-   run `.github/workflows/roadmap-check.yml` and `.github/workflows/ci.yml` on
-   `merge_group` against the latest `main` without manual rebasing. Keep
-   `vercel.json` `git.deploymentEnabled` restricted to `main` so temporary
-   `gh-readonly-queue/main/*` branches never trigger Vercel preview builds.
-4. **Repository auto-merge (`allow_auto_merge`):** enable **Allow auto-merge**
-   in repository settings so `.github/workflows/auto-merge.yml` enqueues
-   verified PRs with `gh pr merge --auto --squash --match-head-commit`.
+2. **Branch safety rules:** `deletion` (blocks deleting `main`) and
+   `non_fast_forward` (blocks force-pushes to `main`).
+3. **Required status checks (`required_status_checks`):** requires `roadmap`
+   (reported by `.github/workflows/roadmap-check.yml`) and `verify` (reported by
+   `.github/workflows/ci.yml`), with `strict_required_status_checks_policy: false`.
+4. **CI & merge-readiness scope (outside Ruleset `27718811`):**
+   `browser-audits` (aggregating `e2e-seeded`, `a11y-audit`, `ui-audit`, and
+   `device-matrix`) continues to run alongside `verify` in
+   `.github/workflows/ci.yml` on every pull request, and
+   `.github/workflows/auto-merge.yml` still verifies that `CI` completed with
+   `success` on `HEAD_SHA` before merging. Ruleset `27718811` does not enforce
+   `merge_queue` or `browser-audits` at the ruleset level (if a `merge_queue`
+   rule is ever added, `check:ruleset:parity` still validates that its
+   `merge_method` is `SQUASH`).
 
 Run the read-only parity audit locally (requires authenticated `gh` CLI) to
 confirm live Ruleset `27718811` has not drifted:
