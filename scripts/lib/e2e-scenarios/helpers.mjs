@@ -123,7 +123,31 @@ export async function resetBrowserState(client, url) {
 
 export async function seedAndReload(client, seedJson, label = 'seeded campaign hydration') {
   await client.evaluate(
-    `localStorage.setItem(${JSON.stringify(STATE_KEY)}, ${JSON.stringify(seedJson)}); true;`,
+    `(async () => {
+        try {
+          await new Promise((done) => {
+            const req = indexedDB.open('fm27_command_hub_idb');
+            req.onerror = req.onblocked = () => done();
+            req.onsuccess = () => {
+              const db = req.result;
+              const stores = [...db.objectStoreNames];
+              if (stores.length === 0) {
+                db.close();
+                done();
+                return;
+              }
+              const tx = db.transaction(stores, 'readwrite');
+              for (const store of stores) tx.objectStore(store).clear();
+              tx.oncomplete = tx.onerror = tx.onabort = () => {
+                db.close();
+                done();
+              };
+            };
+          });
+        } catch {}
+        localStorage.setItem(${JSON.stringify(STATE_KEY)}, ${JSON.stringify(seedJson)});
+        return true;
+      })()`,
   );
   await reloadAndWaitHydrated(client, label);
 }

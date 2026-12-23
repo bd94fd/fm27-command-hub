@@ -19,8 +19,10 @@
  *   npm run smoke:e2e
  *   npm run smoke:e2e -- --profile=mobile --json
  *
- * Two profiles, because the save can arrive by two different routes:
- *   desktop  server decode  (upload to /api/fm27/decode-save)
+ * Two profiles, both defaulting to local Pyodide decoding (`defaultDecodeTarget`
+ * in `src/utils/decodeTarget.ts`); pass `--decode=server` to exercise the
+ * opt-in server decode upload route (`/api/fm27/decode-save`):
+ *   desktop  local decode   (Pyodide worker by default; `--decode=server` to upload)
  *   mobile   phone decode   (Pyodide worker, nothing uploaded)
  *
  * The save file is not in the repository. Point at one with --save, or drop a
@@ -52,6 +54,7 @@ import {
 } from './lib/browser.mjs';
 
 const STATE_KEY = 'fm27_command_hub_state_v1';
+const DECODE_TARGET_STORAGE_KEY = 'fm27_decode_target_v1';
 const TABS = Object.keys(TAB_TARGETS);
 
 /** Section keyword or pattern that has to appear once a save is loaded. */
@@ -74,7 +77,7 @@ const PROFILES = {
     mobile: false,
     touch: false,
     userAgent: null,
-    decode: 'server',
+    decode: 'local',
   },
   mobile: {
     name: 'mobile',
@@ -94,6 +97,7 @@ function parseArgs(argv) {
     cdp: process.env.CDP_URL || 'http://127.0.0.1:9222',
     save: null,
     profiles: ['desktop', 'mobile'],
+    decodeOverride: null,
     out: '.playwright-mcp/r29-smoke',
     json: false,
     timeout: 420000,
@@ -105,6 +109,8 @@ function parseArgs(argv) {
     else if (key === '--save') args.save = value;
     else if (key === '--profile')
       args.profiles = value === 'both' ? ['desktop', 'mobile'] : [value];
+    else if (key === '--decode' && (value === 'local' || value === 'server'))
+      args.decodeOverride = value;
     else if (key === '--out') args.out = value;
     else if (key === '--timeout') args.timeout = Number(value);
     else if (key === '--json') args.json = true;
@@ -427,6 +433,11 @@ async function runProfile(
   check('a refused save does not half-load the app', stillEmpty);
 
   // Step 2: import the save, whichever way this profile decodes it.
+  if (args.decodeOverride) {
+    await client.evaluate(
+      `localStorage.setItem(${JSON.stringify(DECODE_TARGET_STORAGE_KEY)}, ${JSON.stringify(args.decodeOverride)}); true;`,
+    );
+  }
   await client.setFileInput(FM_FILE_INPUT_SELECTOR, savePath);
   const importStarted = Date.now();
   let loaded = 0;
@@ -476,25 +487,36 @@ async function runProfile(
     );
   }
 
-  // Which route the save took: the phone must not have uploaded it.
+  // Which route the save took: both desktop and mobile decode locally by default
+  // unless an explicit --decode=server override (or stored fm27_decode_target_v1) is set.
+  const storedDecodeTarget = await client
+    .evaluate(`localStorage.getItem(${JSON.stringify(DECODE_TARGET_STORAGE_KEY)})`)
+    .catch(() => null);
+  const expectedDecode =
+    args.decodeOverride ||
+    (storedDecodeTarget === 'server' || storedDecodeTarget === 'local'
+      ? storedDecodeTarget
+      : profile.decode);
   const decodeRoute = client.requests
     .slice(requestBaseline)
     .filter((request) => /\/api\/fm27\/decode-save/.test(request.url));
-  if (profile.decode === 'server' && capabilities.serverDecode === false) {
+  if (expectedDecode === 'server' && capabilities.serverDecode === false) {
     check(
-      'save decoded on desktop (server decoder absent, so the phone decoder took over)',
+      `save decoded on ${profile.name} (server decoder absent, so local decoder took over)`,
       decodeRoute.length === 0,
       'install fmsave on the server to exercise the upload path',
     );
-  } else if (profile.decode === 'server') {
+  } else if (expectedDecode === 'server') {
     check(
-      'server decode was used on desktop',
+      `server decode was used on ${profile.name}`,
       decodeRoute.length > 0,
       `${decodeRoute.length} decode requests`,
     );
   } else {
     check(
-      'phone decode was used on mobile (nothing uploaded)',
+      profile.name === 'mobile'
+        ? 'phone decode was used on mobile (nothing uploaded)'
+        : 'local decode was used on desktop (nothing uploaded)',
       decodeRoute.length === 0,
       decodeRoute.length
         ? `${decodeRoute.length} upload requests: ${[...new Set(decodeRoute.map((request) => request.url.replace(/\?.*/, '')))].join(', ')}`
@@ -713,7 +735,7 @@ async function main() {
   const args = parseArgs(process.argv);
   if (args.help) {
     console.log(
-      'Usage: npm run smoke:e2e -- [--save=path.fm] [--profile=desktop|mobile|both] [--url=...] [--json]',
+      'Usage: npm run smoke:e2e -- [--save=path.fm] [--profile=desktop|mobile|both] [--decode=server|local] [--url=...] [--json]',
     );
     return;
   }
