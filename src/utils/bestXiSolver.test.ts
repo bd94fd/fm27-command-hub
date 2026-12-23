@@ -1684,3 +1684,53 @@ test('R685: applyCustomSlotOverrides refreshes rotatedBTeam without duplicates a
   assert.deepEqual(overriddenNoB.rotatedBTeam, []);
   assert.equal(overriddenNoB.startingXI.find((s) => s.slotId === 'ST')?.player?.id, backupSt.id);
 });
+
+test('R738: evaluatePlayerForSlot drops wrong-flank combinedFitPct below 55 when positionRatings is absent', () => {
+  const pureLeftBack = makePlayer('r738-lb', 'Pure Left Back', 'D (L)', {
+    positionRatings: undefined,
+    attributes: {
+      pace: 15,
+      acceleration: 15,
+      stamina: 15,
+      workRate: 15,
+      tackling: 15,
+      marking: 15,
+      positioning: 14,
+      anticipation: 14,
+      concentration: 14,
+      crossing: 15,
+      dribbling: 14,
+      passing: 14,
+      firstTouch: 14,
+      technique: 14,
+      decisions: 14,
+      offTheBall: 14,
+    },
+  });
+
+  const leftScore = evaluatePlayerForSlot(
+    pureLeftBack,
+    'Full-Back / Wing-Back',
+    'Full-Back',
+    'Full-Back',
+    'L',
+  );
+  const rightScore = evaluatePlayerForSlot(
+    pureLeftBack,
+    'Full-Back / Wing-Back',
+    'Full-Back',
+    'Full-Back',
+    'R',
+  );
+
+  assert.equal(leftScore.isNaturalPosition, true);
+  assert.ok(
+    leftScore.combinedFitPct >= 75,
+    `Expected LB fit >= 75, got ${leftScore.combinedFitPct}`,
+  );
+  assert.equal(rightScore.isNaturalPosition, false);
+  assert.ok(
+    rightScore.combinedFitPct < 55,
+    `Expected wrong-flank RB combinedFitPct < 55, got ${rightScore.combinedFitPct}`,
+  );
+});

@@ -33,10 +33,13 @@ test('R615: valuationGuards normalizes unset, capped, non-finite, and negative v
   assert.equal(readValidValuation(5_000_000, { state: 'unset' }), null);
   assert.equal(readValidValuation(5_000_000, { state: ' UNSET ' }), null);
   assert.equal(readValidValuation(5_000_000, { state: 'capped' }), null);
+  assert.equal(readValidValuation(5_000_000, { state: 'zero' }), null);
+  assert.equal(readValidValuation(0, { state: ' ZERO ' }), null);
   assert.equal(readValidValuation(5_000_000, { capped: true }), null);
   assert.equal(readValidValuation(5_000_000, { state: 'known' }), 5_000_000);
 
   assert.equal(readValidMarketValue({ marketValue: 0, marketValueState: 'unset' }), null);
+  assert.equal(readValidMarketValue({ marketValue: 500_000, marketValueState: 'zero' }), null);
   assert.equal(readValidMarketValue({ marketValue: 2_500_000, marketValueCapped: true }), null);
   assert.equal(
     readValidMarketValue({ marketValue: 2_500_000, marketValueState: 'known' }),
@@ -49,6 +52,10 @@ test('R615: valuationGuards normalizes unset, capped, non-finite, and negative v
   );
   assert.equal(
     readValidTransferValue({ transferValue: 4_000_000, transferValueState: 'unset' }),
+    null,
+  );
+  assert.equal(
+    readValidTransferValue({ transferValue: 4_000_000, transferValueState: 'zero' }),
     null,
   );
   assert.equal(

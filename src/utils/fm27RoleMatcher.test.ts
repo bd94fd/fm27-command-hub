@@ -2282,3 +2282,192 @@ test('R660: merges case-variant/padded positionRatings with Math.max and aligns 
     `Expected low IF score for pure ML, got ${mlIfScore}`,
   );
 });
+
+test('R738: doesPlayerMatchRolePositionGroup(s) and scorePlayerForFm27Role enforce flank in text fallback when positionRatings is absent', async () => {
+  const { FM27_ROLES } = await import('./fm27RoleMatcher');
+  // Flank-specific checks across all wide position groups
+  assert.equal(
+    doesPlayerMatchRolePositionGroup('D (L)', undefined, 'Full-Back', undefined, 'L'),
+    true,
+  );
+  assert.equal(
+    doesPlayerMatchRolePositionGroup('D (L)', undefined, 'Full-Back', undefined, 'R'),
+    false,
+  );
+  assert.equal(
+    doesPlayerMatchRolePositionGroup('D (L)', undefined, 'Full-Back / Wing-Back', undefined, 'L'),
+    true,
+  );
+  assert.equal(
+    doesPlayerMatchRolePositionGroup('D (L)', undefined, 'Full-Back / Wing-Back', undefined, 'R'),
+    false,
+  );
+  assert.equal(
+    doesPlayerMatchRolePositionGroup('WB (R)', undefined, 'Wing-Back', undefined, 'R'),
+    true,
+  );
+  assert.equal(
+    doesPlayerMatchRolePositionGroup('WB (R)', undefined, 'Wing-Back', undefined, 'L'),
+    false,
+  );
+  assert.equal(
+    doesPlayerMatchRolePositionGroup('AM (R)', undefined, 'Winger', undefined, 'R'),
+    true,
+  );
+  assert.equal(
+    doesPlayerMatchRolePositionGroup('AM (R)', undefined, 'Winger', undefined, 'L'),
+    false,
+  );
+  assert.equal(
+    doesPlayerMatchRolePositionGroup('M (L)', undefined, 'Wide Midfielder', undefined, 'L'),
+    true,
+  );
+  assert.equal(
+    doesPlayerMatchRolePositionGroup('M (L)', undefined, 'Wide Midfielder', undefined, 'R'),
+    false,
+  );
+  assert.equal(
+    doesPlayerMatchRolePositionGroup(
+      'AM (R)',
+      undefined,
+      'Wide Midfielder / Winger',
+      undefined,
+      'R',
+    ),
+    true,
+  );
+  assert.equal(
+    doesPlayerMatchRolePositionGroup(
+      'AM (R)',
+      undefined,
+      'Wide Midfielder / Winger',
+      undefined,
+      'L',
+    ),
+    false,
+  );
+
+  // Dual-flank players match both L and R; omitted or 'C' flank remains flank-agnostic
+  assert.equal(
+    doesPlayerMatchRolePositionGroup('D (RL)', undefined, 'Full-Back', undefined, 'L'),
+    true,
+  );
+  assert.equal(
+    doesPlayerMatchRolePositionGroup('D (RL)', undefined, 'Full-Back', undefined, 'R'),
+    true,
+  );
+  assert.equal(
+    doesPlayerMatchRolePositionGroup('AM (RL)', undefined, 'Winger', undefined, 'L'),
+    true,
+  );
+  assert.equal(
+    doesPlayerMatchRolePositionGroup('AM (RL)', undefined, 'Winger', undefined, 'R'),
+    true,
+  );
+  assert.equal(doesPlayerMatchRolePositionGroup('D (L)', undefined, 'Full-Back'), true);
+  assert.equal(
+    doesPlayerMatchRolePositionGroup('D (L)', undefined, 'Full-Back', undefined, 'C'),
+    true,
+  );
+  assert.equal(
+    doesPlayerMatchRolePositionGroups('D (L)', undefined, ['Full-Back'], undefined, 'R'),
+    false,
+  );
+  assert.equal(
+    doesPlayerMatchRolePositionGroups('D (L)', undefined, ['Full-Back'], undefined, 'L'),
+    true,
+  );
+
+  const makeNoRatingsPlayer = (id: string, position: string): PlayerRecord => ({
+    id,
+    number: 3,
+    name: id,
+    age: 24,
+    position,
+    nation: 'England',
+    personality: 'Balanced',
+    ipRole: 'Full-Back',
+    oopRole: 'Full-Back',
+    ability: 3.5,
+    potential: 4.0,
+    wagePw: 15_000,
+    expires: '30/06/2029',
+    status: 'Starter',
+    apps: '10',
+    minutes: 900,
+    rating: 7.0,
+    goals: 1,
+    xG: 0.8,
+    xGPer90: 0.08,
+    assists: 3,
+    xA: 2.2,
+    xAPer90: 0.22,
+    drbPer90: 1.5,
+    prPassesPer90: 4.0,
+    hdrPct: 55,
+    tckPct: 75,
+    intPer90: 1.4,
+    notes: '',
+    attributes: {
+      pace: 15,
+      acceleration: 15,
+      stamina: 15,
+      workRate: 15,
+      tackling: 15,
+      marking: 14,
+      positioning: 14,
+      anticipation: 14,
+      concentration: 14,
+      crossing: 15,
+      dribbling: 15,
+      passing: 14,
+      firstTouch: 14,
+      technique: 14,
+      offTheBall: 15,
+      decisions: 14,
+      agility: 15,
+      finishing: 14,
+    },
+  });
+
+  const fbRole = FM27_ROLES.find((r) => r.name === 'Full-Back' && r.phase === 'In Possession');
+  assert.ok(fbRole, 'Expected In Possession Full-Back role');
+  const pureLeftBack = makeNoRatingsPlayer('pure-lb-no-ratings', 'D (L)');
+  const lbAtLeft = scorePlayerForFm27Role(pureLeftBack, fbRole, {
+    positionGroup: 'Full-Back',
+    flank: 'L',
+  });
+  const lbAtRight = scorePlayerForFm27Role(pureLeftBack, fbRole, {
+    positionGroup: 'Full-Back',
+    flank: 'R',
+  });
+  assert.ok(
+    lbAtLeft !== null && lbAtLeft >= 75,
+    `Expected natural LB score >= 75, got ${lbAtLeft}`,
+  );
+  assert.ok(
+    lbAtRight !== null && lbAtRight <= 35,
+    `Expected penalized RB score <= 35 for pure D (L), got ${lbAtRight}`,
+  );
+  assert.ok(lbAtLeft - lbAtRight >= 45);
+
+  const wingerRole = FM27_ROLES.find((r) => r.name === 'Winger' && r.phase === 'In Possession');
+  assert.ok(wingerRole, 'Expected In Possession Winger role');
+  const pureRightWinger = makeNoRatingsPlayer('pure-rw-no-ratings', 'AM (R)');
+  const rwAtRight = scorePlayerForFm27Role(pureRightWinger, wingerRole, {
+    positionGroup: 'Winger',
+    flank: 'R',
+  });
+  const rwAtLeft = scorePlayerForFm27Role(pureRightWinger, wingerRole, {
+    positionGroup: 'Winger',
+    flank: 'L',
+  });
+  assert.ok(
+    rwAtRight !== null && rwAtRight >= 75,
+    `Expected natural RW score >= 75, got ${rwAtRight}`,
+  );
+  assert.ok(
+    rwAtLeft !== null && rwAtLeft <= 35,
+    `Expected penalized LW score <= 35 for pure AM (R), got ${rwAtLeft}`,
+  );
+});

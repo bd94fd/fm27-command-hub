@@ -7,7 +7,7 @@
  * never treat `unset`, `capped`, non-finite, or negative valuations as real money.
  */
 
-export type ValuationState = 'known' | 'unset' | 'capped' | string | null | undefined;
+export type ValuationState = 'known' | 'unset' | 'capped' | 'zero' | string | null | undefined;
 
 export interface ValuationGuardOptions {
   state?: ValuationState;
@@ -17,7 +17,7 @@ export interface ValuationGuardOptions {
 
 /**
  * Normalizes a numeric transfer or market valuation against its decoded state.
- * Returns `null` when `capped` is true, `state` is `'unset'` or `'capped'`,
+ * Returns `null` when `capped` is true, `state` is `'unset'`, `'capped'`, or `'zero'`,
  * or `value` is not a finite non-negative number (or `<= 0` when `requirePositive` is true).
  */
 export function readValidValuation(
@@ -27,7 +27,9 @@ export function readValidValuation(
   if (options.capped === true) return null;
   const normalizedState =
     typeof options.state === 'string' ? options.state.trim().toLowerCase() : null;
-  if (normalizedState === 'unset' || normalizedState === 'capped') return null;
+  if (normalizedState === 'unset' || normalizedState === 'capped' || normalizedState === 'zero') {
+    return null;
+  }
   if (typeof value !== 'number' || !Number.isFinite(value)) return null;
   if (options.requirePositive ? value <= 0 : value < 0) return null;
   return value;

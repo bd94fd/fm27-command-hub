@@ -5,7 +5,9 @@
  * Snapshot-to-snapshot diffing and the save-to-save journey report.
  * Moved out of src/services/saveCache.ts, which re-exports both so existing imports keep working.
  */
+import { readValidAge } from './ageValidity';
 import { computeSquadWageSubtotal } from './clubFinances';
+import { readValidMarketValue } from './valuationGuards';
 import {
   DEFAULT_CURRENCY_SYMBOL,
   MISSING_VALUE,
@@ -249,24 +251,14 @@ export function diffSaveHistoryPoints(
         currentStars !== null && Number.isFinite(prev.ability)
           ? Number((currentStars - prev.ability).toFixed(2))
           : null;
-      const prevValUsable =
-        prev.marketValue != null &&
-        Number.isFinite(prev.marketValue) &&
-        prev.marketValue > 0 &&
-        prev.marketValueState !== 'capped' &&
-        prev.marketValueState !== 'unset' &&
-        prev.marketValueState !== 'zero';
-      const currValUsable =
-        matched?.marketValue != null &&
-        Number.isFinite(matched.marketValue) &&
-        matched.marketValue > 0 &&
-        matched.marketValueState !== 'capped' &&
-        matched.marketValueState !== 'unset' &&
-        matched.marketValueState !== 'zero';
-      const currentMarketValue = currValUsable ? Math.round(matched!.marketValue!) : null;
+      const prevValidValue = readValidMarketValue(prev, { requirePositive: true });
+      const currValidValue = matched
+        ? readValidMarketValue(matched, { requirePositive: true })
+        : null;
+      const currentMarketValue = currValidValue !== null ? Math.round(currValidValue) : null;
       const marketValueDelta =
-        prevValUsable && currentMarketValue !== null
-          ? Math.round(currentMarketValue - prev.marketValue!)
+        prevValidValue !== null && currentMarketValue !== null
+          ? Math.round(currentMarketValue - prevValidValue)
           : null;
       const status: FormerPlayerStatus = matched?.status ?? 'retired_or_removed';
 
@@ -276,7 +268,7 @@ export function diffSaveHistoryPoints(
         position: matched?.position || prev.position,
         ageAtExit: prev.age,
         abilityAtExit: prev.ability,
-        marketValueAtExit: prevValUsable ? Math.round(prev.marketValue!) : null,
+        marketValueAtExit: prevValidValue !== null ? Math.round(prevValidValue) : null,
         wagePwAtExit: prev.wagePw,
         status,
         hasPostExitRecord: Boolean(matched),
@@ -284,10 +276,7 @@ export function diffSaveHistoryPoints(
         onLoan: Boolean(matched?.onLoan || status === 'on_loan'),
         parentClub: matched?.parentClub ?? null,
         isFreeAgent: Boolean(matched?.isFreeAgent || status === 'free_agent'),
-        currentAge:
-          matched && typeof matched.age === 'number' && Number.isFinite(matched.age)
-            ? matched.age
-            : null,
+        currentAge: readValidAge(matched?.age),
         currentStars,
         abilityDelta,
         currentMarketValue,
@@ -311,7 +300,7 @@ export function diffSaveHistoryPoints(
         age: curr.age,
         abilityDelta: 0,
         potentialDelta: 0,
-        valueDelta: curr.marketValue,
+        valueDelta: readValidMarketValue(curr, { requirePositive: true }),
         isNewgen: true,
       });
       continue;
@@ -319,32 +308,13 @@ export function diffSaveHistoryPoints(
 
     const abilityDelta = Number((curr.ability - prev.ability).toFixed(2));
     const potentialDelta = Number((curr.potential - prev.potential).toFixed(2));
-    const prevValueUsable =
-      prev.marketValue != null &&
-      Number.isFinite(prev.marketValue) &&
-      prev.marketValue > 0 &&
-      prev.marketValueState !== 'capped' &&
-      prev.marketValueState !== 'unset' &&
-      prev.marketValueState !== 'zero';
-    const currValueUsable =
-      curr.marketValue != null &&
-      Number.isFinite(curr.marketValue) &&
-      curr.marketValue > 0 &&
-      curr.marketValueState !== 'capped' &&
-      curr.marketValueState !== 'unset' &&
-      curr.marketValueState !== 'zero';
+    const prevValidValue = readValidMarketValue(prev, { requirePositive: true });
+    const currValidValue = readValidMarketValue(curr, { requirePositive: true });
     const valueDelta =
-      curr.marketValue != null && prev.marketValue != null
-        ? curr.marketValue - prev.marketValue
-        : null;
+      prevValidValue !== null && currValidValue !== null ? currValidValue - prevValidValue : null;
 
-    if (
-      prevValueUsable &&
-      currValueUsable &&
-      prev.marketValue != null &&
-      curr.marketValue != null
-    ) {
-      const usableDelta = Math.round(curr.marketValue - prev.marketValue);
+    if (prevValidValue !== null && currValidValue !== null) {
+      const usableDelta = Math.round(currValidValue - prevValidValue);
       if (usableDelta !== 0) {
         valueChanges.push({
           uid: curr.uid,
@@ -353,10 +323,10 @@ export function diffSaveHistoryPoints(
           age: curr.age,
           ability: curr.ability,
           abilityDelta,
-          previousValue: Math.round(prev.marketValue),
-          currentValue: Math.round(curr.marketValue),
+          previousValue: Math.round(prevValidValue),
+          currentValue: Math.round(currValidValue),
           valueDelta: usableDelta,
-          valueDeltaPct: Math.round((usableDelta / prev.marketValue) * 100),
+          valueDeltaPct: Math.round((usableDelta / prevValidValue) * 100),
           isFlatAbility: abilityDelta === 0,
         });
       }
@@ -538,9 +508,12 @@ export function buildDeepJourneyReport(
       squadCount > 0
         ? Number((permanentPlayers.reduce((sum, p) => sum + p.ability, 0) / squadCount).toFixed(2))
         : 0;
+    const validAges = permanentPlayers
+      .map((p) => readValidAge(p.age))
+      .filter((age): age is number => age !== null);
     const avgAge =
-      squadCount > 0
-        ? Number((permanentPlayers.reduce((sum, p) => sum + p.age, 0) / squadCount).toFixed(1))
+      validAges.length > 0
+        ? Number((validAges.reduce((sum, age) => sum + age, 0) / validAges.length).toFixed(1))
         : 0;
     const totalWagePw = computeSquadWageSubtotal(permanentPlayers.map((p) => p.wagePw)).knownWeekly;
     const ppg =

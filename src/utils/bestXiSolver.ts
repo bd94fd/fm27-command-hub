@@ -17,7 +17,7 @@ import {
   scorePlayerForFm27Role,
 } from './fm27RoleMatcher';
 import { FORMATION_PRESET_KEYS, type FormationPresetKey } from './formationPresetKeys';
-import { normalizeCanonicalPositionCode, parseFmPositionSet } from './fmPositionParser';
+import { normalizeCanonicalPositionCode } from './fmPositionParser';
 import { isActiveClubPlayer } from './loanSemantics';
 import type { RoleWeightOverridesMap } from './roleAttributeFit';
 import { classifyCompetitionKind, isSuspensionActiveForCompetition } from './suspensionHelpers';
@@ -1097,39 +1097,6 @@ function getFlankAwareFamiliarity(
   return getRolePositionFamiliarity(player, positionGroup, flank, upper);
 }
 
-function doesPlayerMatchFlankText(
-  player: PlayerRecord,
-  positionGroup: string,
-  flank?: 'L' | 'C' | 'R',
-): boolean {
-  const grp = (positionGroup || '').toUpperCase();
-  const parsed = parseFmPositionSet(
-    [player.position || '', ...(player.secondaryPositions || [])].join(', '),
-  );
-
-  if (grp.includes('FULL-BACK') || grp.includes('WING-BACK')) {
-    if (flank === 'L') {
-      return parsed.has('DL') || parsed.has('WBL');
-    }
-    if (flank === 'R') {
-      return parsed.has('DR') || parsed.has('WBR');
-    }
-  }
-  if (grp.includes('WIDE MIDFIELDER') || grp.includes('WINGER')) {
-    if (flank === 'L') {
-      return parsed.has('AML') || parsed.has('ML');
-    }
-    if (flank === 'R') {
-      return parsed.has('AMR') || parsed.has('MR');
-    }
-  }
-  return doesPlayerMatchRolePositionGroup(
-    player.position,
-    player.secondaryPositions,
-    positionGroup,
-  );
-}
-
 function isNaturalForPositionGroup(
   player: PlayerRecord,
   positionGroup: string,
@@ -1138,7 +1105,13 @@ function isNaturalForPositionGroup(
 ): boolean {
   const fam = getFlankAwareFamiliarity(player, positionGroup, flank, indexedRatings);
   if (fam !== null) return fam >= 15;
-  return doesPlayerMatchFlankText(player, positionGroup, flank);
+  return doesPlayerMatchRolePositionGroup(
+    player.position,
+    player.secondaryPositions,
+    positionGroup,
+    undefined,
+    flank,
+  );
 }
 
 export interface SuspensionLookup {
@@ -1288,7 +1261,15 @@ function evaluatePlayerForSlotCore(
   const oopFitPct = scorePlayerForFm27Role(player, oopRole, slotContext) ?? 0;
   const fam = getFlankAwareFamiliarity(player, positionGroup, flank, indexedRatings);
   const isNaturalPosition =
-    fam !== null ? fam >= 15 : doesPlayerMatchFlankText(player, positionGroup, flank);
+    fam !== null
+      ? fam >= 15
+      : doesPlayerMatchRolePositionGroup(
+          player.position,
+          player.secondaryPositions,
+          positionGroup,
+          undefined,
+          flank,
+        );
   const rawCombined = Math.round(ipFitPct * 0.55 + oopFitPct * 0.45);
   const combinedFitPct = isNaturalPosition
     ? rawCombined

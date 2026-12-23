@@ -24,6 +24,11 @@ import type {
 } from '../types/fm27';
 import { rankSetPieceSpecialists, type UncappedSetPieceSpecialists } from './fmSyncEngine';
 import { MISSING_VALUE } from './formatting';
+import {
+  inferAssignmentGroupId,
+  inferAssignmentTaskId,
+  STRATEGY_OPTIONS_BY_KIND,
+} from './setPieceEditor';
 
 /** FMF v8 6-byte file magic prefix: `\x02\x01fmf.` */
 export const FMF_V8_MAGIC = new Uint8Array([0x02, 0x01, 0x66, 0x6d, 0x66, 0x2e]);
@@ -666,53 +671,6 @@ export interface DecodedFmfRoutineSlot {
   backupTaskId: number;
 }
 
-function inferRoleGroupIndex(code: string, role: string, instruction: string): number {
-  const c = code.trim().toUpperCase();
-  const r = role.toLowerCase();
-  const inst = instruction.toLowerCase();
-  if (c.startsWith('T') || r.includes('taker')) return 5;
-  if (c.startsWith('W') || r.includes('wall') || inst.includes('wall')) return 6;
-  if (c.startsWith('M') || r.includes('marker') || r.includes('tracker')) return 4;
-  if (r.includes('counter') || inst.includes('stay forward')) return 7;
-  if (
-    c.startsWith('D') ||
-    r.includes('recovery') ||
-    r.includes('rest defence') ||
-    inst.includes('stay back')
-  ) {
-    return 3;
-  }
-  if (c.startsWith('C') || c.startsWith('E') || r.includes('creator') || r.includes('short')) {
-    return 2;
-  }
-  if (c.startsWith('B') || r.includes('box') || r.includes('edge') || r.includes('decoy')) {
-    return 1;
-  }
-  return 0;
-}
-
-function inferTaskId(instruction: string): number {
-  const inst = instruction.toLowerCase();
-  if (inst.includes('long throw')) return 14;
-  if (inst.includes('zonal') || inst.includes('6-yd') || inst.includes('18-yd')) return 8;
-  if (inst.includes('man mark') || inst.includes('player mark') || inst.includes('mark short')) {
-    return 9;
-  }
-  if (inst.includes('form wall') || inst.includes('2-man wall')) return 10;
-  if (inst.includes('disrupt') || inst.includes('sightline')) return 13;
-  if (inst.includes('mark keeper') || inst.includes('keeper')) return 3;
-  if (inst.includes('near post')) return 1;
-  if (inst.includes('far post')) return 2;
-  if (inst.includes('attack ball from edge')) return 4;
-  if (inst.includes('lurk outside') || inst.includes('edge of area')) return 5;
-  if (inst.includes('stay back if needed')) return 7;
-  if (inst.includes('stay back')) return 6;
-  if (inst.includes('stay forward')) return 11;
-  if (inst.includes('short') || inst.includes('recycle') || inst.includes('lay-off')) return 12;
-  if (inst.includes('penalty spot')) return 15;
-  return 0;
-}
-
 function inferSwingValue(spec: SetPieceCategorySpec, routine: SetPieceRoutine): number {
   if (!spec.hasSwing) return 255;
   return /outswing/i.test(routine.delivery) ? 1 : 0;
@@ -759,24 +717,24 @@ export function buildRev60RoutineData(
       assignment.groupId >= 0 &&
       assignment.groupId < REV60_GROUP_COUNT
         ? assignment.groupId
-        : inferRoleGroupIndex(assignment.code, assignment.role, assignment.instruction);
+        : inferAssignmentGroupId(assignment.code, assignment.role, assignment.instruction);
     const taskId =
       typeof assignment.taskId === 'number' &&
       Number.isInteger(assignment.taskId) &&
       assignment.taskId >= 0 &&
       assignment.taskId <= 255
         ? assignment.taskId
-        : inferTaskId(assignment.instruction);
+        : inferAssignmentTaskId(assignment.instruction);
     const backupTaskId =
       typeof assignment.backupTaskId === 'number' &&
       Number.isInteger(assignment.backupTaskId) &&
-      assignment.backupTaskId > 0 &&
+      assignment.backupTaskId >= 0 &&
       assignment.backupTaskId <= 255
         ? assignment.backupTaskId
         : assignment.backupInstruction &&
             assignment.backupInstruction.trim() !== '' &&
             assignment.backupInstruction.trim().toLowerCase() !== 'none'
-          ? inferTaskId(assignment.backupInstruction)
+          ? inferAssignmentTaskId(assignment.backupInstruction)
           : 0;
 
     if (groups[groupId].length < 10) {
@@ -814,14 +772,17 @@ export function buildRev60RoutineData(
       : inferSwingValue(spec, routine)
     : 255;
 
-  const strategy = spec.hasStrategy
-    ? typeof routine.strategy === 'number' &&
+  let strategy = 255;
+  if (spec.hasStrategy && spec.strategyKind) {
+    const validMax = STRATEGY_OPTIONS_BY_KIND[spec.strategyKind].length - 1;
+    strategy =
+      typeof routine.strategy === 'number' &&
       Number.isInteger(routine.strategy) &&
       routine.strategy >= 0 &&
-      routine.strategy <= 3
-      ? routine.strategy
-      : inferStrategyValue(spec, routine)
-    : 255;
+      routine.strategy <= validMax
+        ? routine.strategy
+        : inferStrategyValue(spec, routine);
+  }
 
   const frequency = routine.frequencyWeight === 2 ? 0 : routine.frequencyWeight === 8 ? 2 : 1;
 

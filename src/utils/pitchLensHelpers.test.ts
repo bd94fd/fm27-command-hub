@@ -5,7 +5,9 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { abbreviatePitchRole } from './pitchLensHelpers';
+import type { PlayerRecord } from '../types/fm27';
+import type { SolvedSlot } from './bestXiSolver';
+import { abbreviatePitchRole, findPositionCoverPlayers } from './pitchLensHelpers';
 
 test('R682: abbreviatePitchRole maps canonical FM27 IP/OOP roles unambiguously', () => {
   assert.equal(abbreviatePitchRole('Inside Full-Back'), 'IFB');
@@ -34,4 +36,84 @@ test('R705: abbreviatePitchRole returns canonical FM27 codes without legacy BPD 
   // Fallback acronyms for custom/unknown role strings
   assert.equal(abbreviatePitchRole('Custom Box Runner'), 'CBR');
   assert.equal(abbreviatePitchRole('Sweeper'), 'SWEE');
+});
+
+test('R738: findPositionCoverPlayers excludes wrong-flank players without positionRatings', () => {
+  const makeWideDefender = (id: string, name: string, position: string): PlayerRecord => ({
+    id,
+    number: 2,
+    name,
+    age: 24,
+    position,
+    nation: 'England',
+    personality: 'Balanced',
+    ipRole: 'Full-Back',
+    oopRole: 'Full-Back',
+    ability: 3.5,
+    potential: 4.0,
+    wagePw: 12_000,
+    expires: '30/06/2029',
+    status: 'Starter',
+    apps: '10',
+    minutes: 900,
+    rating: 7.0,
+    goals: 0,
+    xG: 0.4,
+    xGPer90: 0.04,
+    assists: 2,
+    xA: 1.5,
+    xAPer90: 0.15,
+    drbPer90: 1.2,
+    prPassesPer90: 4.0,
+    hdrPct: 55,
+    tckPct: 75,
+    intPer90: 1.5,
+    notes: '',
+    attributes: {
+      pace: 15,
+      acceleration: 15,
+      stamina: 15,
+      workRate: 15,
+      tackling: 15,
+      marking: 15,
+      positioning: 14,
+      anticipation: 14,
+      concentration: 14,
+      crossing: 15,
+      dribbling: 14,
+      passing: 14,
+      firstTouch: 14,
+      technique: 14,
+      decisions: 14,
+      offTheBall: 14,
+    },
+  });
+
+  const starterRb = makeWideDefender('rb-starter', 'Starter RB', 'D (R)');
+  const backupRb = makeWideDefender('rb-backup', 'Natural Backup RB', 'D (R)');
+  const pureLb = makeWideDefender('lb-only', 'Pure Left Back', 'D (L)');
+
+  const rbSlot: SolvedSlot = {
+    slotId: 'DR',
+    label: 'RB',
+    positionGroup: 'Full-Back / Wing-Back',
+    flank: 'R',
+    x: 82,
+    y: 72,
+    ipRole: 'Full-Back',
+    oopRole: 'Full-Back',
+    player: starterRb,
+    ipFitPct: 82,
+    oopFitPct: 82,
+    combinedFitPct: 82,
+    isNaturalPosition: true,
+    warnings: [],
+  };
+
+  const cover = findPositionCoverPlayers([starterRb, backupRb, pureLb], rbSlot);
+  assert.deepEqual(
+    cover.map((c) => c.player.id),
+    ['rb-backup'],
+    'Pure D (L) without positionRatings must be excluded from RB cover list',
+  );
 });

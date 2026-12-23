@@ -1724,3 +1724,81 @@ test('R718: buildRev60RoutineData and encodeRev60RoutineStream round-trip custom
   const decodedText = new TextDecoder('latin1').decode(exported.bytes);
   assert.doesNotMatch(decodedText, /currentAbility|potentialAbility|\brawCA\b|\brawPA\b/i);
 });
+
+test('R738: buildRev60RoutineData maps O1 outlet to group 7, honors explicit backupTaskId 0, and enforces per-category strategy bounds', () => {
+  const { routines } = buildDynamicSetPieceRoutines(SAMPLE_SQUAD);
+  const baseAttackCorner = routines.find((r) => r.category === 'attacking_corners')!;
+  const baseDirectFk = routines.find((r) => r.category === 'attacking_fk_direct')!;
+  const baseDefCorner = routines.find((r) => r.category === 'defending_corners')!;
+  const baseThrowIn = routines.find((r) => r.category === 'attacking_throw_ins')!;
+
+  // 1. Unnormalized O1 outlet assignment -> group 7 (Counter-Attack Outlets)
+  // 2. Explicit backupTaskId: 0 with stale backupInstruction -> exports 0 (not 6)
+  // 3. Omitted backupTaskId -> falls back to inferAssignmentTaskId(backupInstruction)
+  const outletAndBackupRoutine: SetPieceRoutine = {
+    ...baseAttackCorner,
+    strategy: 3, // Valid for corner_target (0..3)
+    assignments: [
+      {
+        code: 'O1',
+        role: 'Fast Outlet',
+        player: 'Brian Brobbey',
+        instruction: 'Lurk Outside Area',
+        backupTaskId: 0,
+        backupInstruction: 'Stay Back',
+      },
+      {
+        code: 'D1',
+        role: 'Recovery Defender',
+        player: 'Josip Sutalo',
+        instruction: 'Stay Back',
+        backupInstruction: 'Stay Back If Needed',
+      },
+    ],
+  };
+  const outletRev60 = buildRev60RoutineData(outletAndBackupRoutine, 'attacking_corners');
+  assert.deepEqual(
+    outletRev60.groups[7],
+    [5],
+    'O1 outlet must map to group 7 via O-prefix even without counter/stay-forward text',
+  );
+  assert.deepEqual(outletRev60.groups[0], [], 'O1 outlet must not fall through to group 0');
+  assert.deepEqual(
+    outletRev60.backups[7],
+    [0],
+    'Explicit backupTaskId: 0 must not fall through to stale backupInstruction',
+  );
+  assert.deepEqual(
+    outletRev60.backups[3],
+    [7],
+    'Missing backupTaskId must still infer from backupInstruction',
+  );
+  assert.equal(outletRev60.strategy, 3, 'strategy: 3 remains valid for corner_target');
+
+  // 4. Out-of-bounds strategy: 3 on free_kick_risk (max 2) falls back to inferStrategyValue
+  const fkOutOfRange: SetPieceRoutine = {
+    ...baseDirectFk,
+    name: 'Direct Shot Routine',
+    delivery: 'Direct Shot',
+    strategy: 3,
+  };
+  const fkRev60 = buildRev60RoutineData(fkOutOfRange, 'attacking_fk_direct');
+  assert.equal(fkRev60.strategy, 0, 'free_kick_risk strategy: 3 must fall back to inferred 0');
+
+  // 5. Out-of-bounds strategy: 3 on defensive_line (max 2) falls back to inferStrategyValue
+  const defOutOfRange: SetPieceRoutine = {
+    ...baseDefCorner,
+    name: 'Deep Zonal Block',
+    delivery: 'Deep',
+    strategy: 3,
+  };
+  const defRev60 = buildRev60RoutineData(defOutOfRange, 'defending_fk_wide');
+  assert.equal(defRev60.strategy, 2, 'defensive_line strategy: 3 must fall back to inferred 2');
+
+  // 6. Categories where spec.hasStrategy is false keep strategy: 255
+  const throwInRev60 = buildRev60RoutineData(
+    { ...baseThrowIn, strategy: 1 },
+    'attacking_throw_ins',
+  );
+  assert.equal(throwInRev60.strategy, 255);
+});
