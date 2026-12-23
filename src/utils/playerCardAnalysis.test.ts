@@ -742,3 +742,42 @@ test('R659: evaluateDevelopmentAdvice routes invalid ages to Peak Years fallback
   const validDeveloping = makePlayer({ age: 23, ability: 3.0, potential: 4.0 });
   assert.equal(evaluateDevelopmentAdvice(validDeveloping, null).stage, 'Developing');
 });
+
+test('R729: getBestIpRoleFitForPlayer handles whitespace-padded ipRole, rejects out-of-pool preset, and matches analyzePlayerCard().bestIpRole', () => {
+  const paddedPreset = makePlayer({
+    id: 'r729-padded-preset',
+    position: 'M (C)',
+    positionRatings: { MC: 20, DM: 18 },
+    ipRole: '  Deep-Lying Playmaker  ',
+  });
+  const paddedFast = getBestIpRoleFitForPlayer(paddedPreset);
+  const paddedFull = analyzePlayerCard(paddedPreset, [paddedPreset]).bestIpRole;
+  assert.equal(paddedFast?.role.name, 'Deep-Lying Playmaker');
+  assert.equal(paddedFast?.role.name, paddedFull?.role.name);
+  assert.equal(paddedFast?.fitPct, paddedFull?.fitPct);
+
+  const outOfPoolPreset = makePlayer({
+    id: 'r729-out-of-pool',
+    position: 'D (C)',
+    positionRatings: { DC: 20 },
+    ipRole: '  Centre Forward  ',
+  });
+  const outFast = getBestIpRoleFitForPlayer(outOfPoolPreset);
+  const outFull = analyzePlayerCard(outOfPoolPreset, [outOfPoolPreset]).bestIpRole;
+  assert.notEqual(outFast?.role.name, 'Centre Forward');
+  assert.equal(outFast?.role.name, outFull?.role.name);
+  assert.equal(outFast?.fitPct, outFull?.fitPct);
+
+  const emptyAttrs = makePlayer({
+    id: 'r729-empty-attrs',
+    position: 'ST (C)',
+    positionRatings: undefined,
+    attributes: {} as PlayerRecord['attributes'],
+    ipRole: '   ',
+  });
+  const emptyFast = getBestIpRoleFitForPlayer(emptyAttrs);
+  const emptyFull = analyzePlayerCard(emptyAttrs, [emptyAttrs]).bestIpRole;
+  assert.ok(emptyFast);
+  assert.equal(emptyFast.fitPct, 0);
+  assert.equal(emptyFast.role.name, emptyFull?.role.name);
+});

@@ -520,11 +520,11 @@ export function toMemberSlot(p: PlayerRecord, role: 'mentor' | 'mentee'): Mentor
   };
 }
 
-function isFirstTeamPool(p: PlayerRecord): boolean {
+export function isFirstTeamPool(p: PlayerRecord): boolean {
   return !p.onTrial && (!p.squadUnit || p.squadUnit === 'First Team');
 }
 
-function normalizeName(name: string): string {
+export function normalizeName(name: string): string {
   return name.trim().toLowerCase();
 }
 
@@ -619,6 +619,65 @@ function trioSignature(mentors: readonly PlayerRecord[], mentees: readonly Playe
   return `${ids[0]}|${ids[1]}|${ids[2]}`;
 }
 
+export interface MentoringTrioScoringMember {
+  personalityScore: number;
+  det: number | null;
+  leadership: number;
+  unit: TacticalUnit;
+  headroom: number;
+  potential: number;
+}
+
+export function scoreMentoringTrioBase(
+  mentors: readonly MentoringTrioScoringMember[],
+  mentees: readonly MentoringTrioScoringMember[],
+  mentorWeightedDet: number | null,
+): number {
+  if (mentors.length === 0 || mentees.length === 0) return 0;
+
+  let mentorQuality = 0;
+  for (let i = 0; i < mentors.length; i += 1) {
+    const m = mentors[i]!;
+    mentorQuality += m.personalityScore + m.leadership * 1.5;
+  }
+  mentorQuality /= mentors.length;
+
+  let menteePriority = 0;
+  for (let i = 0; i < mentees.length; i += 1) {
+    const y = mentees[i]!;
+    menteePriority += y.headroom * 12 + y.potential * 4;
+  }
+  menteePriority /= mentees.length;
+
+  let unitCohesion = 0;
+  const totalMembers = mentors.length + mentees.length;
+  if (totalMembers === 3) {
+    const u0 = mentors[0]!.unit;
+    const u1 = mentors.length > 1 ? mentors[1]!.unit : mentees[0]!.unit;
+    const u2 = mentors.length > 1 ? mentees[0]!.unit : mentees[1]!.unit;
+    unitCohesion = u0 === u1 && u1 === u2 ? 24 : u0 === u1 || u1 === u2 || u0 === u2 ? 8 : 0;
+  } else {
+    const units = new Set<TacticalUnit>();
+    for (let i = 0; i < mentors.length; i += 1) units.add(mentors[i]!.unit);
+    for (let i = 0; i < mentees.length; i += 1) units.add(mentees[i]!.unit);
+    unitCohesion = units.size === 1 ? 24 : units.size === 2 ? 8 : 0;
+  }
+
+  let detBonus = 0;
+  if (mentorWeightedDet !== null) {
+    for (let i = 0; i < mentees.length; i += 1) {
+      const yDet = mentees[i]!.det;
+      if (yDet === null) continue;
+      if (mentorWeightedDet >= yDet) detBonus += 6;
+      else if (yDet - mentorWeightedDet <= 1) detBonus += 2;
+    }
+  }
+
+  const ratioBonus = mentors.length === 1 && mentees.length === 2 ? 4 : 0;
+
+  return mentorQuality + menteePriority + unitCohesion + detBonus + ratioBonus;
+}
+
 function scoreSolverTrio(
   mentors: readonly PlayerRecord[],
   mentees: readonly PlayerRecord[],
@@ -627,44 +686,28 @@ function scoreSolverTrio(
 ): number {
   if (!isSlipSafeTrio(mentors, mentees, metaById)) return Number.NEGATIVE_INFINITY;
 
-  let mentorQuality = 0;
-  for (const m of mentors) {
-    const meta = metaById.get(m.id)!;
-    mentorQuality += meta.personalityScore + meta.leadership * 1.5;
-  }
-  mentorQuality /= mentors.length;
+  const mentorMetas =
+    mentors.length === 1
+      ? [metaById.get(mentors[0]!.id)!]
+      : [metaById.get(mentors[0]!.id)!, metaById.get(mentors[1]!.id)!];
+  const menteeMetas =
+    mentees.length === 1
+      ? [metaById.get(mentees[0]!.id)!]
+      : [metaById.get(mentees[0]!.id)!, metaById.get(mentees[1]!.id)!];
 
-  let menteePriority = 0;
-  for (const y of mentees) {
-    const meta = metaById.get(y.id)!;
-    menteePriority += meta.headroom * 12 + meta.potential * 4;
-  }
-  menteePriority /= mentees.length;
-
-  const u0 = metaById.get(mentors[0]!.id)!.unit;
-  const u1 = metaById.get(mentors.length > 1 ? mentors[1]!.id : mentees[0]!.id)!.unit;
-  const u2 = metaById.get(mentors.length > 1 ? mentees[0]!.id : mentees[1]!.id)!.unit;
+  const u0 = mentorMetas[0]!.unit;
+  const u1 = mentorMetas.length > 1 ? mentorMetas[1]!.unit : menteeMetas[0]!.unit;
+  const u2 = mentorMetas.length > 1 ? menteeMetas[0]!.unit : menteeMetas[1]!.unit;
   if (hasIncompatibleGoalkeeperMix([u0, u1, u2])) return Number.NEGATIVE_INFINITY;
-  const unitCohesion = u0 === u1 && u1 === u2 ? 24 : u0 === u1 || u1 === u2 || u0 === u2 ? 8 : 0;
 
-  let detBonus = 0;
   const mentorDet = computeMentorWeightedDet(mentors, metaById);
-  if (mentorDet !== null) {
-    for (const y of mentees) {
-      const yDet = metaById.get(y.id)!.det;
-      if (yDet === null) continue;
-      if (mentorDet >= yDet) detBonus += 6;
-      else if (yDet - mentorDet <= 1) detBonus += 2;
-    }
-  }
-
-  const ratioBonus = mentors.length === 1 && mentees.length === 2 ? 4 : 0;
+  const baseScore = scoreMentoringTrioBase(mentorMetas, menteeMetas, mentorDet);
   const stabilityBonus =
     cleanExistingSignatures.size > 0 && cleanExistingSignatures.has(trioSignature(mentors, mentees))
       ? KEEP_EXISTING_TRIO_BONUS
       : 0;
 
-  return mentorQuality + menteePriority + unitCohesion + detBonus + ratioBonus + stabilityBonus;
+  return baseScore + stabilityBonus;
 }
 
 function resolveTrioUnitLabel(

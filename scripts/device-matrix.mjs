@@ -24,11 +24,26 @@ import {
   sleep,
   startBrowser,
 } from './lib/browser.mjs';
+import {
+  MATRIX_TABS,
+  MIN_INPUT_FONT_PX,
+  STATE_KEY,
+  buildDeviceMatrixProbe,
+  clearBrowserCaches,
+  collectTabFailures,
+  parseMatrixArgs,
+} from './lib/device-matrix-helpers.mjs';
 
 const MIN_TAP_PX = 36;
 const MIN_MOUSE_TARGET_PX = 24;
-const MIN_INPUT_FONT_PX = 16;
-const TABS = ['Hub & Analyst', 'Squad', 'Tactics & Corners', 'Transfers', 'Matches', 'Staff'];
+const DEFAULT_ARGS = {
+  url: 'http://localhost:12000',
+  cdp: 'http://127.0.0.1:9222',
+  json: false,
+  only: null,
+  seed: null,
+  screenshots: null,
+};
 
 const ANDROID_UA =
   'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
@@ -100,27 +115,6 @@ const PROFILES = [
   },
 ];
 
-function parseArgs(argv) {
-  const args = {
-    url: 'http://localhost:12000',
-    cdp: 'http://127.0.0.1:9222',
-    json: false,
-    only: null,
-    seed: null,
-    screenshots: null,
-  };
-  for (const raw of argv.slice(2)) {
-    const [key, value] = raw.replace(/^--/, '').split('=');
-    if (key === 'json') args.json = true;
-    else if (key === 'only') args.only = value;
-    else if (key === 'seed') args.seed = value;
-    else if (key === 'screenshots') args.screenshots = value;
-    else if (key in args && value !== undefined) args[key] = value;
-    else throw new Error(`Unknown argument: ${raw}`);
-  }
-  return args;
-}
-
 async function ensureBrowser(cdp) {
   try {
     await fetchJson(`${cdp}/json/version`);
@@ -129,73 +123,6 @@ async function ensureBrowser(cdp) {
     return startBrowser(cdp);
   }
 }
-
-const PROBE = `(() => {
-  const MIN_TAP = __MIN_TAP__;
-  const MIN_FONT = ${MIN_INPUT_FONT_PX};
-  const visible = (el) => {
-    const rect = el.getBoundingClientRect();
-    if (rect.width < 1 || rect.height < 1) return false;
-    if (rect.top > window.innerHeight || rect.bottom < 0) return false;
-    const style = getComputedStyle(el);
-    if (style.visibility === 'hidden' || style.display === 'none' || Number(style.opacity) < 0.05) return false;
-    if (el.closest('[aria-hidden="true"]')) return false;
-    // Visually-hidden skip links and screen-reader text are not tappable.
-    if (style.clip === 'rect(0px, 0px, 0px, 0px)' || style.clip === 'rect(0, 0, 0, 0)') return false;
-    if (rect.width <= 1 && rect.height <= 1 && style.position === 'absolute') return false;
-    return true;
-  };
-
-  const small = [];
-  for (const el of document.querySelectorAll('button, a[href], [role="button"], input:not([type="hidden"]), select, textarea')) {
-    if (!visible(el)) continue;
-    const label = el.closest('label');
-    const target = label && visible(label) ? label : el;
-    const rect = target.getBoundingClientRect();
-    if (rect.height >= MIN_TAP) continue;
-    small.push({
-      height: Math.round(rect.height),
-      label: (el.getAttribute('aria-label') || el.textContent || el.tagName).trim().slice(0, 40),
-    });
-  }
-
-  // iOS zooms the page when a focused input is under 16px, so this is a real defect, not a preference.
-  const zoomRisk = [...document.querySelectorAll('input:not([type="hidden"]), select, textarea')]
-    .filter((el) => visible(el) && !['checkbox', 'radio', 'file'].includes(el.type))
-    .map((el) => ({
-      fontSize: parseFloat(getComputedStyle(el).fontSize),
-      label: (el.getAttribute('aria-label') || el.placeholder || el.type || el.tagName).slice(0, 32),
-    }))
-    .filter((entry) => entry.fontSize < MIN_FONT);
-
-  const clipped = [];
-  for (const el of document.querySelectorAll('h1, h2, h3, p, span, td')) {
-    if (!visible(el) || el.children.length > 0) continue;
-    const style = getComputedStyle(el);
-    if (style.textOverflow === 'ellipsis') continue; // truncation with an ellipsis is deliberate
-    if (el.scrollWidth > el.clientWidth + 1 && style.overflowX !== 'visible') {
-      clipped.push({ text: (el.textContent || '').trim().slice(0, 40), scrollWidth: el.scrollWidth, clientWidth: el.clientWidth });
-    }
-  }
-
-  return {
-    viewportWidth: window.innerWidth,
-    overflowX: document.documentElement.scrollWidth - window.innerWidth,
-    bodyOverflowX: document.body.scrollWidth - window.innerWidth,
-    smallTargets: small.slice(0, 6),
-    smallCount: small.length,
-    zoomRiskInputs: zoomRisk.slice(0, 6),
-    clippedText: clipped.slice(0, 4),
-    rootFontSize: parseFloat(getComputedStyle(document.documentElement).fontSize),
-    standalone: matchMedia('(display-mode: standalone)').matches,
-    reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
-  };
-})()`;
-
-// The bottom bar labels are short ("Hub", "Tactics"), and Matches/Staff live behind
-// "More". Clicking the navigation itself, then reading back which tab rendered, is
-// the only way to know the probe described the screen it claims to describe.
-const STATE_KEY = 'fm27_command_hub_state_v1';
 
 async function applyProfile(send, evaluate, profile, url, seedPayload) {
   await send('Emulation.setDeviceMetricsOverride', {
@@ -243,13 +170,7 @@ async function applyProfile(send, evaluate, profile, url, seedPayload) {
   await sleep(1500);
   // A service worker left from an earlier build would serve stale assets, and the
   // measurement would describe code that is not in dist/.
-  await evaluate(`(async () => {
-    const registrations = (await navigator.serviceWorker?.getRegistrations?.()) ?? [];
-    await Promise.all(registrations.map((registration) => registration.unregister()));
-    const keys = (await caches?.keys?.()) ?? [];
-    await Promise.all(keys.map((key) => caches.delete(key)));
-    return true;
-  })()`).catch(() => null);
+  await clearBrowserCaches(evaluate);
   await send('Page.navigate', { url });
   await sleep(1500);
   // Fonts decide whether the header truncates, so measure after the swap, not during it.
@@ -286,7 +207,7 @@ async function readPwaState(evaluate) {
 }
 
 async function run() {
-  const args = parseArgs(process.argv);
+  const args = parseMatrixArgs(process.argv, DEFAULT_ARGS);
   const profiles = args.only ? PROFILES.filter((p) => p.name === args.only) : PROFILES;
   if (profiles.length === 0) throw new Error(`No profile named ${args.only}`);
 
@@ -319,7 +240,9 @@ async function run() {
       const shim = await applyProfile(client.send, client.evaluate, profile, url, seed);
 
       const entry = { profile: profile.name, note: profile.note, seeded: Boolean(seed), tabs: [] };
-      for (const label of TABS) {
+      const minTapFloor = profile.touch ? MIN_TAP_PX : MIN_MOUSE_TARGET_PX;
+      const probeExpr = buildDeviceMatrixProbe(minTapFloor, MIN_INPUT_FONT_PX);
+      for (const label of MATRIX_TABS) {
         const opened = await clickTabShared(client.evaluate, sleep, label);
         await sleep(900);
         if (args.screenshots) {
@@ -328,9 +251,7 @@ async function run() {
           if (shot.result?.data)
             writeFileSync(`${args.screenshots}/${name}`, Buffer.from(shot.result.data, 'base64'));
         }
-        const probe = await client.evaluate(
-          PROBE.replace('__MIN_TAP__', String(profile.touch ? MIN_TAP_PX : MIN_MOUSE_TARGET_PX)),
-        );
+        const probe = await client.evaluate(probeExpr);
         entry.tabs.push({ tab: label, opened, ...probe });
       }
 
@@ -341,27 +262,10 @@ async function run() {
         await client.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
       }
       entry.consoleErrors = [...new Set(client.consoleErrors)].slice(0, 5);
-      entry.failures = [];
-      for (const tab of entry.tabs) {
-        if (tab.overflowX > 0)
-          entry.failures.push(`${tab.tab}: horizontal overflow ${tab.overflowX}px`);
-        if (tab.smallCount > 0) {
-          const worst = tab.smallTargets[0];
-          const floor = profile.touch ? MIN_TAP_PX : MIN_MOUSE_TARGET_PX;
-          entry.failures.push(
-            `${tab.tab}: ${tab.smallCount} target(s) under ${floor}px (e.g. "${worst.label}" ${worst.height}px)`,
-          );
-        }
-        if (tab.zoomRiskInputs.length > 0) {
-          entry.failures.push(
-            `${tab.tab}: input under ${MIN_INPUT_FONT_PX}px zooms on focus (${tab.zoomRiskInputs[0].fontSize}px)`,
-          );
-        }
-        if (tab.clippedText.length > 0) {
-          entry.failures.push(`${tab.tab}: clipped text "${tab.clippedText[0].text}"`);
-        }
-        if (!tab.opened) entry.failures.push(`${tab.tab}: tab could not be opened`);
-      }
+      entry.failures = collectTabFailures(entry.tabs, {
+        minTapPx: minTapFloor,
+        minInputFontPx: MIN_INPUT_FONT_PX,
+      });
       // The install banner is pointless once the app is on the home screen.
       if (profile.standalone && entry.pwa.installPromptVisible) {
         entry.failures.push('standalone: install banner is still offered inside the installed app');

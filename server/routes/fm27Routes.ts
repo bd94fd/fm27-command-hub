@@ -35,6 +35,7 @@ import {
   resolvePostHogHostOrigin,
 } from '../config.ts';
 import { compactJourneySummaryPayload, compactMatchDebriefPayload } from '../payloadCompactor.ts';
+import { createBodyParserErrorMiddleware } from '../middleware/bodyParserErrorMiddleware.ts';
 import {
   createPayloadSecurityGuard,
   createPreBodySecurityGuard,
@@ -988,41 +989,9 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
 
   // Router-level JSON formatter for body-parser 413 / 400 errors (covers standalone mounts too)
   router.use(
-    (
-      err: {
-        type?: string;
-        status?: number;
-        statusCode?: number;
-        name?: string;
-      },
-      _req: express.Request,
-      res: express.Response,
-      next: express.NextFunction,
-    ) => {
-      if (res.headersSent) {
-        return next(err);
-      }
-      const requestId = res.locals.requestId as string | undefined;
-      if (
-        err &&
-        (err.type === 'entity.too.large' ||
-          err.status === 413 ||
-          err.statusCode === 413 ||
-          err.name === 'PayloadTooLargeError')
-      ) {
-        return res.status(413).json({
-          error: 'Request payload exceeds the maximum allowed size for this endpoint.',
-          ...(requestId ? { requestId } : {}),
-        });
-      }
-      if (err && err.type === 'entity.parse.failed') {
-        return res.status(400).json({
-          error: 'Malformed JSON request body. Please retry the request.',
-          ...(requestId ? { requestId } : {}),
-        });
-      }
-      return next(err);
-    },
+    createBodyParserErrorMiddleware({
+      payloadTooLargeMessage: 'Request payload exceeds the maximum allowed size for this endpoint.',
+    }),
   );
 
   return router;

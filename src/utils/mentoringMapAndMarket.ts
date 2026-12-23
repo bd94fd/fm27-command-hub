@@ -15,6 +15,9 @@ import {
   classifyTacticalUnit,
   hasIncompatibleGoalkeeperMix,
   isEligibleMentee,
+  isFirstTeamPool,
+  normalizeName,
+  scoreMentoringTrioBase,
   scoreVisiblePersonality,
   type DecodedMentoringGroup,
   type MentoringOptimizationPlan,
@@ -95,14 +98,6 @@ export const MAX_MENTOR_MARKET_RESULTS = 10;
 export const DEFAULT_MENTOR_MARKET_MAX_AGE = 34;
 export const BEST_VALUE_MIN_GAIN_RATIO = 0.6;
 const REPUTATION_REACH_MARGIN = 1500;
-
-function isFirstTeamPool(p: PlayerRecord): boolean {
-  return !p.onTrial && (!p.squadUnit || p.squadUnit === 'First Team');
-}
-
-function normalizeName(name: string): string {
-  return name.trim().toLowerCase();
-}
 
 export function classifyInfluenceTier(influence: number): DressingRoomInfluenceTier {
   if (influence >= 75) return 'Team Leader';
@@ -403,44 +398,35 @@ function resolveTargetEffectiveWage(target: RecruitmentTarget): number {
 function scoreRecommendedGroupForMarket(group: RecommendedMentoringGroup): number {
   if (group.mentors.length === 0 || group.mentees.length === 0) return 0;
 
-  let mentorQuality = 0;
-  for (const m of group.mentors) {
-    const pScore = scoreVisiblePersonality(m.personality, m.determination).score;
-    const ldr = readValidAttribute(m.leadership) ?? 10;
-    mentorQuality += pScore + ldr * 1.5;
-  }
-  mentorQuality /= group.mentors.length;
+  const mentorMembers = group.mentors.map((m) => ({
+    personalityScore: scoreVisiblePersonality(m.personality, m.determination).score,
+    det: readValidAttribute(m.determination),
+    leadership: readValidAttribute(m.leadership) ?? 10,
+    unit: classifyTacticalUnit(m.position),
+    headroom: Math.max(0, m.potential - m.ability),
+    potential: m.potential,
+  }));
+  const menteeMembers = group.mentees.map((y) => ({
+    personalityScore: 0,
+    det: readValidAttribute(y.determination),
+    leadership: readValidAttribute(y.leadership) ?? 10,
+    unit: classifyTacticalUnit(y.position),
+    headroom: Math.max(0, y.potential - y.ability),
+    potential: y.potential,
+  }));
 
-  let menteePriority = 0;
-  for (const y of group.mentees) {
-    const headroom = Math.max(0, y.potential - y.ability);
-    menteePriority += headroom * 12 + y.potential * 4;
-  }
-  menteePriority /= group.mentees.length;
-
-  const memberUnits = [...group.mentors, ...group.mentees].map((m) =>
-    classifyTacticalUnit(m.position),
-  );
+  const memberUnits = [...mentorMembers.map((m) => m.unit), ...menteeMembers.map((y) => y.unit)];
   if (hasIncompatibleGoalkeeperMix(memberUnits)) return 0;
-  const units = new Set(memberUnits);
-  const unitCohesion = units.size === 1 ? 24 : units.size === 2 ? 8 : 0;
 
-  let detBonus = 0;
-  const mentorDet = group.health.mentorWeightedDetermination;
-  if (mentorDet !== null) {
-    for (const y of group.mentees) {
-      const yDet = readValidAttribute(y.determination);
-      if (yDet === null) continue;
-      if (mentorDet >= yDet) detBonus += 6;
-      else if (yDet - mentorDet <= 1) detBonus += 2;
-    }
-  }
-
-  const ratioBonus = group.mentors.length === 1 && group.mentees.length === 2 ? 4 : 0;
+  const baseScore = scoreMentoringTrioBase(
+    mentorMembers,
+    menteeMembers,
+    group.health.mentorWeightedDetermination,
+  );
   const healthAdjustment =
     group.health.status === 'invalid' ? -40 : group.health.status === 'warning' ? -15 : 0;
 
-  return mentorQuality + menteePriority + unitCohesion + detBonus + ratioBonus + healthAdjustment;
+  return baseScore + healthAdjustment;
 }
 
 function scoreMentoringPlanTotal(plan: MentoringOptimizationPlan): number {

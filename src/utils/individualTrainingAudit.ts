@@ -17,15 +17,7 @@ import {
   resolveCanonicalAttributeKey,
   type PlayerAttributeKey,
 } from './fm27AttributeRegistry';
-import {
-  FM27_ROLES,
-  findCanonicalFm27Role,
-  getNaturalRolesForPlayer,
-  indexPositionRatingsUpper,
-  scorePlayerForFm27Role,
-  type Fm27RoleItem,
-} from './fm27RoleMatcher';
-import { parseFmPositionSet } from './fmPositionParser';
+import { resolvePrimaryIpRoleFit, type Fm27RoleItem } from './fm27RoleMatcher';
 import { isActiveClubPlayer } from './loanSemantics';
 import { classifyPositionSlot } from './recruitmentHelpers';
 import {
@@ -103,56 +95,6 @@ function getFallbackCoreAttributesForPosition(position: string): PlayerAttribute
   return ['finishing', 'offTheBall', 'composure', 'firstTouch', 'anticipation', 'pace'];
 }
 
-function resolvePrimaryIpRole(
-  player: PlayerRecord,
-  overrideRole?: Fm27RoleItem | null,
-): Fm27RoleItem | null {
-  if (overrideRole) return overrideRole;
-
-  const indexedPositionRatings = indexPositionRatingsUpper(player.positionRatings);
-  const primaryPositionCodes = parseFmPositionSet(player.position);
-  const combinedPositionCodes =
-    player.secondaryPositions && player.secondaryPositions.length > 0
-      ? parseFmPositionSet(
-          [player.position || '', ...player.secondaryPositions].filter(Boolean).join(', '),
-        )
-      : primaryPositionCodes;
-
-  const naturalRoles = getNaturalRolesForPlayer(player, 'In Possession', {
-    indexedPositionRatings,
-    combinedPositionCodes,
-  });
-  const pool =
-    naturalRoles.length > 0 ? naturalRoles : FM27_ROLES.filter((r) => r.phase === 'In Possession');
-
-  if (player.ipRole) {
-    const lowerIpRole = player.ipRole.trim().toLowerCase();
-    const fromPool = pool.find((r) => r.name.toLowerCase() === lowerIpRole);
-    if (fromPool) return fromPool;
-    const canonical = findCanonicalFm27Role(player.ipRole, 'In Possession');
-    if (canonical) return canonical;
-  }
-
-  if (pool.length === 0) return null;
-
-  const slotContext = {
-    indexedPositionRatings,
-    primaryPositionCodes,
-    combinedPositionCodes,
-  };
-  let bestRole = pool[0];
-  let bestScore = scorePlayerForFm27Role(player, bestRole, slotContext) ?? -1;
-  for (let i = 1; i < pool.length; i++) {
-    const candidate = pool[i];
-    const score = scorePlayerForFm27Role(player, candidate, slotContext) ?? -1;
-    if (score > bestScore) {
-      bestRole = candidate;
-      bestScore = score;
-    }
-  }
-  return bestRole;
-}
-
 function collectRoleKeyAttributes(
   role: Fm27RoleItem | null,
   position: string,
@@ -216,7 +158,13 @@ export function auditPlayerIndividualTraining(
   player: PlayerRecord,
   options?: IndividualTrainingAuditOptions,
 ): PlayerTrainingAuditResult {
-  const primaryRole = resolvePrimaryIpRole(player, options?.primaryRole);
+  const primaryRole =
+    options?.primaryRole ??
+    resolvePrimaryIpRoleFit(player, {
+      allowCanonicalIpRoleFallback: true,
+      nullScoreFallback: 'firstPoolRole',
+    })?.role ??
+    null;
   const primaryRoleName = primaryRole?.name ?? (player.ipRole || player.position || 'Unassigned');
   const naturalFitness = readPlayerAttribute(player, 'naturalFitness');
   const recommendedFocus = selectRecommendedFocusAttributes(player, primaryRole);

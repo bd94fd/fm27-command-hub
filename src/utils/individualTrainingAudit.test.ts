@@ -627,4 +627,41 @@ describe('individualTrainingAudit rule engine (R519)', () => {
     assert.equal(injuredUnset.severity, 'neutral');
     assert.equal(injuredUnset.statusLabel, 'Not set');
   });
+
+  test('R729: preserves trimmed ipRole, canonical out-of-pool fallback, and firstPoolRole null-score fallback', () => {
+    const paddedInPool = makePlayer({
+      id: 'r729-audit-padded',
+      position: 'M (C)',
+      positionRatings: { MC: 20 },
+      ipRole: '  Deep-Lying Playmaker  ',
+    });
+    assert.equal(
+      auditPlayerIndividualTraining(paddedInPool).primaryRoleName,
+      'Deep-Lying Playmaker',
+    );
+
+    // Unlike getBestIpRoleFitForPlayer, individualTrainingAudit preserves canonical fallback for out-of-pool preset ipRole
+    const canonicalOutOfPool = makePlayer({
+      id: 'r729-audit-canonical',
+      position: 'D (C)',
+      positionRatings: { DC: 20 },
+      ipRole: '  Centre Forward  ',
+    });
+    assert.equal(
+      auditPlayerIndividualTraining(canonicalOutOfPool).primaryRoleName,
+      'Centre Forward',
+    );
+
+    // Empty attributes with blank ipRole falls back deterministically to pool[0]
+    const emptyAttrs = makePlayer({
+      id: 'r729-audit-empty',
+      position: 'D (C)',
+      positionRatings: { DC: 20 },
+      ipRole: '   ',
+      attributes: {} as PlayerRecord['attributes'],
+    });
+    const emptyAudit = auditPlayerIndividualTraining(emptyAttrs);
+    assert.ok(emptyAudit.primaryRoleName.length > 0);
+    assert.notEqual(emptyAudit.primaryRoleName, 'Unassigned');
+  });
 });

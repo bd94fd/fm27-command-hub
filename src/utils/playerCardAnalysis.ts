@@ -1,17 +1,17 @@
 import { PlayerRecord } from '../types/fm27';
 import { DivisionBenchmarks } from '../types/fmSave';
 import {
+  buildPlayerPositionContext,
   FM27_ROLES,
   Fm27RoleItem,
   getBestRolePositionFamiliarity,
   getNaturalRolesForPlayer,
   getRolePositionGroups,
-  indexPositionRatingsUpper,
-  inferFm27Roles,
   resolveNaturalDefaultRoles,
+  resolvePrimaryIpRoleFit,
   scorePlayerForFm27Role,
 } from './fm27RoleMatcher';
-import { parseFmPositionSet, type CanonicalFmPositionCode } from './fmPositionParser';
+import type { CanonicalFmPositionCode } from './fmPositionParser';
 import {
   FM27_ATTRIBUTE_LABELS,
   getCanonicalAttributeLabel,
@@ -366,58 +366,10 @@ export interface BestIpRoleFit {
  * or `localStorage` Club DNA reads.
  */
 export function getBestIpRoleFitForPlayer(player: PlayerRecord): BestIpRoleFit | null {
-  const indexedPositionRatings = indexPositionRatingsUpper(player.positionRatings);
-  const primaryPositionCodes = parseFmPositionSet(player.position);
-  const combinedPositionCodes =
-    player.secondaryPositions && player.secondaryPositions.length > 0
-      ? parseFmPositionSet(
-          [player.position || '', ...player.secondaryPositions].filter(Boolean).join(', '),
-        )
-      : primaryPositionCodes;
-
-  const naturalRoles = getNaturalRolesForPlayer(player, 'In Possession', {
-    indexedPositionRatings,
-    combinedPositionCodes,
+  return resolvePrimaryIpRoleFit(player, {
+    allowCanonicalIpRoleFallback: false,
+    nullScoreFallback: 'infer',
   });
-  const pool =
-    naturalRoles.length > 0 ? naturalRoles : FM27_ROLES.filter((r) => r.phase === 'In Possession');
-  if (pool.length === 0) return null;
-
-  const slotContext = {
-    indexedPositionRatings,
-    primaryPositionCodes,
-    combinedPositionCodes,
-  };
-
-  if (player.ipRole) {
-    const lowerIpRole = player.ipRole.toLowerCase();
-    const existing = pool.find((r) => r.name.toLowerCase() === lowerIpRole);
-    if (existing) {
-      return {
-        role: existing,
-        fitPct: scorePlayerForFm27Role(player, existing, slotContext) ?? 0,
-      };
-    }
-  }
-
-  let bestRole: Fm27RoleItem | null = null;
-  let bestScore = -1;
-  for (let i = 0; i < pool.length; i++) {
-    const role = pool[i];
-    const score = scorePlayerForFm27Role(player, role, slotContext);
-    if (score !== null && score > bestScore) {
-      bestScore = score;
-      bestRole = role;
-    }
-  }
-
-  if (bestRole !== null) {
-    return { role: bestRole, fitPct: bestScore };
-  }
-
-  const inferred = inferFm27Roles(player.position, player.attributes, player.positionRatings);
-  const fallbackRole = pool.find((r) => r.name === inferred.ipRole) ?? pool[0];
-  return fallbackRole ? { role: fallbackRole, fitPct: 0 } : null;
 }
 
 export function rankRolesForPlayer(
@@ -431,19 +383,8 @@ export function rankRolesForPlayer(
     customRoleWeights?: RoleWeightOverridesMap | null;
   },
 ): RankedRoleFit[] {
-  const indexedPositionRatings =
-    precomputed?.indexedPositionRatings !== undefined
-      ? precomputed.indexedPositionRatings
-      : indexPositionRatingsUpper(player.positionRatings);
-  const primaryPositionCodes =
-    precomputed?.primaryPositionCodes ?? parseFmPositionSet(player.position);
-  const combinedPositionCodes =
-    precomputed?.combinedPositionCodes ??
-    (player.secondaryPositions && player.secondaryPositions.length > 0
-      ? parseFmPositionSet(
-          [player.position || '', ...player.secondaryPositions].filter(Boolean).join(', '),
-        )
-      : primaryPositionCodes);
+  const positionContext = buildPlayerPositionContext(player, precomputed);
+  const { indexedPositionRatings, primaryPositionCodes, combinedPositionCodes } = positionContext;
   const naturalRoles =
     precomputed?.naturalRoles ??
     getNaturalRolesForPlayer(player, phase, {
@@ -1040,14 +981,8 @@ export function analyzePlayerCard(
   activeInjuries?: readonly ActiveInjuryLike[] | null,
   customRoleWeights?: RoleWeightOverridesMap | null,
 ): PlayerCardAnalysis {
-  const indexedPositionRatings = indexPositionRatingsUpper(player.positionRatings);
-  const primaryPositionCodes = parseFmPositionSet(player.position);
-  const combinedPositionCodes =
-    player.secondaryPositions && player.secondaryPositions.length > 0
-      ? parseFmPositionSet(
-          [player.position || '', ...player.secondaryPositions].filter(Boolean).join(', '),
-        )
-      : primaryPositionCodes;
+  const { indexedPositionRatings, primaryPositionCodes, combinedPositionCodes } =
+    buildPlayerPositionContext(player);
   const ipNaturalRoles = getNaturalRolesForPlayer(player, 'In Possession', {
     indexedPositionRatings,
     combinedPositionCodes,
