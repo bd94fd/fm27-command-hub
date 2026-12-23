@@ -21,6 +21,7 @@ import {
   verifyHubAccessToken,
 } from './server/middleware/securityGuard.ts';
 import { buildContentSecurityPolicy } from './server/contentSecurityPolicy.ts';
+import { isTelemetryOptOutRequest } from './server/aiObservability.ts';
 import {
   buildServerErrorEvent,
   logServerError,
@@ -139,7 +140,9 @@ export function createApiErrorMiddleware(
           : 500;
     const startedAt = res.locals.requestStartedAtMs as number | undefined;
     const alreadyCapturedBySentry = Boolean(
-      options.skipSentryCapture || (res as express.Response & { sentry?: unknown }).sentry,
+      options.skipSentryCapture ||
+      (res as express.Response & { sentry?: unknown }).sentry ||
+      isTelemetryOptOutRequest(req.headers),
     );
     if (status >= 500) {
       logServerError(

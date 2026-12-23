@@ -149,6 +149,7 @@ describe('R359 root entry App router', () => {
         const conversions = captured.filter((e) => e.event === 'share_link_converted');
         assert.equal(conversions.length, 1);
         assert.deepEqual(conversions[0].properties, {
+          app_version: '1.0.0',
           mode: 'club',
           action: 'try_sample_club',
         });

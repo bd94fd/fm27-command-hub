@@ -30,14 +30,22 @@ automatic error reports:
 - No club, player, staff, contract, wage, transfer or match values.
 - No `.fm` file, decoded payload, save fingerprint or file name.
 - No Analyst prompt, response, report or chat history.
-- No cookie, device id, session id, account, email, IP-address field, user
-  agent, referrer, route with a query string or timestamp from the browser.
-  Automatic error reports strip `userAgent` and client `createdAtIso` before
-  leaving the browser, and the server records its own `createdAtIso` while
-  omitting `userAgent`. Manual **Copy Error Report** keeps local timestamp and
-  browser string in memory so you can review and share them deliberately.
-  The host still sees the connection, as any web server does; that address is
-  not copied into the event or the app's log line.
+- No cookie, GeoIP location, device id, device model, session id, window id,
+  account, email, IP-address field, user agent, referrer, route with a query
+  string or timestamp from the browser. Automatic error reports strip
+  `userAgent` and client `createdAtIso` before leaving the browser, and the
+  server records its own `createdAtIso` while omitting `userAgent`. Optional
+  PostHog analytics additionally suppresses GeoIP enrichment
+  (`$geoip_disable: true`), disables client performance/web-vitals capture
+  (`capture_performance: false`) and external dependency loading
+  (`disable_external_dependency_loading: true`), and strips `$raw_user_agent`,
+  `$device_model`, `$device_id`, `$session_id`, `$window_id`, `$ip`, and
+  `$geoip_*` fields via `property_denylist` and `before_send` while retaining
+  only a tab-scoped anonymous `sessionStorage` `distinct_id` for in-tab
+  funnels. Manual **Copy Error Report** keeps local timestamp and browser
+  string in memory so you can review and share them deliberately. The host
+  still sees the connection, as any web server does; that address is not copied
+  into the event or the app's log line.
 - No session recordings, heatmaps, DOM autocapture, person profiles, or
   advertising scripts.
 
@@ -54,11 +62,19 @@ optional third-party telemetry in `src/utils/telemetry.ts` only while
 - **PostHog (`VITE_POSTHOG_KEY`):** initialized strictly cookieless with
   tab-scoped `sessionStorage` persistence (`persistence: 'sessionStorage'`,
   `person_profiles: 'never'`, `autocapture: false`, `capture_pageview: false`,
-  `capture_pageleave: false`, `enable_heatmaps: false`,
-  `disable_session_recording: true`) via the no-external bundle
-  (`posthog-js/dist/module.no-external`) so in-tab reloads and PWA updates
-  preserve a single anonymous tab `distinct_id` without cookies, `localStorage`
-  identity, or cross-tab/cross-session tracking. Only explicit allowlisted
+  `capture_pageleave: false`, `capture_performance: false`,
+  `enable_heatmaps: false`, `disable_session_recording: true`,
+  `disable_external_dependency_loading: true`, and a strict `property_denylist`
+  blocking `$raw_user_agent`, `$device_model`, `$device_id`, `$session_id`,
+  `$window_id`, `$ip`, `$browser_version`, `$os_version`, `$screen_*`,
+  `$viewport_*`, `$device_type`, and `$geoip_*` fields) via the no-external
+  bundle (`posthog-js/dist/module.no-external`) so in-tab reloads and PWA
+  updates preserve a single anonymous tab `distinct_id` without cookies,
+  `localStorage` identity, or cross-tab/cross-session tracking. The
+  `before_send` privacy filter (`filterPostHogEventForPrivacy`) injects
+  `$geoip_disable: true` on every allowed event and strips `$raw_user_agent`,
+  `$device_model`, `$device_id`, `$session_id`, `$window_id`, `$ip`, and any
+  `$geoip_*` keys before events leave the browser. Only explicit allowlisted
   events passed to `captureEvent()` are sent (including a single tab-scoped
   `session_started` event deduplicated via `fm27_session_started_v1` in
   `sessionStorage` with coarse on-device return buckets — `is_returning_user`,
@@ -79,7 +95,11 @@ optional third-party telemetry in `src/utils/telemetry.ts` only while
   without touching save data, tactical plans, or other settings.
 - **Sentry (`VITE_SENTRY_DSN`):** initialized with `sendDefaultPii: false` and
   gated on `isUsageSignalsEnabled()`. When Usage signals are off or browser
-  DNT/GPC is active, Sentry is never loaded or initialized.
+  DNT/GPC is active, Sentry is never loaded or initialized; if Usage signals
+  are turned off after initialization, the active Sentry client is immediately
+  disabled (`enabled = false`) so zero errors or spans leave the browser, and
+  re-enabled in place (`enabled = true`) if turned back on without duplicating
+  integrations.
 - **Vercel Speed Insights (`@vercel/speed-insights/react`):** dynamically
   imported and mounted by `src/components/GatedSpeedInsights.tsx` only after
   full Hub entry (`hubEntered`) and while `isUsageSignalsEnabled()` is `true`.

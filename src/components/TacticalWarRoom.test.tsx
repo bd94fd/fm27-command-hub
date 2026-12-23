@@ -337,10 +337,13 @@ describe('TacticalWarRoom interactive component tests', () => {
       fireEvent.click(screen.getByRole('tab', { name: 'Set Pieces' }));
 
       assert.deepEqual(captured, [
-        { event: 'workspace_subtab_viewed', properties: { workspace: 'tactics', subtab: 'prep' } },
         {
           event: 'workspace_subtab_viewed',
-          properties: { workspace: 'tactics', subtab: 'setpieces' },
+          properties: { app_version: '1.0.0', workspace: 'tactics', subtab: 'prep' },
+        },
+        {
+          event: 'workspace_subtab_viewed',
+          properties: { app_version: '1.0.0', workspace: 'tactics', subtab: 'setpieces' },
         },
       ]);
     } finally {
@@ -381,7 +384,10 @@ describe('TacticalWarRoom interactive component tests', () => {
       );
 
       assert.deepEqual(captured, [
-        { event: 'workspace_subtab_viewed', properties: { workspace: 'tactics', subtab: 'prep' } },
+        {
+          event: 'workspace_subtab_viewed',
+          properties: { app_version: '1.0.0', workspace: 'tactics', subtab: 'prep' },
+        },
       ]);
       first.unmount();
 
@@ -396,10 +402,13 @@ describe('TacticalWarRoom interactive component tests', () => {
       );
 
       assert.deepEqual(captured, [
-        { event: 'workspace_subtab_viewed', properties: { workspace: 'tactics', subtab: 'prep' } },
         {
           event: 'workspace_subtab_viewed',
-          properties: { workspace: 'tactics', subtab: 'setpieces' },
+          properties: { app_version: '1.0.0', workspace: 'tactics', subtab: 'prep' },
+        },
+        {
+          event: 'workspace_subtab_viewed',
+          properties: { app_version: '1.0.0', workspace: 'tactics', subtab: 'setpieces' },
         },
       ]);
     } finally {

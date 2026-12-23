@@ -69,6 +69,7 @@ import {
   trackSectionView,
 } from './utils/usageSignals';
 import { captureEvent, type AnalystPromptSourceValue } from './utils/telemetry';
+import { trackSessionStarted } from './utils/sessionSignals';
 import { trackShareLinkConverted, type ImportEntryPoint } from './utils/activationFunnel';
 import type { ShareEntryIntent } from './hooks/useShareSummary';
 import {
@@ -501,10 +502,6 @@ export function CommandHubApp({
   }, [showGlobalToast]);
 
   useEffect(() => {
-    trackSectionView(USAGE_SECTION_BY_TAB[activeTab]);
-  }, [activeTab]);
-
-  useEffect(() => {
     return subscribeUsageSignalsPreference(() => {
       setUsageSignalsEnabledState(isUsageSignalsEnabled());
     });
@@ -757,12 +754,10 @@ export function CommandHubApp({
     isDemoMode,
     onRestore: applyPersistedSnapshot,
     onColdStartSettled: (hasExistingSave) => {
-      void import('./utils/returnSignals').then((m) =>
-        m.trackSessionStarted({
-          hasExistingSave,
-          isPwaStandalone: pwaIsInstalledRef.current,
-        }),
-      );
+      trackSessionStarted({
+        hasExistingSave,
+        isPwaStandalone: pwaIsInstalledRef.current,
+      });
     },
     onJourneyReport: setLatestJourneyReport,
     onPersisted: () => {
@@ -852,6 +847,11 @@ export function CommandHubApp({
       (shareEntryIntent?.action === 'try_sample_club' &&
         settledShareEntryIntent !== shareEntryIntent));
   const isOnboardingHydrated = persistence.isColdStartHydrated && !isPendingSampleClubLoad;
+
+  useEffect(() => {
+    if (!persistence.isColdStartHydrated) return;
+    trackSectionView(USAGE_SECTION_BY_TAB[activeTab]);
+  }, [activeTab, persistence.isColdStartHydrated]);
 
   const clearDemoModeWorkspace = useCallback(() => {
     const persistentStorage = resolvePersistentBrowserStorage();

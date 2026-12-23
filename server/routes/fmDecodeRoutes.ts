@@ -173,6 +173,7 @@ interface DecodeJobEntry {
   createdAt: number;
   updatedAt: number;
   finishedAt?: number;
+  telemetryOptOut?: boolean;
 }
 
 const pendingUploads = new Map<string, PendingUploadEntry>();
@@ -711,6 +712,7 @@ function logDecodeRouteError(input: {
   error: unknown;
   context?: Record<string, unknown>;
   sentryRuntime?: ServerSentrySink;
+  skipSentry?: boolean;
 }): void {
   try {
     logServerError(
@@ -722,7 +724,12 @@ function logDecodeRouteError(input: {
         error: input.error,
         context: { scope: 'fmDecodeRoutes', ...input.context },
       }),
-      input.sentryRuntime ? { sentryRuntime: input.sentryRuntime } : undefined,
+      input.sentryRuntime || input.skipSentry
+        ? {
+            ...(input.sentryRuntime ? { sentryRuntime: input.sentryRuntime } : {}),
+            ...(input.skipSentry ? { skipSentry: true } : {}),
+          }
+        : undefined,
     );
   } catch {
     // Never allow diagnostic logging failures to disrupt error responses
@@ -768,6 +775,7 @@ function startAsyncNativeFmDecodeJob(
     displayFilename: string;
     autoTryLayout: boolean;
     layoutBase?: ServerLayoutBase;
+    telemetryOptOut?: boolean;
   },
   hooks: DecodeJobRuntimeHooks,
 ): void {
@@ -777,6 +785,7 @@ function startAsyncNativeFmDecodeJob(
     createdAt: Date.now(),
     updatedAt: Date.now(),
     serverStageTimingsMs: {},
+    telemetryOptOut: Boolean(args.telemetryOptOut),
   };
   const jobStartedAt = job.createdAt;
   decodeJobs.set(jobId, job);
@@ -896,6 +905,7 @@ function startAsyncNativeFmDecodeJob(
       error: err,
       context: { stage: 'spawn_decoder', jobId },
       sentryRuntime: hooks.sentryRuntime,
+      skipSentry: job.telemetryOptOut,
     });
     job.status = 'error';
     job.error = GENERIC_SERVER_DECODE_ERROR;
@@ -949,6 +959,7 @@ function startAsyncNativeFmDecodeJob(
         error: cause,
         context: { stage: stage ?? 'decode_job', jobId },
         sentryRuntime: hooks.sentryRuntime,
+        skipSentry: job.telemetryOptOut,
       });
     }
     job.status = 'error';
@@ -1172,6 +1183,7 @@ function startAsyncNativeFmDecodeJob(
         error: new Error(rawFailure),
         context: { stage: 'decoder_nonzero_exit', jobId, exitCode: code },
         sentryRuntime: hooks.sentryRuntime,
+        skipSentry: job.telemetryOptOut,
       });
       job.status = 'error';
       job.error = mapNativeDecoderError(rawFailure);
@@ -1214,6 +1226,7 @@ function startAsyncNativeFmDecodeJob(
               error: new Error('Decoded JSON output exceeded maximum allowed size'),
               context: { stage: 'decode_max_stdout', jobId },
               sentryRuntime: hooks.sentryRuntime,
+              skipSentry: job.telemetryOptOut,
             });
             job.status = 'error';
             job.error = 'Decoded JSON output exceeded maximum allowed size.';
@@ -1244,6 +1257,7 @@ function startAsyncNativeFmDecodeJob(
             error: parseErr,
             context: { stage: 'validate_decoded_json', jobId },
             sentryRuntime: hooks.sentryRuntime,
+            skipSentry: job.telemetryOptOut,
           });
           job.status = 'error';
           job.error =
@@ -1258,6 +1272,7 @@ function startAsyncNativeFmDecodeJob(
           error: streamErr,
           context: { stage: 'finalize_decoded_output', jobId },
           sentryRuntime: hooks.sentryRuntime,
+          skipSentry: job.telemetryOptOut,
         });
         job.status = 'error';
         job.error =
@@ -1501,6 +1516,7 @@ export function createFmDecodeRouter(options?: FmDecodeRouterOptions): express.R
         error: err,
         context: { stage: 'init_upload' },
         sentryRuntime: options?.sentryRuntime,
+        skipSentry: isTelemetryOptOutRequest(req.headers),
       });
       return res.status(500).json({
         error: 'Failed to initialize save upload. Please try again.',
@@ -1672,6 +1688,7 @@ export function createFmDecodeRouter(options?: FmDecodeRouterOptions): express.R
           error: err,
           context: { stage: 'write_chunk' },
           sentryRuntime: options?.sentryRuntime,
+          skipSentry: isTelemetryOptOutRequest(req.headers),
         });
         return res.status(500).json({
           error: 'Failed to write save chunk. Please retry the upload.',
@@ -1839,6 +1856,7 @@ export function createFmDecodeRouter(options?: FmDecodeRouterOptions): express.R
         displayFilename,
         autoTryLayout,
         layoutBase,
+        telemetryOptOut: isTelemetryOptOutRequest(req.headers),
       },
       {
         decodeTimeoutMs,

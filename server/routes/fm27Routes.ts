@@ -312,6 +312,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
       {
         ...(options.sentryRuntime ? { sentryRuntime: options.sentryRuntime } : {}),
         ...(isUpstreamQuota429 ? { captureUpstreamQuota429: true } : {}),
+        ...(isTelemetryOptOutRequest(req.headers) ? { skipSentry: true } : {}),
       },
     );
   };
@@ -379,6 +380,13 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
     clientErrorJsonParser,
     payloadGuard,
     (req, res) => {
+      if (isTelemetryOptOutRequest(req.headers)) {
+        return res.status(202).json({
+          ok: true,
+          ignored: true,
+          requestId: res.locals.requestId as string | undefined,
+        });
+      }
       const report = (req.body as { report?: unknown } | undefined)?.report;
       if (!report || typeof report !== 'object' || Array.isArray(report)) {
         return res.status(400).json({ error: 'A structured error report is required.' });
@@ -403,6 +411,13 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
   );
 
   router.post('/fm27/usage', preBodyGuard, usageJsonParser, payloadGuard, (req, res) => {
+    if (isTelemetryOptOutRequest(req.headers)) {
+      return res.status(202).json({
+        accepted: 0,
+        rejected: 0,
+        ignored: true,
+      });
+    }
     const events = (req.body as { events?: unknown } | undefined)?.events;
     if (!Array.isArray(events) || events.length === 0 || events.length > 20) {
       return res.status(400).json({ error: 'Send between 1 and 20 usage events.' });

@@ -473,22 +473,38 @@ test('R440: recruitment actions emit safe telemetry for cases, shortlists, targe
     assert.deepEqual(events, [
       {
         event: 'recruitment_case_created',
-        properties: { stage: 'Scouted', interest: 'Very Interested' },
+        properties: { app_version: '1.0.0', stage: 'Scouted', interest: 'Very Interested' },
       },
       {
         event: 'recruitment_case_updated',
-        properties: { updated_stage: true, updated_interest: false, updated_notes: true },
+        properties: {
+          app_version: '1.0.0',
+          updated_stage: true,
+          updated_interest: false,
+          updated_notes: true,
+        },
       },
-      { event: 'recruitment_case_deleted', properties: undefined },
-      { event: 'recruitment_shortlist_created', properties: { initial_player_count: 2 } },
-      { event: 'recruitment_shortlist_deleted', properties: { player_count: 2 } },
+      { event: 'recruitment_case_deleted', properties: { app_version: '1.0.0' } },
+      {
+        event: 'recruitment_shortlist_created',
+        properties: { app_version: '1.0.0', initial_player_count: 2 },
+      },
+      {
+        event: 'recruitment_shortlist_deleted',
+        properties: { app_version: '1.0.0', player_count: 2 },
+      },
       {
         event: 'recruitment_target_toggled',
-        properties: { tracked: true, total_tracked_count: 1 },
+        properties: { app_version: '1.0.0', tracked: true, total_tracked_count: 1 },
       },
       {
         event: 'recruitment_targets_bulk_toggled',
-        properties: { tracked: true, changed_count: 1, total_tracked_count: 2 },
+        properties: {
+          app_version: '1.0.0',
+          tracked: true,
+          changed_count: 1,
+          total_tracked_count: 2,
+        },
       },
     ]);
 

@@ -681,3 +681,81 @@ test('assertRequiredServerTelemetry enforces REQUIRE_SENTRY_DSN without acceptin
     /REQUIRE_SENTRY_DSN is enabled/i,
   );
 });
+
+test('R739: createServerSentryRuntime setupExpressErrorHandler suppresses Sentry capture for opted-out requests while capturing non-opted-out errors', () => {
+  const registeredMiddlewares: Array<(...args: unknown[]) => unknown> = [];
+  const sentryHandledErrors: unknown[] = [];
+
+  const mockSentry: ServerSentryModuleLike = {
+    init: () => {},
+    setupExpressErrorHandler: (app) => {
+      app.use((_req: express.Request, _res: express.Response, next: express.NextFunction) => {
+        next();
+      });
+      app.use(
+        (
+          err: unknown,
+          _req: express.Request,
+          res: express.Response,
+          next: express.NextFunction,
+        ) => {
+          sentryHandledErrors.push(err);
+          (res as express.Response & { sentry?: string }).sentry = 'evt-123';
+          next(err);
+        },
+      );
+    },
+    captureException: () => {},
+    flush: async () => true,
+  };
+
+  const runtime = createServerSentryRuntime(
+    { dsn: 'https://key@o1.ingest.de.sentry.io/2', environment: 'production' },
+    mockSentry,
+  );
+
+  const fakeExpressApp = {
+    use: (...handlers: Array<(...args: unknown[]) => unknown>) => {
+      registeredMiddlewares.push(...handlers);
+    },
+  } as unknown as express.Express;
+
+  runtime.setupExpressErrorHandler(fakeExpressApp);
+  assert.equal(registeredMiddlewares.length, 2);
+
+  const [reqMiddleware, errMiddleware] = registeredMiddlewares;
+
+  // Opted-out headers bypass Sentry middleware and still invoke next / next(err)
+  for (const optOutHeaders of [
+    { 'x-fm27-telemetry-opt-out': '1' },
+    { 'sec-gpc': '1' },
+    { dnt: '1' },
+  ]) {
+    let reqNextCalled = false;
+    reqMiddleware({ headers: optOutHeaders }, {}, () => {
+      reqNextCalled = true;
+    });
+    assert.equal(reqNextCalled, true);
+
+    const err = new Error('opted-out-boom');
+    const res: { sentry?: string } = {};
+    let forwardedErr: unknown;
+    errMiddleware(err, { headers: optOutHeaders }, res, (nextErr?: unknown) => {
+      forwardedErr = nextErr;
+    });
+    assert.equal(forwardedErr, err);
+    assert.equal(res.sentry, undefined);
+  }
+  assert.equal(sentryHandledErrors.length, 0);
+
+  // Non-opted-out request IS forwarded to Sentry error handler
+  const normalErr = new Error('normal-boom');
+  const normalRes: { sentry?: string } = {};
+  let normalForwarded: unknown;
+  errMiddleware(normalErr, { headers: {} }, normalRes, (nextErr?: unknown) => {
+    normalForwarded = nextErr;
+  });
+  assert.equal(normalForwarded, normalErr);
+  assert.equal(normalRes.sentry, 'evt-123');
+  assert.deepEqual(sentryHandledErrors, [normalErr]);
+});

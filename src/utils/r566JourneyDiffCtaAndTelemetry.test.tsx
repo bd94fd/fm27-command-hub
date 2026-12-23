@@ -128,11 +128,11 @@ describe('R566: Save Journey diff CTA indicators & telemetry', () => {
     assert.deepEqual(posthogCalls, [
       {
         event: 'journey_diff_cta_shown',
-        properties: { source: 'mobile_home_tile' },
+        properties: { app_version: '1.0.0', source: 'mobile_home_tile' },
       },
       {
         event: 'journey_diff_cta_clicked',
-        properties: { source: 'mobile_home_tile' },
+        properties: { app_version: '1.0.0', source: 'mobile_home_tile' },
       },
     ]);
 
@@ -195,7 +195,12 @@ describe('R566: Save Journey diff CTA indicators & telemetry', () => {
     );
     assert.deepEqual(
       posthogCalls.filter((c) => c.event === 'journey_diff_cta_shown'),
-      [{ event: 'journey_diff_cta_shown', properties: { source: 'hub_tab' } }],
+      [
+        {
+          event: 'journey_diff_cta_shown',
+          properties: { app_version: '1.0.0', source: 'hub_tab' },
+        },
+      ],
     );
 
     // Re-rendering while still unread does not duplicate

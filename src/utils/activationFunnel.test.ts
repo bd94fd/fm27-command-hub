@@ -109,11 +109,21 @@ describe('activationFunnel (R438)', () => {
     assert.deepEqual(captured, [
       {
         event: 'import_started',
-        properties: { entry_point: 'onboarding', file_kind: 'fm_save', is_retry: false },
+        properties: {
+          app_version: '1.0.0',
+          entry_point: 'onboarding',
+          file_kind: 'fm_save',
+          is_retry: false,
+        },
       },
       {
         event: 'import_started',
-        properties: { entry_point: 'quick_sync', file_kind: 'squad_view', is_retry: true },
+        properties: {
+          app_version: '1.0.0',
+          entry_point: 'quick_sync',
+          file_kind: 'squad_view',
+          is_retry: true,
+        },
       },
     ]);
   });
@@ -142,6 +152,7 @@ describe('activationFunnel (R438)', () => {
     assert.deepEqual(captured[0], {
       event: 'onboarding_viewed',
       properties: {
+        app_version: '1.0.0',
         surface: 'hub_onboarding_card',
         viewport_class: 'desktop',
         decode_target: 'local',
@@ -173,6 +184,7 @@ describe('activationFunnel (R438)', () => {
     assert.deepEqual(captured[1], {
       event: 'onboarding_viewed',
       properties: {
+        app_version: '1.0.0',
         surface: 'mobile_club_home',
         viewport_class: 'mobile',
       },
@@ -219,11 +231,17 @@ describe('activationFunnel (R438)', () => {
     assert.equal(trackShareLinkConverted({ mode: undefined, action: 'open_hub' }), false);
 
     assert.deepEqual(captured, [
-      { event: 'share_link_converted', properties: { mode: 'club', action: 'open_hub' } },
-      { event: 'share_link_converted', properties: { mode: 'tactics', action: 'try_sample_club' } },
       {
         event: 'share_link_converted',
-        properties: { mode: 'shortlist', action: 'try_sample_club' },
+        properties: { app_version: '1.0.0', mode: 'club', action: 'open_hub' },
+      },
+      {
+        event: 'share_link_converted',
+        properties: { app_version: '1.0.0', mode: 'tactics', action: 'try_sample_club' },
+      },
+      {
+        event: 'share_link_converted',
+        properties: { app_version: '1.0.0', mode: 'shortlist', action: 'try_sample_club' },
       },
     ]);
 
@@ -264,15 +282,30 @@ describe('activationFunnel (R438)', () => {
     assert.deepEqual(captured, [
       {
         event: 'import_started',
-        properties: { entry_point: 'demo_banner', file_kind: 'fm_save', is_retry: false },
+        properties: {
+          app_version: '1.0.0',
+          entry_point: 'demo_banner',
+          file_kind: 'fm_save',
+          is_retry: false,
+        },
       },
       {
         event: 'import_started',
-        properties: { entry_point: 'save_library', file_kind: 'fm_save', is_retry: false },
+        properties: {
+          app_version: '1.0.0',
+          entry_point: 'save_library',
+          file_kind: 'fm_save',
+          is_retry: false,
+        },
       },
       {
         event: 'import_started',
-        properties: { entry_point: 'shortlist_view', file_kind: 'squad_view', is_retry: false },
+        properties: {
+          app_version: '1.0.0',
+          entry_point: 'shortlist_view',
+          file_kind: 'squad_view',
+          is_retry: false,
+        },
       },
     ]);
   });
@@ -304,19 +337,19 @@ describe('activationFunnel (R438)', () => {
     assert.deepEqual(captured, [
       {
         event: 'import_file_rejected',
-        properties: { file_kind: 'fmf_archive', entry_point: 'drag_drop' },
+        properties: { app_version: '1.0.0', file_kind: 'fmf_archive', entry_point: 'drag_drop' },
       },
       {
         event: 'import_file_rejected',
-        properties: { file_kind: 'backup_json', entry_point: 'demo_banner' },
+        properties: { app_version: '1.0.0', file_kind: 'backup_json', entry_point: 'demo_banner' },
       },
       {
         event: 'import_file_rejected',
-        properties: { file_kind: 'image', entry_point: 'paste' },
+        properties: { app_version: '1.0.0', file_kind: 'image', entry_point: 'paste' },
       },
       {
         event: 'import_file_rejected',
-        properties: { file_kind: 'unsupported', entry_point: 'file_ingest' },
+        properties: { app_version: '1.0.0', file_kind: 'unsupported', entry_point: 'file_ingest' },
       },
     ]);
 

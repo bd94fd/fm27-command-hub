@@ -159,8 +159,11 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
         assert.ok(events.some((e) => e.event === 'ai_match_debrief_incomplete'));
       });
       assert.deepEqual(events, [
-        { event: 'ai_match_debrief_requested', properties: { has_tactic_summary: true } },
-        { event: 'ai_match_debrief_incomplete', properties: undefined },
+        {
+          event: 'ai_match_debrief_requested',
+          properties: { app_version: '1.0.0', has_tactic_summary: true },
+        },
+        { event: 'ai_match_debrief_incomplete', properties: { app_version: '1.0.0' } },
       ]);
 
       // 2. HTTP 404 failure
@@ -177,10 +180,13 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
         assert.ok(events.some((e) => e.event === 'ai_match_debrief_failed'));
       });
       assert.deepEqual(events, [
-        { event: 'ai_match_debrief_requested', properties: { has_tactic_summary: true } },
+        {
+          event: 'ai_match_debrief_requested',
+          properties: { app_version: '1.0.0', has_tactic_summary: true },
+        },
         {
           event: 'ai_match_debrief_failed',
-          properties: { reason: 'endpoint_not_found', http_status: 404 },
+          properties: { app_version: '1.0.0', reason: 'endpoint_not_found', http_status: 404 },
         },
       ]);
 
@@ -805,11 +811,11 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
       assert.deepEqual(captured, [
         {
           event: 'workspace_subtab_viewed',
-          properties: { workspace: 'matches', subtab: 'trends' },
+          properties: { app_version: '1.0.0', workspace: 'matches', subtab: 'trends' },
         },
         {
           event: 'workspace_subtab_viewed',
-          properties: { workspace: 'matches', subtab: 'matches' },
+          properties: { app_version: '1.0.0', workspace: 'matches', subtab: 'matches' },
         },
       ]);
       first.unmount();
@@ -827,15 +833,15 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
       assert.deepEqual(captured, [
         {
           event: 'workspace_subtab_viewed',
-          properties: { workspace: 'matches', subtab: 'trends' },
+          properties: { app_version: '1.0.0', workspace: 'matches', subtab: 'trends' },
         },
         {
           event: 'workspace_subtab_viewed',
-          properties: { workspace: 'matches', subtab: 'matches' },
+          properties: { app_version: '1.0.0', workspace: 'matches', subtab: 'matches' },
         },
         {
           event: 'workspace_subtab_viewed',
-          properties: { workspace: 'matches', subtab: 'trends' },
+          properties: { app_version: '1.0.0', workspace: 'matches', subtab: 'trends' },
         },
       ]);
 
@@ -851,19 +857,19 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
       assert.deepEqual(captured, [
         {
           event: 'workspace_subtab_viewed',
-          properties: { workspace: 'matches', subtab: 'trends' },
+          properties: { app_version: '1.0.0', workspace: 'matches', subtab: 'trends' },
         },
         {
           event: 'workspace_subtab_viewed',
-          properties: { workspace: 'matches', subtab: 'matches' },
+          properties: { app_version: '1.0.0', workspace: 'matches', subtab: 'matches' },
         },
         {
           event: 'workspace_subtab_viewed',
-          properties: { workspace: 'matches', subtab: 'trends' },
+          properties: { app_version: '1.0.0', workspace: 'matches', subtab: 'trends' },
         },
         {
           event: 'workspace_subtab_viewed',
-          properties: { workspace: 'matches', subtab: 'matches' },
+          properties: { app_version: '1.0.0', workspace: 'matches', subtab: 'matches' },
         },
       ]);
 

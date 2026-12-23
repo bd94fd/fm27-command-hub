@@ -1690,4 +1690,58 @@ describe('R590 CommandHubApp recovery, conflict, and persistence tests', () => {
     const resumeIdx = body.indexOf('persistence.resumeAutosave()');
     assert.ok(cancelIdx >= 0 && clearIdx > cancelIdx && syncIdx > clearIdx && resumeIdx > syncIdx);
   });
+
+  test('R739: cold start emits session_started before initial section_viewed, and both events carry app_version', async () => {
+    const { resetReturnSignalsStateForTests } = await import('./utils/returnSignals');
+    const { installUsageSignalTelemetryBridge } = await import('./utils/telemetry');
+
+    resetReturnSignalsStateForTests();
+    resetActivationFunnelStateForTests();
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    const posthogEvents: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    const unsubscribeUsageBridge = installUsageSignalTelemetryBridge();
+    await initTelemetry(
+      { posthogKey: 'phc_r739_cold_start_order' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            posthogEvents.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    const { CommandHubApp } = await import('./CommandHubApp');
+    const view = render(<CommandHubApp />);
+    try {
+      await waitFor(
+        () => {
+          const sessionIdx = posthogEvents.findIndex((e) => e.event === 'session_started');
+          const sectionIdx = posthogEvents.findIndex((e) => e.event === 'section_viewed');
+          assert.ok(sessionIdx >= 0, 'Expected session_started to be captured');
+          assert.ok(sectionIdx >= 0, 'Expected section_viewed to be captured');
+          assert.ok(
+            sessionIdx < sectionIdx,
+            `Expected session_started (${sessionIdx}) before initial section_viewed (${sectionIdx})`,
+          );
+        },
+        { timeout: 5000 },
+      );
+
+      const sessionEvt = posthogEvents.find((e) => e.event === 'session_started');
+      const sectionEvt = posthogEvents.find((e) => e.event === 'section_viewed');
+      assert.equal(typeof sessionEvt?.properties?.app_version, 'string');
+      assert.equal(typeof sectionEvt?.properties?.app_version, 'string');
+    } finally {
+      view.unmount();
+      unsubscribeUsageBridge();
+      resetReturnSignalsStateForTests();
+      resetActivationFunnelStateForTests();
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });

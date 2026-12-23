@@ -2165,6 +2165,7 @@ describe('AutoSyncWorkspace interactive component tests', () => {
       );
       const retryStarted = capturedEvents.find((e) => e.event === 'import_started');
       assert.deepEqual(retryStarted?.properties, {
+        app_version: '1.0.0',
         entry_point: 'partial_recovery_retry',
         file_kind: 'fm_save',
         is_retry: true,

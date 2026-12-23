@@ -754,6 +754,7 @@ describe('R582: Command Palette scout targets & typed sub-tab routing', () => {
         {
           event: 'command_palette_item_selected',
           properties: {
+            app_version: '1.0.0',
             category: 'navigation',
             input_method: 'pointer',
             used_search: false,
@@ -763,6 +764,7 @@ describe('R582: Command Palette scout targets & typed sub-tab routing', () => {
         {
           event: 'command_palette_item_selected',
           properties: {
+            app_version: '1.0.0',
             category: 'navigation',
             input_method: 'keyboard',
             used_search: false,
@@ -772,6 +774,7 @@ describe('R582: Command Palette scout targets & typed sub-tab routing', () => {
         {
           event: 'command_palette_item_selected',
           properties: {
+            app_version: '1.0.0',
             category: 'squad_player',
             input_method: 'keyboard',
             used_search: true,

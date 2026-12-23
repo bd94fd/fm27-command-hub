@@ -616,10 +616,13 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
       fireEvent.click(screen.getByRole('button', { name: /Export Markdown/i }));
 
       assert.deepEqual(events, [
-        { event: 'report_exported', properties: { report_kind: 'save_chronicle', format: 'html' } },
         {
           event: 'report_exported',
-          properties: { report_kind: 'save_chronicle', format: 'markdown' },
+          properties: { app_version: '1.0.0', report_kind: 'save_chronicle', format: 'html' },
+        },
+        {
+          event: 'report_exported',
+          properties: { app_version: '1.0.0', report_kind: 'save_chronicle', format: 'markdown' },
         },
       ]);
 

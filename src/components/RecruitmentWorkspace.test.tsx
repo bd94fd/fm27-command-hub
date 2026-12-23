@@ -438,15 +438,15 @@ describe('R591 RecruitmentWorkspace behavioral DOM suite', () => {
       assert.deepEqual(captured, [
         {
           event: 'workspace_subtab_viewed',
-          properties: { workspace: 'recruitment', subtab: 'shortlist' },
+          properties: { app_version: '1.0.0', workspace: 'recruitment', subtab: 'shortlist' },
         },
         {
           event: 'workspace_subtab_viewed',
-          properties: { workspace: 'recruitment', subtab: 'audit' },
+          properties: { app_version: '1.0.0', workspace: 'recruitment', subtab: 'audit' },
         },
         {
           event: 'workspace_subtab_viewed',
-          properties: { workspace: 'recruitment', subtab: 'raids' },
+          properties: { app_version: '1.0.0', workspace: 'recruitment', subtab: 'raids' },
         },
       ]);
     } finally {
@@ -483,7 +483,7 @@ describe('R591 RecruitmentWorkspace behavioral DOM suite', () => {
       assert.deepEqual(captured, [
         {
           event: 'workspace_subtab_viewed',
-          properties: { workspace: 'recruitment', subtab: 'raids' },
+          properties: { app_version: '1.0.0', workspace: 'recruitment', subtab: 'raids' },
         },
       ]);
       first.unmount();
@@ -495,11 +495,11 @@ describe('R591 RecruitmentWorkspace behavioral DOM suite', () => {
       assert.deepEqual(captured, [
         {
           event: 'workspace_subtab_viewed',
-          properties: { workspace: 'recruitment', subtab: 'raids' },
+          properties: { app_version: '1.0.0', workspace: 'recruitment', subtab: 'raids' },
         },
         {
           event: 'workspace_subtab_viewed',
-          properties: { workspace: 'recruitment', subtab: 'shortlist' },
+          properties: { app_version: '1.0.0', workspace: 'recruitment', subtab: 'shortlist' },
         },
       ]);
     } finally {
