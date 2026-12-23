@@ -421,7 +421,12 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
               your <span className="font-mono">.fm</span> save.
             </div>
           ) : (
-            <div className="rounded-lg border border-slate-800 divide-y divide-slate-800/80 max-h-60 overflow-y-auto text-xs">
+            <div
+              role="region"
+              aria-label="Governance probes"
+              tabIndex={0}
+              className="rounded-lg border border-slate-800 divide-y divide-slate-800/80 max-h-60 overflow-y-auto text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+            >
               {forensics.governanceProbes.map((pr) => (
                 <div key={pr.id} className="p-2.5 space-y-1">
                   <div className="flex items-center justify-between font-mono type-meta tabular-nums">

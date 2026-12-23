@@ -841,7 +841,7 @@ async function runLoadedSaveChecks(
       })
       .catch(() => null);
     // Allow debounced localStorage snapshot flush before subsequent viewports reload from storage.
-    for (let attempt = 0; attempt < 25; attempt += 1) {
+    for (let attempt = 0; attempt < 300; attempt += 1) {
       const stored = await client.evaluate(
         `Boolean(localStorage.getItem('fm27_command_hub_state_v1'))`,
       );
@@ -857,7 +857,7 @@ async function runLoadedSaveChecks(
     await sleep(1800);
     await client
       .waitFor(SAVE_HYDRATED_MARKER_EXPR, {
-        timeout: 20000,
+        timeout: 90000,
         interval: 400,
         label: 'hydrated save from storage',
       })

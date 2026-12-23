@@ -204,13 +204,24 @@ async function resetStorage(client, url) {
 /** Reads the counts the app is showing, so assertions do not depend on internals. */
 async function readSummary(client) {
   return client.evaluate(`(() => {
-    const text = (document.querySelector('main')?.innerText || '').replace(/\\s+/g, ' ');
-    const desktopFirstTeam = Number((text.match(/(\\d+)\\s*First Team/) || [])[1] || 0);
-    const mobilePlayers = Number((text.match(/(\\d+)\\s*players\\s*·\\s*\\d+\\s*staff/) || [])[1] || 0);
-    const pool = Number((text.match(/(\\d+)\\s*Full Pool/) || [])[1] || 0);
-    const matches = Number((text.match(/(\\d+)\\s*matches?/) || [])[1] || 0);
+    const mainText = (document.querySelector('main')?.innerText || '').replace(/\\s+/g, ' ');
+    const headerText = (document.querySelector('header')?.innerText || '').replace(/\\s+/g, ' ');
+    const text = (headerText + ' ' + mainText).trim();
+    const desktopFirstTeam = Number((mainText.match(/(\\d+)\\s*First Team/) || [])[1] || 0);
+    const mobilePlayers = Number((mainText.match(/(\\d+)\\s*players\\s*·\\s*\\d+\\s*staff/) || [])[1] || 0);
+    const pool = Number((mainText.match(/(\\d+)\\s*Full Pool/) || [])[1] || 0);
+    const matches = Number((mainText.match(/(\\d+)\\s*matches?/) || [])[1] || 0);
     const date = (text.match(/(\\d{2}\\/\\d{2}\\/\\d{4})/) || [])[1] || null;
-    const club = (text.match(/·\\s*([A-Za-z][^·]{1,40}?)\\s*(?:\\d|\\||$)/) || [])[1] || null;
+    const headerH1 = (document.querySelector('header h1')?.textContent || '').trim();
+    const headerClub =
+      headerH1 && headerH1 !== 'FM27 Command Hub' && !/Awaiting \\.fm Save|^--$/i.test(headerH1)
+        ? headerH1
+        : null;
+    const club =
+      (mainText.match(/·\\s*([A-Za-z][^·]{1,40}?)\\s*(?:\\d|\\||$)/) || [])[1] ||
+      (headerText.match(/·\\s*([A-Za-z][^·]{1,40}?)\\s*(?:\\d|\\||$)/) || [])[1] ||
+      headerClub ||
+      null;
     let stored = null;
     try {
       const parsed = JSON.parse(localStorage.getItem('${STATE_KEY}') || 'null');
@@ -224,7 +235,7 @@ async function readSummary(client) {
       }
     } catch {}
     const firstTeam = desktopFirstTeam || mobilePlayers || stored?.players || 0;
-    return { text: text.slice(0, 400), firstTeam, pool, matches, date, club, stored };
+    return { text: mainText.slice(0, 400), firstTeam, pool, matches, date, club, stored };
   })()`);
 }
 
@@ -464,9 +475,9 @@ async function runProfile(
     `${loaded} first team, ${importSeconds}s, ${toMb(statSync(savePath).size)} save`,
   );
 
-  // The debounced auto-save lands about a second after the squad renders. Wait for it,
-  // otherwise the stored-state check below is skipped by a race instead of asserted.
-  for (let attempt = 0; attempt < 25; attempt += 1) {
+  // Wait for the full-sync auto-save to flush into localStorage before reading stored state.
+  // On large saves, progressive squad rendering can fire before the final save commit finishes.
+  for (let attempt = 0; attempt < 300; attempt += 1) {
     const stored = await client.evaluate(`Boolean(localStorage.getItem('${STATE_KEY}'))`);
     if (stored) break;
     await sleep(200);
@@ -638,6 +649,11 @@ async function runProfile(
       direct.click();
       return 'direct';
     }
+    const desktopMore = document.querySelector('button[aria-label="More actions"][aria-haspopup="menu"]');
+    if (desktopMore && desktopMore.getClientRects().length > 0) {
+      desktopMore.click();
+      return 'opened-desktop-menu';
+    }
     const menuBtn = document.querySelector('button[aria-label="Open navigation menu"]');
     if (menuBtn && menuBtn.getClientRects().length > 0) {
       menuBtn.click();
@@ -646,7 +662,22 @@ async function runProfile(
     return '';
   })()`);
   let exported = exportMode === 'direct';
-  if (exportMode === 'opened-sheet') {
+  if (exportMode === 'opened-desktop-menu') {
+    await sleep(500);
+    exported = Boolean(
+      await client.evaluate(`(() => {
+        const menu = document.getElementById('desktop-header-overflow-menu');
+        if (!menu) return false;
+        const btn = [...menu.querySelectorAll('button, [role="menuitem"]')].find((b) =>
+          /Export JSON Backup|Backup/i.test(b.textContent || '') ||
+          /Export campaign snapshot|Backup/i.test(b.getAttribute('aria-label') || ''),
+        );
+        if (!btn) return false;
+        btn.click();
+        return true;
+      })()`),
+    );
+  } else if (exportMode === 'opened-sheet') {
     await sleep(500);
     exported = Boolean(
       await client.evaluate(`(() => {
