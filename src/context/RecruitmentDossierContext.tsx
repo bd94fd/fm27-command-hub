@@ -24,9 +24,7 @@ export interface RecruitmentDossierProviderProps {
 export const RecruitmentDossierProvider: React.FC<RecruitmentDossierProviderProps> = ({
   value,
   children,
-}) => (
-  <RecruitmentDossierContext.Provider value={value}>{children}</RecruitmentDossierContext.Provider>
-);
+}) => <RecruitmentDossierContext value={value}>{children}</RecruitmentDossierContext>;
 
 export function useWorkspaceRecruitmentDossier(snapshotResetNonce = 0): RecruitmentDossierState {
   const rawContext = useContext(RecruitmentDossierContext);

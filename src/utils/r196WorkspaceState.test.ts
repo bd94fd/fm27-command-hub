@@ -130,7 +130,7 @@ function makeSampleTrainingSchedule(): PersistedImportedTrainingSchedule {
 
 function withMockLocalStorage(fn: (store: Map<string, string>) => Promise<void> | void) {
   const store = new Map<string, string>();
-  const hadWindow = Object.prototype.hasOwnProperty.call(globalThis, 'window');
+  const hadWindow = Object.hasOwn(globalThis, 'window');
   const prevWindow = (globalThis as unknown as { window?: unknown }).window;
   (globalThis as unknown as { window: unknown }).window = {
     localStorage: {

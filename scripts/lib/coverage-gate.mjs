@@ -484,7 +484,7 @@ export function evaluateTieredCoverage({
           : pct(covered, total);
 
       if (percent < floor) {
-        if (fileBaseline && Object.prototype.hasOwnProperty.call(fileBaseline, metric.key)) {
+        if (fileBaseline && Object.hasOwn(fileBaseline, metric.key)) {
           const baselinePct = fileBaseline[metric.key];
           if (percent < baselinePct) {
             regressedPerFile.push({
@@ -552,7 +552,7 @@ export function evaluateTieredCoverage({
     if (!tier) continue;
 
     for (const metric of PER_FILE_METRICS) {
-      if (!Object.prototype.hasOwnProperty.call(fileBaseline, metric.key)) continue;
+      if (!Object.hasOwn(fileBaseline, metric.key)) continue;
       const baselinePct = fileBaseline[metric.key];
       const floor = tier[metric.floorField];
       if (typeof floor !== 'number' || floor <= 0) continue;
@@ -804,7 +804,7 @@ export function applyPerFileBaselineRatchet(currentManifest, evaluation) {
     if (!entry || !item.metric) continue;
 
     if (item.reason === 'meets_floor') {
-      if (Object.prototype.hasOwnProperty.call(entry, item.metric)) {
+      if (Object.hasOwn(entry, item.metric)) {
         delete entry[item.metric];
         removedCount += 1;
         if (Object.keys(entry).length === 0) {
@@ -815,7 +815,7 @@ export function applyPerFileBaselineRatchet(currentManifest, evaluation) {
     }
 
     if (item.reason === 'drifted') {
-      if (!Object.prototype.hasOwnProperty.call(entry, item.metric)) continue;
+      if (!Object.hasOwn(entry, item.metric)) continue;
       const currentVal = entry[item.metric];
       const targetVal =
         typeof item.recommendedBaseline === 'number' && Number.isFinite(item.recommendedBaseline)
@@ -833,7 +833,7 @@ export function applyPerFileBaselineRatchet(currentManifest, evaluation) {
     .map(([rel, metrics]) => {
       const ordered = {};
       for (const metric of PER_FILE_METRICS) {
-        if (Object.prototype.hasOwnProperty.call(metrics, metric.key)) {
+        if (Object.hasOwn(metrics, metric.key)) {
           ordered[metric.key] = metrics[metric.key];
         }
       }

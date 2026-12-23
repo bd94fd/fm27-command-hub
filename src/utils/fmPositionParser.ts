@@ -243,7 +243,7 @@ export function normalizePositionRatingsMap(
   const normalized = new Map<string, number>();
 
   for (const k in ratings) {
-    if (!Object.prototype.hasOwnProperty.call(ratings, k)) continue;
+    if (!Object.hasOwn(ratings, k)) continue;
     const v = ratings[k];
     if (typeof v !== 'number' || !Number.isFinite(v)) continue;
     const up = k.trim().toUpperCase();

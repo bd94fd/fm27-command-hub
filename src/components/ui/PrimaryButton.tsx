@@ -22,6 +22,7 @@ export interface PrimaryButtonProps extends React.ButtonHTMLAttributes<HTMLButto
   size?: PrimaryButtonSize;
   /** Use `pill` strictly for floating jump pills (e.g. jump-to-latest / jump-to-top). */
   shape?: PrimaryButtonShape;
+  ref?: React.Ref<HTMLButtonElement>;
 }
 
 export type ActionButtonProps = PrimaryButtonProps;
@@ -67,27 +68,23 @@ export function getActionButtonClassName({
     .replace(/\s+/g, ' ');
 }
 
-export const PrimaryButton = React.forwardRef<HTMLButtonElement, PrimaryButtonProps>(
-  function PrimaryButton(
-    {
-      variant = 'primary',
-      size = 'md',
-      shape = 'control',
-      type = 'button',
-      className = '',
-      children,
-      ...rest
-    },
-    ref,
-  ) {
-    const mergedClass = getActionButtonClassName({ variant, size, shape, className });
+export function PrimaryButton({
+  variant = 'primary',
+  size = 'md',
+  shape = 'control',
+  type = 'button',
+  className = '',
+  children,
+  ref,
+  ...rest
+}: PrimaryButtonProps) {
+  const mergedClass = getActionButtonClassName({ variant, size, shape, className });
 
-    return (
-      <button ref={ref} type={type} className={mergedClass} {...rest}>
-        {children}
-      </button>
-    );
-  },
-);
+  return (
+    <button ref={ref} type={type} className={mergedClass} {...rest}>
+      {children}
+    </button>
+  );
+}
 
 export const ActionButton = PrimaryButton;

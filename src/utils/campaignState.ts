@@ -138,8 +138,8 @@ export function updateTacticPresetInstructions(
     teamInstructions?: PresetTeamInstructions | undefined;
   },
 ): CustomTacticPreset[] {
-  const hasMentality = Object.prototype.hasOwnProperty.call(update, 'mentality');
-  const hasInstructions = Object.prototype.hasOwnProperty.call(update, 'teamInstructions');
+  const hasMentality = Object.hasOwn(update, 'mentality');
+  const hasInstructions = Object.hasOwn(update, 'teamInstructions');
   return presets.map((preset) => {
     if (preset.id !== presetId) return preset;
     const next: CustomTacticPreset = {

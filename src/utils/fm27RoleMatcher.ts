@@ -355,7 +355,7 @@ function compileRoleAttributeSpec(role: Fm27RoleItem): RoleAttributeSpec {
   const primary: PlayerAttributeKey[] = [];
   const secondary: PlayerAttributeKey[] = [];
   for (const rawKey in priorities) {
-    if (!Object.prototype.hasOwnProperty.call(priorities, rawKey)) continue;
+    if (!Object.hasOwn(priorities, rawKey)) continue;
     const resolved = resolveCanonicalAttributeKey(rawKey);
     if (!resolved) continue;
     if (priorities[rawKey] === 'primary') {

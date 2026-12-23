@@ -115,7 +115,7 @@ type AppHeaderChromeProps = Omit<
   anyOverlayOpen: boolean;
   isKeyboardOpen: boolean;
   resetKey: string;
-  revealHeaderRef: React.MutableRefObject<(() => void) | null>;
+  revealHeaderRef: React.RefObject<(() => void) | null>;
 };
 
 const AppHeaderChrome = React.memo(function AppHeaderChrome({

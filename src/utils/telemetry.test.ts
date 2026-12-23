@@ -938,14 +938,8 @@ describe('telemetry', () => {
       stage: 'decode',
       fileType: 'fm',
     });
-    assert.equal(
-      Object.prototype.hasOwnProperty.call(entry.context?.tags ?? {}, 'clubName'),
-      false,
-    );
-    assert.equal(
-      Object.prototype.hasOwnProperty.call(entry.context?.tags ?? {}, 'playerName'),
-      false,
-    );
+    assert.equal(Object.hasOwn(entry.context?.tags ?? {}, 'clubName'), false);
+    assert.equal(Object.hasOwn(entry.context?.tags ?? {}, 'playerName'), false);
     const componentStack = String(entry.context?.extra?.componentStack ?? '');
     assert.doesNotMatch(componentStack, /\/Users\/alice/);
     assert.doesNotMatch(componentStack, /John Smith/);

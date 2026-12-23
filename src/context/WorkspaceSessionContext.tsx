@@ -108,9 +108,7 @@ export const WorkspaceSessionProvider: React.FC<WorkspaceSessionProviderProps> =
     [isDemoMode, normalizedClubKey, sessionResetNonce, fallbackStorage],
   );
 
-  return (
-    <WorkspaceSessionContext.Provider value={value}>{children}</WorkspaceSessionContext.Provider>
-  );
+  return <WorkspaceSessionContext value={value}>{children}</WorkspaceSessionContext>;
 };
 
 export function useWorkspaceSession(): WorkspaceSessionContextValue {

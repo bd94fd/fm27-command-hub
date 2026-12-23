@@ -122,7 +122,7 @@ function computeMedian(values: number[]): number | null {
 }
 
 function isKnownAttributeKey(key: string): key is PlayerAttributeKey {
-  return Object.prototype.hasOwnProperty.call(FM27_ATTRIBUTE_LABELS, key);
+  return Object.hasOwn(FM27_ATTRIBUTE_LABELS, key);
 }
 
 /**

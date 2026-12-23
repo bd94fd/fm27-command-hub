@@ -811,7 +811,7 @@ test('R235 raw-heading ratchet: no new raw h1-h4 elements outside SectionHeading
       seenFiles.add(rel);
       const src = read(rel);
       const count = (src.match(/<h[1-4]\b/g) ?? []).length;
-      const hasCap = Object.prototype.hasOwnProperty.call(LEGACY_RAW_HEADING_CAPS, rel);
+      const hasCap = Object.hasOwn(LEGACY_RAW_HEADING_CAPS, rel);
       const cap = hasCap ? LEGACY_RAW_HEADING_CAPS[rel] : 0;
       if (count > cap) {
         violations.push(

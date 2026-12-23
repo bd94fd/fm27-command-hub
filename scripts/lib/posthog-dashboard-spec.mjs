@@ -377,7 +377,7 @@ export function validateDashboardSpecAgainstCatalog(spec, catalog) {
         if (FORBIDDEN_POSTHOG_EVENTS.has(eventName)) {
           continue; // Already reported by structural check.
         }
-        if (!Object.prototype.hasOwnProperty.call(catalog, eventName)) {
+        if (!Object.hasOwn(catalog, eventName)) {
           errors.push(
             `Tile "${tileLabel}" references unknown event "${eventName}" not present in ANALYTICS_EVENT_CATALOG.`,
           );
@@ -389,9 +389,9 @@ export function validateDashboardSpecAgainstCatalog(spec, catalog) {
       for (const breakdownProp of refs.breakdowns) {
         if (breakdownTargetEvents.length === 0) continue;
         for (const eventName of breakdownTargetEvents) {
-          if (!Object.prototype.hasOwnProperty.call(catalog, eventName)) continue;
+          if (!Object.hasOwn(catalog, eventName)) continue;
           const schema = catalog[eventName];
-          if (!schema || !Object.prototype.hasOwnProperty.call(schema, breakdownProp)) {
+          if (!schema || !Object.hasOwn(schema, breakdownProp)) {
             errors.push(
               `Tile "${tileLabel}" breaks down event "${eventName}" by unknown property "${breakdownProp}" not present in ANALYTICS_EVENT_CATALOG.${eventName}.`,
             );
@@ -402,9 +402,9 @@ export function validateDashboardSpecAgainstCatalog(spec, catalog) {
       for (const filterRef of refs.eventProperties) {
         const targetEvents = filterRef.event ? [filterRef.event] : refs.events;
         for (const eventName of targetEvents) {
-          if (!Object.prototype.hasOwnProperty.call(catalog, eventName)) continue;
+          if (!Object.hasOwn(catalog, eventName)) continue;
           const schema = catalog[eventName];
-          if (!schema || !Object.prototype.hasOwnProperty.call(schema, filterRef.property)) {
+          if (!schema || !Object.hasOwn(schema, filterRef.property)) {
             errors.push(
               `Tile "${tileLabel}" filters event "${eventName}" by unknown property "${filterRef.property}" not present in ANALYTICS_EVENT_CATALOG.${eventName}.`,
             );
