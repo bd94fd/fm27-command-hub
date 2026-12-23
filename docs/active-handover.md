@@ -5,9 +5,9 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
 ## Live Status
 
 - **Repository:** `bd94fd/fm27-command-hub` (default branch `main`)
-- **Last Updated:** 23 December 2026 (`Roadmap: R733`)
-- **Roadmap Status:** Complete (`R01`–`R733` done; `0` open items · v1.1.0; `ROADMAP.md` trimmed to ~38 KB with `R661`–`R714` archived in `docs/roadmap-2026-12-23.md`)
-- **Next Roadmap Number:** **`Roadmap: R734`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
+- **Last Updated:** 23 December 2026 (`Roadmap: R734`)
+- **Roadmap Status:** Complete (`R01`–`R734` done; `0` open items · v1.1.0; `ROADMAP.md` trimmed to ~40 KB with `R661`–`R714` archived in `docs/roadmap-2026-12-23.md`)
+- **Next Roadmap Number:** **`Roadmap: R735`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
 - **Latest Real-Save Verification (`Kvv Zelzate 3.10.27.fm`, 257.2 MB, headless Chromium on Linux desktop — not physical phone):**
   - `smoke:e2e`: **56/56 pass** (desktop + mobile backup, wipe, restore, reload)
   - `offline:check`: **29/29 pass** (including full offline decode with zero signal)
@@ -15,16 +15,15 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
   - `ui:audit`, `device:matrix` (7 profiles), `sanity:check`, `mobile:gate` (`390×844`, `412×915`, `448×998`), `bug:hunt` (`P0: 0, P1: 0, P2: 0`): all **pass**
 - **Live Repo Health (read-only, 23 December 2026):**
   - `check:ruleset:parity`: **2 drift items** on GitHub Ruleset `27718811` — missing required status check `browser-audits` (currently `roadmap`, `verify`) and missing active `merge_queue` rule.
-  - `check:fmsave`: all 7 pins synced at `0.22.0`; **`0.23.0` is available on PyPI** (review release notes before bumping).
-- **Optional Next Items (`R734+`):**
-  1. Add `Kvv Zelzate 3.10.27.fm` (SHA-256 `b84ae3cf...`) to `tests/fixtures/real-saves/manifest.json` via `scripts/real-save-manifest.py` (with `fmsave` venv).
-  2. Review `fmsave 0.23.0` release notes and decide whether to bump pins.
-  3. Decide whether to restore `browser-audits` and `merge_queue` on GitHub Ruleset `27718811` (or update `docs/release-process.md`).
-  4. Review the 4 workspace loop-governance items under **Loop 14** below with the user if desired.
+  - `check:fmsave`: all 7 pins synced at `0.24.0` (matching PyPI latest).
+- **Optional Next Items (`R735+`):**
+  1. Add `Kvv Zelzate 3.10.27.fm` (SHA-256 `b84ae3cf...`) to `tests/fixtures/real-saves/manifest.json` via `scripts/real-save-manifest.py` (with `fmsave` venv) — requires the local `.fm` save file on the user's machine (not committed in the repo).
+  2. Decide whether to restore `browser-audits` and `merge_queue` on GitHub Ruleset `27718811` (or update `docs/release-process.md`) — planned next in `R735`.
 
 ### Recent Merged PRs
 
-- **`Roadmap: R733`** — Archived `R661`–`R714` from `ROADMAP.md` into `docs/roadmap-2026-12-23.md` (`151 KB → 38 KB`), recorded live `check:ruleset:parity` & `check:fmsave` health checks, and refreshed this handover baseline from `R684` to post-`R733`.
+- **`Roadmap: R734`** — Upgraded `fmsave` from `0.22.0` to `0.24.0` (PyPI latest, including `0.23.0` and `0.24.0` fixes) across `config/fmsave-release.json`, all 7 active pin sites, synced `?v=98` cache-busters, app-map/compatibility/watchlist docs, and unit tests, and cleared resolved Loop 14 governance notes from this handover tracker.
+- **PR #910 (`Roadmap: R733`)** — Archived `R661`–`R714` from `ROADMAP.md` into `docs/roadmap-2026-12-23.md` (`151 KB → 38 KB`), recorded live `check:ruleset:parity` & `check:fmsave` health checks, and refreshed this handover baseline from `R684` to post-`R733`.
 - **PR #909 (`Roadmap: R732`)** — Realigned `smoke:e2e`, `offline:check`, and `a11y:audit` with desktop overflow menu, header club/date lookup, current offline Analyst copy, and large-save `localStorage` flush/reload timing; fixed `DataQualityPanel` heading levels (`h2`/`h3`) and `CalibrationGovernanceTab` focusable Governance probes region (`56/56`, `29/29`, `332/332` clean).
 - **PR #908 (`Roadmap: R731`)** — Synced app map to `HEAD`, hardened drift checks/pre-commit triggers, and fixed `CommandPaletteModal` default panels & R715–R718 keywords.
 - **PR #907 (`Roadmap: R730`) / #906 (`R729`) / #905 (`R728`) / #904 (`R727`)** — Code health wave: React 19 ref/context modernisation, `Object.hasOwn`, deduplicated helpers, shared modal/empty-state shells, and dead-code cleanup.
@@ -41,11 +40,11 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
 4. **At every pause / end of chat:** state which tasks were completed, confirm `docs/active-handover.md` is updated on `main` (or the active PR), and remind the user that the next chat only needs:
    `Read docs/active-handover.md and run the next PR.`
 5. **No manual setup noise:** do not include manual dashboard/secret setup steps unless something is actually broken.
-6. **Governance note:** the 4 tasks under **Loop 14 — Improve Existing Loops** are workspace loop-governance changes (not app code PRs) and should be reviewed separately with the user.
+6. **Governance note:** all 4 workspace loop-governance items under **Loop 14 — Improve Existing Loops** have been resolved in the workspace (`0 remaining`).
 
 ---
 
-## Remaining Tasks (4 Total — Loop 14 governance only)
+## Remaining Tasks (0 Total)
 
 ### 1. Strengthen Offline & State Reliability — 0 remaining (completed in R652–R656)
 
@@ -99,9 +98,6 @@ _Seeded & real-save E2E, Python mapper stage coverage, coverage ratchets, and re
 
 _Dead code cleanup, shared modal/empty-state shells, deduplicated helpers, React 19 modernisation, and `Object.hasOwn` migration are complete._
 
-### 14. Improve Existing Loops — 4 tasks _(Workspace governance — requires user approval)_
+### 14. Improve Existing Loops — 0 remaining (resolved in workspace)
 
-1. **P1:** Unguarded auto-submit loops collide on core files
-2. **P2:** Ten peer loop pairs lack scope boundaries
-3. **P2:** Four loop metrics drift or cross boundaries
-4. **P2:** Four loops show stale health after merges
+_All 4 workspace loop-governance items (auto-submit file collision guards, peer loop scope boundaries, loop metric boundary alignment, and post-merge health freshness) have been resolved in the workspace._

@@ -1116,7 +1116,7 @@ export const DECODER_FIELD_EXPECTATIONS: DecoderFieldExpectation[] = [
     'Active transfer & loan bids',
     false,
     'decoder-optional',
-    'Decoded by fmsave 0.15.0+/0.18.0+ and formatted via formatActiveTransferOffersSummary; loan offer wage share percentages (playingWagePercent / unusedWagePercent) decode on verified 27.1.1 and 27.2.0 builds (schema 36 only) and are disabled on 27.2.1 in fmsave 0.22.0.',
+    'Decoded by fmsave 0.15.0+/0.18.0+ and formatted via formatActiveTransferOffersSummary; loan offer wage share percentages (playingWagePercent / unusedWagePercent) decode on verified 27.1.1 and 27.2.0 builds (schema 36 only) and are disabled on 27.2.1 in fmsave 0.24.0.',
   ),
   row('Recruitment', 'recruitmentTargets[].uid', 'Target UID', true, 'decoder'),
   row('Recruitment', 'recruitmentTargets[].name', 'Target name', true, 'decoder'),
@@ -1426,7 +1426,7 @@ export const DECODER_FIELD_EXPECTATIONS: DecoderFieldExpectation[] = [
     'Club promises',
     false,
     'decoder-optional',
-    'Decoded from fmsave 0.15.0+/0.17.0+ player_promises(); preferred-position and role labels decode on verified 27.1.1 only and return empty on 27.2.0 and 27.2.1 in fmsave 0.22.0.',
+    'Decoded from fmsave 0.15.0+/0.17.0+ player_promises(); preferred-position and role labels decode on verified 27.1.1 only and return empty on 27.2.0 and 27.2.1 in fmsave 0.24.0.',
   ),
   row(
     'Governance',
@@ -1434,7 +1434,7 @@ export const DECODER_FIELD_EXPECTATIONS: DecoderFieldExpectation[] = [
     'Board requests',
     false,
     'decoder-optional',
-    'Decoded from fmsave 0.15.0+ board_requests() and formatted via formatBoardRequestsSummary; board rejection news decodes on verified 27.1.1 only and returns empty on 27.2.0 and 27.2.1 in fmsave 0.22.0.',
+    'Decoded from fmsave 0.15.0+ board_requests() and formatted via formatBoardRequestsSummary; board rejection news decodes on verified 27.1.1 only and returns empty on 27.2.0 and 27.2.1 in fmsave 0.24.0.',
   ),
   row(
     'Governance',
