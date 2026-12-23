@@ -71,10 +71,14 @@ test('R708: MobileSheetFrame and ScoutTargetDetailModal use outer vertical scrol
 
 test('R708: ClearSavedDataModal, FindSimilarReplacementsDrawer, KnowledgeBasePanel, Fm27BinaryCalibrationLab, and SetPieceImportAuditDrawer enforce outer scroll and short-viewport compaction', () => {
   const clearSrc = readSrc('src/components/ClearSavedDataModal.tsx');
-  assert.match(clearSrc, /short-viewport:max-h-full/);
-  assert.match(clearSrc, /short-viewport:py-2/);
-  assert.match(clearSrc, /overflow-y-auto overscroll-contain/);
-  assert.match(clearSrc, /min-h-\[11rem\]/);
+  assert.match(clearSrc, /<DestructiveConfirmModalShell\b/);
+  assert.match(clearSrc, /scrollBehavior="outer"/);
+
+  const shellSrc = readSrc('src/components/DestructiveConfirmModalShell.tsx');
+  assert.match(shellSrc, /short-viewport:max-h-full/);
+  assert.match(shellSrc, /short-viewport:py-2/);
+  assert.match(shellSrc, /overflow-y-auto overscroll-contain/);
+  assert.match(shellSrc, /min-h-\[11rem\]/);
 
   const similarSrc = readSrc('src/components/recruitment/FindSimilarReplacementsDrawer.tsx');
   assert.match(similarSrc, /data-testid="find-similar-header"/);

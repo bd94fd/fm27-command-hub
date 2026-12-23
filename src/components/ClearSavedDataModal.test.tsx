@@ -54,12 +54,18 @@ describe('R581: ClearSavedDataModal', () => {
     assert.match(dialog.className, /\boverscroll-contain\b/);
     assert.doesNotMatch(dialog.className, /\boverflow-hidden\b/);
 
+    const header = dialog.children[0] as HTMLElement;
     const scrollBody = dialog.children[1] as HTMLElement;
+    const footer = dialog.children[2] as HTMLElement;
+    assert.match(header.className, /\bshort-viewport:py-2\b/);
+    assert.equal(scrollBody.getAttribute('data-scrollable-sheet-body'), 'true');
     assert.match(scrollBody.className, /\bflex-1\b/);
     assert.match(scrollBody.className, /\bmin-h-\[11rem\]/);
     assert.match(scrollBody.className, /\bdesktop-shell:min-h-0\b/);
+    assert.match(scrollBody.className, /\bshort-viewport:py-2\b/);
     assert.match(scrollBody.className, /\boverflow-y-auto\b/);
     assert.match(scrollBody.className, /\boverscroll-contain\b/);
+    assert.match(footer.className, /\bshort-viewport:py-2\b/);
 
     assert.equal(screen.getByTestId('clear-modal-club-name').textContent, 'Arsenal FC');
 
@@ -152,9 +158,9 @@ describe('R581: ClearSavedDataModal', () => {
     const dialog = screen.getByRole('dialog', { name: /Clear saved data\?/i });
     const closeBtn = screen.getByRole('button', { name: 'Close clear saved data dialog' });
     const clearBtn = screen.getByRole('button', { name: 'Clear Saved Data' });
-    assert.equal(harness.document.activeElement, closeBtn);
+    assert.equal(harness.document.activeElement, dialog);
 
-    // Shift+Tab from first button wraps to last button
+    // Shift+Tab from dialog surface wraps to last button
     fireEvent.keyDown(dialog, { key: 'Tab', shiftKey: true });
     assert.equal(harness.document.activeElement, clearBtn);
 
@@ -162,15 +168,23 @@ describe('R581: ClearSavedDataModal', () => {
     fireEvent.keyDown(dialog, { key: 'Tab' });
     assert.equal(harness.document.activeElement, closeBtn);
 
-    // Escape closes when idle and restores focus to trigger
+    // Backdrop click closes when idle
+    fireEvent.click(dialog.parentElement as HTMLElement);
+    assert.equal(screen.queryByRole('dialog', { name: /Clear saved data\?/i }), null);
+    assert.equal(harness.document.activeElement, trigger);
+
+    // Re-open and verify Escape closes when idle and restores focus to trigger
+    fireEvent.click(trigger);
+    assert.ok(screen.getByRole('dialog', { name: /Clear saved data\?/i }));
     fireEvent.keyDown(harness.window, { key: 'Escape' });
     assert.equal(screen.queryByRole('dialog', { name: /Clear saved data\?/i }), null);
     assert.equal(harness.document.activeElement, trigger);
 
-    // Re-open in clearing state: Escape must be ignored and actions disabled
+    // Re-open in clearing state: Escape and backdrop click must be ignored and actions disabled
     view.rerender(<ModalTriggerFixture clearing={true} />);
     fireEvent.click(trigger);
-    assert.ok(screen.getByRole('dialog', { name: /Clear saved data\?/i }));
+    const busyDialog = screen.getByRole('dialog', { name: /Clear saved data\?/i });
+    assert.ok(busyDialog);
     assert.equal(
       (screen.getByRole('button', { name: 'Close clear saved data dialog' }) as HTMLButtonElement)
         .disabled,
@@ -183,6 +197,11 @@ describe('R581: ClearSavedDataModal', () => {
     assert.equal(
       (screen.getByRole('button', { name: 'Cancel' }) as HTMLButtonElement).disabled,
       true,
+    );
+    fireEvent.click(busyDialog.parentElement as HTMLElement);
+    assert.ok(
+      screen.getByRole('dialog', { name: /Clear saved data\?/i }),
+      'Backdrop click must not close modal while clearing is in progress',
     );
     fireEvent.keyDown(harness.window, { key: 'Escape' });
     assert.ok(

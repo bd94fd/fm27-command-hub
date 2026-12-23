@@ -4,16 +4,12 @@
  */
 
 import React, { useEffect } from 'react';
-import { ChevronRight, FolderOpen, Sparkles } from 'lucide-react';
-import {
-  EMPTY_STATE_ACTION,
-  EMPTY_STATE_ACTION_HINT,
-  type EmptyStateCopy,
-} from '../utils/emptyStateCopy';
+import { FolderOpen } from 'lucide-react';
+import { EMPTY_STATE_ACTION_HINT, type EmptyStateCopy } from '../utils/emptyStateCopy';
 import { trackOnboardingViewed } from '../utils/activationFunnel';
 import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
+import { EmptyStateActionButtons } from './ui/EmptyStateActionButtons';
 import { SectionHeading, type SectionHeadingLevel } from './ui/SectionHeading';
-import { PrimaryButton } from './ui/PrimaryButton';
 
 interface EmptyStatePanelProps {
   copy: EmptyStateCopy;
@@ -86,32 +82,13 @@ export const EmptyStatePanel: React.FC<EmptyStatePanelProps> = ({
       </p>
       {(onRequestImport || onTrySampleClub) && (
         <>
-          <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2">
-            {onRequestImport && (
-              <PrimaryButton
-                onClick={onRequestImport}
-                className="focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-slate-900"
-              >
-                {EMPTY_STATE_ACTION}
-                <ChevronRight className="h-3.5 w-3.5 shrink-0" />
-              </PrimaryButton>
-            )}
-            {onTrySampleClub && (
-              <button
-                type="button"
-                onClick={onTrySampleClub}
-                disabled={isLoadingSampleClub}
-                aria-busy={isLoadingSampleClub || undefined}
-                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-4 text-xs font-semibold text-slate-800 dark:text-slate-100 transition cursor-pointer hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-slate-900"
-              >
-                <Sparkles
-                  className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
-                  aria-hidden="true"
-                />
-                <span>{isLoadingSampleClub ? 'Loading Sample Club…' : 'Try Sample Club'}</span>
-              </button>
-            )}
-          </div>
+          <EmptyStateActionButtons
+            onRequestImport={onRequestImport}
+            onTrySampleClub={onTrySampleClub}
+            isLoadingSampleClub={isLoadingSampleClub}
+            importVariant="open-hub"
+            className="mt-3.5 justify-center"
+          />
           <p className="mx-auto mt-1.5 max-w-xs type-body leading-relaxed text-slate-600 dark:text-slate-400">
             {EMPTY_STATE_ACTION_HINT}
           </p>

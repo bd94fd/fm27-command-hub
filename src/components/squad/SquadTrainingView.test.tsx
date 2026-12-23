@@ -70,9 +70,10 @@ describe('SquadTrainingView empty state Sample Club parity (R497)', () => {
     );
 
     const loadingBtn = screen.getByRole('button', {
-      name: 'Loading Sample Club…',
+      name: 'Loading…',
     }) as HTMLButtonElement;
     assert.equal(loadingBtn.disabled, true);
+    assert.equal(loadingBtn.getAttribute('aria-busy'), 'true');
     fireEvent.click(loadingBtn);
     assert.equal(sampleClubCalls, 0);
   });
