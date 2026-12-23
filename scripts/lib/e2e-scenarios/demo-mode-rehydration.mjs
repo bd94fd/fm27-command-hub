@@ -42,6 +42,7 @@ export async function runDemoModeRehydrationScenario({ client, profile, args, ch
 
   let enteredDemo = false;
   let isolatedMutationOk = false;
+  let shareDemoNoticeOk = false;
   let storagePreservedArsenal = false;
   let exitedDemo = false;
   let rehydratedArsenal = false;
@@ -131,6 +132,111 @@ export async function runDemoModeRehydrationScenario({ client, profile, args, ch
       storedDuringDemo.stored?.players === EXPECTED_PLAYERS,
     );
 
+    // Open ShareReportModal during Demo Mode and assert share-demo-mode-notice is visible
+    let shareOpened = false;
+    if (profile.name === 'desktop') {
+      const openedMenu = Boolean(
+        await client.evaluate(`(() => {
+          const trigger = document.querySelector('button[aria-label="More actions"]');
+          if (!trigger || trigger.getClientRects().length === 0) return false;
+          trigger.click();
+          return true;
+        })()`),
+      );
+      const menuReady =
+        openedMenu &&
+        Boolean(
+          await client
+            .waitFor(`Boolean(document.getElementById('desktop-header-overflow-menu'))`, {
+              timeout: 8000,
+              interval: 100,
+              label: 'desktop overflow menu for Demo ShareReportModal',
+            })
+            .catch(() => false),
+        );
+      if (menuReady) {
+        shareOpened = Boolean(
+          await client.evaluate(`(() => {
+            const menu = document.getElementById('desktop-header-overflow-menu');
+            const btn = menu
+              ? [...menu.querySelectorAll('button[role="menuitem"]')].find((b) =>
+                  /Share/i.test((b.getAttribute('aria-label') || b.textContent || '').trim()),
+                )
+              : null;
+            if (!btn) return false;
+            btn.click();
+            return true;
+          })()`),
+        );
+      }
+    } else {
+      const openedSheet = Boolean(
+        await client.evaluate(`(() => {
+          if (document.getElementById('mobile-more-sheet')) return true;
+          const btn = document.querySelector('button[aria-label="Open navigation menu"]');
+          if (!btn || btn.getClientRects().length === 0) return false;
+          btn.click();
+          return true;
+        })()`),
+      );
+      const sheetReady =
+        openedSheet &&
+        Boolean(
+          await client
+            .waitFor(`Boolean(document.getElementById('mobile-more-sheet'))`, {
+              timeout: 8000,
+              interval: 100,
+              label: 'mobile More sheet for Demo ShareReportModal',
+            })
+            .catch(() => false),
+        );
+      if (sheetReady) {
+        shareOpened = Boolean(
+          await client.evaluate(`(() => {
+            const sheet = document.getElementById('mobile-more-sheet');
+            const btn = sheet
+              ? [...sheet.querySelectorAll('button')].find((b) =>
+                  /Share\\s*&\\s*Export|Share/i.test((b.textContent || '').replace(/\\s+/g, ' ').trim()),
+                )
+              : null;
+            if (!btn) return false;
+            btn.click();
+            return true;
+          })()`),
+        );
+      }
+    }
+
+    if (shareOpened) {
+      shareDemoNoticeOk = Boolean(
+        await client
+          .waitFor(
+            `(() => {
+              const notice = document.querySelector('[data-testid="share-demo-mode-notice"]');
+              return Boolean(
+                notice &&
+                notice.getClientRects().length > 0 &&
+                /Demo Mode/i.test(notice.textContent || ''),
+              );
+            })()`,
+            {
+              timeout: 10000,
+              interval: 150,
+              label: 'ShareReportModal share-demo-mode-notice visible',
+            },
+          )
+          .catch(() => false),
+      );
+      await client.pressEscape();
+      await client
+        .waitFor(`!document.querySelector('[data-testid="share-demo-mode-notice"]')`, {
+          timeout: 8000,
+          interval: 100,
+          label: 'Demo ShareReportModal closed',
+        })
+        .catch(() => false);
+    }
+
     // Exit Demo Mode
     const clickedExit = Boolean(
       await client.evaluate(`(() => {
@@ -217,10 +323,11 @@ export async function runDemoModeRehydrationScenario({ client, profile, args, ch
 
   const boundary = await hasErrorBoundary(client);
   check(
-    'Demo Mode isolates mutations and exit rehydrates seeded Arsenal campaign intact',
+    'Demo Mode isolates mutations, labels ShareReportModal with demo notice, and exit rehydrates seeded Arsenal campaign intact',
     Boolean(
       enteredDemo &&
       isolatedMutationOk &&
+      shareDemoNoticeOk &&
       storagePreservedArsenal &&
       exitedDemo &&
       rehydratedArsenal &&
@@ -229,6 +336,6 @@ export async function runDemoModeRehydrationScenario({ client, profile, args, ch
     ),
     boundary
       ? 'AppErrorBoundary rendered'
-      : `entered=${enteredDemo}, mutated=${isolatedMutationOk}, storageIntact=${storagePreservedArsenal}, exited=${exitedDemo}, rehydrated=${rehydratedArsenal}, leaked=${demoChapterLeaked}${diagDetail ? ` (${diagDetail})` : ''}`,
+      : `entered=${enteredDemo}, mutated=${isolatedMutationOk}, shareDemoNotice=${shareDemoNoticeOk}, storageIntact=${storagePreservedArsenal}, exited=${exitedDemo}, rehydrated=${rehydratedArsenal}, leaked=${demoChapterLeaked}${diagDetail ? ` (${diagDetail})` : ''}`,
   );
 }

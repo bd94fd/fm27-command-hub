@@ -1181,7 +1181,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
 
           {/* Compact Upcoming Run-In strip alongside played match history */}
           {upcomingRunInSummary.items.length > 0 && (
-            <FixtureRunInStrip summary={upcomingRunInSummary} compact headingLevel={3} />
+            <FixtureRunInStrip summary={upcomingRunInSummary} compact headingLevel={2} />
           )}
 
           {/* Season & Competition Filter Controls — single non-wrapping horizontal scroll row on mobile */}

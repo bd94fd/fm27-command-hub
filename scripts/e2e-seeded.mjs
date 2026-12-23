@@ -70,17 +70,23 @@ import {
   STATE_KEY,
   TRACKED_TARGETS_KEY,
 } from './lib/e2e-scenarios/helpers.mjs';
+import { runBackupRestoreConfirmScenario } from './lib/e2e-scenarios/backup-restore-confirm.mjs';
 import { runCommandPaletteScenario } from './lib/e2e-scenarios/command-palette.mjs';
 import { runCrossTabEditConflictScenario } from './lib/e2e-scenarios/cross-tab-edit-conflict.mjs';
 import { runDemoModeRehydrationScenario } from './lib/e2e-scenarios/demo-mode-rehydration.mjs';
+import { runFastSyncRecoveryScenario } from './lib/e2e-scenarios/fast-sync-recovery.mjs';
+import { runLeagueRivalsProjectionsScenario } from './lib/e2e-scenarios/league-rivals-projections.mjs';
 import { runMarketScanAndFindSimilarScenario } from './lib/e2e-scenarios/market-scan-find-similar.mjs';
 import { runMentoringEditorScenario } from './lib/e2e-scenarios/mentoring-editor.mjs';
+import { runMentoringMapMarketScenario } from './lib/e2e-scenarios/mentoring-map-market.mjs';
 import { runMultiTabClearSyncScenario } from './lib/e2e-scenarios/multi-tab-clear-sync.mjs';
 import { runPersonalPlaybookManagerScenario } from './lib/e2e-scenarios/personal-playbook-manager.mjs';
 import { runSaveChronicleScenario } from './lib/e2e-scenarios/save-chronicle.mjs';
+import { runSaveLibraryScenario } from './lib/e2e-scenarios/save-library.mjs';
 import { runSetPieceImportAuditScenario } from './lib/e2e-scenarios/set-piece-import.mjs';
 import { runShareLinkViewScenario } from './lib/e2e-scenarios/share-link-view.mjs';
 import { runShareReportModalScenario } from './lib/e2e-scenarios/share-report-modal.mjs';
+import { runShortlistPassportRecheckScenario } from './lib/e2e-scenarios/shortlist-passport-recheck.mjs';
 import { runTacticsMutationsScenario } from './lib/e2e-scenarios/tactics-mutations.mjs';
 
 const AXE_PATH = resolve(process.cwd(), 'node_modules/axe-core/axe.min.js');
@@ -1283,7 +1289,7 @@ async function runProfile(client, profile, args, seedJson, bundleName, axeSource
       analystRecoveryDetail,
     );
 
-    // 8. Modular R420-R585 workflow scenarios
+    // 8. Modular R420-R605 & recovery workflow scenarios
     const scenarioCtx = { client, profile, args, seedJson, check };
     await runMultiTabClearSyncScenario(scenarioCtx);
     await runCrossTabEditConflictScenario(scenarioCtx);
@@ -1297,6 +1303,12 @@ async function runProfile(client, profile, args, seedJson, bundleName, axeSource
     await runMentoringEditorScenario(scenarioCtx);
     await runPersonalPlaybookManagerScenario(scenarioCtx);
     await runCommandPaletteScenario(scenarioCtx);
+    await runSaveLibraryScenario(scenarioCtx);
+    await runLeagueRivalsProjectionsScenario(scenarioCtx);
+    await runMentoringMapMarketScenario(scenarioCtx);
+    await runShortlistPassportRecheckScenario(scenarioCtx);
+    await runBackupRestoreConfirmScenario(scenarioCtx);
+    await runFastSyncRecoveryScenario(scenarioCtx);
 
     // 9. Corrupt localStorage state boots cleanly to empty onboarding
     await resetBrowserState(client, args.url);

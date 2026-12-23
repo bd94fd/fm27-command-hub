@@ -9,10 +9,11 @@
 
 import { applyProfileEmulation, hasErrorBoundary, SEEDED_HYDRATED_EXPR } from './helpers.mjs';
 
-function buildValidClubShareToken() {
+function buildValidClubShareToken({ demo = false } = {}) {
   const payload = {
-    v: 1,
-    club: 'Arsenal Shared Preview',
+    v: demo ? 2 : 1,
+    ...(demo ? { mode: 'club', demo: true } : {}),
+    club: demo ? 'Sample Club FC' : 'Arsenal Shared Preview',
     saveDate: '2026-11-15',
     squad: 14,
     staff: 6,
@@ -128,6 +129,70 @@ export async function runShareLinkViewScenario({ client, profile, args, check })
   } finally {
     if (shareTab) {
       shareTab.close();
+    }
+  }
+
+  // Also verify a Demo Mode share link renders shared-demo-badge without activating hub runtime
+  const demoToken = buildValidClubShareToken({ demo: true });
+  const demoShareUrl = new URL(`/?share=${demoToken}`, args.url).toString();
+  let demoShareTab = null;
+
+  try {
+    demoShareTab = await client.openTab('about:blank');
+    await demoShareTab.send('Page.enable');
+    await demoShareTab.send('Runtime.enable');
+    await demoShareTab.send('Network.enable');
+    await demoShareTab.send('DOM.enable');
+    await applyProfileEmulation(demoShareTab, profile);
+
+    await demoShareTab.navigate(demoShareUrl, 0);
+
+    const demoBadgeRendered = Boolean(
+      await demoShareTab
+        .waitFor(
+          `(() => {
+            const badge = document.querySelector('[data-testid="shared-demo-badge"]');
+            const text = (document.body?.innerText || '').replace(/\\s+/g, ' ');
+            return Boolean(
+              badge &&
+              badge.getClientRects().length > 0 &&
+              /Demo Mode\\s*·\\s*Sample club/i.test(badge.textContent || '') &&
+              text.includes('Sample Club FC'),
+            );
+          })()`,
+          { timeout: 15000, interval: 150, label: 'SharedReportView shared-demo-badge render' },
+        )
+        .catch(() => false),
+    );
+
+    const hasHubShellDuringDemoShare = Boolean(
+      await demoShareTab.evaluate(`Boolean(document.querySelector('main[data-active-tab]'))`),
+    );
+
+    const prematureDemoHubRequests = demoShareTab.requests.filter((req) =>
+      /CommandHubApp|\/api\/fm27\//i.test(req.url || ''),
+    );
+
+    const demoShareBoundary = await hasErrorBoundary(demoShareTab);
+    const demoShareErrorsClean =
+      demoShareTab.consoleErrors.length === 0 && demoShareTab.httpErrors.length === 0;
+
+    check(
+      '?share= Demo Mode link renders shared-demo-badge without activating the full hub runtime',
+      Boolean(
+        demoBadgeRendered &&
+        !hasHubShellDuringDemoShare &&
+        prematureDemoHubRequests.length === 0 &&
+        !demoShareBoundary &&
+        demoShareErrorsClean,
+      ),
+      !demoShareErrorsClean
+        ? `demoShareTab errors: console=${demoShareTab.consoleErrors.length}, http=${demoShareTab.httpErrors.length}`
+        : `badge=${demoBadgeRendered}, hubShellEarly=${hasHubShellDuringDemoShare}, prematureReqs=${prematureDemoHubRequests.length}`,
+    );
+  } finally {
+    if (demoShareTab) {
+      demoShareTab.close();
     }
   }
 }
