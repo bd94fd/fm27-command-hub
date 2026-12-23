@@ -902,10 +902,59 @@ describe('server routes & JSON 404', () => {
       });
       assert.equal(tooBigRes.status, 413);
       assert.match(tooBigRes.headers.get('content-type') || '', /application\/json/);
-      const tooBigBody = (await tooBigRes.json()) as { error?: string };
+      const tooBigBody = (await tooBigRes.json()) as { error?: string; requestId?: string };
       assert.match(tooBigBody.error || '', /too large|8 MB/i);
+      assert.equal(tooBigBody.requestId, undefined);
     } finally {
       await decodeSrv.close();
+    }
+
+    // R729: When res.locals.requestId is set upstream, decode router includes requestId on 400/413
+    const tracedDecodeApp = express();
+    tracedDecodeApp.use((_req, res, next) => {
+      res.locals.requestId = 'decode-req-729';
+      next();
+    });
+    tracedDecodeApp.use(
+      '/api',
+      createFmDecodeRouter({
+        detectRuntime: async () => ({
+          available: true,
+          pythonBin: 'python3',
+          pythonVersion: '3.12',
+          fmsaveVersion: '0.14.4',
+          checkedAtMs: Date.now(),
+        }),
+      }),
+    );
+    const tracedDecodeSrv = await startTestServer(tracedDecodeApp);
+    try {
+      const badJsonRes = await fetch(`${tracedDecodeSrv.baseUrl}/api/fm27/decode-save/init`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{invalid-json',
+      });
+      assert.equal(badJsonRes.status, 400);
+      const badBody = (await badJsonRes.json()) as { error?: string; requestId?: string };
+      assert.match(badBody.error || '', /Malformed JSON/i);
+      assert.equal(badBody.requestId, 'decode-req-729');
+
+      const oversizedChunk = Buffer.alloc(8 * 1024 * 1024 + 64, 0x41);
+      const tooBigRes = await fetch(`${tracedDecodeSrv.baseUrl}/api/fm27/decode-save/chunk`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/octet-stream',
+          'x-fm-upload-id': '11111111-2222-4333-8444-555555555555',
+          'x-fm-chunk-offset': '0',
+        },
+        body: oversizedChunk,
+      });
+      assert.equal(tooBigRes.status, 413);
+      const tooBigBody = (await tooBigRes.json()) as { error?: string; requestId?: string };
+      assert.match(tooBigBody.error || '', /too large|8 MB/i);
+      assert.equal(tooBigBody.requestId, 'decode-req-729');
+    } finally {
+      await tracedDecodeSrv.close();
     }
   });
 

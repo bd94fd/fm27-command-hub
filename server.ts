@@ -14,6 +14,7 @@ import {
   createFmDecodeRouter,
   warmServerPythonRuntime,
 } from './server/routes/fmDecodeRoutes.ts';
+import { handleBodyParserError } from './server/middleware/bodyParserErrorMiddleware.ts';
 import {
   createSecurityGuard,
   extractProvidedHubToken,
@@ -122,23 +123,13 @@ export function createApiErrorMiddleware(
     }
     const requestId = (res.locals.requestId as string | undefined) || randomUUID();
     if (
-      err &&
-      (err.type === 'entity.too.large' ||
-        err.status === 413 ||
-        err.statusCode === 413 ||
-        err.name === 'PayloadTooLargeError')
-    ) {
-      return res.status(413).json({
-        error:
+      handleBodyParserError(err, res, {
+        payloadTooLargeMessage:
           'Request payload was too large (upload chunks are limited to 8 MB each; total .fm save limit is 1024 MB / 1 GB; attached screenshots are automatically compressed).',
         requestId,
-      });
-    }
-    if (err && err.type === 'entity.parse.failed') {
-      return res.status(400).json({
-        error: 'Malformed JSON request body. Please retry the request.',
-        requestId,
-      });
+      })
+    ) {
+      return;
     }
     const status =
       typeof err?.status === 'number' && err.status >= 400 && err.status < 600

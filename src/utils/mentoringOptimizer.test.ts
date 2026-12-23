@@ -9,9 +9,13 @@ import {
   formatMentoringPlanForAnalyst,
   isEligibleMentee,
   isEligibleMentor,
+  isFirstTeamPool,
   MAX_LOCAL_SEARCH_ITERATIONS,
+  normalizeName,
+  scoreMentoringTrioBase,
   scoreVisiblePersonality,
   toMemberSlot,
+  type MentoringTrioScoringMember,
 } from './mentoringOptimizer.ts';
 
 function mkPlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
@@ -1823,4 +1827,68 @@ test('R686: mentoringOptimizer suppresses 0-month unknown contract alerts, emits
     succession.findIndex((a) => a.playerId === 'r686-loan-expiring') <
       succession.findIndex((a) => a.playerId === 'r686-aging-unknown'),
   );
+});
+
+test('R729: scoreMentoringTrioBase, isFirstTeamPool, and normalizeName preserve exact weights and edge cases', () => {
+  assert.equal(normalizeName('  Jude Bellingham  '), 'jude bellingham');
+  assert.equal(isFirstTeamPool(mkPlayer({ squadUnit: 'First Team', onTrial: false })), true);
+  assert.equal(isFirstTeamPool(mkPlayer({ squadUnit: undefined, onTrial: false })), true);
+  assert.equal(isFirstTeamPool(mkPlayer({ squadUnit: 'First Team', onTrial: true })), false);
+  assert.equal(isFirstTeamPool(mkPlayer({ squadUnit: 'U21', onTrial: false })), false);
+
+  const mkMember = (
+    overrides: Partial<MentoringTrioScoringMember> = {},
+  ): MentoringTrioScoringMember => ({
+    personalityScore: 80,
+    det: 15,
+    leadership: 10,
+    unit: 'Midfielders',
+    headroom: 1.5,
+    potential: 4.0,
+    ...overrides,
+  });
+
+  // Empty guard
+  assert.equal(scoreMentoringTrioBase([], [mkMember()], 15), 0);
+  assert.equal(scoreMentoringTrioBase([mkMember()], [], 15), 0);
+
+  // 1 mentor + 2 mentees, same unit (+24), det >= both (+12), 1-2 ratio (+4)
+  // mentorQuality: 80 + 10*1.5 = 95
+  // menteePriority: 1.5*12 + 4*4 = 34
+  // total: 95 + 34 + 24 + 12 + 4 = 169
+  const sameUnitScore = scoreMentoringTrioBase(
+    [mkMember({ personalityScore: 80, leadership: 10, unit: 'Midfielders', det: 16 })],
+    [
+      mkMember({ unit: 'Midfielders', det: 14, headroom: 1.5, potential: 4.0 }),
+      mkMember({ unit: 'Midfielders', det: 16, headroom: 1.5, potential: 4.0 }),
+    ],
+    16,
+  );
+  assert.equal(sameUnitScore, 169);
+
+  // 2 mentors + 1 mentee (no +4 ratioBonus), 2 units (+8), mentee det within +1 (+2)
+  // mentorQuality: ((80 + 15) + (60 + 21)) / 2 = (95 + 81) / 2 = 88
+  // menteePriority: 1.0*12 + 3.5*4 = 26
+  // total: 88 + 26 + 8 + 2 + 0 = 124
+  const twoUnitScore = scoreMentoringTrioBase(
+    [
+      mkMember({ personalityScore: 80, leadership: 10, unit: 'Defenders', det: 14 }),
+      mkMember({ personalityScore: 60, leadership: 14, unit: 'Midfielders', det: 14 }),
+    ],
+    [mkMember({ unit: 'Midfielders', det: 15, headroom: 1.0, potential: 3.5 })],
+    14,
+  );
+  assert.equal(twoUnitScore, 124);
+
+  // 3 distinct units (+0 cohesion), null mentorWeightedDet (+0 detBonus)
+  const threeUnitScore = scoreMentoringTrioBase(
+    [mkMember({ personalityScore: 80, leadership: 10, unit: 'Defenders' })],
+    [
+      mkMember({ unit: 'Midfielders', det: 12, headroom: 1.0, potential: 3.0 }),
+      mkMember({ unit: 'Attackers', det: null, headroom: 1.0, potential: 3.0 }),
+    ],
+    null,
+  );
+  // 95 + (12 + 12) + 0 + 0 + 4 = 123
+  assert.equal(threeUnitScore, 123);
 });

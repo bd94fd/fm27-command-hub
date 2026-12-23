@@ -21,14 +21,26 @@
  * Exit code 1 means the engine found a defect, which is the point of running it.
  */
 
-import { existsSync } from 'node:fs';
-import { readFileSync } from 'node:fs';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { clickTab, sleep } from './lib/browser.mjs';
+import {
+  MATRIX_TABS,
+  MIN_INPUT_FONT_PX,
+  STATE_KEY,
+  buildDeviceMatrixProbe,
+  clearBrowserCaches,
+  collectTabFailures,
+  parseMatrixArgs,
+} from './lib/device-matrix-helpers.mjs';
 
 const MIN_TAP_PX_PHONE = 36;
 const MIN_TAP_PX_TABLET = 32;
-const MIN_INPUT_FONT_PX = 16;
-const TABS = ['Hub & Analyst', 'Squad', 'Tactics & Corners', 'Transfers', 'Matches', 'Staff'];
+const DEFAULT_ARGS = {
+  url: 'http://localhost:12000',
+  json: false,
+  seed: null,
+  screenshots: null,
+};
 
 const PROFILES = [
   {
@@ -57,19 +69,6 @@ const PROFILES = [
   },
 ];
 
-function parseArgs(argv) {
-  const args = { url: 'http://localhost:12000', json: false, seed: null, screenshots: null };
-  for (const raw of argv.slice(2)) {
-    const [key, value] = raw.replace(/^--/, '').split('=');
-    if (key === 'json') args.json = true;
-    else if (key === 'seed') args.seed = value;
-    else if (key === 'screenshots') args.screenshots = value;
-    else if (key in args && value !== undefined) args[key] = value;
-    else throw new Error(`Unknown argument: ${raw}`);
-  }
-  return args;
-}
-
 async function loadPlaywright() {
   for (const candidate of ['playwright', 'playwright-core']) {
     try {
@@ -84,111 +83,8 @@ async function loadPlaywright() {
   process.exit(2);
 }
 
-const PROBE = `(() => {
-  const MIN_TAP = __MIN_TAP__;
-  const MIN_FONT = ${MIN_INPUT_FONT_PX};
-  const visible = (el) => {
-    const rect = el.getBoundingClientRect();
-    if (rect.width < 1 || rect.height < 1) return false;
-    if (rect.top > window.innerHeight || rect.bottom < 0) return false;
-    const style = getComputedStyle(el);
-    if (style.visibility === 'hidden' || style.display === 'none') return false;
-    if (el.closest('[aria-hidden="true"]')) return false;
-    // Visually-hidden skip links and screen-reader text are not tappable.
-    if (style.clip === 'rect(0px, 0px, 0px, 0px)' || style.clip === 'rect(0, 0, 0, 0)') return false;
-    if (rect.width <= 1 && rect.height <= 1 && style.position === 'absolute') return false;
-    return true;
-  };
-
-  const small = [];
-  for (const el of document.querySelectorAll('button, a[href], [role="button"], input:not([type="hidden"]), select, textarea')) {
-    if (!visible(el)) continue;
-    const label = el.closest('label');
-    const target = label && visible(label) ? label : el;
-    const rect = target.getBoundingClientRect();
-    if (rect.height >= MIN_TAP) continue;
-    small.push({ height: Math.round(rect.height), label: (el.getAttribute('aria-label') || el.textContent || el.tagName).trim().slice(0, 40) });
-  }
-
-  const zoomRisk = [...document.querySelectorAll('input:not([type="hidden"]), select, textarea')]
-    .filter((el) => visible(el) && !['checkbox', 'radio', 'file'].includes(el.type))
-    .map((el) => ({ fontSize: parseFloat(getComputedStyle(el).fontSize), label: (el.getAttribute('aria-label') || el.placeholder || el.type || el.tagName).slice(0, 32) }))
-    .filter((entry) => entry.fontSize < MIN_FONT);
-
-  return {
-    overflowX: document.documentElement.scrollWidth - window.innerWidth,
-    smallTargets: small.slice(0, 6),
-    smallCount: small.length,
-    zoomRiskInputs: zoomRisk.slice(0, 6),
-  };
-})()`;
-
-// The bottom bar labels are short ("Hub", "Tactics"), and Matches/Staff live behind
-// "More". Clicking the navigation itself, then reading back which tab rendered, is
-// the only way to know the probe described the screen it claims to describe.
-const TAB_TARGETS = {
-  'Hub & Analyst': { nav: 'Hub', tab: 'sync' },
-  Squad: { nav: 'Squad', tab: 'squad' },
-  'Tactics & Corners': { nav: 'Tactics', tab: 'tactics' },
-  Transfers: { nav: 'Transfers', tab: 'recruitment' },
-  Matches: { sheet: 'Matches', tab: 'matches' },
-  Staff: { sheet: 'Staff', tab: 'staff' },
-};
-
-async function clickTab(page, label) {
-  const target = TAB_TARGETS[label];
-  if (!target) throw new Error(`No navigation target for tab ${label}`);
-
-  if (target.nav) {
-    const clicked = await page.evaluate((navLabel) => {
-      const nav = [
-        ...document.querySelectorAll(
-          'nav[aria-label="Mobile navigation"], nav[aria-label="Primary sections"]',
-        ),
-      ].find((n) => n.getClientRects().length > 0);
-      if (!nav) return false;
-      const buttons = [...nav.querySelectorAll('button')];
-      const button =
-        buttons.find((b) => b.textContent.trim() === navLabel) ||
-        buttons.find((b) => b.textContent.trim().startsWith(navLabel));
-      if (!button) return false;
-      button.click();
-      return true;
-    }, target.nav);
-    if (!clicked) return false;
-  } else {
-    const opened = await page.evaluate(() => {
-      const nav = document.querySelector('nav[aria-label="Mobile navigation"]');
-      const more = nav
-        ? [...nav.querySelectorAll('button')].find((b) => b.textContent.trim() === 'More')
-        : null;
-      if (!more) return false;
-      more.click();
-      return true;
-    });
-    if (!opened) return false;
-    await page.waitForTimeout(600);
-    const picked = await page.evaluate((sheetLabel) => {
-      const sheet = document.getElementById('mobile-more-sheet') || document;
-      const button = [...sheet.querySelectorAll('button')].find((b) =>
-        b.textContent.trim().startsWith(sheetLabel),
-      );
-      if (!button) return false;
-      button.click();
-      return true;
-    }, target.sheet);
-    if (!picked) return false;
-  }
-
-  await page.waitForTimeout(700);
-  const rendered = await page.evaluate(
-    () => document.querySelector('main[data-active-tab]')?.getAttribute('data-active-tab') ?? null,
-  );
-  return rendered === target.tab;
-}
-
 async function run() {
-  const args = parseArgs(process.argv);
+  const args = parseMatrixArgs(process.argv, DEFAULT_ARGS);
   const seed = args.seed && existsSync(args.seed) ? readFileSync(args.seed, 'utf8') : null;
   if (args.seed && !seed) throw new Error(`Seed file not found: ${args.seed}`);
   if (args.screenshots) mkdirSync(args.screenshots, { recursive: true });
@@ -215,7 +111,7 @@ async function run() {
             // first document may not have an origin yet
           }
         },
-        ['fm27_command_hub_state_v1', seed],
+        [STATE_KEY, seed],
       );
     }
     const page = await context.newPage();
@@ -241,17 +137,15 @@ async function run() {
       else httpErrors.push(`${response.status()} ${url}`);
     });
 
+    const evaluate = (expr) => page.evaluate(expr);
     await page.goto(`${args.url}/?tab=hub&webkit=${profile.name}`, { waitUntil: 'load' });
-    await page.evaluate(async () => {
-      const registrations = await navigator.serviceWorker?.getRegistrations?.();
-      await Promise.all((registrations ?? []).map((registration) => registration.unregister()));
-      const keys = await caches?.keys?.();
-      await Promise.all((keys ?? []).map((key) => caches.delete(key)));
-    });
+    await clearBrowserCaches(evaluate);
     await page.goto(`${args.url}/?tab=hub&webkit=${profile.name}`, { waitUntil: 'load' });
     await page.evaluate(() => document.fonts.ready.then(() => true));
     await page.waitForTimeout(1200);
 
+    const floor = profile.viewport.width >= 700 ? MIN_TAP_PX_TABLET : MIN_TAP_PX_PHONE;
+    const probeExpr = buildDeviceMatrixProbe(floor, MIN_INPUT_FONT_PX);
     const entry = {
       profile: profile.name,
       note: profile.note,
@@ -259,34 +153,24 @@ async function run() {
       tabs: [],
       failures: [],
     };
-    for (const label of TABS) {
-      const opened = await clickTab(page, label);
+    for (const label of MATRIX_TABS) {
+      const opened = await clickTab(evaluate, sleep, label);
       await page.waitForTimeout(900);
-      const floor = profile.viewport.width >= 700 ? MIN_TAP_PX_TABLET : MIN_TAP_PX_PHONE;
-      const probe = await page.evaluate(PROBE.replace('__MIN_TAP__', String(floor)));
+      const probe = await evaluate(probeExpr);
       entry.tabs.push({ tab: label, opened, ...probe });
-      if (probe.overflowX > 0)
-        entry.failures.push(`${label}: horizontal overflow ${probe.overflowX}px`);
-      if (probe.smallCount > 0) {
-        entry.failures.push(
-          `${label}: ${probe.smallCount} target(s) under ${floor}px (e.g. "${probe.smallTargets[0].label}" ${probe.smallTargets[0].height}px)`,
-        );
-      }
-      if (probe.zoomRiskInputs.length > 0) {
-        entry.failures.push(
-          `${label}: input under ${MIN_INPUT_FONT_PX}px zooms on focus (${probe.zoomRiskInputs[0].fontSize}px)`,
-        );
-      }
-      if (!opened)
-        entry.failures.push(
-          `${label}: navigation did not reach that tab, so this row measured the wrong screen`,
-        );
       if (args.screenshots) {
         await page.screenshot({
           path: `${args.screenshots}/${profile.name}-${label.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.png`,
         });
       }
     }
+    entry.failures.push(
+      ...collectTabFailures(entry.tabs, {
+        minTapPx: floor,
+        minInputFontPx: MIN_INPUT_FONT_PX,
+        unopenedMessage: 'navigation did not reach that tab, so this row measured the wrong screen',
+      }),
+    );
 
     // Ignored viewport keys are the one warning Safari always emits; they are not defects.
     entry.unexercised = [...new Set(unexercised)].slice(0, 5);

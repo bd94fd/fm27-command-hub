@@ -9,6 +9,7 @@ import { isTelemetryOptOutRequest } from '../aiObservability.ts';
 import { buildServerErrorEvent, logServerError } from '../errorReporting.ts';
 import { emitPostHogLog, type PostHogLogAttributes } from '../posthogLogs.ts';
 import type { ServerSentrySink } from '../sentryObservability.ts';
+import { createBodyParserErrorMiddleware } from '../middleware/bodyParserErrorMiddleware.ts';
 import { extractClientIp } from '../middleware/securityGuard.ts';
 
 const execFileAsync = promisify(execFile);
@@ -1987,39 +1988,10 @@ export function createFmDecodeRouter(options?: FmDecodeRouterOptions): express.R
 
   // Router-level JSON formatter for body-parser 413 / 400 errors (covers standalone mounts too)
   router.use(
-    (
-      err: {
-        type?: string;
-        status?: number;
-        statusCode?: number;
-        name?: string;
-      },
-      _req: express.Request,
-      res: express.Response,
-      next: express.NextFunction,
-    ) => {
-      if (res.headersSent) {
-        return next(err);
-      }
-      if (
-        err &&
-        (err.type === 'entity.too.large' ||
-          err.status === 413 ||
-          err.statusCode === 413 ||
-          err.name === 'PayloadTooLargeError')
-      ) {
-        return res.status(413).json({
-          error:
-            'Upload chunk exceeded the 8 MB per-chunk server limit (total .fm save limit is 1024 MB / 1 GB).',
-        });
-      }
-      if (err && err.type === 'entity.parse.failed') {
-        return res.status(400).json({
-          error: 'Malformed JSON request body. Please retry the request.',
-        });
-      }
-      return next(err);
-    },
+    createBodyParserErrorMiddleware({
+      payloadTooLargeMessage:
+        'Upload chunk exceeded the 8 MB per-chunk server limit (total .fm save limit is 1024 MB / 1 GB).',
+    }),
   );
 
   return router;
