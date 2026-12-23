@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PlayerRecord } from '../types/fm27';
 import { FM27_TOUCHLINE_ROLES, scoreTouchlineRole } from './dualPhaseRoleEngine';
+import { resolveSquadUnit } from './hydratePlayerMerge';
 import {
   MISSING_VALUE,
   SQUAD_COLUMNS,
@@ -182,7 +183,14 @@ test('filterAndSortSquadRows filters by unit, position, availability and sorts b
     }),
   ];
 
-  const rows = buildEnrichedSquadRows(players);
+  const rows = buildEnrichedSquadRows(
+    players,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    '28/02/2028',
+  );
 
   // First Team sorted by position asc -> GK, DC, ST
   const firstTeam = filterAndSortSquadRows(rows, {
@@ -908,5 +916,82 @@ test('R715: decoded TeamType and ownerTeamType drive dynamic squad units and kee
   assert.deepEqual(
     loanedRows.map((r) => r.player.id),
     ['loaned-u19'],
+  );
+});
+
+test('R737: resolveSquadUnitFromPlayer and resolveSquadUnit respect loan direction and explicit isLoanedOut', () => {
+  const loanDetails = {
+    parentClub: 'Parent FC',
+    parentClubUid: 99,
+    loanStart: null,
+    loanEnd: null,
+    loanMonthsLeft: 6,
+    parentWagePw: 1000,
+    borrowerWagePw: 500,
+    wageSharePct: 50,
+  };
+  const loanedInStarter = makePlayer({
+    id: 'loaned-in-starter',
+    name: 'Loaned In Starter',
+    teamSlot: 0,
+    teamType: 0,
+    ownerTeamType: 5,
+    onLoan: true,
+    loanDetails,
+  });
+  assert.equal(resolveSquadUnitFromPlayer(loanedInStarter), 'First Team');
+  assert.equal(isFirstTeamPlayer(loanedInStarter), true);
+
+  const loanedInWithoutTeamType = makePlayer({
+    id: 'loaned-in-no-tt',
+    name: 'Loaned In No TeamType',
+    teamSlot: 0,
+    ownerTeamType: 5,
+    onLoan: true,
+    loanDetails,
+  });
+  assert.equal(resolveSquadUnitFromPlayer(loanedInWithoutTeamType), 'First Team');
+  assert.equal(isFirstTeamPlayer(loanedInWithoutTeamType), true);
+
+  const loanedOutYouth = makePlayer({
+    id: 'loaned-out-u19',
+    name: 'Loaned Out U19',
+    teamSlot: 0,
+    teamType: 0,
+    ownerTeamType: 11,
+    onLoan: true,
+  });
+  assert.equal(resolveSquadUnitFromPlayer(loanedOutYouth), 'U19');
+  assert.equal(isFirstTeamPlayer(loanedOutYouth), false);
+
+  const permanentPreferTeamType = makePlayer({
+    id: 'perm-tt',
+    name: 'Permanent Senior',
+    teamSlot: 0,
+    teamType: 0,
+    ownerTeamType: 5,
+    onLoan: false,
+  });
+  assert.equal(resolveSquadUnitFromPlayer(permanentPreferTeamType), 'First Team');
+
+  const permanentOwnerFallback = makePlayer({
+    id: 'perm-owner',
+    name: 'Permanent Owner Fallback',
+    teamSlot: 0,
+    ownerTeamType: 11,
+    onLoan: false,
+  });
+  assert.equal(resolveSquadUnitFromPlayer(permanentOwnerFallback), 'U19');
+
+  // resolveSquadUnit in hydratePlayerMerge forwards explicit isLoanedOut
+  assert.equal(
+    resolveSquadUnit(0, {
+      teamType: 0,
+      ownerTeamType: 11,
+      onLoan: true,
+      isLoanedOut: true,
+      loanDetails: { parentClub: 'Parent FC' },
+    }),
+    'U19',
   );
 });

@@ -14,6 +14,8 @@ import {
   type RecruitmentTarget,
   type RivalPlayerSummary,
 } from '../types/fmSave';
+import { monthsBetweenDates } from './contractExpiryHelper';
+import { parseFmDate } from './fmDate';
 
 const ALLOWED_VISIBLE_ATTRIBUTE_KEYS: ReadonlySet<keyof PlayerAttributes> = new Set([
   'corners',
@@ -69,18 +71,15 @@ export interface ResolveRivalTargetOptions {
   clubName?: string;
   clubReputation?: number | null;
   shortlistOverlayTargets?: readonly RecruitmentTarget[];
+  saveDate?: string | null;
 }
 
-function estimateContractMonths(contractEnd: string | null): number {
-  if (!contractEnd) return 12;
-  const yearMatch = contractEnd.match(/(\d{4})/);
-  if (!yearMatch) return 12;
-  const year = Number(yearMatch[1]);
-  if (!Number.isFinite(year)) return 12;
-  const currentYear = new Date().getUTCFullYear();
-  const diffYears = year - currentYear;
-  if (diffYears <= 0) return 6;
-  return Math.min(60, Math.max(6, diffYears * 12));
+function estimateContractMonths(contractEnd: string | null, saveDate?: string | null): number {
+  const contractDate = parseFmDate(contractEnd);
+  if (!contractDate) return 0;
+  const saveRef = parseFmDate(saveDate, { allowBareYear: false });
+  if (!saveRef) return -1;
+  return Math.max(0, monthsBetweenDates(saveRef, contractDate));
 }
 
 /**
@@ -93,7 +92,7 @@ export function resolveRivalPlayerToRecruitmentTarget(
   player: RivalPlayerSummary,
   options: ResolveRivalTargetOptions = {},
 ): RecruitmentTarget {
-  const { clubName, clubReputation = null, shortlistOverlayTargets = [] } = options;
+  const { clubName, clubReputation = null, shortlistOverlayTargets = [], saveDate } = options;
 
   if (typeof player.uid === 'number' && Number.isFinite(player.uid) && player.uid > 0) {
     const existing = shortlistOverlayTargets.find((target) => target.uid === player.uid);
@@ -134,7 +133,7 @@ export function resolveRivalPlayerToRecruitmentTarget(
     transferValue: hasMarketValue ? Math.round(player.marketValue as number) : null,
     transferValueState: hasMarketValue ? (player.marketValue === 0 ? 'zero' : 'ok') : 'unset',
     isFreeAgent: false,
-    contractExpiryMonths: estimateContractMonths(player.contractEnd),
+    contractExpiryMonths: estimateContractMonths(player.contractEnd, saveDate),
     expires: player.contractEnd ?? null,
     demandedWageEur: wagePw ?? 0,
     clubReputation:

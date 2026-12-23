@@ -18,6 +18,7 @@ import { classifyMatchEntryBucket } from './matchScopeHelpers';
 import { buildSquadPressingLeaderboard } from './pressingAndPositionInsights';
 import { formatStarRating } from './formatting';
 import { FM27_CANONICAL_TEAM_INSTRUCTION_GROUPS } from './fm27TeamInstructionCatalog';
+import { isAgeAtMost, readValidAge } from './ageValidity';
 import { isActiveClubPlayer } from './loanSemantics';
 
 function catalogOptions(groupId: string): readonly string[] {
@@ -584,10 +585,15 @@ export function buildThreeTierSquadDepth(players: PlayerRecord[]): ThreeTierSqua
     const restAfterBackup = list.slice(2);
 
     const devCandidates = restAfterBackup
-      .filter((p) => p.age <= 22 && p.potential >= 3.0)
+      .filter((p) => isAgeAtMost(p.age, 22) && p.potential >= 3.0)
       .sort((a, b) => b.potential - a.potential || a.age - b.age);
     let devPlayer = devCandidates[0] ?? null;
-    if (!devPlayer && backupPlayer && backupPlayer.age <= 22 && backupPlayer.potential >= 3.5) {
+    if (
+      !devPlayer &&
+      backupPlayer &&
+      isAgeAtMost(backupPlayer.age, 22) &&
+      backupPlayer.potential >= 3.5
+    ) {
       devPlayer = backupPlayer;
     }
 
@@ -664,8 +670,9 @@ export function formatThreeTierDepthForAnalyst(summary: ThreeTierSquadDepthSumma
     const bk = r.backup
       ? `${r.backup.name} (${r.backup.position}, ${formatStarRating(r.backup.ability)})`
       : 'NONE';
+    const devAge = r.development ? readValidAge(r.development.age) : null;
     const dv = r.development
-      ? `${r.development.name} (${r.development.position}, ${r.development.age}y, ${formatStarRating(r.development.potential)} pot)`
+      ? `${r.development.name} (${r.development.position},${devAge !== null ? ` ${devAge}y,` : ''} ${formatStarRating(r.development.potential)} pot)`
       : 'None';
     return `- ${r.code} [${r.verdictLabel}]: 1st=${fc} | Backup=${bk} | Dev=${dv}`;
   });

@@ -88,21 +88,30 @@ export function isLoanedOutSquadPlayer(player: SquadUnitPlayerLike): boolean {
   );
 }
 
+function isValidTeamTypeCode(value: number | null | undefined): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0;
+}
+
 /**
- * Resolve a player's canonical parent-club squad unit using decoded `ownerTeamType` / `teamType`
- * when available, falling back deterministically to `teamSlot` for legacy cached snapshots.
+ * Resolve a player's canonical squad unit using loan-aware decoded `teamType` /
+ * `ownerTeamType` when available, falling back deterministically to `squadUnit`
+ * and `teamSlot` for legacy cached snapshots.
  */
 export function resolveSquadUnitFromPlayer(player: SquadUnitPlayerLike): SquadUnitLabel {
-  const effectiveType =
-    typeof player.ownerTeamType === 'number' &&
-    Number.isFinite(player.ownerTeamType) &&
-    player.ownerTeamType >= 0
-      ? player.ownerTeamType
-      : typeof player.teamType === 'number' &&
-          Number.isFinite(player.teamType) &&
-          player.teamType >= 0
-        ? player.teamType
-        : null;
+  const validTeamType = isValidTeamTypeCode(player.teamType) ? player.teamType : null;
+  const validOwnerTeamType = isValidTeamTypeCode(player.ownerTeamType)
+    ? player.ownerTeamType
+    : null;
+
+  let effectiveType: number | null;
+  if (isLoanedOutSquadPlayer(player)) {
+    effectiveType = validOwnerTeamType ?? validTeamType;
+  } else if (player.onLoan === true) {
+    effectiveType = validTeamType;
+  } else {
+    effectiveType = validTeamType ?? validOwnerTeamType;
+  }
+
   const decoded = mapTeamTypeCodeToSquadUnit(effectiveType);
   if (decoded) return decoded;
   if (typeof player.squadUnit === 'string' && VALID_SQUAD_UNIT_LABELS.has(player.squadUnit)) {

@@ -5,9 +5,9 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
 ## Live Status
 
 - **Repository:** `bd94fd/fm27-command-hub` (default branch `main`)
-- **Last Updated:** 23 December 2026 (`Roadmap: R736`)
-- **Roadmap Status:** Complete (`R01`–`R736` done; `0` open items · v1.1.0; `ROADMAP.md` trimmed to ~45 KB with `R661`–`R714` archived in `docs/roadmap-2026-12-23.md`)
-- **Next Roadmap Number:** **`Roadmap: R737`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
+- **Last Updated:** 23 December 2026 (`Roadmap: R737`)
+- **Roadmap Status:** Complete (`R01`–`R737` done; `0` open items · v1.1.0; `ROADMAP.md` trimmed to ~47 KB with `R661`–`R714` archived in `docs/roadmap-2026-12-23.md`)
+- **Next Roadmap Number:** **`Roadmap: R738`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
 - **Latest Real-Save Verification (`Kvv Zelzate 3.10.27.fm`, 257.2 MB, headless Chromium on Linux desktop — not physical phone):**
   - `smoke:e2e`: **56/56 pass** (desktop + mobile backup, wipe, restore, reload)
   - `offline:check`: **29/29 pass** (including full offline decode with zero signal)
@@ -21,7 +21,8 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
 
 ### Recent Merged PRs
 
-- **`Roadmap: R736`** — Protect Save Parsing & Data Accuracy wave (PR 1 of 3, `fmsave==0.24.0`, `?v=99`): unified `CodedValue` team-type extraction and fixed falsy `0` `owner_team_type` drop; repaired `extract_former_players_fast` (`PlayerDecoder.decode`, `former_pindex_map`), `extract_club_season_stats_fast`, and `step_4_1_season_stats` (`PlayerSeasonStats` attributes, `former_uids` stream guards, `averageRating`); deferred Cross-League Value Index resolution to Stage 4 domestic division `LeagueTable` groups (excluding cup groups without overlapping `game_db` and `span`); and required a future start date strictly after `game_date` for free-agent `contract.chain` agreed-transfer entries.
+- **`Roadmap: R737`** — Protect Save Parsing & Data Accuracy wave (PR 2 of 3): made `resolveSquadUnitFromPlayer` loan-aware (`squadPoolSummary.ts`), forwarded `isLoanedOut` in `resolveSquadUnit` (`hydratePlayerMerge.ts`), unified `captaincyAudit.ts` first-team & loaned-out filtering, anchored `rivalTargetResolver.ts` contract months to `saveDate` via `parseFmDate`/`monthsBetweenDates` (wired through `RelegatedClubRaidsTab`, `RivalSquadDrawer`, and `LeagueReportPanel`), delegated `evaluateContractStanding` directly to `resolvePlayerContractMonthsLeft` (`playerCardAnalysis.ts`), and guarded U22 depth checks and analyst age formatting with `isAgeAtMost`/`readValidAge` (`tacticalPlayAndDepth.ts`).
+- **PR #913 (`Roadmap: R736`)** — Protect Save Parsing & Data Accuracy wave (PR 1 of 3, `fmsave==0.24.0`, `?v=99`): unified `CodedValue` team-type extraction and fixed falsy `0` `owner_team_type` drop; repaired `extract_former_players_fast` (`PlayerDecoder.decode`, `former_pindex_map`), `extract_club_season_stats_fast`, and `step_4_1_season_stats` (`PlayerSeasonStats` attributes, `former_uids` stream guards, `averageRating`); deferred Cross-League Value Index resolution to Stage 4 domestic division `LeagueTable` groups (excluding cup groups without overlapping `game_db` and `span`); and required a future start date strictly after `game_date` for free-agent `contract.chain` agreed-transfer entries.
 - **`Roadmap: R735`** — Aligned `scripts/check-ruleset-parity.mjs`, `docs/release-process.md`, `AGENTS.md`, and `server/runtimeBaselineParity.test.ts` with live GitHub Ruleset `27718811` (`enforcement: active`, `deletion`, `non_fast_forward`, required status checks `roadmap` and `verify`; `browser-audits` unchanged in `.github/workflows/ci.yml`), achieving `0 drift items` without manual GitHub dashboard toggles.
 - **PR #911 (`Roadmap: R734`)** — Upgraded `fmsave` from `0.22.0` to `0.24.0` (PyPI latest, including `0.23.0` and `0.24.0` fixes) across `config/fmsave-release.json`, all 7 active pin sites, synced `?v=98` cache-busters, app-map/compatibility/watchlist docs, and unit tests, and cleared resolved Loop 14 governance notes from this handover tracker.
 - **PR #910 (`Roadmap: R733`)** — Archived `R661`–`R714` from `ROADMAP.md` into `docs/roadmap-2026-12-23.md` (`151 KB → 38 KB`), recorded live `check:ruleset:parity` & `check:fmsave` health checks, and refreshed this handover baseline from `R684` to post-`R733`.

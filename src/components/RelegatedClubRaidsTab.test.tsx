@@ -105,6 +105,12 @@ describe('R696 RelegatedClubRaidsTab player actions and expand toggle', () => {
 
     const untrackBtn2 = screen.getByRole('button', { name: 'Stop tracking Raid Player 2' });
     assert.equal(untrackBtn2.getAttribute('aria-pressed'), 'true');
+
+    // Non-overlay target anchors contractExpiryMonths to toDate (15/08/2026 -> 30/06/2028 = 23m)
+    fireEvent.click(screen.getByRole('button', { name: 'Inspect Raid Player 2' }));
+    assert.equal(inspected.length, 2);
+    assert.equal(inspected[1]!.uid, 5002);
+    assert.equal(inspected[1]!.contractExpiryMonths, 23);
   });
 
   test('replaces silent 8-row slice with count notice and Show All / Show Top 8 toggle', () => {
@@ -241,5 +247,6 @@ describe('R696 RelegatedClubRaidsTab player actions and expand toggle', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Bare Raid Target' }));
     assert.equal(inspected.length, 1);
     assert.equal(inspected[0]!.uid, 5999);
+    assert.equal(inspected[0]!.contractExpiryMonths, 0);
   });
 });

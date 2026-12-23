@@ -34,7 +34,7 @@ import {
   evaluatePlayerClubDna,
   loadPersistedClubDnaWeights,
 } from './clubDnaEngine';
-import { parseContractDate, resolvePlayerContractMonthsLeft } from './contractExpiryHelper';
+import { resolvePlayerContractMonthsLeft } from './contractExpiryHelper';
 import { hasRecordedAppearances, readPlayerAttribute } from './attributeValidity';
 import { readValidAge } from './ageValidity';
 import {
@@ -880,16 +880,7 @@ export function evaluateContractStanding(
 
   const clubWeeklyWage = resolveClubWeeklyWageShare(player);
   const annualWage = clubWeeklyWage !== null ? Math.round(clubWeeklyWage * 52) : null;
-  const rawExpires = (player.expires || '').trim();
-  const hasValidSaveDate = parseContractDate(saveDate) !== null;
-  const monthsRemaining =
-    !hasValidSaveDate &&
-    rawExpires !== '--' &&
-    rawExpires !== 'N/A' &&
-    typeof player.contractExpiryMonths === 'number' &&
-    Number.isFinite(player.contractExpiryMonths)
-      ? player.contractExpiryMonths
-      : resolvePlayerContractMonthsLeft(player, saveDate);
+  const monthsRemaining = resolvePlayerContractMonthsLeft(player, saveDate);
 
   const renewalRisk: ContractStandingInsight['renewalRisk'] = !canRenewPlayerContract(player)
     ? 'Secure'

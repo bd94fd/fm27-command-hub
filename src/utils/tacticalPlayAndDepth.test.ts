@@ -490,3 +490,138 @@ test('R705: buildPlayVsInstructionsReport reads inTransition Counter-Press/Regro
   assert.equal(possCheck.status, 'mismatch');
   assert.match(possCheck.verdict, /shorter control/i);
 });
+
+test('R737: buildThreeTierSquadDepth and formatThreeTierDepthForAnalyst guard U22 slots against invalid/zero ages', () => {
+  const squad: PlayerRecord[] = [
+    mkPlayer({
+      id: 'st1',
+      name: 'Starter ST',
+      position: 'STC',
+      age: 27,
+      ability: 4.0,
+      potential: 4.0,
+    }),
+    mkPlayer({
+      id: 'st2',
+      name: 'Backup ST',
+      position: 'STC',
+      age: 29,
+      ability: 3.0,
+      potential: 3.0,
+    }),
+    mkPlayer({
+      id: 'st3',
+      name: 'Zero Age ST',
+      position: 'STC',
+      age: 0,
+      ability: 2.5,
+      potential: 4.5,
+    }),
+    mkPlayer({
+      id: 'st4',
+      name: 'Neg Age ST',
+      position: 'STC',
+      age: -2,
+      ability: 2.0,
+      potential: 4.5,
+    }),
+    mkPlayer({
+      id: 'st5',
+      name: 'NaN Age ST',
+      position: 'STC',
+      age: Number.NaN,
+      ability: 1.5,
+      potential: 4.5,
+    }),
+    mkPlayer({
+      id: 'gk1',
+      name: 'Starter GK',
+      position: 'GK',
+      age: 28,
+      ability: 4.0,
+      potential: 4.0,
+    }),
+    mkPlayer({
+      id: 'gk2',
+      name: 'Zero Age Backup GK',
+      position: 'GK',
+      age: 0,
+      ability: 3.0,
+      potential: 4.0,
+    }),
+    mkPlayer({
+      id: 'rb1',
+      name: 'Starter RB',
+      position: 'DR',
+      age: 27,
+      ability: 4.0,
+      potential: 4.0,
+    }),
+    mkPlayer({
+      id: 'rb2',
+      name: 'Backup RB',
+      position: 'DR',
+      age: 25,
+      ability: 3.0,
+      potential: 3.0,
+    }),
+    mkPlayer({
+      id: 'rb3',
+      name: 'Zero Age RB',
+      position: 'DR',
+      age: 0,
+      ability: 2.5,
+      potential: 4.0,
+    }),
+    mkPlayer({
+      id: 'rb4',
+      name: 'Youth RB',
+      position: 'DR',
+      age: 19,
+      ability: 2.0,
+      potential: 4.0,
+    }),
+  ];
+
+  const depth = buildThreeTierSquadDepth(squad);
+  const st = depth.rows.find((r) => r.code === 'ST')!;
+  assert.equal(st.verdict, 'no_youth');
+  assert.equal(st.development, null);
+
+  const gk = depth.rows.find((r) => r.code === 'GK')!;
+  assert.equal(gk.verdict, 'no_youth');
+  assert.equal(gk.backup?.name, 'Zero Age Backup GK');
+  assert.equal(gk.development, null);
+
+  const rb = depth.rows.find((r) => r.code === 'RB')!;
+  assert.equal(rb.verdict, 'strong');
+  assert.equal(rb.development?.name, 'Youth RB');
+  assert.equal(rb.development?.age, 19);
+
+  const analystText = formatThreeTierDepthForAnalyst(depth);
+  assert.doesNotMatch(analystText, /\b0y\b/);
+  assert.match(analystText, /Youth RB \(DR, 19y, 4\.0★ pot\)/);
+
+  // Even if a pre-built summary manually carries a 0-age development slot, formatter omits 0y
+  const syntheticSummary = {
+    ...depth,
+    rows: depth.rows.map((r) =>
+      r.code === 'ST'
+        ? {
+            ...r,
+            development: {
+              playerId: 'synthetic-zero',
+              name: 'Unknown Dev',
+              position: 'STC',
+              age: 0,
+              ability: 2.0,
+              potential: 4.0,
+            },
+          }
+        : r,
+    ),
+  };
+  const syntheticAnalystText = formatThreeTierDepthForAnalyst(syntheticSummary);
+  assert.doesNotMatch(syntheticAnalystText, /\b0y\b/);
+  assert.match(syntheticAnalystText, /Unknown Dev \(STC, 4\.0★ pot\)/);
+});

@@ -187,6 +187,7 @@ export const RelegatedClubRaidsTab: React.FC<RelegatedClubRaidsTabProps> = ({
                             clubName: club.clubName,
                             clubReputation: club.reputation,
                             shortlistOverlayTargets,
+                            saveDate: toDate,
                           });
 
                         return (
