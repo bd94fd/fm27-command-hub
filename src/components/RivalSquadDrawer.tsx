@@ -41,6 +41,7 @@ export interface RivalSquadDrawerProps {
   standing?: NormalizedStandingRow | null;
   agreedDeals?: readonly AgreedIncomingDeal[];
   currencySymbol: CurrencySymbol;
+  saveDate?: string | null;
   onClose: () => void;
   onAskAnalyst?: () => void;
   onOpenRelegatedRaids?: () => void;
@@ -65,6 +66,7 @@ export const RivalSquadDrawer: React.FC<RivalSquadDrawerProps> = ({
   standing = null,
   agreedDeals = [],
   currencySymbol,
+  saveDate,
   onClose,
   onAskAnalyst,
   onOpenRelegatedRaids,
@@ -349,6 +351,7 @@ export const RivalSquadDrawer: React.FC<RivalSquadDrawerProps> = ({
                           clubName: rival.clubName,
                           clubReputation: rival.reputation,
                           shortlistOverlayTargets,
+                          saveDate,
                         });
 
                       return (

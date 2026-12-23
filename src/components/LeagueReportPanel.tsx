@@ -2182,6 +2182,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
             standing={selectedRival.standing}
             agreedDeals={resolvedAgreedDeals}
             currencySymbol={currencySymbol}
+            saveDate={saveDate}
             onClose={() => setSelectedRivalKey(null)}
             onAskAnalyst={
               onAskAnalyst

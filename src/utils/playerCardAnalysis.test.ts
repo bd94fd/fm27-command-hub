@@ -190,6 +190,7 @@ test('evaluateContractStanding detects Star Player promise vs Rotation status mi
   const player = makePlayer({
     wagePw: 625,
     status: 'Rotation',
+    expires: '',
     contractExpiryMonths: 5,
     contractDetails: {
       promisedPlayingTime: 'Star Player',
@@ -780,4 +781,43 @@ test('R729: getBestIpRoleFitForPlayer handles whitespace-padded ipRole, rejects 
   assert.ok(emptyFast);
   assert.equal(emptyFast.fitPct, 0);
   assert.equal(emptyFast.role.name, emptyFull?.role.name);
+});
+
+test('R737: evaluateContractStanding delegates directly to resolvePlayerContractMonthsLeft without saveDate bypass', () => {
+  const undecodedZero = makePlayer({
+    expires: '',
+    contractExpiryMonths: 0,
+  });
+  const undecodedStanding = evaluateContractStanding(undecodedZero);
+  assert.equal(undecodedStanding.monthsRemaining, null);
+  assert.equal(undecodedStanding.renewalRisk, 'Secure');
+
+  for (const invalidMonths of [-4, Number.NaN, Number.POSITIVE_INFINITY]) {
+    const invalidPlayer = makePlayer({
+      expires: '',
+      contractExpiryMonths: invalidMonths,
+    });
+    const standing = evaluateContractStanding(invalidPlayer);
+    assert.equal(standing.monthsRemaining, null);
+    assert.equal(standing.renewalRisk, 'Secure');
+  }
+
+  const incomingLoanee = makePlayer({
+    onLoan: true,
+    expires: '30/06/2030',
+    contractExpiryMonths: 36,
+    loanDetails: {
+      parentClub: 'Parent FC',
+      parentClubUid: 99,
+      loanStart: null,
+      loanEnd: null,
+      loanMonthsLeft: 5,
+      parentWagePw: 1000,
+      borrowerWagePw: 500,
+      wageSharePct: 50,
+    },
+  });
+  const loanStanding = evaluateContractStanding(incomingLoanee);
+  assert.equal(loanStanding.monthsRemaining, 5);
+  assert.equal(loanStanding.renewalRisk, 'Secure');
 });

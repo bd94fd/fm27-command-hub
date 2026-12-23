@@ -6,7 +6,9 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { RecruitmentTarget, RivalPlayerSummary } from '../types/fmSave';
+import { resolveTargetContractExpiryMonths } from './contractExpiryHelper';
 import { resolveRivalPlayerToRecruitmentTarget } from './rivalTargetResolver';
+import { estimateTargetBid } from './shortlistBidRealism';
 
 function makeRivalPlayer(overrides: Partial<RivalPlayerSummary> = {}): RivalPlayerSummary {
   return {
@@ -97,13 +99,13 @@ describe('resolveRivalPlayerToRecruitmentTarget', () => {
         contractEnd: '30/06/2020',
         keyAttributes: undefined,
       }),
-      { clubReputation: Number.NaN },
+      { clubReputation: Number.NaN, saveDate: '2026-08-15' },
     );
     assert.equal(zeroVal.transferValue, 0);
     assert.equal(zeroVal.transferValueState, 'zero');
     assert.equal(zeroVal.currentWagePw, null);
     assert.equal(zeroVal.demandedWageEur, 0);
-    assert.equal(zeroVal.contractExpiryMonths, 6);
+    assert.equal(zeroVal.contractExpiryMonths, 0);
     assert.equal(zeroVal.clubReputation, null);
 
     const unsetVal = resolveRivalPlayerToRecruitmentTarget(
@@ -114,7 +116,60 @@ describe('resolveRivalPlayerToRecruitmentTarget', () => {
     );
     assert.equal(unsetVal.transferValue, null);
     assert.equal(unsetVal.transferValueState, 'unset');
-    assert.equal(unsetVal.contractExpiryMonths, 12);
+    assert.equal(unsetVal.contractExpiryMonths, 0);
+    assert.equal(resolveTargetContractExpiryMonths(unsetVal), null);
     assert.equal(unsetVal.currentClub, undefined);
+  });
+
+  test('R737: anchors contract months to saveDate and avoids wall-clock drift or null fabrication', () => {
+    const bosman2032 = resolveRivalPlayerToRecruitmentTarget(
+      makeRivalPlayer({
+        contractEnd: '2032-06-30',
+        marketValue: 10_000_000,
+      }),
+      { clubName: 'Future FC', saveDate: '2032-01-16' },
+    );
+    assert.equal(bosman2032.contractExpiryMonths, 5);
+    const bosmanBid = estimateTargetBid(bosman2032);
+    assert.match(bosmanBid.basisNote, /pre-contract/i);
+
+    const bosmanJan15 = resolveRivalPlayerToRecruitmentTarget(
+      makeRivalPlayer({
+        contractEnd: '2032-06-30',
+        marketValue: 10_000_000,
+      }),
+      { clubName: 'Future FC', saveDate: '2032-01-15' },
+    );
+    assert.equal(bosmanJan15.contractExpiryMonths, 6);
+    assert.match(estimateTargetBid(bosmanJan15).basisNote, /pre-contract/i);
+
+    const nullExpiry = resolveRivalPlayerToRecruitmentTarget(
+      makeRivalPlayer({
+        contractEnd: null,
+        marketValue: 10_000_000,
+      }),
+      { clubName: 'No Expiry FC', saveDate: '2032-01-15' },
+    );
+    assert.equal(nullExpiry.contractExpiryMonths, 0);
+    assert.equal(resolveTargetContractExpiryMonths(nullExpiry), null);
+    const nullBid = estimateTargetBid(nullExpiry);
+    assert.doesNotMatch(nullBid.basisNote, /expiring|pre-contract|leverage/i);
+
+    const missingSaveDate = resolveRivalPlayerToRecruitmentTarget(
+      makeRivalPlayer({
+        contractEnd: '2032-06-30',
+      }),
+    );
+    assert.equal(missingSaveDate.contractExpiryMonths, -1);
+    assert.equal(resolveTargetContractExpiryMonths(missingSaveDate), null);
+
+    const bareYearSaveDate = resolveRivalPlayerToRecruitmentTarget(
+      makeRivalPlayer({
+        contractEnd: '2032-06-30',
+      }),
+      { saveDate: '2032' },
+    );
+    assert.equal(bareYearSaveDate.contractExpiryMonths, -1);
+    assert.equal(resolveTargetContractExpiryMonths(bareYearSaveDate), null);
   });
 });

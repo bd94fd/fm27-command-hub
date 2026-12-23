@@ -69,6 +69,7 @@ describe('R696 RivalSquadDrawer player actions and FilteredEmptyState', () => {
       <RivalSquadDrawer
         rival={RIVAL_CLUB}
         currencySymbol="£"
+        saveDate="15/01/2027"
         onClose={() => {}}
         trackedTargets={[
           {
@@ -95,6 +96,7 @@ describe('R696 RivalSquadDrawer player actions and FilteredEmptyState', () => {
     assert.equal(inspected.length, 1);
     assert.equal(inspected[0].uid, 7001);
     assert.equal(inspected[0].currentClub, 'KSC Lokeren');
+    assert.equal(inspected[0].contractExpiryMonths, 18);
 
     const trackBtn = screen.getByRole('button', { name: 'Track Joris Peeters' });
     assert.equal(trackBtn.getAttribute('aria-pressed'), 'false');
@@ -197,9 +199,10 @@ describe('R696 RivalSquadDrawer player actions and FilteredEmptyState', () => {
     assert.ok(screen.getByText(/Agreed incoming from KSC Lokeren:/));
     assert.ok(screen.getByText(/Lukas Transfer \(transfer/));
 
-    // Clicking player name link opens shortlist target
+    // Clicking player name link opens shortlist target (omitted saveDate yields -1 sentinel)
     fireEvent.click(screen.getByRole('button', { name: 'Joris Peeters' }));
     assert.equal(inspected.length, 1);
+    assert.equal(inspected[0].contractExpiryMonths, -1);
 
     // Ask Analyst handoff
     fireEvent.click(screen.getByRole('button', { name: /Ask Analyst/i }));

@@ -739,6 +739,7 @@ export function resolveSquadUnit(
     teamMaxAge: meta?.teamMaxAge,
     squadUnit: meta?.squadUnit,
     onLoan: meta?.onLoan,
+    isLoanedOut: meta?.isLoanedOut,
     loanDetails: meta?.loanDetails,
   });
 }

@@ -214,4 +214,72 @@ describe('captaincyAudit (R716)', () => {
     assert.match(prompt, /Audit our FM27 club captaincy and succession plan/);
     assert.match(prompt, /Future Captain/);
   });
+
+  test('R737: excludes B-team veterans and loaned-out youth from candidates, exclusions, and dressing-room concerns', () => {
+    const players: PlayerRecord[] = [
+      makePlayer(20, 'Senior First Team', {
+        age: 27,
+        teamSlot: 0,
+        teamType: 0,
+        personality: 'Resolute',
+        attributes: { leadership: 14, determination: 15, teamwork: 14 },
+      }),
+      makePlayer(21, 'B-Team Veteran', {
+        age: 30,
+        teamSlot: 0,
+        teamType: 3,
+        personality: 'Model Professional',
+        attributes: { leadership: 19, determination: 18, teamwork: 18 },
+      }),
+      makePlayer(22, 'Loaned Out U19 Risk', {
+        age: 19,
+        teamSlot: 0,
+        teamType: 0,
+        ownerTeamType: 11,
+        onLoan: true,
+        personality: 'Temperamental',
+        ability: 4.5,
+        minutes: 2800,
+        attributes: { leadership: 16, determination: 12, teamwork: 10 },
+      }),
+      makePlayer(23, 'Legacy Youth MaxAge', {
+        age: 25,
+        teamSlot: 0,
+        teamMaxAge: 21,
+        attributes: { leadership: 18, determination: 17, teamwork: 16 },
+      }),
+      makePlayer(24, 'Legacy Reserve Name', {
+        age: 26,
+        teamSlot: 0,
+        teamName: 'Club Reserves',
+        attributes: { leadership: 18, determination: 17, teamwork: 16 },
+      }),
+    ];
+
+    const audit = buildCaptaincyAudit(players, '15/01/2027');
+    assert.deepEqual(
+      audit.topCandidates.map((c) => c.name),
+      ['Senior First Team'],
+    );
+    assert.equal(
+      audit.topCandidates.some((c) => c.name === 'B-Team Veteran'),
+      false,
+    );
+    assert.equal(
+      audit.excludedCandidates.some(
+        (e) => e.name === 'B-Team Veteran' || e.name === 'Loaned Out U19 Risk',
+      ),
+      false,
+    );
+    assert.equal(
+      audit.concerns.some((c) => c.playerName === 'Loaned Out U19 Risk'),
+      false,
+    );
+
+    // Even when a partial import contains only loaned-out players, they remain excluded
+    const loanedOutOnlyAudit = buildCaptaincyAudit([players[2]!], '15/01/2027');
+    assert.equal(loanedOutOnlyAudit.topCandidates.length, 0);
+    assert.equal(loanedOutOnlyAudit.excludedCandidates.length, 0);
+    assert.equal(loanedOutOnlyAudit.concerns.length, 0);
+  });
 });

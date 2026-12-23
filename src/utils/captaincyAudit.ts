@@ -15,6 +15,7 @@ import { readValidAttribute } from './attributeValidity';
 import { resolvePlayerContractMonthsLeft } from './contractExpiryHelper';
 import { computeDressingRoomInfluence } from './mentoringMapAndMarket';
 import { scoreVisiblePersonality, type PersonalityTier } from './mentoringOptimizer';
+import { isFirstTeamPlayer, isLoanedOutSquadPlayer } from './squadPoolSummary';
 
 export const MIN_CAPTAIN_AGE = 23;
 export const MIN_CAPTAIN_CONTRACT_MONTHS = 12;
@@ -89,20 +90,38 @@ export interface CaptaincyAuditReport {
   headline: string;
 }
 
-function isYouthUnitPlayer(player: PlayerRecord): boolean {
-  if (typeof player.teamSlot === 'number' && player.teamSlot > 0) return true;
-  if (typeof player.teamMaxAge === 'number' && player.teamMaxAge > 0 && player.teamMaxAge <= 23) {
-    return true;
-  }
-  const squad = (player.teamName || '').toLowerCase();
+function hasDecodedSquadUnitMetadata(player: PlayerRecord): boolean {
   return (
-    squad.includes('u18') ||
-    squad.includes('u19') ||
-    squad.includes('u21') ||
-    squad.includes('u23') ||
-    squad.includes('youth') ||
-    squad.includes('reserve')
+    (typeof player.teamType === 'number' &&
+      Number.isFinite(player.teamType) &&
+      player.teamType >= 0) ||
+    (typeof player.ownerTeamType === 'number' &&
+      Number.isFinite(player.ownerTeamType) &&
+      player.ownerTeamType >= 0) ||
+    (typeof player.squadUnit === 'string' && player.squadUnit.trim().length > 0)
   );
+}
+
+function isCaptaincyFirstTeamEligible(player: PlayerRecord): boolean {
+  if (isLoanedOutSquadPlayer(player)) return false;
+  if (!isFirstTeamPlayer(player)) return false;
+  if (!hasDecodedSquadUnitMetadata(player)) {
+    if (typeof player.teamMaxAge === 'number' && player.teamMaxAge > 0 && player.teamMaxAge <= 23) {
+      return false;
+    }
+    const squad = (player.teamName || '').toLowerCase();
+    if (
+      squad.includes('u18') ||
+      squad.includes('u19') ||
+      squad.includes('u21') ||
+      squad.includes('u23') ||
+      squad.includes('youth') ||
+      squad.includes('reserve')
+    ) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function buildStrengthReasons(
@@ -241,8 +260,9 @@ export function buildCaptaincyAudit(
   players: ReadonlyArray<PlayerRecord>,
   saveDate?: string | null,
 ): CaptaincyAuditReport {
-  const firstTeam = players.filter((p) => !isYouthUnitPlayer(p));
-  const pool = firstTeam.length > 0 ? firstTeam : [...players];
+  const activeSquad = players.filter((p) => !isLoanedOutSquadPlayer(p));
+  const firstTeam = activeSquad.filter((p) => isCaptaincyFirstTeamEligible(p));
+  const pool = firstTeam.length > 0 ? firstTeam : activeSquad;
 
   const squadMaxAbility =
     pool.reduce((max, p) => (Number.isFinite(p.ability) && p.ability > max ? p.ability : max), 0) ||
