@@ -1430,86 +1430,88 @@ export interface DecodedFmfV8Archive {
   entryErrors: DecodedFmfRoutineEntryError[];
 }
 
+export type FmfImportErrorReason =
+  | 'file_too_large'
+  | 'module_load_failed'
+  | 'unsupported_version'
+  | 'unsupported_handler'
+  | 'missing_details'
+  | 'empty_payload'
+  | 'zstd_corrupt'
+  | 'magic_mismatch'
+  | 'invalid_group'
+  | 'truncated_or_corrupt'
+  | 'unknown';
+
+const FMF_IMPORT_ERROR_RULES: ReadonlyArray<readonly [FmfImportErrorReason, RegExp]> = [
+  ['file_too_large', /file size exceeds|exceeds.*mib/],
+  [
+    'module_load_failed',
+    /failed to fetch dynamically imported module|loading chunk|module_load_failed/,
+  ],
+  [
+    'unsupported_version',
+    /unsupported (?:fmf version|set-piece stream revision|_data\/details\.aom version)/,
+  ],
+  ['unsupported_handler', /unsupported fmf routine handler/],
+  ['missing_details', /_data\/details\.aom/],
+  ['empty_payload', /no set-piece routine payload/],
+  [
+    'zstd_corrupt',
+    /zstandard|zstd|declared fcs|block (?:type|size)|concatenated frames|content checksum|reserved header/,
+  ],
+  ['magic_mismatch', /(?:magic|stream prefix) mismatch/],
+  ['invalid_group', /group id|invalid group/],
+  [
+    'truncated_or_corrupt',
+    /too short|truncated|out of bounds|raw size mismatch|invalid body offset|trailing header|unexpected trailing bytes|sentinel mismatch|directory nesting|exceeds (?:limit|cap)/,
+  ],
+];
+
+const DEFAULT_FMF_IMPORT_ERROR =
+  'Could not read this set-piece file. Make sure it is a valid FM27 routine or pack exported from Football Manager.';
+
+const FMF_IMPORT_ERROR_MESSAGES: Partial<Readonly<Record<FmfImportErrorReason, string>>> = {
+  file_too_large:
+    'This file is too large to import as a set-piece routine. Export a standard set-piece file from Football Manager and try again.',
+  unsupported_version:
+    'This set-piece file uses an unsupported Football Manager format version. Export the routine from FM27 and try again.',
+  unsupported_handler:
+    'This Football Manager file is not a supported set-piece routine or pack. Choose a corners, free-kick, throw-in, or set-piece pack file.',
+  missing_details:
+    'This file is missing required Football Manager set-piece details. Export the routine again from Football Manager.',
+  empty_payload:
+    'No set-piece routines were found inside this file. Choose a file that contains at least one exported routine.',
+  zstd_corrupt:
+    'This set-piece file could not be unpacked because its compressed data is damaged. Export a fresh copy from Football Manager.',
+  magic_mismatch:
+    'This file is not a recognised FM27 set-piece routine. Choose a routine or pack exported from Football Manager.',
+  invalid_group:
+    'This set-piece file contains invalid role assignments and could not be read. Export a fresh copy from Football Manager.',
+  truncated_or_corrupt:
+    'This set-piece file appears to be incomplete or corrupted. Export it again from Football Manager and try again.',
+};
+
+/**
+ * Classifies low-level FMF archive, Zstandard, and binary stream parser errors
+ * into a closed allow-listed telemetry reason enum without exposing raw text.
+ */
+export function classifyFmfImportError(error: unknown): FmfImportErrorReason {
+  const raw = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
+  const normalized = raw.trim().toLowerCase();
+  if (!normalized) return 'unknown';
+  for (const [reason, pattern] of FMF_IMPORT_ERROR_RULES) {
+    if (pattern.test(normalized)) return reason;
+  }
+  return 'unknown';
+}
+
 /**
  * Maps low-level FMF archive, Zstandard, and binary stream parser errors into
  * plain-English manager-facing messages with clear recovery guidance.
  */
 export function formatFmfImportError(error: unknown): string {
-  const raw = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
-  const normalized = raw.trim().toLowerCase();
-
-  if (!normalized) {
-    return 'Could not read this set-piece file. Make sure it is a valid FM27 routine or pack exported from Football Manager.';
-  }
-
-  if (
-    normalized.includes('file size exceeds') ||
-    (normalized.includes('exceeds') && normalized.includes('mib'))
-  ) {
-    return 'This file is too large to import as a set-piece routine. Export a standard set-piece file from Football Manager and try again.';
-  }
-
-  if (
-    normalized.includes('unsupported fmf version') ||
-    normalized.includes('unsupported set-piece stream revision') ||
-    normalized.includes('unsupported _data/details.aom version')
-  ) {
-    return 'This set-piece file uses an unsupported Football Manager format version. Export the routine from FM27 and try again.';
-  }
-
-  if (normalized.includes('unsupported fmf routine handler')) {
-    return 'This Football Manager file is not a supported set-piece routine or pack. Choose a corners, free-kick, throw-in, or set-piece pack file.';
-  }
-
-  if (
-    normalized.includes('missing _data/details.aom') ||
-    normalized.includes('_data/details.aom')
-  ) {
-    return 'This file is missing required Football Manager set-piece details. Export the routine again from Football Manager.';
-  }
-
-  if (normalized.includes('no set-piece routine payload')) {
-    return 'No set-piece routines were found inside this file. Choose a file that contains at least one exported routine.';
-  }
-
-  if (
-    normalized.includes('zstandard') ||
-    normalized.includes('zstd') ||
-    normalized.includes('declared fcs') ||
-    normalized.includes('block type') ||
-    normalized.includes('block size') ||
-    normalized.includes('concatenated frames') ||
-    normalized.includes('content checksum') ||
-    normalized.includes('reserved header')
-  ) {
-    return 'This set-piece file could not be unpacked because its compressed data is damaged. Export a fresh copy from Football Manager.';
-  }
-
-  if (normalized.includes('magic mismatch') || normalized.includes('stream prefix mismatch')) {
-    return 'This file is not a recognised FM27 set-piece routine. Choose a routine or pack exported from Football Manager.';
-  }
-
-  if (normalized.includes('group id') || normalized.includes('invalid group')) {
-    return 'This set-piece file contains invalid role assignments and could not be read. Export a fresh copy from Football Manager.';
-  }
-
-  if (
-    normalized.includes('too short') ||
-    normalized.includes('truncated') ||
-    normalized.includes('out of bounds') ||
-    normalized.includes('raw size mismatch') ||
-    normalized.includes('invalid body offset') ||
-    normalized.includes('trailing header') ||
-    normalized.includes('unexpected trailing bytes') ||
-    normalized.includes('sentinel mismatch') ||
-    normalized.includes('directory nesting') ||
-    normalized.includes('exceeds limit') ||
-    normalized.includes('exceeds cap')
-  ) {
-    return 'This set-piece file appears to be incomplete or corrupted. Export it again from Football Manager and try again.';
-  }
-
-  return 'Could not read this set-piece file. Make sure it is a valid FM27 routine or pack exported from Football Manager.';
+  return FMF_IMPORT_ERROR_MESSAGES[classifyFmfImportError(error)] ?? DEFAULT_FMF_IMPORT_ERROR;
 }
 
 function candidateCategoriesForExtension(extension: string, entryName = ''): SetPieceCategoryKey[] {

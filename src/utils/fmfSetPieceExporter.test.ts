@@ -15,6 +15,7 @@ import {
   auditImportedFmfRoutine,
   buildAomDetails,
   buildRev60RoutineData,
+  classifyFmfImportError,
   decodeRev60RoutineStream,
   decodeZstdFrame,
   encodeRev60RoutineStream,
@@ -1801,4 +1802,74 @@ test('R738: buildRev60RoutineData maps O1 outlet to group 7, honors explicit bac
     'attacking_throw_ins',
   );
   assert.equal(throwInRev60.strategy, 255);
+});
+
+test('R740: classifyFmfImportError maps all parser, Zstandard, version, handler, and unknown errors to closed reason enum', () => {
+  const cases: Array<{ input: unknown; expected: string }> = [
+    {
+      input: new Error('Invalid FMF v8 archive: file size exceeds 4 MiB limit'),
+      expected: 'file_too_large',
+    },
+    { input: new Error('FMF archive exceeds 2 MiB limit'), expected: 'file_too_large' },
+    {
+      input: new Error('Failed to fetch dynamically imported module'),
+      expected: 'module_load_failed',
+    },
+    { input: new Error('ChunkLoadError: Loading chunk 12 failed'), expected: 'module_load_failed' },
+    { input: new Error('Unsupported FMF version: 7'), expected: 'unsupported_version' },
+    {
+      input: new Error('Unsupported set-piece stream revision: 59'),
+      expected: 'unsupported_version',
+    },
+    {
+      input: new Error('Unsupported _data/details.aom version: 9'),
+      expected: 'unsupported_version',
+    },
+    {
+      input: new Error('Unsupported FMF routine handler: UNKNOWN_HANDLER'),
+      expected: 'unsupported_handler',
+    },
+    {
+      input: new Error('Invalid FMF v8 archive: missing _data/details.aom metadata'),
+      expected: 'missing_details',
+    },
+    {
+      input: new Error('Invalid FMF v8 archive: no set-piece routine payload found'),
+      expected: 'empty_payload',
+    },
+    { input: new Error('Invalid Zstandard frame: magic mismatch'), expected: 'zstd_corrupt' },
+    { input: new Error('Zstd decompression failed'), expected: 'zstd_corrupt' },
+    { input: new Error('Invalid FMF v8 archive: magic mismatch'), expected: 'magic_mismatch' },
+    {
+      input: new Error('Invalid FMF routine stream: duplicate group id 0'),
+      expected: 'invalid_group',
+    },
+    {
+      input: new Error('Invalid FMF routine stream: invalid group id 99'),
+      expected: 'invalid_group',
+    },
+    {
+      input: new Error('Invalid FMF binary stream: truncated string length'),
+      expected: 'truncated_or_corrupt',
+    },
+    {
+      input: new Error('Invalid FMF v8 archive: directory pointer out of bounds'),
+      expected: 'truncated_or_corrupt',
+    },
+    {
+      input: new Error('Invalid FMF routine stream: sentinel mismatch'),
+      expected: 'truncated_or_corrupt',
+    },
+    { input: new Error('Unexpected internal failure xyz'), expected: 'unknown' },
+    { input: null, expected: 'unknown' },
+    { input: 'plain string error', expected: 'unknown' },
+  ];
+
+  for (const { input, expected } of cases) {
+    assert.equal(
+      classifyFmfImportError(input),
+      expected,
+      `Expected ${String(input)} -> ${expected}`,
+    );
+  }
 });

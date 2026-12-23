@@ -320,4 +320,78 @@ describe('R534 SetPieceImportAuditDrawer mobile layout & layering', () => {
     fireEvent.click(loadBtn);
     assert.equal(loadedIndex, 0);
   });
+
+  test('R740: emits set_piece_audit_routine_switched when switching pack routines and ignores clicking the active routine', async () => {
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../utils/telemetry');
+    const { resetUsageSignalStateForTests } = await import('../utils/usageSignals');
+
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_r740_audit_drawer_test' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      const base = makeAuditFixture();
+      const packAudit = makeAuditFixture({
+        archive: {
+          ...base.archive,
+          isPack: true,
+          entryCount: 2,
+        },
+        routines: [
+          base.routines[0],
+          {
+            ...base.routines[0],
+            entryName: 'Defending Corners Zonal',
+            category: 'defending_corners',
+            categoryLabel: 'Defending Corners',
+            extension: '.dcspr',
+            title: 'Defending Corners Zonal',
+          },
+        ],
+      });
+
+      render(
+        <SetPieceImportAuditDrawer
+          open={true}
+          audit={packAudit}
+          error={null}
+          clubName="Brighton"
+          onClose={() => {}}
+          onImportAnother={() => {}}
+        />,
+      );
+
+      // Clicking the already-active routine (index 0) does not emit
+      fireEvent.click(screen.getByRole('button', { name: /Attacking Corners/i }));
+      assert.equal(captured.length, 0);
+
+      // Clicking the second routine emits set_piece_audit_routine_switched with category
+      fireEvent.click(screen.getByRole('button', { name: /Defending Corners/i }));
+      assert.deepEqual(captured, [
+        {
+          event: 'set_piece_audit_routine_switched',
+          properties: {
+            app_version: '1.0.0',
+            category: 'defending_corners',
+          },
+        },
+      ]);
+      assert.doesNotMatch(JSON.stringify(captured), /Brighton|Defending Corners Zonal/);
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });

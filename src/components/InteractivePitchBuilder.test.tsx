@@ -914,4 +914,99 @@ describe('InteractivePitchBuilder interactive DOM tests (R410)', () => {
     assert.ok(applyBtn.className.includes('min-w-[44px]'));
     assert.ok(applyBtn.className.includes('desktop-shell:min-w-0'));
   });
+
+  test('R740: emits tactics_ball_sim_toggled, tactics_zone_grid_toggled, and role_weight_editor_opened from both inspect strip and slot editor', async () => {
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../utils/telemetry');
+    const { resetUsageSignalStateForTests } = await import('../utils/usageSignals');
+
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_r740_pitch_builder_test' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      render(
+        <StatefulPitchBuilder
+          initialPlayers={makeComponentSquad()}
+          initialShape="4-3-3 DM Wide"
+          onSnapshot={() => {}}
+        />,
+      );
+
+      // Toggle Ball Sim on, toggle 15-Zone Grid on & off while Ball Sim is active, then toggle Ball Sim off
+      const ballSimBtn = screen.getByRole('button', { name: /Ball Sim/i });
+      fireEvent.click(ballSimBtn);
+
+      const zoneGridBtn = screen.getByRole('button', { name: /15-Zone Grid/i });
+      fireEvent.click(zoneGridBtn);
+      fireEvent.click(zoneGridBtn);
+
+      fireEvent.click(ballSimBtn);
+
+      // Open Role Weights from PitchInspectStrip (distinct from open-role-weights-btn)
+      const inspectStripBtn = screen
+        .getAllByRole('button', { name: /Role Weights/i })
+        .find((el: HTMLElement) => el.getAttribute('data-testid') !== 'open-role-weights-btn');
+      assert.ok(inspectStripBtn, 'Expected Role Weights button in PitchInspectStrip');
+      fireEvent.click(inspectStripBtn);
+      await screen.findByTestId('save-role-weights-btn');
+      fireEvent.keyDown(window, { key: 'Escape' });
+
+      // Open Role Weights from slot editor button
+      fireEvent.click(screen.getByTestId('open-role-weights-btn'));
+      await screen.findByTestId('save-role-weights-btn');
+      fireEvent.keyDown(window, { key: 'Escape' });
+
+      assert.ok(
+        captured.some(
+          (e) => e.event === 'tactics_ball_sim_toggled' && e.properties?.enabled === true,
+        ),
+      );
+      assert.ok(
+        captured.some(
+          (e) => e.event === 'tactics_ball_sim_toggled' && e.properties?.enabled === false,
+        ),
+      );
+      assert.ok(
+        captured.some(
+          (e) => e.event === 'tactics_zone_grid_toggled' && e.properties?.enabled === true,
+        ),
+      );
+      assert.ok(
+        captured.some(
+          (e) => e.event === 'tactics_zone_grid_toggled' && e.properties?.enabled === false,
+        ),
+      );
+      assert.ok(
+        captured.some(
+          (e) =>
+            e.event === 'role_weight_editor_opened' &&
+            e.properties?.source === 'inspect_strip' &&
+            e.properties?.has_custom_weights === false,
+        ),
+      );
+      assert.ok(
+        captured.some(
+          (e) =>
+            e.event === 'role_weight_editor_opened' &&
+            e.properties?.source === 'slot_editor' &&
+            e.properties?.has_custom_weights === false,
+        ),
+      );
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });

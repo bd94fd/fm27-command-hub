@@ -1,0 +1,845 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Allow-listed PostHog analytics event catalog and property sanitizer.
+ * Loaded lazily by `telemetry.ts` when PostHog initializes so cold-start
+ * bundles do not pay the static cost of the full event schema table.
+ */
+
+import {
+  USAGE_FEATURES,
+  USAGE_SECTIONS,
+  USAGE_TRANSPORTS,
+  type UsageFeature,
+  type UsageSection,
+  type UsageTransport,
+} from '../types/usageSignals';
+import { ACTIVATION_ENUM_SPECS } from './activationFunnel';
+import { SAFE_SENTRY_RELEASE_RE } from './sentryRelease';
+
+const MAX_SAFE_ANALYTICS_INT = 1_000_000;
+
+const E = (list: string): readonly string[] => list.split('|');
+
+type OnboardingSurfaceValue =
+  | 'hub_onboarding_card'
+  | 'mobile_club_home'
+  | 'mobile_onboarding_banner'
+  | 'mobile_onboarding_guide'
+  | 'non_hub_empty_state';
+type ViewportClassValue = 'mobile' | 'desktop';
+type DecodeTargetValue = 'local' | 'server';
+type ImportEntryPointValue =
+  | 'file_ingest'
+  | 'onboarding'
+  | 'quick_sync'
+  | 'demo_banner'
+  | 'save_library'
+  | 'shortlist_view'
+  | 'finances_empty_state'
+  | 'league_empty_state'
+  | 'journey_empty_state'
+  | 'chat_upload'
+  | 'drag_drop'
+  | 'paste'
+  | 'pwa_launch'
+  | 'partial_recovery_retry';
+type PartialRecoveryOutcomeValue = 'confirmed' | 'restored' | 'retried';
+type ImportFileKindValue = 'fm_save' | 'squad_view';
+type RejectedImportFileKindValue = 'fmf_archive' | 'backup_json' | 'image' | 'unsupported';
+type DaysSinceVisitBucketValue =
+  'first_visit' | '0d' | '1d' | '2_3d' | '4_7d' | '8_14d' | '15_30d' | '31d_plus';
+type SaveSyncCountBucketValue = '0' | '1' | '2_3' | '4_9' | '10_plus';
+type FmSaveFailureReasonValue =
+  | 'not_fm_save'
+  | 'unsupported_game'
+  | 'corrupt_save'
+  | 'out_of_memory'
+  | 'memfs_limit'
+  | 'worker_init_failed'
+  | 'server_unauthorized'
+  | 'server_timeout'
+  | 'server_unreachable'
+  | 'unknown_error'
+  | 'offline_server_route'
+  | 'cancelled_by_user';
+type SquadViewFormatValue = 'csv' | 'html' | 'htm' | 'rtf' | 'txt';
+type SquadViewDestinationValue = 'managed_squad' | 'recruitment_shortlist';
+type SquadViewFailureReasonValue =
+  'missing_columns' | 'no_player_rows' | 'parse_error' | 'storage_quota' | 'unexpected_error';
+type BackupImportFailureReasonValue =
+  | 'file_read_error'
+  | 'empty_file'
+  | 'invalid_json'
+  | 'invalid_schema'
+  | 'storage_write_failed'
+  | 'runtime_load_failed';
+type BackupExportFailureReasonValue = 'download_failed' | 'export_error' | 'runtime_load_failed';
+type ReportExportFailureStageValue = 'prepare' | 'download' | 'render' | 'print';
+type ShareLinkFailureReasonValue = 'payload_too_large' | 'copy_failed' | 'share_failed';
+type StorageWriteStoreValue =
+  'save_history' | 'save_chronicle' | 'save_library' | 'role_weight_profiles';
+type StorageWriteOperationValue = 'put' | 'delete' | 'restore' | 'reorder' | 'clear';
+type TrainingScheduleFailureReasonValue = 'parse_error' | 'file_read_error';
+type PwaInstallPromptOutcomeValue = 'accepted' | 'dismissed' | 'unavailable';
+type MatchSourceValue = 'MANUAL' | 'FM_SAVE' | 'BASELINE' | 'CHAT';
+type ReportKindValue =
+  | 'squad'
+  | 'staff'
+  | 'matches'
+  | 'finances'
+  | 'contracts'
+  | 'tactics'
+  | 'shortlist'
+  | 'season_recap'
+  | 'save_chronicle';
+type ReportFormatValue = 'html' | 'markdown' | 'csv' | 'png' | 'print';
+type ShareLinkMethodValue = 'shared' | 'copied';
+type ShareLinkModeValue = 'club' | 'tactics' | 'shortlist';
+type ShareLinkConversionActionValue = 'open_hub' | 'try_sample_club';
+type AnalystReasoningModeValue = 'deep_high' | 'max_xhigh' | 'fast_lite';
+type DeepReasoningModeValue = 'deep_high' | 'max_xhigh';
+type FastReasoningModeValue = 'fast_lite';
+type AnalystAbortStageValue = 'initial' | 'retry' | 'fast_fallback';
+type SampleClubExitReasonValue = 'manual' | 'real_import';
+type AiBriefingTriggerValue = 'manual' | 'auto';
+type DealStageValue =
+  | 'Scouted'
+  | 'Shortlisted'
+  | 'Agent Enquiry'
+  | 'Bid Submitted'
+  | 'Contract Talks'
+  | 'Agreed'
+  | 'Rejected';
+type InterestStatusValue =
+  'Extremely Interested' | 'Very Interested' | 'Interested' | 'Unsure' | 'Dubious' | 'No Interest';
+export type HubPanelValue = 'analyst' | 'league' | 'finances' | 'journey' | 'quality';
+export type JourneyDiffCtaSourceValue = 'toast' | 'hub_tab' | 'mobile_home_tile';
+export type FullSyncCtaSourceValue =
+  | 'finances_panel'
+  | 'mobile_club_home'
+  | 'baseline_strip'
+  | 'match_prep'
+  | 'market_scan'
+  | 'staff_hire_targets'
+  | 'career_job_market'
+  | 'squad_stats_notice'
+  | 'player_contract_tab'
+  | 'club_governance';
+export type AnalystPromptSourceValue =
+  | 'manual'
+  | 'follow_up_chip'
+  | 'journey_handoff'
+  | 'league_report'
+  | 'staff_audit'
+  | 'mobile_home'
+  | 'other';
+type JourneySnapshotSelectorValue = 'from' | 'to';
+type JourneyTimelineMetricValue = 'avgAbility' | 'totalWagePw' | 'xgDiff' | 'leaguePosition';
+type JourneyDiffTabValue =
+  | 'summary'
+  | 'sell_high'
+  | 'relegated_raids'
+  | 'risers'
+  | 'fallers'
+  | 'stats'
+  | 'contracts'
+  | 'arrivals'
+  | 'departed';
+type JourneyAnalystHandoffKindValue = 'journey_summary' | 'relegated_raid';
+type ChronicleReorderDirectionValue = 'up' | 'down';
+type LeagueReportScopeValue = 'firstTeam' | 'startingXI';
+type LeagueReportSortKeyValue =
+  | 'position'
+  | 'clubName'
+  | 'played'
+  | 'won'
+  | 'drawn'
+  | 'lost'
+  | 'goalsFor'
+  | 'goalsAgainst'
+  | 'goalDifference'
+  | 'points'
+  | 'ppg'
+  | 'reputation'
+  | 'squadValue'
+  | 'weeklyWageBill'
+  | 'avgAge';
+type SortDirectionValue = 'asc' | 'desc';
+type LeagueReportAnalystHandoffKindValue = 'benchmark' | 'rival' | 'bargain_market';
+type StaffDirectoryViewValue = 'directory' | 'matrix' | 'chart' | 'jobs' | 'targets';
+type StaffDirectoryFilterValue = 'all' | 'coaching' | 'scouting' | 'medical' | 'board' | 'expiring';
+type ContractDecisionTelemetryValue = 'renew' | 'sell' | 'release' | 'cleared';
+type ContractTargetKindValue = 'player' | 'staff';
+export type WorkspaceSubtabWorkspaceValue =
+  'squad' | 'training' | 'tactics' | 'recruitment' | 'matches';
+export type WorkspaceSubtabValue =
+  | 'table'
+  | 'analytics'
+  | 'compare'
+  | 'training'
+  | 'progression'
+  | 'team'
+  | 'individual'
+  | 'pitch'
+  | 'prep'
+  | 'setpieces'
+  | 'decisions'
+  | 'shortlist'
+  | 'audit'
+  | 'raids'
+  | 'matches'
+  | 'trends';
+export type CommandPaletteCategoryValue =
+  | 'navigation'
+  | 'formation_preset'
+  | 'squad_player'
+  | 'staff'
+  | 'scout_target'
+  | 'recent'
+  | 'settings';
+export type CommandPaletteInputMethodValue = 'keyboard' | 'pointer';
+type LeagueReportViewModeValue =
+  'standings' | 'finances' | 'all' | 'projections' | 'charts' | 'bargain_markets';
+type MentoringMapActionValue = 'view_mode_changed' | 'group_filter_changed';
+type MentoringMapViewModeValue = 'chart' | 'list';
+type MentoringMapGroupScopeValue = 'all' | 'group';
+type MentoringMarketActionValue = 'track_toggled' | 'analyst_handoff';
+type ShortlistEligibilityFilterKindValue = 'passport' | 'foreign_u18';
+type ShortlistPassportFilterValue = 'ALL' | 'DOMESTIC' | 'EU_EEA' | 'NON_EU' | 'NO_WORK_PERMIT';
+export type SetPieceCategoryTelemetryValue =
+  | 'attacking_corners'
+  | 'defending_corners'
+  | 'attacking_fk_direct'
+  | 'attacking_fk_wide'
+  | 'attacking_fk_indirect'
+  | 'defending_fk_direct'
+  | 'defending_fk_wide'
+  | 'defending_fk_indirect'
+  | 'attacking_throw_ins'
+  | 'defending_throw_ins';
+export type SetPieceFmfScopeValue = 'routine' | 'pack';
+export type SetPieceFmfExportStageValue = 'load_module' | 'serialize_routine' | 'serialize_pack';
+export type SetPieceFmfImportFailureReasonValue =
+  | 'file_too_large'
+  | 'module_load_failed'
+  | 'unsupported_version'
+  | 'unsupported_handler'
+  | 'missing_details'
+  | 'empty_payload'
+  | 'zstd_corrupt'
+  | 'magic_mismatch'
+  | 'invalid_group'
+  | 'truncated_or_corrupt'
+  | 'unknown';
+export type SetPieceAuditLoadModeValue = 'added' | 'replaced';
+export type SetPieceRoutineFieldGroupValue =
+  'name' | 'frequency' | 'swing' | 'strategy' | 'priority' | 'main_task' | 'backup_task';
+export type SetPieceThrowInThirdValue = 'defensiveThird' | 'middleThird' | 'attackingThird';
+export type SetPieceThrowInStyleValue = 'short' | 'mixed' | 'long';
+export type RoleWeightEditorSourceValue = 'inspect_strip' | 'slot_editor';
+export type RoleWeightPhaseValue = 'in' | 'out';
+export type RoleWeightImportSourceValue = 'paste' | 'file';
+export type RoleWeightImportFailureReasonValue = 'parse_error' | 'file_read_error';
+export type RoleWeightResetScopeValue = 'role' | 'all_roles';
+
+export type AiFailureReason =
+  | 'missing_api_key'
+  | 'endpoint_not_found'
+  | 'rate_limit'
+  | 'timeout'
+  | 'server_error'
+  | 'network'
+  | 'non_json'
+  | 'http_error'
+  | 'empty_response'
+  | 'fallback_error'
+  | 'unknown';
+
+export const AI_FAILURE_REASONS = E(
+  'missing_api_key|endpoint_not_found|rate_limit|timeout|server_error|network|non_json|http_error|empty_response|fallback_error|unknown',
+) as readonly AiFailureReason[];
+
+export type AnalyticsPropertyRule = 'b' | 'i' | 'v' | readonly string[];
+export type AnalyticsEventSchema = Readonly<Record<string, AnalyticsPropertyRule>>;
+
+const RULE_ENUM_SPEC = `D:first_visit|0d|1d|2_3d|4_7d|8_14d|15_30d|31d_plus
+B:0|1|2_3|4_9|10_plus
+Q:csv|html|htm|rtf|txt
+R:deep_high|max_xhigh|fast_lite
+G:manual|auto
+PR:confirmed|restored|retried
+U:not_fm_save|unsupported_game|corrupt_save|out_of_memory|memfs_limit|worker_init_failed|server_unauthorized|server_timeout|server_unreachable|unknown_error|offline_server_route|cancelled_by_user
+W:missing_columns|no_player_rows|parse_error|storage_quota|unexpected_error
+BF:file_read_error|empty_file|invalid_json|invalid_schema|storage_write_failed|runtime_load_failed
+BE:download_failed|export_error|runtime_load_failed
+RE:prepare|download|render|print
+SL:payload_too_large|copy_failed|share_failed
+ST:save_history|save_chronicle|save_library|role_weight_profiles
+SO:put|delete|restore|reorder|clear
+TS:parse_error|file_read_error
+D2:managed_squad|recruitment_shortlist
+PO:accepted|dismissed|unavailable
+M:MANUAL|FM_SAVE|BASELINE|CHAT
+N:squad|staff|matches|finances|contracts|tactics|shortlist|season_recap|save_chronicle
+X:html|markdown|csv|png|print
+H:shared|copied
+J:initial|retry|fast_fallback
+Y:deep_high|max_xhigh
+Z:fast_lite
+E:manual|real_import
+I:Scouted|Shortlisted|Agent Enquiry|Bid Submitted|Contract Talks|Agreed|Rejected
+U2:Extremely Interested|Very Interested|Interested|Unsure|Dubious|No Interest
+HP:analyst|league|finances|journey|quality
+JD:toast|hub_tab|mobile_home_tile
+FS:finances_panel|mobile_club_home|baseline_strip|match_prep|market_scan|staff_hire_targets|career_job_market|squad_stats_notice|player_contract_tab|club_governance
+PS:manual|follow_up_chip|journey_handoff|league_report|staff_audit|mobile_home|other
+JS:from|to
+JM:avgAbility|totalWagePw|xgDiff|leaguePosition
+JT:summary|sell_high|relegated_raids|risers|fallers|stats|contracts|arrivals|departed
+JH:journey_summary|relegated_raid
+CD:up|down
+LS:firstTeam|startingXI
+LK:position|clubName|played|won|drawn|lost|goalsFor|goalsAgainst|goalDifference|points|ppg|reputation|squadValue|weeklyWageBill|avgAge
+SD:asc|desc
+LH:benchmark|rival|bargain_market
+SV:directory|matrix|chart|jobs|targets
+SF:all|coaching|scouting|medical|board|expiring
+CE:renew|sell|release|cleared
+CK:player|staff
+WS:squad|training|tactics|recruitment|matches
+WT:table|analytics|compare|training|progression|team|individual|pitch|prep|setpieces|decisions|shortlist|audit|raids|matches|trends
+CPC:navigation|formation_preset|squad_player|staff|scout_target|recent|settings
+CPI:keyboard|pointer
+LV:standings|finances|all|projections|charts|bargain_markets
+MA:view_mode_changed|group_filter_changed
+MV:chart|list
+MG:all|group
+MM:track_toggled|analyst_handoff
+EF:passport|foreign_u18
+PF:ALL|DOMESTIC|EU_EEA|NON_EU|NO_WORK_PERMIT
+SPC:attacking_corners|defending_corners|attacking_fk_direct|attacking_fk_wide|attacking_fk_indirect|defending_fk_direct|defending_fk_wide|defending_fk_indirect|attacking_throw_ins|defending_throw_ins
+SPS:routine|pack
+SPE:load_module|serialize_routine|serialize_pack
+SPF:file_too_large|module_load_failed|unsupported_version|unsupported_handler|missing_details|empty_payload|zstd_corrupt|magic_mismatch|invalid_group|truncated_or_corrupt|unknown
+SPM:added|replaced
+SPG:name|frequency|swing|strategy|priority|main_task|backup_task
+SPT:defensiveThird|middleThird|attackingThird
+SPY:short|mixed|long
+RWS:inspect_strip|slot_editor
+RWP:in|out
+RWI:paste|file
+RWR:role|all_roles`;
+
+const RULE_ENUMS: Record<string, readonly string[]> = {
+  S: USAGE_SECTIONS,
+  F: USAGE_FEATURES,
+  T: USAGE_TRANSPORTS,
+  A: AI_FAILURE_REASONS,
+  ...Object.fromEntries(
+    Object.entries(ACTIVATION_ENUM_SPECS).map(([code, list]) => [code, E(list)]),
+  ),
+  ...Object.fromEntries(
+    RULE_ENUM_SPEC.split('\n').map((line) => {
+      const idx = line.indexOf(':');
+      return [line.slice(0, idx), E(line.slice(idx + 1))];
+    }),
+  ),
+};
+
+const CATALOG_SPEC = `section_viewed:section=S
+feature_opened:feature=F,transport=T
+onboarding_viewed:surface=O,viewport_class=V,decode_target=L
+import_started:entry_point=P,file_kind=K,is_retry=b
+import_file_rejected:file_kind=RK,entry_point=P
+session_started:is_returning_user=b,has_existing_save=b,days_since_last_visit_bucket=D,days_since_first_visit_bucket=D,save_sync_count_bucket=B,is_pwa_standalone=b
+fm_save_imported:transport=T,warning_count=i,is_repeat_sync=b,is_cache_hit=b,from_demo=b
+fm_save_import_failed:transport=T,reason=U
+partial_recovery_previewed:
+partial_recovery_resolved:outcome=PR
+full_sync_cta_clicked:source=FS
+squad_view_imported:file_format=Q,player_count=i,attribute_coverage_count=i,has_wages=b,is_repeat_sync=b,from_demo=b,destination=D2
+squad_view_import_failed:file_format=Q,failure_reason=W
+all_data_cleared:
+campaign_backup_exported:
+campaign_backup_export_failed:reason=BE
+campaign_backup_restored:player_count=i
+campaign_backup_restore_failed:reason=BF
+match_logged:source=M
+report_exported:report_kind=N,format=X
+report_export_failed:report_kind=N,format=X,stage=RE
+club_summary_link_shared:method=H,mode=C
+share_link_failed:mode=C,reason=SL
+share_link_converted:mode=C,action=SA
+storage_write_failed:store=ST,operation=SO
+save_library_opened:entry_count=i
+save_library_switched:
+save_library_switch_failed:
+save_library_deleted:
+training_schedule_imported:day_count=i
+training_schedule_import_failed:reason=TS
+hub_panel_viewed:panel=HP
+workspace_subtab_viewed:workspace=WS,subtab=WT
+command_palette_item_selected:category=CPC,input_method=CPI,used_search=b,result_index=i
+journey_diff_cta_shown:source=JD
+journey_diff_cta_clicked:source=JD
+journey_snapshot_pair_changed:selector=JS,snapshot_count=i
+journey_timeline_metric_changed:metric=JM
+journey_diff_tab_changed:tab=JT
+journey_analyst_handoff:kind=JH
+journey_reopened_targets_shown:reopened_count=i,signed_count=i
+journey_snapshot_deleted:remaining_count=i
+journey_snapshots_cleared:cleared_count=i
+chronicle_chapter_created:chapter_count=i
+chronicle_chapter_saved:has_notes=b,has_date_range=b
+chronicle_chapter_deleted:remaining_count=i
+chronicle_chapter_restored:chapter_count=i
+chronicle_chapter_reordered:direction=CD,chapter_count=i
+league_report_scope_changed:scope=LS
+league_report_view_changed:view_mode=LV
+league_rival_drawer_opened:is_next_opponent=b
+league_report_table_sorted:sort_key=LK,direction=SD
+league_report_analyst_handoff:kind=LH
+mentoring_map_interacted:action=MA,view_mode=MV,group_scope=MG
+mentoring_market_action:action=MM,tracked=b
+captaincy_audit_analyst_handoff:has_concerns=b,candidate_count=i
+staff_view_changed:view=SV
+staff_filter_changed:filter=SF
+staff_analyst_handoff:view=SV
+contract_decision_saved:decision=CE,target_kind=CK
+contract_plan_cleared:cleared_count=i
+analyst_prompt_submitted:reasoning_mode=R,image_count=i,fm_file_count=i,is_fm_save_import=b,is_journey_comparison=b,is_retry=b,prompt_source=PS
+analyst_response_received:reasoning_mode=R,player_updates_applied=i,is_match_result=b,duration_ms=i,fallback_used=b
+analyst_request_aborted:reasoning_mode=R,stage=J
+analyst_mode_downgraded:from_mode=Y,to_mode=Z,reason=A,http_status=i,succeeded=b
+analyst_offline_fallback:reasoning_mode=R,reason=A,http_status=i,after_fast_retry=b
+analyst_request_failed:reasoning_mode=R,reason=A,http_status=i,after_fast_retry=b
+ai_match_debrief_requested:has_tactic_summary=b
+ai_match_debrief_completed:flaw_count=i,recommendation_count=i,citation_count=i
+ai_match_debrief_incomplete:
+ai_match_debrief_failed:reason=A,http_status=i
+ai_journey_briefing_requested:trigger=G,force_refresh=b
+ai_journey_briefing_completed:trigger=G,citation_count=i,action_count=i
+ai_journey_briefing_failed:trigger=G,reason=A,http_status=i
+sample_club_load_started:
+sample_club_loaded:player_count=i
+sample_club_load_failed:
+sample_club_exited:reason=E
+tactics_slot_updated:has_player_change=b,has_role_change=b
+tactics_slots_swapped:
+tactics_best_xi_previewed:
+tactics_best_xi_applied:filled_slot_count=i
+tactics_slots_reset:cleared_slot_count=i
+tactics_ball_sim_toggled:enabled=b
+tactics_zone_grid_toggled:enabled=b
+role_weight_editor_opened:source=RWS,has_custom_weights=b
+role_weight_profile_selected:is_default=b,profile_count=i
+role_weight_profile_created:profile_count=i
+role_weight_profile_saved:phase=RWP,modified_attribute_count=i,auto_created_profile=b
+role_weight_profile_reset:scope=RWR,phase=RWP
+role_weight_profile_deleted:remaining_count=i
+role_weight_profile_exported:is_default=b,role_count=i
+role_weight_profile_export_failed:
+role_weight_profile_imported:source=RWI,role_count=i
+role_weight_profile_import_failed:source=RWI,reason=TS
+set_piece_fmf_exported:scope=SPS,category=SPC,routine_count=i
+set_piece_fmf_export_failed:scope=SPS,stage=SPE
+set_piece_fmf_imported:scope=SPS,routine_count=i,matched_slot_count=i,total_slot_count=i,entry_error_count=i
+set_piece_fmf_import_failed:reason=SPF
+set_piece_audit_routine_switched:category=SPC
+set_piece_audit_loaded:category=SPC,mode=SPM,from_pack=b
+set_piece_variant_cloned:category=SPC,variant_count=i
+set_piece_variant_deleted:category=SPC,variant_count=i
+set_piece_category_reset:category=SPC
+set_piece_routine_edited:category=SPC,field_group=SPG
+set_piece_throw_in_style_changed:third=SPT,style=SPY
+recruitment_case_created:stage=I,interest=U2
+recruitment_case_updated:updated_stage=b,updated_interest=b,updated_notes=b
+recruitment_case_deleted:
+recruitment_shortlist_created:initial_player_count=i
+recruitment_shortlist_deleted:player_count=i
+recruitment_target_toggled:tracked=b,total_tracked_count=i
+recruitment_targets_bulk_toggled:tracked=b,changed_count=i,total_tracked_count=i
+shortlist_eligibility_filter_changed:filter_kind=EF,passport_filter=PF,hide_foreign_u18=b
+compare_tray_player_added:tray_count=i
+compare_tray_player_removed:tray_count=i
+compare_tray_full_rejected:tray_count=i
+compare_tray_cleared:cleared_count=i
+pwa_install_prompt_available:
+pwa_install_prompt_outcome:outcome=PO
+pwa_app_installed:
+pwa_install_banner_dismissed:`;
+
+export type AnalyticsEventProperties = {
+  section_viewed: { section: UsageSection; app_version?: string };
+  feature_opened: { feature: UsageFeature; transport?: UsageTransport; app_version?: string };
+  onboarding_viewed: {
+    surface: OnboardingSurfaceValue;
+    viewport_class: ViewportClassValue;
+    decode_target?: DecodeTargetValue;
+  };
+  import_started: {
+    entry_point: ImportEntryPointValue;
+    file_kind: ImportFileKindValue;
+    is_retry: boolean;
+  };
+  import_file_rejected: {
+    file_kind: RejectedImportFileKindValue;
+    entry_point: ImportEntryPointValue;
+  };
+  session_started: {
+    is_returning_user: boolean;
+    has_existing_save: boolean;
+    days_since_last_visit_bucket: DaysSinceVisitBucketValue;
+    days_since_first_visit_bucket: DaysSinceVisitBucketValue;
+    save_sync_count_bucket: SaveSyncCountBucketValue;
+    is_pwa_standalone?: boolean;
+  };
+  fm_save_imported: {
+    transport: UsageTransport;
+    warning_count?: number;
+    is_repeat_sync?: boolean;
+    is_cache_hit?: boolean;
+    from_demo?: boolean;
+  };
+  fm_save_import_failed: {
+    transport: UsageTransport;
+    reason?: FmSaveFailureReasonValue;
+  };
+  partial_recovery_previewed: Record<string, never>;
+  partial_recovery_resolved: {
+    outcome: PartialRecoveryOutcomeValue;
+  };
+  full_sync_cta_clicked: {
+    source: FullSyncCtaSourceValue;
+  };
+  squad_view_imported: {
+    file_format: SquadViewFormatValue;
+    player_count: number;
+    attribute_coverage_count: number;
+    has_wages: boolean;
+    is_repeat_sync?: boolean;
+    from_demo?: boolean;
+    destination?: SquadViewDestinationValue;
+  };
+  squad_view_import_failed: {
+    file_format: SquadViewFormatValue;
+    failure_reason: SquadViewFailureReasonValue;
+  };
+  all_data_cleared: Record<string, never>;
+  campaign_backup_exported: Record<string, never>;
+  campaign_backup_export_failed: { reason?: BackupExportFailureReasonValue };
+  campaign_backup_restored: { player_count: number };
+  campaign_backup_restore_failed: { reason?: BackupImportFailureReasonValue };
+  match_logged: { source: MatchSourceValue };
+  report_exported: { report_kind: ReportKindValue; format: ReportFormatValue };
+  report_export_failed: {
+    report_kind: ReportKindValue;
+    format: ReportFormatValue;
+    stage?: ReportExportFailureStageValue;
+  };
+  club_summary_link_shared: { method: ShareLinkMethodValue; mode: ShareLinkModeValue };
+  share_link_failed: { mode: ShareLinkModeValue; reason: ShareLinkFailureReasonValue };
+  share_link_converted: { mode: ShareLinkModeValue; action: ShareLinkConversionActionValue };
+  storage_write_failed: { store: StorageWriteStoreValue; operation: StorageWriteOperationValue };
+  save_library_opened: { entry_count: number };
+  save_library_switched: Record<string, never>;
+  save_library_switch_failed: Record<string, never>;
+  save_library_deleted: Record<string, never>;
+  training_schedule_imported: { day_count: number };
+  training_schedule_import_failed: { reason: TrainingScheduleFailureReasonValue };
+  hub_panel_viewed: { panel: HubPanelValue };
+  workspace_subtab_viewed: {
+    workspace: WorkspaceSubtabWorkspaceValue;
+    subtab: WorkspaceSubtabValue;
+  };
+  command_palette_item_selected: {
+    category: CommandPaletteCategoryValue;
+    input_method: CommandPaletteInputMethodValue;
+    used_search: boolean;
+    result_index: number;
+  };
+  journey_diff_cta_shown: { source: JourneyDiffCtaSourceValue };
+  journey_diff_cta_clicked: { source: JourneyDiffCtaSourceValue };
+  journey_snapshot_pair_changed: {
+    selector: JourneySnapshotSelectorValue;
+    snapshot_count: number;
+  };
+  journey_timeline_metric_changed: { metric: JourneyTimelineMetricValue };
+  journey_diff_tab_changed: { tab: JourneyDiffTabValue };
+  journey_analyst_handoff: { kind: JourneyAnalystHandoffKindValue };
+  journey_reopened_targets_shown: { reopened_count: number; signed_count: number };
+  journey_snapshot_deleted: { remaining_count: number };
+  journey_snapshots_cleared: { cleared_count: number };
+  chronicle_chapter_created: { chapter_count: number };
+  chronicle_chapter_saved: { has_notes: boolean; has_date_range: boolean };
+  chronicle_chapter_deleted: { remaining_count: number };
+  chronicle_chapter_restored: { chapter_count: number };
+  chronicle_chapter_reordered: {
+    direction: ChronicleReorderDirectionValue;
+    chapter_count: number;
+  };
+  league_report_scope_changed: { scope: LeagueReportScopeValue };
+  league_report_view_changed: { view_mode: LeagueReportViewModeValue };
+  league_rival_drawer_opened: { is_next_opponent: boolean };
+  league_report_table_sorted: {
+    sort_key: LeagueReportSortKeyValue;
+    direction: SortDirectionValue;
+  };
+  league_report_analyst_handoff: { kind: LeagueReportAnalystHandoffKindValue };
+  mentoring_map_interacted: {
+    action: MentoringMapActionValue;
+    view_mode: MentoringMapViewModeValue;
+    group_scope: MentoringMapGroupScopeValue;
+  };
+  mentoring_market_action: {
+    action: MentoringMarketActionValue;
+    tracked?: boolean;
+  };
+  captaincy_audit_analyst_handoff: {
+    has_concerns: boolean;
+    candidate_count: number;
+  };
+  staff_view_changed: { view: StaffDirectoryViewValue };
+  staff_filter_changed: { filter: StaffDirectoryFilterValue };
+  staff_analyst_handoff: { view: StaffDirectoryViewValue };
+  contract_decision_saved: {
+    decision: ContractDecisionTelemetryValue;
+    target_kind: ContractTargetKindValue;
+  };
+  contract_plan_cleared: { cleared_count: number };
+  analyst_prompt_submitted: {
+    reasoning_mode: AnalystReasoningModeValue;
+    image_count: number;
+    fm_file_count: number;
+    is_fm_save_import: boolean;
+    is_journey_comparison: boolean;
+    is_retry?: boolean;
+    prompt_source?: AnalystPromptSourceValue;
+  };
+  analyst_response_received: {
+    reasoning_mode: AnalystReasoningModeValue;
+    player_updates_applied: number;
+    is_match_result: boolean;
+    duration_ms: number;
+    fallback_used: boolean;
+  };
+  analyst_request_aborted: {
+    reasoning_mode: AnalystReasoningModeValue;
+    stage: AnalystAbortStageValue;
+  };
+  analyst_mode_downgraded: {
+    from_mode: DeepReasoningModeValue;
+    to_mode: FastReasoningModeValue;
+    reason: AiFailureReason;
+    http_status: number;
+    succeeded: boolean;
+  };
+  analyst_offline_fallback: {
+    reasoning_mode: AnalystReasoningModeValue;
+    reason: AiFailureReason;
+    http_status: number;
+    after_fast_retry: boolean;
+  };
+  analyst_request_failed: {
+    reasoning_mode: AnalystReasoningModeValue;
+    reason: AiFailureReason;
+    http_status: number;
+    after_fast_retry: boolean;
+  };
+  ai_match_debrief_requested: { has_tactic_summary: boolean };
+  ai_match_debrief_completed: {
+    flaw_count: number;
+    recommendation_count: number;
+    citation_count: number;
+  };
+  ai_match_debrief_incomplete: Record<string, never>;
+  ai_match_debrief_failed: { reason: AiFailureReason; http_status: number };
+  ai_journey_briefing_requested: { trigger: AiBriefingTriggerValue; force_refresh: boolean };
+  ai_journey_briefing_completed: {
+    trigger: AiBriefingTriggerValue;
+    citation_count: number;
+    action_count: number;
+  };
+  ai_journey_briefing_failed: {
+    trigger: AiBriefingTriggerValue;
+    reason: AiFailureReason;
+    http_status: number;
+  };
+  sample_club_load_started: Record<string, never>;
+  sample_club_loaded: { player_count: number };
+  sample_club_load_failed: Record<string, never>;
+  sample_club_exited: { reason: SampleClubExitReasonValue };
+  tactics_slot_updated: { has_player_change: boolean; has_role_change: boolean };
+  tactics_slots_swapped: Record<string, never>;
+  tactics_best_xi_previewed: Record<string, never>;
+  tactics_best_xi_applied: { filled_slot_count: number };
+  tactics_slots_reset: { cleared_slot_count: number };
+  tactics_ball_sim_toggled: { enabled: boolean };
+  tactics_zone_grid_toggled: { enabled: boolean };
+  role_weight_editor_opened: {
+    source: RoleWeightEditorSourceValue;
+    has_custom_weights: boolean;
+  };
+  role_weight_profile_selected: {
+    is_default: boolean;
+    profile_count: number;
+  };
+  role_weight_profile_created: {
+    profile_count: number;
+  };
+  role_weight_profile_saved: {
+    phase: RoleWeightPhaseValue;
+    modified_attribute_count: number;
+    auto_created_profile: boolean;
+  };
+  role_weight_profile_reset: {
+    scope: RoleWeightResetScopeValue;
+    phase?: RoleWeightPhaseValue;
+  };
+  role_weight_profile_deleted: {
+    remaining_count: number;
+  };
+  role_weight_profile_exported: {
+    is_default: boolean;
+    role_count: number;
+  };
+  role_weight_profile_export_failed: Record<string, never>;
+  role_weight_profile_imported: {
+    source: RoleWeightImportSourceValue;
+    role_count: number;
+  };
+  role_weight_profile_import_failed: {
+    source: RoleWeightImportSourceValue;
+    reason: RoleWeightImportFailureReasonValue;
+  };
+  set_piece_fmf_exported: {
+    scope: SetPieceFmfScopeValue;
+    category?: SetPieceCategoryTelemetryValue;
+    routine_count: number;
+  };
+  set_piece_fmf_export_failed: {
+    scope: SetPieceFmfScopeValue;
+    stage: SetPieceFmfExportStageValue;
+  };
+  set_piece_fmf_imported: {
+    scope: SetPieceFmfScopeValue;
+    routine_count: number;
+    matched_slot_count: number;
+    total_slot_count: number;
+    entry_error_count: number;
+  };
+  set_piece_fmf_import_failed: {
+    reason: SetPieceFmfImportFailureReasonValue;
+  };
+  set_piece_audit_routine_switched: {
+    category: SetPieceCategoryTelemetryValue;
+  };
+  set_piece_audit_loaded: {
+    category: SetPieceCategoryTelemetryValue;
+    mode: SetPieceAuditLoadModeValue;
+    from_pack: boolean;
+  };
+  set_piece_variant_cloned: {
+    category: SetPieceCategoryTelemetryValue;
+    variant_count: number;
+  };
+  set_piece_variant_deleted: {
+    category: SetPieceCategoryTelemetryValue;
+    variant_count: number;
+  };
+  set_piece_category_reset: {
+    category: SetPieceCategoryTelemetryValue;
+  };
+  set_piece_routine_edited: {
+    category: SetPieceCategoryTelemetryValue;
+    field_group: SetPieceRoutineFieldGroupValue;
+  };
+  set_piece_throw_in_style_changed: {
+    third: SetPieceThrowInThirdValue;
+    style: SetPieceThrowInStyleValue;
+  };
+  recruitment_case_created: { stage: DealStageValue; interest: InterestStatusValue };
+  recruitment_case_updated: {
+    updated_stage: boolean;
+    updated_interest: boolean;
+    updated_notes: boolean;
+  };
+  recruitment_case_deleted: Record<string, never>;
+  recruitment_shortlist_created: { initial_player_count: number };
+  recruitment_shortlist_deleted: { player_count: number };
+  recruitment_target_toggled: { tracked: boolean; total_tracked_count: number };
+  recruitment_targets_bulk_toggled: {
+    tracked: boolean;
+    changed_count: number;
+    total_tracked_count: number;
+  };
+  shortlist_eligibility_filter_changed: {
+    filter_kind: ShortlistEligibilityFilterKindValue;
+    passport_filter: ShortlistPassportFilterValue;
+    hide_foreign_u18: boolean;
+  };
+  compare_tray_player_added: { tray_count: number };
+  compare_tray_player_removed: { tray_count: number };
+  compare_tray_full_rejected: { tray_count: number };
+  compare_tray_cleared: { cleared_count: number };
+  pwa_install_prompt_available: Record<string, never>;
+  pwa_install_prompt_outcome: { outcome: PwaInstallPromptOutcomeValue };
+  pwa_app_installed: Record<string, never>;
+  pwa_install_banner_dismissed: Record<string, never>;
+};
+
+export type AnalyticsEventName = keyof AnalyticsEventProperties;
+
+export const ANALYTICS_EVENT_CATALOG: Readonly<Record<AnalyticsEventName, AnalyticsEventSchema>> =
+  Object.fromEntries(
+    CATALOG_SPEC.split('\n').map((entry) => {
+      const [name, fields] = entry.split(':');
+      const schema: Record<string, AnalyticsPropertyRule> = { app_version: 'v' };
+      if (fields) {
+        for (const pair of fields.split(',')) {
+          const [key, code] = pair.split('=');
+          schema[key] =
+            code === 'b' || code === 'i' || code === 'v' ? code : (RULE_ENUMS[code] ?? []);
+        }
+      }
+      return [name, schema];
+    }),
+  ) as Readonly<Record<AnalyticsEventName, AnalyticsEventSchema>>;
+
+export function isAllowListedAnalyticsEvent(event: string): event is AnalyticsEventName {
+  return Object.hasOwn(ANALYTICS_EVENT_CATALOG, event);
+}
+
+export function sanitizeAnalyticsProperties(
+  event: AnalyticsEventName,
+  properties?: Record<string, unknown>,
+): Record<string, boolean | number | string> | undefined {
+  if (!properties || typeof properties !== 'object') return undefined;
+  const schema = ANALYTICS_EVENT_CATALOG[event] as AnalyticsEventSchema;
+  const sanitized: Record<string, boolean | number | string> = {};
+  let hasAny = false;
+
+  for (const [key, rule] of Object.entries(schema)) {
+    const raw = properties[key];
+    if (raw === undefined) continue;
+    const valid =
+      rule === 'b'
+        ? typeof raw === 'boolean'
+        : rule === 'i'
+          ? typeof raw === 'number' &&
+            Number.isInteger(raw) &&
+            raw >= 0 &&
+            raw <= MAX_SAFE_ANALYTICS_INT
+          : rule === 'v'
+            ? typeof raw === 'string' && SAFE_SENTRY_RELEASE_RE.test(raw)
+            : typeof raw === 'string' && rule.includes(raw);
+    if (valid) {
+      sanitized[key] = raw as boolean | number | string;
+      hasAny = true;
+    }
+  }
+
+  return hasAny ? sanitized : undefined;
+}

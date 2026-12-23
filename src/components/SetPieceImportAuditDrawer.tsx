@@ -9,6 +9,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, FileWarning, Pencil, Shield, Upload, X } from 'lucide-react';
 import { useModalDialog } from '../hooks/useModalDialog';
 import { trapTabKey } from '../utils/focusTrap';
+import { captureEvent } from '../utils/telemetry';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
 import { PrimaryButton } from './ui/PrimaryButton';
@@ -246,7 +247,14 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
                           key={`${entry.entryName}-${idx}`}
                           type="button"
                           aria-pressed={isSelected}
-                          onClick={() => setSelectedRoutineIndex(idx)}
+                          onClick={() => {
+                            if (idx !== safeRoutineIndex) {
+                              captureEvent('set_piece_audit_routine_switched', {
+                                category: entry.category,
+                              });
+                            }
+                            setSelectedRoutineIndex(idx);
+                          }}
                           className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                             isSelected
                               ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'

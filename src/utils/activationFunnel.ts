@@ -10,7 +10,7 @@
  */
 
 import { createLazySubscription } from './preferenceChannel';
-import { ANALYTICS_EVENT_CATALOG, captureEvent, type AnalyticsPropertyRule } from './telemetry';
+import { captureEvent } from './telemetry';
 import { isUsageSignalsEnabled, subscribeUsageSignalsPreference } from './usageSignals';
 
 export type ImportEntryPoint =
@@ -58,14 +58,19 @@ export type OnboardingDecodeTarget = 'local' | 'server';
 export type ShareConversionMode = 'club' | 'tactics' | 'shortlist';
 export type ShareConversionAction = 'open_hub' | 'try_sample_club';
 
-const isAllowedProp = (
-  event: keyof typeof ANALYTICS_EVENT_CATALOG,
-  prop: string,
-  value: unknown,
-): boolean => {
-  const rule = (ANALYTICS_EVENT_CATALOG[event] as Record<string, AnalyticsPropertyRule>)[prop];
-  return typeof value === 'string' && Array.isArray(rule) && rule.includes(value);
-};
+export const ACTIVATION_ENUM_SPECS = {
+  O: 'hub_onboarding_card|mobile_club_home|mobile_onboarding_banner|mobile_onboarding_guide|non_hub_empty_state',
+  V: 'mobile|desktop',
+  L: 'local|server',
+  P: 'file_ingest|onboarding|quick_sync|demo_banner|save_library|shortlist_view|finances_empty_state|league_empty_state|journey_empty_state|chat_upload|drag_drop|paste|pwa_launch|partial_recovery_retry',
+  K: 'fm_save|squad_view',
+  RK: 'fmf_archive|backup_json|image|unsupported',
+  C: 'club|tactics|shortlist',
+  SA: 'open_hub|try_sample_club',
+} as const;
+
+const isAllowedEnum = (code: keyof typeof ACTIVATION_ENUM_SPECS, value: unknown): boolean =>
+  typeof value === 'string' && ACTIVATION_ENUM_SPECS[code].split('|').includes(value);
 
 let onboardingViewedInSession = false;
 const preferenceSubscription = createLazySubscription(() =>
@@ -77,9 +82,7 @@ const preferenceSubscription = createLazySubscription(() =>
 );
 
 export function resolveImportEntryPoint(value?: unknown): ImportEntryPoint {
-  return isAllowedProp('import_started', 'entry_point', value)
-    ? (value as ImportEntryPoint)
-    : 'file_ingest';
+  return isAllowedEnum('P', value) ? (value as ImportEntryPoint) : 'file_ingest';
 }
 
 export interface TrackImportStartedOptions {
@@ -94,7 +97,7 @@ export interface TrackImportStartedOptions {
  * properties only. Excludes `image` and `unsupported` files.
  */
 export function trackImportStarted(options: TrackImportStartedOptions): boolean {
-  if (!isUsageSignalsEnabled() || !isAllowedProp('import_started', 'file_kind', options.fileKind)) {
+  if (!isUsageSignalsEnabled() || !isAllowedEnum('K', options.fileKind)) {
     return false;
   }
   captureEvent('import_started', {
@@ -116,10 +119,7 @@ export interface TrackImportFileRejectedOptions {
  * `file_kind` and normalized `entry_point` properties only.
  */
 export function trackImportFileRejected(options: TrackImportFileRejectedOptions): boolean {
-  if (
-    !isUsageSignalsEnabled() ||
-    !isAllowedProp('import_file_rejected', 'file_kind', options.fileKind)
-  ) {
+  if (!isUsageSignalsEnabled() || !isAllowedEnum('RK', options.fileKind)) {
     return false;
   }
   captureEvent('import_file_rejected', {
@@ -148,8 +148,8 @@ export function trackOnboardingViewed(options: TrackOnboardingViewedOptions): bo
   preferenceSubscription.ensure();
   if (
     onboardingViewedInSession ||
-    !isAllowedProp('onboarding_viewed', 'surface', options.surface) ||
-    !isAllowedProp('onboarding_viewed', 'viewport_class', options.viewportClass)
+    !isAllowedEnum('O', options.surface) ||
+    !isAllowedEnum('V', options.viewportClass)
   ) {
     return false;
   }
@@ -158,9 +158,7 @@ export function trackOnboardingViewed(options: TrackOnboardingViewedOptions): bo
   captureEvent('onboarding_viewed', {
     surface: options.surface,
     viewport_class: options.viewportClass,
-    ...(isAllowedProp('onboarding_viewed', 'decode_target', options.decodeTarget)
-      ? { decode_target: options.decodeTarget }
-      : {}),
+    ...(isAllowedEnum('L', options.decodeTarget) ? { decode_target: options.decodeTarget } : {}),
   });
   return true;
 }
@@ -178,8 +176,8 @@ export interface TrackShareLinkConvertedOptions {
 export function trackShareLinkConverted(options: TrackShareLinkConvertedOptions): boolean {
   if (
     !isUsageSignalsEnabled() ||
-    !isAllowedProp('share_link_converted', 'mode', options.mode) ||
-    !isAllowedProp('share_link_converted', 'action', options.action)
+    !isAllowedEnum('C', options.mode) ||
+    !isAllowedEnum('SA', options.action)
   ) {
     return false;
   }

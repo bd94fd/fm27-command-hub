@@ -236,6 +236,31 @@ export function validateDashboardSpecStructure(spec) {
     }
   }
 
+  if (root.unplottedEvents !== undefined) {
+    if (
+      !root.unplottedEvents ||
+      typeof root.unplottedEvents !== 'object' ||
+      Array.isArray(root.unplottedEvents)
+    ) {
+      errors.push(
+        '`unplottedEvents` must be a JSON object mapping event names to non-empty reason strings when provided.',
+      );
+    } else {
+      for (const [eventName, reason] of Object.entries(
+        /** @type {Record<string, unknown>} */ (root.unplottedEvents),
+      )) {
+        if (!eventName.trim()) {
+          errors.push('`unplottedEvents` must not contain empty event names.');
+        }
+        if (typeof reason !== 'string' || !reason.trim()) {
+          errors.push(
+            `\`unplottedEvents.${eventName}\` must specify a non-empty reason string explaining why the event is intentionally unplotted.`,
+          );
+        }
+      }
+    }
+  }
+
   if (!Array.isArray(root.dashboards) || root.dashboards.length === 0) {
     errors.push('Spec must define at least one managed dashboard in `dashboards`.');
     return { valid: errors.length === 0, errors };
@@ -358,6 +383,7 @@ export function validateDashboardSpecAgainstCatalog(spec, catalog) {
 
   const root = /** @type {Record<string, unknown>} */ (spec);
   const dashboards = Array.isArray(root.dashboards) ? root.dashboards : [];
+  const plottedEvents = new Set();
 
   for (const dashboardRaw of dashboards) {
     if (!dashboardRaw || typeof dashboardRaw !== 'object') continue;
@@ -377,6 +403,7 @@ export function validateDashboardSpecAgainstCatalog(spec, catalog) {
         if (FORBIDDEN_POSTHOG_EVENTS.has(eventName)) {
           continue; // Already reported by structural check.
         }
+        plottedEvents.add(eventName);
         if (!Object.hasOwn(catalog, eventName)) {
           errors.push(
             `Tile "${tileLabel}" references unknown event "${eventName}" not present in ANALYTICS_EVENT_CATALOG.`,
@@ -411,6 +438,37 @@ export function validateDashboardSpecAgainstCatalog(spec, catalog) {
           }
         }
       }
+    }
+  }
+
+  const allowlistedEvents = new Set();
+  if (
+    root.unplottedEvents &&
+    typeof root.unplottedEvents === 'object' &&
+    !Array.isArray(root.unplottedEvents)
+  ) {
+    for (const eventName of Object.keys(
+      /** @type {Record<string, unknown>} */ (root.unplottedEvents),
+    )) {
+      allowlistedEvents.add(eventName);
+      if (!Object.hasOwn(catalog, eventName)) {
+        errors.push(
+          `\`unplottedEvents\` references unknown event "${eventName}" not present in ANALYTICS_EVENT_CATALOG.`,
+        );
+      }
+      if (plottedEvents.has(eventName)) {
+        errors.push(
+          `Event "${eventName}" is both plotted on a managed tile and listed in \`unplottedEvents\`. Remove it from \`unplottedEvents\`.`,
+        );
+      }
+    }
+  }
+
+  for (const catalogEvent of Object.keys(catalog)) {
+    if (!plottedEvents.has(catalogEvent) && !allowlistedEvents.has(catalogEvent)) {
+      errors.push(
+        `Catalog event "${catalogEvent}" is neither plotted on a managed dashboard tile nor listed in \`unplottedEvents\`.`,
+      );
     }
   }
 

@@ -753,4 +753,250 @@ describe('R371: SetPiecesAndTraining 10-category hub and FMF v8 export', () => {
     const moreOftenBtn = screen.getByRole('button', { name: /More Often/i });
     assert.equal(moreOftenBtn.getAttribute('aria-pressed'), 'true');
   });
+
+  test('R740: emits set-piece editor, throw-in style, FMF export/import, and classified failure telemetry with zero PII and blur-gated rename', async () => {
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../utils/telemetry');
+    const { resetUsageSignalStateForTests } = await import('../utils/usageSignals');
+    const { serializeSetPieceRoutineFmf } = await import('../utils/fmfSetPieceExporter');
+    const { buildDynamicSetPieceRoutines } = await import('../utils/fmSyncEngine');
+
+    const capturedEvents: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    const capturedExceptions: Array<{ err: unknown; ctx?: unknown }> = [];
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    const originalCreateObjectURL = URL.createObjectURL;
+    const originalRevokeObjectURL = URL.revokeObjectURL;
+    URL.createObjectURL = () => 'blob:mock-fmf-url';
+    URL.revokeObjectURL = () => {};
+
+    try {
+      await initTelemetry(
+        {
+          posthogKey: 'phc_r740_set_pieces_test',
+          sentryDsn: 'https://public@o123.ingest.sentry.io/456',
+        },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              capturedEvents.push({ event, properties });
+            },
+          }),
+          loadSentry: async () => ({
+            init: () => {},
+            captureException: (err, ctx) => {
+              capturedExceptions.push({ err, ctx });
+            },
+          }),
+        },
+      );
+
+      function ControlledSetPieces() {
+        const [custom, setCustom] = useState<
+          import('../types/fm27').CustomSetPieceRoutinesByCategory | undefined
+        >(undefined);
+        return (
+          <SetPiecesAndTraining
+            players={SAMPLE_SQUAD}
+            clubName="AFC Ajax"
+            customSetPieceRoutines={custom}
+            onChangeCustomSetPieceRoutines={setCustom}
+          />
+        );
+      }
+
+      render(<ControlledSetPieces />);
+
+      // 1. Export single routine & export full pack
+      fireEvent.click(screen.getByRole('button', { name: /Export Routine/i }));
+      await waitFor(() => {
+        assert.ok(
+          capturedEvents.some(
+            (e) =>
+              e.event === 'set_piece_fmf_exported' &&
+              e.properties?.scope === 'routine' &&
+              e.properties?.category === 'attacking_corners' &&
+              e.properties?.routine_count === 1,
+          ),
+        );
+      });
+      fireEvent.click(screen.getByRole('button', { name: /Export All Pack/i }));
+      await waitFor(() => {
+        assert.ok(
+          capturedEvents.some(
+            (e) =>
+              e.event === 'set_piece_fmf_exported' &&
+              e.properties?.scope === 'pack' &&
+              typeof e.properties?.routine_count === 'number' &&
+              (e.properties?.routine_count as number) >= 10,
+          ),
+        );
+      });
+
+      // 2. Export failure reports workflow failure (both PostHog + Sentry)
+      URL.createObjectURL = () => {
+        throw new Error('Blob download failed');
+      };
+      fireEvent.click(screen.getByRole('button', { name: /Export Routine/i }));
+      await waitFor(() => {
+        assert.ok(
+          capturedEvents.some(
+            (e) =>
+              e.event === 'set_piece_fmf_export_failed' &&
+              e.properties?.scope === 'routine' &&
+              e.properties?.stage === 'serialize_routine',
+          ),
+        );
+      });
+      assert.ok(capturedExceptions.length >= 1);
+      URL.createObjectURL = () => 'blob:mock-fmf-url';
+
+      // 3. Oversized file (> 4 MiB) emits captureEvent ONLY, NO Sentry exception
+      const exceptionsBeforeOversize = capturedExceptions.length;
+      const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+      const oversizedFile = new File([new Uint8Array(10)], 'huge-pack.fmf', {
+        type: 'application/octet-stream',
+      });
+      Object.defineProperty(oversizedFile, 'size', { value: 5 * 1024 * 1024 });
+      fireEvent.change(fileInput, { target: { files: [oversizedFile] } });
+      await waitFor(() => {
+        assert.ok(
+          capturedEvents.some(
+            (e) =>
+              e.event === 'set_piece_fmf_import_failed' &&
+              e.properties?.reason === 'file_too_large',
+          ),
+        );
+      });
+      assert.equal(
+        capturedExceptions.length,
+        exceptionsBeforeOversize,
+        'Oversized FMF import must not report a Sentry exception',
+      );
+
+      // 4. Corrupt FMF file emits classified reason + Sentry reportWorkflowFailure
+      const exceptionsBeforeCorrupt = capturedExceptions.length;
+      const corruptFile = new File([new Uint8Array(64).fill(0x55)], 'bad-magic.acspr', {
+        type: 'application/octet-stream',
+      });
+      fireEvent.change(fileInput, { target: { files: [corruptFile] } });
+      await waitFor(() => {
+        assert.ok(
+          capturedEvents.some(
+            (e) =>
+              e.event === 'set_piece_fmf_import_failed' &&
+              e.properties?.reason === 'magic_mismatch',
+          ),
+        );
+      });
+      assert.equal(capturedExceptions.length, exceptionsBeforeCorrupt + 1);
+
+      // Close error drawer
+      fireEvent.keyDown(window, { key: 'Escape' });
+
+      // 5. Valid FMF import + Load into Editor emits imported & audit_loaded
+      const summary = buildDynamicSetPieceRoutines(SAMPLE_SQUAD);
+      const corner = summary.routines.find((r) => r.category === 'attacking_corners')!;
+      const exported = serializeSetPieceRoutineFmf(corner, 'AFC Ajax');
+      const validFile = new File([exported.bytes.buffer as ArrayBuffer], exported.filename, {
+        type: 'application/octet-stream',
+      });
+      fireEvent.change(fileInput, { target: { files: [validFile] } });
+      const loadBtn = await screen.findByRole('button', { name: /Load into Editor/i });
+      fireEvent.click(loadBtn);
+
+      assert.ok(
+        capturedEvents.some(
+          (e) =>
+            e.event === 'set_piece_fmf_imported' &&
+            e.properties?.scope === 'routine' &&
+            e.properties?.routine_count === 1,
+        ),
+      );
+      assert.ok(
+        capturedEvents.some(
+          (e) =>
+            e.event === 'set_piece_audit_loaded' &&
+            e.properties?.category === 'attacking_corners' &&
+            e.properties?.mode === 'added' &&
+            e.properties?.from_pack === false,
+        ),
+      );
+
+      // 6. Variant rename does NOT emit on keystroke; emits once on blur
+      const nameInput = screen.getByLabelText(/Variant Name/i) as HTMLInputElement;
+      const nameEventsBefore = capturedEvents.filter(
+        (e) => e.event === 'set_piece_routine_edited' && e.properties?.field_group === 'name',
+      ).length;
+      fireEvent.change(nameInput, { target: { value: 'N' } });
+      fireEvent.change(nameInput, { target: { value: 'Ne' } });
+      fireEvent.change(nameInput, { target: { value: 'Near Post Secret' } });
+      assert.equal(
+        capturedEvents.filter(
+          (e) => e.event === 'set_piece_routine_edited' && e.properties?.field_group === 'name',
+        ).length,
+        nameEventsBefore,
+      );
+      fireEvent.blur(nameInput);
+      assert.equal(
+        capturedEvents.filter(
+          (e) => e.event === 'set_piece_routine_edited' && e.properties?.field_group === 'name',
+        ).length,
+        nameEventsBefore + 1,
+      );
+      // Blurring again without editing does not emit
+      fireEvent.blur(nameInput);
+      assert.equal(
+        capturedEvents.filter(
+          (e) => e.event === 'set_piece_routine_edited' && e.properties?.field_group === 'name',
+        ).length,
+        nameEventsBefore + 1,
+      );
+
+      // 7. Discrete edits, delete, clone, reset, and throw-in style change
+      fireEvent.click(screen.getByRole('button', { name: /More Often/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Outswinger/i }));
+      fireEvent.click(screen.getByRole('button', { name: /^Far Post$/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Delete variant/i }));
+      fireEvent.click(screen.getByRole('button', { name: /\+ Clone/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Reset Defaults/i }));
+
+      fireEvent.click(screen.getByRole('button', { name: /^Throw-ins$/i }));
+      const atkGroup = screen.getByRole('group', { name: /Attacking Third throw-in style/i });
+      const atkShort = (
+        Array.from(atkGroup.querySelectorAll('button')) as HTMLButtonElement[]
+      ).find((b) => /Short/i.test(b.textContent ?? ''))!;
+      fireEvent.click(atkShort);
+
+      for (const expectedEvent of [
+        'set_piece_variant_cloned',
+        'set_piece_variant_deleted',
+        'set_piece_category_reset',
+        'set_piece_throw_in_style_changed',
+      ]) {
+        assert.ok(
+          capturedEvents.some((e) => e.event === expectedEvent),
+          `Expected ${expectedEvent} to be captured`,
+        );
+      }
+      assert.ok(
+        capturedEvents.some(
+          (e) =>
+            e.event === 'set_piece_throw_in_style_changed' &&
+            e.properties?.third === 'attackingThird' &&
+            e.properties?.style === 'short',
+        ),
+      );
+      assert.doesNotMatch(
+        JSON.stringify(capturedEvents),
+        /AFC Ajax|huge-pack\.fmf|bad-magic\.acspr|Near Post Secret/,
+      );
+    } finally {
+      URL.createObjectURL = originalCreateObjectURL;
+      URL.revokeObjectURL = originalRevokeObjectURL;
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });
