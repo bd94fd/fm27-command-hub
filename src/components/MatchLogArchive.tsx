@@ -993,6 +993,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                 matches={filteredMatches}
                 includeFriendlies={activeCompFilter === 'friendly' || activeCompFilter === 'all'}
                 scopeLabel={activeScopeLabel}
+                headingLevel={2}
               />
               <RollingXgTrendChart
                 matches={filteredMatches}

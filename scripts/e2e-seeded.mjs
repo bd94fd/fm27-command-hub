@@ -71,6 +71,7 @@ import {
   TRACKED_TARGETS_KEY,
 } from './lib/e2e-scenarios/helpers.mjs';
 import { runBackupRestoreConfirmScenario } from './lib/e2e-scenarios/backup-restore-confirm.mjs';
+import { runCancellableAiRequestsScenario } from './lib/e2e-scenarios/cancellable-ai-requests.mjs';
 import { runCommandPaletteScenario } from './lib/e2e-scenarios/command-palette.mjs';
 import { runCrossTabEditConflictScenario } from './lib/e2e-scenarios/cross-tab-edit-conflict.mjs';
 import { runDemoModeRehydrationScenario } from './lib/e2e-scenarios/demo-mode-rehydration.mjs';
@@ -88,6 +89,7 @@ import { runShareLinkViewScenario } from './lib/e2e-scenarios/share-link-view.mj
 import { runShareReportModalScenario } from './lib/e2e-scenarios/share-report-modal.mjs';
 import { runShortlistPassportRecheckScenario } from './lib/e2e-scenarios/shortlist-passport-recheck.mjs';
 import { runTacticsMutationsScenario } from './lib/e2e-scenarios/tactics-mutations.mjs';
+import { runVirtualizedShortlistScenario } from './lib/e2e-scenarios/virtualized-shortlist.mjs';
 
 const AXE_PATH = resolve(process.cwd(), 'node_modules/axe-core/axe.min.js');
 
@@ -433,15 +435,73 @@ async function runProfile(client, profile, args, seedJson, bundleName, axeSource
       }
     }
 
-    // 3b. Seeded sub-views heading-order & monotonic scale gate
+    // 3b. Seeded sub-views heading-order & monotonic scale gate across all 6 tabs
     for (const urlSubView of [
-      { label: 'Hub — Finances', query: '?tab=sync&panel=finances', expectedTab: 'sync' },
-      { label: 'Hub — Journey', query: '?tab=sync&panel=journey', expectedTab: 'sync' },
-      { label: 'Tactics — Match Prep', query: '?tab=tactics&panel=prep', expectedTab: 'tactics' },
+      {
+        label: 'Hub — Finances',
+        query: '?tab=sync&panel=finances',
+        expectedTab: 'sync',
+        expectedPanel: 'finances',
+      },
+      {
+        label: 'Hub — Journey',
+        query: '?tab=sync&panel=journey',
+        expectedTab: 'sync',
+        expectedPanel: 'journey',
+      },
+      {
+        label: 'Tactics — Match Prep',
+        query: '?tab=tactics&panel=prep',
+        expectedTab: 'tactics',
+        expectedPanel: 'prep',
+      },
       {
         label: 'Tactics — Set Pieces',
         query: '?tab=tactics&panel=setpieces',
         expectedTab: 'tactics',
+        expectedPanel: 'setpieces',
+      },
+      {
+        label: 'Squad — Analytics',
+        query: '?tab=squad&panel=analytics',
+        expectedTab: 'squad',
+        expectedPanel: 'analytics',
+      },
+      {
+        label: 'Squad — Compare',
+        query: '?tab=squad&panel=compare',
+        expectedTab: 'squad',
+        expectedPanel: 'compare',
+      },
+      {
+        label: 'Recruitment — Shortlist',
+        query: '?tab=recruitment&panel=shortlist',
+        expectedTab: 'recruitment',
+        expectedPanel: 'shortlist',
+      },
+      {
+        label: 'Recruitment — Depth Audit',
+        query: '?tab=recruitment&panel=audit',
+        expectedTab: 'recruitment',
+        expectedPanel: 'audit',
+      },
+      {
+        label: 'Matches — Trends',
+        query: '?tab=matches&panel=trends',
+        expectedTab: 'matches',
+        expectedPanel: 'trends',
+      },
+      {
+        label: 'Staff — Matrix',
+        query: '?tab=staff&panel=matrix',
+        expectedTab: 'staff',
+        expectedPanel: 'matrix',
+      },
+      {
+        label: 'Staff — Org Chart',
+        query: '?tab=staff&panel=chart',
+        expectedTab: 'staff',
+        expectedPanel: 'chart',
       },
     ]) {
       const targetUrl = new URL(urlSubView.query, args.url).toString();
@@ -449,8 +509,10 @@ async function runProfile(client, profile, args, seedJson, bundleName, axeSource
       await client.waitFor(
         `(() => {
           const main = document.querySelector('main[data-active-tab]');
+          const params = new URLSearchParams(window.location.search);
           return (
             main?.getAttribute('data-active-tab') === ${JSON.stringify(urlSubView.expectedTab)} &&
+            params.get('panel') === ${JSON.stringify(urlSubView.expectedPanel)} &&
             (main?.innerText || '').trim().length > 100
           );
         })()`,
@@ -1309,6 +1371,8 @@ async function runProfile(client, profile, args, seedJson, bundleName, axeSource
     await runShortlistPassportRecheckScenario(scenarioCtx);
     await runBackupRestoreConfirmScenario(scenarioCtx);
     await runFastSyncRecoveryScenario(scenarioCtx);
+    await runVirtualizedShortlistScenario(scenarioCtx);
+    await runCancellableAiRequestsScenario(scenarioCtx);
 
     // 9. Corrupt localStorage state boots cleanly to empty onboarding
     await resetBrowserState(client, args.url);
