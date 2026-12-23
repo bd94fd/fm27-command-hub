@@ -10,6 +10,7 @@
  */
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import {
   assertLabelInName,
@@ -570,5 +571,55 @@ describe('R528 ARIA contracts across 10 components', () => {
       'Expected #plan-player-hint to mount when player is selected',
     );
     assertNoDanglingAriaDescribedBy(harness.document, 'TransferPlanSandbox (sell, selected)');
+  });
+
+  test('R732: DataQualityPanel renders Diagnostics as h2 and child sections as h3 (no heading skip)', () => {
+    const report = {
+      scorePct: 88,
+      checks: { passed: 22, missing: 3, total: 25 },
+      coverage: { supplied: 22, partial: 0, missing: 3, total: 25 },
+      decoderName: 'fmsave',
+      decoderVersion: '0.22.0',
+      saveDate: '03/10/2027',
+      sections: [
+        {
+          id: 'squad',
+          title: 'Squad',
+          scorePct: 88,
+          populatedCount: 22,
+          totalCount: 25,
+          gaps: [
+            { key: 'g1', label: 'Wage missing', missing: 1, total: 25, severity: 'warn' },
+            { key: 'g2', label: 'Optional note', missing: 1, total: 25, severity: 'info' },
+          ],
+        },
+      ],
+      missingSections: [],
+      warnings: ['Minor warning'],
+    } as unknown as SaveDataQualityReport;
+
+    render(<DataQualityPanel report={report} />);
+
+    const cardHeading = harness.document.getElementById('hub-data-quality-heading');
+    assert.ok(cardHeading, 'Expected #hub-data-quality-heading to render');
+    assert.equal(cardHeading.tagName, 'H2');
+
+    const gapsHeading = screen.getByText('Gaps to review');
+    assert.equal(gapsHeading.tagName, 'H3');
+
+    fireEvent.click(screen.getByRole('button', { name: /Show all data-quality details/i }));
+
+    assert.equal(screen.getByText('Optional gaps').tagName, 'H3');
+    assert.equal(screen.getByText('Reader notes').tagName, 'H3');
+  });
+
+  test('R732: CalibrationGovernanceTab scrollable Governance probes list is a keyboard-focusable named region', () => {
+    const source = readFileSync(
+      new URL('./calibration/CalibrationGovernanceTab.tsx', import.meta.url),
+      'utf8',
+    );
+    assert.match(source, /role="region"/);
+    assert.match(source, /aria-label="Governance probes"/);
+    assert.match(source, /tabIndex=\{0\}/);
   });
 });

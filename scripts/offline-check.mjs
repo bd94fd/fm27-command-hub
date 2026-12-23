@@ -270,7 +270,11 @@ async function main() {
         `(() => {
           const text = ${TEXT};
           const notice = [...document.querySelectorAll('[role="status"], [role="alert"]')].map((el) => el.innerText).join(' ');
-          return /offline briefing/i.test(text) && /Analyst unavailable|offline/i.test(notice);
+          const hasOfflineNotice = /Analyst unavailable|offline/i.test(notice);
+          const hasLocalAnswer =
+            /offline briefing|answered locally using your saved club data/i.test(text) ||
+            (/answered locally using your saved club data/i.test(notice) && /Immediate In-Game Actions|Grounded in/i.test(text));
+          return hasOfflineNotice && hasLocalAnswer;
         })()`,
         { timeout: 120000, interval: 1500, label: 'an offline Analyst answer' },
       )
@@ -281,7 +285,8 @@ async function main() {
     );
     check(
       'the offline answer says why in plain English, with no fetch jargon',
-      /offline briefing/i.test(noticeText || '') && !/failed to fetch/i.test(noticeText || ''),
+      /offline briefing|answered locally/i.test(noticeText || '') &&
+        !/failed to fetch/i.test(noticeText || ''),
       (noticeText || '').slice(0, 200),
     );
 

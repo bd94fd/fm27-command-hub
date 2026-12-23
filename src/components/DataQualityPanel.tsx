@@ -65,8 +65,8 @@ export const DataQualityPanel: React.FC<DataQualityPanelProps> = ({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <SectionHeading
-            level={3}
-            scale="card"
+            level={2}
+            scale="section"
             id="hub-data-quality-heading"
             className="text-slate-900 dark:text-white flex items-center gap-2"
           >
@@ -126,7 +126,7 @@ export const DataQualityPanel: React.FC<DataQualityPanelProps> = ({
         </p>
       ) : (
         <div className="space-y-2">
-          <SectionHeading level={4} scale="eyebrow" className="text-slate-400">
+          <SectionHeading level={3} scale="card" className="text-slate-400">
             Gaps to review
           </SectionHeading>
           <ul className="space-y-1.5">
@@ -188,7 +188,7 @@ export const DataQualityPanel: React.FC<DataQualityPanelProps> = ({
         <div id="hub-data-quality-details" className="space-y-3">
           {infoGaps.length > 0 && (
             <div className="space-y-1.5">
-              <SectionHeading level={4} scale="eyebrow" className="text-slate-400">
+              <SectionHeading level={3} scale="card" className="text-slate-400">
                 Optional gaps
               </SectionHeading>
               <ul className="space-y-1">
@@ -211,7 +211,7 @@ export const DataQualityPanel: React.FC<DataQualityPanelProps> = ({
 
           {report.warnings.length > 0 && (
             <div className="space-y-1.5">
-              <SectionHeading level={4} scale="eyebrow" className="text-slate-400">
+              <SectionHeading level={3} scale="card" className="text-slate-400">
                 Reader notes
               </SectionHeading>
               <ul className="space-y-1">
