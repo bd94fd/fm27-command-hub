@@ -1,6 +1,6 @@
 """FM27 Command Hub — Pass 0 Deep .fm Save Extractor (Groups 1–4).
 
-Runs inside Pyodide 3.14 (with native Python 3.14 zstd support) + fmsave==0.22.0
+Runs inside Pyodide 3.14 (with native Python 3.14 zstd support) + fmsave==0.24.0
 inside a browser Web Worker or via CLI.
 - Mounts save directly with zero-copy WORKERFS (no memory copying).
 - Holds ONE shared game_db section borrow across Steps 2-3 (including Group 4
@@ -54,7 +54,7 @@ try:
 except (ImportError, AttributeError):
     _fmsave_adapter = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=97"
+MAPPER_CACHE_BUSTER = "?v=98"
 NEXT_OPPONENT_SCOUT_BUDGET_SEC = 2.5
 JOB_MARKET_BUDGET_SEC = 5.0
 STAFF_MARKET_SCAN_BUDGET_SEC = 4.0 if sys.platform != "emscripten" else 3.0

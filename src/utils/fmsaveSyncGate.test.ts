@@ -40,11 +40,11 @@ async function copySyncedFixture(): Promise<string> {
 test('R224 / R273 / R302: check-fmsave-sync passes on the synced repository without network access', async () => {
   const result = await checkFmsaveSync(REPO_ROOT);
   assert.equal(result.ok, true, `Expected synced repo to pass, got: ${result.errors.join('; ')}`);
-  assert.equal(result.manifest?.fmsaveVersion, '0.22.0');
+  assert.equal(result.manifest?.fmsaveVersion, '0.24.0');
   assert.equal(result.manifest?.pyodideVersion, '314.0.8');
   assert.equal(
     result.manifest?.wheelSha256,
-    '78bee02be7eee46ec4ee01bfd69980d01c5b68939066a7a7dacf999b2ccb6cdf',
+    '16889c428524e3d8e2321662f1d2052d0c3d5def967f30d32e48aa1b227461b8',
   );
   assert.equal(result.manifest?.verifiedFm27Patch, '27.2.1');
   assert.ok(result.manifest?.verifiedBuilds?.includes('27.2.1+2536568'));
@@ -57,7 +57,7 @@ test('R224 / R273: check-fmsave-sync fails when any pin, patcher core, matrix ro
     // 1. Mutate Dockerfile pin
     const dockerPath = path.join(tmpDir, 'Dockerfile');
     const dockerOriginal = await fs.readFile(dockerPath, 'utf8');
-    await fs.writeFile(dockerPath, dockerOriginal.replace(/fmsave==0\.22\.0/g, 'fmsave==0.14.5'));
+    await fs.writeFile(dockerPath, dockerOriginal.replace(/fmsave==0\.24\.0/g, 'fmsave==0.14.5'));
     const dockerFail = await checkFmsaveSync(tmpDir);
     assert.equal(dockerFail.ok, false);
     assert.ok(dockerFail.errors.some((e) => e.includes('Dockerfile')));
@@ -124,7 +124,7 @@ test('R224 / R273: check-fmsave-sync fails when any pin, patcher core, matrix ro
     // 6. Mutate requirements-fmsave.txt pin (drift and missing)
     const reqPath = path.join(tmpDir, 'requirements-fmsave.txt');
     const reqOriginal = await fs.readFile(reqPath, 'utf8');
-    await fs.writeFile(reqPath, reqOriginal.replace(/fmsave==0\.22\.0/g, 'fmsave==0.18.5'));
+    await fs.writeFile(reqPath, reqOriginal.replace(/fmsave==0\.24\.0/g, 'fmsave==0.18.5'));
     const reqFail = await checkFmsaveSync(tmpDir);
     assert.equal(reqFail.ok, false);
     assert.ok(reqFail.errors.some((e) => e.includes('requirements-fmsave.txt')));
@@ -222,7 +222,7 @@ test('R224 / R273: check-fmsave-sync fails when any pin, patcher core, matrix ro
     await fs.writeFile(
       workerPath,
       workerOriginal.replace(
-        '78bee02be7eee46ec4ee01bfd69980d01c5b68939066a7a7dacf999b2ccb6cdf',
+        '16889c428524e3d8e2321662f1d2052d0c3d5def967f30d32e48aa1b227461b8',
         '0000000000000000000000000000000000000000000000000000000000000000',
       ),
     );
@@ -281,7 +281,7 @@ test('R224 / R273: check-fmsave-sync fails when any pin, patcher core, matrix ro
     const releaseDocOriginal = await fs.readFile(releaseDocPath, 'utf8');
     await fs.writeFile(
       releaseDocPath,
-      releaseDocOriginal.replace(/fmsave==0\.22\.0/g, 'fmsave==0.18.5'),
+      releaseDocOriginal.replace(/fmsave==0\.24\.0/g, 'fmsave==0.18.5'),
     );
     const releaseDocFail = await checkFmsaveSync(tmpDir);
     assert.equal(releaseDocFail.ok, false);
@@ -292,7 +292,7 @@ test('R224 / R273: check-fmsave-sync fails when any pin, patcher core, matrix ro
     const agentsDocOriginal = await fs.readFile(agentsDocPath, 'utf8');
     await fs.writeFile(
       agentsDocPath,
-      agentsDocOriginal.replace(/fmsave==0\.22\.0/g, 'fmsave==0.18.5'),
+      agentsDocOriginal.replace(/fmsave==0\.24\.0/g, 'fmsave==0.18.5'),
     );
     const agentsDocFail = await checkFmsaveSync(tmpDir);
     assert.equal(agentsDocFail.ok, false);

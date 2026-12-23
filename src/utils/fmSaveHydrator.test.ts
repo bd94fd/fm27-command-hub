@@ -582,8 +582,8 @@ test('an undecoded staff wage stays null so the payroll total reads -- instead o
   assert.equal(formatWeeklyStaffPayroll(payroll), '£1.25K/wk known (1 of 2 without wage)');
 });
 
-test('Worker cache-buster is bumped to ?v=97 and FmImportScope supports club_and_division with clamping', () => {
-  assert.equal(WORKER_CACHE_BUSTER, '?v=97');
+test('Worker cache-buster is bumped to ?v=98 and FmImportScope supports club_and_division with clamping', () => {
+  assert.equal(WORKER_CACHE_BUSTER, '?v=98');
 
   const scope: FmImportScope = 'club_and_division';
   assert.equal(scope, 'club_and_division');
@@ -1343,11 +1343,11 @@ test('Single-Pass game_db 4-Stage Pipeline & ?v=30 Static Guardrails: all game_d
     'utf8',
   );
 
-  // Worker, mapper, and reader cache-buster synced to ?v=97
-  assert.equal(WORKER_CACHE_BUSTER, '?v=97');
-  assert.match(workerSrc, /\/fm_fmsave_adapter\.py\?v=97/);
-  assert.match(workerSrc, /\/fm-save-mapper\.py\?v=97/);
-  assert.match(mapperSrc, /MAPPER_CACHE_BUSTER\s*=\s*"\?v=97"/);
+  // Worker, mapper, and reader cache-buster synced to ?v=98
+  assert.equal(WORKER_CACHE_BUSTER, '?v=98');
+  assert.match(workerSrc, /\/fm_fmsave_adapter\.py\?v=98/);
+  assert.match(workerSrc, /\/fm-save-mapper\.py\?v=98/);
+  assert.match(mapperSrc, /MAPPER_CACHE_BUSTER\s*=\s*"\?v=98"/);
   assert.match(workerSrc, /step_4_5_binary_forensics/);
   assert.ok(
     workerSrc.indexOf('step_4_5_binary_forensics') >
@@ -1359,10 +1359,10 @@ test('Single-Pass game_db 4-Stage Pipeline & ?v=30 Static Guardrails: all game_d
   assert.match(readerSrc, /WORKER_HARD_CEILING_MS\s*=\s*480_000/);
   assert.match(readerSrc, /type === 'checkpoint'/);
 
-  // R101 / R106 / R110 / R112 / R121 / R150 / R159 / R174 / R227 / R302 / R452 / R514 / R598 / R700: Direct pinned fmsave wheel URL with SHA-256 verification + Workbox CacheFirst route (no unverified PyPI fallback)
+  // R101 / R106 / R110 / R112 / R121 / R150 / R159 / R174 / R227 / R302 / R452 / R514 / R598 / R700 / R734: Direct pinned fmsave wheel URL with SHA-256 verification + Workbox CacheFirst route (no unverified PyPI fallback)
   assert.match(
     workerSrc,
-    /FMSAVE_WHEEL_URL\s*=\s*\n?\s*'https:\/\/files\.pythonhosted\.org\/packages\/[^']+\/fmsave-0\.22\.0-py3-none-any\.whl'/,
+    /FMSAVE_WHEEL_URL\s*=\s*\n?\s*'https:\/\/files\.pythonhosted\.org\/packages\/[^']+\/fmsave-0\.24\.0-py3-none-any\.whl'/,
   );
   assert.match(workerSrc, /FMSAVE_WHEEL_SHA256\s*=\s*\n?\s*'[0-9a-f]{64}'/);
   assert.match(workerSrc, /fetch\(FMSAVE_WHEEL_URL\)/);

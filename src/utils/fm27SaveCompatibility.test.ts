@@ -692,13 +692,14 @@ test('R599: resolveSaveCompatibility supports injected matrix override without a
   assert.equal(globalAfter.level, 'verified');
 });
 
-test('R682 / R700: save-compatibility-matrix.md documents fmsave 0.22.0 build gates and additive capabilities', () => {
+test('R682 / R700 / R734: save-compatibility-matrix.md documents fmsave 0.24.0 build gates and additive capabilities', () => {
   const doc = readFileSync(
     new URL('../../docs/save-compatibility-matrix.md', import.meta.url),
     'utf8',
   );
-  assert.match(doc, /fmsave 0\.22\.0 build gates/);
+  assert.match(doc, /fmsave 0\.24\.0 build gates/);
   assert.match(doc, /Save\.reader_availability\(\)/);
+  assert.match(doc, /SaveInfo\.career_id/);
   assert.match(doc, /TeamType/);
   assert.match(doc, /UnknownBuildWarning/);
   assert.match(doc, /disabled on `27\.2\.1`/);
