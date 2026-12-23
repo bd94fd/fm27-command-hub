@@ -5,29 +5,33 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
 ## Live Status
 
 - **Repository:** `bd94fd/fm27-command-hub` (default branch `main`)
-- **Remaining Active Tasks:** **29** across **14 loops** (13 loops at 0 active tasks: Loops 1, 2, 3, 4, 5, 6, 7, 9, 10, plus Accessibility, CI/CD, Repo Sync, and Security)
-- **Next Roadmap Number:** **`Roadmap: R685`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
-- **Recommended Next Batch (`R685`):** Start **Wave 5 — Test Coverage & Code Health (Loops 12–13)** (plus remaining Loop 8 desktop refinements if desired).
+- **Last Updated:** 23 December 2026 (`Roadmap: R733`)
+- **Roadmap Status:** Complete (`R01`–`R733` done; `0` open items · v1.1.0; `ROADMAP.md` trimmed to ~38 KB with `R661`–`R714` archived in `docs/roadmap-2026-12-23.md`)
+- **Next Roadmap Number:** **`Roadmap: R734`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
+- **Latest Real-Save Verification (`Kvv Zelzate 3.10.27.fm`, 257.2 MB, headless Chromium on Linux desktop — not physical phone):**
+  - `smoke:e2e`: **56/56 pass** (desktop + mobile backup, wipe, restore, reload)
+  - `offline:check`: **29/29 pass** (including full offline decode with zero signal)
+  - `a11y:audit`: **332/332 pass** (desktop + mobile, loaded save)
+  - `ui:audit`, `device:matrix` (7 profiles), `sanity:check`, `mobile:gate` (`390×844`, `412×915`, `448×998`), `bug:hunt` (`P0: 0, P1: 0, P2: 0`): all **pass**
+- **Live Repo Health (read-only, 23 December 2026):**
+  - `check:ruleset:parity`: **2 drift items** on GitHub Ruleset `27718811` — missing required status check `browser-audits` (currently `roadmap`, `verify`) and missing active `merge_queue` rule.
+  - `check:fmsave`: all 7 pins synced at `0.22.0`; **`0.23.0` is available on PyPI** (review release notes before bumping).
+- **Optional Next Items (`R734+`):**
+  1. Add `Kvv Zelzate 3.10.27.fm` (SHA-256 `b84ae3cf...`) to `tests/fixtures/real-saves/manifest.json` via `scripts/real-save-manifest.py` (with `fmsave` venv).
+  2. Review `fmsave 0.23.0` release notes and decide whether to bump pins.
+  3. Decide whether to restore `browser-audits` and `merge_queue` on GitHub Ruleset `27718811` (or update `docs/release-process.md`).
+  4. Review the 4 workspace loop-governance items under **Loop 14** below with the user if desired.
 
 ### Recent Merged PRs
 
-- **`Roadmap: R684`** — Wave 4 (Loop 5 all 4 items): `fmsave 0.21.0` build gates documented, canonical FM27 instructions/roles in built-in playbooks, canonical IP/OOP role badge abbreviations & planner aliases, and intra-UK Home Nations 16+ FIFA Art. 19 rule (Loop 5 now at 0 active tasks).
-- **PR #861 (`Roadmap: R683`)** — Unknown sentinel, loanee wage, trialist, and release clause guards across recruitment and player cards.
-- **PR #860 (`Roadmap: R682`)** — Fix staff market fast-path crash and restore free-agent discovery (`?v=94`).
-- **PR #858 (`Roadmap: R681`)** — Wave 3: `ChartRankedListToggle` wrap, `MentoringInfluenceMap` & `LeagueTrajectoryChart` `ResponsiveChartFrame` + `12px` axis labels, `LeagueReportPanel` `All` view sticky mobile widths, `SaveLibraryDrawer` status badges & removal-impact guidance, `ShortlistView` `View Dossier` & `Apply Cap Filter`, and `AppHeader` `1280px` nav spacing (Loops 7, 9, and 10 now at 0 active tasks).
-- **PR #856 (`Roadmap: R680`)** — Loop 7 Batch 3: 44px mobile touch targets and `compact-shell` / `desktop-shell` alignment across Matches and Analyst Chat.
-- **PR #855 (`Roadmap: R679`)** — Wave 1: expanded `docs/app-map.json`/`docs/app-map.md`, strengthened `scripts/check-app-map.mjs`, and reconciled `docs/navigation-ia.md`, `docs/ANTIGRAVITY_HANDOFF.md`, `docs/active-handover.md`, and `ROADMAP.md` archives (`R635`–`R660`).
-- **PR #854 (`Roadmap: R678`)** — Loop 7 Batch 2: `SaveLibraryDrawer`, `BackupRestoreConfirmModal`, `RivalSquadDrawer`, `MetaRatingBadge`, `DetailEntitySwitcherBar`, and `ScoutTargetDetailModal` mobile chrome/focus/touch-target fixes.
-- **PR #853 (`Roadmap: R677`)** — Loop 7 Batch 1: mobile action bars clipping, Demo Mode banner zoom wrapping, `ClearSavedDataModal` pinned chrome, and `AmberWarningBanner` stacking.
-- **PR #852 (`Roadmap: R676`)** — Loop 6 Batch 4: retired `lazy-hub-cards`, extracted narrow leaf helpers, and tightened lazy chunk closure guards (Loop 6 now at 0 active tasks).
-- **PR #851 (`Roadmap: R675`)** — Loop 6 Batch 3: Python Full Sync decoder speedups (`?v=93`).
-- **PR #850 (`Roadmap: R674`)** — Loop 4: AI opt-out propagation, session correlation, and `429` alerts (Loop 4 now at 0 active tasks).
-- **PR #849 (`Roadmap: R673`)** — Loop 6 Batch 2: shared snapshot read cache, shortlist/audit memoization, and virtualization.
-- **PR #848 (`Roadmap: R672`)** — Loop 4: unified sub-tab and retention feature telemetry.
-- **PR #846 (`Roadmap: R670`)** — Loop 6 Batch 1: UI main-thread stall fixes across Mentoring, League Report, Formation Ranker, and Hire Targets.
-- **PR #845 (`Roadmap: R668`) / PR #843 (`Roadmap: R667`)** — Loop 4: import funnels, Save Library telemetry, return signals, Sentry scrubbing, and tab `sessionStorage` for PostHog.
-- **PR #841 (`Roadmap: R665`) / PR #840 (`R664`) / PR #839 (`R663`) / PR #837 (`R661`)** — Loop 3: AI route guards, privacy/accuracy checks, Demo isolation, offline briefings, context budget, eval harness, and markdown parsing (Loop 3 now at 0 active tasks).
-- **PR #836 (`Roadmap: R660`) / `R659` / `R658` / `R657`** — Loop 2: agreed deals fast scan, division fixtures, mentor market guards, watchlist diffs, shortlist eligibility, league projections, loans/trialists, staff employment, wide positions, and positive-age validation (Loop 2 now at 0 active tasks).
+- **`Roadmap: R733`** — Archived `R661`–`R714` from `ROADMAP.md` into `docs/roadmap-2026-12-23.md` (`151 KB → 38 KB`), recorded live `check:ruleset:parity` & `check:fmsave` health checks, and refreshed this handover baseline from `R684` to post-`R733`.
+- **PR #909 (`Roadmap: R732`)** — Realigned `smoke:e2e`, `offline:check`, and `a11y:audit` with desktop overflow menu, header club/date lookup, current offline Analyst copy, and large-save `localStorage` flush/reload timing; fixed `DataQualityPanel` heading levels (`h2`/`h3`) and `CalibrationGovernanceTab` focusable Governance probes region (`56/56`, `29/29`, `332/332` clean).
+- **PR #908 (`Roadmap: R731`)** — Synced app map to `HEAD`, hardened drift checks/pre-commit triggers, and fixed `CommandPaletteModal` default panels & R715–R718 keywords.
+- **PR #907 (`Roadmap: R730`) / #906 (`R729`) / #905 (`R728`) / #904 (`R727`)** — Code health wave: React 19 ref/context modernisation, `Object.hasOwn`, deduplicated helpers, shared modal/empty-state shells, and dead-code cleanup.
+- **PR #903 (`Roadmap: R726`) / #902 (`R725`) / #901 (`R724`) / #900 (`R723`) / #899 (`R722`)** — Test coverage & QA wave across Chromium E2E, Python mapper stages, and coverage ratchets.
+- **PR #898 (`Roadmap: R721`) / #897 (`R720`) / #896 (`R719`)** — CI/CD workflow extraction & Vercel ignore hardening.
+- **PR #895 (`Roadmap: R718`) / #894 (`R717`) / #893 (`R716`) / #892 (`R715`)** — Multi-variant Rev-60 set-piece editor, custom role weights & ball-zone phase simulator, Best XI pitch & former-player tracker & captaincy audit, and `TeamType` squad units & Bargain Markets.
+- _(Earlier PRs `R661`–`R714` archived in `docs/roadmap-2026-12-23.md`; `R611`–`R660` in `docs/roadmap-2026-12-21.md`.)_
 
 ## Workflow & Handover Rules
 
@@ -41,73 +45,62 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
 
 ---
 
-## Remaining Tasks (29 Total)
+## Remaining Tasks (4 Total — Loop 14 governance only)
 
 ### 1. Strengthen Offline & State Reliability — 0 remaining (completed in R652–R656)
-*All offline, backup/restore, cross-tab sync, and import cancellation tasks are complete.*
+
+_All offline, backup/restore, cross-tab sync, and import cancellation tasks are complete._
 
 ### 2. Protect Save Parsing & Data Accuracy — 0 remaining (completed in R657–R660)
-*All save parser accuracy, division fixtures, mentor market, watchlist diffs, and tactical/league calculation tasks are complete.*
+
+_All save parser accuracy, division fixtures, mentor market, watchlist diffs, and tactical/league calculation tasks are complete._
 
 ### 3. Improve AI Analyst Quality — 0 remaining (completed in R661, R663–R665)
-*All AI route guards, Demo data isolation, offline briefing stability, context accuracy, eval harness, and markdown formatting tasks are complete.*
+
+_All AI route guards, Demo data isolation, offline briefing stability, context accuracy, eval harness, and markdown formatting tasks are complete._
 
 ### 4. Grow User Activation & Analytics — 0 remaining (completed in R667–R668, R672, R674)
-*All telemetry privacy scrubbing, return signals, import funnels, Save Library analytics, AI opt-out, and 429 alerting tasks are complete.*
+
+_All telemetry privacy scrubbing, return signals, import funnels, Save Library analytics, AI opt-out, and 429 alerting tasks are complete._
 
 ### 5. Maintain verified FM27 knowledge — 0 remaining (completed in R684)
-*All fmsave 0.21.0 compatibility gates, built-in playbook terminology, canonical FM27 pitch/planner role mappings, and intra-UK Home Nations 16+ FIFA rules are complete.*
+
+_All fmsave compatibility gates, built-in playbook terminology, canonical FM27 pitch/planner role mappings, and intra-UK Home Nations 16+ FIFA rules are complete._
 
 ### 6. Optimize System Performance — 0 remaining (completed in R670, R673, R675–R676)
-*All UI main-thread stall fixes, snapshot read caching, virtualization, Python Full Sync decoder speedups, and bundle chunking optimizations are complete.*
+
+_All UI main-thread stall fixes, snapshot read caching, virtualization, Python Full Sync decoder speedups, and bundle chunking optimizations are complete._
 
 ### 7. Improve mobile experience — 0 remaining (completed in R677–R678, R680–R681)
-*All mobile action bars, drawers, modals, mentoring map targets, League All view widths, Matches analytics strip, Analyst chat, and shared 44px touch targets are complete.*
 
-### 8. Refine product UI design — 3 tasks
-*Focus: Desktop (1280x800) layout crowding and filter/card placement.*
-1. **P2:** Shortlist hides filters and pushes cards below fold
-2. **P2:** Squad Training crowds desktop layout and overlaps labels
-3. **P2:** League Report crowds desktop chrome and duplicates CTAs
+_All mobile action bars, drawers, modals, mentoring map targets, League All view widths, Matches analytics strip, Analyst chat, and shared 44px touch targets are complete._
+
+### 8. Refine product UI design — 0 remaining (completed through R732)
+
+_Desktop layout refinements, overflow menu parity, and Diagnostics/Calibration Lab accessibility are complete._
 
 ### 9. Maintain Product Excellence — 0 remaining (completed in R681)
-*Save Library removal-impact guidance, clear status badges, reopened target actions, and adaptive wage cap filter action are complete.*
+
+_Save Library removal-impact guidance, clear status badges, reopened target actions, and adaptive wage cap filter action are complete._
 
 ### 10. Refine visual information hierarchy — 0 remaining (completed in R681)
-*LeagueTrajectoryChart and MentoringInfluenceMap now use ResponsiveChartFrame and 12px axis labels.*
 
-### 11. Achieve Competitor Parity — 5 tasks
-*Focus: Read-only companion feature parity (respecting the no save-editor / no raw CA/PA rules).*
-1. **P2:** No multi-variant set-piece editor vs Fm-Match-Lab
-2. **P2:** Guessed squad tiers ignore TeamType vs FMSuperScout
-3. **P2:** No former-player post-exit tracker vs mezzala
-4. **P2:** No custom role attribute weights vs fm27-explorer
-5. **P2:** No ball-zone pitch phase simulator vs half-space
+_LeagueTrajectoryChart and MentoringInfluenceMap now use ResponsiveChartFrame and 12px axis labels._
 
-### 12. Expand Test Coverage & QA — 7 tasks
-*Note: Best run after feature/fix waves land so new tests cover the updated behavior.*
-1. **P2:** Seeded browser E2E skips R596 to R605 workflows
-2. **P2:** Twelve grandfathered React views lack interaction tests
-3. **P2:** Core Python mapper stages lack unit tests
-4. **P2:** Strict wall-clock budgets cause flaky test failures
-5. **P2:** Coverage floors and baselines allow silent regressions
-6. **P2:** Core hooks and validator leave recovery paths untested
-7. **P2:** Browser E2E lacks recovery tests and drifts post-R640
+### 11. Achieve Competitor Parity — 0 remaining (completed in R715–R718)
 
-### 13. Improve Code Health — 10 tasks
-*Note: Best run last so dead-code and duplicate cleanup sweeps up anything left after the waves above.*
-1. **P2:** Duplicated primary role resolution causes behavioral drift
-2. **P2:** WebKit matrix script duplicates Chromium audit helpers
-3. **P2:** Server routers duplicate body-parser error middleware
-4. **P2:** Empty states duplicate import and sample buttons
-5. **P2:** Duplicated mentoring trio scoring risks silent drift
-6. **P2:** Seven files use deprecated React 19 APIs
-7. **P2:** Save library and decode modules contain dead exports
-8. **P2:** Seven UI components declare 18 unused props
-9. **P3:** Legacy hasOwnProperty calls remain across 13 files
-10. **P3:** Analytics and recruitment utilities contain unused exports
+_Multi-variant Rev-60 set-piece editor, `TeamType` squad units, former-player tracker, custom role weights, and ball-zone pitch phase simulator are complete._
 
-### 14. Improve Existing Loops — 4 tasks *(Workspace governance — requires user approval)*
+### 12. Expand Test Coverage & QA — 0 remaining (completed in R722–R726, R732)
+
+_Seeded & real-save E2E, Python mapper stage coverage, coverage ratchets, and real-save browser gate alignment are complete._
+
+### 13. Improve Code Health — 0 remaining (completed in R727–R730)
+
+_Dead code cleanup, shared modal/empty-state shells, deduplicated helpers, React 19 modernisation, and `Object.hasOwn` migration are complete._
+
+### 14. Improve Existing Loops — 4 tasks _(Workspace governance — requires user approval)_
+
 1. **P1:** Unguarded auto-submit loops collide on core files
 2. **P2:** Ten peer loop pairs lack scope boundaries
 3. **P2:** Four loop metrics drift or cross boundaries
