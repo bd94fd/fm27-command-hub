@@ -3,11 +3,18 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * Modular E2E scenario: CommandPaletteModal keyboard shortcut open (`Ctrl+K`),
- * query filtering, ArrowDown/ArrowUp keyboard navigation, Escape close, and
- * Enter navigation across views (R585).
+ * query filtering, ArrowDown/ArrowUp keyboard navigation, Escape close,
+ * post-R641 sub-panel commands across Squad/Recruitment/Matches/Staff,
+ * `?tab=`/`?panel=` URL sync, `Page.reload` persistence, browser Back/Forward
+ * history navigation, and overlay modal/drawer commands (R585, R671, R726).
  */
 
-import { hasErrorBoundary, seedAndReload, setInputValue } from './helpers.mjs';
+import {
+  hasErrorBoundary,
+  reloadAndWaitHydrated,
+  seedAndReload,
+  setInputValue,
+} from './helpers.mjs';
 
 async function pressKey(client, { key, code, windowsVirtualKeyCode, modifiers = 0 }) {
   await client.send('Input.dispatchKeyEvent', {
@@ -49,6 +56,89 @@ async function openPaletteViaShortcut(client) {
         interval: 150,
         label: 'CommandPaletteModal opens via Ctrl+K',
       })
+      .catch(() => false),
+  );
+}
+
+async function selectPaletteCommand(client, { query, optionPattern, label }) {
+  const opened = await openPaletteViaShortcut(client);
+  if (!opened) return false;
+
+  const typed = await setInputValue(client, '#command-palette-search', query);
+  if (!typed) return false;
+
+  const optionReady = Boolean(
+    await client
+      .waitFor(
+        `(() => {
+          const re = new RegExp(${JSON.stringify(optionPattern)}, 'i');
+          const options = [...document.querySelectorAll('#command-palette-listbox [role="option"]')];
+          return options.some((opt) => re.test((opt.textContent || '').replace(/\\s+/g, ' ').trim()));
+        })()`,
+        { timeout: 8000, interval: 100, label: `CommandPaletteModal option ${label}` },
+      )
+      .catch(() => false),
+  );
+  if (!optionReady) return false;
+
+  const firstMatches = Boolean(
+    await client.evaluate(`(() => {
+      const re = new RegExp(${JSON.stringify(optionPattern)}, 'i');
+      const first = document.querySelector('#command-palette-listbox [role="option"]');
+      return Boolean(first && re.test((first.textContent || '').replace(/\\s+/g, ' ').trim()));
+    })()`),
+  );
+
+  if (firstMatches) {
+    await client.evaluate(`document.getElementById('command-palette-search')?.focus()`);
+    await pressKey(client, { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+  } else {
+    const clicked = Boolean(
+      await client.evaluate(`(() => {
+        const re = new RegExp(${JSON.stringify(optionPattern)}, 'i');
+        const opt = [...document.querySelectorAll('#command-palette-listbox [role="option"]')].find(
+          (el) => re.test((el.textContent || '').replace(/\\s+/g, ' ').trim()),
+        );
+        if (!opt) return false;
+        opt.click();
+        return true;
+      })()`),
+    );
+    if (!clicked) return false;
+  }
+
+  return Boolean(
+    await client
+      .waitFor(`!document.getElementById('command-palette-search')`, {
+        timeout: 8000,
+        interval: 100,
+        label: `CommandPaletteModal closes after selecting ${label}`,
+      })
+      .catch(() => false),
+  );
+}
+
+async function waitForUrlTabAndPanel(client, expectedTab, expectedPanel, label, timeout = 12000) {
+  return Boolean(
+    await client
+      .waitFor(
+        `(() => {
+          const params = new URLSearchParams(window.location.search);
+          const tab = params.get('tab');
+          const panel = params.get('panel');
+          const main = document.querySelector('main[data-active-tab]');
+          if (!main || main.getAttribute('data-active-tab') !== ${JSON.stringify(expectedTab)}) {
+            return false;
+          }
+          if (tab !== ${JSON.stringify(expectedTab)}) return false;
+          if (${JSON.stringify(expectedPanel)} && panel !== ${JSON.stringify(expectedPanel)}) {
+            return false;
+          }
+          const text = (main.innerText || '').replace(/\\s+/g, ' ').trim();
+          return text.length > 80 && !/^Loading\\b|Loading\\s+[A-Za-z ]+(?:\\.\\.\\.|…)/i.test(text);
+        })()`,
+        { timeout, interval: 150, label },
+      )
       .catch(() => false),
   );
 }
@@ -166,7 +256,7 @@ export async function runCommandPaletteScenario({ client, seedJson, check }) {
       }
     }
 
-    const boundary = await hasErrorBoundary(client);
+    const baseBoundary = await hasErrorBoundary(client);
     check(
       'CommandPaletteModal opens via Ctrl+K, filters queries, navigates by keyboard, and closes on Escape',
       Boolean(
@@ -175,9 +265,198 @@ export async function runCommandPaletteScenario({ client, seedJson, check }) {
         keyboardNavOk &&
         closedViaEscape &&
         navigatedViaEnter &&
-        !boundary,
+        !baseBoundary,
       ),
       `opened=${openedViaShortcut}, filtered=${filteredOk}, kbNav=${keyboardNavOk}, escClose=${closedViaEscape}, enterNav=${navigatedViaEnter}`,
+    );
+
+    // 6. Post-R641 sub-panel commands across Squad, Recruitment, Matches, and Staff
+    //    with ?tab=/?panel= URL updates, Page.reload persistence, and Back/Forward history.
+    const subPanelRoutes = [
+      {
+        query: 'Squad Analytics & Charts',
+        optionPattern: 'Squad Analytics & Charts',
+        tab: 'squad',
+        panel: 'analytics',
+        label: 'Squad Analytics',
+      },
+      {
+        query: 'Squad Depth Audit',
+        optionPattern: 'Squad Depth Audit',
+        tab: 'recruitment',
+        panel: 'audit',
+        label: 'Recruitment Depth Audit',
+      },
+      {
+        query: 'Match Trends & xG Momentum',
+        optionPattern: 'Match Trends & xG Momentum',
+        tab: 'matches',
+        panel: 'trends',
+        label: 'Matches Trends',
+      },
+      {
+        query: 'Staff Training & Dept Matrix',
+        optionPattern: 'Staff Training & Dept Matrix',
+        tab: 'staff',
+        panel: 'matrix',
+        label: 'Staff Matrix',
+      },
+    ];
+
+    const routeResults = [];
+    for (const route of subPanelRoutes) {
+      const selected = await selectPaletteCommand(client, {
+        query: route.query,
+        optionPattern: route.optionPattern,
+        label: route.label,
+      });
+      const synced =
+        selected &&
+        (await waitForUrlTabAndPanel(
+          client,
+          route.tab,
+          route.panel,
+          `${route.label} URL ?tab=${route.tab}&panel=${route.panel}`,
+        ));
+      routeResults.push({ label: route.label, ok: Boolean(selected && synced) });
+    }
+    const allSubPanelsOk = routeResults.every((r) => r.ok);
+
+    // Verify Page.reload restores ?tab=staff&panel=matrix cleanly
+    let reloadPersisted = false;
+    if (allSubPanelsOk) {
+      await reloadAndWaitHydrated(client, 'hydration after reload on ?tab=staff&panel=matrix');
+      reloadPersisted = await waitForUrlTabAndPanel(
+        client,
+        'staff',
+        'matrix',
+        'Page.reload preserves ?tab=staff&panel=matrix',
+      );
+    }
+
+    // Verify browser Back/Forward history across post-R641 sub-panels
+    let backToMatchesOk = false;
+    let backToRecruitmentOk = false;
+    let forwardToMatchesOk = false;
+    if (reloadPersisted) {
+      await client.evaluate(`window.history.back(); true;`);
+      backToMatchesOk = await waitForUrlTabAndPanel(
+        client,
+        'matches',
+        'trends',
+        'Browser Back restores ?tab=matches&panel=trends',
+      );
+      if (backToMatchesOk) {
+        await client.evaluate(`window.history.back(); true;`);
+        backToRecruitmentOk = await waitForUrlTabAndPanel(
+          client,
+          'recruitment',
+          'audit',
+          'Browser Back restores ?tab=recruitment&panel=audit',
+        );
+      }
+      if (backToRecruitmentOk) {
+        await client.evaluate(`window.history.forward(); true;`);
+        forwardToMatchesOk = await waitForUrlTabAndPanel(
+          client,
+          'matches',
+          'trends',
+          'Browser Forward restores ?tab=matches&panel=trends',
+        );
+      }
+    }
+
+    const navBoundary = await hasErrorBoundary(client);
+    check(
+      'CommandPaletteModal post-R641 sub-panels sync ?tab=/?panel= URLs, persist across reload, and support Back/Forward history',
+      Boolean(
+        allSubPanelsOk &&
+        reloadPersisted &&
+        backToMatchesOk &&
+        backToRecruitmentOk &&
+        forwardToMatchesOk &&
+        !navBoundary,
+      ),
+      `routes=${routeResults.map((r) => `${r.label}:${r.ok}`).join(',')}, reload=${reloadPersisted}, back1=${backToMatchesOk}, back2=${backToRecruitmentOk}, fwd=${forwardToMatchesOk}`,
+    );
+
+    // 7. Post-R641 overlay commands: Share & Export Report, Save Library, Knowledge Base.
+    const overlaySpecs = [
+      {
+        query: 'Share & Export Report',
+        optionPattern: 'Share & Export Report',
+        openExpr: `Boolean(document.querySelector('section[aria-label="Choose a report"]'))`,
+        label: 'Share & Export Report modal',
+      },
+      {
+        query: 'Save Library',
+        optionPattern: '^Save Library',
+        openExpr: `Boolean(document.getElementById('save-library-drawer'))`,
+        label: 'Save Library drawer',
+      },
+      {
+        query: 'Verified Knowledge Base',
+        optionPattern: 'Verified Knowledge Base',
+        openExpr: `Boolean(document.querySelector('[role="dialog"][aria-label="FM27 verified knowledge base"]'))`,
+        label: 'Knowledge Base modal',
+      },
+    ];
+
+    const overlayResults = [];
+    for (const overlay of overlaySpecs) {
+      await client
+        .waitFor(`!document.querySelector('[role="dialog"]')`, {
+          timeout: 5000,
+          interval: 100,
+          label: `no open dialog before ${overlay.label}`,
+        })
+        .catch(() => false);
+      const selected = await selectPaletteCommand(client, {
+        query: overlay.query,
+        optionPattern: overlay.optionPattern,
+        label: overlay.label,
+      });
+      const opened =
+        selected &&
+        Boolean(
+          await client
+            .waitFor(overlay.openExpr, {
+              timeout: 15000,
+              interval: 150,
+              label: `${overlay.label} opens from CommandPaletteModal`,
+            })
+            .catch(() => false),
+        );
+      let closed = false;
+      if (opened) {
+        await client
+          .evaluate(
+            `new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))`,
+          )
+          .catch(() => null);
+        await pressKey(client, { key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+        closed = Boolean(
+          await client
+            .waitFor(`!(${overlay.openExpr})`, {
+              timeout: 8000,
+              interval: 100,
+              label: `${overlay.label} closes on Escape`,
+            })
+            .catch(() => false),
+        );
+      }
+      overlayResults.push({
+        label: overlay.label,
+        ok: Boolean(selected && opened && closed),
+        detail: `sel=${selected},open=${opened},close=${closed}`,
+      });
+    }
+
+    const overlayBoundary = await hasErrorBoundary(client);
+    check(
+      'CommandPaletteModal launches Share & Export Report, Save Library, and Knowledge Base overlays cleanly',
+      Boolean(overlayResults.every((r) => r.ok) && !overlayBoundary),
+      overlayResults.map((r) => `${r.label}:${r.ok}(${r.detail})`).join(', '),
     );
   } finally {
     await seedAndReload(client, seedJson, 're-seed Arsenal after CommandPaletteModal scenario');

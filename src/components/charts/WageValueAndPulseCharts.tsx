@@ -173,6 +173,7 @@ export interface MatchdayXgPulseRibbonProps {
   matches: readonly MatchLogEntry[];
   includeFriendlies?: boolean;
   scopeLabel?: string;
+  headingLevel?: 2 | 3;
 }
 
 const RESULT_PILL: Record<'W' | 'D' | 'L', string> = {
@@ -185,6 +186,7 @@ export const MatchdayXgPulseRibbon: React.FC<MatchdayXgPulseRibbonProps> = ({
   matches,
   includeFriendlies = false,
   scopeLabel,
+  headingLevel = 3,
 }) => {
   const pulse = useMemo(
     () => buildMatchdayXgPulse(matches, 10, { includeFriendlies }),
@@ -208,7 +210,11 @@ export const MatchdayXgPulseRibbon: React.FC<MatchdayXgPulseRibbonProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-white">
+            <SectionHeading
+              level={headingLevel}
+              scale="card"
+              className="text-slate-900 dark:text-white"
+            >
               Matchday xG Pulse
             </SectionHeading>
             {scopeLabel && (
