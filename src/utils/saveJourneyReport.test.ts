@@ -812,3 +812,172 @@ test('R407: buildDeepJourneyReport formats squad wage deltas and contract change
     assert.equal(combined.includes('£'), false, `Expected zero £ in ${symbol} journey report`);
   }
 });
+
+test('R738: buildDeepJourneyReport and diffSaveHistoryPoints guard unknown ages, age 0 former players, and capped/unset/zero market values', () => {
+  const prev = snap({
+    cacheKey: 'r738-prev',
+    inGameDate: '01/10/2027',
+    capturedAt: '2027-10-01T10:00:00.000Z',
+    players: [
+      player({
+        uid: 101,
+        name: 'Riser Capped',
+        age: 24,
+        ability: 3.0,
+        marketValue: 500_000,
+        marketValueState: 'known',
+      }),
+      player({
+        uid: 102,
+        name: 'Faller Unset',
+        age: 28,
+        ability: 3.5,
+        marketValue: 1_200_000,
+        marketValueState: 'unset',
+      }),
+      player({
+        uid: 103,
+        name: 'Unknown Age Mid',
+        age: Number.NaN,
+        ability: 3.0,
+        marketValue: 400_000,
+        marketValueState: 'known',
+      }),
+      player({
+        uid: 104,
+        name: 'Zero Age Forward',
+        age: 0,
+        ability: 3.0,
+        marketValue: 400_000,
+        marketValueState: 'known',
+      }),
+      player({
+        uid: 105,
+        name: 'Departed Sentinel',
+        age: 25,
+        ability: 3.0,
+        marketValue: 600_000,
+        marketValueState: 'known',
+      }),
+    ],
+  });
+
+  const curr = snap({
+    cacheKey: 'r738-curr',
+    inGameDate: '15/11/2027',
+    capturedAt: '2027-11-15T10:00:00.000Z',
+    players: [
+      player({
+        uid: 101,
+        name: 'Riser Capped',
+        age: 24,
+        ability: 3.5,
+        marketValue: 300_000_000,
+        marketValueState: 'capped',
+      }),
+      player({
+        uid: 102,
+        name: 'Faller Unset',
+        age: 28,
+        ability: 3.0,
+        marketValue: 900_000,
+        marketValueState: 'known',
+      }),
+      player({
+        uid: 103,
+        name: 'Unknown Age Mid',
+        age: Number.NaN,
+        ability: 3.2,
+        marketValue: 500_000,
+        marketValueState: 'zero',
+      }),
+      player({
+        uid: 104,
+        name: 'Zero Age Forward',
+        age: 0,
+        ability: 3.0,
+        marketValue: 400_000,
+        marketValueState: 'known',
+      }),
+      player({
+        uid: 201,
+        name: 'Newgen Capped',
+        age: 18,
+        ability: 2.5,
+        marketValue: 300_000_000,
+        marketValueState: 'capped',
+      }),
+      player({
+        uid: 202,
+        name: 'Newgen ZeroState',
+        age: 18,
+        ability: 2.5,
+        marketValue: 100_000,
+        marketValueState: 'zero',
+      }),
+      player({
+        uid: 203,
+        name: 'Newgen Valid',
+        age: 19,
+        ability: 2.5,
+        marketValue: 750_000,
+        marketValueState: 'known',
+      }),
+    ],
+    formerPlayers: [
+      {
+        uid: 105,
+        name: 'Departed Sentinel',
+        position: 'MC',
+        age: 0,
+        ability: 3.1,
+        marketValue: 300_000_000,
+        marketValueState: 'capped',
+        wagePw: 1200,
+        status: 'at_new_club',
+        currentClub: 'Rival FC',
+      },
+    ],
+  });
+
+  const allInvalidAgesSnap = snap({
+    cacheKey: 'r738-all-invalid-ages',
+    inGameDate: '20/12/2027',
+    capturedAt: '2027-12-20T10:00:00.000Z',
+    players: [
+      player({ uid: 301, name: 'NaN Age', age: Number.NaN }),
+      player({ uid: 302, name: 'Zero Age', age: 0 }),
+    ],
+  });
+
+  const diff = diffSaveHistoryPoints(prev, curr);
+
+  const cappedRiser = diff.risers.find((r) => r.uid === 101);
+  assert.ok(cappedRiser);
+  assert.equal(cappedRiser.valueDelta, null);
+
+  const zeroStateRiser = diff.risers.find((r) => r.uid === 103);
+  assert.ok(zeroStateRiser);
+  assert.equal(zeroStateRiser.valueDelta, null);
+
+  const unsetFaller = diff.fallers.find((f) => f.uid === 102);
+  assert.ok(unsetFaller);
+  assert.equal(unsetFaller.valueDelta, null);
+
+  assert.equal(diff.newgens.find((n) => n.uid === 201)?.valueDelta, null);
+  assert.equal(diff.newgens.find((n) => n.uid === 202)?.valueDelta, null);
+  assert.equal(diff.newgens.find((n) => n.uid === 203)?.valueDelta, 750_000);
+
+  const former = diff.formerPlayers.find((f) => f.uid === 105);
+  assert.ok(former);
+  assert.equal(former.currentAge, null);
+  assert.equal(former.currentMarketValue, null);
+  assert.equal(former.marketValueDelta, null);
+
+  const report = buildDeepJourneyReport(prev, curr, [prev, curr, allInvalidAgesSnap], []);
+  // prev valid ages: 24, 28, 25 -> avg 25.7 (ignores NaN and 0)
+  assert.equal(Number.isFinite(report.timeline[0].avgAge), true);
+  assert.equal(report.timeline[0].avgAge, 25.7);
+  // allInvalidAgesSnap has no positive finite ages -> 0 (not NaN)
+  assert.equal(report.timeline[2].avgAge, 0);
+});

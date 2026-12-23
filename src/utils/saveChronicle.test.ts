@@ -784,3 +784,113 @@ test('R548: enrichChronicleChapters breaks equal-margin biggestWin ties by highe
   assert.equal(resHigherGf.biggestWin?.score, '4-1');
   assert.equal(resHigherGf.biggestWin?.margin, 3);
 });
+
+test('R738: enrichChronicleChapters excludes onTrial players from transfers and clears capped/unset/zero marketValueLabel', () => {
+  const chapter: ChronicleChapter = {
+    id: 'ch-r738',
+    clubScope: 'ajax',
+    title: 'Clean Transfer Chronicle',
+    kicker: '2026/27',
+    pullQuote: '',
+    body: '',
+    startDate: '01/08/2026',
+    endDate: '31/12/2026',
+    sortOrder: 0,
+    createdAt: '2026-08-01T00:00:00Z',
+    updatedAt: '2026-12-31T00:00:00Z',
+  };
+
+  const earlySnap = {
+    ...createSaveHistoryPoint({
+      saveName: 'ajax_early.fm',
+      inGameDate: '01/08/2026',
+      clubName: 'Ajax',
+      players: [
+        makePlayer({ uid: 1, name: 'Core Captain', marketValue: 5_000_000 }),
+        makePlayer({
+          uid: 2,
+          name: 'Departing Trialist',
+          onTrial: true,
+          marketValue: 1_000_000,
+        }),
+        makePlayer({
+          uid: 3,
+          name: 'Departing Unset',
+          marketValue: 2_000_000,
+          marketValueState: 'unset',
+        }),
+      ],
+    }),
+    capturedAt: '2026-08-01T10:00:00Z',
+  };
+
+  const lateSnap = {
+    ...createSaveHistoryPoint({
+      saveName: 'ajax_late.fm',
+      inGameDate: '31/12/2026',
+      clubName: 'Ajax',
+      players: [
+        makePlayer({ uid: 1, name: 'Core Captain', marketValue: 5_000_000 }),
+        makePlayer({
+          uid: 4,
+          name: 'Arriving Trialist',
+          onTrial: true,
+          marketValue: 2_000_000,
+        }),
+        makePlayer({
+          uid: 5,
+          name: 'Capped Academy Star',
+          marketValue: 300_000_000,
+          marketValueState: 'capped',
+        }),
+        makePlayer({
+          uid: 6,
+          name: 'Zero State Signing',
+          marketValue: 1_500_000,
+          marketValueState: 'zero',
+        }),
+        makePlayer({
+          uid: 7,
+          name: 'Valid Signing',
+          marketValue: 4_500_000,
+          marketValueState: 'ok',
+        }),
+      ],
+    }),
+    capturedAt: '2026-12-31T10:00:00Z',
+  };
+
+  const [enriched] = enrichChronicleChapters({
+    clubName: 'Ajax',
+    chapters: [chapter],
+    snapshots: [earlySnap, lateSnap],
+    matches: [],
+    currencySymbol: '£',
+  });
+
+  assert.deepEqual(enriched.arrivals.map((a) => a.name).sort(), [
+    'Capped Academy Star',
+    'Valid Signing',
+    'Zero State Signing',
+  ]);
+  assert.deepEqual(
+    enriched.departures.map((d) => d.name),
+    ['Departing Unset'],
+  );
+  assert.equal(
+    enriched.arrivals.find((a) => a.name === 'Capped Academy Star')?.marketValueLabel,
+    null,
+  );
+  assert.equal(
+    enriched.arrivals.find((a) => a.name === 'Zero State Signing')?.marketValueLabel,
+    null,
+  );
+  assert.equal(
+    enriched.arrivals.find((a) => a.name === 'Valid Signing')?.marketValueLabel,
+    '£4.50M',
+  );
+  assert.equal(
+    enriched.departures.find((d) => d.name === 'Departing Unset')?.marketValueLabel,
+    null,
+  );
+});

@@ -341,3 +341,161 @@ test('R411: buildSaveChronicleHtml and buildSaveChronicleMarkdown cover empty ch
   assert.ok(multiMd.includes('### Key Departures'));
   assert.ok(multiMd.includes('- Outgoing Veteran (GK) — 2.0★'));
 });
+
+test('R738: enriched Chronicle Markdown and HTML exports omit trialist names and £300.00M capped sentinels', async () => {
+  const { enrichChronicleChapters } = await import('./saveChronicle');
+  const { createSaveHistoryPoint } = await import('../services/saveCache');
+
+  const earlySnap = {
+    ...createSaveHistoryPoint({
+      saveName: 'zelzate_early.fm',
+      inGameDate: '01/08/2027',
+      clubName: 'KVV Zelzate',
+      players: [],
+    }),
+    capturedAt: '2027-08-01T10:00:00Z',
+    players: [
+      {
+        uid: 1,
+        name: 'Core Starter',
+        position: 'MC',
+        age: 24,
+        ability: 3.5,
+        potential: 3.5,
+        wagePw: 1200,
+        expires: '30/06/2029',
+        status: 'Starter',
+        apps: 10,
+        goals: 2,
+        assists: 2,
+        rating: 7.1,
+        marketValue: 1_000_000,
+        marketValueState: 'ok' as const,
+      },
+      {
+        uid: 2,
+        name: 'Temp Trialist Out',
+        position: 'ST (C)',
+        age: 19,
+        ability: 2.5,
+        potential: 3.0,
+        wagePw: 0,
+        expires: '15/08/2027',
+        status: 'Rotation',
+        apps: 0,
+        goals: 0,
+        assists: 0,
+        rating: 0,
+        onTrial: true,
+        marketValue: 500_000,
+        marketValueState: 'ok' as const,
+      },
+    ],
+  };
+
+  const lateSnap = {
+    ...createSaveHistoryPoint({
+      saveName: 'zelzate_late.fm',
+      inGameDate: '31/12/2027',
+      clubName: 'KVV Zelzate',
+      players: [],
+    }),
+    capturedAt: '2027-12-31T10:00:00Z',
+    players: [
+      {
+        uid: 1,
+        name: 'Core Starter',
+        position: 'MC',
+        age: 24,
+        ability: 3.5,
+        potential: 3.5,
+        wagePw: 1200,
+        expires: '30/06/2029',
+        status: 'Starter',
+        apps: 20,
+        goals: 4,
+        assists: 4,
+        rating: 7.2,
+        marketValue: 1_000_000,
+        marketValueState: 'ok' as const,
+      },
+      {
+        uid: 3,
+        name: 'Temp Trialist In',
+        position: 'D (R)',
+        age: 20,
+        ability: 2.5,
+        potential: 3.0,
+        wagePw: 0,
+        expires: '15/01/2028',
+        status: 'Rotation',
+        apps: 0,
+        goals: 0,
+        assists: 0,
+        rating: 0,
+        onTrial: true,
+        marketValue: 600_000,
+        marketValueState: 'ok' as const,
+      },
+      {
+        uid: 4,
+        name: 'Academy Wonderkid',
+        position: 'AM (C)',
+        age: 18,
+        ability: 3.0,
+        potential: 4.5,
+        wagePw: 400,
+        expires: '30/06/2030',
+        status: 'Youth',
+        apps: 5,
+        goals: 1,
+        assists: 2,
+        rating: 7.0,
+        marketValue: 300_000_000,
+        marketValueState: 'capped' as const,
+      },
+    ],
+  };
+
+  const enriched = enrichChronicleChapters({
+    clubName: 'KVV Zelzate',
+    chapters: [
+      {
+        id: 'ch-export-r738',
+        clubScope: 'kvv zelzate',
+        title: 'Winter Chapter',
+        kicker: '2027/28',
+        pullQuote: '',
+        body: '',
+        startDate: '01/08/2027',
+        endDate: '31/12/2027',
+        sortOrder: 0,
+        createdAt: '2027-08-01T00:00:00Z',
+        updatedAt: '2027-12-31T00:00:00Z',
+      },
+    ],
+    snapshots: [earlySnap, lateSnap],
+    matches: [],
+    currencySymbol: '£',
+  });
+
+  const md = buildSaveChronicleMarkdown({
+    clubName: 'KVV Zelzate',
+    saveDate: '31/12/2027',
+    chapters: enriched,
+    recap: null,
+  });
+  const html = buildSaveChronicleHtml({
+    clubName: 'KVV Zelzate',
+    saveDate: '31/12/2027',
+    chapters: enriched,
+    recap: null,
+  });
+
+  for (const output of [md, html]) {
+    assert.equal(output.includes('Temp Trialist In'), false);
+    assert.equal(output.includes('Temp Trialist Out'), false);
+    assert.equal(output.includes('£300.00M'), false);
+    assert.ok(output.includes('Academy Wonderkid'));
+  }
+});

@@ -28,6 +28,7 @@ import {
   formatStarRating,
   type CurrencySymbol,
 } from './formatting';
+import { readValidMarketValue } from './valuationGuards';
 
 export type ChronicleMilestoneTone = 'emerald' | 'sky' | 'amber' | 'rose' | 'slate';
 
@@ -164,16 +165,13 @@ function toTransferHighlight(
   player: CompactPlayerSnapshot,
   currencySymbol: CurrencySymbol,
 ): ChronicleTransferHighlight {
+  const validMarketValue = readValidMarketValue(player, { requirePositive: true });
   return {
     name: player.name,
     position: player.position,
     abilityStars: formatStarRating(player.ability),
     marketValueLabel:
-      typeof player.marketValue === 'number' &&
-      Number.isFinite(player.marketValue) &&
-      player.marketValue > 0
-        ? formatClubMoney(player.marketValue, currencySymbol)
-        : null,
+      validMarketValue !== null ? formatClubMoney(validMarketValue, currencySymbol) : null,
   };
 }
 
@@ -265,17 +263,19 @@ function buildEnrichedChronicleChapter(
       if (delta !== 0) leaguePositionSwing = { from: ePos, to: lPos, delta };
     }
 
-    const earlyUids = new Set(earliestSnap.players.map((p) => p.uid));
-    const lateUids = new Set(latestSnap.players.map((p) => p.uid));
+    const earliestPermanent = earliestSnap.players.filter((p) => !p.onTrial);
+    const latestPermanent = latestSnap.players.filter((p) => !p.onTrial);
+    const earlyUids = new Set(earliestPermanent.map((p) => p.uid));
+    const lateUids = new Set(latestPermanent.map((p) => p.uid));
     const byStars = (a: ChronicleTransferHighlight, b: ChronicleTransferHighlight) =>
       Number.parseFloat(b.abilityStars) - Number.parseFloat(a.abilityStars);
-    for (const p of latestSnap.players) {
+    for (const p of latestPermanent) {
       if (!earlyUids.has(p.uid)) {
         arrivalUids.add(p.uid);
         arrivals.push(toTransferHighlight(p, currencySymbol));
       }
     }
-    for (const p of earliestSnap.players) {
+    for (const p of earliestPermanent) {
       if (!lateUids.has(p.uid)) departures.push(toTransferHighlight(p, currencySymbol));
     }
     arrivals.sort(byStars);
