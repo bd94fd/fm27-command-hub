@@ -486,4 +486,59 @@ describe('ClubGovernanceBanner interactive disclosures and variants', () => {
     assert.ok(screen.getByText(/Jonas De Vries/));
     await harness.flushMicrotasks(5);
   });
+
+  test('R740: emits full_sync_cta_clicked with source club_governance when Run Full Sync is clicked', async () => {
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../utils/telemetry');
+    const { resetUsageSignalStateForTests } = await import('../utils/usageSignals');
+
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_r740_club_governance_test' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      let fullSyncCalls = 0;
+      const governance = makeGovernance({
+        seasonStatsAvailable: false,
+        promisesAtRiskCount: 0,
+        playerPromiseAudits: [],
+      });
+
+      render(
+        <ClubGovernanceBanner
+          governance={governance}
+          onRequestFullSync={() => {
+            fullSyncCalls += 1;
+          }}
+        />,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Run Full Sync' }));
+      assert.equal(fullSyncCalls, 1);
+      assert.deepEqual(captured, [
+        {
+          event: 'full_sync_cta_clicked',
+          properties: {
+            app_version: '1.0.0',
+            source: 'club_governance',
+          },
+        },
+      ]);
+      await harness.flushMicrotasks(5);
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });

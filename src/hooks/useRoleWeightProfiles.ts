@@ -6,10 +6,15 @@
  * cross-tab sync and Demo Mode storage isolation via WorkspaceSessionContext.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
 import { subscribeCrossTabStore } from '../services/crossTabSync';
 import type { StorageLike } from '../utils/browserStorage';
+import {
+  captureEvent,
+  reportWorkflowFailure,
+  type RoleWeightImportSourceValue,
+} from '../utils/telemetry';
 import {
   buildRoleWeightKey,
   type RoleAttributeWeightMap,
@@ -50,11 +55,25 @@ export interface UseRoleWeightProfilesResult {
   ) => void;
   resetRoleWeights: (phase: RoleWeightPhaseKey, roleName: string) => void;
   resetAllRoles: () => void;
-  importProfileJson: (rawJson: string) => RoleWeightImportResult;
+  importProfileJson: (
+    rawJson: string,
+    source?: RoleWeightImportSourceValue,
+  ) => RoleWeightImportResult;
 }
 
 function generateProfileId(): string {
   return `rwp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function withClubState(
+  prev: StoredRoleWeightProfiles,
+  clubKey: string,
+  nextClub: { activeProfileId: string; profiles: RoleWeightProfile[] },
+): StoredRoleWeightProfiles {
+  return {
+    ...prev,
+    clubs: { ...prev.clubs, [clubKey]: nextClub },
+  };
 }
 
 export function useRoleWeightProfiles(
@@ -68,26 +87,48 @@ export function useRoleWeightProfiles(
   const [store, setStore] = useState<StoredRoleWeightProfiles>(() =>
     readRoleWeightProfilesStore(storage),
   );
+  const storeRef = useRef<StoredRoleWeightProfiles>(store);
 
   // Re-hydrate when club, storage adapter, or session reset nonce changes
   useEffect(() => {
-    setStore(readRoleWeightProfilesStore(storage));
+    const hydrated = readRoleWeightProfilesStore(storage);
+    storeRef.current = hydrated;
+    setStore(hydrated);
   }, [storage, clubKey, session.sessionResetNonce]);
 
   // Subscribe to cross-tab invalidations
   useEffect(() => {
     return subscribeCrossTabStore('roleWeightProfiles', () => {
-      setStore(readRoleWeightProfilesStore(storage));
+      const hydrated = readRoleWeightProfilesStore(storage);
+      storeRef.current = hydrated;
+      setStore(hydrated);
     });
   }, [storage]);
 
   const commitStore = useCallback(
-    (updater: (prev: StoredRoleWeightProfiles) => StoredRoleWeightProfiles) => {
-      setStore((prev) => {
-        const next = updater(prev);
-        writeRoleWeightProfilesStore(next, storage);
-        return next;
-      });
+    (
+      updater: (prev: StoredRoleWeightProfiles) => StoredRoleWeightProfiles,
+      operation: 'put' | 'delete' = 'put',
+      stage = 'save_profiles',
+    ): boolean => {
+      const prev = storeRef.current;
+      const next = updater(prev);
+      if (next === prev) return false;
+      storeRef.current = next;
+      setStore(next);
+      const result = writeRoleWeightProfilesStore(next, storage);
+      if (!result.ok) {
+        reportWorkflowFailure({
+          scope: 'role_weight_profiles.storage',
+          stage,
+          message: `Role weight profiles ${stage} failed in browser storage`,
+          event: {
+            name: 'storage_write_failed',
+            properties: { store: 'role_weight_profiles', operation },
+          },
+        });
+      }
+      return true;
     },
     [storage],
   );
@@ -111,52 +152,68 @@ export function useRoleWeightProfiles(
 
   const selectProfile = useCallback(
     (profileId: string) => {
-      commitStore((prev) => {
-        const cur = getClubRoleWeightState(prev, clubKey);
-        const valid =
-          profileId === DEFAULT_ROLE_WEIGHT_PROFILE_ID ||
-          cur.profiles.some((p) => p.id === profileId);
-        if (!valid || cur.activeProfileId === profileId) return prev;
-        return {
-          ...prev,
-          clubs: {
-            ...prev.clubs,
-            [clubKey]: {
-              ...cur,
-              activeProfileId: profileId,
-            },
-          },
-        };
-      });
+      let profileCount = 0;
+      const changed = commitStore(
+        (prev) => {
+          const cur = getClubRoleWeightState(prev, clubKey);
+          const valid =
+            profileId === DEFAULT_ROLE_WEIGHT_PROFILE_ID ||
+            cur.profiles.some((p) => p.id === profileId);
+          if (!valid || cur.activeProfileId === profileId) return prev;
+          profileCount = cur.profiles.length;
+          return withClubState(prev, clubKey, { ...cur, activeProfileId: profileId });
+        },
+        'put',
+        'select_profile',
+      );
+      if (changed) {
+        captureEvent('role_weight_profile_selected', {
+          is_default: profileId === DEFAULT_ROLE_WEIGHT_PROFILE_ID,
+          profile_count: profileCount,
+        });
+      }
     },
     [clubKey, commitStore],
   );
 
-  const createProfile = useCallback(
-    (name: string, seedRoles?: Record<string, RoleAttributeWeightMap>): RoleWeightProfile => {
+  const insertProfile = useCallback(
+    (
+      name: string,
+      seedRoles: Record<string, RoleAttributeWeightMap> | undefined,
+      stage: string,
+    ): { created: RoleWeightProfile; profileCount: number } => {
       const created: RoleWeightProfile = {
         id: generateProfileId(),
         name: name.trim() || 'Custom Weights',
         updatedAt: new Date().toISOString(),
         roles: seedRoles ? { ...seedRoles } : {},
       };
-      commitStore((prev) => {
-        const cur = getClubRoleWeightState(prev, clubKey);
-        const nextProfiles = [...cur.profiles, created].slice(-MAX_ROLE_WEIGHT_PROFILES_PER_CLUB);
-        return {
-          ...prev,
-          clubs: {
-            ...prev.clubs,
-            [clubKey]: {
-              activeProfileId: created.id,
-              profiles: nextProfiles,
-            },
-          },
-        };
-      });
-      return created;
+      let profileCount = 1;
+      commitStore(
+        (prev) => {
+          const cur = getClubRoleWeightState(prev, clubKey);
+          const nextProfiles = [...cur.profiles, created].slice(-MAX_ROLE_WEIGHT_PROFILES_PER_CLUB);
+          profileCount = nextProfiles.length;
+          return withClubState(prev, clubKey, {
+            activeProfileId: created.id,
+            profiles: nextProfiles,
+          });
+        },
+        'put',
+        stage,
+      );
+      return { created, profileCount };
     },
     [clubKey, commitStore],
+  );
+
+  const createProfile = useCallback(
+    (name: string, seedRoles?: Record<string, RoleAttributeWeightMap>): RoleWeightProfile => {
+      const { created, profileCount } = insertProfile(name, seedRoles, 'create_profile');
+      captureEvent('role_weight_profile_created', { profile_count: profileCount });
+      return created;
+    },
+    [insertProfile],
   );
 
   const saveRoleWeights = useCallback(
@@ -169,49 +226,53 @@ export function useRoleWeightProfiles(
       const roleKey = buildRoleWeightKey(phase, roleName);
       const normalized = normalizeRoleAttributeWeightMap(weights);
       const now = new Date().toISOString();
+      let autoCreatedProfile = false;
 
-      commitStore((prev) => {
-        const cur = getClubRoleWeightState(prev, clubKey);
-        let targetId = cur.activeProfileId;
-        let profiles = [...cur.profiles];
+      const changed = commitStore(
+        (prev) => {
+          const cur = getClubRoleWeightState(prev, clubKey);
+          let targetId = cur.activeProfileId;
+          let profiles = [...cur.profiles];
 
-        if (
-          targetId === DEFAULT_ROLE_WEIGHT_PROFILE_ID ||
-          !profiles.some((p) => p.id === targetId)
-        ) {
-          if (!normalized) return prev;
-          const newProfile: RoleWeightProfile = {
-            id: generateProfileId(),
-            name: profileNameIfDefault,
-            updatedAt: now,
-            roles: { [roleKey]: normalized },
-          };
-          profiles = [...profiles, newProfile].slice(-MAX_ROLE_WEIGHT_PROFILES_PER_CLUB);
-          targetId = newProfile.id;
-        } else {
-          profiles = profiles.map((p) => {
-            if (p.id !== targetId) return p;
-            const nextRoles = { ...p.roles };
-            if (normalized) {
-              nextRoles[roleKey] = normalized;
-            } else {
-              delete nextRoles[roleKey];
-            }
-            return { ...p, updatedAt: now, roles: nextRoles };
-          });
-        }
+          if (
+            targetId === DEFAULT_ROLE_WEIGHT_PROFILE_ID ||
+            !profiles.some((p) => p.id === targetId)
+          ) {
+            if (!normalized) return prev;
+            autoCreatedProfile = true;
+            const newProfile: RoleWeightProfile = {
+              id: generateProfileId(),
+              name: profileNameIfDefault,
+              updatedAt: now,
+              roles: { [roleKey]: normalized },
+            };
+            profiles = [...profiles, newProfile].slice(-MAX_ROLE_WEIGHT_PROFILES_PER_CLUB);
+            targetId = newProfile.id;
+          } else {
+            profiles = profiles.map((p) => {
+              if (p.id !== targetId) return p;
+              const nextRoles = { ...p.roles };
+              if (normalized) {
+                nextRoles[roleKey] = normalized;
+              } else {
+                delete nextRoles[roleKey];
+              }
+              return { ...p, updatedAt: now, roles: nextRoles };
+            });
+          }
 
-        return {
-          ...prev,
-          clubs: {
-            ...prev.clubs,
-            [clubKey]: {
-              activeProfileId: targetId,
-              profiles,
-            },
-          },
-        };
-      });
+          return withClubState(prev, clubKey, { activeProfileId: targetId, profiles });
+        },
+        'put',
+        'save_role_weights',
+      );
+      if (changed) {
+        captureEvent('role_weight_profile_saved', {
+          phase,
+          modified_attribute_count: normalized ? Object.keys(normalized).length : 0,
+          auto_created_profile: autoCreatedProfile,
+        });
+      }
     },
     [clubKey, commitStore],
   );
@@ -220,84 +281,88 @@ export function useRoleWeightProfiles(
     (phase: RoleWeightPhaseKey, roleName: string) => {
       const roleKey = buildRoleWeightKey(phase, roleName);
       const now = new Date().toISOString();
-      commitStore((prev) => {
-        const cur = getClubRoleWeightState(prev, clubKey);
-        if (cur.activeProfileId === DEFAULT_ROLE_WEIGHT_PROFILE_ID) return prev;
-        const profiles = cur.profiles.map((p) => {
-          if (p.id !== cur.activeProfileId) return p;
-          const nextRoles = { ...p.roles };
-          delete nextRoles[roleKey];
-          return { ...p, updatedAt: now, roles: nextRoles };
-        });
-        return {
-          ...prev,
-          clubs: {
-            ...prev.clubs,
-            [clubKey]: {
-              ...cur,
-              profiles,
-            },
-          },
-        };
-      });
+      const changed = commitStore(
+        (prev) => {
+          const cur = getClubRoleWeightState(prev, clubKey);
+          if (cur.activeProfileId === DEFAULT_ROLE_WEIGHT_PROFILE_ID) return prev;
+          const profiles = cur.profiles.map((p) => {
+            if (p.id !== cur.activeProfileId) return p;
+            const nextRoles = { ...p.roles };
+            delete nextRoles[roleKey];
+            return { ...p, updatedAt: now, roles: nextRoles };
+          });
+          return withClubState(prev, clubKey, { ...cur, profiles });
+        },
+        'put',
+        'reset_role_weights',
+      );
+      if (changed) {
+        captureEvent('role_weight_profile_reset', { scope: 'role', phase });
+      }
     },
     [clubKey, commitStore],
   );
 
   const resetAllRoles = useCallback(() => {
     const now = new Date().toISOString();
-    commitStore((prev) => {
-      const cur = getClubRoleWeightState(prev, clubKey);
-      if (cur.activeProfileId === DEFAULT_ROLE_WEIGHT_PROFILE_ID) return prev;
-      const profiles = cur.profiles.map((p) =>
-        p.id === cur.activeProfileId ? { ...p, updatedAt: now, roles: {} } : p,
-      );
-      return {
-        ...prev,
-        clubs: {
-          ...prev.clubs,
-          [clubKey]: {
-            ...cur,
-            profiles,
-          },
-        },
-      };
-    });
+    const changed = commitStore(
+      (prev) => {
+        const cur = getClubRoleWeightState(prev, clubKey);
+        if (cur.activeProfileId === DEFAULT_ROLE_WEIGHT_PROFILE_ID) return prev;
+        const profiles = cur.profiles.map((p) =>
+          p.id === cur.activeProfileId ? { ...p, updatedAt: now, roles: {} } : p,
+        );
+        return withClubState(prev, clubKey, { ...cur, profiles });
+      },
+      'put',
+      'reset_all_roles',
+    );
+    if (changed) {
+      captureEvent('role_weight_profile_reset', { scope: 'all_roles' });
+    }
   }, [clubKey, commitStore]);
 
   const deleteProfile = useCallback(
     (profileId: string) => {
       if (profileId === DEFAULT_ROLE_WEIGHT_PROFILE_ID) return;
-      commitStore((prev) => {
-        const cur = getClubRoleWeightState(prev, clubKey);
-        const remaining = cur.profiles.filter((p) => p.id !== profileId);
-        const nextActive =
-          cur.activeProfileId === profileId
-            ? (remaining[0]?.id ?? DEFAULT_ROLE_WEIGHT_PROFILE_ID)
-            : cur.activeProfileId;
-        return {
-          ...prev,
-          clubs: {
-            ...prev.clubs,
-            [clubKey]: {
-              activeProfileId: nextActive,
-              profiles: remaining,
-            },
-          },
-        };
-      });
+      let remainingCount = 0;
+      const changed = commitStore(
+        (prev) => {
+          const cur = getClubRoleWeightState(prev, clubKey);
+          const remaining = cur.profiles.filter((p) => p.id !== profileId);
+          if (remaining.length === cur.profiles.length) return prev;
+          remainingCount = remaining.length;
+          const nextActive =
+            cur.activeProfileId === profileId
+              ? (remaining[0]?.id ?? DEFAULT_ROLE_WEIGHT_PROFILE_ID)
+              : cur.activeProfileId;
+          return withClubState(prev, clubKey, { activeProfileId: nextActive, profiles: remaining });
+        },
+        'delete',
+        'delete_profile',
+      );
+      if (changed) {
+        captureEvent('role_weight_profile_deleted', { remaining_count: remainingCount });
+      }
     },
     [clubKey, commitStore],
   );
 
   const importProfileJson = useCallback(
-    (rawJson: string): RoleWeightImportResult => {
+    (rawJson: string, source: RoleWeightImportSourceValue = 'paste'): RoleWeightImportResult => {
       const parsed = parseImportedRoleWeightProfileJson(rawJson);
-      if (!parsed.ok) return parsed;
-      createProfile(parsed.profile.name, parsed.profile.roles);
+      if (!parsed.ok) {
+        captureEvent('role_weight_profile_import_failed', { source, reason: 'parse_error' });
+        return parsed;
+      }
+      insertProfile(parsed.profile.name, parsed.profile.roles, 'import_profile');
+      captureEvent('role_weight_profile_imported', {
+        source,
+        role_count: Object.keys(parsed.profile.roles).length,
+      });
       return parsed;
     },
-    [createProfile],
+    [insertProfile],
   );
 
   return {

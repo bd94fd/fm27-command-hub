@@ -43,6 +43,11 @@ import {
   type RoleWeightImportResult,
   type RoleWeightProfile,
 } from '../../utils/roleWeightProfilesSchema';
+import {
+  captureEvent,
+  reportWorkflowFailure,
+  type RoleWeightImportSourceValue,
+} from '../../utils/telemetry';
 import { useRovingTablist } from '../../hooks/useRovingTablist';
 import { MobileSheetFrame } from '../MobileSheetFrame';
 import { SectionHeading } from '../ui/SectionHeading';
@@ -155,7 +160,10 @@ export interface RoleWeightEditorDrawerProps {
   ) => void;
   onResetRoleWeights: (phase: RoleWeightPhaseKey, roleName: string) => void;
   onResetAllWeights: () => void;
-  onImportProfileJson: (rawJson: string) => RoleWeightImportResult;
+  onImportProfileJson: (
+    rawJson: string,
+    source?: RoleWeightImportSourceValue,
+  ) => RoleWeightImportResult;
 }
 
 export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
@@ -359,28 +367,51 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
       updatedAt: new Date().toISOString(),
       roles: {},
     };
-    const json = exportRoleWeightProfileJson(exportTarget);
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    const safeName = exportTarget.name
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '');
-    link.download = `fm27-role-weights-${safeName || 'profile'}.json`;
-    link.click();
-    URL.revokeObjectURL(url);
+    let url: string | null = null;
+    try {
+      const json = exportRoleWeightProfileJson(exportTarget);
+      const blob = new Blob([json], { type: 'application/json' });
+      url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      const safeName = exportTarget.name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '');
+      link.download = `fm27-role-weights-${safeName || 'profile'}.json`;
+      link.click();
+      captureEvent('role_weight_profile_exported', {
+        is_default: !activeProfile,
+        role_count: Object.keys(exportTarget.roles).length,
+      });
+    } catch (error) {
+      setImportStatus({
+        tone: 'critical',
+        message: 'Could not export the role weight profile. Please try again.',
+      });
+      reportWorkflowFailure({
+        scope: 'role_weight_profiles.export',
+        stage: 'download_json',
+        error,
+        event: {
+          name: 'role_weight_profile_export_failed',
+          properties: {},
+        },
+      });
+    } finally {
+      if (url) {
+        URL.revokeObjectURL(url);
+      }
+    }
   };
 
-  const handleImportSubmit = () => {
-    const res = onImportProfileJson(importJsonText);
+  const applyImportResult = (res: RoleWeightImportResult, clearText: boolean) => {
     if (res.ok) {
       setImportStatus({
         tone: 'positive',
         message: `Imported profile "${res.profile.name}".`,
       });
-      setImportJsonText('');
+      if (clearText) setImportJsonText('');
       setShowImportPanel(false);
     } else {
       setImportStatus({
@@ -390,25 +421,32 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
     }
   };
 
+  const handleImportSubmit = () => {
+    applyImportResult(onImportProfileJson(importJsonText, 'paste'), true);
+  };
+
   const handleImportFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
       const text = typeof reader.result === 'string' ? reader.result : '';
-      const res = onImportProfileJson(text);
-      if (res.ok) {
-        setImportStatus({
-          tone: 'positive',
-          message: `Imported profile "${res.profile.name}".`,
-        });
-        setShowImportPanel(false);
-      } else {
-        setImportStatus({
-          tone: 'critical',
-          message: res.error,
-        });
-      }
+      applyImportResult(onImportProfileJson(text, 'file'), false);
+    };
+    reader.onerror = () => {
+      setImportStatus({
+        tone: 'critical',
+        message: 'Could not read the selected role weight profile file.',
+      });
+      reportWorkflowFailure({
+        scope: 'role_weight_profiles.import',
+        stage: 'read_file',
+        error: reader.error ?? new Error('Failed to read role weight profile file'),
+        event: {
+          name: 'role_weight_profile_import_failed',
+          properties: { source: 'file', reason: 'file_read_error' },
+        },
+      });
     };
     reader.readAsText(file);
     event.target.value = '';

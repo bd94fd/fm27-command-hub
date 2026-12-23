@@ -1250,4 +1250,77 @@ describe('R605: Influence vs Personality Map & Sign a Mentor UI', () => {
     assert.equal(screen.getAllByText('Not assigned in save').length, 2);
     assert.ok(screen.getByText(/No permanent senior players meet the 23\+ age/i));
   });
+
+  test('R740: CaptaincyAuditPanel emits captaincy_audit_analyst_handoff with has_concerns and candidate_count and zero PII', async () => {
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../utils/telemetry');
+    const { resetUsageSignalStateForTests } = await import('../utils/usageSignals');
+
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_r740_captaincy_test' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      const players: PlayerRecord[] = [
+        makePlayer({
+          id: 'cap-1',
+          uid: 9501,
+          name: 'Aging Captain',
+          position: 'D (C)',
+          age: 34,
+          isCaptain: true,
+          expires: '30/06/2027',
+          contractExpiryMonths: 4,
+          personality: 'Temperamental',
+          status: 'Starter',
+          attributes: { leadership: 16, determination: 14, teamwork: 13 },
+        }),
+        makePlayer({
+          id: 'succ-1',
+          uid: 9502,
+          name: 'Future Captain',
+          position: 'M (C)',
+          age: 25,
+          expires: '30/06/2030',
+          contractExpiryMonths: 36,
+          personality: 'Model Professional',
+          status: 'Starter',
+          attributes: { leadership: 18, determination: 17, teamwork: 16 },
+        }),
+      ];
+
+      const report = buildCaptaincyAudit(players, '15/02/2027');
+      const prompts: string[] = [];
+
+      render(<CaptaincyAuditPanel report={report} onAskAnalyst={(p) => prompts.push(p)} />);
+
+      fireEvent.click(screen.getByRole('button', { name: /Audit Captaincy in Analyst/i }));
+      assert.equal(prompts.length, 1);
+      assert.deepEqual(captured, [
+        {
+          event: 'captaincy_audit_analyst_handoff',
+          properties: {
+            app_version: '1.0.0',
+            has_concerns: true,
+            candidate_count: report.topCandidates.length,
+          },
+        },
+      ]);
+      assert.doesNotMatch(JSON.stringify(captured), /Aging Captain|Future Captain/);
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });

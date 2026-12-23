@@ -10,6 +10,7 @@ import { AlertTriangle, ChevronDown, ChevronUp, Shield, Sparkles, UserCheck } fr
 import type { CaptaincyAuditReport } from '../utils/captaincyAudit';
 import { buildCaptaincyAuditPrompt } from '../utils/captaincyAudit';
 import { MISSING_VALUE } from '../utils/formatting';
+import { captureEvent } from '../utils/telemetry';
 import { DisclosureButton } from './DisclosureButton';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
@@ -48,7 +49,13 @@ export const CaptaincyAuditPanel: React.FC<CaptaincyAuditPanelProps> = ({
         {onAskAnalyst && (
           <button
             type="button"
-            onClick={() => onAskAnalyst(buildCaptaincyAuditPrompt(report))}
+            onClick={() => {
+              captureEvent('captaincy_audit_analyst_handoff', {
+                has_concerns: report.concerns.length > 0,
+                candidate_count: report.topCandidates.length,
+              });
+              onAskAnalyst(buildCaptaincyAuditPrompt(report));
+            }}
             className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-300 hover:bg-amber-500/25 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />

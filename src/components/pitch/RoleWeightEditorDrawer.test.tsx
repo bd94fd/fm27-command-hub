@@ -401,4 +401,293 @@ describe('R717: RoleWeightEditorDrawer, useRoleWeightProfiles & roleWeightProfil
 
     fireEvent.click(screen.getByRole('button', { name: /Export JSON/i }));
   });
+
+  test('R740: useRoleWeightProfiles reports storage_write_failed on persistence errors and emits lifecycle events without duplicate created on import', async () => {
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../../utils/telemetry');
+    const { resetUsageSignalStateForTests } = await import('../../utils/usageSignals');
+
+    const capturedEvents: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    const capturedExceptions: Array<{ err: unknown; ctx?: unknown }> = [];
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    try {
+      await initTelemetry(
+        {
+          posthogKey: 'phc_r740_role_weights_hook',
+          sentryDsn: 'https://public@o123.ingest.sentry.io/456',
+        },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              capturedEvents.push({ event, properties });
+            },
+          }),
+          loadSentry: async () => ({
+            init: () => {},
+            captureException: (err, ctx) => {
+              capturedExceptions.push({ err, ctx });
+            },
+          }),
+        },
+      );
+
+      let failWrites = false;
+      const memory = new Map<string, string>();
+      const flakyStorage = {
+        getItem: (k: string) => memory.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          if (failWrites) {
+            const quotaErr = new Error('QuotaExceededError');
+            quotaErr.name = 'QuotaExceededError';
+            throw quotaErr;
+          }
+          memory.set(k, v);
+        },
+        removeItem: (k: string) => {
+          memory.delete(k);
+        },
+      };
+
+      const latestRef: { current: UseRoleWeightProfilesResult | null } = { current: null };
+      function Harness() {
+        const api = useRoleWeightProfiles('club:test', flakyStorage);
+        latestRef.current = api;
+        return null;
+      }
+
+      render(<Harness />);
+
+      // Create profile, save role, reset role, reset all
+      act(() => {
+        latestRef.current!.createProfile('Secret Club Meta');
+      });
+      act(() => {
+        latestRef.current!.saveRoleWeights('in', 'Centre Forward', { finishing: 5, pace: 4 });
+      });
+      act(() => {
+        latestRef.current!.resetRoleWeights('in', 'Centre Forward');
+      });
+      act(() => {
+        latestRef.current!.resetAllRoles();
+      });
+
+      // Import invalid then valid JSON -> valid import must NOT emit duplicate role_weight_profile_created
+      const createdBeforeImport = capturedEvents.filter(
+        (e) => e.event === 'role_weight_profile_created',
+      ).length;
+      act(() => {
+        latestRef.current!.importProfileJson('{invalid', 'paste');
+      });
+      const validJson = exportRoleWeightProfileJson({
+        name: 'Imported File Profile',
+        roles: { 'in::Centre Forward': { pace: 5 } },
+      });
+      act(() => {
+        latestRef.current!.importProfileJson(validJson, 'file');
+      });
+      const createdAfterImport = capturedEvents.filter(
+        (e) => e.event === 'role_weight_profile_created',
+      ).length;
+      assert.equal(
+        createdAfterImport,
+        createdBeforeImport,
+        'importProfileJson must not emit duplicate role_weight_profile_created',
+      );
+
+      // Select default & delete imported profile
+      const importedId = latestRef.current!.activeProfileId;
+      act(() => {
+        latestRef.current!.selectProfile(DEFAULT_ROLE_WEIGHT_PROFILE_ID);
+      });
+      act(() => {
+        latestRef.current!.deleteProfile(importedId);
+      });
+
+      // Storage write failure triggers reportWorkflowFailure with store: 'role_weight_profiles'
+      failWrites = true;
+      const exceptionsBefore = capturedExceptions.length;
+      act(() => {
+        latestRef.current!.createProfile('Quota Fail Profile');
+      });
+      assert.equal(capturedExceptions.length, exceptionsBefore + 1);
+      assert.ok(
+        capturedEvents.some(
+          (e) =>
+            e.event === 'storage_write_failed' &&
+            e.properties?.store === 'role_weight_profiles' &&
+            e.properties?.operation === 'put',
+        ),
+      );
+
+      for (const expected of [
+        'role_weight_profile_created',
+        'role_weight_profile_saved',
+        'role_weight_profile_reset',
+        'role_weight_profile_import_failed',
+        'role_weight_profile_imported',
+        'role_weight_profile_selected',
+        'role_weight_profile_deleted',
+      ]) {
+        assert.ok(
+          capturedEvents.some((e) => e.event === expected),
+          `Expected ${expected} event`,
+        );
+      }
+      assert.doesNotMatch(
+        JSON.stringify(capturedEvents),
+        /Secret Club Meta|Imported File Profile|Quota Fail Profile|Centre Forward/,
+      );
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
+
+  test('R740: RoleWeightEditorDrawer handles export success/failure and FileReader.onerror with telemetry and inline status', async () => {
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../../utils/telemetry');
+    const { resetUsageSignalStateForTests } = await import('../../utils/usageSignals');
+
+    const capturedEvents: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    const capturedExceptions: Array<{ err: unknown; ctx?: unknown }> = [];
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    const originalCreateObjectURL = URL.createObjectURL;
+    const originalRevokeObjectURL = URL.revokeObjectURL;
+    const originalFileReader = globalThis.FileReader;
+    let revokeCalls = 0;
+
+    try {
+      await initTelemetry(
+        {
+          posthogKey: 'phc_r740_role_weights_drawer',
+          sentryDsn: 'https://public@o123.ingest.sentry.io/456',
+        },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              capturedEvents.push({ event, properties });
+            },
+          }),
+          loadSentry: async () => ({
+            init: () => {},
+            captureException: (err, ctx) => {
+              capturedExceptions.push({ err, ctx });
+            },
+          }),
+        },
+      );
+
+      URL.createObjectURL = () => 'blob:mock-rw-url';
+      URL.revokeObjectURL = () => {
+        revokeCalls += 1;
+      };
+
+      const squad = makeComponentSquad();
+      const profile: RoleWeightProfile = {
+        id: 'p1',
+        name: 'High-Press Meta',
+        updatedAt: '2027-02-14T12:00:00.000Z',
+        roles: { 'in::Centre Forward': { pace: 5, acceleration: 4.5 } },
+      };
+      const importSources: string[] = [];
+
+      render(
+        <RoleWeightEditorDrawer
+          isOpen
+          onClose={() => {}}
+          slotLabel="ST"
+          ipRoleName="Centre Forward"
+          oopRoleName="Pressing Centre Forward"
+          players={squad}
+          profiles={[profile]}
+          activeProfileId={profile.id}
+          activeProfile={profile}
+          activeRoleWeights={profile.roles}
+          onSelectProfile={() => {}}
+          onCreateProfile={(name) => ({ ...profile, id: 'p-new', name })}
+          onDeleteProfile={() => {}}
+          onSaveRoleWeights={() => {}}
+          onResetRoleWeights={() => {}}
+          onResetAllWeights={() => {}}
+          onImportProfileJson={(raw, source) => {
+            if (source) importSources.push(source);
+            return parseImportedRoleWeightProfileJson(raw);
+          }}
+        />,
+      );
+
+      // 1. Export JSON success emits role_weight_profile_exported and revokes URL
+      fireEvent.click(screen.getByRole('button', { name: /Export JSON/i }));
+      assert.ok(
+        capturedEvents.some(
+          (e) => e.event === 'role_weight_profile_exported' && e.properties?.role_count === 1,
+        ),
+      );
+      assert.equal(revokeCalls, 1);
+
+      // 2. Export JSON error calls reportWorkflowFailure and shows inline status
+      const exceptionsBeforeExportErr = capturedExceptions.length;
+      URL.createObjectURL = () => {
+        throw new Error('Blob create failed');
+      };
+      fireEvent.click(screen.getByRole('button', { name: /Export JSON/i }));
+      assert.equal(capturedExceptions.length, exceptionsBeforeExportErr + 1);
+      assert.ok(capturedEvents.some((e) => e.event === 'role_weight_profile_export_failed'));
+      assert.match(
+        screen.getByRole('status').textContent ?? '',
+        /Could not export the role weight profile/i,
+      );
+
+      // 3. Paste import passes source: 'paste'
+      fireEvent.click(screen.getByRole('button', { name: /Import JSON/i }));
+      const textarea = screen.getByLabelText(/Paste role weight profile JSON/i);
+      fireEvent.change(textarea, { target: { value: exportRoleWeightProfileJson(profile) } });
+      fireEvent.click(screen.getByRole('button', { name: /Apply Import/i }));
+      assert.deepEqual(importSources, ['paste']);
+
+      // 4. FileReader.onerror shows inline error status and calls reportWorkflowFailure
+      class FailingFileReader {
+        result: string | ArrayBuffer | null = null;
+        error: DOMException | null = new DOMException('Disk read failed', 'NotReadableError');
+        onload: ((this: FileReader, ev: ProgressEvent<FileReader>) => unknown) | null = null;
+        onerror: ((this: FileReader, ev: ProgressEvent<FileReader>) => unknown) | null = null;
+        readAsText() {
+          this.onerror?.call(
+            this as unknown as FileReader,
+            new Event('error') as ProgressEvent<FileReader>,
+          );
+        }
+      }
+      globalThis.FileReader = FailingFileReader as unknown as typeof FileReader;
+
+      const exceptionsBeforeReadErr = capturedExceptions.length;
+      const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+      const jsonFile = new File(['{}'], 'broken-profile.json', { type: 'application/json' });
+      fireEvent.change(fileInput, { target: { files: [jsonFile] } });
+
+      assert.equal(capturedExceptions.length, exceptionsBeforeReadErr + 1);
+      assert.ok(
+        capturedEvents.some(
+          (e) =>
+            e.event === 'role_weight_profile_import_failed' &&
+            e.properties?.source === 'file' &&
+            e.properties?.reason === 'file_read_error',
+        ),
+      );
+      assert.match(
+        screen.getByRole('status').textContent ?? '',
+        /Could not read the selected role weight profile file/i,
+      );
+    } finally {
+      URL.createObjectURL = originalCreateObjectURL;
+      URL.revokeObjectURL = originalRevokeObjectURL;
+      globalThis.FileReader = originalFileReader;
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });

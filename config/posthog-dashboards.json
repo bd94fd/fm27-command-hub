@@ -12,6 +12,25 @@
       "reason": "Queries disabled cookieless events ($pageview, $autocapture, $screen) and shows zero across all 9 tiles."
     }
   ],
+  "unplottedEvents": {
+    "all_data_cleared": "Destructive local-storage reset maintenance event.",
+    "match_logged": "Low-signal manual/baseline match log counter; match debriefs and imports are tracked on primary tiles.",
+    "journey_snapshot_deleted": "Destructive Journey snapshot maintenance event.",
+    "journey_snapshots_cleared": "Destructive bulk Journey snapshot clear maintenance event.",
+    "chronicle_chapter_deleted": "Destructive Chronicle chapter maintenance event.",
+    "chronicle_chapter_restored": "Undo maintenance event paired with Chronicle chapter deletion.",
+    "chronicle_chapter_reordered": "Low-signal Chronicle chapter list ordering micro-interaction.",
+    "league_report_table_sorted": "Low-signal column sort micro-interaction; League view modes and handoffs are plotted.",
+    "staff_filter_changed": "Low-signal staff filter micro-interaction; staff views and handoffs are plotted.",
+    "contract_plan_cleared": "Destructive contract-plan reset maintenance event.",
+    "tactics_slots_swapped": "Low-signal pitch drag-swap micro-interaction; slot updates and Best XI are plotted.",
+    "tactics_best_xi_previewed": "Low-signal preview toggle; tactics_best_xi_applied tracks actual adoption.",
+    "tactics_slots_reset": "Destructive pitch clear maintenance event.",
+    "recruitment_case_updated": "Low-signal deal stage/notes edit; recruitment_case_created tracks pipeline adoption.",
+    "recruitment_case_deleted": "Destructive recruitment case maintenance event.",
+    "recruitment_shortlist_deleted": "Destructive custom shortlist maintenance event.",
+    "recruitment_targets_bulk_toggled": "Low-signal bulk toggle; recruitment_target_toggled tracks target tracking adoption."
+  },
   "dashboards": [
     {
       "slug": "fm27-activation-retention",
@@ -1047,8 +1066,8 @@
         },
         {
           "slug": "fm27-share-links-shared-vs-converted",
-          "name": "Share conversion: Links shared vs share-link conversions",
-          "description": "Daily totals comparing club_summary_link_shared against share_link_converted.",
+          "name": "Share conversion: Links shared, failed vs share-link conversions",
+          "description": "Daily totals comparing club_summary_link_shared, share_link_failed, and share_link_converted.",
           "tags": ["fm27-managed", "fm27-tile:fm27-share-links-shared-vs-converted"],
           "query": {
             "kind": "InsightVizNode",
@@ -1065,6 +1084,12 @@
                   "kind": "EventsNode",
                   "event": "club_summary_link_shared",
                   "name": "Club summary link shared",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "share_link_failed",
+                  "name": "Share link failed",
                   "math": "total"
                 },
                 {
@@ -1293,8 +1318,8 @@
         },
         {
           "slug": "fm27-ai-analyst-reliability",
-          "name": "AI Analyst reliability: Prompts, responses, downgrades & failures",
-          "description": "Compares analyst_prompt_submitted, analyst_response_received, analyst_mode_downgraded, analyst_offline_fallback, and analyst_request_failed.",
+          "name": "AI Analyst reliability: Prompts, responses, aborts, downgrades & failures",
+          "description": "Compares analyst_prompt_submitted, analyst_response_received, analyst_request_aborted, analyst_mode_downgraded, analyst_offline_fallback, and analyst_request_failed.",
           "tags": ["fm27-managed", "fm27-tile:fm27-ai-analyst-reliability"],
           "query": {
             "kind": "InsightVizNode",
@@ -1317,6 +1342,12 @@
                   "kind": "EventsNode",
                   "event": "analyst_response_received",
                   "name": "Response received",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "analyst_request_aborted",
+                  "name": "Request aborted",
                   "math": "total"
                 },
                 {
@@ -1386,8 +1417,8 @@
         },
         {
           "slug": "fm27-ai-match-debrief-reliability",
-          "name": "AI Match Debrief reliability: Requested, completed & failed",
-          "description": "Tracks ai_match_debrief_requested, ai_match_debrief_completed, and ai_match_debrief_failed totals.",
+          "name": "AI Match Debrief reliability: Requested, completed, incomplete & failed",
+          "description": "Tracks ai_match_debrief_requested, ai_match_debrief_completed, ai_match_debrief_incomplete, and ai_match_debrief_failed totals.",
           "tags": ["fm27-managed", "fm27-tile:fm27-ai-match-debrief-reliability"],
           "query": {
             "kind": "InsightVizNode",
@@ -1410,6 +1441,12 @@
                   "kind": "EventsNode",
                   "event": "ai_match_debrief_completed",
                   "name": "Match debrief completed",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "ai_match_debrief_incomplete",
+                  "name": "Match debrief incomplete",
                   "math": "total"
                 },
                 {
@@ -1663,7 +1700,7 @@
         {
           "slug": "fm27-full-sync-cta-by-source",
           "name": "Full Sync recovery: Upgrade CTA clicks by surface",
-          "description": "Breaks down full_sync_cta_clicked by source (finances_panel, mobile_club_home, baseline_strip, match_prep, market_scan, staff_hire_targets, career_job_market, squad_stats_notice, player_contract_tab).",
+          "description": "Breaks down full_sync_cta_clicked by source (finances_panel, mobile_club_home, baseline_strip, match_prep, market_scan, staff_hire_targets, career_job_market, squad_stats_notice, player_contract_tab, club_governance).",
           "tags": ["fm27-managed", "fm27-tile:fm27-full-sync-cta-by-source"],
           "query": {
             "kind": "InsightVizNode",
@@ -1780,7 +1817,7 @@
         {
           "slug": "fm27-retention-league-views-by-mode",
           "name": "Retention features: League Report view modes",
-          "description": "Breaks down league_report_view_changed by view_mode (standings, finances, all, projections, charts).",
+          "description": "Breaks down league_report_view_changed by view_mode (standings, finances, all, projections, charts, bargain_markets).",
           "tags": ["fm27-managed", "fm27-tile:fm27-retention-league-views-by-mode"],
           "query": {
             "kind": "InsightVizNode",
@@ -1818,8 +1855,8 @@
         },
         {
           "slug": "fm27-retention-feature-adoption",
-          "name": "Retention features: Rivals, Mentoring, Reopened Targets & Eligibility",
-          "description": "Tracks league_rival_drawer_opened, mentoring_map_interacted, mentoring_market_action, journey_reopened_targets_shown, and shortlist_eligibility_filter_changed totals.",
+          "name": "Retention features: Rivals, Mentoring, Captaincy, Reopened Targets & Eligibility",
+          "description": "Tracks league_rival_drawer_opened, mentoring_map_interacted, mentoring_market_action, captaincy_audit_analyst_handoff, journey_reopened_targets_shown, and shortlist_eligibility_filter_changed totals.",
           "tags": ["fm27-managed", "fm27-tile:fm27-retention-feature-adoption"],
           "query": {
             "kind": "InsightVizNode",
@@ -1848,6 +1885,12 @@
                   "kind": "EventsNode",
                   "event": "mentoring_market_action",
                   "name": "Mentoring market action",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "captaincy_audit_analyst_handoff",
+                  "name": "Captaincy audit Analyst handoff",
                   "math": "total"
                 },
                 {
@@ -2080,7 +2123,7 @@
         {
           "slug": "fm27-storage-write-failures-by-store",
           "name": "Storage reliability: Write failures by store",
-          "description": "Breaks down storage_write_failed by store (save_history, save_chronicle, save_library).",
+          "description": "Breaks down storage_write_failed by store (save_history, save_chronicle, save_library, role_weight_profiles).",
           "tags": ["fm27-managed", "fm27-tile:fm27-storage-write-failures-by-store"],
           "query": {
             "kind": "InsightVizNode",
@@ -2154,6 +2197,393 @@
                   "kind": "EventsNode",
                   "event": "compare_tray_cleared",
                   "name": "Compare tray cleared",
+                  "math": "total"
+                }
+              ],
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-command-palette-by-category",
+          "name": "Core navigation: Command Palette selections by category",
+          "description": "Breaks down command_palette_item_selected by category (navigation, formation_preset, squad_player, staff, scout_target, recent, settings).",
+          "tags": ["fm27-managed", "fm27-tile:fm27-command-palette-by-category"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "command_palette_item_selected",
+                  "name": "Command palette item selected",
+                  "math": "total"
+                }
+              ],
+              "breakdownFilter": {
+                "breakdown_type": "event",
+                "breakdowns": [
+                  {
+                    "property": "category",
+                    "type": "event"
+                  }
+                ]
+              },
+              "trendsFilter": {
+                "display": "ActionsBarValue",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-training-schedule-import-reliability",
+          "name": "Training schedule imports: Succeeded vs failed",
+          "description": "Tracks training_schedule_imported against training_schedule_import_failed totals.",
+          "tags": ["fm27-managed", "fm27-tile:fm27-training-schedule-import-reliability"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "training_schedule_imported",
+                  "name": "Training schedule imported",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "training_schedule_import_failed",
+                  "name": "Training schedule import failed",
+                  "math": "total"
+                }
+              ],
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-league-report-analyst-handoffs-by-kind",
+          "name": "League Report: Analyst handoffs by kind",
+          "description": "Breaks down league_report_analyst_handoff by kind (benchmark, rival, bargain_market).",
+          "tags": ["fm27-managed", "fm27-tile:fm27-league-report-analyst-handoffs-by-kind"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "league_report_analyst_handoff",
+                  "name": "League report Analyst handoff",
+                  "math": "total"
+                }
+              ],
+              "breakdownFilter": {
+                "breakdown_type": "event",
+                "breakdowns": [
+                  {
+                    "property": "kind",
+                    "type": "event"
+                  }
+                ]
+              },
+              "trendsFilter": {
+                "display": "ActionsBarValue",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-set-piece-fmf-roundtrip",
+          "name": "Set-piece FMF round-trip: Exports, imports & failures",
+          "description": "Tracks set_piece_fmf_exported, set_piece_fmf_export_failed, set_piece_fmf_imported, and set_piece_fmf_import_failed totals.",
+          "tags": ["fm27-managed", "fm27-tile:fm27-set-piece-fmf-roundtrip"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "set_piece_fmf_exported",
+                  "name": "Set-piece FMF exported",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "set_piece_fmf_export_failed",
+                  "name": "Set-piece FMF export failed",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "set_piece_fmf_imported",
+                  "name": "Set-piece FMF imported",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "set_piece_fmf_import_failed",
+                  "name": "Set-piece FMF import failed",
+                  "math": "total"
+                }
+              ],
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-set-piece-fmf-import-failures-by-reason",
+          "name": "Set-piece FMF import failures by reason",
+          "description": "Breaks down set_piece_fmf_import_failed by classified allow-listed reason.",
+          "tags": ["fm27-managed", "fm27-tile:fm27-set-piece-fmf-import-failures-by-reason"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "set_piece_fmf_import_failed",
+                  "name": "Set-piece FMF import failed",
+                  "math": "total"
+                }
+              ],
+              "breakdownFilter": {
+                "breakdown_type": "event",
+                "breakdowns": [
+                  {
+                    "property": "reason",
+                    "type": "event"
+                  }
+                ]
+              },
+              "trendsFilter": {
+                "display": "ActionsBarValue",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-set-piece-editor-adoption",
+          "name": "Set-piece editor adoption: Variants, edits, throw-ins & audit loads",
+          "description": "Tracks set_piece_audit_routine_switched, set_piece_audit_loaded, set_piece_variant_cloned, set_piece_variant_deleted, set_piece_category_reset, set_piece_routine_edited, and set_piece_throw_in_style_changed.",
+          "tags": ["fm27-managed", "fm27-tile:fm27-set-piece-editor-adoption"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "set_piece_audit_routine_switched",
+                  "name": "Audit routine switched",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "set_piece_audit_loaded",
+                  "name": "Audit loaded into editor",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "set_piece_variant_cloned",
+                  "name": "Variant cloned",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "set_piece_variant_deleted",
+                  "name": "Variant deleted",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "set_piece_category_reset",
+                  "name": "Category reset",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "set_piece_routine_edited",
+                  "name": "Routine edited",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "set_piece_throw_in_style_changed",
+                  "name": "Throw-in style changed",
+                  "math": "total"
+                }
+              ],
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-tactics-war-room-r717-adoption",
+          "name": "Tactical War Room R717: Ball Sim, 15-Zone Grid & Role Weights",
+          "description": "Tracks tactics_ball_sim_toggled, tactics_zone_grid_toggled, role_weight_editor_opened, role_weight_profile_selected, role_weight_profile_created, role_weight_profile_saved, role_weight_profile_reset, and role_weight_profile_deleted.",
+          "tags": ["fm27-managed", "fm27-tile:fm27-tactics-war-room-r717-adoption"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "tactics_ball_sim_toggled",
+                  "name": "Ball Sim toggled",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "tactics_zone_grid_toggled",
+                  "name": "15-Zone Grid toggled",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "role_weight_editor_opened",
+                  "name": "Role Weight Editor opened",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "role_weight_profile_selected",
+                  "name": "Profile selected",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "role_weight_profile_created",
+                  "name": "Profile created",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "role_weight_profile_saved",
+                  "name": "Role weights saved",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "role_weight_profile_reset",
+                  "name": "Role weights reset",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "role_weight_profile_deleted",
+                  "name": "Profile deleted",
+                  "math": "total"
+                }
+              ],
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-role-weight-profile-json-reliability",
+          "name": "Role Weight Profiles: JSON export & import reliability",
+          "description": "Tracks role_weight_profile_exported, role_weight_profile_export_failed, role_weight_profile_imported, and role_weight_profile_import_failed.",
+          "tags": ["fm27-managed", "fm27-tile:fm27-role-weight-profile-json-reliability"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "role_weight_profile_exported",
+                  "name": "Profile JSON exported",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "role_weight_profile_export_failed",
+                  "name": "Profile JSON export failed",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "role_weight_profile_imported",
+                  "name": "Profile JSON imported",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "role_weight_profile_import_failed",
+                  "name": "Profile JSON import failed",
                   "math": "total"
                 }
               ],

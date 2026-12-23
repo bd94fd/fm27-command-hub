@@ -2512,7 +2512,11 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             <div className="flex flex-wrap items-center gap-1.5 shrink-0">
               <ToggleButton
                 pressed={ballSimEnabled}
-                onClick={() => setBallSimEnabled((prev) => !prev)}
+                onClick={() => {
+                  const next = !ballSimEnabled;
+                  setBallSimEnabled(next);
+                  captureEvent('tactics_ball_sim_toggled', { enabled: next });
+                }}
                 data-testid="ball-sim-toggle"
                 className={`inline-flex items-center gap-1.5 min-h-[44px] desktop-shell:min-h-[30px] px-3 py-1 rounded-lg border text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
                   ballSimEnabled
@@ -2528,7 +2532,11 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                 <>
                   <ToggleButton
                     pressed={showZoneOverloadGrid}
-                    onClick={() => setShowZoneOverloadGrid((prev) => !prev)}
+                    onClick={() => {
+                      const next = !showZoneOverloadGrid;
+                      setShowZoneOverloadGrid(next);
+                      captureEvent('tactics_zone_grid_toggled', { enabled: next });
+                    }}
                     data-testid="zone-overload-grid-toggle"
                     className={`inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[30px] px-3 py-1 rounded-lg border text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
                       showZoneOverloadGrid
@@ -3244,7 +3252,13 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                 : undefined
             }
             onOpenCover={() => setShowCoverSheet(true)}
-            onOpenRoleWeights={() => setShowRoleWeightsDrawer(true)}
+            onOpenRoleWeights={() => {
+              captureEvent('role_weight_editor_opened', {
+                source: 'inspect_strip',
+                has_custom_weights: slotHasCustomWeights(selectedSlot),
+              });
+              setShowRoleWeightsDrawer(true);
+            }}
             onJumpToEditor={() => {
               setShowMobileSlotEditor(true);
               const scroll = () =>
@@ -3598,7 +3612,13 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                     <button
                       type="button"
                       data-testid="open-role-weights-btn"
-                      onClick={() => setShowRoleWeightsDrawer(true)}
+                      onClick={() => {
+                        captureEvent('role_weight_editor_opened', {
+                          source: 'slot_editor',
+                          has_custom_weights: slotHasCustomWeights(selectedSlot),
+                        });
+                        setShowRoleWeightsDrawer(true);
+                      }}
                       className={`inline-flex items-center gap-1.5 min-h-[44px] desktop-shell:min-h-[30px] px-3 py-1 rounded-md border text-xs font-medium transition cursor-pointer ${
                         slotHasCustomWeights(selectedSlot)
                           ? 'border-amber-400/60 bg-amber-400/15 text-amber-800 dark:text-amber-200'

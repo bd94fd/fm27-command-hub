@@ -392,7 +392,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/]AppErrorBoundaryFallback\.tsx|hooks[\\/]clearAllDataRuntime\.ts|utils[\\/](?:errorReport|posthogPrivacy|returnSignals|sentryScrubber|sentryEventScrubber)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/]AppErrorBoundaryFallback\.tsx|hooks[\\/]clearAllDataRuntime\.ts|utils[\\/](?:errorReport|posthogPrivacy|returnSignals|sentryScrubber|sentryEventScrubber|telemetryCatalog)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -512,7 +512,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/]utils[\\/](?:staffRatings|staffOrgChart|staffActionPlan|hydrateStaff|clubFinances|financeScenarios|projectedWageRoom|listSortHelpers)\.ts$/.test(
+                    /[\\/]src[\\/]utils[\\/](?:staffRatings|staffOrgChart|staffActionPlan|hydrateStaff|clubFinances|financeScenarios|projectedWageRoom|listSortHelpers|rivalTargetResolver)\.ts$/.test(
                       moduleId,
                     )
                   ) {

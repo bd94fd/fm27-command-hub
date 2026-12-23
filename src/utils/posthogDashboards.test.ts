@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, test } from 'node:test';
-import { ANALYTICS_EVENT_CATALOG } from './telemetry.ts';
+import { ANALYTICS_EVENT_CATALOG } from './telemetryCatalog.ts';
 import {
   DEFAULT_POSTHOG_SPEC_PATH,
   extractTileQueryReferences,
@@ -44,6 +44,7 @@ interface DashboardSpec {
   managedTag?: string;
   preservedDashboardIds?: number[];
   legacyDashboards?: Array<{ id: number; name?: string; action: string }>;
+  unplottedEvents?: Record<string, string>;
   dashboards: ManagedDashboard[];
 }
 
@@ -571,6 +572,78 @@ describe('PostHog dashboard specification (R494)', () => {
       'compare_tray_full_rejected',
       'compare_tray_cleared',
     ]);
+
+    // R740: New set-piece, tactical war room, role weight, command palette, training schedule, and league report handoff tiles
+    assertR714TrendsTile(
+      'fm27-command-palette-by-category',
+      ['command_palette_item_selected'],
+      ['category'],
+    );
+    assertR714TrendsTile('fm27-training-schedule-import-reliability', [
+      'training_schedule_imported',
+      'training_schedule_import_failed',
+    ]);
+    assertR714TrendsTile(
+      'fm27-league-report-analyst-handoffs-by-kind',
+      ['league_report_analyst_handoff'],
+      ['kind'],
+    );
+    assertR714TrendsTile('fm27-set-piece-fmf-roundtrip', [
+      'set_piece_fmf_exported',
+      'set_piece_fmf_export_failed',
+      'set_piece_fmf_imported',
+      'set_piece_fmf_import_failed',
+    ]);
+    assertR714TrendsTile(
+      'fm27-set-piece-fmf-import-failures-by-reason',
+      ['set_piece_fmf_import_failed'],
+      ['reason'],
+    );
+    assertR714TrendsTile('fm27-set-piece-editor-adoption', [
+      'set_piece_audit_routine_switched',
+      'set_piece_audit_loaded',
+      'set_piece_variant_cloned',
+      'set_piece_variant_deleted',
+      'set_piece_category_reset',
+      'set_piece_routine_edited',
+      'set_piece_throw_in_style_changed',
+    ]);
+    assertR714TrendsTile('fm27-tactics-war-room-r717-adoption', [
+      'tactics_ball_sim_toggled',
+      'tactics_zone_grid_toggled',
+      'role_weight_editor_opened',
+      'role_weight_profile_selected',
+      'role_weight_profile_created',
+      'role_weight_profile_saved',
+      'role_weight_profile_reset',
+      'role_weight_profile_deleted',
+    ]);
+    assertR714TrendsTile('fm27-role-weight-profile-json-reliability', [
+      'role_weight_profile_exported',
+      'role_weight_profile_export_failed',
+      'role_weight_profile_imported',
+      'role_weight_profile_import_failed',
+    ]);
+
+    // R740: Updated existing tiles include new failure/adoption series & descriptions
+    const shareTile = tileRefs.find((t) => t.slug === 'fm27-share-links-shared-vs-converted');
+    assert.ok(shareTile?.events.includes('share_link_failed'));
+    const analystTile = tileRefs.find((t) => t.slug === 'fm27-ai-analyst-reliability');
+    assert.ok(analystTile?.events.includes('analyst_request_aborted'));
+    const debriefTile = tileRefs.find((t) => t.slug === 'fm27-ai-match-debrief-reliability');
+    assert.ok(debriefTile?.events.includes('ai_match_debrief_incomplete'));
+    const retentionTile = tileRefs.find((t) => t.slug === 'fm27-retention-feature-adoption');
+    assert.ok(retentionTile?.events.includes('captaincy_audit_analyst_handoff'));
+    const leagueViewsTile = primary.tiles.find(
+      (t) => t.slug === 'fm27-retention-league-views-by-mode',
+    );
+    assert.match(leagueViewsTile?.description ?? '', /bargain_markets/);
+    const fullSyncTile = primary.tiles.find((t) => t.slug === 'fm27-full-sync-cta-by-source');
+    assert.match(fullSyncTile?.description ?? '', /club_governance/);
+    const storageTile = primary.tiles.find(
+      (t) => t.slug === 'fm27-storage-write-failures-by-store',
+    );
+    assert.match(storageTile?.description ?? '', /role_weight_profiles/);
   });
 
   test('rejects unknown events and unknown breakdown properties', () => {
@@ -660,6 +733,80 @@ describe('PostHog dashboard specification (R494)', () => {
     assert.ok(result.errors.some((msg) => msg.includes('1215047')));
   });
 
+  test('R740: bidirectional catalog coverage gate rejects unplotted catalog events, unknown allowlist entries, duplicates, and invalid unplottedEvents shapes', () => {
+    const base = loadDashboardSpec(DEFAULT_POSTHOG_SPEC_PATH, REPO_ROOT) as DashboardSpec;
+
+    // 1. Catalog event neither plotted nor in unplottedEvents -> rejected
+    const missingFromSpec = cloneSpec(base);
+    delete missingFromSpec.unplottedEvents?.all_data_cleared;
+    const missingResult = validateDashboardSpecAgainstCatalog(
+      missingFromSpec,
+      ANALYTICS_EVENT_CATALOG,
+    );
+    assert.equal(missingResult.valid, false);
+    assert.ok(
+      missingResult.errors.some((msg) => msg.includes('all_data_cleared')),
+      `Expected unplotted catalog event error, got: ${missingResult.errors.join('; ')}`,
+    );
+
+    // 2. Unknown event in unplottedEvents -> rejected
+    const unknownAllowlisted = cloneSpec(base);
+    unknownAllowlisted.unplottedEvents = {
+      ...(unknownAllowlisted.unplottedEvents ?? {}),
+      totally_fake_event: 'Should be rejected',
+    };
+    const unknownResult = validateDashboardSpecAgainstCatalog(
+      unknownAllowlisted,
+      ANALYTICS_EVENT_CATALOG,
+    );
+    assert.equal(unknownResult.valid, false);
+    assert.ok(
+      unknownResult.errors.some((msg) => msg.includes('totally_fake_event')),
+      `Expected unknown unplottedEvents entry error, got: ${unknownResult.errors.join('; ')}`,
+    );
+
+    // 3. Event both plotted in a tile AND listed in unplottedEvents -> rejected
+    const duplicateEntry = cloneSpec(base);
+    duplicateEntry.unplottedEvents = {
+      ...(duplicateEntry.unplottedEvents ?? {}),
+      section_viewed: 'Duplicate entry',
+    };
+    const duplicateResult = validateDashboardSpecAgainstCatalog(
+      duplicateEntry,
+      ANALYTICS_EVENT_CATALOG,
+    );
+    assert.equal(duplicateResult.valid, false);
+    assert.ok(
+      duplicateResult.errors.some((msg) => msg.includes('section_viewed')),
+      `Expected duplicate plotted+unplotted error, got: ${duplicateResult.errors.join('; ')}`,
+    );
+
+    // 4. Empty reason string in unplottedEvents -> rejected
+    const emptyReason = cloneSpec(base);
+    if (emptyReason.unplottedEvents) {
+      emptyReason.unplottedEvents.all_data_cleared = '   ';
+    }
+    const emptyReasonResult = validateDashboardSpecAgainstCatalog(
+      emptyReason,
+      ANALYTICS_EVENT_CATALOG,
+    );
+    assert.equal(emptyReasonResult.valid, false);
+    assert.ok(
+      emptyReasonResult.errors.some((msg) => msg.includes('non-empty reason string')),
+      `Expected empty reason error, got: ${emptyReasonResult.errors.join('; ')}`,
+    );
+
+    // 5. Invalid unplottedEvents shape (array instead of plain object) -> rejected
+    const badShape = cloneSpec(base) as unknown as Record<string, unknown>;
+    badShape.unplottedEvents = ['all_data_cleared'];
+    const badShapeResult = validateDashboardSpecAgainstCatalog(badShape, ANALYTICS_EVENT_CATALOG);
+    assert.equal(badShapeResult.valid, false);
+    assert.ok(
+      badShapeResult.errors.some((msg) => msg.includes('`unplottedEvents` must be a JSON object')),
+      `Expected invalid shape error, got: ${badShapeResult.errors.join('; ')}`,
+    );
+  });
+
   test('preserves strict cookieless PostHog privacy configuration in src/utils/telemetry.ts', () => {
     const telemetrySource = readFileSync(resolve(REPO_ROOT, 'src/utils/telemetry.ts'), 'utf8');
     assert.match(telemetrySource, /autocapture:\s*false/);
@@ -743,6 +890,14 @@ describe('PostHog dashboard sync CLI & idempotency (R494)', () => {
       'fm27-report-export-lifecycle',
       'fm27-storage-write-failures-by-store',
       'fm27-compare-tray-adoption',
+      'fm27-command-palette-by-category',
+      'fm27-training-schedule-import-reliability',
+      'fm27-league-report-analyst-handoffs-by-kind',
+      'fm27-set-piece-fmf-roundtrip',
+      'fm27-set-piece-fmf-import-failures-by-reason',
+      'fm27-set-piece-editor-adoption',
+      'fm27-tactics-war-room-r717-adoption',
+      'fm27-role-weight-profile-json-reliability',
     ]) {
       assert.ok(
         result.stdout.includes(slug),

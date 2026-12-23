@@ -68,6 +68,12 @@ import {
 } from '../utils/setPieceEditor';
 import type { ImportedRoutineAuditResult } from '../utils/fmfSetPieceExporter';
 import { feedback } from '../utils/feedbackBus';
+import {
+  captureEvent,
+  reportWorkflowFailure,
+  type SetPieceFmfImportFailureReasonValue,
+  type SetPieceRoutineFieldGroupValue,
+} from '../utils/telemetry';
 
 const MAX_FMF_ARCHIVE_BYTES = 2 * 1024 * 1024;
 
@@ -178,6 +184,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
   const [importError, setImportError] = useState<ImportedRoutineErrorState | null>(null);
   const importFileInputRef = useRef<HTMLInputElement | null>(null);
   const variantNameInputRef = useRef<HTMLInputElement | null>(null);
+  const variantNameDirtyRef = useRef(false);
 
   if (players.length === 0) {
     return (
@@ -233,6 +240,10 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
     if (!cloned) return;
     updateActiveCategoryVariants(variants);
     setSelectedRoutineByKey((prev) => ({ ...prev, [activeCategoryKey]: cloned.id }));
+    captureEvent('set_piece_variant_cloned', {
+      category: activeCategoryKey,
+      variant_count: variants.length,
+    });
     feedback.success(
       `Cloned variant "${cloned.name}" (${variants.length}/${MAX_VARIANTS_PER_CATEGORY}).`,
     );
@@ -246,6 +257,10 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
     if (nextActiveId) {
       setSelectedRoutineByKey((prev) => ({ ...prev, [activeCategoryKey]: nextActiveId }));
     }
+    captureEvent('set_piece_variant_deleted', {
+      category: activeCategoryKey,
+      variant_count: variants.length,
+    });
     feedback.success(
       `Deleted variant (${variants.length}/${MAX_VARIANTS_PER_CATEGORY} remaining).`,
     );
@@ -261,16 +276,26 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
       delete copy[activeCategoryKey];
       return copy;
     });
+    captureEvent('set_piece_category_reset', { category: activeCategoryKey });
     feedback.success(
       `Reset ${activeCategoryMeta?.label ?? 'category'} to auto-generated defaults.`,
     );
   };
 
-  const handleUpdateActiveRoutine = (updater: (routine: SetPieceRoutine) => SetPieceRoutine) => {
+  const handleUpdateActiveRoutine = (
+    updater: (routine: SetPieceRoutine) => SetPieceRoutine,
+    fieldGroup?: SetPieceRoutineFieldGroupValue,
+  ) => {
     if (!activeCategoryKey || !activeRoutine) return;
     updateActiveCategoryVariants(
       updateRoutineVariantInList(categoryVariants, activeRoutine.id, updater),
     );
+    if (fieldGroup) {
+      captureEvent('set_piece_routine_edited', {
+        category: activeCategoryKey,
+        field_group: fieldGroup,
+      });
+    }
   };
 
   const handleThrowInStyleChange = (
@@ -279,6 +304,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
   ) => {
     if (!activeCategoryKey) return;
     updateActiveCategoryVariants(updateCategoryThrowInStyles(categoryVariants, third, style));
+    captureEvent('set_piece_throw_in_style_changed', { third, style });
   };
 
   const handleLoadImportedIntoEditor = (entryIndex: number) => {
@@ -349,6 +375,11 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
       [targetCategory]: loaded.id,
     }));
     setAuditDrawerOpen(false);
+    captureEvent('set_piece_audit_loaded', {
+      category: targetCategory,
+      mode,
+      from_pack: Boolean(importedAudit.archive.isPack || importedAudit.routines.length > 1),
+    });
     feedback.success(
       mode === 'added'
         ? `Loaded "${loaded.name}" into ${targetMeta.label} as Variant ${variants.length}/${MAX_VARIANTS_PER_CATEGORY}.`
@@ -526,39 +557,74 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
     ];
   })();
 
-  const handleExportRoutine = async (routine: SetPieceRoutine) => {
+  const reportFmfExportFailure = (
+    scope: 'routine' | 'pack',
+    stage: 'load_module' | 'serialize_routine' | 'serialize_pack',
+    error: unknown,
+  ) => {
+    reportWorkflowFailure({
+      scope: 'set_pieces.fmf_export',
+      stage,
+      error,
+      event: {
+        name: 'set_piece_fmf_export_failed',
+        properties: { scope, stage },
+      },
+    });
+    feedback.error(
+      'Could not load the set-piece export module. Check your connection and try again.',
+    );
+  };
+
+  const loadFmfExportCodec = async (scope: 'routine' | 'pack') => {
     try {
-      const { serializeSetPieceRoutineFmf, triggerFmfDownload } =
-        await import('../utils/fmfSetPieceExporter');
-      const file = serializeSetPieceRoutineFmf(routine, displayClub);
-      triggerFmfDownload(file.filename, file.bytes);
+      return await import('../utils/fmfSetPieceExporter');
+    } catch (error) {
+      reportFmfExportFailure(scope, 'load_module', error);
+      return null;
+    }
+  };
+
+  const handleExportRoutine = async (routine: SetPieceRoutine) => {
+    const codec = await loadFmfExportCodec('routine');
+    if (!codec) return;
+
+    try {
+      const file = codec.serializeSetPieceRoutineFmf(routine, displayClub);
+      codec.triggerFmfDownload(file.filename, file.bytes);
+      captureEvent('set_piece_fmf_exported', {
+        scope: 'routine',
+        category: routine.category,
+        routine_count: 1,
+      });
       feedback.success(
         `Exported ${file.filename} (${file.extension}) — copy it into your Football Manager set pieces folder to load in-game.`,
       );
-    } catch {
-      feedback.error(
-        'Could not load the set-piece export module. Check your connection and try again.',
-      );
+    } catch (error) {
+      reportFmfExportFailure('routine', 'serialize_routine', error);
     }
   };
 
   const handleExportAllPack = async () => {
+    const codec = await loadFmfExportCodec('pack');
+    if (!codec) return;
+
     try {
-      const { serializeSetPiecePackFmf, triggerFmfDownload } =
-        await import('../utils/fmfSetPieceExporter');
       const allRoutines = collectAllEffectiveRoutines(
         setPieceSummary.routines,
         effectiveCustomRoutines,
       );
-      const pack = serializeSetPiecePackFmf(allRoutines, displayClub);
-      triggerFmfDownload(pack.filename, pack.bytes);
+      const pack = codec.serializeSetPiecePackFmf(allRoutines, displayClub);
+      codec.triggerFmfDownload(pack.filename, pack.bytes);
+      captureEvent('set_piece_fmf_exported', {
+        scope: 'pack',
+        routine_count: pack.entries.length,
+      });
       feedback.success(
         `Exported ${pack.filename} (${pack.entries.length} calibrated routines across all 10 categories) — copy it into your Football Manager set pieces folder to load in-game.`,
       );
-    } catch {
-      feedback.error(
-        'Could not load the set-piece export module. Check your connection and try again.',
-      );
+    } catch (error) {
+      reportFmfExportFailure('pack', 'serialize_pack', error);
     }
   };
 
@@ -572,6 +638,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
     if (!file) return;
 
     if (file.size > MAX_FMF_ARCHIVE_BYTES) {
+      captureEvent('set_piece_fmf_import_failed', { reason: 'file_too_large' });
       setImportedAudit(null);
       setImportError({
         filename: file.name,
@@ -581,10 +648,27 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
       return;
     }
 
+    const reportFmfImportFailure = (
+      stage: string,
+      reason: SetPieceFmfImportFailureReasonValue,
+      error: unknown,
+    ) => {
+      reportWorkflowFailure({
+        scope: 'set_pieces.fmf_import',
+        stage,
+        error,
+        event: {
+          name: 'set_piece_fmf_import_failed',
+          properties: { reason },
+        },
+      });
+    };
+
     let codec: typeof import('../utils/fmfSetPieceExporter');
     try {
       codec = await import('../utils/fmfSetPieceExporter');
-    } catch {
+    } catch (error) {
+      reportFmfImportFailure('load_module', 'module_load_failed', error);
       feedback.error(
         'Could not load the set-piece import module. Check your connection and try again.',
       );
@@ -599,6 +683,13 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
       setImportedAudit(auditResult);
       setAuditDrawerOpen(true);
       const isPackImport = auditResult.archive.isPack || auditResult.routines.length > 1;
+      captureEvent('set_piece_fmf_imported', {
+        scope: isPackImport ? 'pack' : 'routine',
+        routine_count: isPackImport ? auditResult.routines.length : 1,
+        matched_slot_count: isPackImport ? auditResult.totalMatchedCount : auditResult.matchedCount,
+        total_slot_count: isPackImport ? auditResult.totalPackSlots : auditResult.totalSlots,
+        entry_error_count: auditResult.entryErrors.length,
+      });
       if (isPackImport) {
         const routineCount = auditResult.routines.length;
         const routineWord = routineCount === 1 ? 'routine' : 'routines';
@@ -615,6 +706,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
         );
       }
     } catch (error) {
+      reportFmfImportFailure('parse_archive', codec.classifyFmfImportError(error), error);
       const message = codec.formatFmfImportError(error);
       setImportedAudit(null);
       setImportError({
@@ -1107,11 +1199,21 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                       value={activeRoutine.name}
                       onChange={(e) => {
                         const nextName = e.target.value.slice(0, MAX_ROUTINE_NAME_LENGTH);
+                        variantNameDirtyRef.current = true;
                         handleUpdateActiveRoutine((r) => ({
                           ...r,
                           name: nextName,
                           subType: nextName || r.subType,
                         }));
+                      }}
+                      onBlur={() => {
+                        if (variantNameDirtyRef.current && activeCategoryKey) {
+                          variantNameDirtyRef.current = false;
+                          captureEvent('set_piece_routine_edited', {
+                            category: activeCategoryKey,
+                            field_group: 'name',
+                          });
+                        }
                       }}
                       className="w-full min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 text-xs font-semibold focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
                     />
@@ -1135,10 +1237,13 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                             type="button"
                             aria-pressed={isSelected}
                             onClick={() =>
-                              handleUpdateActiveRoutine((r) => ({
-                                ...r,
-                                frequencyWeight: opt.weight,
-                              }))
+                              handleUpdateActiveRoutine(
+                                (r) => ({
+                                  ...r,
+                                  frequencyWeight: opt.weight,
+                                }),
+                                'frequency',
+                              )
                             }
                             className={`min-h-[44px] desktop-shell:min-h-[36px] px-2 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                               isSelected
@@ -1172,16 +1277,19 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                               type="button"
                               aria-pressed={isSelected}
                               onClick={() =>
-                                handleUpdateActiveRoutine((r) => ({
-                                  ...r,
-                                  swing: opt.value,
-                                  delivery: formatRoutineDeliveryLabel(
-                                    activeCategoryKey,
-                                    opt.value,
-                                    r.strategy ?? 1,
-                                    r.delivery,
-                                  ),
-                                }))
+                                handleUpdateActiveRoutine(
+                                  (r) => ({
+                                    ...r,
+                                    swing: opt.value,
+                                    delivery: formatRoutineDeliveryLabel(
+                                      activeCategoryKey,
+                                      opt.value,
+                                      r.strategy ?? 1,
+                                      r.delivery,
+                                    ),
+                                  }),
+                                  'swing',
+                                )
                               }
                               className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                                 isSelected
@@ -1224,16 +1332,19 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                               type="button"
                               aria-pressed={isSelected}
                               onClick={() =>
-                                handleUpdateActiveRoutine((r) => ({
-                                  ...r,
-                                  strategy: opt.value,
-                                  delivery: formatRoutineDeliveryLabel(
-                                    activeCategoryKey,
-                                    r.swing ?? 255,
-                                    opt.value,
-                                    r.delivery,
-                                  ),
-                                }))
+                                handleUpdateActiveRoutine(
+                                  (r) => ({
+                                    ...r,
+                                    strategy: opt.value,
+                                    delivery: formatRoutineDeliveryLabel(
+                                      activeCategoryKey,
+                                      r.swing ?? 255,
+                                      opt.value,
+                                      r.delivery,
+                                    ),
+                                  }),
+                                  'strategy',
+                                )
                               }
                               className={`min-h-[44px] desktop-shell:min-h-[36px] px-2 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                                 isSelected
@@ -1335,14 +1446,17 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                               onDragOver={(e) => e.preventDefault()}
                               onDrop={() => {
                                 if (draggedPriorityIndex !== null && draggedPriorityIndex !== idx) {
-                                  handleUpdateActiveRoutine((r) => ({
-                                    ...r,
-                                    roleGroupPriority: reorderRoleGroupPriority(
-                                      list,
-                                      draggedPriorityIndex,
-                                      idx,
-                                    ),
-                                  }));
+                                  handleUpdateActiveRoutine(
+                                    (r) => ({
+                                      ...r,
+                                      roleGroupPriority: reorderRoleGroupPriority(
+                                        list,
+                                        draggedPriorityIndex,
+                                        idx,
+                                      ),
+                                    }),
+                                    'priority',
+                                  );
                                 }
                                 setDraggedPriorityIndex(null);
                               }}
@@ -1370,14 +1484,17 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                                   disabled={idx === 0}
                                   aria-label={`Move ${def.label} up`}
                                   onClick={() =>
-                                    handleUpdateActiveRoutine((r) => ({
-                                      ...r,
-                                      roleGroupPriority: reorderRoleGroupPriority(
-                                        list,
-                                        idx,
-                                        idx - 1,
-                                      ),
-                                    }))
+                                    handleUpdateActiveRoutine(
+                                      (r) => ({
+                                        ...r,
+                                        roleGroupPriority: reorderRoleGroupPriority(
+                                          list,
+                                          idx,
+                                          idx - 1,
+                                        ),
+                                      }),
+                                      'priority',
+                                    )
                                   }
                                   className="min-h-[44px] min-w-[36px] desktop-shell:min-h-[28px] desktop-shell:min-w-[28px] inline-flex items-center justify-center rounded-md border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                                 >
@@ -1388,14 +1505,17 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                                   disabled={idx === list.length - 1}
                                   aria-label={`Move ${def.label} down`}
                                   onClick={() =>
-                                    handleUpdateActiveRoutine((r) => ({
-                                      ...r,
-                                      roleGroupPriority: reorderRoleGroupPriority(
-                                        list,
-                                        idx,
-                                        idx + 1,
-                                      ),
-                                    }))
+                                    handleUpdateActiveRoutine(
+                                      (r) => ({
+                                        ...r,
+                                        roleGroupPriority: reorderRoleGroupPriority(
+                                          list,
+                                          idx,
+                                          idx + 1,
+                                        ),
+                                      }),
+                                      'priority',
+                                    )
                                   }
                                   className="min-h-[44px] min-w-[36px] desktop-shell:min-h-[28px] desktop-shell:min-w-[28px] inline-flex items-center justify-center rounded-md border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                                 >
@@ -1480,8 +1600,15 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                                   aria-label={`Main task for ${a.code} (mobile)`}
                                   value={a.taskId ?? 0}
                                   onChange={(e) =>
-                                    handleUpdateActiveRoutine((r) =>
-                                      updateRoutineSlotTask(r, idx, 'main', Number(e.target.value)),
+                                    handleUpdateActiveRoutine(
+                                      (r) =>
+                                        updateRoutineSlotTask(
+                                          r,
+                                          idx,
+                                          'main',
+                                          Number(e.target.value),
+                                        ),
+                                      'main_task',
                                     )
                                   }
                                   className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 text-xs focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
@@ -1501,13 +1628,15 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                                   aria-label={`Backup task for ${a.code} (mobile)`}
                                   value={a.backupTaskId ?? 0}
                                   onChange={(e) =>
-                                    handleUpdateActiveRoutine((r) =>
-                                      updateRoutineSlotTask(
-                                        r,
-                                        idx,
-                                        'backup',
-                                        Number(e.target.value),
-                                      ),
+                                    handleUpdateActiveRoutine(
+                                      (r) =>
+                                        updateRoutineSlotTask(
+                                          r,
+                                          idx,
+                                          'backup',
+                                          Number(e.target.value),
+                                        ),
+                                      'backup_task',
                                     )
                                   }
                                   className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 text-xs focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
@@ -1572,13 +1701,15 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                                 aria-label={`Main task for ${a.code}`}
                                 value={a.taskId ?? 0}
                                 onChange={(e) =>
-                                  handleUpdateActiveRoutine((r) =>
-                                    updateRoutineSlotTask(
-                                      r,
-                                      a._rowIndex,
-                                      'main',
-                                      Number(e.target.value),
-                                    ),
+                                  handleUpdateActiveRoutine(
+                                    (r) =>
+                                      updateRoutineSlotTask(
+                                        r,
+                                        a._rowIndex,
+                                        'main',
+                                        Number(e.target.value),
+                                      ),
+                                    'main_task',
                                   )
                                 }
                                 className="w-full min-h-[36px] px-3 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 text-xs focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
@@ -1601,13 +1732,15 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                                 aria-label={`Backup task for ${a.code}`}
                                 value={a.backupTaskId ?? 0}
                                 onChange={(e) =>
-                                  handleUpdateActiveRoutine((r) =>
-                                    updateRoutineSlotTask(
-                                      r,
-                                      a._rowIndex,
-                                      'backup',
-                                      Number(e.target.value),
-                                    ),
+                                  handleUpdateActiveRoutine(
+                                    (r) =>
+                                      updateRoutineSlotTask(
+                                        r,
+                                        a._rowIndex,
+                                        'backup',
+                                        Number(e.target.value),
+                                      ),
+                                    'backup_task',
                                   )
                                 }
                                 className="w-full min-h-[36px] px-3 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 text-xs focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"

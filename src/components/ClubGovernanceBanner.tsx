@@ -263,6 +263,8 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
           onAction={onRequestFullSync}
           tone="amber"
           testId="governance-fast-sync-notice"
+          telemetryEventName="full_sync_cta_clicked"
+          telemetrySource="club_governance"
         />
       )}
 

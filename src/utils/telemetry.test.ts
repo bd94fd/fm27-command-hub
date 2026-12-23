@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import { POSTHOG_PROPERTY_DENYLIST } from './posthogPrivacy.ts';
 import {
-  ANALYTICS_EVENT_CATALOG,
   captureEvent,
   captureException,
   classifyAiFailure,
@@ -11,12 +10,10 @@ import {
   initClientTelemetry,
   initTelemetry,
   installUsageSignalTelemetryBridge,
-  isAllowListedAnalyticsEvent,
   normalizeEnvValue,
   normalizeSentryRelease,
   reportWorkflowFailure,
   resetTelemetryStateForTests,
-  sanitizeAnalyticsProperties,
   SENTRY_QUEUE_LIMIT,
   type AnalyticsEventName,
   type PostHogEventLike,
@@ -24,6 +21,11 @@ import {
   type SentryCaptureContext,
   type SentryInitOptions,
 } from './telemetry.ts';
+import {
+  ANALYTICS_EVENT_CATALOG,
+  isAllowListedAnalyticsEvent,
+  sanitizeAnalyticsProperties,
+} from './telemetryCatalog.ts';
 import {
   resetUsageSignalStateForTests,
   setUsageSignalsEnabled,
@@ -3810,5 +3812,121 @@ describe('telemetry', () => {
     });
     assert.equal(captured[2].properties?.section, 'tactics');
     assert.equal(captured[2].properties?.app_version, undefined);
+  });
+
+  test('R740: allow-lists all 24 new set-piece, tactical war room, role weight, and captaincy events plus club_governance & role_weight_profiles enums while stripping PII', async () => {
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r740_catalog_test' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    const validCalls: Array<[AnalyticsEventName, Record<string, unknown>]> = [
+      [
+        'set_piece_fmf_exported',
+        {
+          scope: 'routine',
+          category: 'attacking_corners',
+          routine_count: 1,
+          fileName: 'secret.fmf',
+        },
+      ],
+      [
+        'set_piece_fmf_export_failed',
+        { scope: 'pack', stage: 'serialize_pack', clubName: 'AFC Ajax' },
+      ],
+      [
+        'set_piece_fmf_imported',
+        {
+          scope: 'pack',
+          routine_count: 11,
+          matched_slot_count: 18,
+          total_slot_count: 20,
+          entry_error_count: 0,
+          fileName: 'pack.fmf',
+        },
+      ],
+      ['set_piece_fmf_import_failed', { reason: 'zstd_corrupt', errorMessage: 'raw parser text' }],
+      [
+        'set_piece_variant_cloned',
+        { category: 'attacking_corners', variant_count: 3, variantName: 'Secret Name' },
+      ],
+      ['set_piece_variant_deleted', { category: 'attacking_corners', variant_count: 2 }],
+      ['set_piece_category_reset', { category: 'attacking_corners' }],
+      [
+        'set_piece_routine_edited',
+        { category: 'attacking_corners', field_group: 'frequency', name: 'Leak' },
+      ],
+      ['set_piece_throw_in_style_changed', { third: 'attackingThird', style: 'long' }],
+      ['set_piece_audit_routine_switched', { category: 'defending_corners', routineTitle: 'Leak' }],
+      [
+        'set_piece_audit_loaded',
+        { category: 'attacking_corners', mode: 'added', from_pack: false },
+      ],
+      ['tactics_ball_sim_toggled', { enabled: true }],
+      ['tactics_zone_grid_toggled', { enabled: false }],
+      ['role_weight_editor_opened', { source: 'inspect_strip', has_custom_weights: true }],
+      ['role_weight_profile_selected', { is_default: false, profile_count: 2 }],
+      ['role_weight_profile_created', { profile_count: 2, profileName: 'My Meta' }],
+      ['role_weight_profile_deleted', { remaining_count: 1 }],
+      [
+        'role_weight_profile_saved',
+        {
+          phase: 'in',
+          modified_attribute_count: 6,
+          auto_created_profile: false,
+          roleName: 'Striker',
+        },
+      ],
+      ['role_weight_profile_reset', { scope: 'role', phase: 'out' }],
+      ['role_weight_profile_imported', { source: 'file', role_count: 3, fileName: 'weights.json' }],
+      ['role_weight_profile_import_failed', { source: 'paste', reason: 'parse_error' }],
+      ['role_weight_profile_exported', { is_default: false, role_count: 2 }],
+      ['role_weight_profile_export_failed', {}],
+      ['storage_write_failed', { store: 'role_weight_profiles', reason: 'quota_exceeded' }],
+      ['full_sync_cta_clicked', { source: 'club_governance' }],
+      [
+        'captaincy_audit_analyst_handoff',
+        { has_concerns: true, candidate_count: 4, captainName: 'Bram Maes' },
+      ],
+    ];
+
+    for (const [event, props] of validCalls) {
+      captureEvent(event, props);
+    }
+
+    assert.equal(captured.length, validCalls.length);
+    const serialized = JSON.stringify(captured);
+    assert.doesNotMatch(
+      serialized,
+      /secret\.fmf|AFC Ajax|pack\.fmf|raw parser text|Secret Name|Leak|My Meta|Striker|weights\.json|Bram Maes/,
+    );
+
+    // Invalid enum values are stripped rather than forwarded
+    const beforeInvalid = captured.length;
+    captureEvent('set_piece_fmf_import_failed', {
+      reason: 'not_a_real_reason',
+    } as never);
+    captureEvent('role_weight_profile_saved', {
+      phase: 'invalid_phase',
+      modified_attribute_count: -3,
+    } as never);
+    captureEvent('role_weight_editor_opened', {
+      source: 'unknown_source',
+      has_custom_weights: 'yes',
+    } as never);
+    assert.equal(captured.length, beforeInvalid + 3);
+    assert.equal(captured[beforeInvalid].properties?.reason, undefined);
+    assert.equal(captured[beforeInvalid + 1].properties?.phase, undefined);
+    assert.equal(captured[beforeInvalid + 1].properties?.modified_attribute_count, undefined);
+    assert.equal(captured[beforeInvalid + 2].properties?.source, undefined);
+    assert.equal(captured[beforeInvalid + 2].properties?.has_custom_weights, undefined);
   });
 });
