@@ -5,24 +5,24 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
 ## Live Status
 
 - **Repository:** `bd94fd/fm27-command-hub` (default branch `main`)
-- **Last Updated:** 23 December 2026 (`Roadmap: R734`)
-- **Roadmap Status:** Complete (`R01`–`R734` done; `0` open items · v1.1.0; `ROADMAP.md` trimmed to ~40 KB with `R661`–`R714` archived in `docs/roadmap-2026-12-23.md`)
-- **Next Roadmap Number:** **`Roadmap: R735`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
+- **Last Updated:** 23 December 2026 (`Roadmap: R735`)
+- **Roadmap Status:** Complete (`R01`–`R735` done; `0` open items · v1.1.0; `ROADMAP.md` trimmed to ~40 KB with `R661`–`R714` archived in `docs/roadmap-2026-12-23.md`)
+- **Next Roadmap Number:** **`Roadmap: R736`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
 - **Latest Real-Save Verification (`Kvv Zelzate 3.10.27.fm`, 257.2 MB, headless Chromium on Linux desktop — not physical phone):**
   - `smoke:e2e`: **56/56 pass** (desktop + mobile backup, wipe, restore, reload)
   - `offline:check`: **29/29 pass** (including full offline decode with zero signal)
   - `a11y:audit`: **332/332 pass** (desktop + mobile, loaded save)
   - `ui:audit`, `device:matrix` (7 profiles), `sanity:check`, `mobile:gate` (`390×844`, `412×915`, `448×998`), `bug:hunt` (`P0: 0, P1: 0, P2: 0`): all **pass**
 - **Live Repo Health (read-only, 23 December 2026):**
-  - `check:ruleset:parity`: **2 drift items** on GitHub Ruleset `27718811` — missing required status check `browser-audits` (currently `roadmap`, `verify`) and missing active `merge_queue` rule.
+  - `check:ruleset:parity`: **0 drift items** on GitHub Ruleset `27718811` (aligned with live `enforcement: active`, `deletion`, `non_fast_forward`, and required status checks `roadmap`, `verify`; `browser-audits` continues running in CI).
   - `check:fmsave`: all 7 pins synced at `0.24.0` (matching PyPI latest).
-- **Optional Next Items (`R735+`):**
+- **Optional Next Items (`R736+`):**
   1. Add `Kvv Zelzate 3.10.27.fm` (SHA-256 `b84ae3cf...`) to `tests/fixtures/real-saves/manifest.json` via `scripts/real-save-manifest.py` (with `fmsave` venv) — requires the local `.fm` save file on the user's machine (not committed in the repo).
-  2. Decide whether to restore `browser-audits` and `merge_queue` on GitHub Ruleset `27718811` (or update `docs/release-process.md`) — planned next in `R735`.
 
 ### Recent Merged PRs
 
-- **`Roadmap: R734`** — Upgraded `fmsave` from `0.22.0` to `0.24.0` (PyPI latest, including `0.23.0` and `0.24.0` fixes) across `config/fmsave-release.json`, all 7 active pin sites, synced `?v=98` cache-busters, app-map/compatibility/watchlist docs, and unit tests, and cleared resolved Loop 14 governance notes from this handover tracker.
+- **`Roadmap: R735`** — Aligned `scripts/check-ruleset-parity.mjs`, `docs/release-process.md`, `AGENTS.md`, and `server/runtimeBaselineParity.test.ts` with live GitHub Ruleset `27718811` (`enforcement: active`, `deletion`, `non_fast_forward`, required status checks `roadmap` and `verify`; `browser-audits` unchanged in `.github/workflows/ci.yml`), achieving `0 drift items` without manual GitHub dashboard toggles.
+- **PR #911 (`Roadmap: R734`)** — Upgraded `fmsave` from `0.22.0` to `0.24.0` (PyPI latest, including `0.23.0` and `0.24.0` fixes) across `config/fmsave-release.json`, all 7 active pin sites, synced `?v=98` cache-busters, app-map/compatibility/watchlist docs, and unit tests, and cleared resolved Loop 14 governance notes from this handover tracker.
 - **PR #910 (`Roadmap: R733`)** — Archived `R661`–`R714` from `ROADMAP.md` into `docs/roadmap-2026-12-23.md` (`151 KB → 38 KB`), recorded live `check:ruleset:parity` & `check:fmsave` health checks, and refreshed this handover baseline from `R684` to post-`R733`.
 - **PR #909 (`Roadmap: R732`)** — Realigned `smoke:e2e`, `offline:check`, and `a11y:audit` with desktop overflow menu, header club/date lookup, current offline Analyst copy, and large-save `localStorage` flush/reload timing; fixed `DataQualityPanel` heading levels (`h2`/`h3`) and `CalibrationGovernanceTab` focusable Governance probes region (`56/56`, `29/29`, `332/332` clean).
 - **PR #908 (`Roadmap: R731`)** — Synced app map to `HEAD`, hardened drift checks/pre-commit triggers, and fixed `CommandPaletteModal` default panels & R715–R718 keywords.

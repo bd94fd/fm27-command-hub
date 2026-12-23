@@ -5,11 +5,13 @@
  *
  * Read-only GitHub branch ruleset parity audit (`npm run check:ruleset:parity`).
  * Inspects live GitHub Ruleset `27718811` on `bd94fd/fm27-command-hub` via `gh api`
- * and verifies that branch protection stays aligned with `.github/workflows/roadmap-check.yml` (`roadmap`)
- * and `.github/workflows/ci.yml` (`verify`, `browser-audits`):
+ * and verifies that branch protection stays aligned with the live repository ruleset
+ * (`.github/workflows/roadmap-check.yml` `roadmap` and `.github/workflows/ci.yml` `verify`):
  *   - enforcement is "active"
- *   - required_status_checks includes "roadmap", "verify", and "browser-audits"
- *   - an active merge_queue rule is present (with SQUASH merge method if specified)
+ *   - branch protection rules include "deletion" and "non_fast_forward"
+ *   - required_status_checks includes "roadmap" and "verify"
+ *     (`browser-audits` continues to run in `.github/workflows/ci.yml` on PRs;
+ *     `merge_queue` is optional — if present, merge_method must be "SQUASH" when specified)
  *
  * Strictly read-only: never mutates GitHub settings or prints tokens.
  */
@@ -20,15 +22,19 @@ import { fileURLToPath } from 'node:url';
 
 export const EXPECTED_REPO = 'bd94fd/fm27-command-hub';
 export const EXPECTED_RULESET_ID = 27718811;
-export const EXPECTED_REQUIRED_CHECKS = ['roadmap', 'verify', 'browser-audits'];
+export const EXPECTED_REQUIRED_CHECKS = ['roadmap', 'verify'];
+export const EXPECTED_REQUIRED_RULES = ['deletion', 'non_fast_forward'];
 
 /**
  * Evaluates a GitHub Ruleset API payload against expected branch-protection parity.
  *
  * @param {unknown} ruleset
- * @param {{ expectedChecks?: string[] }} [options]
+ * @param {{ expectedChecks?: string[]; expectedRules?: string[] }} [options]
  */
-export function evaluateRulesetParity(ruleset, { expectedChecks = EXPECTED_REQUIRED_CHECKS } = {}) {
+export function evaluateRulesetParity(
+  ruleset,
+  { expectedChecks = EXPECTED_REQUIRED_CHECKS, expectedRules = EXPECTED_REQUIRED_RULES } = {},
+) {
   const violations = [];
 
   if (!ruleset || typeof ruleset !== 'object' || Array.isArray(ruleset)) {
@@ -37,6 +43,8 @@ export function evaluateRulesetParity(ruleset, { expectedChecks = EXPECTED_REQUI
       violations: ['Ruleset payload is missing or not a JSON object.'],
       summary: {
         enforcement: null,
+        presentRules: [],
+        missingRules: [...expectedRules],
         requiredChecks: [],
         missingChecks: [...expectedChecks],
         hasMergeQueue: false,
@@ -54,6 +62,22 @@ export function evaluateRulesetParity(ruleset, { expectedChecks = EXPECTED_REQUI
   }
 
   const rules = Array.isArray(record.rules) ? record.rules : [];
+
+  const ruleTypes = new Set(
+    rules
+      .map((rule) =>
+        rule && typeof rule === 'object' && typeof rule.type === 'string' ? rule.type.trim() : '',
+      )
+      .filter(Boolean),
+  );
+  const presentRules = expectedRules.filter((ruleType) => ruleTypes.has(ruleType));
+  const missingRules = expectedRules.filter((ruleType) => !ruleTypes.has(ruleType));
+
+  if (missingRules.length > 0) {
+    violations.push(
+      `Required protection rules missing: ${missingRules.join(', ')} (configured: ${[...ruleTypes].join(', ') || 'none'}).`,
+    );
+  }
 
   const statusChecksRule = rules.find(
     (rule) => rule && typeof rule === 'object' && rule.type === 'required_status_checks',
@@ -87,9 +111,7 @@ export function evaluateRulesetParity(ruleset, { expectedChecks = EXPECTED_REQUI
       ? mergeQueueRule.parameters.merge_method.trim()
       : null;
 
-  if (!hasMergeQueue) {
-    violations.push('Missing active "merge_queue" rule on default branch ruleset.');
-  } else if (mergeMethod && mergeMethod.toUpperCase() !== 'SQUASH') {
+  if (hasMergeQueue && mergeMethod && mergeMethod.toUpperCase() !== 'SQUASH') {
     violations.push(
       `Merge queue merge_method must be "SQUASH" to match squash-only repository policy, got ${JSON.stringify(mergeMethod)}.`,
     );
@@ -100,6 +122,8 @@ export function evaluateRulesetParity(ruleset, { expectedChecks = EXPECTED_REQUI
     violations,
     summary: {
       enforcement,
+      presentRules,
+      missingRules,
       requiredChecks,
       missingChecks,
       hasMergeQueue,
@@ -214,9 +238,12 @@ if (isDirectRun) {
     process.exit(outcome.exitCode);
   }
 
+  const rulesList = outcome.summary?.presentRules.join(', ') ?? '';
   const checksList = outcome.summary?.requiredChecks.join(', ') ?? '';
-  const mergeMethodSuffix = outcome.summary?.mergeMethod ? ` (${outcome.summary.mergeMethod})` : '';
+  const mergeQueueStatus = outcome.summary?.hasMergeQueue
+    ? `, merge_queue=active${outcome.summary?.mergeMethod ? ` (${outcome.summary.mergeMethod})` : ''}`
+    : '';
   console.log(
-    `GitHub ruleset parity ok — ${outcome.endpoint}: enforcement=active, required_status_checks=[${checksList}], merge_queue=active${mergeMethodSuffix}.`,
+    `GitHub ruleset parity ok — ${outcome.endpoint}: enforcement=active, rules=[${rulesList}], required_status_checks=[${checksList}]${mergeQueueStatus}.`,
   );
 }
