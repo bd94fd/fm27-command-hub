@@ -1956,5 +1956,64 @@ describe('server/routes/fmDecodeRoutes fault injection & recovery', () => {
         }
       }
     });
+
+    it('R739: suppresses Sentry capture on opted-out /init, /chunk, and background decode job failures', async () => {
+      const sentryCaptured: Array<{ error: unknown; context?: unknown }> = [];
+      const sentryRuntime = {
+        enabled: true,
+        captureException: (error: unknown, context?: unknown) => {
+          sentryCaptured.push({ error, context });
+        },
+      };
+
+      const origError = console.error;
+      console.error = () => {};
+
+      // 1. /init openFile failure with opt-out header -> 500 response, zero Sentry capture
+      const initSrv = await startRouterServer({
+        sentryRuntime,
+        openFile: (async () => {
+          throw new Error('simulated init open failure');
+        }) as unknown as typeof fs.promises.open,
+      });
+      try {
+        const res = await fetch(`${initSrv.baseUrl}/api/fm27/decode-save/init`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-fm27-telemetry-opt-out': '1' },
+          body: JSON.stringify({ totalBytes: 128 }),
+        });
+        assert.equal(res.status, 500);
+        assert.equal(sentryCaptured.length, 0);
+      } finally {
+        await initSrv.close();
+        await cleanupAllPendingUploadsAndJobs();
+      }
+
+      // 2. Background decode job failure created from opted-out /finish request -> error job, zero Sentry capture
+      const jobSrv = await startRouterServer({
+        sentryRuntime,
+        spawnProcess: (() => {
+          throw new Error('simulated spawn failure');
+        }) as unknown as typeof import('node:child_process').spawn,
+      });
+      try {
+        const { uploadId } = await initAndUploadSmallSave(jobSrv.baseUrl);
+        const finishRes = await fetch(`${jobSrv.baseUrl}/api/fm27/decode-save/finish`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Sec-GPC': '1' },
+          body: JSON.stringify({ uploadId, filename: 'optout.fm' }),
+        });
+        assert.equal(finishRes.status, 200);
+        const { jobId } = (await finishRes.json()) as { jobId: string };
+        const pollRes = await fetch(`${jobSrv.baseUrl}/api/fm27/decode-save/job/${jobId}`);
+        const pollJson = (await pollRes.json()) as { status: string };
+        assert.equal(pollJson.status, 'error');
+        assert.equal(sentryCaptured.length, 0);
+      } finally {
+        console.error = origError;
+        await jobSrv.close();
+        await cleanupAllPendingUploadsAndJobs();
+      }
+    });
   });
 });

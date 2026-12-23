@@ -636,7 +636,7 @@ test('R668: Save Library emits allow-listed telemetry, reports failures via Sent
     });
     assert.deepEqual(
       capturedEvents.filter((e) => e.event === 'save_library_opened'),
-      [{ event: 'save_library_opened', properties: { entry_count: 2 } }],
+      [{ event: 'save_library_opened', properties: { app_version: '1.0.0', entry_count: 2 } }],
     );
 
     // 2. Demo mode suppresses save_library_opened

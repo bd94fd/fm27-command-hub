@@ -378,7 +378,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:services[\\/](?:fmStorage|indexedDbConnection)\.ts|types[\\/]usageSignals\.ts|utils[\\/](?:mobileNavHelpers|persistentStorage|persistedStateRecency|hubAuth|usageSignals|telemetry|activationFunnel|errorRedaction|developerDiagnostics|campaignState|competitiveSummary|sentryRelease|preferenceChannel)\.ts)$/.test(
+                    /[\\/]src[\\/](?:services[\\/](?:fmStorage|indexedDbConnection)\.ts|types[\\/]usageSignals\.ts|utils[\\/](?:mobileNavHelpers|persistentStorage|persistedStateRecency|hubAuth|usageSignals|telemetry|sessionSignals|activationFunnel|errorRedaction|developerDiagnostics|campaignState|competitiveSummary|sentryRelease|preferenceChannel)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -392,7 +392,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/]AppErrorBoundaryFallback\.tsx|hooks[\\/]clearAllDataRuntime\.ts|utils[\\/](?:errorReport|returnSignals|sentryScrubber|sentryEventScrubber)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/]AppErrorBoundaryFallback\.tsx|hooks[\\/]clearAllDataRuntime\.ts|utils[\\/](?:errorReport|posthogPrivacy|returnSignals|sentryScrubber|sentryEventScrubber)\.ts)$/.test(
                       moduleId,
                     )
                   ) {

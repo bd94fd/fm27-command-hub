@@ -114,12 +114,12 @@ describe('CompareTrayContext R440 telemetry', () => {
     });
 
     assert.deepEqual(events, [
-      { event: 'compare_tray_player_added', properties: { tray_count: 1 } },
-      { event: 'compare_tray_player_added', properties: { tray_count: 2 } },
-      { event: 'compare_tray_player_added', properties: { tray_count: 3 } },
-      { event: 'compare_tray_full_rejected', properties: { tray_count: 3 } },
-      { event: 'compare_tray_player_removed', properties: { tray_count: 2 } },
-      { event: 'compare_tray_cleared', properties: { cleared_count: 2 } },
+      { event: 'compare_tray_player_added', properties: { app_version: '1.0.0', tray_count: 1 } },
+      { event: 'compare_tray_player_added', properties: { app_version: '1.0.0', tray_count: 2 } },
+      { event: 'compare_tray_player_added', properties: { app_version: '1.0.0', tray_count: 3 } },
+      { event: 'compare_tray_full_rejected', properties: { app_version: '1.0.0', tray_count: 3 } },
+      { event: 'compare_tray_player_removed', properties: { app_version: '1.0.0', tray_count: 2 } },
+      { event: 'compare_tray_cleared', properties: { app_version: '1.0.0', cleared_count: 2 } },
     ]);
 
     // Add a player, then trigger automatic session reset (clubKey + sessionResetNonce change)
@@ -144,7 +144,7 @@ describe('CompareTrayContext R440 telemetry', () => {
 
     // Must ONLY have the add event — zero compare_tray_cleared on automatic session reset
     assert.deepEqual(events, [
-      { event: 'compare_tray_player_added', properties: { tray_count: 1 } },
+      { event: 'compare_tray_player_added', properties: { app_version: '1.0.0', tray_count: 1 } },
     ]);
 
     // Zero player or club identifiers in any emitted event

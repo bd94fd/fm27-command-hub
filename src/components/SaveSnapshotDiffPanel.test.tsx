@@ -429,11 +429,16 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
       assert.deepEqual(events, [
         {
           event: 'ai_journey_briefing_requested',
-          properties: { trigger: 'manual', force_refresh: true },
+          properties: { app_version: '1.0.0', trigger: 'manual', force_refresh: true },
         },
         {
           event: 'ai_journey_briefing_failed',
-          properties: { trigger: 'manual', reason: 'server_error', http_status: 500 },
+          properties: {
+            app_version: '1.0.0',
+            trigger: 'manual',
+            reason: 'server_error',
+            http_status: 500,
+          },
         },
       ]);
 

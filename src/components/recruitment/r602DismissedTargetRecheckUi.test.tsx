@@ -686,7 +686,7 @@ describe('R602: ShortlistView Worth Another Try banner & SaveSnapshotDiffPanel R
       assert.deepEqual(reopenedEvents, [
         {
           event: 'journey_reopened_targets_shown',
-          properties: { reopened_count: 1, signed_count: 0 },
+          properties: { app_version: '1.0.0', reopened_count: 1, signed_count: 0 },
         },
       ]);
       assert.doesNotMatch(JSON.stringify(reopenedEvents), /Tomas Araujo|Brighton|brighton-aug/);

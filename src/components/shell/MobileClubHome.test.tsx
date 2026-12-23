@@ -272,7 +272,11 @@ describe('MobileClubHome interactive component tests', () => {
       assert.deepEqual(captured, [
         {
           event: 'onboarding_viewed',
-          properties: { surface: 'mobile_club_home', viewport_class: 'mobile' },
+          properties: {
+            app_version: '1.0.0',
+            surface: 'mobile_club_home',
+            viewport_class: 'mobile',
+          },
         },
       ]);
 
@@ -377,7 +381,11 @@ describe('MobileClubHome interactive component tests', () => {
       assert.deepEqual(captured, [
         {
           event: 'onboarding_viewed',
-          properties: { surface: 'non_hub_empty_state', viewport_class: 'desktop' },
+          properties: {
+            app_version: '1.0.0',
+            surface: 'non_hub_empty_state',
+            viewport_class: 'desktop',
+          },
         },
       ]);
     } finally {
@@ -503,6 +511,7 @@ describe('MobileClubHome interactive component tests', () => {
         {
           event: 'onboarding_viewed',
           properties: {
+            app_version: '1.0.0',
             surface: 'mobile_onboarding_guide',
             viewport_class: 'mobile',
             decode_target: 'local',
@@ -574,7 +583,11 @@ describe('MobileClubHome interactive component tests', () => {
       assert.deepEqual(captured, [
         {
           event: 'onboarding_viewed',
-          properties: { surface: 'non_hub_empty_state', viewport_class: 'desktop' },
+          properties: {
+            app_version: '1.0.0',
+            surface: 'non_hub_empty_state',
+            viewport_class: 'desktop',
+          },
         },
       ]);
       emptyPanel.unmount();

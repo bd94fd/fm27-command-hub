@@ -732,7 +732,7 @@ test('R565: save history persistence failure reports to Sentry and emits storage
     assert.deepEqual(posthogCalls, [
       {
         event: 'storage_write_failed',
-        properties: { store: 'save_history', operation: 'put' },
+        properties: { app_version: '1.0.0', store: 'save_history', operation: 'put' },
       },
     ]);
   } finally {
@@ -1786,7 +1786,10 @@ test('R631: fmSaveImportRuntime defers sync metrics until confirmPartialRecovery
     });
     assert.equal(controller.rollbackInterimSave('restore'), true);
     assert.deepEqual(posthogEvents, [
-      { event: 'partial_recovery_resolved', properties: { outcome: 'restored' } },
+      {
+        event: 'partial_recovery_resolved',
+        properties: { app_version: '1.0.0', outcome: 'restored' },
+      },
     ]);
     assert.equal(store.get(RETURN_SIGNAL_STORAGE_KEY) ?? null, null);
     assert.equal(store.get(FM27_BUILD_MEMORY_STORAGE_KEY) ?? null, null);
@@ -1811,6 +1814,7 @@ test('R631: fmSaveImportRuntime defers sync metrics until confirmPartialRecovery
       {
         event: 'fm_save_imported',
         properties: {
+          app_version: '1.0.0',
           transport: 'server',
           warning_count: 3,
           is_repeat_sync: false,
@@ -1818,7 +1822,10 @@ test('R631: fmSaveImportRuntime defers sync metrics until confirmPartialRecovery
           from_demo: true,
         },
       },
-      { event: 'partial_recovery_resolved', properties: { outcome: 'confirmed' } },
+      {
+        event: 'partial_recovery_resolved',
+        properties: { app_version: '1.0.0', outcome: 'confirmed' },
+      },
     ]);
     assert.match(store.get(RETURN_SIGNAL_STORAGE_KEY) ?? '', /\|1$/);
     assert.ok(store.get(FM27_BUILD_MEMORY_STORAGE_KEY));

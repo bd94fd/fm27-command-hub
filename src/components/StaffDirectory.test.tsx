@@ -376,7 +376,9 @@ describe('StaffDirectory hook stability and state transition tests', () => {
 
       fireEvent.click(screen.getByRole('tab', { name: /Org Chart/i }));
       fireEvent.click(screen.getByRole('tab', { name: /Org Chart/i }));
-      assert.deepEqual(captured, [{ event: 'staff_view_changed', properties: { view: 'chart' } }]);
+      assert.deepEqual(captured, [
+        { event: 'staff_view_changed', properties: { app_version: '1.0.0', view: 'chart' } },
+      ]);
       first.unmount();
 
       // 2. Explicit externalViewRequest mount and subsequent update each emit once under StrictMode
@@ -392,8 +394,8 @@ describe('StaffDirectory hook stability and state transition tests', () => {
         </StrictMode>,
       );
       assert.deepEqual(captured, [
-        { event: 'staff_view_changed', properties: { view: 'chart' } },
-        { event: 'staff_view_changed', properties: { view: 'matrix' } },
+        { event: 'staff_view_changed', properties: { app_version: '1.0.0', view: 'chart' } },
+        { event: 'staff_view_changed', properties: { app_version: '1.0.0', view: 'matrix' } },
       ]);
 
       rerender(
@@ -408,9 +410,9 @@ describe('StaffDirectory hook stability and state transition tests', () => {
         </StrictMode>,
       );
       assert.deepEqual(captured, [
-        { event: 'staff_view_changed', properties: { view: 'chart' } },
-        { event: 'staff_view_changed', properties: { view: 'matrix' } },
-        { event: 'staff_view_changed', properties: { view: 'targets' } },
+        { event: 'staff_view_changed', properties: { app_version: '1.0.0', view: 'chart' } },
+        { event: 'staff_view_changed', properties: { app_version: '1.0.0', view: 'matrix' } },
+        { event: 'staff_view_changed', properties: { app_version: '1.0.0', view: 'targets' } },
       ]);
     } finally {
       resetTelemetryStateForTests();

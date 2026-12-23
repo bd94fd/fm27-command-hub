@@ -537,10 +537,13 @@ test('R495: usePwaLifecycle emits allow-listed PWA install lifecycle telemetry a
   });
 
   assert.deepEqual(captured, [
-    { event: 'pwa_install_prompt_available', properties: undefined },
-    { event: 'pwa_install_prompt_outcome', properties: { outcome: 'accepted' } },
-    { event: 'pwa_app_installed', properties: undefined },
-    { event: 'pwa_install_banner_dismissed', properties: undefined },
+    { event: 'pwa_install_prompt_available', properties: { app_version: '1.0.0' } },
+    {
+      event: 'pwa_install_prompt_outcome',
+      properties: { app_version: '1.0.0', outcome: 'accepted' },
+    },
+    { event: 'pwa_app_installed', properties: { app_version: '1.0.0' } },
+    { event: 'pwa_install_banner_dismissed', properties: { app_version: '1.0.0' } },
   ]);
 
   // Opt-out suppresses subsequent PWA lifecycle events

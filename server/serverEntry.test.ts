@@ -897,4 +897,44 @@ describe('server.ts entry seams and lifecycle integration', () => {
       );
     }
   });
+
+  it('R739: createApiErrorMiddleware suppresses Sentry capture when opt-out headers are present', () => {
+    const sentryCaptured: unknown[] = [];
+    setServerSentryRuntime({
+      enabled: true,
+      captureException: (err: unknown) => {
+        sentryCaptured.push(err);
+      },
+    });
+
+    const origError = console.error;
+    console.error = () => {};
+    try {
+      const middleware = createApiErrorMiddleware();
+      for (const headers of [
+        { 'x-fm27-telemetry-opt-out': '1' },
+        { 'sec-gpc': '1' },
+        { dnt: '1' },
+      ]) {
+        const req = {
+          path: '/api/fm27/tactical-chat',
+          originalUrl: '/api/fm27/tactical-chat',
+          method: 'POST',
+          headers,
+        } as unknown as express.Request;
+        const res = createMockResponse({ locals: { requestId: 'req-optout-500' } });
+        middleware(
+          new Error('unhandled-optout-boom'),
+          req,
+          res as unknown as express.Response,
+          () => assert.fail('500 should not delegate to next'),
+        );
+        assert.equal(res.statusCode, 500);
+      }
+      assert.equal(sentryCaptured.length, 0);
+    } finally {
+      console.error = origError;
+      setServerSentryRuntime(null);
+    }
+  });
 });

@@ -681,27 +681,45 @@ describe('R605: Influence vs Personality Map & Sign a Mentor UI', () => {
       assert.deepEqual(captured.slice(0, 3), [
         {
           event: 'mentoring_map_interacted',
-          properties: { action: 'group_filter_changed', view_mode: 'chart', group_scope: 'group' },
+          properties: {
+            app_version: '1.0.0',
+            action: 'group_filter_changed',
+            view_mode: 'chart',
+            group_scope: 'group',
+          },
         },
         {
           event: 'mentoring_map_interacted',
-          properties: { action: 'view_mode_changed', view_mode: 'list', group_scope: 'group' },
+          properties: {
+            app_version: '1.0.0',
+            action: 'view_mode_changed',
+            view_mode: 'list',
+            group_scope: 'group',
+          },
         },
         {
           event: 'mentoring_map_interacted',
-          properties: { action: 'group_filter_changed', view_mode: 'list', group_scope: 'all' },
+          properties: {
+            app_version: '1.0.0',
+            action: 'group_filter_changed',
+            view_mode: 'list',
+            group_scope: 'all',
+          },
         },
       ]);
       if (marketCard) {
         assert.deepEqual(captured.slice(3), [
-          { event: 'mentoring_market_action', properties: { action: 'analyst_handoff' } },
           {
             event: 'mentoring_market_action',
-            properties: { action: 'track_toggled', tracked: true },
+            properties: { app_version: '1.0.0', action: 'analyst_handoff' },
           },
           {
             event: 'mentoring_market_action',
-            properties: { action: 'track_toggled', tracked: false },
+            properties: { app_version: '1.0.0', action: 'track_toggled', tracked: true },
+          },
+          {
+            event: 'mentoring_market_action',
+            properties: { app_version: '1.0.0', action: 'track_toggled', tracked: false },
           },
         ]);
       }

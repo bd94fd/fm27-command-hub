@@ -241,6 +241,7 @@ test('R672: ShortlistFilterDrawer emits shortlist_eligibility_filter_changed on 
       {
         event: 'shortlist_eligibility_filter_changed',
         properties: {
+          app_version: '1.0.0',
           filter_kind: 'passport',
           passport_filter: 'EU_EEA',
           hide_foreign_u18: false,
@@ -249,6 +250,7 @@ test('R672: ShortlistFilterDrawer emits shortlist_eligibility_filter_changed on 
       {
         event: 'shortlist_eligibility_filter_changed',
         properties: {
+          app_version: '1.0.0',
           filter_kind: 'foreign_u18',
           passport_filter: 'EU_EEA',
           hide_foreign_u18: true,
@@ -257,6 +259,7 @@ test('R672: ShortlistFilterDrawer emits shortlist_eligibility_filter_changed on 
       {
         event: 'shortlist_eligibility_filter_changed',
         properties: {
+          app_version: '1.0.0',
           filter_kind: 'foreign_u18',
           passport_filter: 'EU_EEA',
           hide_foreign_u18: false,

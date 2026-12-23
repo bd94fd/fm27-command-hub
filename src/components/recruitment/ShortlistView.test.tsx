@@ -795,6 +795,7 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
       );
       const importedEvt = captured.find((e) => e.event === 'squad_view_imported');
       assert.deepEqual(importedEvt?.properties, {
+        app_version: '1.0.0',
         file_format: 'csv',
         player_count: 1,
         attribute_coverage_count: 4,
@@ -969,6 +970,7 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
             {
               event: 'import_file_rejected',
               properties: {
+                app_version: '1.0.0',
                 file_kind: expectedKind,
                 entry_point: 'shortlist_view',
               },
@@ -1024,6 +1026,7 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
           {
             event: 'import_file_rejected',
             properties: {
+              app_version: '1.0.0',
               file_kind: 'fmf_archive',
               entry_point: 'shortlist_view',
             },

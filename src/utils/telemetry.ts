@@ -18,12 +18,7 @@ import {
   type UsageTransport,
 } from '../types/usageSignals';
 import { parseShareToken } from '../hooks/useShareSummary';
-import {
-  normalizeErrorDetails,
-  redactSensitiveText,
-  sanitizeErrorContext,
-  sanitizeErrorPath,
-} from './errorRedaction';
+import { normalizeErrorDetails, redactSensitiveText, sanitizeErrorContext } from './errorRedaction';
 import { createLazySubscription } from './preferenceChannel';
 import { RESIZE_OBSERVER_LOOP_ERROR_PATTERNS } from './resizeObserverNoise';
 import { normalizeSentryRelease, SAFE_SENTRY_RELEASE_RE } from './sentryRelease';
@@ -43,6 +38,12 @@ export const SENTRY_QUEUE_LIMIT = 10;
 const MAX_SAFE_ANALYTICS_INT = 1_000_000;
 
 const E = (list: string): readonly string[] => list.split('|');
+
+const DEFAULT_CLIENT_APP_VERSION =
+  normalizeSentryRelease(
+    (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env
+      ?.VITE_APP_VERSION,
+  ) ?? '1.0.0';
 
 type OnboardingSurfaceValue =
   | 'hub_onboarding_card'
@@ -326,8 +327,8 @@ const RULE_ENUMS: Record<string, readonly string[]> = {
   ),
 };
 
-const CATALOG_SPEC = `section_viewed:section=S,app_version=v
-feature_opened:feature=F,transport=T,app_version=v
+const CATALOG_SPEC = `section_viewed:section=S
+feature_opened:feature=F,transport=T
 onboarding_viewed:surface=O,viewport_class=V,decode_target=L
 import_started:entry_point=P,file_kind=K,is_retry=b
 import_file_rejected:file_kind=RK,entry_point=P
@@ -662,7 +663,7 @@ export const ANALYTICS_EVENT_CATALOG: Readonly<Record<AnalyticsEventName, Analyt
   Object.fromEntries(
     CATALOG_SPEC.split('\n').map((entry) => {
       const [name, fields] = entry.split(':');
-      const schema: Record<string, AnalyticsPropertyRule> = {};
+      const schema: Record<string, AnalyticsPropertyRule> = { app_version: 'v' };
       if (fields) {
         for (const pair of fields.split(',')) {
           const [key, code] = pair.split('=');
@@ -775,9 +776,14 @@ export interface CaptureExceptionContext {
   [key: string]: unknown;
 }
 
+export interface SentryClientHandleLike {
+  getOptions?: () => { enabled?: boolean };
+}
+
 export interface SentryModuleLike {
   init: (options: SentryInitOptions) => unknown;
   captureException?: (exception: unknown, context?: SentryCaptureContext) => unknown;
+  getClient?: () => SentryClientHandleLike | undefined;
 }
 
 export interface PostHogEventLike {
@@ -790,11 +796,14 @@ export interface PostHogInitOptions {
   autocapture: boolean;
   capture_pageview: boolean;
   capture_pageleave: boolean;
+  capture_performance?: boolean;
   enable_heatmaps: boolean;
   disable_session_recording: boolean;
+  disable_external_dependency_loading?: boolean;
   persistence: 'sessionStorage';
   person_profiles: 'never';
   capture_exceptions: boolean;
+  property_denylist?: string[];
   before_send?: <T extends PostHogEventLike>(event: T) => T | null;
 }
 
@@ -829,6 +838,7 @@ let sentryInitialized = false;
 let sentryInitializing = false;
 let sentryUnavailable = false;
 let sentryClient: SentryModuleLike | null = null;
+let sentryActiveClient: SentryClientHandleLike | null = null;
 let posthogInitialized = false;
 let posthogInitializing = false;
 let posthogUnavailable = false;
@@ -850,46 +860,6 @@ function isShareLinkSession(): boolean {
 
 function isTelemetryBlocked(): boolean {
   return !isUsageSignalsEnabled() || isShareLinkSession();
-}
-
-const POSTHOG_URL_PROPERTY_KEYS = new Set([
-  '$current_url',
-  '$referrer',
-  '$session_entry_url',
-  '$session_entry_referrer',
-  '$initial_current_url',
-  '$initial_referrer',
-]);
-const POSTHOG_DYNAMIC_URL_KEY_PATTERN = /(?:url|referrer)/i;
-
-function filterPostHogEventForPrivacy<T extends PostHogEventLike>(event: T): T | null {
-  try {
-    if (isTelemetryBlocked()) return null;
-    if (event && typeof event === 'object' && event.event === '$exception') return null;
-    const props = event && typeof event === 'object' ? event.properties : undefined;
-    if (!props || typeof props !== 'object') return event;
-
-    let nextProps: Record<string, unknown> | null = null;
-    for (const [key, value] of Object.entries(props)) {
-      if (typeof value !== 'string') continue;
-      const shouldSanitize =
-        POSTHOG_URL_PROPERTY_KEYS.has(key) ||
-        (POSTHOG_DYNAMIC_URL_KEY_PATTERN.test(key) && (value.includes('?') || value.includes('#')));
-      if (!shouldSanitize) continue;
-      if (!nextProps) {
-        nextProps = { ...props };
-      }
-      nextProps[key] = sanitizeErrorPath(value, 300, '');
-    }
-
-    if (!nextProps) return event;
-    return {
-      ...event,
-      properties: nextProps,
-    };
-  } catch {
-    return null;
-  }
 }
 
 function buildSanitizedSentryPayload(
@@ -963,10 +933,20 @@ function flushQueuedEvents(): void {
   );
 }
 
+function setActiveSentryClientEnabled(enabled: boolean): void {
+  try {
+    const opts = (sentryClient?.getClient?.() ?? sentryActiveClient)?.getOptions?.();
+    if (opts) opts.enabled = enabled;
+  } catch {
+    // Sentry client toggle must never interrupt the user's preference change.
+  }
+}
+
 function syncPrivacyPreference(): void {
   if (!isUsageSignalsEnabled()) {
     queuedEvents = [];
     queuedExceptions = [];
+    setActiveSentryClientEnabled(false);
     try {
       posthogClient?.opt_out_capturing?.();
     } catch {
@@ -976,7 +956,11 @@ function syncPrivacyPreference(): void {
     return;
   }
 
-  pendingSentryInit?.();
+  if (sentryInitialized && sentryClient) {
+    setActiveSentryClientEnabled(true);
+  } else {
+    pendingSentryInit?.();
+  }
   if (posthogInitialized && posthogClient) {
     try {
       posthogClient.opt_in_capturing?.();
@@ -1050,10 +1034,14 @@ export function captureEvent<E extends AnalyticsEventName>(
   properties?: AnalyticsEventProperties[E],
 ): void {
   if (isTelemetryBlocked() || !isAllowListedAnalyticsEvent(event)) return;
-  const sanitizedProperties = sanitizeAnalyticsProperties(
-    event,
-    properties as Record<string, unknown> | undefined,
-  );
+  const rawProperties: Record<string, unknown> = {
+    app_version: DEFAULT_CLIENT_APP_VERSION,
+    ...(properties && typeof properties === 'object' ? properties : undefined),
+  };
+  if (rawProperties.app_version === undefined) {
+    rawProperties.app_version = DEFAULT_CLIENT_APP_VERSION;
+  }
+  const sanitizedProperties = sanitizeAnalyticsProperties(event, rawProperties);
   if (!posthogInitialized) {
     if (posthogUnavailable) return;
     preferenceSubscription.ensure();
@@ -1160,7 +1148,7 @@ async function initSentryIfConfigured(
     if (!isUsageSignalsEnabled()) return defer();
     const environment = normalizeEnvValue(config.sentryEnvironment);
     const release = normalizeSentryRelease(config.sentryRelease);
-    sentry.init({
+    const initResult = sentry.init({
       dsn,
       ...(environment ? { environment } : {}),
       ...(release ? { release } : {}),
@@ -1172,6 +1160,11 @@ async function initSentryIfConfigured(
       beforeSendSpan: scrubSentrySpanForPrivacy,
     });
     sentryClient = sentry;
+    sentryActiveClient =
+      sentry.getClient?.() ??
+      (initResult && typeof (initResult as SentryClientHandleLike).getOptions === 'function'
+        ? (initResult as SentryClientHandleLike)
+        : null);
     sentryInitialized = true;
     pendingSentryInit = null;
     flushQueuedExceptions();
@@ -1206,7 +1199,10 @@ async function initPostHogIfConfigured(
   if (!isUsageSignalsEnabled()) return defer();
   posthogInitializing = true;
   try {
-    const posthog = await loadPostHog();
+    const [{ buildPostHogPrivacyInitOptions }, posthog] = await Promise.all([
+      import('./posthogPrivacy'),
+      loadPostHog(),
+    ]);
     if (!isUsageSignalsEnabled()) return defer();
     const apiHost = normalizeEnvValue(config.posthogHost) ?? DEFAULT_POSTHOG_HOST;
     posthog.init(key, {
@@ -1214,12 +1210,9 @@ async function initPostHogIfConfigured(
       autocapture: false,
       capture_pageview: false,
       capture_pageleave: false,
-      enable_heatmaps: false,
-      disable_session_recording: true,
       persistence: 'sessionStorage',
       person_profiles: 'never',
-      capture_exceptions: false,
-      before_send: filterPostHogEventForPrivacy,
+      ...buildPostHogPrivacyInitOptions(isTelemetryBlocked),
     });
     posthogClient = posthog;
     posthogInitialized = true;
@@ -1285,10 +1278,12 @@ export async function initClientTelemetry(): Promise<TelemetryInitResult> {
         init,
         browserTracingIntegration,
         captureException: sentryCaptureException,
+        getClient,
       } = await import('@sentry/react');
       return {
         init: (options) => init({ ...options, integrations: [browserTracingIntegration()] }),
         captureException: (exception, context) => sentryCaptureException(exception, context),
+        getClient: () => getClient(),
       };
     };
   }
@@ -1307,7 +1302,7 @@ export function resetTelemetryStateForTests(): void {
     posthogInitializing =
     posthogUnavailable =
       false;
-  sentryClient = posthogClient = pendingSentryInit = pendingPostHogInit = null;
+  sentryClient = sentryActiveClient = posthogClient = pendingSentryInit = pendingPostHogInit = null;
   queuedEvents = [];
   queuedExceptions = [];
   preferenceSubscription.reset();

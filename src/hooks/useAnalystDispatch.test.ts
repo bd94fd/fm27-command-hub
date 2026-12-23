@@ -2381,6 +2381,7 @@ test('R566: useAnalystDispatch emits is_retry and prompt_source on analyst_promp
     const submitted = posthogCalls.find((c) => c.event === 'analyst_prompt_submitted');
     assert.ok(submitted, 'expected analyst_prompt_submitted event');
     assert.deepEqual(submitted.properties, {
+      app_version: '1.0.0',
       reasoning_mode: 'fast_lite',
       image_count: 0,
       fm_file_count: 0,

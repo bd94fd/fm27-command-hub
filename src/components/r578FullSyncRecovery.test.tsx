@@ -349,7 +349,10 @@ describe('R578 Full Sync recovery flow and partial-mode status', () => {
     fireEvent.click(runBtn);
     assert.equal(fullSyncClicks, 1);
     assert.deepEqual(posthogCalls, [
-      { event: 'full_sync_cta_clicked', properties: { source: 'finances_panel' } },
+      {
+        event: 'full_sync_cta_clicked',
+        properties: { app_version: '1.0.0', source: 'finances_panel' },
+      },
     ]);
 
     // Without onRequestFullSync, no recovery button is rendered
@@ -446,7 +449,10 @@ describe('R578 Full Sync recovery flow and partial-mode status', () => {
     fireEvent.click(mobileUpgradeBtn);
     assert.equal(fullSyncClicks, 1);
     assert.deepEqual(posthogCalls, [
-      { event: 'full_sync_cta_clicked', properties: { source: 'mobile_club_home' } },
+      {
+        event: 'full_sync_cta_clicked',
+        properties: { app_version: '1.0.0', source: 'mobile_club_home' },
+      },
     ]);
 
     // Squad View partial coverage
@@ -521,7 +527,10 @@ describe('R578 Full Sync recovery flow and partial-mode status', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Upgrade to Full Sync' }));
     assert.deepEqual(posthogCalls, [
-      { event: 'full_sync_cta_clicked', properties: { source: 'baseline_strip' } },
+      {
+        event: 'full_sync_cta_clicked',
+        properties: { app_version: '1.0.0', source: 'baseline_strip' },
+      },
     ]);
   });
 
@@ -1099,13 +1108,34 @@ describe('R578 Full Sync recovery flow and partial-mode status', () => {
     contractUnavailable.unmount();
 
     assert.deepEqual(posthogCalls, [
-      { event: 'full_sync_cta_clicked', properties: { source: 'match_prep' } },
-      { event: 'full_sync_cta_clicked', properties: { source: 'market_scan' } },
-      { event: 'full_sync_cta_clicked', properties: { source: 'staff_hire_targets' } },
-      { event: 'full_sync_cta_clicked', properties: { source: 'career_job_market' } },
-      { event: 'full_sync_cta_clicked', properties: { source: 'squad_stats_notice' } },
-      { event: 'full_sync_cta_clicked', properties: { source: 'player_contract_tab' } },
-      { event: 'full_sync_cta_clicked', properties: { source: 'player_contract_tab' } },
+      {
+        event: 'full_sync_cta_clicked',
+        properties: { app_version: '1.0.0', source: 'match_prep' },
+      },
+      {
+        event: 'full_sync_cta_clicked',
+        properties: { app_version: '1.0.0', source: 'market_scan' },
+      },
+      {
+        event: 'full_sync_cta_clicked',
+        properties: { app_version: '1.0.0', source: 'staff_hire_targets' },
+      },
+      {
+        event: 'full_sync_cta_clicked',
+        properties: { app_version: '1.0.0', source: 'career_job_market' },
+      },
+      {
+        event: 'full_sync_cta_clicked',
+        properties: { app_version: '1.0.0', source: 'squad_stats_notice' },
+      },
+      {
+        event: 'full_sync_cta_clicked',
+        properties: { app_version: '1.0.0', source: 'player_contract_tab' },
+      },
+      {
+        event: 'full_sync_cta_clicked',
+        properties: { app_version: '1.0.0', source: 'player_contract_tab' },
+      },
     ]);
   });
 });

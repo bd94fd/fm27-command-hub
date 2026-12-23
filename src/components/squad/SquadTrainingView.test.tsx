@@ -234,8 +234,14 @@ describe('SquadTrainingView error reporting (R565)', () => {
       });
       assert.doesNotMatch(serialized, /secret_ajax_schedule\.csv|secret_corrupt_schedule\.csv/);
       assert.deepEqual(posthogCalls, [
-        { event: 'training_schedule_import_failed', properties: { reason: 'parse_error' } },
-        { event: 'training_schedule_import_failed', properties: { reason: 'file_read_error' } },
+        {
+          event: 'training_schedule_import_failed',
+          properties: { app_version: '1.0.0', reason: 'parse_error' },
+        },
+        {
+          event: 'training_schedule_import_failed',
+          properties: { app_version: '1.0.0', reason: 'file_read_error' },
+        },
       ]);
     } finally {
       resetTelemetryStateForTests();
@@ -320,19 +326,19 @@ describe('SquadTrainingView error reporting (R565)', () => {
       assert.deepEqual(captured, [
         {
           event: 'workspace_subtab_viewed',
-          properties: { workspace: 'training', subtab: 'individual' },
+          properties: { app_version: '1.0.0', workspace: 'training', subtab: 'individual' },
         },
         {
           event: 'workspace_subtab_viewed',
-          properties: { workspace: 'training', subtab: 'team' },
+          properties: { app_version: '1.0.0', workspace: 'training', subtab: 'team' },
         },
         {
           event: 'workspace_subtab_viewed',
-          properties: { workspace: 'squad', subtab: 'analytics' },
+          properties: { app_version: '1.0.0', workspace: 'squad', subtab: 'analytics' },
         },
         {
           event: 'workspace_subtab_viewed',
-          properties: { workspace: 'squad', subtab: 'progression' },
+          properties: { app_version: '1.0.0', workspace: 'squad', subtab: 'progression' },
         },
       ]);
     } finally {
@@ -394,7 +400,7 @@ describe('SquadTrainingView error reporting (R565)', () => {
       assert.deepEqual(captured, [
         {
           event: 'workspace_subtab_viewed',
-          properties: { workspace: 'squad', subtab: 'analytics' },
+          properties: { app_version: '1.0.0', workspace: 'squad', subtab: 'analytics' },
         },
       ]);
 
@@ -422,11 +428,11 @@ describe('SquadTrainingView error reporting (R565)', () => {
       assert.deepEqual(captured, [
         {
           event: 'workspace_subtab_viewed',
-          properties: { workspace: 'squad', subtab: 'analytics' },
+          properties: { app_version: '1.0.0', workspace: 'squad', subtab: 'analytics' },
         },
         {
           event: 'workspace_subtab_viewed',
-          properties: { workspace: 'squad', subtab: 'compare' },
+          properties: { app_version: '1.0.0', workspace: 'squad', subtab: 'compare' },
         },
       ]);
 

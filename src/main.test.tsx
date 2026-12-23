@@ -266,4 +266,69 @@ describe('src/main.tsx bootstrap, share-link isolation, error reporting, and tel
       });
     }
   });
+
+  test('R739: installDeferredGlobalErrorReporting guards rapid startup errors with one import, deduplicates within 5s, and never imports telemetry.ts when opted out', async () => {
+    const mainMod = await import('./main.tsx');
+    const { setUsageSignalsEnabled, resetUsageSignalStateForTests } =
+      await import('./utils/usageSignals.ts');
+    clearLastErrorReport();
+    resetUsageSignalStateForTests();
+
+    const origWarn = console.warn;
+    const warnings: unknown[][] = [];
+    console.warn = (...args: unknown[]) => {
+      warnings.push(args);
+    };
+
+    let errorReportImports = 0;
+    let telemetryImports = 0;
+    let resolveImport!: (mod: typeof import('./utils/errorReport.ts')) => void;
+    const errorReportMod = await import('./utils/errorReport.ts');
+
+    setUsageSignalsEnabled(false, harness.window.localStorage);
+
+    const teardown = mainMod.installDeferredGlobalErrorReporting({
+      loadErrorReport: () => {
+        errorReportImports += 1;
+        return new Promise((resolve) => {
+          resolveImport = resolve;
+        });
+      },
+      loadTelemetry: async () => {
+        telemetryImports += 1;
+        return await import('./utils/telemetry.ts');
+      },
+    });
+
+    try {
+      const duplicateErr = new Error('rapid-startup-duplicate');
+      for (let i = 0; i < 3; i += 1) {
+        const errEvent = new harness.window.Event('error') as ErrorEvent;
+        Object.defineProperty(errEvent, 'error', { value: duplicateErr });
+        harness.window.dispatchEvent(errEvent);
+      }
+
+      // Synchronous in-flight guard ensures only ONE dynamic import was triggered
+      assert.equal(errorReportImports, 1);
+
+      resolveImport(errorReportMod);
+      await waitFor(() => {
+        assert.equal(getLastErrorReport()?.error.message, 'rapid-startup-duplicate');
+      });
+      await harness.flushMicrotasks(6);
+
+      // 5-second dedupe window collapsed all 3 identical rapid errors to 1 warning
+      const matchingWarnings = warnings.filter(
+        (args) => String(args[1] ?? '') === 'rapid-startup-duplicate',
+      );
+      assert.equal(matchingWarnings.length, 1);
+      // Opted-out session must never dynamically import telemetry.ts
+      assert.equal(telemetryImports, 0);
+    } finally {
+      teardown();
+      console.warn = origWarn;
+      clearLastErrorReport();
+      resetUsageSignalStateForTests();
+    }
+  });
 });

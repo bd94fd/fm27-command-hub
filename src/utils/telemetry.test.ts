@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, test } from 'node:test';
+import { POSTHOG_PROPERTY_DENYLIST } from './posthogPrivacy.ts';
 import {
   ANALYTICS_EVENT_CATALOG,
   captureEvent,
@@ -242,11 +243,14 @@ describe('telemetry', () => {
     assert.equal(call.options.autocapture, false);
     assert.equal(call.options.capture_pageview, false);
     assert.equal(call.options.capture_pageleave, false);
+    assert.equal(call.options.capture_performance, false);
     assert.equal(call.options.enable_heatmaps, false);
     assert.equal(call.options.disable_session_recording, true);
+    assert.equal(call.options.disable_external_dependency_loading, true);
     assert.equal(call.options.persistence, 'sessionStorage');
     assert.equal(call.options.person_profiles, 'never');
     assert.equal(call.options.capture_exceptions, false);
+    assert.deepEqual(call.options.property_denylist, [...POSTHOG_PROPERTY_DENYLIST]);
     assert.equal(typeof call.options.before_send, 'function');
   });
 
@@ -289,9 +293,12 @@ describe('telemetry', () => {
     assert.doesNotMatch(sanitizedUrl, /auto_save\.fm/);
     assert.equal(sanitizedUrl, 'https://hub.example.com/<user>/<save-file>/');
 
-    // Event without $current_url passes through untouched
+    // Event without $current_url still receives $geoip_disable: true while preserving allow-listed properties
     const cleanEvent = { event: 'feature_opened', properties: { feature: 'save_import' } };
-    assert.equal(capturedOptions.before_send(cleanEvent), cleanEvent);
+    assert.deepEqual(capturedOptions.before_send(cleanEvent), {
+      event: 'feature_opened',
+      properties: { feature: 'save_import', $geoip_disable: true },
+    });
 
     // Stored opt-out -> drops event
     setUsageSignalsEnabled(false);
@@ -582,7 +589,10 @@ describe('telemetry', () => {
 
     captureEvent('campaign_backup_exported');
     assert.equal(captured.length, 2);
-    assert.deepEqual(captured[1], { event: 'campaign_backup_exported', properties: undefined });
+    assert.deepEqual(captured[1], {
+      event: 'campaign_backup_exported',
+      properties: { app_version: '1.0.0' },
+    });
   });
 
   test('runtime opt-in lazily initializes PostHog when user started opted out, unless DNT/GPC is active', async () => {
@@ -659,9 +669,9 @@ describe('telemetry', () => {
 
     assert.deepEqual(result, { sentry: false, posthog: true });
     assert.deepEqual(captured, [
-      { event: 'fm_save_imported', properties: { transport: 'phone' } },
-      { event: 'match_logged', properties: { source: 'MANUAL' } },
-      { event: 'campaign_backup_exported', properties: undefined },
+      { event: 'fm_save_imported', properties: { transport: 'phone', app_version: '1.0.0' } },
+      { event: 'match_logged', properties: { source: 'MANUAL', app_version: '1.0.0' } },
+      { event: 'campaign_backup_exported', properties: { app_version: '1.0.0' } },
     ]);
   });
 
@@ -689,11 +699,11 @@ describe('telemetry', () => {
     assert.equal(captured.length, USAGE_QUEUE_LIMIT);
     assert.deepEqual(captured[0], {
       event: 'fm_save_imported',
-      properties: { transport: 'phone', warning_count: 6 },
+      properties: { transport: 'phone', warning_count: 6, app_version: '1.0.0' },
     });
     assert.deepEqual(captured[USAGE_QUEUE_LIMIT - 1], {
       event: 'fm_save_imported',
-      properties: { transport: 'phone', warning_count: totalEvents },
+      properties: { transport: 'phone', warning_count: totalEvents, app_version: '1.0.0' },
     });
   });
 
@@ -1261,12 +1271,19 @@ describe('telemetry', () => {
     assert.equal(scrubbed.properties?.clean_custom_url, 'https://hub.example.com/clean-path');
     assert.equal(scrubbed.properties?.note_with_query, 'keep?this#text');
 
-    // 3. Clean event with clean arbitrary URL property (no ? or #) passes through unchanged
+    // 3. Clean event with clean arbitrary URL property (no ? or #) gets $geoip_disable: true and keeps properties intact
     const cleanEvent = {
       event: 'feature_opened',
       properties: { feature: 'save_import', custom_url: 'https://hub.example.com/clean' },
     };
-    assert.equal(capturedOptions.before_send(cleanEvent), cleanEvent);
+    assert.deepEqual(capturedOptions.before_send(cleanEvent), {
+      event: 'feature_opened',
+      properties: {
+        feature: 'save_import',
+        custom_url: 'https://hub.example.com/clean',
+        $geoip_disable: true,
+      },
+    });
 
     // 4. Fail-closed if reading event properties throws
     const poisonedEvent: PostHogEventLike = { event: 'section_viewed' };
@@ -1511,6 +1528,7 @@ describe('telemetry', () => {
     assert.deepEqual(captured[0], {
       event: 'session_started',
       properties: {
+        app_version: '1.0.0',
         is_returning_user: false,
         has_existing_save: false,
         days_since_last_visit_bucket: 'first_visit',
@@ -1547,6 +1565,7 @@ describe('telemetry', () => {
     assert.deepEqual(captured[1], {
       event: 'fm_save_imported',
       properties: {
+        app_version: '1.0.0',
         transport: 'phone',
         warning_count: 0,
         is_repeat_sync: false,
@@ -1557,6 +1576,7 @@ describe('telemetry', () => {
     assert.deepEqual(captured[2], {
       event: 'fm_save_imported',
       properties: {
+        app_version: '1.0.0',
         transport: 'server',
         warning_count: 2,
         is_repeat_sync: true,
@@ -1578,6 +1598,7 @@ describe('telemetry', () => {
     assert.deepEqual(captured[3], {
       event: 'session_started',
       properties: {
+        app_version: '1.0.0',
         is_returning_user: true,
         has_existing_save: true,
         days_since_last_visit_bucket: '4_7d',
@@ -1777,7 +1798,10 @@ describe('telemetry', () => {
     assert.equal(captured.length, newEvents.length);
     for (let i = 0; i < newEvents.length; i += 1) {
       assert.equal(captured[i].event, newEvents[i][0]);
-      assert.deepEqual(captured[i].properties, newEvents[i][1]);
+      assert.deepEqual(captured[i].properties, {
+        ...(newEvents[i][1] ?? {}),
+        app_version: '1.0.0',
+      });
     }
 
     // Disallowed event name is dropped entirely
@@ -1800,7 +1824,9 @@ describe('telemetry', () => {
       errorMessage: 'Raw stack trace with secret',
       userId: 'user-1234',
     } as never);
-    assert.deepEqual(captured, [{ event: 'sample_club_loaded', properties: { player_count: 26 } }]);
+    assert.deepEqual(captured, [
+      { event: 'sample_club_loaded', properties: { player_count: 26, app_version: '1.0.0' } },
+    ]);
 
     // Invalid value types/ranges/enums are dropped by sanitizeAnalyticsProperties
     assert.equal(
@@ -2096,6 +2122,7 @@ describe('telemetry', () => {
     assert.deepEqual(captured[1], {
       event: 'squad_view_imported',
       properties: {
+        app_version: '1.0.0',
         file_format: 'csv',
         player_count: 18,
         attribute_coverage_count: 30,
@@ -2334,7 +2361,7 @@ describe('telemetry', () => {
     assert.equal(sentryCalls[0].context?.tags?.clubName, undefined);
     assert.deepEqual(posthogCalls[0], {
       event: 'squad_view_import_failed',
-      properties: { file_format: 'csv', failure_reason: 'parse_error' },
+      properties: { app_version: '1.0.0', file_format: 'csv', failure_reason: 'parse_error' },
     });
 
     // 3. Synthetic failure descriptor (no caught error) builds safe Error with scope/stage
@@ -2356,7 +2383,7 @@ describe('telemetry', () => {
     assert.equal(sentryCalls[1].context?.tags?.stage, 'save_chapter');
     assert.deepEqual(posthogCalls[1], {
       event: 'storage_write_failed',
-      properties: { store: 'save_chronicle', operation: 'put' },
+      properties: { app_version: '1.0.0', store: 'save_chronicle', operation: 'put' },
     });
 
     // 4. Never throws even if custom sinks throw
@@ -2592,7 +2619,7 @@ describe('telemetry', () => {
     for (let i = 0; i < r566Events.length; i += 1) {
       assert.deepEqual(posthogCalls[i], {
         event: r566Events[i].event,
-        properties: r566Events[i].expected,
+        properties: { ...r566Events[i].expected, app_version: '1.0.0' },
       });
     }
 
@@ -2688,13 +2715,23 @@ describe('telemetry', () => {
     });
 
     assert.deepEqual(posthogCalls, [
-      { event: 'partial_recovery_previewed', properties: undefined },
-      { event: 'partial_recovery_resolved', properties: { outcome: 'confirmed' } },
-      { event: 'partial_recovery_resolved', properties: { outcome: 'restored' } },
-      { event: 'partial_recovery_resolved', properties: { outcome: 'retried' } },
+      { event: 'partial_recovery_previewed', properties: { app_version: '1.0.0' } },
+      {
+        event: 'partial_recovery_resolved',
+        properties: { app_version: '1.0.0', outcome: 'confirmed' },
+      },
+      {
+        event: 'partial_recovery_resolved',
+        properties: { app_version: '1.0.0', outcome: 'restored' },
+      },
+      {
+        event: 'partial_recovery_resolved',
+        properties: { app_version: '1.0.0', outcome: 'retried' },
+      },
       {
         event: 'import_started',
         properties: {
+          app_version: '1.0.0',
           entry_point: 'partial_recovery_retry',
           file_kind: 'fm_save',
           is_retry: true,
@@ -3599,5 +3636,179 @@ describe('telemetry', () => {
       result_index: 2,
     });
     assert.equal(captured.length, 3);
+  });
+
+  test('R739: PostHog init sets capture_performance: false, disable_external_dependency_loading: true, strict property_denylist, and before_send strips UA/device/session/GeoIP fields and injects $geoip_disable: true', async () => {
+    let capturedOptions: PostHogInitOptions | undefined;
+
+    await initTelemetry(
+      { posthogKey: 'phc_r739_privacy_key' },
+      {
+        loadPostHog: async () => ({
+          init: (_key, options) => {
+            capturedOptions = options;
+          },
+        }),
+      },
+    );
+
+    assert.ok(capturedOptions);
+    assert.equal(capturedOptions.capture_performance, false);
+    assert.equal(capturedOptions.disable_external_dependency_loading, true);
+    assert.equal(capturedOptions.persistence, 'sessionStorage');
+    assert.equal(capturedOptions.person_profiles, 'never');
+    assert.ok(Array.isArray(capturedOptions.property_denylist));
+    for (const deniedKey of [
+      '$raw_user_agent',
+      '$device_model',
+      '$device_id',
+      '$session_id',
+      '$window_id',
+      '$ip',
+      '$browser_version',
+      '$os_version',
+      '$screen_height',
+      '$screen_width',
+      '$viewport_height',
+      '$viewport_width',
+      '$device_type',
+      '$geoip_city_name',
+      '$geoip_country_code',
+      '$geoip_postal_code',
+    ]) {
+      assert.ok(
+        capturedOptions.property_denylist.includes(deniedKey),
+        `Expected property_denylist to block ${deniedKey}`,
+      );
+    }
+
+    assert.ok(capturedOptions.before_send);
+
+    // Strips UA/device/session/window/IP and any $geoip_* keys while injecting $geoip_disable: true
+    const rawPrivacyEvent: PostHogEventLike = {
+      event: 'fm_save_imported',
+      properties: {
+        transport: 'phone',
+        $raw_user_agent: 'SyntheticBrowser/1.0',
+        $device_model: 'SyntheticPhone',
+        $device_id: 'dev-123',
+        $session_id: 'sess-456',
+        $window_id: 'win-789',
+        $ip: '203.0.113.1',
+        $geoip_city_name: 'ExampleCity',
+        $geoip_country_code: 'XX',
+        $geoip_custom_field: 'stripped',
+        $current_url: 'https://hub.example.com/hub?tab=squad#top',
+      },
+    };
+    const scrubbed = capturedOptions.before_send(rawPrivacyEvent);
+    assert.ok(scrubbed?.properties);
+    assert.equal(scrubbed.properties.transport, 'phone');
+    assert.equal(scrubbed.properties.$geoip_disable, true);
+    assert.equal(scrubbed.properties.$current_url, 'https://hub.example.com/hub');
+    for (const stripped of [
+      '$raw_user_agent',
+      '$device_model',
+      '$device_id',
+      '$session_id',
+      '$window_id',
+      '$ip',
+      '$geoip_city_name',
+      '$geoip_country_code',
+      '$geoip_custom_field',
+    ]) {
+      assert.equal(
+        Object.hasOwn(scrubbed.properties, stripped),
+        false,
+        `${stripped} must be stripped`,
+      );
+    }
+
+    // Even an event with no properties receives $geoip_disable: true
+    const minimal = capturedOptions.before_send({ event: 'all_data_cleared' });
+    assert.deepEqual(minimal, {
+      event: 'all_data_cleared',
+      properties: { $geoip_disable: true },
+    });
+  });
+
+  test('R739: toggling usage signals off disables active browser Sentry client and re-enables it in place without calling Sentry.init twice', async () => {
+    let initCalls = 0;
+    const clientOptions: { enabled?: boolean } = { enabled: true };
+    const fakeClient = { getOptions: () => clientOptions };
+
+    const result = await initTelemetry(
+      { sentryDsn: 'https://public@o123.ingest.sentry.io/456' },
+      {
+        loadSentry: async () => ({
+          init: () => {
+            initCalls += 1;
+            return fakeClient;
+          },
+          getClient: () => fakeClient,
+          captureException: () => {},
+        }),
+      },
+    );
+
+    assert.deepEqual(result, { sentry: true, posthog: false });
+    assert.equal(initCalls, 1);
+    assert.equal(clientOptions.enabled, true);
+
+    // Turning usage signals off immediately disables the active Sentry client
+    setUsageSignalsEnabled(false, storage);
+    assert.equal(clientOptions.enabled, false);
+
+    // Turning usage signals back on re-enables the existing client without re-initializing
+    setUsageSignalsEnabled(true, storage);
+    assert.equal(clientOptions.enabled, true);
+    assert.equal(initCalls, 1);
+  });
+
+  test('R739: every catalog event allows app_version, captureEvent injects default app_version (pre-init and live), and invalid explicit app_version is stripped', async () => {
+    const allEvents = Object.keys(ANALYTICS_EVENT_CATALOG) as AnalyticsEventName[];
+    assert.ok(allEvents.length >= 90);
+    for (const eventName of allEvents) {
+      assert.equal(
+        ANALYTICS_EVENT_CATALOG[eventName].app_version,
+        'v',
+        `${eventName} must allow app_version under 'v' rule`,
+      );
+    }
+
+    // Pre-init queued event receives default app_version
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    captureEvent('onboarding_viewed', {
+      surface: 'hub_onboarding_card',
+      viewport_class: 'desktop',
+    });
+
+    await initTelemetry(
+      { posthogKey: 'phc_r739_version_key' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    assert.equal(captured.length, 1);
+    assert.equal(captured[0].event, 'onboarding_viewed');
+    assert.equal(captured[0].properties?.app_version, '1.0.0');
+
+    // Live capture preserves valid explicit app_version
+    captureEvent('section_viewed', { section: 'squad', app_version: '2.4.1' });
+    assert.equal(captured[1].properties?.app_version, '2.4.1');
+
+    // Explicit invalid app_version fails SAFE_SENTRY_RELEASE_RE and is stripped rather than forwarded
+    captureEvent('section_viewed', {
+      section: 'tactics',
+      app_version: '1.0.0; DROP TABLE users',
+    });
+    assert.equal(captured[2].properties?.section, 'tactics');
+    assert.equal(captured[2].properties?.app_version, undefined);
   });
 });

@@ -1290,6 +1290,7 @@ test('R297: structured Squad View imports (.csv, .html, .htm, .rtf, .txt) emit i
       ['csv', 'html', 'htm', 'rtf', 'txt'],
     );
     assert.deepEqual(importedEvents[0].properties, {
+      app_version: '1.0.0',
       file_format: 'csv',
       player_count: 2,
       attribute_coverage_count: 4,
@@ -1305,9 +1306,9 @@ test('R297: structured Squad View imports (.csv, .html, .htm, .rtf, .txt) emit i
     assert.deepEqual(
       failedEvents.map((e) => e.properties),
       [
-        { file_format: 'csv', failure_reason: 'missing_columns' },
-        { file_format: 'txt', failure_reason: 'no_player_rows' },
-        { file_format: 'rtf', failure_reason: 'parse_error' },
+        { app_version: '1.0.0', file_format: 'csv', failure_reason: 'missing_columns' },
+        { app_version: '1.0.0', file_format: 'txt', failure_reason: 'no_player_rows' },
+        { app_version: '1.0.0', file_format: 'rtf', failure_reason: 'parse_error' },
       ],
     );
 
@@ -1315,6 +1316,7 @@ test('R297: structured Squad View imports (.csv, .html, .htm, .rtf, .txt) emit i
     const startedEvents = posthogEvents.filter((e) => e.event === 'import_started');
     assert.equal(startedEvents.length, 8);
     assert.deepEqual(startedEvents[0].properties, {
+      app_version: '1.0.0',
       entry_point: 'file_ingest',
       file_kind: 'squad_view',
       is_retry: false,
@@ -1365,19 +1367,29 @@ test('R297: structured Squad View imports (.csv, .html, .htm, .rtf, .txt) emit i
     assert.deepEqual(offlineEvents, [
       {
         event: 'import_started',
-        properties: { entry_point: 'quick_sync', file_kind: 'fm_save', is_retry: false },
+        properties: {
+          app_version: '1.0.0',
+          entry_point: 'quick_sync',
+          file_kind: 'fm_save',
+          is_retry: false,
+        },
       },
       {
         event: 'fm_save_import_failed',
-        properties: { transport: 'server', reason: 'offline_server_route' },
+        properties: { app_version: '1.0.0', transport: 'server', reason: 'offline_server_route' },
       },
       {
         event: 'import_started',
-        properties: { entry_point: 'onboarding', file_kind: 'fm_save', is_retry: true },
+        properties: {
+          app_version: '1.0.0',
+          entry_point: 'onboarding',
+          file_kind: 'fm_save',
+          is_retry: true,
+        },
       },
       {
         event: 'fm_save_import_failed',
-        properties: { transport: 'server', reason: 'offline_server_route' },
+        properties: { app_version: '1.0.0', transport: 'server', reason: 'offline_server_route' },
       },
     ]);
 
@@ -2331,6 +2343,7 @@ test('R439: fm_save_imported emits is_repeat_sync, is_cache_hit, and from_demo a
     const firstImportEvents = posthogEvents.filter((e) => e.event === 'fm_save_imported');
     assert.equal(firstImportEvents.length, 1);
     assert.deepEqual(firstImportEvents[0].properties, {
+      app_version: '1.0.0',
       transport: 'phone',
       warning_count: 0,
       is_repeat_sync: false,
@@ -2355,6 +2368,7 @@ test('R439: fm_save_imported emits is_repeat_sync, is_cache_hit, and from_demo a
     const secondImportEvents = posthogEvents.filter((e) => e.event === 'fm_save_imported');
     assert.equal(secondImportEvents.length, 2);
     assert.deepEqual(secondImportEvents[1].properties, {
+      app_version: '1.0.0',
       transport: 'phone',
       warning_count: 0,
       is_repeat_sync: true,
@@ -2573,6 +2587,7 @@ test('R495: local fallback decode reports phone transport, resolved reason, canc
     const fmFailedAfterOom = posthogEvents.filter((e) => e.event === 'fm_save_import_failed');
     assert.equal(fmFailedAfterOom.length, 1);
     assert.deepEqual(fmFailedAfterOom[0].properties, {
+      app_version: '1.0.0',
       transport: 'phone',
       reason: 'out_of_memory',
     });
@@ -2602,6 +2617,7 @@ test('R495: local fallback decode reports phone transport, resolved reason, canc
     const fmFailedAfterCancel = posthogEvents.filter((e) => e.event === 'fm_save_import_failed');
     assert.equal(fmFailedAfterCancel.length, 2);
     assert.deepEqual(fmFailedAfterCancel[1].properties, {
+      app_version: '1.0.0',
       transport: 'phone',
       reason: 'cancelled_by_user',
     });
@@ -2628,6 +2644,7 @@ test('R495: local fallback decode reports phone transport, resolved reason, canc
     await ingestQuota([validShortlistCsv]);
     const quotaFail = posthogEvents.filter((e) => e.event === 'squad_view_import_failed').at(-1);
     assert.deepEqual(quotaFail?.properties, {
+      app_version: '1.0.0',
       file_format: 'csv',
       failure_reason: 'storage_quota',
     });
@@ -3581,6 +3598,7 @@ test('R631: partial recovery preview skips fm_save_imported, save_sync_count, tr
     assert.equal(buildRunCalls, 1, 'successful full decode must call recordFm27BuildRun once');
     const retryImportStarted = posthogEvents.filter((e) => e.event === 'import_started').at(-1);
     assert.deepEqual(retryImportStarted?.properties, {
+      app_version: '1.0.0',
       entry_point: 'partial_recovery_retry',
       file_kind: 'fm_save',
       is_retry: true,
@@ -4268,35 +4286,47 @@ test('R668: useFmFileIngest emits import_file_rejected on every non-FM rejection
       [
         {
           event: 'import_file_rejected',
-          properties: { file_kind: 'backup_json', entry_point: 'drag_drop' },
+          properties: { app_version: '1.0.0', file_kind: 'backup_json', entry_point: 'drag_drop' },
         },
         {
           event: 'import_file_rejected',
-          properties: { file_kind: 'backup_json', entry_point: 'demo_banner' },
+          properties: {
+            app_version: '1.0.0',
+            file_kind: 'backup_json',
+            entry_point: 'demo_banner',
+          },
         },
         {
           event: 'import_file_rejected',
-          properties: { file_kind: 'backup_json', entry_point: 'save_library' },
+          properties: {
+            app_version: '1.0.0',
+            file_kind: 'backup_json',
+            entry_point: 'save_library',
+          },
         },
         {
           event: 'import_file_rejected',
-          properties: { file_kind: 'backup_json', entry_point: 'quick_sync' },
+          properties: { app_version: '1.0.0', file_kind: 'backup_json', entry_point: 'quick_sync' },
         },
         {
           event: 'import_file_rejected',
-          properties: { file_kind: 'backup_json', entry_point: 'onboarding' },
+          properties: { app_version: '1.0.0', file_kind: 'backup_json', entry_point: 'onboarding' },
         },
         {
           event: 'import_file_rejected',
-          properties: { file_kind: 'fmf_archive', entry_point: 'onboarding' },
+          properties: { app_version: '1.0.0', file_kind: 'fmf_archive', entry_point: 'onboarding' },
         },
         {
           event: 'import_file_rejected',
-          properties: { file_kind: 'image', entry_point: 'paste' },
+          properties: { app_version: '1.0.0', file_kind: 'image', entry_point: 'paste' },
         },
         {
           event: 'import_file_rejected',
-          properties: { file_kind: 'unsupported', entry_point: 'chat_upload' },
+          properties: {
+            app_version: '1.0.0',
+            file_kind: 'unsupported',
+            entry_point: 'chat_upload',
+          },
         },
       ],
     );
@@ -4304,10 +4334,22 @@ test('R668: useFmFileIngest emits import_file_rejected on every non-FM rejection
     assert.deepEqual(
       events.filter((e) => e.event === 'campaign_backup_restore_failed'),
       [
-        { event: 'campaign_backup_restore_failed', properties: { reason: 'empty_file' } },
-        { event: 'campaign_backup_restore_failed', properties: { reason: 'invalid_json' } },
-        { event: 'campaign_backup_restore_failed', properties: { reason: 'invalid_schema' } },
-        { event: 'campaign_backup_restore_failed', properties: { reason: 'file_read_error' } },
+        {
+          event: 'campaign_backup_restore_failed',
+          properties: { app_version: '1.0.0', reason: 'empty_file' },
+        },
+        {
+          event: 'campaign_backup_restore_failed',
+          properties: { app_version: '1.0.0', reason: 'invalid_json' },
+        },
+        {
+          event: 'campaign_backup_restore_failed',
+          properties: { app_version: '1.0.0', reason: 'invalid_schema' },
+        },
+        {
+          event: 'campaign_backup_restore_failed',
+          properties: { app_version: '1.0.0', reason: 'file_read_error' },
+        },
       ],
     );
 

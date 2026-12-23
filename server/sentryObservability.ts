@@ -5,6 +5,7 @@ import {
   scrubSentryEvent,
   scrubSentrySpan,
 } from '../src/utils/sentryEventScrubber.ts';
+import { isTelemetryOptOutRequest } from './aiObservability.ts';
 
 export interface ServerSentryConfig {
   dsn?: string | null;
@@ -72,6 +73,55 @@ export function scrubServerSentrySpanForPrivacy<T>(span: T): T {
   }
 }
 
+function wrapExpressHandlerForOptOut(handler: unknown): unknown {
+  if (typeof handler !== 'function') return handler;
+  if (handler.length === 4) {
+    const errorHandler = handler as express.ErrorRequestHandler;
+    return function optOutGatedSentryErrorHandler(
+      err: unknown,
+      req: express.Request,
+      res: express.Response,
+      next: express.NextFunction,
+    ) {
+      if (isTelemetryOptOutRequest(req?.headers)) {
+        return next(err);
+      }
+      return errorHandler(err, req, res, next);
+    };
+  }
+  const requestHandler = handler as express.RequestHandler;
+  return function optOutGatedSentryRequestHandler(
+    req: express.Request,
+    res: express.Response,
+    next: express.NextFunction,
+  ) {
+    if (isTelemetryOptOutRequest(req?.headers)) {
+      return next();
+    }
+    return requestHandler(req, res, next);
+  };
+}
+
+function wrapExpressAppForOptOut(app: express.Express): express.Express {
+  if (!app || typeof app.use !== 'function') return app;
+  return new Proxy(app, {
+    get(target, prop, receiver) {
+      if (prop === 'use') {
+        return (...args: unknown[]) => {
+          const wrappedArgs = args.map((arg) =>
+            Array.isArray(arg)
+              ? arg.map((item) => wrapExpressHandlerForOptOut(item))
+              : wrapExpressHandlerForOptOut(arg),
+          );
+          return (target.use as (...innerArgs: unknown[]) => unknown)(...wrappedArgs);
+        };
+      }
+      const value = Reflect.get(target, prop, receiver);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+}
+
 export function createServerSentryRuntime(
   config: ServerSentryConfig = {},
   sentryModule: ServerSentryModuleLike = Sentry,
@@ -112,7 +162,7 @@ export function createServerSentryRuntime(
   return {
     enabled: true,
     setupExpressErrorHandler: (app: express.Express) => {
-      sentryModule.setupExpressErrorHandler(app);
+      sentryModule.setupExpressErrorHandler(wrapExpressAppForOptOut(app));
     },
     captureException: (error: unknown, context?: ServerSentryCaptureContext) => {
       try {

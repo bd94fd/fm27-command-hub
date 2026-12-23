@@ -7,29 +7,43 @@ import { parseShareToken } from './hooks/useShareSummary.ts';
 import { isBenignResizeObserverError } from './utils/resizeObserverNoise.ts';
 import './index.css';
 
-export function installDeferredGlobalErrorReporting(): void {
-  if (typeof window === 'undefined') return;
+export interface DeferredErrorReportingLoaders {
+  loadErrorReport?: () => Promise<typeof import('./utils/errorReport.ts')>;
+  loadTelemetry?: () => Promise<Pick<typeof import('./utils/telemetry.ts'), 'captureException'>>;
+}
 
+export function installDeferredGlobalErrorReporting(
+  loaders?: DeferredErrorReportingLoaders,
+): () => void {
+  if (typeof window === 'undefined') return () => {};
+
+  const loadErrorReport = loaders?.loadErrorReport ?? (() => import('./utils/errorReport.ts'));
   let installed = false;
+  let loading = false;
+  let teardownGlobal: (() => void) | null = null;
+  const pendingErrors: Array<{ scope: string; error: unknown }> = [];
+
   const forwardOnce = (scope: string, error: unknown) => {
-    void Promise.all([import('./utils/errorReport.ts'), import('./utils/telemetry.ts')]).then(
-      ([
-        { buildErrorReport, installGlobalErrorReporting, rememberLastErrorReport, sendErrorReport },
-        { captureException },
-      ]) => {
-        if (!installed) {
-          installed = true;
-          window.removeEventListener('error', onError);
-          window.removeEventListener('unhandledrejection', onUnhandledRejection);
-          installGlobalErrorReporting();
-        }
-        const report = buildErrorReport({ error, scope });
-        rememberLastErrorReport(report);
-        console.warn(`[FM27 ${scope}]`, report.error.message);
-        void sendErrorReport(report);
-        captureException(error, { scope });
-      },
-    );
+    if (installed) return;
+    pendingErrors.push({ scope, error });
+    if (loading) return;
+    loading = true;
+    void loadErrorReport()
+      .then(({ installGlobalErrorReporting }) => {
+        if (installed) return;
+        installed = true;
+        window.removeEventListener('error', onError);
+        window.removeEventListener('unhandledrejection', onUnhandledRejection);
+        const drained = pendingErrors.splice(0);
+        teardownGlobal = installGlobalErrorReporting({
+          initialErrors: drained,
+          ...(loaders?.loadTelemetry ? { loadTelemetry: loaders.loadTelemetry } : {}),
+        });
+      })
+      .catch(() => {
+        loading = false;
+        pendingErrors.length = 0;
+      });
   };
 
   const onError = (event: ErrorEvent) => {
@@ -45,6 +59,15 @@ export function installDeferredGlobalErrorReporting(): void {
 
   window.addEventListener('error', onError);
   window.addEventListener('unhandledrejection', onUnhandledRejection);
+
+  return () => {
+    installed = true;
+    pendingErrors.length = 0;
+    window.removeEventListener('error', onError);
+    window.removeEventListener('unhandledrejection', onUnhandledRejection);
+    teardownGlobal?.();
+    teardownGlobal = null;
+  };
 }
 
 const initialShareActive = Boolean(

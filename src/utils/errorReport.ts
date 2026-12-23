@@ -192,9 +192,17 @@ export async function copyErrorReport(report: ErrorReport): Promise<boolean> {
   return copyTextToClipboard(formatErrorReport(report));
 }
 
-export function installGlobalErrorReporting(): () => void {
+export interface InstallGlobalErrorReportingOptions {
+  initialErrors?: Array<{ scope: string; error: unknown }>;
+  loadTelemetry?: () => Promise<Pick<typeof import('./telemetry.ts'), 'captureException'>>;
+}
+
+export function installGlobalErrorReporting(
+  options?: InstallGlobalErrorReportingOptions,
+): () => void {
   if (typeof window === 'undefined') return () => {};
 
+  const loadTelemetry = options?.loadTelemetry ?? (() => import('./telemetry.ts'));
   const recent = new Map<string, number>();
   const reportOnce = (scope: string, error: unknown) => {
     const report = buildErrorReport({ error, scope });
@@ -206,11 +214,13 @@ export function installGlobalErrorReporting(): () => void {
     rememberLastErrorReport(report);
     console.warn(`[FM27 ${scope}]`, report.error.message);
     void sendErrorReport(report);
-    void import('./telemetry.ts')
-      .then(({ captureException }) => {
-        captureException(error, { scope });
-      })
-      .catch(() => {});
+    if (isUsageSignalsEnabled()) {
+      void loadTelemetry()
+        .then(({ captureException }) => {
+          captureException(error, { scope });
+        })
+        .catch(() => {});
+    }
   };
 
   const onError = (event: ErrorEvent) => {
@@ -226,6 +236,13 @@ export function installGlobalErrorReporting(): () => void {
 
   window.addEventListener('error', onError);
   window.addEventListener('unhandledrejection', onUnhandledRejection);
+
+  if (options?.initialErrors) {
+    for (const item of options.initialErrors) {
+      reportOnce(item.scope, item.error);
+    }
+  }
+
   return () => {
     window.removeEventListener('error', onError);
     window.removeEventListener('unhandledrejection', onUnhandledRejection);

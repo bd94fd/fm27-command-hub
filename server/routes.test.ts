@@ -5869,4 +5869,100 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
       await srv.close();
     }
   });
+
+  it('R739: POST /api/fm27/usage, POST /api/fm27/client-error, and logFailure honor x-fm27-telemetry-opt-out, Sec-GPC, and DNT headers', async () => {
+    const sentryCaptured: Array<{ error: unknown; context?: ServerSentryCaptureContext }> = [];
+    const sentryRuntime: ServerSentryRuntime = {
+      enabled: true,
+      setupExpressErrorHandler: () => {},
+      captureException: (error: unknown, context?: ServerSentryCaptureContext) => {
+        sentryCaptured.push({ error, context });
+      },
+      flush: async () => {},
+    };
+
+    const config = loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv);
+    const geminiService = new GeminiService({ config });
+    geminiService.generateContent = (async () => {
+      throw new AnalystOverloadError('Quota exceeded', 429);
+    }) as typeof geminiService.generateContent;
+
+    const app = express();
+    app.use((_req, res, next) => {
+      res.locals.requestId = 'req-r739-optout';
+      next();
+    });
+    app.use('/api', createFm27Router({ geminiService, sentryRuntime }));
+
+    const srv = await startTestServer(app);
+    const origError = console.error;
+    const origLog = console.log;
+    const errorLogs: unknown[][] = [];
+    console.error = (...args: unknown[]) => {
+      errorLogs.push(args);
+    };
+    console.log = () => {};
+
+    try {
+      const beforeSummaryRes = await fetch(`${srv.baseUrl}/api/fm27/usage-summary`);
+      const beforeSummary = (await beforeSummaryRes.json()) as { total: number };
+
+      const optOutHeadersList: Array<Record<string, string>> = [
+        { 'x-fm27-telemetry-opt-out': '1' },
+        { 'Sec-GPC': '1' },
+        { DNT: '1' },
+      ];
+      for (const optOutHeader of optOutHeadersList) {
+        const usageRes = await fetch(`${srv.baseUrl}/api/fm27/usage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...optOutHeader },
+          body: JSON.stringify({
+            events: [{ name: 'section_view', section: 'squad', appVersion: '1.0.0' }],
+          }),
+        });
+        assert.equal(usageRes.status, 202);
+        const usageJson = (await usageRes.json()) as { accepted: number; ignored?: boolean };
+        assert.equal(usageJson.accepted, 0);
+        assert.equal(usageJson.ignored, true);
+
+        const clientErrRes = await fetch(`${srv.baseUrl}/api/fm27/client-error`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...optOutHeader },
+          body: JSON.stringify({
+            report: {
+              scope: 'window.error',
+              error: { name: 'Error', message: 'should-be-ignored' },
+            },
+          }),
+        });
+        assert.equal(clientErrRes.status, 202);
+        const clientErrJson = (await clientErrRes.json()) as { ok: boolean; ignored?: boolean };
+        assert.equal(clientErrJson.ok, true);
+        assert.equal(clientErrJson.ignored, true);
+
+        // Upstream 429 on tactical-chat still returns 429 JSON, but suppresses Sentry forwarding
+        const chatRes = await fetch(`${srv.baseUrl}/api/fm27/tactical-chat`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...optOutHeader },
+          body: JSON.stringify({ message: 'How should we press?' }),
+        });
+        assert.equal(chatRes.status, 429);
+      }
+
+      const afterSummaryRes = await fetch(`${srv.baseUrl}/api/fm27/usage-summary`);
+      const afterSummary = (await afterSummaryRes.json()) as { total: number };
+      assert.equal(afterSummary.total, beforeSummary.total);
+
+      // Client-error must not have logged any `[FM27 client error]` line
+      const clientErrorLogs = errorLogs.filter((args) =>
+        String(args[0] ?? '').includes('[FM27 client error]'),
+      );
+      assert.equal(clientErrorLogs.length, 0);
+      assert.equal(sentryCaptured.length, 0);
+    } finally {
+      console.error = origError;
+      console.log = origLog;
+      await srv.close();
+    }
+  });
 });

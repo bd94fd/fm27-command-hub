@@ -13,10 +13,10 @@ export const PRIVACY_COPY = {
   usageSignalsSubline: 'Allow-listed usage, speed, and redacted errors',
   sentLabel: 'Sent:',
   sentSummary:
-    'section views, feature counts, coarse return buckets (computed from local visit dates and sync count while enabled, deleted immediately on opt-out), app version, page speed metrics, and redacted automatic error reports (cookieless; plus optional analytics when configured).',
+    'section views, feature counts, coarse return buckets (computed from local visit dates and sync count while enabled, deleted immediately on opt-out), app version, page speed metrics, and redacted automatic error reports (cookieless, with an anonymous tab-scoped sessionStorage distinct ID when optional analytics are configured).',
   neverSentLabel: 'Never sent:',
   neverSentSummary:
-    '.fm save files, club or player names, wages, prompts, cookies, device IDs, browser user-agent strings, or client timestamps in automatic usage signals or error reports. AI Analyst prompts and optional Server Decode uploads are sent only when you run them.',
+    '.fm save files, club or player names, wages, prompts, cookies, GeoIP location, device IDs, device models, browser user-agent strings, or client timestamps in automatic usage signals or error reports. AI Analyst prompts and optional Server Decode uploads are sent only when you run them.',
   browserOptOutPassiveNote:
     'Automatically paused (and local return-bucket dates cleared) when browser Do Not Track or Global Privacy Control is active.',
   browserOptOutActiveNote:

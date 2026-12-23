@@ -1155,11 +1155,26 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
       fireEvent.click(westvaleBtn);
 
       assert.deepEqual(captured, [
-        { event: 'league_report_view_changed', properties: { view_mode: 'finances' } },
-        { event: 'league_report_view_changed', properties: { view_mode: 'projections' } },
-        { event: 'league_report_view_changed', properties: { view_mode: 'standings' } },
-        { event: 'league_rival_drawer_opened', properties: { is_next_opponent: false } },
-        { event: 'league_rival_drawer_opened', properties: { is_next_opponent: true } },
+        {
+          event: 'league_report_view_changed',
+          properties: { app_version: '1.0.0', view_mode: 'finances' },
+        },
+        {
+          event: 'league_report_view_changed',
+          properties: { app_version: '1.0.0', view_mode: 'projections' },
+        },
+        {
+          event: 'league_report_view_changed',
+          properties: { app_version: '1.0.0', view_mode: 'standings' },
+        },
+        {
+          event: 'league_rival_drawer_opened',
+          properties: { app_version: '1.0.0', is_next_opponent: false },
+        },
+        {
+          event: 'league_rival_drawer_opened',
+          properties: { app_version: '1.0.0', is_next_opponent: true },
+        },
       ]);
       assert.doesNotMatch(JSON.stringify(captured), /Albion Rovers|Westvale Athletic|Northbridge/);
     } finally {
