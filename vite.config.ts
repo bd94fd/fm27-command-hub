@@ -909,7 +909,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/]components[\\/](?:SaveSnapshotDiffPanel|SaveChroniclePanel|SeasonRecapAwardsCard)\.tsx$/.test(
+                    /[\\/]src[\\/]components[\\/](?:SaveSnapshotDiffPanel|SaveChroniclePanel|SeasonRecapAwardsCard|BestXiPitchCard)\.tsx$/.test(
                       moduleId,
                     )
                   ) {
