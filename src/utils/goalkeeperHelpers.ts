@@ -24,7 +24,7 @@ export function hasPopulatedPositionRatings(
 ): boolean {
   if (!ratings) return false;
   for (const key in ratings) {
-    if (!Object.prototype.hasOwnProperty.call(ratings, key)) continue;
+    if (!Object.hasOwn(ratings, key)) continue;
     const value = ratings[key];
     if (typeof value === 'number' && Number.isFinite(value) && value > 1) {
       return true;
@@ -46,7 +46,7 @@ export function isGoalkeeperPlayer(
   if (hasPopulatedPositionRatings(ratings) && ratings) {
     let gkRating: number | null = null;
     for (const key in ratings) {
-      if (!Object.prototype.hasOwnProperty.call(ratings, key)) continue;
+      if (!Object.hasOwn(ratings, key)) continue;
       const value = ratings[key];
       if (typeof value !== 'number' || !Number.isFinite(value)) continue;
       if (key.trim().toLowerCase() === 'gk') {

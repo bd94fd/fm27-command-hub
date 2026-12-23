@@ -44,7 +44,7 @@ export const CurrencyProvider: React.FC<CurrencyProviderProps> = ({ currencySymb
     [currencySymbol],
   );
 
-  return <CurrencyContext.Provider value={value}>{children}</CurrencyContext.Provider>;
+  return <CurrencyContext value={value}>{children}</CurrencyContext>;
 };
 
 export function useCurrency(): CurrencyContextValue {

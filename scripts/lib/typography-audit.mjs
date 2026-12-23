@@ -262,7 +262,7 @@ export function runTypographyAudit({
     }
 
     if (baselineCaps !== null) {
-      const hasEntry = Object.prototype.hasOwnProperty.call(baselineCaps, relPath);
+      const hasEntry = Object.hasOwn(baselineCaps, relPath);
       const cap = hasEntry ? baselineCaps[relPath] : 0;
       if (result.sub12Count > cap) {
         violations.push(

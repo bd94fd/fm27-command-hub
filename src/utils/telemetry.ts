@@ -675,7 +675,7 @@ export const ANALYTICS_EVENT_CATALOG: Readonly<Record<AnalyticsEventName, Analyt
   ) as Readonly<Record<AnalyticsEventName, AnalyticsEventSchema>>;
 
 export function isAllowListedAnalyticsEvent(event: string): event is AnalyticsEventName {
-  return Object.prototype.hasOwnProperty.call(ANALYTICS_EVENT_CATALOG, event);
+  return Object.hasOwn(ANALYTICS_EVENT_CATALOG, event);
 }
 
 export function sanitizeAnalyticsProperties(

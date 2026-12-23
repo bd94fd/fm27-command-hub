@@ -95,6 +95,22 @@ test('PrimaryButton forwards ref and handles click and disabled states in DOM', 
     assert.equal(buttonRef.current?.disabled, true);
     fireEvent.click(buttonRef.current!);
     assert.equal(clicks, 1);
+
+    let callbackNode: HTMLButtonElement | null = null;
+    rerender(
+      <PrimaryButton
+        ref={(node) => {
+          callbackNode = node;
+        }}
+      >
+        Save
+      </PrimaryButton>,
+    );
+    assert.ok(
+      callbackNode !== null,
+      'callback ref should attach to the rendered HTMLButtonElement',
+    );
+    assert.equal((callbackNode as HTMLButtonElement).tagName, 'BUTTON');
   } finally {
     harness.cleanup();
   }

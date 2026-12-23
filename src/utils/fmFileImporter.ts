@@ -336,11 +336,11 @@ function decodeHtmlEntities(text: string): string {
         return match;
       }
       if (named !== undefined) {
-        if (Object.prototype.hasOwnProperty.call(NAMED_HTML_ENTITIES, named)) {
+        if (Object.hasOwn(NAMED_HTML_ENTITIES, named)) {
           return NAMED_HTML_ENTITIES[named];
         }
         const lower = named.toLowerCase();
-        if (Object.prototype.hasOwnProperty.call(NAMED_HTML_ENTITIES, lower)) {
+        if (Object.hasOwn(NAMED_HTML_ENTITIES, lower)) {
           return NAMED_HTML_ENTITIES[lower];
         }
       }

@@ -39,7 +39,7 @@ const mockLocalStorage = {
   clear: () => storageMap.clear(),
 };
 
-const hadOriginalWindow = Object.prototype.hasOwnProperty.call(globalThis, 'window');
+const hadOriginalWindow = Object.hasOwn(globalThis, 'window');
 const originalWindow = (globalThis as unknown as { window?: unknown }).window;
 
 before(() => {

@@ -53,17 +53,16 @@ function getMatchTone(similarityPct: number): 'positive' | 'warning' | 'neutral'
   return 'neutral';
 }
 
-const VirtualCandidateItem = React.forwardRef<HTMLDivElement, CustomItemComponentProps>(
-  ({ style, children }, ref) => (
+function VirtualCandidateItem({ style, children, ref }: CustomItemComponentProps) {
+  return (
     <div
       ref={ref}
       style={style.visibility === 'hidden' ? { ...style, visibility: undefined } : style}
     >
       {children}
     </div>
-  ),
-);
-VirtualCandidateItem.displayName = 'VirtualCandidateItem';
+  );
+}
 
 export const FindSimilarReplacementsDrawer: React.FC<FindSimilarReplacementsDrawerProps> = ({
   isOpen,

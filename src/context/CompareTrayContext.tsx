@@ -136,7 +136,7 @@ export const CompareTrayProvider: React.FC<{ children: React.ReactNode }> = ({ c
     [targets, isOpen, toggle, setTargets, openTargetComparison, clear],
   );
 
-  return <CompareTrayContext.Provider value={value}>{children}</CompareTrayContext.Provider>;
+  return <CompareTrayContext value={value}>{children}</CompareTrayContext>;
 };
 
 export function useOptionalCompareTray(): CompareTrayContextValue | null {
