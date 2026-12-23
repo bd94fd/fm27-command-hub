@@ -54,7 +54,7 @@ try:
 except (ImportError, AttributeError):
     _fmsave_adapter = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=98"
+MAPPER_CACHE_BUSTER = "?v=99"
 NEXT_OPPONENT_SCOUT_BUDGET_SEC = 2.5
 JOB_MARKET_BUDGET_SEC = 5.0
 STAFF_MARKET_SCAN_BUDGET_SEC = 4.0 if sys.platform != "emscripten" else 3.0
@@ -1394,6 +1394,9 @@ def step_close() -> None:
     _STATE["defer_competition_rules"] = False
     _STATE["defer_division_benchmarks"] = False
     _STATE["compact_club_benchmarks"] = None
+    _STATE["compact_cross_league_by_club"] = None
+    _STATE["cross_league_club_nations"] = None
+    _STATE["stage4_club_comp_by_uid"] = None
     _STATE["cross_league_value_index"] = None
     _STATE["shared_contract_index"] = None
     _STATE["stage2_mgr_contract_probes"] = []
@@ -3414,20 +3417,37 @@ _TEAM_TYPE_NAME_TO_CODE: dict[str, int] = {
 
 def _extract_team_type_code(raw_team_type: Any) -> int | None:
     """Extract non-negative integer TeamType code from fmsave CodedValue, IntEnum, int, or name."""
+    if _fmsave_adapter is not None and hasattr(_fmsave_adapter, "extract_team_type_code"):
+        return _fmsave_adapter.extract_team_type_code(raw_team_type)
     if raw_team_type is None or isinstance(raw_team_type, bool):
         return None
     if isinstance(raw_team_type, int):
-        return raw_team_type if raw_team_type >= 0 else None
-    code = getattr(raw_team_type, "code", None)
-    if isinstance(code, int) and not isinstance(code, bool):
-        return code if code >= 0 else None
-    val = getattr(raw_team_type, "value", None)
-    if isinstance(val, int) and not isinstance(val, bool):
-        return val if val >= 0 else None
-    raw_label = getattr(val, "name", None) if val is not None else getattr(raw_team_type, "name", raw_team_type)
-    token = str(raw_label or "").strip().lower()
-    if token in _TEAM_TYPE_NAME_TO_CODE:
-        return _TEAM_TYPE_NAME_TO_CODE[token]
+        return int(raw_team_type) if raw_team_type >= 0 else None
+    raw_attr = getattr(raw_team_type, "raw", None)
+    if isinstance(raw_attr, int) and not isinstance(raw_attr, bool):
+        return int(raw_attr) if raw_attr >= 0 else None
+    label_attr = getattr(raw_team_type, "label", None)
+    if isinstance(label_attr, int) and not isinstance(label_attr, bool):
+        return int(label_attr) if label_attr >= 0 else None
+    label_text = getattr(raw_team_type, "label_text", None)
+    if isinstance(label_text, str):
+        token = label_text.strip().lower()
+        if token in _TEAM_TYPE_NAME_TO_CODE:
+            return _TEAM_TYPE_NAME_TO_CODE[token]
+    label_name = getattr(label_attr, "name", None) if label_attr is not None else None
+    if isinstance(label_name, str):
+        token = label_name.strip().lower()
+        if token in _TEAM_TYPE_NAME_TO_CODE:
+            return _TEAM_TYPE_NAME_TO_CODE[token]
+    raw_name = getattr(raw_team_type, "name", None)
+    if isinstance(raw_name, str):
+        token = raw_name.strip().lower()
+        if token in _TEAM_TYPE_NAME_TO_CODE:
+            return _TEAM_TYPE_NAME_TO_CODE[token]
+    if isinstance(raw_team_type, str):
+        token = raw_team_type.strip().lower()
+        if token in _TEAM_TYPE_NAME_TO_CODE:
+            return _TEAM_TYPE_NAME_TO_CODE[token]
     return None
 
 
@@ -3763,9 +3783,16 @@ def step_players() -> str:
             p_team_max_age = team_meta.get("teamMaxAge")
 
         # Parent-club ownerTeamType: preserves parent-club squad unit for loaned-out players
-        owner_team_type = _extract_team_type_code(
-            getattr(p, "owner_team_type", None) or getattr(p, "parent_team_type", None)
+        raw_owner_team_type = getattr(p, "owner_team_type", None)
+        owner_team_type = (
+            _extract_team_type_code(raw_owner_team_type)
+            if raw_owner_team_type is not None
+            else None
         )
+        if owner_team_type is None:
+            raw_parent_team_type = getattr(p, "parent_team_type", None)
+            if raw_parent_team_type is not None:
+                owner_team_type = _extract_team_type_code(raw_parent_team_type)
         if owner_team_type is None:
             owner_tid = _int(
                 getattr(p, "owner_team_id", None) or getattr(p, "loan_parent_team_id", None),
@@ -4409,8 +4436,14 @@ def _extract_agreed_future_transfer(
         entry_dt = _coerce_date(raw_dt)
 
         if is_free_agent:
-            # Free agents with any pending chain entry (not to our club) have an agreed future deal
-            matched = dest_uid is not None or entry_dt is not None
+            # Free agents require a verified destination club and a future start/transfer
+            # date strictly after game_date so expired historical chain entries never match.
+            matched = bool(
+                entry_dt is not None
+                and gd is not None
+                and entry_dt > gd
+                and dest_uid is not None
+            )
         else:
             # Contracted players require a future start/transfer date strictly after game_date
             # and a destination club distinct from their current club.
@@ -4900,16 +4933,32 @@ def _build_former_player_dict(
 
     visible_stars = _estimate_former_player_visible_stars(attr_dict, primary_pos)
     season_stats: dict[str, Any] | None = None
+    raw_mins = _int(getattr(p, "minutes", None), None)
+    raw_starts = _int(getattr(p, "starts", None), None)
+    raw_subs = _int(_first_attr(p, ("substitute_appearances", "subs", "sub_apps")), None)
     raw_apps = _int(_first_attr(p, ("appearances", "apps")), None)
     raw_goals = _int(getattr(p, "goals", None), None)
     raw_assists = _int(getattr(p, "assists", None), None)
     raw_rating = _first_attr(p, ("average_rating", "rating"))
-    if any(x is not None for x in (raw_apps, raw_goals, raw_assists, raw_rating)):
+    if any(
+        x is not None
+        for x in (raw_mins, raw_starts, raw_subs, raw_apps, raw_goals, raw_assists, raw_rating)
+    ):
+        starts_val = raw_starts if raw_starts is not None else (raw_apps or 0)
+        subs_val = raw_subs or 0
+        apps_val = raw_apps if raw_apps is not None else (starts_val + subs_val)
         season_stats = {
-            "appearances": raw_apps or 0,
+            "minutes": raw_mins or 0,
+            "starts": starts_val,
+            "subApps": subs_val,
+            "appearances": apps_val,
             "goals": raw_goals or 0,
             "assists": raw_assists or 0,
-            "rating": round(float(raw_rating), 2) if isinstance(raw_rating, (int, float)) and raw_rating > 0 else None,
+            "averageRating": (
+                round(float(raw_rating), 2)
+                if isinstance(raw_rating, (int, float)) and raw_rating > 0
+                else None
+            ),
         }
 
     return {
@@ -8325,6 +8374,7 @@ def step_4_1_season_stats(fast_sync: bool | None = None) -> str:
     if use_fast:
         _STATE["squad_pindex_map"] = {}
         _STATE["target_pindex_map"] = {}
+        _STATE["former_pindex_map"] = {}
         _STATE["target_league_by_uid"] = {}
         _record_fast_sync_skip_note()
         _STATE["step_timings_ms"]["step_4_1_season_stats"] = 0
@@ -8370,6 +8420,7 @@ def step_4_1_season_stats(fast_sync: bool | None = None) -> str:
     if not all_stat_uids or save is None:
         _STATE["squad_pindex_map"] = {}
         _STATE["target_pindex_map"] = {}
+        _STATE["former_pindex_map"] = {}
         _STATE["target_league_by_uid"] = {}
         return json.dumps({"skipped": False, "matchedStats": 0, "elapsedSec": 0.0, "elapsedMs": 0, "timedOut": False})
 
@@ -8517,7 +8568,7 @@ def step_4_1_season_stats(fast_sync: bool | None = None) -> str:
             if getattr(row, "player_uid", None) not in all_stat_uids:
                 continue
             _consume_stat_row(row)
-            if not loans_out_uids and not target_uids and len(league_matched_uids) >= len(squad_uids):
+            if not loans_out_uids and not target_uids and not former_uids and len(league_matched_uids) >= len(squad_uids):
                 break
 
     try:
@@ -8555,6 +8606,7 @@ def step_4_1_season_stats(fast_sync: bool | None = None) -> str:
                         and (
                             (loans_out_uids and any(u not in best_loan_by_uid for u in loans_out_uids))
                             or (target_uids and any(u not in best_by_uid for u in target_uids))
+                            or (former_uids and any(u not in best_by_uid for u in former_uids))
                         )
                         and fallback_table is not None
                         and not timed_out
@@ -8775,6 +8827,21 @@ def step_4_1_season_stats(fast_sync: bool | None = None) -> str:
     if targets_matched > 0:
         _mark_section_dirty("recruitment_targets")
 
+    def _read_season_stat(obj: Any, attr: str, *fallback_keys: str) -> Any:
+        if isinstance(obj, dict):
+            for key in (attr, *fallback_keys):
+                if key in obj and obj[key] is not None:
+                    return obj[key]
+            return None
+        val = getattr(obj, attr, None)
+        if val is not None:
+            return val
+        for key in fallback_keys:
+            val = getattr(obj, key, None)
+            if val is not None:
+                return val
+        return None
+
     former_matched = 0
     for fp in _STATE.get("former_players") or []:
         fuid = fp.get("uid")
@@ -8782,12 +8849,12 @@ def step_4_1_season_stats(fast_sync: bool | None = None) -> str:
         if not st:
             continue
         former_matched += 1
-        mins = int(st.get("minutes") or 0)
-        starts = int(st.get("starts") or 0)
-        subs = int(st.get("subs") or 0)
-        goals = int(st.get("goals") or 0)
-        assists = int(st.get("assists") or 0)
-        raw_rating = st.get("average_rating")
+        mins = int(_read_season_stat(st, "minutes") or 0)
+        starts = int(_read_season_stat(st, "starts") or 0)
+        subs = int(_read_season_stat(st, "substitute_appearances", "subs") or 0)
+        goals = int(_read_season_stat(st, "goals") or 0)
+        assists = int(_read_season_stat(st, "assists") or 0)
+        raw_rating = _read_season_stat(st, "average_rating", "rating")
         avg_rating = (
             round(float(raw_rating), 2)
             if isinstance(raw_rating, (int, float)) and raw_rating > 0
@@ -10561,6 +10628,7 @@ def step_league_table() -> str:
     best_lt = None
     best_row = None
     deferred_rules = None
+    fallback_league_tables: list[Any] | None = None
     if club_uid is not None and save is not None:
         fast_lt, fast_row, deferred_rules = _extract_club_league_table_and_rules_fast(save, club_uid)
         fast_miss = bool(_STATE.pop("league_table_fast_miss", False))
@@ -10569,8 +10637,9 @@ def step_league_table() -> str:
             best_row = fast_row
         elif not fast_miss:
             try:
+                fallback_league_tables = list(save.league_tables())
                 best_lt, best_row = _select_best_club_league_table(
-                    save.league_tables(),
+                    fallback_league_tables,
                     club_uid,
                     club_division_id=_STATE.get("club_division_id"),
                     comp_name_by_id=comp_map,
@@ -10731,6 +10800,47 @@ def step_league_table() -> str:
                 else:
                     uf["competition"] = "Domestic Cup"
 
+    # Resolve deferred Stage 3 cross-league Bargain Markets index using Stage 4 league tables.
+    compact_cross_league = _STATE.pop("compact_cross_league_by_club", None)
+    cross_league_club_nations = _STATE.pop("cross_league_club_nations", None)
+    stage4_club_comp = _STATE.pop("stage4_club_comp_by_uid", None)
+    use_fast_sync = bool(_STATE.get("fast_sync", False))
+    if (
+        isinstance(compact_cross_league, dict)
+        and compact_cross_league
+        and not use_fast_sync
+        and _fmsave_adapter is not None
+    ):
+        if (
+            not stage4_club_comp
+            and fallback_league_tables
+            and hasattr(_fmsave_adapter, "resolve_club_competitions_from_tables")
+        ):
+            stage4_club_comp = _fmsave_adapter.resolve_club_competitions_from_tables(
+                fallback_league_tables,
+                comp_name_by_id=comp_map,
+            )
+        if stage4_club_comp and hasattr(_fmsave_adapter, "build_cross_league_value_index_from_compact"):
+            managed_comp_id = (
+                _int(league_standing.get("competitionId"), None)
+                if isinstance(league_standing, dict)
+                else None
+            )
+            _STATE["cross_league_value_index"] = (
+                _fmsave_adapter.build_cross_league_value_index_from_compact(
+                    compact_cross_league,
+                    stage4_club_comp,
+                    club_nation_by_uid=cross_league_club_nations or {},
+                    comp_name_by_id=comp_map,
+                    nation_lookup=_STATE.get("nation_lookup") or {},
+                    managed_competition_id=managed_comp_id,
+                )
+            )
+            _mark_section_dirty("cross_league_value_index")
+    compact_cross_league = None
+    cross_league_club_nations = None
+    stage4_club_comp = None
+
     # Free heavy span fixtures, prefetched indexes, and context span caches now that
     # fixtures, league table, and competition rules are complete.
     _STATE["span_kept_fixtures"] = None
@@ -10749,7 +10859,6 @@ def step_league_table() -> str:
     defer_bench = bool(_STATE.get("defer_division_benchmarks"))
     if defer_bench:
         _STATE["defer_division_benchmarks"] = False
-    use_fast_sync = bool(_STATE.get("fast_sync", False))
     import_scope = _STATE.get("import_scope", "managed_club_only")
 
     div_club_uids: set[int] = set()

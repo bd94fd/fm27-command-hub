@@ -873,36 +873,104 @@ def _resolve_pindex_to_pos(player_records: Any, ambiguous: Any) -> dict[int, int
 
 MIN_CROSS_LEAGUE_PRICED_PLAYERS = 30
 _TRANSFER_VALUE_CAPPED_THRESHOLD = 300_000_000
+COMPACT_CROSS_LEAGUE_RECORD_STRUCT = struct.Struct("<BIIB")
 
 _FIRST_TEAM_TYPE_TOKENS = frozenset({"first_team", "senior", "first"})
 
+_TEAM_TYPE_NAME_TO_CODE: dict[str, int] = {
+    "first_team": 0,
+    "senior": 0,
+    "first": 0,
+    "reserves": 1,
+    "b_team": 3,
+    "u23": 9,
+    "u21": 10,
+    "u19": 11,
+    "u18": 12,
+    "c_team": 13,
+    "amateur": 14,
+    "team_ii": 15,
+    "team_2": 16,
+    "team_iii": 17,
+    "u20": 18,
+}
 
-def _extract_team_type_int(raw_team_type: Any) -> int | None:
-    """Extract integer TeamType code from fmsave CodedValue, IntEnum, or int."""
+
+def extract_team_type_code(raw_team_type: Any) -> int | None:
+    """Canonical TeamType code extractor for fmsave CodedValue, IntEnum, int, or name.
+
+    Reads real `fmsave.models.common.CodedValue` fields (`.raw`, `.label`, `.label_text`)
+    before checking plain `int`/`IntEnum` and string/enum names. Rejects booleans and
+    negative integers (such as `TeamType.UNKNOWN == -1`) while preserving `0`
+    (`TeamType.FIRST_TEAM`).
+    """
     if raw_team_type is None or isinstance(raw_team_type, bool):
         return None
     if isinstance(raw_team_type, int):
-        return raw_team_type if raw_team_type >= 0 else None
-    code = getattr(raw_team_type, "code", None)
-    if isinstance(code, int) and not isinstance(code, bool):
-        return code if code >= 0 else None
-    val = getattr(raw_team_type, "value", None)
-    if isinstance(val, int) and not isinstance(val, bool):
-        return val if val >= 0 else None
+        return int(raw_team_type) if raw_team_type >= 0 else None
+
+    raw_attr = getattr(raw_team_type, "raw", None)
+    if isinstance(raw_attr, int) and not isinstance(raw_attr, bool):
+        return int(raw_attr) if raw_attr >= 0 else None
+
+    label_attr = getattr(raw_team_type, "label", None)
+    if isinstance(label_attr, int) and not isinstance(label_attr, bool):
+        return int(label_attr) if label_attr >= 0 else None
+
+    label_text = getattr(raw_team_type, "label_text", None)
+    if isinstance(label_text, str):
+        token = label_text.strip().lower()
+        if token in _TEAM_TYPE_NAME_TO_CODE:
+            return _TEAM_TYPE_NAME_TO_CODE[token]
+
+    label_name = getattr(label_attr, "name", None) if label_attr is not None else None
+    if isinstance(label_name, str):
+        token = label_name.strip().lower()
+        if token in _TEAM_TYPE_NAME_TO_CODE:
+            return _TEAM_TYPE_NAME_TO_CODE[token]
+
+    raw_name = getattr(raw_team_type, "name", None)
+    if isinstance(raw_name, str):
+        token = raw_name.strip().lower()
+        if token in _TEAM_TYPE_NAME_TO_CODE:
+            return _TEAM_TYPE_NAME_TO_CODE[token]
+
+    if isinstance(raw_team_type, str):
+        token = raw_team_type.strip().lower()
+        if token in _TEAM_TYPE_NAME_TO_CODE:
+            return _TEAM_TYPE_NAME_TO_CODE[token]
+
     return None
+
+
+_extract_team_type_int = extract_team_type_code
 
 
 def _classify_team_is_first_team(team: Any, idx_t: int = 0) -> bool:
     """Classify whether a Club.teams entry is a First Team, prioritizing team.team_type."""
     raw_type = getattr(team, "team_type", None)
     if raw_type is not None:
-        code = _extract_team_type_int(raw_type)
-        if code is not None:
-            return code == 0
-        raw_val = getattr(raw_type, "value", raw_type)
-        token = str(getattr(raw_val, "name", raw_val) or "").strip().lower()
-        if token and token != "unknown":
-            return token in _FIRST_TEAM_TYPE_TOKENS
+        label_obj = getattr(raw_type, "label", None)
+        label_text = getattr(raw_type, "label_text", None)
+        token_raw: Any = None
+        if isinstance(label_text, str) and label_text.strip():
+            token_raw = label_text
+        elif label_obj is not None and isinstance(getattr(label_obj, "name", None), str):
+            token_raw = getattr(label_obj, "name", None)
+        elif isinstance(getattr(raw_type, "name", None), str):
+            token_raw = getattr(raw_type, "name", None)
+        elif isinstance(raw_type, str):
+            token_raw = raw_type
+        token = str(token_raw or "").strip().lower()
+        is_explicit_unknown = token == "unknown" or (
+            isinstance(label_obj, int) and not isinstance(label_obj, bool) and int(label_obj) < 0
+        )
+        if not is_explicit_unknown:
+            if token:
+                return token in _FIRST_TEAM_TYPE_TOKENS
+            code = extract_team_type_code(raw_type)
+            if code is not None:
+                return code == 0
     t_is_affiliate = getattr(team, "is_affiliate", None)
     if t_is_affiliate is True:
         return False
@@ -1043,6 +1111,153 @@ def build_cross_league_value_index(
     }
 
 
+def resolve_club_competitions_from_tables(
+    tables: Any,
+    *,
+    comp_name_by_id: dict[int, str] | None = None,
+    continental_comp_ids: frozenset[int] | set[int] | tuple[int, ...] | None = None,
+) -> dict[int, tuple[int, str]]:
+    """Resolve `club_uid -> (competition_id, competition_name)` from domestic division-shaped tables.
+
+    Follows `fmsave` 0.24.0 `LeagueTable` division-shape rules (`fmsave/models/league_tables.py`):
+    excludes continental competitions, small (< 8 club) cup groups / 1-club fragments,
+    tables whose `rounds_per_venue` disagrees with `club_count - 1`, and multi-group cup
+    competitions where one `competition_id` names multiple disjoint group tables.
+    """
+    if not tables:
+        return {}
+    if continental_comp_ids is None:
+        continental_comp_ids = CONTINENTAL_COMPETITION_DB_IDS
+    comp_map = comp_name_by_id or {}
+    parsed_tables: list[tuple[int, str, int, int, int, set[int], list[tuple[int, int]]]] = []
+    club_sets_by_comp: dict[int, list[set[int]]] = {}
+
+    for lt in tables:
+        if lt is None:
+            continue
+        comp_id = _to_int(getattr(lt, "competition_id", None), None)
+        if comp_id is None:
+            continue
+        rows = getattr(lt, "rows", None) or ()
+        n_rows = _to_int(getattr(lt, "club_count", None), None) or len(rows)
+        if n_rows < 8 or not rows:
+            continue
+        comp_name = (
+            getattr(lt, "competition_name", None)
+            or comp_map.get(comp_id)
+            or f"League {comp_id}"
+        )
+        if is_continental_competition(
+            comp_id,
+            comp_name,
+            continental_comp_ids=continental_comp_ids,
+        ):
+            continue
+        rounds_vals = [
+            int(getattr(r, "rounds_per_venue"))
+            for r in rows
+            if isinstance(getattr(r, "rounds_per_venue", None), int)
+            and not isinstance(getattr(r, "rounds_per_venue", None), bool)
+        ]
+        if rounds_vals and not any(rv == n_rows - 1 for rv in rounds_vals):
+            continue
+
+        row_entries: list[tuple[int, int]] = []
+        club_uids: set[int] = set()
+        for r in rows:
+            t_slot = getattr(r, "team_slot", None)
+            if t_slot not in (None, 0):
+                continue
+            r_cuid = _to_int(getattr(r, "club_uid", None), None)
+            if r_cuid is None or r_cuid <= 0:
+                continue
+            played = _to_int(getattr(r, "played", 0), 0) or 0
+            club_uids.add(r_cuid)
+            row_entries.append((r_cuid, played))
+        if not club_uids:
+            continue
+        is_standard_div_size = 1 if (10 <= n_rows <= 26) else 0
+        has_exact_rounds = 1 if (rounds_vals and any(rv == n_rows - 1 for rv in rounds_vals)) else 0
+        parsed_tables.append(
+            (comp_id, str(comp_name), is_standard_div_size, has_exact_rounds, n_rows, club_uids, row_entries)
+        )
+        club_sets_by_comp.setdefault(comp_id, []).append(club_uids)
+
+    # Identify cup group stages: one competition_id naming multiple disjoint group tables.
+    multi_group_cup_comp_ids: set[int] = set()
+    for cid, csets in club_sets_by_comp.items():
+        if len(csets) < 2:
+            continue
+        has_disjoint_pair = False
+        for i in range(len(csets)):
+            for j in range(i + 1, len(csets)):
+                if not (csets[i] & csets[j]):
+                    has_disjoint_pair = True
+                    break
+            if has_disjoint_pair:
+                break
+        if has_disjoint_pair:
+            multi_group_cup_comp_ids.add(cid)
+
+    best_by_club: dict[int, tuple[tuple[int, int, int, int], int, str]] = {}
+    for comp_id, comp_name, is_std_size, has_exact_rounds, n_rows, _csets, row_entries in parsed_tables:
+        if comp_id in multi_group_cup_comp_ids:
+            continue
+        for r_cuid, played in row_entries:
+            rank = (has_exact_rounds, is_std_size, n_rows, played)
+            prev = best_by_club.get(r_cuid)
+            if prev is None or rank > prev[0]:
+                best_by_club[r_cuid] = (rank, comp_id, comp_name)
+
+    return {cuid: (cid, cname) for cuid, (_rank, cid, cname) in best_by_club.items()}
+
+
+def build_cross_league_value_index_from_compact(
+    compact_by_club: dict[int, bytearray],
+    club_comp_by_uid: dict[int, tuple[int, str]],
+    *,
+    club_nation_by_uid: dict[int, int] | None = None,
+    comp_name_by_id: dict[int, str] | None = None,
+    nation_lookup: dict[int, str] | None = None,
+    managed_competition_id: int | None = None,
+    min_priced_players: int = MIN_CROSS_LEAGUE_PRICED_PLAYERS,
+) -> dict[str, Any] | None:
+    """Join Stage 3 compact per-club priced first-team records with Stage 4 league-table
+    competition mappings and build the cross-league Bargain Markets value index.
+
+    Strictly visible fields only (position group, transfer value, weekly wage, 1-20 attribute tier).
+    ZERO raw CA, raw PA, or hidden attributes are ever read or emitted.
+    """
+    if not compact_by_club or not club_comp_by_uid:
+        return None
+    nations = nation_lookup or {}
+    comp_names = comp_name_by_id or {}
+    club_nations = club_nation_by_uid or {}
+    iter_unpack = COMPACT_CROSS_LEAGUE_RECORD_STRUCT.iter_unpack
+    pos_groups = BENCHMARK_POS_GROUPS
+    n_pos_groups = len(pos_groups)
+
+    records: list[tuple[int, str, str, bool, str, int, int, int]] = []
+    for c_uid, raw_buf in compact_by_club.items():
+        comp_meta = club_comp_by_uid.get(c_uid)
+        if comp_meta is None or not raw_buf:
+            continue
+        cid, resolved_cname = comp_meta
+        cname = comp_names.get(cid) or resolved_cname or f"League {cid}"
+        c_nid = club_nations.get(c_uid)
+        nname = nations.get(c_nid, "") if c_nid is not None else ""
+        is_managed_div = managed_competition_id is not None and cid == managed_competition_id
+        for grp_idx, tv, wage, attr_tier in iter_unpack(raw_buf):
+            pos_grp = pos_groups[grp_idx] if grp_idx < n_pos_groups else "MID"
+            records.append((cid, cname, nname, is_managed_div, pos_grp, int(tv), int(wage), int(attr_tier)))
+
+    return build_cross_league_value_index(
+        records,
+        min_priced_players=min_priced_players,
+        managed_competition_id=managed_competition_id,
+    )
+
+
 def extract_compact_club_benchmarks_fast(
     save: Any,
     *,
@@ -1105,7 +1320,9 @@ def extract_compact_club_benchmarks_fast(
             if not team_to_club_uid:
                 return None
 
-            # Optional cross-league bargain markets index (zero extra GAME_DB_SECTION scans)
+            # Optional cross-league bargain markets Stage 3 buffer (zero extra GAME_DB_SECTION
+            # scans, zero SPAN_REGION overlap). Competition resolution is deferred to Stage 4
+            # league tables because fmsave 0.24.0 Club objects carry no division_id field.
             collect_cross_league = isinstance(state, dict)
             tv_off = getattr(layout, "transfer_value_offset", None)
             tv_placeholder = getattr(layout, "transfer_value_placeholder", None)
@@ -1115,20 +1332,9 @@ def extract_compact_club_benchmarks_fast(
                 and tv_off >= 0
             )
             first_team_ids: set[int] = set()
-            club_comp_meta: dict[int, tuple[int, str, str, bool]] = {}
-            managed_comp_id: int | None = None
+            club_nation_by_uid: dict[int, int] = {}
             if can_read_tv:
                 club_by_uid_map = getattr(ci, "club_by_uid", None) or {}
-                comp_names = comp_name_by_id or {}
-                nations = nation_lookup or {}
-                our_club_obj = (
-                    club_by_uid_map.get(managed_club_uid)
-                    if managed_club_uid is not None
-                    else None
-                )
-                our_div_ref = _club_division_ref(our_club_obj) if our_club_obj is not None else None
-                if isinstance(our_div_ref, int):
-                    managed_comp_id = our_div_ref
                 for c_uid_raw, c_obj in club_by_uid_map.items():
                     c_uid_int = _to_int(c_uid_raw, None)
                     if c_uid_int is None:
@@ -1137,24 +1343,15 @@ def extract_compact_club_benchmarks_fast(
                         t_id = _to_int(getattr(tm, "team_id", None), None)
                         if t_id is not None and _classify_team_is_first_team(tm, idx_t):
                             first_team_ids.add(t_id)
-                    div_ref = _club_division_ref(c_obj)
-                    if isinstance(div_ref, int):
-                        c_nid = _to_int(
-                            getattr(c_obj, "fa_nation_id", None)
-                            or getattr(c_obj, "nation_id", None),
-                            None,
-                        )
-                        n_name = nations.get(c_nid, "") if c_nid is not None else ""
-                        c_name = (
-                            comp_names.get(div_ref)
-                            or str(getattr(c_obj, "division_name", None) or "").strip()
-                            or f"League {div_ref}"
-                        )
-                        is_managed_div = (
-                            managed_comp_id is not None and div_ref == managed_comp_id
-                        )
-                        club_comp_meta[c_uid_int] = (div_ref, c_name, n_name, is_managed_div)
-            cross_league_records: list[tuple[int, str, str, bool, str, int, int, int]] = []
+                    c_nid = _to_int(
+                        getattr(c_obj, "fa_nation_id", None)
+                        or getattr(c_obj, "nation_id", None),
+                        None,
+                    )
+                    if c_nid is not None:
+                        club_nation_by_uid[c_uid_int] = c_nid
+            cross_league_by_club: dict[int, bytearray] = {}
+            pack_cross_league = COMPACT_CROSS_LEAGUE_RECORD_STRUCT.pack
 
             team_off = layout.team_id_offset
             ratings_off = layout.ratings_offset
@@ -1335,7 +1532,6 @@ def extract_compact_club_benchmarks_fast(
 
                 if (
                     can_read_tv
-                    and c_uid in club_comp_meta
                     and (not first_team_ids or team_id in first_team_ids)
                 ):
                     tv_pos = off + tv_off
@@ -1346,24 +1542,23 @@ def extract_compact_club_benchmarks_fast(
                             and raw_tv != 0xFFFFFFFF
                             and (tv_placeholder is None or raw_tv != tv_placeholder)
                         ):
-                            cid, cname, nname, is_managed_div = club_comp_meta[c_uid]
                             attr_tier = (v0 + v1 + v2 + v3 + v4 + v5 + v6 + v7 + v8 + v9 + 5) // 10
-                            cross_league_records.append((
-                                cid,
-                                cname,
-                                nname,
-                                is_managed_div,
-                                BENCHMARK_POS_GROUPS[grp_idx],
-                                int(raw_tv),
-                                int(wage),
-                                attr_tier,
-                            ))
+                            cl_buf = cross_league_by_club.get(c_uid)
+                            if cl_buf is None:
+                                cl_buf = bytearray()
+                                cross_league_by_club[c_uid] = cl_buf
+                            cl_buf.extend(
+                                pack_cross_league(
+                                    grp_idx,
+                                    int(raw_tv),
+                                    int(wage),
+                                    attr_tier,
+                                )
+                            )
 
             if collect_cross_league and isinstance(state, dict):
-                state["cross_league_value_index"] = build_cross_league_value_index(
-                    cross_league_records,
-                    managed_competition_id=managed_comp_id,
-                )
+                state["compact_cross_league_by_club"] = cross_league_by_club
+                state["cross_league_club_nations"] = club_nation_by_uid
 
             return per_club
     except Exception as exc:
@@ -4356,7 +4551,8 @@ def extract_club_season_stats_fast(
     loans out, and recruitment targets in one bounded pass."""
     squad_pindex_map = state.get("squad_pindex_map") or {}
     target_pindex_map = state.get("target_pindex_map") or {}
-    pindex_map: dict[int, Any] = {**target_pindex_map, **squad_pindex_map}
+    former_pindex_map = state.get("former_pindex_map") or {}
+    pindex_map: dict[int, Any] = {**former_pindex_map, **target_pindex_map, **squad_pindex_map}
     club_refs = state.get("club_index_refs")
     container_index = getattr(save, "_container_index", None)
     ctx = getattr(save, "_context", None)
@@ -5444,11 +5640,21 @@ def extract_club_league_table_and_rules_fast(
         candidate_groups = [
             g for g in groups if any(block.team_id in first_team_ids for block in g)
         ]
-        if not candidate_groups:
+        need_cross_league_comps = bool(
+            state.get("compact_cross_league_by_club") and not state.get("fast_sync")
+        )
+        cross_league_groups = (
+            [g for g in groups if len(g) >= 8] if need_cross_league_comps else []
+        )
+        if not candidate_groups and not cross_league_groups:
             state["league_table_fast_miss"] = True
             return None, None, None
 
         relevant_team_ids = {block.team_id for g in candidate_groups for block in g}
+        if cross_league_groups:
+            for g in cross_league_groups:
+                for block in g:
+                    relevant_team_ids.add(block.team_id)
         kept_fixtures = state.get("span_kept_fixtures")
         if kept_fixtures is None:
             kept_fixtures = span_records.fixtures
@@ -5501,15 +5707,10 @@ def extract_club_league_table_and_rules_fast(
         name_for = competition_index.name_for
         comp_map = state.get("comp_name_by_id") or {}
         club_div_id = _to_int(state.get("club_division_id"), None)
+        decoded_tables_by_gid: dict[int, Any] = {}
         candidate_tables: list[Any] = []
         for group in candidate_groups:
             rows, _counts = _rows_for(group, club_index, layout)
-            my_row = next(
-                (r for r in rows if r.club_uid == club_uid and r.team_slot in (None, 0)),
-                None,
-            )
-            if my_row is None:
-                continue
             comp_id = _vote_group_comp(group)
             lt = LeagueTable(
                 competition_id=comp_id,
@@ -5517,7 +5718,37 @@ def extract_club_league_table_and_rules_fast(
                 club_count=len(rows),
                 rows=rows,
             )
+            decoded_tables_by_gid[id(group)] = lt
+            my_row = next(
+                (r for r in rows if r.club_uid == club_uid and r.team_slot in (None, 0)),
+                None,
+            )
+            if my_row is None:
+                continue
             candidate_tables.append(lt)
+
+        if cross_league_groups:
+            all_div_tables: list[Any] = []
+            for group in cross_league_groups:
+                lt = decoded_tables_by_gid.get(id(group))
+                if lt is None:
+                    rows, _counts = _rows_for(group, club_index, layout)
+                    comp_id = _vote_group_comp(group)
+                    lt = LeagueTable(
+                        competition_id=comp_id,
+                        competition_name=name_for(comp_id),
+                        club_count=len(rows),
+                        rows=rows,
+                    )
+                all_div_tables.append(lt)
+            state["stage4_club_comp_by_uid"] = resolve_club_competitions_from_tables(
+                all_div_tables,
+                comp_name_by_id=comp_map,
+            )
+
+        if not candidate_groups:
+            state["league_table_fast_miss"] = True
+            return None, None, None
 
         best_lt, best_row = select_best_club_league_table(
             candidate_tables,
@@ -6623,6 +6854,9 @@ def extract_former_players_fast(
                 layout, ci, np, clock, person_layout, contract_layout, save_info.file_name
             )
             club_by_uid = getattr(ci, "club_by_uid", None) or {}
+            if state.get("club_index_refs") is None and hasattr(ci, "team_to_club"):
+                state["club_index_refs"] = (ci.team_to_club, club_by_uid)
+            pindexes = getattr(pr, "pindexes", None)
             former_pindex_map = state.setdefault("former_pindex_map", {})
             results: list[dict[str, Any]] = []
 
@@ -6631,12 +6865,22 @@ def extract_former_players_fast(
                     break
                 rec_off = offsets[pos]
                 rec_end = window_end(pr, pos, db_len) if pos < last_pos else db_len
-                decoded_p = decoder(game_db, rec_off, rec_end)
+                try:
+                    decoded_p, _contract = decoder.decode(
+                        game_db,
+                        rec_off,
+                        rec_end,
+                        is_last_record=(pos == last_pos),
+                        next_record_ambiguous=(pos + 1) in ambiguous,
+                        suspension_entries=(),
+                    )
+                except (ValueError, TypeError, IndexError, struct.error):
+                    continue
                 if decoded_p is None:
                     continue
-                pindex_val = getattr(decoded_p, "pindex", None)
-                if isinstance(pindex_val, int):
-                    former_pindex_map[p_uid] = pindex_val
+                if pindexes is not None and pos < len(pindexes):
+                    pidx = int(pindexes[pos])
+                    former_pindex_map[pidx] = _build_target_season_player(decoded_p, p_uid)
                 built = build_former_player(decoded_p, clock, club_by_uid)
                 if built is not None:
                     results.append(built)
