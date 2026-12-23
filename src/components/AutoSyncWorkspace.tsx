@@ -58,6 +58,7 @@ import {
 } from '../utils/personalPlaybookMeta';
 import { isMemoryStorage } from '../utils/browserStorage';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
+import { EmptyStateActionButtons } from './ui/EmptyStateActionButtons';
 import { IconButton } from './IconButton';
 import {
   Upload,
@@ -3045,27 +3046,12 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                   onChange={(e) => handleFilesSelected(e, 'finances_empty_state')}
                   className="hidden"
                 />
-                <div className="flex flex-wrap items-center gap-2">
-                  <PrimaryButton onClick={handleFinancesImportClick} className="whitespace-nowrap">
-                    <Upload aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-                    <span>Import .fm Save</span>
-                  </PrimaryButton>
-                  {onTrySampleClub && (
-                    <button
-                      type="button"
-                      onClick={onTrySampleClub}
-                      disabled={isLoadingSampleClub}
-                      aria-busy={isLoadingSampleClub || undefined}
-                      className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-xl transition cursor-pointer whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                    >
-                      <Sparkles
-                        aria-hidden="true"
-                        className="w-3.5 h-3.5 shrink-0 text-emerald-500 dark:text-emerald-400"
-                      />
-                      <span>{isLoadingSampleClub ? 'Loading…' : 'Try Sample Club'}</span>
-                    </button>
-                  )}
-                </div>
+                <EmptyStateActionButtons
+                  onRequestImport={handleFinancesImportClick}
+                  onTrySampleClub={onTrySampleClub}
+                  isLoadingSampleClub={isLoadingSampleClub}
+                  importVariant="upload"
+                />
               </section>
             )}
           </div>
@@ -3119,30 +3105,12 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                       : 'Import a .fm save file to inspect decoded coverage, patch compatibility, and save structure checks.'}
                   </p>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <PrimaryButton
-                    onClick={() => handleHubEmptyStateImportClick('file_ingest')}
-                    className="whitespace-nowrap"
-                  >
-                    <Upload aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-                    <span>Import .fm Save</span>
-                  </PrimaryButton>
-                  {onTrySampleClub && (
-                    <button
-                      type="button"
-                      onClick={onTrySampleClub}
-                      disabled={isLoadingSampleClub}
-                      aria-busy={isLoadingSampleClub || undefined}
-                      className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-xl transition cursor-pointer whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                    >
-                      <Sparkles
-                        aria-hidden="true"
-                        className="w-3.5 h-3.5 shrink-0 text-emerald-500 dark:text-emerald-400"
-                      />
-                      <span>{isLoadingSampleClub ? 'Loading…' : 'Try Sample Club'}</span>
-                    </button>
-                  )}
-                </div>
+                <EmptyStateActionButtons
+                  onRequestImport={() => handleHubEmptyStateImportClick('file_ingest')}
+                  onTrySampleClub={onTrySampleClub}
+                  isLoadingSampleClub={isLoadingSampleClub}
+                  importVariant="upload"
+                />
               </div>
             )}
 

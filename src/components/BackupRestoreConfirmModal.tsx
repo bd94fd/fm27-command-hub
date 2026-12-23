@@ -3,11 +3,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useRef } from 'react';
-import { AlertTriangle, ArrowRight, Download, Info, Loader2, Upload } from 'lucide-react';
-import { useModalDialog } from '../hooks/useModalDialog';
-import { trapTabKey } from '../utils/focusTrap';
+import React from 'react';
+import { AlertTriangle, ArrowRight, Info, Loader2, Upload } from 'lucide-react';
 import type { BackupComparisonSummary, PendingBackupRestore } from '../hooks/useBackupTransfer';
+import { DestructiveConfirmModalShell } from './DestructiveConfirmModalShell';
 import { SectionHeading } from './ui/SectionHeading';
 import { PrimaryButton } from './ui/PrimaryButton';
 
@@ -188,24 +187,6 @@ export const BackupRestoreConfirmModal: React.FC<BackupRestoreConfirmModalProps>
   onExportFirst,
   onCancel,
 }) => {
-  const rootRef = useRef<HTMLDivElement | null>(null);
-  const surfaceRef = useRef<HTMLDivElement | null>(null);
-
-  useModalDialog({
-    isOpen: true,
-    onClose: () => {
-      if (!isRestoring) onCancel();
-    },
-    surfaceRef,
-    rootRef,
-    disableEscape: isRestoring,
-    initialFocus: 'surface',
-  });
-
-  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    trapTabKey(event, surfaceRef.current, document.activeElement);
-  };
-
   const isSavedDeviceCampaign = Boolean(isDemoMode || pending.replacesSavedDeviceCampaign);
   const isLegacyBackup = pending.backup.companionStores === undefined;
   const incomingBadge = isLegacyBackup ? 'Older Backup' : 'Full Backup';
@@ -214,174 +195,114 @@ export const BackupRestoreConfirmModal: React.FC<BackupRestoreConfirmModalProps>
   const isDifferentClub =
     currentClubKey.length > 0 && incomingClubKey.length > 0 && currentClubKey !== incomingClubKey;
 
+  const title = isSavedDeviceCampaign
+    ? 'Replace saved campaign on this device?'
+    : 'Replace active campaign?';
+  const description = isSavedDeviceCampaign
+    ? isLegacyBackup
+      ? 'You are viewing Demo Mode (Sample Club FC), but this device has a saved campaign. Confirming will exit Demo Mode. Restoring this older backup will replace your saved squad, tracked targets, and journey history on this device, and clear your saved plans, playbooks, notes, and history.'
+      : 'You are viewing Demo Mode (Sample Club FC), but this device has a saved campaign. Confirming will exit Demo Mode and replace your saved campaign on this device rather than Sample Club FC.'
+    : isLegacyBackup
+      ? 'Restoring this older backup will replace your current squad, tracked targets, and journey history, and clear your saved plans, playbooks, notes, and history.'
+      : 'Restoring this backup will replace your current squad, tracked targets, journey timeline, and saved plans, playbooks, notes, and history.';
+
   return (
-    <div
-      ref={rootRef}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm"
-      style={{
-        paddingTop: 'calc(1rem + env(safe-area-inset-top, 0px))',
-        paddingRight: 'calc(1rem + env(safe-area-inset-right, 0px))',
-        paddingBottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))',
-        paddingLeft: 'calc(1rem + env(safe-area-inset-left, 0px))',
+    <DestructiveConfirmModalShell
+      titleId="backup-restore-dialog-title"
+      descriptionId="backup-restore-dialog-description"
+      title={title}
+      description={description}
+      maxWidthClass="max-w-2xl"
+      isBusy={isRestoring}
+      onCancel={onCancel}
+      exportAction={{
+        label: 'Export Current Backup First',
+        busyLabel: 'Exporting Backup…',
+        isExporting,
+        onClick: onExportFirst,
       }}
-      onClick={(event) => {
-        if (event.target === event.currentTarget && !isRestoring) {
-          onCancel();
-        }
-      }}
-    >
-      <div
-        ref={surfaceRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="backup-restore-dialog-title"
-        aria-describedby="backup-restore-dialog-description"
-        tabIndex={-1}
-        onKeyDown={handleKeyDown}
-        className="flex w-full max-w-2xl max-h-[90dvh] short-viewport:max-h-full flex-col overflow-hidden overscroll-contain rounded-2xl border border-slate-800 bg-slate-950 shadow-2xl shadow-black/70 focus:outline-none"
-      >
-        <div className="shrink-0 border-b border-slate-800 px-4 py-4 short-viewport:py-2 sm:px-6 sm:py-5">
-          <SectionHeading
-            level={2}
-            scale="section"
-            id="backup-restore-dialog-title"
-            className="text-white"
-          >
-            {isSavedDeviceCampaign
-              ? 'Replace saved campaign on this device?'
-              : 'Replace active campaign?'}
-          </SectionHeading>
-          <p id="backup-restore-dialog-description" className="mt-1 text-sm text-slate-400">
-            {isSavedDeviceCampaign
-              ? isLegacyBackup
-                ? 'You are viewing Demo Mode (Sample Club FC), but this device has a saved campaign. Confirming will exit Demo Mode. Restoring this older backup will replace your saved squad, tracked targets, and journey history on this device, and clear your saved plans, playbooks, notes, and history.'
-                : 'You are viewing Demo Mode (Sample Club FC), but this device has a saved campaign. Confirming will exit Demo Mode and replace your saved campaign on this device rather than Sample Club FC.'
-              : isLegacyBackup
-                ? 'Restoring this older backup will replace your current squad, tracked targets, and journey history, and clear your saved plans, playbooks, notes, and history.'
-                : 'Restoring this backup will replace your current squad, tracked targets, journey timeline, and saved plans, playbooks, notes, and history.'}
-          </p>
-        </div>
-
-        <div
-          data-scrollable-sheet-body="true"
-          className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5 space-y-4"
+      confirmAction={
+        <PrimaryButton
+          onClick={onConfirm}
+          disabled={isRestoring}
+          aria-busy={isRestoring || undefined}
+          className="min-h-11 max-w-full flex-1 sm:flex-initial text-center"
         >
-          <div className="grid grid-cols-1 items-stretch gap-3 md:grid-cols-[1fr_auto_1fr]">
-            <ComparisonCard
-              label={isSavedDeviceCampaign ? 'Saved Campaign on This Device' : 'Current Campaign'}
-              badge={isSavedDeviceCampaign ? 'Saved on Device' : 'Active'}
-              summary={pending.currentSummary}
-              variant="current"
-            />
-
-            <div className="flex items-center justify-center py-1 md:py-0" aria-hidden="true">
-              <div className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-800 bg-slate-900 text-slate-400">
-                <ArrowRight className="h-4 w-4 rotate-90 md:rotate-0" />
-              </div>
-            </div>
-
-            <ComparisonCard
-              label="Incoming Backup"
-              badge={incomingBadge}
-              summary={pending.incomingSummary}
-              variant="incoming"
-              isLegacyIncoming={isLegacyBackup}
-            />
-          </div>
-
-          {isDifferentClub && (
-            <div
-              data-testid="cross-club-warning"
-              className="flex items-start gap-2.5 rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-2 text-xs text-amber-200"
-            >
-              <AlertTriangle
-                className="mt-0.5 h-4 w-4 shrink-0 text-amber-300"
-                aria-hidden="true"
-              />
-              <span className="leading-relaxed">
-                Switching clubs: you are replacing {pending.currentSummary.clubName} with a backup
-                from {pending.incomingSummary.clubName}.
-              </span>
-            </div>
+          {isRestoring ? (
+            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
+          ) : (
+            <Upload className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           )}
+          <span>
+            {isRestoring
+              ? 'Restoring…'
+              : isSavedDeviceCampaign
+                ? 'Replace Saved Campaign'
+                : 'Replace Active Save'}
+          </span>
+        </PrimaryButton>
+      }
+    >
+      <div className="grid grid-cols-1 items-stretch gap-3 md:grid-cols-[1fr_auto_1fr]">
+        <ComparisonCard
+          label={isSavedDeviceCampaign ? 'Saved Campaign on This Device' : 'Current Campaign'}
+          badge={isSavedDeviceCampaign ? 'Saved on Device' : 'Active'}
+          summary={pending.currentSummary}
+          variant="current"
+        />
 
-          {isLegacyBackup && (
-            <div
-              data-testid="legacy-backup-notice"
-              className="flex items-start gap-2.5 rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-xs text-sky-200"
-            >
-              <Info className="mt-0.5 h-4 w-4 shrink-0 text-sky-400" aria-hidden="true" />
-              <span className="leading-relaxed">
-                Older backup file: saved plans, playbooks, agent quotes, analyst chats, Club DNA,
-                progression, and matchday archives are not included and will be cleared on restore.
-              </span>
-            </div>
-          )}
-
-          <div
-            role="alert"
-            className="flex items-start gap-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-300"
-          >
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
-            <span className="leading-relaxed">
-              {isSavedDeviceCampaign
-                ? `Confirming will exit Demo Mode. Your saved campaign (${pending.currentSummary.clubName}) on this device will be overwritten, not Demo Mode (Sample Club FC). You can export a backup of your saved campaign first.`
-                : `Unsaved changes in ${pending.currentSummary.clubName} will be overwritten. You can export a backup first.`}
-            </span>
+        <div className="flex items-center justify-center py-1 md:py-0" aria-hidden="true">
+          <div className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-800 bg-slate-900 text-slate-400">
+            <ArrowRight className="h-4 w-4 rotate-90 md:rotate-0" />
           </div>
         </div>
 
-        <div className="shrink-0 flex flex-col-reverse gap-3 border-t border-slate-800 bg-slate-900/50 px-4 py-4 short-viewport:py-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-6">
-          <button
-            type="button"
-            onClick={onExportFirst}
-            disabled={isExporting || isRestoring}
-            aria-busy={isExporting || undefined}
-            className="inline-flex min-h-11 max-w-full items-center justify-center gap-2 rounded-lg border border-slate-700 bg-slate-800/70 px-3 py-2 text-center text-xs font-medium text-slate-200 hover:bg-slate-800 hover:text-white transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-          >
-            {isExporting ? (
-              <Loader2
-                className="h-3.5 w-3.5 shrink-0 animate-spin text-emerald-400"
-                aria-hidden="true"
-              />
-            ) : (
-              <Download className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
-            )}
-            <span>{isExporting ? 'Exporting Backup…' : 'Export Current Backup First'}</span>
-          </button>
-
-          <div className="flex flex-wrap items-center justify-end gap-2.5">
-            <button
-              type="button"
-              onClick={onCancel}
-              disabled={isRestoring}
-              className="min-h-11 max-w-full flex-1 sm:flex-initial rounded-lg border border-slate-700 bg-slate-800 px-4 py-2 text-center text-xs font-semibold text-slate-200 hover:bg-slate-700 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-            >
-              Cancel
-            </button>
-
-            <PrimaryButton
-              onClick={onConfirm}
-              disabled={isRestoring}
-              aria-busy={isRestoring || undefined}
-              className="min-h-11 max-w-full flex-1 sm:flex-initial text-center"
-            >
-              {isRestoring ? (
-                <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
-              ) : (
-                <Upload className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              )}
-              <span>
-                {isRestoring
-                  ? 'Restoring…'
-                  : isSavedDeviceCampaign
-                    ? 'Replace Saved Campaign'
-                    : 'Replace Active Save'}
-              </span>
-            </PrimaryButton>
-          </div>
-        </div>
+        <ComparisonCard
+          label="Incoming Backup"
+          badge={incomingBadge}
+          summary={pending.incomingSummary}
+          variant="incoming"
+          isLegacyIncoming={isLegacyBackup}
+        />
       </div>
-    </div>
+
+      {isDifferentClub && (
+        <div
+          data-testid="cross-club-warning"
+          className="flex items-start gap-2.5 rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-2 text-xs text-amber-200"
+        >
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
+          <span className="leading-relaxed">
+            Switching clubs: you are replacing {pending.currentSummary.clubName} with a backup from{' '}
+            {pending.incomingSummary.clubName}.
+          </span>
+        </div>
+      )}
+
+      {isLegacyBackup && (
+        <div
+          data-testid="legacy-backup-notice"
+          className="flex items-start gap-2.5 rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-xs text-sky-200"
+        >
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-sky-400" aria-hidden="true" />
+          <span className="leading-relaxed">
+            Older backup file: saved plans, playbooks, agent quotes, analyst chats, Club DNA,
+            progression, and matchday archives are not included and will be cleared on restore.
+          </span>
+        </div>
+      )}
+
+      <div
+        role="alert"
+        className="flex items-start gap-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-300"
+      >
+        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
+        <span className="leading-relaxed">
+          {isSavedDeviceCampaign
+            ? `Confirming will exit Demo Mode. Your saved campaign (${pending.currentSummary.clubName}) on this device will be overwritten, not Demo Mode (Sample Club FC). You can export a backup of your saved campaign first.`
+            : `Unsaved changes in ${pending.currentSummary.clubName} will be overwritten. You can export a backup first.`}
+        </span>
+      </div>
+    </DestructiveConfirmModalShell>
   );
 };
