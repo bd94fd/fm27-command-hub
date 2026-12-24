@@ -267,7 +267,7 @@ test('shared primary components never shrink touch targets below 36px via sm:min
 test('R247: portrait touch floors and KnowledgeBasePanel safe-area insets are enforced', () => {
   assert.match(
     squadListToolbarSource,
-    /inline-flex items-center flex-1 sm:flex-initial min-w-\[148px\] sm:min-w-0/,
+    /inline-flex items-center flex-1 sm:flex-initial shrink-0 min-w-\[148px\] sm:min-w-\[200px\]/,
   );
   assert.match(
     setPiecesSource,

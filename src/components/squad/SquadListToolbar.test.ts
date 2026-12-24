@@ -127,3 +127,110 @@ test('R650: SquadListToolbar Columns button exposes non-color Custom cue, aria-h
   assert.match(customHtml, /aria-hidden="true" class="w-1\.5 h-1\.5 rounded-full/);
   assert.match(customHtml, />Custom<\/span>/);
 });
+
+test('R744: SquadListToolbar removes lg:flex-nowrap, enforces Search/Sort desktop min-widths, and uses translucent emerald active unit chips', () => {
+  const twoUnitHtml = renderToolbar({
+    firstTeamCount: 22,
+    youthReservesCount: 5,
+    players: [makePlayer({ id: 'p1', uid: 101, teamType: 0 })],
+    squadUnitFilter: 'FIRST_TEAM',
+    onExportCsv: () => {},
+    filteredCount: 22,
+  });
+
+  // Row 1 omits lg:flex-nowrap so narrow desktop viewports wrap safely
+  assert.doesNotMatch(twoUnitHtml, /\blg:flex-nowrap\b/);
+
+  // Search wrapper raises desktop min-width floor from 160px to 200px
+  assert.match(twoUnitHtml, /sm:min-w-\[200px\] lg:max-w-\[240px\]/);
+  assert.doesNotMatch(twoUnitHtml, /sm:min-w-\[160px\]/);
+
+  // Sort wrapper and <select> enforce desktop width floors while preserving mobile min-w-40
+  assert.match(
+    twoUnitHtml,
+    /inline-flex items-center flex-1 sm:flex-initial shrink-0 min-w-\[148px\] sm:min-w-\[200px\]/,
+  );
+  assert.match(
+    twoUnitHtml,
+    /<select aria-label="Sort squad players"[^>]*class="[^"]*\bmin-w-40\b[^"]*sm:min-w-\[168px\]/,
+  );
+  assert.doesNotMatch(
+    twoUnitHtml,
+    /<select aria-label="Sort squad players"[^>]*class="[^"]*\bsm:min-w-0\b/,
+  );
+
+  // Two-unit save (3 pills: First Team, Youth, All) keeps desktop unit strip inline on Row 1
+  const unitGroupIdx = twoUnitHtml.indexOf('aria-label="Squad unit filter"');
+  const sortSelectIdx = twoUnitHtml.indexOf('aria-label="Sort squad players"');
+  assert.ok(unitGroupIdx !== -1 && sortSelectIdx !== -1);
+  assert.ok(
+    unitGroupIdx < sortSelectIdx,
+    'Two-unit saves (<= 3 pills) must keep desktop Squad unit filter inline before Sort on Row 1',
+  );
+  assert.match(
+    twoUnitHtml,
+    /role="group" aria-label="Squad unit filter" class="hidden desktop-shell:inline-flex items-center gap-0\.5 flex-wrap shrink-0"/,
+  );
+  assert.doesNotMatch(
+    twoUnitHtml,
+    /role="group" aria-label="Squad unit filter" class="hidden desktop-shell:flex items-center gap-1\.5 flex-wrap"/,
+  );
+
+  // Active unit chip uses R647 translucent emerald classes instead of solid emerald fills
+  const unitGroupMatch = twoUnitHtml.match(
+    /<div role="group" aria-label="Squad unit filter"[^>]*>[\s\S]*?<\/div>/,
+  );
+  assert.ok(unitGroupMatch, 'Expected Squad unit filter group markup');
+  assert.match(
+    unitGroupMatch[0],
+    /aria-pressed="true"[^>]*bg-emerald-600\/15 dark:bg-emerald-600\/20 border-emerald-500\/60 text-emerald-800 dark:text-emerald-300/,
+  );
+  assert.doesNotMatch(unitGroupMatch[0], /\bbg-emerald-700\b/);
+  assert.doesNotMatch(unitGroupMatch[0], /\bdark:bg-emerald-500\b/);
+});
+
+test('R744: SquadListToolbar moves six-unit desktop chips to a dedicated wrapping rail between Row 1 and view presets', () => {
+  const sixUnitPlayers: PlayerRecord[] = [
+    makePlayer({ id: 'p1', uid: 101, teamType: 0 }), // First Team
+    makePlayer({ id: 'p2', uid: 102, teamType: 3 }), // B-Team / II
+    makePlayer({ id: 'p3', uid: 103, teamType: 1 }), // Reserves
+    makePlayer({ id: 'p4', uid: 104, teamType: 10 }), // U21
+    makePlayer({ id: 'p5', uid: 105, teamType: 12 }), // U18
+    makePlayer({ id: 'p6', uid: 106, teamType: 0, ownerTeamType: 10, onLoan: true }), // Loaned Out
+  ];
+
+  const multiUnitHtml = renderToolbar({
+    firstTeamCount: 1,
+    youthReservesCount: 5,
+    players: sixUnitPlayers,
+    squadUnitFilter: 'FIRST_TEAM',
+    onExportCsv: () => {},
+    filteredCount: 1,
+  });
+
+  // Dedicated desktop rail renders outside Row 1 (after Export CSV) and before Squad view presets
+  assert.match(
+    multiUnitHtml,
+    /role="group" aria-label="Squad unit filter" class="hidden desktop-shell:flex items-center gap-1\.5 flex-wrap"/,
+  );
+  assert.doesNotMatch(
+    multiUnitHtml,
+    /role="group" aria-label="Squad unit filter" class="hidden desktop-shell:inline-flex/,
+  );
+
+  const exportCsvIdx = multiUnitHtml.indexOf('Export CSV');
+  const unitGroupIdx = multiUnitHtml.indexOf('aria-label="Squad unit filter"');
+  const presetsGroupIdx = multiUnitHtml.indexOf('aria-label="Squad view presets"');
+  assert.ok(exportCsvIdx !== -1 && unitGroupIdx !== -1 && presetsGroupIdx !== -1);
+  assert.ok(
+    exportCsvIdx < unitGroupIdx && unitGroupIdx < presetsGroupIdx,
+    'Multi-unit saves (> 3 pills) must place the desktop Squad unit filter rail between Row 1 and view presets',
+  );
+
+  // Compact-shell mobile <select> remains inside Row 1 before Sort
+  const mobileUnitSelectIdx = multiUnitHtml.indexOf('aria-label="Filter squad unit"');
+  const sortSelectIdx = multiUnitHtml.indexOf('aria-label="Sort squad players"');
+  assert.ok(mobileUnitSelectIdx !== -1 && mobileUnitSelectIdx < sortSelectIdx);
+  assert.match(multiUnitHtml, /Loaned Out \(1\)/);
+  assert.match(multiUnitHtml, /All \(6\)/);
+});
