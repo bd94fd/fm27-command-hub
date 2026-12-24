@@ -196,4 +196,82 @@ describe('R742 cross-UID & normalized-name agent quote lookup', () => {
     assert.ok(dualFormatted?.includes('Direct UID quote wins'));
     assert.ok(!dualFormatted?.includes('Eager to sign'));
   });
+
+  test('R749: shortlistAgentQuotesDismissal covers restore and keep-hidden fallback branches', () => {
+    const feeOnly = restoreDismissedAgentQuote(
+      {
+        '301': makeQuote({
+          targetUid: 301,
+          interest: 'interested',
+          quotedWagePw: null,
+          quotedFee: 25_000,
+          notes: '',
+        }),
+      },
+      301,
+    );
+    assert.equal(feeOnly.action, 'updated');
+    assert.equal(feeOnly.updatedQuote?.interest, 'interested');
+    assert.match(feeOnly.updatedQuote?.updatedAt ?? '', /^\d{4}-\d{2}-\d{2}$/);
+
+    const notesOnly = restoreDismissedAgentQuote(
+      {
+        '302': makeQuote({
+          targetUid: 302,
+          interest: 'not_interested',
+          quotedWagePw: 0,
+          quotedFee: 0,
+          notes: 'Check again in January',
+        }),
+      },
+      302,
+      { today: '2026-12-23' },
+    );
+    assert.equal(notesOnly.action, 'updated');
+    assert.equal(notesOnly.updatedQuote?.interest, 'unsure');
+    assert.equal(notesOnly.updatedQuote?.updatedAt, '2026-12-23');
+
+    const keepMinimal = keepDismissedAgentQuoteHidden(
+      {
+        '303': makeQuote({
+          targetUid: 303,
+          dismissReason: undefined,
+          dismissedAt: undefined,
+          dismissedSaveDate: '10/08/2026',
+          dismissedClubName: 'Existing FC',
+          dismissedWageBudgetWeekly: undefined,
+        }),
+      },
+      {
+        uid: 303,
+        dismissReason: 'unwilling',
+        clubName: '   ',
+      },
+    );
+    assert.equal(keepMinimal.updatedQuote?.dismissReason, 'unwilling');
+    assert.equal(keepMinimal.updatedQuote?.dismissedSaveDate, '10/08/2026');
+    assert.equal(keepMinimal.updatedQuote?.dismissedClubName, 'Existing FC');
+    assert.equal(keepMinimal.updatedQuote?.dismissedWageBudgetWeekly, null);
+    assert.match(keepMinimal.updatedQuote?.dismissedAt ?? '', /^\d{4}-\d{2}-\d{2}$/);
+
+    const keepActiveDate = keepDismissedAgentQuoteHidden(
+      {
+        '304': makeQuote({
+          targetUid: 304,
+          dismissedSaveDate: '10/08/2026',
+          dismissedWageBudgetWeekly: 9000,
+        }),
+      },
+      {
+        uid: 304,
+        dismissReason: 'too_expensive',
+        activeSaveDate: '01/09/2026',
+        clubName: 'New Club',
+        today: '2026-12-23',
+      },
+    );
+    assert.equal(keepActiveDate.updatedQuote?.dismissedSaveDate, '01/09/2026');
+    assert.equal(keepActiveDate.updatedQuote?.dismissedClubName, 'New Club');
+    assert.equal(keepActiveDate.updatedQuote?.dismissedWageBudgetWeekly, 9000);
+  });
 });

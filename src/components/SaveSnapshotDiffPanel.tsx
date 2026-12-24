@@ -56,11 +56,13 @@ import {
 } from '../utils/progressionDiff';
 import {
   AGENT_QUOTE_DISMISS_REASON_LABELS,
-  keepDismissedAgentQuoteHidden,
   readShortlistAgentQuotes,
-  restoreDismissedAgentQuote,
   writeShortlistAgentQuotes,
-} from '../utils/shortlistAgentQuotes';
+} from '../utils/shortlistAgentQuotesSchema';
+import {
+  keepDismissedAgentQuoteHidden,
+  restoreDismissedAgentQuote,
+} from '../utils/shortlistAgentQuotesDismissal';
 import { parseFmDate } from '../utils/fmDate';
 import { isAbortError, useCancellableAiRequest } from '../hooks/useCancellableAiRequest';
 import { useInlineConfirm } from '../hooks/useInlineConfirm';

@@ -30,9 +30,9 @@ import {
 } from '../services/companionStores';
 import { resolvePersistentBrowserStorage } from '../utils/browserStorage';
 import { emitFeedback } from '../utils/feedbackBus';
-import { isIndexedDbSnapshotNewer } from '../utils/persistedStateRecency';
+import { hasPersistableContent, isIndexedDbSnapshotNewer } from '../utils/persistedStateRecency';
 import { captureEvent, captureException } from '../utils/telemetry';
-import { hasPersistableContent, type PersistableSnapshot } from './useSavePersistence';
+import type { PersistableSnapshot } from './useSavePersistence';
 
 export type { BackupImportErrorCode, CommitFmStateBackupResult, ParsedFmStateBackup };
 

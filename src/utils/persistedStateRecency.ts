@@ -20,6 +20,22 @@ export function hasPersistedContent(
   );
 }
 
+/** A snapshot is worth writing only when it carries something the user would miss. */
+export function hasPersistableContent(
+  snapshot: Pick<
+    FmHubPersistedState,
+    'players' | 'matches' | 'staff' | 'recruitmentCases' | 'shortlists'
+  >,
+): boolean {
+  return (
+    snapshot.players.length > 0 ||
+    snapshot.matches.length > 0 ||
+    (snapshot.staff?.length ?? 0) > 0 ||
+    (snapshot.recruitmentCases?.length ?? 0) > 0 ||
+    (snapshot.shortlists?.length ?? 0) > 0
+  );
+}
+
 /**
  * Recency of a persisted snapshot. `lastSyncedAt` is stamped on every write;
  * `decodedAtIso` is the fallback for payloads written before that field existed.

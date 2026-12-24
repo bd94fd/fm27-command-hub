@@ -16,7 +16,11 @@ import {
   type SaveRevisionConflict,
   type SaveRevisionConflictReason,
 } from '../services/fmStorage';
-import { hasPersistedContent, isIndexedDbSnapshotNewer } from '../utils/persistedStateRecency';
+import {
+  hasPersistableContent,
+  hasPersistedContent,
+  isIndexedDbSnapshotNewer,
+} from '../utils/persistedStateRecency';
 import { captureException, reportWorkflowFailure } from '../utils/telemetry';
 import type { DeepJourneyReport, SaveHistoryPoint } from '../services/saveCache';
 import type { CrossTabSyncMessage } from '../services/crossTabSync';
@@ -33,16 +37,7 @@ export interface ExternalSyncInfo {
   syncedAt: string;
 }
 
-/** A snapshot is worth writing only when it carries something the user would miss. */
-export function hasPersistableContent(snapshot: PersistableSnapshot): boolean {
-  return (
-    snapshot.players.length > 0 ||
-    snapshot.matches.length > 0 ||
-    (snapshot.staff?.length ?? 0) > 0 ||
-    (snapshot.recruitmentCases?.length ?? 0) > 0 ||
-    (snapshot.shortlists?.length ?? 0) > 0
-  );
-}
+export { hasPersistableContent };
 
 export const DEFAULT_PERSIST_FAILED_REASON =
   'Auto-save could not write to browser storage. Export a backup to keep your changes safe.';

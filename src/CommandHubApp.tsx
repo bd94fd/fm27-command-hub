@@ -101,9 +101,13 @@ import {
 } from './components/shell/backgroundSync';
 import { AppHeader } from './components/shell/AppHeader';
 import { AppMainContent } from './components/shell/AppMainContent';
-import { AppOverlays } from './components/shell/AppOverlays';
-import { LazyBoundary } from './components/LazyBoundary';
+import { FeedbackToastHost } from './components/FeedbackToast';
+import { LazyBoundary, OverlayBoundary } from './components/LazyBoundary';
 import { registerHubTokenRequester, storeHubToken } from './utils/hubAuth';
+
+const AppOverlays = createRetryableLazy(() =>
+  import('./components/shell/AppOverlays').then((m) => ({ default: m.AppOverlays })),
+);
 
 const PwaStatusBanners = createRetryableLazy(() =>
   import('./components/PwaStatusBanners').then((m) => ({ default: m.PwaStatusBanners })),
@@ -1782,115 +1786,134 @@ export function CommandHubApp({
                 <span>Dual-Phase IP/OOP Tactics · Live .fm Save Analytics</span>
               </footer>
 
-              <AppOverlays
-                activeTab={activeTab}
-                mobileHomeOpen={mobileHomeOpen}
-                hubPanel={hubPanel}
-                isKeyboardOpen={isKeyboardOpen}
-                showMoreSheet={showMoreSheet}
-                showShareModal={showShareModal}
-                shareModalInitialKind={shareModalInitialKind}
-                showKnowledgeBase={showKnowledgeBase}
-                knowledgeBaseQuery={knowledgeBaseQuery}
-                showCommandPalette={showCommandPalette}
-                showSaveLibrary={showSaveLibrary}
-                saveLibraryEntries={saveLibrary.entries}
-                saveLibraryLoading={saveLibrary.loading}
-                saveLibraryBusyKey={saveLibrary.busyKey}
-                activeSaveLibraryKey={saveLibrary.activeKey}
-                onSetSaveLibraryOpen={saveLibrary.setOpen}
-                onOpenSaveLibraryEntry={saveLibrary.openEntry}
-                onDeleteSaveLibraryEntry={saveLibrary.deleteEntry}
-                onImportNewSave={saveLibrary.importNewSave}
-                onExitDemoMode={handleExitDemoMode}
-                calibrationLabOpen={calibrationLabOpen}
-                calibrationLabTab={calibrationLabTab}
-                selectedPlayer={selectedPlayer}
-                selectedStaff={selectedStaff}
-                shortlistUpgrades={selectedPlayerShortlistUpgrades}
-                onOpenShortlistTarget={handleOpenShortlistTarget}
-                onFindSimilar={setFindSimilarPlayer}
-                findSimilarPlayer={findSimilarPlayer}
-                onCloseFindSimilar={handleCloseFindSimilar}
-                similarCandidates={overlayCandidateTargets}
-                shortlistAdviceByUid={overlayShortlistAdviceByUid}
-                selectedShortlistTarget={selectedShortlistTarget}
-                onCloseShortlistTarget={handleCloseShortlistTarget}
-                compareReplacement={compareReplacement}
-                onCompareReplacement={handleCompareReplacement}
-                onCloseCompareReplacement={handleCloseCompareReplacement}
-                onToggleTrackTarget={handleToggleTrackTarget}
-                confirmResetPending={confirmResetPending}
-                isClearingMemory={isClearing}
-                resetStatusMessage={resetStatusMessage}
-                onConfirmClearMemory={confirmClear}
-                onCancelResetMemory={cancelClear}
-                isRestoredFromMemory={isRestoredFromMemory}
-                pwa={pwa}
-                hydratedFmSave={hydratedFmSave}
-                liveGovernance={liveGovernance}
-                liveLastMatchTactic={liveLastMatchTactic}
-                players={players}
-                staff={staff}
-                matches={matches}
-                shortlists={shortlists}
-                trackedTargets={trackedTargets}
-                clubName={clubName}
-                saveDate={saveDate}
-                balanceLabel={balance}
-                wageSpendLabel={wageSpend}
-                activeShape={activeShape}
-                customSlots={customSlots}
-                activePresetName={activeTacticPresetName}
-                activePresetMentality={activeTacticPreset?.mentality}
-                activePresetTeamInstructions={activeTacticPreset?.teamInstructions}
-                selectedSavedTacticIndex={selectedSavedTacticIndex}
-                recentViews={recentViews}
-                hasLoadedSave={Boolean(hydratedFmSave || players.length > 0)}
-                hasBackupableData={
-                  !isDemoMode && (players.length > 0 || recruitmentCases.length > 0)
-                }
-                isDemoMode={isDemoMode}
-                usageSignalsEnabled={usageSignalsEnabled}
-                onToggleUsageSignals={handleToggleUsageSignals}
-                developerDiagnosticsEnabled={developerDiagnosticsEnabled}
-                onToggleDeveloperDiagnostics={handleToggleDeveloperDiagnostics}
-                onSetMoreOpen={setShowMoreSheet}
-                onSetShareOpen={handleSetShareOpen}
-                onSetKnowledgeBaseOpen={handleSetKnowledgeBaseOpen}
-                onSetCommandPaletteOpen={handleSetCommandPaletteOpen}
-                onSetCalibrationLabOpen={setCalibrationLabOpen}
-                onOpenCalibrationLab={handleOpenCalibrationLab}
-                onSetSelectedPlayer={setSelectedPlayer}
-                onSetSelectedStaff={setSelectedStaff}
-                onSelectTab={handleSelectTab}
-                onRequestFullSync={handleRequestFullSync}
-                onAskAnalyst={handleAskAnalystPrompt}
-                onOpenMobileHome={handleOpenMobileHome}
-                onOpenMobileSection={handleOpenMobileSection}
-                onScrollToTop={handleScrollToTop}
-                onExportBackup={handleExportBackup}
-                onExportPersistedBackup={handleExportBackupBeforeRestore}
-                onRequestRestore={handleRequestRestore}
-                isExportingBackup={isExporting}
-                isImportingBackup={isImporting}
-                pendingBackupRestore={pendingRestore}
-                onConfirmBackupRestore={confirmPendingRestore}
-                onCancelBackupRestore={cancelPendingRestore}
-                showHubAccessModal={showHubAccessModal}
-                hubAccessModalRejected={hubAccessModalRejected}
-                onSubmitHubAccessToken={resolveHubAccessModal}
-                onCancelHubAccessModal={handleCancelHubAccessModal}
-                onResetHubAccessToken={handleResetHubAccessToken}
-                onClearMemory={requestClear}
-                onToast={showGlobalToast}
-                onTrackPlayer={recruitment.trackPlayer}
-                onToggleTrack={handleToggleTrackPlayerFromModal}
-                onAddToShortlist={recruitment.addPlayerToShortlist}
-                onOpenRecentView={handleOpenRecentView}
-                onChangeShape={setActiveShape}
-                onDictionaryChanged={handleDictionaryChanged}
-              />
+              <FeedbackToastHost />
+
+              <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+                {resetStatusMessage}
+              </div>
+
+              {(anyOverlayOpen || confirmResetPending || Boolean(pendingRestore)) && (
+                <OverlayBoundary
+                  scopeLabel="Overlay"
+                  onClose={() => {
+                    closeAll();
+                    if (confirmResetPending) cancelClear();
+                    if (pendingRestore) cancelPendingRestore();
+                    if (showHubAccessModal) handleCancelHubAccessModal();
+                  }}
+                >
+                  <AppOverlays
+                    activeTab={activeTab}
+                    mobileHomeOpen={mobileHomeOpen}
+                    hubPanel={hubPanel}
+                    isKeyboardOpen={isKeyboardOpen}
+                    showMoreSheet={showMoreSheet}
+                    showShareModal={showShareModal}
+                    shareModalInitialKind={shareModalInitialKind}
+                    showKnowledgeBase={showKnowledgeBase}
+                    knowledgeBaseQuery={knowledgeBaseQuery}
+                    showCommandPalette={showCommandPalette}
+                    showSaveLibrary={showSaveLibrary}
+                    saveLibraryEntries={saveLibrary.entries}
+                    saveLibraryLoading={saveLibrary.loading}
+                    saveLibraryBusyKey={saveLibrary.busyKey}
+                    activeSaveLibraryKey={saveLibrary.activeKey}
+                    onSetSaveLibraryOpen={saveLibrary.setOpen}
+                    onOpenSaveLibraryEntry={saveLibrary.openEntry}
+                    onDeleteSaveLibraryEntry={saveLibrary.deleteEntry}
+                    onImportNewSave={saveLibrary.importNewSave}
+                    onExitDemoMode={handleExitDemoMode}
+                    calibrationLabOpen={calibrationLabOpen}
+                    calibrationLabTab={calibrationLabTab}
+                    selectedPlayer={selectedPlayer}
+                    selectedStaff={selectedStaff}
+                    shortlistUpgrades={selectedPlayerShortlistUpgrades}
+                    onOpenShortlistTarget={handleOpenShortlistTarget}
+                    onFindSimilar={setFindSimilarPlayer}
+                    findSimilarPlayer={findSimilarPlayer}
+                    onCloseFindSimilar={handleCloseFindSimilar}
+                    similarCandidates={overlayCandidateTargets}
+                    shortlistAdviceByUid={overlayShortlistAdviceByUid}
+                    selectedShortlistTarget={selectedShortlistTarget}
+                    onCloseShortlistTarget={handleCloseShortlistTarget}
+                    compareReplacement={compareReplacement}
+                    onCompareReplacement={handleCompareReplacement}
+                    onCloseCompareReplacement={handleCloseCompareReplacement}
+                    onToggleTrackTarget={handleToggleTrackTarget}
+                    feedbackMessage={null}
+                    confirmResetPending={confirmResetPending}
+                    isClearingMemory={isClearing}
+                    resetStatusMessage=""
+                    onConfirmClearMemory={confirmClear}
+                    onCancelResetMemory={cancelClear}
+                    isRestoredFromMemory={isRestoredFromMemory}
+                    pwa={pwa}
+                    hydratedFmSave={hydratedFmSave}
+                    liveGovernance={liveGovernance}
+                    liveLastMatchTactic={liveLastMatchTactic}
+                    players={players}
+                    staff={staff}
+                    matches={matches}
+                    shortlists={shortlists}
+                    trackedTargets={trackedTargets}
+                    clubName={clubName}
+                    saveDate={saveDate}
+                    balanceLabel={balance}
+                    wageSpendLabel={wageSpend}
+                    activeShape={activeShape}
+                    customSlots={customSlots}
+                    activePresetName={activeTacticPresetName}
+                    activePresetMentality={activeTacticPreset?.mentality}
+                    activePresetTeamInstructions={activeTacticPreset?.teamInstructions}
+                    selectedSavedTacticIndex={selectedSavedTacticIndex}
+                    recentViews={recentViews}
+                    hasLoadedSave={Boolean(hydratedFmSave || players.length > 0)}
+                    hasBackupableData={
+                      !isDemoMode && (players.length > 0 || recruitmentCases.length > 0)
+                    }
+                    isDemoMode={isDemoMode}
+                    usageSignalsEnabled={usageSignalsEnabled}
+                    onToggleUsageSignals={handleToggleUsageSignals}
+                    developerDiagnosticsEnabled={developerDiagnosticsEnabled}
+                    onToggleDeveloperDiagnostics={handleToggleDeveloperDiagnostics}
+                    onSetMoreOpen={setShowMoreSheet}
+                    onSetShareOpen={handleSetShareOpen}
+                    onSetKnowledgeBaseOpen={handleSetKnowledgeBaseOpen}
+                    onSetCommandPaletteOpen={handleSetCommandPaletteOpen}
+                    onSetCalibrationLabOpen={setCalibrationLabOpen}
+                    onOpenCalibrationLab={handleOpenCalibrationLab}
+                    onSetSelectedPlayer={setSelectedPlayer}
+                    onSetSelectedStaff={setSelectedStaff}
+                    onSelectTab={handleSelectTab}
+                    onRequestFullSync={handleRequestFullSync}
+                    onAskAnalyst={handleAskAnalystPrompt}
+                    onOpenMobileHome={handleOpenMobileHome}
+                    onOpenMobileSection={handleOpenMobileSection}
+                    onScrollToTop={handleScrollToTop}
+                    onExportBackup={handleExportBackup}
+                    onExportPersistedBackup={handleExportBackupBeforeRestore}
+                    onRequestRestore={handleRequestRestore}
+                    isExportingBackup={isExporting}
+                    isImportingBackup={isImporting}
+                    pendingBackupRestore={pendingRestore}
+                    onConfirmBackupRestore={confirmPendingRestore}
+                    onCancelBackupRestore={cancelPendingRestore}
+                    showHubAccessModal={showHubAccessModal}
+                    hubAccessModalRejected={hubAccessModalRejected}
+                    onSubmitHubAccessToken={resolveHubAccessModal}
+                    onCancelHubAccessModal={handleCancelHubAccessModal}
+                    onResetHubAccessToken={handleResetHubAccessToken}
+                    onClearMemory={requestClear}
+                    onToast={showGlobalToast}
+                    onTrackPlayer={recruitment.trackPlayer}
+                    onToggleTrack={handleToggleTrackPlayerFromModal}
+                    onAddToShortlist={recruitment.addPlayerToShortlist}
+                    onOpenRecentView={handleOpenRecentView}
+                    onChangeShape={setActiveShape}
+                    onDictionaryChanged={handleDictionaryChanged}
+                  />
+                </OverlayBoundary>
+              )}
             </div>
           </CompareTrayProvider>
         </RecruitmentDossierProvider>
