@@ -17,6 +17,8 @@ import {
   FM27_STORAGE_META_KEY,
   FM27_TRACKED_TARGETS_KEY,
   migratePersistedState,
+  normalizeCustomSetPieceRoutines,
+  setSaveCacheDbLoaderForTests,
   validateCoreStateSchema,
   validateStateSchema,
 } from './fmStorage';
@@ -2847,4 +2849,247 @@ test('R718: fmStorage migrates, validates, and persists customSetPieceRoutines i
   assert.ok(sanitized);
   assert.equal(sanitized.customSetPieceRoutines?.attacking_corners?.length, 1);
   assert.equal('unknown_category' in (sanitized.customSetPieceRoutines ?? {}), false);
+});
+
+test('R755: normalizeCustomSetPieceRoutines and savePersistedFmState repair blank routine names with safe fallbacks while validateStateSchema stays strict', async () => {
+  storageMap.clear();
+  const baseRoutine = {
+    id: 'attacking-corner-v1',
+    delivery: 'Near Post · Inswing',
+    leftTaker: 'Berghuis',
+    rightTaker: 'van den Boomen',
+    category: 'attacking_corners' as const,
+    hubGroup: 'corners' as const,
+    phase: 'attacking' as const,
+    auditNote: 'Visible 1-20 only',
+    frequencyWeight: 5 as const,
+    isCustom: true,
+    assignments: [
+      {
+        code: 'A1',
+        role: 'Aerial Threat #1',
+        player: 'Sutalo',
+        instruction: 'Attack Near Post',
+      },
+    ],
+  };
+
+  const normalized = normalizeCustomSetPieceRoutines({
+    attacking_corners: [
+      { ...baseRoutine, id: 'r1', name: '', subType: '  Near Post Overload  ' },
+      { ...baseRoutine, id: 'r2', name: '   ', subType: '   ' },
+      { ...baseRoutine, id: 'r3', name: '' },
+    ],
+  });
+
+  assert.ok(normalized?.attacking_corners);
+  assert.equal(normalized.attacking_corners.length, 3);
+  assert.equal(normalized.attacking_corners[0]?.name, 'Near Post Overload');
+  assert.equal(normalized.attacking_corners[1]?.name, 'Variant 2');
+  assert.equal(normalized.attacking_corners[2]?.name, 'Variant 3');
+
+  // validateStateSchema remains strict for raw persisted payloads with empty routine names
+  const rawBlankState = {
+    schemaVersion: CURRENT_SCHEMA_VERSION,
+    lastSyncedAt: '2027-09-18T12:00:00.000Z',
+    saveDate: '18/09/2027',
+    nextFixture: 'Dessel Sport',
+    leagueStandingSub: '#3',
+    wageSpend: '£9.7K',
+    balance: '£-710K',
+    players: [samplePlayer],
+    matches: [sampleMatch],
+    hydratedFmSave: null,
+    customSetPieceRoutines: {
+      attacking_corners: [{ ...baseRoutine, id: 'r-blank', name: '' }],
+    },
+  };
+  assert.equal(validateStateSchema(rawBlankState).valid, false);
+
+  // savePersistedFmState normalizes blank names so the routine is preserved rather than silently dropped
+  const saved = await savePersistedFmState(rawBlankState);
+  assert.equal(saved, true);
+  const loaded = await loadPersistedFmState();
+  assert.ok(loaded?.customSetPieceRoutines?.attacking_corners);
+  assert.equal(loaded.customSetPieceRoutines.attacking_corners.length, 1);
+  assert.equal(loaded.customSetPieceRoutines.attacking_corners[0]?.name, 'Variant 1');
+});
+
+test('R755: savePersistedFmState runs IndexedDB autosave directly without loading saveCacheDb, handles lazy import failure on quota, retries InvalidStateError, and respects cancellation during eviction', async () => {
+  storageMap.clear();
+
+  const hubStore = new Map<string, unknown>();
+  let openCount = 0;
+  let hubWriteAttempts = 0;
+  let nextTxError: string | null = null;
+  let throwSyncErrorOnce: Error | null = null;
+
+  const makeMockHubDb = () => ({
+    objectStoreNames: { contains: () => true },
+    close: () => {},
+    transaction: (_storeName: string, _mode: string) => {
+      if (throwSyncErrorOnce) {
+        const err = throwSyncErrorOnce;
+        throwSyncErrorOnce = null;
+        throw err;
+      }
+      const staged: Array<[string, unknown]> = [];
+      const tx: Record<string, unknown> = {
+        objectStore: () => ({
+          get: (key: string) => {
+            const req: Record<string, unknown> = {};
+            queueMicrotask(() => {
+              req.result = hubStore.get(key);
+              if (typeof req.onsuccess === 'function') (req.onsuccess as () => void)();
+            });
+            return req;
+          },
+          put: (val: unknown, key: string) => {
+            staged.push([key, val]);
+            if (staged.length === 1) {
+              hubWriteAttempts += 1;
+              const errName = nextTxError;
+              nextTxError = null;
+              queueMicrotask(() => {
+                if (errName) {
+                  const err = new Error(errName);
+                  err.name = errName;
+                  tx.error = err;
+                  if (typeof tx.onerror === 'function') (tx.onerror as () => void)();
+                } else {
+                  for (const [k, v] of staged) hubStore.set(k, v);
+                  if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+                }
+              });
+            }
+          },
+          delete: (key: string) => {
+            hubStore.delete(key);
+            queueMicrotask(() => {
+              if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+            });
+          },
+          clear: () => {
+            hubStore.clear();
+            queueMicrotask(() => {
+              if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+            });
+          },
+        }),
+      };
+      return tx;
+    },
+  });
+
+  const mockIndexedDb = {
+    open: () => {
+      openCount += 1;
+      const req: Record<string, unknown> = { result: makeMockHubDb() };
+      queueMicrotask(() => {
+        if (typeof req.onsuccess === 'function') (req.onsuccess as () => void)();
+      });
+      return req;
+    },
+  };
+
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  const prevIndexedDb = (globalThis as { indexedDB?: unknown }).indexedDB;
+  (globalThis as { window: unknown }).window = {
+    localStorage: mockLocalStorage,
+    indexedDB: mockIndexedDb,
+  };
+  (globalThis as { indexedDB: unknown }).indexedDB = mockIndexedDb;
+
+  const basePayload = {
+    saveDate: '19/09/2027',
+    nextFixture: 'vs Lommel',
+    leagueStandingSub: '#2',
+    wageSpend: '£10K',
+    balance: '£500K',
+    players: [samplePlayer],
+    matches: [sampleMatch],
+    hydratedFmSave: {
+      saveDateLabel: '19/09/2027',
+      updatedSquad: [samplePlayer],
+      updatedMatches: [sampleMatch],
+      updatedStaff: [],
+      recruitmentTargets: [{ uid: 1, name: 'Scouted Striker' }],
+      analystPromptContext: 'Offline analyst context',
+      decodedPayload: { clubName: 'KVV Zelzate', players: [samplePlayer] },
+    } as never,
+  };
+
+  try {
+    // 1. Normal IndexedDB save succeeds directly even when saveCacheDb chunk loader rejects (and never invokes it)
+    let loaderCalls = 0;
+    setSaveCacheDbLoaderForTests(async () => {
+      loaderCalls += 1;
+      throw new Error('offline chunk unavailable');
+    });
+    const okOffline = await savePersistedFmState(basePayload);
+    assert.equal(okOffline, true);
+    assert.equal(loaderCalls, 0);
+    assert.ok(hubStore.has(FM27_STORAGE_KEY));
+    assert.ok(hubStore.has(FM27_HYDRATED_SAVE_KEY));
+
+    // 2. InvalidStateError triggers connection reopen retry without invoking saveCacheDb
+    const opensBeforeInvalidState = openCount;
+    const invalidErr = new Error('closing');
+    invalidErr.name = 'InvalidStateError';
+    throwSyncErrorOnce = invalidErr;
+    const okAfterReopen = await savePersistedFmState({
+      ...basePayload,
+      nextFixture: 'vs Beerschot',
+    });
+    assert.equal(okAfterReopen, true);
+    assert.equal(loaderCalls, 0);
+    assert.ok(openCount > opensBeforeInvalidState);
+
+    // 3. QuotaExceededError when lazy saveCacheDb chunk fails to load resolves gracefully without throwing or committing to IDB
+    nextTxError = 'QuotaExceededError';
+    const attemptsBeforeQuotaFail = hubWriteAttempts;
+    await savePersistedFmState({
+      ...basePayload,
+      nextFixture: 'vs Deinze',
+    });
+    assert.equal(loaderCalls, 1);
+    assert.equal(hubWriteAttempts, attemptsBeforeQuotaFail + 1);
+    assert.equal(
+      (hubStore.get(FM27_STORAGE_KEY) as { nextFixture?: string } | undefined)?.nextFixture,
+      'vs Beerschot',
+    );
+
+    // 4. Cancellation (clearPersistedFmState) during quota eviction aborts retry so cleared state is never overwritten
+    let releaseEviction!: () => void;
+    const evictionStarted = new Promise<void>((resolve) => {
+      setSaveCacheDbLoaderForTests(async () => ({
+        MAX_CACHED_SAVES: 5,
+        evictOldestCachedSavesForQuota: async () => 1,
+        runWithSaveCacheDb: async () => {
+          resolve();
+          await new Promise<void>((done) => {
+            releaseEviction = done;
+          });
+          return 1 as never;
+        },
+      }));
+    });
+
+    nextTxError = 'QuotaExceededError';
+    const attemptsBeforeCancel = hubWriteAttempts;
+    const pendingSave = savePersistedFmState({
+      ...basePayload,
+      nextFixture: 'vs Beveren',
+    });
+    await evictionStarted;
+    const clearPromise = clearPersistedFmState();
+    releaseEviction();
+    await Promise.all([pendingSave, clearPromise]);
+    assert.equal(hubWriteAttempts, attemptsBeforeCancel + 1);
+    assert.equal(hubStore.has(FM27_STORAGE_KEY), false);
+  } finally {
+    setSaveCacheDbLoaderForTests(null);
+    (globalThis as { window?: unknown }).window = prevWindow;
+    (globalThis as { indexedDB?: unknown }).indexedDB = prevIndexedDb;
+  }
 });
