@@ -565,8 +565,8 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'tab: RecruitmentWorkspace',
       prefix: 'RecruitmentWorkspace-',
-      // R765: +~2 KiB from Loan-In Realism Engine, Loan Strategy realistic count, and shortlist loan filter.
-      maxIncrementalGzipBytes: 234 * 1024,
+      // R766: +~3.5 KiB from Window Transfer Planner solver & panel (~4 KiB CI headroom).
+      maxIncrementalGzipBytes: 239 * 1024,
       forbidden: [
         /^offlineBriefingEngine-/,
         /^shared-lazy-tactics-data-/,

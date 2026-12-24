@@ -1,0 +1,644 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Component interaction & accessibility tests for R766 Window Transfer Planner
+ * and its integration inside TransferDecisionsView.
+ */
+
+import test, { afterEach, beforeEach, describe } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  createComponentTestHarness,
+  fireEvent,
+  render,
+  type ComponentTestHarness,
+} from '../../test/domTestHarness';
+import type { PlayerRecord } from '../../types/fm27';
+import type { RecruitmentTarget } from '../../types/fmSave';
+import type { ShortlistTargetAdvice } from '../../utils/shortlistAdviceEngine';
+import type {
+  PlayerTransferAdvice,
+  PositionBucketCode,
+  PositionalSigningNeed,
+} from '../../utils/transferAudit';
+import type { SquadAudit } from './recruitmentTypes';
+import { buildTransferDecisionsSummary } from '../../utils/transferDecisionsQueues';
+import { buildContractExpiryCentre } from '../../utils/contractExpiryCentre';
+import { createMemoryStorage } from '../../utils/browserStorage';
+import { loadPlanMoves } from '../../services/transferPlan';
+import { buildPlanImpact } from '../../utils/transferPlan';
+import { CurrencyProvider } from '../../context/CurrencyContext';
+import { WorkspaceSessionProvider } from '../../context/WorkspaceSessionContext';
+import { TransferDecisionsView } from './TransferDecisionsView';
+
+function makePlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
+  return {
+    id: 'p-1',
+    uid: 1001,
+    number: 5,
+    name: 'Senior CB',
+    position: 'D (C)',
+    apps: '22',
+    minutes: 1900,
+    rating: 7.1,
+    goals: 2,
+    xG: 1.5,
+    xGPer90: 0.07,
+    assists: 1,
+    xA: 0.5,
+    xAPer90: 0.02,
+    drbPer90: 0.4,
+    prPassesPer90: 4.5,
+    hdrPct: 71,
+    intPer90: 1.9,
+    tckPct: 80,
+    personality: 'Professional',
+    age: 31,
+    ability: 3.5,
+    potential: 3.5,
+    potentialUncertain: false,
+    expires: '2029-06-30',
+    contractExpiryMonths: 30,
+    nation: 'England',
+    wagePw: 22_000,
+    marketValue: 4_200_000,
+    marketValueState: 'ok',
+    status: 'Starter',
+    attributes: { tackling: 15, marking: 15, positioning: 14 },
+    ipRole: 'Ball-Playing Defender',
+    oopRole: 'Stopper',
+    notes: '',
+    ...overrides,
+  };
+}
+
+function makeNeed(
+  code: PositionBucketCode,
+  overrides: Partial<PositionalSigningNeed> = {},
+): PositionalSigningNeed {
+  return {
+    code,
+    label: code,
+    currentCount: 2,
+    effectiveReadyCount: 2,
+    totalWithCoverCount: 2,
+    idealMin: 2,
+    idealMax: 3,
+    status: 'Balanced',
+    hasSuccessionGap: false,
+    seniorPrimaryPlayers: [makePlayer({ id: `starter-${code}`, position: code })],
+    secondaryCoverPlayers: [],
+    firstTeamReadyYouthPlayers: [],
+    academyProspectPlayers: [],
+    youthReservePlayers: [],
+    onLoanPlayers: [],
+    players: [],
+    scoutProfile: '',
+    ...overrides,
+  };
+}
+
+function makeTargetAdvice(
+  name: string,
+  bucketCode: PositionBucketCode,
+  options: {
+    uid: number;
+    age: number;
+    dealRoute: ShortlistTargetAdvice['budget']['dealRoute'];
+    estimatedFee: number;
+    expectedWagePw: number;
+    ipRoleFitPct: number;
+    dnaFitPct: number | null;
+    priorityScore: number;
+  },
+): ShortlistTargetAdvice {
+  const target: RecruitmentTarget = {
+    uid: options.uid,
+    name,
+    currentClub: 'Scouted FC',
+    primaryPosition: bucketCode,
+    age: options.age,
+    nationality: 'England',
+    currentWagePw: options.expectedWagePw,
+    demandedWageEur: 0,
+    contractExpiryMonths: 18,
+    transferValue: options.estimatedFee,
+    isFreeAgent: options.dealRoute === 'free_agent',
+    attributes: { pace: 14, tackling: 15 },
+  };
+  return {
+    target,
+    syntheticPlayer: makePlayer({ id: `t-${options.uid}`, name, age: options.age }),
+    bucketCode,
+    exactSlot: bucketCode as ShortlistTargetAdvice['exactSlot'],
+    tier: 'fills_gap_now',
+    tierLabel: 'Fills Gap Now',
+    badgeTone: 'sky',
+    priorityScore: options.priorityScore,
+    isActionable: true,
+    bestIpRole: 'Central Defender',
+    bestOopRole: 'Stopper',
+    ipRoleFitPct: options.ipRoleFitPct,
+    oopRoleFitPct: options.ipRoleFitPct - 2,
+    dnaFitPct: options.dnaFitPct,
+    archetypeName: 'Composed Defender',
+    archetypeScore: 78,
+    targetIncumbent: null,
+    incumbentRoleLabel: null,
+    comparison: null,
+    footballDelta: 5,
+    budget: {
+      passesBudgetGate: true,
+      dealRoute: options.dealRoute,
+      estimatedFee: options.estimatedFee,
+      feeLabel: '',
+      expectedWagePw: options.expectedWagePw,
+      netWeeklyWageDelta: options.expectedWagePw,
+      budgetSummary: '',
+      whenViableNote: null,
+    },
+    character: {
+      modifier: 2,
+      personalityLabel: 'Professional',
+      positiveSignals: [],
+      riskSignals: [],
+      traitNotes: [],
+      hasSeriousRedFlag: false,
+    },
+    matchedNeed: null,
+    headline: '',
+    howFitsNow: '',
+    howFitsFuture: '',
+    whyUpgradeOrHold: '',
+    dealStructureAdvice: '',
+  };
+}
+
+describe('WindowTransferPlannerPanel inside TransferDecisionsView (R766)', () => {
+  let harness: ComponentTestHarness;
+
+  beforeEach(() => {
+    harness = createComponentTestHarness();
+  });
+
+  afterEach(() => {
+    harness.cleanup();
+  });
+
+  test('renders prioritized slots, swaps alternatives inline, toggles suggested exits, exports via savePlanMoves, and preserves all 5 queues', () => {
+    const memoryStorage = createMemoryStorage();
+    const surplusPlayer = makePlayer({
+      id: 'surplus-1',
+      name: 'Surplus Midfielder',
+      position: 'MC',
+      wagePw: 18_000,
+      marketValue: 4_200_000,
+      marketValueState: 'ok',
+    });
+
+    const moveOnAdvice = {
+      player: surplusPlayer,
+      verdict: 'Sell / Transfer List' as const,
+      priority: 'High' as const,
+      monthsLeft: 18,
+      headline: '',
+      rationale: '',
+      recommendedMove: '',
+      tags: [],
+    } as unknown as PlayerTransferAdvice;
+
+    const audit = {
+      clubProfile: {
+        balanceNum: 20_000_000,
+        balanceLabel: '£20M',
+        isInDebt: false,
+        wagePayrollWeekly: 100_000,
+        wageBudgetWeekly: 142_000,
+        wageHeadroomWeekly: 42_000,
+        wageComplianceSeverity: 'safe',
+        wageComplianceLabel: '£100k/wk / £142k/wk',
+        isMateriallyOverWageBudget: false,
+        transferBudgetRemaining: 14_500_000,
+        monthlyBurnRate: null,
+        strategyLabel: 'Balanced',
+        strategyHeadline: '',
+      },
+      loanAdvice: {
+        headline: '',
+        strategyNotes: [],
+        incomingLoanPriorities: [],
+        developmentLoansOut: [],
+        activeLoansMonitor: [],
+      },
+      positionalNeeds: [
+        makeNeed('LB', { status: 'Need Signing', currentCount: 0, effectiveReadyCount: 0 }),
+        makeNeed('CB', { hasSuccessionGap: true }),
+      ],
+      playerAdvice: [moveOnAdvice],
+      tierBenchmarks: {
+        p75PaidWeeklyWage: 25_000,
+        medianPaidWeeklyWage: 15_000,
+        p75AbilityStars: 3.5,
+        top11AvgAbility: 3.5,
+        firstTeamStarterFloor: 3.5,
+        firstTeamRotationFloor: 3.0,
+        squadBestAbility: 4.0,
+        divisionCompared: false,
+        divisionDeficits: [],
+      },
+    } as unknown as SquadAudit;
+
+    const decisions = buildTransferDecisionsSummary({
+      scopedPlayerAdvice: [moveOnAdvice],
+      audit,
+      expiringPlayerCount: 0,
+      expiringStaffCount: 0,
+      thinPositions: [audit.positionalNeeds[0]],
+      successionGapPositions: [audit.positionalNeeds[1]],
+    });
+
+    const shortlistByBucketCode: Record<string, ShortlistTargetAdvice[]> = {
+      LB: [
+        makeTargetAdvice('Lukas Meier', 'LB', {
+          uid: 101,
+          age: 23,
+          dealRoute: 'free_agent',
+          estimatedFee: 0,
+          expectedWagePw: 14_000,
+          ipRoleFitPct: 82,
+          dnaFitPct: 79,
+          priorityScore: 90,
+        }),
+      ],
+      CB: [
+        makeTargetAdvice('Tomas Silva', 'CB', {
+          uid: 102,
+          age: 24,
+          dealRoute: 'cash_fee',
+          estimatedFee: 6_800_000,
+          expectedWagePw: 16_000,
+          ipRoleFitPct: 84,
+          dnaFitPct: 81,
+          priorityScore: 88,
+        }),
+        makeTargetAdvice('Jonas Lindqvist', 'CB', {
+          uid: 103,
+          age: 25,
+          dealRoute: 'free_agent',
+          estimatedFee: 0,
+          expectedWagePw: 15_000,
+          ipRoleFitPct: 81,
+          dnaFitPct: 78,
+          priorityScore: 84,
+        }),
+      ],
+    };
+
+    const view = render(
+      <WorkspaceSessionProvider
+        isDemoMode={true}
+        clubKey="club:demo-fc"
+        sessionResetNonce={1}
+        storage={memoryStorage}
+      >
+        <CurrencyProvider currencySymbol="£">
+          <TransferDecisionsView
+            decisions={decisions}
+            audit={audit}
+            contractCentre={buildContractExpiryCentre({
+              players: [],
+              staff: [],
+              saveDate: '2026-07-01',
+              decisions: {},
+            })}
+            contractHorizonSummary={{
+              critical6m: [],
+              warning12m: [],
+              watch18m: [],
+              secure18mPlus: [],
+              wageAtRisk12m: 0,
+              keyAssetsAtRisk: [],
+              projectedWageFreed: 0,
+              activeList: [],
+            }}
+            contractHorizonTier="ALL"
+            setContractHorizonTier={() => undefined}
+            thinPositions={[audit.positionalNeeds[0]]}
+            promoteInternalPositions={[]}
+            successionGapPositions={[audit.positionalNeeds[1]]}
+            overstockedPositions={[]}
+            shortlistByBucketCode={shortlistByBucketCode}
+            scoutedTargets={[]}
+            onSetContractDecision={() => undefined}
+            onClearContractPlan={() => undefined}
+            onSelectPlayerById={() => undefined}
+            onSelectPlayer={() => undefined}
+            onOpenShortlistTarget={() => undefined}
+            onJumpToLoanTargets={() => undefined}
+          />
+        </CurrencyProvider>
+      </WorkspaceSessionProvider>,
+    );
+
+    // Planner renders at top of TransferDecisionsView
+    assert.ok(view.getByTestId('window-transfer-planner'));
+    assert.ok(view.getByText(/Picked: Lukas Meier/));
+    assert.ok(view.getByText(/Picked: Tomas Silva/));
+    assert.match(
+      view.getByTestId('window-plan-cash-summary').textContent ?? '',
+      /£6\.80M spent of £14\.50M/,
+    );
+
+    // All 5 existing collapsible queues remain intact
+    assert.ok(view.getByText('Contracts Expiring (≤12m)'));
+    assert.ok(view.getByText('Sell-High Timing'));
+    assert.ok(view.getByText('Move On & Wage Relief'));
+    assert.ok(view.getByText('Loan Decisions'));
+    assert.ok(view.getByText('Position Gaps & Succession'));
+
+    // Expand CB alternatives drawer using DisclosureButton
+    const swapBtn = view.getByTestId('window-plan-swap-btn-CB');
+    assert.equal(swapBtn.getAttribute('aria-expanded'), 'false');
+    fireEvent.click(swapBtn);
+    assert.equal(swapBtn.getAttribute('aria-expanded'), 'true');
+    assert.ok(swapBtn.getAttribute('aria-controls'));
+    assert.ok(view.getByTestId('window-plan-alternatives-CB'));
+    assert.ok(view.getByText(/Jonas Lindqvist/));
+
+    // Swap CB pick to Jonas Lindqvist (Free Agent) -> Transfer Cash drops to £0 spent
+    fireEvent.click(view.getByTestId('window-plan-pick-CB-1'));
+    assert.ok(view.getByText(/Picked: Jonas Lindqvist/));
+    assert.match(
+      view.getByTestId('window-plan-cash-summary').textContent ?? '',
+      /£0 spent of £14\.50M/,
+    );
+
+    // Reset via Auto-build button -> Tomas Silva restored
+    fireEvent.click(view.getByTestId('window-plan-auto-build-btn'));
+    assert.ok(view.getByText(/Picked: Tomas Silva/));
+
+    // Toggle suggested sales -> starting cash rises from £14.5M to £18.7M
+    const salesToggle = view.getByTestId('window-plan-sales-toggle');
+    fireEvent.click(salesToggle);
+    assert.match(
+      view.getByTestId('window-plan-cash-summary').textContent ?? '',
+      /£6\.80M spent of £18\.70M/,
+    );
+
+    // Export plan to Finance Sandbox via savePlanMoves (Demo Mode isolated memoryStorage)
+    fireEvent.click(view.getByTestId('window-plan-export-btn'));
+    const statusBanner = view.getByTestId('window-plan-export-status');
+    assert.match(
+      statusBanner.textContent ?? '',
+      /Sent 3 moves to Finance Sandbox \(Demo session\)\./,
+    );
+
+    const saved = loadPlanMoves('club:demo-fc', memoryStorage);
+    assert.equal(saved.length, 3);
+    const impact = buildPlanImpact([surplusPlayer], saved, {
+      balance: 20_000_000,
+      monthlyNet: 0,
+      monthlyBurnRate: 0,
+      wagePayrollWeekly: 100_000,
+      wageBudgetWeekly: 142_000,
+      currencySymbol: '£',
+      baselineRunwayMonths: null,
+      baselineRunwayLabel: 'Sustainable',
+    });
+    assert.equal(impact.feeOut, 6_800_000);
+    assert.equal(impact.feeIn, 4_200_000);
+    assert.equal(impact.wageDeltaWeekly, 12_000); // +14k + 16k - 18k
+  });
+
+  test('renders clean empty state when no positional needs are flagged', () => {
+    const memoryStorage = createMemoryStorage();
+    const emptyAudit = {
+      loanAdvice: {
+        headline: '',
+        strategyNotes: [],
+        incomingLoanPriorities: [],
+        developmentLoansOut: [],
+        activeLoansMonitor: [],
+      },
+      positionalNeeds: [],
+      playerAdvice: [],
+    } as unknown as SquadAudit;
+
+    const decisions = buildTransferDecisionsSummary({
+      scopedPlayerAdvice: [],
+      audit: emptyAudit,
+      expiringPlayerCount: 0,
+      expiringStaffCount: 0,
+      thinPositions: [],
+      successionGapPositions: [],
+    });
+
+    const view = render(
+      <WorkspaceSessionProvider
+        isDemoMode={false}
+        clubKey="club:empty"
+        sessionResetNonce={1}
+        storage={memoryStorage}
+      >
+        <CurrencyProvider currencySymbol="£">
+          <TransferDecisionsView
+            decisions={decisions}
+            audit={emptyAudit}
+            contractCentre={buildContractExpiryCentre({
+              players: [],
+              staff: [],
+              saveDate: '2026-07-01',
+              decisions: {},
+            })}
+            contractHorizonSummary={{
+              critical6m: [],
+              warning12m: [],
+              watch18m: [],
+              secure18mPlus: [],
+              wageAtRisk12m: 0,
+              keyAssetsAtRisk: [],
+              projectedWageFreed: 0,
+              activeList: [],
+            }}
+            contractHorizonTier="ALL"
+            setContractHorizonTier={() => undefined}
+            thinPositions={[]}
+            promoteInternalPositions={[]}
+            successionGapPositions={[]}
+            overstockedPositions={[]}
+            shortlistByBucketCode={{}}
+            scoutedTargets={[]}
+            onSetContractDecision={() => undefined}
+            onClearContractPlan={() => undefined}
+            onSelectPlayerById={() => undefined}
+            onSelectPlayer={() => undefined}
+            onOpenShortlistTarget={() => undefined}
+            onJumpToLoanTargets={() => undefined}
+          />
+        </CurrencyProvider>
+      </WorkspaceSessionProvider>,
+    );
+
+    assert.ok(view.getByTestId('window-plan-empty'));
+    const exportBtn = view.getByTestId('window-plan-export-btn') as HTMLButtonElement;
+    assert.equal(exportBtn.disabled, true);
+  });
+
+  test('renders unfilled slot warnings, over-budget status on unaffordable override, and storage write error feedback', () => {
+    const throwingStorage = {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error('QuotaExceededError');
+      },
+      removeItem: () => undefined,
+    };
+
+    const audit = {
+      clubProfile: {
+        balanceNum: 2_000_000,
+        balanceLabel: '£2M',
+        isInDebt: false,
+        wagePayrollWeekly: 100_000,
+        wageBudgetWeekly: 108_000,
+        wageHeadroomWeekly: 8_000,
+        wageComplianceSeverity: 'tight',
+        wageComplianceLabel: '£100k/wk / £108k/wk',
+        isMateriallyOverWageBudget: false,
+        transferBudgetRemaining: 1_000_000,
+        monthlyBurnRate: null,
+        strategyLabel: 'Balanced',
+        strategyHeadline: '',
+      },
+      loanAdvice: {
+        headline: '',
+        strategyNotes: [],
+        incomingLoanPriorities: [],
+        developmentLoansOut: [],
+        activeLoansMonitor: [],
+      },
+      positionalNeeds: [
+        makeNeed('ST', { status: 'Need Signing', currentCount: 0, effectiveReadyCount: 0 }),
+        makeNeed('DM', { hasSuccessionGap: true }),
+      ],
+      playerAdvice: [],
+      tierBenchmarks: {
+        p75PaidWeeklyWage: 25_000,
+        medianPaidWeeklyWage: 15_000,
+        p75AbilityStars: 3.5,
+        top11AvgAbility: 3.5,
+        firstTeamStarterFloor: 3.5,
+        firstTeamRotationFloor: 3.0,
+        squadBestAbility: 4.0,
+        divisionCompared: false,
+        divisionDeficits: [],
+      },
+    } as unknown as SquadAudit;
+
+    const decisions = buildTransferDecisionsSummary({
+      scopedPlayerAdvice: [],
+      audit,
+      expiringPlayerCount: 0,
+      expiringStaffCount: 0,
+      thinPositions: [audit.positionalNeeds[0]],
+      successionGapPositions: [audit.positionalNeeds[1]],
+    });
+
+    const shortlistByBucketCode: Record<string, ShortlistTargetAdvice[]> = {
+      ST: [
+        makeTargetAdvice('Noah Kone', 'ST', {
+          uid: 801,
+          age: 21,
+          dealRoute: 'loan_option',
+          estimatedFee: 0,
+          expectedWagePw: 7_500,
+          ipRoleFitPct: 80,
+          dnaFitPct: null,
+          priorityScore: 80,
+        }),
+        makeTargetAdvice('Pricey Striker', 'ST', {
+          uid: 802,
+          age: 24,
+          dealRoute: 'cash_fee',
+          estimatedFee: 5_000_000,
+          expectedWagePw: 15_000,
+          ipRoleFitPct: 85,
+          dnaFitPct: 82,
+          priorityScore: 90,
+        }),
+      ],
+      DM: [
+        makeTargetAdvice('Blocked DM', 'DM', {
+          uid: 803,
+          age: 26,
+          dealRoute: 'not_for_sale',
+          estimatedFee: 0,
+          expectedWagePw: 4_000,
+          ipRoleFitPct: 79,
+          dnaFitPct: 75,
+          priorityScore: 82,
+        }),
+      ],
+    };
+
+    const view = render(
+      <WorkspaceSessionProvider
+        isDemoMode={false}
+        clubKey="club:tight"
+        sessionResetNonce={1}
+        storage={throwingStorage}
+      >
+        <CurrencyProvider currencySymbol="£">
+          <TransferDecisionsView
+            decisions={decisions}
+            audit={audit}
+            contractCentre={buildContractExpiryCentre({
+              players: [],
+              staff: [],
+              saveDate: '2026-07-01',
+              decisions: {},
+            })}
+            contractHorizonSummary={{
+              critical6m: [],
+              warning12m: [],
+              watch18m: [],
+              secure18mPlus: [],
+              wageAtRisk12m: 0,
+              keyAssetsAtRisk: [],
+              projectedWageFreed: 0,
+              activeList: [],
+            }}
+            contractHorizonTier="ALL"
+            setContractHorizonTier={() => undefined}
+            thinPositions={[audit.positionalNeeds[0]]}
+            promoteInternalPositions={[]}
+            successionGapPositions={[audit.positionalNeeds[1]]}
+            overstockedPositions={[]}
+            shortlistByBucketCode={shortlistByBucketCode}
+            scoutedTargets={[]}
+            onSetContractDecision={() => undefined}
+            onClearContractPlan={() => undefined}
+            onSelectPlayerById={() => undefined}
+            onSelectPlayer={() => undefined}
+            onOpenShortlistTarget={() => undefined}
+            onJumpToLoanTargets={() => undefined}
+          />
+        </CurrencyProvider>
+      </WorkspaceSessionProvider>,
+    );
+
+    // ST picks loan option while warning about cash targets; DM is unfilled with warning
+    assert.ok(view.getByTestId('window-plan-warning-ST'));
+    assert.ok(view.getByTestId('window-plan-warning-DM'));
+    assert.equal(view.getByTestId('window-plan-budget-status').textContent, 'Tight');
+
+    // Expand ST alternatives and manually pick unaffordable Pricey Striker -> Over Budget
+    fireEvent.click(view.getByTestId('window-plan-swap-btn-ST'));
+    fireEvent.click(view.getByTestId('window-plan-pick-ST-1'));
+    assert.equal(view.getByTestId('window-plan-budget-status').textContent, 'Over Budget');
+
+    // Exporting with failing storage renders storage warning
+    fireEvent.click(view.getByTestId('window-plan-export-btn'));
+    assert.match(view.getByTestId('window-plan-export-status').textContent ?? '', /Transfer plan/i);
+  });
+});
