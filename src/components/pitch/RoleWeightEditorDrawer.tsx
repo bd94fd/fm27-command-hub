@@ -484,6 +484,55 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
           </div>
         </div>
       }
+      subHeader={
+        <div className="border-b border-slate-800 bg-slate-900/95 px-4 py-2 short-viewport:py-1">
+          <div
+            data-testid="role-weight-live-preview"
+            className="rounded-xl border border-emerald-500/30 bg-slate-800 px-3 py-2 short-viewport:py-1 space-y-1.5 short-viewport:space-y-1"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="type-label text-emerald-400 flex items-center gap-1.5">
+                <Sparkles aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                <span>Live Impact Preview (Top 3 Squad Fits)</span>
+              </div>
+              <span className="type-meta text-slate-400">vs Default 3:1</span>
+            </div>
+
+            {topSquadFits.length === 0 ? (
+              <p className="text-xs text-slate-400">No squad players loaded for preview.</p>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {topSquadFits.map((item, idx) => {
+                  const deltaLabel =
+                    item.delta > 0 ? `+${item.delta}%` : item.delta < 0 ? `${item.delta}%` : '0%';
+                  const deltaTone =
+                    item.delta > 0
+                      ? 'text-emerald-300'
+                      : item.delta < 0
+                        ? 'text-rose-300'
+                        : 'text-slate-400';
+                  return (
+                    <div
+                      key={item.player.id}
+                      className="rounded-lg border border-slate-700/80 bg-slate-900 px-2 py-1 flex flex-col justify-between gap-0.5"
+                    >
+                      <div className="flex items-center justify-between gap-1 min-w-0">
+                        <span className="text-xs font-semibold text-white truncate">
+                          {idx + 1}. {item.player.name}
+                        </span>
+                      </div>
+                      <div className="flex items-baseline justify-between gap-2 font-mono tabular-nums">
+                        <span className="text-sm font-bold text-emerald-300">{item.fitPct}%</span>
+                        <span className={`type-meta font-semibold ${deltaTone}`}>{deltaLabel}</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      }
       footer={
         <div className="flex flex-wrap items-center justify-between gap-2">
           <button
@@ -690,53 +739,6 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
             }`}
           >
             {importStatus.message}
-          </div>
-        )}
-      </div>
-
-      {/* Live Impact Preview (Top 3 Squad Fits) */}
-      <div
-        data-testid="role-weight-live-preview"
-        className="rounded-xl border border-emerald-500/30 bg-slate-800 p-3 space-y-2"
-      >
-        <div className="flex items-center justify-between gap-2">
-          <div className="type-label text-emerald-400 flex items-center gap-1.5">
-            <Sparkles aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-            <span>Live Impact Preview (Top 3 Squad Fits)</span>
-          </div>
-          <span className="type-meta text-slate-400">vs Default 3:1</span>
-        </div>
-
-        {topSquadFits.length === 0 ? (
-          <p className="text-xs text-slate-400">No squad players loaded for preview.</p>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            {topSquadFits.map((item, idx) => {
-              const deltaLabel =
-                item.delta > 0 ? `+${item.delta}%` : item.delta < 0 ? `${item.delta}%` : '0%';
-              const deltaTone =
-                item.delta > 0
-                  ? 'text-emerald-300'
-                  : item.delta < 0
-                    ? 'text-rose-300'
-                    : 'text-slate-400';
-              return (
-                <div
-                  key={item.player.id}
-                  className="rounded-lg border border-slate-700/80 bg-slate-900 px-3 py-2 flex flex-col justify-between gap-1"
-                >
-                  <div className="flex items-center justify-between gap-1 min-w-0">
-                    <span className="text-xs font-semibold text-white truncate">
-                      {idx + 1}. {item.player.name}
-                    </span>
-                  </div>
-                  <div className="flex items-baseline justify-between gap-2 font-mono tabular-nums">
-                    <span className="text-sm font-bold text-emerald-300">{item.fitPct}%</span>
-                    <span className={`type-meta font-semibold ${deltaTone}`}>{deltaLabel}</span>
-                  </div>
-                </div>
-              );
-            })}
           </div>
         )}
       </div>

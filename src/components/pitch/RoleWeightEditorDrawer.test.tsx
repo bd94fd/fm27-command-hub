@@ -690,4 +690,44 @@ describe('R717: RoleWeightEditorDrawer, useRoleWeightProfiles & roleWeightProfil
       resetUsageSignalStateForTests();
     }
   });
+
+  test('R745: pins role-weight-live-preview in MobileSheetFrame subHeader outside the scrollable sheet body', () => {
+    const squad = makeComponentSquad();
+    render(
+      <RoleWeightEditorDrawer
+        isOpen
+        onClose={() => {}}
+        slotLabel="ST"
+        ipRoleName="Channel Forward"
+        oopRoleName="Central Outlet Centre Forward"
+        players={squad}
+        profiles={[]}
+        activeProfileId={DEFAULT_ROLE_WEIGHT_PROFILE_ID}
+        activeProfile={null}
+        activeRoleWeights={{}}
+        onSelectProfile={() => {}}
+        onCreateProfile={() => ({
+          id: 'p1',
+          name: 'Custom',
+          updatedAt: '2027-02-14T12:00:00.000Z',
+          roles: {},
+        })}
+        onDeleteProfile={() => {}}
+        onSaveRoleWeights={() => {}}
+        onResetRoleWeights={() => {}}
+        onResetAllWeights={() => {}}
+        onImportProfileJson={() => ({ ok: false as const, error: 'noop' })}
+      />,
+    );
+
+    const preview = screen.getByTestId('role-weight-live-preview');
+    const scrollBody = harness.document.querySelector('[data-scrollable-sheet-body="true"]');
+    assert.ok(scrollBody, 'Expected MobileSheetFrame scrollable body');
+    assert.equal(
+      scrollBody.contains(preview),
+      false,
+      'role-weight-live-preview must be pinned in subHeader outside the scrollable sheet body',
+    );
+    assert.match(preview.textContent ?? '', /Live Impact Preview \(Top 3 Squad Fits\)/);
+  });
 });
