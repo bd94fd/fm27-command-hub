@@ -34,14 +34,23 @@ export function buildChronicleExportFilename(
   saveDate: string,
   kind: 'season-recap' | 'save-chronicle',
   ext: 'html' | 'md',
+  isDemoMode = false,
 ): string {
   const club = slugPart(clubName, 'club');
   const date = slugPart(saveDate, 'save');
-  return `fm27-${club}-${date}-${kind}.${ext}`;
+  const prefix = isDemoMode ? 'fm27-demo' : 'fm27';
+  return `${prefix}-${club}-${date}-${kind}.${ext}`;
 }
 
+const DEMO_NOTICE_HTML =
+  '<div class="demo-notice">Demo Mode · Sample club data (not from a personal FM27 save file)</div>';
+const DEMO_FOOTER_NOTE = 'Demo Mode sample club data (not from a personal FM27 save file).';
+const DEMO_NOTICE_MARKDOWN =
+  '> **Demo Mode:** Sample club data (not from a personal FM27 save file).';
+const DEMO_FOOTER_MARKDOWN = '_Demo Mode sample club data (not from a personal FM27 save file)._';
+
 const OFFLINE_MAGAZINE_CSS =
-  '*{box-sizing:border-box}body{margin:0;padding:28px 18px 48px;background:#0b1326;color:#e2e8f0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;line-height:1.55}.wrap{max-width:920px;margin:0 auto}.card{background:#131b2e;border:1px solid #334155;border-radius:14px;padding:20px 22px;margin-bottom:18px}.eyebrow,.kpi-value,.award-stat,.badge,.stars{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace}.eyebrow{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#7dd3fc}h1{margin:6px 0;font-size:26px;color:#f8fafc}h2{margin:0 0 10px;font-size:19px;color:#f8fafc}h3{margin:0 0 6px;font-size:16px;color:#f8fafc}.meta{font-size:13px;color:#94a3b8}.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:14px}.kpi,.award,.panel{background:#0f172a;border:1px solid #1e293b;border-radius:10px;padding:10px 12px}.award{padding:12px 14px}.kpi-label,.award-title,.panel-title{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#94a3b8}.kpi-value{margin-top:4px;font-size:16px;font-weight:700;color:#f8fafc}.awards,.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:14px}.cols{margin-top:12px}.award-title{color:#fbbf24;font-weight:700}.award-winner{margin-top:4px;font-size:15px;font-weight:700;color:#f8fafc}.award-stat{margin-top:2px;font-size:12px;color:#34d399}.award-note{margin:6px 0 0;font-size:13px;color:#cbd5e1}blockquote{margin:12px 0;padding:8px 14px;border-left:3px solid #38bdf8;background:#0f172a;color:#cbd5e1;font-style:italic}.badges{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}.badge{display:inline-block;padding:3px 9px;border-radius:6px;font-size:12px;background:#1e293b;border:1px solid #334155;color:#e2e8f0}.badge-emerald{background:rgba(16,185,129,.14);border-color:rgba(16,185,129,.35);color:#6ee7b7}.badge-sky{background:rgba(56,189,248,.14);border-color:rgba(56,189,248,.35);color:#7dd3fc}.badge-amber{background:rgba(245,158,11,.14);border-color:rgba(245,158,11,.35);color:#fcd34d}.badge-rose{background:rgba(244,63,94,.14);border-color:rgba(244,63,94,.35);color:#fda4af}.panel-title{margin-bottom:6px}.row{display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:3px 0;border-bottom:1px solid #1e293b}.row:last-child{border-bottom:0}.stars{color:#fbbf24}.narrative p{margin:8px 0;color:#e2e8f0;font-size:14px}.pitch-card{margin-top:14px;background:#0f172a;border:1px solid #1e293b;border-radius:12px;padding:14px}.pitch-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}.pitch-title-wrap{display:flex;align-items:center;gap:8px}.pitch-title{font-size:14px;font-weight:700;color:#f8fafc}.pitch-legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:#cbd5e1}.pitch-legend-item{display:inline-flex;align-items:center;gap:5px}.pitch-dot{display:inline-block;width:9px;height:9px;border-radius:999px;background:#131b2e}.pitch-dot-ret{border:2px solid #4edea3}.pitch-dot-new{border:2px solid #f59e0b}.pitch-svg{display:block;max-width:440px;margin:0 auto;height:auto}footer{margin-top:24px;text-align:center;font-size:12px;color:#64748b}';
+  '*{box-sizing:border-box}body{margin:0;padding:28px 18px 48px;background:#0b1326;color:#e2e8f0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;line-height:1.55}.wrap{max-width:920px;margin:0 auto}.card{background:#131b2e;border:1px solid #334155;border-radius:14px;padding:20px 22px;margin-bottom:18px}.eyebrow,.kpi-value,.award-stat,.badge,.stars{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace}.eyebrow{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#7dd3fc}.demo-notice{display:inline-block;margin:10px 0 4px;padding:5px 10px;border-radius:6px;border:1px solid rgba(245,158,11,.45);background:rgba(245,158,11,.14);color:#fcd34d;font-size:12px;font-weight:600}h1{margin:6px 0;font-size:26px;color:#f8fafc}h2{margin:0 0 10px;font-size:19px;color:#f8fafc}h3{margin:0 0 6px;font-size:16px;color:#f8fafc}.meta{font-size:13px;color:#94a3b8}.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:14px}.kpi,.award,.panel{background:#0f172a;border:1px solid #1e293b;border-radius:10px;padding:10px 12px}.award{padding:12px 14px}.kpi-label,.award-title,.panel-title{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#94a3b8}.kpi-value{margin-top:4px;font-size:16px;font-weight:700;color:#f8fafc}.awards,.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:14px}.cols{margin-top:12px}.award-title{color:#fbbf24;font-weight:700}.award-winner{margin-top:4px;font-size:15px;font-weight:700;color:#f8fafc}.award-stat{margin-top:2px;font-size:12px;color:#34d399}.award-note{margin:6px 0 0;font-size:13px;color:#cbd5e1}blockquote{margin:12px 0;padding:8px 14px;border-left:3px solid #38bdf8;background:#0f172a;color:#cbd5e1;font-style:italic}.badges{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}.badge{display:inline-block;padding:3px 9px;border-radius:6px;font-size:12px;background:#1e293b;border:1px solid #334155;color:#e2e8f0}.badge-emerald{background:rgba(16,185,129,.14);border-color:rgba(16,185,129,.35);color:#6ee7b7}.badge-sky{background:rgba(56,189,248,.14);border-color:rgba(56,189,248,.35);color:#7dd3fc}.badge-amber{background:rgba(245,158,11,.14);border-color:rgba(245,158,11,.35);color:#fcd34d}.badge-rose{background:rgba(244,63,94,.14);border-color:rgba(244,63,94,.35);color:#fda4af}.panel-title{margin-bottom:6px}.row{display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:3px 0;border-bottom:1px solid #1e293b}.row:last-child{border-bottom:0}.stars{color:#fbbf24}.narrative p{margin:8px 0;color:#e2e8f0;font-size:14px}.pitch-card{margin-top:14px;background:#0f172a;border:1px solid #1e293b;border-radius:12px;padding:14px}.pitch-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}.pitch-title-wrap{display:flex;align-items:center;gap:8px}.pitch-title{font-size:14px;font-weight:700;color:#f8fafc}.pitch-legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:#cbd5e1}.pitch-legend-item{display:inline-flex;align-items:center;gap:5px}.pitch-dot{display:inline-block;width:9px;height:9px;border-radius:999px;background:#131b2e}.pitch-dot-ret{border:2px solid #4edea3}.pitch-dot-new{border:2px solid #f59e0b}.pitch-svg{display:block;max-width:440px;margin:0 auto;height:auto}footer{margin-top:24px;text-align:center;font-size:12px;color:#64748b}';
 
 function renderHtmlDoc(title: string, body: string, footerNote: string): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>${escapeHtml(title)}</title><style>${OFFLINE_MAGAZINE_CSS}</style></head><body><main class="wrap">${body}<footer>Generated offline by FM27 Command Hub · ${footerNote}</footer></main></body></html>`;
@@ -100,7 +109,15 @@ function renderParagraphsHtml(text: string): string {
     .join('')}</div>`;
 }
 
-export function buildSeasonRecapHtml(report: SeasonRecapReport): string {
+export interface SeasonRecapExportOptions {
+  isDemoMode?: boolean;
+}
+
+export function buildSeasonRecapHtml(
+  report: SeasonRecapReport,
+  options?: SeasonRecapExportOptions,
+): string {
+  const isDemoMode = Boolean(options?.isDemoMode);
   const awardsHtml =
     report.awards.length > 0
       ? `<div class="awards">${report.awards
@@ -115,19 +132,31 @@ export function buildSeasonRecapHtml(report: SeasonRecapReport): string {
     ? `<section class="card">${renderBestXiPitchSvgString(report.bestXi, { title: 'Season Best XI' })}</section>`
     : '';
 
+  const eyebrow = isDemoMode
+    ? 'FM27 Command Hub · DEMO SAMPLE CLUB · Season Recap &amp; Awards'
+    : 'FM27 Command Hub · Season Recap &amp; Awards';
+  const demoBanner = isDemoMode ? DEMO_NOTICE_HTML : '';
+  const footerNote = isDemoMode
+    ? `${DEMO_FOOTER_NOTE} Visible match stats, ratings, and star ratings only.`
+    : 'Visible match stats, ratings, and star ratings only.';
+
   return renderHtmlDoc(
     `${report.clubName} — Season Recap & Awards`,
-    `<section class="card"><div class="eyebrow">FM27 Command Hub · Season Recap &amp; Awards</div><h1>${escapeHtml(report.clubName)}</h1><div class="meta">Save Date: ${escapeHtml(report.saveDate)}${report.leagueLine ? ` · ${escapeHtml(report.leagueLine)}` : ''}${report.financeLine ? ` · ${escapeHtml(report.financeLine)}` : ''}</div><p>${escapeHtml(report.headline)}</p>${renderRecordKpisHtml(report.record)}</section>${bestXiHtml}<section class="card"><h2>Season Awards</h2>${awardsHtml}</section>`,
-    'Visible match stats, ratings, and star ratings only.',
+    `<section class="card"><div class="eyebrow">${eyebrow}</div><h1>${escapeHtml(report.clubName)}</h1><div class="meta">Save Date: ${escapeHtml(report.saveDate)}${report.leagueLine ? ` · ${escapeHtml(report.leagueLine)}` : ''}${report.financeLine ? ` · ${escapeHtml(report.financeLine)}` : ''}</div>${demoBanner}<p>${escapeHtml(report.headline)}</p>${renderRecordKpisHtml(report.record)}</section>${bestXiHtml}<section class="card"><h2>Season Awards</h2>${awardsHtml}</section>`,
+    footerNote,
   );
 }
 
-export function buildSeasonRecapMarkdown(report: SeasonRecapReport): string {
-  const lines: string[] = [
-    `# ${report.clubName} — Season Recap & Awards`,
-    '',
-    `- **Save Date:** ${report.saveDate}`,
-  ];
+export function buildSeasonRecapMarkdown(
+  report: SeasonRecapReport,
+  options?: SeasonRecapExportOptions,
+): string {
+  const isDemoMode = Boolean(options?.isDemoMode);
+  const lines: string[] = [`# ${report.clubName} — Season Recap & Awards`, ''];
+  if (isDemoMode) {
+    lines.push(DEMO_NOTICE_MARKDOWN, '');
+  }
+  lines.push(`- **Save Date:** ${report.saveDate}`);
   if (report.leagueLine) {
     lines.push(`- **League Standing:** ${report.leagueLine}`);
   }
@@ -159,7 +188,7 @@ export function buildSeasonRecapMarkdown(report: SeasonRecapReport): string {
 
   lines.push('## Season Awards', '');
   if (report.awards.length === 0) {
-    lines.push('_No season awards recorded yet._');
+    lines.push('_No season awards recorded yet._', '');
   } else {
     for (const award of report.awards) {
       lines.push(
@@ -171,6 +200,10 @@ export function buildSeasonRecapMarkdown(report: SeasonRecapReport): string {
     }
   }
 
+  if (isDemoMode) {
+    lines.push('---', '', DEMO_FOOTER_MARKDOWN);
+  }
+
   return `${lines.join('\n').trim()}\n`;
 }
 
@@ -179,9 +212,11 @@ export interface SaveChronicleExportInput {
   saveDate: string;
   chapters: ReadonlyArray<EnrichedChronicleChapter>;
   recap?: SeasonRecapReport | null;
+  isDemoMode?: boolean;
 }
 
 export function buildSaveChronicleHtml(input: SaveChronicleExportInput): string {
+  const isDemoMode = Boolean(input.isDemoMode);
   const recapBannerHtml =
     input.recap && input.recap.hasData
       ? `<section class="card"><div class="eyebrow">Current Season Snapshot · ${escapeHtml(input.recap.saveDate)}</div><h2>${escapeHtml(input.recap.headline)}</h2>${renderRecordKpisHtml(input.recap.record)}</section>`
@@ -222,73 +257,83 @@ export function buildSaveChronicleHtml(input: SaveChronicleExportInput): string 
           })
           .join('\n');
 
+  const eyebrow = isDemoMode
+    ? 'FM27 Command Hub · DEMO SAMPLE CLUB · Save Chronicle'
+    : 'FM27 Command Hub · Save Chronicle';
+  const demoBanner = isDemoMode ? DEMO_NOTICE_HTML : '';
+  const footerNote = isDemoMode
+    ? `${DEMO_FOOTER_NOTE} Visible match stats, star ratings, transfers, and finances only.`
+    : 'Visible match stats, star ratings, transfers, and finances only.';
+
   return renderHtmlDoc(
     `${input.clubName} — Save Chronicle`,
-    `<header class="card"><div class="eyebrow">FM27 Command Hub · Save Chronicle</div><h1>${escapeHtml(input.clubName)}</h1><div class="meta">As of ${escapeHtml(input.saveDate)} · ${input.chapters.length} ${input.chapters.length === 1 ? 'Chapter' : 'Chapters'}</div></header>${recapBannerHtml}${chaptersHtml}`,
-    'Visible match stats, star ratings, transfers, and finances only.',
+    `<header class="card"><div class="eyebrow">${eyebrow}</div><h1>${escapeHtml(input.clubName)}</h1><div class="meta">As of ${escapeHtml(input.saveDate)} · ${input.chapters.length} ${input.chapters.length === 1 ? 'Chapter' : 'Chapters'}</div>${demoBanner}</header>${recapBannerHtml}${chaptersHtml}`,
+    footerNote,
   );
 }
 
 export function buildSaveChronicleMarkdown(input: SaveChronicleExportInput): string {
-  const lines: string[] = [
-    `# ${input.clubName} — Save Chronicle`,
-    '',
-    `- **As of:** ${input.saveDate}`,
-    `- **Chapters:** ${input.chapters.length}`,
-    '',
-  ];
+  const isDemoMode = Boolean(input.isDemoMode);
+  const lines: string[] = [`# ${input.clubName} — Save Chronicle`, ''];
+  if (isDemoMode) {
+    lines.push(DEMO_NOTICE_MARKDOWN, '');
+  }
+  lines.push(`- **As of:** ${input.saveDate}`, `- **Chapters:** ${input.chapters.length}`, '');
 
   if (input.recap && input.recap.hasData) {
     lines.push('## Season Snapshot', '', input.recap.headline, '');
   }
 
   if (input.chapters.length === 0) {
-    lines.push('_No chronicle chapters written yet._');
-    return `${lines.join('\n').trim()}\n`;
+    lines.push('_No chronicle chapters written yet._', '');
+  } else {
+    for (const item of input.chapters) {
+      const { chapter } = item;
+      lines.push(
+        `## ${chapter.title || 'Untitled Chapter'}`,
+        `_${chapter.kicker ? `${chapter.kicker} · ` : ''}${item.dateRangeLabel}_`,
+        '',
+      );
+      if (chapter.pullQuote.trim()) lines.push(`> "${chapter.pullQuote.trim()}"`, '');
+      if (chapter.body.trim()) lines.push(chapter.body.trim(), '');
+      if (item.milestones.length > 0) {
+        lines.push(
+          '### Auto-Enriched Milestones',
+          '',
+          ...item.milestones.map((m) => `- ${m.label}`),
+          '',
+        );
+      }
+      if (item.leagueFinish || item.record.played > 0) {
+        lines.push('### Snapshot Stats', '');
+        if (item.leagueFinish) {
+          lines.push(
+            `- **League Finish:** #${item.leagueFinish.position}${item.leagueFinish.points !== null ? ` (${item.leagueFinish.points} pts)` : ''}`,
+          );
+        }
+        if (item.record.played > 0) {
+          const r = item.record;
+          lines.push(
+            `- **Record:** ${r.wins}W-${r.draws}D-${r.losses}L (${r.goalsFor}:${r.goalsAgainst}, ${r.cleanSheets} clean sheets)`,
+          );
+        }
+        lines.push('');
+      }
+      if (item.bestXi) {
+        lines.push(
+          ...formatBestXiMarkdownTable(item.bestXi, {
+            heading: `### Chapter Best XI (${item.bestXi.formation})`,
+            includeArrivalColumn: true,
+          }),
+        );
+      }
+      appendTransferMarkdown(lines, 'Key Arrivals', item.arrivals);
+      appendTransferMarkdown(lines, 'Key Departures', item.departures);
+    }
   }
 
-  for (const item of input.chapters) {
-    const { chapter } = item;
-    lines.push(
-      `## ${chapter.title || 'Untitled Chapter'}`,
-      `_${chapter.kicker ? `${chapter.kicker} · ` : ''}${item.dateRangeLabel}_`,
-      '',
-    );
-    if (chapter.pullQuote.trim()) lines.push(`> "${chapter.pullQuote.trim()}"`, '');
-    if (chapter.body.trim()) lines.push(chapter.body.trim(), '');
-    if (item.milestones.length > 0) {
-      lines.push(
-        '### Auto-Enriched Milestones',
-        '',
-        ...item.milestones.map((m) => `- ${m.label}`),
-        '',
-      );
-    }
-    if (item.leagueFinish || item.record.played > 0) {
-      lines.push('### Snapshot Stats', '');
-      if (item.leagueFinish) {
-        lines.push(
-          `- **League Finish:** #${item.leagueFinish.position}${item.leagueFinish.points !== null ? ` (${item.leagueFinish.points} pts)` : ''}`,
-        );
-      }
-      if (item.record.played > 0) {
-        const r = item.record;
-        lines.push(
-          `- **Record:** ${r.wins}W-${r.draws}D-${r.losses}L (${r.goalsFor}:${r.goalsAgainst}, ${r.cleanSheets} clean sheets)`,
-        );
-      }
-      lines.push('');
-    }
-    if (item.bestXi) {
-      lines.push(
-        ...formatBestXiMarkdownTable(item.bestXi, {
-          heading: `### Chapter Best XI (${item.bestXi.formation})`,
-          includeArrivalColumn: true,
-        }),
-      );
-    }
-    appendTransferMarkdown(lines, 'Key Arrivals', item.arrivals);
-    appendTransferMarkdown(lines, 'Key Departures', item.departures);
+  if (isDemoMode) {
+    lines.push('---', '', DEMO_FOOTER_MARKDOWN);
   }
 
   return `${lines.join('\n').trim()}\n`;

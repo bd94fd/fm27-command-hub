@@ -97,6 +97,7 @@ interface PlayerDetailModalProps {
   saveDate?: string;
   activeInjuries?: readonly ActiveInjuryLike[];
   isFastSync?: boolean;
+  isDemoMode?: boolean;
   playedMatchesCount?: number;
   shortlists: ShortlistRecord[];
   shortlistUpgrades?: ShortlistTargetAdvice[];
@@ -140,6 +141,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
   saveDate,
   activeInjuries,
   isFastSync = false,
+  isDemoMode = false,
   playedMatchesCount,
   shortlists,
   shortlistUpgrades = [],
@@ -436,6 +438,8 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
           effectiveOopRole,
           isGoalkeeper,
           scoutBadges,
+          currencySymbol,
+          isDemoMode,
         });
         if (!exportPlayerCardPng(model)) {
           feedback.error(`Could not export player card PNG for ${player.name}.`);

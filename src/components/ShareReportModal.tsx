@@ -1104,13 +1104,15 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
             saveDate,
             chapters,
             recap: recap.hasData ? recap : null,
+            isDemoMode,
           })
-        : exportMod.buildSeasonRecapHtml(recap);
+        : exportMod.buildSeasonRecapHtml(recap, { isDemoMode });
       const filename = exportMod.buildChronicleExportFilename(
         clubName,
         saveDate,
         isChronicle ? 'save-chronicle' : 'season-recap',
         'html',
+        isDemoMode,
       );
       const ok = downloadTextFile(filename, html, 'text/html');
       if (ok) {
@@ -1144,13 +1146,15 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
             saveDate,
             chapters,
             recap: recap.hasData ? recap : null,
+            isDemoMode,
           })
-        : exportMod.buildSeasonRecapMarkdown(recap);
+        : exportMod.buildSeasonRecapMarkdown(recap, { isDemoMode });
       const filename = exportMod.buildChronicleExportFilename(
         clubName,
         saveDate,
         isChronicle ? 'save-chronicle' : 'season-recap',
         'md',
+        isDemoMode,
       );
       const ok = downloadTextFile(filename, markdown, 'text/markdown');
       if (ok) {

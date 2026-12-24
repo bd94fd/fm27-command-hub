@@ -32,6 +32,7 @@ export interface PlayerCardModel {
   keyGrid: PlayerCardKeyTile[];
   badgeLine: string;
   slug: string;
+  isDemoMode: boolean;
 }
 
 export interface PlayerCardModelInput {
@@ -42,6 +43,7 @@ export interface PlayerCardModelInput {
   isGoalkeeper: boolean;
   scoutBadges: string[];
   currencySymbol?: CurrencySymbol;
+  isDemoMode?: boolean;
 }
 
 export const PLAYER_CARD_WIDTH = 760;
@@ -68,6 +70,7 @@ export function buildPlayerCardModel({
   isGoalkeeper,
   scoutBadges,
   currencySymbol = DEFAULT_CURRENCY_SYMBOL,
+  isDemoMode = false,
 }: PlayerCardModelInput): PlayerCardModel {
   const a = player.attributes;
   const ipRoleObj = FM27_ROLES.find(
@@ -112,8 +115,18 @@ export function buildPlayerCardModel({
   const preferredFoot = typeof player.preferredFoot === 'string' ? player.preferredFoot.trim() : '';
   const footLabel = preferredFoot ? `${preferredFoot} Foot` : `Foot ${MISSING_VALUE}`;
 
+  const badgeLine = isDemoMode
+    ? scoutBadges.length > 0
+      ? `Demo Sample Club · ${scoutBadges.join(' · ')}`.slice(0, 88)
+      : 'Demo Mode · Sample club data (not from a personal FM27 save file)'
+    : scoutBadges.length > 0
+      ? `Scout Badges: ${scoutBadges.join(' · ')}`.slice(0, 88)
+      : 'FM27 Command Hub · Relative Squad Stars & 1–20 Attributes';
+
   return {
-    title: 'FM27 COMMAND HUB · DUAL-PHASE PLAYER CARD',
+    title: isDemoMode
+      ? 'FM27 COMMAND HUB · DEMO SAMPLE CLUB · DUAL-PHASE PLAYER CARD'
+      : 'FM27 COMMAND HUB · DUAL-PHASE PLAYER CARD',
     name: player.name,
     starLine: `${formatStarRating(player.ability)} / ${formatStarRating(player.potential)} Pot  ·  ${player.position}`,
     metaLine: `Age ${formatAge(player.age)} · ${formatNation(player.nation)} · ${footLabel} · ${player.personality} · ${formatWeeklyWage(player.wagePw, currencySymbol)} (exp ${formatContractExpiry(player.expires)})`,
@@ -121,11 +134,9 @@ export function buildPlayerCardModel({
     oopLine: `OUT OF POSSESSION (OOP): ${effectiveOopRole || player.oopRole} (${oopFitScore !== null ? `${oopFitScore}% Fit` : 'Unrated'})`,
     engineSummary: `Physical ${analysis.physical.score !== null ? `${analysis.physical.score}/100` : '--'} (${analysis.physical.tier}) · Speed ${analysis.physical.speedIndex !== null ? `${analysis.physical.speedIndex}/100` : '--'} · Aerial ${analysis.physical.aerialIndex !== null ? `${analysis.physical.aerialIndex}/100` : '--'} · Durability: ${analysis.physical.durability.tier}`,
     keyGrid,
-    badgeLine:
-      scoutBadges.length > 0
-        ? `Scout Badges: ${scoutBadges.join(' · ')}`.slice(0, 88)
-        : 'FM27 Command Hub · Relative Squad Stars & 1–20 Attributes',
+    badgeLine,
     slug: slugifyPlayerName(player.name),
+    isDemoMode,
   };
 }
 
@@ -151,7 +162,7 @@ export function drawPlayerCard(ctx: CanvasRenderingContext2D, model: PlayerCardM
 
   ctx.fillStyle = '#34d399';
   ctx.font = 'bold 13px monospace';
-  ctx.fillText(model.title, 28, 54);
+  ctx.fillText(model.title, 28, 54, 704);
 
   ctx.fillStyle = '#f8fafc';
   ctx.font = 'bold 30px sans-serif';
@@ -214,7 +225,7 @@ export function drawPlayerCard(ctx: CanvasRenderingContext2D, model: PlayerCardM
 
   ctx.fillStyle = '#34d399';
   ctx.font = 'bold 12px monospace';
-  ctx.fillText(model.badgeLine, 28, 468);
+  ctx.fillText(model.badgeLine, 28, 468, 704);
 }
 
 /** Returns false when the environment has no canvas or no 2D context. */
@@ -232,7 +243,7 @@ export function exportPlayerCardPng(
   drawPlayerCard(ctx, model);
 
   const link = doc.createElement('a');
-  link.download = `${model.slug}-card.png`;
+  link.download = model.isDemoMode ? `fm27-demo-${model.slug}-card.png` : `${model.slug}-card.png`;
   link.href = canvas.toDataURL('image/png');
   link.click();
   return true;

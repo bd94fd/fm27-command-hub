@@ -359,3 +359,111 @@ test('export draws the card and clicks a download link when a document exists', 
   assert.ok(calls.includes('fillRect'));
   assert.ok(calls.includes('strokeRect'));
 });
+
+test('R757: buildPlayerCardModel formats EUR and USD wages and preserves GBP default', () => {
+  const gbp = buildPlayerCardModel({
+    player: basePlayer({ wagePw: 12_500 }),
+    analysis,
+    effectiveIpRole: 'Goalkeeper',
+    effectiveOopRole: 'Goalkeeper',
+    isGoalkeeper: true,
+    scoutBadges: [],
+  });
+  const eur = buildPlayerCardModel({
+    player: basePlayer({ wagePw: 12_500 }),
+    analysis,
+    effectiveIpRole: 'Goalkeeper',
+    effectiveOopRole: 'Goalkeeper',
+    isGoalkeeper: true,
+    scoutBadges: [],
+    currencySymbol: '€',
+  });
+  const usd = buildPlayerCardModel({
+    player: basePlayer({ wagePw: 12_500 }),
+    analysis,
+    effectiveIpRole: 'Goalkeeper',
+    effectiveOopRole: 'Goalkeeper',
+    isGoalkeeper: true,
+    scoutBadges: [],
+    currencySymbol: '$',
+  });
+
+  assert.equal(gbp.isDemoMode, false);
+  assert.match(gbp.metaLine, /£12\.5K\/w/);
+  assert.match(eur.metaLine, /€12\.5K\/w/);
+  assert.doesNotMatch(eur.metaLine, /£/);
+  assert.match(usd.metaLine, /\$12\.5K\/w/);
+  assert.doesNotMatch(usd.metaLine, /£/);
+});
+
+test('R757: Demo Mode player cards stamp sample-club title/badgeLine, pass maxWidth 704, and download with fm27-demo- prefix', () => {
+  const withBadges = buildPlayerCardModel({
+    player: basePlayer(),
+    analysis,
+    effectiveIpRole: 'Goalkeeper',
+    effectiveOopRole: 'Goalkeeper',
+    isGoalkeeper: true,
+    scoutBadges: Array.from({ length: 8 }, (_, i) => `Badge ${i}`),
+    isDemoMode: true,
+  });
+  assert.equal(withBadges.isDemoMode, true);
+  assert.equal(withBadges.title, 'FM27 COMMAND HUB · DEMO SAMPLE CLUB · DUAL-PHASE PLAYER CARD');
+  assert.match(withBadges.badgeLine, /^Demo Sample Club · /);
+  assert.ok(withBadges.badgeLine.length <= 88);
+
+  const withoutBadges = buildPlayerCardModel({
+    player: basePlayer(),
+    analysis,
+    effectiveIpRole: 'Goalkeeper',
+    effectiveOopRole: 'Goalkeeper',
+    isGoalkeeper: true,
+    scoutBadges: [],
+    isDemoMode: true,
+  });
+  assert.match(withoutBadges.badgeLine, /Demo Mode.*Sample club data/i);
+  assert.ok(withoutBadges.badgeLine.length <= 88);
+
+  const fillTextCalls: Array<{ text: string; x: number; y: number; maxWidth?: number }> = [];
+  const ctx = new Proxy(
+    {},
+    {
+      get(_t, prop: string) {
+        if (prop === 'createLinearGradient') {
+          return () => ({ addColorStop: () => undefined });
+        }
+        if (prop === 'fillText') {
+          return (text: string, x: number, y: number, maxWidth?: number) => {
+            fillTextCalls.push({ text, x, y, maxWidth });
+          };
+        }
+        return () => undefined;
+      },
+      set() {
+        return true;
+      },
+    },
+  ) as unknown as CanvasRenderingContext2D;
+
+  const link = { download: '', href: '', click: () => undefined };
+  const doc = {
+    createElement: (tag: string) => {
+      if (tag === 'canvas') {
+        return {
+          width: 0,
+          height: 0,
+          getContext: () => ctx,
+          toDataURL: () => 'data:image/png;base64,demo',
+        };
+      }
+      return link;
+    },
+  } as unknown as Document;
+
+  assert.equal(exportPlayerCardPng(withoutBadges, doc), true);
+  assert.equal(link.download, 'fm27-demo-ren-vanden-borre-card.png');
+
+  const titleDraw = fillTextCalls.find((call) => call.text === withoutBadges.title);
+  const badgeDraw = fillTextCalls.find((call) => call.text === withoutBadges.badgeLine);
+  assert.equal(titleDraw?.maxWidth, 704);
+  assert.equal(badgeDraw?.maxWidth, 704);
+});

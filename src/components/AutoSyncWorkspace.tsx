@@ -3135,6 +3135,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                     : null
                 }
                 tacticFormation={hydratedFmSave?.lastMatchTactic?.inPossessionFormation ?? null}
+                isDemoMode={effectiveIsDemoMode}
                 onAskAnalyst={(prompt) => {
                   setMobileHubView('chat');
                   void runAnalystDispatch({

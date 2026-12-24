@@ -2195,4 +2195,161 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
       window.matchMedia = prevMatchMedia;
     }
   });
+
+  test('R757: SeasonRecapAwardsCard, SaveChroniclePanel, and ShareReportModal emit fm27-demo- filenames and Demo Mode banners/disclaimers in Demo Mode', async () => {
+    restoreDb = installInMemoryChronicleDb([], []);
+    const captured: Array<{ filename: string; content: string }> = [];
+    const blobByUrl = new Map<string, Blob>();
+    let urlCounter = 0;
+
+    const originalCreateObjectURL = URL.createObjectURL;
+    const originalRevokeObjectURL = URL.revokeObjectURL;
+    const originalCreateElement = harness.document.createElement.bind(harness.document);
+
+    URL.createObjectURL = (blob: Blob | MediaSource) => {
+      const url = `blob:r757-${++urlCounter}`;
+      if (blob instanceof Blob) {
+        blobByUrl.set(url, blob);
+      }
+      return url;
+    };
+    URL.revokeObjectURL = () => undefined;
+    harness.document.createElement = ((tag: string, options?: ElementCreationOptions) => {
+      const el = originalCreateElement(tag, options);
+      if (tag === 'a') {
+        const anchor = el as HTMLAnchorElement;
+        anchor.click = () => {
+          const blob = blobByUrl.get(anchor.href);
+          if (blob) {
+            void blob.text().then((content) => {
+              captured.push({ filename: anchor.download, content });
+            });
+          }
+        };
+      }
+      return el;
+    }) as typeof harness.document.createElement;
+
+    try {
+      // 1. SeasonRecapAwardsCard with isDemoMode={true}
+      const { unmount: unmountRecap } = render(
+        <SeasonRecapAwardsCard
+          clubName="Ajax"
+          saveDate="18/05/2027"
+          players={[makePlayer()]}
+          matches={[makeMatch()]}
+          isDemoMode
+        />,
+      );
+      fireEvent.click(screen.getByRole('button', { name: /Export HTML/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Export Markdown/i }));
+      await waitFor(() => {
+        assert.equal(captured.length, 2);
+      });
+      assert.equal(captured[0].filename, 'fm27-demo-ajax-18-05-2027-season-recap.html');
+      assert.ok(captured[0].content.includes('DEMO SAMPLE CLUB'));
+      assert.ok(captured[0].content.includes('class="demo-notice"'));
+      assert.equal(captured[1].filename, 'fm27-demo-ajax-18-05-2027-season-recap.md');
+      assert.ok(captured[1].content.includes('> **Demo Mode:**'));
+      assert.ok(captured[1].content.includes('_Demo Mode sample club data'));
+      unmountRecap();
+
+      // 2. SaveChroniclePanel under Demo Mode WorkspaceSessionProvider
+      const { unmount: unmountChronicle } = render(
+        <WorkspaceSessionProvider isDemoMode clubKey="club:ajax" sessionResetNonce={1}>
+          <SaveChroniclePanel
+            clubName="Ajax"
+            saveDate="18/05/2027"
+            players={[makePlayer()]}
+            matches={[makeMatch()]}
+            refreshToken="demo-r757"
+          />
+        </WorkspaceSessionProvider>,
+      );
+      await waitFor(() => {
+        const btn = screen.getByRole('button', {
+          name: /Export Chronicle HTML/i,
+        }) as HTMLButtonElement;
+        assert.equal(btn.disabled, false);
+      });
+      fireEvent.click(screen.getByRole('button', { name: /Export Chronicle HTML/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Export Markdown/i }));
+      await waitFor(() => {
+        assert.equal(captured.length, 4);
+      });
+      assert.equal(captured[2].filename, 'fm27-demo-ajax-18-05-2027-save-chronicle.html');
+      assert.ok(captured[2].content.includes('DEMO SAMPLE CLUB'));
+      assert.ok(captured[2].content.includes('class="demo-notice"'));
+      assert.equal(captured[3].filename, 'fm27-demo-ajax-18-05-2027-save-chronicle.md');
+      assert.ok(captured[3].content.includes('> **Demo Mode:**'));
+      assert.ok(captured[3].content.includes('_Demo Mode sample club data'));
+      unmountChronicle();
+
+      // 3. ShareReportModal under Demo Mode WorkspaceSessionProvider (Season Recap & Save Chronicle)
+      const { unmount: unmountShare } = render(
+        <WorkspaceSessionProvider isDemoMode clubKey="club:ajax" sessionResetNonce={1}>
+          <ShareReportModal
+            isOpen
+            onClose={() => {}}
+            clubName="Ajax"
+            saveDate="18/05/2027"
+            players={[makePlayer()]}
+            staff={[]}
+            matches={[makeMatch()]}
+          />
+        </WorkspaceSessionProvider>,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Season Recap' }));
+      await waitFor(() => {
+        assert.equal(
+          (screen.getByRole('button', { name: /Export Season Recap HTML/i }) as HTMLButtonElement)
+            .disabled,
+          false,
+        );
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Export Season Recap HTML/i }));
+        await harness.flushMicrotasks(8);
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Export Season Recap Markdown/i }));
+        await harness.flushMicrotasks(8);
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Save Chronicle' }));
+      await waitFor(() => {
+        assert.equal(
+          (screen.getByRole('button', { name: /Export Save Chronicle HTML/i }) as HTMLButtonElement)
+            .disabled,
+          false,
+        );
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Export Save Chronicle HTML/i }));
+        await harness.flushMicrotasks(8);
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Export Save Chronicle Markdown/i }));
+        await harness.flushMicrotasks(8);
+      });
+
+      await waitFor(() => {
+        assert.equal(captured.length, 8);
+      });
+      assert.equal(captured[4].filename, 'fm27-demo-ajax-18-05-2027-season-recap.html');
+      assert.ok(captured[4].content.includes('class="demo-notice"'));
+      assert.equal(captured[5].filename, 'fm27-demo-ajax-18-05-2027-season-recap.md');
+      assert.ok(captured[5].content.includes('> **Demo Mode:**'));
+      assert.equal(captured[6].filename, 'fm27-demo-ajax-18-05-2027-save-chronicle.html');
+      assert.ok(captured[6].content.includes('class="demo-notice"'));
+      assert.equal(captured[7].filename, 'fm27-demo-ajax-18-05-2027-save-chronicle.md');
+      assert.ok(captured[7].content.includes('> **Demo Mode:**'));
+      unmountShare();
+    } finally {
+      URL.createObjectURL = originalCreateObjectURL;
+      URL.revokeObjectURL = originalRevokeObjectURL;
+      harness.document.createElement = originalCreateElement;
+    }
+  });
 });
