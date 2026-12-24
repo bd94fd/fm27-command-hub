@@ -1247,7 +1247,241 @@ async function runLoadedSaveChecks(
     }
   }
 
+  async function auditSevenInteractiveOverlays(client, profile, audit, check) {
+    // 1. SquadFilterDrawer (Squad tab -> Filters button)
+    await clickTab(client.evaluate, sleep, 'Squad');
+    await sleep(700);
+    const squadFilterOpened = await client.evaluate(`(() => {
+    const btn = [...document.querySelectorAll('main button')].find(
+      (b) =>
+        b.getClientRects().length > 0 &&
+        /^Filters\\b/i.test((b.getAttribute('aria-label') || b.textContent || '').replace(/\\s+/g, ' ').trim()),
+    );
+    if (!btn) return false;
+    if (btn.getAttribute('aria-expanded') !== 'true') btn.click();
+    return true;
+  })()`);
+    const squadFilterReady = squadFilterOpened
+      ? await client
+          .waitFor(
+            `Boolean(document.querySelector('[role="group"][aria-label="Position group filter"]'))`,
+            { timeout: 8000, interval: 150, label: 'SquadFilterDrawer expanded' },
+          )
+          .catch(() => false)
+      : false;
+    check('SquadFilterDrawer opens', Boolean(squadFilterReady));
+    if (squadFilterReady) {
+      await audit('SquadFilterDrawer');
+      await client.evaluate(`(() => {
+      const btn = [...document.querySelectorAll('main button')].find(
+        (b) =>
+          b.getClientRects().length > 0 &&
+          /^Filters\\b/i.test((b.getAttribute('aria-label') || b.textContent || '').replace(/\\s+/g, ' ').trim()),
+      );
+      if (btn && btn.getAttribute('aria-expanded') === 'true') btn.click();
+    })()`);
+      await sleep(300);
+    }
+
+    // 2. FormationFitRetrainingDrawer, RoleWeightEditorDrawer, PitchPositionCoverSheet, QuickCompareSheet (Tactics tab)
+    await clickTab(client.evaluate, sleep, 'Tactics');
+    await sleep(900);
+
+    // 2a. FormationFitRetrainingDrawer
+    const fitDrawerOpened = await client.evaluate(`(() => {
+    const btn = [...document.querySelectorAll('main button')].find(
+      (b) => b.getClientRects().length > 0 && /Fit & Retraining/i.test(b.textContent || ''),
+    );
+    if (!btn) return false;
+    if (btn.getAttribute('aria-expanded') !== 'true') btn.click();
+    return true;
+  })()`);
+    const fitDrawerReady = fitDrawerOpened
+      ? await client
+          .waitFor(
+            `Boolean(document.querySelector('section[aria-label="Formation Fit and Retraining"]'))`,
+            { timeout: 10000, interval: 150, label: 'FormationFitRetrainingDrawer expanded' },
+          )
+          .catch(() => false)
+      : false;
+    check('FormationFitRetrainingDrawer opens', Boolean(fitDrawerReady));
+    if (fitDrawerReady) {
+      await audit('FormationFitRetrainingDrawer');
+      await client.evaluate(`(() => {
+      const btn = [...document.querySelectorAll('main button')].find(
+        (b) => b.getClientRects().length > 0 && /Fit & Retraining/i.test(b.textContent || ''),
+      );
+      if (btn && btn.getAttribute('aria-expanded') === 'true') btn.click();
+    })()`);
+      await sleep(300);
+    }
+
+    // Ensure mobile PitchInspectStrip is expanded so Role Weights & Cover actions are visible on 390x844
+    await client.evaluate(`(() => {
+      const strip = document.querySelector('[data-testid="pitch-inspect-strip"]');
+      const toggle = strip?.querySelector('button[aria-expanded="false"]');
+      if (toggle && toggle.getClientRects().length > 0) toggle.click();
+    })()`);
+    await sleep(350);
+
+    // 2b. RoleWeightEditorDrawer
+    const roleWeightOpened = await client.evaluate(`(() => {
+    const btn = [...document.querySelectorAll('main button')].find(
+      (b) =>
+        b.getClientRects().length > 0 &&
+        /Role Weights|Weights \\(Custom\\)/i.test((b.textContent || '').replace(/\\s+/g, ' ').trim()),
+    );
+    if (!btn) return false;
+    btn.click();
+    return true;
+  })()`);
+    const roleWeightReady = roleWeightOpened
+      ? await client
+          .waitFor(
+            `Boolean(document.querySelector('[role="dialog"][aria-modal="true"] [data-testid="save-role-weights-btn"]'))`,
+            { timeout: 10000, interval: 150, label: 'RoleWeightEditorDrawer dialog' },
+          )
+          .catch(() => false)
+      : false;
+    check('RoleWeightEditorDrawer opens', Boolean(roleWeightReady));
+    if (roleWeightReady) {
+      await audit('RoleWeightEditorDrawer');
+      await client.pressEscape();
+      await sleep(400);
+    }
+
+    // 2c. PitchPositionCoverSheet & nested 2d. QuickCompareSheet
+    const coverOpened = await client.evaluate(`(() => {
+    const btn = [...document.querySelectorAll('main button')].find(
+      (b) => b.getClientRects().length > 0 && /Position Cover|Cover/i.test((b.textContent || '').replace(/\\s+/g, ' ').trim()),
+    );
+    if (!btn) return false;
+    btn.click();
+    return true;
+  })()`);
+    const coverReady = coverOpened
+      ? await client
+          .waitFor(`Boolean(document.querySelector('[role="dialog"][aria-modal="true"]'))`, {
+            timeout: 10000,
+            interval: 150,
+            label: 'PitchPositionCoverSheet dialog',
+          })
+          .catch(() => false)
+      : false;
+    check('PitchPositionCoverSheet opens', Boolean(coverReady));
+    if (coverReady) {
+      await audit('PitchPositionCoverSheet');
+
+      // Open QuickCompareSheet from inside PitchPositionCoverSheet ("VS Starter" or "VS")
+      const qcOpened = await client.evaluate(`(() => {
+      const dialog = document.querySelector('[role="dialog"][aria-modal="true"]');
+      if (!dialog) return false;
+      const btn = [...dialog.querySelectorAll('button')].find(
+        (b) =>
+          b.getClientRects().length > 0 &&
+          (/^VS Starter\\b|^VS$/i.test((b.textContent || '').replace(/\\s+/g, ' ').trim()) ||
+            /compare/i.test(b.getAttribute('aria-label') || '')),
+      );
+      if (!btn) return false;
+      btn.click();
+      return true;
+    })()`);
+      const qcReady = qcOpened
+        ? await client
+            .waitFor(
+              `document.querySelectorAll('[role="dialog"][aria-modal="true"]').length >= 2`,
+              { timeout: 10000, interval: 150, label: 'QuickCompareSheet nested dialog' },
+            )
+            .catch(() => false)
+        : false;
+      check('QuickCompareSheet opens', Boolean(qcReady));
+      if (qcReady) {
+        await audit('QuickCompareSheet');
+        await client.pressEscape();
+        await sleep(400);
+      }
+
+      await client.pressEscape();
+      await sleep(400);
+    }
+
+    // 3. StaffDetailModal (Staff tab -> first staff row/card)
+    await clickTab(client.evaluate, sleep, 'Staff');
+    await sleep(900);
+    const staffOpened = await client.evaluate(`(() => {
+    const row = [...document.querySelectorAll('main tbody tr[tabindex="0"]')].find(
+      (r) => r.getClientRects().length > 0,
+    );
+    if (row) {
+      row.click();
+      return true;
+    }
+    const btn = [...document.querySelectorAll('main button')].find(
+      (b) =>
+        b.getClientRects().length > 0 &&
+        /Albert Stuivenberg|Nicolas Jover|Inaki Cana|Carlos Cuesta/i.test(b.textContent || ''),
+    );
+    if (btn) {
+      btn.click();
+      return true;
+    }
+    return false;
+  })()`);
+    const staffReady = staffOpened
+      ? await client
+          .waitFor(`Boolean(document.querySelector('[role="dialog"][aria-modal="true"]'))`, {
+            timeout: 10000,
+            interval: 150,
+            label: 'StaffDetailModal dialog',
+          })
+          .catch(() => false)
+      : false;
+    check('StaffDetailModal opens', Boolean(staffReady));
+    if (staffReady) {
+      await audit('StaffDetailModal');
+      await client.pressEscape();
+      await sleep(400);
+    }
+
+    // 4. AgentQuoteEditorModal (Transfers -> Shortlist -> Quote button)
+    await clickTab(client.evaluate, sleep, 'Transfers');
+    await sleep(800);
+    await client.evaluate(`(() => {
+    const btn = [...document.querySelectorAll('main button, main [role="tab"]')].find(
+      (b) => b.getClientRects().length > 0 && /Shortlist/i.test((b.textContent || '').trim()),
+    );
+    if (btn) btn.click();
+  })()`);
+    await sleep(700);
+    const quoteOpened = await client.evaluate(`(() => {
+    const btn = [...document.querySelectorAll('main button')].find(
+      (b) =>
+        b.getClientRects().length > 0 &&
+        (/Log agent quote for|Edit Quote for/i.test(b.getAttribute('aria-label') || '') ||
+          /^(Quote|Edit Quote)$/i.test((b.textContent || '').replace(/\\s+/g, ' ').trim())),
+    );
+    if (!btn) return false;
+    btn.click();
+    return true;
+  })()`);
+    const quoteReady = quoteOpened
+      ? await client
+          .waitFor(
+            `Boolean(document.querySelector('[role="dialog"][aria-modal="true"][aria-label*="Agent Quote" i]'))`,
+            { timeout: 10000, interval: 150, label: 'AgentQuoteEditorModal dialog' },
+          )
+          .catch(() => false)
+      : false;
+    check('AgentQuoteEditorModal opens', Boolean(quoteReady), profile.name);
+    if (quoteReady) {
+      await audit('AgentQuoteEditorModal');
+      await client.pressEscape();
+      await sleep(400);
+    }
+  }
+
   await auditCalibrationLab(client, audit, check, { required: true });
+  await auditSevenInteractiveOverlays(client, profile, audit, check);
 
   console.log(`  ${profile.name} done in ${Math.round((Date.now() - started) / 1000)}s`);
 }

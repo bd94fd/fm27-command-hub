@@ -6,9 +6,15 @@
  * and IndexedDB persistence across a full page reload (R454/R465).
  */
 
-import { hasErrorBoundary, SEEDED_HYDRATED_EXPR, setInputValue } from './helpers.mjs';
+import { withFetchStub } from '../browser.mjs';
+import {
+  hasErrorBoundary,
+  seedAndReload,
+  SEEDED_HYDRATED_EXPR,
+  setInputValue,
+} from './helpers.mjs';
 
-export async function runSaveChronicleScenario({ client, profile, args, check }) {
+export async function runSaveChronicleScenario({ client, profile, args, seedJson, check }) {
   const journeyUrl = new URL('?tab=sync&panel=journey', args.url).toString();
   await client.navigate(journeyUrl, 0);
 
@@ -178,4 +184,380 @@ export async function runSaveChronicleScenario({ client, profile, args, check })
       ? 'AppErrorBoundary rendered'
       : `saved=${chapterSaved}, undoRecovered=${undoRecovered}, reloaded=${persistedAcrossReload}`,
   );
+
+  // R716: BestXiPitchCard + SaveSnapshotDiffPanel Former Players + SquadProgressionView Include Departed
+  let bestXiOk = false;
+  let formerDiffOk = false;
+  let formerDiffDetail = '';
+  let progressionDepartedOk = false;
+  let progressionDetail = '';
+  try {
+    // 1. Verify BestXiPitchCard renders in Season Recap Best XI Lab tab on Journey panel (already on journeyUrl)
+    bestXiOk = Boolean(
+      await client
+        .waitFor(
+          `(() => {
+            const bestXiTab = [...document.querySelectorAll('main [role="tab"], main button')].find(
+              (b) => b.getClientRects().length > 0 && /Best XI Lab/i.test(b.textContent || ''),
+            );
+            if (bestXiTab && bestXiTab.getAttribute('aria-selected') !== 'true') {
+              bestXiTab.click();
+            }
+            const card = document.querySelector('[data-testid*="best-xi"], [aria-label="Best XI view mode"]');
+            const mainText = (document.querySelector('main')?.innerText || '').replace(/\\s+/g, ' ');
+            return Boolean(
+              card &&
+              /David Raya|William Saliba|Martin Odegaard|Bukayo Saka/i.test(mainText),
+            );
+          })()`,
+          { timeout: 12000, interval: 200, label: 'R716 BestXiPitchCard populated' },
+        )
+        .catch(() => false),
+    );
+
+    // 2. Seed two SaveHistoryPoint records into IDB (`snapshot_history`) + two ProgressionSnapshots into localStorage
+    const parsedSeed = JSON.parse(seedJson);
+    const formerPlayers = parsedSeed?.hydratedFmSave?.formerPlayers || [];
+    const currentPlayers = (parsedSeed?.players || []).map((p, idx) => ({
+      uid: p.uid || 1001 + idx,
+      name: p.name,
+      position: p.position,
+      age: p.age,
+      ability: p.ability,
+      potential: p.potential,
+      marketValue: 40000000,
+      marketValueState: 'ok',
+      wagePw: p.wagePw,
+      expires: p.expires,
+      rating: p.rating,
+      goals: p.goals,
+      assists: p.assists,
+      minutes: p.minutes,
+      teamType: p.teamType,
+      ownerTeamType: p.ownerTeamType,
+    }));
+    const formerCompact = formerPlayers.map((fp) => ({
+      uid: fp.uid,
+      name: fp.name,
+      position: fp.position,
+      age: fp.age,
+      ability: fp.ability || 3.5,
+      potential: 4.0,
+      marketValue: fp.marketValue ?? null,
+      marketValueState: fp.marketValueState ?? 'ok',
+      wagePw: fp.wagePw ?? 65000,
+      rating: fp.seasonStats?.averageRating ?? null,
+      goals: fp.seasonStats?.goals ?? 0,
+      assists: fp.seasonStats?.assists ?? 0,
+      minutes: fp.seasonStats?.minutes ?? 0,
+      teamType: 0,
+      ownerTeamType: 0,
+    }));
+
+    const earlierPoint = {
+      cacheKey: 'r716_seed_snap_1',
+      saveName: 'Arsenal_2026_08_15.fm',
+      inGameDate: '2026-08-15',
+      seasonLabel: '2026/27',
+      clubName: 'Arsenal',
+      capturedAt: '2026-08-15T12:00:00.000Z',
+      balance: '£108.0M',
+      balanceNum: 108000000,
+      wagePayrollWeekly: 3350000,
+      wageBudgetWeekly: 3460000,
+      transferBudgetRemaining: 62000000,
+      leaguePosition: 2,
+      played: 1,
+      won: 1,
+      drawn: 0,
+      lost: 0,
+      points: 3,
+      players: [...currentPlayers, ...formerCompact],
+    };
+    const latestPoint = {
+      cacheKey: 'r716_seed_snap_2',
+      saveName: 'Arsenal_2026_11_15.fm',
+      inGameDate: '2026-11-15',
+      seasonLabel: '2026/27',
+      clubName: 'Arsenal',
+      capturedAt: '2026-11-15T12:00:00.000Z',
+      balance: '£112.4M',
+      balanceNum: 112400000,
+      wagePayrollWeekly: 3250000,
+      wageBudgetWeekly: 3460000,
+      transferBudgetRemaining: 55000000,
+      leaguePosition: 1,
+      played: 12,
+      won: 10,
+      drawn: 1,
+      lost: 1,
+      points: 31,
+      formerPlayers,
+      players: currentPlayers,
+    };
+
+    const progEarlierPlayers = {};
+    for (const [idx, p] of (parsedSeed?.players || []).slice(0, 6).entries()) {
+      const uid = p.uid || 1001 + idx;
+      progEarlierPlayers[uid] = {
+        uid,
+        name: p.name,
+        position: p.position,
+        age: p.age,
+        abilityStars: p.ability,
+        potentialStars: p.potential,
+        attributes: { ...(p.attributes || {}), passing: 14, pace: 14, decisions: 14 },
+      };
+    }
+    progEarlierPlayers[2001] = {
+      uid: 2001,
+      name: 'Emile Smith Rowe',
+      position: 'AM (LC), M (C)',
+      age: 26,
+      abilityStars: 3.5,
+      potentialStars: 4.0,
+      attributes: { passing: 13, dribbling: 14, vision: 13, pace: 14, decisions: 13 },
+    };
+    const progEarlier = {
+      capturedAt: '2026-08-15T12:00:00.000Z',
+      saveDate: '2026-08-15',
+      clubName: 'Arsenal',
+      players: progEarlierPlayers,
+    };
+    const progLatestPlayers = {};
+    for (const [idx, p] of (parsedSeed?.players || []).slice(0, 6).entries()) {
+      const uid = p.uid || 1001 + idx;
+      progLatestPlayers[uid] = {
+        uid,
+        name: p.name,
+        position: p.position,
+        age: p.age,
+        abilityStars: p.ability,
+        potentialStars: p.potential,
+        attributes: { ...(p.attributes || {}), passing: 16, pace: 15, decisions: 16 },
+      };
+    }
+    const progLatest = {
+      capturedAt: '2026-11-15T12:00:00.000Z',
+      saveDate: '2026-11-15',
+      clubName: 'Arsenal',
+      players: progLatestPlayers,
+      formerPlayers: {
+        2001: {
+          uid: 2001,
+          name: 'Emile Smith Rowe',
+          position: 'AM (LC), M (C)',
+          age: 26,
+          status: 'at_new_club',
+          currentClub: 'Fulham',
+          onLoan: false,
+          isFreeAgent: false,
+          abilityStars: 3.5,
+          attributes: { passing: 15, dribbling: 16, vision: 15, pace: 14, decisions: 15 },
+        },
+      },
+    };
+
+    await client.evaluate(`(async () => {
+      localStorage.setItem(
+        'fm27_command_hub_progression_archive_v1',
+        JSON.stringify(${JSON.stringify([progEarlier, progLatest])}),
+      );
+      await new Promise((resolve) => {
+        let settled = false;
+        const finish = (v) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          resolve(v);
+        };
+        const timer = setTimeout(() => finish(false), 5000);
+        try {
+          const req = indexedDB.open('fm27_command_hub_save_cache_v1', 4);
+          req.onblocked = () => finish(false);
+          req.onupgradeneeded = () => {
+            try {
+              const db = req.result;
+              if (!db.objectStoreNames.contains('snapshot_history')) {
+                const st = db.createObjectStore('snapshot_history', { keyPath: 'cacheKey' });
+                st.createIndex('by_captured_at', 'capturedAt');
+              }
+            } catch {
+              finish(false);
+            }
+          };
+          req.onerror = () => finish(false);
+          req.onsuccess = () => {
+            try {
+              const db = req.result;
+              if (!db.objectStoreNames.contains('snapshot_history')) {
+                db.close();
+                finish(false);
+                return;
+              }
+              const tx = db.transaction(['snapshot_history'], 'readwrite');
+              const store = tx.objectStore('snapshot_history');
+              store.put(${JSON.stringify(earlierPoint)}, ${JSON.stringify(earlierPoint.cacheKey)});
+              store.put(${JSON.stringify(latestPoint)}, ${JSON.stringify(latestPoint.cacheKey)});
+              tx.oncomplete = () => { db.close(); finish(true); };
+              tx.onerror = () => { db.close(); finish(false); };
+              tx.onabort = () => { db.close(); finish(false); };
+            } catch {
+              finish(false);
+            }
+          };
+        } catch {
+          finish(false);
+        }
+      });
+      return true;
+    })()`);
+
+    // Reload onto Hub Journey panel with /api/fm27/journey-report stubbed to 200 so SaveSnapshotDiffPanel loads cleanly
+    await withFetchStub(
+      client,
+      {
+        urlPattern: '*/api/fm27/journey-report*',
+        status: 200,
+        body: JSON.stringify({
+          briefing: 'R716 seeded journey comparison summary.',
+          headline: 'Arsenal strong start',
+        }),
+      },
+      async () => {
+        await client.send('Page.reload', { ignoreCache: true });
+        await client.waitFor(SEEDED_HYDRATED_EXPR, {
+          timeout: 20000,
+          interval: 200,
+          label: 'hydration after R716 snapshot history seed',
+        });
+
+        const formerTabClicked = Boolean(
+          await client
+            .waitFor(
+              `(() => {
+                const btn = [...document.querySelectorAll('main button')].find(
+                  (b) => b.getClientRects().length > 0 && /Former Players\\s*\\(\\d+\\)/i.test((b.textContent || '').replace(/\\s+/g, ' ').trim()),
+                );
+                if (!btn) return false;
+                btn.click();
+                return true;
+              })()`,
+              { timeout: 15000, interval: 200, label: 'SaveSnapshotDiffPanel Former Players tab' },
+            )
+            .catch(() => false),
+        );
+
+        if (formerTabClicked) {
+          const formerState = await client
+            .waitFor(
+              `(() => {
+                const text = (document.querySelector('main')?.innerText || '').replace(/\\s+/g, ' ');
+                const hasPlayers =
+                  /Emile Smith Rowe/i.test(text) &&
+                  /Fulham/i.test(text) &&
+                  /Fabio Vieira/i.test(text) &&
+                  /Eddie Nketiah/i.test(text);
+                const hasFilters = /At New Club/i.test(text) && /On Loan/i.test(text) && /Free Agent/i.test(text);
+                return hasPlayers && hasFilters;
+              })()`,
+              {
+                timeout: 10000,
+                interval: 150,
+                label: 'SaveSnapshotDiffPanel Former Players content & filters',
+              },
+            )
+            .catch(() => false);
+          formerDiffOk = Boolean(formerState);
+        }
+        formerDiffDetail = `tabClicked=${formerTabClicked}, content=${formerDiffOk}`;
+
+        // Navigate away from Journey while /api/fm27/journey-report stub is still active
+        const progressionUrl = new URL('?tab=squad&panel=progression', args.url).toString();
+        await client.navigate(progressionUrl, 0);
+      },
+    );
+
+    // 3. On Squad Progression view, toggle Include Departed
+    const toggledDeparted = Boolean(
+      await client
+        .waitFor(
+          `(() => {
+            const btn = [...document.querySelectorAll('main button')].find(
+              (b) => b.getClientRects().length > 0 && /Include Departed\\s*\\(\\d+\\)/i.test((b.textContent || '').replace(/\\s+/g, ' ').trim()),
+            );
+            if (!btn) return false;
+            if (btn.getAttribute('aria-pressed') !== 'true') btn.click();
+            return true;
+          })()`,
+          { timeout: 15000, interval: 200, label: 'SquadProgressionView Include Departed toggle' },
+        )
+        .catch(() => false),
+    );
+
+    if (toggledDeparted) {
+      progressionDepartedOk = Boolean(
+        await client
+          .waitFor(
+            `(() => {
+              const text = (document.querySelector('main')?.innerText || '').replace(/\\s+/g, ' ');
+              return /Emile Smith Rowe/i.test(text) && /\\bLeft\\b|Fulham/i.test(text);
+            })()`,
+            {
+              timeout: 10000,
+              interval: 150,
+              label: 'SquadProgressionView departed player row rendered',
+            },
+          )
+          .catch(() => false),
+      );
+    }
+    progressionDetail = `toggled=${toggledDeparted}, rendered=${progressionDepartedOk}`;
+
+    const r716Boundary = await hasErrorBoundary(client);
+    check(
+      'R716 BestXiPitchCard, SaveSnapshotDiffPanel Former Players tab, and SquadProgressionView Include Departed render populated diffs',
+      Boolean(bestXiOk && formerDiffOk && progressionDepartedOk && !r716Boundary),
+      r716Boundary
+        ? 'AppErrorBoundary rendered'
+        : `bestXi=${bestXiOk}, formerDiff=(${formerDiffDetail}), progression=(${progressionDetail})`,
+    );
+  } finally {
+    await client
+      .evaluate(
+        `(async () => {
+          const playersTab = [...document.querySelectorAll('main [role="tab"], main button')].find(
+            (b) => b.getClientRects().length > 0 && /^Players$/i.test((b.textContent || '').trim()),
+          );
+          if (playersTab) playersTab.click();
+          try { localStorage.removeItem('fm27_command_hub_progression_archive_v1'); } catch {}
+          await new Promise((resolve) => {
+            const timer = setTimeout(resolve, 3000);
+            try {
+              const req = indexedDB.open('fm27_command_hub_save_cache_v1', 4);
+              req.onsuccess = () => {
+                try {
+                  const db = req.result;
+                  if (db.objectStoreNames.contains('snapshot_history')) {
+                    const tx = db.transaction(['snapshot_history'], 'readwrite');
+                    tx.objectStore('snapshot_history').delete('r716_seed_snap_1');
+                    tx.objectStore('snapshot_history').delete('r716_seed_snap_2');
+                    tx.oncomplete = () => { db.close(); clearTimeout(timer); resolve(true); };
+                    tx.onerror = tx.onabort = () => { db.close(); clearTimeout(timer); resolve(false); };
+                  } else {
+                    db.close();
+                    clearTimeout(timer);
+                    resolve(false);
+                  }
+                } catch { clearTimeout(timer); resolve(false); }
+              };
+              req.onerror = req.onblocked = () => { clearTimeout(timer); resolve(false); };
+            } catch { clearTimeout(timer); resolve(false); }
+          });
+        })()`,
+      )
+      .catch(() => null);
+    await client.navigate(args.url, 0).catch(() => null);
+    await seedAndReload(client, seedJson, 're-seed Arsenal after Save Chronicle & R716 scenario');
+  }
 }

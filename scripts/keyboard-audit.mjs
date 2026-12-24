@@ -23,6 +23,7 @@
 import { readFileSync } from 'node:fs';
 import {
   applyProfileEmulation,
+  clickTab,
   connect,
   FM_FILE_INPUT_SELECTOR,
   SAVE_HYDRATED_MARKER_EXPR,
@@ -575,11 +576,11 @@ async function sweepSection(client, args, tab, results, check) {
   return results;
 }
 
-async function checkDialog(client, label, openScript, check) {
+async function checkDialog(client, label, openScript, check, { expectedBaseDialogs = 0 } = {}) {
   await client.evaluate(openScript);
   await sleep(1500);
   const opened = await client.evaluate(DIALOG_PROBE);
-  if (!opened.open) {
+  if (!opened.open || opened.count <= expectedBaseDialogs) {
     check(
       `${label}: opens and is a named modal dialog`,
       false,
@@ -599,7 +600,7 @@ async function checkDialog(client, label, openScript, check) {
     await client.pressTab();
     await sleep(25);
     const state = await client.evaluate(DIALOG_PROBE);
-    if (!state.open) break;
+    if (!state.open || state.count <= expectedBaseDialogs) break;
     if (!state.focusInside) {
       escaped = i;
       break;
@@ -614,10 +615,10 @@ async function checkDialog(client, label, openScript, check) {
   await client.pressEscape();
   await sleep(600);
   const after = await client.evaluate(`(() => {
-    const surface = document.querySelector('[role="dialog"][aria-modal="true"]');
+    const surfaces = document.querySelectorAll('[role="dialog"][aria-modal="true"]');
     const active = document.activeElement;
     return {
-      closed: !surface,
+      closed: surfaces.length <= ${expectedBaseDialogs},
       tag: active?.tagName || 'none',
       onBody: !active || active === document.body,
       name: (active?.getAttribute?.('aria-label') || active?.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 40),
@@ -628,6 +629,71 @@ async function checkDialog(client, label, openScript, check) {
     `${label}: focus returns to the control that opened it`,
     !after.onBody,
     after.onBody ? 'focus fell to <body>' : `${after.tag} "${after.name}"`,
+  );
+}
+
+async function checkDisclosureDrawer(client, label, findTriggerExpr, panelSelector, check) {
+  const focused = await client.evaluate(`(() => {
+    const btn = (${findTriggerExpr});
+    if (!btn) return false;
+    btn.scrollIntoView({ block: 'center' });
+    btn.focus();
+    return document.activeElement === btn;
+  })()`);
+  check(`${label}: trigger is focusable`, Boolean(focused));
+  if (!focused) return;
+
+  await pressActivationKey(client, 'Enter');
+  await sleep(600);
+  const opened = await client.evaluate(`(() => {
+    const btn = (${findTriggerExpr});
+    const panel = document.querySelector(${JSON.stringify(panelSelector)});
+    return {
+      expanded: btn?.getAttribute('aria-expanded') === 'true',
+      panelPresent: Boolean(panel && panel.getClientRects().length > 0),
+    };
+  })()`);
+  check(
+    `${label}: Enter expands drawer with aria-expanded="true"`,
+    Boolean(opened.expanded && opened.panelPresent),
+    `expanded=${opened.expanded}, panel=${opened.panelPresent}`,
+  );
+  if (!opened.panelPresent) return;
+
+  // Verify Tab reaches focusable controls inside the expanded disclosure drawer
+  let reachedControl = false;
+  for (let i = 0; i < 15; i += 1) {
+    await client.pressTab();
+    await sleep(30);
+    const inPanel = await client.evaluate(`(() => {
+      const panel = document.querySelector(${JSON.stringify(panelSelector)});
+      return Boolean(panel && panel.contains(document.activeElement));
+    })()`);
+    if (inPanel) {
+      reachedControl = true;
+      break;
+    }
+  }
+  check(`${label}: Tab reaches interactive controls inside drawer`, reachedControl);
+
+  // Refocus trigger and collapse with Enter
+  await client.evaluate(`(() => {
+    const btn = (${findTriggerExpr});
+    if (btn) btn.focus();
+  })()`);
+  await pressActivationKey(client, 'Enter');
+  await sleep(400);
+  const closed = await client.evaluate(`(() => {
+    const btn = (${findTriggerExpr});
+    return {
+      collapsed: btn?.getAttribute('aria-expanded') === 'false',
+      onTrigger: document.activeElement === btn,
+    };
+  })()`);
+  check(
+    `${label}: Enter collapses drawer and keeps focus on trigger`,
+    Boolean(closed.collapsed && closed.onTrigger),
+    `collapsed=${closed.collapsed}, onTrigger=${closed.onTrigger}`,
   );
 }
 
@@ -1383,6 +1449,162 @@ async function runProfile(client, browserSend, profile, args, savePath, results)
       check,
     );
   }
+
+  // R776: Audit all 7 previously untested interactive overlays (5 modal dialogs + 2 inline disclosure drawers)
+  // 1. SquadFilterDrawer (Squad tab)
+  await clickTab(client.evaluate, sleep, 'Squad');
+  await sleep(700);
+  await checkDisclosureDrawer(
+    client,
+    'SquadFilterDrawer',
+    `[...document.querySelectorAll('main button')].find((b) => b.getClientRects().length > 0 && /^Filters\\b/i.test((b.getAttribute('aria-label') || b.textContent || '').replace(/\\s+/g, ' ').trim()))`,
+    '[role="group"][aria-label="Position group filter"]',
+    check,
+  );
+
+  // 2. FormationFitRetrainingDrawer, 3. RoleWeightEditorDrawer, 4. PitchPositionCoverSheet, 5. QuickCompareSheet (Tactics tab)
+  await clickTab(client.evaluate, sleep, 'Tactics');
+  await sleep(900);
+  await checkDisclosureDrawer(
+    client,
+    'FormationFitRetrainingDrawer',
+    `[...document.querySelectorAll('main button')].find((b) => b.getClientRects().length > 0 && /Fit & Retraining/i.test(b.textContent || ''))`,
+    'section[aria-label="Formation Fit and Retraining"]',
+    check,
+  );
+
+  // Ensure mobile PitchInspectStrip is expanded so Role Weights & Cover triggers are visible on 390x844
+  await client.evaluate(`(() => {
+    const strip = document.querySelector('[data-testid="pitch-inspect-strip"]');
+    const toggle = strip?.querySelector('button[aria-expanded="false"]');
+    if (toggle && toggle.getClientRects().length > 0) toggle.click();
+  })()`);
+  await sleep(350);
+
+  await checkDialog(
+    client,
+    'RoleWeightEditorDrawer',
+    `(() => {
+      const btn = [...document.querySelectorAll('main button')].find(
+        (b) => b.getClientRects().length > 0 && /Role Weights|Weights \\(Custom\\)/i.test((b.textContent || '').replace(/\\s+/g, ' ').trim()),
+      );
+      if (!btn) return false;
+      btn.scrollIntoView({ block: 'center' });
+      btn.focus();
+      btn.click();
+      return true;
+    })()`,
+    check,
+  );
+
+  await checkDialog(
+    client,
+    'PitchPositionCoverSheet',
+    `(() => {
+      const btn = [...document.querySelectorAll('main button')].find(
+        (b) => b.getClientRects().length > 0 && /Position Cover|Cover/i.test((b.textContent || '').replace(/\\s+/g, ' ').trim()),
+      );
+      if (!btn) return false;
+      btn.scrollIntoView({ block: 'center' });
+      btn.focus();
+      btn.click();
+      return true;
+    })()`,
+    check,
+  );
+
+  // Open PitchPositionCoverSheet again to audit nested QuickCompareSheet
+  const coverReopened = await client.evaluate(`(() => {
+    const btn = [...document.querySelectorAll('main button')].find(
+      (b) => b.getClientRects().length > 0 && /Position Cover|Cover/i.test((b.textContent || '').replace(/\\s+/g, ' ').trim()),
+    );
+    if (!btn) return false;
+    btn.click();
+    return true;
+  })()`);
+  if (coverReopened) {
+    await sleep(900);
+    await checkDialog(
+      client,
+      'QuickCompareSheet',
+      `(() => {
+        const dialog = document.querySelector('[role="dialog"][aria-modal="true"]');
+        if (!dialog) return false;
+        const btn = [...dialog.querySelectorAll('button')].find(
+          (b) =>
+            b.getClientRects().length > 0 &&
+            (/^VS Starter\\b|^VS$/i.test((b.textContent || '').replace(/\\s+/g, ' ').trim()) ||
+              /compare/i.test(b.getAttribute('aria-label') || '')),
+        );
+        if (!btn) return false;
+        btn.scrollIntoView({ block: 'center' });
+        btn.focus();
+        btn.click();
+        return true;
+      })()`,
+      check,
+      { expectedBaseDialogs: 1 },
+    );
+    await client.pressEscape();
+    await sleep(400);
+  }
+
+  // 6. StaffDetailModal (Staff tab)
+  await clickTab(client.evaluate, sleep, 'Staff');
+  await sleep(900);
+  await checkDialog(
+    client,
+    'StaffDetailModal',
+    `(() => {
+      const row = [...document.querySelectorAll('main tbody tr[tabindex="0"]')].find(
+        (r) => r.getClientRects().length > 0,
+      );
+      if (row) {
+        row.scrollIntoView({ block: 'center' });
+        row.focus();
+        row.click();
+        return true;
+      }
+      const btn = [...document.querySelectorAll('main button')].find(
+        (b) => b.getClientRects().length > 0 && /Albert Stuivenberg|Nicolas Jover|Inaki Cana|Carlos Cuesta/i.test(b.textContent || ''),
+      );
+      if (!btn) return false;
+      btn.scrollIntoView({ block: 'center' });
+      btn.focus();
+      btn.click();
+      return true;
+    })()`,
+    check,
+  );
+
+  // 7. AgentQuoteEditorModal (Transfers -> Shortlist)
+  await clickTab(client.evaluate, sleep, 'Transfers');
+  await sleep(800);
+  await client.evaluate(`(() => {
+    const btn = [...document.querySelectorAll('main button, main [role="tab"]')].find(
+      (b) => b.getClientRects().length > 0 && /Shortlist/i.test((b.textContent || '').trim()),
+    );
+    if (btn) btn.click();
+  })()`);
+  await sleep(700);
+  await checkDialog(
+    client,
+    'AgentQuoteEditorModal',
+    `(() => {
+      const btn = [...document.querySelectorAll('main button')].find(
+        (b) =>
+          b.getClientRects().length > 0 &&
+          (/Log agent quote for|Edit Quote for/i.test(b.getAttribute('aria-label') || '') ||
+            /^(Quote|Edit Quote)$/i.test((b.textContent || '').replace(/\\s+/g, ' ').trim())),
+      );
+      if (!btn) return false;
+      btn.scrollIntoView({ block: 'center' });
+      btn.focus();
+      btn.click();
+      return true;
+    })()`,
+    check,
+  );
 
   console.log(`  ${profile.name} finished in ${Math.round((Date.now() - started) / 1000)}s`);
 }

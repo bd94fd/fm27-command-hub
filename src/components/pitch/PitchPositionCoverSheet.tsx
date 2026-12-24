@@ -110,7 +110,7 @@ export const PitchPositionCoverSheet: React.NamedExoticComponent<PitchPositionCo
                 <Shield aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
                 Position Depth &amp; Cover · {slot.label}
               </div>
-              <SectionHeading level={3} scale="card" className="text-white truncate mt-0.5">
+              <SectionHeading level={2} scale="section" className="text-white truncate mt-0.5">
                 {slot.player
                   ? `Cover for ${slot.player.name} (${slot.combinedFitPct}% Fit)`
                   : `Available Cover for ${slot.label}`}

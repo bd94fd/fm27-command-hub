@@ -461,7 +461,7 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
                 <button
                   type="button"
                   onClick={() => onOpenTargetCard(target)}
-                  className="block max-w-full leading-snug break-words text-left rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900 after:content-[''] after:absolute after:inset-0"
+                  className="block min-h-6 max-w-full leading-snug break-words text-left rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900 after:content-[''] after:absolute after:inset-0"
                 >
                   {target.name}
                 </button>

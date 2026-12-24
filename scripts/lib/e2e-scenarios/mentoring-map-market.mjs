@@ -270,9 +270,31 @@ export async function runMentoringMapMarketScenario({ client, profile, seedJson,
       }
     }
 
+    let captaincyPanelOk = false;
+    let captaincyDetail = '';
+    if (cardReady) {
+      const capState = await client
+        .waitFor(
+          `(() => {
+            const panel = document.querySelector('[data-testid="captaincy-audit-panel"]');
+            if (!panel || panel.getClientRects().length === 0) return false;
+            const text = (panel.innerText || '').replace(/\\s+/g, ' ');
+            return /Martin Odegaard/i.test(text) && /Declan Rice/i.test(text) && /Captaincy/i.test(text);
+          })()`,
+          {
+            timeout: 10000,
+            interval: 150,
+            label: 'CaptaincyAuditPanel populated with Odegaard and Rice',
+          },
+        )
+        .catch(() => false);
+      captaincyPanelOk = Boolean(capState);
+      captaincyDetail = `captaincyPanel=${captaincyPanelOk}`;
+    }
+
     const boundary = await hasErrorBoundary(client);
     check(
-      'R605 Mentoring Influence Map switches chart/list with node inspection and Mentor Market Finder filters & tracks targets',
+      'R605 & R716 Mentoring Influence Map, Mentor Market Finder, and CaptaincyAuditPanel render populated holders & candidates',
       Boolean(
         cardReady &&
         mapChartReady &&
@@ -281,11 +303,12 @@ export async function runMentoringMapMarketScenario({ client, profile, seedJson,
         marketCardsReady &&
         budgetFiltered &&
         targetTracked &&
+        captaincyPanelOk &&
         !boundary,
       ),
       boundary
         ? 'AppErrorBoundary rendered'
-        : `card=${cardReady}, map=${mapChartReady}, inspected=${nodeInspected}, list=${switchedToList}, market=${marketCardsReady}, filtered=${budgetFiltered}, tracked=${targetTracked}`,
+        : `card=${cardReady}, map=${mapChartReady}, inspected=${nodeInspected}, list=${switchedToList}, market=${marketCardsReady}, filtered=${budgetFiltered}, tracked=${targetTracked}, ${captaincyDetail}`,
     );
   } finally {
     await client

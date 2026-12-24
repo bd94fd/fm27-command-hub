@@ -5,9 +5,9 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
 ## Live Status
 
 - **Repository:** `bd94fd/fm27-command-hub` (default branch `main`)
-- **Last Updated:** 24 December 2026 (`Roadmap: R775`)
-- **Roadmap Status:** Complete (`R01`–`R775` done; `0` open items · v1.1.0; `ROADMAP.md` trimmed to ~50 KB with `R661`–`R714` archived in `docs/roadmap-2026-12-23.md`)
-- **Next Roadmap Number:** **`Roadmap: R776`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
+- **Last Updated:** 24 December 2026 (`Roadmap: R776`)
+- **Roadmap Status:** Complete (`R01`–`R776` done; `0` open items · v1.1.0; `ROADMAP.md` trimmed to ~50 KB with `R661`–`R714` archived in `docs/roadmap-2026-12-23.md`)
+- **Next Roadmap Number:** **`Roadmap: R777`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
 - **Latest Real-Save Verification (`Kvv Zelzate 3.10.27.fm`, 257.2 MB, headless Chromium on Linux desktop — not physical phone):**
   - `smoke:e2e`: **56/56 pass** (desktop + mobile backup, wipe, restore, reload)
   - `offline:check`: **29/29 pass** (including full offline decode with zero signal)
@@ -20,6 +20,8 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
   1. Add `Kvv Zelzate 3.10.27.fm` (SHA-256 `b84ae3cf...`) to `tests/fixtures/real-saves/manifest.json` via `scripts/real-save-manifest.py` (with `fmsave` venv) — requires the local `.fm` save file on the user's machine (not committed in the repo).
 
 ### Recent Merged PRs
+
+- **`Roadmap: R776`** — Expand Test Coverage & QA (PR 4 of 4, final PR — enriched built-in campaign seed, R715–R718 Chromium E2E workflows, and 7-overlay axe-core & keyboard audits): extended `buildBuiltinCampaignSeed()` in `scripts/lib/campaign-seed.mjs` with all eight strictly visible R715/R716 fields (`crossLeagueValueIndex`, `hasAgreedFutureTransfer`/`agreedTransferClub`, `teamType`/`ownerTeamType`, `formerPlayers`, `captainUid`/`viceCaptainUid`, zero raw CA/PA or hidden attributes) locked in `src/services/campaignSeedContract.test.ts`; extended 5 Chromium E2E scenarios (`league-rivals-projections.mjs`, `mentoring-map-market.mjs`, `save-chronicle.mjs`, `tactics-mutations.mjs`, `set-piece-import.mjs`) across desktop (`90/90`) and mobile (`88/88`); expanded `scripts/a11y-audit.mjs` (`426/426`) and `scripts/keyboard-audit.mjs` (`408/408`) across `SquadFilterDrawer`, `FormationFitRetrainingDrawer`, `RoleWeightEditorDrawer`, `PitchPositionCoverSheet`, `QuickCompareSheet`, `StaffDetailModal`, and `AgentQuoteEditorModal`; fixed three genuine WCAG 2.2 defects uncovered (`RoleWeightEditorDrawer.tsx` & `PitchPositionCoverSheet.tsx` `SectionHeading` `level={2} scale="section"` heading order; `ShortlistView.tsx` target-name button `min-h-6`).
 
 - **`Roadmap: R775`** — Expand Test Coverage & QA (PR 3 of 4 — interactive React UI component test suites & full `.tsx` coverage baseline pruning, zero runtime changes): added 13 new colocated interactive `.test.tsx` suites (`SquadListToolbar.test.tsx`, `SquadListView.test.tsx`, `SquadDataTable.test.tsx`, `PresetTeamInstructionsEditor.test.tsx`, `MobilePlayerCard.test.tsx`, `MatchdayCompanionView.test.tsx`, `StatusPillOverflow.test.tsx`, `QuickCompareSheet.test.tsx`, `ShortlistSwitcherStrip.test.tsx`, `SelectionCompareDock.test.tsx`, `AttributesTab.test.tsx`, `StaffActionPlanPanel.test.tsx`, `AnalystComposer.test.tsx`) and extended `ContractExpiryCentre.test.tsx`, `MetricInfoPopover.test.tsx`, and `CommandHubApp.test.tsx` using `createComponentTestHarness`; ran `node scripts/run-tests.mjs --coverage --update-baseline` to prune all 15 `src/**/*.tsx` entries from `scripts/coverage-per-file-baseline.json` (zero React UI entries remaining; only the 5 Core TS entries retained).
 

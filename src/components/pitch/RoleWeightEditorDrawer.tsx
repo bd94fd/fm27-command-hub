@@ -659,7 +659,7 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
             <span>Role Weight Editor · {slotLabel}</span>
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-2">
-            <SectionHeading level={3} scale="card" className="text-white truncate">
+            <SectionHeading level={2} scale="section" className="text-white truncate">
               {activeRoleName}
             </SectionHeading>
             <StatusBadge tone={selectedPhase === 'in' ? 'positive' : 'info'}>
