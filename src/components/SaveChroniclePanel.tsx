@@ -463,11 +463,13 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
 
   const handleExport = (format: 'html' | 'markdown') => {
     if (!canExport) return;
+    const isDemoMode = chronicleStorage.isDemoMode;
     const payload = {
       clubName,
       saveDate,
       chapters: enrichedChapters,
       recap: recapReport.hasData ? recapReport : null,
+      isDemoMode,
     };
     const isHtml = format === 'html';
     const content = isHtml ? buildSaveChronicleHtml(payload) : buildSaveChronicleMarkdown(payload);
@@ -476,6 +478,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
       saveDate,
       'save-chronicle',
       isHtml ? 'html' : 'md',
+      isDemoMode,
     );
     const label = isHtml ? 'HTML' : 'Markdown';
     if (downloadTextFile(filename, content, isHtml ? 'text/html' : 'text/markdown')) {

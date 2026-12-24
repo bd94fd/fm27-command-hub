@@ -509,6 +509,7 @@ function AppOverlaysInner(props: AppOverlaysProps) {
             saveDate={saveDate}
             activeInjuries={hydratedFmSave?.decodedPayload?.activeInjuries}
             isFastSync={Boolean(hydratedFmSave?.fastSync)}
+            isDemoMode={isDemoMode}
             onRequestFullSync={onRequestFullSync}
             playedMatchesCount={
               hydratedFmSave?.decodedPayload?.playedMatches?.length ?? matches.length

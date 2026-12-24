@@ -31,6 +31,7 @@ export interface SeasonRecapAwardsCardProps {
   bankBalance?: number | null;
   runwayLabel?: string | null;
   tacticFormation?: string | null;
+  isDemoMode?: boolean;
   onAskAnalyst?: (prompt: string) => void;
 }
 
@@ -43,6 +44,7 @@ export const SeasonRecapAwardsCard: React.FC<SeasonRecapAwardsCardProps> = ({
   bankBalance,
   runwayLabel,
   tacticFormation,
+  isDemoMode = false,
   onAskAnalyst,
 }) => {
   const { currencySymbol } = useCurrency();
@@ -77,12 +79,13 @@ export const SeasonRecapAwardsCard: React.FC<SeasonRecapAwardsCardProps> = ({
   }
 
   const handleExportHtml = () => {
-    const html = buildSeasonRecapHtml(report);
+    const html = buildSeasonRecapHtml(report, { isDemoMode });
     const filename = buildChronicleExportFilename(
       report.clubName,
       report.saveDate,
       'season-recap',
       'html',
+      isDemoMode,
     );
     const ok = downloadTextFile(filename, html, 'text/html');
     if (ok) {
@@ -93,12 +96,13 @@ export const SeasonRecapAwardsCard: React.FC<SeasonRecapAwardsCardProps> = ({
   };
 
   const handleExportMarkdown = () => {
-    const markdown = buildSeasonRecapMarkdown(report);
+    const markdown = buildSeasonRecapMarkdown(report, { isDemoMode });
     const filename = buildChronicleExportFilename(
       report.clubName,
       report.saveDate,
       'season-recap',
       'md',
+      isDemoMode,
     );
     const ok = downloadTextFile(filename, markdown, 'text/markdown');
     if (ok) {

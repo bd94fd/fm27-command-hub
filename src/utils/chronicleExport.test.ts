@@ -499,3 +499,121 @@ test('R738: enriched Chronicle Markdown and HTML exports omit trialist names and
     assert.ok(output.includes('Academy Wonderkid'));
   }
 });
+
+test('R757: buildChronicleExportFilename emits fm27-demo- prefix only when isDemoMode is true', () => {
+  assert.equal(
+    buildChronicleExportFilename('KVV Zelzate', '15/05/2028', 'season-recap', 'html', true),
+    'fm27-demo-kvv-zelzate-15-05-2028-season-recap.html',
+  );
+  assert.equal(
+    buildChronicleExportFilename('KVV Zelzate', '15/05/2028', 'save-chronicle', 'md', true),
+    'fm27-demo-kvv-zelzate-15-05-2028-save-chronicle.md',
+  );
+  assert.equal(
+    buildChronicleExportFilename('KVV Zelzate', '15/05/2028', 'season-recap', 'html', false),
+    'fm27-kvv-zelzate-15-05-2028-season-recap.html',
+  );
+});
+
+test('R757: Season Recap HTML and Markdown include Demo Mode banners/disclaimers when isDemoMode is true (including zero awards) and omit them for real saves', () => {
+  const report = makeRecapReport();
+  const realHtml = buildSeasonRecapHtml(report);
+  const realMd = buildSeasonRecapMarkdown(report);
+  assert.equal(realHtml.includes('DEMO SAMPLE CLUB'), false);
+  assert.equal(realHtml.includes('<div class="demo-notice">'), false);
+  assert.equal(realHtml.includes('Demo Mode sample club data'), false);
+  assert.equal(realMd.includes('Demo Mode'), false);
+
+  const demoHtml = buildSeasonRecapHtml(report, { isDemoMode: true });
+  assert.ok(demoHtml.includes('FM27 Command Hub · DEMO SAMPLE CLUB · Season Recap &amp; Awards'));
+  assert.ok(
+    demoHtml.includes(
+      '<div class="demo-notice">Demo Mode · Sample club data (not from a personal FM27 save file)</div>',
+    ),
+  );
+  assert.ok(
+    demoHtml.includes(
+      '<footer>Generated offline by FM27 Command Hub · Demo Mode sample club data (not from a personal FM27 save file). Visible match stats, ratings, and star ratings only.</footer>',
+    ),
+  );
+
+  const zeroAwardDemoReport = makeRecapReport({ awards: [] });
+  const demoMd = buildSeasonRecapMarkdown(zeroAwardDemoReport, { isDemoMode: true });
+  assert.ok(
+    demoMd.includes('> **Demo Mode:** Sample club data (not from a personal FM27 save file).'),
+  );
+  assert.ok(demoMd.includes('_No season awards recorded yet._'));
+  assert.ok(
+    demoMd.endsWith('_Demo Mode sample club data (not from a personal FM27 save file)._\n'),
+  );
+});
+
+test('R757: Save Chronicle HTML and Markdown include Demo Mode banners/disclaimers when isDemoMode is true (including zero chapters) and omit them for real saves', () => {
+  const chapter = makeChapter();
+  const recap = makeRecapReport();
+
+  const realHtml = buildSaveChronicleHtml({
+    clubName: 'KVV Zelzate',
+    saveDate: '31/12/2027',
+    chapters: [chapter],
+    recap,
+  });
+  const realMd = buildSaveChronicleMarkdown({
+    clubName: 'KVV Zelzate',
+    saveDate: '31/12/2027',
+    chapters: [chapter],
+    recap,
+  });
+  assert.equal(realHtml.includes('DEMO SAMPLE CLUB'), false);
+  assert.equal(realHtml.includes('<div class="demo-notice">'), false);
+  assert.equal(realHtml.includes('Demo Mode sample club data'), false);
+  assert.equal(realMd.includes('Demo Mode'), false);
+
+  const demoHtml = buildSaveChronicleHtml({
+    clubName: 'KVV Zelzate',
+    saveDate: '31/12/2027',
+    chapters: [],
+    recap,
+    isDemoMode: true,
+  });
+  assert.ok(demoHtml.includes('FM27 Command Hub · DEMO SAMPLE CLUB · Save Chronicle'));
+  assert.ok(
+    demoHtml.includes(
+      '<div class="demo-notice">Demo Mode · Sample club data (not from a personal FM27 save file)</div>',
+    ),
+  );
+  assert.ok(
+    demoHtml.includes(
+      '<footer>Generated offline by FM27 Command Hub · Demo Mode sample club data (not from a personal FM27 save file). Visible match stats, star ratings, transfers, and finances only.</footer>',
+    ),
+  );
+
+  const emptyDemoMd = buildSaveChronicleMarkdown({
+    clubName: 'KVV Zelzate',
+    saveDate: '31/12/2027',
+    chapters: [],
+    recap,
+    isDemoMode: true,
+  });
+  assert.ok(
+    emptyDemoMd.includes('> **Demo Mode:** Sample club data (not from a personal FM27 save file).'),
+  );
+  assert.ok(emptyDemoMd.includes('_No chronicle chapters written yet._'));
+  assert.ok(
+    emptyDemoMd.endsWith('_Demo Mode sample club data (not from a personal FM27 save file)._\n'),
+  );
+
+  const richDemoMd = buildSaveChronicleMarkdown({
+    clubName: 'KVV Zelzate',
+    saveDate: '31/12/2027',
+    chapters: [chapter],
+    recap,
+    isDemoMode: true,
+  });
+  assert.ok(
+    richDemoMd.includes('> **Demo Mode:** Sample club data (not from a personal FM27 save file).'),
+  );
+  assert.ok(
+    richDemoMd.endsWith('_Demo Mode sample club data (not from a personal FM27 save file)._\n'),
+  );
+});

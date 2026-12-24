@@ -18,6 +18,7 @@ import {
 import { makeComponentPlayer, makeComponentSquad } from '../test/componentFixtures';
 import type { PlayerRecord, ShortlistRecord } from '../types/fm27';
 import { CompareTrayProvider } from '../context/CompareTrayContext';
+import { CurrencyProvider } from '../context/CurrencyContext';
 import { PlayerDetailModal } from './PlayerDetailModal';
 
 function renderWithProviders(ui: React.ReactElement) {
@@ -455,5 +456,97 @@ describe('PlayerDetailModal interactive component tests', () => {
     assert.ok(title.includes('Driven'));
     assert.ok(title.includes('(exp 2028-06-30)'));
     assert.ok(title.includes('£72M') || title.includes('72'));
+  });
+
+  test('R757: forwards active currencySymbol and isDemoMode when exporting a player card PNG', async () => {
+    const player = makeComponentPlayer({
+      id: 'demo-eur-1',
+      name: 'René Vanden Borre',
+      wagePw: 18_500,
+    });
+
+    const drawnText: string[] = [];
+    const downloads: string[] = [];
+    const originalCreateElement = harness.document.createElement.bind(harness.document);
+    harness.document.createElement = ((tag: string, options?: ElementCreationOptions) => {
+      if (tag === 'canvas') {
+        const ctx = new Proxy(
+          {},
+          {
+            get(_t, prop: string) {
+              if (prop === 'createLinearGradient') {
+                return () => ({ addColorStop: () => undefined });
+              }
+              if (prop === 'fillText') {
+                return (text: string) => {
+                  drawnText.push(text);
+                };
+              }
+              return () => undefined;
+            },
+            set() {
+              return true;
+            },
+          },
+        );
+        return {
+          width: 0,
+          height: 0,
+          getContext: () => ctx,
+          toDataURL: () => 'data:image/png;base64,test',
+        } as unknown as HTMLCanvasElement;
+      }
+      const el = originalCreateElement(tag, options);
+      if (tag === 'a') {
+        const anchor = el as HTMLAnchorElement;
+        anchor.click = () => {
+          downloads.push(anchor.download);
+        };
+      }
+      return el;
+    }) as typeof harness.document.createElement;
+
+    try {
+      render(
+        <CurrencyProvider currencySymbol="€">
+          <CompareTrayProvider>
+            <PlayerDetailModal
+              player={player}
+              squadPlayers={[player]}
+              shortlists={[]}
+              isManagedClubPlayer
+              isDemoMode
+              onClose={() => {}}
+              onAddRecruitment={() => {}}
+              onAddToShortlist={() => {}}
+            />
+          </CompareTrayProvider>
+        </CurrencyProvider>,
+      );
+
+      const exportButtons = screen.getAllByRole('button', { name: /Export PNG/i });
+      assert.ok(exportButtons.length >= 1);
+      fireEvent.click(exportButtons[0]);
+
+      await waitFor(() => {
+        assert.equal(downloads.length, 1);
+      });
+
+      assert.equal(downloads[0], 'fm27-demo-ren-vanden-borre-card.png');
+      assert.ok(
+        drawnText.includes('FM27 COMMAND HUB · DEMO SAMPLE CLUB · DUAL-PHASE PLAYER CARD'),
+        'Expected Demo Mode title on exported card',
+      );
+      assert.ok(
+        drawnText.some((line) => line.includes('€18.5K/w') && !line.includes('£')),
+        'Expected active EUR wage formatting on exported card',
+      );
+      assert.ok(
+        drawnText.some((line) => /Demo (Sample Club|Mode)/i.test(line)),
+        'Expected Demo Mode badge/footer line on exported card',
+      );
+    } finally {
+      harness.document.createElement = originalCreateElement;
+    }
   });
 });
