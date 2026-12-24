@@ -5,6 +5,7 @@ import { MobileSummaryBar } from '../mobile/MobileSummaryBar';
 import { InlineMetricStrip, type InlineMetricItem } from '../shell/InlineMetricStrip';
 import { WorkspaceHeaderRow } from '../shell/WorkspaceViewShell';
 import { SectionHeading } from '../ui/SectionHeading';
+import { StatusBadge } from '../ui/StatusBadge';
 import { ToggleButton } from '../ToggleButton';
 import { useCurrency } from '../../context/CurrencyContext';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
@@ -310,45 +311,43 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
       {(transferWindows || activeOffersSummary || financialRunway) && (
         <div className="flex flex-wrap items-center gap-1.5">
           {transferWindows && typeof transferWindows.isOpen === 'boolean' && (
-            <span
-              className={`rounded-md border px-2 py-0.5 type-meta font-mono font-semibold ${
-                transferWindows.isOpen
-                  ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
-                  : 'bg-slate-800 text-slate-400 border-slate-700'
-              }`}
+            <StatusBadge
+              tone={transferWindows.isOpen ? 'positive' : 'neutral'}
+              size="sm"
+              className="font-mono"
             >
               {formatTransferWindowCountdown(transferWindows)}
-            </span>
+            </StatusBadge>
           )}
           {activeOffersSummary && (
-            <span
+            <StatusBadge
               title={activeOffersSummary}
-              className={`rounded-md border px-2 py-0.5 type-meta font-mono font-semibold tabular-nums ${
-                postDealBudgetLedger.pendingBidsExhaustBudget
-                  ? 'bg-rose-500/15 text-rose-300 border-rose-500/40'
-                  : 'bg-amber-500/15 text-amber-300 border-amber-500/40'
-              }`}
+              tone={postDealBudgetLedger.pendingBidsExhaustBudget ? 'critical' : 'warning'}
+              size="sm"
+              className="font-mono tabular-nums"
             >
               Active Bids ({activeTransferOffers.length})
               {postDealBudgetLedger.pendingIncomingFeesOut > 0 &&
               postDealBudgetLedger.ifPendingBidsComplete.transferBudget !== null
                 ? ` · ${postDealBudgetLedger.ifPendingBidsComplete.transferBudgetLabel} left`
                 : ''}
-            </span>
+            </StatusBadge>
           )}
           {financialRunway && (
-            <span
-              className={`inline-flex rounded-md border px-2 py-0.5 type-meta font-mono font-semibold tabular-nums ${
+            <StatusBadge
+              tone={
                 financialRunway.status === 'Critical'
-                  ? 'bg-rose-500/15 text-rose-300 border-rose-500/40'
+                  ? 'critical'
                   : financialRunway.status === 'Warning'
-                    ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
-                    : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
-              }`}
+                    ? 'warning'
+                    : 'positive'
+              }
+              size="sm"
+              className="font-mono tabular-nums"
             >
               Runway: {financialRunway.status} (
               {financialRunway.runwayMonths < 999 ? `${financialRunway.runwayMonths}m` : 'Pos'})
-            </span>
+            </StatusBadge>
           )}
         </div>
       )}
@@ -378,7 +377,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
               OVER LIMIT — trim or loan senior squad before registration lock
             </p>
           )}
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 type-meta font-mono text-slate-500 dark:text-slate-400">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 type-meta font-mono text-slate-500 dark:text-slate-400">
             {competitionRules.minHomegrownClub !== null && (
               <span>Min HGC: {competitionRules.minHomegrownClub}</span>
             )}
@@ -485,7 +484,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
                     <div
                       role="group"
                       aria-label="Squad audit scope"
-                      className="flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 shrink-0"
+                      className="flex items-center gap-0.5 p-0.5 rounded-lg surface-recessed border border-slate-200 dark:border-slate-800 shrink-0"
                     >
                       <button
                         type="button"
@@ -614,8 +613,8 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
       <div
         className={
           showMobileStrategy
-            ? 'order-3 desktop-shell:order-1 space-y-2.5 sm:space-y-4'
-            : 'hidden desktop-shell:block desktop-shell:order-1 space-y-2.5 sm:space-y-4'
+            ? 'order-3 desktop-shell:order-1 space-y-3 sm:space-y-4'
+            : 'hidden desktop-shell:block desktop-shell:order-1 space-y-3 sm:space-y-4'
         }
       >
         <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
@@ -640,14 +639,14 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
                 type="button"
                 onClick={() => onOpenKnowledgeBase('recruitment SCR contracts')}
                 aria-label="FM27 Why — Open FM27 Knowledge Base for Recruitment, SCR & Contracts"
-                className="min-h-[44px] desktop-shell:min-h-[36px] px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-950 text-slate-300 hover:text-white hover:border-slate-600 type-meta font-medium inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-lg border border-slate-700 surface-recessed text-slate-300 hover:text-white hover:border-slate-600 type-meta font-medium inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
               >
                 <BookOpen className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
                 <span>FM27 Why</span>
               </button>
             )}
             {youthReservesCount > 0 && (
-              <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-950 border border-slate-800">
+              <div className="flex items-center gap-0.5 p-0.5 rounded-lg surface-recessed border border-slate-800">
                 <ToggleButton
                   pressed={!includeYouthInAudit}
                   onClick={() => setIncludeYouthInAudit(false)}

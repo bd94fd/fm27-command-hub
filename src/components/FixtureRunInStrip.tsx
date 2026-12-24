@@ -50,7 +50,7 @@ export const FixtureRunInStrip: React.FC<FixtureRunInStripProps> = ({
       data-testid={compact ? 'match-log-upcoming-run-in' : 'match-prep-fixture-run-in'}
       className={
         compact
-          ? 'min-w-0 max-w-full overflow-x-clip rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3 space-y-2.5'
+          ? 'min-w-0 max-w-full overflow-x-clip rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3 space-y-3'
           : 'min-w-0 max-w-full overflow-x-clip rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-4 space-y-3'
       }
     >

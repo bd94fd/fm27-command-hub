@@ -282,7 +282,7 @@ export function OverviewTab({
 
       {/* Strengths & Watchpoints */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        <div className="rounded-xl surface-recessed p-4 space-y-2.5">
+        <div className="rounded-xl surface-recessed p-4 space-y-3">
           <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-300">
             <CheckCircle2 className="h-3.5 w-3.5" />
             Top Strengths
@@ -306,7 +306,7 @@ export function OverviewTab({
           )}
         </div>
 
-        <div className="rounded-xl surface-recessed p-4 space-y-2.5">
+        <div className="rounded-xl surface-recessed p-4 space-y-3">
           <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-300">
             <AlertTriangle className="h-3.5 w-3.5" />
             Key Watchpoints

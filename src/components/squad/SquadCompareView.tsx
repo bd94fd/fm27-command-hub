@@ -313,7 +313,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
       <button
         type="button"
         onClick={() => handleOpenPicker(slot)}
-        className={`min-h-[44px] min-w-0 rounded-xl border bg-slate-950/60 hover:bg-slate-800 px-2.5 py-2 text-left transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 ${
+        className={`min-h-[44px] min-w-0 rounded-xl border surface-recessed hover:bg-slate-800 px-3 py-2 text-left transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 ${
           isA
             ? 'border-emerald-500/40 focus-visible:ring-emerald-400'
             : 'border-sky-500/40 focus-visible:ring-sky-400'
@@ -341,7 +341,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
   };
 
   return (
-    <div className="mt-3 space-y-3.5">
+    <div className="mt-3 space-y-4">
       {!canCompare ? (
         <div className="py-8 text-center text-xs text-slate-400">
           Load at least 2 players to run a side-by-side comparison.
@@ -351,7 +351,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
           {/* Single Sticky VS Header (replaces stacked selects & duplicate snapshot cards) */}
           <div
             ref={vsHeaderRef}
-            className="sticky top-[var(--app-header-offset,0px)] desktop-shell:top-16 z-20 transition-[top] duration-200 rounded-xl border border-slate-800 bg-slate-900 p-2.5 sm:p-3 space-y-2 shadow-sm"
+            className="sticky top-[var(--app-header-offset,0px)] desktop-shell:top-16 z-20 transition-[top] duration-200 rounded-xl border border-slate-800 bg-slate-900 p-3 space-y-2 shadow-sm"
           >
             {compareTray && compareTray.targets.length > 0 && (
               <div className="flex items-center justify-between gap-2 pb-1 border-b border-slate-800/80">
@@ -401,7 +401,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                 <button
                   type="button"
                   onClick={() => handleOpenPicker('c')}
-                  className="flex-1 min-h-[44px] desktop-shell:min-h-[40px] min-w-0 flex items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-slate-950/60 hover:bg-slate-800 px-2.5 py-1.5 text-left cursor-pointer"
+                  className="flex-1 min-h-[44px] desktop-shell:min-h-[40px] min-w-0 flex items-center justify-between gap-2 rounded-lg border border-amber-500/40 surface-recessed hover:bg-slate-800 px-3 py-2 text-left cursor-pointer"
                 >
                   <div className="min-w-0 flex items-center gap-2">
                     <span className="type-label font-bold uppercase tracking-wider text-amber-300 shrink-0">
@@ -430,7 +430,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                   type="button"
                   aria-label="Remove third player"
                   onClick={handleRemoveThirdPlayer}
-                  className="min-h-[44px] desktop-shell:min-h-[40px] inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 type-meta font-semibold text-slate-300 hover:text-white cursor-pointer"
+                  className="min-h-[44px] desktop-shell:min-h-[40px] inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-3 type-meta font-semibold text-slate-300 hover:text-white cursor-pointer"
                 >
                   <X aria-hidden="true" className="h-3.5 w-3.5" />
                   Remove
@@ -505,7 +505,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                           type="button"
                           aria-pressed={h2hPairKey === pair.id}
                           onClick={() => setH2hPairKey(pair.id)}
-                          className={`min-h-[44px] desktop-shell:min-h-[36px] px-2.5 rounded-lg border font-semibold cursor-pointer transition ${
+                          className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 rounded-lg border font-semibold cursor-pointer transition ${
                             h2hPairKey === pair.id
                               ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-200'
                               : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-slate-200'
@@ -529,7 +529,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
               {activeTab === 'charts' && (
                 <div
                   {...compareTablist.getPanelProps('charts')}
-                  className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 sm:p-4"
+                  className="rounded-xl border border-slate-800 surface-recessed p-4"
                 >
                   <MultiPlayerComparisonChart
                     dataset={multiDataset}
@@ -547,7 +547,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                     rows={attributeRows}
                     getRowKey={(row) => row.key}
                     dense
-                    containerClassName="rounded-xl border border-slate-800 bg-slate-950/60 overflow-x-auto overflow-y-auto max-h-[70vh] min-w-0"
+                    containerClassName="rounded-xl border border-slate-800 surface-recessed overflow-x-auto overflow-y-auto max-h-[70vh] min-w-0"
                     tableClassName="w-full text-xs border-collapse"
                     tbodyClassName="divide-y divide-slate-800"
                     columns={
@@ -662,7 +662,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
             ariaLabel={`Select Player ${pickerSlot ? pickerSlot.toUpperCase() : ''}`}
             closeAriaLabel="Close player picker"
             maxWidthClass="sm:max-w-md"
-            bodyClassName="p-3.5 space-y-3"
+            bodyClassName="p-4 space-y-3"
             header={
               <div className="min-w-0">
                 <div className="type-label font-semibold uppercase tracking-wider text-emerald-400">
@@ -685,7 +685,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                 onChange={(e) => setPickerQuery(e.target.value)}
                 placeholder="Search by name or position..."
                 aria-label="Search squad players"
-                className="w-full min-h-[44px] rounded-xl border border-slate-700 bg-slate-950 pl-9 pr-3 text-xs text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="w-full min-h-[44px] rounded-xl border border-slate-700 surface-recessed pl-9 pr-3 text-xs text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
             </div>
 

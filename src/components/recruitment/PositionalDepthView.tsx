@@ -36,7 +36,7 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
   return (
     <div className="space-y-3">
       {/* Squad Depth Audit Summary Bar */}
-      <div className="rounded-xl border border-slate-800 bg-slate-900/70 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div className="rounded-xl border border-slate-800 bg-slate-900/70 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex flex-wrap items-center gap-2 text-slate-300">
           <span className="font-semibold text-white">Squad-Relative Primary Depth</span>
           <span className="text-slate-500">·</span>
@@ -132,14 +132,14 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
               </div>
 
               {isSuccessionGap && (
-                <div className="rounded-lg border border-sky-500/35 bg-sky-950/35 p-2.5 type-meta text-sky-200 leading-snug">
+                <div className="rounded-lg border border-sky-500/35 bg-sky-950/35 p-3 type-meta text-sky-200 leading-snug">
                   All senior primary options are <strong>28+</strong> with{' '}
                   <strong>no U23 cover</strong> — scout a U23 successor.
                 </div>
               )}
 
               {isPromoteInternal && (
-                <div className="rounded-lg border border-emerald-500/35 bg-emerald-950/30 p-2.5 type-meta text-emerald-100 space-y-1">
+                <div className="rounded-lg border border-emerald-500/35 bg-emerald-950/30 p-3 type-meta text-emerald-100 space-y-1">
                   <div className="font-bold flex items-center gap-1 text-emerald-300">
                     <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
                     <span>
@@ -158,7 +158,7 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
               )}
 
               {isThin && (
-                <div className="rounded-lg border border-rose-500/30 bg-rose-950/40 p-2.5 type-meta text-rose-200 space-y-1">
+                <div className="rounded-lg border border-rose-500/30 bg-rose-950/40 p-3 type-meta text-rose-200 space-y-1">
                   <div className="font-bold flex items-center gap-1 text-rose-300">
                     <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
                     <span>
@@ -189,7 +189,7 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                   );
                   const actionableMatches = bucketMatches.filter((m) => m.isActionable);
                   return (
-                    <div className="rounded-lg border border-sky-500/30 bg-sky-950/20 p-2.5 space-y-1.5 type-meta">
+                    <div className="rounded-lg border border-sky-500/30 bg-sky-950/20 p-3 space-y-1.5 type-meta">
                       <div className="flex items-center justify-between gap-1.5 font-bold text-sky-200">
                         <span className="inline-flex items-center gap-1">
                           <Sparkles className="h-3.5 w-3.5 text-sky-300 shrink-0" />
@@ -208,7 +208,7 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                               key={m.target.uid}
                               type="button"
                               onClick={() => onOpenShortlistTarget?.(m.target)}
-                              className="w-full rounded-lg border border-slate-800 bg-slate-950/85 hover:border-emerald-500/50 px-2.5 py-1.5 text-left transition cursor-pointer"
+                              className="w-full rounded-lg border border-slate-800 surface-recessed hover:border-emerald-500/50 px-3 py-2 text-left transition cursor-pointer"
                             >
                               <div className="flex items-center justify-between gap-1.5">
                                 <span className="font-semibold text-white truncate">
@@ -263,7 +263,7 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                           key={p.id}
                           type="button"
                           onClick={() => onSelectPlayer(p)}
-                          className="w-full flex items-center justify-between gap-2 rounded-lg bg-slate-950/60 border border-slate-800/80 px-2.5 py-2 text-xs hover:border-emerald-500/40 transition text-left cursor-pointer"
+                          className="w-full flex items-center justify-between gap-2 rounded-lg surface-recessed border border-slate-800/80 px-3 py-2 text-xs hover:border-emerald-500/40 transition text-left cursor-pointer"
                         >
                           <div className="min-w-0 flex-1">
                             <div className="font-medium text-slate-100 break-words leading-tight">
@@ -312,7 +312,7 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                           key={`rdy-${p.id}`}
                           type="button"
                           onClick={() => onSelectPlayer(p)}
-                          className="w-full flex items-center justify-between gap-2 rounded-lg bg-emerald-950/30 border border-emerald-500/35 px-2.5 py-1.5 type-meta hover:border-emerald-400/70 transition text-left cursor-pointer"
+                          className="w-full flex items-center justify-between gap-2 rounded-lg bg-emerald-950/30 border border-emerald-500/35 px-3 py-2 type-meta hover:border-emerald-400/70 transition text-left cursor-pointer"
                         >
                           <div className="min-w-0 flex-1">
                             <span className="text-emerald-50 font-semibold break-words">
@@ -383,7 +383,7 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                           key={`yth-${p.id}`}
                           type="button"
                           onClick={() => onSelectPlayer(p)}
-                          className="w-full flex items-center justify-between gap-2 rounded-lg bg-slate-950/60 border border-sky-500/25 px-2.5 py-1.5 type-meta hover:border-sky-400/50 transition text-left cursor-pointer"
+                          className="w-full flex items-center justify-between gap-2 rounded-lg surface-recessed border border-sky-500/25 px-3 py-2 type-meta hover:border-sky-400/50 transition text-left cursor-pointer"
                         >
                           <div className="min-w-0 flex-1">
                             <span className="text-slate-100 font-medium break-words">

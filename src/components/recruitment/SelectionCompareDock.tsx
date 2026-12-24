@@ -206,9 +206,9 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
             style={{
               bottom: 'calc(12px + env(safe-area-inset-bottom, 0px))',
             }}
-            className="desktop-shell:hidden fixed left-1/2 -translate-x-1/2 z-40 m-0 w-[calc(100%-24px)] max-w-md rounded-2xl border border-emerald-500/35 bg-slate-900/95 px-3.5 py-2.5 shadow-[0_12px_32px_rgba(0,0,0,0.65)] backdrop-blur-md"
+            className="desktop-shell:hidden fixed left-1/2 -translate-x-1/2 z-40 m-0 w-[calc(100%-24px)] max-w-md rounded-2xl border border-emerald-500/35 bg-slate-900/95 px-4 py-3 shadow-[0_12px_32px_rgba(0,0,0,0.65)] backdrop-blur-md"
           >
-            <div className="flex items-center justify-between gap-2.5">
+            <div className="flex items-center justify-between gap-3">
               <div className="min-w-0 flex-1">
                 <div className="type-label font-bold uppercase tracking-wider text-emerald-400">
                   Compare ({compareTrayTargets.length}/3)
@@ -241,7 +241,7 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
           <div className="hidden desktop-shell:block">
             <div
               ref={desktopDockRef}
-              className="fixed bottom-4 right-6 z-40 max-w-xl rounded-2xl border border-emerald-500/40 bg-slate-900/95 backdrop-blur-md shadow-2xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2"
+              className="fixed bottom-4 right-6 z-40 max-w-xl rounded-2xl border border-emerald-500/40 bg-slate-900/95 backdrop-blur-md shadow-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2"
             >
               <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                 <span className="type-label font-bold uppercase tracking-wider text-emerald-300">
@@ -252,7 +252,7 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
                     key={t.uid}
                     type="button"
                     onClick={() => handleToggleCompareTray(t)}
-                    className="inline-flex items-center gap-1 rounded-full bg-slate-800 border border-slate-700 px-2.5 py-1 type-meta text-slate-200 hover:border-rose-500/50 cursor-pointer"
+                    className="inline-flex items-center gap-1 rounded-full bg-slate-800 border border-slate-700 px-3 py-1 type-meta text-slate-200 hover:border-rose-500/50 cursor-pointer"
                     title="Remove from tray"
                   >
                     <span className="truncate max-w-[90px]">{t.name}</span>
@@ -350,7 +350,7 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
         <div
           role="group"
           aria-label="Queued comparison players"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/60 px-2.5 py-2"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 surface-recessed px-3 py-2"
         >
           <div className="flex flex-wrap items-center gap-1.5 min-w-0">
             {compareTrayTargets.map((t) => (
@@ -377,7 +377,7 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
         </div>
 
         {singleShortlistContext && !singleShortlistContext.starter && (
-          <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 space-y-1.5 text-xs text-slate-300">
+          <div className="rounded-xl border border-slate-800 surface-recessed p-3 space-y-1.5 text-xs text-slate-300">
             <div>
               No senior starter found in the squad for{' '}
               <strong className="text-white">
@@ -395,7 +395,7 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
 
         <div
           {...trayTablist.getTablistProps()}
-          className="flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap items-center gap-1 rounded-xl border border-slate-800 bg-slate-950/85 p-1"
+          className="flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap items-center gap-1 rounded-xl border border-slate-800 surface-recessed p-1"
         >
           {visibleTrayTabs.map((tab, index) => {
             const isActive = activeMode === tab.id;

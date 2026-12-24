@@ -32,7 +32,7 @@ const ScenarioStat: React.FC<{
   value: string;
   valueClassName?: string;
 }> = ({ label, value, valueClassName }) => (
-  <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-2.5 min-w-0">
+  <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3 min-w-0">
     <div className="type-label font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 leading-tight">
       {label}
     </div>
@@ -74,7 +74,7 @@ const ScenarioField: React.FC<{
         value={value}
         onChange={(e) => onChange(e.target.value)}
         aria-describedby={`${id}-hint`}
-        className="min-w-0 flex-1 rounded-r-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-2 min-h-11 font-mono text-base sm:text-sm tabular-nums text-slate-900 dark:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+        className="min-w-0 flex-1 rounded-r-lg border border-slate-300 dark:border-slate-700 surface-recessed px-3 py-2 min-h-11 font-mono text-base sm:text-sm tabular-nums text-slate-900 dark:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
       />
     </div>
     <p id={`${id}-hint`} className="mt-1 text-xs text-slate-500 dark:text-slate-400">
@@ -185,7 +185,7 @@ export const FinanceScenarioPanel: React.FC<FinanceScenarioPanelProps> = ({
           <button
             type="button"
             onClick={reset}
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 min-h-11 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-2 min-h-11 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
           >
             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
             Reset
@@ -194,12 +194,12 @@ export const FinanceScenarioPanel: React.FC<FinanceScenarioPanelProps> = ({
       </div>
 
       {!projection.available ? (
-        <p className="rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950/60 px-2.5 py-1.5 text-xs text-slate-600 dark:text-slate-300">
+        <p className="rounded-lg border border-slate-300 dark:border-slate-700 surface-recessed px-3 py-2 text-xs text-slate-600 dark:text-slate-300">
           {projection.unavailableReason}
         </p>
       ) : (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <ScenarioField
               id="scenario-wage"
               label="Weekly wage change"
@@ -254,7 +254,7 @@ export const FinanceScenarioPanel: React.FC<FinanceScenarioPanelProps> = ({
             />
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <ScenarioStat
               label="Balance after"
               value={projection.balanceAfterLabel}
@@ -293,7 +293,7 @@ export const FinanceScenarioPanel: React.FC<FinanceScenarioPanelProps> = ({
           <p
             role="status"
             aria-live="polite"
-            className="flex items-start gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950/60 px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-200"
+            className="flex items-start gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 surface-recessed px-3 py-2 text-xs text-slate-700 dark:text-slate-200"
           >
             {hasInput &&
               (projection.runwayMonthsAfter === null ||

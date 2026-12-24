@@ -214,7 +214,7 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
               role="alert"
               className="rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-slate-900/70 p-4 space-y-3"
             >
-              <div className="flex items-start gap-2.5">
+              <div className="flex items-start gap-3">
                 <FileWarning
                   className="h-5 w-5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5"
                   aria-hidden="true"
@@ -274,7 +274,7 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
 
               {/* Pack Summary & Routine Switcher */}
               {isPackOrMulti && (
-                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 p-3 space-y-2.5">
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 p-3 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span className="font-semibold text-slate-900 dark:text-slate-100">
                       Pack Routines ({routines.length} of {totalPackEntries})
@@ -350,13 +350,13 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
                     {activeRoutine.deliveryLabel}
                   </div>
                 </div>
-                <div className="space-y-0.5 min-w-0 sm:border-l sm:border-slate-200 dark:sm:border-slate-800 sm:pl-2.5">
+                <div className="space-y-0.5 min-w-0 sm:border-l sm:border-slate-200 dark:sm:border-slate-800 sm:pl-3">
                   <div className="type-meta text-slate-600 dark:text-slate-400">Taker Foot</div>
                   <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 break-words">
                     {activeRoutine.takerFootLabel}
                   </div>
                 </div>
-                <div className="space-y-0.5 min-w-0 sm:border-l sm:border-slate-200 dark:sm:border-slate-800 sm:pl-2.5">
+                <div className="space-y-0.5 min-w-0 sm:border-l sm:border-slate-200 dark:sm:border-slate-800 sm:pl-3">
                   <div className="type-meta text-slate-600 dark:text-slate-400">Fit Score</div>
                   <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
                     {activeRoutine.matchedCount} of {activeRoutine.totalSlots} Slots Matched

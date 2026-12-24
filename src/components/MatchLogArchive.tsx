@@ -975,7 +975,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
   );
 
   return (
-    <div className="space-y-2.5 sm:space-y-3">
+    <div className="space-y-3">
       <WorkspaceViewShell header={matchesHeader} bareContent contentClassName="space-y-3">
         {matchAnalyticsOverview}
         {shouldMountTrends && (
@@ -1023,7 +1023,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
 
             {momentumSummary && (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-2.5">
+                <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="type-label font-mono text-emerald-600 dark:text-emerald-400">
@@ -1064,7 +1064,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                 </div>
 
                 {seasonChronicle.length > 0 && (
-                  <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-2.5">
+                  <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="type-label font-mono text-sky-600 dark:text-sky-400">
@@ -1133,7 +1133,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
           data-surface="elevated"
           className={`${matches.length < 2 || mobileSection === 'matches' ? 'block' : 'hidden'} min-w-0 overflow-x-clip p-3 sm:p-5 surface-elevated border rounded-xl space-y-3 sm:space-y-4`}
         >
-          <div className="hidden desktop-shell:flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 pb-3.5 border-b border-slate-200 dark:border-slate-800">
+          <div className="hidden desktop-shell:flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 pb-4 border-b border-slate-200 dark:border-slate-800">
             <div className="min-w-0">
               <SectionHeading
                 level={2}
@@ -1191,7 +1191,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
 
           {/* Season & Competition Filter Controls — single non-wrapping horizontal scroll row on mobile */}
           {matches.length > 0 && (
-            <div className="min-w-0 max-w-full flex flex-nowrap overflow-x-auto no-scrollbar desktop-shell:flex-wrap desktop-shell:overflow-visible items-center desktop-shell:justify-between gap-1.5 sm:gap-2.5 pb-0.5">
+            <div className="min-w-0 max-w-full flex flex-nowrap overflow-x-auto no-scrollbar desktop-shell:flex-wrap desktop-shell:overflow-visible items-center desktop-shell:justify-between gap-1.5 sm:gap-3 pb-0.5">
               <div className="flex flex-nowrap desktop-shell:flex-wrap items-center gap-1.5 shrink-0">
                 <span className="inline-flex items-center gap-1 type-meta font-semibold text-slate-500 dark:text-slate-400 mr-0.5 whitespace-nowrap shrink-0">
                   <Calendar className="w-3.5 h-3.5" /> Season:
@@ -1441,7 +1441,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
               />
             </div>
           ) : (
-            <div className="space-y-2.5">
+            <div className="space-y-3">
               {visibleMatches.map((m) => {
                 const seasonLabel = getFootballSeasonLabel(m.date);
                 const compBucket = classifyMatchEntryBucket(m, seasonScopedMatches);

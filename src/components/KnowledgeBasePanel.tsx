@@ -461,7 +461,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
           {drawerTab === 'mechanics' ? (
             <>
               {/* Search & Category Filter */}
-              <div className="space-y-2.5">
+              <div className="space-y-3">
                 <div className="flex items-center gap-2">
                   <div className="relative flex-1 min-w-0">
                     <Search
@@ -475,7 +475,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                       value={query}
                       onChange={(e) => setQuery(e.target.value)}
                       placeholder="Search FM27 mechanics (e.g. Tracking Winger, Patch 27.2.1, corners, SCR, fatigue)…"
-                      className="min-h-[44px] desktop-shell:min-h-[38px] w-full rounded-xl border border-slate-700 bg-slate-950 py-2 pl-9 pr-3 text-xs text-slate-100 placeholder:text-slate-400 focus-visible:border-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
+                      className="min-h-[44px] desktop-shell:min-h-[38px] w-full rounded-xl border border-slate-700 bg-slate-900/95 py-2 pl-9 pr-3 text-xs text-slate-100 placeholder:text-slate-400 focus-visible:border-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
                     />
                   </div>
                   <button
@@ -489,7 +489,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                     className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[38px] shrink-0 inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
                       showFilters || activeFilterCount > 0
                         ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                        : 'border-slate-700 bg-slate-950 text-slate-200 hover:bg-slate-800'
+                        : 'border-slate-700 bg-slate-900/95 text-slate-200 hover:bg-slate-800'
                     }`}
                   >
                     <Filter aria-hidden="true" className="h-4 w-4 shrink-0" />
@@ -536,7 +536,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                   id={filtersPanelId}
                   className={
                     showFilters
-                      ? 'space-y-3 rounded-xl border border-slate-800 bg-slate-950 p-3'
+                      ? 'space-y-3 rounded-xl border border-slate-800 surface-recessed p-3'
                       : 'hidden'
                   }
                 >
@@ -716,7 +716,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                   testId="kb-mechanics-filter-status"
                 />
                 {results.length === 0 ? (
-                  <div className="rounded-xl border surface-recessed p-5 text-center space-y-2.5">
+                  <div className="rounded-xl border surface-recessed p-5 text-center space-y-3">
                     <p className="text-sm font-semibold text-white">
                       No matching FM27 knowledge entries
                     </p>
@@ -753,7 +753,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                         ref={(node) => {
                           cardRefs.current[entry.id] = node;
                         }}
-                        className={`rounded-xl border surface-recessed p-4 space-y-2.5 transition ${
+                        className={`rounded-xl border surface-recessed p-4 space-y-3 transition ${
                           isHighlighted
                             ? 'border-emerald-500/60 ring-2 ring-emerald-400/50'
                             : isDeprecatedForBuild
@@ -872,7 +872,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                       Hide checker
                     </span>
                   </summary>
-                  <div className="px-4 pb-4 pt-2 space-y-2.5 border-t border-sky-500/20">
+                  <div className="px-4 pb-4 pt-2 space-y-3 border-t border-sky-500/20">
                     <LabeledTextarea
                       label="FM27 Accuracy Checker (Verify any tactic or AI reply)"
                       labelledById={accuracyCheckerHeadingId}
@@ -880,7 +880,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                       value={verifyInput}
                       onChange={(e) => setVerifyInput(e.target.value)}
                       placeholder="Paste any tactical advice or AI answer to check for retired FM24 roles, legacy duties, or raw CA/PA leaks…"
-                      className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-slate-200 placeholder:text-slate-400 focus-visible:border-sky-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60"
+                      className="w-full rounded-lg border border-slate-700 bg-slate-900/95 p-2 text-xs text-slate-200 placeholder:text-slate-400 focus-visible:border-sky-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60"
                     />
                     {verification && (
                       <div
@@ -933,7 +933,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
           ) : drawerTab === 'roles' ? (
             <div className="space-y-4">
               {/* Role Encyclopedia Filters */}
-              <div className="space-y-2.5">
+              <div className="space-y-3">
                 <div className="relative">
                   <Search
                     aria-hidden="true"
@@ -946,7 +946,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                     value={roleSearch}
                     onChange={(e) => setRoleSearch(e.target.value)}
                     placeholder={`Search ${FM27_ROLE_CATALOG.length} FM27 IP/OOP roles or key attributes (e.g. Tracking Winger, Pressing, Pace)…`}
-                    className="min-h-[44px] desktop-shell:min-h-[38px] w-full rounded-xl border border-slate-700 bg-slate-950 py-2 pl-9 pr-3 text-xs text-slate-100 placeholder:text-slate-400 focus-visible:border-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
+                    className="min-h-[44px] desktop-shell:min-h-[38px] w-full rounded-xl border border-slate-700 bg-slate-900/95 py-2 pl-9 pr-3 text-xs text-slate-100 placeholder:text-slate-400 focus-visible:border-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
                   />
                 </div>
 
@@ -995,7 +995,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                       className={`target-min inline-flex items-center justify-center rounded-md px-2 py-0.5 type-meta font-mono font-semibold border transition cursor-pointer ${
                         posGroupFilter === grp
                           ? 'bg-slate-100 text-slate-900 border-white'
-                          : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-slate-200'
+                          : 'bg-slate-900/95 text-slate-400 border-slate-800 hover:text-slate-200'
                       }`}
                     >
                       {grp}
@@ -1015,10 +1015,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                   const tierInfo = TIER_META[role.verificationTier];
                   const topMatches = topMatchesByRoleId.get(role.id) ?? EMPTY_CANDIDATES;
                   return (
-                    <div
-                      key={role.id}
-                      className="rounded-xl border surface-recessed p-4 space-y-2.5"
-                    >
+                    <div key={role.id} className="rounded-xl border surface-recessed p-4 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2">
                           <SectionHeading level={3} scale="card" className="text-white">

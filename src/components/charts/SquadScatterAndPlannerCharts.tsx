@@ -764,7 +764,7 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
               className={`min-h-[44px] desktop-shell:min-h-[32px] px-3 rounded-lg text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
                 posGroup === g
                   ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                  : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-slate-200'
+                  : 'bg-slate-900/95 text-slate-400 border-slate-800 hover:text-slate-200'
               }`}
             >
               {g}
@@ -1442,7 +1442,7 @@ export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps>
       </div>
 
       {positionalNeeds.length > 0 && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {positionalNeeds.map((n) => {
             const seniorCount = n.seniorPrimaryPlayers.length;
             const readyYouthCount = n.firstTeamReadyYouthPlayers?.length ?? 0;

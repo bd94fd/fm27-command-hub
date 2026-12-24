@@ -55,9 +55,9 @@ export const StaffActionPlanPanel: React.FC<StaffActionPlanPanelProps> = ({
         Backroom Action Plan
       </SectionHeading>
       {plan.totalActionCount > 0 && (
-        <span className="rounded-md bg-amber-500/15 border border-amber-500/35 px-2 py-0.5 font-mono type-meta font-bold text-amber-300 tabular-nums shrink-0">
+        <StatusBadge tone="warning" size="sm" className="font-mono font-bold tabular-nums shrink-0">
           {plan.totalActionCount}
-        </span>
+        </StatusBadge>
       )}
     </div>
   );
@@ -100,13 +100,13 @@ export const StaffActionPlanPanel: React.FC<StaffActionPlanPanelProps> = ({
       )}
 
       {hasCards && expanded && (
-        <div className="space-y-2.5 pt-1 border-t border-slate-800/80">
+        <div className="space-y-3 pt-1 border-t border-slate-800/80">
           {plan.headlineVerdict && (
             <p className="text-xs text-slate-300 leading-snug">{plan.headlineVerdict}</p>
           )}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {plan.missingRoles.length > 0 && (
-              <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 space-y-2 min-w-0">
+              <div className="rounded-xl border border-slate-800 surface-recessed p-3 space-y-2 min-w-0">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 type-label text-amber-300">
                     <UserPlus className="h-3.5 w-3.5 shrink-0" />
@@ -146,7 +146,7 @@ export const StaffActionPlanPanel: React.FC<StaffActionPlanPanelProps> = ({
             )}
 
             {(plan.overloadedCoaches.length > 0 || plan.weakestUnits.length > 0) && (
-              <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 space-y-2 min-w-0">
+              <div className="rounded-xl border border-slate-800 surface-recessed p-3 space-y-2 min-w-0">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 type-label text-rose-300">
                     <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
@@ -198,7 +198,7 @@ export const StaffActionPlanPanel: React.FC<StaffActionPlanPanelProps> = ({
             )}
 
             {(plan.priorityRenewals.length > 0 || plan.letExpireOrUpgrade.length > 0) && (
-              <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 space-y-2 min-w-0">
+              <div className="rounded-xl border border-slate-800 surface-recessed p-3 space-y-2 min-w-0">
                 <div className="flex items-center gap-1.5 type-label text-sky-300">
                   <Clock className="h-3.5 w-3.5 shrink-0" />
                   <span>Contract Calls (≤ 190d)</span>
@@ -209,7 +209,7 @@ export const StaffActionPlanPanel: React.FC<StaffActionPlanPanelProps> = ({
                       key={`renew-${call.member.id}`}
                       type="button"
                       onClick={() => onSelectStaff(call.member)}
-                      className="w-full min-h-[44px] desktop-shell:min-h-[40px] flex items-center justify-between gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 px-2.5 py-1.5 text-left text-xs transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                      className="w-full min-h-[44px] desktop-shell:min-h-[40px] flex items-center justify-between gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 px-3 py-2 text-left text-xs transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
                     >
                       <span className="min-w-0 truncate">
                         <span className="font-semibold text-white">{call.member.name}</span>{' '}
@@ -225,7 +225,7 @@ export const StaffActionPlanPanel: React.FC<StaffActionPlanPanelProps> = ({
                       key={`upgrade-${call.member.id}`}
                       type="button"
                       onClick={() => onSelectStaff(call.member)}
-                      className="w-full min-h-[44px] desktop-shell:min-h-[40px] flex items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 px-2.5 py-1.5 text-left text-xs transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                      className="w-full min-h-[44px] desktop-shell:min-h-[40px] flex items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 px-3 py-2 text-left text-xs transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
                     >
                       <span className="min-w-0 truncate">
                         <span className="font-semibold text-white">{call.member.name}</span>{' '}
@@ -241,7 +241,7 @@ export const StaffActionPlanPanel: React.FC<StaffActionPlanPanelProps> = ({
             )}
 
             {plan.payrollWatch.length > 0 && (
-              <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 space-y-2 min-w-0">
+              <div className="rounded-xl border border-slate-800 surface-recessed p-3 space-y-2 min-w-0">
                 <div className="flex items-center gap-1.5 type-label text-slate-300">
                   <Wallet className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
                   <span>Payroll Watch (High Wage, &lt; 2.5★)</span>
@@ -252,7 +252,7 @@ export const StaffActionPlanPanel: React.FC<StaffActionPlanPanelProps> = ({
                       key={`pay-${item.member.id}`}
                       type="button"
                       onClick={() => onSelectStaff(item.member)}
-                      className="w-full min-h-[44px] desktop-shell:min-h-[40px] flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/70 hover:bg-slate-800/70 px-2.5 py-1.5 text-left text-xs transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                      className="w-full min-h-[44px] desktop-shell:min-h-[40px] flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/70 hover:bg-slate-800/70 px-3 py-2 text-left text-xs transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                     >
                       <span className="min-w-0 truncate">
                         <span className="font-semibold text-white">{item.member.name}</span>{' '}

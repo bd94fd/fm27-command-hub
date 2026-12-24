@@ -2271,9 +2271,9 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
         {mobileHubView === 'chat' && showPreFlightWarningBanner && activePreFlightValidation && (
           <div
             role="alert"
-            className="px-4 py-3 border-b border-amber-300 dark:border-amber-500/35 bg-amber-50 dark:bg-amber-950/35 text-xs space-y-2.5"
+            className="px-4 py-3 border-b border-amber-300 dark:border-amber-500/35 bg-amber-50 dark:bg-amber-950/35 text-xs space-y-3"
           >
-            <div className="flex items-start justify-between gap-2.5">
+            <div className="flex items-start justify-between gap-3">
               <div className="flex items-start gap-2 min-w-0">
                 <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
                 <div className="space-y-1 min-w-0">
@@ -2347,7 +2347,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
         {mobileHubView === 'chat' && showSyncDetails && showSyncStatusControl && (
           <div
             id={syncStatusPanelId}
-            className="px-4 py-3 border-b surface-recessed space-y-2.5 type-meta"
+            className="px-4 py-3 border-b surface-recessed space-y-3 type-meta"
           >
             {activePreFlightValidation && (
               <div className="space-y-1.5">
@@ -2421,7 +2421,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
               </div>
             )}
             {Object.keys(lastStepTimingsMs).length > 0 && (
-              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400">
                   Timings:
                 </span>
@@ -2532,7 +2532,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
             {showInlineExportGuide && (
               <div
                 id="inline-squad-view-export-guide"
-                className="text-left rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/70 p-4 space-y-2.5"
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/70 p-4 space-y-3"
               >
                 <div className="flex items-center justify-between gap-2">
                   <SectionHeading
@@ -2551,7 +2551,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                     Hide
                   </button>
                 </div>
-                <div className="space-y-2.5 type-body text-slate-600 dark:text-slate-400">
+                <div className="space-y-3 type-body text-slate-600 dark:text-slate-400">
                   <ol className="list-decimal pl-4 space-y-1.5">
                     {SQUAD_VIEW_EXPORT_STEPS.map((step) => (
                       <li key={step}>{step}</li>
@@ -2603,7 +2603,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
             mobileHubView === 'chat' ? 'flex-1 min-h-0 flex flex-col desktop-shell:block' : 'hidden'
           }
         >
-          <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-5 space-y-2.5 sm:space-y-3.5 desktop-shell:overflow-visible">
+          <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-5 space-y-3 sm:space-y-4 desktop-shell:overflow-visible">
             {/* Dismissible Post-Import Quick-Start Strip */}
             {shouldShowFirstTasksStrip({
               hasLoadedSave,
@@ -2815,7 +2815,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                     <div
                       key={fmFile.id}
                       data-attachment-tone={isWarningChip ? 'warning' : 'positive'}
-                      className={`inline-flex items-center gap-1 pl-2.5 pr-1 py-0.5 text-xs font-mono border rounded-md ${
+                      className={`inline-flex items-center gap-1 pl-3 pr-1 py-0.5 text-xs font-mono border rounded-md ${
                         isWarningChip
                           ? STATUS_TONE_CLASSES.warning.badge
                           : STATUS_TONE_CLASSES.positive.badge
@@ -2842,7 +2842,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                 {uploadedImages.map((img, index) => (
                   <div
                     key={index}
-                    className={`inline-flex items-center gap-1 pl-2.5 pr-1 py-0.5 text-xs font-mono border rounded-md ${STATUS_TONE_CLASSES.positive.badge}`}
+                    className={`inline-flex items-center gap-1 pl-3 pr-1 py-0.5 text-xs font-mono border rounded-md ${STATUS_TONE_CLASSES.positive.badge}`}
                   >
                     <span>{img.name}</span>
                     <IconButton

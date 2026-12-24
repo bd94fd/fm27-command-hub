@@ -547,7 +547,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
             Edit Match Details
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
             <label className="block space-y-1">
               <span className="block type-meta font-medium text-slate-600 dark:text-slate-400">
                 Opponent
@@ -761,7 +761,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
       {isDebriefOpen && debrief && (
         <div
           id={debriefPanelId}
-          className="rounded-xl border border-emerald-500/30 surface-recessed p-4 space-y-2.5 text-xs"
+          className="rounded-xl border border-emerald-500/30 surface-recessed p-4 space-y-3 text-xs"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0">
@@ -807,7 +807,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
             </div>
           )}
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 pt-1">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
             <div className="rounded-lg border surface-elevated p-3 space-y-1">
               <div className="type-label text-rose-700 dark:text-rose-300">
                 Primary Tactical Flaws

@@ -494,7 +494,7 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
           data-testid="opponent-scouting-report"
           className="p-4 rounded-xl surface-recessed border border-slate-200 dark:border-slate-800 space-y-3"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-200 dark:border-slate-800">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
             <div className="flex items-center gap-2 min-w-0">
               <BarChart3 className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
               <SectionHeading
@@ -720,7 +720,7 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
                   </div>
 
                   {oppositionIntel.outfieldAttributes && managedXiOutfieldProfile ? (
-                    <div className="space-y-2.5" data-testid="opponent-attribute-comparison">
+                    <div className="space-y-3" data-testid="opponent-attribute-comparison">
                       {(
                         [
                           { key: 'pace', label: 'Pace' },
@@ -810,7 +810,7 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
       {/* 3-Column Matchday Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {/* 1. Active XI Availability & Fitness Warnings */}
-        <div className="p-4 rounded-xl surface-recessed border border-slate-200 dark:border-slate-800 space-y-2.5">
+        <div className="p-4 rounded-xl surface-recessed border border-slate-200 dark:border-slate-800 space-y-3">
           <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-slate-100">
             <AlertTriangle className="w-4 h-4 text-amber-500" />
             Active XI Warnings ({xiWarnings.length})
@@ -863,7 +863,7 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
         </div>
 
         {/* 2. 62' & 75' Stamina Substitution Scripts */}
-        <div className="p-4 rounded-xl surface-recessed border border-slate-200 dark:border-slate-800 space-y-2.5">
+        <div className="p-4 rounded-xl surface-recessed border border-slate-200 dark:border-slate-800 space-y-3">
           <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-slate-100">
             <Timer className="w-4 h-4 text-emerald-500" />
             62&apos; &amp; 75&apos; Stamina Sub Script
