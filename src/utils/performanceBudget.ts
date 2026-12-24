@@ -13,9 +13,9 @@ export type BundleMeasurement = BundleBudget;
 
 export const PERFORMANCE_BUDGETS = {
   bundle: {
-    // R767: +~25 KB dist from unified 4-tab Season Recap, 7-formation Best XI Lab, squad & loanee grading, and enriched exports.
+    // R767/R768: +~25 KB dist from unified 4-tab Season Recap (R767) and compact worldwide U18 intake index & radar UI (R768).
     totalDistBytes: 5_030_000,
-    totalJsGzipBytes: 1_125_000,
+    totalJsGzipBytes: 1_130_000,
     entryJsGzipBytes: 142_000,
     initialCssGzipBytes: 30_000,
     initialShellGzipBytes: 180_000,

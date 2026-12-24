@@ -1,16 +1,29 @@
-import React, { useId, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
-import { Sparkles, Trash2, TrendingUp } from 'lucide-react';
+import { Radar, Sparkles, Trash2, TrendingUp } from 'lucide-react';
 import { DisclosureButton } from '../DisclosureButton';
 import { ToggleButton } from '../ToggleButton';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
+import { useCurrency } from '../../context/CurrencyContext';
 import { STATUS_TONE_CLASSES } from '../../design/statusTokens';
 import type { PlayerRecord } from '../../types/fm27';
+import { formatClubMoney } from '../../utils/formatting';
+import { matchesPositionGroup, type PositionGroupFilter } from '../../utils/positionGroup';
 import { MAX_PROGRESSION_SNAPSHOTS } from '../../utils/progressionArchiveSchema';
-import { formatAge } from '../../utils/squadViewHelpers';
+import { formatAge, formatNation } from '../../utils/squadViewHelpers';
 import type { ProgressionDiffReport, ProgressionSnapshot } from '../../utils/progressionDiff';
 import type { InlineConfirmStatusRegionProps } from '../../hooks/useInlineConfirm';
+
+type IntakeRadarScope = 'MANAGED_CLUB' | 'WORLDWIDE_U18';
+
+const INTAKE_POSITION_FILTERS: ReadonlyArray<{ id: PositionGroupFilter; label: string }> = [
+  { id: 'ALL', label: 'All' },
+  { id: 'GK', label: 'GK' },
+  { id: 'DEF', label: 'DEF' },
+  { id: 'MID', label: 'MID' },
+  { id: 'FWD', label: 'FWD' },
+];
 
 const DEFAULT_CLEAR_STATUS_REGION_PROPS: InlineConfirmStatusRegionProps = {
   role: 'status',
@@ -60,7 +73,60 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
   onSelectPlayer,
 }) => {
   const minorShiftsPanelPrefix = useId();
+  const { currencySymbol } = useCurrency();
   const [includeDeparted, setIncludeDeparted] = useState(false);
+  const [intakeScope, setIntakeScope] = useState<IntakeRadarScope>('MANAGED_CLUB');
+  const [intakePositionFilter, setIntakePositionFilter] = useState<PositionGroupFilter>('ALL');
+  const [intakeFilterAnnouncement, setIntakeFilterAnnouncement] = useState('');
+  const prevIntakeKeyRef = useRef<string | null>(null);
+
+  const worldwideRadar = progressionDiff?.worldwideNewgenRadar ?? [];
+  const worldwideWave = progressionDiff?.worldwideIntakeWave ?? {
+    available: false,
+    totalNewArrivals: 0,
+    clubCount: 0,
+    topProspect: null,
+  };
+  const filteredManagedRadar = progressionDiff
+    ? progressionDiff.newgenRadar.filter((entry) =>
+        matchesPositionGroup(entry.position, intakePositionFilter, { multiPosition: true }),
+      )
+    : [];
+  const filteredWorldwideRadar = worldwideRadar.filter((entry) =>
+    matchesPositionGroup(entry.position, intakePositionFilter, { multiPosition: true }),
+  );
+  const intakeActiveCount =
+    intakeScope === 'WORLDWIDE_U18' ? filteredWorldwideRadar.length : filteredManagedRadar.length;
+  const intakeFilterKey = `${intakeScope}:${intakePositionFilter}:${intakeActiveCount}:${worldwideWave.available}`;
+
+  useEffect(() => {
+    if (prevIntakeKeyRef.current === null) {
+      prevIntakeKeyRef.current = intakeFilterKey;
+      return;
+    }
+    if (prevIntakeKeyRef.current === intakeFilterKey) return;
+    prevIntakeKeyRef.current = intakeFilterKey;
+    const message =
+      intakeScope === 'WORLDWIDE_U18'
+        ? worldwideWave.available
+          ? `Showing ${filteredWorldwideRadar.length} of ${worldwideRadar.length} worldwide U18 intake prospects${
+              intakePositionFilter === 'ALL' ? '' : ` for ${intakePositionFilter}`
+            }.`
+          : 'Worldwide U18 intake index unavailable for legacy snapshots.'
+        : `Showing ${filteredManagedRadar.length} of ${progressionDiff?.newgenRadar.length ?? 0} managed club new arrivals${
+            intakePositionFilter === 'ALL' ? '' : ` for ${intakePositionFilter}`
+          }.`;
+    setIntakeFilterAnnouncement(message);
+  }, [
+    filteredManagedRadar.length,
+    filteredWorldwideRadar.length,
+    intakeFilterKey,
+    intakePositionFilter,
+    intakeScope,
+    progressionDiff?.newgenRadar.length,
+    worldwideRadar.length,
+    worldwideWave.available,
+  ]);
   const clearButtonClass = (idleSurface: string, padding: string) =>
     `target-min inline-flex items-center justify-center gap-1.5 rounded-lg border ${padding} text-xs font-semibold transition-colors cursor-pointer ${
       confirmClearProgression
@@ -72,7 +138,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
   return (
     <div className="pt-4 space-y-5">
       <div {...clearStatusRegionProps} className="sr-only">
-        {clearStatusMessage}
+        {clearStatusMessage || intakeFilterAnnouncement}
       </div>
       {progressionArchive.length < 2 || !progressionDiff ? (
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-6 text-center space-y-3">
@@ -592,83 +658,331 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
             );
           })()}
 
-          {/* Youth Intake / Newgen Radar */}
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <SectionHeading
-                  level={2}
-                  scale="section"
-                  className="text-sky-700 dark:text-sky-400"
-                >
-                  Youth Intake &amp; Newgen Radar (Ranked by Stars · Club DNA Fit % · Physical
-                  Score)
-                </SectionHeading>
-                <p className="type-body text-slate-500 dark:text-slate-400">
-                  Brand-new player UIDs since {progressionDiff.baselineSaveDate} — strictly zero raw
-                  CA/PA.
-                </p>
-              </div>
-              <span className="text-xs font-mono text-sky-700 dark:text-sky-400">
-                {progressionDiff.youthIntakeHighlights.length} U18 /{' '}
-                {progressionDiff.newgenRadar.length} total
-              </span>
-            </div>
-            {progressionDiff.newgenRadar.length === 0 ? (
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                No new player UIDs added since {progressionDiff.baselineSaveDate}.
-              </p>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                {progressionDiff.newgenRadar.map((n, idx) => {
-                  const matchedPlayer = players.find((p) => p.uid === n.uid);
-                  return (
-                    <button
-                      key={n.uid}
-                      type="button"
-                      onClick={() => matchedPlayer && onSelectPlayer?.(matchedPlayer)}
-                      className={`text-left rounded-xl p-3 text-xs border transition ${
-                        n.isYouthIntakeHighlight
-                          ? 'bg-sky-50 dark:bg-sky-500/10 text-sky-900 dark:text-sky-200 border-sky-300 dark:border-sky-500/40 hover:border-sky-500 dark:hover:border-sky-400'
-                          : 'bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-600'
-                      } ${matchedPlayer && onSelectPlayer ? 'cursor-pointer' : ''}`}
+          {/* Youth Intake / Newgen Radar (R768: Managed Club + Worldwide U18 scopes) */}
+          {(() => {
+            const topProspect = worldwideWave.topProspect;
+
+            return (
+              <section
+                aria-label="Youth Intake and Newgen Radar"
+                className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-3"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0 space-y-1">
+                    <SectionHeading
+                      level={2}
+                      scale="section"
+                      className="text-sky-700 dark:text-sky-400"
                     >
-                      <div className="flex items-center justify-between gap-1.5">
-                        <span className="font-bold text-slate-900 dark:text-white truncate">
-                          #{idx + 1} {n.playerName}
-                        </span>
-                        {n.isYouthIntakeHighlight && (
-                          <span className="px-1.5 py-0.5 type-meta font-bold rounded-md bg-sky-100 text-sky-800 dark:bg-sky-500/30 dark:text-sky-100 shrink-0">
-                            U18 INTAKE
-                          </span>
+                      Youth Intake &amp; Newgen Radar
+                    </SectionHeading>
+                    <p className="type-body text-slate-500 dark:text-slate-400">
+                      {intakeScope === 'WORLDWIDE_U18'
+                        ? `Brand-new U18 arrivals across all scouted clubs since ${progressionDiff.baselineSaveDate} — strictly zero raw CA/PA.`
+                        : `Brand-new managed club player UIDs since ${progressionDiff.baselineSaveDate} — strictly zero raw CA/PA.`}
+                    </p>
+                  </div>
+                  <div
+                    role="group"
+                    aria-label="Youth intake radar scope"
+                    className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 surface-recessed p-1"
+                  >
+                    <ToggleButton
+                      pressed={intakeScope === 'MANAGED_CLUB'}
+                      onClick={() => setIntakeScope('MANAGED_CLUB')}
+                      className={`target-min px-3 py-1 rounded-md text-xs font-mono tabular-nums font-semibold transition-colors cursor-pointer ${
+                        intakeScope === 'MANAGED_CLUB'
+                          ? 'bg-sky-600 text-white dark:bg-sky-400 dark:text-slate-950'
+                          : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      Managed Club ({progressionDiff.newgenRadar.length})
+                    </ToggleButton>
+                    <ToggleButton
+                      pressed={intakeScope === 'WORLDWIDE_U18'}
+                      onClick={() => setIntakeScope('WORLDWIDE_U18')}
+                      className={`target-min px-3 py-1 rounded-md text-xs font-mono tabular-nums font-semibold transition-colors cursor-pointer ${
+                        intakeScope === 'WORLDWIDE_U18'
+                          ? 'bg-sky-600 text-white dark:bg-sky-400 dark:text-slate-950'
+                          : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      Worldwide U18 (
+                      {worldwideWave.available ? worldwideWave.totalNewArrivals : 'Legacy'})
+                    </ToggleButton>
+                  </div>
+                </div>
+
+                {/* Slim Sky-Tinted Intake Wave Alert Strip */}
+                {worldwideWave.available && worldwideWave.totalNewArrivals > 0 && (
+                  <div
+                    data-testid="worldwide-intake-wave-strip"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sky-300 dark:border-sky-500/40 bg-sky-50 dark:bg-sky-500/10 px-3 py-2"
+                  >
+                    <div className="flex items-start sm:items-center gap-2 text-xs text-slate-800 dark:text-slate-100 min-w-0">
+                      <Radar
+                        aria-hidden="true"
+                        className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0 mt-0.5 sm:mt-0"
+                      />
+                      <span className="tabular-nums break-words">
+                        Intake wave detected:{' '}
+                        <strong className="font-semibold text-sky-800 dark:text-sky-300">
+                          {worldwideWave.totalNewArrivals} new U18 prospect
+                          {worldwideWave.totalNewArrivals === 1 ? '' : 's'}
+                        </strong>
+                        {worldwideWave.clubCount > 0 && (
+                          <>
+                            {' '}
+                            across {worldwideWave.clubCount} club
+                            {worldwideWave.clubCount === 1 ? '' : 's'}
+                          </>
                         )}
-                      </div>
-                      <div className="mt-1 flex flex-wrap items-center gap-1.5 type-meta font-mono">
-                        <span className="text-slate-600 dark:text-slate-300">
-                          {n.position} · Age {formatAge(n.age)}
-                        </span>
-                        <span className="text-amber-700 dark:text-amber-400 font-bold">
-                          {n.abilityStars.toFixed(1)}★/{n.potentialStars.toFixed(1)}★
-                        </span>
-                      </div>
-                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5 type-meta font-mono">
-                        <StatusBadge tone="positive" className="font-mono">
-                          DNA Fit {n.clubDnaFitPct !== null ? `${n.clubDnaFitPct}%` : '--'} (
-                          {n.bestArchetypeShortLabel})
-                        </StatusBadge>
-                        <StatusBadge tone="info" className="font-mono">
-                          Phys {n.physicalEngineScore}/100
-                        </StatusBadge>
-                        <span className="text-slate-600 dark:text-slate-400">
-                          Det {n.determination} · Pac {n.pace}
-                        </span>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+                        {topProspect && (
+                          <>
+                            {' '}
+                            &middot; Top prospect:{' '}
+                            <strong className="font-semibold text-slate-900 dark:text-white">
+                              {topProspect.playerName}
+                            </strong>{' '}
+                            ({topProspect.position}, {formatAge(topProspect.age)}
+                            {topProspect.currentClub ? `, ${topProspect.currentClub}` : ''} &middot;
+                            Meta{' '}
+                            {topProspect.metaScore !== null
+                              ? topProspect.metaScore.toFixed(1)
+                              : '--'}{' '}
+                            &middot; DNA Fit{' '}
+                            {topProspect.clubDnaFitPct !== null
+                              ? `${topProspect.clubDnaFitPct}%`
+                              : '--'}
+                            )
+                          </>
+                        )}
+                      </span>
+                    </div>
+                    {intakeScope !== 'WORLDWIDE_U18' ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIntakeScope('WORLDWIDE_U18');
+                          setIntakePositionFilter('ALL');
+                        }}
+                        className="target-min shrink-0 rounded-md border border-sky-400/60 bg-sky-100 dark:bg-sky-500/20 px-3 py-1 text-xs font-mono font-semibold text-sky-900 dark:text-sky-200 hover:bg-sky-200 dark:hover:bg-sky-500/30 transition-colors cursor-pointer"
+                      >
+                        Filter U18
+                      </button>
+                    ) : (
+                      <StatusBadge tone="info" className="font-mono shrink-0">
+                        Worldwide U18
+                      </StatusBadge>
+                    )}
+                  </div>
+                )}
+
+                {/* Position Filters & Sort Summary Row */}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div
+                    role="group"
+                    aria-label="Youth intake position filter"
+                    className="flex flex-wrap items-center gap-1"
+                  >
+                    {INTAKE_POSITION_FILTERS.map((posOption) => {
+                      const isActive = intakePositionFilter === posOption.id;
+                      return (
+                        <ToggleButton
+                          key={posOption.id}
+                          pressed={isActive}
+                          onClick={() => setIntakePositionFilter(posOption.id)}
+                          className={`target-min px-3 py-1 rounded-lg text-xs font-mono font-semibold border transition-colors cursor-pointer ${
+                            isActive
+                              ? 'bg-sky-600 text-white border-sky-600 dark:bg-sky-400 dark:text-slate-950 dark:border-sky-400'
+                              : 'surface-recessed border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-slate-400 dark:hover:border-slate-500'
+                          }`}
+                        >
+                          {posOption.label}
+                        </ToggleButton>
+                      );
+                    })}
+                  </div>
+                  <span className="type-meta font-mono text-slate-600 dark:text-slate-400">
+                    {intakeScope === 'WORLDWIDE_U18'
+                      ? 'Sort: Meta Score → DNA Fit → Det'
+                      : `Sort: Stars → DNA Fit → Phys (${progressionDiff.youthIntakeHighlights.length} U18 / ${progressionDiff.newgenRadar.length} total)`}
+                  </span>
+                </div>
+
+                {intakeScope === 'WORLDWIDE_U18' ? (
+                  !worldwideWave.available ? (
+                    <div
+                      data-testid="worldwide-intake-legacy-fallback"
+                      className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-4 space-y-2"
+                    >
+                      <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                        Worldwide U18 tracking starts on your next save import
+                      </p>
+                      <p className="type-body text-slate-600 dark:text-slate-400">
+                        One or both selected progression snapshots predate the compact worldwide U18
+                        intake index. Import your next .fm save to capture external U18 prospects
+                        without raw CA/PA.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setIntakeScope('MANAGED_CLUB')}
+                        className="target-min inline-flex items-center rounded-lg border border-slate-300 dark:border-slate-700 surface-elevated px-3 py-1 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                      >
+                        Back to Managed Club ({progressionDiff.newgenRadar.length})
+                      </button>
+                    </div>
+                  ) : filteredWorldwideRadar.length === 0 ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+                      <span>
+                        {worldwideRadar.length === 0
+                          ? `No new worldwide U18 prospects detected since ${progressionDiff.baselineSaveDate}.`
+                          : `No worldwide U18 prospects match the ${intakePositionFilter} filter.`}
+                      </span>
+                      {intakePositionFilter !== 'ALL' && (
+                        <button
+                          type="button"
+                          onClick={() => setIntakePositionFilter('ALL')}
+                          className="target-min rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-1 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                        >
+                          Show All Positions
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                      {filteredWorldwideRadar.map((prospect, idx) => {
+                        const formattedValue =
+                          prospect.transferValue !== null &&
+                          prospect.transferValue > 0 &&
+                          prospect.transferValueState !== 'unset' &&
+                          prospect.transferValueState !== 'zero'
+                            ? formatClubMoney(prospect.transferValue, currencySymbol)
+                            : null;
+                        const nationLabel = prospect.nationality
+                          ? formatNation(prospect.nationality)
+                          : null;
+                        const metaParts = [
+                          prospect.currentClub,
+                          nationLabel && nationLabel !== '--' ? nationLabel : null,
+                          prospect.position,
+                          `Age ${formatAge(prospect.age)}`,
+                          formattedValue,
+                        ].filter((part): part is string => Boolean(part));
+
+                        return (
+                          <article
+                            key={prospect.uid}
+                            data-testid={`worldwide-u18-card-${prospect.uid}`}
+                            className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 p-3 flex flex-col justify-between gap-3"
+                          >
+                            <div className="space-y-1">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-sm font-bold text-slate-900 dark:text-white truncate tabular-nums">
+                                  #{idx + 1} {prospect.playerName}
+                                </span>
+                                <StatusBadge tone="info" className="font-mono shrink-0">
+                                  U18 INTAKE
+                                </StatusBadge>
+                              </div>
+                              <p className="type-meta font-mono tabular-nums text-slate-600 dark:text-slate-300 break-words">
+                                {metaParts.join(' · ')}
+                              </p>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200 dark:border-slate-700 type-meta font-mono tabular-nums">
+                              <StatusBadge tone="neutral" className="font-mono">
+                                Meta{' '}
+                                {prospect.metaScore !== null ? prospect.metaScore.toFixed(1) : '--'}
+                              </StatusBadge>
+                              <StatusBadge tone="positive" className="font-mono">
+                                DNA Fit{' '}
+                                {prospect.clubDnaFitPct !== null
+                                  ? `${prospect.clubDnaFitPct}%`
+                                  : '--'}{' '}
+                                ({prospect.bestArchetypeShortLabel})
+                              </StatusBadge>
+                              <StatusBadge tone="info" className="font-mono">
+                                Phys {prospect.physicalEngineScore}/100
+                              </StatusBadge>
+                              <span className="text-slate-600 dark:text-slate-400">
+                                Det {prospect.determination} · Pac {prospect.pace}
+                              </span>
+                            </div>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  )
+                ) : filteredManagedRadar.length === 0 ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+                    <span>
+                      {progressionDiff.newgenRadar.length === 0
+                        ? `No new player UIDs added since ${progressionDiff.baselineSaveDate}.`
+                        : `No managed club arrivals match the ${intakePositionFilter} filter.`}
+                    </span>
+                    {intakePositionFilter !== 'ALL' && (
+                      <button
+                        type="button"
+                        onClick={() => setIntakePositionFilter('ALL')}
+                        className="target-min rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-1 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                      >
+                        Show All Positions
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                    {filteredManagedRadar.map((n, idx) => {
+                      const matchedPlayer = players.find((p) => p.uid === n.uid);
+                      return (
+                        <button
+                          key={n.uid}
+                          type="button"
+                          onClick={() => matchedPlayer && onSelectPlayer?.(matchedPlayer)}
+                          className={`text-left rounded-xl p-3 text-xs border transition ${
+                            n.isYouthIntakeHighlight
+                              ? 'bg-sky-50 dark:bg-sky-500/10 text-sky-900 dark:text-sky-200 border-sky-300 dark:border-sky-500/40 hover:border-sky-500 dark:hover:border-sky-400'
+                              : 'bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-600'
+                          } ${matchedPlayer && onSelectPlayer ? 'cursor-pointer' : ''}`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-bold text-slate-900 dark:text-white truncate">
+                              #{idx + 1} {n.playerName}
+                            </span>
+                            {n.isYouthIntakeHighlight && (
+                              <StatusBadge tone="info" className="font-mono shrink-0">
+                                U18 INTAKE
+                              </StatusBadge>
+                            )}
+                          </div>
+                          <div className="mt-1 flex flex-wrap items-center gap-2 type-meta font-mono">
+                            <span className="text-slate-600 dark:text-slate-300">
+                              {n.position} · Age {formatAge(n.age)}
+                            </span>
+                            <span className="text-amber-700 dark:text-amber-400 font-bold">
+                              {n.abilityStars.toFixed(1)}★/{n.potentialStars.toFixed(1)}★
+                            </span>
+                          </div>
+                          <div className="mt-2 flex flex-wrap items-center gap-2 type-meta font-mono">
+                            <StatusBadge tone="positive" className="font-mono">
+                              DNA Fit {n.clubDnaFitPct !== null ? `${n.clubDnaFitPct}%` : '--'} (
+                              {n.bestArchetypeShortLabel})
+                            </StatusBadge>
+                            <StatusBadge tone="info" className="font-mono">
+                              Phys {n.physicalEngineScore}/100
+                            </StatusBadge>
+                            <span className="text-slate-600 dark:text-slate-400">
+                              Det {n.determination} · Pac {n.pace}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            );
+          })()}
         </>
       )}
     </div>

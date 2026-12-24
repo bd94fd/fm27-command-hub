@@ -272,4 +272,113 @@ describe('progressionArchiveSchema', () => {
     });
     assert.deepEqual(normalized[0].players[1002].attributes, {});
   });
+
+  test('R768: normalizeProgressionArchive cleans worldwideU18Intake, strips CA/PA and raw attributes, and preserves legacy undefined vs empty {}', () => {
+    const normalized = normalizeProgressionArchive([
+      {
+        saveDate: '01/02/2028',
+        clubName: 'KVV Zelzate',
+        capturedAt: '2028-02-01T10:00:00Z',
+        players: {},
+      },
+      {
+        saveDate: '15/02/2028',
+        clubName: 'KVV Zelzate',
+        capturedAt: '2028-02-15T10:00:00Z',
+        players: {},
+        worldwideU18Intake: {},
+      },
+      {
+        saveDate: '18/03/2028',
+        clubName: 'KVV Zelzate',
+        capturedAt: '2028-03-18T10:00:00Z',
+        players: {},
+        worldwideU18Intake: {
+          badNonObj: 'nope',
+          badUid: { uid: 0, name: 'Zero', age: 16 },
+          badName: { uid: 10, name: '   ', age: 16 },
+          tooOld: { uid: 11, name: 'Senior Target', age: 19, position: 'ST' },
+          zeroAge: { uid: 12, name: 'Unknown Age', age: 0, position: 'ST' },
+          validProspect: {
+            uid: 8001.2,
+            name: '  Mateus Silva  ',
+            position: '  ST (C)  ',
+            age: 16,
+            currentClub: '  Santos  ',
+            nationality: '  Brazil  ',
+            metaScore: 14.234,
+            clubDnaFitPct: 86.4,
+            bestArchetypeShortLabel: '  High-Press Winger  ',
+            physicalEngineScore: 78.2,
+            determination: 17,
+            pace: 15,
+            transferValue: 1_250_000,
+            transferValueState: 'ok',
+            // Attempted leaks that must be stripped
+            ca: 115,
+            pa: 182,
+            currentAbility: 115,
+            potentialAbility: 182,
+            attributes: { pace: 15, finishing: 14 },
+          },
+          sparseProspect: {
+            uid: 8002,
+            name: 'Sparse Prospect',
+            position: '',
+            age: 17,
+            metaScore: 99,
+            clubDnaFitPct: -5,
+            bestArchetypeShortLabel: '',
+            physicalEngineScore: Number.NaN,
+            determination: 0,
+            pace: 0,
+            transferValue: 'bad',
+            transferValueState: 'bogus',
+          },
+        },
+      },
+    ]);
+
+    assert.equal(normalized.length, 3);
+    // Legacy snapshot without worldwideU18Intake stays undefined
+    assert.equal(normalized[0].worldwideU18Intake, undefined);
+    // Explicit empty map stays defined as {}
+    assert.deepEqual(normalized[1].worldwideU18Intake, {});
+    // Valid + sanitized entries
+    const map = normalized[2].worldwideU18Intake;
+    assert.ok(map);
+    assert.deepEqual(Object.keys(map).sort(), ['8001', '8002']);
+
+    const mateus = map[8001] as unknown as Record<string, unknown>;
+    assert.equal(mateus.uid, 8001);
+    assert.equal(mateus.name, 'Mateus Silva');
+    assert.equal(mateus.position, 'ST (C)');
+    assert.equal(mateus.age, 16);
+    assert.equal(mateus.currentClub, 'Santos');
+    assert.equal(mateus.nationality, 'Brazil');
+    assert.equal(mateus.metaScore, 14.23);
+    assert.equal(mateus.clubDnaFitPct, 86);
+    assert.equal(mateus.bestArchetypeShortLabel, 'High-Press Winger');
+    assert.equal(mateus.physicalEngineScore, 78);
+    assert.equal(mateus.determination, 17);
+    assert.equal(mateus.pace, 15);
+    assert.equal(mateus.transferValue, 1_250_000);
+    assert.equal(mateus.transferValueState, 'ok');
+    assert.equal('ca' in mateus, false);
+    assert.equal('pa' in mateus, false);
+    assert.equal('currentAbility' in mateus, false);
+    assert.equal('potentialAbility' in mateus, false);
+    assert.equal('attributes' in mateus, false);
+
+    const sparse = map[8002];
+    assert.equal(sparse.position, 'MID');
+    assert.equal(sparse.metaScore, null);
+    assert.equal(sparse.clubDnaFitPct, null);
+    assert.equal(sparse.bestArchetypeShortLabel, 'General');
+    assert.equal(sparse.physicalEngineScore, 0);
+    assert.equal(sparse.determination, 0);
+    assert.equal(sparse.pace, 0);
+    assert.equal(sparse.transferValue, null);
+    assert.equal(sparse.transferValueState, undefined);
+  });
 });
