@@ -5,9 +5,9 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
 ## Live Status
 
 - **Repository:** `bd94fd/fm27-command-hub` (default branch `main`)
-- **Last Updated:** 24 December 2026 (`Roadmap: R761`)
-- **Roadmap Status:** Complete (`R01`–`R761` done; `0` open items · v1.1.0; `ROADMAP.md` trimmed to ~50 KB with `R661`–`R714` archived in `docs/roadmap-2026-12-23.md`)
-- **Next Roadmap Number:** **`Roadmap: R762`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
+- **Last Updated:** 24 December 2026 (`Roadmap: R762`)
+- **Roadmap Status:** Complete (`R01`–`R762` done; `0` open items · v1.1.0; `ROADMAP.md` trimmed to ~50 KB with `R661`–`R714` archived in `docs/roadmap-2026-12-23.md`)
+- **Next Roadmap Number:** **`Roadmap: R763`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
 - **Latest Real-Save Verification (`Kvv Zelzate 3.10.27.fm`, 257.2 MB, headless Chromium on Linux desktop — not physical phone):**
   - `smoke:e2e`: **56/56 pass** (desktop + mobile backup, wipe, restore, reload)
   - `offline:check`: **29/29 pass** (including full offline decode with zero signal)
@@ -20,6 +20,8 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
   1. Add `Kvv Zelzate 3.10.27.fm` (SHA-256 `b84ae3cf...`) to `tests/fixtures/real-saves/manifest.json` via `scripts/real-save-manifest.py` (with `fmsave` venv) — requires the local `.fm` save file on the user's machine (not committed in the repo).
 
 ### Recent Merged PRs
+
+- **`Roadmap: R762`** — Ensure Web Accessibility (PR 1 of 2 — WCAG 2.2 filter and picker live status, toggle state, and grouping): adopted `FilterResultsStatus` with `useDeferredValue` in `IndividualTrainingAuditPanel.tsx` and both filtered tabs (`Mechanics` and `Role Catalog`) of `KnowledgeBasePanel.tsx` (keeping live regions persistent outside empty-state branches and Reset buttons, keeping Role Catalog's visible count `<span>` free of duplicate live attributes, and extending the `DisclosureToggleButtons.test.ts` guard); replaced the raw player option `<button>` in `SquadCompareView.tsx` picker with `ToggleButton` (`pressed={isSelected}`), mounted `FilterResultsStatus` below the picker search input, and removed `SquadCompareView.tsx` from `LEGACY_STATELESS_TOGGLE_CAPS`; wrapped `ContractHorizonView.tsx` tier filters in `role="group"` (`aria-label="Contract horizon tier filter"`), migrated tier buttons to `ToggleButton`, mounted persistent `FilterResultsStatus`, and moved `ContractHorizonView.tsx` from `LEGACY_STATELESS_TOGGLE_CAPS` into `migratedToggleButtonFiles`; and added `aria-pressed={isSelected}` to Bargain Markets league row buttons plus deferred `FilterResultsStatus` in `LeagueReportPanel.tsx`.
 
 - **`Roadmap: R761`** — Improve Mobile Experience (Wave 3, PR 2 of 2, final PR — recruitment 3-column zoom reflow, Match Log scope card stacking, Knowledge Base drawer zoom wrapping, and scrollable error overlay): replaced unprefixed `grid-cols-3` with rem-scaled `auto-fit` wrapping grids across `ContractExpiryCentre.tsx` (removing mobile `whitespace-nowrap`, keeping `desktop-shell:inline-flex` and 44px height), `AgentQuoteEditorModal.tsx` (Player Interest & Deal Type groups plus `min-w-0 max-w-full` form bounds), and `ScoutTargetDetailModal.tsx` (Bid Estimator summary cards); stacked Match Log competition scope cards below `sm` (`grid-cols-1 sm:grid-cols-3`) with `min-h-[44px]` and `flex-wrap gap-x-2 gap-y-0.5` stat rows in `MatchLogArchive.tsx`; converted the `KnowledgeBasePanel.tsx` drawer tablist to `flex flex-wrap gap-2 desktop-shell:grid desktop-shell:grid-cols-3` (`flex-1 min-w-fit max-w-full`) and enabled `wrap` + `max-w-full` on drawer `StatusBadge` pills inside a `min-w-0` wrapper; and capped `OverlayErrorDialog` in `AppErrorBoundaryFallback.tsx` to `max-h-[90dvh] short-viewport:max-h-full` with safe-area backdrop padding, `overflow-y-auto overscroll-contain`, `shrink-0` header/footer, and scrollable `flex-1 min-h-0` body.
 

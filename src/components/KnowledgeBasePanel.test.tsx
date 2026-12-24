@@ -675,4 +675,54 @@ describe('KnowledgeBasePanel Roles tab memoized rankings (R355)', () => {
     assert.ok(phaseTokens.includes('max-w-full'));
     assert.equal(phaseTokens.includes('whitespace-nowrap'), false);
   });
+
+  test('R762: Mechanics and Role Catalog tabs mount quiet persistent FilterResultsStatus regions and keep Reset buttons and visible count span clean', () => {
+    renderKnowledgeBase({ developerDiagnosticsEnabled: true });
+
+    // Mechanics tab: quiet on initial mount
+    const mechanicsStatus = screen.getByTestId('kb-mechanics-filter-status');
+    assert.equal(mechanicsStatus.getAttribute('role'), 'status');
+    assert.equal(mechanicsStatus.getAttribute('aria-live'), 'polite');
+    assert.equal(mechanicsStatus.getAttribute('aria-atomic'), 'true');
+    assert.equal(mechanicsStatus.textContent, '');
+
+    // Mechanics search -> announces settled count
+    const mechanicsSearch = screen.getByLabelText('Search FM27 mechanics');
+    fireEvent.change(mechanicsSearch, { target: { value: 'Tracking Winger' } });
+    assert.match(mechanicsStatus.textContent ?? '', /^\d+ FM27 knowledge (entry|entries) shown\.$/);
+
+    // Mechanics zero-match -> announces empty state and keeps Reset filters outside live region
+    fireEvent.change(mechanicsSearch, { target: { value: 'xyzzynomatch9999' } });
+    assert.equal(mechanicsStatus.textContent, 'No matching FM27 knowledge entries.');
+    const resetBtn = screen.getByRole('button', { name: 'Reset filters' });
+    assert.equal(mechanicsStatus.contains(resetBtn), false);
+    assert.equal(mechanicsStatus.querySelectorAll('button').length, 0);
+
+    // Switch to Role Catalog tab
+    fireEvent.click(screen.getByRole('tab', { name: 'Roles' }));
+
+    const rolesStatus = screen.getByTestId('kb-roles-filter-status');
+    assert.equal(rolesStatus.getAttribute('role'), 'status');
+    assert.equal(rolesStatus.getAttribute('aria-live'), 'polite');
+    assert.equal(rolesStatus.getAttribute('aria-atomic'), 'true');
+    assert.equal(rolesStatus.textContent, '', 'Role Catalog live region must stay quiet on mount');
+
+    // Visible count <span> must NOT carry duplicate live attributes
+    const visibleCountSpan = screen.getByText(/^\d+ roles shown$/);
+    assert.equal(visibleCountSpan.getAttribute('role'), null);
+    assert.equal(visibleCountSpan.getAttribute('aria-live'), null);
+
+    // Filter by phase -> announces updated count
+    fireEvent.click(screen.getByRole('button', { name: /^Out-of-Possession/i }));
+    assert.match(rolesStatus.textContent ?? '', /^\d+ roles? shown\.$/);
+
+    // Filter by position group -> updates announcement
+    fireEvent.click(screen.getByRole('button', { name: 'Attacking Midfielder' }));
+    assert.match(rolesStatus.textContent ?? '', /^\d+ roles? shown\.$/);
+
+    // Search with zero matches -> announces zero-match status
+    const roleSearchInput = screen.getByLabelText('Search FM27 IP/OOP roles or key attributes');
+    fireEvent.change(roleSearchInput, { target: { value: 'zzzz-no-such-role' } });
+    assert.equal(rolesStatus.textContent, 'No FM27 roles match the current filters.');
+  });
 });

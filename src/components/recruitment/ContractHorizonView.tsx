@@ -7,6 +7,8 @@ import { MISSING_VALUE } from '../../utils/formatting';
 import { useCurrency } from '../../context/CurrencyContext';
 import { getTransferVerdictTone } from '../../design/statusTokens';
 import { StatusBadge } from '../ui/StatusBadge';
+import { FilterResultsStatus } from '../ui/FilterResultsStatus';
+import { ToggleButton } from '../ToggleButton';
 import { InlineMetricStrip } from '../shell/InlineMetricStrip';
 
 interface ContractHorizonViewProps {
@@ -42,6 +44,15 @@ export const ContractHorizonView: React.FC<ContractHorizonViewProps> = ({
         ? contractHorizonSummary.secure18mPlus
         : [...contractHorizonSummary.watch18m, ...contractHorizonSummary.secure18mPlus];
 
+  const filterStatusMessage =
+    visibleList.length === 0
+      ? '0 players in the selected contract horizon tier.'
+      : activeTier === 'WATCH_18M'
+        ? `${visibleList.length} ${visibleList.length === 1 ? 'player' : 'players'} in Watch (12–18 Months) tier.`
+        : activeTier === 'SECURE_18M_PLUS'
+          ? `${visibleList.length} ${visibleList.length === 1 ? 'player' : 'players'} in Secure (18+ Months) tier.`
+          : `${visibleList.length} ${visibleList.length === 1 ? 'player' : 'players'} across all longer-term contract tiers.`;
+
   return (
     <details className="rounded-xl surface-recessed overflow-hidden">
       <summary className="list-none cursor-pointer surface-strip px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-slate-200 select-none">
@@ -53,7 +64,11 @@ export const ContractHorizonView: React.FC<ContractHorizonViewProps> = ({
       </summary>
       <div className="p-4 space-y-3">
         {/* 2-Tier Longer-Term Horizon Matrix (12-18m and 18m+ only — <=12m lives exclusively in Expiring Soon above) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div
+          role="group"
+          aria-label="Contract horizon tier filter"
+          className="grid grid-cols-1 sm:grid-cols-2 gap-3"
+        >
           {[
             {
               id: 'WATCH_18M' as const,
@@ -70,9 +85,9 @@ export const ContractHorizonView: React.FC<ContractHorizonViewProps> = ({
               cls: 'border-emerald-500/35 bg-emerald-950/20 text-emerald-300',
             },
           ].map((tier) => (
-            <button
+            <ToggleButton
               key={tier.id}
-              type="button"
+              pressed={activeTier === tier.id}
               onClick={() => setContractHorizonTier((curr) => (curr === tier.id ? 'ALL' : tier.id))}
               className={`rounded-xl border p-3 text-left transition cursor-pointer ${tier.cls} ${
                 activeTier === tier.id ? 'ring-2 ring-white/70' : 'opacity-90 hover:opacity-100'
@@ -83,9 +98,15 @@ export const ContractHorizonView: React.FC<ContractHorizonViewProps> = ({
                 <span className="font-mono text-base font-bold">{tier.count}</span>
               </div>
               <div className="type-meta mt-1">{tier.desc}</div>
-            </button>
+            </ToggleButton>
           ))}
         </div>
+
+        <FilterResultsStatus
+          message={filterStatusMessage}
+          changeKey={`${activeTier}:${visibleList.length}`}
+          testId="contract-horizon-filter-status"
+        />
 
         {visibleList.length === 0 ? (
           <div className="rounded-xl surface-elevated p-6 text-center text-xs text-slate-400">

@@ -496,4 +496,51 @@ describe('SquadTrainingView Individual Focus & Traits tab and OverviewTab sync (
     });
     assert.match(sheet.textContent ?? '', /injured/i);
   });
+
+  test('R762: mounts persistent quiet FilterResultsStatus live region and updates on unit, flagged, and search filters without nesting Reset filters', () => {
+    const players = makeAuditSquad();
+    render(<IndividualTrainingAuditPanel players={players} activeInjuries={[]} />);
+
+    const statusRegion = screen.getByTestId('individual-training-audit-filter-status');
+    assert.equal(statusRegion.getAttribute('role'), 'status');
+    assert.equal(statusRegion.getAttribute('aria-live'), 'polite');
+    assert.equal(statusRegion.getAttribute('aria-atomic'), 'true');
+    assert.equal(statusRegion.textContent, '', 'Live region must stay quiet on initial mount');
+
+    // Switch squad unit filter -> announces updated count
+    const unitGroup = screen.getByRole('group', { name: 'Squad Unit Filter' });
+    fireEvent.click(within(unitGroup).getByRole('button', { name: 'U21 / Youth' }));
+    assert.match(
+      statusRegion.textContent ?? '',
+      /^\d+ players? match the current audit filters\.$/,
+    );
+
+    // Toggle Flagged Only -> updates announcement
+    fireEvent.click(screen.getByRole('button', { name: 'Flagged Only' }));
+    assert.ok((statusRegion.textContent ?? '').length > 0);
+
+    // Search with zero matches -> announces zero-match message and keeps Reset filters outside live region
+    const searchInput = screen.getByLabelText('Search player, focus, or trait');
+    fireEvent.change(searchInput, { target: { value: 'zzzz-no-such-player' } });
+    assert.equal(statusRegion.textContent, '0 players match the current audit filters.');
+
+    const resetBtn = screen.getByRole('button', { name: 'Reset filters' });
+    assert.equal(
+      statusRegion.contains(resetBtn),
+      false,
+      'Reset filters button must stay outside FilterResultsStatus',
+    );
+    assert.equal(
+      statusRegion.querySelectorAll('button').length,
+      0,
+      'No interactive buttons may sit inside role="status"',
+    );
+
+    // Clicking Reset filters restores full squad and updates announcement
+    fireEvent.click(resetBtn);
+    assert.match(
+      statusRegion.textContent ?? '',
+      new RegExp(`^${players.length} players match the current audit filters\\.$`),
+    );
+  });
 });

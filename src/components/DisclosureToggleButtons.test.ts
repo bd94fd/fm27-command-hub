@@ -1191,6 +1191,7 @@ test('R530 static guard: migrated views use ToggleButton and no new raw stateles
     'src/components/LastMatchTacticBlueprintCard.tsx',
     'src/components/charts/SquadScatterAndPlannerCharts.tsx',
     'src/components/charts/MatchXgMomentumChart.tsx',
+    'src/components/recruitment/ContractHorizonView.tsx',
     'src/components/recruitment/RecruitmentHeader.tsx',
     'src/components/recruitment/ShortlistView.tsx',
     'src/components/KnowledgeBasePanel.tsx',
@@ -1245,8 +1246,6 @@ test('R530 static guard: migrated views use ToggleButton and no new raw stateles
   // Existing untouched out-of-scope files ratcheted at their current count (zero growth allowed).
   // All 12 R530 views, all 6 prior ToggleButton adopters, and any new file have an implicit cap of 0.
   const LEGACY_STATELESS_TOGGLE_CAPS: Record<string, number> = {
-    'src/components/recruitment/ContractHorizonView.tsx': 1,
-    'src/components/squad/SquadCompareView.tsx': 1,
     'src/components/squad/SquadFilterDrawer.tsx': 3,
     'src/components/squad/SquadTrainingView.tsx': 1,
   };
@@ -1430,7 +1429,7 @@ test('R711: FilterResultsStatus renders quiet persistent polite live region and 
     /<button[^>]*aria-expanded="false"[^>]*aria-controls="[^"]+"[^>]*>Show all \(4\)<\/button>/,
   );
 
-  // Source contract: both deferred-filter panels import shared FilterResultsStatus
+  // Source contract: all deferred-filter panels import shared FilterResultsStatus
   const mentoringSrc = fs.readFileSync(
     path.join(process.cwd(), 'src/components/MentoringMarketFinder.tsx'),
     'utf8',
@@ -1443,4 +1442,16 @@ test('R711: FilterResultsStatus renders quiet persistent polite live region and 
     'utf8',
   );
   assert.match(hireTargetsSrc, /<FilterResultsStatus\b/);
+
+  const auditPanelSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src/components/squad/IndividualTrainingAuditPanel.tsx'),
+    'utf8',
+  );
+  assert.match(auditPanelSrc, /<FilterResultsStatus\b/);
+
+  const knowledgeBaseSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src/components/KnowledgeBasePanel.tsx'),
+    'utf8',
+  );
+  assert.match(knowledgeBaseSrc, /<FilterResultsStatus\b/);
 });
