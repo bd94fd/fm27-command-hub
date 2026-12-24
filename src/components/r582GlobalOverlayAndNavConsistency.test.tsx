@@ -861,4 +861,60 @@ describe('R582: Command Palette scout targets & typed sub-tab routing', () => {
       }
     }
   });
+
+  test('R753: CommandPaletteModal ranks Squad Depth Audit first on typing and selects it on Enter for both normal and large saves', () => {
+    const scenarios = [
+      { label: 'normal save', scoutCount: 5 },
+      { label: 'large save (>= 400 items)', scoutCount: 450 },
+    ];
+
+    for (const scenario of scenarios) {
+      const navCalls: NavigationDescriptor[] = [];
+      let closedCount = 0;
+      const scoutTargets = Array.from({ length: scenario.scoutCount }, (_, idx) =>
+        makeScoutTarget({ uid: 20000 + idx, name: `Scout Candidate ${idx}` }),
+      );
+
+      const { unmount } = render(
+        <CommandPaletteModal
+          isOpen
+          onClose={() => {
+            closedCount += 1;
+          }}
+          players={makeComponentSquad()}
+          staff={[]}
+          scoutTargets={scoutTargets}
+          activeShape={FORMATION_PRESET_KEYS[0]}
+          onSelectTab={(...args) => {
+            navCalls.push(normalizeNavigationTarget(...args));
+          }}
+          onSelectPlayer={() => {}}
+          onSelectStaff={() => {}}
+          onChangeShape={() => {}}
+          onOpenKnowledgeBase={() => {}}
+          usageSignalsEnabled={false}
+          onToggleUsageSignals={() => {}}
+        />,
+      );
+
+      const searchInput = screen.getByRole('combobox');
+      fireEvent.change(searchInput, { target: { value: 'Squad Depth Audit' } });
+
+      const firstOption = screen.getAllByRole('option')[0];
+      assert.match(
+        firstOption.textContent ?? '',
+        /Squad Depth Audit/i,
+        `Expected Squad Depth Audit to be first option for ${scenario.label}`,
+      );
+
+      fireEvent.keyDown(searchInput, { key: 'Enter' });
+      assert.deepEqual(
+        navCalls,
+        [{ tab: 'recruitment', panel: 'audit' }],
+        `Expected Enter to route to recruitment/audit for ${scenario.label}`,
+      );
+      assert.equal(closedCount, 1);
+      unmount();
+    }
+  });
 });

@@ -91,7 +91,7 @@ test('the palette keeps recent shortcuts out of typed results', () => {
   assert.match(src, /preparePaletteIndex\(allItems\)/);
   assert.match(
     src,
-    /deferredQuery\.trim\(\)\s*\?\s*\/\/[^\n]*\n\s*rankPreparedPaletteItems\(preparedAllItems, deferredQuery/,
+    /effectiveQuery\.trim\(\)\s*\?\s*\/\/[^\n]*\n\s*rankPreparedPaletteItems\(preparedAllItems, effectiveQuery/,
   );
   assert.match(src, /rankPaletteItems\(searchableItems, '', \{ emptyLimit: 28 \}\)/);
   assert.match(src, /onOpenRecentView\?\.\(view\.href\)/);

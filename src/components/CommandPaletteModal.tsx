@@ -517,6 +517,12 @@ export function buildCommandPaletteNavItems({
 }
 
 const EMPTY_RECENT_VIEWS: RecentView[] = [];
+/**
+ * Only defer query ranking when the palette holds a large save corpus.
+ * For small/typical saves, synchronous ranking over the pre-indexed list runs
+ * in <0.1 ms and avoids a stale-listbox intermediate render frame.
+ */
+const DEFERRED_PALETTE_ITEM_THRESHOLD = 400;
 
 const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
   isOpen,
@@ -736,17 +742,19 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
 
   const searchableItems = useMemo(() => [...recentItems, ...allItems], [recentItems, allItems]);
   const preparedAllItems = useMemo(() => preparePaletteIndex(allItems), [allItems]);
+  const effectiveQuery = allItems.length >= DEFERRED_PALETTE_ITEM_THRESHOLD ? deferredQuery : query;
+  const isSearchPending = effectiveQuery !== query;
 
   const filteredItems = useMemo(
     () =>
-      deferredQuery.trim()
+      effectiveQuery.trim()
         ? // Typing is a search: recent shortcuts would only crowd the real hits.
-          rankPreparedPaletteItems(preparedAllItems, deferredQuery, {
+          rankPreparedPaletteItems(preparedAllItems, effectiveQuery, {
             totalLimit: 35,
             perCategoryLimit: 8,
           })
         : rankPaletteItems(searchableItems, '', { emptyLimit: 28 }),
-    [searchableItems, preparedAllItems, deferredQuery],
+    [searchableItems, preparedAllItems, effectiveQuery],
   );
 
   useEffect(() => {
@@ -768,6 +776,7 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
     item: CommandPaletteItem,
     resultIndex: number,
     inputMethod: CommandPaletteInputMethodValue,
+    usedSearch = effectiveQuery.trim().length > 0,
   ) => {
     const isDisablingUsageSignals =
       item.id === 'settings-usage-signals' && usageSignalsEnabled && !hasPrivacyOptOutSignal();
@@ -775,7 +784,7 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
       captureEvent('command_palette_item_selected', {
         category: COMMAND_PALETTE_CATEGORY_MAP[item.category],
         input_method: inputMethod,
-        used_search: deferredQuery.trim().length > 0,
+        used_search: usedSearch,
         result_index: resultIndex,
       });
     }
@@ -791,9 +800,21 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
       setActiveIndex(nextIndex);
       return;
     }
-    if (e.key === 'Enter' && !e.nativeEvent?.isComposing && filteredItems[safeActiveIndex]) {
-      e.preventDefault();
-      handleSelectItem(filteredItems[safeActiveIndex], safeActiveIndex, 'keyboard');
+    if (e.key === 'Enter' && !e.nativeEvent?.isComposing) {
+      const liveItems = isSearchPending
+        ? query.trim()
+          ? rankPreparedPaletteItems(preparedAllItems, query, {
+              totalLimit: 35,
+              perCategoryLimit: 8,
+            })
+          : rankPaletteItems(searchableItems, '', { emptyLimit: 28 })
+        : filteredItems;
+      const targetIndex = isSearchPending ? 0 : safeActiveIndex;
+      const targetItem = liveItems[targetIndex];
+      if (targetItem) {
+        e.preventDefault();
+        handleSelectItem(targetItem, targetIndex, 'keyboard', query.trim().length > 0);
+      }
     }
   };
 
@@ -884,13 +905,14 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
       {/* Results List */}
       {filteredItems.length === 0 ? (
         <div role="status" aria-live="polite" className="py-10 text-center text-xs text-slate-400">
-          No matching players, staff, formations, or tabs for &ldquo;{deferredQuery}&rdquo;.
+          No matching players, staff, formations, or tabs for &ldquo;{effectiveQuery}&rdquo;.
         </div>
       ) : (
         <div
           id="command-palette-listbox"
           role="listbox"
           aria-label="Command palette results"
+          aria-busy={isSearchPending || undefined}
           className="max-h-[62dvh] sm:max-h-[60dvh] space-y-1"
         >
           {filteredItems.map((item, idx) => {
