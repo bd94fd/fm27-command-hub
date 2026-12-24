@@ -35,6 +35,7 @@ import type {
   TransferDecisionsSummary,
 } from '../../utils/transferDecisionsQueues';
 import type { LoanWatchSummary } from '../../utils/loanWatch';
+import type { PostDealBudgetLedger } from '../../utils/postDealBudgetLedger';
 import { formatAge, formatWeeklyWage } from '../../utils/squadViewHelpers';
 import { formatCompactCurrency, formatStarRating } from '../../utils/formatting';
 import { MobilePlayerCard } from '../mobile/MobilePlayerCard';
@@ -42,6 +43,7 @@ import { ContractExpiryCentre } from './ContractExpiryCentre';
 import { ContractHorizonView } from './ContractHorizonView';
 import { LoanStrategyView } from './LoanStrategyView';
 import { PositionalDepthView } from './PositionalDepthView';
+import { WindowTransferPlannerPanel } from './WindowTransferPlannerPanel';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
 import type { SemanticTone } from '../../design/statusTokens';
@@ -79,6 +81,7 @@ export interface TransferDecisionsViewProps {
   onGapsQueueOpenChange?: (isOpen: boolean) => void;
   loansQueueOpen?: boolean;
   onLoansQueueOpenChange?: (isOpen: boolean) => void;
+  postDealBudgetLedger?: PostDealBudgetLedger | null;
 }
 
 export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
@@ -113,6 +116,7 @@ export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
   onGapsQueueOpenChange,
   loansQueueOpen,
   onLoansQueueOpenChange,
+  postDealBudgetLedger = null,
 }) => {
   const { currencySymbol } = useCurrency();
   const [sellHighFilter, setSellHighFilter] = useState<'all' | 'multi'>('all');
@@ -474,6 +478,12 @@ export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
       className="divide-y divide-slate-200/80 dark:divide-slate-800/80"
       data-testid="transfer-decisions-view"
     >
+      <WindowTransferPlannerPanel
+        audit={audit}
+        shortlistByBucketCode={shortlistByBucketCode}
+        moveOnItems={decisions.moveOnItems}
+        postDealBudgetLedger={postDealBudgetLedger}
+      />
       {queues.map((queue) => {
         const isOpen =
           queue.id === 'gaps' && gapsQueueOpen !== undefined

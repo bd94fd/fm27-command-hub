@@ -1,0 +1,769 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Unit tests for R766 Shared-Budget Multi-Position Window Transfer Planner.
+ */
+
+import test, { describe } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { PlayerRecord } from '../types/fm27';
+import type { RecruitmentTarget } from '../types/fmSave';
+import type { PostDealBudgetLedger } from './postDealBudgetLedger';
+import type { ShortlistTargetAdvice } from './shortlistAdviceEngine';
+import type {
+  PlayerTransferAdvice,
+  PositionBucketCode,
+  PositionalSigningNeed,
+  SquadTransferAuditSummary,
+} from './transferAudit';
+import { buildPlanImpact } from './transferPlan';
+import {
+  buildPlanMovesFromWindowPlan,
+  buildWindowTransferPlan,
+  getDealRouteLabel,
+  getWindowPlanCandidateKey,
+  WINDOW_PLAN_MAX_ALTERNATIVES,
+} from './windowTransferPlanner';
+
+function makePlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
+  return {
+    id: 'p-1',
+    uid: 1001,
+    number: 4,
+    name: 'Senior Starter',
+    position: 'D (C)',
+    apps: '20',
+    minutes: 1700,
+    rating: 7.0,
+    goals: 1,
+    xG: 0.8,
+    xGPer90: 0.04,
+    assists: 1,
+    xA: 0.6,
+    xAPer90: 0.03,
+    drbPer90: 0.5,
+    prPassesPer90: 4.0,
+    hdrPct: 68,
+    intPer90: 1.8,
+    tckPct: 78,
+    personality: 'Professional',
+    age: 28,
+    ability: 3.5,
+    potential: 3.5,
+    potentialUncertain: false,
+    expires: '2029-06-30',
+    contractExpiryMonths: 30,
+    nation: 'England',
+    wagePw: 20_000,
+    marketValue: 4_000_000,
+    marketValueState: 'ok',
+    status: 'Starter',
+    attributes: { tackling: 15, marking: 15, positioning: 14 },
+    ipRole: 'Ball-Playing Defender',
+    oopRole: 'Stopper',
+    notes: '',
+    ...overrides,
+  };
+}
+
+function makeNeed(
+  code: PositionBucketCode,
+  overrides: Partial<PositionalSigningNeed> = {},
+): PositionalSigningNeed {
+  return {
+    code,
+    label: code,
+    currentCount: 2,
+    effectiveReadyCount: 2,
+    totalWithCoverCount: 2,
+    idealMin: 2,
+    idealMax: 3,
+    status: 'Balanced',
+    hasSuccessionGap: false,
+    seniorPrimaryPlayers: [makePlayer({ id: `starter-${code}`, position: code })],
+    secondaryCoverPlayers: [],
+    firstTeamReadyYouthPlayers: [],
+    academyProspectPlayers: [],
+    youthReservePlayers: [],
+    onLoanPlayers: [],
+    players: [],
+    scoutProfile: '',
+    ...overrides,
+  };
+}
+
+function makeCandidate(
+  name: string,
+  bucketCode: PositionBucketCode,
+  options: {
+    uid?: number;
+    age?: number;
+    dealRoute?: ShortlistTargetAdvice['budget']['dealRoute'];
+    estimatedFee?: number | null;
+    openingBid?: number | null;
+    expectedWagePw?: number;
+    netWeeklyWageDelta?: number | null;
+    ipRoleFitPct?: number;
+    oopRoleFitPct?: number;
+    dnaFitPct?: number | null;
+    priorityScore?: number;
+    tier?: ShortlistTargetAdvice['tier'];
+    willingnessVerdict?: 'Likely' | 'Possible' | 'Unlikely' | 'Unknown';
+    willingnessReasons?: string[];
+    loanVerdict?: 'Realistic' | 'Stretch' | 'Unavailable';
+    loanReasons?: string[];
+    club?: string;
+  } = {},
+): ShortlistTargetAdvice {
+  const target: RecruitmentTarget = {
+    uid: options.uid ?? 0,
+    name,
+    currentClub: options.club ?? 'Rival FC',
+    primaryPosition: bucketCode,
+    age: options.age ?? 23,
+    nationality: 'England',
+    currentWagePw: options.expectedWagePw ?? 12_000,
+    demandedWageEur: 0,
+    contractExpiryMonths: 18,
+    transferValue: options.estimatedFee ?? 0,
+    isFreeAgent: options.dealRoute === 'free_agent',
+    attributes: { pace: 14, passing: 14 },
+  };
+  return {
+    target,
+    syntheticPlayer: makePlayer({ id: `target-${name}`, name, age: options.age ?? 23 }),
+    bucketCode,
+    exactSlot: bucketCode as ShortlistTargetAdvice['exactSlot'],
+    tier: options.tier ?? 'fills_gap_now',
+    tierLabel: 'Fills Gap Now',
+    badgeTone: 'sky',
+    priorityScore: options.priorityScore ?? 75,
+    isActionable: true,
+    bestIpRole: 'Central Defender',
+    bestOopRole: 'Stopper',
+    ipRoleFitPct: options.ipRoleFitPct ?? 80,
+    oopRoleFitPct: options.oopRoleFitPct ?? 78,
+    dnaFitPct: options.dnaFitPct === undefined ? 76 : options.dnaFitPct,
+    archetypeName: 'Composed Defender',
+    archetypeScore: 78,
+    targetIncumbent: null,
+    incumbentRoleLabel: null,
+    comparison: null,
+    footballDelta: 4,
+    budget: {
+      passesBudgetGate: true,
+      dealRoute: options.dealRoute ?? 'cash_fee',
+      estimatedFee: options.estimatedFee === undefined ? 2_000_000 : options.estimatedFee,
+      feeLabel: 'Fee',
+      expectedWagePw: options.expectedWagePw ?? 12_000,
+      netWeeklyWageDelta: options.netWeeklyWageDelta ?? 12_000,
+      budgetSummary: 'Fits budget',
+      whenViableNote: null,
+    },
+    bidEstimate:
+      options.openingBid !== undefined
+        ? {
+            estimatedAskingLow: options.openingBid,
+            estimatedAskingHigh: options.openingBid,
+            openingBid: options.openingBid,
+            walkAwayCap: options.openingBid,
+            askingRangeLabel: null,
+            openingBidLabel: null,
+            walkAwayLabel: null,
+            basisNote: '',
+            instalmentTip: null,
+            sellOnTip: null,
+            u24TribunalWarning: null,
+            fifaMinorWarning: null,
+          }
+        : undefined,
+    willingness: options.willingnessVerdict
+      ? {
+          verdict: options.willingnessVerdict,
+          repDelta: 0,
+          reasons: options.willingnessReasons ?? [],
+        }
+      : undefined,
+    loanRealism: options.loanVerdict
+      ? {
+          verdict: options.loanVerdict,
+          parentClubStatus: 'Regular Starter',
+          demandedPromise: 'Regular Starter',
+          offeredRole: 'Rotation',
+          starterFloor: 3.5,
+          rotationFloor: 3.0,
+          promiseSummary: '',
+          badgeLabel: options.loanVerdict,
+          reasons: options.loanReasons ?? [],
+        }
+      : undefined,
+    character: {
+      modifier: 2,
+      personalityLabel: 'Professional',
+      positiveSignals: [],
+      riskSignals: [],
+      traitNotes: [],
+      hasSeriousRedFlag: false,
+    },
+    matchedNeed: null,
+    headline: '',
+    howFitsNow: '',
+    howFitsFuture: '',
+    whyUpgradeOrHold: '',
+    dealStructureAdvice: '',
+  };
+}
+
+function makeAudit(
+  needs: PositionalSigningNeed[],
+  options: {
+    transferBudgetRemaining?: number | null;
+    wageHeadroomWeekly?: number | null;
+    firstTeamStarterFloor?: number;
+    playerAdvice?: PlayerTransferAdvice[];
+  } = {},
+): Pick<SquadTransferAuditSummary, 'positionalNeeds' | 'clubProfile' | 'tierBenchmarks'> & {
+  playerAdvice: PlayerTransferAdvice[];
+} {
+  return {
+    positionalNeeds: needs,
+    clubProfile: {
+      balanceNum: 20_000_000,
+      balanceLabel: '£20M',
+      isInDebt: false,
+      wagePayrollWeekly: 100_000,
+      wageBudgetWeekly: 142_000,
+      wageHeadroomWeekly:
+        options.wageHeadroomWeekly === undefined ? 42_000 : options.wageHeadroomWeekly,
+      wageComplianceSeverity: 'safe',
+      wageComplianceLabel: '£100k/wk / £142k/wk',
+      isMateriallyOverWageBudget: false,
+      transferBudgetRemaining:
+        options.transferBudgetRemaining === undefined
+          ? 14_500_000
+          : options.transferBudgetRemaining,
+      monthlyBurnRate: null,
+      strategyLabel: 'Balanced',
+      strategyHeadline: '',
+    } as unknown as SquadTransferAuditSummary['clubProfile'],
+    tierBenchmarks: {
+      p75PaidWeeklyWage: 25_000,
+      medianPaidWeeklyWage: 15_000,
+      p75AbilityStars: 3.5,
+      top11AvgAbility: 3.5,
+      firstTeamStarterFloor: options.firstTeamStarterFloor ?? 3.5,
+      firstTeamRotationFloor: 3.0,
+      squadBestAbility: 4.0,
+      divisionCompared: false,
+      divisionDeficits: [],
+    },
+    playerAdvice: options.playerAdvice ?? [],
+  };
+}
+
+describe('windowTransferPlanner (R766)', () => {
+  test('contains zero raw CA/PA references in source or outputs', () => {
+    const source = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/utils/windowTransferPlanner.ts'),
+      'utf8',
+    );
+    assert.equal(/\.(ca|pa)\b|currentAbility|potentialAbility/i.test(source), false);
+
+    const plan = buildWindowTransferPlan({
+      audit: makeAudit([
+        makeNeed('LB', { status: 'Need Signing', currentCount: 0, effectiveReadyCount: 0 }),
+      ]),
+      shortlistByBucketCode: {
+        LB: [
+          makeCandidate('Lukas Meier', 'LB', {
+            uid: 101,
+            dealRoute: 'free_agent',
+            estimatedFee: 0,
+            expectedWagePw: 14_000,
+          }),
+        ],
+      },
+    });
+    const moves = buildPlanMovesFromWindowPlan(plan);
+    const serialized = JSON.stringify({ plan, moves });
+    assert.equal(/\b(CA|PA)\s*[:=]?\s*\d{2,3}\b/.test(serialized), false);
+  });
+
+  test('orders flagged buckets by urgency (thin cover > ageing/succession > expiring > weak starter)', () => {
+    const audit = makeAudit([
+      makeNeed('ST', {
+        status: 'Balanced',
+        seniorPrimaryPlayers: [makePlayer({ id: 'st-1', position: 'ST', ability: 2.5, age: 25 })],
+      }),
+      makeNeed('DM', {
+        status: 'Balanced',
+        seniorPrimaryPlayers: [
+          makePlayer({
+            id: 'dm-1',
+            position: 'DM',
+            ability: 3.5,
+            age: 26,
+            contractExpiryMonths: 6,
+          }),
+        ],
+      }),
+      makeNeed('CB', {
+        status: 'Balanced',
+        hasSuccessionGap: true,
+        seniorPrimaryPlayers: [makePlayer({ id: 'cb-1', position: 'CB', ability: 3.5, age: 31 })],
+      }),
+      makeNeed('LB', {
+        status: 'Need Signing',
+        currentCount: 0,
+        effectiveReadyCount: 0,
+        seniorPrimaryPlayers: [],
+      }),
+    ]);
+
+    const plan = buildWindowTransferPlan({
+      audit,
+      shortlistByBucketCode: {},
+    });
+
+    assert.deepEqual(
+      plan.slots.map((s) => s.bucketCode),
+      ['LB', 'CB', 'DM', 'ST'],
+    );
+    assert.deepEqual(
+      plan.slots.map((s) => s.primaryIssueLabel),
+      ['Thin Cover', 'Ageing / Succession', 'Expiring Slot', 'Weak Starter'],
+    );
+  });
+
+  test('deducts shared SpendingRoom across mixed routes and charges zero fee for free agents and pre-contracts', () => {
+    const audit = makeAudit(
+      [
+        makeNeed('LB', { status: 'Need Signing', currentCount: 0, effectiveReadyCount: 0 }),
+        makeNeed('CB', { hasSuccessionGap: true }),
+        makeNeed('DM', {
+          seniorPrimaryPlayers: [makePlayer({ id: 'dm-1', contractExpiryMonths: 5 })],
+        }),
+        makeNeed('ST', {
+          seniorPrimaryPlayers: [makePlayer({ id: 'st-1', ability: 2.5 })],
+        }),
+      ],
+      { transferBudgetRemaining: 10_000_000, wageHeadroomWeekly: 45_000 },
+    );
+
+    const plan = buildWindowTransferPlan({
+      audit,
+      shortlistByBucketCode: {
+        LB: [
+          makeCandidate('Lukas Meier', 'LB', {
+            uid: 101,
+            dealRoute: 'free_agent',
+            estimatedFee: 500_000, // free agent must deduct £0 fee even if valuation is non-zero
+            expectedWagePw: 14_000,
+            priorityScore: 90,
+          }),
+        ],
+        CB: [
+          makeCandidate('Tomas Silva', 'CB', {
+            uid: 102,
+            dealRoute: 'cash_fee',
+            estimatedFee: 6_800_000,
+            expectedWagePw: 16_000,
+            priorityScore: 88,
+          }),
+        ],
+        DM: [
+          makeCandidate('Mateo Ruiz', 'DM', {
+            uid: 103,
+            dealRoute: 'pre_contract',
+            estimatedFee: 2_000_000, // pre-contract must deduct £0 fee
+            expectedWagePw: 9_000,
+            priorityScore: 84,
+          }),
+        ],
+        ST: [
+          makeCandidate('Expensive Striker', 'ST', {
+            uid: 104,
+            dealRoute: 'cash_fee',
+            estimatedFee: 5_000_000, // exceeds remaining £3.2M
+            expectedWagePw: 10_000,
+            priorityScore: 95,
+          }),
+          makeCandidate('Noah Kone', 'ST', {
+            uid: 105,
+            dealRoute: 'loan_option',
+            estimatedFee: 0,
+            expectedWagePw: 6_000,
+            priorityScore: 80,
+          }),
+        ],
+      },
+    });
+
+    assert.equal(plan.filledSlotCount, 4);
+    assert.equal(plan.totalTransferSpend, 6_800_000);
+    assert.equal(plan.remainingRoom.transferCash, 3_200_000);
+    assert.equal(plan.totalWeeklyWageAdded, 45_000);
+    assert.equal(plan.remainingRoom.weeklyWageRoom, 0);
+    assert.deepEqual(plan.routeCounts, {
+      free_agent: 1,
+      pre_contract: 1,
+      loan_option: 1,
+      cash_fee: 1,
+    });
+    assert.equal(plan.slots[3].picked?.playerName, 'Noah Kone');
+    assert.match(plan.slots[3].warning ?? '', /Cash targets exceed remaining £3\.20M budget/);
+    assert.equal(plan.budgetStatus, 'tight');
+  });
+
+  test('respects R764 PostDealBudgetLedger reconciled figures when present', () => {
+    const ledger: PostDealBudgetLedger = {
+      available: true,
+      currencySymbol: '€',
+      hasPriorSnapshot: false,
+      priorSnapshotDate: null,
+      monthlyCutoffLabel: null,
+      reconciliationNote: 'Reconciled after agreed deals',
+      monthlyRecord: {
+        transferBudget: 15_000_000,
+        transferBudgetLabel: '€15M',
+        transferDeltaFromPrevious: 0,
+        transferDeltaLabel: null,
+        wageRoomWeekly: 40_000,
+        wageRoomLabel: '€40k/wk',
+        wageDeltaFromPrevious: 0,
+      },
+      afterSettledAndAgreed: {
+        transferBudget: 4_000_000,
+        transferBudgetLabel: '€4M',
+        transferDeltaFromPrevious: -11_000_000,
+        transferDeltaLabel: '-€11M',
+        wageRoomWeekly: 15_000,
+        wageRoomLabel: '€15k/wk',
+        wageDeltaFromPrevious: -25_000,
+      },
+      ifPendingBidsComplete: {
+        transferBudget: 4_000_000,
+        transferBudgetLabel: '€4M',
+        transferDeltaFromPrevious: 0,
+        transferDeltaLabel: null,
+        wageRoomWeekly: 15_000,
+        wageRoomLabel: '€15k/wk',
+        wageDeltaFromPrevious: 0,
+      },
+      committedTransferFeesOut: 11_000_000,
+      committedWeeklyWageDelta: 25_000,
+      pendingIncomingFeesOut: 0,
+      pendingIncomingWeeklyWageDelta: 0,
+      pendingOutgoingFeesIn: 0,
+      pendingOutgoingWeeklyWageRelief: 0,
+      pendingBidsExhaustBudget: false,
+      commitments: [],
+      postCutoffArrivalCount: 0,
+      postCutoffDepartureCount: 0,
+      agreedIncomingCount: 1,
+      pendingIncomingBidCount: 0,
+      pendingOutgoingOfferCount: 0,
+    };
+
+    const plan = buildWindowTransferPlan({
+      audit: makeAudit(
+        [makeNeed('CB', { status: 'Need Signing', currentCount: 0, effectiveReadyCount: 0 })],
+        {
+          transferBudgetRemaining: 15_000_000,
+          wageHeadroomWeekly: 40_000,
+        },
+      ),
+      shortlistByBucketCode: {
+        CB: [
+          makeCandidate('Too Pricey After Agreed Deal', 'CB', {
+            uid: 201,
+            dealRoute: 'cash_fee',
+            estimatedFee: 6_000_000,
+            expectedWagePw: 10_000,
+          }),
+        ],
+      },
+      postDealBudgetLedger: ledger,
+    });
+
+    assert.equal(plan.usesReconciledLedger, true);
+    assert.equal(plan.currencySymbol, '€');
+    assert.equal(plan.effectiveStartingRoom.transferCash, 4_000_000);
+    assert.equal(plan.effectiveStartingRoom.weeklyWageRoom, 15_000);
+    assert.equal(plan.slots[0].picked, null);
+    assert.match(plan.slots[0].warning ?? '', /exceeds remaining €4\.00M transfer budget/);
+  });
+
+  test('deduplicates multi-position targets across slots so one player is never picked twice', () => {
+    const versatilePlayer = makeCandidate('Versatile Defender', 'LB', {
+      uid: 301,
+      dealRoute: 'free_agent',
+      estimatedFee: 0,
+      expectedWagePw: 10_000,
+      priorityScore: 95,
+    });
+    const cbBackup = makeCandidate('Dedicated CB', 'CB', {
+      uid: 302,
+      dealRoute: 'free_agent',
+      estimatedFee: 0,
+      expectedWagePw: 9_000,
+      priorityScore: 80,
+    });
+
+    const plan = buildWindowTransferPlan({
+      audit: makeAudit([
+        makeNeed('LB', { status: 'Need Signing', currentCount: 0, effectiveReadyCount: 0 }),
+        makeNeed('CB', {
+          status: 'Need Signing',
+          currentCount: 1,
+          effectiveReadyCount: 1,
+          idealMin: 2,
+        }),
+      ]),
+      shortlistByBucketCode: {
+        LB: [versatilePlayer],
+        CB: [{ ...versatilePlayer, bucketCode: 'CB' }, cbBackup],
+      },
+    });
+
+    assert.equal(plan.slots[0].bucketCode, 'LB');
+    assert.equal(plan.slots[0].picked?.playerName, 'Versatile Defender');
+    assert.equal(plan.slots[1].bucketCode, 'CB');
+    assert.equal(plan.slots[1].picked?.playerName, 'Dedicated CB');
+    assert.equal(
+      plan.slots[1].alternatives.some((a) => a.playerName === 'Versatile Defender'),
+      false,
+    );
+  });
+
+  test('attaches up to 5 ranked alternatives and recalculates headroom & downstream affordability on inline swap', () => {
+    const cbAlts = Array.from({ length: 7 }, (_, i) =>
+      makeCandidate(`CB Option ${i + 1}`, 'CB', {
+        uid: 400 + i,
+        dealRoute: i === 0 ? 'cash_fee' : 'free_agent',
+        estimatedFee: i === 0 ? 8_000_000 : 0,
+        expectedWagePw: 10_000 + i * 1_000,
+        priorityScore: 90 - i * 2,
+      }),
+    );
+    const stTarget = makeCandidate('Cash Striker', 'ST', {
+      uid: 500,
+      dealRoute: 'cash_fee',
+      estimatedFee: 5_000_000,
+      expectedWagePw: 12_000,
+      priorityScore: 88,
+    });
+
+    const baseAudit = makeAudit(
+      [
+        makeNeed('CB', { status: 'Need Signing', currentCount: 0, effectiveReadyCount: 0 }),
+        makeNeed('ST', { hasSuccessionGap: true }),
+      ],
+      { transferBudgetRemaining: 10_000_000, wageHeadroomWeekly: 40_000 },
+    );
+
+    const initial = buildWindowTransferPlan({
+      audit: baseAudit,
+      shortlistByBucketCode: { CB: cbAlts, ST: [stTarget] },
+    });
+
+    assert.equal(initial.slots[0].picked?.playerName, 'CB Option 1');
+    assert.equal(initial.slots[0].alternatives.length, WINDOW_PLAN_MAX_ALTERNATIVES);
+    // Remaining cash is £2M, so £5M striker cannot be auto-picked
+    assert.equal(initial.slots[1].picked, null);
+
+    // Swap CB to CB Option 2 (Free Agent, £0 fee) -> ST now becomes affordable!
+    const altKey = getWindowPlanCandidateKey(cbAlts[1]);
+    const swapped = buildWindowTransferPlan({
+      audit: baseAudit,
+      shortlistByBucketCode: { CB: cbAlts, ST: [stTarget] },
+      overrides: { CB: altKey },
+    });
+
+    assert.equal(swapped.slots[0].picked?.playerName, 'CB Option 2');
+    assert.equal(swapped.slots[0].isManualOverride, true);
+    assert.equal(swapped.slots[1].picked?.playerName, 'Cash Striker');
+    assert.equal(swapped.totalTransferSpend, 5_000_000);
+    assert.equal(swapped.remainingRoom.transferCash, 5_000_000);
+  });
+
+  test('flags unwilling, not-for-sale, unavailable-loan, and over-wage targets with plain-English reasons', () => {
+    const audit = makeAudit(
+      [makeNeed('CM', { status: 'Need Signing', currentCount: 0, effectiveReadyCount: 0 })],
+      { transferBudgetRemaining: 10_000_000, wageHeadroomWeekly: 5_000 },
+    );
+
+    const plan = buildWindowTransferPlan({
+      audit,
+      shortlistByBucketCode: {
+        CM: [
+          makeCandidate('Not For Sale Mid', 'CM', {
+            uid: 601,
+            dealRoute: 'not_for_sale',
+            estimatedFee: 0,
+            expectedWagePw: 3_000,
+          }),
+          makeCandidate('Unwilling Star', 'CM', {
+            uid: 602,
+            dealRoute: 'free_agent',
+            estimatedFee: 0,
+            expectedWagePw: 3_000,
+            willingnessVerdict: 'Unlikely',
+            willingnessReasons: ['Club reputation gap is too wide'],
+          }),
+          makeCandidate('Loan Unavailable', 'CM', {
+            uid: 603,
+            dealRoute: 'loan_option',
+            estimatedFee: 0,
+            expectedWagePw: 3_000,
+            loanVerdict: 'Unavailable',
+            loanReasons: ['Parent club counts him as a Regular Starter'],
+          }),
+          makeCandidate('Too Expensive Wage', 'CM', {
+            uid: 604,
+            dealRoute: 'free_agent',
+            estimatedFee: 0,
+            expectedWagePw: 12_000,
+          }),
+        ],
+      },
+    });
+
+    assert.equal(plan.slots[0].picked, null);
+    assert.ok(plan.slots[0].warning);
+    const reasons = plan.slots[0].alternatives.map((a) => a.blockedReason);
+    assert.equal(
+      reasons.some((r) => /not for sale/i.test(r ?? '')),
+      true,
+    );
+    assert.equal(
+      reasons.some((r) => /reputation gap/i.test(r ?? '')),
+      true,
+    );
+    assert.equal(
+      reasons.some((r) => /Regular Starter/i.test(r ?? '')),
+      true,
+    );
+    assert.equal(
+      reasons.some((r) => /exceeds remaining .* wage room/i.test(r ?? '')),
+      true,
+    );
+  });
+
+  test('toggles suggested exits to expand shared headroom and exports accurate PlanMoves for buildPlanImpact', () => {
+    const exitPlayer1 = makePlayer({
+      id: 'exit-1',
+      name: 'Surplus Midfielder',
+      position: 'MC',
+      wagePw: 18_000,
+      marketValue: 4_200_000,
+      marketValueState: 'ok',
+    });
+    const exitPlayer2 = makePlayer({
+      id: 'exit-2',
+      name: 'Expiring Backup',
+      position: 'DR',
+      wagePw: 8_000,
+      marketValue: 1_000_000,
+      marketValueState: 'ok',
+    });
+
+    const moveOnItems = [
+      { player: exitPlayer1, verdict: 'Sell / Transfer List' as const, monthsLeft: 18 },
+      { player: exitPlayer2, verdict: 'Let Expire' as const, monthsLeft: 4 },
+    ] as unknown as PlayerTransferAdvice[];
+
+    const audit = makeAudit(
+      [makeNeed('ST', { status: 'Need Signing', currentCount: 0, effectiveReadyCount: 0 })],
+      { transferBudgetRemaining: 2_000_000, wageHeadroomWeekly: 5_000 },
+    );
+
+    const target = makeCandidate('Funded Striker', 'ST', {
+      uid: 701,
+      dealRoute: 'cash_fee',
+      estimatedFee: 5_000_000,
+      expectedWagePw: 20_000,
+    });
+
+    const withoutExits = buildWindowTransferPlan({
+      audit,
+      shortlistByBucketCode: { ST: [target] },
+      moveOnItems,
+      includeAllSuggestedExits: false,
+    });
+    assert.equal(withoutExits.slots[0].picked, null);
+
+    const withExits = buildWindowTransferPlan({
+      audit,
+      shortlistByBucketCode: { ST: [target] },
+      moveOnItems,
+      includeAllSuggestedExits: true,
+    });
+    assert.equal(withExits.includedExitCount, 2);
+    assert.equal(withExits.totalExitFeesIn, 4_200_000); // Let Expire adds £0 fee
+    assert.equal(withExits.totalExitWageRelief, 26_000);
+    assert.equal(withExits.slots[0].picked?.playerName, 'Funded Striker');
+    assert.equal(withExits.remainingRoom.transferCash, 1_200_000);
+    assert.equal(withExits.remainingRoom.weeklyWageRoom, 11_000);
+
+    const moves = buildPlanMovesFromWindowPlan(withExits, { maxMoves: 40 });
+    assert.equal(moves.length, 3);
+    assert.deepEqual(
+      moves.map((m) => m.kind),
+      ['sign', 'sell', 'release'],
+    );
+
+    const impact = buildPlanImpact([exitPlayer1, exitPlayer2], moves, {
+      balance: 10_000_000,
+      monthlyNet: 0,
+      monthlyBurnRate: 0,
+      wagePayrollWeekly: 100_000,
+      wageBudgetWeekly: 105_000,
+      currencySymbol: '£',
+      baselineRunwayMonths: null,
+      baselineRunwayLabel: 'Sustainable',
+    });
+    assert.equal(impact.feeOut, 5_000_000);
+    assert.equal(impact.feeIn, 4_200_000);
+    assert.equal(impact.wageDeltaWeekly, -6_000); // +20k - 18k - 8k
+
+    // Respects maxMoves cap
+    const capped = buildPlanMovesFromWindowPlan(withExits, { maxMoves: 2 });
+    assert.equal(capped.length, 2);
+  });
+
+  test('handles null budget headroom, manual null override, and helper edge cases cleanly', () => {
+    const candidate = makeCandidate('Fallback Target', 'GK', {
+      dealRoute: 'cash_fee',
+      estimatedFee: null,
+      openingBid: 1_500_000,
+      expectedWagePw: 4_000,
+      dnaFitPct: null,
+    });
+    assert.match(getWindowPlanCandidateKey(candidate), /^name:fallback target\|rival fc$/);
+    assert.equal(getDealRouteLabel('pre_contract'), 'Pre-Contract');
+
+    const audit = makeAudit(
+      [makeNeed('GK', { status: 'Need Signing', currentCount: 0, effectiveReadyCount: 0 })],
+      { transferBudgetRemaining: null, wageHeadroomWeekly: null },
+    );
+
+    const plan = buildWindowTransferPlan({
+      audit,
+      shortlistByBucketCode: { GK: [candidate] },
+    });
+    assert.equal(plan.slots[0].picked, null);
+    assert.match(plan.slots[0].warning ?? '', /no verified transfer cash headroom/);
+
+    const manualSkip = buildWindowTransferPlan({
+      audit,
+      shortlistByBucketCode: { GK: [candidate] },
+      overrides: { GK: null },
+    });
+    assert.equal(manualSkip.slots[0].picked, null);
+    assert.equal(manualSkip.slots[0].isManualOverride, true);
+  });
+});

@@ -30,7 +30,9 @@ import { mergeCoverageSummaries } from './lib/coverage-merge.mjs';
 
 const REPO_ROOT = process.cwd();
 export const ISOLATED_TESTS = new Set(['server/fmDecodeStress.test.ts']);
-export const ISOLATED_COMPONENT_TESTS = new Set([]);
+export const ISOLATED_COMPONENT_TESTS = new Set([
+  'src/components/recruitment/WindowTransferPlannerPanel.test.tsx',
+]);
 
 const MIN_COMPONENT_WORKERS = 2;
 const MAX_COMPONENT_WORKERS = 4;

@@ -1139,6 +1139,7 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
                   onGapsQueueOpenChange={handleGapsQueueOpenChange}
                   loansQueueOpen={isLoansQueueOpen}
                   onLoansQueueOpenChange={handleLoansQueueOpenChange}
+                  postDealBudgetLedger={postDealBudgetLedger}
                 />
               )}
 
