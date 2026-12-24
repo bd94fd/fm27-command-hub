@@ -7,7 +7,7 @@
  * training intensity safety alerts, and visible-attribute trait advice.
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useDeferredValue, useMemo, useState } from 'react';
 import { AlertTriangle, Search } from 'lucide-react';
 import type { PlayerRecord } from '../../types/fm27';
 import {
@@ -21,6 +21,7 @@ import { MISSING_VALUE } from '../../utils/formatting';
 import type { SemanticTone } from '../../design/statusTokens';
 import { MetricInfoPopover } from '../MetricInfoPopover';
 import { ScrollableTableRegion } from '../ScrollableTableRegion';
+import { FilterResultsStatus } from '../ui/FilterResultsStatus';
 import { StatusBadge } from '../ui/StatusBadge';
 
 export type AuditUnitFilter = 'all' | 'first' | 'u21';
@@ -102,6 +103,7 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
   const [unitFilter, setUnitFilter] = useState<AuditUnitFilter>('all');
   const [flaggedOnly, setFlaggedOnly] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const deferredSearchQuery = useDeferredValue(searchQuery);
 
   const rows = useMemo(
     () => auditSquadIndividualTraining(players, activeInjuries).rows,
@@ -109,14 +111,23 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
   );
 
   const filteredRows = useMemo(() => {
-    const trimmed = searchQuery.trim().toLowerCase();
+    const trimmed = deferredSearchQuery.trim().toLowerCase();
     return rows.filter((row) => {
       if (!matchesUnitFilter(row.player, unitFilter)) return false;
       if (flaggedOnly && !row.isFlagged) return false;
       if (!matchesSearchQuery(row, trimmed)) return false;
       return true;
     });
-  }, [rows, unitFilter, flaggedOnly, searchQuery]);
+  }, [rows, unitFilter, flaggedOnly, deferredSearchQuery]);
+
+  const filterStatusMessage =
+    filteredRows.length === 0
+      ? '0 players match the current audit filters.'
+      : `${filteredRows.length} ${
+          filteredRows.length === 1 ? 'player' : 'players'
+        } match the current audit filters.`;
+
+  const filterStatusKey = `${filteredRows.length}|${unitFilter}|${flaggedOnly}|${deferredSearchQuery.trim()}`;
 
   const renderIntensityPopover = (row: PlayerTrainingAuditResult) => {
     const pillStyle = intensityBadgeStyle(row.intensity.severity);
@@ -215,6 +226,12 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
           />
         </div>
       </div>
+
+      <FilterResultsStatus
+        message={filterStatusMessage}
+        changeKey={filterStatusKey}
+        testId="individual-training-audit-filter-status"
+      />
 
       {filteredRows.length === 0 ? (
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-elevated p-6 text-center space-y-2">

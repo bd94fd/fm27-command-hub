@@ -1571,15 +1571,46 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
     assert.ok(screen.getAllByText('Superliga').length >= 2);
     assert.ok(deltaSpan);
 
-    // Position filter narrows to MID
+    // R762: League row buttons expose aria-pressed and FilterResultsStatus stays quiet on initial mount
+    const initialRowButtons = Array.from(
+      bargainTable.querySelectorAll('tbody button'),
+    ) as HTMLButtonElement[];
+    assert.equal(initialRowButtons.length, 3);
+    assert.equal(initialRowButtons[0]!.getAttribute('aria-pressed'), 'true');
+    assert.equal(initialRowButtons[1]!.getAttribute('aria-pressed'), 'false');
+    assert.equal(initialRowButtons[2]!.getAttribute('aria-pressed'), 'false');
+
+    const bargainStatus = screen.getByTestId('bargain-markets-filter-status');
+    assert.equal(bargainStatus.getAttribute('role'), 'status');
+    assert.equal(bargainStatus.getAttribute('aria-live'), 'polite');
+    assert.equal(bargainStatus.getAttribute('aria-atomic'), 'true');
+    assert.equal(
+      bargainStatus.textContent,
+      '',
+      'Bargain Markets live region must stay quiet on mount',
+    );
+
+    // Clicking another league row moves aria-pressed="true"
+    fireEvent.click(initialRowButtons[1]!);
+    assert.equal(initialRowButtons[0]!.getAttribute('aria-pressed'), 'false');
+    assert.equal(initialRowButtons[1]!.getAttribute('aria-pressed'), 'true');
+
+    // Position filter narrows to MID -> updates live region
     fireEvent.click(screen.getByRole('button', { name: 'MID' }));
     assert.ok(screen.getAllByText('MID').length >= 1);
+    assert.equal(bargainStatus.textContent, '3 qualifying leagues shown.');
 
-    // Nation search filters to Netherlands
+    // Nation search filters to Netherlands -> updates live region and keeps selected row pressed
     const searchInput = screen.getByRole('searchbox', { name: 'Filter leagues or nations' });
     fireEvent.change(searchInput, { target: { value: 'Netherlands' } });
     assert.ok(screen.getAllByText('Eredivisie').length >= 1);
     assert.equal(screen.queryByText('Denmark'), null);
+    assert.equal(bargainStatus.textContent, '1 qualifying league shown.');
+    const filteredRowButtons = Array.from(
+      screen.getByTestId('bargain-markets-table').querySelectorAll('tbody button'),
+    ) as HTMLButtonElement[];
+    assert.equal(filteredRowButtons.length, 1);
+    assert.equal(filteredRowButtons[0]!.getAttribute('aria-pressed'), 'true');
 
     // Ask Analyst handoff produces a visible-attribute scouting prompt without raw CA/PA
     fireEvent.click(screen.getByRole('button', { name: 'Ask Analyst' }));
@@ -1587,6 +1618,13 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
     assert.match(analystPrompts[0], /Eredivisie/);
     assert.match(analystPrompts[0], /visible FM27 attributes/i);
     assert.doesNotMatch(analystPrompts[0], /\bCA\b|\bPA\b/);
+
+    // Zero-match query updates live region and keeps Clear filters button outside the live region
+    fireEvent.change(searchInput, { target: { value: 'Atlantis' } });
+    assert.equal(bargainStatus.textContent, 'No qualifying leagues match the current filters.');
+    const clearBtn = screen.getByRole('button', { name: 'Clear filters' });
+    assert.equal(bargainStatus.contains(clearBtn), false);
+    assert.equal(bargainStatus.querySelectorAll('button').length, 0);
 
     // Single-league / missing index renders graceful fallback
     rerender(

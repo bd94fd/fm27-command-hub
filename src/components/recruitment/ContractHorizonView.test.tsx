@@ -113,17 +113,41 @@ describe('R723 ContractHorizonView interactions', () => {
     assert.ok(screen.getByText('15m Horizon'));
     assert.ok(screen.getByText('18m+'));
 
+    // R762: Tier filter group, aria-pressed defaults, and quiet persistent FilterResultsStatus
+    const tierGroup = screen.getByRole('group', { name: 'Contract horizon tier filter' });
+    const watchBtn = screen.getByRole('button', { name: /Watch \(12–18 Months\)/i });
+    const secureBtn = screen.getByRole('button', { name: /Secure \(18\+ Months\)/i });
+    assert.equal(tierGroup.contains(watchBtn), true);
+    assert.equal(tierGroup.contains(secureBtn), true);
+    assert.equal(watchBtn.getAttribute('aria-pressed'), 'false');
+    assert.equal(secureBtn.getAttribute('aria-pressed'), 'false');
+
+    const statusRegion = screen.getByTestId('contract-horizon-filter-status');
+    assert.equal(statusRegion.getAttribute('role'), 'status');
+    assert.equal(statusRegion.getAttribute('aria-live'), 'polite');
+    assert.equal(statusRegion.getAttribute('aria-atomic'), 'true');
+    assert.equal(statusRegion.textContent, '', 'Live region must stay quiet on initial mount');
+
     // Toggle WATCH_18M on -> only watch player visible
-    fireEvent.click(screen.getByRole('button', { name: /Watch \(12–18 Months\)/i }));
+    fireEvent.click(watchBtn);
+    assert.equal(watchBtn.getAttribute('aria-pressed'), 'true');
+    assert.equal(secureBtn.getAttribute('aria-pressed'), 'false');
+    assert.equal(statusRegion.textContent, '1 player in Watch (12–18 Months) tier.');
     assert.ok(screen.getByText('Jonas Peeters'));
     assert.equal(screen.queryByText('Lukas Maes'), null);
 
     // Clicking WATCH_18M again toggles back to ALL
-    fireEvent.click(screen.getByRole('button', { name: /Watch \(12–18 Months\)/i }));
+    fireEvent.click(watchBtn);
+    assert.equal(watchBtn.getAttribute('aria-pressed'), 'false');
+    assert.equal(secureBtn.getAttribute('aria-pressed'), 'false');
+    assert.equal(statusRegion.textContent, '2 players across all longer-term contract tiers.');
     assert.ok(screen.getByText('Lukas Maes'));
 
     // Toggle SECURE_18M_PLUS on -> only secure player visible
-    fireEvent.click(screen.getByRole('button', { name: /Secure \(18\+ Months\)/i }));
+    fireEvent.click(secureBtn);
+    assert.equal(watchBtn.getAttribute('aria-pressed'), 'false');
+    assert.equal(secureBtn.getAttribute('aria-pressed'), 'true');
+    assert.equal(statusRegion.textContent, '1 player in Secure (18+ Months) tier.');
     assert.equal(screen.queryByText('Jonas Peeters'), null);
     assert.ok(screen.getByText('Lukas Maes'));
 
@@ -141,6 +165,7 @@ describe('R723 ContractHorizonView interactions', () => {
         }}
       />,
     );
+    assert.equal(statusRegion.textContent, '0 players in the selected contract horizon tier.');
     assert.ok(screen.getByText('No players in the selected contract horizon tier.'));
   });
 });

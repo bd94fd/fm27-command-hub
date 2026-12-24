@@ -7,11 +7,12 @@
  * Strictly read-only with zero raw CA/PA values.
  */
 
-import React, { Suspense, useMemo, useState } from 'react';
+import React, { Suspense, useDeferredValue, useMemo, useState } from 'react';
 import { createRetryableLazy } from '../utils/lazyModuleCache';
 import { ArrowDown, ArrowUp, BarChart3, FileSignature, Globe, Search, Trophy } from 'lucide-react';
 import type { PlayerRecord } from '../types/fm27';
 import { EmptyStateActionButtons } from './ui/EmptyStateActionButtons';
+import { FilterResultsStatus } from './ui/FilterResultsStatus';
 import { PartialSaveNotice } from './ui/PartialSaveNotice';
 import { PrimaryButton } from './ui/PrimaryButton';
 import type {
@@ -1048,9 +1049,11 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
     };
   }, [crossLeagueValueIndex, bargainPosFilter]);
 
+  const deferredBargainQuery = useDeferredValue(bargainQuery);
+
   const bargainRows = useMemo<BargainMarketRow[]>(() => {
     if (!crossLeagueValueIndex?.leagues?.length) return [];
-    const query = bargainQuery.trim().toLowerCase();
+    const query = deferredBargainQuery.trim().toLowerCase();
     const mapped: BargainMarketRow[] = [];
     for (const entry of crossLeagueValueIndex.leagues) {
       if (query) {
@@ -1096,11 +1099,20 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
   }, [
     crossLeagueValueIndex,
     bargainPosFilter,
-    bargainQuery,
+    deferredBargainQuery,
     bargainSortKey,
     bargainSortAsc,
     managedBargainBaseline,
   ]);
+
+  const bargainFilterStatusMessage =
+    bargainRows.length === 0
+      ? 'No qualifying leagues match the current filters.'
+      : `${bargainRows.length} qualifying ${
+          bargainRows.length === 1 ? 'league' : 'leagues'
+        } shown.`;
+
+  const bargainFilterStatusKey = `${bargainRows.length}|${bargainPosFilter}|${deferredBargainQuery.trim()}`;
 
   const selectedBargainRow = useMemo(() => {
     if (bargainRows.length === 0) return null;
@@ -1169,6 +1181,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
           return (
             <button
               type="button"
+              aria-pressed={isSelected}
               onClick={() => setSelectedBargainCompId(row.entry.competitionId)}
               className="w-full min-h-[44px] desktop-shell:min-h-[36px] flex flex-col justify-center text-left py-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md"
             >
@@ -1643,6 +1656,12 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
                     />
                   </div>
                 </div>
+
+                <FilterResultsStatus
+                  message={bargainFilterStatusMessage}
+                  changeKey={bargainFilterStatusKey}
+                  testId="bargain-markets-filter-status"
+                />
 
                 {bargainRows.length > 0 ? (
                   <div

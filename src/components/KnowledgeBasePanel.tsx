@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BookOpen,
@@ -24,6 +24,7 @@ import {
   type Fm27KnowledgeEntry,
 } from '../data/fm27KnowledgeBase';
 import { PrimaryButton } from './ui/PrimaryButton';
+import { FilterResultsStatus } from './ui/FilterResultsStatus';
 import { ToggleButton } from './ToggleButton';
 import { VERIFIED_FM27_PATCH } from '../data/fm27PatchVersion';
 import { SectionHeading } from './ui/SectionHeading';
@@ -149,6 +150,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
   const { currencySymbol } = useCurrency();
   const [drawerTab, setDrawerTab] = useState<DrawerTab>('mechanics');
   const [query, setQuery] = useState(initialQuery === '__playbook__' ? '' : initialQuery);
+  const deferredQuery = useDeferredValue(query);
   const [selectedCategory, setSelectedCategory] = useState<'All' | KnowledgeCategory>('All');
   const [selectedTier, setSelectedTier] = useState<'All' | VerificationTier>('All');
   const [selectedStatus, setSelectedStatus] = useState<LifecycleStatusFilter>('active');
@@ -209,6 +211,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
 
   // Dual-Phase Role Encyclopedia filters
   const [roleSearch, setRoleSearch] = useState('');
+  const deferredRoleSearch = useDeferredValue(roleSearch);
   const [phaseFilter, setPhaseFilter] = useState<'ALL' | 'IP' | 'OOP'>('ALL');
   const [posGroupFilter, setPosGroupFilter] = useState<string>('All');
 
@@ -218,8 +221,8 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
   );
 
   const results = useMemo(() => {
-    const base = query.trim()
-      ? searchFm27KnowledgeBase(query, FM27_KNOWLEDGE_BASE.length)
+    const base = deferredQuery.trim()
+      ? searchFm27KnowledgeBase(deferredQuery, FM27_KNOWLEDGE_BASE.length)
       : FM27_KNOWLEDGE_BASE;
     const filtered = base.filter((e) => {
       if (selectedCategory !== 'All' && e.category !== selectedCategory) return false;
@@ -234,7 +237,14 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
       const bDeprecated = isEntryDeprecatedForBuild(b, activeCompatibility) ? 1 : 0;
       return aDeprecated - bDeprecated;
     });
-  }, [query, selectedCategory, effectiveTier, effectiveStatus, activeCompatibility]);
+  }, [deferredQuery, selectedCategory, effectiveTier, effectiveStatus, activeCompatibility]);
+
+  const mechanicsStatusMessage =
+    results.length === 0
+      ? 'No matching FM27 knowledge entries.'
+      : `${results.length} FM27 knowledge ${results.length === 1 ? 'entry' : 'entries'} shown.`;
+
+  const mechanicsStatusKey = `${results.length}|${selectedCategory}|${effectiveTier}|${effectiveStatus}|${deferredQuery.trim()}`;
 
   useEffect(() => {
     if (!highlightedEntryId) return;
@@ -304,7 +314,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
   }, [selectedCategory, effectiveTier, effectiveStatus]);
 
   const filteredRoles = useMemo(() => {
-    const q = roleSearch.trim().toLowerCase();
+    const q = deferredRoleSearch.trim().toLowerCase();
     return FM27_ROLE_CATALOG.filter((role) => {
       if (phaseFilter !== 'ALL' && role.phase !== phaseFilter) return false;
       if (posGroupFilter !== 'All' && !isRoleEligibleForPositionGroup(role, posGroupFilter)) {
@@ -320,7 +330,14 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
         role.secondaryAttributes.some((a) => a.toLowerCase().includes(q))
       );
     });
-  }, [roleSearch, phaseFilter, posGroupFilter]);
+  }, [deferredRoleSearch, phaseFilter, posGroupFilter]);
+
+  const rolesStatusMessage =
+    filteredRoles.length === 0
+      ? 'No FM27 roles match the current filters.'
+      : `${filteredRoles.length} ${filteredRoles.length === 1 ? 'role' : 'roles'} shown.`;
+
+  const rolesStatusKey = `${filteredRoles.length}|${phaseFilter}|${posGroupFilter}|${deferredRoleSearch.trim()}`;
 
   const topMatchesByRoleId = useMemo<ReadonlyMap<string, RankedRoleCandidate[]>>(() => {
     if (!isOpen || drawerTab !== 'roles') return EMPTY_ROLE_MATCHES;
@@ -693,6 +710,11 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
 
               {/* Knowledge Entries */}
               <div className="space-y-3">
+                <FilterResultsStatus
+                  message={mechanicsStatusMessage}
+                  changeKey={mechanicsStatusKey}
+                  testId="kb-mechanics-filter-status"
+                />
                 {results.length === 0 ? (
                   <div className="rounded-xl border surface-recessed p-5 text-center space-y-2.5">
                     <p className="text-sm font-semibold text-white">
@@ -984,6 +1006,11 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
 
               {/* Role Cards with Live Squad Fit */}
               <div className="space-y-3">
+                <FilterResultsStatus
+                  message={rolesStatusMessage}
+                  changeKey={rolesStatusKey}
+                  testId="kb-roles-filter-status"
+                />
                 {filteredRoles.map((role) => {
                   const tierInfo = TIER_META[role.verificationTier];
                   const topMatches = topMatchesByRoleId.get(role.id) ?? EMPTY_CANDIDATES;

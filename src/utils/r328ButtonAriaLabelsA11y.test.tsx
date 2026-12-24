@@ -502,4 +502,79 @@ describe('R328: WCAG 2.2 SC 2.5.3 Label in Name button aria-label alignment', ()
       `Unexpected axe-core violations: ${JSON.stringify(axeResults.violations)}`,
     );
   });
+
+  test('R762: SquadCompareView player picker exposes aria-pressed on player options and announces filtered results via FilterResultsStatus', () => {
+    const playerA = makeStarter();
+    const playerB: PlayerRecord = {
+      ...makeStarter(),
+      id: 'starter-cb',
+      name: 'William Saliba',
+      position: 'D (C)',
+      age: 25,
+      ability: 4.5,
+      wagePw: 190000,
+    };
+    const playerC: PlayerRecord = {
+      ...makeStarter(),
+      id: 'starter-gk',
+      name: 'David Raya',
+      position: 'GK',
+      age: 30,
+      ability: 4.0,
+      wagePw: 120000,
+    };
+
+    const { container } = render(
+      <CurrencyProvider currencySymbol="£">
+        <SquadCompareView
+          players={[playerA, playerB, playerC]}
+          comparePlayerA={playerA}
+          comparePlayerB={playerB}
+          setCompareAId={() => {}}
+          setCompareBId={() => {}}
+        />
+      </CurrencyProvider>,
+    );
+
+    // Open Player A picker sheet
+    const playerABtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      (b.textContent ?? '').includes('Mbey Epolo'),
+    );
+    assert.ok(playerABtn, 'Expected Player A selector button');
+    fireEvent.click(playerABtn);
+
+    const dialog = screen.getByRole('dialog');
+    const pickerStatus = screen.getByTestId('squad-compare-picker-filter-status');
+    assert.equal(pickerStatus.getAttribute('role'), 'status');
+    assert.equal(pickerStatus.getAttribute('aria-live'), 'polite');
+    assert.equal(pickerStatus.getAttribute('aria-atomic'), 'true');
+    assert.equal(
+      pickerStatus.textContent,
+      '',
+      'Picker live region must stay quiet on initial open',
+    );
+
+    // Active player has aria-pressed="true", inactive players have aria-pressed="false"
+    const pickerButtons = Array.from(
+      dialog.querySelectorAll('button[aria-pressed]'),
+    ) as HTMLButtonElement[];
+    assert.equal(pickerButtons.length, 3);
+    const activeOption = pickerButtons.find((b) => (b.textContent ?? '').includes('Mbey Epolo'));
+    const inactiveSaliba = pickerButtons.find((b) =>
+      (b.textContent ?? '').includes('William Saliba'),
+    );
+    const inactiveRaya = pickerButtons.find((b) => (b.textContent ?? '').includes('David Raya'));
+    assert.equal(activeOption?.getAttribute('aria-pressed'), 'true');
+    assert.equal(inactiveSaliba?.getAttribute('aria-pressed'), 'false');
+    assert.equal(inactiveRaya?.getAttribute('aria-pressed'), 'false');
+
+    // Filter to one match -> announces match count
+    const searchInput = screen.getByLabelText('Search squad players');
+    fireEvent.change(searchInput, { target: { value: 'Saliba' } });
+    assert.equal(pickerStatus.textContent, '1 matching player found.');
+
+    // Filter to zero matches -> announces zero-match message
+    fireEvent.change(searchInput, { target: { value: 'zzzz-no-player' } });
+    assert.equal(pickerStatus.textContent, 'No matching players found.');
+  });
 });

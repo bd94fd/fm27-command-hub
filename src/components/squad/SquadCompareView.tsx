@@ -8,6 +8,8 @@ import type { RecruitmentTarget } from '../../types/fmSave';
 import { MultiPlayerComparisonChart } from '../charts/MultiPlayerComparisonChart';
 import { HeadToHeadPanel } from '../HeadToHeadPanel';
 import { MobileSheetFrame } from '../MobileSheetFrame';
+import { ToggleButton } from '../ToggleButton';
+import { FilterResultsStatus } from '../ui/FilterResultsStatus';
 import { SectionHeading } from '../ui/SectionHeading';
 import { MobileViewLensPicker } from '../mobile/MobileViewLensPicker';
 import { DataTable, type DataTableColumn } from '../DataTable';
@@ -205,6 +207,12 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
     () => groupPlayersForComparePicker(players, pickerAnchorPosition, undefined, pickerQuery),
     [players, pickerAnchorPosition, pickerQuery],
   );
+  const totalPickerMatches = pickerGrouped.samePosition.length + pickerGrouped.others.length;
+  const pickerStatusMessage =
+    totalPickerMatches === 0
+      ? 'No matching players found.'
+      : `${totalPickerMatches} matching ${totalPickerMatches === 1 ? 'player' : 'players'} found.`;
+  const pickerStatusKey = `${pickerQuery.trim()}|${totalPickerMatches}`;
 
   const buildDisplayedTrayTargets = (): RecruitmentTarget[] =>
     selectedPlayers.map((entry) => toCompareTrayTarget(entry, clubName));
@@ -681,6 +689,12 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
               />
             </div>
 
+            <FilterResultsStatus
+              message={pickerStatusMessage}
+              changeKey={pickerStatusKey}
+              testId="squad-compare-picker-filter-status"
+            />
+
             {[
               {
                 key: 'same',
@@ -707,9 +721,9 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                       {group.items.map((p) => {
                         const isSelected = p.id === activePickerId;
                         return (
-                          <button
+                          <ToggleButton
                             key={`${group.key}-${p.id}`}
-                            type="button"
+                            pressed={isSelected}
                             onClick={() => handleSelectPickerPlayer(p.id)}
                             className={`w-full min-h-[44px] flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition cursor-pointer ${
                               isSelected
@@ -727,7 +741,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                             <span className="text-xs font-mono font-bold text-amber-300 shrink-0">
                               {p.ability.toFixed(1)}★
                             </span>
-                          </button>
+                          </ToggleButton>
                         );
                       })}
                     </div>
