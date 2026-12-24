@@ -1233,9 +1233,33 @@ test('vercel.json restricts automatic Git deployments to main only and codifies 
 });
 
 test('scripts/vercel-ignore-build.mjs skips non-main branches and non-frontend diffs, builds frontend diffs, and fails open on git errors', async () => {
-  const { evaluateVercelIgnoreBuild, isFrontendProductionPath, shouldBuildForChangedFiles } =
-    await import('../scripts/vercel-ignore-build.mjs');
+  const {
+    evaluateVercelIgnoreBuild,
+    FRONTEND_NON_PRODUCTION_SRC_PREFIXES,
+    FRONTEND_NON_PRODUCTION_SRC_SEGMENTS,
+    FRONTEND_NON_PRODUCTION_SRC_SUFFIXES,
+    isFrontendProductionPath,
+    shouldBuildForChangedFiles,
+  } = await import('../scripts/vercel-ignore-build.mjs');
   const scriptPath = path.join(REPO_ROOT, 'scripts', 'vercel-ignore-build.mjs');
+
+  assert.ok(
+    FRONTEND_NON_PRODUCTION_SRC_PREFIXES.includes('src/test/'),
+    'vercel-ignore-build.mjs must export src/test/ in FRONTEND_NON_PRODUCTION_SRC_PREFIXES',
+  );
+  assert.ok(
+    FRONTEND_NON_PRODUCTION_SRC_PREFIXES.includes('src/testUtils/'),
+    'vercel-ignore-build.mjs must export src/testUtils/ in FRONTEND_NON_PRODUCTION_SRC_PREFIXES',
+  );
+  assert.ok(
+    FRONTEND_NON_PRODUCTION_SRC_SEGMENTS.includes('/__fixtures__/'),
+    'vercel-ignore-build.mjs must export /__fixtures__/ in FRONTEND_NON_PRODUCTION_SRC_SEGMENTS',
+  );
+  assert.ok(
+    FRONTEND_NON_PRODUCTION_SRC_SUFFIXES.includes('.test.ts') &&
+      FRONTEND_NON_PRODUCTION_SRC_SUFFIXES.includes('.test.tsx'),
+    'vercel-ignore-build.mjs must export .test.ts and .test.tsx in FRONTEND_NON_PRODUCTION_SRC_SUFFIXES',
+  );
 
   // 1. Path classification unit checks
   const deployablePaths = [
@@ -1272,9 +1296,14 @@ test('scripts/vercel-ignore-build.mjs skips non-main branches and non-frontend d
     '.devcontainer/devcontainer.json',
     'evals/analyst/promptfooconfig.yaml',
     'src/test/domTestHarness.ts',
+    'src/testUtils/timingGuardrail.ts',
+    'src/utils/__fixtures__/sample.json',
+    'src/__fixtures__/sample.ts',
     'src/utils/clubFinances.test.ts',
     'src/components/AppHeader.test.tsx',
+    'config/posthog-dashboards.json',
     'server/config.ts',
+    'server/__fixtures__/sample.json',
     'server/runtimeBaselineParity.test.ts',
     'server.ts',
     'tests/python/test_mapper.py',
@@ -1300,6 +1329,37 @@ test('scripts/vercel-ignore-build.mjs skips non-main branches and non-frontend d
   );
   assert.deepEqual(
     shouldBuildForChangedFiles(['docs/release-process.md', '.github/workflows/ci.yml']),
+    {
+      shouldBuild: false,
+      matchedFiles: [],
+    },
+  );
+  // Regression checks for commits d4f50110 (PR #899) and d024cd26 (PR #891)
+  assert.deepEqual(
+    shouldBuildForChangedFiles([
+      'ROADMAP.md',
+      'scripts/run-python-tests.py',
+      'server/geminiService.test.ts',
+      'src/services/fmSaveReader.test.ts',
+      'src/testUtils/timingGuardrail.ts',
+      'src/utils/leagueProjections.test.ts',
+      'src/utils/r544ShellAndChatPerf.test.tsx',
+      'src/utils/r605MentoringMapAndMarket.test.ts',
+      'src/utils/shortlistAdviceEngine.test.ts',
+      'tests/python/test_job_market_and_staff_market.py',
+      'tests/python/test_r722_critical_stage_coverage.py',
+    ]),
+    {
+      shouldBuild: false,
+      matchedFiles: [],
+    },
+  );
+  assert.deepEqual(
+    shouldBuildForChangedFiles([
+      'ROADMAP.md',
+      'config/posthog-dashboards.json',
+      'src/utils/posthogDashboards.test.ts',
+    ]),
     {
       shouldBuild: false,
       matchedFiles: [],
@@ -1695,7 +1755,12 @@ test('render.yaml aligns PostHog hosts to EU and declares all required telemetry
   }
 });
 
-test('render.yaml declares buildFilter.ignoredPaths for non-runtime paths while keeping render.yaml synced', () => {
+test('render.yaml declares buildFilter.ignoredPaths for non-runtime paths while keeping render.yaml synced', async () => {
+  const {
+    FRONTEND_NON_PRODUCTION_SRC_PREFIXES,
+    FRONTEND_NON_PRODUCTION_SRC_SEGMENTS,
+    isFrontendProductionPath,
+  } = await import('../scripts/vercel-ignore-build.mjs');
   const renderYaml = read('render.yaml');
   const buildFilterMatch = renderYaml.match(
     /^\s{4}buildFilter:\n\s{6}ignoredPaths:\n((?:\s{8}-\s+.+\n)+)/m,
@@ -1733,7 +1798,11 @@ test('render.yaml declares buildFilter.ignoredPaths for non-runtime paths while 
     '.agent/**',
     '.devcontainer/**',
     '.githooks/**',
+    'config/**',
     'src/test/**',
+    'src/testUtils/**',
+    'src/utils/__fixtures__/**',
+    'server/__fixtures__/**',
     '**/*.test.ts',
     '**/*.test.tsx',
     '**/*.md',
@@ -1758,10 +1827,47 @@ test('render.yaml declares buildFilter.ignoredPaths for non-runtime paths while 
     .map((line) => line.trim())
     .filter((line) => line && !line.startsWith('#'));
 
+  const expectedNonRuntimeDirectories = [
+    'src/test',
+    'src/testUtils',
+    'src/utils/__fixtures__',
+    'server/__fixtures__',
+    'config',
+  ];
+  for (const dirEntry of expectedNonRuntimeDirectories) {
+    assert.ok(
+      dockerignoreLines.includes(dirEntry),
+      `.dockerignore must exclude non-runtime directory ${dirEntry}`,
+    );
+  }
+
   for (const rootFile of expectedNonRuntimeRootFiles) {
     assert.ok(
       dockerignoreLines.includes(rootFile),
       `.dockerignore must exclude non-runtime root file ${rootFile}`,
+    );
+  }
+
+  // Cross-surface CD filter parity: Render, Docker, and Vercel must all exclude
+  // src/testUtils, config, and fixture paths.
+  assert.ok(
+    FRONTEND_NON_PRODUCTION_SRC_PREFIXES.includes('src/testUtils/'),
+    'scripts/vercel-ignore-build.mjs must exclude src/testUtils/ in FRONTEND_NON_PRODUCTION_SRC_PREFIXES',
+  );
+  assert.ok(
+    FRONTEND_NON_PRODUCTION_SRC_SEGMENTS.includes('/__fixtures__/'),
+    'scripts/vercel-ignore-build.mjs must exclude /__fixtures__/ in FRONTEND_NON_PRODUCTION_SRC_SEGMENTS',
+  );
+  for (const samplePath of [
+    'src/testUtils/timingGuardrail.ts',
+    'config/posthog-dashboards.json',
+    'src/utils/__fixtures__/sample.json',
+    'server/__fixtures__/sample.json',
+  ]) {
+    assert.equal(
+      isFrontendProductionPath(samplePath),
+      false,
+      `scripts/vercel-ignore-build.mjs must exclude non-runtime path ${samplePath}`,
     );
   }
 });
@@ -2111,6 +2217,14 @@ test('R508: verify-gate runs 17 offline steps, workflows deduplicate licenses:ch
   assert.match(releaseDoc, /browser-audits/);
   assert.match(releaseDoc, /public\/fm-save-worker\.js/);
   assert.match(releaseDoc, /evals\/analyst\/fm27-provider\.mjs/);
+  assert.match(releaseDoc, /evals\/analyst\/fm27-contract-assert\.mjs/);
+  assert.match(releaseDoc, /\.github\/actions\/\*\*\/action\.\{yml,yaml\}/);
+  assert.match(releaseDoc, /docs\/app-map\.md/);
+  assert.match(releaseDoc, /docs\/navigation-ia\.md/);
+  assert.match(releaseDoc, /config\/fmsave-release\.json/);
+  assert.match(releaseDoc, /src\/utils\/decoderVersion\.ts/);
+  assert.match(releaseDoc, /src\/data\/fm27PatchVersion\.ts/);
+  assert.match(releaseDoc, /src\/components\/\*\*\/\*\.tsx/);
   assert.match(releaseDoc, /py_compile public\/\*\.py scripts\/\*\.py/);
 });
 
@@ -2368,12 +2482,30 @@ test('R569: dist-server is excluded from static analysis/formatting and verify-g
   assert.match(agentsDoc, /check:app-map/);
   assert.match(agentsDoc, /build:server/);
   assert.match(agentsDoc, /dist-server\/server\.mjs/);
+  assert.match(agentsDoc, /evals\/analyst\/fm27-contract-assert\.mjs/);
+  assert.match(agentsDoc, /\.github\/actions\/\*\*\/action\.\{yml,yaml\}/);
+  assert.match(agentsDoc, /docs\/app-map\.md/);
+  assert.match(agentsDoc, /docs\/navigation-ia\.md/);
+  assert.match(agentsDoc, /config\/fmsave-release\.json/);
+  assert.match(agentsDoc, /src\/utils\/decoderVersion\.ts/);
+  assert.match(agentsDoc, /src\/data\/fm27PatchVersion\.ts/);
+  assert.match(agentsDoc, /src\/components\/\*\*\/\*\.tsx/);
+  assert.match(agentsDoc, /roadmap-check\.yml/);
+  assert.match(agentsDoc, /build-browser-bundle/);
 
   const releaseDoc = read('docs/release-process.md');
   assert.match(releaseDoc, /all 17 non-browser checks/);
   assert.match(releaseDoc, /check:app-map/);
   assert.match(releaseDoc, /npm run build:server/);
   assert.match(releaseDoc, /node dist-server\/server\.mjs/);
+  assert.match(releaseDoc, /evals\/analyst\/fm27-contract-assert\.mjs/);
+  assert.match(releaseDoc, /\.github\/actions\/\*\*\/action\.\{yml,yaml\}/);
+  assert.match(releaseDoc, /docs\/app-map\.md/);
+  assert.match(releaseDoc, /docs\/navigation-ia\.md/);
+  assert.match(releaseDoc, /config\/fmsave-release\.json/);
+  assert.match(releaseDoc, /src\/utils\/decoderVersion\.ts/);
+  assert.match(releaseDoc, /src\/data\/fm27PatchVersion\.ts/);
+  assert.match(releaseDoc, /src\/components\/\*\*\/\*\.tsx/);
 });
 
 test('R636: all four server-backed workflows build dist-server/server.mjs and use scripts/with-prod-server.mjs with isolated smoke fmsave venv', () => {

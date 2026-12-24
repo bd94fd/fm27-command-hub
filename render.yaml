@@ -15,7 +15,11 @@ services:
         - .agent/**
         - .devcontainer/**
         - .githooks/**
+        - config/**
         - src/test/**
+        - src/testUtils/**
+        - src/utils/__fixtures__/**
+        - server/__fixtures__/**
         - "**/*.test.ts"
         - "**/*.test.tsx"
         - "**/*.md"

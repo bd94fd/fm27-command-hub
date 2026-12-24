@@ -239,7 +239,7 @@ test('R430: isPrettierFile matches configured Prettier surface including worker,
   }
 });
 
-test('R508: isPeerDepsContractFile matches active build, workflow, and vercel.json targets only', () => {
+test('R508/R772: isPeerDepsContractFile matches active build, workflow, composite action, and vercel.json targets only', () => {
   const matched = [
     'Dockerfile',
     '.devcontainer/devcontainer.json',
@@ -251,6 +251,8 @@ test('R508: isPeerDepsContractFile matches active build, workflow, and vercel.js
     '.github/workflows/ci.yml',
     '.github/workflows/release.yml',
     '.github/workflows/custom.yaml',
+    '.github/actions/setup-node-deps/action.yml',
+    '.github/actions/nested/custom/action.yaml',
   ];
   for (const file of matched) {
     assert.equal(isPeerDepsContractFile(file), true, `Expected ${file} to match peer-deps check`);
@@ -263,6 +265,8 @@ test('R508: isPeerDepsContractFile matches active build, workflow, and vercel.js
     'src/App.tsx',
     '.github/dependabot.yml',
     '.github/workflows/nested/ci.yml',
+    '.github/actions/setup-node-deps/README.md',
+    '.github/actions/setup-node-deps/helper.yml',
   ];
   for (const file of skipped) {
     assert.equal(
@@ -287,16 +291,20 @@ test('R508: isLicenseCheckFile matches package-lock.json and scripts/check-licen
   }
 });
 
-test('R719/R731: isAppMapCheckFile matches scripts/check-app-map.mjs and the 10 app-map source/pin/doc files only', () => {
+test('R719/R731/R772: isAppMapCheckFile matches app-map source/pin/doc files, navigation-ia.md, and non-test component overlays only', () => {
   const matched = [
     'scripts/check-app-map.mjs',
     'docs/app-map.json',
     'docs/app-map.md',
+    'docs/navigation-ia.md',
     'config/fmsave-release.json',
     'src/utils/decoderVersion.ts',
     'src/data/fm27PatchVersion.ts',
     'src/utils/navigationUrl.ts',
     'src/components/shell/AppOverlays.tsx',
+    'src/components/AppHeader.tsx',
+    'src/components/squad/SquadFilterDrawer.tsx',
+    'src/components/shell/SaveLibraryDrawer.tsx',
     'server.ts',
     'server/routes/fm27Routes.ts',
     'server/routes/fmDecodeRoutes.ts',
@@ -306,10 +314,11 @@ test('R719/R731: isAppMapCheckFile matches scripts/check-app-map.mjs and the 10 
   }
 
   const skipped = [
-    'docs/navigation-ia.md',
     'docs/release-process.md',
     'src/utils/formatting.ts',
-    'src/components/AppHeader.tsx',
+    'src/components/AppHeader.test.tsx',
+    'src/components/squad/SquadFilterDrawer.spec.tsx',
+    'src/components/shell/helpers.ts',
     'server/routes.test.ts',
     'scripts/run-pre-commit.mjs',
   ];
@@ -421,11 +430,11 @@ test('R568: broken staged content fails even when the working tree is clean, wit
     writeRepoFile(workspace.repoRoot, 'scripts/sample.py', cleanPy);
 
     // 3. Stage formatting-contract violation (process.cwd() check) & fix only working tree
-    const brokenComponent = "export const label = '£50';\n";
-    const cleanComponent = "export const label = 'ok';\n";
-    writeRepoFile(workspace.repoRoot, 'src/components/Badge.tsx', brokenComponent);
-    runGit(workspace.repoRoot, ['add', 'src/components/Badge.tsx']);
-    writeRepoFile(workspace.repoRoot, 'src/components/Badge.tsx', cleanComponent);
+    const brokenComponentHelper = "export const label = '£50';\n";
+    const cleanComponentHelper = "export const label = 'ok';\n";
+    writeRepoFile(workspace.repoRoot, 'src/components/badge.ts', brokenComponentHelper);
+    runGit(workspace.repoRoot, ['add', 'src/components/badge.ts']);
+    writeRepoFile(workspace.repoRoot, 'src/components/badge.ts', cleanComponentHelper);
 
     // 4. Stage unapproved license in package-lock.json (import.meta.url check) & fix only working tree
     const brokenLock = JSON.stringify(
@@ -479,8 +488,8 @@ test('R568: broken staged content fails even when the working tree is clean, wit
     );
     assert.equal(readFileSync(path.join(workspace.repoRoot, 'scripts/sample.py'), 'utf8'), cleanPy);
     assert.equal(
-      readFileSync(path.join(workspace.repoRoot, 'src/components/Badge.tsx'), 'utf8'),
-      cleanComponent,
+      readFileSync(path.join(workspace.repoRoot, 'src/components/badge.ts'), 'utf8'),
+      cleanComponentHelper,
     );
     assert.equal(runGit(workspace.repoRoot, ['status', '--porcelain']), statusBefore);
   } finally {
@@ -504,7 +513,7 @@ test('R568: clean staged content passes even when the working tree has broken ed
     runGit(workspace.repoRoot, ['add', '.']);
     runGit(workspace.repoRoot, ['commit', '-m', 'Add contract scripts']);
 
-    // Stage clean TS, Python, component, and package-lock.json, then break all four in working tree.
+    // Stage clean TS, Python, component helper, and package-lock.json, then break all four in working tree.
     const cleanTs = "export function healthy() {\n  return 'ok';\n}\n";
     const brokenTs = 'export function healthy() { debugger; return "broken" }\n';
     writeRepoFile(workspace.repoRoot, 'src/services/sample.ts', cleanTs);
@@ -517,11 +526,11 @@ test('R568: clean staged content passes even when the working tree has broken ed
     runGit(workspace.repoRoot, ['add', 'scripts/sample.py']);
     writeRepoFile(workspace.repoRoot, 'scripts/sample.py', brokenPy);
 
-    const cleanComponent = "export const label = 'ok';\n";
-    const brokenComponent = "export const label = '£99';\n";
-    writeRepoFile(workspace.repoRoot, 'src/components/Badge.tsx', cleanComponent);
-    runGit(workspace.repoRoot, ['add', 'src/components/Badge.tsx']);
-    writeRepoFile(workspace.repoRoot, 'src/components/Badge.tsx', brokenComponent);
+    const cleanComponentHelper = "export const label = 'ok';\n";
+    const brokenComponentHelper = "export const label = '£99';\n";
+    writeRepoFile(workspace.repoRoot, 'src/components/badge.ts', cleanComponentHelper);
+    runGit(workspace.repoRoot, ['add', 'src/components/badge.ts']);
+    writeRepoFile(workspace.repoRoot, 'src/components/badge.ts', brokenComponentHelper);
 
     const cleanLock = JSON.stringify(
       {
@@ -577,8 +586,8 @@ test('R568: clean staged content passes even when the working tree has broken ed
       brokenPy,
     );
     assert.equal(
-      readFileSync(path.join(workspace.repoRoot, 'src/components/Badge.tsx'), 'utf8'),
-      brokenComponent,
+      readFileSync(path.join(workspace.repoRoot, 'src/components/badge.ts'), 'utf8'),
+      brokenComponentHelper,
     );
     assert.equal(runGit(workspace.repoRoot, ['status', '--porcelain']), statusBefore);
   } finally {

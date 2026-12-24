@@ -14,9 +14,12 @@ dist-server
 src/**/*.test.ts
 src/**/*.test.tsx
 src/test
+src/testUtils
+src/utils/__fixtures__
 server/**/*.test.ts
 server/**/*.test.tsx
 server/__fixtures__
+config
 docs
 scripts
 tests

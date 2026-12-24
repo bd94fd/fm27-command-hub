@@ -28,6 +28,10 @@ const FRONTEND_PRODUCTION_EXACT_FILES = new Set([
 
 const ZERO_SHA_RX = /^0+$/;
 
+export const FRONTEND_NON_PRODUCTION_SRC_PREFIXES = ['src/test/', 'src/testUtils/'];
+export const FRONTEND_NON_PRODUCTION_SRC_SEGMENTS = ['/__fixtures__/'];
+export const FRONTEND_NON_PRODUCTION_SRC_SUFFIXES = ['.test.ts', '.test.tsx'];
+
 export const PACKAGE_JSON_BUILD_RELEVANT_FIELDS = [
   'dependencies',
   'devDependencies',
@@ -121,9 +125,9 @@ export function isFrontendProductionPath(rawPath) {
 
   if (filePath.startsWith('src/')) {
     if (
-      filePath.startsWith('src/test/') ||
-      filePath.endsWith('.test.ts') ||
-      filePath.endsWith('.test.tsx')
+      FRONTEND_NON_PRODUCTION_SRC_PREFIXES.some((prefix) => filePath.startsWith(prefix)) ||
+      FRONTEND_NON_PRODUCTION_SRC_SEGMENTS.some((segment) => filePath.includes(segment)) ||
+      FRONTEND_NON_PRODUCTION_SRC_SUFFIXES.some((suffix) => filePath.endsWith(suffix))
     ) {
       return false;
     }
