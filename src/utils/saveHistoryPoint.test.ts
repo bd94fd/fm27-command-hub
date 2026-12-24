@@ -96,3 +96,23 @@ test('the label position is the fallback when the save has no table', () => {
   const decoded = { meta: {} } as unknown as DecodedFmSavePayload;
   assert.equal(buildSaveHistoryPointDraft(hydrated, decoded).leaguePosition, 9);
 });
+
+test('R764: buildSaveHistoryPointDraft persists transferBudgetRemaining when decoded', () => {
+  const hydrated = {
+    saveDateLabel: '15/08/2027',
+    updatedSquad: [],
+    updatedMatches: [],
+    activeSuspensions: [],
+  } as unknown as HydratedSaveState;
+  const decoded = {
+    meta: { clubName: 'Arsenal', gameDateDmy: '15/08/2027' },
+    finances: {
+      balance: 25_000_000,
+      wagePayrollWeekly: 1_200_000,
+      transferBudgetRemaining: 14_500_000,
+    },
+  } as unknown as DecodedFmSavePayload;
+
+  const draft = buildSaveHistoryPointDraft(hydrated, decoded);
+  assert.equal(draft.transferBudgetRemaining, 14_500_000);
+});

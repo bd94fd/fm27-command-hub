@@ -645,10 +645,24 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         { buildLiveTacticalAnalystContext, buildConversationTranscript },
         { runPreFlightAnalystValidation },
         { parseAnalystChatResponse },
+        priorSnapshots,
       ] = await Promise.all([
         import('../utils/tacticalAnalystContext'),
         import('../utils/analystPayload'),
         import('../utils/analystResponse'),
+        liveIsDemoMode
+          ? Promise.resolve([])
+          : import('../services/snapshotHistoryStorage')
+              .then(({ createSnapshotHistoryStorageAdapter }) =>
+                createSnapshotHistoryStorageAdapter({
+                  isDemoMode: false,
+                  storage: liveSessionStorage ?? null,
+                }).listLatestSaveHistoryPoints(
+                  12,
+                  effectiveClubName && effectiveClubName !== '--' ? effectiveClubName : undefined,
+                ),
+              )
+              .catch(() => []),
       ]);
       const historyForApi = buildConversationTranscript(priorTurnsForHistory, 6);
 
@@ -679,6 +693,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         applyToAnalystOnly,
         liveGovernance,
         liveLastMatchTactic,
+        priorSnapshots,
         storage: liveSessionStorage,
       };
       const liveAppContext = buildLiveTacticalAnalystContext(contextInput);

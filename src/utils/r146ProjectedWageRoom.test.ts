@@ -280,3 +280,54 @@ test('R524: agreed incoming transfers and loans deduct from projected wage room 
   assert.match(analystLine, /-£200\/wk over cap/);
   assert.doesNotMatch(analystLine, /\b(CA|PA)\b/);
 });
+
+test('R764: agreed incoming transferFee sums into agreedIncomingTransferFees and reduces projected balance via transferFeeOut', () => {
+  const withoutFee = buildProjectedWageRoomSummary({
+    saveDate: '15/09/2027',
+    wagePayrollWeekly: 10_000,
+    wageBudgetWeekly: 15_000,
+    balance: 2_000_000,
+    monthlyNet: 0,
+    players: [],
+    agreedDeals: [
+      {
+        playerUid: 601,
+        playerName: 'Free Arrival',
+        position: 'MC',
+        age: 23,
+        fromClub: 'Club A',
+        dealType: 'transfer',
+        transferDate: '2028-01-01',
+        weeklyWage: 1_000,
+        transferFee: 0,
+      },
+    ],
+  });
+
+  const withFee = buildProjectedWageRoomSummary({
+    saveDate: '15/09/2027',
+    wagePayrollWeekly: 10_000,
+    wageBudgetWeekly: 15_000,
+    balance: 2_000_000,
+    monthlyNet: 0,
+    players: [],
+    agreedDeals: [
+      {
+        playerUid: 601,
+        playerName: 'Paid Arrival',
+        position: 'MC',
+        age: 23,
+        fromClub: 'Club A',
+        dealType: 'transfer',
+        transferDate: '2028-01-01',
+        weeklyWage: 1_000,
+        transferFee: 750_000,
+      },
+    ],
+  });
+
+  assert.equal(withFee.agreedIncomingTransferFees, 750_000);
+  assert.equal(withFee.agreedIncomingTransferFeesLabel, '-£750K');
+  assert.equal(withoutFee.projectedBalanceAfterAgreedFees, 2_000_000);
+  assert.equal(withFee.projectedBalanceAfterAgreedFees, 1_250_000);
+});

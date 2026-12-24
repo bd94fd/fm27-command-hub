@@ -66,6 +66,8 @@ export interface ShortlistBudgetEvaluation {
   netWeeklyWageDelta: number | null; // negative = cheaper than incumbent
   budgetSummary: string;
   whenViableNote: string | null;
+  pendingBidsExhaustBudget?: boolean;
+  pendingBidsWarning?: string | null;
 }
 
 export interface ShortlistCharacterEvaluation {
@@ -146,6 +148,7 @@ export interface EvaluateShortlistOptions {
   lastMatchTactic?: LastMatchTacticBlueprint | null;
   clubDnaWeights?: ClubDnaPillarWeights;
   transferBudgetRemaining?: number | null;
+  pendingBidsTransferBudgetRemaining?: number | null;
   managedClubReputation?: number | null;
   managedClubCountry?: string | null;
   gameDateIso?: string | null;
@@ -394,6 +397,7 @@ function evaluateBudgetGate(
   audit: SquadTransferAuditSummary,
   transferBudgetRemaining: number | null | undefined,
   managedClubCountry?: string | null,
+  pendingBidsTransferBudgetRemaining?: number | null,
 ): ShortlistBudgetEvaluation {
   const { clubProfile, leagueLevelCalibration, loanAdvice, tierBenchmarks } = audit;
   const currencySymbol =
@@ -574,6 +578,24 @@ function evaluateBudgetGate(
   }
 
   const passesBudgetGate = feePasses && wagePasses;
+  let pendingBidsExhaustBudget = false;
+  let pendingBidsWarning: string | null = null;
+  if (
+    passesBudgetGate &&
+    dealRoute === 'cash_fee' &&
+    typeof pendingBidsTransferBudgetRemaining === 'number' &&
+    Number.isFinite(pendingBidsTransferBudgetRemaining) &&
+    (estimatedFee ?? 0) > 0
+  ) {
+    const reqFee = estimatedFee ?? 0;
+    const cashAfterPending = Math.max(0, pendingBidsTransferBudgetRemaining);
+    const fundedBySaleAfterPending =
+      !isInDebt && incumbentMarketVal > 0 && incumbentMarketVal + cashAfterPending >= reqFee;
+    if (reqFee > cashAfterPending && !fundedBySaleAfterPending) {
+      pendingBidsExhaustBudget = true;
+      pendingBidsWarning = `Open bids leave ${formatClubMoney(cashAfterPending, currencySymbol)} — this signing would exceed budget if pending bids complete`;
+    }
+  }
 
   let budgetSummary = '';
   let whenViableNote: string | null = null;
@@ -602,6 +624,9 @@ function evaluateBudgetGate(
           : 'current club wage unlisted';
       budgetSummary = `${feeLabel} · ${wagePart} (wage demand & interest unverified)`;
     }
+    if (pendingBidsWarning) {
+      budgetSummary = `${budgetSummary} · ${pendingBidsWarning}`;
+    }
   } else {
     budgetSummary = feeBlockReason || wageBlockReason || 'Outside current club budget';
     if (!feePasses && effectiveExpiryMonths > 6) {
@@ -625,6 +650,7 @@ function evaluateBudgetGate(
     netWeeklyWageDelta,
     budgetSummary,
     whenViableNote,
+    ...(pendingBidsExhaustBudget ? { pendingBidsExhaustBudget, pendingBidsWarning } : {}),
   };
 }
 
@@ -680,6 +706,7 @@ interface ShortlistContextCacheEntry {
   readonly clubDnaWeightsKey: string;
   readonly customRoleWeightsKey: string;
   readonly transferBudgetRemaining: number | null;
+  readonly pendingBidsTransferBudgetRemaining: number | null;
   readonly managedClubCountry: string | null;
   readonly gameDateIso: string | null;
   readonly squadPlayers: readonly PlayerRecord[];
@@ -718,6 +745,7 @@ function getOrCreateShortlistContextCache(
   clubDnaWeights: ClubDnaPillarWeights | undefined,
   customRoleWeights: RoleWeightOverridesMap | null | undefined,
   transferBudgetRemaining: number | null,
+  pendingBidsTransferBudgetRemaining: number | null,
   managedClubCountry: string | null,
   gameDateIso: string | null,
   squadPlayers: readonly PlayerRecord[],
@@ -734,6 +762,7 @@ function getOrCreateShortlistContextCache(
         entry.clubDnaWeightsKey === clubDnaWeightsKey &&
         entry.customRoleWeightsKey === customRoleWeightsKey &&
         Object.is(entry.transferBudgetRemaining, transferBudgetRemaining) &&
+        Object.is(entry.pendingBidsTransferBudgetRemaining, pendingBidsTransferBudgetRemaining) &&
         entry.managedClubCountry === managedClubCountry &&
         entry.gameDateIso === gameDateIso &&
         entry.squadPlayers === squadPlayers
@@ -752,6 +781,7 @@ function getOrCreateShortlistContextCache(
     clubDnaWeightsKey,
     customRoleWeightsKey,
     transferBudgetRemaining,
+    pendingBidsTransferBudgetRemaining,
     managedClubCountry,
     gameDateIso,
     squadPlayers,
@@ -791,6 +821,7 @@ export function hasWarmShortlistEvaluationCache(
     clubDnaWeights,
     customRoleWeights = null,
     transferBudgetRemaining = null,
+    pendingBidsTransferBudgetRemaining = null,
     managedClubCountry = null,
     gameDateIso = null,
   } = options;
@@ -805,6 +836,7 @@ export function hasWarmShortlistEvaluationCache(
       e.clubDnaWeightsKey === clubDnaWeightsKey &&
       e.customRoleWeightsKey === customRoleWeightsKey &&
       Object.is(e.transferBudgetRemaining, transferBudgetRemaining) &&
+      Object.is(e.pendingBidsTransferBudgetRemaining, pendingBidsTransferBudgetRemaining) &&
       e.managedClubCountry === managedClubCountry &&
       e.gameDateIso === gameDateIso &&
       e.squadPlayers === squadPlayers,
@@ -831,6 +863,7 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
     clubDnaWeights,
     customRoleWeights = null,
     transferBudgetRemaining = null,
+    pendingBidsTransferBudgetRemaining = null,
     managedClubCountry = null,
     gameDateIso = null,
   } = options;
@@ -870,6 +903,7 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
     clubDnaWeights,
     customRoleWeights,
     transferBudgetRemaining,
+    pendingBidsTransferBudgetRemaining,
     managedClubCountry,
     gameDateIso,
     squadPlayers,
@@ -1044,6 +1078,7 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
       audit,
       transferBudgetRemaining,
       managedClubCountry,
+      pendingBidsTransferBudgetRemaining,
     );
 
     // Determine whether target meets division/squad baseline quality
@@ -1078,6 +1113,7 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
             audit,
             transferBudgetRemaining,
             managedClubCountry,
+            pendingBidsTransferBudgetRemaining,
           )
         : budget;
 
@@ -1149,6 +1185,7 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
           audit,
           transferBudgetRemaining,
           managedClubCountry,
+          pendingBidsTransferBudgetRemaining,
         );
       }
       tier = 'cheaper_squad_upgrade';

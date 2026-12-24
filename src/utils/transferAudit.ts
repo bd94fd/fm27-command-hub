@@ -179,6 +179,7 @@ export interface ClubFinancialProfile {
   wageComplianceLabel: string;
   isOverWageBudget: boolean;
   isMateriallyOverWageBudget: boolean;
+  transferBudgetRemaining?: number | null;
   monthlyBurnRate: number | null;
   strategyHeadline: string;
   strategyBullets: string[];
@@ -1920,6 +1921,7 @@ function computeSquadTransferAudit(
     wageComplianceLabel: canonicalFinances.wageComplianceLabel,
     isOverWageBudget,
     isMateriallyOverWageBudget,
+    transferBudgetRemaining: canonicalFinances.transferBudgetRemaining,
     monthlyBurnRate,
     strategyHeadline: isInDebt
       ? `${clubTierLabel} · ${resolvedLeagueName} · Debt Recovery Mode (${balanceLabel})`

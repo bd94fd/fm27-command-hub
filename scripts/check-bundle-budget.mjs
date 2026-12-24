@@ -565,7 +565,8 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'tab: RecruitmentWorkspace',
       prefix: 'RecruitmentWorkspace-',
-      maxIncrementalGzipBytes: 226 * 1024,
+      // R764: +~1.4 KiB from Post-Deal Budget Ledger integration and pending-bid exposure gating.
+      maxIncrementalGzipBytes: 230 * 1024,
       forbidden: [
         /^offlineBriefingEngine-/,
         /^shared-lazy-tactics-data-/,
@@ -686,7 +687,8 @@ if (fs.existsSync(assetsDir)) {
       // R601: +1.3 KiB from fifaEligibility.ts in shared-lazy-recruitment-engines (used by shortlistAnalystContext).
       // R676: tightened after removing barrel imports of squadViewHelpers and keeping shared-lazy-save-utils out.
       // R697: tightened after splitting mentoring, training planner, and tactical depth out of shared-lazy-core-utils.
-      maxIncrementalGzipBytes: 172 * 1024,
+      // R764: +~2.9 KiB from Post-Deal Budget Ledger in shared-lazy-finances-staff (imported via clubFinances).
+      maxIncrementalGzipBytes: 177 * 1024,
       forbidden: [
         /^lazy-analyst-panels-/,
         /^AutoSyncWorkspace-/,
@@ -771,7 +773,8 @@ if (fs.existsSync(assetsDir)) {
       label: 'hub-card: LeagueReportPanel',
       prefix: 'LeagueReportPanel-',
       // R697/R717: shared-lazy-store-schemas moved out of Hub boot into incremental closure for shared-lazy-finances-staff consumers.
-      maxIncrementalGzipBytes: 96 * 1024,
+      // R764: +~1.8 KiB from Post-Deal Budget Ledger in shared-lazy-finances-staff.
+      maxIncrementalGzipBytes: 100 * 1024,
       forbidden: [
         /^lazy-hub-cards-/,
         /^shared-lazy-save-runtime-/,
@@ -791,7 +794,8 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'panel: HubFinancesPanel',
       prefix: 'HubFinancesPanel-',
-      maxIncrementalGzipBytes: 84 * 1024,
+      // R764: +~5.5 KiB from Post-Deal Budget Ledger 3-stage strip, commitments table, and usePriorSnapshots hook.
+      maxIncrementalGzipBytes: 92 * 1024,
       forbidden: [
         /^offlineBriefingEngine-/,
         /^shared-lazy-save-runtime-/,
@@ -900,7 +904,8 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'util: shared-lazy-save-runtime',
       prefix: 'shared-lazy-save-runtime-',
-      maxIncrementalGzipBytes: 168 * 1024,
+      // R764: +~3.8 KiB from Post-Deal Budget Ledger in shared-lazy-finances-staff (imported via clubFinances).
+      maxIncrementalGzipBytes: 172 * 1024,
       forbidden: [
         /^offlineBriefingEngine-/,
         /^shared-lazy-ui-/,
@@ -951,7 +956,8 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'util: shared-lazy-chronicle-export',
       prefix: 'shared-lazy-chronicle-export-',
-      maxIncrementalGzipBytes: 70 * 1024,
+      // R764: +~3.5 KiB from Post-Deal Budget Ledger in shared-lazy-finances-staff.
+      maxIncrementalGzipBytes: 76 * 1024,
       forbidden: [
         /^shared-lazy-save-runtime-/,
         /^offlineBriefingEngine-/,

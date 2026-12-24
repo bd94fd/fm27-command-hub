@@ -1054,6 +1054,7 @@ function AppMainContentInner(props: AppMainContentProps) {
                   hydratedFmSave?.decodedPayload?.agreedDeals ??
                   EMPTY_ARRAY
                 }
+                monthlyFinances={hydratedFmSave?.decodedPayload?.monthlyFinances ?? null}
                 competitionRules={competitionRules}
                 divisionBenchmarks={hydratedFmSave?.divisionBenchmarks ?? null}
                 governance={liveGovernance ?? hydratedFmSave?.governance ?? null}

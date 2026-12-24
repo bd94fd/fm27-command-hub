@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { AlertTriangle, ChevronDown, ChevronUp, Info, Wallet } from 'lucide-react';
+import React, { useId, useMemo, useState } from 'react';
+import { AlertTriangle, ArrowRight, ChevronDown, ChevronUp, Info, Wallet } from 'lucide-react';
 import { buildFinancesPanelFromSave, type ClubFinancesPanelData } from '../../utils/clubFinances';
 import { useCurrency } from '../../context/CurrencyContext';
 import {
@@ -10,16 +10,21 @@ import {
   type CurrencySymbol,
 } from '../../utils/formatting';
 import type { HydratedSaveState } from '../../utils/fmSaveHydrator';
+import type { SaveHistoryPoint } from '../../services/saveCache';
 import type { PlayerRecord, StaffRecord } from '../../types/fm27';
+import { usePriorSnapshots } from '../../hooks/usePriorSnapshots';
+import type { BudgetCommitmentStage } from '../../utils/postDealBudgetLedger';
 import { buildProjectedWageRoomSummary } from '../../utils/projectedWageRoom';
 import { FinanceScenarioPanel } from '../FinanceScenarioPanel';
 import { TransferPlanSandbox } from '../TransferPlanSandbox';
 import { MetricInfoPopover } from '../MetricInfoPopover';
 import { DataTable, type DataTableColumn } from '../DataTable';
+import { ScrollableTableRegion } from '../ScrollableTableRegion';
 import { KpiStrip, KpiTile } from '../KpiTile';
 import { PrimaryButton } from '../ui/PrimaryButton';
 import { PartialSaveNotice } from '../ui/PartialSaveNotice';
 import { SectionHeading } from '../ui/SectionHeading';
+import { StatusBadge } from '../ui/StatusBadge';
 import { captureEvent } from '../../utils/telemetry';
 
 const NEUTRAL_VALUE_CLASS = 'text-slate-500 dark:text-slate-400';
@@ -53,9 +58,18 @@ export interface HubFinancesPanelProps {
   currencySymbol?: CurrencySymbol;
   saveDate?: string | null;
   snapshotResetNonce?: number;
+  snapshotHistoryRevision?: number;
+  priorSnapshots?: ReadonlyArray<SaveHistoryPoint> | null;
   isFastSync?: boolean;
   onRequestFullSync?: () => void;
 }
+
+const COMMITMENT_STAGE_TONE: Record<BudgetCommitmentStage, 'neutral' | 'positive' | 'warning'> = {
+  post_cutoff: 'neutral',
+  agreed_incoming: 'positive',
+  pending_bid: 'warning',
+  outgoing_offer: 'positive',
+};
 
 /** Cash, payroll, 12-month cashflow ledger, and sponsorship decoded from the save. */
 export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
@@ -68,11 +82,23 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
   currencySymbol,
   saveDate,
   snapshotResetNonce = 0,
+  snapshotHistoryRevision = 0,
+  priorSnapshots: priorSnapshotsProp,
   isFastSync,
   onRequestFullSync,
 }) => {
   const { currencySymbol: contextCurrencySymbol } = useCurrency();
   const [showFullLedger, setShowFullLedger] = useState(false);
+  const [showCommitments, setShowCommitments] = useState(true);
+  const commitmentsPanelId = useId();
+  const clubName = hydratedSave?.decodedPayload?.meta?.clubName ?? null;
+  const priorSnapshots = usePriorSnapshots({
+    clubName,
+    enabled: Boolean(!data && hydratedSave),
+    snapshotResetNonce,
+    snapshotHistoryRevision,
+    overrideSnapshots: priorSnapshotsProp,
+  });
   const resolvedCurrencySymbol = useMemo(
     () =>
       currencySymbol ??
@@ -104,11 +130,26 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
         balanceLabel,
         wageSpendLabel,
         currencySymbol: resolvedCurrencySymbol,
+        priorSnapshots,
+        saveDate,
+        clubName,
       }),
-    [data, hydratedSave, players, staff, balanceLabel, wageSpendLabel, resolvedCurrencySymbol],
+    [
+      data,
+      hydratedSave,
+      players,
+      staff,
+      balanceLabel,
+      wageSpendLabel,
+      resolvedCurrencySymbol,
+      priorSnapshots,
+      saveDate,
+      clubName,
+    ],
   );
   const ledger = financesPanel.cashflowLedger;
   const latest = ledger.latest;
+  const postDealLedger = financesPanel.postDealBudgetLedger ?? null;
   const projectedWageRoom = useMemo(
     () =>
       buildProjectedWageRoomSummary({
@@ -333,6 +374,274 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
           </p>
         )}
       </div>
+
+      {postDealLedger && postDealLedger.available && (
+        <div
+          data-testid="post-deal-budget-ledger"
+          className="space-y-4 border-t border-slate-200 dark:border-slate-800 pt-3"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2">
+            <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-white">
+              Post-Deal Transfer &amp; Wage Budget
+            </SectionHeading>
+            <span className="type-meta text-slate-600 dark:text-slate-400">
+              {postDealLedger.reconciliationNote}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-11 gap-3 items-stretch">
+            <div className="lg:col-span-3 surface-recessed p-4 flex flex-col justify-between">
+              <div className="type-label text-slate-600 dark:text-slate-400">1. Monthly Record</div>
+              <div className="mt-3 space-y-2">
+                <div>
+                  <div className="type-meta text-slate-500 dark:text-slate-400">
+                    Transfer Budget
+                  </div>
+                  <div className="font-mono text-xl font-bold text-slate-900 dark:text-white tabular-nums">
+                    {postDealLedger.monthlyRecord.transferBudgetLabel}
+                  </div>
+                </div>
+                <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                  <span className="type-meta text-slate-500 dark:text-slate-400">Wage Room</span>
+                  <span className="font-mono text-xs font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums">
+                    {postDealLedger.monthlyRecord.wageRoomLabel}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="hidden lg:flex lg:col-span-1 items-center justify-center text-slate-400 dark:text-slate-400">
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </div>
+
+            <div className="lg:col-span-3 rounded-xl border border-emerald-500/40 bg-emerald-50/60 dark:bg-emerald-950/25 p-4 flex flex-col justify-between">
+              <div className="type-label font-semibold text-slate-900 dark:text-white">
+                2. After Settled &amp; Agreed
+              </div>
+              <div className="mt-3 space-y-2">
+                <div>
+                  <div className="type-meta text-slate-500 dark:text-slate-400">
+                    Transfer Budget
+                  </div>
+                  <div className="flex items-baseline gap-2 flex-wrap">
+                    <span className="font-mono text-xl font-bold text-slate-900 dark:text-white tabular-nums">
+                      {postDealLedger.afterSettledAndAgreed.transferBudgetLabel}
+                    </span>
+                    {postDealLedger.afterSettledAndAgreed.transferDeltaLabel && (
+                      <span className="font-mono text-xs font-semibold text-rose-700 dark:text-rose-300 tabular-nums">
+                        {postDealLedger.afterSettledAndAgreed.transferDeltaLabel}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="pt-2 border-t border-emerald-500/20 flex flex-wrap items-center justify-between gap-2">
+                  <span className="type-meta text-slate-500 dark:text-slate-400">Wage Room</span>
+                  <span
+                    className={`font-mono text-xs font-semibold tabular-nums ${
+                      postDealLedger.afterSettledAndAgreed.wageRoomWeekly !== null &&
+                      postDealLedger.afterSettledAndAgreed.wageRoomWeekly < 0
+                        ? 'text-rose-700 dark:text-rose-300'
+                        : 'text-emerald-700 dark:text-emerald-300'
+                    }`}
+                  >
+                    {postDealLedger.afterSettledAndAgreed.wageRoomLabel}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="hidden lg:flex lg:col-span-1 items-center justify-center text-slate-400 dark:text-slate-400">
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </div>
+
+            <div className="lg:col-span-3 surface-recessed p-4 flex flex-col justify-between">
+              <div className="type-label text-slate-600 dark:text-slate-400">
+                3. If Pending Bids Complete
+              </div>
+              <div className="mt-3 space-y-2">
+                <div>
+                  <div className="type-meta text-slate-500 dark:text-slate-400">
+                    Transfer Budget
+                  </div>
+                  <div className="flex items-baseline gap-2 flex-wrap">
+                    <span
+                      className={`font-mono text-xl font-bold tabular-nums ${
+                        postDealLedger.pendingBidsExhaustBudget
+                          ? 'text-rose-700 dark:text-rose-300'
+                          : 'text-slate-900 dark:text-white'
+                      }`}
+                    >
+                      {postDealLedger.ifPendingBidsComplete.transferBudgetLabel}
+                    </span>
+                    {postDealLedger.ifPendingBidsComplete.transferDeltaLabel && (
+                      <span className="font-mono text-xs font-semibold text-amber-700 dark:text-amber-300 tabular-nums">
+                        {postDealLedger.ifPendingBidsComplete.transferDeltaLabel}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                  <span className="type-meta text-slate-500 dark:text-slate-400">Wage Room</span>
+                  <span
+                    className={`font-mono text-xs font-semibold tabular-nums ${
+                      postDealLedger.ifPendingBidsComplete.wageRoomWeekly !== null &&
+                      postDealLedger.ifPendingBidsComplete.wageRoomWeekly < 0
+                        ? 'text-rose-700 dark:text-rose-300'
+                        : 'text-emerald-700 dark:text-emerald-300'
+                    }`}
+                  >
+                    {postDealLedger.ifPendingBidsComplete.wageRoomLabel}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="surface-recessed overflow-hidden">
+            <div className="px-4 py-2 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-sm font-semibold text-slate-900 dark:text-white">
+                Active &amp; Post-Cutoff Commitments ({postDealLedger.commitments.length})
+              </span>
+              {postDealLedger.commitments.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowCommitments((open) => !open)}
+                  aria-expanded={showCommitments}
+                  aria-controls={commitmentsPanelId}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-1.5 min-h-11 desktop-shell:min-h-[36px] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                >
+                  {showCommitments ? (
+                    <>
+                      Hide commitments
+                      <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                    </>
+                  ) : (
+                    <>
+                      Show commitments
+                      <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
+
+            {postDealLedger.commitments.length === 0 ? (
+              <p className="px-4 py-3 type-body text-slate-600 dark:text-slate-400">
+                No post-cutoff signings, agreed incoming deals, or active transfer offers detected
+                in this save.
+              </p>
+            ) : showCommitments ? (
+              <div id={commitmentsPanelId}>
+                <ScrollableTableRegion label="Active and post-cutoff transfer commitments">
+                  <table className="w-full text-left border-collapse">
+                    <caption className="sr-only">
+                      Active and post-cutoff transfer commitments
+                    </caption>
+                    <thead>
+                      <tr className="border-b border-slate-200 dark:border-slate-800 surface-strip">
+                        <th
+                          scope="col"
+                          className="py-2 px-4 type-label uppercase tracking-wider text-slate-600 dark:text-slate-400"
+                        >
+                          Player &amp; Club
+                        </th>
+                        <th
+                          scope="col"
+                          className="py-2 px-4 type-label uppercase tracking-wider text-slate-600 dark:text-slate-400"
+                        >
+                          Stage
+                        </th>
+                        <th
+                          scope="col"
+                          className="py-2 px-4 type-label uppercase tracking-wider text-slate-600 dark:text-slate-400 text-right"
+                        >
+                          Transfer Fee
+                        </th>
+                        <th
+                          scope="col"
+                          className="py-2 px-4 type-label uppercase tracking-wider text-slate-600 dark:text-slate-400 text-right"
+                        >
+                          Weekly Wage
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 dark:divide-slate-800/80">
+                      {postDealLedger.commitments.map((item) => {
+                        const feeToneClass =
+                          item.stage === 'outgoing_offer'
+                            ? 'text-emerald-700 dark:text-emerald-300'
+                            : item.stage === 'pending_bid'
+                              ? 'text-amber-700 dark:text-amber-300'
+                              : item.transferFeeDelta !== null && item.transferFeeDelta < 0
+                                ? 'text-rose-700 dark:text-rose-300'
+                                : 'text-slate-600 dark:text-slate-300';
+                        const wageToneClass =
+                          item.stage === 'outgoing_offer' ||
+                          (item.weeklyWageDelta !== null && item.weeklyWageDelta < 0)
+                            ? 'text-emerald-700 dark:text-emerald-300'
+                            : item.stage === 'pending_bid'
+                              ? 'text-amber-700 dark:text-amber-300'
+                              : item.weeklyWageDelta !== null && item.weeklyWageDelta > 0
+                                ? 'text-rose-700 dark:text-rose-300'
+                                : 'text-slate-600 dark:text-slate-300';
+                        return (
+                          <tr
+                            key={item.id}
+                            className="hover:bg-slate-100/60 dark:hover:bg-slate-900/50 transition-colors"
+                          >
+                            <td className="py-2 px-4 text-sm font-medium text-slate-900 dark:text-white">
+                              <span>{item.playerName}</span>
+                              {item.otherClubName ? (
+                                <span className="text-slate-500 dark:text-slate-400">
+                                  {' '}
+                                  · {item.otherClubName}
+                                </span>
+                              ) : null}
+                            </td>
+                            <td className="py-2 px-4">
+                              <StatusBadge tone={COMMITMENT_STAGE_TONE[item.stage]} size="xs" wrap>
+                                {item.stageLabel}
+                              </StatusBadge>
+                            </td>
+                            <td
+                              className={`py-2 px-4 font-mono text-xs sm:text-sm font-semibold tabular-nums text-right ${feeToneClass}`}
+                            >
+                              {item.transferFeeLabel}
+                            </td>
+                            <td
+                              className={`py-2 px-4 font-mono text-xs sm:text-sm font-semibold tabular-nums text-right ${wageToneClass}`}
+                            >
+                              {item.weeklyWageLabel}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </ScrollableTableRegion>
+              </div>
+            ) : null}
+          </div>
+
+          <p className="flex items-start gap-2 type-body text-slate-600 dark:text-slate-400">
+            <Info
+              className="h-4 w-4 shrink-0 mt-0.5 text-slate-500 dark:text-slate-400"
+              aria-hidden="true"
+            />
+            <span>
+              Shortlist budget gates and the AI Analyst use the{' '}
+              <span className="font-semibold text-slate-900 dark:text-white">
+                &ldquo;After Settled &amp; Agreed&rdquo;
+              </span>{' '}
+              figure (
+              <span className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
+                {postDealLedger.afterSettledAndAgreed.transferBudgetLabel}
+              </span>
+              ) and warn if pending bids exhaust remaining cash.
+            </span>
+          </p>
+        </div>
+      )}
 
       {ledger.monthCount > 0 && (
         <div className="space-y-2 border-t border-slate-200 dark:border-slate-800 pt-3">

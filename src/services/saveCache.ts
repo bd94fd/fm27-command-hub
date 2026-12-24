@@ -98,6 +98,7 @@ export interface SaveHistoryPoint {
   monthlyBurnRate?: number | null;
   wagePayrollWeekly?: number | null;
   wageBudgetWeekly?: number | null;
+  transferBudgetRemaining?: number | null;
   leaguePosition?: number | null;
   played?: number | null;
   won?: number | null;
@@ -212,6 +213,7 @@ export function createSaveHistoryPoint(params: {
   monthlyBurnRate?: number | null;
   wagePayrollWeekly?: number | null;
   wageBudgetWeekly?: number | null;
+  transferBudgetRemaining?: number | null;
   leaguePosition?: number | null;
   played?: number | null;
   won?: number | null;
@@ -307,6 +309,10 @@ export function createSaveHistoryPoint(params: {
     monthlyBurnRate: params.monthlyBurnRate ?? null,
     wagePayrollWeekly: params.wagePayrollWeekly ?? null,
     wageBudgetWeekly: params.wageBudgetWeekly ?? null,
+    ...(typeof params.transferBudgetRemaining === 'number' &&
+    Number.isFinite(params.transferBudgetRemaining)
+      ? { transferBudgetRemaining: params.transferBudgetRemaining }
+      : {}),
     leaguePosition: params.leaguePosition ?? null,
     played: params.played ?? null,
     won: params.won ?? null,

@@ -53,7 +53,7 @@ import {
   resolveIncomingLoanMonthsLeft,
 } from './loanSemantics';
 import { buildAiResearchContextBlock } from './fmfShortlistExporter';
-import type { DeepJourneyReport } from '../services/saveCache';
+import type { DeepJourneyReport, SaveHistoryPoint } from '../services/saveCache';
 import type { CustomTacticPreset } from '../services/fmStorage';
 import { filterMeaningfulInstructions, resolveSquadPlannerSlotMeta } from './squadPlannerHelper';
 import {
@@ -103,6 +103,10 @@ import {
   buildSponsorshipPanelRows,
   filterUsableSponsorshipDeals,
 } from './clubFinances';
+import {
+  buildPostDealBudgetLedger,
+  formatPostDealBudgetLedgerForAnalyst,
+} from './postDealBudgetLedger';
 import {
   buildUnifiedStaffMatrix,
   classifyStaffDepartment,
@@ -269,6 +273,8 @@ export interface LiveAnalystStateInput {
   liveLastMatchTactic?: LastMatchTacticBlueprint | null;
   /** Optional session-scoped storage adapter (e.g. Demo Mode memory storage). */
   storage?: StorageLike | null;
+  /** Optional prior save history points for R764 post-cutoff budget reconciliation. */
+  priorSnapshots?: ReadonlyArray<SaveHistoryPoint> | null;
 }
 
 /**
@@ -708,6 +714,29 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
     currencySymbol,
   );
   const agreedDeals = decoded?.agreedDeals ?? hydratedFmSave?.agreedDeals ?? null;
+  const postDealBudgetLedger = buildPostDealBudgetLedger({
+    transferBudgetRemaining: decoded?.finances?.transferBudgetRemaining ?? null,
+    wagePayrollWeekly: decoded?.finances?.wagePayrollWeekly ?? null,
+    wageBudgetWeekly: decoded?.finances?.wageBudgetWeekly ?? null,
+    monthlyFinances: decoded?.monthlyFinances ?? null,
+    players,
+    agreedDeals,
+    activeTransferOffers: decoded?.activeTransferOffers ?? null,
+    shortlistTargets: decoded?.recruitmentTargets ?? null,
+    priorSnapshots: state.priorSnapshots ?? null,
+    clubName: clubName !== '--' ? clubName : decoded?.meta?.clubName || null,
+    saveDate,
+    currencySymbol,
+  });
+  const postDealLedgerLine = formatPostDealBudgetLedgerForAnalyst(postDealBudgetLedger);
+  const reconciledTransferBudgetRemaining =
+    postDealBudgetLedger.afterSettledAndAgreed.transferBudget ??
+    decoded?.finances?.transferBudgetRemaining ??
+    null;
+  const pendingBidsTransferBudgetRemaining =
+    postDealBudgetLedger.pendingIncomingFeesOut > 0
+      ? postDealBudgetLedger.ifPendingBidsComplete.transferBudget
+      : null;
   const projectedWageRoomLine = formatProjectedWageRoomForAnalyst(
     buildProjectedWageRoomSummary({
       players,
@@ -728,6 +757,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
     `Standing: ${hydratedFmSave?.leagueRecordLabel || `${summary.played}GP (${summary.wins}W-${summary.draws}D-${summary.losses}L, ${summary.points}Pts)`} · ${leagueStandingSub}`,
     `Next: ${nextFixture}${nextCompetitionName ? ` [${nextCompetitionName}]` : ''}`,
     `Finances: Bal ${balance} | Player Wage Bill ${wageSpend}${runwayLabel}${sponsorshipSummary}${jobCentreSummary}`,
+    ...(postDealLedgerLine ? [postDealLedgerLine] : []),
     ...(cashflowLedger.analystSummaryLine ? [cashflowLedger.analystSummaryLine] : []),
     ...(projectedWageRoomLine ? [projectedWageRoomLine] : []),
     payrollIsCanonical
@@ -1243,7 +1273,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
       balanceNum: hydratedFmSave?.canonicalBalanceNum ?? decoded?.finances?.balance ?? null,
       wagePayrollWeekly: decoded?.finances?.wagePayrollWeekly ?? null,
       wageBudgetWeekly: decoded?.finances?.wageBudgetWeekly ?? null,
-      transferBudgetRemaining: decoded?.finances?.transferBudgetRemaining ?? null,
+      transferBudgetRemaining: reconciledTransferBudgetRemaining,
       balanceLabel: hydratedFmSave?.balanceLabel || balance || undefined,
       wageSpendLabel: hydratedFmSave?.wageComplianceLabel || wageSpend || undefined,
       currencySymbol,
@@ -1741,7 +1771,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
     const shortlistQueryCtx = detectShortlistQueryContext(state.userQuery, state.recentHistory);
     const managedClubCountry = hydratedFmSave?.clubCountry ?? decoded?.meta?.clubCountry ?? null;
     const gameDateIso = decoded?.meta?.gameDateIso ?? null;
-    const transferBudgetRemaining = decoded?.finances?.transferBudgetRemaining ?? null;
+    const transferBudgetRemaining = reconciledTransferBudgetRemaining;
     const clubDnaWeights =
       effectiveShortlistTargets.length > 0 ? loadPersistedClubDnaWeights(state.storage) : undefined;
     const shouldCheckWarmCache =
@@ -1761,6 +1791,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
         lastMatchTactic: lastTactic ?? null,
         clubDnaWeights,
         transferBudgetRemaining,
+        pendingBidsTransferBudgetRemaining,
         managedClubCountry,
         gameDateIso,
       });
@@ -1789,6 +1820,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
         lastMatchTactic: lastTactic ?? null,
         clubDnaWeights,
         transferBudgetRemaining,
+        pendingBidsTransferBudgetRemaining,
         managedClubCountry,
         gameDateIso,
       });

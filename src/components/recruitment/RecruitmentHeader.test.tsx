@@ -114,4 +114,69 @@ describe('R723 RecruitmentHeader interactions', () => {
     fireEvent.click(screen.getByRole('button', { name: /FM27 Why/i }));
     assert.equal(kbQueries.length, 2);
   });
+
+  test('R764: renders reconciled transfer budget and pending-bid exposure in the rail and summary strip', () => {
+    const players = makeComponentSquad();
+    const audit = buildSquadTransferAudit(players, '15/08/2027', {
+      balanceNum: 10_000_000,
+      wagePayrollWeekly: 25_000,
+      wageBudgetWeekly: 40_000,
+      transferBudgetRemaining: 5_000_000,
+    });
+
+    render(
+      <RecruitmentHeader
+        clubName="KVV Zelzate"
+        saveDate="15/08/2027"
+        youthReservesCount={0}
+        includeYouthInAudit={false}
+        setIncludeYouthInAudit={() => {}}
+        firstTeamPlayers={players}
+        players={players}
+        transferWindows={null}
+        agreedDeals={[
+          {
+            playerUid: 501,
+            playerName: 'Agreed Midfielder',
+            position: 'MC',
+            age: 22,
+            fromClub: 'Genk',
+            dealType: 'transfer',
+            transferDate: '2028-01-01',
+            weeklyWage: 5_000,
+            transferFee: 1_500_000,
+          },
+        ]}
+        activeTransferOffers={[
+          {
+            id: 502,
+            direction: 'incoming',
+            playerUid: 502,
+            playerName: 'Pending Winger',
+            otherClubName: 'Anderlecht',
+            fee: 2_000_000,
+            status: 'Pending',
+          },
+        ]}
+        financialRunway={null}
+        audit={audit}
+        registrationCheck={null}
+        competitionRules={null}
+        thinPositions={[]}
+        successionGapPositions={[]}
+        view="decisions"
+        setView={() => {}}
+        scopedPlayerAdvice={audit.playerAdvice}
+        expiringPlayerCount={0}
+        expiringStaffCount={0}
+        scoutedTargets={[]}
+        trackedTargets={[]}
+        layoutMode="rail"
+      />,
+    );
+
+    // Stage 2: £5.0M - £1.5M = £3.5M; Stage 3: £3.5M - £2.0M = £1.5M
+    assert.ok(screen.getAllByText(/£3\.50?M/).length >= 1);
+    assert.ok(screen.getAllByText(/£1\.50?M/).length >= 1);
+  });
 });
