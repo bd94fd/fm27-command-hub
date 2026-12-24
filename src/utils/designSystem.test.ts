@@ -260,6 +260,27 @@ test('R235/R366 AST typography ratchet: 0 non-pitch text-3xs, 0 non-pitch sub-12
   );
   assert.deepEqual(pitchSvgText.violations, []);
 
+  // R769: 12px SVG fontSize floor applies to all non-pitch src/components/**/*.tsx files, not just SVG_CHART_FILES
+  const sub12ArbitraryComponent = scanSourceTypography(
+    'src/components/BestXiPitchCard.tsx',
+    'export const Card = () => <svg><text fontSize={10}>GK</text></svg>;',
+  );
+  assert.equal(sub12ArbitraryComponent.violations.length, 1);
+  assert.match(sub12ArbitraryComponent.violations[0], /SVG fontSize=\{10\} is below 12px/);
+
+  const sub12CustomNonChart = scanSourceTypography(
+    'src/components/CustomBadgeWidget.tsx',
+    'export const Widget = () => <svg><text fontSize="11">XI</text></svg>;',
+  );
+  assert.equal(sub12CustomNonChart.violations.length, 1);
+  assert.match(sub12CustomNonChart.violations[0], /SVG fontSize=\{11\} is below 12px/);
+
+  const pitchBenchSvgText = scanSourceTypography(
+    'src/components/PitchBenchRail.tsx',
+    'export const Bench = () => <svg><text fontSize={10}>SUB</text></svg>;',
+  );
+  assert.deepEqual(pitchBenchSvgText.violations, []);
+
   // Verify baseline-freshness check fails when a baseline cap exceeds actual count or references a missing file
   const baseline = JSON.parse(read('scripts/typography-baseline.json')) as {
     files: Record<string, number>;
@@ -794,6 +815,32 @@ test('R539/R647 primary & semantic action button guard: zero raw emerald/rose/sk
   assert.match(badSemanticActions.violations[1], /bg-sky-700.*variant="info"/);
   assert.match(badSemanticActions.violations[2], /bg-amber-400.*variant="warning"/);
 
+  // R769: Custom button wrappers (ToggleButton, DisclosureButton, IconButton) must reject
+  // solid emerald, sky, amber, and rose fills while allowing canonical translucent outlines.
+  const badWrapperButtons = scanPrimaryButtons(
+    'src/components/Sample.tsx',
+    `export const BadWrappers = () => (
+      <div>
+        <ToggleButton pressed={true} className="bg-emerald-700 text-white dark:bg-emerald-500">First Team</ToggleButton>
+        <ToggleButton pressed={true} className="bg-sky-500 text-slate-950">Mid Block</ToggleButton>
+        <ToggleButton pressed={true} className="bg-amber-700 text-white dark:bg-amber-400">B-Team</ToggleButton>
+        <DisclosureButton expanded={true} controlsId="panel" className="bg-rose-600 text-white">Details</DisclosureButton>
+        <IconButton aria-label="Delete" className="bg-emerald-600 text-white">X</IconButton>
+        <IconButton aria-label="Alert" className="bg-amber-500 text-slate-950">!</IconButton>
+      </div>
+    );`,
+  );
+  assert.equal(badWrapperButtons.violations.length, 6);
+  assert.match(badWrapperButtons.violations[0], /toggle\/tab\/radio <ToggleButton>.*solid emerald/);
+  assert.match(badWrapperButtons.violations[1], /toggle\/tab\/radio <ToggleButton>.*bg-sky-500/);
+  assert.match(badWrapperButtons.violations[2], /toggle\/tab\/radio <ToggleButton>.*bg-amber-700/);
+  assert.match(
+    badWrapperButtons.violations[3],
+    /toggle\/tab\/radio <DisclosureButton>.*bg-rose-600/,
+  );
+  assert.match(badWrapperButtons.violations[4], /<IconButton>.*bg-emerald-600/);
+  assert.match(badWrapperButtons.violations[5], /<IconButton>.*bg-amber-500/);
+
   // Verify translucent active toggles, translucent semantic outlines, switches, active nav items,
   // and <PrimaryButton>/<ActionButton> remain allowed.
   const allowedCases = scanPrimaryButtons(
@@ -802,6 +849,11 @@ test('R539/R647 primary & semantic action button guard: zero raw emerald/rose/sk
       <div>
         <PrimaryButton>Canonical</PrimaryButton>
         <ActionButton variant="danger">Delete</ActionButton>
+        <ToggleButton pressed={true} className="bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300">Active toggle</ToggleButton>
+        <ToggleButton pressed={true} className="bg-sky-500/15 border border-sky-500/40 text-sky-700 dark:text-sky-300">Active sky toggle</ToggleButton>
+        <ToggleButton pressed={true} className="bg-amber-500/15 border border-amber-500/40 text-amber-800 dark:text-amber-300">Active amber toggle</ToggleButton>
+        <DisclosureButton expanded={true} controlsId="panel" className="bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300">Details</DisclosureButton>
+        <IconButton aria-label="Info" className="bg-sky-500/15 border border-sky-500/40 text-sky-300">i</IconButton>
         <button type="button" aria-pressed={true} className="bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300">Active toggle</button>
         <button type="button" role="tab" aria-selected={true} className="bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300">Active tab</button>
         <button type="button" role="radio" aria-checked={true} className="bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300">Active radio</button>

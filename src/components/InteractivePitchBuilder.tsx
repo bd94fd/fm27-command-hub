@@ -15,6 +15,7 @@ import React, {
 import { useInlineConfirm } from '../hooks/useInlineConfirm';
 import { usePopoverDialog } from '../hooks/usePopoverDialog';
 import { DisclosureButton } from './DisclosureButton';
+import { CHART_COLORS } from '../design/chartTokens';
 import { MobileViewLensPicker } from './mobile/MobileViewLensPicker';
 import { ToggleButton } from './ToggleButton';
 import { VERIFIED_FM27_PATCH_LABEL } from '../data/fm27GuidanceRegistry';
@@ -1033,7 +1034,7 @@ export const PitchCanvasLayer: React.NamedExoticComponent<PitchCanvasLayerProps>
                   data-testid="rest-defense-base-polygon"
                   points={phaseAdjustedBasePolygonPoints.map((pt) => `${pt.x},${pt.y}`).join(' ')}
                   fill="rgba(16, 185, 129, 0.22)"
-                  stroke="#34d399"
+                  stroke={CHART_COLORS.emerald[400]}
                   strokeWidth={0.7}
                   strokeDasharray="1.8 1.2"
                 />
@@ -1059,7 +1060,7 @@ export const PitchCanvasLayer: React.NamedExoticComponent<PitchCanvasLayerProps>
                   markerHeight="4.5"
                   orient="auto-start-reverse"
                 >
-                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill={CHART_COLORS.sky[400]} />
                 </marker>
               </defs>
               {combinedTransitionVectors.map((vec) => {
@@ -1077,7 +1078,7 @@ export const PitchCanvasLayer: React.NamedExoticComponent<PitchCanvasLayerProps>
                     y1={y1}
                     x2={vec.toX}
                     y2={vec.toY}
-                    stroke="#38bdf8"
+                    stroke={CHART_COLORS.sky[400]}
                     strokeWidth={isVecSelected ? 0.95 : 0.65}
                     strokeDasharray="1.8 1.4"
                     opacity={isVecSelected ? 0.95 : 0.65}
@@ -1139,7 +1140,7 @@ export const PitchCanvasLayer: React.NamedExoticComponent<PitchCanvasLayerProps>
                   markerHeight="4.5"
                   orient="auto-start-reverse"
                 >
-                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b" />
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill={CHART_COLORS.amber[500]} />
                 </marker>
               </defs>
 
@@ -1153,7 +1154,7 @@ export const PitchCanvasLayer: React.NamedExoticComponent<PitchCanvasLayerProps>
                     y1={lane.fromY}
                     x2={lane.toX}
                     y2={lane.toY}
-                    stroke={lane.blocked ? '#fb7185' : '#34d399'}
+                    stroke={lane.blocked ? CHART_COLORS.rose[400] : CHART_COLORS.emerald[400]}
                     strokeWidth={lane.blocked ? 0.55 : 0.75}
                     strokeDasharray={lane.blocked ? '1.2 1.2' : '2.2 1.2'}
                     opacity={lane.blocked ? 0.65 : 0.85}
@@ -1169,7 +1170,7 @@ export const PitchCanvasLayer: React.NamedExoticComponent<PitchCanvasLayerProps>
                     y1={ENGAGE_LINE_Y[ballLineOfEngagement]}
                     x2={98}
                     y2={ENGAGE_LINE_Y[ballLineOfEngagement]}
-                    stroke="#38bdf8"
+                    stroke={CHART_COLORS.sky[400]}
                     strokeWidth={0.55}
                     strokeDasharray="2.5 1.5"
                     opacity={0.75}
@@ -1181,7 +1182,7 @@ export const PitchCanvasLayer: React.NamedExoticComponent<PitchCanvasLayerProps>
                       y1={ballSimScene.presserStepOut.fromY}
                       x2={ballSimScene.presserStepOut.toX}
                       y2={ballSimScene.presserStepOut.toY}
-                      stroke="#f59e0b"
+                      stroke={CHART_COLORS.amber[500]}
                       strokeWidth={0.85}
                       strokeDasharray="1.8 1.2"
                       markerEnd={`url(#${ballPresserArrowId})`}
@@ -1291,7 +1292,7 @@ export const PitchCanvasLayer: React.NamedExoticComponent<PitchCanvasLayerProps>
                 <path
                   d={`M ${x1} ${y1} Q ${midX} ${midY} ${x2} ${y2}`}
                   fill="none"
-                  stroke="#34d399"
+                  stroke={CHART_COLORS.emerald[400]}
                   strokeWidth={0.9}
                   strokeDasharray="2 1.5"
                   opacity={0.9}
@@ -2755,7 +2756,9 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                             setShowOpponentOverlay(true);
                           }}
                           className={`min-h-[44px] desktop-shell:min-h-[28px] px-1 py-1 rounded-md text-xs font-semibold transition cursor-pointer text-center ${
-                            active ? 'bg-sky-500 text-slate-950' : 'text-slate-300 hover:text-white'
+                            active
+                              ? 'bg-sky-500/15 border border-sky-500/40 text-sky-700 dark:text-sky-300'
+                              : 'border border-transparent text-slate-300 hover:text-white'
                           }`}
                         >
                           {block.label}
@@ -2995,10 +2998,10 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
               <ToggleButton
                 pressed={effectiveLineupMode === 'bteam'}
                 onClick={() => setLineupMode('bteam')}
-                className={`inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[34px] px-3 py-1 rounded-md text-xs font-semibold transition cursor-pointer ${
+                className={`inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[34px] px-3 py-1 rounded-md border text-xs font-semibold transition cursor-pointer ${
                   effectiveLineupMode === 'bteam'
-                    ? 'bg-amber-700 text-white dark:bg-amber-400 dark:text-slate-950'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                    ? 'bg-amber-500/15 border-amber-500/40 text-amber-800 dark:text-amber-300'
+                    : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
                 <Users className="w-3 h-3" />

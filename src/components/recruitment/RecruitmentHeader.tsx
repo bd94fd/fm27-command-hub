@@ -653,8 +653,8 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
                   onClick={() => setIncludeYouthInAudit(false)}
                   className={`min-h-[44px] desktop-shell:min-h-[36px] px-2 py-1 rounded-md type-meta font-semibold transition cursor-pointer whitespace-nowrap ${
                     !includeYouthInAudit
-                      ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                      : 'border border-transparent text-slate-400 hover:text-slate-200'
                   }`}
                 >
                   First Team ({firstTeamPlayers.length})
@@ -664,8 +664,8 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
                   onClick={() => setIncludeYouthInAudit(true)}
                   className={`min-h-[44px] desktop-shell:min-h-[36px] px-2 py-1 rounded-md type-meta font-semibold transition cursor-pointer whitespace-nowrap ${
                     includeYouthInAudit
-                      ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                      : 'border border-transparent text-slate-400 hover:text-slate-200'
                   }`}
                 >
                   All Squad ({players.length})

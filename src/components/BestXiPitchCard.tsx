@@ -8,7 +8,9 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { CHART_COLORS } from '../design/chartTokens';
 import type { BestXiFormationComparison, BestXiLineup } from '../utils/bestXiPitch';
+import { ResponsiveChartFrame } from './charts/ResponsiveChartFrame';
 import { ToggleButton } from './ToggleButton';
+import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
 
 type BestXiSlot = BestXiLineup['slots'][number];
@@ -43,16 +45,24 @@ const FWD_SLOT_IDS = new Set(['ST', 'STR', 'STL', 'AMR', 'AML']);
  * formation preset in `formationCoords.ts`. Separates the GK anchor cleanly below
  * the center-back name pill and rating label.
  */
-export function computeBestXiPitchNodePosition(slot: Pick<BestXiSlot, 'x' | 'y'>): {
+export function computeBestXiPitchNodePosition(
+  slot: Pick<BestXiSlot, 'x' | 'y'>,
+  pitchWidth: number = BEST_XI_PITCH_WIDTH,
+  pitchHeight: number = BEST_XI_PITCH_HEIGHT,
+): {
   cx: number;
   cy: number;
 } {
-  const cx = Math.round((slot.x / 100) * (BEST_XI_PITCH_WIDTH - 48) + 24);
+  const horizontalPad = Math.round((32 / BEST_XI_PITCH_WIDTH) * pitchWidth);
+  const cx = Math.round((slot.x / 100) * (pitchWidth - horizontalPad * 2) + horizontalPad);
+  const scaleY = pitchHeight / BEST_XI_PITCH_HEIGHT;
   if (slot.y >= 88) {
-    return { cx, cy: 424 };
+    return { cx, cy: Math.round(418 * scaleY) };
   }
   const normalizedOutfieldY = Math.max(0, Math.min(1, (slot.y - 13) / (79 - 13)));
-  const cy = Math.round(28 + normalizedOutfieldY * (354 - 28));
+  const outfieldTop = 30 * scaleY;
+  const outfieldBottom = 340 * scaleY;
+  const cy = Math.round(outfieldTop + normalizedOutfieldY * (outfieldBottom - outfieldTop));
   return { cx, cy };
 }
 
@@ -186,10 +196,12 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2 min-w-0">
-          <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">{title}</span>
-          <span className="rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-0.5 font-mono type-meta text-sky-700 dark:text-sky-300">
+          <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-slate-100">
+            {title}
+          </SectionHeading>
+          <StatusBadge tone="info" size="sm" className="font-mono">
             {effectiveLineup.formation}
-          </span>
+          </StatusBadge>
           {typeof effectiveLineup.totalScore === 'number' && rankings.length > 0 && (
             <StatusBadge tone="positive" size="xs">
               {effectiveLineup.totalScore} pts
@@ -356,145 +368,172 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
         </div>
       ) : (
         <>
-          <div className="mx-auto max-w-[440px]">
-            <svg
-              viewBox={`0 0 ${BEST_XI_PITCH_WIDTH} ${BEST_XI_PITCH_HEIGHT}`}
-              role="img"
-              aria-label={`${title} (${effectiveLineup.formation})`}
-              aria-describedby={lineupDescriptionId}
-              className="w-full h-auto rounded-xl border border-slate-700/70 select-none"
-            >
-              <defs>
-                <linearGradient id="best-xi-pitch-grad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor={CHART_COLORS.emerald[950]} />
-                  <stop offset="50%" stopColor={CHART_COLORS.emerald[900]} />
-                  <stop offset="100%" stopColor={CHART_COLORS.emerald[950]} />
-                </linearGradient>
-              </defs>
+          <ResponsiveChartFrame
+            minWidth={280}
+            maxWidth={440}
+            fallbackWidth={440}
+            height={(w) => Math.round((w * BEST_XI_PITCH_HEIGHT) / BEST_XI_PITCH_WIDTH)}
+            className="mx-auto max-w-[440px]"
+          >
+            {({ width, height }) => {
+              const inset = Math.round((14 / BEST_XI_PITCH_WIDTH) * width);
+              const centerCircleR = Math.round((42 / BEST_XI_PITCH_WIDTH) * width);
+              const penaltyBoxW = Math.round((152 / BEST_XI_PITCH_WIDTH) * width);
+              const penaltyBoxH = Math.round((58 / BEST_XI_PITCH_HEIGHT) * height);
 
-              <rect
-                x={0}
-                y={0}
-                width={BEST_XI_PITCH_WIDTH}
-                height={BEST_XI_PITCH_HEIGHT}
-                rx={12}
-                fill="url(#best-xi-pitch-grad)"
-              />
-              <rect
-                x={14}
-                y={14}
-                width={BEST_XI_PITCH_WIDTH - 28}
-                height={BEST_XI_PITCH_HEIGHT - 28}
-                rx={4}
-                fill="none"
-                stroke="rgba(218,226,253,0.18)"
-                strokeWidth={1.2}
-              />
-              <line
-                x1={14}
-                y1={BEST_XI_PITCH_HEIGHT / 2}
-                x2={BEST_XI_PITCH_WIDTH - 14}
-                y2={BEST_XI_PITCH_HEIGHT / 2}
-                stroke="rgba(218,226,253,0.18)"
-                strokeWidth={1.2}
-              />
-              <circle
-                cx={BEST_XI_PITCH_WIDTH / 2}
-                cy={BEST_XI_PITCH_HEIGHT / 2}
-                r={42}
-                fill="none"
-                stroke="rgba(218,226,253,0.18)"
-                strokeWidth={1.2}
-              />
-              <rect
-                x={BEST_XI_PITCH_WIDTH / 2 - 76}
-                y={14}
-                width={152}
-                height={58}
-                fill="none"
-                stroke="rgba(218,226,253,0.18)"
-                strokeWidth={1.2}
-              />
-              <rect
-                x={BEST_XI_PITCH_WIDTH / 2 - 76}
-                y={BEST_XI_PITCH_HEIGHT - 72}
-                width={152}
-                height={58}
-                fill="none"
-                stroke="rgba(218,226,253,0.18)"
-                strokeWidth={1.2}
-              />
+              return (
+                <svg
+                  width={width}
+                  height={height}
+                  viewBox={`0 0 ${width} ${height}`}
+                  role="img"
+                  aria-label={`${title} (${effectiveLineup.formation})`}
+                  aria-describedby={lineupDescriptionId}
+                  className="block w-full h-auto rounded-xl border border-slate-700/70 select-none"
+                >
+                  <defs>
+                    <linearGradient id="best-xi-pitch-grad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor={CHART_COLORS.emerald[950]} />
+                      <stop offset="50%" stopColor={CHART_COLORS.emerald[900]} />
+                      <stop offset="100%" stopColor={CHART_COLORS.emerald[950]} />
+                    </linearGradient>
+                  </defs>
 
-              {effectiveLineup.slots.map((slot) => {
-                const { cx, cy } = computeBestXiPitchNodePosition(slot);
-                const ringColor = slot.isNewArrival
-                  ? CHART_COLORS.amber[500]
-                  : CHART_COLORS.emerald[400];
-                const ratingColor = slot.isNewArrival
-                  ? CHART_COLORS.amber[300]
-                  : CHART_COLORS.emerald[300];
-                const pillWidth = Math.max(54, Math.min(92, slot.shortName.length * 6.2 + 12));
+                  <rect
+                    x={0}
+                    y={0}
+                    width={width}
+                    height={height}
+                    rx={12}
+                    fill="url(#best-xi-pitch-grad)"
+                  />
+                  <rect
+                    x={inset}
+                    y={inset}
+                    width={width - inset * 2}
+                    height={height - inset * 2}
+                    rx={4}
+                    fill="none"
+                    stroke="rgba(218,226,253,0.18)"
+                    strokeWidth={1.2}
+                  />
+                  <line
+                    x1={inset}
+                    y1={height / 2}
+                    x2={width - inset}
+                    y2={height / 2}
+                    stroke="rgba(218,226,253,0.18)"
+                    strokeWidth={1.2}
+                  />
+                  <circle
+                    cx={width / 2}
+                    cy={height / 2}
+                    r={centerCircleR}
+                    fill="none"
+                    stroke="rgba(218,226,253,0.18)"
+                    strokeWidth={1.2}
+                  />
+                  <rect
+                    x={width / 2 - penaltyBoxW / 2}
+                    y={inset}
+                    width={penaltyBoxW}
+                    height={penaltyBoxH}
+                    fill="none"
+                    stroke="rgba(218,226,253,0.18)"
+                    strokeWidth={1.2}
+                  />
+                  <rect
+                    x={width / 2 - penaltyBoxW / 2}
+                    y={height - inset - penaltyBoxH}
+                    width={penaltyBoxW}
+                    height={penaltyBoxH}
+                    fill="none"
+                    stroke="rgba(218,226,253,0.18)"
+                    strokeWidth={1.2}
+                  />
 
-                return (
-                  <g
-                    key={`${slot.slotId}-${slot.uid}`}
-                    data-arrival={slot.isNewArrival ? 'true' : 'false'}
-                  >
-                    <circle
-                      cx={cx}
-                      cy={cy}
-                      r={14}
-                      fill={CHART_COLORS.slate[900]}
-                      stroke={ringColor}
-                      strokeWidth={2.2}
-                    />
-                    <text
-                      x={cx}
-                      y={cy + 3.5}
-                      textAnchor="middle"
-                      fill={slot.isNewArrival ? CHART_COLORS.amber[300] : CHART_COLORS.slate[50]}
-                      fontSize={10}
-                      fontWeight={700}
-                      fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
-                    >
-                      {slot.label}
-                    </text>
-                    <rect
-                      x={cx - pillWidth / 2}
-                      y={cy + 17}
-                      width={pillWidth}
-                      height={15}
-                      rx={4}
-                      fill="rgba(6, 14, 32, 0.88)"
-                    />
-                    <text
-                      x={cx}
-                      y={cy + 27.5}
-                      textAnchor="middle"
-                      fill="#f8fafc"
-                      fontSize={10}
-                      fontWeight={600}
-                    >
-                      {slot.shortName}
-                    </text>
-                    {slot.rating !== null && (
-                      <text
-                        x={cx}
-                        y={cy + 41}
-                        textAnchor="middle"
-                        fill={ratingColor}
-                        fontSize={10}
-                        fontWeight={700}
-                        fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+                  {effectiveLineup.slots.map((slot) => {
+                    const { cx, cy } = computeBestXiPitchNodePosition(slot, width, height);
+                    const ringColor = slot.isNewArrival
+                      ? CHART_COLORS.amber[500]
+                      : CHART_COLORS.emerald[400];
+                    const ratingColor = slot.isNewArrival
+                      ? CHART_COLORS.amber[300]
+                      : CHART_COLORS.emerald[300];
+                    const pillWidth = Math.max(
+                      64,
+                      Math.min(108, Math.round(slot.shortName.length * 7.4 + 14)),
+                    );
+                    const clampedPillX = Math.max(
+                      4,
+                      Math.min(width - pillWidth - 4, cx - pillWidth / 2),
+                    );
+                    const pillCenterX = clampedPillX + pillWidth / 2;
+
+                    return (
+                      <g
+                        key={`${slot.slotId}-${slot.uid}`}
+                        data-arrival={slot.isNewArrival ? 'true' : 'false'}
                       >
-                        {slot.rating.toFixed(2)}
-                      </text>
-                    )}
-                  </g>
-                );
-              })}
-            </svg>
-          </div>
+                        <circle
+                          cx={cx}
+                          cy={cy}
+                          r={16}
+                          fill={CHART_COLORS.slate[900]}
+                          stroke={ringColor}
+                          strokeWidth={2.2}
+                        />
+                        <text
+                          x={cx}
+                          y={cy + 4}
+                          textAnchor="middle"
+                          fill={
+                            slot.isNewArrival ? CHART_COLORS.amber[300] : CHART_COLORS.slate[50]
+                          }
+                          fontSize={12}
+                          fontWeight={700}
+                          fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+                        >
+                          {slot.label}
+                        </text>
+                        <rect
+                          x={clampedPillX}
+                          y={cy + 19}
+                          width={pillWidth}
+                          height={18}
+                          rx={4}
+                          fill="rgba(6, 14, 32, 0.88)"
+                        />
+                        <text
+                          x={pillCenterX}
+                          y={cy + 32}
+                          textAnchor="middle"
+                          fill={CHART_COLORS.slate[50]}
+                          fontSize={12}
+                          fontWeight={600}
+                        >
+                          {slot.shortName}
+                        </text>
+                        {slot.rating !== null && (
+                          <text
+                            x={pillCenterX}
+                            y={cy + 49}
+                            textAnchor="middle"
+                            fill={ratingColor}
+                            fontSize={12}
+                            fontWeight={700}
+                            fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+                          >
+                            {slot.rating.toFixed(2)}
+                          </text>
+                        )}
+                      </g>
+                    );
+                  })}
+                </svg>
+              );
+            }}
+          </ResponsiveChartFrame>
           <div id={lineupDescriptionId} className="sr-only">
             <ol>
               {effectiveLineup.slots.map((slot) => {

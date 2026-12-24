@@ -261,11 +261,12 @@ describe('TacticalWarRoom interactive component tests', () => {
     assert.ok(divider.className.includes('h-5'));
     assert.ok(divider.className.includes('w-px'));
 
-    // Active Touchline View keeps solid emerald styling
+    // R769: Active Touchline View uses canonical translucent emerald outline
     fireEvent.click(touchlineBtn);
     const activeTouchlineBtn = screen.getByRole('button', { name: 'Back to Matchday Prep' });
-    assert.ok(activeTouchlineBtn.className.includes('bg-emerald-700'));
-    assert.ok(activeTouchlineBtn.className.includes('dark:bg-emerald-500'));
+    assert.ok(activeTouchlineBtn.className.includes('bg-emerald-500/15'));
+    assert.ok(activeTouchlineBtn.className.includes('border-emerald-500/40'));
+    assert.ok(!activeTouchlineBtn.className.includes('bg-emerald-700'));
 
     // Divider is omitted on Pitch XI when onOpenShareTactics is undefined
     rerender(

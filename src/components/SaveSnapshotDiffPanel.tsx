@@ -40,6 +40,8 @@ import { formatAge } from '../utils/displayValue';
 import { formatDisplayDate } from '../utils/dateFormat';
 import {
   MISSING_VALUE,
+  formatClubMoney,
+  formatCompactWeeklyWage,
   formatExactMoney,
   formatExactWeeklyWage,
   formatSignedClubMoney,
@@ -1038,10 +1040,10 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
               <div className="space-y-4">
                 {/* KPI Deltas Strip (Zero raw CA/PA — Star Rating ★ only) */}
                 <div className="surface-recessed rounded-xl grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-800/80 text-xs">
-                  <div className="p-3">
+                  <div className="p-3 min-w-0">
                     <div className="type-label text-slate-400">Squad Size</div>
-                    <div className="mt-1 flex items-baseline justify-between font-mono tabular-nums">
-                      <span className="text-sm font-bold text-white">
+                    <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 font-mono tabular-nums">
+                      <span className="type-kpi-value text-white truncate">
                         {diff.kpiDeltas.toSquadCount}
                       </span>
                       <span
@@ -1059,10 +1061,10 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                     </div>
                   </div>
 
-                  <div className="p-3">
+                  <div className="p-3 min-w-0">
                     <div className="type-label text-slate-400">Avg Squad Rating (★)</div>
-                    <div className="mt-1 flex items-baseline justify-between font-mono tabular-nums">
-                      <span className="text-sm font-bold text-white">
+                    <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 font-mono tabular-nums">
+                      <span className="type-kpi-value text-white truncate">
                         {formatStarRating(diff.kpiDeltas.toAvgAbility)}
                       </span>
                       <span
@@ -1079,10 +1081,13 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                     </div>
                   </div>
 
-                  <div className="p-3">
+                  <div className="p-3 min-w-0">
                     <div className="type-label text-slate-400">Player Wages (Basic)</div>
-                    <div className="mt-1 flex items-baseline justify-between font-mono tabular-nums">
-                      <span className="text-sm font-bold text-white">
+                    <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 font-mono tabular-nums">
+                      <span
+                        className="type-kpi-value text-white truncate"
+                        title={formatExactWeeklyWage(diff.kpiDeltas.toTotalWagePw, currencySymbol)}
+                      >
                         {formatExactWeeklyWage(diff.kpiDeltas.toTotalWagePw, currencySymbol)}
                       </span>
                       <span
@@ -1100,14 +1105,24 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                     </div>
                     {typeof diff.kpiDeltas.toClubWagePayrollWeekly === 'number' &&
                       diff.kpiDeltas.toClubWagePayrollWeekly > 0 && (
-                        <div className="mt-0.5 type-meta font-mono text-slate-400 tabular-nums truncate">
+                        <div
+                          className="mt-0.5 type-meta font-mono text-slate-400 tabular-nums truncate"
+                          title={`Player Wage Bill: ${formatExactWeeklyWage(diff.kpiDeltas.toClubWagePayrollWeekly, currencySymbol)}${
+                            typeof diff.kpiDeltas.toWageBudgetWeekly === 'number' &&
+                            diff.kpiDeltas.toWageBudgetWeekly > 0
+                              ? ` / ${formatExactWeeklyWage(diff.kpiDeltas.toWageBudgetWeekly, currencySymbol)}`
+                              : ''
+                          }`}
+                        >
                           Player Wage Bill:{' '}
-                          {formatExactMoney(diff.kpiDeltas.toClubWagePayrollWeekly, currencySymbol)}
+                          {formatCompactWeeklyWage(
+                            diff.kpiDeltas.toClubWagePayrollWeekly,
+                            currencySymbol,
+                          )}
                           {typeof diff.kpiDeltas.toWageBudgetWeekly === 'number' &&
                           diff.kpiDeltas.toWageBudgetWeekly > 0
-                            ? ` / ${formatExactMoney(diff.kpiDeltas.toWageBudgetWeekly, currencySymbol)}`
+                            ? ` / ${formatCompactWeeklyWage(diff.kpiDeltas.toWageBudgetWeekly, currencySymbol)}`
                             : ''}
-                          /wk
                         </div>
                       )}
                     {typeof diff.kpiDeltas.toWageMissingCount === 'number' &&
@@ -1119,12 +1134,17 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                       )}
                   </div>
 
-                  <div className="p-3">
+                  <div className="p-3 min-w-0">
                     <div className="type-label text-slate-400">Balance / Table</div>
-                    <div className="mt-1 text-xs font-mono text-white truncate tabular-nums">
-                      {diff.kpiDeltas.toBalance || MISSING_VALUE}
+                    <div className="mt-1 flex flex-wrap items-baseline gap-x-2 font-mono tabular-nums">
+                      <span
+                        className="type-kpi-value text-white truncate"
+                        title={diff.kpiDeltas.toBalance || undefined}
+                      >
+                        {diff.kpiDeltas.toBalance || MISSING_VALUE}
+                      </span>
                       {diff.kpiDeltas.toLeaguePosition != null && (
-                        <span className="text-sky-400 ml-1.5">
+                        <span className="type-kpi-value text-sky-400">
                           #{diff.kpiDeltas.toLeaguePosition}
                         </span>
                       )}
@@ -1815,7 +1835,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                                     c.wageDeltaPw > 0 ? 'text-amber-300' : 'text-emerald-400'
                                   }
                                 >
-                                  {formatExactMoney(c.previousWagePw, currencySymbol)} →{' '}
+                                  {formatExactWeeklyWage(c.previousWagePw, currencySymbol)} →{' '}
                                   {formatExactWeeklyWage(c.currentWagePw, currencySymbol)}
                                 </span>
                               )}
@@ -2002,7 +2022,17 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                                         </span>
                                         {p.currentMarketValue !== null ? (
                                           <span className="text-slate-300">
-                                            {formatExactMoney(p.currentMarketValue, currencySymbol)}
+                                            <span
+                                              title={formatExactMoney(
+                                                p.currentMarketValue,
+                                                currencySymbol,
+                                              )}
+                                            >
+                                              {formatClubMoney(
+                                                p.currentMarketValue,
+                                                currencySymbol,
+                                              )}
+                                            </span>
                                             {p.marketValueDelta !== null &&
                                               p.marketValueDelta !== 0 && (
                                                 <span

@@ -12,6 +12,9 @@ import {
 
 const EXEMPT_FILES = new Set(['src/components/ui/PrimaryButton.tsx']);
 
+const AUDITED_BUTTON_TAGS = new Set(['button', 'ToggleButton', 'DisclosureButton', 'IconButton']);
+const TOGGLE_WRAPPER_TAGS = new Set(['ToggleButton', 'DisclosureButton']);
+
 const TOGGLE_TAB_RADIO_ATTRS = new Set(['aria-pressed', 'aria-selected', 'aria-checked']);
 const TOGGLE_TAB_RADIO_ROLES = new Set(['tab', 'radio', 'option']);
 
@@ -213,12 +216,14 @@ export function scanPrimaryButtons(relPath, sourceText) {
   walkAst(parsed.program, (node) => {
     if (node.type !== 'JSXOpeningElement') return;
     const tagName = node.name?.type === 'JSXIdentifier' ? node.name.name : '';
-    if (tagName !== 'button') return;
+    if (!AUDITED_BUTTON_TAGS.has(tagName)) return;
 
     const classification = getButtonClassification(node);
     if (classification.isSwitch || classification.isNavCurrent || classification.isPitchMarker) {
       return;
     }
+
+    const isToggleControl = classification.isToggleTabOrRadio || TOGGLE_WRAPPER_TAGS.has(tagName);
 
     const classAttr = (node.attributes ?? []).find(
       (attr) =>
@@ -233,11 +238,18 @@ export function scanPrimaryButtons(relPath, sourceText) {
     const combined = segments.map((segment) => segment.text).join(' ');
     const lineNo = getLineNumber(lineStarts, node.start ?? 0);
 
-    if (classification.isToggleTabOrRadio) {
+    if (isToggleControl) {
       const solidEmeraldMatch = combined.match(SOLID_EMERALD_RX);
       if (solidEmeraldMatch) {
         violations.push(
-          `${normalizedRel}:${lineNo}: toggle/tab/radio <button> uses solid emerald (${solidEmeraldMatch[0].trim()}); use translucent bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300 instead`,
+          `${normalizedRel}:${lineNo}: toggle/tab/radio <${tagName}> uses solid emerald (${solidEmeraldMatch[0].trim()}); use translucent bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300 instead`,
+        );
+      }
+      const solidSemanticMatch = combined.match(SOLID_SEMANTIC_ACTION_RX);
+      if (solidSemanticMatch) {
+        const hue = solidSemanticMatch[1];
+        violations.push(
+          `${normalizedRel}:${lineNo}: toggle/tab/radio <${tagName}> uses solid ${solidSemanticMatch[0].trim()}; use translucent bg-${hue}-500/15 border-${hue}-500/40 instead`,
         );
       }
       return;
@@ -245,17 +257,17 @@ export function scanPrimaryButtons(relPath, sourceText) {
 
     if (BG_EMERALD_400_RX.test(combined)) {
       violations.push(
-        `${normalizedRel}:${lineNo}: raw <button> uses bg-emerald-400; use <PrimaryButton> instead`,
+        `${normalizedRel}:${lineNo}: <${tagName}> uses bg-emerald-400; use <PrimaryButton> instead`,
       );
     }
     if (BG_EMERALD_600_RX.test(combined)) {
       violations.push(
-        `${normalizedRel}:${lineNo}: raw <button> uses bg-emerald-600; use <PrimaryButton> instead`,
+        `${normalizedRel}:${lineNo}: <${tagName}> uses bg-emerald-600; use <PrimaryButton> instead`,
       );
     }
     if (BG_EMERALD_700_RX.test(combined)) {
       violations.push(
-        `${normalizedRel}:${lineNo}: raw <button> uses bg-emerald-700; use <PrimaryButton> instead`,
+        `${normalizedRel}:${lineNo}: <${tagName}> uses bg-emerald-700; use <PrimaryButton> instead`,
       );
     }
     if (
@@ -264,7 +276,7 @@ export function scanPrimaryButtons(relPath, sourceText) {
       !DARK_TEXT_SLATE_950_RX.test(combined)
     ) {
       violations.push(
-        `${normalizedRel}:${lineNo}: raw <button> uses bg-emerald-500 with text-white; use <PrimaryButton> instead`,
+        `${normalizedRel}:${lineNo}: <${tagName}> uses bg-emerald-500 with text-white; use <PrimaryButton> instead`,
       );
     }
 
@@ -273,7 +285,7 @@ export function scanPrimaryButtons(relPath, sourceText) {
       const hue = semanticMatch[1];
       const variant = SEMANTIC_VARIANT_BY_HUE[hue];
       violations.push(
-        `${normalizedRel}:${lineNo}: raw <button> uses solid ${semanticMatch[0].trim()}; use <ActionButton variant="${variant}"> (or <PrimaryButton variant="${variant}">) instead`,
+        `${normalizedRel}:${lineNo}: <${tagName}> uses solid ${semanticMatch[0].trim()}; use <ActionButton variant="${variant}"> (or <PrimaryButton variant="${variant}">) instead`,
       );
     }
   });
