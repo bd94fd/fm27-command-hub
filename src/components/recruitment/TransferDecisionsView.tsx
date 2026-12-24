@@ -69,6 +69,7 @@ export interface TransferDecisionsViewProps {
   onOpenShortlistTarget: (target: RecruitmentTarget) => void;
   onJumpToLoanTargets: (bucketCode?: string) => void;
   onAskAnalyst?: (prompt: string) => void;
+  onRequestFullSync?: () => void;
   loanWatch?: LoanWatchSummary | null;
   sellHighReport?: SellHighTimingReport | null;
   onViewSaveDiff?: () => void;
@@ -99,6 +100,7 @@ export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
   onOpenShortlistTarget,
   onJumpToLoanTargets,
   onAskAnalyst,
+  onRequestFullSync,
   loanWatch = null,
   sellHighReport = null,
   onViewSaveDiff,
@@ -420,6 +422,7 @@ export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
           scoutedTargets={scoutedTargets}
           onSelectPlayer={onSelectPlayer}
           onAskAnalyst={onAskAnalyst}
+          onRequestFullSync={onRequestFullSync}
           onJumpToLoanTargets={onJumpToLoanTargets}
           loanWatch={loanWatch}
           onSelectPlayerById={onSelectPlayerById}

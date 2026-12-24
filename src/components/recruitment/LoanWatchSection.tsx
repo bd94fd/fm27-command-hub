@@ -5,12 +5,14 @@
 import React from 'react';
 import { ArrowDownLeft, ArrowUpRight, Eye, Sparkles } from 'lucide-react';
 import type { LoanWatchItem, LoanWatchSummary, LoanWatchTone } from '../../utils/loanWatch';
+import { PartialSaveNotice } from '../ui/PartialSaveNotice';
 import { SectionHeading } from '../ui/SectionHeading';
 
 interface LoanWatchSectionProps {
   summary: LoanWatchSummary;
   onSelectPlayerById?: (id: string) => void;
   onAskAnalyst?: (prompt: string) => void;
+  onRequestFullSync?: () => void;
 }
 
 const TONE_CLS: Record<LoanWatchTone, string> = {
@@ -65,10 +67,12 @@ function LoanCard({
       <div className="type-meta text-slate-600 dark:text-slate-300 break-words">
         {clubLabel} {item.otherClub ?? '--'} · {ends} · {item.wageSplitLabel}
       </div>
-      <div className="type-meta font-mono text-slate-700 dark:text-slate-200">
-        {item.apps} apps · {item.minutes} mins · rating{' '}
-        {item.rating !== null ? item.rating.toFixed(2) : '--'} · {item.goals}G {item.assists}A
-      </div>
+      {!item.statsPending && (
+        <div className="type-meta font-mono text-slate-700 dark:text-slate-200">
+          {item.apps} apps · {item.minutes} mins · rating{' '}
+          {item.rating !== null ? item.rating.toFixed(2) : '--'} · {item.goals}G {item.assists}A
+        </div>
+      )}
       {item.contractExpiresWithLoan && (
         <span className="inline-block rounded-md border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 type-meta font-semibold text-rose-700 dark:text-rose-300">
           Contract ends with loan
@@ -83,69 +87,89 @@ export const LoanWatchSection: React.FC<LoanWatchSectionProps> = ({
   summary,
   onSelectPlayerById,
   onAskAnalyst,
-}) => (
-  <section
-    aria-label="Loan Watch"
-    className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 p-4 space-y-3"
-  >
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <SectionHeading
-        level={3}
-        scale="card"
-        className="text-slate-900 dark:text-white flex items-center gap-1.5"
-      >
-        <Eye aria-hidden="true" className="h-4 w-4 text-sky-500" />
-        Loan Watch · {summary.headline}
-      </SectionHeading>
-      {onAskAnalyst && summary.totalActive > 0 && (
-        <button
-          type="button"
-          onClick={() =>
-            onAskAnalyst(
-              'Review every active loan in Loan Watch. For each one, should I keep it, recall the player, or cut the loan short — and why?',
-            )
-          }
-          className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-200 transition cursor-pointer"
-        >
-          <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />
-          Ask Analyst about Loans
-        </button>
-      )}
-    </div>
+  onRequestFullSync,
+}) => {
+  const hasStatsPending =
+    summary.loansOut.some((item) => item.statsPending) ||
+    summary.loansIn.some((item) => item.statsPending);
 
-    {summary.totalActive === 0 ? (
-      <p className="text-xs text-slate-600 dark:text-slate-400">
-        This save has no players out on loan and no borrowed players right now.
-      </p>
-    ) : (
-      <div className="space-y-3">
-        {summary.loansOut.length > 0 && (
-          <div className="space-y-1.5">
-            <div className="flex items-center gap-1.5 type-meta font-semibold text-emerald-700 dark:text-emerald-300">
-              <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5" />
-              Loans Out ({summary.loansOut.length})
-            </div>
-            <ul className="grid grid-cols-1 md:grid-cols-2 gap-2">
-              {summary.loansOut.map((i) => (
-                <LoanCard key={i.key} item={i} />
-              ))}
-            </ul>
-          </div>
-        )}
-        {summary.loansIn.length > 0 && (
-          <div className="space-y-1.5">
-            <div className="flex items-center gap-1.5 type-meta font-semibold text-sky-700 dark:text-sky-300">
-              <ArrowDownLeft aria-hidden="true" className="h-3.5 w-3.5" />
-              Loans In ({summary.loansIn.length})
-            </div>
-            <ul className="grid grid-cols-1 md:grid-cols-2 gap-2">
-              {summary.loansIn.map((i) => (
-                <LoanCard key={i.key} item={i} onSelectPlayerById={onSelectPlayerById} />
-              ))}
-            </ul>
-          </div>
+  return (
+    <section
+      aria-label="Loan Watch"
+      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 p-4 space-y-3"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <SectionHeading
+          level={3}
+          scale="card"
+          className="text-slate-900 dark:text-white flex items-center gap-1.5"
+        >
+          <Eye aria-hidden="true" className="h-4 w-4 text-sky-500" />
+          Loan Watch · {summary.headline}
+        </SectionHeading>
+        {onAskAnalyst && summary.totalActive > 0 && (
+          <button
+            type="button"
+            onClick={() =>
+              onAskAnalyst(
+                'Review every active loan in Loan Watch. For each one, should I keep it, recall the player, or cut the loan short — and why?',
+              )
+            }
+            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-200 transition cursor-pointer"
+          >
+            <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />
+            Ask Analyst about Loans
+          </button>
         )}
       </div>
-    )}
-  </section>
-);
+
+      {hasStatsPending && (
+        <PartialSaveNotice
+          variant="inline"
+          tone="amber"
+          testId="loan-watch-fast-sync-notice"
+          title="Loan season stats pending (Fast Sync)"
+          description="Fast Sync skips appearances, minutes, and match ratings. Run a Full Sync to evaluate loan performance."
+          onAction={onRequestFullSync}
+          telemetryEventName="full_sync_cta_clicked"
+          telemetrySource="loan_watch"
+        />
+      )}
+
+      {summary.totalActive === 0 ? (
+        <p className="text-xs text-slate-600 dark:text-slate-400">
+          This save has no players out on loan and no borrowed players right now.
+        </p>
+      ) : (
+        <div className="space-y-3">
+          {summary.loansOut.length > 0 && (
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-1.5 type-meta font-semibold text-emerald-700 dark:text-emerald-300">
+                <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5" />
+                Loans Out ({summary.loansOut.length})
+              </div>
+              <ul className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                {summary.loansOut.map((i) => (
+                  <LoanCard key={i.key} item={i} />
+                ))}
+              </ul>
+            </div>
+          )}
+          {summary.loansIn.length > 0 && (
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-1.5 type-meta font-semibold text-sky-700 dark:text-sky-300">
+                <ArrowDownLeft aria-hidden="true" className="h-3.5 w-3.5" />
+                Loans In ({summary.loansIn.length})
+              </div>
+              <ul className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                {summary.loansIn.map((i) => (
+                  <LoanCard key={i.key} item={i} onSelectPlayerById={onSelectPlayerById} />
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+};

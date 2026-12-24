@@ -241,4 +241,106 @@ describe('LastMatchTacticBlueprintCard mobile touch target ergonomics (R533)', (
     );
     assert.ok(screen.getByText(/62\/100 Effectiveness/));
   });
+
+  test('R759: gates technical jargon behind developerDiagnosticsEnabled, makes matched substitutes clickable, and expands >9 substitutes via DisclosureButton', () => {
+    const bp = makeBlueprintWithCandidates();
+    bp.starters = [
+      {
+        ...bp.starters[0]!,
+        ipRoleSource: 'dictionary_decoded',
+        inPossessionInstructions: ['Move Into Channels', 'Roam From Position'],
+        ipBinaryFingerprint: 'abcdef12',
+      },
+    ];
+    bp.substitutes = Array.from({ length: 11 }, (_, idx) => ({
+      slot: idx + 1,
+      position: 'MC',
+      playerUid: 300 + idx,
+      playerName: `Bench Player ${idx + 1}`,
+      lastMatchRating: 6.75,
+      lastMatchMinutes: 15,
+    }));
+
+    const selectedPlayers: string[] = [];
+    const matchedSquad = [
+      {
+        id: 'bench-1',
+        uid: 300,
+        name: 'Bench Player 1',
+        number: 14,
+        position: 'MC',
+        age: 22,
+        ability: 3.0,
+        potential: 4.0,
+        wagePw: 10_000,
+        expires: '2028-06-30',
+        nation: 'England',
+        personality: 'Balanced',
+        status: 'Rotation' as const,
+        squadUnit: 'First Team' as const,
+        rating: 6.8,
+        apps: '5',
+        minutes: 200,
+        goals: 0,
+        assists: 1,
+        xG: 0.2,
+        xGPer90: 0.1,
+        xA: 0.3,
+        xAPer90: 0.1,
+        drbPer90: 0.5,
+        prPassesPer90: 3.0,
+        hdrPct: 50,
+        intPer90: 1.0,
+        tckPct: 70,
+        attributes: {},
+        ipRole: 'Central Midfielder',
+        oopRole: 'Central Midfielder',
+        notes: '',
+      },
+    ];
+
+    // 1. Default (developerDiagnosticsEnabled=false): plain language, no Binary Decoded / decoded PIs / FP
+    const { rerender } = render(
+      <LastMatchTacticBlueprintCard
+        defaultBlueprint={bp}
+        players={matchedSquad}
+        developerDiagnosticsEnabled={false}
+        onSelectPlayer={(p) => selectedPlayers.push(p.id)}
+      />,
+    );
+
+    assert.ok(screen.getByText(/2 custom instructions/));
+    assert.equal(screen.queryByText(/decoded PIs/), null);
+    fireEvent.click(screen.getByRole('button', { name: /Viktor Gyokeres/i }));
+    assert.ok(screen.getByText('From Save'));
+    assert.equal(screen.queryByText('Binary Decoded'), null);
+    assert.equal(screen.queryByText(/FP abcdef12/), null);
+
+    // 2. Matched substitute renders as interactive button invoking onSelectPlayer
+    const subBtn = screen.getByRole('button', { name: /Bench Player 1/i });
+    fireEvent.click(subBtn);
+    assert.deepEqual(selectedPlayers, ['bench-1']);
+
+    // 3. >9 substitutes truncated initially, DisclosureButton reveals all 11
+    assert.ok(screen.getByText('Bench Player 9'));
+    assert.equal(screen.queryByText('Bench Player 10'), null);
+    fireEvent.click(screen.getByRole('button', { name: /Show all substitutes \(11\)/i }));
+    assert.ok(screen.getByText('Bench Player 11'));
+    fireEvent.click(screen.getByRole('button', { name: /Show fewer substitutes/i }));
+    assert.equal(screen.queryByText('Bench Player 11'), null);
+
+    // 4. developerDiagnosticsEnabled=true restores Binary Decoded, decoded PIs, and FP hash
+    rerender(
+      <LastMatchTacticBlueprintCard
+        defaultBlueprint={bp}
+        players={matchedSquad}
+        developerDiagnosticsEnabled={true}
+        onSelectPlayer={(p) => selectedPlayers.push(p.id)}
+      />,
+    );
+
+    assert.ok(screen.getByText('Binary Decoded'));
+    assert.ok(screen.getByText(/2 decoded PIs/));
+    assert.ok(screen.getByText(/FP abcdef12/));
+  });
 });

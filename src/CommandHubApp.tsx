@@ -261,6 +261,7 @@ export function CommandHubApp({
     changeMatchesSubTab,
     changeStaffSubTab,
     openRecentView,
+    clearSubPanelRequest,
     scrollToTop,
   } = nav;
   const {
@@ -727,11 +728,12 @@ export function CommandHubApp({
       setSelectedStaff(null);
       setSelectedSavedTacticIndex(0);
       clearJourneyReport();
+      clearSubPanelRequest();
       if (options?.bumpSessionNonce !== false) {
         setSnapshotResetNonce((nonce) => nonce + 1);
       }
     },
-    [clearJourneyReport, setSelectedPlayer, setSelectedStaff],
+    [clearJourneyReport, clearSubPanelRequest, setSelectedPlayer, setSelectedStaff],
   );
 
   const resetImportBaselineRef = useRef<(() => void) | null>(null);

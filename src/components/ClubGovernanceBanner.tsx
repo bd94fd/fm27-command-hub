@@ -53,9 +53,13 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
   const { currencySymbol } = useCurrency();
   const [showPromises, setShowPromises] = useState(false);
   const [showAudit, setShowAudit] = useState(false);
+  const [showAllObjectives, setShowAllObjectives] = useState(false);
+  const [showAllPromises, setShowAllPromises] = useState(false);
   const panelIdPrefix = useId();
   const promisesPanelId = `${panelIdPrefix}-promises`;
   const auditPanelId = `${panelIdPrefix}-extraction-coverage`;
+  const objectivesPanelId = `${panelIdPrefix}-objectives`;
+  const clubPromisesPanelId = `${panelIdPrefix}-club-promises`;
   const captaincyAudit = useMemo(
     () => (players.length > 0 ? buildCaptaincyAudit(players, saveDate) : null),
     [players, saveDate],
@@ -314,20 +318,43 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
                         className="flex flex-wrap items-center gap-1.5 type-meta text-rose-300"
                       >
                         <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                        <span>
-                          {concern.title} ({concern.playerName})
-                        </span>
+                        <span>{concern.title}</span>
+                        {onSelectPlayer && concern.playerId ? (
+                          <button
+                            type="button"
+                            onClick={() => onSelectPlayer(concern.playerId as string)}
+                            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center text-left font-semibold text-white hover:text-emerald-300 hover:underline transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md"
+                          >
+                            ({concern.playerName})
+                          </button>
+                        ) : (
+                          <span>({concern.playerName})</span>
+                        )}
                       </div>
                     ))}
                   {captaincyAudit.topRecommendedSuccessor && (
                     <div className="flex flex-wrap items-center justify-between gap-2 type-meta text-slate-300">
-                      <span>
-                        Top successor:{' '}
-                        <strong className="text-emerald-300">
-                          {captaincyAudit.topRecommendedSuccessor.name}
-                        </strong>{' '}
-                        ({captaincyAudit.topRecommendedSuccessor.position} ·{' '}
-                        {captaincyAudit.topRecommendedSuccessor.score}/100)
+                      <span className="inline-flex flex-wrap items-center gap-1">
+                        <span>Top successor:</span>
+                        {onSelectPlayer ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onSelectPlayer(captaincyAudit.topRecommendedSuccessor!.playerId)
+                            }
+                            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center text-left font-semibold text-emerald-300 hover:text-emerald-200 hover:underline transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md"
+                          >
+                            {captaincyAudit.topRecommendedSuccessor.name}
+                          </button>
+                        ) : (
+                          <strong className="text-emerald-300">
+                            {captaincyAudit.topRecommendedSuccessor.name}
+                          </strong>
+                        )}
+                        <span>
+                          ({captaincyAudit.topRecommendedSuccessor.position} ·{' '}
+                          {captaincyAudit.topRecommendedSuccessor.score}/100)
+                        </span>
                       </span>
                     </div>
                   )}
@@ -342,24 +369,47 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
                 <Target className="h-3.5 w-3.5 text-emerald-400" /> Board Targets &amp; Rules (
                 {boardObjectives.length})
               </div>
-              <ul className="space-y-1.5 text-slate-200">
-                {boardObjectives.slice(0, 5).map((obj, idx) => (
-                  <li
-                    key={`${obj.id}-${idx}`}
-                    className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 sm:gap-2"
-                  >
-                    <span className="leading-snug break-words">
-                      <span className="font-medium text-white">{obj.title}</span>
-                      {obj.target ? <span className="text-slate-300"> — {obj.target}</span> : null}
-                    </span>
-                    {obj.importance && (
-                      <span className="type-meta font-mono text-slate-400 shrink-0 self-start sm:self-auto">
-                        {obj.importance}
+              <ul id={objectivesPanelId} className="space-y-1.5 text-slate-200">
+                {(showAllObjectives ? boardObjectives : boardObjectives.slice(0, 5)).map(
+                  (obj, idx) => (
+                    <li
+                      key={`${obj.id}-${idx}`}
+                      className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 sm:gap-2"
+                    >
+                      <span className="leading-snug break-words">
+                        <span className="font-medium text-white">{obj.title}</span>
+                        {obj.target ? (
+                          <span className="text-slate-300"> — {obj.target}</span>
+                        ) : null}
                       </span>
-                    )}
-                  </li>
-                ))}
+                      {obj.importance && (
+                        <span className="type-meta font-mono text-slate-400 shrink-0 self-start sm:self-auto">
+                          {obj.importance}
+                        </span>
+                      )}
+                    </li>
+                  ),
+                )}
               </ul>
+              {boardObjectives.length > 5 && (
+                <DisclosureButton
+                  expanded={showAllObjectives}
+                  controlsId={objectivesPanelId}
+                  onClick={() => setShowAllObjectives((prev) => !prev)}
+                  className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900/70 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer"
+                >
+                  {showAllObjectives ? (
+                    <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                  ) : (
+                    <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  <span>
+                    {showAllObjectives
+                      ? 'Show fewer targets'
+                      : `Show all targets (${boardObjectives.length})`}
+                  </span>
+                </DisclosureButton>
+              )}
             </div>
           )}
 
@@ -368,8 +418,8 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
               <div className="type-label uppercase tracking-wider text-slate-400 font-semibold">
                 Active Promises ({clubPromises.length})
               </div>
-              <ul className="space-y-1 text-slate-200">
-                {clubPromises.slice(0, 5).map((pr, idx) => (
+              <ul id={clubPromisesPanelId} className="space-y-1 text-slate-200">
+                {(showAllPromises ? clubPromises : clubPromises.slice(0, 5)).map((pr, idx) => (
                   <li
                     key={`${pr.id}-${idx}`}
                     className="flex flex-wrap items-center justify-between gap-1.5"
@@ -389,6 +439,25 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
                   </li>
                 ))}
               </ul>
+              {clubPromises.length > 5 && (
+                <DisclosureButton
+                  expanded={showAllPromises}
+                  controlsId={clubPromisesPanelId}
+                  onClick={() => setShowAllPromises((prev) => !prev)}
+                  className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900/70 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer"
+                >
+                  {showAllPromises ? (
+                    <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                  ) : (
+                    <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  <span>
+                    {showAllPromises
+                      ? 'Show fewer promises'
+                      : `Show all promises (${clubPromises.length})`}
+                  </span>
+                </DisclosureButton>
+              )}
             </div>
           )}
 

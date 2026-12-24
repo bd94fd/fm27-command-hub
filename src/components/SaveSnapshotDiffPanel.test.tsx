@@ -1188,8 +1188,8 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
     assert.equal(screen.queryByText('Sold Striker'), null);
     assert.equal(screen.queryByText('Released Keeper'), null);
 
-    // Filter to Retired
-    fireEvent.click(screen.getByRole('button', { name: 'Retired (1)' }));
+    // Filter to Departed / Retired
+    fireEvent.click(screen.getByRole('button', { name: 'Departed / Retired (1)' }));
     assert.ok(screen.getByText('Retired Veteran'));
     assert.equal(screen.queryByText('Loaned Winger'), null);
 

@@ -1602,4 +1602,142 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
     );
     assert.ok(screen.getByTestId('bargain-markets-fallback'));
   });
+
+  test('R759: renders PartialSaveNotice on all 3 Fast Sync fallbacks and omits empty quotes + offers Clear filters in Bargain Markets empty state', async () => {
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../utils/telemetry');
+    const { resetUsageSignalStateForTests } = await import('../utils/usageSignals');
+
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_r759_league_report' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      let fullSyncClicks = 0;
+      const { rerender } = render(
+        <CurrencyProvider currencySymbol="£">
+          <LeagueReportPanel
+            clubName="FC Northbridge"
+            players={[]}
+            leagueStanding={null}
+            divisionBenchmarks={null}
+            crossLeagueValueIndex={null}
+            onRequestFullSync={() => {
+              fullSyncClicks += 1;
+            }}
+          />
+        </CurrencyProvider>,
+      );
+
+      // 1. Season Projections fallback
+      fireEvent.click(screen.getByRole('button', { name: 'Projections' }));
+      assert.ok(screen.getByTestId('league-projections-fallback'));
+      fireEvent.click(screen.getByRole('button', { name: 'Run Full Sync' }));
+      assert.equal(fullSyncClicks, 1);
+
+      // 2. League Charts fallback
+      fireEvent.click(screen.getByRole('button', { name: 'Season Charts' }));
+      assert.ok(screen.getByTestId('league-charts-fallback'));
+      fireEvent.click(screen.getByRole('button', { name: 'Run Full Sync' }));
+      assert.equal(fullSyncClicks, 2);
+
+      // 3. Bargain Markets fallback
+      fireEvent.click(screen.getByRole('button', { name: 'Bargain Markets' }));
+      assert.ok(screen.getByTestId('bargain-markets-fallback'));
+      fireEvent.click(screen.getByRole('button', { name: 'Run Full Sync' }));
+      assert.equal(fullSyncClicks, 3);
+
+      const fullSyncEvents = captured.filter((item) => item.event === 'full_sync_cta_clicked');
+      assert.equal(fullSyncEvents.length, 3);
+      for (const item of fullSyncEvents) {
+        assert.deepEqual(item, {
+          event: 'full_sync_cta_clicked',
+          properties: { app_version: '1.0.0', source: 'league_report' },
+        });
+      }
+
+      // 4. Bargain Markets empty state with blank query omits empty quotes and Clear filters resets
+      rerender(
+        <CurrencyProvider currencySymbol="£">
+          <LeagueReportPanel
+            clubName="FC Northbridge"
+            players={[]}
+            leagueStanding={null}
+            divisionBenchmarks={null}
+            crossLeagueValueIndex={{
+              minPricedPlayers: 30,
+              totalQualifyingLeagues: 2,
+              totalPricedPlayers: 115,
+              managedCompetitionId: 100,
+              leagues: [
+                {
+                  competitionId: 100,
+                  competitionName: 'Premier Division',
+                  nationName: 'England',
+                  isManagedLeague: true,
+                  pricedPlayers: 60,
+                  medianValueRatio: 300_000,
+                  medianTransferValue: 4_000_000,
+                  medianWeeklyWage: 25_000,
+                  byPositionGroup: {
+                    DEF: {
+                      pricedPlayers: 18,
+                      medianValueRatio: 280_000,
+                      medianTransferValue: 3_600_000,
+                      medianWeeklyWage: 22_000,
+                    },
+                  },
+                },
+                {
+                  competitionId: 200,
+                  competitionName: 'Superliga',
+                  nationName: 'Denmark',
+                  isManagedLeague: false,
+                  pricedPlayers: 55,
+                  medianValueRatio: 75_000,
+                  medianTransferValue: 900_000,
+                  medianWeeklyWage: 4_500,
+                  byPositionGroup: {
+                    DEF: {
+                      pricedPlayers: 18,
+                      medianValueRatio: 70_000,
+                      medianTransferValue: 840_000,
+                      medianWeeklyWage: 4_200,
+                    },
+                  },
+                },
+              ],
+            }}
+          />
+        </CurrencyProvider>,
+      );
+
+      // Select GK filter where no league has GK breakdown data, with blank search query
+      fireEvent.click(screen.getByRole('button', { name: 'GK' }));
+      const emptyState = screen.getByTestId('bargain-markets-empty');
+      assert.ok(emptyState.textContent?.includes('No qualifying leagues match GK.'));
+      assert.equal(emptyState.textContent?.includes('“”'), false);
+      assert.equal(emptyState.textContent?.includes('""'), false);
+
+      const clearBtn = screen.getByRole('button', { name: 'Clear filters' });
+      assert.ok(clearBtn.className.includes('min-h-[44px]'));
+      fireEvent.click(clearBtn);
+      assert.equal(screen.queryByTestId('bargain-markets-empty'), null);
+      assert.ok(screen.getAllByText('Superliga').length >= 1);
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });

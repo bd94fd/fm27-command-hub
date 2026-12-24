@@ -12,6 +12,7 @@ import { createRetryableLazy } from '../utils/lazyModuleCache';
 import { ArrowDown, ArrowUp, BarChart3, FileSignature, Globe, Search, Trophy } from 'lucide-react';
 import type { PlayerRecord } from '../types/fm27';
 import { EmptyStateActionButtons } from './ui/EmptyStateActionButtons';
+import { PartialSaveNotice } from './ui/PartialSaveNotice';
 import { PrimaryButton } from './ui/PrimaryButton';
 import type {
   AgreedIncomingDeal,
@@ -73,6 +74,7 @@ export interface LeagueReportPanelProps {
   onOpenRelegatedRaids?: () => void;
   relegatedClubsCount?: number;
   onRequestImport?: () => void;
+  onRequestFullSync?: () => void;
   onTrySampleClub?: () => void;
   isLoadingSampleClub?: boolean;
   trackedTargets?: readonly RecruitmentTarget[];
@@ -272,6 +274,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
   onOpenRelegatedRaids,
   relegatedClubsCount = 0,
   onRequestImport,
+  onRequestFullSync,
   onTrySampleClub,
   isLoadingSampleClub = false,
   trackedTargets,
@@ -1569,49 +1572,35 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
                 />
               </div>
             ) : (
-              <div
-                data-surface="elevated"
-                data-testid="league-projections-fallback"
-                className="surface-elevated border rounded-xl p-6 text-center space-y-2"
-              >
-                <Trophy
-                  aria-hidden="true"
-                  className="w-6 h-6 mx-auto text-slate-400 dark:text-slate-400"
-                />
-                <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-white">
-                  Full Sync required for Monte Carlo projections
-                </SectionHeading>
-                <p className="text-xs text-slate-600 dark:text-slate-400 max-w-md mx-auto">
-                  This snapshot does not include the full remaining domestic division schedule.
-                  Pre-match Poisson odds remain active from table averages, and running a Full Sync
-                  unlocks 4,000-run projected tables and finish-zone odds.
-                </p>
-                {emptyStateActions}
-              </div>
+              <PartialSaveNotice
+                variant="card"
+                tone="amber"
+                headingLevel={3}
+                testId="league-projections-fallback"
+                icon={<Trophy aria-hidden="true" className="w-5 h-5" />}
+                title="Full Sync required for Monte Carlo projections"
+                description="This snapshot does not include the full remaining domestic division schedule. Pre-match Poisson odds remain active from table averages, and running a Full Sync unlocks 4,000-run projected tables and finish-zone odds."
+                onAction={onRequestFullSync}
+                telemetryEventName="full_sync_cta_clicked"
+                telemetrySource="league_report"
+              />
             )
           ) : viewMode === 'charts' ? (
             trajectory?.hasFullSchedule && trajectory.series.length > 0 ? (
               <LeagueTrajectoryChart trajectory={trajectory} competitionName={competitionName} />
             ) : (
-              <div
-                data-surface="elevated"
-                data-testid="league-charts-fallback"
-                className="surface-elevated border rounded-xl p-6 text-center space-y-2"
-              >
-                <BarChart3
-                  aria-hidden="true"
-                  className="w-6 h-6 mx-auto text-slate-400 dark:text-slate-400"
-                />
-                <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-white">
-                  Full Sync required for season trajectory charts
-                </SectionHeading>
-                <p className="text-xs text-slate-600 dark:text-slate-400 max-w-md mx-auto">
-                  Points Race and Matchday Position charts need match-by-match domestic division
-                  results. Run a Full Sync of your .fm save to unlock interactive season trajectory
-                  charts.
-                </p>
-                {emptyStateActions}
-              </div>
+              <PartialSaveNotice
+                variant="card"
+                tone="amber"
+                headingLevel={3}
+                testId="league-charts-fallback"
+                icon={<BarChart3 aria-hidden="true" className="w-5 h-5" />}
+                title="Full Sync required for season trajectory charts"
+                description="Points Race and Matchday Position charts need match-by-match domestic division results. Run a Full Sync of your .fm save to unlock interactive season trajectory charts."
+                onAction={onRequestFullSync}
+                telemetryEventName="full_sync_cta_clicked"
+                telemetrySource="league_report"
+              />
             )
           ) : viewMode === 'bargain_markets' ? (
             hasQualifyingBargainMarkets ? (
@@ -1683,36 +1672,42 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
                 ) : (
                   <div
                     data-surface="elevated"
-                    className="surface-elevated border rounded-xl p-6 text-center space-y-2"
+                    data-testid="bargain-markets-empty"
+                    className="surface-elevated border rounded-xl p-6 text-center space-y-3"
                   >
                     <p className="text-xs text-slate-600 dark:text-slate-400">
-                      No qualifying leagues match &ldquo;{bargainQuery}&rdquo; for{' '}
-                      {bargainPosFilter === 'ALL' ? 'all positions' : bargainPosFilter}.
+                      {bargainQuery.trim()
+                        ? `No qualifying leagues match “${bargainQuery.trim()}” for ${bargainPosFilter === 'ALL' ? 'all positions' : bargainPosFilter}.`
+                        : `No qualifying leagues match ${bargainPosFilter === 'ALL' ? 'all positions' : bargainPosFilter}.`}
                     </p>
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBargainQuery('');
+                          setBargainPosFilter('ALL');
+                        }}
+                        className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                      >
+                        Clear filters
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>
             ) : (
-              <div
-                data-surface="elevated"
-                data-testid="bargain-markets-fallback"
-                className="surface-elevated border rounded-xl p-6 text-center space-y-2"
-              >
-                <Globe
-                  aria-hidden="true"
-                  className="w-6 h-6 mx-auto text-slate-400 dark:text-slate-400"
-                />
-                <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-white">
-                  Multi-league database required for Bargain Markets
-                </SectionHeading>
-                <p className="text-xs text-slate-600 dark:text-slate-400 max-w-md mx-auto">
-                  Bargain Markets compares median transfer values and weekly wages per visible
-                  attribute tier across loaded divisions with at least 30 priced first-team players.
-                  Run a Full Sync on a save with 2 or more loaded leagues to unlock cross-league
-                  value rankings.
-                </p>
-                {emptyStateActions}
-              </div>
+              <PartialSaveNotice
+                variant="card"
+                tone="amber"
+                headingLevel={3}
+                testId="bargain-markets-fallback"
+                icon={<Globe aria-hidden="true" className="w-5 h-5" />}
+                title="Multi-league database required for Bargain Markets"
+                description="Bargain Markets compares median transfer values and weekly wages per visible attribute tier across loaded divisions with at least 30 priced first-team players. Run a Full Sync on a save with 2 or more loaded leagues to unlock cross-league value rankings."
+                onAction={onRequestFullSync}
+                telemetryEventName="full_sync_cta_clicked"
+                telemetrySource="league_report"
+              />
             )
           ) : sortedRows.length > 0 ? (
             <div

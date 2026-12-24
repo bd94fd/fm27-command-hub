@@ -768,6 +768,7 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
                               selectedTacticIdx={activeSavedTacticIndex}
                               onSelectTacticIdx={handleSelectSavedTacticIndex}
                               dictionaryVersion={dictionaryVersion}
+                              onSelectPlayer={onSelectPlayer}
                               onAskAnalyst={onAskAnalyst}
                             />
                           </LazyBoundary>

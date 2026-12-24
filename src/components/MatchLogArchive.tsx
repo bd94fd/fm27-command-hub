@@ -12,6 +12,8 @@ import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
 import { getTabPanelProps } from '../hooks/useRovingTablist';
 import { isAbortError, useCancellableAiRequest } from '../hooks/useCancellableAiRequest';
 import { EmptyStatePanel } from './EmptyStatePanel';
+import { FilteredEmptyState, type FilteredEmptyStateBadge } from './ui/FilteredEmptyState';
+import { PartialSaveNotice } from './ui/PartialSaveNotice';
 import { KpiStrip, KpiTile } from './KpiTile';
 import { SectionHeading } from './ui/SectionHeading';
 import {
@@ -190,6 +192,8 @@ interface MatchLogArchiveProps {
   squadProfileSummary?: string | null;
   activePlaybookRules?: string | null;
   onRequestImport?: () => void;
+  onRequestFullSync?: () => void;
+  isFastSync?: boolean;
   onTrySampleClub?: () => void;
   isLoadingSampleClub?: boolean;
   isColdStartHydrated?: boolean;
@@ -220,6 +224,8 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
   squadProfileSummary = null,
   activePlaybookRules = null,
   onRequestImport,
+  onRequestFullSync,
+  isFastSync = false,
   onTrySampleClub,
   isLoadingSampleClub = false,
   isColdStartHydrated = true,
@@ -1357,25 +1363,82 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
 
           {matches.length === 0 ? (
             <div className="py-6">
-              <EmptyStatePanel
-                copy={
-                  importCoverage === 'squad_view'
-                    ? PARTIAL_IMPORT_EMPTY_STATES.matches
-                    : EMPTY_STATES.matches
-                }
-                onRequestImport={onRequestImport}
-                onTrySampleClub={onTrySampleClub}
-                isLoadingSampleClub={isLoadingSampleClub}
-                isColdStartHydrated={isColdStartHydrated}
-                icon={<Trophy className="h-5 w-5" />}
-                headingLevel={2}
-              />
+              {isFastSync ? (
+                <PartialSaveNotice
+                  variant="card"
+                  tone="amber"
+                  headingLevel={2}
+                  testId="match-log-fast-sync-notice"
+                  icon={<Trophy aria-hidden="true" className="h-5 w-5" />}
+                  title="Match history skipped in Fast Sync"
+                  description="Fast Sync loads your squad and tactics quickly by skipping past match logs and xG trends. Run a Full Sync of your .fm save to load results, scorers, and form."
+                  onAction={onRequestFullSync}
+                  telemetryEventName="full_sync_cta_clicked"
+                  telemetrySource="match_log_archive"
+                />
+              ) : (
+                <EmptyStatePanel
+                  copy={
+                    importCoverage === 'squad_view'
+                      ? PARTIAL_IMPORT_EMPTY_STATES.matches
+                      : EMPTY_STATES.matches
+                  }
+                  onRequestImport={onRequestImport}
+                  onTrySampleClub={onTrySampleClub}
+                  isLoadingSampleClub={isLoadingSampleClub}
+                  isColdStartHydrated={isColdStartHydrated}
+                  icon={<Trophy className="h-5 w-5" />}
+                  headingLevel={2}
+                />
+              )}
             </div>
           ) : filteredMatches.length === 0 ? (
-            <div className="py-10 text-center text-xs text-slate-400">
-              No matches found for <strong>{activeSeason}</strong> (
-              {formatCompetitionFilterLabel(activeCompFilter)}). Try switching the competition or
-              season filter above.
+            <div className="py-6">
+              <FilteredEmptyState
+                title="No matches match these filters"
+                description="Try clearing one of the active filters or reset all filters to view your loaded matches."
+                activeFilters={(() => {
+                  const badges: FilteredEmptyStateBadge[] = [];
+                  if (activeSeason && activeSeason !== 'ALL') {
+                    badges.push({
+                      label: `Season: ${activeSeason}`,
+                      tone: 'sky',
+                      onRemove:
+                        seasons.length > 1 && activeSeason !== currentSeason
+                          ? () => handleSelectSeason(currentSeason)
+                          : undefined,
+                    });
+                  }
+                  if (activeCompFilter !== 'all') {
+                    badges.push({
+                      label: `Competition: ${formatCompetitionFilterLabel(activeCompFilter)}`,
+                      tone: 'emerald',
+                      onRemove: () => setCompFilter('all'),
+                    });
+                  }
+                  if (venueFilter !== 'all') {
+                    badges.push({
+                      label: `Venue: ${venueFilter === 'H' ? 'Home' : 'Away'}`,
+                      tone: 'amber',
+                      onRemove: () => setVenueFilter('all'),
+                    });
+                  }
+                  if (effectiveFormationFilter !== 'all') {
+                    badges.push({
+                      label: `Formation: ${effectiveFormationFilter}`,
+                      tone: 'slate',
+                      onRemove: () => setFormationFilter('all'),
+                    });
+                  }
+                  return badges;
+                })()}
+                onReset={() => {
+                  handleSelectSeason(currentSeason);
+                  setCompFilter('all');
+                  setVenueFilter('all');
+                  setFormationFilter('all');
+                }}
+              />
             </div>
           ) : (
             <div className="space-y-2.5">

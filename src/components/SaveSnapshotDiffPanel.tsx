@@ -1891,7 +1891,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                                     },
                                     {
                                       id: 'retired_or_removed',
-                                      label: `Retired (${counts.retired_or_removed})`,
+                                      label: `Departed / Retired (${counts.retired_or_removed})`,
                                     },
                                   ] as const
                                 ).map((chip) => {

@@ -145,6 +145,7 @@ export interface AppNavigation {
   changeMatchesSubTab: (panel: MatchesPanel) => void;
   changeStaffSubTab: (panel: StaffPanel) => void;
   openRecentView: (href: string) => void;
+  clearSubPanelRequest: () => void;
   scrollToTop: () => void;
 }
 
@@ -488,6 +489,10 @@ export function useAppNavigation(
     [pushSection],
   );
 
+  const clearSubPanelRequest = useCallback(() => {
+    setSubPanelRequest(null);
+  }, []);
+
   return {
     activeTab,
     hubPanel,
@@ -514,6 +519,7 @@ export function useAppNavigation(
     changeMatchesSubTab,
     changeStaffSubTab,
     openRecentView,
+    clearSubPanelRequest,
     scrollToTop,
   };
 }

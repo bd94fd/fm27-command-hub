@@ -1745,6 +1745,66 @@ test('R695: AppMainContent keys SquadAnalyticsTable, StaffDirectory, and MatchLo
   }
 });
 
+test('R759: AppMainContent keys TacticalWarRoom and RecruitmentWorkspace on snapshotResetNonce and passes Fast Sync props to MatchLogArchive', () => {
+  const findElement = (
+    node: ReactNode,
+    predicate: (el: ReactElement<Record<string, unknown>>) => boolean,
+  ): ReactElement<Record<string, unknown>> | null => {
+    if (!node || typeof node !== 'object') return null;
+    if (Array.isArray(node)) {
+      for (const child of node) {
+        const hit = findElement(child, predicate);
+        if (hit) return hit;
+      }
+      return null;
+    }
+    const el = node as ReactElement<Record<string, unknown>>;
+    if (el.props && typeof el.props === 'object') {
+      if (predicate(el)) return el;
+      if ('children' in el.props) {
+        return findElement(el.props.children as ReactNode, predicate);
+      }
+    }
+    return null;
+  };
+
+  for (const [tab, propMarker] of [
+    ['tactics', 'activeShape'],
+    ['recruitment', 'onToggleTrackTarget'],
+  ] as const) {
+    const shellHarness = createComponentHarness(AppMainContent);
+    const tree = shellHarness.render(
+      makeAppMainProps({
+        activeTab: tab,
+        snapshotResetNonce: 11,
+        hydratedFmSave: makeMinimalHydratedSave(),
+      }),
+    );
+    const el = findElement(tree, (candidate) => propMarker in candidate.props);
+    assert.ok(el, `Expected element with ${propMarker} on tab ${tab}`);
+    assert.equal(el.key, '11', `Expected key="11" on ${tab} workspace element`);
+  }
+
+  let fullSyncRequested = 0;
+  const matchHarness = createComponentHarness(AppMainContent);
+  const matchTree = matchHarness.render(
+    makeAppMainProps({
+      activeTab: 'matches',
+      snapshotResetNonce: 11,
+      hydratedFmSave: { ...makeMinimalHydratedSave(), fastSync: true },
+      onRequestFullSync: () => {
+        fullSyncRequested += 1;
+      },
+    }),
+  );
+  const matchLogEl = findElement(matchTree, (candidate) => 'onUpdateMatch' in candidate.props);
+  assert.ok(matchLogEl, 'Expected MatchLogArchive element on matches tab');
+  assert.equal(matchLogEl.props.isFastSync, true);
+  assert.equal(typeof matchLogEl.props.onRequestFullSync, 'function');
+  (matchLogEl.props.onRequestFullSync as () => void)();
+  assert.equal(fullSyncRequested, 1);
+});
+
 test('R696: AppMainContent threads shortlist/rival/player callbacks and handleOpenShortlist to AutoSyncWorkspace', () => {
   const findElement = (
     node: ReactNode,
