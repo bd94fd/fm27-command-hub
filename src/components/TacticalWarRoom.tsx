@@ -497,8 +497,8 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
                 onClick={() => setIncludeYouthInWarRoom(false)}
                 className={`min-h-[44px] desktop-shell:min-h-[34px] px-3 rounded-md type-meta font-semibold transition cursor-pointer inline-flex items-center whitespace-nowrap ${
                   !includeYouthInWarRoom
-                    ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                    ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                    : 'border border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
                 First Team ({firstTeamPlayers.length})
@@ -508,8 +508,8 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
                 onClick={() => setIncludeYouthInWarRoom(true)}
                 className={`min-h-[44px] desktop-shell:min-h-[34px] px-3 rounded-md type-meta font-semibold transition cursor-pointer inline-flex items-center whitespace-nowrap ${
                   includeYouthInWarRoom
-                    ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                    ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                    : 'border border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
                 All ({players.length})
@@ -537,7 +537,7 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
               onClick={() => setCompanionMode((v) => !v)}
               className={`inline-flex items-center gap-1.5 min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-lg type-meta font-bold border transition cursor-pointer whitespace-nowrap ${
                 companionMode
-                  ? 'bg-emerald-700 text-white border-emerald-700 dark:bg-emerald-500 dark:text-slate-950 dark:border-white shadow-md'
+                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300 shadow-md'
                   : 'border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'
               }`}
             >

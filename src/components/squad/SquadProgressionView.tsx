@@ -692,8 +692,8 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                       onClick={() => setIntakeScope('MANAGED_CLUB')}
                       className={`target-min px-3 py-1 rounded-md text-xs font-mono tabular-nums font-semibold transition-colors cursor-pointer ${
                         intakeScope === 'MANAGED_CLUB'
-                          ? 'bg-sky-600 text-white dark:bg-sky-400 dark:text-slate-950'
-                          : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800'
+                          ? 'bg-sky-500/15 border border-sky-500/40 text-sky-700 dark:text-sky-300'
+                          : 'border border-transparent text-slate-700 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800'
                       }`}
                     >
                       Managed Club ({progressionDiff.newgenRadar.length})
@@ -703,8 +703,8 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                       onClick={() => setIntakeScope('WORLDWIDE_U18')}
                       className={`target-min px-3 py-1 rounded-md text-xs font-mono tabular-nums font-semibold transition-colors cursor-pointer ${
                         intakeScope === 'WORLDWIDE_U18'
-                          ? 'bg-sky-600 text-white dark:bg-sky-400 dark:text-slate-950'
-                          : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800'
+                          ? 'bg-sky-500/15 border border-sky-500/40 text-sky-700 dark:text-sky-300'
+                          : 'border border-transparent text-slate-700 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800'
                       }`}
                     >
                       Worldwide U18 (
@@ -794,7 +794,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                           onClick={() => setIntakePositionFilter(posOption.id)}
                           className={`target-min px-3 py-1 rounded-lg text-xs font-mono font-semibold border transition-colors cursor-pointer ${
                             isActive
-                              ? 'bg-sky-600 text-white border-sky-600 dark:bg-sky-400 dark:text-slate-950 dark:border-sky-400'
+                              ? 'bg-sky-500/15 border-sky-500/40 text-sky-700 dark:text-sky-300'
                               : 'surface-recessed border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-slate-400 dark:hover:border-slate-500'
                           }`}
                         >

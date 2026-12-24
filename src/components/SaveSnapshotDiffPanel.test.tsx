@@ -1171,6 +1171,21 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
     assert.ok(screen.getByText('14G'));
     assert.ok(screen.getByText('7.35 avg'));
 
+    // R769: Former Players rows use compact formatClubMoney with exact formatExactMoney title tooltips,
+    // preserving formatWeeklyWage fallback when currentMarketValue is null
+    const soldMarketValueEl = screen.getByText('£5.00M');
+    assert.equal(soldMarketValueEl.getAttribute('title'), '£5,000,000');
+    const loanedMarketValueEl = screen.getByText('£2.00M');
+    assert.equal(loanedMarketValueEl.getAttribute('title'), '£2,000,000');
+    assert.ok(screen.getByText('£3.50K/wk'));
+
+    // R769: All four KPI Deltas Strip tiles use canonical type-kpi-value scale
+    const kpiValueEls = document.querySelectorAll('.type-kpi-value');
+    assert.ok(
+      kpiValueEls.length >= 4,
+      `Expected at least 4 type-kpi-value elements in KPI Deltas Strip, got ${kpiValueEls.length}`,
+    );
+
     // R747: Former Players filter chips wrap on mobile while preserving 44px touch height, and status badges wrap safely
     const onLoanChip = screen.getByRole('button', { name: 'On Loan (1)' });
     assert.ok(onLoanChip.className.split(/\s+/).includes('min-h-[44px]'));
@@ -1192,6 +1207,83 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Departed / Retired (1)' }));
     assert.ok(screen.getByText('Retired Veteran'));
     assert.equal(screen.queryByText('Loaned Winger'), null);
+
+    await act(async () => {
+      await harness.flushMicrotasks(10);
+    });
+  });
+
+  test('R769: KPI strip formats Player Wage Bill with canonical compact weekly wage + exact tooltip, upgrades Balance / Table to type-kpi-value, and aligns Contracts previous wage', async () => {
+    const [olderBase, newerBase] = makeComponentSaveHistoryPoints();
+    const older: SaveHistoryPoint = {
+      ...olderBase,
+      cacheKey: 'r769-older',
+      inGameDate: '01/09/2026',
+      players: [
+        {
+          uid: 301,
+          name: 'Renewed Midfielder',
+          position: 'M (C)',
+          age: 24,
+          ability: 3.5,
+          potential: 4.0,
+          marketValue: 4_000_000,
+          marketValueState: 'ok',
+          wagePw: 12_000,
+          expires: '30/06/2027',
+        },
+      ],
+    };
+    const newer: SaveHistoryPoint = {
+      ...newerBase,
+      cacheKey: 'r769-newer',
+      inGameDate: '01/03/2027',
+      wagePayrollWeekly: 215_000,
+      wageBudgetWeekly: 260_000,
+      balance: '£14.80M',
+      leaguePosition: 2,
+      players: [
+        {
+          uid: 301,
+          name: 'Renewed Midfielder',
+          position: 'M (C)',
+          age: 24,
+          ability: 3.5,
+          potential: 4.0,
+          marketValue: 4_500_000,
+          marketValueState: 'ok',
+          wagePw: 18_500,
+          expires: '30/06/2030',
+        },
+      ],
+    };
+
+    restoreIdb = installInMemoryIndexedDb([newer, older]);
+
+    render(
+      <CurrencyProvider currencySymbol="£">
+        <SaveSnapshotDiffPanel refreshToken="r769-kpi" />
+      </CurrencyProvider>,
+    );
+
+    await screen.findByLabelText('Baseline snapshot');
+
+    // Player Wage Bill sublabel uses formatCompactWeeklyWage with exact formatExactWeeklyWage tooltip
+    const wageBillEl = screen.getByText(/Player Wage Bill:\s*£215\.0K\/wk\s*\/\s*£260\.0K\/wk/);
+    assert.equal(wageBillEl.getAttribute('title'), 'Player Wage Bill: £215,000/wk / £260,000/wk');
+
+    // Balance / Table figure uses type-kpi-value with truncate and title tooltip
+    const balanceEl = screen.getByText('£14.80M');
+    assert.ok(balanceEl.className.split(/\s+/).includes('type-kpi-value'));
+    assert.ok(balanceEl.className.split(/\s+/).includes('truncate'));
+    assert.equal(balanceEl.getAttribute('title'), '£14.80M');
+    const positionEl = screen.getByText('#2');
+    assert.ok(positionEl.className.split(/\s+/).includes('type-kpi-value'));
+
+    // Contracts tab formats both previous and current weekly wages with formatExactWeeklyWage
+    const contractsTab = screen.getByRole('button', { name: /Contracts/ });
+    fireEvent.click(contractsTab);
+    assert.ok(screen.getByText(/£12,000\/wk\s*→\s*£18,500\/wk/));
 
     await act(async () => {
       await harness.flushMicrotasks(10);

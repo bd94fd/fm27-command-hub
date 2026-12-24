@@ -1876,11 +1876,24 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
 
     rerender(<BestXiPitchCard lineup={lineup} title="Chapter Best XI" showLegend={true} />);
     assert.ok(screen.getByTestId('best-xi-pitch-card'));
-    assert.ok(screen.getByText('Chapter Best XI'));
-    assert.ok(screen.getByText('4-3-3 DM Wide'));
+    const headingEl = screen.getByRole('heading', { level: 3, name: 'Chapter Best XI' });
+    assert.ok(headingEl.className.split(/\s+/).includes('heading-card'));
+    const formationBadge = screen.getByText('4-3-3 DM Wide');
+    assert.match(formationBadge.className, /\bfont-mono\b/);
+    assert.match(formationBadge.className, /\bbg-sky-500\/15\b/);
     assert.ok(screen.getByText(/New arrival \(1\)/));
     const pitchSvg = screen.getByRole('img', { name: 'Chapter Best XI (4-3-3 DM Wide)' });
     assert.ok(pitchSvg);
+    assert.equal(pitchSvg.getAttribute('width'), '440');
+    const svgTextEls = Array.from(pitchSvg.querySelectorAll('text')) as Element[];
+    assert.ok(svgTextEls.length >= 22, 'Expected position, name, and rating SVG text layers');
+    for (const textEl of svgTextEls) {
+      assert.equal(
+        textEl.getAttribute('font-size'),
+        '12',
+        `Expected all BestXiPitchCard SVG text layers to render at fontSize 12, got ${textEl.getAttribute('font-size')}`,
+      );
+    }
 
     // R763: SVG pitch exposes aria-describedby referencing a visually hidden <ol> of all 11 starters
     const describedById = pitchSvg.getAttribute('aria-describedby');

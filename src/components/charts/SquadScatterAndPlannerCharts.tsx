@@ -1553,8 +1553,8 @@ export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps>
                     onClick={() => setPlannerScope(scopeKey)}
                     className={`min-h-[44px] desktop-shell:min-h-[30px] inline-flex items-center justify-center max-w-full px-3 py-1 rounded-md type-meta font-semibold transition-colors ${
                       effectiveScope === scopeKey
-                        ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
-                        : 'text-slate-400 hover:text-slate-200'
+                        ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                        : 'border border-transparent text-slate-400 hover:text-slate-200'
                     }`}
                   >
                     {label}

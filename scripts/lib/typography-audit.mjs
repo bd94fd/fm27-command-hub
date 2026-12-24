@@ -102,9 +102,8 @@ export function scanSourceTypography(relPath, sourceText) {
   const normalizedRel = relPath.replace(/\\/g, '/');
   const fileName = basename(normalizedRel);
   const isPitchFile = PITCH_ALLOWED_FILES.has(fileName);
-  const isSvgChartFile =
-    !isPitchFile &&
-    (SVG_CHART_FILES.has(fileName) || normalizedRel.startsWith('src/components/charts/'));
+  const enforceSvgFontSizeFloor =
+    !isPitchFile && normalizedRel.startsWith('src/components/') && normalizedRel.endsWith('.tsx');
   const lineStarts = buildLineStarts(sourceText);
 
   const parsed = parseSync(normalizedRel, sourceText);
@@ -196,7 +195,7 @@ export function scanSourceTypography(relPath, sourceText) {
           );
         }
 
-        if (isSvgChartFile && propName === 'fontSize') {
+        if (enforceSvgFontSizeFloor && propName === 'fontSize') {
           let numericValue = null;
           if (attr.value.type === 'Literal') {
             const parsedNum = Number(attr.value.value);

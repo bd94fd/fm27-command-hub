@@ -170,8 +170,8 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
               }}
               className={`min-h-11 min-w-11 desktop-shell:min-h-[30px] desktop-shell:min-w-[30px] inline-flex items-center justify-center p-1 rounded-md transition cursor-pointer ${
                 displayMode === 'cards'
-                  ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
-                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                  : 'border border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               <LayoutList className="w-3.5 h-3.5" aria-hidden="true" />
@@ -186,8 +186,8 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
               }}
               className={`min-h-11 min-w-11 desktop-shell:min-h-[30px] desktop-shell:min-w-[30px] inline-flex items-center justify-center p-1 rounded-md transition cursor-pointer ${
                 displayMode === 'table'
-                  ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
-                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                  : 'border border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               <Table2 className="w-3.5 h-3.5" aria-hidden="true" />
