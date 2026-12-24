@@ -23,11 +23,11 @@ function makeProps(overrides: Partial<HubOnboardingCardProps> = {}): HubOnboardi
   };
 }
 
-test('R244: HubOnboardingCard shows plain-language warning and switch button when Server backup is unavailable', () => {
+test('R244: HubOnboardingCard shows plain-language warning and switch button when Server decoder is unavailable', () => {
   const unavailableHtml = renderToStaticMarkup(
     React.createElement(HubOnboardingCard, makeProps({ serverDecodeAvailable: false })),
   );
-  assert.match(unavailableHtml, /Server backup isn&#x27;t available right now/i);
+  assert.match(unavailableHtml, /Server decoder isn&#x27;t available right now/i);
   assert.match(unavailableHtml, /Switch to On this device/);
   assert.match(unavailableHtml, /role="status"/);
 
@@ -37,7 +37,7 @@ test('R244: HubOnboardingCard shows plain-language warning and switch button whe
       makeProps({ isDeviceOnline: false, serverDecodeAvailable: false }),
     ),
   );
-  assert.match(offlineHtml, /You&#x27;re offline, so Server backup can&#x27;t be reached/i);
+  assert.match(offlineHtml, /You&#x27;re offline, so Server decoder can&#x27;t be reached/i);
   assert.match(offlineHtml, /Switch to On this device/);
 
   const healthyHtml = renderToStaticMarkup(

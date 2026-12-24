@@ -8,11 +8,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, FileWarning, Pencil, Shield, Upload, X } from 'lucide-react';
 import { useModalDialog } from '../hooks/useModalDialog';
+import { useInlineConfirm } from '../hooks/useInlineConfirm';
 import { trapTabKey } from '../utils/focusTrap';
 import { captureEvent } from '../utils/telemetry';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
-import { PrimaryButton } from './ui/PrimaryButton';
+import { ActionButton, PrimaryButton } from './ui/PrimaryButton';
+import type { SetPieceCategoryKey } from '../types/fm27';
 import type {
   ImportedRoutineAuditResult,
   ImportedRoutineEntryAudit,
@@ -23,6 +25,11 @@ export interface ImportedRoutineErrorState {
   message: string;
 }
 
+export interface SetPieceOverwriteTarget {
+  variantCount: number;
+  replacedVariantName: string;
+}
+
 export interface SetPieceImportAuditDrawerProps {
   open: boolean;
   audit: ImportedRoutineAuditResult | null;
@@ -31,6 +38,7 @@ export interface SetPieceImportAuditDrawerProps {
   onClose: () => void;
   onImportAnother: () => void;
   onLoadIntoEditor?: (entryIndex: number) => void;
+  overwriteTargetByCategory?: Partial<Record<SetPieceCategoryKey, SetPieceOverwriteTarget>>;
 }
 
 export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps> = ({
@@ -41,14 +49,31 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
   onClose,
   onImportAnother,
   onLoadIntoEditor,
+  overwriteTargetByCategory,
 }) => {
   const [selectedRoutineIndex, setSelectedRoutineIndex] = useState(0);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const surfaceRef = useRef<HTMLElement | null>(null);
 
+  const overwriteConfirm = useInlineConfirm<number>({
+    armedMessage:
+      'Category already has 3 variants. Activate Replace Variant to overwrite the existing routine, or press Escape or Cancel.',
+    cancelledMessage: 'Load into editor cancelled. Existing variants kept.',
+    confirmedMessage: 'Imported routine loaded into editor.',
+    focusConfirmOnArm: true,
+    restoreFocusOnCancel: true,
+    escapeEnabled: true,
+  });
+  const cancelOverwriteConfirm = overwriteConfirm.cancel;
+
   useEffect(() => {
     setSelectedRoutineIndex(0);
-  }, [audit]);
+    cancelOverwriteConfirm({ restoreFocus: false, silent: true });
+  }, [audit, cancelOverwriteConfirm]);
+
+  useEffect(() => {
+    cancelOverwriteConfirm({ restoreFocus: false, silent: true });
+  }, [selectedRoutineIndex, open, cancelOverwriteConfirm]);
 
   useModalDialog({
     isOpen: open,
@@ -94,6 +119,29 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
       (!audit?.archive.isPack ? (audit?.archive.title.trim() ?? '') : '') ||
       activeRoutine.categoryLabel
     : '';
+  const activeOverwriteTarget = activeRoutine
+    ? (overwriteTargetByCategory?.[activeRoutine.category] ?? null)
+    : null;
+  const previewModeLabel = onLoadIntoEditor ? 'Audit preview' : 'Read-only';
+
+  const handleLoadClick = () => {
+    if (!onLoadIntoEditor) return;
+    if (activeOverwriteTarget) {
+      overwriteConfirm.arm(safeRoutineIndex);
+      return;
+    }
+    onLoadIntoEditor(safeRoutineIndex);
+  };
+
+  const handleConfirmOverwrite = () => {
+    if (!onLoadIntoEditor) return;
+    overwriteConfirm.complete(
+      activeOverwriteTarget
+        ? `Replaced "${activeOverwriteTarget.replacedVariantName}" with "${displayRoutineTitle}".`
+        : 'Imported routine loaded into editor.',
+    );
+    onLoadIntoEditor(safeRoutineIndex);
+  };
 
   return (
     <div ref={rootRef} className="fixed inset-0 z-[60] flex justify-end" role="presentation">
@@ -290,7 +338,7 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
                   </span>
                 </div>
                 <span className="type-meta text-slate-600 dark:text-slate-400 shrink-0">
-                  Read-only · {clubName}
+                  {previewModeLabel} · {clubName}
                 </span>
               </div>
 
@@ -392,6 +440,42 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
 
         {/* Drawer Footer */}
         <div className="px-5 py-4 short-viewport:py-2 pb-[calc(1rem+env(safe-area-inset-bottom))] short-viewport:pb-[calc(0.5rem+env(safe-area-inset-bottom))] border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 flex flex-wrap items-center justify-between gap-3 shrink-0">
+          {overwriteConfirm.armed && activeOverwriteTarget && (
+            <div
+              data-testid="audit-overwrite-confirm"
+              className="w-full rounded-xl border border-amber-500/45 bg-amber-500/10 px-3 py-2 space-y-2"
+            >
+              <p className="text-xs font-medium text-amber-900 dark:text-amber-200 leading-relaxed">
+                {activeRoutine?.categoryLabel} already has {activeOverwriteTarget.variantCount}{' '}
+                variants. Loading will replace &ldquo;{activeOverwriteTarget.replacedVariantName}
+                &rdquo;.
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <ActionButton
+                  ref={overwriteConfirm.confirmRef}
+                  type="button"
+                  variant="warning"
+                  size="sm"
+                  onClick={handleConfirmOverwrite}
+                  className="min-h-[44px] desktop-shell:min-h-[36px]"
+                >
+                  Replace Variant
+                </ActionButton>
+                <button
+                  type="button"
+                  onClick={() => overwriteConfirm.cancel()}
+                  className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div {...overwriteConfirm.statusRegionProps} className="sr-only">
+            {overwriteConfirm.statusMessage}
+          </div>
+
           <button
             type="button"
             onClick={onImportAnother}
@@ -402,8 +486,9 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
           </button>
           {audit && activeRoutine && !error && onLoadIntoEditor && (
             <PrimaryButton
+              ref={overwriteConfirm.triggerRef}
               size="sm"
-              onClick={() => onLoadIntoEditor(safeRoutineIndex)}
+              onClick={handleLoadClick}
               className="flex-1 gap-1.5"
             >
               <Pencil className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />

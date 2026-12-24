@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { AlertTriangle, Loader2, ShieldCheck, Trash2 } from 'lucide-react';
 import { DestructiveConfirmModalShell } from './DestructiveConfirmModalShell';
 import { ActionButton } from './ui/PrimaryButton';
@@ -14,6 +14,8 @@ export interface ClearSavedDataModalProps {
   isDemoMode?: boolean;
   isClearing: boolean;
   isExporting: boolean;
+  savedCareersCount?: number;
+  loadSavedCareersCount?: () => Promise<number>;
   onConfirm: () => void;
   onExportFirst?: () => void;
   onCancel: () => void;
@@ -21,28 +23,36 @@ export interface ClearSavedDataModalProps {
 
 const WIPED_DATA_CATEGORIES: ReadonlyArray<{ label: string; detail: string }> = [
   {
-    label: 'Active campaign',
-    detail: 'Squad, tactics, custom presets, staff, finances, and match log',
+    label: 'All saved careers in Save Library',
+    detail: 'Every cached .fm save, squad, tactics, custom presets, staff, finances, and match log',
   },
   {
-    label: 'Save history & caches',
-    detail: 'Cached .fm saves, journey timeline snapshots, and Save Chronicle',
+    label: 'All progression archives & caches',
+    detail: 'Progression history, journey timeline snapshots, and Save Chronicle across every club',
   },
   {
-    label: 'Recruitment & plans',
-    detail: 'Tracked targets, shortlists, transfer and contract plans, and agent quotes',
+    label: 'All club chat histories & plans',
+    detail:
+      'Analyst chats for every club, shortlists, transfer and contract plans, and agent quotes',
   },
   {
-    label: 'Analyst & preferences',
-    detail: 'Analyst chat history, custom playbooks, and Club DNA weights',
+    label: 'Saved preferences & tactical profiles',
+    detail: 'Custom playbooks, Club DNA weights, custom role weight profiles, and view preferences',
   },
 ];
 
+async function defaultLoadSavedCareersCount(): Promise<number> {
+  const { listSaveLibraryEntries } = await import('../services/saveCache');
+  const entries = await listSaveLibraryEntries();
+  return entries.length;
+}
+
 /**
  * Unified confirmation modal for clearing saved campaign data across desktop
- * header and mobile More sheet. Summarizes affected data, offers an Export
- * Backup First guardrail for real campaigns, traps keyboard focus, and blocks
- * Escape dismissal while async storage teardown is in progress.
+ * header and mobile More sheet. Summarizes affected data across all saved
+ * careers in this browser, offers an Export Backup First guardrail for the
+ * active campaign, traps keyboard focus, and blocks Escape dismissal while
+ * async storage teardown is in progress.
  */
 export const ClearSavedDataModal: React.FC<ClearSavedDataModalProps> = ({
   clubName,
@@ -50,14 +60,55 @@ export const ClearSavedDataModal: React.FC<ClearSavedDataModalProps> = ({
   isDemoMode = false,
   isClearing,
   isExporting,
+  savedCareersCount,
+  loadSavedCareersCount,
   onConfirm,
   onExportFirst,
   onCancel,
 }) => {
+  const [resolvedCareersCount, setResolvedCareersCount] = useState<number | null>(
+    typeof savedCareersCount === 'number' && savedCareersCount > 0 ? savedCareersCount : null,
+  );
+
+  useEffect(() => {
+    if (typeof savedCareersCount === 'number') {
+      setResolvedCareersCount(savedCareersCount > 0 ? savedCareersCount : null);
+      return;
+    }
+
+    let cancelled = false;
+    const loader = loadSavedCareersCount ?? defaultLoadSavedCareersCount;
+    void loader()
+      .then((count) => {
+        if (!cancelled && Number.isFinite(count) && count > 0) {
+          setResolvedCareersCount(Math.floor(count));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setResolvedCareersCount(null);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [savedCareersCount, loadSavedCareersCount]);
+
   const trimmedClub = clubName.trim();
   const displayClubName =
     trimmedClub.length > 0 && !/awaiting/i.test(trimmedClub) ? trimmedClub : 'Current Campaign';
   const showExportBackupFirst = !isDemoMode && hasBackupableData && Boolean(onExportFirst);
+  const effectiveCareersCount =
+    typeof savedCareersCount === 'number'
+      ? savedCareersCount > 0
+        ? savedCareersCount
+        : null
+      : resolvedCareersCount;
+  const scopeBadgeText =
+    effectiveCareersCount !== null && effectiveCareersCount > 1
+      ? `All browser data · ${effectiveCareersCount} saved careers`
+      : 'All browser data';
 
   return (
     <DestructiveConfirmModalShell
@@ -66,9 +117,9 @@ export const ClearSavedDataModal: React.FC<ClearSavedDataModalProps> = ({
       title="Clear saved data?"
       description={
         <>
-          This removes all locally stored Command Hub data for{' '}
-          <span className="font-medium text-slate-200">{displayClubName}</span> and returns the app
-          to a clean start.
+          This deletes all locally stored Command Hub data across all saved careers in this browser,
+          including <span className="font-medium text-slate-200">{displayClubName}</span>, and
+          returns the app to a clean start.
         </>
       }
       maxWidthClass="max-w-lg"
@@ -109,10 +160,10 @@ export const ClearSavedDataModal: React.FC<ClearSavedDataModalProps> = ({
             Data that will be wiped
           </span>
           <span
-            data-testid="clear-modal-club-name"
+            data-testid="clear-modal-scope-badge"
             className="rounded-md bg-slate-800 px-2 py-0.5 text-xs font-medium text-slate-200"
           >
-            {displayClubName}
+            {scopeBadgeText}
           </span>
         </div>
 
@@ -141,8 +192,8 @@ export const ClearSavedDataModal: React.FC<ClearSavedDataModalProps> = ({
         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" aria-hidden="true" />
         <span className="leading-relaxed">
           {showExportBackupFirst
-            ? 'This cannot be undone. Export a backup first if you want to restore this campaign later.'
-            : 'This cannot be undone. You can import a .fm save or restore a backup again at any time.'}
+            ? `This cannot be undone and clears every saved career in this browser. Exporting a backup only saves the active campaign (${displayClubName}).`
+            : 'This cannot be undone and clears every saved career in this browser. You can import a .fm save or restore a backup again at any time.'}
         </span>
       </div>
     </DestructiveConfirmModalShell>

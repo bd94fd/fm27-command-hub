@@ -299,7 +299,7 @@ describe('R534 SetPieceImportAuditDrawer mobile layout & layering', () => {
     assert.ok(screen.getByText('No active role slots were found in this routine file.'));
   });
 
-  test('R718: renders Load into Editor action when onLoadIntoEditor is provided and invokes it with active entry index', () => {
+  test('R718: renders Audit preview label and Load into Editor action when onLoadIntoEditor is provided and invokes it with active entry index', () => {
     let loadedIndex: number | null = null;
     const audit = makeAuditFixture();
     render(
@@ -316,9 +316,66 @@ describe('R534 SetPieceImportAuditDrawer mobile layout & layering', () => {
       />,
     );
 
+    assert.ok(screen.getByText(/Audit preview · Brighton/));
+    assert.equal(screen.queryByText(/Read-only · Brighton/), null);
+
     const loadBtn = screen.getByRole('button', { name: /Load into Editor/i });
     fireEvent.click(loadBtn);
     assert.equal(loadedIndex, 0);
+  });
+
+  test('R758: arms inline overwrite confirmation naming replaced variant at 3-variant cap and disarms on Escape without closing drawer', () => {
+    let loadedIndex: number | null = null;
+    let closeCalls = 0;
+    const audit = makeAuditFixture();
+
+    render(
+      <SetPieceImportAuditDrawer
+        open={true}
+        audit={audit}
+        error={null}
+        clubName="Brighton"
+        onClose={() => {
+          closeCalls += 1;
+        }}
+        onImportAnother={() => {}}
+        onLoadIntoEditor={(idx) => {
+          loadedIndex = idx;
+        }}
+        overwriteTargetByCategory={{
+          attacking_corners: {
+            variantCount: 3,
+            replacedVariantName: 'Far-Post Overload Variant 3',
+          },
+        }}
+      />,
+    );
+
+    const loadBtn = screen.getByRole('button', { name: /Load into Editor/i });
+    fireEvent.click(loadBtn);
+    assert.equal(loadedIndex, null);
+
+    const confirmBox = screen.getByTestId('audit-overwrite-confirm');
+    assert.match(confirmBox.textContent ?? '', /already has 3 variants/i);
+    assert.match(confirmBox.textContent ?? '', /Far-Post Overload Variant 3/);
+
+    // Escape disarms confirmation without closing the drawer and restores focus
+    fireEvent.keyDown(window, { key: 'Escape' });
+    assert.equal(closeCalls, 0);
+    assert.equal(screen.queryByTestId('audit-overwrite-confirm'), null);
+    assert.equal(document.activeElement, loadBtn);
+
+    // Re-arm and confirm replacement
+    fireEvent.click(loadBtn);
+    fireEvent.click(screen.getByRole('button', { name: 'Replace Variant' }));
+    assert.equal(loadedIndex, 0);
+    assert.ok(
+      screen
+        .getAllByRole('status')
+        .some((el: HTMLElement) =>
+          /Replaced "Far-Post Overload Variant 3"/i.test(el.textContent ?? ''),
+        ),
+    );
   });
 
   test('R740: emits set_piece_audit_routine_switched when switching pack routines and ignores clicking the active routine', async () => {

@@ -367,14 +367,17 @@ describe('R717: RoleWeightEditorDrawer, useRoleWeightProfiles & roleWeightProfil
     fireEvent.click(screen.getByTestId('save-role-weights-btn'));
     assert.equal(calls.saved, 1);
 
-    // Click Reset Role on IP phase (has persisted weights), switch to OOP, and click Reset All
+    // Click Reset Role on IP phase (has persisted weights), confirm discard on OOP switch, and confirm Reset All
     fireEvent.click(screen.getByRole('button', { name: /Reset Role/i }));
     assert.equal(calls.resetRole, 1);
     fireEvent.click(screen.getByRole('button', { name: /OOP: Pressing Centre Forward/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Discard Changes' }));
     fireEvent.click(screen.getByRole('button', { name: /Reset All/i }));
+    assert.equal(calls.resetAll, 0);
+    fireEvent.click(screen.getByRole('button', { name: /Confirm Reset All/i }));
     assert.equal(calls.resetAll, 1);
 
-    // Profile selector, New profile form, Delete profile
+    // Profile selector, New profile form, Delete profile (two-step inline confirmation)
     fireEvent.change(screen.getByRole('combobox'), {
       target: { value: DEFAULT_ROLE_WEIGHT_PROFILE_ID },
     });
@@ -387,6 +390,8 @@ describe('R717: RoleWeightEditorDrawer, useRoleWeightProfiles & roleWeightProfil
     assert.equal(calls.createdProfile, 'Direct 4-4-2');
 
     fireEvent.click(screen.getByRole('button', { name: /Delete profile High-Press Meta/i }));
+    assert.equal(calls.deletedProfile, '');
+    fireEvent.click(screen.getByRole('button', { name: /Confirm Delete/i }));
     assert.equal(calls.deletedProfile, 'p1');
 
     // Import JSON (invalid then valid) & Export JSON
@@ -394,7 +399,7 @@ describe('R717: RoleWeightEditorDrawer, useRoleWeightProfiles & roleWeightProfil
     const textarea = screen.getByLabelText(/Paste role weight profile JSON/i);
     fireEvent.change(textarea, { target: { value: '{bad-json' } });
     fireEvent.click(screen.getByRole('button', { name: /Apply Import/i }));
-    assert.ok(screen.getByRole('status'));
+    assert.ok(screen.getAllByRole('status').length >= 1);
 
     fireEvent.change(textarea, { target: { value: exportRoleWeightProfileJson(profile) } });
     fireEvent.click(screen.getByRole('button', { name: /Apply Import/i }));
@@ -637,9 +642,12 @@ describe('R717: RoleWeightEditorDrawer, useRoleWeightProfiles & roleWeightProfil
       fireEvent.click(screen.getByRole('button', { name: /Export JSON/i }));
       assert.equal(capturedExceptions.length, exceptionsBeforeExportErr + 1);
       assert.ok(capturedEvents.some((e) => e.event === 'role_weight_profile_export_failed'));
-      assert.match(
-        screen.getByRole('status').textContent ?? '',
-        /Could not export the role weight profile/i,
+      assert.ok(
+        screen
+          .getAllByRole('status')
+          .some((el: HTMLElement) =>
+            /Could not export the role weight profile/i.test(el.textContent ?? ''),
+          ),
       );
 
       // 3. Paste import passes source: 'paste'
@@ -678,9 +686,12 @@ describe('R717: RoleWeightEditorDrawer, useRoleWeightProfiles & roleWeightProfil
             e.properties?.reason === 'file_read_error',
         ),
       );
-      assert.match(
-        screen.getByRole('status').textContent ?? '',
-        /Could not read the selected role weight profile file/i,
+      assert.ok(
+        screen
+          .getAllByRole('status')
+          .some((el: HTMLElement) =>
+            /Could not read the selected role weight profile file/i.test(el.textContent ?? ''),
+          ),
       );
     } finally {
       URL.createObjectURL = originalCreateObjectURL;
@@ -953,5 +964,113 @@ describe('R717: RoleWeightEditorDrawer, useRoleWeightProfiles & roleWeightProfil
     } finally {
       unsubFeedback();
     }
+  });
+
+  test('R758: RoleWeightEditorDrawer guards unsaved edits on close/phase/profile switch and confirms Reset All & Delete profile with Escape disarm', () => {
+    const squad = makeComponentSquad();
+    const profile: RoleWeightProfile = {
+      id: 'p1',
+      name: 'High-Press Meta',
+      updatedAt: '2027-02-14T12:00:00.000Z',
+      roles: { 'in::Centre Forward': { pace: 5, acceleration: 4.5 } },
+    };
+    let closeCalls = 0;
+    let selectedProfile = profile.id;
+    let resetAllCalls = 0;
+    let deletedProfileId = '';
+
+    render(
+      <RoleWeightEditorDrawer
+        isOpen
+        onClose={() => {
+          closeCalls += 1;
+        }}
+        slotLabel="ST"
+        ipRoleName="Centre Forward"
+        oopRoleName="Pressing Centre Forward"
+        players={squad}
+        profiles={[profile]}
+        activeProfileId={profile.id}
+        activeProfile={profile}
+        activeRoleWeights={profile.roles}
+        onSelectProfile={(id) => {
+          selectedProfile = id;
+        }}
+        onCreateProfile={(name) => ({ ...profile, id: 'p2', name })}
+        onDeleteProfile={(id) => {
+          deletedProfileId = id;
+        }}
+        onSaveRoleWeights={() => {}}
+        onResetRoleWeights={() => {}}
+        onResetAllWeights={() => {
+          resetAllCalls += 1;
+        }}
+        onImportProfileJson={(raw) => parseImportedRoleWeightProfileJson(raw)}
+      />,
+    );
+
+    // Edit a slider to create unsaved changes
+    const firstSlider = screen.getAllByRole('slider')[0] as HTMLInputElement;
+    fireEvent.change(firstSlider, { target: { value: '2.5' } });
+    assert.equal(firstSlider.value, '2.5');
+
+    // 1. Clicking Close arms discard confirmation instead of closing
+    fireEvent.click(screen.getByRole('button', { name: 'Close role weight editor' }));
+    assert.equal(closeCalls, 0);
+    assert.ok(screen.getByTestId('role-weight-discard-confirm'));
+
+    // 2. Pressing Escape while armed disarms confirmation without closing drawer and preserves draft
+    fireEvent.keyDown(harness.window, { key: 'Escape' });
+    assert.equal(closeCalls, 0);
+    assert.equal(screen.queryByTestId('role-weight-discard-confirm'), null);
+    assert.equal((screen.getAllByRole('slider')[0] as HTMLInputElement).value, '2.5');
+
+    // 3. Switching phase while dirty arms discard confirmation; Keep Editing preserves edits
+    fireEvent.click(screen.getByRole('button', { name: /OOP: Pressing Centre Forward/i }));
+    assert.ok(screen.getByTestId('role-weight-discard-confirm'));
+    fireEvent.click(screen.getByRole('button', { name: 'Keep Editing' }));
+    assert.equal(screen.queryByTestId('role-weight-discard-confirm'), null);
+    assert.equal((screen.getAllByRole('slider')[0] as HTMLInputElement).value, '2.5');
+
+    // 4. Switching profile while dirty arms discard confirmation; Discard Changes executes switch
+    fireEvent.change(screen.getByRole('combobox'), {
+      target: { value: DEFAULT_ROLE_WEIGHT_PROFILE_ID },
+    });
+    assert.equal(selectedProfile, profile.id);
+    assert.ok(screen.getByTestId('role-weight-discard-confirm'));
+    fireEvent.click(screen.getByRole('button', { name: 'Discard Changes' }));
+    assert.equal(selectedProfile, DEFAULT_ROLE_WEIGHT_PROFILE_ID);
+
+    // 5. Reset All arms inline confirmation naming profile; Escape disarms without closing drawer
+    const resetAllBtn = screen.getByRole('button', { name: /Reset All/i });
+    fireEvent.click(resetAllBtn);
+    assert.equal(resetAllCalls, 0);
+    const resetConfirmBox = screen.getByTestId('role-weight-reset-all-confirm');
+    assert.match(resetConfirmBox.textContent ?? '', /High-Press Meta/);
+    fireEvent.keyDown(harness.window, { key: 'Escape' });
+    assert.equal(closeCalls, 0);
+    assert.equal(screen.queryByTestId('role-weight-reset-all-confirm'), null);
+    assert.equal(harness.document.activeElement, resetAllBtn);
+
+    // 6. Delete profile arms inline confirmation naming profile; Cancel restores focus; Confirm deletes
+    const deleteProfileBtn = screen.getByRole('button', {
+      name: /Delete profile High-Press Meta/i,
+    });
+    fireEvent.click(deleteProfileBtn);
+    assert.equal(deletedProfileId, '');
+    const deleteConfirmBox = screen.getByTestId('role-weight-delete-profile-confirm');
+    assert.match(deleteConfirmBox.textContent ?? '', /High-Press Meta/);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    assert.equal(deletedProfileId, '');
+    assert.equal(harness.document.activeElement, deleteProfileBtn);
+
+    fireEvent.click(deleteProfileBtn);
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Delete' }));
+    assert.equal(deletedProfileId, 'p1');
+    assert.ok(
+      screen
+        .getAllByRole('status')
+        .some((el: HTMLElement) => /Deleted profile "High-Press Meta"/i.test(el.textContent ?? '')),
+    );
   });
 });

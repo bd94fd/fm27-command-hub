@@ -289,6 +289,7 @@ describe('R578 Full Sync recovery flow and partial-mode status', () => {
       isFmImportInProgress: false,
       activePreFlightValidation: null,
       decodeTarget: 'server',
+      isDeviceOnline: true,
       serverDecodeAvailable: true,
       fastSync: false,
       fullSyncHighlighted: false,
@@ -296,6 +297,51 @@ describe('R578 Full Sync recovery flow and partial-mode status', () => {
     assert.deepEqual(standardStatus, {
       label: 'Server Upload Ready',
       warning: false,
+      highlighted: false,
+    });
+
+    const offlineServerStatus = resolveComposerSyncStatus({
+      isFmImportInProgress: false,
+      activePreFlightValidation: null,
+      decodeTarget: 'server',
+      isDeviceOnline: false,
+      serverDecodeAvailable: false,
+      fastSync: false,
+      fullSyncHighlighted: false,
+    });
+    assert.deepEqual(offlineServerStatus, {
+      label: 'Server Decoder Offline',
+      warning: true,
+      highlighted: false,
+    });
+
+    const unavailableServerStatus = resolveComposerSyncStatus({
+      isFmImportInProgress: false,
+      activePreFlightValidation: null,
+      decodeTarget: 'server',
+      isDeviceOnline: true,
+      serverDecodeAvailable: false,
+      fastSync: false,
+      fullSyncHighlighted: false,
+    });
+    assert.deepEqual(unavailableServerStatus, {
+      label: 'Server Decoder Unavailable',
+      warning: true,
+      highlighted: false,
+    });
+
+    const fastOfflineServerStatus = resolveComposerSyncStatus({
+      isFmImportInProgress: false,
+      activePreFlightValidation: null,
+      decodeTarget: 'server',
+      isDeviceOnline: false,
+      serverDecodeAvailable: null,
+      fastSync: true,
+      fullSyncHighlighted: false,
+    });
+    assert.deepEqual(fastOfflineServerStatus, {
+      label: 'Fast Sync Active · Server Decoder Offline',
+      warning: true,
       highlighted: false,
     });
   });
