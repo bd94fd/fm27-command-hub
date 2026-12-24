@@ -798,7 +798,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
             />
           )}
 
-          {debrief.accuracyWarnings && debrief.accuracyWarnings.length > 0 && (
+          {Array.isArray(debrief.accuracyWarnings) && debrief.accuracyWarnings.length > 0 && (
             <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 type-meta text-amber-800 dark:text-amber-300 flex items-center gap-2">
               <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span className="min-w-0 break-words">
@@ -813,7 +813,10 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
                 Primary Tactical Flaws
               </div>
               <ul className="list-disc pl-4 space-y-1 type-meta text-slate-700 dark:text-slate-300">
-                {debrief.primaryTacticalFlaws.map((f, idx) => (
+                {(Array.isArray(debrief.primaryTacticalFlaws)
+                  ? debrief.primaryTacticalFlaws
+                  : []
+                ).map((f, idx) => (
                   <li key={idx}>{stripInlineCitations(f)}</li>
                 ))}
               </ul>
@@ -822,7 +825,10 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
             <div className="rounded-lg border surface-elevated p-3 space-y-1">
               <div className="type-label text-sky-700 dark:text-sky-300">Dual-Phase Role Audit</div>
               <ul className="list-disc pl-4 space-y-1 type-meta text-slate-700 dark:text-slate-300">
-                {debrief.subOptimalRoleCombinations.map((r, idx) => (
+                {(Array.isArray(debrief.subOptimalRoleCombinations)
+                  ? debrief.subOptimalRoleCombinations
+                  : []
+                ).map((r, idx) => (
                   <li key={idx}>{stripInlineCitations(r)}</li>
                 ))}
               </ul>
@@ -833,7 +839,10 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
                 In-Game Adjustments
               </div>
               <ul className="list-disc pl-4 space-y-1 type-meta text-slate-700 dark:text-slate-300">
-                {debrief.inGameAdjustmentRecommendations.map((adj, idx) => (
+                {(Array.isArray(debrief.inGameAdjustmentRecommendations)
+                  ? debrief.inGameAdjustmentRecommendations
+                  : []
+                ).map((adj, idx) => (
                   <li key={idx}>{stripInlineCitations(adj)}</li>
                 ))}
               </ul>

@@ -444,64 +444,20 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
           }),
         });
         if (!isCurrent()) return;
-        const parsed = await parseJsonApiResponse<{
-          briefing?: AiJourneyBriefingResult;
-          headline?: string;
-          journeyArc?: string;
-          whatImproved?: string[];
-          whatWorsened?: string[];
-          thingsToNote?: string[];
-          tacticalEvolution?: string;
-          governanceAndPromisesAudit?: string;
-          priorityNextActions?: string[];
-          sourceCitations?: string[];
-          accuracyWarnings?: string[];
-          error?: string;
-        }>(res, 'Live AI Journey Briefing could not complete this request.');
-        const rawAccuracyWarnings = parsed.briefing?.accuracyWarnings ?? parsed.accuracyWarnings;
-        const normalizedAccuracyWarnings = Array.isArray(rawAccuracyWarnings)
-          ? rawAccuracyWarnings
-              .filter((w): w is string => typeof w === 'string' && w.trim().length > 0)
-              .map((w) => w.trim())
-          : [];
-        const asString = (value: unknown): string => (typeof value === 'string' ? value : '');
-        const asStringArray = (value: unknown): string[] =>
-          Array.isArray(value)
-            ? value.filter((item): item is string => typeof item === 'string')
-            : [];
-        const rawBriefing = parsed.briefing;
-        const resolved: AiJourneyBriefingResult | null = rawBriefing
-          ? {
-              ...rawBriefing,
-              headline: asString(rawBriefing.headline),
-              journeyArc: asString(rawBriefing.journeyArc),
-              whatImproved: asStringArray(rawBriefing.whatImproved),
-              whatWorsened: asStringArray(rawBriefing.whatWorsened),
-              thingsToNote: asStringArray(rawBriefing.thingsToNote),
-              tacticalEvolution: asString(rawBriefing.tacticalEvolution),
-              governanceAndPromisesAudit: asString(rawBriefing.governanceAndPromisesAudit),
-              priorityNextActions: asStringArray(rawBriefing.priorityNextActions),
-              sourceCitations: Array.isArray(rawBriefing.sourceCitations)
-                ? asStringArray(rawBriefing.sourceCitations)
-                : undefined,
-            }
-          : typeof parsed.headline === 'string' && parsed.headline.length > 0
-            ? {
-                headline: parsed.headline,
-                journeyArc: asString(parsed.journeyArc),
-                whatImproved: asStringArray(parsed.whatImproved),
-                whatWorsened: asStringArray(parsed.whatWorsened),
-                thingsToNote: asStringArray(parsed.thingsToNote),
-                tacticalEvolution: asString(parsed.tacticalEvolution),
-                governanceAndPromisesAudit: asString(parsed.governanceAndPromisesAudit),
-                priorityNextActions: asStringArray(parsed.priorityNextActions),
-                sourceCitations: Array.isArray(parsed.sourceCitations)
-                  ? asStringArray(parsed.sourceCitations)
-                  : undefined,
-              }
-            : null;
+        const [{ parseJourneyBriefingResponse }, parsed] = await Promise.all([
+          import('../utils/analystResponse'),
+          parseJsonApiResponse<Record<string, unknown>>(
+            res,
+            'Live AI Journey Briefing could not complete this request.',
+          ),
+        ]);
+        const resolved = parseJourneyBriefingResponse(parsed);
         if (!resolved) {
-          throw new Error(parsed.error || 'No journey briefing returned.');
+          const serverError =
+            typeof parsed?.error === 'string' && parsed.error.trim().length > 0
+              ? parsed.error.trim()
+              : null;
+          throw new Error(serverError || 'No journey briefing returned.');
         }
         const briefingProse = [
           resolved.headline,
@@ -515,10 +471,8 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
         ]
           .filter(Boolean)
           .join('\n');
-        const normalizedCitations = mergeAnalystCitations(
-          resolved.sourceCitations ?? parsed.sourceCitations,
-          briefingProse,
-        );
+        const normalizedCitations = mergeAnalystCitations(resolved.sourceCitations, briefingProse);
+        const normalizedAccuracyWarnings = resolved.accuracyWarnings ?? [];
         const withTime: AiJourneyBriefingResult = {
           ...resolved,
           ...(normalizedCitations.length > 0 ? { sourceCitations: normalizedCitations } : {}),
@@ -586,10 +540,14 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
     const cachedPromise = isDemoMode
       ? Promise.resolve<AiJourneyBriefingResult | null>(null)
       : getCachedJourneyBriefing(fromCacheKey, toCacheKey);
-    void cachedPromise.then((cached) => {
+    void cachedPromise.then(async (cached) => {
       if (!active) return;
-      if (cached) {
-        setAiBriefing(cached);
+      const validCached = cached
+        ? (await import('../utils/analystResponse')).parseJourneyBriefingResponse(cached)
+        : null;
+      if (!active) return;
+      if (validCached) {
+        setAiBriefing(validCached);
         return;
       }
       setAiBriefing(null);

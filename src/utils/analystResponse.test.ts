@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseAnalystChatResponse } from './analystResponse.ts';
+import {
+  parseAnalystChatResponse,
+  parseJourneyBriefingResponse,
+  parseMatchDebriefResponse,
+} from './analystResponse.ts';
 
 const validPayload = {
   screenDetected: 'Squad',
@@ -530,4 +534,128 @@ test('R690: parseAnalystChatResponse accepts omitted or null notes when another 
     ),
   );
   assert.ok(parsed.issues.some((issue) => issue.includes('dropped 3 player updates')));
+});
+
+test('R741: parseMatchDebriefResponse validates and narrows valid, partial, empty, and malformed payloads', () => {
+  const full = parseMatchDebriefResponse({
+    headlineVerdict: '  Dominant win on xG  ',
+    xgAndExecutionAudit: '  2.40 xG vs 0.65 xGA  ',
+    primaryTacticalFlaws: ['Late transitions', '', 42, null],
+    subOptimalRoleCombinations: ['Left flank spacing', '   ', 99],
+    inGameAdjustmentRecommendations: ['Drop OOP line 1 notch', false],
+    sourceCitations: ['Match Log', '', 12],
+    accuracyWarnings: ['  Check OOP role  ', ''],
+  });
+  assert.deepEqual(full, {
+    headlineVerdict: 'Dominant win on xG',
+    xgAndExecutionAudit: '2.40 xG vs 0.65 xGA',
+    primaryTacticalFlaws: ['Late transitions'],
+    subOptimalRoleCombinations: ['Left flank spacing'],
+    inGameAdjustmentRecommendations: ['Drop OOP line 1 notch'],
+    sourceCitations: ['Match Log'],
+    accuracyWarnings: ['Check OOP role'],
+  });
+
+  // Partial valid payload narrows missing/non-array optional fields safely
+  const partial = parseMatchDebriefResponse({
+    headlineVerdict: 'Tight away draw',
+    xgAndExecutionAudit: 123,
+    primaryTacticalFlaws: [],
+    subOptimalRoleCombinations: 'not-an-array',
+    inGameAdjustmentRecommendations: null,
+  });
+  assert.deepEqual(partial, {
+    headlineVerdict: 'Tight away draw',
+    xgAndExecutionAudit: '',
+    primaryTacticalFlaws: [],
+    subOptimalRoleCombinations: [],
+    inGameAdjustmentRecommendations: [],
+  });
+
+  // Empty and malformed payloads return null
+  for (const invalid of [
+    null,
+    undefined,
+    'text',
+    42,
+    [],
+    {},
+    { headlineVerdict: '   ', primaryTacticalFlaws: [] },
+    { headlineVerdict: 'Missing flaws array' },
+    { headlineVerdict: 'Bad flaws type', primaryTacticalFlaws: 'flaw' },
+  ]) {
+    assert.equal(parseMatchDebriefResponse(invalid), null);
+  }
+});
+
+test('R741: parseJourneyBriefingResponse validates nested, top-level, partial, empty, and malformed payloads', () => {
+  const nested = parseJourneyBriefingResponse({
+    briefing: {
+      headline: '  Squad value surged across autumn  ',
+      journeyArc: '  Steady climb into title contention.  ',
+      whatImproved: ['Pressing efficiency', '', 7],
+      whatWorsened: ['Wage drift', null],
+      thingsToNote: ['Two contracts expire in 9 months'],
+      tacticalEvolution: '  Shifted to Screening DM OOP.  ',
+      governanceAndPromisesAudit: '  Board confidence steady.  ',
+      priorityNextActions: ['Extend starting GK', 123],
+      generatedAtIso: ' 2026-12-23T12:00:00.000Z ',
+    },
+    sourceCitations: ['Save History', ''],
+    accuracyWarnings: ['  Minor note  '],
+  });
+  assert.deepEqual(nested, {
+    headline: 'Squad value surged across autumn',
+    journeyArc: 'Steady climb into title contention.',
+    whatImproved: ['Pressing efficiency'],
+    whatWorsened: ['Wage drift'],
+    thingsToNote: ['Two contracts expire in 9 months'],
+    tacticalEvolution: 'Shifted to Screening DM OOP.',
+    governanceAndPromisesAudit: 'Board confidence steady.',
+    priorityNextActions: ['Extend starting GK'],
+    sourceCitations: ['Save History'],
+    accuracyWarnings: ['Minor note'],
+    generatedAtIso: '2026-12-23T12:00:00.000Z',
+  });
+
+  // Top-level payload (e.g. IndexedDB cached record) with partial/malformed secondary fields
+  const topLevel = parseJourneyBriefingResponse({
+    headline: 'Winter rebuild on track',
+    journeyArc: 42,
+    whatImproved: 'not-an-array',
+    whatWorsened: null,
+    thingsToNote: undefined,
+    tacticalEvolution: null,
+    governanceAndPromisesAudit: false,
+    priorityNextActions: ['Sign backup left-back', ''],
+  });
+  assert.deepEqual(topLevel, {
+    headline: 'Winter rebuild on track',
+    journeyArc: '',
+    whatImproved: [],
+    whatWorsened: [],
+    thingsToNote: [],
+    tacticalEvolution: '',
+    governanceAndPromisesAudit: '',
+    priorityNextActions: ['Sign backup left-back'],
+  });
+
+  // Empty, whitespace-headline, and malformed payloads return null (including empty cached shells)
+  for (const invalid of [
+    null,
+    undefined,
+    'text',
+    42,
+    [],
+    {},
+    { headline: '' },
+    { headline: '   ' },
+    { briefing: null },
+    { briefing: [] },
+    { briefing: 'malformed' },
+    { briefing: {} },
+    { briefing: { headline: '   ', journeyArc: 'No headline' } },
+  ]) {
+    assert.equal(parseJourneyBriefingResponse(invalid), null);
+  }
 });

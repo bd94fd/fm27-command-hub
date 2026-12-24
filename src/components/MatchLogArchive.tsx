@@ -366,45 +366,43 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
         }));
         return;
       }
-      const data = await parseJsonApiResponse<Partial<PostMatchDebriefData>>(
-        res,
-        'Live AI Match Debrief could not complete this request.',
-      );
+      const [{ parseMatchDebriefResponse }, rawData] = await Promise.all([
+        import('../utils/analystResponse'),
+        parseJsonApiResponse<unknown>(
+          res,
+          'Live AI Match Debrief could not complete this request.',
+        ),
+      ]);
       if (!isCurrent()) return;
-      if (data.headlineVerdict && Array.isArray(data.primaryTacticalFlaws)) {
+      const parsed = parseMatchDebriefResponse(rawData);
+      if (parsed) {
         const debriefProse = [
-          data.headlineVerdict,
-          data.xgAndExecutionAudit || '',
-          ...(data.primaryTacticalFlaws || []),
-          ...(data.subOptimalRoleCombinations || []),
-          ...(data.inGameAdjustmentRecommendations || []),
+          parsed.headlineVerdict,
+          parsed.xgAndExecutionAudit,
+          ...parsed.primaryTacticalFlaws,
+          ...parsed.subOptimalRoleCombinations,
+          ...parsed.inGameAdjustmentRecommendations,
         ]
           .filter(Boolean)
           .join('\n');
-        const sourceCitations = mergeAnalystCitations(data.sourceCitations, debriefProse);
-        const accuracyWarnings = Array.isArray(data.accuracyWarnings)
-          ? data.accuracyWarnings
-              .filter((w): w is string => typeof w === 'string' && w.trim().length > 0)
-              .map((w) => w.trim())
-          : [];
+        const sourceCitations = mergeAnalystCitations(parsed.sourceCitations, debriefProse);
+        const accuracyWarnings = parsed.accuracyWarnings ?? [];
         setAiDebriefByMatchId((prev) => ({
           ...prev,
           [m.id]: {
-            headlineVerdict: data.headlineVerdict!,
-            xgAndExecutionAudit: data.xgAndExecutionAudit || '',
-            primaryTacticalFlaws: data.primaryTacticalFlaws || [],
-            subOptimalRoleCombinations: data.subOptimalRoleCombinations || [],
-            inGameAdjustmentRecommendations: data.inGameAdjustmentRecommendations || [],
+            headlineVerdict: parsed.headlineVerdict,
+            xgAndExecutionAudit: parsed.xgAndExecutionAudit,
+            primaryTacticalFlaws: parsed.primaryTacticalFlaws,
+            subOptimalRoleCombinations: parsed.subOptimalRoleCombinations,
+            inGameAdjustmentRecommendations: parsed.inGameAdjustmentRecommendations,
             ...(sourceCitations.length > 0 ? { sourceCitations } : {}),
             ...(accuracyWarnings.length > 0 ? { accuracyWarnings } : {}),
             source: 'Tactical Analyst',
           },
         }));
         captureEvent('ai_match_debrief_completed', {
-          flaw_count: data.primaryTacticalFlaws.length,
-          recommendation_count: Array.isArray(data.inGameAdjustmentRecommendations)
-            ? data.inGameAdjustmentRecommendations.length
-            : 0,
+          flaw_count: parsed.primaryTacticalFlaws.length,
+          recommendation_count: parsed.inGameAdjustmentRecommendations.length,
           citation_count: sourceCitations.length,
         });
       } else {

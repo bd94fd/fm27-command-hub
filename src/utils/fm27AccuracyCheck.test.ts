@@ -9,10 +9,13 @@ import {
   findRetiredFm24RolesInProse,
   hasRetiredFm24Duty,
   HIDDEN_ATTRIBUTE_LEAK_PATTERNS,
+  IP_ONLY_FM27_ROLES,
   isIpOnlyFm27Role,
   isOopOnlyFm27Role,
   isRetiredFm24Role,
+  OOP_ONLY_FM27_ROLES,
   RETIRED_FM24_ROLES,
+  SHARED_FM27_ROLES,
 } from './fm27AccuracyCheck.ts';
 import { attachServerAccuracyWarnings } from '../../server/accuracyValidator.ts';
 import assertFm27AccuracyGuardrails from '../../evals/analyst/fm27-guardrail-assert.mjs';
@@ -1059,4 +1062,112 @@ test('R723: attachServerAccuracyWarnings covers empty payloads, non-object playe
   } finally {
     console.warn = originalWarn;
   }
+});
+
+test('R741: passes valid IP-before-OOP pairings and coaching headings while catching genuine violations and maintaining 68-role parity with fm27Roles.json', () => {
+  // 1. Valid IP-before-OOP dual-phase pairings must not false-positive
+  for (const validPairing of [
+    'AML: IP: Inside Forward - OOP: Tracking Winger.',
+    'AML: IP: Inside Forward — OOP: Tracking Winger.',
+    'AML: IP: Inside Forward – OOP: Tracking Winger.',
+    'AML: IP: Inside Forward: OOP: Tracking Winger.',
+    'AML: IP: Inside Forward - Out-of-Possession: Tracking Winger.',
+    'AML: IP: Inside Forward - OOP = Tracking Winger.',
+    'DM: IP: Deep-Lying Playmaker - Out of Possession = Screening Defensive Midfielder.',
+    'ST: IP: Channel Forward - OOP: Central Outlet Centre Forward.',
+  ]) {
+    const check = checkFm27ResponseWarnings(validPairing);
+    assert.equal(
+      check.passed,
+      true,
+      `Expected valid IP/OOP pairing to pass cleanly, got warnings: ${JSON.stringify(check.warnings)} for "${validPairing}"`,
+    );
+  }
+
+  // 2. Coaching headings and bullets must not trigger legacy duty false positives
+  for (const heading of [
+    'Match Plan - Attack: commit both wingers early.',
+    'Tactical Focus - Defend: keep the block compact.',
+    'Midfield Shape - Support: link the pivot and front line.',
+    'Final Third — Attack: overload the far post.',
+    'Pressing Trigger – Defend: trap the ball-side full-back.',
+    'Set Pieces - Attack: aim near post.',
+    'Inside Forward - at the far post gives you a second runner.',
+  ]) {
+    const check = checkFm27ResponseWarnings(heading);
+    assert.equal(
+      check.passed,
+      true,
+      `Expected coaching heading/prose to pass cleanly, got warnings: ${JSON.stringify(check.warnings)} for "${heading}"`,
+    );
+  }
+
+  // 3. Genuine phase conflations must still be caught
+  for (const badPhase of [
+    'Assign him as Inside Forward OOP on the left flank.',
+    'Play him as Inside Forward (OOP) to press high.',
+    'Set OOP: Inside Forward for the wide man.',
+    'Keep him as Inside Forward - OOP.',
+    'Use Deep-Lying Playmaker — Out-of-Possession.',
+  ]) {
+    const check = checkFm27ResponseWarnings(badPhase);
+    assert.equal(check.passed, false, `Expected phase conflation to fail: "${badPhase}"`);
+    assert.ok(
+      check.warnings.some((w) => w.includes('Conflated FM27 phase')),
+      `Expected phase conflation warning for "${badPhase}"`,
+    );
+  }
+
+  // 4. Genuine dashed legacy duties after FM27 roles, shared roles, retired FM24 roles, and abbreviations must still be caught
+  for (const badDuty of [
+    'Inside Forward - Attack',
+    'Tracking Winger - Support',
+    'Centre-Back - Defend',
+    'Goalkeeper - Defend',
+    'Holding Wing-Back - De',
+    'Deep-Lying Playmaker - Su',
+    'Mezzala - Attack',
+    'WCB - Su',
+  ]) {
+    assert.equal(hasRetiredFm24Duty(badDuty), true, `Expected legacy duty match for "${badDuty}"`);
+    const check = checkFm27ResponseWarnings(`Deploy him as ${badDuty}.`);
+    assert.equal(check.passed, false, `Expected prose duty check to fail for "${badDuty}"`);
+    assert.ok(
+      check.warnings.some((w) => w.includes('legacy FM24 duty')),
+      `Expected legacy duty warning for "${badDuty}"`,
+    );
+  }
+
+  // 5. 68-role parity check against src/data/fm27Roles.json (29 IP-only + 28 OOP-only + 11 shared = 68 unique roles)
+  const rolesPath = path.resolve(process.cwd(), 'src/data/fm27Roles.json');
+  const catalog = JSON.parse(readFileSync(rolesPath, 'utf8')) as Array<{
+    name: string;
+    phase: string;
+  }>;
+  const ipCatalog = new Set(
+    catalog.filter((entry) => entry.phase === 'In Possession').map((entry) => entry.name),
+  );
+  const oopCatalog = new Set(
+    catalog.filter((entry) => entry.phase === 'Out of Possession').map((entry) => entry.name),
+  );
+  const sharedCatalog = Array.from(ipCatalog)
+    .filter((name) => oopCatalog.has(name))
+    .sort();
+  const ipOnlyCatalog = Array.from(ipCatalog)
+    .filter((name) => !oopCatalog.has(name))
+    .sort();
+  const oopOnlyCatalog = Array.from(oopCatalog)
+    .filter((name) => !ipCatalog.has(name))
+    .sort();
+  const allCatalogNames = new Set([...ipCatalog, ...oopCatalog]);
+
+  assert.equal(allCatalogNames.size, 68);
+  assert.equal(SHARED_FM27_ROLES.length, 11);
+  assert.deepEqual([...SHARED_FM27_ROLES].sort(), sharedCatalog);
+  assert.deepEqual([...IP_ONLY_FM27_ROLES].sort(), ipOnlyCatalog);
+  assert.deepEqual([...OOP_ONLY_FM27_ROLES].sort(), oopOnlyCatalog);
+  assert.equal(
+    new Set([...IP_ONLY_FM27_ROLES, ...OOP_ONLY_FM27_ROLES, ...SHARED_FM27_ROLES]).size,
+    68,
+  );
 });
